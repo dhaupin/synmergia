@@ -163,17 +163,8 @@ func _setup_ui() -> void:
 	_panel.z_index = 1000
 	_panel.modulate = Color.WHITE
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.border
-	style.border_width_left = 2
-	style.border_width_top = 2
-	style.border_width_right = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 8
-	style.corner_radius_top_right = 8
-	style.corner_radius_bottom_left = 8
-	style.corner_radius_bottom_right = 8
+	var style := UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 2, "lg", "md")
 	style.content_margin_left = 12
 	style.content_margin_top = 12
 	style.content_margin_right = 12
@@ -194,8 +185,7 @@ func _setup_ui() -> void:
 
 	_header_label = Label.new()
 	_header_label.text = "Target"
-	_header_label.add_theme_font_size_override("font_size", 20)
-	_header_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	UIStyles.apply_panel_title(_header_label)
 	_header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_header_label)
 
@@ -207,12 +197,14 @@ func _setup_ui() -> void:
 
 	_close_btn = Button.new()
 	_close_btn.text = ""
+	UIStyles.apply_accessibility(_close_btn, "Close target details", "", Control.FOCUS_ALL)
 	_close_btn.custom_minimum_size = Vector2(32, 32)
 	_close_btn.pressed.connect(close_tooltip)
 	header.add_child(_close_btn)
 
 	_pin_btn = Button.new()
 	_pin_btn.text = ""
+	UIStyles.apply_accessibility(_pin_btn, "Pin target details", "Keep this panel open", Control.FOCUS_ALL)
 	_pin_btn.custom_minimum_size = Vector2(32, 32)
 	_pin_btn.pressed.connect(_toggle_sticky)
 	header.add_child(_pin_btn)
@@ -220,12 +212,12 @@ func _setup_ui() -> void:
 	# Entity type/status
 	_info_label = Label.new()
 	_info_label.add_theme_color_override("font_color", UIStyles.COLORS.info)
-	_info_label.add_theme_font_size_override("font_size", 14)
+	_info_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	_vbox.add_child(_info_label)
 
 	_status_label = Label.new()
 	_status_label.add_theme_color_override("font_color", UIStyles.COLORS.success)
-	_status_label.add_theme_font_size_override("font_size", 12)
+	_status_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	_vbox.add_child(_status_label)
 
 	var sep := Label.new()
@@ -349,37 +341,21 @@ func _create_action_button(action_id: String, size: Vector2) -> Button:
 	btn.custom_minimum_size = size
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 
-	# Style based on action type
-	var style := StyleBoxFlat.new()
+	# An action chip over the world, tinted by the action's CATEGORY: one
+	# factory, one alpha, rung radius/padding.
+	var accent := UIStyles.COLORS.border_highlight
 	match _get_action_category(action_id):
 		"moderation":
-			style.bg_color = UIStyles.COLORS.error
+			accent = UIStyles.COLORS.error
 		"admin":
-			style.bg_color = UIStyles.COLORS.warning
+			accent = UIStyles.COLORS.warning
 		"social":
-			style.bg_color = Color(0.2, 0.4, 0.6)  # Blue
+			accent = Color(0.2, 0.4, 0.6)  # Blue
 		"interaction":
-			style.bg_color = Color(0.2, 0.5, 0.3)  # Green
+			accent = Color(0.2, 0.5, 0.3)  # Green
 		_:
-			style.bg_color = Color(0.2, 0.3, 0.4)  # Default
-
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
-	btn.add_theme_stylebox_override("normal", style)
-
-	var pressed_style := StyleBoxFlat.new()
-	pressed_style.bg_color = style.bg_color.lightened(0.2)
-	pressed_style.corner_radius_top_left = 6
-	pressed_style.corner_radius_top_right = 6
-	pressed_style.corner_radius_bottom_left = 6
-	pressed_style.corner_radius_bottom_right = 6
-	btn.add_theme_stylebox_override("pressed", pressed_style)
+			accent = Color(0.2, 0.3, 0.4)  # Default
+	UIStyles.apply_overlay_button(btn, accent, 1, "md", "sm")
 
 	# Connect action with QoS check
 	btn.pressed.connect(_on_action_button_pressed.bind(action_id, _current_target_id))
@@ -500,7 +476,7 @@ func _toggle_sticky() -> void:
 	_is_sticky = not _is_sticky
 	_pin_btn.text = "" if _is_sticky else ""
 
-	var tween := create_tween()
+	var tween := UIStyles.create_accessible_tween(self, 0.2)
 	if _is_sticky:
 		tween.tween_property(_panel, "modulate", Color(1, 1, 0.8, 1), 0.2)
 	else:
@@ -529,7 +505,7 @@ func _bring_to_front() -> void:
 func _fade_in() -> void:
 	if _fade_tween:
 		_fade_tween.kill()
-	_fade_tween = create_tween()
+	_fade_tween = UIStyles.create_accessible_tween(self, 0.15)
 	_panel.modulate = Color.WHITE.lerp(Color(1, 1, 1, 0), 1.0)
 	_panel.modulate = Color(1, 1, 1, 0)
 	_fade_tween.tween_property(_panel, "modulate:a", 1.0, 0.15)
@@ -537,7 +513,7 @@ func _fade_in() -> void:
 func _fade_out() -> void:
 	if _fade_tween:
 		_fade_tween.kill()
-	_fade_tween = create_tween()
+	_fade_tween = UIStyles.create_accessible_tween(self, 0.15)
 	_fade_tween.tween_property(_panel, "modulate:a", 0.0, 0.15)
 
 func close_tooltip() -> void:
@@ -557,8 +533,7 @@ func open_sticky() -> void:
 
 	_header_label = Label.new()
 	_header_label.text = "Target"
-	_header_label.add_theme_font_size_override("font_size", 18)
-	_header_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	UIStyles.apply_panel_title(_header_label)
 	header.add_child(_header_label)
 
 	var spacer := Control.new()
@@ -567,12 +542,14 @@ func open_sticky() -> void:
 
 	_close_btn = Button.new()
 	_close_btn.text = ""
+	UIStyles.apply_accessibility(_close_btn, "Close target details", "", Control.FOCUS_ALL)
 	_close_btn.custom_minimum_size = Vector2(40, 40)
 	_close_btn.pressed.connect(close_tooltip)
 	header.add_child(_close_btn)
 
 	_pin_btn = Button.new()
 	_pin_btn.text = ""
+	UIStyles.apply_accessibility(_pin_btn, "Pin target details", "Keep this panel open", Control.FOCUS_ALL)
 	_pin_btn.custom_minimum_size = Vector2(40, 40)
 	_pin_btn.pressed.connect(_toggle_sticky)
 	header.add_child(_pin_btn)

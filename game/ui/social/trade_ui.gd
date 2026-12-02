@@ -206,12 +206,11 @@ func _setup_panel() -> void:
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.custom_minimum_size = Vector2(600, 400)
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
-		UIStyles.COLORS.background_dark,
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
 		UIStyles.COLORS.border,
 		2,
-		12
-	))
+		"lg",
+		"lg"))
 	panel.name = "Panel"
 	add_child(panel)
 
@@ -226,7 +225,7 @@ func _setup_panel() -> void:
 
 	var your_label := Label.new()
 	your_label.text = "Your Offer"
-	your_label.add_theme_font_size_override("font_size", 16)
+	your_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	left_vbox.add_child(your_label)
 
 	_initiator_items = ItemList.new()
@@ -291,7 +290,7 @@ func _setup_panel() -> void:
 
 	var their_label := Label.new()
 	their_label.text = "Their Offer"
-	their_label.add_theme_font_size_override("font_size", 16)
+	their_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	right_vbox.add_child(their_label)
 
 	_target_items = ItemList.new()
@@ -325,25 +324,9 @@ func _setup_header() -> void:
 	panel.add_child(wrapper)
 	wrapper.add_child(old_main)
 
-	var header := HBoxContainer.new()
-	header.name = "Header"
+	var header := create_header_row("Trade")
 	wrapper.add_child(header)
 	wrapper.move_child(header, 0)
-
-	var title := Label.new()
-	title.text = "Trade"
-	title.add_theme_font_size_override("font_size", 18)
-	title.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-	header.add_child(title)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(spacer)
-
-	var close_btn := Button.new()
-	close_btn.text = "X"
-	close_btn.pressed.connect(close)
-	header.add_child(close_btn)
 
 func _on_open() -> void:
 	# Try to load any active trade for the local player.

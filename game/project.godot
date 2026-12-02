@@ -95,6 +95,7 @@ WebhookManager="*res://core/autoload/webhook_manager.gd"
 BlacksmithService="*res://core/services/blacksmith_service.gd"
 SkillAcademyService="*res://core/services/skill_academy_service.gd"
 AntiCheatService="*res://core/services/anticheat_service.gd"
+GateService="*res://core/services/gate_service.gd"
 FairnessService="*res://core/services/fairness_service.gd"
 PlayerShell="*res://core/admin/player_shell.gd"
 QuestService="*res://core/services/quest_service.gd"
@@ -208,7 +209,7 @@ take_screenshot={
 
 [input_devices]
 
-pointing/emulate_touch_from_mouse=true
+pointing/emulate_touch_from_mouse=false
 
 [layer_names]
 
@@ -259,3 +260,8 @@ world/shape="spherical"
 ; probe_planet_control_100m). The terrain heightfield, ocean,
 ; and island only exist at planet scale (> 2000 m).
 planet_radius=20000.0
+
+; QA SKY PHASE: pin the sky clock for a screenshot pass (-1 = live clock).
+; Read once by SignService.apply_sky_phase_pin(); 0 dawn, 0.25 noon,
+; 0.5 dusk, 0.75 midnight. Ships as -1; flip it in a QA export.
+world/sky_phase=-1.0

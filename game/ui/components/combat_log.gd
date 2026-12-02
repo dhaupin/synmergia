@@ -42,11 +42,33 @@ func _ready() -> void:
 	instance = self
 	_setup_ui()
 	_setup_accessibility()
-	hide()
+
+
+## The log is a first-class HUD panel, not a debug drawer: it boots visible and
+## `F8` (HudHotkeys) toggles it. Opening or closing is itself announced -- a
+## region that appears is a change a reader must be told about, and a region
+## that vanishes silently is worse.
+func set_open(is_open: bool) -> void:
+	visible = is_open
+	var a11y := get_node_or_null("/root/A11yService")
+	if a11y != null and a11y.has_method("announce"):
+		a11y.announce("Combat log %s." % ("shown" if is_open else "hidden"),
+			UIStyles.LIVE_POLITE, "combat_log_open")
+
+
+func toggle_open() -> void:
+	set_open(not visible)
 
 
 func _setup_accessibility() -> void:
 	focus_mode = Control.FOCUS_ALL
+	# The newest line is the one a blind player must hear while fighting, so
+	# the log text is an ASSERTIVE live region and its accessible name is
+	# rewritten to the newest entry on every add (the visible text is the
+	# whole history -- reading that would bury the hit). A hidden region
+	# cannot speak, which is exactly why F8 announces the toggle itself.
+	if _rich_label != null:
+		UIStyles.set_live_region(_rich_label, UIStyles.LIVE_ASSERTIVE)
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	# Update search box
 	if _search_box:
@@ -122,7 +144,7 @@ func _setup_ui() -> void:
 
 	var filter_label := Label.new()
 	filter_label.text = "Filters:"
-	filter_label.add_theme_font_size_override("font_size", 10)
+	filter_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	filter_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_filter_bar.add_child(filter_label)
 
@@ -299,6 +321,10 @@ func _add_entry(text: String, entry_type: int) -> void:
 	# Update display
 	_refresh_display()
 
+	# The live region speaks the newest line, not the whole history.
+	if _rich_label != null and "accessibility_name" in _rich_label:
+		_rich_label.set("accessibility_name", text)
+
 func _refresh_display() -> void:
 	_rich_label.clear()
 
@@ -358,29 +384,15 @@ func _init_popup_container() -> void:
 func _create_popup(name: String) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(300, 50)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.1, 0.08, 0.05, 0.95)
-	style.border_color = Color(1.0, 0.8, 0.0, 0.8)
-	style.border_width_left = 2
-	style.border_width_top = 2
-	style.border_width_right = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	style.content_margin_left = 12
-	style.content_margin_top = 8
-	style.content_margin_right = 12
-	style.content_margin_bottom = 8
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		Color(0.1, 0.08, 0.05, 0.95), Color(1.0, 0.8, 0.0, 0.8), 2, "md", "sm"))
 
 	var hbox := HBoxContainer.new()
 	panel.add_child(hbox)
 
 	var icon := Label.new()
 	icon.text = "[A]"
-	icon.add_theme_font_size_override("font_size", 18)
+	icon.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	icon.add_theme_color_override("font_color", Color(1.0, 0.85, 0.0))
 	hbox.add_child(icon)
 
@@ -391,7 +403,7 @@ func _create_popup(name: String) -> PanelContainer:
 	hbox.add_child(label)
 
 	# Start off-screen (translated right by 310px)
-	var tw := create_tween()
+	var tw := UIStyles.create_accessible_tween(self, 0.4)
 	tw.tween_property(panel, "offset_left", 0, 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	return panel
 
@@ -409,10 +421,11 @@ func _display_next_popup() -> void:
 		if not is_instance_valid(popup):
 			_display_next_popup()
 			return
-		var tw := popup.create_tween()
+		var tw := UIStyles.create_accessible_tween(popup, 0.35)
 		tw.tween_property(popup, "offset_left", 310, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_callback(_display_next_popup)
 		tw.tween_callback(popup.queue_free)
+	# ui-motion-exempt: dwell before the slide-out, not motion
 	var hold := popup.create_tween()
 	hold.tween_callback(slide_out).set_delay(_POPUP_DURATION)
 

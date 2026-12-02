@@ -141,18 +141,8 @@ func _setup_ui() -> void:
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(panel)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.05, 0.08, 0.95)
-	style.border_color = UIStyles.COLORS.border
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 90
-	style.corner_radius_top_right = 90
-	style.corner_radius_bottom_left = 90
-	style.corner_radius_bottom_right = 90
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		Color(0.05, 0.05, 0.08, 0.95), UIStyles.COLORS.border, 2, "round", "none"))
 
 	# Map container with clipping
 	var map_container := Control.new()
@@ -191,7 +181,7 @@ func _setup_ui() -> void:
 	_compass_label.text = "N"
 	_compass_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_compass_label.offset_top = 8
-	_compass_label.add_theme_font_size_override("font_size", 11)
+	_compass_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	_compass_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	_compass_label.add_theme_constant_override("outline_size", 2)
 	_compass_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
@@ -203,7 +193,7 @@ func _setup_ui() -> void:
 	_zone_label.text = "Zone"
 	_zone_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_zone_label.offset_bottom = -30
-	_zone_label.add_theme_font_size_override("font_size", 10)
+	_zone_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_zone_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	_zone_label.add_theme_constant_override("outline_size", 1)
 	_zone_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
@@ -215,7 +205,7 @@ func _setup_ui() -> void:
 	_coords_label.text = "X: 0, Y: 0"
 	_coords_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_coords_label.offset_bottom = -16
-	_coords_label.add_theme_font_size_override("font_size", 8)
+	_coords_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_coords_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_coords_label.add_theme_constant_override("outline_size", 1)
 	_coords_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
@@ -228,7 +218,7 @@ func _setup_ui() -> void:
 	_time_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_time_label.offset_left = 8
 	_time_label.offset_top = 8
-	_time_label.add_theme_font_size_override("font_size", 8)
+	_time_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_time_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_time_label.add_theme_constant_override("outline_size", 1)
 	_time_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
@@ -249,7 +239,7 @@ func _setup_ui() -> void:
 	_layer_toggle_container.offset_top = -26
 	_layer_toggle_container.offset_bottom = -6
 	_layer_toggle_container.alignment = BoxContainer.ALIGNMENT_CENTER
-	_layer_toggle_container.add_theme_constant_override("separation", 1)
+	_layer_toggle_container.add_theme_constant_override("separation", UIStyles.space("xs"))
 	map_container.add_child(_layer_toggle_container)
 
 	_build_layer_toggles()
@@ -263,23 +253,17 @@ func _setup_ui() -> void:
 	map_btn.name = "MapButton"
 	map_btn.text = "M"
 	map_btn.tooltip_text = "Open World Map (M)"
+	UIStyles.apply_accessibility(map_btn, "Open World Map", "Opens the world map (M)")
 	map_btn.custom_minimum_size = Vector2(20, 20)
 	map_btn.focus_mode = Control.FOCUS_ALL
-	map_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style(3, false))
-	var map_style := StyleBoxFlat.new()
-	map_style.bg_color = Color(0.1, 0.1, 0.15, 0.9)
-	map_style.border_color = UIStyles.COLORS.accent_gold
-	map_style.set_border_width_all(1)
-	map_style.set_corner_radius_all(3)
-	map_btn.add_theme_stylebox_override("normal", map_style)
-	map_btn.add_theme_stylebox_override("hover", map_style)
-	map_btn.add_theme_stylebox_override("pressed", map_style)
+	UIStyles.apply_overlay_button(map_btn, UIStyles.COLORS.accent_gold, 1, "sm", "xs")
 	map_btn.pressed.connect(func(): map_button_pressed.emit())
 	_layer_toggle_container.add_child(map_btn)
 
 	# Zoom slider
 	_zoom_slider = HSlider.new()
 	_zoom_slider.name = "ZoomSlider"
+	UIStyles.apply_accessibility(_zoom_slider, "Minimap zoom", "Adjusts the minimap zoom level")
 	_zoom_slider.min_value = 0
 	_zoom_slider.max_value = ZOOM_LEVELS.size() - 1
 	_zoom_slider.value = _zoom_index
@@ -306,6 +290,10 @@ func _setup_ui() -> void:
 
 	# Handle mouse input for zoom and right-click
 	map_container.gui_input.connect(_on_map_gui_input)
+	# The map's secondary action is a context menu on a right click. A finger
+	# has no right button, so the same menu opens on a long press. (Zoom needs
+	# no gesture: the ZoomSlider below is the touch path for the wheel.)
+	SecondaryGesture.attach(map_container, _show_context_menu)
 
 func _create_circular_mask() -> Texture2D:
 	var size = int(_minimap_size.x)
@@ -385,29 +373,15 @@ func _build_layer_toggles() -> void:
 		var btn := Button.new()
 		btn.name = "Toggle_%s" % layer.key
 		btn.text = layer.label
+		UIStyles.apply_accessibility(btn, layer.tooltip, "Minimap layer")
 		btn.toggle_mode = true
 		btn.button_pressed = layer.default
 		btn.custom_minimum_size = Vector2(20, 20)
 		btn.tooltip_text = layer.tooltip
 		btn.focus_mode = Control.FOCUS_ALL
-		btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style(3, false))
-
-		var style = StyleBoxFlat.new()
-		style.bg_color = Color(0.1, 0.1, 0.15, 0.9)
-		style.border_color = layer.color
-		style.border_width_left = 1
-		style.border_width_right = 1
-		style.border_width_top = 1
-		style.border_width_bottom = 1
-		style.corner_radius_top_left = 3
-		style.corner_radius_top_right = 3
-		style.corner_radius_bottom_left = 3
-		style.corner_radius_bottom_right = 3
-		btn.add_theme_stylebox_override("normal", style)
-
-		var pressed_style = style.duplicate()
-		pressed_style.bg_color = layer.color
-		btn.add_theme_stylebox_override("pressed", pressed_style)
+		# A layer toggle wears its layer's colour; the pressed state fills it,
+		# so ON is legible without a second stylebox.
+		UIStyles.apply_overlay_button(btn, layer.color, 1, "sm", "xs")
 
 		btn.toggled.connect(_on_layer_toggled.bind(layer.key))
 		_layer_toggle_container.add_child(btn)
@@ -478,7 +452,9 @@ func _show_context_menu(local_pos: Vector2) -> void:
 	var rel_pos = (local_pos - center) / map_scale
 	var world_pos = Vector3(_player_position.x + rel_pos.x, 0, _player_position.z + rel_pos.y)
 
-	_context_menu.global_position = get_viewport().get_mouse_position()
+	# Place it where the gesture happened, not where the mouse is: on touch
+	# the mouse is wherever the last touch left it.
+	_context_menu.global_position = map_container.get_global_rect().position + local_pos
 	_context_menu.popup()
 	_context_menu.set_meta("world_pos", world_pos)
 
@@ -1058,6 +1034,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 
 			# Respect reduce motion setting
 			if not UIStyles.is_reduce_motion_enabled():
+				# ui-motion-exempt: looping pulse, gated on reduce motion above
 				var tween = container.create_tween()
 				tween.set_loops()
 				tween.tween_property(pulse, "modulate:a", 0.3, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -1156,7 +1133,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 		lbl.text = label
 		lbl.custom_minimum_size = Vector2(100, 16)
 		lbl.offset_top = size.y + 2
-		lbl.add_theme_font_size_override("font_size", 8)
+		lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 		lbl.add_theme_color_override("font_color", color)
 		lbl.add_theme_constant_override("outline_size", 1)
 		lbl.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
@@ -1300,12 +1277,14 @@ func add_ping(position: Vector3, duration: float = 5.0) -> void:
 
 	var ping_marker = _entity_markers[ping_id].marker
 	if ping_marker:
+		# ui-motion-exempt: the ping's lifetime, not decoration
 		var tween = ping_marker.create_tween()
 		tween.tween_interval(duration)
 		tween.tween_callback(func(): remove_marker(ping_id))
 
 		# Pulse animation for ping (respect reduce motion)
 		if not UIStyles.is_reduce_motion_enabled():
+			# ui-motion-exempt: looping pulse, gated on reduce motion above
 			var pulse_tween = ping_marker.create_tween()
 			pulse_tween.set_loops()
 			pulse_tween.tween_property(ping_marker, "modulate:a", 0.3, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)

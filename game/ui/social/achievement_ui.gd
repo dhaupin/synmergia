@@ -1,11 +1,11 @@
 ## AchievementUI - Achievement display and progress tracking
 extends "res://ui/components/ui_panel.gd"
 class_name AchievementUI
+
 const AchievementData = preload("res://core/schemas/achievement_data.gd")
 
 var _achievement_defs = {}  # Array of AchievementData (untyped: service may return Array)
 var _current_category: int = -1  # -1 = all categories
-var _category_buttons: Array[Button] = []
 
 func _ready() -> void:
 	super._ready()
@@ -56,17 +56,13 @@ func _setup_ui() -> void:
 		{"id": 4, "name": "Meta"}
 	]
 
-	for cat in categories:
-		var btn := Button.new()
-		btn.text = cat.name
-		btn.custom_minimum_size.x = 70
-		btn.toggle_mode = true
-		btn.button_pressed = (cat.id == -1)
-		btn.focus_mode = Control.FOCUS_ALL
-		btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-		btn.pressed.connect(_on_category_selected.bind(cat.id))
-		_category_buttons.append(btn)
-		filter_hbox.add_child(btn)
+	# One tab row. This bar used to leave every pressed tab lit: the handler
+	# only refreshed the list and nothing un-pressed the previous category.
+	var row := UIStyles.create_tab_row(categories, _on_category_selected)
+	for child in row.get_children():
+		if child is Button:
+			child.custom_minimum_size.x = 70
+	filter_hbox.add_child(row)
 
 	# Scroll area
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
@@ -169,18 +165,8 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 	panel.focus_mode = Control.FOCUS_ALL
 	panel.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background_dark
-	style.border_color = UIStyles.COLORS.border
-	style.border_width_left = 1
-	style.border_width_right = 1
-	style.border_width_top = 1
-	style.border_width_bottom = 1
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_left = 4
-	style.corner_radius_bottom_right = 4
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "sm", "xs"))
 
 	var hbox := HBoxContainer.new()
 	panel.add_child(hbox)
@@ -208,7 +194,7 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 	# Description
 	var desc_lbl := Label.new()
 	desc_lbl.text = ach.description if is_unlocked or not ach.hidden else "???"
-	desc_lbl.add_theme_font_size_override("font_size", 10)
+	desc_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	desc_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	info_vbox.add_child(desc_lbl)
 
@@ -220,6 +206,7 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 		progress_bar.max_value = 100
 		progress_bar.step = 1
 		progress_bar.show_percentage = false
+		UIStyles.apply_bar_styles(progress_bar, UIStyles.COLORS.accent_gold)
 
 		var progress_val: float = progress.get("progress", 0.0)
 		var percentage: float = ach.get_progress_percentage(int(progress_val))
@@ -243,20 +230,20 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 	if ach.gold_reward > 0:
 		var gold_lbl := Label.new()
 		gold_lbl.text = "Gold: %d" % ach.gold_reward
-		gold_lbl.add_theme_font_size_override("font_size", 10)
+		gold_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 		gold_lbl.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 		rewards_vbox.add_child(gold_lbl)
 
 	if ach.xp_reward > 0:
 		var xp_lbl := Label.new()
 		xp_lbl.text = " %d XP" % ach.xp_reward
-		xp_lbl.add_theme_font_size_override("font_size", 10)
+		xp_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 		rewards_vbox.add_child(xp_lbl)
 
 	if ach.title_reward != "":
 		var title_lbl := Label.new()
 		title_lbl.text = "Title: %s" % ach.title_reward
-		title_lbl.add_theme_font_size_override("font_size", 10)
+		title_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 		title_lbl.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 		rewards_vbox.add_child(title_lbl)
 

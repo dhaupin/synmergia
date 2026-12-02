@@ -43,9 +43,8 @@ func _ready() -> void:
 func _apply_styles() -> void:
 	if not UIStyles:
 		return
-	var btn_styles := UIStyles.create_button_style()
-	UIStyles.apply_button_styles(_login_btn, btn_styles)
-	UIStyles.apply_button_styles(_register_btn, btn_styles)
+	UIStyles.ensure_theme(_login_btn)
+	UIStyles.ensure_theme(_register_btn)
 
 func _set_mode(mode: int) -> void:
 	_mode = mode
@@ -70,6 +69,8 @@ func _set_mode(mode: int) -> void:
 func _on_login_pressed() -> void:
 	# This is the PRIMARY button: "Login" in login mode, "Create & Enter"
 	# in register mode. It must do whatever its current label says.
+	if UIStyles.is_busy(_login_btn):
+		return
 	if _mode == Mode.REGISTER:
 		_do_register()
 		return
@@ -97,8 +98,17 @@ func _do_login() -> void:
 			DebugOverlay.log_click("LoginButton", "login", false)
 		_show_error("LoginService unavailable")
 		return
-	# print removed: print("[LOGIN] LoginButton -> calling LoginService.login('%s', ***)" % u)
+	# The service is SYNCHRONOUS (password derivation + a rollup rebuild), so
+	# the work blocks the frame it runs in. Yield one frame first: a label set
+	# and then blocked in the same frame never paints, and a frozen button
+	# reads as "nothing happened" -- which is what makes people click twice.
+	UIStyles.set_busy(_login_btn, true, "Signing in...")
+	await get_tree().process_frame
 	LoginService.login(u, p)
+	# login_succeeded/login_failed clear the state; a silent false must not
+	# leave the button disabled forever.
+	if UIStyles.is_busy(_login_btn):
+		UIStyles.set_busy(_login_btn, false)
 	if DebugOverlay:
 		DebugOverlay.log_click("LoginButton", "login", true)
 
@@ -127,21 +137,31 @@ func _do_register() -> void:
 			DebugOverlay.log_click("RegisterButton", "register", false)
 		_show_error("LoginService unavailable")
 		return
+	UIStyles.set_busy(_login_btn, true, "Creating account...")
+	await get_tree().process_frame
 	LoginService.register(u, p, dn, em)
+	if UIStyles.is_busy(_login_btn):
+		UIStyles.set_busy(_login_btn, false)
 	if DebugOverlay:
 		DebugOverlay.log_click("RegisterButton", "register", true)
 
 func _on_login_succeeded(_account_id: String) -> void:
+	UIStyles.set_busy(_login_btn, false)
 	if GameManager:
 		GameManager.change_state(GameManager.GameState.LOBBY)
 
 func _on_login_failed(reason: String) -> void:
+	UIStyles.set_busy(_login_btn, false)
 	_show_error(reason)
 
 func _show_error(msg: String) -> void:
 	if _error_label:
 		_error_label.text = msg
 		_error_label.visible = true
+		# A refusal is spoken as well as shown: the error line is below the
+		# form, and a screen-reader user stays on the field they just left.
+		if UIStyles:
+			UIStyles.set_live_region(_error_label, UIStyles.LIVE_ASSERTIVE)
 
 func _clear_error() -> void:
 	if _error_label:

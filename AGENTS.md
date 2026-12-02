@@ -13,6 +13,7 @@
 > (server) · [DEPLOY_WEB.md](./DEPLOY_WEB.md) (web) ·
 > [DEPLOY-GPU.md](./DEPLOY-GPU.md) (3D pipeline) ·
 > [labs/prd-db.md](./labs/prd-db.md) (storage spec) ·
+> [labs/prd-ui.md](./labs/prd-ui.md) (UI tokens + theme) ·
 > [srv/README.md](./srv/README.md) (sidecars + operations) ·
 > [SECURITY.md](./SECURITY.md) · [CREDITS.md](./CREDITS.md) ·
 > [TRADEMARK.md](./TRADEMARK.md) · [LICENSE](./LICENSE).
@@ -47,8 +48,8 @@ Six facts from that log that still shape every round:
   lane needed a PAT; the `x-access-token:<token>@` URL shape rejects a
   fine-grained PAT, so the bare `https://<token>@github.com/...` form was the
   only one that worked.)
-- **tresridge is on npm (`1.1.0`), and npm IS the pin.** CI installs
-  `tresridge@1.1.0` exactly (no `^`, no `~`) and runs `bin/cli.mjs` from
+- **tresridge is on npm (`1.2.0`), and npm IS the pin.** CI installs
+  `tresridge@1.2.0` exactly (no `^`, no `~`) and runs `bin/cli.mjs` from
   `node_modules`, so the gate judges the tree with the same artifact any host
   installs -- with provenance, from a tag, not from a bare SHA. Locally,
   `TRESRIDGE=node_modules/tresridge/bin/cli.mjs scripts/gen-relations.mjs`
@@ -72,6 +73,53 @@ Six facts from that log that still shape every round:
   works because the builders set `can_move`/`can_cast`/`can_attack`; consumers
   gate by duck-type, so a missing flag is an inert buff-bar icon. A slow is a
   negative `movement_speed_multiplier` delta from the entry's authored `value`.
+- **A control is a property of the EFFECT, not of its name.** `ControlFlags`
+  (`core/combat/control_flags.gd`) resolves `effect_id -> record` and reads
+  `effect_type == CONTROL` / `control_type` / `is_taunt`. Do not classify an
+  effect by id prefix: the prefix scan missed nine authored controls
+  (`debuff_stun`, `debuff_void_snare`, `debuff_time_stop`, ...) whose names did
+  not start with the magic words, so their skills never counted as carrying
+  crowd control. `test_control_flags` pins both directions (no regression on
+  the old names, no misses on the new ones, whole-catalog agreement).
+
+## The ground seat contract: props ride the DRAWN surface, not the law
+
+`GlobeClipmap` draws its mesh at `radius + draw_lift + ground_height(dir)`
+(main world `TILE_LIFT` = 0.52 m). `PropLayer` used to seat every tree,
+bush, flower and rock at `radius + ground_height(dir)`, i.e. 0.52 m UNDER
+the mesh -- invisible on a trunk, decisive on a 0.55 m blade of grass, so
+the ground read as bare ("I have not seen trees or rocks on the starter
+plains"). The fix is a two-line contract, and it is the pattern for every
+future renderer:
+
+- The RENDERER owns `draw_lift` and pushes it: `_prop_layer.ground_lift =
+  draw_lift` (`globe_clipmap.gd`).
+- The PROP LAYER adds `ground_lift` at EVERY seat it computes and never
+  guesses one. A renderer that does not wire it gets `0.0` (correct for a
+  world whose geometry rides the base shell -- the underworld).
+- Standing water above `WATER_MARGIN` refuses trunks/rocks/boulders;
+  shallow-water plants stay legal.
+- `test_prop_ground_agreement.gd` (in `DEFAULT_SET`) pins the clipmap's
+  draw height, the prop's seat, both negative controls, and the wiring.
+
+Two more laws learned with it:
+
+- **Grass/tufts are one `MultiMesh` per chunk; details and trees are
+  individual `MeshInstance3D` nodes (3-5 draws each).** Density of the
+  unbatched families is bounded by DRAW CALLS, not triangles: on the
+  wasm/SwiftShader client tripling `DETAIL_DENSITY_KM2` took a frame from
+  ~1 s to >10 s, while tripling the batched grass was free. Raise grass
+  density freely; raise detail/tree density only behind a batch.
+- **The grass carpet is a viewer-centred async band** (`GRASS_NEAR_M` =
+  260 m against the ~220 m nearest-chunk-centre distance at depth 6;
+  `GRASS_KEEP_M` = 320). A narrower band silently excludes the chunk the
+  viewer stands in -- the carpet vanished at spawn when it was 150 m.
+- **`look` on a body must go through the body's own look law.** The globe
+  body re-derives its pivot basis from `look_yaw`/`look_pitch` every
+  physics frame, so `AgentDriver._orbit_body` calls `orbit_camera()` first
+  (touch-HUD path), then the camera's `orbit()`, then a raw pivot turn. The
+  old synthetic mouse-motion path was a silent no-op: an agent could move
+  but never turn.
 
 ## The game OS: services + schemas, canonicalized (READ THIS BEFORE A SYSTEM)
 
@@ -164,6 +212,149 @@ exists, authored per species.
   the `.tres`, the behavior in one shared service, and the vocabulary in
   `StatId` / `GameTier`. Then add the test that asserts it on the SPAWNED/
   built body, not just on the template (see the enemy-seeder note below).
+
+## The in-game UI: one theme, one scale (READ BEFORE ANY PANEL)
+
+The UI had a style guide (`ui/components/ui_styles.gd`) and no enforcement:
+331 `Color()` literals, 68 `StyleBoxFlat.new()` sites, six corner radii,
+205 `Button.new()` of which 35 styled themselves, and no `gui/theme` in
+`project.godot` -- so every unstyled Control rendered in Godot's stock theme
+next to a styled one. The audit and the migration ladder live in
+[`labs/prd-ui.md`](./labs/prd-ui.md).
+
+- **The enforcement point is a `Theme` on the `Window`.** `UITheme` (in
+  `core/ui/ui_theme.gd`) builds it from `UIThemeData` (in
+  `data/balance/ui_theme.tres`); `UITheme.apply_root(get_tree().root)` runs
+  once from the HUD and the main menu. A Control that styles nothing inherits
+  the type scale, the spacing, the radii and the button states.
+- **Tokens are data.** Six type rungs (10/12/14/16/18/24), five spaces,
+  three radii, three durations. `validate()` refuses a scale that does not
+  climb. Retune the interface by editing the `.tres`, not by editing panels.
+- **One vocabulary.** Buttons: default, `PrimaryButton`, `DangerButton`,
+  `GhostButton`, `TabButton`. Panels: default, `CardPanel`. Labels: default,
+  `CaptionLabel`, `TitleLabel`, `DisplayLabel`, `MutedLabel`. A new visual
+  kind is a new variation in `UITheme`, not a private stylebox in a panel.
+- **`UIStyles` keeps the palette and the factories.** The theme reads
+  `UIStyles.COLORS`; do not introduce a second palette to "fix" a colour.
+- **The player's settings are honoured, not just the OS.** `reduce_motion`
+  was written by the settings panel and read by nobody;
+  `is_reduce_motion_enabled()` now consults the account setting, and
+  `create_accessible_tween` finishes on the first frame instead of calling
+  `set_parallel(true)` (which skips nothing). Same defect class as
+  `ui_text_scale`.
+- **Theme lookup is only resolved once the tree enters.** A test that asserts
+  inheritance must `await process_frame` first; in `_init()` every Control
+  reads the engine default and the leg passes for the wrong reason.
+- **Gate:** `test_ui_theme` (in DEFAULT_SET) asserts the tokens, the states,
+  the variations, bare-Control inheritance and the reduce-motion toggle.
+- **There is no hand-built button factory any more.** `create_button_style` /
+  `apply_button_styles` / `_make_button_stylebox` were deleted once their last
+  caller moved to a variation: keeping them meant a future caller could bypass
+  the theme. `apply_cta_button` sets the `PrimaryButton` variation instead of
+  building a private green stylebox; a tab stop is `TabButton` +
+  `toggle_mode`, never a per-tab `normal` override.
+  `UIStyles.ensure_theme(ctrl)` attaches the theme to whatever window a screen
+  lands in, so login/lobby/character-select look finished without the HUD.
+- **Six type rungs, and nothing else.** `caption/small/body/label/title/display`
+  live in `data/balance/ui_theme.tres`; read one with `UIStyles.font_rung(step)`
+  and snap an arbitrary size with `UIStyles.snap_font(px)` (ties climb, so
+  snapping never shrinks text). A `font_size` literal that is not a rung fails
+  `test_ui_type_scale`. The only exception is the main-menu wordmark, allowlisted
+  by node path in that test. `UIStyles._tokens()` caches ONLY a real record: an
+  autoload that builds UI in `_ready` runs before DataService reads
+  `data/balance/`, and caching the defaults there would make the .tres inert.
+- **Five spacing steps, and nothing else.** `xs/sm/md/lg/xl` (4/8/12/16/24)
+  live in the same record; read one with `UIStyles.space(step)` and snap an
+  arbitrary gap with `UIStyles.snap_space(px)` (ties climb, mirroring
+  `snap_font`). A literal in `add_theme_constant_override("separation", N)` or
+  a `margin_*` override that is not a rung fails `test_ui_theme`. `0` and
+  `custom_minimum_size` are not gaps and are not gated.
+- **One tab row.** `UIStyles.create_tab_row(tabs, on_select)` builds the bar:
+  `TabButton` stops (the variation paints off/on -- a panel never adds
+  `font_color`), one `ButtonGroup` so two tabs can never be lit, the first tab
+  on, and `on_select` bound to each tab's id. `create_tab_button` is the single
+  stop. A private `func ...tab_button(...)` outside `ui_styles.gd` fails
+  `test_ui_buttons`; a per-channel palette (chat) is the documented exception.
+- **One box per panel.** A `UIPanel` subclass builds into `Panel/Main` -- the
+  same VBox the standard header pass fills. `add_content_to_panel(panel)` and
+  `get_content()` return that box; they used to add a sibling `Content` VBox,
+  which split the header from the body. `test_ui_theme` asserts it.
+- **One veil, one alpha.** The black rectangle a modal puts between the world
+  and itself reads `UIStyles.scrim()` -- authored once as
+  `UIThemeData.scrim_alpha` (0.6). A site that wants a softer one passes a
+  weight (`UIStyles.scrim(0.5)`, a bar's trough); a site that wants a darker
+  one gets high contrast, which multiplies by `SCRIM_HIGH_CONTRAST_GAIN` (1.5,
+  landing on the 0.9 the retired high-contrast palette entry held). Do NOT add
+  a `background_overlay` palette colour back: that entry existed twice (0.7 and
+  0.9) with no readers. A `Color(0, 0, 0, 0.x)` literal in `game/ui` fails
+  `test_ui_theme` unless the line is a text outline.
+- **`is_high_contrast_enabled()` reads the account setting.** It read only the
+  OS feature, so the settings toggle was a dead write -- the same defect
+  `is_reduce_motion_enabled()` had. Any new settings toggle needs its reader
+  wired in the same change.
+- **A panel is three one-liners, and `_setup_header` finally runs.** The box is
+  `UIStyles.create_panel_style(bg, border, w, radius_step, pad_step)` -- radius
+  and padding are RUNGS, and padding defaults to `lg` (16) so content is never
+  flush against the border. The heading is the `TitleLabel` variation via
+  `UIStyles.apply_panel_title` (it owns the size and the accent; a panel that
+  paints its own title is a second source). The row is
+  `UIPanel.create_header_row(title)`, which also writes `_panel_title` so the
+  a11y label matches. `_setup_header()` is now called by `UIPanel._ready`
+  BEFORE the standard pass; it previously had no caller, so eleven panels'
+  authored titles never rendered and the node-name fallback showed instead.
+  `test_ui_theme` fails a hand-built `Header` HBoxContainer in a UIPanel
+  subclass.
+- **A button is a variation, or a chip -- never a private stylebox.** Five
+  kinds cover the semantics (default / `PrimaryButton` / `DangerButton` /
+  `GhostButton` / `TabButton`); a control drawn ON the 3D world (minimap
+  toggle, menu-bar stop, tooltip action, context row) is a chip:
+  `UIStyles.apply_overlay_button(btn, accent, border_width, radius_step,
+  pad_step)`. The chip's translucency is authored once as
+  `UIThemeData.overlay_alpha` (0.9) and its pressed state fills with the
+  accent, so a toggle reads ON without a second stylebox. `test_ui_buttons`
+  fails an `add_theme_stylebox_override("normal"/"hover"/"pressed")` in `ui/`
+  that does not pass a factory, and fails a `theme_type_variation` the theme
+  does not register (a typo there is silent -- the Control keeps the default
+  look). `virtual_joystick`'s circular drag handles are the one exemption,
+  marked `# ui-button-exempt: <reason>`. High contrast is a PALETTE: re-run
+  the factory with `high_contrast = true`, never rebuild the styleboxes.
+- **Every box comes from `ui_styles.gd`.** No `StyleBoxFlat.new()` exists in
+  `ui/` outside that file -- a panel is `create_panel_style`, a dot / tinted
+  row / bar trough drawn as a Panel is `create_solid_style`, and radius takes a
+  rung or one of two SHAPES: `"none"` (0 px, a slot) and `"round"` (999 px, a
+  circle). A bar is not a box at all: the theme styles `ProgressBar`
+  background + fill, and `UIStyles.apply_bar_styles(bar, fill_colour)` states
+  only what the bar MEANS -- eleven of the fifteen HUD bars had no style and
+  inherited Godot's stock grey/blue before that. `test_ui_buttons` fails a
+  hand-built box anywhere under `ui/`.
+- **A wait says what it is waiting for, in the place the user is looking.**
+  Three doors: the screen is changing -> the full-screen `LoadingUI` overlay
+  (threaded load, real progress, 700 ms minimum so it reads as intentional);
+  the screen is NOT changing (a login, a save) -> `UIStyles.set_busy(button,
+  true, "Signing in...")`, which disables the button so a second click cannot
+  start the work twice; a panel filling in -> a status line. `LoadingUI`'s
+  ERROR state is reachable only through `show_error(message, retry)` and every
+  load failure in `GameManager` goes through `_direct_change_or_fail`, so a
+  failed transition says so and offers "Try again" instead of falling back to
+  the old screen silently. Two traps: a SYNCHRONOUS call that blocks (login is
+  PBKDF2 + a rollup rebuild) must `await get_tree().process_frame` after
+  setting the busy label or the label never paints; and a LOOPING animation
+  (the spinner) cannot be "skipped" under reduce motion -- it must never
+  start. `test_ui_loading` gates all of it.
+- **Motion has a helper and three exemptions.** `UIStyles.create_accessible_tween`
+  collapses a one-shot animation under the player's reduce-motion setting. It is
+  the WRONG tool for a looping pulse (speeding it up only spins it -- gate the
+  loop with `is_reduce_motion_enabled()` instead), for a dwell (a toast's hold is
+  reading time, so collapse only the fade via `get_animation_duration()`), and
+  for a timer/readout. A raw `create_tween()` in `game/ui` needs a
+  `# ui-motion-exempt: <reason>` marker on its line or the two above it;
+  `test_ui_motion` fails an unmarked one.
+- **Chat is a bottom-left DOCK, collapsed by default.** The panel used to be a
+  400x290 block at z 300 that covered the HUD. It is now one 28 px bar at the
+  bottom-left (`Chat | <latest message>`, `Chat (N)` while unread) that expands
+  on Enter/click and folds on Escape, a sent line, or a second click. Keep it in
+  the MenuManager z-stack law (HUD 100 < chat 300 < menus 350 < panels 500).
+  `test_chat_dock` is the gate.
 
 ## READ FIRST
 
@@ -920,8 +1111,15 @@ Three admin-only classes hidden from normal character selection:
 GM visibility: `[GM]` prefix in chat, gold name color, "GAME MASTER" badge in tooltip (no emoji; see the no-UTF-8 rule).
 
 ### Skill scope bands (`ScopeBand`)
-A skill's reach is folded from the band tables in `core/combat/scope_band.gd`
-(one source of truth), keyed by upgrade level. Opt in per verb:
+A skill's reach is folded from the authored ladder in
+`data/balance/scope_bands.tres` (schema: `core/schemas/scope_band_data.gd`),
+keyed by upgrade level, one six-row table per verb. `ScopeBand` is the reader,
+not the owner: it stays static/autoload-free (script-mode probes preload it),
+and `DataService.load_balance()` pushes the validated record into it with
+`ScopeBand.install()`. A missing or malformed record refuses WHOLE and leaves
+`ScopeBand.DEFAULT_BAND` -- single target, no sweep -- so a data mistake costs
+reach, never grants it. A designer changes reach by editing the `.tres`; adding
+a VERB is the only thing that touches code. Opt in per verb:
 - `scope_bands = true` -- the HEAL verb. Also gates the banded CONTROL fan-out
   (an AoE stun/slow/taunt hits every hostile in reach once a landed hit lands).
 - `guard_band = true` -- the GUARD verb (shields/armor). Runs at cast, fans to
@@ -1365,6 +1563,28 @@ the file existed ONLY in the sandbox when the disk filled, and
     `gh workflow list` until it is promoted, which is why it must ride a
     promote PR rather than sit on staging.
 
+### An agent-opened PR may show NO CI at all (learned 2026-12-01)
+
+- **A green tick on an agent PR can mean "nothing ran".** PRs #178/#179 showed
+  exactly one check, `Cloudflare Pages`, and **zero** `Godot Tests` runs --
+  despite touching `game/tests/**`, `game/ui/**` and `scripts/godot_test_runner.sh`,
+  all of which match `godot-ci.yml`'s `paths`. `actions/runs?branch=<pr-branch>`
+  returned `[]` for both, while `staging` fired all four workflows normally.
+- **Cause: GitHub suppresses workflow runs for events raised by the default
+  `GITHUB_TOKEN`.** An agent that pushes a branch and opens the PR with that
+  token produces a `pull_request` event that creates no run. A human's PR, or one
+  opened with a PAT/OAuth token, runs normally. The suppression is silent, and
+  it is INVERTED from intuition: the most automated PRs are the least verified.
+  `Cloudflare Pages` still runs because it is an external GitHub App, not an
+  Actions workflow -- so one green check is not evidence that anything tested.
+- **The rule: before merging an agent-opened PR, run the default set yourself**
+  and say so in the merge/PR. Both a11y PRs added a test AND registered it in
+  `DEFAULT_SET`; that test had never executed anywhere, so the check was
+  vacuous. `sh scripts/godot_test_runner.sh <new_test>` is the whole fix.
+- **Do not conclude the triggers are broken.** Check the run history first
+  (`actions/runs?branch=...`). A paths filter that looks wrong is usually an
+  event that was never raised. Tracking issue: #198.
+
 ### Bound the logs
 
 Probe/test stdout goes to /tmp and is regenerable — but it must
@@ -1378,6 +1598,17 @@ never be allowed to pile up:
 - Before any multi-hundred-KB file REPLACEMENT, check `df -h`. A
   failed str_replace mid-write once truncated the source file the
   check-out later had to restore.
+- **The CONVERSATION is the biggest log, and nothing here bounds it.**
+  Every load writes a `full_state` snapshot of the whole agent config
+  (~11.6 MB once this repo's skills are in it), so one 33-day thread
+  reached 2.19 GB -- 86% of it those snapshots, written 324 times. That
+  thread died over and over with "sandbox no longer available" and no
+  error inside its own log, because the death is orchestrator-side. Keep
+  a conversation per round and let this file carry the state.
+- **`file_editor` echoes the WHOLE file back after every edit.** Editing
+  a 1.8 MB board costs 1.8 MB of conversation per edit; 129 such edits
+  put 52.5 MB into one thread. Append with a heredoc (`cat >>`) and keep
+  `labs/TASKS.md` small -- the bulk belongs in `TASKS_ARCHIVE.md`.
 
 ### No Git LFS — and why (read before adding `.gitattributes`)
 
@@ -1435,6 +1666,31 @@ engine binary is provisioned by `scripts/setup-dev.sh`, not by LFS.
   compatibility. Godot 4.7.2 at `~/godot-bin/godot`; run tests with
   `GODOT_BIN=~/godot-bin/godot scripts/godot_test_runner.sh`.
 
+### A screen reader cannot run here, so test its INPUT (learned 2026-11-30)
+
+- **You cannot install or hear a screen reader in this sandbox.** No root
+  (`apt-get` fails on the dpkg lock), no `DISPLAY`, no `Xvfb`, no `/dev/snd`.
+  Orca would have nothing to draw into and nothing to speak out of, so an
+  "installed screen reader" would be a claim with no evidence behind it.
+- **What a screen reader consumes IS testable: the computed accessibility
+  tree.** `scripts/web_probe/a11y_tree.mjs` (`npm run a11y:tree`) drives the
+  Chromium already on PATH over the DevTools Protocol -- Node 22+ has `fetch`
+  and `WebSocket`, so this needs no puppeteer, no playwright, no npm install --
+  and asserts on `Accessibility.getFullAXTree`: every interactive node has a
+  name, exactly one `h1`, no skipped heading levels, a `main` landmark, named
+  dialogs, and a Tab walk that never drops focus to `<body>`.
+- **The AX tree catches what HTML cannot.** A `<div onClick>` is a control in
+  the source and a `generic` in the tree; an icon-only button is fine markup
+  and nameless to AT; an `aria-labelledby` that points at a missing id is a
+  silent empty name. `a11y_pass.mjs` parses what we ship; `a11y_tree.mjs` reads
+  what the browser computed. Keep both.
+- **`--self-test` is the canary, and it runs in CI.** It loads a `data:` page
+  built to fail (two `h1`s, a skipped level, an unnamed icon button, a fake
+  button) and asserts the gate REPORTS those failures. Same law as the
+  tresridge pin: a gate that cannot fail proves nothing.
+- **The live pass needs the deployed site**, so it stays a manual/local run
+  like `a11y:pass`; only the self-test is offline and safe for CI.
+
 ### Wall-clock waits in tests are a race (learned 2026-11-20)
 
 - **`test_a11y_service` failed on CI's `default-set` job (199 passed, 1
@@ -1461,6 +1717,29 @@ engine binary is provisioned by `scripts/setup-dev.sh`, not by LFS.
   so the summary line (`FAIL <test>`) is all you get. Reproduce under load
   locally, or reason from the test's own waits.
 
+### A merged a11y PR is not a verified behaviour (learned 2026-11-30)
+
+- **The source read passed; the deployed page failed.** `a11y_tree` against the
+  staging PREVIEW of the merged #157 said `11 passed, 2 failed`: the modal
+  focused its `tabindex=-1` container (the probe refuses `a === d` on purpose),
+  and "focus is never dropped" fired on the 22nd of 25 presses because the page
+  has 21 stops and Tab had left for the browser chrome. Both were real; one was
+  the component, one was the check.
+- **Cloudflare Pages publishes a preview per branch**, so a merged-but-not-
+  promoted change is testable live: `https://staging.synmergia.pages.dev/`, and
+  `https://<branch-slug>.synmergia.pages.dev/` for a PR. The slug is the branch
+  name truncated to 28 characters, so a long branch name 404s under its full
+  spelling -- check the alias before concluding the deploy is broken.
+- **Run the probe against the deployed page before calling an a11y lane done.**
+  Typecheck and `--self-test` prove the tool; only the live walk proves the
+  page.
+- **`npm install` is blocked in this sandbox** (`EALLOWGIT` on the `gamestruct`
+  git dependency), so there is no local `tsc`/vite build. `npx --yes
+  esbuild@0.24.2 <file> --bundle --external:react --external:lucide-react ...`
+  parses TSX and resolves the local import graph (it caught a default-vs-named
+  export), and `npx --yes tsx scripts/sync_godot_data.ts` works because that
+  script imports only `fs`/`path`. CI runs the real typecheck.
+
 ### The web agent door is a derived artifact (learned 2026-11-20)
 
 - **`web/shared/gamestruct-embedded.js` is GENERATED from the INSTALLED
@@ -1483,6 +1762,21 @@ engine binary is provisioned by `scripts/setup-dev.sh`, not by LFS.
   the `bun-linux-x64/bun` member with Python's `zipfile` (the archive has no
   `bin/` prefix), `chmod +x`, and put it in `~/.bun/bin`. `bun install`
   rewrites `bun.lock` -- commit it with the pin, never alone.
+
+### `web/game.pck` is not in git, and the upload order is the invariant (2026-11-30)
+
+- **Only `web/game.pck.hash` is tracked** (65 bytes). The pack is served from
+  R2 by `functions/game/game.pck.js` (`R2_GAME_WASM` binding); committing it
+  back added ~9 MB of history per content push. Do NOT re-add it to git or
+  "restore" the commit-back step -- `DEPLOY_WEB.md` explains why.
+- **CI uploads to R2 BEFORE it commits the hash**, and that order is
+  load-bearing: the client appends `?v=<sha256>` and the cache law marks that
+  URL immutable for a year, so a hash published before its object pins the OLD
+  pack to the NEW url permanently. `web-ci.yml` fails loudly on `main` when
+  `CLOUDFLARE_API_TOKEN` is missing rather than skipping the upload.
+- **A local build still writes `web/game.pck`** (`scripts/pack_web.sh`,
+  `scripts/export_clients.sh --web-only`); it is gitignored, which is why
+  `npm run build` previews work without a bucket but a fresh clone has no pack.
 
 ### Flake + five-rung rarity parity (learned 2026-11-14)
 
@@ -1687,3 +1981,29 @@ engine binary is provisioned by `scripts/setup-dev.sh`, not by LFS.
   check and `npm run test:web-agent`. When you add a JS test, put it under
   `scripts/web_probe/` -- NOT `web/`, which the vite copy plugin ships verbatim
   to `dist/game/`.
+
+### Look before you build (learned 2026-12-02)
+
+- **Scan for the law before writing it.** A river was built from scratch --
+  mountain bearing, village, capitol, its own path and its own fall -- while
+  the terrain already owned rivers end to end: `river_springs` draws them,
+  `river_path` walks each downhill, `terrain_height_carved` carves the
+  channel, `RiverSpec.drops` tracks the waterfall seams, and the ROAD law
+  already raises a bridge deck wherever a road crosses a channel. The new
+  line was a second copy of a law that had a home, which is the exact
+  re-inline law 2 forbids.
+- **The scan is three greps, and it is cheaper than the rewrite.** The
+  concept's own vocabulary (`river`, `channel`, `spring`, `bridge`,
+  `estuary`, `delta`), the data folder (`data/<category>/`), and the schema
+  surface (`core/schemas/`). A hit in any of them means you CONVERT what
+  exists, not invent a parallel one.
+- **"It does not exist" is a claim, so test it.** The first scan searched
+  `core/ scenes/ entities/` for `river|estuary|delta` and reported nothing
+  usable -- because the law is spelled `river_channel`, `river_springs` and
+  `_river_spec_far`, and it lives in `scenes/worlds/terrain_gen.gd`, a file
+  the concept name alone does not point at. Grep the STEM, and grep the
+  whole project, before concluding a system is absent.
+- **When the scan finds a half-built system, finish it -- do not wrap it.**
+  The conversion (10 rivers on the test seed) was smaller than the invented
+  river it replaced, and it inherited the carve, the drops and the bridges
+  for free.

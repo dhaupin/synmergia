@@ -41,10 +41,7 @@ const PRESSURE_GRACE_M: float = 10.0
 ## The default floor radius when a volume declares none (the main
 ## planet's surface scale).
 const DEFAULT_FLOOR_RADIUS: float = 20000.0
-## Item schema script (enum reads in breather_for). Item is a plain
-## class_name Resource (no autoload shadow), so preload is safe here.
-const ItemScript = preload("res://core/schemas/item.gd")
-
+const FluidCorridor = preload("res://core/world/fluid_corridor.gd")
 var _volumes: Dictionary = {}
 var _loaded: bool = false
 ## The seed's sea truth, resolved once (runtime cache -- the world
@@ -62,6 +59,17 @@ const ResourceScan = preload("res://core/frame/srv/resource_scan.gd")
 
 ## Load every data/oceans/*.tres. Idempotent (re-load refreshes).
 ## Export-safe scan: the pack stores .tres as .res + .tres.remap.
+## Register a volume built OUTSIDE the data folder -- the starter river is
+## GENERATED (its path follows the seed's range/village/capitol bearings), so
+## it cannot be a static .tres. The world owns the seed and the terrain law;
+## this service owns the volumes, so the world hands its corridors here.
+func add_volume(v) -> void:
+	if v == null or str(v.id) == "":
+		return
+	ensure_loaded()
+	_volumes[str(v.id)] = v
+
+
 func ensure_loaded() -> void:
 	if _loaded:
 		return
@@ -109,6 +117,15 @@ func volume_at(pos: Vector3):
 	var best = null
 	var best_dist: float = -1.0
 	for v in _volumes.values():
+
+		# THE CORRIDOR CLAIM (rivers, lava runs): a polyline owns the angular
+		# band around it, from its rock up to its waterline. The law lives in
+		# core/world/fluid_corridor.gd so a probe can pin it without a boot.
+		if FluidCorridor.claims(v, pos, _default_center(), DEFAULT_FLOOR_RADIUS):
+			if best == null:
+				best = v
+				best_dist = 0.0
+			continue
 		if bool(v.floor_is_radial):
 			# WORLD-SHELL ocean: claims the radial band above its rock.
 			var center: Vector3 = v.floor_center if v.floor_center != Vector3.ZERO else _default_center()
@@ -216,6 +233,7 @@ func sample_depth(pos: Vector3, vol = null) -> float:
 	# pressure depth). The rock's job: refuse to report water for a
 	# body pushed INSIDE the stone (the -1 sentinel -- the rock is
 	# not water).
+
 	if bool(v.floor_is_radial):
 		var center: Vector3 = v.floor_center if v.floor_center != Vector3.ZERO else _default_center()
 		var floor_r: float = float(v.floor_radius) if float(v.floor_radius) > 0.0 else DEFAULT_FLOOR_RADIUS
@@ -353,16 +371,16 @@ func forget_swimmer(body_id: String) -> void:
 
 ## ---- S14.4: the breather (gear owns air, the profile owns speed) -----------
 
-## Resolve a player's breather: the equipped BREATHER accessory's
-## breath_multiplier x squeeze_grace_m, as {mult, grace_m} (the
-## unbreathered default {1.0, 0.0}). Grace feeds band_for/tick_swimmer
-## (the squeeze line DEEPENS); the multiplier feeds SwimState's air
-## capacity. Orthogonal by law: no speed, no pressure, no depth limit
-## -- a bigger breath and a longer free swim, never a faster swimmer.
+## Resolve a player's breather: the equipped BREATHER layer's
+## breath_multiplier x squeeze_grace_m, as {mult, grace_m} (the unbreathered
+## default {1.0, 0.0}). Grace feeds band_for/tick_swimmer (the squeeze line
+## DEEPENS); the multiplier feeds SwimState's air capacity. Orthogonal by
+## law: no speed, no pressure, no depth limit -- a bigger breath and a
+## longer free swim, never a faster swimmer.
 ##
-## Resolution is the InventoryService path (registered components;
-## NECKLACE slot holds the breather). Anything missing -- no
-## inventory, no component, nothing equipped -- resolves to the
+## One air layer, one ocean law: the BREATHER slot. A HEAD helm is separate
+## armor and keeps contributing armor/stats underwater, but never air.
+## Resolution is the InventoryService path; anything missing resolves to the
 ## unbreathered default so callers never null-check.
 func breather_for(player_id: String) -> Dictionary:
 	var out := {"mult": 1.0, "grace_m": 0.0, "current_immune": false}
@@ -371,8 +389,10 @@ func breather_for(player_id: String) -> Dictionary:
 		inv = InventoryService.get_inventory(player_id)
 	if inv == null:
 		return out
-	var item = inv.get_equipped(ItemScript.EquipSlot.NECKLACE) if inv.has_method("get_equipped") else null
-	if item == null or item.accessory_type != ItemScript.AccessoryType.BREATHER:
+	var item = null
+	if inv.has_method("get_equipped_breather"):
+		item = inv.get_equipped_breather()
+	if item == null:
 		return out
 	out["mult"] = maxf(float(item.breath_multiplier), 1.0)
 	out["grace_m"] = maxf(float(item.squeeze_grace_m), 0.0)

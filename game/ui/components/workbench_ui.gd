@@ -73,10 +73,11 @@ func _setup_panel() -> void:
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.custom_minimum_size = Vector2(460, 560)
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
-		UIStyles.COLORS.background_dark,
-		UIStyles.COLORS.border, 2, 12
-	))
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
+		UIStyles.COLORS.border,
+		2,
+		"lg",
+		"lg"))
 	panel.name = "Panel"
 	add_child(panel)
 
@@ -96,25 +97,9 @@ func _setup_header() -> void:
 	var main := panel.get_node_or_null("Main") as VBoxContainer
 	if not main:
 		return
-	var header := HBoxContainer.new()
-	header.name = "Header"
+	var header := create_header_row("The Workbench")
 	main.add_child(header)
 	main.move_child(header, 0)
-
-	var title := Label.new()
-	title.text = "The Workbench"
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	header.add_child(title)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(spacer)
-
-	var close_btn := Button.new()
-	close_btn.text = "X"
-	close_btn.pressed.connect(close)
-	header.add_child(close_btn)
 
 
 func _setup_content() -> void:
@@ -155,7 +140,7 @@ func _setup_content() -> void:
 	_status_label.custom_minimum_size.y = 44
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	_status_label.add_theme_font_size_override("font_size", 13)
+	_status_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	main.add_child(_status_label)
 
 	var btn_row := HBoxContainer.new()
@@ -260,14 +245,15 @@ func _add_recipe_row(recipe, ds) -> void:		# The typed-Resource get law (see _re
 
 	var row := PanelContainer.new()
 	row.custom_minimum_size.y = 96
-	row.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
-		UIStyles.COLORS.background,
-		UIStyles.COLORS.border, 1, 8
-	))
+	row.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background,
+		UIStyles.COLORS.border,
+		1,
+		"md",
+		"sm"))
 	_recipe_list.add_child(row)
 
 	var row_box := HBoxContainer.new()
-	row_box.add_theme_constant_override("separation", 10)
+	row_box.add_theme_constant_override("separation", UIStyles.space("md"))
 	row.add_child(row_box)
 
 	# Left column: name, bill, posture.
@@ -282,14 +268,14 @@ func _add_recipe_row(recipe, ds) -> void:		# The typed-Resource get law (see _re
 	name_lbl.name = "ItemName"
 	name_lbl.text = recipe_name
 	name_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-	name_lbl.add_theme_font_size_override("font_size", 14)
+	name_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	name_row.add_child(name_lbl)
 
 	var station_badge := Label.new()
 	station_badge.name = "Station"
 	station_badge.text = str(STATION_NAMES.get(recipe_station, "Anywhere"))
 	station_badge.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	station_badge.add_theme_font_size_override("font_size", 11)
+	station_badge.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	name_row.add_child(station_badge)
 
 	# The bill: one colored line per input (sufficiency coloring).
@@ -306,7 +292,7 @@ func _add_recipe_row(recipe, ds) -> void:		# The typed-Resource get law (see _re
 		var input_lbl := Label.new()
 		input_lbl.name = "Bill_%s" % iid
 		input_lbl.text = "• %d× %s — have %d" % [need, display, have]
-		input_lbl.add_theme_font_size_override("font_size", 12)
+		input_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 		input_lbl.add_theme_color_override("font_color",
 			UIStyles.COLORS.success if enough else UIStyles.COLORS.error)
 		info.add_child(input_lbl)
@@ -327,14 +313,14 @@ func _add_recipe_row(recipe, ds) -> void:		# The typed-Resource get law (see _re
 	var posture_lbl := Label.new()
 	posture_lbl.name = "Posture"
 	posture_lbl.text = posture
-	posture_lbl.add_theme_font_size_override("font_size", 12)
+	posture_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	posture_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	info.add_child(posture_lbl)
 
 	if not description.is_empty():
 		var desc_lbl := Label.new()
 		desc_lbl.text = description
-		desc_lbl.add_theme_font_size_override("font_size", 11)
+		desc_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 		desc_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc_lbl.custom_minimum_size.x = 300

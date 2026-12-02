@@ -3,6 +3,7 @@
 ## Extends UIPanel with bottom-anchored positioning
 extends "res://ui/components/ui_panel.gd"
 class_name DialogUI
+
 # NOTE: DialogService is an autoload; reference it directly.
 
 ## Dialog state
@@ -77,18 +78,8 @@ func _setup_panel() -> void:
 	panel.name = "Panel"
 	add_child(panel)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = UIStyles.COLORS.background
-	style.border_color = UIStyles.COLORS.accent_gold
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 8
-	style.corner_radius_top_right = 8
-	style.corner_radius_bottom_left = 8
-	style.corner_radius_bottom_right = 8
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background, UIStyles.COLORS.accent_gold, 2, "lg", "md"))
 
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -111,7 +102,7 @@ func _setup_panel() -> void:
 
 	_speaker_label = Label.new()
 	_speaker_label.name = "Speaker"
-	_speaker_label.add_theme_font_size_override("font_size", 16)
+	_speaker_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	_speaker_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	portrait_row.add_child(_speaker_label)
 

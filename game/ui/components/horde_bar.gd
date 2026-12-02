@@ -115,12 +115,12 @@ func _setup_ui() -> void:
 
 	_title_label = Label.new()
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_label.add_theme_font_size_override("font_size", 16)
+	_title_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	vbox.add_child(_title_label)
 
 	_wave_label = Label.new()
 	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_wave_label.add_theme_font_size_override("font_size", 13)
+	_wave_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	vbox.add_child(_wave_label)
 
 	_remaining_bar = ProgressBar.new()
@@ -128,8 +128,9 @@ func _setup_ui() -> void:
 	_remaining_bar.max_value = 100.0
 	_remaining_bar.show_percentage = false
 	vbox.add_child(_remaining_bar)
+	UIStyles.apply_bar_styles(_remaining_bar, UIStyles.COLORS.error)
 
 	_remaining_label = Label.new()
 	_remaining_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_remaining_label.add_theme_font_size_override("font_size", 12)
+	_remaining_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	vbox.add_child(_remaining_label)

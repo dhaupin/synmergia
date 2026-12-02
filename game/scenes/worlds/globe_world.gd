@@ -14,6 +14,8 @@
 ## R = 20 km (measured, S8).
 extends Node3D
 
+const UIStyles = preload("res://ui/components/ui_styles.gd")
+
 ## Named collision bits (round 10): data/physics_layers/ LayerProfile.
 const Layers = preload("res://core/schemas/layer_profile.gd")
 ## The shared visible-water builder (labs/prd-clipmap.md 11a): the world sea
@@ -238,6 +240,8 @@ func _ready() -> void:
 	_install_world_backend()
 	_bt("backend")
 	_install_presolve_props()
+	_build_rivers()
+	_bt("rivers")
 	_bt("presolve")
 	_build_sun()
 	_build_sky_sun()
@@ -2304,7 +2308,7 @@ func _build_spawn_truth() -> void:
 		return
 	var label := Label.new()
 	label.name = "SpawnTruthLabel"
-	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	label.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
 	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	label.add_theme_constant_override("outline_size", 4)
@@ -2417,3 +2421,51 @@ func stream_triangle_count() -> int:
 func _loop_start_position() -> Vector3:
 	# begin_loop() recorded it (player script state; dynamic access).
 	return player._loop_start
+
+
+
+## THE RIVERS: the starter river is GENERATED, not authored -- its path
+## follows the seed's range, village and capitol bearings -- so the world
+## builds the corridor volume and hands it to OceanService, which owns it.
+var _rivers_built: int = 0
+
+
+func _build_rivers() -> void:
+	if OceanService == null:
+		return
+	var Gen = load("res://scenes/worlds/terrain_gen.gd")
+	var VolScript = load("res://core/schemas/ocean_volume.gd")
+	for rd in Gen.river_corridor_defs(Gen.world_seed_bytes()):
+		var v = VolScript.new()
+		v.id = str(rd["id"])
+		v.display_name = "River"
+		v.liquid = VolScript.Liquid.WATER
+		v.floor_is_radial = true
+		v.waterline_is_radial = true
+		v.corridor_path = rd["path"]
+		v.corridor_bed = rd["bed"]
+		v.corridor_surface = rd["surface"]
+		v.corridor_half_width = float(rd["half_width"])
+		# Flow follows the fall: the current runs DOWN the corridor.
+		var p: PackedVector3Array = rd["path"]
+		var downstream: Vector3 = p[p.size() - 1] - p[0]
+		downstream = downstream - p[0] * downstream.dot(p[0])
+		v.current_direction = downstream.normalized() if downstream.length() > 0.001 else Vector3.ZERO
+		v.current_strength = 0.35
+		OceanService.add_volume(v)
+		# The RENDER twin: one call, reading the same record the swim law
+		# samples, so the drawn river can never disagree with the swimmable one.
+		WaterKit.new().build_corridor(world_root, v, {
+			"name": "WaterCorridor_%s" % v.id,
+			"albedo": Color(0.20, 0.46, 0.62),
+			"alpha": 0.86,
+			"roughness": 0.05,
+			"metallic": 0.15,
+			"emission": Color(0.02, 0.09, 0.14),
+			"shader": true,
+			"mouth_flare": 2.6,
+			"flow_speed": 1.6,
+		})
+		_rivers_built += 1
+	if _rivers_built > 0 and GameLog != null:
+		GameLog.info("rivers: %d water corridors built from the carved hydrology" % _rivers_built)

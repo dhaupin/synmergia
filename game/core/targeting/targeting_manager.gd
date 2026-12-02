@@ -968,16 +968,19 @@ func execute_action(action_id: String) -> Dictionary:
 
 	return execute_action_on(action_id, _current_target.id)
 
-## Execute action on specific target
-func execute_action_on(action_id: String, target_id: String) -> Dictionary:
+## Execute action on specific target. `actor_id` names the principal that
+## asked (an agent's own body, which need not be the local player); an empty
+## id keeps the human-input fallback.
+func execute_action_on(action_id: String, target_id: String, actor_id: String = "") -> Dictionary:
 	# Get action definition
 	if not _actions.has(action_id):
 		return {"success": false, "message": "Unknown action: " + action_id}
 
 	var action: ActionDef = _actions[action_id]
+	var who: String = actor_id if actor_id != "" else _local_player_id
 
 	# Permission check
-	var player_level := _get_player_permission_level()
+	var player_level := _get_player_permission_level(who)
 	if player_level < action.min_permission_level:
 		action_blocked.emit(action_id, target_id, "Insufficient permissions")
 		return {"success": false, "message": "Insufficient permissions"}
@@ -990,7 +993,7 @@ func execute_action_on(action_id: String, target_id: String) -> Dictionary:
 
 	# Execute callback
 	if action.callback.is_valid():
-		var result: Dictionary = action.callback.call(_local_player_id, target_id)
+		var result: Dictionary = action.callback.call(who, target_id)
 		action_executed.emit(action_id, target_id, result)
 		return result
 
@@ -1004,7 +1007,9 @@ func get_available_actions() -> Array[String]:
 
 ## Get available actions for a specific target
 func get_available_actions_for(target_id: String) -> Array[String]:
-	var available = []
+	# Must stay typed: _add_resurrect_action_if_applicable takes Array[String],
+	# and an untyped literal here raises a runtime type error on every query.
+	var available: Array[String] = []
 
 	# Check against schema
 	var target_data = _targetables.get(target_id, {})
@@ -1334,11 +1339,12 @@ func _add_to_history(target: TargetInfo) -> void:
 	if _target_history.size() > MAX_HISTORY:
 		_target_history.pop_back()
 
-func _get_player_permission_level() -> int:
-	if _local_player_id == "":
+func _get_player_permission_level(player_id: String = "") -> int:
+	var who: String = player_id if player_id != "" else _local_player_id
+	if who == "":
 		return 0
 	if _perm_svc():
-		return _perm_svc().get_player_level(_local_player_id)
+		return _perm_svc().get_player_level(who)
 	return 0
 
 func _is_target_online(target_id: String) -> bool:
@@ -1406,7 +1412,18 @@ func _create_or_update_highlight_mesh(position: Vector3, color: Color, size: flo
 	_highlight_node.visible = true
 	_start_highlight_pulse()
 
-## Create ring mesh for highlight
+## Create the ring mesh for the target highlight: a flat annulus in the XZ
+## plane, read from ABOVE. Two rims share one index scheme -- 0..segments is
+## the outer rim, segments+1..2*segments+1 the inner one -- so the quad strip
+## between them needs both.
+##
+## WINDING: a decal read from above must be a FRONT face from above, and
+## Godot's front faces are clockwise, i.e. the right-hand normal points DOWN
+## (away from the viewer). IcosahedralFaces.front_facing owns that rule
+## (engine anchor: a stock SphereMesh reads 1024/1024 inward), so the order
+## is ASKED FOR with outward = +Y instead of hand-typed here.
+## This mesh used to emit only the outer rim while the index array addressed
+## the inner one, so half its triangles named vertices that did not exist.
 func _create_ring_mesh(radius: float) -> ArrayMesh:
 	var array_mesh := ArrayMesh.new()
 	var verts := PackedVector3Array()
@@ -1414,18 +1431,25 @@ func _create_ring_mesh(radius: float) -> ArrayMesh:
 	var colors := PackedColorArray()
 
 	var segments := 32
+	var band: float = maxf(radius * 0.16, 0.02)
+	var inner: float = maxf(radius - band, radius * 0.4)
 	for i in range(segments + 1):
 		var angle := TAU * i / segments
 		verts.append(Vector3(cos(angle) * radius, 0, sin(angle) * radius))
 		colors.append(Color(1, 1, 1, 1))
+	for i in range(segments + 1):
+		var angle := TAU * i / segments
+		verts.append(Vector3(cos(angle) * inner, 0, sin(angle) * inner))
+		colors.append(Color(1, 1, 1, 1))
 
 	for i in range(segments):
-		indices.append(i)
-		indices.append(i + 1)
-		indices.append(segments + 1 + i)
-		indices.append(i + 1)
-		indices.append(segments + 2 + i)
-		indices.append(segments + 1 + i)
+		var o0: int = i
+		var o1: int = i + 1
+		var i0: int = segments + 1 + i
+		var i1: int = segments + 2 + i
+		for tri in [[o0, o1, i0], [o1, i1, i0]]:
+			for k in IcosahedralFaces.front_order(verts[tri[0]], verts[tri[1]], verts[tri[2]], Vector3.UP):
+				indices.append(tri[k])
 
 	# add_surface_from_arrays needs the full Mesh.ARRAY_MAX-sized array
 	# with each stream at its own index. The old 3-element [verts,

@@ -123,7 +123,16 @@ probe_riding
 probe_climb
 probe_glider
 probe_thermals
+test_ui_alive
+test_splash_to_play
+test_interaction_pipeline
 "
+
+# The last three are here for MEMORY, not timing: each drives `live_journey`,
+# a real main_menu -> login -> lobby -> character_select -> world boot, which
+# is several GiB of world on its own -- far past the 1.5 GiB MEM_PER_JOB_MB
+# estimate the swarm budget uses. Four of them at once is how a sandbox dies
+# with "no longer available" instead of a test failure.
 
 # ------------------------------------------------------- default set
 # THE regression block: work streams that must never silently rot.
@@ -160,6 +169,10 @@ test_zenith_capstone
 test_item_use
 test_a11y_service
 test_a11y_contrast
+test_class_card_a11y
+test_world_hud_a11y
+test_a11y_live_regions
+test_a11y_announcer
 test_movement_profiles
 test_anticheat_limits
 test_hitbox_profiles
@@ -176,9 +189,18 @@ test_tick_n017_cleanup
 test_tick_phase2_systems
 test_combat_stack_live
 test_status_effect_tres
+test_control_flags
+test_a11y_keyboard_pass
+test_a11y_state_announce
+test_panel_a11y
+test_settings_keybind_a11y
 test_stat_modifiers
 test_stamina
 test_equipment_power
+test_equipment_vocabulary
+test_equipment_capacity
+test_equipment_law
+test_gate_service
 test_dual_wield
 test_power_scaling
 test_attack_speed
@@ -226,6 +248,15 @@ test_sundered_deep_economy
 test_roster_and_dispatch
 test_sundered_sea_swim
 test_ui_manager_tooltip_wiring
+test_ui_theme
+test_chat_dock
+test_ui_type_scale
+test_ui_motion
+test_ui_buttons
+test_ui_loading
+test_interaction_modal
+test_tooltip_surface
+test_input_parity
 test_sundered_ferry_barque
 test_sea_bar_hud_ready
 probe_riding
@@ -262,6 +293,7 @@ test_chunk_command
 probe_terrain_climate
 probe_ground_law_audit
 probe_ground_sample
+probe_road_table
 test_ground_provider
 probe_clipmap
 probe_deep_garden
@@ -306,6 +338,8 @@ probe_underworld
 probe_conjured_ground
 probe_prop_layer
 probe_prop_port_laws
+test_prop_ground_agreement
+test_quality_tier
 probe_world_scoping
 probe_round2_ui
 probe_character_panel
@@ -335,6 +369,9 @@ test_agent_web_hooks
 test_agent_body_lifecycle
 test_agent_roster_panel
 test_globe_look_direction_wiring
+probe_road_table
+probe_fluid_corridor
+probe_river_defs
 "
 
 # ------------------------------------------------------- resolve tests

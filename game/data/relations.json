@@ -177,6 +177,11 @@
       "idPrefix": ""
     },
     {
+      "key": "quality",
+      "schema": "QualityProfile",
+      "idPrefix": ""
+    },
+    {
       "key": "quests",
       "schema": "QuestData",
       "idPrefix": ""
@@ -199,6 +204,11 @@
     {
       "key": "roots",
       "schema": "InstanceTypeDefinition",
+      "idPrefix": ""
+    },
+    {
+      "key": "security",
+      "schema": "GateRuleData",
       "idPrefix": ""
     },
     {

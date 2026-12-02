@@ -89,6 +89,7 @@ var _world_size: Vector2 = Vector2(8192, 8192)  # 8km x 8km world
 ## the map opens INSTANTLY and fills in live.
 signal _canvas_row_range(first_row: int, last_row: int)
 var _generating: bool = false
+var _chart_label: Label
 var _generator: RefCounted = null
 class _RowBank:
 	var img: Image
@@ -192,7 +193,7 @@ func _setup_ui() -> void:
 	zone_label.text = "Zone"
 	zone_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	zone_label.offset_bottom = -20
-	zone_label.add_theme_font_size_override("font_size", 14)
+	zone_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	zone_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	container.add_child(zone_label)
 
@@ -214,6 +215,7 @@ func _setup_ui() -> void:
 	close_btn.offset_right = -10
 	close_btn.offset_bottom = 106
 	close_btn.pressed.connect(_on_close_pressed)
+	UIStyles.apply_accessibility(close_btn, "Close world map", "Returns to the game")
 	controls.add_child(close_btn)
 	# The Globe/Flat toggle (pass 3): sits next to the title.
 	_globe_toggle_btn = Button.new()
@@ -227,8 +229,8 @@ func _setup_ui() -> void:
 	title_lbl.name = "MapTitle"
 	title_lbl.text = "World Map"
 	title_lbl.position = Vector2(16, 12)
-	title_lbl.add_theme_font_size_override("font_size", 20)
-	title_lbl.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	# The outline is legibility over a live map, not styling: keep it.
+	UIStyles.apply_panel_title(title_lbl)
 	title_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	title_lbl.add_theme_constant_override("outline_size", 4)
 	controls.add_child(title_lbl)
@@ -236,24 +238,32 @@ func _setup_ui() -> void:
 	hint_lbl.name = "MapHint"
 	hint_lbl.text = "M / Back / X closes the map"
 	hint_lbl.position = Vector2(16, 40)
-	hint_lbl.add_theme_font_size_override("font_size", 13)
+	hint_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	hint_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	hint_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	hint_lbl.add_theme_constant_override("outline_size", 3)
 	controls.add_child(hint_lbl)
+
+	# Charting status: the canvas paints in over ~48 chunked frames, so the map
+	# opens on a flat ocean chart. Without a line saying so, a flat blue square
+	# reads as "the map is broken" rather than "the map is drawing".
+	_chart_label = Label.new()
+	_chart_label.name = "ChartStatus"
+	_chart_label.text = "Charting the world..."
+	_chart_label.position = Vector2(16, 64)
+	_chart_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	_chart_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_chart_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_chart_label.add_theme_constant_override("outline_size", 3)
+	_chart_label.visible = false
+	controls.add_child(_chart_label)
 
 func _create_marker(name: String, color: Color) -> Control:
 	var marker := Control.new()
 	marker.name = name
 	marker.custom_minimum_size = Vector2(8, 8)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_left = 4
-	style.corner_radius_bottom_right = 4
-	marker.add_theme_stylebox_override("panel", style)
+	marker.add_theme_stylebox_override("panel", UIStyles.create_solid_style(color, "sm"))
 
 	return marker
 
@@ -267,7 +277,7 @@ func _create_compass() -> Control:
 	var label := Label.new()
 	label.text = "N"
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	compass.add_child(label)
 
@@ -289,11 +299,13 @@ func _create_controls() -> Control:
 
 	var zoom_out := Button.new()
 	zoom_out.text = "-"
+	UIStyles.apply_accessibility(zoom_out, "Zoom out", "Shrinks the map")
 	zoom_out.pressed.connect(_on_zoom_out)
 	hbox.add_child(zoom_out)
 
 	var zoom_in := Button.new()
 	zoom_in.text = "+"
+	UIStyles.apply_accessibility(zoom_in, "Zoom in", "Enlarges the map")
 	zoom_in.pressed.connect(_on_zoom_in)
 	hbox.add_child(zoom_in)
 
@@ -510,6 +522,8 @@ func _ensure_world_canvas() -> void:
 		_bank.sea = sea
 		_bank.R = 20000.0
 		_generating = true
+		if _chart_label != null:
+			_chart_label.visible = true
 		# Show the fallback chart IMMEDIATELY (the map opens live); rows
 		# fill in as chunks complete.
 		var fb := Image.create(192, 192, false, Image.FORMAT_RGBA8)
@@ -574,6 +588,8 @@ func _run_canvas_generation(Sph) -> void:
 		var glw := _glog()
 		if glw: glw.warn("WorldMap: canvas coverage law failed (%d < %d); fallback stands" % [painted, PAINTED_MIN])
 	_generating = false
+	if _chart_label != null:
+		_chart_label.visible = false
 	# A globe fold requested while the equirect was still painting read
 	# only the PARTIAL canvas; re-fold now from the finished image.
 	if _globe_mode and _canvas_texture != null:
@@ -777,7 +793,7 @@ func add_marker(entity_id: String, world_pos: Vector3, marker_type: int, label: 
 		lbl.name = "MarkerLabel"
 		lbl.text = label
 		lbl.position = Vector2(10, -6)
-		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 		lbl.add_theme_color_override("font_color", color)
 		lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 		lbl.add_theme_constant_override("outline_size", 3)

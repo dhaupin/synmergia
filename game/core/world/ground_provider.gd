@@ -12,7 +12,6 @@
 ## instantiated by path, the world_content_builder pattern.)
 extends RefCounted
 
-
 ## The world's raw ground height (meters above the sphere) at a unit direction.
 func ground_height(_dir: Vector3) -> float:
 	push_error("GroundProvider.ground_height not overridden")
@@ -101,6 +100,13 @@ func tree_density(_biome_id: int) -> float:
 
 ## The prop density for a biome, in props per square kilometre (detail kinds).
 func detail_density(_biome_id: int) -> float:
+	return 0.0
+
+
+## Loose ground stones per square kilometre. A BATCHED family (one MultiMesh
+## per chunk), so this density is nearly free -- the pebble/scree layer that
+## makes a plain read as ground rather than a plane.
+func stone_density(_biome_id: int) -> float:
 	return 0.0
 
 

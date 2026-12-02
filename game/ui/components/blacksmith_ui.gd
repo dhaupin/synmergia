@@ -46,10 +46,11 @@ func _setup_panel() -> void:
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.custom_minimum_size = Vector2(420, 520)
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
-		UIStyles.COLORS.background_dark,
-		UIStyles.COLORS.border, 2, 12
-	))
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
+		UIStyles.COLORS.border,
+		2,
+		"lg",
+		"lg"))
 	panel.name = "Panel"
 	add_child(panel)
 
@@ -107,30 +108,13 @@ func _setup_header() -> void:
 	var main := panel.get_node_or_null("Main") as VBoxContainer
 	if not main:
 		return
-	var header := HBoxContainer.new()
-	header.name = "Header"
+	# Play-day pass 2: the screenshot showed "BlacksmithUi" as the panel
+	# label -- UIPanel's title fallback echoes the NODE NAME when no
+	# explicit _panel_title is set. Set it before the row is built.
+	set_panel_title("The Smithy")
+	var header := create_header_row("The Smithy")
 	main.add_child(header)
 	main.move_child(header, 0)
-
-	# Play-day pass 2: the screenshot showed "BlacksmithUi" as the panel
-	# label — UIPanel's title fallback echoes the NODE NAME when no
-	# explicit _panel_title is set. Set it (idempotent before the
-	# hand-rolled header builds, and again via set_panel_title after).
-	set_panel_title("The Smithy")
-	var title := Label.new()
-	title.text = "The Smithy"
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	header.add_child(title)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(spacer)
-
-	var close_btn := Button.new()
-	close_btn.text = "X"
-	close_btn.pressed.connect(close)
-	header.add_child(close_btn)
 
 func _setup_content() -> void:
 	var panel := get_panel()
@@ -323,8 +307,8 @@ func _get_repairable_items() -> Array:
 	var items := []
 	if not _inventory:
 		return items
-	# Repairable category law: WEAPON/ARMOR/ACCESSORY ItemCategory ids
-	# (0/1/2). The old filter matched a nonexistent item_type STRING
+	# Repairable category law: WEAPON/ARMOR/ACCESSORY/TABLET ItemCategory
+	# ids. The old filter matched a nonexistent item_type STRING
 	# property with two-arg gets -- both fatal on typed Items: the
 	# two-arg Variant get throws and "" matched nothing, so the smithy
 	# list was EMPTY whenever it ran through a typed-bag path.
@@ -332,6 +316,7 @@ func _get_repairable_items() -> Array:
 		ItemScript.ItemCategory.WEAPON,
 		ItemScript.ItemCategory.ARMOR,
 		ItemScript.ItemCategory.ACCESSORY,
+		ItemScript.ItemCategory.TABLET,
 	]
 	var inv_items = _inventory.get_all_items()
 	for item in inv_items:

@@ -208,42 +208,23 @@ func _setup_panel() -> void:
 	main.add_child(footer)
 
 func _build_header() -> Control:
-	var h := HBoxContainer.new()
+	var h := create_header_row("Skill Academy")
 	h.custom_minimum_size.y = HEADER_HEIGHT
-	h.name = "Header"
-
-	var title := Label.new()
-	title.text = "Skill Academy"
-	title.add_theme_font_size_override("font_size", 20)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	h.add_child(title)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(spacer)
-
-	var close_btn := Button.new()
-	close_btn.text = "X"
-	close_btn.custom_minimum_size = Vector2(36, 36)
-	close_btn.pressed.connect(close)
-	h.add_child(close_btn)
-
 	return h
 
 func _build_tab_bar() -> Control:
-	var bar := HBoxContainer.new()
+	var tabs: Array = []
+	for name in ["Skills", "Books", "Upgrade", "Signature", "Stats", "Respec"]:
+		tabs.append({"name": name})
+
+	# The shared row: TabButton stops in one ButtonGroup, so the active tab is
+	# the only lit one without this panel syncing presses by hand.
+	var bar := UIStyles.create_tab_row(tabs, _switch_tab)
 	bar.custom_minimum_size.y = TAB_BAR_HEIGHT
-	bar.name = "TabBar"
-
-	var tabs := ["Skills", "Books", "Upgrade", "Signature", "Stats", "Respec"]
-	for i in tabs.size():
-		var btn := Button.new()
-		btn.text = tabs[i]
-		btn.custom_minimum_size.y = TAB_BAR_HEIGHT
-		btn.pressed.connect(func(): _switch_tab(i as Tab))
-		bar.add_child(btn)
-		_tab_buttons.append(btn)
-
+	for child in bar.get_children():
+		if child is Button:
+			child.custom_minimum_size.y = TAB_BAR_HEIGHT
+			_tab_buttons.append(child)
 	return bar
 
 func _build_tab_contents() -> Control:
@@ -325,6 +306,7 @@ func _build_books_tab() -> Control:
 
 	_buy_skill_picker = OptionButton.new()
 	_buy_skill_picker.name = "BuySkillPicker"
+	UIStyles.apply_accessibility(_buy_skill_picker, "Skill to buy", "Lists the skill books the academy can teach you")
 	_buy_skill_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buy_row.add_child(_buy_skill_picker)
 
@@ -394,7 +376,7 @@ func _build_signature_tab() -> Control:
 	var header := Label.new()
 	header.name = "Header"
 	header.text = "Choose Your Signature"
-	header.add_theme_font_size_override("font_size", 18)
+	UIStyles.apply_panel_title(header)
 	root.add_child(header)
 
 	var info := Label.new()
@@ -418,9 +400,9 @@ func _build_stats_tab() -> Control:
 	var root := VBoxContainer.new()
 	root.name = "StatsTab"
 
-	# Points available header
+	# Points available row (a tab's summary strip, not the panel header)
 	var header := HBoxContainer.new()
-	header.name = "Header"
+	header.name = "PointsRow"
 
 	var pts_lbl := Label.new()
 	pts_lbl.name = "PointsLabel"
@@ -503,6 +485,7 @@ func _build_stat_row(stat_name: String) -> HBoxContainer:
 	minus_btn.name = "Minus"
 	minus_btn.text = "-"
 	minus_btn.custom_minimum_size.x = 36
+	UIStyles.apply_accessibility(minus_btn, "Decrease %s" % stat_name.capitalize(), "Takes a point out of %s" % stat_name)
 	minus_btn.pressed.connect(func(): _on_stat_minus(stat_name))
 	row.add_child(minus_btn)
 
@@ -511,6 +494,7 @@ func _build_stat_row(stat_name: String) -> HBoxContainer:
 	plus_btn.name = "Plus"
 	plus_btn.text = "+"
 	plus_btn.custom_minimum_size.x = 36
+	UIStyles.apply_accessibility(plus_btn, "Increase %s" % stat_name.capitalize(), "Puts a point into %s" % stat_name)
 	plus_btn.pressed.connect(func(): _on_stat_plus(stat_name))
 	row.add_child(plus_btn)
 
@@ -690,15 +674,14 @@ func _build_footer() -> Control:
 
 	return f
 
-func _switch_tab(tab: Tab) -> void:
-	if tab == _active_tab:
+func _switch_tab(tab_id: int) -> void:
+	if tab_id == _active_tab:
 		return
 	_tab_contents[_active_tab].visible = false
-	_tab_buttons[_active_tab].remove_theme_stylebox_override("normal")
 
-	_active_tab = tab
-	_tab_contents[tab].visible = true
-	_tab_buttons[tab].add_theme_stylebox_override("normal", UIStyles.create_button_style()["normal"])
+	_active_tab = tab_id
+	_tab_contents[tab_id].visible = true
+	_tab_buttons[tab_id].button_pressed = true
 
 	_refresh_active_tab()
 
@@ -945,7 +928,7 @@ func _refresh_signature_tab() -> void:
 
 		var card := PanelContainer.new()
 		card.custom_minimum_size.y = 80
-		card.add_theme_stylebox_override("panel", UIStyles.create_panel_style())
+		card.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background, UIStyles.COLORS.border, 2, "md", "sm"))
 		if is_active:
 			card.add_theme_color_override("border_color", UIStyles.COLORS.success)
 
