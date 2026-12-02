@@ -18,6 +18,15 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-02j -- a freed body is not a target (issue #209)
+
+  - **The symptom was 2 SCRIPT ERRORs per `test_globe_input_parity` run, inside a suite that exits 0.** `TargetingManager` kept an id after its body was freed without a despawn event, so `get_entity_by_id` handed the freed instance back and `A11yService._append_targetables` ran `node == player` / `node is Node3D` / `node.entity_type` on it. In 4.7.2 an `is` test on a freed instance RAISES instead of answering false, so every listing pass re-raised.
+  - **THREE MEASURED FACTS, one of which changes the fix.** (1) `node == null` is TRUE for a freed instance -- a null test cannot tell "bodyless" from "dead", so the guard is `typeof(node) == TYPE_OBJECT and not is_instance_valid(node)`; a loot drop (TYPE_NIL) stays a target. (2) `is_instance_valid()` never raises; `is` and property reads do. (3) Two `weakref()` calls on one node are two DIFFERENT objects -- the first cut of the `tree_exited` watch created a fresh weakref in the handler, never matched the stored entry, and the eager drop silently did nothing until the debug probe caught it.
+  - **The store drops the id**: `queue_free` drops it eagerly (one-shot `tree_exited` watch, re-armed on a reparent via `is_queued_for_deletion()`), any other free drops it on the next read (`_prune_stale()` in the two listing paths, a single-entry test in `get_targetable`, and `get_entity_by_id` answering null). The reader keeps its own guard as the second layer.
+  - **GATE**: `test_a11y_target_despawn` (new, DEFAULT_SET, 13 legs) -- eager drop, radius listing, per-path read guards, a bodyless loot entry kept AND offered, and a stale entry planted through a stub store that must not abort the listing. Non-vacuous: running it against the pre-fix store fails 4 legs (with the engine error reappearing), dropping the reader guard fails 2, and removing `_prune_stale()` from the radius listing fails 1.
+  - RECEIPT: the issue's repro (`test_globe_input_parity | grep -c "SCRIPT ERROR"`) is **0** after, 1-2 before on this tip (the issue measured 6 on its own branch); the test still reports 17 passed. The full `DEFAULT_SET` was green before the four-PR merge landed (228 passed); the rebased branch re-ran the touched suites green locally and the full set in CI.
+  - LAW recorded in `labs/prd-accessibility.md` 6a. Closes #209.
+
 ## 2026-12-02i -- four contributor PRs, no CI on any of them, merged in dependency order
 
   - **A fork PR gets NO workflow run.** #203/#205/#206/#207 showed zero checks:
@@ -42,6 +51,7 @@ recent sessions stay here. Git history remains the durable record.
     fix, not a weakening; the gate still fails closed.
   - Combined tree: parse check clean, **261 passed, 0 failed, 0 unresolvable**
     (777s, 4 jobs).
+
 
 ## 2026-12-02h -- the panel layer: 37 controls that announced a glyph, and a gate whose NAME lied
 
