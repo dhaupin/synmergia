@@ -27,6 +27,33 @@ recent sessions stay here. Git history remains the durable record.
   - RECEIPT: the issue's repro (`test_globe_input_parity | grep -c "SCRIPT ERROR"`) is **0** after, 1-2 before on this tip (the issue measured 6 on its own branch); the test still reports 17 passed. The full `DEFAULT_SET` was green before the four-PR merge landed (228 passed); the rebased branch re-ran the touched suites green locally and the full set in CI.
   - LAW recorded in `labs/prd-accessibility.md` 6a. Closes #209.
 
+## 2026-12-02j -- the map PR, and a test that pinned the law the PR changed
+
+  - **#208 rebased, merged.** Only `godot_test_runner.sh` had drifted; the
+    rebase resolved it and the terrain subset stayed green (6/6).
+  - **#210's `default-set` was RED and it was not a flake.** `playthrough_driver`
+    failed on "the compass closed when the waypoint deactivated" -- because
+    #210 makes the heading tape ALWAYS visible (`test_compass_always_on` is its
+    new law). The playthrough stage encoded the old contract. Reproduce the
+    control first: the same test passes 113/0 on staging, so the PR is the
+    cause, not the environment. Restated the assertion as both halves of the
+    new law (tape stays up, pin clears) and `await`ed a frame because
+    `_clear_waypoint_indicators` uses `queue_free()`.
+  - **#211 fixes the error that was hiding in #210's log.** "Left operand of
+    `is` is a previously freed instance" at `a11y_service.gd:481` -- a freed
+    body raises in 4.7.2 instead of answering false, so a listing pass
+    re-raised every frame. The fix tests `typeof(node) == TYPE_OBJECT and not
+    is_instance_valid(node)`; a plain `node == null` is TRUE for a freed
+    instance and would have skipped live nodes too.
+  - **#212 pins `eyestruct@^1.4.0`** (confirmed on npm, latest) and shells to
+    it with `execFile`, a 120s timeout and a graceful `{ok:false}` when the
+    binary is absent -- no shell, so no injection surface. `upload-artifact@v7`
+    matches the three other uses in this repo.
+  - Staging `e943dd29`: Godot Tests / Web PCK / Tres gate all green.
+  - **Lesson:** a red CI check on an old-base PR may be the PR's *intent*
+    colliding with an older test, not a bug. Diff the failing assertion against
+    the PR's own new tests before "fixing" the code.
+
 ## 2026-12-02i -- four contributor PRs, no CI on any of them, merged in dependency order
 
   - **A fork PR gets NO workflow run.** #203/#205/#206/#207 showed zero checks:
