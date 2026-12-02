@@ -1191,6 +1191,7 @@ func _setup_titles_tab() -> void:
 	var color_picker := ColorPickerButton.new()
 	color_picker.name = "ColorPicker"
 	color_picker.color = Color(0.65, 0.65, 0.65)
+	UIStyles.apply_accessibility(color_picker, "Title colour", "Picks the colour your title is shown in")
 	color_picker.color_changed.connect(_on_title_color_changed)
 	color_box.add_child(color_picker)
 

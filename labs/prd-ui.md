@@ -333,6 +333,26 @@ accessible X), and scans every `UIPanel` subclass for a hand-built `Header`
 `HBoxContainer` -- self-tested first (a synthetic copy is caught, the shared
 row is not).
 
+### 3f.1 The X was never named (the gate said it was)
+
+The 3f gate's leg was called "the header close button is the accessible one"
+and asserted a tooltip and a 36x36 box -- never `accessibility_name`. So the
+claim held while 20 live panels shipped a close button whose only label was
+`X`: a screen reader heard "X, button" on every panel in the game.
+
+- `UIPanel.create_close_button()` now names it, and the name carries the
+  SUBJECT: `_close_label()` returns `"Close <panel title>"` (`"Close"` when the
+  panel has none), so two stacked panels' X buttons are told apart.
+- `set_title()` refreshes it: a title set after the header was built must not
+  leave the X saying "Close" (the name must never lag the label).
+- The leg now asserts the name. A survey gate, `test_panel_a11y`, walks 26
+  panel surfaces and rejects any actionable control whose label is a glyph or
+  its own node name -- it found 37 such controls across the set (the 20 X's,
+  the world map's `-`/`+`, waypoint's X, a colour picker, and 13 skill-academy
+  steppers/pickers). All are fixed; the gate is self-tested (a glyph, a node
+  name and an empty label must each be rejected) and non-vacuous (un-naming the
+  X fails it with the 20 offenders listed).
+
 ## 3l. The pointer law: one gesture, one driver
 
 `core/input/pointer_law.gd` is the ONE answer to "what did the user just

@@ -312,12 +312,20 @@ func create_accessible_button(text: String, tooltip: String = "") -> Button:
 	return btn
 
 ## Create a canonical close button (X) for panel headers
+## The X is a glyph, so it is never the name: a screen reader would hear
+## "X". The label carries the panel it closes ("Close Inventory"), which is
+## also what tells two stacked panels' close buttons apart.
+func _close_label() -> String:
+	var subject := _display_title().strip_edges()
+	return "Close" if subject == "" else "Close %s" % subject
+
 func create_close_button() -> Button:
 	var btn := Button.new()
 	btn.text = "X"
 	btn.custom_minimum_size = Vector2(36, 36)
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.tooltip_text = "Close (ESC)"
+	UIStyles.apply_accessibility(btn, _close_label(), "Closes this panel. Escape does the same.")
 	# Apply focus style
 	btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style(8, _high_contrast))
 
@@ -664,6 +672,11 @@ func set_title(text: String) -> void:
 			header.add_child(title)
 			header.move_child(title, 0)
 	title.text = text
+	# The close button names the panel it closes, so a late title must not
+	# leave it saying "Close" (or the old name).
+	var close_btn := find_child("CloseButton", true, false)
+	if close_btn is Control:
+		UIStyles.apply_accessibility(close_btn, _close_label(), "Closes this panel. Escape does the same.")
 
 func set_panel_size(size: Vector2) -> void:
 	var panel := get_panel()

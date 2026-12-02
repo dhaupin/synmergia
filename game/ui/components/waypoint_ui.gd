@@ -77,7 +77,9 @@ func _setup_ui() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
 	close_btn = Button.new()
+	close_btn.name = "CloseButton"
 	close_btn.text = "X"
+	UIStyles.apply_accessibility(close_btn, "Close waypoints", "Closes the waypoint panel")
 	close_btn.pressed.connect(hide_panel)
 	header.add_child(close_btn)
 	main_vbox.add_child(header)
