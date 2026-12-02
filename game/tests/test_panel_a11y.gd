@@ -92,10 +92,12 @@ const MIN_SCANNED_FILES := 400
 const MIN_PALETTE_REFS := 300
 
 ## Surfaces that build no actionable control at all: a pure display (the target
-## frame) and a state manager (follow). They are listed so the gate notices the
-## day one grows a button -- an unnamed control there would otherwise never be
-## surveyed. If this leg fires, name the new control and drop the entry.
-const CONTROL_FREE := ["target_frame.gd", "follow_manager.gd"]
+## frame). They are listed so the gate notices the day one grows a button -- an
+## unnamed control there would otherwise never be surveyed. If this leg fires,
+## name the new control and drop the entry. `follow_manager.gd` was the second
+## entry until the follow strip started building its own rows and grew a real
+## "Stop Following" button; the leg fired, and the strip is now surveyed.
+const CONTROL_FREE := ["target_frame.gd"]
 
 var _pass := 0
 var _fail := 0
