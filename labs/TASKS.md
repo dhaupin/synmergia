@@ -18,6 +18,15 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-02k -- the wider UI, and the report dialog a palette typo had emptied (branch `fix/ui-surface-a11y`)
+
+  - **The sweep covered 26 panels; the UI has 46 surfaces.** `test_panel_a11y` now also instantiates the social, menu, respawn, community, admin and targeting surfaces (20 more, 87 controls) -- and the same two shapes were there again: the character sheet's 12 stat steppers announced `-`/`+`, and the admin shell's close button had no name at all (`@Button@195`). All named; the gate's floor went 100 -> 220 and it now also asserts every listed surface builds at least one actionable control (`target_frame`/`follow_manager` are `CONTROL_FREE` on purpose, with a leg that fires if either grows a control).
+  - **A screen whose controls live in a `.tscn` must be instantiated as a SCENE.** `script.new()` on login/lobby/main menu/character select/the cards builds an empty shell, so a naming sweep can pass while naming nothing. Those eight are loaded from their `.tscn`.
+  - **`report_dialog` had never built.** It passed `UIStyles.COLORS.accent_warning` -- a key the palette never had (confirmed with `git log -S`: no commit ever added it). A missing key on a const Dictionary is a silent throw, so `_setup_panel()` died on its first call: no type picker, no description, no Submit. The player's report-a-harassment dialog was a header and nothing else. Border is now `UIStyles.COLORS.error` (the warning red), and it builds 4 controls.
+  - **GATE**: three new legs pin the class of bug -- the report dialog builds its form (>= 4 controls, one announcing "Submit Report"); every `UIStyles.COLORS.<key>` reference resolves (static scan, 506 files / 538 references, `.has()`/`.get()` read as methods, self-tested against a bogus key); every listed surface builds an actionable control. Non-vacuity proven by mutation: restoring `accent_warning` fails 3 legs (naming the file and key), deleting one stepper name fails with 6 offenders, dropping `target_frame` from `CONTROL_FREE` fails the empty-surface leg.
+  - **Also fixed a duplicated `2026-12-02h` section** that the #179 merge left in this file (the re-anchored copy and the original both landed).
+  - LAW recorded in `labs/prd-ui.md` 3f.2. PR opened from `fix/ui-surface-a11y`.
+
 ## 2026-12-02j -- a freed body is not a target (issue #209)
 
   - **The symptom was 2 SCRIPT ERRORs per `test_globe_input_parity` run, inside a suite that exits 0.** `TargetingManager` kept an id after its body was freed without a despawn event, so `get_entity_by_id` handed the freed instance back and `A11yService._append_targetables` ran `node == player` / `node is Node3D` / `node.entity_type` on it. In 4.7.2 an `is` test on a freed instance RAISES instead of answering false, so every listing pass re-raised.
@@ -26,6 +35,7 @@ recent sessions stay here. Git history remains the durable record.
   - **GATE**: `test_a11y_target_despawn` (new, DEFAULT_SET, 13 legs) -- eager drop, radius listing, per-path read guards, a bodyless loot entry kept AND offered, and a stale entry planted through a stub store that must not abort the listing. Non-vacuous: running it against the pre-fix store fails 4 legs (with the engine error reappearing), dropping the reader guard fails 2, and removing `_prune_stale()` from the radius listing fails 1.
   - RECEIPT: the issue's repro (`test_globe_input_parity | grep -c "SCRIPT ERROR"`) is **0** after, 1-2 before on this tip (the issue measured 6 on its own branch); the test still reports 17 passed. The full `DEFAULT_SET` was green before the four-PR merge landed (228 passed); the rebased branch re-ran the touched suites green locally and the full set in CI.
   - LAW recorded in `labs/prd-accessibility.md` 6a. Closes #209.
+
 
 ## 2026-12-02j -- the map PR, and a test that pinned the law the PR changed
 
@@ -53,6 +63,7 @@ recent sessions stay here. Git history remains the durable record.
   - **Lesson:** a red CI check on an old-base PR may be the PR's *intent*
     colliding with an older test, not a bug. Diff the failing assertion against
     the PR's own new tests before "fixing" the code.
+
 
 ## 2026-12-02i -- four contributor PRs, no CI on any of them, merged in dependency order
 
@@ -124,11 +135,6 @@ recent sessions stay here. Git history remains the durable record.
   - **The listening state was a silent repaint.** `Press key...` + a gold colour is invisible to AT. It now announces the mode, the result (with a conflict count when `_keybind_conflicts` is non-empty) and the cancel -- and the cancel line repeats the surviving key, because "cancelled" alone leaves the user unsure of the state.
   - **GATE**: `test_settings_keybind_a11y` (new, in DEFAULT_SET) drives the LIVE panel: 22 rows named and described, listening state announced, Escape restores the name and announces, a rebind to F renames and announces. Non-vacuous -- deleting the name call and the mode announce fails 5 legs.
   - LAW recorded in `labs/prd-accessibility.md` 3a: a control whose label is a VALUE must carry its SUBJECT in the spoken name, and a mode change is announced, never just repainted.
-## 2026-12-02h -- the panel layer: 37 controls that announced a glyph, and a gate whose NAME lied
-
-  - **The close button was never named.** The 3f leg "the header close button is the accessible one" asserted a tooltip and a 36x36 box, never `accessibility_name` -- so 20 live panels shipped an X that a reader heard as "X, button". `create_close_button()` now names it "Close <panel title>" (falling back to "Close"), and `set_title()` refreshes it so a late title cannot leave the name stale.
-  - **A survey gate found the rest.** `test_panel_a11y` (new, DEFAULT_SET) instantiates 26 panel surfaces and rejects any actionable control labelled with a glyph or its own node name: 37 offenders -- the 20 X's, world map's `-`/`+`, waypoint's X, character panel's colour picker, and 13 skill-academy steppers/pickers. All fixed; the gate has a coverage floor (>= 100 controls), a self-test of the matcher (glyph / node name / empty must be rejected) and a non-vacuous leg (un-naming the X lists the 20).
-  - Both new tests registered in DEFAULT_SET, fleet packs regenerated.
 
 ## 2026-12-02f -- two more bars become rows, and one of them was a real bug
 

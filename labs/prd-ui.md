@@ -353,6 +353,40 @@ claim held while 20 live panels shipped a close button whose only label was
   name and an empty label must each be rejected) and non-vacuous (un-naming the
   X fails it with the 20 offenders listed).
 
+### 3f.2 The rest of the UI, and the dialog a palette typo had emptied
+
+3f.1 swept `ui/components`. The wider sweep -- social, menus, respawn,
+community, admin, targeting: 20 more surfaces, 87 controls -- found the same two
+shapes a second time (12 stat steppers on the character sheet announced `-`/`+`;
+the admin shell's close button had no name at all, so it announced `@Button@195`).
+Both are named now, and the survey covers all 46 surfaces.
+
+The sweep also found a bug that was never about labels. `report_dialog.gd`
+passed `UIStyles.COLORS.accent_warning` to the panel style -- a key the palette
+never had (`git log -S` says it never existed). A missing key on a const
+Dictionary is a silent throw, so `_setup_panel()` died on its first call and the
+player report dialog built its header and nothing else: no type picker, no
+description, no Submit. The safety surface a player reaches for when something
+is wrong had never worked, and no test noticed because a truncated build raises
+no error a test can see -- only the console line.
+
+- The border is `UIStyles.COLORS.error` (the warning red the design calls for).
+- Three legs now pin the class of bug:
+  - **the report dialog builds its form** (>= 4 controls, and one announces
+    "Submit Report") -- it built 1 before the fix;
+  - **every `UIStyles.COLORS.<key>` reference resolves** -- a static scan of all
+    506 source files (538 references), with `.has()`/`.get()` read as methods
+    rather than keys, and self-tested against a bogus key;
+  - **every listed surface builds an actionable control** -- a surface that
+    builds nothing is a build abort, not an empty panel. `target_frame` and
+    `follow_manager` are listed as `CONTROL_FREE` on purpose (a display and a
+    state manager), and a leg fires if either grows a control that would then
+    go unnamed.
+- A screen whose controls live in a `.tscn` (login, lobby, main menu, character
+  select, the cards, the report dialog, respawn, voting) is instantiated as a
+  SCENE by the gate. `script.new()` on those builds an empty shell -- which is
+  exactly how the login screen can pass a naming sweep while naming nothing.
+
 ## 3l. The pointer law: one gesture, one driver
 
 `core/input/pointer_law.gd` is the ONE answer to "what did the user just

@@ -10,9 +10,20 @@
 ## is a glyph and nothing named it. The rest were per-panel glyph steppers and
 ## an unnamed colour picker.
 ##
+## The wider sweep (social, menus, respawn, community, admin, targeting -- 20
+## surfaces, 87 controls) found the same two shapes again: 12 stat steppers on
+## the character sheet, and the admin shell's close button with no name at all.
+## It also found something worse: report_dialog read
+## `UIStyles.COLORS.accent_warning`, a key the palette never had, so
+## `_setup_panel` threw on its first call and the whole form never built -- the
+## player report dialog was a header and nothing else. A missing palette key is
+## silent, so the gate now scans for it.
+##
 ## This gate instantiates each surface and rejects a label that is a single
-## glyph or the node's own name. The floor (>= 100 controls) keeps a run that
-## silently instantiates nothing from reading as green.
+## glyph or the node's own name, rejects a surface that builds no actionable
+## control, and rejects a `UIStyles.COLORS.<key>` the palette does not define.
+## The floor (>= 220 controls) keeps a run that silently instantiates nothing
+## from reading as green.
 ##
 ## Run: cd game && godot --headless --path . --script res://tests/test_panel_a11y.gd
 extends SceneTree
@@ -46,7 +57,45 @@ const PANELS := [
 	"res://ui/components/follow_manager.gd",
 ]
 
-const MIN_CONTROLS := 100
+## The wider UI: the social, menu, respawn, community, admin and targeting
+## surfaces that live outside ui/components. A screen whose controls are
+## authored in a .tscn is instantiated as a SCENE -- its buttons are in the
+## tree, not in the script's _ready, so `script.new()` builds an empty shell.
+const SURFACES := [
+	"res://ui/social/achievement_ui.gd",
+	"res://ui/social/character_transfer_ui.gd",
+	"res://ui/social/faction_ui.gd",
+	"res://ui/social/friends_list.gd",
+	"res://ui/social/guild_ui.gd",
+	"res://ui/social/party_ui.gd",
+	"res://ui/social/trade_ui.gd",
+	"res://ui/menus/character_stats_ui.gd",
+	"res://ui/menus/character_select.tscn",
+	"res://ui/menus/class_card.tscn",
+	"res://ui/menus/lobby.tscn",
+	"res://ui/menus/login.tscn",
+	"res://ui/menus/main_menu.tscn",
+	"res://ui/menus/species_card.tscn",
+	"res://ui/player/report_dialog.tscn",
+	"res://ui/respawn/respawn_ui.tscn",
+	"res://ui/community/voting_ui.tscn",
+	"res://ui/admin/admin_dashboard.gd",
+	"res://ui/admin/admin_toolbar.gd",
+	"res://ui/targeting/target_tooltip.gd",
+]
+
+const REPORT_DIALOG := "res://ui/player/report_dialog.tscn"
+
+const MIN_CONTROLS := 220
+const MIN_SURFACES := 20
+const MIN_SCANNED_FILES := 400
+const MIN_PALETTE_REFS := 300
+
+## Surfaces that build no actionable control at all: a pure display (the target
+## frame) and a state manager (follow). They are listed so the gate notices the
+## day one grows a button -- an unnamed control there would otherwise never be
+## surveyed. If this leg fires, name the new control and drop the entry.
+const CONTROL_FREE := ["target_frame.gd", "follow_manager.gd"]
 
 var _pass := 0
 var _fail := 0
@@ -82,29 +131,125 @@ func _run() -> void:
 
 	var total := 0
 	var offenders: Array[String] = []
-	for path in PANELS:
-		var script = load(path)
-		if script == null:
-			offenders.append("%s (script did not load)" % path.get_file())
-			continue
-		var node = script.new()
+	var built := 0
+	var empty: Array[String] = []
+	var grown: Array[String] = []
+	for path in PANELS + SURFACES:
+		var node := _instantiate(path)
 		if node == null:
-			offenders.append("%s (script did not instantiate)" % path.get_file())
+			offenders.append("%s (did not instantiate)" % path.get_file())
 			continue
 		root.add_child(node)
 		await process_frame
 		await process_frame
-		var acc := {"found": 0, "bad": []}
+		var acc := {"found": 0, "bad": [], "labels": []}
 		_collect(node, acc)
-		total += int(acc["found"])
+		var found := int(acc["found"])
+		total += found
+		built += 1
+		if found == 0 and not CONTROL_FREE.has(path.get_file()):
+			empty.append(path.get_file())
+		if found > 0 and CONTROL_FREE.has(path.get_file()):
+			grown.append(path.get_file())
 		for entry in acc["bad"]:
 			offenders.append("%s: %s" % [path.get_file(), entry])
 		node.queue_free()
 		await process_frame
 
+	_check(built >= MIN_SURFACES, "the survey instantiates every listed surface", str(built))
 	_check(total >= MIN_CONTROLS, "the survey instantiates real panel controls", str(total))
 	_check(offenders.is_empty(), "no panel control announces a glyph or its node name",
 			", ".join(offenders.slice(0, 8)))
+	_check(empty.is_empty(), "every listed surface builds an actionable control",
+			", ".join(empty))
+	_check(grown.is_empty(), "a control-free surface that gains a control is surveyed",
+			", ".join(grown))
+
+	# The report dialog is the player's safety surface. A palette typo used to
+	# throw inside _setup_panel and leave the form at the close button.
+	var report := _instantiate(REPORT_DIALOG)
+	if report == null:
+		_check(false, "the report dialog instantiates")
+	else:
+		root.add_child(report)
+		await process_frame
+		await process_frame
+		var acc := {"found": 0, "bad": [], "labels": []}
+		_collect(report, acc)
+		_check(int(acc["found"]) >= 4, "the report dialog builds its form", str(acc["found"]))
+		_check(acc["labels"].has("Submit Report"), "the report dialog offers a named submit")
+		report.queue_free()
+		await process_frame
+
+	# A missing palette key is a silent throw: check every reference resolves.
+	var keys := _palette_keys()
+	_check(_palette_check("UIStyles.COLORS.accent_warning", keys).size() == 1,
+			"the palette audit rejects a key the palette does not have")
+	_check(_palette_check("UIStyles.COLORS.error", keys).is_empty(),
+			"the palette audit accepts a key the palette has")
+	_check(_palette_check("UIStyles.COLORS.has(\"x\")", keys).is_empty(),
+			"the palette audit reads .has() as a method, not a key")
+	var files := _gd_files("res://")
+	_check(files.size() >= MIN_SCANNED_FILES, "the palette audit walks the source tree", str(files.size()))
+	var palette_offenders: Array[String] = []
+	var seen := 0
+	for path in files:
+		var text := FileAccess.get_file_as_string(path)
+		seen += text.count("UIStyles.COLORS.")
+		for key in _palette_check(text, keys):
+			palette_offenders.append("%s: %s" % [path.get_file(), key])
+	_check(seen >= MIN_PALETTE_REFS, "the palette audit sees real references", str(seen))
+	_check(palette_offenders.is_empty(), "every UIStyles.COLORS reference resolves",
+			", ".join(palette_offenders.slice(0, 8)))
+
+
+func _instantiate(path: String) -> Node:
+	if path.ends_with(".tscn"):
+		var packed = load(path)
+		return packed.instantiate() if packed != null else null
+	var script = load(path)
+	return script.new() if script != null else null
+
+
+func _palette_keys() -> Dictionary:
+	var out := {}
+	for key in UIStyles.COLORS.keys():
+		out[String(key)] = true
+	return out
+
+
+func _palette_check(text: String, keys: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var re := RegEx.new()
+	re.compile("UIStyles\\.COLORS\\.([a-z_]+)")
+	for m in re.search_all(text):
+		var key := m.get_string(1)
+		if keys.has(key):
+			continue
+		var end := m.get_end()
+		if end < text.length() and text[end] == "(":
+			continue
+		out.append(key)
+	return out
+
+
+func _gd_files(dir_path: String) -> Array[String]:
+	var out: Array[String] = []
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return out
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while entry != "":
+		var full := dir_path.path_join(entry)
+		if dir.current_is_dir():
+			if entry != "tests" and not entry.begins_with("."):
+				out.append_array(_gd_files(full))
+		elif entry.ends_with(".gd"):
+			out.append(full)
+		entry = dir.get_next()
+	dir.list_dir_end()
+	return out
 
 
 func _bad_label(label: String, node_name: String) -> bool:
@@ -121,6 +266,8 @@ func _collect(node: Node, acc: Dictionary) -> void:
 				label = (child as BaseButton).text
 			if label.strip_edges() == "":
 				label = String(child.name)
+			var labels: Array = acc["labels"]
+			labels.append(label.strip_edges())
 			if _bad_label(label, String(child.name)):
 				var bad: Array = acc["bad"]
 				bad.append("%s=%s" % [child.name, label.strip_edges()])
