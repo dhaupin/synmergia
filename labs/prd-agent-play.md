@@ -141,6 +141,15 @@ The door is a SPEC binding, so it obeys the four primitives' rules verbatim:
   **504**; an unknown route under **404**. `DoorClient` reads these as data.
 - **N24** -- a successful `see` records a `see` event on the ring, so the human
   lane's live region and the agent lane's cursor observe it.
+- **N22-N24, two eye lanes.** The door's `see` is a **structure** descriptor
+  (`{mode:"structure", render:"none", world, ui, ...}`): a wasm page cannot hand
+  its pixels back through a callback, and a lie here would be worse than a
+  refusal. The **pixels** come from outside, through the family's capture lane:
+  `eyestruct spot --session <cdp-endpoint>` connects to the browser already
+  showing the client (no launch, no navigation, no close), captures one frame,
+  and returns the same `see` descriptor with a `file`/`bytes`/`elementsMapped`.
+  The wasm probe proves both: STEP9 reads the in-page refusal and then captures
+  the live world through eyestruct (the frame rides the job as an artifact).
 
 ### Threading law
 

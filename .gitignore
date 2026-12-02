@@ -90,3 +90,14 @@ srv/certs/
 .env
 .env.*
 !.env.example
+
+# eyestruct candidate frames: the eyes' local proof, not repo content.
+# The manifest and the ledger ARE tracked (the capture lane reads them).
+labs/.eyes-candidates/
+
+# The web export's engine files (fetched as a CI artifact, never committed).
+web/game.js
+web/game.wasm
+web/game.png
+web/game.audio.worklet.js
+web/game.audio.position.worklet.js

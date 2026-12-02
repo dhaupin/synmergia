@@ -15,6 +15,9 @@ const { chromium } = require("playwright-core");
 const WEB = process.env.PROBE_WEB || path.join(process.cwd(), "web");
 const PORT = Number(process.env.PROBE_PORT) || 8138;
 const OUT = process.env.PROBE_OUT || "/tmp";
+// The DevTools port is what the eyes attach to (STEP9): eyestruct borrows THIS
+// browser for one frame instead of launching a second one.
+const CDP_PORT = process.env.PROBE_CDP_PORT || "9333";
 const MIME = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".wasm": "application/wasm", ".pck": "application/octet-stream", ".png": "image/png", ".svg": "image/svg+xml" };
 const server = http.createServer((req, res) => {
         let p = decodeURIComponent(req.url.split("?")[0]); if (p === "/") p = "/index.html";
@@ -41,6 +44,28 @@ function ingest(t) {
         else if (/SCRIPT ERROR/.test(t)) errors.push(t.slice(0, 140));
 }
 let page = null, browser = null;
+
+// The eyes, from OUTSIDE: eyestruct 1.4.0's `spot --session` CONNECTS to the
+// browser this probe already drives -- no launch, no navigation, no close --
+// so the frame is the world as it stands (a canvas whose state is not in its
+// URL). The receipt is the family's `see` descriptor, not pixels.
+const { execFile } = require("child_process");
+function seeLive(port) {
+        const bin = process.env.EYESTRUCT_BIN || path.join(__dirname, "node_modules", ".bin", "eyestruct");
+        if (!fs.existsSync(bin)) return Promise.resolve({ ok: false, reason: "no eyestruct at " + bin });
+        const args = ["spot", "--session", "http://127.0.0.1:" + CDP_PORT, "--session-target", String(port), "--json"];
+        return new Promise((resolve) => {
+                execFile(bin, args, { timeout: 120000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
+                        if (err) return resolve({ ok: false, reason: String(stderr || err.message).trim().split("\n").pop().slice(0, 200) });
+                        let receipt;
+                        try { receipt = JSON.parse(stdout); } catch (e) { return resolve({ ok: false, reason: "no JSON: " + String(stdout).slice(0, 120) }); }
+                        if (!receipt.file || !(receipt.bytes >= 1024)) return resolve({ ok: false, reason: "CAPTURE_TOO_SKELETAL", receipt });
+                        // The frame travels with the job: a green run keeps its proof.
+                        try { fs.copyFileSync(path.resolve(receipt.file), path.join(OUT, "syn_wire_see.png")); } catch (e) {}
+                        resolve({ ok: true, receipt });
+                });
+        });
+}
 
 // The in-page wire: evaluate window.SynmergiaAgent.observe()/act() inside the
 // page (the exact functions a companion on the same page calls).
@@ -93,7 +118,7 @@ const bail = async (tag, extra) => {
 
 (async () => {
         await new Promise((r) => server.listen(PORT, "127.0.0.1", r));
-        const launchOpts = { headless: !process.env.PROBE_HEADED, args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu-sandbox", "--enable-unsafe-swiftshader"] };
+        const launchOpts = { headless: !process.env.PROBE_HEADED, args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu-sandbox", "--enable-unsafe-swiftshader", "--remote-debugging-port=" + CDP_PORT] };
         if (process.env.PROBE_CHROME) launchOpts.executablePath = process.env.PROBE_CHROME;
         browser = await chromium.launch(launchOpts);
         page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -256,10 +281,27 @@ const bail = async (tag, extra) => {
         if (!(travelled > 0)) return locoFail("loco-position-frozen", "moving=true but the position never changed");
         console.log("STEP8 locomotion:", JSON.stringify(loco.legs));
 
+        // STEP 9 (the eyes, N22-N24): the in-page wire has no pixels and says
+        // so by name; the family's capture lane gives them from outside.
+        const inPage = await page.evaluate(() => {
+                const a = window.SynmergiaAgent;
+                if (!a || typeof a.see !== "function") {
+                        return { ok: false, reason: "the in-page wire carries observe/act/events only; see lives on the door" };
+                }
+                return Promise.resolve(a.see()).then((r) => JSON.parse(JSON.stringify(r)));
+        }).catch((e) => ({ error: String((e && e.message) || e) }));
+        console.log("STEP9 in-page see:", JSON.stringify(inPage));
+        const eye = await seeLive(PORT);
+        console.log("STEP9 see (eyestruct --session):", JSON.stringify(eye.receipt || { ok: false, reason: eye.reason }));
+        if (!eye.ok) return bail("see-failed", JSON.stringify({ inPage, eye }));
+        // The session is borrowed, not owned: the page must survive the capture.
+        const alive = await page.evaluate(() => 2).catch(() => null);
+        if (alive !== 2) return bail("see-closed-the-session", "the page died when the capture disconnected");
+
         console.log("MARKS:", JSON.stringify(Array.from(marks)));
         console.log("ERRORS:", JSON.stringify(errors.slice(0, 6)));
         const pass = !!world && errors.length === 0 && loco.legs.every((l) => l.pass);
-        console.log("RESULT:", pass ? "PASS (drove menu -> register -> lobby -> species -> class -> world by stable handle through window.SynmergiaAgent; locomotion proven by state transition)" : "PARTIAL");
+        console.log("RESULT:", pass ? "PASS (drove menu -> register -> lobby -> species -> class -> world by stable handle through window.SynmergiaAgent; locomotion proven by state transition; the live frame captured through eyestruct --session)" : "PARTIAL");
         await browser.close().catch(() => {});
         server.close();
         process.exit(pass ? 0 : 1);
