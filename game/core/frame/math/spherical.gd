@@ -84,6 +84,23 @@ static func spherical_to_cartesian(lat: float, lon: float, alt: float = 0.0, rad
 ## Cartesian meters to lat/lon degrees (Vector2(lat, lon), same
 ## convention as Icosahedral.project). Altitude is ignored (projected
 ## onto the sphere of the given radius).
+## The local east/north tangent basis at a surface point's UP vector.
+## East is +lon, north is +lat and the pair is orthonormal on a sphere, so a
+## bearing measured in this frame is true at ANY latitude. This is the ONE
+## construction: the minimap arrow, its click inverse and the compass strip
+## all measure bearings here, because a flat `Vector3.UP` frame is only right
+## on a plane (world +Z is not "up the disk" on a globe).
+## Returns [east, north].
+static func tangent_east_north(up: Vector3) -> Array[Vector3]:
+	var u: Vector3 = up.normalized() if up.length_squared() > 0.0000001 else Vector3.UP
+	var ll: Vector2 = cartesian_to_spherical(u * PLANET_RADIUS_METERS, PLANET_RADIUS_METERS)
+	var lat := deg_to_rad(ll.x)
+	var lon := deg_to_rad(ll.y)
+	var east := Vector3(-sin(lon), 0.0, cos(lon))
+	var north := Vector3(-sin(lat) * cos(lon), cos(lat), -sin(lat) * sin(lon))
+	var out: Array[Vector3] = [east, north]
+	return out
+
 static func cartesian_to_spherical(pos: Vector3, radius: float = PLANET_RADIUS_METERS) -> Vector2:
 	var r: float = pos.length()
 	if r < 0.0000001:

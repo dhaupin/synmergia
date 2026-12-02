@@ -88,9 +88,11 @@ func _setup_ui() -> void:
 	name = "TargetFrame"
 	set_anchors_preset(Control.PRESET_CENTER_TOP)
 	offset_left = -200
-	offset_top = 60
+	# The compass tape owns y 60..100 (it is always on now), so the target
+	# frame starts BELOW it instead of on top of the heading numbers.
+	offset_top = 108
 	offset_right = 200
-	offset_bottom = 260
+	offset_bottom = 308
 
 	# Main container
 	var vbox := VBoxContainer.new()

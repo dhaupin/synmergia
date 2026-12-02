@@ -4,6 +4,9 @@ extends Control
 # NOTE: WaypointService is an autoload; reference it directly.
 
 const UIStyles = preload("res://ui/components/ui_styles.gd")
+## The icon is DRAWN (no emoji/font/atlas): get_icon_string() is empty for
+## every kind after the ASCII purge, so a Label showed a blank space.
+const WaypointIcon = preload("res://ui/components/waypoint_icon.gd")
 
 ## Security: Escape text to prevent BBCode injection
 static func _esc(text: String) -> String:
@@ -270,11 +273,12 @@ func _create_waypoint_row(wp_data: Dictionary) -> Control:
 	hbox.custom_minimum_size.y = 40
 
 	var color := WaypointService.get_color_value(wp_data.get("color", 4))
-	var icon := WaypointService.get_icon_string(wp_data.get("icon", 0))
 
-	var icon_label := Label.new()
-	icon_label.text = icon
-	hbox.add_child(icon_label)
+	var icon := WaypointIcon.new()
+	icon.name = "WaypointIcon"
+	icon.set_kind(int(wp_data.get("icon", 0)), color)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hbox.add_child(icon)
 
 	var 	name_label := Label.new()
 	name_label.text = _esc(str(wp_data.get("name", "Waypoint")))
