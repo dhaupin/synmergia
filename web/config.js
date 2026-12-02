@@ -7,6 +7,12 @@ window.SynmergiaConfig = {
 	// REST API base URL
 	apiUrl: location.origin,
 
+	// Agent lane: window.SynmergiaAgent's verbs (observe/act/events) drive the
+	// LOCAL player through the same verbs a keypress takes -- no backdoor, no
+	// second rail. Read once at boot by agent_driver.gd `_web_opt_in`, which
+	// requires exactly `true`; absent or false leaves the driver off.
+	agent: true,
+
 	// Godot engine options
 	engineOptions: {
 		// Enable the canvas for rendering
