@@ -476,6 +476,13 @@ func _append_targetables(entries: Array, player: Node, cam: Camera3D, origin: Ve
 		if data.is_empty():
 			continue
 		var node = data.get("node", null)
+		# A targetable with NO body is legitimate (a loot drop carries a
+		# position only). One whose body has been FREED is not a target at all --
+		# and in 4.7.2 an `is` test or property read on a freed instance raises
+		# instead of answering false, so it would re-raise on every listing pass.
+		# `node == null` is TRUE for a freed instance, so test typeof, not null.
+		if typeof(node) == TYPE_OBJECT and not is_instance_valid(node):
+			continue
 		if node == player:
 			continue
 		var pos: Vector3 = node.global_position if node is Node3D else data.get("position", origin)

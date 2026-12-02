@@ -152,6 +152,35 @@ in-world entries are produced by a small bridge from
 InteractionLayer/EntityService instead of the UI tree walk. Targeted
 for a later round once the UI half is proven.
 
+### 6a. A freed body is not a target (and `null` is not a freed body)
+
+`TargetingManager` registers a body's id with a node reference, and the
+reference outlives the body when nothing emits a despawn (a `queue_free`
+in a scene swap, a test that frees its dummy). The a11y reader then runs
+`node == player`, `node is Node3D`, `node.entity_type` on it -- and in
+4.7.2 an `is` test on a freed instance RAISES rather than answering
+false, so the listing re-raises on every pass inside a suite that still
+exits 0. Log noise is the visible half; the real half is that the
+screen-reader menu can offer a body that no longer exists.
+
+Three facts measured on 4.7.2, and the law that follows:
+
+- **`node == null` is TRUE for a freed instance.** A null test cannot
+  tell "bodyless" from "dead". `typeof(node)` can: `TYPE_NIL` is a real
+  null (a loot drop carries a position only), `TYPE_OBJECT` with
+  `is_instance_valid() == false` is a corpse.
+- **`is_instance_valid()` never raises**, so it is the only safe first
+  test. `is` and property reads are not.
+- **Two `weakref()` calls on one node are two different objects**, so a
+  weakref used as a key must be created once and shared.
+
+So: the store drops the id (eagerly on `queue_free` via a one-shot
+`tree_exited` watch that re-arms on a reparent, and on any read for the
+other free paths), `get_entity_by_id` answers `null` instead of handing
+back a freed instance, and the reader skips a freed body before its
+first `is` test -- while keeping the bodyless entry, which is a real
+target. `test_a11y_target_despawn` pins all three.
+
 ## 7. Implementation rounds (each lands green)
 
 1. **A11yService + menu annotations** -- the service, then the five

@@ -209,15 +209,25 @@ var _actions_by_category: Dictionary = {}  # category -> [action_ids]
 ## TARGETABLE ENTITIES
 ## ============================================================================
 
-var _targetables: Dictionary = {}  # entity_id -> {schema_id, node, position, name, entity_type}
+var _targetables: Dictionary = {}  # entity_id -> {schema_id, node, node_ref, position, name, entity_type}
 
 ## Look up a registered targetable by entity id. Returns the underlying node
 ## so callers can access domain-specific properties (e.g. health_component).
+## A body that was freed without a despawn event (queue_free, a scene reload,
+## a test that frees its dummy) answers null and drops its id: returning the
+## freed instance raises "previously freed instance" on the caller's first
+## `is` test, and the caller cannot tell that apart from a real answer.
+## `node == null` is TRUE for a freed instance, so the null test is on typeof.
 func get_entity_by_id(entity_id: String) -> Node:
 	if entity_id == "" or not _targetables.has(entity_id):
 		return null
-	var info: Dictionary = _targetables[entity_id]
-	return info.get("node", null)
+	var node = _targetables[entity_id].get("node", null)
+	if typeof(node) == TYPE_NIL:
+		return null
+	if not is_instance_valid(node):
+		unregister_targetable(entity_id)
+		return null
+	return node
 
 ## ============================================================================
 ## 3D HIGHLIGHT SYSTEM
@@ -854,13 +864,49 @@ func register_targetable(entity_id: String, schema_id: String, node: Node = null
 		display_name: String = "", position: Vector3 = Vector3.ZERO,
 		entity_type: int = 0) -> void:
 
+	var node_ref: WeakRef = null
+	if node != null:
+		node_ref = weakref(node)
 	_targetables[entity_id] = {
 		"schema_id": schema_id,
 		"node": node,
+		"node_ref": node_ref,
 		"name": display_name if display_name != "" else entity_id,
 		"position": position,
 		"entity_type": entity_type
 	}
+	_watch_node(entity_id, node, node_ref)
+
+## A body that leaves the tree drops its id at the source, so a stale entry is
+## never offered between two listing passes. The watch is one-shot and re-armed
+## on a reparent (a body that is still valid has not despawned). The WeakRef is
+## created ONCE and shared: two weakref() calls on one node are two different
+## objects, so a fresh one in the handler would never match the stored entry.
+func _watch_node(entity_id: String, node: Node, node_ref: WeakRef) -> void:
+	if node == null:
+		return
+	node.tree_exited.connect(
+		func() -> void: _on_targetable_left_tree(entity_id, node_ref), CONNECT_ONE_SHOT)
+
+func _on_targetable_left_tree(entity_id: String, node_ref: WeakRef) -> void:
+	var info: Dictionary = _targetables.get(entity_id, {})
+	if info.is_empty() or info.get("node_ref") != node_ref:
+		return  # the id was re-registered against another body
+	var node = node_ref.get_ref()
+	if node != null and is_instance_valid(node) and not node.is_queued_for_deletion():
+		_watch_node(entity_id, node, node_ref)
+		return
+	unregister_targetable(entity_id)
+
+## Drop every id whose body was freed without a despawn event. The listing
+## paths call this once, so a caller never sees an id it cannot resolve.
+## `node == null` is TRUE for a freed instance, so the test is on typeof: a
+## bodyless targetable (TYPE_NIL) is kept, a freed body (TYPE_OBJECT) is not.
+func _prune_stale() -> void:
+	for entity_id in _targetables.keys():
+		var node = _targetables[entity_id].get("node", null)
+		if typeof(node) == TYPE_OBJECT and not is_instance_valid(node):
+			unregister_targetable(String(entity_id))
 
 ## Unregister a targetable
 func unregister_targetable(entity_id: String) -> void:
@@ -891,11 +937,24 @@ func update_targetable_node(entity_id: String, new_node: Node) -> void:
 	if not _targetables.has(entity_id):
 		return
 
+	var node_ref: WeakRef = null
+	if new_node != null:
+		node_ref = weakref(new_node)
 	_targetables[entity_id]["node"] = new_node
+	_targetables[entity_id]["node_ref"] = node_ref
+	_watch_node(entity_id, new_node, node_ref)
 
-## Get targetable data
+## Get targetable data. An entry whose body is gone is dropped on the spot --
+## one validity test, not a table walk, because the a11y layer asks per id.
 func get_targetable(entity_id: String) -> Dictionary:
-	return _targetables.get(entity_id, {})
+	var info: Dictionary = _targetables.get(entity_id, {})
+	if info.is_empty():
+		return info
+	var node = info.get("node", null)
+	if typeof(node) == TYPE_OBJECT and not is_instance_valid(node):
+		unregister_targetable(entity_id)
+		return {}
+	return info
 
 ## Nearest registered targetable of one of EXACT entity types, within
 ## max_range of from_position. THE WALK-UP resolver the Interact
@@ -952,6 +1011,7 @@ func get_nearest_targetable_by_types(from_position: Vector3,
 
 ## Get all targetables of a type
 func get_targetables_by_type(entity_type: int) -> Array:
+	_prune_stale()
 	var results = []
 	for entity_id in _targetables:
 		var data = _targetables[entity_id]
@@ -1281,6 +1341,7 @@ func get_tooltip_data() -> Dictionary:
 
 ## Get targets near position
 func get_targets_in_radius(origin: Vector3, radius: float, entity_type: int = 0) -> Array:
+	_prune_stale()
 	var results = []
 	for entity_id in _targetables:
 		var data = _targetables[entity_id]
