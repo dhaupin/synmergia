@@ -111,6 +111,10 @@ func _run() -> void:
 	var door_src := _read("res://core/services/agent_door.gd")
 	_check(door_src.contains("AgentDriver.fold_act_body"),
 		"the HTTP door folds through the SAME AgentDriver.fold_act_body")
+	# The TCP door has no meaning inside wasm: the in-page wire is the transport,
+	# and a bind attempt would log ERR_CANT_CREATE on every browser boot.
+	_check(door_src.contains('OS.has_feature("web")'),
+		"the door refuses to bind on web (the in-page wire is the transport)")
 
 	# N21: a missing driver must refuse honestly, never publish an empty
 	# snapshot that reads as "in the world with nothing to do".

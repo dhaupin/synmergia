@@ -31,6 +31,15 @@ per content build. CI also bakes `application/config/build_hash` into
 the pack so the in-game truth line can prove which content commit is
 running.
 
+## Config (`config.js`)
+
+`config.js` is the deploy config: it must load BEFORE `game.js`, and the
+engine reads it once at boot. `agent: true` opts the in-page agent lane in
+(`window.SynmergiaAgent`: observe / act / events, all by stable handle, all
+through the same verbs a keypress takes). It is fail-closed on purpose -
+`agent_driver.gd` requires exactly `true`, so a missing or false flag leaves
+the driver off. The native door has its own switch: `SYN_AGENT=1`.
+
 ## Editing the shell
 
 `index.html` is hand-maintained (progress bar, permission-note
