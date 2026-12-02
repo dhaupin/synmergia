@@ -43,7 +43,7 @@ step "the game boots to a labelled surface" $PLAY look
 step "the start button is announced"        $PLAY wait 'label:Start playing' --timeout 120
 step "Start playing opens the login"        $PLAY act "Start playing"
 step "the login scene arrives"              $PLAY wait 'scene:Login' --timeout 120
-step "the register form opens"              $PLAY act "Create a new account"
+step "the register form opens"              $PLAY act "Create Account"
 step "the register form is announced"       $PLAY wait 'label:Create account and enter' --timeout 60
 step "the username field takes a write"     $PLAY act "Username input field" --verb set_value --value "$USER_NAME"
 step "the password field takes a write"     $PLAY act "Password input field" --verb set_value --value "hunter2hunter2"
