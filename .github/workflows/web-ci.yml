@@ -351,6 +351,18 @@ jobs:
           PROBE_CHROME: /usr/bin/google-chrome
         run: node scripts/web_probe/probe_agent_wire.js
 
+      # The eyes: STEP9 borrows the probe's own browser through eyestruct
+      # `spot --session` and copies the frame here. Kept on both outcomes --
+      # a red probe's picture is the fastest diagnosis there is.
+      - name: Upload the live frame (the eyes)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-wire-see
+          path: /tmp/syn_wire_see.png
+          retention-days: 7
+          if-no-files-found: warn
+
       - name: Upload Probe Forensics
         if: failure()
         uses: actions/upload-artifact@v7
