@@ -258,8 +258,13 @@ func _route(method: String, path: String, body: String, headers: Dictionary = {}
 				"timeout_ms": int(w.get("timeout_ms", w.get("timeoutMs", 8000))),
 				"principal": String(w.get("principal", "")),
 			})
-			# N3/N26: an honest timeout crosses as 408; a resolve as 200.
-			return _reply(wr, 200 if bool(wr.get("ok", false)) else 408)
+			# N3/N26: an honest timeout crosses as 408, a resolve as 200, and a
+			# refused predicate (an unknown key, N34) is a client error: 400.
+			var wait_status: int = 200
+			if not bool(wr.get("ok", false)):
+				var why: String = String(wr.get("reason", ""))
+				wait_status = 408 if why == "timeout" else (400 if why.begins_with("unknown predicate") else 503)
+			return _reply(wr, wait_status)
 		"/see":
 			# The eyes primitive: capture the current frame to a PNG and answer
 			# its path + file:// url. {label} is optional. POST body or GET query.

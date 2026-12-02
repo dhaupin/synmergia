@@ -1,6 +1,6 @@
 // gamestruct embedded binding (SPEC N27) - GENERATED, DO NOT EDIT.
 //
-// Source: gamestruct@1.5.1 lib/bindings/embedded.mjs
+// Source: gamestruct@1.6.0 lib/bindings/embedded.mjs
 // Regenerate: node scripts/build_embedded_bundle.mjs
 //
 // The client half of the boundary law: createFacade({ callbacks, read })
@@ -35,105 +35,79 @@ var GamestructEmbedded = (() => {
     createFacade: () => createFacade
   });
 
-  // node_modules/gamestruct/lib/roles.mjs
-  var ROLES = Object.freeze({
-    // structure
-    GROUP: "group",
-    REGION: "region",
-    LIST: "list",
-    LISTITEM: "listitem",
-    MENU: "menu",
-    MENUITEM: "menuitem",
-    DIALOG: "dialog",
-    TABLIST: "tablist",
-    TAB: "tab",
-    TABPANEL: "tabpanel",
-    SEPARATOR: "separator",
-    HEADING: "heading",
-    TEXT: "text",
-    IMAGE: "image",
-    // interactive
-    BUTTON: "button",
-    LINK: "link",
-    TEXTBOX: "textbox",
-    CHECKBOX: "checkbox",
-    RADIO: "radio",
-    SLIDER: "slider",
-    SWITCH: "switch",
-    COMBOBOX: "combobox",
-    PROGRESSBAR: "progressbar",
-    // live
-    STATUS: "status",
-    LOG: "log",
-    ALERT: "alert"
-  });
-  var ACTIONS = Object.freeze({
-    ACTIVATE: "activate",
-    // press a button / follow a link / toggle
-    FOCUS: "focus",
-    // move focus here (the AT "move to" verb)
-    SET_VALUE: "set_value",
-    // type / slide / select
-    SELECT: "select",
-    // choose this item in a list/menu/tablist
-    EXPAND: "expand",
-    // open a disclosure
-    COLLAPSE: "collapse",
-    SCROLL: "scroll"
-    // reveal this node in its container
-  });
-  var INTERACTIVE_ROLES = Object.freeze(/* @__PURE__ */ new Set([
-    ROLES.BUTTON,
-    ROLES.LINK,
-    ROLES.TEXTBOX,
-    ROLES.CHECKBOX,
-    ROLES.RADIO,
-    ROLES.SLIDER,
-    ROLES.SWITCH,
-    ROLES.COMBOBOX,
-    ROLES.MENUITEM,
-    ROLES.TAB,
-    ROLES.LISTITEM
-  ]));
-  var LIVE_ROLES = Object.freeze(/* @__PURE__ */ new Set([
-    ROLES.STATUS,
-    ROLES.LOG,
-    ROLES.ALERT
-  ]));
-  var DEFAULT_ACTION = Object.freeze({
-    [ROLES.BUTTON]: ACTIONS.ACTIVATE,
-    [ROLES.LINK]: ACTIONS.ACTIVATE,
-    [ROLES.CHECKBOX]: ACTIONS.ACTIVATE,
-    [ROLES.RADIO]: ACTIONS.ACTIVATE,
-    [ROLES.SWITCH]: ACTIONS.ACTIVATE,
-    [ROLES.MENUITEM]: ACTIONS.ACTIVATE,
-    [ROLES.TAB]: ACTIONS.SELECT,
-    [ROLES.LISTITEM]: ACTIONS.SELECT,
-    [ROLES.TEXTBOX]: ACTIONS.SET_VALUE,
-    [ROLES.COMBOBOX]: ACTIONS.SET_VALUE,
-    [ROLES.SLIDER]: ACTIONS.SET_VALUE
-  });
-  var LIVE_POLITENESS = Object.freeze({
-    [ROLES.STATUS]: "polite",
-    [ROLES.LOG]: "polite",
-    [ROLES.ALERT]: "assertive"
-  });
-
-  // node_modules/gamestruct/lib/bridge.mjs
-  function matchesSnapshot(snap, expected) {
-    if (!snap || snap.ok === false) return false;
-    for (const key of Object.keys(expected)) {
-      if (key === "summary") {
-        const want = expected.summary;
-        const have = snap.summary || {};
-        for (const k of Object.keys(want)) {
-          if (have[k] !== want[k]) return false;
-        }
-      } else if (snap[key] !== expected[key]) {
-        return false;
-      }
+  // node_modules/gamestruct/lib/predicates.mjs
+  var CORE_PREDICATES = Object.freeze([
+    "handle_present",
+    "handle_absent",
+    "text_contains",
+    "value_equals",
+    "role_present",
+    "event",
+    "summary"
+  ]);
+  function evaluatePredicate(snapshot, predicate, ctx = {}) {
+    if (!snapshot || snapshot.ok === false) return false;
+    if (!predicate || typeof predicate !== "object" || Array.isArray(predicate)) return false;
+    for (const key of Object.keys(predicate)) {
+      if (!_matchesOne(snapshot, key, predicate[key], ctx)) return false;
     }
     return true;
+  }
+  function _matchesOne(snap, key, want, ctx) {
+    switch (key) {
+      case "handle_present":
+        return _hasHandle(snap, want);
+      case "handle_absent":
+        return !_hasHandle(snap, want);
+      case "text_contains":
+        return _nodes(snap).some((n) => _contains(n.name, want) || _contains(n.value, want));
+      case "value_equals":
+        return _valueEquals(snap, want);
+      case "role_present":
+        return _nodes(snap).some((n) => n.role === want);
+      case "event":
+        return _eventSince(ctx, want);
+      case "summary": {
+        if (!want || typeof want !== "object" || Array.isArray(want)) return false;
+        const have = snap.summary || {};
+        return Object.keys(want).every((k) => have[k] === want[k]);
+      }
+      default:
+        return snap[key] === want;
+    }
+  }
+  function _nodes(snap) {
+    return Array.isArray(snap.nodes) ? snap.nodes : [];
+  }
+  function _hasHandle(snap, want) {
+    const id = String(want);
+    return _nodes(snap).some((n) => String(n.id) === id);
+  }
+  function _valueEquals(snap, want) {
+    if (!want || typeof want !== "object" || Array.isArray(want)) return false;
+    const node = _nodes(snap).find((n) => String(n.id) === String(want.handle));
+    return !!node && node.value === want.value;
+  }
+  function _eventSince(ctx, want) {
+    if (typeof ctx.events !== "function") return false;
+    const name = String(want);
+    const since = ctx.since === void 0 ? -1 : ctx.since;
+    let events;
+    try {
+      events = ctx.events(since);
+    } catch (e) {
+      return false;
+    }
+    if (!Array.isArray(events)) return false;
+    return events.some((e) => {
+      if (!e || typeof e !== "object") return false;
+      if (String(e.kind) === name) return true;
+      return !!e.detail && (e.detail.event === name || e.detail.kind === name);
+    });
+  }
+  function _contains(hay, needle) {
+    if (hay === null || hay === void 0) return false;
+    return String(hay).toLowerCase().includes(String(needle).toLowerCase());
   }
 
   // node_modules/gamestruct/lib/bindings/embedded.mjs
@@ -164,11 +138,17 @@ var GamestructEmbedded = (() => {
       act(payload) {
         const p = _decode(payload);
         if (p == null) return stringify({ ok: false, reason: "act requires a payload" });
-        if (typeof p === "string") return stringify(bridge.act(p));
-        if (typeof p === "object" && p.id) {
-          return stringify(bridge.act(String(p.id), p.verb, p.value));
+        let out;
+        if (typeof p === "string") out = bridge.act(p);
+        else if (typeof p === "object" && p.id) out = bridge.act(String(p.id), p.verb, p.value);
+        else return stringify({ ok: false, reason: "act requires an id" });
+        if (out && typeof out.then === "function") {
+          return stringify({
+            ok: false,
+            reason: "the act handler is async; the embedded boundary is synchronous (bind a sync handler, or publish the result yourself)"
+          });
         }
-        return stringify({ ok: false, reason: "act requires an id" });
+        return stringify(out);
       },
       events(since) {
         const n = Number(_decode(since));
@@ -206,11 +186,16 @@ var GamestructEmbedded = (() => {
       if (raw === void 0 || raw === null || raw === "") {
         return { ok: false, reason: "the host published no " + what + " result" };
       }
+      let parsed;
       try {
-        return parse(String(raw));
+        parsed = parse(String(raw));
       } catch (e) {
         return { ok: false, reason: "the host published malformed JSON: " + _message(e) };
       }
+      if (!parsed || typeof parsed !== "object") {
+        return { ok: false, reason: "the host published a non-object " + what + " result" };
+      }
+      return parsed;
     }
     function invoke(name, arg) {
       const fn = callbacks[name];
@@ -236,7 +221,13 @@ var GamestructEmbedded = (() => {
       },
       act(id, verb, value) {
         const payload = id && typeof id === "object" ? id : { id, verb, value };
-        const err = invoke("act", JSON.stringify(payload));
+        let text;
+        try {
+          text = JSON.stringify(payload);
+        } catch (e) {
+          return { ok: false, reason: "the act payload is not JSON-serializable: " + _message(e) };
+        }
+        const err = invoke("act", text);
         return err || readResult("act");
       },
       events(since) {
@@ -250,10 +241,27 @@ var GamestructEmbedded = (() => {
       async waitFor(predicate, timeoutMs = 5e3, o = {}) {
         const step = o.step || 25;
         const deadline = Date.now() + Math.max(0, Number(timeoutMs) || 0);
-        const test = typeof predicate === "function" ? predicate : (snap) => matchesSnapshot(snap, predicate || {});
+        let since = -1;
+        const ctx = {
+          get since() {
+            return since;
+          },
+          events: (from) => {
+            const res = this.events(from);
+            return res && Array.isArray(res.events) ? res.events : [];
+          }
+        };
+        const test = typeof predicate === "function" ? predicate : (snap) => evaluatePredicate(snap, predicate || {}, ctx);
         for (; ; ) {
           const snap = this.observe();
-          if (test(snap)) return { ok: true, frame: snap.frame, snapshot: snap };
+          if (since < 0 && snap && typeof snap === "object") since = Number(snap.frame) || 0;
+          let verdict;
+          try {
+            verdict = test(snap);
+          } catch (e) {
+            return { ok: false, reason: "the predicate threw: " + _message(e), snapshot: snap };
+          }
+          if (await verdict) return { ok: true, frame: snap.frame, snapshot: snap };
           if (Date.now() >= deadline) {
             return { ok: false, reason: "timeout", snapshot: snap };
           }
