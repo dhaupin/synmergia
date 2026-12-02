@@ -48,8 +48,8 @@ static func restore_stamina_instant(target: Entity, amount: float) -> float:
 	return amount - overrestore
 
 ## RegenerationOverTime - Tick-based resource regen
-class_name RegenerationOverTime
 extends Node
+class_name RegenerationOverTime
 
 signal regen_tick(entity: Entity, amount: int, resource: String)
 signal regen_complete(entity: Entity)
