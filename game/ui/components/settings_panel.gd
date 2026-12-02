@@ -271,11 +271,14 @@ func _create_dropdown_row(setting_key: String, label_text: String, options: Arra
 func _create_keybind_row(setting_key: String, label_text: String, default_key: int, action_name: String, tooltip: String = "") -> HBoxContainer:
 	var row := _create_setting_row(label_text, tooltip)
 	var btn := Button.new()
+	btn.name = "Keybind_%s" % setting_key
 	btn.text = _keycode_to_string(default_key)
 	btn.custom_minimum_size.x = 120
 	btn.custom_minimum_size.y = 28
 	btn.toggle_mode = true
 	btn.focus_mode = Control.FOCUS_ALL
+	_name_keybind(btn, action_name, _keycode_to_string(default_key))
+	btn.tooltip_text = tooltip if tooltip != "" else "Rebind %s" % action_name
 	btn.pressed.connect(_start_keybind_remap.bind(setting_key, action_name, btn))
 	row.add_child(btn)
 
@@ -401,6 +404,18 @@ func _keycode_to_string(keycode: int) -> String:
 		KEY_KP_MULTIPLY: return "Numpad ="
 		_: return "Key(%d)" % keycode
 
+## A keybind button's spoken name carries the ACTION and the current key: a
+## reader that hears only "Shift" cannot tell which of a dozen rows it is on,
+## and the label alone never says what pressing it does.
+func _name_keybind(button: Button, action_name: String, key_text: String) -> void:
+	UIStyles.apply_accessibility(button, "%s: %s" % [action_name, key_text],
+			"Press to rebind %s" % action_name)
+
+func _announce_keybind(text: String) -> void:
+	var a11y := get_node_or_null("/root/A11yService")
+	if a11y != null and a11y.has_method("announce"):
+		a11y.announce(text, UIStyles.LIVE_POLITE, "keybind")
+
 func _start_keybind_remap(setting_key: String, action_name: String, button: Button) -> void:
 	if _remapping_action != "":
 		return
@@ -408,8 +423,10 @@ func _start_keybind_remap(setting_key: String, action_name: String, button: Butt
 	_remapping_action = setting_key
 	_remap_button = button
 	button.text = "Press key..."
+	_name_keybind(button, action_name, "waiting for a key")
 	button.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	button.grab_focus()
+	_announce_keybind("Rebinding %s. Press a key, or Escape to cancel." % action_name)
 
 func _input(event: InputEvent) -> void:
 	if _remapping_action != "" and event is InputEventKey and event.pressed and not event.echo:
@@ -436,13 +453,23 @@ func _check_keybind_conflicts(new_key: int) -> void:
 
 func _apply_keybind_remap(new_key: int) -> void:
 	var data: Dictionary = _keybind_actions[_remapping_action]
+	var key_text := _keycode_to_string(new_key)
 	data.current_key = new_key
-	data.button.text = _keycode_to_string(new_key)
+	data.button.text = key_text
 	data.button.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	data.button.button_pressed = false
+	_name_keybind(data.button, data.action_name, key_text)
 
 	if _player_config():
 		_player_config().set_account_setting(_remapping_action, new_key, false)
+
+	var conflicts := _keybind_conflicts.size()
+	var note := ""
+	if conflicts == 1:
+		note = " It conflicts with 1 other action."
+	elif conflicts > 1:
+		note = " It conflicts with %d other actions." % conflicts
+	_announce_keybind("%s is now %s.%s" % [data.action_name, key_text, note])
 
 	_remapping_action = ""
 	_remap_button = null
@@ -451,9 +478,12 @@ func _cancel_keybind_remap() -> void:
 	if _remapping_action == "":
 		return
 	var data: Dictionary = _keybind_actions[_remapping_action]
-	data.button.text = _keycode_to_string(data.current_key)
+	var key_text := _keycode_to_string(data.current_key)
+	data.button.text = key_text
 	data.button.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	data.button.button_pressed = false
+	_name_keybind(data.button, data.action_name, key_text)
+	_announce_keybind("Rebinding cancelled. %s is still %s." % [data.action_name, key_text])
 	_remapping_action = ""
 	_remap_button = null
 
@@ -498,6 +528,7 @@ func _load_from_config() -> void:
 					var kb_data: Dictionary = _keybind_actions.get(key, {})
 					kb_data.current_key = val
 					ctrl.text = _keycode_to_string(val)
+					_name_keybind(ctrl, String(kb_data.get("action_name", "")), ctrl.text)
 
 func _apply_current_settings() -> void:
 	_apply_ui_scale()

@@ -61,6 +61,29 @@ text or better), `accessibility_description` = what happens if you use
 it, so a screen reader user or an agent can decide WITHOUT seeing the
 layout.
 
+### 3a. A value is not a name, and a mode change is not a repaint
+
+Two shapes recur, and both fail a screen-reader user while looking correct on
+screen.
+
+- **A control whose label is a VALUE must carry its SUBJECT in the spoken
+  name.** A keybind button labelled `Shift` is one of twenty-two identical
+  rows; a reader that hears "Shift, toggle button" cannot tell which action it
+  rebinds. `SettingsPanel._name_keybind()` composes `"<Action>: <key>"` and
+  refreshes it on every key change -- build, rebind, cancel, and config load --
+  so the name can never lag the label.
+- **A mode change must be announced, not just repainted.** Pressing that
+  button turns the label into `Press key...` and recolours it. A colour and a
+  label swap are invisible to AT: `A11yService.announce()` speaks the mode
+  ("Rebinding move_forward. Press a key, or Escape to cancel."), the result
+  ("move_forward is now F.", plus a conflict count when one exists), and the
+  cancel ("Rebinding cancelled. move_forward is still W."). The cancel line
+  repeats the surviving key on purpose -- "cancelled" alone leaves a user
+  unsure what state they are in.
+
+`test_settings_keybind_a11y` gates all of it on the LIVE panel (22 rows), and
+the gate is non-vacuous: dropping the name or the announce fails five legs.
+
 ## 4. A11yService (the one new autoload)
 
 Small, boring, load-bearing. No shadow registry: it WALKS the live
