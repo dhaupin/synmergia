@@ -111,18 +111,36 @@ func _test_login_panel() -> void:
 		panel.queue_free()
 		return
 
+	var dlabel: Label = panel.get_node_or_null("Center/Panel/Form/DisplayNameLabel")
+	var elabel: Label = panel.get_node_or_null("Center/Panel/Form/EmailLabel")
+
+	# Label in Name (WCAG 2.5.3): the accessible name IS the visible text, so a
+	# voice user can say what they see; the action lives in the description.
 	# LOGIN mode: primary = sign in, secondary = flip to register.
-	_assert("login mode: primary reads sign-in",
-		String(primary.get("accessibility_name")).to_lower().contains("sign in"))
-	_assert("login mode: secondary reads create-account",
-		String(secondary.get("accessibility_name")).to_lower().contains("create"))
+	_assert("login mode: primary label matches its action",
+		String(primary.get("accessibility_name")) == String(primary.text))
+	_assert("login mode: secondary label matches its action",
+		String(secondary.get("accessibility_name")) == String(secondary.text))
+	_assert("login mode: primary description reads sign-in",
+		String(primary.get("accessibility_description")).to_lower().contains("sign in"))
+	_assert("login mode: secondary description reads create-account",
+		String(secondary.get("accessibility_description")).to_lower().contains("create"))
+	_assert("login mode: no dangling display-name label",
+		dlabel != null and not dlabel.visible)
+	_assert("login mode: the email label hides with its field",
+		elabel != null and not elabel.visible)
 	secondary.pressed.emit()
-	_assert("secondary flipped into register mode",
-		String(primary.get("accessibility_name")).to_lower().contains("create"))
+	_assert("secondary flipped into register mode", String(primary.text) == "Create account and enter")
 	_assert("register mode: primary label matches its action",
-		String(primary.get("accessibility_name")).to_lower().contains("create"))
-	_assert("register mode: secondary reads back-to-sign-in",
-		String(secondary.get("accessibility_name")).to_lower().contains("back"))
+		String(primary.get("accessibility_name")) == String(primary.text))
+	_assert("register mode: secondary label matches its action",
+		String(secondary.get("accessibility_name")) == String(secondary.text))
+	_assert("register mode: primary description reads create",
+		String(primary.get("accessibility_description")).to_lower().contains("create"))
+	_assert("register mode: secondary description reads back-to-sign-in",
+		String(secondary.get("accessibility_description")).to_lower().contains("return"))
+	_assert("register mode: every visible field carries a visible label",
+		dlabel.visible and elabel.visible)
 
 	# THE REGRESSION: in register mode the PRIMARY button must submit the
 	# register form. Prove it by registering a fresh account through the panel
@@ -158,7 +176,7 @@ func _test_login_panel() -> void:
 	# Back to Login must flip modes, never submit.
 	secondary.pressed.emit()
 	_assert("secondary flips back to login mode",
-		String(primary.get("accessibility_name")).to_lower().contains("sign in"))
+		String(primary.get("accessibility_name")) == String(primary.text) and String(primary.text) == "Login")
 
 	if LoginService:
 		LoginService.logout()

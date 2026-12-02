@@ -125,7 +125,7 @@ const bail = async (tag, extra) => {
         if (!r2.ok) return bail("act-refused-start", JSON.stringify(r2));
 
         // STEP 3: wait for the login scene to announce its own handles.
-        const reg = await findAct((l) => /Create a new account/.test(l), 30000);
+        const reg = await findAct((l) => /Create Account/.test(l), 30000);
         if (!reg) return bail("no-register-handle");
         console.log("STEP3 register handle:", reg.hit.id);
         const r3 = await act(reg.hit.id);
