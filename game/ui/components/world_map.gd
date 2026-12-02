@@ -1,124 +1,142 @@
-
-
-
+## WorldMap - the full-screen world map: a spinnable globe with waypoints.
+##
+## OPENED FROM: the minimap (left click / map button), the menu bar's
+## "World Map" item (hotkey M), and the minimap context menu's "Open
+## world map". All three land on toggle() / show_map().
+##
+## THE VIEW LAW (round-3 map rework):
+##   - GLOBE is the default view: an orthographic disk of the visible
+##     cap, centered on the player until the player spins it. Drag
+##     spins (lat/lon), the wheel / +/- zoom (1x = a full hemisphere,
+##     4x = a 22.5 deg cap), "Center on me" snaps back to the body.
+##   - FLAT is the equirect chart, pan/zoom kept from the old map.
+##   - Clicking the globe drops a waypoint (or activates the one you
+##     clicked). The interaction is the SAME WaypointService law the
+##     minimap ping uses: create -> activate -> beacon + compass tape.
+##
+## THE CHART LAW: every pixel is `TerrainGen` (height -> band colour).
+## The chart is baked once and SHIPPED (WorldChart), so a normal open
+## paints nothing and is instant; a seed with no shipped bake is
+## generated row-chunked and cached on disk.
 extends Control
 class_name WorldMap
-## Runtime autoload lookup (script-mode-safe; the bare identifier
-## fails compile when autoloads are absent -- test_islands).
-func _glog() -> Node:
-	var tree := Engine.get_main_loop() as SceneTree
-	return tree.root.get_node_or_null(NodePath("GameLog")) if tree and tree.root else null
 
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
+const WorldChart = preload("res://ui/components/world_chart.gd")
+const Spherical = preload("res://core/frame/math/spherical.gd")
+const WaypointIcon = preload("res://ui/components/waypoint_icon.gd")
 
-## Runtime autoload lookups (script-mode-safe; the bare identifiers
-## fail compile when autoloads are absent -- test_islands).
-func _targetingmanager() -> Node:
-	var tree := Engine.get_main_loop() as SceneTree
-	return tree.root.get_node_or_null(NodePath("TargetingManager")) if tree and tree.root else null
-
-## WorldMap - Full-screen world map with quest waypoints
-## Expanded from Minimap, supports click-to-navigate
-
-
-## Singleton
+## Singleton (the minimap and the HUD find the open map through it).
 static var instance: WorldMap
-
-## Components
-var _map_view: Control
-var _map_texture: TextureRect
-## The player-centered ORTHOGRAPHIC GLOBE view (play-day pass 3): the
-## equirect canvas folds onto a sphere disk — the "map looks odd"
-## report was the flat equirect stretching near the poles. The globe
-## draws into its own Image (row-chunked like the flat canvas so the
-## fold never blocks a frame), reprojected from the FINISHED equirect
-## pixels, NOT re-running terrain_height (cheap: one Image.get_pixel
-## per pixel). The mode toggles Globe/Flat; the player marker rides
-## the same lat/lon math in both modes.
-var _globe_texture: ImageTexture = null
-var _globe_image: Image = null
-var _globe_generating: bool = false
-var _globe_mode: bool = false
-var _globe_toggle_btn: Button = null
-
-var _marker_container: Control
-var _player_marker: Control
-var _compass: Control
-
-## State
-var _is_expanded: bool = false
-var _minimap_mode: bool = true
-var _zoom_level: float = 1.0
-var _pan_offset: Vector2 = Vector2.ZERO
-var _is_dragging: bool = false
-var _drag_start: Vector2 = Vector2.ZERO
-## Round-13: the world canvas is generated ONCE from the terrain law
-## (the streaming globe mounts no ZoneData map texture) and the map
-## registers with MenuManager's interaction stack so the Back button
-## and the touch-HUD yield that every panel gets apply here too.
-var _canvas_texture: ImageTexture = null
-## The equirect SOURCE image (not the texture): headless build verifies
-## with it (ImageTexture.get_image() has no rasterizer to read back
-## under --headless) and the globe fold samples pixel data from it.
-var _canvas_image: Image = null
-var _registered := false
-var _yield_accum := 0.0
-var _player_lat := 999.0
-var _player_lon := 0.0
-
-## Quest waypoints
-var _waypoints: Array = []
-
-## Markers cache
-var _entity_markers: Dictionary = {}
-
-## Sizes
-var _minimap_size: Vector2 = Vector2(150, 150)
-var _world_size: Vector2 = Vector2(8192, 8192)  # 8km x 8km world
-
-## CHUNKED CANVAS GENERATION (the menu-freeze fix): _ensure_world_canvas
-## used to sample terrain_height 384 x 384 = 147,456 times in ONE
-## synchronous loop; under the penrose ground backend each sample is
-## far costlier (chart frame + tile lookup), so opening the map pegged
-## the main thread for tens of seconds — the "opened the menu, hit
-## scroll to map, nothing opens, phone hammered" report. The canvas
-## now paints in ROW CHUNKS spread across frames (await), resolution
-## is 192x192 (a 4x sample cut; bilinear-stretch reads fine at map
-## scale), and the SOP (start of paint) shows the fallback chart so
-## the map opens INSTANTLY and fills in live.
-signal _canvas_row_range(first_row: int, last_row: int)
-var _generating: bool = false
-var _chart_label: Label
-var _generator: RefCounted = null
-class _RowBank:
-	var img: Image
-	var seed_bytes: PackedByteArray
-	var sea: float
-	var R: float
-var _bank: _RowBank = null
 
 signal waypoint_clicked(position: Vector3)
 signal map_clicked(position: Vector3)
+
+const CHART_SIZE: int = WorldChart.SIZE
+const FALLBACK_SIZE: int = WorldChart.FALLBACK_SIZE
+## Fold resolutions: a live preview while the player spins, the full
+## disk when the camera settles.
+const GLOBE_FULL: int = 512
+const GLOBE_PREVIEW: int = 160
+const GLOBE_ROWS_PER_CHUNK: int = 16
+
+const ZOOM_MIN: float = 1.0
+## 4x = a 22.5 deg cap (~7,800 km across on the 20 km planet): the chart
+## still holds up there, and the MINIMAP is the metre-scale instrument.
+const ZOOM_MAX: float = 4.0
+const ZOOM_STEP: float = 1.6
+const WHEEL_STEP: float = 1.25
+const SETTLE_SECONDS: float = 0.35
+## A touch tap carries a few px of jitter; below this a press is a TAP
+## (drop a waypoint), above it a SPIN. 6 px made an ordinary finger tap
+## spin the globe instead of dropping the pin.
+const DRAG_CLICK_PX: float = 10.0
+const MARKER_HIT_PX: float = 12.0
+
+const MARKER_WAYPOINT: int = 10
+const MINIMAP_SIZE: Vector2 = Vector2(150, 150)
+
+## --- chart state (names kept for the pack-freshness probes) ----------
+var _canvas_image: Image = null
+var _canvas_texture: ImageTexture = null
+var _generating: bool = false
+var _chart_sig: String = ""
+var _chart_source: String = ""
+var _seed_bytes: PackedByteArray = PackedByteArray()
+var _sea: float = 0.0
+var _bake_size: int = WorldChart.FALLBACK_SIZE
+var _status_gen: int = 0
+
+## --- view state ------------------------------------------------------
+var _minimap_mode: bool = true
+var _globe_mode: bool = true
+var _globe_lat: float = 0.0
+var _globe_lon: float = 0.0
+var _globe_zoom: float = 1.0
+var _follow_player: bool = true
+var _globe_image: Image = null
+var _globe_texture: ImageTexture = null
+var _globe_generating: bool = false
+var _globe_gen: int = 0
+var _globe_dirty: bool = false
+var _globe_dirty_full: bool = false
+var _globe_folded := Vector3(999.0, 0.0, 0.0)
+var _flat_zoom: float = 1.0
+var _flat_pan: Vector2 = Vector2.ZERO
+
+## --- nodes -----------------------------------------------------------
+var _map_view: Control
+var _map_texture: TextureRect
+var _marker_container: Control
+var _player_marker: Panel
+var _controls: Control
+var _globe_toggle_btn: Button
+var _zoom_label: Label
+var _chart_label: Label
+var _zone_label: Label
+var _waypoint_panel: PanelContainer
+var _waypoint_list: VBoxContainer
+var _waypoint_count: Label
+
+## --- markers / input / bookkeeping -----------------------------------
+var _entity_markers: Dictionary = {}
+var _waypoints: Array = []
+var _last_waypoint_hit: Dictionary = {}
+var _dragging: bool = false
+var _pan_dragging: bool = false
+var _drag_moved: float = 0.0
+var _player_lat: float = 999.0
+var _player_lon: float = 0.0
+var _player_pos: Vector3 = Vector3.ZERO
+var _registered: bool = false
+var _yield_accum: float = 0.0
+
+## Marker layer filters (kept from the old map; the waypoint layer has
+## its own toggle on the map bar).
+var _show_players: bool = true
+var _show_npcs: bool = true
+var _show_quests: bool = true
+var _show_enemies: bool = true
+var _show_waypoints: bool = true
+
 
 func _ready() -> void:
 	instance = self
 	_setup_ui()
 	_set_minimap_mode()
 	_bind_zone_signals()
-	# Window resizes (and phone rotates) re-place the dots: the drawn
-	# rect law depends on the CONTROL size.
-	resized.connect(_position_entity_markers)
+	_bind_waypoint_signals()
+	resized.connect(_on_resized)
 	hide()
 
 
 func _bind_zone_signals() -> void:
-	var _tree := Engine.get_main_loop() as SceneTree
-	var zone_manager := _tree.root.get_node_or_null(NodePath("ZoneManager")) if _tree and _tree.root else null
-	if zone_manager:
-		if zone_manager.has_signal("zone_loaded"):
-			if not zone_manager.zone_loaded.is_connected(_on_zone_loaded):
-				zone_manager.zone_loaded.connect(_on_zone_loaded)
+	var tree := Engine.get_main_loop() as SceneTree
+	var zone_manager: Node = tree.root.get_node_or_null(NodePath("ZoneManager")) if tree and tree.root else null
+	if zone_manager != null and zone_manager.has_signal("zone_loaded"):
+		if not zone_manager.zone_loaded.is_connected(_on_zone_loaded):
+			zone_manager.zone_loaded.connect(_on_zone_loaded)
 
 
 func _on_zone_loaded(zone_data) -> void:
@@ -126,30 +144,31 @@ func _on_zone_loaded(zone_data) -> void:
 	if zone_data:
 		var zone_name: String = str(zone_data.display_name) if "display_name" in zone_data else "Zone"
 		var zone_id: String = str(zone_data.id) if "id" in zone_data else ""
-		var territory_service = _territory_service()
+		var territory_service := _territory_service()
 		if territory_service and zone_id != "":
 			zone_name = territory_service.zone_label(zone_id, zone_name)
 		set_zone_name(zone_name)
 
-func _territory_service():
+
+func _territory_service() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null or tree.root == null:
 		return null
 	return tree.root.get_node_or_null(NodePath("TerritoryService"))
 
+
+## ============================================================================
+## UI
+## ============================================================================
+
 func _setup_ui() -> void:
 	name = "WorldMap"
 
-	# Main container
 	var container := Control.new()
 	container.name = "Container"
 	container.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(container)
 
-	# Backdrop: the globe streams per-face terrain and mounts no
-	# ZoneData, so MapTexture has no texture -- without a backdrop the
-	# full map drew as raw black. A dark slate canvas reads as a map
-	# under the markers.
 	var backdrop := ColorRect.new()
 	backdrop.name = "MapBackdrop"
 	backdrop.color = Color(0.04, 0.07, 0.10)
@@ -157,55 +176,131 @@ func _setup_ui() -> void:
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	container.add_child(backdrop)
 
-	# Map viewport
 	_map_view = Control.new()
 	_map_view.name = "MapView"
 	_map_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_map_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	container.add_child(_map_view)
 
-	# Map texture background
 	_map_texture = TextureRect.new()
 	_map_texture.name = "MapTexture"
 	_map_texture.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_map_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_map_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_map_texture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_map_texture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_map_view.add_child(_map_texture)
 
-	# Marker container
 	_marker_container = Control.new()
 	_marker_container.name = "MarkerContainer"
 	_marker_container.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_marker_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_map_view.add_child(_marker_container)
 
-	# Player marker (always in center for minimap)
 	_player_marker = _create_marker("Player", UIStyles.COLORS.accent_gold)
 	_player_marker.custom_minimum_size = Vector2(12, 12)
+	_player_marker.size = Vector2(12, 12)
 	_marker_container.add_child(_player_marker)
 
-	# Compass
-	_compass = _create_compass()
-	container.add_child(_compass)
+	_zone_label = Label.new()
+	_zone_label.name = "ZoneName"
+	_zone_label.text = "Zone"
+	_zone_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_zone_label.offset_bottom = -20
+	_zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_zone_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	_zone_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	_zone_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_zone_label.add_theme_constant_override("outline_size", 3)
+	container.add_child(_zone_label)
 
-	# Zone name
-	var zone_label := Label.new()
-	zone_label.name = "ZoneName"
-	zone_label.text = "Zone"
-	zone_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	zone_label.offset_bottom = -20
-	zone_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	zone_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-	container.add_child(zone_label)
+	_controls = Control.new()
+	_controls.name = "Controls"
+	_controls.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_controls.visible = false
+	container.add_child(_controls)
 
-	# Controls overlay (for full map)
-	var controls := _create_controls()
-	controls.name = "Controls"
-	controls.visible = false
-	container.add_child(controls)
+	_setup_map_bar()
+	_setup_waypoint_panel()
 
-	# Close button (for full map). Top-right sat under the web shell's
-	# EDIT chip on phone layouts (round-13 screenshot: the X was there,
-	# just invisible) -- drop below it so it is always tappable.
+
+## Title, hint, chart status, the bottom control bar and the close stop.
+func _setup_map_bar() -> void:
+	var title_lbl := Label.new()
+	title_lbl.name = "MapTitle"
+	title_lbl.text = "World Map"
+	title_lbl.position = Vector2(16, 12)
+	UIStyles.apply_panel_title(title_lbl)
+	title_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	title_lbl.add_theme_constant_override("outline_size", 4)
+	_controls.add_child(title_lbl)
+
+	var hint_lbl := Label.new()
+	hint_lbl.name = "MapHint"
+	hint_lbl.text = "Drag to spin - wheel / +- to zoom - click to drop a waypoint - M or Esc closes"
+	hint_lbl.position = Vector2(16, 40)
+	hint_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	hint_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	hint_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	hint_lbl.add_theme_constant_override("outline_size", 3)
+	_controls.add_child(hint_lbl)
+
+	_chart_label = Label.new()
+	_chart_label.name = "ChartStatus"
+	_chart_label.text = ""
+	_chart_label.position = Vector2(16, 64)
+	_chart_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+	_chart_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_chart_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_chart_label.add_theme_constant_override("outline_size", 3)
+	_chart_label.visible = false
+	_controls.add_child(_chart_label)
+
+	# Bottom bar: zoom, recenter, view toggle, waypoint panel.
+	var bar := HBoxContainer.new()
+	bar.name = "MapBar"
+	bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	bar.offset_left = -260
+	bar.offset_right = 260
+	bar.offset_top = -56
+	bar.offset_bottom = -32
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.add_theme_constant_override("separation", UIStyles.space("sm"))
+	_controls.add_child(bar)
+
+	var zoom_out := _bar_chip("Zoom out", "-", UIStyles.COLORS.text_secondary)
+	zoom_out.pressed.connect(_on_zoom_out)
+	bar.add_child(zoom_out)
+
+	_zoom_label = Label.new()
+	_zoom_label.name = "ZoomLabel"
+	_zoom_label.text = "1.0x"
+	_zoom_label.custom_minimum_size = Vector2(48, 0)
+	_zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_zoom_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_zoom_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+	_zoom_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	_zoom_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_zoom_label.add_theme_constant_override("outline_size", 3)
+	bar.add_child(_zoom_label)
+
+	var zoom_in := _bar_chip("Zoom in", "+", UIStyles.COLORS.text_secondary)
+	zoom_in.pressed.connect(_on_zoom_in)
+	bar.add_child(zoom_in)
+
+	var center_btn := _bar_chip("Center the map on your body", "Center on me", UIStyles.COLORS.accent_gold)
+	center_btn.pressed.connect(center_on_player)
+	bar.add_child(center_btn)
+
+	_globe_toggle_btn = _bar_chip("Switch between globe and flat chart", "Flat", UIStyles.COLORS.info)
+	_globe_toggle_btn.pressed.connect(_toggle_globe_mode)
+	bar.add_child(_globe_toggle_btn)
+
+	var wp_btn := _bar_chip("Show or hide the waypoint list", "Waypoints", UIStyles.COLORS.success)
+	wp_btn.pressed.connect(_toggle_waypoint_panel)
+	bar.add_child(wp_btn)
+
+	# Close: below the web shell's EDIT chip so it is always tappable.
 	var close_btn := Button.new()
 	close_btn.name = "CloseButton"
 	close_btn.text = "X"
@@ -216,120 +311,89 @@ func _setup_ui() -> void:
 	close_btn.offset_bottom = 106
 	close_btn.pressed.connect(_on_close_pressed)
 	UIStyles.apply_accessibility(close_btn, "Close world map", "Returns to the game")
-	controls.add_child(close_btn)
-	# The Globe/Flat toggle (pass 3): sits next to the title.
-	_globe_toggle_btn = Button.new()
-	_globe_toggle_btn.name = "GlobeToggle"
-	_globe_toggle_btn.text = "Globe View"
-	_globe_toggle_btn.position = Vector2(160, 12)
-	_globe_toggle_btn.pressed.connect(_toggle_globe_mode)
-	controls.add_child(_globe_toggle_btn)
-	# Title + hint so the surface never reads as an empty black sheet.
-	var title_lbl := Label.new()
-	title_lbl.name = "MapTitle"
-	title_lbl.text = "World Map"
-	title_lbl.position = Vector2(16, 12)
-	# The outline is legibility over a live map, not styling: keep it.
-	UIStyles.apply_panel_title(title_lbl)
-	title_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	title_lbl.add_theme_constant_override("outline_size", 4)
-	controls.add_child(title_lbl)
-	var hint_lbl := Label.new()
-	hint_lbl.name = "MapHint"
-	hint_lbl.text = "M / Back / X closes the map"
-	hint_lbl.position = Vector2(16, 40)
-	hint_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	hint_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	hint_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	hint_lbl.add_theme_constant_override("outline_size", 3)
-	controls.add_child(hint_lbl)
+	_controls.add_child(close_btn)
 
-	# Charting status: the canvas paints in over ~48 chunked frames, so the map
-	# opens on a flat ocean chart. Without a line saying so, a flat blue square
-	# reads as "the map is broken" rather than "the map is drawing".
-	_chart_label = Label.new()
-	_chart_label.name = "ChartStatus"
-	_chart_label.text = "Charting the world..."
-	_chart_label.position = Vector2(16, 64)
-	_chart_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	_chart_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	_chart_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	_chart_label.add_theme_constant_override("outline_size", 3)
-	_chart_label.visible = false
-	controls.add_child(_chart_label)
 
-func _create_marker(name: String, color: Color) -> Control:
-	var marker := Control.new()
-	marker.name = name
+func _bar_chip(tooltip: String, text: String, accent: Color) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	btn.tooltip_text = tooltip
+	btn.focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_overlay_button(btn, accent, 1, "sm", "md")
+	# A glyph stop ("+", "-") cannot announce itself: the accessible
+	# name is the tooltip's words, not the glyph (panel-a11y gate).
+	UIStyles.apply_accessibility(btn, tooltip, tooltip)
+	return btn
+
+
+func _setup_waypoint_panel() -> void:
+	_waypoint_panel = PanelContainer.new()
+	_waypoint_panel.name = "WaypointPanel"
+	_waypoint_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_waypoint_panel.offset_left = 16
+	_waypoint_panel.offset_top = 96
+	_waypoint_panel.offset_right = 292
+	_waypoint_panel.offset_bottom = 560
+	_waypoint_panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "md", "md"))
+	_controls.add_child(_waypoint_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.name = "Body"
+	vbox.add_theme_constant_override("separation", UIStyles.space("sm"))
+	_waypoint_panel.add_child(vbox)
+
+	_waypoint_count = Label.new()
+	_waypoint_count.text = "Waypoints"
+	UIStyles.apply_panel_title(_waypoint_count)
+	vbox.add_child(_waypoint_count)
+
+	var scroll := ScrollContainer.new()
+	scroll.name = "Scroll"
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(scroll)
+
+	_waypoint_list = VBoxContainer.new()
+	_waypoint_list.name = "WaypointList"
+	_waypoint_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_waypoint_list.add_theme_constant_override("separation", UIStyles.space("xs"))
+	scroll.add_child(_waypoint_list)
+
+	var hint := Label.new()
+	hint.text = "Click the globe to drop a waypoint here."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	vbox.add_child(hint)
+
+
+## A dot/label that actually DRAWS: the old marker was a bare Control
+## with a "panel" stylebox override -- Control has no panel item, so
+## every full-map marker (and the player dot) rendered as nothing.
+func _create_marker(marker_name: String, color: Color) -> Panel:
+	var marker := Panel.new()
+	marker.name = marker_name
 	marker.custom_minimum_size = Vector2(8, 8)
-
-	marker.add_theme_stylebox_override("panel", UIStyles.create_solid_style(color, "sm"))
-
+	# A bare Panel child of a Control is sized 0x0: the size has to be
+	# SET or the dot is invisible even though its stylebox exists.
+	marker.size = marker.custom_minimum_size
+	marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marker.add_theme_stylebox_override("panel", UIStyles.create_solid_style(color, "round"))
 	return marker
 
-func _create_compass() -> Control:
-	var compass := Control.new()
-	compass.name = "Compass"
-	compass.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	compass.offset_top = 10
-	compass.custom_minimum_size = Vector2(60, 30)
-
-	var label := Label.new()
-	label.text = "N"
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
-	label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	compass.add_child(label)
-
-	return compass
-
-func _create_controls() -> Control:
-	var controls := Control.new()
-	controls.set_anchors_preset(Control.PRESET_FULL_RECT)
-
-	var hbox := HBoxContainer.new()
-	hbox.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	hbox.offset_bottom = -60
-	controls.add_child(hbox)
-
-	# Zoom controls
-	var zoom_label := Label.new()
-	zoom_label.text = "Zoom:"
-	hbox.add_child(zoom_label)
-
-	var zoom_out := Button.new()
-	zoom_out.text = "-"
-	UIStyles.apply_accessibility(zoom_out, "Zoom out", "Shrinks the map")
-	zoom_out.pressed.connect(_on_zoom_out)
-	hbox.add_child(zoom_out)
-
-	var zoom_in := Button.new()
-	zoom_in.text = "+"
-	UIStyles.apply_accessibility(zoom_in, "Zoom in", "Enlarges the map")
-	zoom_in.pressed.connect(_on_zoom_in)
-	hbox.add_child(zoom_in)
-
-	# Center button
-	var center_btn := Button.new()
-	center_btn.text = "Center"
-	center_btn.pressed.connect(_on_center_pressed)
-	hbox.add_child(center_btn)
-
-	return controls
 
 func _set_minimap_mode() -> void:
 	_minimap_mode = true
-	custom_minimum_size = _minimap_size
+	custom_minimum_size = MINIMAP_SIZE
 	set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	offset_left = -160
 	offset_top = 60
 	offset_right = -10
 	offset_bottom = 210
+	if _controls != null:
+		_controls.visible = false
 
-	# Show/hide controls
-	var controls: Control = get_node_or_null("Container/Controls")
-	if controls:
-		controls.visible = false
 
 func _set_fullmap_mode() -> void:
 	_minimap_mode = false
@@ -338,60 +402,57 @@ func _set_fullmap_mode() -> void:
 	offset_top = 0
 	offset_right = 0
 	offset_bottom = 0
-	# Anchors govern the size in full mode. The old 1920x1080
-	# custom_minimum_size FORCED the control larger than small windows
-	# (the map overflowed instead of fitting).
 	custom_minimum_size = Vector2.ZERO
+	if _controls != null:
+		_controls.visible = true
 
-	# Show/hide controls
-	var controls: Control = get_node_or_null("Container/Controls")
-	if controls:
-		controls.visible = true
 
-		## ============================================================================
-		## PUBLIC API
-		## ============================================================================
+## ============================================================================
+## PUBLIC API
+## ============================================================================
 
 static func singleton() -> WorldMap:
 	return instance
 
+
 func toggle() -> void:
-	# OPEN = FULL MAP. The R6 note wired the minimap button to this
-	# toggle, but toggle only flipped visibility: _ready had already
-	# pinned the control to 150x150 corner geometry, so "the map" opened
-	# as a tiny empty box in the corner (round-12 screenshot). Opening
-	# now re-pins to full-rect first; closing restores the corner
-	# geometry and hides.
 	if visible:
 		minimize_to_minimap()
 	else:
 		expand_to_fullscreen()
 
+
 func show_map() -> void:
-	# Landmark sync law: the full map refreshes its settlement/gate/
-	# ankh set on every open, so late spawns land on the map too.
 	sync_landmark_markers()
 	expand_to_fullscreen()
+
+
+## Open the map looking at a world position (the minimap context menu's
+## "Open world map"). `position` is a world-space surface point.
+func show_position(position: Vector3) -> void:
+	if position.length_squared() > 1.0:
+		var ll: Vector2 = Spherical.cartesian_to_spherical(position, _world_radius())
+		_globe_lat = clampf(ll.x, -85.0, 85.0)
+		_globe_lon = wrapf(ll.y, -180.0, 180.0)
+		_follow_player = false
+		_globe_folded = Vector3(999.0, 0.0, 0.0)
+	expand_to_fullscreen()
+
 
 func hide_map() -> void:
 	hide()
 
+
 func expand_to_fullscreen() -> void:
 	_set_fullmap_mode()
-	_ensure_world_canvas()
-	# Re-open in the mode the player left: a persisted _globe_mode must
-	# re-fold (or drop back to flat) here, not stay on whichever texture
-	# the last close left behind.
-	if _canvas_texture != null:
-		if _globe_mode:
-			_ensure_globe_texture()
-		else:
-			_map_texture.texture = _canvas_texture
-	if _globe_texture != null:
-		_position_player_marker()
+	_ensure_camera()
+	_ensure_chart()
+	_refresh_views()
+	_refresh_waypoint_list()
 	_register_with_menu_manager(true)
 	_set_touch_hud_yield(true)
 	show()
+
 
 func minimize_to_minimap() -> void:
 	_set_minimap_mode()
@@ -399,483 +460,932 @@ func minimize_to_minimap() -> void:
 	_set_touch_hud_yield(false)
 	hide()
 
-## The back gesture and the MenuManager funnel call close_modal() on
-## interaction-stack entries. Without this the back gesture would
-## queue_free the map (the stack's fallback).
+
+## The back gesture / MenuManager funnel calls close_modal() on
+## interaction-stack entries; the map must fold back, not be freed.
 func close_modal() -> void:
 	minimize_to_minimap()
 
-## Full-map re-assert: a panel opened AND closed while the map stayed
-## open re-arms the touch HUD (MenuManager's "last panel closed" path
-## knows nothing about us) -- re-claim the yield twice a second while
-## the full map is up.
-func _process(delta: float) -> void:
-	if visible and not _minimap_mode:
-		_yield_accum += delta
-		if _yield_accum >= 0.5:
-			_yield_accum = 0.0
-			_set_touch_hud_yield(true)
-
-func _register_with_menu_manager(active: bool) -> void:
-	if active == _registered:
-		return
-	var script = load("res://ui/components/menu_manager.gd")
-	if script == null:
-		return
-	var mm = script.instance
-	if mm == null or not is_instance_valid(mm):
-		return
-	if active and mm.has_method("push_interaction"):
-		mm.push_interaction(self)
-		_registered = true
-	elif not active and mm.has_method("pop_interaction"):
-		mm.pop_interaction(self)
-		_registered = false
-
-func _set_touch_hud_yield(yield_now: bool) -> void:
-	var ml := Engine.get_main_loop()
-	if ml == null or not (ml is SceneTree):
-		return
-	var im = (ml as SceneTree).root.get_node_or_null("InputManager")
-	if im != null and im.has_method("set_touch_hud_panels_open"):
-		im.set_touch_hud_panels_open(yield_now)
 
 func is_minimap() -> bool:
 	return _minimap_mode
 
-func set_zone_name(name: String) -> void:
-	var zone_label: Label = get_node_or_null("Container/ZoneName")
-	if zone_label:
-		zone_label.text = name
 
+func is_globe_view() -> bool:
+	return _globe_mode
+
+
+func set_zone_name(zone_name: String) -> void:
+	if _zone_label != null:
+		_zone_label.text = zone_name
+
+
+## The globe follows the body until the player spins it away.
 func set_player_position(world_pos: Vector3) -> void:
-	if _minimap_mode:
-		_update_minimap_position(world_pos)
+	_player_pos = world_pos
+	var ll: Vector2 = Spherical.cartesian_to_spherical(world_pos, _world_radius())
+	_player_lat = ll.x
+	_player_lon = ll.y
+	if _follow_player and _globe_mode and not _minimap_mode:
+		if absf(ll.x - _globe_lat) > 0.25 or absf(wrapf(ll.y - _globe_lon, -180.0, 180.0)) > 0.25:
+			_globe_lat = clampf(ll.x, -85.0, 85.0)
+			_globe_lon = wrapf(ll.y, -180.0, 180.0)
+			_request_globe_fold(false)
+	if not _minimap_mode:
+		_position_player_marker()
+		_position_entity_markers()
 
-## The globe truth line already computes the player's lat/lon at 2 Hz;
-## it feeds the full map here so the gold dot rides the generated
-## world canvas (equirectangular, texture aspect 1:1 letterboxed into
-## the viewport).
+
+## The globe truth line's lat/lon feed (2 Hz). The dot rides THIS in both
+## views; the camera only follows it while `_follow_player` holds.
 func set_player_lat_lon(lat: float, lon: float) -> void:
 	_player_lat = lat
 	_player_lon = lon
+	_player_pos = Vector3.ZERO
+	if _follow_player and _globe_mode:
+		_globe_lat = clampf(lat, -85.0, 85.0)
+		_globe_lon = wrapf(lon, -180.0, 180.0)
 	if not _minimap_mode:
 		_position_player_marker()
+		_position_entity_markers()
 
-## The ONE lat/lon -> UV convention shared by the generated world canvas
-## and the player marker. Round 15: the canvas painted row 0 as the
-## SOUTH pole (lat = -90 + ...) while the marker read py = (90 - lat),
-## so the map rendered upside down AND the dot disagreed with it.
-## u grows EAST from lon -180; v grows SOUTH from lat +90 (image row 0
-## is the top row, so row 0 is the north pole).
+
+## The ONE lat/lon -> UV convention shared by the chart and the marker:
+## u grows EAST from lon -180; v grows SOUTH from lat +90 (row 0 is the
+## north pole).
 static func lat_lon_to_uv(lat: float, lon: float) -> Vector2:
 	return Vector2((lon + 180.0) / 360.0, (90.0 - lat) / 180.0)
+
+
+## ============================================================================
+## THE CHART (baked, cached, or generated once per seed)
+## ============================================================================
+
+func _ensure_chart() -> void:
+	if _canvas_texture != null or _generating:
+		return
+	_seed_bytes = TerrainGen.world_seed_bytes()
+	_sea = TerrainGen.sea_level(_seed_bytes)
+	# 1. The shipped chart (what every player normally loads: a file read).
+	_chart_sig = WorldChart.signature(_seed_bytes, CHART_SIZE)
+	var src := {}
+	var baked: Image = WorldChart.load_chart(_chart_sig, CHART_SIZE, src)
+	if baked != null:
+		_bake_size = CHART_SIZE
+		_chart_source = str(src.get("source", "baked"))
+		_install_chart(baked)
+		_set_status("Chart: %s (instant)" % _chart_source, true, 2.5)
+		return
+	# 2. A seed with no shipped chart: a cached cheaper bake. The coarse
+	#    size is a deliberate cost choice -- a terrain sample is ~135 us.
+	_bake_size = FALLBACK_SIZE
+	_chart_sig = WorldChart.signature(_seed_bytes, _bake_size)
+	var cached: Image = WorldChart.load_chart(_chart_sig, _bake_size, src)
+	if cached != null:
+		_chart_source = str(src.get("source", "cache"))
+		_install_chart(cached)
+		_set_status("Chart: %s (instant)" % _chart_source, true, 2.5)
+		return
+	if _seed_bytes.size() == 0:
+		_install_fallback()
+		return
+	# 3. Bake it now, row-chunked, and cache the result so the next open
+	#    is a file read.
+	_generating = true
+	_install_placeholder()
+	_set_status("Charting the world... 0%", true)
+	_run_chart_bake()
+
+
+func _run_chart_bake() -> void:
+	var img := Image.create(_bake_size, _bake_size, false, Image.FORMAT_RGB8)
+	_canvas_image = img
+	await WorldChart.build(get_tree(), _seed_bytes, _bake_size, _on_chart_chunk, img)
+	_generating = false
+	if img.is_empty():
+		_install_fallback()
+		return
+	_install_chart(img)
+	_chart_source = "generated"
+	if WorldChart.store_cache(img, _chart_sig):
+		_chart_source = "generated + cached"
+	_set_status("Chart ready (%s)" % _chart_source, true, 2.5)
+
+
+func _on_chart_chunk(row: int, size: int) -> void:
+	_set_status("Charting the world... %d%%" % int(100.0 * float(row) / float(size)), true)
+	# Fill the flat view in live (a globe fold would read a partial chart,
+	# so it waits for the finished image).
+	if _globe_mode or _minimap_mode or _map_texture == null or _canvas_image == null:
+		return
+	if row % (WorldChart.ROWS_PER_CHUNK * 4) != 0:
+		return
+	_canvas_texture = ImageTexture.create_from_image(_canvas_image)
+	_map_texture.texture = _canvas_texture
+
+
+func _install_placeholder() -> void:
+	var img := Image.create(32, 32, false, Image.FORMAT_RGB8)
+	img.fill(Color(0.07, 0.20, 0.30))
+	_canvas_image = null
+	_canvas_texture = ImageTexture.create_from_image(img)
+	if _map_texture != null:
+		_map_texture.texture = _canvas_texture
+
+
+func _install_fallback() -> void:
+	_generating = false
+	_install_placeholder()
+	_chart_source = "fallback"
+	_set_status("Chart unavailable: terrain law did not answer", true, 4.0)
+	var glw := _glog()
+	if glw:
+		glw.warn("WorldMap: chart unavailable for seed tag %s" % WorldChart.seed_tag(_seed_bytes))
+
+
+func _install_chart(img: Image) -> void:
+	_canvas_image = img
+	_canvas_texture = ImageTexture.create_from_image(img)
+	_sea = TerrainGen.sea_level(_seed_bytes)
+	if _map_texture == null:
+		return
+	if _globe_mode:
+		_request_globe_fold(true)
+	else:
+		_map_texture.texture = _canvas_texture
+		_refresh_views()
+
+
+func _set_status(text: String, visible_now: bool, hide_after: float = -1.0) -> void:
+	if _chart_label == null:
+		return
+	_chart_label.text = text
+	_chart_label.visible = visible_now
+	if hide_after <= 0.0:
+		return
+	_status_gen += 1
+	var gen: int = _status_gen
+	await get_tree().create_timer(hide_after).timeout
+	if gen == _status_gen and _chart_label != null:
+		_chart_label.visible = false
+
+
+## The palette seam the probes read: the chart, the globe detail pass and
+## the minimap radar all resolve their colours through the terrain law.
+func _canvas_color(h: float, sea: float) -> Color:
+	return TerrainGen.map_color(h, sea)
+
+
+## ============================================================================
+## CAMERA / GEOMETRY
+## ============================================================================
+
+func _theta_max(zoom: float) -> float:
+	return deg_to_rad(90.0) / maxf(zoom, 0.0001)
+
+
+## Center-on-player law: a body fix wins; an unset body keeps the map at
+## the equator/prime meridian (never a garbage center).
+func _player_lat_lon() -> Vector2:
+	if _player_lat <= 90.0:
+		return Vector2(_player_lat, _player_lon)
+	if _player_pos.length_squared() > 1.0:
+		return Spherical.cartesian_to_spherical(_player_pos, _world_radius())
+	return Vector2.ZERO
+
+
+func _ensure_camera() -> void:
+	if _follow_player:
+		var ll := _player_lat_lon()
+		_globe_lat = clampf(ll.x, -85.0, 85.0)
+		_globe_lon = wrapf(ll.y, -180.0, 180.0)
+	_update_zoom_label()
+
+
+## [n, east, up] for a view centered at (lat, lon). `east` is +lon and
+## `up` is north, so a bearing on the disk is a true bearing.
+func _basis_for(lat: float, lon: float) -> Array[Vector3]:
+	var lat_r: float = deg_to_rad(lat)
+	var lon_r: float = deg_to_rad(lon)
+	var n := Vector3(cos(lat_r) * cos(lon_r), sin(lat_r), cos(lat_r) * sin(lon_r))
+	var e := Vector3(-sin(lon_r), 0.0, cos(lon_r))
+	var up := e.cross(n).normalized()
+	var out: Array[Vector3] = [n, e, up]
+	return out
+
+
+## The drawn (square, letterboxed) rect of the map canvas.
+func _drawn_rect() -> Rect2:
+	var vp := size
+	var drawn: float = minf(vp.x, vp.y)
+	return Rect2((vp.x - drawn) * 0.5, (vp.y - drawn) * 0.5, drawn, drawn)
+
+
+## Flat-mode transform: the texture AND every marker about the drawn
+## center, so the dot can never disagree with the coast under it.
+func _view_point(base: Vector2) -> Vector2:
+	var r := _drawn_rect()
+	var c := r.position + r.size * 0.5
+	return c + (base - c) * _flat_zoom + _flat_pan
+
+
+func _apply_flat_transform() -> void:
+	if _map_texture == null:
+		return
+	if _globe_mode:
+		_map_texture.scale = Vector2.ONE
+		_map_texture.position = Vector2.ZERO
+		return
+	var r := _drawn_rect()
+	_map_texture.pivot_offset = r.position + r.size * 0.5
+	_map_texture.scale = Vector2(_flat_zoom, _flat_zoom)
+	_map_texture.position = _flat_pan
+
+
+func _clamp_pan() -> void:
+	var overflow := size * maxf(0.0, _flat_zoom - 1.0) * 0.5
+	_flat_pan.x = clampf(_flat_pan.x, -overflow.x, overflow.x)
+	_flat_pan.y = clampf(_flat_pan.y, -overflow.y, overflow.y)
+
+
+## World radius the click law lands on: the body's own distance when we
+## have one (correct under a floating-origin rebase), else the frame law.
+func _world_radius() -> float:
+	if _player_pos.length() > 1.0:
+		return _player_pos.length()
+	return Spherical.PLANET_RADIUS_METERS
+
+
+## World position -> screen point on the globe disk. Markers past the
+## limb are hidden; markers outside the zoomed cap clamp to the rim so
+## their direction still reads.
+func _globe_project(world_pos: Vector3) -> Dictionary:
+	if world_pos.length_squared() < 1.0:
+		return {"visible": false, "pos": Vector2.ZERO}
+	var dir: Vector3 = world_pos.normalized()
+	var basis := _basis_for(_globe_lat, _globe_lon)
+	var n: Vector3 = basis[0]
+	var e: Vector3 = basis[1]
+	var up: Vector3 = basis[2]
+	var cos_t: float = dir.dot(n)
+	if cos_t <= 0.0:
+		return {"visible": false, "pos": Vector2.ZERO}
+	var tangent: Vector3 = dir - n * cos_t
+	var sin_t: float = tangent.length()
+	var sin_max: float = maxf(sin(_theta_max(_globe_zoom)), 0.000001)
+	var dx: float = 0.0
+	var dy: float = 0.0
+	var rim: bool = false
+	if sin_t > 0.000001:
+		var r: float = sin_t / sin_max
+		dx = (tangent.dot(e) / sin_t) * r
+		dy = (tangent.dot(up) / sin_t) * r
+		var mag: float = sqrt(dx * dx + dy * dy)
+		if mag > 1.0:
+			dx /= mag
+			dy /= mag
+			rim = true
+	var rect := _drawn_rect()
+	var center: Vector2 = rect.position + rect.size * 0.5
+	var pos := center + Vector2(dx, -dy) * (rect.size.x * 0.5)
+	return {"visible": true, "pos": pos, "rim": rim}
+
+
+## Screen point -> unit direction on the visible cap (the exact inverse
+## of `_globe_project`). Outside the disk returns ZERO.
+func _globe_screen_to_dir(screen_pos: Vector2) -> Vector3:
+	var rect := _drawn_rect()
+	if rect.size.x <= 1.0:
+		return Vector3.ZERO
+	var center: Vector2 = rect.position + rect.size * 0.5
+	var half: float = rect.size.x * 0.5
+	var dx: float = (screen_pos.x - center.x) / half
+	var dy: float = -(screen_pos.y - center.y) / half
+	var r: float = sqrt(dx * dx + dy * dy)
+	if r > 1.0:
+		return Vector3.ZERO
+	var basis := _basis_for(_globe_lat, _globe_lon)
+	if r < 0.0001:
+		return basis[0]
+	var sin_max: float = sin(_theta_max(_globe_zoom))
+	var sin_t: float = r * sin_max
+	var cos_t: float = sqrt(maxf(0.0, 1.0 - sin_t * sin_t))
+	var dir: Vector3 = basis[0] * cos_t + (basis[1] * dx + basis[2] * dy) * (sin_t / r)
+	return dir.normalized()
+
+
+## Screen point -> normalised chart UV in flat mode (-1 when off canvas).
+func _flat_uv_from_screen(screen_pos: Vector2) -> Vector2:
+	var rect := _drawn_rect()
+	if rect.size.x <= 1.0:
+		return Vector2(-1.0, -1.0)
+	var center: Vector2 = rect.position + rect.size * 0.5
+	var base: Vector2 = center + (screen_pos - center - _flat_pan) / maxf(_flat_zoom, 0.0001)
+	if not rect.has_point(base):
+		return Vector2(-1.0, -1.0)
+	return Vector2((base.x - rect.position.x) / rect.size.x, (base.y - rect.position.y) / rect.size.y)
+
+
+## ============================================================================
+## GLOBE FOLD (orthographic cap off the chart, detail pass when zoomed)
+## ============================================================================
+
+func _request_globe_fold(full: bool) -> void:
+	if not _globe_mode or _canvas_image == null or _map_texture == null:
+		return
+	if _globe_generating:
+		_globe_dirty = true
+		_globe_dirty_full = _globe_dirty_full or full
+		return
+	_globe_gen += 1
+	_globe_generating = true
+	_globe_dirty = false
+	_globe_dirty_full = false
+	_fold_globe(full, _globe_gen, _globe_lat, _globe_lon, _globe_zoom)
+
+
+func _fold_globe(full: bool, gen: int, c_lat: float, c_lon: float, zoom: float) -> void:
+	var px: int = GLOBE_FULL if full else GLOBE_PREVIEW
+	var basis := _basis_for(c_lat, c_lon)
+	var n: Vector3 = basis[0]
+	var e: Vector3 = basis[1]
+	var up: Vector3 = basis[2]
+	var sin_max: float = sin(_theta_max(zoom))
+	var img := Image.create(px, px, false, Image.FORMAT_RGBA8)
+	var half: float = float(px) * 0.5
+	var row: int = 0
+	while row < px:
+		var last: int = mini(row + GLOBE_ROWS_PER_CHUNK, px)
+		for py in range(row, last):
+			var dy: float = (half - (float(py) + 0.5)) / half
+			for pxi in range(px):
+				var dx: float = ((float(pxi) + 0.5) - half) / half
+				var r2: float = dx * dx + dy * dy
+				if r2 > 1.0:
+					img.set_pixel(pxi, py, Color(0, 0, 0, 0))
+					continue
+				var r: float = sqrt(r2)
+				var sin_t: float = r * sin_max
+				var cos_t: float = sqrt(maxf(0.0, 1.0 - sin_t * sin_t))
+				var d: Vector3 = n
+				if r > 0.0001:
+					d = (n * cos_t + (e * dx + up * dy) * (sin_t / r)).normalized()
+				var lat: float = rad_to_deg(asin(clampf(d.y, -1.0, 1.0)))
+				var lon: float = rad_to_deg(atan2(d.z, d.x))
+				var col: Color = WorldChart.sample(_canvas_image, (lon + 180.0) / 360.0, (90.0 - lat) / 180.0)
+				# Limb shading reads the disk as a sphere, not a sticker.
+				var shade: float = 0.55 + 0.45 * cos_t
+				img.set_pixel(pxi, py, Color(col.r * shade, col.g * shade, col.b * shade, 1.0))
+		row = last
+		if gen != _globe_gen or not is_inside_tree():
+			_globe_generating = false
+			return
+		if _minimap_mode or not _globe_mode:
+			_globe_generating = false
+			return
+		_globe_image = img
+		_globe_texture = ImageTexture.create_from_image(img)
+		_map_texture.texture = _globe_texture
+		_position_player_marker()
+		_position_entity_markers()
+		await get_tree().process_frame
+	_globe_generating = false
+	_globe_folded = Vector3(c_lat, c_lon, zoom)
+	# The camera moved while this fold ran: coalesce exactly one more pass.
+	if _globe_dirty or absf(c_lat - _globe_lat) > 0.001 or absf(c_lon - _globe_lon) > 0.001 \
+			or absf(zoom - _globe_zoom) > 0.001:
+		_request_globe_fold(full or _globe_dirty_full)
+
+
+## A wheel/button zoom repaints the preview at once and the crisp disk
+## once the player stops turning the wheel.
+func _settle_fold() -> void:
+	if not _globe_mode:
+		return
+	var gen: int = _globe_gen
+	await get_tree().create_timer(SETTLE_SECONDS).timeout
+	if gen == _globe_gen and _globe_mode and not _globe_generating:
+		_request_globe_fold(true)
+
+
+## ============================================================================
+## POSITIONING
+## ============================================================================
+
+func _refresh_views() -> void:
+	if _minimap_mode:
+		return
+	_apply_flat_transform()
+	_position_player_marker()
+	_position_entity_markers()
+
+
+func _marker_pixel_size() -> Vector2:
+	var s: Vector2 = _player_marker.size if _player_marker != null else Vector2.ZERO
+	if s.x <= 0.0:
+		s = Vector2(12, 12)
+	return s
 
 
 func _position_player_marker() -> void:
 	if _player_marker == null or _marker_container == null:
 		return
-	_position_entity_markers()
-	if _player_lat > 90.0:
+	var world: Vector3 = _player_pos
+	if world.length_squared() < 1.0 and _player_lat <= 90.0:
+		world = Spherical.spherical_to_cartesian(_player_lat, _player_lon, 0.0, _world_radius())
+	if world.length_squared() < 1.0:
+		_player_marker.visible = false
 		return
-	if _globe_mode and _globe_texture != null:
-		# GLOBE: the view IS player-centered orthographic, so the gold
-		# dot is the disk CENTER of the drawn (circular) area. Source
-		# is square (GLOBE_SIZE), so the drawn rect is size.y centered
-		# horizontally, same letterbox law as the flat map.
-		var gp_size := size
-		var gdrawn := gp_size.y
-		var gx0 := maxf(0.0, (gp_size.x - gdrawn) * 0.5)
-		_player_marker.position = Vector2(
-			gx0 + gdrawn * 0.5 - _player_marker.size.x * 0.5,
-			gp_size.y * 0.5 - _player_marker.size.y * 0.5)
-		return
-	var uv: Vector2 = lat_lon_to_uv(_player_lat, _player_lon)
-	var px: float = uv.x
-	var py: float = uv.y
-	# KEEP_ASPECT_CENTERED with a square canvas: drawn height = control
-	# height, drawn width = height (letterbox bars left/right on wide
-	# windows). Markers must sit inside the DRAWN rect, not the control.
-	var vp_size := size
-	var drawn := vp_size.y
-	var x0 := maxf(0.0, (vp_size.x - drawn) * 0.5)
-	_player_marker.position = Vector2(
-		x0 + px * drawn - _player_marker.size.x * 0.5,
-		py * vp_size.y - _player_marker.size.y * 0.5)
-
-## Generate the world canvas from the terrain law (once per session).
-## Equirectangular lat/lon scan, height-band colors matching the tile
-## palette; water shades by depth. 384x384 = ~147k pure-function calls,
-## a one-time sub-second cost on first open.
-func _ensure_world_canvas() -> void:
-	if _canvas_texture != null or _generating:
-		return
-	var Sph = load("res://core/frame/math/spherical.gd")
-	var seed_bytes: PackedByteArray = TerrainGen.world_seed_bytes()
-	var sea: float = 0.0
-	var ok: bool = Sph != null and seed_bytes.size() > 0
-	if ok:
-		sea = TerrainGen.sea_level(seed_bytes)
-		_bank = _RowBank.new()
-		_bank.img = Image.create(192, 192, false, Image.FORMAT_RGBA8)
-		_bank.seed_bytes = seed_bytes
-		_bank.sea = sea
-		_bank.R = 20000.0
-		_generating = true
-		if _chart_label != null:
-			_chart_label.visible = true
-		# Show the fallback chart IMMEDIATELY (the map opens live); rows
-		# fill in as chunks complete.
-		var fb := Image.create(192, 192, false, Image.FORMAT_RGBA8)
-		fb.fill(Color(0.07, 0.20, 0.30))
-		_canvas_image = fb
-		_map_texture.texture = ImageTexture.create_from_image(fb)
-		_position_player_marker()
-		_run_canvas_generation(Sph)
-	if _canvas_texture == null and not _generating:
-		# Broken dependency (no sphere law / no seed): the fallback chart
-		# stands (same law as before, minus the synchronous freeze).
-		var glw := _glog()
-		if glw: glw.warn("WorldMap: terrain canvas generation failed; showing fallback ocean chart")
-		var fb2 := Image.create(192, 192, false, Image.FORMAT_RGBA8)
-		fb2.fill(Color(0.07, 0.20, 0.30))
-		_canvas_image = fb2
-		_map_texture.texture = ImageTexture.create_from_image(fb2)
-		_position_player_marker()
-		return
-
-## The CHUNKED generator: sampe ROWS_PER_CHUNK rows per await frame.
-## Each chunk is bounded (192/4 = 48 rows * 192 px = ~9k terrain picks
-## per frame -- fast even under the penrose backend), then control
-## returns to the main loop so input and rendering never starve.
-## Amendments: painted-coverage law and texture commit live here now.
-const CANVAS_SIZE: int = 192
-const ROWS_PER_CHUNK: int = 4
-const PAINTED_MIN: int = (CANVAS_SIZE * CANVAS_SIZE) / 2
-func _run_canvas_generation(Sph) -> void:
-	var img: Image = _bank.img
-	var painted := 0
-	var py := 0
-	while py < CANVAS_SIZE:
-		var last_row: int = mini(py + ROWS_PER_CHUNK, CANVAS_SIZE)
-		for row in range(py, last_row):
-			# Inverse of lat_lon_to_uv: row 0 is the north pole (Image
-			# row 0 is the top row; the old -90 start painted the map
-			# upside down).
-			var lat := 90.0 - 180.0 * (float(row) + 0.5) / float(CANVAS_SIZE)
-			for px in range(CANVAS_SIZE):
-				var lon := -180.0 + 360.0 * (float(px) + 0.5) / float(CANVAS_SIZE)
-				var d: Vector3 = Sph.spherical_to_cartesian(lat, lon, 1.0, _bank.R).normalized()
-				var h: float = TerrainGen.terrain_height(d, _bank.seed_bytes)
-				var c: Color = _canvas_color(h, _bank.sea)
-				img.set_pixel(px, row, c)
-				if c.a > 0.5:
-					painted += 1
-		py = last_row
-		# Commit partial texture every chunk so the map fills in live.
-		_canvas_texture = ImageTexture.create_from_image(img)
-		_map_texture.texture = _canvas_texture
-		_position_player_marker()
-		await get_tree().process_frame
-	# The full painted image is the globe's source from here on (the
-	# initial reference was the fallback ocean chart).
-	_canvas_image = img
-	# The law always returns opaque colors; a mostly-transparent image
-	# means the dependency errored per pixel. Do NOT cache that.
-	if painted < PAINTED_MIN:
-		_canvas_texture = null
-		_canvas_image = null
-		var glw := _glog()
-		if glw: glw.warn("WorldMap: canvas coverage law failed (%d < %d); fallback stands" % [painted, PAINTED_MIN])
-	_generating = false
-	if _chart_label != null:
-		_chart_label.visible = false
-	# A globe fold requested while the equirect was still painting read
-	# only the PARTIAL canvas; re-fold now from the finished image.
-	if _globe_mode and _canvas_texture != null:
-		_ensure_globe_texture()
-
-## Globe/Flat toggle.
-func _toggle_globe_mode() -> void:
-	_globe_mode = not _globe_mode
-	_globe_toggle_btn.text = "Flat View" if _globe_mode else "Globe View"
+	var pixel := Vector2.ZERO
 	if _globe_mode:
-		_ensure_globe_texture()
+		var proj := _globe_project(world)
+		_player_marker.visible = bool(proj.visible)
+		pixel = proj.get("pos", Vector2.ZERO)
 	else:
-		_map_texture.texture = _canvas_texture
-		_position_player_marker()
+		var ll: Vector2 = Spherical.cartesian_to_spherical(world, _world_radius())
+		pixel = _flat_pixel(ll.x, ll.y)
+		_player_marker.visible = true
+	_player_marker.position = pixel - _marker_pixel_size() * 0.5
 
-## ORTHOGRAPHIC FOLD: draw the equirect canvas as a player-centered
-## sphere disk. For each disk pixel: invert to the visible sphere
-## point (x,y,z), derive (lat, lon), sample the EQUIRECT image at that
-## (lat, lon), paint. Cheap per pixel (no terrain calls); row-chunked
-## exactly like the canvas generator so no frame blocks.
-const GLOBE_SIZE: int = 192
-const GLOBE_ROWS_PER_CHUNK: int = 8
-func _ensure_globe_texture() -> void:
-	var src: Image = _canvas_image
-	if src == null and _canvas_texture != null:
-		src = _canvas_texture.get_image()
-	if src == null or _globe_generating:
-		return
-	if _globe_image == null:
-		_globe_image = Image.create(GLOBE_SIZE, GLOBE_SIZE, false, Image.FORMAT_RGBA8)
-	_globe_generating = true
-	var center_lat: float = _player_lat if _player_lat <= 90.0 else 0.0
-	var center_lon: float = _player_lon if _player_lat <= 90.0 else 0.0
-	# Center reference frame (yaw around y, roll around east axis):
-	var cr: float = cos(deg_to_rad(90.0 - center_lat))
-	var sr: float = sin(deg_to_rad(90.0 - center_lat))
-	var cy: float = cos(deg_to_rad(center_lon))
-	var sy: float = sin(deg_to_rad(center_lon))
-	# Center basis: n = sphere point for (lat0, lon0); e/n basis for
-	# lon/lat corrections in the disk plane.
-	var n := Vector3(sr * cy, cr, sr * sy)
-	var e := Vector3(-sy, 0.0, cy)
-	var up := n.cross(e).normalized()
-	_run_globe_generation(src, n, e, up)
 
-func _run_globe_generation(src: Image, n: Vector3, e: Vector3, up: Vector3) -> void:
-	var half: float = GLOBE_SIZE * 0.5
-	var sw: float = float(src.get_width())
-	var sh: float = float(src.get_height())
-	var painted := 0
-	var py := 0
-	while py < GLOBE_SIZE:
-		var last_row: int = mini(py + GLOBE_ROWS_PER_CHUNK, GLOBE_SIZE)
-		for row in range(py, last_row):
-			var dy: float = (float(GLOBE_SIZE - 1 - row) - half + 0.5) / half  # +1 top
-			for px in range(GLOBE_SIZE):
-				var dx: float = (float(px) - half + 0.5) / half
-				var r2: float = dx * dx + dy * dy
-				if r2 > 1.0:
-					_globe_image.set_pixel(px, row, Color(0, 0, 0, 0))
-					continue
-				var dz: float = sqrt(1.0 - r2)  # front hemisphere
-				# Disk plane -> sphere direction, then to lat/lon.
-				var d: Vector3 = (n + dx * e + dy * up).normalized()
-				var lat: float = rad_to_deg(asin(clampf(d.y, -1.0, 1.0)))
-				var lon: float = rad_to_deg(atan2(d.z, d.x))
-				# Equirect sample: u = (lon+180)/360, v = (90-lat)/180.
-				var u: int = clampi(int((lon + 180.0) / 360.0 * sw), 0, int(sw) - 1)
-				var v: int = clampi(int((90.0 - lat) / 180.0 * sh), 0, int(sh) - 1)
-				var c: Color = src.get_pixel(u, v)
-				# Limb darkening reads as a sphere (cheap shading).
-				var shade: float = 0.55 + 0.45 * dz
-				c = Color(c.r * shade, c.g * shade, c.b * shade, 1.0)
-				_globe_image.set_pixel(px, row, c)
-				painted += 1
-		py = last_row
-		# The view flipped back to flat mid-fold: stop painting (the next
-		# chunk would otherwise overwrite the restored equirect texture).
-		if not _globe_mode:
-			break
-		_globe_texture = ImageTexture.create_from_image(_globe_image)
-		_map_texture.texture = _globe_texture
-		_position_player_marker()
-		await get_tree().process_frame
-	_globe_generating = false
+func _flat_pixel(lat: float, lon: float) -> Vector2:
+	var uv: Vector2 = lat_lon_to_uv(lat, lon)
+	var rect := _drawn_rect()
+	var base := Vector2(rect.position.x + uv.x * rect.size.x, rect.position.y + uv.y * rect.size.y)
+	return _view_point(base)
 
-## Height-band canvas colors (the tile palette, map-styled).
-func _canvas_color(h: float, sea: float) -> Color:
-	if h < sea - 4.0:
-		return Color(0.07, 0.20, 0.30)  # deep water
-	if h < sea:
-		return Color(0.13, 0.33, 0.44)  # shallow water
-	if h < sea + 1.5:
-		return Color(0.76, 0.70, 0.50)  # shore sand
-	if h < 15.0:
-		return Color(0.30, 0.46, 0.26)  # lowland
-	if h < 28.0:
-		return Color(0.24, 0.36, 0.21)  # highland
-	if h < 38.0:
-		return Color(0.45, 0.43, 0.40)  # mountain
-	return Color(0.88, 0.90, 0.92)  # snow cap
 
-func _update_minimap_position(world_pos: Vector3) -> void:
-	# In minimap mode, player is always centered
-	# Other markers move relative to player
-	_player_marker.position = Vector2(_minimap_size.x / 2 - 6, _minimap_size.y / 2 - 6)
-
-	## ============================================================================
-	## WAYPOINTS
-	## ============================================================================
-
-func add_waypoint(quest_id: String, position: Vector3, label: String = "", icon_type: int = 0) -> void:
-	var waypoint := {
-	"id": quest_id,
-	"position": position,
-	"label": label,
-	"icon_type": icon_type,
-	"marker": null
-	}
-
-	# Create marker
-	var marker_color := UIStyles.COLORS.warning  # Quest yellow
-	if icon_type == 1:  # Boss
-		marker_color = UIStyles.COLORS.error
-	elif icon_type == 2:  # NPC
-		marker_color = UIStyles.COLORS.accent_gold
-
-	var marker := _create_marker(quest_id, marker_color)
-	marker.custom_minimum_size = Vector2(10, 10)
-	_marker_container.add_child(marker)
-
-	waypoint.marker = marker
-	_waypoints.append(waypoint)
-	_entity_markers[quest_id] = waypoint
-
-func remove_waypoint(quest_id: String) -> void:
-	for i in range(_waypoints.size()):
-		if _waypoints[i].id == quest_id:
-			var marker: Control = _waypoints[i].marker
-			if marker:
-				marker.queue_free()
-				_waypoints.remove_at(i)
-				_entity_markers.erase(quest_id)
-				break
-
-func clear_waypoints() -> void:
-	for waypoint in _waypoints:
-		var marker: Control = waypoint.marker
-		if marker:
-			marker.queue_free()
-			_waypoints.clear()
-			_entity_markers.clear()
-
-func update_waypoint_position(quest_id: String, position: Vector3) -> void:
-	if _entity_markers.has(quest_id):
-		_entity_markers[quest_id].position = position
-
-		## ============================================================================
-		## MARKERS
-		## ============================================================================
-
-func add_marker(entity_id: String, world_pos: Vector3, marker_type: int, label: String = "") -> void:
-	if _entity_markers.has(entity_id):
-		return
-
-	var color := UIStyles.COLORS.info
-	if marker_type == 1:
-		color = UIStyles.COLORS.success
-	elif marker_type == 2:
-		color = UIStyles.COLORS.accent_gold
-	elif marker_type == 3:
-		color = UIStyles.COLORS.warning
-	elif marker_type == 4:
-		color = UIStyles.COLORS.error
-	elif marker_type == 5:
-		color = UIStyles.COLORS.info
-	elif marker_type == 6:
-		color = Color(0.65, 0.85, 1.0)  # gate
-	elif marker_type == 7:
-		color = Color(0.85, 0.7, 1.0)  # ankh
-	elif marker_type == 8:
-		color = Color(0.95, 0.85, 0.5)  # town
-	else:
-		color = UIStyles.COLORS.info
-
-	var marker := _create_marker(entity_id, color)
-	marker.custom_minimum_size = Vector2(10, 10)
-	_marker_container.add_child(marker)
-
-	_entity_markers[entity_id] = {
-	"marker": marker,
-	"position": world_pos,
-	"type": marker_type,
-	"label": label
-	}
-	# Label law: a marker that carried a name (town/gate/ankh sync) shows
-	# the name right beside its dot on the full map. Same node lifetime
-	# as the dot (remove_marker frees the dot, the label rides it).
-	if label != "":
-		var lbl := Label.new()
-		lbl.name = "MarkerLabel"
-		lbl.text = label
-		lbl.position = Vector2(10, -6)
-		lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
-		lbl.add_theme_color_override("font_color", color)
-		lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-		lbl.add_theme_constant_override("outline_size", 3)
-		marker.add_child(lbl)
-
-	if not _minimap_mode:
-		_position_entity_markers()
-
-## THE LANDMARK PLACEMENT LAW: a sync'd marker (town/gate/ankh) rides
-## the same canvas conventions the player dot uses. Minimap-mode
-## markers stay untouched. FLAT: world position -> lat/lon
-## (Spherical.cartesian_to_spherical) -> lat_lon_to_uv -> the
-## letterboxed drawn rect (square canvas: drawn height = control
-## height). GLOBE: the direction is projected onto the visible disk
-## (the inverse of the _run_globe_generation fold); markers on the far
-## hemisphere hide until the view turns their way.
+## Put every registered marker where the CURRENT view draws its place.
 func _position_entity_markers() -> void:
-	if _minimap_mode or _canvas_image == null:
+	if _minimap_mode or _marker_container == null:
 		return
-	var Sph = load("res://core/frame/math/spherical.gd")
-	if Sph == null:
-		return
-	var vp_size := size
-	var drawn := vp_size.y
-	var x0 := maxf(0.0, (vp_size.x - drawn) * 0.5)
-	# Globe basis (same center law as _ensure_globe_texture).
-	var center_lat: float = _player_lat if _player_lat <= 90.0 else 0.0
-	var center_lon: float = _player_lon if _player_lat <= 90.0 else 0.0
-	var sr: float = sin(deg_to_rad(90.0 - center_lat))
-	var cr: float = cos(deg_to_rad(90.0 - center_lat))
-	var cy: float = cos(deg_to_rad(center_lon))
-	var sy: float = sin(deg_to_rad(center_lon))
-	var n := Vector3(sr * cy, cr, sr * sy)
-	var e := Vector3(-sy, 0.0, cy)
-	var up := n.cross(e).normalized()
-	var half: float = GLOBE_SIZE * 0.5
 	for entity_id in _entity_markers:
 		var data: Dictionary = _entity_markers[entity_id]
-		if str(entity_id) == "Player":
-			continue  # the gold dot has its own placement law
-		var marker: Control = data.get("marker")
+		var marker: Panel = data.get("marker")
 		if marker == null or not is_instance_valid(marker):
+			continue
+		if str(entity_id) == "Player":
 			continue
 		var pos: Vector3 = data.get("position", Vector3.ZERO)
 		if pos == Vector3.ZERO:
-			# Unset placements (0,0,0 .tres) stay clear of the map.
 			marker.visible = false
+			data["_in_view"] = false
 			continue
-		var ll: Vector2 = Sph.cartesian_to_spherical(pos, _bank.R if _bank != null else 20000.0)
-		var uv: Vector2 = lat_lon_to_uv(ll.x, ll.y)
-		marker.visible = true
+		var in_view := true
+		var rim := false
+		var pixel := Vector2.ZERO
 		if _globe_mode:
-			var lat_r := deg_to_rad(ll.x)
-			var lon_r := deg_to_rad(ll.y)
-			var d := Vector3(cos(lat_r) * cos(lon_r), sin(lat_r), cos(lat_r) * sin(lon_r))
-			var depth: float = d.dot(n)
-			if depth <= 0.0:
-				marker.visible = false  # far hemisphere
-				continue
-			var gx: float = (d.dot(e) / depth) * half + half - 0.5
-			var gy: float = (d.dot(up) / depth) * (-half) + half - 0.5
-			var gtex_norm: float = drawn / float(GLOBE_SIZE)
-			marker.position = Vector2(
-				x0 + gx * gtex_norm - marker.size.x * 0.5,
-				gy * gtex_norm - marker.size.y * 0.5)
+			var proj := _globe_project(pos)
+			in_view = bool(proj.get("visible", false))
+			rim = bool(proj.get("rim", false))
+			pixel = proj.get("pos", Vector2.ZERO)
 		else:
-			marker.position = Vector2(
-				x0 + uv.x * drawn - marker.size.x * 0.5,
-				uv.y * vp_size.y - marker.size.y * 0.5)
+			var ll: Vector2 = Spherical.cartesian_to_spherical(pos, _world_radius())
+			pixel = _flat_pixel(ll.x, ll.y)
+		data["_in_view"] = in_view
+		data["_rim"] = rim
+		marker.position = pixel - marker.custom_minimum_size * 0.5
+		marker.modulate = Color(1, 1, 1, 0.65) if rim else Color(1, 1, 1, 1)
+		_apply_marker_visibility(marker, int(data.get("type", 0)), in_view)
+
+
+func _apply_marker_visibility(marker: Panel, marker_type: int, in_view: bool) -> void:
+	if marker == null or not is_instance_valid(marker):
+		return
+	var shown := in_view
+	match marker_type:
+		1:
+			shown = shown and _show_players
+		2:
+			shown = shown and _show_npcs
+		3:
+			shown = shown and _show_quests
+		4:
+			shown = shown and _show_enemies
+		10, 11, 12, 13, 14, 15, 16, 17:
+			shown = shown and _show_waypoints
+	marker.visible = shown
+
+
+func _on_resized() -> void:
+	_refresh_views()
+
+
+func _update_zoom_label() -> void:
+	if _zoom_label == null:
+		return
+	if _globe_mode:
+		_zoom_label.text = "%.1fx" % _globe_zoom
+	else:
+		_zoom_label.text = "%.1fx" % _flat_zoom
+
+
+## ============================================================================
+## ZOOM / SPIN / CENTER
+## ============================================================================
+
+func _on_zoom_in() -> void:
+	_zoom_by(ZOOM_STEP)
+
+
+func _on_zoom_out() -> void:
+	_zoom_by(1.0 / ZOOM_STEP)
+
+
+func _zoom_by(factor: float) -> void:
+	if _globe_mode:
+		_globe_zoom = clampf(_globe_zoom * factor, ZOOM_MIN, ZOOM_MAX)
+		_request_globe_fold(false)
+		_settle_fold()
+	else:
+		_flat_zoom = clampf(_flat_zoom * factor, ZOOM_MIN, ZOOM_MAX)
+		_clamp_pan()
+		_refresh_views()
+	_update_zoom_label()
+
+
+func center_on_player() -> void:
+	_follow_player = true
+	var ll := _player_lat_lon()
+	_globe_lat = clampf(ll.x, -85.0, 85.0)
+	_globe_lon = wrapf(ll.y, -180.0, 180.0)
+	_globe_zoom = ZOOM_MIN
+	_flat_pan = Vector2.ZERO
+	_globe_folded = Vector3(999.0, 0.0, 0.0)
+	if _globe_mode:
+		_request_globe_fold(true)
+	else:
+		_refresh_views()
+	_update_zoom_label()
+
+
+## Drag spin: the cap's angular width maps onto the drawn width, so a
+## drag moves the terrain under the finger at about 1:1.
+func _spin_by(relative: Vector2) -> void:
+	var rect := _drawn_rect()
+	var deg_per_px: float = rad_to_deg(_theta_max(_globe_zoom) * 2.0) / maxf(rect.size.x, 1.0)
+	_globe_lon = wrapf(_globe_lon - relative.x * deg_per_px, -180.0, 180.0)
+	_globe_lat = clampf(_globe_lat + relative.y * deg_per_px, -85.0, 85.0)
+	_follow_player = false
+	_request_globe_fold(false)
+
+
+func _toggle_globe_mode() -> void:
+	_globe_mode = not _globe_mode
+	if _globe_toggle_btn != null:
+		_globe_toggle_btn.text = "Flat" if _globe_mode else "Globe"
+	if _globe_mode:
+		_request_globe_fold(true)
+	else:
+		if _map_texture != null:
+			_map_texture.texture = _canvas_texture
+		_refresh_views()
+	_update_zoom_label()
+
+
+func _toggle_waypoint_panel() -> void:
+	if _waypoint_panel == null:
+		return
+	_waypoint_panel.visible = not _waypoint_panel.visible
+	if _waypoint_panel.visible:
+		_refresh_waypoint_list()
+
+
+## ============================================================================
+## MARKERS
+## ============================================================================
+
+func _marker_color(marker_type: int, override: Color) -> Color:
+	if override.a > 0.0:
+		return override
+	match marker_type:
+		1:
+			return UIStyles.COLORS.success
+		2:
+			return UIStyles.COLORS.accent_gold
+		3:
+			return UIStyles.COLORS.warning
+		4:
+			return UIStyles.COLORS.error
+		6:
+			return Color(0.65, 0.85, 1.0)  # gate
+		7:
+			return Color(0.85, 0.7, 1.0)  # ankh
+		8:
+			return Color(0.95, 0.85, 0.5)  # town
+		10:
+			return UIStyles.COLORS.info  # waypoint
+		_:
+			return UIStyles.COLORS.info
+
+
+## Idempotent: a marker that already exists is MOVED and re-coloured,
+## never duplicated (the zone sync and the waypoint sync both re-run).
+func add_marker(entity_id: String, world_pos: Vector3, marker_type: int, label: String = "",
+		color_override: Color = Color(0, 0, 0, 0)) -> void:
+	var color := _marker_color(marker_type, color_override)
+	var existing: Dictionary = _entity_markers.get(entity_id, {})
+	var marker: Panel = existing.get("marker")
+	if marker != null and is_instance_valid(marker):
+		existing["position"] = world_pos
+		existing["type"] = marker_type
+		existing["label"] = label
+		marker.add_theme_stylebox_override("panel", UIStyles.create_solid_style(color, "round"))
+		var lbl: Label = marker.get_node_or_null("MarkerLabel") as Label
+		if lbl != null:
+			lbl.text = label
+			lbl.visible = label != ""
+			lbl.add_theme_color_override("font_color", color)
+		elif label != "":
+			marker.add_child(_marker_label(label, color))
+	else:
+		marker = _create_marker(entity_id, color)
+		marker.custom_minimum_size = Vector2(10, 10)
+		marker.size = Vector2(10, 10)
+		_marker_container.add_child(marker)
+		if label != "":
+			marker.add_child(_marker_label(label, color))
+		_entity_markers[entity_id] = {
+			"marker": marker,
+			"position": world_pos,
+			"type": marker_type,
+			"label": label
+		}
+	if not _minimap_mode:
+		_position_entity_markers()
+
+
+func _marker_label(text: String, color: Color) -> Label:
+	var lbl := Label.new()
+	lbl.name = "MarkerLabel"
+	lbl.text = text
+	lbl.position = Vector2(12, -6)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+	lbl.add_theme_color_override("font_color", color)
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	lbl.add_theme_constant_override("outline_size", 3)
+	return lbl
+
 
 func remove_marker(entity_id: String) -> void:
 	if not _entity_markers.has(entity_id):
 		return
-
-	var marker: Control = _entity_markers[entity_id].marker
-	if marker:
+	var marker: Panel = _entity_markers[entity_id].get("marker")
+	if marker != null and is_instance_valid(marker):
 		marker.queue_free()
-		_entity_markers.erase(entity_id)
+	_entity_markers.erase(entity_id)
 
-## Landmark pass (gates + ankhs + town names): syncs the world-scope
-## settlement/respawn/gateway set onto the full map, keyed with a
-## "LANDMARK_" prefix so a resync replaces exactly its own set.
+
+## The old quest-waypoint API (minimap pings and the quest tracker use it).
+func add_waypoint(quest_id: String, position: Vector3, label: String = "", icon_type: int = 0) -> void:
+	var marker_color := UIStyles.COLORS.warning
+	if icon_type == 1:
+		marker_color = UIStyles.COLORS.error
+	elif icon_type == 2:
+		marker_color = UIStyles.COLORS.accent_gold
+	var wp := {
+		"id": quest_id,
+		"position": position,
+		"label": label,
+		"icon_type": icon_type,
+		"marker": null
+	}
+	add_marker(quest_id, position, 3, label, marker_color)
+	wp.marker = _entity_markers[quest_id].get("marker")
+	_waypoints.append(wp)
+
+
+func remove_waypoint(quest_id: String) -> void:
+	for i in range(_waypoints.size()):
+		if str(_waypoints[i].get("id", "")) == quest_id:
+			_waypoints.remove_at(i)
+			break
+	remove_marker(quest_id)
+
+
+func clear_waypoints() -> void:
+	for waypoint in _waypoints:
+		remove_marker(str(waypoint.get("id", "")))
+	_waypoints.clear()
+
+
+func update_waypoint_position(quest_id: String, position: Vector3) -> void:
+	if _entity_markers.has(quest_id):
+		_entity_markers[quest_id]["position"] = position
+		if not _minimap_mode:
+			_position_entity_markers()
+
+
+## ============================================================================
+## WAYPOINTS (the service is the only owner of the data)
+## ============================================================================
+
+func _bind_waypoint_signals() -> void:
+	var svc := _waypoint_service()
+	if svc == null:
+		return
+	for sig_name in ["waypoint_created", "waypoint_updated", "waypoint_deleted",
+			"waypoints_cleared", "waypoint_activated", "waypoint_deactivated"]:
+		if not svc.has_signal(sig_name):
+			continue
+		var cb := Callable(self, "_on_waypoints_changed")
+		if not svc.is_connected(sig_name, cb):
+			svc.connect(sig_name, cb)
+
+
+func _on_waypoints_changed(_a: Variant = null, _b: Variant = null) -> void:
+	_sync_waypoints()
+	_refresh_waypoint_list()
+
+
+func _waypoint_service() -> Node:
+	var ml := Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree):
+		return null
+	return (ml as SceneTree).root.get_node_or_null(NodePath("WaypointService"))
+
+
+func _local_player_id() -> String:
+	var ml := Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree):
+		return ""
+	var pm: Node = (ml as SceneTree).root.get_node_or_null(NodePath("PlayerManager"))
+	if pm == null:
+		return ""
+	var lp: Variant = pm.get("local_player")
+	if lp != null and is_instance_valid(lp):
+		return str(lp.get("entity_id"))
+	if pm.has_method("get_local_player_id"):
+		return str(pm.call("get_local_player_id"))
+	return ""
+
+
+func _waypoint_world_pos(wp: Dictionary) -> Vector3:
+	return Vector3(
+		float(wp.get("position_x", 0.0)),
+		float(wp.get("position_y", 0.0)),
+		float(wp.get("position_z", 0.0)))
+
+
+## Mirror the service's book onto the map: one marker per waypoint in
+## the waypoint's OWN colour, the active one starred.
+func _sync_waypoints() -> void:
+	var svc := _waypoint_service()
+	if svc == null or _marker_container == null:
+		return
+	var pid := _local_player_id()
+	if pid == "":
+		return
+	var active_id := ""
+	var active: Variant = svc.call("get_active_waypoint", pid)
+	if active is Dictionary:
+		active_id = str((active as Dictionary).get("id", ""))
+	var keep := {}
+	var list: Array = svc.call("get_waypoints", pid)
+	for wp in list:
+		if not (wp is Dictionary):
+			continue
+		var wp_id := str((wp as Dictionary).get("id", ""))
+		if wp_id == "":
+			continue
+		var key := "WAYPOINT_" + wp_id
+		keep[key] = true
+		var color: Color = svc.call("get_color_value", int((wp as Dictionary).get("color", 4)))
+		var label := str((wp as Dictionary).get("name", "Waypoint"))
+		if wp_id == active_id:
+			label = "* " + label
+		add_marker(key, _waypoint_world_pos(wp as Dictionary), MARKER_WAYPOINT, label, color)
+		_entity_markers[key]["waypoint_id"] = wp_id
+	for key in _entity_markers.keys():
+		if str(key).begins_with("WAYPOINT_") and not keep.has(str(key)):
+			remove_marker(str(key))
+
+
+func _activate_waypoint(waypoint_id: String) -> void:
+	var svc := _waypoint_service()
+	var pid := _local_player_id()
+	if svc == null or pid == "" or waypoint_id == "":
+		return
+	svc.call("activate_waypoint", pid, waypoint_id)
+	_sync_waypoints()
+	_refresh_waypoint_list()
+
+
+func _delete_waypoint(waypoint_id: String) -> void:
+	var svc := _waypoint_service()
+	var pid := _local_player_id()
+	if svc == null or pid == "" or waypoint_id == "":
+		return
+	svc.call("delete_waypoint", pid, waypoint_id)
+	_sync_waypoints()
+	_refresh_waypoint_list()
+
+
+## Centre the globe on one waypoint (without activating it).
+func _look_at_world(world_pos: Vector3) -> void:
+	var ll: Vector2 = Spherical.cartesian_to_spherical(world_pos, _world_radius())
+	_globe_lat = clampf(ll.x, -85.0, 85.0)
+	_globe_lon = wrapf(ll.y, -180.0, 180.0)
+	_follow_player = false
+	if _globe_mode:
+		_request_globe_fold(true)
+	else:
+		_refresh_views()
+
+
+func _refresh_waypoint_list() -> void:
+	if _waypoint_list == null:
+		return
+	for child in _waypoint_list.get_children():
+		child.queue_free()
+	var svc := _waypoint_service()
+	var pid := _local_player_id()
+	if svc == null or pid == "":
+		if _waypoint_count != null:
+			_waypoint_count.text = "Waypoints"
+		return
+	var list: Array = svc.call("get_waypoints", pid)
+	var active_id := ""
+	var active: Variant = svc.call("get_active_waypoint", pid)
+	if active is Dictionary:
+		active_id = str((active as Dictionary).get("id", ""))
+	var here: Vector3 = _player_pos
+	if here.length_squared() < 1.0:
+		here = Spherical.spherical_to_cartesian(_player_lat_lon().x, _player_lat_lon().y, 0.0, _world_radius())
+	if _waypoint_count != null:
+		_waypoint_count.text = "Waypoints (%d)" % list.size()
+	if list.is_empty():
+		var empty := Label.new()
+		empty.text = "No waypoints yet."
+		empty.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+		empty.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+		_waypoint_list.add_child(empty)
+		return
+	for wp in list:
+		if not (wp is Dictionary):
+			continue
+		_waypoint_list.add_child(_waypoint_row(wp as Dictionary, active_id, here))
+
+
+func _waypoint_row(wp: Dictionary, active_id: String, here: Vector3) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", UIStyles.space("xs"))
+	var wp_id := str(wp.get("id", ""))
+	var color: Color = UIStyles.COLORS.info
+	var svc := _waypoint_service()
+	if svc != null:
+		color = svc.call("get_color_value", int(wp.get("color", 4)))
+
+	# The waypoint's ICON, drawn (no emoji/font atlas): the colour dot
+	# said "a waypoint" and nothing about which kind.
+	var icon := WaypointIcon.new()
+	icon.name = "WaypointIcon"
+	icon.set_kind(int(wp.get("icon", 0)), color)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(icon)
+
+	var name_btn := Button.new()
+	var label := str(wp.get("name", "Waypoint"))
+	if wp_id == active_id:
+		label = "* " + label
+	name_btn.text = label
+	name_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name_btn.tooltip_text = "Centre the map on this waypoint"
+	UIStyles.apply_overlay_button(name_btn, color, 0, "sm", "xs")
+	name_btn.pressed.connect(func() -> void: _look_at_world(_waypoint_world_pos(wp)))
+	row.add_child(name_btn)
+
+	var dist := here.distance_to(_waypoint_world_pos(wp))
+	var dist_lbl := Label.new()
+	dist_lbl.text = "%.1f km" % (dist / 1000.0) if dist >= 1000.0 else "%d m" % int(dist)
+	dist_lbl.custom_minimum_size = Vector2(54, 0)
+	dist_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	dist_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	dist_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	row.add_child(dist_lbl)
+
+	var track := Button.new()
+	track.text = "Track"
+	track.tooltip_text = "Activate this waypoint (beacon + compass)"
+	UIStyles.apply_overlay_button(track, UIStyles.COLORS.accent_gold, 1, "sm", "xs")
+	track.pressed.connect(func() -> void: _activate_waypoint(wp_id))
+	row.add_child(track)
+
+	if not bool(wp.get("is_quest_waypoint", false)):
+		var del := Button.new()
+		del.text = "X"
+		del.tooltip_text = "Delete this waypoint"
+		UIStyles.apply_overlay_button(del, UIStyles.COLORS.error, 1, "sm", "xs")
+		del.pressed.connect(func() -> void: _delete_waypoint(wp_id))
+		row.add_child(del)
+
+	return row
+
+
+## Landmark pass (atlas + gates + ankhs + towns): re-syncs exactly its
+## own marker set, keyed so a resync replaces without touching entities.
 func sync_landmark_markers() -> void:
 	var stale: Array[String] = []
 	for marker_id in _entity_markers.keys():
@@ -889,25 +1399,18 @@ func sync_landmark_markers() -> void:
 		return
 	var tree := ml as SceneTree
 	var root: Node = tree.root
-	# Window has no get_nodes_in_group -- the GROUPS live on the
-	# SceneTree itself (the root-node call threw on every sync).
 	var seen := {}
 
-	# ATLAS LAW (labs/prd-world.md sec. 2.1): named places come from the
-	# landmark catalog. The stitched blocks below stay as a fallback for
-	# places the atlas does not name yet, but a landmark ALWAYS wins the
-	# label -- so a place can never draw twice under two names.
 	var atlas_names := {}
 	if DataService != null and DataService.has_method("get_all_landmarks"):
-		var sph = load("res://core/frame/math/spherical.gd")
-		var radius: float = sph.PLANET_RADIUS_METERS if sph != null else 1000.0
+		var radius: float = Spherical.PLANET_RADIUS_METERS
 		for lm in DataService.get_all_landmarks():
 			if lm == null:
 				continue
 			if str(lm.get("world_id")) != "main":
 				continue
 			if not lm.has_position():
-				continue  # a band or a world-level entry has no dot
+				continue
 			var lm_name := str(lm.get("display_name"))
 			var key := "LANDMARK_atlas_" + str(lm.get("id"))
 			if seen.has(key):
@@ -924,14 +1427,11 @@ func sync_landmark_markers() -> void:
 			var zid := str(zone.get("id"))
 			if zid == "":
 				continue
-			# Two-arg Resource.get() throws in 4.7 (single-arg only).
 			var is_instanced_v: Variant = zone.get("is_instanced")
 			var pvp_mode_v: Variant = zone.get("pvp_mode")
 			if (is_instanced_v != null and bool(is_instanced_v)) \
 					or (pvp_mode_v != null and int(pvp_mode_v) != 0):
 				continue
-			# Godot 4.7 law: Resource.get() takes ONE arg (the two-arg
-			# default form throws). Guard with has() instead.
 			var bind: Vector3 = Vector3.ZERO
 			if "bind_point" in zone:
 				bind = zone.bind_point
@@ -941,7 +1441,7 @@ func sync_landmark_markers() -> void:
 			if "display_name" in zone:
 				town_name = str(zone.display_name)
 			if atlas_names.has(town_name):
-				continue  # the atlas already drew + named this place
+				continue
 			var key := "LANDMARK_town_" + zid
 			if seen.has(key):
 				continue
@@ -956,7 +1456,7 @@ func sync_landmark_markers() -> void:
 			if "display_name" in g:
 				gname = str(g.display_name)
 			if atlas_names.has(gname):
-				continue  # the atlas already drew + named this place
+				continue
 			var pos: Vector3 = Vector3.ZERO
 			if "source_position" in g:
 				pos = g.source_position
@@ -982,53 +1482,60 @@ func sync_landmark_markers() -> void:
 		seen[key] = true
 		add_marker(key, ankh.global_position, 7, ak_name)
 
-## Atlas kind -> the full map's marker palette (8 town, 6 gate, 7 ankh,
-## 5 info). Kind order matches LandmarkData.Kind.
+	_sync_waypoints()
+	_refresh_waypoint_list()
+
+
 func _atlas_marker_type(lm) -> int:
 	match int(lm.get("kind")):
-		0:  # SETTLEMENT
+		0:
 			return 8
-		5:  # GATE
+		5:
 			return 6
-		6:  # ANKH
+		6:
 			return 7
 		_:
 			return 5
 
-# Marker visibility toggles
-var _show_players: bool = true
-var _show_npcs: bool = true
-var _show_quests: bool = true
-var _show_enemies: bool = true
-var _show_waypoints: bool = true
+
+## ============================================================================
+## MARKER FILTERS
+## ============================================================================
 
 func toggle_players() -> void:
 	_show_players = not _show_players
-	_update_markers_visibility()
+	_position_entity_markers()
+
 
 func toggle_npcs() -> void:
 	_show_npcs = not _show_npcs
-	_update_markers_visibility()
+	_position_entity_markers()
+
 
 func toggle_quests() -> void:
 	_show_quests = not _show_quests
-	_update_markers_visibility()
+	_position_entity_markers()
+
 
 func toggle_enemies() -> void:
 	_show_enemies = not _show_enemies
-	_update_markers_visibility()
+	_position_entity_markers()
+
 
 func toggle_waypoints() -> void:
 	_show_waypoints = not _show_waypoints
-	_update_markers_visibility()
+	_position_entity_markers()
 
-func set_markers_visible(players: bool, npcs: bool, quests: bool, enemies: bool = true, waypoints: bool = true) -> void:
+
+func set_markers_visible(players: bool, npcs: bool, quests: bool, enemies: bool = true,
+		waypoints: bool = true) -> void:
 	_show_players = players
 	_show_npcs = npcs
 	_show_quests = quests
 	_show_enemies = enemies
 	_show_waypoints = waypoints
-	_update_markers_visibility()
+	_position_entity_markers()
+
 
 func get_visible_markers() -> Dictionary:
 	return {
@@ -1039,48 +1546,80 @@ func get_visible_markers() -> Dictionary:
 		"waypoints": _show_waypoints
 	}
 
-func _update_markers_visibility() -> void:
-	for entity_id in _entity_markers:
-		var data: Dictionary = _entity_markers[entity_id]
-		var marker_type: int = data.get("type", 0)
-		var marker: Control = data.get("marker")
-
-		marker.visible = true
-		match marker_type:
-			1: marker.visible = _show_players
-			2: marker.visible = _show_npcs
-			3: marker.visible = _show_quests
-			4: marker.visible = _show_enemies
-			# Waypoint types
-			10, 11, 12, 13, 14, 15, 16, 17:
-				marker.visible = _show_waypoints
 
 ## ============================================================================
 ## INPUT
 ## ============================================================================
+## THREE INPUT PATHS, ONE HANDLER. Mouse and touch both arrive as
+## InputEventMouseButton/Motion (Godot emulates the mouse from touch by
+## default), so a tap drops a waypoint and a drag spins exactly as a
+## click/drag does. There is no wheel on touch, so zoom is the +/- chips
+## (each >= 44 px tall). Keyboard: every chip and the close stop are
+## FOCUS_ALL with a spoken accessible name, so Tab + Enter drives the
+## whole map, and M / Esc close it through hud_hotkeys and the
+## interaction stack.
 
 func _input(event: InputEvent) -> void:
-	if not visible:
+	if not visible or _minimap_mode:
 		return
+	var pos := Vector2.ZERO
 	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-			if _minimap_mode:
-				expand_to_fullscreen()
+		pos = event.position
+		if not get_global_rect().has_point(pos):
+			return
+		if _pointer_over_panel(pos):
+			return
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+			_zoom_by(WHEEL_STEP)
+			return
+		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+			_zoom_by(1.0 / WHEEL_STEP)
+			return
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				_dragging = true
+				_drag_moved = 0.0
+			elif _dragging:
+				_dragging = false
+				if _drag_moved < DRAG_CLICK_PX:
+					_handle_map_click(pos)
+				elif _globe_mode:
+					_request_globe_fold(true)
+			return
+		if event.button_index == MOUSE_BUTTON_MIDDLE:
+			_pan_dragging = event.pressed and not _globe_mode
+			return
+	elif event is InputEventMouseMotion:
+		if _dragging:
+			_drag_moved += event.relative.length()
+			if _globe_mode:
+				_spin_by(event.relative)
 			else:
-				_handle_map_click(event.position)
-	elif event is InputEventMouseMotion and _is_dragging:
-		_pan_offset += event.relative
+				_flat_pan += event.relative
+				_clamp_pan()
+				_refresh_views()
+		elif _pan_dragging:
+			_flat_pan += event.relative
+			_clamp_pan()
+			_refresh_views()
+
+
+func _pointer_over_panel(pos: Vector2) -> bool:
+	if _waypoint_panel != null and _waypoint_panel.visible:
+		if _waypoint_panel.get_global_rect().has_point(pos):
+			return true
+	return false
+
 
 func _handle_map_click(screen_pos: Vector2) -> void:
-	var hit := _quest_waypoint_hit(screen_pos)
+	var hit := _marker_hit(screen_pos)
 	_last_waypoint_hit = hit
 	if not hit.is_empty():
+		if hit.has("waypoint_id"):
+			_activate_waypoint(str(hit.get("waypoint_id", "")))
+			return
 		var hit_pos: Vector3 = hit.get("position", Vector3.ZERO)
 		if hit_pos != Vector3.ZERO:
-			# The declared loop lives: clicking ON a quest waypoint
-			# announces the pinned destination. The consumer (the HUD's
-			# WaypointService ping) reads last_waypoint_hit() synchronously
-			# for the marker's label.
 			waypoint_clicked.emit(hit_pos)
 			return
 	var world_pos := _click_world_position(screen_pos)
@@ -1088,90 +1627,100 @@ func _handle_map_click(screen_pos: Vector2) -> void:
 		return
 	map_clicked.emit(world_pos)
 
-## The hit bookkeeping the consumer reads during the synchronous emit.
-var _last_waypoint_hit: Dictionary = {}
 
-## The clicked quest waypoint (control-space hit within
-## WAYPOINT_HIT_RADIUS_PX pixels of the marker center), or {} when the
-## click missed every quest marker.
-const WAYPOINT_HIT_RADIUS_PX: float = 12.0
-
-func _quest_waypoint_hit(screen_pos: Vector2) -> Dictionary:
+## The clicked marker (control-space hit within MARKER_HIT_PX of its
+## center): a quest pin first, then any service waypoint.
+func _marker_hit(screen_pos: Vector2) -> Dictionary:
 	var best: Dictionary = {}
-	var best_d: float = WAYPOINT_HIT_RADIUS_PX
+	var best_d: float = MARKER_HIT_PX
 	for waypoint in _waypoints:
 		var marker: Control = waypoint.get("marker")
 		if marker == null or not is_instance_valid(marker):
 			continue
-		var center: Vector2 = marker.position + marker.size * 0.5
+		var center: Vector2 = marker.position + marker.custom_minimum_size * 0.5
 		var d: float = screen_pos.distance_to(center)
 		if d < best_d:
 			best_d = d
 			best = waypoint
+	for entity_id in _entity_markers:
+		var data: Dictionary = _entity_markers[entity_id]
+		if not data.has("waypoint_id"):
+			continue
+		var wp_marker: Panel = data.get("marker")
+		if wp_marker == null or not is_instance_valid(wp_marker) or not wp_marker.visible:
+			continue
+		var wp_center: Vector2 = wp_marker.position + wp_marker.custom_minimum_size * 0.5
+		var wp_d: float = screen_pos.distance_to(wp_center)
+		if wp_d < best_d:
+			best_d = wp_d
+			best = data
 	return best
 
-## The marker the click landed on (the HUD's Quest-ping names its
-## waypoint after this).
+
 func last_waypoint_hit() -> Dictionary:
 	return _last_waypoint_hit
 
-## Map click -> true world position. The WaypointService ping consumer
-## needs real world coords, not a fabricated flat 8km guess: on the
-## spherical law exactly invert the lat/lon convention the canvas
-## draws with (the lat_lon_to_uv inverse), on the planar shape keep
-## the legacy _screen_to_world mapping.
-func _click_world_position(screen_pos: Vector2) -> Vector3:
-	var ShapeResolver = load("res://core/frame/math/world_shape.gd")
-	if ShapeResolver != null and ShapeResolver.is_spherical():
-		var Sph = load("res://core/frame/math/spherical.gd")
-		if Sph == null:
-			return Vector3.ZERO
-		return _spherical_from_screen(screen_pos, Sph)
-	return _screen_to_world(screen_pos)
 
-func _spherical_from_screen(screen_pos: Vector2, Sph) -> Vector3:
-	var vp_size := size
-	var drawn: float = vp_size.y
-	if drawn <= 1.0 or vp_size.x <= 1.0:
+## Screen -> TRUE world position for the mode on screen: the globe's
+## cap inverse or the flat equirect inverse. The old law ignored the
+## globe fold, so a globe click dropped a waypoint at a flat-map guess.
+func _click_world_position(screen_pos: Vector2) -> Vector3:
+	if _globe_mode:
+		var dir := _globe_screen_to_dir(screen_pos)
+		if dir == Vector3.ZERO:
+			return Vector3.ZERO
+		return dir * _world_radius()
+	var uv := _flat_uv_from_screen(screen_pos)
+	if uv.x < 0.0:
 		return Vector3.ZERO
-	var x0: float = maxf(0.0, (vp_size.x - drawn) * 0.5)
-	var local_x: float = screen_pos.x - x0
-	if local_x < 0.0 or local_x > drawn or screen_pos.y < 0.0 or screen_pos.y > vp_size.y:
-		return Vector3.ZERO
-	var u: float = local_x / drawn
-	var v: float = screen_pos.y / vp_size.y
-	var lat: float = 90.0 - 180.0 * v
-	var lon: float = -180.0 + 360.0 * u
-	var radius: float = _bank.R if _bank != null else 20000.0
-	var world: Vector3 = Sph.spherical_to_cartesian(lat, lon, 1.0, radius)
+	var lat: float = 90.0 - 180.0 * uv.y
+	var lon: float = -180.0 + 360.0 * uv.x
+	var world: Vector3 = Spherical.spherical_to_cartesian(lat, lon, 0.0, _world_radius())
 	return world if world.is_finite() else Vector3.ZERO
 
-func _screen_to_world(screen_pos: Vector2) -> Vector3:
-	# Convert screen position to world position. The denominator is the
-	# control's REAL size -- custom_minimum_size is ZERO in full-map
-	# mode (anchors govern there), and dividing by it was INF/garbage.
-	var denom := size
-	if denom.x <= 1.0 or denom.y <= 1.0:
-		denom = custom_minimum_size
-	if denom.x <= 1.0 or denom.y <= 1.0:
-		return Vector3.ZERO
-	var world_x := (screen_pos.x / denom.x) * _world_size.x
-	var world_z := (screen_pos.y / denom.y) * _world_size.y
-	return Vector3(world_x, 0, world_z)
 
-	## ============================================================================
-	## ACTIONS
-	## ============================================================================
+## ============================================================================
+## LIFECYCLE PLUMBING
+## ============================================================================
+
+func _process(delta: float) -> void:
+	if visible and not _minimap_mode:
+		_yield_accum += delta
+		if _yield_accum >= 0.5:
+			_yield_accum = 0.0
+			_set_touch_hud_yield(true)
+
+
+func _register_with_menu_manager(active: bool) -> void:
+	if active == _registered:
+		return
+	var script = load("res://ui/components/menu_manager.gd")
+	if script == null:
+		return
+	var mm = script.instance
+	if mm == null or not is_instance_valid(mm):
+		return
+	if active and mm.has_method("push_interaction"):
+		mm.push_interaction(self)
+		_registered = true
+	elif not active and mm.has_method("pop_interaction"):
+		mm.pop_interaction(self)
+		_registered = false
+
+
+func _set_touch_hud_yield(yield_now: bool) -> void:
+	var ml := Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree):
+		return
+	var im = (ml as SceneTree).root.get_node_or_null("InputManager")
+	if im != null and im.has_method("set_touch_hud_panels_open"):
+		im.set_touch_hud_panels_open(yield_now)
+
 
 func _on_close_pressed() -> void:
 	minimize_to_minimap()
 
-func _on_zoom_in() -> void:
-	_zoom_level = mini(_zoom_level * 1.5, 4.0)
 
-func _on_zoom_out() -> void:
-	_zoom_level = maxi(_zoom_level / 1.5, 0.5)
-
-
-func _on_center_pressed() -> void:
-	_pan_offset = Vector2.ZERO
+func _glog() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("GameLog")) if tree and tree.root else null

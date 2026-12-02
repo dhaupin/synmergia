@@ -119,15 +119,18 @@ func _setup_ui() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	# Toast stack (top-right)
+	# Toast stack: top-right, but CLEAR OF THE MINIMAP. The minimap owns
+	# x -200..-10, y 12..288 (hud_layer.tscn), so the stack used to land on
+	# top of the disk and the plaque. It now sits in the band under the
+	# quick-access/buff rows and left of the minimap column.
 	_toast_stack = VBoxContainer.new()
 	_toast_stack.name = "ToastStack"
 	_toast_stack.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_toast_stack.anchor_left = 1.0
 	_toast_stack.anchor_right = 1.0
-	_toast_stack.offset_left = -400
-	_toast_stack.offset_top = 80
-	_toast_stack.offset_right = -20
+	_toast_stack.offset_left = -560
+	_toast_stack.offset_top = 150
+	_toast_stack.offset_right = -215
 	_toast_stack.add_theme_constant_override("separation", 8)
 	_toast_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toast_stack)

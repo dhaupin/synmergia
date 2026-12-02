@@ -163,6 +163,11 @@ test_canon_bosses
 test_house_catalog
 test_landmark_catalog
 test_map_landmark_wiring
+test_world_map_chart
+test_world_map_globe_controls
+test_minimap_waypoints
+test_compass_always_on
+test_waypoint_icon
 test_territory_service
 test_presolve_props
 test_zenith_capstone

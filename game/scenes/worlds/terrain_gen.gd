@@ -2228,6 +2228,25 @@ static func terrain_height(dir: Vector3, world_seed: PackedByteArray) -> float:
 	return terrain_height_carved(dir, world_seed, "")
 
 
+## THE ONE MAP PALETTE: height band -> the colour a map paints. It used
+## to live only inside world_map, so the minimap had no way to show real
+## ground and painted a noise field instead. Both maps read this now.
+static func map_color(h: float, sea: float) -> Color:
+	if h < sea - 4.0:
+		return Color(0.07, 0.20, 0.30)  # deep water
+	if h < sea:
+		return Color(0.13, 0.33, 0.44)  # shallow water
+	if h < sea + 1.5:
+		return Color(0.76, 0.70, 0.50)  # shore sand
+	if h < 15.0:
+		return Color(0.30, 0.46, 0.26)  # lowland
+	if h < 28.0:
+		return Color(0.24, 0.36, 0.21)  # highland
+	if h < 38.0:
+		return Color(0.45, 0.43, 0.40)  # mountain
+	return Color(0.88, 0.90, 0.92)  # snow cap
+
+
 ## A river's spec: one carved polyline per spring.
 class RiverSpec:
 	var spring: Vector3
