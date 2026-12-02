@@ -125,9 +125,13 @@ const bail = async (tag, extra) => {
         if (!r2.ok) return bail("act-refused-start", JSON.stringify(r2));
 
         // STEP 3: wait for the login scene to announce its own handles.
-        const reg = await findAct((l) => /Create Account/.test(l), 30000);
+        // Matched by STABLE HANDLE, not wording: this probe's contract is that
+        // every hop acts by handle, and the label is free to become honest
+        // ("Create Account" == its visible text) without re-pinning a regex.
+        // The NAME itself is asserted where it belongs: test_login_flow.
+        const reg = await findAct((l, a) => /Form\/Buttons\/RegisterButton$/.test(a.id), 30000);
         if (!reg) return bail("no-register-handle");
-        console.log("STEP3 register handle:", reg.hit.id);
+        console.log("STEP3 register handle:", reg.hit.id, "|", reg.hit.action);
         const r3 = await act(reg.hit.id);
         console.log("STEP3 act(register):", JSON.stringify(r3));
 
