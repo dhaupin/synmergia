@@ -26,9 +26,13 @@ const server = http.createServer((req, res) => {
 
 const marks = new Set();
 const errors = [];
+// Every console line, kept for the failure artifact: a red probe whose console
+// only lived on the runner cannot be diagnosed from the summary line.
+const consoleLines = [];
 const T0 = Date.now();
 const left = () => 900000 - (Date.now() - T0);
 function ingest(t) {
+        consoleLines.push(t);
         if (/Linked new character/.test(t)) marks.add("char-linked");
         else if (/Game state changed:/.test(t)) marks.add(t.match(/Game state changed:.*/)[0].slice(0, 60));
         else if (/World scene loaded/.test(t)) marks.add("world-loaded");
@@ -125,9 +129,13 @@ const bail = async (tag, extra) => {
         if (!r2.ok) return bail("act-refused-start", JSON.stringify(r2));
 
         // STEP 3: wait for the login scene to announce its own handles.
-        const reg = await findAct((l) => /Create a new account/.test(l), 30000);
+        // Matched by STABLE HANDLE, not wording: this probe's contract is that
+        // every hop acts by handle, and the label is free to become honest
+        // ("Create Account" == its visible text) without re-pinning a regex.
+        // The NAME itself is asserted where it belongs: test_login_flow.
+        const reg = await findAct((l, a) => /Form\/Buttons\/RegisterButton$/.test(a.id), 30000);
         if (!reg) return bail("no-register-handle");
-        console.log("STEP3 register handle:", reg.hit.id);
+        console.log("STEP3 register handle:", reg.hit.id, "|", reg.hit.action);
         const r3 = await act(reg.hit.id);
         console.log("STEP3 act(register):", JSON.stringify(r3));
 

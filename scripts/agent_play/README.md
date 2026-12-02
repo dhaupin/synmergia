@@ -67,7 +67,7 @@ session only -- the deployed config stays fail-closed.
 ```sh
 P="node scripts/agent_play/play.mjs"
 $P act "Start playing"      && $P wait scene:Login
-$P act "Create a new account"
+$P act "Create Account"
 $P act "Username input field" --verb set_value --value scout1
 $P act "Password input field" --verb set_value --value hunter2hunter2
 $P act "Email input field"    --verb set_value --value scout1@example.com

@@ -280,6 +280,12 @@ jobs:
           # this the export aborts with 'Target folder does not exist'.
           mkdir -p builds/web-shell
           godot --headless --path game/ --export-release "Web" "../builds/web-shell/game.html"
+          # The artifact below lists web/game.{js,wasm,png}; the stock shell
+          # writes them to builds/web-shell/, so without this copy the upload
+          # carried only the pack and the probe booted an engine-less shell
+          # (FAIL(no-wire), MARKS empty) whenever a leftover wasm was absent.
+          cp builds/web-shell/game.js builds/web-shell/game.wasm builds/web-shell/game.png web/
+          cp builds/web-shell/*.worklet.js web/ 2>/dev/null || true
           ls -lh web/ builds/web-shell/
 
       # Storage-quota law: artifact upload is PR/dispatch ONLY. Push

@@ -89,9 +89,9 @@ static func enter_world(tree: SceneTree, world_shape: String = "planar") -> Dict
 	if not await _set_suffix(a11y, tree, "/EmailField", "%s@example.com" % account_id):
 		return _fail(out, "email field refused the write")
 
-	# The primary button is "Create & Enter" in register mode.
+	# The primary button is "Create account and enter" in register mode.
 	if not await _activate_suffix(a11y, tree, "/LoginButton"):
-		return _fail(out, "Create & Enter button missing or refused")
+		return _fail(out, "Create account and enter button missing or refused")
 	var lobby = await _wait_for_scene(tree, "Lobby", SCENE_TIMEOUT_MS)
 	if lobby == null:
 		return _fail(out, "registration did not reach the lobby%s" % _login_error(tree))
