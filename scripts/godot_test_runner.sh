@@ -366,6 +366,7 @@ probe_world_shape_ground
 test_agent_door_spec
 test_agent_driver
 test_agent_web_hooks
+test_agent_wire_verbs
 test_agent_body_lifecycle
 test_agent_roster_panel
 test_globe_look_direction_wiring
