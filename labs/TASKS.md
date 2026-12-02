@@ -18,6 +18,31 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-02i -- four contributor PRs, no CI on any of them, merged in dependency order
+
+  - **A fork PR gets NO workflow run.** #203/#205/#206/#207 showed zero checks:
+    GitHub holds `pull_request` runs for first-time/fork contributors until a
+    maintainer approves them, so "no red checks" meant "nothing ran". Every
+    claim below is a local run, not CI. Approve the run, or verify locally.
+  - **Dependency order was not optional.** #207's DEFAULT_SET names
+    `test_combat_log_incremental`, whose file only #206 adds: #207 alone exits
+    1 with "1 unresolvable names" while reporting 254 passed. Merged #206
+    first. Check that every DEFAULT_SET name resolves to a file on the branch.
+  - **Two branches that each "add" a function produce a duplicate definition.**
+    #204 and #205 both added `_control_verbs()`; the merge kept both and the
+    file died with `ERR_PARSE_ERROR` (43) -- which the runner reports as a
+    generic "Compilation failed" cascade, so `--check-only --script <file>` is
+    the fast way to name the real error. Resolution: keep #204's explicit
+    Slider/SpinBox form (Range is its superset) and keep #205's
+    `_control_entry()` extraction WITH #204's `verbs` key, or #204's
+    "every handle declares its verbs" test regresses.
+  - Security pass on all four diffs before merging: no new dependencies, no
+    workflow edits, no secrets, no exec/network outside local test fixtures.
+    The gate.ts change (UTF-8 bytes vs UTF-16 code units) is a correctness
+    fix, not a weakening; the gate still fails closed.
+  - Combined tree: parse check clean, **261 passed, 0 failed, 0 unresolvable**
+    (777s, 4 jobs).
+
 ## 2026-12-02h -- the panel layer: 37 controls that announced a glyph, and a gate whose NAME lied
 
   - **The close button was never named.** The 3f leg "the header close button is the accessible one" asserted a tooltip and a 36x36 box, never `accessibility_name` -- so 20 live panels shipped an X that a reader heard as "X, button". `create_close_button()` now names it "Close <panel title>" (falling back to "Close"), and `set_title()` refreshes it so a late title cannot leave the name stale.
