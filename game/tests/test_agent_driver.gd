@@ -106,7 +106,7 @@ func _leg_wait_for() -> void:
 	var to: Dictionary = await _driver.wait_for({"event": "never_fires_xyz"}, 250)
 	_assert(not bool(to.get("ok", true)), "wait_for times out honestly on a false predicate")
 	_assert(String(to.get("reason", "")) == "timeout", "timeout carries the honest reason")
-	var bad: Dictionary = await _driver.wait_for({"handle_present": "ui:x"}, 250)
+	var bad: Dictionary = await _driver.wait_for({"not_a_predicate": true}, 250)
 	_assert(not bool(bad.get("ok", true)) and String(bad.get("reason", "")).begins_with("unknown predicate"), "an unknown predicate key is refused by name (N34)")
 	# The gamestruct core vocabulary works against the rows this door serves.
 	var obs2: Dictionary = _driver.observe()
@@ -334,7 +334,7 @@ func _leg_door_wire() -> void:
 	_assert(coord.has("ok"), "POST /coord answered (the multi-agent extension)")
 	var wire_obs: Dictionary = await _http("GET", "/observe")
 	_assert(bool(wire_obs.get("canSee", false)) and wire_obs.get("predicates") is Array, "GET /observe carries canSee + predicates over the wire")
-	var wire_bad: Dictionary = await _http("POST", "/wait_for", JSON.stringify({"predicate": {"handle_present": "ui:x"}, "timeoutMs": 250}))
+	var wire_bad: Dictionary = await _http("POST", "/wait_for", JSON.stringify({"predicate": {"not_a_predicate": true}, "timeoutMs": 250}))
 	_assert(int(wire_bad.get("_status", 0)) == 400, "an unknown predicate crosses the wire as 400, not a 408 timeout")
 	var seen: Dictionary = await _http("POST", "/see", JSON.stringify({"label": "wire"}))
 	if String(seen.get("mode", "")) == "structure":
