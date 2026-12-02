@@ -863,8 +863,14 @@ func _stage_waypoint_route(player) -> void:
 		not bool(far.get("success", false)), "(%s)" % str(far.get("message", "")))
 
 	wsvc.deactivate_waypoint(pid)
+	# queue_free() is deferred, so let the pin's children leave first.
+	await get_tree().process_frame
 	if comp != null:
-		_ok("the compass closed when the waypoint deactivated", not comp.visible)
+		# The tape is a heading instrument and stays up (test_compass_always_on);
+		# the waypoint pin is the optional part.
+		_ok("the compass tape stays up when the waypoint deactivates", comp.visible)
+		_ok("the waypoint pin cleared when it deactivated",
+				comp.waypoint_container == null or comp.waypoint_container.get_child_count() == 0)
 	await _shot("playthrough_13_waypoint")
 
 
