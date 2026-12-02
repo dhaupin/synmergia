@@ -52,6 +52,13 @@ func _ready() -> void:
 	if not _driver_ref.is_enabled():
 		GameLog.info("AgentDoor: agent driver disabled (SYN_AGENT unset); door stays closed.")
 		return
+	if OS.has_feature("web"):
+		# A browser has no TCP listener. The in-page wire (window.SynmergiaAgent
+		# -> WebInputBridge -> AgentDriver) is the transport there, so the door
+		# must not try to bind -- wasm would log a bare ERR_CANT_CREATE on every
+		# boot and an agent would read it as a broken lane.
+		GameLog.info("AgentDoor: web build - the in-page wire is the transport; no TCP listener.")
+		return
 	var want: String = ""
 	if OS.has_environment("SYN_AGENT_DOOR_PORT"):
 		want = OS.get_environment("SYN_AGENT_DOOR_PORT").strip_edges()
