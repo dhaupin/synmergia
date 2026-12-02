@@ -18,6 +18,17 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-02h -- the panel layer: 37 controls that announced a glyph, and a gate whose NAME lied
+
+  - **The close button was never named.** The 3f leg "the header close button is the accessible one" asserted a tooltip and a 36x36 box, never `accessibility_name` -- so 20 live panels shipped an X that a reader heard as "X, button". `create_close_button()` now names it "Close <panel title>" (falling back to "Close"), and `set_title()` refreshes it so a late title cannot leave the name stale.
+  - **A survey gate found the rest.** `test_panel_a11y` (new, DEFAULT_SET) instantiates 26 panel surfaces and rejects any actionable control labelled with a glyph or its own node name: 37 offenders -- the 20 X's, world map's `-`/`+`, waypoint's X, character panel's colour picker, and 13 skill-academy steppers/pickers. All fixed; the gate has a coverage floor (>= 100 controls), a self-test of the matcher (glyph / node name / empty must be rejected) and a non-vacuous leg (un-naming the X lists the 20).
+  - Both new tests registered in DEFAULT_SET, fleet packs regenerated.
+  - **CI did not fire for PRs #178/#179.** `gh pr checks` showed only Cloudflare;
+    no `pull_request` run was created for either branch (the last PR run in the
+    repo is #177's), while push-triggered runs on `staging` still succeed. The
+    full DEFAULT_SET was run locally instead: **226 passed, 0 failed** (675s).
+    Worth a look at the Actions tab before trusting a green PR.
+
 ## 2026-12-02a -- the world renders with culling on, and the eyes are a rig now (branch `docs/eyes-rig`)
 
   - CONTEXT: #168 merged to `staging` (`a25a021a`). Its winding comment closed on an honest caveat -- "arithmetic plus the engine anchor, not a screenshot" -- because this sandbox has no GL context. This round built the eyes and answered it with a frame.
