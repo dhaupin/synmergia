@@ -29,6 +29,13 @@ recent sessions stay here. Git history remains the durable record.
   - RECEIPT: comment on #168 (`issuecomment-7334093307`). Frames live in the workspace under `artifacts/eyes/` (untracked, deliberately not committed).
   - **FILED IN GAMESTRUCT, because two eyes is drift.** gamestruct#52 -- `see` should delegate to eyestruct as the ONE capture adapter (including a live-session mode, since a canvas app has no route to navigate to, and the bare-image bootstrap). gamestruct#54 -- a CI-runnable `human.audit` over the HTTP door and the embedded facade, exit 1 on findings and 2 on unreachable, so a host stops re-implementing the law in its own language. gamestruct#53 -- the audit's blind spot: duplicate names, glyph names and placeholder names all PASS today, and all three were real bugs on this HUD (11 minimap toggles announcing `P N E Q * $ W G A T M`, `Say` on two different jobs, six class cards announcing one sentence, `@Button@463`).
   - NEXT: the ~10 known-red tests on a clean tree (turn each into a fix or a named quarantine), then the combat-log announcement call for blind players. Synmergia's `test_world_hud_a11y` mirror of the audit should die once gamestruct#54 lands.
+## 2026-12-02g -- a keybind row says which action it rebinds, and speaks the rebind
+
+  - **The row was 22 identical buttons.** Every keybind control was labelled with the KEY only ("Shift"), so a screen reader heard "Shift, toggle button" with no action attached, and nothing said what pressing it did. Each row is now `Keybind_<setting_key>` with `accessibility_name` = "<Action>: <key>" and a description ("Press to rebind <action>"), refreshed on build, rebind, cancel AND config load -- the name can never lag the label.
+  - **The listening state was a silent repaint.** `Press key...` + a gold colour is invisible to AT. It now announces the mode, the result (with a conflict count when `_keybind_conflicts` is non-empty) and the cancel -- and the cancel line repeats the surviving key, because "cancelled" alone leaves the user unsure of the state.
+  - **GATE**: `test_settings_keybind_a11y` (new, in DEFAULT_SET) drives the LIVE panel: 22 rows named and described, listening state announced, Escape restores the name and announces, a rebind to F renames and announces. Non-vacuous -- deleting the name call and the mode announce fails 5 legs.
+  - LAW recorded in `labs/prd-accessibility.md` 3a: a control whose label is a VALUE must carry its SUBJECT in the spoken name, and a mode change is announced, never just repainted.
+
 ## 2026-12-02f -- two more bars become rows, and one of them was a real bug
 
   - **#174 MERGED** into `staging` (`e826b9b`, merge commit, all seven checks green incl. `default-set` 12m48s).
