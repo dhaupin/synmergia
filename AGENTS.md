@@ -1563,6 +1563,28 @@ the file existed ONLY in the sandbox when the disk filled, and
     `gh workflow list` until it is promoted, which is why it must ride a
     promote PR rather than sit on staging.
 
+### An agent-opened PR may show NO CI at all (learned 2026-12-01)
+
+- **A green tick on an agent PR can mean "nothing ran".** PRs #178/#179 showed
+  exactly one check, `Cloudflare Pages`, and **zero** `Godot Tests` runs --
+  despite touching `game/tests/**`, `game/ui/**` and `scripts/godot_test_runner.sh`,
+  all of which match `godot-ci.yml`'s `paths`. `actions/runs?branch=<pr-branch>`
+  returned `[]` for both, while `staging` fired all four workflows normally.
+- **Cause: GitHub suppresses workflow runs for events raised by the default
+  `GITHUB_TOKEN`.** An agent that pushes a branch and opens the PR with that
+  token produces a `pull_request` event that creates no run. A human's PR, or one
+  opened with a PAT/OAuth token, runs normally. The suppression is silent, and
+  it is INVERTED from intuition: the most automated PRs are the least verified.
+  `Cloudflare Pages` still runs because it is an external GitHub App, not an
+  Actions workflow -- so one green check is not evidence that anything tested.
+- **The rule: before merging an agent-opened PR, run the default set yourself**
+  and say so in the merge/PR. Both a11y PRs added a test AND registered it in
+  `DEFAULT_SET`; that test had never executed anywhere, so the check was
+  vacuous. `sh scripts/godot_test_runner.sh <new_test>` is the whole fix.
+- **Do not conclude the triggers are broken.** Check the run history first
+  (`actions/runs?branch=...`). A paths filter that looks wrong is usually an
+  event that was never raised. Tracking issue: #198.
+
 ### Bound the logs
 
 Probe/test stdout goes to /tmp and is regenerable — but it must
