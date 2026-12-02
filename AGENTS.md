@@ -1330,6 +1330,14 @@ JOBS=1 sh ./scripts/godot_test_runner.sh       # fully serial
 sh ./scripts/godot_test_runner.sh test_foo     # one named test
 ```
 
+**Locally, run the suites you touched -- the PR runs the full set.** A full
+`DEFAULT_SET` pass is 10-13 minutes of four concurrent Godot boots plus the
+playthrough driver, which is the heaviest thing this sandbox does; the owner's
+standing instruction (2026-12-02) is to leave the full run to `godot-ci.yml`
+and keep the local loop on the touched suites plus any gate the change could
+move. The runner is still free to use -- it is the long full sweep that is
+CI's job.
+
 Or run all tests via Docker (see [DEPLOY.md](./DEPLOY.md)):
 
 ```bash
