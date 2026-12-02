@@ -2007,3 +2007,31 @@ engine binary is provisioned by `scripts/setup-dev.sh`, not by LFS.
   The conversion (10 rivers on the test seed) was smaller than the invented
   river it replaced, and it inherited the carve, the drops and the bridges
   for free.
+
+### Layers collide where two laws disagree (learned 2026-12-02)
+
+- **A surface collision is usually two laws using different references, not
+  bad geometry.** The road deck cleared `hydro_water_surface`, but the water
+  *sheet* draws wherever it is 0.35 m above the **drawn** ground, and the road
+  override produced that ground as a blend between probe points. Both laws
+  were individually correct; they disagreed about which waterline counted.
+  When two systems meet, compare their *inputs* before their outputs.
+- **A per-node fix cannot close a between-node gap.** The road's walk surface
+  is a nearest-probe-point lookup, so a lake sitting mid-segment was invisible
+  to a per-node waterline floor. The floor now lives in `road_height_override`
+  (where the surface is produced) and in `_build_road_probe_set` (which owns
+  the mid-segment membership points). Fix the producer, not the consumer.
+- **Order matters more than the law.** The grade clamp runs AFTER the deck
+  law, so a crossing pinned at deck height was pulled back into the water by
+  a high neighbour. A law applied before the step that can undo it is not a
+  law. The waterline floor is the last thing that runs.
+- **Rivers are not lakes.** `hydro_water_surface` is the standing-water law
+  (water table); a river draws its own ribbon at `(base rim - RIVER_SINK_M)`
+  and never reads the table. A probe that compares a river bed to the table
+  reports 77 "dry channels" that are not defects. Read
+  `river_corridor_defs` before judging a river.
+- **`probe_layer_collisions` is the cross-layer gate** (C1..C6, registered in
+  DEFAULT_SET). It samples ALONG the road and river polylines: a uniform
+  globe sweep hits a ~200 m road 7 times in 6000 samples, which cannot judge
+  it. Negative controls: `ROAD_WADE_MARGIN = -1000` restores C1/C2;
+  reverting the water clamp restores C5. Keep both when you touch either law.

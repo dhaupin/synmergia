@@ -327,6 +327,7 @@ probe_ground_sample
 probe_road_table
 test_ground_provider
 probe_clipmap
+probe_layer_collisions
 probe_deep_garden
 probe_instance_props
 probe_sundered_sea
