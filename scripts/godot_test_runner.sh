@@ -192,6 +192,7 @@ test_status_effect_tres
 test_control_flags
 test_a11y_keyboard_pass
 test_a11y_state_announce
+test_panel_a11y
 test_settings_keybind_a11y
 test_stat_modifiers
 test_stamina

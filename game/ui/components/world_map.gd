@@ -215,6 +215,7 @@ func _setup_ui() -> void:
 	close_btn.offset_right = -10
 	close_btn.offset_bottom = 106
 	close_btn.pressed.connect(_on_close_pressed)
+	UIStyles.apply_accessibility(close_btn, "Close world map", "Returns to the game")
 	controls.add_child(close_btn)
 	# The Globe/Flat toggle (pass 3): sits next to the title.
 	_globe_toggle_btn = Button.new()
@@ -298,11 +299,13 @@ func _create_controls() -> Control:
 
 	var zoom_out := Button.new()
 	zoom_out.text = "-"
+	UIStyles.apply_accessibility(zoom_out, "Zoom out", "Shrinks the map")
 	zoom_out.pressed.connect(_on_zoom_out)
 	hbox.add_child(zoom_out)
 
 	var zoom_in := Button.new()
 	zoom_in.text = "+"
+	UIStyles.apply_accessibility(zoom_in, "Zoom in", "Enlarges the map")
 	zoom_in.pressed.connect(_on_zoom_in)
 	hbox.add_child(zoom_in)
 

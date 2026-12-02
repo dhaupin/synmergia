@@ -306,6 +306,7 @@ func _build_books_tab() -> Control:
 
 	_buy_skill_picker = OptionButton.new()
 	_buy_skill_picker.name = "BuySkillPicker"
+	UIStyles.apply_accessibility(_buy_skill_picker, "Skill to buy", "Lists the skill books the academy can teach you")
 	_buy_skill_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buy_row.add_child(_buy_skill_picker)
 
@@ -484,6 +485,7 @@ func _build_stat_row(stat_name: String) -> HBoxContainer:
 	minus_btn.name = "Minus"
 	minus_btn.text = "-"
 	minus_btn.custom_minimum_size.x = 36
+	UIStyles.apply_accessibility(minus_btn, "Decrease %s" % stat_name.capitalize(), "Takes a point out of %s" % stat_name)
 	minus_btn.pressed.connect(func(): _on_stat_minus(stat_name))
 	row.add_child(minus_btn)
 
@@ -492,6 +494,7 @@ func _build_stat_row(stat_name: String) -> HBoxContainer:
 	plus_btn.name = "Plus"
 	plus_btn.text = "+"
 	plus_btn.custom_minimum_size.x = 36
+	UIStyles.apply_accessibility(plus_btn, "Increase %s" % stat_name.capitalize(), "Puts a point into %s" % stat_name)
 	plus_btn.pressed.connect(func(): _on_stat_plus(stat_name))
 	row.add_child(plus_btn)
 

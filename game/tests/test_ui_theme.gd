@@ -283,9 +283,14 @@ func _test_panel_surface() -> void:
 			and not title.has_theme_font_size_override("font_size")
 			and not title.has_theme_color_override("font_color"),
 		title.theme_type_variation if title else "no title")
+	# The leg used to assert the tooltip and the size and CALL that
+	# accessible: 20 live panels shipped an X whose only label was "X".
 	_check("the header close button is the accessible one, not a bare Button",
 		close_btn != null and close_btn.tooltip_text != ""
 			and close_btn.custom_minimum_size == Vector2(36, 36))
+	_check("the X is NAMED, and names the panel it closes",
+		String(close_btn.get("accessibility_name")) == "Close Guild Management",
+		String(close_btn.get("accessibility_name")) if close_btn else "no close button")
 	surface.free()
 
 	# One box per panel: the content helper hands back the SAME Main the header
