@@ -78,7 +78,7 @@ func _set_mode(mode: int) -> void:
 	_clear_error()
 
 func _on_login_pressed() -> void:
-	# This is the PRIMARY button: "Login" in login mode, "Create & Enter"
+	# This is the PRIMARY button: "Login" in login mode, "Create account and enter"
 	# in register mode. It must do whatever its current label says.
 	if UIStyles.is_busy(_login_btn):
 		return

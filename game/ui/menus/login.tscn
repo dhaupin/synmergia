@@ -123,8 +123,8 @@ layout_mode = 2
 focus_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "Login"
-accessibility_name = "Sign in to your account"
-accessibility_description = "Press Enter or click to login"
+accessibility_name = "Login"
+accessibility_description = "Sign in to your account"
 
 [node name="RegisterButton" type="Button" parent="Center/Panel/Form/Buttons"]
 custom_minimum_size = Vector2(0, 52)
@@ -132,8 +132,8 @@ layout_mode = 2
 focus_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "Create Account"
-accessibility_name = "Create a new account"
-accessibility_description = "Press Enter or click to create a new account"
+accessibility_name = "Create Account"
+accessibility_description = "Create a new account"
 
 [node name="Footer" type="Label" parent="Center/Panel/Form"]
 layout_mode = 2
