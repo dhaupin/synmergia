@@ -250,6 +250,7 @@ test_sundered_sea_swim
 test_ui_manager_tooltip_wiring
 test_ui_theme
 test_chat_dock
+test_combat_log_incremental
 test_ui_type_scale
 test_ui_motion
 test_ui_buttons
@@ -339,8 +340,10 @@ probe_conjured_ground
 probe_prop_layer
 probe_prop_port_laws
 test_prop_ground_agreement
+test_grass_carpet_settles
 test_quality_tier
 probe_world_scoping
+test_zone_entry_detect
 probe_round2_ui
 probe_character_panel
 probe_playtest_r12

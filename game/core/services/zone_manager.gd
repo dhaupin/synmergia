@@ -793,8 +793,10 @@ func get_all_players_in_connected_zones(zone_id: String) -> Array[String]:
 
 	return player_ids
 
-## Check if seamless transition should occur
-func check_seamless_transition(entity) -> ZoneData:
+## Check if seamless transition should occur. `sweep` is the claimant cache
+## process_seamless_transitions threads through one pass (see below); a
+## direct caller leaves it null and gets a fresh claimant list.
+func check_seamless_transition(entity, sweep = null) -> ZoneData:
 	if not _seamless_enabled:
 		return null
 
@@ -827,11 +829,16 @@ func check_seamless_transition(entity) -> ZoneData:
 	if current_zone.contains_position(entity_pos):
 		return null
 
+	var claimants: Array
+	if sweep is Array:
+		if sweep.is_empty():
+			sweep.append(_seamless_claimants())
+		claimants = sweep[0]
+	else:
+		claimants = _seamless_claimants()
 	var best_zone: ZoneData = null
-	for zone in _zones.values():
-		if zone.is_instanced or zone.id == current_zone_id:
-			continue
-		if not _zone_is_planar(zone):
+	for zone in claimants:
+		if zone.id == current_zone_id:
 			continue
 		if not zone.contains_position(entity_pos):
 			continue
@@ -874,6 +881,16 @@ func check_seamless_transition(entity) -> ZoneData:
 							return zone
 
 	return null
+
+## The zones a seamless transition may claim into: planar and not
+## instanced, in registry order (the order breaks claim ties).
+func _seamless_claimants() -> Array:
+	var out: Array = []
+	for zone in _zones.values():
+		if zone.is_instanced or not _zone_is_planar(zone):
+			continue
+		out.append(zone)
+	return out
 
 ## Claim comparison: does zone a outrank zone b for overlap resolution?
 func _zone_claims_better(a: ZoneData, b: ZoneData) -> bool:
@@ -947,13 +964,26 @@ func _notify_zone_change(entity, from_zone, to_zone) -> void:
 		notification_service.notify_zone_change(entity.entity_id, from_zone.id, to_zone.id)
 
 ## Process all entities for seamless transitions (call from _physics_process)
+## Every entity standing outside its zone re-scans the claimants on every
+## tick, so the claimant list is resolved once per pass (lazily, on the first
+## such entity) instead of re-filtering the registry per entity.
+##
+## ASSUMPTION: the cached list is a snapshot of _zones for the whole pass. It
+## holds because no player_entered_zone / entity_entered_zone handler (this
+## node's or EventHub's; all fire inside perform_seamless_transition,
+## mid-sweep) registers a planar, non-instanced zone. Today the only
+## register_zone callers are this node's own loading and globe_underworld's
+## world setup (subworld zones), neither reached from those handlers. A handler that did would see that zone ignored as a
+## claimant until the next tick; if one ever must, clear `sweep` after the
+## registration (or drop the cache) so the pass re-resolves it.
 func process_seamless_transitions() -> void:
+	var sweep: Array = []
 	for entity_id in _entity_zones:
 		var entity_service = EntityService
 		if entity_service:
 			var entity = entity_service.get_entity(entity_id)
 			if entity and is_instance_valid(entity):
-				var new_zone = check_seamless_transition(entity)
+				var new_zone = check_seamless_transition(entity, sweep)
 				if new_zone:
 					perform_seamless_transition(entity, new_zone)
 
@@ -989,6 +1019,23 @@ func _detect_zone_entries_spatial(entities: Array) -> void:
 		_detect_zone_entries_fallback(entities)
 		return
 
+	# Per-zone invariants, hoisted out of the entity loop. The entity probe
+	# runs at the zone's depth + 4 capped at MAX_DEPTH; when that is SHALLOWER
+	# than the zone, is_ancestor can never hold (it needs a strictly shallower
+	# ancestor, or the very same address), so the zone is dropped here. Every
+	# shipped zone is (depths 19..23 against the 16 cap): the scan cost ~25 us
+	# per untracked entity per physics tick and could not find a zone.
+	var probes: Array = []  # [zone_id, zone_addr, zone_vertex, entity_depth]
+	for zone_id in zone_addresses:
+		var zone_addr: int = zone_addresses[zone_id]
+		var zone_depth: int = _spatial_fragmenter.get_depth(zone_addr)
+		var probe_depth: int = mini(zone_depth + 4, _spatial_fragmenter.MAX_DEPTH)
+		if probe_depth < zone_depth:
+			continue
+		probes.append([zone_id, zone_addr, _spatial_fragmenter.get_vertex(zone_addr), probe_depth])
+	if probes.is_empty():
+		return
+
 	for entity in entities:
 		if not entity or not is_instance_valid(entity):
 			continue
@@ -1009,25 +1056,17 @@ func _detect_zone_entries_spatial(entities: Array) -> void:
 		# Compute entity's spatial address at a deeper depth than zones
 		var pos: Vector3 = entity.global_position
 		var found_zone: ZoneData = null
+		var qx: int = int(pos.x / SPATIAL_QUANTUM)
+		var qy: int = int(pos.y / SPATIAL_QUANTUM)
+		var qz: int = int(pos.z / SPATIAL_QUANTUM)
 
 		# Check each zone - compute entity address at zone's depth + 4
-		for zone_id in zone_addresses:
-			var zone_addr: int = zone_addresses[zone_id]
-			var zone_depth: int = _spatial_fragmenter.get_depth(zone_addr)
-			var zone_vertex: int = _spatial_fragmenter.get_vertex(zone_addr)
-
-			# Use deeper depth for entity to be a descendant of zone
-			var entity_depth: int = mini(zone_depth + 4, _spatial_fragmenter.MAX_DEPTH)
-			var entity_addr: int = _spatial_fragmenter.make_address(
-				int(pos.x / SPATIAL_QUANTUM),
-				int(pos.y / SPATIAL_QUANTUM),
-				int(pos.z / SPATIAL_QUANTUM),
-				entity_depth,
-				zone_vertex
-			)
+		for probe in probes:
+			var zone_addr: int = probe[1]
+			var entity_addr: int = _spatial_fragmenter.make_address(qx, qy, qz, probe[3], probe[2])
 
 			if entity_addr != 0 and _spatial_fragmenter.is_ancestor(zone_addr, entity_addr):
-				var zone = _zones.get(zone_id)
+				var zone = _zones.get(probe[0])
 				if zone and zone.contains_position(pos) and _zone_is_planar(zone):
 					found_zone = zone
 					break
