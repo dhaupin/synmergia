@@ -339,6 +339,9 @@ func _actions(principal: String = "") -> Array:
 			"detail": String(e.get("detail", "")),
 			"focused": bool(e.get("focused", false)),
 			"disabled": bool(e.get("disabled", false)),
+			# The verbs this handle accepts (a11y_service publishes them). A client
+			# reads this instead of guessing from `kind`.
+			"verbs": e.get("verbs", ["activate"]),
 		}
 		# Settable controls carry their current value (so an agent can confirm a
 		# set_value landed); secret fields report only whether they are filled.
@@ -400,24 +403,46 @@ func act(action_id: String, args: Dictionary = {}) -> Dictionary:
 	return _act_verb(action_id, args, principal)
 
 ## A `ui:`/`world:` handle. The gamestruct wire carries a `verb`: `set_value`
-## is a VALUE WRITE (a text field or slider takes a value), any other verb (or
-## none) is ACTIVATION. A verb the handle cannot satisfy is an HONEST refusal
-## ("no settable value on ..."), never a silent success -- the class the live
-## play-test caught: set_value on a LineEdit returned ok:true while the field
-## stayed empty.
+## is a VALUE WRITE (a text field or slider takes a value), `activate` presses.
+## The legal verbs are the ones observe() publishes for that handle, so a NAMED
+## verb it cannot satisfy is an HONEST refusal ("unknown verb ..."), never a
+## silent success. A bare act(id) -- no verb -- is the in-page client shape and
+## stays activation. Two classes the live play-test caught: set_value on a
+## non-settable control, and an unknown verb folded into activation.
 func _act_handle(action_id: String, verb: String, value, body: Node = null) -> Dictionary:
 	var a11y := get_node_or_null("/root/A11yService")
 	if a11y == null:
 		return {"ok": false, "reason": "a11y service missing"}
+	# The verbs a handle accepts are the ones observe() publishes for it, so a
+	# client never guesses one from the class name. A bare act(id) (no verb) is
+	# the in-page client shape and stays ACTIVATION; a NAMED verb the handle
+	# cannot satisfy is refused by name -- never folded into activation, which
+	# reports success for a call that did nothing (the class a live play-test
+	# caught on set_value, one layer up).
+	var snap: Array = a11y.snapshot(body)
+	var idx := -1
+	for i in range(snap.size()):
+		if String(snap[i].get("id", "")) == action_id:
+			idx = i
+			break
+	if idx < 0:
+		return {"ok": false, "reason": "no actionable '%s' (gone or disabled)" % action_id}
+	var verbs: Array = snap[idx].get("verbs", ["activate"])
+	if verb == "":
+		if not verbs.has("activate"):
+			return {"ok": false, "reason": "no verb on '%s' (verbs: %s)" % [action_id, ", ".join(verbs)]}
+		verb = "activate"
+	if not verbs.has(verb):
+		return {"ok": false, "reason": "unknown verb '%s' on '%s' (verbs: %s)" % [verb, action_id, ", ".join(verbs)]}
 	if verb == "set_value":
-		if not a11y.has_method("set_value_by_id"):
+		if not a11y.has_method("set_control_value"):
 			return {"ok": false, "reason": "a11y service cannot set values"}
-		if not a11y.set_value_by_id(action_id, value):
+		if not a11y.set_control_value(String(snap[idx].get("path", "")), value):
 			return {"ok": false, "reason": "no settable value on '%s'" % action_id}
 		return {"ok": true, "reason": "", "handle": action_id, "verb": "set_value"}
-	if not a11y.has_method("activate_by_id"):
+	if not a11y.has_method("activate"):
 		return {"ok": false, "reason": "a11y service missing"}
-	if not a11y.activate_by_id(action_id, body):
+	if not a11y.activate(idx, body):
 		return {"ok": false, "reason": "no actionable '%s' (gone or disabled)" % action_id}
 	return {"ok": true, "reason": "", "handle": action_id}
 

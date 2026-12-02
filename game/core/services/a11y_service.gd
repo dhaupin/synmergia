@@ -505,6 +505,7 @@ func _append_targetables(entries: Array, player: Node, cam: Camera3D, origin: Ve
 			"rect": _world_rect(cam, pos, dist),
 			"focused": false,
 			"disabled": false,
+			"verbs": ["activate"],
 			"target_action": action_id,
 			"schema_id": schema_id,
 			"actions": actions,
@@ -542,6 +543,7 @@ func _append_ground_loot(entries: Array, _player: Node, cam: Camera3D, origin: V
 			"rect": _world_rect(cam, pos, dist),
 			"focused": false,
 			"disabled": false,
+			"verbs": ["activate"],
 			"target_action": "loot",
 			"schema_id": "loot",
 			"actions": ["loot"],
@@ -633,6 +635,7 @@ func _collect_entities(entries: Array, seen: Dictionary, player: Node, cam: Came
 				"rect": _entity_rect(cam, entity, dist),
 				"focused": false,
 				"disabled": false,
+				"verbs": ["activate"],
 				"beyond_reach": beyond,
 				"_dist": dist,
 			})
@@ -683,6 +686,10 @@ func _walk(node: Node, base_path: String, out: Array) -> void:
 				"rect": _rect_dict(ctrl),
 				"focused": ctrl.has_focus(),
 				"disabled": ctrl.is_disabled() if ctrl is BaseButton else false,
+				# The verbs this handle accepts, published so a client never guesses one
+				# from the class name -- and so the wire can REFUSE a verb the control
+				# cannot satisfy instead of folding it into activation.
+				"verbs": _control_verbs(ctrl),
 			}
 			var value = _control_value(ctrl)
 			if value != null:
@@ -721,6 +728,7 @@ func _row_entry(kind: String, rel: String, row: int, text: String, detail: Strin
 		"rect": rect,
 		"focused": false,
 		"disabled": false,
+		"verbs": ["activate"],
 		"row": row,
 	}
 
@@ -1210,6 +1218,16 @@ func _detail_label(ctrl: Control) -> String:
 ## a write landed). A SECRET field reports only whether it is filled -- never
 ## the password itself (the snapshot may leave the process). Non-settable
 ## controls return null (omitted from the entry).
+## The verbs a control accepts. A text field or a range WRITES; everything
+## else (buttons, toggles, rows, world entities) ACTIVATES. This is the one
+## list observe() publishes and act() validates against, so the two cannot
+## drift.
+func _control_verbs(ctrl: Control) -> Array:
+	if ctrl is LineEdit or ctrl is TextEdit or ctrl is Range:
+		return ["set_value"]
+	return ["activate"]
+
+
 func _control_value(ctrl: Control) -> Variant:
 	if ctrl is LineEdit:
 		var le := ctrl as LineEdit
