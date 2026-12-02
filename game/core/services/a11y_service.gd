@@ -674,27 +674,7 @@ func _walk(node: Node, base_path: String, out: Array) -> void:
 		var ctrl := node as Control
 		if _is_actionable(ctrl) and ctrl.is_visible_in_tree():
 			var rel: String = _rel_path(ctrl, base_path)
-			var entry := {
-				# `id` is the STABLE agent handle (never an index or rect):
-				# ui:<root-relative-path>. Agents act by id; the rect stays for
-				# human/pointer consumers only.
-				"id": "ui:" + rel,
-				"path": rel,
-				"kind": ctrl.get_class().to_lower(),
-				"action": _action_label(ctrl),
-				"detail": _detail_label(ctrl),
-				"rect": _rect_dict(ctrl),
-				"focused": ctrl.has_focus(),
-				"disabled": ctrl.is_disabled() if ctrl is BaseButton else false,
-				# The verbs this handle accepts, published so a client never guesses one
-				# from the class name -- and so the wire can REFUSE a verb the control
-				# cannot satisfy instead of folding it into activation.
-				"verbs": _control_verbs(ctrl),
-			}
-			var value = _control_value(ctrl)
-			if value != null:
-				entry["value"] = value
-			out.append(entry)
+			out.append(_control_entry(ctrl, rel))
 			_append_row_handles(ctrl, rel, out)
 	# A PopupMenu is a Window, not a Control: it never enters the Control walk
 	# above, yet its items are choices an agent still has to be able to pick.
@@ -702,6 +682,406 @@ func _walk(node: Node, base_path: String, out: Array) -> void:
 		_append_popup_rows(node as PopupMenu, _rel_path(node, base_path), out)
 	for child in node.get_children():
 		_walk(child, base_path, out)
+
+
+## One actionable control as a snapshot entry. Shared by the tab-order walk
+## and the surface walk so the two can never describe the same control twice
+## in two shapes.
+func _control_entry(ctrl: Control, rel: String) -> Dictionary:
+	var entry := {
+		# `id` is the STABLE agent handle (never an index or rect):
+		# ui:<root-relative-path>. Agents act by id; the rect stays for
+		# human/pointer consumers only.
+		"id": "ui:" + rel,
+		"path": rel,
+		"kind": ctrl.get_class().to_lower(),
+		"action": _action_label(ctrl),
+		"detail": _detail_label(ctrl),
+		"rect": _rect_dict(ctrl),
+		"focused": ctrl.has_focus(),
+		"disabled": ctrl.is_disabled() if ctrl is BaseButton else false,
+		# The verbs this handle accepts, published so a client never guesses
+		# one from the class name -- and so the wire can REFUSE a verb the
+		# control cannot satisfy instead of folding it into activation.
+		"verbs": _control_verbs(ctrl),
+	}
+	var value = _control_value(ctrl)
+	if value != null:
+		entry["value"] = value
+	return entry
+
+
+## ---- The whole surface as rows (gamestruct SPEC N32) ----------------------
+## snapshot() is the TAB ORDER: only what a user can act on. A screen reader
+## reads more than the focusables -- the static labels, the health bar, the
+## toast that announces itself -- so the surface is a second walk over the
+## same tree that keeps those too, as flat rows a gamestruct fold
+## (`buildSurface({ rows, roleMap })`) turns into one tree. The tab order is
+## untouched: focus_next/activate/the [A11Y] dump all still read snapshot().
+##
+## An actionable or item row is { id, kind, role, name, description,
+## disabled, focused, actions, value?, min?, max?, selected?, parent?, meta? }.
+## A static row is { id, kind, role, name, actions: [], description?, value?,
+## min?, max?, live?, meta? }: N32 treats description and disabled as optional
+## (absent reads as "" and false) and never reads focused, and a label is
+## never disabled or focused, so the defaults are left off. Every row carries an
+## explicit `role`, so no role table can drop an operable control out of the
+## focus order (an annotated PanelContainer slot is a button, not a group) or
+## make a label operable:
+##   - an actionable carries the verbs the door really serves: `set_value` for
+##     a text field, slider or spin box, `activate` for everything else. A live
+##     actionable keeps its role and reports its politeness in `meta.live`
+##     (a row-level `live` would demote it to a status).
+##   - a list/option/tab/tree/popup item names its container in `parent`: its
+##     `#` handle has no path segment of its own to fold by.
+##   - a static row has `actions: []`. A live region is `status` (polite) or
+##     `alert` (assertive) with `live: true`; a progress bar is `progressbar`
+##     (annotated or not -- a display bar takes no value write).
+## Static text is skipped only when a screen reader already hears it: empty,
+## or already spoken by an actionable or live ancestor's name (a Label inside
+## a Button, a toast's title under its live panel) -- the same words, or a run
+## of whole words of 3+ characters with a letter, never a bare "E" or "2"
+## that happens to occur inside "Cast Fireball" or "Potion x12". A static name
+## is capped at SURFACE_NAME_CAP characters (a chat history is not one
+## sentence): a single-line Label keeps its HEAD, a RichTextLabel or any
+## multi-line text keeps its TAIL (the newest chat line is at the bottom).
+## A row whose path crosses an auto-named (`@`) node is KEPT --
+## most runtime UI lives under unnamed containers -- but its handle changes
+## every run, so it carries `meta.unstableHandle: true`.
+## UI rows only: the world entries are projected per actor, so the driver
+## appends its own actor's world rows (AgentDriver.observe()).
+const SURFACE_NAME_CAP := 240
+
+## Non-ASCII punctuation a word never contains: curly quotes (U+2018/2019,
+## U+201C/201D), dashes (U+2013/2014), the ellipsis (U+2026) and the
+## no-break space (U+00A0). Every other non-ASCII character is a letter, so a
+## name in another script still tokenizes. Code points keep this file ASCII.
+const SURFACE_WORD_SEPARATORS := {
+	0x2018: true, 0x2019: true, 0x201C: true, 0x201D: true,
+	0x2013: true, 0x2014: true, 0x2026: true, 0x00A0: true,
+}
+
+## Sub-item kinds (see _append_row_handles) -> the role of one choice.
+## gamestruct has no tree-item role, so a Tree row is a list item.
+const SURFACE_ITEM_ROLES := {
+	"itemlist_item": "listitem",
+	"option_item": "option",
+	"tab_item": "tab",
+	"tree_item": "listitem",
+	"popup_item": "menuitem",
+}
+
+
+func surface_rows() -> Array:
+	var out: Array = []
+	var root := get_tree().root
+	if root == null:
+		return out
+	_walk_surface(root, "", out, [])
+	return out
+
+
+## `voiced` is the word lists (_words) of the actionable/live ancestors'
+## names: text a screen reader already hears when it reaches them.
+func _walk_surface(node: Node, base_path: String, out: Array, voiced: Array) -> void:
+	if node is CanvasLayer and String(node.name) == WORLD_PROXY_LAYER:
+		return
+	# The loading overlay is chrome around a transition, never surface.
+	if node is CanvasLayer and String(node.name) == "BootLoadingLayer":
+		return
+	var child_voiced: Array = voiced
+	if node is Control:
+		var ctrl := node as Control
+		if ctrl.is_visible_in_tree():
+			var rel: String = _rel_path(ctrl, base_path)
+			var speaks := ""
+			if ctrl is ProgressBar or ctrl is TextureProgressBar:
+				out.append(_bar_row(ctrl, rel))
+			elif _is_actionable(ctrl):
+				var row := _actionable_row(ctrl, rel)
+				out.append(row)
+				speaks = String(row["name"])
+				var subs: Array = []
+				_append_row_handles(ctrl, rel, subs)
+				for e in subs:
+					out.append(_item_row(e, "ui:" + rel))
+			else:
+				var row := _static_row(ctrl, rel, voiced)
+				if not row.is_empty():
+					out.append(row)
+				# The row's (capped) name: an empty row is either silent or
+				# already covered by an ancestor's words.
+				if _live_politeness(ctrl) != 0:
+					speaks = String(row.get("name", ""))
+			if speaks.strip_edges() != "":
+				child_voiced = voiced.duplicate()
+				child_voiced.append(_words(speaks))
+	if node is PopupMenu and (node as PopupMenu).visible:
+		var rel_menu: String = _rel_path(node, base_path)
+		var items: Array = []
+		_append_popup_rows(node as PopupMenu, rel_menu, items)
+		for e in items:
+			out.append(_item_row(e, "ui:" + rel_menu))
+	for child in node.get_children():
+		_walk_surface(child, base_path, out, child_voiced)
+
+
+func _live_politeness(ctrl: Control) -> int:
+	if "accessibility_live" in ctrl:
+		return int(ctrl.get("accessibility_live"))
+	return 0
+
+
+## The role of one actionable control. Anything operable that is not one of
+## the engine's own widgets (an annotated PanelContainer slot, a TextureRect
+## card) is a button: activation is what the door does with it.
+func _actionable_role(ctrl: Control) -> String:
+	if ctrl is CheckBox or ctrl is CheckButton:
+		return "checkbox"
+	if ctrl is OptionButton:
+		return "combobox"
+	if ctrl is BaseButton:
+		return "button"
+	if ctrl is LineEdit or ctrl is TextEdit:
+		return "textbox"
+	if ctrl is Slider or ctrl is SpinBox:
+		return "slider"
+	if ctrl is ItemList:
+		return "list"
+	if ctrl is Tree:
+		return "table"
+	if ctrl is TabBar:
+		return "tablist"
+	return "button"
+
+
+## The verbs the door serves for one actionable control: a value write for the
+## classes set_control_value() writes AND that take one from a user (not a
+## display bar or a scroll bar), activation for the rest.
+func _control_verbs(ctrl: Control) -> Array:
+	if ctrl is LineEdit or ctrl is TextEdit or ctrl is Slider or ctrl is SpinBox:
+		return ["set_value"]
+	return ["activate"]
+
+
+func _actionable_row(ctrl: Control, rel: String) -> Dictionary:
+	var entry := _control_entry(ctrl, rel)
+	var row := {
+		"id": String(entry["id"]),
+		"kind": String(entry["kind"]),
+		"role": _actionable_role(ctrl),
+		"name": String(entry["action"]),
+		"description": String(entry["detail"]),
+		"disabled": bool(entry["disabled"]),
+		"focused": bool(entry["focused"]),
+		"actions": _control_verbs(ctrl),
+	}
+	if entry.has("value"):
+		row["value"] = entry["value"]
+	if ctrl is Range:
+		row["min"] = (ctrl as Range).min_value
+		row["max"] = (ctrl as Range).max_value
+	# An OptionButton's button_pressed is not its value: the choice is. (Its
+	# NAME is still the selected item when unannotated -- a known gap, see
+	# docs/access/gamestruct.md.)
+	if ctrl is OptionButton:
+		row.erase("value")
+		var opt := ctrl as OptionButton
+		if opt.selected >= 0:
+			row["value"] = opt.get_item_text(opt.selected)
+	_mark_live(row, _live_politeness(ctrl))
+	_mark_unstable(row, rel)
+	return row
+
+
+## A live control keeps its role: a row-level `live` would make the fold
+## promote it to a status, so the politeness rides in meta.live.
+func _mark_live(row: Dictionary, politeness: int) -> void:
+	if politeness == 0:
+		return
+	var meta: Dictionary = row.get("meta", {})
+	meta["live"] = politeness
+	row["meta"] = meta
+
+
+## A path through an auto-named node (`@VBoxContainer@63`) is a handle that
+## changes every run: the row is real, the handle is not stable.
+func _mark_unstable(row: Dictionary, rel: String) -> void:
+	if not (rel.begins_with("@") or rel.contains("/@")):
+		return
+	var meta: Dictionary = row.get("meta", {})
+	meta["unstableHandle"] = true
+	row["meta"] = meta
+
+
+## One choice inside a list/dropdown/tree/tab bar/popup, parented explicitly.
+func _item_row(entry: Dictionary, parent_id: String) -> Dictionary:
+	var kind := String(entry.get("kind", ""))
+	var row := {
+		"id": String(entry.get("id", "")),
+		"kind": kind,
+		"role": String(SURFACE_ITEM_ROLES.get(kind, "button")),
+		"parent": parent_id,
+		"name": String(entry.get("action", "")),
+		"description": String(entry.get("detail", "")),
+		"disabled": bool(entry.get("disabled", false)),
+		"focused": bool(entry.get("focused", false)),
+		"actions": ["activate"],
+	}
+	if entry.has("selected"):
+		row["selected"] = bool(entry["selected"])
+	_mark_unstable(row, parent_id.trim_prefix("ui:"))
+	return row
+
+
+## A display bar: its value is the information. Named only by its annotation
+## -- a node name ("HealthBar", "ProgressBar") is an identifier, not speech, so
+## an unannotated bar stays unnamed (N32).
+func _bar_row(ctrl: Control, rel: String) -> Dictionary:
+	var rng := ctrl as Range
+	var row := _static_shell(ctrl, rel, "progressbar", _cap(_spoken_text(ctrl)))
+	row["value"] = rng.value
+	row["min"] = rng.min_value
+	row["max"] = rng.max_value
+	_mark_live(row, _live_politeness(ctrl))
+	return row
+
+
+## A visible control that is not a tab stop but still says something: a live
+## region or a label with text. Everything else (containers, decoration, empty
+## labels, noise -- see the section header) returns {}; the fold mints the
+## containers from the handle paths, so they need no row of their own.
+##
+## A SpinBox is a Range, not a tab stop unless annotated, and its LineEdit is
+## an INTERNAL child that get_children() never returns: an unannotated SpinBox
+## is in neither snapshot() nor the rows (an annotated one is a slider row).
+func _static_row(ctrl: Control, rel: String, voiced: Array) -> Dictionary:
+	var politeness := _live_politeness(ctrl)
+	var role := ""
+	if politeness != 0:
+		role = "alert" if politeness == UIStyles.LIVE_ASSERTIVE else "status"
+	elif ctrl is Label or ctrl is RichTextLabel:
+		role = "text"
+	else:
+		return {}
+	var spoken := _spoken_text(ctrl).strip_edges()
+	if spoken == "":
+		return {}
+	# A rich label (a chat history) and multi-line text grow at the bottom, so
+	# they keep the newest end; a single-line label keeps its start.
+	var capped := _cap_tail(spoken) if (ctrl is RichTextLabel or spoken.contains("\n")) else _cap(spoken)
+	# Tokenized only under a voiced ancestor, and only the capped text: a long
+	# chat history is not re-split on every observe.
+	if not voiced.is_empty():
+		var said := _words(capped)
+		for heard in voiced:
+			if _already_spoken(said, heard):
+				return {}
+	var row := _static_shell(ctrl, rel, role, capped)
+	if politeness != 0:
+		row["live"] = true
+	return row
+
+
+## Does an ancestor's name already say this text? The same words, or a run of
+## whole words that is at least 3 characters and has a letter. A bare "E",
+## "2" or "10" inside a longer name is its own information (a keybind, a
+## stack count), never a repeat.
+func _already_spoken(said: Array, heard: Array) -> bool:
+	if said.is_empty():
+		return false
+	if said == heard:
+		return true
+	var joined := " ".join(said)
+	if joined.length() < 3 or not _has_letter(joined):
+		return false
+	for start in range(heard.size() - said.size() + 1):
+		if heard.slice(start, start + said.size()) == said:
+			return true
+	return false
+
+
+func _has_letter(text: String) -> bool:
+	for i in range(text.length()):
+		var c := text.unicode_at(i)
+		if (c >= 97 and c <= 122) or (c > 127 and not SURFACE_WORD_SEPARATORS.has(c)):
+			return true
+	return false
+
+
+## Lowercased alphanumeric word tokens: "Loot. You found" -> [loot, you, found].
+## Any non-ASCII character except SURFACE_WORD_SEPARATORS counts as a word
+## character, so a name in another script still tokenizes while a curly
+## apostrophe, a dash or an ellipsis splits words as their ASCII forms do.
+func _words(text: String) -> Array:
+	var out: Array = []
+	var cur := ""
+	var low := text.to_lower()
+	for i in range(low.length()):
+		var c := low.unicode_at(i)
+		if (c >= 97 and c <= 122) or (c >= 48 and c <= 57) or (c > 127 and not SURFACE_WORD_SEPARATORS.has(c)):
+			cur += low[i]
+		elif cur != "":
+			out.append(cur)
+			cur = ""
+	if cur != "":
+		out.append(cur)
+	return out
+
+
+func _static_shell(ctrl: Control, rel: String, role: String, spoken: String) -> Dictionary:
+	var row := {
+		"id": "ui:" + rel,
+		"kind": ctrl.get_class().to_lower(),
+		"role": role,
+		"name": spoken,
+		"actions": [],
+	}
+	var detail := _detail_label(ctrl)
+	if detail != "":
+		row["description"] = detail
+	_mark_unstable(row, rel)
+	return row
+
+
+## Head cap: a single-line label or an annotated name reads from its start.
+func _cap(text: String) -> String:
+	if text.length() <= SURFACE_NAME_CAP:
+		return text
+	return text.substr(0, SURFACE_NAME_CAP - 3) + "..."
+
+
+## Tail cap: "..." and the last SURFACE_NAME_CAP - 3 characters, starting at a
+## line boundary when one falls in the first half of the kept tail, else at a
+## word boundary there, so the row never opens mid-word.
+func _cap_tail(text: String) -> String:
+	if text.length() <= SURFACE_NAME_CAP:
+		return text
+	var keep := SURFACE_NAME_CAP - 3
+	var tail := text.right(keep)
+	var cut := tail.find("\n")
+	if cut < 0 or cut > keep / 2:
+		cut = tail.find(" ")
+		if cut > keep / 2:
+			cut = -1
+	if cut >= 0:
+		tail = tail.substr(cut + 1)
+	return "..." + tail.strip_edges(true, false)
+
+
+## What a static control speaks: its annotated name when it carries one (a
+## live region names its newest line, not its whole history), else its text.
+## Never the node name.
+func _spoken_text(ctrl: Control) -> String:
+	if "accessibility_name" in ctrl:
+		var annotated = ctrl.get("accessibility_name")
+		if annotated != null and String(annotated) != "":
+			return String(annotated)
+	if ctrl is Label:
+		return (ctrl as Label).text
+	if ctrl is RichTextLabel:
+		return (ctrl as RichTextLabel).get_parsed_text()
+	return ""
 
 ## Lists, dropdowns, trees and tabs are one Control but many choices. A single
 ## handle for the container cannot tell an agent WHICH row to pick, so every
@@ -1218,14 +1598,6 @@ func _detail_label(ctrl: Control) -> String:
 ## a write landed). A SECRET field reports only whether it is filled -- never
 ## the password itself (the snapshot may leave the process). Non-settable
 ## controls return null (omitted from the entry).
-## The verbs a control accepts. A text field or a range WRITES; everything
-## else (buttons, toggles, rows, world entities) ACTIVATES. This is the one
-## list observe() publishes and act() validates against, so the two cannot
-## drift.
-func _control_verbs(ctrl: Control) -> Array:
-	if ctrl is LineEdit or ctrl is TextEdit or ctrl is Range:
-		return ["set_value"]
-	return ["activate"]
 
 
 func _control_value(ctrl: Control) -> Variant:
