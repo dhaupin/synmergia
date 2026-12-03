@@ -511,7 +511,7 @@ func _append_targetables(entries: Array, player: Node, cam: Camera3D, origin: Ve
 			"beyond_reach": beyond,
 			"rect": _world_rect(cam, pos, dist),
 			"focused": false,
-			"disabled": false,
+			"disabled": beyond,
 			"verbs": ["activate"],
 			"target_action": action_id,
 			"schema_id": schema_id,
@@ -549,7 +549,7 @@ func _append_ground_loot(entries: Array, _player: Node, cam: Camera3D, origin: V
 			"beyond_reach": beyond,
 			"rect": _world_rect(cam, pos, dist),
 			"focused": false,
-			"disabled": false,
+			"disabled": beyond,
 			"verbs": ["activate"],
 			"target_action": "loot",
 			"schema_id": "loot",
@@ -641,7 +641,7 @@ func _collect_entities(entries: Array, seen: Dictionary, player: Node, cam: Came
 				"detail": detail,
 				"rect": _entity_rect(cam, entity, dist),
 				"focused": false,
-				"disabled": false,
+				"disabled": beyond,
 				"verbs": ["activate"],
 				"beyond_reach": beyond,
 				"_dist": dist,
@@ -676,6 +676,9 @@ func _walk(node: Node, base_path: String, out: Array) -> void:
 	# The native world-proxy layer is an OUTPUT of the snapshot, never an input:
 	# walking it would re-announce every world action as a ui: control.
 	if node is CanvasLayer and String(node.name) == WORLD_PROXY_LAYER:
+		return
+	# Chrome for the developer, never a control a player acts on.
+	if node is CanvasLayer and String(node.name) == "DebugOverlay":
 		return
 	if node is Control:
 		var ctrl := node as Control
@@ -795,6 +798,10 @@ func _walk_surface(node: Node, base_path: String, out: Array, voiced: Array) -> 
 		return
 	# The loading overlay is chrome around a transition, never surface.
 	if node is CanvasLayer and String(node.name) == "BootLoadingLayer":
+		return
+	# The debug overlay is chrome for the developer -- pointer state and a state
+	# label -- never part of the surface a player is working in.
+	if node is CanvasLayer and String(node.name) == "DebugOverlay":
 		return
 	var child_voiced: Array = voiced
 	if node is Control:
@@ -1393,7 +1400,13 @@ func activate(index: int, actor: Node = null) -> bool:
 	var snap := snapshot(actor)
 	if index < 0 or index >= snap.size():
 		return false
-	var entry: Dictionary = snap[index]
+	return _activate_entry(snap[index], index, actor)
+
+
+## The entry itself, resolved from the snapshot the caller is acting on. Both
+## entry points land here, so an index read from one snapshot can never index a
+## second, shifted one (world entities stream in and out between frames).
+func _activate_entry(entry: Dictionary, index: int, actor: Node = null) -> bool:
 	if bool(entry["disabled"]):
 		return false
 	# World entries route through the in-world verbs (R37).
@@ -1433,7 +1446,7 @@ func activate_by_id(action_id: String, actor: Node = null) -> bool:
 	var snap := snapshot(actor)
 	for i in range(snap.size()):
 		if String(snap[i].get("id", "")) == action_id:
-			return activate(i, actor)
+			return _activate_entry(snap[i], i, actor)
 	return false
 
 ## Select one row in an ItemList/OptionButton and fire the consumer signal.

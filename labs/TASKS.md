@@ -186,6 +186,62 @@ hop (`web/relay` is an HMAC chain-hop, not a door proxy -- its L4 role is
 vant's to decide); TLS itself (the receipt proxy is plain TCP, TLS is the
 operator's terminator).
 
+## 2026-12-03i -- the door tells the truth: reach, readiness, time
+
+Driving the live world through the door found four places where the answer was
+not the world's answer. All four are fixed, each with a leg.
+
+- **A body beyond the reach was advertised as actionable.** `observe` listed
+  "51m away, beyond reach" with `disabled: false` and `verbs: ["activate"]`;
+  `act` then refused with "gone or disabled". A door must never imply a verb it
+  cannot land. The three world builders in `a11y_service.gd` now publish
+  `disabled: beyond`, and the door's rows carry `beyond_reach` so a client can
+  say WHY. Walking closer clears both (asserted in `test_a11y_service`).
+- **Activation went through an INDEX from a stale snapshot.** `_act_handle`
+  found the handle's index in its own snapshot, then `A11yService.activate()`
+  took a SECOND snapshot and indexed into it. World entities stream in and out
+  between the two, so the same position could be a different row -- the
+  "no actionable 'world:entity_24'" the live probe hit. The driver now calls
+  `activate_by_id`, and both a11y entry points resolve the entry from the
+  snapshot they are acting on (`_activate_entry`).
+- **Readiness was a guess made by the agent.** `observe` now carries `ready`,
+  and `world_ready` joined the predicate vocabulary, so an agent waits for the
+  last boot wave instead of acting into a half-built world. The world owns the
+  verdict: `globe_world` sets `boot_waves_pending` before the waves and removes
+  it with the `boot_waves_done_ms` stamp.
+- **The door capped every wait at 30 s and blamed the driver.** A client asking
+  for 45 s got `504 "driver timeout"` at 30 s -- and the driver's real answer
+  then sat in `_responses` forever. `/wait_for` now passes the client's
+  `timeoutMs` through (`+5 s` margin), a transport that gives up says
+  `"door gave up waiting for 'wait_for' after N ms"` (504), and `AgentDriver.drop`
+  discards the abandoned id's late answer.
+- **`act` said "unknown verb 'trade'" for the wrong reason.** `{"id":"trade",
+  "verb":"trade"}` is the HANDLE shape with a bare-verb id; the refusal now
+  names the shape (`the verb IS the id`), which is what a client needs to fix.
+- **The debug overlay was part of the surface.** Its rows (`Mouse: (0, 0)`,
+  a stale `State: LOADING`) sat in the middle of a player's tree. Both walks
+  skip the `DebugOverlay` CanvasLayer, beside the existing `BootLoadingLayer`
+  skip.
+- **The main menu promised guest play.** The Start button's description said
+  "log in, register, or play as a guest"; there is no guest path. It now says
+  what the button does.
+- **Gates:** `test_a11y_service` (reach disabled, cleared when near),
+  `test_agent_driver` (readiness + vocabulary, `world_ready` resolves, every
+  out-of-reach row disabled, shape refusal, the transport's own deadline, an
+  abandoned request's answer dropped). Smoke set + the a11y/agent/door/wire
+  suites green; `test_parse_check` green.
+- **Live receipts** (headless globe, door on 3791): `ready: true` and
+  `world_ready` resolved in 0.0 s; a 40 s never-true wait answered `408 timeout`
+  at 40.0 s (was 504 at 30 s); no `[ DEBUG ]` rows; `act` on the nearest guard
+  `ok: true`.
+- **Open, not fixed here:** the player spawns/stands at `y = -1.0` on a flat
+  pad (`on_ground: true`, entities 11-17 m away) -- the placement/fall defect;
+  the blacksmith's imported `AnimationPlayer` has a stale `root_node`
+  (`/root/GlobeWorld/BlacksmithVillage/...`, the village now lives under
+  `WorldRoot/StarterVillage`), so its animations never build; the profanity
+  word-list asset is absent (the service warns honestly and filters nothing);
+  `MultiIsoService.local_server_url` defaults to `localhost:8090` by design.
+
 ## 2026-12-03h -- the rock field: a density layer, and the three defects it found
 
 "Rocks can show up, just logically -- common on some highland plane, less so

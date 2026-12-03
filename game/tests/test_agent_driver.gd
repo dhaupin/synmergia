@@ -66,6 +66,7 @@ func _run() -> void:
 	_assert(_player != null, "local player present on the globe")
 
 	_leg_observe()
+	await _leg_ready_and_reach()
 	await _leg_move()
 	await _leg_wait_for()
 	await _leg_event_names()
@@ -76,6 +77,7 @@ func _run() -> void:
 	await _leg_gate()
 	await _leg_wait_approval()
 	await _leg_door()
+	await _leg_door_budget()
 	await _leg_door_wire()
 
 	_finish()
@@ -91,9 +93,37 @@ func _leg_observe() -> void:
 		_assert(p.has("position") and p.has("health"), "player block has position + health")
 	_assert(obs.get("actions") is Array, "observe() carries the actionable list")
 	_assert(bool(obs.get("canSee", false)), "observe() advertises the eyes (canSee, N29)")
+	_assert(obs.has("ready"), "observe() carries the world's readiness")
 	var preds = obs.get("predicates", null)
 	_assert(preds is Array and (preds as Array).has("in_world"), "observe() advertises the predicate vocabulary (N34)")
+	_assert(preds is Array and (preds as Array).has("world_ready"), "the vocabulary advertises world_ready (N34)")
 	print("    [observe] scene=%s actions=%d" % [str(obs.get("scene", "")), (obs.get("actions", []) as Array).size()])
+
+
+## Readiness and reach: the world says when it is dressed, and the tree never
+## publishes a verb it cannot land. Both are one contract for both lanes.
+func _leg_ready_and_reach() -> void:
+	var ready: Dictionary = await _driver.wait_for({"world_ready": true}, 8000)
+	_assert(bool(ready.get("ok", false)), "wait_for({world_ready:true}) resolves once the waves are done")
+	var obs: Dictionary = _driver.observe()
+	_assert(bool(obs.get("ready", false)), "observe() reports ready on a dressed world")
+	var a11y = root.get_node_or_null("A11yService")
+	_assert(a11y != null, "A11yService present for the reach leg")
+	if a11y != null:
+		var was: float = a11y.world_radius()
+		_assert(a11y.set_world_radius(1.0), "the reach can be narrowed for the leg")
+		var beyond: int = 0
+		var honest: bool = true
+		var rows: Array = _driver.observe().get("actions", [])
+		for r in rows:
+			if bool((r as Dictionary).get("beyond_reach", false)):
+				beyond += 1
+				if not bool((r as Dictionary).get("disabled", false)):
+					honest = false
+		_assert(beyond > 0, "a narrowed reach signs out-of-reach bodies instead of going silent")
+		_assert(honest, "every out-of-reach row is published disabled, so both lanes agree")
+		a11y.set_world_radius(was)
+		print("    [reach] signed=%d" % beyond)
 
 
 func _leg_move() -> void:
@@ -164,6 +194,8 @@ func _defer_zone_emit(hub) -> void:
 func _leg_refusals() -> void:
 	var unknown: Dictionary = _driver.act("fly_to_moon", {})
 	_assert(not bool(unknown.get("ok", true)), "unknown verb refused")
+	var shape_refusal: Dictionary = _driver.act("player_1", {"verb": "move"})
+	_assert(not bool(shape_refusal.get("ok", true)) and String(shape_refusal.get("reason", "")).contains("the verb IS the id"), "a 'verb' arg with a bare-verb id is refused in the shape's own words")
 	var missing: Dictionary = _driver.act("ui:Does/Not/Exist", {})
 	_assert(not bool(missing.get("ok", true)), "missing handle refused by name")
 	# A real handle, when the world offers one, activates.
@@ -424,6 +456,18 @@ func _http(method: String, path: String, body: String = "") -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
+## The transport's own deadline: the door waits as long as the CLIENT asked
+## (a fixed 30 s cap answered 504 for a 45 s wait), and an abandoned request
+## has its late answer dropped instead of parked in the driver's outbox.
+func _leg_door_budget() -> void:
+	var gave_up: Dictionary = _door._call(_driver, "wait_for", {"predicate": {"event": "never_xyz"}, "timeout_ms": 4000}, 250)
+	_assert(not bool(gave_up.get("ok", true)) and String(gave_up.get("reason", "")).begins_with("door gave up"), "the transport's deadline says the DOOR gave up, not the driver")
+	var rid: int = _driver.submit("wait_for", {"predicate": {"event": "never_xyz"}, "timeout_ms": 150})
+	_driver.drop(rid)
+	await create_timer(0.6).timeout
+	_assert(_driver.poll(rid).is_empty(), "an abandoned request's late answer is discarded, not parked")
+
+
 ## The gamestruct wire: POST /act takes {id, verb, value}; /coord is the
 ## multi-agent extension; the generic projections (/tools, /call) are REMOVED
 ## (gamestruct owns them). This is the debloat receipt.
@@ -475,7 +519,7 @@ func _leg_door_wire() -> void:
 			order.append(name)
 	_assert(order.size() >= 2 and String(order[order.size() - 2]) == "approval_parked" and String(order[order.size() - 1]) == "approval", "the ring carries approval_parked then approval")
 	var ran: Dictionary = await _http("POST", "/act", JSON.stringify({"id": "trade", "verb": "trade", "value": {"item": "bread"}, "approval": gtoken}))
-	_assert(String(ran.get("reason", "")) == "unknown verb 'trade'", "the approved act runs on the wire (the gate cleared)")
+	_assert(String(ran.get("reason", "")).begins_with("unknown verb 'trade'") and String(ran.get("reason", "")).contains("the verb IS the id"), "the approved act runs on the wire (the gate cleared), and a bare-verb id sent with a 'verb' arg is refused in the shape's own words")
 	var tools: Dictionary = await _http("GET", "/tools")
 	_assert(not bool(tools.get("ok", true)) and String(tools.get("reason", "")).begins_with("unknown route"), "GET /tools is GONE (projection lives in gamestruct)")
 	var call: Dictionary = await _http("POST", "/call", "{}")

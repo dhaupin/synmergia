@@ -39,7 +39,7 @@ const DEFAULT_WAIT_MS := 8000
 ## unknown key must not sit out the timeout waiting for something this door
 ## never looked at. ONE list: the advertisement and the evaluator read it.
 const SUPPORTED_PREDICATES := [
-	"in_world", "player_dead", "hp_below", "action_present", "action_absent", "target", "event",
+	"in_world", "world_ready", "player_dead", "hp_below", "action_present", "action_absent", "target", "event",
 	# The gamestruct core keys this door evaluates over the rows it already
 	# serves (N34). `role_present` is NOT here: the door publishes `kind`, and
 	# mapping it to an ARIA role is the adapter's job, not the world's.
@@ -56,6 +56,7 @@ var _ring: Array = []
 # Thread-safe command queue (door thread -> main thread).
 var _mutex := Mutex.new()
 var _queue: Array = []          # [{id, verb, args}]
+var _dropped: Dictionary = {}  # ids the transport abandoned; their late answer is discarded
 var _responses: Dictionary = {}  # id -> response Dictionary
 var _next_id: int = 1
 
@@ -240,6 +241,11 @@ func observe(principal: String = "") -> Dictionary:
 		"enabled": _enabled,
 		"scene": scene,
 		"in_world": player != null,
+		# The world's own verdict, not a guess made at the door: a scene that
+		# streams its content marks `boot_waves_pending` until the last wave
+		# attaches, so an agent waits on `world_ready` instead of acting into a
+		# half-built world and reading "gone or disabled".
+		"ready": _world_ready(),
 		"principal": principal,
 		"player": _player_block(player),
 		"target": _target_block(),
@@ -258,6 +264,15 @@ func observe(principal: String = "") -> Dictionary:
 		"predicates": SUPPORTED_PREDICATES.duplicate(),
 	}
 	return out
+
+## Ready = the current scene is not still building its content waves. A scene
+## with no such notion (a menu, a test fixture) is ready the moment it is up.
+func _world_ready() -> bool:
+	var tree := get_tree()
+	if tree == null or tree.current_scene == null:
+		return false
+	return not tree.current_scene.has_meta("boot_waves_pending")
+
 
 func _local_player() -> Node:
 	var pm := get_node_or_null("/root/PlayerManager")
@@ -378,6 +393,10 @@ func _actions(principal: String = "") -> Array:
 			# reads this instead of guessing from `kind`.
 			"verbs": e.get("verbs", ["activate"]),
 		}
+		# A signpost beyond the reach is listed (it is how a blind lane finds its
+		# way) and `disabled` already says it cannot be acted on; this says why.
+		if e.has("beyond_reach"):
+			row["beyond_reach"] = bool(e["beyond_reach"])
 		# Settable controls carry their current value (so an agent can confirm a
 		# set_value landed); secret fields report only whether they are filled.
 		if e.has("value"):
@@ -562,9 +581,12 @@ func _act_handle(action_id: String, verb: String, value, body: Node = null) -> D
 		if not a11y.set_control_value(String(snap[idx].get("path", "")), value):
 			return {"ok": false, "reason": "no settable value on '%s'" % action_id}
 		return {"ok": true, "reason": "", "handle": action_id, "verb": "set_value"}
-	if not a11y.has_method("activate"):
+	if not a11y.has_method("activate_by_id"):
 		return {"ok": false, "reason": "a11y service missing"}
-	if not a11y.activate(idx, body):
+	# By ID, never by the index above: that index came from THIS snapshot and
+	# activate() takes its own. Between the two, world entities stream in and
+	# out, and the same position can be a different row.
+	if not a11y.activate_by_id(action_id, body):
 		return {"ok": false, "reason": "no actionable '%s' (gone or disabled)" % action_id}
 	return {"ok": true, "reason": "", "handle": action_id}
 
@@ -628,6 +650,10 @@ func _act_verb(verb: String, args: Dictionary, principal: String = "") -> Dictio
 			return _verb_interact(player)
 		"see":
 			return _verb_see(args)
+	if args.has("verb"):
+		# The caller sent the HANDLE shape with a bare-verb id; `verb` only names
+		# the verb OF A HANDLE. Say so instead of calling the id an unknown verb.
+		return {"ok": false, "reason": "unknown verb '%s' -- the verb IS the id ('{\"id\": \"move\", \"value\": {...}}'); a 'verb' arg only names the verb of a handle ('{\"id\": \"world:entity_1\", \"verb\": \"activate\"}')" % verb}
 	return {"ok": false, "reason": "unknown verb '%s'" % verb}
 
 ## Movement rides the REAL action map: action_press/release are exactly what a
@@ -1021,6 +1047,9 @@ func _predicate_met(predicate: Dictionary, since_frame: int, principal: String =
 			"in_world":
 				if (player != null) != bool(want):
 					return false
+			"world_ready":
+				if _world_ready() != bool(want):
+					return false
 			"player_dead":
 				var dead: bool = false
 				if player != null and "health_component" in player and player.health_component != null:
@@ -1155,6 +1184,16 @@ func submit(verb: String, args: Dictionary) -> int:
 	_mutex.unlock()
 	return id
 
+## Abandon a request the transport stopped waiting for. The driver keeps
+## working it (a wait still resolves on its own frame), but its answer has
+## nowhere to go: drop the id so a late reply cannot sit in _responses.
+func drop(id: int) -> void:
+	_mutex.lock()
+	_responses.erase(id)
+	_dropped[id] = true
+	_mutex.unlock()
+
+
 ## Poll for a response (transport thread). Empty dict = not ready yet.
 func poll(id: int) -> Dictionary:
 	_mutex.lock()
@@ -1166,7 +1205,10 @@ func poll(id: int) -> Dictionary:
 
 func _respond(id: int, resp: Dictionary) -> void:
 	_mutex.lock()
-	_responses[id] = resp
+	if _dropped.has(id):
+		_dropped.erase(id)
+	else:
+		_responses[id] = resp
 	_mutex.unlock()
 
 func _process(_delta: float) -> void:

@@ -286,6 +286,9 @@ func _ready() -> void:
 	# AFTER the scene is current -- the overlay is down, the player
 	# stands on law terrain, and the world fills in visibly, like the
 	# LOD streams beside it.
+	# The door's readiness flag (AgentDriver._world_ready): set until the last
+	# wave lands, so an agent waits instead of acting into a half-built world.
+	set_meta("boot_waves_pending", true)
 	_boot_waves()
 
 
@@ -374,6 +377,7 @@ func _boot_waves() -> void:
 	## "world is fully dressed" moment; a meta ABSENT after 90 s is the
 	## environment verdict (old boots carry no stamp at all).
 	set_meta("boot_waves_done_ms", int(Time.get_ticks_msec() - _boot_start_ms))
+	remove_meta("boot_waves_pending")
 
 
 ## THE AUTHORED TERRAFORM (data-driven, backend-seam-first): the

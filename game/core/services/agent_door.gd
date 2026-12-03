@@ -297,13 +297,18 @@ func _route(method: String, path: String, body: String, headers: Dictionary = {}
 			var w_bad: Dictionary = _claim_refused(String(w.get("principal", "")), who)
 			if not w_bad.is_empty():
 				return w_bad
+			# The client owns the timeout: the driver is told exactly how long to
+			# wait, and the transport allows that plus a frame or two to notice it.
+			# A shorter cap here would answer 504 for a wait the client still wanted.
+			var w_timeout: int = int(w.get("timeout_ms", w.get("timeoutMs", 8000)))
 			var wr: Dictionary = _call(driver, "wait_for", {
 				"predicate": w.get("predicate", {}),
-				"timeout_ms": int(w.get("timeout_ms", w.get("timeoutMs", 8000))),
+				"timeout_ms": w_timeout,
 				"principal": token_principal if bool(who.get("bound", false)) else String(w.get("principal", "")),
-			})
+			}, w_timeout + 5000)
 			# N3/N26: an honest timeout crosses as 408, a resolve as 200, and a
-			# refused predicate (an unknown key, N34) is a client error: 400.
+			# refused predicate (an unknown key, N34) is a client error: 400. A
+			# transport that gave up is a 504 and says so in its own words.
 			var wait_status: int = 200
 			if not bool(wr.get("ok", false)):
 				var why: String = String(wr.get("reason", ""))
@@ -311,6 +316,8 @@ func _route(method: String, path: String, body: String, headers: Dictionary = {}
 					wait_status = 400
 				elif why == "timeout":
 					wait_status = 408
+				elif why.begins_with("door gave up"):
+					wait_status = 504
 				else:
 					wait_status = 503
 			return _reply(wr, wait_status)
@@ -350,15 +357,20 @@ func _act_args(body: Dictionary) -> Dictionary:
 
 ## Submit to AgentDriver (main thread does the work), then poll this thread
 ## until the response lands. Never touches the scene tree here.
-func _call(driver: Node, verb: String, args: Dictionary) -> Dictionary:
+func _call(driver: Node, verb: String, args: Dictionary, budget_ms: int = 30000) -> Dictionary:
 	var rid: int = driver.submit(verb, args)
-	var deadline: int = Time.get_ticks_msec() + 30000
+	var deadline: int = Time.get_ticks_msec() + maxi(budget_ms, 1000)
 	while Time.get_ticks_msec() < deadline:
 		var resp: Dictionary = driver.poll(rid)
 		if not resp.is_empty():
 			return resp
 		OS.delay_msec(POLL_MS)
-	return {"ok": false, "reason": "driver timeout", "__status": 504}
+	# The transport's own deadline. Say the DOOR gave up -- "driver timeout"
+	# would blame a driver that is still waiting honestly -- and drop the id so
+	# a late answer cannot sit in the driver's outbox forever.
+	if driver.has_method("drop"):
+		driver.drop(rid)
+	return {"ok": false, "reason": "door gave up waiting for '%s' after %d ms" % [verb, budget_ms], "__status": 504}
 
 ## Bearer auth, fail-closed when a token is configured. Loopback-only by
 ## default (no token) is the dev posture; a non-loopback bind without a token

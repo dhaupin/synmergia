@@ -192,6 +192,40 @@ Then read the event cursor:
 curl -s 'http://127.0.0.1:3789/events?since=-1'
 ```
 
+### Wait for the world to be dressed
+
+A world that streams its content says so. `observe` carries `ready`, and
+`world_ready` is a predicate, so an agent can wait for the last wave instead of
+acting into a half-built world:
+
+```bash
+curl -s -X POST http://127.0.0.1:3789/wait_for \
+  -H 'content-type: application/json' \
+  -d '{"predicate":{"world_ready":true},"timeoutMs":30000}'
+```
+
+`/wait_for` honours the `timeoutMs` you send. If the transport itself gives up
+it answers 504 with `reason: "door gave up waiting for 'wait_for' after N ms"`
+-- the driver is still alive, the door stopped waiting. A predicate the door
+does not evaluate is refused by name (400) instead of being waited out.
+
+### The tree never publishes a verb it cannot land
+
+A body beyond your reach is still listed -- that is how a blind lane finds its
+way -- but it is published `disabled: true` with `beyond_reach: true` and a
+detail that says so ("41m away, beyond reach"). Walking closer clears both.
+`act` on a `disabled` handle is an honest refusal, never a silent no-op.
+
+`act` takes one of two shapes, and says which one it wanted when you mix them:
+
+```bash
+# A handle: the id names the thing, the verb names the action.
+{"id": "world:entity_24", "verb": "activate"}
+
+# A bare verb: the verb IS the id; extra arguments ride in "value".
+{"id": "move", "value": {"forward": 1.0}}
+```
+
 ## In the browser
 
 The web build installs `window.SynmergiaAgent` with synchronous `observe`, `act`, and `events` hooks. `web/shared/agent-client.js` wraps both transports behind one companion:
