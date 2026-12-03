@@ -28,6 +28,36 @@ recent sessions stay here. Git history remains the durable record.
   - **The gate's own CONTROL_FREE leg fired on rebase, and it was right.** `follow_manager.gd` was listed as a control-free state manager, but `bfbefdf` ("the follow strip builds its rows instead of raising") landed on staging after this branch was cut and the strip now builds a real "Stop Following" button. Naming was already fine (a real text label); the classification was stale. It is surveyed now, and the leg stays as the tripwire for the next surface that grows a control.
   - LAW recorded in `labs/prd-ui.md` 3f.2. PR opened from `fix/ui-surface-a11y`.
 
+## 2026-12-02k -- the suite is sets now, and a bare run is 23 s
+
+  - **The default set was one 269-name block costing ~13 min locally / ~30 on
+    CI, for a one-line change.** Measured first: 2413 s of per-test CPU, 777 s
+    wall at 4 jobs, and the serial phase alone 221 s. 71 probes were 32% of it.
+  - **Sets are DATA** (`scripts/testsets.conf`): smoke (8), world (82),
+    world-slow (4), instances (16), combat (25), ui (48), agent (4), data (32),
+    net (28), economy (13), frame (16), all. `--set NAME` is repeatable and
+    deduped; `@other` includes; unknown set exits 2 naming the alternatives.
+  - **Bare invocation is `smoke`, measured 23 s (8/8).** A default that costs
+    30 min is a default people route around -- and a routed-around default is
+    how a suite stops being run.
+  - **`scripts/test_select.sh` maps a diff to sets** (smoke always), and
+    `godot-ci.yml` uses it: PRs run smoke + the touched area, pushes to
+    `staging` run `all`, and an uncomputable diff falls back to `all`. An
+    unclassified `game/**` path also selects `all` on purpose.
+  - **The continent probes moved to `world-slow`** (probe_globe_world 103 s,
+    probe_stream_flow_100m 49 s, the two 20 km chunks) -- that is most of the
+    221 s serial phase, and it does not belong in a PR gate.
+  - **The fleet packs were STALE and the regen proves it**: checked-in packs
+    carried 229 tests, the suite has 269. `gen_fleet_packs.mjs` now derives
+    from testsets.conf (not the runner's block); `npx packstruct@1 lint
+    packs/ --deep` green (9 packs).
+  - Verified: smoke 8/8 (23 s), frame 16/16 (29 s), ui 48/48 (98 s),
+    `--set all` resolves 269, unknown set exits 2, selector picks
+    `smoke ui` / `smoke world` / `smoke all` on representative diffs.
+  - **Lesson:** the first membership check I wrote compared a JSON key that
+    does not exist and reported "0 drift" -- a vacuous green. Re-read the
+    artifact (`main.mjs`'s `tests: []`) and the real drift (40 tests) appeared.
+
 ## 2026-12-02j -- a freed body is not a target (issue #209)
 
   - **The symptom was 2 SCRIPT ERRORs per `test_globe_input_parity` run, inside a suite that exits 0.** `TargetingManager` kept an id after its body was freed without a despawn event, so `get_entity_by_id` handed the freed instance back and `A11yService._append_targetables` ran `node == player` / `node is Node3D` / `node.entity_type` on it. In 4.7.2 an `is` test on a freed instance RAISES instead of answering false, so every listing pass re-raised.

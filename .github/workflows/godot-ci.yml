@@ -29,6 +29,10 @@ jobs:
       GODOT_VERSION: '4.7.2'
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The selector diffs against the merge-base with staging, which
+          # needs the history a shallow clone does not carry.
+          fetch-depth: 0
       - name: Install runtime libs
         run: |
           sudo apt-get update
@@ -42,5 +46,30 @@ jobs:
           echo "/tmp/godot" >> "$GITHUB_PATH"
       - name: Warm the class cache
         run: godot --headless --path game --import
-      - name: Run the default regression set
-        run: sh ./scripts/godot_test_runner.sh
+      - name: Choose the sets this change needs
+        id: sets
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            # A push to staging IS the integration gate: every set.
+            echo "sets=all" >> "$GITHUB_OUTPUT"
+            echo "[ci] push to staging -> all sets"
+            exit 0
+          fi
+          git fetch --no-tags origin staging >/dev/null 2>&1 || true
+          base="$(git merge-base HEAD origin/staging 2>/dev/null || true)"
+          if [ -z "$base" ]; then
+            # Never guess narrow when the diff cannot be computed.
+            echo "sets=all" >> "$GITHUB_OUTPUT"
+            echo "[ci] no merge-base with staging -> all sets"
+            exit 0
+          fi
+          sel="$(sh ./scripts/test_select.sh --base "$base" --explain)"
+          [ -z "$sel" ] && sel="all"
+          echo "sets=$sel" >> "$GITHUB_OUTPUT"
+          echo "[ci] selected: $sel"
+      - name: Run the selected regression sets
+        run: |
+          args=""
+          for s in ${{ steps.sets.outputs.sets }}; do args="$args --set $s"; done
+          echo "[ci] godot_test_runner.sh$args"
+          sh ./scripts/godot_test_runner.sh $args

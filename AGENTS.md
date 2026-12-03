@@ -32,9 +32,11 @@ Six facts from that log that still shape every round:
   `.godot` class cache -- run `godot --headless --path game --import` once
   BEFORE trusting a test result, or every `class_name` looks undeclared and
   a suite can exit 0 while compiling half the project.
-- **One test runner:** `scripts/godot_test_runner.sh` (`-j N`, `--all`,
-  `--resume`). Timing-sensitive movement/terrain probes are pinned to a
-  serial phase ahead of the parallel swarm.
+- **One test runner:** `scripts/godot_test_runner.sh` (`-j N`, `--set NAME`,
+  `--all`, `--resume`). Bare = `smoke` (<=90 s). The sets are data in
+  `scripts/testsets.conf`; `scripts/test_select.sh` picks them from a diff.
+  Timing-sensitive movement/terrain probes are pinned to a serial phase
+  ahead of the parallel swarm.
 - **A pinned tool is a claim, so test the claim.** `TRESRIDGE_VERSION` pins the
   linter, but a pin can point at a build that passes everything: the lane
   looked green while the pin reported "0 edges inferred, exit 0" over a root it
@@ -376,7 +378,7 @@ repo. If you only read one section of this file, read these:
    add more.
 4. **[There is ONE test runner](#testing)** — `scripts/godot_test_runner.sh`
    (parallel built in, `-j N`/JOBS default 4). It is LIVE and already
-   parallel; run it freely. Do NOT write or repeat a "do not run the
+   parallel; run it freely, and let `scripts/test_select.sh` pick the sets. Do NOT write or repeat a "do not run the
    runners" note — that stale instruction has been purged many times and
    keeps creeping back from copied briefs. Never reintroduce it.
 
@@ -1316,22 +1318,41 @@ godot --headless --path . --script res://tests/test_login_flow.gd
 godot --headless --path . --script res://tests/test_auto_response_signals.gd
 ```
 
-Or run the committed regression set (default: data-naming lint,
-movement profiles, anticheat limits, blacksmith + wolf 3D probes;
-`--all` = every `test_*.gd`). This is the ONE parallel runner -- boots
-overlap `-j N`/`JOBS` at a time (default 4, capped at 2x cores and a RAM
-budget), with timing-sensitive movement/terrain probes run ALONE (JOBS=1)
-first so CPU contention cannot fake a result:
+Or run a named SET. The sets are DATA in
+[`scripts/testsets.conf`](./scripts/testsets.conf) -- not a list in the
+runner, and not one giant default block. `smoke` is the <=90 s gate
+(compile + the law lints); every other set is one area of the game. This is
+the ONE parallel runner -- boots overlap `-j N`/`JOBS` at a time (default 4,
+capped at 2x cores and a RAM budget), with timing-sensitive movement/terrain
+probes run ALONE (JOBS=1) first so CPU contention cannot fake a result:
 
 ```bash
-sh ./scripts/godot_test_runner.sh              # default set, parallel
-sh ./scripts/godot_test_runner.sh --all        # every test_*.gd
-JOBS=1 sh ./scripts/godot_test_runner.sh       # fully serial
-sh ./scripts/godot_test_runner.sh test_foo     # one named test
+sh ./scripts/godot_test_runner.sh                       # smoke (<=90 s), parallel
+sh ./scripts/godot_test_runner.sh --set world            # terrain/biomes/props
+sh ./scripts/godot_test_runner.sh --set smoke --set ui   # compose, deduped
+sh ./scripts/godot_test_runner.sh --list-sets            # what exists
+sh ./scripts/godot_test_runner.sh --set ui --dry-run     # resolve, run nothing
+sh ./scripts/godot_test_runner.sh --all                  # every test_*.gd
+sh ./scripts/godot_test_runner.sh test_foo               # one named test
 ```
 
-**Locally, run the suites you touched -- the PR runs the full set.** A full
-`DEFAULT_SET` pass is 10-13 minutes of four concurrent Godot boots plus the
+**Pick the set from the diff, not from habit.** `scripts/test_select.sh`
+maps changed paths to the sets that can see them (`smoke` always included),
+and `godot-ci.yml` uses it: a PR runs smoke + its area, a push to `staging`
+runs `all`. An unclassified path under `game/` selects `all` on purpose --
+guessing narrow on code nobody filed is how a regression ships untested.
+
+```bash
+scripts/test_select.sh                    # sets for this branch vs origin/staging
+scripts/test_select.sh --explain          # say why each set was picked
+```
+
+**Adding a test means filing it in a set.** A test in no set never runs in
+CI. Then `node scripts/gen_fleet_packs.mjs` (idempotent) so the fleet packs
+stay derived from the same file.
+
+**Locally, run the suites you touched -- the PR runs smoke + that area.** A
+full `--set all` pass is 10-13 minutes of four concurrent Godot boots plus the
 playthrough driver, which is the heaviest thing this sandbox does; the owner's
 standing instruction (2026-12-02) is to leave the full run to `godot-ci.yml`
 and keep the local loop on the touched suites plus any gate the change could
@@ -1894,8 +1915,7 @@ engine binary is provisioned by `scripts/setup-dev.sh`, not by LFS.
   `test_quest_explore_bridge`, `test_quest_swim_bridge`,
   `test_quest_glide_bridge` existed and passed for months but were NOT in
   the runner's DEFAULT_SET, so CI never ran them. When you add a test,
-  register it in `scripts/godot_test_runner.sh` DEFAULT_SET or it is dead
-  weight.
+  file it under a set in `scripts/testsets.conf` or it is dead weight.
 - **CI gates staging (updated 2026-11-14).** `godot-ci.yml` runs the
   `DEFAULT_SET` on PRs to `staging`/`main` and on staging pushes;
   `docs-ci.yml` checks relative Markdown links; `web-ci.yml` now includes
