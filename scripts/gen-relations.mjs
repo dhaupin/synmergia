@@ -19,8 +19,9 @@ const DATA = join(REPO, 'game', 'data');
 const OUT = join(DATA, 'relations.json');
 // Invoke the sibling's PUBLIC CLI, never its internals - the interop law is
 // "no host imports a sibling to check a sibling; it invokes the sibling's CLI".
-// The standard is not on npm yet, so there is no bare name to fall back on:
-// an unset TRESRIDGE is a named refusal here, not a module-resolution stack.
+// The standard is public on npm (`tresridge@1.2.0`, the version CI pins), but
+// the path still comes from the environment rather than a package name: an
+// unset TRESRIDGE is a named refusal here, not a module-resolution stack.
 const CLI = process.env.TRESRIDGE;
 if (!CLI) {
   console.error('gen-relations: TRESRIDGE is unset - point it at the standard\'s CLI.');
@@ -105,13 +106,6 @@ const RETARGET = {
 // The acknowledged breaks. A baseline names the code, the record, a non-empty
 // reason, and an expiry - there is no `--ignore` (SPEC section 9).
 const BASELINES = [
-  {
-    code: 'dangling-ref',
-    record: 'loot_tables/*.tres',
-    field: 'currency_drops.currency_id',
-    reason: 'RULED: the loader accepts both spellings by design (loot_table.gd normalizes currency_gold->gold for the result key), so bare "gold" is a runtime alias, not a typo. The edge targets `currencies` so real ids resolve; the alias is baselined until the data is normalized to the record id.',
-    expires: '2027-01-31',
-  },
   {
     code: 'dangling-ref',
     record: 'loot_tables/loot_skill_books.tres',
