@@ -18,6 +18,34 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03g -- L4: a token that IS a principal
+
+L4 is "a door behind a reverse proxy, a per-principal token, a reconnect after
+the brain drops" (A5). The door half:
+
+- **The hole.** One `SYN_AGENT_TOKEN` for everybody, and the principal was
+  whatever the body claimed -- so any token holder could act as any seat. Worse,
+  `/coord {op:"approve"}` takes `by` from the body and the coordinator's
+  self-approval check only fires when `by` is non-empty, so a brain could
+  approve its own parked work by sending `by: "operator"` or omitting it.
+- **`SYN_AGENT_TOKENS`** (JSON `{"<token>":"<principal>"}`): the token is the
+  identity. A body that claims another seat is `403` and the reason names both;
+  a bound token registers only its own handle and signs `approve`/`reject` as
+  itself. `SYN_AGENT_TOKEN` stays the trusted-peer mode (one brain, private
+  net), documented side by side.
+- **`_has_token()`** now counts the map, so a non-loopback bind is allowed when
+  only the map is set (it was refused before -- the map could not be used
+  remotely at all).
+- **The proxy.** Nothing in the door assumes a direct client: one request per
+  connection, no session state. A stand-in relay (127.0.0.1:3790 -> 3789)
+  carried the token untouched: tokenless 401, `tok-alpha` 200 (the driver
+  named alpha), `?principal=beta` 403. Three aborted requests, then
+  `/events?since=0` 200 -- a dropped brain costs the door nothing.
+
+Receipts: `test_agent_coordinator` **65/0** (was 50). NOT CHECKED: vant's relay
+and the client reconnect loop (the other half of L4); TLS itself (the proxy is
+plain TCP in the receipt, TLS is the operator's terminator).
+
 ## 2026-12-03f -- three climate bands that could never be reached
 
 Audit of the biome/terrain layer (the "flora and biomes are half built" thread).
