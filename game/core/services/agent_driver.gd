@@ -39,7 +39,7 @@ const DEFAULT_WAIT_MS := 8000
 ## unknown key must not sit out the timeout waiting for something this door
 ## never looked at. ONE list: the advertisement and the evaluator read it.
 const SUPPORTED_PREDICATES := [
-	"in_world", "player_dead", "hp_below", "action_present", "action_absent", "target", "event",
+	"in_world", "world_ready", "player_dead", "hp_below", "action_present", "action_absent", "target", "event",
 	# The gamestruct core keys this door evaluates over the rows it already
 	# serves (N34). `role_present` is NOT here: the door publishes `kind`, and
 	# mapping it to an ARIA role is the adapter's job, not the world's.
@@ -47,7 +47,12 @@ const SUPPORTED_PREDICATES := [
 ]
 
 var _enabled: bool = false
-var _frames: int = 0
+var _frames: int = 0          # the render clock (see freshness, pacing)
+# The RING clock -- the cursor a client stores. It must be strictly
+# increasing PER EVENT: `events(since)` is exclusive, so two events sharing
+# one render frame would make the second invisible to a reader that held
+# that frame as its cursor (a turn's own act events, most of all).
+var _ring_frame: int = 0
 var _shot_seq: int = 0
 
 # The event ring: {t, frame, event, data}. Plain types only (JSON-safe).
@@ -56,6 +61,7 @@ var _ring: Array = []
 # Thread-safe command queue (door thread -> main thread).
 var _mutex := Mutex.new()
 var _queue: Array = []          # [{id, verb, args}]
+var _dropped: Dictionary = {}  # ids the transport abandoned; their late answer is discarded
 var _responses: Dictionary = {}  # id -> response Dictionary
 var _next_id: int = 1
 
@@ -157,7 +163,8 @@ func record_event(event: String, data: Dictionary) -> void:
 	_record(event, data)
 
 func _record(event: String, data: Dictionary) -> void:
-	_ring.append({"t": Time.get_ticks_msec(), "frame": _frames, "event": event, "data": data})
+	_ring_frame = maxi(_ring_frame + 1, _frames)
+	_ring.append({"t": Time.get_ticks_msec(), "frame": _ring_frame, "event": event, "data": data})
 	if _ring.size() > RING_MAX:
 		_ring = _ring.slice(_ring.size() - RING_MAX)
 
@@ -206,7 +213,7 @@ func events(since_frame: int = -1) -> Array:
 ## ARRAY while the door published the object, and DoorClient.events() then read
 ## `res.frame` off an array and never advanced its cursor.
 func events_reply(since_frame: int = -1) -> Dictionary:
-	return {"ok": true, "frame": _frames, "events": events(since_frame)}
+	return {"ok": true, "frame": _ring_frame, "events": events(since_frame)}
 
 # -- observe() -------------------------------------------------------------
 
@@ -236,10 +243,15 @@ func observe(principal: String = "") -> Dictionary:
 			actionable += 1
 	var out: Dictionary = {
 		"ok": true,
-		"frame": _frames,
+		"frame": _ring_frame,
 		"enabled": _enabled,
 		"scene": scene,
 		"in_world": player != null,
+		# The world's own verdict, not a guess made at the door: a scene that
+		# streams its content marks `boot_waves_pending` until the last wave
+		# attaches, so an agent waits on `world_ready` instead of acting into a
+		# half-built world and reading "gone or disabled".
+		"ready": _world_ready(),
 		"principal": principal,
 		"player": _player_block(player),
 		"target": _target_block(),
@@ -258,6 +270,15 @@ func observe(principal: String = "") -> Dictionary:
 		"predicates": SUPPORTED_PREDICATES.duplicate(),
 	}
 	return out
+
+## Ready = the current scene is not still building its content waves. A scene
+## with no such notion (a menu, a test fixture) is ready the moment it is up.
+func _world_ready() -> bool:
+	var tree := get_tree()
+	if tree == null or tree.current_scene == null:
+		return false
+	return not tree.current_scene.has_meta("boot_waves_pending")
+
 
 func _local_player() -> Node:
 	var pm := get_node_or_null("/root/PlayerManager")
@@ -378,6 +399,10 @@ func _actions(principal: String = "") -> Array:
 			# reads this instead of guessing from `kind`.
 			"verbs": e.get("verbs", ["activate"]),
 		}
+		# A signpost beyond the reach is listed (it is how a blind lane finds its
+		# way) and `disabled` already says it cannot be acted on; this says why.
+		if e.has("beyond_reach"):
+			row["beyond_reach"] = bool(e["beyond_reach"])
 		# Settable controls carry their current value (so an agent can confirm a
 		# set_value landed); secret fields report only whether they are filled.
 		if e.has("value"):
@@ -562,9 +587,12 @@ func _act_handle(action_id: String, verb: String, value, body: Node = null) -> D
 		if not a11y.set_control_value(String(snap[idx].get("path", "")), value):
 			return {"ok": false, "reason": "no settable value on '%s'" % action_id}
 		return {"ok": true, "reason": "", "handle": action_id, "verb": "set_value"}
-	if not a11y.has_method("activate"):
+	if not a11y.has_method("activate_by_id"):
 		return {"ok": false, "reason": "a11y service missing"}
-	if not a11y.activate(idx, body):
+	# By ID, never by the index above: that index came from THIS snapshot and
+	# activate() takes its own. Between the two, world entities stream in and
+	# out, and the same position can be a different row.
+	if not a11y.activate_by_id(action_id, body):
 		return {"ok": false, "reason": "no actionable '%s' (gone or disabled)" % action_id}
 	return {"ok": true, "reason": "", "handle": action_id}
 
@@ -628,6 +656,10 @@ func _act_verb(verb: String, args: Dictionary, principal: String = "") -> Dictio
 			return _verb_interact(player)
 		"see":
 			return _verb_see(args)
+	if args.has("verb"):
+		# The caller sent the HANDLE shape with a bare-verb id; `verb` only names
+		# the verb OF A HANDLE. Say so instead of calling the id an unknown verb.
+		return {"ok": false, "reason": "unknown verb '%s' -- the verb IS the id ('{\"id\": \"move\", \"value\": {...}}'); a 'verb' arg only names the verb of a handle ('{\"id\": \"world:entity_1\", \"verb\": \"activate\"}')" % verb}
 	return {"ok": false, "reason": "unknown verb '%s'" % verb}
 
 ## Movement rides the REAL action map: action_press/release are exactly what a
@@ -794,6 +826,10 @@ func _verb_see(args: Dictionary) -> Dictionary:
 		# PERCEPTION TREE, the same handles act() takes, and label it, so an agent
 		# can never mistake a structure report for a photograph.
 		return _see_structure("no renderer on this surface (headless/dummy display)")
+	# The in-page (wasm) caller cannot fetch a virtual file back, so it asks
+	# for the bytes: the PNG rides in the descriptor instead of on disk.
+	if bool(args.get("inline", false)):
+		return _see_inline(img)
 	var label: String = String(args.get("label", "")).strip_edges()
 	if label == "":
 		label = "see"
@@ -818,7 +854,7 @@ func _verb_see(args: Dictionary) -> Dictionary:
 		"bytes": size,
 		"width": img.get_width(),
 		"height": img.get_height(),
-		"frame": _frames,
+		"frame": _ring_frame,
 		"in_world": in_world(),
 		"note": "read this PNG with your own vision (eyestruct spot / any viewer)",
 	}
@@ -827,6 +863,34 @@ func _verb_see(args: Dictionary) -> Dictionary:
 	# silent side effect.
 	_record("see", {"path": abs_path, "bytes": size, "width": img.get_width(), "height": img.get_height()})
 	return view
+
+## The in-page answer: the PNG rides IN the descriptor as base64, because an
+## exported build's res:// is read-only and the page cannot fetch a virtual file
+## back. Downscaled to <=640 wide so the payload stays a few hundred KB.
+func _see_inline(img: Image) -> Dictionary:
+	var small: Image = img
+	if img.get_width() > 640:
+		small = img.duplicate()
+		small.resize(640, int(round(float(img.get_height()) * 640.0 / float(img.get_width()))), Image.INTERPOLATE_BILINEAR)
+	var buf: PackedByteArray = small.save_png_to_buffer()
+	if buf.size() < 1024:
+		return {"ok": false, "reason": "capture too skeletal (%d bytes) - blank frame" % buf.size()}
+	var view: Dictionary = {
+		"ok": true,
+		"mode": "image",
+		"inline": true,
+		"bytes": buf.size(),
+		"width": small.get_width(),
+		"height": small.get_height(),
+		"frame": _ring_frame,
+		"in_world": in_world(),
+		"base64": Marshalls.raw_to_base64(buf),
+		"note": "decode base64 to a PNG (data:image/png;base64,...)",
+	}
+	# N24: seeing is an EVENT, inline captures included.
+	_record("see", {"mode": "inline", "bytes": buf.size(), "width": small.get_width(), "height": small.get_height()})
+	return view
+
 
 ## The blind surface's answer. `see` means "what can I perceive right now":
 ## without a renderer the honest answer is the tree, not a fake image. Both
@@ -861,7 +925,7 @@ func _see_structure(reason: String) -> Dictionary:
 		"mode": "structure",
 		"render": "none",
 		"reason": reason,
-		"frame": _frames,
+		"frame": _ring_frame,
 		"in_world": in_world(),
 		"world": world.slice(0, cap),
 		"ui": ui.slice(0, cap),
@@ -1000,7 +1064,7 @@ func wait_for(predicate: Dictionary, timeout_ms: int = DEFAULT_WAIT_MS, principa
 	var refusal: Dictionary = _refuse_unknown(predicate)
 	if not refusal.is_empty():
 		return refusal
-	var since: int = _frames
+	var since: int = _ring_frame
 	var deadline: int = Time.get_ticks_msec() + timeout_ms
 	var tree := get_tree()
 	if tree == null:
@@ -1020,6 +1084,9 @@ func _predicate_met(predicate: Dictionary, since_frame: int, principal: String =
 		match String(key):
 			"in_world":
 				if (player != null) != bool(want):
+					return false
+			"world_ready":
+				if _world_ready() != bool(want):
 					return false
 			"player_dead":
 				var dead: bool = false
@@ -1155,6 +1222,16 @@ func submit(verb: String, args: Dictionary) -> int:
 	_mutex.unlock()
 	return id
 
+## Abandon a request the transport stopped waiting for. The driver keeps
+## working it (a wait still resolves on its own frame), but its answer has
+## nowhere to go: drop the id so a late reply cannot sit in _responses.
+func drop(id: int) -> void:
+	_mutex.lock()
+	_responses.erase(id)
+	_dropped[id] = true
+	_mutex.unlock()
+
+
 ## Poll for a response (transport thread). Empty dict = not ready yet.
 func poll(id: int) -> Dictionary:
 	_mutex.lock()
@@ -1166,7 +1243,10 @@ func poll(id: int) -> Dictionary:
 
 func _respond(id: int, resp: Dictionary) -> void:
 	_mutex.lock()
-	_responses[id] = resp
+	if _dropped.has(id):
+		_dropped.erase(id)
+	else:
+		_responses[id] = resp
 	_mutex.unlock()
 
 func _process(_delta: float) -> void:
@@ -1202,11 +1282,11 @@ func _drain_queue() -> void:
 						"id": int(req["id"]),
 						"pred": args.get("predicate", {}),
 						"deadline": Time.get_ticks_msec() + int(args.get("timeout_ms", DEFAULT_WAIT_MS)),
-						"since": _frames,
+						"since": _ring_frame,
 						"principal": String(args.get("principal", "")),
 					})
 			"ping":
-				_respond(int(req["id"]), {"ok": true, "frame": _frames, "in_world": in_world()})
+				_respond(int(req["id"]), {"ok": true, "frame": _ring_frame, "in_world": in_world()})
 			"see":
 				_respond(int(req["id"]), _verb_see(args))
 			"coord":

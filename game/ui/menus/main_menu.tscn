@@ -62,7 +62,7 @@ layout_mode = 2
 focus_mode = 2
 text = "Start"
 accessibility_name = "Start playing"
-accessibility_description = "Press Enter or click to log in, register, or play as a guest"
+accessibility_description = "Press Enter or click to log in or create an account"
 
 [node name="QuitButton" type="Button" parent="MenuButtons"]
 layout_mode = 2

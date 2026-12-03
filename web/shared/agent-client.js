@@ -132,10 +132,26 @@
                                 return matches(snap, predicate, base === null ? undefined : base);
                         }, timeoutMs || 8000);
                 }
-                // A viewport capture writes a PNG into the wasm virtual
-                // filesystem, which the page cannot fetch back; the door serves
-                // this verb, the page does not. Refuse by name, never silently.
-                async see() { return { ok: false, reason: 'the in-page surface has no eyes (use the door)' }; }
+                // The eyes are a HOST capture, not one of the four primitives
+                // the embedded facade carries, so call the hook directly. The
+                // descriptor's `base64` is a real PNG (a virtual file could not
+                // be fetched back, so the host inlines the bytes).
+                async see(opts) {
+                        var hooks = global.SynmergiaAgent;
+                        if (!hooks || typeof hooks.see !== 'function') {
+                                return { ok: false, reason: 'the host carries no see hook' };
+                        }
+                        var raw = hooks.see(opts || {});
+                        // The host publishes JSON TEXT on the side channel (the
+                        // wasm boundary never hands back an object), so decode it
+                        // -- and never let malformed text read as a success.
+                        if (raw && typeof raw === 'object') return raw;
+                        try {
+                                return JSON.parse(raw);
+                        } catch (e) {
+                                return { ok: false, reason: 'the see hook published no decodable result' };
+                        }
+                }
                 // Multi-agent lives on the door, not in-page; report honestly.
                 async coord() { return { ok: false, reason: 'coordinator needs the door (remote)' }; }
         }

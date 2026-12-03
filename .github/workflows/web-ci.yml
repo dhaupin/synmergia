@@ -373,7 +373,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: agent-wire-see
-          path: /tmp/syn_wire_see.png
+          path: |
+            /tmp/syn_wire_see.png
+            /tmp/syn_wire_see_inline.png
           retention-days: 7
           if-no-files-found: warn
 

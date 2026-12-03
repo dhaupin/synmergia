@@ -18,8 +18,8 @@ gamestruct defines four primitives and one optional fifth:
 | `observe()` | The current state for this seat |
 | `act(handle, verb?, value?)` | Do one thing by stable handle |
 | `wait_for(predicate, timeoutMs)` | Resolve when a condition holds, or time out honestly. `observe().predicates` names the keys this door evaluates; an unknown key is refused by name (HTTP 400), never waited out |
-| `events(sinceFrame)` | What changed since a cursor |
-| `see(opts?)` | Optional: capture a frame and return a path or URL, never pixels. Without a renderer the door answers a labeled perception tree (`mode: "structure"`) |
+| `events(sinceFrame)` | What changed since a cursor. The cursor is the ring's own sequence, strictly increasing per event, so a turn's own act events always land past the cursor its `observe` returned |
+| `see(opts?)` | Optional: capture a frame and return a path or URL, never pixels. Without a renderer the door answers a labeled perception tree (`mode: "structure"`); in-page (wasm) the descriptor carries the PNG itself as `base64` |
 
 Synmergia adds one multi-agent extension: `/coord`. The protocol layer is not reimplemented in the game; gamestruct owns the MCP projection.
 
@@ -192,6 +192,40 @@ Then read the event cursor:
 curl -s 'http://127.0.0.1:3789/events?since=-1'
 ```
 
+### Wait for the world to be dressed
+
+A world that streams its content says so. `observe` carries `ready`, and
+`world_ready` is a predicate, so an agent can wait for the last wave instead of
+acting into a half-built world:
+
+```bash
+curl -s -X POST http://127.0.0.1:3789/wait_for \
+  -H 'content-type: application/json' \
+  -d '{"predicate":{"world_ready":true},"timeoutMs":30000}'
+```
+
+`/wait_for` honours the `timeoutMs` you send. If the transport itself gives up
+it answers 504 with `reason: "door gave up waiting for 'wait_for' after N ms"`
+-- the driver is still alive, the door stopped waiting. A predicate the door
+does not evaluate is refused by name (400) instead of being waited out.
+
+### The tree never publishes a verb it cannot land
+
+A body beyond your reach is still listed -- that is how a blind lane finds its
+way -- but it is published `disabled: true` with `beyond_reach: true` and a
+detail that says so ("41m away, beyond reach"). Walking closer clears both.
+`act` on a `disabled` handle is an honest refusal, never a silent no-op.
+
+`act` takes one of two shapes, and says which one it wanted when you mix them:
+
+```bash
+# A handle: the id names the thing, the verb names the action.
+{"id": "world:entity_24", "verb": "activate"}
+
+# A bare verb: the verb IS the id; extra arguments ride in "value".
+{"id": "move", "value": {"forward": 1.0}}
+```
+
 ## In the browser
 
 The web build installs `window.SynmergiaAgent` with synchronous `observe`, `act`, and `events` hooks. `web/shared/agent-client.js` wraps both transports behind one companion:
@@ -207,7 +241,7 @@ if (talk) await syn.act(talk.id);
 
 The in-page transport rides gamestruct's **embedded binding** (SPEC N27), and the wasm boundary is why. A `JavaScriptBridge.create_callback` return value never crosses back to JS, and a structured argument arrives as an opaque handle -- so the host publishes each hook's JSON text on `window.__synAgentResult` and the client reads it back in the same turn. `scripts/build_embedded_bundle.mjs` derives `web/shared/gamestruct-embedded.js` from the installed package (never hand-edit it; `npm run check:embedded` fails on drift), and `agent-client.js` builds the facade over it. Every failure mode -- a hook that is not installed, one that throws, an empty publish, malformed JSON -- comes back as an honest `{ ok: false, reason }` rather than a throw.
 
-One act body, two distances: both the in-page hook and the HTTP door fold `{id, verb, value}` through `AgentDriver.fold_act_body`, so a `set_value` from the page is a value write and not an activate. `see` is the one verb the page does not serve: a viewport capture writes a PNG into the wasm virtual filesystem, which the page cannot fetch back. In-page `see()` refuses by name (`the in-page surface has no eyes`) while the door serves it, so a companion can tell the two apart instead of getting a silent no-op.
+One act body, two distances: both the in-page hook and the HTTP door fold `{id, verb, value}` through `AgentDriver.fold_act_body`, so a `set_value` from the page is a value write and not an activate. `see` answers in both places: the door writes a PNG and returns its path, while the page asks for the bytes (`inline`) because an exported build's `res://` is read-only and the page cannot fetch a virtual file back. Both carry the same descriptor shape (`mode`, `width`, `height`, `bytes`, `frame`); the in-page one adds `base64`, so a companion on the same page needs no door to look at the world.
 
 ## MCP is a projection, not a route
 

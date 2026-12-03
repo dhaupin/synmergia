@@ -43,9 +43,11 @@ func _initialize() -> void:
 	if skel == null:
 		push_error("FAIL: no Skeleton3D in scene")
 		ok = false
-	# Play idle via the same path NPCEntity._play_model_idle() uses.
+	# Play idle the way NPCEntity._play_model_idle() does. No root_node
+	# override here: the mount normalizes it relative to the imported root,
+	# and an absolute one is the bug test_npc_anim_roots guards.
 	if ok and ap != null:
-		ap.root_node = ap.get_parent().get_path()
+		inst._normalize_anim_roots(ap.get_parent())
 		ap.play("idle")
 		await process_frame
 		await process_frame

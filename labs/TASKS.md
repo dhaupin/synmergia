@@ -18,6 +18,56 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03k -- the cursor is a clock, the eyes are in-page, the model keeps its root
+
+Three seams the vant/gamestruct composition depends on, each with a gate.
+
+- **The ring shared a clock with the renderer.** `_record` stamped events with
+  `_frames` (the render clock) and `events(since)` is EXCLUSIVE, so two events
+  in one render frame shared a cursor value -- and a brain that stored
+  `observe().frame` as its cursor then acted would never see its own act's
+  events. A turn is observe -> act -> drain, so that is the turn's whole
+  payload. The ring now has its own clock (`_ring_frame`, strictly increasing
+  per event, never behind the renderer); `observe`, `events_reply`, `ping`,
+  `wait_for`'s baseline and the `see` descriptors all report the ring cursor.
+  Gate: `test_agent_driver` leg 10 parks a gated act, has a human sign it, and
+  reads the pair back from the cursor it held BEFORE the park -- then proves
+  the advanced cursor re-delivers nothing and the old cursor still replays.
+- **The page had no eyes.** `see` was door-only: a viewport capture writes a
+  PNG into the wasm virtual filesystem, which the page cannot fetch back, so
+  the in-page client refused by name. `see` now takes `inline`, and the
+  descriptor carries the PNG as `base64` (downscaled to <=640 wide). The web
+  bridge installs `window.__synAgentSee`, the JS facade exposes `see(opts)`,
+  and `agent-client.js` hands back the host descriptor instead of a refusal.
+  Verified on a real renderer: 640x360, PNG magic `89504e47`, 2.4 kB.
+  Gate: `test_agent_web_hooks` pins the hook, the facade and the inline ask;
+  `probe_agent_wire.js` STEP9b asserts the signature and keeps the frame.
+- **The blacksmith's idle played against a dead path.** `_play_model_idle()`
+  repointed `AnimationPlayer.root_node` with `get_path()` -- ABSOLUTE -- and
+  the village is moved under `WorldRoot/StarterVillage` after the NPC spawns,
+  so the boot logged `invalid root_node path` and the clip resolved to nothing.
+  The root is now relative to the imported model root, normalized BEFORE the
+  player enters the tree (`_normalize_anim_roots`), and the boot warning is
+  gone. Gate: `test_npc_anim_roots` mounts the blacksmith, re-parents it, and
+  proves the root still resolves and the clip still drives `arm_r` (fails 3/14
+  against the old line).
+
+### the wasm boundary returns text, never an object
+
+The first CI run of the new in-page `see` leg failed while the feature worked:
+the host publishes JSON *text* on `window.__synAgentResult` and the facade hands
+that string back, so the client's `see()` was passing a string to a caller that
+asked `eyes.ok` -- `false`, with no reason, while STEP9 in the same run showed a
+real 53 kB PNG (`mode:"image"`, 640x360). Fixed by decoding in the client
+(malformed text is an honest refusal), and the node test's host now returns the
+string the real facade returns -- a host that returned an object hid the bug.
+
+CI on `7575045c` proves the page has eyes with no door:
+`STEP9b in-page see: {"ok":true,"mode":"image","width":640,"height":317,"bytes":52905,"png":true,"pass":true}`.
+
+Pins: `test_agent_driver` 39 s PASS (leg 10), `test_agent_web_hooks` PASS,
+`test_npc_anim_roots` 14/14, `probe_blacksmith_scene` PASS, agent+smoke sets
+12/12, ten named door/a11y/model tests 10/10, `test:web-agent` 17/17.
 ## 2026-12-03j -- the world becomes visible: sky, haze, relief, and the bill
 
 The brief: "the world is primitive, but the math is rich -- make it visible,
@@ -185,6 +235,68 @@ Receipts: `test_agent_coordinator` **65/0** (was 50). NOT CHECKED: vant's relay
 hop (`web/relay` is an HMAC chain-hop, not a door proxy -- its L4 role is
 vant's to decide); TLS itself (the receipt proxy is plain TCP, TLS is the
 operator's terminator).
+
+## 2026-12-03i -- the door tells the truth: reach, readiness, time
+
+Driving the live world through the door found four places where the answer was
+not the world's answer. All four are fixed, each with a leg.
+
+- **A body beyond the reach was advertised as actionable.** `observe` listed
+  "51m away, beyond reach" with `disabled: false` and `verbs: ["activate"]`;
+  `act` then refused with "gone or disabled". A door must never imply a verb it
+  cannot land. The three world builders in `a11y_service.gd` now publish
+  `disabled: beyond`, and the door's rows carry `beyond_reach` so a client can
+  say WHY. Walking closer clears both (asserted in `test_a11y_service`).
+- **Activation went through an INDEX from a stale snapshot.** `_act_handle`
+  found the handle's index in its own snapshot, then `A11yService.activate()`
+  took a SECOND snapshot and indexed into it. World entities stream in and out
+  between the two, so the same position could be a different row -- the
+  "no actionable 'world:entity_24'" the live probe hit. The driver now calls
+  `activate_by_id`, and both a11y entry points resolve the entry from the
+  snapshot they are acting on (`_activate_entry`).
+- **Readiness was a guess made by the agent.** `observe` now carries `ready`,
+  and `world_ready` joined the predicate vocabulary, so an agent waits for the
+  last boot wave instead of acting into a half-built world. The world owns the
+  verdict: `globe_world` sets `boot_waves_pending` before the waves and removes
+  it with the `boot_waves_done_ms` stamp.
+- **The door capped every wait at 30 s and blamed the driver.** A client asking
+  for 45 s got `504 "driver timeout"` at 30 s -- and the driver's real answer
+  then sat in `_responses` forever. `/wait_for` now passes the client's
+  `timeoutMs` through (`+5 s` margin), a transport that gives up says
+  `"door gave up waiting for 'wait_for' after N ms"` (504), and `AgentDriver.drop`
+  discards the abandoned id's late answer.
+- **`act` said "unknown verb 'trade'" for the wrong reason.** `{"id":"trade",
+  "verb":"trade"}` is the HANDLE shape with a bare-verb id; the refusal now
+  names the shape (`the verb IS the id`), which is what a client needs to fix.
+- **The debug overlay was part of the surface.** Its rows (`Mouse: (0, 0)`,
+  a stale `State: LOADING`) sat in the middle of a player's tree. Both walks
+  skip the `DebugOverlay` CanvasLayer, beside the existing `BootLoadingLayer`
+  skip.
+- **The main menu promised guest play.** The Start button's description said
+  "log in, register, or play as a guest"; there is no guest path. It now says
+  what the button does.
+- **Gates:** `test_a11y_service` (reach disabled, cleared when near),
+  `test_agent_driver` (readiness + vocabulary, `world_ready` resolves, every
+  out-of-reach row disabled, shape refusal, the transport's own deadline, an
+  abandoned request's answer dropped). Smoke set + the a11y/agent/door/wire
+  suites green; `test_parse_check` green.
+- **Live receipts** (headless globe, door on 3791): `ready: true` and
+  `world_ready` resolved in 0.0 s; a 40 s never-true wait answered `408 timeout`
+  at 40.0 s (was 504 at 30 s); no `[ DEBUG ]` rows; `act` on the nearest guard
+  `ok: true`.
+- **A false alarm, corrected:** the first boot looked like a fall
+  (`y = 488.81` then `y = -1.0`). It is the S8 floating origin re-anchoring the
+  surface pad under the player, and `y = -1.001` is the capsule at rest on that
+  pad -- sampled four times over 9 s, `on_ground: true` every time, no drift.
+  The debug overlay's `State: LOADING` is the same kind of artifact: a direct
+  boot bypasses the menu, so the state machine never leaves LOADING. Neither is
+  a defect.
+- **Open, not fixed here:** the blacksmith's imported `AnimationPlayer` has a
+  stale `root_node` (`/root/GlobeWorld/BlacksmithVillage/...`; the village now
+  lives under `WorldRoot/StarterVillage`), so its animations never build (an
+  import root-node setting, not a code path); the profanity word-list asset is
+  absent (the service warns honestly and filters nothing);
+  `MultiIsoService.local_server_url` defaults to `localhost:8090` by design.
 
 ## 2026-12-03h -- the rock field: a density layer, and the three defects it found
 
