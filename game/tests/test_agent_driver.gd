@@ -68,6 +68,7 @@ func _run() -> void:
 	_leg_observe()
 	await _leg_move()
 	await _leg_wait_for()
+	await _leg_event_names()
 	_leg_refusals()
 	_leg_handle_verbs()
 	_leg_oneshot_verbs()
@@ -126,6 +127,38 @@ func _leg_wait_for() -> void:
 		_assert(bool(found.get("ok", false)), "wait_for(handle_present) resolves on a served handle (N34)")
 		var absent: Dictionary = await _driver.wait_for({"handle_absent": "ui:Definitely/Not/Here"}, 2000)
 		_assert(bool(absent.get("ok", false)), "wait_for(handle_absent) resolves on an unknown handle (N34)")
+
+
+## The ring must NAME every tapped signal. bind() appended the name after the
+## payload, so a 2-arg signal (entity_entered_zone) landed as
+## {event: "", data: {a, b, c: <name>}} and a waiter on {event} never fired.
+func _leg_event_names() -> void:
+	var hub = root.get_node_or_null("EventHub")
+	_assert(hub != null, "EventHub present for the ring leg")
+	if hub == null:
+		return
+	hub.entity_entered_zone.emit(_player, "zone_test_ring")
+	var ring: Array = _driver.events(-1)
+	var last: Dictionary = ring[ring.size() - 1]
+	_assert(String(last.get("event", "")) == "entity_entered_zone", "a 2-arg signal keeps its name in the ring")
+	var data: Dictionary = last.get("data", {})
+	_assert(String(data.get("a", "")) == String(_player.get("entity_id")), "the ring's first payload arg is the entity")
+	_assert(String(data.get("b", "")) == "zone_test_ring", "the ring's second payload arg is the zone")
+	_assert(not data.has("c"), "the signal name is not folded into the payload")
+	# A waiter only sees what is emitted AFTER it starts (the cursor is strict).
+	_defer_zone_emit(hub)
+	var hit: Dictionary = await _driver.wait_for({"event": "entity_entered_zone"}, 2000)
+	_assert(bool(hit.get("ok", false)), "wait_for({event}) resolves on a world event")
+	# The 5-arg signal that matched by accident must keep matching.
+	hub.damage_dealt.emit(_player, _player, 7, "test", false)
+	var ring2: Array = _driver.events(-1)
+	_assert(String((ring2[ring2.size() - 1] as Dictionary).get("event", "")) == "damage_dealt", "a 5-arg signal keeps its name too")
+
+
+func _defer_zone_emit(hub) -> void:
+	await process_frame
+	await process_frame
+	hub.entity_entered_zone.emit(_player, "zone_test_late")
 
 
 func _leg_refusals() -> void:

@@ -103,6 +103,50 @@ chunk, so disabling the law changed nothing in the sample; A17c is the leg
 that actually fails when the law is stubbed (`return false` -> A17c FAIL,
 proven). That is the tresridge lesson again: an invariant sample over a rare
 event proves nothing without a leg that can fail.
+## 2026-12-03h -- the ring named nothing, and a waiter could never hear a world event
+
+First session that ran the world instead of the menu: `godot --headless --path
+game res://scenes/worlds/globe_world.tscn` boots the globe with no account, so
+the door reports a live tree (guards, a gateway, the player block) and the five
+primitives can be exercised end to end.
+
+The ring was the find. `observe().events` carried 20 entries and every world
+one read `{"event": "", "data": {"a": ..., "b": ..., "c": "entity_entered_zone"}}`:
+the name sat in the payload and `event` was empty. Cause: `_tap()` did
+`hub.connect(sig, _on_hub_event.bind(sig))`, and `bind()` APPENDS, so the name
+landed in the sixth positional slot while `_on_hub_event` expected it there only
+when the signal carried exactly five args. `entity_entered_zone` (2 args) put
+the name in `data.c`; `damage_dealt` (5 args) matched by luck. Consequence:
+`wait_for({"event": "entity_entered_zone"})` -- the predicate the docs advertise
+-- could never resolve for any tapped signal under five args. The ring is half
+the contract; a brain that cannot wait on a world event polls `observe` instead.
+
+Now `_tap` connects a lambda that pins the name first (`_on_hub_event(sig, a..e)`),
+whatever the arity. `test_agent_driver` grew `_leg_event_names`: a 2-arg emit
+must keep its name, `data` must be `{a, b}` with no `c`, `wait_for({event})`
+must resolve on a later emit, and the 5-arg signal must keep working. Receipt:
+79/0 with the fix, 77/3 without it (the three new name assertions). Live: 33
+`entity_entered_zone` entries named in `/events?since=0`, payload `{a, b}`.
+`docs/access/agents.md` now lists every tapped name and its payload order.
+
+Found and NOT fixed this session (recorded for the next round):
+
+- **`/wait_for` cannot outlast 30 s.** `_call()` hardcodes a 30 s deadline, so a
+  client asking `timeoutMs: 35000` gets `504 "driver timeout"` at 30 s -- a lie
+  about who timed out -- and the driver's answer lands in `_responses` with
+  nobody left to poll it (a leak per abandoned wait).
+- **No readiness signal.** `observe` answers `in_world: true` and publishes
+  actions while the world is still streaming (`DebugOverlay` reads
+  `State: LOADING`); an act sent then answers `no actionable ... (gone or
+  disabled)` for a handle the same tree lists as enabled.
+- **`act` ignores `args.verb` for a bare-verb id.** `{"id": "player_1", "verb":
+  "move"}` answers `unknown verb 'player_1'`; the verb call shape is
+  `{"id": "move", ...}`. The refusal should name the shape, not the id.
+- **The menu's Start button promises guest play** ("log in, register, or play as
+  a guest") and `login.gd` says guest play is RETIRED.
+- `StarterKitService: No character data for player_1` on a world boot;
+  `ChatService` profanity list missing (filter disabled, fail-open);
+  `MultiIsoService` hardcodes `http://localhost:8090`.
 
 ## 2026-12-03g -- L4: a token that IS a principal
 

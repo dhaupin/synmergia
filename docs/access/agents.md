@@ -45,6 +45,30 @@ The gate is on the act, not on a queue. A gated verb sent to `/act` answers `409
 
 A decision surface reads the same gate in one call. `POST /coord { "op": "status" }` carries `parked`, a bounded list (`50`) of `{ seat, token, verb, handle, summary }`: `seat` is who must sign (the local seat's acts park under `"local"`, which never joins the roster), `handle` is the act's own target and is empty for a bare verb. `web/control.html` renders that list and sends `approve`/`reject` with the row's real token, so the surface decides the same items the wire reports. An item leaves the list the moment it is decided, approved or expired.
 
+## The event ring
+
+`GET /events?since=N` answers `{ ok, frame, events[] }`. Each entry is
+`{ t, frame, event, data }`, and `frame` is the cursor: pass the last `frame`
+back as `since` and the ring answers only what is new. Every EventHub signal
+the door taps is recorded under its own name, so `wait_for({ "event": "<name>" })`
+resolves on the real thing:
+
+| name | `data` |
+|---|---|
+| `entity_died`, `player_died`, `player_respawned`, `kill_rewarded` | `a` entity, `b` killer or source, `c` reward or metadata |
+| `damage_dealt` | `a` source, `b` target, `c` amount, `d` damage type, `e` crit |
+| `skill_executed` | `a` caster, `b` skill, `c` target ids |
+| `entity_entered_zone`, `entity_exited_zone` | `a` entity, `b` zone |
+| `entity_entered_combat`, `entity_exited_combat` | `a` entity |
+| `gold_changed` | `a` entity, `b` amount |
+| `target_action_executed` | `a` source, `b` target, `c` action, `d` ok |
+| `notification` | `{ entity_id, kind, message }` |
+| `approval_parked`, `approval` | the gate's park, and its decision |
+| `see` | the last capture's descriptor |
+
+`data` is keyed `a`..`e` in signal order, and an argument the signal did not
+carry is absent rather than `null`.
+
 ## Enable it
 
 ```bash
