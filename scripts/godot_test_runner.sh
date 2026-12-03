@@ -12,7 +12,8 @@
 #
 # The sets are DATA (scripts/testsets.conf), not a list in this file. To make
 # a test run in CI, file it under a set there. --list-sets lists them,
-# --dry-run prints what a selection resolves to without booting Godot.
+# --dry-run prints what a selection resolves to without booting Godot, and
+# --groups N prints a JSON matrix plan (round-robin, N groups) for CI.
 #
 # It runs them CONCURRENTLY when that helps and SERIALLY when that is
 # faster, so there is ONE runner to remember, not two:
@@ -29,6 +30,7 @@
 #   sh ./scripts/godot_test_runner.sh --set world --set smoke   # terrain work
 #   sh ./scripts/godot_test_runner.sh --list-sets               # what exists
 #   sh ./scripts/godot_test_runner.sh --set ui --dry-run        # resolve only
+#   sh ./scripts/godot_test_runner.sh --groups 4 --set all      # matrix plan
 #   sh ./scripts/godot_test_runner.sh test_movement_profiles   # named tests
 #   sh ./scripts/godot_test_runner.sh --all                    # every test_*.gd
 #   -j N / JOBS=N    concurrent godot boots (default 4; capped at 2x cores
@@ -53,11 +55,6 @@ fi
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 GAME_DIR="${ROOT_DIR}/game"
 JOBS=4
-
-if ! command -v godot >/dev/null 2>&1; then
-echo "[runner] godot not on PATH. Install it or add it to PATH."
-exit 1
-fi
 
 SETS_FILE="${ROOT_DIR}/scripts/testsets.conf"
 
@@ -111,6 +108,7 @@ resume_file=""
 tests_named=""
 want_sets=""
 dry_run=0
+groups_n=0
 while [ $# -gt 0 ]; do
 case "$1" in
 -j)
@@ -141,6 +139,12 @@ exit 0
 --dry-run)
 dry_run=1
 shift
+;;
+--groups)
+# Plan only: split the selection into N round-robin groups and print a JSON
+# array for a GitHub Actions matrix. Needs no Godot (the plan job has none).
+groups_n="${2:-4}"
+shift 2
 ;;
 --all)
 # Every test_*.gd, including the co-located core/frame tests.
@@ -229,11 +233,37 @@ fi
 # union of --set flags is deduped, order preserved.
 tests_named="$(printf '%s\n' ${tests_named} | awk 'NF && !seen[$0]++')"
 
+if [ "${groups_n}" -gt 0 ]; then
+n_names=$(printf '%s\n' "${tests_named}" | grep -c .)
+[ "${groups_n}" -gt "${n_names}" ] && groups_n="${n_names}"
+json="["
+g=1
+while [ "${g}" -le "${groups_n}" ]; do
+names="$(printf '%s\n' "${tests_named}" | awk -v g="${g}" -v N="${groups_n}" 'NF { if (((++i) - 1) % N == g - 1) print }')"
+if [ -n "${names}" ]; then
+args="$(printf '%s' "${names}" | tr '\n' ' ' | sed 's/ *$//')"
+json="${json}{\"name\":\"g${g}\",\"tests\":\"${args}\"},"
+fi
+g=$((g + 1))
+done
+json="${json%,}]"
+echo "${json}"
+exit 0
+fi
+
 if [ "${dry_run}" = "1" ]; then
 echo "[runner] ${want_sets:-(named)} resolves to:"
 printf '%s\n' "${tests_named}" | sed 's/^/  /'
 echo "[runner] $(printf '%s\n' "${tests_named}" | grep -c .) names, nothing run (--dry-run)"
 exit 0
+fi
+
+# ------------------------------------------------------------ godot gate
+# Every plan-only mode above (--list-sets, --dry-run, --groups) has exited,
+# so from here a real boot is coming and the engine must exist.
+if ! command -v godot >/dev/null 2>&1; then
+echo "[runner] godot not on PATH. Install it or add it to PATH."
+exit 1
 fi
 
 # ---------------------------------------------------------------- laws

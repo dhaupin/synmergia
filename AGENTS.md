@@ -1342,6 +1342,14 @@ and `godot-ci.yml` uses it: a PR runs smoke + its area, a push to `staging`
 runs `all`. An unclassified path under `game/` selects `all` on purpose --
 guessing narrow on code nobody filed is how a regression ships untested.
 
+**CI fans out only the full sweep.** The workflow has a `plan` job that
+resolves the selection and emits `--groups 4` (`godot_test_runner.sh
+--groups N` prints a JSON matrix, round-robin); a `test` matrix job then
+runs one group per runner. `smoke` + one area stays a SINGLE job -- setup
+(checkout, Godot download, warm import) is ~90 s per job, so splitting a
+2-minute run costs more than it saves. `workflow_dispatch` takes `sets` and
+`groups` inputs for a manual full or partial run.
+
 ```bash
 scripts/test_select.sh                    # sets for this branch vs origin/staging
 scripts/test_select.sh --explain          # say why each set was picked
