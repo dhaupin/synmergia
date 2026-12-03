@@ -110,7 +110,6 @@ var _player_lat: float = 999.0
 var _player_lon: float = 0.0
 var _player_pos: Vector3 = Vector3.ZERO
 var _registered: bool = false
-var _yield_accum: float = 0.0
 
 ## Marker layer filters (kept from the old map; the waypoint layer has
 ## its own toggle on the map bar).
@@ -1683,12 +1682,6 @@ func _click_world_position(screen_pos: Vector2) -> Vector3:
 ## LIFECYCLE PLUMBING
 ## ============================================================================
 
-func _process(delta: float) -> void:
-	if visible and not _minimap_mode:
-		_yield_accum += delta
-		if _yield_accum >= 0.5:
-			_yield_accum = 0.0
-			_set_touch_hud_yield(true)
 
 
 func _register_with_menu_manager(active: bool) -> void:

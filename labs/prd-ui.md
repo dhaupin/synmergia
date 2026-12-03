@@ -914,6 +914,26 @@ no OK/Cancel is drawn, the X still closes, focus returns) and fails if
 `AcceptDialog`/`ConfirmationDialog` are not used in this project at all -- not
 for confirms, not for prompts, not for pickers.
 
+### The touch HUD yield: one predicate, no heartbeat
+
+The virtual joystick must not draw over, or capture input from, anything the
+player opened. Every panel open disarms it and every panel close re-arms it.
+
+The disarm was decided from **one stack** (`_open_panels`), but the UI has
+two: menu panels, and the **interaction** stack the world map and the modals
+register on. Opening the world map (an interaction) and then closing any panel
+re-armed the joystick underneath the map. The map worked around that by
+re-asserting the yield from `_process` twice a second, forever, while open.
+
+`MenuManager.any_ui_open()` is the one predicate -- a panel on the stack OR a
+live interaction. The Back button, `UIPanel.close()` and both `MenuManager`
+disarm sites all ask it, so the map's single call at open holds and the
+heartbeat is gone. `probe_touch_hud_yield` fails if a `_process` poll returns to
+the map, and `test_menu_back_stack` proves with a recording node at
+`/root/InputManager` that closing the last panel under an interaction leaves
+the HUD yielded (negative control: reverting `UIPanel.close` to the panel count
+fails that leg).
+
 ## 3i. Loading states: three doors, one law
 
 "Loading" is not one screen. It is three shapes, and each was broken in a

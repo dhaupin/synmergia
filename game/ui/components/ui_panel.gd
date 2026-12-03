@@ -631,20 +631,23 @@ func close() -> void:
 	visible = false
 	_on_close()
 	panel_closed.emit()
-	# Re-arm the touch HUD only when NO other panel is still open —
-	# this panel closing does not mean the stack is empty (nested
-	# opens exist). MenuManager keeps the authoritative stack; ask it.
+	# Re-arm the touch HUD only when nothing is still up — this panel
+	# closing does not mean the UI is empty (nested opens exist, and the
+	# world map is an interaction, not a menu panel). MenuManager owns
+	# the one predicate; ask it.
 	var mm_loop := Engine.get_main_loop()
 	var mm: Node = null
 	if mm_loop is SceneTree:
 		var mm_script = load("res://ui/components/menu_manager.gd")
 		if mm_script != null and "instance" in mm_script:
 			mm = mm_script.instance
-	if mm != null and is_instance_valid(mm) and mm.get("_open_panels") != null:
-		var still_open: int = (mm.get("_open_panels") as Array).size()
-		var im2 = mm_loop.root.get_node_or_null("/root/InputManager")
-		if im2 != null and im2.has_method("set_touch_hud_panels_open") and still_open == 0:
-			im2.set_touch_hud_panels_open(false)
+	if mm != null and is_instance_valid(mm) and mm.has_method("any_ui_open"):
+		# A live interaction (the world map) keeps the HUD yielded even with no
+		# panel on the stack: the predicate is MenuManager's, not a count.
+		if not mm.any_ui_open():
+			var im2 = mm_loop.root.get_node_or_null("/root/InputManager")
+			if im2 != null and im2.has_method("set_touch_hud_panels_open"):
+				im2.set_touch_hud_panels_open(false)
 	else:
 		# MenuManager not runtime-resolvable: conservatively re-arm.
 		if mm_loop is SceneTree:

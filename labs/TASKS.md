@@ -115,6 +115,30 @@ none of its own air reads as a heightfield in a void.
 Gate: `probe_world_atmosphere` (23 legs: dome, haze maths, one clock, tiers,
 shadow law, wiring) and `probe_world_perf` (budgets + batch law), both in the
 `world` set; `test_terrain_splat_skin` gained the relief legs.
+## 2026-12-03n -- the touch HUD yield: one predicate, no heartbeat
+
+Sixth pass of the UI-consistency lane, same branch.
+
+- **The world map re-asserted its touch-HUD yield from `_process` twice a
+  second, forever.** That was a workaround, not a rule: `UIPanel.close()` and
+  both `MenuManager` disarm sites decided "re-arm the joystick" from
+  `_open_panels` alone, and the world map is an **interaction**, not a menu
+  panel -- so closing any panel under the open map re-armed the joystick
+  underneath it.
+- **`MenuManager.any_ui_open()`** is now the one predicate: a panel on the
+  stack OR a live interaction. The Back button, `UIPanel.close()` and both
+  disarm sites ask it, so the map's single call at open holds and the poll is
+  gone (with `_yield_accum`). One source per concept, again.
+- **Proof it is not vacuous.** `test_menu_back_stack` parks the real autoload
+  and puts a recording node at `/root/InputManager` (every decision resolves
+  it BY PATH): opening an interaction, then closing the last panel, must leave
+  the HUD yielded; popping the interaction and closing a panel must re-arm it.
+  Negative control: reverting `UIPanel.close` to the panel count fails the
+  yield leg by name. `probe_touch_hud_yield` also fails if `world_map.gd`
+  grows a `_process` again, or if a disarm site loses its `any_ui_open()` guard.
+- **Verification:** `--set ui` 56/56 (incl. `test_menu_back_stack`,
+  `probe_touch_hud_yield`), `--set smoke` 9/9, `--set agent` 4/4.
+
 ## 2026-12-03m -- the last native popups: a picker is a modal too
 
 Fifth pass of the UI-consistency lane (touch + keyboard), same branch.
