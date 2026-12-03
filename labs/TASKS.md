@@ -18,7 +18,7 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
-## 2026-12-03i -- UI polish: the panel says what it is
+## 2026-12-03j -- UI polish: the panel says what it is
 
 Second pass of the UI-consistency lane (panel layer). PR #245.
 
@@ -59,6 +59,44 @@ Second pass of the UI-consistency lane (panel layer). PR #245.
   action bar, quick access). Translucent blacks (label shadows) are a
   different shape and stay literals until a `COLORS.shadow` is authored.
   Same gate scans both. `test_ui_theme` 100/100; `ui` 53/53, `smoke` 9/9.
+
+## 2026-12-03i -- the occupancy law: flora does not stand inside stone
+
+The other half of "layers colliding". `_derive_chunk` places rocks first, then
+trees, then details, then loose stones -- and every later family picked its
+site with no knowledge of the rocks already there. A trunk through a boulder
+is not a look, it is two layers occupying one place.
+
+- **`_rock_blockers(key)`** collects every rock and boulder that can occupy
+  this chunk: its own bucketed landmarks, its own field rocks, and the same
+  two sets from its SIX NEIGHBOURS (a rock bucketed into the next chunk still
+  stands on this chunk's border). Face-border cells ask
+  `chunks_in_radius` instead of the offset math, because their neighbours
+  live on the other face.
+- **`_blocked_by_rock(dir, blockers, pad)`** is the predicate; each family
+  carries its own clearance (`TREE_CLEAR_M` 0.55, `DETAIL_CLEAR_M` 0.20,
+  `STONE_CLEAR_M` 0.05 -- a pebble may rest against a rock, a trunk may not).
+  Radii are the RENDERER's numbers (`ROCK_RADIUS * scale`, boulder `radius`),
+  so the law and the mesh agree by construction.
+- Rejections cost an attempt, not a slot: the existing `count * 3` attempt
+  budget absorbs them, so a rocky chunk grows slightly fewer trees rather
+  than growing them inside a rock.
+
+**The ground layer keeps out of the TRUNKS too** (`_append_tree_blockers`):
+trees are placed before details and stones, so they join the blocker set with
+the renderer's trunk radius (`0.22 * TREE_SHAPE[sp].trunk_w`). A18 samples the
+shipped world (157 trunks, 0 detail/stone inside); A18b pins the helper (one
+tree in -> one blocker out at the right radius), because A18 alone survived
+stubbing the two call sites -- the same vacuity as A17, and the same lesson.
+
+Gate: `probe_prop_layer` A17 (shipped-world invariant: 157 trees, 251
+details, 6735 stones checked against 408 rocks, zero inside), A17b
+(non-vacuous: the sample holds both families) and A17c (the predicate
+itself). **A17 alone was vacuous** -- a 1 m rock covers 0.003% of a 330 m
+chunk, so disabling the law changed nothing in the sample; A17c is the leg
+that actually fails when the law is stubbed (`return false` -> A17c FAIL,
+proven). That is the tresridge lesson again: an invariant sample over a rare
+event proves nothing without a leg that can fail.
 
 ## 2026-12-03g -- L4: a token that IS a principal
 
