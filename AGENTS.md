@@ -83,6 +83,26 @@ Six facts from that log that still shape every round:
   not start with the magic words, so their skills never counted as carrying
   crowd control. `test_control_flags` pins both directions (no regression on
   the old names, no misses on the new ones, whole-catalog agreement).
+- **One palette, and a missing key THROWS.** `UIStyles.COLORS` is the only
+  palette; `TEXT_COLORS`/`TOOLTIP_COLORS`/`SKILL_COLORS` were folded into it
+  (they had drifted -- `TEXT_COLORS.info` was a different blue from
+  `COLORS.info`), and `RARITY_COLORS` remains only as the `GameTier.COLORS`
+  alias. A Dictionary property read on a missing key is a **runtime error**,
+  not a null: the skill academy read five `SKILL_COLORS.tier_*` keys that never
+  existed, so every stat row threw. `test_ui_theme`'s dead-read leg now
+  resolves every `UIStyles.<PALETTE>.<key>` against the dict.
+- **A per-frame fade is `modulate.a`, never a theme override.** An
+  `add_theme_*_override` call is a map mutation plus a theme-changed
+  notification, so writing one per node per frame re-resolves that node's whole
+  theme 60x a second. `DamageNumbers` did exactly that to fade alpha.
+  `test_damage_numbers_fade` asserts the authored colour stays OPAQUE for the
+  whole animation, which is what fails if the alpha creeps back onto
+  `font_color`.
+- **A focus ring steps from `gui_get_focus_owner()`.** `UIPanel._cycle_focus`
+  asked for `get_node_or_null(".")`, which returns the panel itself -- never a
+  ring member -- so Tab re-grabbed the first focusable child forever and the
+  rest of the panel was unreachable by keyboard. `test_panel_tab_ring` walks
+  the ring both ways, across the wrap, past a hidden stop and from outside.
 
 ## The ground seat contract: props ride the DRAWN surface, not the law
 
