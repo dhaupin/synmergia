@@ -35,6 +35,8 @@ jobs:
       groups: ${{ steps.plan.outputs.groups }}
     steps:
       - uses: actions/checkout@v7
+      - name: Pin the plan
+        run: python3 scripts/test_groups_plan.py
       - name: Split the full sweep into groups
         id: plan
         run: |
@@ -60,13 +62,22 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends unzip libfontconfig1
+      - name: Cache the Godot binary
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-bin
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
       - name: Install Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
         run: |
+          mkdir -p "$HOME/godot-bin"
           curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o /tmp/godot.zip
-          unzip -q /tmp/godot.zip -d /tmp/godot
-          mv "/tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" /tmp/godot/godot
-          chmod +x /tmp/godot/godot
-          echo "/tmp/godot" >> "$GITHUB_PATH"
+          unzip -q /tmp/godot.zip -d "$HOME/godot-bin"
+          mv "$HOME/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/godot-bin/godot"
+          chmod +x "$HOME/godot-bin/godot"
+      - name: Put Godot on PATH
+        run: echo "$HOME/godot-bin" >> "$GITHUB_PATH"
       - name: Cache the Godot import
         uses: actions/cache@v4
         with:

@@ -44,6 +44,11 @@ jobs:
           # The selector diffs against the merge-base with staging, which a
           # shallow clone cannot compute.
           fetch-depth: 0
+      - name: Pin the plan
+        # The plan is the map of what the gate runs, so a regression there
+        # (a dropped test, a duplicate, a collapsed group) would be a GREEN,
+        # shorter gate. This grades the plan itself; no Godot needed.
+        run: python3 scripts/test_groups_plan.py
       - name: Choose the sets, and fan them out
         id: plan
         run: |
@@ -100,13 +105,24 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends unzip libfontconfig1
+      - name: Cache the Godot binary
+        # The engine is a fixed download per version; re-fetching it in every
+        # matrix job is ~20 s of pure setup.
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-bin
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
       - name: Install Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
         run: |
+          mkdir -p "$HOME/godot-bin"
           curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o /tmp/godot.zip
-          unzip -q /tmp/godot.zip -d /tmp/godot
-          mv "/tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" /tmp/godot/godot
-          chmod +x /tmp/godot/godot
-          echo "/tmp/godot" >> "$GITHUB_PATH"
+          unzip -q /tmp/godot.zip -d "$HOME/godot-bin"
+          mv "$HOME/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/godot-bin/godot"
+          chmod +x "$HOME/godot-bin/godot"
+      - name: Put Godot on PATH
+        run: echo "$HOME/godot-bin" >> "$GITHUB_PATH"
       - name: Cache the Godot import
         # The warm import is ~60-76 s of parsing and it is IDENTICAL work in
         # every matrix job. Keyed on the tree, so any .gd/.tres/.tscn change
@@ -122,4 +138,4 @@ jobs:
       - name: Run the group
         run: |
           echo "[ci] group ${{ matrix.name }}: $(printf '%s' "${{ matrix.tests }}" | wc -w) tests (sets: ${{ needs.plan.outputs.sets }})"
-          sh ./scripts/godot_test_runner.sh ${{ matrix.tests }}
+          sh ./scripts/godot_test_runner.sh --est "${{ matrix.est }}" ${{ matrix.tests }}

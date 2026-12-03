@@ -1345,10 +1345,15 @@ guessing narrow on code nobody filed is how a regression ships untested.
 **CI fans out only the full sweep.** The workflow has a `plan` job that
 resolves the selection and emits `--groups 4` (`godot_test_runner.sh
 --groups N` prints a JSON matrix); a `test` matrix job then runs one group
-per runner. The split is LPT, not round-robin: `scripts/test_timings.txt`
-holds measured wall seconds per test, and `--groups` places the heaviest
-first on the least-loaded group (measured +0.4% imbalance vs a 2.5x tail
-under a count-based split). Unknown names weigh 6 s, so a stale entry only
+per runner. The split is LPT over the cost that actually ADDS:
+`scripts/test_timings.txt` holds measured wall seconds per test, and a group's
+wall is `serial_sum + parallel_sum / JOBS` -- serial probes run alone, so
+their seconds are additive while the rest overlap. `--groups` places the
+heaviest first on whichever group stays cheapest under that model, and emits
+`est` in the plan JSON; the job passes it back with `--est` so every log
+prints predicted against actual. `scripts/test_groups_plan.py` pins the plan
+itself (partition, shape, balance, edges) because a dropped or duplicated
+test would otherwise be a GREEN, shorter gate. Unknown names weigh 6 s, so a stale entry only
 costs balance. Refresh the table with `--record`, which writes it at the end
 of a run -- locally, or on a real runner with the **Godot Timings** workflow
 (`workflow_dispatch` or monthly), which measures the full sweep in the same
@@ -1356,8 +1361,9 @@ of a run -- locally, or on a real runner with the **Godot Timings** workflow
 A laptop table mis-predicts CI (the 20 km probes are several times slower
 there), so adopt the artifact over `scripts/test_timings.txt` when the split
 starts to look lopsided. The workflow does not commit: a job that pushed to
-staging would trigger the very gate it tunes. Each matrix job restores `game/.godot` from `actions/cache`, keyed
-on the tree, so the ~60-76 s warm import is paid once per tree, not per job. `smoke` + one area stays a SINGLE job -- setup
+staging would trigger the very gate it tunes. Each matrix job restores `game/.godot` and the Godot binary itself from
+`actions/cache`, so neither the ~60-76 s warm import nor the engine download
+is paid four times. `smoke` + one area stays a SINGLE job -- setup
 (checkout, Godot download, warm import) is ~90 s per job, so splitting a
 2-minute run costs more than it saves. `workflow_dispatch` takes `sets` and
 `groups` inputs for a manual full or partial run.

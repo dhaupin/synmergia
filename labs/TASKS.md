@@ -18,6 +18,27 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-02n -- balance the additive model, pin the plan, cache the engine
+
+  - **vant's #227 was right and sharper than my own note.** A group's wall is
+    `serial_sum + parallel_sum / JOBS`; `--groups` now optimizes exactly that
+    (not the weighted sum), emits `est` in the plan JSON, and the job passes
+    it back with `--est` so the log prints `plan est: Ns, actual: Ms`.
+    Current plan: 197/200/200/198.
+  - **#228: the plan is pinned.** `scripts/test_groups_plan.py` grades the
+    plan without booting Godot (~1 s): partition (union == selection, no
+    lost/duplicated test), shape (g1..gN, none empty), balance (max est
+    <= 1.1x mean), edges (N > count emits no empty group; unknown set exits
+    non-zero). Runs in both plan jobs. Non-vacuous: dropping a test fails
+    "every test exactly once" + "no test lost"; duplicating fails
+    "no test duplicated".
+  - **The engine binary is cached** (`~/godot-bin`, keyed on the version), so
+    the download is paid once rather than in every matrix job.
+  - **playthrough_driver (117 s) is NOT a CI tweak.** It is a real gameplay
+    loop (1042-line runner, staged settles, globe boot); shortening it is a
+    test-design task, not a fan-out one. It remains the floor for whichever
+    group holds it.
+
 ## 2026-12-02m -- balance the fan-out by cost, and stop re-importing per job
 
   - **`--groups` is LPT now, not round-robin.** `scripts/test_timings.txt`
