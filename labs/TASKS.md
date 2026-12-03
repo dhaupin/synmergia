@@ -234,12 +234,18 @@ not the world's answer. All four are fixed, each with a leg.
   `world_ready` resolved in 0.0 s; a 40 s never-true wait answered `408 timeout`
   at 40.0 s (was 504 at 30 s); no `[ DEBUG ]` rows; `act` on the nearest guard
   `ok: true`.
-- **Open, not fixed here:** the player spawns/stands at `y = -1.0` on a flat
-  pad (`on_ground: true`, entities 11-17 m away) -- the placement/fall defect;
-  the blacksmith's imported `AnimationPlayer` has a stale `root_node`
-  (`/root/GlobeWorld/BlacksmithVillage/...`, the village now lives under
-  `WorldRoot/StarterVillage`), so its animations never build; the profanity
-  word-list asset is absent (the service warns honestly and filters nothing);
+- **A false alarm, corrected:** the first boot looked like a fall
+  (`y = 488.81` then `y = -1.0`). It is the S8 floating origin re-anchoring the
+  surface pad under the player, and `y = -1.001` is the capsule at rest on that
+  pad -- sampled four times over 9 s, `on_ground: true` every time, no drift.
+  The debug overlay's `State: LOADING` is the same kind of artifact: a direct
+  boot bypasses the menu, so the state machine never leaves LOADING. Neither is
+  a defect.
+- **Open, not fixed here:** the blacksmith's imported `AnimationPlayer` has a
+  stale `root_node` (`/root/GlobeWorld/BlacksmithVillage/...`; the village now
+  lives under `WorldRoot/StarterVillage`), so its animations never build (an
+  import root-node setting, not a code path); the profanity word-list asset is
+  absent (the service warns honestly and filters nothing);
   `MultiIsoService.local_server_url` defaults to `localhost:8090` by design.
 
 ## 2026-12-03h -- the rock field: a density layer, and the three defects it found
