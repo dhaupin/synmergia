@@ -14,6 +14,8 @@
 #      etc. reach AchievementService.track without error).
 extends SceneTree
 
+const ThermalUpdraft = preload("res://core/schemas/thermal_updraft.gd")
+
 var _fails: int = 0
 var _checks: int = 0
 
@@ -30,16 +32,22 @@ func _run() -> void:
 
 	# ---- A. The book loaded ---------------------------------------------
 	var updrafts: Array = ts.get_updrafts()
-	_check("10 updrafts loaded from data/thermals", updrafts.size() == 10)
+	# 8 thermals + 2 launchers + the two vortexes (the third sky kind shipped
+	# after this probe was written; the count is the book's, so it moves with
+	# the data).
+	_check("12 updrafts loaded from data/thermals (%d)" % updrafts.size(), updrafts.size() == 12)
 	var thermal_count := 0
 	var launcher_count := 0
+	var vortex_count := 0
 	for u in updrafts:
 		if str(u.id).begins_with("thermal_"):
 			thermal_count += 1
 		if str(u.id).begins_with("launcher_"):
 			launcher_count += 1
-	_check("8 thermals + 2 launchers (prefix taxonomy)", \
-		thermal_count == 8 and launcher_count == 2)
+		if str(u.id).begins_with("vortex_"):
+			vortex_count += 1
+	_check("8 thermals + 2 launchers + 2 vortexes (prefix taxonomy)", \
+		thermal_count == 8 and launcher_count == 2 and vortex_count == 2)
 
 	# ---- B. Thermal sampling --------------------------------------------
 	var haven = _by_id(ts, "thermal_haven_rise")
@@ -139,6 +147,43 @@ func _run() -> void:
 		_check("expired ticket: the same throw now trips the hack", post)
 		_check("an absurd 999 m/s throw cannot buy a ticket", \
 			not bool(ac.grant_launch_grace("cheater", 999.0)))
+
+	# ---- G. The swirl, and ONE ritual law for the whole sky -----------------
+	# The carry was data + a sampler with no caller. The sampler lives on the
+	# service so the glide controller adds one pair with no kind test, and a
+	# RITUAL vortex now wakes through the same call a launcher does.
+	var haven2 = _by_id(ts, "thermal_haven_rise")
+	_check("a straight thermal contributes no carry",
+		float(ts.sample_swirl(haven2.position + Vector3(0, 50, 0)).get("speed", 0.0)) == 0.0)
+	var vortex := ThermalUpdraft.new()
+	vortex.id = "vortex_probe_ritual"
+	vortex.display_name = "The Ritual Gyre"
+	vortex.kind = ThermalUpdraft.Kind.VORTEX
+	vortex.activation = ThermalUpdraft.Activation.RITUAL
+	vortex.position = Vector3(900.0, 0.0, 900.0)
+	vortex.radius = 10.0
+	vortex.column_height = 100.0
+	vortex.spin_speed = 8.0
+	ts.get_updrafts().append(vortex)
+	var in_column: Vector3 = vortex.position + Vector3(4.0, 3.0, 0.0)
+	_check("a sleeping swirl carries nothing",
+		float(ts.sample_swirl(in_column).get("speed", 0.0)) == 0.0)
+	_check("awaken_launcher wakes a RITUAL VORTEX too (one ritual law)",
+		ts.awaken_launcher("vortex_probe_ritual"))
+	var carriage: Dictionary = ts.sample_swirl(in_column)
+	_check("the woken swirl carries sideways (%s m/s)" % str(carriage.get("speed", 0.0)),
+		float(carriage.get("speed", 0.0)) > 0.0)
+	var carry_dir: Variant = carriage.get("direction")
+	_check("the carry is a horizontal unit vector",
+		carry_dir is Vector3 and absf((carry_dir as Vector3).length() - 1.0) < 0.001
+			and absf((carry_dir as Vector3).y) < 0.001)
+	_check("an ALWAYS column is never 'woken' (it was never asleep)",
+		not ts.awaken_launcher("thermal_haven_rise"))
+	var player_src := FileAccess.get_file_as_string("res://entities/globe_player.gd")
+	_check("the glide controller samples the swirl",
+		player_src.contains("ts.sample_swirl(global_position)"))
+	_check("...and adds the carry to the wing's own horizontal",
+		player_src.contains("horizontal += (carry_dir as Vector3) * carry"))
 
 	if _fails == 0:
 		print("THERMALS PROBE PASSED (%d checks)" % _checks)

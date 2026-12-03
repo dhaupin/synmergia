@@ -7,8 +7,9 @@
 #      draws a point.
 #   C. DEDUPE: a place named by the atlas does not ALSO draw from the legacy
 #      zone/gateway stitching -- Haven Shore appears exactly once.
-#   D. MINIMAP READS IDENTITY: the zone/gateway name lookups resolve through
-#      the atlas (Gull Island by zone, Sundered Strait by gateway backref).
+#   D. IDENTITY LOOKUPS: the zone name resolves through the atlas on the
+#      disk, and a gateway's atlas name now comes from the one gateway book
+#      (core/world/world_anchor_pins.gd), where that lookup moved.
 #
 # Receipt-lore: script-mode law -- autoloads resolved from root; the map
 # components are instantiated bare (no scene) and only their marker book is
@@ -103,9 +104,19 @@ func _run() -> void:
 		var gull = mm._atlas_landmark_for_zone("zone_gull_island")
 		_check("minimap resolves a zone name through the atlas",
 			gull != null and str(gull.get("display_name")) == "Gull Island")
-		var strait = mm._atlas_landmark_for_gateway("waypoint_strait_moor")
-		_check("minimap resolves a gateway name through the atlas",
-			strait != null and str(strait.get("display_name")) == "The Sundered Strait")
+		# The gateway->atlas lookup moved into the gateway book: the pin for
+		# the strait moor must carry the atlas name, not the gateway's own.
+		var gateway_book = load("res://core/world/world_anchor_pins.gd")
+		var strait_name := ""
+		var strait_atlas := ""
+		for p in gateway_book.gateway_pins():
+			if str(p.get("gateway_id", "")) == "waypoint_strait_moor":
+				strait_name = str(p.get("label", ""))
+				strait_atlas = str(p.get("atlas_landmark_id", ""))
+		_check("the gateway book names a gate through the atlas",
+			strait_name == "The Sundered Strait")
+		_check("the gateway pin reports its claiming landmark",
+			strait_atlas == "landmark_sundered_strait")
 		_check("minimap returns null for an unnamed zone",
 			mm._atlas_landmark_for_zone("zone_no_such_zone") == null)
 		mm.free()

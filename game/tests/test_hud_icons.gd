@@ -4,7 +4,7 @@
 ## Two surfaces carried abbreviations because the widget is small:
 ##
 ##   touch cluster  ATK / JMP / CRH / DSL / MNT / ACT on 64 px circles
-##   minimap strip  P / N / E / Q / * / $ / W / G / A / T on 22x16 chips, + M
+##   minimap strip  twelve silhouettes on 22x16 chips, + M
 ##
 ## The four touch abilities keep their digit, because the digit IS the
 ## keyboard slot it mirrors; a digit is not an abbreviation.
@@ -32,7 +32,7 @@ const ICON_SIZE := 64
 const VERB_ACTIONS := ["attack", "jump", "crouch", "dodge", "dismount", "interact"]
 const DIGIT_ACTIONS := ["ability_1", "ability_2", "ability_3", "ability_4"]
 const MAP_LAYERS := ["party", "npcs", "enemies", "quests", "pois",
-        "vendors", "waypoints", "gates", "ankhs", "towns"]
+        "vendors", "waypoints", "gates", "ankhs", "towns", "home", "sky"]
 
 var _pass := 0
 var _fail := 0
@@ -133,7 +133,7 @@ func _check_touch_cluster() -> void:
         _check(iconed.size() == VERB_ACTIONS.size(),
                         "exactly %d verb buttons are iconed (%d)" % [VERB_ACTIONS.size(), iconed.size()])
 
-## The layer strip: ten chips plus the world-map opener, all iconed, all still
+## The layer strip: twelve chips plus the world-map opener, all iconed, all still
 ## named. Spawned rather than read from a table, because the layer list lives
 ## inside _build_layer_toggles.
 func _check_minimap_strip() -> void:

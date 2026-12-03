@@ -959,6 +959,420 @@ surface (the door owns the eyes, the page does not call it).
     slice alone (`PLAYTHROUGH_SOCIAL 31 passed, 1 failed`, exit 1).
   - Fleet packs regenerated (`node scripts/gen_fleet_packs.mjs`); timings
     re-recorded with `--set all --record`.
+## 2026-12-03k -- is a planar world still running? No. Two real defects behind the caveat.
+
+  - **THE CAVEAT WAS WRONG IN ONE HALF AND LATE IN THE OTHER.** Asked to
+    check the "planar/server host" line: there is no planar world left to run.
+    `GameManager._handle_playing_state` hardcodes
+    `res://scenes/worlds/globe_world.tscn` (planar-retirement step 5) and
+    documents that headless is NOT the old skip -- Godot 4 headless runs the
+    full scene tree + physics, only drawing is absent. `srv/` is the
+    non-Godot sidecars + a headless test image, not a second world host. So
+    every host that spawns is the globe scene.
+  - **BUT THE WIRING WAS STILL WRONG IN TWO WAYS.** (1) The supplier was
+    installed inside `_setup_clipmap`, which returns early when
+    `stream_terrain` is false -- a renderer switch must not decide whether a
+    boss has a place. It is installed from `_ready` now, next to the terrain
+    backend, and `_zone_spawn_point` reads `clipmap.walk_surface_h` when a
+    renderer exists and `TerrainGen.terrain_height` when it does not (the
+    heightfield IS the ground truth on a host that draws nothing). (2) The
+    point was `dir * radius` in a WORLD-space field: after the floating-origin
+    rebase (`planet_center = world_root.position`) that sends a boss to where
+    the planet used to be. It is `planet_center + dir * (planet_radius + lift)`
+    now, the same frame `_spawn...` writes into `global_position`.
+  - **TWO TERRITORIES, ONE STRAND -- THE LABELS FAN, THE DOTS DO NOT.** The
+    capital and Novo Concord are one built place in the shipped world, so
+    `terr_nexus_central` and `terr_starter_plains` share a chart point. Nudging
+    a pin would be a second, fake projection, so `world_map` keeps every dot at
+    the law's point and fans the LABELS of pins sharing a 14 px screen cell, by
+    a fixed 13 px step ordered by marker id; a lone pin keeps its authored
+    offset. (The underlying data fact -- two zones on one ground -- is
+    untouched; this is the honest way to draw it.)
+  - RECEIPT: `test_map_tracking_and_regions` T9 (same dot, labels >= 12 px
+    apart, a lone pin back at -6); `test_region_pins` R9 grows the world-space
+    and no-renderer legs plus the install-is-not-renderer-gated assertion.
+    Gates: 6/6 (`test_map_tracking_and_regions`, `test_region_pins`,
+    `test_world_map_globe_controls`, `test_world_hud_a11y`, `test_parse_check`,
+    `test_agent_driver`). Still no pixels this round.
+  - SHIPPED IN: PR #248 (base `staging`, head `dc8df5d6`) carries this
+    round and 03j; the Gloamwood atlas gap is filed as issue #254 so the
+    content decision (landmark dir vs. instance boss) has a home.
+
+## 2026-12-03j -- the six named gaps, closed (and none of them gamestruct's)
+
+  - **THE BOUNDARY ANSWER FIRST.** Every gap named last round is a SYNMERGIA
+    end. gamestruct owns the protocol (primitives, the fold, the role/row
+    contract, the bindings) and needs no change: a `BaseButton` with an
+    `accessibility_name` is already a legal actionable in its shape, so the
+    missing thing was the WORLD not describing a pin as one. The other five
+    are game-side code or game-side data (swirl caller, ritual filter, atlas
+    entry, boss placement, the pin's voice).
+  - **A TAPPED PIN HAD NO VOICE.** `WorldMap.pin_tracked` was declared and
+    emitted and nothing listened. `HudIntegrator` connects it now and one
+    `NotifKind.CUSTOM` toast says "Following <label> - tap it again to stop"
+    (the tracked book is the authority for the name, so a stop still reads
+    honestly). The dedupe key is per pin + direction, so a double tap cannot
+    stack the same line.
+  - **A PIN WAS INK TO A SCREEN READER.** The marker is a Panel: its label
+    was spoken and the verb was unreachable. `world_map.gd` now keeps one
+    transparent, focusable `Button` proxy per VISIBLE pin (the same proxy law
+    `WorldA11yLayer` uses for bodies), named "Follow <label>" /
+    "Stop following <label>", positioned over its marker, pressed into the
+    SAME `_track_hit` a pointer reaches. Proxies are built from the marker
+    book, so a swept pin takes its proxy with it (removal is hooked, not
+    assumed), a hidden (far-hemisphere) pin announces nothing, the player dot
+    never gets one, and a minimized map takes them out of the tree.
+  - **THE SWIRL HAD NO CALLER.** `ThermalService.sample_swirl(pos)` sums every
+    active vortex's tangential push into `{speed, direction}` (a straight
+    thermal contributes nothing, so the caller needs no kind test), and the
+    globe glide tick adds that carry AFTER the wing's own steering -- the
+    column wins the argument while it climbs you. The anticheat glide window
+    already covers the speed (the wing's own dive is faster).
+  - **A RITUAL VORTEX COULD NEVER WAKE.** `awaken_launcher` filtered
+    `kind == LAUNCHER`, so a dormant swirl was stranded by construction. It
+    now wakes any `Activation.RITUAL` column (one ritual law for the sky); an
+    ALWAYS column is refused because it was never asleep.
+  - **THE CAPITAL HAD NO ATLAS ENTRY.** `landmark_nexus_central.tres` is
+    authored at `TerrainGen.capitol_plaza_dir()` (the cove axis the capitol
+    props and NPCs already stand in) -- so `terr_nexus_central` pins, and the
+    literal is gated against the law (`< 0.002`), not against a memory. NOTE:
+    the capital stands on the same strand as Novo Concord, so its territory
+    pin sits with Starter Plains' one -- that is the geography the data
+    describes, not a projection bug.
+  - **A SCHEDULED BOSS STOOD AT THE PLANET'S CORE.** Every zone authors
+    `zone_center = (0,0,0)` (the floating-origin frame), and
+    `_spawn_scheduled_world_boss` used it as a world point. `SpawnService`
+    gained `spawn_point_supplier` + `scheduled_spawn_position(cfg)`: authored
+    position wins, then the world that owns the render lift answers for the
+    zone, then the zone center. `GlobeWorld` supplies the zone's atlas
+    direction lifted by `walk_surface_h` (the prop-seat contract -- draw lift
+    is the renderer's), and only regions the atlas actually places can be
+    answered; the two boss zones with no atlas entry still fall back (their
+    landmark is a content call, not something to invent here).
+  - **A STALE COUNT THE NEW KIND EXPOSED.** `probe_thermals` still asserted
+    10 updrafts; the two shipped vortexes made it 12. It now counts the three
+    prefixes (8 + 2 + 2), so the book's growth is visible instead of red.
+  - RECEIPT: `test_map_tracking_and_regions` grows T8 (proxy presence, verb
+    name, focus, zero alpha, press tracks, second press stops, name returns
+    to the follow verb, the A11yService walk carries it, sweep removes it,
+    the dot never has one, and the HUD consumer exists); `test_region_pins`
+    R1/R8/R9 rewritten for the three placed territories, the atlas-literal
+    agreement and the placement seam (supplier wins over zone center, an
+    authored point wins over both, an unplaced zone refuses to fabricate);
+    `probe_thermals` G covers the summed swirl + a RITUAL vortex waking +
+    the glide caller; `test_sky_road_pins` L10 pins the service sampler.
+    Gates: 16/16 (`test_map_tracking_and_regions`, `test_region_pins`,
+    `test_sky_road_pins`, `probe_thermals`, `test_parse_check`,
+    `test_landmark_catalog`, `test_map_landmark_wiring`,
+    `test_world_hud_a11y`, `test_data_naming_lint`, `test_ui_buttons`,
+    `test_ui_theme`, `test_world_map_globe_controls`,
+    `test_a11y_surface_rows`, `test_agent_driver`, `test_spawn_tables`,
+    `test_horde_events`). Not looked at in-world (no pixels this round: the
+    proxies are transparent by design and the toast needs a live tap).
+
+## 2026-12-03i -- eyes on the map, and the frame a tapped territory rides
+
+  - **THE PASS WAS LOOKED AT, NOT JUST TESTED.** 46 green legs said the book
+    and the producers agreed with themselves; nobody had seen the surfaces.
+    So the wasm build was driven through gamestruct's in-page wire
+    (`scripts/agent_play/play.mjs`: observe/act/labels, the same verbs a
+    keypress takes) and the frames were read with eyes: login -> character
+    -> `GlobeWorld`, then the disk, then the full map at 2.6x. The globe's
+    marker-label set (the a11y `rows`) names `Dark Highlands`, `Starter
+    Plains` (the two territory pins the atlas can place -- `terr_nexus_central`
+    still has no landmark), `Meadow Column`, `The Western Lift`, `Vortex: The
+    Hearth Whirl` (the new VORTEX kind) and the quest/NPC/enemy pins. The disk
+    draws its whole chip row (P N E Q * S W G A T H S M) with pins on the rim.
+  - **WHAT THE EYES CAUGHT: A TAPPED TERRITORY KILLED THE COMPASS.**
+    `RegionPins` stores a territory as `dir * Spherical.PLANET_RADIUS_METERS`
+    (the planet-chart frame), and the compass subtracted that from the body's
+    LOCAL position -- ~20 km in the wrong frame, past `MAX_WAYPOINT_DISTANCE`,
+    so the arrow was cleared with no explanation. The tracked book now NAMES
+    the frame instead of assuming one: `GLOBE_KINDS`/`is_globe_kind`,
+    `globe_arc_meters` (the ground arc between the body's own planet up and the
+    pin's direction) and `reached_globe`. The compass AIMS a globe pin
+    (bearing from `_local_up()`, distance as the arc, and the far bound is now
+    a local-pin rule because a territory is meant to be kilometres away); the
+    HUD's 1 Hz arrival check asks `planet_up()` for the same frame. T7 in
+    `test_map_tracking_and_regions` pins both directions (20 m pin reads 20 m,
+    standing on it is arrival, the far side is not, the local rule never
+    claims a planet-frame pin).
+  - **STILL NOT SEEN, honestly.** A TAP is a pointer gesture and the agent
+    wire has no pixel-click verb (nor does the map expose a `world:` handle
+    per pin), so tap-to-track was exercised by the receipt, not by a mouse.
+    A boss pin needs a LIVE world boss; a current pin needs water within the
+    disk's radius (both refuse by design at spawn). The map's FLAT chart wedged
+    the software renderer's frame capture (capture stopped answering until the
+    tab reloaded) -- not reproduced on the globe mode; unverified, unblamed.
+  - **TWO OPEN THINGS THE PASS NAMED.** `world_map.pin_tracked` still has no
+    consumer, so a tap retargets the compass with no toast or log line; and a
+    map marker is drawn ink, not a Control, so a screen reader can hear a pin's
+    label in `rows` but cannot activate it (no keyboard path to tracking).
+  - **THE ZONE TOAST STACK.** Five `Entered: <zone>` toasts sat pinned near
+    95% for minutes on a stationary body (the 5 s dedupe window keeps
+    re-arming), covering the right half of every map screenshot. Pre-existing
+    HUD behaviour, not this round's code; not chased.
+
+## 2026-12-03h -- the four feeds nothing produced, and a compass that could finally follow
+
+  - **THE COMPASS FOLLOWED ONE KIND OF THING.** The tape read
+    `WaypointService.get_active_waypoint` and nothing else, so a quest giver,
+    a sky road, your house or a boss could be SEEN on a map and never
+    FOLLOWED. `core/world/tracked_destination.gd` is the one per-player
+    "where am I heading" book (static, autoload-free, so a probe drives it):
+    `track`/`clear`/`get_tracked`/`position_for`/`is_tracked`/`reached`, one
+    12 m arrival threshold, one kind -> drawn-icon table. The compass asks it
+    first and the active waypoint second, so the common path is unchanged.
+    The most recent choice wins in BOTH directions: activating a waypoint
+    drops a tracked pin (the compass handler), and tracking a pin drops the
+    beacon (the map).
+  - **A TAP IS NOW A CHOICE.** The full map's `_marker_hit` used to return
+    waypoints only; it now returns ANY visible pin, and `_handle_map_click`
+    routes a non-waypoint hit into the tracked book (tap the tracked pin
+    again to stop following it). Every other pin keeps its old behaviour.
+  - **THE DISK'S `*` CHIP HAD NO PRODUCER.** It has two now, both in the
+    disk's own LOCAL frame: an ocean volume's authored `map_anchor`
+    (`core/world/current_pins.gd`) and a LIVE world boss body
+    (`core/world/region_pins.gd`). A current is a property of a water VOLUME,
+    which is why the field was missing: the sundered sea is a 19,400 m shell
+    around the core, so pinning "the sea" at (0,0,0) would have put a current
+    at the planet's core. `map_anchor` is authored per volume from its own
+    `floor_center`, and a still pool (strength <= 0) or an unanchored volume
+    refuses. Shipped: 2 of 5 volumes pin (haven shelf east 0.4, underglow
+    lake 0.35); the sundered sea (core anchor), the deep-root cistern (still
+    water, strength 0) and the lunar crater (no anchor) refuse, as authored.
+  - **TERRITORIES**, the one overlay with no place anywhere: their zones
+    author `bind_point = (0,0,0)` (the floating-origin local frame, useless
+    on a 20 km chart), so the atlas is the grounded source -- a LandmarkData
+    names its `zone_id` and carries `dir`, and a territory's place is the
+    MEAN of its member zones' landmark directions x planet radius. That is
+    the frame the globe already draws atlas landmarks in, so territories go
+    on the globe as their own type 22 (always shown: regional politics has
+    no chip and hiding it would make the overlay a lie) and NEVER on the disk
+    -- a mean direction on a sphere is not a metre offset on a 512 m radar.
+    Shipped: 2 of 3 pin (Starter Plains via Novo Concord, Dark Highlands via
+    High Tarn); `terr_nexus_central` refuses because no landmark names its
+    zone yet. World bosses are the opposite frame (a live body), so they ride
+    the globe's E chip and the disk's `*` chip, and a WAITING schedule makes
+    no pin at all -- a 3-hour respawn timer is not a place.
+  - **THE GLOBE'S N AND E LAYERS TOGGLED AN EMPTY SET.** Nothing pushed an
+    NPC or an enemy to the full map; the HUD's spawn hook fed the disk only.
+    It now mirrors every spawned body through the MAP's own classifier, which
+    is the same law the disk uses in its own numbering.
+  - **VORTEX EXISTS.** The PRD said the sky has "gliders, launchers, and
+    vortex" and only the first two were code. `ThermalUpdraft.Kind.VORTEX`
+    is a real third kind: it lifts through the same column gate as a thermal
+    and pushes horizontally (`sample_horizontal_speed` -> {speed, tangential
+    direction}, decaying up the column, zero at the eye), and `is_active()`
+    is now one ritual law for the whole sky. Two are authored in the same
+    local frame as the shipped thermals (`vortex_haven_whirl`, the Hearth
+    Whirl; `vortex_valley_gyre`, the Valley Gyre), both riding the existing
+    `S` layer with the label "Vortex: <name>".
+  - **STILL NOT CLOSED, named honestly.** (1) Nothing SAMPLEs
+    `sample_horizontal_speed` yet -- the swirl is data + a sampler, and the
+    carry needs a glide/movement controller, which is a movement-system
+    change, not a map wiring. (2) `ThermalService.awaken_launcher` filters
+    `kind == LAUNCHER`, so a RITUAL vortex could never be woken by the
+    service; both shipped vortexes are ALWAYS, so nothing is stranded.
+    (3) Boss pins exist only while a boss is up. (4) `MARKER_LOOT` stays the
+    combat bridge's; the disk's `*` chip is not a loot layer.
+  - RECEIPT: new `test_map_tracking_and_regions` (T1 the book's laws, T2 the
+    compass following it, T3 the disk POI layer, T4 the globe territory/boss
+    overlay, T5 the N/E producers, T6 the tap-to-track path), new
+    `test_region_pins` (36 legs), new `test_current_pins` (34 legs),
+    `test_sky_road_pins` grown to 76. Gates on HEAD: 17/17 (those four plus
+    `test_parse_check`, `test_compass_waypoint_pin`, `test_minimap_waypoints`,
+    `test_minimap_vendor_marker`, `test_world_map_globe_controls`,
+    `test_map_landmark_wiring`, `test_world_anchor_pins`,
+    `test_quest_map_pins`, `test_ui_buttons`, `test_ui_theme`,
+    `test_a11y_surface_rows`, `test_world_hud_a11y`, `test_map_ping_route`).
+    Not visually confirmed in-world.
+
+## 2026-12-03g -- the quest map only knew half its job, and the map forgot who your friends were
+
+  - **THE Q LAYER WAS "WHERE AM I GOING", NOT "WHO HAS WORK".** The quest
+    projector only read the ACCEPTED book, so the givers of the quests you
+    can still take -- the other half of any quest map -- were invisible.
+    `QuestMapPins.offer_pins` now reads `QuestService.get_available_quests`
+    and emits ONE pin per GIVER (four quests from one elder is one "!", not
+    four stacked on a 180 px disk; the label says "4 quests: Elder Marta").
+    The giver's place is the same two-step TALK already used (live body,
+    else authored zone bind + spawn_offset, else SKIP), and the name is the
+    body's or the NPCData's, never a schema id. Offer ids ride the quest
+    prefix, so the 1 Hz sync and its sweep cover both halves at once.
+  - **`pins_for` RETURNED EARLY ON AN EMPTY BOOK.** A player with no accepted
+    quest and three offers got `[]` -- the new half would have been
+    unreachable by construction, which is the exact defect class of the last
+    four rounds. The objectives and the offers are built into one list, the
+    one MAX_PINS cap still applies, and a leg fails if the early return
+    comes back.
+  - **THE FULL MAP DREW EVERY BODY AS THE SAME PLAYER.** The HUD handed it
+    the DISK's marker numbers and a hardcoded `1` for every player, so a
+    guildmate and a stranger were identical on the globe while the disk
+    already wore a crest. `world_map.marker_type_for` is this map's own
+    classifier (`MARKER_PARTY = 20`, `MARKER_GUILD = 21`, the same
+    `WorldAnchorPins.player_relation` law), the player layer hides them, and
+    the HUD asks the map for ITS type instead of guessing.
+  - **STILL DEAD ON PURPOSE (next candidates).** The full map's `_show_npcs`
+    / `_show_enemies` filters have no producer (nothing pushes NPC/enemy
+    bodies to the globe -- a wolf dot on a 20 km chart is not obviously
+    wanted). The disk's `MARKER_POI` (`*` chip) still has NO producer: the
+    atlas is the obvious one, but its `dir * radius` placement is a
+    different coordinate frame from the zone-authored markers the disk
+    projects, so it needs a placement law before it can paint. And the
+    compass still follows `WaypointService` only -- no map pin can be
+    "tracked", which is the next real feature (one tracked-destination law,
+    shared by the compass and both maps).
+  - RECEIPT: `test_quest_map_pins` grows P11/P12 (one pin per giver, the
+    count label, the live body's place, the unplaced-giver and no-giver
+    refusals, and the giver's offer on the same layer + same sweep);
+    `test_world_anchor_pins` grows A11 (guild crest, party colour, stranger,
+    NPC/enemy types, the player-layer hide, and the HUD asking the map for
+    its own type). Gates on HEAD: 9/9 (`test_quest_map_pins`,
+    `test_world_anchor_pins`, `test_minimap_waypoints`,
+    `test_world_map_globe_controls`, `test_map_landmark_wiring`,
+    `test_sky_road_pins`, `test_ui_buttons`, `test_world_hud_a11y`,
+    `test_parse_check`). Not visually confirmed in-world.
+
+## 2026-12-03f -- three families called "gate", and one of them is a place
+
+  - **THE TWO GATE TYPES IN .tres ARE NOT TWO VERSIONS OF ONE THING.**
+    `data/gates/` holds a `WardGateData` -- the ADMIN keyring (role 0 + the
+    Skywarden ownership ledger + token items), owned by `WardGateService`;
+    `data/security/gates/` holds `GateRuleData` -- rolling-window flood rules,
+    owned by `GateService`. Neither carries a position or a zone, so neither
+    can become a pin without inventing a point, and putting an admin gate on
+    a player map would advertise it. Only `GatewayData` (`data/gateways/`,
+    travel) is spatial. The consolidation is therefore NOT a schema merge:
+    it is one book for the spatial family, and a receipt that the other two
+    can never be mistaken for places.
+  - **THE TWO SURFACES HAD ALREADY DRIFTED.** Both walked
+    `DataService.get_all_gateways()` themselves: the disk filtered to the
+    current zone id (so a gate whose zone record was stale vanished from the
+    radar while the map drew it) and renamed the gate from the atlas
+    ("Haven Shore"); the full map drew every zone with the gateway's own
+    label ("Village Center Waypoint"). One gate, two names, two placement
+    paths. `WorldAnchorPins.gateway_pins()` is now the one book: placement
+    (authored source_position, else source zone bind + approach, else SKIP),
+    atlas name ("the atlas is identity"), and a `GATE_` prefix of travel's
+    own instead of the atlas's `LANDMARK_gate_` namespace. A pin carries
+    `atlas_landmark_id`, so the full map (which already drew that landmark)
+    skips the second dot rather than keeping its own name-dedupe rule.
+  - **SHIPPED DATA:** 7 of 10 gateways have a place. Three refuse because
+    their source zone is still `(0,0,0)` (`waypoint_capitol_pier`,
+    `waypoint_island_dock`, `waypoint_sun_pans`) -- the same authored-zone
+    task the territory and boss pins are waiting on.
+  - **THE TWO OTHER SKY/WATER ASKS, AUDITED, NOT INVENTED.** *Vortex* exists
+    only as a word in `labs/prd-mounts.md` ("gliders, launchers, and vortex
+    for sky"); the shipped sky apparatus ARE `launcher_*` (`RITUAL`, dormant
+    until awakened) and they ride the new `S` layer. A "vortex" would be a
+    NEW kind on `ThermalUpdraft` plus data, not a map wiring. *Currents* are
+    authored (haven shelf 0.4 east, sundered sea 0.5, lava lake 0.35) but a
+    current is a property of a water VOLUME (`current_direction` /
+    `current_strength` / `terrain_currents`), not a point: the world sea's
+    volume is the whole 19,400 m shell. A currents layer needs an authored
+    map anchor per volume -- a data field, not a projector.
+  - RECEIPT: `test_world_anchor_pins` gains A9 (the book: authored wins,
+    zone fallback, origin refusal, atlas naming, unclaimed keeps its name),
+    A9b (the SHIPPED catalog: 7+ places, no origin pin, Haven named by the
+    atlas, the three unplaced-zone gates refused) and A10 (the other two gate
+    schemas carry no placement; neither surface walks DataService itself any
+    more; neither keys a gate in the atlas's namespace).
+    `test_map_landmark_wiring` leg D follows the lookup to the book. Gates on
+    HEAD: 14/14 (`test_world_anchor_pins`, `test_map_landmark_wiring`,
+    `test_minimap_waypoints`, `test_minimap_vendor_marker`, `test_sky_road_pins`,
+    `test_quest_map_pins`, `test_world_map_globe_controls`, `test_ui_buttons`,
+    `test_ui_theme`, `test_a11y_surface_rows`, `test_world_hud_a11y`,
+    `test_map_ping_route`, `test_compass_waypoint_pin`, `test_parse_check`).
+    Not visually confirmed in-world.
+
+## 2026-12-03e -- the sky roads had no "here" on any map
+
+  - **THE ONE SYSTEM WHOSE POINT IS "FLY FROM HERE TO THERE" HAD NO HERE.**
+    `ThermalService` loads ten authored updraft columns and three ancient
+    launchers (`data/thermals/`), samples them every physics tick, and draws
+    none of them. A glide has a start you walk to; the disk, the full map and
+    the compass all started nowhere. One projector now:
+    `core/world/sky_road_pins.gd` (sibling of `quest_map_pins` and
+    `world_anchor_pins`, same refusals).
+  - **THE LAYER IS NOT EMPTY, AND THE REFUSAL IS WHY.** Of the ten authored
+    updrafts, three are in the underworld and one
+    (`thermal_coliseum_bowl`) still sits at the authored `(0,0,0)`; the surface
+    layer is the remaining SIX rather than seven-with-one-at-the-planet's-core
+    (the full map hides a marker at the origin -- the empty-layer defect in
+    miniature). `(0,0,0)` refuses for the same reason a zone or a plot does.
+  - **WORLD IS PART OF THE PLACEMENT.** The sampler ignores `world_id`, so a
+    2 km-deep vent would draw on the surface chart. The pin carries the
+    column's world and the viewer's own world decides; `""` and `"main"` are
+    one world, which is `globe_player.gd`'s own law (normalized once, here).
+  - **A DORMANT LAUNCHER IS A PLACE, NOT A MISSING PIN.** All three shipped
+    launchers are `RITUAL` and asleep until the shard wakes them. Hiding them
+    would read as "no launcher"; instead the pin exists and its ONE label says
+    `"The Haven Spire Apparatus (dormant)"` (computed in the projection, so
+    both surfaces read the same words). Awakening flips the label on the next
+    1 Hz poll -- no signal to hook, the service owns the state.
+  - **SURFACES.** Disk: `MARKER_SKY = 16` behind a new one-glyph `S` chip
+    (HFlowContainer, so the twelfth chip wraps). Full map: `MARKER_SKY = 19`
+    and an `S` stop; the map bar's authored rect moved 520 -> 540 px because
+    the eighth stop needs the room and an HBox that outgrows its rect widens
+    off-centre silently. Glyph: two rising chevrons (`updraft`). The HUD
+    pushes the book through the same 1 Hz slot as quests and anchors.
+  - RECEIPT: `game/tests/test_sky_road_pins.gd`, 53 legs (`[ui]`): the pin
+    law, every refusal, the ritual label in both states, the world split, the
+    SHIPPED catalog (surface layer non-empty, no origin pin, the unplaced
+    column and the deep vents excluded), both surfaces' draw + chip + prefix
+    sweep, the bar-fit guard, and the three-reader wiring. Gates on HEAD: 9/9
+    (`test_sky_road_pins`, `test_world_anchor_pins`, `test_quest_map_pins`,
+    `test_minimap_waypoints`, `test_world_map_globe_controls`, `test_ui_theme`,
+    `test_ui_buttons`, `test_a11y_surface_rows`, `test_parse_check`). Not
+    visually confirmed in-world.
+
+## 2026-12-03d -- the map drew every place but the ones you belong to
+
+  - **THE CHIPS WERE A PROMISE, NOT A PRODUCER (again).** The disk carries a
+    layer chip per system and the full map a dozen marker kinds, but only
+    quests had a projection (`core/world/quest_map_pins.gd`). Your own house
+    plot, a guildmate's identity and an untuned gateway had none -- or, worse,
+    had a second law. One projector now: `core/world/world_anchor_pins.gd`.
+  - **HOUSES.** `house_pins(player_id)` returns the plots `HousingService`
+    says you OWN, at the registered center; a plot still at `(0,0,0)` REFUSES
+    (a zone with no placement is not at the origin, a house with none is not
+    at the planet's core). Disk: `MARKER_HOUSE = 14` behind a new `H` chip;
+    full map: `MARKER_HOUSE = 18` behind a one-glyph `H` stop in the map bar
+    (a word would push that 520 px row past its own rect). The HUD pushes the
+    book through the same 1 Hz slot as the quest pins -- one projection, two
+    surfaces, so the disk and the map cannot disagree about where Home is.
+  - **GUILDS ARE PEOPLE, NOT A HALL.** `GuildService` owns no position, so the
+    honest spatial form of a guild is a member: `player_relation` (party >
+    guild > player) replaces the minimap's inline `is_in_same_party` read, and
+    a guildmate draws as a crest (`MARKER_GUILD = 15`, new `shield` glyph) on
+    the P layer -- the friendly layer, which is what a guildmate is. Guild
+    TERRITORIES are the other spatial form and are deliberately NOT coded:
+    all three shipped territories group a zone whose `bind_point` is still
+    `(0,0,0)`, so a territory pin would refuse for every real data row and the
+    layer would look empty -- the exact defect this round fixes. Authored zone
+    placement is its own data task.
+  - **GATES HAD TWO PLACEMENT LAWS; ONE OF THEM HID EVERY UNTUNED GATE.** The
+    disk fell back to the source zone's bind + 6 m; the full map kept the
+    authored `(0,0,0)` -- and `_position_entity_markers` HIDES a marker at the
+    origin, so a gateway with no placement simply was not on the map. Both
+    surfaces now call `WorldAnchorPins.gateway_position`: authored position,
+    else zone bind + approach, else SKIP. Never the origin.
+  - **ACHIEVEMENTS HAVE NO PLACE, AND THAT IS THE ANSWER.** `AchievementData`
+    carries `category`/`target_type`/`target` (a count) and no zone or
+    position, so there is nothing to project but an invented point. A leg of
+    the receipt fails if a placement field ever lands in that schema without a
+    projector.
+  - RECEIPT: `game/tests/test_world_anchor_pins.gd`, 40 legs (`[ui]`), incl.
+    the refusal paths, the relation law, both surfaces' draw + chip + sweep,
+    the wiring of the shared gateway law on both, and the achievement audit.
+    Gates on HEAD: 13/13 (`test_world_anchor_pins`, `test_parse_check`,
+    `test_minimap_waypoints`, `test_minimap_vendor_marker`,
+    `test_quest_map_pins`, `test_world_map_globe_controls`,
+    `test_map_landmark_wiring`, `test_ui_theme`, `test_ui_buttons`,
+    `test_world_hud_a11y`, `test_map_ping_route`, `test_compass_waypoint_pin`,
+    `test_a11y_surface_rows`). Not visually confirmed in-world: it needs a
+    bought plot (or a guildmate online) to draw a pin at all.
 
 ## 2026-12-03a -- the heading was a yaw on a globe, the pin was a bare Control
 
@@ -1033,6 +1447,86 @@ surface (the door owns the eyes, the page does not call it).
     `test_respawn` + `test_respawn_zone_config` are now in `[world]`.
   - **`StatId` names the six primaries** (`StatId.STRENGTH`), so a caller no
     longer spells "strength" by hand.
+
+## 2026-12-03b -- the minimap is a circle, not a slab (same PR as 03a)
+
+  - **PLAYED IT FIRST.** The wasm build from this branch, served with the
+    COOP/COEP headers and driven only through the gamestruct in-page wire
+    (`window.SynmergiaAgent.observe/act`) by label and stable handle: MainMenu
+    -> Login -> register -> Lobby -> Human/Marksman -> `in_world`, then turn and
+    move. Frames come from the canvas (`toDataURL`) because CDP screenshots
+    stall under swiftshader; `eyestruct spot --session` needs a CDP endpoint the
+    cloud browser does not hand out. The compass tape read N at spawn and E
+    after a 90 deg turn, with the minimap arrow pointing east -- the heading law
+    holds on real pixels, not just in the receipts.
+  - **THE DARK SHAPE WAS TWO BACKDROPS.** The widget's `Panel` painted a
+    190x276 near-black box with the `"round"` radius shape (a tall pill around
+    the disk AND the plaque), and the circular mask filled everything outside
+    the circle with an OPAQUE near-black, so the square radar texture showed its
+    corners as well. A 180 px circle was wearing about 250 px of dark surface.
+  - **THE FIX IS ONE CIRCLE.** The panel now draws nothing
+    (`create_panel_style(Color.TRANSPARENT, ..., 0, "none", "none")`); the disk
+    is a `ClipMask` Panel whose stylebox is a filled circle (`DISK_FACE`, radius
+    `"round"`) with `clip_children = CLIP_CHILDREN_AND_DRAW`, so the square bake
+    and the marker layer are clipped to that circle and the same circle is the
+    face; the rim mask's outside is `Color.TRANSPARENT`. Markers were already
+    clamped 6 px inside the rim, so nothing pops at the edge. The plaque rows
+    float on their own outlines and chips -- no backing slab.
+  - GATES: `test_minimap_waypoints`, `test_minimap_vendor_marker`,
+    `test_ui_theme`, `test_ui_buttons`, `test_world_hud_a11y`,
+    `test_a11y_surface_rows`, `test_compass_waypoint_pin`,
+    `test_map_landmark_wiring` -- 8/8 green. Looked at: the disk is a clean
+    circle with the terrain bake and markers inside it, nothing square and no
+    pill in the world behind it.
+
+## 2026-12-03c -- the Q chip finally has something to hide (same PR as 03a)
+
+  - **THE QUEST LAYER WAS A PROMISE WITH NO SENDER.** The disk shipped a "Q"
+    chip, a `_show_quests` filter and a `MARKER_QUEST` "!" glyph; the full map
+    shipped a type-3 marker, a `_show_quests` filter and an `add_waypoint()`
+    that only a test ever called. Nothing in the game ever turned an active
+    quest into a map marker, so toggling "Quest Objectives" filtered an empty
+    set -- the built-never-wired class again, on the two surfaces most likely
+    to be read while lost.
+  - **ONE PROJECTION, TWO SURFACES.** `core/world/quest_map_pins.gd` is the
+    only place an objective becomes a world position; the disk and the full
+    map both read its book (`set_quest_pins` / `refresh_quest_pins` on each),
+    and `hud_integrator` polls it at 1 Hz and pushes to both. Two resolvers
+    would be two answers to "where is the elder" -- the exact drift the atlas
+    law exists to stop. The module is static and autoload-free at parse time
+    (services are looked up through the SceneTree), so a probe can hand in
+    stand-in data and a HUD booted without QuestService just gets `[]`.
+  - **THE RESOLUTION LAW IS DELIBERATELY PARTIAL.** TALK/DELIVER -> the LIVE
+    NPC body, else the NPCData placement (zone bind point + `spawn_offset`);
+    EXPLORE -> the zone bind point; KILL -> the nearest live body carrying
+    that `display_name`; COLLECT/CRAFT/USE_ITEM/... -> the quest's own door
+    (turn-in, else giver); a COMPLETE quest collapses to one turn-in pin. An
+    unplaced zone (`bind_point == 0,0,0`) and a kill target with no body in
+    the scene are NO pin, never a guess at the origin -- the starter zones are
+    all authored at `(0,0,0)` today, so the live-body path is the one that
+    actually draws.
+  - **THE PIN SPEAKS THE JOURNAL'S WORDS.** The label is
+    `QuestService.objective_text(...)` ("Kill Wolf: 0/10"), the same function
+    the journal renders, so a pin can never describe an objective differently
+    from the quest log. Removal is keyed on the module's `QUEST_` prefix, so a
+    quest sync can never sweep a live entity marker (and vice versa).
+  - GATES: `test_quest_map_pins` (20 legs: the resolution law in both
+    directions -- live body beats authored, unplaced zone refuses, no-body
+    KILL refuses, placeless objective uses the door, COMPLETE -> turn-in --
+    then the real `QuestService` book accept -> zero pins -> one pin at the
+    Wolf body with the journal's label, then the disk's marker + Q chip + the
+    full map's type 3). Plus `test_parse_check`, `test_minimap_waypoints`,
+    `test_minimap_vendor_marker`, `test_map_ping_route`,
+    `test_compass_waypoint_pin`, `test_map_landmark_wiring`,
+    `test_world_map_globe_controls`, `test_ui_theme`, `test_ui_buttons`,
+    `test_a11y_surface_rows` -- 10/10 green. Packs regenerated.
+  - NOT VERIFIED ON PIXELS: the in-world pin needs a live quest (talk to the
+    Village Elder, accept, then read the disk) and this session's wasm run had
+    no character in the starter village; the receipt covers both surfaces but
+    nobody has looked at the "!" on the disk yet.
+  - **NEXT:** giver-side pins (an available quest's "!" on the NPC that
+    offers it) and a tracked-quest line in the plaque; the waypoint pin is
+    still unverified visually.
 
 ## 2026-12-02n -- balance the additive model, pin the plan, cache the engine
 

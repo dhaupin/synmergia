@@ -121,6 +121,18 @@ enum Liquid {
 ## Currents are weather for water (prd sec 2): drift vector in m/s.
 @export var current_direction: Vector3 = Vector3.ZERO
 @export var current_strength: float = 0.0
+## THE MAP ANCHOR: where this volume is ON A MAP. A current is a property
+## of a VOLUME, so a map has nothing to draw without one authored point --
+## this is it, in the SAME local floating-origin frame the volume's own
+## floor_center uses (the shipped bodies anchor at their floor_center
+## numbers, which is data entry, not a second placement law).
+##
+## Vector3.ZERO is "no map point": the planet-wide radial sea's floor_center
+## is the world's core, and an anchor at the core would pin a current at the
+## planet's center, so it refuses (OceanService still simulates it; the
+## globe's atlas landmark is its drawn place). A mapper reads this field and
+## NOTHING else for placement.
+@export var map_anchor: Vector3 = Vector3.ZERO
 ## THE TERRAIN CURRENTS (the river flow law): when on, this volume's
 ## current composes with terrain_gen's river flow and standing-water
 ## drift read at the body's planet direction (radial shells only --
