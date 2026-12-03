@@ -39,9 +39,13 @@ Staging was promoted to `24e956e0` (the compass lane landed as the squash
   to pass vacuously (it asserts the source leg found the 44 calls), and was
   proven by a negative control: renaming one scan to `zonez` fails it.
   (PR #261, stacked on #260)
-- **#232 is half stale.** `test_respawn_live` now passes (71 s) on staging and
-  moves into `[world-slow]`; `test_scene_enemy_respawn` still fails at 240 s
-  ("captured record exists for the wolf"), so it stays out of every set.
+- **#232 does not heal by a local pass.** `test_respawn_live` passed once on
+  a dev box (71 s) and was promoted to `[world-slow]`; CI then failed it on
+  the same leg twice -- `respawn point rests on the walk surface` (r=95.2 vs
+  rest=101.5) in both #262 and #263 `godot (g4)` -- because `[all]` includes
+  `[world-slow]`, so a red pin is a red sweep. It is pinned back in
+  `[untriaged]` with that evidence. `test_scene_enemy_respawn` fails at 240 s
+  ("captured record exists for the wolf") and stays out too.
 - **#198 gets its documented minimum.** `CONTRIBUTING.md` says an
   agent-opened PR can show only Cloudflare Pages, and that a green tick there
   is not a verified PR.
