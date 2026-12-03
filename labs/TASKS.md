@@ -164,8 +164,13 @@ surface (the door owns the eyes, the page does not call it).
     `ui/icons/bank.png` fails existence and names the path; blanking
     `role_tank.png` fails ink; uncaching the fallback fails both shared-instance
     legs.
-  - **Regression**: `test_icon_paths` + `test_hud_icons` green; `--set ui` and
-    `--set smoke` re-run below.
+  - **Regression**: `test_icon_paths` + `test_hud_icons` green; `--set smoke`
+    9/9, `--set ui` 52/52, and PR CI (`smoke ui all`, 4 groups) green.
+  - **Flake seen (not this round's code)**: `playthrough_core` failed ONE leg
+    on the first CI pass -- "corpse left a drop and interact collected it
+    (1 kills, 0 drops live)" -- passed the same commit on re-run and passes
+    locally (19 s). That is the corpse-drop walk-away racing a loaded runner,
+    the same class as the a11y wall-clock waits. Re-run before chasing it.
 
 ## 2026-12-03e -- the minimap strip said P N E Q * $ W G A T; it says a picture too
 
