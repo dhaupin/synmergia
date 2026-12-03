@@ -18,6 +18,48 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03c -- L2: the gate on the act path (N35)
+
+  - **The hole was real and narrow.** The door's `/act` called
+    `AgentDriver.act` directly, so `trade`/`spend`/`sell`/... executed while
+    the same verb delegated through `/coord` parked. Two ways to act, one
+    gated.
+  - **One list, two callers.** `AgentCoordinator.is_gated_verb` is static;
+    `delegate()` and `AgentDriver.act()` both read it (the driver preloads the
+    coordinator script rather than copying the array). The gate sits at the
+    TOP of `act`, so a handle act (`world:merchant` + `verb: sell`) is gated
+    the same as a bare verb.
+  - **N35 verbatim.** A gated act answers
+    `{ok:false, reason:"awaiting approval", approval:{token, verb, handle,
+    summary}}`; the door already maps a refusal to 409. The token is the
+    coordinator's work id, and `fold_act_body` now carries `approval` beside
+    `principal` (never inside `value`, which is the act's payload) so the
+    re-sent act reaches the gate on both transports.
+  - **Claim once.** `approve` sets `approved` (its own state, not `queued`);
+    `claim_approval` flips it to `running` and checks the verb and handle;
+    `close_approval` records the act's answer and marks it `done`. A replayed
+    token parks a fresh request instead of running twice. `park` dedupes an
+    open (seat, verb, handle), so a retrying brain gets the same token.
+  - **Two event names, so a waiter is not woken by its own request.**
+    `approval_parked` at the park, `approval` `{token, decision, by, reason}`
+    at the decision. `wait_for({event:"approval"})` resolves on the answer.
+    The coordinator writes through `AgentDriver.record_event`, so both
+    transports publish one ring and one cursor.
+  - **Lifetime is the seat, not a timer.** `leave_play` (idle/logout) and
+    `unregister` call `expire_parked`, which decides every pending item as a
+    rejection with `approval expired: the human left` -- itself an `approval`
+    event, so a waiting brain wakes.
+  - **The approver is never the agent.** `approve(handle, id, by)` refuses
+    `by == handle` by name; `by` rides `/coord`. `parked_of` (and
+    `/coord {op:"parked"}`) is the read a decision surface needs; the door
+    still invents no node.
+  - **Receipts.** `test_agent_driver`: a gated `trade` on `/act` is 409 +
+    token, the park then the decision land on the ring in that order, the
+    approved act runs, and a spent token does not buy a second act.
+    `test_agent_coordinator`: approve/reject/self-approval/expiry +
+    `wait_for` on the decision. 9 agent tests + smoke green (Godot 4.7.2
+    headless, local).
+
 ## 2026-12-03b -- the spacing ladder rejected the off-rung literal and let the rung one through (branch `fix/ui-spacing-ladder`)
 
   - **THE LEG WAS WEAKER THAN ITS OWN COMMENT.** `test_ui_theme`'s gap scanner

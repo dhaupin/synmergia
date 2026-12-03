@@ -400,6 +400,12 @@ func unseat_all(account_id: String) -> int:
 ## SAVE + despawn the body -- "bodies are saved and despawned, not left
 ## standing." This is the leg the presence gate fires (idle / logout).
 func leave_play(handle: String) -> bool:
+	# The seat is closing: a parked approval can never be signed now, so it is
+	# decided as a rejection (an `approval` event) instead of left to rot. This
+	# is the presence clock's leg, not a new timer (prd-agent-lane sec 5).
+	var coord := _node("AgentCoordinator")
+	if coord != null and coord.has_method("expire_parked"):
+		coord.expire_parked([handle])
 	var unseated: bool = unseat_agent(handle)
 	var res: Dictionary = despawn_agent(handle)
 	return unseated or bool(res.get("ok", false))

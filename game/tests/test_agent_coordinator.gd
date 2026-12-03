@@ -7,6 +7,10 @@
 ##   1. roster: register / list / get / pause / resume / terminate.
 ##   2. delegate -> step -> poll: a real move runs on the local seat.
 ##   3. the sign-off gate: a gated verb parks, approve runs it, reject buries it.
+##   3b. N35's events: the park is `approval_parked`, the decision is `approval`
+##      (a waiter resolves on the answer, never on its own request); a spent
+##      approval cannot run twice, a self-approval is refused, and a closing
+##      seat decides parked work as a rejection ("approval expired").
 ##   4. round-robin: two agents each get exactly one turn.
 ##   5. door auth: fail-closed when SYN_AGENT_TOKEN is set (no header dies).
 ##   6. door /coord: the multi-agent wire the door serves (the generic MCP
@@ -52,6 +56,7 @@ func _run() -> void:
 	_leg_roster()
 	await _leg_delegate_move()
 	_leg_gate()
+	await _leg_gate_events()
 	await _leg_round_robin()
 	_leg_door_auth()
 	await _leg_door_coord()
@@ -108,6 +113,71 @@ func _leg_gate() -> void:
 	_assert(bool(d2.get("gated", false)), "requires_approval flag also gates")
 	var rej: Dictionary = _coord.reject("alpha", int(d2.get("work_id", 0)), "no")
 	_assert(bool(rej.get("ok", false)), "reject buries the gated item")
+
+
+func _ring_count(event: String) -> int:
+	var n: int = 0
+	for e in _driver.events(-1):
+		if String((e as Dictionary).get("event", "")) == event:
+			n += 1
+	return n
+
+
+func _defer_approve(handle: String, token: int) -> void:
+	await process_frame
+	await process_frame
+	_coord.approve(handle, token, "parent-human")
+
+
+func _leg_gate_events() -> void:
+	# N35: two names, so a waiter is not woken by its own request. The park is
+	# `approval_parked`; the human's answer is `approval`.
+	var parked_before: int = _ring_count("approval_parked")
+	var d: Dictionary = _coord.delegate("alpha", {"verb": "sell", "args": {"item": "sword"}})
+	_assert(bool(d.get("gated", false)) and int(d.get("token", 0)) > 0, "a delegated gated verb parks with a token")
+	_assert(_ring_count("approval_parked") == parked_before + 1, "the park is an `approval_parked` event")
+	var token: int = int(d.get("token", 0))
+	var listed: bool = false
+	for p in _coord.parked_of("alpha"):
+		if int((p as Dictionary).get("token", 0)) == token:
+			listed = true
+	_assert(listed, "parked_of lists the item for the decision surface")
+	# A brain waits on the DECISION; the human's approval resolves it.
+	_defer_approve("alpha", token)
+	var w: Dictionary = await _driver.wait_for({"event": "approval"}, 4000)
+	_assert(bool(w.get("ok", false)), "wait_for({event:'approval'}) resolves on the decision")
+	var s1: Dictionary = _coord.step()
+	_assert(bool(s1.get("ok", false)), "step runs the approved item")
+	var res: Dictionary = s1.get("result", {})
+	_assert(String(res.get("reason", "")) == "unknown verb 'sell'", "the approved act cleared the gate (reached the verb pipeline)")
+	var s2: Dictionary = _coord.step()
+	_assert(not bool(s2.get("ok", true)), "a spent approval does not run twice")
+	# A self-approval is refused by name: the approver is never the agent.
+	var d2: Dictionary = _coord.delegate("alpha", {"verb": "destroy", "args": {"id": "crate"}})
+	var t2: int = int(d2.get("token", 0))
+	_assert(not bool(_coord.approve("alpha", t2, "alpha").get("ok", true)), "an agent cannot approve its own act")
+	# Reject: the decision is an `approval` event, and the act never runs.
+	var dec: int = _ring_count("approval")
+	_assert(bool(_coord.reject("alpha", t2, "not now", "parent-human").get("ok", false)), "reject decides the item")
+	_assert(_ring_count("approval") == dec + 1, "the rejection is an `approval` event")
+	var rejected: bool = false
+	for it in _coord.queue_of("alpha"):
+		if int((it as Dictionary)["work_id"]) == t2 and String((it as Dictionary)["state"]) == "rejected":
+			rejected = true
+	_assert(rejected, "the rejected item is buried, not run")
+	# The seat closes: parked work is decided as a rejection, not left to rot.
+	var d3: Dictionary = _coord.delegate("alpha", {"verb": "trade", "args": {}})
+	var t3: int = int(d3.get("token", 0))
+	var dec3: int = _ring_count("approval")
+	_assert(_coord.expire_parked(["alpha"]) >= 1, "closing the seat expires the parked approval")
+	_assert(_ring_count("approval") == dec3 + 1, "the expiry is an `approval` event too")
+	var expiry_reason: String = ""
+	for e in _driver.events(-1):
+		var ev: Dictionary = e
+		var data: Dictionary = ev.get("data", {})
+		if String(ev.get("event", "")) == "approval" and int(data.get("token", 0)) == t3:
+			expiry_reason = String(data.get("reason", ""))
+	_assert(expiry_reason.begins_with("approval expired"), "the expiry names the reason (the human left)")
 
 
 func _leg_round_robin() -> void:

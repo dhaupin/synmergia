@@ -37,6 +37,20 @@ const STATE_DONE := "done"
 # The gate is honest by default: an unlisted verb runs, a listed one parks.
 const APPROVAL_GATED := ["trade", "drop", "destroy", "spend", "purchase", "sell"]
 
+## ONE gate, two callers: delegate() and AgentDriver.act() both ask this, so a
+## verb cannot be gated on the queue and open on the act path (N35 -- the hole
+## labs/prd-agent-lane.md sec 5 closes). `verb:sub` counts as its family.
+static func is_gated_verb(verb: String) -> bool:
+	var v: String = verb.to_lower()
+	for g in APPROVAL_GATED:
+		if v == g or v.begins_with(g + ":"):
+			return true
+	return false
+
+## The reason a parked approval dies when nobody can sign it any more. The
+## seat's presence clock is the only lifetime; there is no separate timer.
+const APPROVAL_EXPIRED := "approval expired: the human left"
+
 var _agents: Dictionary = {}     # handle -> record
 var _work: Dictionary = {}       # handle -> Array of work items (queue)
 var _next_work_id: int = 1
@@ -92,6 +106,9 @@ func link_entity(handle: String, entity_id: String) -> void:
 func unregister(handle: String) -> bool:
 	if not _agents.has(handle):
 		return false
+	# A parked approval outliving its agent could never be signed; decide it as
+	# a rejection (an `approval` event) before the queue goes.
+	expire_parked([handle], "approval expired: the agent left the roster")
 	_agents.erase(handle)
 	_work.erase(handle)
 	_turn_order.erase(handle)
@@ -140,7 +157,8 @@ func delegate(handle: String, task: Dictionary) -> Dictionary:
 		return {"ok": false, "reason": "task needs a verb or id"}
 	var wid: int = _next_work_id
 	_next_work_id += 1
-	var gated: bool = _is_gated(verb) or bool(task.get("requires_approval", false))
+	var gated: bool = is_gated_verb(verb) or bool(task.get("requires_approval", false))
+	var target: String = String(task.get("id", ""))
 	var item: Dictionary = {
 		"work_id": wid,
 		"verb": verb,
@@ -148,11 +166,18 @@ func delegate(handle: String, task: Dictionary) -> Dictionary:
 		"state": "pending_approval" if gated else "queued",
 		"result": {},
 		"gated": gated,
+		"handle": target,
+		"principal": handle,
+		"summary": _summary(handle, verb, target),
+		"approved_by": "",
 	}
 	(_work[handle] as Array).append(item)
-	if _agents[handle]["state"] == STATE_IDLE and not gated:
+	if gated:
+		_emit_parked(item)
+		return {"ok": true, "work_id": wid, "gated": true, "token": wid, "approval": _approval_block(item)}
+	if _agents[handle]["state"] == STATE_IDLE:
 		_agents[handle]["state"] = STATE_WORKING
-	return {"ok": true, "work_id": wid, "gated": gated}
+	return {"ok": true, "work_id": wid, "gated": false}
 
 ## The result of the agent's most recent finished work item (or the queue head).
 func poll_work(handle: String) -> Dictionary:
@@ -173,19 +198,25 @@ func queue_of(handle: String) -> Array:
 		out.append({"work_id": it["work_id"], "verb": it["verb"], "state": it["state"], "gated": it["gated"]})
 	return out
 
-## Sign off a gated work item: it becomes queued and will run on the next turn.
-func approve(handle: String, work_id: int) -> Dictionary:
+## Sign off a gated work item: it becomes `approved` and the next step runs it.
+## The approver is never the agent itself (a subaccount is real but un-loggable;
+## the parent human's seat signs), so a self-approval is refused by name.
+func approve(handle: String, work_id: int, by: String = "") -> Dictionary:
 	var it := _find_work(handle, work_id)
 	if it.is_empty():
 		return {"ok": false, "reason": "no work %d for '%s'" % [work_id, handle]}
 	if it["state"] != "pending_approval":
 		return {"ok": false, "reason": "work %d is '%s', not awaiting approval" % [work_id, it["state"]]}
-	it["state"] = "queued"
-	if _agents[handle]["state"] == STATE_IDLE:
+	if by != "" and by == handle:
+		return {"ok": false, "reason": "the approver is never the agent itself"}
+	it["state"] = "approved"
+	it["approved_by"] = by
+	if _agents.has(handle) and _agents[handle]["state"] == STATE_IDLE:
 		_agents[handle]["state"] = STATE_WORKING
-	return {"ok": true, "work_id": work_id}
+	_emit_approval(it, "approve", by)
+	return {"ok": true, "work_id": work_id, "token": work_id}
 
-func reject(handle: String, work_id: int, reason: String = "") -> Dictionary:
+func reject(handle: String, work_id: int, reason: String = "", by: String = "") -> Dictionary:
 	var it := _find_work(handle, work_id)
 	if it.is_empty():
 		return {"ok": false, "reason": "no work %d for '%s'" % [work_id, handle]}
@@ -193,8 +224,94 @@ func reject(handle: String, work_id: int, reason: String = "") -> Dictionary:
 		return {"ok": false, "reason": "work %d is '%s', not awaiting approval" % [work_id, it["state"]]}
 	it["state"] = "rejected"
 	it["result"] = {"ok": false, "reason": reason if reason != "" else "rejected by sign-off"}
+	_emit_approval(it, "reject", by, String(it["result"]["reason"]))
 	_retire_if_idle(handle)
 	return {"ok": true, "work_id": work_id}
+
+# -- The act path's side of the gate ----------------------------------------
+
+## Park a gated act that arrived on the ACT path (AgentDriver.act) rather than
+## through delegate(). Same item shape, same token, same events -- one gate.
+## Returns {ok, token, work_id, summary}.
+func park(verb: String, handle: String, principal: String = "", summary: String = "") -> Dictionary:
+	# "" is the local seat (the human's own body): an act there is still an
+	# AGENT transport (the UI never rides act()), so it parks under a stable key.
+	var key: String = principal if principal != "" else "local"
+	# One open request per (seat, verb, handle): a brain that retries gets the
+	# same token back instead of filling the queue with identical parks.
+	for it in _work.get(key, []):
+		if String(it["state"]) == "pending_approval" and String(it["verb"]) == verb and String(it.get("handle", "")) == handle:
+			return {"ok": true, "token": int(it["work_id"]), "work_id": int(it["work_id"]), "summary": String(it.get("summary", "")), "existing": true}
+	var wid: int = _next_work_id
+	_next_work_id += 1
+	var item: Dictionary = {
+		"work_id": wid,
+		"verb": verb,
+		"args": {},
+		"state": "pending_approval",
+		"result": {},
+		"gated": true,
+		"handle": handle,
+		"principal": principal,
+		"summary": summary if summary != "" else _summary(principal, verb, handle),
+		"approved_by": "",
+	}
+	if not _work.has(key):
+		_work[key] = []
+	(_work[key] as Array).append(item)
+	_emit_parked(item)
+	return {"ok": true, "token": wid, "work_id": wid, "summary": String(item["summary"])}
+
+## The driver's check on the act path: is this token a live, human-approved
+## item for this verb? Claims it, so one approval buys exactly one act (a
+## replayed token parks a fresh request instead of running twice).
+func claim_approval(token: int, verb: String = "", handle: String = "") -> bool:
+	var it := _find_work_by_id(token)
+	if it.is_empty() or String(it["state"]) != "approved":
+		return false
+	var v: String = String(it["verb"]).to_lower()
+	if verb != "" and v != verb.to_lower():
+		return false
+	var h: String = String(it.get("handle", ""))
+	if h != "" and handle != "" and h != handle:
+		return false
+	it["state"] = "running"
+	return true
+
+## The act a token bought has run: record what it answered and close the item,
+## so a queue never shows an approval stuck in `running` (N21: a state is a
+## claim about what happened).
+func close_approval(token: int, result: Dictionary) -> void:
+	var it := _find_work_by_id(token)
+	if it.is_empty() or String(it["state"]) != "running":
+		return
+	it["state"] = "done"
+	it["result"] = result
+	var h: String = String(it.get("principal", ""))
+	if _agents.has(h):
+		_retire_if_idle(h)
+
+## The seat closed (idle / logout / unregister): every parked approval for
+## these handles is decided as a rejection -- nobody can sign it now. Each is
+## an `approval` event, so a brain waiting on one wakes instead of sleeping.
+func expire_parked(handles: Array, reason: String = APPROVAL_EXPIRED) -> int:
+	var n: int = 0
+	for h in handles:
+		for it in _work.get(String(h), []):
+			if String(it["state"]) == "pending_approval":
+				it["state"] = "rejected"
+				it["result"] = {"ok": false, "reason": reason}
+				_emit_approval(it, "reject", "", reason)
+				n += 1
+	return n
+
+## The parked approvals a handle is waiting on (for a decision surface).
+func parked_of(handle: String) -> Array:
+	var out: Array = []
+	for it in _work.get(handle, []):
+		if String(it["state"]) == "pending_approval":
+			out.append(_approval_block(it))
+	return out
 
 # -- The turn scheduler -----------------------------------------------------
 
@@ -263,11 +380,52 @@ func _frame() -> int:
 	return int(Engine.get_process_frames())
 
 func _is_gated(verb: String) -> bool:
-	var v: String = verb.to_lower()
-	for g in APPROVAL_GATED:
-		if v == g or v.begins_with(g + ":"):
-			return true
-	return false
+	return is_gated_verb(verb)
+
+func _find_work_by_id(work_id: int) -> Dictionary:
+	for h in _work:
+		for it in _work[h]:
+			if int(it["work_id"]) == work_id:
+				return it
+	return {}
+
+## A human-readable line for the decision surface (the door never invents a
+## node; it carries this text and the token).
+func _summary(principal: String, verb: String, handle: String = "") -> String:
+	var who: String = principal if principal != "" else "the local seat"
+	var on: String = " on " + handle if handle != "" else ""
+	return "%s wants to %s%s" % [who, verb, on]
+
+func _approval_block(it: Dictionary) -> Dictionary:
+	return {
+		"token": int(it["work_id"]),
+		"verb": String(it["verb"]),
+		"handle": String(it.get("handle", "")),
+		"summary": String(it.get("summary", "")),
+	}
+
+func _emit_parked(it: Dictionary) -> void:
+	var data: Dictionary = _approval_block(it)
+	data["work_id"] = int(it["work_id"])
+	data["principal"] = String(it.get("principal", ""))
+	_emit("approval_parked", data)
+
+## The DECISION event (N35): one name, so `wait_for({event: "approval"})`
+## resolves on the human's answer and never on the brain's own request.
+func _emit_approval(it: Dictionary, decision: String, by: String, reason: String = "") -> void:
+	var data: Dictionary = _approval_block(it)
+	data["work_id"] = int(it["work_id"])
+	data["decision"] = decision
+	data["by"] = by
+	data["reason"] = reason
+	_emit("approval", data)
+
+## The ring is the door's; the coordinator writes through the driver so both
+## transports publish one stream (a second channel would split the cursor).
+func _emit(event: String, data: Dictionary) -> void:
+	var d := _driver()
+	if d != null and d.has_method("record_event"):
+		d.record_event(event, data)
 
 func _find_work(handle: String, work_id: int) -> Dictionary:
 	if not _work.has(handle):
@@ -281,14 +439,18 @@ func _next_runnable(handle: String) -> Dictionary:
 	if not _work.has(handle):
 		return {}
 	for it in _work[handle]:
-		if it["state"] == "queued":
+		if it["state"] == "queued" or it["state"] == "approved":
 			return it
 	return {}
 
 func _run_item(rec: Dictionary, item: Dictionary) -> Dictionary:
 	var endpoint = rec["endpoint"]
 	var verb: String = String(item["verb"])
-	var args: Dictionary = item["args"]
+	var args: Dictionary = (item["args"] as Dictionary).duplicate(true)
+	# An approved item arrives carrying its token; the driver's gate claims it
+	# once, so the act that runs is the act the human signed.
+	if bool(item.get("gated", false)):
+		args["approval"] = int(item["work_id"])
 	if endpoint == null:
 		return {"ok": false, "reason": "no endpoint"}
 	# The endpoint contract is exactly AgentDriver's: act(id, args).
@@ -309,7 +471,7 @@ func _retire_if_idle(handle: String) -> void:
 func _count_pending(handle: String) -> int:
 	var c: int = 0
 	for it in _work.get(handle, []):
-		if it["state"] in ["queued", "pending_approval"]:
+		if it["state"] in ["queued", "approved", "pending_approval"]:
 			c += 1
 	return c
 
