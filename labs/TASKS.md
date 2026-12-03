@@ -86,6 +86,34 @@ recent sessions stay here. Git history remains the durable record.
     names `lobby_ui.gd (1)`; on the swept tree it reports none. `--set ui
     --set smoke` is 58 passed / 0 failed (116 s).
 
+## 2026-12-03b -- the playthrough driver is four slices, not one 107 s test
+
+  - **Split by AREA, not by line count.** `playthrough_driver` (1042 lines, 117
+    assertions, one boot) is now four slices that each boot the globe and own
+    one seam: **core** (target -> attack -> kill -> XP -> loot -> equip ->
+    repair -> die -> respawn), **shop** (NPC menu -> buy/sell -> vault ->
+    banker), **progress** (dialogue -> quest -> turn-in -> rewards -> journal ->
+    waypoint/compass), **social** (friend request/accept/block -> chat -> ignore
+    book).
+  - **Shared harness, so the split is not a copy.** `support/playthrough_harness.gd`
+    owns the boot, the common receipts and the play helpers; a runner is
+    `title()` + `_stages(ctx)` + its own stage funcs. `support/playthrough_entry.gd`
+    derives `<slice>_runner.gd` from its own script path, so a slice entry is
+    two lines.
+  - **No assertion lost.** Every PASS label was diffed against the pre-split
+    run: 114/114 present, and the only new label is the boot receipt each slice
+    re-asserts (x4).
+  - **Measured:** social 23 s, core 27 s, shop 30 s, progress 33 s; 33 s wall in
+    4 jobs (was 45 s single). Longest single test 45 s -> 33 s, so the group
+    floor it set is gone; plan ests 196/194/196/193 with the four slices landing
+    in four DIFFERENT groups.
+  - **~13 s of every slice is the boot** -- that is the price of a real-play
+    seam. A new leg goes in the slice that owns it, never a fifth boot.
+  - **Non-vacuity:** a sentinel failure in `playthrough_social` failed that
+    slice alone (`PLAYTHROUGH_SOCIAL 31 passed, 1 failed`, exit 1).
+  - Fleet packs regenerated (`node scripts/gen_fleet_packs.mjs`); timings
+    re-recorded with `--set all --record`.
+
 ## 2026-12-03a -- the heading was a yaw on a globe, the pin was a bare Control
 
   - **THE HEADING LAW (#210 carried the shape of it).** `hud_integrator` fed the
