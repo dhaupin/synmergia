@@ -271,9 +271,20 @@ the token's principal reaches the driver, the shared-secret mode does not
 police a claim, a bound token cannot sign as `operator` or register `beta`),
 plus a live run through a stand-in relay on 3790 -> the door on 3789: no token
 401, `tok-alpha` 200 with the driver naming alpha, `?principal=beta` 403, and
-three aborted requests followed by a fresh `/events?since=0` 200. The relay
-half (vant's `web/relay`) and the client's reconnect loop are the other side
-of L4.
+three aborted requests followed by a fresh `/events?since=0` 200.
+
+**L4, the client half (2026-12-03).** The remote transport in
+`web/shared/agent-client.js` retries reads and never writes: `observe` and
+`events` get three tries 150 ms and 300 ms apart (a read is idempotent and the
+door holds no per-connection state), while `act`, `wait_for`, `see` and
+`coord` get exactly one attempt -- a write that timed out may already have
+happened. The control surface keeps polling through an outage, shows
+`reconnecting...`, and comes back to `connected` on its own. Receipt: parked a
+`trade`, killed the door mid-poll (the surface went amber with the last known
+state and the failures in the Events pane), restarted it, and the next poll
+reconnected and rendered a newly parked `spend` with no reload and no click.
+The vant relay hop (`web/relay`, HMAC chain-hop, a different mechanism from a
+plain door proxy) stays the other side of L4.
 
 L1 is blocked on a small, real defect: gamestruct 1.6.0 folds the WHOLE
 snapshot through `doorNodes` (the fix that let a remote brain see health,

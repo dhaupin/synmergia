@@ -105,6 +105,14 @@ rewritten on the way through. A brain that drops reconnects and resumes with
 `GET /events?since=<frame>` -- the ring is the cursor, and a dead socket costs
 the door nothing.
 
+Clients retry reads, never writes. `web/shared/agent-client.js`'s remote
+transport retries `observe`/`events` (three tries, 150 ms then 300 ms apart)
+because a read is idempotent and the door keeps no per-connection state; it
+never retries `act`, `wait_for`, `see` or `coord`, because a write that timed
+out may already have happened and a second one would spend twice. The control
+surface keeps polling through an outage, shows `reconnecting...`, and returns
+to `connected` on its own when the door comes back.
+
 ## Enable it in the web build
 
 The wasm export has no process env, so `SYN_AGENT=1` has no browser

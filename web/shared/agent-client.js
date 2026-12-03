@@ -141,14 +141,39 @@
         }
 
         // -- Remote transport (AgentDoor HTTP) -----------------------------
+        // A read may be retried: the door holds no per-connection state, so a
+        // dropped socket costs nothing but the round trip. A write is never
+        // retried -- an act that timed out may already have happened, and a
+        // second one would spend twice.
+        const READ_TRIES = 3;
+        const RETRY_BACKOFF_MS = 150;
+
+        function _sleep(ms) {
+                return new Promise(function (done) { setTimeout(done, ms); });
+        }
+
         class RemoteTransport {
                 constructor(baseUrl) {
                         this.base = (baseUrl || 'http://127.0.0.1:3789').replace(/\/$/, '');
+                        this.reconnects = 0;
+                        this.lastError = '';
                 }
                 get available() { return true; }
                 async _get(path) {
-                        const r = await fetch(this.base + path);
-                        return r.json();
+                        let err = null;
+                        for (let i = 0; i < READ_TRIES; i++) {
+                                try {
+                                        const r = await fetch(this.base + path);
+                                        this.lastError = '';
+                                        if (i > 0) this.reconnects += 1;
+                                        return r.json();
+                                } catch (e) {
+                                        err = e;
+                                        this.lastError = (e && e.message) || String(e);
+                                        if (i + 1 < READ_TRIES) await _sleep(RETRY_BACKOFF_MS * (i + 1));
+                                }
+                        }
+                        throw err;
                 }
                 async _post(path, body) {
                         const r = await fetch(this.base + path, {
@@ -156,6 +181,7 @@
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify(body || {}),
                         });
+                        this.lastError = '';
                         return r.json();
                 }
                 async observe() { return this._get('/observe'); }

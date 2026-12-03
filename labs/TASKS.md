@@ -42,9 +42,19 @@ the brain drops" (A5). The door half:
   named alpha), `?principal=beta` 403. Three aborted requests, then
   `/events?since=0` 200 -- a dropped brain costs the door nothing.
 
+- **The client half.** `web/shared/agent-client.js`'s remote transport retries
+  reads (`observe`/`events`: three tries, 150/300 ms) and never writes (`act`,
+  `wait_for`, `see`, `coord`: one attempt -- a timed-out write may have
+  happened). The surface keeps polling through an outage, shows
+  `reconnecting...`, and returns to `connected` by itself. Live receipt: park
+  `trade`, kill the door mid-poll (amber, last known state kept, failures in
+  the Events pane), restart it, next poll reconnects and renders a newly
+  parked `spend` with no reload.
+
 Receipts: `test_agent_coordinator` **65/0** (was 50). NOT CHECKED: vant's relay
-and the client reconnect loop (the other half of L4); TLS itself (the proxy is
-plain TCP in the receipt, TLS is the operator's terminator).
+hop (`web/relay` is an HMAC chain-hop, not a door proxy -- its L4 role is
+vant's to decide); TLS itself (the receipt proxy is plain TCP, TLS is the
+operator's terminator).
 
 ## 2026-12-03f -- three climate bands that could never be reached
 
