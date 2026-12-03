@@ -60,6 +60,7 @@ func _run() -> void:
 	await _leg_round_robin()
 	_leg_door_auth()
 	await _leg_door_coord()
+	await _leg_door_principals()
 	_finish()
 
 
@@ -212,6 +213,7 @@ func _leg_door_auth() -> void:
 	# The auth gate is a pure function; test it directly (never _route on the
 	# main thread -- _route blocks on the driver, which only the main thread
 	# drains, so calling it here would deadlock).
+	OS.set_environment("SYN_AGENT_TOKENS", "")
 	OS.set_environment("SYN_AGENT_TOKEN", "")
 	_assert(_door._authorized({}), "no-token door is open (loopback dev posture)")
 	OS.set_environment("SYN_AGENT_TOKEN", "s3cret")
@@ -219,6 +221,13 @@ func _leg_door_auth() -> void:
 	_assert(_door._authorized({"authorization": "Bearer s3cret"}), "correct bearer is allowed")
 	_assert(_door._authorized({"x-api-key": "s3cret"}), "x-api-key is accepted too")
 	_assert(not _door._authorized({"authorization": "Bearer nope"}), "wrong bearer is refused")
+	# L4: a token that maps to a principal binds the seat.
+	OS.set_environment("SYN_AGENT_TOKENS", JSON.stringify({"tok-alpha": "alpha"}))
+	var bound: Dictionary = _door._auth({"authorization": "Bearer tok-alpha"})
+	_assert(bool(bound.get("ok", false)) and String(bound.get("principal", "")) == "alpha", "a mapped token binds its principal")
+	_assert(bool(bound.get("bound", false)), "a mapped token is marked bound")
+	_assert(not _door._authorized({"authorization": "Bearer tok-alpha2"}), "a near-miss token is refused")
+	OS.set_environment("SYN_AGENT_TOKENS", "")
 	OS.set_environment("SYN_AGENT_TOKEN", "")
 
 
@@ -255,13 +264,60 @@ func _leg_door_coord() -> void:
 	_door.stop()
 
 
+func _leg_door_principals() -> void:
+	# L4: the token IS the principal. The map is authoritative, a body that
+	# claims another seat is refused by name (403), and /health stays tokenless.
+	OS.set_environment("SYN_AGENT_TOKEN", "")
+	OS.set_environment("SYN_AGENT_TOKENS", JSON.stringify({"tok-alpha": "alpha", "tok-beta": "beta"}))
+	var port: int = _door.start(0)
+	_assert(port > 0, "door binds with per-principal tokens")
+	if port <= 0:
+		OS.set_environment("SYN_AGENT_TOKENS", "")
+		return
+	var a: Dictionary = {"authorization": "Bearer tok-alpha"}
+	var h: Dictionary = await _request(port, "GET", "/health", "")
+	_assert(bool(h.get("ok", false)), "/health needs no token even when tokens are set")
+	var none: Dictionary = await _request(port, "GET", "/observe", "")
+	_assert(int(none.get("__status", 0)) == 401, "a tokenless call is refused 401")
+	var wrong: Dictionary = await _request(port, "GET", "/observe", "", {"authorization": "Bearer nope"})
+	_assert(int(wrong.get("__status", 0)) == 401, "an unknown token is refused 401")
+	var ok: Dictionary = await _request(port, "GET", "/observe", "", a)
+	_assert(int(ok.get("__status", 0)) == 200, "a bound token is accepted")
+	var clash: Dictionary = await _request(port, "GET", "/observe?principal=beta", "", a)
+	_assert(int(clash.get("__status", 0)) == 403, "a foreign principal claim is 403")
+	_assert(String(clash.get("reason", "")).find("alpha") >= 0, "the refusal names the token's principal")
+	# The token's principal is what the driver sees. No body is spawned for alpha
+	# in this harness, so the refusal BY NAME is the receipt: a call that had
+	# fallen back to the local seat would never mention alpha.
+	var act: Dictionary = await _request(port, "POST", "/act", JSON.stringify({"id": "move", "verb": "move", "value": {"forward": 1.0}}), a)
+	_assert(String(act.get("reason", "")).find("alpha") >= 0, "the token's principal reaches the driver (%s)" % String(act.get("reason", "")))
+	# The shared secret stays the trusted-peer mode: the body's principal is
+	# honoured there, so a claim is NOT policed (the docs say so).
+	OS.set_environment("SYN_AGENT_TOKENS", "")
+	OS.set_environment("SYN_AGENT_TOKEN", "legacy")
+	var legacy: Dictionary = await _request(port, "POST", "/act", JSON.stringify({"id": "move", "verb": "move", "value": {"forward": 1.0}, "principal": "beta"}), {"authorization": "Bearer legacy"})
+	_assert(int(legacy.get("__status", 0)) != 403, "the shared-secret mode does not police a body's principal")
+	# ... and with the map back on, borrowing beta is refused by name.
+	OS.set_environment("SYN_AGENT_TOKEN", "")
+	OS.set_environment("SYN_AGENT_TOKENS", JSON.stringify({"tok-alpha": "alpha", "tok-beta": "beta"}))
+	var borrow: Dictionary = await _request(port, "POST", "/act", JSON.stringify({"id": "spend", "verb": "spend", "value": {"amount": 1}, "principal": "beta"}), a)
+	_assert(int(borrow.get("__status", 0)) == 403, "a body cannot borrow a seat to park work under")
+	# A bound token cannot sign as the human, nor register another seat.
+	var sign := await _request(port, "POST", "/coord", JSON.stringify({"op": "approve", "handle": "alpha", "work_id": 1, "by": "operator"}), a)
+	_assert(int(sign.get("__status", 0)) == 403, "a bound token cannot sign as 'operator'")
+	var reg := await _request(port, "POST", "/coord", JSON.stringify({"op": "register", "handle": "beta"}), a)
+	_assert(int(reg.get("__status", 0)) == 403, "a bound token cannot register another seat")
+	_door.stop()
+	OS.set_environment("SYN_AGENT_TOKENS", "")
+
+
 func _http_get(port: int, path: String) -> Dictionary:
 	return await _request(port, "GET", path, "")
 
 func _http_post(port: int, path: String, body: Dictionary) -> Dictionary:
 	return await _request(port, "POST", path, JSON.stringify(body))
 
-func _request(port: int, method: String, path: String, payload: String) -> Dictionary:
+func _request(port: int, method: String, path: String, payload: String, extra: Dictionary = {}) -> Dictionary:
 	var peer := StreamPeerTCP.new()
 	if peer.connect_to_host("127.0.0.1", port) != OK:
 		return {}
@@ -271,9 +327,13 @@ func _request(port: int, method: String, path: String, payload: String) -> Dicti
 		peer.poll()
 	if peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
 		return {}
+	var hdrs: String = ""
+	for k in extra:
+		hdrs += "%s: %s\r\n" % [k, String(extra[k])]
 	var req: String = (
 		"%s %s HTTP/1.1\r\nHost: 127.0.0.1\r\n" % [method, path]
 		+ "Content-Type: application/json\r\n"
+		+ hdrs
 		+ "Content-Length: %d\r\n" % payload.to_utf8_buffer().size()
 		+ "Connection: keep-alive\r\n\r\n" + payload
 	)
@@ -292,8 +352,16 @@ func _request(port: int, method: String, path: String, payload: String) -> Dicti
 		var sep: int = text.find("\r\n\r\n")
 		if sep >= 0 and text.substr(sep + 4).strip_edges() != "":
 			var parsed = JSON.parse_string(text.substr(sep + 4))
+			var code: int = 0
+			var line: String = text.substr(0, text.find("\r\n"))
+			var bits: Array = line.split(" ")
+			if bits.size() > 1:
+				code = int(bits[1])
 			peer.disconnect_from_host()
-			return parsed if parsed is Dictionary else {}
+			if parsed is Dictionary:
+				parsed["__status"] = code
+				return parsed
+			return {}
 	peer.disconnect_from_host()
 	return {}
 

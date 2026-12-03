@@ -54,7 +54,64 @@ SYN_AGENT_DOOR_BIND=127.0.0.1 \
 godot --headless --server --path game/
 ```
 
-The door is local development and self-hosted surface, not a public API. For remote access, put an authenticated TLS proxy in front of it and set `SYN_AGENT_TOKEN`.
+The door is local development and self-hosted surface, not a public API. For remote access, put an authenticated TLS proxy in front of it and set a token.
+
+## Tokens: one shared secret, or one per principal
+
+Two modes, both fail closed (a tokenless call is `401`, and `/health` alone
+stays open):
+
+| Env | What the token means | Who the request acts as |
+|---|---|---|
+| `SYN_AGENT_TOKEN=<secret>` | one shared secret | the trusted peer: the body's `principal` is honoured |
+| `SYN_AGENT_TOKENS='{"<token>":"<principal>"}'` | a token per seat | the token's principal -- the body cannot claim another |
+
+```bash
+SYN_AGENT=1 \
+SYN_AGENT_DOOR_BIND=0.0.0.0 \
+SYN_AGENT_TOKENS='{"tok-alpha":"alpha","tok-beta":"beta"}' \
+godot --headless --server --path game/
+```
+
+A bound token is authoritative. A body that claims a different principal is
+refused with `403` and the reason names both (`principal 'beta' does not match
+the token's principal 'alpha'`), never silently swapped. The same rule covers
+`/coord`: a bound token may only register its own handle, and it signs
+`approve`/`reject` as itself -- so a brain cannot approve its own parked work
+by omitting `by`, which is exactly what the coordinator's self-approval
+refusal would otherwise miss.
+
+`SYN_AGENT_TOKEN` stays the simple mode for a single trusted brain on a
+loopback or private network. Use the map whenever more than one agent shares a
+door, and always behind TLS: the door speaks plain HTTP.
+
+## Behind a reverse proxy
+
+The door keeps no per-connection state and answers one request per connection,
+so a proxy that terminates TLS and forwards is all the remote posture needs.
+nginx:
+
+```nginx
+location /agent/ {
+    proxy_pass http://127.0.0.1:3789/;
+    proxy_set_header Authorization $http_authorization;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+}
+```
+
+The token rides in `Authorization: Bearer ...` (or `x-api-key`), so nothing is
+rewritten on the way through. A brain that drops reconnects and resumes with
+`GET /events?since=<frame>` -- the ring is the cursor, and a dead socket costs
+the door nothing.
+
+Clients retry reads, never writes. `web/shared/agent-client.js`'s remote
+transport retries `observe`/`events` (three tries, 150 ms then 300 ms apart)
+because a read is idempotent and the door keeps no per-connection state; it
+never retries `act`, `wait_for`, `see` or `coord`, because a write that timed
+out may already have happened and a second one would spend twice. The control
+surface keeps polling through an outage, shows `reconnecting...`, and returns
+to `connected` on its own when the door comes back.
 
 ## Enable it in the web build
 
