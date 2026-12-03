@@ -18,6 +18,24 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-02l -- the full sweep fans out over 4 runners; PRs stay one job
+
+  - **`godot_test_runner.sh --groups N`** prints a JSON matrix plan: the
+    resolved selection, round-robin into N groups (269 -> 68/67/67/67). Plan
+    modes (`--list-sets`, `--dry-run`, `--groups`) now exit BEFORE the godot
+    presence check, so a plan job needs no engine.
+  - **`godot-ci.yml` is plan + matrix**: a `plan` job runs the selector and
+    `--groups 4`, a `test` matrix job runs one group per runner. Only an
+    `all` selection fans out -- `smoke` + one area stays one job, because
+    setup (checkout + Godot download + warm import) is ~90 s per job and
+    splitting a 2-minute run loses.
+  - **`workflow_dispatch`** with `sets`/`groups` inputs: a full or partial run
+    on demand without a push.
+  - Repo has no rulesets/required checks, so renaming the job from
+    `default-set` to `plan` + `godot (gN)` breaks no merge gate.
+  - Simulated both event shapes locally (the plan script, run with
+    GITHUB_OUTPUT): manual `smoke frame` -> 2 groups of 12; PR -> valid JSON.
+
 ## 2026-12-02k -- the wider UI, and the report dialog a palette typo had emptied (branch `fix/ui-surface-a11y`)
 
   - **The sweep covered 26 panels; the UI has 46 surfaces.** `test_panel_a11y` now also instantiates the social, menu, respawn, community, admin and targeting surfaces (20 more, 87 controls) -- and the same two shapes were there again: the character sheet's 12 stat steppers announced `-`/`+`, and the admin shell's close button had no name at all (`@Button@195`). All named; the gate's floor went 100 -> 220 and it now also asserts every listed surface builds at least one actionable control (`target_frame`/`follow_manager` are `CONTROL_FREE` on purpose, with a leg that fires if either grows a control).

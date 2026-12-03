@@ -13,6 +13,16 @@ on:
       - 'game/**'
       - 'scripts/**'
       - '.github/workflows/godot-ci.yml'
+  workflow_dispatch:
+    inputs:
+      sets:
+        description: 'Sets to run (space separated; blank = smoke)'
+        required: false
+        default: 'smoke'
+      groups:
+        description: 'Parallel groups (1-4)'
+        required: false
+        default: '1'
 
 permissions:
   contents: read
@@ -22,17 +32,70 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  default-set:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
+    outputs:
+      groups: ${{ steps.plan.outputs.groups }}
+      sets: ${{ steps.plan.outputs.sets }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The selector diffs against the merge-base with staging, which a
+          # shallow clone cannot compute.
+          fetch-depth: 0
+      - name: Choose the sets, and fan them out
+        id: plan
+        run: |
+          set -eu
+          event="${{ github.event_name }}"
+          if [ "${event}" = "workflow_dispatch" ]; then
+            sets="${{ inputs.sets }}"
+            groups_n="${{ inputs.groups }}"
+            [ -z "${sets}" ] && sets="smoke"
+          elif [ "${event}" = "push" ]; then
+            # A push to staging IS the integration gate: every set, fanned out.
+            sets="all"
+            groups_n=4
+          else
+            git fetch --no-tags origin staging >/dev/null 2>&1 || true
+            base="$(git merge-base HEAD origin/staging 2>/dev/null || true)"
+            if [ -z "${base}" ]; then
+              # Never guess narrow when the diff cannot be computed.
+              sets="all"
+            else
+              sets="$(sh ./scripts/test_select.sh --base "${base}" --explain)"
+            fi
+            [ -z "${sets}" ] && sets="all"
+            # smoke + one area is a couple of minutes in ONE boot swarm.
+            # Fanning that out would cost more in setup (checkout, Godot
+            # download, warm import ~90 s per job) than it saves. Only the
+            # full sweep is worth splitting.
+            groups_n=1
+            for s in ${sets}; do
+              [ "${s}" = "all" ] && groups_n=4
+            done
+          fi
+          args=""
+          for s in ${sets}; do args="${args} --set ${s}"; done
+          echo "[ci] sets: ${sets} -> ${groups_n} group(s)"
+          groups="$(sh ./scripts/godot_test_runner.sh --groups "${groups_n}" ${args})"
+          echo "groups=${groups}" >> "$GITHUB_OUTPUT"
+          echo "sets=${sets}" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    name: godot (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.groups) }}
     env:
       GODOT_VERSION: '4.7.2'
     steps:
       - uses: actions/checkout@v7
-        with:
-          # The selector diffs against the merge-base with staging, which
-          # needs the history a shallow clone does not carry.
-          fetch-depth: 0
       - name: Install runtime libs
         run: |
           sudo apt-get update
@@ -46,30 +109,7 @@ jobs:
           echo "/tmp/godot" >> "$GITHUB_PATH"
       - name: Warm the class cache
         run: godot --headless --path game --import
-      - name: Choose the sets this change needs
-        id: sets
+      - name: Run the group
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
-            # A push to staging IS the integration gate: every set.
-            echo "sets=all" >> "$GITHUB_OUTPUT"
-            echo "[ci] push to staging -> all sets"
-            exit 0
-          fi
-          git fetch --no-tags origin staging >/dev/null 2>&1 || true
-          base="$(git merge-base HEAD origin/staging 2>/dev/null || true)"
-          if [ -z "$base" ]; then
-            # Never guess narrow when the diff cannot be computed.
-            echo "sets=all" >> "$GITHUB_OUTPUT"
-            echo "[ci] no merge-base with staging -> all sets"
-            exit 0
-          fi
-          sel="$(sh ./scripts/test_select.sh --base "$base" --explain)"
-          [ -z "$sel" ] && sel="all"
-          echo "sets=$sel" >> "$GITHUB_OUTPUT"
-          echo "[ci] selected: $sel"
-      - name: Run the selected regression sets
-        run: |
-          args=""
-          for s in ${{ steps.sets.outputs.sets }}; do args="$args --set $s"; done
-          echo "[ci] godot_test_runner.sh$args"
-          sh ./scripts/godot_test_runner.sh $args
+          echo "[ci] group ${{ matrix.name }}: $(printf '%s' "${{ matrix.tests }}" | wc -w) tests (sets: ${{ needs.plan.outputs.sets }})"
+          sh ./scripts/godot_test_runner.sh ${{ matrix.tests }}
