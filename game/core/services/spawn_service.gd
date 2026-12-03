@@ -259,6 +259,27 @@ func run_world_boss_schedule_now(schedule_id: String) -> Variant:
 			return live
 	return _spawn_scheduled_world_boss(schedule_id, entry)
 
+## Where a scheduled boss stands, in one place: an authored point wins; a
+## zone the world can place (the supplier above) is next; the zone center
+## is the last honest answer. Pure enough to probe directly -- no spawn, no
+## template, no tree.
+func scheduled_spawn_position(cfg: Dictionary) -> Vector3:
+	var authored: Variant = cfg.get("position", Vector3.ZERO)
+	if authored is Vector3 and (authored as Vector3) != Vector3.ZERO:
+		return authored
+	var zone_id := str(cfg.get("zone_id", ""))
+	if zone_id != "" and spawn_point_supplier.is_valid():
+		var supplied: Variant = spawn_point_supplier.call(zone_id)
+		if supplied is Vector3 and (supplied as Vector3) != Vector3.ZERO:
+			return supplied
+	var zm = ZoneManager
+	if zm != null:
+		var zone = zm.get_zone(zone_id)
+		if zone != null and "zone_center" in zone:
+			return zone.zone_center
+	return Vector3.ZERO
+
+
 ## Spawn the scheduled boss (schedule trigger or forced run). Returns
 ## the boss Entity (null on zone loss or spawn failure -- the schedule
 ## stays alive and retries on its next tick).
@@ -271,13 +292,7 @@ func _spawn_scheduled_world_boss(schedule_id: String, entry: Dictionary) -> Vari
 	if template == null:
 		GameLog.error("SpawnService: schedule '%s' lost its template '%s'" % [schedule_id, template_id])
 		return null
-	var spawn_pos: Vector3 = cfg.get("position", Vector3.ZERO)
-	if spawn_pos == Vector3.ZERO:
-		var zm = ZoneManager
-		if zm != null:
-			var zone = zm.get_zone(zone_id)
-			if zone != null and "zone_center" in zone:
-				spawn_pos = zone.zone_center
+	var spawn_pos: Vector3 = scheduled_spawn_position(cfg)
 	var boss_name := str(cfg.get("display_name", ""))
 	if boss_name == "":
 		boss_name = str(template.display_name)
@@ -965,6 +980,16 @@ func _find_entity_spawn_point(entity_id: String) -> String:
 ## scene-space zone spawning uses the mapper, law-side truth stays in
 ## terrain_gen (the one definition).
 var road_clear_supplier: Callable = Callable()
+
+## THE ZONE GROUND (world-boss placement): a scheduled boss with no
+## authored position used to land on its zone's `zone_center`, which every
+## shipped zone authors as (0,0,0) -- the floating-origin local frame, and
+## on the globe that is the PLANET'S CORE. The world that owns the render
+## lift answers here instead: given a zone id, return the world point that
+## zone's ground is at ("" / ZERO = the atlas does not place it, fall back
+## to the zone center). The service asks; the scene answers, because the
+## draw lift is the renderer's (the prop-seat contract).
+var spawn_point_supplier: Callable = Callable()
 
 
 func _is_spawn_point_safe(spawn_point: SpawnPoint) -> bool:

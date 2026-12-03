@@ -219,6 +219,25 @@ def m_towns(x, y):
     return tri(x, y, 0.50, 0.12, 0.92, 0.50, 0.08, 0.50) or box(x, y, 0.22, 0.50, 0.78, 0.88)
 
 
+def m_home(x, y):
+    # a hearth flame on its stone: home reads as fire, not as another house
+    return (
+        tri(x, y, 0.50, 0.06, 0.74, 0.50, 0.26, 0.50)
+        or disc(x, y, 0.50, 0.60, 0.22)
+        or seg(x, y, 0.20, 0.90, 0.80, 0.90, 0.07)
+    )
+
+
+def m_sky(x, y):
+    # an updraft: the shaft rises off the ground, head open
+    return (
+        seg(x, y, 0.50, 0.84, 0.50, 0.22, 0.06)
+        or seg(x, y, 0.50, 0.18, 0.30, 0.44, 0.06)
+        or seg(x, y, 0.50, 0.18, 0.70, 0.44, 0.06)
+        or seg(x, y, 0.24, 0.92, 0.76, 0.92, 0.07)
+    )
+
+
 def m_map(x, y):
     # a folded map: the sheet plus its two folds
     return (
@@ -239,6 +258,8 @@ MAP_ICONS = {
     "gates": m_gates,
     "ankhs": m_ankhs,
     "towns": m_towns,
+    "home": m_home,
+    "sky": m_sky,
     "map": m_map,
 }
 

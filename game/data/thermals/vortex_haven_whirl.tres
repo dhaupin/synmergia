@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ThermalUpdraft" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/thermal_updraft.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "vortex_haven_whirl"
+display_name = "The Hearth Whirl"
+kind = 2
+activation = 0
+zone_id = "zone_village_center"
+position = Vector3(120, 0, -55)
+radius = 16.0
+column_height = 160.0
+strength = 0.65
+launch_speed = 26.0
+spin_speed = 6.0
+feeds_thermal_id = ""
+lore = "Haven's chimneys do not all breathe straight. Two doors down from the Rise the warm air leans as it climbs -- the old folk call it the kitchen turn, and the only honest way to cross the west field without a wing is to step in and let it carry you. The Concord surveyed it as a weather habit; the gliders call it a road."

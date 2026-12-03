@@ -26,6 +26,25 @@ const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const WorldChart = preload("res://ui/components/world_chart.gd")
 const Spherical = preload("res://core/frame/math/spherical.gd")
 const WaypointIcon = preload("res://ui/components/waypoint_icon.gd")
+## Quest objectives -> pins. ONE projection, shared with the minimap disk.
+const QuestMapPins = preload("res://core/world/quest_map_pins.gd")
+## Your own places (house plot) and the one gateway placement law.
+const WorldAnchorPins = preload("res://core/world/world_anchor_pins.gd")
+## Sky roads (updraft columns + ancient launchers) -> pins, shared with the disk.
+const SkyRoadPins = preload("res://core/world/sky_road_pins.gd")
+## The REGIONAL overlays: a territory is a planet-chart point (the atlas's
+## own dir * radius frame) and a world boss is a live body.
+const RegionPins = preload("res://core/world/region_pins.gd")
+## THE ONE TARGET BOOK: what the compass follows after you tap a pin here.
+const TrackedDestination = preload("res://core/world/tracked_destination.gd")
+## Marker kinds this map paints (see _marker_color / _apply_marker_visibility).
+const MARKER_QUEST: int = 3
+## A territory's place on the globe (always shown: regional politics has no
+## chip of its own and hiding it would make the overlay a lie).
+const MARKER_TERRITORY: int = 22
+
+## Emitted when a tap changes the tracked destination (marker id, tracking).
+signal pin_tracked(marker_id: String, tracking: bool)
 
 ## Singleton (the minimap and the HUD find the open map through it).
 static var instance: WorldMap
@@ -55,6 +74,17 @@ const DRAG_CLICK_PX: float = 10.0
 const MARKER_HIT_PX: float = 12.0
 
 const MARKER_WAYPOINT: int = 10
+## A place you OWN (your house plot). Above the landmark range 10..17 so
+## a future landmark kind cannot collide with it.
+const MARKER_HOUSE: int = 18
+## A sky road (updraft column or ancient launcher). Above the house kind
+## for the same reason the house sits above the landmark range.
+const MARKER_SKY: int = 19
+## Bodies you know, by relation (the disk's crests, in THIS map's
+## numbering). The HUD used to hand this map the disk's numbers with a
+## hardcoded 1 for every player, so a guildmate drew as a stranger.
+const MARKER_PARTY: int = 20
+const MARKER_GUILD: int = 21
 const MINIMAP_SIZE: Vector2 = Vector2(150, 150)
 
 ## --- chart state (names kept for the pack-freshness probes) ----------
@@ -118,6 +148,16 @@ var _show_npcs: bool = true
 var _show_quests: bool = true
 var _show_enemies: bool = true
 var _show_waypoints: bool = true
+var _show_home: bool = true
+var _show_sky: bool = true
+
+## THE PIN A11Y LAYER: a marker is drawn ink (a Panel), so a screen reader
+## could hear its label and never activate it. One transparent, focusable
+## Button per visible pin carries the same track verb a tap reaches -- the
+## same proxy law WorldA11yLayer uses for world bodies, so the native tree
+## and the pointer drive one code path.
+var _pin_a11y: Control = null
+var _pin_proxies: Dictionary = {}
 
 
 func _ready() -> void:
@@ -126,6 +166,11 @@ func _ready() -> void:
 	_set_minimap_mode()
 	_bind_zone_signals()
 	_bind_waypoint_signals()
+	# The map can be opened after quests were accepted, before the HUD's
+	# poll next ticks: draw the book it can see right now.
+	refresh_quest_pins()
+	refresh_anchor_pins()
+	refresh_region_pins()
 	resized.connect(_on_resized)
 	hide()
 
@@ -196,6 +241,12 @@ func _setup_ui() -> void:
 	_marker_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_map_view.add_child(_marker_container)
 
+	_pin_a11y = Control.new()
+	_pin_a11y.name = "PinA11yLayer"
+	_pin_a11y.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pin_a11y.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map_view.add_child(_pin_a11y)
+
 	_player_marker = _create_marker("Player", UIStyles.COLORS.accent_gold)
 	_player_marker.custom_minimum_size = Vector2(12, 12)
 	_player_marker.size = Vector2(12, 12)
@@ -259,8 +310,10 @@ func _setup_map_bar() -> void:
 	var bar := HBoxContainer.new()
 	bar.name = "MapBar"
 	bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	bar.offset_left = -260
-	bar.offset_right = 260
+	# 540 px, not 520: the eighth stop (the sky layer) needs the room, and
+	# an HBox that outgrows its rect silently widens off-centre instead.
+	bar.offset_left = -270
+	bar.offset_right = 270
 	bar.offset_top = -56
 	bar.offset_bottom = -32
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -298,6 +351,18 @@ func _setup_map_bar() -> void:
 	var wp_btn := _bar_chip("Show or hide the waypoint list", "Waypoints", UIStyles.COLORS.success)
 	wp_btn.pressed.connect(_toggle_waypoint_panel)
 	bar.add_child(wp_btn)
+
+	# Home layer. A one-glyph stop: the bar is 520 px and already holds
+	# six chips, so a word here would push the row past its own rect.
+	var home_btn := _bar_chip("Show or hide your house plot", "H", Color(1.0, 0.78, 0.55))
+	home_btn.pressed.connect(toggle_home)
+	bar.add_child(home_btn)
+
+	# Sky-road layer. Another one-glyph stop for the same reason: the bar
+	# has no room for a word, and an updraft column is a place, not a label.
+	var sky_btn := _bar_chip("Show or hide updraft columns and ancient launchers", "S", Color(0.55, 0.9, 0.95))
+	sky_btn.pressed.connect(toggle_sky)
+	bar.add_child(sky_btn)
 
 	# Close: below the web shell's EDIT chip so it is always tappable.
 	var close_btn := Button.new()
@@ -367,6 +432,17 @@ func _setup_waypoint_panel() -> void:
 	vbox.add_child(hint)
 
 
+## Two pins can stand on one ground (the capital strand carries two
+## territories). The DOT stays exactly where the project put it -- moving it
+## would be a second, fake projection -- but two labels on one line are
+## unreadable, so the labels fan by a fixed step, ordered by marker id.
+## A lone pin keeps the authored offset.
+const LABEL_BASE: Vector2 = Vector2(12, -6)
+const LABEL_STEP_PX: float = 13.0
+## Screen cells this wide are treated as "the same place" for the fan.
+const LABEL_CELL_PX: float = 14.0
+
+
 ## A dot/label that actually DRAWS: the old marker was a bare Control
 ## with a "panel" stylebox override -- Control has no panel item, so
 ## every full-map marker (and the player dot) rendered as nothing.
@@ -392,6 +468,8 @@ func _set_minimap_mode() -> void:
 	offset_bottom = 210
 	if _controls != null:
 		_controls.visible = false
+	# A minimized map is not on screen: its proxies leave the a11y tree.
+	_sync_pin_proxies()
 
 
 func _set_fullmap_mode() -> void:
@@ -946,6 +1024,105 @@ func _position_entity_markers() -> void:
 		marker.position = pixel - marker.custom_minimum_size * 0.5
 		marker.modulate = Color(1, 1, 1, 0.65) if rim else Color.WHITE
 		_apply_marker_visibility(marker, int(data.get("type", 0)), in_view)
+	_declutter_labels()
+	_sync_pin_proxies()
+
+
+## Fan the LABELS of pins that share a screen cell, so two places on one
+## ground both read. The dot is never moved (that would be a second, fake
+## projection); a lone pin keeps its authored offset.
+func _declutter_labels() -> void:
+	var groups: Dictionary = {}
+	var order: Array = []
+	for entity_id in _entity_markers.keys():
+		var data: Dictionary = _entity_markers[entity_id]
+		var marker: Panel = data.get("marker")
+		if marker == null or not is_instance_valid(marker) or not marker.visible:
+			continue
+		var lbl: Label = marker.get_node_or_null("MarkerLabel") as Label
+		if lbl == null or not lbl.visible:
+			continue
+		var cell := "%d:%d" % [int(round(marker.position.x / LABEL_CELL_PX)),
+			int(round(marker.position.y / LABEL_CELL_PX))]
+		if not groups.has(cell):
+			groups[cell] = []
+			order.append(cell)
+		(groups[cell] as Array).append({"id": str(entity_id), "label": lbl})
+	for cell in order:
+		var rows: Array = groups[cell]
+		rows.sort_custom(func(a, b): return str(a["id"]) < str(b["id"]))
+		for i in range(rows.size()):
+			var lbl: Label = rows[i]["label"]
+			lbl.position = Vector2(LABEL_BASE.x, LABEL_BASE.y + LABEL_STEP_PX * float(i))
+
+
+## One focusable proxy per VISIBLE pin (never the player dot): the drawn
+## marker stays ink and the native tree gets the verb a tap reaches. The
+## proxy rides the SAME marker book, so a swept pin takes its proxy with
+## it. Positions are refreshed every pass (the globe re-folds in chunks);
+## only the id set adds and frees nodes.
+func _sync_pin_proxies() -> void:
+	if _pin_a11y == null:
+		return
+	_pin_a11y.visible = not _minimap_mode
+	var tracked_id := ""
+	var tracked: Dictionary = TrackedDestination.get_tracked(TrackedDestination.local_player_id())
+	if not tracked.is_empty():
+		tracked_id = str(tracked.get("id", ""))
+	var seen := {}
+	for entity_id in _entity_markers.keys():
+		var mid := str(entity_id)
+		if _minimap_mode or mid == "Player":
+			continue
+		var data: Dictionary = _entity_markers[entity_id]
+		var marker: Panel = data.get("marker")
+		if marker == null or not is_instance_valid(marker) or not marker.visible:
+			continue
+		var label := str(data.get("label", ""))
+		if label == "":
+			# An unnamed pin cannot be spoken: an id is not a name.
+			continue
+		seen[mid] = true
+		var proxy: Button = _pin_proxies.get(mid, null)
+		if proxy == null or not is_instance_valid(proxy):
+			proxy = Button.new()
+			proxy.name = "Pin_" + mid
+			proxy.flat = true
+			proxy.focus_mode = Control.FOCUS_ALL
+			# Drawn nowhere (the marker IS the ink), but the Control stays
+			# visible so it joins the native traversal.
+			proxy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			proxy.modulate = Color(1.0, 1.0, 1.0, 0.0)
+			proxy.pressed.connect(_on_pin_proxy_pressed.bind(mid))
+			_pin_a11y.add_child(proxy)
+			_pin_proxies[mid] = proxy
+		var following: bool = mid == tracked_id
+		proxy.accessibility_name = ("Stop following " if following else "Follow ") + label
+		proxy.accessibility_description = "Points the compass at this pin; follow it again to stop."
+		proxy.position = marker.position - Vector2(6, 6)
+		proxy.size = marker.custom_minimum_size + Vector2(12, 12)
+		proxy.show()
+	for id in _pin_proxies.keys():
+		if seen.has(id):
+			continue
+		var stale: Control = _pin_proxies[id]
+		_pin_proxies.erase(id)
+		if is_instance_valid(stale):
+			stale.queue_free()
+
+
+## The proxy's verb is the tap's verb: the same book, the same refusal, the
+## same "tap it again to stop" toggle.
+func _on_pin_proxy_pressed(marker_id: String) -> void:
+	var data: Dictionary = _entity_markers.get(marker_id, {})
+	if data.is_empty():
+		return
+	_track_hit({
+		"marker_id": marker_id,
+		"type": int(data.get("type", 0)),
+		"label": str(data.get("label", "")),
+		"position": data.get("position", Vector3.ZERO),
+	})
 
 
 func _apply_marker_visibility(marker: Panel, marker_type: int, in_view: bool) -> void:
@@ -963,6 +1140,12 @@ func _apply_marker_visibility(marker: Panel, marker_type: int, in_view: bool) ->
 			shown = shown and _show_enemies
 		10, 11, 12, 13, 14, 15, 16, 17:
 			shown = shown and _show_waypoints
+		18:
+			shown = shown and _show_home
+		19:
+			shown = shown and _show_sky
+		20, 21:
+			shown = shown and _show_players
 	marker.visible = shown
 
 
@@ -1058,6 +1241,10 @@ func _marker_color(marker_type: int, override: Color) -> Color:
 	if override.a > 0.0:
 		return override
 	match marker_type:
+		20:
+			return UIStyles.COLORS.info
+		21:
+			return Color(0.62, 0.95, 0.78)
 		1:
 			return UIStyles.COLORS.success
 		2:
@@ -1074,6 +1261,12 @@ func _marker_color(marker_type: int, override: Color) -> Color:
 			return Color(0.95, 0.85, 0.5)  # town
 		10:
 			return UIStyles.COLORS.info  # waypoint
+		18:
+			return Color(1.0, 0.78, 0.55)  # your house
+		19:
+			return Color(0.55, 0.9, 0.95)  # a sky road
+		22:
+			return Color(0.9, 0.62, 1.0)  # a territory
 		_:
 			return UIStyles.COLORS.info
 
@@ -1118,7 +1311,7 @@ func _marker_label(text: String, color: Color) -> Label:
 	var lbl := Label.new()
 	lbl.name = "MarkerLabel"
 	lbl.text = text
-	lbl.position = Vector2(12, -6)
+	lbl.position = LABEL_BASE
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	lbl.add_theme_color_override("font_color", color)
@@ -1134,9 +1327,85 @@ func remove_marker(entity_id: String) -> void:
 	if marker != null and is_instance_valid(marker):
 		marker.queue_free()
 	_entity_markers.erase(entity_id)
+	# A swept pin takes its a11y proxy with it, even when the sweep is the
+	# last thing a sync call does (no re-position pass follows it).
+	_sync_pin_proxies()
 
 
 ## The old quest-waypoint API (minimap pings and the quest tracker use it).
+## Mirror a quest book onto the full map (marker type 3 = quest). The
+## projection is core/world/quest_map_pins.gd -- the disk reads the same
+## one, so an objective cannot sit in two places on two surfaces.
+func set_quest_pins(pins: Array) -> void:
+	var keep := {}
+	for pin_v in pins:
+		if not (pin_v is Dictionary):
+			continue
+		var pin: Dictionary = pin_v
+		var key := str(pin.get("id", ""))
+		var pos: Variant = pin.get("position")
+		if key == "" or not (pos is Vector3):
+			continue
+		keep[key] = true
+		add_marker(key, pos, MARKER_QUEST, str(pin.get("label", "")))
+	for marker_id in _entity_markers.keys():
+		var mid := str(marker_id)
+		if mid.begins_with(QuestMapPins.PIN_PREFIX) and not keep.has(mid):
+			remove_marker(mid)
+
+
+func refresh_quest_pins() -> void:
+	set_quest_pins(QuestMapPins.pins_for_local_player())
+
+
+## Mirror the places you OWN onto the full map. Same upsert-and-sweep
+## shape as the quest sync, keyed on WorldAnchorPins.HOME_PREFIX.
+func set_anchor_pins(pins: Array) -> void:
+	var keep := {}
+	for pin_v in pins:
+		if not (pin_v is Dictionary):
+			continue
+		var pin: Dictionary = pin_v
+		var key := str(pin.get("id", ""))
+		var pos: Variant = pin.get("position")
+		if key == "" or not (pos is Vector3):
+			continue
+		keep[key] = true
+		add_marker(key, pos, MARKER_HOUSE, str(pin.get("label", "")))
+	for marker_id in _entity_markers.keys():
+		var mid := str(marker_id)
+		if mid.begins_with(WorldAnchorPins.HOME_PREFIX) and not keep.has(mid):
+			remove_marker(mid)
+
+
+func refresh_anchor_pins() -> void:
+	set_anchor_pins(WorldAnchorPins.pins_for_local_player())
+
+
+## Mirror the sky roads onto the full map. Same upsert-and-sweep shape as
+## the quest and anchor syncs, keyed on SkyRoadPins.SKY_PREFIX.
+func set_sky_pins(pins: Array) -> void:
+	var keep := {}
+	for pin_v in pins:
+		if not (pin_v is Dictionary):
+			continue
+		var pin: Dictionary = pin_v
+		var key := str(pin.get("id", ""))
+		var pos: Variant = pin.get("position")
+		if key == "" or not (pos is Vector3):
+			continue
+		keep[key] = true
+		add_marker(key, pos, MARKER_SKY, str(pin.get("label", "")))
+	for marker_id in _entity_markers.keys():
+		var mid := str(marker_id)
+		if mid.begins_with(SkyRoadPins.SKY_PREFIX) and not keep.has(mid):
+			remove_marker(mid)
+
+
+func refresh_sky_pins() -> void:
+	set_sky_pins(SkyRoadPins.pins_for_local_player())
+
+
 func add_waypoint(quest_id: String, position: Vector3, label: String = "", icon_type: int = 0) -> void:
 	var marker_color := UIStyles.COLORS.warning
 	if icon_type == 1:
@@ -1388,8 +1657,9 @@ func _waypoint_row(wp: Dictionary, active_id: String, here: Vector3) -> Control:
 func sync_landmark_markers() -> void:
 	var stale: Array[String] = []
 	for marker_id in _entity_markers.keys():
-		if str(marker_id).begins_with("LANDMARK_"):
-			stale.append(str(marker_id))
+		var mid := str(marker_id)
+		if mid.begins_with("LANDMARK_") or mid.begins_with(WorldAnchorPins.GATE_PREFIX):
+			stale.append(mid)
 	for marker_id in stale:
 		remove_marker(marker_id)
 
@@ -1401,6 +1671,8 @@ func sync_landmark_markers() -> void:
 	var seen := {}
 
 	var atlas_names := {}
+	## Gateway ids the atlas already draws (the atlas marker IS that place).
+	var atlas_gateway_ids := {}
 	if DataService != null and DataService.has_method("get_all_landmarks"):
 		var radius: float = Spherical.PLANET_RADIUS_METERS
 		for lm in DataService.get_all_landmarks():
@@ -1417,6 +1689,9 @@ func sync_landmark_markers() -> void:
 			seen[key] = true
 			if lm_name != "":
 				atlas_names[lm_name] = true
+			var claimed_gateway := str(lm.get("gateway_id"))
+			if claimed_gateway != "":
+				atlas_gateway_ids[claimed_gateway] = true
 			add_marker(key, lm.dir_normalized() * radius, _atlas_marker_type(lm), lm_name)
 
 	if ZoneManager != null and ZoneManager.has_method("get_all_zones"):
@@ -1447,28 +1722,23 @@ func sync_landmark_markers() -> void:
 			seen[key] = true
 			add_marker(key, bind, 8, town_name)
 
-	if DataService != null and DataService.has_method("get_all_gateways"):
-		for g in DataService.get_all_gateways():
-			if g == null:
-				continue
-			var gname: String = "Gateway"
-			if "display_name" in g:
-				gname = str(g.display_name)
-			if atlas_names.has(gname):
-				continue
-			var pos: Vector3 = Vector3.ZERO
-			if "source_position" in g:
-				pos = g.source_position
-			var gate_id: String = gname
-			if "id" in g:
-				var gid = g.id
-				if gid != null and str(gid) != "":
-					gate_id = str(gid)
-			var key: String = "LANDMARK_gate_%s" % gate_id
-			if seen.has(key):
-				continue
-			seen[key] = true
-			add_marker(key, pos, 6, gname)
+	# Gates: the ONE gateway book (WorldAnchorPins.gateway_pins) -- placement,
+	# atlas name and refusal all live there. A gateway the atlas names is
+	# already drawn as its landmark above, so the full map skips the second
+	# dot; a gateway no landmark claims is drawn here at its own place.
+	for gate_pin_v in WorldAnchorPins.gateway_pins():
+		if not (gate_pin_v is Dictionary):
+			continue
+		var gate_pin: Dictionary = gate_pin_v
+		var gate_key := str(gate_pin.get("id", ""))
+		var gate_pos: Variant = gate_pin.get("position")
+		if gate_key == "" or not (gate_pos is Vector3) or seen.has(gate_key):
+			continue
+		var gate_gateway_id := str(gate_pin.get("gateway_id", ""))
+		if atlas_gateway_ids.has(gate_gateway_id):
+			continue
+		seen[gate_key] = true
+		add_marker(gate_key, gate_pos, 6, str(gate_pin.get("label", "")))
 
 	for ankh in tree.get_nodes_in_group("ankhs"):
 		if ankh == null or not is_instance_valid(ankh):
@@ -1483,6 +1753,35 @@ func sync_landmark_markers() -> void:
 
 	_sync_waypoints()
 	_refresh_waypoint_list()
+
+
+## The REGIONAL overlays on the globe. A territory pin is a planet-chart
+## point (the atlas's own frame) and rides its own type; a world boss is a
+## live body -- the frame this map already draws players in -- so it hides
+## behind the E (enemies) chip with every other hostile.
+func set_region_pins(pins: Array) -> void:
+	if _marker_container == null:
+		return
+	var keep := {}
+	for pin_v in pins:
+		if not (pin_v is Dictionary):
+			continue
+		var pin: Dictionary = pin_v
+		var key := str(pin.get("id", ""))
+		var pos: Variant = pin.get("position")
+		if key == "" or not (pos is Vector3):
+			continue
+		keep[key] = true
+		var marker_type: int = MARKER_TERRITORY if str(pin.get("kind", "")) == "territory" else 4
+		add_marker(key, pos, marker_type, str(pin.get("label", "")))
+	for marker_id in _entity_markers.keys():
+		var mid := str(marker_id)
+		if mid.begins_with(RegionPins.REGION_PREFIX) and not keep.has(mid):
+			remove_marker(mid)
+
+
+func refresh_region_pins() -> void:
+	set_region_pins(RegionPins.pins_for_local_player())
 
 
 func _atlas_marker_type(lm) -> int:
@@ -1500,6 +1799,31 @@ func _atlas_marker_type(lm) -> int:
 ## ============================================================================
 ## MARKER FILTERS
 ## ============================================================================
+
+## THE FULL MAP'S ONE CLASSIFIER. Same relation law as the disk
+## (WorldAnchorPins.player_relation), this map's own numbering -- the two
+## surfaces draw different glyph sets, but "who is this body to me" is one
+## answer. 0 = no marker. `local_id` is the viewer (defaults to the local
+## body, exactly like WorldAnchorPins.player_relation).
+func marker_type_for(entity, local_id: String = "") -> int:
+	if entity == null or not is_instance_valid(entity):
+		return 0
+	var entity_type: Variant = entity.get("entity_type")
+	match entity_type:
+		Entity.EntityType.PLAYER:
+			var entity_id := str(entity.get("entity_id")) if "entity_id" in entity else ""
+			var relation: int = WorldAnchorPins.player_relation(entity_id, local_id)
+			if relation == WorldAnchorPins.RELATION_PARTY:
+				return MARKER_PARTY
+			if relation == WorldAnchorPins.RELATION_GUILD:
+				return MARKER_GUILD
+			return 1
+		Entity.EntityType.NPC:
+			return 2
+		Entity.EntityType.ENEMY:
+			return 4
+	return 0
+
 
 func toggle_players() -> void:
 	_show_players = not _show_players
@@ -1526,13 +1850,25 @@ func toggle_waypoints() -> void:
 	_position_entity_markers()
 
 
+func toggle_home() -> void:
+	_show_home = not _show_home
+	_position_entity_markers()
+
+
+func toggle_sky() -> void:
+	_show_sky = not _show_sky
+	_position_entity_markers()
+
+
 func set_markers_visible(players: bool, npcs: bool, quests: bool, enemies: bool = true,
-		waypoints: bool = true) -> void:
+		waypoints: bool = true, home: bool = true, sky: bool = true) -> void:
 	_show_players = players
 	_show_npcs = npcs
 	_show_quests = quests
 	_show_enemies = enemies
 	_show_waypoints = waypoints
+	_show_home = home
+	_show_sky = sky
 	_position_entity_markers()
 
 
@@ -1542,7 +1878,9 @@ func get_visible_markers() -> Dictionary:
 		"npcs": _show_npcs,
 		"quests": _show_quests,
 		"enemies": _show_enemies,
-		"waypoints": _show_waypoints
+		"waypoints": _show_waypoints,
+		"home": _show_home,
+		"sky": _show_sky
 	}
 
 
@@ -1617,6 +1955,9 @@ func _handle_map_click(screen_pos: Vector2) -> void:
 		if hit.has("waypoint_id"):
 			_activate_waypoint(str(hit.get("waypoint_id", "")))
 			return
+		if hit.has("marker_id"):
+			_track_hit(hit)
+			return
 		var hit_pos: Vector3 = hit.get("position", Vector3.ZERO)
 		if hit_pos != Vector3.ZERO:
 			waypoint_clicked.emit(hit_pos)
@@ -1643,21 +1984,79 @@ func _marker_hit(screen_pos: Vector2) -> Dictionary:
 			best = waypoint
 	for entity_id in _entity_markers:
 		var data: Dictionary = _entity_markers[entity_id]
-		if not data.has("waypoint_id"):
-			continue
 		var wp_marker: Panel = data.get("marker")
 		if wp_marker == null or not is_instance_valid(wp_marker) or not wp_marker.visible:
 			continue
 		var wp_center: Vector2 = wp_marker.position + wp_marker.custom_minimum_size * 0.5
 		var wp_d: float = screen_pos.distance_to(wp_center)
-		if wp_d < best_d:
-			best_d = wp_d
+		if wp_d >= best_d:
+			continue
+		best_d = wp_d
+		if data.has("waypoint_id"):
 			best = data
+		else:
+			# ANY other pin is a tracking target now, not just a waypoint.
+			best = {
+				"marker_id": str(entity_id),
+				"type": int(data.get("type", 0)),
+				"label": str(data.get("label", "")),
+				"position": data.get("position", Vector3.ZERO),
+			}
 	return best
 
 
 func last_waypoint_hit() -> Dictionary:
 	return _last_waypoint_hit
+
+
+## A tapped pin becomes the tracked destination -- the ONE book the compass
+## reads. A waypoint goes through its own activation above (beacon + tape);
+## everything else (a quest giver, a sky road, your house, a boss, a
+## territory) comes through here. Tapping the tracked pin again stops
+## following it.
+func _track_hit(hit: Dictionary) -> void:
+	var pin_id := str(hit.get("marker_id", ""))
+	if pin_id == "":
+		return
+	var pid := TrackedDestination.local_player_id()
+	if TrackedDestination.is_tracked(pid, pin_id):
+		TrackedDestination.clear(pid)
+		pin_tracked.emit(pin_id, false)
+		return
+	var pin := {
+		"id": pin_id,
+		"label": str(hit.get("label", "")),
+		"kind": _track_kind_for(int(hit.get("type", 0))),
+		"position": hit.get("position", Vector3.ZERO),
+	}
+	if not TrackedDestination.track(pid, pin):
+		return
+	# THE MOST RECENT CHOICE WINS: a tracked pin drops the active beacon, so
+	# the tape and the pillar of light never point at two places.
+	var svc := _waypoint_service()
+	if svc != null and svc.has_method("deactivate_waypoint"):
+		svc.call("deactivate_waypoint", pid)
+	pin_tracked.emit(pin_id, true)
+
+
+## This map's marker numbering -> the tracking book's kind names (which
+## decide the compass's drawn icon).
+func _track_kind_for(marker_type: int) -> String:
+	match marker_type:
+		3:
+			return "quest"
+		4:
+			return "boss"
+		5:
+			return "poi"
+		18:
+			return "house"
+		19:
+			return "sky"
+		22:
+			return "territory"
+		_:
+			return "player"
 
 
 ## Screen -> TRUE world position for the mode on screen: the globe's

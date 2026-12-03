@@ -53,6 +53,10 @@ const PLANET_RADIUS_SETTING: String = "synmergia/world/planet_radius"
 ## mirrored rather than preloaded to keep the scene's load order
 ## simple.)
 const TILE_LIFT: float = 0.52
+## The atlas frame: a zone's place on the world sphere, the same book the
+## regional overlays project. Read for world-boss scheduling, so a boss with
+## no authored local point lands on its zone's GROUND and not at the core.
+const RegionPins = preload("res://core/world/region_pins.gd")
 ## S8: shells larger than this cannot resolve a 1 m body contact
 ## (the S8 stall threshold note lives in _build_shell/_surface_lift).
 ## S8 surface pad geometry: curved disc, outer ring radius in meters
@@ -240,6 +244,10 @@ func _ready() -> void:
 	_bt("pad")
 	_install_world_backend()
 	_bt("backend")
+	# WORLD BOSS PLACEMENT is grounded BEFORE the renderer switch: a headless
+	# or stream-less host runs the same scene and must answer too (the scene
+	# is loaded in EVERY mode -- drawing is the only thing headless omits).
+	_install_zone_spawn_points()
 	_install_presolve_props()
 	_build_rivers()
 	_bt("rivers")
@@ -569,6 +577,40 @@ func _setup_clipmap() -> void:
 	else:
 		if log4:
 			log4.error("GlobeWorld: spawn face %d did NOT load at boot -- the world will render as bare shell/water. %s load path is broken." % [clipmap.current_face, terrain_render])
+
+
+## WORLD BOSS PLACEMENT (the atlas frame): a scheduled boss with no authored
+## position lands on its zone's atlas direction, lifted by the walk surface
+## (the SAME seat every prop stands on) -- never at zone_center, which is
+## (0,0,0) on the globe, i.e. the planet's core. The service owns the spawn;
+## this scene owns the lift, so it supplies the point.
+##
+## THREE things this must get right: (1) it is installed whether or not the
+## ground is STREAMED (a headless host draws no mesh and still stands bodies
+## on the heightfield); (2) the point is WORLD space, so it carries
+## `planet_center` after a floating-origin rebase -- `dir * radius` alone
+## would send a boss to where the planet used to be; (3) the lift pages the
+## renderer when there is one and the terrain law when there is not.
+func _install_zone_spawn_points() -> void:
+	var ss = get_node_or_null("/root/SpawnService")
+	if ss != null:
+		ss.set("spawn_point_supplier", _zone_spawn_point)
+
+
+func _zone_spawn_point(zone_id: String) -> Vector3:
+	if zone_id == "":
+		return Vector3.ZERO
+	var dir_v: Variant = RegionPins.landmark_direction(zone_id)
+	if not (dir_v is Vector3):
+		return Vector3.ZERO
+	var dir: Vector3 = (dir_v as Vector3).normalized()
+	var lift: float = TILE_LIFT + 0.4
+	if clipmap != null:
+		lift += float(clipmap.walk_surface_h(dir))
+	else:
+		# No rendered ground: the heightfield IS the ground truth.
+		lift += TerrainGenRef.terrain_height(dir, TerrainGenRef.world_seed_bytes())
+	return planet_center + dir * (planet_radius + lift)
 
 
 ## The player's radial snap rides the WALK SURFACE (displaced terrain

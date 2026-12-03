@@ -13,6 +13,21 @@
 extends Node
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
+## Quest objectives -> map pins. The ONE projection; both surfaces read it.
+const QuestMapPins = preload("res://core/world/quest_map_pins.gd")
+## The places you own (house plot), read by both surfaces.
+const WorldAnchorPins = preload("res://core/world/world_anchor_pins.gd")
+## Sky roads (updraft columns + ancient launchers) -> pins, shared by both
+## surfaces.
+const SkyRoadPins = preload("res://core/world/sky_road_pins.gd")
+## The disk's local POIs (authored currents + live world bosses) and the
+## globe's regional overlays (territories + bosses). Each surface gets the
+## overlays that speak its frame -- the modules state the two frames once.
+const CurrentPins = preload("res://core/world/current_pins.gd")
+const RegionPins = preload("res://core/world/region_pins.gd")
+## The one "where am I heading" book: the compass reads it, arrival here
+## clears it.
+const TrackedDestination = preload("res://core/world/tracked_destination.gd")
 
 
 const HudLayer := preload("res://ui/hud/hud_layer.gd")
@@ -40,6 +55,10 @@ var _world_map: Node
 ## refreshed at 2 Hz (a spawn-time dot never moved again).
 var _roster_accum: float = 0.0
 var _roster_seen: Dictionary = {}
+## Quest pins are polled at 1 Hz through the one projection: an objective
+## moves with its live body (a walking NPC) and a quest's state changes
+## with no signal the HUD could hook, so a poll is the honest feed.
+var _quest_pin_accum: float = 0.0
 var _chat: Node
 var _tooltip: Node
 ## Dedicated toast face (ui/components/notification_toast.gd) -- the rich
@@ -267,6 +286,10 @@ func _bind_map_ping() -> void:
 		wm.map_clicked.connect(_on_map_clicked)
 	if wm.has_signal("waypoint_clicked") and not wm.waypoint_clicked.is_connected(_on_waypoint_clicked):
 		wm.waypoint_clicked.connect(_on_waypoint_clicked)
+	# THE TAP HAD NO VOICE: pin_tracked was declared and emitted by the map
+	# and nothing listened, so choosing a destination was silent.
+	if wm.has_signal("pin_tracked") and not wm.pin_tracked.is_connected(_on_pin_tracked):
+		wm.pin_tracked.connect(_on_pin_tracked)
 
 func _world_map_node() -> Node:
 	var tree := get_tree()
@@ -309,6 +332,32 @@ func _map_pin_zone(player_id: String) -> String:
 
 func _on_map_clicked(pos: Vector3) -> void:
 	_route_map_ping(pos, "")
+
+
+## A tapped pin is now the compass's target: say which one, and that a
+## second tap stops following it. The tracked book is the authority for the
+## name (the signal carries only the id and the new state), so a stopped
+## pin still reads honestly.
+func _on_pin_tracked(marker_id: String, tracking: bool) -> void:
+	if marker_id == "":
+		return
+	var text := "Stopped following"
+	if tracking:
+		var pid := TrackedDestination.local_player_id()
+		var book: Dictionary = TrackedDestination.get_tracked(pid)
+		var label := str(book.get("label", ""))
+		if label == "":
+			return
+		text = "Following %s - tap it again to stop" % label
+	if NotificationService == null:
+		return
+	NotificationService.notify(
+		NotifKind.CUSTOM,
+		text,
+		"WorldMap",
+		"track:%s:%s" % [marker_id, "on" if tracking else "off"],
+		{},
+		_local_player_id())
 
 func _on_waypoint_clicked(pos: Vector3) -> void:
 	var label := ""
@@ -745,6 +794,24 @@ func _process(delta: float) -> void:
 	if _roster_accum >= 0.5:
 		_roster_accum = 0.0
 		_refresh_player_markers()
+	# QUEST PINS at 1 Hz, pushed to the disk AND the full map from one
+	# projection, so the two can never disagree about where an objective is.
+	_quest_pin_accum += delta
+	if _quest_pin_accum >= 1.0:
+		_quest_pin_accum = 0.0
+		_refresh_quest_pins()
+		# A plot purchase or a guild change lands on the next tick.
+		_refresh_anchor_pins()
+		# A ritual launcher awakening flips its label off "(dormant)" on
+		# the next tick, from the same book both surfaces read.
+		_refresh_sky_pins()
+		# Authored currents and the live boss register change without a
+		# signal we own, so the local POI layer is a poll too -- and so is
+		# the regional overlay (a boss going live or dying).
+		_refresh_poi_pins()
+		_refresh_region_pins()
+		# Arrival closes the loop the compass opened.
+		_check_tracked_arrival()
 	# Feed the minimap (and the expanded map) with the local player position.
 	if _minimap == null or not _minimap.has_method("set_player_position"):
 		return
@@ -951,6 +1018,14 @@ func _on_entity_spawned(entity, _metadata) -> void:
 		return
 	var label: String = str(entity.display_name) if "display_name" in entity else str(entity.name)
 	_minimap.add_marker(entity.entity_id, entity.global_position, marker_type, label)
+	# The full map mirrors the same roster with ITS OWN classifier -- the N and
+	# E layers there had no producer at all before this (they toggled an
+	# empty set).
+	if _world_map != null and _world_map.has_method("add_marker") \
+			and _world_map.has_method("marker_type_for"):
+		var map_type: int = int(_world_map.call("marker_type_for", entity))
+		if map_type != 0:
+			_world_map.add_marker(entity.entity_id, entity.global_position, map_type, label)
 
 
 func _on_entity_unregistered(entity, _metadata = null) -> void:
@@ -990,8 +1065,14 @@ func _refresh_player_markers() -> void:
 			var marker_type: int = int(_minimap.call("marker_type_for", p))
 			if marker_type != 0:
 				_minimap.add_marker(pid, pos, marker_type, label)
-		if _world_map != null and _world_map.has_method("add_marker"):
-			_world_map.add_marker(pid, pos, 1, label)
+		# The full map has its OWN classifier (its numbering differs from the
+		# disk's), so a guildmate wears the crest there too instead of every
+		# other body drawing as a plain type-1 player.
+		if _world_map != null and _world_map.has_method("add_marker") \
+				and _world_map.has_method("marker_type_for"):
+			var map_type: int = int(_world_map.call("marker_type_for", p))
+			if map_type != 0:
+				_world_map.add_marker(pid, pos, map_type, label)
 	# Players who left the roster while we watched.
 	for stale_id in _roster_seen.keys():
 		if seen.has(stale_id):
@@ -1001,6 +1082,85 @@ func _refresh_player_markers() -> void:
 		if _world_map != null and _world_map.has_method("remove_marker"):
 			_world_map.remove_marker(str(stale_id))
 	_roster_seen = seen
+
+
+## Mirror the quest book onto both map surfaces. The Q layer chip on the
+## disk and the type-3 markers on the full map had no producer before
+## this; the pins come from core/world/quest_map_pins.gd.
+func _refresh_quest_pins() -> void:
+	var pins: Array = QuestMapPins.pins_for_local_player()
+	if _minimap != null and _minimap.has_method("set_quest_pins"):
+		_minimap.call("set_quest_pins", pins)
+	if _world_map != null and _world_map.has_method("set_quest_pins"):
+		_world_map.call("set_quest_pins", pins)
+
+
+## The places you OWN ride the same 1 Hz slot as the quest book: one
+## projection, pushed to both surfaces, so the disk and the map can never
+## disagree about where your house is.
+func _refresh_anchor_pins() -> void:
+	var pins: Array = WorldAnchorPins.pins_for_local_player()
+	if _minimap != null and _minimap.has_method("set_anchor_pins"):
+		_minimap.call("set_anchor_pins", pins)
+	if _world_map != null and _world_map.has_method("set_anchor_pins"):
+		_world_map.call("set_anchor_pins", pins)
+
+
+## The sky roads ride the same 1 Hz slot: ThermalService owns the book and
+## awakening a launcher changes only its state, so a poll is the honest
+## feed and both surfaces read the same pins.
+func _refresh_sky_pins() -> void:
+	var pins: Array = SkyRoadPins.pins_for_local_player()
+	if _minimap != null and _minimap.has_method("set_sky_pins"):
+		_minimap.call("set_sky_pins", pins)
+	if _world_map != null and _world_map.has_method("set_sky_pins"):
+		_world_map.call("set_sky_pins", pins)
+
+
+## The disk's `*` layer: a water body's authored current anchor and a live
+## world boss. Both are in the local frame the disk draws, so neither is
+## converted; a waiting boss schedule is a timer and makes no pin.
+func _refresh_poi_pins() -> void:
+	if _minimap == null or not _minimap.has_method("set_poi_pins"):
+		return
+	var pins: Array = []
+	pins.append_array(CurrentPins.pins_for_local_player())
+	pins.append_array(RegionPins.boss_pins())
+	_minimap.call("set_poi_pins", pins)
+
+
+## The globe's regional overlay: territories (planet-chart points) and live
+## bosses (their own bodies). The disk does not get territories -- a mean
+## direction on the sphere is not a meter offset on a 512 m radar.
+func _refresh_region_pins() -> void:
+	if _world_map == null or not _world_map.has_method("set_region_pins"):
+		return
+	_world_map.call("set_region_pins", RegionPins.pins_for_local_player())
+
+
+## Arrival: inside TrackedDestination.REACHED_METERS the pin is dropped, so
+## the tape stops pointing at a door you are standing in. Silent by design --
+## the pin disappearing IS the feedback, and a toast every 12 m would spam.
+func _check_tracked_arrival() -> void:
+	var pid := _local_player_id()
+	if pid == "":
+		return
+	var tracked: Dictionary = TrackedDestination.get_tracked(pid)
+	if tracked.is_empty():
+		return
+	var body: Node = PlayerManager.local_player if PlayerManager else null
+	if body == null or not is_instance_valid(body) or not (body is Node3D):
+		return
+	# A territory is a planet-chart point, so its arrival is an ARC from the
+	# body's own radial -- the local subtraction is off by a planet radius.
+	if TrackedDestination.is_globe_kind(str(tracked.get("kind", ""))):
+		if body.has_method("planet_up"):
+			var up: Vector3 = body.call("planet_up")
+			if TrackedDestination.reached_globe(pid, up):
+				TrackedDestination.clear(pid)
+		return
+	if TrackedDestination.reached(pid, (body as Node3D).global_position):
+		TrackedDestination.clear(pid)
 
 
 ## The whiff row the log was built for (caster's own skill names

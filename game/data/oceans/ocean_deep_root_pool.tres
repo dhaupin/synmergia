@@ -11,6 +11,7 @@ floor_is_radial = false
 floor_center = Vector3(12, 2002.4, 0)
 floor_radius = 3.4
 floor_y = 2000.0
+map_anchor = Vector3(12, 2002.4, 0)
 max_depth = 4.0
 current_direction = Vector3(0, 0, 0)
 current_strength = 0.0
