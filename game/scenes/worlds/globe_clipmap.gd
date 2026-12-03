@@ -115,6 +115,7 @@ var _build_jobs: Array = []
 ## _memo_height and _memo_color.
 
 const _skin_shader = preload("res://data/shaders/terrain_splat.gdshader")
+const QualityTierRef = preload("res://core/world/quality_tier.gd")
 var _skin_mat: ShaderMaterial = null
 
 ## The standing-water sheet material (surface 1 on a ring/cap mesh) and the
@@ -511,6 +512,16 @@ func _skin_material() -> ShaderMaterial:
 			var tex: Texture2D = load(path)
 			if tex != null:
 				_skin_mat.set_shader_parameter("tex_%s" % slot, tex)
+	# THE DETAIL RELIEF strength rides the quality tier: the ground's surface
+	# bump costs two derivatives per fragment, so LOW turns it off and the
+	# higher tiers buy real light response on every pebble and tuft.
+	var tier: String = QualityTierRef.id()
+	var bump: float = 0.0
+	if tier == QualityTierRef.HIGH:
+		bump = 0.7
+	elif tier == QualityTierRef.MEDIUM:
+		bump = 0.45
+	_skin_mat.set_shader_parameter("u_detail_bump", bump)
 	return _skin_mat
 
 

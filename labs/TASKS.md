@@ -18,6 +18,53 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03j -- the world becomes visible: sky, haze, relief, and the bill
+
+The brief: "the world is primitive, but the math is rich -- make it visible,
+live, performant". The honest diagnosis was not "the shading is too simple",
+it was that **there was no atmosphere at all**: a flat `BG_COLOR` background,
+ambient from a colour, no sky dome, no aerial perspective, no exposure curve,
+and a sun light still on Godot's 100 m shadow default. A planet seen through
+none of its own air reads as a heightfield in a void.
+
+- **`core/world/sky_law.gd`** is the atmosphere as ONE law: a procedural sky
+  dome, sky-sourced ambient and reflections, FILMIC tonemapping, exponential
+  aerial-perspective fog, bloom, SSAO, and the sun's shadow footprint --
+  every one a pure function of `sky_phase` (the SignService epoch) and the
+  installed `QualityTier`. No per-frame accumulation, so admin time-travel
+  moves the sky and a probe can evaluate any phase without a frame.
+- **The ramps moved out of `globe_world.gd`.** The scene used to own
+  `NIGHT_BG/DAY_BG/DUSK_BG` and a per-frame lerp; it now owns the
+  `WorldEnvironment` node and a `SkyLaw.apply()` push. One home for the curve,
+  the same rule that retired the five-rung re-inlines.
+- **The haze is tuned as numbers, not vibes**: at 100 m 97% of the colour
+  survives (the near view stays clear), at 5 km 17% does (the horizon reads as
+  air and the clipmap's LOD ring stops popping). LOW carries denser fog and
+  pays for no glow/SSAO; HIGH carries all of it.
+- **The ground got relief.** Five albedo skins over a flat vertex normal read
+  as printed paper: every pebble and tuft the skins DRAW had no light
+  response. `terrain_splat.gdshader` now bumps the normal from the blended
+  albedo's own screen-space gradient (no tangent basis, no extra fetch, two
+  derivatives), faded by distance so the far ring stays calm, strength off on
+  LOW. The headless gate that matters here is the shader's **uniform list**:
+  it only exists if the shader parsed.
+- **The bill, measured** (`probe_world_perf`, spawn chunk): derive 21.2
+  ms/chunk; a built chunk is 344 nodes, 68 `MeshInstance3D`, 189 MultiMesh
+  carrying 6616 instances, **74 unique materials**. Structural counts are
+  asserted (600 / 120 budgets); wall-clock is `[info]` only, because a loaded
+  CI runner can burn a second without the code changing.
+- **The 74 materials were the next target, and they are down to 44.** The
+  prop families minted a `StandardMaterial3D` per instance -- a tree trunk
+  identical for every tree got a fresh material, each rock and scree stone
+  its own. `_mat_bucket(colour, roughness)` now quantises to 1/16 per channel
+  and returns one cached object, so the same colour is the same material to
+  the renderer. `probe_world_perf` P6 pins the invariant in both directions
+  (same colour -> same object, different colour -> different object), because
+  a bucket that silently misses looks exactly like a bucket that works.
+
+Gate: `probe_world_atmosphere` (23 legs: dome, haze maths, one clock, tiers,
+shadow law, wiring) and `probe_world_perf` (budgets + batch law), both in the
+`world` set; `test_terrain_splat_skin` gained the relief legs.
 ## 2026-12-03j -- UI polish: the panel says what it is
 
 Second pass of the UI-consistency lane (panel layer). PR #245.

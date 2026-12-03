@@ -31,6 +31,16 @@ uniform float u_macro_scale : hint_range(1.5, 8.0) = 3.7;
 // Low-frequency brightness drift (0 = flat): neighbouring patches of the
 // same biome read as different ground instead of one painted sheet.
 uniform float u_macro_tone : hint_range(0.0, 0.5) = 0.14;
+// DETAIL RELIEF: the ground had five albedo skins and a flat vertex normal,
+// so at walking distance it read as printed paper -- every pebble and tuft the
+// skins DRAW had no light response. This bumps the normal from the blended
+// albedo's own gradient (a screen-space bump: no tangent basis, no extra
+// texture fetch, two derivatives).
+uniform float u_detail_bump : hint_range(0.0, 2.0) = 0.6;
+// The relief fades with distance: a bump derived from a mip-flattened texture
+// is noise once a texel is bigger than a pixel, and the far ring must stay
+// calm and cheap.
+uniform float u_detail_fade_m : hint_range(20.0, 400.0) = 120.0;
 
 varying vec3 v_world_pos;
 // Model-space up-ness (1.0 - normal.y): computed in the vertex stage,
@@ -105,6 +115,23 @@ void fragment() {
 	float tone = _macro_tone(pos.xz / (u_tile_meters * 15.0));
 	albedo.rgb *= 1.0 - u_macro_tone + u_macro_tone * 2.0 * tone;
 	ALBEDO = albedo.rgb;
+	// THE DETAIL RELIEF: bump the view-space normal by the screen-space gradient
+	// of the blended albedo, faded by distance. Standard screen-space bump: the
+	// derivatives of the view-space position give the surface frame, the
+	// albedo's luminance gradient gives the slope, and NORMAL is view-space
+	// already, so no tangent basis is needed.
+	if (u_detail_bump > 0.001) {
+		vec3 vpos = (VIEW_MATRIX * vec4(pos, 1.0)).xyz;
+		vec3 dpx = dFdx(vpos);
+		vec3 dpy = dFdy(vpos);
+		float lum = dot(albedo.rgb, vec3(0.299, 0.587, 0.114));
+		vec3 r1 = cross(dpy, NORMAL);
+		vec3 r2 = cross(NORMAL, dpx);
+		float det = dot(dpx, r1);
+		vec3 grad = sign(det) * (dFdx(lum) * r1 + dFdy(lum) * r2);
+		float fade = 1.0 - smoothstep(u_detail_fade_m * 0.5, u_detail_fade_m, length(vpos));
+		NORMAL = normalize(abs(det) * NORMAL - u_detail_bump * fade * grad);
+	}
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.2;
 }
