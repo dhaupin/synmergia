@@ -544,6 +544,11 @@ func _on_overlay_click(event: InputEvent) -> void:
 ##   6. Timed auto-close -> close() (for notifications/toasts)
 
 ## Called by HudHotkeys for TAB focus cycling when panel is open.
+## TAB walks focus in every panel; a panel must not repurpose it for its own
+## navigation (a tabbed panel switches pages when its tab BUTTON is activated,
+## which Tab reaches like any other stop). Arrows are not available to a panel
+## either: movement is polled from raw Input, so a panel-local arrow binding
+## moves the character too. See labs/prd-ui.md 3u.
 func _on_tab_pressed(shift: bool) -> void:
 	_cycle_focus(shift)
 

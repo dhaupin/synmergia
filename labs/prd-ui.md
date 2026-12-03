@@ -490,6 +490,65 @@ key, a Dictionary method call, an unknown palette name), and the dead-read leg
 found `main_menu_bar`'s `COLORS.has(...)` -- a method, not a key -- which is
 why the skip list exists.
 
+## 3u. Tab walks focus; a tab button switches the page
+
+`CharacterPanel` overrode `_on_tab_pressed` to switch PAGES on Tab. It read as
+deliberate (a tab bar is what Tab looks like it should drive), and it cost the
+whole panel: focus never left the tab bar, so the equipment slot buttons, the
+sort/organise row and the title list were mouse-only. A keyboard or
+switch-access player could open the character sheet and not operate it.
+
+The decision, and the reason it is not "just add arrows":
+
+| Gesture | Owner |
+|---|---|
+| Tab / Shift+Tab | walk focus through the panel (the base `UIPanel` ring) |
+| Enter / Space on a tab button | switch page -- the same control a mouse clicks |
+| Left / Right | nobody, in a panel |
+
+Arrows are the conventional page switch, and they are deliberately left
+unbound: movement is polled from raw `Input` (`globe_player` reads
+`Input.get_vector("move_left", ...)` every frame), and `KEY_LEFT`/`KEY_RIGHT`
+ARE `move_left`/`move_right`. A panel-local arrow binding would therefore
+switch the page and strafe the character at the same time -- a worse bug than
+the one it fixes. Making panels own keys at all is a separate change (gate
+movement while a panel is up), and it is not a prerequisite for keyboard
+operation: every tab is already a focus stop, so Enter reaches it.
+
+Two things had to be true for that to work, and only one of them was.
+
+- **The tab buttons must be focus stops.** They are `Button`s
+  (`UIStyles.create_tab_button`), so they were already `FOCUS_ALL`; the test
+  pins it rather than trusting it.
+- **Tab must be dispatched BEFORE the viewport's own focus walk.** The
+  viewport resolves `ui_focus_next` during GUI input, which runs after `_input`
+  and before `_unhandled_input`. `HudHotkeys` handled Tab in
+  `_unhandled_input`, so the engine moved focus first and the panel's ring step
+  was the SECOND stop of one press -- the same law `test_menu_tab_focus` had
+  already recorded for the menus. Tab now has a narrow `_input` handler (every
+  other key stays unhandled so a text field eats it first), and it is consumed
+  either way: in-game Tab belongs to the panel ring or to the player's target
+  cycling (polled, so it never sees the event), never to the viewport's focus
+  walk grabbing the first HUD control mid-play.
+
+`game/tests/test_character_panel_tab_nav.gd` (ui set) holds it: Tab steps the
+bar without changing the page, Shift+Tab steps back, Enter on a tab button
+switches the page and its body, the ring walks from the last tab button into
+the visible body (landing on a real `SlotButton`), and the dispatch phase is
+pinned by reading `hud_hotkeys.gd` (`KEY_TAB` inside `_input`, absent from
+`_unhandled_input`). `HudHotkeys` cannot be preloaded in `--script` mode -- it
+names autoloads directly -- so the phase is a source scan and the end-to-end
+"one stop per press" leg lives in `test_menu_tab_focus`.
+
+Negative controls performed 2026-12-03: restoring the page-switching override
+fails 3 legs (focus stays on Tab0, the page moves, the walk never reaches the
+body); moving `KEY_TAB` out of `_input` fails 2.
+
+Still mouse-only, and a feature rather than a fix: the inventory grid slots are
+`PanelContainers` with `focus_mode` NONE and no click handler at all -- the
+inventory tab is display-only today. Making a slot focusable means giving it an
+action to perform (use / equip), which is a use-item verb, not a focus walk.
+
 ## 3m. The spacing ladder: five steps, and a gate on the literal
 
 The type scale had sixteen hand-set sizes; the spacing had the same disease one

@@ -189,23 +189,6 @@ func _on_tab_clicked(tab_id: int) -> void:
 	_show_tab(tab_id)
 
 
-func _input(event: InputEvent) -> void:
-	pass  # TAB handled by HudHotkeys via _on_tab_pressed()
-
-## Override from UIPanel -- called by HudHotkeys for focus cycling.
-func _on_tab_pressed(shift: bool) -> void:
-	var tab_ids := [Tab.INVENTORY, Tab.EQUIP, Tab.STATS, Tab.SKILLS, Tab.TITLES]
-	var current_idx := -1
-	for i in range(tab_ids.size()):
-		if tab_ids[i] == _current_tab:
-			current_idx = i
-			break
-	if shift:
-		current_idx = (current_idx - 1 + tab_ids.size()) % tab_ids.size()
-	else:
-		current_idx = (current_idx + 1) % tab_ids.size()
-	_show_tab(tab_ids[current_idx])
-
 func _show_tab(tab_id: int) -> void:
 	_current_tab = tab_id
 

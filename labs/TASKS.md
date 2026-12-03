@@ -115,6 +115,37 @@ none of its own air reads as a heightfield in a void.
 Gate: `probe_world_atmosphere` (23 legs: dome, haze maths, one clock, tiers,
 shadow law, wiring) and `probe_world_perf` (budgets + batch law), both in the
 `world` set; `test_terrain_splat_skin` gained the relief legs.
+## 2026-12-03l -- the Tab decision: focus walks, a tab button switches the page
+
+Fourth pass of the UI-consistency lane (keyboard/switch access), same branch.
+
+- **`CharacterPanel` used Tab to switch pages.** It read as deliberate -- a tab
+  bar is what Tab looks like it should drive -- and it cost the whole panel:
+  focus never left the tab bar, so the equipment slot buttons, the sort row and
+  the title list were mouse-only. A keyboard or switch-access player could open
+  the sheet and not operate it. Tab now delegates to the base ring.
+- **Arrows are deliberately NOT the page switch.** Movement is polled from raw
+  `Input` in `globe_player`, and `KEY_LEFT`/`KEY_RIGHT` are `move_left`/
+  `move_right`: a panel-local arrow binding would switch the page and strafe the
+  character in the same press. Page switching is "activate the tab button"
+  (Enter/Space), which every tab already supports and a mouse already uses.
+- **The ring step was the second stop of a press.** `HudHotkeys` handled Tab in
+  `_unhandled_input`, i.e. AFTER the viewport's own `ui_focus_next`; the engine
+  moved focus and then the panel moved it again. Tab now has a narrow `_input`
+  handler (all other keys stay unhandled so text fields eat them), still
+  consumed in-game so the viewport's walk cannot grab a HUD control mid-play.
+  `test_menu_tab_focus` had already recorded the same law for the menus.
+- **Gate:** `test_character_panel_tab_nav` (ui set, packs regenerated) -- Tab
+  steps without changing the page, Shift+Tab steps back, Enter on a tab button
+  switches the page, the ring walks into the visible body (landing on a real
+  `SlotButton`), and the dispatch phase is read off `hud_hotkeys.gd`. Negative
+  controls: restoring the override fails 3 legs; moving `KEY_TAB` out of
+  `_input` fails 2.
+- **Left mouse-only on purpose:** the inventory grid slots are `PanelContainer`s
+  with `focus_mode` NONE and no click handler -- the inventory tab is
+  display-only today. Focusable slots need a verb (use/equip), which is a
+  use-item feature, not a focus walk.
+
 ## 2026-12-03k -- UI polish: one palette, a fade that is a modulate, a ring that moves
 
 Third pass of the UI-consistency lane (consistency + perf + keyboard), on a new
