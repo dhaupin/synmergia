@@ -1296,6 +1296,31 @@ func _unit_cyl() -> Mesh:
 	return cm
 
 
+## A cached opaque material for a colour. The families used to mint a
+## StandardMaterial3D PER INSTANCE, so a built chunk carried 74 unique
+## materials -- 74 draw-call state changes for a handful of tints. Colours
+## are quantised to 1/16 per channel: the same colour to the eye, one
+## material to the renderer (probe_world_perf pins the budget).
+func _mat_bucket(col: Color, rough: float = 1.0) -> StandardMaterial3D:
+	var key: String = "mb:%d:%d:%d:%d" % [
+		int(round(clampf(col.r, 0.0, 1.0) * 16.0)),
+		int(round(clampf(col.g, 0.0, 1.0) * 16.0)),
+		int(round(clampf(col.b, 0.0, 1.0) * 16.0)),
+		int(round(rough * 16.0))]
+	var hit = _mesh_registry.get(key)
+	if hit != null:
+		return hit
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(
+		round(clampf(col.r, 0.0, 1.0) * 16.0) / 16.0,
+		round(clampf(col.g, 0.0, 1.0) * 16.0) / 16.0,
+		round(clampf(col.b, 0.0, 1.0) * 16.0) / 16.0,
+		col.a)
+	mat.roughness = rough
+	_mesh_registry[key] = mat
+	return mat
+
+
 ## Bark: one shared material for every trunk (near nodes and the far batch).
 func _bark_material() -> StandardMaterial3D:
 	var key: String = "bark_mat"
@@ -1622,10 +1647,7 @@ func _build_rock(inst: Dictionary, node: Node3D) -> void:
 	var rmi := MeshInstance3D.new()
 	rmi.name = "Rock%d" % node.get_child_count()
 	rmi.mesh = _shared_sphere(TerrainGen.ROCK_RADIUS * float(inst["scale"]), 2.0)
-	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = _rock_color(dir)
-	rmat.roughness = 1.0
-	rmi.material_override = rmat
+	rmi.material_override = _mat_bucket(_rock_color(dir))
 	rmi.position = dir * (radius_m + ground_lift + float(inst["h"]) + TerrainGen.ROCK_EMBED)
 	rmi.rotation.y = float(inst["yaw"])
 	node.add_child(rmi)
@@ -1635,10 +1657,7 @@ func _build_rock(inst: Dictionary, node: Node3D) -> void:
 		var srmi := MeshInstance3D.new()
 		srmi.name = "Scree%d" % node.get_child_count()
 		srmi.mesh = _shared_sphere(float(rubble["r"]), 2.0)
-		var srmat := StandardMaterial3D.new()
-		srmat.albedo_color = _rock_color(sdir).darkened(0.25)
-		srmat.roughness = 1.0
-		srmi.material_override = srmat
+		srmi.material_override = _mat_bucket(_rock_color(sdir).darkened(0.25))
 		srmi.position = sdir * (radius_m + ground_lift + float(inst["h"]) + TerrainGen.ROCK_EMBED * 0.4)
 		node.add_child(srmi)
 
@@ -1693,21 +1712,15 @@ func _build_tree(inst: Dictionary, node: Node3D, near: bool) -> void:
 	var bare: bool = bool(shape["bare"])
 	var trunk := MeshInstance3D.new()
 	trunk.mesh = _shared_cyl(0.14 * trunk_w_mult, 0.22 * trunk_w_mult, trunk_h)
-	var tmat := StandardMaterial3D.new()
-	tmat.albedo_color = Color(0.36, 0.26, 0.17)
-	tmat.roughness = 1.0
-	trunk.material_override = tmat
+	trunk.material_override = _bark_material()
 	trunk.position = Vector3(0, trunk_h * 0.5, 0)
 	tree.add_child(trunk)
 	if not bare:
 		var canopy := MeshInstance3D.new()
 		canopy.mesh = _shared_sphere(crown * canopy_w_mult, canopy_h_mult / canopy_w_mult)
-		var cmat := StandardMaterial3D.new()
-		cmat.albedo_color = Color(
+		canopy.material_override = _mat_bucket(Color(
 			clampf(float(inst["tint_r"]) + tint_extra, 0.0, 0.6),
-			clampf(float(inst["gval"]) + tint_extra * 0.5, 0.1, 0.7), 0.16)
-		cmat.roughness = 1.0
-		canopy.material_override = cmat
+			clampf(float(inst["gval"]) + tint_extra * 0.5, 0.1, 0.7), 0.16), 1.0)
 		canopy.position = Vector3(0, trunk_h + crown * canopy_h_mult * 0.35, 0)
 		tree.add_child(canopy)
 		# The vine hangs (v7): thin tapered threads chained down the canopy rim.

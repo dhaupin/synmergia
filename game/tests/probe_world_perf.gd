@@ -17,11 +17,11 @@ const PropChunk = preload("res://core/frame/geometry/prop_chunk.gd")
 const Provider = preload("res://scenes/worlds/terrain_provider.gd")
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 
-## Budgets: measured on the shipped world (344 nodes, 74 materials per chunk
-## near spawn) with ~1.7x headroom. A round that doubles the bill -- a family
+## Budgets: measured on the shipped world (344 nodes, 44 materials per chunk
+## near spawn) with ~1.5x headroom. A round that doubles the bill -- a family
 ## dropping its batch, a material minted per instance -- trips this.
 const BUDGET_NODES_PER_CHUNK: int = 600
-const BUDGET_MATERIALS_PER_CHUNK: int = 120
+const BUDGET_MATERIALS_PER_CHUNK: int = 70
 
 var _fails: int = 0
 
@@ -79,6 +79,16 @@ func _run() -> void:
 			multimeshes > 0)
 	_check("P5 the batches carry many instances (%d)" % multimesh_instances,
 			multimesh_instances > 100)
+
+	# P6: the material BUCKET is a bucket. The prop families used to mint a
+	# StandardMaterial3D per instance (74 materials in one chunk); the same
+	# colour must now resolve to the same object, or the bucket has quietly
+	# become a cache miss and the draw bill is back.
+	var m1: Material = layer._mat_bucket(Color(0.3, 0.2, 0.1))
+	var m2: Material = layer._mat_bucket(Color(0.302, 0.201, 0.099))
+	var m3: Material = layer._mat_bucket(Color(0.9, 0.1, 0.1))
+	_check("P6 the same colour resolves to the same material", m1 == m2 and m1 != null)
+	_check("P6 a different colour gets its own material", m1 != m3)
 
 	if _fails > 0:
 		push_error("[probe_world_perf] FAILURES (%d fails)" % _fails)

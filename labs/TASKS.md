@@ -53,10 +53,14 @@ none of its own air reads as a heightfield in a void.
   carrying 6616 instances, **74 unique materials**. Structural counts are
   asserted (600 / 120 budgets); wall-clock is `[info]` only, because a loaded
   CI runner can burn a second without the code changing.
-- **The next target is already visible in that number**: 74 materials per
-  chunk means the families that mint `StandardMaterial3D.new()` per instance
-  (rocks, scree, flowers, bushes) cost a state change each. They should key on
-  a colour bucket, not a fresh material.
+- **The 74 materials were the next target, and they are down to 44.** The
+  prop families minted a `StandardMaterial3D` per instance -- a tree trunk
+  identical for every tree got a fresh material, each rock and scree stone
+  its own. `_mat_bucket(colour, roughness)` now quantises to 1/16 per channel
+  and returns one cached object, so the same colour is the same material to
+  the renderer. `probe_world_perf` P6 pins the invariant in both directions
+  (same colour -> same object, different colour -> different object), because
+  a bucket that silently misses looks exactly like a bucket that works.
 
 Gate: `probe_world_atmosphere` (23 legs: dome, haze maths, one clock, tiers,
 shadow law, wiring) and `probe_world_perf` (budgets + batch law), both in the
