@@ -6,6 +6,19 @@ const UIStyles = preload("res://ui/components/ui_styles.gd")
 const IconResolver = preload("res://core/utils/icon_resolver.gd")
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const SphereMath = preload("res://core/frame/math/spherical.gd")
+## Quest objectives -> pins. ONE projection, shared with the full map.
+const QuestMapPins = preload("res://core/world/quest_map_pins.gd")
+## Your own places (house plot), who a body is to you, and the one gateway
+## placement law -- the same projection the full map reads.
+const WorldAnchorPins = preload("res://core/world/world_anchor_pins.gd")
+## Sky roads (updraft columns + ancient launchers) -> pins. One projection,
+## shared with the full map.
+const SkyRoadPins = preload("res://core/world/sky_road_pins.gd")
+## The disk's `*` chip speaks the LOCAL frame: authored water currents and
+## live world bosses. The regional overlays that live on the planet chart
+## (territories) never come here -- see RegionPins' two-frames note.
+const CurrentPins = preload("res://core/world/current_pins.gd")
+const RegionPins = preload("res://core/world/region_pins.gd")
 
 ## Discrete zoom levels
 const ZOOM_LEVELS: Array[float] = [0.5, 1.0, 2.0, 4.0]
@@ -37,9 +50,15 @@ const DISK_SIZE: float = 180.0
 const TOGGLE_ICON_DIR: String = "res://ui/textures/map"
 const WIDGET_WIDTH: float = 190.0
 const PLAQUE_HEIGHT: float = 96.0
+## The disk's face: the circle the minimap IS. It also doubles as the clip
+## mask for everything drawn on the disk, because a Control can only clip
+## to its rect -- the square radar texture and the marker layer used to
+## show their corners in the world behind the rim.
+const DISK_FACE: Color = Color(0.04, 0.05, 0.07, 1.0)
 
 ## Components
 var _disk: Control
+var _clip_mask: Panel
 var _map_texture: TextureRect
 var _player_marker: Control
 var _compass_label: Label
@@ -97,6 +116,11 @@ var _show_waypoints: bool = true
 var _show_gates: bool = true
 var _show_ankhs: bool = true
 var _show_towns: bool = true
+## The H chip: the places you own. A guildmate rides the friendly (P)
+## layer instead, because a guildmate IS a friendly body.
+var _show_home: bool = true
+## The S chip: the sky roads (updraft columns and ancient launchers).
+var _show_sky: bool = true
 
 ## Markers
 var _entity_markers: Dictionary = {}  # entity_id -> marker_data
@@ -118,6 +142,12 @@ const MARKER_TOWN: int = 12
 ## for them, which the HUD read as "draw nothing" -- so the disk never
 ## showed another player at all.
 const MARKER_PLAYER: int = 13
+## Your own house plot: a place you return to, not a quest.
+const MARKER_HOUSE: int = 14
+## A guildmate who is NOT in your party, drawn as a crest.
+const MARKER_GUILD: int = 15
+## A sky road: a standing updraft column or an ancient launcher.
+const MARKER_SKY: int = 16
 
 ## Landmark markers synced from world data (towns/gates/ankhs):
 ## marker ids stay in _static_landmarks so the next zone sync can
@@ -139,6 +169,11 @@ func _ready() -> void:
 	_setup_accessibility()
 	# The disk draws the waypoint set too; it is not a "full map" feature.
 	_sync_waypoints()
+	# A HUD that boots with quests already accepted draws their pins on
+	# the first frame (the integrator's poll keeps them fresh after).
+	refresh_quest_pins()
+	# The house plot you own is drawn from the same first frame.
+	refresh_anchor_pins()
 
 func _setup_accessibility() -> void:
 	focus_mode = Control.FOCUS_ALL
@@ -199,8 +234,14 @@ func _setup_ui() -> void:
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(panel)
 
+	# NO SLAB. This panel used to paint a 190x276 near-black box with a
+	# "round" radius -- a tall pill wrapping the disk AND the plaque -- so a
+	# 180 px circle sat inside a dark shape that covered that much world for
+	# nothing (the reported "dark shape eating screen"). The panel still
+	# exists because it stretches MapContainer, but it draws no ink: the
+	# disk owns the face, the plaque rows keep their own outlines and chips.
 	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
-		Color(0.05, 0.05, 0.08, 0.95), UIStyles.COLORS.border, 2, "round", "none"))
+		Color.TRANSPARENT, Color.TRANSPARENT, 0, "none", "none"))
 
 	# Layout: PanelContainer stretches its direct child to the full
 	# rect, so MapContainer (a plain Control) owns the whole widget and
@@ -220,6 +261,20 @@ func _setup_ui() -> void:
 	_disk.clip_contents = true
 	map_container.add_child(_disk)
 
+	# THE DISK IS A CIRCLE, AND IT CLIPS. A Panel whose stylebox is a filled
+	# circle (radius "round") is used as the canvas mask: clip_children keeps
+	# everything inside that circle, and because it draws as well it is also
+	# the disk's face. One circle, one owner -- the face, the clip and the rim
+	# cannot disagree.
+	_clip_mask = Panel.new()
+	_clip_mask.name = "ClipMask"
+	_clip_mask.size = _minimap_size
+	_clip_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clip_mask.add_theme_stylebox_override("panel",
+		UIStyles.create_solid_style(DISK_FACE, "round"))
+	_clip_mask.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	_disk.add_child(_clip_mask)
+
 	_map_texture = TextureRect.new()
 	_map_texture.name = "MapTexture"
 	_map_texture.position = Vector2.ZERO
@@ -227,13 +282,13 @@ func _setup_ui() -> void:
 	_map_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_map_texture.stretch_mode = TextureRect.STRETCH_SCALE
 	_map_texture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_disk.add_child(_map_texture)
+	_clip_mask.add_child(_map_texture)
 
 	_marker_container = Control.new()
 	_marker_container.name = "MarkerContainer"
 	_marker_container.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_marker_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_disk.add_child(_marker_container)
+	_clip_mask.add_child(_marker_container)
 
 	# Player marker (arrow with heading)
 	_player_marker = _create_player_arrow()
@@ -243,6 +298,8 @@ func _setup_ui() -> void:
 	# The circular rim rides ON TOP of the map and the markers: a mask
 	# under the texture never showed (the texture covered it), which is
 	# why the old disk read as a square with a circle painted behind.
+	# Outside the circle is TRANSPARENT now (the ClipMask does the clipping),
+	# so this is a rim, not a black box.
 	_mask_texture = TextureRect.new()
 	_mask_texture.name = "MaskTexture"
 	_mask_texture.position = Vector2.ZERO
@@ -405,7 +462,10 @@ func _create_circular_mask() -> Texture2D:
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var center := Vector2(size / 2.0, size / 2.0)
 	var radius := size / 2.0 - 1.0
-	var outside := Color(0.04, 0.05, 0.07, 1.0)
+	# Transparent, never a fill: painting the corners here made a SQUARE
+	# backdrop around the circle (the other half of the dark shape). The
+	# clip lives in _clip_mask, so the only ink this texture owns is the rim.
+	var outside := Color.TRANSPARENT
 	var rim := UIStyles.COLORS.border
 	for x in range(size):
 		for y in range(size):
@@ -454,6 +514,8 @@ func _build_layer_toggles() -> void:
 		{"key": "gates", "tooltip": "Gates & Stones", "color": Color(0.65, 0.85, 1.0), "default": true},
 		{"key": "ankhs", "tooltip": "Ankhs", "color": Color(0.85, 0.7, 1.0), "default": true},
 		{"key": "towns", "tooltip": "Towns", "color": Color(0.95, 0.85, 0.5), "default": true},
+		{"key": "home", "tooltip": "Your House", "color": Color(1.0, 0.78, 0.55), "default": true},
+		{"key": "sky", "tooltip": "Sky Roads", "color": Color(0.55, 0.9, 0.95), "default": true},
 	]
 
 	for layer in layers:
@@ -528,6 +590,8 @@ func _on_layer_toggled(key: String, pressed: bool) -> void:
 		"gates": _show_gates = pressed
 		"ankhs": _show_ankhs = pressed
 		"towns": _show_towns = pressed
+		"home": _show_home = pressed
+		"sky": _show_sky = pressed
 	_update_visible_markers()
 
 func _on_zoom_changed(value: float) -> void:
@@ -694,7 +758,10 @@ func _on_player_entered_zone(_player, zone) -> void:
 	_apply_zone_backdrop(zone)
 
 ## Shared backdrop + landmark sync for both zone-entry routes.
-func _sync_static_landmarks(zone_data) -> void:
+## The zone argument is retained for the caller's signature, but every
+## marker now comes from its owner's book (zones from ZoneManager, gates
+## from WorldAnchorPins.gateway_pins), so nothing here reads the record.
+func _sync_static_landmarks(_zone_data) -> void:
 	if not _marker_container:
 		return
 	for lid in _static_landmarks:
@@ -707,9 +774,6 @@ func _sync_static_landmarks(zone_data) -> void:
 	var root := tree.root
 	# Window has no get_nodes_in_group -- the GROUPS live on the
 	# SceneTree itself (the root-node call threw on every sync).
-	var current_zone_id := ""
-	if zone_data != null and "id" in zone_data:
-		current_zone_id = str(zone_data.get("id"))
 	var seen := {}
 
 	# Towns: safe, non-instanced zones with a bind point read as
@@ -745,41 +809,24 @@ func _sync_static_landmarks(zone_data) -> void:
 			add_marker(key, bind, MARKER_TOWN, tm_name)
 			_static_landmarks.append(key)
 
-	# Gates: data-placed gateways whose source zone matches the map's
-	# zone. Unset source positions fall back to the zone bind point
-	# (the .tres files ship Vector3(0,0,0) until placements are tuned).
-	if DataService != null and DataService.has_method("get_all_gateways"):
-		for g in DataService.get_all_gateways():
-			if g == null:
-				continue
-			var src_zone := str(g.get("source_zone_id"))
-			if current_zone_id != "" and src_zone != current_zone_id:
-				continue
-			var gname: String = "Gateway"
-			if "display_name" in g:
-				gname = str(g.display_name)
-			var pos: Vector3 = Vector3.ZERO
-			if "source_position" in g:
-				pos = g.source_position
-			if pos == Vector3.ZERO and ZoneManager != null and current_zone_id != "":
-				var znode = ZoneManager.get_zone(current_zone_id)
-				if znode != null and "bind_point" in znode:
-					pos = znode.bind_point + Vector3(0, 0, 6)
-			var gate_id: String = gname
-			if "id" in g:
-				var gid = g.id
-				if gid != null and str(gid) != "":
-					gate_id = str(gid)
-			# The atlas names the place when one exists (identity wins).
-			var gw_lm = _atlas_landmark_for_gateway(gate_id)
-			if gw_lm != null:
-				gname = str(gw_lm.get("display_name"))
-			var gkey := "LANDMARK_gate_%s" % gate_id
-			if seen.has(gkey):
-				continue
-			seen[gkey] = true
-			add_marker(gkey, pos, MARKER_GATE, gname)
-			_static_landmarks.append(gkey)
+	# Gates: the ONE gateway book (WorldAnchorPins.gateway_pins) -- the
+	# placement law, the atlas name and the refusal all live there. This loop
+	# used to walk DataService itself, filter by the current zone id and
+	# rename the gate from the atlas, so the disk said "Haven Shore" where
+	# the full map said "Village Center Waypoint" for the same gate. The disk
+	# projects markers by DISTANCE, so a zone filter only hid a gate whose
+	# zone record was stale.
+	for gate_pin_v in WorldAnchorPins.gateway_pins():
+		if not (gate_pin_v is Dictionary):
+			continue
+		var gate_pin: Dictionary = gate_pin_v
+		var gkey := str(gate_pin.get("id", ""))
+		var gpos: Variant = gate_pin.get("position")
+		if gkey == "" or not (gpos is Vector3) or seen.has(gkey):
+			continue
+		seen[gkey] = true
+		add_marker(gkey, gpos, MARKER_GATE, str(gate_pin.get("label", "")))
+		_static_landmarks.append(gkey)
 
 	# Ankhs: live respawn anchors in the running scene.
 	for ankh in tree.get_nodes_in_group("ankhs"):
@@ -815,15 +862,6 @@ func _atlas_landmark_for_zone(zid: String):
 		if lm != null and str(lm.get("zone_id")) == zid:
 			return lm
 	return null
-
-func _atlas_landmark_for_gateway(gid: String):
-	if gid == "" or DataService == null or not DataService.has_method("get_all_landmarks"):
-		return null
-	for lm in DataService.get_all_landmarks():
-		if lm != null and str(lm.get("gateway_id")) == gid:
-			return lm
-	return null
-
 
 func _apply_zone_backdrop(zone_data) -> void:
 	# A zone that ships a real minimap texture (the planar maps) keeps
@@ -873,11 +911,14 @@ func marker_type_for(entity) -> int:
 	var entity_type: Variant = entity.get("entity_type")
 	match entity_type:
 		Entity.EntityType.PLAYER:
-			var tree := Engine.get_main_loop() as SceneTree
-			var party_service: Node = tree.root.get_node_or_null(NodePath("PartyService")) if tree and tree.root else null
-			if party_service != null and party_service.has_method("is_in_same_party") \
-					and party_service.is_in_same_party(entity.entity_id):
+			# The relation law is shared (WorldAnchorPins.player_relation);
+			# this disk only decides which glyph a relation wears. A
+			# guildmate is a friendly body -- it rides the P layer.
+			var relation: int = WorldAnchorPins.player_relation(str(entity.entity_id))
+			if relation == WorldAnchorPins.RELATION_PARTY:
 				return MARKER_PARTY
+			if relation == WorldAnchorPins.RELATION_GUILD:
+				return MARKER_GUILD
 			return MARKER_PLAYER
 		Entity.EntityType.NPC:
 			return _npc_marker_type(entity)
@@ -1226,6 +1267,18 @@ func _create_marker(marker_type: int, label: String, color_override: Color = Col
 		MARKER_PLAYER:
 			size = Vector2(8, 8)
 			color = Color(0.9, 0.95, 1.0)
+		MARKER_GUILD:
+			size = Vector2(10, 10)
+			color = Color(0.62, 0.95, 0.78)
+			shape = "shield"
+		MARKER_HOUSE:
+			size = Vector2(12, 12)
+			color = Color(1.0, 0.78, 0.55)
+			shape = "town"
+		MARKER_SKY:
+			size = Vector2(10, 10)
+			color = Color(0.55, 0.9, 0.95)
+			shape = "updraft"
 		_:
 			size = Vector2(8, 8)
 			color = UIStyles.COLORS.info
@@ -1436,6 +1489,31 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 			roof.position = Vector2(0, 0)
 			container.add_child(roof)
 
+		"updraft":
+			# Two rising chevrons: a column lifting what is inside it.
+			var u_s: float = min(size.x, size.y) / 2.0
+			for row in range(2):
+				var chevron := Polygon2D.new()
+				chevron.color = color
+				var top: float = -u_s * 0.9 + float(row) * u_s * 0.9
+				chevron.polygon = PackedVector2Array([
+					Vector2(-u_s * 0.8, top), Vector2(0.0, top - u_s * 0.5),
+					Vector2(u_s * 0.8, top), Vector2(0.0, top - u_s * 0.1),
+				])
+				container.add_child(chevron)
+
+		"shield":
+			# A crest: a broad top tapering to a point (a guildmate).
+			var sh_s: float = min(size.x, size.y) / 2.0
+			var shield := Polygon2D.new()
+			shield.color = color
+			shield.polygon = PackedVector2Array([
+				Vector2(-sh_s * 0.8, -sh_s * 0.9), Vector2(sh_s * 0.8, -sh_s * 0.9),
+				Vector2(sh_s * 0.8, sh_s * 0.1), Vector2(0, sh_s),
+				Vector2(-sh_s * 0.8, sh_s * 0.1),
+			])
+			container.add_child(shield)
+
 		_:
 			var circle := TextureRect.new()
 			circle.custom_minimum_size = size
@@ -1535,6 +1613,120 @@ func _sync_waypoints() -> void:
 		if str(marker_id).begins_with("WAYPOINT_") and not keep.has(str(marker_id)):
 			remove_marker(str(marker_id))
 
+## Mirror a quest book onto the disk. The Q layer chip and the MARKER_QUEST
+## glyph existed with no producer, so "Quest Objectives" toggled an empty
+## set. The pins come from core/world/quest_map_pins.gd (the same book the
+## full map draws), and removal is keyed on that module's prefix so a live
+## entity marker can never be swept by a quest sync.
+func set_quest_pins(pins: Array) -> void:
+	if _marker_container == null:
+		return
+	var keep := {}
+	for pin_v in pins:
+		if not (pin_v is Dictionary):
+			continue
+		var pin: Dictionary = pin_v
+		var key := str(pin.get("id", ""))
+		var pos: Variant = pin.get("position")
+		if key == "" or not (pos is Vector3):
+			continue
+		keep[key] = true
+		add_marker(key, pos, MARKER_QUEST, str(pin.get("label", "")))
+	for marker_id in _entity_markers.keys():
+		var mid := str(marker_id)
+		if mid.begins_with(QuestMapPins.PIN_PREFIX) and not keep.has(mid):
+			remove_marker(mid)
+
+
+func refresh_quest_pins() -> void:
+	set_quest_pins(QuestMapPins.pins_for_local_player())
+
+
+## Mirror the places you OWN onto the disk (your house plot). Same shape as
+## the quest sync: an upsert keyed on WorldAnchorPins.HOME_PREFIX, and a
+## sweep that only removes that prefix.
+func set_anchor_pins(pins: Array) -> void:
+	if _marker_container == null:
+		return
+	var keep := {}
+	for pin_v in pins:
+		if not (pin_v is Dictionary):
+			continue
+		var pin: Dictionary = pin_v
+		var key := str(pin.get("id", ""))
+		var pos: Variant = pin.get("position")
+		if key == "" or not (pos is Vector3):
+			continue
+		keep[key] = true
+		add_marker(key, pos, MARKER_HOUSE, str(pin.get("label", "")))
+	for marker_id in _entity_markers.keys():
+		var mid := str(marker_id)
+		if mid.begins_with(WorldAnchorPins.HOME_PREFIX) and not keep.has(mid):
+			remove_marker(mid)
+
+
+func refresh_anchor_pins() -> void:
+	set_anchor_pins(WorldAnchorPins.pins_for_local_player())
+
+
+## Mirror the sky roads onto the disk (updrafts and ancient launchers).
+## Same upsert-and-sweep shape as the other two projections: keyed on
+## SkyRoadPins.SKY_PREFIX, and the sweep only removes that prefix.
+func set_sky_pins(pins: Array) -> void:
+	if _marker_container == null:
+		return
+	var keep := {}
+	for pin_v in pins:
+		if not (pin_v is Dictionary):
+			continue
+		var pin: Dictionary = pin_v
+		var key := str(pin.get("id", ""))
+		var pos: Variant = pin.get("position")
+		if key == "" or not (pos is Vector3):
+			continue
+		keep[key] = true
+		add_marker(key, pos, MARKER_SKY, str(pin.get("label", "")))
+	for marker_id in _entity_markers.keys():
+		var mid := str(marker_id)
+		if mid.begins_with(SkyRoadPins.SKY_PREFIX) and not keep.has(mid):
+			remove_marker(mid)
+
+
+func refresh_sky_pins() -> void:
+	set_sky_pins(SkyRoadPins.pins_for_local_player())
+
+
+## Mirror the local POIs onto the disk: a water body's authored current
+## anchor and a live world boss. Both are already in the disk's own frame,
+## so nothing is converted here; the `*` chip had no producer until this.
+func set_poi_pins(pins: Array) -> void:
+	if _marker_container == null:
+		return
+	var keep := {}
+	for pin_v in pins:
+		if not (pin_v is Dictionary):
+			continue
+		var pin: Dictionary = pin_v
+		var key := str(pin.get("id", ""))
+		var pos: Variant = pin.get("position")
+		if key == "" or not (pos is Vector3):
+			continue
+		keep[key] = true
+		add_marker(key, pos, MARKER_POI, str(pin.get("label", "")))
+	for marker_id in _entity_markers.keys():
+		var mid := str(marker_id)
+		if (mid.begins_with(CurrentPins.CURRENT_PREFIX) or mid.begins_with(RegionPins.REGION_PREFIX)) \
+				and not keep.has(mid):
+			remove_marker(mid)
+
+
+func refresh_poi_pins() -> void:
+	var pins: Array = []
+	pins.append_array(CurrentPins.pins_for_local_player())
+	pins.append_array(RegionPins.boss_pins())
+	set_poi_pins(pins)
+
+
 func update_marker_position(entity_id: String, position: Vector3) -> void:
 	if not _entity_markers.has(entity_id):
 		return
@@ -1596,7 +1788,7 @@ func _update_layer_button(key: String, pressed: bool) -> void:
 		btn.button_pressed = pressed
 
 func set_markers_visible(party: bool, npcs: bool, enemies: bool, quests: bool, pois: bool, vendors: bool, waypoints: bool,
-		gates: bool = true, ankhs: bool = true, towns: bool = true) -> void:
+		gates: bool = true, ankhs: bool = true, towns: bool = true, home: bool = true, sky: bool = true) -> void:
 	_show_party = party
 	_show_npcs = npcs
 	_show_enemies = enemies
@@ -1607,6 +1799,8 @@ func set_markers_visible(party: bool, npcs: bool, enemies: bool, quests: bool, p
 	_show_gates = gates
 	_show_ankhs = ankhs
 	_show_towns = towns
+	_show_home = home
+	_show_sky = sky
 
 	_update_layer_button("party", party)
 	_update_layer_button("npcs", npcs)
@@ -1618,6 +1812,8 @@ func set_markers_visible(party: bool, npcs: bool, enemies: bool, quests: bool, p
 	_update_layer_button("gates", gates)
 	_update_layer_button("ankhs", ankhs)
 	_update_layer_button("towns", towns)
+	_update_layer_button("home", home)
+	_update_layer_button("sky", sky)
 
 	_update_visible_markers()
 
@@ -1632,7 +1828,9 @@ func get_visible_markers() -> Dictionary:
 		"waypoints": _show_waypoints,
 		"gates": _show_gates,
 		"ankhs": _show_ankhs,
-		"towns": _show_towns
+		"towns": _show_towns,
+		"home": _show_home,
+		"sky": _show_sky
 	}
 
 func _update_visible_markers() -> void:
@@ -1658,6 +1856,9 @@ func _update_visible_markers() -> void:
 			MARKER_GATE: marker.visible = _show_gates
 			MARKER_ANKH: marker.visible = _show_ankhs
 			MARKER_TOWN: marker.visible = _show_towns
+			MARKER_HOUSE: marker.visible = _show_home
+			MARKER_SKY: marker.visible = _show_sky
+			MARKER_GUILD: marker.visible = _show_party
 			MARKER_PING: marker.visible = true
 
 func add_ping(position: Vector3, duration: float = 5.0) -> void:

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ThermalUpdraft" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/thermal_updraft.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "vortex_valley_gyre"
+display_name = "The Valley Gyre"
+kind = 2
+activation = 0
+zone_id = "zone_royale_valley"
+position = Vector3(0, 0, 95)
+radius = 18.0
+column_height = 180.0
+strength = 0.7
+launch_speed = 26.0
+spin_speed = 7.5
+feeds_thermal_id = ""
+lore = "The valley's two lifts stand east and west of the bowl, and between them the air turns. The Gyre is the turn: a wide slow wheel that picks a body up and hands it to the far rim. Arena crowds swear the heat climbs in a spiral here because the valley itself remembers being a caldera; the rangers only say the grass leans one way."

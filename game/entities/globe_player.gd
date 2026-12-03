@@ -1131,6 +1131,15 @@ func _physics_process(delta: float) -> void:
 			var forward: Vector3 = (glide_wish.normalized() if glide_wish.length_squared() > 0.0001 else -up.cross(Vector3(0, 0, 1)).normalized()) \
 				* glider.glide_forward_speed(dive)
 			horizontal = horizontal.move_toward(forward, walk_speed * 4.0 * delta)
+			# A VORTEX CARRIES: the swirl is the horizontal twin of the
+			# lift, sampled from the same sky book. Added AFTER the wing's
+			# own steering so the column wins the argument -- you can steer
+			# into a swirl, not out of one, while it climbs you.
+			var swirl: Dictionary = ts.sample_swirl(global_position) if ts != null else {}
+			var carry: float = float(swirl.get("speed", 0.0))
+			var carry_dir: Variant = swirl.get("direction")
+			if carry > 0.0 and carry_dir is Vector3:
+				horizontal += (carry_dir as Vector3) * carry
 			# Launchers throw: a positive lift burst overrides the sink
 			# entirely while inside the launch column.
 			if lift > 0.0:

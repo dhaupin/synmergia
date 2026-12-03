@@ -5,6 +5,10 @@ extends Control
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 const Spherical = preload("res://core/frame/math/spherical.gd")
 const WaypointIcon = preload("res://ui/components/waypoint_icon.gd")
+## THE ONE TARGET BOOK: a pin you tapped on a map outranks the service's
+## active waypoint, so the tape can follow a quest giver, a sky road, a
+## boss -- not only a waypoint.
+const TrackedDestination = preload("res://core/world/tracked_destination.gd")
 # NOTE: WaypointService is an autoload; reference it directly.
 
 
@@ -124,25 +128,45 @@ func _update_compass() -> void:
 		return
 
 	var player_id := str(PlayerManager.get_local_player_id())
-	var active_wp := WaypointService.get_active_waypoint(player_id)
+	var target := _target_for(player_id)
 
-	if active_wp.is_empty():
+	if target.is_empty():
 		_clear_waypoint_indicators()
 		return
 
-	# Get waypoint position
-	var wp_pos := Vector3(
-		active_wp.get("position_x", 0.0),
-		active_wp.get("position_y", 0.0),
-		active_wp.get("position_z", 0.0)
-	)
+	# Get the target's place (both paths hand back this one shape)
+	var wp_pos: Vector3 = target.get("position", Vector3.ZERO)
 
-	# Calculate direction to waypoint
-	var to_waypoint: Vector3 = wp_pos - _player_position
-	var distance: float = to_waypoint.length()
+	# A tracked TERRITORY rides the planet chart while every other pin rides
+	# the local body frame, so it is AIMED instead of subtracted: the bearing
+	# comes from the body's own up and the distance is the ground arc to that
+	# direction. Subtracting the two frames put every territory ~20 km away --
+	# past MAX_WAYPOINT_DISTANCE -- and the arrow vanished on the tap.
+	var globe_kind: bool = TrackedDestination.is_globe_kind(str(target.get("kind", "")))
+	var to_waypoint: Vector3
+	var distance: float
+	if globe_kind:
+		var up: Vector3 = _local_up()
+		var direction: Vector3 = Vector3.ZERO
+		if wp_pos.length_squared() > 0.000001:
+			direction = wp_pos.normalized()
+		var flat_pin: Vector3 = direction - up * direction.dot(up)
+		if flat_pin.length_squared() < 0.000001:
+			# Standing on it: the direction has no bearing to draw.
+			_clear_waypoint_indicators()
+			return
+		to_waypoint = flat_pin.normalized()
+		distance = TrackedDestination.globe_arc_meters(wp_pos, up)
+	else:
+		to_waypoint = wp_pos - _player_position
+		distance = to_waypoint.length()
 
-	# Don't show if too close or too far
-	if distance < WAYPOINT_MIN_DISTANCE or distance > MAX_WAYPOINT_DISTANCE:
+	# Don't show if too close or too far. The far bound is a LOCAL-pin rule: a
+	# territory is meant to be kilometres away, and the player chose it.
+	if distance < WAYPOINT_MIN_DISTANCE:
+		_clear_waypoint_indicators()
+		return
+	if not globe_kind and distance > MAX_WAYPOINT_DISTANCE:
 		_clear_waypoint_indicators()
 		return
 
@@ -160,7 +184,42 @@ func _update_compass() -> void:
 	var angle := rad_to_deg(wrapf(waypoint_bearing - forward_bearing, -PI, PI))
 
 	# Show indicator at angle position
-	_show_waypoint_indicator(angle, distance, active_wp)
+	_show_waypoint_indicator(angle, distance, target)
+
+
+## The target law: a tracked destination wins, the service's active waypoint
+## is the fallback, and with neither there is no pin. Both paths return the
+## shape the pin builder reads, so the tape has one arrow and one caption.
+func _target_for(player_id: String) -> Dictionary:
+	var tracked: Dictionary = TrackedDestination.get_tracked(player_id)
+	if not tracked.is_empty():
+		var tracked_pos: Variant = tracked.get("position")
+		if tracked_pos is Vector3:
+			return {
+				"position": tracked_pos,
+				"icon": TrackedDestination.icon_for(str(tracked.get("kind", ""))),
+				"color": int(tracked.get("color", 4)),
+				"label": str(tracked.get("label", "")),
+				"kind": str(tracked.get("kind", "")),
+			}
+	if WaypointService == null:
+		return {}
+	var active_v: Variant = WaypointService.get_active_waypoint(player_id)
+	if not (active_v is Dictionary):
+		return {}
+	var active_wp: Dictionary = active_v
+	if active_wp.is_empty():
+		return {}
+	return {
+		"position": Vector3(
+			float(active_wp.get("position_x", 0.0)),
+			float(active_wp.get("position_y", 0.0)),
+			float(active_wp.get("position_z", 0.0))),
+		"icon": int(active_wp.get("icon", 0)),
+		"color": int(active_wp.get("color", 4)),
+		"label": str(active_wp.get("name", "")),
+		"kind": "waypoint",
+	}
 
 ## The waypoint pin. TWO defects used to hide it completely:
 ##  1. a bare `Control` cannot paint a "panel" stylebox (only a Panel can),
@@ -304,6 +363,10 @@ func _update_tape() -> void:
 
 func _on_waypoint_activated(player_id: String, waypoint_id: String) -> void:
 	if PlayerManager and str(PlayerManager.get_local_player_id()) == player_id:
+		# THE MOST RECENT CHOICE WINS: activating a waypoint (beacon + tape)
+		# drops a pin tracked before it, on every path -- the map's row
+		# button, the service API, a quest auto-track.
+		TrackedDestination.clear(player_id)
 		show_compass()
 
 func _on_waypoint_deactivated(player_id: String, _waypoint_id: String) -> void:

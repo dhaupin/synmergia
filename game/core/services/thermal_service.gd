@@ -100,6 +100,27 @@ func sample(pos: Vector3, player_id: String = "") -> float:
 	return total
 
 
+## Total sideways carry at a position (m/s + a unit direction), the
+## horizontal twin of sample(). Only a VORTEX pushes sideways, and the
+## schema already refuses every other kind and the dead eye, so this
+## sampler adds no kind test of its own -- the glide controller reads the
+## pair and never has to ask "which updraft am I in".
+func sample_swirl(pos: Vector3) -> Dictionary:
+	var push: Vector3 = Vector3.ZERO
+	for u in _updrafts:
+		var swirl: Dictionary = u.sample_horizontal_speed(pos)
+		var speed: float = float(swirl.get("speed", 0.0))
+		var dir: Variant = swirl.get("direction")
+		if speed <= 0.0 or not (dir is Vector3):
+			continue
+		push += (dir as Vector3) * speed
+	var out: Dictionary = {"speed": 0.0, "direction": Vector3.ZERO}
+	if push.length_squared() > 0.000001:
+		out["speed"] = push.length()
+		out["direction"] = push.normalized()
+	return out
+
+
 ## Server-side launch authority: bodies cannot claim tickets; the
 ## service writes them when its own book says the world is throwing
 ## someone. Speed refused above AntiCheatService.LAUNCH_SPEED_CEILING.
@@ -130,12 +151,16 @@ func updraft_at(pos: Vector3) -> String:
 
 ## ---- Ritual awakening (the server-effort beat) -------------------------
 
-## Ancient launchers sleep until the shard wakes them. Contribution
+## A RITUAL column sleeps until the shard wakes it. Contribution
 ## counting lives with the caller (quests/community goals); this is
-## the moment of waking.
+## the moment of waking. ONE ritual law for the whole sky: a dormant
+## launcher and a dormant vortex both wait on this call (the old
+## `kind == LAUNCHER` filter could never wake a ritual swirl, so a
+## ritual vortex would have been stranded by construction). An ALWAYS
+## column was never asleep, so it is refused.
 func awaken_launcher(launcher_id: String) -> bool:
 	for u in _updrafts:
-		if str(u.id) == launcher_id and u.kind == ThermalUpdraft.Kind.LAUNCHER:
+		if str(u.id) == launcher_id and u.activation == ThermalUpdraft.Activation.RITUAL:
 			if _awake.has(launcher_id):
 				return false
 			_awake[launcher_id] = true

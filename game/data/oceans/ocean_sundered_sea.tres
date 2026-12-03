@@ -11,6 +11,7 @@ floor_is_radial = true
 floor_center = Vector3(0, 0, 0)
 floor_radius = 19400.0
 floor_y = 0.0
+map_anchor = Vector3(0, 0, 0)
 waterline_is_radial = true
 max_depth = 60.0
 current_direction = Vector3(-0.24, -0.146, 0.06)

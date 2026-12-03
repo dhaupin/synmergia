@@ -274,7 +274,12 @@ func _run() -> void:
 	_check("above the ceiling no ticket can be bought", \
 		not bool(ac.grant_launch_grace("royale_thrower", 999.0)))
 
-	# ---- G. Valley thermals (owner: two, no launchers) -------------------
+	# ---- G. Valley air (owner: two thermals, no launchers) ---------------
+	# The owner rule is about what THROWS: two standing columns, nothing that
+	# launches a body past the fog. The Valley Gyre is a third body of air by
+	# design, but a VORTEX (lift plus a sideways carry), not a thrower -- so it
+	# is named here rather than allowed by omission: a third thermal, a
+	# launcher, or an unnamed vortex all still fail.
 	var ts = root.get_node_or_null("ThermalService")
 	_check("thermal service present", ts != null)
 	if ts != null:
@@ -282,17 +287,22 @@ func _run() -> void:
 		for u in ts.get_updrafts():
 			if str(u.zone_id) == "zone_royale_valley":
 				valley_lifts.append(u)
-		_check("valley has exactly two thermals", valley_lifts.size() == 2)
-		var no_launchers := true
+		var thermals: Array = []
+		var vortices: Array = []
+		var launchers: Array = []
 		var in_bounds := true
 		for u in valley_lifts:
-			if int(u.kind) != 0:  # ThermalUpdraft.Kind.THERMAL
-				no_launchers = false
+			match int(u.kind):
+				0: thermals.append(u)   # ThermalUpdraft.Kind.THERMAL
+				1: launchers.append(u)  # ThermalUpdraft.Kind.LAUNCHER
+				2: vortices.append(u)   # ThermalUpdraft.Kind.VORTEX
 			var flat := Vector2(u.position.x, u.position.z).length()
 			if flat > 120.0:  # inside the 200 m walls, OUTSIDE the knife circle
 				in_bounds = false
-		_check("valley thermals are THERMAL kind (no launchers)", no_launchers)
-		_check("valley thermals sit inside the walls (fog swallows them late)", in_bounds)
+		_check("valley has exactly two thermals", thermals.size() == 2)
+		_check("valley carries no launcher", launchers.is_empty())
+		_check("the valley's only other air is the Gyre", vortices.size() == 1 and str(vortices[0].id) == "vortex_valley_gyre")
+		_check("valley air sits inside the walls (fog swallows it late)", in_bounds)
 
 	# ---- H. HUD relay: ArenaRoomService drives the StormBar --------------
 	# The real HudLayer lives in the playable world scene; the probe
