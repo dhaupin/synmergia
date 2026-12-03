@@ -292,7 +292,7 @@ func _get_name_color(entity_type: int, is_gm: bool = false) -> Color:
 		Entity.EntityType.NPC: return UIStyles.COLORS.success
 		Entity.EntityType.LOOT: return Color(1.0, 0.8, 0.3)     # Gold
 		Entity.EntityType.TELEPORT: return Color(0.6, 0.3, 1.0) # Purple
-		_: return Color(1.0, 1.0, 1.0)
+		_: return UIStyles.COLORS.text_primary
 
 func _get_status_text(target: TargetingScript.TargetInfo, is_gm: bool = false) -> String:
 	match target.entity_type:
@@ -564,7 +564,7 @@ func open_sticky() -> void:
 	header.add_child(_pin_btn)
 
 	_info_label = Label.new()
-	_info_label.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
+	_info_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_vbox.add_child(_info_label)
 

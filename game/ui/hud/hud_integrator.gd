@@ -1164,7 +1164,7 @@ func _color_gold() -> Color:
 func _color_error() -> Color:
 	if UIStyles:
 		return UIStyles.COLORS.error
-	return Color(1, 0.3, 0.3)
+	return UIStyles.COLORS.error
 
 
 func _color_kill() -> Color:

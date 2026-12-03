@@ -430,7 +430,7 @@ func _clear_drag_preview() -> void:
 	if _drag_source_index >= 0 and _drag_source_index < _slots.size():
 		var slot: Control = _slots[_drag_source_index]
 		if slot:
-			slot.modulate = Color(1, 1, 1, 1)
+			slot.modulate = Color.WHITE
 
 func _select_slot(index: int) -> void:
 	if _selected_slot >= 0 and _selected_slot < _slots.size():

@@ -32,6 +32,9 @@ const BAKE_COVERAGE: float = 1.5
 ## layer chips). Cramming those into a 180 px circle was the cheesy
 ## corner: text over the map and a toggle row too wide to fit.
 const DISK_SIZE: float = 180.0
+## The layer strip's silhouettes. Minted by scripts/gen_hud_icons.py
+## (--check in CI), so an icon is a generated artifact, not hand art.
+const TOGGLE_ICON_DIR: String = "res://ui/textures/map"
 const WIDGET_WIDTH: float = 190.0
 const PLAQUE_HEIGHT: float = 96.0
 
@@ -47,6 +50,7 @@ var _zone_label: Label
 var _focus_label: Label
 var _time_label: Label
 var _layer_toggle_container: HFlowContainer
+var _high_contrast: bool = false
 var _context_menu: PopupMenu
 var _zoom_index: int = 1  # Index into ZOOM_LEVELS (1.0 = index 1)
 
@@ -139,6 +143,7 @@ func _ready() -> void:
 func _setup_accessibility() -> void:
 	focus_mode = Control.FOCUS_ALL
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
+	_high_contrast = high_contrast
 	# Update zoom slider
 	if _zoom_slider and is_instance_valid(_zoom_slider):
 		_zoom_slider.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
@@ -147,6 +152,7 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 	if _layer_toggle_container:
 		for child in _layer_toggle_container.get_children():
 			if child is Button:
+				_tint_toggle_icon(child as Button)
 				child.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 				var scale = UIStyles.get_text_scale()
 				var current_size: int = child.get_theme_font_size("font_size")
@@ -256,7 +262,7 @@ func _setup_ui() -> void:
 	_compass_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	_compass_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	_compass_label.add_theme_constant_override("outline_size", 2)
-	_compass_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	_compass_label.add_theme_color_override("outline_color", Color.BLACK)
 	_disk.add_child(_compass_label)
 
 	# Zone name (plaque row 1)
@@ -271,7 +277,7 @@ func _setup_ui() -> void:
 	_zone_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_zone_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	_zone_label.add_theme_constant_override("outline_size", 1)
-	_zone_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	_zone_label.add_theme_color_override("outline_color", Color.BLACK)
 	# Parented to MapContainer (a plain Control), never to the
 	# PanelContainer: a container stretches every direct child to its
 	# own rect, which is what buried the old rows over each other.
@@ -293,7 +299,7 @@ func _setup_ui() -> void:
 	_focus_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_focus_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_focus_label.add_theme_constant_override("outline_size", 1)
-	_focus_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	_focus_label.add_theme_color_override("outline_color", Color.BLACK)
 	map_container.add_child(_focus_label)
 
 	# Time of day indicator (plaque row 2, right)
@@ -309,7 +315,7 @@ func _setup_ui() -> void:
 	_time_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_time_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_time_label.add_theme_constant_override("outline_size", 1)
-	_time_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	_time_label.add_theme_color_override("outline_color", Color.BLACK)
 	map_container.add_child(_time_label)
 
 	# Layer toggle buttons row. MUST live inside the map container (a
@@ -341,7 +347,7 @@ func _setup_ui() -> void:
 	# the M hotkey; this is the visible (touch) path.
 	var map_btn := Button.new()
 	map_btn.name = "MapButton"
-	map_btn.text = "M"
+	_apply_toggle_icon(map_btn, "map", UIStyles.COLORS.accent_gold)
 	map_btn.tooltip_text = "Open World Map (M)"
 	UIStyles.apply_accessibility(map_btn, "Open World Map", "Opens the world map (M)")
 	map_btn.custom_minimum_size = Vector2(22, 16)
@@ -409,7 +415,7 @@ func _create_circular_mask() -> Texture2D:
 			elif dist > radius - 2.0:
 				img.set_pixel(x, y, rim)
 			else:
-				img.set_pixel(x, y, Color(0, 0, 0, 0))
+				img.set_pixel(x, y, Color.TRANSPARENT)
 	return ImageTexture.create_from_image(img)
 
 func _create_player_arrow() -> Control:
@@ -430,7 +436,7 @@ func _create_player_arrow() -> Control:
 	outline.name = "Outline"
 	var outline_points = PackedVector2Array([Vector2(0, -9), Vector2(6, 5), Vector2(0, 3), Vector2(-6, 5)])
 	outline.polygon = outline_points
-	outline.color = Color(0, 0, 0, 1)
+	outline.color = Color.BLACK
 	container.add_child(outline)
 	outline.z_index = -1
 
@@ -438,22 +444,22 @@ func _create_player_arrow() -> Control:
 
 func _build_layer_toggles() -> void:
 	var layers = [
-		{"key": "party", "label": "P", "tooltip": "Party Members", "color": UIStyles.COLORS.info, "default": true},
-		{"key": "npcs", "label": "N", "tooltip": "NPCs", "color": UIStyles.COLORS.success, "default": true},
-		{"key": "enemies", "label": "E", "tooltip": "Enemies", "color": UIStyles.COLORS.error, "default": true},
-		{"key": "quests", "label": "Q", "tooltip": "Quest Objectives", "color": UIStyles.COLORS.warning, "default": true},
-		{"key": "pois", "label": "*", "tooltip": "Points of Interest", "color": UIStyles.COLORS.accent_gold, "default": true},
-		{"key": "vendors", "label": "$", "tooltip": "Vendors", "color": Color(0.8, 1.0, 0.4), "default": true},
-		{"key": "waypoints", "label": "W", "tooltip": "Waypoints", "color": UIStyles.COLORS.accent_gold, "default": true},
-		{"key": "gates", "label": "G", "tooltip": "Gates & Stones", "color": Color(0.65, 0.85, 1.0), "default": true},
-		{"key": "ankhs", "label": "A", "tooltip": "Ankhs", "color": Color(0.85, 0.7, 1.0), "default": true},
-		{"key": "towns", "label": "T", "tooltip": "Towns", "color": Color(0.95, 0.85, 0.5), "default": true},
+		{"key": "party", "tooltip": "Party Members", "color": UIStyles.COLORS.info, "default": true},
+		{"key": "npcs", "tooltip": "NPCs", "color": UIStyles.COLORS.success, "default": true},
+		{"key": "enemies", "tooltip": "Enemies", "color": UIStyles.COLORS.error, "default": true},
+		{"key": "quests", "tooltip": "Quest Objectives", "color": UIStyles.COLORS.warning, "default": true},
+		{"key": "pois", "tooltip": "Points of Interest", "color": UIStyles.COLORS.accent_gold, "default": true},
+		{"key": "vendors", "tooltip": "Vendors", "color": Color(0.8, 1.0, 0.4), "default": true},
+		{"key": "waypoints", "tooltip": "Waypoints", "color": UIStyles.COLORS.accent_gold, "default": true},
+		{"key": "gates", "tooltip": "Gates & Stones", "color": Color(0.65, 0.85, 1.0), "default": true},
+		{"key": "ankhs", "tooltip": "Ankhs", "color": Color(0.85, 0.7, 1.0), "default": true},
+		{"key": "towns", "tooltip": "Towns", "color": Color(0.95, 0.85, 0.5), "default": true},
 	]
 
 	for layer in layers:
 		var btn := Button.new()
 		btn.name = "Toggle_%s" % layer.key
-		btn.text = layer.label
+		_apply_toggle_icon(btn, layer.key, layer.color)
 		UIStyles.apply_accessibility(btn, layer.tooltip, "Minimap layer")
 		btn.toggle_mode = true
 		btn.button_pressed = layer.default
@@ -467,6 +473,36 @@ func _build_layer_toggles() -> void:
 
 		btn.toggled.connect(_on_layer_toggled.bind(layer.key))
 		_layer_toggle_container.add_child(btn)
+
+## One chip, one silhouette: the icon is the label, the spoken name comes from
+## apply_accessibility. The tint is the layer's own colour, so the strip still
+## reads as ten meanings rather than ten identical marks; high contrast trades
+## those hues for the palette's text colour, which is what that mode is for.
+func _apply_toggle_icon(btn: Button, icon_name: String, layer_color: Color) -> void:
+	var tex: Texture2D = load("%s/%s.png" % [TOGGLE_ICON_DIR, icon_name])
+	if tex == null:
+		var log := get_node_or_null("/root/GameLog")
+		if log != null:
+			log.warn("Minimap: no icon for layer %s" % icon_name)
+		return
+	btn.icon = tex
+	btn.expand_icon = true
+	# icon_max_width is a THEME CONSTANT on Button, not a property; assigning it
+	# errors and silently skips the tint below.
+	btn.add_theme_constant_override("icon_max_width", 13)
+	btn.set_meta("layer_color", layer_color)
+	_tint_toggle_icon(btn)
+
+## Re-read the layer's colour from the chip itself: the accessibility pass has
+## only the button, and tinting from the CURRENT icon colour would make the
+## high-contrast hue sticky once it had been applied.
+func _tint_toggle_icon(btn: Button) -> void:
+	var layer_color: Color = btn.get_meta("layer_color", UIStyles.COLORS.text_primary)
+	var tint: Color = layer_color
+	if _high_contrast:
+		tint = UIStyles.get_effective_colors(true).get("text_primary", layer_color)
+	for state in ["normal", "hover", "pressed", "focus"]:
+		btn.add_theme_color_override("icon_%s_color" % state, tint)
 
 ## The overlay chip's default padding is sized for a HUD bar, not for an
 ## eleven-glyph strip: at that padding each chip is ~30 px tall, so two
@@ -1093,10 +1129,10 @@ func _npc_marker_type(entity) -> int:
 
 
 func add_marker(entity_id: String, position: Vector3, marker_type: int, label: String = "",
-		color_override: Color = Color(0, 0, 0, 0)) -> void:
+		color_override: Color = Color.TRANSPARENT) -> void:
 	if _entity_markers.has(entity_id):
 		var data: Dictionary = _entity_markers[entity_id]
-		var old_color: Color = data.get("color", Color(0, 0, 0, 0))
+		var old_color: Color = data.get("color", Color.TRANSPARENT)
 		# A TYPE OR COLOUR CHANGE REBUILDS THE GLYPH. An NPC is
 		# reclassified the moment its offering model resolves (plain ->
 		# vendor); the old bookkeeping swapped the stored type but kept
@@ -1130,7 +1166,7 @@ func add_marker(entity_id: String, position: Vector3, marker_type: int, label: S
 	}
 	_update_visible_markers()
 
-func _create_marker(marker_type: int, label: String, color_override: Color = Color(0, 0, 0, 0)) -> Control:
+func _create_marker(marker_type: int, label: String, color_override: Color = Color.TRANSPARENT) -> Control:
 	var marker = Control.new()
 	var size: Vector2
 	var color: Color
@@ -1221,7 +1257,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 					if Vector2(x, y).distance_to(center) <= radius:
 						img.set_pixel(x, y, color)
 					else:
-						img.set_pixel(x, y, Color(0, 0, 0, 0))
+						img.set_pixel(x, y, Color.TRANSPARENT)
 			circle.texture = ImageTexture.create_from_image(img)
 			container.add_child(circle)
 
@@ -1241,7 +1277,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 			exclaim.add_theme_font_size_override("font_size", int(size.y * 0.8))
 			exclaim.add_theme_color_override("font_color", color)
 			exclaim.add_theme_constant_override("outline_size", 2)
-			exclaim.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+			exclaim.add_theme_color_override("outline_color", Color.BLACK)
 			exclaim.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			vbox.add_child(exclaim)
 			container.add_child(vbox)
@@ -1271,7 +1307,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 					if Vector2(x, y).distance_to(center) <= radius:
 						img.set_pixel(x, y, color)
 					else:
-						img.set_pixel(x, y, Color(0, 0, 0, 0))
+						img.set_pixel(x, y, Color.TRANSPARENT)
 			circle.texture = ImageTexture.create_from_image(img)
 			container.add_child(circle)
 
@@ -1293,7 +1329,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 			flag.add_theme_font_size_override("font_size", int(size.y * 0.9))
 			flag.add_theme_color_override("font_color", color)
 			flag.add_theme_constant_override("outline_size", 2)
-			flag.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+			flag.add_theme_color_override("outline_color", Color.BLACK)
 			flag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			vbox.add_child(flag)
 			container.add_child(vbox)
@@ -1313,7 +1349,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 						var alpha = 1.0 - (d / radius)
 						img.set_pixel(x, y, Color(color.r, color.g, color.b, alpha))
 					else:
-						img.set_pixel(x, y, Color(0, 0, 0, 0))
+						img.set_pixel(x, y, Color.TRANSPARENT)
 			pulse.texture = ImageTexture.create_from_image(img)
 			container.add_child(pulse)
 
@@ -1409,7 +1445,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 					if Vector2(x, y).distance_to(center) <= radius:
 						img.set_pixel(x, y, color)
 					else:
-						img.set_pixel(x, y, Color(0, 0, 0, 0))
+						img.set_pixel(x, y, Color.TRANSPARENT)
 			circle.texture = ImageTexture.create_from_image(img)
 			container.add_child(circle)
 

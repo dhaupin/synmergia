@@ -115,6 +115,47 @@ none of its own air reads as a heightfield in a void.
 Gate: `probe_world_atmosphere` (23 legs: dome, haze maths, one clock, tiers,
 shadow law, wiring) and `probe_world_perf` (budgets + batch law), both in the
 `world` set; `test_terrain_splat_skin` gained the relief legs.
+## 2026-12-03j -- UI polish: the panel says what it is
+
+Second pass of the UI-consistency lane (panel layer). PR #245.
+
+- **The spoken-name contract had no reader.** `get_accessibility_info()` was
+  never applied, so a focused panel announced its node name ("ContainerUI").
+  `UIPanel._apply_accessibility()` now applies the getter's label/description,
+  and `set_title`/`set_panel_title` re-apply it. Four panels were silent and
+  are now titled (dialog, container, channel settings, ignore book).
+- **`_display_title()` returned the engine auto-name** (`@Control@63`) for a
+  node never named -- that string was the tooltip and would have been the
+  spoken name. Auto-names are refused now.
+- **`set_title` returned before the a11y refresh** when the header was not
+  built yet (shop builds `Main` in `_setup_tabs`), so its title never spoke.
+- **Three panels had two titles** (`ContainerUI`, channel settings, ignore
+  book): their own `Title` label sat beside the header's. One title, in the
+  header.
+- **`container_type` is used**: `UIPanel.set_header_icon()` + the bank mark in
+  `ContainerUI.show_container`, so the nine declared container icons have a
+  reader.
+- **Perf**: `UIStyles._tokens()` allocated a `UIThemeData` per call in the
+  pre-DataService window (every label/button/spacing lookup) and re-looked-up
+  the service each call. One fallback instance, memoised node.
+- Gates: `test_panel_a11y` (every surface speaks its title, not its node
+  name), `test_slot_container_open` (one title + mark + spoken name; now in
+  `[ui]` and `[economy]`), `test_ui_theme` (token lookups are the same
+  record). Sets: `ui` 53/53, `smoke` 9/9.
+- **Colours are tokens; a reset is `Color.WHITE`.** 34 colour literals across
+  20 files were an exact copy of a palette entry. 19 became tokens (toast type
+  colours, tooltip default, damage-number table, stat legend, respec button,
+  hover colour), 12 modulate "resets" became `Color.WHITE` (a text token there
+  would tint every icon if the palette ever tinted text). Compass ladder and
+  the damage-type table stay bespoke hues by design. Gate: `test_ui_theme`
+  section 3s scans both shapes, self-tested, and proven on the real tree.
+  Sets re-run: `ui` 53/53, `smoke` 9/9.
+- **Black and clear say their names.** 15 `Color(0, 0, 0, 0)` became
+  `Color.TRANSPARENT` (image clears, a default override) and 15
+  `Color(0, 0, 0, 1)` became `Color.BLACK` (the text outlines on minimap,
+  action bar, quick access). Translucent blacks (label shadows) are a
+  different shape and stay literals until a `COLORS.shadow` is authored.
+  Same gate scans both. `test_ui_theme` 100/100; `ui` 53/53, `smoke` 9/9.
 
 ## 2026-12-03i -- the occupancy law: flora does not stand inside stone
 
@@ -536,7 +577,100 @@ surface (the door owns the eyes, the page does not call it).
     `wait_for` on the decision. 9 agent tests + smoke green (Godot 4.7.2
     headless, local).
 
-## 2026-12-03c -- the touch cluster said ATK / CRH / MNT; it says a picture now
+## 2026-12-03f -- the UI named 16 icons that were never minted; now the scan is the law
+
+  - **Nothing checked that a named icon existed.** Nine container types
+    (`container_config_data.gd`), four target-frame role marks, three faction
+    relations and two effect defaults named pngs that were never shipped. The
+    target frame's thirteen had readers and rendered as the grey placeholder,
+    silently (a missing texture is a null, not an error). The nine container
+    icons are the OTHER defect: no reader at all (`ContainerUI.show_container`
+    takes `container_type` and discards it), so the field was art-less AND
+    consumer-less. Minted now; **NEXT: give it the reader** -- the container
+    panel's header mark (`UIPanel` needs a `set_header_icon`, and
+    `ContainerUI._build_ui` currently adds its own `Title` to `Main` beside the
+    base header's, so that shell needs the fix first).
+  - **Two of those paths were in `game/assets/`**, retired. So the faction
+    icon could not resolve for ANY relation (the code looped over
+    hostile/friendly/neutral and always fell through), and the buff/debuff
+    defaults could never resolve. Repointed to `ui/textures/factions` and
+    `ui/textures/effects`.
+  - **`gen_icons.py` only scanned `.tres`.** The container icons live in
+    GDScript, and some are inline arguments
+    (`IconResolver.get_icon_for_path("...png")`), not `icon_path =`
+    assignments -- so even a `.gd` scan keyed on that name missed them. The
+    scan is now "every png literal in the tree", `%s` templates skipped,
+    `tests/` excluded; `RUNTIME_COMPOSED` names the enum-composed families
+    (faction trio, effect defaults) that have no literal to find. 17
+    placeholders minted, residue 0.
+  - **`--check` writes nothing** and exits non-zero on residue; CI's `plan`
+    job runs it beside the HUD generator's `--check`.
+  - **Four shipped weapon placeholders were BLANK.** `blade()` -- the
+    sword/dagger/spear/axe motif -- tested a band on two rotated axes whose
+    ranges never overlap inside a 32 px tile, so the PNG was fully transparent
+    and every path check passed anyway. Rewritten (blade + crossguard +
+    pommel); `test_icon_paths` now counts each placeholder's ink so a blank
+    icon cannot ship again. Two more shape bugs found the same way: "debuff"
+    matched the `buff` rule first (every "debuff" contains "buff"), and
+    `mount_inventory` rendered as the horseshoe arch -> a saddlebag.
+  - **One resolver, one placeholder, memoised.** `IconResolver` allocated an
+    `Image` + `ImageTexture` on EVERY miss; it now holds one static fallback
+    and a bounded path memo that also caches misses. New `try_icon()` returns
+    null (for callers with their own answer, like the touch cluster's text
+    fallback) while `get_icon_for_path()` still always returns something.
+    `FACTION_ALIASES` replaces the string-compare loop.
+  - **`test_icon_paths`** (21 assertions) is in `[smoke]` and `[ui]`:
+    existence, ink, and the door. Proven by mutation -- deleting
+    `ui/icons/bank.png` fails existence and names the path; blanking
+    `role_tank.png` fails ink; uncaching the fallback fails both shared-instance
+    legs.
+  - **Regression**: `test_icon_paths` + `test_hud_icons` green; `--set smoke`
+    9/9, `--set ui` 52/52, and PR CI (`smoke ui all`, 4 groups) green.
+  - **Flake seen (not this round's code)**: `playthrough_core` failed ONE leg
+    on the first CI pass -- "corpse left a drop and interact collected it
+    (1 kills, 0 drops live)" -- passed the same commit on re-run and passes
+    locally (19 s). That is the corpse-drop walk-away racing a loaded runner,
+    the same class as the a11y wall-clock waits. Re-run before chasing it.
+
+## 2026-12-03e -- the minimap strip said P N E Q * $ W G A T; it says a picture too
+
+  - **The same disease, one row down.** Ten layer chips in a 190 px plaque are
+    22x16 boxes: no room for a word, so the layout wrote a letter -- and a
+    letter in that row is a legend for a player who already knows the map.
+    Each chip wears its layer's silhouette from `res://ui/textures/map/` now,
+    plus one for the world-map opener (`M`). The chips keep their layer
+    colour as the icon tint, so the strip still reads as ten meanings rather
+    than ten identical marks.
+  - **`icon_max_width` is a THEME CONSTANT on Button, not a property.** The
+    first cut wrote `btn.icon_max_width = 13`, which errors at runtime and
+    silently skips every line after it (the tint). The gate still passed
+    because the icon was already assigned -- only the `SCRIPT ERROR` count in
+    the log showed it. Now `add_theme_constant_override("icon_max_width", 13)`.
+  - **High contrast re-tints from the chip's meta, not its live colour.**
+    `_tint_toggle_icon` reads `layer_color` off the button, so leaving
+    high-contrast mode restores the layer hue; reading `icon_normal_color`
+    would have made the high-contrast tint sticky. `update_accessibility_settings`
+    now remembers the mode and re-tints the strip, so the setting has a
+    consumer on this surface for the first time.
+  - **One generator, two groups.** `scripts/gen_hud_icons.py` (was
+    `gen_touch_icons.py`) mints `touch` and `map` from the same primitives at
+    4x supersampling, reusing `gen_icons.write_png`. `--check` covers both and
+    CI runs it, so a third strip is a table entry, not a third script.
+  - **`test_hud_icons`** (was `test_touch_hud_icons`; 137 assertions) covers
+    both strips. The minimap half SPAWNS the node and reads the buttons it
+    built -- the layer list is local to `_build_layer_toggles`, so a table
+    read would be a second copy of the truth. It asserts: 11 chips, each with
+    an icon, no visible text, a spoken name still attached, a 64x64 texture
+    with ink, and the ten layer keys all present.
+  - **Both mutation legs proven.** Blanking `towns.png` fails exactly
+    `Toggle_towns icon has ink (0)`; deleting the `_apply_toggle_icon` call
+    fails all ten `wears an icon` legs. (A removed PNG alone does NOT fail --
+    Godot serves the cached import, so a content mutation needs a re-import.)
+  - **Regression**: `--set ui` 51 passed / 0 failed; `test_splash_to_play`,
+    `probe_round2_ui`, `test_world_hud_a11y` pass; 0 script errors from the
+    minimap in a real boot.
+
+## 2026-12-03d -- the touch cluster said ATK / CRH / MNT; it says a picture now
 
   - **A 64 px circle cannot hold a word, so the layout wrote six consonants.**
     `ATK JMP CRH DSL MNT ACT` are only labels to a player who already knows the
@@ -548,12 +682,12 @@ surface (the door owns the eyes, the page does not call it).
     and touch nothing else. `ACTION_VERBS` moved from a local map inside
     `_create_buttons` to a const so the gate can read it -- a map built inside
     the loop could never be checked.
-  - **The art is generated, not hand-drawn.** `scripts/gen_touch_icons.py`
+  - **The art is generated, not hand-drawn.** `scripts/gen_hud_icons.py`
     mints six 64x64 RGBA icons from primitives at 4x supersampling, reusing
     `gen_icons.write_png` (one PNG writer, not two). `--check` fails on drift
     and `godot-ci.yml`'s `plan` job runs it, so a hand-edited PNG is caught the
     way a stale embedded bundle is. Re-mint after any change:
-    `python3 scripts/gen_touch_icons.py`.
+    `python3 scripts/gen_hud_icons.py`.
   - **`test_touch_hud_icons`** (68 assertions, in the `ui` set) holds both
     halves: icon paths resolve to a 64x64 texture with ink, no verb carries
     visible text, no text button is a letter pair, every action has a spoken

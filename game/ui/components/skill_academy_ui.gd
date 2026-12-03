@@ -666,7 +666,7 @@ func _build_respec_tab() -> Control:
 	_respec_button = Button.new()
 	_respec_button.name = "RespecButton"
 	_respec_button.text = "Confirm Respec"
-	_respec_button.add_theme_color_override("font_color", Color(1.0, 0.3, 0.3))
+	_respec_button.add_theme_color_override("font_color", UIStyles.COLORS.error)
 	_respec_button.pressed.connect(_on_respec_pressed)
 	confirm_box.add_child(_respec_button)
 

@@ -269,7 +269,7 @@ func _populate_grid() -> void:
 				_slot_data[i] = slot_info
 
 				icon.visible = true
-				icon.modulate = Color(1, 1, 1, 1)
+				icon.modulate = Color.WHITE
 				icon.texture = _get_slot_icon(slot_info)
 			else:
 				icon.visible = false

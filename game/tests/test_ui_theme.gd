@@ -25,7 +25,9 @@ func _init() -> void:
 	_test_variations_exist()
 	_test_text_resolves()
 	_test_factories_read_the_tokens()
+	_test_token_lookup_does_not_allocate()
 	_test_spacing_ladder()
+	_test_colour_literals()
 
 	# --- inside the tree ------------------------------------------------
 	var host := Control.new()
@@ -125,6 +127,19 @@ func _test_text_resolves() -> void:
 ## The factories used to carry their own radius/padding literals while the
 ## theme carried a second copy, so a menu button and a HUD button disagreed.
 ## Both read the token record now, and the CTA is a variation.
+## The token lookup runs on EVERY style call, including the login and main
+## menu, before DataService has read data/balance/. It used to return a fresh
+## UIThemeData per call in that window -- a Resource allocation per label. The
+## invariant is identity: two lookups are the same record, whichever path they
+## take (authored record or the one fallback instance).
+func _test_token_lookup_does_not_allocate() -> void:
+	var a = UIStyles._tokens()
+	var b = UIStyles._tokens()
+	_check("the token lookup resolves a record", a != null)
+	_check("two token lookups return the same record", is_same(a, b))
+	_check("font_rung reads that record", UIStyles.font_rung("body") == a.font_size("body"))
+
+
 func _test_factories_read_the_tokens() -> void:
 	var data = UIThemeData.new()
 	var panel := UIStyles.create_panel_style()
@@ -325,6 +340,127 @@ func _test_panel_surface() -> void:
 		if n > 0:
 			offenders.append("%s (%d)" % [path.get_file(), n])
 	_check("no UIPanel subclass builds its own header row", offenders.is_empty(), str(offenders))
+
+## A colour is a token, and a reset is Color.WHITE. Two shapes leak, both
+## found by hand this round: a theme colour override painted with a literal
+## that IS a palette value (a re-inline that drifts the moment the palette is
+## retuned), and a modulate "reset" written as Color(1, 1, 1, 1) instead of
+## Color.WHITE (which would tint every icon if the palette ever tinted text).
+## The scan covers both, with a self-test each so a scanner that stops matching
+## fails instead of reporting a clean tree.
+func _test_colour_literals() -> void:
+	_check("the colour scanner catches an inlined token",
+		_token_literal_overrides('add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))\n') == 1)
+	_check("the colour scanner accepts the token",
+		_token_literal_overrides('add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)\n') == 0)
+	_check("the colour scanner ignores a bespoke hue",
+		_token_literal_overrides('add_theme_color_override("font_color", Color(0.55, 0.95, 0.75))\n') == 0)
+	_check("the colour scanner ignores a comment",
+		_token_literal_overrides('# font_color was Color(1, 1, 1) once\n') == 0)
+	_check("the black scanner catches the literal",
+		_black_literals('lbl.add_theme_color_override("outline_color", Color(0, 0, 0, 1))\n') == 1)
+	_check("the black scanner accepts Color.BLACK",
+		_black_literals('lbl.add_theme_color_override("outline_color", Color.BLACK)\n') == 0)
+	_check("the clear scanner catches the literal",
+		_transparent_literals('img.set_pixel(0, 0, Color(0, 0, 0, 0))\n') == 1)
+	_check("the clear scanner accepts Color.TRANSPARENT",
+		_transparent_literals('img.set_pixel(0, 0, Color.TRANSPARENT)\n') == 0)
+	_check("the black scanner leaves a shadow alone",
+		_black_literals('lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))\n') == 0)
+
+	_check("the reset scanner catches a white literal",
+		_white_resets('icon.modulate = Color(1, 1, 1, 1)\n') == 1)
+	_check("the reset scanner accepts Color.WHITE",
+		_white_resets('icon.modulate = Color.WHITE\n') == 0)
+	_check("the reset scanner sees a tween target",
+		_white_resets('tween.tween_property(icon, "modulate", Color(1, 1, 1), 0.3)\n') == 1)
+	_check("the reset scanner leaves a tinted modulate alone",
+		_white_resets('icon.modulate = Color(1, 1, 1, 0.65)\n') == 0)
+
+	var tokens: Array[String] = []
+	var resets: Array[String] = []
+	for path in _walk("res://ui", ".gd"):
+		if path.get_file() == "ui_styles.gd":
+			continue
+		var text := _read(path)
+		var a := _token_literal_overrides(text)
+		var b := _white_resets(text)
+		if a > 0:
+			tokens.append("%s (%d)" % [path.get_file(), a])
+		if b > 0:
+			resets.append("%s (%d)" % [path.get_file(), b])
+	_check("no theme colour override re-inlines a palette token", tokens.is_empty(), str(tokens))
+	_check("no modulate reset is a white literal", resets.is_empty(), str(resets))
+
+	var opaque_black: Array[String] = []
+	var clear: Array[String] = []
+	for path in _walk("res://ui", ".gd"):
+		if path.get_file() == "ui_styles.gd":
+			continue
+		var text := _read(path)
+		var a := _black_literals(text)
+		var b := _transparent_literals(text)
+		if a > 0:
+			opaque_black.append("%s (%d)" % [path.get_file(), a])
+		if b > 0:
+			clear.append("%s (%d)" % [path.get_file(), b])
+	_check("no UI writes Color(0, 0, 0) for black", opaque_black.is_empty(), str(opaque_black))
+	_check("no UI writes Color(0, 0, 0, 0) for clear", clear.is_empty(), str(clear))
+
+
+## An `add_theme_color_override("<key>_color", Color(r, g, b[, a]))` whose
+## value equals a `UIStyles.COLORS` entry. A bespoke hue (a mint, a warning
+## orange) is content, not drift, and does not match.
+func _token_literal_overrides(text: String) -> int:
+	var rx := RegEx.new()
+	rx.compile("add_theme_color_override\\(\"[a-z_]*color\",\\s*Color\\(([^)]*)\\)")
+	var n := 0
+	for m in rx.search_all(text):
+		var line_start := text.rfind("\n", m.get_start()) + 1
+		var line := text.substr(line_start, m.get_start() - line_start)
+		if line.strip_edges().begins_with("#"):
+			continue
+		var parts := m.get_string(1).split(",")
+		if parts.size() < 3:
+			continue
+		var c := Color(parts[0].to_float(), parts[1].to_float(), parts[2].to_float(),
+				parts[3].to_float() if parts.size() > 3 else 1.0)
+		for key in UIStyles.COLORS:
+			if (UIStyles.COLORS[key] as Color).is_equal_approx(c):
+				n += 1
+				break
+	return n
+
+
+## An opaque black written as `Color(0, 0, 0, 1)`: `Color.BLACK` says it once.
+## A shadow (`Color(0, 0, 0, 0.9)`) is a translucent black, not this shape.
+func _black_literals(text: String) -> int:
+	var rx := RegEx.new()
+	rx.compile("Color\\(\\s*0\\.?0?\\s*,\\s*0\\.?0?\\s*,\\s*0\\.?0?\\s*,\\s*1\\.?0?\\s*\\)")
+	return rx.search_all(text).size()
+
+
+## A fully clear colour written as `Color(0, 0, 0, 0)`: `Color.TRANSPARENT`.
+func _transparent_literals(text: String) -> int:
+	var rx := RegEx.new()
+	rx.compile("Color\\(\\s*0\\.?0?\\s*,\\s*0\\.?0?\\s*,\\s*0\\.?0?\\s*,\\s*0\\.?0?\\s*\\)")
+	return rx.search_all(text).size()
+
+
+## A `modulate` set (or tweened) to an opaque white literal. The reset is
+## `Color.WHITE`; a white literal only LOOKS identical until the palette moves.
+func _white_resets(text: String) -> int:
+	var rx := RegEx.new()
+	rx.compile("modulate\"?[^\\n]*Color\\(\\s*1\\.?0?\\s*,\\s*1\\.?0?\\s*,\\s*1\\.?0?\\s*(?:,\\s*1\\.?0?\\s*)?\\)")
+	var n := 0
+	for m in rx.search_all(text):
+		var line_start := text.rfind("\n", m.get_start()) + 1
+		var line := text.substr(line_start, m.get_start() - line_start)
+		if line.strip_edges().begins_with("#"):
+			continue
+		n += 1
+	return n
+
 
 ## The spacing ladder: the same leak the type gate closed, one axis over. The
 ## token record owns five steps; a layout that needs a gap reads

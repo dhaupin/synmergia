@@ -19,7 +19,6 @@ class_name ChannelSettingsUI
 signal settings_changed()
 
 ## Build-once content refs (inside the base Panel/Main shell).
-var _title_label: Label
 var _rows_box: VBoxContainer
 var _hint_label: Label
 
@@ -30,6 +29,12 @@ var _signals_bound: bool = false
 func _setup_content() -> void:
 	pass
 
+## The panel's identity is not content: it is set at _ready, so an
+## unopened panel still has a name and a tooltip.
+func _ready() -> void:
+	super._ready()
+	set_panel_title("Channel Settings")
+
 func _ensure_content() -> void:
 	if _rows_box != null:
 		return
@@ -39,17 +44,11 @@ func _ensure_content() -> void:
 	if main.get_node_or_null("ChannelRows") == null:
 		_build_ui(main)
 	else:
-		_title_label = main.get_node_or_null("Title") as Label
 		_rows_box = main.get_node_or_null("ChannelRows") as VBoxContainer
 		_hint_label = main.get_node_or_null("Hint") as Label
 	_bind_service_signals()
 
 func _build_ui(shell: VBoxContainer) -> void:
-	_title_label = Label.new()
-	_title_label.name = "Title"
-	_title_label.text = "Channel Settings"
-	shell.add_child(_title_label)
-
 	_rows_box = VBoxContainer.new()
 	_rows_box.name = "ChannelRows"
 	shell.add_child(_rows_box)

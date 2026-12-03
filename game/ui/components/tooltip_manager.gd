@@ -457,7 +457,7 @@ func _clear_content() -> void:
 		child.queue_free()
 
 
-func _add_title(text: String, color: Color = Color(1, 1, 1)) -> void:
+func _add_title(text: String, color: Color = UIStyles.COLORS.text_primary) -> void:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
@@ -593,7 +593,7 @@ func _populate_npc_tooltip() -> void:
 	# Level (if combat NPC)
 	var level: int = _data.get("level", 0)
 	if level > 0:
-		_add_line("Level: %d" % level, Color(1, 1, 1))
+		_add_line("Level: %d" % level, UIStyles.COLORS.text_primary)
 
 	var max_health: int = _data.get("max_health", 0)
 	if max_health > 0:

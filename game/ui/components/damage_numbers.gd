@@ -72,7 +72,7 @@ const SCHOOL_COLORS := {
 	"physical": Color(1.0, 0.28, 0.25),
 	"magical": Color(0.72, 0.5, 1.0),
 	"magic": Color(0.72, 0.5, 1.0),
-	"true": Color(1.0, 1.0, 1.0),
+	"true": UIStyles.COLORS.text_primary,
 }
 const CRIT_COLOR := Color(1.0, 0.62, 0.1)
 const CRIT_PREFIX := "CRIT! "
@@ -111,7 +111,7 @@ func show_miss(target: Node3D, miss_type: String = "Miss") -> void:
 		"Block": Color(0.5, 0.7, 1.0),
 		"Parry": Color(1.0, 0.8, 0.3),
 		"Dodge": Color(0.3, 1.0, 0.5),
-		"Immune": Color(1.0, 0.3, 0.3),
+		"Immune": UIStyles.COLORS.error,
 		"Resist": Color(0.7, 0.5, 1.0)
 	}
 

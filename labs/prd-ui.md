@@ -199,12 +199,16 @@ Three surfaces look like tab bars and are deliberately not one:
 The law is "a selection is a row"; a set of independent filters is not a
 selection. If a future surface needs "one of N", it is `create_tab_row`.
 
-## 3p. The touch cluster: a word does not fit, so the label is a picture
+## 3p. The letter labels: two strips, one law -- a word does not fit, so the label is a picture
 
-The mobile HUD's six verb buttons said `ATK` / `JMP` / `CRH` / `DSL` / `MNT` /
-`ACT`. That is the type ladder's problem at the other end: a 64-96 px circle
-cannot hold a word, so the layout answered with an abbreviation, and an
-abbreviation is only a label if you already know the layout. A sighted
+Two HUD surfaces labelled themselves with letters because the widget is small:
+the mobile cluster's six verbs (`ATK` / `JMP` / `CRH` / `DSL` / `MNT` / `ACT` on
+64 px circles) and the minimap's ten layer chips (`P` / `N` / `E` / `Q` / `*` /
+`$` / `W` / `G` / `A` / `T` on 22x16 chips, plus `M` for the world map).
+
+That is the type ladder's problem at the other end: a 64-96 px circle, or a
+22 px chip, cannot hold a word, so the layout answered with an abbreviation --
+and an abbreviation is only a label if you already know the layout. A sighted
 newcomer reads six consonants; a reader reads whatever `accessibility_name`
 says, which is why the two labels had already been separated (#140).
 
@@ -212,30 +216,196 @@ says, which is why the two labels had already been separated (#140).
   not an abbreviation -- it names the keyboard slot it mirrors -- so
   `ability_1..4` still read `1..4`, and the six verbs carry a white silhouette
   from `res://ui/textures/touch/`.
+- **The layer chips are icons too, tinted by their layer.** Ten chips in a
+  190 px plaque means a 22x16 box: no room for a word, and a letter there is
+  only a legend for a player who already knows the map. Each chip wears its
+  layer's silhouette from `res://ui/textures/map/`, tinted with that layer's
+  colour, so the strip still reads as ten meanings and not ten identical
+  marks. `icon_max_width` (13 px) is a **theme constant**, not a property --
+  assigning the property errors and silently skips the tint that follows it.
+- **A high-contrast pass re-tints from the chip's own meta, not its current
+  colour.** `_tint_toggle_icon` reads `layer_color` off the button, so flipping
+  the mode back does not leave the high-contrast hue stuck; reading the live
+  icon colour would make it sticky.
 - **White on transparent, tinted at the button.** One PNG serves the normal and
   the high-contrast palette because the Button paints it with
-  `icon_normal_color` (the same `text_primary` the glyph used). `icon_max_width`
-  is `0.58 * min(w, h)`, so the mark breathes inside the circle at every size
-  the cluster authors.
-- **The art is generated, and the generator is the source.** `scripts/gen_touch_icons.py`
-  draws each icon from primitives (segment, disc, ring, upper arc) at 4x
-  supersampling and writes a 64x64 RGBA PNG through `gen_icons.write_png` -- the
-  one PNG writer this repo has, not a second copy. `--check` re-derives every
+  `icon_normal_color`. On the cluster the cap is `0.58 * min(w, h)`, so the
+  mark breathes inside the circle at every size the cluster authors; on the
+  layer chips it is a flat 13 px.
+- **The art is generated, and the generator is the source.** `scripts/gen_hud_icons.py`
+  mints both groups (`touch`, `map`) from primitives (segment, disc, ring,
+  upper arc, filled triangle, dome, box) at 4x supersampling and writes a 64x64
+  RGBA PNG through `gen_icons.write_png` -- the one PNG writer this repo has,
+  not a second copy. A group is a directory plus a name->shape map, so a third
+  strip is a table entry, not a third script. `--check` re-derives every
   file and fails on drift, and `godot-ci.yml`'s `plan` job runs it, so a
   hand-edited PNG is caught the same way a stale embedded bundle is.
 - **A name is not a label and a label is not a name.** `ACTION_VERBS` is a
-  const now (it was a local map inside the build loop), so
-  `test_touch_hud_icons` can prove every action in `DEFAULT_BUTTONS` still has a
-  spoken verb. Losing the glyph must never lose the name.
-- **`test_touch_hud_icons` holds both halves**: every icon path resolves to a
-  64x64 texture with ink (an all-transparent PNG renders as an empty circle and
-  would pass a path check), no verb button carries visible text, no text button
-  is a letter pair, and all ten actions have a verb. Proven both ways: `CRH`
+  const now (it was a local map inside the build loop), so `test_hud_icons` can
+  prove every action in `DEFAULT_BUTTONS` still has a spoken verb. Losing the
+  glyph must never lose the name.
+- **`test_hud_icons` holds both halves for both strips**: every icon path
+  resolves to a 64x64 texture with ink (an all-transparent PNG renders as an
+  empty button and would pass a path check), no iconed button carries visible
+  text, no text button is a letter pair, and every control keeps the
+  `accessibility_name` it was given. The minimap half spawns the real node and
+  reads the buttons it built -- the layer list is local to the builder, so the
+  live tree is the only honest witness. Proven both ways: `CRH`
   restored as a text label fails `'crouch' is not a letter abbreviation`, and a
   blanked `attack.png` fails `has ink (0 of 1024 sampled pixels)`.
 - **A texture leg reads the IMPORTED image**, so a freshly minted PNG needs
   `godot --headless --path game --import` before the gate sees it -- the same
   cache rule that applies to a new `class_name`. CI imports from scratch.
+
+## 3q. The icon door: one resolver, one placeholder, one vocabulary
+
+Three separate defects, one cause: nothing checked that the icon a line of
+code named actually existed.
+
+- **The vocabulary was declared, not shipped.** Nine container types
+  (`container_config_data.gd`), four target-frame role marks, three faction
+  relations and two effect defaults named pngs that were never minted. The
+  target frame's marks DID have readers, so those thirteen quietly rendered as
+  the resolver's grey placeholder -- a missing texture is a null, not an error.
+  The nine container icons are the other case: no reader yet
+  (`ContainerUI.show_container` takes a `container_type` and discards it), so
+  they were a declared vocabulary with neither art nor a consumer. Minting them
+  makes the field honest; wiring the header mark is the next step in this lane,
+  not a fix that belongs in an icon sweep.
+- **Two of those paths pointed into `game/assets/`**, retired long ago, so the
+  faction icon could not resolve for ANY relation and the buff/debuff defaults
+  could not resolve at all.
+- **`scripts/gen_icons.py` scanned only `.tres`.** It is the script that mints
+  placeholders and it already failed when a referenced path was missing -- but
+  the container icons are declared in **GDScript**, and some are passed as an
+  inline argument (`IconResolver.get_icon_for_path("...png")`) rather than an
+  `icon_path =` assignment. Sixteen declarations were invisible to it.
+
+The fix is the door, not the sixteen files:
+
+- **The scan is "every png literal in the tree"** (`.gd` and `.tres`, `%s`
+  templates skipped, tests excluded because a fixture may name a path on
+  purpose). The 17 placeholders that came out of it are a consequence; the
+  scan is the law.
+- **Names composed at runtime are declared once.** `RUNTIME_COMPOSED` in the
+  generator lists the vocabularies that have no literal to scan -- the three
+  faction relations and the two effect defaults -- so they are minted whether
+  or not a call site spells them.
+- **`gen_icons.py --check` writes nothing and exits non-zero on residue.** It
+  runs in CI's `plan` job beside the HUD generator's `--check`.
+- **A placeholder must carry ink.** `test_icon_paths` samples every png under
+  `res://icons`, `res://ui/icons` and `res://ui/textures` and fails on a fully
+  transparent one. That leg existed because `blade()` -- the sword/dagger/
+  spear/axe motif -- tested a band on two rotated axes whose ranges never
+  overlap inside a 32 px tile, so four shipped weapon icons were blank while
+  every path check passed.
+- **One resolver, one placeholder, memoised.** `IconResolver` holds ONE shared
+  grey tile (it used to allocate an `Image` and an `ImageTexture` on every
+  miss) and a bounded path memo that also caches misses. `get_icon_for_path`
+  always returns something; the new `try_icon` returns null, for a caller that
+  has its own answer for a missing icon (the touch cluster falls back to its
+  text label). The touch cluster loads through it now, so a strip and a panel
+  cannot disagree about how art is fetched.
+- **Aliases are data.** `FACTION_ALIASES` maps `enemy`/`hostile` and
+  `ally`/`friendly` once instead of comparing strings in a loop; the enum a
+  caller passes can grow without touching the loader.
+
+Proven, not asserted: deleting `ui/icons/bank.png` fails the existence leg and
+names the path; blanking `ui/textures/icons/role_tank.png` fails the ink leg;
+making the fallback allocate per call fails the two "one shared instance" legs.
+
+## 3r. The panel says what it is: one title, one mark, one spoken name
+
+A panel is a place the player does business, so it has to answer three
+questions in the same row: what am I, which one is open, and how do I leave.
+The X answered the third (`3f.1`). This round answered the first two, and the
+answers were all missing for the same reason -- a contract with no reader.
+
+- **`get_accessibility_info()` had zero readers.** `UIPanel` has returned
+  `{"role": "dialog", "label": <title>, ...}` since the first panel, and
+  nothing ever applied it. `_apply_accessibility()` set a tooltip and a focus
+  mode, so a panel that took focus announced its NODE name -- `A11yService`
+  falls back to `ctrl.name`, so a blind player heard "ContainerUI", the spoken
+  twin of a letter chip. The base now applies the getter's label and
+  description to the shell (one source: the getter), and `set_title` /
+  `set_panel_title` re-apply it so a late title renames the panel as well as
+  the label. 29 of the 46 surveyed surfaces speak a real title now; the rest
+  are scene shells with no `UIPanel` base.
+- **The title fallback returned an engine AUTO-NAME.** `_display_title()`
+  prettified `String(name)`, and a node that was never given a name carries
+  `@Control@63`. That string became the tooltip, and would have become the
+  spoken name. An auto-name is not a title: the fallback now returns "" for
+  it, and a panel that wants a name calls `set_panel_title`.
+- **`set_title` bailed before the accessibility refresh.** When the header was
+  not built yet it `return`ed early -- and `shop_ui` builds `Main` in
+  `_setup_tabs`, i.e. AFTER `set_title("Shop")`. The label appeared (the
+  deferred header pass read `_panel_title`) but the spoken name kept the
+  auto-name. The refresh now happens before any return.
+- **Three panels had TWO titles.** `ContainerUI`, `channel_settings_ui` and
+  `ignore_book_ui` each added a `Title` Label straight to `Panel/Main`, beside
+  the standard header's own -- the panel showed its heading twice. One title,
+  in the header, reached through `set_title()`.
+- **`container_type` was accepted and discarded** (`_unused`), so the nine
+  container icons `ContainerConfigData` declares had no reader at all. The new
+  `UIPanel.set_header_icon(tex)` primitive puts a mark in the existing header
+  row (a leading `TextureRect` named `Icon`, created on first use, sized by a
+  font rung so it scales with the title), and `show_container(key, type)` now
+  sets it. The bank opens showing the bank.
+
+One perf finding came out of the same pass. `UIStyles._tokens()` returned a
+fresh `UIThemeData.new()` on every call while `DataService` had not read
+`data/balance/` -- the login and main-menu window, where every label, button
+and spacing lookup calls in -- and re-ran `root.get_node_or_null("DataService")`
+per call even when cached. There is one fallback record now (not cached as the
+ANSWER, so the authored record still takes over the moment it lands) and the
+service lookup is memoised.
+
+Gate: `test_panel_a11y` asserts every listed `UIPanel` surface announces its
+title, not its node name (self-tested shapes: an unnamed panel and a panel
+whose spoken name disagrees with its title both fail); `test_slot_container_open`
+asserts one title in the header, the bank mark, and the spoken name;
+`test_ui_theme` asserts two token lookups are the SAME record. Reverting
+`_tokens()` to allocate fails that leg; the four silent panels above each
+failed the a11y leg by name before they were given a title.
+
+## 3s. A colour is a token; a reset is Color.WHITE
+
+`UIStyles.COLORS` has been the palette since the token record landed, and
+call sites still wrote the values: 34 colour literals across 20 files were an
+exact copy of a palette entry. Two shapes, two different bugs.
+
+- **A theme colour override painted with a literal that IS a token** is a
+  re-inline: identical today, silently wrong the moment the palette is
+  retuned. Nineteen sites collapsed onto tokens (`font_hover_color`,
+  the toast type colours, the tooltip default, the damage-number table, the
+  stat legend, the respec button). `notification_toast` is the one that had
+  already drifted: its own four-entry type palette was the toast family, not
+  the game palette, so a toast and the panel behind it could disagree.
+- **A modulate "reset" written as `Color(1, 1, 1, 1)`** is not a text colour:
+  it means "no tint". Using a palette token there would tint every icon the
+  day the palette tinted text, so the honest form is `Color.WHITE`. Twelve
+  sites (action bar, bank, boss bar, buff bar, inventory, party frames, quick
+  access, world map) now say so.
+
+Deliberately left as literals, and the gate is shaped so they stay clean:
+the compass's eight-band waypoint ladder and the damage-number type table are
+*content* -- bespoke hues, not palette values -- and a bespoke hue does not
+match a token. A tinted modulate (`Color(1, 1, 1, 0.65)`) is a tint, not a
+reset.
+
+Gate: `test_ui_theme` section 3s scans `res://ui` for both shapes with a
+self-test per scanner (a token re-inline, a bespoke hue, a comment, a white
+reset, a `Color.WHITE` reset, a tweened reset, a tinted modulate). Proven on
+the real tree: appending `self.modulate = Color(1, 1, 1, 1)` to a shipped
+script fails the leg and names the file.
+
+Two more shapes were the same "say what you mean": `Color(0, 0, 0, 0)` is
+`Color.TRANSPARENT` (15 sites: image clears, a default `color_override`) and
+`Color(0, 0, 0, 1)` is `Color.BLACK` (15 sites: every text outline on the
+minimap, action bar and quick access bar). A translucent black
+(`Color(0, 0, 0, 0.9)`, the world map's label shadow) is a different thing and
+is not this shape -- if it wants a token, that token should be authored
+deliberately (`COLORS.shadow`), not inferred by a scanner.
 
 ## 3m. The spacing ladder: five steps, and a gate on the literal
 

@@ -19,10 +19,10 @@ enum ToastType {
 ## const-context scoping); keys must be ToastType-qualified or the whole
 ## script fails to parse and the toast face silently dies.
 const TOAST_COLORS: Dictionary = {
-	ToastType.INFO: Color(0.3, 0.6, 1.0),
-	ToastType.WARNING: Color(1.0, 0.8, 0.2),
-	ToastType.ERROR: Color(1.0, 0.3, 0.3),
-	ToastType.SUCCESS: Color(0.2, 0.8, 0.3),
+	ToastType.INFO: UIStyles.COLORS.info,
+	ToastType.WARNING: UIStyles.COLORS.warning,
+	ToastType.ERROR: UIStyles.COLORS.error,
+	ToastType.SUCCESS: UIStyles.COLORS.success,
 	ToastType.LOOT: Color(1.0, 0.85, 0.1),
 	ToastType.ACHIEVEMENT: Color(0.8, 0.3, 1.0)
 }
