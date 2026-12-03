@@ -48,18 +48,29 @@ signal sprint_override(active: bool)
 
 ## Default COD-style cluster. Positions are normalized screen centers
 ## (0-1), so the layout survives any resolution. "repeat" = hold-to-repeat.
+const TOUCH_ICON_DIR := "res://ui/textures/touch"
 const DEFAULT_BUTTONS: Array = [
-	{"action": "attack", "text": "ATK", "pos": Vector2(0.86, 0.80), "size": Vector2(96, 96), "repeat": true},
-	{"action": "jump", "text": "JMP", "pos": Vector2(0.955, 0.655), "size": Vector2(72, 72), "repeat": false},
-	{"action": "crouch", "text": "CRH", "pos": Vector2(0.755, 0.925), "size": Vector2(72, 72), "repeat": false},
-	{"action": "dodge", "text": "DSL", "pos": Vector2(0.655, 0.795), "size": Vector2(80, 80), "repeat": false},
-	{"action": "dismount", "text": "MNT", "pos": Vector2(0.555, 0.795), "size": Vector2(64, 64), "repeat": false},
-	{"action": "interact", "text": "ACT", "pos": Vector2(0.555, 0.905), "size": Vector2(64, 64), "repeat": false},
+	{"action": "attack", "icon": TOUCH_ICON_DIR + "/attack.png", "pos": Vector2(0.86, 0.80), "size": Vector2(96, 96), "repeat": true},
+	{"action": "jump", "icon": TOUCH_ICON_DIR + "/jump.png", "pos": Vector2(0.955, 0.655), "size": Vector2(72, 72), "repeat": false},
+	{"action": "crouch", "icon": TOUCH_ICON_DIR + "/crouch.png", "pos": Vector2(0.755, 0.925), "size": Vector2(72, 72), "repeat": false},
+	{"action": "dodge", "icon": TOUCH_ICON_DIR + "/dodge.png", "pos": Vector2(0.655, 0.795), "size": Vector2(80, 80), "repeat": false},
+	{"action": "dismount", "icon": TOUCH_ICON_DIR + "/mount.png", "pos": Vector2(0.555, 0.795), "size": Vector2(64, 64), "repeat": false},
+	{"action": "interact", "icon": TOUCH_ICON_DIR + "/interact.png", "pos": Vector2(0.555, 0.905), "size": Vector2(64, 64), "repeat": false},
 	{"action": "ability_1", "text": "1", "pos": Vector2(0.555, 0.655), "size": Vector2(56, 56), "repeat": false},
 	{"action": "ability_2", "text": "2", "pos": Vector2(0.635, 0.565), "size": Vector2(56, 56), "repeat": false},
 	{"action": "ability_3", "text": "3", "pos": Vector2(0.725, 0.475), "size": Vector2(56, 56), "repeat": false},
 	{"action": "ability_4", "text": "4", "pos": Vector2(0.825, 0.395), "size": Vector2(56, 56), "repeat": false},
 ]
+
+## The spoken verb for every touch action. A const, not a local: the naming
+## gate reads it to prove each button in DEFAULT_BUTTONS has a name, which a
+## map built inside the build loop could never be checked against.
+const ACTION_VERBS := {
+	"attack": "Attack", "jump": "Jump", "crouch": "Crouch",
+	"dodge": "Dodge", "dismount": "Mounts", "interact": "Interact",
+	"ability_1": "Use ability 1", "ability_2": "Use ability 2",
+	"ability_3": "Use ability 3", "ability_4": "Use ability 4",
+}
 
 var _buttons: Dictionary = {}          # action -> {"button": Button, "pos": Vector2, "size": Vector2, "repeat": bool}
 var _edit_mode: bool = false
@@ -143,13 +154,27 @@ func _create_buttons() -> void:
 	var colors: Dictionary = UIStyles.get_effective_colors(_high_contrast)
 	for cfg in DEFAULT_BUTTONS:
 		var btn := Button.new()
-		btn.text = str(cfg.text)
+		# The six verbs are icons, not abbreviations: a 64 px circle has no room
+		# for a word, and "CRH" means nothing to a player who has not memorised
+		# the cluster. The spoken name is unaffected -- it is accessibility_name.
+		var icon_path: String = str(cfg.get("icon", ""))
+		var tex: Texture2D = load(icon_path) if not icon_path.is_empty() else null
+		if tex != null:
+			btn.icon = tex
+			btn.expand_icon = true
+			btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			btn.add_theme_constant_override("icon_max_width", int(minf(cfg.size.x, cfg.size.y) * 0.58))
+		else:
+			btn.text = str(cfg.get("text", ""))
 		btn.size = cfg.size
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.add_theme_font_size_override("font_size", UIStyles.font_rung("label") if cfg.size.x >= 72 else UIStyles.font_rung("body"))
 		btn.add_theme_color_override("font_color", colors.get("text_primary", Color.WHITE))
 		btn.add_theme_color_override("font_pressed_color", colors.get("text_primary", Color.WHITE))
 		btn.add_theme_color_override("font_hover_color", colors.get("text_primary", Color.WHITE))
+		btn.add_theme_color_override("icon_normal_color", colors.get("text_primary", Color.WHITE))
+		btn.add_theme_color_override("icon_pressed_color", colors.get("text_primary", Color.WHITE))
+		btn.add_theme_color_override("icon_hover_color", colors.get("text_primary", Color.WHITE))
 		# ui-button-exempt: the circle comes from _button_style, a local wrapper
 		# over the shared factory; the wrapper exists because one shape serves
 		# three states whose colours come from the effective palette.
@@ -159,15 +184,9 @@ func _create_buttons() -> void:
 		btn.add_theme_stylebox_override("focus", _button_style(colors, false))
 		btn.button_down.connect(_on_button_down.bind(str(cfg.action)))
 		btn.button_up.connect(_on_button_up.bind(str(cfg.action)))
-		# A11y (round 2): short HUD labels are meaningless to readers and
-		# agents; the annotated action names the VERB ("Attack", "Jump").
-		var verb_map := {
-			"attack": "Attack", "jump": "Jump", "crouch": "Crouch",
-			"dodge": "Dodge", "dismount": "Mounts", "interact": "Interact",
-			"ability_1": "Use ability 1", "ability_2": "Use ability 2",
-			"ability_3": "Use ability 3", "ability_4": "Use ability 4",
-		}
-		var verb: String = verb_map.get(str(cfg.action), str(cfg.action))
+		# The annotated action names the VERB ("Attack", "Jump"); the visible
+		# glyph never was the label, and now it is not even a word.
+		var verb: String = str(ACTION_VERBS.get(str(cfg.action), str(cfg.action)))
 		if UIStyles and "apply_accessibility" in UIStyles:
 			UIStyles.apply_accessibility(
 				btn,

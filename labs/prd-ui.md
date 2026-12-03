@@ -199,6 +199,44 @@ Three surfaces look like tab bars and are deliberately not one:
 The law is "a selection is a row"; a set of independent filters is not a
 selection. If a future surface needs "one of N", it is `create_tab_row`.
 
+## 3p. The touch cluster: a word does not fit, so the label is a picture
+
+The mobile HUD's six verb buttons said `ATK` / `JMP` / `CRH` / `DSL` / `MNT` /
+`ACT`. That is the type ladder's problem at the other end: a 64-96 px circle
+cannot hold a word, so the layout answered with an abbreviation, and an
+abbreviation is only a label if you already know the layout. A sighted
+newcomer reads six consonants; a reader reads whatever `accessibility_name`
+says, which is why the two labels had already been separated (#140).
+
+- **The six verbs are icons; the four abilities keep their digit.** A digit is
+  not an abbreviation -- it names the keyboard slot it mirrors -- so
+  `ability_1..4` still read `1..4`, and the six verbs carry a white silhouette
+  from `res://ui/textures/touch/`.
+- **White on transparent, tinted at the button.** One PNG serves the normal and
+  the high-contrast palette because the Button paints it with
+  `icon_normal_color` (the same `text_primary` the glyph used). `icon_max_width`
+  is `0.58 * min(w, h)`, so the mark breathes inside the circle at every size
+  the cluster authors.
+- **The art is generated, and the generator is the source.** `scripts/gen_touch_icons.py`
+  draws each icon from primitives (segment, disc, ring, upper arc) at 4x
+  supersampling and writes a 64x64 RGBA PNG through `gen_icons.write_png` -- the
+  one PNG writer this repo has, not a second copy. `--check` re-derives every
+  file and fails on drift, and `godot-ci.yml`'s `plan` job runs it, so a
+  hand-edited PNG is caught the same way a stale embedded bundle is.
+- **A name is not a label and a label is not a name.** `ACTION_VERBS` is a
+  const now (it was a local map inside the build loop), so
+  `test_touch_hud_icons` can prove every action in `DEFAULT_BUTTONS` still has a
+  spoken verb. Losing the glyph must never lose the name.
+- **`test_touch_hud_icons` holds both halves**: every icon path resolves to a
+  64x64 texture with ink (an all-transparent PNG renders as an empty circle and
+  would pass a path check), no verb button carries visible text, no text button
+  is a letter pair, and all ten actions have a verb. Proven both ways: `CRH`
+  restored as a text label fails `'crouch' is not a letter abbreviation`, and a
+  blanked `attack.png` fails `has ink (0 of 1024 sampled pixels)`.
+- **A texture leg reads the IMPORTED image**, so a freshly minted PNG needs
+  `godot --headless --path game --import` before the gate sees it -- the same
+  cache rule that applies to a new `class_name`. CI imports from scratch.
+
 ## 3m. The spacing ladder: five steps, and a gate on the literal
 
 The type scale had sixteen hand-set sizes; the spacing had the same disease one
