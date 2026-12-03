@@ -543,9 +543,11 @@ func _run() -> void:
 	var vj_file := FileAccess.open("res://ui/components/virtual_joystick.gd", FileAccess.READ)
 	if vj_file != null:
 		vj_src = vj_file.get_as_text()
-	_check("the touch HUD carries a MNT dismount button on the same bridge as JMP", \
-		vj_src.contains("\"action\": \"dismount\", \"text\": \"MNT\"") \
-		and vj_src.contains("\"dismount\": \"Mounts\""))
+	# The dismount chip is iconed now, so the pin is the ACTION and its
+	# spoken verb -- not the glyph, which was never the label.
+	_check("the touch HUD carries a dismount button on the same bridge as jump", \
+			vj_src.contains("\"action\": \"dismount\", \"icon\"") \
+			and vj_src.contains("\"dismount\": \"Mounts\""))
 	var mount_gate := gp_src.find("if is_mounted():")
 	var integrate_ok := false
 	if mount_gate >= 0:

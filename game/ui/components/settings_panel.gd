@@ -768,7 +768,7 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_toggle_row("touch_controls", "On-screen Controls (touch HUD)", _input_manager().is_mobile() if _input_manager() else false))
 
 	var touch_hint := Label.new()
-	touch_hint.text = "COD-style stick (left half), camera look (right half), action cluster with editable layout. Hold ATK to auto-repeat; hold full stick to auto-sprint."
+	touch_hint.text = "COD-style stick (left half), camera look (right half), action cluster with editable layout. Hold the attack button to auto-repeat; hold full stick to auto-sprint."
 	touch_hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	touch_hint.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	touch_hint.autowrap_mode = TextServer.AUTOWRAP_WORD

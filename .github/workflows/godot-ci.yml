@@ -49,6 +49,12 @@ jobs:
         # (a dropped test, a duplicate, a collapsed group) would be a GREEN,
         # shorter gate. This grades the plan itself; no Godot needed.
         run: python3 scripts/test_groups_plan.py
+      - name: Touch HUD icons match their generator
+        # The six touch verbs are minted by scripts/gen_touch_icons.py and the
+        # PNGs are committed. --check re-derives every one and fails on a
+        # hand-edited or stale file -- the same drift gate the embedded bundle
+        # uses, and it needs no Godot.
+        run: python3 scripts/gen_touch_icons.py --check
       - name: Choose the sets, and fan them out
         id: plan
         run: |

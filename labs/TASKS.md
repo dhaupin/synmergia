@@ -60,6 +60,37 @@ recent sessions stay here. Git history remains the durable record.
     `wait_for` on the decision. 9 agent tests + smoke green (Godot 4.7.2
     headless, local).
 
+## 2026-12-03c -- the touch cluster said ATK / CRH / MNT; it says a picture now
+
+  - **A 64 px circle cannot hold a word, so the layout wrote six consonants.**
+    `ATK JMP CRH DSL MNT ACT` are only labels to a player who already knows the
+    cluster. The six verbs are white silhouettes from
+    `res://ui/textures/touch/` now; the four abilities keep `1..4`, because a
+    digit names the keyboard slot and is not an abbreviation.
+  - **The spoken label was already separate, and it stays that way.** `#140`
+    gave every button an `accessibility_name`; icons remove the VISIBLE glyph
+    and touch nothing else. `ACTION_VERBS` moved from a local map inside
+    `_create_buttons` to a const so the gate can read it -- a map built inside
+    the loop could never be checked.
+  - **The art is generated, not hand-drawn.** `scripts/gen_touch_icons.py`
+    mints six 64x64 RGBA icons from primitives at 4x supersampling, reusing
+    `gen_icons.write_png` (one PNG writer, not two). `--check` fails on drift
+    and `godot-ci.yml`'s `plan` job runs it, so a hand-edited PNG is caught the
+    way a stale embedded bundle is. Re-mint after any change:
+    `python3 scripts/gen_touch_icons.py`.
+  - **`test_touch_hud_icons`** (68 assertions, in the `ui` set) holds both
+    halves: icon paths resolve to a 64x64 texture with ink, no verb carries
+    visible text, no text button is a letter pair, every action has a spoken
+    verb. Both directions proven: `CRH` restored as text fails
+    `'crouch' is not a letter abbreviation`, a blanked `attack.png` fails
+    `has ink (0 of 1024 sampled pixels)`.
+  - **`probe_riding` pinned the old literal** (`"text": "MNT"`); it pins the
+    ACTION and the spoken verb now. The settings hint stopped naming a glyph
+    that no longer exists.
+  - **Regression**: `--set ui` 51 passed / 0 failed; `probe_riding`,
+    `test_world_hud_a11y`, `probe_touch_hud_yield` and `test_splash_to_play`
+    (a real boot, so `_create_buttons` actually ran) all pass.
+
 ## 2026-12-03b -- the spacing ladder rejected the off-rung literal and let the rung one through (branch `fix/ui-spacing-ladder`)
 
   - **THE LEG WAS WEAKER THAN ITS OWN COMMENT.** `test_ui_theme`'s gap scanner
