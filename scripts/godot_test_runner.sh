@@ -245,9 +245,16 @@ if [ "${groups_n}" -gt 0 ]; then
 # Longest-processing-time-first: place the heaviest tests first, each on the
 # group with the least load so far. Counts alone put two 100 s probes in one
 # group, which then ran alone at the end while three groups sat idle.
+#
+# A SERIAL_SET member costs its FULL wall time inside a job (it runs alone
+# first), while everything else divides by JOBS. Counting them the same way
+# leaves the group holding the serial probes as the tail, so they weigh 4x --
+# load/4 is then the wall estimate for a 4-job swarm.
 weights="${ROOT_DIR}/scripts/test_timings.txt"
-printf '%s\n' "${tests_named}" | awk -v N="${groups_n}" -v wf="${weights}" -v DEF=6 '
+printf '%s\n' "${tests_named}" | awk -v N="${groups_n}" -v wf="${weights}" -v DEF=6 -v serial="${SERIAL_SET}" -v SF=4 '
 BEGIN {
+nser = split(serial, sl, /[ \t\n]+/)
+for (i = 1; i <= nser; i++) if (sl[i] != "") S[sl[i]] = 1
 if (wf != "") {
 while ((getline line < wf) > 0) {
 sub(/#.*/, "", line)
@@ -258,7 +265,7 @@ if (a[1] != "" && a[2] != "") w[a[1]] = a[2] + 0
 }
 }
 }
-NF { n++; t[n] = $0; wt[n] = ($0 in w) ? w[$0] : DEF }
+NF { n++; t[n] = $0; wt[n] = (($0 in w) ? w[$0] : DEF) * (($0 in S) ? SF : 1) }
 END {
 if (n == 0) { print "[]"; exit }
 if (N > n) N = n
