@@ -157,6 +157,8 @@
   var $ = function (id) { return document.getElementById(id); };
   var companion = null;
   var lastEventFrame = -1;
+  var busy = false;
+  var pollTimer = null;
 
   function setConn(text, cls) {
     var el = $("conn");
@@ -170,6 +172,8 @@
     if (companion.ready) {
       setConn("connected", "ok");
       tick();
+      // A watcher must see a brain's parked work without clicking anything.
+      if (pollTimer == null) pollTimer = setInterval(tick, 2000);
     } else {
       setConn("door closed (set SYN_AGENT=1)", "bad");
     }
@@ -230,27 +234,30 @@
       tr.appendChild(td);
       tbody.appendChild(tr);
     });
-    renderGate(agents);
   }
 
-  function renderGate(agents) {
+  function renderGate(items) {
     var box = $("gate");
     box.innerHTML = "";
-    var any = false;
-    agents.forEach(function (a) {
-      if (!a.queued) return;
+    if (!items || !items.length) { box.className = "muted"; box.textContent = "none"; return; }
+    box.className = "";
+    items.forEach(function (p) {
       var wrap = document.createElement("div");
       wrap.className = "row";
-      wrap.innerHTML = "<span>" + a.handle + " (" + a.queued + ")</span>";
-      var ap = document.createElement("button"); ap.textContent = "approve next";
-      ap.addEventListener("click", function () { coord("approve", { handle: a.handle, work_id: 0 }); });
-      var rj = document.createElement("button"); rj.textContent = "reject next";
-      rj.addEventListener("click", function () { coord("reject", { handle: a.handle, work_id: 0, reason: "operator" }); });
-      wrap.appendChild(ap); wrap.appendChild(rj);
+      var label = document.createElement("span");
+      var seat = p.seat || p.handle || "local";
+      label.textContent = (p.summary || (seat + " wants to " + p.verb)) + " [#" + p.token + "]";
+      var ap = document.createElement("button"); ap.textContent = "approve";
+      ap.addEventListener("click", function () {
+        coord("approve", { handle: seat, work_id: p.token, by: "operator" });
+      });
+      var rj = document.createElement("button"); rj.textContent = "reject";
+      rj.addEventListener("click", function () {
+        coord("reject", { handle: seat, work_id: p.token, reason: "operator", by: "operator" });
+      });
+      wrap.appendChild(label); wrap.appendChild(ap); wrap.appendChild(rj);
       box.appendChild(wrap);
-      any = true;
     });
-    if (!any) box.innerHTML = "<span class='muted'>none</span>";
   }
 
   function renderEvents(events) {
@@ -292,13 +299,22 @@
   }
 
   async function tick() {
-    if (!companion || !companion.ready) return;
-    var s = await companion.observe();
-    renderSnapshot(s);
-    var st = await companion.coord("status");
-    if (st && st.ok) renderRoster(st);
-    var ev = await companion.events(lastEventFrame);
-    if (Array.isArray(ev)) renderEvents(ev);
+    if (!companion || !companion.ready || busy) return;
+    busy = true;
+    try {
+      var s = await companion.observe();
+      renderSnapshot(s);
+      var st = await companion.coord("status");
+      // The gate is its own list: the local seat parks acts without ever
+      // joining the roster, so it must render even when the roster is empty.
+      if (st && st.ok) { renderRoster(st); renderGate(st.parked); }
+      var ev = await companion.events(lastEventFrame);
+      if (Array.isArray(ev)) renderEvents(ev);
+    } catch (err) {
+      pushLocal("poll failed: " + (err && err.message ? err.message : String(err)));
+    } finally {
+      busy = false;
+    }
   }
 
   $("connect").addEventListener("click", connect);

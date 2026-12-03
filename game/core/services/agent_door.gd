@@ -37,6 +37,11 @@ extends Node
 
 const DEFAULT_PORT := 3789
 const POLL_MS := 2
+## One connection is served at a time, so a client that opens a socket and
+## then says nothing (a browser's keep-alive pool, a killed curl) must not be
+## able to wedge the door. Silence for this long closes it.
+const IDLE_CLOSE_MS := 15000
+const MAX_CONNECTIONS := 8
 
 var _server: TCPServer = null
 var _thread: Thread = null
@@ -126,34 +131,52 @@ func _exit_tree() -> void:
 # -- The door thread -------------------------------------------------------
 
 func _serve_loop() -> void:
+	# A small connection table, not one blocking serve: a watcher surface and a
+	# brain share the door, and an idle socket must never hold the only slot.
+	var slots: Array = []
 	while not _stop:
-		if _server == null or not _server.is_connection_available():
-			OS.delay_msec(POLL_MS)
-			continue
-		var conn: StreamPeerTCP = _server.take_connection()
-		if conn == null:
-			continue
-		_serve_connection(conn)
+		if _server != null and _server.is_connection_available():
+			var fresh: StreamPeerTCP = _server.take_connection()
+			if fresh != null:
+				if slots.size() < MAX_CONNECTIONS:
+					slots.append({"conn": fresh, "buffer": PackedByteArray(), "last": Time.get_ticks_msec()})
+				else:
+					fresh.disconnect_from_host()
+		var keep: Array = []
+		for slot in slots:
+			if not _service_slot(slot):
+				keep.append(slot)
+		slots = keep
+		OS.delay_msec(POLL_MS)
 
-func _serve_connection(conn: StreamPeerTCP) -> void:
-	var buffer := PackedByteArray()
-	while not _stop:
-		conn.poll()
-		if conn.get_status() != StreamPeerTCP.STATUS_CONNECTED:
-			return
-		var avail: int = conn.get_available_bytes()
-		if avail <= 0:
-			OS.delay_msec(POLL_MS)
-			continue
+## Read whatever arrived on one connection and answer it once. Returns true
+## when the slot is finished (answered, closed, or gone idle).
+func _service_slot(slot: Dictionary) -> bool:
+	var conn: StreamPeerTCP = slot["conn"]
+	conn.poll()
+	if conn.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+		return true
+	var avail: int = conn.get_available_bytes()
+	if avail > 0:
+		slot["last"] = Time.get_ticks_msec()
 		var chunk: Array = conn.get_partial_data(avail)
 		if chunk[0] != OK:
-			return
+			conn.disconnect_from_host()
+			return true
+		var buffer: PackedByteArray = slot["buffer"]
 		buffer.append_array(chunk[1])
-		var parsed: Dictionary = _try_parse(buffer)
-		if parsed.is_empty():
-			continue
-		buffer = parsed["rest"]
-		_send(conn, parsed["method"], parsed["path"], parsed["body"], parsed.get("headers", {}))
+		slot["buffer"] = buffer
+	elif Time.get_ticks_msec() - int(slot["last"]) > IDLE_CLOSE_MS:
+		conn.disconnect_from_host()
+		return true
+	var parsed: Dictionary = _try_parse(slot["buffer"])
+	if parsed.is_empty():
+		return false
+	# One request per connection: a keep-alive socket would sit in the table
+	# doing nothing, and every client here reconnects anyway.
+	_send(conn, parsed["method"], parsed["path"], parsed["body"], parsed.get("headers", {}))
+	conn.disconnect_from_host()
+	return true
 
 func _send(conn: StreamPeerTCP, method: String, path: String, body: String, headers: Dictionary) -> void:
 	var result: Dictionary = _route(method, path, body, headers)
@@ -164,10 +187,10 @@ func _send(conn: StreamPeerTCP, method: String, path: String, body: String, head
 		"HTTP/1.1 %d %s\r\n"
 		+ "Content-Type: application/json\r\n"
 		+ "Access-Control-Allow-Origin: *\r\n"
-		+ "Access-Control-Allow-Headers: Content-Type, Authorization\r\n"
+		+ "Access-Control-Allow-Headers: Content-Type, Authorization, x-api-key\r\n"
 		+ "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
 		+ "Content-Length: %d\r\n"
-		+ "Connection: keep-alive\r\n\r\n"
+		+ "Connection: close\r\n\r\n"
 	) % [status, _status_text(status), data.size()]
 	conn.put_data(head.to_utf8_buffer())
 	conn.put_data(data)
