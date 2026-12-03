@@ -1,0 +1,120 @@
+# Measure what the tests actually cost ON A CI RUNNER, and publish the table
+# that `--groups` balances by.
+#
+# Why this exists: scripts/test_timings.txt drives the LPT split of the full
+# sweep, but a table measured on a laptop mis-predicts the runner -- the 20 km
+# probes are several times slower there. This job measures on the same
+# hardware that runs the gate, in the same 4-way shape, so the split is
+# balanced on measurement instead of on an approximation.
+#
+# It does NOT commit. The merged table lands as an artifact, because a
+# workflow that pushes to staging would trigger the very gate it is trying to
+# tune. To adopt a new table: download the artifact and
+#   cp test_timings.txt scripts/test_timings.txt
+name: Godot Timings
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Monthly: weights drift as tests are added and edited. An unknown name
+    # weighs 6 s, so a stale table costs balance, never correctness.
+    - cron: '0 4 1 * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: godot-timings
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      groups: ${{ steps.plan.outputs.groups }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Split the full sweep into groups
+        id: plan
+        run: |
+          set -eu
+          groups="$(sh ./scripts/godot_test_runner.sh --groups 4 --set all)"
+          echo "[timings] $(printf '%s' "${groups}" | grep -o '"name"' | wc -l) groups"
+          echo "groups=${groups}" >> "$GITHUB_OUTPUT"
+
+  measure:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    name: measure (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.groups) }}
+    env:
+      GODOT_VERSION: '4.7.2'
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install runtime libs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends unzip libfontconfig1
+      - name: Install Godot
+        run: |
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          mv "/tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" /tmp/godot/godot
+          chmod +x /tmp/godot/godot
+          echo "/tmp/godot" >> "$GITHUB_PATH"
+      - name: Cache the Godot import
+        uses: actions/cache@v4
+        with:
+          path: game/.godot
+          key: godot-import-${{ env.GODOT_VERSION }}-${{ hashFiles('game/**') }}
+          restore-keys: |
+            godot-import-${{ env.GODOT_VERSION }}-
+      - name: Warm the class cache
+        run: godot --headless --path game --import
+      - name: Measure the group
+        run: |
+          echo "[timings] ${{ matrix.name }}: $(printf '%s' "${{ matrix.tests }}" | wc -w) tests"
+          sh ./scripts/godot_test_runner.sh --record ${{ matrix.tests }}
+          mkdir -p timings
+          cp scripts/test_timings.txt "timings/${{ matrix.name }}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: timings-${{ matrix.name }}
+          path: timings/
+          retention-days: 7
+
+  merge:
+    needs: measure
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: timings-*
+          merge-multiple: true
+          path: timings
+      - name: Merge the groups into one table
+        run: |
+          set -eu
+          {
+            echo "# Wall seconds per test, measured by --record. --groups balances by these"
+            echo "# and treats an unknown name as 6 s, so a stale entry is only a hint."
+            cat timings/*.txt | grep -v '^#' | grep -v '^$' | sort -k1,1
+          } > test_timings.txt
+          echo "[timings] $(grep -c . test_timings.txt) lines"
+          echo "### Heaviest tests on this runner" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -v '^#' test_timings.txt | sort -k2,2nr | head -12 >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "To adopt: download the \`test-timings\` artifact over \`scripts/test_timings.txt\`." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-timings
+          path: test_timings.txt
+          retention-days: 90

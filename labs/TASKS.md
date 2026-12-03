@@ -35,6 +35,14 @@ recent sessions stay here. Git history remains the durable record.
     Weighting them like parallel tests left the group holding them as the
     tail (measured 2m44 vs 4m25 across groups). With the 4x factor the wall
     model (load/4) predicts 208/207/207/207, +0.3%.
+  - **Weights belong on the runner that runs them.** The table was measured
+    locally, and the serial x4 run proved the model right but the numbers
+    wrong: CI's 20 km probes are several times slower than the sandbox, so
+    the tail just moved from g1 to g4 (4m43 total, unchanged). Added
+    `.github/workflows/godot-timings.yml`: dispatch or monthly, it measures
+    the full sweep in the same 4-way shape on a real runner and publishes the
+    merged table as the `test-timings` artifact. It does NOT commit -- a job
+    that pushed to staging would trigger the gate it is tuning.
   - **Boot batching (the "phase 3" lever) does NOT work as a runner tweak.**
     Probed it: one process CAN instantiate a SceneTree-derived test, let its
     `_init` run (including `quit()`), free it, and continue -- but the child's
