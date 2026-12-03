@@ -923,20 +923,10 @@ func _verb_interact(player: Node) -> Dictionary:
 func wait_for(predicate: Dictionary, timeout_ms: int = DEFAULT_WAIT_MS, principal: String = "") -> Dictionary:
 	if not _enabled:
 		return {"ok": false, "reason": "agent driver disabled"}
-	# An unknown key is a refusal, not a timeout (N21/N34): the wait would
-	# otherwise poll a predicate this door never evaluates and answer
-	# "timeout" -- a lie about what happened.
-	var unknown: Array = []
-	for key in predicate:
-		if not SUPPORTED_PREDICATES.has(String(key)):
-			unknown.append(String(key))
-	if unknown.size() > 0:
-		return {
-			"ok": false,
-			"reason": "unknown predicate key(s) %s (this door evaluates: %s)" % [
-				", ".join(unknown), ", ".join(SUPPORTED_PREDICATES),
-			],
-		}
+	# An unknown key is a refusal, not a timeout (N21/N34).
+	var refusal: Dictionary = _refuse_unknown(predicate)
+	if not refusal.is_empty():
+		return refusal
 	var since: int = _frames
 	var deadline: int = Time.get_ticks_msec() + timeout_ms
 	var tree := get_tree()
@@ -1004,6 +994,25 @@ func _predicate_met(predicate: Dictionary, since_frame: int, principal: String =
 			_:
 				return false
 	return true
+
+## An unknown key is refused BY NAME (N34): polling a predicate this door
+## never evaluates would end in "timeout", which is a lie about what
+## happened. Empty dict = every key is known.
+func _refuse_unknown(predicate: Variant) -> Dictionary:
+	if not (predicate is Dictionary):
+		return {"ok": false, "reason": "predicate must be an object of known keys (this door evaluates: %s)" % ", ".join(SUPPORTED_PREDICATES)}
+	var unknown: Array = []
+	for key in predicate:
+		if not SUPPORTED_PREDICATES.has(String(key)):
+			unknown.append(String(key))
+	if unknown.is_empty():
+		return {}
+	return {
+		"ok": false,
+		"reason": "unknown predicate key(s) %s (this door evaluates: %s)" % [
+			", ".join(unknown), ", ".join(SUPPORTED_PREDICATES),
+		],
+	}
 
 ## A handle is present when the rows observe() serves carry it (N34).
 func _has_handle(handle: String, principal: String = "") -> bool:
@@ -1109,13 +1118,19 @@ func _drain_queue() -> void:
 			"events":
 				_respond(int(req["id"]), events_reply(int(args.get("since", -1))))
 			"wait_for":
-				_waits.append({
-					"id": int(req["id"]),
-					"pred": args.get("predicate", {}),
-					"deadline": Time.get_ticks_msec() + int(args.get("timeout_ms", DEFAULT_WAIT_MS)),
-					"since": _frames,
-					"principal": String(args.get("principal", "")),
-				})
+				# The wire path never enters wait_for(): a wait is parked and ticked.
+				# Validate at ACCEPT time, or an unknown key sits out the timeout (N34).
+				var refusal: Dictionary = _refuse_unknown(args.get("predicate", {}))
+				if not refusal.is_empty():
+					_respond(int(req["id"]), refusal)
+				else:
+					_waits.append({
+						"id": int(req["id"]),
+						"pred": args.get("predicate", {}),
+						"deadline": Time.get_ticks_msec() + int(args.get("timeout_ms", DEFAULT_WAIT_MS)),
+						"since": _frames,
+						"principal": String(args.get("principal", "")),
+					})
 			"ping":
 				_respond(int(req["id"]), {"ok": true, "frame": _frames, "in_world": in_world()})
 			"see":

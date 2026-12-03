@@ -336,6 +336,8 @@ func _leg_door_wire() -> void:
 	_assert(bool(wire_obs.get("canSee", false)) and wire_obs.get("predicates") is Array, "GET /observe carries canSee + predicates over the wire")
 	var wire_bad: Dictionary = await _http("POST", "/wait_for", JSON.stringify({"predicate": {"not_a_predicate": true}, "timeoutMs": 250}))
 	_assert(int(wire_bad.get("_status", 0)) == 400, "an unknown predicate crosses the wire as 400, not a 408 timeout")
+	var wire_junk: Dictionary = await _http("POST", "/wait_for", JSON.stringify({"predicate": "nonsense", "timeoutMs": 250}))
+	_assert(int(wire_junk.get("_status", 0)) == 400 and String(wire_junk.get("reason", "")).begins_with("predicate must be"), "a non-object predicate is refused by name, not crashed on (N21)")
 	var seen: Dictionary = await _http("POST", "/see", JSON.stringify({"label": "wire"}))
 	if String(seen.get("mode", "")) == "structure":
 		# A blind surface answers the perception tree over the wire too; the
