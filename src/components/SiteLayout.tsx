@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 
 // Pack-freshness chip: same live sha256 CI writes to web/game.pck.hash
@@ -9,7 +9,10 @@ export const usePckHash = (): string | null => {
   const [hash, setHash] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    fetch('game/game.pck.hash', { cache: 'no-store' })
+    // Root-absolute: every prerendered route is a dist/<route>/index.html,
+    // served at /<route>/ (Pages 308s /codex -> /codex/), where a relative
+    // 'game/...' resolves to /<route>/game/game.pck.hash and 404s.
+    fetch('/game/game.pck.hash', { cache: 'no-store' })
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error('no hash'))))
       .then((h) => {
         if (alive) setHash(h.trim().slice(0, 7));
@@ -117,7 +120,7 @@ export default function SiteLayout() {
               aria-current={location.pathname === '/' ? 'page' : undefined}
             >
               <img
-                src="/branding/logo-synmergia-emblem-small.png"
+                src="/branding/logo-synmergia-emblem-nav.png"
                 alt=""
                 width={32}
                 height={26}
@@ -195,7 +198,11 @@ export default function SiteLayout() {
       </header>
 
       <main id="main" tabIndex={-1} className="flex-1">
-        <Outlet />
+        {/* The one route boundary (App.tsx): already shown when a navigation
+            starts, so a page still loading keeps the old page up. */}
+        <Suspense fallback={null}>
+          <Outlet />
+        </Suspense>
       </main>
 
       <footer className="border-t border-line mt-16">
@@ -204,6 +211,10 @@ export default function SiteLayout() {
             <img
               src="/branding/logo-synmergia-wordmark.png"
               alt="Synmergia"
+              width={623}
+              height={79}
+              loading="lazy"
+              decoding="async"
               className="h-5 w-auto opacity-80"
             />
             <span>

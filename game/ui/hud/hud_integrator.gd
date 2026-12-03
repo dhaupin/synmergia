@@ -28,9 +28,16 @@ var _boss_health_bar: Node
 var _horde_bar: Node
 var _action_menu: Node
 var _minimap: Node
+## The top-of-screen heading strip (ui/components/compass.gd). Fed from the
+## same position + yaw as the minimap arrow, so the two are one heading.
+var _compass: Node
 ## Damped heading (radians) fed to the minimap arrow each frame.
 var _last_player_yaw: float = 0.0
 var _world_map: Node
+## Roster mirror: the player markers on the disk AND the full map are
+## refreshed at 2 Hz (a spawn-time dot never moved again).
+var _roster_accum: float = 0.0
+var _roster_seen: Dictionary = {}
 var _chat: Node
 var _tooltip: Node
 ## Dedicated toast face (ui/components/notification_toast.gd) -- the rich
@@ -77,6 +84,7 @@ func bind(hud: CanvasLayer) -> void:
 	_horde_bar = _find("HordeBar")
 	_sky_totem = _find("SkyTotem")
 	_minimap = _find("Minimap")
+	_compass = _find("Compass")
 	_world_map = _find("WorldMap")
 	_chat = _find("ChatUI")
 	_tooltip = _find("TooltipManager")
@@ -727,7 +735,14 @@ func _push_initial_state() -> void:
 		_quick_access_bar.load_from_inventory()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	# ROSTER MARKERS at 2 Hz: players move, so a spawn-time dot is a lie.
+	# This runs BEFORE the local-player early-returns below, so a HUD
+	# without a local body still keeps the roster honest.
+	_roster_accum += delta
+	if _roster_accum >= 0.5:
+		_roster_accum = 0.0
+		_refresh_player_markers()
 	# Feed the minimap (and the expanded map) with the local player position.
 	if _minimap == null or not _minimap.has_method("set_player_position"):
 		return
@@ -749,6 +764,13 @@ func _process(_delta: float) -> void:
 			else:
 				_last_player_yaw = lerp_angle(_last_player_yaw, yaw, 0.35)
 			_minimap.set_player_rotation(_last_player_yaw)
+	# THE COMPASS FEED: nothing ever called these setters, so the strip sat at
+	# bearing 0 and position zero and its waypoint pin pointed at the world
+	# origin. One yaw, one position -- the same values the disk arrow gets.
+	if _compass != null and _compass.has_method("set_player_position"):
+		_compass.set_player_position(pos)
+		if _compass.has_method("set_player_rotation"):
+			_compass.set_player_rotation(_last_player_yaw)
 	_minimap.set_zone_name(_get_current_zone(p))
 	if _world_map != null and _world_map.has_method("set_player_position") \
 			and _world_map.has_method("is_minimap") and not _world_map.is_minimap():
@@ -910,27 +932,21 @@ func _target_to_dict(target) -> Dictionary:
 # == Entity lifecycle =====================================================
 
 func _on_entity_spawned(entity, _metadata) -> void:
-	# Push markers to the minimap.
-	if not entity or not _minimap:
-		return
-	if not _minimap.has_method("add_marker"):
+	# Push markers through the Minimap's ONE classifier. The old local
+	# 1..4 ladder disagreed with the Minimap's own constants: a loot
+	# drop drew as a quest "!" (type 4) and every player drew as a party
+	# dot even when unpartied.
+	if not entity or _minimap == null:
 		return
 	if not (entity is Node3D):
 		return
-	var pos: Vector3 = entity.global_position
-	var et: String = str(entity.entity_type) if "entity_type" in entity else ""
-	var label: String = entity.display_name if "display_name" in entity else entity.name
-	match et:
-		"PLAYER":
-			_minimap.add_marker(entity.entity_id, pos, 1, label)
-		"NPC":
-			_minimap.add_marker(entity.entity_id, pos, 2, label)
-		"ENEMY":
-			_minimap.add_marker(entity.entity_id, pos, 3, label)
-		"LOOT":
-			_minimap.add_marker(entity.entity_id, pos, 4, label)
-		_:
-			_minimap.add_marker(entity.entity_id, pos, 0, label)
+	if not _minimap.has_method("marker_type_for") or not _minimap.has_method("add_marker"):
+		return
+	var marker_type: int = int(_minimap.call("marker_type_for", entity))
+	if marker_type == 0:
+		return
+	var label: String = str(entity.display_name) if "display_name" in entity else str(entity.name)
+	_minimap.add_marker(entity.entity_id, entity.global_position, marker_type, label)
 
 
 func _on_entity_unregistered(entity, _metadata = null) -> void:
@@ -939,6 +955,48 @@ func _on_entity_unregistered(entity, _metadata = null) -> void:
 	var entity_id: String = entity.entity_id if "entity_id" in entity else (entity.name if entity else "")
 	if entity_id != "" and _minimap and _minimap.has_method("remove_marker"):
 		_minimap.remove_marker(entity_id)
+	# The full map mirrors the same roster (it used to be minimap-only).
+	if entity_id != "" and _world_map != null and _world_map.has_method("remove_marker"):
+		_world_map.remove_marker(entity_id)
+
+
+## Mirror every OTHER player onto both surfaces: the disk (via the
+## Minimap's one classifier) and the full map (type 1 = player). The
+## client only knows the roster EntityService holds; that is the honest
+## set -- no fabricated remote positions.
+func _refresh_player_markers() -> void:
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		return
+	var es: Node = tree.root.get_node_or_null(NodePath("EntityService"))
+	if es == null or not es.has_method("get_all_players"):
+		return
+	var local_id := _local_player_id()
+	var seen := {}
+	for p in es.get_all_players():
+		if p == null or not is_instance_valid(p) or not (p is Node3D):
+			continue
+		var pid := str(p.entity_id) if "entity_id" in p else ""
+		if pid == "" or pid == local_id:
+			continue
+		seen[pid] = true
+		var pos: Vector3 = p.global_position
+		var label := str(p.display_name) if "display_name" in p else pid
+		if _minimap != null and _minimap.has_method("marker_type_for") and _minimap.has_method("add_marker"):
+			var marker_type: int = int(_minimap.call("marker_type_for", p))
+			if marker_type != 0:
+				_minimap.add_marker(pid, pos, marker_type, label)
+		if _world_map != null and _world_map.has_method("add_marker"):
+			_world_map.add_marker(pid, pos, 1, label)
+	# Players who left the roster while we watched.
+	for stale_id in _roster_seen.keys():
+		if seen.has(stale_id):
+			continue
+		if _minimap != null and _minimap.has_method("remove_marker"):
+			_minimap.remove_marker(str(stale_id))
+		if _world_map != null and _world_map.has_method("remove_marker"):
+			_world_map.remove_marker(str(stale_id))
+	_roster_seen = seen
 
 
 ## The whiff row the log was built for (caster's own skill names

@@ -389,9 +389,11 @@ func _ensure_toast_root() -> void:
 	_toast_root.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_toast_root.anchor_left = 1.0
 	_toast_root.anchor_right = 1.0
-	_toast_root.offset_left = -360.0
-	_toast_root.offset_top = 24.0
-	_toast_root.offset_right = -24.0
+	# Same band as the rich toast face (notification_toast.gd): under the
+	# quick-access/buff rows, left of the minimap column (-200..-10).
+	_toast_root.offset_left = -560.0
+	_toast_root.offset_top = 150.0
+	_toast_root.offset_right = -215.0
 	_toast_root.add_theme_constant_override("separation", UIStyles.space("sm"))
 	_toast_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toast_root)

@@ -20,6 +20,8 @@ const UIStyles = preload("res://ui/components/ui_styles.gd")
 @onready var _register_btn: Button = $Center/Panel/Form/Buttons/RegisterButton
 @onready var _display_name_row: Control = $Center/Panel/Form/DisplayNameField
 @onready var _email_row: Control = $Center/Panel/Form/EmailField
+@onready var _display_name_label: Label = $Center/Panel/Form/DisplayNameLabel
+@onready var _email_label: Label = $Center/Panel/Form/EmailLabel
 
 enum Mode { LOGIN, REGISTER }
 var _mode: int = Mode.LOGIN
@@ -48,26 +50,35 @@ func _apply_styles() -> void:
 
 func _set_mode(mode: int) -> void:
 	_mode = mode
-	_display_name_row.visible = (mode == Mode.REGISTER)
-	_email_row.visible = (mode == Mode.REGISTER)
+	var registering: bool = mode == Mode.REGISTER
+	# A visible field needs a visible label: hiding the row used to leave the
+	# display-name label alone on screen (sign-in) and the email field labelled
+	# only by its placeholder (register).
+	_display_name_row.visible = registering
+	_email_row.visible = registering
+	_display_name_label.visible = registering
+	_email_label.visible = registering
 	match mode:
 		Mode.LOGIN:
 			_login_btn.text = "Login"
 			_register_btn.text = "Create Account"
-			UIStyles.apply_accessibility(_login_btn, "Sign in to your account")
-			UIStyles.apply_accessibility(_register_btn, "Create a new account")
+			UIStyles.apply_accessibility(_login_btn, "Login", "Sign in to your account")
+			UIStyles.apply_accessibility(_register_btn, "Create Account", "Create a new account")
 		Mode.REGISTER:
-			_login_btn.text = "Create & Enter"
-			_register_btn.text = "Back to Login"
-			# The visible text flips with the mode, so the accessible action
-			# must too: otherwise an AT/agent reads "sign in" for a button
-			# that actually creates the account (and vice versa).
-			UIStyles.apply_accessibility(_login_btn, "Create account and enter")
-			UIStyles.apply_accessibility(_register_btn, "Back to sign in")
+			# Label in Name (WCAG 2.5.3): the accessible name IS the visible text,
+			# because a voice user says what they see -- and the PRD's canonical
+			# action name is imperative English ("Create account and enter"), so
+			# the button says it too instead of a terse paraphrase. The action
+			# lives in the description, which flips with the mode; it used to stay
+			# in the sign-in wording while the button created the account.
+			_login_btn.text = "Create account and enter"
+			_register_btn.text = "Back to sign in"
+			UIStyles.apply_accessibility(_login_btn, "Create account and enter", "Create an account and enter the world")
+			UIStyles.apply_accessibility(_register_btn, "Back to sign in", "Return to the sign-in form")
 	_clear_error()
 
 func _on_login_pressed() -> void:
-	# This is the PRIMARY button: "Login" in login mode, "Create & Enter"
+	# This is the PRIMARY button: "Login" in login mode, "Create account and enter"
 	# in register mode. It must do whatever its current label says.
 	if UIStyles.is_busy(_login_btn):
 		return
@@ -78,7 +89,7 @@ func _on_login_pressed() -> void:
 
 func _on_register_pressed() -> void:
 	# This is the SECONDARY button: "Create Account" flips INTO register
-	# mode; "Back to Login" flips back. It never submits a form.
+	# mode; "Back to sign in" flips back. It never submits a form.
 	if _mode == Mode.REGISTER:
 		_set_mode(Mode.LOGIN)
 		return
@@ -187,7 +198,13 @@ func _input(event: InputEvent) -> void:
 			KEY_TAB:
 				# Focus cycling lives on A11yService (one implementation
 				# for every menu; prd-accessibility.md sec 8 disposition).
-				if event.shift:
+				# `shift_pressed`, and a step the service made is consumed
+				# so the engine does not move again (see main_menu.gd).
+				var vp := get_viewport()
+				var before := vp.gui_get_focus_owner()
+				if event.shift_pressed:
 					A11yService.focus_prev()
 				else:
 					A11yService.focus_next()
+				if vp.gui_get_focus_owner() != before:
+					vp.set_input_as_handled()

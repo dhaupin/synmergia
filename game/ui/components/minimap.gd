@@ -4,18 +4,39 @@ extends Control
 class_name Minimap
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 const IconResolver = preload("res://core/utils/icon_resolver.gd")
+const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
+const SphereMath = preload("res://core/frame/math/spherical.gd")
 
 ## Discrete zoom levels
 const ZOOM_LEVELS: Array[float] = [0.5, 1.0, 2.0, 4.0]
 
 ## PLAYER-CENTERED VIEW LAW: the disk spans this many world meters at
-## zoom 1.0 (the old law keyed scale off _map_size, which on the globe
-## is the 2048 default -> 0.09 px/m -> a 30 m walk moved markers 2.6 px
-## and nothing visibly "scrolled"). A fixed window keeps the motion
-## readable at any world scale; zoom levels widen/narrow it.
+## zoom 1.0 (the old law keyed scale off a fixed 2048 px map size ->
+## 0.09 px/m -> a 30 m walk moved markers 2.6 px and nothing visibly
+## "scrolled"). A fixed window keeps the motion readable at any world
+## scale; zoom levels widen/narrow it.
 const DISK_METERS: float = 512.0
 
+## THE RADAR BAKE: the disk paints the SAME terrain law the world map
+## paints, sampled on the player's local tangent plane. 128 px over 1.5
+## disks is ~3 source pixels per displayed pixel at any zoom (the span
+## follows the zoom), and the law costs ~3 us a sample, so a full bake
+## is ~50 ms spread across ~16 frames. The old backdrop was a
+## procedural noise field -- a "map" that showed nothing about the
+## world, which is why the disk read as decoration.
+const BAKE_PX: int = 128
+const BAKE_ROWS_PER_FRAME: int = 8
+const BAKE_COVERAGE: float = 1.5
+
+## The widget is a disk PLUS a plaque under it (name, readout, zoom,
+## layer chips). Cramming those into a 180 px circle was the cheesy
+## corner: text over the map and a toggle row too wide to fit.
+const DISK_SIZE: float = 180.0
+const WIDGET_WIDTH: float = 190.0
+const PLAQUE_HEIGHT: float = 96.0
+
 ## Components
+var _disk: Control
 var _map_texture: TextureRect
 var _player_marker: Control
 var _compass_label: Label
@@ -23,9 +44,9 @@ var _zoom_slider: HSlider
 var _marker_container: Control
 var _mask_texture: TextureRect
 var _zone_label: Label
-var _coords_label: Label
+var _focus_label: Label
 var _time_label: Label
-var _layer_toggle_container: HBoxContainer
+var _layer_toggle_container: HFlowContainer
 var _context_menu: PopupMenu
 var _zoom_index: int = 1  # Index into ZOOM_LEVELS (1.0 = index 1)
 
@@ -33,8 +54,32 @@ var _zoom_index: int = 1  # Index into ZOOM_LEVELS (1.0 = index 1)
 var _player_position: Vector3 = Vector3.ZERO
 var _player_rotation: float = 0.0
 var _zoom_level: float = 1.0
-var _map_size: Vector2 = Vector2(2048, 2048)
-var _minimap_size: Vector2 = Vector2(180, 180)
+var _minimap_size: Vector2 = Vector2(DISK_SIZE, DISK_SIZE)
+
+## The local view basis (east/north on the player's tangent plane),
+## refreshed when the body moves. Markers, clicks and the radar bake
+## all read THIS frame -- a dot and the coast under it cannot disagree.
+var _view_up: Vector3 = Vector3.UP
+var _view_east: Vector3 = Vector3.RIGHT
+var _view_north: Vector3 = Vector3.BACK
+var _view_basis_pos: Vector3 = Vector3.ZERO
+var _view_basis_ready: bool = false
+
+## Radar bake state (see _bake_radar).
+var _bake_origin: Vector3 = Vector3.ZERO
+var _bake_east: Vector3 = Vector3.RIGHT
+var _bake_north: Vector3 = Vector3.BACK
+var _bake_up: Vector3 = Vector3.UP
+var _bake_span: float = DISK_METERS * BAKE_COVERAGE
+var _bake_busy: bool = false
+var _bake_ready: bool = false
+var _bake_gen: int = 0
+## The CPU-side bake. Kept for the same reason world_map keeps
+## _canvas_image: ImageTexture.get_image() has no rasterizer read-back
+## under --headless, so a probe could not verify the face otherwise.
+var _bake_image: Image = null
+var _zone_texture: Texture2D = null
+var _focus_accum: float = 0.0
 
 ## Layer visibility toggles
 var _show_party: bool = true
@@ -64,6 +109,10 @@ const MARKER_LOOT: int = 9
 const MARKER_GATE: int = 10
 const MARKER_ANKH: int = 11
 const MARKER_TOWN: int = 12
+## A player who is NOT in your party. `marker_type_for` used to return 0
+## for them, which the HUD read as "draw nothing" -- so the disk never
+## showed another player at all.
+const MARKER_PLAYER: int = 13
 
 ## Landmark markers synced from world data (towns/gates/ankhs):
 ## marker ids stay in _static_landmarks so the next zone sync can
@@ -83,6 +132,8 @@ func _ready() -> void:
 	_setup_ui()
 	_connect_signals()
 	_setup_accessibility()
+	# The disk draws the waypoint set too; it is not a "full map" feature.
+	_sync_waypoints()
 
 func _setup_accessibility() -> void:
 	focus_mode = Control.FOCUS_ALL
@@ -102,7 +153,7 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 					child.add_theme_font_size_override("font_size", int(current_size * scale))
 
 	# Update labels
-	for label in [_compass_label, _zone_label, _coords_label, _time_label]:
+	for label in [_compass_label, _zone_label, _focus_label, _time_label]:
 		if label and is_instance_valid(label):
 			var scale = UIStyles.get_text_scale()
 			var current_size: int = label.get_theme_font_size("font_size")
@@ -129,11 +180,11 @@ func _setup_ui() -> void:
 	var placed: bool = anchor_left != 0.0 or anchor_top != 0.0 or anchor_right != 0.0
 	if not placed:
 		set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		offset_left = -190
-		offset_top = 60
+		offset_left = -200
+		offset_top = 12
 		offset_right = -10
-		offset_bottom = 240
-	custom_minimum_size = Vector2(180, 180)
+		offset_bottom = 12 + DISK_SIZE + PLAQUE_HEIGHT
+	custom_minimum_size = Vector2(WIDGET_WIDTH, DISK_SIZE + PLAQUE_HEIGHT)
 
 	# Main panel with circular mask
 	var panel := PanelContainer.new()
@@ -144,102 +195,140 @@ func _setup_ui() -> void:
 	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		Color(0.05, 0.05, 0.08, 0.95), UIStyles.COLORS.border, 2, "round", "none"))
 
-	# Map container with clipping
+	# Layout: PanelContainer stretches its direct child to the full
+	# rect, so MapContainer (a plain Control) owns the whole widget and
+	# places the disk + the plaque rows by hand. The disk is its own
+	# clipped Control: the click inverse and the circular rim both
+	# live there.
 	var map_container := Control.new()
 	map_container.name = "MapContainer"
 	map_container.set_anchors_preset(Control.PRESET_FULL_RECT)
-	map_container.clip_contents = true
+	map_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(map_container)
 
-	# Circular mask for the map
-	_mask_texture = TextureRect.new()
-	_mask_texture.name = "MaskTexture"
-	_mask_texture.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_mask_texture.texture = _create_circular_mask()
-	map_container.add_child(_mask_texture)
+	_disk = Control.new()
+	_disk.name = "Disk"
+	_disk.position = Vector2((WIDGET_WIDTH - DISK_SIZE) * 0.5, 4)
+	_disk.size = Vector2(DISK_SIZE, DISK_SIZE)
+	_disk.clip_contents = true
+	map_container.add_child(_disk)
 
 	_map_texture = TextureRect.new()
 	_map_texture.name = "MapTexture"
-	_map_texture.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_map_texture.position = Vector2.ZERO
+	_map_texture.size = _minimap_size
 	_map_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_map_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	map_container.add_child(_map_texture)
+	_map_texture.stretch_mode = TextureRect.STRETCH_SCALE
+	_map_texture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_disk.add_child(_map_texture)
 
 	_marker_container = Control.new()
 	_marker_container.name = "MarkerContainer"
 	_marker_container.set_anchors_preset(Control.PRESET_FULL_RECT)
-	map_container.add_child(_marker_container)
+	_marker_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_disk.add_child(_marker_container)
 
 	# Player marker (arrow with heading)
 	_player_marker = _create_player_arrow()
 	_player_marker.name = "PlayerMarker"
 	_marker_container.add_child(_player_marker)
 
+	# The circular rim rides ON TOP of the map and the markers: a mask
+	# under the texture never showed (the texture covered it), which is
+	# why the old disk read as a square with a circle painted behind.
+	_mask_texture = TextureRect.new()
+	_mask_texture.name = "MaskTexture"
+	_mask_texture.position = Vector2.ZERO
+	_mask_texture.size = _minimap_size
+	_mask_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_mask_texture.stretch_mode = TextureRect.STRETCH_SCALE
+	_mask_texture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mask_texture.texture = _create_circular_mask()
+	_disk.add_child(_mask_texture)
+
 	# Compass label (N indicator)
 	_compass_label = Label.new()
 	_compass_label.name = "Compass"
 	_compass_label.text = "N"
 	_compass_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_compass_label.offset_top = 8
+	_compass_label.offset_top = 6
 	_compass_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	_compass_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	_compass_label.add_theme_constant_override("outline_size", 2)
 	_compass_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
-	panel.add_child(_compass_label)
+	_disk.add_child(_compass_label)
 
-	# Zone name
+	# Zone name (plaque row 1)
 	_zone_label = Label.new()
 	_zone_label.name = "ZoneName"
 	_zone_label.text = "Zone"
-	_zone_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_zone_label.offset_bottom = -30
+	_zone_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_zone_label.offset_top = DISK_SIZE + 6
+	_zone_label.offset_bottom = DISK_SIZE + 20
+	_zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_zone_label.clip_text = true
 	_zone_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_zone_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	_zone_label.add_theme_constant_override("outline_size", 1)
 	_zone_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
-	panel.add_child(_zone_label)
+	# Parented to MapContainer (a plain Control), never to the
+	# PanelContainer: a container stretches every direct child to its
+	# own rect, which is what buried the old rows over each other.
+	map_container.add_child(_zone_label)
 
-	# Coordinates display
-	_coords_label = Label.new()
-	_coords_label.name = "CoordsLabel"
-	_coords_label.text = "X: 0, Y: 0"
-	_coords_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_coords_label.offset_bottom = -16
-	_coords_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
-	_coords_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	_coords_label.add_theme_constant_override("outline_size", 1)
-	_coords_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
-	panel.add_child(_coords_label)
+	# Readout (plaque row 2, left): the nearest named place and its range
+	# -- or the body's lat/lon when nothing named is in range. The old
+	# "X: 0, Y: 0" printed world-origin coordinates, which are shifted
+	# and meaningless on a globe.
+	_focus_label = Label.new()
+	_focus_label.name = "FocusLabel"
+	_focus_label.text = "--"
+	_focus_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_focus_label.offset_left = 6
+	_focus_label.offset_right = -64
+	_focus_label.offset_top = DISK_SIZE + 22
+	_focus_label.offset_bottom = DISK_SIZE + 36
+	_focus_label.clip_text = true
+	_focus_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	_focus_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_focus_label.add_theme_constant_override("outline_size", 1)
+	_focus_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	map_container.add_child(_focus_label)
 
-	# Time of day indicator
+	# Time of day indicator (plaque row 2, right)
 	_time_label = Label.new()
 	_time_label.name = "TimeLabel"
 	_time_label.text = "12:00"
-	_time_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_time_label.offset_left = 8
-	_time_label.offset_top = 8
+	_time_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_time_label.offset_left = -62
+	_time_label.offset_right = -6
+	_time_label.offset_top = DISK_SIZE + 22
+	_time_label.offset_bottom = DISK_SIZE + 36
+	_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_time_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_time_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_time_label.add_theme_constant_override("outline_size", 1)
 	_time_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
-	panel.add_child(_time_label)
+	map_container.add_child(_time_label)
 
 	# Layer toggle buttons row. MUST live inside the map container (a
 	# plain Control), never as a direct child of the PanelContainer:
 	# containers stretch every child to fill their rect, which turned
 	# this HBox row into a column of screen-tall color bars over the
 	# map (play-day feedback #4 -- the "garbled minimap").
-	_layer_toggle_container = HBoxContainer.new()
+	# A FLOW container, not a single row: eleven 20 px chips need 240 px
+	# and the widget is 190, so the tail of the row (M, the last layers)
+	# used to be clipped away entirely. It wraps instead, and it lives
+	# on the plaque BELOW the disk where nothing covers it.
+	_layer_toggle_container = HFlowContainer.new()
 	_layer_toggle_container.name = "LayerToggles"
-	_layer_toggle_container.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	# A zero-size control + only an offset_bottom left this row at a
-	# NEGATIVE height: the toggles rendered 0 px tall -- "minimap
-	# buttons aren't there" (play-test round 6). Pin a real 20 px strip
-	# above the bottom edge instead.
-	_layer_toggle_container.offset_top = -26
-	_layer_toggle_container.offset_bottom = -6
-	_layer_toggle_container.alignment = BoxContainer.ALIGNMENT_CENTER
-	_layer_toggle_container.add_theme_constant_override("separation", UIStyles.space("xs"))
+	_layer_toggle_container.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_layer_toggle_container.offset_left = 5
+	_layer_toggle_container.offset_right = -5
+	_layer_toggle_container.offset_top = DISK_SIZE + 56
+	_layer_toggle_container.offset_bottom = DISK_SIZE + PLAQUE_HEIGHT - 6
+	_layer_toggle_container.add_theme_constant_override("h_separation", 2)
+	_layer_toggle_container.add_theme_constant_override("v_separation", 2)
 	map_container.add_child(_layer_toggle_container)
 
 	_build_layer_toggles()
@@ -254,9 +343,10 @@ func _setup_ui() -> void:
 	map_btn.text = "M"
 	map_btn.tooltip_text = "Open World Map (M)"
 	UIStyles.apply_accessibility(map_btn, "Open World Map", "Opens the world map (M)")
-	map_btn.custom_minimum_size = Vector2(20, 20)
+	map_btn.custom_minimum_size = Vector2(22, 16)
 	map_btn.focus_mode = Control.FOCUS_ALL
 	UIStyles.apply_overlay_button(map_btn, UIStyles.COLORS.accent_gold, 1, "sm", "xs")
+	_compact_chip(map_btn)
 	map_btn.pressed.connect(func(): map_button_pressed.emit())
 	_layer_toggle_container.add_child(map_btn)
 
@@ -269,13 +359,16 @@ func _setup_ui() -> void:
 	_zoom_slider.value = _zoom_index
 	_zoom_slider.step = 1
 	_zoom_slider.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_zoom_slider.offset_top = 2
-	_zoom_slider.offset_left = 20
-	_zoom_slider.offset_right = -20
+	# Plaque row 3: under the readout, above the chips. Across the top of
+	# the disk it sat on the compass "N" and the map itself.
+	_zoom_slider.offset_top = DISK_SIZE + 38
+	_zoom_slider.offset_bottom = DISK_SIZE + 50
+	_zoom_slider.offset_left = 22
+	_zoom_slider.offset_right = -22
 	_zoom_slider.focus_mode = Control.FOCUS_ALL
 	_zoom_slider.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4, false))
 	_zoom_slider.value_changed.connect(_on_zoom_changed)
-	panel.add_child(_zoom_slider)
+	map_container.add_child(_zoom_slider)
 
 	# Context menu for right-click
 	_context_menu = PopupMenu.new()
@@ -289,46 +382,33 @@ func _setup_ui() -> void:
 	add_child(_context_menu)
 
 	# Handle mouse input for zoom and right-click
-	map_container.gui_input.connect(_on_map_gui_input)
+	_disk.gui_input.connect(_on_map_gui_input)
 	# The map's secondary action is a context menu on a right click. A finger
 	# has no right button, so the same menu opens on a long press. (Zoom needs
 	# no gesture: the ZoomSlider below is the touch path for the wheel.)
-	SecondaryGesture.attach(map_container, _show_context_menu)
+	SecondaryGesture.attach(_disk, _show_context_menu)
 
+## THE RIM: an overlay drawn ABOVE the map and the markers -- opaque
+## outside the circle, a 2 px rim, fully transparent inside. The old
+## mask sat UNDER the texture (so it never showed) and the "circle"
+## was really the panel's corner radius, which is why the disk read
+## as a square map with a round frame painted behind it.
 func _create_circular_mask() -> Texture2D:
-	var size = int(_minimap_size.x)
+	var size := int(_minimap_size.x)
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	var center = Vector2(size / 2.0, size / 2.0)
-	var radius = size / 2.0 - 2
-	var inner := Color(0.05, 0.05, 0.08, 1.0)
+	var center := Vector2(size / 2.0, size / 2.0)
+	var radius := size / 2.0 - 1.0
+	var outside := Color(0.04, 0.05, 0.07, 1.0)
+	var rim := UIStyles.COLORS.border
 	for x in range(size):
 		for y in range(size):
-			var dist = Vector2(x, y).distance_to(center)
-			if dist <= radius:
-				# The face must be the panel's dark backdrop, never
-				# white: a white mask disk shown through an empty
-				# MapTexture was the "minimap white circle" bug.
-				img.set_pixel(x, y, inner)
+			var dist := Vector2(x, y).distance_to(center)
+			if dist > radius:
+				img.set_pixel(x, y, outside)
+			elif dist > radius - 2.0:
+				img.set_pixel(x, y, rim)
 			else:
 				img.set_pixel(x, y, Color(0, 0, 0, 0))
-	return ImageTexture.create_from_image(img)
-
-## Procedural zone backdrop for zones without a baked minimap
-## texture: a subtle dark field with a faint border so the disk
-## always reads as a map, never as a blank circle.
-func _procedural_zone_texture() -> Texture2D:
-	var size := 128
-	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	for x in range(size):
-		for y in range(size):
-			var shade := 0.07 + 0.03 * sin(float(x) * 0.4) * sin(float(y) * 0.35)
-			img.set_pixel(x, y, Color(0.09 + shade, 0.16 + shade, 0.13 + shade, 1.0))
-	# Border grain
-	for i in range(size):
-		img.set_pixel(i, 0, Color(0.2, 0.35, 0.25, 1.0))
-		img.set_pixel(i, size - 1, Color(0.2, 0.35, 0.25, 1.0))
-		img.set_pixel(0, i, Color(0.2, 0.35, 0.25, 1.0))
-		img.set_pixel(size - 1, i, Color(0.2, 0.35, 0.25, 1.0))
 	return ImageTexture.create_from_image(img)
 
 func _create_player_arrow() -> Control:
@@ -376,15 +456,28 @@ func _build_layer_toggles() -> void:
 		UIStyles.apply_accessibility(btn, layer.tooltip, "Minimap layer")
 		btn.toggle_mode = true
 		btn.button_pressed = layer.default
-		btn.custom_minimum_size = Vector2(20, 20)
+		btn.custom_minimum_size = Vector2(22, 16)
 		btn.tooltip_text = layer.tooltip
 		btn.focus_mode = Control.FOCUS_ALL
 		# A layer toggle wears its layer's colour; the pressed state fills it,
 		# so ON is legible without a second stylebox.
 		UIStyles.apply_overlay_button(btn, layer.color, 1, "sm", "xs")
+		_compact_chip(btn)
 
 		btn.toggled.connect(_on_layer_toggled.bind(layer.key))
 		_layer_toggle_container.add_child(btn)
+
+## The overlay chip's default padding is sized for a HUD bar, not for an
+## eleven-glyph strip: at that padding each chip is ~30 px tall, so two
+## rows overflowed the plaque. One glyph needs one glyph's box.
+func _compact_chip(btn: Button) -> void:
+	if btn == null:
+		return
+	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var box: StyleBox = btn.get_theme_stylebox(state)
+		if box is StyleBoxFlat:
+			(box as StyleBoxFlat).set_content_margin_all(1)
 
 func _on_layer_toggled(key: String, pressed: bool) -> void:
 	match key:
@@ -401,60 +494,53 @@ func _on_layer_toggled(key: String, pressed: bool) -> void:
 	_update_visible_markers()
 
 func _on_zoom_changed(value: float) -> void:
-	_zoom_index = int(value)
-	_zoom_index = clampi(_zoom_index, 0, ZOOM_LEVELS.size() - 1)
+	_set_zoom_index(int(value))
+
+## ONE zoom setter: the slider, the wheel and set_zoom all land here, so
+## the level, the slider and the rebake can never disagree.
+func _set_zoom_index(index: int) -> void:
+	_zoom_index = clampi(index, 0, ZOOM_LEVELS.size() - 1)
 	_zoom_level = ZOOM_LEVELS[_zoom_index]
-	_zoom_slider.value = _zoom_index
+	if _zoom_slider != null and int(_zoom_slider.value) != _zoom_index:
+		_zoom_slider.value = _zoom_index
 	_update_marker_positions()
+	# The bake covers 1.5 disks, and a disk is DISK_METERS * zoom wide:
+	# at a new zoom the window is the wrong size, so repaint it.
+	if _zone_texture == null:
+		_bake_ready = false
+		_start_radar_bake()
 
 func _on_map_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_zoom_index = clampi(_zoom_index + 1, 0, ZOOM_LEVELS.size() - 1)
-			_zoom_level = ZOOM_LEVELS[_zoom_index]
-			_zoom_slider.value = _zoom_index
-			_update_marker_positions()
+			_set_zoom_index(_zoom_index + 1)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_zoom_index = clampi(_zoom_index - 1, 0, ZOOM_LEVELS.size() - 1)
-			_zoom_level = ZOOM_LEVELS[_zoom_index]
-			_zoom_slider.value = _zoom_index
-			_update_marker_positions()
+			_set_zoom_index(_zoom_index - 1)
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			_show_context_menu(event.position)
 		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 			_handle_left_click(event.position)
 
 func _handle_left_click(local_pos: Vector2) -> void:
-	var map_container: Control = get_node("Panel/MapContainer")
-	if not map_container:
+	if _disk == null:
 		return
-
-	var center = _minimap_size / 2.0
-	var map_scale = _disk_scale()
-
-	# Inverse of the player-centered law: screen offset from the disk
-	# center maps back to world offsets AROUND THE PLAYER, not around
-	# the world origin.
-	var rel_pos = (local_pos - center) / map_scale
-	var world_pos = Vector3(_player_position.x + rel_pos.x, 0, _player_position.z + rel_pos.y)
-
+	var world_pos := draw_position_to_world(local_pos)
 	map_clicked.emit(world_pos)
+	# THE DISK IS A LENS, NOT AN EDITOR: a left click opens the full map
+	# looking at that spot. Right-click keeps the waypoint/ping menu, so
+	# the disk no longer swallows taps that went nowhere (nothing listened
+	# to map_clicked, so the click was dead).
+	if WorldMap.instance != null and WorldMap.instance.has_method("show_position"):
+		WorldMap.instance.show_position(world_pos)
 
 func _show_context_menu(local_pos: Vector2) -> void:
-	var map_container: Control = get_node("Panel/MapContainer")
-	if not map_container:
+	if _disk == null:
 		return
-
-	var center = _minimap_size / 2.0
-	var map_scale = _disk_scale()
-
-	# Same inverse as _handle_left_click (player-centered law).
-	var rel_pos = (local_pos - center) / map_scale
-	var world_pos = Vector3(_player_position.x + rel_pos.x, 0, _player_position.z + rel_pos.y)
+	var world_pos := draw_position_to_world(local_pos)
 
 	# Place it where the gesture happened, not where the mouse is: on touch
 	# the mouse is wherever the last touch left it.
-	_context_menu.global_position = map_container.get_global_rect().position + local_pos
+	_context_menu.global_position = _disk.get_global_rect().position + local_pos
 	_context_menu.popup()
 	_context_menu.set_meta("world_pos", world_pos)
 
@@ -523,16 +609,29 @@ func _connect_signals() -> void:
 	# Map-click waypoint law: clicks own the waypoint set flow.
 	if not waypoint_set.is_connected(_on_waypoint_set):
 		waypoint_set.connect(_on_waypoint_set)
+	# WAYPOINT MARKERS: WaypointService owns the data, the disk mirrors it
+	# (create/delete/re-colour/activate all re-sync through this one hook).
+	var wsvc := _waypoint_service()
+	if wsvc != null:
+		for sig_name in ["waypoint_created", "waypoint_updated", "waypoint_deleted",
+				"waypoints_cleared", "waypoint_activated", "waypoint_deactivated"]:
+			if not wsvc.has_signal(sig_name):
+				continue
+			var wp_cb := Callable(self, "_on_waypoints_changed")
+			if not wsvc.is_connected(sig_name, wp_cb):
+				wsvc.connect(sig_name, wp_cb)
 	var _tree := Engine.get_main_loop() as SceneTree
 	var zone_manager := _tree.root.get_node_or_null(NodePath("ZoneManager")) if _tree and _tree.root else null
-	if not zone_manager:
-		return
-	if zone_manager.has_signal("zone_loaded"):
-		if not zone_manager.zone_loaded.is_connected(_on_zone_loaded):
-			zone_manager.zone_loaded.connect(_on_zone_loaded)
-	if zone_manager.has_signal("player_entered_zone"):
-		if not zone_manager.player_entered_zone.is_connected(_on_player_entered_zone):
-			zone_manager.player_entered_zone.connect(_on_player_entered_zone)
+	# NO early return: a HUD booted without ZoneManager still needs the
+	# time and entity feeds below (the old `return` here silently left
+	# the minimap with no markers and no clock on such a boot).
+	if zone_manager != null:
+		if zone_manager.has_signal("zone_loaded"):
+			if not zone_manager.zone_loaded.is_connected(_on_zone_loaded):
+				zone_manager.zone_loaded.connect(_on_zone_loaded)
+		if zone_manager.has_signal("player_entered_zone"):
+			if not zone_manager.player_entered_zone.is_connected(_on_player_entered_zone):
+				zone_manager.player_entered_zone.connect(_on_player_entered_zone)
 
 	# Time of day comes from WorldService (no TimeOfDay service exists).
 	var world_service := _tree.root.get_node_or_null(NodePath("WorldService")) if _tree and _tree.root else null
@@ -552,6 +651,7 @@ func _connect_signals() -> void:
 
 func _on_zone_loaded(zone_data) -> void:
 	_apply_zone_backdrop(zone_data)
+	_sync_waypoints()
 
 func _on_player_entered_zone(_player, zone) -> void:
 	_apply_zone_backdrop(zone)
@@ -689,23 +789,21 @@ func _atlas_landmark_for_gateway(gid: String):
 
 
 func _apply_zone_backdrop(zone_data) -> void:
-	if zone_data != null and "bounds" in zone_data:
-		_map_size = _v3_to_v2((zone_data.bounds as AABB).size)
-	var has_texture: bool = false
+	# A zone that ships a real minimap texture (the planar maps) keeps
+	# it; the globe zones ship none, so the radar paints the terrain
+	# law around the player.
+	_zone_texture = null
 	if zone_data != null and "minimap_texture" in zone_data:
-		has_texture = zone_data.minimap_texture != null
-	if has_texture:
-		_map_texture.texture = zone_data.minimap_texture
+		_zone_texture = zone_data.minimap_texture
+	if _zone_texture != null:
+		_bake_ready = false
+		_map_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_map_texture.texture = _zone_texture
+		_map_texture.position = Vector2.ZERO
+		_map_texture.size = _minimap_size
 	else:
-		# The white-circle fix's other half: an empty TextureRect let
-		# the mask show through blank. Paint the procedural backdrop.
-		if _map_texture.texture == null or not (_map_texture.texture is ImageTexture):
-			_map_texture.texture = _procedural_zone_texture()
+		_start_radar_bake()
 	_sync_static_landmarks(zone_data)
-
-## AABB.size is a Vector3; the minimap works in XZ-plane Vector2 space.
-func _v3_to_v2(v3: Vector3) -> Vector2:
-	return Vector2(v3.x, v3.z)
 
 ## WorldService.time_changed emits (time_of_day: String, hour: int);
 ## the local set_time_of_day(hour, minute) path reuses this slot. Both
@@ -720,28 +818,35 @@ func _on_time_changed(time_of_day, hour) -> void:
 			display_hour = 12
 		_time_label.text = "%02d:00 %s" % [display_hour, am_pm]
 
-func _on_entity_spawned(entity, metadata) -> void:
+func _on_entity_spawned(entity, _metadata) -> void:
 	if not is_instance_valid(entity):
 		return
-	var _spawn_tree := Engine.get_main_loop() as SceneTree
-	var party_service := _spawn_tree.root.get_node_or_null(NodePath("PartyService")) if _spawn_tree and _spawn_tree.root else null
+	var marker_type := marker_type_for(entity)
+	if marker_type == 0:
+		return
+	add_marker(entity.entity_id, entity.global_position, marker_type, entity.get("display_name", ""))
 
-	var entity_type = entity.get("entity_type", 0)
-	var marker_type = 0
-
+## THE ONE CLASSIFIER. Every marker source routes through here (the
+## minimap's EntityService hook and the HUD integrator's player_joined
+## hook), so a loot drop can never draw as a quest "!", and a player
+## outside the party can never draw as a party dot. 0 = no marker.
+func marker_type_for(entity) -> int:
+	if entity == null or not is_instance_valid(entity):
+		return 0
+	var entity_type: Variant = entity.get("entity_type")
 	match entity_type:
 		Entity.EntityType.PLAYER:
-			if party_service and party_service.is_in_same_party(entity.entity_id):
-				marker_type = MARKER_PARTY
-			else:
-				return
+			var tree := Engine.get_main_loop() as SceneTree
+			var party_service: Node = tree.root.get_node_or_null(NodePath("PartyService")) if tree and tree.root else null
+			if party_service != null and party_service.has_method("is_in_same_party") \
+					and party_service.is_in_same_party(entity.entity_id):
+				return MARKER_PARTY
+			return MARKER_PLAYER
 		Entity.EntityType.NPC:
-			marker_type = _npc_marker_type(entity)
+			return _npc_marker_type(entity)
 		Entity.EntityType.ENEMY:
-			marker_type = MARKER_ENEMY
-		_: return
-
-	add_marker(entity.entity_id, entity.global_position, marker_type, entity.get("display_name", ""))
+			return MARKER_ENEMY
+	return 0
 
 func _on_entity_despawned(entity, _metadata = null) -> void:
 	# Payload is (entity Node, SpawnMetadata): pull the marker key off
@@ -750,72 +855,217 @@ func _on_entity_despawned(entity, _metadata = null) -> void:
 		return
 	remove_marker(entity.entity_id)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_update_player_marker()
 	_update_marker_positions()
+	# The readout is a 2 Hz label, not a per-frame string rebuild.
+	_focus_accum += delta
+	if _focus_accum >= 0.5:
+		_focus_accum = 0.0
+		_update_focus_label()
 
 func _update_player_marker() -> void:
 	if not _player_marker:
 		return
-
-	var minimap_center := _minimap_size / 2.0
-	var map_scale := _disk_scale()
-
-	# PLAYER-CENTERED LAW (the spawn-stuck fix): the player rides the
-	# disk center and the WORLD scrolls under them, so the disk always
-	# mirrors "around the player" and never pins to spawn coords. The
-	# old math was absolute-world (center + pos*scale), which at planet
-	# scale clamped every read to the rim instantly and read as "the
-	# minimap sticks to the spawn area".
-	_player_marker.position = minimap_center - Vector2(8, 8)
-	_player_marker.rotation = -_player_rotation
-
-	# The backdrop scrolls with the same law: the texture is displaced
-	# by -player_pos so the world visibly glides under the player.
-	if _map_texture:
-		_map_texture.position = minimap_center \
-			- Vector2(_player_position.x, _player_position.z) * map_scale \
-			- _minimap_size / 2.0
-
-	# Update coordinates
-	if _coords_label:
-		_coords_label.text = "X: %d, Y: %d" % [_player_position.x, _player_position.z]
+	var center := _minimap_size / 2.0
+	_player_marker.position = center - Vector2(8, 8)
+	# NORTH-UP law: the disk never rotates, the arrow does. The HUD feeds
+	# yaw = atan2(look.x, look.z), so rebuild the look vector and put it
+	# in the LOCAL east/north frame -- on a globe "world +Z" is not "up"
+	# on the disk, and the old -yaw rotation was only right on a plane.
+	var look := Vector3(sin(_player_rotation), 0.0, cos(_player_rotation))
+	var east_m := look.dot(_view_east)
+	var north_m := look.dot(_view_north)
+	if absf(east_m) + absf(north_m) > 0.0001:
+		_player_marker.rotation = atan2(east_m, north_m)
+	_layout_radar_texture()
 
 ## The disk's world-to-pixel scale (player-centered view law).
 func _disk_scale() -> float:
 	return (_minimap_size.x / DISK_METERS) * _zoom_level
 
+## Screen position -> world position. The exact inverse of the marker
+## law: screen x grows east, screen y grows SOUTH (so north is -y).
+## The old inverse added the pixel delta to the world XZ -- a click 100
+## px up "set a waypoint" north-west of where the player saw it.
+func draw_position_to_world(local_pos: Vector2) -> Vector3:
+	_ensure_view_basis()
+	var center := _minimap_size / 2.0
+	var rel := (local_pos - center) / maxf(_disk_scale(), 0.0001)
+	return _player_position + _view_east * rel.x - _view_north * rel.y
+
 func _update_marker_positions() -> void:
 	if not _marker_container:
 		return
-
-	var minimap_center := _minimap_size / 2.0
+	_ensure_view_basis()
+	var center := _minimap_size / 2.0
 	var map_scale := _disk_scale()
+	var rim := _minimap_size.x / 2.0 - 6.0
 
 	for entity_id in _entity_markers:
 		var data: Dictionary = _entity_markers[entity_id]
 		var marker: Control = data.get("marker")
-		var position: Vector3 = data.get("position", Vector3.ZERO)
+		var world: Vector3 = data.get("position", Vector3.ZERO)
 
 		if not marker or not is_instance_valid(marker):
 			continue
 
-		# PLAYER-RELATIVE offset: marker screen pos = (world pos -
-		# player pos) * scale, mirrored around the disk center. The N
-		# column stays north-up; the world (not the player) carries the
-		# motion so the disk scrolls under the player as they walk.
-		var rel := Vector2(position.x - _player_position.x, position.z - _player_position.z)
-		var marker_pos := minimap_center + rel * map_scale
-
-		var radius = _minimap_size.x / 2.0 - 6
-		var dist = marker_pos.distance_to(minimap_center)
-		if dist > radius:
-			marker_pos = minimap_center + (marker_pos - minimap_center).normalized() * radius
+		# PLAYER-RELATIVE on the local tangent plane: the disk is
+		# north-up, so screen y is -north. Body, radar bake and clicks
+		# all read this same basis.
+		var rel := _local_meters(world)
+		var marker_pos := center + Vector2(rel.x, -rel.y) * map_scale
+		var dist := marker_pos.distance_to(center)
+		if dist > rim:
+			marker_pos = center + (marker_pos - center).normalized() * rim
 
 		marker.position = marker_pos - marker.custom_minimum_size / 2.0
 
+## THE LOCAL FRAME, from the body's own up vector (planet_up). Anchoring
+## the basis to the body keeps it right through a floating-origin rebase
+## and at the poles, where the old (x, z) difference maths collapsed
+## to a dot that never moved.
+func _ensure_view_basis() -> void:
+	if _view_basis_ready and _view_basis_pos.distance_squared_to(_player_position) < 0.0625:
+		return
+	var body: Node = PlayerManager.local_player if PlayerManager != null else null
+	var up := Vector3.UP
+	if body != null and is_instance_valid(body) and body.has_method("planet_up"):
+		var body_up: Vector3 = body.call("planet_up")
+		if body_up.length_squared() > 0.000001:
+			up = body_up.normalized()
+	elif _player_position.length_squared() > 0.000001:
+		up = _player_position.normalized()
+	_view_up = up
+	# One tangent-basis law for the arrow, the markers, the click inverse
+	# and the compass strip (see Spherical.tangent_east_north).
+	var basis: Array[Vector3] = SphereMath.tangent_east_north(up)
+	_view_east = basis[0]
+	_view_north = basis[1]
+	_view_basis_pos = _player_position
+	_view_basis_ready = true
+
+## World point -> local tangent-plane meters (east, north).
+func _local_meters(world: Vector3) -> Vector2:
+	var d := world - _player_position
+	return Vector2(d.dot(_view_east), d.dot(_view_north))
+
+## The planet radius the bake folds onto: the body's own distance from
+## the planet center (correct under a rebase), else the frame constant.
+func _planet_radius() -> float:
+	var body: Node = PlayerManager.local_player if PlayerManager != null else null
+	if body != null and is_instance_valid(body) and body.has_method("planet_distance"):
+		var r: float = float(body.call("planet_distance"))
+		if r > 1.0:
+			return r
+	var l := _player_position.length()
+	return l if l > 1.0 else SphereMath.PLANET_RADIUS_METERS
+
+## Paint the real terrain law around the player. The span follows the
+## zoom so the source/destination ratio stays ~3 px, and the rows are
+## spread across frames (~3 ms each) so the bake never hitches a walk.
+func _start_radar_bake() -> void:
+	if _zone_texture != null or _map_texture == null:
+		return
+	_bake_gen += 1
+	_bake_span = DISK_METERS * _zoom_level * BAKE_COVERAGE
+	_bake_origin = _player_position
+	_ensure_view_basis()
+	_bake_up = _view_up
+	_bake_east = _view_east
+	_bake_north = _view_north
+	_bake_busy = true
+	_map_texture.stretch_mode = TextureRect.STRETCH_SCALE
+	_bake_radar(_bake_gen)
+
+func _bake_radar(gen: int) -> void:
+	var seed_b: PackedByteArray = TerrainGen.world_seed_bytes()
+	var has_law := seed_b.size() > 0
+	var sea: float = TerrainGen.sea_level(seed_b) if has_law else 0.0
+	var radius := _planet_radius()
+	var img := Image.create(BAKE_PX, BAKE_PX, false, Image.FORMAT_RGBA8)
+	var row := 0
+	while row < BAKE_PX:
+		var last: int = mini(row + BAKE_ROWS_PER_FRAME, BAKE_PX)
+		for py in range(row, last):
+			var oy: float = (0.5 - (float(py) + 0.5) / float(BAKE_PX)) * _bake_span
+			for px in range(BAKE_PX):
+				if not has_law:
+					# No seed law: a flat water face beats a noise field.
+					img.set_pixel(px, py, TerrainGen.map_color(-100.0, 0.0))
+					continue
+				var ox: float = ((float(px) + 0.5) / float(BAKE_PX) - 0.5) * _bake_span
+				var d: Vector3 = (_bake_up * radius + _bake_east * ox + _bake_north * oy).normalized()
+				img.set_pixel(px, py, TerrainGen.map_color(TerrainGen.terrain_height(d, seed_b), sea))
+		row = last
+		# Paint the partial bake: the disk fills in live instead of
+		# holding a blank face for a second.
+		_bake_ready = true
+		_bake_image = img
+		_map_texture.texture = ImageTexture.create_from_image(img)
+		_layout_radar_texture()
+		await get_tree().process_frame
+		if gen != _bake_gen or not is_inside_tree():
+			return
+	_bake_ready = true
+	_bake_image = img
+	_map_texture.texture = ImageTexture.create_from_image(img)
+	_layout_radar_texture()
+	_bake_busy = false
+
+## Place the baked square so its center sits on the bake origin and the
+## world scrolls under the player (north-up: -north on screen y).
+func _layout_radar_texture() -> void:
+	if _map_texture == null:
+		return
+	if _zone_texture != null or not _bake_ready:
+		return
+	var scale := _disk_scale()
+	var side := _bake_span * scale
+	var delta := _player_position - _bake_origin
+	var rel := Vector2(delta.dot(_bake_east), delta.dot(_bake_north))
+	_map_texture.size = Vector2(side, side)
+	_map_texture.position = _minimap_size / 2.0 + Vector2(rel.x, -rel.y) * scale - Vector2(side, side) / 2.0
+
+## The plaque readout: the nearest NAMED place inside the disk and its
+## range, else the body's lat/lon. One line replaces the per-marker
+## 100 px labels that used to overlap into an unreadable pile.
+func _update_focus_label() -> void:
+	if _focus_label == null:
+		return
+	_ensure_view_basis()
+	var range_m := DISK_METERS * _zoom_level * 0.5
+	var best_name := ""
+	var best_d := INF
+	for entity_id in _entity_markers:
+		var data: Dictionary = _entity_markers[entity_id]
+		var marker: Control = data.get("marker")
+		var label := str(data.get("label", ""))
+		if label == "" or marker == null or not is_instance_valid(marker) or not marker.visible:
+			continue
+		var world: Vector3 = data.get("position", Vector3.ZERO)
+		var d := world.distance_to(_player_position)
+		if d < best_d and d <= range_m:
+			best_d = d
+			best_name = label
+	if best_name != "":
+		_focus_label.text = "%s  %d m" % [best_name, int(round(best_d))]
+		return
+	var ll: Vector2 = SphereMath.cartesian_to_spherical(
+		_view_up * SphereMath.PLANET_RADIUS_METERS, SphereMath.PLANET_RADIUS_METERS)
+	_focus_label.text = "lat %.1f  lon %.1f" % [ll.x, ll.y]
+
 func set_player_position(position: Vector3) -> void:
 	_player_position = position
+	if _zone_texture != null:
+		return
+	# Bake on first fix, then repaint once the body has walked a
+	# quarter of the baked window (always keeps a half-disk of margin).
+	if not _bake_ready and not _bake_busy:
+		_start_radar_bake()
+	elif _bake_ready and not _bake_busy \
+			and _bake_origin.distance_to(_player_position) > _bake_span * 0.25:
+		_start_radar_bake()
 
 func set_player_rotation(rotation: float) -> void:
 	_player_rotation = rotation
@@ -833,14 +1083,32 @@ func _npc_marker_type(entity) -> int:
 	return MARKER_NPC
 
 
-func add_marker(entity_id: String, position: Vector3, marker_type: int, label: String = "") -> void:
+func add_marker(entity_id: String, position: Vector3, marker_type: int, label: String = "",
+		color_override: Color = Color(0, 0, 0, 0)) -> void:
 	if _entity_markers.has(entity_id):
-		_entity_markers[entity_id].position = position
-		_entity_markers[entity_id].type = marker_type
-		_entity_markers[entity_id].label = label
+		var data: Dictionary = _entity_markers[entity_id]
+		var old_color: Color = data.get("color", Color(0, 0, 0, 0))
+		# A TYPE OR COLOUR CHANGE REBUILDS THE GLYPH. An NPC is
+		# reclassified the moment its offering model resolves (plain ->
+		# vendor); the old bookkeeping swapped the stored type but kept
+		# the old shape, so the new layer filter hid or showed the wrong
+		# dot. A waypoint re-coloured in the panel had the same problem.
+		if int(data.get("type", 0)) != marker_type or old_color != color_override:
+			var old_marker: Control = data.get("marker")
+			if old_marker != null and is_instance_valid(old_marker):
+				old_marker.queue_free()
+			var fresh := _create_marker(marker_type, label, color_override)
+			fresh.name = "Marker_%s" % entity_id
+			_marker_container.add_child(fresh)
+			data["marker"] = fresh
+			data["type"] = marker_type
+			data["color"] = color_override
+		data["position"] = position
+		data["label"] = label
+		_update_visible_markers()
 		return
 
-	var marker = _create_marker(marker_type, label)
+	var marker = _create_marker(marker_type, label, color_override)
 	marker.name = "Marker_%s" % entity_id
 	_marker_container.add_child(marker)
 
@@ -848,12 +1116,12 @@ func add_marker(entity_id: String, position: Vector3, marker_type: int, label: S
 		"marker": marker,
 		"position": position,
 		"type": marker_type,
-		"label": label
+		"label": label,
+		"color": color_override
 	}
-
 	_update_visible_markers()
 
-func _create_marker(marker_type: int, label: String) -> Control:
+func _create_marker(marker_type: int, label: String, color_override: Color = Color(0, 0, 0, 0)) -> Control:
 	var marker = Control.new()
 	var size: Vector2
 	var color: Color
@@ -906,9 +1174,17 @@ func _create_marker(marker_type: int, label: String) -> Control:
 			size = Vector2(12, 12)
 			color = Color(0.95, 0.85, 0.5)
 			shape = "town"
+		MARKER_PLAYER:
+			size = Vector2(8, 8)
+			color = Color(0.9, 0.95, 1.0)
 		_:
 			size = Vector2(8, 8)
 			color = UIStyles.COLORS.info
+
+	# The WAYPOINT's own colour wins: a map waypoint is blue/green/purple
+	# by the player's choice, and the disk dot must match the full map.
+	if color_override.a > 0.0:
+		color = color_override
 
 	marker.custom_minimum_size = size
 
@@ -1128,18 +1404,10 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 			circle.texture = ImageTexture.create_from_image(img)
 			container.add_child(circle)
 
-	if label != "":
-		var lbl := Label.new()
-		lbl.text = label
-		lbl.custom_minimum_size = Vector2(100, 16)
-		lbl.offset_top = size.y + 2
-		lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
-		lbl.add_theme_color_override("font_color", color)
-		lbl.add_theme_constant_override("outline_size", 1)
-		lbl.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		container.add_child(lbl)
-
+	# NO PER-MARKER TEXT. Every named marker used to carry a 100 px wide
+	# centred label, so a town + a gate + the waypoint inside a 180 px
+	# disk stacked into an unreadable block of overlapping words. The
+	# name now lives on the plaque readout (nearest place + range).
 	return container
 
 func remove_marker(entity_id: String) -> void:
@@ -1153,6 +1421,71 @@ func remove_marker(entity_id: String) -> void:
 
 	_entity_markers.erase(entity_id)
 
+
+## --- Waypoint markers -------------------------------------------------
+
+func _waypoint_service() -> Node:
+	var ml := Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree):
+		return null
+	return (ml as SceneTree).root.get_node_or_null(NodePath("WaypointService"))
+
+
+func _local_player_id() -> String:
+	var ml := Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree):
+		return ""
+	var pm: Node = (ml as SceneTree).root.get_node_or_null(NodePath("PlayerManager"))
+	if pm == null:
+		return ""
+	var lp: Variant = pm.get("local_player")
+	if lp != null and is_instance_valid(lp):
+		return str(lp.get("entity_id"))
+	if pm.has_method("get_local_player_id"):
+		return str(pm.call("get_local_player_id"))
+	return ""
+
+
+func _on_waypoints_changed(_a: Variant = null, _b: Variant = null) -> void:
+	_sync_waypoints()
+
+
+## Mirror the service's waypoint book onto the disk: one dot per waypoint
+## in the waypoint's OWN colour, the active one labelled so the rim clamp
+## reads as "the beacon is that way".
+func _sync_waypoints() -> void:
+	var svc := _waypoint_service()
+	if svc == null or _marker_container == null:
+		return
+	var pid := _local_player_id()
+	if pid == "":
+		return
+	var active_id := ""
+	var active: Variant = svc.call("get_active_waypoint", pid)
+	if active is Dictionary:
+		active_id = str((active as Dictionary).get("id", ""))
+	var keep := {}
+	for wp in svc.call("get_waypoints", pid):
+		if not (wp is Dictionary):
+			continue
+		var wp_id := str((wp as Dictionary).get("id", ""))
+		if wp_id == "":
+			continue
+		var key := "WAYPOINT_" + wp_id
+		keep[key] = true
+		var pos := Vector3(
+			float((wp as Dictionary).get("position_x", 0.0)),
+			float((wp as Dictionary).get("position_y", 0.0)),
+			float((wp as Dictionary).get("position_z", 0.0)))
+		var col: Color = svc.call("get_color_value", int((wp as Dictionary).get("color", 4)))
+		var label := str((wp as Dictionary).get("name", "Waypoint"))
+		if wp_id == active_id:
+			label = "* " + label
+		add_marker(key, pos, MARKER_WAYPOINT, label, col)
+	for marker_id in _entity_markers.keys():
+		if str(marker_id).begins_with("WAYPOINT_") and not keep.has(str(marker_id)):
+			remove_marker(str(marker_id))
+
 func update_marker_position(entity_id: String, position: Vector3) -> void:
 	if not _entity_markers.has(entity_id):
 		return
@@ -1160,7 +1493,7 @@ func update_marker_position(entity_id: String, position: Vector3) -> void:
 	_entity_markers[entity_id].position = position
 
 func set_zoom(level: float) -> void:
-	# Snap to nearest discrete zoom level
+	# Snap to the nearest discrete zoom level (one setter, one rebake).
 	var closest_index := 0
 	var closest_diff: float = abs(ZOOM_LEVELS[0] - level)
 	for i in range(1, ZOOM_LEVELS.size()):
@@ -1168,11 +1501,7 @@ func set_zoom(level: float) -> void:
 		if diff < closest_diff:
 			closest_diff = diff
 			closest_index = i
-	_zoom_index = closest_index
-	_zoom_level = ZOOM_LEVELS[_zoom_index]
-	if _zoom_slider:
-		_zoom_slider.value = _zoom_index
-	_update_marker_positions()
+	_set_zoom_index(closest_index)
 
 func get_zoom() -> float:
 	return _zoom_level
@@ -1217,7 +1546,8 @@ func _update_layer_button(key: String, pressed: bool) -> void:
 	if btn:
 		btn.button_pressed = pressed
 
-func set_markers_visible(party: bool, npcs: bool, enemies: bool, quests: bool, pois: bool, vendors: bool, waypoints: bool) -> void:
+func set_markers_visible(party: bool, npcs: bool, enemies: bool, quests: bool, pois: bool, vendors: bool, waypoints: bool,
+		gates: bool = true, ankhs: bool = true, towns: bool = true) -> void:
 	_show_party = party
 	_show_npcs = npcs
 	_show_enemies = enemies
@@ -1225,6 +1555,9 @@ func set_markers_visible(party: bool, npcs: bool, enemies: bool, quests: bool, p
 	_show_pois = pois
 	_show_vendors = vendors
 	_show_waypoints = waypoints
+	_show_gates = gates
+	_show_ankhs = ankhs
+	_show_towns = towns
 
 	_update_layer_button("party", party)
 	_update_layer_button("npcs", npcs)
@@ -1233,6 +1566,9 @@ func set_markers_visible(party: bool, npcs: bool, enemies: bool, quests: bool, p
 	_update_layer_button("pois", pois)
 	_update_layer_button("vendors", vendors)
 	_update_layer_button("waypoints", waypoints)
+	_update_layer_button("gates", gates)
+	_update_layer_button("ankhs", ankhs)
+	_update_layer_button("towns", towns)
 
 	_update_visible_markers()
 
@@ -1244,7 +1580,10 @@ func get_visible_markers() -> Dictionary:
 		"quests": _show_quests,
 		"pois": _show_pois,
 		"vendors": _show_vendors,
-		"waypoints": _show_waypoints
+		"waypoints": _show_waypoints,
+		"gates": _show_gates,
+		"ankhs": _show_ankhs,
+		"towns": _show_towns
 	}
 
 func _update_visible_markers() -> void:
@@ -1266,6 +1605,7 @@ func _update_visible_markers() -> void:
 			MARKER_POI: marker.visible = _show_pois
 			MARKER_VENDOR: marker.visible = _show_vendors
 			MARKER_WAYPOINT: marker.visible = _show_waypoints
+			MARKER_PLAYER: marker.visible = _show_party
 			MARKER_GATE: marker.visible = _show_gates
 			MARKER_ANKH: marker.visible = _show_ankhs
 			MARKER_TOWN: marker.visible = _show_towns

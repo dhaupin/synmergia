@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# test_select.sh -- which test sets a diff needs.
+#
+# The default set used to be EVERYTHING: ~13 min locally, ~30 on CI, paid for
+# a one-line UI change. This maps the changed paths to the sets that can
+# actually see them, so a PR runs smoke + the area it touched.
+#
+# Usage:
+#   scripts/test_select.sh                    # diff vs merge-base with origin/staging
+#   scripts/test_select.sh --base HEAD~1      # an explicit base
+#   scripts/test_select.sh --files a.gd b.gd  # explicit files (no git)
+#   scripts/test_select.sh --explain          # say WHY each set was chosen
+#
+# Output: one line of set names (smoke always first). Feed it to the runner:
+#   sh scripts/godot_test_runner.sh $(scripts/test_select.sh --explain | sed 's/^/--set /')
+#
+# The law: an UNKNOWN path under game/ selects `all`. Guessing narrow on code
+# nobody classified is how a real regression ships untested.
+set -u
+
+# Same dash-safe re-exec as the runner: `sh ./scripts/...` is the habit, and
+# ${var//pat/} is bash-only.
+if [ -z "${BASH_VERSION:-}" ]; then
+exec bash "$0" "$@"
+fi
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+SETS_FILE="${ROOT_DIR}/scripts/testsets.conf"
+base=""
+explain=0
+files=""
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--base) base="${2:-}"; shift 2 ;;
+	--files) shift; while [ $# -gt 0 ] && [ "${1#--}" = "$1" ]; do files="${files} $1"; shift; done ;;
+	--explain) explain=1; shift ;;
+	-h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	*) echo "[select] unknown arg: $1" >&2; exit 2 ;;
+	esac
+done
+
+if [ -z "${files// /}" ]; then
+	if [ -z "${base}" ]; then
+		base="$(git -C "${ROOT_DIR}" merge-base HEAD origin/staging 2>/dev/null || echo HEAD~1)"
+	fi
+	files="$(git -C "${ROOT_DIR}" diff --name-only "${base}"...HEAD 2>/dev/null)"
+fi
+
+if [ -z "$(printf '%s' "${files}" | tr -d '[:space:]')" ]; then
+	echo "smoke"
+	exit 0
+fi
+
+# Which sets carry a given test name (a changed test file should run the sets
+# that already own it, not just its directory's set).
+sets_carrying() {
+	local name="$1"
+	awk -v n="${name}" '
+		{ sub(/#.*/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
+		/^\[/ { set = substr($0, 2, length($0) - 2); next }
+		$0 == n && set != "" { print set }
+	' "${SETS_FILE}"
+}
+
+classify() {
+	local p="$1" base_name
+	case "${p}" in
+	# --- a changed TEST runs the sets that already carry it
+	game/tests/*.gd|game/core/frame/*/*.gd)
+		base_name="$(basename "${p}" .gd)"
+		sets_carrying "${base_name}" | tr '\n' ' '
+		return ;;
+	# --- engine-wide surfaces: nothing narrows these
+	game/project.godot|game/core/autoload/*|game/core/schemas/*|game/core/services/*|\
+	game/core/entities/*|game/core/components/*|game/core/events/*|\
+	scripts/godot_test_runner.sh|scripts/testsets.conf)
+		echo "all"; return ;;
+	# --- areas
+	game/core/frame/*|game/adapters/*) echo "frame net"; return ;;
+	game/ui/*) echo "ui"; return ;;
+	game/scenes/worlds/*|game/data/biomes/*|game/data/props/*|game/data/flora/*|\
+	game/data/models/*|game/data/clipmaps/*|game/data/worlds/*|game/shaders/*|\
+	game/core/terrain/*|game/entities/terrain*)
+		echo "world"; return ;;
+	game/data/skills/*|game/data/items/*|game/data/effects/*|game/core/combat/*)
+		echo "combat"; return ;;
+	game/data/quests/*|game/data/npcs/*|game/data/dialogs/*|game/data/acts/*|\
+	game/data/signs/*|game/data/titles/*|game/data/achievements/*|game/data/audio/*)
+		echo "data"; return ;;
+	game/connectors/*|game/core/agent*|game/web*)
+		echo "agent"; return ;;
+	game/data/*) echo "data economy"; return ;;
+	game/srv/*) echo "net"; return ;;
+	# --- docs, labs, CI: the smoke gate is the whole risk
+	labs/*|*.md|.github/*|packs/*|web/*) return ;;
+	# --- anything else under game/: be conservative
+	game/*) echo "all"; return ;;
+	*) return ;;
+	esac
+}
+
+picked="smoke"
+for f in ${files}; do
+	got="$(classify "${f}")"
+	[ "${explain}" = "1" ] && [ -n "${got}" ] && echo "[select] ${f} -> ${got}" >&2
+	picked="${picked} ${got}"
+done
+
+# Dedupe, order preserved, smoke first.
+printf '%s\n' ${picked} | awk 'NF && !seen[$0]++' | tr '\n' ' ' | sed 's/ *$//'
+echo

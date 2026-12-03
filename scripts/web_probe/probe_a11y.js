@@ -158,10 +158,10 @@ const bail = async (tag) => {
         await page.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "load", timeout: 30000 });
 
         // STEP 1: menu -> login (the one Start button).
-        if (!await clickAction((l) => l === "Start playing", 90000, (l) => /Create a new account/.test(l))) return bail("start");
+        if (!await clickAction((l) => l === "Start playing", 90000, (l) => /Create Account/.test(l))) return bail("start");
         console.log("STEP1 start -> login OK");
         // STEP 2: login -> register mode.
-        if (!await clickAction((l) => /Create a new account/.test(l), 30000, (l) => /Email input field/.test(l))) return bail("register-mode");
+        if (!await clickAction((l) => /Create Account/.test(l), 30000, (l) => /Email input field/.test(l))) return bail("register-mode");
         console.log("STEP2 register mode OK");
         // STEP 3: fill + submit (email-bound account).
         const u = "webprobe" + Date.now().toString().slice(-6);

@@ -4,10 +4,16 @@
 # Runs headless Godot tests and reports pass/fail per test. Tests exit 0 =
 # pass, non-zero = fail; "resources still in use at exit" notes are benign.
 #
-# One script, three shapes:
+# One script, four shapes:
 #   named tests  -> run exactly those
-#   (no args)    -> the DEFAULT_SET regression block below
+#   --set NAME   -> a named set from scripts/testsets.conf (repeatable)
+#   (no args)    -> the 'smoke' set: the <=90 s gate every change pays
 #   --all        -> every test_*.gd (tests/ + the co-located core/frame/)
+#
+# The sets are DATA (scripts/testsets.conf), not a list in this file. To make
+# a test run in CI, file it under a set there. --list-sets lists them,
+# --dry-run prints what a selection resolves to without booting Godot, and
+# --groups N prints a JSON matrix plan (round-robin, N groups) for CI.
 #
 # It runs them CONCURRENTLY when that helps and SERIALLY when that is
 # faster, so there is ONE runner to remember, not two:
@@ -20,7 +26,11 @@
 #     regression.
 #
 # Usage:
-#   sh ./scripts/godot_test_runner.sh                          # default set
+#   sh ./scripts/godot_test_runner.sh                          # smoke set
+#   sh ./scripts/godot_test_runner.sh --set world --set smoke   # terrain work
+#   sh ./scripts/godot_test_runner.sh --list-sets               # what exists
+#   sh ./scripts/godot_test_runner.sh --set ui --dry-run        # resolve only
+#   sh ./scripts/godot_test_runner.sh --groups 4 --set all      # matrix plan
 #   sh ./scripts/godot_test_runner.sh test_movement_profiles   # named tests
 #   sh ./scripts/godot_test_runner.sh --all                    # every test_*.gd
 #   -j N / JOBS=N    concurrent godot boots (default 4; capped at 2x cores
@@ -46,14 +56,59 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 GAME_DIR="${ROOT_DIR}/game"
 JOBS=4
 
-if ! command -v godot >/dev/null 2>&1; then
-echo "[runner] godot not on PATH. Install it or add it to PATH."
-exit 1
+SETS_FILE="${ROOT_DIR}/scripts/testsets.conf"
+
+# One set's names, one per line, @includes expanded (depth-limited). An
+# unknown set is a hard error that names the alternatives -- a typo must not
+# silently run nothing and exit 0.
+resolve_set() {
+local want="$1" depth="${2:-0}"
+if [ "${depth}" -gt 4 ]; then
+echo "[runner] set include too deep at '${want}'" >&2
+return 1
 fi
+if [ ! -f "${SETS_FILE}" ]; then
+echo "[runner] missing ${SETS_FILE}" >&2
+return 1
+fi
+if ! grep -qx "\[${want}\]" "${SETS_FILE}"; then
+echo "[runner] unknown set '${want}'. Known sets:" >&2
+grep -oE "^\[[^]]+\]" "${SETS_FILE}" | tr -d '[]' | sed 's/^/  /' >&2
+return 1
+fi
+# Validate includes in THIS shell: the awk|while pipeline below runs in a
+# subshell, so a nested unknown @set could otherwise vanish silently.
+for inc in $(awk -v want="[${want}]" '
+{ sub(/#.*/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
+$0 == want { inb = 1; next }
+/^\[/ { inb = 0 }
+inb && /^@/ { print substr($0, 2) }
+' "${SETS_FILE}"); do
+if ! grep -qx "\[${inc}\]" "${SETS_FILE}"; then
+echo "[runner] set '${want}' includes unknown set '@${inc}'" >&2
+return 1
+fi
+done
+awk -v want="[${want}]" '
+{ sub(/#.*/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
+$0 == "" { next }
+$0 == want { inb = 1; next }
+/^\[/ { inb = 0 }
+inb { print }
+' "${SETS_FILE}" | while IFS= read -r line; do
+case "${line}" in
+@*) resolve_set "${line#@}" $((depth + 1)) ;;
+*) printf '%s\n' "${line}" ;;
+esac
+done
+}
 
 # ---------------------------------------------------------------- args
 resume_file=""
 tests_named=""
+want_sets=""
+dry_run=0
+groups_n=0
 while [ $# -gt 0 ]; do
 case "$1" in
 -j)
@@ -63,6 +118,32 @@ shift 2
 ;;
 --resume)
 resume_file="${2:-}"
+shift 2
+;;
+--set)
+want_sets="${want_sets} ${2:-}"
+[ -z "${2:-}" ] && { echo "[runner] --set needs a name (try --list-sets)"; exit 2; }
+shift 2
+;;
+--list-sets)
+echo "[runner] sets in ${SETS_FILE}:"
+awk '
+{ sub(/#.*/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
+$0 == "" { next }
+/^\[/ { if (name != "") printf "  %-12s %3d entries\n", name, n; name = substr($0, 2, length($0) - 2); n = 0; next }
+name != "" { n++ }
+END { if (name != "") printf "  %-12s %3d entries\n", name, n }
+' "${SETS_FILE}"
+exit 0
+;;
+--dry-run)
+dry_run=1
+shift
+;;
+--groups)
+# Plan only: split the selection into N round-robin groups and print a JSON
+# array for a GitHub Actions matrix. Needs no Godot (the plan job has none).
+groups_n="${2:-4}"
 shift 2
 ;;
 --all)
@@ -134,252 +215,55 @@ test_interaction_pipeline
 # estimate the swarm budget uses. Four of them at once is how a sandbox dies
 # with "no longer available" instead of a test failure.
 
-# ------------------------------------------------------- default set
-# THE regression block: work streams that must never silently rot.
-# gen_fleet_packs.mjs parses this block (its regex is unanchored, so do NOT
-# write the literal assignment token in prose above it), and comment lines
-# and blanks are stripped when the block is read.
-DEFAULT_SET="
-test_parse_check
-test_data_naming_lint
-test_class_focal_stats
-test_achievements
-test_achievement_flow
-test_achievement_trigger_coverage
-test_title_grant_parity
-test_waking_verbs
-test_sky_witness
-test_quest_bridge_coverage
-test_quest_lore_bridges
-test_quest_explore_bridge
-test_quest_swim_bridge
-test_quest_glide_bridge
-test_quest_craft_bridge
-test_general_skills
-test_scope_bands
-test_item_catalog
-test_payment_skus
-test_canon_bosses
-test_house_catalog
-test_landmark_catalog
-test_map_landmark_wiring
-test_territory_service
-test_presolve_props
-test_zenith_capstone
-test_item_use
-test_a11y_service
-test_a11y_contrast
-test_class_card_a11y
-test_world_hud_a11y
-test_a11y_live_regions
-test_a11y_announcer
-test_movement_profiles
-test_anticheat_limits
-test_hitbox_profiles
-test_layer_profile
-test_sign_service
-test_daily_class_blessing
-test_acts_service
-test_daily_quest
-test_quest_availability
-test_level_curve
-test_soulbind_revival
-test_chunk_prefetch
-test_tick_n017_cleanup
-test_tick_phase2_systems
-test_combat_stack_live
-test_status_effect_tres
-test_control_flags
-test_a11y_keyboard_pass
-test_a11y_state_announce
-test_panel_a11y
-test_settings_keybind_a11y
-test_stat_modifiers
-test_stamina
-test_equipment_power
-test_equipment_vocabulary
-test_equipment_capacity
-test_equipment_law
-test_gate_service
-test_dual_wield
-test_power_scaling
-test_attack_speed
-test_crit_system
-test_globe_player_players_group
-test_globe_concord_loop
-test_character_select_zone
-test_globe_wildlife
-test_spawn_tables
-test_globe_gates_guards
-test_globe_input_parity
-test_minimap_vendor_marker
-test_content_ref_integrity
-test_world_content_builder
-test_globe_autosave_guard
-test_blessed_mark
-test_gm_indicator
-test_fairness_service
-test_admin_catalog
-test_admin_data_census
-test_skill_tier_parity
-test_mysteries
-test_audio_service
-test_ambience_driver
-test_cosmic_service
-test_flywheel_service
-test_weather_events
-test_event_service
-frame/math/test_spherical
-frame/math/test_icosahedral_faces
-frame/kv/test_folded_shell
-frame/kv/test_t3_dedup
-frame/kv/test_kv_schemas
-frame/srv/test_star_cells
-probe_ocean
-frame/srv/test_swim_state
-test_scope_stack_order
-frame/srv/test_markov
-frame/srv/test_cosmic_entropy
-probe_swim
-frame/srv/test_ferry_schedule
-probe_ferry
-probe_water_mounts
-test_sundered_deep_economy
-test_roster_and_dispatch
-test_sundered_sea_swim
-test_ui_manager_tooltip_wiring
-test_ui_theme
-test_chat_dock
-test_ui_type_scale
-test_ui_motion
-test_ui_buttons
-test_ui_loading
-test_interaction_modal
-test_tooltip_surface
-test_input_parity
-test_sundered_ferry_barque
-test_sea_bar_hud_ready
-probe_riding
-probe_ward_gate
-probe_startup_flow
-frame/srv/test_resource_scan
-frame/srv/test_world_registry
-probe_globe_world
-probe_stream_flow_100m
-probe_planet_control_100m
-# CI-minutes chunks (the two former monolith probes, split):
-# the 20 km continent shards + walk/rebase chunks exceed 4 min per
-# process (boot ~76 s + streamed face ~50 s), so they run under the
-# LONG_TIMEOUT cap below instead of the 240 s default.
-probe_stream_continent_a
-probe_stream_continent_b
-probe_stream_continent_c
-probe_stream_continent_d
-probe_planet_walk_20km
-probe_planet_rebase_20km
-test_world_shape
-test_terrain_determinism
-test_terrain_splat_skin
-probe_terrain_planet
-probe_terrain_backend
-test_julia_bridge
-test_julia_parity
-test_julia_terrain
-test_julia_prop_batch
-test_julia_presolve
-test_julia_orchestrator_live
-test_multi_iso_vertex
-test_chunk_command
-probe_terrain_climate
-probe_ground_law_audit
-probe_ground_sample
-probe_road_table
-test_ground_provider
-probe_clipmap
-probe_deep_garden
-probe_instance_props
-probe_sundered_sea
-test_instance_contract
-test_loot_rules
-test_shard_mesh_identity
-test_adapter_http_transport
-test_shard_bus
-test_redis_shard_bus
-test_edge_transport
-test_shard_mesh_topology
-test_shard_tuning
-test_shard_tuning_admin
-test_content_packs
-test_mesh_command
-test_mesh_player_routing
-test_mesh_signal_consumers
-test_chunk_nearby
-probe_arena_instance
-probe_arena_trigger
-probe_lobby_service
-probe_arena_bridge
-probe_bout_flow
-probe_bout_host
-probe_trial_bout
-probe_recent_players
-probe_social_presence
-probe_dungeon_front_door
-probe_scene_swap
-probe_glider
-probe_thermals
-probe_royale_storm
-probe_world_lattice
-probe_world_state
-probe_harvest
-probe_crafting
-probe_crafting_ui
-probe_placeable_stations
-probe_underworld
-probe_conjured_ground
-probe_prop_layer
-probe_prop_port_laws
-test_prop_ground_agreement
-test_quality_tier
-probe_world_scoping
-probe_round2_ui
-probe_character_panel
-probe_playtest_r12
-probe_climb
-probe_calibration
-globe_driver
-playthrough_driver
-probe_ancient_loop
-frame/math/test_penrose
-frame/math/test_pentagrid
-frame/srv/test_cosmic_rng
-frame/srv/test_weather
-probe_sky_crate
-probe_blacksmith_model
-probe_wolf_model
-probe_slime_model
-probe_bandit_model
-probe_training_dummy_model
-probe_thistle_boar_model
-probe_anim_play
-probe_blacksmith_scene
-probe_world_shape_ground
-test_agent_door_spec
-test_agent_driver
-test_agent_web_hooks
-test_agent_body_lifecycle
-test_agent_roster_panel
-test_globe_look_direction_wiring
-probe_road_table
-probe_fluid_corridor
-probe_river_defs
-"
 
 # ------------------------------------------------------- resolve tests
-# No named tests -> the DEFAULT_SET regression block. Strip its comment
-# lines and blanks (the block is comment-annotated; a raw word-split would
-# turn comment words into phantom test names).
+# No named tests and no --set -> 'smoke'. A bare run must be CHEAP: a default
+# that costs 30 minutes is a default people route around, and a routed-around
+# default is how a suite stops being run at all.
+if [ -z "${tests_named}" ] && [ -z "${want_sets// /}" ]; then
+want_sets="smoke"
+fi
 if [ -z "${tests_named}" ]; then
-tests_named="$(printf '%s\n' "${DEFAULT_SET}" | sed 's/#.*//' | grep -v '^[[:space:]]*$')"
+for want in ${want_sets}; do
+names="$(resolve_set "${want}")" || exit 2
+tests_named="${tests_named} ${names}"
+done
+fi
+# A name may live in several sets (smoke is a view over the areas), so the
+# union of --set flags is deduped, order preserved.
+tests_named="$(printf '%s\n' ${tests_named} | awk 'NF && !seen[$0]++')"
+
+if [ "${groups_n}" -gt 0 ]; then
+n_names=$(printf '%s\n' "${tests_named}" | grep -c .)
+[ "${groups_n}" -gt "${n_names}" ] && groups_n="${n_names}"
+json="["
+g=1
+while [ "${g}" -le "${groups_n}" ]; do
+names="$(printf '%s\n' "${tests_named}" | awk -v g="${g}" -v N="${groups_n}" 'NF { if (((++i) - 1) % N == g - 1) print }')"
+if [ -n "${names}" ]; then
+args="$(printf '%s' "${names}" | tr '\n' ' ' | sed 's/ *$//')"
+json="${json}{\"name\":\"g${g}\",\"tests\":\"${args}\"},"
+fi
+g=$((g + 1))
+done
+json="${json%,}]"
+echo "${json}"
+exit 0
+fi
+
+if [ "${dry_run}" = "1" ]; then
+echo "[runner] ${want_sets:-(named)} resolves to:"
+printf '%s\n' "${tests_named}" | sed 's/^/  /'
+echo "[runner] $(printf '%s\n' "${tests_named}" | grep -c .) names, nothing run (--dry-run)"
+exit 0
+fi
+
+# ------------------------------------------------------------ godot gate
+# Every plan-only mode above (--list-sets, --dry-run, --groups) has exited,
+# so from here a real boot is coming and the engine must exist.
+if ! command -v godot >/dev/null 2>&1; then
+echo "[runner] godot not on PATH. Install it or add it to PATH."
+exit 1
 fi
 
 # ---------------------------------------------------------------- laws

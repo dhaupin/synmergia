@@ -28,6 +28,10 @@ var _player_guilds: Dictionary = {}
 
 ## DictStore key prefix
 const _kv_prefix := "guild:"
+## Row format stamp ("v"). Rows written before guilds persisted their
+## roster carry none: they are creation snapshots (leader only, never
+## erased on disband), so the loader drops them instead of resurrecting.
+const _ROW_VERSION: int = 2
 
 # Guild limits (using GameConfig for centralized configuration)
 const MAX_GUILD_NAME_LENGTH: int = GameConfig.Guild.MAX_NAME_LENGTH
@@ -136,7 +140,14 @@ func create_guild(name: String, tag: String, leader_id: String) -> String:
 		GameLog.warn("GuildService: Invalid guild tag length")
 		return ""
 
-	var guild_id := "guild_%s_%d" % [tag.to_lower(), Time.get_ticks_msec()]
+	# Unix-ms base, not get_ticks_msec(): ticks restart at 0 with every
+	# process, so a guild made soon after a restart could reuse the id of a
+	# stored one and overwrite its row. Bump past any id already live.
+	var id_ms: int = int(Time.get_unix_time_from_system() * 1000.0)
+	var guild_id := "guild_%s_%d" % [tag.to_lower(), id_ms]
+	while _guilds.has(guild_id):
+		id_ms += 1
+		guild_id = "guild_%s_%d" % [tag.to_lower(), id_ms]
 
 	var guild := {
 	"id": guild_id,
@@ -208,6 +219,7 @@ func disband_guild(leader_id: String) -> bool:
 	_pending_applications.erase(guild_id)
 
 	_guilds.erase(guild_id)
+	_persist_guild(guild_id)  # erases the stored row (no longer in _guilds)
 	guild_disbanded.emit(guild_id)
 	GameLog.info("GuildService: Disbanded guild %s" % guild_id)
 
@@ -437,6 +449,7 @@ func _add_member(guild_id: String, player_id: String, rank: GuildRank) -> bool:
 	})
 
 	_player_guilds[player_id] = guild_id
+	_persist_guild(guild_id)
 	player_joined_guild.emit(guild_id, player_id, rank)
 
 	return true
@@ -461,8 +474,14 @@ func remove_member(remover_id: String, target_id: String) -> bool:
 	if target_rank == GuildRank.GUILDMASTER:
 		return false
 
-	guild["members"].erase({"id": target_id})
+	# Rows are {id, rank, joined_at}: erase({"id": ...}) never equals one,
+	# so it removed nothing and the departed member stayed on the roster.
+	var members: Array = guild["members"]
+	for i in range(members.size() - 1, -1, -1):
+		if members[i] is Dictionary and str(members[i].get("id", "")) == target_id:
+			members.remove_at(i)
 	_player_guilds.erase(target_id)
+	_persist_guild(guild_id)
 
 	if remover_id != target_id:
 		player_kicked.emit(guild_id, target_id, remover_id)
@@ -512,6 +531,7 @@ func change_rank(changer_id: String, target_id: String, new_rank: GuildRank) -> 
 	for member in guild["members"]:
 		if member["id"] == target_id:
 			member["rank"] = new_rank
+			_persist_guild(guild_id)
 			rank_changed.emit(guild_id, target_id, old_rank, new_rank)
 			return true
 
@@ -541,6 +561,7 @@ func transfer_leadership(current_leader_id: String, new_leader_id: String) -> bo
 			member["rank"] = GuildRank.OFFICER
 		elif member["id"] == new_leader_id:
 			member["rank"] = GuildRank.GUILDMASTER
+	_persist_guild(guild_id)
 
 	leader_changed.emit(guild_id, current_leader_id, new_leader_id)
 	GameLog.info("GuildService: Leadership transferred from %s to %s" % [current_leader_id, new_leader_id])
@@ -743,6 +764,7 @@ func set_guild_info(leader_id: String, description: String) -> bool:
 		return false
 
 	guild["info"]["description"] = description
+	_persist_guild(guild_id)
 	guild_info_updated.emit(guild_id)
 
 	return true
@@ -762,6 +784,7 @@ func set_guild_notice(leader_id: String, notice: String) -> bool:
 		return false
 
 	guild["notice"] = notice
+	_persist_guild(guild_id)
 	guild_notice_updated.emit(guild_id, notice)
 
 	return true
@@ -781,6 +804,7 @@ func set_guild_motd(leader_id: String, motd: String) -> bool:
 		return false
 
 	guild["motd"] = motd
+	_persist_guild(guild_id)
 	guildMOTD_updated.emit(guild_id, motd)
 
 	return true
@@ -945,29 +969,99 @@ func _load_guilds() -> void:
 	_guilds = {}
 	_player_guilds = {}
 	var keys: Array = store.all_keys()
+	# Guild rows are "guild:<guild_id>" and guild ids carry no colon
+	# ("guild_<tag>_<ms>"). The old filter wanted THREE colon parts, so it
+	# skipped every real guild row (no guild ever survived a restart) and
+	# would have read "guild:invite:<id>" rows as guilds instead.
 	var guild_keys: Array = []
 	for key in keys:
-		if key.begins_with(_kv_prefix) and ":" in key:
-			var parts = key.split(":")
-			if parts.size() >= 3:
-				guild_keys.append(key)
+		var k := str(key)
+		if k.begins_with(_kv_prefix) and not k.begins_with(_kv_prefix + "invite:"):
+			guild_keys.append(k)
 
-	if not guild_keys.is_empty():
-		var results: Dictionary = store.get_many(guild_keys)
-		for key in guild_keys:
-			var parts = key.split(":")
-			if parts.size() >= 3:
-				var guild_id = parts[1] + ":" + parts[2]
-				_guilds[guild_id] = results.get(key, {})
-				# Rebuild player->guild mapping
-				var members = _guilds[guild_id].get("members", [])
-				for member in members:
-					if member is Dictionary and member.has("id"):
-						_player_guilds[member["id"]] = guild_id
+	if guild_keys.is_empty():
+		return
+	var results: Dictionary = store.get_many(guild_keys)
+	# player_id -> [{guild_id, at}] for every roster a player sits in.
+	var seats: Dictionary = {}
+	for key in guild_keys:
+		var data = results.get(key, {})
+		if not (data is Dictionary) or (data as Dictionary).is_empty():
+			continue
+		# Unstamped rows are legacy creation snapshots: the old code wrote
+		# one per create_guild and never updated or erased it, so a store
+		# holds every guild ever made, each with only its leader. Loading
+		# them put a leader in several rosters and left ghost guilds no
+		# one could disband. Drop and erase them.
+		if int(data.get("v", 0)) < _ROW_VERSION:
+			store.erase(key)
+			continue
+		var guild_id: String = key.substr(_kv_prefix.length())
+		_guilds[guild_id] = data
+		# Alliances are runtime-only (never persisted): a stored
+		# alliance_id would point at nothing and block every later
+		# create/join, so a reloaded guild starts unallied.
+		if not _alliances.has(str(data.get("alliance_id", ""))):
+			data["alliance_id"] = ""
+		# JSON stored the rank enum as a float; restore the int.
+		var info = data.get("info", {})
+		var created_at: float = float(info.get("created_at", 0.0)) if info is Dictionary else 0.0
+		for member in data.get("members", []):
+			if member is Dictionary and member.has("id"):
+				member["rank"] = int(member.get("rank", GuildRank.RECRUIT))
+				var pid := str(member["id"])
+				var at: float = float(member.get("joined_at", created_at))
+				if not seats.has(pid):
+					seats[pid] = []
+				seats[pid].append({"guild_id": guild_id, "at": at})
+
+	# A player belongs to one guild. Should stamped rows still disagree,
+	# keep the newest seat (joined_at, else the guild's created_at) and
+	# take the player off the others.
+	var touched: Dictionary = {}
+	for pid in seats.keys():
+		var list: Array = seats[pid]
+		var keep: Dictionary = list[0]
+		for seat in list:
+			if float(seat["at"]) > float(keep["at"]):
+				keep = seat
+		_player_guilds[pid] = keep["guild_id"]
+		for seat in list:
+			if seat["guild_id"] != keep["guild_id"]:
+				_drop_loaded_member(seat["guild_id"], pid)
+				touched[seat["guild_id"]] = true
+	for guild_id in touched.keys():
+		_persist_guild(guild_id)
+
+## Take player_id off a loaded guild's roster (load-time repair). A guild
+## left with no members is removed; one that lost its leader passes the
+## lead to its highest-ranked, longest-standing member.
+func _drop_loaded_member(guild_id: String, player_id: String) -> void:
+	var guild: Dictionary = _guilds.get(guild_id, {})
+	if guild.is_empty():
+		return
+	var members: Array = guild.get("members", [])
+	for i in range(members.size() - 1, -1, -1):
+		if members[i] is Dictionary and str(members[i].get("id", "")) == player_id:
+			members.remove_at(i)
+	if members.is_empty():
+		_guilds.erase(guild_id)
+		return
+	if str(guild.get("leader_id", "")) != player_id:
+		return
+	var heir: Dictionary = members[0]
+	for m in members:
+		var r := int(m.get("rank", GuildRank.RECRUIT))
+		var hr := int(heir.get("rank", GuildRank.RECRUIT))
+		if r < hr or (r == hr and float(m.get("joined_at", 0.0)) < float(heir.get("joined_at", 0.0))):
+			heir = m
+	heir["rank"] = GuildRank.GUILDMASTER
+	guild["leader_id"] = str(heir.get("id", ""))
 
 func _persist_guild(guild_id: String) -> void:
 	var store := DictStore.new()
 	if _guilds.has(guild_id):
+		_guilds[guild_id]["v"] = _ROW_VERSION
 		store.set_kv(_kv_prefix + guild_id, _guilds[guild_id])
 	else:
 		store.erase(_kv_prefix + guild_id)
@@ -992,6 +1086,7 @@ func persist_all() -> void:
 	var store := DictStore.new()
 	var entries: Dictionary = {}
 	for guild_id in _guilds.keys():
+		_guilds[guild_id]["v"] = _ROW_VERSION
 		entries[_kv_prefix + guild_id] = _guilds[guild_id]
 	for player_id in _pending_guild_invites.keys():
 		entries["guild:invite:" + player_id] = _pending_guild_invites[player_id]

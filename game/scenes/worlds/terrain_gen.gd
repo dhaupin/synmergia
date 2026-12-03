@@ -1404,7 +1404,8 @@ static func hydro_water_surface(d: Vector3, world_seed: PackedByteArray) -> floa
 		var h: float = terrain_height_carved(d, world_seed, "_noroad")
 		var window: float = smoothstep(0.0, Hydro.LAKE_CARVE_MAX, h - (table - Hydro.LAKE_BEDDROP))
 		var surface: float = lerpf(table, h, window)
-		out = lerpf(surface, h, dry)  # gate fades it into the ground
+		out = maxf(lerpf(surface, h, dry), h)  # gate fades it into the ground;
+                # never under it: a buried plane is invisible water
 	_water_surface_cache.set_value(d, world_seed, out)  # bounds evict, never clear
 	return out
 
@@ -2228,6 +2229,25 @@ static func terrain_height(dir: Vector3, world_seed: PackedByteArray) -> float:
 	return terrain_height_carved(dir, world_seed, "")
 
 
+## THE ONE MAP PALETTE: height band -> the colour a map paints. It used
+## to live only inside world_map, so the minimap had no way to show real
+## ground and painted a noise field instead. Both maps read this now.
+static func map_color(h: float, sea: float) -> Color:
+	if h < sea - 4.0:
+		return Color(0.07, 0.20, 0.30)  # deep water
+	if h < sea:
+		return Color(0.13, 0.33, 0.44)  # shallow water
+	if h < sea + 1.5:
+		return Color(0.76, 0.70, 0.50)  # shore sand
+	if h < 15.0:
+		return Color(0.30, 0.46, 0.26)  # lowland
+	if h < 28.0:
+		return Color(0.24, 0.36, 0.21)  # highland
+	if h < 38.0:
+		return Color(0.45, 0.43, 0.40)  # mountain
+	return Color(0.88, 0.90, 0.92)  # snow cap
+
+
 ## A river's spec: one carved polyline per spring.
 class RiverSpec:
 	var spring: Vector3
@@ -2559,6 +2579,7 @@ const ROAD_STEP_ANG: float = 0.004        # 80 m segments at the 20 km planet
 const ROAD_ANG: float = 0.010             # the corridor half-width (~200 m)
 const ROAD_CLEAR_ANG: float = 0.030       # the respect belt (~600 m: spawns/aggro keep off)
 const ROAD_BRIDGE_DECK: float = 1.2       # deck sits this far above the local waterline
+const ROAD_WADE_MARGIN: float = 0.5       # road floor never sits closer than this to water
 const ROAD_CUT_MAX: float = 12.0          # max bed cut below the natural terrain
 const ROAD_MAX_STEPS: int = 320
 const ROAD_TURN_SPAN: int = 9             # aim-cone breadth (odd)
@@ -2706,7 +2727,7 @@ static func road_defs(world_seed: PackedByteArray) -> Array:
 ## scans the flat set with no per-query midpoint derivation. The bed/deck
 ## mapping mirrors the inline law exactly (a third takes the MAX of its
 ## two endpoint beds/decks).
-static func _build_road_probe_set(spec: RoadSpec) -> void:
+static func _build_road_probe_set(spec: RoadSpec, world_seed: PackedByteArray) -> void:
 	var path: PackedVector3Array = spec.path
 	var n: int = path.size()
 	if n == 0:
@@ -2724,8 +2745,16 @@ static func _build_road_probe_set(spec: RoadSpec) -> void:
 			if seg_len >= 1e-9:
 				var axis: Vector3 = path[i].cross(p1).normalized()
 				for si in range(1, 3):
-					pts.append(path[i].rotated(axis, seg_len * (float(si) / 3.0)).normalized())
-					bds.append(maxf(spec.beds[i], spec.beds[i + 1]))
+					var mid: Vector3 = path[i].rotated(axis, seg_len * (float(si) / 3.0)).normalized()
+					var mid_bed: float = maxf(spec.beds[i], spec.beds[i + 1])
+					# THE WATERLINE FLOOR, at the membership point: a crossing
+					# sits between two dry nodes as often as on one, and the
+					# walk surface is read HERE.
+					var mid_surf: float = hydro_water_surface(mid, world_seed)
+					if mid_surf > -1.0e8:
+						mid_bed = maxf(mid_bed, mid_surf + ROAD_WADE_MARGIN)
+					pts.append(mid)
+					bds.append(mid_bed)
 					dks.append(maxf(spec.bridges[i], spec.bridges[i + 1]))
 	spec.probe_pts = pts
 	spec.probe_bed = bds
@@ -2916,10 +2945,18 @@ static func _road_build_one(world_seed: PackedByteArray, def: Dictionary) -> Roa
 						beds[i + 1] += fix
 		if worst == 0.0:
 			break
+	# THE WATERLINE FLOOR (final): whatever the grade clamp did, a node over
+	# water never ends below that waterline. The clamp is what pushes a
+	# crossing under the water (a high neighbour yields the low side), and it
+	# runs AFTER the deck law, so the floor has to come last.
+	for i in range(n):
+		var surf_i: float = hydro_water_surface(path[i], world_seed)
+		if surf_i > -1.0e8:
+			beds[i] = maxf(beds[i], surf_i + ROAD_WADE_MARGIN)
 	spec.beds = beds
 	spec.bridges = deck_pins
 	spec.path = path
-	_build_road_probe_set(spec)
+	_build_road_probe_set(spec, world_seed)
 	return spec
 
 
@@ -3029,7 +3066,17 @@ static func road_height_override(d: Vector3, world_seed: PackedByteArray, h: flo
 	var ang_isl: float = d.angle_to(ISLAND_CENTER)
 	if ang_isl > ISLAND_ANGULAR_REACH and ang_isl < ISLAND_MOAT_OUTER:
 		return h
-	return lerpf(h, st.z, st.x)
+	var out_h: float = lerpf(h, st.z, st.x)
+	# THE WADE LAW: the cartway surface is never under the waterline, ANYWHERE
+	# in the corridor -- not just at the nodes. The bed is a blend between
+	# probe points, so a road that ramps across a lakeshore dips below the
+	# plane between two dry nodes and the sheet draws over it (the draw gate
+	# only needs 0.35 m). The floor belongs here, where the surface is
+	# produced, because a per-node floor cannot see the gap it leaves.
+	var surf: float = hydro_water_surface(d, world_seed)
+	if surf > -1.0e8:
+		out_h = maxf(out_h, surf + ROAD_WADE_MARGIN)
+	return out_h
 
 
 ## THE ROAD RESPECT (the enemy law): 1 far from the road, 0 on it,

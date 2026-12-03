@@ -3,6 +3,7 @@
 extends Control
 
 const UIStyles = preload("res://ui/components/ui_styles.gd")
+const Spherical = preload("res://core/frame/math/spherical.gd")
 # NOTE: WaypointService is an autoload; reference it directly.
 
 
@@ -11,6 +12,10 @@ const INDICATOR_COUNT: int = 9  # Number of indicator slots
 const INDICATOR_SPACING: float = 15.0  # Degrees per slot
 const MAX_WAYPOINT_DISTANCE: float = 1000.0  # Max distance to show waypoints
 const WAYPOINT_MIN_DISTANCE: float = 20.0  # Min distance to show (don't show right at player)
+
+# Heading tape window: bearings further than this from dead-ahead are hidden.
+const TAPE_HALF_WINDOW_DEG: float = 64.0
+const TAPE_EDGE_MARGIN: float = 40.0
 
 # Waypoint indicator colors (matching minimap)
 const WAYPOINT_COLORS: Array[Color] = [
@@ -29,15 +34,25 @@ var _indicators: Array[Control] = []
 var _player_rotation: float = 0.0
 var _player_position: Vector3 = Vector3.ZERO
 var _is_visible: bool = false
+## Bearing of each direction label on the tape (N, NE, E, ... in 45 deg steps).
+var _direction_bearings: Array[float] = []
 
 # UI Elements
 @onready var center_marker: Control = get_node_or_null("CenterMarker")
-@onready var direction_labels: HBoxContainer = get_node_or_null("DirectionLabels")
+@onready var direction_labels: Control = get_node_or_null("DirectionLabels")
 @onready var waypoint_container: Control = get_node_or_null("WaypointContainer")
 
 func _ready() -> void:
 	_setup_ui()
-	visible = false
+	# THE TAPE IS A HEADING INSTRUMENT, NOT A WAYPOINT ACCESSORY. It used
+	# to appear only while a waypoint was active (show_compass from
+	# waypoint_activated), so plain walking had no heading indicator at
+	# all. It is always on now; the waypoint PIN is the optional part.
+	visible = true
+	_is_visible = true
+	# A full-width strip must never eat a world drag: nothing here is
+	# interactive.
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	# Connect to WaypointService
 	if WaypointService:
@@ -46,28 +61,39 @@ func _ready() -> void:
 
 func _setup_ui() -> void:
 	# Create center marker (player's current direction)
-	center_marker = Control.new()
+	# A Panel, not a bare Control: only a Panel draws a "panel" stylebox, so
+	# the dead-ahead tick never appeared at all before.
+	center_marker = Panel.new()
 	center_marker.name = "CenterMarker"
 	center_marker.add_theme_stylebox_override("panel",
 		UIStyles.create_solid_style(Color(1, 1, 1, 0.9), "sm"))
 	center_marker.custom_minimum_size = Vector2(4, 20)
+	center_marker.size = Vector2(4, 20)
 	center_marker.set_anchors_preset(Control.PRESET_CENTER)
+	center_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center_marker)
 
-	# Create direction labels (N, NE, E, SE, S, SW, W, NW)
-	direction_labels = HBoxContainer.new()
+	# Dashboard, not a row of text: the labels are placed by BEARING every
+	# frame (a real heading tape), so they live in a plain Control. The old
+	# HBoxContainer could only be "turned" by rotating the whole row, which
+	# spun the letters instead of scrolling the tape.
+	direction_labels = Control.new()
 	direction_labels.name = "DirectionLabels"
 	direction_labels.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	direction_labels.offset_bottom = 20
-	direction_labels.alignment = BoxContainer.ALIGNMENT_CENTER
+	direction_labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var directions := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+	_direction_bearings.clear()
 	for i in range(8):
 		var label := Label.new()
 		label.text = directions[i]
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.custom_minimum_size.x = 60
+		label.custom_minimum_size = Vector2(44, 20)
+		label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+		label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 		direction_labels.add_child(label)
+		_direction_bearings.append(float(i) * 45.0)
 
 	add_child(direction_labels)
 
@@ -75,12 +101,14 @@ func _setup_ui() -> void:
 	waypoint_container = Control.new()
 	waypoint_container.name = "WaypointContainer"
 	waypoint_container.set_anchors_preset(Control.PRESET_CENTER)
+	waypoint_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(waypoint_container)
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	if not visible or not _is_visible:
 		return
 
+	_update_tape()
 	_update_compass()
 
 func _update_compass() -> void:
@@ -110,15 +138,19 @@ func _update_compass() -> void:
 		_clear_waypoint_indicators()
 		return
 
-	# Get horizontal direction
-	to_waypoint.y = 0
-	to_waypoint = to_waypoint.normalized()
+	# Bearings in the LOCAL east/north frame -- the same law the minimap
+	# arrow uses (Spherical.tangent_east_north). Flattening y and comparing
+	# against a Vector3.UP-rotated forward is a plane-only answer: on a
+	# globe world +Z is not north, so the pin drifted with latitude.
+	var basis: Array[Vector3] = Spherical.tangent_east_north(_local_up())
+	var east: Vector3 = basis[0]
+	var north: Vector3 = basis[1]
+	var look := Vector3(sin(_player_rotation), 0.0, cos(_player_rotation))
+	var forward_bearing: float = atan2(look.dot(east), look.dot(north))
+	var waypoint_bearing: float = atan2(to_waypoint.dot(east), to_waypoint.dot(north))
 
-	# Get player's forward direction
-	var player_forward := Vector3(0, 0, -1).rotated(Vector3.UP, _player_rotation)
-
-	# Calculate angle between player forward and waypoint direction
-	var angle := rad_to_deg(player_forward.signed_angle_to(to_waypoint, Vector3.UP))
+	# Angle between the player's facing and the waypoint, signed.
+	var angle := rad_to_deg(wrapf(waypoint_bearing - forward_bearing, -PI, PI))
 
 	# Show indicator at angle position
 	_show_waypoint_indicator(angle, distance, active_wp)
@@ -201,15 +233,53 @@ func set_player_position(position: Vector3) -> void:
 
 func set_player_rotation(rotation: float) -> void:
 	_player_rotation = rotation
-	# Rotate direction labels
-	if direction_labels:
-		direction_labels.rotation = -rotation
+	# The tape is placed by bearing in _update_tape(); rotating the whole
+	# label row here (the old behaviour) spun the letters on the spot.
+
+## The player's facing as a bearing in the local east/north frame
+## (0 = north, positive = east). THE SAME law the minimap arrow uses, so
+## the top tape and the disk arrow can never disagree.
+func _facing_bearing() -> float:
+	var basis: Array[Vector3] = Spherical.tangent_east_north(_local_up())
+	var look := Vector3(sin(_player_rotation), 0.0, cos(_player_rotation))
+	if absf(look.x) + absf(look.z) < 0.000001:
+		return 0.0
+	return atan2(look.dot(basis[0]), look.dot(basis[1]))
+
+## The surface up under the player: the radial of their own position. (The
+## minimap prefers body.planet_up(); on a sphere both are the same radial.)
+func _local_up() -> Vector3:
+	if _player_position.length_squared() > 0.000001:
+		return _player_position.normalized()
+	return Vector3.UP
+
+## Scroll the direction labels by bearing: dead ahead is the centre tick,
+## and a label outside the window is hidden instead of piling up at the edge.
+func _update_tape() -> void:
+	if direction_labels == null:
+		return
+	var half_w: float = direction_labels.size.x * 0.5
+	if half_w <= 1.0:
+		return
+	var usable: float = maxf(half_w - TAPE_EDGE_MARGIN, 1.0)
+	var facing_deg: float = rad_to_deg(_facing_bearing())
+	var kids := direction_labels.get_children()
+	for i in range(mini(kids.size(), _direction_bearings.size())):
+		var label: Label = kids[i]
+		var rel: float = wrapf(_direction_bearings[i] - facing_deg, -180.0, 180.0)
+		if absf(rel) > TAPE_HALF_WINDOW_DEG:
+			label.visible = false
+			continue
+		label.visible = true
+		var w: float = label.get_combined_minimum_size().x
+		label.position = Vector2(half_w + (rel / TAPE_HALF_WINDOW_DEG) * usable - w * 0.5, 0.0)
 
 func _on_waypoint_activated(player_id: String, waypoint_id: String) -> void:
 	if PlayerManager and str(PlayerManager.get_local_player_id()) == player_id:
 		show_compass()
 
-func _on_waypoint_deactivated(player_id: String, waypoint_id: String) -> void:
+func _on_waypoint_deactivated(player_id: String, _waypoint_id: String) -> void:
 	if PlayerManager and str(PlayerManager.get_local_player_id()) == player_id:
+		# Clearing the pin is the whole deactivation: the heading tape
+		# stays up (hide_compass() is the caller's explicit choice).
 		_clear_waypoint_indicators()
-		hide_compass()

@@ -25,6 +25,7 @@
 // QoS law (WAF-off fallback): same per-IP limiter as the wasm
 // Function (../rate-limiter.js) — sized for solo play; fail-open.
 import { RateLimiter, rateGate } from "../rate-limiter.js";
+import { revalidationPrecondition, r2GetOptions, isNotModified } from "../r2-revalidate.js";
 const ONE_DAY = 86400;
 const PCK_LIMIT = new RateLimiter({ maxRequests: 60, windowMs: 60000 });
 
@@ -48,35 +49,39 @@ export const onRequest = async (ctx) => {
 
 	if (bucket) {
 		const range = parseRange(ctx.request.headers.get("range"));
-		const object = range
-			? await bucket.get("game.pck", { range })
-			: await bucket.get("game.pck");
+		// A revalidation whose ETag still matches gets metadata only (no body).
+		const object = await bucket.get("game.pck", r2GetOptions(range, await revalidationPrecondition(bucket, "game.pck", ctx.request)));
 
 		if (object) {
 			const headers = new Headers();
 			headers.set("Content-Type", "application/octet-stream");
 			headers.set("ETag", object.httpEtag);
+			const bare = new URL(ctx.request.url);
+			bare.search = "";
+			const isContentAddressed = bare.pathname === "/game/game.pck" && new URL(ctx.request.url).searchParams.has("v");
+			const cacheControl = isContentAddressed
+				? "public, max-age=" + ONE_DAY * 365 + ", immutable"
+				: "public, max-age=" + ONE_DAY;
+			// Unchanged since the browser's copy: 304 (../r2-revalidate.js),
+			// checked before the Range branch -- a met precondition has no
+			// body, so a ranged revalidation must not become an empty 206.
+			if (isNotModified(object)) {
+				headers.set("Cache-Control", cacheControl);
+				return new Response(null, { status: 304, headers });
+			}
 			if (range && object.range && typeof object.range.offset === "number") {
 				headers.set(
 					"Content-Range",
 					"bytes " + object.range.offset + "-" + (object.range.offset + object.range.length - 1) + "/" + object.size
 				);
 				headers.set("Accept-Ranges", "bytes");
-				const out = new Response(object.body, { headers });
-				out.status = 206;
-				return out;
+				// Status in the init: Response.status is a read-only getter
+				// (assigning it throws in strict mode -> a 500 per Range).
+				return new Response(object.body, { status: 206, headers });
 			}
 			// Content-addressed by the ?v= hash, so the URL is the cache
 			// key — an immutable entry per release, per _headers semantics.
-			const bare = new URL(ctx.request.url);
-			bare.search = "";
-			const isContentAddressed = bare.pathname === "/game/game.pck" && new URL(ctx.request.url).searchParams.has("v");
-			headers.set(
-				"Cache-Control",
-				isContentAddressed
-					? "public, max-age=" + ONE_DAY * 365 + ", immutable"
-					: "public, max-age=" + ONE_DAY
-			);
+			headers.set("Cache-Control", cacheControl);
 			return new Response(object.body, { headers });
 		}
 	}

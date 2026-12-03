@@ -67,7 +67,7 @@ func _setup_panel() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.custom_minimum_size = Vector2(450, 400)
 	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background,
-		UIStyles.COLORS.accent_warning,
+		UIStyles.COLORS.error,
 		3,
 		"lg",
 		"lg"))

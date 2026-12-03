@@ -18,6 +18,135 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-02l -- the full sweep fans out over 4 runners; PRs stay one job
+
+  - **`godot_test_runner.sh --groups N`** prints a JSON matrix plan: the
+    resolved selection, round-robin into N groups (269 -> 68/67/67/67). Plan
+    modes (`--list-sets`, `--dry-run`, `--groups`) now exit BEFORE the godot
+    presence check, so a plan job needs no engine.
+  - **`godot-ci.yml` is plan + matrix**: a `plan` job runs the selector and
+    `--groups 4`, a `test` matrix job runs one group per runner. Only an
+    `all` selection fans out -- `smoke` + one area stays one job, because
+    setup (checkout + Godot download + warm import) is ~90 s per job and
+    splitting a 2-minute run loses.
+  - **`workflow_dispatch`** with `sets`/`groups` inputs: a full or partial run
+    on demand without a push.
+  - Repo has no rulesets/required checks, so renaming the job from
+    `default-set` to `plan` + `godot (gN)` breaks no merge gate.
+  - Simulated both event shapes locally (the plan script, run with
+    GITHUB_OUTPUT): manual `smoke frame` -> 2 groups of 12; PR -> valid JSON.
+
+## 2026-12-02k -- the wider UI, and the report dialog a palette typo had emptied (branch `fix/ui-surface-a11y`)
+
+  - **The sweep covered 26 panels; the UI has 46 surfaces.** `test_panel_a11y` now also instantiates the social, menu, respawn, community, admin and targeting surfaces (20 more, 87 controls) -- and the same two shapes were there again: the character sheet's 12 stat steppers announced `-`/`+`, and the admin shell's close button had no name at all (`@Button@195`). All named; the gate's floor went 100 -> 220 and it now also asserts every listed surface builds at least one actionable control (`target_frame`/`follow_manager` are `CONTROL_FREE` on purpose, with a leg that fires if either grows a control).
+  - **A screen whose controls live in a `.tscn` must be instantiated as a SCENE.** `script.new()` on login/lobby/main menu/character select/the cards builds an empty shell, so a naming sweep can pass while naming nothing. Those eight are loaded from their `.tscn`.
+  - **`report_dialog` had never built.** It passed `UIStyles.COLORS.accent_warning` -- a key the palette never had (confirmed with `git log -S`: no commit ever added it). A missing key on a const Dictionary is a silent throw, so `_setup_panel()` died on its first call: no type picker, no description, no Submit. The player's report-a-harassment dialog was a header and nothing else. Border is now `UIStyles.COLORS.error` (the warning red), and it builds 4 controls.
+  - **GATE**: three new legs pin the class of bug -- the report dialog builds its form (>= 4 controls, one announcing "Submit Report"); every `UIStyles.COLORS.<key>` reference resolves (static scan, 506 files / 538 references, `.has()`/`.get()` read as methods, self-tested against a bogus key); every listed surface builds an actionable control. Non-vacuity proven by mutation: restoring `accent_warning` fails 3 legs (naming the file and key), deleting one stepper name fails with 6 offenders, dropping `target_frame` from `CONTROL_FREE` fails the empty-surface leg.
+  - **Also fixed a duplicated `2026-12-02h` section** that the #179 merge left in this file (the re-anchored copy and the original both landed).
+  - **The gate's own CONTROL_FREE leg fired on rebase, and it was right.** `follow_manager.gd` was listed as a control-free state manager, but `bfbefdf` ("the follow strip builds its rows instead of raising") landed on staging after this branch was cut and the strip now builds a real "Stop Following" button. Naming was already fine (a real text label); the classification was stale. It is surveyed now, and the leg stays as the tripwire for the next surface that grows a control.
+  - LAW recorded in `labs/prd-ui.md` 3f.2. PR opened from `fix/ui-surface-a11y`.
+
+## 2026-12-02k -- the suite is sets now, and a bare run is 23 s
+
+  - **The default set was one 269-name block costing ~13 min locally / ~30 on
+    CI, for a one-line change.** Measured first: 2413 s of per-test CPU, 777 s
+    wall at 4 jobs, and the serial phase alone 221 s. 71 probes were 32% of it.
+  - **Sets are DATA** (`scripts/testsets.conf`): smoke (8), world (82),
+    world-slow (4), instances (16), combat (25), ui (48), agent (4), data (32),
+    net (28), economy (13), frame (16), all. `--set NAME` is repeatable and
+    deduped; `@other` includes; unknown set exits 2 naming the alternatives.
+  - **Bare invocation is `smoke`, measured 23 s (8/8).** A default that costs
+    30 min is a default people route around -- and a routed-around default is
+    how a suite stops being run.
+  - **`scripts/test_select.sh` maps a diff to sets** (smoke always), and
+    `godot-ci.yml` uses it: PRs run smoke + the touched area, pushes to
+    `staging` run `all`, and an uncomputable diff falls back to `all`. An
+    unclassified `game/**` path also selects `all` on purpose.
+  - **The continent probes moved to `world-slow`** (probe_globe_world 103 s,
+    probe_stream_flow_100m 49 s, the two 20 km chunks) -- that is most of the
+    221 s serial phase, and it does not belong in a PR gate.
+  - **The fleet packs were STALE and the regen proves it**: checked-in packs
+    carried 229 tests, the suite has 269. `gen_fleet_packs.mjs` now derives
+    from testsets.conf (not the runner's block); `npx packstruct@1 lint
+    packs/ --deep` green (9 packs).
+  - Verified: smoke 8/8 (23 s), frame 16/16 (29 s), ui 48/48 (98 s),
+    `--set all` resolves 269, unknown set exits 2, selector picks
+    `smoke ui` / `smoke world` / `smoke all` on representative diffs.
+  - **Lesson:** the first membership check I wrote compared a JSON key that
+    does not exist and reported "0 drift" -- a vacuous green. Re-read the
+    artifact (`main.mjs`'s `tests: []`) and the real drift (40 tests) appeared.
+  - Follow-up: `probe_planet_control_100m` moved to `world-slow`. It is
+    VERIFIED to fail at `JOBS>=2` (it measures a 100 m walk against a frame
+    budget), so leaving it in `world` forced a serial phase into every terrain
+    PR. Measured 8 s solo, ~100 s inside the full serial phase.
+  - Also fixed in that pass: `probe_road_table` was listed twice in `[world]`,
+    and `gen_fleet_packs.mjs` now SORTS its input so a test moving between
+    sets no longer reorders six packs. Membership re-verified equal to HEAD.
+
+## 2026-12-02j -- a freed body is not a target (issue #209)
+
+  - **The symptom was 2 SCRIPT ERRORs per `test_globe_input_parity` run, inside a suite that exits 0.** `TargetingManager` kept an id after its body was freed without a despawn event, so `get_entity_by_id` handed the freed instance back and `A11yService._append_targetables` ran `node == player` / `node is Node3D` / `node.entity_type` on it. In 4.7.2 an `is` test on a freed instance RAISES instead of answering false, so every listing pass re-raised.
+  - **THREE MEASURED FACTS, one of which changes the fix.** (1) `node == null` is TRUE for a freed instance -- a null test cannot tell "bodyless" from "dead", so the guard is `typeof(node) == TYPE_OBJECT and not is_instance_valid(node)`; a loot drop (TYPE_NIL) stays a target. (2) `is_instance_valid()` never raises; `is` and property reads do. (3) Two `weakref()` calls on one node are two DIFFERENT objects -- the first cut of the `tree_exited` watch created a fresh weakref in the handler, never matched the stored entry, and the eager drop silently did nothing until the debug probe caught it.
+  - **The store drops the id**: `queue_free` drops it eagerly (one-shot `tree_exited` watch, re-armed on a reparent via `is_queued_for_deletion()`), any other free drops it on the next read (`_prune_stale()` in the two listing paths, a single-entry test in `get_targetable`, and `get_entity_by_id` answering null). The reader keeps its own guard as the second layer.
+  - **GATE**: `test_a11y_target_despawn` (new, DEFAULT_SET, 13 legs) -- eager drop, radius listing, per-path read guards, a bodyless loot entry kept AND offered, and a stale entry planted through a stub store that must not abort the listing. Non-vacuous: running it against the pre-fix store fails 4 legs (with the engine error reappearing), dropping the reader guard fails 2, and removing `_prune_stale()` from the radius listing fails 1.
+  - RECEIPT: the issue's repro (`test_globe_input_parity | grep -c "SCRIPT ERROR"`) is **0** after, 1-2 before on this tip (the issue measured 6 on its own branch); the test still reports 17 passed. The full `DEFAULT_SET` was green before the four-PR merge landed (228 passed); the rebased branch re-ran the touched suites green locally and the full set in CI.
+  - LAW recorded in `labs/prd-accessibility.md` 6a. Closes #209.
+
+
+## 2026-12-02j -- the map PR, and a test that pinned the law the PR changed
+
+  - **#208 rebased, merged.** Only `godot_test_runner.sh` had drifted; the
+    rebase resolved it and the terrain subset stayed green (6/6).
+  - **#210's `default-set` was RED and it was not a flake.** `playthrough_driver`
+    failed on "the compass closed when the waypoint deactivated" -- because
+    #210 makes the heading tape ALWAYS visible (`test_compass_always_on` is its
+    new law). The playthrough stage encoded the old contract. Reproduce the
+    control first: the same test passes 113/0 on staging, so the PR is the
+    cause, not the environment. Restated the assertion as both halves of the
+    new law (tape stays up, pin clears) and `await`ed a frame because
+    `_clear_waypoint_indicators` uses `queue_free()`.
+  - **#211 fixes the error that was hiding in #210's log.** "Left operand of
+    `is` is a previously freed instance" at `a11y_service.gd:481` -- a freed
+    body raises in 4.7.2 instead of answering false, so a listing pass
+    re-raised every frame. The fix tests `typeof(node) == TYPE_OBJECT and not
+    is_instance_valid(node)`; a plain `node == null` is TRUE for a freed
+    instance and would have skipped live nodes too.
+  - **#212 pins `eyestruct@^1.4.0`** (confirmed on npm, latest) and shells to
+    it with `execFile`, a 120s timeout and a graceful `{ok:false}` when the
+    binary is absent -- no shell, so no injection surface. `upload-artifact@v7`
+    matches the three other uses in this repo.
+  - Staging `e943dd29`: Godot Tests / Web PCK / Tres gate all green.
+  - **Lesson:** a red CI check on an old-base PR may be the PR's *intent*
+    colliding with an older test, not a bug. Diff the failing assertion against
+    the PR's own new tests before "fixing" the code.
+
+
+## 2026-12-02i -- four contributor PRs, no CI on any of them, merged in dependency order
+
+  - **A fork PR gets NO workflow run.** #203/#205/#206/#207 showed zero checks:
+    GitHub holds `pull_request` runs for first-time/fork contributors until a
+    maintainer approves them, so "no red checks" meant "nothing ran". Every
+    claim below is a local run, not CI. Approve the run, or verify locally.
+  - **Dependency order was not optional.** #207's DEFAULT_SET names
+    `test_combat_log_incremental`, whose file only #206 adds: #207 alone exits
+    1 with "1 unresolvable names" while reporting 254 passed. Merged #206
+    first. Check that every DEFAULT_SET name resolves to a file on the branch.
+  - **Two branches that each "add" a function produce a duplicate definition.**
+    #204 and #205 both added `_control_verbs()`; the merge kept both and the
+    file died with `ERR_PARSE_ERROR` (43) -- which the runner reports as a
+    generic "Compilation failed" cascade, so `--check-only --script <file>` is
+    the fast way to name the real error. Resolution: keep #204's explicit
+    Slider/SpinBox form (Range is its superset) and keep #205's
+    `_control_entry()` extraction WITH #204's `verbs` key, or #204's
+    "every handle declares its verbs" test regresses.
+  - Security pass on all four diffs before merging: no new dependencies, no
+    workflow edits, no secrets, no exec/network outside local test fixtures.
+    The gate.ts change (UTF-8 bytes vs UTF-16 code units) is a correctness
+    fix, not a weakening; the gate still fails closed.
+  - Combined tree: parse check clean, **261 passed, 0 failed, 0 unresolvable**
+    (777s, 4 jobs).
+
+
 ## 2026-12-02h -- the panel layer: 37 controls that announced a glyph, and a gate whose NAME lied
 
   - **The close button was never named.** The 3f leg "the header close button is the accessible one" asserted a tooltip and a 36x36 box, never `accessibility_name` -- so 20 live panels shipped an X that a reader heard as "X, button". `create_close_button()` now names it "Close <panel title>" (falling back to "Close"), and `set_title()` refreshes it so a late title cannot leave the name stale.
@@ -28,6 +157,22 @@ recent sessions stay here. Git history remains the durable record.
     repo is #177's), while push-triggered runs on `staging` still succeed. The
     full DEFAULT_SET was run locally instead: **226 passed, 0 failed** (675s).
     Worth a look at the Actions tab before trusting a green PR.
+## 2026-12-02h -- gamestruct v1.5 adoption: the surface as rows, and what waits for a tag (branch `feat/gamestruct-v1.5-adopt`, #175)
+
+  - CONTEXT: #175 asked for four steps from gamestruct's `labs/synmergia-review.md`: (1) rows for the whole surface, (2) `buildSurface` + `GODOT_KINDS`, (3) `gamestruct mcp`, (4) `gamestruct audit` as a CI gate. It also listed three fixes.
+  - **THE PIN DOES NOT CARRY STEPS 2-4.** `2816773` is the `v1.5.1` tag. Its CLI has only check, doctor, tui and version, and its SPEC stops at N27. `lib/surface.mjs`, `lib/presets/godot.mjs`, `mcp`, `audit` and N30-N33 landed on gamestruct's staging AFTER the tag (`ce87476`, `fbeecea`), while its package.json still read 1.5.1. Steps 2-4 wait for a tag that carries them (v1.6.0, #176). Do not re-pin to an untagged commit to get them.
+  - **TWO OF THE THREE FIXES WERE ALREADY ON STAGING.** The review was written against `f2470df`. `docs/access/gamestruct.md` already said 1.5.1 (`481d0f1`), and `summary.live` was already `count_live()` (#140), covered by `test_a11y_live_regions`. Only the `verify_lane.mjs` "SPEC v1.1 additions" comment was still stale. Check the reviewed sha against `staging` before fixing a finding.
+  - **STEP 1 LANDED: `A11yService.surface_rows()` and `observe().rows`.** It is a second walk over the same tree. `snapshot()` stays the tab order. Every row carries an explicit `role`, because the fold's role table maps `panelcontainer` to group: an annotated action-bar slot would fold as a group and drop out of `render().focusOrder`. `#row:N` / `#item:` sub-items name their container in `parent`, because the fold's path rule would otherwise parent them to the list's parent. Display bars are named only by `accessibility_name`; a node name is not speech (N30/N32).
+  - **NOISE RULES** (each tested in `test_a11y_surface_rows`): static text is skipped only when an actionable or live ancestor's name already says it: the same words, or a run of whole words of 3+ characters with a letter. Round 2 of review caught the first version's plain substring match hiding keybinds (`E` under "Cast Fireball") and counts (`2` under "Potion x12"). Static names are capped at 240 characters: a single-line label keeps its head, a RichTextLabel or multi-line text keeps its tail (round 4 caught the chat history row still reading "Chat loaded" after 100 messages). Curly quotes, en/em dashes, the ellipsis and U+00A0 split words and are not letters. Rows under `@` auto-named nodes are KEPT with `meta.unstableHandle: true`. The first version dropped them, and with them 455 of 684 runtime-created nodes in game/ui, including the whole DialogUI body. Runtime UI lives under unnamed containers, so a path rule is not a noise rule.
+  - **KNOWN GAPS** (annotate before adopting the step-4 audit gate; also listed in docs/access/gamestruct.md). Unannotated OptionButtons are named by their selected item, which duplicates that item's row (N30): lobby_ui.gd:129/:212, waypoint_ui.gd:135/:140/:183/:189, skill_academy_ui.gd:307, settings_panel.gd:254. They are left unannotated because another branch is sweeping game/ui; the row `value` is now the selected text. Unannotated ItemLists are named by their node name (this predates the rows): party_ui.gd:87/:96, trade_ui.gd:231/:296, voting_ui.gd:111, title_ui.gd:170, character_panel.gd:1207/:1242, character_transfer_ui.gd:90, admin_dashboard.gd:190 (the last three are unnamed, so `@ItemList@NN`). Every UIPanel's CloseButton (ui_panel.gd:125/:141, via create_close_button at :315) is named by its text "X": N30 fails it as a glyph and as a duplicate across panels, so the step-4 gate would fail on every panel. The chat channel selector (`chat_ui.gd:345/:347`) and the combat-log filter buttons (`combat_log.gd:157/:158`) both say "Guild" and "Trade", so with both widgets on screen N30 fails each pair as a duplicate name; annotate the filter buttons (e.g. "Show guild messages"). Handles under `@` paths are just as unstable in `actions` (the chat tabs `@Button@NN`), but carry no mark there. An annotated ProgressBar is a static progressbar row in `rows` but a set_value actionable in actions/snapshot/door. An unannotated SpinBox is in neither (its LineEdit is internal; lobby_ui, shop_ui). `observe()` walks the tree three times (snapshot, `count_live`, `surface_rows`); they were not merged, because merging them would change what `summary.live` counts.
+  - **PERF** (scratch bench, a HUD with ChatUI holding 100 messages, ActionBar, TargetFrame, Minimap, MainMenuBar, BuffBar, PartyFrames, CombatLog, QuickAccessBar and Compass all shown; 119 rows; 200 iterations, 3 runs): `surface_rows()` went from 6.2-6.7 ms to 3.9-4.1 ms (`snapshot()` is 2.3-2.4 ms). Spoken text is tokenized only under a voiced ancestor and after the cap, and static rows leave off `description: ""`, `disabled` and `focused` (optional in N32; the fold never reads `focused`). `observe()` JSON went from 39.7 KB to 37.1 KB (12.2 KB without rows). The rest of the growth is actionable and item rows, which keep every field.
+  - VERIFIED: the rows fold with gamestruct staging's `buildSurface` + `GODOT_KINDS` (out of repo). The action-bar slot, list items and world rows are in `focusOrder`, items nest under their list, and `human.audit` is clean. `test_agent_body_door_spec` now checks that the world rows are scoped to the principal (13 world rows for each seat).
+## 2026-12-02g -- #91 unblocked: prestruct 1.6.0 ships per-route noindex (branch `fix/prestruct-route-noindex`)
+
+  - prestruct 1.6.0 (npm, 2026-12-02) lands prestruct#134: `engine/scripts/prerender.js` folds `route.noindex` into `injectMeta` (replaces a `name="robots" content="..."` meta, adds `noindex, nofollow, noarchive, nosnippet, noimageindex`), and `indexableRoutes()` filters noindexed routes out of both `generateSitemap` and `generateLlms`. The cache signature includes `noindex`, so flipping it invalidates cached HTML.
+  - Bumped `prestruct` `^1.5.1` -> `^1.6.0` (bun.lock: version + integrity only; peers/bin unchanged). Removed `scripts/postbuild-noindex.mjs` and the `runHooks`/`hooks.postBuild` wiring; `/admin` keeps `noindex: true` as the only switch. Comments in `ssr.config.js` and the `DEPLOY_WEB.md` access-gates section updated. `scripts/prestruct-build.mjs` now asserts after the build that every `noindex: true` route has the meta and is absent from the sitemap (the shim used to be the only guard).
+  - OTHER 1.6.0 OUTPUT CHANGES (not noindex, ride along with the bump): `inject-brand` now links the JSON-LD graph on every page -- Organization gains `@id` + `founder`, WebSite gains `@id` + `publisher`, and a new `Person` node (`name: dhaupin`, from `author` in `ssr.config.js`) appears; `404.html` wraps in `<main>` not `<div>`; the audit is stricter (missing `lang`/viewport, duplicate title/canonical, unresolvable sitemap `<loc>` now fail) and adds a warning that the `/admin` robots meta omits `max-image-preview:large` (5 -> 6 warnings, 0 failures).
+  - VERIFIED (`npm run build`): `dist/admin/index.html` carries exactly one robots noindex meta; `dist/sitemap.xml` has 11 `<loc>`, no `/admin`; `/`, `/play` and every other public route carry no noindex; audit 0 failures. The new guard was tested both ways: removing the meta or planting an `/admin` `<loc>` fails it by name, and building this config against prestruct 1.5.1 (whose own audit reports clean) fails it with both messages.
 
 ## 2026-12-02a -- the world renders with culling on, and the eyes are a rig now (branch `docs/eyes-rig`)
 
@@ -46,11 +191,6 @@ recent sessions stay here. Git history remains the durable record.
   - **The listening state was a silent repaint.** `Press key...` + a gold colour is invisible to AT. It now announces the mode, the result (with a conflict count when `_keybind_conflicts` is non-empty) and the cancel -- and the cancel line repeats the surviving key, because "cancelled" alone leaves the user unsure of the state.
   - **GATE**: `test_settings_keybind_a11y` (new, in DEFAULT_SET) drives the LIVE panel: 22 rows named and described, listening state announced, Escape restores the name and announces, a rebind to F renames and announces. Non-vacuous -- deleting the name call and the mode announce fails 5 legs.
   - LAW recorded in `labs/prd-accessibility.md` 3a: a control whose label is a VALUE must carry its SUBJECT in the spoken name, and a mode change is announced, never just repainted.
-## 2026-12-02h -- the panel layer: 37 controls that announced a glyph, and a gate whose NAME lied
-
-  - **The close button was never named.** The 3f leg "the header close button is the accessible one" asserted a tooltip and a 36x36 box, never `accessibility_name` -- so 20 live panels shipped an X that a reader heard as "X, button". `create_close_button()` now names it "Close <panel title>" (falling back to "Close"), and `set_title()` refreshes it so a late title cannot leave the name stale.
-  - **A survey gate found the rest.** `test_panel_a11y` (new, DEFAULT_SET) instantiates 26 panel surfaces and rejects any actionable control labelled with a glyph or its own node name: 37 offenders -- the 20 X's, world map's `-`/`+`, waypoint's X, character panel's colour picker, and 13 skill-academy steppers/pickers. All fixed; the gate has a coverage floor (>= 100 controls), a self-test of the matcher (glyph / node name / empty must be rejected) and a non-vacuous leg (un-naming the X lists the 20).
-  - Both new tests registered in DEFAULT_SET, fleet packs regenerated.
 
 ## 2026-12-02f -- two more bars become rows, and one of them was a real bug
 

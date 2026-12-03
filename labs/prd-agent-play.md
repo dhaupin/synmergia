@@ -52,7 +52,7 @@ scraping, no index-based coordinates.
 
 | Verb | Shape | Meaning |
 |------|-------|---------|
-| `observe()` | `-> {ok, frame, scene, in_world, player, target, party, focus, summary, actions[], events[]}` | The structured snapshot. `actions[]` is the actionable list, each entry carrying a STABLE id. `focus` is the focused handle (or null); `summary` counts `{nodes, actionable, live, focus}` -- SPEC N5. |
+| `observe()` | `-> {ok, frame, scene, in_world, player, target, party, focus, summary, actions[], events[]}` | The structured snapshot. `actions[]` is the actionable list, each entry carrying a STABLE id and the `verbs` it accepts. `focus` is the focused handle (or null); `summary` counts `{nodes, actionable, live, focus}` -- SPEC N5. |
 | `act(id, args)` | `-> {ok, reason, ...}` | Perform one action by stable handle or by a small world-verb set. |
 | `wait_for(pred, ms)` | `-> {ok, waited_ms \| reason}` | Server-side wait; resolves when the predicate holds or the timeout expires. Kills fixed-sleep flake. |
 | `events(since)` | `-> [ {t, frame, event, data} ]` | The recent event ring (damage, kills, zone, gold, notifications, target actions). |
@@ -67,6 +67,20 @@ Every actionable carries `id`:
 Ids survive re-renders and list reordering; indexes do not. An agent acts
 by id (`A11yService.activate_by_id`) and never has to re-derive a position.
 The `rect` stays in the snapshot for human/pointer consumers only.
+
+### The verbs a handle declares
+
+Every `actions[]` entry carries `verbs`: the exact set that handle accepts.
+A button, a toggle, a list row or a world entity declares `["activate"]`; a
+text field or a range declares `["set_value"]`. A client reads the list
+instead of guessing a verb from `kind`.
+
+`act()` validates against it. A NAMED verb the handle cannot satisfy is
+refused by name -- `{ok:false, reason:"unknown verb 'nonsense' on
+'ui:Login/...' (verbs: set_value)"}` -- and is never folded into activation,
+which would report success for a call that did nothing. A bare `act(id)`
+(no verb) stays activation: that is the in-page client's shape, and it is
+refused only when the handle cannot activate.
 
 ### World verbs (the small set beyond handles)
 
@@ -127,6 +141,15 @@ The door is a SPEC binding, so it obeys the four primitives' rules verbatim:
   **504**; an unknown route under **404**. `DoorClient` reads these as data.
 - **N24** -- a successful `see` records a `see` event on the ring, so the human
   lane's live region and the agent lane's cursor observe it.
+- **N22-N24, two eye lanes.** The door's `see` is a **structure** descriptor
+  (`{mode:"structure", render:"none", world, ui, ...}`): a wasm page cannot hand
+  its pixels back through a callback, and a lie here would be worse than a
+  refusal. The **pixels** come from outside, through the family's capture lane:
+  `eyestruct spot --session <cdp-endpoint>` connects to the browser already
+  showing the client (no launch, no navigation, no close), captures one frame,
+  and returns the same `see` descriptor with a `file`/`bytes`/`elementsMapped`.
+  The wasm probe proves both: STEP9 reads the in-page refusal and then captures
+  the live world through eyestruct (the frame rides the job as an artifact).
 
 ### Threading law
 

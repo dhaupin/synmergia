@@ -280,6 +280,12 @@ jobs:
           # this the export aborts with 'Target folder does not exist'.
           mkdir -p builds/web-shell
           godot --headless --path game/ --export-release "Web" "../builds/web-shell/game.html"
+          # The artifact below lists web/game.{js,wasm,png}; the stock shell
+          # writes them to builds/web-shell/, so without this copy the upload
+          # carried only the pack and the probe booted an engine-less shell
+          # (FAIL(no-wire), MARKS empty) whenever a leftover wasm was absent.
+          cp builds/web-shell/game.js builds/web-shell/game.wasm builds/web-shell/game.png web/
+          cp builds/web-shell/*.worklet.js web/ 2>/dev/null || true
           ls -lh web/ builds/web-shell/
 
       # Storage-quota law: artifact upload is PR/dispatch ONLY. Push
@@ -344,6 +350,18 @@ jobs:
         env:
           PROBE_CHROME: /usr/bin/google-chrome
         run: node scripts/web_probe/probe_agent_wire.js
+
+      # The eyes: STEP9 borrows the probe's own browser through eyestruct
+      # `spot --session` and copies the frame here. Kept on both outcomes --
+      # a red probe's picture is the fastest diagnosis there is.
+      - name: Upload the live frame (the eyes)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-wire-see
+          path: /tmp/syn_wire_see.png
+          retention-days: 7
+          if-no-files-found: warn
 
       - name: Upload Probe Forensics
         if: failure()
