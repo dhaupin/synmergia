@@ -49,7 +49,8 @@ if (!sets.has('all')) {
 console.error('gen_fleet_packs: no [all] set in scripts/testsets.conf')
 process.exit(2)
 }
-const tests = [...new Set(expand('all'))]
+// Sorted: the packs must not churn when a test moves between sets.
+const tests = [...new Set(expand('all'))].sort()
 if (tests.length === 0) {
 console.error('gen_fleet_packs: [all] expanded empty')
 process.exit(2)

@@ -57,6 +57,13 @@ recent sessions stay here. Git history remains the durable record.
   - **Lesson:** the first membership check I wrote compared a JSON key that
     does not exist and reported "0 drift" -- a vacuous green. Re-read the
     artifact (`main.mjs`'s `tests: []`) and the real drift (40 tests) appeared.
+  - Follow-up: `probe_planet_control_100m` moved to `world-slow`. It is
+    VERIFIED to fail at `JOBS>=2` (it measures a 100 m walk against a frame
+    budget), so leaving it in `world` forced a serial phase into every terrain
+    PR. Measured 8 s solo, ~100 s inside the full serial phase.
+  - Also fixed in that pass: `probe_road_table` was listed twice in `[world]`,
+    and `gen_fleet_packs.mjs` now SORTS its input so a test moving between
+    sets no longer reorders six packs. Membership re-verified equal to HEAD.
 
 ## 2026-12-02j -- a freed body is not a target (issue #209)
 
