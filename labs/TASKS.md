@@ -18,6 +18,43 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03k -- the cursor is a clock, the eyes are in-page, the model keeps its root
+
+Three seams the vant/gamestruct composition depends on, each with a gate.
+
+- **The ring shared a clock with the renderer.** `_record` stamped events with
+  `_frames` (the render clock) and `events(since)` is EXCLUSIVE, so two events
+  in one render frame shared a cursor value -- and a brain that stored
+  `observe().frame` as its cursor then acted would never see its own act's
+  events. A turn is observe -> act -> drain, so that is the turn's whole
+  payload. The ring now has its own clock (`_ring_frame`, strictly increasing
+  per event, never behind the renderer); `observe`, `events_reply`, `ping`,
+  `wait_for`'s baseline and the `see` descriptors all report the ring cursor.
+  Gate: `test_agent_driver` leg 10 parks a gated act, has a human sign it, and
+  reads the pair back from the cursor it held BEFORE the park -- then proves
+  the advanced cursor re-delivers nothing and the old cursor still replays.
+- **The page had no eyes.** `see` was door-only: a viewport capture writes a
+  PNG into the wasm virtual filesystem, which the page cannot fetch back, so
+  the in-page client refused by name. `see` now takes `inline`, and the
+  descriptor carries the PNG as `base64` (downscaled to <=640 wide). The web
+  bridge installs `window.__synAgentSee`, the JS facade exposes `see(opts)`,
+  and `agent-client.js` hands back the host descriptor instead of a refusal.
+  Verified on a real renderer: 640x360, PNG magic `89504e47`, 2.4 kB.
+  Gate: `test_agent_web_hooks` pins the hook, the facade and the inline ask;
+  `probe_agent_wire.js` STEP9b asserts the signature and keeps the frame.
+- **The blacksmith's idle played against a dead path.** `_play_model_idle()`
+  repointed `AnimationPlayer.root_node` with `get_path()` -- ABSOLUTE -- and
+  the village is moved under `WorldRoot/StarterVillage` after the NPC spawns,
+  so the boot logged `invalid root_node path` and the clip resolved to nothing.
+  The root is now relative to the imported model root, normalized BEFORE the
+  player enters the tree (`_normalize_anim_roots`), and the boot warning is
+  gone. Gate: `test_npc_anim_roots` mounts the blacksmith, re-parents it, and
+  proves the root still resolves and the clip still drives `arm_r` (fails 3/14
+  against the old line).
+
+Pins: `test_agent_driver` 39 s PASS (leg 10), `test_agent_web_hooks` PASS,
+`test_npc_anim_roots` 14/14, `probe_blacksmith_scene` PASS, agent+smoke sets
+12/12, ten named door/a11y/model tests 10/10, `test:web-agent` 17/17.
 ## 2026-12-03j -- the world becomes visible: sky, haze, relief, and the bill
 
 The brief: "the world is primitive, but the math is rich -- make it visible,
