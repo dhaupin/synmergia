@@ -1674,6 +1674,21 @@ the file existed ONLY in the sandbox when the disk filled, and
   (`actions/runs?branch=...`). A paths filter that looks wrong is usually an
   event that was never raised. Tracking issue: #198.
 
+### `git fetch origin` can leave `origin/main` stale (learned 2026-12-03)
+
+- **A bare `git fetch origin` did not refresh `origin/main` in this clone.** It
+  sat at `431e2009` (#220) while the remote main was `97a9a493` (#230), and a
+  stale ref reads exactly like a force-pushed-backwards branch: main behind
+  staging, with the two promote merge commits (#224, #230) apparently present
+  only in staging's history. That conclusion went into a PR body (#238) before
+  the API reported the PR's own `base.sha` as `97a9a493`.
+- **Fetch with `git fetch --prune origin` (or an explicit refspec) before
+  reasoning about main vs staging.** The clone is shallow, and a stale remote
+  ref is indistinguishable from a rewound branch until you check a sha the
+  SERVER reports (the PR's `base.sha`) rather than one your refs hold.
+- The promote flow itself is sound: a merge commit plus `staging-ff-sync.yml`
+  leaves `main == staging`, which is what #238 produced (`983bad6a` on both).
+
 ### Bound the logs
 
 Probe/test stdout goes to /tmp and is regenerable — but it must
