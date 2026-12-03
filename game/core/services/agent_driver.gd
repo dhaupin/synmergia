@@ -1000,7 +1000,7 @@ func _predicate_met(predicate: Dictionary, since_frame: int, principal: String =
 ## happened. Empty dict = every key is known.
 func _refuse_unknown(predicate: Variant) -> Dictionary:
 	if not (predicate is Dictionary):
-		return {"ok": false, "reason": "predicate must be an object of known keys (this door evaluates: %s)" % ", ".join(SUPPORTED_PREDICATES)}
+		return {"ok": false, "kind": "bad_request", "reason": "predicate must be an object of known keys (this door evaluates: %s)" % ", ".join(SUPPORTED_PREDICATES)}
 	var unknown: Array = []
 	for key in predicate:
 		if not SUPPORTED_PREDICATES.has(String(key)):
@@ -1009,6 +1009,7 @@ func _refuse_unknown(predicate: Variant) -> Dictionary:
 		return {}
 	return {
 		"ok": false,
+		"kind": "bad_request",
 		"reason": "unknown predicate key(s) %s (this door evaluates: %s)" % [
 			", ".join(unknown), ", ".join(SUPPORTED_PREDICATES),
 		],

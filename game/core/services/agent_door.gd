@@ -263,7 +263,12 @@ func _route(method: String, path: String, body: String, headers: Dictionary = {}
 			var wait_status: int = 200
 			if not bool(wr.get("ok", false)):
 				var why: String = String(wr.get("reason", ""))
-				wait_status = 408 if why == "timeout" else (400 if why.begins_with("unknown predicate") else 503)
+				if String(wr.get("kind", "")) == "bad_request" or why.begins_with("unknown predicate") or why.begins_with("predicate must be"):
+					wait_status = 400
+				elif why == "timeout":
+					wait_status = 408
+				else:
+					wait_status = 503
 			return _reply(wr, wait_status)
 		"/see":
 			# The eyes primitive: capture the current frame to a PNG and answer
