@@ -119,6 +119,27 @@ func _run() -> void:
 	# -> one proxy MultiMesh per big kind) and holds no per-prop nodes; A16: the
 	# same chunk is PROMOTED back to near nodes when the viewer walks into it
 	# (colliders + the authored detail forms only exist in the near emission).
+	# A17: THE OCCUPANCY LAW -- flora does not stand inside stone. Rocks are
+	# placed first, so a tree trunk through a boulder (or a flower inside a
+	# rock) is a placement bug, not a look. The sample recomputes each rock
+	# footprint from the renderer's own radii, over this chunk AND its
+	# neighbours (a rock bucketed next door still occupies the border).
+	var occ: Dictionary = _occupancy_report(layer)
+	_check("A17 no prop stands inside a rock (%d trees, %d details, %d stones vs %d rocks)" % [int(occ["trees"]), int(occ["details"]), int(occ["stones"]), int(occ["rocks"])], int(occ["inside"]) == 0)
+	_check("A17b the occupancy sample holds both families (non-vacuous)", int(occ["rocks"]) > 0 and int(occ["trees"]) + int(occ["details"]) + int(occ["stones"]) > 0)
+	# A17c: the predicate itself. The shipped-world sample above is a weak
+	# detector (a 1 m rock covers 0.003% of a 330 m chunk, so a real
+	# regression would need thousands of chunks to show), so the law is
+	# pinned directly: a site inside the footprint is rejected, a site a
+	# few metres out is not.
+	var pd: Vector3 = TerrainGen.SPAWN_CENTER.normalized()
+	var hint: Vector3 = Vector3(0, 1, 0) if absf(pd.y) < 0.9 else Vector3(1, 0, 0)
+	var side: Vector3 = pd.cross(hint).normalized()
+	var probe_rocks: Array = [{"dir": pd, "r": 1.0}]
+	var inside_hit: bool = layer._blocked_by_rock(pd, probe_rocks, 0.5)
+	var outside_hit: bool = layer._blocked_by_rock((pd + side * (6.0 / 20000.0)).normalized(), probe_rocks, 0.5)
+	_check("A17c the occupancy predicate rejects inside / accepts outside", inside_hit and not outside_hit)
+
 	var far_key: int = _pick_far_key(layer)
 	if far_key == -1:
 		_check("A15 a far chunk paints trees/details as batches", false)
@@ -214,6 +235,77 @@ func _no_subsea_trees(layer, key: int) -> bool:
 			if float(inst["h"]) < sea - 0.6:
 				return false
 	return true
+
+
+## Walk a sample of chunks and count any prop whose centre falls inside a
+## rock footprint. Independent of _blocked_by_rock: the radii are rebuilt
+## here from the renderer's numbers (ROCK_RADIUS * scale, boulder radius).
+func _occupancy_report(layer) -> Dictionary:
+	var report: Dictionary = {"trees": 0, "details": 0, "stones": 0, "rocks": 0, "inside": 0}
+	var seen: Dictionary = {}
+	for i in range(48):
+		var key: int = _sample_key(i)
+		var d: Dictionary = layer.derive_fresh(key)
+		var rocks: Array = []
+		for rec in d["instances"]:
+			var fam: int = int(rec.get("family", -1))
+			if fam == PropLayer.FAMILY_ROCK:
+				rocks.append({"dir": rec["dir"], "r": TerrainGen.ROCK_RADIUS * float(rec["scale"])})
+			elif fam == PropLayer.FAMILY_BOULDER:
+				rocks.append({"dir": rec["dir"], "r": float(rec["radius"])})
+		for nk in PropChunk.chunks_in_radius(PropChunk.chunk_center_dir(key, layer.chunk_depth),
+			PropChunk.chunk_angular_radius(layer.chunk_depth), layer.chunk_depth):
+			for s in layer.provider.rock_field_specs(nk):
+				rocks.append({"dir": s.dir, "r": TerrainGen.ROCK_RADIUS * float(s.scale)})
+		report["rocks"] = int(report["rocks"]) + rocks.size()
+		for rec in d["instances"]:
+			var fam2: int = int(rec.get("family", -1))
+			var tag: String = ""
+			if fam2 == PropLayer.FAMILY_TREE:
+				report["trees"] = int(report["trees"]) + 1
+				tag = "tree"
+			elif fam2 == PropLayer.FAMILY_DETAIL:
+				report["details"] = int(report["details"]) + 1
+				tag = "detail"
+			if tag == "":
+				continue
+			if _inside_any(rec["dir"], rocks):
+				report["inside"] = int(report["inside"]) + 1
+				if not seen.has(tag):
+					seen[tag] = true
+					push_error("  [occupancy] a %s stands inside a rock (chunk %d)" % [tag, key])
+		for rec in d["stones"]:
+			report["stones"] = int(report["stones"]) + 1
+			if _inside_any(rec["dir"], rocks):
+				report["inside"] = int(report["inside"]) + 1
+				if not seen.has("stone"):
+					seen["stone"] = true
+					push_error("  [occupancy] a stone stands inside a rock (chunk %d)" % key)
+	return report
+
+
+func _inside_any(dir: Vector3, rocks: Array) -> bool:
+	for r in rocks:
+		var ang: float = float(r["r"]) / 20000.0
+		if (dir - r["dir"]).length_squared() < ang * ang:
+			return true
+	return false
+
+
+## A deterministic spread of chunk keys around the spawn: the near view
+## the boot actually builds (a fan of neighbour offsets, not a globe sweep).
+func _sample_key(i: int) -> int:
+	var base: int = PropChunk.chunk_for_dir(TerrainGen.SPAWN_CENTER, 6)
+	var c: Vector2i = PropChunk.cell_of(base)
+	var f: int = PropChunk.face_of(base)
+	var n: int = PropChunk.cells_per_edge(6)
+	var offs: Array = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 0), Vector2i(0, 2), Vector2i(2, 2), Vector2i(3, 0), Vector2i(0, 3), Vector2i(3, 3)]
+	var o: Vector2i = offs[i % offs.size()]
+	var ci: int = clampi(c.x + o.x, 0, n - 1)
+	var cj: int = clampi(c.y + o.y, 0, n - 1)
+	if ci + cj > n - 1:
+		cj = n - 1 - ci
+	return PropChunk.make_key(f, ci, cj)
 
 
 func _check(label: String, cond: bool) -> void:

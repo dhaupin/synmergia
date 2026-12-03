@@ -492,25 +492,31 @@ func _derive_chunk(key: int) -> Dictionary:
 	_bucket_deep_content(PropChunk.face_of(key))
 	for bed in _deep_by_chunk.get(key, []):
 		out["instances"].append(bed)
+	# THE OCCUPANCY LAW: flora does not grow inside stone. Rocks and boulders
+	# are placed first, so their footprints are known here; every later family
+	# rejects a site that lands inside one (a tree trunk through a boulder was
+	# the visible half of "layers colliding"). Neighbour chunks are included:
+	# a rock bucketed into the next chunk still occupies this one's border.
+	var blockers: Array = _rock_blockers(key)
 	# Trees. Count = density * area with UNBIASED stochastic rounding, so a
 	# small chunk still gets a tree some of the time and the average matches
 	# the density (a plain round() would zero every chunk below 0.5 expected).
 	var tree_density: float = provider.tree_density(bid) * Quality.mult("tree")
 	var tree_n: int = _stochastic_count(tree_density * area_km2, _chunk_rng(key, "tcount"))
 	if tree_n > 0:
-		_derive_trees(key, tree_n, out)
+		_derive_trees(key, tree_n, out, blockers)
 	# Detail props (the dense near-field layer: tufts, flowers, mushrooms,
 	# mycelium, shells, wrack, cattail, bush, ore).
 	var detail_density: float = provider.detail_density(bid) * Quality.mult("detail")
 	var detail_n: int = _stochastic_count(detail_density * area_km2, _chunk_rng(key, "dcount", false))
 	if detail_n > 0:
-		_derive_details(key, detail_n, out)
+		_derive_details(key, detail_n, out, blockers)
 	# Loose stones (batched: one MultiMesh per chunk, so density is cheap).
 	if provider.has_method("stone_density"):
 		var stone_density: float = provider.stone_density(bid) * Quality.mult("stone")
 		var stone_n: int = _stochastic_count(stone_density * area_km2, _chunk_rng(key, "scount"))
 		if stone_n > 0:
-			_derive_stones(key, stone_n, out)
+			_derive_stones(key, stone_n, out, blockers)
 	# Cache (LRU).
 	_cache[key] = out
 	_cache_order.append(key)
@@ -534,7 +540,52 @@ func _in_standing_water(dir: Vector3, h: float) -> bool:
 
 ## Loose stones: the batched pebble/scree layer. Pure derive (no scene nodes),
 ## so it is safe on the clipmap's worker threads; the build is one MultiMesh.
-func _derive_stones(key: int, count: int, out: Dictionary) -> void:
+## How far each family keeps its centre from a rock's footprint (m). The
+## trunk and the boulder are what a player sees intersecting; a pebble may
+## rest against a rock, so the stone pad is tight.
+const TREE_CLEAR_M: float = 0.55
+const DETAIL_CLEAR_M: float = 0.20
+const STONE_CLEAR_M: float = 0.05
+
+
+## Every rock and boulder that can occupy this chunk: the chunk's own plus its
+## six neighbours' (a rock bucketed into the next chunk still stands on this
+## chunk's border). Face-border cells ask the grid instead of the offset math,
+## because their neighbours live on the other face.
+func _rock_blockers(key: int) -> Array:
+	var out: Array = []
+	var keys: Array = [key]
+	var n: int = PropChunk.cells_per_edge(chunk_depth)
+	var c: Vector2i = PropChunk.cell_of(key)
+	if c.x == 0 or c.y == 0 or c.x + c.y >= n - 1:
+		keys = PropChunk.chunks_in_radius(PropChunk.chunk_center_dir(key, chunk_depth),
+			PropChunk.chunk_angular_radius(chunk_depth) * 1.5, chunk_depth)
+	else:
+		var f: int = PropChunk.face_of(key)
+		for off in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+			keys.append(PropChunk.make_key(f, c.x + off.x, c.y + off.y))
+	for k in keys:
+		_bucket_face_content(PropChunk.face_of(k))
+		for rec in _rocks_by_chunk.get(k, []):
+			out.append({"dir": rec["dir"], "r": TerrainGen.ROCK_RADIUS * float(rec["scale"])})
+		for rec in _boulders_by_chunk.get(k, []):
+			out.append({"dir": rec["dir"], "r": float(rec["radius"])})
+		if provider.has_method("rock_field_specs"):
+			for s in provider.rock_field_specs(k):
+				out.append({"dir": s.dir, "r": TerrainGen.ROCK_RADIUS * float(s.scale)})
+	return out
+
+
+## True when `dir` falls inside a rock footprint plus `pad` metres.
+func _blocked_by_rock(dir: Vector3, blockers: Array, pad: float) -> bool:
+	for b in blockers:
+		var ang: float = (float(b["r"]) + pad) / radius_m
+		if (dir - b["dir"]).length_squared() < ang * ang:
+			return true
+	return false
+
+
+func _derive_stones(key: int, count: int, out: Dictionary, blockers: Array) -> void:
 	var rng: RandomNumberGenerator = _chunk_rng(key, "stone")
 	var sea: float = provider.sea_level()
 	var placed: int = 0
@@ -547,6 +598,8 @@ func _derive_stones(key: int, count: int, out: Dictionary) -> void:
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.4:
 			continue
+		if _blocked_by_rock(dir, blockers, STONE_CLEAR_M):
+			continue
 		placed += 1
 		out["stones"].append({
 			"dir": dir, "h": h,
@@ -558,7 +611,7 @@ func _derive_stones(key: int, count: int, out: Dictionary) -> void:
 		})
 
 
-func _derive_trees(key: int, count: int, out: Dictionary) -> void:
+func _derive_trees(key: int, count: int, out: Dictionary, blockers: Array) -> void:
 	var rng: RandomNumberGenerator = _chunk_rng(key, "tree")
 	var sea: float = provider.sea_level()
 	var placed: int = 0
@@ -575,6 +628,8 @@ func _derive_trees(key: int, count: int, out: Dictionary) -> void:
 		if h < sea - 0.6:
 			continue
 		if _in_standing_water(dir, h):
+			continue
+		if _blocked_by_rock(dir, blockers, TREE_CLEAR_M):
 			continue
 		var sp: int = provider.species_at(dir)
 		# THE VINE LAW (v7): wood-creeper threads hang from the wet bands'
@@ -606,7 +661,7 @@ func _derive_trees(key: int, count: int, out: Dictionary) -> void:
 ## wet bands grow mushrooms + mycelium; the dry bands split brush vs ore;
 ## the shore splits shells vs kelp wrack; the marsh grows cattail; shrub
 ## bands grow bushes).
-func _derive_details(key: int, count: int, out: Dictionary) -> void:
+func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> void:
 	# The site PLACEMENT (and every harvestable kind's params) is anchored:
 	# world-seed only, so the drawn prop is the gatherable node across days.
 	var rng: RandomNumberGenerator = _chunk_rng(key, "detail", false)
@@ -626,6 +681,8 @@ func _derive_details(key: int, count: int, out: Dictionary) -> void:
 			continue
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.6:
+			continue
+		if _blocked_by_rock(dir, blockers, DETAIL_CLEAR_M):
 			continue
 		var kind: int = _detail_kind(bid, rng)
 		if kind < 0:
