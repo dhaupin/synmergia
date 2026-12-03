@@ -62,6 +62,11 @@ jobs:
         # hand-edited or stale file -- the same drift gate the embedded bundle
         # uses, and it needs no Godot.
         run: python3 scripts/gen_hud_icons.py --check
+      - name: Set coverage lint
+        # Every runnable test must be in a set or pinned in [untriaged]. A test
+        # nobody registers is a test nobody runs -- the exact drift that left
+        # 183 tests out of CI. Plan-only, no Godot, fails in seconds.
+        run: sh ./scripts/godot_test_runner.sh --lint-sets
       - name: Choose the sets, and fan them out
         id: plan
         run: |

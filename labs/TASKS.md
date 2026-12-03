@@ -93,6 +93,30 @@ the near and the far path.
   loose rock nodes.
 - Measured on the rock-heaviest sampled chunk (21 rocks): one batch, 0 loose
   nodes. World set: 89 passed, 0 failed.
+## 2026-12-03l -- the suite's blind spot, pinned
+
+The per-area sets exist (smoke / world / combat / ui / data / net / economy /
+frame / instances / agent / world-slow), `test_select.sh` picks them from the
+diff, and CI fans `all` out four ways. What nothing checked is whether the sets
+still cover the suite.
+
+- **183 runnable tests were in NO set** -- they exist, they boot, and CI never
+  ran them. That is the "register new tests or they are dead weight" law,
+  unenforced at scale.
+- **`--lint-sets`** is the gate: every runnable test (a SceneTree script,
+  directly or through `tests/support/playthrough_entry.gd`) must be in a set or
+  pinned in `[untriaged]`; every declared name must resolve; a pinned name a
+  set now names is STALE. Canaried all three ways (orphan file, missing name,
+  stale pin -- each exits 1), and the clean tree exits 0.
+- **`[untriaged]` is a ratchet, not a dumping ground**: 183 names, grouped by
+  the debt they represent (10 `adapters/` that the runner cannot resolve at
+  all, 5 diagnostics, 33 unregistered probes, 135 legacy). Promotion deletes
+  the line.
+- **`GODOT_BIN` now works.** The docs promised it; the script required `godot`
+  on PATH. One resolution, exported to the workers. Verified with a PATH that
+  has no `godot` at all.
+- `godot-ci.yml` runs `--lint-sets` in the `plan` job: a PR that adds a test
+  without filing it fails in seconds.
 
 ## 2026-12-03j -- the world becomes visible: sky, haze, relief, and the bill
 
