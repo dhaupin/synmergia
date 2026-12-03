@@ -135,7 +135,7 @@ func _setup_ui() -> void:
 	_toast_stack.offset_left = -560
 	_toast_stack.offset_top = 150
 	_toast_stack.offset_right = -215
-	_toast_stack.add_theme_constant_override("separation", 8)
+	_toast_stack.add_theme_constant_override("separation", UIStyles.space("sm"))
 	_toast_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toast_stack)
 
@@ -159,7 +159,7 @@ func _create_notification_center() -> Control:
 
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vbox.add_theme_constant_override("separation", 8)
+	vbox.add_theme_constant_override("separation", UIStyles.space("sm"))
 	panel.add_child(vbox)
 
 	# Header
@@ -200,7 +200,7 @@ func _create_notification_center() -> Control:
 	var history_container := VBoxContainer.new()
 	history_container.name = "HistoryContainer"
 	history_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	history_container.add_theme_constant_override("separation", 4)
+	history_container.add_theme_constant_override("separation", UIStyles.space("xs"))
 	scroll.add_child(history_container)
 	_history_container = history_container
 
@@ -271,7 +271,7 @@ func _create_history_item(entry: Dictionary, index: int) -> Control:
 
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hbox.add_theme_constant_override("separation", 8)
+	hbox.add_theme_constant_override("separation", UIStyles.space("sm"))
 	item.add_child(hbox)
 
 	var type_color: Color = TOAST_COLORS.get(entry.get("type", 0), UIStyles.COLORS.text_primary)

@@ -83,7 +83,7 @@ func _setup_ui() -> void:
 	var container := HBoxContainer.new()
 	container.name = "Container"
 	container.alignment = BoxContainer.ALIGNMENT_CENTER
-	container.add_theme_constant_override("separation", 4)
+	container.add_theme_constant_override("separation", UIStyles.space("xs"))
 	main.add_child(container)
 
 	for i in range(SLOT_COUNT):

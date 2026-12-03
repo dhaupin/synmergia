@@ -122,7 +122,7 @@ func _setup_ui() -> void:
 	var tab_bar := HBoxContainer.new()
 	tab_bar.name = "TabBar"
 	tab_bar.custom_minimum_size.y = 40
-	tab_bar.add_theme_constant_override("separation", 4)
+	tab_bar.add_theme_constant_override("separation", UIStyles.space("xs"))
 	main.add_child(tab_bar)
 
 	var categories = [
@@ -159,7 +159,7 @@ func _setup_ui() -> void:
 		container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		container.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		container.visible = (cat.id == Category.GRAPHICS)
-		container.add_theme_constant_override("separation", 8)
+		container.add_theme_constant_override("separation", UIStyles.space("sm"))
 		_category_containers[cat.id] = container
 		stack.add_child(container)
 
@@ -174,7 +174,7 @@ func _setup_ui() -> void:
 	## Button row
 	var btn_row := HBoxContainer.new()
 	btn_row.custom_minimum_size.y = 40
-	btn_row.add_theme_constant_override("separation", 8)
+	btn_row.add_theme_constant_override("separation", UIStyles.space("sm"))
 	main.add_child(btn_row)
 
 	var spacer := Control.new()

@@ -86,7 +86,7 @@ func _setup_ui() -> void:
 	bar.offset_top = 8
 	bar.offset_bottom = 68
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_theme_constant_override("separation", 8)
+	bar.add_theme_constant_override("separation", UIStyles.space("sm"))
 
 	# Left: Hamburger menu button
 	_menu_button = _create_icon_button("=", "menu_button", "Open Main Menu (M)")
@@ -156,7 +156,7 @@ func _create_avatar_button() -> Button:
 
 	# Avatar content: icon + name + level
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 8)
+	hbox.add_theme_constant_override("separation", UIStyles.space("sm"))
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.focus_mode = Control.FOCUS_NONE
 
@@ -219,7 +219,7 @@ func _create_expanded_panel() -> void:
 
 	_menu_items = VBoxContainer.new()
 	_menu_items.name = "MenuItems"
-	_menu_items.add_theme_constant_override("separation", 4)
+	_menu_items.add_theme_constant_override("separation", UIStyles.space("xs"))
 	_menu_items.focus_mode = Control.FOCUS_ALL
 	# Wrapped in a ScrollFrame below (after the items are built): the
 	# menu is taller than most phone viewports.
