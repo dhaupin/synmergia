@@ -80,6 +80,9 @@ func _leg_observe() -> void:
 	if p is Dictionary:
 		_assert(p.has("position") and p.has("health"), "player block has position + health")
 	_assert(obs.get("actions") is Array, "observe() carries the actionable list")
+	_assert(bool(obs.get("canSee", false)), "observe() advertises the eyes (canSee, N29)")
+	var preds = obs.get("predicates", null)
+	_assert(preds is Array and (preds as Array).has("in_world"), "observe() advertises the predicate vocabulary (N34)")
 	print("    [observe] scene=%s actions=%d" % [str(obs.get("scene", "")), (obs.get("actions", []) as Array).size()])
 
 
@@ -103,6 +106,17 @@ func _leg_wait_for() -> void:
 	var to: Dictionary = await _driver.wait_for({"event": "never_fires_xyz"}, 250)
 	_assert(not bool(to.get("ok", true)), "wait_for times out honestly on a false predicate")
 	_assert(String(to.get("reason", "")) == "timeout", "timeout carries the honest reason")
+	var bad: Dictionary = await _driver.wait_for({"not_a_predicate": true}, 250)
+	_assert(not bool(bad.get("ok", true)) and String(bad.get("reason", "")).begins_with("unknown predicate"), "an unknown predicate key is refused by name (N34)")
+	# The gamestruct core vocabulary works against the rows this door serves.
+	var obs2: Dictionary = _driver.observe()
+	var rows: Array = obs2.get("actions", [])
+	if rows.size() > 0:
+		var first_id: String = String((rows[0] as Dictionary).get("id", ""))
+		var found: Dictionary = await _driver.wait_for({"handle_present": first_id}, 2000)
+		_assert(bool(found.get("ok", false)), "wait_for(handle_present) resolves on a served handle (N34)")
+		var absent: Dictionary = await _driver.wait_for({"handle_absent": "ui:Definitely/Not/Here"}, 2000)
+		_assert(bool(absent.get("ok", false)), "wait_for(handle_absent) resolves on an unknown handle (N34)")
 
 
 func _leg_refusals() -> void:
@@ -294,6 +308,14 @@ func _http(method: String, path: String, body: String = "") -> Dictionary:
 	if sep < 0:
 		return {}
 	var parsed = JSON.parse_string(full.substr(sep + 4))
+	if parsed is Dictionary:
+		# The status line rides the body as _status so a leg can assert the
+		# wire posture (409/408/400) and not only the payload.
+		var line_end: int = full.find("\r\n")
+		if line_end > 0:
+			var parts: PackedStringArray = full.substr(0, line_end).split(" ")
+			if parts.size() >= 2:
+				parsed["_status"] = int(parts[1])
 	return parsed if parsed is Dictionary else {}
 
 
@@ -310,6 +332,12 @@ func _leg_door_wire() -> void:
 	_driver.act("stop", {})
 	var coord: Dictionary = await _http("POST", "/coord", JSON.stringify({"op": "status"}))
 	_assert(coord.has("ok"), "POST /coord answered (the multi-agent extension)")
+	var wire_obs: Dictionary = await _http("GET", "/observe")
+	_assert(bool(wire_obs.get("canSee", false)) and wire_obs.get("predicates") is Array, "GET /observe carries canSee + predicates over the wire")
+	var wire_bad: Dictionary = await _http("POST", "/wait_for", JSON.stringify({"predicate": {"not_a_predicate": true}, "timeoutMs": 250}))
+	_assert(int(wire_bad.get("_status", 0)) == 400, "an unknown predicate crosses the wire as 400, not a 408 timeout")
+	var wire_junk: Dictionary = await _http("POST", "/wait_for", JSON.stringify({"predicate": "nonsense", "timeoutMs": 250}))
+	_assert(int(wire_junk.get("_status", 0)) == 400 and String(wire_junk.get("reason", "")).begins_with("predicate must be"), "a non-object predicate is refused by name, not crashed on (N21)")
 	var seen: Dictionary = await _http("POST", "/see", JSON.stringify({"label": "wire"}))
 	if String(seen.get("mode", "")) == "structure":
 		# A blind surface answers the perception tree over the wire too; the

@@ -17,9 +17,9 @@ gamestruct defines four primitives and one optional fifth:
 |---|---|
 | `observe()` | The current state for this seat |
 | `act(handle, verb?, value?)` | Do one thing by stable handle |
-| `wait_for(predicate, timeoutMs)` | Resolve when a condition holds, or time out honestly |
+| `wait_for(predicate, timeoutMs)` | Resolve when a condition holds, or time out honestly. `observe().predicates` names the keys this door evaluates; an unknown key is refused by name (HTTP 400), never waited out |
 | `events(sinceFrame)` | What changed since a cursor |
-| `see(opts?)` | Optional: capture a frame and return a path or URL, never pixels |
+| `see(opts?)` | Optional: capture a frame and return a path or URL, never pixels. Without a renderer the door answers a labeled perception tree (`mode: "structure"`) |
 
 Synmergia adds one multi-agent extension: `/coord`. The protocol layer is not reimplemented in the game; gamestruct owns the MCP projection.
 

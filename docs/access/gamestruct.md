@@ -114,6 +114,8 @@ Run the audit before shipping a new surface. Passing it does not mean the surfac
 
 `see` is optional and additive. The Synmergia door captures the live frame to a PNG and returns `{ ok, path, url, bytes, width, height }`. The agent reads the file with its own vision. A blind surface must refuse instead of returning a fake or empty image, and its catalog must not advertise the tool.
 
+A surface with no renderer (a headless server, a dedicated build) still has a world and a UI. Its `see` answers a labeled perception tree instead - `{ ok: true, mode: "structure", world: [...], ui: [...] }`, the same handles `act` takes - and says so, so no client mistakes it for a photograph (gamestruct SPEC N39). `observe()` carries `canSee: true` either way, because both answers are honest.
+
 ## Updating the carrier
 
 1. Change the pin in `package.json` to the new gamestruct commit.

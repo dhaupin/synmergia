@@ -30,6 +30,17 @@ extends Node
 
 const RING_MAX := 200
 const DEFAULT_WAIT_MS := 8000
+## The predicate keys this door evaluates (gamestruct N34). observe() advertises
+## them, and wait_for refuses any other key BY NAME -- a client that sends an
+## unknown key must not sit out the timeout waiting for something this door
+## never looked at. ONE list: the advertisement and the evaluator read it.
+const SUPPORTED_PREDICATES := [
+	"in_world", "player_dead", "hp_below", "action_present", "action_absent", "target", "event",
+	# The gamestruct core keys this door evaluates over the rows it already
+	# serves (N34). `role_present` is NOT here: the door publishes `kind`, and
+	# mapping it to an ARIA role is the adapter's job, not the world's.
+	"handle_present", "handle_absent", "text_contains", "value_equals", "summary",
+]
 
 var _enabled: bool = false
 var _frames: int = 0
@@ -222,6 +233,13 @@ func observe(principal: String = "") -> Dictionary:
 		"actions": actions,
 		"rows": _surface_rows(actions),
 		"events": _ring.slice(maxi(0, _ring.size() - 20)),
+		# N29: the eyes travel as a capability. /see always answers -- a PNG
+		# where there is a renderer, a labeled perception tree where there is
+		# not (N39) -- so a client may advertise it.
+		"canSee": true,
+		# N34: the predicate vocabulary this door evaluates, so a client
+		# refuses an unsupported wait locally instead of timing out.
+		"predicates": SUPPORTED_PREDICATES.duplicate(),
 	}
 	return out
 
@@ -897,9 +915,18 @@ func _verb_interact(player: Node) -> Dictionary:
 ##   {"action_present": "<substr>"}  {"action_absent": "<substr>"}
 ##   {"in_world": bool}  {"player_dead": bool}
 ##   {"event": "<name>"}  {"target": "<substr>"}  {"hp_below": int}
+##   {"handle_present": "<id>"}  {"handle_absent": "<id>"}
+##   {"text_contains": "<substr>"}  {"value_equals": {handle, value}}
+##   {"summary": {field: value}}
+## SUPPORTED_PREDICATES is the ONE list: observe() advertises it and an
+## unknown key is refused by name (N34), never waited out.
 func wait_for(predicate: Dictionary, timeout_ms: int = DEFAULT_WAIT_MS, principal: String = "") -> Dictionary:
 	if not _enabled:
 		return {"ok": false, "reason": "agent driver disabled"}
+	# An unknown key is a refusal, not a timeout (N21/N34).
+	var refusal: Dictionary = _refuse_unknown(predicate)
+	if not refusal.is_empty():
+		return refusal
 	var since: int = _frames
 	var deadline: int = Time.get_ticks_msec() + timeout_ms
 	var tree := get_tree()
@@ -942,6 +969,21 @@ func _predicate_met(predicate: Dictionary, since_frame: int, principal: String =
 			"action_absent":
 				if _has_action(String(want), principal):
 					return false
+			"handle_present":
+				if not _has_handle(String(want), principal):
+					return false
+			"handle_absent":
+				if _has_handle(String(want), principal):
+					return false
+			"text_contains":
+				if not _text_contains(String(want), principal):
+					return false
+			"value_equals":
+				if not _value_equals(want, principal):
+					return false
+			"summary":
+				if not _summary_matches(want, principal):
+					return false
 			"target":
 				var tb = _target_block()
 				if tb == null or not String(tb.get("name", "")).to_lower().contains(String(want).to_lower()):
@@ -951,6 +993,69 @@ func _predicate_met(predicate: Dictionary, since_frame: int, principal: String =
 					return false
 			_:
 				return false
+	return true
+
+## An unknown key is refused BY NAME (N34): polling a predicate this door
+## never evaluates would end in "timeout", which is a lie about what
+## happened. Empty dict = every key is known.
+func _refuse_unknown(predicate: Variant) -> Dictionary:
+	if not (predicate is Dictionary):
+		return {"ok": false, "kind": "bad_request", "reason": "predicate must be an object of known keys (this door evaluates: %s)" % ", ".join(SUPPORTED_PREDICATES)}
+	var unknown: Array = []
+	for key in predicate:
+		if not SUPPORTED_PREDICATES.has(String(key)):
+			unknown.append(String(key))
+	if unknown.is_empty():
+		return {}
+	return {
+		"ok": false,
+		"kind": "bad_request",
+		"reason": "unknown predicate key(s) %s (this door evaluates: %s)" % [
+			", ".join(unknown), ", ".join(SUPPORTED_PREDICATES),
+		],
+	}
+
+## A handle is present when the rows observe() serves carry it (N34).
+func _has_handle(handle: String, principal: String = "") -> bool:
+	for a in _actions(principal):
+		if String(a.get("id", "")) == handle:
+			return true
+	return false
+
+## Speech match over the row's name and detail, case-insensitive.
+func _text_contains(needle: String, principal: String = "") -> bool:
+	var n: String = needle.to_lower()
+	for a in _actions(principal):
+		if String(a.get("action", "")).to_lower().contains(n) or String(a.get("detail", "")).to_lower().contains(n):
+			return true
+	return false
+
+## {handle, value}: a settable control reports its current value.
+func _value_equals(want: Variant, principal: String = "") -> bool:
+	if not (want is Dictionary):
+		return false
+	var handle: String = String(want.get("handle", ""))
+	for a in _actions(principal):
+		if String(a.get("id", "")) == handle:
+			return a.has("value") and a["value"] == want.get("value")
+	return false
+
+## The shallow summary match, over the counts observe() publishes.
+func _summary_matches(want: Variant, principal: String = "") -> bool:
+	if not (want is Dictionary):
+		return false
+	var rows := _actions(principal)
+	var actionable: int = 0
+	var focus: Variant = null
+	for a in rows:
+		if focus == null and bool(a.get("focused", false)):
+			focus = String(a.get("id", ""))
+		if not bool(a.get("disabled", false)):
+			actionable += 1
+	var have: Dictionary = {"nodes": rows.size(), "actionable": actionable, "live": _live_count(), "focus": focus}
+	for k in want:
+		if not have.has(String(k)) or have[String(k)] != want[k]:
+			return false
 	return true
 
 func _has_action(substr: String, principal: String = "") -> bool:
@@ -1014,13 +1119,19 @@ func _drain_queue() -> void:
 			"events":
 				_respond(int(req["id"]), events_reply(int(args.get("since", -1))))
 			"wait_for":
-				_waits.append({
-					"id": int(req["id"]),
-					"pred": args.get("predicate", {}),
-					"deadline": Time.get_ticks_msec() + int(args.get("timeout_ms", DEFAULT_WAIT_MS)),
-					"since": _frames,
-					"principal": String(args.get("principal", "")),
-				})
+				# The wire path never enters wait_for(): a wait is parked and ticked.
+				# Validate at ACCEPT time, or an unknown key sits out the timeout (N34).
+				var refusal: Dictionary = _refuse_unknown(args.get("predicate", {}))
+				if not refusal.is_empty():
+					_respond(int(req["id"]), refusal)
+				else:
+					_waits.append({
+						"id": int(req["id"]),
+						"pred": args.get("predicate", {}),
+						"deadline": Time.get_ticks_msec() + int(args.get("timeout_ms", DEFAULT_WAIT_MS)),
+						"since": _frames,
+						"principal": String(args.get("principal", "")),
+					})
 			"ping":
 				_respond(int(req["id"]), {"ok": true, "frame": _frames, "in_world": in_world()})
 			"see":
