@@ -227,6 +227,19 @@ Each step names its receipt. No step starts before the one above it is green.
 | L4 | Remote posture: relay in front, per-principal tokens, reconnect | vant `web/relay` + synmergia env surface | A5's receipt |
 | L5 | Multi-agent: `principal` on the wire (already shipped both ends), roster + multi-brain | both | two brains, two bodies, one world; the turn law holds |
 
+**L2 shipped (2026-12-03).** `AgentDriver.act` consults
+`AgentCoordinator.is_gated_verb` -- one list, two callers -- so the door's
+`/act`, the in-page hook and the coordinator's queue all gate the same verbs.
+The refusal is N35 verbatim (409 at the door), the token is the work id and is
+claimed once (`approved` -> `running` -> `done`), and the decision is an
+`approval` event beside the park's `approval_parked`, so
+`wait_for({event:"approval"})` resolves on the human's answer. A parked
+approval dies with its seat (`approval expired: the human left`), never on a
+private timer. Receipts: `test_agent_driver` (409 + token + ring order on
+`/act`, the re-sent act runs, a spent token does not) and
+`test_agent_coordinator` (approve / reject / self-approval / expiry /
+`wait_for`).
+
 L1 is blocked on a small, real defect: gamestruct 1.6.0 folds the WHOLE
 snapshot through `doorNodes` (the fix that let a remote brain see health,
 target, party and log), so vant's `nodes()` now returns structural rows and

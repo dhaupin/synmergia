@@ -33,13 +33,15 @@ The verb-by-verb and handle-by-handle map, including the remaining gaps, is [Age
 |---|---|---|---|
 | `/health` | GET | none | liveness and the current frame |
 | `/observe` | GET | optional `principal` query | the current snapshot |
-| `/act` | POST | `{ "id": "...", "verb": "...", "value": ... }` | the act result |
+| `/act` | POST | `{ "id": "...", "verb": "...", "value": ..., "approval": N }` | the act result, or `409 { ok: false, reason: "awaiting approval", approval: { token } }` |
 | `/wait_for` | POST | `{ "predicate": {...}, "timeoutMs": 8000, "principal": "..." }` | `{ ok, waited_ms }` or an honest timeout |
 | `/events` | GET | `?since=N` | the event ring |
 | `/see` | GET or POST | optional `{ "label": "..." }` | a PNG descriptor |
 | `/coord` | POST | `{ "op": "register", ... }` | the coordinator result |
 
 `/act` folds the gamestruct body onto the driver's `id` plus a verb-specific args object. A scalar `value` stays a value; a dictionary is folded into args. A `principal` in the body routes the verb to that agent's own body.
+
+The gate is on the act, not on a queue. A gated verb sent to `/act` answers `409` with `{ ok: false, reason: "awaiting approval", approval: { token, verb, handle, summary } }`; the token is the coordinator's work id. A human signs it with `POST /coord { "op": "approve", "handle": "...", "work_id": N }`, and the act runs when it is re-sent with `"approval": N` -- one approval buys one act. The ring carries `approval_parked` when the act parks and `approval` with `{ token, decision, by, reason }` when it is decided, so `wait_for({ "event": "approval" })` resolves on the answer rather than on the request.
 
 ## Enable it
 
@@ -147,7 +149,7 @@ For an MCP server, a host builds a gamestruct bridge from the current snapshot a
 
 - **Own character.** An agent belongs to exactly one account, has its own character, and can party with humans. It cannot drive a human's body.
 - **Principal.** `/observe` and `/act` accept `principal` so a caller can address a specific agent body. An unknown principal is refused by name, never silently mapped onto the human.
-- **Sign-off gate.** Consequential verbs such as spend, trade, purchase, drop, destroy, and sell can park for explicit human approval. A gated verb does not silently execute.
+- **Sign-off gate.** `trade`, `drop`, `destroy`, `spend`, `purchase`, and `sell` park for explicit human approval on every path -- the door's `/act`, the in-page hook, and the coordinator's queue read one list. A gated verb never silently executes. The approver is the parent human's seat, never the agent: a self-approval is refused by name. A parked approval lives exactly as long as the seat it belongs to; when the seat closes (idle or logout), it is decided as a rejection (`approval expired: the human left`), which is itself an `approval` event.
 - **Off by default.** `AgentDriver` is disabled unless `SYN_AGENT=1` or the runtime enables it. The door is not bound when the driver is off.
 - **Fail closed.** When `SYN_AGENT_TOKEN` is set, every route requires `Authorization: Bearer` or `x-api-key`. A non-loopback bind without a token is refused.
 - **No pixel truth.** `see` returns a descriptor; the agent reads the file with its own vision. A surface with no renderer refuses honestly and advertises no `see` tool.
