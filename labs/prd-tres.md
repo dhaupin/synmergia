@@ -174,12 +174,23 @@ pin: lint `0 violation(s), 0 warning(s)`, drift `0 added, 0 removed, 0 changed, 
 inferable`, regeneration byte-identical, and the canary reproduced by hand — a graph run
 from the parent of the tree root exits 2, the same run at the tree root exits 0.
 
-### Step 2 — ENFORCE (open)
+### Step 2 — ENFORCE (open, slice 1 shipped)
 
-Rewrite the consumers to read the declaration:
+**Slice 1, shipped 2026-12-03: the family list has one source.**
+`scripts/gen-relations.mjs` now also emits `game/core/data/relation_families.gd` (57 rows:
+key, schema, id prefix). The engine reads GDScript rather than the JSON, because whether a
+`.json` is inside an export pack is an export-filter decision and a law should not depend on
+one; `relations.json` stays the source, and the CI lane regenerates **both** and diffs
+them. `DataService` preloads the table and warns when it scans a directory the declaration
+does not know; `test_data_family_parity` (in the `data` set) fails in both directions — an
+undeclared scan target, a declared family with no directory, or a row that differs between
+the two artifacts — with a non-vacuity guard on the source extraction. Proven by a negative
+control: renaming one scan target to `zonez` fails the test and warns at boot.
+
+Rewrite the remaining consumers to read the declaration:
 
 - `data_service.gd`'s **44** `_scan_directory` calls collapse to a walk driven by the family
-table. **This is the largest single win** — the loader stops restating the family list.
+  table. **This is the largest single win** — the loader stops restating the family list.
 - `test_data_naming_lint.gd`'s bespoke scanners are replaced by assertions over the walker.
   The **2273** lines become a thin driver over the declared graph.
 - `sync_godot_data.ts`'s filesystem walk reads the same table for its category list.
@@ -187,7 +198,8 @@ table. **This is the largest single win** — the loader stops restating the fam
   (one spelling, resolved through `DataService`).
 
 **Receipt:** the lint is materially shorter and derives its checks from the declaration; the
-loader has one family source; the currency split is resolved.
+loader has one family source (`relation_families.gd` + the parity gate, shipped above); the
+currency split is resolved. Still open: the 44 per-family assignments, and the lint.
 
 ### Step 3 — PUBLISH (open)
 
@@ -277,4 +289,5 @@ TRESRIDGE=$CLI node scripts/gen-relations.mjs | diff - game/data/relations.json
 |------|--------|---------|
 | 2026-11-17 | Web Architecture Team | Initial creation. Binds the tresridge standard (`dhaupin/tresridge`) to Synmergia: the standard→deployment mapping, the family/edge counts, the four-step ladder re-homed onto the standard's artifacts, and the four open rulings. Supersedes [`prd-data-graph.md`](./prd-data-graph.md) as the adoption plan while keeping it as the design record. |
 | 2026-11-17 | Web Architecture Team | Units named after the CLI landed and measured the tree directly. "Edge" had been used for three different counts; the reconciliation is in the standard's SPEC §2 and every number here names its unit. Two shapes the rule cannot express are recorded: the union target and the non-id. |
+| 2026-12-03 | Web Architecture Team | Step 2 slice 1: the generator also emits `game/core/data/relation_families.gd`, `DataService` refuses-by-warning an undeclared scan, `test_data_family_parity` gates both directions, and the CI lane now regenerates and diffs both artifacts. Step 2 moves from "open" to "open, slice 1 shipped". |
 | 2026-12-03 | Web Architecture Team | Brought the doc back in line with the tree. Steps 0 and 1 are shipped (`game/data/relations.json`, `scripts/gen-relations.mjs`, the pinned `tres-ci.yml` lane with its canary, drift gate and reproducibility check), so the "not adopted yet" status and every stale count are gone: 1133 records / 57 families / 348 instances / 103 edges / 1 dangling. The residue is recorded as curated rather than pending; the `currency_id` ruling's follow-up shipped (data normalized, gate tightened, baseline removed); Step 2 is named as the remaining lane with its two numbers (45 loader scans, 2273 lint lines). |
