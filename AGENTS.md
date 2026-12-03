@@ -1476,6 +1476,28 @@ test in `game/tests/adapters/` that:
 Do not test against the live database in unit tests; spin up a
 test container or use the memory backend as the oracle.
 
+### The playthrough slices (real-play seams, one boot each)
+
+`playthrough_{core,shop,progress,social}` are the "does it work when actually
+played" receipts: each boots the real globe, drives the game's own input
+actions and UI panels, and asserts on LIVE node state. They share
+`tests/support/playthrough_harness.gd` (boot + the common receipts + the play
+helpers) and `tests/support/playthrough_entry.gd` (the SceneTree entry that
+spawns `<slice>_runner.gd`; the runner must be a Node, because a SceneTree
+script's awaits are stranded by StarterKitService's deferred grant timer).
+
+| slice | proves |
+|---|---|
+| `playthrough_core` | target -> attack -> kill -> XP -> loot -> equip -> repair -> die -> respawn |
+| `playthrough_shop` | NPC action menu -> shop buy/sell -> vault round-trip -> banker menu |
+| `playthrough_progress` | dialogue -> quest accept -> turn-in -> rewards -> journal -> waypoint/compass |
+| `playthrough_social` | friend request/accept/block -> chat channels -> ignore book |
+
+A slice costs 20-35 s, of which **~13 s is the world boot** -- so a new leg goes
+in the slice that owns it, never into a fifth boot. Each slice re-asserts the
+boot receipts, so a broken boot shows up in all four; that is deliberate, since
+it is not a per-area fact.
+
 ### Adapter layer overview
 
 Services should NEVER touch Postgres, Redis, or any storage
