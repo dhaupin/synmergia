@@ -316,6 +316,7 @@ func _queue_promotions(viewer_dir: Vector3) -> void:
 ## Build one chunk's scene node (near nodes or far batch) and cache it.
 func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 	var data: Dictionary = _derive_chunk(key)
+	var rocks: Array = []
 	var node: Node3D = Node3D.new()
 	node.name = "PropChunk_%d" % key
 	_root.add_child(node)
@@ -324,7 +325,10 @@ func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 	_near_flags[key] = near
 	if near:
 		for inst in data.get("instances", []):
-			_build_instance(inst, node, true)
+			if int(inst.get("family", -1)) == FAMILY_ROCK:
+				rocks.append(inst)
+			else:
+				_build_instance(inst, node, true)
 	else:
 		# A far chunk paints as BATCHES: trees as two MultiMeshes (trunk +
 		# canopy), details as one proxy MultiMesh per big kind. Rough ground
@@ -333,7 +337,9 @@ func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 		var far_details: Array = []
 		for inst in data.get("instances", []):
 			var fam: int = int(inst.get("family", -1))
-			if fam == FAMILY_TREE:
+			if fam == FAMILY_ROCK:
+				rocks.append(inst)
+			elif fam == FAMILY_TREE:
 				far_trees.append(inst)
 			elif fam == FAMILY_DETAIL:
 				# Harvest registration is node-free (id + position), so a
@@ -350,6 +356,8 @@ func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 		_build_tuft_batch(data["tufts"], node)
 	if not data.get("stones", []).is_empty():
 		_build_stone_batch(data["stones"], node)
+	if not rocks.is_empty():
+		_build_rock_batch(rocks, node)
 	_built[key] = node
 	_built_order.append(key)
 	# The grass carpet is a NEAR-FIELD layer, so it is queued against the
@@ -979,7 +987,9 @@ func _build_instance(inst: Dictionary, node: Node3D, near: bool) -> void:
 		FAMILY_TREE:
 			_build_tree(inst, node, near)
 		FAMILY_ROCK:
-			_build_rock(inst, node)
+			# A lone rock still paints through the batch law (one instance), so a
+			# caller that skipped the chunk-level collection cannot drop it.
+			_build_rock_batch([inst], node)
 		FAMILY_BOULDER:
 			_build_boulder(inst, node)
 		FAMILY_DETAIL:
@@ -1642,24 +1652,68 @@ func _rock_color(dir: Vector3) -> Color:
 
 
 ## A rock: a squat ellipsoid on its own radial, embedded ROCK_EMBED.
-func _build_rock(inst: Dictionary, node: Node3D) -> void:
-	var dir: Vector3 = inst["dir"]
-	var rmi := MeshInstance3D.new()
-	rmi.name = "Rock%d" % node.get_child_count()
-	rmi.mesh = _shared_sphere(TerrainGen.ROCK_RADIUS * float(inst["scale"]), 2.0)
-	rmi.material_override = _mat_bucket(_rock_color(dir))
-	rmi.position = dir * (radius_m + ground_lift + float(inst["h"]) + TerrainGen.ROCK_EMBED)
-	rmi.rotation.y = float(inst["yaw"])
-	node.add_child(rmi)
-	# The scree collar (v7): rubble on the rock's rim, two tints darker.
-	for rubble in inst.get("scree", []):
-		var sdir: Vector3 = rubble["dir"]
-		var srmi := MeshInstance3D.new()
-		srmi.name = "Scree%d" % node.get_child_count()
-		srmi.mesh = _shared_sphere(float(rubble["r"]), 2.0)
-		srmi.material_override = _mat_bucket(_rock_color(sdir).darkened(0.25))
-		srmi.position = sdir * (radius_m + ground_lift + float(inst["h"]) + TerrainGen.ROCK_EMBED * 0.4)
-		node.add_child(srmi)
+## THE ROCK FIELD, batched. A rock and each scree stone of its collar are the
+## SAME unit sphere at different transforms, so a chunk paints the whole field
+## as one MultiMesh. It used to emit one MeshInstance3D per rock and one per
+## scree stone, each with its own material -- the rock field was the largest
+## single source of nodes and materials in a built chunk (probe_world_perf).
+## The tint the per-rock material carried now rides the instance colour, so the
+## field keeps its variety at one draw call.
+func _build_rock_batch(rocks: Array, node: Node3D) -> void:
+	var total: int = 0
+	for inst in rocks:
+		total += 1 + (inst.get("scree", []) as Array).size()
+	if total == 0:
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _shared_sphere(1.0, 2.0)
+	mm.instance_count = total
+	var i: int = 0
+	var rocks_n: int = 0
+	var scree_n: int = 0
+	for inst in rocks:
+		var dir: Vector3 = inst["dir"]
+		var seat: float = radius_m + ground_lift + float(inst["h"])
+		var r: float = TerrainGen.ROCK_RADIUS * float(inst["scale"])
+		mm.set_instance_transform(i, Transform3D(
+			Basis(Vector3.UP, float(inst["yaw"])).scaled(Vector3(r, r, r)),
+			dir * (seat + TerrainGen.ROCK_EMBED)))
+		mm.set_instance_color(i, _rock_color(dir))
+		i += 1
+		rocks_n += 1
+		# The scree collar (v7): rubble on the rock's rim, two tints darker.
+		for rubble in inst.get("scree", []):
+			var sdir: Vector3 = rubble["dir"]
+			var sr: float = float(rubble["r"])
+			mm.set_instance_transform(i, Transform3D(
+				Basis(Vector3.UP, 0.0).scaled(Vector3(sr, sr, sr)),
+				sdir * (seat + TerrainGen.ROCK_EMBED * 0.4)))
+			mm.set_instance_color(i, _rock_color(sdir).darkened(0.25))
+			i += 1
+			scree_n += 1
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Rocks"
+	mmi.multimesh = mm
+	mmi.material_override = _rock_batch_material()
+	mmi.set_meta("rock_count", rocks_n)
+	mmi.set_meta("scree_count", scree_n)
+	node.add_child(mmi)
+
+
+## The rock batch's material: albedo comes from the per-instance colour (the
+## tint the per-rock material used to carry), so one material serves a field.
+func _rock_batch_material() -> StandardMaterial3D:
+	var key: String = "rock_batch_mat"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color.WHITE
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 1.0
+	_mesh_registry[key] = mat
+	return mat
 
 
 ## A boulder: a squat climbable ellipsoid, collider-carried (blocks/climb).
