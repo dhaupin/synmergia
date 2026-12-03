@@ -262,11 +262,16 @@ says, which is why the two labels had already been separated (#140).
 Three separate defects, one cause: nothing checked that the icon a line of
 code named actually existed.
 
-- **The vocabulary was declared, not shipped.** Nine container buttons
+- **The vocabulary was declared, not shipped.** Nine container types
   (`container_config_data.gd`), four target-frame role marks, three faction
-  relations and two effect defaults named pngs that were never minted. A
-  missing texture is a null, not an error, so every one of them quietly
-  rendered as the resolver's grey placeholder.
+  relations and two effect defaults named pngs that were never minted. The
+  target frame's marks DID have readers, so those thirteen quietly rendered as
+  the resolver's grey placeholder -- a missing texture is a null, not an error.
+  The nine container icons are the other case: no reader yet
+  (`ContainerUI.show_container` takes a `container_type` and discards it), so
+  they were a declared vocabulary with neither art nor a consumer. Minting them
+  makes the field honest; wiring the header mark is the next step in this lane,
+  not a fix that belongs in an icon sweep.
 - **Two of those paths pointed into `game/assets/`**, retired long ago, so the
   faction icon could not resolve for ANY relation and the buff/debuff defaults
   could not resolve at all.

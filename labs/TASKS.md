@@ -119,11 +119,17 @@ surface (the door owns the eyes, the page does not call it).
 
 ## 2026-12-03f -- the UI named 16 icons that were never minted; now the scan is the law
 
-  - **Nothing checked that a named icon existed.** Nine container buttons
+  - **Nothing checked that a named icon existed.** Nine container types
     (`container_config_data.gd`), four target-frame role marks, three faction
-    relations and two effect defaults named pngs that were never shipped. A
-    missing texture is a null, not an error: every one rendered as the
-    resolver's grey placeholder, silently.
+    relations and two effect defaults named pngs that were never shipped. The
+    target frame's thirteen had readers and rendered as the grey placeholder,
+    silently (a missing texture is a null, not an error). The nine container
+    icons are the OTHER defect: no reader at all (`ContainerUI.show_container`
+    takes `container_type` and discards it), so the field was art-less AND
+    consumer-less. Minted now; **NEXT: give it the reader** -- the container
+    panel's header mark (`UIPanel` needs a `set_header_icon`, and
+    `ContainerUI._build_ui` currently adds its own `Title` to `Main` beside the
+    base header's, so that shell needs the fix first).
   - **Two of those paths were in `game/assets/`**, retired. So the faction
     icon could not resolve for ANY relation (the code looped over
     hostile/friendly/neutral and always fell through), and the buff/debuff
