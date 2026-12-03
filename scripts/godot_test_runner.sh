@@ -111,6 +111,7 @@ want_sets=""
 dry_run=0
 groups_n=0
 timings_out=""
+est_n=0
 while [ $# -gt 0 ]; do
 case "$1" in
 -j)
@@ -141,6 +142,12 @@ exit 0
 --dry-run)
 dry_run=1
 shift
+;;
+--est)
+# The plan's estimate for this group, printed beside the measured wall so
+# drift shows up in the job log instead of in an archaeology session.
+est_n="${2:-0}"
+shift 2
 ;;
 --record)
 # Write each test's wall time to scripts/test_timings.txt so --groups can
@@ -242,16 +249,15 @@ fi
 tests_named="$(printf '%s\n' ${tests_named} | awk 'NF && !seen[$0]++')"
 
 if [ "${groups_n}" -gt 0 ]; then
-# Longest-processing-time-first: place the heaviest tests first, each on the
-# group with the least load so far. Counts alone put two 100 s probes in one
-# group, which then ran alone at the end while three groups sat idle.
+# Balance the cost that actually ADDS, not the weighted sum.
 #
-# A SERIAL_SET member costs its FULL wall time inside a job (it runs alone
-# first), while everything else divides by JOBS. Counting them the same way
-# leaves the group holding the serial probes as the tail, so they weigh 4x --
-# load/4 is then the wall estimate for a 4-job swarm.
+# A group's wall is serial_sum + parallel_sum/JOBS: the serial probes run
+# alone, so their seconds are additive, while the rest overlap JOBS ways.
+# LPT assigns the heaviest test first to whichever group would end up
+# cheapest under that model, and the plan carries the estimate so every job
+# log can show predicted against actual.
 weights="${ROOT_DIR}/scripts/test_timings.txt"
-printf '%s\n' "${tests_named}" | awk -v N="${groups_n}" -v wf="${weights}" -v DEF=6 -v serial="${SERIAL_SET}" -v SF=4 '
+printf '%s\n' "${tests_named}" | awk -v N="${groups_n}" -v wf="${weights}" -v DEF=6 -v serial="${SERIAL_SET}" -v J="${JOBS}" '
 BEGIN {
 nser = split(serial, sl, /[ \t\n]+/)
 for (i = 1; i <= nser; i++) if (sl[i] != "") S[sl[i]] = 1
@@ -265,10 +271,11 @@ if (a[1] != "" && a[2] != "") w[a[1]] = a[2] + 0
 }
 }
 }
-NF { n++; t[n] = $0; wt[n] = (($0 in w) ? w[$0] : DEF) * (($0 in S) ? SF : 1) }
+NF { n++; t[n] = $0; wt[n] = ($0 in w) ? w[$0] : DEF }
 END {
 if (n == 0) { print "[]"; exit }
 if (N > n) N = n
+# heaviest first, so the additive phase is placed before the filler
 for (i = 2; i <= n; i++) {
 key = wt[i]; kn = t[i]; j = i - 1
 while (j >= 1 && (wt[j] < key || (wt[j] == key && t[j] > kn))) {
@@ -277,15 +284,22 @@ wt[j + 1] = wt[j]; t[j + 1] = t[j]; j--
 wt[j + 1] = key; t[j + 1] = kn
 }
 for (i = 1; i <= n; i++) {
-best = 1
-for (k = 2; k <= N; k++) if (load[k] < load[best]) best = k
-load[best] += wt[i]; grp[i] = best
+is_ser = (t[i] in S)
+delta = is_ser ? wt[i] : wt[i] / J
+best = 1; bestc = cost[1] + delta
+for (k = 2; k <= N; k++) {
+c = cost[k] + delta
+if (c < bestc) { best = k; bestc = c }
+}
+if (is_ser) ser[best] += wt[i]; else par[best] += wt[i]
+cost[best] = ser[best] + par[best] / J
+grp[i] = best
 }
 json = "["
 for (k = 1; k <= N; k++) {
 s = ""
 for (i = 1; i <= n; i++) if (grp[i] == k) s = s (s == "" ? "" : " ") t[i]
-if (s != "") json = json "{\"name\":\"g" k "\",\"tests\":\"" s "\"},"
+if (s != "") json = json "{\"name\":\"g" k "\",\"tests\":\"" s "\",\"est\":" int(cost[k] + 0.5) "},"
 }
 sub(/,$/, "", json)
 print json "]"
@@ -462,7 +476,11 @@ fi
 rm -rf "${status_dir}"
 
 echo "[runner] ${pass} passed, ${fail} failed${failed_names:+ [${failed_names}]}${missing:+ (${missing} unresolvable names)}"
-echo "[runner] wall time: $(( $(date +%s) - run_t0 ))s (${JOBS} jobs)"
+wall=$(( $(date +%s) - run_t0 ))
+echo "[runner] wall time: ${wall}s (${JOBS} jobs)"
+if [ "${est_n}" != "0" ] && [ -n "${est_n}" ]; then
+echo "[runner] plan est: ${est_n}s, actual: ${wall}s ($(( wall - est_n ))s off)"
+fi
 if [ -n "${timings_out}" ] && [ -s "${timings_out}" ]; then
 {
 echo "# Wall seconds per test, measured by --record. --groups balances by these"
