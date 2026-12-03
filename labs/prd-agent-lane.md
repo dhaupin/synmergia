@@ -283,8 +283,10 @@ happened. The control surface keeps polling through an outage, shows
 `trade`, killed the door mid-poll (the surface went amber with the last known
 state and the failures in the Events pane), restarted it, and the next poll
 reconnected and rendered a newly parked `spend` with no reload and no click.
-The vant relay hop (`web/relay`, HMAC chain-hop, a different mechanism from a
-plain door proxy) stays the other side of L4.
+The brain half (vant's `lib/world.js` / `lib/adapters/synmergia.js`: retry
+reads, survive a drop, resume at the cursor) is filed as vant issue #499; the
+vant relay hop (`web/relay`, HMAC chain-hop, a different mechanism from a
+plain door proxy) stays a separate design call.
 
 L1 is blocked on a small, real defect: gamestruct 1.6.0 folds the WHOLE
 snapshot through `doorNodes` (the fix that let a remote brain see health,
