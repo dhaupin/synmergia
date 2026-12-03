@@ -83,9 +83,38 @@ func _mount_model() -> void:
 	add_child(root)
 	var inst := packed.instantiate()
 	inst.name = model.id
+	# Before the player enters the tree: an absolute root_node baked by a
+	# previous runtime override would resolve to nothing here and the engine
+	# would warn "invalid root_node path" on the first frame.
+	_normalize_anim_roots(inst)
 	root.add_child(inst)
 	root.scale = Vector3.ONE * model.scale
 	_model_anim = _find_anim_player(inst)
+
+
+## A .glb AnimationPlayer's root_node is where its track paths start
+## (`rig_blacksmith/Skeleton3D:arm_r`), so it must stay RELATIVE to the
+## imported model root. A runtime override with `get_path()` is absolute and
+## dies the moment the model is re-parented (the village moves under
+## WorldRoot) -- the "invalid root_node path" boot warning. Point every
+## player at the imported root by depth, never by an absolute path.
+func _normalize_anim_roots(top: Node) -> void:
+	for ap in _anim_players(top):
+		var depth := 0
+		var n: Node = ap
+		while n != null and n != top:
+			n = n.get_parent()
+			depth += 1
+		if n == top and depth > 0:
+			ap.root_node = NodePath("../".repeat(depth - 1) + "..")
+
+
+func _anim_players(n: Node, out: Array = []) -> Array:
+	if n is AnimationPlayer:
+		out.append(n)
+	for c in n.get_children():
+		_anim_players(c, out)
+	return out
 
 
 func _find_anim_player(n: Node) -> AnimationPlayer:
@@ -108,10 +137,15 @@ func _play_model_idle() -> void:
 			ap = _find_anim_player(root)
 	if ap == null or not ap.has_animation("idle"):
 		return
-	# The .glb's AnimationPlayer targets an absolute root
-	# (/rig_blacksmith/Skeleton3D); repoint it relative to this scene so
-	# instancing under any parent resolves.
-	ap.root_node = ap.get_parent().get_path()
+	# The mount already points the player at the imported model root; a
+	# scene-authored model is normalized against the NPC itself. Only a root
+	# that does not resolve is repointed -- never overwrite a good one.
+	if ap.get_node_or_null(ap.root_node) == null:
+		var model_root := get_node_or_null("ModelRoot")
+		var anchor: Node = self
+		if model_root != null and model_root.get_child_count() > 0:
+			anchor = model_root.get_child(0)
+		_normalize_anim_roots(anchor)
 	ap.play("idle")
 
 
