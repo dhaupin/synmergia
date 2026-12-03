@@ -18,6 +18,28 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03e -- promote, and the deploy step that had been publishing nothing
+
+  - **Promote #238:** `main` `97a9a493` -> `983bad6a` (27 commits, 15 PRs);
+    `staging-ff-sync` mirrored it. **Promote #243:** `-> caed232f`, then the
+    bot's hash commit `6e71fac0`. `main == staging == 6e71fac0`.
+  - **The promote caught a real outage.** `Validate & Export Web PCK` failed
+    ONLY on main: the R2 publish step uploaded `web/game.wasm` first, but the
+    full wasm export never runs on push (PRD 3.3), so the file is absent and
+    `bash -e` aborted before `game.pck` was sent. Every push to main had been
+    publishing nothing. #241 sends the pack first and uploads the wasm only if
+    the tree holds one; proven by running the extracted step under `bash -e`
+    (old: exit 1 before the pack; new: pack sent, exit 0).
+  - **Self-heal confirmed, not assumed:** after #243, main's `Validate & Export
+    Web PCK` is green and the bot committed `game.pck.hash` `0901abe1` ->
+    `a2a39a5a` -- which only happens AFTER the upload, so R2 now holds the
+    pack for `caed232f`.
+  - **A false alarm, twice.** `origin/main` in this clone is frozen: the fetch
+    refspec is staging-only, so neither `fetch` nor `fetch --prune` moves it.
+    It read as "main was rewound" (#238's body) and again as "the merge did not
+    move main" (#243). Both were wrong; the API's `branches/main` tip is the
+    truth. `AGENTS.md` now says so, with the explicit refspec.
+
 ## 2026-12-03d -- L3: the watcher lane, and the door that could only serve one client
 
 The ladder's third step (labs/prd-agent-lane.md sec 5): a human watches the

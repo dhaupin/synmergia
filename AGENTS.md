@@ -1674,20 +1674,34 @@ the file existed ONLY in the sandbox when the disk filled, and
   (`actions/runs?branch=...`). A paths filter that looks wrong is usually an
   event that was never raised. Tracking issue: #198.
 
-### `git fetch origin` can leave `origin/main` stale (learned 2026-12-03)
+### This clone fetches `staging` only -- `origin/main` is a frozen ref (learned 2026-12-03)
 
-- **A bare `git fetch origin` did not refresh `origin/main` in this clone.** It
-  sat at `431e2009` (#220) while the remote main was `97a9a493` (#230), and a
-  stale ref reads exactly like a force-pushed-backwards branch: main behind
-  staging, with the two promote merge commits (#224, #230) apparently present
-  only in staging's history. That conclusion went into a PR body (#238) before
-  the API reported the PR's own `base.sha` as `97a9a493`.
-- **Fetch with `git fetch --prune origin` (or an explicit refspec) before
-  reasoning about main vs staging.** The clone is shallow, and a stale remote
-  ref is indistinguishable from a rewound branch until you check a sha the
-  SERVER reports (the PR's `base.sha`) rather than one your refs hold.
+- **The clone's fetch refspec covers staging and nothing else.** `git config
+  --get-all remote.origin.fetch` returns
+  `+refs/heads/staging:refs/remotes/origin/staging` (a single-branch clone).
+  So neither `git fetch origin` NOR `git fetch --prune origin` can ever move
+  `origin/main`: it keeps whatever value it was given once (here `431e2009`,
+  #220) while the branch moved on. `--prune` only deletes refs -- it does not
+  widen the refspec, which is why an earlier version of this note was wrong.
+- **What a stale `origin/main` looks like:** main behind staging, with the
+  promote merge commits reachable from `origin/staging` but not from the local
+  `origin/main` -- exactly the signature of a force-pushed-backwards main. I
+  wrote that into a PR body (#238) before the API's own `base.sha` said
+  otherwise. Twice in one round, the stale ref fooled a "main did not move"
+  reading immediately after a successful merge.
+- **Move it explicitly, or widen the refspec once:**
+
+  ```bash
+  git fetch origin refs/heads/main:refs/remotes/origin/main   # once per need
+  git config --add remote.origin.fetch '+refs/heads/main:refs/remotes/origin/main'  # permanently
+  ```
+- **Trust the server over your refs.** `GET /repos/<owner>/<repo>/branches/main`
+  (and `/branches/staging`) reports the real tips; when it disagrees with
+  `git rev-parse origin/main`, the ref is stale, not the branch. A PR's
+  `base.sha` is the same kind of evidence.
 - The promote flow itself is sound: a merge commit plus `staging-ff-sync.yml`
-  leaves `main == staging`, which is what #238 produced (`983bad6a` on both).
+  leaves `main == staging`, which is what #238 (`983bad6a`) and #243
+  (`caed232f` -> `6e71fac0`) both produced.
 
 ### Bound the logs
 
