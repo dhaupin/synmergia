@@ -55,7 +55,14 @@ function installHost(win, behaviour) {
     // returns the descriptor directly (the GDScript facade reads its own
     // side-channel and hands back the object).
     if (behaviour.see) {
-        win.SynmergiaAgent.see = (opts) => { calls.push(['see', opts]); return behaviour.see(opts); };
+        // The real facade returns the JSON text it published (the wasm boundary
+        // never hands back an object); a test host that returned an object would
+        // hide a missing decode.
+        win.SynmergiaAgent.see = (opts) => {
+            calls.push(['see', opts]);
+            const out = behaviour.see(opts);
+            return typeof out === 'string' ? out : JSON.stringify(out);
+        };
     }
     return calls;
 }
@@ -273,6 +280,18 @@ test('see hands back the host capture in-page (the eyes are not door-only)', asy
     assert.equal(out.width, 640);
     assert.ok(out.base64.length > 0, 'the descriptor carries the PNG bytes');
     assert.deepEqual(calls.filter((c) => c[0] === 'see')[0][1], { label: 'x' }, 'the options reach the host unchanged');
+});
+
+test('see decodes the host JSON text, and malformed text is a refusal', async () => {
+    const win = loadPage();
+    installHost(win, {
+        observe: () => JSON.stringify({ ok: true }),
+        see: () => 'not json at all',
+    });
+    const syn = win.SynmergiaCompanion.inPage();
+    const bad = await syn.see({});
+    assert.equal(bad.ok, false);
+    assert.match(bad.reason, /no decodable result/);
 });
 
 test('see on a host without the hook is an honest refusal, never a fake success', async () => {

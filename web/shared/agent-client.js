@@ -141,7 +141,16 @@
                         if (!hooks || typeof hooks.see !== 'function') {
                                 return { ok: false, reason: 'the host carries no see hook' };
                         }
-                        return hooks.see(opts || {});
+                        var raw = hooks.see(opts || {});
+                        // The host publishes JSON TEXT on the side channel (the
+                        // wasm boundary never hands back an object), so decode it
+                        // -- and never let malformed text read as a success.
+                        if (raw && typeof raw === 'object') return raw;
+                        try {
+                                return JSON.parse(raw);
+                        } catch (e) {
+                                return { ok: false, reason: 'the see hook published no decodable result' };
+                        }
                 }
                 // Multi-agent lives on the door, not in-page; report honestly.
                 async coord() { return { ok: false, reason: 'coordinator needs the door (remote)' }; }

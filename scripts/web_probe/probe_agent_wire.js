@@ -281,14 +281,17 @@ const bail = async (tag, extra) => {
         if (!(travelled > 0)) return locoFail("loco-position-frozen", "moving=true but the position never changed");
         console.log("STEP8 locomotion:", JSON.stringify(loco.legs));
 
-        // STEP 9 (the eyes, N22-N24): the in-page wire has no pixels and says
-        // so by name; the family's capture lane gives them from outside.
+        // STEP 9 (the eyes, N22-N24): the page now carries its own capture. The
+        // host publishes JSON TEXT on the side channel, so the client decodes it;
+        // the descriptor's `base64` is a real PNG (asserted in STEP9b).
         const inPage = await page.evaluate(() => {
                 const a = window.SynmergiaAgent;
                 if (!a || typeof a.see !== "function") {
-                        return { ok: false, reason: "the in-page wire carries observe/act/events only; see lives on the door" };
+                        return { ok: false, reason: "no see hook on the page" };
                 }
-                return Promise.resolve(a.see()).then((r) => JSON.parse(JSON.stringify(r)));
+                const raw = a.see();
+                const out = typeof raw === "string" ? JSON.parse(raw) : raw;
+                return { ok: out && out.ok, mode: out && out.mode, bytes: out && out.bytes, base64: !!(out && out.base64) };
         }).catch((e) => ({ error: String((e && e.message) || e) }));
         console.log("STEP9 in-page see:", JSON.stringify(inPage));
         const eye = await seeLive(PORT);
@@ -306,8 +309,10 @@ const bail = async (tag, extra) => {
         const eyes = await page.evaluate(() => {
                 const a = window.SynmergiaAgent;
                 if (!a || typeof a.see !== "function") return { ok: false, reason: "no see hook" };
-                try { return JSON.parse(JSON.stringify(a.see({ label: "probe" }))); }
-                catch (e) { return { ok: false, reason: "see threw: " + e.message }; }
+                try {
+                        const raw = a.see({ label: "probe" });
+                        return typeof raw === "string" ? JSON.parse(raw) : raw;
+                } catch (e) { return { ok: false, reason: "see threw: " + e.message }; }
         });
         let png = null;
         try { png = eyes && eyes.base64 ? Buffer.from(eyes.base64, "base64") : null; } catch (e) { png = null; }
