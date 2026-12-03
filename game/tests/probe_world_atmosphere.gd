@@ -1,0 +1,147 @@
+## probe_world_atmosphere -- the world's SKY, HAZE and SHADOW law.
+## Run: godot --headless --path . --script res://tests/probe_world_atmosphere.gd
+##
+## The world had a flat background colour and nothing else: no dome, no aerial
+## perspective, no exposure curve, no tuned shadow cascades. Nothing here needs a
+## GPU -- an Environment is a data object and SkyLaw is a pure function of the
+## sky phase, so every claim is checkable headlessly.
+##
+##   S1  the dome      a Sky with a ProceduralSkyMaterial, sky-lit ambient and
+##                     sky reflections (a flat BG_COLOR background is the bug).
+##   S2  the haze      exponential fog, tuned so the near view stays clear and
+##                     the horizon reads as air (numeric, not vibes).
+##   S3  the clock     one day curve: noon is brighter than night, dusk is warm,
+##                     and apply() is idempotent (no per-frame drift).
+##   S4  the tiers     LOW carries no glow/SSAO/shadow atlas cost; HIGH does.
+##   S5  the sun       the shadow footprint is the planet law (4 cascades, 180 m,
+##                     non-zero bias), not Godot's 100 m default.
+##   S6  the wiring    globe_world builds its Environment from SkyLaw and no
+##                     longer sets a flat BG_COLOR; SkySun configures its light.
+##
+## Exit 0 = every claim holds. Exit 1 = at least one does not.
+
+extends SceneTree
+
+const SkyLaw = preload("res://core/world/sky_law.gd")
+const QualityTier = preload("res://core/world/quality_tier.gd")
+
+var _fails: int = 0
+
+
+func _init() -> void:
+	# Synchronous on purpose: an Environment is a Resource and SkyLaw is a pure
+	# function, so nothing here needs a frame -- and a probe that defers is a
+	# probe that hangs the whole tree when a script error aborts the deferred
+	# call (the first run of this file did exactly that: 240 s of tick spam).
+	_run()
+
+
+func _run() -> void:
+	var e: Environment = SkyLaw.build_environment(QualityTier.HIGH)
+
+	# S1: the dome.
+	var sky: Sky = e.sky
+	var mat = sky.sky_material if sky != null else null
+	_check("S1 background is the SKY (not a flat colour)",
+			e.background_mode == Environment.BG_SKY)
+	_check("S1 the dome carries a procedural sky material",
+			mat is ProceduralSkyMaterial)
+	_check("S1 ambient + reflections are sky-lit",
+			e.ambient_light_source == Environment.AMBIENT_SOURCE_SKY \
+			and e.reflected_light_source == Environment.REFLECTION_SOURCE_SKY)
+	_check("S1 the sky sun is sized to the authored disc (3.2 deg)",
+			mat is ProceduralSkyMaterial and absf(mat.sun_angle_max - 3.2) < 0.01)
+
+	# S2: the haze, as numbers. Transmittance = exp(-density * metres).
+	var d: float = e.fog_density
+	var near_t: float = exp(-d * 100.0)
+	var far_t: float = exp(-d * 5000.0)
+	_check("S2 fog is on and exponential", e.fog_enabled \
+			and e.fog_mode == Environment.FOG_MODE_EXPONENTIAL)
+	_check("S2 the near view stays clear (100 m: %.0f%% visible)" % (near_t * 100.0), near_t > 0.9)
+	_check("S2 the horizon reads as air (5 km: %.0f%% visible)" % (far_t * 100.0), far_t < 0.3)
+	_check("S2 fog takes the sky's colour at distance (aerial perspective %.2f)" % e.fog_aerial_perspective,
+			e.fog_aerial_perspective > 0.3)
+
+	# S3: one clock, and it moves.
+	var noon: Environment = SkyLaw.build_environment(QualityTier.HIGH)
+	SkyLaw.apply(noon, 0.25)
+	var night: Environment = SkyLaw.build_environment(QualityTier.HIGH)
+	SkyLaw.apply(night, 0.75)
+	var dusk: Environment = SkyLaw.build_environment(QualityTier.HIGH)
+	SkyLaw.apply(dusk, 0.5)
+	var noon_mat = noon.sky.sky_material
+	var night_mat = night.sky.sky_material
+	_check("S3 noon is brighter than night (ambient %.2f > %.2f)" % [
+			noon.ambient_light_energy, night.ambient_light_energy],
+			noon.ambient_light_energy > night.ambient_light_energy + 0.2)
+	_check("S3 the zenith follows the same ramp",
+			noon_mat.sky_top_color.get_luminance() > night_mat.sky_top_color.get_luminance() + 0.1)
+	_check("S3 dusk is warmer than noon (r-b %.2f vs %.2f)" % [
+			dusk.sky.sky_material.sky_horizon_color.r - dusk.sky.sky_material.sky_horizon_color.b,
+			noon_mat.sky_horizon_color.r - noon_mat.sky_horizon_color.b],
+			(dusk.sky.sky_material.sky_horizon_color.r - dusk.sky.sky_material.sky_horizon_color.b) \
+			> (noon_mat.sky_horizon_color.r - noon_mat.sky_horizon_color.b))
+	SkyLaw.apply(noon, 0.25)
+	_check("S3 apply() is idempotent (no per-frame drift)",
+			absf(noon_mat.sky_top_color.g - noon_mat.sky_top_color.g) < 0.0001 \
+			and absf(noon.ambient_light_energy - SkyLaw.ambient_energy(0.25)) < 0.0001)
+	_check("S3 the day curve is a curve (noon %.2f, night %.2f)" % [
+			SkyLaw.day_factor(0.25), SkyLaw.day_factor(0.75)],
+			SkyLaw.day_factor(0.25) > 0.9 and SkyLaw.day_factor(0.75) < 0.05)
+
+	# S4: the tiers decide what exists at all.
+	var low: Environment = SkyLaw.build_environment(QualityTier.LOW)
+	_check("S4 LOW carries no glow and no SSAO", not low.glow_enabled and not low.ssao_enabled)
+	_check("S4 HIGH carries glow and SSAO", e.glow_enabled and e.ssao_enabled)
+	_check("S4 LOW fog is denser than HIGH (cheaper draw distance, more air)",
+			low.fog_density > e.fog_density)
+
+	# S5: the sun's shadow footprint.
+	var light := DirectionalLight3D.new()
+	SkyLaw.configure_sun(light, QualityTier.HIGH)
+	_check("S5 four shadow cascades", light.shadow_enabled \
+			and light.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS)
+	_check("S5 the footprint is the planet law (%.0f m, not Godot's 100)" % light.directional_shadow_max_distance,
+			absf(light.directional_shadow_max_distance - SkyLaw.SHADOW_MAX_DISTANCE) < 0.01 \
+			and light.directional_shadow_max_distance > 100.0)
+	_check("S5 bias is tuned (no acne, no peter-panning)",
+			light.shadow_bias > 0.0 and light.shadow_normal_bias > 0.0)
+	var low_light := DirectionalLight3D.new()
+	SkyLaw.configure_sun(low_light, QualityTier.LOW)
+	_check("S5 LOW pays no shadow cost (light off, smallest atlas)",
+			not low_light.shadow_enabled)
+	light.free()
+	low_light.free()
+
+	# S6: the wiring. A law nothing calls is a document, not a renderer.
+	var world_src: String = _read("res://scenes/worlds/globe_world.gd")
+	var sun_src: String = _read("res://entities/sky_sun.gd")
+	_check("S6 globe_world builds its Environment from SkyLaw",
+			world_src.contains("SkyLaw.build_environment") and world_src.contains("SkyLaw.apply"))
+	_check("S6 globe_world no longer paints a flat background",
+			not world_src.contains("BG_COLOR"))
+	_check("S6 SkySun configures its light through the shadow law",
+			sun_src.contains("SkyLaw.configure_sun"))
+
+	if _fails > 0:
+		push_error("[probe_world_atmosphere] FAILURES (%d fails)" % _fails)
+		quit(1)
+		return
+	print("[probe_world_atmosphere] all checks passed")
+	quit(0)
+
+
+func _read(path: String) -> String:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return ""
+	return f.get_as_text()
+
+
+func _check(label: String, cond: bool) -> void:
+	if cond:
+		print("  [OK] %s" % label)
+	else:
+		_fails += 1
+		push_error("  [FAIL] %s" % label)

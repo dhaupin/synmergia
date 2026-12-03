@@ -55,6 +55,26 @@ func _init() -> void:
 	_ok = _check("shader does not re-decide biomes (weights only from COLOR/UV2)",
 		shader_src.contains("vec4 w = COLOR;") and shader_src.contains("UV2.x") and shader_src.contains("UV2.y"))
 	_ok = _check("shader reads steep from the model-space vertex normal", shader_src.contains("v_steep = clamp(1.0 - NORMAL.y"))
+	# THE DETAIL RELIEF (the world-reads-as-paper fix): the ground's normal
+	# is bumped from the blended albedo's own gradient, so the pebbles and
+	# tufts the skins DRAW finally catch light.
+	_ok = _check("shader: detail relief is declared (u_detail_bump)",
+		shader_src.contains("uniform float u_detail_bump"))
+	_ok = _check("shader: relief is a screen-space bump of the blended albedo",
+		shader_src.contains("dFdx(vpos)") and shader_src.contains("NORMAL = normalize(abs(det) * NORMAL"))
+	_ok = _check("shader: relief fades with distance (no horizon noise)",
+		shader_src.contains("u_detail_fade_m"))
+	# The uniform list only exists if the shader PARSED: this is the cheapest
+	# compile gate a headless host has (a syntax error empties the list).
+	var shader_res: Shader = load("res://data/shaders/terrain_splat.gdshader")
+	var uniform_names: Array = []
+	if shader_res != null:
+		for u in shader_res.get_shader_uniform_list():
+			uniform_names.append(u["name"])
+	_ok = _check("shader: parses and exposes u_detail_bump", uniform_names.has("u_detail_bump"))
+	_ok = _check("clipmap: binds the relief strength from the quality tier",
+		src.contains('set_shader_parameter("u_detail_bump"') and src.contains("QualityTierRef"))
+
 	print("")
 	print("=== TERRAIN SKIN SPIKE: %d checks, %s ===" % [_pass_count, "ALL GREEN" if _ok else "FAILURES ABOVE"])
 	quit(0 if _ok else 1)
