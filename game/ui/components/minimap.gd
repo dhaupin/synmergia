@@ -328,8 +328,8 @@ func _setup_ui() -> void:
 	_layer_toggle_container.offset_right = -5
 	_layer_toggle_container.offset_top = DISK_SIZE + 56
 	_layer_toggle_container.offset_bottom = DISK_SIZE + PLAQUE_HEIGHT - 6
-	_layer_toggle_container.add_theme_constant_override("h_separation", 2)
-	_layer_toggle_container.add_theme_constant_override("v_separation", 2)
+	_layer_toggle_container.add_theme_constant_override("h_separation", UIStyles.space("xs"))
+	_layer_toggle_container.add_theme_constant_override("v_separation", UIStyles.space("xs"))
 	map_container.add_child(_layer_toggle_container)
 
 	_build_layer_toggles()

@@ -212,17 +212,29 @@ nothing, because the ladder was not what the panels read.
   `space_md`; `UIStyles.snap_space(px)` maps an arbitrary gap to the nearest
   rung. Ties CLIMB, mirroring `snap_font`, so a snapped gap is never tighter
   than the site asked for (6 -> 8, 10 -> 12, 1/2/3 -> 4).
-- **A gap is a rung or it is drift.** `test_ui_theme` section 3m scans every
-  `.gd` under `ui/` and `core/` for
-  `add_theme_constant_override("separation"|"margin_*", <int literal>)` and
-  fails on a value that is not a rung. Comment lines are skipped (a doc naming
-  the old number is history), and the matcher is self-tested against a
-  synthetic offender, so a scan that stops matching fails instead of reporting
-  a clean tree.
-- **The migration is those 25 literals**, snapped to the nearest rung:
-  `1/2/3 -> xs`, `6 -> sm`, `10 -> md`, `14/18 -> lg`, `20 -> xl`. Two of them
-  are margins, not separations (`menu_manager`, `interaction_modal`), which is
-  why the scan covers `margin_*` too.
+- **A gap is a rung, and a literal is drift -- even a literal that equals a
+  rung.** `test_ui_theme` section 3m scans every `.gd` under `ui/` and `core/`
+  for `add_theme_constant_override("separation" | "h_separation" |
+  "v_separation" | "margin_*", <int literal>)` and fails on the literal.
+  Comment lines are skipped (a doc naming the old number is history), and the
+  matcher is self-tested against a synthetic offender, so a scan that stops
+  matching fails instead of reporting a clean tree.
+- **The first version of the leg was weaker than the law it documented.** It
+  failed only on a value that was *not* a rung, so `separation, 8` passed --
+  identical to `space("sm")` today, silently wrong the moment the record is
+  retuned, which is the `COLORS.accent_warning` shape (a hardcoded value where
+  the data owns it). 33 rung-valued literals survived that leg. The scanner
+  rejects any literal now, and a rung-valued synthetic offender is one of its
+  self-test legs, so the tightening cannot silently revert.
+- **The migration is 39 sites in 9 files**, snapped to the nearest rung
+  (`1/2/3 -> xs`, `6 -> sm`, `10 -> md`, `14/18 -> lg`, `20 -> xl`): 33
+  `separation`, 4 `margin_*` (`menu_manager`, `interaction_modal` -- why the
+  scan covers margins), and 2 axis separations (`minimap`'s layer-toggle
+  container authored `h_separation`/`v_separation` 2, now `xs`; that is the one
+  place the sweep moved a pixel).
+- **`line_separation` is not on this ladder.** It sets leading inside a text
+  block, not a gap between controls, and the rungs (4..24) are far too coarse
+  for leading. The matcher excludes it by name rather than by accident.
 
 What is deliberately NOT a rung: `custom_minimum_size` (a control's size is a
 layout decision, not a gap), and `0` (no gap is the absence of the decision).
@@ -671,8 +683,12 @@ outlines**. Only the scrim was drift.
 - Text outlines stay literals: a black outline at 0.9 is a contrast tool for
   text over the world, not a veil, and the gate's matcher says so by name.
 
-The gate leg scans every `game/ui/**.gd` for a `Color(0, 0, 0, 0.x)` literal
-outside `ui_styles.gd`, skipping a line that names an outline or shadow. It
+The gate leg scans every `game/ui/**.gd` **and `game/core/**.gd`** for a
+`Color(0, 0, 0, 0.x)` literal outside `ui_styles.gd`, skipping a line that
+names an outline or shadow. The core half was added with the spacing sweep
+(the gap scan already covered both roots); it found no offenders, and a
+`Color(0, 0, 0, 0.55)` injected into a core service fails the leg by name, so
+the wider scan is not vacuous. It
 self-tests the matcher first (a synthetic `dim.color = Color(0, 0, 0, 0.55)`
 must be caught; an outline must not be), so "0 offenders" cannot be a scan
 that found nothing.

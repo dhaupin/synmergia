@@ -18,6 +18,32 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03b -- the spacing ladder rejected the off-rung literal and let the rung one through (branch `fix/ui-spacing-ladder`)
+
+  - **THE LEG WAS WEAKER THAN ITS OWN COMMENT.** `test_ui_theme`'s gap scanner
+    said "the scan fails on the literal" and implemented "fails on a literal
+    that is not a rung", so `add_theme_constant_override("separation", 8)`
+    passed. 33 such literals were live in 9 files. That is the
+    `COLORS.accent_warning` shape one axis over: byte-identical to the rung
+    today, silently wrong the day `UIThemeData` is retuned. The scanner now
+    fails on ANY literal, covers `h_separation`/`v_separation` as well as
+    `separation`/`margin_*`, and carries a self-test leg for a RUNG-VALUED
+    offender -- the leg the old matcher could not have failed.
+  - **The sweep is 39 sites**: 33 `separation`, 4 `margin_*`
+    (`menu_manager`, `interaction_modal`), 2 axis separations
+    (`minimap`'s layer toggles, 2 -> `xs`; the only pixel that moved). Values
+    map exactly: 4 -> `xs`, 8 -> `sm`, 16 -> `lg`, 24 -> `xl`.
+  - **`line_separation` stays a literal on purpose**: it is leading inside a
+    text block, not a gap between controls, and 4..24 is too coarse for it.
+    The matcher names it in the comment so the next agent does not "fix" it.
+  - **The veil scan now covers `res://core`** too (it was `res://ui` only,
+    while the gap scan already walked both). No core offenders existed; a
+    `Color(0, 0, 0, 0.55)` injected into `matchmaking_qos.gd` fails the leg by
+    name, so the wider scan is not vacuous.
+  - **Proof, both directions**: on the pre-sweep tree the tightened scanner
+    names `lobby_ui.gd (1)`; on the swept tree it reports none. `--set ui
+    --set smoke` is 58 passed / 0 failed (116 s).
+
 ## 2026-12-03a -- the heading was a yaw on a globe, the pin was a bare Control
 
   - **THE HEADING LAW (#210 carried the shape of it).** `hud_integrator` fed the

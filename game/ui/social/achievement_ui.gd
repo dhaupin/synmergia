@@ -32,7 +32,7 @@ func _setup_ui() -> void:
 		main.name = "Main"
 		main.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		panel.add_child(main)
-	main.add_theme_constant_override("separation", 8)
+	main.add_theme_constant_override("separation", UIStyles.space("sm"))
 
 	# Stats
 	var stats := Label.new()
