@@ -33,6 +33,7 @@ extends RefCounted
 
 const SeedChain = preload("res://core/frame/kv/seed_chain.gd")
 const Faces = preload("res://core/frame/math/icosahedral_faces.gd")
+const PropChunk = preload("res://core/frame/geometry/prop_chunk.gd")
 const LRU_CACHE = preload("res://core/frame/kv/lru_cache.gd")
 const SECTOR_CACHE = preload("res://core/frame/kv/sector_cache.gd")
 
@@ -1141,6 +1142,59 @@ class BiomeId:
 ## Land boundary for the ocean bands (same _land_mass the height law
 ## reads: below this the heightfield is underwater).
 const OCEAN_LAND_LINE: float = 0.18
+
+## -- THE ROCK FIELD (the density layer) --------------------------------
+## Rocks come in TWO layers, the way a scatter pipeline separates hero
+## props from procedural fill:
+##
+##   LANDMARKS -- `rock_specs(face)`, a fixed 20-34 per face, rare and
+##                large. Written for the retired whole-face streamer, where
+##                a face WAS the streamed set. Under the clipmap only a few
+##                km2 of a 251 km2 face are live, so these land mostly
+##                outside the near view (measured: 0 rocks in the 97 chunks
+##                a boot builds).
+##   FIELD     -- this law. A density per km2 per biome, modulated by
+##                slope, elevation and a patch noise, derived per prop
+##                CHUNK from the chunk's own seed. That is the same shape
+##                trees/details/stones already use, so it fills the near
+##                view and re-derives identically on every machine.
+##
+## Both layers are walk-over caps: `rock_top_height` unions them, so the
+## renderer and the walker can never disagree about where a rock is.
+## Boulders stay per-face: they are the rare CLIMBABLE landmarks, and
+## their colliders are what the mantle raycast reads.
+##
+## The table is rocks per km2 at slope 0 and sea level; the field then
+## multiplies by slope (talus gathers under cliffs), elevation (the
+## highlands are stonier than the lowlands) and a patch noise (fields and
+## scree runs, not an even dusting). See rock_field_specs.
+const ROCK_FIELD_DENSITY_KM2 := {
+	BiomeId.ALPINE: 55.0,
+	BiomeId.BADLANDS: 48.0,
+	BiomeId.TUNDRA: 40.0,
+	BiomeId.ALPINE_MEADOW: 26.0,
+	BiomeId.TAIGA: 18.0,
+	BiomeId.STEPPE: 16.0,
+	BiomeId.DESERT: 12.0,
+	BiomeId.SAVANNA: 9.0,
+	BiomeId.FOREST: 12.0,
+	BiomeId.SHORE: 9.0,
+	BiomeId.GRASSLAND: 7.0,
+	BiomeId.JUNGLE: 6.0,
+	BiomeId.SWAMP: 3.0,
+}
+## The field's addressing depth. It MUST match the prop layer's chunk
+## depth, because that is what makes one chunk's rocks derivable by both
+## the renderer (which owns the chunk) and the walk law (which owns a
+## direction): same key, same list, no bookkeeping.
+const ROCK_FIELD_DEPTH: int = 6
+## The canon planet radius the density table is quoted at (chunk area
+## scales with radius^2, so the count must be computed at a known radius).
+const ROCK_FIELD_RADIUS: float = 20000.0
+## Field rocks are smaller than landmarks: they read as individual stones
+## (0.4..1.3 m radius), not as the landmark boulders.
+const ROCK_FIELD_SCALE_MIN: float = 0.35
+const ROCK_FIELD_SCALE_MAX: float = 1.15
 
 ## THE BOREAL LINE: the split between FOREST and TAIGA on the cold-wet
 ## ladder. It MUST sit above ALPINE_T or the band is dead: the freeze ladder
@@ -2443,25 +2497,179 @@ static func river_specs(world_seed: PackedByteArray) -> Array:
 	return out
 
 
-## Height (meters above the base surface) of the rock cap at world
-## direction `dir`, or 0.0 when no rock sits there. Smoothstep cap
-## (zero slope at edge and top), MAX across overlapping caps -- max of
-## continuous functions is continuous; a first-match return would
-## jump where two caps overlap (test-caught lesson).
-static func rock_top_height(dir: Vector3, world_seed: PackedByteArray, face: int, base_radius: float) -> float:
-	var specs: Array = rock_specs(world_seed, face)
+## THE ROCK FIELD LAW (see ROCK_FIELD_DENSITY_KM2). One prop chunk's field
+## rocks, derived from the chunk key alone -- the same key the prop layer
+## builds and the walk law looks up, so there is exactly one list.
+##
+## The count is `density(biome) * chunk_area * slope * elevation * patch`,
+## stochastically rounded (unbiased: a chunk whose expected count is 0.4
+## carries a rock 40% of the time, and the average over many chunks is
+## exactly the density). Placement is uniform inside the cell
+## (`PropChunk.cell_point`), so rocks do not clump on cell corners the way
+## a barycentric draw on the face clustered the landmarks.
+##
+## Pure and cached per (seed, key): no scene nodes, no provider, no order
+## dependence -- the walk law runs it on the main thread, the prop layer on
+## its derive path.
+static var _rock_field_cache: Dictionary = {}
+
+## The cache key is an INT: the walk law runs this for every cell under the
+## player every frame, and `str(world_seed)` builds a 32-byte string per call.
+static var _rock_field_tag: int = 0
+static var _rock_field_tag_seed: PackedByteArray = PackedByteArray()
+
+
+## The seed as an int, cached: `str(world_seed)` builds a 32-byte string,
+## and the walk law keys a cache on it per cell per frame.
+static func _seed_tag(world_seed: PackedByteArray) -> int:
+	if world_seed != _rock_field_tag_seed:
+		var acc: int = 0
+		for b in world_seed:
+			acc = (acc * 131 + b) % 9007199254740991
+		_rock_field_tag = acc
+		_rock_field_tag_seed = world_seed
+	return _rock_field_tag
+
+
+static func _rock_field_key(world_seed: PackedByteArray, chunk_key: int) -> int:
+	return (_seed_tag(world_seed) * 1000003 + chunk_key) % 9007199254740991
+
+
+static func rock_field_specs(world_seed: PackedByteArray, chunk_key: int) -> Array:
+	var ckey: int = _rock_field_key(world_seed, chunk_key)
+	var hit = _rock_field_cache.get(ckey)
+	if hit != null:
+		return hit
+	var out: Array = []
+	var center: Vector3 = PropChunk.chunk_center_dir(chunk_key, ROCK_FIELD_DEPTH)
+	var sea: float = sea_level(world_seed)
+	var h: float = terrain_height(center, world_seed)
+	# Below the waterline the seabed keeps its own beds (the deep gardens);
+	# the field is dry-land dressing.
+	if h < sea - 0.6:
+		_rock_field_cache[ckey] = out
+		return out
+	var base: float = float(ROCK_FIELD_DENSITY_KM2.get(climate_biome_id(center, world_seed), 0.0))
+	if base <= 0.0:
+		_rock_field_cache[ckey] = out
+		return out
+	# TALUS: rock gathers under cliffs and on broken ground. The slope term
+	# is the measured gradient magnitude (rise over run), capped so a cliff
+	# does not become a wall of rocks.
+	var slope: float = terrain_slope(center, world_seed)
+	var slope_mult: float = 1.0 + 1.6 * clampf(slope / 0.9, 0.0, 1.0)
+	# THE HIGHLANDS ARE STONIER: exposure above the sea adds rock up to the
+	# tree line, the way bare uplands shed soil.
+	var elev: float = clampf((h - sea) / 240.0, 0.0, 1.0)
+	var elev_mult: float = 1.0 + 0.8 * elev
+	# PATCHES, not dust: one low-frequency field so rock arrives in runs and
+	# fields (a scree apron, a boulder-strewn rise) instead of an even mist.
+	var patch: float = _vnoise(center, _seed_salt(world_seed, "rock_field"), 11.0)
+	var patch_mult: float = 0.30 + 1.40 * patch
+	var dens: float = base * slope_mult * elev_mult * patch_mult
+	var area: float = PropChunk.chunk_area_km2(ROCK_FIELD_RADIUS, ROCK_FIELD_DEPTH)
+	var expect: float = dens * area
+	var bytes: PackedByteArray = SeedChain.derive_seed(
+		[world_seed], "terrain/%s/rock_field/%d" % [RULESET_VERSION, chunk_key])
+	var acc: int = 0
+	for b in bytes:
+		acc = (acc * 131 + b) % 9007199254740991
+	var rng := RandomNumberGenerator.new()
+	rng.seed = acc
+	var count: int = int(floor(expect))
+	if rng.randf() < expect - float(count):
+		count += 1
+	for i in range(count):
+		var spec := RockSpec.new()
+		# Reflect into the cell's TRIANGLE instead of clamping onto its
+		# diagonal: clamping can land the point in the next cell over, and then
+		# the walk law (which finds a chunk by direction) would not see a rock
+		# the renderer drew (measured: 5 of 40 rocks off-cell). Reflection is
+		# uniform on the triangle, so the density is unchanged.
+		var cu: float = rng.randf()
+		var cv: float = rng.randf()
+		if cu + cv > 1.0:
+			cu = 1.0 - cu
+			cv = 1.0 - cv
+		spec.dir = PropChunk.cell_point(chunk_key, cu, cv, ROCK_FIELD_DEPTH)
+		spec.scale = rng.randf_range(ROCK_FIELD_SCALE_MIN, ROCK_FIELD_SCALE_MAX)
+		spec.yaw = rng.randf_range(0.0, TAU)
+		# THE WATER TEST runs HERE, not in the renderer: the walk law must
+		# see exactly the rocks the prop layer builds, or a shoreline stone
+		# that was filtered out still lifts the walker's feet.
+		var sh: float = terrain_height(spec.dir, world_seed)
+		if sh < sea - 0.6:
+			continue
+		var ws: float = hydro_water_surface(spec.dir, world_seed)
+		if ws > -1.0e8 and ws > sh + 0.05:
+			continue
+		out.append(spec)
+	_rock_field_cache[ckey] = out
+	return out
+
+
+## The local ground gradient as rise-over-run at one direction (a 12 m
+## stencil, so the read is a hillside, not a facet). Used by the rock field
+## and available to any scatter law that wants a slope mask.
+static func terrain_slope(dir: Vector3, world_seed: PackedByteArray) -> float:
 	var d: Vector3 = dir.normalized()
-	var best: float = 0.0
-	for s in specs:
-		var angular_radius: float = (ROCK_RADIUS * s.scale * 0.9) / base_radius
-		var ang: float = d.angle_to(s.dir)
-		if ang < angular_radius:
-			var frac: float = 1.0 - pow(ang / angular_radius, 2.0)
-			var h: float = (ROCK_EMBED + ROCK_RADIUS * s.scale) * smoothstep(0.0, 1.0, frac)
-			if h > best:
-				best = h
+	var hint: Vector3 = Vector3(0, 1, 0) if absf(d.y) < 0.9 else Vector3(1, 0, 0)
+	var t1: Vector3 = d.cross(hint).normalized()
+	var t2: Vector3 = d.cross(t1).normalized()
+	var eps: float = 12.0 / ROCK_FIELD_RADIUS
+	var h0: float = terrain_height(d, world_seed)
+	var hx: float = terrain_height((d + t1 * eps).normalized(), world_seed)
+	var hy: float = terrain_height((d + t2 * eps).normalized(), world_seed)
+	return Vector2(hx - h0, hy - h0).length() / (eps * ROCK_FIELD_RADIUS)
+
+
+## THE WALK-OVER CAP: the height the radial snap rides over small rocks.
+## Unions BOTH layers -- the per-face landmarks and the density field of
+## the direction's own cell plus its six neighbours, so a rock straddling a
+## cell border never pops in and out of the walk.
+static func rock_top_height(dir: Vector3, world_seed: PackedByteArray, face: int, base_radius: float) -> float:
+	var d: Vector3 = dir.normalized()
+	var best: float = _rock_caps_in(rock_specs(world_seed, face), d, base_radius)
+	# THE DISC SET, not the cell: picking only the cell that holds `d` makes
+	# the rock set a step function of direction, so the cap jumped ~1 m at
+	# every cell border (test-caught: a march across a border kept its jump
+	# at any resolution). A rock's cap is ~2.5 m and a cell is ~330 m, so
+	# the cells that can contribute are the holder plus its 6 neighbours --
+	# O(1) key arithmetic, no scan. A cell entering or leaving that set is
+	# two cells away, i.e. farther than any cap, so the max stays continuous.
+	var key: int = PropChunk.chunk_for_dir(d, ROCK_FIELD_DEPTH)
+	best = maxf(best, _rock_caps_in(rock_field_specs(world_seed, key), d, base_radius))
+	var c: Vector2i = PropChunk.cell_of(key)
+	var n: int = PropChunk.cells_per_edge(ROCK_FIELD_DEPTH)
+	if c.x == 0 or c.y == 0 or c.x + c.y >= n - 1:
+		# A face-border cell has neighbours on the other face: ask the grid.
+		var reach: float = (ROCK_RADIUS * ROCK_FIELD_SCALE_MAX * 0.9) / maxf(base_radius, 1.0)
+		for nk in PropChunk.chunks_in_radius(d, reach, ROCK_FIELD_DEPTH):
+			if nk != key:
+				best = maxf(best, _rock_caps_in(rock_field_specs(world_seed, nk), d, base_radius))
+	else:
+		var f: int = PropChunk.face_of(key)
+		for off in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+			var nk2: int = PropChunk.make_key(f, c.x + off.x, c.y + off.y)
+			best = maxf(best, _rock_caps_in(rock_field_specs(world_seed, nk2), d, base_radius))
 	return best
 
+## The tallest cap among `specs` at direction `d` (0.0 if none is near).
+static func _rock_caps_in(specs: Array, d: Vector3, base_radius: float) -> float:
+	var best: float = 0.0
+	for s in specs:
+		# CHORD, not angle: a cap is ~6e-5 rad wide, and acos on float32
+		# unit vectors has ~5e-4 rad of error -- the angle test dropped the
+		# rock at its OWN direction (test-caught). |d - dir| is exact enough
+		# at this scale and costs no trig.
+		var r: float = (ROCK_RADIUS * s.scale * 0.9) / base_radius
+		var d2: float = (d - s.dir).length_squared()
+		if d2 >= r * r:
+			continue
+		var h: float = (ROCK_EMBED + ROCK_RADIUS * s.scale) * smoothstep(0.0, 1.0, 1.0 - d2 / (r * r))
+		if h > best:
+			best = h
+	return best
 
 ## THE WALK LAW: the height the radial snap rides. Terrain (when the
 ## heightfield is on -- planet scale) plus small-rock walk-over caps.

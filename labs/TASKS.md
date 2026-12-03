@@ -56,6 +56,57 @@ hop (`web/relay` is an HMAC chain-hop, not a door proxy -- its L4 role is
 vant's to decide); TLS itself (the receipt proxy is plain TCP, TLS is the
 operator's terminator).
 
+## 2026-12-03h -- the rock field: a density layer, and the three defects it found
+
+"Rocks can show up, just logically -- common on some highland plane, less so
+lower. What do other prop engines do? We need to seed the world with all the
+stuff." The answer a scatter pipeline gives is a DENSITY FIELD, not a per-face
+count: `density(biome) * chunk_area * slope * elevation * patch_noise`, drawn
+per prop chunk from the chunk's own seed. So rocks are now two layers:
+
+- **LANDMARKS** -- `rock_specs(face)`, the authored 20-34 per face. Written for
+  the retired whole-face streamer, where a face WAS the streamed set. Under the
+  clipmap only ~2 km2 of a 251 km2 face is live, so they mostly land outside the
+  near view (measured: 0 in the 97 chunks a boot builds). They stay: rare, big,
+  worth a screenshot.
+- **FIELD** -- `rock_field_specs(seed, chunk_key)`, the density law. Fills the
+  near view and re-derives identically on every machine.
+
+Measured on the shipped seed (rocks per prop chunk): alpine 4.91, badlands
+4.55, tundra 4.48, alpine meadow 2.77, steppe 2.50, taiga 2.20, savanna 1.35,
+forest 1.00, desert 0.54, grassland 0.46, jungle 0.37, shore 0.09. The
+highland:plain ratio the request asked for is ~10x, and it comes out of biome +
+slope + elevation rather than a hand-placed table.
+
+Three defects the new gate found, all in the "layers colliding" family:
+
+1. **The walk law's rock set was a step function of direction.** It picked the
+   cell that holds `d`, so at every cell border the set changed and the cap
+   jumped ~1 m -- and the jump survived at any march resolution, which is how
+   `test_terrain_determinism` caught it. Fix: query the holder cell plus its six
+   neighbours (O(1) key arithmetic; the disc query only at face borders).
+2. **A cap is 6e-5 rad wide and `acos` on float32 unit vectors has ~5e-4 rad of
+   error**, so `angle_to` dropped a rock at its OWN direction. Fix: compare
+   squared chord distance, `|d - dir|^2 < r^2`. No trig, exact at this scale.
+3. **`cell_point` clamps onto the cell diagonal**, which can land a rock in the
+   next cell over -- 5 of 40 sampled rocks were off-cell, so the renderer drew
+   them and the walker walked through them. Fix: reflect `(u, v)` into the cell
+   triangle instead (uniform on the triangle, so density is unchanged).
+
+Cost: `rock_top_height` is 19.7 us/call (was 146 us with a string cache key and
+`chunks_in_radius`). It runs per walk sample, so this matters.
+
+Gate: `test_rock_field.gd` (registered in the `world` set) asserts the density
+ordering by biome, that no field rock sits below the waterline, determinism per
+chunk key, and that the walk law rides every rock the renderer builds (40/40).
+The waterline filter runs INSIDE the law, not in the prop layer, so a filtered
+stone cannot still lift the walker's feet.
+
+Still open (next round): flora tiers (the field exists but grass/detail density
+is not yet biome-weighted the same way), and boulders remain per-face
+landmarks -- they should get the same density treatment plus a chunk grid so
+the mantle raycast stops depending on a face.
+
 ## 2026-12-03f -- three climate bands that could never be reached
 
 Audit of the biome/terrain layer (the "flora and biomes are half built" thread).
