@@ -139,6 +139,22 @@ func _run() -> void:
 	var inside_hit: bool = layer._blocked_by_rock(pd, probe_rocks, 0.5)
 	var outside_hit: bool = layer._blocked_by_rock((pd + side * (6.0 / 20000.0)).normalized(), probe_rocks, 0.5)
 	_check("A17c the occupancy predicate rejects inside / accepts outside", inside_hit and not outside_hit)
+	# A18: the ground layer keeps out of the TRUNKS too -- the same law one
+	# layer down. Trees are placed before details and stones, so they are
+	# blockers for both.
+	_check("A18 no detail or stone stands inside a trunk (%d trunks, %d inside)" % [int(occ["trunks"]), int(occ["in_trunk"])], int(occ["in_trunk"]) == 0)
+	# A18b: the trunk-blocker WIRING, pinned directly. The shipped-world
+	# sample above is the same weak detector A17 is (a trunk is ~0.4 m of a
+	# 330 m chunk, and stubbing the two call sites left it green), so the
+	# helper that feeds the ground layer its trunk set is asserted on its
+	# own: one tree in -> one blocker out, at the renderer's trunk radius.
+	var sp_probe: int = TerrainGen.TreeSpecies.CONIFER
+	var fake_out: Dictionary = {"instances": [{"family": PropLayer.FAMILY_TREE, "species": sp_probe, "dir": pd}]}
+	var tb: Array = []
+	layer._append_tree_blockers(fake_out, tb)
+	var want_r: float = 0.22 * float(PropLayer.TREE_SHAPE[sp_probe]["trunk_w"])
+	_check("A18b a placed tree becomes one trunk blocker (r %.2f m)" % want_r,
+		tb.size() == 1 and absf(float(tb[0]["r"]) - want_r) < 0.001 and bool(layer._blocked_by_rock(pd, tb, 0.0)))
 
 	var far_key: int = _pick_far_key(layer)
 	if far_key == -1:
@@ -241,7 +257,7 @@ func _no_subsea_trees(layer, key: int) -> bool:
 ## rock footprint. Independent of _blocked_by_rock: the radii are rebuilt
 ## here from the renderer's numbers (ROCK_RADIUS * scale, boulder radius).
 func _occupancy_report(layer) -> Dictionary:
-	var report: Dictionary = {"trees": 0, "details": 0, "stones": 0, "rocks": 0, "inside": 0}
+	var report: Dictionary = {"trees": 0, "details": 0, "stones": 0, "rocks": 0, "trunks": 0, "inside": 0, "in_trunk": 0}
 	var seen: Dictionary = {}
 	for i in range(48):
 		var key: int = _sample_key(i)
@@ -258,6 +274,13 @@ func _occupancy_report(layer) -> Dictionary:
 			for s in layer.provider.rock_field_specs(nk):
 				rocks.append({"dir": s.dir, "r": TerrainGen.ROCK_RADIUS * float(s.scale)})
 		report["rocks"] = int(report["rocks"]) + rocks.size()
+		var trunks: Array = []
+		for rec in d["instances"]:
+			if int(rec.get("family", -1)) != PropLayer.FAMILY_TREE:
+				continue
+			var tshape: Dictionary = PropLayer.TREE_SHAPE.get(int(rec["species"]), PropLayer.TREE_SHAPE[TerrainGen.TreeSpecies.CONIFER])
+			trunks.append({"dir": rec["dir"], "r": 0.22 * float(tshape["trunk_w"])})
+		report["trunks"] = int(report["trunks"]) + trunks.size()
 		for rec in d["instances"]:
 			var fam2: int = int(rec.get("family", -1))
 			var tag: String = ""
@@ -271,6 +294,8 @@ func _occupancy_report(layer) -> Dictionary:
 				continue
 			if _inside_any(rec["dir"], rocks):
 				report["inside"] = int(report["inside"]) + 1
+			elif tag == "detail" and _inside_any(rec["dir"], trunks):
+				report["in_trunk"] = int(report["in_trunk"]) + 1
 				if not seen.has(tag):
 					seen[tag] = true
 					push_error("  [occupancy] a %s stands inside a rock (chunk %d)" % [tag, key])
@@ -278,6 +303,8 @@ func _occupancy_report(layer) -> Dictionary:
 			report["stones"] = int(report["stones"]) + 1
 			if _inside_any(rec["dir"], rocks):
 				report["inside"] = int(report["inside"]) + 1
+			elif _inside_any(rec["dir"], trunks):
+				report["in_trunk"] = int(report["in_trunk"]) + 1
 				if not seen.has("stone"):
 					seen["stone"] = true
 					push_error("  [occupancy] a stone stands inside a rock (chunk %d)" % key)

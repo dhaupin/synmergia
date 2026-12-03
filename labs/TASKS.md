@@ -40,6 +40,13 @@ is not a look, it is two layers occupying one place.
   budget absorbs them, so a rocky chunk grows slightly fewer trees rather
   than growing them inside a rock.
 
+**The ground layer keeps out of the TRUNKS too** (`_append_tree_blockers`):
+trees are placed before details and stones, so they join the blocker set with
+the renderer's trunk radius (`0.22 * TREE_SHAPE[sp].trunk_w`). A18 samples the
+shipped world (157 trunks, 0 detail/stone inside); A18b pins the helper (one
+tree in -> one blocker out at the right radius), because A18 alone survived
+stubbing the two call sites -- the same vacuity as A17, and the same lesson.
+
 Gate: `probe_prop_layer` A17 (shipped-world invariant: 157 trees, 251
 details, 6735 stones checked against 408 rocks, zero inside), A17b
 (non-vacuous: the sample holds both families) and A17c (the predicate

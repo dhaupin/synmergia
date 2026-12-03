@@ -540,6 +540,17 @@ func _in_standing_water(dir: Vector3, h: float) -> bool:
 
 ## Loose stones: the batched pebble/scree layer. Pure derive (no scene nodes),
 ## so it is safe on the clipmap's worker threads; the build is one MultiMesh.
+## Trees are blockers for the ground layer too: a flower or a pebble inside a
+## trunk is the same collision one layer down. The radius is the renderer's
+## (0.22 * the species' trunk width multiplier, the trunk's base radius).
+func _append_tree_blockers(out: Dictionary, blockers: Array) -> void:
+	for rec in out["instances"]:
+		if int(rec.get("family", -1)) != FAMILY_TREE:
+			continue
+		var shape: Dictionary = TREE_SHAPE.get(int(rec["species"]), TREE_SHAPE[TerrainGen.TreeSpecies.CONIFER])
+		blockers.append({"dir": rec["dir"], "r": 0.22 * float(shape["trunk_w"])})
+
+
 ## How far each family keeps its centre from a rock's footprint (m). The
 ## trunk and the boulder are what a player sees intersecting; a pebble may
 ## rest against a rock, so the stone pad is tight.
@@ -586,6 +597,7 @@ func _blocked_by_rock(dir: Vector3, blockers: Array, pad: float) -> bool:
 
 
 func _derive_stones(key: int, count: int, out: Dictionary, blockers: Array) -> void:
+	_append_tree_blockers(out, blockers)
 	var rng: RandomNumberGenerator = _chunk_rng(key, "stone")
 	var sea: float = provider.sea_level()
 	var placed: int = 0
@@ -662,6 +674,7 @@ func _derive_trees(key: int, count: int, out: Dictionary, blockers: Array) -> vo
 ## the shore splits shells vs kelp wrack; the marsh grows cattail; shrub
 ## bands grow bushes).
 func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> void:
+	_append_tree_blockers(out, blockers)
 	# The site PLACEMENT (and every harvestable kind's params) is anchored:
 	# world-seed only, so the drawn prop is the gatherable node across days.
 	var rng: RandomNumberGenerator = _chunk_rng(key, "detail", false)
