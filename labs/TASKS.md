@@ -18,6 +18,27 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-02m -- balance the fan-out by cost, and stop re-importing per job
+
+  - **`--groups` is LPT now, not round-robin.** `scripts/test_timings.txt`
+    holds measured wall seconds for all 269 tests (one `--set all --record`
+    run: 833 s at 4 jobs). Heaviest first, each onto the least-loaded group:
+    **652/649/649/648, +0.4% imbalance**, against the count split that put
+    two 100 s probes in g1 and left it running alone (6m04 vs 2m23).
+  - **`--record`** writes the timings at the end of a run (header + sorted),
+    so refreshing the table is one flag. Unknown names weigh 6 s.
+  - **`actions/cache` on `game/.godot`**, keyed on `hashFiles('game/**')`:
+    the warm import is ~60-76 s and identical in every matrix job. Any
+    .gd/.tres/.tscn change busts the key; restore-keys keeps a near-miss.
+  - **Boot batching (the "phase 3" lever) does NOT work as a runner tweak.**
+    Probed it: one process CAN instantiate a SceneTree-derived test, let its
+    `_init` run (including `quit()`), free it, and continue -- but the child's
+    exit code is NOT observable (`_quit`/`_exit_code` read as null), so a
+    batch cannot tell pass from fail; and loading test scripts inside a host
+    script throws `Identifier not found: <Autoload>` compile errors. Batching
+    needs a harness convention (a shared base with a status return) across
+    ~198 tests -- a migration, not a trim.
+
 ## 2026-12-02l -- the full sweep fans out over 4 runners; PRs stay one job
 
   - **`godot_test_runner.sh --groups N`** prints a JSON matrix plan: the

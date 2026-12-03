@@ -31,6 +31,7 @@
 #   sh ./scripts/godot_test_runner.sh --list-sets               # what exists
 #   sh ./scripts/godot_test_runner.sh --set ui --dry-run        # resolve only
 #   sh ./scripts/godot_test_runner.sh --groups 4 --set all      # matrix plan
+#   sh ./scripts/godot_test_runner.sh --set all --record        # weigh tests
 #   sh ./scripts/godot_test_runner.sh test_movement_profiles   # named tests
 #   sh ./scripts/godot_test_runner.sh --all                    # every test_*.gd
 #   -j N / JOBS=N    concurrent godot boots (default 4; capped at 2x cores
@@ -109,6 +110,7 @@ tests_named=""
 want_sets=""
 dry_run=0
 groups_n=0
+timings_out=""
 while [ $# -gt 0 ]; do
 case "$1" in
 -j)
@@ -138,6 +140,12 @@ exit 0
 ;;
 --dry-run)
 dry_run=1
+shift
+;;
+--record)
+# Write each test's wall time to scripts/test_timings.txt so --groups can
+# balance by cost instead of by count.
+timings_out="${ROOT_DIR}/scripts/test_timings.txt"
 shift
 ;;
 --groups)
@@ -234,20 +242,47 @@ fi
 tests_named="$(printf '%s\n' ${tests_named} | awk 'NF && !seen[$0]++')"
 
 if [ "${groups_n}" -gt 0 ]; then
-n_names=$(printf '%s\n' "${tests_named}" | grep -c .)
-[ "${groups_n}" -gt "${n_names}" ] && groups_n="${n_names}"
-json="["
-g=1
-while [ "${g}" -le "${groups_n}" ]; do
-names="$(printf '%s\n' "${tests_named}" | awk -v g="${g}" -v N="${groups_n}" 'NF { if (((++i) - 1) % N == g - 1) print }')"
-if [ -n "${names}" ]; then
-args="$(printf '%s' "${names}" | tr '\n' ' ' | sed 's/ *$//')"
-json="${json}{\"name\":\"g${g}\",\"tests\":\"${args}\"},"
-fi
-g=$((g + 1))
-done
-json="${json%,}]"
-echo "${json}"
+# Longest-processing-time-first: place the heaviest tests first, each on the
+# group with the least load so far. Counts alone put two 100 s probes in one
+# group, which then ran alone at the end while three groups sat idle.
+weights="${ROOT_DIR}/scripts/test_timings.txt"
+printf '%s\n' "${tests_named}" | awk -v N="${groups_n}" -v wf="${weights}" -v DEF=6 '
+BEGIN {
+if (wf != "") {
+while ((getline line < wf) > 0) {
+sub(/#.*/, "", line)
+gsub(/^[ \t]+|[ \t]+$/, "", line)
+if (line == "") continue
+split(line, a, /[ \t]+/)
+if (a[1] != "" && a[2] != "") w[a[1]] = a[2] + 0
+}
+}
+}
+NF { n++; t[n] = $0; wt[n] = ($0 in w) ? w[$0] : DEF }
+END {
+if (n == 0) { print "[]"; exit }
+if (N > n) N = n
+for (i = 2; i <= n; i++) {
+key = wt[i]; kn = t[i]; j = i - 1
+while (j >= 1 && (wt[j] < key || (wt[j] == key && t[j] > kn))) {
+wt[j + 1] = wt[j]; t[j + 1] = t[j]; j--
+}
+wt[j + 1] = key; t[j + 1] = kn
+}
+for (i = 1; i <= n; i++) {
+best = 1
+for (k = 2; k <= N; k++) if (load[k] < load[best]) best = k
+load[best] += wt[i]; grp[i] = best
+}
+json = "["
+for (k = 1; k <= N; k++) {
+s = ""
+for (i = 1; i <= n; i++) if (grp[i] == k) s = s (s == "" ? "" : " ") t[i]
+if (s != "") json = json "{\"name\":\"g" k "\",\"tests\":\"" s "\"},"
+}
+sub(/,$/, "", json)
+print json "]"
+}'
 exit 0
 fi
 
@@ -348,7 +383,11 @@ esac
 slug="$(printf '%s' "${t}" | tr '/' '_')"
 t0=$(date +%s)
 if (cd "${GAME_DIR}" && timeout "${PER_TIMEOUT}" godot --headless --path . --script "${RES_PATH}" >"/tmp/syn_${slug}.log" 2>&1); then
-echo "[runner]    PASS ${t} ($(( $(date +%s) - t0 ))s)"
+dur=$(( $(date +%s) - t0 ))
+echo "[runner]    PASS ${t} (${dur}s)"
+if [ -n "${TIMINGS_OUT:-}" ]; then
+printf '%s\t%s\n' "${t}" "${dur}" >>"${TIMINGS_OUT}"
+fi
 echo "pass" >"${status_dir}/${slug}"
 echo "${t}" >>"${RESUME_APPEND}"
 else
@@ -358,6 +397,11 @@ echo "fail" >"${status_dir}/${slug}"
 fi
 }
 export -f run_one
+if [ -n "${timings_out}" ]; then
+TIMINGS_OUT="${timings_out}"
+export TIMINGS_OUT
+: >"${TIMINGS_OUT}"
+fi
 RESUME_APPEND="${status_dir}/passes"
 export RESUME_APPEND
 
@@ -412,4 +456,12 @@ rm -rf "${status_dir}"
 
 echo "[runner] ${pass} passed, ${fail} failed${failed_names:+ [${failed_names}]}${missing:+ (${missing} unresolvable names)}"
 echo "[runner] wall time: $(( $(date +%s) - run_t0 ))s (${JOBS} jobs)"
+if [ -n "${timings_out}" ] && [ -s "${timings_out}" ]; then
+{
+echo "# Wall seconds per test, measured by --record. --groups balances by these"
+echo "# and treats an unknown name as 6 s, so a stale entry is only a hint."
+sort -k1,1 "${timings_out}"
+} >"${timings_out}.tmp" && mv "${timings_out}.tmp" "${timings_out}"
+echo "[runner] timings: $(grep -c . "${timings_out}") lines -> ${timings_out}"
+fi
 [ "${fail}" -eq 0 ] && [ "${missing}" -eq 0 ]
