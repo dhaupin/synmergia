@@ -16,14 +16,19 @@ extends "res://ui/components/ui_panel.gd"
 
 class_name ContainerUI
 
+const ContainerConfig = preload("res://core/schemas/container_config_data.gd")
+const IconResolver = preload("res://core/utils/icon_resolver.gd")
+
 ## Fires whenever show_container() lays out a store (HUD logging).
 signal container_shown(key: String)
 
 ## The store this panel is currently rendering, as a SlotService key.
 var _container_key: String = ""
 
-## Build-once content refs (inside the base Panel/Main shell).
-var _title_label: Label
+## Build-once content refs (inside the base Panel/Main shell). There is no
+## title ref: the panel's title is the standard header's `Title`, reached
+## through UIPanel.set_title() so the label and the SPOKEN name come from the
+## same call (a second Label here was a duplicate title under the real one).
 var _rows_box: VBoxContainer
 
 func _setup_content() -> void:
@@ -40,6 +45,12 @@ func _setup_content() -> void:
 ## idempotent) so the node path always matches -- the old literal
 ## fallback left the store rows on an anonymous node and the standard
 ## header built a SECOND shell later on top.
+## A container panel that has not been given a container yet still has an
+## identity: `show_container` renames it to the store that opened.
+func _ready() -> void:
+	super._ready()
+	set_panel_title("Container")
+
 func _ensure_content() -> void:
 	if _rows_box != null:
 		return
@@ -49,16 +60,12 @@ func _ensure_content() -> void:
 	if main.get_node_or_null("Rows") == null:
 		_build_ui(main)
 	else:
-		_title_label = main.get_node_or_null("Title") as Label
 		_rows_box = main.get_node_or_null("Rows") as VBoxContainer
 
-## Build the content into the given VBox (base "Main" or the fallback).
+## Build the content into the given VBox (base "Main" or the fallback). The
+## title is NOT built here: `Panel/Main/Header` already carries one, and adding
+## a second Label to Main is how this panel showed two titles at once.
 func _build_ui(shell: VBoxContainer) -> void:
-	_title_label = Label.new()
-	_title_label.name = "Title"
-	_title_label.text = "Container"
-	shell.add_child(_title_label)
-
 	_rows_box = VBoxContainer.new()
 	_rows_box.name = "Rows"
 	shell.add_child(_rows_box)
@@ -73,16 +80,27 @@ func _on_open() -> void:
 ## the MenuManager funnel so the back stack stays consistent.
 func show_container(key: String, container_type: int = -1) -> void:
 	_ensure_content()
-	_unused(container_type)
 	_container_key = key
-	if _title_label:
-		_title_label.text = _friendly_title(key)
+	# set_title, not a label write: the header label AND the panel's spoken
+	# name come from the same call, so a sighted and a blind player hear/read
+	# the same title.
+	set_title(_friendly_title(key))
+	_apply_container_mark(container_type)
 	_refresh()
 	container_shown.emit(key)
 
-## The container_type arg is reserved for the move/swap round.
-func _unused(_type: int) -> void:
-	pass
+## The container's own mark in the header: opening the bank shows the bank, not
+## a generic box. `container_type` used to be accepted and discarded, so the
+## nine icons ContainerConfigData declares had no reader at all -- the field
+## was art-less and consumer-less in the same breath.
+func _apply_container_mark(container_type: int) -> void:
+	if container_type < 0:
+		return
+	var config: Dictionary = ContainerConfig.get_container(container_type)
+	var icon_path: String = str(config.get("icon", ""))
+	if icon_path.is_empty():
+		return
+	set_header_icon(IconResolver.get_icon_for_path(icon_path))
 
 ## Is this panel currently rendering that key? (hud close routing.)
 func is_showing(key: String) -> bool:

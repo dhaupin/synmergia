@@ -127,6 +127,37 @@ func create_header_row(title_text: String) -> HBoxContainer:
 	header.add_child(close_btn)
 	return header
 
+## The optional mark before the title: a panel that opens over a THING (a
+## container, a vendor, a mount) says WHICH thing. It rides the same header row
+## every panel already has -- a leading TextureRect named "Icon", created on
+## first use -- so a panel that never sets one is unchanged, and the mark and
+## the title can never drift into two different rows.
+##
+## The size is a font rung, not a pixel literal: the mark scales with the type
+## scale (and with the player's text-scale setting) exactly like the title it
+## sits beside.
+func set_header_icon(tex: Texture2D) -> void:
+	if tex == null:
+		return
+	var header := get_node_or_null("Panel/Main/Header") as HBoxContainer
+	if header == null:
+		_setup_standard_header()
+		header = get_node_or_null("Panel/Main/Header") as HBoxContainer
+		if header == null:
+			return
+	var mark := header.get_node_or_null("Icon") as TextureRect
+	if mark == null:
+		mark = TextureRect.new()
+		mark.name = "Icon"
+		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var side := float(UIStyles.font_rung("title"))
+		mark.custom_minimum_size = Vector2(side, side)
+		header.add_child(mark)
+		header.move_child(mark, 0)
+	mark.texture = tex
+
 ## Guarantee a close (X) on the given header row (or the panel's
 ## standard header). Idempotent: panels that already built one keep it.
 func _ensure_close_button(header: HBoxContainer = null) -> void:
@@ -198,6 +229,13 @@ func _display_title() -> String:
 	if not _panel_title.is_empty():
 		return _panel_title
 	var raw: String = String(name)
+	# An engine AUTO-NAME ("@Control@63", what a node that was never
+	# given a name carries) is not a title. It used to become the
+	# tooltip and, once panels spoke, the SPOKEN NAME -- an identifier
+	# read aloud. No title is better than that one; set_title() fills
+	# it in.
+	if raw.is_empty() or raw.begins_with("@"):
+		return ""
 	for suffix in ["Ui", "UI", "ui", "Panel", "Dialog", "DOCK", "Dock"]:
 		if raw.ends_with(suffix) and raw.length() > suffix.length():
 			raw = raw.substr(0, raw.length() - suffix.length())
@@ -229,13 +267,18 @@ func get_accessibility_info() -> Dictionary:
 func _apply_accessibility() -> void:
 	# Enable focus for keyboard navigation
 	focus_mode = Control.FOCUS_ALL
-
-	# Set tooltip for mouse hover accessibility
-	if has_node("Panel"):
-		var panel := get_node("Panel")
-		if panel is PanelContainer:
-			panel.tooltip_text = _display_title()
-			panel.focus_mode = Control.FOCUS_ALL
+	# The panel SPEAKS ITS NAME. get_accessibility_info() has been the a11y
+	# contract since the first panel and had no reader, so a focused panel
+	# announced its NODE name ("ContainerUI", "InventoryUI") -- the spoken twin
+	# of a letter chip. The getter stays the one source; this applies it, and
+	# set_panel_title()/set_title() call back here so a late title renames the
+	# panel as well as the label.
+	var info := get_accessibility_info()
+	var panel := get_node_or_null("Panel")
+	if panel is PanelContainer:
+		panel.tooltip_text = str(info.get("label", ""))
+		panel.focus_mode = Control.FOCUS_ALL
+		UIStyles.apply_accessibility(panel, str(info.get("label", "")), str(info.get("description", "")))
 
 ## Apply visual settings (high contrast, text scale)
 func _apply_visual_settings() -> void:
@@ -652,6 +695,12 @@ func show_notification(message: String, success: bool = true) -> void:
 
 func set_title(text: String) -> void:
 	_panel_title = text
+	# The spoken name and the tooltip come from the title, and they
+	# must be right even when the panel has not built its header yet --
+	# a subclass that creates Main after this call (shop_ui calls
+	# add_content_to_panel() in _setup_tabs) used to return below and
+	# keep the auto-name it was born with.
+	_apply_accessibility()
 	var title: Label = get_node_or_null("Panel/Main/Header/Title")
 	if title == null:
 		var panel := get_panel()

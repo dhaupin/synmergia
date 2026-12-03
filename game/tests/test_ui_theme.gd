@@ -25,6 +25,7 @@ func _init() -> void:
 	_test_variations_exist()
 	_test_text_resolves()
 	_test_factories_read_the_tokens()
+	_test_token_lookup_does_not_allocate()
 	_test_spacing_ladder()
 
 	# --- inside the tree ------------------------------------------------
@@ -125,6 +126,19 @@ func _test_text_resolves() -> void:
 ## The factories used to carry their own radius/padding literals while the
 ## theme carried a second copy, so a menu button and a HUD button disagreed.
 ## Both read the token record now, and the CTA is a variation.
+## The token lookup runs on EVERY style call, including the login and main
+## menu, before DataService has read data/balance/. It used to return a fresh
+## UIThemeData per call in that window -- a Resource allocation per label. The
+## invariant is identity: two lookups are the same record, whichever path they
+## take (authored record or the one fallback instance).
+func _test_token_lookup_does_not_allocate() -> void:
+	var a = UIStyles._tokens()
+	var b = UIStyles._tokens()
+	_check("the token lookup resolves a record", a != null)
+	_check("two token lookups return the same record", is_same(a, b))
+	_check("font_rung reads that record", UIStyles.font_rung("body") == a.font_size("body"))
+
+
 func _test_factories_read_the_tokens() -> void:
 	var data = UIThemeData.new()
 	var panel := UIStyles.create_panel_style()

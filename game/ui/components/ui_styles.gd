@@ -207,6 +207,19 @@ static func apply_panel_title(label: Label) -> void:
 ## whole session -- the exact trap this guard exists to close.
 static var _tokens_cache: UIThemeData = null
 
+## The placeholder record, made ONCE. The old body returned `UIThemeData.new()`
+## per call whenever DataService had not loaded `data/balance/` yet -- which is
+## exactly the login and main-menu screens, where every label, button and
+## spacing lookup calls in here. One instance is the same numbers with none of
+## the allocation, and it is NOT cached as the answer, so the authored record
+## still takes over the moment it lands.
+static var _fallback_tokens: UIThemeData = null
+
+## The DataService node, memoised across calls. Autoloads outlive every caller,
+## so one lookup (validated, in case the tree was torn down) replaces a
+## `get_node_or_null` on the root per style call.
+static var _data_service: Node = null
+
 ## High contrast multiplies the authored scrim by this: 0.6 x 1.5 = 0.9, the
 ## exact value the retired high-contrast palette entry held.
 const SCRIM_HIGH_CONTRAST_GAIN := 1.5
@@ -214,18 +227,26 @@ const SCRIM_HIGH_CONTRAST_GAIN := 1.5
 static func _tokens() -> UIThemeData:
 	if _tokens_cache != null:
 		return _tokens_cache
+	var ds := _find_data_service()
+	if ds != null and ds.has_method("get_ui_theme"):
+		var balance = ds.get("_balance")
+		# DataService still loading: fall back without caching.
+		if balance is Dictionary and not (balance as Dictionary).is_empty():
+			var record = ds.get_ui_theme()
+			if record is UIThemeData:
+				_tokens_cache = record
+				return _tokens_cache
+	if _fallback_tokens == null:
+		_fallback_tokens = UIThemeData.new()
+	return _fallback_tokens
+
+static func _find_data_service() -> Node:
+	if _data_service != null and is_instance_valid(_data_service):
+		return _data_service
 	var ml := Engine.get_main_loop()
-	if ml != null and (ml is SceneTree):
-		var ds = (ml as SceneTree).root.get_node_or_null("DataService")
-		if ds != null and ds.has_method("get_ui_theme"):
-			var balance = ds.get("_balance")
-			# DataService still loading: fall back without caching.
-			if balance is Dictionary and not (balance as Dictionary).is_empty():
-				var record = ds.get_ui_theme()
-				if record is UIThemeData:
-					_tokens_cache = record
-					return _tokens_cache
-	return UIThemeData.new()
+	if ml is SceneTree:
+		_data_service = (ml as SceneTree).root.get_node_or_null("DataService")
+	return _data_service
 
 ## The six type rungs, low to high. A pixel size that is not one of these is
 ## drift: `test_ui_type_scale` fails on a `font_size` literal that is not a

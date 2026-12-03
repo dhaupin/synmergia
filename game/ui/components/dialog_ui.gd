@@ -28,6 +28,10 @@ var _portrait: TextureRect
 
 func _ready() -> void:
 	super._ready()
+	# The panel's own name. The speaker label is CONTENT; a screen
+	# reader that lands on the dialog should hear what it is, not the
+	# node name.
+	set_panel_title("Dialog")
 	_bind_signals()
 	panel_closed.connect(_on_panel_closed)
 

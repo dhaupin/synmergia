@@ -135,6 +135,8 @@ func _run() -> void:
 	var offenders: Array[String] = []
 	var built := 0
 	var empty: Array[String] = []
+	var named := 0
+	var silent: Array[String] = []
 	var grown: Array[String] = []
 	for path in PANELS + SURFACES:
 		var node := _instantiate(path)
@@ -155,6 +157,22 @@ func _run() -> void:
 			grown.append(path.get_file())
 		for entry in acc["bad"]:
 			offenders.append("%s: %s" % [path.get_file(), entry])
+		# The PANEL must speak its own name, not its node name. UIPanel's
+		# get_accessibility_info() has been the contract since the first
+		# panel and had no reader, so a focused panel announced its node
+		# name -- the spoken twin of a letter chip.
+		if node.has_method("get_accessibility_info"):
+			var shell: Node = node.get_node_or_null("Panel")
+			if shell is Control:
+				var spoken: String = str((shell as Control).get("accessibility_name"))
+				var info: Dictionary = node.call("get_accessibility_info")
+				var want: String = str(info.get("label", ""))
+				if spoken == "" or spoken == String(shell.name):
+					silent.append(path.get_file())
+				elif spoken != want:
+					silent.append("%s (says '%s', title is '%s')" % [path.get_file(), spoken, want])
+				else:
+					named += 1
 		node.queue_free()
 		await process_frame
 
@@ -166,6 +184,10 @@ func _run() -> void:
 			", ".join(empty))
 	_check(grown.is_empty(), "a control-free surface that gains a control is surveyed",
 			", ".join(grown))
+
+	_check(named >= 20, "every panel speaks its own title", str(named))
+	_check(silent.is_empty(), "no panel announces its node name",
+			", ".join(silent.slice(0, 8)))
 
 	# The report dialog is the player's safety surface. A palette typo used to
 	# throw inside _setup_panel and leave the form at the close button.

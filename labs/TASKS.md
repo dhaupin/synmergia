@@ -18,6 +18,34 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03e -- UI polish: the panel says what it is
+
+Second pass of the UI-consistency lane (panel layer). PR #245.
+
+- **The spoken-name contract had no reader.** `get_accessibility_info()` was
+  never applied, so a focused panel announced its node name ("ContainerUI").
+  `UIPanel._apply_accessibility()` now applies the getter's label/description,
+  and `set_title`/`set_panel_title` re-apply it. Four panels were silent and
+  are now titled (dialog, container, channel settings, ignore book).
+- **`_display_title()` returned the engine auto-name** (`@Control@63`) for a
+  node never named -- that string was the tooltip and would have been the
+  spoken name. Auto-names are refused now.
+- **`set_title` returned before the a11y refresh** when the header was not
+  built yet (shop builds `Main` in `_setup_tabs`), so its title never spoke.
+- **Three panels had two titles** (`ContainerUI`, channel settings, ignore
+  book): their own `Title` label sat beside the header's. One title, in the
+  header.
+- **`container_type` is used**: `UIPanel.set_header_icon()` + the bank mark in
+  `ContainerUI.show_container`, so the nine declared container icons have a
+  reader.
+- **Perf**: `UIStyles._tokens()` allocated a `UIThemeData` per call in the
+  pre-DataService window (every label/button/spacing lookup) and re-looked-up
+  the service each call. One fallback instance, memoised node.
+- Gates: `test_panel_a11y` (every surface speaks its title, not its node
+  name), `test_slot_container_open` (one title + mark + spoken name; now in
+  `[ui]` and `[economy]`), `test_ui_theme` (token lookups are the same
+  record). Sets: `ui` 53/53, `smoke` 9/9.
+
 ## 2026-12-03d -- L3: the watcher lane, and the door that could only serve one client
 
 The ladder's third step (labs/prd-agent-lane.md sec 5): a human watches the

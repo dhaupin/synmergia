@@ -314,6 +314,60 @@ Proven, not asserted: deleting `ui/icons/bank.png` fails the existence leg and
 names the path; blanking `ui/textures/icons/role_tank.png` fails the ink leg;
 making the fallback allocate per call fails the two "one shared instance" legs.
 
+## 3r. The panel says what it is: one title, one mark, one spoken name
+
+A panel is a place the player does business, so it has to answer three
+questions in the same row: what am I, which one is open, and how do I leave.
+The X answered the third (`3f.1`). This round answered the first two, and the
+answers were all missing for the same reason -- a contract with no reader.
+
+- **`get_accessibility_info()` had zero readers.** `UIPanel` has returned
+  `{"role": "dialog", "label": <title>, ...}` since the first panel, and
+  nothing ever applied it. `_apply_accessibility()` set a tooltip and a focus
+  mode, so a panel that took focus announced its NODE name -- `A11yService`
+  falls back to `ctrl.name`, so a blind player heard "ContainerUI", the spoken
+  twin of a letter chip. The base now applies the getter's label and
+  description to the shell (one source: the getter), and `set_title` /
+  `set_panel_title` re-apply it so a late title renames the panel as well as
+  the label. 29 of the 46 surveyed surfaces speak a real title now; the rest
+  are scene shells with no `UIPanel` base.
+- **The title fallback returned an engine AUTO-NAME.** `_display_title()`
+  prettified `String(name)`, and a node that was never given a name carries
+  `@Control@63`. That string became the tooltip, and would have become the
+  spoken name. An auto-name is not a title: the fallback now returns "" for
+  it, and a panel that wants a name calls `set_panel_title`.
+- **`set_title` bailed before the accessibility refresh.** When the header was
+  not built yet it `return`ed early -- and `shop_ui` builds `Main` in
+  `_setup_tabs`, i.e. AFTER `set_title("Shop")`. The label appeared (the
+  deferred header pass read `_panel_title`) but the spoken name kept the
+  auto-name. The refresh now happens before any return.
+- **Three panels had TWO titles.** `ContainerUI`, `channel_settings_ui` and
+  `ignore_book_ui` each added a `Title` Label straight to `Panel/Main`, beside
+  the standard header's own -- the panel showed its heading twice. One title,
+  in the header, reached through `set_title()`.
+- **`container_type` was accepted and discarded** (`_unused`), so the nine
+  container icons `ContainerConfigData` declares had no reader at all. The new
+  `UIPanel.set_header_icon(tex)` primitive puts a mark in the existing header
+  row (a leading `TextureRect` named `Icon`, created on first use, sized by a
+  font rung so it scales with the title), and `show_container(key, type)` now
+  sets it. The bank opens showing the bank.
+
+One perf finding came out of the same pass. `UIStyles._tokens()` returned a
+fresh `UIThemeData.new()` on every call while `DataService` had not read
+`data/balance/` -- the login and main-menu window, where every label, button
+and spacing lookup calls in -- and re-ran `root.get_node_or_null("DataService")`
+per call even when cached. There is one fallback record now (not cached as the
+ANSWER, so the authored record still takes over the moment it lands) and the
+service lookup is memoised.
+
+Gate: `test_panel_a11y` asserts every listed `UIPanel` surface announces its
+title, not its node name (self-tested shapes: an unnamed panel and a panel
+whose spoken name disagrees with its title both fail); `test_slot_container_open`
+asserts one title in the header, the bank mark, and the spoken name;
+`test_ui_theme` asserts two token lookups are the SAME record. Reverting
+`_tokens()` to allocate fails that leg; the four silent panels above each
+failed the a11y leg by name before they were given a title.
+
 ## 3m. The spacing ladder: five steps, and a gate on the literal
 
 The type scale had sixteen hand-set sizes; the spacing had the same disease one
