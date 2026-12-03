@@ -1683,6 +1683,15 @@ the file existed ONLY in the sandbox when the disk filled, and
     deletes the permanent branch. The workflow's `delete` trigger restores it
     at main, but the flag should still be omitted. Only a repo ruleset can
     actually prevent the delete.
+  - **A squash promote breaks the mirror, and the fix is a reset, not a merge.**
+    The promote commit on `main` is a squash, so staging's commits are not in
+    main's history and the ff-only sync job fails on every subsequent push to
+    main (it had been failing for several rounds). At that moment the two trees
+    are IDENTICAL -- confirm with `git diff --stat origin/main origin/staging`
+    being empty -- so point staging at main's tip with a
+    `--force-with-lease` push. Nothing is lost because nothing differs. Do this
+    right after the promote, before the `game.pck.hash` commit re-triggers the
+    lane, and it then fast-forwards cleanly.
   - **The lane needs the file on `main` to exist at all** - GitHub registers
     workflows from the default branch only. It does not appear in
     `gh workflow list` until it is promoted, which is why it must ride a

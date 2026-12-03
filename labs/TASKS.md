@@ -18,6 +18,36 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-01 -- the promotion round: six PRs, one promote, and a mirror that had been drifting
+
+Every open PR was pre-rebased so the merge had nothing to resolve, then merged
+in dependency order: #249 -> #250 (stacked), #245 -> #251 (stacked, #251
+retargeted to staging and rebased `--onto` past the squashed #245), #252, #253.
+#242 was closed as superseded (its head was an ancestor of #245).
+
+Two things worth keeping:
+
+- **A squash promote leaves staging permanently ahead of main.** The promote
+  commit on main is a squash, so staging's 17 commits are not in main's
+  history; `staging-ff-sync.yml` then fails on every push to main (it did, and
+  had been failing since the previous promote). The trees are IDENTICAL at that
+  point -- `git diff --stat origin/main origin/staging` is empty -- so the fix
+  is to point staging at main's tip
+  (`git push --force-with-lease=refs/heads/staging:<old> origin <main>:refs/heads/staging`).
+  Verify the empty tree diff FIRST; then nothing can be lost. After the
+  `game.pck.hash` commit landed, the sync job fast-forwarded staging to it, so
+  main == staging == `6ff82fc6`.
+- **`--lint-sets` clicked its ratchet on the first rebase.** #253 pinned
+  `test_slot_container_open` as untriaged; a sibling lane put it in a set while
+  #253 sat in review, so the rebased lint reported STALE and the pin came out.
+  The gate works in the direction it was designed for: the pinned count only
+  goes down (183 -> 182).
+
+Verified before promoting: the six lanes' own subsets (5 agent/door, 8 UI, 3
+world) all green on the rebased trees, `--lint-sets` OK, `test_groups_plan.py`
+PASS (287 tests, 4 groups), and staging's full `all` run green (g1-g4, web PCK,
+wasm agent wire, play smoke, relation gate, docs, lockfile).
+
 ## 2026-12-03k -- the cursor is a clock, the eyes are in-page, the model keeps its root
 
 Three seams the vant/gamestruct composition depends on, each with a gate.
