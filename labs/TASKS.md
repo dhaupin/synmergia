@@ -52,6 +52,19 @@ Three seams the vant/gamestruct composition depends on, each with a gate.
   proves the root still resolves and the clip still drives `arm_r` (fails 3/14
   against the old line).
 
+### the wasm boundary returns text, never an object
+
+The first CI run of the new in-page `see` leg failed while the feature worked:
+the host publishes JSON *text* on `window.__synAgentResult` and the facade hands
+that string back, so the client's `see()` was passing a string to a caller that
+asked `eyes.ok` -- `false`, with no reason, while STEP9 in the same run showed a
+real 53 kB PNG (`mode:"image"`, 640x360). Fixed by decoding in the client
+(malformed text is an honest refusal), and the node test's host now returns the
+string the real facade returns -- a host that returned an object hid the bug.
+
+CI on `7575045c` proves the page has eyes with no door:
+`STEP9b in-page see: {"ok":true,"mode":"image","width":640,"height":317,"bytes":52905,"png":true,"pass":true}`.
+
 Pins: `test_agent_driver` 39 s PASS (leg 10), `test_agent_web_hooks` PASS,
 `test_npc_anim_roots` 14/14, `probe_blacksmith_scene` PASS, agent+smoke sets
 12/12, ten named door/a11y/model tests 10/10, `test:web-agent` 17/17.
