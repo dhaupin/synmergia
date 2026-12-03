@@ -20,6 +20,10 @@
 ##      not a bypass until a human approves; the approved act then runs.
 ##   9. wait_for({event:"approval"}) resolves on the DECISION, never on the
 ##      brain's own request.
+##  10. the ring RESUME (vant's `events(since=cursor)`): an approval that
+##      lands while the brain is away is readable once from the cursor it
+##      left behind, and re-reading that cursor replays it (a resume is a
+##      read, not a consume).
 ##
 ## Exit 0 = every leg observed. Failures print FAIL lines and exit 1.
 extends SceneTree
@@ -76,6 +80,7 @@ func _run() -> void:
 	_leg_see()
 	await _leg_gate()
 	await _leg_wait_approval()
+	await _leg_approval_ring()
 	await _leg_door()
 	await _leg_door_budget()
 	await _leg_door_wire()
@@ -351,6 +356,52 @@ func _leg_wait_approval() -> void:
 	_defer_approve(token)
 	var w: Dictionary = await _driver.wait_for({"event": "approval"}, 4000)
 	_assert(bool(w.get("ok", false)), "wait_for({event:'approval'}) resolves on the decision")
+
+
+func _leg_approval_ring() -> void:
+	# The resume model: a brain that was away keeps a cursor and reads the ring
+	# from it. An approval decided in its absence must be there -- a live
+	# wait_for is not the only way in.
+	var cursor: int = int(_driver.observe().get("frame", -1))
+	_assert(cursor >= 0, "observe() carries the ring frame (the resume token)")
+	var r: Dictionary = _driver.act("sell", {"item": "trinket"})
+	var ap = r.get("approval", {})
+	var token: int = int((ap as Dictionary).get("token", 0)) if ap is Dictionary else 0
+	_assert(token > 0, "sell parked with a token for the ring leg")
+	if token <= 0:
+		return
+	_assert(bool(_coord.approve("local", token, "parent-human").get("ok", false)), "the human signs the parked sell")
+
+	var seen: Dictionary = _driver.events_reply(cursor)
+	var names: Array = []
+	var decisions: Array = []
+	for e in (seen.get("events", []) as Array):
+		var ev: Dictionary = e
+		var data: Dictionary = ev.get("data", {})
+		if int(data.get("work_id", -1)) != token:
+			continue
+		names.append(String(ev.get("event", "")))
+		if String(ev.get("event", "")) == "approval":
+			decisions.append("%s/%s" % [String(data.get("decision", "")), String(data.get("by", ""))])
+	_assert(names.has("approval_parked"), "a resumed reader sees the park that happened while it was away")
+	_assert(names.has("approval"), "and the decision that resolved it")
+	_assert(decisions == ["approve/parent-human"], "the decision event names the verdict and the signer (got %s)" % str(decisions))
+
+	var next_cursor: int = int(seen.get("frame", cursor))
+	_assert(next_cursor > cursor, "the read advanced the cursor past what it delivered")
+	var again: Dictionary = _driver.events_reply(next_cursor)
+	var repeat: int = 0
+	for e in (again.get("events", []) as Array):
+		if int((e as Dictionary).get("data", {}).get("work_id", -1)) == token:
+			repeat += 1
+	_assert(repeat == 0, "reading from the advanced cursor re-delivers nothing")
+
+	var replay: Dictionary = _driver.events_reply(cursor)
+	var replayed: int = 0
+	for e in (replay.get("events", []) as Array):
+		if int((e as Dictionary).get("data", {}).get("work_id", -1)) == token:
+			replayed += 1
+	_assert(replayed >= 2, "the same cursor replays the pair (a resume is a read, not a consume)")
 
 
 func _defer_approve(token: int) -> void:

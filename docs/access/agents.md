@@ -18,8 +18,8 @@ gamestruct defines four primitives and one optional fifth:
 | `observe()` | The current state for this seat |
 | `act(handle, verb?, value?)` | Do one thing by stable handle |
 | `wait_for(predicate, timeoutMs)` | Resolve when a condition holds, or time out honestly. `observe().predicates` names the keys this door evaluates; an unknown key is refused by name (HTTP 400), never waited out |
-| `events(sinceFrame)` | What changed since a cursor |
-| `see(opts?)` | Optional: capture a frame and return a path or URL, never pixels. Without a renderer the door answers a labeled perception tree (`mode: "structure"`) |
+| `events(sinceFrame)` | What changed since a cursor. The cursor is the ring's own sequence, strictly increasing per event, so a turn's own act events always land past the cursor its `observe` returned |
+| `see(opts?)` | Optional: capture a frame and return a path or URL, never pixels. Without a renderer the door answers a labeled perception tree (`mode: "structure"`); in-page (wasm) the descriptor carries the PNG itself as `base64` |
 
 Synmergia adds one multi-agent extension: `/coord`. The protocol layer is not reimplemented in the game; gamestruct owns the MCP projection.
 
@@ -241,7 +241,7 @@ if (talk) await syn.act(talk.id);
 
 The in-page transport rides gamestruct's **embedded binding** (SPEC N27), and the wasm boundary is why. A `JavaScriptBridge.create_callback` return value never crosses back to JS, and a structured argument arrives as an opaque handle -- so the host publishes each hook's JSON text on `window.__synAgentResult` and the client reads it back in the same turn. `scripts/build_embedded_bundle.mjs` derives `web/shared/gamestruct-embedded.js` from the installed package (never hand-edit it; `npm run check:embedded` fails on drift), and `agent-client.js` builds the facade over it. Every failure mode -- a hook that is not installed, one that throws, an empty publish, malformed JSON -- comes back as an honest `{ ok: false, reason }` rather than a throw.
 
-One act body, two distances: both the in-page hook and the HTTP door fold `{id, verb, value}` through `AgentDriver.fold_act_body`, so a `set_value` from the page is a value write and not an activate. `see` is the one verb the page does not serve: a viewport capture writes a PNG into the wasm virtual filesystem, which the page cannot fetch back. In-page `see()` refuses by name (`the in-page surface has no eyes`) while the door serves it, so a companion can tell the two apart instead of getting a silent no-op.
+One act body, two distances: both the in-page hook and the HTTP door fold `{id, verb, value}` through `AgentDriver.fold_act_body`, so a `set_value` from the page is a value write and not an activate. `see` answers in both places: the door writes a PNG and returns its path, while the page asks for the bytes (`inline`) because an exported build's `res://` is read-only and the page cannot fetch a virtual file back. Both carry the same descriptor shape (`mode`, `width`, `height`, `bytes`, `frame`); the in-page one adds `base64`, so a companion on the same page needs no door to look at the world.
 
 ## MCP is a projection, not a route
 

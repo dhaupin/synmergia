@@ -51,6 +51,12 @@ function installHost(win, behaviour) {
         act: (payload) => { calls.push(['act', payload]); publish(behaviour.act(payload)); },
         events: (since) => { calls.push(['events', since]); publish(behaviour.events(since)); },
     };
+    // The eyes are a host capture, not an embedded-facade primitive: the host
+    // returns the descriptor directly (the GDScript facade reads its own
+    // side-channel and hands back the object).
+    if (behaviour.see) {
+        win.SynmergiaAgent.see = (opts) => { calls.push(['see', opts]); return behaviour.see(opts); };
+    }
     return calls;
 }
 
@@ -251,13 +257,31 @@ test('waitFor times out honestly when the predicate never holds', async () => {
     assert.equal(out.reason, 'timeout');
 });
 
-test('see refuses by name in-page (no eyes on the wasm surface)', async () => {
+test('see hands back the host capture in-page (the eyes are not door-only)', async () => {
+    const win = loadPage();
+    const calls = installHost(win, {
+        observe: () => JSON.stringify({ ok: true }),
+        see: (opts) => ({
+            ok: true, mode: 'image', inline: true, width: 640, height: 360, bytes: 2048,
+            base64: 'iVBORw0KGgo=', label: opts && opts.label,
+        }),
+    });
+    const syn = win.SynmergiaCompanion.inPage();
+    const out = await syn.see({ label: 'x' });
+    assert.equal(out.ok, true);
+    assert.equal(out.mode, 'image');
+    assert.equal(out.width, 640);
+    assert.ok(out.base64.length > 0, 'the descriptor carries the PNG bytes');
+    assert.deepEqual(calls.filter((c) => c[0] === 'see')[0][1], { label: 'x' }, 'the options reach the host unchanged');
+});
+
+test('see on a host without the hook is an honest refusal, never a fake success', async () => {
     const win = loadPage();
     installHost(win, { observe: () => JSON.stringify({ ok: true }) });
     const syn = win.SynmergiaCompanion.inPage();
     const out = await syn.see({ label: 'x' });
     assert.equal(out.ok, false);
-    assert.match(out.reason, /no eyes/);
+    assert.match(out.reason, /no see hook/);
 });
 
 test('a hook that dies without publishing never returns the previous result', async () => {

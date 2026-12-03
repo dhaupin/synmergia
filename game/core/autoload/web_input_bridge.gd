@@ -28,6 +28,7 @@ var _a11y_dump_cb = null
 var _agent_observe_cb = null
 var _agent_act_cb = null
 var _agent_events_cb = null
+var _agent_see_cb = null
 
 func _ready() -> void:
 	# Agent-only hook (prd-accessibility.md sec 8, F13 disposition):
@@ -61,9 +62,11 @@ func _install_agent_hooks() -> void:
 	_agent_observe_cb = JavaScriptBridge.create_callback(_js_agent_observe)
 	_agent_act_cb = JavaScriptBridge.create_callback(_js_agent_act)
 	_agent_events_cb = JavaScriptBridge.create_callback(_js_agent_events)
+	_agent_see_cb = JavaScriptBridge.create_callback(_js_agent_see)
 	win.__synAgentObserve = _agent_observe_cb
 	win.__synAgentAct = _agent_act_cb
 	win.__synAgentEvents = _agent_events_cb
+	win.__synAgentSee = _agent_see_cb
 	JavaScriptBridge.eval(
 		"window.__synAgentClear = function () { window.__synAgentResult = undefined; };" +
 		"window.SynmergiaAgent = {" +
@@ -76,6 +79,10 @@ func _install_agent_hooks() -> void:
 		"  events: function (since) {" +
 		"    window.__synAgentClear();" +
 		"    window.__synAgentEvents(JSON.stringify(since == null ? -1 : since));" +
+		"    return window.__synAgentResult; }," +
+		"  see: function (opts) {" +
+		"    window.__synAgentClear();" +
+		"    window.__synAgentSee(JSON.stringify(opts || {}));" +
 		"    return window.__synAgentResult; }," +
 		"};", true)
 
@@ -133,6 +140,20 @@ func _js_agent_events(args: Array) -> void:
 		_publish_agent_result("[]")
 		return
 	_publish_agent_result(JSON.stringify(d.events_reply(int(_json_arg(args, -1)))))
+
+## The eyes, in-page: the descriptor carries the PNG as base64 (a virtual
+## file cannot be fetched back), so the page has pixels without a door.
+func _js_agent_see(args: Array) -> void:
+	var d := _agent_driver()
+	if d == null:
+		_publish_agent_result('{"ok":false,"reason":"driver missing"}')
+		return
+	var opts = _json_arg(args, {})
+	if not (opts is Dictionary):
+		opts = {}
+	opts["inline"] = true
+	_publish_agent_result(JSON.stringify(d._verb_see(opts)))
+
 
 func _js_a11y_dump(args: Array) -> void:
 	A11yService.dump()

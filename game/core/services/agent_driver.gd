@@ -47,7 +47,12 @@ const SUPPORTED_PREDICATES := [
 ]
 
 var _enabled: bool = false
-var _frames: int = 0
+var _frames: int = 0          # the render clock (see freshness, pacing)
+# The RING clock -- the cursor a client stores. It must be strictly
+# increasing PER EVENT: `events(since)` is exclusive, so two events sharing
+# one render frame would make the second invisible to a reader that held
+# that frame as its cursor (a turn's own act events, most of all).
+var _ring_frame: int = 0
 var _shot_seq: int = 0
 
 # The event ring: {t, frame, event, data}. Plain types only (JSON-safe).
@@ -158,7 +163,8 @@ func record_event(event: String, data: Dictionary) -> void:
 	_record(event, data)
 
 func _record(event: String, data: Dictionary) -> void:
-	_ring.append({"t": Time.get_ticks_msec(), "frame": _frames, "event": event, "data": data})
+	_ring_frame = maxi(_ring_frame + 1, _frames)
+	_ring.append({"t": Time.get_ticks_msec(), "frame": _ring_frame, "event": event, "data": data})
 	if _ring.size() > RING_MAX:
 		_ring = _ring.slice(_ring.size() - RING_MAX)
 
@@ -207,7 +213,7 @@ func events(since_frame: int = -1) -> Array:
 ## ARRAY while the door published the object, and DoorClient.events() then read
 ## `res.frame` off an array and never advanced its cursor.
 func events_reply(since_frame: int = -1) -> Dictionary:
-	return {"ok": true, "frame": _frames, "events": events(since_frame)}
+	return {"ok": true, "frame": _ring_frame, "events": events(since_frame)}
 
 # -- observe() -------------------------------------------------------------
 
@@ -237,7 +243,7 @@ func observe(principal: String = "") -> Dictionary:
 			actionable += 1
 	var out: Dictionary = {
 		"ok": true,
-		"frame": _frames,
+		"frame": _ring_frame,
 		"enabled": _enabled,
 		"scene": scene,
 		"in_world": player != null,
@@ -820,6 +826,10 @@ func _verb_see(args: Dictionary) -> Dictionary:
 		# PERCEPTION TREE, the same handles act() takes, and label it, so an agent
 		# can never mistake a structure report for a photograph.
 		return _see_structure("no renderer on this surface (headless/dummy display)")
+	# The in-page (wasm) caller cannot fetch a virtual file back, so it asks
+	# for the bytes: the PNG rides in the descriptor instead of on disk.
+	if bool(args.get("inline", false)):
+		return _see_inline(img)
 	var label: String = String(args.get("label", "")).strip_edges()
 	if label == "":
 		label = "see"
@@ -844,7 +854,7 @@ func _verb_see(args: Dictionary) -> Dictionary:
 		"bytes": size,
 		"width": img.get_width(),
 		"height": img.get_height(),
-		"frame": _frames,
+		"frame": _ring_frame,
 		"in_world": in_world(),
 		"note": "read this PNG with your own vision (eyestruct spot / any viewer)",
 	}
@@ -853,6 +863,34 @@ func _verb_see(args: Dictionary) -> Dictionary:
 	# silent side effect.
 	_record("see", {"path": abs_path, "bytes": size, "width": img.get_width(), "height": img.get_height()})
 	return view
+
+## The in-page answer: the PNG rides IN the descriptor as base64, because an
+## exported build's res:// is read-only and the page cannot fetch a virtual file
+## back. Downscaled to <=640 wide so the payload stays a few hundred KB.
+func _see_inline(img: Image) -> Dictionary:
+	var small: Image = img
+	if img.get_width() > 640:
+		small = img.duplicate()
+		small.resize(640, int(round(float(img.get_height()) * 640.0 / float(img.get_width()))), Image.INTERPOLATE_BILINEAR)
+	var buf: PackedByteArray = small.save_png_to_buffer()
+	if buf.size() < 1024:
+		return {"ok": false, "reason": "capture too skeletal (%d bytes) - blank frame" % buf.size()}
+	var view: Dictionary = {
+		"ok": true,
+		"mode": "image",
+		"inline": true,
+		"bytes": buf.size(),
+		"width": small.get_width(),
+		"height": small.get_height(),
+		"frame": _ring_frame,
+		"in_world": in_world(),
+		"base64": Marshalls.raw_to_base64(buf),
+		"note": "decode base64 to a PNG (data:image/png;base64,...)",
+	}
+	# N24: seeing is an EVENT, inline captures included.
+	_record("see", {"mode": "inline", "bytes": buf.size(), "width": small.get_width(), "height": small.get_height()})
+	return view
+
 
 ## The blind surface's answer. `see` means "what can I perceive right now":
 ## without a renderer the honest answer is the tree, not a fake image. Both
@@ -887,7 +925,7 @@ func _see_structure(reason: String) -> Dictionary:
 		"mode": "structure",
 		"render": "none",
 		"reason": reason,
-		"frame": _frames,
+		"frame": _ring_frame,
 		"in_world": in_world(),
 		"world": world.slice(0, cap),
 		"ui": ui.slice(0, cap),
@@ -1026,7 +1064,7 @@ func wait_for(predicate: Dictionary, timeout_ms: int = DEFAULT_WAIT_MS, principa
 	var refusal: Dictionary = _refuse_unknown(predicate)
 	if not refusal.is_empty():
 		return refusal
-	var since: int = _frames
+	var since: int = _ring_frame
 	var deadline: int = Time.get_ticks_msec() + timeout_ms
 	var tree := get_tree()
 	if tree == null:
@@ -1244,11 +1282,11 @@ func _drain_queue() -> void:
 						"id": int(req["id"]),
 						"pred": args.get("predicate", {}),
 						"deadline": Time.get_ticks_msec() + int(args.get("timeout_ms", DEFAULT_WAIT_MS)),
-						"since": _frames,
+						"since": _ring_frame,
 						"principal": String(args.get("principal", "")),
 					})
 			"ping":
-				_respond(int(req["id"]), {"ok": true, "frame": _frames, "in_world": in_world()})
+				_respond(int(req["id"]), {"ok": true, "frame": _ring_frame, "in_world": in_world()})
 			"see":
 				_respond(int(req["id"]), _verb_see(args))
 			"coord":
