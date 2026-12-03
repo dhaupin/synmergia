@@ -29,10 +29,12 @@ var _horde_bar: Node
 var _action_menu: Node
 var _minimap: Node
 ## The top-of-screen heading strip (ui/components/compass.gd). Fed from the
-## same position + yaw as the minimap arrow, so the two are one heading.
+## same position + look as the minimap arrow, so the two are one heading.
 var _compass: Node
-## Damped heading (radians) fed to the minimap arrow each frame.
-var _last_player_yaw: float = 0.0
+## Damped facing (a world-space unit vector) fed to the arrow and the tape
+## each frame. A VECTOR, not a yaw: each surface reads the bearing in its own
+## tangent frame, so nothing here assumes a plane.
+var _last_player_look: Vector3 = Vector3.ZERO
 var _world_map: Node
 ## Roster mirror: the player markers on the disk AND the full map are
 ## refreshed at 2 Hz (a spawn-time dot never moved again).
@@ -751,26 +753,28 @@ func _process(delta: float) -> void:
 		return
 	var pos: Vector3 = p.global_position
 	_minimap.set_player_position(pos)
-	# THE HEADING FEED (the "doesn't turn" fix): nothing ever called
-	# set_player_rotation, so the arrow froze at spawn heading. The
-	# player's own facing getter is the one truth (targeting reads it
-	# too); damping keeps the arrow from trembling on idle jitter.
-	if _minimap.has_method("set_player_rotation") and p.has_method("get_look_direction"):
+	# THE HEADING FEED: the body's own facing, passed through as a VECTOR.
+	# It used to be collapsed to atan2(look.x, look.z) here and each surface
+	# rebuilt a plane-only (sin, 0, cos) from that scalar -- on a globe the
+	# rebuilt vector is not the body's facing, so every bearing was off by up
+	# to 90 deg (at the equator, facing north read 90 deg east). The consumers
+	# own the tangent frame; they have the body's up. Slerp damps idle jitter
+	# and turns the short way when the camera swings round.
+	if p.has_method("get_look_direction"):
 		var look: Vector3 = p.get_look_direction()
 		if look.length_squared() > 0.0001:
-			var yaw: float = atan2(look.x, look.z)
-			if abs(yaw - _last_player_yaw) > PI:  # wrap -PI..PI
-				_last_player_yaw = yaw
-			else:
-				_last_player_yaw = lerp_angle(_last_player_yaw, yaw, 0.35)
-			_minimap.set_player_rotation(_last_player_yaw)
+			look = look.normalized()
+			_last_player_look = look if _last_player_look.length_squared() < 0.5 \
+				else _last_player_look.slerp(look, 0.35).normalized()
+	if _minimap.has_method("set_player_look"):
+		_minimap.set_player_look(_last_player_look)
 	# THE COMPASS FEED: nothing ever called these setters, so the strip sat at
 	# bearing 0 and position zero and its waypoint pin pointed at the world
-	# origin. One yaw, one position -- the same values the disk arrow gets.
+	# origin. One look, one position -- the same values the disk arrow gets.
 	if _compass != null and _compass.has_method("set_player_position"):
 		_compass.set_player_position(pos)
-		if _compass.has_method("set_player_rotation"):
-			_compass.set_player_rotation(_last_player_yaw)
+		if _compass.has_method("set_player_look"):
+			_compass.set_player_look(_last_player_look)
 	_minimap.set_zone_name(_get_current_zone(p))
 	if _world_map != null and _world_map.has_method("set_player_position") \
 			and _world_map.has_method("is_minimap") and not _world_map.is_minimap():

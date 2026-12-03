@@ -52,7 +52,8 @@ var _zoom_index: int = 1  # Index into ZOOM_LEVELS (1.0 = index 1)
 
 ## State
 var _player_position: Vector3 = Vector3.ZERO
-var _player_rotation: float = 0.0
+## The body's facing as a world-space unit vector (the HUD's heading feed).
+var _player_look: Vector3 = Vector3(0.0, 0.0, 1.0)
 var _zoom_level: float = 1.0
 var _minimap_size: Vector2 = Vector2(DISK_SIZE, DISK_SIZE)
 
@@ -869,13 +870,17 @@ func _update_player_marker() -> void:
 		return
 	var center := _minimap_size / 2.0
 	_player_marker.position = center - Vector2(8, 8)
-	# NORTH-UP law: the disk never rotates, the arrow does. The HUD feeds
-	# yaw = atan2(look.x, look.z), so rebuild the look vector and put it
-	# in the LOCAL east/north frame -- on a globe "world +Z" is not "up"
-	# on the disk, and the old -yaw rotation was only right on a plane.
-	var look := Vector3(sin(_player_rotation), 0.0, cos(_player_rotation))
-	var east_m := look.dot(_view_east)
-	var north_m := look.dot(_view_north)
+	# NORTH-UP law: the disk never rotates, the arrow does. The HUD feeds the
+	# body's look as a VECTOR; project it onto the LOCAL tangent plane and read
+	# the bearing there. The old law took a scalar atan2(look.x, look.z) and
+	# rebuilt (sin, 0, cos) from it, which drops the look's vertical component
+	# -- on a globe that rebuilt vector is NOT the body's facing, so the arrow
+	# sat up to 90 deg off by latitude.
+	_ensure_view_basis()
+	var look: Vector3 = _player_look
+	var flat: Vector3 = look - _view_up * look.dot(_view_up)
+	var east_m := flat.dot(_view_east)
+	var north_m := flat.dot(_view_north)
 	if absf(east_m) + absf(north_m) > 0.0001:
 		_player_marker.rotation = atan2(east_m, north_m)
 	_layout_radar_texture()
@@ -1067,8 +1072,12 @@ func set_player_position(position: Vector3) -> void:
 			and _bake_origin.distance_to(_player_position) > _bake_span * 0.25:
 		_start_radar_bake()
 
-func set_player_rotation(rotation: float) -> void:
-	_player_rotation = rotation
+## Feed the body's facing as a WORLD-SPACE vector (get_look_direction). The
+## component along `up` is projection noise on a globe, so it is dropped here
+## rather than anywhere upstream: this disk only ever asks for a bearing.
+func set_player_look(look: Vector3) -> void:
+	if look.length_squared() > 0.000001:
+		_player_look = look.normalized()
 
 func set_zone_name(name: String) -> void:
 	if _zone_label:

@@ -26,6 +26,9 @@ func _init() -> void:
 	if not _test_icosahedral_convention_match():
 		push_error("FAIL: icosahedral_convention_match")
 		ok = false
+	if not _test_tangent_frame():
+		push_error("FAIL: tangent_frame")
+		ok = false
 	quit(0 if ok else 1)
 
 func _sph() -> GDScript:
@@ -110,6 +113,52 @@ func _test_coordinate_roundtrip() -> bool:
 		if dlon > 180.0:
 			dlon = 360.0 - dlon
 		assert(dlon < 0.001)
+	return true
+
+## The one east/north law the minimap, its click inverse and the compass
+## strip share: orthonormal, agreeing with the lat/lon axes, and DEFINED on
+## the pole (deterministic frame, no atan2 noise).
+func _test_tangent_frame() -> bool:
+	var Sph = _sph()
+	var up: Vector3 = Sph.spherical_to_cartesian(45.0, 30.0).normalized()
+	var en: Array = Sph.tangent_east_north(up)
+	var east: Vector3 = en[0]
+	var north: Vector3 = en[1]
+	# Orthonormal, and both tangent to the surface.
+	assert(abs(east.length() - 1.0) < 0.001)
+	assert(abs(north.length() - 1.0) < 0.001)
+	assert(abs(east.dot(north)) < 0.001)
+	assert(abs(east.dot(up)) < 0.001)
+	assert(abs(north.dot(up)) < 0.001)
+	# +lon is east and +lat is north: a 0.01 deg step each way lands on the
+	# matching axis (the geodesic bearing and the frame agree).
+	var here: Vector2 = Sph.cartesian_to_spherical(up * Sph.PLANET_RADIUS_METERS)
+	var north_step: Vector3 = Sph.spherical_to_cartesian(here.x + 0.01, here.y)
+	var east_step: Vector3 = Sph.spherical_to_cartesian(here.x, here.y + 0.01)
+	assert((north_step - up * Sph.PLANET_RADIUS_METERS).dot(north) > 0.0)
+	assert((east_step - up * Sph.PLANET_RADIUS_METERS).dot(east) > 0.0)
+	# THE POLE LAW: on the axis the frame is the lon-0 limit, not atan2 noise.
+	var pole: Array = Sph.tangent_east_north(Vector3.UP)
+	assert(pole[0].distance_to(Vector3(0, 0, 1)) < 0.001)
+	assert(pole[1].distance_to(Vector3(-1, 0, 0)) < 0.001)
+	# Sub-millimetre jitter on the axis gives the SAME frame.
+	var jitter: Array = Sph.tangent_east_north(Vector3(0.0000003, 1.0, 0.0000007))
+	assert(jitter[0].distance_to(pole[0]) < 0.001)
+	# The guard is an AXIS guard, not a polar cap: 10 m off the pole still
+	# reads its own meridian.
+	var near: Array = Sph.tangent_east_north(
+		Sph.spherical_to_cartesian(89.97, 137.0).normalized())
+	assert(near[0].distance_to(Vector3(0, 0, 1)) > 0.1)
+	# Approaching along a meridian lands on the pole frame with no seam.
+	var worst: float = 0.0
+	var prev: Vector3 = Vector3.ZERO
+	for i in range(181):
+		var b: Array = Sph.tangent_east_north(
+			Sph.spherical_to_cartesian(89.0 + float(i) / 180.0, 0.0).normalized())
+		if i > 0:
+			worst = maxf(worst, prev.angle_to(b[0]))
+		prev = b[0]
+	assert(rad_to_deg(worst) < 1.0)
 	return true
 
 func _test_icosahedral_convention_match() -> bool:
