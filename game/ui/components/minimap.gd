@@ -262,7 +262,7 @@ func _setup_ui() -> void:
 	_compass_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	_compass_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	_compass_label.add_theme_constant_override("outline_size", 2)
-	_compass_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	_compass_label.add_theme_color_override("outline_color", Color.BLACK)
 	_disk.add_child(_compass_label)
 
 	# Zone name (plaque row 1)
@@ -277,7 +277,7 @@ func _setup_ui() -> void:
 	_zone_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_zone_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	_zone_label.add_theme_constant_override("outline_size", 1)
-	_zone_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	_zone_label.add_theme_color_override("outline_color", Color.BLACK)
 	# Parented to MapContainer (a plain Control), never to the
 	# PanelContainer: a container stretches every direct child to its
 	# own rect, which is what buried the old rows over each other.
@@ -299,7 +299,7 @@ func _setup_ui() -> void:
 	_focus_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_focus_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_focus_label.add_theme_constant_override("outline_size", 1)
-	_focus_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	_focus_label.add_theme_color_override("outline_color", Color.BLACK)
 	map_container.add_child(_focus_label)
 
 	# Time of day indicator (plaque row 2, right)
@@ -315,7 +315,7 @@ func _setup_ui() -> void:
 	_time_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_time_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_time_label.add_theme_constant_override("outline_size", 1)
-	_time_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	_time_label.add_theme_color_override("outline_color", Color.BLACK)
 	map_container.add_child(_time_label)
 
 	# Layer toggle buttons row. MUST live inside the map container (a
@@ -415,7 +415,7 @@ func _create_circular_mask() -> Texture2D:
 			elif dist > radius - 2.0:
 				img.set_pixel(x, y, rim)
 			else:
-				img.set_pixel(x, y, Color(0, 0, 0, 0))
+				img.set_pixel(x, y, Color.TRANSPARENT)
 	return ImageTexture.create_from_image(img)
 
 func _create_player_arrow() -> Control:
@@ -436,7 +436,7 @@ func _create_player_arrow() -> Control:
 	outline.name = "Outline"
 	var outline_points = PackedVector2Array([Vector2(0, -9), Vector2(6, 5), Vector2(0, 3), Vector2(-6, 5)])
 	outline.polygon = outline_points
-	outline.color = Color(0, 0, 0, 1)
+	outline.color = Color.BLACK
 	container.add_child(outline)
 	outline.z_index = -1
 
@@ -1129,10 +1129,10 @@ func _npc_marker_type(entity) -> int:
 
 
 func add_marker(entity_id: String, position: Vector3, marker_type: int, label: String = "",
-		color_override: Color = Color(0, 0, 0, 0)) -> void:
+		color_override: Color = Color.TRANSPARENT) -> void:
 	if _entity_markers.has(entity_id):
 		var data: Dictionary = _entity_markers[entity_id]
-		var old_color: Color = data.get("color", Color(0, 0, 0, 0))
+		var old_color: Color = data.get("color", Color.TRANSPARENT)
 		# A TYPE OR COLOUR CHANGE REBUILDS THE GLYPH. An NPC is
 		# reclassified the moment its offering model resolves (plain ->
 		# vendor); the old bookkeeping swapped the stored type but kept
@@ -1166,7 +1166,7 @@ func add_marker(entity_id: String, position: Vector3, marker_type: int, label: S
 	}
 	_update_visible_markers()
 
-func _create_marker(marker_type: int, label: String, color_override: Color = Color(0, 0, 0, 0)) -> Control:
+func _create_marker(marker_type: int, label: String, color_override: Color = Color.TRANSPARENT) -> Control:
 	var marker = Control.new()
 	var size: Vector2
 	var color: Color
@@ -1257,7 +1257,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 					if Vector2(x, y).distance_to(center) <= radius:
 						img.set_pixel(x, y, color)
 					else:
-						img.set_pixel(x, y, Color(0, 0, 0, 0))
+						img.set_pixel(x, y, Color.TRANSPARENT)
 			circle.texture = ImageTexture.create_from_image(img)
 			container.add_child(circle)
 
@@ -1277,7 +1277,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 			exclaim.add_theme_font_size_override("font_size", int(size.y * 0.8))
 			exclaim.add_theme_color_override("font_color", color)
 			exclaim.add_theme_constant_override("outline_size", 2)
-			exclaim.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+			exclaim.add_theme_color_override("outline_color", Color.BLACK)
 			exclaim.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			vbox.add_child(exclaim)
 			container.add_child(vbox)
@@ -1307,7 +1307,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 					if Vector2(x, y).distance_to(center) <= radius:
 						img.set_pixel(x, y, color)
 					else:
-						img.set_pixel(x, y, Color(0, 0, 0, 0))
+						img.set_pixel(x, y, Color.TRANSPARENT)
 			circle.texture = ImageTexture.create_from_image(img)
 			container.add_child(circle)
 
@@ -1329,7 +1329,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 			flag.add_theme_font_size_override("font_size", int(size.y * 0.9))
 			flag.add_theme_color_override("font_color", color)
 			flag.add_theme_constant_override("outline_size", 2)
-			flag.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+			flag.add_theme_color_override("outline_color", Color.BLACK)
 			flag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			vbox.add_child(flag)
 			container.add_child(vbox)
@@ -1349,7 +1349,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 						var alpha = 1.0 - (d / radius)
 						img.set_pixel(x, y, Color(color.r, color.g, color.b, alpha))
 					else:
-						img.set_pixel(x, y, Color(0, 0, 0, 0))
+						img.set_pixel(x, y, Color.TRANSPARENT)
 			pulse.texture = ImageTexture.create_from_image(img)
 			container.add_child(pulse)
 
@@ -1445,7 +1445,7 @@ func _create_marker_visual(shape: String, size: Vector2, color: Color, label: St
 					if Vector2(x, y).distance_to(center) <= radius:
 						img.set_pixel(x, y, color)
 					else:
-						img.set_pixel(x, y, Color(0, 0, 0, 0))
+						img.set_pixel(x, y, Color.TRANSPARENT)
 			circle.texture = ImageTexture.create_from_image(img)
 			container.add_child(circle)
 

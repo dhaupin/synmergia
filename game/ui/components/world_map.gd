@@ -822,7 +822,7 @@ func _fold_globe(full: bool, gen: int, c_lat: float, c_lon: float, zoom: float) 
 				var dx: float = ((float(pxi) + 0.5) - half) / half
 				var r2: float = dx * dx + dy * dy
 				if r2 > 1.0:
-					img.set_pixel(pxi, py, Color(0, 0, 0, 0))
+					img.set_pixel(pxi, py, Color.TRANSPARENT)
 					continue
 				var r: float = sqrt(r2)
 				var sin_t: float = r * sin_max
@@ -1082,7 +1082,7 @@ func _marker_color(marker_type: int, override: Color) -> Color:
 ## Idempotent: a marker that already exists is MOVED and re-coloured,
 ## never duplicated (the zone sync and the waypoint sync both re-run).
 func add_marker(entity_id: String, world_pos: Vector3, marker_type: int, label: String = "",
-		color_override: Color = Color(0, 0, 0, 0)) -> void:
+		color_override: Color = Color.TRANSPARENT) -> void:
 	var color := _marker_color(marker_type, color_override)
 	var existing: Dictionary = _entity_markers.get(entity_id, {})
 	var marker: Panel = existing.get("marker")

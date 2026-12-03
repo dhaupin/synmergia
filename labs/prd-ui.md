@@ -399,6 +399,14 @@ reset, a `Color.WHITE` reset, a tweened reset, a tinted modulate). Proven on
 the real tree: appending `self.modulate = Color(1, 1, 1, 1)` to a shipped
 script fails the leg and names the file.
 
+Two more shapes were the same "say what you mean": `Color(0, 0, 0, 0)` is
+`Color.TRANSPARENT` (15 sites: image clears, a default `color_override`) and
+`Color(0, 0, 0, 1)` is `Color.BLACK` (15 sites: every text outline on the
+minimap, action bar and quick access bar). A translucent black
+(`Color(0, 0, 0, 0.9)`, the world map's label shadow) is a different thing and
+is not this shape -- if it wants a token, that token should be authored
+deliberately (`COLORS.shadow`), not inferred by a scanner.
+
 ## 3m. The spacing ladder: five steps, and a gate on the literal
 
 The type scale had sixteen hand-set sizes; the spacing had the same disease one

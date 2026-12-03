@@ -240,7 +240,7 @@ func _create_slot(index: int) -> Control:
 	cooldown_text.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	cooldown_text.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	cooldown_text.add_theme_constant_override("outline_size", 2)
-	cooldown_text.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	cooldown_text.add_theme_color_override("outline_color", Color.BLACK)
 	slot.add_child(cooldown_text)
 
 	var keybind := Label.new()
@@ -255,7 +255,7 @@ func _create_slot(index: int) -> Control:
 	keybind.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	keybind.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	keybind.add_theme_constant_override("outline_size", 1)
-	keybind.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	keybind.add_theme_color_override("outline_color", Color.BLACK)
 	slot.add_child(keybind)
 
 	var stack_label := Label.new()
@@ -271,7 +271,7 @@ func _create_slot(index: int) -> Control:
 	stack_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	stack_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	stack_label.add_theme_constant_override("outline_size", 2)
-	stack_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	stack_label.add_theme_color_override("outline_color", Color.BLACK)
 	slot.add_child(stack_label)
 
 	var mana := Label.new()
@@ -287,7 +287,7 @@ func _create_slot(index: int) -> Control:
 	mana.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	mana.add_theme_color_override("font_color", UIStyles.COLORS.info)
 	mana.add_theme_constant_override("outline_size", 1)
-	mana.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	mana.add_theme_color_override("outline_color", Color.BLACK)
 	slot.add_child(mana)
 
 	var range_overlay := ColorRect.new()
@@ -328,7 +328,7 @@ func _create_spiral_progress() -> Texture2D:
 				var alpha: float = 0.6 * (1.0 - (dist - (radius - 3)) / 3.0)
 				img.set_pixel(x, y, Color(1, 0.8, 0.2, alpha))
 			else:
-				img.set_pixel(x, y, Color(0, 0, 0, 0))
+				img.set_pixel(x, y, Color.TRANSPARENT)
 	return ImageTexture.create_from_image(img)
 
 func _get_keybind_text(index: int, bar_index: int = 0) -> String:

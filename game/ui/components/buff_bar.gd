@@ -165,7 +165,7 @@ func _setup_ui() -> void:
 	# The BORDER carries the meaning (green = buffs, red = debuffs) and the
 	# surface stays transparent, so the icons read against the world.
 	_buff_container.add_theme_stylebox_override("background", UIStyles.create_panel_style(
-		Color(0, 0, 0, 0), UIStyles.COLORS.success, 1, "sm", "xs"))
+		Color.TRANSPARENT, UIStyles.COLORS.success, 1, "sm", "xs"))
 
 	# Debuffs row (red border)
 	var debuffs_row := HBoxContainer.new()
@@ -182,7 +182,7 @@ func _setup_ui() -> void:
 	debuffs_row.add_child(_debuff_container)
 
 	_debuff_container.add_theme_stylebox_override("background", UIStyles.create_panel_style(
-		Color(0, 0, 0, 0), UIStyles.COLORS.error, 1, "sm", "xs"))
+		Color.TRANSPARENT, UIStyles.COLORS.error, 1, "sm", "xs"))
 
 func _create_timer() -> void:
 	_timer = Timer.new()

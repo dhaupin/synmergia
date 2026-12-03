@@ -58,7 +58,7 @@ const HIGH_CONTRAST_COLORS := {
 	"online": Color(0, 1, 0, 1),
 	"offline": Color(0.7, 0.7, 0.7, 1),
 	"focus_border": Color(1, 1, 0, 1),             # Yellow focus
-	"focus_bg": Color(0, 0, 0, 1),
+	"focus_bg": Color.BLACK,
 }
 
 const GameTier = preload("res://core/schemas/game_tier.gd")
@@ -173,7 +173,7 @@ static func apply_overlay_button(btn: Button, accent: Color = COLORS.accent_gold
 ## bar MEANS: the fill colour, and (rarely) a trough that must not be the
 ## panel surface -- a toast's lifetime bar sits on the toast itself.
 static func apply_bar_styles(bar: Range, fill_color: Color = COLORS.accent_green,
-		trough_color: Color = Color(0, 0, 0, 0),
+		trough_color: Color = Color.TRANSPARENT,
 		radius_step: String = "sm") -> void:
 	if bar == null:
 		return

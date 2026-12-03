@@ -357,6 +357,17 @@ func _test_colour_literals() -> void:
 		_token_literal_overrides('add_theme_color_override("font_color", Color(0.55, 0.95, 0.75))\n') == 0)
 	_check("the colour scanner ignores a comment",
 		_token_literal_overrides('# font_color was Color(1, 1, 1) once\n') == 0)
+	_check("the black scanner catches the literal",
+		_black_literals('lbl.add_theme_color_override("outline_color", Color(0, 0, 0, 1))\n') == 1)
+	_check("the black scanner accepts Color.BLACK",
+		_black_literals('lbl.add_theme_color_override("outline_color", Color.BLACK)\n') == 0)
+	_check("the clear scanner catches the literal",
+		_transparent_literals('img.set_pixel(0, 0, Color(0, 0, 0, 0))\n') == 1)
+	_check("the clear scanner accepts Color.TRANSPARENT",
+		_transparent_literals('img.set_pixel(0, 0, Color.TRANSPARENT)\n') == 0)
+	_check("the black scanner leaves a shadow alone",
+		_black_literals('lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))\n') == 0)
+
 	_check("the reset scanner catches a white literal",
 		_white_resets('icon.modulate = Color(1, 1, 1, 1)\n') == 1)
 	_check("the reset scanner accepts Color.WHITE",
@@ -381,6 +392,21 @@ func _test_colour_literals() -> void:
 	_check("no theme colour override re-inlines a palette token", tokens.is_empty(), str(tokens))
 	_check("no modulate reset is a white literal", resets.is_empty(), str(resets))
 
+	var opaque_black: Array[String] = []
+	var clear: Array[String] = []
+	for path in _walk("res://ui", ".gd"):
+		if path.get_file() == "ui_styles.gd":
+			continue
+		var text := _read(path)
+		var a := _black_literals(text)
+		var b := _transparent_literals(text)
+		if a > 0:
+			opaque_black.append("%s (%d)" % [path.get_file(), a])
+		if b > 0:
+			clear.append("%s (%d)" % [path.get_file(), b])
+	_check("no UI writes Color(0, 0, 0) for black", opaque_black.is_empty(), str(opaque_black))
+	_check("no UI writes Color(0, 0, 0, 0) for clear", clear.is_empty(), str(clear))
+
 
 ## An `add_theme_color_override("<key>_color", Color(r, g, b[, a]))` whose
 ## value equals a `UIStyles.COLORS` entry. A bespoke hue (a mint, a warning
@@ -404,6 +430,21 @@ func _token_literal_overrides(text: String) -> int:
 				n += 1
 				break
 	return n
+
+
+## An opaque black written as `Color(0, 0, 0, 1)`: `Color.BLACK` says it once.
+## A shadow (`Color(0, 0, 0, 0.9)`) is a translucent black, not this shape.
+func _black_literals(text: String) -> int:
+	var rx := RegEx.new()
+	rx.compile("Color\\(\\s*0\\.?0?\\s*,\\s*0\\.?0?\\s*,\\s*0\\.?0?\\s*,\\s*1\\.?0?\\s*\\)")
+	return rx.search_all(text).size()
+
+
+## A fully clear colour written as `Color(0, 0, 0, 0)`: `Color.TRANSPARENT`.
+func _transparent_literals(text: String) -> int:
+	var rx := RegEx.new()
+	rx.compile("Color\\(\\s*0\\.?0?\\s*,\\s*0\\.?0?\\s*,\\s*0\\.?0?\\s*,\\s*0\\.?0?\\s*\\)")
+	return rx.search_all(text).size()
 
 
 ## A `modulate` set (or tweened) to an opaque white literal. The reset is

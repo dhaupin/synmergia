@@ -53,6 +53,12 @@ Second pass of the UI-consistency lane (panel layer). PR #245.
   the damage-type table stay bespoke hues by design. Gate: `test_ui_theme`
   section 3s scans both shapes, self-tested, and proven on the real tree.
   Sets re-run: `ui` 53/53, `smoke` 9/9.
+- **Black and clear say their names.** 15 `Color(0, 0, 0, 0)` became
+  `Color.TRANSPARENT` (image clears, a default override) and 15
+  `Color(0, 0, 0, 1)` became `Color.BLACK` (the text outlines on minimap,
+  action bar, quick access). Translucent blacks (label shadows) are a
+  different shape and stay literals until a `COLORS.shadow` is authored.
+  Same gate scans both. `test_ui_theme` 100/100; `ui` 53/53, `smoke` 9/9.
 
 ## 2026-12-03g -- L4: a token that IS a principal
 
