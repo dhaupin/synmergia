@@ -23,8 +23,14 @@ extends RefCounted
 class_name StatId
 
 ## The six primaries. Flat integers, base 10, raised by allocation.
+const STRENGTH := "strength"
+const AGILITY := "agility"
+const INTELLIGENCE := "intelligence"
+const VITALITY := "vitality"
+const ENDURANCE := "endurance"
+const WISDOM := "wisdom"
 const PRIMARY: Array = [
-        "strength", "agility", "intelligence", "vitality", "endurance", "wisdom"
+        STRENGTH, AGILITY, INTELLIGENCE, VITALITY, ENDURANCE, WISDOM
 ]
 
 ## Multiplicative combat deltas. Authored and stored as a DELTA on a 1.0
