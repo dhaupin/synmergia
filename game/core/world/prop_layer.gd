@@ -468,6 +468,25 @@ func _derive_chunk(key: int) -> Dictionary:
 		out["instances"].append(r)
 	for b in _boulders_by_chunk.get(key, []):
 		out["instances"].append(b)
+	# The rock FIELD (the density layer): this chunk's own rocks, derived
+	# from the chunk key so the walk law reads the same list (rock_top_height).
+	# Landmarks above are the rare hero rocks; these are the field that makes
+	# a plain, a scree apron or a highland rise read as stone.
+	if provider.has_method("rock_field_specs"):
+		var fi: int = 0
+		var facc: int = _chunk_acc(key)
+		for s in provider.rock_field_specs(key):
+			var fd: Vector3 = s.dir
+			var fh: float = provider.ground_height(fd)
+			if fh < sea - 0.6:
+				continue
+			if _in_standing_water(fd, fh):
+				continue
+			var frec: Dictionary = {"family": FAMILY_ROCK, "dir": fd, "h": fh,
+					"scale": s.scale, "yaw": s.yaw, "face": PropChunk.face_of(key)}
+			_scree_for(frec, facc, fi, fd, fh, float(s.scale))
+			out["instances"].append(frec)
+			fi += 1
 	# Deep-water beds (the Sundered Sea's kelp/pearl gardens): per-face
 	# authored content, bucketed into this chunk.
 	_bucket_deep_content(PropChunk.face_of(key))
@@ -1912,6 +1931,16 @@ func _claim_plant(plant_dirs: Array, d: Vector3, covered: Array) -> int:
 ## pre-port look.
 func _face_acc(face: int) -> int:
 	var bytes: PackedByteArray = TerrainGen.face_seed_bytes(world_seed, face)
+	var acc: int = 0
+	for b in bytes:
+		acc = (acc * 131 + b) % 9007199254740991
+	return acc
+
+
+## The same fold, keyed by a prop chunk: the rock field's scree collars
+## need a per-chunk seed (the landmarks use the face's).
+func _chunk_acc(key: int) -> int:
+	var bytes: PackedByteArray = SeedChain.derive_seed([world_seed], "props/chunk_acc/%d" % key)
 	var acc: int = 0
 	for b in bytes:
 		acc = (acc * 131 + b) % 9007199254740991

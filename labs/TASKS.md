@@ -18,7 +18,7 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
-## 2026-12-03e -- UI polish: the panel says what it is
+## 2026-12-03i -- UI polish: the panel says what it is
 
 Second pass of the UI-consistency lane (panel layer). PR #245.
 
@@ -45,6 +45,183 @@ Second pass of the UI-consistency lane (panel layer). PR #245.
   name), `test_slot_container_open` (one title + mark + spoken name; now in
   `[ui]` and `[economy]`), `test_ui_theme` (token lookups are the same
   record). Sets: `ui` 53/53, `smoke` 9/9.
+
+## 2026-12-03g -- L4: a token that IS a principal
+
+L4 is "a door behind a reverse proxy, a per-principal token, a reconnect after
+the brain drops" (A5). The door half:
+
+- **The hole.** One `SYN_AGENT_TOKEN` for everybody, and the principal was
+  whatever the body claimed -- so any token holder could act as any seat. Worse,
+  `/coord {op:"approve"}` takes `by` from the body and the coordinator's
+  self-approval check only fires when `by` is non-empty, so a brain could
+  approve its own parked work by sending `by: "operator"` or omitting it.
+- **`SYN_AGENT_TOKENS`** (JSON `{"<token>":"<principal>"}`): the token is the
+  identity. A body that claims another seat is `403` and the reason names both;
+  a bound token registers only its own handle and signs `approve`/`reject` as
+  itself. `SYN_AGENT_TOKEN` stays the trusted-peer mode (one brain, private
+  net), documented side by side.
+- **`_has_token()`** now counts the map, so a non-loopback bind is allowed when
+  only the map is set (it was refused before -- the map could not be used
+  remotely at all).
+- **The proxy.** Nothing in the door assumes a direct client: one request per
+  connection, no session state. A stand-in relay (127.0.0.1:3790 -> 3789)
+  carried the token untouched: tokenless 401, `tok-alpha` 200 (the driver
+  named alpha), `?principal=beta` 403. Three aborted requests, then
+  `/events?since=0` 200 -- a dropped brain costs the door nothing.
+
+- **The client half.** `web/shared/agent-client.js`'s remote transport retries
+  reads (`observe`/`events`: three tries, 150/300 ms) and never writes (`act`,
+  `wait_for`, `see`, `coord`: one attempt -- a timed-out write may have
+  happened). The surface keeps polling through an outage, shows
+  `reconnecting...`, and returns to `connected` by itself. Live receipt: park
+  `trade`, kill the door mid-poll (amber, last known state kept, failures in
+  the Events pane), restart it, next poll reconnects and renders a newly
+  parked `spend` with no reload.
+
+Receipts: `test_agent_coordinator` **65/0** (was 50). NOT CHECKED: vant's relay
+hop (`web/relay` is an HMAC chain-hop, not a door proxy -- its L4 role is
+vant's to decide); TLS itself (the receipt proxy is plain TCP, TLS is the
+operator's terminator).
+
+## 2026-12-03h -- the rock field: a density layer, and the three defects it found
+
+"Rocks can show up, just logically -- common on some highland plane, less so
+lower. What do other prop engines do? We need to seed the world with all the
+stuff." The answer a scatter pipeline gives is a DENSITY FIELD, not a per-face
+count: `density(biome) * chunk_area * slope * elevation * patch_noise`, drawn
+per prop chunk from the chunk's own seed. So rocks are now two layers:
+
+- **LANDMARKS** -- `rock_specs(face)`, the authored 20-34 per face. Written for
+  the retired whole-face streamer, where a face WAS the streamed set. Under the
+  clipmap only ~2 km2 of a 251 km2 face is live, so they mostly land outside the
+  near view (measured: 0 in the 97 chunks a boot builds). They stay: rare, big,
+  worth a screenshot.
+- **FIELD** -- `rock_field_specs(seed, chunk_key)`, the density law. Fills the
+  near view and re-derives identically on every machine.
+
+Measured on the shipped seed (rocks per prop chunk): alpine 4.91, badlands
+4.55, tundra 4.48, alpine meadow 2.77, steppe 2.50, taiga 2.20, savanna 1.35,
+forest 1.00, desert 0.54, grassland 0.46, jungle 0.37, shore 0.09. The
+highland:plain ratio the request asked for is ~10x, and it comes out of biome +
+slope + elevation rather than a hand-placed table.
+
+Three defects the new gate found, all in the "layers colliding" family:
+
+1. **The walk law's rock set was a step function of direction.** It picked the
+   cell that holds `d`, so at every cell border the set changed and the cap
+   jumped ~1 m -- and the jump survived at any march resolution, which is how
+   `test_terrain_determinism` caught it. Fix: query the holder cell plus its six
+   neighbours (O(1) key arithmetic; the disc query only at face borders).
+2. **A cap is 6e-5 rad wide and `acos` on float32 unit vectors has ~5e-4 rad of
+   error**, so `angle_to` dropped a rock at its OWN direction. Fix: compare
+   squared chord distance, `|d - dir|^2 < r^2`. No trig, exact at this scale.
+3. **`cell_point` clamps onto the cell diagonal**, which can land a rock in the
+   next cell over -- 5 of 40 sampled rocks were off-cell, so the renderer drew
+   them and the walker walked through them. Fix: reflect `(u, v)` into the cell
+   triangle instead (uniform on the triangle, so density is unchanged).
+
+Cost: `rock_top_height` is 19.7 us/call (was 146 us with a string cache key and
+`chunks_in_radius`). It runs per walk sample, so this matters.
+
+Gate: `test_rock_field.gd` (registered in the `world` set) asserts the density
+ordering by biome, that no field rock sits below the waterline, determinism per
+chunk key, and that the walk law rides every rock the renderer builds (40/40).
+The waterline filter runs INSIDE the law, not in the prop layer, so a filtered
+stone cannot still lift the walker's feet.
+
+Still open (next round): flora tiers (the field exists but grass/detail density
+is not yet biome-weighted the same way), and boulders remain per-face
+landmarks -- they should get the same density treatment plus a chunk grid so
+the mantle raycast stops depending on a face.
+
+## 2026-12-03f -- three climate bands that could never be reached
+
+Audit of the biome/terrain layer (the "flora and biomes are half built" thread).
+Every band was counted over a 24k-direction Fibonacci sweep of the shipped
+seed before anything was changed:
+
+    OCEAN_DEEP 15569  SHORE 2827  ALPINE 772  LAKE 734  GRASSLAND 482
+    JUNGLE 376  TUNDRA 286  SAVANNA 183  FOREST 169  BADLANDS 73
+    ALPINE_MEADOW 64  RIVER 47  STEPPE 29  DESERT 5
+    OCEAN_SHELF 0   TAIGA 0   SWAMP 0
+
+Three bands were dead, each for a different reason, and each is a whole row of
+palette + tree density + detail density + stone density that never shipped:
+
+- **OCEAN_SHELF was 0.4 mm out of reach.** The shelf line was
+  `sea - OCEAN_DEPTH_MIN * 0.5` (4.5 m); the shallowest ocean sample on this
+  seed is **4.505 m**. The whole ocean floor spans 4.5 .. 20 m, so no line
+  under 4.5 m can ever select anything. Now `OCEAN_SHELF_DEPTH = 9.0`
+  (measured: 13% of the ocean reads SHELF, 87% stays DEEP).
+- **TAIGA needed `t <= ALPINE_T`, but the freeze ladder already returns every
+  `t < ALPINE_T`** as ALPINE_MEADOW/TUNDRA. The green ladder's `else TAIGA`
+  could only fire at exactly `t == ALPINE_T` -- measure zero. Now a real
+  boreal line `TAIGA_T = 0.46` (46 samples, 150 trees/km2 come alive).
+- **SWAMP is dead at the hydrology, not at the threshold.** Of 306 wet+warm
+  land samples with a real standing-water surface, only **2** have the table
+  BELOW the ground; the other 304 are flooded (LAKE owns them).
+  `hydro_water_surface` fades the surface into the ground at the basin rim
+  (`lerp(surface, h, dry)` then `max(..., h)`), so a waterlogged bank taller
+  than ~1.5 m does not exist in the field. Left as a documented decision
+  (it is the same field the lake carve and the water mesh read), and pinned
+  as KNOWN-DEAD in the new gate so the day it gains terrain the gate fails.
+
+Also fixed: **`_biome_weights_from` summed to 1.12**, not 1.0. It wrote
+`weights[id] = 1.0 - pinch` per pinch, so a grassland that was both wet and
+high read `{GRASSLAND 0.88, SWAMP 0.12, FOREST 0.12}` -- against its own
+documented `1.0 +- 0.03` contract, and `vertex_color` accumulates
+`weight * palette` with no normalise, so those vertices painted 12% bright.
+The pinches now subtract (`_pinch()`), worst error 0.0000.
+
+New gate: `game/tests/test_biome_reachability.gd` (in `[world]`). It resolves
+every BiomeId over a 12k sweep, requires `>= 3` hits each, checks DESERT on its
+authored owner (the Sun Pans atoll -- the seed rolls no desert bands), checks
+the weights sum, and asserts SWAMP is still dead. Negative control: restoring
+the old law fails it on `OCEAN_SHELF=0, TAIGA=0` and `sum=1.120`.
+
+### The prop finding this round did NOT fix: rocks never reach the near view
+
+Measured, not guessed. `rock_specs` authors 520 rocks + 47 boulders for the
+whole planet (20-34 per face) and `prop_layer` buckets them into chunks:
+
+    ROCKS   248/520 survive the sea test      BOULDERS 22/47
+    faces that keep ZERO rocks: 9 of 20 (f0, f1, f3, f4, f7, f11, f12, f14, f15)
+    starter face 16 keeps 23/23 -- but those 23 land in 11 chunks of 64,
+    and all 11 are outside the 97 chunks the clipmap actually built
+
+So a boot near spawn builds 97 chunks and shows **rock=0, boulder=0** (the
+prop probe's own totals agree). The cause is that the rock law is a PER-FACE
+fixed scatter written for the retired whole-face streamer: 26 per 251 km2 is
+0.1 rocks/km2, against 60 trees/km2 and 2600 pebbles/km2, and the barycentric
+draw clusters them into a corner of the face. `rock_top_height` reads the same
+per-face list, so the walk law and the render law are coupled: fixing the
+density means a chunk-local rock index both sides query, which is a design
+round of its own (and a density call: 0.1 -> what?). Recorded here so the
+next round starts from the measurement.
+
+
+## 2026-12-03e -- promote, and the deploy step that had been publishing nothing
+
+  - **Promote #238:** `main` `97a9a493` -> `983bad6a` (27 commits, 15 PRs);
+    `staging-ff-sync` mirrored it. **Promote #243:** `-> caed232f`, then the
+    bot's hash commit `6e71fac0`. `main == staging == 6e71fac0`.
+  - **The promote caught a real outage.** `Validate & Export Web PCK` failed
+    ONLY on main: the R2 publish step uploaded `web/game.wasm` first, but the
+    full wasm export never runs on push (PRD 3.3), so the file is absent and
+    `bash -e` aborted before `game.pck` was sent. Every push to main had been
+    publishing nothing. #241 sends the pack first and uploads the wasm only if
+    the tree holds one; proven by running the extracted step under `bash -e`
+    (old: exit 1 before the pack; new: pack sent, exit 0).
+  - **Self-heal confirmed, not assumed:** after #243, main's `Validate & Export
+    Web PCK` is green and the bot committed `game.pck.hash` `0901abe1` ->
+    `a2a39a5a` -- which only happens AFTER the upload, so R2 now holds the
+    pack for `caed232f`.
+  - **A false alarm, twice.** `origin/main` in this clone is frozen: the fetch
+    refspec is staging-only, so neither `fetch` nor `fetch --prune` moves it.
+    It read as "main was rewound" (#238's body) and again as "the merge did not
+    move main" (#243). Both were wrong; the API's `branches/main` tip is the
+    truth. `AGENTS.md` now says so, with the explicit refspec.
 
 ## 2026-12-03d -- L3: the watcher lane, and the door that could only serve one client
 

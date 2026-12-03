@@ -108,23 +108,33 @@ func _test_rock_top_provider() -> bool:
 	var g = _gen()
 	var seed_b: PackedByteArray = g.world_seed_bytes()
 	var Faces = load("res://core/frame/math/icosahedral_faces.gd")
-	for f in range(20):
+	# CONTINUITY: the cap profile is a smoothstep, so a march ACROSS a real
+	# rock halves its max step delta when the step halves. A first-match
+	# return (the bug this leg was written for) keeps its jump at any
+	# resolution. The march must RESOLVE the cap: a rock's angular radius is
+	# ~1.2e-4 rad, so the old face-centre -> vertex march (18 m steps over a
+	# ~5 m cap) measured whether a sample happened to land on a rock, not
+	# continuity -- it went red the day the rock FIELD put stones on that arc.
+	var br: float = 100.0
+	for f in [0, 3, 7, 11, 16, 19]:
 		var specs: Array = g.rock_specs(seed_b, f)
-		# Dead center of the face is NOT a rock (70/30 jitter keeps
-		# rocks toward vertices) - provider must be smooth anyway.
-		var prev: float = 0.0
-		var center: Vector3 = Faces.face_center(f)
-		var verts: PackedInt32Array = Faces.face_vertices(f)
-		# March center -> first vertex at TWO resolutions. Continuity
-		# test by refinement ratio: a continuous profile's max step
-		# delta halves when the step halves; a real discontinuity (the
-		# first-match bug this test caught) keeps its jump at any
-		# resolution. Fixed thresholds are wrong here - smoothstep caps
-		# are legitimately steep mid-flank.
-		var v: Vector3 = Icosahedral.VERTICES[verts[0]].normalized()
-		var d400: float = _max_delta(g, seed_b, f, center, v, 400)
-		var d800: float = _max_delta(g, seed_b, f, center, v, 800)
-		assert(d800 <= d400 * 0.75 + 0.001)
+		if specs.is_empty():
+			continue
+		var rock: Vector3 = specs[0].dir
+		var hint: Vector3 = Vector3(0, 1, 0) if absf(rock.y) < 0.9 else Vector3(1, 0, 0)
+		var side: Vector3 = rock.cross(hint).normalized()
+		var span: float = 3.0 * (g.ROCK_RADIUS * float(specs[0].scale) * 0.9) / br
+		var a: Vector3 = (rock - side * span).normalized()
+		var b: Vector3 = (rock + side * span).normalized()
+		var d200: float = _max_delta(g, seed_b, f, a, b, 200)
+		var d400: float = _max_delta(g, seed_b, f, a, b, 400)
+		assert(d200 > 0.0, "face %d: march missed the cap" % f)  # must cross it
+		assert(d400 <= d200 * 0.75 + 0.001, "face %d: d200=%.4f d400=%.4f" % [f, d200, d400])
+	# The cap is REAL at a rock's own direction: the renderer and the walker
+	# read the same spec list, so a rock you see is a rock you ride.
+	var s3: Array = g.rock_specs(seed_b, 3)
+	if not s3.is_empty():
+		assert(g.rock_top_height(s3[0].dir, seed_b, 3, br) > 0.0, "no cap at a landmark rock")
 	# Determinism: same dir, same answer twice.
 	var d: Vector3 = Faces.face_center(3)
 	var h1: float = g.rock_top_height(d, seed_b, 3, 100.0)

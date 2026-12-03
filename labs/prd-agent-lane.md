@@ -224,7 +224,7 @@ Each step names its receipt. No step starts before the one above it is green.
 | L1 | vant's world surface: a `world_*` tool family in `bin/mcp.js` and `vant play --door` (the loop of sec 4) | vant | an MCP client lists the tools; a five-minute run writes a session log |
 | L2 | The gate on the act path (sec 5) + the approval events (N35) | synmergia | `test_agent_driver`: a gated `trade` on `/act` answers 409 + token; `approve` runs it; the ring carries `approval_parked` then `approval` |
 | L3 | The watcher lane: the control surface renders parked work and the decision flips it | synmergia | SHIPPED: `status().parked` -> `web/control.html` renders each row with its token; `approve` empties the list and the re-sent act passes the gate |
-| L4 | Remote posture: relay in front, per-principal tokens, reconnect | vant `web/relay` + synmergia env surface | A5's receipt |
+| L4 | Remote posture: relay in front, per-principal tokens, reconnect | vant `web/relay` + synmergia env surface | PART SHIPPED (synmergia): `SYN_AGENT_TOKENS` binds a token to a seat and a foreign claim is 403; a relay in front changes nothing but the socket. The vant relay half is still open |
 | L5 | Multi-agent: `principal` on the wire (already shipped both ends), roster + multi-brain | both | two brains, two bodies, one world; the turn law holds |
 
 **L2 shipped (2026-12-03).** `AgentDriver.act` consults
@@ -256,6 +256,37 @@ empties on decision; the door answers beside an idle socket) and a live run:
 park `trade` on `/act` -> 409 token 1 -> the surface shows "the local seat
 wants to trade [#1]" -> click approve -> `parked: []` -> the re-sent act
 passes the gate -> a second replay parks a fresh token.
+
+**L4, the door half (2026-12-03).** The door had one token for everybody, and
+the principal was whatever the body said -- so any token holder could act as
+any seat, and a brain could approve its own parked work by sending `by` or
+leaving it out (the coordinator's self-approval refusal only fires when `by`
+is set). `SYN_AGENT_TOKENS` is now a JSON map of token -> principal: the token
+IS the identity, a body that claims another seat is `403` with both names in
+the reason, a bound token can only register its own handle, and it signs
+`approve`/`reject` as itself. `SYN_AGENT_TOKEN` stays the shared-secret,
+trusted-peer mode (one brain, private network) and is documented as such.
+Receipts: `test_agent_coordinator` 65/0 (401 tokenless, 403 foreign claim,
+the token's principal reaches the driver, the shared-secret mode does not
+police a claim, a bound token cannot sign as `operator` or register `beta`),
+plus a live run through a stand-in relay on 3790 -> the door on 3789: no token
+401, `tok-alpha` 200 with the driver naming alpha, `?principal=beta` 403, and
+three aborted requests followed by a fresh `/events?since=0` 200.
+
+**L4, the client half (2026-12-03).** The remote transport in
+`web/shared/agent-client.js` retries reads and never writes: `observe` and
+`events` get three tries 150 ms and 300 ms apart (a read is idempotent and the
+door holds no per-connection state), while `act`, `wait_for`, `see` and
+`coord` get exactly one attempt -- a write that timed out may already have
+happened. The control surface keeps polling through an outage, shows
+`reconnecting...`, and comes back to `connected` on its own. Receipt: parked a
+`trade`, killed the door mid-poll (the surface went amber with the last known
+state and the failures in the Events pane), restarted it, and the next poll
+reconnected and rendered a newly parked `spend` with no reload and no click.
+The brain half (vant's `lib/world.js` / `lib/adapters/synmergia.js`: retry
+reads, survive a drop, resume at the cursor) is filed as vant issue #499; the
+vant relay hop (`web/relay`, HMAC chain-hop, a different mechanism from a
+plain door proxy) stays a separate design call.
 
 L1 is blocked on a small, real defect: gamestruct 1.6.0 folds the WHOLE
 snapshot through `doorNodes` (the fix that let a remote brain see health,
