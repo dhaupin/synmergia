@@ -49,6 +49,13 @@ jobs:
         # (a dropped test, a duplicate, a collapsed group) would be a GREEN,
         # shorter gate. This grades the plan itself; no Godot needed.
         run: python3 scripts/test_groups_plan.py
+      - name: Placeholder icons exist for every named path
+        # scripts/gen_icons.py mints the catalog/container/target-frame
+        # placeholders. --check writes nothing and fails when a declaration
+        # names an icon that is not on disk, or when the path points into a
+        # retired directory. test_icon_paths is the same law from inside Godot
+        # (it also counts each placeholder's ink).
+        run: python3 scripts/gen_icons.py --check
       - name: HUD icons match their generator
         # The HUD icons are minted by scripts/gen_hud_icons.py and the
         # PNGs are committed. --check re-derives every one and fails on a

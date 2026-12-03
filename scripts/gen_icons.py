@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """Generate the catalog's placeholder icons.
 
-Every icon_path in data/*.tres points at res://icons/... but the pngs
-never existed -- an aspirational law. This script MINTS the files for
-real so the path law becomes honest: scan every `icon_path` in
-game/data/**/*.tres, derive a deterministic silhouette icon per path
-(family color + shape motif + id-hash jitter), and write a real RGBA
-PNG at the matching on-disk location under game/icons/ (or ui/icons/).
+Every icon_path a declaration names -- in game/data/**/*.tres AND in the
+GDScript that composes its own vocabulary -- but the pngs never existed:
+an aspirational law. This script MINTS the files for real so the path law
+becomes honest: scan every `icon_path` / `"icon":` literal in the tree,
+add the names that are composed at runtime from an enum, derive a
+deterministic silhouette per path (family color + shape motif + id-hash
+jitter), and write a real RGBA PNG at the matching on-disk location under
+game/ui/icons/, game/ui/textures/<family>/, or game/icons/.
+
+`--check` writes nothing and exits non-zero if any referenced icon is
+absent, so CI grades the vocabulary without minting.
 
 No dependencies beyond Python stdlib (zlib + struct for the PNG
 chunks). Re-runs are idempotent: the deterministic math produces the
@@ -27,6 +32,9 @@ from pathlib import Path
 GAME = Path(__file__).resolve().parent.parent / "game"
 SIZE = 32
 FORCE = "--force" in sys.argv
+# --check never writes: it reports the residue (referenced, absent) and exits
+# non-zero, so CI grades the icon vocabulary without minting anything.
+CHECK = "--check" in sys.argv
 
 FAMILY_COLORS = {
     "achievements": (200, 170, 40),
@@ -48,6 +56,9 @@ FAMILY_COLORS = {
     "vehicles": (110, 140, 200),
     "waypoint": (240, 200, 100),
     "classes": (120, 160, 220),
+    # UI chrome: panel/container buttons, effect marks, target-frame roles.
+    "icons": (150, 170, 200),
+    "effects": (120, 210, 130),
 }
 DEFAULT_COLOR = (170, 170, 170)
 
@@ -111,10 +122,18 @@ def square(x, y, half=10.0, rr=4.0):
 
 
 def blade(x, y):
-    """A diagonal blade: a slanted bar with a small cross guard."""
-    u = (x - 6) * 0.707 + (y - 26) * 0.707
-    v = -(x - 6) * 0.707 + (y - 26) * 0.707
-    if 4 <= v <= 8 and 2 <= u <= 24:
+    """A sword on the anti-diagonal: blade, crossguard, pommel.
+
+    The old version tested a band on two rotated axes whose ranges never
+    overlapped for a point inside the 32 px tile, so every sword/dagger/spear/
+    axe placeholder was a fully transparent PNG -- a blank icon that still
+    passed every path check. `test_icon_paths` now counts the ink.
+    """
+    if abs((x + y) - 31) / 1.4142 <= 2.2 and 9 <= x <= 25 and 6 <= y <= 22:
+        return 1.0
+    if abs((x - y) + 9) <= 1.6 and 5 <= x <= 16 and 14 <= y <= 24:
+        return 1.0
+    if (x - 8) ** 2 + (y - 24) ** 2 <= 5.0:
         return 1.0
     return 0.0
 
@@ -149,7 +168,132 @@ def arch(x, y):
     return 0.0
 
 
+def bolt(x, y):
+    """A lightning bolt: the "this cast can be interrupted" mark."""
+    if 10 <= y <= 13 and 14 <= x <= 22:
+        return 1.0
+    if 13 <= y <= 18 and 12 <= x <= 20:
+        return 1.0
+    if 18 <= y <= 22 and 10 <= x <= 17:
+        return 1.0
+    return 0.0
+
+
+def shield(x, y):
+    """A shield: flat shoulders, tapering to a point."""
+    if 8 <= y <= 17 and 8 <= x <= 24:
+        return 1.0
+    if 17 < y <= 24:
+        half = 8.0 * (24 - y) / 7.0 + 1.0
+        return 1.0 if abs(x - 16) <= half else 0.0
+    return 0.0
+
+
+def plus(x, y):
+    """A cross: the healer's mark."""
+    if abs(x - 16) <= 4 and 6 <= y <= 26:
+        return 1.0
+    if abs(y - 16) <= 4 and 6 <= x <= 26:
+        return 1.0
+    return 0.0
+
+
+def crossed(x, y):
+    """Two blades crossing: hostile."""
+    u = abs((x - 16) + (y - 16))
+    v = abs((x - 16) - (y - 16))
+    return 1.0 if (u <= 3 or v <= 3) and abs(x - 16) <= 11 and abs(y - 16) <= 11 else 0.0
+
+
+def two_discs(x, y):
+    """Two overlapping dots: an ally, a bond."""
+    return 1.0 if disc(x, y, cx=11, cy=16, r=7.5) or disc(x, y, cx=21, cy=16, r=7.5) else 0.0
+
+
+def arrows(x, y):
+    """Two opposed arrows: trade, exchange."""
+    if abs(y - 11) <= 2 and 8 <= x <= 22:
+        return 1.0
+    if abs(y - 21) <= 2 and 10 <= x <= 24:
+        return 1.0
+    if abs(x - 24) <= 4 and 6 <= y <= 16:
+        return 1.0 if abs(y - 11) <= 5 - abs(x - 24) else 0.0
+    if abs(x - 8) <= 4 and 16 <= y <= 26:
+        return 1.0 if abs(y - 21) <= 5 - abs(x - 8) else 0.0
+    return 0.0
+
+
+def tag(x, y):
+    """A price tag: a rotated square with a hole in the corner."""
+    d = abs(x - 16) + abs(y - 16)
+    if 4 <= d <= 12 and not (abs(x - 10) + abs(y - 10) <= 2):
+        return 1.0
+    return 0.0
+
+
+def chest(x, y):
+    """A strongbox: lid, body, latch."""
+    if 9 <= y <= 12 and 6 <= x <= 26:
+        return 1.0
+    if 12 < y <= 24 and (6 <= x <= 8 or 24 <= x <= 26):
+        return 1.0
+    if 12 < y <= 24 and 6 <= x <= 26 and y in (12, 24):
+        return 1.0
+    if 15 <= y <= 20 and 14 <= x <= 18:
+        return 1.0
+    return 0.0
+
+
+def bag(x, y):
+    """A satchel: body plus a handle arc."""
+    if 12 <= y <= 26 and 7 <= x <= 25:
+        return 1.0
+    if 6 <= y <= 12 and 12 <= x <= 20 and (y <= 8 or x in (12, 20)):
+        return 1.0
+    return 0.0
+
+
+def chevron_up_ring(x, y):
+    """Up-chevron in a ring: a buff."""
+    if disc(x, y, r=13.0, ring=True):
+        return 1.0
+    if abs(x - 16) <= 7 and 10 <= y <= 21:
+        return 1.0 if abs(x - 16) <= (y - 10) else 0.0
+    return 0.0
+
+
+def chevron_down_ring(x, y):
+    """Down-chevron in a ring: a debuff."""
+    if disc(x, y, r=13.0, ring=True):
+        return 1.0
+    if abs(x - 16) <= 7 and 10 <= y <= 21:
+        return 1.0 if abs(x - 16) <= (21 - y) else 0.0
+    return 0.0
+
+
 SHAPE_LADDER = (
+    # The container / target-frame vocabulary. These come first because their
+    # names also contain words the generic ladder below would claim
+    # ("house_storage" is a strongbox, not a house; "mount_inventory" is a
+    # horseshoe, not a bag).
+    (("mount_inventory", "saddle"), bag),
+    (("mount",), arch),
+    (("interrupt",), bolt),
+    (("role_tank", "tank"), shield),
+    (("role_healer", "healer", "heal"), plus),
+    (("role_dps", "dps"), blade),
+    # "debuff" contains "buff", so the down-chevron must be tested first.
+    (("debuff",), chevron_down_ring),
+    (("buff",), chevron_up_ring),
+    (("hostile", "enemy"), crossed),
+    (("friendly", "ally"), two_discs),
+    (("neutral",), lambda x, y: disc(x, y, ring=True)),
+    (("trade", "exchange"), arrows),
+    (("shop", "vendor", "market"), tag),
+    (("bank", "vault", "storage", "strongbox"), chest),
+    (("loot",), lambda x, y: disc(x, y, ring=True)),
+    (("inventory", "bag", "satchel"), bag),
+    (("equipment", "gear"), square),
     (("potion", "vial", "brew", "elixir", "tea", "draught"), flask),
     (("sword", "dagger", "spear", "axe"), blade),
     (("ore", "stone", "ingot", "timber", "scrap", "slag"), diamond),
@@ -176,22 +320,22 @@ def pick_shape(name: str):
     return diamond
 
 
+MINTABLE = ("res://icons/", "res://ui/icons/", "res://ui/textures/")
+
+
+def family_for(rel: str) -> str:
+    """The family is the file's own directory, when that directory has a colour."""
+    parts = rel.rsplit("/", 2)
+    sub = parts[1] if len(parts) >= 3 else "items"
+    return sub if sub in FAMILY_COLORS else "items"
+
+
 def make_icon(path_str: str):
-    if not (
-        path_str.startswith("res://icons/") or path_str.startswith("res://ui/icons/")
-    ):
+    if not path_str.startswith(MINTABLE):
         return None
     rel = path_str[len("res://") :]
-    if "icons/" in rel:
-        stem = rel.split("icons/", 1)[1].rsplit("/", 1)[0] if "/" in rel.split("icons/", 1)[1] else "waypoint"
-        # res://icons/waypoint.png has no family dir
-        if "/" not in rel.split("icons/", 1)[1]:
-            stem = "waypoint"
-    else:
-        stem = "items"
-    family = stem if stem in FAMILY_COLORS else "items"
     name = rel.rsplit("/", 1)[-1][:-4]
-    col = tint(FAMILY_COLORS[family], path_str)
+    col = tint(FAMILY_COLORS[family_for(rel)], path_str)
     shape = pick_shape(name)
     px = []
     for y in range(SIZE):
@@ -217,19 +361,53 @@ def make_icon(path_str: str):
     return rel
 
 
-def main() -> None:
-    pat = re.compile(r'icon_path\s*=\s*"([^"]+)"')
+# Paths composed at RUNTIME from an enum, so no literal exists to scan. Each
+# family is (directory, names): the names are the vocabulary the consumer can
+# actually ask for, so they are minted whether or not a call site spells them.
+RUNTIME_COMPOSED = (
+    ("ui/textures/factions", ("hostile", "friendly", "neutral")),
+    ("ui/textures/effects", ("buff_default", "debuff_default")),
+)
+
+ICON_LITERAL = re.compile(r'"(res://[^"]*\.png)"')
+
+
+def referenced_paths() -> set:
+    """Every icon a declaration names, from .tres AND .gd.
+
+    Two blind spots this closes: the container buttons and the target frame
+    declare their icons in GDScript (never scanned when this only read .tres),
+    and some of them pass the path as an inline argument rather than an
+    `icon_path =` assignment (so a key-based scan still missed them). Either
+    way the png was never minted and the resolver served its grey fallback.
+    """
     paths: set = set()
-    for tres in GAME.rglob("*.tres"):
-        for m in pat.finditer("".join(tres.read_text(errors="ignore"))):
+    for source in list(GAME.rglob("*.tres")) + list(GAME.rglob("*.gd")):
+        # A test may name a path on purpose (a missing-icon fixture), so tests
+        # are not part of the shipped vocabulary -- same rule as test_icon_paths.
+        if "tests" in source.parts:
+            continue
+        text = "".join(source.read_text(errors="ignore"))
+        for m in ICON_LITERAL.finditer(text):
             p = m.group(1)
-            if p.startswith("res://"):
+            if "%s" not in p:
                 paths.add(p)
+    for directory, names in RUNTIME_COMPOSED:
+        for name in names:
+            paths.add("res://%s/%s.png" % (directory, name))
+    return paths
+
+
+def main() -> None:
+    paths = referenced_paths()
     written, kept, blocked = 0, 0, []
     for p in sorted(paths):
         f = GAME / p[len("res://") :]
         if f.exists() and not FORCE:
             kept += 1
+            continue
+        if CHECK:
+            # --check never writes: the residue below is the whole verdict.
             continue
         if make_icon(p) is None:
             blocked.append(p)
@@ -242,6 +420,8 @@ def main() -> None:
     )
     for m in residue:
         print("  MISSING:", m)
+    for m in blocked:
+        print("  UNMINTABLE:", m)
     return 0 if not residue else 1
 
 

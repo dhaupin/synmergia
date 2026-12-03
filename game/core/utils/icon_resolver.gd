@@ -108,6 +108,12 @@ static func get_enemy_icon(enemy: Resource) -> Texture2D:
 ## GENERIC
 ## ============================================================================
 
+## The same lookup WITHOUT the placeholder: null when the path does not resolve.
+## A caller that has its own answer for a missing icon (a text label, say) uses
+## this instead of get_icon_for_path, which always returns *something*.
+static func try_icon(path: String) -> Texture2D:
+	return _tex(path)
+
 static func get_icon_for_path(path: String, fallback: Texture2D = null) -> Texture2D:
 	if not path.is_empty() and _tex(path):
 		return _tex(path)
@@ -128,18 +134,44 @@ static func _prop(res: Resource, key: String, default) -> Variant:
 	# is the object property existence check.
 	return res.get(key) if key in res else default
 
+## Resolved textures, keyed by path, including misses (`false`). A miss costs a
+## failed load; caching it keeps a fallback-heavy frame from retrying the same
+## absent path each time a panel refreshes. Bounded so a long session cannot
+## grow it without limit.
+const CACHE_LIMIT: int = 256
+static var _cache: Dictionary = {}
+static var _fallback_tex: Texture2D = null
+
 static func _tex(path: String) -> Texture2D:
 	if path.is_empty():
 		return null
-	var t := load(path)
+	var hit = _cache.get(path)
+	if hit != null:
+		return hit if hit is Texture2D else null
+	var t = load(path)
 	if t is Texture2D:
+		if _cache.size() >= CACHE_LIMIT:
+			_cache.clear()
+		_cache[path] = t
 		return t
+	_cache[path] = false
 	return null
 
+## Drop the memo (and the shared fallback). Called by the test suite so a
+## static cache cannot outlive the run and trip the leak detector at exit.
+static func clear_cache() -> void:
+	_cache.clear()
+	_fallback_tex = null
+
+## ONE grey tile, shared. Every missing icon must be the same instance, so two
+## panels can never disagree about what "placeholder" looks like, and nothing
+## allocates an Image per lookup.
 static func _fallback() -> Texture2D:
-	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0.4, 0.4, 0.4, 1.0))
-	return ImageTexture.create_from_image(img)
+	if _fallback_tex == null:
+		var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0.4, 0.4, 0.4, 1.0))
+		_fallback_tex = ImageTexture.create_from_image(img)
+	return _fallback_tex
 
 static func _item_category_icon(cat: int) -> Texture2D:
 	var t := _tex(ITEM_ICONS.get(cat, ITEM_ICONS[9]))
@@ -149,16 +181,19 @@ static func _skill_type_icon(t: int) -> Texture2D:
 	var s := _tex(SKILL_ICONS.get(t, SKILL_ICONS[2]))
 	return s if s != null else _fallback()
 
-## Faction relation icon (hostile/friendly/neutral or raw color key).
-## Falls back to the generic icon when no faction art is registered.
+## Faction relation icon. The art lives in ui/textures/factions; game/assets is
+## retired, so the old res://assets/icons/factions path could only ever miss and
+## every target frame showed the grey placeholder regardless of relation.
+const FACTION_ALIASES: Dictionary = {
+	"hostile": "hostile", "enemy": "hostile",
+	"friendly": "friendly", "ally": "friendly",
+	"neutral": "neutral",
+}
+
 static func get_faction_icon(relation: String) -> Texture2D:
-	var rel: String = relation.to_lower()
-	for rel_key in ["hostile", "enemy", "friendly", "ally", "neutral"]:
-		if rel == rel_key or (rel_key == "enemy" and rel == "hostile") or (rel_key == "ally" and rel == "friendly"):
-			var tex := _tex("res://assets/icons/factions/%s.png" % rel)
-			if tex:
-				return tex
-	return _fallback()
+	var rel: String = str(FACTION_ALIASES.get(relation.to_lower(), "neutral"))
+	var tex := _tex("res://ui/textures/factions/%s.png" % rel)
+	return tex if tex != null else _fallback()
 
 
 ## Status-effect icon for effect dictionaries (buff bar / target frame).
@@ -177,6 +212,6 @@ static func get_effect_icon_from_dict(data: Dictionary) -> Texture2D:
 			return tex
 	# Buff vs debuff default art
 	var is_debuff: bool = bool(data.get("is_debuff", false))
-	if is_debuff:
-		return _tex("res://assets/icons/effects/debuff_default.png") if _tex("res://assets/icons/effects/debuff_default.png") else _fallback()
-	return _tex("res://assets/icons/effects/buff_default.png") if _tex("res://assets/icons/effects/buff_default.png") else _fallback()
+	var default_path: String = "res://ui/textures/effects/%s_default.png" % ("debuff" if is_debuff else "buff")
+	var tex := _tex(default_path)
+	return tex if tex != null else _fallback()

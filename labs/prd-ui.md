@@ -257,6 +257,58 @@ says, which is why the two labels had already been separated (#140).
   `godot --headless --path game --import` before the gate sees it -- the same
   cache rule that applies to a new `class_name`. CI imports from scratch.
 
+## 3q. The icon door: one resolver, one placeholder, one vocabulary
+
+Three separate defects, one cause: nothing checked that the icon a line of
+code named actually existed.
+
+- **The vocabulary was declared, not shipped.** Nine container buttons
+  (`container_config_data.gd`), four target-frame role marks, three faction
+  relations and two effect defaults named pngs that were never minted. A
+  missing texture is a null, not an error, so every one of them quietly
+  rendered as the resolver's grey placeholder.
+- **Two of those paths pointed into `game/assets/`**, retired long ago, so the
+  faction icon could not resolve for ANY relation and the buff/debuff defaults
+  could not resolve at all.
+- **`scripts/gen_icons.py` scanned only `.tres`.** It is the script that mints
+  placeholders and it already failed when a referenced path was missing -- but
+  the container icons are declared in **GDScript**, and some are passed as an
+  inline argument (`IconResolver.get_icon_for_path("...png")`) rather than an
+  `icon_path =` assignment. Sixteen declarations were invisible to it.
+
+The fix is the door, not the sixteen files:
+
+- **The scan is "every png literal in the tree"** (`.gd` and `.tres`, `%s`
+  templates skipped, tests excluded because a fixture may name a path on
+  purpose). The 17 placeholders that came out of it are a consequence; the
+  scan is the law.
+- **Names composed at runtime are declared once.** `RUNTIME_COMPOSED` in the
+  generator lists the vocabularies that have no literal to scan -- the three
+  faction relations and the two effect defaults -- so they are minted whether
+  or not a call site spells them.
+- **`gen_icons.py --check` writes nothing and exits non-zero on residue.** It
+  runs in CI's `plan` job beside the HUD generator's `--check`.
+- **A placeholder must carry ink.** `test_icon_paths` samples every png under
+  `res://icons`, `res://ui/icons` and `res://ui/textures` and fails on a fully
+  transparent one. That leg existed because `blade()` -- the sword/dagger/
+  spear/axe motif -- tested a band on two rotated axes whose ranges never
+  overlap inside a 32 px tile, so four shipped weapon icons were blank while
+  every path check passed.
+- **One resolver, one placeholder, memoised.** `IconResolver` holds ONE shared
+  grey tile (it used to allocate an `Image` and an `ImageTexture` on every
+  miss) and a bounded path memo that also caches misses. `get_icon_for_path`
+  always returns something; the new `try_icon` returns null, for a caller that
+  has its own answer for a missing icon (the touch cluster falls back to its
+  text label). The touch cluster loads through it now, so a strip and a panel
+  cannot disagree about how art is fetched.
+- **Aliases are data.** `FACTION_ALIASES` maps `enemy`/`hostile` and
+  `ally`/`friendly` once instead of comparing strings in a loop; the enum a
+  caller passes can grow without touching the loader.
+
+Proven, not asserted: deleting `ui/icons/bank.png` fails the existence leg and
+names the path; blanking `ui/textures/icons/role_tank.png` fails the ink leg;
+making the fallback allocate per call fails the two "one shared instance" legs.
+
 ## 3m. The spacing ladder: five steps, and a gate on the literal
 
 The type scale had sixteen hand-set sizes; the spacing had the same disease one

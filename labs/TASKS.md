@@ -117,6 +117,50 @@ surface (the door owns the eyes, the page does not call it).
     `wait_for` on the decision. 9 agent tests + smoke green (Godot 4.7.2
     headless, local).
 
+## 2026-12-03f -- the UI named 16 icons that were never minted; now the scan is the law
+
+  - **Nothing checked that a named icon existed.** Nine container buttons
+    (`container_config_data.gd`), four target-frame role marks, three faction
+    relations and two effect defaults named pngs that were never shipped. A
+    missing texture is a null, not an error: every one rendered as the
+    resolver's grey placeholder, silently.
+  - **Two of those paths were in `game/assets/`**, retired. So the faction
+    icon could not resolve for ANY relation (the code looped over
+    hostile/friendly/neutral and always fell through), and the buff/debuff
+    defaults could never resolve. Repointed to `ui/textures/factions` and
+    `ui/textures/effects`.
+  - **`gen_icons.py` only scanned `.tres`.** The container icons live in
+    GDScript, and some are inline arguments
+    (`IconResolver.get_icon_for_path("...png")`), not `icon_path =`
+    assignments -- so even a `.gd` scan keyed on that name missed them. The
+    scan is now "every png literal in the tree", `%s` templates skipped,
+    `tests/` excluded; `RUNTIME_COMPOSED` names the enum-composed families
+    (faction trio, effect defaults) that have no literal to find. 17
+    placeholders minted, residue 0.
+  - **`--check` writes nothing** and exits non-zero on residue; CI's `plan`
+    job runs it beside the HUD generator's `--check`.
+  - **Four shipped weapon placeholders were BLANK.** `blade()` -- the
+    sword/dagger/spear/axe motif -- tested a band on two rotated axes whose
+    ranges never overlap inside a 32 px tile, so the PNG was fully transparent
+    and every path check passed anyway. Rewritten (blade + crossguard +
+    pommel); `test_icon_paths` now counts each placeholder's ink so a blank
+    icon cannot ship again. Two more shape bugs found the same way: "debuff"
+    matched the `buff` rule first (every "debuff" contains "buff"), and
+    `mount_inventory` rendered as the horseshoe arch -> a saddlebag.
+  - **One resolver, one placeholder, memoised.** `IconResolver` allocated an
+    `Image` + `ImageTexture` on EVERY miss; it now holds one static fallback
+    and a bounded path memo that also caches misses. New `try_icon()` returns
+    null (for callers with their own answer, like the touch cluster's text
+    fallback) while `get_icon_for_path()` still always returns something.
+    `FACTION_ALIASES` replaces the string-compare loop.
+  - **`test_icon_paths`** (21 assertions) is in `[smoke]` and `[ui]`:
+    existence, ink, and the door. Proven by mutation -- deleting
+    `ui/icons/bank.png` fails existence and names the path; blanking
+    `role_tank.png` fails ink; uncaching the fallback fails both shared-instance
+    legs.
+  - **Regression**: `test_icon_paths` + `test_hud_icons` green; `--set ui` and
+    `--set smoke` re-run below.
+
 ## 2026-12-03e -- the minimap strip said P N E Q * $ W G A T; it says a picture too
 
   - **The same disease, one row down.** Ten layer chips in a 190 px plaque are
