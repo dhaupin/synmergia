@@ -1344,8 +1344,20 @@ guessing narrow on code nobody filed is how a regression ships untested.
 
 **CI fans out only the full sweep.** The workflow has a `plan` job that
 resolves the selection and emits `--groups 4` (`godot_test_runner.sh
---groups N` prints a JSON matrix, round-robin); a `test` matrix job then
-runs one group per runner. `smoke` + one area stays a SINGLE job -- setup
+--groups N` prints a JSON matrix); a `test` matrix job then runs one group
+per runner. The split is LPT, not round-robin: `scripts/test_timings.txt`
+holds measured wall seconds per test, and `--groups` places the heaviest
+first on the least-loaded group (measured +0.4% imbalance vs a 2.5x tail
+under a count-based split). Unknown names weigh 6 s, so a stale entry only
+costs balance. Refresh the table with `--record`, which writes it at the end
+of a run -- locally, or on a real runner with the **Godot Timings** workflow
+(`workflow_dispatch` or monthly), which measures the full sweep in the same
+4-way shape and publishes the merged table as the `test-timings` artifact.
+A laptop table mis-predicts CI (the 20 km probes are several times slower
+there), so adopt the artifact over `scripts/test_timings.txt` when the split
+starts to look lopsided. The workflow does not commit: a job that pushed to
+staging would trigger the very gate it tunes. Each matrix job restores `game/.godot` from `actions/cache`, keyed
+on the tree, so the ~60-76 s warm import is paid once per tree, not per job. `smoke` + one area stays a SINGLE job -- setup
 (checkout, Godot download, warm import) is ~90 s per job, so splitting a
 2-minute run costs more than it saves. `workflow_dispatch` takes `sets` and
 `groups` inputs for a manual full or partial run.
