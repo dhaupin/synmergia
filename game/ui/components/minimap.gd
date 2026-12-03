@@ -960,7 +960,11 @@ func _update_marker_positions() -> void:
 		if dist > rim:
 			marker_pos = center + (marker_pos - center).normalized() * rim
 
-		marker.position = marker_pos - marker.custom_minimum_size / 2.0
+		# A Control position write marks the item dirty; with the player
+		# standing still every marker is already where it belongs.
+		var next := marker_pos - marker.custom_minimum_size / 2.0
+		if marker.position != next:
+			marker.position = next
 
 ## THE LOCAL FRAME, from the body's own up vector (planet_up). Anchoring
 ## the basis to the body keeps it right through a floating-origin rebase
@@ -1205,7 +1209,7 @@ func _create_marker(marker_type: int, label: String, color_override: Color = Col
 			shape = "pulse"
 		MARKER_LOOT:
 			size = Vector2(8, 8)
-			color = Color(1.0, 0.85, 0.3)
+			color = UIStyles.COLORS.text_gold
 			shape = "loot"
 		MARKER_GATE:
 			size = Vector2(10, 10)

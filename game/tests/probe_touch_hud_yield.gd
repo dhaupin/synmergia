@@ -38,8 +38,22 @@ func _run() -> void:
 		"UIPanel.open calls set_touch_hud_panels_open(true)")
 	_check(panel_src.contains("set_touch_hud_panels_open(false)"),
 		"UIPanel.close disarms set_touch_hud_panels_open(false)")
-	_check(panel_src.contains("_open_panels"),
-		"UIPanel.close consults MenuManager's stack (idle rearm safe)")
+	_check(panel_src.contains("any_ui_open"),
+		"UIPanel.close asks MenuManager's one open-UI predicate")
+	# One predicate: a panel on the stack OR a live interaction (the world
+	# map) keeps the touch HUD yielded. Two copies of "is anything open" is
+	# how the map lost its yield whenever a panel closed underneath it.
+	var mm_src := _source("res://ui/components/menu_manager.gd")
+	_check(mm_src.contains("func any_ui_open() -> bool:"),
+			"MenuManager owns the predicate")
+	_check(mm_src.count("set_touch_hud_panels_open(false)") == mm_src.count("if not any_ui_open():"),
+			"every disarm site is guarded by it")
+	# The world map re-asserted the yield every 0.5 s from _process because a
+	# panel closing underneath it clobbered the flag. The predicate fixed the
+	# clobber, so the poll is gone: a map open is ONE call, not a heartbeat.
+	var map_src := _source("res://ui/components/world_map.gd")
+	_check(not map_src.contains("func _process("),
+			"the world map has no per-frame yield poll")
 	var im_src := _source("res://core/autoload/input_manager.gd")
 	_check(im_src.contains("set_touch_hud_panels_open"), "InputManager exposes the funnel")
 	_check(im_src.contains("set_panels_open"), "InputManager forwards to the joystick")

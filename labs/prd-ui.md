@@ -407,6 +407,148 @@ minimap, action bar and quick access bar). A translucent black
 is not this shape -- if it wants a token, that token should be authored
 deliberately (`COLORS.shadow`), not inferred by a scanner.
 
+## 3t. One palette; a fade is a modulate; the ring reads the focus owner
+
+Third pass of the UI-consistency lane. Two of the three items were found by
+the gates this pass added, not by reading the code.
+
+**The palette had four homes.** `UIStyles.COLORS` was the palette, and beside
+it sat `TEXT_COLORS`, `TOOLTIP_COLORS` and `SKILL_COLORS`. Only one of those
+was a rename: `TEXT_COLORS.info` was `(0.4, 0.7, 1.0)` while
+`COLORS.info` was `(0.3, 0.6, 1.0)`, so a tooltip's "info" line and a toast's
+"info" line were different blues -- the same word, two colours. All three
+folded into `COLORS` (`text_secondary`, `text_primary`, `info`, `success`,
+`background_dark`, `surface_raised`, `points_available`, `stat_focal`,
+`tier_label`). `RARITY_COLORS` stays, and stays an alias: it is
+`GameTier.COLORS`, the one five-rung ladder.
+
+**Five dead reads shipped in the skill academy.** `SKILL_COLORS` carried three
+keys and the screen read `SKILL_COLORS.tier_mythic`/`tier_legendary`/`epic`/
+`rare`/`common`. A Dictionary property read on a missing key is a runtime
+error, not a null, so every stat row threw when it tried to colour its tier
+letter. They read `RARITY_COLORS.<rung>` now.
+
+**Nine tokens were authored, not inferred.** The previous pass left the
+translucent-black label shadow as a literal with a note that it wanted a
+deliberate `COLORS.shadow`; it has one. The rest were families that recurred
+with the same intent:
+
+| Token | Value | Reads as |
+|---|---|---|
+| `shadow` | `(0, 0, 0, 0.9)` | a label shadow over a busy surface (world map, loot beam) |
+| `text_gold` | `(1, 0.85, 0.4)` | gold as TEXT: a price, a chip, a quest name |
+| `caution` | `(1, 0.7, 0.2)` | "read this before you click": bind status, warning toast |
+| `dim` | `(1, 1, 1, 0.5)` | the control that is not the live one (drag source, member out of range) |
+| `spent` | `(1, 1, 1, 0.3)` | an icon slot with nothing in it yet |
+| `surface_raised` | `(0.15, 0.15, 0.2, 0.95)` | the tooltip plate |
+| `points_available` | `(0.3, 1.0, 0.5)` | unspent stat points (academy and character sheet) |
+| `stat_focal` | `(0.8, 0.8, 1.0)` | the class's focal stat, in BOTH screens |
+| `tier_label` | `(0.6, 0.6, 0.6)` | the tier letter beside a stat row |
+
+The focal stat was gold on the character sheet and lavender in the academy --
+one concept, two colours. It is `stat_focal` in both.
+
+**A fade is a modulate, not a theme override.** `DamageNumbers._process` wrote
+`add_theme_color_override("font_color", c)` once per number per frame. A theme
+override is a map mutation plus a theme-changed notification, so each of the
+numbers re-resolved its whole theme sixty times a second to change one alpha.
+The fade is `label.modulate.a` now; the authored colour is written once at
+spawn and stays opaque. The crit glyph's `font_size` is an int, so it only
+changes a handful of times per animation -- it is cached on the animation
+record and the override is skipped when the size has not moved. The removal
+buffer is a reused member instead of an `Array` per frame. `Minimap` skips a
+marker position write when the marker is already there: with the player
+standing still, every marker was marking itself dirty every frame.
+
+`game/tests/test_damage_numbers_fade.gd` holds the fade legs: half-life is
+half alpha, the authored colour stays OPAQUE throughout (that leg is what
+fails if the alpha goes back onto `font_color`), the crit size does not
+rewrite when it has not changed, and a spent number is hidden and retired.
+Negative control: restoring the old override line fails three legs.
+
+**The panel Tab ring never moved.** `UIPanel._cycle_focus` asked the panel for
+`get_node_or_null(".")`, which returns the panel itself -- never a ring member
+-- so the index never advanced off 0 and every Tab press re-grabbed the first
+focusable child (the header X). It also ignored the `shift` it was handed and
+queried the live key state instead, and it collected hidden controls as stops
+(a focus on an invisible control leaves focus nowhere). It reads
+`gui_get_focus_owner()` now, takes the caller's `shift`, and skips what is not
+visible in the tree; when focus is outside the panel, Tab enters at the first
+stop and Shift+Tab at the last, so the first press is never a no-op.
+
+`game/tests/test_panel_tab_ring.gd` walks the panel's own ring in order, both
+directions, across the wrap, past a hidden stop, and from outside the panel.
+Negative control: restoring the self-node lookup fails three legs.
+
+Gate, `test_ui_theme` (in DEFAULT_SET): a `modulate` literal that equals a
+palette state fails (a state is a token, not a call-site value); the palette
+set must be exactly `COLORS` plus `HIGH_CONTRAST_COLORS`; and every
+`UIStyles.<PALETTE>.<key>` read must name a key that exists -- the leg that
+would have caught the five dead `tier_*` reads. Each scanner has its own
+self-tests (an inlined state, the token, a bespoke tint, a missing key, a real
+key, a Dictionary method call, an unknown palette name), and the dead-read leg
+found `main_menu_bar`'s `COLORS.has(...)` -- a method, not a key -- which is
+why the skip list exists.
+
+## 3u. Tab walks focus; a tab button switches the page
+
+`CharacterPanel` overrode `_on_tab_pressed` to switch PAGES on Tab. It read as
+deliberate (a tab bar is what Tab looks like it should drive), and it cost the
+whole panel: focus never left the tab bar, so the equipment slot buttons, the
+sort/organise row and the title list were mouse-only. A keyboard or
+switch-access player could open the character sheet and not operate it.
+
+The decision, and the reason it is not "just add arrows":
+
+| Gesture | Owner |
+|---|---|
+| Tab / Shift+Tab | walk focus through the panel (the base `UIPanel` ring) |
+| Enter / Space on a tab button | switch page -- the same control a mouse clicks |
+| Left / Right | nobody, in a panel |
+
+Arrows are the conventional page switch, and they are deliberately left
+unbound: movement is polled from raw `Input` (`globe_player` reads
+`Input.get_vector("move_left", ...)` every frame), and `KEY_LEFT`/`KEY_RIGHT`
+ARE `move_left`/`move_right`. A panel-local arrow binding would therefore
+switch the page and strafe the character at the same time -- a worse bug than
+the one it fixes. Making panels own keys at all is a separate change (gate
+movement while a panel is up), and it is not a prerequisite for keyboard
+operation: every tab is already a focus stop, so Enter reaches it.
+
+Two things had to be true for that to work, and only one of them was.
+
+- **The tab buttons must be focus stops.** They are `Button`s
+  (`UIStyles.create_tab_button`), so they were already `FOCUS_ALL`; the test
+  pins it rather than trusting it.
+- **Tab must be dispatched BEFORE the viewport's own focus walk.** The
+  viewport resolves `ui_focus_next` during GUI input, which runs after `_input`
+  and before `_unhandled_input`. `HudHotkeys` handled Tab in
+  `_unhandled_input`, so the engine moved focus first and the panel's ring step
+  was the SECOND stop of one press -- the same law `test_menu_tab_focus` had
+  already recorded for the menus. Tab now has a narrow `_input` handler (every
+  other key stays unhandled so a text field eats it first), and it is consumed
+  either way: in-game Tab belongs to the panel ring or to the player's target
+  cycling (polled, so it never sees the event), never to the viewport's focus
+  walk grabbing the first HUD control mid-play.
+
+`game/tests/test_character_panel_tab_nav.gd` (ui set) holds it: Tab steps the
+bar without changing the page, Shift+Tab steps back, Enter on a tab button
+switches the page and its body, the ring walks from the last tab button into
+the visible body (landing on a real `SlotButton`), and the dispatch phase is
+pinned by reading `hud_hotkeys.gd` (`KEY_TAB` inside `_input`, absent from
+`_unhandled_input`). `HudHotkeys` cannot be preloaded in `--script` mode -- it
+names autoloads directly -- so the phase is a source scan and the end-to-end
+"one stop per press" leg lives in `test_menu_tab_focus`.
+
+Negative controls performed 2026-12-03: restoring the page-switching override
+fails 3 legs (focus stays on Tab0, the page moves, the walk never reaches the
+body); moving `KEY_TAB` out of `_input` fails 2.
+
+Still mouse-only, and a feature rather than a fix: the inventory grid slots are
+`PanelContainers` with `focus_mode` NONE and no click handler at all -- the
+inventory tab is display-only today. Making a slot focusable means giving it an
+action to perform (use / equip), which is a use-item verb, not a focus walk.
+
 ## 3m. The spacing ladder: five steps, and a gate on the literal
 
 The type scale had sixteen hand-set sizes; the spacing had the same disease one
@@ -739,10 +881,58 @@ Touch was fixed there. The keyboard and the reader were not:
 `test_interaction_modal` holds all of it, including that closing gives focus
 back to the exact control that opened the dialog.
 
-Nine files still build native `AcceptDialog`/`ConfirmationDialog` (they are
-`await dialog.confirmed` shaped). They are reachable by mouse on desktop and
-broken on web touch; converting them is a follow-up, and new work must use
-`InteractionModal`.
+### The last native popups: a picker is a modal too
+
+Thirteen `AcceptDialog`/`ConfirmationDialog` sites in seven files survived the
+round-9 fix because they were not `show title, body, OK` -- they were *pickers*
+and *menus* (deposit an item, pick a title, equip from the bag, choose a
+colour). They were reachable by mouse on desktop and dead on web touch.
+
+`InteractionModal.show_content(host, title, body, body_builder, confirm_text,
+with_cancel, show_input, on_confirm)` is the door for them: `body_builder` gets
+a `VBoxContainer` (and the modal) and fills it with the rows the dialog is for.
+An empty `confirm_text` hides OK, `with_cancel = false` hides Cancel, and the X
+always closes -- so a menu with no OK is never a dead end.
+
+| Was | Now |
+|---|---|
+| a list + `selected_idx`/`get_selected_items()` + OK | one row per choice; the row IS the action, and the dialog closes on it |
+| `dialog_text` used as a prompt label (no field at all) | `show_input` -- a real `LineEdit` with an accessible name |
+| `await dialog.confirmed` / `queue_free()` in two handlers | one `on_confirm` callable; `close_modal()` owns the teardown |
+| focus stayed on the page | focus goes to the first row of the content, and back to the opener on close |
+
+The two-step picker was also a live bug: `selected_idx` was assigned *inside* a
+lambda, and a GDScript lambda captures locals **by value**, so the OK handler
+always read `-1` and every vault deposit answered "No item selected". A row per
+action has no index to capture.
+
+`test_interaction_modal` now covers the content door (a row is the focus stop,
+no OK/Cancel is drawn, the X still closes, focus returns) and fails if
+`AcceptDialog.new(`/`ConfirmationDialog.new(` reappears anywhere under `ui/`.
+
+**The law:** a dialog the player must answer is an `InteractionModal`. Native
+`AcceptDialog`/`ConfirmationDialog` are not used in this project at all -- not
+for confirms, not for prompts, not for pickers.
+
+### The touch HUD yield: one predicate, no heartbeat
+
+The virtual joystick must not draw over, or capture input from, anything the
+player opened. Every panel open disarms it and every panel close re-arms it.
+
+The disarm was decided from **one stack** (`_open_panels`), but the UI has
+two: menu panels, and the **interaction** stack the world map and the modals
+register on. Opening the world map (an interaction) and then closing any panel
+re-armed the joystick underneath the map. The map worked around that by
+re-asserting the yield from `_process` twice a second, forever, while open.
+
+`MenuManager.any_ui_open()` is the one predicate -- a panel on the stack OR a
+live interaction. The Back button, `UIPanel.close()` and both `MenuManager`
+disarm sites all ask it, so the map's single call at open holds and the
+heartbeat is gone. `probe_touch_hud_yield` fails if a `_process` poll returns to
+the map, and `test_menu_back_stack` proves with a recording node at
+`/root/InputManager` that closing the last panel under an interaction leaves
+the HUD yielded (negative control: reverting `UIPanel.close` to the panel count
+fails that leg).
 
 ## 3i. Loading states: three doors, one law
 

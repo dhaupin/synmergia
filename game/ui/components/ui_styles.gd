@@ -38,6 +38,29 @@ const COLORS := {
 	"offline": Color(0.4, 0.4, 0.4),
 	"focus_border": Color(1, 0.84, 0, 1),  # #FFD700 gold for focus
 	"focus_bg": Color(0.2, 0.18, 0.25, 0.95),
+	# The shadow a label casts so it stays legible over a busy surface (a
+	# map, a scene). Not `Color.BLACK`: it is black AT an alpha, and the
+	# alpha is the token.
+	"shadow": Color(0, 0, 0, 0.9),
+	# Gold as TEXT (a value worth reading: a price, a chip, a loot beam),
+	# distinct from `accent_gold`, which is chrome (a frame, a border).
+	"text_gold": Color(1, 0.85, 0.4),
+	# The orange for "read this before you click": a bind status, a warning
+	# toast. `warning` is the yellow; this is the louder one.
+	"caution": Color(1, 0.7, 0.2),
+	# A control drawn as not the live one: the slot being dragged, a party
+	# member out of range. A modulate, never a fill.
+	"dim": Color(1, 1, 1, 0.5),
+	# An icon slot with nothing in it yet (an empty action-bar cell).
+	"spent": Color(1, 1, 1, 0.3),
+	# A raised surface over the panel: the tooltip plate.
+	"surface_raised": Color(0.15, 0.15, 0.2, 0.95),
+	# Skill Academy: points you can still spend, the class's focal stat, and
+	# the tier letter beside a stat row. Screen accents, but the same kind of
+	# thing as `text_secondary` -- a colour a label is written in.
+	"points_available": Color(0.3, 1.0, 0.5),
+	"stat_focal": Color(0.8, 0.8, 1.0),
+	"tier_label": Color(0.6, 0.6, 0.6),
 }
 
 ## High Contrast Mode colors (WCAG 4.5:1 compliant)
@@ -66,27 +89,7 @@ const GameTier = preload("res://core/schemas/game_tier.gd")
 ## Tier colours are THE canonical GameTier palette, keyed by rung name.
 const RARITY_COLORS := GameTier.COLORS
 
-## Skill Academy specific
-const SKILL_COLORS := {
-	"available_points": Color(0.3, 1.0, 0.5),  # Bright green for available
-	"focal": Color(0.8, 0.8, 1.0),              # Light blue for focal indicator
-	"tier_label": Color(0.6, 0.6, 0.6),          # Gray for tier labels
-}
-
-## Tooltip specific
-const TOOLTIP_COLORS := {
-	"background": Color(0.15, 0.15, 0.2, 0.95),
-}
-
 ## Text/label colors (reusable across UI)
-const TEXT_COLORS := {
-	"default": Color(0.7, 0.7, 0.7),      # Standard secondary text
-	"info": Color(0.4, 0.7, 1.0),          # Info/links/stat values
-	"success": Color(0.4, 0.9, 0.4),       # Positive values
-	"default_bright": Color(0.9, 0.9, 1.0), # Toast background tint
-	"toast_bg": Color(0.08, 0.08, 0.12, 0.92),
-}
-
 ## ============================================================================
 ## STYLE FACTORIES
 ## ============================================================================

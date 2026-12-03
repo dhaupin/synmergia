@@ -83,6 +83,26 @@ Six facts from that log that still shape every round:
   not start with the magic words, so their skills never counted as carrying
   crowd control. `test_control_flags` pins both directions (no regression on
   the old names, no misses on the new ones, whole-catalog agreement).
+- **One palette, and a missing key THROWS.** `UIStyles.COLORS` is the only
+  palette; `TEXT_COLORS`/`TOOLTIP_COLORS`/`SKILL_COLORS` were folded into it
+  (they had drifted -- `TEXT_COLORS.info` was a different blue from
+  `COLORS.info`), and `RARITY_COLORS` remains only as the `GameTier.COLORS`
+  alias. A Dictionary property read on a missing key is a **runtime error**,
+  not a null: the skill academy read five `SKILL_COLORS.tier_*` keys that never
+  existed, so every stat row threw. `test_ui_theme`'s dead-read leg now
+  resolves every `UIStyles.<PALETTE>.<key>` against the dict.
+- **A per-frame fade is `modulate.a`, never a theme override.** An
+  `add_theme_*_override` call is a map mutation plus a theme-changed
+  notification, so writing one per node per frame re-resolves that node's whole
+  theme 60x a second. `DamageNumbers` did exactly that to fade alpha.
+  `test_damage_numbers_fade` asserts the authored colour stays OPAQUE for the
+  whole animation, which is what fails if the alpha creeps back onto
+  `font_color`.
+- **A focus ring steps from `gui_get_focus_owner()`.** `UIPanel._cycle_focus`
+  asked for `get_node_or_null(".")`, which returns the panel itself -- never a
+  ring member -- so Tab re-grabbed the first focusable child forever and the
+  rest of the panel was unreachable by keyboard. `test_panel_tab_ring` walks
+  the ring both ways, across the wrap, past a hidden stop and from outside.
 
 ## The ground seat contract: props ride the DRAWN surface, not the law
 
@@ -1702,6 +1722,30 @@ the file existed ONLY in the sandbox when the disk filled, and
 - The promote flow itself is sound: a merge commit plus `staging-ff-sync.yml`
   leaves `main == staging`, which is what #238 (`983bad6a`) and #243
   (`caed232f` -> `6e71fac0`) both produced.
+
+### The sandbox OOMs on a big `--all` run (read before blaming the code)
+
+"Sandbox no longer available" mid-round is usually the box dying, not the
+project. The most likely cause here is the test runner's own parallelism:
+
+- A worker is a **full Godot boot**, measured at **~1-1.5 GiB peak**
+  (`MEM_PER_JOB_MB=1536` in `scripts/godot_test_runner.sh`).
+- The cap is `min(2 x cores, MemAvailable / 1536)`. On the default cloud
+  sandbox (**4 cores, 16 GiB**) that is **JOBS=8** -- about 12 GiB of Godot
+  plus the agent server and code-server. `--all` at that width is a coin
+  flip on an OOM kill, and an OOM kill reads to the client as a lost sandbox.
+- So: run `--all` with `JOBS=2` in a sandbox (`JOBS=2 sh
+  scripts/godot_test_runner.sh --all`), and prefer the sets (`--set ui`,
+  `--set smoke`, `--set agent`) for the normal loop. Start a long run in the
+  background with its output redirected to a file and poll the file
+  (`sh scripts/godot_test_runner.sh --set ui > /tmp/ui.log 2>&1 &`) rather
+  than holding one command open for minutes: a blocked foreground command is
+  the other way a round "crashes".
+- The other classic is disk: see the 2026-10-13 incident above, and check
+  `df -h` before any large write.
+
+Nothing here changes the fix discipline: **push early and often** (previous
+section), so a dead sandbox costs a re-clone, not a day.
 
 ### Bound the logs
 

@@ -415,7 +415,7 @@ func _start_drag(index: int, at: Vector2) -> void:
 	_drag_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_drag_preview.z_index = 1000
 	_drag_preview.global_position = at - Vector2(SLOT_SIZE, SLOT_SIZE) * 0.5
-	slot.modulate = Color(1, 1, 1, 0.5)
+	slot.modulate = UIStyles.COLORS.dim
 
 
 func _update_drag_preview(at: Vector2) -> void:

@@ -358,47 +358,29 @@ func _on_deposit() -> void:
 	_show_deposit_dialog(items)
 
 func _show_deposit_dialog(items: Array) -> void:
-	var dialog := ConfirmationDialog.new()
-	dialog.title = "Deposit Item"
-	dialog.dialog_text = "Select item to deposit:"
-	add_child(dialog)
+	# The rows ARE the dialog: a row deposits that item.
+	InteractionModal.show_content(self, "Deposit Item", "",
+		func(content: VBoxContainer, modal: Control) -> void:
+			var scroll := preload("res://ui/components/drag_scroll.gd").new()
+			scroll.custom_minimum_size = Vector2(300, 240)
+			content.add_child(scroll)
+			var vbox := VBoxContainer.new()
+			vbox.custom_minimum_size.x = 280
+			scroll.add_child(vbox)
+			for i in range(items.size()):
+				var item: Item = items[i]
+				if item == null:
+					continue
+				var btn := Button.new()
+				btn.text = item.name if item.name else "Item #%d" % i
+				btn.custom_minimum_size.y = 44
+				btn.pressed.connect(func() -> void:
+					modal.close_modal()
+					_deposit_item(item)
+				)
+				vbox.add_child(btn),
+		"", false)
 
-	# Create scrollable item list
-	var scroll := preload("res://ui/components/drag_scroll.gd").new()
-	scroll.custom_minimum_size = Vector2(300, 200)
-	dialog.add_child(scroll)
-
-	var vbox := VBoxContainer.new()
-	vbox.custom_minimum_size.x = 280
-	scroll.add_child(vbox)
-
-	var selected_idx := -1
-
-	for i in range(items.size()):
-		var item: Item = items[i]
-		if item == null:
-			continue
-
-		var btn := Button.new()
-		btn.text = item.name if item.name else "Item #%d" % i
-		btn.custom_minimum_size.y = 30
-		btn.pressed.connect(func() -> void:
-			selected_idx = i
-		)
-		vbox.add_child(btn)
-
-	dialog.confirmed.connect(func() -> void:
-		if selected_idx < 0:
-			show_notification("No item selected", false)
-			return
-		_deposit_item(items[selected_idx])
-	)
-
-	dialog.canceled.connect(func() -> void:
-		dialog.queue_free()
-	)
-
-	dialog.popup_centered(Vector2(350, 300))
 
 func _deposit_item(item: Item) -> void:
 	if _vault_svc() == null or item == null:
@@ -484,14 +466,9 @@ func _on_expand() -> void:
 	var cost: Dictionary = _vault_svc().get_expansion_cost(vt, size)
 	var gold_cost: int = cost.get("gold", 0) if cost is Dictionary else 0
 
-	var dialog := ConfirmationDialog.new()
-	dialog.title = "Expand Vault"
-	dialog.dialog_text = "Expand vault by 10 slots for %d gold?" % gold_cost
-	add_child(dialog)
-
-	dialog.confirmed.connect(_on_expand_confirmed.bind(gold_cost))
-	dialog.canceled.connect(func() -> void: dialog.queue_free())
-	dialog.popup_centered()
+	InteractionModal.show_modal(self, "Expand Vault",
+		"Expand vault by 10 slots for %d gold?" % gold_cost, "Expand", false,
+		func(_text: String) -> void: _on_expand_confirmed(gold_cost))
 
 func _on_expand_confirmed(gold_cost: int) -> void:
 	var player_id := str(_pm().get_local_player_id()) if _pm() else ""

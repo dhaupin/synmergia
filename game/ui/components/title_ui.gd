@@ -268,45 +268,29 @@ func _on_title_selected(index: int) -> void:
 	_show_equip_dialog(title)
 
 func _show_equip_dialog(title: TitleData) -> void:
-	var dialog := AcceptDialog.new()
-	dialog.title = title.display_name
-	dialog.ok_button_text = "Close"
-	add_child(dialog)
-
-	var vbox := VBoxContainer.new()
-	vbox.custom_minimum_size = Vector2(250, 100)
-	dialog.add_child(vbox)
-
-	var desc := Label.new()
-	desc.text = title.description
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD
-	vbox.add_child(desc)
-
-	# Equip buttons
-	var equip_hbox := HBoxContainer.new()
-	vbox.add_child(equip_hbox)
-
-	if title.has_prefix():
-		var prefix_btn := Button.new()
-		prefix_btn.text = "Equip as Prefix"
-		prefix_btn.pressed.connect(func() -> void:
-			_equip_title(title.id, "prefix")
-			dialog.queue_free()
-		)
-		equip_hbox.add_child(prefix_btn)
-
-	if title.has_suffix():
-		var suffix_btn := Button.new()
-		suffix_btn.text = "Equip as Suffix"
-		suffix_btn.pressed.connect(func() -> void:
-			_equip_title(title.id, "suffix")
-			dialog.queue_free()
-		)
-		equip_hbox.add_child(suffix_btn)
-
-	dialog.confirmed.connect(func() -> void: dialog.queue_free())
-	dialog.canceled.connect(func() -> void: dialog.queue_free())
-	dialog.popup_centered(Vector2(300, 150))
+	InteractionModal.show_content(self, title.display_name, title.description,
+		func(content: VBoxContainer, modal: Control) -> void:
+			var equip_hbox := HBoxContainer.new()
+			content.add_child(equip_hbox)
+			if title.has_prefix():
+				var prefix_btn := Button.new()
+				prefix_btn.text = "Equip as Prefix"
+				prefix_btn.custom_minimum_size = Vector2(0, 44)
+				prefix_btn.pressed.connect(func() -> void:
+					modal.close_modal()
+					_equip_title(title.id, "prefix")
+				)
+				equip_hbox.add_child(prefix_btn)
+			if title.has_suffix():
+				var suffix_btn := Button.new()
+				suffix_btn.text = "Equip as Suffix"
+				suffix_btn.custom_minimum_size = Vector2(0, 44)
+				suffix_btn.pressed.connect(func() -> void:
+					modal.close_modal()
+					_equip_title(title.id, "suffix")
+				)
+				equip_hbox.add_child(suffix_btn),
+		"", false)
 
 func _equip_title(title_id: String, slot: String) -> void:
 	if _titleservice().equip(_player_id, title_id, slot):
@@ -333,29 +317,21 @@ func _on_suffix_color_clicked() -> void:
 
 
 func _show_color_picker(slot: String) -> void:
-	var dialog := AcceptDialog.new()
-	dialog.title = "Select Color"
-	dialog.ok_button_text = "Close"
-	add_child(dialog)
-
-	var vbox := VBoxContainer.new()
-	dialog.add_child(vbox)
-
-	var grid := GridContainer.new()
-	grid.columns = 4
-	vbox.add_child(grid)
-
-	for color: Color in TITLE_COLORS:
-		var color_btn := ColorPickerButton.new()
-		color_btn.color = color
-		color_btn.custom_minimum_size = Vector2(40, 40)
-		color_btn.color_changed.connect(func(c: Color) -> void:
-			_selected_color = c
-			_update_equipped_display()
-			_update_preview()
-		)
-		grid.add_child(color_btn)
-
-	dialog.confirmed.connect(func() -> void: dialog.queue_free())
-	dialog.canceled.connect(func() -> void: dialog.queue_free())
-	dialog.popup_centered(Vector2(200, 150))
+	# A swatch applies the colour live as it is picked, so the dialog needs no
+	# OK: the grid is the whole body and the X closes it.
+	InteractionModal.show_content(self, "Select Color", "",
+		func(content: VBoxContainer, _modal: Control) -> void:
+			var grid := GridContainer.new()
+			grid.columns = 4
+			content.add_child(grid)
+			for color: Color in TITLE_COLORS:
+				var color_btn := ColorPickerButton.new()
+				color_btn.color = color
+				color_btn.custom_minimum_size = Vector2(44, 44)
+				color_btn.color_changed.connect(func(c: Color) -> void:
+					_selected_color = c
+					_update_equipped_display()
+					_update_preview()
+				)
+				grid.add_child(color_btn),
+		"", false)

@@ -50,6 +50,31 @@ func bind(hud: CanvasLayer) -> void:
 	set_process_unhandled_input(true)
 
 
+## TAB is dispatched from `_input`, not `_unhandled_input`. The viewport
+## resolves its own `ui_focus_next` during GUI input, which runs after
+## `_input` and before `_unhandled_input`: a ring step taken in
+## `_unhandled_input` would be the SECOND stop of one press. The menus hit
+## the same law (test_menu_tab_focus). Every other key stays unhandled so a
+## text field eats it first.
+func _input(event: InputEvent) -> void:
+	if not event is InputEventKey:
+		return
+	var k: InputEventKey = event
+	if not k.pressed or k.echo:
+		return
+	var keycode: int = k.physical_keycode
+	if keycode == 0:
+		keycode = k.keycode
+	if keycode != KEY_TAB:
+		return
+	_handle_tab_cycling(k.shift_pressed)
+	# Consumed even with no panel up: in-game Tab belongs to the panel ring or
+	# to the player's target cycling (polled, so it never sees this event),
+	# never to the viewport's own focus walk, which would grab the first HUD
+	# control mid-play.
+	get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey:
 		return
@@ -139,9 +164,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F8:
 				_toggle_combat_log()
 				get_viewport().set_input_as_handled()
-			KEY_TAB:
-				_handle_tab_cycling(k.shift_pressed)
-				get_viewport().set_input_as_handled()
+
+
+## Delegate Tab to the top open panel for focus cycling. The caller consumes
+## the press either way; a panel is the only in-game owner of Tab.
 func _handle_tab_cycling(shift: bool) -> void:
 	# If any panel is open, delegate Tab to the panel for focus cycling
 	if _mm and _mm.has_method("get_open_panels"):

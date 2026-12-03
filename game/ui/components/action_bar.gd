@@ -213,7 +213,7 @@ func _create_slot(index: int) -> Control:
 	icon.custom_minimum_size = Vector2(40, 40)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.modulate = Color(1, 1, 1, 0.3)
+	icon.modulate = UIStyles.COLORS.spent
 	vbox.add_child(icon)
 
 	var cooldown_spiral := TextureProgressBar.new()
@@ -387,7 +387,7 @@ func _update_visible_bar() -> void:
 		elif slot:
 			var icon: TextureRect = slot.get_node_or_null("VBox/Icon")
 			if icon:
-				icon.modulate = Color(1, 1, 1, 0.3)
+				icon.modulate = UIStyles.COLORS.spent
 				icon.texture = null
 			var cooldown_spiral: TextureProgressBar = slot.get_node_or_null("CooldownSpiral")
 			var cooldown_text: Label = slot.get_node_or_null("CooldownText")
@@ -543,7 +543,7 @@ func _start_drag(global_index: int, position: Vector2) -> void:
 
 	var source_slot_ctrl: Control = _get_slot_control(global_index)
 	if source_slot_ctrl:
-		source_slot_ctrl.modulate = Color(1, 1, 1, 0.5)
+		source_slot_ctrl.modulate = UIStyles.COLORS.dim
 
 func _update_drag_preview(position: Vector2) -> void:
 	if _drag_preview and is_instance_valid(_drag_preview):
@@ -634,7 +634,7 @@ func update_slot(local_index: int, skill_data: Dictionary) -> void:
 
 	if skill_data.is_empty():
 		if icon:
-			icon.modulate = Color(1, 1, 1, 0.3)
+			icon.modulate = UIStyles.COLORS.spent
 			icon.texture = null
 		if mana:
 			mana.visible = false

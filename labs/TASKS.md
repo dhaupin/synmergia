@@ -115,6 +115,131 @@ none of its own air reads as a heightfield in a void.
 Gate: `probe_world_atmosphere` (23 legs: dome, haze maths, one clock, tiers,
 shadow law, wiring) and `probe_world_perf` (budgets + batch law), both in the
 `world` set; `test_terrain_splat_skin` gained the relief legs.
+## 2026-12-03n -- the touch HUD yield: one predicate, no heartbeat
+
+Sixth pass of the UI-consistency lane, same branch.
+
+- **The world map re-asserted its touch-HUD yield from `_process` twice a
+  second, forever.** That was a workaround, not a rule: `UIPanel.close()` and
+  both `MenuManager` disarm sites decided "re-arm the joystick" from
+  `_open_panels` alone, and the world map is an **interaction**, not a menu
+  panel -- so closing any panel under the open map re-armed the joystick
+  underneath it.
+- **`MenuManager.any_ui_open()`** is now the one predicate: a panel on the
+  stack OR a live interaction. The Back button, `UIPanel.close()` and both
+  disarm sites ask it, so the map's single call at open holds and the poll is
+  gone (with `_yield_accum`). One source per concept, again.
+- **Proof it is not vacuous.** `test_menu_back_stack` parks the real autoload
+  and puts a recording node at `/root/InputManager` (every decision resolves
+  it BY PATH): opening an interaction, then closing the last panel, must leave
+  the HUD yielded; popping the interaction and closing a panel must re-arm it.
+  Negative control: reverting `UIPanel.close` to the panel count fails the
+  yield leg by name. `probe_touch_hud_yield` also fails if `world_map.gd`
+  grows a `_process` again, or if a disarm site loses its `any_ui_open()` guard.
+- **Verification:** `--set ui` 56/56 (incl. `test_menu_back_stack`,
+  `probe_touch_hud_yield`), `--set smoke` 9/9, `--set agent` 4/4.
+
+## 2026-12-03m -- the last native popups: a picker is a modal too
+
+Fifth pass of the UI-consistency lane (touch + keyboard), same branch.
+
+- **Thirteen native dialog sites in seven files.** Round 9 fixed the
+  `show title, body, OK` shape (Add Friend) and left every PICKER and MENU
+  behind: deposit an item (bank), equip from the bag, pick a title, choose a
+  colour (character sheet, titles), expand the vault, clear waypoints, invite
+  to guild/party, leave guild, add item / add gold (trade). All of them were
+  mouse-only on desktop and dead on web touch -- the exact failure round 9
+  documented.
+- **`InteractionModal.show_content(host, title, body, body_builder, ...)`** is
+  the door they were missing: the builder gets a `VBoxContainer` and the modal,
+  fills it with rows. Empty `confirm_text` hides OK, `with_cancel=false` hides
+  Cancel, the X always closes. `show_modal` is now a thin wrapper over it.
+- **A row IS the action.** Every two-step picker (list + select + OK) became
+  one row per choice that acts on click. That also deleted a live bug: the bank
+  deposit's `selected_idx` was assigned inside a lambda, and a GDScript lambda
+  captures locals BY VALUE, so the OK handler always read -1 and every deposit
+  answered "No item selected".
+- **The invite prompts had no field at all.** `AcceptDialog.dialog_text` is the
+  LABEL, so "Enter player name:" asked for input nowhere. They use `show_input`
+  now (a real `LineEdit`, accessible name, focus on open).
+- **Focus**: a content dialog focuses its first ROW (the thing the dialog is
+  for), not its OK -- and `_first_focusable` skips the X by name so the door is
+  reachable but not first.
+- **Gate:** `test_interaction_modal` grew a content-door leg set (row is the
+  focus stop, no OK/Cancel drawn, X closes, focus returns) and a source scan
+  that FAILS if `AcceptDialog.new(`/`ConfirmationDialog.new(` reappears
+  anywhere under `ui/`. Negative controls: `_has_content = false` fails 6 legs;
+  a planted `AcceptDialog.new()` fails the scan by filename.
+- **Host contract, unchanged:** the modal joins the panel that opened it, so
+  its scrim covers that panel (the friends-list precedent). A screen-wide scrim
+  would be a `_build` change in one place, not a per-caller one.
+
+## 2026-12-03l -- the Tab decision: focus walks, a tab button switches the page
+
+Fourth pass of the UI-consistency lane (keyboard/switch access), same branch.
+
+- **`CharacterPanel` used Tab to switch pages.** It read as deliberate -- a tab
+  bar is what Tab looks like it should drive -- and it cost the whole panel:
+  focus never left the tab bar, so the equipment slot buttons, the sort row and
+  the title list were mouse-only. A keyboard or switch-access player could open
+  the sheet and not operate it. Tab now delegates to the base ring.
+- **Arrows are deliberately NOT the page switch.** Movement is polled from raw
+  `Input` in `globe_player`, and `KEY_LEFT`/`KEY_RIGHT` are `move_left`/
+  `move_right`: a panel-local arrow binding would switch the page and strafe the
+  character in the same press. Page switching is "activate the tab button"
+  (Enter/Space), which every tab already supports and a mouse already uses.
+- **The ring step was the second stop of a press.** `HudHotkeys` handled Tab in
+  `_unhandled_input`, i.e. AFTER the viewport's own `ui_focus_next`; the engine
+  moved focus and then the panel moved it again. Tab now has a narrow `_input`
+  handler (all other keys stay unhandled so text fields eat them), still
+  consumed in-game so the viewport's walk cannot grab a HUD control mid-play.
+  `test_menu_tab_focus` had already recorded the same law for the menus.
+- **Gate:** `test_character_panel_tab_nav` (ui set, packs regenerated) -- Tab
+  steps without changing the page, Shift+Tab steps back, Enter on a tab button
+  switches the page, the ring walks into the visible body (landing on a real
+  `SlotButton`), and the dispatch phase is read off `hud_hotkeys.gd`. Negative
+  controls: restoring the override fails 3 legs; moving `KEY_TAB` out of
+  `_input` fails 2.
+- **Left mouse-only on purpose:** the inventory grid slots are `PanelContainer`s
+  with `focus_mode` NONE and no click handler -- the inventory tab is
+  display-only today. Focusable slots need a verb (use/equip), which is a
+  use-item feature, not a focus walk.
+
+## 2026-12-03k -- UI polish: one palette, a fade that is a modulate, a ring that moves
+
+Third pass of the UI-consistency lane (consistency + perf + keyboard), on a new
+branch stacked over PR #245.
+
+- **Four palettes, one of them lying.** `TEXT_COLORS` sat beside `COLORS` with
+  the same key names and different values (`info` was `(0.4, 0.7, 1.0)` vs
+  `(0.3, 0.6, 1.0)`), so a tooltip and a toast disagreed about "info".
+  `TOOLTIP_COLORS` and `SKILL_COLORS` were two more homes. All folded into
+  `COLORS`; `RARITY_COLORS` remains, as the `GameTier.COLORS` alias.
+- **Five dead reads in the skill academy.** `SKILL_COLORS.tier_mythic` and its
+  four siblings never existed; a Dictionary property read on a missing key is a
+  runtime error, so every stat row threw on its tier colour. Now
+  `RARITY_COLORS.<rung>`.
+- **Nine tokens authored** (`shadow`, `text_gold`, `caution`, `dim`, `spent`,
+  `surface_raised`, `points_available`, `stat_focal`, `tier_label`), and the
+  focal stat is one colour in both screens instead of gold in one and lavender
+  in the other.
+- **Perf**: the damage-number fade wrote a theme override per number per frame
+  (a map mutation plus a theme-changed notification, so the label re-resolved
+  its theme 60x/s); it is `modulate.a` now, the crit `font_size` is cached on
+  the record, the removal buffer is reused, and the minimap no longer writes a
+  marker position that has not moved.
+- **Keyboard**: `UIPanel._cycle_focus` read `get_node_or_null(".")` -- the panel
+  itself, never a ring member -- so Tab re-grabbed the first focusable child
+  forever; it also ignored the `shift` argument and collected hidden controls.
+  Fixed, and `test_panel_tab_ring` walks the ring both ways, across the wrap,
+  past a hidden stop and from outside the panel.
+- **Gates** in `test_ui_theme`: modulate-state literals, the palette set, and
+  every `UIStyles.<PALETTE>.<key>` read must resolve. New tests
+  `test_damage_numbers_fade` + `test_panel_tab_ring` in the `ui` set; fleet
+  packs regenerated.
+- Local: `--set ui` 55/55, `--set smoke` 9/9, `--set economy` 14/14,
+  `test_ui_theme` 110/110.
+
 ## 2026-12-03j -- UI polish: the panel says what it is
 
 Second pass of the UI-consistency lane (panel layer). PR #245.

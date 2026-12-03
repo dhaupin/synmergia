@@ -357,6 +357,13 @@ func _test_colour_literals() -> void:
 		_token_literal_overrides('add_theme_color_override("font_color", Color(0.55, 0.95, 0.75))\n') == 0)
 	_check("the colour scanner ignores a comment",
 		_token_literal_overrides('# font_color was Color(1, 1, 1) once\n') == 0)
+	_check("the modulate scanner catches an inlined state",
+		_modulate_token_literals('icon.modulate = Color(1, 1, 1, 0.5)\n') == 1)
+	_check("the modulate scanner accepts the token",
+		_modulate_token_literals('icon.modulate = UIStyles.COLORS.dim\n') == 0)
+	_check("the modulate scanner leaves a bespoke tint alone",
+		_modulate_token_literals('marker.modulate = Color(1, 1, 1, 0.65)\n') == 0)
+
 	_check("the black scanner catches the literal",
 		_black_literals('lbl.add_theme_color_override("outline_color", Color(0, 0, 0, 1))\n') == 1)
 	_check("the black scanner accepts Color.BLACK",
@@ -407,6 +414,51 @@ func _test_colour_literals() -> void:
 	_check("no UI writes Color(0, 0, 0) for black", opaque_black.is_empty(), str(opaque_black))
 	_check("no UI writes Color(0, 0, 0, 0) for clear", clear.is_empty(), str(clear))
 
+	var states: Array[String] = []
+	for path in _walk("res://ui", ".gd"):
+		if path.get_file() == "ui_styles.gd":
+			continue
+		var n := _modulate_token_literals(_read(path))
+		if n > 0:
+			states.append("%s (%d)" % [path.get_file(), n])
+	_check("no modulate re-inlines a palette state", states.is_empty(), str(states))
+
+	# One palette. A second colour dict is how `TEXT_COLORS` drifted: its
+	# `info` and `success` were different colours from `COLORS.info` and
+	# `COLORS.success`, so a tooltip and a toast disagreed about "info".
+	var palettes: Array[String] = []
+	var prx := RegEx.new()
+	prx.compile("(?m)^const ([A-Z_]*COLORS) := \\{")
+	for m in prx.search_all(_read("res://ui/components/ui_styles.gd")):
+		palettes.append(m.get_string(1))
+	palettes.sort()
+	_check("the palette set is COLORS plus its contrast variant",
+		palettes == ["COLORS", "HIGH_CONTRAST_COLORS"], str(palettes))
+
+	# A dead palette read: `UIStyles.SKILL_COLORS.tier_mythic` shipped and
+	# `SKILL_COLORS` had no such key, so every skill-academy stat row threw on
+	# the tier colour. The read must name a key that exists.
+	var palettes_by_name := {
+		"COLORS": UIStyles.COLORS,
+		"HIGH_CONTRAST_COLORS": UIStyles.HIGH_CONTRAST_COLORS,
+		"RARITY_COLORS": UIStyles.RARITY_COLORS,
+	}
+	_check("the dead-read scanner catches a missing key",
+		_dead_palette_reads("var c = UIStyles.COLORS.tier_mythic\n", palettes_by_name) == 1)
+	_check("the dead-read scanner ignores a Dictionary method",
+		_dead_palette_reads("if UIStyles.COLORS.has(\"dim\"):\n", palettes_by_name) == 0)
+	_check("the dead-read scanner accepts a real key",
+		_dead_palette_reads("var c = UIStyles.COLORS.text_gold\n", palettes_by_name) == 0)
+	_check("the dead-read scanner ignores an unknown palette name",
+		_dead_palette_reads("var c = UIStyles.SOMETHING_ELSE.x\n", palettes_by_name) == 0)
+	var dead: Array[String] = []
+	for root in ["res://ui", "res://core"]:
+		for path in _walk(root, ".gd"):
+			var n := _dead_palette_reads(_read(path), palettes_by_name)
+			if n > 0:
+				dead.append("%s (%d)" % [path.get_file(), n])
+	_check("no palette read names a key that does not exist", dead.is_empty(), str(dead))
+
 
 ## An `add_theme_color_override("<key>_color", Color(r, g, b[, a]))` whose
 ## value equals a `UIStyles.COLORS` entry. A bespoke hue (a mint, a warning
@@ -425,6 +477,45 @@ func _token_literal_overrides(text: String) -> int:
 			continue
 		var c := Color(parts[0].to_float(), parts[1].to_float(), parts[2].to_float(),
 				parts[3].to_float() if parts.size() > 3 else 1.0)
+		for key in UIStyles.COLORS:
+			if (UIStyles.COLORS[key] as Color).is_equal_approx(c):
+				n += 1
+				break
+	return n
+
+
+## A `UIStyles.<PALETTE>.<key>` read where `<PALETTE>` is one of the known
+## palettes and `<key>` is not in it. A Dictionary property read on a missing
+## key is a runtime error, not a null, so the read has to be checked statically.
+func _dead_palette_reads(text: String, palettes: Dictionary) -> int:
+	var rx := RegEx.new()
+	rx.compile("UIStyles\\.([A-Z][A-Z_]*)\\.([a-z][a-z0-9_]*)")
+	var n := 0
+	# Dictionary methods are not keys (`COLORS.has(...)` is a call).
+	const METHODS := ["has", "get", "keys", "values", "size", "is_empty", "duplicate", "merge"]
+	for m in rx.search_all(text):
+		var palette: String = m.get_string(1)
+		if not palettes.has(palette) or METHODS.has(m.get_string(2)):
+			continue
+		if not (palettes[palette] as Dictionary).has(m.get_string(2)):
+			n += 1
+	return n
+
+
+## A `modulate` set to a literal that equals a palette state (`dim`, `spent`).
+## The value is a state, so it belongs to the palette, not to the call site.
+func _modulate_token_literals(text: String) -> int:
+	var rx := RegEx.new()
+	rx.compile("modulate\"?[^\\n]*Color\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*(?:,\\s*([\\d.]+)\\s*)?\\)")
+	var n := 0
+	for m in rx.search_all(text):
+		var line_start := text.rfind("\n", m.get_start()) + 1
+		if text.substr(line_start, m.get_start() - line_start).strip_edges().begins_with("#"):
+			continue
+		var c := Color(m.get_string(1).to_float(), m.get_string(2).to_float(), m.get_string(3).to_float(),
+				m.get_string(4).to_float() if m.get_string(4) != "" else 1.0)
+		if c.a >= 1.0:
+			continue
 		for key in UIStyles.COLORS:
 			if (UIStyles.COLORS[key] as Color).is_equal_approx(c):
 				n += 1

@@ -544,11 +544,21 @@ func _on_overlay_click(event: InputEvent) -> void:
 ##   6. Timed auto-close -> close() (for notifications/toasts)
 
 ## Called by HudHotkeys for TAB focus cycling when panel is open.
+## TAB walks focus in every panel; a panel must not repurpose it for its own
+## navigation (a tabbed panel switches pages when its tab BUTTON is activated,
+## which Tab reaches like any other stop). Arrows are not available to a panel
+## either: movement is polled from raw Input, so a panel-local arrow binding
+## moves the character too. See labs/prd-ui.md 3u.
 func _on_tab_pressed(shift: bool) -> void:
-	_cycle_focus()
+	_cycle_focus(shift)
 
-## Default focus cycling - find next focusable control in panel
-func _cycle_focus() -> void:
+## Default focus cycling - step to the next focusable control in the panel.
+## The step reads the REAL focus owner: the old version asked the panel for
+## its own "." node, which is the panel itself and never a ring member, so
+## every Tab press re-grabbed the first focusable child (the header X) and the
+## rest of the panel was unreachable by keyboard. The shift flag is the one
+## the caller already resolved, not a live key query.
+func _cycle_focus(shift: bool = false) -> void:
 	if not has_node("Panel"):
 		return
 
@@ -557,22 +567,22 @@ func _cycle_focus() -> void:
 	if focusable.is_empty():
 		return
 
-	var current := panel.get_node_or_null(".")
-	var idx := 0
-	if current != null:
-		for i in range(focusable.size()):
-			if focusable[i] == current or (current is Control and focusable[i] == current):
-				idx = i + (1 if not Input.is_key_pressed(KEY_SHIFT) else -1)
-				idx = posmod(idx, focusable.size())
-				break
-
+	var current: Control = null
+	if is_inside_tree():
+		current = get_viewport().gui_get_focus_owner()
+	var idx := focusable.find(current) if current != null else -1
+	if idx < 0:
+		idx = focusable.size() - 1 if shift else 0
+	else:
+		idx = posmod(idx + (-1 if shift else 1), focusable.size())
 	focusable[idx].grab_focus()
 
-## Collect all focusable children recursively
+## Collect all focusable children recursively. A hidden control is not a stop:
+## grab_focus() on it would leave focus nowhere.
 func _get_focusable_children(node: Node) -> Array[Control]:
 	var result: Array[Control] = []
 	for child in node.get_children():
-		if child is Control and child.focus_mode != Control.FOCUS_NONE:
+		if child is Control and child.focus_mode != Control.FOCUS_NONE and (child as Control).is_visible_in_tree():
 			result.append(child)
 		if child is Container:
 			result.append_array(_get_focusable_children(child))
@@ -621,20 +631,23 @@ func close() -> void:
 	visible = false
 	_on_close()
 	panel_closed.emit()
-	# Re-arm the touch HUD only when NO other panel is still open —
-	# this panel closing does not mean the stack is empty (nested
-	# opens exist). MenuManager keeps the authoritative stack; ask it.
+	# Re-arm the touch HUD only when nothing is still up — this panel
+	# closing does not mean the UI is empty (nested opens exist, and the
+	# world map is an interaction, not a menu panel). MenuManager owns
+	# the one predicate; ask it.
 	var mm_loop := Engine.get_main_loop()
 	var mm: Node = null
 	if mm_loop is SceneTree:
 		var mm_script = load("res://ui/components/menu_manager.gd")
 		if mm_script != null and "instance" in mm_script:
 			mm = mm_script.instance
-	if mm != null and is_instance_valid(mm) and mm.get("_open_panels") != null:
-		var still_open: int = (mm.get("_open_panels") as Array).size()
-		var im2 = mm_loop.root.get_node_or_null("/root/InputManager")
-		if im2 != null and im2.has_method("set_touch_hud_panels_open") and still_open == 0:
-			im2.set_touch_hud_panels_open(false)
+	if mm != null and is_instance_valid(mm) and mm.has_method("any_ui_open"):
+		# A live interaction (the world map) keeps the HUD yielded even with no
+		# panel on the stack: the predicate is MenuManager's, not a count.
+		if not mm.any_ui_open():
+			var im2 = mm_loop.root.get_node_or_null("/root/InputManager")
+			if im2 != null and im2.has_method("set_touch_hud_panels_open"):
+				im2.set_touch_hud_panels_open(false)
 	else:
 		# MenuManager not runtime-resolvable: conservatively re-arm.
 		if mm_loop is SceneTree:

@@ -188,16 +188,11 @@ func _refresh_pending() -> void:
 		_pending_list.add_item("Invite: %s" % pending_data.get("player_name", "?"))
 
 func _on_invite() -> void:
-	var dialog := AcceptDialog.new()
-	dialog.dialog_text = "Enter player name:"
-	dialog.title = "Invite to Party"
-	add_child(dialog)
-	dialog.popup_centered()
+	InteractionModal.show_modal(self, "Invite to Party", "Enter player name:",
+		"Invite", true, _invite_named)
 
-	await dialog.confirmed
-	var target_name: String = dialog.dialog_text.strip_edges()
-	dialog.queue_free()
 
+func _invite_named(target_name: String) -> void:
 	if target_name != "" and _partyservice():
 		var ok: bool = _partyservice().invite_player(_player_id, target_name)
 		show_notification("Invite sent." if ok else "Failed to send invite.")

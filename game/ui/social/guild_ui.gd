@@ -225,29 +225,22 @@ func _refresh_invites() -> void:
 		_pending_list.add_item("Invite: %s" % player_name)
 
 func _on_invite_player() -> void:
-	var dialog := AcceptDialog.new()
-	dialog.dialog_text = "Enter player name:"
-	dialog.title = "Invite to Guild"
-	add_child(dialog)
-	dialog.popup_centered()
+	InteractionModal.show_modal(self, "Invite to Guild", "Enter player name:",
+		"Invite", true, _invite_named)
 
-	await dialog.confirmed
-	var target_name: String = dialog.dialog_text.strip_edges()
-	dialog.queue_free()
 
+func _invite_named(target_name: String) -> void:
 	if target_name != "" and _guild_svc():
 		var ok: bool = _guild_svc().invite_player(_player_id, target_name)
 		show_notification("Invite sent." if ok else "Failed to send invite.")
 
 func _on_leave_guild() -> void:
-	var confirm := ConfirmationDialog.new()
-	confirm.dialog_text = "Are you sure you want to leave the guild?"
-	add_child(confirm)
-	confirm.popup_centered()
+	InteractionModal.show_modal(self, "Leave Guild",
+		"Are you sure you want to leave the guild?", "Leave", false,
+		func(_text: String) -> void: _leave_guild_confirmed())
 
-	await confirm.confirmed
-	confirm.queue_free()
 
+func _leave_guild_confirmed() -> void:
 	if _guild_svc():
 		var ok: bool = _guild_svc().leave_guild(_player_id)
 		if ok:
