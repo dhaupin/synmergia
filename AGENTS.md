@@ -1090,6 +1090,18 @@ Run it after adding or renaming any data ids.
 - `enemy_type`: NORMAL, ELITE, BOSS, WORLD_BOSS
 - `level`, `health`, `attack_power`, `defense`
 
+### Respawn delay is zone data
+
+`ZoneData.respawn_timer` (seconds) is the ONE source for a zone's timed
+respawn delay. `RespawnService._get_zone_config` seeds
+`ZoneRespawnConfig.timed_respawn_seconds` from it the first time a zone is
+asked for; `set_zone_timed_respawn(zone_id, seconds)` is the runtime override.
+Before this the config kept a hardcoded 10 s and the authored field had NO
+reader, so the 12+ zones authoring 5-8 s all silently ran at 10 s. The
+respawn panel must resolve its zone with the SAME resolver the service uses
+(`ZoneManager.get_entity_zone_id`), or it builds a second config and shows a
+delay the service never honours. Pinned by `test_respawn_zone_config`.
+
 ### HouseData (`data/houses/`)
 Plot STRUCTURE tiers a player raises with `/buildhouse [tier]`. Three
 tiers (`house_claim` / `house_cottage` / `house_hall`) matching the canon

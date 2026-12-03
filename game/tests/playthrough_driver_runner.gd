@@ -157,7 +157,7 @@ func run() -> void:
 		var slot: int = inv.find_item("wep_iron_sword")
 		_ok("sword has a bag slot", slot >= 0, "(slot %d)" % slot)
 		if slot >= 0:
-			var str_before: int = int(player.get_stat("strength"))
+			var str_before: int = int(player.get_stat(StatId.STRENGTH))
 			var equipped: bool = inv.equip_item(slot)
 			_ok("sword equipped", equipped)
 			_ok("equipment slot now holds the sword",
@@ -165,19 +165,19 @@ func run() -> void:
 			# The bug this driver caught: _apply_equipment_stats aborted on the
 			# player (parent is not an Entity), so gear moved no attributes.
 			var stats: Dictionary = inv.get_equipment_stats()
-			var str_after: int = int(player.get_stat("strength"))
+			var str_after: int = int(player.get_stat(StatId.STRENGTH))
 			_ok("equipping applied gear stats to the player",
-				stats.is_empty() or str_after != str_before or int(stats.get("strength", 0)) == 0,
+				stats.is_empty() or str_after != str_before or int(stats.get(StatId.STRENGTH, 0)) == 0,
 				"(strength %d -> %d, gear %s)" % [str_before, str_after, str(stats)])
 			# Idempotency: _apply_equipment_stats runs on every equip/unequip and
 			# add_stat has no inverse, so a naive re-add stacks the bonus. A
 			# unequip/re-equip cycle must land back on the same total.
 			inv.unequip_item(int(sword.equip_slot))
-			var str_unequipped: int = int(player.get_stat("strength"))
+			var str_unequipped: int = int(player.get_stat(StatId.STRENGTH))
 			var reslot: int = inv.find_item("wep_iron_sword")
 			if reslot >= 0:
 				inv.equip_item(reslot)
-			var str_reequipped: int = int(player.get_stat("strength"))
+			var str_reequipped: int = int(player.get_stat(StatId.STRENGTH))
 			_ok("unequip removed the gear bonus", str_unequipped == str_before,
 				"(strength %d -> %d, expected %d)" % [str_after, str_unequipped, str_before])
 			_ok("re-equip does not stack the gear bonus", str_reequipped == str_after,
@@ -559,6 +559,14 @@ func _stage_death_respawn(player) -> void:
 	if rs == null:
 		return
 
+	# The service's own self-driven cycle: death -> hold -> respawn. The delay
+	# is the zone's authored respawn_timer (ZoneData), so shorten it BEFORE the
+	# death starts the timer: the cycle is what this stage proves, not the
+	# balance value.
+	var zone_id: String = ZoneManager.get_entity_zone_id(player) if ZoneManager else ""
+	if zone_id != "" and rs.has_method("set_zone_timed_respawn"):
+		rs.set_zone_timed_respawn(zone_id, 0.5)
+
 	# Collapse the (huge) health pool this driver set for the combat stage so a
 	# single hit kills -- the death path under test, not the fight.
 	hc.max_health = 50
@@ -599,12 +607,13 @@ func _stage_death_respawn(player) -> void:
 	_ok("the zone offers at least one respawn mode", modes.size() > 0, "(%s)" % str(modes))
 	await _shot("playthrough_8_death")
 
-	# The service's own self-driven cycle: death -> hold -> respawn. In the
-	# ankh-less starter zone this is the TIMED default (10s) -- wait it out.
-	var waited := 0.0
-	while not completed[0] and waited < 13.0:
-		await _settle(0.5)
-		waited += 0.5
+	# Poll on the WALL clock, not on timer-seconds: create_timer() drifts badly
+	# under a loaded world (5 x 0.5 s measured 6.5 s), so a "9.5 s" budget cost
+	# ~50 s of real time and hid how long the stage actually took.
+	var deadline := Time.get_ticks_msec() + 13000
+	while not completed[0] and Time.get_ticks_msec() < deadline:
+		await _settle(0.2)
+	var waited := 13.0 - maxf(0.0, (deadline - Time.get_ticks_msec()) / 1000.0)
 	_ok("the respawn cycle completed", completed[0], "(waited %.1fs)" % waited)
 	_ok("the player is alive again", not hc.is_dead(), "(hp %d)" % hc.current_health)
 	_ok("respawn restored the body to a real position",

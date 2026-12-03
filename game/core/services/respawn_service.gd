@@ -826,8 +826,22 @@ func _do_respawn_at(player, position: Vector3, mode: RespawnMode) -> void:
 ## Internal: Get zone config
 func _get_zone_config(zone_id: String) -> ZoneRespawnConfig:
 	if not _zone_configs.has(zone_id):
-		_zone_configs[zone_id] = ZoneRespawnConfig.new()
+		var config := ZoneRespawnConfig.new()
+		# ZoneData.respawn_timer is authored per zone. Without this read the
+		# config kept the class default (10 s), so a designer's value did
+		# nothing and the only way to change the delay was a code edit.
+		if zone_id != "" and DataService != null:
+			var zone = DataService.get_zone(zone_id)
+			if zone != null:
+				config.timed_respawn_seconds = zone.respawn_timer
+		_zone_configs[zone_id] = config
 	return _zone_configs[zone_id]
+
+## Set the timed respawn delay for a zone (seconds). The value seeds from
+## ZoneData.respawn_timer; this is the runtime override (a GM tuning a zone,
+## or a driver that must not wait out the authored delay).
+func set_zone_timed_respawn(zone_id: String, seconds: float) -> void:
+	_get_zone_config(zone_id).timed_respawn_seconds = maxf(0.0, seconds)
 
 ## Get zone respawn config (public accessor)
 func get_zone_config(zone_id: String) -> Dictionary:

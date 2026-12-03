@@ -69,6 +69,28 @@ recent sessions stay here. Git history remains the durable record.
   - NOT CHECKED: rendered pixels. Headless has no rasterizer, so the chip's
     contrast over terrain and the caption's placement are receipt-checked in
     geometry only, not looked at.
+## 2026-12-02o -- playthrough_driver: how it is built, and the 50 s it hid
+
+  - **It is 29 lines of SceneTree shim + a 1042-line Node runner** (10 stages,
+    117 assertions) that boots the real globe and drives real input actions
+    and real UI panels. Not stale in its wiring -- it was hiding a cost bug.
+  - **The respawn stage cost 52 s and believed it cost 9.5 s.** It counted
+    `create_timer` seconds, but that is not wall-clock under a loaded world
+    (5 x 0.5 s measured 6.5 s in a bare probe). It now polls on
+    `Time.get_ticks_msec()`.
+  - **The 10 s it waited for was hardcoded** in `ZoneRespawnConfig`, and
+    `ZoneData.respawn_timer` -- authored by 12+ zones at 5-8 s -- had NO
+    reader. `_get_zone_config` now seeds from the zone; `set_zone_timed_respawn`
+    is the override. `test_respawn_zone_config` pins it (mutation: disabling
+    the reader fails both authored-value legs).
+  - **The respawn panel resolved the zone differently from the service**
+    (`player.current_zone` vs `ZoneManager.get_entity_zone_id`), so it built a
+    SECOND config and could show a delay the service never honours.
+  - **playthrough_driver 107 s -> 45 s**, same 114 assertions green.
+  - **Two respawn tests were in NO set** and both are broken -> #232.
+    `test_respawn` + `test_respawn_zone_config` are now in `[world]`.
+  - **`StatId` names the six primaries** (`StatId.STRENGTH`), so a caller no
+    longer spells "strength" by hand.
 
 ## 2026-12-02n -- balance the additive model, pin the plan, cache the engine
 
