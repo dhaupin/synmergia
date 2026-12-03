@@ -18,6 +18,58 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03a -- the heading was a yaw on a globe, the pin was a bare Control
+
+  - **THE HEADING LAW (#210 carried the shape of it).** `hud_integrator` fed the
+    surfaces `atan2(look.x, look.z)` and each one rebuilt `(sin, 0, cos)` from
+    that scalar, then dotted it against a TILTED tangent frame. On a plane those
+    agree; on a globe the rebuilt vector is not the body's facing, so every
+    bearing was wrong by latitude: facing a north-east waypoint at the equator
+    read **90 deg** (true 45), at lat 45 it read **63.4**. The feed now passes the
+    body's look as a VECTOR (`set_player_look` on both surfaces, slerp-damped so
+    idle jitter does not tremble the arrow), and each consumer projects it onto
+    its own `planet_up()` tangent frame. One law, two surfaces, no scalar round
+    trip. `set_player_rotation` is gone -- a scalar yaw cannot come back without
+    failing `test_globe_look_direction_wiring`.
+  - **THE COMPASS WAS READING THE WRONG UP.** Its `_local_up()` normalised the
+    player's WORLD POSITION; under the floating-origin rebase that is a point
+    near the origin, not the surface normal. It now prefers `body.planet_up()`
+    (the minimap's law) and falls back to the radial only when no body is seated.
+  - **THE POLE LAW.** `Spherical.tangent_east_north` round-tripped through
+    lat/lon, and `atan2(z, x)` at the axis turned micrometre jitter into a random
+    longitude -- a body standing on the pole had a tape that spun. The frame is
+    now built straight from the radial (east = +Z rotated by lon, north =
+    east x up) and, within `AXIS_EPSILON` (1e-6 = 2 cm at R = 20 km), pinned to
+    the lon-0 limit (east = +Z, north = -X). No tangent frame is continuous over
+    a sphere, so the property that matters is DETERMINISM: the same body sees the
+    same frame next frame. 10 m off the pole still reads its own meridian.
+  - **THE PIN DREW NOTHING, TWICE OVER.** `_show_waypoint_indicator` built a bare
+    `Control` and gave it a "panel" stylebox (only a `Panel` paints one), and it
+    mapped -180..180 across the strip and placed that offset in a CENTRE-anchored
+    container -- a waypoint dead ahead landed half a strip right of the centre.
+    The pin is a `Panel` with a scrimmed chip, a DRAWN `WaypointIcon` in the
+    waypoint's colour (the ASCII purge emptied `get_icon_string()`), its distance
+    above the chip, and it rides `_tape_offset_px()` -- the SAME window the
+    bearing labels use, so a pin at the edge and a label at the edge agree.
+  - GATES: `test_compass_heading_law` (17 legs: equator N/E/S/W, lat-45 NE,
+    pitch dropped, tape label centring, pole determinism, 10 m-off-pole, no seam
+    walking the meridian to the pole), `test_compass_waypoint_pin` (15 legs:
+    Panel + stylebox, dead-ahead centring, label clearance, drawn icon kind and
+    ink, distance, both edge clamps, one pin, clear) and the pole legs added to
+    `frame/math/test_spherical`. The retired scalar law is a NEGATIVE CONTROL in
+    the heading receipt (it reads 90 on the look that must read 45).
+  - RE-RAN GREEN: `test_compass_always_on`, `test_minimap_waypoints`,
+    `test_minimap_vendor_marker`, `test_globe_look_direction_wiring` (rewritten
+    to pin the VECTOR law), `test_world_hud_a11y`, `test_panel_a11y`,
+    `test_a11y_surface_rows`, `test_input_parity`, `test_ui_theme`,
+    `test_ui_buttons`, `test_map_landmark_wiring`, `test_globe_input_parity`,
+    `test_waypoint_icon`, `test_world_map_chart`,
+    `test_world_map_globe_controls`, `probe_playtest_r12`, `playthrough_driver`
+    (its waypoint -> compass stage still passes: tape up, pin cleared).
+  - NOT CHECKED: rendered pixels. Headless has no rasterizer, so the chip's
+    contrast over terrain and the caption's placement are receipt-checked in
+    geometry only, not looked at.
+
 ## 2026-12-02n -- balance the additive model, pin the plan, cache the engine
 
   - **vant's #227 was right and sharper than my own note.** A group's wall is

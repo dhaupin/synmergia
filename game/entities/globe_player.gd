@@ -1893,8 +1893,8 @@ func _get_camera() -> Camera3D:
 
 ## The body's look direction (the planar controller's law, restored on the
 ## globe): a live target faces it, otherwise the camera pivot's forward. The
-## HUD integrator feeds this to the minimap arrow heading
-## (hud_integrator._process -> Minimap.set_player_rotation); without it the
+## HUD integrator feeds this to the minimap arrow and the compass tape
+## (hud_integrator._process -> Minimap/Compass.set_player_look); without it
 ## arrow froze at spawn heading -- the exact bug the heading feed fixed for
 ## the planar body, which the globe body silently re-opened.
 func get_look_direction() -> Vector3:
