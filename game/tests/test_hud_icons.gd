@@ -1,0 +1,184 @@
+## test_hud_icons - the two HUD strips that used to speak in letters are
+## icons now, and every button still has a name a reader can hear.
+##
+## Two surfaces carried abbreviations because the widget is small:
+##
+##   touch cluster  ATK / JMP / CRH / DSL / MNT / ACT on 64 px circles
+##   minimap strip  P / N / E / Q / * / $ / W / G / A / T on 22x16 chips, + M
+##
+## The four touch abilities keep their digit, because the digit IS the
+## keyboard slot it mirrors; a digit is not an abbreviation.
+##
+## The visual label and the spoken label are separate things, and this gate
+## holds both: every icon must resolve to a real, non-empty texture of the
+## authored size, and every control must keep the name
+## UIStyles.apply_accessibility gave it, so removing a glyph can never quietly
+## remove the name a screen reader was given.
+##
+## The minimap half spawns the real node and reads the buttons it built, not a
+## table: the layer list is local to the builder, so the live tree is the only
+## honest witness that a chip got an icon.
+##
+## Run: cd game && godot --headless --path . --script res://tests/test_hud_icons.gd
+##
+## The texture legs read the IMPORTED image, so a freshly minted or hand-edited
+## PNG needs `godot --headless --path game --import` first -- the same class
+## cache rule that applies to a new class_name. CI always imports from scratch.
+extends SceneTree
+
+const VJ := "res://ui/components/virtual_joystick.gd"
+const MINIMAP := "res://ui/components/minimap.gd"
+const ICON_SIZE := 64
+const VERB_ACTIONS := ["attack", "jump", "crouch", "dodge", "dismount", "interact"]
+const DIGIT_ACTIONS := ["ability_1", "ability_2", "ability_3", "ability_4"]
+const MAP_LAYERS := ["party", "npcs", "enemies", "quests", "pois",
+        "vendors", "waypoints", "gates", "ankhs", "towns"]
+
+var _pass := 0
+var _fail := 0
+
+func _initialize() -> void:
+        await _run()
+        print("hud_icons: %d passed, %d failed" % [_pass, _fail])
+        # A run that asserts nothing proves nothing (the #140 false-gate lesson).
+        if _pass == 0:
+                print("FAIL: no assertions ran (script did not load or every check was skipped)")
+                quit(1)
+                return
+        quit(0 if _fail == 0 else 1)
+
+func _check(cond: bool, what: String) -> void:
+        if cond:
+                _pass += 1
+                print("PASS: %s" % what)
+        else:
+                _fail += 1
+                print("FAIL: %s" % what)
+
+func _run() -> void:
+        _check_touch_cluster()
+        await _check_minimap_strip()
+
+## One icon, held to the same standards wherever it is used: the path resolves,
+## the texture is the authored size, and it carries ink -- an all-transparent
+## PNG renders as an empty button and passes a path-only check.
+func _check_icon(icon_path: String) -> void:
+        _check(ResourceLoader.exists(icon_path), "icon exists: %s" % icon_path)
+        var tex := load(icon_path)
+        _check(tex is Texture2D, "icon loads as a texture: %s" % icon_path)
+        if not (tex is Texture2D):
+                return
+        _check(tex.get_width() == ICON_SIZE and tex.get_height() == ICON_SIZE,
+                        "%s is %dx%d" % [icon_path.get_file(), ICON_SIZE, ICON_SIZE])
+        var ink := _ink(tex)
+        var sampled := (ICON_SIZE / 2) * (ICON_SIZE / 2)
+        _check(ink > 40, "%s has ink (%d of %d sampled pixels)" % [icon_path.get_file(), ink, sampled])
+        _check(ink < int(sampled * 0.9), "%s is a silhouette, not a filled tile (%d)" % [icon_path.get_file(), ink])
+
+## Opaque pixels, sampled on a 2 px grid: a blank texture scores 0.
+func _ink(tex: Texture2D) -> int:
+        var img: Image = tex.get_image()
+        if img == null:
+                return 0
+        var ink := 0
+        for y in range(0, img.get_height(), 2):
+                for x in range(0, img.get_width(), 2):
+                        if img.get_pixel(x, y).a > 0.5:
+                                ink += 1
+        return ink
+
+func _check_touch_cluster() -> void:
+        # load(), not preload(): the component reads autoload identifiers, and the
+        # constants are all this gate needs.
+        var script = load(VJ)
+        _check(script != null, "the touch HUD script loads")
+        if script == null:
+                return
+
+        var consts: Dictionary = script.get_script_constant_map()
+        var buttons: Array = consts.get("DEFAULT_BUTTONS", [])
+        var verbs: Dictionary = consts.get("ACTION_VERBS", {})
+        _check(not buttons.is_empty(), "DEFAULT_BUTTONS is readable (%d entries)" % buttons.size())
+        _check(not verbs.is_empty(), "ACTION_VERBS is readable (%d entries)" % verbs.size())
+
+        var iconed: Array[String] = []
+        var texted: Array[String] = []
+        var abbrev := RegEx.new()
+        abbrev.compile("^[A-Z]{2,4}$")
+
+        for cfg in buttons:
+                var action := str(cfg.get("action", ""))
+                var icon_path := str(cfg.get("icon", ""))
+                var text := str(cfg.get("text", ""))
+
+                # The spoken name is what a reader gets; it must exist whatever the
+                # visible label becomes.
+                _check(verbs.has(action), "the action '%s' has a spoken verb" % action)
+
+                if not icon_path.is_empty():
+                        iconed.append(action)
+                        _check(text == "", "iconed '%s' carries no visible text" % action)
+                        _check_icon(icon_path)
+                else:
+                        texted.append(action)
+                        _check(not text.is_empty(), "text button '%s' has a label" % action)
+                        # The thing this change removed: a letter pair standing in for a word.
+                        _check(abbrev.search(text) == null,
+                                        "'%s' is not a letter abbreviation ('%s')" % [action, text])
+
+        for action in VERB_ACTIONS:
+                _check(iconed.has(action), "the verb '%s' is iconed" % action)
+        for action in DIGIT_ACTIONS:
+                _check(texted.has(action), "the ability '%s' keeps its digit" % action)
+        _check(iconed.size() == VERB_ACTIONS.size(),
+                        "exactly %d verb buttons are iconed (%d)" % [VERB_ACTIONS.size(), iconed.size()])
+
+## The layer strip: ten chips plus the world-map opener, all iconed, all still
+## named. Spawned rather than read from a table, because the layer list lives
+## inside _build_layer_toggles.
+func _check_minimap_strip() -> void:
+        var script = load(MINIMAP)
+        _check(script != null, "minimap.gd loads")
+        if script == null:
+                return
+        var node: Node = script.new()
+        root.add_child(node)
+        await process_frame
+        await process_frame
+
+        var row := node.get_node_or_null("Panel/MapContainer/LayerToggles")
+        _check(row != null, "the layer toggle row exists")
+        if row == null:
+                node.queue_free()
+                return
+
+        var chips: Array = []
+        for child in row.get_children():
+                if child is Button:
+                        chips.append(child)
+        _check(chips.size() == MAP_LAYERS.size() + 1,
+                        "the strip carries %d chips (%d)" % [MAP_LAYERS.size() + 1, chips.size()])
+
+        var seen: Array[String] = []
+        for chip in chips:
+                var btn := chip as Button
+                var chip_name := String(btn.name)
+                var icon := btn.icon
+                _check(icon != null, "%s wears an icon" % chip_name)
+                _check(btn.text == "", "%s carries no visible text ('%s')" % [chip_name, btn.text])
+                var spoken = btn.get("accessibility_name")
+                _check(spoken != null and String(spoken).strip_edges().length() >= 2,
+                                "%s still has a spoken name ('%s')" % [chip_name, String(spoken)])
+                if icon != null:
+                        var ink := _ink(icon)
+                        _check(icon.get_width() == ICON_SIZE and icon.get_height() == ICON_SIZE,
+                                        "%s icon is %dx%d" % [chip_name, ICON_SIZE, ICON_SIZE])
+                        _check(ink > 40, "%s icon has ink (%d)" % [chip_name, ink])
+                if chip_name.begins_with("Toggle_"):
+                        seen.append(chip_name.trim_prefix("Toggle_"))
+
+        for key in MAP_LAYERS:
+                _check(seen.has(key), "the layer '%s' has a chip" % key)
+        _check(seen.size() == MAP_LAYERS.size(),
+                        "every chip is a distinct layer (%d of %d)" % [seen.size(), MAP_LAYERS.size()])
+        node.queue_free()

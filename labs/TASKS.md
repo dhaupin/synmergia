@@ -117,7 +117,45 @@ surface (the door owns the eyes, the page does not call it).
     `wait_for` on the decision. 9 agent tests + smoke green (Godot 4.7.2
     headless, local).
 
-## 2026-12-03c -- the touch cluster said ATK / CRH / MNT; it says a picture now
+## 2026-12-03e -- the minimap strip said P N E Q * $ W G A T; it says a picture too
+
+  - **The same disease, one row down.** Ten layer chips in a 190 px plaque are
+    22x16 boxes: no room for a word, so the layout wrote a letter -- and a
+    letter in that row is a legend for a player who already knows the map.
+    Each chip wears its layer's silhouette from `res://ui/textures/map/` now,
+    plus one for the world-map opener (`M`). The chips keep their layer
+    colour as the icon tint, so the strip still reads as ten meanings rather
+    than ten identical marks.
+  - **`icon_max_width` is a THEME CONSTANT on Button, not a property.** The
+    first cut wrote `btn.icon_max_width = 13`, which errors at runtime and
+    silently skips every line after it (the tint). The gate still passed
+    because the icon was already assigned -- only the `SCRIPT ERROR` count in
+    the log showed it. Now `add_theme_constant_override("icon_max_width", 13)`.
+  - **High contrast re-tints from the chip's meta, not its live colour.**
+    `_tint_toggle_icon` reads `layer_color` off the button, so leaving
+    high-contrast mode restores the layer hue; reading `icon_normal_color`
+    would have made the high-contrast tint sticky. `update_accessibility_settings`
+    now remembers the mode and re-tints the strip, so the setting has a
+    consumer on this surface for the first time.
+  - **One generator, two groups.** `scripts/gen_hud_icons.py` (was
+    `gen_touch_icons.py`) mints `touch` and `map` from the same primitives at
+    4x supersampling, reusing `gen_icons.write_png`. `--check` covers both and
+    CI runs it, so a third strip is a table entry, not a third script.
+  - **`test_hud_icons`** (was `test_touch_hud_icons`; 137 assertions) covers
+    both strips. The minimap half SPAWNS the node and reads the buttons it
+    built -- the layer list is local to `_build_layer_toggles`, so a table
+    read would be a second copy of the truth. It asserts: 11 chips, each with
+    an icon, no visible text, a spoken name still attached, a 64x64 texture
+    with ink, and the ten layer keys all present.
+  - **Both mutation legs proven.** Blanking `towns.png` fails exactly
+    `Toggle_towns icon has ink (0)`; deleting the `_apply_toggle_icon` call
+    fails all ten `wears an icon` legs. (A removed PNG alone does NOT fail --
+    Godot serves the cached import, so a content mutation needs a re-import.)
+  - **Regression**: `--set ui` 51 passed / 0 failed; `test_splash_to_play`,
+    `probe_round2_ui`, `test_world_hud_a11y` pass; 0 script errors from the
+    minimap in a real boot.
+
+## 2026-12-03d -- the touch cluster said ATK / CRH / MNT; it says a picture now
 
   - **A 64 px circle cannot hold a word, so the layout wrote six consonants.**
     `ATK JMP CRH DSL MNT ACT` are only labels to a player who already knows the
@@ -129,12 +167,12 @@ surface (the door owns the eyes, the page does not call it).
     and touch nothing else. `ACTION_VERBS` moved from a local map inside
     `_create_buttons` to a const so the gate can read it -- a map built inside
     the loop could never be checked.
-  - **The art is generated, not hand-drawn.** `scripts/gen_touch_icons.py`
+  - **The art is generated, not hand-drawn.** `scripts/gen_hud_icons.py`
     mints six 64x64 RGBA icons from primitives at 4x supersampling, reusing
     `gen_icons.write_png` (one PNG writer, not two). `--check` fails on drift
     and `godot-ci.yml`'s `plan` job runs it, so a hand-edited PNG is caught the
     way a stale embedded bundle is. Re-mint after any change:
-    `python3 scripts/gen_touch_icons.py`.
+    `python3 scripts/gen_hud_icons.py`.
   - **`test_touch_hud_icons`** (68 assertions, in the `ui` set) holds both
     halves: icon paths resolve to a 64x64 texture with ink, no verb carries
     visible text, no text button is a letter pair, every action has a spoken

@@ -199,12 +199,16 @@ Three surfaces look like tab bars and are deliberately not one:
 The law is "a selection is a row"; a set of independent filters is not a
 selection. If a future surface needs "one of N", it is `create_tab_row`.
 
-## 3p. The touch cluster: a word does not fit, so the label is a picture
+## 3p. The letter labels: two strips, one law -- a word does not fit, so the label is a picture
 
-The mobile HUD's six verb buttons said `ATK` / `JMP` / `CRH` / `DSL` / `MNT` /
-`ACT`. That is the type ladder's problem at the other end: a 64-96 px circle
-cannot hold a word, so the layout answered with an abbreviation, and an
-abbreviation is only a label if you already know the layout. A sighted
+Two HUD surfaces labelled themselves with letters because the widget is small:
+the mobile cluster's six verbs (`ATK` / `JMP` / `CRH` / `DSL` / `MNT` / `ACT` on
+64 px circles) and the minimap's ten layer chips (`P` / `N` / `E` / `Q` / `*` /
+`$` / `W` / `G` / `A` / `T` on 22x16 chips, plus `M` for the world map).
+
+That is the type ladder's problem at the other end: a 64-96 px circle, or a
+22 px chip, cannot hold a word, so the layout answered with an abbreviation --
+and an abbreviation is only a label if you already know the layout. A sighted
 newcomer reads six consonants; a reader reads whatever `accessibility_name`
 says, which is why the two labels had already been separated (#140).
 
@@ -212,25 +216,41 @@ says, which is why the two labels had already been separated (#140).
   not an abbreviation -- it names the keyboard slot it mirrors -- so
   `ability_1..4` still read `1..4`, and the six verbs carry a white silhouette
   from `res://ui/textures/touch/`.
+- **The layer chips are icons too, tinted by their layer.** Ten chips in a
+  190 px plaque means a 22x16 box: no room for a word, and a letter there is
+  only a legend for a player who already knows the map. Each chip wears its
+  layer's silhouette from `res://ui/textures/map/`, tinted with that layer's
+  colour, so the strip still reads as ten meanings and not ten identical
+  marks. `icon_max_width` (13 px) is a **theme constant**, not a property --
+  assigning the property errors and silently skips the tint that follows it.
+- **A high-contrast pass re-tints from the chip's own meta, not its current
+  colour.** `_tint_toggle_icon` reads `layer_color` off the button, so flipping
+  the mode back does not leave the high-contrast hue stuck; reading the live
+  icon colour would make it sticky.
 - **White on transparent, tinted at the button.** One PNG serves the normal and
   the high-contrast palette because the Button paints it with
-  `icon_normal_color` (the same `text_primary` the glyph used). `icon_max_width`
-  is `0.58 * min(w, h)`, so the mark breathes inside the circle at every size
-  the cluster authors.
-- **The art is generated, and the generator is the source.** `scripts/gen_touch_icons.py`
-  draws each icon from primitives (segment, disc, ring, upper arc) at 4x
-  supersampling and writes a 64x64 RGBA PNG through `gen_icons.write_png` -- the
-  one PNG writer this repo has, not a second copy. `--check` re-derives every
+  `icon_normal_color`. On the cluster the cap is `0.58 * min(w, h)`, so the
+  mark breathes inside the circle at every size the cluster authors; on the
+  layer chips it is a flat 13 px.
+- **The art is generated, and the generator is the source.** `scripts/gen_hud_icons.py`
+  mints both groups (`touch`, `map`) from primitives (segment, disc, ring,
+  upper arc, filled triangle, dome, box) at 4x supersampling and writes a 64x64
+  RGBA PNG through `gen_icons.write_png` -- the one PNG writer this repo has,
+  not a second copy. A group is a directory plus a name->shape map, so a third
+  strip is a table entry, not a third script. `--check` re-derives every
   file and fails on drift, and `godot-ci.yml`'s `plan` job runs it, so a
   hand-edited PNG is caught the same way a stale embedded bundle is.
 - **A name is not a label and a label is not a name.** `ACTION_VERBS` is a
-  const now (it was a local map inside the build loop), so
-  `test_touch_hud_icons` can prove every action in `DEFAULT_BUTTONS` still has a
-  spoken verb. Losing the glyph must never lose the name.
-- **`test_touch_hud_icons` holds both halves**: every icon path resolves to a
-  64x64 texture with ink (an all-transparent PNG renders as an empty circle and
-  would pass a path check), no verb button carries visible text, no text button
-  is a letter pair, and all ten actions have a verb. Proven both ways: `CRH`
+  const now (it was a local map inside the build loop), so `test_hud_icons` can
+  prove every action in `DEFAULT_BUTTONS` still has a spoken verb. Losing the
+  glyph must never lose the name.
+- **`test_hud_icons` holds both halves for both strips**: every icon path
+  resolves to a 64x64 texture with ink (an all-transparent PNG renders as an
+  empty button and would pass a path check), no iconed button carries visible
+  text, no text button is a letter pair, and every control keeps the
+  `accessibility_name` it was given. The minimap half spawns the real node and
+  reads the buttons it built -- the layer list is local to the builder, so the
+  live tree is the only honest witness. Proven both ways: `CRH`
   restored as a text label fails `'crouch' is not a letter abbreviation`, and a
   blanked `attack.png` fails `has ink (0 of 1024 sampled pixels)`.
 - **A texture leg reads the IMPORTED image**, so a freshly minted PNG needs
