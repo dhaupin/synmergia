@@ -1723,6 +1723,30 @@ the file existed ONLY in the sandbox when the disk filled, and
   leaves `main == staging`, which is what #238 (`983bad6a`) and #243
   (`caed232f` -> `6e71fac0`) both produced.
 
+### The sandbox OOMs on a big `--all` run (read before blaming the code)
+
+"Sandbox no longer available" mid-round is usually the box dying, not the
+project. The most likely cause here is the test runner's own parallelism:
+
+- A worker is a **full Godot boot**, measured at **~1-1.5 GiB peak**
+  (`MEM_PER_JOB_MB=1536` in `scripts/godot_test_runner.sh`).
+- The cap is `min(2 x cores, MemAvailable / 1536)`. On the default cloud
+  sandbox (**4 cores, 16 GiB**) that is **JOBS=8** -- about 12 GiB of Godot
+  plus the agent server and code-server. `--all` at that width is a coin
+  flip on an OOM kill, and an OOM kill reads to the client as a lost sandbox.
+- So: run `--all` with `JOBS=2` in a sandbox (`JOBS=2 sh
+  scripts/godot_test_runner.sh --all`), and prefer the sets (`--set ui`,
+  `--set smoke`, `--set agent`) for the normal loop. Start a long run in the
+  background with its output redirected to a file and poll the file
+  (`sh scripts/godot_test_runner.sh --set ui > /tmp/ui.log 2>&1 &`) rather
+  than holding one command open for minutes: a blocked foreground command is
+  the other way a round "crashes".
+- The other classic is disk: see the 2026-10-13 incident above, and check
+  `df -h` before any large write.
+
+Nothing here changes the fix discipline: **push early and often** (previous
+section), so a dead sandbox costs a re-clone, not a day.
+
 ### Bound the logs
 
 Probe/test stdout goes to /tmp and is regenerable — but it must
