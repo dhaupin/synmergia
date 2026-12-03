@@ -43,6 +43,14 @@ recent sessions stay here. Git history remains the durable record.
     the full sweep in the same 4-way shape on a real runner and publishes the
     merged table as the `test-timings` artifact. It does NOT commit -- a job
     that pushed to staging would trigger the gate it is tuning.
+  - **The floor is the longest SINGLE test, not the total.** With the CI table
+    the split predicts 198/199/199/198, and the gate measured 3m04/3m09/3m20/
+    **4m29** -- the model divides every parallel test by JOBS, but the longest
+    one cannot be split, so it sets its group's floor at its full duration
+    (playthrough_driver, 117 s). A group's wall is roughly
+    setup(~90 s) + max(serial_sum, longest_test) + parallel_sum/4, which puts
+    the 269-test gate at ~4m40 and no split of 4 fixes it. Going lower needs
+    fewer setup seconds or more groups, and even then 117 s is a hard floor.
   - **Boot batching (the "phase 3" lever) does NOT work as a runner tweak.**
     Probed it: one process CAN instantiate a SceneTree-derived test, let its
     `_init` run (including `quit()`), free it, and continue -- but the child's
