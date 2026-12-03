@@ -120,9 +120,15 @@ func _connect_event_ring() -> void:
 
 func _tap(hub: Node, sig: String) -> void:
 	if hub.has_signal(sig):
-		hub.connect(sig, _on_hub_event.bind(sig))
+		# bind() APPENDS its argument, so binding the name put it after the
+		# signal's own args: a signal with fewer than five args recorded its
+		# name inside `data` and left `event` empty, and a waiter on
+		# {event: <name>} could never match a world event. The lambda pins the
+		# name first, whatever the signal's arity.
+		hub.connect(sig, func(a = null, b = null, c = null, d = null, e = null) -> void:
+			_on_hub_event(sig, a, b, c, d, e))
 
-func _on_hub_event(a = null, b = null, c = null, d = null, e = null, sig: String = "") -> void:
+func _on_hub_event(sig: String, a = null, b = null, c = null, d = null, e = null) -> void:
 	# Variadic: EventHub signals carry 1..5 args; capture the ones we get.
 	var data: Dictionary = {}
 	if a != null:
