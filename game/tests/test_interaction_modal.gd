@@ -12,6 +12,10 @@
 ##   * nothing was announced on open -- a modal is put over whatever the user
 ##     was reading, so it is never navigated to and never read;
 ##   * focus was not taken on open nor given back on close.
+##
+## Round 10 finished the conversion: a dialog that is a PICKER or a menu of
+## actions is a modal too (`show_content`), so no native popup is left under
+## ui/. The gate below fails if one comes back.
 extends SceneTree
 
 var _passed := 0
@@ -24,6 +28,8 @@ func _init() -> void:
 
 func _run() -> void:
 	await _test_modal_law()
+	await _test_content_door()
+	_test_no_native_dialogs()
 	print("test_interaction_modal: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -122,6 +128,101 @@ func _test_modal_law() -> void:
 	_check("cancel frees the modal", not is_instance_valid(modal2))
 
 	host.queue_free()
+
+
+## A picker/menu dialog: the rows are the dialog, so a row -- not an OK -- takes
+## focus, there is no OK to mislead, and the X is still the way out.
+func _test_content_door() -> void:
+	var lib = load("res://ui/components/interaction_modal.gd")
+	var host := Control.new()
+	host.name = "ContentHost"
+	host.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(host)
+
+	var opener := Button.new()
+	opener.name = "PickerOpener"
+	opener.text = "Deposit"
+	host.add_child(opener)
+	await process_frame
+	opener.grab_focus()
+	await process_frame
+
+	var picked := [""]
+	var modal = lib.show_content(host, "Deposit Item", "",
+			func(content: VBoxContainer, m: Control) -> void:
+				for name in ["Sword", "Shield"]:
+					var row := Button.new()
+					row.text = name
+					row.pressed.connect(func() -> void:
+						m.close_modal()
+						picked[0] = name
+					)
+					content.add_child(row),
+			"", false)
+	await process_frame
+	await process_frame
+
+	_check("the content modal is in the tree", modal != null and modal.is_inside_tree())
+	var first := _find_button(modal, "Sword")
+	var second := _find_button(modal, "Shield")
+	_check("the rows are built", first != null and second != null)
+	_check("a row is a focus stop", first != null and first.focus_mode != Control.FOCUS_NONE)
+	_check("focus lands on the first row, not on a button that is not there",
+			first != null and root.gui_get_focus_owner() == first)
+	_check("no OK is drawn when the rows are the action",
+			_find_button(modal, "OK") == null)
+	_check("no Cancel is drawn when the X is the only exit",
+			_find_button(modal, "Cancel") == null)
+	_check("the X is still the door", _find_button(modal, "X") != null)
+
+	if second != null:
+		second.pressed.emit()
+	await process_frame
+	await process_frame
+	_check("a row performs its action", picked[0] == "Shield", picked[0])
+	_check("the row closes the modal", not is_instance_valid(modal))
+	_check("focus goes back to the opener after a content dialog",
+			root.gui_get_focus_owner() == opener)
+
+	# An info dialog: text, a Close that says what it does, no Cancel.
+	var info = lib.show_content(host, "Item Details", "Rarity: Rare",
+			Callable(), "Close", false)
+	await process_frame
+	_check("an info dialog offers Close, not Cancel",
+			_find_button(info, "Close") != null and _find_button(info, "Cancel") == null)
+	info.close_modal()
+	await process_frame
+	host.queue_free()
+
+
+## The gate: no native popup is constructed anywhere under ui/. They are
+## unclosable by touch in the web canvas, which is why the modal exists.
+func _test_no_native_dialogs() -> void:
+	var offenders := []
+	_walk_scripts("res://ui", offenders)
+	_check("no native AcceptDialog/ConfirmationDialog is constructed under ui/",
+			(offenders as Array).is_empty(), ", ".join(offenders))
+
+
+func _walk_scripts(path: String, offenders: Array) -> void:
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while name != "":
+		if name.begins_with("."):
+			name = dir.get_next()
+			continue
+		var full := path.path_join(name)
+		if dir.current_is_dir():
+			_walk_scripts(full, offenders)
+		elif name.ends_with(".gd"):
+			var text := FileAccess.get_file_as_string(full)
+			if text.contains("AcceptDialog.new(") or text.contains("ConfirmationDialog.new("):
+				offenders.append(full.trim_prefix("res://"))
+		name = dir.get_next()
+	dir.list_dir_end()
 
 
 func _find_button(node: Node, text: String) -> Button:

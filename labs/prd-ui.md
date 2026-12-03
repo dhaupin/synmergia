@@ -881,10 +881,38 @@ Touch was fixed there. The keyboard and the reader were not:
 `test_interaction_modal` holds all of it, including that closing gives focus
 back to the exact control that opened the dialog.
 
-Nine files still build native `AcceptDialog`/`ConfirmationDialog` (they are
-`await dialog.confirmed` shaped). They are reachable by mouse on desktop and
-broken on web touch; converting them is a follow-up, and new work must use
-`InteractionModal`.
+### The last native popups: a picker is a modal too
+
+Thirteen `AcceptDialog`/`ConfirmationDialog` sites in seven files survived the
+round-9 fix because they were not `show title, body, OK` -- they were *pickers*
+and *menus* (deposit an item, pick a title, equip from the bag, choose a
+colour). They were reachable by mouse on desktop and dead on web touch.
+
+`InteractionModal.show_content(host, title, body, body_builder, confirm_text,
+with_cancel, show_input, on_confirm)` is the door for them: `body_builder` gets
+a `VBoxContainer` (and the modal) and fills it with the rows the dialog is for.
+An empty `confirm_text` hides OK, `with_cancel = false` hides Cancel, and the X
+always closes -- so a menu with no OK is never a dead end.
+
+| Was | Now |
+|---|---|
+| a list + `selected_idx`/`get_selected_items()` + OK | one row per choice; the row IS the action, and the dialog closes on it |
+| `dialog_text` used as a prompt label (no field at all) | `show_input` -- a real `LineEdit` with an accessible name |
+| `await dialog.confirmed` / `queue_free()` in two handlers | one `on_confirm` callable; `close_modal()` owns the teardown |
+| focus stayed on the page | focus goes to the first row of the content, and back to the opener on close |
+
+The two-step picker was also a live bug: `selected_idx` was assigned *inside* a
+lambda, and a GDScript lambda captures locals **by value**, so the OK handler
+always read `-1` and every vault deposit answered "No item selected". A row per
+action has no index to capture.
+
+`test_interaction_modal` now covers the content door (a row is the focus stop,
+no OK/Cancel is drawn, the X still closes, focus returns) and fails if
+`AcceptDialog.new(`/`ConfirmationDialog.new(` reappears anywhere under `ui/`.
+
+**The law:** a dialog the player must answer is an `InteractionModal`. Native
+`AcceptDialog`/`ConfirmationDialog` are not used in this project at all -- not
+for confirms, not for prompts, not for pickers.
 
 ## 3i. Loading states: three doors, one law
 

@@ -39,7 +39,6 @@ static func _esc(text: String) -> String:
 @onready var create_cancel_btn: Button
 
 # Confirm dialog
-@onready var confirm_dialog: ConfirmationDialog
 
 # State
 var _editing_waypoint_id: String = ""
@@ -116,7 +115,6 @@ func _setup_ui() -> void:
 
 	_setup_edit_panel()
 	_setup_create_panel()
-	_setup_confirm_dialog()
 
 func _setup_edit_panel() -> void:
 	edit_panel = PanelContainer.new()
@@ -211,14 +209,6 @@ func _setup_create_panel() -> void:
 	create_cancel_btn.pressed.connect(_on_cancel_create)
 	create_btn_hbox.add_child(create_cancel_btn)
 	create_vbox.add_child(create_btn_hbox)
-
-func _setup_confirm_dialog() -> void:
-	confirm_dialog = ConfirmationDialog.new()
-	confirm_dialog.name = "ConfirmDialog"
-	confirm_dialog.title = "Confirm"
-	confirm_dialog.dialog_text = "Delete all waypoints?"
-	confirm_dialog.confirmed.connect(_on_confirm_clear)
-	add_child(confirm_dialog)
 
 func _connect_signals() -> void:
 	if WaypointService:
@@ -352,8 +342,9 @@ func _on_delete_pressed(waypoint_id: String) -> void:
 	WaypointService.delete_waypoint(str(PlayerManager.get_local_player_id()), waypoint_id)
 
 func _on_clear_pressed() -> void:
-	confirm_dialog.dialog_text = "Delete all non-locked waypoints?"
-	confirm_dialog.popup_centered()
+	InteractionModal.show_modal(self, "Clear Waypoints",
+		"Delete all non-locked waypoints?", "Delete", false,
+		func(_text: String) -> void: _on_confirm_clear())
 
 func _on_confirm_clear() -> void:
 	if not PlayerManager or not WaypointService:

@@ -115,6 +115,41 @@ none of its own air reads as a heightfield in a void.
 Gate: `probe_world_atmosphere` (23 legs: dome, haze maths, one clock, tiers,
 shadow law, wiring) and `probe_world_perf` (budgets + batch law), both in the
 `world` set; `test_terrain_splat_skin` gained the relief legs.
+## 2026-12-03m -- the last native popups: a picker is a modal too
+
+Fifth pass of the UI-consistency lane (touch + keyboard), same branch.
+
+- **Thirteen native dialog sites in seven files.** Round 9 fixed the
+  `show title, body, OK` shape (Add Friend) and left every PICKER and MENU
+  behind: deposit an item (bank), equip from the bag, pick a title, choose a
+  colour (character sheet, titles), expand the vault, clear waypoints, invite
+  to guild/party, leave guild, add item / add gold (trade). All of them were
+  mouse-only on desktop and dead on web touch -- the exact failure round 9
+  documented.
+- **`InteractionModal.show_content(host, title, body, body_builder, ...)`** is
+  the door they were missing: the builder gets a `VBoxContainer` and the modal,
+  fills it with rows. Empty `confirm_text` hides OK, `with_cancel=false` hides
+  Cancel, the X always closes. `show_modal` is now a thin wrapper over it.
+- **A row IS the action.** Every two-step picker (list + select + OK) became
+  one row per choice that acts on click. That also deleted a live bug: the bank
+  deposit's `selected_idx` was assigned inside a lambda, and a GDScript lambda
+  captures locals BY VALUE, so the OK handler always read -1 and every deposit
+  answered "No item selected".
+- **The invite prompts had no field at all.** `AcceptDialog.dialog_text` is the
+  LABEL, so "Enter player name:" asked for input nowhere. They use `show_input`
+  now (a real `LineEdit`, accessible name, focus on open).
+- **Focus**: a content dialog focuses its first ROW (the thing the dialog is
+  for), not its OK -- and `_first_focusable` skips the X by name so the door is
+  reachable but not first.
+- **Gate:** `test_interaction_modal` grew a content-door leg set (row is the
+  focus stop, no OK/Cancel drawn, X closes, focus returns) and a source scan
+  that FAILS if `AcceptDialog.new(`/`ConfirmationDialog.new(` reappears
+  anywhere under `ui/`. Negative controls: `_has_content = false` fails 6 legs;
+  a planted `AcceptDialog.new()` fails the scan by filename.
+- **Host contract, unchanged:** the modal joins the panel that opened it, so
+  its scrim covers that panel (the friends-list precedent). A screen-wide scrim
+  would be a `_build` change in one place, not a per-caller one.
+
 ## 2026-12-03l -- the Tab decision: focus walks, a tab button switches the page
 
 Fourth pass of the UI-consistency lane (keyboard/switch access), same branch.
