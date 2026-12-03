@@ -1374,6 +1374,22 @@ and `godot-ci.yml` uses it: a PR runs smoke + its area, a push to `staging`
 runs `all`. An unclassified path under `game/` selects `all` on purpose --
 guessing narrow on code nobody filed is how a regression ships untested.
 
+**A test nobody registers is a test nobody runs.** `--lint-sets` is the
+coverage gate (plan-only, no Godot, seconds): every runnable test on disk --
+a SceneTree script, directly or through the playthrough entry seam -- must be
+in a set or pinned in `[untriaged]`, every name a set declares must resolve,
+and a `[untriaged]` entry that a set now names is STALE. The ratchet is the
+point: legacy debt is pinned by name so new debt is refused, and promoting a
+test means deleting its line (the count only goes down). 183 tests were
+outside every set when the gate landed. `godot-ci.yml` runs it in the `plan`
+job, so a PR that adds a test without filing it fails in seconds instead of
+never.
+
+**GODOT_BIN is honoured.** The runner resolves the engine once
+(`GODOT_BIN`, default `godot` on PATH) and exports it to the xargs workers.
+The docs promised this knob for months while the script hard-required `godot`
+on PATH, so a host that followed the docs got "godot not on PATH".
+
 **CI fans out only the full sweep.** The workflow has a `plan` job that
 resolves the selection and emits `--groups 4` (`godot_test_runner.sh
 --groups N` prints a JSON matrix); a `test` matrix job then runs one group
