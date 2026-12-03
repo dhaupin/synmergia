@@ -18,6 +18,46 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03d -- L3: the watcher lane, and the door that could only serve one client
+
+The ladder's third step (labs/prd-agent-lane.md sec 5): a human watches the
+gate and flips it from `web/control.html`. The surface had a stub -- it listed
+agents with queued work and sent `work_id: 0`, which the coordinator always
+refused, and it never saw the local seat's parks (the seat that parks an
+`/act` never joins the roster). It also polled once, on connect.
+
+- **The data is one call.** `AgentCoordinator.status()` now carries `parked`:
+  a bounded (`PARKED_MAX` 50) list of `{ seat, token, verb, handle, summary }`.
+  `seat` is who must sign; `handle` is the act's own target and is now empty
+  for a bare verb (`AgentDriver.act` passes the action id only when it IS a
+  handle), so the summary reads "the local seat wants to trade", not "wants to
+  trade on trade".
+- **The surface flips it.** `web/control.html`'s `renderGate` draws each row
+  with its real token and sends `approve`/`reject` with that token and `by:
+  "operator"`. The gate renders outside the roster (which early-returns when
+  empty), `tick()` polls every 2 s with a re-entry guard, and a failed poll
+  lands in the Events log instead of freezing the page.
+- **The door could serve ONE client.** `_serve_connection` served a single
+  connection to completion under `Connection: keep-alive`, so a browser's
+  pooled socket -- or a `curl` killed mid-request -- held the only slot and
+  wedged every later caller. A live repro: an OPTIONS `curl` I killed left the
+  door answering nothing, `/health` included, until the process restarted.
+  Now: a small connection table (`MAX_CONNECTIONS` 8), one request per
+  connection, a 15 s idle close (`IDLE_CLOSE_MS`), and `x-api-key` allowed in
+  the preflight. A watcher and a brain can knock at the same time.
+- **Receipts.** `test_agent_coordinator` 50/0 (was 48): `status().parked`
+  names seat + verb + summary and empties on decision; the door answers beside
+  an idle socket in under 3 s. `test_agent_driver` 73/0. Live, against
+  `SYN_AGENT=1` on 3789 in a real browser: park `trade` on `/act` -> 409
+  `{token:1}` -> the surface shows "the local seat wants to trade [#1]" with
+  approve/reject -> click approve -> `status().parked` is `[]` -> the re-sent
+  act passes the gate (`unknown verb 'trade'`, the game is at the menu -- the
+  gate is what was under test) -> a second replay parks a fresh token 2.
+
+NOT CHECKED: the surface's pixels and a11y tree in the web export (the page
+was driven headless against a live door, not exported); `see` from the
+surface (the door owns the eyes, the page does not call it).
+
 ## 2026-12-03c -- L2: the gate on the act path (N35)
 
   - **The hole was real and narrow.** The door's `/act` called
