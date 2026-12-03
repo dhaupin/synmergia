@@ -138,7 +138,7 @@ func _setup_panel() -> void:
 	# Derived stats section
 	var derived_header := Label.new()
 	derived_header.text = "Derived Stats"
-	derived_header.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
+	derived_header.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	content.add_child(derived_header)
 
 	var derived := ["max_health", "max_mana", "max_stamina"]
@@ -172,7 +172,7 @@ func _setup_panel() -> void:
 	var legend_lbl := Label.new()
 	legend_lbl.name = "Legend"
 	legend_lbl.text = "[C]Common  [R]Rare  [E]Epic  [L]Legendary  [M]Mythic"
-	legend_lbl.add_theme_color_override("font_color", Color(0.4, 0.4, 0.4))
+	legend_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	legend_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	legend_box.add_child(legend_lbl)
 	content.add_child(legend_box)
@@ -258,7 +258,7 @@ func _build_derived_row(stat_name: String) -> HBoxContainer:
 	var name_lbl := Label.new()
 	name_lbl.name = "Name"
 	name_lbl.text = stat_name.replace("_", " ").capitalize()
-	name_lbl.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
+	name_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	row.add_child(name_lbl)
 
 	var value_lbl := Label.new()

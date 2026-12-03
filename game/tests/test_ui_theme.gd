@@ -27,6 +27,7 @@ func _init() -> void:
 	_test_factories_read_the_tokens()
 	_test_token_lookup_does_not_allocate()
 	_test_spacing_ladder()
+	_test_colour_literals()
 
 	# --- inside the tree ------------------------------------------------
 	var host := Control.new()
@@ -339,6 +340,86 @@ func _test_panel_surface() -> void:
 		if n > 0:
 			offenders.append("%s (%d)" % [path.get_file(), n])
 	_check("no UIPanel subclass builds its own header row", offenders.is_empty(), str(offenders))
+
+## A colour is a token, and a reset is Color.WHITE. Two shapes leak, both
+## found by hand this round: a theme colour override painted with a literal
+## that IS a palette value (a re-inline that drifts the moment the palette is
+## retuned), and a modulate "reset" written as Color(1, 1, 1, 1) instead of
+## Color.WHITE (which would tint every icon if the palette ever tinted text).
+## The scan covers both, with a self-test each so a scanner that stops matching
+## fails instead of reporting a clean tree.
+func _test_colour_literals() -> void:
+	_check("the colour scanner catches an inlined token",
+		_token_literal_overrides('add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))\n') == 1)
+	_check("the colour scanner accepts the token",
+		_token_literal_overrides('add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)\n') == 0)
+	_check("the colour scanner ignores a bespoke hue",
+		_token_literal_overrides('add_theme_color_override("font_color", Color(0.55, 0.95, 0.75))\n') == 0)
+	_check("the colour scanner ignores a comment",
+		_token_literal_overrides('# font_color was Color(1, 1, 1) once\n') == 0)
+	_check("the reset scanner catches a white literal",
+		_white_resets('icon.modulate = Color(1, 1, 1, 1)\n') == 1)
+	_check("the reset scanner accepts Color.WHITE",
+		_white_resets('icon.modulate = Color.WHITE\n') == 0)
+	_check("the reset scanner sees a tween target",
+		_white_resets('tween.tween_property(icon, "modulate", Color(1, 1, 1), 0.3)\n') == 1)
+	_check("the reset scanner leaves a tinted modulate alone",
+		_white_resets('icon.modulate = Color(1, 1, 1, 0.65)\n') == 0)
+
+	var tokens: Array[String] = []
+	var resets: Array[String] = []
+	for path in _walk("res://ui", ".gd"):
+		if path.get_file() == "ui_styles.gd":
+			continue
+		var text := _read(path)
+		var a := _token_literal_overrides(text)
+		var b := _white_resets(text)
+		if a > 0:
+			tokens.append("%s (%d)" % [path.get_file(), a])
+		if b > 0:
+			resets.append("%s (%d)" % [path.get_file(), b])
+	_check("no theme colour override re-inlines a palette token", tokens.is_empty(), str(tokens))
+	_check("no modulate reset is a white literal", resets.is_empty(), str(resets))
+
+
+## An `add_theme_color_override("<key>_color", Color(r, g, b[, a]))` whose
+## value equals a `UIStyles.COLORS` entry. A bespoke hue (a mint, a warning
+## orange) is content, not drift, and does not match.
+func _token_literal_overrides(text: String) -> int:
+	var rx := RegEx.new()
+	rx.compile("add_theme_color_override\\(\"[a-z_]*color\",\\s*Color\\(([^)]*)\\)")
+	var n := 0
+	for m in rx.search_all(text):
+		var line_start := text.rfind("\n", m.get_start()) + 1
+		var line := text.substr(line_start, m.get_start() - line_start)
+		if line.strip_edges().begins_with("#"):
+			continue
+		var parts := m.get_string(1).split(",")
+		if parts.size() < 3:
+			continue
+		var c := Color(parts[0].to_float(), parts[1].to_float(), parts[2].to_float(),
+				parts[3].to_float() if parts.size() > 3 else 1.0)
+		for key in UIStyles.COLORS:
+			if (UIStyles.COLORS[key] as Color).is_equal_approx(c):
+				n += 1
+				break
+	return n
+
+
+## A `modulate` set (or tweened) to an opaque white literal. The reset is
+## `Color.WHITE`; a white literal only LOOKS identical until the palette moves.
+func _white_resets(text: String) -> int:
+	var rx := RegEx.new()
+	rx.compile("modulate\"?[^\\n]*Color\\(\\s*1\\.?0?\\s*,\\s*1\\.?0?\\s*,\\s*1\\.?0?\\s*(?:,\\s*1\\.?0?\\s*)?\\)")
+	var n := 0
+	for m in rx.search_all(text):
+		var line_start := text.rfind("\n", m.get_start()) + 1
+		var line := text.substr(line_start, m.get_start() - line_start)
+		if line.strip_edges().begins_with("#"):
+			continue
+		n += 1
+	return n
+
 
 ## The spacing ladder: the same leak the type gate closed, one axis over. The
 ## token record owns five steps; a layout that needs a gap reads

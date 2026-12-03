@@ -374,7 +374,7 @@ func _update_visible_bar() -> void:
 			var icon: TextureRect = slot.get_node_or_null("VBox/Icon")
 			if icon:
 				icon.texture = IconResolver.get_skill_icon_from_dict(data)
-				icon.modulate = Color(1, 1, 1, 1)
+				icon.modulate = Color.WHITE
 			var cooldown_spiral: TextureProgressBar = slot.get_node_or_null("CooldownSpiral")
 			var cooldown_text: Label = slot.get_node_or_null("CooldownText")
 			if cooldown_spiral:
@@ -571,7 +571,7 @@ func _clear_drag_preview() -> void:
 		_drag_preview = null
 	var source_slot: Control = _get_slot_control(_drag_source_index)
 	if source_slot:
-		source_slot.modulate = Color(1, 1, 1, 1)
+		source_slot.modulate = Color.WHITE
 
 func _get_slot_control(global_index: int) -> Control:
 	var local_index = global_index % SLOTS_PER_BAR
@@ -656,7 +656,7 @@ func update_slot(local_index: int, skill_data: Dictionary) -> void:
 		return
 
 	if icon:
-		icon.modulate = Color(1, 1, 1, 1)
+		icon.modulate = Color.WHITE
 		icon.texture = IconResolver.get_skill_icon_from_dict(skill_data)
 
 	if mana and skill_data.has("mana_cost"):

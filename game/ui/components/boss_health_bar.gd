@@ -360,7 +360,7 @@ func _show_mechanics_warning(message: String, duration: float, color: Color) -> 
 	tween.tween_property(_mechanics_warning, "modulate:a", 0.0, fade_dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_callback(func() -> void:
 		_mechanics_container.visible = false
-		_mechanics_warning.modulate = Color(1, 1, 1, 1)
+		_mechanics_warning.modulate = Color.WHITE
 	)
 
 func add_mechanic(mechanic_name: String, warning_text: String, duration: float = 10.0) -> void:

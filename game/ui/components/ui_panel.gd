@@ -686,7 +686,7 @@ func add_content_to_panel(panel: PanelContainer) -> VBoxContainer:
 func show_notification(message: String, success: bool = true) -> void:
 	var notif := Label.new()
 	notif.text = message
-	notif.add_theme_color_override("font_color", Color(0.3, 0.8, 0.3) if success else Color(1, 0.3, 0.3))
+	notif.add_theme_color_override("font_color", UIStyles.COLORS.success if success else UIStyles.COLORS.error)
 	notif.z_index = 1000
 	notif.global_position = Vector2(100, 100)
 	get_tree().root.add_child(notif)

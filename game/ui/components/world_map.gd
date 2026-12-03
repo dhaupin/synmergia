@@ -945,7 +945,7 @@ func _position_entity_markers() -> void:
 		data["_in_view"] = in_view
 		data["_rim"] = rim
 		marker.position = pixel - marker.custom_minimum_size * 0.5
-		marker.modulate = Color(1, 1, 1, 0.65) if rim else Color(1, 1, 1, 1)
+		marker.modulate = Color(1, 1, 1, 0.65) if rim else Color.WHITE
 		_apply_marker_visibility(marker, int(data.get("type", 0)), in_view)
 
 

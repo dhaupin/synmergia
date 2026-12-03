@@ -368,6 +368,37 @@ asserts one title in the header, the bank mark, and the spoken name;
 `_tokens()` to allocate fails that leg; the four silent panels above each
 failed the a11y leg by name before they were given a title.
 
+## 3s. A colour is a token; a reset is Color.WHITE
+
+`UIStyles.COLORS` has been the palette since the token record landed, and
+call sites still wrote the values: 34 colour literals across 20 files were an
+exact copy of a palette entry. Two shapes, two different bugs.
+
+- **A theme colour override painted with a literal that IS a token** is a
+  re-inline: identical today, silently wrong the moment the palette is
+  retuned. Nineteen sites collapsed onto tokens (`font_hover_color`,
+  the toast type colours, the tooltip default, the damage-number table, the
+  stat legend, the respec button). `notification_toast` is the one that had
+  already drifted: its own four-entry type palette was the toast family, not
+  the game palette, so a toast and the panel behind it could disagree.
+- **A modulate "reset" written as `Color(1, 1, 1, 1)`** is not a text colour:
+  it means "no tint". Using a palette token there would tint every icon the
+  day the palette tinted text, so the honest form is `Color.WHITE`. Twelve
+  sites (action bar, bank, boss bar, buff bar, inventory, party frames, quick
+  access, world map) now say so.
+
+Deliberately left as literals, and the gate is shaped so they stay clean:
+the compass's eight-band waypoint ladder and the damage-number type table are
+*content* -- bespoke hues, not palette values -- and a bespoke hue does not
+match a token. A tinted modulate (`Color(1, 1, 1, 0.65)`) is a tint, not a
+reset.
+
+Gate: `test_ui_theme` section 3s scans `res://ui` for both shapes with a
+self-test per scanner (a token re-inline, a bespoke hue, a comment, a white
+reset, a `Color.WHITE` reset, a tweened reset, a tinted modulate). Proven on
+the real tree: appending `self.modulate = Color(1, 1, 1, 1)` to a shipped
+script fails the leg and names the file.
+
 ## 3m. The spacing ladder: five steps, and a gate on the literal
 
 The type scale had sixteen hand-set sizes; the spacing had the same disease one

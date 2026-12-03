@@ -45,6 +45,14 @@ Second pass of the UI-consistency lane (panel layer). PR #245.
   name), `test_slot_container_open` (one title + mark + spoken name; now in
   `[ui]` and `[economy]`), `test_ui_theme` (token lookups are the same
   record). Sets: `ui` 53/53, `smoke` 9/9.
+- **Colours are tokens; a reset is `Color.WHITE`.** 34 colour literals across
+  20 files were an exact copy of a palette entry. 19 became tokens (toast type
+  colours, tooltip default, damage-number table, stat legend, respec button,
+  hover colour), 12 modulate "resets" became `Color.WHITE` (a text token there
+  would tint every icon if the palette ever tinted text). Compass ladder and
+  the damage-type table stay bespoke hues by design. Gate: `test_ui_theme`
+  section 3s scans both shapes, self-tested, and proven on the real tree.
+  Sets re-run: `ui` 53/53, `smoke` 9/9.
 
 ## 2026-12-03g -- L4: a token that IS a principal
 

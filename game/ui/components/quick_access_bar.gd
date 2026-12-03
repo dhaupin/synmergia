@@ -362,7 +362,7 @@ func _clear_drag_preview() -> void:
 		_drag_preview = null
 	var source_slot: Control = _get_slot_control(_drag_source_index)
 	if source_slot:
-		source_slot.modulate = Color(1, 1, 1, 1)
+		source_slot.modulate = Color.WHITE
 
 
 func _get_slot_control(index: int) -> Control:
@@ -451,7 +451,7 @@ func set_slot_item(index: int, item_data: Dictionary) -> void:
 		"Consumable. Click or press its key to use."
 	)
 	if icon:
-		icon.modulate = Color(1, 1, 1, 1)
+		icon.modulate = Color.WHITE
 		icon.texture = IconResolver.get_item_icon_from_dict(item_data)
 
 	# Inspect: hover or long-press (one attach, both modes). The panel's action
