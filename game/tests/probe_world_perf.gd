@@ -90,6 +90,38 @@ func _run() -> void:
 	_check("P6 the same colour resolves to the same material", m1 == m2 and m1 != null)
 	_check("P6 a different colour gets its own material", m1 != m3)
 
+	# P7: the rock field is ONE batch at any density. Sample chunks for the
+	# heaviest rock population, build that chunk, and prove the field emits no
+	# node per rock -- the defect this round removed (one MeshInstance3D, and one
+	# material, per rock and per scree stone).
+	var best_key: int = spawn_key
+	var best_rocks: int = 0
+	for k in layer._rocks_by_chunk.keys():
+		var n: int = (layer._rocks_by_chunk[k] as Array).size()
+		if n > best_rocks:
+			best_rocks = n
+			best_key = k
+	print("  [info] rock-heaviest sampled chunk %d holds %d rocks" % [best_key, best_rocks])
+	if best_rocks > 0:
+		layer._build_chunk(best_key, PropChunk.chunk_center_dir(best_key, layer.chunk_depth))
+		var rock_chunk = layer._built.get(best_key)
+		var batch = null
+		var loose_rocks: int = 0
+		for ch in rock_chunk.get_children():
+			if ch is MultiMeshInstance3D and String(ch.name) == "Rocks":
+				batch = ch
+			elif ch is MeshInstance3D and String(ch.name).begins_with("Rock"):
+				loose_rocks += 1
+		var painted: int = batch.multimesh.instance_count if batch != null else 0
+		var rocks_n: int = int(batch.get_meta("rock_count", -1)) if batch != null else -1
+		var scree_n: int = int(batch.get_meta("scree_count", -1)) if batch != null else -1
+		print("  [info] that chunk paints %d rocks + %d scree stones in ONE batch (%d instances), %d loose rock nodes" % [
+				rocks_n, scree_n, painted, loose_rocks])
+		_check("P7 the rock field is a single batch (%d instances)" % painted, batch != null and painted >= best_rocks)
+		_check("P7 every rock and collar stone is painted (%d == %d + %d)" % [painted, rocks_n, scree_n],
+				painted == rocks_n + scree_n)
+		_check("P7 no node is emitted per rock (%d loose)" % loose_rocks, loose_rocks == 0)
+
 	if _fails > 0:
 		push_error("[probe_world_perf] FAILURES (%d fails)" % _fails)
 		quit(1)

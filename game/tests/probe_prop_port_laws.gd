@@ -176,14 +176,24 @@ func _test_scree_law() -> void:
                         rock2 = inst
         _check("A7 a grassland rock carries no scree collar", rock2.get("scree", []).size() == 0)
 
-        # Build the alpine chunk: the Scree nodes exist.
+        # Build the alpine chunk: the scree collars are PAINTED. The field is
+        # one MultiMesh now (a rock and its collar stones are the same unit
+        # sphere), so the check is on the batch: it must exist, it must carry
+        # the collar instances, and its count must be exactly rocks + scree --
+        # a batch that silently dropped a collar stone would still "exist".
         layer._build_chunk(_key(), Vector3(0, 1, 0))
         var built = layer._built.get(_key())
-        var scree_nodes: int = 0
+        var rock_batch = null
         for ch in built.get_children():
-                if String(ch.name).begins_with("Scree"):
-                        scree_nodes += 1
-        _check("A8 the built alpine chunk holds Scree nodes", scree_nodes >= 2)
+                if ch is MultiMeshInstance3D and String(ch.name) == "Rocks":
+                        rock_batch = ch
+        var scree_painted: int = int(rock_batch.get_meta("scree_count", -1)) if rock_batch != null else -1
+        var rocks_painted: int = int(rock_batch.get_meta("rock_count", -1)) if rock_batch != null else -1
+        var painted: int = rock_batch.multimesh.instance_count if rock_batch != null else -1
+        _check("A8 the built alpine chunk paints its scree collars (batch, %d stones)" % scree_painted,
+                        scree_painted >= 2)
+        _check("A8 the batch paints every rock AND every collar stone (%d == %d + %d)" % [painted, rocks_painted, scree_painted],
+                        painted == rocks_painted + scree_painted)
 
 
 ## A9/A10: a boulder carries a rim collar; the collar builds real nodes.

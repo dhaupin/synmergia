@@ -80,7 +80,7 @@ func _run() -> void:
 	var provider = pl.provider if pl != null else null
 	var pc: Vector3 = _globe.get("planet_center")
 	var r: float = _globe.get("planet_radius")
-	var holder_prefixes := ["Flower", "Bush", "Mushroom", "Cattail", "Ore", "Mycelium", "Tufts", "Scree", "Rock", "Boulder", "Tree"]
+	var holder_prefixes := ["Flower", "Bush", "Mushroom", "Cattail", "Ore", "Mycelium", "Tufts", "Rocks", "Boulder", "Tree"]
 	var audit := {"checked": 0, "worst_below": -9999.0, "worst_above": -9999.0, "bad": 0}
 	# --- 1) built chunks: fresh-derive kinds + built-node census -------
 	var built: Array = pl._built.keys() if pl != null else []

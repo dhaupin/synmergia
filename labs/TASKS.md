@@ -68,6 +68,32 @@ CI on `7575045c` proves the page has eyes with no door:
 Pins: `test_agent_driver` 39 s PASS (leg 10), `test_agent_web_hooks` PASS,
 `test_npc_anim_roots` 14/14, `probe_blacksmith_scene` PASS, agent+smoke sets
 12/12, ten named door/a11y/model tests 10/10, `test:web-agent` 17/17.
+## 2026-12-03k -- the rock field is one batch
+
+`probe_world_perf` said a built chunk held 68 `MeshInstance3D` and 44
+materials. The rock family was the offender: `_build_rock` emitted one node per
+rock AND one per scree stone of its collar, each with its own material, in both
+the near and the far path.
+
+- **A rock and each collar stone are the same unit sphere at a different
+  transform**, so a chunk now paints the whole field as one `MultiMesh`
+  (`_build_rock_batch`), with the tint the per-rock material used to carry
+  riding the instance colour. The chunk collects rock instances in both paths
+  and builds the batch once, after the tuft/stone batches.
+- **`_build_instance`'s `FAMILY_ROCK` case still works** -- it routes through
+  the batch with a one-element array, so a caller that skipped the chunk-level
+  collection cannot silently drop a rock.
+- **The two probes that counted nodes were updated, not deleted.**
+  `probe_prop_port_laws` A8 used to count `Scree*` nodes; it now asserts the
+  batch exists, carries >= 2 collar stones, and that
+  `instance_count == rock_count + scree_count` (a batch that dropped a collar
+  stone would still "exist"). `diag_detail_kinds` counts `Rocks` instead of
+  `Rock`/`Scree`. `probe_world_perf` P7 samples the rock-heaviest chunk from
+  `_rocks_by_chunk`, builds it, and proves the field is one batch with zero
+  loose rock nodes.
+- Measured on the rock-heaviest sampled chunk (21 rocks): one batch, 0 loose
+  nodes. World set: 89 passed, 0 failed.
+
 ## 2026-12-03j -- the world becomes visible: sky, haze, relief, and the bill
 
 The brief: "the world is primitive, but the math is rich -- make it visible,
