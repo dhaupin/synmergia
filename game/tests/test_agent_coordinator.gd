@@ -105,7 +105,21 @@ func _leg_gate() -> void:
 		if int(it["work_id"]) == wid and String(it["state"]) == "pending_approval":
 			parked = true
 	_assert(parked, "queue shows the item pending_approval")
+	# The decision surface reads ONE call: status().parked names the seat, the
+	# token and the human-readable line (the door invents no node).
+	var row: Dictionary = {}
+	for p in _coord.status().get("parked", []):
+		if int((p as Dictionary).get("token", 0)) == wid:
+			row = p
+	_assert(String(row.get("seat", "")) == "alpha", "status().parked names the seat that must sign")
+	_assert(String(row.get("verb", "")) == "spend", "status().parked names the verb")
+	_assert(String(row.get("summary", "")) != "", "status().parked carries the summary for the surface")
 	_assert(bool(_coord.approve("alpha", wid).get("ok", false)), "approve moves it to queued")
+	var still: bool = false
+	for p in _coord.status().get("parked", []):
+		if int((p as Dictionary).get("token", 0)) == wid:
+			still = true
+	_assert(not still, "a decided item leaves the surface's list")
 	var s2: Dictionary = _coord.step()
 	_assert(bool(s2.get("ok", false)), "step runs the approved item")
 	# A requires_approval flag gates a normally-open verb.
@@ -226,6 +240,18 @@ func _leg_door_coord() -> void:
 	_assert(not bool(call.get("ok", true)), "POST /call is GONE (MCP projection lives in gamestruct)")
 	var tools := await _http_get(port, "/tools")
 	_assert(not bool(tools.get("ok", true)), "GET /tools is GONE (tool catalog lives in gamestruct)")
+	# A watcher surface and a brain share the door: a socket that connects
+	# and says nothing must not hold the serving slot.
+	var idle := StreamPeerTCP.new()
+	idle.connect_to_host("127.0.0.1", port)
+	await process_frame
+	await process_frame
+	var t0: int = Time.get_ticks_msec()
+	var health := await _http_get(port, "/health")
+	var dt: int = Time.get_ticks_msec() - t0
+	idle.disconnect_from_host()
+	_assert(bool(health.get("ok", false)), "the door answers beside an idle socket")
+	_assert(dt < 3000, "an idle socket does not hold the serving slot (%d ms)" % dt)
 	_door.stop()
 
 

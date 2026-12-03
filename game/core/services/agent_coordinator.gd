@@ -50,6 +50,8 @@ static func is_gated_verb(verb: String) -> bool:
 ## The reason a parked approval dies when nobody can sign it any more. The
 ## seat's presence clock is the only lifetime; there is no separate timer.
 const APPROVAL_EXPIRED := "approval expired: the human left"
+## A decision surface renders a list, so the list is bounded.
+const PARKED_MAX := 50
 
 var _agents: Dictionary = {}     # handle -> record
 var _work: Dictionary = {}       # handle -> Array of work items (queue)
@@ -313,6 +315,21 @@ func parked_of(handle: String) -> Array:
 			out.append(_approval_block(it))
 	return out
 
+## Every parked approval across the seats, each row naming the SEAT that must
+## sign it (`seat`) beside the act's own target (`handle`). Bounded: a surface
+## renders a list, not a ledger.
+func all_parked() -> Array:
+	var out: Array = []
+	for key in _work:
+		for it in _work[key]:
+			if String(it["state"]) == "pending_approval":
+				var row: Dictionary = _approval_block(it)
+				row["seat"] = String(key)
+				out.append(row)
+				if out.size() >= PARKED_MAX:
+					return out
+	return out
+
 # -- The turn scheduler -----------------------------------------------------
 
 ## Run ONE turn: the next agent (round-robin) with a queued item acts once.
@@ -362,6 +379,7 @@ func status() -> Dictionary:
 		"enabled": d != null and d.is_enabled(),
 		"agents": list_agents(),
 		"turn_cursor": _turn_cursor,
+		"parked": all_parked(),
 	}
 	return out
 

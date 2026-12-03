@@ -165,8 +165,22 @@ jobs:
             echo "::error::CLOUDFLARE_API_TOKEN is not set. web/game.pck is no longer tracked, so R2 is the only delivery path; refusing to publish a hash nothing can serve."
             exit 1
           fi
-          npx --yes wrangler r2 object put synmergia-client/game.wasm --file web/game.wasm --remote --content-type application/wasm
+          # The PACK first: it is the only artifact this job builds, and it is
+          # the delivery path for content.
           npx --yes wrangler r2 object put synmergia-client/game.pck --file web/game.pck --remote --content-type application/octet-stream
+          # The WASM is optional here, and unconditionally uploading it was a
+          # silent outage: the full wasm export never runs on push (PRD 3.3),
+          # so web/game.wasm does not exist in a push tree -- and under
+          # `bash -e` the missing file aborted this step BEFORE the pack was
+          # sent, so every push to main published nothing while the job's only
+          # symptom was "The file web/game.wasm does not exist". Upload it only
+          # when this tree actually holds one (a dispatch run that also
+          # exported); the engine binary changes with engine work, not content.
+          if [ -f web/game.wasm ]; then
+            npx --yes wrangler r2 object put synmergia-client/game.wasm --file web/game.wasm --remote --content-type application/wasm
+          else
+            echo "web/game.wasm absent (push path does not export the wasm) -- publishing the pack only"
+          fi
 
       # Publish the pointer. game.pck itself is NOT committed: the commit-back
       # used to add ~9 MB of history on every content push. Only the 65-byte

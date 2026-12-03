@@ -223,7 +223,7 @@ Each step names its receipt. No step starts before the one above it is green.
 | L0 | The wire, today: `labs/playtest.mjs` and vant's `pursueOne` against one live door | gamestruct + vant | both pass against `SYN_AGENT=1` on 3789 |
 | L1 | vant's world surface: a `world_*` tool family in `bin/mcp.js` and `vant play --door` (the loop of sec 4) | vant | an MCP client lists the tools; a five-minute run writes a session log |
 | L2 | The gate on the act path (sec 5) + the approval events (N35) | synmergia | `test_agent_driver`: a gated `trade` on `/act` answers 409 + token; `approve` runs it; the ring carries `approval_parked` then `approval` |
-| L3 | The watcher lane: the control surface renders parked work and the decision flips it | synmergia | a human approves in `web/control.html`; the agent's next turn performs it |
+| L3 | The watcher lane: the control surface renders parked work and the decision flips it | synmergia | SHIPPED: `status().parked` -> `web/control.html` renders each row with its token; `approve` empties the list and the re-sent act passes the gate |
 | L4 | Remote posture: relay in front, per-principal tokens, reconnect | vant `web/relay` + synmergia env surface | A5's receipt |
 | L5 | Multi-agent: `principal` on the wire (already shipped both ends), roster + multi-brain | both | two brains, two bodies, one world; the turn law holds |
 
@@ -239,6 +239,23 @@ private timer. Receipts: `test_agent_driver` (409 + token + ring order on
 `/act`, the re-sent act runs, a spent token does not) and
 `test_agent_coordinator` (approve / reject / self-approval / expiry /
 `wait_for`).
+
+**L3 shipped (2026-12-03).** The surface had a stub: it listed agents with
+queued work and sent `work_id: 0`, which the coordinator always refused, and
+it never saw the local seat's parks at all. Now `AgentCoordinator.status()`
+carries `parked` -- a bounded list of `{ seat, token, verb, handle, summary }`
+-- so one poll renders the whole gate; `web/control.html` draws each row with
+its real token and flips it with `approve`/`reject`, polling every two
+seconds so a brain's park appears without a click. Two door defects had to go
+first: it served ONE connection to completion (a browser's keep-alive socket
+or a killed curl held the only slot and wedged the door -- a live `curl`
+reproduced it), so the accept loop is now a small connection table with one
+request per connection and a 15 s idle close. Receipts:
+`test_agent_coordinator` (`status().parked` names seat + verb + summary and
+empties on decision; the door answers beside an idle socket) and a live run:
+park `trade` on `/act` -> 409 token 1 -> the surface shows "the local seat
+wants to trade [#1]" -> click approve -> `parked: []` -> the re-sent act
+passes the gate -> a second replay parks a fresh token.
 
 L1 is blocked on a small, real defect: gamestruct 1.6.0 folds the WHOLE
 snapshot through `doorNodes` (the fix that let a remote brain see health,

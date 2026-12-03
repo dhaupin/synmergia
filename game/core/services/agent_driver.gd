@@ -465,12 +465,14 @@ func act(action_id: String, args: Dictionary = {}) -> Dictionary:
 	# N35: the gate is on the ACT, whatever path it took (the HTTP door, the
 	# in-page hook, the coordinator). A gated verb parks until a human signs it;
 	# the token from that refusal is the only thing that lets it run.
-	var act_verb: String = String(args.get("verb", "")) if (action_id.begins_with("ui:") or action_id.begins_with("world:")) else action_id
-	var gate: Dictionary = _gate(act_verb, action_id, args, principal)
+	var is_handle: bool = action_id.begins_with("ui:") or action_id.begins_with("world:")
+	var act_verb: String = String(args.get("verb", "")) if is_handle else action_id
+	# A bare verb has no target; the park names only what it wants to do.
+	var gate: Dictionary = _gate(act_verb, action_id if is_handle else "", args, principal)
 	if not bool(gate.get("ok", true)):
 		return gate
 	var out: Dictionary
-	if action_id.begins_with("ui:") or action_id.begins_with("world:"):
+	if is_handle:
 		out = _act_handle(action_id, String(args.get("verb", "")), args.get("value", null), body)
 	else:
 		out = _act_verb(action_id, args, principal)
