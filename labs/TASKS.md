@@ -58,6 +58,23 @@ NOT CHECKED: the surface's pixels and a11y tree in the web export (the page
 was driven headless against a live door, not exported); `see` from the
 surface (the door owns the eyes, the page does not call it).
 
+## 2026-12-03d -- promote: main is at staging again (15 PRs)
+
+  - `main` `97a9a493` -> **`983bad6a`** (PR #238): 27 commits / 15 PRs -- the CI
+    fan-out and timing table (#221, #222, #223, #225, #229), the agent lane PRD
+    (#219), the gate-floor doc (#226), the compass heading law (#231), the
+    zone's authored respawn delay (#233), the UI gap scanner (#234), the N35
+    act-path gate (#235), the four playthrough slices (#236), and the touch HUD
+    icons (#237).
+  - `staging-ff-sync` did its job: staging fast-forwarded onto the merge
+    commit, so **main == staging == `983bad6a`**.
+  - **A false alarm worth recording.** A bare `git fetch origin` left
+    `origin/main` stale at #220, which reads exactly like a main force-pushed
+    backwards -- I wrote that into #238's body before the API's `base.sha`
+    contradicted it. Corrected in a comment on #238 and pinned in `AGENTS.md`:
+    fetch with `--prune` (or an explicit refspec) before comparing branches.
+    Nothing needed repairing; the promote was an ordinary one.
+
 ## 2026-12-03c -- L2: the gate on the act path (N35)
 
   - **The hole was real and narrow.** The door's `/act` called
