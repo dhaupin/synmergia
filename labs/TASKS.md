@@ -30,6 +30,11 @@ recent sessions stay here. Git history remains the durable record.
   - **`actions/cache` on `game/.godot`**, keyed on `hashFiles('game/**')`:
     the warm import is ~60-76 s and identical in every matrix job. Any
     .gd/.tres/.tscn change busts the key; restore-keys keeps a near-miss.
+  - **SERIAL_SET members weigh 4x in the split.** They run ALONE inside a
+    job, so their cost is additive where everything else divides by JOBS.
+    Weighting them like parallel tests left the group holding them as the
+    tail (measured 2m44 vs 4m25 across groups). With the 4x factor the wall
+    model (load/4) predicts 208/207/207/207, +0.3%.
   - **Boot batching (the "phase 3" lever) does NOT work as a runner tweak.**
     Probed it: one process CAN instantiate a SceneTree-derived test, let its
     `_init` run (including `quit()`), free it, and continue -- but the child's
