@@ -79,6 +79,7 @@ questions live.
 | [`prd-shard-mesh.md`](./prd-shard-mesh.md) | ACTIVE | Multi-container deployment |
 | [`prd-agent-play.md`](./prd-agent-play.md) | ACTIVE | Agent control layer |
 | [`prd-agent-law.md`](./prd-agent-law.md) | ACTIVE | Behavioral integrity for all accounts |
+| [`prd-agent-lane.md`](./prd-agent-lane.md) | DESIGN | vant <> gamestruct <> synmergia: the loop, the clock, the gate, the eyes |
 | [`prd-accessibility.md`](./prd-accessibility.md) | ACTIVE | Accessibility and agent-action layer |
 | [`prd-perf-bridges.md`](./prd-perf-bridges.md) | ACTIVE | Julia / Redis bridge facets and their ledgers |
 | [`prd-3d-pipeline.md`](./prd-3d-pipeline.md) | ACTIVE | Blender to Godot asset pipeline |

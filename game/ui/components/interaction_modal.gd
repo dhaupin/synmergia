@@ -84,12 +84,12 @@ func _build(title_text: String, body_text: String, confirm_text: String, show_in
 	var box := PanelContainer.new()
 	box.custom_minimum_size = Vector2(520, 0)
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 24)
+	margin.add_theme_constant_override("margin_left", UIStyles.space("xl"))
 	margin.add_theme_constant_override("margin_top", UIStyles.space("lg"))
-	margin.add_theme_constant_override("margin_right", 24)
+	margin.add_theme_constant_override("margin_right", UIStyles.space("xl"))
 	margin.add_theme_constant_override("margin_bottom", UIStyles.space("xl"))
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 16)
+	v.add_theme_constant_override("separation", UIStyles.space("lg"))
 
 	var header := HBoxContainer.new()
 	var title := Label.new()
@@ -131,7 +131,7 @@ func _build(title_text: String, body_text: String, confirm_text: String, show_in
 
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_END
-	buttons.add_theme_constant_override("separation", 16)
+	buttons.add_theme_constant_override("separation", UIStyles.space("lg"))
 	var cancel := Button.new()
 	cancel.text = "Cancel"
 	cancel.custom_minimum_size = Vector2(140, 54)

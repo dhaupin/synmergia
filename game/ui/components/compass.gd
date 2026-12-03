@@ -4,6 +4,7 @@ extends Control
 
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 const Spherical = preload("res://core/frame/math/spherical.gd")
+const WaypointIcon = preload("res://ui/components/waypoint_icon.gd")
 # NOTE: WaypointService is an autoload; reference it directly.
 
 
@@ -16,6 +17,9 @@ const WAYPOINT_MIN_DISTANCE: float = 20.0  # Min distance to show (don't show ri
 # Heading tape window: bearings further than this from dead-ahead are hidden.
 const TAPE_HALF_WINDOW_DEG: float = 64.0
 const TAPE_EDGE_MARGIN: float = 40.0
+## The waypoint pin: a chip the height of the tape labels, sitting on the
+## strip's top edge so it never covers the bearing letters.
+const PIN_SIZE: Vector2 = Vector2(20.0, 20.0)
 
 # Waypoint indicator colors (matching minimap)
 const WAYPOINT_COLORS: Array[Color] = [
@@ -31,7 +35,11 @@ const WAYPOINT_COLORS: Array[Color] = [
 
 # State
 var _indicators: Array[Control] = []
-var _player_rotation: float = 0.0
+## The body's facing, as a WORLD-SPACE unit vector (get_look_direction).
+## The tape used to be fed a scalar `atan2(look.x, look.z)` and rebuilt a
+## plane-only `(sin, 0, cos)` from it -- on a globe that rebuilt vector is not
+## the body's facing, so every bearing was off by up to 90 deg by latitude.
+var _player_look: Vector3 = Vector3(0.0, 0.0, 1.0)
 var _player_position: Vector3 = Vector3.ZERO
 var _is_visible: bool = false
 ## Bearing of each direction label on the tape (N, NE, E, ... in 45 deg steps).
@@ -145,8 +153,7 @@ func _update_compass() -> void:
 	var basis: Array[Vector3] = Spherical.tangent_east_north(_local_up())
 	var east: Vector3 = basis[0]
 	var north: Vector3 = basis[1]
-	var look := Vector3(sin(_player_rotation), 0.0, cos(_player_rotation))
-	var forward_bearing: float = atan2(look.dot(east), look.dot(north))
+	var forward_bearing: float = _facing_bearing()
 	var waypoint_bearing: float = atan2(to_waypoint.dot(east), to_waypoint.dot(north))
 
 	# Angle between the player's facing and the waypoint, signed.
@@ -155,56 +162,68 @@ func _update_compass() -> void:
 	# Show indicator at angle position
 	_show_waypoint_indicator(angle, distance, active_wp)
 
+## The waypoint pin. TWO defects used to hide it completely:
+##  1. a bare `Control` cannot paint a "panel" stylebox (only a Panel can),
+##     so the pin itself drew no ink; and
+##  2. it was placed by mapping -180..180 across the whole strip and then
+##     positioning that offset inside a container anchored to the CENTRE,
+##     so a waypoint dead ahead landed half a screen to the right.
+## The pin now rides the SAME window as the bearing labels (one law, one
+## number: TAPE_HALF_WINDOW_DEG), and its icon is DRAWN -- the ASCII purge
+## emptied get_icon_string(), so a font glyph was a blank space.
 func _show_waypoint_indicator(angle: float, distance: float, wp_data: Dictionary) -> void:
-	# Remove old indicators
 	_clear_waypoint_indicators()
+	if waypoint_container == null:
+		return
 
-	# Calculate X position based on angle
-	# Map angle from -180..180 to 0..size.x
-	var screen_width := size.x
-	var normalized_x: float = (angle + 180) / 360.0
-	var x_pos: float = normalized_x * screen_width
-
-	# Clamp to visible area
-	x_pos = clamp(x_pos, 20, screen_width - 20)
-
-	# Get color
-	var color_idx: int = wp_data.get("color", 4)
+	var color_idx: int = int(wp_data.get("color", 4))
 	if color_idx < 0 or color_idx >= WAYPOINT_COLORS.size():
 		color_idx = 4
-	var color := WAYPOINT_COLORS[color_idx]
+	var color: Color = WAYPOINT_COLORS[color_idx]
 
-	# Create indicator
-	var indicator := Control.new()
-	indicator.name = "WaypointIndicator"
-	indicator.position = Vector2(x_pos, size.y / 2 - 30)
+	var pin := Panel.new()
+	pin.name = "WaypointIndicator"
+	pin.add_theme_stylebox_override("panel",
+		UIStyles.create_solid_style(UIStyles.scrim(0.5), "sm"))
+	pin.custom_minimum_size = PIN_SIZE
+	pin.size = PIN_SIZE
+	pin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The container is CENTRE-anchored, so x is a signed offset from the
+	# middle of the strip; y puts the chip on the labels' top edge, clear of
+	# the bearing letters.
+	pin.position = Vector2(_tape_offset_px(angle) - PIN_SIZE.x * 0.5, -PIN_SIZE.y)
+	waypoint_container.add_child(pin)
 
-	# A pin: round shoulders, square foot, so it reads as pointing at the horizon.
-	var style := UIStyles.create_solid_style(color, "lg")
-	style.corner_radius_bottom_left = 0
-	style.corner_radius_bottom_right = 0
-	indicator.add_theme_stylebox_override("panel", style)
-	indicator.custom_minimum_size = Vector2(16, 16)
+	var icon := WaypointIcon.new()
+	icon.name = "Icon"
+	icon.set_kind(int(wp_data.get("icon", 0)), color)
+	icon.position = (PIN_SIZE - Vector2(WaypointIcon.ICON_SIZE, WaypointIcon.ICON_SIZE)) * 0.5
+	pin.add_child(icon)
 
-	# Add distance label
+	# The distance rides above the chip, centred on it, so a pin at either
+	# window edge keeps its caption inside the strip.
 	var dist_label := Label.new()
+	dist_label.name = "Distance"
 	dist_label.text = _format_distance(distance)
 	dist_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dist_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
-	dist_label.position = Vector2(-10, -20)
-	indicator.add_child(dist_label)
+	dist_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	dist_label.size = Vector2(56.0, 14.0)
+	dist_label.position = Vector2(PIN_SIZE.x * 0.5 - 28.0, -14.0)
+	pin.add_child(dist_label)
 
-	# Add icon
-	var icon := Label.new()
-	var icon_str := WaypointService.get_icon_string(wp_data.get("icon", 0)) if WaypointService else ""
-	icon.text = icon_str
-	icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	icon.position = Vector2(-2, 18)
-	indicator.add_child(icon)
-
-	waypoint_container.add_child(indicator)
+## Where a bearing sits on the tape, in pixels from the strip's centre.
+## The labels and the waypoint pin both come through here, so "ahead", the
+## window, and the clamp at either edge can never disagree.
+func _tape_offset_px(angle_deg: float) -> float:
+	var half_w: float = size.x * 0.5
+	var usable: float = maxf(half_w - TAPE_EDGE_MARGIN, 1.0)
+	var rel: float = clampf(angle_deg, -TAPE_HALF_WINDOW_DEG, TAPE_HALF_WINDOW_DEG)
+	return (rel / TAPE_HALF_WINDOW_DEG) * usable
 
 func _clear_waypoint_indicators() -> void:
+	if waypoint_container == null:
+		return
 	for child in waypoint_container.get_children():
 		child.queue_free()
 
@@ -231,24 +250,34 @@ func toggle_compass() -> void:
 func set_player_position(position: Vector3) -> void:
 	_player_position = position
 
-func set_player_rotation(rotation: float) -> void:
-	_player_rotation = rotation
-	# The tape is placed by bearing in _update_tape(); rotating the whole
-	# label row here (the old behaviour) spun the letters on the spot.
+## Feed the body's facing as a WORLD-SPACE vector (get_look_direction).
+## Pitch is allowed and dropped by projection: a player looking at their own
+## feet still faces the way the camera faces. The tape is placed by bearing
+## in _update_tape(); nothing here rotates a label row.
+func set_player_look(look: Vector3) -> void:
+	if look.length_squared() > 0.000001:
+		_player_look = look.normalized()
 
 ## The player's facing as a bearing in the local east/north frame
 ## (0 = north, positive = east). THE SAME law the minimap arrow uses, so
 ## the top tape and the disk arrow can never disagree.
 func _facing_bearing() -> float:
-	var basis: Array[Vector3] = Spherical.tangent_east_north(_local_up())
-	var look := Vector3(sin(_player_rotation), 0.0, cos(_player_rotation))
-	if absf(look.x) + absf(look.z) < 0.000001:
+	var up: Vector3 = _local_up()
+	var flat: Vector3 = _player_look - up * _player_look.dot(up)
+	if flat.length_squared() < 0.000001:
 		return 0.0
-	return atan2(look.dot(basis[0]), look.dot(basis[1]))
+	var basis: Array[Vector3] = Spherical.tangent_east_north(up)
+	return atan2(flat.dot(basis[0]), flat.dot(basis[1]))
 
-## The surface up under the player: the radial of their own position. (The
-## minimap prefers body.planet_up(); on a sphere both are the same radial.)
+## The surface up under the player: the body's own planet_up() radial (the
+## minimap's law), because under the floating-origin rebase the player's
+## WORLD POSITION is near the origin and its radial is meaningless.
 func _local_up() -> Vector3:
+	var body: Node = PlayerManager.local_player if PlayerManager != null else null
+	if body != null and is_instance_valid(body) and body.has_method("planet_up"):
+		var body_up: Vector3 = body.call("planet_up")
+		if body_up.length_squared() > 0.000001:
+			return body_up.normalized()
 	if _player_position.length_squared() > 0.000001:
 		return _player_position.normalized()
 	return Vector3.UP
@@ -261,7 +290,6 @@ func _update_tape() -> void:
 	var half_w: float = direction_labels.size.x * 0.5
 	if half_w <= 1.0:
 		return
-	var usable: float = maxf(half_w - TAPE_EDGE_MARGIN, 1.0)
 	var facing_deg: float = rad_to_deg(_facing_bearing())
 	var kids := direction_labels.get_children()
 	for i in range(mini(kids.size(), _direction_bearings.size())):
@@ -272,7 +300,7 @@ func _update_tape() -> void:
 			continue
 		label.visible = true
 		var w: float = label.get_combined_minimum_size().x
-		label.position = Vector2(half_w + (rel / TAPE_HALF_WINDOW_DEG) * usable - w * 0.5, 0.0)
+		label.position = Vector2(half_w + _tape_offset_px(rel) - w * 0.5, 0.0)
 
 func _on_waypoint_activated(player_id: String, waypoint_id: String) -> void:
 	if PlayerManager and str(PlayerManager.get_local_player_id()) == player_id:

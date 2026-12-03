@@ -199,6 +199,44 @@ Three surfaces look like tab bars and are deliberately not one:
 The law is "a selection is a row"; a set of independent filters is not a
 selection. If a future surface needs "one of N", it is `create_tab_row`.
 
+## 3p. The touch cluster: a word does not fit, so the label is a picture
+
+The mobile HUD's six verb buttons said `ATK` / `JMP` / `CRH` / `DSL` / `MNT` /
+`ACT`. That is the type ladder's problem at the other end: a 64-96 px circle
+cannot hold a word, so the layout answered with an abbreviation, and an
+abbreviation is only a label if you already know the layout. A sighted
+newcomer reads six consonants; a reader reads whatever `accessibility_name`
+says, which is why the two labels had already been separated (#140).
+
+- **The six verbs are icons; the four abilities keep their digit.** A digit is
+  not an abbreviation -- it names the keyboard slot it mirrors -- so
+  `ability_1..4` still read `1..4`, and the six verbs carry a white silhouette
+  from `res://ui/textures/touch/`.
+- **White on transparent, tinted at the button.** One PNG serves the normal and
+  the high-contrast palette because the Button paints it with
+  `icon_normal_color` (the same `text_primary` the glyph used). `icon_max_width`
+  is `0.58 * min(w, h)`, so the mark breathes inside the circle at every size
+  the cluster authors.
+- **The art is generated, and the generator is the source.** `scripts/gen_touch_icons.py`
+  draws each icon from primitives (segment, disc, ring, upper arc) at 4x
+  supersampling and writes a 64x64 RGBA PNG through `gen_icons.write_png` -- the
+  one PNG writer this repo has, not a second copy. `--check` re-derives every
+  file and fails on drift, and `godot-ci.yml`'s `plan` job runs it, so a
+  hand-edited PNG is caught the same way a stale embedded bundle is.
+- **A name is not a label and a label is not a name.** `ACTION_VERBS` is a
+  const now (it was a local map inside the build loop), so
+  `test_touch_hud_icons` can prove every action in `DEFAULT_BUTTONS` still has a
+  spoken verb. Losing the glyph must never lose the name.
+- **`test_touch_hud_icons` holds both halves**: every icon path resolves to a
+  64x64 texture with ink (an all-transparent PNG renders as an empty circle and
+  would pass a path check), no verb button carries visible text, no text button
+  is a letter pair, and all ten actions have a verb. Proven both ways: `CRH`
+  restored as a text label fails `'crouch' is not a letter abbreviation`, and a
+  blanked `attack.png` fails `has ink (0 of 1024 sampled pixels)`.
+- **A texture leg reads the IMPORTED image**, so a freshly minted PNG needs
+  `godot --headless --path game --import` before the gate sees it -- the same
+  cache rule that applies to a new `class_name`. CI imports from scratch.
+
 ## 3m. The spacing ladder: five steps, and a gate on the literal
 
 The type scale had sixteen hand-set sizes; the spacing had the same disease one
@@ -212,17 +250,29 @@ nothing, because the ladder was not what the panels read.
   `space_md`; `UIStyles.snap_space(px)` maps an arbitrary gap to the nearest
   rung. Ties CLIMB, mirroring `snap_font`, so a snapped gap is never tighter
   than the site asked for (6 -> 8, 10 -> 12, 1/2/3 -> 4).
-- **A gap is a rung or it is drift.** `test_ui_theme` section 3m scans every
-  `.gd` under `ui/` and `core/` for
-  `add_theme_constant_override("separation"|"margin_*", <int literal>)` and
-  fails on a value that is not a rung. Comment lines are skipped (a doc naming
-  the old number is history), and the matcher is self-tested against a
-  synthetic offender, so a scan that stops matching fails instead of reporting
-  a clean tree.
-- **The migration is those 25 literals**, snapped to the nearest rung:
-  `1/2/3 -> xs`, `6 -> sm`, `10 -> md`, `14/18 -> lg`, `20 -> xl`. Two of them
-  are margins, not separations (`menu_manager`, `interaction_modal`), which is
-  why the scan covers `margin_*` too.
+- **A gap is a rung, and a literal is drift -- even a literal that equals a
+  rung.** `test_ui_theme` section 3m scans every `.gd` under `ui/` and `core/`
+  for `add_theme_constant_override("separation" | "h_separation" |
+  "v_separation" | "margin_*", <int literal>)` and fails on the literal.
+  Comment lines are skipped (a doc naming the old number is history), and the
+  matcher is self-tested against a synthetic offender, so a scan that stops
+  matching fails instead of reporting a clean tree.
+- **The first version of the leg was weaker than the law it documented.** It
+  failed only on a value that was *not* a rung, so `separation, 8` passed --
+  identical to `space("sm")` today, silently wrong the moment the record is
+  retuned, which is the `COLORS.accent_warning` shape (a hardcoded value where
+  the data owns it). 33 rung-valued literals survived that leg. The scanner
+  rejects any literal now, and a rung-valued synthetic offender is one of its
+  self-test legs, so the tightening cannot silently revert.
+- **The migration is 39 sites in 9 files**, snapped to the nearest rung
+  (`1/2/3 -> xs`, `6 -> sm`, `10 -> md`, `14/18 -> lg`, `20 -> xl`): 33
+  `separation`, 4 `margin_*` (`menu_manager`, `interaction_modal` -- why the
+  scan covers margins), and 2 axis separations (`minimap`'s layer-toggle
+  container authored `h_separation`/`v_separation` 2, now `xs`; that is the one
+  place the sweep moved a pixel).
+- **`line_separation` is not on this ladder.** It sets leading inside a text
+  block, not a gap between controls, and the rungs (4..24) are far too coarse
+  for leading. The matcher excludes it by name rather than by accident.
 
 What is deliberately NOT a rung: `custom_minimum_size` (a control's size is a
 layout decision, not a gap), and `0` (no gap is the absence of the decision).
@@ -671,8 +721,12 @@ outlines**. Only the scrim was drift.
 - Text outlines stay literals: a black outline at 0.9 is a contrast tool for
   text over the world, not a veil, and the gate's matcher says so by name.
 
-The gate leg scans every `game/ui/**.gd` for a `Color(0, 0, 0, 0.x)` literal
-outside `ui_styles.gd`, skipping a line that names an outline or shadow. It
+The gate leg scans every `game/ui/**.gd` **and `game/core/**.gd`** for a
+`Color(0, 0, 0, 0.x)` literal outside `ui_styles.gd`, skipping a line that
+names an outline or shadow. The core half was added with the spacing sweep
+(the gap scan already covered both roots); it found no offenders, and a
+`Color(0, 0, 0, 0.55)` injected into a core service fails the leg by name, so
+the wider scan is not vacuous. It
 self-tests the matcher first (a synthetic `dim.color = Color(0, 0, 0, 0.55)`
 must be caught; an outline must not be), so "0 offenders" cannot be a scan
 that found nothing.

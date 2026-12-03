@@ -110,7 +110,7 @@ func _setup_bouts_tab() -> void:
 	main.add_child(_tabs)
 
 	var bouts := VBoxContainer.new()
-	bouts.add_theme_constant_override("separation", 8)
+	bouts.add_theme_constant_override("separation", UIStyles.space("sm"))
 	_tabs.add_child(bouts)
 	_tabs.set_tab_title(0, " Bouts ")
 
@@ -121,7 +121,7 @@ func _setup_bouts_tab() -> void:
 	bouts.add_child(head)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", UIStyles.space("sm"))
 	bouts.add_child(row)
 	var mode_lbl := Label.new()
 	mode_lbl.text = "Mode:"
@@ -160,7 +160,7 @@ func _setup_bouts_tab() -> void:
 	bouts.add_child(HSeparator.new())
 	bouts.add_child(_section_label("Queued now"))
 	_queue_feed = VBoxContainer.new()
-	_queue_feed.add_theme_constant_override("separation", 4)
+	_queue_feed.add_theme_constant_override("separation", UIStyles.space("xs"))
 	bouts.add_child(_queue_feed)
 
 
@@ -190,7 +190,7 @@ func _on_leave_queue_pressed() -> void:
 
 func _setup_duels_tab() -> void:
 	var duels := VBoxContainer.new()
-	duels.add_theme_constant_override("separation", 8)
+	duels.add_theme_constant_override("separation", UIStyles.space("sm"))
 	_tabs.add_child(duels)
 	_tabs.set_tab_title(1, " Duels ")
 
@@ -201,7 +201,7 @@ func _setup_duels_tab() -> void:
 	duels.add_child(head)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", UIStyles.space("sm"))
 	duels.add_child(row)
 	row.add_child(_mk_label("Player:"))
 	_duel_target = LineEdit.new()
@@ -264,7 +264,7 @@ func _on_challenge_pressed() -> void:
 
 func _setup_lfg_tab() -> void:
 	var lfg := VBoxContainer.new()
-	lfg.add_theme_constant_override("separation", 8)
+	lfg.add_theme_constant_override("separation", UIStyles.space("sm"))
 	_tabs.add_child(lfg)
 	_tabs.set_tab_title(2, " LFG ")
 
@@ -275,7 +275,7 @@ func _setup_lfg_tab() -> void:
 	lfg.add_child(head)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", UIStyles.space("sm"))
 	lfg.add_child(row)
 	row.add_child(_mk_label("Ad:"))
 	_lfg_note = LineEdit.new()
@@ -319,7 +319,7 @@ func _setup_lfg_tab() -> void:
 ## Tab 4: People (friends + presence + actions).
 func _setup_people_tab() -> void:
 	var people := VBoxContainer.new()
-	people.add_theme_constant_override("separation", 8)
+	people.add_theme_constant_override("separation", UIStyles.space("sm"))
 	_tabs.add_child(people)
 	_tabs.set_tab_title(3, " People ")
 
@@ -354,7 +354,7 @@ func _refresh_people() -> void:
 
 func _build_presence_row(svc, p: Dictionary) -> Control:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", UIStyles.space("sm"))
 	var lbl := Label.new()
 	lbl.text = "%s%s" % [str(p.get("player_name", "")), _presence_text(p)]
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -508,7 +508,7 @@ func _refresh_duels(svc) -> void:
 	if not incoming:
 		return
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", UIStyles.space("sm"))
 	var accept := Button.new()
 	accept.text = "Accept"
 	var cid: String = str(pending.get("challenge_id", ""))
@@ -547,7 +547,7 @@ func _refresh_recent(_svc) -> void:
 		if fighters.is_empty():
 			continue
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
+		row.add_theme_constant_override("separation", UIStyles.space("sm"))
 		var lbl := Label.new()
 		lbl.text = "%s -- %s (%s)" % [
 			_short_id(str(fighters[0])),
@@ -594,7 +594,7 @@ func _refresh_lfg(svc) -> void:
 		return
 	for post in posts:
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
+		row.add_theme_constant_override("separation", UIStyles.space("sm"))
 		var lbl := Label.new()
 		lbl.text = "%s -- %s [lvl %d-%d, %d seats]" % [
 			_short_id(str(post.get("leader_id", ""))),

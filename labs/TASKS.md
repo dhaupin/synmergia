@@ -18,6 +18,207 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03c -- L2: the gate on the act path (N35)
+
+  - **The hole was real and narrow.** The door's `/act` called
+    `AgentDriver.act` directly, so `trade`/`spend`/`sell`/... executed while
+    the same verb delegated through `/coord` parked. Two ways to act, one
+    gated.
+  - **One list, two callers.** `AgentCoordinator.is_gated_verb` is static;
+    `delegate()` and `AgentDriver.act()` both read it (the driver preloads the
+    coordinator script rather than copying the array). The gate sits at the
+    TOP of `act`, so a handle act (`world:merchant` + `verb: sell`) is gated
+    the same as a bare verb.
+  - **N35 verbatim.** A gated act answers
+    `{ok:false, reason:"awaiting approval", approval:{token, verb, handle,
+    summary}}`; the door already maps a refusal to 409. The token is the
+    coordinator's work id, and `fold_act_body` now carries `approval` beside
+    `principal` (never inside `value`, which is the act's payload) so the
+    re-sent act reaches the gate on both transports.
+  - **Claim once.** `approve` sets `approved` (its own state, not `queued`);
+    `claim_approval` flips it to `running` and checks the verb and handle;
+    `close_approval` records the act's answer and marks it `done`. A replayed
+    token parks a fresh request instead of running twice. `park` dedupes an
+    open (seat, verb, handle), so a retrying brain gets the same token.
+  - **Two event names, so a waiter is not woken by its own request.**
+    `approval_parked` at the park, `approval` `{token, decision, by, reason}`
+    at the decision. `wait_for({event:"approval"})` resolves on the answer.
+    The coordinator writes through `AgentDriver.record_event`, so both
+    transports publish one ring and one cursor.
+  - **Lifetime is the seat, not a timer.** `leave_play` (idle/logout) and
+    `unregister` call `expire_parked`, which decides every pending item as a
+    rejection with `approval expired: the human left` -- itself an `approval`
+    event, so a waiting brain wakes.
+  - **The approver is never the agent.** `approve(handle, id, by)` refuses
+    `by == handle` by name; `by` rides `/coord`. `parked_of` (and
+    `/coord {op:"parked"}`) is the read a decision surface needs; the door
+    still invents no node.
+  - **Receipts.** `test_agent_driver`: a gated `trade` on `/act` is 409 +
+    token, the park then the decision land on the ring in that order, the
+    approved act runs, and a spent token does not buy a second act.
+    `test_agent_coordinator`: approve/reject/self-approval/expiry +
+    `wait_for` on the decision. 9 agent tests + smoke green (Godot 4.7.2
+    headless, local).
+
+## 2026-12-03c -- the touch cluster said ATK / CRH / MNT; it says a picture now
+
+  - **A 64 px circle cannot hold a word, so the layout wrote six consonants.**
+    `ATK JMP CRH DSL MNT ACT` are only labels to a player who already knows the
+    cluster. The six verbs are white silhouettes from
+    `res://ui/textures/touch/` now; the four abilities keep `1..4`, because a
+    digit names the keyboard slot and is not an abbreviation.
+  - **The spoken label was already separate, and it stays that way.** `#140`
+    gave every button an `accessibility_name`; icons remove the VISIBLE glyph
+    and touch nothing else. `ACTION_VERBS` moved from a local map inside
+    `_create_buttons` to a const so the gate can read it -- a map built inside
+    the loop could never be checked.
+  - **The art is generated, not hand-drawn.** `scripts/gen_touch_icons.py`
+    mints six 64x64 RGBA icons from primitives at 4x supersampling, reusing
+    `gen_icons.write_png` (one PNG writer, not two). `--check` fails on drift
+    and `godot-ci.yml`'s `plan` job runs it, so a hand-edited PNG is caught the
+    way a stale embedded bundle is. Re-mint after any change:
+    `python3 scripts/gen_touch_icons.py`.
+  - **`test_touch_hud_icons`** (68 assertions, in the `ui` set) holds both
+    halves: icon paths resolve to a 64x64 texture with ink, no verb carries
+    visible text, no text button is a letter pair, every action has a spoken
+    verb. Both directions proven: `CRH` restored as text fails
+    `'crouch' is not a letter abbreviation`, a blanked `attack.png` fails
+    `has ink (0 of 1024 sampled pixels)`.
+  - **`probe_riding` pinned the old literal** (`"text": "MNT"`); it pins the
+    ACTION and the spoken verb now. The settings hint stopped naming a glyph
+    that no longer exists.
+  - **Regression**: `--set ui` 51 passed / 0 failed; `probe_riding`,
+    `test_world_hud_a11y`, `probe_touch_hud_yield` and `test_splash_to_play`
+    (a real boot, so `_create_buttons` actually ran) all pass.
+
+## 2026-12-03b -- the spacing ladder rejected the off-rung literal and let the rung one through (branch `fix/ui-spacing-ladder`)
+
+  - **THE LEG WAS WEAKER THAN ITS OWN COMMENT.** `test_ui_theme`'s gap scanner
+    said "the scan fails on the literal" and implemented "fails on a literal
+    that is not a rung", so `add_theme_constant_override("separation", 8)`
+    passed. 33 such literals were live in 9 files. That is the
+    `COLORS.accent_warning` shape one axis over: byte-identical to the rung
+    today, silently wrong the day `UIThemeData` is retuned. The scanner now
+    fails on ANY literal, covers `h_separation`/`v_separation` as well as
+    `separation`/`margin_*`, and carries a self-test leg for a RUNG-VALUED
+    offender -- the leg the old matcher could not have failed.
+  - **The sweep is 39 sites**: 33 `separation`, 4 `margin_*`
+    (`menu_manager`, `interaction_modal`), 2 axis separations
+    (`minimap`'s layer toggles, 2 -> `xs`; the only pixel that moved). Values
+    map exactly: 4 -> `xs`, 8 -> `sm`, 16 -> `lg`, 24 -> `xl`.
+  - **`line_separation` stays a literal on purpose**: it is leading inside a
+    text block, not a gap between controls, and 4..24 is too coarse for it.
+    The matcher names it in the comment so the next agent does not "fix" it.
+  - **The veil scan now covers `res://core`** too (it was `res://ui` only,
+    while the gap scan already walked both). No core offenders existed; a
+    `Color(0, 0, 0, 0.55)` injected into `matchmaking_qos.gd` fails the leg by
+    name, so the wider scan is not vacuous.
+  - **Proof, both directions**: on the pre-sweep tree the tightened scanner
+    names `lobby_ui.gd (1)`; on the swept tree it reports none. `--set ui
+    --set smoke` is 58 passed / 0 failed (116 s).
+
+## 2026-12-03b -- the playthrough driver is four slices, not one 107 s test
+
+  - **Split by AREA, not by line count.** `playthrough_driver` (1042 lines, 117
+    assertions, one boot) is now four slices that each boot the globe and own
+    one seam: **core** (target -> attack -> kill -> XP -> loot -> equip ->
+    repair -> die -> respawn), **shop** (NPC menu -> buy/sell -> vault ->
+    banker), **progress** (dialogue -> quest -> turn-in -> rewards -> journal ->
+    waypoint/compass), **social** (friend request/accept/block -> chat -> ignore
+    book).
+  - **Shared harness, so the split is not a copy.** `support/playthrough_harness.gd`
+    owns the boot, the common receipts and the play helpers; a runner is
+    `title()` + `_stages(ctx)` + its own stage funcs. `support/playthrough_entry.gd`
+    derives `<slice>_runner.gd` from its own script path, so a slice entry is
+    two lines.
+  - **No assertion lost.** Every PASS label was diffed against the pre-split
+    run: 114/114 present, and the only new label is the boot receipt each slice
+    re-asserts (x4).
+  - **Measured:** social 23 s, core 27 s, shop 30 s, progress 33 s; 33 s wall in
+    4 jobs (was 45 s single). Longest single test 45 s -> 33 s, so the group
+    floor it set is gone; plan ests 196/194/196/193 with the four slices landing
+    in four DIFFERENT groups.
+  - **~13 s of every slice is the boot** -- that is the price of a real-play
+    seam. A new leg goes in the slice that owns it, never a fifth boot.
+  - **Non-vacuity:** a sentinel failure in `playthrough_social` failed that
+    slice alone (`PLAYTHROUGH_SOCIAL 31 passed, 1 failed`, exit 1).
+  - Fleet packs regenerated (`node scripts/gen_fleet_packs.mjs`); timings
+    re-recorded with `--set all --record`.
+
+## 2026-12-03a -- the heading was a yaw on a globe, the pin was a bare Control
+
+  - **THE HEADING LAW (#210 carried the shape of it).** `hud_integrator` fed the
+    surfaces `atan2(look.x, look.z)` and each one rebuilt `(sin, 0, cos)` from
+    that scalar, then dotted it against a TILTED tangent frame. On a plane those
+    agree; on a globe the rebuilt vector is not the body's facing, so every
+    bearing was wrong by latitude: facing a north-east waypoint at the equator
+    read **90 deg** (true 45), at lat 45 it read **63.4**. The feed now passes the
+    body's look as a VECTOR (`set_player_look` on both surfaces, slerp-damped so
+    idle jitter does not tremble the arrow), and each consumer projects it onto
+    its own `planet_up()` tangent frame. One law, two surfaces, no scalar round
+    trip. `set_player_rotation` is gone -- a scalar yaw cannot come back without
+    failing `test_globe_look_direction_wiring`.
+  - **THE COMPASS WAS READING THE WRONG UP.** Its `_local_up()` normalised the
+    player's WORLD POSITION; under the floating-origin rebase that is a point
+    near the origin, not the surface normal. It now prefers `body.planet_up()`
+    (the minimap's law) and falls back to the radial only when no body is seated.
+  - **THE POLE LAW.** `Spherical.tangent_east_north` round-tripped through
+    lat/lon, and `atan2(z, x)` at the axis turned micrometre jitter into a random
+    longitude -- a body standing on the pole had a tape that spun. The frame is
+    now built straight from the radial (east = +Z rotated by lon, north =
+    east x up) and, within `AXIS_EPSILON` (1e-6 = 2 cm at R = 20 km), pinned to
+    the lon-0 limit (east = +Z, north = -X). No tangent frame is continuous over
+    a sphere, so the property that matters is DETERMINISM: the same body sees the
+    same frame next frame. 10 m off the pole still reads its own meridian.
+  - **THE PIN DREW NOTHING, TWICE OVER.** `_show_waypoint_indicator` built a bare
+    `Control` and gave it a "panel" stylebox (only a `Panel` paints one), and it
+    mapped -180..180 across the strip and placed that offset in a CENTRE-anchored
+    container -- a waypoint dead ahead landed half a strip right of the centre.
+    The pin is a `Panel` with a scrimmed chip, a DRAWN `WaypointIcon` in the
+    waypoint's colour (the ASCII purge emptied `get_icon_string()`), its distance
+    above the chip, and it rides `_tape_offset_px()` -- the SAME window the
+    bearing labels use, so a pin at the edge and a label at the edge agree.
+  - GATES: `test_compass_heading_law` (17 legs: equator N/E/S/W, lat-45 NE,
+    pitch dropped, tape label centring, pole determinism, 10 m-off-pole, no seam
+    walking the meridian to the pole), `test_compass_waypoint_pin` (15 legs:
+    Panel + stylebox, dead-ahead centring, label clearance, drawn icon kind and
+    ink, distance, both edge clamps, one pin, clear) and the pole legs added to
+    `frame/math/test_spherical`. The retired scalar law is a NEGATIVE CONTROL in
+    the heading receipt (it reads 90 on the look that must read 45).
+  - RE-RAN GREEN: `test_compass_always_on`, `test_minimap_waypoints`,
+    `test_minimap_vendor_marker`, `test_globe_look_direction_wiring` (rewritten
+    to pin the VECTOR law), `test_world_hud_a11y`, `test_panel_a11y`,
+    `test_a11y_surface_rows`, `test_input_parity`, `test_ui_theme`,
+    `test_ui_buttons`, `test_map_landmark_wiring`, `test_globe_input_parity`,
+    `test_waypoint_icon`, `test_world_map_chart`,
+    `test_world_map_globe_controls`, `probe_playtest_r12`, `playthrough_driver`
+    (its waypoint -> compass stage still passes: tape up, pin cleared).
+  - NOT CHECKED: rendered pixels. Headless has no rasterizer, so the chip's
+    contrast over terrain and the caption's placement are receipt-checked in
+    geometry only, not looked at.
+## 2026-12-02o -- playthrough_driver: how it is built, and the 50 s it hid
+
+  - **It is 29 lines of SceneTree shim + a 1042-line Node runner** (10 stages,
+    117 assertions) that boots the real globe and drives real input actions
+    and real UI panels. Not stale in its wiring -- it was hiding a cost bug.
+  - **The respawn stage cost 52 s and believed it cost 9.5 s.** It counted
+    `create_timer` seconds, but that is not wall-clock under a loaded world
+    (5 x 0.5 s measured 6.5 s in a bare probe). It now polls on
+    `Time.get_ticks_msec()`.
+  - **The 10 s it waited for was hardcoded** in `ZoneRespawnConfig`, and
+    `ZoneData.respawn_timer` -- authored by 12+ zones at 5-8 s -- had NO
+    reader. `_get_zone_config` now seeds from the zone; `set_zone_timed_respawn`
+    is the override. `test_respawn_zone_config` pins it (mutation: disabling
+    the reader fails both authored-value legs).
+  - **The respawn panel resolved the zone differently from the service**
+    (`player.current_zone` vs `ZoneManager.get_entity_zone_id`), so it built a
+    SECOND config and could show a delay the service never honours.
+  - **playthrough_driver 107 s -> 45 s**, same 114 assertions green.
+  - **Two respawn tests were in NO set** and both are broken -> #232.
+    `test_respawn` + `test_respawn_zone_config` are now in `[world]`.
+  - **`StatId` names the six primaries** (`StatId.STRENGTH`), so a caller no
+    longer spells "strength" by hand.
+
 ## 2026-12-02n -- balance the additive model, pin the plan, cache the engine
 
   - **vant's #227 was right and sharper than my own note.** A group's wall is

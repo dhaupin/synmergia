@@ -240,12 +240,13 @@ func _test_scrim() -> void:
 		_scrim_literals('label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))').is_empty())
 
 	var offenders: Array[String] = []
-	for path in _walk("res://ui", ".gd"):
-		if path.get_file() == "ui_styles.gd":
-			continue
-		for px in _scrim_literals(_read(path)):
-			offenders.append("%s (%s)" % [path.get_file(), px])
-	_check("no ui script hand-authors a veil", offenders.is_empty(), str(offenders))
+	for root in ["res://ui", "res://core"]:
+		for path in _walk(root, ".gd"):
+			if path.get_file() == "ui_styles.gd":
+				continue
+			for px in _scrim_literals(_read(path)):
+				offenders.append("%s (%s)" % [path.get_file(), px])
+	_check("no ui or core script hand-authors a veil", offenders.is_empty(), str(offenders))
 
 ## The panel surface: one stylebox factory that pads, one heading variation,
 ## and one header row. A panel that copies any of them is the drift.
@@ -353,6 +354,10 @@ func _test_spacing_ladder() -> void:
 			_gap_literals("box.add_theme_constant_override(\"separation\", UIStyles.space(\"md\"))\n") == 0)
 	_check("the gap scanner ignores a comment",
 			_gap_literals("# a separation of 10 was the old way\n") == 0)
+	_check("the gap scanner rejects a rung-valued literal too",
+			_gap_literals("box.add_theme_constant_override(\"separation\", 8)\n") == 1)
+	_check("the gap scanner sees both axis separations",
+			_gap_literals("box.add_theme_constant_override(\"h_separation\", 2)\n") == 1)
 
 	var offenders: Array[String] = []
 	for root in ["res://ui", "res://core"]:
@@ -360,22 +365,25 @@ func _test_spacing_ladder() -> void:
 			var n := _gap_literals(_read(path))
 			if n > 0:
 				offenders.append("%s (%d)" % [path.get_file(), n])
-	_check("every gap in the UI is a rung", offenders.is_empty(), str(offenders))
+	_check("no gap in the UI is a pixel literal", offenders.is_empty(), str(offenders))
 
 
-## A `separation`/`margin_*` theme constant set to a literal that is not a rung.
+## A `separation`/`margin_*` theme constant set to a pixel literal. ANY literal
+## is drift, not just one that is off the ladder: the ladder is DATA
+## (`UIThemeData`), so a literal that happens to equal a rung today is the same
+## class of bug as `COLORS.accent_warning` -- identical until the record is
+## retuned, silently wrong after. `line_separation` is text leading, not a
+## layout gap, and is not on this ladder.
 func _gap_literals(text: String) -> int:
-	var rungs: Array[int] = UIThemeData.new().space_steps()
 	var rx := RegEx.new()
-	rx.compile("add_theme_constant_override\\(\"(?:separation|margin_[a-z]+)\",\\s*(\\d+)\\)")
+	rx.compile("add_theme_constant_override\\(\"(?:separation|[hv]_separation|margin_[a-z]+)\",\\s*(\\d+)\\)")
 	var n := 0
 	for m in rx.search_all(text):
 		var line_start := text.rfind("\n", m.get_start()) + 1
 		var line := text.substr(line_start, m.get_start() - line_start)
 		if line.strip_edges().begins_with("#"):
 			continue
-		if not rungs.has(int(m.get_string(1))):
-			n += 1
+		n += 1
 	return n
 
 

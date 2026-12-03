@@ -15,6 +15,11 @@
 ##      /see), and the generic projections (/tools, /call) are gone (gamestruct
 ##      owns them).
 ##   7. see() captures a real PNG (the eyes verb) that the agent reads itself.
+##   8. the sign-off gate is on the ACT (N35, prd-agent-lane sec 5): a gated
+##      verb parks with a token and `approval_parked` on the ring; the token is
+##      not a bypass until a human approves; the approved act then runs.
+##   9. wait_for({event:"approval"}) resolves on the DECISION, never on the
+##      brain's own request.
 ##
 ## Exit 0 = every leg observed. Failures print FAIL lines and exit 1.
 extends SceneTree
@@ -26,6 +31,7 @@ var _globe: Node = null
 var _boot = null
 var _player: Node = null
 var _driver: Node = null
+var _coord: Node = null
 var _door: Node = null
 
 
@@ -47,6 +53,7 @@ func _boot_globe() -> void:
 
 func _run() -> void:
 	_driver = root.get_node_or_null("AgentDriver")
+	_coord = root.get_node_or_null("AgentCoordinator")
 	_door = root.get_node_or_null("AgentDoor")
 	_assert(_driver != null, "AgentDriver autoload present")
 	_assert(_door != null, "AgentDoor autoload present")
@@ -65,6 +72,8 @@ func _run() -> void:
 	_leg_handle_verbs()
 	_leg_oneshot_verbs()
 	_leg_see()
+	await _leg_gate()
+	await _leg_wait_approval()
 	await _leg_door()
 	await _leg_door_wire()
 
@@ -222,6 +231,69 @@ func _leg_see() -> void:
 	print("    [see] %s (%d bytes, %dx%d)" % [path.get_file(), int(r.get("bytes", 0)), int(r.get("width", 0)), int(r.get("height", 0))])
 
 
+func _ring_count(event: String) -> int:
+	var n: int = 0
+	for e in _driver.events(-1):
+		if String((e as Dictionary).get("event", "")) == event:
+			n += 1
+	return n
+
+
+func _leg_gate() -> void:
+	# L2 (N35): the gate is on the ACT, so the door's /act and the in-page hook
+	# cannot run what the queue would park. Every act() caller is an agent
+	# transport (the human's own UI does not ride act()), so "" is still gated.
+	var parked_before: int = _ring_count("approval_parked")
+	var r: Dictionary = _driver.act("spend", {"amount": 5})
+	_assert(not bool(r.get("ok", true)), "a gated act is refused on the act path")
+	_assert(String(r.get("reason", "")) == "awaiting approval", "the refusal is N35 verbatim")
+	var ap = r.get("approval", {})
+	_assert(ap is Dictionary, "the refusal carries an approval block")
+	var token: int = int((ap as Dictionary).get("token", 0)) if ap is Dictionary else 0
+	_assert(token > 0, "the approval block carries a token (the coordinator's work_id)")
+	_assert(String((ap as Dictionary).get("verb", "")) == "spend", "the approval block names the verb")
+	_assert(String((ap as Dictionary).get("summary", "")) != "", "the approval block carries a summary for the decision surface")
+	_assert(_ring_count("approval_parked") == parked_before + 1, "the ring carries approval_parked")
+	# The token is not a bypass: only an APPROVED item runs.
+	var replay: Dictionary = _driver.act("spend", {"approval": token})
+	_assert(not bool(replay.get("ok", true)) and String(replay.get("reason", "")) == "awaiting approval", "an unapproved token parks again instead of running")
+	# A non-gated act is untouched (the gate is not a freeze).
+	var move: Dictionary = _driver.act("move", {"forward": 0.0})
+	_assert(bool(move.get("ok", false)), "a non-gated act still runs")
+	_driver.act("stop", {})
+	# The human signs; the act re-sent with the token reaches the verb pipeline.
+	var dec_before: int = _ring_count("approval")
+	_assert(bool(_coord.approve("local", token, "parent-human").get("ok", false)), "approve accepts the token")
+	_assert(_ring_count("approval") == dec_before + 1, "the decision is an `approval` event")
+	var ran: Dictionary = _driver.act("spend", {"approval": token})
+	_assert(String(ran.get("reason", "")) == "unknown verb 'spend'", "the approved act cleared the gate and reached the verb pipeline")
+	var closed: bool = false
+	for it in _coord.queue_of("local"):
+		if int((it as Dictionary)["work_id"]) == token and String((it as Dictionary)["state"]) == "done":
+			closed = true
+	_assert(closed, "the claimed approval is closed as done (never stuck in `running`)")
+	var spent: Dictionary = _driver.act("spend", {"approval": token})
+	_assert(String(spent.get("reason", "")) == "awaiting approval", "a spent token does not buy a second act")
+
+
+func _leg_wait_approval() -> void:
+	# A brain waits on the DECISION, not on its own request: the park is
+	# `approval_parked`, the answer is `approval` (N35's two names).
+	var r: Dictionary = _driver.act("purchase", {"item": "bread"})
+	var ap = r.get("approval", {})
+	var token: int = int((ap as Dictionary).get("token", 0)) if ap is Dictionary else 0
+	_assert(token > 0, "purchase parked with a token")
+	_defer_approve(token)
+	var w: Dictionary = await _driver.wait_for({"event": "approval"}, 4000)
+	_assert(bool(w.get("ok", false)), "wait_for({event:'approval'}) resolves on the decision")
+
+
+func _defer_approve(token: int) -> void:
+	await process_frame
+	await process_frame
+	_coord.approve("local", token, "parent-human")
+
+
 func _leg_door() -> void:
 	var port: int = _door.start(0)
 	_assert(port > 0, "AgentDoor binds an ephemeral port")
@@ -348,6 +420,29 @@ func _leg_door_wire() -> void:
 	else:
 		# Blind surface (headless): the wire still carries an honest refusal.
 		_assert(String(seen.get("reason", "")) != "", "POST /see refuses honestly over the wire (N22)")
+	# L2's receipt (prd-agent-lane sec 8): a gated trade on /act answers 409 +
+	# a token, the human approves it, and the ring carries the park then the
+	# decision -- in that order, so a waiter cannot be woken by its own request.
+	var parked_before: int = _ring_count("approval_parked")
+	var decided_before: int = _ring_count("approval")
+	var gated: Dictionary = await _http("POST", "/act", JSON.stringify({"id": "trade", "verb": "trade", "value": {"item": "bread"}}))
+	_assert(int(gated.get("_status", 0)) == 409, "a gated trade on /act crosses the wire as 409")
+	_assert(String(gated.get("reason", "")) == "awaiting approval", "the 409 body carries N35's reason")
+	var gap = gated.get("approval", {})
+	var gtoken: int = int((gap as Dictionary).get("token", 0)) if gap is Dictionary else 0
+	_assert(gtoken > 0, "the 409 body carries the approval token")
+	_assert(_ring_count("approval_parked") == parked_before + 1, "the park is on the ring (approval_parked)")
+	var signed: Dictionary = await _http("POST", "/coord", JSON.stringify({"op": "approve", "handle": "local", "work_id": gtoken, "by": "parent-human"}))
+	_assert(bool(signed.get("ok", false)), "POST /coord {op:approve} signs the parked act")
+	_assert(_ring_count("approval") == decided_before + 1, "the decision is on the ring (approval)")
+	var order: Array = []
+	for e in _driver.events(-1):
+		var name: String = String((e as Dictionary).get("event", ""))
+		if name == "approval_parked" or name == "approval":
+			order.append(name)
+	_assert(order.size() >= 2 and String(order[order.size() - 2]) == "approval_parked" and String(order[order.size() - 1]) == "approval", "the ring carries approval_parked then approval")
+	var ran: Dictionary = await _http("POST", "/act", JSON.stringify({"id": "trade", "verb": "trade", "value": {"item": "bread"}, "approval": gtoken}))
+	_assert(String(ran.get("reason", "")) == "unknown verb 'trade'", "the approved act runs on the wire (the gate cleared)")
 	var tools: Dictionary = await _http("GET", "/tools")
 	_assert(not bool(tools.get("ok", true)) and String(tools.get("reason", "")).begins_with("unknown route"), "GET /tools is GONE (projection lives in gamestruct)")
 	var call: Dictionary = await _http("POST", "/call", "{}")

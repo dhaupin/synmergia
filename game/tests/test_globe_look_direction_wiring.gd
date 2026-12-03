@@ -89,8 +89,8 @@ func _run() -> void:
 		integ = hud.get_node_or_null("HudIntegrator")
 		minimap = hud.get_node_or_null("Minimap")
 	_check(integ != null, "HudLayer carries the HudIntegrator")
-	_check(minimap != null and minimap.has_method("set_player_rotation"),
-		"Minimap is live and exposes set_player_rotation")
+	_check(minimap != null and minimap.has_method("set_player_look"),
+		"Minimap is live and exposes set_player_look")
 
 	# If the method is missing the rest of the receipt is meaningless: report
 	# the gap cleanly (a method call on a missing method aborts the coroutine,
@@ -109,22 +109,31 @@ func _run() -> void:
 		"untargeted look direction == camera pivot forward")
 
 	# 5. THE CONSUMER LEG: rotate the camera, let the engine tick the integrator,
-	#    and prove the minimap arrow heading moved OFF the frozen spawn value.
-	var rot_before: float = float(minimap.get("_player_rotation")) if minimap != null else 0.0
+	#    and prove the minimap is fed the body's look VECTOR and that the arrow
+	#    points along it in the LOCAL (body-up) frame. The feed used to hand the
+	#    consumer a scalar atan2(look.x, look.z), which the disk rebuilt as a
+	#    plane-only (sin, 0, cos): this leg pins the vector law that replaced it.
+	var Sph = load("res://core/frame/math/spherical.gd")
+	var arrow: Control = minimap.get("_player_marker") if minimap != null else null
+	var rot_before: float = arrow.rotation if arrow != null else 0.0
 	player.orbit_camera(1.0, 0.0)  # swing the view ~1 rad
 	for _i in range(30):
 		await physics_frame
 		await process_frame
 	var look_after: Vector3 = player.get_look_direction()
-	var rot_after: float = float(minimap.get("_player_rotation")) if minimap != null else 0.0
-	var yaw_expected: float = atan2(look_after.x, look_after.z)
-	_check(absf(rot_after - rot_before) > 0.001,
+	var fed: Vector3 = minimap.get("_player_look") if minimap != null else Vector3.ZERO
+	_check(fed.distance_to(look_after.normalized()) < 0.05,
+		"the minimap is fed the body's look VECTOR (not a scalar yaw)")
+	_check(arrow != null and absf(arrow.rotation - rot_before) > 0.001,
 		"the minimap arrow heading MOVED after the camera turned (not frozen)")
-	# The integrator stores atan2(look.x, look.z); the damped value converges
-	# to it. Allow the lerp's residual.
-	var yaw_err: float = absf(angle_difference(rot_after, yaw_expected))
-	_check(yaw_err < 0.2,
-		"the minimap heading matches the body's look direction (err %.3f rad)" % yaw_err)
+	# The law: the bearing of the look on the body's own tangent plane.
+	var up: Vector3 = player.planet_up()
+	var basis: Array[Vector3] = Sph.tangent_east_north(up)
+	var flat: Vector3 = look_after - up * look_after.dot(up)
+	var expected: float = atan2(flat.dot(basis[0]), flat.dot(basis[1]))
+	var arrow_err: float = absf(angle_difference(arrow.rotation, expected)) if arrow != null else PI
+	_check(arrow_err < 0.02,
+		"the arrow points along the body's look in the LOCAL east/north frame (err %.3f rad)" % arrow_err)
 
 	# 6. Targeted: the look direction faces the live target (the planar law's
 	#    first branch), driven through the real TargetingManager pool. The

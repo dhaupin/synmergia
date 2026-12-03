@@ -28,6 +28,10 @@
 ## runtime. Off is the honest default; the door binds localhost regardless.
 extends Node
 
+## The gate list lives on the coordinator (ONE implementation, two callers):
+## a verb gated for the queue is gated for the act path (N35).
+const AgentCoordinatorScript := preload("res://core/services/agent_coordinator.gd")
+
 const RING_MAX := 200
 const DEFAULT_WAIT_MS := 8000
 ## The predicate keys this door evaluates (gamestruct N34). observe() advertises
@@ -139,6 +143,12 @@ func _on_notification_sent(entity_id: String, notification: Dictionary) -> void:
 		"kind": int(notification.get("kind", -1)),
 		"message": String(notification.get("message", "")),
 	})
+
+## Publish an event into the ring from a service that owns a decision (the
+## coordinator's approval_parked / approval). One ring, one cursor: a waiter
+## on {event: "approval"} sees the answer without a second channel.
+func record_event(event: String, data: Dictionary) -> void:
+	_record(event, data)
 
 func _record(event: String, data: Dictionary) -> void:
 	_ring.append({"t": Time.get_ticks_msec(), "frame": _frames, "event": event, "data": data})
@@ -438,6 +448,11 @@ static func fold_act_body(body: Dictionary) -> Dictionary:
 	# WHICH body a verb drives. Absent/"" = the local seat (the human).
 	if body.has("principal"):
 		args["principal"] = String(body.get("principal", ""))
+	# N35: an approved act arrives carrying the token the refusal handed back.
+	# It rides beside `principal`, never inside `value` (which is the act's own
+	# payload), so the gate sees it on every transport that shares this fold.
+	if body.has("approval"):
+		args["approval"] = int(body.get("approval", -1))
 	return {"id": String(body.get("id", "")), "args": args}
 
 func act(action_id: String, args: Dictionary = {}) -> Dictionary:
@@ -447,9 +462,59 @@ func act(action_id: String, args: Dictionary = {}) -> Dictionary:
 	var body := _body_for(principal)
 	if principal != "" and principal != "local" and principal != "human" and body == null:
 		return {"ok": false, "reason": "unknown principal '%s' (no live agent body)" % principal}
+	# N35: the gate is on the ACT, whatever path it took (the HTTP door, the
+	# in-page hook, the coordinator). A gated verb parks until a human signs it;
+	# the token from that refusal is the only thing that lets it run.
+	var act_verb: String = String(args.get("verb", "")) if (action_id.begins_with("ui:") or action_id.begins_with("world:")) else action_id
+	var gate: Dictionary = _gate(act_verb, action_id, args, principal)
+	if not bool(gate.get("ok", true)):
+		return gate
+	var out: Dictionary
 	if action_id.begins_with("ui:") or action_id.begins_with("world:"):
-		return _act_handle(action_id, String(args.get("verb", "")), args.get("value", null), body)
-	return _act_verb(action_id, args, principal)
+		out = _act_handle(action_id, String(args.get("verb", "")), args.get("value", null), body)
+	else:
+		out = _act_verb(action_id, args, principal)
+	# Close the approval the token bought, so the queue records what happened
+	# instead of leaving the item `running` forever.
+	var claimed: int = int(gate.get("approval_token", -1))
+	if claimed >= 0:
+		var coord := _coordinator()
+		if coord != null:
+			coord.close_approval(claimed, out)
+	return out
+
+## The sign-off gate (labs/prd-agent-lane.md sec 5). The human's own UI never
+## rides act() -- every caller here is an agent transport -- so a gated verb
+## parks and answers N35's refusal verbatim; an approved act arrives carrying
+## the token the coordinator issued and claims it exactly once.
+func _gate(verb: String, handle: String, args: Dictionary, principal: String) -> Dictionary:
+	var gated: bool = AgentCoordinatorScript.is_gated_verb(verb) or bool(args.get("requires_approval", false))
+	if not gated:
+		return {"ok": true}
+	var coord := _coordinator()
+	if coord == null:
+		return {
+			"ok": false,
+			"reason": "awaiting approval",
+			"approval": {"verb": verb, "handle": handle, "summary": "no coordinator is mounted; the act cannot be parked"},
+		}
+	var token: int = int(args.get("approval", -1))
+	if token >= 0 and bool(coord.claim_approval(token, verb, handle)):
+		return {"ok": true, "approval_token": token}
+	var parked: Dictionary = coord.park(verb, handle, principal)
+	return {
+		"ok": false,
+		"reason": "awaiting approval",
+		"approval": {
+			"token": int(parked.get("token", 0)),
+			"verb": verb,
+			"handle": handle,
+			"summary": String(parked.get("summary", "")),
+		},
+	}
+
+func _coordinator() -> Node:
+	return get_node_or_null("/root/AgentCoordinator")
 
 ## A `ui:`/`world:` handle. The gamestruct wire carries a `verb`: `set_value`
 ## is a VALUE WRITE (a text field or slider takes a value), `activate` presses.
@@ -1171,9 +1236,11 @@ func _coord(args: Dictionary) -> Dictionary:
 		"queue":
 			return {"ok": true, "queue": c.queue_of(handle)}
 		"approve":
-			return c.approve(handle, int(args.get("work_id", 0)))
+			return c.approve(handle, int(args.get("work_id", 0)), String(args.get("by", "")))
 		"reject":
-			return c.reject(handle, int(args.get("work_id", 0)), String(args.get("reason", "")))
+			return c.reject(handle, int(args.get("work_id", 0)), String(args.get("reason", "")), String(args.get("by", "")))
+		"parked":
+			return {"ok": true, "parked": c.parked_of(handle)}
 		"step":
 			return c.step()
 		"run":

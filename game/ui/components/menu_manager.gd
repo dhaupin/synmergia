@@ -970,11 +970,11 @@ func _show_exit_confirm() -> void:
 	var box := PanelContainer.new()
 	box.custom_minimum_size = Vector2(520, 0)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 16)
+	v.add_theme_constant_override("separation", UIStyles.space("lg"))
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 24)
+	margin.add_theme_constant_override("margin_left", UIStyles.space("xl"))
 	margin.add_theme_constant_override("margin_top", UIStyles.space("xl"))
-	margin.add_theme_constant_override("margin_right", 24)
+	margin.add_theme_constant_override("margin_right", UIStyles.space("xl"))
 	margin.add_theme_constant_override("margin_bottom", UIStyles.space("xl"))
 	var title := Label.new()
 	title.text = "Leave the world?"
@@ -987,7 +987,7 @@ func _show_exit_confirm() -> void:
 	body.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	buttons.add_theme_constant_override("separation", 16)
+	buttons.add_theme_constant_override("separation", UIStyles.space("lg"))
 	var stay := Button.new()
 	stay.text = "Keep Playing"
 	stay.custom_minimum_size = Vector2(200, 54)
@@ -1302,7 +1302,7 @@ func _debug_build_panel_ui(panel: Control, menu_manager: MenuManager) -> void:
 
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vbox.add_theme_constant_override("separation", 8)
+	vbox.add_theme_constant_override("separation", UIStyles.space("sm"))
 	panel_container.add_child(vbox)
 
 	# Tab container for different debug sections
@@ -1313,7 +1313,7 @@ func _debug_build_panel_ui(panel: Control, menu_manager: MenuManager) -> void:
 
 	# System Info tab
 	var sys_tab := VBoxContainer.new()
-	sys_tab.add_theme_constant_override("separation", 8)
+	sys_tab.add_theme_constant_override("separation", UIStyles.space("sm"))
 	tabs.add_child(sys_tab)
 	tabs.set_tab_title(tabs.get_child_count() - 1, " System")
 
@@ -1337,7 +1337,7 @@ func _debug_build_panel_ui(panel: Control, menu_manager: MenuManager) -> void:
 
 	# Network tab
 	var net_tab := VBoxContainer.new()
-	net_tab.add_theme_constant_override("separation", 8)
+	net_tab.add_theme_constant_override("separation", UIStyles.space("sm"))
 	tabs.add_child(net_tab)
 	tabs.set_tab_title(tabs.get_child_count() - 1, " Network")
 
@@ -1360,7 +1360,7 @@ func _debug_build_panel_ui(panel: Control, menu_manager: MenuManager) -> void:
 
 	# Performance tab
 	var perf_tab := VBoxContainer.new()
-	perf_tab.add_theme_constant_override("separation", 8)
+	perf_tab.add_theme_constant_override("separation", UIStyles.space("sm"))
 	tabs.add_child(perf_tab)
 	tabs.set_tab_title(tabs.get_child_count() - 1, " Performance")
 
@@ -1383,7 +1383,7 @@ func _debug_build_panel_ui(panel: Control, menu_manager: MenuManager) -> void:
 
 	# Entity Debug tab
 	var entity_tab := VBoxContainer.new()
-	entity_tab.add_theme_constant_override("separation", 8)
+	entity_tab.add_theme_constant_override("separation", UIStyles.space("sm"))
 	tabs.add_child(entity_tab)
 	tabs.set_tab_title(tabs.get_child_count() - 1, " Entities")
 

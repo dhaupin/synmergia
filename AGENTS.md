@@ -1090,6 +1090,18 @@ Run it after adding or renaming any data ids.
 - `enemy_type`: NORMAL, ELITE, BOSS, WORLD_BOSS
 - `level`, `health`, `attack_power`, `defense`
 
+### Respawn delay is zone data
+
+`ZoneData.respawn_timer` (seconds) is the ONE source for a zone's timed
+respawn delay. `RespawnService._get_zone_config` seeds
+`ZoneRespawnConfig.timed_respawn_seconds` from it the first time a zone is
+asked for; `set_zone_timed_respawn(zone_id, seconds)` is the runtime override.
+Before this the config kept a hardcoded 10 s and the authored field had NO
+reader, so the 12+ zones authoring 5-8 s all silently ran at 10 s. The
+respawn panel must resolve its zone with the SAME resolver the service uses
+(`ZoneManager.get_entity_zone_id`), or it builds a second config and shows a
+delay the service never honours. Pinned by `test_respawn_zone_config`.
+
 ### HouseData (`data/houses/`)
 Plot STRUCTURE tiers a player raises with `/buildhouse [tier]`. Three
 tiers (`house_claim` / `house_cottage` / `house_hall`) matching the canon
@@ -1463,6 +1475,28 @@ test in `game/tests/adapters/` that:
 
 Do not test against the live database in unit tests; spin up a
 test container or use the memory backend as the oracle.
+
+### The playthrough slices (real-play seams, one boot each)
+
+`playthrough_{core,shop,progress,social}` are the "does it work when actually
+played" receipts: each boots the real globe, drives the game's own input
+actions and UI panels, and asserts on LIVE node state. They share
+`tests/support/playthrough_harness.gd` (boot + the common receipts + the play
+helpers) and `tests/support/playthrough_entry.gd` (the SceneTree entry that
+spawns `<slice>_runner.gd`; the runner must be a Node, because a SceneTree
+script's awaits are stranded by StarterKitService's deferred grant timer).
+
+| slice | proves |
+|---|---|
+| `playthrough_core` | target -> attack -> kill -> XP -> loot -> equip -> repair -> die -> respawn |
+| `playthrough_shop` | NPC action menu -> shop buy/sell -> vault round-trip -> banker menu |
+| `playthrough_progress` | dialogue -> quest accept -> turn-in -> rewards -> journal -> waypoint/compass |
+| `playthrough_social` | friend request/accept/block -> chat channels -> ignore book |
+
+A slice costs 20-35 s, of which **~13 s is the world boot** -- so a new leg goes
+in the slice that owns it, never into a fifth boot. Each slice re-asserts the
+boot receipts, so a broken boot shows up in all four; that is deliberate, since
+it is not a per-area fact.
 
 ### Adapter layer overview
 

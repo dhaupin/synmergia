@@ -60,7 +60,12 @@ func _show_respawn_ui(player) -> void:
 
 func _get_respawn_options(player) -> Array[Dictionary]:
 	var options: Array[Dictionary] = []
-	var zone_id: String = player.current_zone if "current_zone" in player else ""
+	# Same resolver the service uses to pick the cycle. Reading
+	# player.current_zone here built a SECOND zone config whenever the two
+	# disagreed, so the panel could show a delay the service never honours.
+	var zone_id: String = ZoneManager.get_entity_zone_id(player) if ZoneManager else ""
+	if zone_id == "" and "current_zone" in player:
+		zone_id = player.current_zone
 
 	# Check what respawn modes are available
 	var available_modes = RespawnService.get_available_respawn_modes(player, zone_id)
