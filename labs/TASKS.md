@@ -18,6 +18,72 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03f -- three climate bands that could never be reached
+
+Audit of the biome/terrain layer (the "flora and biomes are half built" thread).
+Every band was counted over a 24k-direction Fibonacci sweep of the shipped
+seed before anything was changed:
+
+    OCEAN_DEEP 15569  SHORE 2827  ALPINE 772  LAKE 734  GRASSLAND 482
+    JUNGLE 376  TUNDRA 286  SAVANNA 183  FOREST 169  BADLANDS 73
+    ALPINE_MEADOW 64  RIVER 47  STEPPE 29  DESERT 5
+    OCEAN_SHELF 0   TAIGA 0   SWAMP 0
+
+Three bands were dead, each for a different reason, and each is a whole row of
+palette + tree density + detail density + stone density that never shipped:
+
+- **OCEAN_SHELF was 0.4 mm out of reach.** The shelf line was
+  `sea - OCEAN_DEPTH_MIN * 0.5` (4.5 m); the shallowest ocean sample on this
+  seed is **4.505 m**. The whole ocean floor spans 4.5 .. 20 m, so no line
+  under 4.5 m can ever select anything. Now `OCEAN_SHELF_DEPTH = 9.0`
+  (measured: 13% of the ocean reads SHELF, 87% stays DEEP).
+- **TAIGA needed `t <= ALPINE_T`, but the freeze ladder already returns every
+  `t < ALPINE_T`** as ALPINE_MEADOW/TUNDRA. The green ladder's `else TAIGA`
+  could only fire at exactly `t == ALPINE_T` -- measure zero. Now a real
+  boreal line `TAIGA_T = 0.46` (46 samples, 150 trees/km2 come alive).
+- **SWAMP is dead at the hydrology, not at the threshold.** Of 306 wet+warm
+  land samples with a real standing-water surface, only **2** have the table
+  BELOW the ground; the other 304 are flooded (LAKE owns them).
+  `hydro_water_surface` fades the surface into the ground at the basin rim
+  (`lerp(surface, h, dry)` then `max(..., h)`), so a waterlogged bank taller
+  than ~1.5 m does not exist in the field. Left as a documented decision
+  (it is the same field the lake carve and the water mesh read), and pinned
+  as KNOWN-DEAD in the new gate so the day it gains terrain the gate fails.
+
+Also fixed: **`_biome_weights_from` summed to 1.12**, not 1.0. It wrote
+`weights[id] = 1.0 - pinch` per pinch, so a grassland that was both wet and
+high read `{GRASSLAND 0.88, SWAMP 0.12, FOREST 0.12}` -- against its own
+documented `1.0 +- 0.03` contract, and `vertex_color` accumulates
+`weight * palette` with no normalise, so those vertices painted 12% bright.
+The pinches now subtract (`_pinch()`), worst error 0.0000.
+
+New gate: `game/tests/test_biome_reachability.gd` (in `[world]`). It resolves
+every BiomeId over a 12k sweep, requires `>= 3` hits each, checks DESERT on its
+authored owner (the Sun Pans atoll -- the seed rolls no desert bands), checks
+the weights sum, and asserts SWAMP is still dead. Negative control: restoring
+the old law fails it on `OCEAN_SHELF=0, TAIGA=0` and `sum=1.120`.
+
+### The prop finding this round did NOT fix: rocks never reach the near view
+
+Measured, not guessed. `rock_specs` authors 520 rocks + 47 boulders for the
+whole planet (20-34 per face) and `prop_layer` buckets them into chunks:
+
+    ROCKS   248/520 survive the sea test      BOULDERS 22/47
+    faces that keep ZERO rocks: 9 of 20 (f0, f1, f3, f4, f7, f11, f12, f14, f15)
+    starter face 16 keeps 23/23 -- but those 23 land in 11 chunks of 64,
+    and all 11 are outside the 97 chunks the clipmap actually built
+
+So a boot near spawn builds 97 chunks and shows **rock=0, boulder=0** (the
+prop probe's own totals agree). The cause is that the rock law is a PER-FACE
+fixed scatter written for the retired whole-face streamer: 26 per 251 km2 is
+0.1 rocks/km2, against 60 trees/km2 and 2600 pebbles/km2, and the barycentric
+draw clusters them into a corner of the face. `rock_top_height` reads the same
+per-face list, so the walk law and the render law are coupled: fixing the
+density means a chunk-local rock index both sides query, which is a design
+round of its own (and a density call: 0.1 -> what?). Recorded here so the
+next round starts from the measurement.
+
+
 ## 2026-12-03e -- promote, and the deploy step that had been publishing nothing
 
   - **Promote #238:** `main` `97a9a493` -> `983bad6a` (27 commits, 15 PRs);

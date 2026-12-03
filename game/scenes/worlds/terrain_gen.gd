@@ -185,6 +185,13 @@ const SEA_LEVEL_MIN: float = 4.0
 const SEA_LEVEL_SPAN: float = 3.0
 ## Ocean floor depth range below the sea line (the swimmable shelf).
 const OCEAN_DEPTH_MIN: float = 9.0
+## SHALLOW-WATER SHELF: ocean water shallower than this reads SHELF, deeper
+## reads DEEP. Measured on the shipped seed (24k-sample scan): the ocean
+## floor spans 4.5 .. 20 m, so the old OCEAN_DEPTH_MIN * 0.5 (4.5 m) line
+## selected NOTHING -- OCEAN_SHELF was dead content. 9 m puts the ring tight
+## to the coasts (13% of the ocean) and still leaves the abyss (87%) DEEP.
+## Pinned by test_biome_reachability.
+const OCEAN_SHELF_DEPTH: float = 9.0
 const OCEAN_DEPTH_SPAN: float = 6.0
 ## THE POLAR CAPS (v12, the "real planet" law): two authored ice/snow
 ## landmasses at the top and bottom of the sphere, like a real planet.
@@ -1135,6 +1142,14 @@ class BiomeId:
 ## reads: below this the heightfield is underwater).
 const OCEAN_LAND_LINE: float = 0.18
 
+## THE BOREAL LINE: the split between FOREST and TAIGA on the cold-wet
+## ladder. It MUST sit above ALPINE_T or the band is dead: the freeze ladder
+## already returned every t < ALPINE_T as ALPINE_MEADOW/TUNDRA, so the green
+## ladder's `else TAIGA` could only fire at t == ALPINE_T exactly (measured
+## 0/24000 samples -- the band and its 150 trees/km2 were unreachable).
+## 0.46 keeps a real boreal belt between the alpine meadows and the forest.
+## Pinned by test_biome_reachability.
+const TAIGA_T: float = 0.46
 ## Temperature law bands (fractions, pure in [0,1]).
 ## THE RANGE-ERA LAPSE: the alpine line sits ~286 m and the snow line
 ## ~353 m at the subtropical base heat - foothills temperate, summits
@@ -1278,7 +1293,7 @@ static func climate_biome_at(d: Vector3, world_seed: PackedByteArray, height: fl
 	var bridge: float = road_state_at(d, world_seed).y
 	# Ocean bands by the land law (deep vs shelf by depth).
 	if land < OCEAN_LAND_LINE:
-		if height < sea_level(world_seed) - OCEAN_DEPTH_MIN * 0.5:
+		if height < sea_level(world_seed) - OCEAN_SHELF_DEPTH:
 			return BiomeId.OCEAN_DEEP
 		return BiomeId.OCEAN_SHELF
 	# River channel: running water above every other land band (the
@@ -1340,16 +1355,29 @@ static func climate_biome_at(d: Vector3, world_seed: PackedByteArray, height: fl
 	elif t >= 0.55 and m >= DRY_T and m < SAVANNA_M:
 		warm_id = BiomeId.SAVANNA
 	elif m > 0.55:
-		warm_id = BiomeId.FOREST if t > ALPINE_T else BiomeId.TAIGA
+		warm_id = BiomeId.FOREST if t > TAIGA_T else BiomeId.TAIGA
 	# (the homeland plains yield fires ABOVE the dry ladder now: the
 	# boot belt is grassland once water/freezes/swamp have had their
 	# say, so no redundant rescue sits here anymore).
 	return warm_id
 
 
-## The SWAMP WETNESS law: the marsh RING around gated water (a band
+## THE SWAMP WETNESS law: the marsh RING around gated water (a band
 ## of waterlogged ground straddling the surface line, at ANY height,
 ## where the basin gate stands). Pure; the probe pins its rim law.
+##
+## KNOWN DEAD BAND (measured 2026-12-03, 24k-sample scan): this fires
+## 0/24000. It is not the threshold -- it is the hydrology. Of 306
+## wet+warm land samples with a real standing-water surface, only 2 have
+## the table BELOW the ground; the other 304 are flooded (the LAKE band
+## owns them). hydro_water_surface fades the surface into the ground at
+## the basin rim (`lerp(surface, h, dry)` then `max(..., h)`), so a
+## "waterlogged bank" taller than ~1.5 m does not exist in the field at
+## all. Giving the marsh a body means changing the water-table law (the
+## same field the lake carve and the water mesh read), so it is left as a
+## documented decision rather than a drive-by edit.
+## test_biome_reachability allowlists SWAMP and asserts it is STILL dead,
+## so the day someone gives it terrain the gate fails and forces the fix.
 static func climate_swamp_wetness(d: Vector3, world_seed: PackedByteArray, height: float, surface: float) -> float:
 	if surface < -1e8:
 		return 0.0  # no basin support here: bone dry swampwise
@@ -1768,35 +1796,37 @@ static func _biome_weights_from(id: int, t: float, m: float, h: float, sea: floa
 	var pinch: float = 0.12
 	if id == BiomeId.GRASSLAND:
 		if m > SWAMP_T - 0.08:
-			weights[BiomeId.SWAMP] = pinch
-			weights[id] = 1.0 - pinch
+			_pinch(weights, id, BiomeId.SWAMP, pinch)
 		if t > 0.55 and m < DRY_T + 0.06:
-			weights[BiomeId.DESERT] = pinch
-			weights[id] = 1.0 - pinch
+			_pinch(weights, id, BiomeId.DESERT, pinch)
 		if h > sea + 16.0:
-			weights[BiomeId.FOREST] = pinch
-			weights[id] = 1.0 - pinch
+			_pinch(weights, id, BiomeId.FOREST, pinch)
 	elif id == BiomeId.FOREST or id == BiomeId.TAIGA:
-		weights[BiomeId.GRASSLAND] = pinch
-		weights[id] = 1.0 - pinch
+		_pinch(weights, id, BiomeId.GRASSLAND, pinch)
 	elif id == BiomeId.SHORE:
-		weights[BiomeId.OCEAN_SHELF] = pinch
-		weights[id] = 1.0 - pinch
+		_pinch(weights, id, BiomeId.OCEAN_SHELF, pinch)
 	# THE VARIETY PINCHES: the weights law grew the neighbor pinches so
 	# the new band edges blend, not ring.
 	elif id == BiomeId.JUNGLE:
-		weights[BiomeId.FOREST] = pinch
-		weights[id] = 1.0 - pinch
+		_pinch(weights, id, BiomeId.FOREST, pinch)
 	elif id == BiomeId.SAVANNA:
-		weights[BiomeId.DESERT if t > 0.62 else BiomeId.GRASSLAND] = pinch
-		weights[id] = 1.0 - pinch
+		_pinch(weights, id, BiomeId.DESERT if t > 0.62 else BiomeId.GRASSLAND, pinch)
 	elif id == BiomeId.STEPPE:
-		weights[BiomeId.TUNDRA] = pinch  # the temperature-ladder pinch
-		weights[id] = 1.0 - pinch
+		_pinch(weights, id, BiomeId.TUNDRA, pinch)  # the temperature-ladder pinch
 	elif id == BiomeId.BADLANDS:
-		weights[BiomeId.DESERT] = pinch
-		weights[id] = 1.0 - pinch
+		_pinch(weights, id, BiomeId.DESERT, pinch)
 	return weights
+
+
+## Add one neighbour pinch and take it OUT of the primary. The old law
+## wrote `weights[id] = 1.0 - pinch` per pinch, so a grassland that was
+## both wet and high read {GRASSLAND 0.88, SWAMP 0.12, FOREST 0.12} --
+## a 1.12 sum against this function's own documented "sum to 1.0 +- 0.03"
+## contract, and vertex_color (which accumulates weight * palette with no
+## normalise) painted it 12% too bright. Subtracting keeps the contract.
+static func _pinch(weights: Dictionary, id: int, other: int, pinch: float) -> void:
+	weights[other] = float(weights.get(other, 0.0)) + pinch
+	weights[id] = float(weights[id]) - pinch
 
 
 # -- v3 HYDROLOGY (prd-terrain.md slice 3, shipped with the climate) ----
