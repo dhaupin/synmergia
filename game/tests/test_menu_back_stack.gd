@@ -54,6 +54,25 @@ func _frames(n: int) -> void:
 	for i in range(n):
 		await process_frame
 
+## The live exit question, found the way the code finds it: by name on the
+## interaction stack (there is no separate member any more).
+func _exit_modal(mm: Node) -> Node:
+	for i in mm.get("_interactions"):
+		if is_instance_valid(i) and i.name == "ExitConfirm":
+			return i
+	return null
+
+func _find_button(node: Node, text: String) -> Button:
+	if node == null:
+		return null
+	for child in node.get_children():
+		if child is Button and (child as Button).text == text:
+			return child
+		var found := _find_button(child, text)
+		if found != null:
+			return found
+	return null
+
 func _press(keycode: int) -> void:
 	var ev := InputEventKey.new()
 	ev.keycode = keycode
@@ -115,13 +134,30 @@ func _run() -> void:
 		"O puts Settings on the stack (%s)" % str(mm.get_open_panels()))
 	await _press(KEY_ESCAPE)
 	_check(not settings.visible, "ESC closes Settings")
-	var confirm = mm.get("_exit_confirm")
-	_check(confirm == null or not is_instance_valid(confirm),
+	_check(_exit_modal(mm) == null,
 		"ESC with Settings open does not ask to leave the world")
 	await _press(KEY_O)
 	await _press(KEY_O)
 	_check(not settings.visible and not mm.get_open_panels().has("settings"),
 		"O twice opens then closes Settings, off the stack")
+
+	# --- the exit question is the ONE modal ---------------------------------
+	# It used to be a hand-built copy of the dialog inside MenuManager: its own
+	# dim, centre, box and plain buttons, with no X, no focus, no announcement,
+	# and not on the back-gesture stack. It must be the shared modal now, and a
+	# second back must dismiss it.
+	await _press(KEY_ESCAPE)
+	var exit_modal: Node = _exit_modal(mm)
+	_check(exit_modal != null, "with nothing open the back gesture asks to leave the world")
+	_check(exit_modal != null and exit_modal.has_method("close_modal"),
+		"the exit question is the shared modal, not a hand-built copy")
+	_check(exit_modal != null and mm.get("_interactions").has(exit_modal),
+		"the exit question is on the back-gesture stack")
+	var exit_ok: Button = _find_button(exit_modal, "Exit")
+	_check(exit_ok != null and exit_ok.theme_type_variation == "DangerButton",
+		"the exit door is the danger variation")
+	await _press(KEY_ESCAPE)
+	_check(_exit_modal(mm) == null, "a second back dismisses the exit question")
 
 	# --- one "is anything open" predicate ---------------------------------
 	# The world map registers as an INTERACTION, not a menu panel. A panel

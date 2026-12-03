@@ -237,7 +237,7 @@ func _invite_named(target_name: String) -> void:
 func _on_leave_guild() -> void:
 	InteractionModal.show_modal(self, "Leave Guild",
 		"Are you sure you want to leave the guild?", "Leave", false,
-		func(_text: String) -> void: _leave_guild_confirmed())
+		func(_text: String) -> void: _leave_guild_confirmed(), true)
 
 
 func _leave_guild_confirmed() -> void:

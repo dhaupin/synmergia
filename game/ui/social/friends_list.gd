@@ -263,7 +263,7 @@ func _show_friend_options(friend_id: String, friend_name: String) -> void:
 	var friend_id_ref := friend_id
 	InteractionModalLib.show_modal(self, "Remove Friend",
 		"Remove %s from friends?" % friend_name, "Remove", false,
-		func(_text: String) -> void: _remove_friend(friend_id_ref))
+		func(_text: String) -> void: _remove_friend(friend_id_ref), true)
 
 func _remove_friend(friend_id: String) -> void:
 	if _friendsservice():
