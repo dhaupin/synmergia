@@ -22,6 +22,7 @@ const Layers = preload("res://core/schemas/layer_profile.gd")
 ## shell is a WaterKit call reading its `OceanVolume` declaration, the render
 ## twin of the swim law (the moon/underworld draw their water the same way).
 const WaterKit = preload("res://core/world/water_kit.gd")
+const SkyLaw = preload("res://core/world/sky_law.gd")
 ## The main world's sea declaration: the visible shell and the swim law read
 ## ONE `OceanVolume` (data/oceans/ocean_sundered_sea.tres).
 const SEA_VOLUME_ID: String = "ocean_sundered_sea"
@@ -285,6 +286,9 @@ func _ready() -> void:
 	# AFTER the scene is current -- the overlay is down, the player
 	# stands on law terrain, and the world fills in visibly, like the
 	# LOD streams beside it.
+	# The door's readiness flag (AgentDriver._world_ready): set until the last
+	# wave lands, so an agent waits instead of acting into a half-built world.
+	set_meta("boot_waves_pending", true)
 	_boot_waves()
 
 
@@ -373,6 +377,7 @@ func _boot_waves() -> void:
 	## "world is fully dressed" moment; a meta ABSENT after 90 s is the
 	## environment verdict (old boots carry no stamp at all).
 	set_meta("boot_waves_done_ms", int(Time.get_ticks_msec() - _boot_start_ms))
+	remove_meta("boot_waves_pending")
 
 
 ## THE AUTHORED TERRAFORM (data-driven, backend-seam-first): the
@@ -1196,48 +1201,35 @@ func _build_sun() -> void:
 	# This node owns the SKY SHADE: background + ambient, driven per
 	# frame by the same day curve the bodies ride.
 	var env := WorldEnvironment.new()
-	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = NIGHT_BG
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.4, 0.45, 0.5)
-	e.ambient_light_energy = NIGHT_AMBIENT
+	var e: Environment = SkyLaw.build_environment()
 	add_child(env)
 	env.environment = e
 	_env = e
+	SkyLaw.apply(e, _sky_phase())
 
 
-# THE SKY SHADE LAW (one clock): the background gradient and the
-# ambient energy are pure functions of the Concord epoch's day phase
-# (the SAME clock SkySun/SkyMoon/SignService read -- no second clock)
-# through three keyed ramps: deep blue-black night, amber dusk band,
-# clean blue day.
-# Night readability (the "sky is black" report): 0.015,0.025,0.055
-# rendered as near-void. The night floor is a deep STARLIGHT blue --
-# clearly night, never a blank black sheet.
-const NIGHT_BG: Color = Color(0.055, 0.085, 0.16)
-const DAY_BG: Color = Color(0.30, 0.48, 0.66)
-const DUSK_BG: Color = Color(0.52, 0.24, 0.18)
-const NIGHT_AMBIENT: float = 0.32
-const DAY_AMBIENT: float = 0.60
+# THE SKY SHADE LAW lives in core/world/sky_law.gd: the dome, the aerial
+# haze, the exposure curve and the sun's shadow footprint, all pure
+# functions of the one sky clock. This node owns the WorldEnvironment node
+# and the per-frame push only, so the ramps have ONE home (the second copy
+# that used to live here is how the background drifted from the sun light).
 
 var _env: Environment = null
+
+
+## The sky phase the atmosphere is drawn at: the SAME epoch SkySun, SkyMoon
+## and SignService read. One clock, no second accumulation.
+func _sky_phase() -> float:
+	var svc := get_node_or_null("/root/SignService")
+	var epoch: float = svc.sky_epoch_days() if svc != null and svc.has_method("sky_epoch_days") \
+		else float(Time.get_unix_time_from_system()) / 86400.0
+	return fposmod(epoch, 1.0)
 
 
 func _process(_delta: float) -> void:
 	if _env == null:
 		return
-	var svc := get_node_or_null("/root/SignService")
-	var epoch: float = svc.sky_epoch_days() if svc != null and svc.has_method("sky_epoch_days") \
-		else float(Time.get_unix_time_from_system()) / 86400.0
-	var phase := fposmod(epoch, 1.0)
-	# The day curve mirrors sky_sun's (0 = dawn, 0.25 = noon, 0.5 =
-	# dusk); the dusk band fires mid-ramp only.
-	var day := clampf(sin(phase * TAU) * 1.6 + 0.08, 0.0, 1.0)
-	var dusk := smoothstep(0.0, 0.45, day) * (1.0 - smoothstep(0.45, 0.95, day))
-	var bg: Color = NIGHT_BG.lerp(DAY_BG, day)
-	_env.background_color = bg.lerp(DUSK_BG, dusk * 0.55)
-	_env.ambient_light_energy = NIGHT_AMBIENT + (DAY_AMBIENT - NIGHT_AMBIENT) * day
+	SkyLaw.apply(_env, _sky_phase())
 
 
 ## S10: the arena gateway trigger at the village edge. An Area3D under

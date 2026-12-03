@@ -112,7 +112,7 @@ func _create_slot(index: int) -> Control:
 	icon.custom_minimum_size = Vector2(38, 38)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.modulate = Color(1, 1, 1, 0.3)
+	icon.modulate = UIStyles.COLORS.spent
 	vbox.add_child(icon)
 
 	var cooldown_spiral := TextureProgressBar.new()
@@ -139,7 +139,7 @@ func _create_slot(index: int) -> Control:
 	cooldown_text.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	cooldown_text.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	cooldown_text.add_theme_constant_override("outline_size", 2)
-	cooldown_text.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	cooldown_text.add_theme_color_override("outline_color", Color.BLACK)
 	slot.add_child(cooldown_text)
 
 	var keybind := Label.new()
@@ -155,7 +155,7 @@ func _create_slot(index: int) -> Control:
 	keybind.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	keybind.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	keybind.add_theme_constant_override("outline_size", 1)
-	keybind.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	keybind.add_theme_color_override("outline_color", Color.BLACK)
 	slot.add_child(keybind)
 
 	var stack_label := Label.new()
@@ -171,7 +171,7 @@ func _create_slot(index: int) -> Control:
 	stack_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	stack_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	stack_label.add_theme_constant_override("outline_size", 2)
-	stack_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	stack_label.add_theme_color_override("outline_color", Color.BLACK)
 	slot.add_child(stack_label)
 
 	var low_stack_warning := ColorRect.new()
@@ -205,7 +205,7 @@ func _create_spiral_progress() -> Texture2D:
 				var alpha: float = 0.6 * (1.0 - (dist - (radius - 3)) / 3.0)
 				img.set_pixel(x, y, Color(0.3, 1.0, 0.5, alpha))
 			else:
-				img.set_pixel(x, y, Color(0, 0, 0, 0))
+				img.set_pixel(x, y, Color.TRANSPARENT)
 	return ImageTexture.create_from_image(img)
 
 func _input(event: InputEvent) -> void:
@@ -334,7 +334,7 @@ func _start_drag(index: int, position: Vector2) -> void:
 	_drag_preview.z_index = 1000
 
 	if source_slot:
-		source_slot.modulate = Color(1, 1, 1, 0.5)
+		source_slot.modulate = UIStyles.COLORS.dim
 
 func _update_drag_preview(position: Vector2) -> void:
 	if _drag_preview and is_instance_valid(_drag_preview):
@@ -362,7 +362,7 @@ func _clear_drag_preview() -> void:
 		_drag_preview = null
 	var source_slot: Control = _get_slot_control(_drag_source_index)
 	if source_slot:
-		source_slot.modulate = Color(1, 1, 1, 1)
+		source_slot.modulate = Color.WHITE
 
 
 func _get_slot_control(index: int) -> Control:
@@ -399,7 +399,7 @@ func _clear_slot(index: int) -> void:
 	var style: StyleBoxFlat = slot.get_theme_stylebox("panel")
 
 	if icon:
-		icon.modulate = Color(1, 1, 1, 0.3)
+		icon.modulate = UIStyles.COLORS.spent
 		icon.texture = null
 	if stack:
 		stack.visible = false
@@ -428,7 +428,7 @@ func set_slot_item(index: int, item_data: Dictionary) -> void:
 		_slot_items.erase(index)
 		_slot_cooldowns.erase(index)
 		if icon:
-			icon.modulate = Color(1, 1, 1, 0.3)
+			icon.modulate = UIStyles.COLORS.spent
 			icon.texture = null
 		if stack:
 			stack.visible = false
@@ -451,7 +451,7 @@ func set_slot_item(index: int, item_data: Dictionary) -> void:
 		"Consumable. Click or press its key to use."
 	)
 	if icon:
-		icon.modulate = Color(1, 1, 1, 1)
+		icon.modulate = Color.WHITE
 		icon.texture = IconResolver.get_item_icon_from_dict(item_data)
 
 	# Inspect: hover or long-press (one attach, both modes). The panel's action

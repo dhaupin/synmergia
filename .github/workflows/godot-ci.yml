@@ -49,12 +49,24 @@ jobs:
         # (a dropped test, a duplicate, a collapsed group) would be a GREEN,
         # shorter gate. This grades the plan itself; no Godot needed.
         run: python3 scripts/test_groups_plan.py
-      - name: Touch HUD icons match their generator
-        # The six touch verbs are minted by scripts/gen_touch_icons.py and the
+      - name: Placeholder icons exist for every named path
+        # scripts/gen_icons.py mints the catalog/container/target-frame
+        # placeholders. --check writes nothing and fails when a declaration
+        # names an icon that is not on disk, or when the path points into a
+        # retired directory. test_icon_paths is the same law from inside Godot
+        # (it also counts each placeholder's ink).
+        run: python3 scripts/gen_icons.py --check
+      - name: HUD icons match their generator
+        # The HUD icons are minted by scripts/gen_hud_icons.py and the
         # PNGs are committed. --check re-derives every one and fails on a
         # hand-edited or stale file -- the same drift gate the embedded bundle
         # uses, and it needs no Godot.
-        run: python3 scripts/gen_touch_icons.py --check
+        run: python3 scripts/gen_hud_icons.py --check
+      - name: Set coverage lint
+        # Every runnable test must be in a set or pinned in [untriaged]. A test
+        # nobody registers is a test nobody runs -- the exact drift that left
+        # 183 tests out of CI. Plan-only, no Godot, fails in seconds.
+        run: sh ./scripts/godot_test_runner.sh --lint-sets
       - name: Choose the sets, and fan them out
         id: plan
         run: |

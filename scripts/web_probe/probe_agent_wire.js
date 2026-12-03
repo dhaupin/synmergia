@@ -281,14 +281,17 @@ const bail = async (tag, extra) => {
         if (!(travelled > 0)) return locoFail("loco-position-frozen", "moving=true but the position never changed");
         console.log("STEP8 locomotion:", JSON.stringify(loco.legs));
 
-        // STEP 9 (the eyes, N22-N24): the in-page wire has no pixels and says
-        // so by name; the family's capture lane gives them from outside.
+        // STEP 9 (the eyes, N22-N24): the page now carries its own capture. The
+        // host publishes JSON TEXT on the side channel, so the client decodes it;
+        // the descriptor's `base64` is a real PNG (asserted in STEP9b).
         const inPage = await page.evaluate(() => {
                 const a = window.SynmergiaAgent;
                 if (!a || typeof a.see !== "function") {
-                        return { ok: false, reason: "the in-page wire carries observe/act/events only; see lives on the door" };
+                        return { ok: false, reason: "no see hook on the page" };
                 }
-                return Promise.resolve(a.see()).then((r) => JSON.parse(JSON.stringify(r)));
+                const raw = a.see();
+                const out = typeof raw === "string" ? JSON.parse(raw) : raw;
+                return { ok: out && out.ok, mode: out && out.mode, bytes: out && out.bytes, base64: !!(out && out.base64) };
         }).catch((e) => ({ error: String((e && e.message) || e) }));
         console.log("STEP9 in-page see:", JSON.stringify(inPage));
         const eye = await seeLive(PORT);
@@ -298,10 +301,45 @@ const bail = async (tag, extra) => {
         const alive = await page.evaluate(() => 2).catch(() => null);
         if (alive !== 2) return bail("see-closed-the-session", "the page died when the capture disconnected");
 
+        // STEP 9b (the eyes, in-page): the page has pixels of its own. see()
+        // inlines a real PNG (base64) because a virtual file cannot be fetched
+        // back, so a companion on the same page needs no door. The assertion is
+        // the PNG signature plus a non-skeletal payload -- never "an object
+        // came back", which a stub could satisfy.
+        const eyes = await page.evaluate(() => {
+                const a = window.SynmergiaAgent;
+                if (!a || typeof a.see !== "function") return { ok: false, reason: "no see hook" };
+                try {
+                        const raw = a.see({ label: "probe" });
+                        return typeof raw === "string" ? JSON.parse(raw) : raw;
+                } catch (e) { return { ok: false, reason: "see threw: " + e.message }; }
+        });
+        let png = null;
+        try { png = eyes && eyes.base64 ? Buffer.from(eyes.base64, "base64") : null; } catch (e) { png = null; }
+        const magic = png && png.length >= 8 ? png.subarray(0, 8).toString("hex") : "";
+        const eyesLeg = {
+                ok: !!(eyes && eyes.ok === true),
+                mode: eyes && eyes.mode,
+                width: eyes && eyes.width,
+                height: eyes && eyes.height,
+                bytes: png ? png.length : 0,
+                png: magic === "89504e470d0a1a0a",
+        };
+        eyesLeg.pass = eyesLeg.ok && eyesLeg.png && eyesLeg.bytes >= 1024 && eyesLeg.width >= 320 && eyesLeg.height >= 200;
+        console.log("STEP9b in-page see:", JSON.stringify(eyesLeg));
+        if (!eyesLeg.pass) {
+                return bail("see-inline-failed", JSON.stringify({
+                        eyes: eyes && { ok: eyes.ok, reason: eyes.reason, mode: eyes.mode, bytes: eyesLeg.bytes },
+                        magic,
+                }));
+        }
+        // The picture travels with the job, beside the eyestruct frame.
+        try { fs.writeFileSync(path.join(OUT, "syn_wire_see_inline.png"), png); } catch (e) {}
+
         console.log("MARKS:", JSON.stringify(Array.from(marks)));
         console.log("ERRORS:", JSON.stringify(errors.slice(0, 6)));
-        const pass = !!world && errors.length === 0 && loco.legs.every((l) => l.pass);
-        console.log("RESULT:", pass ? "PASS (drove menu -> register -> lobby -> species -> class -> world by stable handle through window.SynmergiaAgent; locomotion proven by state transition; the live frame captured through eyestruct --session)" : "PARTIAL");
+        const pass = !!world && errors.length === 0 && loco.legs.every((l) => l.pass) && eyesLeg.pass;
+        console.log("RESULT:", pass ? "PASS (drove menu -> register -> lobby -> species -> class -> world by stable handle through window.SynmergiaAgent; locomotion proven by state transition; the live frame captured through eyestruct --session; the in-page see() returned a real PNG)" : "PARTIAL");
         await browser.close().catch(() => {});
         server.close();
         process.exit(pass ? 0 : 1);

@@ -326,7 +326,7 @@ func _create_channel_tabs() -> void:
 		btn.text = ch.name
 		UIStyles.apply_accessibility(btn, "%s channel" % ch.name, "Read the %s channel" % ch.name, Control.FOCUS_ALL)
 		btn.add_theme_color_override("font_color", ch.color)
-		btn.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+		btn.add_theme_color_override("font_hover_color", UIStyles.COLORS.text_primary)
 		btn.custom_minimum_size.x = 60
 		btn.toggle_mode = true
 		btn.theme_type_variation = "TabButton"

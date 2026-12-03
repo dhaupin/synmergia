@@ -199,12 +199,16 @@ Three surfaces look like tab bars and are deliberately not one:
 The law is "a selection is a row"; a set of independent filters is not a
 selection. If a future surface needs "one of N", it is `create_tab_row`.
 
-## 3p. The touch cluster: a word does not fit, so the label is a picture
+## 3p. The letter labels: two strips, one law -- a word does not fit, so the label is a picture
 
-The mobile HUD's six verb buttons said `ATK` / `JMP` / `CRH` / `DSL` / `MNT` /
-`ACT`. That is the type ladder's problem at the other end: a 64-96 px circle
-cannot hold a word, so the layout answered with an abbreviation, and an
-abbreviation is only a label if you already know the layout. A sighted
+Two HUD surfaces labelled themselves with letters because the widget is small:
+the mobile cluster's six verbs (`ATK` / `JMP` / `CRH` / `DSL` / `MNT` / `ACT` on
+64 px circles) and the minimap's ten layer chips (`P` / `N` / `E` / `Q` / `*` /
+`$` / `W` / `G` / `A` / `T` on 22x16 chips, plus `M` for the world map).
+
+That is the type ladder's problem at the other end: a 64-96 px circle, or a
+22 px chip, cannot hold a word, so the layout answered with an abbreviation --
+and an abbreviation is only a label if you already know the layout. A sighted
 newcomer reads six consonants; a reader reads whatever `accessibility_name`
 says, which is why the two labels had already been separated (#140).
 
@@ -212,30 +216,338 @@ says, which is why the two labels had already been separated (#140).
   not an abbreviation -- it names the keyboard slot it mirrors -- so
   `ability_1..4` still read `1..4`, and the six verbs carry a white silhouette
   from `res://ui/textures/touch/`.
+- **The layer chips are icons too, tinted by their layer.** Ten chips in a
+  190 px plaque means a 22x16 box: no room for a word, and a letter there is
+  only a legend for a player who already knows the map. Each chip wears its
+  layer's silhouette from `res://ui/textures/map/`, tinted with that layer's
+  colour, so the strip still reads as ten meanings and not ten identical
+  marks. `icon_max_width` (13 px) is a **theme constant**, not a property --
+  assigning the property errors and silently skips the tint that follows it.
+- **A high-contrast pass re-tints from the chip's own meta, not its current
+  colour.** `_tint_toggle_icon` reads `layer_color` off the button, so flipping
+  the mode back does not leave the high-contrast hue stuck; reading the live
+  icon colour would make it sticky.
 - **White on transparent, tinted at the button.** One PNG serves the normal and
   the high-contrast palette because the Button paints it with
-  `icon_normal_color` (the same `text_primary` the glyph used). `icon_max_width`
-  is `0.58 * min(w, h)`, so the mark breathes inside the circle at every size
-  the cluster authors.
-- **The art is generated, and the generator is the source.** `scripts/gen_touch_icons.py`
-  draws each icon from primitives (segment, disc, ring, upper arc) at 4x
-  supersampling and writes a 64x64 RGBA PNG through `gen_icons.write_png` -- the
-  one PNG writer this repo has, not a second copy. `--check` re-derives every
+  `icon_normal_color`. On the cluster the cap is `0.58 * min(w, h)`, so the
+  mark breathes inside the circle at every size the cluster authors; on the
+  layer chips it is a flat 13 px.
+- **The art is generated, and the generator is the source.** `scripts/gen_hud_icons.py`
+  mints both groups (`touch`, `map`) from primitives (segment, disc, ring,
+  upper arc, filled triangle, dome, box) at 4x supersampling and writes a 64x64
+  RGBA PNG through `gen_icons.write_png` -- the one PNG writer this repo has,
+  not a second copy. A group is a directory plus a name->shape map, so a third
+  strip is a table entry, not a third script. `--check` re-derives every
   file and fails on drift, and `godot-ci.yml`'s `plan` job runs it, so a
   hand-edited PNG is caught the same way a stale embedded bundle is.
 - **A name is not a label and a label is not a name.** `ACTION_VERBS` is a
-  const now (it was a local map inside the build loop), so
-  `test_touch_hud_icons` can prove every action in `DEFAULT_BUTTONS` still has a
-  spoken verb. Losing the glyph must never lose the name.
-- **`test_touch_hud_icons` holds both halves**: every icon path resolves to a
-  64x64 texture with ink (an all-transparent PNG renders as an empty circle and
-  would pass a path check), no verb button carries visible text, no text button
-  is a letter pair, and all ten actions have a verb. Proven both ways: `CRH`
+  const now (it was a local map inside the build loop), so `test_hud_icons` can
+  prove every action in `DEFAULT_BUTTONS` still has a spoken verb. Losing the
+  glyph must never lose the name.
+- **`test_hud_icons` holds both halves for both strips**: every icon path
+  resolves to a 64x64 texture with ink (an all-transparent PNG renders as an
+  empty button and would pass a path check), no iconed button carries visible
+  text, no text button is a letter pair, and every control keeps the
+  `accessibility_name` it was given. The minimap half spawns the real node and
+  reads the buttons it built -- the layer list is local to the builder, so the
+  live tree is the only honest witness. Proven both ways: `CRH`
   restored as a text label fails `'crouch' is not a letter abbreviation`, and a
   blanked `attack.png` fails `has ink (0 of 1024 sampled pixels)`.
 - **A texture leg reads the IMPORTED image**, so a freshly minted PNG needs
   `godot --headless --path game --import` before the gate sees it -- the same
   cache rule that applies to a new `class_name`. CI imports from scratch.
+
+## 3q. The icon door: one resolver, one placeholder, one vocabulary
+
+Three separate defects, one cause: nothing checked that the icon a line of
+code named actually existed.
+
+- **The vocabulary was declared, not shipped.** Nine container types
+  (`container_config_data.gd`), four target-frame role marks, three faction
+  relations and two effect defaults named pngs that were never minted. The
+  target frame's marks DID have readers, so those thirteen quietly rendered as
+  the resolver's grey placeholder -- a missing texture is a null, not an error.
+  The nine container icons are the other case: no reader yet
+  (`ContainerUI.show_container` takes a `container_type` and discards it), so
+  they were a declared vocabulary with neither art nor a consumer. Minting them
+  makes the field honest; wiring the header mark is the next step in this lane,
+  not a fix that belongs in an icon sweep.
+- **Two of those paths pointed into `game/assets/`**, retired long ago, so the
+  faction icon could not resolve for ANY relation and the buff/debuff defaults
+  could not resolve at all.
+- **`scripts/gen_icons.py` scanned only `.tres`.** It is the script that mints
+  placeholders and it already failed when a referenced path was missing -- but
+  the container icons are declared in **GDScript**, and some are passed as an
+  inline argument (`IconResolver.get_icon_for_path("...png")`) rather than an
+  `icon_path =` assignment. Sixteen declarations were invisible to it.
+
+The fix is the door, not the sixteen files:
+
+- **The scan is "every png literal in the tree"** (`.gd` and `.tres`, `%s`
+  templates skipped, tests excluded because a fixture may name a path on
+  purpose). The 17 placeholders that came out of it are a consequence; the
+  scan is the law.
+- **Names composed at runtime are declared once.** `RUNTIME_COMPOSED` in the
+  generator lists the vocabularies that have no literal to scan -- the three
+  faction relations and the two effect defaults -- so they are minted whether
+  or not a call site spells them.
+- **`gen_icons.py --check` writes nothing and exits non-zero on residue.** It
+  runs in CI's `plan` job beside the HUD generator's `--check`.
+- **A placeholder must carry ink.** `test_icon_paths` samples every png under
+  `res://icons`, `res://ui/icons` and `res://ui/textures` and fails on a fully
+  transparent one. That leg existed because `blade()` -- the sword/dagger/
+  spear/axe motif -- tested a band on two rotated axes whose ranges never
+  overlap inside a 32 px tile, so four shipped weapon icons were blank while
+  every path check passed.
+- **One resolver, one placeholder, memoised.** `IconResolver` holds ONE shared
+  grey tile (it used to allocate an `Image` and an `ImageTexture` on every
+  miss) and a bounded path memo that also caches misses. `get_icon_for_path`
+  always returns something; the new `try_icon` returns null, for a caller that
+  has its own answer for a missing icon (the touch cluster falls back to its
+  text label). The touch cluster loads through it now, so a strip and a panel
+  cannot disagree about how art is fetched.
+- **Aliases are data.** `FACTION_ALIASES` maps `enemy`/`hostile` and
+  `ally`/`friendly` once instead of comparing strings in a loop; the enum a
+  caller passes can grow without touching the loader.
+
+Proven, not asserted: deleting `ui/icons/bank.png` fails the existence leg and
+names the path; blanking `ui/textures/icons/role_tank.png` fails the ink leg;
+making the fallback allocate per call fails the two "one shared instance" legs.
+
+## 3r. The panel says what it is: one title, one mark, one spoken name
+
+A panel is a place the player does business, so it has to answer three
+questions in the same row: what am I, which one is open, and how do I leave.
+The X answered the third (`3f.1`). This round answered the first two, and the
+answers were all missing for the same reason -- a contract with no reader.
+
+- **`get_accessibility_info()` had zero readers.** `UIPanel` has returned
+  `{"role": "dialog", "label": <title>, ...}` since the first panel, and
+  nothing ever applied it. `_apply_accessibility()` set a tooltip and a focus
+  mode, so a panel that took focus announced its NODE name -- `A11yService`
+  falls back to `ctrl.name`, so a blind player heard "ContainerUI", the spoken
+  twin of a letter chip. The base now applies the getter's label and
+  description to the shell (one source: the getter), and `set_title` /
+  `set_panel_title` re-apply it so a late title renames the panel as well as
+  the label. 29 of the 46 surveyed surfaces speak a real title now; the rest
+  are scene shells with no `UIPanel` base.
+- **The title fallback returned an engine AUTO-NAME.** `_display_title()`
+  prettified `String(name)`, and a node that was never given a name carries
+  `@Control@63`. That string became the tooltip, and would have become the
+  spoken name. An auto-name is not a title: the fallback now returns "" for
+  it, and a panel that wants a name calls `set_panel_title`.
+- **`set_title` bailed before the accessibility refresh.** When the header was
+  not built yet it `return`ed early -- and `shop_ui` builds `Main` in
+  `_setup_tabs`, i.e. AFTER `set_title("Shop")`. The label appeared (the
+  deferred header pass read `_panel_title`) but the spoken name kept the
+  auto-name. The refresh now happens before any return.
+- **Three panels had TWO titles.** `ContainerUI`, `channel_settings_ui` and
+  `ignore_book_ui` each added a `Title` Label straight to `Panel/Main`, beside
+  the standard header's own -- the panel showed its heading twice. One title,
+  in the header, reached through `set_title()`.
+- **`container_type` was accepted and discarded** (`_unused`), so the nine
+  container icons `ContainerConfigData` declares had no reader at all. The new
+  `UIPanel.set_header_icon(tex)` primitive puts a mark in the existing header
+  row (a leading `TextureRect` named `Icon`, created on first use, sized by a
+  font rung so it scales with the title), and `show_container(key, type)` now
+  sets it. The bank opens showing the bank.
+
+One perf finding came out of the same pass. `UIStyles._tokens()` returned a
+fresh `UIThemeData.new()` on every call while `DataService` had not read
+`data/balance/` -- the login and main-menu window, where every label, button
+and spacing lookup calls in -- and re-ran `root.get_node_or_null("DataService")`
+per call even when cached. There is one fallback record now (not cached as the
+ANSWER, so the authored record still takes over the moment it lands) and the
+service lookup is memoised.
+
+Gate: `test_panel_a11y` asserts every listed `UIPanel` surface announces its
+title, not its node name (self-tested shapes: an unnamed panel and a panel
+whose spoken name disagrees with its title both fail); `test_slot_container_open`
+asserts one title in the header, the bank mark, and the spoken name;
+`test_ui_theme` asserts two token lookups are the SAME record. Reverting
+`_tokens()` to allocate fails that leg; the four silent panels above each
+failed the a11y leg by name before they were given a title.
+
+## 3s. A colour is a token; a reset is Color.WHITE
+
+`UIStyles.COLORS` has been the palette since the token record landed, and
+call sites still wrote the values: 34 colour literals across 20 files were an
+exact copy of a palette entry. Two shapes, two different bugs.
+
+- **A theme colour override painted with a literal that IS a token** is a
+  re-inline: identical today, silently wrong the moment the palette is
+  retuned. Nineteen sites collapsed onto tokens (`font_hover_color`,
+  the toast type colours, the tooltip default, the damage-number table, the
+  stat legend, the respec button). `notification_toast` is the one that had
+  already drifted: its own four-entry type palette was the toast family, not
+  the game palette, so a toast and the panel behind it could disagree.
+- **A modulate "reset" written as `Color(1, 1, 1, 1)`** is not a text colour:
+  it means "no tint". Using a palette token there would tint every icon the
+  day the palette tinted text, so the honest form is `Color.WHITE`. Twelve
+  sites (action bar, bank, boss bar, buff bar, inventory, party frames, quick
+  access, world map) now say so.
+
+Deliberately left as literals, and the gate is shaped so they stay clean:
+the compass's eight-band waypoint ladder and the damage-number type table are
+*content* -- bespoke hues, not palette values -- and a bespoke hue does not
+match a token. A tinted modulate (`Color(1, 1, 1, 0.65)`) is a tint, not a
+reset.
+
+Gate: `test_ui_theme` section 3s scans `res://ui` for both shapes with a
+self-test per scanner (a token re-inline, a bespoke hue, a comment, a white
+reset, a `Color.WHITE` reset, a tweened reset, a tinted modulate). Proven on
+the real tree: appending `self.modulate = Color(1, 1, 1, 1)` to a shipped
+script fails the leg and names the file.
+
+Two more shapes were the same "say what you mean": `Color(0, 0, 0, 0)` is
+`Color.TRANSPARENT` (15 sites: image clears, a default `color_override`) and
+`Color(0, 0, 0, 1)` is `Color.BLACK` (15 sites: every text outline on the
+minimap, action bar and quick access bar). A translucent black
+(`Color(0, 0, 0, 0.9)`, the world map's label shadow) is a different thing and
+is not this shape -- if it wants a token, that token should be authored
+deliberately (`COLORS.shadow`), not inferred by a scanner.
+
+## 3t. One palette; a fade is a modulate; the ring reads the focus owner
+
+Third pass of the UI-consistency lane. Two of the three items were found by
+the gates this pass added, not by reading the code.
+
+**The palette had four homes.** `UIStyles.COLORS` was the palette, and beside
+it sat `TEXT_COLORS`, `TOOLTIP_COLORS` and `SKILL_COLORS`. Only one of those
+was a rename: `TEXT_COLORS.info` was `(0.4, 0.7, 1.0)` while
+`COLORS.info` was `(0.3, 0.6, 1.0)`, so a tooltip's "info" line and a toast's
+"info" line were different blues -- the same word, two colours. All three
+folded into `COLORS` (`text_secondary`, `text_primary`, `info`, `success`,
+`background_dark`, `surface_raised`, `points_available`, `stat_focal`,
+`tier_label`). `RARITY_COLORS` stays, and stays an alias: it is
+`GameTier.COLORS`, the one five-rung ladder.
+
+**Five dead reads shipped in the skill academy.** `SKILL_COLORS` carried three
+keys and the screen read `SKILL_COLORS.tier_mythic`/`tier_legendary`/`epic`/
+`rare`/`common`. A Dictionary property read on a missing key is a runtime
+error, not a null, so every stat row threw when it tried to colour its tier
+letter. They read `RARITY_COLORS.<rung>` now.
+
+**Nine tokens were authored, not inferred.** The previous pass left the
+translucent-black label shadow as a literal with a note that it wanted a
+deliberate `COLORS.shadow`; it has one. The rest were families that recurred
+with the same intent:
+
+| Token | Value | Reads as |
+|---|---|---|
+| `shadow` | `(0, 0, 0, 0.9)` | a label shadow over a busy surface (world map, loot beam) |
+| `text_gold` | `(1, 0.85, 0.4)` | gold as TEXT: a price, a chip, a quest name |
+| `caution` | `(1, 0.7, 0.2)` | "read this before you click": bind status, warning toast |
+| `dim` | `(1, 1, 1, 0.5)` | the control that is not the live one (drag source, member out of range) |
+| `spent` | `(1, 1, 1, 0.3)` | an icon slot with nothing in it yet |
+| `surface_raised` | `(0.15, 0.15, 0.2, 0.95)` | the tooltip plate |
+| `points_available` | `(0.3, 1.0, 0.5)` | unspent stat points (academy and character sheet) |
+| `stat_focal` | `(0.8, 0.8, 1.0)` | the class's focal stat, in BOTH screens |
+| `tier_label` | `(0.6, 0.6, 0.6)` | the tier letter beside a stat row |
+
+The focal stat was gold on the character sheet and lavender in the academy --
+one concept, two colours. It is `stat_focal` in both.
+
+**A fade is a modulate, not a theme override.** `DamageNumbers._process` wrote
+`add_theme_color_override("font_color", c)` once per number per frame. A theme
+override is a map mutation plus a theme-changed notification, so each of the
+numbers re-resolved its whole theme sixty times a second to change one alpha.
+The fade is `label.modulate.a` now; the authored colour is written once at
+spawn and stays opaque. The crit glyph's `font_size` is an int, so it only
+changes a handful of times per animation -- it is cached on the animation
+record and the override is skipped when the size has not moved. The removal
+buffer is a reused member instead of an `Array` per frame. `Minimap` skips a
+marker position write when the marker is already there: with the player
+standing still, every marker was marking itself dirty every frame.
+
+`game/tests/test_damage_numbers_fade.gd` holds the fade legs: half-life is
+half alpha, the authored colour stays OPAQUE throughout (that leg is what
+fails if the alpha goes back onto `font_color`), the crit size does not
+rewrite when it has not changed, and a spent number is hidden and retired.
+Negative control: restoring the old override line fails three legs.
+
+**The panel Tab ring never moved.** `UIPanel._cycle_focus` asked the panel for
+`get_node_or_null(".")`, which returns the panel itself -- never a ring member
+-- so the index never advanced off 0 and every Tab press re-grabbed the first
+focusable child (the header X). It also ignored the `shift` it was handed and
+queried the live key state instead, and it collected hidden controls as stops
+(a focus on an invisible control leaves focus nowhere). It reads
+`gui_get_focus_owner()` now, takes the caller's `shift`, and skips what is not
+visible in the tree; when focus is outside the panel, Tab enters at the first
+stop and Shift+Tab at the last, so the first press is never a no-op.
+
+`game/tests/test_panel_tab_ring.gd` walks the panel's own ring in order, both
+directions, across the wrap, past a hidden stop, and from outside the panel.
+Negative control: restoring the self-node lookup fails three legs.
+
+Gate, `test_ui_theme` (in DEFAULT_SET): a `modulate` literal that equals a
+palette state fails (a state is a token, not a call-site value); the palette
+set must be exactly `COLORS` plus `HIGH_CONTRAST_COLORS`; and every
+`UIStyles.<PALETTE>.<key>` read must name a key that exists -- the leg that
+would have caught the five dead `tier_*` reads. Each scanner has its own
+self-tests (an inlined state, the token, a bespoke tint, a missing key, a real
+key, a Dictionary method call, an unknown palette name), and the dead-read leg
+found `main_menu_bar`'s `COLORS.has(...)` -- a method, not a key -- which is
+why the skip list exists.
+
+## 3u. Tab walks focus; a tab button switches the page
+
+`CharacterPanel` overrode `_on_tab_pressed` to switch PAGES on Tab. It read as
+deliberate (a tab bar is what Tab looks like it should drive), and it cost the
+whole panel: focus never left the tab bar, so the equipment slot buttons, the
+sort/organise row and the title list were mouse-only. A keyboard or
+switch-access player could open the character sheet and not operate it.
+
+The decision, and the reason it is not "just add arrows":
+
+| Gesture | Owner |
+|---|---|
+| Tab / Shift+Tab | walk focus through the panel (the base `UIPanel` ring) |
+| Enter / Space on a tab button | switch page -- the same control a mouse clicks |
+| Left / Right | nobody, in a panel |
+
+Arrows are the conventional page switch, and they are deliberately left
+unbound: movement is polled from raw `Input` (`globe_player` reads
+`Input.get_vector("move_left", ...)` every frame), and `KEY_LEFT`/`KEY_RIGHT`
+ARE `move_left`/`move_right`. A panel-local arrow binding would therefore
+switch the page and strafe the character at the same time -- a worse bug than
+the one it fixes. Making panels own keys at all is a separate change (gate
+movement while a panel is up), and it is not a prerequisite for keyboard
+operation: every tab is already a focus stop, so Enter reaches it.
+
+Two things had to be true for that to work, and only one of them was.
+
+- **The tab buttons must be focus stops.** They are `Button`s
+  (`UIStyles.create_tab_button`), so they were already `FOCUS_ALL`; the test
+  pins it rather than trusting it.
+- **Tab must be dispatched BEFORE the viewport's own focus walk.** The
+  viewport resolves `ui_focus_next` during GUI input, which runs after `_input`
+  and before `_unhandled_input`. `HudHotkeys` handled Tab in
+  `_unhandled_input`, so the engine moved focus first and the panel's ring step
+  was the SECOND stop of one press -- the same law `test_menu_tab_focus` had
+  already recorded for the menus. Tab now has a narrow `_input` handler (every
+  other key stays unhandled so a text field eats it first), and it is consumed
+  either way: in-game Tab belongs to the panel ring or to the player's target
+  cycling (polled, so it never sees the event), never to the viewport's focus
+  walk grabbing the first HUD control mid-play.
+
+`game/tests/test_character_panel_tab_nav.gd` (ui set) holds it: Tab steps the
+bar without changing the page, Shift+Tab steps back, Enter on a tab button
+switches the page and its body, the ring walks from the last tab button into
+the visible body (landing on a real `SlotButton`), and the dispatch phase is
+pinned by reading `hud_hotkeys.gd` (`KEY_TAB` inside `_input`, absent from
+`_unhandled_input`). `HudHotkeys` cannot be preloaded in `--script` mode -- it
+names autoloads directly -- so the phase is a source scan and the end-to-end
+"one stop per press" leg lives in `test_menu_tab_focus`.
+
+Negative controls performed 2026-12-03: restoring the page-switching override
+fails 3 legs (focus stays on Tab0, the page moves, the walk never reaches the
+body); moving `KEY_TAB` out of `_input` fails 2.
+
+Still mouse-only, and a feature rather than a fix: the inventory grid slots are
+`PanelContainers` with `focus_mode` NONE and no click handler at all -- the
+inventory tab is display-only today. Making a slot focusable means giving it an
+action to perform (use / equip), which is a use-item verb, not a focus walk.
 
 ## 3m. The spacing ladder: five steps, and a gate on the literal
 
@@ -569,10 +881,58 @@ Touch was fixed there. The keyboard and the reader were not:
 `test_interaction_modal` holds all of it, including that closing gives focus
 back to the exact control that opened the dialog.
 
-Nine files still build native `AcceptDialog`/`ConfirmationDialog` (they are
-`await dialog.confirmed` shaped). They are reachable by mouse on desktop and
-broken on web touch; converting them is a follow-up, and new work must use
-`InteractionModal`.
+### The last native popups: a picker is a modal too
+
+Thirteen `AcceptDialog`/`ConfirmationDialog` sites in seven files survived the
+round-9 fix because they were not `show title, body, OK` -- they were *pickers*
+and *menus* (deposit an item, pick a title, equip from the bag, choose a
+colour). They were reachable by mouse on desktop and dead on web touch.
+
+`InteractionModal.show_content(host, title, body, body_builder, confirm_text,
+with_cancel, show_input, on_confirm)` is the door for them: `body_builder` gets
+a `VBoxContainer` (and the modal) and fills it with the rows the dialog is for.
+An empty `confirm_text` hides OK, `with_cancel = false` hides Cancel, and the X
+always closes -- so a menu with no OK is never a dead end.
+
+| Was | Now |
+|---|---|
+| a list + `selected_idx`/`get_selected_items()` + OK | one row per choice; the row IS the action, and the dialog closes on it |
+| `dialog_text` used as a prompt label (no field at all) | `show_input` -- a real `LineEdit` with an accessible name |
+| `await dialog.confirmed` / `queue_free()` in two handlers | one `on_confirm` callable; `close_modal()` owns the teardown |
+| focus stayed on the page | focus goes to the first row of the content, and back to the opener on close |
+
+The two-step picker was also a live bug: `selected_idx` was assigned *inside* a
+lambda, and a GDScript lambda captures locals **by value**, so the OK handler
+always read `-1` and every vault deposit answered "No item selected". A row per
+action has no index to capture.
+
+`test_interaction_modal` now covers the content door (a row is the focus stop,
+no OK/Cancel is drawn, the X still closes, focus returns) and fails if
+`AcceptDialog.new(`/`ConfirmationDialog.new(` reappears anywhere under `ui/`.
+
+**The law:** a dialog the player must answer is an `InteractionModal`. Native
+`AcceptDialog`/`ConfirmationDialog` are not used in this project at all -- not
+for confirms, not for prompts, not for pickers.
+
+### The touch HUD yield: one predicate, no heartbeat
+
+The virtual joystick must not draw over, or capture input from, anything the
+player opened. Every panel open disarms it and every panel close re-arms it.
+
+The disarm was decided from **one stack** (`_open_panels`), but the UI has
+two: menu panels, and the **interaction** stack the world map and the modals
+register on. Opening the world map (an interaction) and then closing any panel
+re-armed the joystick underneath the map. The map worked around that by
+re-asserting the yield from `_process` twice a second, forever, while open.
+
+`MenuManager.any_ui_open()` is the one predicate -- a panel on the stack OR a
+live interaction. The Back button, `UIPanel.close()` and both `MenuManager`
+disarm sites all ask it, so the map's single call at open holds and the
+heartbeat is gone. `probe_touch_hud_yield` fails if a `_process` poll returns to
+the map, and `test_menu_back_stack` proves with a recording node at
+`/root/InputManager` that closing the last panel under an interaction leaves
+the HUD yielded (negative control: reverting `UIPanel.close` to the panel count
+fails that leg).
 
 ## 3i. Loading states: three doors, one law
 

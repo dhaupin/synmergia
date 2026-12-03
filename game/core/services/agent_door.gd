@@ -23,7 +23,10 @@
 ## door stays primitive-transport and the protocol layer has ONE owner.
 ##
 ## Status posture (SPEC N16/N21/N26): /health is tokenless liveness; every
-## other route fails closed with 401 when SYN_AGENT_TOKEN is set. Refusals
+## other route fails closed with 401 when a token is configured. SYN_AGENT_TOKENS
+## (JSON {"<token>": "<principal>"}) binds each token to a principal, and a body
+## that claims a different one is refused with 403 -- that is the per-principal
+## posture; SYN_AGENT_TOKEN alone is the shared-secret, trusted-peer mode. Refusals
 ## cross the wire as a status, never a throw -- a refused /act is 409, an
 ## honest /wait_for timeout is 408, a driver timeout 504, an unknown route
 ## 404 -- each carrying {ok:false, reason} so DoorClient reads it as data.
@@ -200,6 +203,7 @@ func _status_text(code: int) -> String:
 		200: return "OK"
 		204: return "No Content"
 		401: return "Unauthorized"
+		403: return "Forbidden"
 		404: return "Not Found"
 		408: return "Request Timeout"
 		409: return "Conflict"
@@ -261,28 +265,50 @@ func _route(method: String, path: String, body: String, headers: Dictionary = {}
 		if driver == null:
 			return {"__status": 503, "ok": false, "reason": "agent driver unavailable"}
 		return _reply(_call(driver, "ping", {}), 200)
-	if not _authorized(headers):
+	var who: Dictionary = _auth(headers)
+	if not bool(who.get("ok", false)):
 		return {"__status": 401, "ok": false, "reason": "unauthorized"}
+	var token_principal: String = String(who.get("principal", ""))
 	if driver == null:
 		return {"__status": 503, "ok": false, "reason": "agent driver unavailable"}
 	match path_only:
 		"/observe":
-			return _reply(_call(driver, "observe", {"principal": String(query.get("principal", ""))}), 200)
+			var seen_claim: String = String(query.get("principal", ""))
+			var seen_bad: Dictionary = _claim_refused(seen_claim, who)
+			if not seen_bad.is_empty():
+				return seen_bad
+			return _reply(_call(driver, "observe", {"principal": token_principal if bool(who.get("bound", false)) else seen_claim}), 200)
 		"/events":
 			return _reply(_call(driver, "events", {"since": int(query.get("since", -1))}), 200)
 		"/act":
+			var act_args: Dictionary = _act_args(_parse_body(body))
+			# fold_act_body nests the per-body principal inside `args`.
+			var act_fold: Dictionary = act_args.get("args", {})
+			var act_bad: Dictionary = _claim_refused(String(act_fold.get("principal", "")), who)
+			if not act_bad.is_empty():
+				return act_bad
+			if bool(who.get("bound", false)):
+				act_fold["principal"] = token_principal
 			# N26: a refused act crosses the wire under 409; a success under 200.
-			var a: Dictionary = _call(driver, "act", _act_args(_parse_body(body)))
+			var a: Dictionary = _call(driver, "act", act_args)
 			return _reply(a, 200 if bool(a.get("ok", false)) else 409)
 		"/wait_for":
 			var w: Dictionary = _parse_body(body)
+			var w_bad: Dictionary = _claim_refused(String(w.get("principal", "")), who)
+			if not w_bad.is_empty():
+				return w_bad
+			# The client owns the timeout: the driver is told exactly how long to
+			# wait, and the transport allows that plus a frame or two to notice it.
+			# A shorter cap here would answer 504 for a wait the client still wanted.
+			var w_timeout: int = int(w.get("timeout_ms", w.get("timeoutMs", 8000)))
 			var wr: Dictionary = _call(driver, "wait_for", {
 				"predicate": w.get("predicate", {}),
-				"timeout_ms": int(w.get("timeout_ms", w.get("timeoutMs", 8000))),
-				"principal": String(w.get("principal", "")),
-			})
+				"timeout_ms": w_timeout,
+				"principal": token_principal if bool(who.get("bound", false)) else String(w.get("principal", "")),
+			}, w_timeout + 5000)
 			# N3/N26: an honest timeout crosses as 408, a resolve as 200, and a
-			# refused predicate (an unknown key, N34) is a client error: 400.
+			# refused predicate (an unknown key, N34) is a client error: 400. A
+			# transport that gave up is a 504 and says so in its own words.
 			var wait_status: int = 200
 			if not bool(wr.get("ok", false)):
 				var why: String = String(wr.get("reason", ""))
@@ -290,6 +316,8 @@ func _route(method: String, path: String, body: String, headers: Dictionary = {}
 					wait_status = 400
 				elif why == "timeout":
 					wait_status = 408
+				elif why.begins_with("door gave up"):
+					wait_status = 504
 				else:
 					wait_status = 503
 			return _reply(wr, wait_status)
@@ -304,7 +332,11 @@ func _route(method: String, path: String, body: String, headers: Dictionary = {}
 			# matching gamestruct's own binding; the body still carries the reason.
 			return _reply(sr, 200 if bool(sr.get("ok", false)) else 502)
 		"/coord":
-			return _reply(_call(driver, "coord", _parse_body(body)), 200)
+			var c: Dictionary = _parse_body(body)
+			var c_bad: Dictionary = _coord_bound_refusal(c, who)
+			if not c_bad.is_empty():
+				return c_bad
+			return _reply(_call(driver, "coord", c), 200)
 	return {"__status": 404, "ok": false, "reason": "unknown route '%s'" % path_only}
 
 ## Stamp a reply with its HTTP status. The transport reads __status, then strips
@@ -325,15 +357,20 @@ func _act_args(body: Dictionary) -> Dictionary:
 
 ## Submit to AgentDriver (main thread does the work), then poll this thread
 ## until the response lands. Never touches the scene tree here.
-func _call(driver: Node, verb: String, args: Dictionary) -> Dictionary:
+func _call(driver: Node, verb: String, args: Dictionary, budget_ms: int = 30000) -> Dictionary:
 	var rid: int = driver.submit(verb, args)
-	var deadline: int = Time.get_ticks_msec() + 30000
+	var deadline: int = Time.get_ticks_msec() + maxi(budget_ms, 1000)
 	while Time.get_ticks_msec() < deadline:
 		var resp: Dictionary = driver.poll(rid)
 		if not resp.is_empty():
 			return resp
 		OS.delay_msec(POLL_MS)
-	return {"ok": false, "reason": "driver timeout", "__status": 504}
+	# The transport's own deadline. Say the DOOR gave up -- "driver timeout"
+	# would blame a driver that is still waiting honestly -- and drop the id so
+	# a late answer cannot sit in the driver's outbox forever.
+	if driver.has_method("drop"):
+		driver.drop(rid)
+	return {"ok": false, "reason": "door gave up waiting for '%s' after %d ms" % [verb, budget_ms], "__status": 504}
 
 ## Bearer auth, fail-closed when a token is configured. Loopback-only by
 ## default (no token) is the dev posture; a non-loopback bind without a token
@@ -343,21 +380,82 @@ func _expected_token() -> String:
 		return OS.get_environment("SYN_AGENT_TOKEN").strip_edges()
 	return ""
 
+## Per-principal tokens: SYN_AGENT_TOKENS is a JSON object {"<token>": "<principal>"}.
+## When it is set, the token IS the principal -- a request that claims a different
+## one is refused by name, so a brain cannot borrow another seat's identity.
+## SYN_AGENT_TOKEN (one shared secret) stays the simple mode and keeps the body's
+## principal: that is a trusted peer, and the docs say so.
+func _token_map() -> Dictionary:
+	var raw: String = OS.get_environment("SYN_AGENT_TOKENS").strip_edges() if OS.has_environment("SYN_AGENT_TOKENS") else ""
+	if raw == "":
+		return {}
+	var parsed = JSON.parse_string(raw)
+	return parsed if parsed is Dictionary else {}
+
 func _has_token() -> bool:
-	return _expected_token() != ""
+	return _expected_token() != "" or not _token_map().is_empty()
 
 func _authorized(headers: Dictionary) -> bool:
+	return bool(_auth(headers).get("ok", false))
+
+## -> {ok, principal, bound}. `bound` is true only when the presented token was
+## found in SYN_AGENT_TOKENS, which is what makes its principal authoritative.
+func _auth(headers: Dictionary) -> Dictionary:
+	var map: Dictionary = _token_map()
 	var want: String = _expected_token()
-	if want == "":
-		return true
+	if map.is_empty() and want == "":
+		return {"ok": true, "principal": "", "bound": false}
+	var presented: String = _presented_token(headers)
+	if map.has(presented):
+		return {"ok": true, "principal": String(map[presented]), "bound": true}
+	if want != "" and presented == want:
+		return {"ok": true, "principal": "", "bound": false}
+	return {"ok": false, "principal": "", "bound": false}
+
+func _presented_token(headers: Dictionary) -> String:
 	var auth: String = String(headers.get("authorization", ""))
 	if auth.begins_with("Bearer "):
-		return auth.substr(7).strip_edges() == want
+		return auth.substr(7).strip_edges()
 	if auth.begins_with("bearer "):
-		return auth.substr(7).strip_edges() == want
-	if String(headers.get("x-api-key", "")) == want:
-		return true
-	return false
+		return auth.substr(7).strip_edges()
+	return String(headers.get("x-api-key", "")).strip_edges()
+
+## N21: a claim that disagrees with the token is refused by name, never
+## silently replaced -- the brain that asked to be beta should learn it is not.
+func _claim_refused(claimed: String, who: Dictionary) -> Dictionary:
+	if not bool(who.get("bound", false)):
+		return {}
+	var bound_principal: String = String(who.get("principal", ""))
+	if claimed == "" or claimed == bound_principal:
+		return {}
+	return {
+		"__status": 403,
+		"ok": false,
+		"reason": "principal '%s' does not match the token's principal '%s'" % [claimed, bound_principal],
+	}
+
+## A bound token may only act as its own principal: it cannot register another
+## seat, and it cannot sign work as somebody else. The coordinator's
+## self-approval refusal only fires when `by` is set, so the door sets it --
+## otherwise a brain could approve its own work by omitting the field.
+func _coord_bound_refusal(c: Dictionary, who: Dictionary) -> Dictionary:
+	if not bool(who.get("bound", false)):
+		return {}
+	var me: String = String(who.get("principal", ""))
+	var op: String = String(c.get("op", ""))
+	if op == "register" and String(c.get("handle", "")) != me:
+		return {
+			"__status": 403,
+			"ok": false,
+			"reason": "a bound token may only register its own handle '%s'" % me,
+		}
+	if op == "approve" or op == "reject":
+		var by: String = String(c.get("by", ""))
+		if by != "" and by != me:
+			return {"__status": 403, "ok": false, "reason": "principal '%s' cannot sign as '%s'" % [me, by]}
+		c["by"] = me
+	return {}
+
 
 func _parse_body(body: String) -> Dictionary:
 	if body.strip_edges() == "":

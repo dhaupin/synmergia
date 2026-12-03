@@ -189,23 +189,6 @@ func _on_tab_clicked(tab_id: int) -> void:
 	_show_tab(tab_id)
 
 
-func _input(event: InputEvent) -> void:
-	pass  # TAB handled by HudHotkeys via _on_tab_pressed()
-
-## Override from UIPanel -- called by HudHotkeys for focus cycling.
-func _on_tab_pressed(shift: bool) -> void:
-	var tab_ids := [Tab.INVENTORY, Tab.EQUIP, Tab.STATS, Tab.SKILLS, Tab.TITLES]
-	var current_idx := -1
-	for i in range(tab_ids.size()):
-		if tab_ids[i] == _current_tab:
-			current_idx = i
-			break
-	if shift:
-		current_idx = (current_idx - 1 + tab_ids.size()) % tab_ids.size()
-	else:
-		current_idx = (current_idx + 1) % tab_ids.size()
-	_show_tab(tab_ids[current_idx])
-
 func _show_tab(tab_id: int) -> void:
 	_current_tab = tab_id
 
@@ -429,36 +412,31 @@ func _on_equip_slot_clicked(slot_id: int) -> void:
 		_show_empty_slot_menu(slot_id)
 
 func _show_equipped_item_menu(item: Item, slot_id: int) -> void:
-	var dialog := ConfirmationDialog.new()
-	dialog.title = item.name if item.name else "Equipped Item"
-	dialog.dialog_text = "What would you like to do?"
-	add_child(dialog)
+	InteractionModal.show_content(self, item.name if item.name else "Equipped Item",
+		"What would you like to do?",
+		func(content: VBoxContainer, modal: Control) -> void:
+			var unequip_btn := _modal_action("Unequip")
+			unequip_btn.pressed.connect(func() -> void:
+				modal.close_modal()
+				_unequip_item(slot_id)
+			)
+			content.add_child(unequip_btn)
+			var info_btn := _modal_action("View Details")
+			info_btn.pressed.connect(func() -> void:
+				modal.close_modal()
+				_show_item_details(item)
+			)
+			content.add_child(info_btn),
+		"", false)
 
-	# Create action buttons in a VBox
-	var vbox := VBoxContainer.new()
-	vbox.custom_minimum_size = Vector2(200, 80)
-	dialog.add_child(vbox)
 
-	var unequip_btn := Button.new()
-	unequip_btn.text = "Unequip"
-	unequip_btn.custom_minimum_size.y = 30
-	unequip_btn.pressed.connect(func() -> void:
-		_unequip_item(slot_id)
-		dialog.queue_free()
-	)
-	vbox.add_child(unequip_btn)
-
-	var info_btn := Button.new()
-	info_btn.text = "View Details"
-	info_btn.custom_minimum_size.y = 30
-	info_btn.pressed.connect(func() -> void:
-		_show_item_details(item)
-		dialog.queue_free()
-	)
-	vbox.add_child(info_btn)
-
-	dialog.canceled.connect(func() -> void: dialog.queue_free())
-	dialog.popup_centered(Vector2(250, 150))
+## A full-width row for a content modal: the row IS the action, so it must be
+## a big touch target and a focus stop.
+func _modal_action(text: String) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	btn.custom_minimum_size = Vector2(0, 44)
+	return btn
 
 func _show_empty_slot_menu(slot_id: int) -> void:
 	_show_equip_item_picker(slot_id)
@@ -496,49 +474,35 @@ func _show_equip_item_picker(slot_id: int) -> void:
 		show_notification("No equippable items for %s slot" % slot_name)
 		return
 
-	# Create selection dialog
-	var dialog := AcceptDialog.new()
-	dialog.title = "Equip Item - %s" % slot_name
-	dialog.ok_button_text = "Close"
-	add_child(dialog)
-
-	var vbox := VBoxContainer.new()
-	vbox.custom_minimum_size = Vector2(300, 250)
-	dialog.add_child(vbox)
-
-	var scroll := preload("res://ui/components/drag_scroll.gd").new()
-	scroll.custom_minimum_size.y = 200
-	vbox.add_child(scroll)
-
-	var item_list := VBoxContainer.new()
-	item_list.name = "ItemList"
-	scroll.add_child(item_list)
-
-	for item: Item in equippable:
-		var row := HBoxContainer.new()
-		row.custom_minimum_size.y = 40
-
-		var icon := TextureRect.new()
-		icon.custom_minimum_size = Vector2(32, 32)
-		icon.texture = IconResolver.get_item_icon(item)
-		row.add_child(icon)
-
-		var name_lbl := Label.new()
-		name_lbl.text = item.name if item.name else "Unknown Item"
-		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(name_lbl)
-
-		var equip_btn := Button.new()
-		equip_btn.text = "Equip"
-		equip_btn.pressed.connect(func() -> void:
-			_equip_item_from_picker(inv, item, slot_id)
-			dialog.queue_free()
-		)
-		row.add_child(equip_btn)
-
-		item_list.add_child(row)
-
-	dialog.popup_centered(Vector2(350, 300))
+	# The rows ARE the dialog: clicking one equips it.
+	InteractionModal.show_content(self, "Equip Item - %s" % slot_name, "",
+		func(content: VBoxContainer, modal: Control) -> void:
+			var scroll := preload("res://ui/components/drag_scroll.gd").new()
+			scroll.custom_minimum_size = Vector2(300, 240)
+			content.add_child(scroll)
+			var item_list := VBoxContainer.new()
+			item_list.name = "ItemList"
+			scroll.add_child(item_list)
+			for item: Item in equippable:
+				var row := HBoxContainer.new()
+				row.custom_minimum_size.y = 40
+				var icon := TextureRect.new()
+				icon.custom_minimum_size = Vector2(32, 32)
+				icon.texture = IconResolver.get_item_icon(item)
+				row.add_child(icon)
+				var name_lbl := Label.new()
+				name_lbl.text = item.name if item.name else "Unknown Item"
+				name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				row.add_child(name_lbl)
+				var equip_btn := Button.new()
+				equip_btn.text = "Equip"
+				equip_btn.pressed.connect(func() -> void:
+					modal.close_modal()
+					_equip_item_from_picker(inv, item, slot_id)
+				)
+				row.add_child(equip_btn)
+				item_list.add_child(row),
+		"", false)
 
 func _get_slot_name(slot_id: int) -> String:
 	match slot_id:
@@ -604,17 +568,13 @@ func _show_item_details(item: Item) -> void:
 	if item.description != "":
 		stats_text = "\n%s" % item.description
 
-	var dialog := AcceptDialog.new()
-	dialog.title = item.display_name if item.display_name != "" else "Item Details"
-	dialog.dialog_text = "Type: %s\nRarity: %s%s" % [
-		Item.ItemCategory.keys()[item.item_category] if item.item_category != Item.ItemCategory.MISC else "Misc",
-		Item.Rarity.keys()[item.rarity] if item.rarity != Item.Rarity.COMMON else "Common",
-		stats_text
-	]
-	add_child(dialog)
-	dialog.ok_button_text = "Close"
-	dialog.confirmed.connect(func() -> void: dialog.queue_free())
-	dialog.popup_centered()
+	InteractionModal.show_content(self,
+		item.display_name if item.display_name != "" else "Item Details",
+		"Type: %s\nRarity: %s%s" % [
+			Item.ItemCategory.keys()[item.item_category] if item.item_category != Item.ItemCategory.MISC else "Misc",
+			Item.Rarity.keys()[item.rarity] if item.rarity != Item.Rarity.COMMON else "Common",
+			stats_text
+		], Callable(), "Close", false)
 
 ## ============================================================================
 ## STATS TAB
@@ -1232,63 +1192,41 @@ func _show_title_selection_popup(slot: String) -> void:
 		show_notification("No titles unlocked yet")
 		return
 
-	var dialog := AcceptDialog.new()
-	dialog.title = "Select %s Title" % slot.capitalize()
-	dialog.ok_button_text = "Close"
-	add_child(dialog)
-
-	var vbox := VBoxContainer.new()
-	dialog.add_child(vbox)
-
-	var list := ItemList.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-
-	var valid_titles := []
-	for title in titles:
-		if slot == "prefix" and title.has_prefix():
-			list.add_item("[%s] %s" % [title.prefix_form, title.display_name])
-			valid_titles.append(title)
-		elif slot == "suffix" and title.has_suffix():
-			list.add_item("%s [%s]" % [title.display_name, title.suffix_form])
-			valid_titles.append(title)
-
-	if valid_titles.is_empty():
-		var no_title_lbl := Label.new()
-		no_title_lbl.text = "No titles available for %s slot" % slot
-		vbox.add_child(no_title_lbl)
-	else:
-		vbox.add_child(list)
-
-		var btn_hbox := HBoxContainer.new()
-		vbox.add_child(btn_hbox)
-
-		var equip_btn := Button.new()
-		equip_btn.text = "Equip"
-		equip_btn.pressed.connect(func() -> void:
-			var idx := list.get_selected_items()
-			if not idx.is_empty() and idx[0] < valid_titles.size():
-				var title = valid_titles[idx[0]]
-				title_service.equip(player_id, title.id, slot)
+	# One row per unlocked title: the row equips it. "Unequip" stays a separate
+	# action so the dialog still has a way to clear the slot.
+	InteractionModal.show_content(self, "Select %s Title" % slot.capitalize(), "",
+		func(content: VBoxContainer, modal: Control) -> void:
+			var any := false
+			for title in titles:
+				var label := ""
+				if slot == "prefix" and title.has_prefix():
+					label = "[%s] %s" % [title.prefix_form, title.display_name]
+				elif slot == "suffix" and title.has_suffix():
+					label = "%s [%s]" % [title.display_name, title.suffix_form]
+				else:
+					continue
+				any = true
+				var row := _modal_action(label)
+				row.pressed.connect(func() -> void:
+					modal.close_modal()
+					title_service.equip(player_id, title.id, slot)
+					refresh_titles()
+					show_notification("Title equipped!")
+				)
+				content.add_child(row)
+			if not any:
+				var no_title_lbl := Label.new()
+				no_title_lbl.text = "No titles available for %s slot" % slot
+				content.add_child(no_title_lbl)
+			var unequip_btn := _modal_action("Unequip")
+			unequip_btn.pressed.connect(func() -> void:
+				modal.close_modal()
+				title_service.unequip(player_id, slot)
 				refresh_titles()
-				show_notification("Title equipped!")
-			dialog.queue_free()
-		)
-		btn_hbox.add_child(equip_btn)
-
-		var unequip_btn := Button.new()
-		unequip_btn.text = "Unequip"
-		unequip_btn.pressed.connect(func() -> void:
-			title_service.unequip(player_id, slot)
-			refresh_titles()
-			show_notification("Title unequipped")
-			dialog.queue_free()
-		)
-		btn_hbox.add_child(unequip_btn)
-
-	dialog.confirmed.connect(func() -> void: dialog.queue_free())
-	dialog.canceled.connect(func() -> void: dialog.queue_free())
-	dialog.popup_centered(Vector2(350, 300))
+				show_notification("Title unequipped")
+			)
+			content.add_child(unequip_btn),
+		"", false)
 
 func _on_title_item_selected(index: int) -> void:
 	_show_title_selection_popup("prefix")

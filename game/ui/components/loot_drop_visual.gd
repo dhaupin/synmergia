@@ -90,7 +90,7 @@ func _build_coin() -> void:
 	_coin.mesh = mesh
 	var mat := StandardMaterial3D.new()
 	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.85, 0.3)
+	mat.emission = UIStyles.COLORS.text_gold
 	mat.emission_energy_multiplier = 1.2
 	mat.albedo_color = Color(0.9, 0.75, 0.3)
 	_coin.material_override = mat
@@ -126,6 +126,6 @@ func _build_label() -> void:
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.no_depth_test = true
 	_label.outline_size = 8
-	_label.outline_modulate = Color(0, 0, 0, 0.9)
+	_label.outline_modulate = UIStyles.COLORS.shadow
 	_label.position = Vector3(0, 1.7, 0)
 	add_child(_label)

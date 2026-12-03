@@ -16,7 +16,7 @@ var _particles: GPUParticles3D
 # State
 var _waypoint_id: String = ""
 var _is_visible: bool = false
-var _color: Color = Color(0.3, 0.6, 1.0)
+var _color: Color = UIStyles.COLORS.info
 var _height_offset: float = 50.0
 
 func _ready() -> void:

@@ -110,7 +110,6 @@ var _player_lat: float = 999.0
 var _player_lon: float = 0.0
 var _player_pos: Vector3 = Vector3.ZERO
 var _registered: bool = false
-var _yield_accum: float = 0.0
 
 ## Marker layer filters (kept from the old map; the waypoint layer has
 ## its own toggle on the map bar).
@@ -210,7 +209,7 @@ func _setup_ui() -> void:
 	_zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_zone_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	_zone_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-	_zone_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_zone_label.add_theme_color_override("font_outline_color", UIStyles.COLORS.shadow)
 	_zone_label.add_theme_constant_override("outline_size", 3)
 	container.add_child(_zone_label)
 
@@ -231,7 +230,7 @@ func _setup_map_bar() -> void:
 	title_lbl.text = "World Map"
 	title_lbl.position = Vector2(16, 12)
 	UIStyles.apply_panel_title(title_lbl)
-	title_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	title_lbl.add_theme_color_override("font_outline_color", UIStyles.COLORS.shadow)
 	title_lbl.add_theme_constant_override("outline_size", 4)
 	_controls.add_child(title_lbl)
 
@@ -241,7 +240,7 @@ func _setup_map_bar() -> void:
 	hint_lbl.position = Vector2(16, 40)
 	hint_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	hint_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	hint_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	hint_lbl.add_theme_color_override("font_outline_color", UIStyles.COLORS.shadow)
 	hint_lbl.add_theme_constant_override("outline_size", 3)
 	_controls.add_child(hint_lbl)
 
@@ -251,7 +250,7 @@ func _setup_map_bar() -> void:
 	_chart_label.position = Vector2(16, 64)
 	_chart_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	_chart_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	_chart_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_chart_label.add_theme_color_override("font_outline_color", UIStyles.COLORS.shadow)
 	_chart_label.add_theme_constant_override("outline_size", 3)
 	_chart_label.visible = false
 	_controls.add_child(_chart_label)
@@ -280,7 +279,7 @@ func _setup_map_bar() -> void:
 	_zoom_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_zoom_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	_zoom_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-	_zoom_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_zoom_label.add_theme_color_override("font_outline_color", UIStyles.COLORS.shadow)
 	_zoom_label.add_theme_constant_override("outline_size", 3)
 	bar.add_child(_zoom_label)
 
@@ -822,7 +821,7 @@ func _fold_globe(full: bool, gen: int, c_lat: float, c_lon: float, zoom: float) 
 				var dx: float = ((float(pxi) + 0.5) - half) / half
 				var r2: float = dx * dx + dy * dy
 				if r2 > 1.0:
-					img.set_pixel(pxi, py, Color(0, 0, 0, 0))
+					img.set_pixel(pxi, py, Color.TRANSPARENT)
 					continue
 				var r: float = sqrt(r2)
 				var sin_t: float = r * sin_max
@@ -945,7 +944,7 @@ func _position_entity_markers() -> void:
 		data["_in_view"] = in_view
 		data["_rim"] = rim
 		marker.position = pixel - marker.custom_minimum_size * 0.5
-		marker.modulate = Color(1, 1, 1, 0.65) if rim else Color(1, 1, 1, 1)
+		marker.modulate = Color(1, 1, 1, 0.65) if rim else Color.WHITE
 		_apply_marker_visibility(marker, int(data.get("type", 0)), in_view)
 
 
@@ -1082,7 +1081,7 @@ func _marker_color(marker_type: int, override: Color) -> Color:
 ## Idempotent: a marker that already exists is MOVED and re-coloured,
 ## never duplicated (the zone sync and the waypoint sync both re-run).
 func add_marker(entity_id: String, world_pos: Vector3, marker_type: int, label: String = "",
-		color_override: Color = Color(0, 0, 0, 0)) -> void:
+		color_override: Color = Color.TRANSPARENT) -> void:
 	var color := _marker_color(marker_type, color_override)
 	var existing: Dictionary = _entity_markers.get(entity_id, {})
 	var marker: Panel = existing.get("marker")
@@ -1123,7 +1122,7 @@ func _marker_label(text: String, color: Color) -> Label:
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	lbl.add_theme_color_override("font_color", color)
-	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	lbl.add_theme_color_override("font_outline_color", UIStyles.COLORS.shadow)
 	lbl.add_theme_constant_override("outline_size", 3)
 	return lbl
 
@@ -1683,12 +1682,6 @@ func _click_world_position(screen_pos: Vector2) -> Vector3:
 ## LIFECYCLE PLUMBING
 ## ============================================================================
 
-func _process(delta: float) -> void:
-	if visible and not _minimap_mode:
-		_yield_accum += delta
-		if _yield_accum >= 0.5:
-			_yield_accum = 0.0
-			_set_touch_hud_yield(true)
 
 
 func _register_with_menu_manager(active: bool) -> void:

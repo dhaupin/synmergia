@@ -301,10 +301,10 @@ func _update_member_frame(index: int, data: Dictionary) -> void:
 			# Dim if out of range (>40m)
 			if distance > 40.0:
 				distance_label.add_theme_color_override("font_color", UIStyles.COLORS.warning)
-				frame.modulate = Color(1, 1, 1, 0.5)
+				frame.modulate = UIStyles.COLORS.dim
 			else:
 				distance_label.add_theme_color_override("font_color", UIStyles.COLORS.info)
-				frame.modulate = Color(1, 1, 1, 1)
+				frame.modulate = Color.WHITE
 		else:
 			distance_label.text = ""
 
@@ -354,7 +354,7 @@ func _update_member_frame(index: int, data: Dictionary) -> void:
 				tween.tween_property(hp_bar, "modulate:a", 0.3, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 				tween.tween_property(hp_bar, "modulate:a", 1.0, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		else:
-			hp_bar.modulate = Color(1, 1, 1, 1)
+			hp_bar.modulate = Color.WHITE
 			hp_bar.remove_meta("pulsing")
 
 		# HP bar color based on percentage

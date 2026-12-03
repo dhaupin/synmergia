@@ -316,6 +316,7 @@ func _queue_promotions(viewer_dir: Vector3) -> void:
 ## Build one chunk's scene node (near nodes or far batch) and cache it.
 func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 	var data: Dictionary = _derive_chunk(key)
+	var rocks: Array = []
 	var node: Node3D = Node3D.new()
 	node.name = "PropChunk_%d" % key
 	_root.add_child(node)
@@ -324,7 +325,10 @@ func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 	_near_flags[key] = near
 	if near:
 		for inst in data.get("instances", []):
-			_build_instance(inst, node, true)
+			if int(inst.get("family", -1)) == FAMILY_ROCK:
+				rocks.append(inst)
+			else:
+				_build_instance(inst, node, true)
 	else:
 		# A far chunk paints as BATCHES: trees as two MultiMeshes (trunk +
 		# canopy), details as one proxy MultiMesh per big kind. Rough ground
@@ -333,7 +337,9 @@ func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 		var far_details: Array = []
 		for inst in data.get("instances", []):
 			var fam: int = int(inst.get("family", -1))
-			if fam == FAMILY_TREE:
+			if fam == FAMILY_ROCK:
+				rocks.append(inst)
+			elif fam == FAMILY_TREE:
 				far_trees.append(inst)
 			elif fam == FAMILY_DETAIL:
 				# Harvest registration is node-free (id + position), so a
@@ -350,6 +356,8 @@ func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 		_build_tuft_batch(data["tufts"], node)
 	if not data.get("stones", []).is_empty():
 		_build_stone_batch(data["stones"], node)
+	if not rocks.is_empty():
+		_build_rock_batch(rocks, node)
 	_built[key] = node
 	_built_order.append(key)
 	# The grass carpet is a NEAR-FIELD layer, so it is queued against the
@@ -468,30 +476,55 @@ func _derive_chunk(key: int) -> Dictionary:
 		out["instances"].append(r)
 	for b in _boulders_by_chunk.get(key, []):
 		out["instances"].append(b)
+	# The rock FIELD (the density layer): this chunk's own rocks, derived
+	# from the chunk key so the walk law reads the same list (rock_top_height).
+	# Landmarks above are the rare hero rocks; these are the field that makes
+	# a plain, a scree apron or a highland rise read as stone.
+	if provider.has_method("rock_field_specs"):
+		var fi: int = 0
+		var facc: int = _chunk_acc(key)
+		for s in provider.rock_field_specs(key):
+			var fd: Vector3 = s.dir
+			var fh: float = provider.ground_height(fd)
+			if fh < sea - 0.6:
+				continue
+			if _in_standing_water(fd, fh):
+				continue
+			var frec: Dictionary = {"family": FAMILY_ROCK, "dir": fd, "h": fh,
+					"scale": s.scale, "yaw": s.yaw, "face": PropChunk.face_of(key)}
+			_scree_for(frec, facc, fi, fd, fh, float(s.scale))
+			out["instances"].append(frec)
+			fi += 1
 	# Deep-water beds (the Sundered Sea's kelp/pearl gardens): per-face
 	# authored content, bucketed into this chunk.
 	_bucket_deep_content(PropChunk.face_of(key))
 	for bed in _deep_by_chunk.get(key, []):
 		out["instances"].append(bed)
+	# THE OCCUPANCY LAW: flora does not grow inside stone. Rocks and boulders
+	# are placed first, so their footprints are known here; every later family
+	# rejects a site that lands inside one (a tree trunk through a boulder was
+	# the visible half of "layers colliding"). Neighbour chunks are included:
+	# a rock bucketed into the next chunk still occupies this one's border.
+	var blockers: Array = _rock_blockers(key)
 	# Trees. Count = density * area with UNBIASED stochastic rounding, so a
 	# small chunk still gets a tree some of the time and the average matches
 	# the density (a plain round() would zero every chunk below 0.5 expected).
 	var tree_density: float = provider.tree_density(bid) * Quality.mult("tree")
 	var tree_n: int = _stochastic_count(tree_density * area_km2, _chunk_rng(key, "tcount"))
 	if tree_n > 0:
-		_derive_trees(key, tree_n, out)
+		_derive_trees(key, tree_n, out, blockers)
 	# Detail props (the dense near-field layer: tufts, flowers, mushrooms,
 	# mycelium, shells, wrack, cattail, bush, ore).
 	var detail_density: float = provider.detail_density(bid) * Quality.mult("detail")
 	var detail_n: int = _stochastic_count(detail_density * area_km2, _chunk_rng(key, "dcount", false))
 	if detail_n > 0:
-		_derive_details(key, detail_n, out)
+		_derive_details(key, detail_n, out, blockers)
 	# Loose stones (batched: one MultiMesh per chunk, so density is cheap).
 	if provider.has_method("stone_density"):
 		var stone_density: float = provider.stone_density(bid) * Quality.mult("stone")
 		var stone_n: int = _stochastic_count(stone_density * area_km2, _chunk_rng(key, "scount"))
 		if stone_n > 0:
-			_derive_stones(key, stone_n, out)
+			_derive_stones(key, stone_n, out, blockers)
 	# Cache (LRU).
 	_cache[key] = out
 	_cache_order.append(key)
@@ -515,7 +548,64 @@ func _in_standing_water(dir: Vector3, h: float) -> bool:
 
 ## Loose stones: the batched pebble/scree layer. Pure derive (no scene nodes),
 ## so it is safe on the clipmap's worker threads; the build is one MultiMesh.
-func _derive_stones(key: int, count: int, out: Dictionary) -> void:
+## Trees are blockers for the ground layer too: a flower or a pebble inside a
+## trunk is the same collision one layer down. The radius is the renderer's
+## (0.22 * the species' trunk width multiplier, the trunk's base radius).
+func _append_tree_blockers(out: Dictionary, blockers: Array) -> void:
+	for rec in out["instances"]:
+		if int(rec.get("family", -1)) != FAMILY_TREE:
+			continue
+		var shape: Dictionary = TREE_SHAPE.get(int(rec["species"]), TREE_SHAPE[TerrainGen.TreeSpecies.CONIFER])
+		blockers.append({"dir": rec["dir"], "r": 0.22 * float(shape["trunk_w"])})
+
+
+## How far each family keeps its centre from a rock's footprint (m). The
+## trunk and the boulder are what a player sees intersecting; a pebble may
+## rest against a rock, so the stone pad is tight.
+const TREE_CLEAR_M: float = 0.55
+const DETAIL_CLEAR_M: float = 0.20
+const STONE_CLEAR_M: float = 0.05
+
+
+## Every rock and boulder that can occupy this chunk: the chunk's own plus its
+## six neighbours' (a rock bucketed into the next chunk still stands on this
+## chunk's border). Face-border cells ask the grid instead of the offset math,
+## because their neighbours live on the other face.
+func _rock_blockers(key: int) -> Array:
+	var out: Array = []
+	var keys: Array = [key]
+	var n: int = PropChunk.cells_per_edge(chunk_depth)
+	var c: Vector2i = PropChunk.cell_of(key)
+	if c.x == 0 or c.y == 0 or c.x + c.y >= n - 1:
+		keys = PropChunk.chunks_in_radius(PropChunk.chunk_center_dir(key, chunk_depth),
+			PropChunk.chunk_angular_radius(chunk_depth) * 1.5, chunk_depth)
+	else:
+		var f: int = PropChunk.face_of(key)
+		for off in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+			keys.append(PropChunk.make_key(f, c.x + off.x, c.y + off.y))
+	for k in keys:
+		_bucket_face_content(PropChunk.face_of(k))
+		for rec in _rocks_by_chunk.get(k, []):
+			out.append({"dir": rec["dir"], "r": TerrainGen.ROCK_RADIUS * float(rec["scale"])})
+		for rec in _boulders_by_chunk.get(k, []):
+			out.append({"dir": rec["dir"], "r": float(rec["radius"])})
+		if provider.has_method("rock_field_specs"):
+			for s in provider.rock_field_specs(k):
+				out.append({"dir": s.dir, "r": TerrainGen.ROCK_RADIUS * float(s.scale)})
+	return out
+
+
+## True when `dir` falls inside a rock footprint plus `pad` metres.
+func _blocked_by_rock(dir: Vector3, blockers: Array, pad: float) -> bool:
+	for b in blockers:
+		var ang: float = (float(b["r"]) + pad) / radius_m
+		if (dir - b["dir"]).length_squared() < ang * ang:
+			return true
+	return false
+
+
+func _derive_stones(key: int, count: int, out: Dictionary, blockers: Array) -> void:
+	_append_tree_blockers(out, blockers)
 	var rng: RandomNumberGenerator = _chunk_rng(key, "stone")
 	var sea: float = provider.sea_level()
 	var placed: int = 0
@@ -528,6 +618,8 @@ func _derive_stones(key: int, count: int, out: Dictionary) -> void:
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.4:
 			continue
+		if _blocked_by_rock(dir, blockers, STONE_CLEAR_M):
+			continue
 		placed += 1
 		out["stones"].append({
 			"dir": dir, "h": h,
@@ -539,7 +631,7 @@ func _derive_stones(key: int, count: int, out: Dictionary) -> void:
 		})
 
 
-func _derive_trees(key: int, count: int, out: Dictionary) -> void:
+func _derive_trees(key: int, count: int, out: Dictionary, blockers: Array) -> void:
 	var rng: RandomNumberGenerator = _chunk_rng(key, "tree")
 	var sea: float = provider.sea_level()
 	var placed: int = 0
@@ -556,6 +648,8 @@ func _derive_trees(key: int, count: int, out: Dictionary) -> void:
 		if h < sea - 0.6:
 			continue
 		if _in_standing_water(dir, h):
+			continue
+		if _blocked_by_rock(dir, blockers, TREE_CLEAR_M):
 			continue
 		var sp: int = provider.species_at(dir)
 		# THE VINE LAW (v7): wood-creeper threads hang from the wet bands'
@@ -587,7 +681,8 @@ func _derive_trees(key: int, count: int, out: Dictionary) -> void:
 ## wet bands grow mushrooms + mycelium; the dry bands split brush vs ore;
 ## the shore splits shells vs kelp wrack; the marsh grows cattail; shrub
 ## bands grow bushes).
-func _derive_details(key: int, count: int, out: Dictionary) -> void:
+func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> void:
+	_append_tree_blockers(out, blockers)
 	# The site PLACEMENT (and every harvestable kind's params) is anchored:
 	# world-seed only, so the drawn prop is the gatherable node across days.
 	var rng: RandomNumberGenerator = _chunk_rng(key, "detail", false)
@@ -607,6 +702,8 @@ func _derive_details(key: int, count: int, out: Dictionary) -> void:
 			continue
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.6:
+			continue
+		if _blocked_by_rock(dir, blockers, DETAIL_CLEAR_M):
 			continue
 		var kind: int = _detail_kind(bid, rng)
 		if kind < 0:
@@ -890,7 +987,9 @@ func _build_instance(inst: Dictionary, node: Node3D, near: bool) -> void:
 		FAMILY_TREE:
 			_build_tree(inst, node, near)
 		FAMILY_ROCK:
-			_build_rock(inst, node)
+			# A lone rock still paints through the batch law (one instance), so a
+			# caller that skipped the chunk-level collection cannot drop it.
+			_build_rock_batch([inst], node)
 		FAMILY_BOULDER:
 			_build_boulder(inst, node)
 		FAMILY_DETAIL:
@@ -1205,6 +1304,31 @@ func _unit_cyl() -> Mesh:
 	cm.rings = 1
 	_mesh_registry[key] = cm
 	return cm
+
+
+## A cached opaque material for a colour. The families used to mint a
+## StandardMaterial3D PER INSTANCE, so a built chunk carried 74 unique
+## materials -- 74 draw-call state changes for a handful of tints. Colours
+## are quantised to 1/16 per channel: the same colour to the eye, one
+## material to the renderer (probe_world_perf pins the budget).
+func _mat_bucket(col: Color, rough: float = 1.0) -> StandardMaterial3D:
+	var key: String = "mb:%d:%d:%d:%d" % [
+		int(round(clampf(col.r, 0.0, 1.0) * 16.0)),
+		int(round(clampf(col.g, 0.0, 1.0) * 16.0)),
+		int(round(clampf(col.b, 0.0, 1.0) * 16.0)),
+		int(round(rough * 16.0))]
+	var hit = _mesh_registry.get(key)
+	if hit != null:
+		return hit
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(
+		round(clampf(col.r, 0.0, 1.0) * 16.0) / 16.0,
+		round(clampf(col.g, 0.0, 1.0) * 16.0) / 16.0,
+		round(clampf(col.b, 0.0, 1.0) * 16.0) / 16.0,
+		col.a)
+	mat.roughness = rough
+	_mesh_registry[key] = mat
+	return mat
 
 
 ## Bark: one shared material for every trunk (near nodes and the far batch).
@@ -1528,30 +1652,68 @@ func _rock_color(dir: Vector3) -> Color:
 
 
 ## A rock: a squat ellipsoid on its own radial, embedded ROCK_EMBED.
-func _build_rock(inst: Dictionary, node: Node3D) -> void:
-	var dir: Vector3 = inst["dir"]
-	var rmi := MeshInstance3D.new()
-	rmi.name = "Rock%d" % node.get_child_count()
-	rmi.mesh = _shared_sphere(TerrainGen.ROCK_RADIUS * float(inst["scale"]), 2.0)
-	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = _rock_color(dir)
-	rmat.roughness = 1.0
-	rmi.material_override = rmat
-	rmi.position = dir * (radius_m + ground_lift + float(inst["h"]) + TerrainGen.ROCK_EMBED)
-	rmi.rotation.y = float(inst["yaw"])
-	node.add_child(rmi)
-	# The scree collar (v7): rubble on the rock's rim, two tints darker.
-	for rubble in inst.get("scree", []):
-		var sdir: Vector3 = rubble["dir"]
-		var srmi := MeshInstance3D.new()
-		srmi.name = "Scree%d" % node.get_child_count()
-		srmi.mesh = _shared_sphere(float(rubble["r"]), 2.0)
-		var srmat := StandardMaterial3D.new()
-		srmat.albedo_color = _rock_color(sdir).darkened(0.25)
-		srmat.roughness = 1.0
-		srmi.material_override = srmat
-		srmi.position = sdir * (radius_m + ground_lift + float(inst["h"]) + TerrainGen.ROCK_EMBED * 0.4)
-		node.add_child(srmi)
+## THE ROCK FIELD, batched. A rock and each scree stone of its collar are the
+## SAME unit sphere at different transforms, so a chunk paints the whole field
+## as one MultiMesh. It used to emit one MeshInstance3D per rock and one per
+## scree stone, each with its own material -- the rock field was the largest
+## single source of nodes and materials in a built chunk (probe_world_perf).
+## The tint the per-rock material carried now rides the instance colour, so the
+## field keeps its variety at one draw call.
+func _build_rock_batch(rocks: Array, node: Node3D) -> void:
+	var total: int = 0
+	for inst in rocks:
+		total += 1 + (inst.get("scree", []) as Array).size()
+	if total == 0:
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _shared_sphere(1.0, 2.0)
+	mm.instance_count = total
+	var i: int = 0
+	var rocks_n: int = 0
+	var scree_n: int = 0
+	for inst in rocks:
+		var dir: Vector3 = inst["dir"]
+		var seat: float = radius_m + ground_lift + float(inst["h"])
+		var r: float = TerrainGen.ROCK_RADIUS * float(inst["scale"])
+		mm.set_instance_transform(i, Transform3D(
+			Basis(Vector3.UP, float(inst["yaw"])).scaled(Vector3(r, r, r)),
+			dir * (seat + TerrainGen.ROCK_EMBED)))
+		mm.set_instance_color(i, _rock_color(dir))
+		i += 1
+		rocks_n += 1
+		# The scree collar (v7): rubble on the rock's rim, two tints darker.
+		for rubble in inst.get("scree", []):
+			var sdir: Vector3 = rubble["dir"]
+			var sr: float = float(rubble["r"])
+			mm.set_instance_transform(i, Transform3D(
+				Basis(Vector3.UP, 0.0).scaled(Vector3(sr, sr, sr)),
+				sdir * (seat + TerrainGen.ROCK_EMBED * 0.4)))
+			mm.set_instance_color(i, _rock_color(sdir).darkened(0.25))
+			i += 1
+			scree_n += 1
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Rocks"
+	mmi.multimesh = mm
+	mmi.material_override = _rock_batch_material()
+	mmi.set_meta("rock_count", rocks_n)
+	mmi.set_meta("scree_count", scree_n)
+	node.add_child(mmi)
+
+
+## The rock batch's material: albedo comes from the per-instance colour (the
+## tint the per-rock material used to carry), so one material serves a field.
+func _rock_batch_material() -> StandardMaterial3D:
+	var key: String = "rock_batch_mat"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color.WHITE
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 1.0
+	_mesh_registry[key] = mat
+	return mat
 
 
 ## A boulder: a squat climbable ellipsoid, collider-carried (blocks/climb).
@@ -1604,21 +1766,15 @@ func _build_tree(inst: Dictionary, node: Node3D, near: bool) -> void:
 	var bare: bool = bool(shape["bare"])
 	var trunk := MeshInstance3D.new()
 	trunk.mesh = _shared_cyl(0.14 * trunk_w_mult, 0.22 * trunk_w_mult, trunk_h)
-	var tmat := StandardMaterial3D.new()
-	tmat.albedo_color = Color(0.36, 0.26, 0.17)
-	tmat.roughness = 1.0
-	trunk.material_override = tmat
+	trunk.material_override = _bark_material()
 	trunk.position = Vector3(0, trunk_h * 0.5, 0)
 	tree.add_child(trunk)
 	if not bare:
 		var canopy := MeshInstance3D.new()
 		canopy.mesh = _shared_sphere(crown * canopy_w_mult, canopy_h_mult / canopy_w_mult)
-		var cmat := StandardMaterial3D.new()
-		cmat.albedo_color = Color(
+		canopy.material_override = _mat_bucket(Color(
 			clampf(float(inst["tint_r"]) + tint_extra, 0.0, 0.6),
-			clampf(float(inst["gval"]) + tint_extra * 0.5, 0.1, 0.7), 0.16)
-		cmat.roughness = 1.0
-		canopy.material_override = cmat
+			clampf(float(inst["gval"]) + tint_extra * 0.5, 0.1, 0.7), 0.16), 1.0)
 		canopy.position = Vector3(0, trunk_h + crown * canopy_h_mult * 0.35, 0)
 		tree.add_child(canopy)
 		# The vine hangs (v7): thin tapered threads chained down the canopy rim.
@@ -1912,6 +2068,16 @@ func _claim_plant(plant_dirs: Array, d: Vector3, covered: Array) -> int:
 ## pre-port look.
 func _face_acc(face: int) -> int:
 	var bytes: PackedByteArray = TerrainGen.face_seed_bytes(world_seed, face)
+	var acc: int = 0
+	for b in bytes:
+		acc = (acc * 131 + b) % 9007199254740991
+	return acc
+
+
+## The same fold, keyed by a prop chunk: the rock field's scree collars
+## need a per-chunk seed (the landmarks use the face's).
+func _chunk_acc(key: int) -> int:
+	var bytes: PackedByteArray = SeedChain.derive_seed([world_seed], "props/chunk_acc/%d" % key)
 	var acc: int = 0
 	for b in bytes:
 		acc = (acc * 131 + b) % 9007199254740991

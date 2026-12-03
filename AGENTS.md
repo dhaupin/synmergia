@@ -83,6 +83,26 @@ Six facts from that log that still shape every round:
   not start with the magic words, so their skills never counted as carrying
   crowd control. `test_control_flags` pins both directions (no regression on
   the old names, no misses on the new ones, whole-catalog agreement).
+- **One palette, and a missing key THROWS.** `UIStyles.COLORS` is the only
+  palette; `TEXT_COLORS`/`TOOLTIP_COLORS`/`SKILL_COLORS` were folded into it
+  (they had drifted -- `TEXT_COLORS.info` was a different blue from
+  `COLORS.info`), and `RARITY_COLORS` remains only as the `GameTier.COLORS`
+  alias. A Dictionary property read on a missing key is a **runtime error**,
+  not a null: the skill academy read five `SKILL_COLORS.tier_*` keys that never
+  existed, so every stat row threw. `test_ui_theme`'s dead-read leg now
+  resolves every `UIStyles.<PALETTE>.<key>` against the dict.
+- **A per-frame fade is `modulate.a`, never a theme override.** An
+  `add_theme_*_override` call is a map mutation plus a theme-changed
+  notification, so writing one per node per frame re-resolves that node's whole
+  theme 60x a second. `DamageNumbers` did exactly that to fade alpha.
+  `test_damage_numbers_fade` asserts the authored colour stays OPAQUE for the
+  whole animation, which is what fails if the alpha creeps back onto
+  `font_color`.
+- **A focus ring steps from `gui_get_focus_owner()`.** `UIPanel._cycle_focus`
+  asked for `get_node_or_null(".")`, which returns the panel itself -- never a
+  ring member -- so Tab re-grabbed the first focusable child forever and the
+  rest of the panel was unreachable by keyboard. `test_panel_tab_ring` walks
+  the ring both ways, across the wrap, past a hidden stop and from outside.
 
 ## The ground seat contract: props ride the DRAWN surface, not the law
 
@@ -1354,6 +1374,22 @@ and `godot-ci.yml` uses it: a PR runs smoke + its area, a push to `staging`
 runs `all`. An unclassified path under `game/` selects `all` on purpose --
 guessing narrow on code nobody filed is how a regression ships untested.
 
+**A test nobody registers is a test nobody runs.** `--lint-sets` is the
+coverage gate (plan-only, no Godot, seconds): every runnable test on disk --
+a SceneTree script, directly or through the playthrough entry seam -- must be
+in a set or pinned in `[untriaged]`, every name a set declares must resolve,
+and a `[untriaged]` entry that a set now names is STALE. The ratchet is the
+point: legacy debt is pinned by name so new debt is refused, and promoting a
+test means deleting its line (the count only goes down). 183 tests were
+outside every set when the gate landed. `godot-ci.yml` runs it in the `plan`
+job, so a PR that adds a test without filing it fails in seconds instead of
+never.
+
+**GODOT_BIN is honoured.** The runner resolves the engine once
+(`GODOT_BIN`, default `godot` on PATH) and exports it to the xargs workers.
+The docs promised this knob for months while the script hard-required `godot`
+on PATH, so a host that followed the docs got "godot not on PATH".
+
 **CI fans out only the full sweep.** The workflow has a `plan` job that
 resolves the selection and emits `--groups 4` (`godot_test_runner.sh
 --groups N` prints a JSON matrix); a `test` matrix job then runs one group
@@ -1674,20 +1710,58 @@ the file existed ONLY in the sandbox when the disk filled, and
   (`actions/runs?branch=...`). A paths filter that looks wrong is usually an
   event that was never raised. Tracking issue: #198.
 
-### `git fetch origin` can leave `origin/main` stale (learned 2026-12-03)
+### This clone fetches `staging` only -- `origin/main` is a frozen ref (learned 2026-12-03)
 
-- **A bare `git fetch origin` did not refresh `origin/main` in this clone.** It
-  sat at `431e2009` (#220) while the remote main was `97a9a493` (#230), and a
-  stale ref reads exactly like a force-pushed-backwards branch: main behind
-  staging, with the two promote merge commits (#224, #230) apparently present
-  only in staging's history. That conclusion went into a PR body (#238) before
-  the API reported the PR's own `base.sha` as `97a9a493`.
-- **Fetch with `git fetch --prune origin` (or an explicit refspec) before
-  reasoning about main vs staging.** The clone is shallow, and a stale remote
-  ref is indistinguishable from a rewound branch until you check a sha the
-  SERVER reports (the PR's `base.sha`) rather than one your refs hold.
+- **The clone's fetch refspec covers staging and nothing else.** `git config
+  --get-all remote.origin.fetch` returns
+  `+refs/heads/staging:refs/remotes/origin/staging` (a single-branch clone).
+  So neither `git fetch origin` NOR `git fetch --prune origin` can ever move
+  `origin/main`: it keeps whatever value it was given once (here `431e2009`,
+  #220) while the branch moved on. `--prune` only deletes refs -- it does not
+  widen the refspec, which is why an earlier version of this note was wrong.
+- **What a stale `origin/main` looks like:** main behind staging, with the
+  promote merge commits reachable from `origin/staging` but not from the local
+  `origin/main` -- exactly the signature of a force-pushed-backwards main. I
+  wrote that into a PR body (#238) before the API's own `base.sha` said
+  otherwise. Twice in one round, the stale ref fooled a "main did not move"
+  reading immediately after a successful merge.
+- **Move it explicitly, or widen the refspec once:**
+
+  ```bash
+  git fetch origin refs/heads/main:refs/remotes/origin/main   # once per need
+  git config --add remote.origin.fetch '+refs/heads/main:refs/remotes/origin/main'  # permanently
+  ```
+- **Trust the server over your refs.** `GET /repos/<owner>/<repo>/branches/main`
+  (and `/branches/staging`) reports the real tips; when it disagrees with
+  `git rev-parse origin/main`, the ref is stale, not the branch. A PR's
+  `base.sha` is the same kind of evidence.
 - The promote flow itself is sound: a merge commit plus `staging-ff-sync.yml`
-  leaves `main == staging`, which is what #238 produced (`983bad6a` on both).
+  leaves `main == staging`, which is what #238 (`983bad6a`) and #243
+  (`caed232f` -> `6e71fac0`) both produced.
+
+### The sandbox OOMs on a big `--all` run (read before blaming the code)
+
+"Sandbox no longer available" mid-round is usually the box dying, not the
+project. The most likely cause here is the test runner's own parallelism:
+
+- A worker is a **full Godot boot**, measured at **~1-1.5 GiB peak**
+  (`MEM_PER_JOB_MB=1536` in `scripts/godot_test_runner.sh`).
+- The cap is `min(2 x cores, MemAvailable / 1536)`. On the default cloud
+  sandbox (**4 cores, 16 GiB**) that is **JOBS=8** -- about 12 GiB of Godot
+  plus the agent server and code-server. `--all` at that width is a coin
+  flip on an OOM kill, and an OOM kill reads to the client as a lost sandbox.
+- So: run `--all` with `JOBS=2` in a sandbox (`JOBS=2 sh
+  scripts/godot_test_runner.sh --all`), and prefer the sets (`--set ui`,
+  `--set smoke`, `--set agent`) for the normal loop. Start a long run in the
+  background with its output redirected to a file and poll the file
+  (`sh scripts/godot_test_runner.sh --set ui > /tmp/ui.log 2>&1 &`) rather
+  than holding one command open for minutes: a blocked foreground command is
+  the other way a round "crashes".
+- The other classic is disk: see the 2026-10-13 incident above, and check
+  `df -h` before any large write.
+
+Nothing here changes the fix discipline: **push early and often** (previous
+section), so a dead sandbox costs a re-clone, not a day.
 
 ### Bound the logs
 

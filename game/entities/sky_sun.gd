@@ -23,6 +23,7 @@
 extends Node3D
 
 const SUN_DISTANCE: float = 260.0
+const SkyLaw = preload("res://core/world/sky_law.gd")
 # Clarity pass (the "sun isn't clear" report): 9 m at 260 m distances
 # ~2 deg -- a coin. 14 m reads as an unmistakable sky-body (3.1 deg,
 # ~6x the real sun, the same honesty trade the moon disc already
@@ -130,5 +131,8 @@ func _build_light() -> void:
 	_light.name = "SunLight"
 	_light.light_color = Color(1.0, 0.94, 0.82)
 	_light.light_energy = DAY_LIGHT_ENERGY
-	_light.shadow_enabled = true
+	# The shadow footprint is a PLANET law, not a per-light guess: the
+	# default 100 m cascade leaves every rock and trunk shadowless a stone's
+	# throw from the camera. SkyLaw owns the cascades, bias and atlas size.
+	SkyLaw.configure_sun(_light)
 	add_child(_light)

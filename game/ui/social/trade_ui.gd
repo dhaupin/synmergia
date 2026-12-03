@@ -435,33 +435,30 @@ func _get_available_items(inv) -> Array:
 	return available
 
 func _show_item_selection_dialog(items: Array) -> void:
-	# Item-picker popup: one row per tradeable bag slot (name, stack,
-	# rarity); OK adds the selected item. Same AcceptDialog idiom as
-	# the gold dialog, callback-driven so cancel can not strand a
-	# suspended handler.
-	var dialog := AcceptDialog.new()
-	dialog.title = "Add Item to Trade"
-	var list := ItemList.new()
-	list.custom_minimum_size = Vector2(340, 240)
-	for i in range(items.size()):
-		var item = items[i].get("item")
-		var label: String = str(item.get("display_name", str(item.get("id", "item")))) if item else "item"
-		var qty: String = str(item.get("quantity", 1)) if item and "quantity" in item else "1"
-		var rarity: String = str(item.get("rarity", "")) if item and "rarity" in item else ""
-		list.add_item("%s (x%s)%s" % [label, qty, "" if rarity == "" else " [%s]" % rarity])
-		list.set_item_metadata(i, i)
-	dialog.add_child(list)
-	add_child(dialog)
-	dialog.confirmed.connect(func() -> void:
-		var sel: Array = list.get_selected_items()
-		if not sel.is_empty():
-			_add_picker_item(items[int(sel[0])])
-		dialog.queue_free()
-	)
-	dialog.canceled.connect(func() -> void:
-		dialog.queue_free()
-	)
-	dialog.popup_centered()
+	# One row per tradeable bag slot: the row adds it.
+	InteractionModal.show_content(self, "Add Item to Trade", "",
+		func(content: VBoxContainer, modal: Control) -> void:
+			var scroll := preload("res://ui/components/drag_scroll.gd").new()
+			scroll.custom_minimum_size = Vector2(340, 240)
+			content.add_child(scroll)
+			var list := VBoxContainer.new()
+			scroll.add_child(list)
+			for i in range(items.size()):
+				var item = items[i].get("item")
+				var label: String = str(item.get("display_name", str(item.get("id", "item")))) if item else "item"
+				var qty: String = str(item.get("quantity", 1)) if item and "quantity" in item else "1"
+				var rarity: String = str(item.get("rarity", "")) if item and "rarity" in item else ""
+				var btn := Button.new()
+				btn.text = "%s (x%s)%s" % [label, qty, "" if rarity == "" else " [%s]" % rarity]
+				btn.custom_minimum_size.y = 44
+				btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				btn.pressed.connect(func() -> void:
+					modal.close_modal()
+					_add_picker_item(items[i])
+				)
+				list.add_child(btn),
+		"", false)
+
 
 func _add_picker_item(entry: Dictionary) -> void:
 	var slot_idx: int = entry.get("slot", -1)
@@ -483,18 +480,11 @@ func _on_add_gold() -> void:
 		show_notification("Trade is locked. Unconfirm first.")
 		return
 
-	var dialog := AcceptDialog.new()
-	dialog.title = "Add Gold"
-	var gold_input := LineEdit.new()
-	gold_input.placeholder_text = "Enter gold amount"
-	dialog.add_child(gold_input)
-	add_child(dialog)
-	dialog.popup_centered()
+	InteractionModal.show_modal(self, "Add Gold", "Enter gold amount",
+		"Add", true, _set_gold_from_text)
 
-	await dialog.confirmed
-	var gold_text: String = gold_input.text.strip_edges()
-	dialog.queue_free()
 
+func _set_gold_from_text(gold_text: String) -> void:
 	if gold_text.is_valid_int():
 		_initiator_gold = gold_text.to_int()
 		_update_gold_labels()

@@ -14,6 +14,7 @@ extends CanvasLayer
 class_name TouchHud
 
 const UIStyles = preload("res://ui/components/ui_styles.gd")
+const IconResolver = preload("res://core/utils/icon_resolver.gd")
 
 const LAYOUT_SETTING := "touch_hud_layout"
 const AUTO_SPRINT_ENGAGE := 0.92     # stick magnitude to start auto-sprint
@@ -158,7 +159,10 @@ func _create_buttons() -> void:
 		# for a word, and "CRH" means nothing to a player who has not memorised
 		# the cluster. The spoken name is unaffected -- it is accessibility_name.
 		var icon_path: String = str(cfg.get("icon", ""))
-		var tex: Texture2D = load(icon_path) if not icon_path.is_empty() else null
+		# One loader for the whole HUD: the resolver memoises the texture and owns
+		# the placeholder, so a strip and a panel cannot disagree about how art
+		# is fetched or what "missing" looks like.
+		var tex: Texture2D = IconResolver.try_icon(icon_path) if not icon_path.is_empty() else null
 		if tex != null:
 			btn.icon = tex
 			btn.expand_icon = true

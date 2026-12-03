@@ -127,6 +127,37 @@ func create_header_row(title_text: String) -> HBoxContainer:
 	header.add_child(close_btn)
 	return header
 
+## The optional mark before the title: a panel that opens over a THING (a
+## container, a vendor, a mount) says WHICH thing. It rides the same header row
+## every panel already has -- a leading TextureRect named "Icon", created on
+## first use -- so a panel that never sets one is unchanged, and the mark and
+## the title can never drift into two different rows.
+##
+## The size is a font rung, not a pixel literal: the mark scales with the type
+## scale (and with the player's text-scale setting) exactly like the title it
+## sits beside.
+func set_header_icon(tex: Texture2D) -> void:
+	if tex == null:
+		return
+	var header := get_node_or_null("Panel/Main/Header") as HBoxContainer
+	if header == null:
+		_setup_standard_header()
+		header = get_node_or_null("Panel/Main/Header") as HBoxContainer
+		if header == null:
+			return
+	var mark := header.get_node_or_null("Icon") as TextureRect
+	if mark == null:
+		mark = TextureRect.new()
+		mark.name = "Icon"
+		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var side := float(UIStyles.font_rung("title"))
+		mark.custom_minimum_size = Vector2(side, side)
+		header.add_child(mark)
+		header.move_child(mark, 0)
+	mark.texture = tex
+
 ## Guarantee a close (X) on the given header row (or the panel's
 ## standard header). Idempotent: panels that already built one keep it.
 func _ensure_close_button(header: HBoxContainer = null) -> void:
@@ -198,6 +229,13 @@ func _display_title() -> String:
 	if not _panel_title.is_empty():
 		return _panel_title
 	var raw: String = String(name)
+	# An engine AUTO-NAME ("@Control@63", what a node that was never
+	# given a name carries) is not a title. It used to become the
+	# tooltip and, once panels spoke, the SPOKEN NAME -- an identifier
+	# read aloud. No title is better than that one; set_title() fills
+	# it in.
+	if raw.is_empty() or raw.begins_with("@"):
+		return ""
 	for suffix in ["Ui", "UI", "ui", "Panel", "Dialog", "DOCK", "Dock"]:
 		if raw.ends_with(suffix) and raw.length() > suffix.length():
 			raw = raw.substr(0, raw.length() - suffix.length())
@@ -229,13 +267,18 @@ func get_accessibility_info() -> Dictionary:
 func _apply_accessibility() -> void:
 	# Enable focus for keyboard navigation
 	focus_mode = Control.FOCUS_ALL
-
-	# Set tooltip for mouse hover accessibility
-	if has_node("Panel"):
-		var panel := get_node("Panel")
-		if panel is PanelContainer:
-			panel.tooltip_text = _display_title()
-			panel.focus_mode = Control.FOCUS_ALL
+	# The panel SPEAKS ITS NAME. get_accessibility_info() has been the a11y
+	# contract since the first panel and had no reader, so a focused panel
+	# announced its NODE name ("ContainerUI", "InventoryUI") -- the spoken twin
+	# of a letter chip. The getter stays the one source; this applies it, and
+	# set_panel_title()/set_title() call back here so a late title renames the
+	# panel as well as the label.
+	var info := get_accessibility_info()
+	var panel := get_node_or_null("Panel")
+	if panel is PanelContainer:
+		panel.tooltip_text = str(info.get("label", ""))
+		panel.focus_mode = Control.FOCUS_ALL
+		UIStyles.apply_accessibility(panel, str(info.get("label", "")), str(info.get("description", "")))
 
 ## Apply visual settings (high contrast, text scale)
 func _apply_visual_settings() -> void:
@@ -501,11 +544,21 @@ func _on_overlay_click(event: InputEvent) -> void:
 ##   6. Timed auto-close -> close() (for notifications/toasts)
 
 ## Called by HudHotkeys for TAB focus cycling when panel is open.
+## TAB walks focus in every panel; a panel must not repurpose it for its own
+## navigation (a tabbed panel switches pages when its tab BUTTON is activated,
+## which Tab reaches like any other stop). Arrows are not available to a panel
+## either: movement is polled from raw Input, so a panel-local arrow binding
+## moves the character too. See labs/prd-ui.md 3u.
 func _on_tab_pressed(shift: bool) -> void:
-	_cycle_focus()
+	_cycle_focus(shift)
 
-## Default focus cycling - find next focusable control in panel
-func _cycle_focus() -> void:
+## Default focus cycling - step to the next focusable control in the panel.
+## The step reads the REAL focus owner: the old version asked the panel for
+## its own "." node, which is the panel itself and never a ring member, so
+## every Tab press re-grabbed the first focusable child (the header X) and the
+## rest of the panel was unreachable by keyboard. The shift flag is the one
+## the caller already resolved, not a live key query.
+func _cycle_focus(shift: bool = false) -> void:
 	if not has_node("Panel"):
 		return
 
@@ -514,22 +567,22 @@ func _cycle_focus() -> void:
 	if focusable.is_empty():
 		return
 
-	var current := panel.get_node_or_null(".")
-	var idx := 0
-	if current != null:
-		for i in range(focusable.size()):
-			if focusable[i] == current or (current is Control and focusable[i] == current):
-				idx = i + (1 if not Input.is_key_pressed(KEY_SHIFT) else -1)
-				idx = posmod(idx, focusable.size())
-				break
-
+	var current: Control = null
+	if is_inside_tree():
+		current = get_viewport().gui_get_focus_owner()
+	var idx := focusable.find(current) if current != null else -1
+	if idx < 0:
+		idx = focusable.size() - 1 if shift else 0
+	else:
+		idx = posmod(idx + (-1 if shift else 1), focusable.size())
 	focusable[idx].grab_focus()
 
-## Collect all focusable children recursively
+## Collect all focusable children recursively. A hidden control is not a stop:
+## grab_focus() on it would leave focus nowhere.
 func _get_focusable_children(node: Node) -> Array[Control]:
 	var result: Array[Control] = []
 	for child in node.get_children():
-		if child is Control and child.focus_mode != Control.FOCUS_NONE:
+		if child is Control and child.focus_mode != Control.FOCUS_NONE and (child as Control).is_visible_in_tree():
 			result.append(child)
 		if child is Container:
 			result.append_array(_get_focusable_children(child))
@@ -578,20 +631,23 @@ func close() -> void:
 	visible = false
 	_on_close()
 	panel_closed.emit()
-	# Re-arm the touch HUD only when NO other panel is still open —
-	# this panel closing does not mean the stack is empty (nested
-	# opens exist). MenuManager keeps the authoritative stack; ask it.
+	# Re-arm the touch HUD only when nothing is still up — this panel
+	# closing does not mean the UI is empty (nested opens exist, and the
+	# world map is an interaction, not a menu panel). MenuManager owns
+	# the one predicate; ask it.
 	var mm_loop := Engine.get_main_loop()
 	var mm: Node = null
 	if mm_loop is SceneTree:
 		var mm_script = load("res://ui/components/menu_manager.gd")
 		if mm_script != null and "instance" in mm_script:
 			mm = mm_script.instance
-	if mm != null and is_instance_valid(mm) and mm.get("_open_panels") != null:
-		var still_open: int = (mm.get("_open_panels") as Array).size()
-		var im2 = mm_loop.root.get_node_or_null("/root/InputManager")
-		if im2 != null and im2.has_method("set_touch_hud_panels_open") and still_open == 0:
-			im2.set_touch_hud_panels_open(false)
+	if mm != null and is_instance_valid(mm) and mm.has_method("any_ui_open"):
+		# A live interaction (the world map) keeps the HUD yielded even with no
+		# panel on the stack: the predicate is MenuManager's, not a count.
+		if not mm.any_ui_open():
+			var im2 = mm_loop.root.get_node_or_null("/root/InputManager")
+			if im2 != null and im2.has_method("set_touch_hud_panels_open"):
+				im2.set_touch_hud_panels_open(false)
 	else:
 		# MenuManager not runtime-resolvable: conservatively re-arm.
 		if mm_loop is SceneTree:
@@ -643,7 +699,7 @@ func add_content_to_panel(panel: PanelContainer) -> VBoxContainer:
 func show_notification(message: String, success: bool = true) -> void:
 	var notif := Label.new()
 	notif.text = message
-	notif.add_theme_color_override("font_color", Color(0.3, 0.8, 0.3) if success else Color(1, 0.3, 0.3))
+	notif.add_theme_color_override("font_color", UIStyles.COLORS.success if success else UIStyles.COLORS.error)
 	notif.z_index = 1000
 	notif.global_position = Vector2(100, 100)
 	get_tree().root.add_child(notif)
@@ -652,6 +708,12 @@ func show_notification(message: String, success: bool = true) -> void:
 
 func set_title(text: String) -> void:
 	_panel_title = text
+	# The spoken name and the tooltip come from the title, and they
+	# must be right even when the panel has not built its header yet --
+	# a subclass that creates Main after this call (shop_ui calls
+	# add_content_to_panel() in _setup_tabs) used to return below and
+	# keep the auto-name it was born with.
+	_apply_accessibility()
 	var title: Label = get_node_or_null("Panel/Main/Header/Title")
 	if title == null:
 		var panel := get_panel()

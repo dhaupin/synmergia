@@ -310,7 +310,11 @@
       if (st && st.ok) { renderRoster(st); renderGate(st.parked); }
       var ev = await companion.events(lastEventFrame);
       if (Array.isArray(ev)) renderEvents(ev);
+      setConn("connected", "ok");
     } catch (err) {
+      // The poll loop keeps running: a door that comes back is a reconnect,
+      // not a page reload. The transport retried the reads before we got here.
+      setConn("reconnecting\u2026", "warn");
       pushLocal("poll failed: " + (err && err.message ? err.message : String(err)));
     } finally {
       busy = false;

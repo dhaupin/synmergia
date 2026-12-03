@@ -165,7 +165,7 @@ func _setup_ui() -> void:
 	# The BORDER carries the meaning (green = buffs, red = debuffs) and the
 	# surface stays transparent, so the icons read against the world.
 	_buff_container.add_theme_stylebox_override("background", UIStyles.create_panel_style(
-		Color(0, 0, 0, 0), UIStyles.COLORS.success, 1, "sm", "xs"))
+		Color.TRANSPARENT, UIStyles.COLORS.success, 1, "sm", "xs"))
 
 	# Debuffs row (red border)
 	var debuffs_row := HBoxContainer.new()
@@ -182,7 +182,7 @@ func _setup_ui() -> void:
 	debuffs_row.add_child(_debuff_container)
 
 	_debuff_container.add_theme_stylebox_override("background", UIStyles.create_panel_style(
-		Color(0, 0, 0, 0), UIStyles.COLORS.error, 1, "sm", "xs"))
+		Color.TRANSPARENT, UIStyles.COLORS.error, 1, "sm", "xs"))
 
 func _create_timer() -> void:
 	_timer = Timer.new()
@@ -400,7 +400,7 @@ func _add_effect_icon(container: HBoxContainer, effect: Dictionary, is_debuff: b
 func _flash_new_effect(icon: TextureRect) -> void:
 	var tween := UIStyles.create_accessible_tween(icon, 0.3)
 	tween.tween_property(icon, "modulate", Color(1, 1, 0.5, 1), 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(icon, "modulate", Color(1, 1, 1, 1), 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(icon, "modulate", Color.WHITE, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 func _build_effect_tooltip(effect: Dictionary) -> String:
 	var name: String = effect.get("name", "Unknown Effect")

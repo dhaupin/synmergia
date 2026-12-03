@@ -34,6 +34,8 @@ var _title_text: String = ""
 var _body_text: String = ""
 ## Where focus was before the modal opened, so it can go back there.
 var _focus_return: Control = null
+## A content dialog focuses its first row, not its OK: the rows ARE the dialog.
+var _has_content := false
 
 
 ## Show a modal. host = the node whose CanvasLayer the modal joins
@@ -48,15 +50,33 @@ var _focus_return: Control = null
 static func show_modal(host: Node, title_text: String, body_text: String,
 		confirm_text: String = "OK", show_input: bool = false,
 		on_confirm: Callable = Callable()):
+	return show_content(host, title_text, body_text, Callable(), confirm_text,
+			true, show_input, on_confirm)
+
+
+## The general door. `body_builder(content, modal)` fills a VBoxContainer with
+## the rows the dialog is FOR -- a picker, a set of actions -- so a content
+## dialog is a modal too instead of a native popup. An empty `confirm_text`
+## hides OK and `with_cancel = false` hides Cancel; the X always closes, so a
+## modal is never a dead end.
+## The builder runs while the modal is still off-tree; it must only create
+## nodes and connect signals (a handler that needs the modal uses its second
+## argument).
+static func show_content(host: Node, title_text: String, body_text: String,
+		body_builder: Callable = Callable(), confirm_text: String = "OK",
+		with_cancel: bool = true, show_input: bool = false,
+		on_confirm: Callable = Callable()):
 	var modal = new()
 	modal._on_confirm = on_confirm
-	modal._build(title_text, body_text, confirm_text, show_input)
+	modal._build(title_text, body_text, confirm_text, show_input, body_builder, with_cancel)
 	host.add_child(modal)
 	modal._register()
 	return modal
 
 
-func _build(title_text: String, body_text: String, confirm_text: String, show_input: bool) -> void:
+func _build(title_text: String, body_text: String, confirm_text: String,
+		show_input: bool, body_builder: Callable = Callable(),
+		with_cancel: bool = true) -> void:
 	_title_text = title_text
 	_body_text = body_text
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -99,6 +119,7 @@ func _build(title_text: String, body_text: String, confirm_text: String, show_in
 	title.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
 	title.add_theme_color_override("font_color", Color(0.95, 0.9, 0.8))
 	var x_btn := Button.new()
+	x_btn.name = "CloseButton"
 	x_btn.text = "X"
 	x_btn.custom_minimum_size = Vector2(56, 48)
 	x_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
@@ -117,7 +138,18 @@ func _build(title_text: String, body_text: String, confirm_text: String, show_in
 	body.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 
 	v.add_child(header)
+	# An info dialog's text IS the body; a menu's body may be empty (its rows
+	# say it), and an empty Label is still a gap in the layout.
+	body.visible = body_text.strip_edges() != ""
 	v.add_child(body)
+
+	_has_content = body_builder.is_valid()
+	if _has_content:
+		var content := VBoxContainer.new()
+		content.name = "Content"
+		content.add_theme_constant_override("separation", UIStyles.space("sm"))
+		v.add_child(content)
+		body_builder.call(content, self)
 
 	if show_input:
 		_input_field = LineEdit.new()
@@ -132,22 +164,25 @@ func _build(title_text: String, body_text: String, confirm_text: String, show_in
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_END
 	buttons.add_theme_constant_override("separation", UIStyles.space("lg"))
-	var cancel := Button.new()
-	cancel.text = "Cancel"
-	cancel.custom_minimum_size = Vector2(140, 54)
-	cancel.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	UIStyles.apply_accessibility(cancel, "Cancel")
-	cancel.pressed.connect(close_modal)
-	var ok := Button.new()
-	ok.text = confirm_text
-	ok.custom_minimum_size = Vector2(140, 54)
-	ok.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	UIStyles.apply_accessibility(ok, confirm_text)
-	ok.pressed.connect(_confirm)
-	_confirm_btn = ok
-	buttons.add_child(cancel)
-	buttons.add_child(ok)
-	v.add_child(buttons)
+	if with_cancel:
+		var cancel := Button.new()
+		cancel.text = "Cancel"
+		cancel.custom_minimum_size = Vector2(140, 54)
+		cancel.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
+		UIStyles.apply_accessibility(cancel, "Cancel")
+		cancel.pressed.connect(close_modal)
+		buttons.add_child(cancel)
+	if confirm_text != "":
+		var ok := Button.new()
+		ok.text = confirm_text
+		ok.custom_minimum_size = Vector2(140, 54)
+		ok.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
+		UIStyles.apply_accessibility(ok, confirm_text)
+		ok.pressed.connect(_confirm)
+		_confirm_btn = ok
+		buttons.add_child(ok)
+	if buttons.get_child_count() > 0:
+		v.add_child(buttons)
 
 	margin.add_child(v)
 	box.add_child(margin)
@@ -161,15 +196,38 @@ func _register() -> void:
 		_registered_with = mm
 	# A modal is put over whatever the user was reading: it is never navigated
 	# to, so it is never read. Announce it, then take focus (the field when
-	# there is one, else the primary action), and give focus back on close.
+	# there is one, else the first row of the content, else the primary
+	# action), and give focus back on close.
 	_announce_open()
 	var vp := get_viewport()
 	if vp != null:
 		_focus_return = vp.gui_get_focus_owner()
-	if _input_field != null:
-		_input_field.call_deferred("grab_focus")
-	elif _confirm_btn != null:
-		_confirm_btn.call_deferred("grab_focus")
+	var target: Control = _input_field
+	if target == null and _has_content:
+		target = _first_focusable(self)
+	if target == null:
+		target = _confirm_btn
+	if target != null:
+		target.call_deferred("grab_focus")
+
+
+## Depth-first first focus stop, skipping this modal's own X (it is reachable
+## by Tab; the thing the dialog is FOR should be first).
+func _first_focusable(from: Node) -> Control:
+	for child in from.get_children():
+		if not (child is Control):
+			continue
+		var c: Control = child
+		if not c.visible:
+			continue
+		if c.name == "CloseButton":
+			continue
+		if c.focus_mode != Control.FOCUS_NONE:
+			return c
+		var deep := _first_focusable(c)
+		if deep != null:
+			return deep
+	return null
 
 
 func _announce_open() -> void:

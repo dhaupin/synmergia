@@ -132,23 +132,64 @@
                                 return matches(snap, predicate, base === null ? undefined : base);
                         }, timeoutMs || 8000);
                 }
-                // A viewport capture writes a PNG into the wasm virtual
-                // filesystem, which the page cannot fetch back; the door serves
-                // this verb, the page does not. Refuse by name, never silently.
-                async see() { return { ok: false, reason: 'the in-page surface has no eyes (use the door)' }; }
+                // The eyes are a HOST capture, not one of the four primitives
+                // the embedded facade carries, so call the hook directly. The
+                // descriptor's `base64` is a real PNG (a virtual file could not
+                // be fetched back, so the host inlines the bytes).
+                async see(opts) {
+                        var hooks = global.SynmergiaAgent;
+                        if (!hooks || typeof hooks.see !== 'function') {
+                                return { ok: false, reason: 'the host carries no see hook' };
+                        }
+                        var raw = hooks.see(opts || {});
+                        // The host publishes JSON TEXT on the side channel (the
+                        // wasm boundary never hands back an object), so decode it
+                        // -- and never let malformed text read as a success.
+                        if (raw && typeof raw === 'object') return raw;
+                        try {
+                                return JSON.parse(raw);
+                        } catch (e) {
+                                return { ok: false, reason: 'the see hook published no decodable result' };
+                        }
+                }
                 // Multi-agent lives on the door, not in-page; report honestly.
                 async coord() { return { ok: false, reason: 'coordinator needs the door (remote)' }; }
         }
 
         // -- Remote transport (AgentDoor HTTP) -----------------------------
+        // A read may be retried: the door holds no per-connection state, so a
+        // dropped socket costs nothing but the round trip. A write is never
+        // retried -- an act that timed out may already have happened, and a
+        // second one would spend twice.
+        const READ_TRIES = 3;
+        const RETRY_BACKOFF_MS = 150;
+
+        function _sleep(ms) {
+                return new Promise(function (done) { setTimeout(done, ms); });
+        }
+
         class RemoteTransport {
                 constructor(baseUrl) {
                         this.base = (baseUrl || 'http://127.0.0.1:3789').replace(/\/$/, '');
+                        this.reconnects = 0;
+                        this.lastError = '';
                 }
                 get available() { return true; }
                 async _get(path) {
-                        const r = await fetch(this.base + path);
-                        return r.json();
+                        let err = null;
+                        for (let i = 0; i < READ_TRIES; i++) {
+                                try {
+                                        const r = await fetch(this.base + path);
+                                        this.lastError = '';
+                                        if (i > 0) this.reconnects += 1;
+                                        return r.json();
+                                } catch (e) {
+                                        err = e;
+                                        this.lastError = (e && e.message) || String(e);
+                                        if (i + 1 < READ_TRIES) await _sleep(RETRY_BACKOFF_MS * (i + 1));
+                                }
+                        }
+                        throw err;
                 }
                 async _post(path, body) {
                         const r = await fetch(this.base + path, {
@@ -156,6 +197,7 @@
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify(body || {}),
                         });
+                        this.lastError = '';
                         return r.json();
                 }
                 async observe() { return this._get('/observe'); }

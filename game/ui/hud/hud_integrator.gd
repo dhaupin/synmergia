@@ -1067,7 +1067,7 @@ func _notification_color(notification: Dictionary) -> Color:
 			"error", "alert":
 				return _color_error()
 			"warning":
-				return Color(1, 0.7, 0.2)
+				return UIStyles.COLORS.caution
 			"reward", "loot":
 				return _color_gold()
 	return Color(0.85, 0.85, 0.9)
@@ -1164,7 +1164,7 @@ func _color_gold() -> Color:
 func _color_error() -> Color:
 	if UIStyles:
 		return UIStyles.COLORS.error
-	return Color(1, 0.3, 0.3)
+	return UIStyles.COLORS.error
 
 
 func _color_kill() -> Color:

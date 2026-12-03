@@ -180,6 +180,13 @@ func boulder_specs(face: int) -> Array:
 	return TerrainGen.boulder_specs(_seed, face)
 
 
+## The rock FIELD (the density layer): one chunk's rocks, keyed by the prop
+## chunk the caller is deriving. The walk law reads the same list from
+## TerrainGen, so a rock the player sees is a rock the walker rides.
+func rock_field_specs(chunk_key: int) -> Array:
+	return TerrainGen.rock_field_specs(_seed, chunk_key)
+
+
 func tree_density(bid: int) -> float:
 	return float(TREE_DENSITY_KM2.get(bid, 0.0))
 

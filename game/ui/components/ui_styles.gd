@@ -38,6 +38,29 @@ const COLORS := {
 	"offline": Color(0.4, 0.4, 0.4),
 	"focus_border": Color(1, 0.84, 0, 1),  # #FFD700 gold for focus
 	"focus_bg": Color(0.2, 0.18, 0.25, 0.95),
+	# The shadow a label casts so it stays legible over a busy surface (a
+	# map, a scene). Not `Color.BLACK`: it is black AT an alpha, and the
+	# alpha is the token.
+	"shadow": Color(0, 0, 0, 0.9),
+	# Gold as TEXT (a value worth reading: a price, a chip, a loot beam),
+	# distinct from `accent_gold`, which is chrome (a frame, a border).
+	"text_gold": Color(1, 0.85, 0.4),
+	# The orange for "read this before you click": a bind status, a warning
+	# toast. `warning` is the yellow; this is the louder one.
+	"caution": Color(1, 0.7, 0.2),
+	# A control drawn as not the live one: the slot being dragged, a party
+	# member out of range. A modulate, never a fill.
+	"dim": Color(1, 1, 1, 0.5),
+	# An icon slot with nothing in it yet (an empty action-bar cell).
+	"spent": Color(1, 1, 1, 0.3),
+	# A raised surface over the panel: the tooltip plate.
+	"surface_raised": Color(0.15, 0.15, 0.2, 0.95),
+	# Skill Academy: points you can still spend, the class's focal stat, and
+	# the tier letter beside a stat row. Screen accents, but the same kind of
+	# thing as `text_secondary` -- a colour a label is written in.
+	"points_available": Color(0.3, 1.0, 0.5),
+	"stat_focal": Color(0.8, 0.8, 1.0),
+	"tier_label": Color(0.6, 0.6, 0.6),
 }
 
 ## High Contrast Mode colors (WCAG 4.5:1 compliant)
@@ -58,7 +81,7 @@ const HIGH_CONTRAST_COLORS := {
 	"online": Color(0, 1, 0, 1),
 	"offline": Color(0.7, 0.7, 0.7, 1),
 	"focus_border": Color(1, 1, 0, 1),             # Yellow focus
-	"focus_bg": Color(0, 0, 0, 1),
+	"focus_bg": Color.BLACK,
 }
 
 const GameTier = preload("res://core/schemas/game_tier.gd")
@@ -66,27 +89,7 @@ const GameTier = preload("res://core/schemas/game_tier.gd")
 ## Tier colours are THE canonical GameTier palette, keyed by rung name.
 const RARITY_COLORS := GameTier.COLORS
 
-## Skill Academy specific
-const SKILL_COLORS := {
-	"available_points": Color(0.3, 1.0, 0.5),  # Bright green for available
-	"focal": Color(0.8, 0.8, 1.0),              # Light blue for focal indicator
-	"tier_label": Color(0.6, 0.6, 0.6),          # Gray for tier labels
-}
-
-## Tooltip specific
-const TOOLTIP_COLORS := {
-	"background": Color(0.15, 0.15, 0.2, 0.95),
-}
-
 ## Text/label colors (reusable across UI)
-const TEXT_COLORS := {
-	"default": Color(0.7, 0.7, 0.7),      # Standard secondary text
-	"info": Color(0.4, 0.7, 1.0),          # Info/links/stat values
-	"success": Color(0.4, 0.9, 0.4),       # Positive values
-	"default_bright": Color(0.9, 0.9, 1.0), # Toast background tint
-	"toast_bg": Color(0.08, 0.08, 0.12, 0.92),
-}
-
 ## ============================================================================
 ## STYLE FACTORIES
 ## ============================================================================
@@ -173,7 +176,7 @@ static func apply_overlay_button(btn: Button, accent: Color = COLORS.accent_gold
 ## bar MEANS: the fill colour, and (rarely) a trough that must not be the
 ## panel surface -- a toast's lifetime bar sits on the toast itself.
 static func apply_bar_styles(bar: Range, fill_color: Color = COLORS.accent_green,
-		trough_color: Color = Color(0, 0, 0, 0),
+		trough_color: Color = Color.TRANSPARENT,
 		radius_step: String = "sm") -> void:
 	if bar == null:
 		return
@@ -207,6 +210,19 @@ static func apply_panel_title(label: Label) -> void:
 ## whole session -- the exact trap this guard exists to close.
 static var _tokens_cache: UIThemeData = null
 
+## The placeholder record, made ONCE. The old body returned `UIThemeData.new()`
+## per call whenever DataService had not loaded `data/balance/` yet -- which is
+## exactly the login and main-menu screens, where every label, button and
+## spacing lookup calls in here. One instance is the same numbers with none of
+## the allocation, and it is NOT cached as the answer, so the authored record
+## still takes over the moment it lands.
+static var _fallback_tokens: UIThemeData = null
+
+## The DataService node, memoised across calls. Autoloads outlive every caller,
+## so one lookup (validated, in case the tree was torn down) replaces a
+## `get_node_or_null` on the root per style call.
+static var _data_service: Node = null
+
 ## High contrast multiplies the authored scrim by this: 0.6 x 1.5 = 0.9, the
 ## exact value the retired high-contrast palette entry held.
 const SCRIM_HIGH_CONTRAST_GAIN := 1.5
@@ -214,18 +230,26 @@ const SCRIM_HIGH_CONTRAST_GAIN := 1.5
 static func _tokens() -> UIThemeData:
 	if _tokens_cache != null:
 		return _tokens_cache
+	var ds := _find_data_service()
+	if ds != null and ds.has_method("get_ui_theme"):
+		var balance = ds.get("_balance")
+		# DataService still loading: fall back without caching.
+		if balance is Dictionary and not (balance as Dictionary).is_empty():
+			var record = ds.get_ui_theme()
+			if record is UIThemeData:
+				_tokens_cache = record
+				return _tokens_cache
+	if _fallback_tokens == null:
+		_fallback_tokens = UIThemeData.new()
+	return _fallback_tokens
+
+static func _find_data_service() -> Node:
+	if _data_service != null and is_instance_valid(_data_service):
+		return _data_service
 	var ml := Engine.get_main_loop()
-	if ml != null and (ml is SceneTree):
-		var ds = (ml as SceneTree).root.get_node_or_null("DataService")
-		if ds != null and ds.has_method("get_ui_theme"):
-			var balance = ds.get("_balance")
-			# DataService still loading: fall back without caching.
-			if balance is Dictionary and not (balance as Dictionary).is_empty():
-				var record = ds.get_ui_theme()
-				if record is UIThemeData:
-					_tokens_cache = record
-					return _tokens_cache
-	return UIThemeData.new()
+	if ml is SceneTree:
+		_data_service = (ml as SceneTree).root.get_node_or_null("DataService")
+	return _data_service
 
 ## The six type rungs, low to high. A pixel size that is not one of these is
 ## drift: `test_ui_type_scale` fails on a `font_size` literal that is not a

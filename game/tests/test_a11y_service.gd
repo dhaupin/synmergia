@@ -578,6 +578,7 @@ func _run() -> void:
 		_assert(not signed.is_empty(), "the nearest body is signed instead of the lane going silent")
 		_assert(bool(signed.get("beyond_reach", false)), "the signed body says it is beyond reach")
 		_assert(String(signed.get("detail", "")).find("beyond reach") != -1, "the detail says so in the words a screen reader reads")
+		_assert(bool(signed.get("disabled", false)), "an out-of-reach sign is published disabled, so both lanes agree it cannot be acted on")
 		_assert(svc.world_proxy_for("world:a11y_far_wolf") != null, "the signed body is reachable in the native tree too")
 		_assert(signed_world <= svc.fallback_count(), "the signpost is capped, not a zone scan")
 
@@ -589,6 +590,7 @@ func _run() -> void:
 			if String(e.get("path", "")) == "world/entity:a11y_far_wolf":
 				near_entry = e
 		_assert(not near_entry.is_empty() and not bool(near_entry.get("beyond_reach", true)), "moving inside the reach clears the beyond flag")
+		_assert(not near_entry.is_empty() and not bool(near_entry.get("disabled", true)), "moving inside the reach clears disabled too")
 		svc.clear_world_radius()
 	if es:
 		es.unregister_entity(enemy2, "probe cleanup")

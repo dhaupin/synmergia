@@ -52,7 +52,9 @@ func _initialize() -> void:
 		return
 	var panel = load("res://ui/components/container_ui.gd").new()
 	root.add_child(panel)
-	panel.show_container(key)
+	# The type is passed, not discarded: it is what puts the container's
+	# own mark in the header (and used to be `_unused`).
+	panel.show_container(key, 1)
 	var rows: Control = panel.get_node_or_null("Panel/Main/Rows")
 	if rows == null:
 		push_error("FAIL: ContainerUI did not build its standard content shell")
@@ -68,6 +70,42 @@ func _initialize() -> void:
 		quit(1)
 		return
 	print("[OK] ContainerUI renders the store (item row visible headless)")
+
+	# 2b. The header says WHICH container: one title, and the container's
+	#     own mark beside it. Both were missing: the panel added a second
+	#     Title straight to Panel/Main, and container_type was discarded.
+	var header_title: Label = panel.get_node_or_null("Panel/Main/Header/Title")
+	var stray_title: Label = panel.get_node_or_null("Panel/Main/Title")
+	if header_title == null or stray_title != null:
+		push_error("FAIL: ContainerUI should have ONE title, in the header")
+		panel.queue_free()
+		quit(1)
+		return
+	if not str(header_title.text).contains("Bank"):
+		push_error("FAIL: the header title does not name the open container (%s)" % str(header_title.text))
+		panel.queue_free()
+		quit(1)
+		return
+	var mark: TextureRect = panel.get_node_or_null("Panel/Main/Header/Icon")
+	var bank_icon := "res://ui/icons/bank.png"
+	var mark_path: String = mark.texture.resource_path if mark != null and mark.texture != null else ""
+	if mark_path != bank_icon:
+		push_error("FAIL: the BANK header carries no bank mark (%s)" % mark_path)
+		panel.queue_free()
+		quit(1)
+		return
+	print("[OK] the container mark in the header is the bank icon")
+
+	# 2c. The panel SPEAKS its own name (the announcer used to read the
+	#     node name because nothing applied get_accessibility_info()).
+	var shell: Node = panel.get_node_or_null("Panel")
+	var spoken: String = str(shell.get("accessibility_name")) if shell != null else ""
+	if not spoken.contains("Bank") or spoken == "Panel":
+		push_error("FAIL: the container panel announces \"%s\" (want the title, not the node name)" % spoken)
+		panel.queue_free()
+		quit(1)
+		return
+	print("[OK] the container panel announces its title: %s" % spoken)
 
 	# 3. Close: container_closed fires and the panel stops showing.
 	svc.close_container(key)

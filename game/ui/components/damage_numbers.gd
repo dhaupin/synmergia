@@ -14,6 +14,7 @@ const POOL_SIZE: int = 50
 
 ## Active floating numbers
 var _active_numbers: Array[Dictionary] = []
+var _to_remove: Array[int] = []
 
 ## Settings
 var _show_damage: bool = true
@@ -72,7 +73,7 @@ const SCHOOL_COLORS := {
 	"physical": Color(1.0, 0.28, 0.25),
 	"magical": Color(0.72, 0.5, 1.0),
 	"magic": Color(0.72, 0.5, 1.0),
-	"true": Color(1.0, 1.0, 1.0),
+	"true": UIStyles.COLORS.text_primary,
 }
 const CRIT_COLOR := Color(1.0, 0.62, 0.1)
 const CRIT_PREFIX := "CRIT! "
@@ -111,7 +112,7 @@ func show_miss(target: Node3D, miss_type: String = "Miss") -> void:
 		"Block": Color(0.5, 0.7, 1.0),
 		"Parry": Color(1.0, 0.8, 0.3),
 		"Dodge": Color(0.3, 1.0, 0.5),
-		"Immune": Color(1.0, 0.3, 0.3),
+		"Immune": UIStyles.COLORS.error,
 		"Resist": Color(0.7, 0.5, 1.0)
 	}
 
@@ -151,7 +152,7 @@ func _spawn_number(target: Node3D, text: String, color: Color, is_crit: bool, nu
 	var label := _get_pooled_label()
 	label.text = text
 	label.add_theme_color_override("font_color", color)
-	label.set_meta("num_color", color)
+	label.modulate = Color.WHITE
 	label.visible = true
 
 	# Position at target's screen position with random offset
@@ -170,6 +171,7 @@ func _spawn_number(target: Node3D, text: String, color: Color, is_crit: bool, nu
 		"end_pos": label.global_position + Vector2(0, -_float_distance),
 		"start_time": Time.get_ticks_msec() / 1000.0,
 		"duration": _float_duration,
+		"color": color,
 		"is_crit": is_crit,
 		"scale": 1.5 if is_crit else 1.0,
 		"type": num_type
@@ -191,8 +193,10 @@ func _spawn_number(target: Node3D, text: String, color: Color, is_crit: bool, nu
 		anim_data["outline"] = outline
 
 func _process(delta: float) -> void:
+	if _active_numbers.is_empty():
+		return
 	var current_time: float = Time.get_ticks_msec() / 1000.0
-	var to_remove: Array = []
+	_to_remove.clear()
 
 	for i in range(_active_numbers.size()):
 		var anim := _active_numbers[i]
@@ -200,12 +204,12 @@ func _process(delta: float) -> void:
 		var progress: float = elapsed / anim.duration
 
 		if progress >= 1.0:
-			to_remove.append(i)
+			_to_remove.append(i)
 			continue
 
 		var label: Label = anim.label
 		if not is_instance_valid(label):
-			to_remove.append(i)
+			_to_remove.append(i)
 			continue
 
 		# Ease out animation
@@ -219,22 +223,25 @@ func _process(delta: float) -> void:
 		if anim.has("outline") and is_instance_valid(anim.outline):
 			anim.outline.global_position = pos + Vector2(2, 2)
 
-		# Fade out
-		var alpha: float = 1.0 - progress
-		var color: Color = label.get_meta("num_color", Color.WHITE)
-		color.a = alpha
-		label.add_theme_color_override("font_color", color)
+		# Fade out. A theme override is a map mutation plus a theme-changed
+		# notification, so writing one per number per frame re-resolved the
+		# label's whole theme 60x a second; modulate.a is a plain property.
+		label.modulate = Color(1.0, 1.0, 1.0, 1.0 - progress)
 
-		# Scale for crit
+		# Scale for crit. The size is an int, so it only changes a few times
+		# per animation -- cache it and skip the redundant overrides.
 		if anim.is_crit:
 			var scale: float = anim.scale * (1.0 - progress * 0.3)
-			label.add_theme_font_size_override("font_size", int(_font_size * scale))
-			if anim.has("outline") and is_instance_valid(anim.outline):
-				anim.outline.add_theme_font_size_override("font_size", int(_font_size * scale))
+			var size := int(_font_size * scale)
+			if size != int(anim.get("size", 0)):
+				anim["size"] = size
+				label.add_theme_font_size_override("font_size", size)
+				if anim.has("outline") and is_instance_valid(anim.outline):
+					anim.outline.add_theme_font_size_override("font_size", size)
 
 	# Remove finished animations (reverse order to maintain indices)
-	to_remove.reverse()
-	for i in to_remove:
+	_to_remove.reverse()
+	for i in _to_remove:
 		var anim: Dictionary = _active_numbers[i]
 		anim.label.visible = false
 		if anim.has("outline") and is_instance_valid(anim.outline):

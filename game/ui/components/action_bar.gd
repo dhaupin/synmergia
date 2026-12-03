@@ -213,7 +213,7 @@ func _create_slot(index: int) -> Control:
 	icon.custom_minimum_size = Vector2(40, 40)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.modulate = Color(1, 1, 1, 0.3)
+	icon.modulate = UIStyles.COLORS.spent
 	vbox.add_child(icon)
 
 	var cooldown_spiral := TextureProgressBar.new()
@@ -240,7 +240,7 @@ func _create_slot(index: int) -> Control:
 	cooldown_text.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	cooldown_text.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	cooldown_text.add_theme_constant_override("outline_size", 2)
-	cooldown_text.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	cooldown_text.add_theme_color_override("outline_color", Color.BLACK)
 	slot.add_child(cooldown_text)
 
 	var keybind := Label.new()
@@ -255,7 +255,7 @@ func _create_slot(index: int) -> Control:
 	keybind.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	keybind.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	keybind.add_theme_constant_override("outline_size", 1)
-	keybind.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	keybind.add_theme_color_override("outline_color", Color.BLACK)
 	slot.add_child(keybind)
 
 	var stack_label := Label.new()
@@ -271,7 +271,7 @@ func _create_slot(index: int) -> Control:
 	stack_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	stack_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	stack_label.add_theme_constant_override("outline_size", 2)
-	stack_label.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	stack_label.add_theme_color_override("outline_color", Color.BLACK)
 	slot.add_child(stack_label)
 
 	var mana := Label.new()
@@ -287,7 +287,7 @@ func _create_slot(index: int) -> Control:
 	mana.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	mana.add_theme_color_override("font_color", UIStyles.COLORS.info)
 	mana.add_theme_constant_override("outline_size", 1)
-	mana.add_theme_color_override("outline_color", Color(0, 0, 0, 1))
+	mana.add_theme_color_override("outline_color", Color.BLACK)
 	slot.add_child(mana)
 
 	var range_overlay := ColorRect.new()
@@ -328,7 +328,7 @@ func _create_spiral_progress() -> Texture2D:
 				var alpha: float = 0.6 * (1.0 - (dist - (radius - 3)) / 3.0)
 				img.set_pixel(x, y, Color(1, 0.8, 0.2, alpha))
 			else:
-				img.set_pixel(x, y, Color(0, 0, 0, 0))
+				img.set_pixel(x, y, Color.TRANSPARENT)
 	return ImageTexture.create_from_image(img)
 
 func _get_keybind_text(index: int, bar_index: int = 0) -> String:
@@ -374,7 +374,7 @@ func _update_visible_bar() -> void:
 			var icon: TextureRect = slot.get_node_or_null("VBox/Icon")
 			if icon:
 				icon.texture = IconResolver.get_skill_icon_from_dict(data)
-				icon.modulate = Color(1, 1, 1, 1)
+				icon.modulate = Color.WHITE
 			var cooldown_spiral: TextureProgressBar = slot.get_node_or_null("CooldownSpiral")
 			var cooldown_text: Label = slot.get_node_or_null("CooldownText")
 			if cooldown_spiral:
@@ -387,7 +387,7 @@ func _update_visible_bar() -> void:
 		elif slot:
 			var icon: TextureRect = slot.get_node_or_null("VBox/Icon")
 			if icon:
-				icon.modulate = Color(1, 1, 1, 0.3)
+				icon.modulate = UIStyles.COLORS.spent
 				icon.texture = null
 			var cooldown_spiral: TextureProgressBar = slot.get_node_or_null("CooldownSpiral")
 			var cooldown_text: Label = slot.get_node_or_null("CooldownText")
@@ -543,7 +543,7 @@ func _start_drag(global_index: int, position: Vector2) -> void:
 
 	var source_slot_ctrl: Control = _get_slot_control(global_index)
 	if source_slot_ctrl:
-		source_slot_ctrl.modulate = Color(1, 1, 1, 0.5)
+		source_slot_ctrl.modulate = UIStyles.COLORS.dim
 
 func _update_drag_preview(position: Vector2) -> void:
 	if _drag_preview and is_instance_valid(_drag_preview):
@@ -571,7 +571,7 @@ func _clear_drag_preview() -> void:
 		_drag_preview = null
 	var source_slot: Control = _get_slot_control(_drag_source_index)
 	if source_slot:
-		source_slot.modulate = Color(1, 1, 1, 1)
+		source_slot.modulate = Color.WHITE
 
 func _get_slot_control(global_index: int) -> Control:
 	var local_index = global_index % SLOTS_PER_BAR
@@ -634,7 +634,7 @@ func update_slot(local_index: int, skill_data: Dictionary) -> void:
 
 	if skill_data.is_empty():
 		if icon:
-			icon.modulate = Color(1, 1, 1, 0.3)
+			icon.modulate = UIStyles.COLORS.spent
 			icon.texture = null
 		if mana:
 			mana.visible = false
@@ -656,7 +656,7 @@ func update_slot(local_index: int, skill_data: Dictionary) -> void:
 		return
 
 	if icon:
-		icon.modulate = Color(1, 1, 1, 1)
+		icon.modulate = Color.WHITE
 		icon.texture = IconResolver.get_skill_icon_from_dict(skill_data)
 
 	if mana and skill_data.has("mana_cost"):

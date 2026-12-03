@@ -18,6 +18,641 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03k -- the cursor is a clock, the eyes are in-page, the model keeps its root
+
+Three seams the vant/gamestruct composition depends on, each with a gate.
+
+- **The ring shared a clock with the renderer.** `_record` stamped events with
+  `_frames` (the render clock) and `events(since)` is EXCLUSIVE, so two events
+  in one render frame shared a cursor value -- and a brain that stored
+  `observe().frame` as its cursor then acted would never see its own act's
+  events. A turn is observe -> act -> drain, so that is the turn's whole
+  payload. The ring now has its own clock (`_ring_frame`, strictly increasing
+  per event, never behind the renderer); `observe`, `events_reply`, `ping`,
+  `wait_for`'s baseline and the `see` descriptors all report the ring cursor.
+  Gate: `test_agent_driver` leg 10 parks a gated act, has a human sign it, and
+  reads the pair back from the cursor it held BEFORE the park -- then proves
+  the advanced cursor re-delivers nothing and the old cursor still replays.
+- **The page had no eyes.** `see` was door-only: a viewport capture writes a
+  PNG into the wasm virtual filesystem, which the page cannot fetch back, so
+  the in-page client refused by name. `see` now takes `inline`, and the
+  descriptor carries the PNG as `base64` (downscaled to <=640 wide). The web
+  bridge installs `window.__synAgentSee`, the JS facade exposes `see(opts)`,
+  and `agent-client.js` hands back the host descriptor instead of a refusal.
+  Verified on a real renderer: 640x360, PNG magic `89504e47`, 2.4 kB.
+  Gate: `test_agent_web_hooks` pins the hook, the facade and the inline ask;
+  `probe_agent_wire.js` STEP9b asserts the signature and keeps the frame.
+- **The blacksmith's idle played against a dead path.** `_play_model_idle()`
+  repointed `AnimationPlayer.root_node` with `get_path()` -- ABSOLUTE -- and
+  the village is moved under `WorldRoot/StarterVillage` after the NPC spawns,
+  so the boot logged `invalid root_node path` and the clip resolved to nothing.
+  The root is now relative to the imported model root, normalized BEFORE the
+  player enters the tree (`_normalize_anim_roots`), and the boot warning is
+  gone. Gate: `test_npc_anim_roots` mounts the blacksmith, re-parents it, and
+  proves the root still resolves and the clip still drives `arm_r` (fails 3/14
+  against the old line).
+
+### the wasm boundary returns text, never an object
+
+The first CI run of the new in-page `see` leg failed while the feature worked:
+the host publishes JSON *text* on `window.__synAgentResult` and the facade hands
+that string back, so the client's `see()` was passing a string to a caller that
+asked `eyes.ok` -- `false`, with no reason, while STEP9 in the same run showed a
+real 53 kB PNG (`mode:"image"`, 640x360). Fixed by decoding in the client
+(malformed text is an honest refusal), and the node test's host now returns the
+string the real facade returns -- a host that returned an object hid the bug.
+
+CI on `7575045c` proves the page has eyes with no door:
+`STEP9b in-page see: {"ok":true,"mode":"image","width":640,"height":317,"bytes":52905,"png":true,"pass":true}`.
+
+Pins: `test_agent_driver` 39 s PASS (leg 10), `test_agent_web_hooks` PASS,
+`test_npc_anim_roots` 14/14, `probe_blacksmith_scene` PASS, agent+smoke sets
+12/12, ten named door/a11y/model tests 10/10, `test:web-agent` 17/17.
+## 2026-12-03k -- the rock field is one batch
+
+`probe_world_perf` said a built chunk held 68 `MeshInstance3D` and 44
+materials. The rock family was the offender: `_build_rock` emitted one node per
+rock AND one per scree stone of its collar, each with its own material, in both
+the near and the far path.
+
+- **A rock and each collar stone are the same unit sphere at a different
+  transform**, so a chunk now paints the whole field as one `MultiMesh`
+  (`_build_rock_batch`), with the tint the per-rock material used to carry
+  riding the instance colour. The chunk collects rock instances in both paths
+  and builds the batch once, after the tuft/stone batches.
+- **`_build_instance`'s `FAMILY_ROCK` case still works** -- it routes through
+  the batch with a one-element array, so a caller that skipped the chunk-level
+  collection cannot silently drop a rock.
+- **The two probes that counted nodes were updated, not deleted.**
+  `probe_prop_port_laws` A8 used to count `Scree*` nodes; it now asserts the
+  batch exists, carries >= 2 collar stones, and that
+  `instance_count == rock_count + scree_count` (a batch that dropped a collar
+  stone would still "exist"). `diag_detail_kinds` counts `Rocks` instead of
+  `Rock`/`Scree`. `probe_world_perf` P7 samples the rock-heaviest chunk from
+  `_rocks_by_chunk`, builds it, and proves the field is one batch with zero
+  loose rock nodes.
+- Measured on the rock-heaviest sampled chunk (21 rocks): one batch, 0 loose
+  nodes. World set: 89 passed, 0 failed.
+## 2026-12-03l -- the suite's blind spot, pinned
+
+The per-area sets exist (smoke / world / combat / ui / data / net / economy /
+frame / instances / agent / world-slow), `test_select.sh` picks them from the
+diff, and CI fans `all` out four ways. What nothing checked is whether the sets
+still cover the suite.
+
+- **183 runnable tests were in NO set** -- they exist, they boot, and CI never
+  ran them. That is the "register new tests or they are dead weight" law,
+  unenforced at scale.
+- **`--lint-sets`** is the gate: every runnable test (a SceneTree script,
+  directly or through `tests/support/playthrough_entry.gd`) must be in a set or
+  pinned in `[untriaged]`; every declared name must resolve; a pinned name a
+  set now names is STALE. Canaried all three ways (orphan file, missing name,
+  stale pin -- each exits 1), and the clean tree exits 0.
+- **`[untriaged]` is a ratchet, not a dumping ground**: 183 names, grouped by
+  the debt they represent (10 `adapters/` that the runner cannot resolve at
+  all, 5 diagnostics, 33 unregistered probes, 135 legacy). Promotion deletes
+  the line.
+- **`GODOT_BIN` now works.** The docs promised it; the script required `godot`
+  on PATH. One resolution, exported to the workers. Verified with a PATH that
+  has no `godot` at all.
+- `godot-ci.yml` runs `--lint-sets` in the `plan` job: a PR that adds a test
+  without filing it fails in seconds.
+
+## 2026-12-03j -- the world becomes visible: sky, haze, relief, and the bill
+
+The brief: "the world is primitive, but the math is rich -- make it visible,
+live, performant". The honest diagnosis was not "the shading is too simple",
+it was that **there was no atmosphere at all**: a flat `BG_COLOR` background,
+ambient from a colour, no sky dome, no aerial perspective, no exposure curve,
+and a sun light still on Godot's 100 m shadow default. A planet seen through
+none of its own air reads as a heightfield in a void.
+
+- **`core/world/sky_law.gd`** is the atmosphere as ONE law: a procedural sky
+  dome, sky-sourced ambient and reflections, FILMIC tonemapping, exponential
+  aerial-perspective fog, bloom, SSAO, and the sun's shadow footprint --
+  every one a pure function of `sky_phase` (the SignService epoch) and the
+  installed `QualityTier`. No per-frame accumulation, so admin time-travel
+  moves the sky and a probe can evaluate any phase without a frame.
+- **The ramps moved out of `globe_world.gd`.** The scene used to own
+  `NIGHT_BG/DAY_BG/DUSK_BG` and a per-frame lerp; it now owns the
+  `WorldEnvironment` node and a `SkyLaw.apply()` push. One home for the curve,
+  the same rule that retired the five-rung re-inlines.
+- **The haze is tuned as numbers, not vibes**: at 100 m 97% of the colour
+  survives (the near view stays clear), at 5 km 17% does (the horizon reads as
+  air and the clipmap's LOD ring stops popping). LOW carries denser fog and
+  pays for no glow/SSAO; HIGH carries all of it.
+- **The ground got relief.** Five albedo skins over a flat vertex normal read
+  as printed paper: every pebble and tuft the skins DRAW had no light
+  response. `terrain_splat.gdshader` now bumps the normal from the blended
+  albedo's own screen-space gradient (no tangent basis, no extra fetch, two
+  derivatives), faded by distance so the far ring stays calm, strength off on
+  LOW. The headless gate that matters here is the shader's **uniform list**:
+  it only exists if the shader parsed.
+- **The bill, measured** (`probe_world_perf`, spawn chunk): derive 21.2
+  ms/chunk; a built chunk is 344 nodes, 68 `MeshInstance3D`, 189 MultiMesh
+  carrying 6616 instances, **74 unique materials**. Structural counts are
+  asserted (600 / 120 budgets); wall-clock is `[info]` only, because a loaded
+  CI runner can burn a second without the code changing.
+- **The 74 materials were the next target, and they are down to 44.** The
+  prop families minted a `StandardMaterial3D` per instance -- a tree trunk
+  identical for every tree got a fresh material, each rock and scree stone
+  its own. `_mat_bucket(colour, roughness)` now quantises to 1/16 per channel
+  and returns one cached object, so the same colour is the same material to
+  the renderer. `probe_world_perf` P6 pins the invariant in both directions
+  (same colour -> same object, different colour -> different object), because
+  a bucket that silently misses looks exactly like a bucket that works.
+
+Gate: `probe_world_atmosphere` (23 legs: dome, haze maths, one clock, tiers,
+shadow law, wiring) and `probe_world_perf` (budgets + batch law), both in the
+`world` set; `test_terrain_splat_skin` gained the relief legs.
+## 2026-12-03n -- the touch HUD yield: one predicate, no heartbeat
+
+Sixth pass of the UI-consistency lane, same branch.
+
+- **The world map re-asserted its touch-HUD yield from `_process` twice a
+  second, forever.** That was a workaround, not a rule: `UIPanel.close()` and
+  both `MenuManager` disarm sites decided "re-arm the joystick" from
+  `_open_panels` alone, and the world map is an **interaction**, not a menu
+  panel -- so closing any panel under the open map re-armed the joystick
+  underneath it.
+- **`MenuManager.any_ui_open()`** is now the one predicate: a panel on the
+  stack OR a live interaction. The Back button, `UIPanel.close()` and both
+  disarm sites ask it, so the map's single call at open holds and the poll is
+  gone (with `_yield_accum`). One source per concept, again.
+- **Proof it is not vacuous.** `test_menu_back_stack` parks the real autoload
+  and puts a recording node at `/root/InputManager` (every decision resolves
+  it BY PATH): opening an interaction, then closing the last panel, must leave
+  the HUD yielded; popping the interaction and closing a panel must re-arm it.
+  Negative control: reverting `UIPanel.close` to the panel count fails the
+  yield leg by name. `probe_touch_hud_yield` also fails if `world_map.gd`
+  grows a `_process` again, or if a disarm site loses its `any_ui_open()` guard.
+- **Verification:** `--set ui` 56/56 (incl. `test_menu_back_stack`,
+  `probe_touch_hud_yield`), `--set smoke` 9/9, `--set agent` 4/4.
+
+## 2026-12-03m -- the last native popups: a picker is a modal too
+
+Fifth pass of the UI-consistency lane (touch + keyboard), same branch.
+
+- **Thirteen native dialog sites in seven files.** Round 9 fixed the
+  `show title, body, OK` shape (Add Friend) and left every PICKER and MENU
+  behind: deposit an item (bank), equip from the bag, pick a title, choose a
+  colour (character sheet, titles), expand the vault, clear waypoints, invite
+  to guild/party, leave guild, add item / add gold (trade). All of them were
+  mouse-only on desktop and dead on web touch -- the exact failure round 9
+  documented.
+- **`InteractionModal.show_content(host, title, body, body_builder, ...)`** is
+  the door they were missing: the builder gets a `VBoxContainer` and the modal,
+  fills it with rows. Empty `confirm_text` hides OK, `with_cancel=false` hides
+  Cancel, the X always closes. `show_modal` is now a thin wrapper over it.
+- **A row IS the action.** Every two-step picker (list + select + OK) became
+  one row per choice that acts on click. That also deleted a live bug: the bank
+  deposit's `selected_idx` was assigned inside a lambda, and a GDScript lambda
+  captures locals BY VALUE, so the OK handler always read -1 and every deposit
+  answered "No item selected".
+- **The invite prompts had no field at all.** `AcceptDialog.dialog_text` is the
+  LABEL, so "Enter player name:" asked for input nowhere. They use `show_input`
+  now (a real `LineEdit`, accessible name, focus on open).
+- **Focus**: a content dialog focuses its first ROW (the thing the dialog is
+  for), not its OK -- and `_first_focusable` skips the X by name so the door is
+  reachable but not first.
+- **Gate:** `test_interaction_modal` grew a content-door leg set (row is the
+  focus stop, no OK/Cancel drawn, X closes, focus returns) and a source scan
+  that FAILS if `AcceptDialog.new(`/`ConfirmationDialog.new(` reappears
+  anywhere under `ui/`. Negative controls: `_has_content = false` fails 6 legs;
+  a planted `AcceptDialog.new()` fails the scan by filename.
+- **Host contract, unchanged:** the modal joins the panel that opened it, so
+  its scrim covers that panel (the friends-list precedent). A screen-wide scrim
+  would be a `_build` change in one place, not a per-caller one.
+
+## 2026-12-03l -- the Tab decision: focus walks, a tab button switches the page
+
+Fourth pass of the UI-consistency lane (keyboard/switch access), same branch.
+
+- **`CharacterPanel` used Tab to switch pages.** It read as deliberate -- a tab
+  bar is what Tab looks like it should drive -- and it cost the whole panel:
+  focus never left the tab bar, so the equipment slot buttons, the sort row and
+  the title list were mouse-only. A keyboard or switch-access player could open
+  the sheet and not operate it. Tab now delegates to the base ring.
+- **Arrows are deliberately NOT the page switch.** Movement is polled from raw
+  `Input` in `globe_player`, and `KEY_LEFT`/`KEY_RIGHT` are `move_left`/
+  `move_right`: a panel-local arrow binding would switch the page and strafe the
+  character in the same press. Page switching is "activate the tab button"
+  (Enter/Space), which every tab already supports and a mouse already uses.
+- **The ring step was the second stop of a press.** `HudHotkeys` handled Tab in
+  `_unhandled_input`, i.e. AFTER the viewport's own `ui_focus_next`; the engine
+  moved focus and then the panel moved it again. Tab now has a narrow `_input`
+  handler (all other keys stay unhandled so text fields eat them), still
+  consumed in-game so the viewport's walk cannot grab a HUD control mid-play.
+  `test_menu_tab_focus` had already recorded the same law for the menus.
+- **Gate:** `test_character_panel_tab_nav` (ui set, packs regenerated) -- Tab
+  steps without changing the page, Shift+Tab steps back, Enter on a tab button
+  switches the page, the ring walks into the visible body (landing on a real
+  `SlotButton`), and the dispatch phase is read off `hud_hotkeys.gd`. Negative
+  controls: restoring the override fails 3 legs; moving `KEY_TAB` out of
+  `_input` fails 2.
+- **Left mouse-only on purpose:** the inventory grid slots are `PanelContainer`s
+  with `focus_mode` NONE and no click handler -- the inventory tab is
+  display-only today. Focusable slots need a verb (use/equip), which is a
+  use-item feature, not a focus walk.
+
+## 2026-12-03k -- UI polish: one palette, a fade that is a modulate, a ring that moves
+
+Third pass of the UI-consistency lane (consistency + perf + keyboard), on a new
+branch stacked over PR #245.
+
+- **Four palettes, one of them lying.** `TEXT_COLORS` sat beside `COLORS` with
+  the same key names and different values (`info` was `(0.4, 0.7, 1.0)` vs
+  `(0.3, 0.6, 1.0)`), so a tooltip and a toast disagreed about "info".
+  `TOOLTIP_COLORS` and `SKILL_COLORS` were two more homes. All folded into
+  `COLORS`; `RARITY_COLORS` remains, as the `GameTier.COLORS` alias.
+- **Five dead reads in the skill academy.** `SKILL_COLORS.tier_mythic` and its
+  four siblings never existed; a Dictionary property read on a missing key is a
+  runtime error, so every stat row threw on its tier colour. Now
+  `RARITY_COLORS.<rung>`.
+- **Nine tokens authored** (`shadow`, `text_gold`, `caution`, `dim`, `spent`,
+  `surface_raised`, `points_available`, `stat_focal`, `tier_label`), and the
+  focal stat is one colour in both screens instead of gold in one and lavender
+  in the other.
+- **Perf**: the damage-number fade wrote a theme override per number per frame
+  (a map mutation plus a theme-changed notification, so the label re-resolved
+  its theme 60x/s); it is `modulate.a` now, the crit `font_size` is cached on
+  the record, the removal buffer is reused, and the minimap no longer writes a
+  marker position that has not moved.
+- **Keyboard**: `UIPanel._cycle_focus` read `get_node_or_null(".")` -- the panel
+  itself, never a ring member -- so Tab re-grabbed the first focusable child
+  forever; it also ignored the `shift` argument and collected hidden controls.
+  Fixed, and `test_panel_tab_ring` walks the ring both ways, across the wrap,
+  past a hidden stop and from outside the panel.
+- **Gates** in `test_ui_theme`: modulate-state literals, the palette set, and
+  every `UIStyles.<PALETTE>.<key>` read must resolve. New tests
+  `test_damage_numbers_fade` + `test_panel_tab_ring` in the `ui` set; fleet
+  packs regenerated.
+- Local: `--set ui` 55/55, `--set smoke` 9/9, `--set economy` 14/14,
+  `test_ui_theme` 110/110.
+
+## 2026-12-03j -- UI polish: the panel says what it is
+
+Second pass of the UI-consistency lane (panel layer). PR #245.
+
+- **The spoken-name contract had no reader.** `get_accessibility_info()` was
+  never applied, so a focused panel announced its node name ("ContainerUI").
+  `UIPanel._apply_accessibility()` now applies the getter's label/description,
+  and `set_title`/`set_panel_title` re-apply it. Four panels were silent and
+  are now titled (dialog, container, channel settings, ignore book).
+- **`_display_title()` returned the engine auto-name** (`@Control@63`) for a
+  node never named -- that string was the tooltip and would have been the
+  spoken name. Auto-names are refused now.
+- **`set_title` returned before the a11y refresh** when the header was not
+  built yet (shop builds `Main` in `_setup_tabs`), so its title never spoke.
+- **Three panels had two titles** (`ContainerUI`, channel settings, ignore
+  book): their own `Title` label sat beside the header's. One title, in the
+  header.
+- **`container_type` is used**: `UIPanel.set_header_icon()` + the bank mark in
+  `ContainerUI.show_container`, so the nine declared container icons have a
+  reader.
+- **Perf**: `UIStyles._tokens()` allocated a `UIThemeData` per call in the
+  pre-DataService window (every label/button/spacing lookup) and re-looked-up
+  the service each call. One fallback instance, memoised node.
+- Gates: `test_panel_a11y` (every surface speaks its title, not its node
+  name), `test_slot_container_open` (one title + mark + spoken name; now in
+  `[ui]` and `[economy]`), `test_ui_theme` (token lookups are the same
+  record). Sets: `ui` 53/53, `smoke` 9/9.
+- **Colours are tokens; a reset is `Color.WHITE`.** 34 colour literals across
+  20 files were an exact copy of a palette entry. 19 became tokens (toast type
+  colours, tooltip default, damage-number table, stat legend, respec button,
+  hover colour), 12 modulate "resets" became `Color.WHITE` (a text token there
+  would tint every icon if the palette ever tinted text). Compass ladder and
+  the damage-type table stay bespoke hues by design. Gate: `test_ui_theme`
+  section 3s scans both shapes, self-tested, and proven on the real tree.
+  Sets re-run: `ui` 53/53, `smoke` 9/9.
+- **Black and clear say their names.** 15 `Color(0, 0, 0, 0)` became
+  `Color.TRANSPARENT` (image clears, a default override) and 15
+  `Color(0, 0, 0, 1)` became `Color.BLACK` (the text outlines on minimap,
+  action bar, quick access). Translucent blacks (label shadows) are a
+  different shape and stay literals until a `COLORS.shadow` is authored.
+  Same gate scans both. `test_ui_theme` 100/100; `ui` 53/53, `smoke` 9/9.
+
+## 2026-12-03i -- the occupancy law: flora does not stand inside stone
+
+The other half of "layers colliding". `_derive_chunk` places rocks first, then
+trees, then details, then loose stones -- and every later family picked its
+site with no knowledge of the rocks already there. A trunk through a boulder
+is not a look, it is two layers occupying one place.
+
+- **`_rock_blockers(key)`** collects every rock and boulder that can occupy
+  this chunk: its own bucketed landmarks, its own field rocks, and the same
+  two sets from its SIX NEIGHBOURS (a rock bucketed into the next chunk still
+  stands on this chunk's border). Face-border cells ask
+  `chunks_in_radius` instead of the offset math, because their neighbours
+  live on the other face.
+- **`_blocked_by_rock(dir, blockers, pad)`** is the predicate; each family
+  carries its own clearance (`TREE_CLEAR_M` 0.55, `DETAIL_CLEAR_M` 0.20,
+  `STONE_CLEAR_M` 0.05 -- a pebble may rest against a rock, a trunk may not).
+  Radii are the RENDERER's numbers (`ROCK_RADIUS * scale`, boulder `radius`),
+  so the law and the mesh agree by construction.
+- Rejections cost an attempt, not a slot: the existing `count * 3` attempt
+  budget absorbs them, so a rocky chunk grows slightly fewer trees rather
+  than growing them inside a rock.
+
+**The ground layer keeps out of the TRUNKS too** (`_append_tree_blockers`):
+trees are placed before details and stones, so they join the blocker set with
+the renderer's trunk radius (`0.22 * TREE_SHAPE[sp].trunk_w`). A18 samples the
+shipped world (157 trunks, 0 detail/stone inside); A18b pins the helper (one
+tree in -> one blocker out at the right radius), because A18 alone survived
+stubbing the two call sites -- the same vacuity as A17, and the same lesson.
+
+Gate: `probe_prop_layer` A17 (shipped-world invariant: 157 trees, 251
+details, 6735 stones checked against 408 rocks, zero inside), A17b
+(non-vacuous: the sample holds both families) and A17c (the predicate
+itself). **A17 alone was vacuous** -- a 1 m rock covers 0.003% of a 330 m
+chunk, so disabling the law changed nothing in the sample; A17c is the leg
+that actually fails when the law is stubbed (`return false` -> A17c FAIL,
+proven). That is the tresridge lesson again: an invariant sample over a rare
+event proves nothing without a leg that can fail.
+## 2026-12-03h -- the ring named nothing, and a waiter could never hear a world event
+
+First session that ran the world instead of the menu: `godot --headless --path
+game res://scenes/worlds/globe_world.tscn` boots the globe with no account, so
+the door reports a live tree (guards, a gateway, the player block) and the five
+primitives can be exercised end to end.
+
+The ring was the find. `observe().events` carried 20 entries and every world
+one read `{"event": "", "data": {"a": ..., "b": ..., "c": "entity_entered_zone"}}`:
+the name sat in the payload and `event` was empty. Cause: `_tap()` did
+`hub.connect(sig, _on_hub_event.bind(sig))`, and `bind()` APPENDS, so the name
+landed in the sixth positional slot while `_on_hub_event` expected it there only
+when the signal carried exactly five args. `entity_entered_zone` (2 args) put
+the name in `data.c`; `damage_dealt` (5 args) matched by luck. Consequence:
+`wait_for({"event": "entity_entered_zone"})` -- the predicate the docs advertise
+-- could never resolve for any tapped signal under five args. The ring is half
+the contract; a brain that cannot wait on a world event polls `observe` instead.
+
+Now `_tap` connects a lambda that pins the name first (`_on_hub_event(sig, a..e)`),
+whatever the arity. `test_agent_driver` grew `_leg_event_names`: a 2-arg emit
+must keep its name, `data` must be `{a, b}` with no `c`, `wait_for({event})`
+must resolve on a later emit, and the 5-arg signal must keep working. Receipt:
+79/0 with the fix, 77/3 without it (the three new name assertions). Live: 33
+`entity_entered_zone` entries named in `/events?since=0`, payload `{a, b}`.
+`docs/access/agents.md` now lists every tapped name and its payload order.
+
+Found and NOT fixed this session (recorded for the next round):
+
+- **`/wait_for` cannot outlast 30 s.** `_call()` hardcodes a 30 s deadline, so a
+  client asking `timeoutMs: 35000` gets `504 "driver timeout"` at 30 s -- a lie
+  about who timed out -- and the driver's answer lands in `_responses` with
+  nobody left to poll it (a leak per abandoned wait).
+- **No readiness signal.** `observe` answers `in_world: true` and publishes
+  actions while the world is still streaming (`DebugOverlay` reads
+  `State: LOADING`); an act sent then answers `no actionable ... (gone or
+  disabled)` for a handle the same tree lists as enabled.
+- **`act` ignores `args.verb` for a bare-verb id.** `{"id": "player_1", "verb":
+  "move"}` answers `unknown verb 'player_1'`; the verb call shape is
+  `{"id": "move", ...}`. The refusal should name the shape, not the id.
+- **The menu's Start button promises guest play** ("log in, register, or play as
+  a guest") and `login.gd` says guest play is RETIRED.
+- `StarterKitService: No character data for player_1` on a world boot;
+  `ChatService` profanity list missing (filter disabled, fail-open);
+  `MultiIsoService` hardcodes `http://localhost:8090`.
+
+## 2026-12-03g -- L4: a token that IS a principal
+
+L4 is "a door behind a reverse proxy, a per-principal token, a reconnect after
+the brain drops" (A5). The door half:
+
+- **The hole.** One `SYN_AGENT_TOKEN` for everybody, and the principal was
+  whatever the body claimed -- so any token holder could act as any seat. Worse,
+  `/coord {op:"approve"}` takes `by` from the body and the coordinator's
+  self-approval check only fires when `by` is non-empty, so a brain could
+  approve its own parked work by sending `by: "operator"` or omitting it.
+- **`SYN_AGENT_TOKENS`** (JSON `{"<token>":"<principal>"}`): the token is the
+  identity. A body that claims another seat is `403` and the reason names both;
+  a bound token registers only its own handle and signs `approve`/`reject` as
+  itself. `SYN_AGENT_TOKEN` stays the trusted-peer mode (one brain, private
+  net), documented side by side.
+- **`_has_token()`** now counts the map, so a non-loopback bind is allowed when
+  only the map is set (it was refused before -- the map could not be used
+  remotely at all).
+- **The proxy.** Nothing in the door assumes a direct client: one request per
+  connection, no session state. A stand-in relay (127.0.0.1:3790 -> 3789)
+  carried the token untouched: tokenless 401, `tok-alpha` 200 (the driver
+  named alpha), `?principal=beta` 403. Three aborted requests, then
+  `/events?since=0` 200 -- a dropped brain costs the door nothing.
+
+- **The client half.** `web/shared/agent-client.js`'s remote transport retries
+  reads (`observe`/`events`: three tries, 150/300 ms) and never writes (`act`,
+  `wait_for`, `see`, `coord`: one attempt -- a timed-out write may have
+  happened). The surface keeps polling through an outage, shows
+  `reconnecting...`, and returns to `connected` by itself. Live receipt: park
+  `trade`, kill the door mid-poll (amber, last known state kept, failures in
+  the Events pane), restart it, next poll reconnects and renders a newly
+  parked `spend` with no reload.
+
+Receipts: `test_agent_coordinator` **65/0** (was 50). NOT CHECKED: vant's relay
+hop (`web/relay` is an HMAC chain-hop, not a door proxy -- its L4 role is
+vant's to decide); TLS itself (the receipt proxy is plain TCP, TLS is the
+operator's terminator).
+
+## 2026-12-03i -- the door tells the truth: reach, readiness, time
+
+Driving the live world through the door found four places where the answer was
+not the world's answer. All four are fixed, each with a leg.
+
+- **A body beyond the reach was advertised as actionable.** `observe` listed
+  "51m away, beyond reach" with `disabled: false` and `verbs: ["activate"]`;
+  `act` then refused with "gone or disabled". A door must never imply a verb it
+  cannot land. The three world builders in `a11y_service.gd` now publish
+  `disabled: beyond`, and the door's rows carry `beyond_reach` so a client can
+  say WHY. Walking closer clears both (asserted in `test_a11y_service`).
+- **Activation went through an INDEX from a stale snapshot.** `_act_handle`
+  found the handle's index in its own snapshot, then `A11yService.activate()`
+  took a SECOND snapshot and indexed into it. World entities stream in and out
+  between the two, so the same position could be a different row -- the
+  "no actionable 'world:entity_24'" the live probe hit. The driver now calls
+  `activate_by_id`, and both a11y entry points resolve the entry from the
+  snapshot they are acting on (`_activate_entry`).
+- **Readiness was a guess made by the agent.** `observe` now carries `ready`,
+  and `world_ready` joined the predicate vocabulary, so an agent waits for the
+  last boot wave instead of acting into a half-built world. The world owns the
+  verdict: `globe_world` sets `boot_waves_pending` before the waves and removes
+  it with the `boot_waves_done_ms` stamp.
+- **The door capped every wait at 30 s and blamed the driver.** A client asking
+  for 45 s got `504 "driver timeout"` at 30 s -- and the driver's real answer
+  then sat in `_responses` forever. `/wait_for` now passes the client's
+  `timeoutMs` through (`+5 s` margin), a transport that gives up says
+  `"door gave up waiting for 'wait_for' after N ms"` (504), and `AgentDriver.drop`
+  discards the abandoned id's late answer.
+- **`act` said "unknown verb 'trade'" for the wrong reason.** `{"id":"trade",
+  "verb":"trade"}` is the HANDLE shape with a bare-verb id; the refusal now
+  names the shape (`the verb IS the id`), which is what a client needs to fix.
+- **The debug overlay was part of the surface.** Its rows (`Mouse: (0, 0)`,
+  a stale `State: LOADING`) sat in the middle of a player's tree. Both walks
+  skip the `DebugOverlay` CanvasLayer, beside the existing `BootLoadingLayer`
+  skip.
+- **The main menu promised guest play.** The Start button's description said
+  "log in, register, or play as a guest"; there is no guest path. It now says
+  what the button does.
+- **Gates:** `test_a11y_service` (reach disabled, cleared when near),
+  `test_agent_driver` (readiness + vocabulary, `world_ready` resolves, every
+  out-of-reach row disabled, shape refusal, the transport's own deadline, an
+  abandoned request's answer dropped). Smoke set + the a11y/agent/door/wire
+  suites green; `test_parse_check` green.
+- **Live receipts** (headless globe, door on 3791): `ready: true` and
+  `world_ready` resolved in 0.0 s; a 40 s never-true wait answered `408 timeout`
+  at 40.0 s (was 504 at 30 s); no `[ DEBUG ]` rows; `act` on the nearest guard
+  `ok: true`.
+- **A false alarm, corrected:** the first boot looked like a fall
+  (`y = 488.81` then `y = -1.0`). It is the S8 floating origin re-anchoring the
+  surface pad under the player, and `y = -1.001` is the capsule at rest on that
+  pad -- sampled four times over 9 s, `on_ground: true` every time, no drift.
+  The debug overlay's `State: LOADING` is the same kind of artifact: a direct
+  boot bypasses the menu, so the state machine never leaves LOADING. Neither is
+  a defect.
+- **Open, not fixed here:** the blacksmith's imported `AnimationPlayer` has a
+  stale `root_node` (`/root/GlobeWorld/BlacksmithVillage/...`; the village now
+  lives under `WorldRoot/StarterVillage`), so its animations never build (an
+  import root-node setting, not a code path); the profanity word-list asset is
+  absent (the service warns honestly and filters nothing);
+  `MultiIsoService.local_server_url` defaults to `localhost:8090` by design.
+
+## 2026-12-03h -- the rock field: a density layer, and the three defects it found
+
+"Rocks can show up, just logically -- common on some highland plane, less so
+lower. What do other prop engines do? We need to seed the world with all the
+stuff." The answer a scatter pipeline gives is a DENSITY FIELD, not a per-face
+count: `density(biome) * chunk_area * slope * elevation * patch_noise`, drawn
+per prop chunk from the chunk's own seed. So rocks are now two layers:
+
+- **LANDMARKS** -- `rock_specs(face)`, the authored 20-34 per face. Written for
+  the retired whole-face streamer, where a face WAS the streamed set. Under the
+  clipmap only ~2 km2 of a 251 km2 face is live, so they mostly land outside the
+  near view (measured: 0 in the 97 chunks a boot builds). They stay: rare, big,
+  worth a screenshot.
+- **FIELD** -- `rock_field_specs(seed, chunk_key)`, the density law. Fills the
+  near view and re-derives identically on every machine.
+
+Measured on the shipped seed (rocks per prop chunk): alpine 4.91, badlands
+4.55, tundra 4.48, alpine meadow 2.77, steppe 2.50, taiga 2.20, savanna 1.35,
+forest 1.00, desert 0.54, grassland 0.46, jungle 0.37, shore 0.09. The
+highland:plain ratio the request asked for is ~10x, and it comes out of biome +
+slope + elevation rather than a hand-placed table.
+
+Three defects the new gate found, all in the "layers colliding" family:
+
+1. **The walk law's rock set was a step function of direction.** It picked the
+   cell that holds `d`, so at every cell border the set changed and the cap
+   jumped ~1 m -- and the jump survived at any march resolution, which is how
+   `test_terrain_determinism` caught it. Fix: query the holder cell plus its six
+   neighbours (O(1) key arithmetic; the disc query only at face borders).
+2. **A cap is 6e-5 rad wide and `acos` on float32 unit vectors has ~5e-4 rad of
+   error**, so `angle_to` dropped a rock at its OWN direction. Fix: compare
+   squared chord distance, `|d - dir|^2 < r^2`. No trig, exact at this scale.
+3. **`cell_point` clamps onto the cell diagonal**, which can land a rock in the
+   next cell over -- 5 of 40 sampled rocks were off-cell, so the renderer drew
+   them and the walker walked through them. Fix: reflect `(u, v)` into the cell
+   triangle instead (uniform on the triangle, so density is unchanged).
+
+Cost: `rock_top_height` is 19.7 us/call (was 146 us with a string cache key and
+`chunks_in_radius`). It runs per walk sample, so this matters.
+
+Gate: `test_rock_field.gd` (registered in the `world` set) asserts the density
+ordering by biome, that no field rock sits below the waterline, determinism per
+chunk key, and that the walk law rides every rock the renderer builds (40/40).
+The waterline filter runs INSIDE the law, not in the prop layer, so a filtered
+stone cannot still lift the walker's feet.
+
+Still open (next round): flora tiers (the field exists but grass/detail density
+is not yet biome-weighted the same way), and boulders remain per-face
+landmarks -- they should get the same density treatment plus a chunk grid so
+the mantle raycast stops depending on a face.
+
+## 2026-12-03f -- three climate bands that could never be reached
+
+Audit of the biome/terrain layer (the "flora and biomes are half built" thread).
+Every band was counted over a 24k-direction Fibonacci sweep of the shipped
+seed before anything was changed:
+
+    OCEAN_DEEP 15569  SHORE 2827  ALPINE 772  LAKE 734  GRASSLAND 482
+    JUNGLE 376  TUNDRA 286  SAVANNA 183  FOREST 169  BADLANDS 73
+    ALPINE_MEADOW 64  RIVER 47  STEPPE 29  DESERT 5
+    OCEAN_SHELF 0   TAIGA 0   SWAMP 0
+
+Three bands were dead, each for a different reason, and each is a whole row of
+palette + tree density + detail density + stone density that never shipped:
+
+- **OCEAN_SHELF was 0.4 mm out of reach.** The shelf line was
+  `sea - OCEAN_DEPTH_MIN * 0.5` (4.5 m); the shallowest ocean sample on this
+  seed is **4.505 m**. The whole ocean floor spans 4.5 .. 20 m, so no line
+  under 4.5 m can ever select anything. Now `OCEAN_SHELF_DEPTH = 9.0`
+  (measured: 13% of the ocean reads SHELF, 87% stays DEEP).
+- **TAIGA needed `t <= ALPINE_T`, but the freeze ladder already returns every
+  `t < ALPINE_T`** as ALPINE_MEADOW/TUNDRA. The green ladder's `else TAIGA`
+  could only fire at exactly `t == ALPINE_T` -- measure zero. Now a real
+  boreal line `TAIGA_T = 0.46` (46 samples, 150 trees/km2 come alive).
+- **SWAMP is dead at the hydrology, not at the threshold.** Of 306 wet+warm
+  land samples with a real standing-water surface, only **2** have the table
+  BELOW the ground; the other 304 are flooded (LAKE owns them).
+  `hydro_water_surface` fades the surface into the ground at the basin rim
+  (`lerp(surface, h, dry)` then `max(..., h)`), so a waterlogged bank taller
+  than ~1.5 m does not exist in the field. Left as a documented decision
+  (it is the same field the lake carve and the water mesh read), and pinned
+  as KNOWN-DEAD in the new gate so the day it gains terrain the gate fails.
+
+Also fixed: **`_biome_weights_from` summed to 1.12**, not 1.0. It wrote
+`weights[id] = 1.0 - pinch` per pinch, so a grassland that was both wet and
+high read `{GRASSLAND 0.88, SWAMP 0.12, FOREST 0.12}` -- against its own
+documented `1.0 +- 0.03` contract, and `vertex_color` accumulates
+`weight * palette` with no normalise, so those vertices painted 12% bright.
+The pinches now subtract (`_pinch()`), worst error 0.0000.
+
+New gate: `game/tests/test_biome_reachability.gd` (in `[world]`). It resolves
+every BiomeId over a 12k sweep, requires `>= 3` hits each, checks DESERT on its
+authored owner (the Sun Pans atoll -- the seed rolls no desert bands), checks
+the weights sum, and asserts SWAMP is still dead. Negative control: restoring
+the old law fails it on `OCEAN_SHELF=0, TAIGA=0` and `sum=1.120`.
+
+### The prop finding this round did NOT fix: rocks never reach the near view
+
+Measured, not guessed. `rock_specs` authors 520 rocks + 47 boulders for the
+whole planet (20-34 per face) and `prop_layer` buckets them into chunks:
+
+    ROCKS   248/520 survive the sea test      BOULDERS 22/47
+    faces that keep ZERO rocks: 9 of 20 (f0, f1, f3, f4, f7, f11, f12, f14, f15)
+    starter face 16 keeps 23/23 -- but those 23 land in 11 chunks of 64,
+    and all 11 are outside the 97 chunks the clipmap actually built
+
+So a boot near spawn builds 97 chunks and shows **rock=0, boulder=0** (the
+prop probe's own totals agree). The cause is that the rock law is a PER-FACE
+fixed scatter written for the retired whole-face streamer: 26 per 251 km2 is
+0.1 rocks/km2, against 60 trees/km2 and 2600 pebbles/km2, and the barycentric
+draw clusters them into a corner of the face. `rock_top_height` reads the same
+per-face list, so the walk law and the render law are coupled: fixing the
+density means a chunk-local rock index both sides query, which is a design
+round of its own (and a density call: 0.1 -> what?). Recorded here so the
+next round starts from the measurement.
+
+
+## 2026-12-03e -- promote, and the deploy step that had been publishing nothing
+
+  - **Promote #238:** `main` `97a9a493` -> `983bad6a` (27 commits, 15 PRs);
+    `staging-ff-sync` mirrored it. **Promote #243:** `-> caed232f`, then the
+    bot's hash commit `6e71fac0`. `main == staging == 6e71fac0`.
+  - **The promote caught a real outage.** `Validate & Export Web PCK` failed
+    ONLY on main: the R2 publish step uploaded `web/game.wasm` first, but the
+    full wasm export never runs on push (PRD 3.3), so the file is absent and
+    `bash -e` aborted before `game.pck` was sent. Every push to main had been
+    publishing nothing. #241 sends the pack first and uploads the wasm only if
+    the tree holds one; proven by running the extracted step under `bash -e`
+    (old: exit 1 before the pack; new: pack sent, exit 0).
+  - **Self-heal confirmed, not assumed:** after #243, main's `Validate & Export
+    Web PCK` is green and the bot committed `game.pck.hash` `0901abe1` ->
+    `a2a39a5a` -- which only happens AFTER the upload, so R2 now holds the
+    pack for `caed232f`.
+  - **A false alarm, twice.** `origin/main` in this clone is frozen: the fetch
+    refspec is staging-only, so neither `fetch` nor `fetch --prune` moves it.
+    It read as "main was rewound" (#238's body) and again as "the merge did not
+    move main" (#243). Both were wrong; the API's `branches/main` tip is the
+    truth. `AGENTS.md` now says so, with the explicit refspec.
+
 ## 2026-12-03d -- L3: the watcher lane, and the door that could only serve one client
 
 The ladder's third step (labs/prd-agent-lane.md sec 5): a human watches the
@@ -117,7 +752,100 @@ surface (the door owns the eyes, the page does not call it).
     `wait_for` on the decision. 9 agent tests + smoke green (Godot 4.7.2
     headless, local).
 
-## 2026-12-03c -- the touch cluster said ATK / CRH / MNT; it says a picture now
+## 2026-12-03f -- the UI named 16 icons that were never minted; now the scan is the law
+
+  - **Nothing checked that a named icon existed.** Nine container types
+    (`container_config_data.gd`), four target-frame role marks, three faction
+    relations and two effect defaults named pngs that were never shipped. The
+    target frame's thirteen had readers and rendered as the grey placeholder,
+    silently (a missing texture is a null, not an error). The nine container
+    icons are the OTHER defect: no reader at all (`ContainerUI.show_container`
+    takes `container_type` and discards it), so the field was art-less AND
+    consumer-less. Minted now; **NEXT: give it the reader** -- the container
+    panel's header mark (`UIPanel` needs a `set_header_icon`, and
+    `ContainerUI._build_ui` currently adds its own `Title` to `Main` beside the
+    base header's, so that shell needs the fix first).
+  - **Two of those paths were in `game/assets/`**, retired. So the faction
+    icon could not resolve for ANY relation (the code looped over
+    hostile/friendly/neutral and always fell through), and the buff/debuff
+    defaults could never resolve. Repointed to `ui/textures/factions` and
+    `ui/textures/effects`.
+  - **`gen_icons.py` only scanned `.tres`.** The container icons live in
+    GDScript, and some are inline arguments
+    (`IconResolver.get_icon_for_path("...png")`), not `icon_path =`
+    assignments -- so even a `.gd` scan keyed on that name missed them. The
+    scan is now "every png literal in the tree", `%s` templates skipped,
+    `tests/` excluded; `RUNTIME_COMPOSED` names the enum-composed families
+    (faction trio, effect defaults) that have no literal to find. 17
+    placeholders minted, residue 0.
+  - **`--check` writes nothing** and exits non-zero on residue; CI's `plan`
+    job runs it beside the HUD generator's `--check`.
+  - **Four shipped weapon placeholders were BLANK.** `blade()` -- the
+    sword/dagger/spear/axe motif -- tested a band on two rotated axes whose
+    ranges never overlap inside a 32 px tile, so the PNG was fully transparent
+    and every path check passed anyway. Rewritten (blade + crossguard +
+    pommel); `test_icon_paths` now counts each placeholder's ink so a blank
+    icon cannot ship again. Two more shape bugs found the same way: "debuff"
+    matched the `buff` rule first (every "debuff" contains "buff"), and
+    `mount_inventory` rendered as the horseshoe arch -> a saddlebag.
+  - **One resolver, one placeholder, memoised.** `IconResolver` allocated an
+    `Image` + `ImageTexture` on EVERY miss; it now holds one static fallback
+    and a bounded path memo that also caches misses. New `try_icon()` returns
+    null (for callers with their own answer, like the touch cluster's text
+    fallback) while `get_icon_for_path()` still always returns something.
+    `FACTION_ALIASES` replaces the string-compare loop.
+  - **`test_icon_paths`** (21 assertions) is in `[smoke]` and `[ui]`:
+    existence, ink, and the door. Proven by mutation -- deleting
+    `ui/icons/bank.png` fails existence and names the path; blanking
+    `role_tank.png` fails ink; uncaching the fallback fails both shared-instance
+    legs.
+  - **Regression**: `test_icon_paths` + `test_hud_icons` green; `--set smoke`
+    9/9, `--set ui` 52/52, and PR CI (`smoke ui all`, 4 groups) green.
+  - **Flake seen (not this round's code)**: `playthrough_core` failed ONE leg
+    on the first CI pass -- "corpse left a drop and interact collected it
+    (1 kills, 0 drops live)" -- passed the same commit on re-run and passes
+    locally (19 s). That is the corpse-drop walk-away racing a loaded runner,
+    the same class as the a11y wall-clock waits. Re-run before chasing it.
+
+## 2026-12-03e -- the minimap strip said P N E Q * $ W G A T; it says a picture too
+
+  - **The same disease, one row down.** Ten layer chips in a 190 px plaque are
+    22x16 boxes: no room for a word, so the layout wrote a letter -- and a
+    letter in that row is a legend for a player who already knows the map.
+    Each chip wears its layer's silhouette from `res://ui/textures/map/` now,
+    plus one for the world-map opener (`M`). The chips keep their layer
+    colour as the icon tint, so the strip still reads as ten meanings rather
+    than ten identical marks.
+  - **`icon_max_width` is a THEME CONSTANT on Button, not a property.** The
+    first cut wrote `btn.icon_max_width = 13`, which errors at runtime and
+    silently skips every line after it (the tint). The gate still passed
+    because the icon was already assigned -- only the `SCRIPT ERROR` count in
+    the log showed it. Now `add_theme_constant_override("icon_max_width", 13)`.
+  - **High contrast re-tints from the chip's meta, not its live colour.**
+    `_tint_toggle_icon` reads `layer_color` off the button, so leaving
+    high-contrast mode restores the layer hue; reading `icon_normal_color`
+    would have made the high-contrast tint sticky. `update_accessibility_settings`
+    now remembers the mode and re-tints the strip, so the setting has a
+    consumer on this surface for the first time.
+  - **One generator, two groups.** `scripts/gen_hud_icons.py` (was
+    `gen_touch_icons.py`) mints `touch` and `map` from the same primitives at
+    4x supersampling, reusing `gen_icons.write_png`. `--check` covers both and
+    CI runs it, so a third strip is a table entry, not a third script.
+  - **`test_hud_icons`** (was `test_touch_hud_icons`; 137 assertions) covers
+    both strips. The minimap half SPAWNS the node and reads the buttons it
+    built -- the layer list is local to `_build_layer_toggles`, so a table
+    read would be a second copy of the truth. It asserts: 11 chips, each with
+    an icon, no visible text, a spoken name still attached, a 64x64 texture
+    with ink, and the ten layer keys all present.
+  - **Both mutation legs proven.** Blanking `towns.png` fails exactly
+    `Toggle_towns icon has ink (0)`; deleting the `_apply_toggle_icon` call
+    fails all ten `wears an icon` legs. (A removed PNG alone does NOT fail --
+    Godot serves the cached import, so a content mutation needs a re-import.)
+  - **Regression**: `--set ui` 51 passed / 0 failed; `test_splash_to_play`,
+    `probe_round2_ui`, `test_world_hud_a11y` pass; 0 script errors from the
+    minimap in a real boot.
+
+## 2026-12-03d -- the touch cluster said ATK / CRH / MNT; it says a picture now
 
   - **A 64 px circle cannot hold a word, so the layout wrote six consonants.**
     `ATK JMP CRH DSL MNT ACT` are only labels to a player who already knows the
@@ -129,12 +857,12 @@ surface (the door owns the eyes, the page does not call it).
     and touch nothing else. `ACTION_VERBS` moved from a local map inside
     `_create_buttons` to a const so the gate can read it -- a map built inside
     the loop could never be checked.
-  - **The art is generated, not hand-drawn.** `scripts/gen_touch_icons.py`
+  - **The art is generated, not hand-drawn.** `scripts/gen_hud_icons.py`
     mints six 64x64 RGBA icons from primitives at 4x supersampling, reusing
     `gen_icons.write_png` (one PNG writer, not two). `--check` fails on drift
     and `godot-ci.yml`'s `plan` job runs it, so a hand-edited PNG is caught the
     way a stale embedded bundle is. Re-mint after any change:
-    `python3 scripts/gen_touch_icons.py`.
+    `python3 scripts/gen_hud_icons.py`.
   - **`test_touch_hud_icons`** (68 assertions, in the `ui` set) holds both
     halves: icon paths resolve to a 64x64 texture with ink, no verb carries
     visible text, no text button is a letter pair, every action has a spoken

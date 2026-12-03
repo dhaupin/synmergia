@@ -19,10 +19,10 @@ enum ToastType {
 ## const-context scoping); keys must be ToastType-qualified or the whole
 ## script fails to parse and the toast face silently dies.
 const TOAST_COLORS: Dictionary = {
-	ToastType.INFO: Color(0.3, 0.6, 1.0),
-	ToastType.WARNING: Color(1.0, 0.8, 0.2),
-	ToastType.ERROR: Color(1.0, 0.3, 0.3),
-	ToastType.SUCCESS: Color(0.2, 0.8, 0.3),
+	ToastType.INFO: UIStyles.COLORS.info,
+	ToastType.WARNING: UIStyles.COLORS.warning,
+	ToastType.ERROR: UIStyles.COLORS.error,
+	ToastType.SUCCESS: UIStyles.COLORS.success,
 	ToastType.LOOT: Color(1.0, 0.85, 0.1),
 	ToastType.ACHIEVEMENT: Color(0.8, 0.3, 1.0)
 }
@@ -83,7 +83,7 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 						style.bg_color = UIStyles.HIGH_CONTRAST_COLORS.background
 						style.border_color = UIStyles.HIGH_CONTRAST_COLORS.border
 					else:
-						style.bg_color = UIStyles.TEXT_COLORS.toast_bg
+						style.bg_color = UIStyles.COLORS.background_dark
 						style.border_color = UIStyles.COLORS.border
 
 			# Update text sizes
@@ -400,7 +400,7 @@ func _create_and_show_toast(data: Dictionary) -> void:
 	# The left edge is the type stripe: a toast says what it is before it is
 	# read, so that one side is heavier than the other three.
 	var style := UIStyles.create_panel_style(
-		UIStyles.TEXT_COLORS.toast_bg, type_color, 2, "md", "sm")
+		UIStyles.COLORS.background_dark, type_color, 2, "md", "sm")
 	style.border_width_left = 3
 	panel.add_theme_stylebox_override("panel", style)
 	panel.add_theme_stylebox_override("focus", UIStyles.create_focus_style())

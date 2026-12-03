@@ -14,6 +14,8 @@
 # a test run in CI, file it under a set there. --list-sets lists them,
 # --dry-run prints what a selection resolves to without booting Godot, and
 # --groups N prints a JSON matrix plan (round-robin, N groups) for CI.
+# --lint-sets is the coverage gate: every runnable test on disk must be in a
+# set or pinned in [untriaged], and every name a set declares must resolve.
 #
 # It runs them CONCURRENTLY when that helps and SERIALLY when that is
 # faster, so there is ONE runner to remember, not two:
@@ -30,10 +32,12 @@
 #   sh ./scripts/godot_test_runner.sh --set world --set smoke   # terrain work
 #   sh ./scripts/godot_test_runner.sh --list-sets               # what exists
 #   sh ./scripts/godot_test_runner.sh --set ui --dry-run        # resolve only
+#   sh ./scripts/godot_test_runner.sh --lint-sets               # coverage gate
 #   sh ./scripts/godot_test_runner.sh --groups 4 --set all      # matrix plan
 #   sh ./scripts/godot_test_runner.sh --set all --record        # weigh tests
 #   sh ./scripts/godot_test_runner.sh test_movement_profiles   # named tests
 #   sh ./scripts/godot_test_runner.sh --all                    # every test_*.gd
+#   GODOT_BIN=PATH   the engine binary (default: `godot` on PATH)
 #   -j N / JOBS=N    concurrent godot boots (default 4; capped at 2x cores
 #                    and by available RAM -- a worker is a full boot)
 #   --resume FILE    ledger of already-PASSed names; they are skipped and
@@ -109,6 +113,7 @@ resume_file=""
 tests_named=""
 want_sets=""
 dry_run=0
+lint_sets=0
 groups_n=0
 timings_out=""
 est_n=0
@@ -141,6 +146,17 @@ exit 0
 ;;
 --dry-run)
 dry_run=1
+shift
+;;
+--lint-sets)
+# Plan-only: does the set config still cover the suite? Three failures, all
+# one class of bug -- a test that exists but never runs, or a name that runs
+# nothing:
+#   MISSING  a set names a test that resolves to no file
+#   ORPHAN   a runnable test on disk that no set names and [untriaged] does
+#            not pin (the ratchet: new debt is refused)
+#   STALE    an [untriaged] entry that a set now names (delete the line)
+lint_sets=1
 shift
 ;;
 --est)
@@ -307,6 +323,65 @@ print json "]"
 exit 0
 fi
 
+# ------------------------------------------------------- set coverage lint
+# A runnable test is a SceneTree script: `extends SceneTree`, or the
+# playthrough entry seam (tests/support/playthrough_entry.gd extends it, so
+# playthrough_core.gd is runnable while its _runner.gd holds the body).
+if [ "${lint_sets}" = "1" ]; then
+tmp_decl="$(mktemp)"
+tmp_disk="$(mktemp)"
+tmp_untri="$(mktemp)"
+tmp_known="$(mktemp)"
+trap 'rm -f "${tmp_decl}" "${tmp_disk}" "${tmp_untri}" "${tmp_known}"' EXIT
+
+for one_set in $(grep -oE '^\[[^]]+\]' "${SETS_FILE}" | tr -d '[]'); do
+[ "${one_set}" = "untriaged" ] && continue
+resolve_set "${one_set}" >>"${tmp_decl}" || exit 2
+done
+awk 'NF { sub(/^frame\//, ""); print }' "${tmp_decl}" | sort -u >"${tmp_decl}.n"
+mv "${tmp_decl}.n" "${tmp_decl}"
+
+(cd "${GAME_DIR}" && find tests core/frame -name '*.gd' -not -path '*/.*' \
+| while IFS= read -r f; do
+grep -qE 'extends SceneTree|playthrough_entry\.gd' "${f}" 2>/dev/null || continue
+printf '%s\n' "${f}"
+done) | sed -e 's#^tests/##' -e 's#^core/frame/##' -e 's#\.gd$##' | sort -u >"${tmp_disk}"
+
+if grep -qx '\[untriaged\]' "${SETS_FILE}"; then
+resolve_set untriaged 2>/dev/null | awk 'NF { sub(/^frame\//, ""); print }' | sort -u >"${tmp_untri}" || true
+fi
+cat "${tmp_decl}" "${tmp_untri}" | sort -u >"${tmp_known}"
+
+missing_names="$(comm -23 "${tmp_decl}" "${tmp_disk}")"
+orphan_names="$(comm -23 "${tmp_disk}" "${tmp_known}")"
+stale_names="$(comm -12 "${tmp_decl}" "${tmp_untri}")"
+
+n_decl=$(grep -c . "${tmp_decl}" || true)
+n_disk=$(grep -c . "${tmp_disk}" || true)
+n_untri=$(grep -c . "${tmp_untri}" || true)
+echo "[runner] set lint: ${n_decl} names declared, ${n_disk} runnable tests on disk, ${n_untri} pinned [untriaged]"
+
+lint_bad=0
+for t in ${missing_names}; do
+echo "[runner]   MISSING  ${t}  (a set names it; no such test resolves)"
+lint_bad=1
+done
+for t in ${orphan_names}; do
+echo "[runner]   ORPHAN   ${t}  (runs nowhere: add it to a set, or pin it in [untriaged])"
+lint_bad=1
+done
+for t in ${stale_names}; do
+echo "[runner]   STALE    ${t}  ([untriaged] lists it but a set now names it -- delete the line)"
+lint_bad=1
+done
+if [ "${lint_bad}" = "1" ]; then
+echo "[runner] set lint FAILED"
+exit 1
+fi
+echo "[runner] set lint OK (every runnable test is in a set or pinned as untriaged)"
+exit 0
+fi
+
 if [ "${dry_run}" = "1" ]; then
 echo "[runner] ${want_sets:-(named)} resolves to:"
 printf '%s\n' "${tests_named}" | sed 's/^/  /'
@@ -315,12 +390,21 @@ exit 0
 fi
 
 # ------------------------------------------------------------ godot gate
-# Every plan-only mode above (--list-sets, --dry-run, --groups) has exited,
-# so from here a real boot is coming and the engine must exist.
-if ! command -v godot >/dev/null 2>&1; then
-echo "[runner] godot not on PATH. Install it or add it to PATH."
+# Every plan-only mode above (--list-sets, --dry-run, --groups, --lint-sets)
+# has exited, so from here a real boot is coming and the engine must exist.
+#
+# GODOT_BIN is the documented knob (AGENTS.md: GODOT_BIN=~/godot-bin/godot
+# scripts/godot_test_runner.sh) and the runner used to ignore it, requiring
+# `godot` on PATH -- so a host that followed the docs got "godot not on PATH"
+# and a host that passed GODOT_BIN got nothing. One name, resolved once,
+# exported so the xargs workers see it.
+GODOT_BIN="${GODOT_BIN:-godot}"
+if ! command -v "${GODOT_BIN}" >/dev/null 2>&1 && [ ! -x "${GODOT_BIN}" ]; then
+echo "[runner] godot not found (GODOT_BIN='${GODOT_BIN}', not on PATH either)."
+echo "[runner] Install it, put it on PATH, or set GODOT_BIN=/path/to/godot."
 exit 1
 fi
+export GODOT_BIN
 
 # ---------------------------------------------------------------- laws
 # THE DISK-HYGIENE LAW (the 2026-10-13 incident: a runaway probe log ate
@@ -370,7 +454,7 @@ if [ "${SKIP_WARM:-0}" = "1" ]; then
 echo "[runner] warm import: skipped (SKIP_WARM=1)"
 elif [ "${need_warm}" = "1" ]; then
 warm_t0=$(date +%s)
-godot --headless --path "${GAME_DIR}" --import >/tmp/syn_warm_import.log 2>&1 ||
+"${GODOT_BIN}" --headless --path "${GAME_DIR}" --import >/tmp/syn_warm_import.log 2>&1 ||
 echo "[runner] WARN: warm import nonzero (see /tmp/syn_warm_import.log)"
 echo "[runner] warm import: $(( $(date +%s) - warm_t0 ))s"
 else
@@ -403,7 +487,7 @@ probe_stream_continent_a|probe_stream_continent_b|probe_stream_continent_c|probe
 esac
 slug="$(printf '%s' "${t}" | tr '/' '_')"
 t0=$(date +%s)
-if (cd "${GAME_DIR}" && timeout "${PER_TIMEOUT}" godot --headless --path . --script "${RES_PATH}" >"/tmp/syn_${slug}.log" 2>&1); then
+if (cd "${GAME_DIR}" && timeout "${PER_TIMEOUT}" "${GODOT_BIN}" --headless --path . --script "${RES_PATH}" >"/tmp/syn_${slug}.log" 2>&1); then
 dur=$(( $(date +%s) - t0 ))
 echo "[runner]    PASS ${t} (${dur}s)"
 if [ -n "${TIMINGS_OUT:-}" ]; then

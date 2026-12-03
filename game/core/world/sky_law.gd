@@ -1,0 +1,200 @@
+## SkyLaw -- the world's ATMOSPHERE, as one law.
+##
+## The world had a flat background colour and nothing else: no sky dome, no
+## horizon haze, no aerial perspective, no exposure curve. At planet scale that
+## reads as a shaded heightfield floating in a void -- the "primitive" half of
+## "the math is rich, the world is not visible".
+##
+## Everything here is a pure function of the ONE sky clock
+## (SignService.sky_epoch_days, the same epoch SkySun/SkyMoon/SignService read)
+## and the installed QualityTier. No per-frame accumulation, no second clock:
+## admin time travel moves the sky, and a test can evaluate any phase without
+## running a frame.
+##
+## Static reader (no autoload, no class_name) so script-mode probes preload it,
+## the same shape as QualityTier / ScopeBand.
+extends RefCounted
+
+const QualityTierRef = preload("res://core/world/quality_tier.gd")
+
+## The day ramps. Night is a deep starlight blue, never a void: the Concord
+## sky is machinery, and a black sheet reads as a bug (prd-psy).
+const NIGHT_BG: Color = Color(0.055, 0.085, 0.16)
+const DAY_BG: Color = Color(0.30, 0.48, 0.66)
+const DUSK_BG: Color = Color(0.52, 0.24, 0.18)
+const NIGHT_AMBIENT: float = 0.32
+const DAY_AMBIENT: float = 0.60
+
+## Sky dome ramp ends. The zenith stays a deeper blue than the horizon so the
+## gradient reads as air rather than a painted wall.
+const ZENITH_NIGHT: Color = Color(0.02, 0.035, 0.09)
+const ZENITH_DAY: Color = Color(0.16, 0.32, 0.62)
+## The ground half of the dome (below the horizon): a dim lift of the horizon
+## colour, so the far clipmap ring never ends against a hard edge.
+const GROUND_TINT: float = 0.55
+
+## Aerial perspective. Density is per METRE of view distance (exponential), so
+## the value is tuned for a 20 km planet: at 1 km ~45% of the colour survives,
+## at 6 km ~3%. That is what makes a 20 km globe read as air, and it is what
+## hides the clipmap's LOD seam instead of letting it pop.
+const FOG_DENSITY: Dictionary = {
+	QualityTierRef.LOW: 0.00055,
+	QualityTierRef.MEDIUM: 0.00045,
+	QualityTierRef.HIGH: 0.00035,
+}
+## How much the fog takes on the sky's own colour at distance (the "aerial
+## perspective" flag): the honest default is strong, because a planet's air is
+## lit by its sky.
+const AERIAL_PERSPECTIVE: float = 0.55
+const FOG_SKY_AFFECT: float = 0.35
+
+## Exposure. FILMIC holds the highlights of a sunlit planet without clipping
+## the white snowfields; white point 6 keeps the sun disc and speculars from
+## blowing out to flat white.
+const TONEMAP_WHITE: float = 6.0
+const TONEMAP_EXPOSURE: float = 1.0
+
+## The sun's shadow footprint. The clipmap's near ring is ~180 m, so a 4-split
+## cascade ending there spends every shadow texel where the player can see the
+## ground; beyond it the terrain is a lit heightfield, which at that distance
+## is indistinguishable.
+const SHADOW_MAX_DISTANCE: float = 180.0
+const SHADOW_SPLIT_1: float = 0.10
+const SHADOW_SPLIT_2: float = 0.25
+const SHADOW_SPLIT_3: float = 0.50
+const SHADOW_BIAS: float = 0.03
+const SHADOW_NORMAL_BIAS: float = 1.5
+const SHADOW_BLUR: float = 1.0
+const SHADOW_ATLAS_HIGH: int = 4096
+const SHADOW_ATLAS_MEDIUM: int = 2048
+const SHADOW_ATLAS_LOW: int = 1024
+
+
+## The day factor in [0, 1]: 0 at deep night, 1 at high day. ONE curve, read by
+## the background, the ambient, the sun light and the disc, so nothing drifts.
+static func day_factor(phase: float) -> float:
+	return clampf(sin(fposmod(phase, 1.0) * TAU) * 1.6 + 0.08, 0.0, 1.0)
+
+
+## The dusk weight in [0, 1]: the amber band that fires mid-ramp only.
+static func dusk_factor(day: float) -> float:
+	return smoothstep(0.0, 0.45, day) * (1.0 - smoothstep(0.45, 0.95, day))
+
+
+## The horizon colour at a phase: night blue -> day blue, warmed through dusk.
+static func horizon_color(phase: float) -> Color:
+	var day: float = day_factor(phase)
+	return NIGHT_BG.lerp(DAY_BG, day).lerp(DUSK_BG, dusk_factor(day) * 0.55)
+
+
+## The zenith colour at a phase (always deeper than the horizon).
+static func zenith_color(phase: float) -> Color:
+	var day: float = day_factor(phase)
+	return ZENITH_NIGHT.lerp(ZENITH_DAY, day)
+
+
+## Ambient energy at a phase.
+static func ambient_energy(phase: float) -> float:
+	return NIGHT_AMBIENT + (DAY_AMBIENT - NIGHT_AMBIENT) * day_factor(phase)
+
+
+## Build the world's Environment. Call once at world build; drive it with
+## `apply()`. The tier decides which of the expensive halves exist at all.
+static func build_environment(tier: String = "") -> Environment:
+	var t: String = tier if not tier.is_empty() else QualityTierRef.id()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_SKY
+	e.sky = _build_sky()
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	e.ambient_light_color = NIGHT_BG
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.tonemap_white = TONEMAP_WHITE
+	e.tonemap_exposure = TONEMAP_EXPOSURE
+	# Aerial perspective: the far clipmap ring fades into the sky it sits under.
+	e.fog_enabled = true
+	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	e.fog_density = float(FOG_DENSITY.get(t, FOG_DENSITY[QualityTierRef.HIGH]))
+	e.fog_light_color = horizon_color(0.25)
+	e.fog_light_energy = 1.0
+	e.fog_aerial_perspective = AERIAL_PERSPECTIVE
+	e.fog_sky_affect = FOG_SKY_AFFECT
+	if t != QualityTierRef.LOW:
+		# Bloom: the sun, the moon and every emissive prop read as light rather
+		# than as painted colour. Cheap (a few mip passes), so MEDIUM carries it.
+		e.glow_enabled = true
+		e.glow_intensity = 0.35
+		e.glow_bloom = 0.04
+		e.glow_hdr_threshold = 1.0
+		e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	if t == QualityTierRef.HIGH:
+		# Grounding: a rock or a trunk sits IN the terrain instead of on it.
+		e.ssao_enabled = true
+		e.ssao_radius = 1.4
+		e.ssao_intensity = 1.6
+		e.ssao_power = 1.5
+	return e
+
+
+## Drive the environment for a sky phase. Cheap and idempotent: it only writes
+## the colour/energy fields, never rebuilds the sky, so it is safe per frame.
+static func apply(e: Environment, phase: float) -> void:
+	if e == null:
+		return
+	var horizon: Color = horizon_color(phase)
+	e.ambient_light_energy = ambient_energy(phase)
+	e.fog_light_color = horizon
+	if e.sky == null or e.sky.sky_material == null:
+		return
+	var mat = e.sky.sky_material
+	if mat is ProceduralSkyMaterial:
+		mat.sky_top_color = zenith_color(phase)
+		mat.sky_horizon_color = horizon
+		# The below-horizon half of the dome: a dim lift of the horizon colour so
+		# the ground disc never reads as a second, darker sky.
+		mat.ground_horizon_color = horizon.darkened(0.25)
+		mat.ground_bottom_color = horizon.darkened(GROUND_TINT)
+
+
+## The sky dome: a procedural gradient plus a sun/moon glow that follows the
+## scene's first DirectionalLight (Godot draws that automatically). The disc's
+## angular size is matched to SkySun's mesh disc (14 m at 260 m ~ 3.1 deg), so
+## the halo frames the authored disc instead of doubling it.
+static func _build_sky() -> Sky:
+	var sky := Sky.new()
+	var mat := ProceduralSkyMaterial.new()
+	mat.sun_angle_max = 3.2
+	mat.sun_curve = 0.12
+	mat.sky_energy_multiplier = 1.0
+	sky.sky_material = mat
+	sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	return sky
+
+
+## Configure a sun light's shadows for a planet-scale clipmap. Without this the
+## default 100 m cascade leaves every rock and trunk shadowless a stone's throw
+## from the camera, and a 0 bias acne-stripes the terrain.
+static func configure_sun(light: DirectionalLight3D, tier: String = "") -> void:
+	if light == null:
+		return
+	var t: String = tier if not tier.is_empty() else QualityTierRef.id()
+	light.shadow_enabled = t != QualityTierRef.LOW
+	if not light.shadow_enabled:
+		return
+	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	light.directional_shadow_max_distance = SHADOW_MAX_DISTANCE
+	light.directional_shadow_split_1 = SHADOW_SPLIT_1
+	light.directional_shadow_split_2 = SHADOW_SPLIT_2
+	light.directional_shadow_split_3 = SHADOW_SPLIT_3
+	light.directional_shadow_blend_splits = true
+	light.shadow_bias = SHADOW_BIAS
+	light.shadow_normal_bias = SHADOW_NORMAL_BIAS
+	light.shadow_blur = SHADOW_BLUR
+	match t:
+		QualityTierRef.HIGH:
+			light.directional_shadow_atlas_size = SHADOW_ATLAS_HIGH
+		QualityTierRef.MEDIUM:
+			light.directional_shadow_atlas_size = SHADOW_ATLAS_MEDIUM
+		_:
+			light.directional_shadow_atlas_size = SHADOW_ATLAS_LOW

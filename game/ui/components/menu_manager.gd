@@ -425,9 +425,10 @@ func _on_panel_closed(panel_name: String) -> void:
 	# with the X on mobile. Same re-arm law as _close_panel.
 	if _open_panels.is_empty() and _is_menu_open:
 		_is_menu_open = false
-		var im = get_node_or_null("/root/InputManager")
-		if im != null and im.has_method("set_touch_hud_panels_open"):
-			im.set_touch_hud_panels_open(false)
+		if not any_ui_open():
+			var im = get_node_or_null("/root/InputManager")
+			if im != null and im.has_method("set_touch_hud_panels_open"):
+				im.set_touch_hud_panels_open(false)
 	menu_toggled.emit(panel_name, false)
 	# Same as _close_panel: a Back button left up over an empty stack sent
 	# its next tap straight to "Leave the world?".
@@ -697,11 +698,12 @@ func _close_panel(menu_name: String, panel: Control) -> void:
 	panel.visible = false
 	if _open_panels.is_empty():
 		_is_menu_open = false
-		# Play-day feedback #3: the touch HUD yields while panels are
-		# open; the last panel closing re-arms it.
-		var im = get_node_or_null("/root/InputManager")
-		if im != null and im.has_method("set_touch_hud_panels_open"):
-			im.set_touch_hud_panels_open(false)
+		# The touch HUD yields while anything is up; the last thing closing
+		# re-arms it -- and a live interaction (the world map) still counts.
+		if not any_ui_open():
+			var im = get_node_or_null("/root/InputManager")
+			if im != null and im.has_method("set_touch_hud_panels_open"):
+				im.set_touch_hud_panels_open(false)
 	menu_toggled.emit(menu_name, false)
 	_update_back_button()
 
@@ -909,12 +911,20 @@ func _ensure_back_button() -> void:
 	add_child(btn)
 	_back_button = btn
 
+## Anything the player still has to dismiss: a panel on the menu stack, or a
+## live interaction (the world map, a modal). The Back button shows while
+## either is up, and the touch HUD stays yielded while either is up -- ONE
+## predicate, because a second copy of "is anything open" is how the world map
+## lost its touch yield the moment a panel closed underneath it.
+func any_ui_open() -> bool:
+	return not _open_panels.is_empty() or not _interactions.is_empty()
+
+
 func _update_back_button() -> void:
 	if _back_button == null or not is_instance_valid(_back_button):
 		return
-	_back_button.visible = (not _interactions.is_empty()
-		or not _open_panels.is_empty()
-		or (_exit_confirm != null and is_instance_valid(_exit_confirm)))
+	_back_button.visible = (any_ui_open()
+			or (_exit_confirm != null and is_instance_valid(_exit_confirm)))
 
 func request_back_internal() -> void:
 	# 0) Topmost interaction modal (Add Friend, exit confirm, ...)

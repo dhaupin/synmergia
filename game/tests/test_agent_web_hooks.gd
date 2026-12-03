@@ -52,6 +52,18 @@ func _run() -> void:
 	_check(bridge_src.contains("JSON.stringify(payload)"),
 		"facade serializes the act payload to a JSON string (JS objects do not marshal)")
 
+	# --- The eyes: the page has pixels without a door ---
+	_check(bridge_src.contains("__synAgentSee"),
+		"bridge installs the see hook (the in-page eyes)")
+	_check(bridge_src.contains('"  see: function (opts) {"'),
+		"the JS facade exposes see(opts)")
+	_check(bridge_src.contains('opts["inline"] = true'),
+		"the in-page see asks for inline bytes (a virtual file cannot be fetched back)")
+	_check(driver_src.contains("func _see_inline"),
+		"driver carries the inline capture path")
+	_check(driver_src.contains("save_png_to_buffer"),
+		"the inline capture is real PNG bytes, not a placeholder")
+
 	# --- Source contract: the web opt-in exists and is fail-closed ---
 	_check(driver_src.contains("_web_opt_in"),
 		"driver has a web opt-in (SYN_AGENT has no browser equivalent)")

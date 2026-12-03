@@ -15,6 +15,20 @@ extends SceneTree
 ##
 ## Run: godot --headless --path . --script res://tests/test_menu_back_stack.gd
 
+## The touch-HUD yield stub: InputManager is an autoload and does not exist in
+## --script mode, so the only way to SEE the yield calls is a node that
+## answers to the same name and records them. It stubs the transport, not
+## the code under test: MenuManager and UIPanel still decide.
+class YieldStub extends Node:
+	var calls: Array = []
+
+	func set_touch_hud_panels_open(open_now: bool) -> void:
+		calls.append(open_now)
+
+	func last() -> Variant:
+		return calls[-1] if not calls.is_empty() else null
+
+
 var _pass := 0
 var _fail := 0
 
@@ -108,6 +122,53 @@ func _run() -> void:
 	await _press(KEY_O)
 	_check(not settings.visible and not mm.get_open_panels().has("settings"),
 		"O twice opens then closes Settings, off the stack")
+
+	# --- one "is anything open" predicate ---------------------------------
+	# The world map registers as an INTERACTION, not a menu panel. A panel
+	# closing underneath it used to re-arm the touch HUD, which is why the map
+	# re-asserted the yield every 0.5 s from _process. It must not re-arm now.
+	# InputManager is an autoload, so /root/InputManager already exists. Park the
+	# real one and put a recording node at that path: every yield decision
+	# resolves it BY PATH, so the swap is transparent and the calls become
+	# observable (headless has no joystick to inspect).
+	var real_im := root.get_node_or_null("/root/InputManager")
+	if real_im != null:
+		real_im.name = "InputManagerParked"
+	var stub := YieldStub.new()
+	stub.name = "InputManager"
+	root.add_child(stub)
+	var fake_map := Node.new()
+	fake_map.name = "FakeInteraction"
+	root.add_child(fake_map)
+	mm.push_interaction(fake_map)
+	await process_frame
+	_check(mm.any_ui_open(), "an interaction alone counts as open UI")
+	_check(back.visible, "the Back button shows for an interaction with no panel")
+
+	mm.open_menu("inventory")
+	await process_frame
+	bag.close()
+	await process_frame
+	_check(mm.get_open_panels().is_empty(), "the bag left the stack under the interaction")
+	_check(not stub.calls.is_empty(), "the yield decision reaches InputManager at all")
+	_check(stub.last() != false,
+		"closing the last panel does not re-arm the touch HUD under an interaction")
+
+	mm.pop_interaction(fake_map)
+	await process_frame
+	_check(not mm.any_ui_open(), "nothing is open once the interaction is popped")
+	_check(not back.visible, "the Back button hides once nothing is open")
+	mm.open_menu("inventory")
+	await process_frame
+	bag.close()
+	await process_frame
+	_check(stub.last() == false,
+		"with nothing left open the last panel close re-arms the touch HUD")
+	root.remove_child(stub)
+	stub.free()
+	if real_im != null:
+		real_im.name = "InputManager"
+	fake_map.queue_free()
 
 	hud.queue_free()
 	await _frames(2)

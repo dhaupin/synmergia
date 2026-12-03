@@ -417,14 +417,14 @@ func _build_stats_tab() -> Control:
 	var pts_lbl := Label.new()
 	pts_lbl.name = "PointsLabel"
 	pts_lbl.text = "Available Points: --"
-	pts_lbl.add_theme_color_override("font_color", UIStyles.SKILL_COLORS.available_points)
+	pts_lbl.add_theme_color_override("font_color", UIStyles.COLORS.points_available)
 	header.add_child(pts_lbl)
 	_stat_points_label = pts_lbl
 
 	var focal_lbl := Label.new()
 	focal_lbl.name = "FocalLabel"
 	focal_lbl.text = ""
-	focal_lbl.add_theme_color_override("font_color", UIStyles.SKILL_COLORS.focal)
+	focal_lbl.add_theme_color_override("font_color", UIStyles.COLORS.stat_focal)
 	header.add_child(focal_lbl)
 
 	root.add_child(header)
@@ -512,7 +512,7 @@ func _build_stat_row(stat_name: String) -> HBoxContainer:
 	var tier_lbl := Label.new()
 	tier_lbl.name = "TierIndicator"
 	tier_lbl.text = "[C]"
-	tier_lbl.add_theme_color_override("font_color", UIStyles.SKILL_COLORS.tier_label)
+	tier_lbl.add_theme_color_override("font_color", UIStyles.COLORS.tier_label)
 	tier_lbl.custom_minimum_size.x = 35
 	row.add_child(tier_lbl)
 
@@ -520,7 +520,7 @@ func _build_stat_row(stat_name: String) -> HBoxContainer:
 	var focal_lbl := Label.new()
 	focal_lbl.name = "FocalIndicator"
 	focal_lbl.text = ""
-	focal_lbl.add_theme_color_override("font_color", Color(1.0, 0.8, 0.3))
+	focal_lbl.add_theme_color_override("font_color", UIStyles.COLORS.stat_focal)
 	row.add_child(focal_lbl)
 
 	_stat_rows[stat_name] = {
@@ -565,19 +565,19 @@ func _refresh_stats_tab() -> void:
 		var tier_color: Color
 		var tier_text: String
 		if total >= _TIER_THRESHOLDS.get("mythic", 120):
-			tier_color = UIStyles.SKILL_COLORS.tier_mythic
+			tier_color = UIStyles.RARITY_COLORS.mythic
 			tier_text = "[M]"
 		elif total >= _TIER_THRESHOLDS.get("legendary", 90):
-			tier_color = UIStyles.SKILL_COLORS.tier_legendary
+			tier_color = UIStyles.RARITY_COLORS.legendary
 			tier_text = "[L]"
 		elif total >= _TIER_THRESHOLDS.get("epic", 60):
-			tier_color = UIStyles.SKILL_COLORS.tier_epic
+			tier_color = UIStyles.RARITY_COLORS.epic
 			tier_text = "[E]"
 		elif total >= _TIER_THRESHOLDS.get("rare", 30):
-			tier_color = UIStyles.SKILL_COLORS.tier_rare
+			tier_color = UIStyles.RARITY_COLORS.rare
 			tier_text = "[R]"
 		else:
-			tier_color = UIStyles.SKILL_COLORS.tier_common
+			tier_color = UIStyles.RARITY_COLORS.common
 			tier_text = "[C]"
 		row_data["tier_lbl"].text = tier_text
 		row_data["tier_lbl"].add_theme_color_override("font_color", tier_color)
@@ -660,13 +660,13 @@ func _build_respec_tab() -> Control:
 
 	_respec_cost_label = Label.new()
 	_respec_cost_label.name = "RespecCostLabel"
-	_respec_cost_label.add_theme_color_override("font_color", Color(1.0, 0.8, 0.3))
+	_respec_cost_label.add_theme_color_override("font_color", UIStyles.COLORS.text_gold)
 	confirm_box.add_child(_respec_cost_label)
 
 	_respec_button = Button.new()
 	_respec_button.name = "RespecButton"
 	_respec_button.text = "Confirm Respec"
-	_respec_button.add_theme_color_override("font_color", Color(1.0, 0.3, 0.3))
+	_respec_button.add_theme_color_override("font_color", UIStyles.COLORS.error)
 	_respec_button.pressed.connect(_on_respec_pressed)
 	confirm_box.add_child(_respec_button)
 

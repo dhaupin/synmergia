@@ -32,7 +32,7 @@ const ICON_SIZE: float = 14.0
 const ARC_STEPS: int = 16
 
 var _kind: int = KIND_FLAG
-var _color: Color = Color(1, 1, 1)
+var _color: Color = UIStyles.COLORS.text_primary
 var _draw_calls: int = 0
 
 
