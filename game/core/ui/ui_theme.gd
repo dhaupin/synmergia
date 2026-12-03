@@ -116,7 +116,7 @@ static func build(data: UIThemeData = null) -> Theme:
 	theme.set_stylebox("panel", "CardPanel", card)
 	theme.set_stylebox("panel", "Panel", card)
 	theme.set_stylebox("panel", "PopupPanel", card)
-	var tooltip := _flat(UIStyles.TOOLTIP_COLORS.background, border, 1, data.radius("sm"))
+	var tooltip := _flat(UIStyles.COLORS.surface_raised, border, 1, data.radius("sm"))
 	tooltip.set_content_margin_all(data.space("sm"))
 	theme.set_stylebox("panel", "TooltipPanel", tooltip)
 	theme.set_font_size("font_size", "TooltipLabel", data.font_size("small"))

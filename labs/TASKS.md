@@ -115,6 +115,41 @@ none of its own air reads as a heightfield in a void.
 Gate: `probe_world_atmosphere` (23 legs: dome, haze maths, one clock, tiers,
 shadow law, wiring) and `probe_world_perf` (budgets + batch law), both in the
 `world` set; `test_terrain_splat_skin` gained the relief legs.
+## 2026-12-03k -- UI polish: one palette, a fade that is a modulate, a ring that moves
+
+Third pass of the UI-consistency lane (consistency + perf + keyboard), on a new
+branch stacked over PR #245.
+
+- **Four palettes, one of them lying.** `TEXT_COLORS` sat beside `COLORS` with
+  the same key names and different values (`info` was `(0.4, 0.7, 1.0)` vs
+  `(0.3, 0.6, 1.0)`), so a tooltip and a toast disagreed about "info".
+  `TOOLTIP_COLORS` and `SKILL_COLORS` were two more homes. All folded into
+  `COLORS`; `RARITY_COLORS` remains, as the `GameTier.COLORS` alias.
+- **Five dead reads in the skill academy.** `SKILL_COLORS.tier_mythic` and its
+  four siblings never existed; a Dictionary property read on a missing key is a
+  runtime error, so every stat row threw on its tier colour. Now
+  `RARITY_COLORS.<rung>`.
+- **Nine tokens authored** (`shadow`, `text_gold`, `caution`, `dim`, `spent`,
+  `surface_raised`, `points_available`, `stat_focal`, `tier_label`), and the
+  focal stat is one colour in both screens instead of gold in one and lavender
+  in the other.
+- **Perf**: the damage-number fade wrote a theme override per number per frame
+  (a map mutation plus a theme-changed notification, so the label re-resolved
+  its theme 60x/s); it is `modulate.a` now, the crit `font_size` is cached on
+  the record, the removal buffer is reused, and the minimap no longer writes a
+  marker position that has not moved.
+- **Keyboard**: `UIPanel._cycle_focus` read `get_node_or_null(".")` -- the panel
+  itself, never a ring member -- so Tab re-grabbed the first focusable child
+  forever; it also ignored the `shift` argument and collected hidden controls.
+  Fixed, and `test_panel_tab_ring` walks the ring both ways, across the wrap,
+  past a hidden stop and from outside the panel.
+- **Gates** in `test_ui_theme`: modulate-state literals, the palette set, and
+  every `UIStyles.<PALETTE>.<key>` read must resolve. New tests
+  `test_damage_numbers_fade` + `test_panel_tab_ring` in the `ui` set; fleet
+  packs regenerated.
+- Local: `--set ui` 55/55, `--set smoke` 9/9, `--set economy` 14/14,
+  `test_ui_theme` 110/110.
+
 ## 2026-12-03j -- UI polish: the panel says what it is
 
 Second pass of the UI-consistency lane (panel layer). PR #245.

@@ -407,6 +407,89 @@ minimap, action bar and quick access bar). A translucent black
 is not this shape -- if it wants a token, that token should be authored
 deliberately (`COLORS.shadow`), not inferred by a scanner.
 
+## 3t. One palette; a fade is a modulate; the ring reads the focus owner
+
+Third pass of the UI-consistency lane. Two of the three items were found by
+the gates this pass added, not by reading the code.
+
+**The palette had four homes.** `UIStyles.COLORS` was the palette, and beside
+it sat `TEXT_COLORS`, `TOOLTIP_COLORS` and `SKILL_COLORS`. Only one of those
+was a rename: `TEXT_COLORS.info` was `(0.4, 0.7, 1.0)` while
+`COLORS.info` was `(0.3, 0.6, 1.0)`, so a tooltip's "info" line and a toast's
+"info" line were different blues -- the same word, two colours. All three
+folded into `COLORS` (`text_secondary`, `text_primary`, `info`, `success`,
+`background_dark`, `surface_raised`, `points_available`, `stat_focal`,
+`tier_label`). `RARITY_COLORS` stays, and stays an alias: it is
+`GameTier.COLORS`, the one five-rung ladder.
+
+**Five dead reads shipped in the skill academy.** `SKILL_COLORS` carried three
+keys and the screen read `SKILL_COLORS.tier_mythic`/`tier_legendary`/`epic`/
+`rare`/`common`. A Dictionary property read on a missing key is a runtime
+error, not a null, so every stat row threw when it tried to colour its tier
+letter. They read `RARITY_COLORS.<rung>` now.
+
+**Nine tokens were authored, not inferred.** The previous pass left the
+translucent-black label shadow as a literal with a note that it wanted a
+deliberate `COLORS.shadow`; it has one. The rest were families that recurred
+with the same intent:
+
+| Token | Value | Reads as |
+|---|---|---|
+| `shadow` | `(0, 0, 0, 0.9)` | a label shadow over a busy surface (world map, loot beam) |
+| `text_gold` | `(1, 0.85, 0.4)` | gold as TEXT: a price, a chip, a quest name |
+| `caution` | `(1, 0.7, 0.2)` | "read this before you click": bind status, warning toast |
+| `dim` | `(1, 1, 1, 0.5)` | the control that is not the live one (drag source, member out of range) |
+| `spent` | `(1, 1, 1, 0.3)` | an icon slot with nothing in it yet |
+| `surface_raised` | `(0.15, 0.15, 0.2, 0.95)` | the tooltip plate |
+| `points_available` | `(0.3, 1.0, 0.5)` | unspent stat points (academy and character sheet) |
+| `stat_focal` | `(0.8, 0.8, 1.0)` | the class's focal stat, in BOTH screens |
+| `tier_label` | `(0.6, 0.6, 0.6)` | the tier letter beside a stat row |
+
+The focal stat was gold on the character sheet and lavender in the academy --
+one concept, two colours. It is `stat_focal` in both.
+
+**A fade is a modulate, not a theme override.** `DamageNumbers._process` wrote
+`add_theme_color_override("font_color", c)` once per number per frame. A theme
+override is a map mutation plus a theme-changed notification, so each of the
+numbers re-resolved its whole theme sixty times a second to change one alpha.
+The fade is `label.modulate.a` now; the authored colour is written once at
+spawn and stays opaque. The crit glyph's `font_size` is an int, so it only
+changes a handful of times per animation -- it is cached on the animation
+record and the override is skipped when the size has not moved. The removal
+buffer is a reused member instead of an `Array` per frame. `Minimap` skips a
+marker position write when the marker is already there: with the player
+standing still, every marker was marking itself dirty every frame.
+
+`game/tests/test_damage_numbers_fade.gd` holds the fade legs: half-life is
+half alpha, the authored colour stays OPAQUE throughout (that leg is what
+fails if the alpha goes back onto `font_color`), the crit size does not
+rewrite when it has not changed, and a spent number is hidden and retired.
+Negative control: restoring the old override line fails three legs.
+
+**The panel Tab ring never moved.** `UIPanel._cycle_focus` asked the panel for
+`get_node_or_null(".")`, which returns the panel itself -- never a ring member
+-- so the index never advanced off 0 and every Tab press re-grabbed the first
+focusable child (the header X). It also ignored the `shift` it was handed and
+queried the live key state instead, and it collected hidden controls as stops
+(a focus on an invisible control leaves focus nowhere). It reads
+`gui_get_focus_owner()` now, takes the caller's `shift`, and skips what is not
+visible in the tree; when focus is outside the panel, Tab enters at the first
+stop and Shift+Tab at the last, so the first press is never a no-op.
+
+`game/tests/test_panel_tab_ring.gd` walks the panel's own ring in order, both
+directions, across the wrap, past a hidden stop, and from outside the panel.
+Negative control: restoring the self-node lookup fails three legs.
+
+Gate, `test_ui_theme` (in DEFAULT_SET): a `modulate` literal that equals a
+palette state fails (a state is a token, not a call-site value); the palette
+set must be exactly `COLORS` plus `HIGH_CONTRAST_COLORS`; and every
+`UIStyles.<PALETTE>.<key>` read must name a key that exists -- the leg that
+would have caught the five dead `tier_*` reads. Each scanner has its own
+self-tests (an inlined state, the token, a bespoke tint, a missing key, a real
+key, a Dictionary method call, an unknown palette name), and the dead-read leg
+found `main_menu_bar`'s `COLORS.has(...)` -- a method, not a key -- which is
+why the skip list exists.
+
 ## 3m. The spacing ladder: five steps, and a gate on the literal
 
 The type scale had sixteen hand-set sizes; the spacing had the same disease one

@@ -301,7 +301,7 @@ func _update_member_frame(index: int, data: Dictionary) -> void:
 			# Dim if out of range (>40m)
 			if distance > 40.0:
 				distance_label.add_theme_color_override("font_color", UIStyles.COLORS.warning)
-				frame.modulate = Color(1, 1, 1, 0.5)
+				frame.modulate = UIStyles.COLORS.dim
 			else:
 				distance_label.add_theme_color_override("font_color", UIStyles.COLORS.info)
 				frame.modulate = Color.WHITE

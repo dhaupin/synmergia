@@ -112,7 +112,7 @@ func _create_slot(index: int) -> Control:
 	icon.custom_minimum_size = Vector2(38, 38)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.modulate = Color(1, 1, 1, 0.3)
+	icon.modulate = UIStyles.COLORS.spent
 	vbox.add_child(icon)
 
 	var cooldown_spiral := TextureProgressBar.new()
@@ -334,7 +334,7 @@ func _start_drag(index: int, position: Vector2) -> void:
 	_drag_preview.z_index = 1000
 
 	if source_slot:
-		source_slot.modulate = Color(1, 1, 1, 0.5)
+		source_slot.modulate = UIStyles.COLORS.dim
 
 func _update_drag_preview(position: Vector2) -> void:
 	if _drag_preview and is_instance_valid(_drag_preview):
@@ -399,7 +399,7 @@ func _clear_slot(index: int) -> void:
 	var style: StyleBoxFlat = slot.get_theme_stylebox("panel")
 
 	if icon:
-		icon.modulate = Color(1, 1, 1, 0.3)
+		icon.modulate = UIStyles.COLORS.spent
 		icon.texture = null
 	if stack:
 		stack.visible = false
@@ -428,7 +428,7 @@ func set_slot_item(index: int, item_data: Dictionary) -> void:
 		_slot_items.erase(index)
 		_slot_cooldowns.erase(index)
 		if icon:
-			icon.modulate = Color(1, 1, 1, 0.3)
+			icon.modulate = UIStyles.COLORS.spent
 			icon.texture = null
 		if stack:
 			stack.visible = false

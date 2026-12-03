@@ -117,7 +117,7 @@ func _setup_panel() -> void:
 	_stat_points_label = Label.new()
 	_stat_points_label.name = "StatPointsLabel"
 	_stat_points_label.text = "Available Points: --"
-	_stat_points_label.add_theme_color_override("font_color", Color(0.3, 1.0, 0.5))
+	_stat_points_label.add_theme_color_override("font_color", UIStyles.COLORS.points_available)
 	points_box.add_child(_stat_points_label)
 
 	content.add_child(points_box)
@@ -126,7 +126,7 @@ func _setup_panel() -> void:
 	_focal_label = Label.new()
 	_focal_label.name = "FocalLabel"
 	_focal_label.text = ""
-	_focal_label.add_theme_color_override("font_color", Color(1.0, 0.8, 0.3))
+	_focal_label.add_theme_color_override("font_color", UIStyles.COLORS.stat_focal)
 	content.add_child(_focal_label)
 
 	# Stats
@@ -201,7 +201,7 @@ func _build_stat_row(stat_name: String) -> HBoxContainer:
 	var alloc_lbl := Label.new()
 	alloc_lbl.name = "Allocated"
 	alloc_lbl.text = ""
-	alloc_lbl.add_theme_color_override("font_color", Color(0.3, 1.0, 0.5))
+	alloc_lbl.add_theme_color_override("font_color", UIStyles.COLORS.points_available)
 	alloc_lbl.custom_minimum_size.x = 40
 	row.add_child(alloc_lbl)
 
@@ -235,7 +235,7 @@ func _build_stat_row(stat_name: String) -> HBoxContainer:
 	var focal_lbl := Label.new()
 	focal_lbl.name = "Focal"
 	focal_lbl.text = ""
-	focal_lbl.add_theme_color_override("font_color", Color(1.0, 0.8, 0.3))
+	focal_lbl.add_theme_color_override("font_color", UIStyles.COLORS.stat_focal)
 	row.add_child(focal_lbl)
 
 	_stat_rows[stat_name] = {
