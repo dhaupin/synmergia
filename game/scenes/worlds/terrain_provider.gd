@@ -252,7 +252,7 @@ func deep_beds() -> Array:
 ## The boot plaza is the other authored surface, but it refuses only what would
 ## OBSTRUCT the settlement: a tree through the village hall, a boulder in the
 ## plaza, stones and flowers on the paving. Its ground is painted grass, so the
-## carpet and the blade field stay -- a bare 480 m disc would be a bald patch.
+## carpet and the blade field stay -- a bare 320 m disc would be a bald patch.
 const SETTLEMENT_BLOCKERS: Array = ["tree", "rock", "boulder", "stone", "detail"]
 ## Families the snow buries. A pine on a white slope is right (a snowy forest is
 ## still a forest); a green blade or a fern through the snow is the two layers

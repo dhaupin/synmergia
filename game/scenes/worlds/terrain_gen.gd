@@ -360,8 +360,9 @@ static func capitol_dir() -> Vector3:
 ## backface-culled terrain vanished, and the water shell was the only
 ## surface left -- "I spawned on the ocean layer, land above me". The
 ## plaza must span several tiles to exist in the mesh at all.
-## 0.04 rad = 800 m (~2.4 tiles), full-flat within 0.024 rad = 480 m,
-## past the ~360 m boot horizon (so the whole visible ground is plaza).
+## 0.04 rad = 800 m (~2.4 tiles), full-flat within 0.016 rad = 320 m
+## (SPAWN_FLAT_FULL_ANG), past the ~360 m boot horizon at the deck, so the
+## whole visible ground underfoot is plaza.
 const SPAWN_FLAT_ANG: float = 0.04
 ## THE FULLY-FLAT PLAZA (the settlement's authored ground): the flatten law's
 ## smoothstep reaches 1 at 0.4 of SPAWN_FLAT_ANG, so inside this angle the
@@ -3358,7 +3359,7 @@ static func on_road_ribbon(d: Vector3, world_seed: PackedByteArray) -> bool:
 ## SPAWN_CLEAR_ANG (a 240 m clear shore) on the RETIRED renderer's path; the
 ## clipmap's prop layer is now the sole scatterer, so the law had to follow it
 ## here or the plaza grew stones (measured: 177 stones, 3 trees, 17 tufts and 6
-## detail props inside the 480 m paving, the nearest 14 m from the plaza
+## detail props inside the 320 m paving, the nearest 14 m from the plaza
 ## centre, with the village hall 260 m out).
 static func in_settlement(d: Vector3) -> bool:
 	return d.normalized().angle_to(SPAWN_CENTER) < SPAWN_FLAT_FULL_ANG
