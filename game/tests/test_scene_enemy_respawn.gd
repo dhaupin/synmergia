@@ -81,8 +81,8 @@ func _run() -> void:
 		_finish()
 		return
 
-	var wolf := _any_living_enemy()
-	_assert(wolf != null, "living wolf found in scene")
+	var wolf := _roster_wolf()
+	_assert(wolf != null, "living roster wolf with a captured record found")
 	if wolf == null:
 		_finish()
 		return
@@ -151,22 +151,48 @@ func _tick() -> void:
 				_finish()
 
 
-## Any living roster enemy.
-func _any_living_enemy() -> Node:
+## The living wolf a captured GlobeSpawn record points at.
+##
+## The first living wolf in the group is NOT this: the weather-event horde
+## (WeatherEventService -> SpawnService) spawns wolves through the service
+## pipeline, which registers them but keeps no GlobeSpawn record, so a kill
+## on one of them has no respawn contract to exercise. Picking by identity
+## (record membership) is the only selection that tests the documented
+## chain instead of whichever wolf happened to be first in the group.
+func _record_ids() -> Dictionary:
+	var by_id := {}
+	if _globe == null or not ("_globe_spawns" in _globe):
+		return by_id
+	for record in _globe._globe_spawns:
+		by_id[str(record.entity_id)] = true
+	return by_id
+
+
+func _roster_wolf() -> Node:
+	var by_id := _record_ids()
 	for e in get_nodes_in_group("enemies"):
-		if is_instance_valid(e) and not e.is_dead and str(e.display_name) == ENEMY_NAME:
+		if not is_instance_valid(e) or e.is_dead:
+			continue
+		if str(e.display_name) != ENEMY_NAME:
+			continue
+		if by_id.has(str(e.entity_id)):
 			return e
 	return null
 
 
-## A living wolf whose id was NOT in the pre-kill snapshot.
+## A living wolf the respawn record was re-pointed at: not in the pre-kill
+## snapshot AND reachable through a record. Without the record leg, a horde
+## wolf spawned after the kill would pass as "the respawn".
 func _find_new_enemy() -> Node:
+	var by_id := _record_ids()
 	for e in get_nodes_in_group("enemies"):
 		if not is_instance_valid(e):
 			continue
 		if e.is_dead or str(e.display_name) != ENEMY_NAME:
 			continue
 		if _known_ids.has(str(e.entity_id)):
+			continue
+		if not by_id.has(str(e.entity_id)):
 			continue
 		return e
 	return null

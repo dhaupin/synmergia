@@ -57,7 +57,7 @@ entries = [{
 "conditions": []
 }]
 currency_drops = [{
-"currency_id": "gold",
+"currency_id": "currency_gold",
 "min_amount": 5,
 "max_amount": 20,
 "drop_rate": 0.9,

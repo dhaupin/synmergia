@@ -107,9 +107,14 @@ func _run() -> void:
 			and light.directional_shadow_max_distance > 100.0)
 	_check("S5 bias is tuned (no acne, no peter-panning)",
 			light.shadow_bias > 0.0 and light.shadow_normal_bias > 0.0)
+	# The atlas is a RenderingServer allocation, not a DirectionalLight3D field.
+	# Assigning it on the light was a phantom property (a script error every sun
+	# build, and no size change); this leg fails if it comes back as a field.
+	_check("S5 the shadow atlas is not a light property (RenderingServer owns it)",
+			light.get("directional_shadow_atlas_size") == null)
 	var low_light := DirectionalLight3D.new()
 	SkyLaw.configure_sun(low_light, QualityTier.LOW)
-	_check("S5 LOW pays no shadow cost (light off, smallest atlas)",
+	_check("S5 LOW pays no shadow cost (light off)",
 			not low_light.shadow_enabled)
 	light.free()
 	low_light.free()
