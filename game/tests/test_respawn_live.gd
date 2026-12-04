@@ -149,17 +149,24 @@ func _verify() -> void:
 	# the planet. Read the SAME lift law the body snaps to (snap_height_provider)
 	# so the check is scale-free -- at the 100 m bench the planet-scale terrain
 	# lift is exaggerated, so a fixed-metre tolerance would be a scale artifact.
-	if _player.has_method("planet_up"):
+	# The two surfaces this leg reads must be PRESENT, or the leg is green for
+	# the wrong reason: both used to be an `if` guard, so a globe that stopped
+	# exposing planet_up() -- or stopped wiring snap_height_provider -- skipped
+	# the whole surface check and still reported a pass (#232).
+	var has_law: bool = _player.has_method("planet_up")
+	_assert(has_law, "player exposes planet_up (the globe respawn law)")
+	var has_provider: bool = has_law and "snap_height_provider" in _player \
+			and _player.snap_height_provider.is_valid()
+	_assert(has_provider, "globe wired snap_height_provider (the walk lift law this leg reads)")
+	if has_law and has_provider:
 		var center: Vector3 = _player.planet_center
 		var r: float = _player.global_position.distance_to(center)
-		var lift: float = 0.0
-		if "snap_height_provider" in _player and _player.snap_height_provider.is_valid():
-			# RAW lift, never clamped: the walk law adds it as authored, and a
-			# valley (or the 100 m bench's exaggerated terrain) puts the surface
-			# BELOW the base shell. Clamping at 0 here made this leg demand the
-			# shell while the body correctly rested 6.3 m under it -- the
-			# r=95.2 vs rest=101.5 reading in #232.
-			lift = _player.snap_height_provider.call(_player.global_position)
+		# RAW lift, never clamped: the walk law adds it as authored, and a
+		# valley (or the 100 m bench's exaggerated terrain) puts the surface
+		# BELOW the base shell. Clamping at 0 here made this leg demand the
+		# shell while the body correctly rested 6.3 m under it -- the
+		# r=95.2 vs rest=101.5 reading in #232.
+		var lift: float = _player.snap_height_provider.call(_player.global_position)
 		var rest_r: float = _player.planet_radius + _player.ground_offset + _player.SKIN + lift
 		_assert(absf(r - rest_r) < 1.0,
 				"respawn point rests on the walk surface (r=%.1f vs rest=%.1f)" % [r, rest_r])
