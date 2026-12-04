@@ -22,6 +22,7 @@ const CombatBalanceData = preload("res://core/schemas/combat_balance_data.gd")
 const BlessingBalanceData = preload("res://core/schemas/blessing_balance_data.gd")
 const AgentSlotBalanceData = preload("res://core/schemas/agent_slot_balance_data.gd")
 const VendorBalanceData = preload("res://core/schemas/vendor_balance_data.gd")
+const RepairBalanceData = preload("res://core/schemas/repair_balance_data.gd")
 const CharacterClass = preload("res://core/schemas/character_class.gd")
 const Species = preload("res://core/schemas/species.gd")
 const Faction = preload("res://core/schemas/faction.gd")
@@ -251,6 +252,7 @@ func load_balance() -> void:
 	GameLog.info("DataService: Loaded %d balance records" % _balance.size())
 	_install_scope_bands()
 	_install_vendor_balance()
+	_install_repair_balance()
 
 ## Scope bands are read STATICALLY by combat (`ScopeBand` is autoload-free on
 ## purpose so script-mode probes resolve it), so the loader pushes the record
@@ -275,6 +277,25 @@ func _install_vendor_balance() -> void:
 		GameLog.info("DataService: Installed vendor location ladder (%d locations)" % record.location_multipliers.size())
 	else:
 		GameLog.warn("DataService: vendor balance record missing or malformed; vendors refuse to price")
+
+## The blacksmith's repair pricing is static too (#184): the service is a
+## Node, but the pricing is read from anywhere (UI previews, script-mode
+## probes), so the loader pushes the record into one cache. Missing or
+## malformed means the blacksmith REFUSES the repair.
+func _install_repair_balance() -> void:
+	var record = _balance.get(RepairBalanceData.DATA_ID)
+	if record is RepairBalanceData and RepairBalanceData.install(record):
+		GameLog.info("DataService: Installed repair pricing ladder")
+	else:
+		GameLog.warn("DataService: repair balance record missing or malformed; the blacksmith refuses to price")
+
+## The authored repair pricing table (data/balance/repair_balance.tres).
+func get_repair_balance() -> RepairBalanceData:
+	var record = _balance.get(RepairBalanceData.DATA_ID)
+	if record is RepairBalanceData and record.is_valid():
+		return record
+	GameLog.warn("DataService: Repair balance record not found or invalid")
+	return null
 
 ## How far the accessibility/agent world lane reaches (data/balance/a11y_exposure.tres).
 ## A missing or malformed record returns the schema default, never null: the
