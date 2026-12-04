@@ -937,10 +937,19 @@ func _get_default_respawn_position(player) -> Vector3:
 	# spawn sea guard in globe_world keeps the plaza case honest.
 	if player != null and player.has_method("planet_up"):
 		var up: Vector3 = player.planet_up()
-		var lift: float = 0.0
-		if "snap_height_provider" in player and player.snap_height_provider.is_valid():
-			lift = player.snap_height_provider.call(player.global_position)
-		var rest_r: float = player.planet_radius + player.ground_offset + player.SKIN + lift
+		# Seat on the BASE shell, not on a pre-computed lift. The lift is
+		# the streamed walk law, and a streamed law is not safe to sample
+		# ahead of the teleport: at the 100 m bench the same direction read
+		# +79.1 m when this line sampled it and -6.3 m a moment later, so
+		# the old `radius + ground_offset + SKIN + lift(death_pos)` put the
+		# body 79 m in the air and dropped it in (test_respawn_live, #232).
+		# The body's own radial snap is the ONE seat law -- it runs every
+		# physics frame and is what keeps a walking body on the surface, so
+		# respawn hands it a point on the shell and lets it seat the body
+		# where the walk surface actually is. No second copy of the lift
+		# math, and no dependence on which patches happened to be streamed
+		# when the death fired.
+		var rest_r: float = player.planet_radius + player.ground_offset + player.SKIN
 		return player.planet_center + up * rest_r
 	# Get zone spawn point from ZoneManager
 	if ZoneManager:

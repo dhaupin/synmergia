@@ -154,9 +154,14 @@ func _verify() -> void:
 		var r: float = _player.global_position.distance_to(center)
 		var lift: float = 0.0
 		if "snap_height_provider" in _player and _player.snap_height_provider.is_valid():
-			lift = maxf(_player.snap_height_provider.call(_player.global_position), 0.0)
+			# RAW lift, never clamped: the walk law adds it as authored, and a
+			# valley (or the 100 m bench's exaggerated terrain) puts the surface
+			# BELOW the base shell. Clamping at 0 here made this leg demand the
+			# shell while the body correctly rested 6.3 m under it -- the
+			# r=95.2 vs rest=101.5 reading in #232.
+			lift = _player.snap_height_provider.call(_player.global_position)
 		var rest_r: float = _player.planet_radius + _player.ground_offset + _player.SKIN + lift
-		_assert(absf(r - rest_r) < 5.0,
+		_assert(absf(r - rest_r) < 1.0,
 				"respawn point rests on the walk surface (r=%.1f vs rest=%.1f)" % [r, rest_r])
 
 	# PlayerProgress checkpoint: the respawn reason is recorded.
