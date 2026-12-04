@@ -82,6 +82,22 @@ func _run() -> void:
 	print("  [info] near set: %d chunks, %d nodes, %d MeshInstance3D, %d MultiMesh (%d instances), %d unique materials" % [
 			chunk_n, nodes, meshes, multimeshes, multimesh_instances, mats])
 
+	# P2b: the FAMILY census. "Should we add a distance LOD?" is a question about
+	# which family carries the nodes, so count them per family instead of
+	# arguing from the total. A family that is a MultiMesh is already paying one
+	# draw; only an individual-mesh family can be worth a level of detail, and
+	# only if its node count is large enough to matter.
+	var census: Dictionary = {}
+	for chunk in parent.get_children():
+		_census_rec(chunk, census)
+	var census_rows: Array = census.keys()
+	census_rows.sort()
+	for fam in census_rows:
+		var row: Dictionary = census[fam]
+		print("  [info] family %-14s nodes=%-4d meshes=%-3d batches=%-3d instances=%d" % [
+				fam, int(row.get("nodes", 0)), int(row.get("meshes", 0)),
+				int(row.get("batches", 0)), int(row.get("instances", 0))])
+
 	if chunk_n > 0:
 		var nodes_per_chunk: int = int(round(float(nodes) / float(chunk_n)))
 		print("  [info] across %d streamed chunks: %d nodes (%.1f/chunk), %d unique materials (shared bucket)" % [
@@ -140,12 +156,68 @@ func _run() -> void:
 				painted == rocks_n + scree_n)
 		_check("P7 no node is emitted per rock (%d loose)" % loose_rocks, loose_rocks == 0)
 
+	# P8: the census as a RATCHET. "Does a family need a distance LOD?" has one
+	# measurable answer -- how many individual meshes a family emits -- so pin
+	# the two facts that make the answer NO today. A family that stops batching,
+	# or a near-field that starts emitting one node per prop, trips these long
+	# before the node budget notices.
+	var individual: int = 0
+	var batched_families_with_nodes: Array = []
+	for fam2 in census_rows:
+		var r2: Dictionary = census[fam2]
+		if String(fam2).begins_with("@"):
+			individual += int(r2.get("meshes", 0))
+			continue
+		individual += int(r2.get("meshes", 0))
+		if int(r2.get("batches", 0)) > 0 and int(r2.get("meshes", 0)) > 0:
+			batched_families_with_nodes.append(String(fam2))
+	_check("P8 the individual-mesh bill stays small (%d meshes across %d chunks)" % [individual, chunk_n],
+			individual <= 80)
+	_check("P8 no batched family also emits per-instance nodes (%s)" % str(batched_families_with_nodes),
+			batched_families_with_nodes.is_empty())
+
 	if _fails > 0:
 		push_error("[probe_world_perf] FAILURES (%d fails)" % _fails)
 		quit(1)
 		return
 	print("[probe_world_perf] all checks passed")
 	quit(0)
+
+
+## Per-family tally, keyed by the node-name stem the builders already use
+## ("Tree_...", "Boulder...", "Rocks", "Grass", "Tuft..."). The stem is the
+## family the builder chose, so this reads the renderer's own dispatch rather
+## than re-deriving a taxonomy here.
+func _census_rec(n: Node, census: Dictionary) -> void:
+	var stem: String = _family_stem(String(n.name))
+	if not census.has(stem):
+		census[stem] = {"nodes": 0, "meshes": 0, "batches": 0, "instances": 0}
+	var row: Dictionary = census[stem]
+	row["nodes"] = int(row["nodes"]) + 1
+	if n is MultiMeshInstance3D:
+		row["batches"] = int(row["batches"]) + 1
+		var mmi := n as MultiMeshInstance3D
+		if mmi.multimesh != null:
+			row["instances"] = int(row["instances"]) + mmi.multimesh.instance_count
+	elif n is MeshInstance3D:
+		row["meshes"] = int(row["meshes"]) + 1
+	for c in n.get_children():
+		_census_rec(c, census)
+
+
+func _family_stem(node_name: String) -> String:
+	var at: int = node_name.find("_")
+	if at < 0:
+		at = node_name.find("@")
+	if at > 0:
+		return node_name.substr(0, at)
+	# "Boulder7", "Tuft12" -- a trailing digit run is an instance index.
+	var end: int = node_name.length()
+	while end > 0 and node_name[end - 1].is_valid_int():
+		end -= 1
+	if end > 0 and end < node_name.length():
+		return node_name.substr(0, end)
+	return node_name
 
 
 func _count_rec(n: Node, acc: Dictionary) -> void:
