@@ -51,6 +51,35 @@ recent sessions stay here. Git history remains the durable record.
 
 ## 2026-12-04q2 -- the panel contract: one owner, and one door
 
+## 2026-12-04v -- three surfaces that were reachable and wrong
+
+- **The stats sheet could never leave its empty state.** `character_stats_ui`
+  asked `GameManager.get_player_entity(id)`; no service has ever had that
+  method, so every lookup raised "Invalid call" and returned null. It now reads
+  `EntityService.get_entity(id)`. A probe body registered under its own id
+  paints a real sheet (strength 14, hp 200) -- negative control: disabling the
+  lookup fails both assertions with "-".
+- **The sheet now carries ONE character.** Closing dropped `_character_data`
+  but kept the widgets, so the next open showed the previous body's numbers; a
+  body with no sheet returned early and left them there. `_paint_empty()` is
+  the empty state, painted on close and on a no-data refresh, and the derived
+  rows (hp/mana/stamina) read the LIVE body so they clear when it is gone.
+- **The vote list lost its own count.** An `ItemList` row is single-line, so
+  `"question\n  N votes"` dropped the count and clipped a long subject
+  mid-word. Rows are one line now ("subject  -  N votes"), the full subject is
+  the row's tooltip, and `OVERRUN_TRIM_ELLIPSIS` makes a clip visible.
+- **The report taxonomy is one table, owned by the service.**
+  `PlayerReporter.REPORT_RECORDS` holds label/title/needs_target/placeholder/
+  help per `ReportType`; the dialog builds its picker from `types()` and paints
+  from `record()`. The six-branch `match` it replaced had no branch for `OTHER`,
+  so selecting it left the PREVIOUS type's title and target field on screen.
+  `test_ui_doors` checks coverage in both directions and repaints every type
+  through the real dialog; deleting `OTHER`'s record fails three assertions.
+- **GDScript trap worth remembering:** `ReportType.keys()` returns the NAMES
+  ("ABUSE"), not the values -- a picker needs `values()`, `find_key()` for the
+  names back.
+
+
 ## 2026-12-04u -- the panel sweep is finished: 13 -> 2, and one header hook
 
 - **Every panel now builds on the base box.** `guild_ui`, `report_dialog`,
