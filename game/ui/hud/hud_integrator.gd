@@ -930,6 +930,21 @@ func _on_action_executed(action_id: String, target_id: String, result: Dictionar
 			_mm.open_menu("lobby")
 		return
 
+	# The context menu's Report action (TargetingManager returns
+	# action=open_report_dialog and nothing consumed it, so the menu answered
+	# "Report dialog opened" over no dialog). Open the panel first -- the
+	# funnel's own open() puts it on the back stack and clears the form --
+	# then hand it the target that was reported.
+	if action_id == "report" or str(result.get("action", "")) == "open_report_dialog":
+		if _mm and _mm.has_method("get_panel_node"):
+			var report = _mm.get_panel_node("report")
+			if report != null:
+				if _mm.has_method("open_menu"):
+					_mm.open_menu("report")
+				if report.has_method("open_player_report"):
+					report.open_player_report(_local_player_id(), target_id)
+		return
+
 	# Mirror action results into the combat log.
 	if not _combat_log or not _combat_log.has_method("add_message"):
 		return

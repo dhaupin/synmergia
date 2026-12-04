@@ -10,7 +10,7 @@ const HudLayerScript = preload("res://ui/hud/hud_layer.gd")
 static var instance: MenuManager = null
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
-## fail compile when autoloads are absent -- test_islands).
+## fail compile when autoloads are absent -- test_ui_doors).
 func _pmgr() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("PermissionManager")) if tree and tree.root else null
@@ -55,6 +55,12 @@ var _ignore_panel: Control
 var _channel_panel: Control
 var _premium_panel: Control
 var _agents_panel: Control
+## Community voting and the player report dialog. Both shipped as "islands":
+## registered, preloaded, tested -- and mounted by nothing, so no player could
+## reach them. They are ordinary MenuManager panels now, which is the one
+## door every other panel uses.
+var _voting_panel: Control
+var _report_panel: Control
 
 var _admin_panel: Control
 var _sky_almanac_panel: Control
@@ -367,6 +373,23 @@ func _initialize_panels() -> void:
 	_chronicle_panel.z_index = 500
 	add_child(_chronicle_panel)
 	_chronicle_panel.panel_closed.connect(_on_panel_closed.bind("chronicle"))
+
+	# Community voting (F9; J is the chronicle's). The service the tab reads
+	# is CommunityGovernance, resolved at runtime by the panel itself.
+	_voting_panel = preload("res://ui/community/voting_ui.gd").new()
+	_voting_panel.name = "VotingUI"
+	_voting_panel.z_index = 500
+	add_child(_voting_panel)
+	_voting_panel.panel_closed.connect(_on_panel_closed.bind("voting"))
+
+	# The player report dialog: the targeting context menu's Report action
+	# (TargetingManager returns action=open_report_dialog) lands here through
+	# hud_integrator, and ESC closes it on the same back stack as every panel.
+	_report_panel = preload("res://ui/player/report_dialog.gd").new()
+	_report_panel.name = "ReportDialog"
+	_report_panel.z_index = 500
+	add_child(_report_panel)
+	_report_panel.panel_closed.connect(_on_panel_closed.bind("report"))
 
 	# Lobby panel (S11: matchmaking + duels + LFG; L key). The lobby is
 	# canonical -- parties, bouts, and open-world crew ads all live here.
@@ -1077,6 +1100,8 @@ func _get_panel(menu_name: String) -> Control:
 		"agents": return _agents_panel
 		"sky_almanac": return _sky_almanac_panel
 		"chronicle": return _chronicle_panel
+		"voting": return _voting_panel
+		"report": return _report_panel
 		"lobby": return _lobby_panel
 		"dialog": return _dialog_panel
 		"shop": return _shop_panel

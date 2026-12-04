@@ -9,7 +9,7 @@ extends Control
 
 class_name CooldownIndicator
 ## Runtime autoload lookup (script-mode-safe; the bare identifier
-## fails compile when autoloads are absent -- test_islands).
+## fails compile when autoloads are absent -- test_ui_doors).
 func _notify_svc() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("NotificationService")) if tree and tree.root else null
@@ -20,7 +20,7 @@ const UIStyles = preload("res://ui/components/ui_styles.gd")
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
-## fail compile when autoloads are absent -- test_islands).
+## fail compile when autoloads are absent -- test_ui_doors).
 func _gamelog() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("GameLog")) if tree and tree.root else null
@@ -47,15 +47,27 @@ var _container: HBoxContainer
 var _bar_scene: PackedScene
 
 func _ready() -> void:
-	# Create container if not set
+	# The authored Container wins. cooldown_bar.tscn places one full-rect with
+	# END alignment; building a second one in code left the authored box empty
+	# and the bars in a zero-size box, which is why nothing ever appeared even
+	# in the frames where this node was mounted by hand.
 	if not _container:
-		_container = HBoxContainer.new()
-		add_child(_container)
-		_container.alignment = BoxContainer.ALIGNMENT_END
+		var authored := get_node_or_null("Container")
+		if authored is HBoxContainer:
+			_container = authored
+		else:
+			_container = HBoxContainer.new()
+			add_child(_container)
+			_container.alignment = BoxContainer.ALIGNMENT_END
+	# A readout must never eat a click: the bars sit over the play area.
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	# Load bar scene
 	_bar_scene = preload("res://ui/components/cooldown_bar.tscn")
 
+	# The one truth is CooldownService's own sweep (started/tick/ended); the
+	# toast path below is the documented fallback for frames that never called
+	# start_cooldown through the service.
 	# Wire via _notify_svc() to catch RATE_LIMITED toasts (the legacy
 	# reverse-engineered path; kept as a fallback for service frames
 	# that never called start_cooldown through the service).
@@ -86,7 +98,7 @@ func _ready() -> void:
 
 ## Script-mode-safe resolve of the CooldownService autoload
 ## (same pattern as _notify_svc above: bare identifier fails
-## compile when autoloads are absent -- the test_islands law).
+## compile when autoloads are absent -- the test_ui_doors law).
 func _cooldown_svc() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("CooldownService")) if tree and tree.root else null

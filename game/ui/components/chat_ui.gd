@@ -39,9 +39,11 @@ func _security_svc() -> Node:
 	return tree.root.get_node_or_null(NodePath("SecurityService")) if tree and tree.root else null
 
 
-## Escape BBCode brackets in user-supplied content.
+## Escape BBCode brackets in user-supplied content. One law, not two: this
+## delegates to the chat service's escaper instead of carrying its own copy
+## (test_xss_bbcode asserts both sides apply the SAME transformation).
 static func _esc(text: String) -> String:
-	return text.replace('[', '[lb]')
+	return ChatSvcScript._escape_bbcode(text)
 
 ## Chat history display
 var _chat_history: RichTextLabel

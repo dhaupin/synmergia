@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://ui/hud/hud_layer.gd" id="1_hud_root"]
 [ext_resource type="Script" path="res://ui/components/follow_manager.gd" id="23_follow"]
@@ -27,6 +27,7 @@
 [ext_resource type="Script" path="res://ui/components/main_menu_bar.gd" id="26_main_menu"]
 [ext_resource type="Script" path="res://ui/components/notification_toast.gd" id="27_toasts"]
 [ext_resource type="Script" path="res://ui/components/party_frames.gd" id="28_party"]
+[ext_resource type="PackedScene" path="res://ui/components/cooldown_bar.tscn" id="29_cooldown"]
 
 [node name="HudLayer" type="CanvasLayer"]
 layer = 10
@@ -35,6 +36,9 @@ script = ExtResource("1_hud_root")
 [node name="MenuManager" type="CanvasLayer" parent="."]
 layer = 20
 script = ExtResource("2_menu")
+
+[node name="CooldownBar" parent="." instance=ExtResource("29_cooldown")]
+z_index = 100
 
 [node name="ActionBar" type="Control" parent="."]
 anchors_preset = 8

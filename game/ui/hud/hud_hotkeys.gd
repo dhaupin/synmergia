@@ -24,6 +24,8 @@
 ##   T    -> titles
 ##   V    -> sky almanac (Skyward Concord)
 ##   L    -> lobby (matchmaking / duels / LFG -- the lobby is canonical)
+##   F9   -> community voting (VotingUI; V is the sky almanac and J the
+##           chronicle, so the vote board takes the next free function key)
 ##   F8   -> combat log (the one HUD panel with no MenuManager id: it is a
 ##           always-on surface, and hiding it silently would be worse than
 ##           showing it -- the toggle announces itself)
@@ -163,6 +165,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			KEY_F8:
 				_toggle_combat_log()
+				get_viewport().set_input_as_handled()
+			KEY_F9:
+				_toggle_panel("voting")
 				get_viewport().set_input_as_handled()
 
 

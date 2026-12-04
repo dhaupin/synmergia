@@ -16,7 +16,7 @@
 extends CanvasLayer
 class_name HudLayer
 ## Runtime autoload lookup (script-mode-safe; the bare identifier
-## fails compile when autoloads are absent -- test_islands).
+## fails compile when autoloads are absent -- test_ui_doors).
 func _perm_svc() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("PermissionManager")) if tree and tree.root else null
@@ -41,7 +41,7 @@ const LAYER_HUD: int = 10
 static var instance: CanvasLayer = null
 
 ## Tree-safe GameLog lookup (script-mode-safe; the bare identifier
-## fails compile when autoloads are absent -- test_islands).
+## fails compile when autoloads are absent -- test_ui_doors).
 static func _glog() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("GameLog")) if tree and tree.root else null
