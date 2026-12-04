@@ -279,7 +279,7 @@
     {
       "key": "world_content",
       "schema": "WorldContentData",
-      "idPrefix": ""
+      "idPrefix": "world_content_"
     },
     {
       "key": "worlds",
@@ -339,6 +339,16 @@
       "field": "rolls.roll_id",
       "kind": "literal",
       "note": "a pull label (tide/depths), not a record id"
+    },
+    {
+      "family": "balance",
+      "field": "sinks.sink_id",
+      "target": [
+        "mounts",
+        "titles"
+      ],
+      "kind": "nested",
+      "required": true
     },
     {
       "family": "balance",
@@ -1034,6 +1044,34 @@
       "required": true
     },
     {
+      "family": "world_content",
+      "field": "enemy_batches.template_id",
+      "target": "enemies",
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "world_content",
+      "field": "guards.guard_id",
+      "target": "guards",
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "world_content",
+      "field": "structures.ref_id",
+      "target": "gateways",
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "world_content",
+      "field": "town_npcs.npc_id",
+      "target": "npc",
+      "kind": "nested",
+      "required": true
+    },
+    {
       "family": "worlds",
       "field": "terrain_backend_id",
       "kind": "literal",
@@ -1084,6 +1122,13 @@
       "record": "titles/title_pillarsworn.tres",
       "field": "unlock_source",
       "reason": "RULED: unlock_method 6 (PURCHASE); same route-label case as title_deepseabaron. game/core/services/sigil_sink_service.gd lists sink_id \"title_pillarsworn\" (SinkKind.TITLE, 200 sigils), so the grant path exists in code rather than as a data record. unlock_source is documentation-only (declared in game/core/schemas/title_data.gd, never read at runtime), and the host contract checks sources for methods 0/1 only.",
+      "expires": "2027-06-30"
+    },
+    {
+      "code": "dangling-ref",
+      "record": "balance/sigil_sink_catalog.tres",
+      "field": "sinks.sink_id",
+      "reason": "RULED: the two respawn_soulbind_* sink rows are SERVICE-OWNED products, not records. SigilSinkService grants them by code (a respawn-soulbind grant) and no data/mounts or data/titles record carries that id. The other seven sink_ids (five mounts, two titles) are real records and DO resolve through the union edge. The baseline suppresses this field for this nine-row catalog, which is the cost of one field carrying two id spaces; edit the catalog and add a test leg in test_sigil_sinks.gd rather than trusting the suppression.",
       "expires": "2027-06-30"
     },
     {

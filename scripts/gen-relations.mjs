@@ -96,6 +96,17 @@ const CURATED = {
   'weapons.required_class': { target: 'classes', kind: 'ref' },
   'weather_events.stir_horde_config': { target: 'hordes', kind: 'ref' },
   'zones.npcs': { target: ['models', 'npc'], kind: 'nested' },
+  // #192 world content: a roster row names another record, one level down, so
+  // the rule sees `_id`/`_ids` residue it cannot resolve to a family by name.
+  // The portal's ref_id is a gateway; a gate and a plot carry no id at all.
+  'world_content.enemy_batches.template_id': { target: 'enemies', kind: 'nested' },
+  'world_content.town_npcs.npc_id': { target: 'npc', kind: 'nested' },
+  'world_content.guards.guard_id': { target: 'guards', kind: 'nested' },
+  'world_content.structures.ref_id': { target: 'gateways', kind: 'nested' },
+  // A sigil sink names a mount or a title. The two respawn_soulbind_* rows are
+  // service-owned products (SigilSinkService grants them by code), named in the
+  // baseline below rather than hidden by a permissive `literal`.
+  'balance.sinks.sink_id': { target: ['mounts', 'titles'], kind: 'nested' },
 };
 
 // Edges the rule guessed at one family, but which are really a union.
@@ -108,6 +119,14 @@ const RETARGET = {
   'recipes.inputs.item_id': ITEM_FAMILIES,
   'recipes.output.item_id': ITEM_FAMILIES,
 };
+
+// A family's id prefix, when the derivation cannot see one. A family with a
+// single record has no sibling to compare against, so `graph` reports no prefix
+// and the record's id would then have to BE the filename stem. `world_content` is
+// one record per world whose id is the world's own `WorldData.id` (`main`), and
+// the file keeps the `world_content_` prefix; this restores what the one-file
+// family cannot show.
+const FAMILY_ID_PREFIX = { world_content: 'world_content_' };
 
 // The acknowledged breaks. A baseline names the code, the record, a non-empty
 // reason, and an expiry - there is no `--ignore` (SPEC section 9).
@@ -135,6 +154,13 @@ const BASELINES = [
   },
   {
     code: 'dangling-ref',
+    record: 'balance/sigil_sink_catalog.tres',
+    field: 'sinks.sink_id',
+    reason: 'RULED: the two respawn_soulbind_* sink rows are SERVICE-OWNED products, not records. SigilSinkService grants them by code (a respawn-soulbind grant) and no data/mounts or data/titles record carries that id. The other seven sink_ids (five mounts, two titles) are real records and DO resolve through the union edge. The baseline suppresses this field for this nine-row catalog, which is the cost of one field carrying two id spaces; edit the catalog and add a test leg in test_sigil_sinks.gd rather than trusting the suppression.',
+    expires: '2027-06-30',
+  },
+  {
+    code: 'dangling-ref',
     record: 'titles/title_guild_founder.tres',
     field: 'unlock_source',
     reason: 'RULED: unlock_method 1 (QUEST) with source "found_guild", a SENTINEL for a guild-foundation event rather than a quest record; no quest carries that id. game/tests/test_data_naming_lint.gd accepts a "found_" prefix for method 1 explicitly (tsource.begins_with("found_")), so the token is sanctioned by the host contract, not a typo. unlock_source is documentation-only, never read at runtime.',
@@ -144,6 +170,10 @@ const BASELINES = [
 
 const raw = execFileSync(process.execPath, [CLI, 'graph', DATA, '--json'], { encoding: 'utf8' });
 const { declaration } = JSON.parse(raw);
+
+for (const f of declaration.families) {
+  if (FAMILY_ID_PREFIX[f.key]) f.idPrefix = FAMILY_ID_PREFIX[f.key];
+}
 
 // Apply the retargets.
 for (const e of declaration.edges) {
