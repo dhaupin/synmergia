@@ -6,12 +6,13 @@
 ## "[img]" fetches. AGENTS.md documents the law; this asserts it holds in the
 ## two places that own it.
 ##
-## Two escapers exist (chat_service._escape_bbcode for the service, chat_ui._esc
-## for the panel). Both must apply the SAME law -- [ -> [lb] -- because two
-## escape laws is how one of them rots. The AGENTS.md prose still says
-## "full-width equivalents", which neither uses: [lb] is the bbcode literal
-## escape (it renders as a real "["), so the prose is stale, not the code. That
-## mismatch is reported, not silently "fixed" here.
+## THREE escapers exist: chat_service._escape_bbcode (the service), chat_ui._esc
+## (the panel, which now delegates to the service) and core/admin/admin_shell.gd
+## (admin output, which used to spell the brackets as full-width lookalikes).
+## All three must apply the SAME law -- [ -> [lb], the bbcode literal escape,
+## which renders as a real "[ -- because two escape laws is how one of them
+## rots. AGENTS.md's prose used to say "full-width equivalents"; it matches the
+## code now, and leg 5 pins the last holdout in the tree.
 ##
 ## Covers:
 ##   1. The payload table: no tag can survive the service law.
@@ -28,6 +29,7 @@ extends SceneTree
 
 const CHAT_UI_PATH := "res://ui/components/chat_ui.gd"
 const CHAT_SVC_PATH := "res://core/services/chat_service.gd"
+const ADMIN_SHELL_PATH := "res://core/admin/admin_shell.gd"
 
 ## The payloads a player can actually type. Each one would render as live markup
 ## in a RichTextLabel if it reached a format string unescaped.
@@ -126,3 +128,29 @@ func _run() -> void:
 		"a formatted line carries ONLY the wrapper's tags",
 		"(opens %d, closes %d)" % [safe.count("[color="), safe.count("[/color]")])
 	_ok(safe.contains("[lb]color=red"), "the injected tag survives as literal text")
+
+	# -- 5. The ADMIN escaper is the same law. It used to spell the brackets as
+	# full-width lookalikes (U+FF3B/U+FF3D) -- a second escape law that the
+	# service and the panel never used, and which the charset lint had to
+	# allowlist. One law, or one of the three rots.
+	var admin_src := FileAccess.get_file_as_string(ADMIN_SHELL_PATH)
+	_ok(not admin_src.contains("\uFF3B") and not admin_src.contains("\uFF3D"),
+		"the admin escaper no longer uses full-width lookalike brackets")
+	_ok(admin_src.contains("replace(\"[\", \"[lb]\")") or admin_src.contains("replace('[', '[lb]')"),
+		"the admin escaper carries the [lb] law")
+	var admin = load(ADMIN_SHELL_PATH)
+	if admin != null and admin.has_method("_esc"):
+		var admin_disagree: Array = []
+		for payload in PAYLOADS:
+			var svc2: String = chat._escape_bbcode(str(payload))
+			var adm: String = admin._esc(str(payload))
+			if svc2 != adm:
+				admin_disagree.append("%s: svc=%s admin=%s" % [str(payload), svc2, adm])
+		_ok(admin_disagree.is_empty(), "the admin escaper applies the SAME law", str(admin_disagree))
+		var admin_leaks: Array = []
+		for payload in PAYLOADS:
+			if not _tag_free(admin._esc(str(payload))):
+				admin_leaks.append(str(payload))
+		_ok(admin_leaks.is_empty(), "no payload can form a tag through the admin law", str(admin_leaks))
+	else:
+		_ok(true, "admin escaper checked by SOURCE only (script mode could not load it)")
