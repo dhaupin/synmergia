@@ -14,6 +14,21 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### Added
 
+- **The Graphics tab's tiers are one record.** `game/data/balance/graphics_presets.tres`
+  (schema `core/schemas/graphics_presets_data.gd`) authors the resolution list,
+  the window modes, the quality ladder, the anti-aliasing modes and the shadow
+  ladder, so a tier is retuned without touching code and a dropdown's index
+  means the same thing to the panel that writes it and the service that reads
+  it. A missing or malformed record refuses by name instead of falling back to
+  a literal copy.
+- **`GraphicsService` reads the eleven engine-backed Graphics settings.**
+  `max_fps`, quality (render scale + mesh LOD), anti-aliasing (MSAA), shadow
+  tiers (atlas + directional mode/blur), bloom and ambient occlusion (the
+  world's `Environment`), particle effects (a `world_particles` group),
+  resolution, window mode, VSync and the interface scale. Boot and
+  `setting_changed` run the same install path, and the three DisplayServer keys
+  record their resolved intent under a headless driver instead of skipping
+  silently.
 - **Authored balance records, one per concept.** Repair pricing (#184),
   vault sizes/caps/expansion prices (#183), the kill-reward curve (#180), the
   royale storm ladder (#182) and the vendor location ladder (#185). Each is a
@@ -34,12 +49,36 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### Changed
 
+- **The Graphics dropdowns build from the preset record, not a literal.**
+  `settings_panel.gd` no longer hardcodes the option labels for resolution,
+  quality, window mode, shadows and anti-aliasing (it also carried a stray
+  "Windowed" row in the resolution list, where window mode is the setting that
+  owns it); an unresolvable list shows a named refusal row instead of an empty
+  `OptionButton`.
+- **One owner for the interface scale.** The panel's own
+  `content_scale_factor` write is gone - `GraphicsService` owns it, so a saved
+  scale applies at boot instead of only when Settings is reopened.
 - `GameConfig.Inventory` no longer holds a second copy of the capacity
   numbers: `max_inventory_slots` / `max_equipment_slots` of `0` means "the
   record decides", and a positive value is a deliberate per-instance override.
 
 ### Fixed
 
+- **Twelve Graphics switches saved a value and changed nothing.** `resolution`,
+  `graphics_quality`, `window_mode`, `vsync_enabled`, `max_fps`,
+  `show_fps_counter`, `bloom_effects`, `particle_effects`,
+  `ambient_occlusion`, `shadow_quality`, `antialiasing` and `show_health_bars`
+  had no reader anywhere in the tree; four of them were not even in
+  `AccountSettingsData.KEYS`, so the panel wrote keys the shape validator would
+  refuse. The shape now carries all four (`57` rows), `GraphicsService` reads
+  the engine-backed eleven and `HudLayer` reads the two HUD ones.
+- **Two sliders called themselves "UI Text Scale".** `UIPanel` read `ui_scale`
+  - the whole-interface canvas scale - into the value it feeds
+  `UIStyles.apply_text_scaling`, while every other text reader used
+  `ui_text_scale`, so a panel's boot size and the accessibility broadcast
+  disagreed about the player's choice. Panels read `ui_text_scale` (clamped to
+  the same 0.8-1.5 band `UIStyles` applies), and the Graphics slider is now
+  "Interface Scale:".
 - **The container record had never loaded.** In Godot 4.7.2 a `#` comment line
   placed immediately before a multi-line value inside a text resource silently
   swallows that value - property arrives empty, no error. The shipped record
@@ -69,7 +108,11 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 - `play_full_flow` pressed a Guest button `login.gd` retired, and called
   `LoginService.register()` with three arguments after it began requiring an
   email. It registers through the real form; its combat legs are still red.
-- New: `test_container_capacity`, `test_world_boss_placement`.
+- New: `test_container_capacity`, `test_world_boss_placement`,
+  `test_graphics_presets`, `test_graphics_service`, `test_settings_panel_options`.
+  `test_settings_panel_options` is the anti-recurrence gate: every key the
+  settings panel authors must exist in the settings shape AND appear in a
+  reader outside the panel, with a synthetic key as the negative control.
 
 ## 2026-12-04 - monolith round on `feat/wild-1204`, not yet on `staging` (#275)
 

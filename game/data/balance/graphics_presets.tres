@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="GraphicsPresetsData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/graphics_presets_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "graphics_presets"
+resolutions = Array[Dictionary]([{"id": "res_1080p", "label": "1920x1080", "size": Vector2i(1920, 1080)}, {"id": "res_900p", "label": "1600x900", "size": Vector2i(1600, 900)}, {"id": "res_768p", "label": "1366x768", "size": Vector2i(1366, 768)}, {"id": "res_720p", "label": "1280x720", "size": Vector2i(1280, 720)}])
+window_modes = Array[Dictionary]([{"borderless": false, "id": "fullscreen", "label": "Fullscreen", "mode": 3}, {"borderless": true, "id": "borderless", "label": "Borderless", "mode": 0}, {"borderless": false, "id": "windowed", "label": "Windowed", "mode": 0}])
+quality_tiers = Array[Dictionary]([{"id": "low", "label": "Low", "mesh_lod_threshold": 2.0, "render_scale": 0.6}, {"id": "medium", "label": "Medium", "mesh_lod_threshold": 1.5, "render_scale": 0.8}, {"id": "high", "label": "High", "mesh_lod_threshold": 1.0, "render_scale": 1.0}, {"id": "ultra", "label": "Ultra", "mesh_lod_threshold": 0.5, "render_scale": 1.0}])
+aa_modes = Array[Dictionary]([{"id": "off", "label": "Off", "msaa": 0}, {"id": "msaa_2x", "label": "2x", "msaa": 1}, {"id": "msaa_4x", "label": "4x", "msaa": 2}, {"id": "msaa_8x", "label": "8x", "msaa": 3}])
+shadow_tiers = Array[Dictionary]([{"atlas_size": 1024, "blur": 2.0, "id": "low", "label": "Low", "shadow_mode": 0}, {"atlas_size": 2048, "blur": 1.5, "id": "medium", "label": "Medium", "shadow_mode": 1}, {"atlas_size": 4096, "blur": 1.0, "id": "high", "label": "High", "shadow_mode": 2}, {"atlas_size": 4096, "blur": 1.0, "id": "ultra", "label": "Ultra", "shadow_mode": 2}])

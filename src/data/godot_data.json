@@ -1,11 +1,11 @@
 {
-  "lastSyncedAt": "2026-12-04T11:10:11.102Z",
+  "lastSyncedAt": "2026-12-04T18:36:07.029Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
     "acts": 3,
     "armors": 79,
-    "balance": 25,
+    "balance": 26,
     "biomes": 5,
     "calibration": 5,
     "classes": 39,
@@ -5388,7 +5388,7 @@
         "_extResource": "1"
       },
       "id": "account_settings_defaults",
-      "defaults": "{\n\"show_tutorial_tooltips\": true,\n\"showtutorial\": true,\n\"auto_accept_party_invites\": false,\n\"auto_accept_guild_invites\": false,\n\"friend_on_whisper\": false,\n\"glider_deployment\": \"auto\",\n\"graphics_quality\": 2,\n\"vsync_enabled\": true,\n\"max_fps\": 60,\n\"show_fps_counter\": false,\n\"particle_effects\": true,\n\"show_other_players\": true,\n\"player_nameplates\": true,\n\"show_damage_numbers\": true,\n\"show_health_bars\": true,\n\"ui_scale\": 1.0,\n\"ambient_occlusion\": true,\n\"shadow_quality\": 2,\n\"master_volume\": 1.0,\n\"music_volume\": 0.8,\n\"sfx_volume\": 1.0,\n\"voice_volume\": 1.0,\n\"ambient_volume\": 0.7,\n\"ui_sounds\": true,\n\"enable_music\": true,\n\"enable_voice_chat\": false,\n\"auto_loot\": false,\n\"auto_attack\": false,\n\"show_minimap\": true,\n\"camera_distance\": 10.0,\n\"camera_rotation_speed\": 1.0,\n\"camera_smoothing\": true,\n\"camera_fov\": 90,\n\"camera_mode\": 0,\n\"invert_y_axis\": false,\n\"invert_x_axis\": false,\n\"enable_subtitles\": true,\n\"language\": \"en\",\n\"show_online_status\": true,\n\"allow_friend_requests\": true,\n\"allow_guild_invites\": true,\n\"receive_whispers\": true,\n\"receive_party_invites\": true,\n\"show_location_to_friends\": true,\n\"block_trade_requests\": false,\n\"profile_visibility\": 0,\n\"chat_font_size\": 14,\n\"chat_opacity\": 0.9,\n\"chat_timestamps\": true,\n\"chat_sounds\": true,\n\"show_chat_filters\": true,\n\"profanity_filter\": true,\n\"channel_toggles\": {\n\"global\": true,\n\"zone\": true,\n\"party\": true,\n\"guild\": true,\n\"whisper\": true,\n\"trade\": true,\n\"system\": true\n}",
+      "defaults": "{\n\"show_tutorial_tooltips\": true,\n\"showtutorial\": true,\n\"auto_accept_party_invites\": false,\n\"auto_accept_guild_invites\": false,\n\"friend_on_whisper\": false,\n\"glider_deployment\": \"auto\",\n\"graphics_quality\": 2,\n\"vsync_enabled\": true,\n\"max_fps\": 60,\n\"show_fps_counter\": false,\n\"particle_effects\": true,\n\"show_other_players\": true,\n\"player_nameplates\": true,\n\"show_damage_numbers\": true,\n\"show_health_bars\": true,\n\"ui_scale\": 1.0,\n\"ambient_occlusion\": true,\n\"shadow_quality\": 2,\n\"resolution\": 0,\n\"window_mode\": 0,\n\"bloom_effects\": true,\n\"antialiasing\": 1,\n\"master_volume\": 1.0,\n\"music_volume\": 0.8,\n\"sfx_volume\": 1.0,\n\"voice_volume\": 1.0,\n\"ambient_volume\": 0.7,\n\"ui_sounds\": true,\n\"enable_music\": true,\n\"enable_voice_chat\": false,\n\"auto_loot\": false,\n\"auto_attack\": false,\n\"show_minimap\": true,\n\"camera_distance\": 10.0,\n\"camera_rotation_speed\": 1.0,\n\"camera_smoothing\": true,\n\"camera_fov\": 90,\n\"camera_mode\": 0,\n\"invert_y_axis\": false,\n\"invert_x_axis\": false,\n\"enable_subtitles\": true,\n\"language\": \"en\",\n\"show_online_status\": true,\n\"allow_friend_requests\": true,\n\"allow_guild_invites\": true,\n\"receive_whispers\": true,\n\"receive_party_invites\": true,\n\"show_location_to_friends\": true,\n\"block_trade_requests\": false,\n\"profile_visibility\": 0,\n\"chat_font_size\": 14,\n\"chat_opacity\": 0.9,\n\"chat_timestamps\": true,\n\"chat_sounds\": true,\n\"show_chat_filters\": true,\n\"profanity_filter\": true,\n\"channel_toggles\": {\n\"global\": true,\n\"zone\": true,\n\"party\": true,\n\"guild\": true,\n\"whisper\": true,\n\"trade\": true,\n\"system\": true\n}",
       "_sourceFile": "game/data/balance/account_settings_defaults.tres",
       "_scriptClass": "AccountSettingsData"
     },
@@ -5601,6 +5601,19 @@
       "gold_cost_per_grade": 0,
       "_sourceFile": "game/data/balance/forge_balance.tres",
       "_scriptClass": "ForgeBalanceData"
+    },
+    "graphics_presets": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "graphics_presets",
+      "resolutions": "Array[Dictionary]([{\"id\": \"res_1080p\", \"label\": \"1920x1080\", \"size\": Vector2i(1920, 1080)}, {\"id\": \"res_900p\", \"label\": \"1600x900\", \"size\": Vector2i(1600, 900)}, {\"id\": \"res_768p\", \"label\": \"1366x768\", \"size\": Vector2i(1366, 768)}, {\"id\": \"res_720p\", \"label\": \"1280x720\", \"size\": Vector2i(1280, 720)}])",
+      "window_modes": "Array[Dictionary]([{\"borderless\": false, \"id\": \"fullscreen\", \"label\": \"Fullscreen\", \"mode\": 3}, {\"borderless\": true, \"id\": \"borderless\", \"label\": \"Borderless\", \"mode\": 0}, {\"borderless\": false, \"id\": \"windowed\", \"label\": \"Windowed\", \"mode\": 0}])",
+      "quality_tiers": "Array[Dictionary]([{\"id\": \"low\", \"label\": \"Low\", \"mesh_lod_threshold\": 2.0, \"render_scale\": 0.6}, {\"id\": \"medium\", \"label\": \"Medium\", \"mesh_lod_threshold\": 1.5, \"render_scale\": 0.8}, {\"id\": \"high\", \"label\": \"High\", \"mesh_lod_threshold\": 1.0, \"render_scale\": 1.0}, {\"id\": \"ultra\", \"label\": \"Ultra\", \"mesh_lod_threshold\": 0.5, \"render_scale\": 1.0}])",
+      "aa_modes": "Array[Dictionary]([{\"id\": \"off\", \"label\": \"Off\", \"msaa\": 0}, {\"id\": \"msaa_2x\", \"label\": \"2x\", \"msaa\": 1}, {\"id\": \"msaa_4x\", \"label\": \"4x\", \"msaa\": 2}, {\"id\": \"msaa_8x\", \"label\": \"8x\", \"msaa\": 3}])",
+      "shadow_tiers": "Array[Dictionary]([{\"atlas_size\": 1024, \"blur\": 2.0, \"id\": \"low\", \"label\": \"Low\", \"shadow_mode\": 0}, {\"atlas_size\": 2048, \"blur\": 1.5, \"id\": \"medium\", \"label\": \"Medium\", \"shadow_mode\": 1}, {\"atlas_size\": 4096, \"blur\": 1.0, \"id\": \"high\", \"label\": \"High\", \"shadow_mode\": 2}, {\"atlas_size\": 4096, \"blur\": 1.0, \"id\": \"ultra\", \"label\": \"Ultra\", \"shadow_mode\": 2}])",
+      "_sourceFile": "game/data/balance/graphics_presets.tres",
+      "_scriptClass": "GraphicsPresetsData"
     },
     "housing_balance": {
       "script": {

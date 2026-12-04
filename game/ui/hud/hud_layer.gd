@@ -122,16 +122,127 @@ func _ready() -> void:
 	_install_combat_feedback_bridge()
 	_setup_main_menu_bar()
 
-## The "Show Minimap" toggle had no reader: the disk was always built and
-## always visible. One law, applied at ready and again on every settings
-## change so the switch takes effect without a reload.
+## The three UI-side display rows. "Show Minimap" had no reader at all: the
+## disk was always built and always visible. `show_fps_counter` and
+## `show_health_bars` (the Graphics tab's other two HUD rows) were written by
+## the panel and read by nobody, the same defect class. ONE LAW for all three:
+## applied at ready and again from the setting_changed handler, so a fresh boot
+## and a live toggle take the same path and neither can drift.
+const FPS_COUNTER_NAME: String = "FpsCounter"
+## About 4 Hz. A frame-rate readout rewritten every frame costs more than it
+## reports, and a number that changes sixty times a second cannot be read.
+const FPS_REFRESH_SEC: float = 0.25
+## `show_health_bars` gates the BAR, never the whole widget: TargetFrame and
+## BossHealthBar also carry a name/level/phase the player still needs, and a
+## party member keeps its name, role and distance. Every health bar in this
+## tree is named "HPBar", and TargetFrame's numeric "HPLabel" is that bar's
+## readout. There are NO floating enemy health bars in this build, so this is
+## the setting's full reach -- it is not a general "hide all HP" switch.
+const HEALTH_BAR_WIDGETS: Array = ["TargetFrame", "BossHealthBar", "PartyFrames"]
+const HEALTH_BAR_NODES: Array = ["HPBar", "HPLabel"]
+
+var _fps_counter: Label = null
+var _fps_timer: Timer = null
+var _show_health_bars: bool = true
+
+
 func _apply_display_settings() -> void:
+	_apply_minimap_setting()
+	_apply_health_bar_setting()
+	_apply_fps_counter_setting()
+
+
+func _apply_minimap_setting() -> void:
 	if _minimap != null and is_instance_valid(_minimap):
 		_minimap.visible = bool(PlayerConfig.get_account_setting("show_minimap", true))
 
 
+func _apply_health_bar_setting() -> void:
+	_show_health_bars = bool(PlayerConfig.get_account_setting("show_health_bars", true))
+	for widget_name in HEALTH_BAR_WIDGETS:
+		var widget := _find(widget_name)
+		if widget == null or not is_instance_valid(widget):
+			continue
+		for node_name in HEALTH_BAR_NODES:
+			# owned=false reaches the bars a widget builds in its own _ready --
+			# they belong to no packed scene, so an owned-only walk misses them.
+			for bar in widget.find_children(node_name, "", true, false):
+				if bar is CanvasItem:
+					(bar as CanvasItem).visible = _show_health_bars
+
+
+func _apply_fps_counter_setting() -> void:
+	var enabled: bool = bool(PlayerConfig.get_account_setting("show_fps_counter", false))
+	var label := _ensure_fps_counter()
+	if label == null:
+		return
+	label.visible = enabled
+	if not enabled:
+		if _fps_timer != null and is_instance_valid(_fps_timer):
+			_fps_timer.stop()
+		return
+	_refresh_fps_readout()
+	var timer := _ensure_fps_timer()
+	if timer != null and timer.is_stopped():
+		timer.start()
+
+
+## A small readout in the bottom-right corner. It lives in the HUD's own
+## CanvasLayer (10), so it renders under every menu (layer 20) and never joins
+## the MenuManager z-stack. Font rung and palette come from UIStyles: a size or
+## colour literal here would be a second source (test_ui_type_scale /
+## test_ui_buttons gate exactly that).
+func _ensure_fps_counter() -> Label:
+	if _fps_counter != null and is_instance_valid(_fps_counter):
+		return _fps_counter
+	var label := Label.new()
+	label.name = FPS_COUNTER_NAME
+	label.visible = false
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.anchor_left = 1.0
+	label.anchor_top = 1.0
+	label.anchor_right = 1.0
+	label.anchor_bottom = 1.0
+	label.offset_left = -160.0
+	label.offset_top = -34.0
+	label.offset_right = -8.0
+	label.offset_bottom = -6.0
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	# The palette's label shadow: this readout draws over the 3D world.
+	label.add_theme_color_override("font_outline_color", UIStyles.COLORS.shadow)
+	label.add_theme_constant_override("outline_size", 4)
+	UIStyles.apply_accessibility(label, "Frames per second", "Render rate readout", Control.FOCUS_NONE)
+	add_child(label)
+	_fps_counter = label
+	return label
+
+
+func _ensure_fps_timer() -> Timer:
+	if _fps_timer != null and is_instance_valid(_fps_timer):
+		return _fps_timer
+	var timer := Timer.new()
+	timer.name = "FpsCounterTimer"
+	timer.wait_time = FPS_REFRESH_SEC
+	timer.one_shot = false
+	timer.timeout.connect(_refresh_fps_readout)
+	add_child(timer)
+	_fps_timer = timer
+	return timer
+
+
+## The engine's own frame-rate monitor, not a hand-rolled delta average.
+## Headless-safe: the monitor exists without a rendering driver and reports 0,
+## which is a number, not an error.
+func _refresh_fps_readout() -> void:
+	if _fps_counter == null or not is_instance_valid(_fps_counter):
+		return
+	_fps_counter.text = "%d FPS" % int(Performance.get_monitor(Performance.TIME_FPS))
+
+
 func _on_account_setting_changed(_category: int, key: String, _value: Variant) -> void:
-	if key == "show_minimap":
+	if key == "show_minimap" or key == "show_health_bars" or key == "show_fps_counter":
 		_apply_display_settings()
 
 

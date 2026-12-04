@@ -92,6 +92,19 @@ const OLD_LITERAL := {
 	},
 }
 
+## The four Graphics-tab rows the shape did not carry until 2026-12-04. The
+## panel authored them (resolution / window mode / bloom / anti-aliasing) and
+## `set_account_setting` accepted them, but `AccountSettingsData.KEYS` rejected
+## the key and no validator could see it. Kept SEPARATE from OLD_LITERAL so the
+## historical receipt above stays verbatim -- the move of the original 53 rows
+## is still proved row for row.
+const ADDED_ROWS := {
+	"resolution": 0,
+	"window_mode": 0,
+	"bloom_effects": true,
+	"antialiasing": 1,
+}
+
 var _pass: int = 0
 var _fail: int = 0
 
@@ -111,6 +124,10 @@ func _check(cond: bool, label: String) -> void:
 
 func _run() -> void:
 	await process_frame
+	# The full expected set: the historical literal plus the four rows the shape
+	# gained. Every count and every comparison in this test runs against it.
+	var expected: Dictionary = OLD_LITERAL.duplicate(true)
+	expected.merge(ADDED_ROWS, true)
 
 	# --- 1. the record loads, validates and installs ----------------------
 	var record = load(RECORD_PATH)
@@ -121,19 +138,19 @@ func _run() -> void:
 	_check(record.is_valid(), "record passes the shape gate (%s)" % record.validation_error())
 	_check(record.id == AccountSettingsData.DATA_ID, "record id is %s" % AccountSettingsData.DATA_ID)
 	_check(AccountSettingsData.install(record), "the record installs into the static cache")
-	_check(record.row_count() == OLD_LITERAL.size(), "the record authors %d rows" % record.row_count())
-	_check(AccountSettingsData.KEYS.size() == OLD_LITERAL.size(),
+	_check(record.row_count() == expected.size(), "the record authors %d rows" % record.row_count())
+	_check(AccountSettingsData.KEYS.size() == expected.size(),
 		"the shape declares %d keys" % AccountSettingsData.KEYS.size())
 
 	# --- 2. ROW FOR ROW against the literal it replaced -------------------
 	var missing: Array = []
 	var changed: Array = []
 	var retyped: Array = []
-	for key in OLD_LITERAL.keys():
+	for key in expected.keys():
 		if not record.defaults.has(key):
 			missing.append(key)
 			continue
-		var want = OLD_LITERAL[key]
+		var want = expected[key]
 		var got = record.defaults[key]
 		if typeof(want) != typeof(got):
 			retyped.append("%s: %s -> %s" % [key, type_string(typeof(want)), type_string(typeof(got))])
@@ -145,7 +162,7 @@ func _run() -> void:
 	_check(changed.is_empty(), "no row changed VALUE in the move (%s)" % str(changed))
 	var extra: Array = []
 	for key in record.defaults.keys():
-		if not OLD_LITERAL.has(key):
+		if not expected.has(key):
 			extra.append(key)
 	_check(extra.is_empty(), "the record adds no row the literal did not have (%s)" % str(extra))
 
@@ -223,7 +240,7 @@ func _run() -> void:
 	_check(pc.get_account_setting("auto_loot") == false, "a fresh account's auto_loot comes from the record")
 	_check(pc.get_account_setting("camera_fov") == 90, "a fresh account's camera_fov comes from the record")
 	_check(pc.get_account_setting("language") == "en", "a fresh account's language comes from the record")
-	_check(pc._account_settings.size() == OLD_LITERAL.size(),
+	_check(pc._account_settings.size() == expected.size(),
 		"the seeded account carries %d rows" % pc._account_settings.size())
 
 	# The literal is GONE from the service, not merely shadowed by the record.
