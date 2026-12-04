@@ -144,23 +144,19 @@ func _setup_accessibility() -> void:
 		hub.connect("accessibility_reduce_motion_changed", _on_reduce_motion_changed)
 		hub.connect("accessibility_high_contrast_changed", _on_high_contrast_changed)
 
+## The three broadcast handlers all route through ONE law, in MenuManager:
+## the trio is resolved there (through UIStyles, the only reader of the
+## account settings) and every widget here takes all three. Calling
+## update_accessibility_settings() with no arguments was a runtime arity
+## error, so the HUD's own widgets took no setting at all.
 func _on_text_scale_changed(scale: float) -> void:
-	# Propagate text scale changes to all child widgets
-	for child in get_children():
-		if child.has_method("update_accessibility_settings"):
-			child.update_accessibility_settings()
+	MenuManager.broadcast_accessibility(self, scale)
 
-func _on_reduce_motion_changed(enabled: bool) -> void:
-	# Propagate reduce motion changes to all child widgets
-	for child in get_children():
-		if child.has_method("update_accessibility_settings"):
-			child.update_accessibility_settings()
+func _on_reduce_motion_changed(_enabled: bool) -> void:
+	MenuManager.broadcast_accessibility(self)
 
-func _on_high_contrast_changed(enabled: bool) -> void:
-	# Propagate high contrast changes to all child widgets
-	for child in get_children():
-		if child.has_method("update_accessibility_settings"):
-			child.update_accessibility_settings()
+func _on_high_contrast_changed(_enabled: bool) -> void:
+	MenuManager.broadcast_accessibility(self)
 
 
 ## Installs the HordeBar widget (horde/wave encounter display). Lives

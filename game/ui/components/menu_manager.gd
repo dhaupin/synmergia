@@ -94,16 +94,36 @@ func _setup_accessibility() -> void:
 	for child in get_children():
 		if child is Control:
 			pass
-func _on_text_scale_changed(scale: float) -> void:
-	# Propagate text scale changes to all child widgets. The widgets
-	# take (high_contrast, text_scale, reduce_motion); read the other
-	# two live from PlayerConfig so one broadcast refreshes everything.
-	var pc = get_node_or_null("/root/PlayerConfig")
-	var hc: bool = pc.get_account_setting("high_contrast", false) if pc else false
-	var rm: bool = pc.get_account_setting("reduce_motion", false) if pc else false
-	for child in get_children():
+## THE ACCESSIBILITY BROADCAST LAW -- one resolution, one loop, both roots.
+##
+## The three signals arrive at the HUD and at this manager, and every widget
+## that takes them (minimap, chat, action bar, ~20 panels, UIPanel) declares
+## update_accessibility_settings(high_contrast, text_scale, reduce_motion).
+## Three of the five call sites used to pass NOTHING, which is a runtime
+## "too few arguments" error -- so text scale, high contrast and reduce motion
+## reached none of those widgets and the settings toggles were dead writes.
+##
+## The trio is resolved HERE, once, through UIStyles (the only reader of the
+## account settings), and both roots loop through this one function.
+##
+## text_scale < 0 means "use the saved one": the reduce-motion and
+## high-contrast signals do not carry a scale.
+## Returns how many children took the call -- what the gate counts.
+static func broadcast_accessibility(root: Node, text_scale: float = -1.0) -> int:
+	if root == null:
+		return 0
+	var hc: bool = UIStyles.is_high_contrast_enabled()
+	var scale: float = UIStyles.get_text_scale() if text_scale < 0.0 else text_scale
+	var rm: bool = UIStyles.is_reduce_motion_enabled()
+	var told: int = 0
+	for child in root.get_children():
 		if child.has_method("update_accessibility_settings"):
 			child.update_accessibility_settings(hc, scale, rm)
+			told += 1
+	return told
+
+func _on_text_scale_changed(scale: float) -> void:
+	broadcast_accessibility(self, scale)
 
 ## Re-broadcast the SAVED text scale once at HUD install (the settings
 ## panel only emits when a slider moves; a saved 1.2x otherwise never
@@ -113,17 +133,11 @@ func _apply_saved_text_scale() -> void:
 	var scale: float = pc.get_account_setting("ui_text_scale", 1.0) if pc else 1.0
 	_on_text_scale_changed(scale)
 
-func _on_reduce_motion_changed(enabled: bool) -> void:
-	# Propagate reduce motion changes to all child widgets
-	for child in get_children():
-		if child.has_method("update_accessibility_settings"):
-			child.update_accessibility_settings()
+func _on_reduce_motion_changed(_enabled: bool) -> void:
+	broadcast_accessibility(self)
 
-func _on_high_contrast_changed(enabled: bool) -> void:
-	# Propagate high contrast changes to all child widgets
-	for child in get_children():
-		if child.has_method("update_accessibility_settings"):
-			child.update_accessibility_settings()
+func _on_high_contrast_changed(_enabled: bool) -> void:
+	broadcast_accessibility(self)
 
 func _setup_hud() -> void:
 	# Action bar (bottom center) - skills/actions
