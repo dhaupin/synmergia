@@ -2945,6 +2945,12 @@ static func river_corridor_defs(world_seed: PackedByteArray) -> Array:
 			"bed": bed,
 			"surface": surf,
 			"half_width": RIVER_HALF_WIDTH_ANG,
+			# THE PER-SEGMENT FALLS, straight off the spec the seam mask
+			# reads. A renderer that draws a waterfall takes THESE numbers
+			# (via the volume's corridor_drops) and never re-derives a drop
+			# from heights -- a second derivation would put the drawn fall
+			# at a different node than the seam and the swim law.
+			"drops": spec.drops,
 		})
 		idx += 1
 	return out

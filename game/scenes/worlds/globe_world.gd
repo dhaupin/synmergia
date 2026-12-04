@@ -2490,6 +2490,15 @@ func _build_rivers() -> void:
 		return
 	var Gen = load("res://scenes/worlds/terrain_gen.gd")
 	var VolScript = load("res://core/schemas/ocean_volume.gd")
+	# THE RIVER LOOK (#187, #188) is AUTHORED: the delta's flare, its foam band
+	# and the falls' paint all come from one record. No record, no fan and no
+	# falls -- a data mistake costs paint, never law, and the warning names it
+	# instead of drawing a second catalog's worth of numbers.
+	var feats = null
+	if DataService != null and DataService.has_method("get_water_features"):
+		feats = DataService.get_water_features()
+	if feats == null and GameLog != null:
+		GameLog.warn("rivers: no water-features record; deltas draw flat and waterfalls are off")
 	for rd in Gen.river_corridor_defs(Gen.world_seed_bytes()):
 		var v = VolScript.new()
 		v.id = str(rd["id"])
@@ -2501,6 +2510,9 @@ func _build_rivers() -> void:
 		v.corridor_bed = rd["bed"]
 		v.corridor_surface = rd["surface"]
 		v.corridor_half_width = float(rd["half_width"])
+		# The per-segment falls come straight off the river law (RiverSpec.drops);
+		# the renderer never re-derives a drop from heights.
+		v.corridor_drops = rd.get("drops", PackedFloat32Array())
 		# Flow follows the fall: the current runs DOWN the corridor.
 		var p: PackedVector3Array = rd["path"]
 		var downstream: Vector3 = p[p.size() - 1] - p[0]
@@ -2510,7 +2522,12 @@ func _build_rivers() -> void:
 		OceanService.add_volume(v)
 		# The RENDER twin: one call, reading the same record the swim law
 		# samples, so the drawn river can never disagree with the swimmable one.
-		WaterKit.new().build_corridor(world_root, v, {
+		var flare: float = float(feats.mouth_flare) if feats != null else 1.0
+		var flare_from: float = float(feats.mouth_flare_from_t) if feats != null else 0.8
+		# THE FALLS: the same threshold the seam mask uses, so the drawn fall and
+		# the painted seam land on the same node.
+		var falls: PackedInt32Array = WaterKit.fall_segments(v.corridor_drops, Gen.WATERFALL_MIN_DROP)
+		var style: Dictionary = {
 			"name": "WaterCorridor_%s" % v.id,
 			"albedo": Color(0.20, 0.46, 0.62),
 			"alpha": 0.86,
@@ -2518,9 +2535,24 @@ func _build_rivers() -> void:
 			"metallic": 0.15,
 			"emission": Color(0.02, 0.09, 0.14),
 			"shader": true,
-			"mouth_flare": 2.6,
+			"mouth_flare": flare,
+			"mouth_flare_from_t": flare_from,
+			"drop_segments": falls,
 			"flow_speed": 1.6,
-		})
+		}
+		if feats != null:
+			style["foam_width_k"] = feats.foam_width_k
+			style["foam_color"] = feats.foam_color
+			style["foam_alpha"] = feats.foam_alpha
+		WaterKit.new().build_corridor(world_root, v, style)
+		if feats != null and not falls.is_empty():
+			# The ribbon is split over these segments (drop_segments above) and the
+			# falling face is drawn here: one mesh, two surfaces, one node.
+			WaterKit.new().build_falls(world_root, v, feats, Gen.WATERFALL_MIN_DROP, {
+				"name": "WaterFalls_%s" % v.id,
+				"mouth_flare": flare,
+				"mouth_flare_from_t": flare_from,
+			})
 		_rivers_built += 1
 	if _rivers_built > 0 and GameLog != null:
 		GameLog.info("rivers: %d water corridors built from the carved hydrology" % _rivers_built)

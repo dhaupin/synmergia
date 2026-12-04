@@ -261,6 +261,7 @@ func load_balance() -> void:
 	_install_vault_balance()
 	_install_kill_reward_balance()
 	_install_storm_balance()
+	_install_water_features()
 
 ## The container catalog (#181) is a data/containers record, not balance, and
 ## it is read STATICALLY by SlotService, ContainerSchema and the mounted
@@ -331,6 +332,26 @@ func _install_storm_balance() -> void:
 		GameLog.info("DataService: Installed royale storm ladder")
 	else:
 		GameLog.warn("DataService: storm ladder record missing or malformed; ROYALE refuses the wall")
+
+## The RIVER LOOK (#187, #188) is static too: WaterKit is a preload-only
+## RefCounted built by the globe, and the river renderer reads this record.
+## A missing or malformed record refuses WHOLE (no fan, no falls) instead of
+## painting a second catalog's numbers.
+func _install_water_features() -> void:
+	var record = _balance.get(WaterFeatureData.DATA_ID)
+	if record is WaterFeatureData and WaterFeatureData.install(record):
+		GameLog.info("DataService: Installed river features (flare %.2f, foam %.2f)" % [
+			record.mouth_flare, record.foam_width_k])
+	else:
+		WaterFeatureData.clear()
+		GameLog.warn("DataService: river features record missing or malformed; deltas draw flat and waterfalls are off")
+
+## The authored river look (data/balance/water_features.tres).
+func get_water_features() -> WaterFeatureData:
+	var record = _balance.get(WaterFeatureData.DATA_ID)
+	if record is WaterFeatureData and record.is_valid():
+		return record
+	return null
 
 ## The authored storm ladder (data/balance/storm_balance.tres).
 func get_storm_balance() -> StormBalanceData:

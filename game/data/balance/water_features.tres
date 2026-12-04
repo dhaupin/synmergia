@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="WaterFeatureData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/water_feature_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "water_features"
+display_name = "River features"
+mouth_flare = 2.6
+mouth_flare_from_t = 0.8
+foam_width_k = 0.9
+foam_color = Color(0.86, 0.92, 0.94, 1)
+foam_alpha = 0.55
+fall_face_color = Color(0.8, 0.9, 0.95, 1)
+fall_face_alpha = 0.8
+fall_face_depth_k = 1.15
+fall_spray_color = Color(0.9, 0.95, 0.97, 1)
+fall_spray_alpha = 0.45
+fall_spray_radius_k = 1.6
+fall_spray_depth_k = 0.25
