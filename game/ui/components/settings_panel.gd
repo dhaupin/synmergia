@@ -910,8 +910,8 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_keybind_row("key_skills", "Skills", KEY_K, "skills"))
 	content.add_child(_create_keybind_row("key_quest_log", "Quest Log", KEY_J, "quest_log"))
 	content.add_child(_create_keybind_row("key_map", "Map", KEY_M, "map"))
-	content.add_child(_create_keybind_row("key_social", "Social", KEY_O, "social"))
-	content.add_child(_create_keybind_row("key_settings", "Settings", KEY_ESCAPE, "settings"))
+	content.add_child(_create_keybind_row("key_social", "Social", KEY_F, "open_friends"))
+	content.add_child(_create_keybind_row("key_settings", "Settings", KEY_O, "open_settings"))
 
 func _populate_gameplay_settings(parent: VBoxContainer) -> void:
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()

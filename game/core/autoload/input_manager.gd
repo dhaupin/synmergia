@@ -60,23 +60,12 @@ var _virtual_joystick: TouchHud = null
 ## concept -- the old literal carried its own copy of every rebindable default,
 ## which is how the panel's KEY_W and the engine's `move_forward` could drift
 ## apart without a single test noticing.
-var _keybindings: Dictionary = {
-	"sprint": [KEY_SHIFT],
-	"crouch": [KEY_CTRL],
-	"target_self": [KEY_F1],
-	"target_nearest": [KEY_F2],
-	"target_previous": [KEY_TAB],
-	"target_next": [KEY_TAB],
-	"ability_7": [KEY_7],
-	"ability_8": [KEY_8],
-	"open_chat": [KEY_ENTER],
-	"open_party": [KEY_P],
-	"open_guild": [KEY_G],
-	"close_ui": [KEY_ESCAPE],
-	"toggle_pvp": [KEY_H],
-	"sit": [KEY_Z],
-	"emote": [KEY_SLASH],
-}
+## action -> [keycode]. Seeded from KeybindLaw (the ONE table) by
+## `_seed_keybindings`, then overwritten per row by `apply_keybind`. The old
+## literal was a SECOND copy of the same defaults, which is how the panel's
+## keycode and the engine's keycode could drift without a test noticing -- and
+## how `toggle_pvp` kept claiming H while the HUD opened the blacksmith on it.
+var _keybindings: Dictionary = {}
 
 ## Controller mappings (action -> joystick/button)
 var _controller_mappings: Dictionary = {
@@ -108,6 +97,9 @@ func _player_config() -> Node:
 func _ready() -> void:
 	_detect_platform()
 	_check_controller()
+	# Seed BEFORE the actions are created: `_setup_input_actions` walks this
+	# table to decide which actions must exist even with no event bound.
+	_seed_keybindings()
 	_setup_input_actions()
 	# Install the saved keycodes into InputMap BEFORE anything polls an action.
 	# A rebind that only lives in a dictionary is the dead write this lane
@@ -215,6 +207,17 @@ func _detect_platform() -> void:
 		_input_mode = InputMode.AUTO
 	else:
 		_input_mode = InputMode.KEYBOARD_MOUSE
+
+## Fill the dispatch table from the law. One entry per non-panel binding; the
+## panel rows are filled by `apply_keybind` (they read PlayerConfig). Zero
+## keycode literals live in this file: if a key is not in KeybindLaw, this
+## manager does not know it.
+func _seed_keybindings() -> void:
+	_keybindings.clear()
+	for action in KeybindLaw.other_actions():
+		var key: int = KeybindLaw.other_key(String(action))
+		_keybindings[String(action)] = [] if key <= 0 else [key]
+
 
 func _setup_input_actions() -> void:
 	# Every dispatched action must EXIST even when it owns no event yet: polling

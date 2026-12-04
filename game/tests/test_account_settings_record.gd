@@ -147,8 +147,8 @@ const ADDED_ROWS := {
 	"key_skills": 75,
 	"key_quest_log": 74,
 	"key_map": 77,
-	"key_social": 79,
-	"key_settings": 4194305,
+	"key_social": 70,
+	"key_settings": 79,
 }
 
 ## Rows whose TYPE moved after the move, with the reason and the authored value.
