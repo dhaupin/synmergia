@@ -108,6 +108,11 @@ func _ready() -> void:
 
 	layer = LAYER_HUD
 	_setup_accessibility()
+	_apply_display_settings()
+	var pc := get_node_or_null("/root/PlayerConfig")
+	if pc != null and pc.has_signal("setting_changed") \
+			and not pc.setting_changed.is_connected(_on_account_setting_changed):
+		pc.setting_changed.connect(_on_account_setting_changed)
 	_wire_widgets()
 	_bind_to_world()
 	_install_horde_bar()
@@ -116,6 +121,19 @@ func _ready() -> void:
 	_install_integrator()
 	_install_combat_feedback_bridge()
 	_setup_main_menu_bar()
+
+## The "Show Minimap" toggle had no reader: the disk was always built and
+## always visible. One law, applied at ready and again on every settings
+## change so the switch takes effect without a reload.
+func _apply_display_settings() -> void:
+	if _minimap != null and is_instance_valid(_minimap):
+		_minimap.visible = bool(PlayerConfig.get_account_setting("show_minimap", true))
+
+
+func _on_account_setting_changed(_category: int, key: String, _value: Variant) -> void:
+	if key == "show_minimap":
+		_apply_display_settings()
+
 
 func _setup_accessibility() -> void:
 	# CanvasLayer doesn't have accessibility properties; skip

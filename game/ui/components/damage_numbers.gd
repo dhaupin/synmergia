@@ -33,6 +33,30 @@ func _ready() -> void:
 	if _font_size <= 0:
 		_font_size = UIStyles.font_rung("title")
 	_init_pool()
+	_apply_account_settings()
+	var pc := get_node_or_null("/root/PlayerConfig")
+	if pc != null and pc.has_signal("setting_changed") \
+			and not pc.setting_changed.is_connected(_on_account_setting_changed):
+		pc.setting_changed.connect(_on_account_setting_changed)
+
+
+## The player's display toggle. `_show_damage` / `_show_healing` / `_show_miss`
+## were authored flags with no reader of the account setting, so the "Show
+## Damage Numbers" switch was a dead write: turning it off hid nothing. The
+## flags stay the gate the public API reads; this is their one writer.
+func _apply_account_settings() -> void:
+	var pc := get_node_or_null("/root/PlayerConfig")
+	if pc == null or not pc.has_method("get_account_setting"):
+		return
+	var show_numbers: bool = bool(pc.get_account_setting("show_damage_numbers", true))
+	_show_damage = show_numbers
+	_show_healing = show_numbers
+	_show_miss = show_numbers
+
+
+func _on_account_setting_changed(_category: int, key: String, _value: Variant) -> void:
+	if key == "show_damage_numbers":
+		_apply_account_settings()
 
 func _init_pool() -> void:
 	for i in range(POOL_SIZE):
