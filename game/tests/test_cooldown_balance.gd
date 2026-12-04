@@ -3,7 +3,7 @@
 ##
 ## `cooldown_service.gd` owned nine rows as a `const COOLDOWNS` Dictionary plus a
 ## `const DEFAULT_COOLDOWN` fallback. Those are numbers a designer retunes, so
-## they live in `data/balance/cooldowns.tres` and this test proves the service
+## they live in `data/balance/cooldown_balance.tres` and this test proves the service
 ## reads THEM, not a copy.
 ##
 ## Receipts:
@@ -27,7 +27,7 @@ extends SceneTree
 
 const Catalog = preload("res://core/schemas/cooldown_balance_data.gd")
 const SERVICE_PATH := "res://core/services/cooldown_service.gd"
-const RECORD_PATH := "res://data/balance/cooldowns.tres"
+const RECORD_PATH := "res://data/balance/cooldown_balance.tres"
 
 ## The nine rows as `const COOLDOWNS` carried them before the extraction, plus
 ## the retired `DEFAULT_COOLDOWN`. A difference here is a retune, and this change

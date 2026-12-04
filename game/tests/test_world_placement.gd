@@ -333,10 +333,12 @@ func _run() -> void:
 	_assert(portals_resolve, "every portal's ref_id resolves to a gateway with a destination")
 	var plots_ok := true
 	for srow in content.structures_for("plot"):
-		if str(srow["ref_id"]).strip_edges() == "" or float(srow["radius_m"]) <= 0.0:
+		# A plot's identity IS its node: housing plots are runtime state, so there
+		# is no plot record to point at (only the tier catalog in data/houses/).
+		if str(srow["node"]).strip_edges() == "" or float(srow["radius_m"]) <= 0.0:
 			plots_ok = false
-			print("    plot '%s' has no id or no yard" % str(srow["node"]))
-	_assert(plots_ok, "every plot names its id and a positive yard radius")
+			print("    plot '%s' has no node or no yard" % str(srow["node"]))
+	_assert(plots_ok, "every plot names its node and a positive yard radius")
 	_assert(absf(float(content.structures_for("plot")[0]["radius_m"]) - 10.0) <= 0.001,
 		"the plot's yard is the authored 10 m")
 	var struct_copy: Array = content.structure_plan()

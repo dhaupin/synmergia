@@ -371,7 +371,7 @@ func _install_sigil_sink_catalog() -> void:
 	else:
 		GameLog.warn("DataService: sink catalog record missing or malformed; SINKS refuse the purchase")
 
-## The cooldown ladder (data/balance/cooldowns.tres): how long each player action
+## The cooldown ladder (data/balance/cooldown_balance.tres): how long each player action
 ## makes a rider wait. One install point; with no record the service refuses to
 ## start a cooldown rather than inventing a duration in code.
 func _install_cooldown_balance() -> void:
@@ -388,7 +388,7 @@ func get_cooldown_balance() -> CooldownBalanceData:
 		return record
 	return null
 
-## The lock policy (data/balance/player_locks.tres): per lock reason, what it
+## The lock policy (data/balance/player_lock_config.tres): per lock reason, what it
 ## blocks, whether it survives death or a teleport, and its priority. One install
 ## point; a reason with no row is refused by name when a lock is requested.
 func _install_player_lock_config() -> void:

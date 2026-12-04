@@ -4,7 +4,7 @@
 ## `player_lock_service.gd` owned the policy as a `const LOCK_CONFIG` Dictionary:
 ## per reason, what it blocks, whether it survives death or a teleport, and its
 ## priority. Those are design decisions, so they live in
-## `data/balance/player_locks.tres` and the service keeps the behaviour.
+## `data/balance/player_lock_config.tres` and the service keeps the behaviour.
 ##
 ## Receipts:
 ##   1. the move: every authored row is the code's row (`FORMER_ROWS` below, the
@@ -28,7 +28,7 @@ extends SceneTree
 
 const Catalog = preload("res://core/schemas/player_lock_config_data.gd")
 const SERVICE_PATH := "res://core/services/player_lock_service.gd"
-const RECORD_PATH := "res://data/balance/player_locks.tres"
+const RECORD_PATH := "res://data/balance/player_lock_config.tres"
 
 const PROBE := "lockprobe_player"
 

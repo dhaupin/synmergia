@@ -26,7 +26,7 @@ const _kv_prefix := "player_lock:"
 
 ## The lock POLICY is authored (#192-style record extraction): the seven rows
 ## that used to sit here as a code table live in
-## `data/balance/player_locks.tres` and are read through `PlayerLockConfigData`.
+## `data/balance/player_lock_config.tres` and are read through `PlayerLockConfigData`.
 ## The reason vocabulary stays here -- `LockReason` is the bitmask owner -- and
 ## this service keeps every behaviour: acquiring, releasing, folding the flags,
 ## the signals and the persistence.

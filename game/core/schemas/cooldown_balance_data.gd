@@ -3,7 +3,7 @@
 ## `cooldown_service.gd` owned nine rows as a `const COOLDOWNS` Dictionary plus a
 ## `const DEFAULT_COOLDOWN` fallback: how long a trade, a party invite, a whisper
 ## or a duel makes a rider wait. Those are numbers a designer retunes without
-## changing behaviour, so the rows live in `data/balance/cooldowns.tres` and the
+## changing behaviour, so the rows live in `data/balance/cooldown_balance.tres` and the
 ## service keeps the BEHAVIOUR: the cache key, the started/ended/tick signals,
 ## the notification, the iteration book.
 ##
@@ -22,7 +22,7 @@ extends Resource
 class_name CooldownBalanceData
 
 const DATA_ID: String = "cooldown_balance"
-const RECORD_PATH: String = "res://data/balance/cooldowns.tres"
+const RECORD_PATH: String = "res://data/balance/cooldown_balance.tres"
 
 @export var id: String = DATA_ID
 
@@ -31,7 +31,7 @@ const RECORD_PATH: String = "res://data/balance/cooldowns.tres"
 @export var default_seconds: float = 30.0
 
 ## One row per action type: {"action": String, "seconds": float}.
-## Authored in data/balance/cooldowns.tres.
+## Authored in data/balance/cooldown_balance.tres.
 @export var cooldowns: Array = []
 
 static var _current: CooldownBalanceData = null

@@ -153,8 +153,7 @@ structures = [{
 "label": "",
 "node": "plot_haven_1",
 "radius_m": 10.0,
-"reach_rad": 0.00045,
-"ref_id": "plot_haven_1"
+"reach_rad": 0.00045
 }]
 
 # SLICE 2 adds the two rosters that were still constants in the scene:

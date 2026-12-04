@@ -4,7 +4,7 @@
 ## Dictionary: per lock reason, which of movement / skills / combat / items are
 ## blocked, whether the lock survives death or a teleport, and its priority when
 ## several locks overlap. Those are design decisions a designer retunes, so the
-## rows live in `data/balance/player_locks.tres` and the service keeps the
+## rows live in `data/balance/player_lock_config.tres` and the service keeps the
 ## BEHAVIOUR: acquiring, releasing, flag folding, the signals, persistence.
 ##
 ## The REASON vocabulary stays in the service (`enum LockReason`, a bitmask).
@@ -24,7 +24,7 @@ extends Resource
 class_name PlayerLockConfigData
 
 const DATA_ID: String = "player_lock_config"
-const RECORD_PATH: String = "res://data/balance/player_locks.tres"
+const RECORD_PATH: String = "res://data/balance/player_lock_config.tres"
 
 ## The highest reason bit the bitmask vocabulary can hold (LockReason.CUSTOM).
 const MAX_REASON_BIT: int = 128
@@ -43,7 +43,7 @@ const POLICY_KEYS: Array = [
 @export var id: String = DATA_ID
 
 ## One row per lock reason: {"reason": int, ...POLICY_KEYS..., "priority": int}.
-## Authored in data/balance/player_locks.tres.
+## Authored in data/balance/player_lock_config.tres.
 @export var locks: Array = []
 
 static var _current: PlayerLockConfigData = null

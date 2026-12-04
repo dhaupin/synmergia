@@ -344,8 +344,12 @@ func _structures_refusal() -> String:
 			return "world_content '%s': structure %d ('%s') authors radius_m but is a %s (only a plot has a yard)" % [id, i, node, kind]
 		if kind == "gate" and str(row.get("target_world", "")).strip_edges() == "":
 			return "world_content '%s': structure %d ('%s') is a gate and names no target_world" % [id, i, node]
-		if kind != "gate" and str(row.get("ref_id", "")).strip_edges() == "":
-			return "world_content '%s': structure %d ('%s') is a %s and names no ref_id" % [id, i, node, kind]
+		# ref_id is the record a PORTAL leads to. A gate carries target_world and a
+		# plot carries its own node name plus a yard, so neither has an id to
+		# point at: requiring one on a plot made it echo `node` and turned a node
+		# name into a dangling record reference.
+		if kind == "portal" and str(row.get("ref_id", "")).strip_edges() == "":
+			return "world_content '%s': structure %d ('%s') is a portal and names no gateway ref_id" % [id, i, node]
 		if seen.has(node):
 			return "world_content '%s': structure %d ('%s') duplicates structure %d (same node)" % [id, i, node, int(seen[node])]
 		seen[node] = i

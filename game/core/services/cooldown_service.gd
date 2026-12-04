@@ -7,7 +7,7 @@ const CacheWrapper = preload("res://adapters/cache/cache_wrapper.gd")
 
 ## The cooldown LADDER is authored: the nine rows that used to sit here as
 ## `COOLDOWNS` and the `DEFAULT_COOLDOWN` fallback live in
-## `data/balance/cooldowns.tres` and are read through `CooldownBalanceData`.
+## `data/balance/cooldown_balance.tres` and are read through `CooldownBalanceData`.
 ## This service keeps the behaviour -- the cache key, the started/ended/tick
 ## signals, the notification and the in-memory book.
 ##
