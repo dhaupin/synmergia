@@ -81,7 +81,6 @@ jobs:
         run: |
           set -euo pipefail
 
-          CHECK_NAME='Godot Tests (a CI run exists for this head)'
           # Every gate: the workflow that must have run, and the paths that
           # make it owed. A token-opened PR starts NO workflow at all, so a
           # missing run is the normal case here rather than an exception.
@@ -146,14 +145,33 @@ jobs:
                 echo "::warning::PR #$pr touches a path gated by $wf but has no run on $head (issue #198)."
               fi
 
-              gh api "repos/$REPO/check-runs" --method POST \
-                -f name="$wf (a CI run exists for this head)" \
-                -f head_sha="$head" \
-                -f status=completed \
-                -f conclusion="$conclusion" \
-                -f "output[title]=$title" \
-                -f "output[summary]=$summary" \
-                >/dev/null
+              # ONE check run per head per gate. POSTing on every poll created
+              # a new identical row every 30 minutes, so a PR left open a day
+              # collected ~48 of them and the checks list became unreadable.
+              # The header above promises this workflow CLEARS its check once a
+              # real run exists, and clearing is an update: PATCH the run this
+              # workflow already posted, and only POST when there is none.
+              check_name="$wf (a CI run exists for this head)"
+              existing=$(gh api "repos/$REPO/commits/$head/check-runs?per_page=100" \
+                --jq "[.check_runs[] | select(.name == \"$check_name\")] | last | .id // empty" \
+                2>/dev/null || true)
+              if [ -n "${existing:-}" ]; then
+                gh api "repos/$REPO/check-runs/$existing" --method PATCH \
+                  -f status=completed \
+                  -f conclusion="$conclusion" \
+                  -f "output[title]=$title" \
+                  -f "output[summary]=$summary" \
+                  >/dev/null || echo "::warning::could not update check run $existing"
+              else
+                gh api "repos/$REPO/check-runs" --method POST \
+                  -f name="$check_name" \
+                  -f head_sha="$head" \
+                  -f status=completed \
+                  -f conclusion="$conclusion" \
+                  -f "output[title]=$title" \
+                  -f "output[summary]=$summary" \
+                  >/dev/null || echo "::warning::could not post check run for $head"
+              fi
             done
           done
 
