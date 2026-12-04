@@ -331,8 +331,9 @@ func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 				_build_instance(inst, node, true)
 	else:
 		# A far chunk paints as BATCHES: trees as two MultiMeshes (trunk +
-		# canopy), details as one proxy MultiMesh per big kind. Rough ground
-		# stones and deep beds stay whole nodes (few, and they are landmarks).
+		# canopy), details as one proxy MultiMesh per big kind, rocks as one
+		# MultiMesh per chunk. Deep beds stay whole nodes (few, and they are
+		# landmarks under the Sundered Sea's water line).
 		var far_trees: Array = []
 		var far_details: Array = []
 		for inst in data.get("instances", []):
@@ -352,10 +353,20 @@ func _build_chunk(key: int, viewer_dir: Vector3) -> void:
 			_build_far_tree_batch(far_trees, node)
 		if not far_details.is_empty():
 			_build_far_detail_batch(far_details, node)
-	if not data.get("tufts", []).is_empty():
-		_build_tuft_batch(data["tufts"], node)
-	if not data.get("stones", []).is_empty():
-		_build_stone_batch(data["stones"], node)
+	# GROUND COVER IS NEAR-FIELD, like the grass carpet. A pebble is 0.10-0.34 m
+	# (stone scale) and a tuft ~0.25 m, so past NEAR_RADIUS_M both cover 1-2 px
+	# of low-contrast grey and green. They used to be submitted for every far
+	# chunk anyway: measured (probe_prop_far_batch) pebbles were 86% of the far
+	# ring's instances and tufts 7.8%, 1.4 of its 3.6 draws per chunk, for
+	# sub-pixel coverage -- the ring's whole cost was things nobody can resolve.
+	# The far ring now paints only what READS at that distance, the same cut
+	# `_build_far_detail_batch` already makes for flowers and mushrooms. The
+	# gate is the near/far split computed above, never a second radius.
+	if near:
+		if not data.get("tufts", []).is_empty():
+			_build_tuft_batch(data["tufts"], node)
+		if not data.get("stones", []).is_empty():
+			_build_stone_batch(data["stones"], node)
 	if not rocks.is_empty():
 		_build_rock_batch(rocks, node)
 	_built[key] = node
