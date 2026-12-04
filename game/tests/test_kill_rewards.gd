@@ -6,6 +6,7 @@ extends SceneTree
 
 const KillRewards = preload("res://core/services/kill_rewards.gd")
 const EnemyDataScript = preload("res://core/schemas/enemy_data.gd")
+const KillRewardBalanceData = preload("res://core/schemas/kill_reward_balance_data.gd")
 
 var _passed := 0
 var _failed := 0
@@ -152,7 +153,7 @@ func _test_level_scale_parity() -> void:
 
 func _test_level_scale_grey_kill() -> void:
 	var scale := KillRewards._level_scale({"level": 1}, {"level": 20})
-	_assert(absf(scale - KillRewards.MIN_REWARD_SCALE) < 0.001,
+	_assert(absf(scale - float(KillRewardBalanceData.current().min_reward_scale)) < 0.001,
 		"grey kill (19 levels up) scales rewards to the floor")
 
 

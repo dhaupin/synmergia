@@ -24,6 +24,7 @@ const AgentSlotBalanceData = preload("res://core/schemas/agent_slot_balance_data
 const VendorBalanceData = preload("res://core/schemas/vendor_balance_data.gd")
 const RepairBalanceData = preload("res://core/schemas/repair_balance_data.gd")
 const VaultBalanceData = preload("res://core/schemas/vault_balance_data.gd")
+const KillRewardBalanceData = preload("res://core/schemas/kill_reward_balance_data.gd")
 const CharacterClass = preload("res://core/schemas/character_class.gd")
 const Species = preload("res://core/schemas/species.gd")
 const Faction = preload("res://core/schemas/faction.gd")
@@ -255,6 +256,7 @@ func load_balance() -> void:
 	_install_vendor_balance()
 	_install_repair_balance()
 	_install_vault_balance()
+	_install_kill_reward_balance()
 
 ## Scope bands are read STATICALLY by combat (`ScopeBand` is autoload-free on
 ## purpose so script-mode probes resolve it), so the loader pushes the record
@@ -290,6 +292,23 @@ func _install_repair_balance() -> void:
 		GameLog.info("DataService: Installed repair pricing ladder")
 	else:
 		GameLog.warn("DataService: repair balance record missing or malformed; the blacksmith refuses to price")
+
+## The kill reward curve (#180) is static as well: kill_rewards.gd is a
+## preload-only RefCounted that reads it from anywhere.
+func _install_kill_reward_balance() -> void:
+	var record = _balance.get(KillRewardBalanceData.DATA_ID)
+	if record is KillRewardBalanceData and KillRewardBalanceData.install(record):
+		GameLog.info("DataService: Installed kill reward curve")
+	else:
+		GameLog.warn("DataService: kill reward record missing or malformed; kill rewards refuse")
+
+## The authored kill reward curve (data/balance/kill_reward_balance.tres).
+func get_kill_reward_balance() -> KillRewardBalanceData:
+	var record = _balance.get(KillRewardBalanceData.DATA_ID)
+	if record is KillRewardBalanceData and record.is_valid():
+		return record
+	GameLog.warn("DataService: Kill reward record not found or invalid")
+	return null
 
 ## Vault sizes, caps and expansion prices are static too (#183): the service
 ## reads them from anywhere, so the loader pushes the record into one cache.
