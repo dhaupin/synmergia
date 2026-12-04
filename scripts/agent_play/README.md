@@ -44,10 +44,18 @@ command is the only slow one. `play quit` stops it.
 | `wait in_world` / `scene:Login` / `label:"Create New"` / `gone:"Play"` / `moving` / `still` | poll the observation until the predicate holds |
 | `move forward\|back\|left\|right` then `halt` | hold a movement input, release it |
 | `events [--since N]` | live-region announcements (what a screen reader speaks unprompted) |
-| `shot [--out f.png]` | screenshot, for eyes and for `eyestruct` |
+| `shot [--out f.png] [--label t]` | the door's own frame (`window.SynmergiaAgent.see`), written from the family descriptor |
+| `shot --cdp-port 9333` | a blind door falls back to gamestruct's eyestruct adapter over this browser's DevTools port |
 | `status` / `quit` | session info / stop |
 
 Add `--json` to any command for the raw object.
+
+`shot` prints the `see` descriptor (`mode`, `provider`, `path`, `bytes`, `width`,
+`height`), not just a path: the door captures through the engine
+(`provider: "engine"`), and the fallback through gamestruct's adapter
+(`provider: "eyestruct"`). Both are one artifact shape, so a frame a script
+took and a frame the door took are readable by the same code. `--cdp-port`
+must be on the first command of a session, because it is a launch flag.
 
 ### Targets
 

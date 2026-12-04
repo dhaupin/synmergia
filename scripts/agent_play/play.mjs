@@ -70,7 +70,7 @@ async function livePort() {
 
 async function startSession() {
 	const args = [SESSION];
-	for (const name of ['target', 'url', 'port', 'idle-minutes']) {
+	for (const name of ['target', 'url', 'port', 'idle-minutes', 'cdp-port']) {
 		if (flag(name, null) !== null) args.push('--' + name, flag(name));
 	}
 	if (has('headed')) args.push('--headed');

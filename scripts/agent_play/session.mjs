@@ -212,7 +212,7 @@ async function command(cmd) {
 		const s = page ? await observe().catch(() => null) : null;
 		return {
 			ok: true, ready: !!page, target: TARGET, url: page ? page.url() : null,
-			pid: process.pid, port: PORT, uptime_s: Math.round((Date.now() - bootedAt) / 1000),
+			pid: process.pid, port: PORT, cdp_port: CDP_PORT || null, uptime_s: Math.round((Date.now() - bootedAt) / 1000),
 			scene: s ? s.scene : null, in_world: s ? s.in_world : false,
 		};
 	}
