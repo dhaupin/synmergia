@@ -5,13 +5,13 @@ extends "res://ui/components/ui_panel.gd"
 class_name AdminDashboard
 
 ## Runtime autoload lookup (script-mode-safe; the bare
-## identifier fails compile when autoloads are absent -- test_islands).
+## identifier fails compile when autoloads are absent -- script mode has no autoloads).
 func ars() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("AutoResponseService")) if tree and tree.root else null
 
 ## Runtime autoload lookup (script-mode-safe; the bare
-## identifier fails compile when autoloads are absent -- test_islands).
+## identifier fails compile when autoloads are absent -- script mode has no autoloads).
 func pmgr() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("PermissionManager")) if tree and tree.root else null

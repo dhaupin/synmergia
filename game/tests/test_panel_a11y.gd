@@ -25,6 +25,14 @@
 ## The floor (>= 220 controls) keeps a run that silently instantiates nothing
 ## from reading as green.
 ##
+## The third shape is the hook itself: eight panels declared
+## `_setup_accessibility()` with a body of `pass`, so the surface was never
+## handled at all. A no-op is invisible to a glyph check (an unnamed list is not
+## a Button), so the gate scans the source for that body and fails the panel by
+## name. The achievement panel was the eighth and had the worse variant -- its
+## body ran BEFORE `_setup_ui()`, so even a real naming pass would have found
+## nothing to name; the quest journal shipped the same ordering bug.
+##
 ## Run: cd game && godot --headless --path . --script res://tests/test_panel_a11y.gd
 extends SceneTree
 
@@ -226,6 +234,25 @@ func _run() -> void:
 	_check(palette_offenders.is_empty(), "every UIStyles.COLORS reference resolves",
 			", ".join(palette_offenders.slice(0, 8)))
 
+	# The hook itself. A `_setup_accessibility()` whose body is only `pass` is a
+	# claim the surface has been handled -- the achievement panel's bug was a
+	# pass body that also ran before its controls existed, and seven more panels
+	# shipped the same silent body. A no-op is invisible at runtime (a glyph
+	# check still passes), so the scan reads the source.
+	_check(_noop_a11y_in("func _setup_accessibility() -> void:\n\tpass\n"),
+		"the hook scan rejects a body that only returns pass")
+	_check(_noop_a11y_in("func _setup_accessibility() -> void:\n\t# nothing yet\n\tpass\n"),
+		"the hook scan sees through a comment to the pass")
+	_check(not _noop_a11y_in("func _setup_accessibility() -> void:\n\tfocus_mode = Control.FOCUS_ALL\n\tpass\n"),
+		"the hook scan accepts a body that does anything")
+	_check(not _noop_a11y_in("func other() -> void:\n\tpass\n"),
+		"the hook scan only reads the accessibility hook")
+	var ui_files := _gd_files("res://ui")
+	_check(ui_files.size() >= 60, "the hook scan walks the UI tree", str(ui_files.size()))
+	var noop := _noop_a11y_files(ui_files)
+	_check(noop.is_empty(), "no panel leaves _setup_accessibility a no-op",
+			", ".join(noop.slice(0, 8)))
+
 
 func _instantiate(path: String) -> Node:
 	if path.ends_with(".tscn"):
@@ -274,6 +301,40 @@ func _gd_files(dir_path: String) -> Array[String]:
 		entry = dir.get_next()
 	dir.list_dir_end()
 	return out
+
+
+## Every UI script that declares `_setup_accessibility` with a body that only
+## returns `pass`. The body is the first indented run after the signature.
+func _noop_a11y_files(files: Array[String]) -> Array[String]:
+	var out: Array[String] = []
+	for path in files:
+		var text := FileAccess.get_file_as_string(path)
+		if text == "" or not text.contains("func _setup_accessibility"):
+			continue
+		if _noop_a11y_in(text):
+			out.append(path.get_file())
+	return out
+
+
+## True when the accessibility hook in `text` has no effect: every line of its
+## body is blank, a comment, or `pass`.
+func _noop_a11y_in(text: String) -> bool:
+	var re := RegEx.new()
+	var err := re.compile("func _setup_accessibility\\(\\)\\s*->\\s*void:[^\\n]*\\n((?:\\t[^\\n]*\\n?)*)")
+	if err != OK:
+		return false
+	var m := re.search(text)
+	if m == null:
+		return false
+	var body := m.get_string(1)
+	if body.strip_edges() == "":
+		return true
+	for line in body.split("\n"):
+		var t := line.strip_edges()
+		if t == "" or t == "pass" or t.begins_with("#"):
+			continue
+		return false
+	return true
 
 
 func _bad_label(label: String, node_name: String) -> bool:

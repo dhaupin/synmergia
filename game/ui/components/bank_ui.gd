@@ -11,7 +11,7 @@ const VaultSvcScript = preload("res://core/services/vault_service.gd")
 const InventoryComponent = preload("res://core/components/inventory_component.gd")
 
 ## Runtime autoload lookups (script-mode-safe; bare identifiers fail
-## compile when autoloads are absent -- test_islands).
+## compile when autoloads are absent -- script mode has no autoloads).
 func _vault_svc() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("VaultService")) if tree and tree.root else null

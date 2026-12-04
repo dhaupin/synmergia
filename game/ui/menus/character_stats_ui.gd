@@ -9,7 +9,7 @@ const CharacterData = preload("res://core/schemas/character_data.gd")
 const GameTier = preload("res://core/schemas/game_tier.gd")
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
-## fail compile when autoloads are absent -- test_islands).
+## fail compile when autoloads are absent -- script mode has no autoloads).
 func _r_gamemanager() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("GameManager")) if tree and tree.root else null

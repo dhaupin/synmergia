@@ -87,8 +87,24 @@ func _ready() -> void:
 	_setup_accessibility()
 	_connect_signals()
 
+## The panel's own accessibility pass. The dock bar, the channel selector and
+## the channel stops name themselves where they are built; what a player
+## actually reads and types into was silent, so the transcript and the message
+## field announced only their node names.
 func _setup_accessibility() -> void:
-	pass
+	focus_mode = Control.FOCUS_ALL
+	if _tabs != null:
+		UIStyles.apply_accessibility(_tabs, "Chat channels",
+			"Tab reaches each channel stop; the selector beside it reads the same list.",
+			_tabs.focus_mode)
+	if _chat_history != null:
+		UIStyles.apply_accessibility(_chat_history, "Chat transcript",
+			"The message history for the selected channel, newest at the bottom.",
+			_chat_history.focus_mode)
+	if _chat_input != null:
+		UIStyles.apply_accessibility(_chat_input, "Chat message",
+			"Type a message and press Enter to send it to the selected channel.",
+			_chat_input.focus_mode)
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	# Update channel tabs

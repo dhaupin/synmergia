@@ -19,7 +19,7 @@ var _shop_list: VBoxContainer
 var _ride_service = null  # RideService autoload (resolved before super._ready)
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifier
-## fails compile when autoloads are absent -- test_islands).
+## fails compile when autoloads are absent -- script mode has no autoloads).
 func _data_svc() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("DataService")) if tree and tree.root else null
