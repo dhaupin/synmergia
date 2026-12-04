@@ -19,7 +19,7 @@
         "@types/react-dom": "^19.3.0",
         "@vitejs/plugin-react": "^6.3.0",
         "freestruct": "1.4.1",
-        "gamestruct": "github:dhaupin/gamestruct#fe03fddb5de4955e5a71bf89a25d79f8038c7465",
+        "gamestruct": "^1.7.0",
         "prestruct": "^1.6.0",
         "tailwindcss": "^4.3.5",
         "tsx": "^4.23.13",
@@ -227,7 +227,7 @@
 
     "fsevents": ["fsevents@2.3.3", "", { "os": "darwin" }, "sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw=="],
 
-    "gamestruct": ["gamestruct@github:dhaupin/gamestruct#fe03fdd", { "bin": { "gamestruct": "bin/gamestruct.mjs" } }, "dhaupin-gamestruct-fe03fdd", "sha512-dtKRu40vPgSMiFwNRTjAlMfTzlfcQAr01+DdJoMYIgRIWLsdrnS7nM9R6hL1a3wLf1KbRYQRaPLy4XxoX3vtXQ=="],
+    "gamestruct": ["gamestruct@1.7.0", "", { "bin": { "gamestruct": "bin/gamestruct.mjs" } }, "sha512-drvva3d9dnShVDICIg3/GlIz00miJz2dsx9a7gE+qly0lsQ9qjy11EXCUvD+93ZIoo4w0Gp7k8L7Yxraq9bTYA=="],
 
     "graceful-fs": ["graceful-fs@4.2.11", "", {}, "sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ=="],
 
