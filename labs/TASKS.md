@@ -18,6 +18,38 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03m -- the declaration gets a consumer, and the queue's blind spots
+
+Staging was promoted to `24e956e0` (the compass lane landed as the squash
+`75e41c62`, "#248, #256"); this round started from that tip.
+
+- **The `.tres` PRD was behind the tree.** `prd-tres` still said "not adopted
+  yet" and measured 1097/55, while `relations.json`, the generator and the
+  pinned `tres-ci` lane had shipped, and all 14 residue fields were already
+  curated. Refreshed to 1133 records / 57 families / 348 instances / 103 edges
+  / 1 dangling, with Step 2 named as the remaining lane. (PR #260)
+- **`currency_id` is one spelling now.** Six loot tables authored the `gold`
+  alias and the gate accepted either spelling; the five aliases were
+  normalized, `test_content_ref_integrity` resolves the id (an empty one
+  fails), and the currency baseline came out of the generator. Probe dangling
+  6 -> 1 (the virtual `book_` id, baselined with an expiry). (PR #260)
+- **The family list has one source.** The generator also emits
+  `game/core/data/relation_families.gd`; `DataService` warns on a scan of an
+  undeclared family; `test_data_family_parity` gates both directions, refuses
+  to pass vacuously (it asserts the source leg found the 44 calls), and was
+  proven by a negative control: renaming one scan to `zonez` fails it.
+  (PR #261, stacked on #260)
+- **#232 does not heal by a local pass.** `test_respawn_live` passed once on
+  a dev box (71 s) and was promoted to `[world-slow]`; CI then failed it on
+  the same leg twice -- `respawn point rests on the walk surface` (r=95.2 vs
+  rest=101.5) in both #262 and #263 `godot (g4)` -- because `[all]` includes
+  `[world-slow]`, so a red pin is a red sweep. It is pinned back in
+  `[untriaged]` with that evidence. `test_scene_enemy_respawn` fails at 240 s
+  ("captured record exists for the wolf") and stays out too.
+- **#198 gets its documented minimum.** `CONTRIBUTING.md` says an
+  agent-opened PR can show only Cloudflare Pages, and that a green tick there
+  is not a verified PR.
+
 ## 2026-12-01 -- the promotion round: six PRs, one promote, and a mirror that had been drifting
 
 Every open PR was pre-rebased so the merge had nothing to resolve, then merged
