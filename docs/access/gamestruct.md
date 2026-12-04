@@ -98,7 +98,7 @@ Annotate these before adopting the step-4 audit gate:
 - An annotated ProgressBar is a static `progressbar` row with no verbs in `rows`, but in `actions`, `snapshot()` and the door it is still an actionable that accepts `set_value`.
 - An unannotated SpinBox is in neither `actions` nor `rows`. Its LineEdit is an internal child that the walk never visits.
 
-The fold itself (`buildSurface`, with the `GODOT_KINDS` preset if a host wants a kind table), `gamestruct mcp` (N33) and `gamestruct audit` (N31) are all in the 1.6.0 pin, so the repository uses them:
+The fold itself (`buildSurface`, with the `GODOT_KINDS` preset if a host wants a kind table), `gamestruct mcp` (N33) and `gamestruct audit` (N31) are all in the 1.7.0 pin, so the repository uses them:
 
 | what | how |
 | --- | --- |
@@ -106,7 +106,7 @@ The fold itself (`buildSurface`, with the `GODOT_KINDS` preset if a host wants a
 | the audit over a live door | `DOOR_URL=... npm run audit:door` |
 | an MCP server over a live door | `DOOR_URL=... npm run mcp:door` |
 
-`scripts/gamestruct_door_nodes.mjs` is the one-line hop the CLI needs for `--map-nodes` (it imports a path, not a package specifier); the mapping itself stays the package's. `doorNodes` and `buildBridge` stay as they are: `doorNodes` maps the tab order, `buildSurface` folds the whole surface, and both obey the handle law.
+`--map-nodes` takes the package specifier the package documents, `gamestruct/adapters/synmergia` (since 1.7.0 a value is a path when it exists, a specifier otherwise), so no hop module is needed. `doorNodes` and `buildBridge` stay as they are: `doorNodes` maps the tab order, `buildSurface` folds the whole surface, and both obey the handle law.
 
 ## Two lanes, one audit
 

@@ -1,6 +1,6 @@
 // gamestruct embedded binding (SPEC N27) - GENERATED, DO NOT EDIT.
 //
-// Source: gamestruct@1.6.0 lib/bindings/embedded.mjs
+// Source: gamestruct@1.7.0 lib/bindings/embedded.mjs
 // Regenerate: node scripts/build_embedded_bundle.mjs
 //
 // The client half of the boundary law: createFacade({ callbacks, read })
