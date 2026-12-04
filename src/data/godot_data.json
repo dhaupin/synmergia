@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-04T08:04:40.714Z",
+  "lastSyncedAt": "2026-12-04T09:03:50.482Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -6396,7 +6396,7 @@
       "skill_tree_unlocks": "{5: [\"akkan_regen_mitigate\", \"akkan_resistance_drain\"], 10: [\"akkan_spatial_push\", \"human_seer_sig\", \"synthetic_seer_sig\", \"akkan_seer_foresight\", \"akkan_seer_void_ward\"], 15: [\"akkan_revive_ally\", \"akkan_seer_mind_spike\"], 20: [\"akkan_void_aura\", \"akkan_seer_phase_shift\"], 25: [\"akkan_gravity_well\"]}",
       "can_use_melee_weapons": true,
       "can_use_ranged_weapons": true,
-      "can_use_staves": false,
+      "can_use_staves": true,
       "can_use_armor": {
         "cloth": true,
         "leather": true,
@@ -6452,7 +6452,7 @@
       "skill_tree_unlocks": "{5: [\"akkan_earthshield_totem\"], 10: [\"akkan_healing_totem\", \"akkan_hex\", \"human_shaman_sig\", \"synthetic_shaman_sig\", \"akkan_shaman_ancestral_blessing\", \"akkan_shaman_lightning_shock\"], 15: [\"akkan_chain_heal\", \"akkan_shaman_spirit_link\"], 20: [\"akkan_storm_aura\", \"akkan_shaman_curse_of_earth\"], 25: [\"akkan_ancestral_guardian\"]}",
       "can_use_melee_weapons": true,
       "can_use_ranged_weapons": true,
-      "can_use_staves": false,
+      "can_use_staves": true,
       "can_use_armor": {
         "cloth": true,
         "leather": true,
@@ -6879,7 +6879,7 @@
       "respec_cost_gold": 500,
       "can_use_melee_weapons": true,
       "can_use_ranged_weapons": true,
-      "can_use_staves": false,
+      "can_use_staves": true,
       "can_use_armor": {
         "cloth": true,
         "leather": true,
@@ -7050,7 +7050,7 @@
       "skill_tree_unlocks": "{5: [\"synthetic_shield_all\"], 10: [\"akkan_conduit_sig\", \"human_conduit_sig\", \"synthetic_drain_pulse\", \"synthetic_system_crash\", \"synthetic_conduit_restore\", \"synthetic_conduit_nano_repair\"], 15: [\"synthetic_overcharge_ally\", \"synthetic_conduit_power_surge\"], 20: [\"synthetic_barrier_field\", \"synthetic_conduit_system_purge\"], 25: [\"synthetic_redistribute\"]}",
       "can_use_melee_weapons": true,
       "can_use_ranged_weapons": true,
-      "can_use_staves": false,
+      "can_use_staves": true,
       "can_use_armor": {
         "cloth": true,
         "leather": true,
@@ -7166,7 +7166,7 @@
       "skill_tree_unlocks": "{5: [\"synthetic_overclock_ally\", \"synthetic_tick_slow\"], 10: [\"akkan_overclocker_sig\", \"human_overclocker_sig\", \"synthetic_warp_point\", \"synthetic_overclocker_time_dilation\"], 15: [\"synthetic_revive_ally\", \"synthetic_overclocker_haste_field\"], 20: [\"synthetic_redirect\", \"synthetic_sync_aura\", \"synthetic_overclocker_rewind\"], 25: [\"synthetic_full_stall\"]}",
       "can_use_melee_weapons": true,
       "can_use_ranged_weapons": true,
-      "can_use_staves": false,
+      "can_use_staves": true,
       "can_use_armor": {
         "cloth": true,
         "leather": true,
@@ -7224,7 +7224,7 @@
       "respec_cost_gold": 500,
       "can_use_melee_weapons": true,
       "can_use_ranged_weapons": true,
-      "can_use_staves": false,
+      "can_use_staves": true,
       "can_use_armor": {
         "cloth": true,
         "leather": true,
@@ -7567,7 +7567,7 @@
       "skill_tree_unlocks": "{5: [\"akkan_regen_mitigate\", \"akkan_resistance_drain\"], 10: [\"akkan_spatial_push\", \"human_seer_sig\", \"synthetic_seer_sig\", \"akkan_seer_foresight\", \"akkan_seer_void_ward\"], 15: [\"akkan_revive_ally\", \"akkan_seer_mind_spike\"], 20: [\"akkan_void_aura\", \"akkan_seer_phase_shift\"], 25: [\"akkan_gravity_well\"]}",
       "can_use_melee_weapons": true,
       "can_use_ranged_weapons": true,
-      "can_use_staves": false,
+      "can_use_staves": true,
       "can_use_armor": {
         "cloth": true,
         "leather": true,
@@ -7624,7 +7624,7 @@
       "skill_tree_unlocks": "{5: [\"akkan_earthshield_totem\"], 10: [\"akkan_healing_totem\", \"akkan_hex\", \"human_shaman_sig\", \"synthetic_shaman_sig\", \"akkan_shaman_ancestral_blessing\", \"akkan_shaman_lightning_shock\"], 15: [\"akkan_chain_heal\", \"akkan_shaman_spirit_link\"], 20: [\"akkan_storm_aura\", \"akkan_shaman_curse_of_earth\"], 25: [\"akkan_ancestral_guardian\"]}",
       "can_use_melee_weapons": true,
       "can_use_ranged_weapons": true,
-      "can_use_staves": false,
+      "can_use_staves": true,
       "can_use_armor": {
         "cloth": true,
         "leather": true,
@@ -7915,7 +7915,7 @@
       "respec_cost_gold": 500,
       "can_use_melee_weapons": true,
       "can_use_ranged_weapons": true,
-      "can_use_staves": false,
+      "can_use_staves": true,
       "can_use_armor": {
         "cloth": true,
         "leather": true,
@@ -8089,7 +8089,7 @@
       "skill_tree_unlocks": "{5: [\"synthetic_shield_all\"], 10: [\"akkan_conduit_sig\", \"human_conduit_sig\", \"synthetic_drain_pulse\", \"synthetic_system_crash\", \"synthetic_conduit_restore\", \"synthetic_conduit_nano_repair\"], 15: [\"synthetic_overcharge_ally\", \"synthetic_conduit_power_surge\"], 20: [\"synthetic_barrier_field\", \"synthetic_conduit_system_purge\"], 25: [\"synthetic_redistribute\"]}",
       "can_use_melee_weapons": true,
       "can_use_ranged_weapons": true,
-      "can_use_staves": false,
+      "can_use_staves": true,
       "can_use_armor": {
         "cloth": true,
         "leather": true,
@@ -8207,7 +8207,7 @@
       "skill_tree_unlocks": "{5: [\"synthetic_overclock_ally\", \"synthetic_tick_slow\"], 10: [\"akkan_overclocker_sig\", \"human_overclocker_sig\", \"synthetic_warp_point\", \"synthetic_overclocker_time_dilation\"], 15: [\"synthetic_revive_ally\", \"synthetic_overclocker_haste_field\"], 20: [\"synthetic_redirect\", \"synthetic_sync_aura\", \"synthetic_overclocker_rewind\"], 25: [\"synthetic_full_stall\"]}",
       "can_use_melee_weapons": true,
       "can_use_ranged_weapons": true,
-      "can_use_staves": false,
+      "can_use_staves": true,
       "can_use_armor": {
         "cloth": true,
         "leather": true,
@@ -8266,7 +8266,7 @@
       "respec_cost_gold": 500,
       "can_use_melee_weapons": true,
       "can_use_ranged_weapons": true,
-      "can_use_staves": false,
+      "can_use_staves": true,
       "can_use_armor": {
         "cloth": true,
         "leather": true,
@@ -8764,7 +8764,7 @@
       "script": {
         "_extResource": "1"
       },
-      "containers": "{\n0: {\n\"name\": \"Inventory\",\n\"base_slots\": 24,\n\"max_slots\": 120,\n\"max_tier\": 8,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 6,\n\"grid_rows\": 4,\n\"sort_order\": 0,\n\"icon\": \"res://ui/icons/inventory.png\",\n\"expandable\": true,\n\"tradable\": true,\n\"requires_permission\": false\n},\n1: {\n\"name\": \"Bank\",\n\"base_slots\": 100,\n\"max_slots\": 400,\n\"max_tier\": 25,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 10,\n\"grid_rows\": 10,\n\"sort_order\": 1,\n\"icon\": \"res://ui/icons/bank.png\",\n\"expandable\": true,\n\"tradable\": false,\n\"requires_permission\": false\n},\n2: {\n\"name\": \"Guild Vault\",\n\"base_slots\": 200,\n\"max_slots\": 800,\n\"max_tier\": 50,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 10,\n\"grid_rows\": 20,\n\"sort_order\": 2,\n\"icon\": \"res://ui/icons/guild_vault.png\",\n\"expandable\": true,\n\"tradable\": false,\n\"requires_permission\": true,\n\"permission_levels\": [\"view\", \"deposit\", \"withdraw\", \"manage\"]\n},\n3: {\n\"name\": \"House Storage\",\n\"base_slots\": 50,\n\"max_slots\": 200,\n\"max_tier\": 12,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 10,\n\"grid_rows\": 5,\n\"sort_order\": 3,\n\"icon\": \"res://ui/icons/house_storage.png\",\n\"expandable\": true,\n\"tradable\": false,\n\"requires_permission\": false,\n\"owner_only\": true\n},\n4: {\n\"name\": \"Saddlebags\",\n\"base_slots\": 12,\n\"max_slots\": 36,\n\"max_tier\": 2,\n\"allow_stack\": true,\n\"max_stack\": 100,\n\"grid_cols\": 6,\n\"grid_rows\": 2,\n\"sort_order\": 4,\n\"icon\": \"res://ui/icons/mount_inventory.png\",\n\"expandable\": true,\n\"tradable\": false,\n\"requires_permission\": false\n},\n5: {\n\"name\": \"Equipment\",\n\"base_slots\": 16,\n\"max_slots\": 16,\n\"max_tier\": 0,\n\"allow_stack\": false,\n\"max_stack\": 1,\n\"grid_cols\": 4,\n\"grid_rows\": 4,\n\"sort_order\": 5,\n\"icon\": \"res://ui/icons/equipment.png\",\n\"expandable\": false,\n\"tradable\": false,\n\"requires_permission\": false\n},\n6: {\n\"name\": \"Loot\",\n\"base_slots\": 24,\n\"max_slots\": 24,\n\"max_tier\": 0,\n\"allow_stack\": false,\n\"max_stack\": 1,\n\"grid_cols\": 6,\n\"grid_rows\": 4,\n\"sort_order\": 10,\n\"icon\": \"res://ui/icons/loot.png\",\n\"expandable\": false,\n\"tradable\": false,\n\"requires_permission\": false,\n\"temporary\": true,\n\"auto_close_distance\": 10.0\n},\n7: {\n\"name\": \"Shop\",\n\"base_slots\": 0,\n\"max_slots\": 0,\n\"max_tier\": 0,\n\"allow_stack\": false,\n\"max_stack\": 1,\n\"grid_cols\": 6,\n\"grid_rows\": 0,\n\"sort_order\": 20,\n\"icon\": \"res://ui/icons/shop.png\",\n\"expandable\": false,\n\"tradable\": false,\n\"requires_permission\": false,\n\"is_vendor\": true\n},\n8: {\n\"name\": \"Trade\",\n\"base_slots\": 12,\n\"max_slots\": 12,\n\"max_tier\": 0,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 4,\n\"grid_rows\": 3,\n\"sort_order\": 15,\n\"icon\": \"res://ui/icons/trade.png\",\n\"expandable\": false,\n\"tradable\": false,\n\"requires_permission\": false,\n\"two_sided\": true\n},\n}",
+      "containers": "{\n0: {\n\"name\": \"Inventory\",\n\"base_slots\": 24,\n\"max_slots\": 120,\n\"max_tier\": 8,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 6,\n\"grid_rows\": 4,\n\"sort_order\": 0,\n\"icon\": \"res://ui/icons/inventory.png\",\n\"expandable\": true,\n\"tradable\": true,\n\"requires_permission\": false\n},\n1: {\n\"name\": \"Bank\",\n\"base_slots\": 100,\n\"max_slots\": 220,\n\"max_tier\": 10,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 10,\n\"grid_rows\": 10,\n\"sort_order\": 1,\n\"icon\": \"res://ui/icons/bank.png\",\n\"expandable\": true,\n\"tradable\": false,\n\"requires_permission\": false\n},\n2: {\n\"name\": \"Guild Vault\",\n\"base_slots\": 200,\n\"max_slots\": 320,\n\"max_tier\": 10,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 10,\n\"grid_rows\": 20,\n\"sort_order\": 2,\n\"icon\": \"res://ui/icons/guild_vault.png\",\n\"expandable\": true,\n\"tradable\": false,\n\"requires_permission\": true,\n\"permission_levels\": [\"view\", \"deposit\", \"withdraw\", \"manage\"]\n},\n3: {\n\"name\": \"House Storage\",\n\"base_slots\": 50,\n\"max_slots\": 170,\n\"max_tier\": 10,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 10,\n\"grid_rows\": 5,\n\"sort_order\": 3,\n\"icon\": \"res://ui/icons/house_storage.png\",\n\"expandable\": true,\n\"tradable\": false,\n\"requires_permission\": false,\n\"owner_only\": true\n},\n4: {\n\"name\": \"Saddlebags\",\n\"base_slots\": 12,\n\"max_slots\": 36,\n\"max_tier\": 2,\n\"allow_stack\": true,\n\"max_stack\": 100,\n\"grid_cols\": 6,\n\"grid_rows\": 2,\n\"sort_order\": 4,\n\"icon\": \"res://ui/icons/mount_inventory.png\",\n\"expandable\": true,\n\"tradable\": false,\n\"requires_permission\": false\n},\n5: {\n\"name\": \"Equipment\",\n\"base_slots\": 16,\n\"max_slots\": 16,\n\"max_tier\": 0,\n\"allow_stack\": false,\n\"max_stack\": 1,\n\"grid_cols\": 4,\n\"grid_rows\": 4,\n\"sort_order\": 5,\n\"icon\": \"res://ui/icons/equipment.png\",\n\"expandable\": false,\n\"tradable\": false,\n\"requires_permission\": false\n},\n6: {\n\"name\": \"Loot\",\n\"base_slots\": 24,\n\"max_slots\": 24,\n\"max_tier\": 0,\n\"allow_stack\": false,\n\"max_stack\": 1,\n\"grid_cols\": 6,\n\"grid_rows\": 4,\n\"sort_order\": 10,\n\"icon\": \"res://ui/icons/loot.png\",\n\"expandable\": false,\n\"tradable\": false,\n\"requires_permission\": false,\n\"temporary\": true,\n\"auto_close_distance\": 10.0\n},\n7: {\n\"name\": \"Shop\",\n\"base_slots\": 0,\n\"max_slots\": 0,\n\"max_tier\": 0,\n\"allow_stack\": false,\n\"max_stack\": 1,\n\"grid_cols\": 6,\n\"grid_rows\": 0,\n\"sort_order\": 20,\n\"icon\": \"res://ui/icons/shop.png\",\n\"expandable\": false,\n\"tradable\": false,\n\"requires_permission\": false,\n\"is_vendor\": true\n},\n8: {\n\"name\": \"Trade\",\n\"base_slots\": 12,\n\"max_slots\": 12,\n\"max_tier\": 0,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 4,\n\"grid_rows\": 3,\n\"sort_order\": 15,\n\"icon\": \"res://ui/icons/trade.png\",\n\"expandable\": false,\n\"tradable\": false,\n\"requires_permission\": false,\n\"two_sided\": true\n},\n}",
       "expansion_costs": "[\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 1000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 2500},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 5000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 10000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 25000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 50000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 100000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 250000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 500000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 1000000},\n]",
       "id": "containers/container_configs",
       "_sourceFile": "game/data/containers/container_configs.tres",
