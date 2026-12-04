@@ -164,8 +164,18 @@ func _test_hotkey_and_action_paths() -> void:
 # --- 5. the dead chain is gone, the loop's entry is not --------------------
 
 func _test_no_island_scaffolding() -> void:
-	_assert(not DirAccess.dir_exists_absolute("res://ui/islands"),
-		"the island scaffolding is gone (it mounted nothing)")
+	# Ask the law's question -- does any islands SOURCE ship? -- not "does the
+	# directory exist". A deleted script leaves an ignored *.uid behind, which
+	# kept the directory alive and made this leg fail on a checkout that once
+	# had the .gd files while a fresh clone (and CI) stayed green.
+	var island_sources: Array[String] = []
+	var islands_dir := DirAccess.open("res://ui/islands")
+	if islands_dir != null:
+		for file_name in islands_dir.get_files():
+			if file_name.ends_with(".gd"):
+				island_sources.append(file_name)
+	_assert(island_sources.is_empty(),
+		"the island scaffolding is gone (it mounted nothing): %s" % str(island_sources))
 	var hits := _scan("res://ui", "IslandRegistry")
 	_assert(hits.is_empty(), "no UI source names the retired IslandRegistry")
 	# The scanner is proven live: the same walk finds a token that IS present.

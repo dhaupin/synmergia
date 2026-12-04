@@ -51,6 +51,29 @@ recent sessions stay here. Git history remains the durable record.
 
 ## 2026-12-04q2 -- the panel contract: one owner, and one door
 
+## 2026-12-04s -- the Islands question is already answered (and the artifact that hid it)
+
+- **The Islands decision is CLOSED, not open.** The scaffolding (`island_manager`,
+  `island_registry`, `island_placeholder`) was retired in `e204ed6` (#275), and
+  the three consumers it used to load were re-homed, so none of them is
+  dead-in-practice any more: `voting_ui` opens on **F9** (`keybind_law`
+  `open_voting` -> MenuManager `:393`); `report_dialog` rides the targeting
+  action chain (`targeting_manager` `open_report_dialog` -> `hud_integrator:938`
+  -> `open_player_report`); `cooldown_bar` is placed by `hud_layer.tscn`.
+  `labs/ui-inventory.md` sec 3 now records the resolution.
+- **The `.uid` orphan trap.** Deleting the three scripts left their gitignored
+  `*.uid` files, which kept `res://ui/islands/` alive locally. `test_ui_doors`
+  asserted the DIRECTORY was gone, so it failed on this checkout and passed on a
+  fresh clone (and CI) -- a green CI plus a red local, which is exactly the pair
+  that gets an assertion deleted. The leg asks the law's question now (does any
+  islands `.gd` ship?), and the negative control still fires: a planted
+  `island_registry.gd` fails it.
+- **NEXT (unchanged):** vote/report are wired, so the remaining question is
+  product, not plumbing -- whether the voting surface has content worth opening
+  (proposals come from `CommunityGovernance`) and whether the cooldown indicator
+  reads well in a live HUD pass.
+
+
 ## 2026-12-04r -- one hook: the content box is `Main`, and `_setup_content` is the only builder
 
 Continues 2026-12-04q on the same branch (`feat/ui-panel-contract`). The 13

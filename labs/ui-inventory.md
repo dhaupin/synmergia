@@ -93,24 +93,29 @@ define it as `pass`:
 panels announce a label and nothing else -- no row names, no hints. The hook
 exists and is called; it just does not build anything in these eight.
 
-### 3. The Islands subsystem is mounted by nothing, and three panels hang off it
+### 3. RESOLVED -- the Islands subsystem is retired and its three consumers were re-homed
 
-- `ui/islands/island_manager.gd` -- the only caller of `mount_placeholders()` is
-  `tests/test_islands.gd`. No scene, service or autoload mounts it.
-- `ui/islands/island_registry.gd` -- referenced only by the same test. It is the
-  **only** loader of `ui/community/voting_ui.tscn`
-  (`island_registry.gd:48`), `ui/player/report_dialog.tscn` (`:44`) and
-  `ui/components/cooldown_bar.tscn` (`:43`, which is the only loader of
-  `cooldown_indicator.gd`).
-- `ui/islands/island_placeholder.gd` -- no `.tscn` places one in a world.
+The finding was real and the decision is made: **retire the Islands scaffolding,
+re-home its three consumers.** It shipped in `e204ed6` (#275) -- the `.gd` files
+are gone -- and every consumer has a door now, so none of them is dead:
 
-So Community Voting, the player Report dialog and the cooldown indicator are all
-DEAD-IN-PRACTICE: they have script, scene, tests, and no door. One decision
-(mount the Islands manager, or retire it and re-home its three consumers) either
-brings three features back or retires a 338-line loader
-(`island_manager.gd` 204 + `island_registry.gd` 102 + `island_placeholder.gd`
-32) together with ~915 lines of consumers (`voting_ui.gd` 272,
-`report_dialog.gd` 338, `cooldown_indicator.gd` 305).
+- `voting_ui` -- MenuManager instantiates it (`menu_manager.gd:393`) and
+  `keybind_law` opens it on **F9** (`"open_voting": {"key": KEY_F9, "panel":
+  "voting"}`).
+- `report_dialog` -- MenuManager instantiates it (`:402`) and the targeting
+  action closes the chain: `TargetingManager` answers `action =
+  "open_report_dialog"` (`targeting_manager.gd:564`), `hud_integrator.gd:938`
+  consumes it and calls `open_player_report(reporter, target)` (`:945`).
+- `cooldown_bar` / `cooldown_indicator` -- `hud_layer.tscn` places the scene
+  (`ext_resource ... cooldown_bar.tscn id="29_cooldown"`).
+
+**The artifact trap this left behind.** Deleting the three scripts left their
+ignored `*.uid` files, which kept `res://ui/islands/` alive. `test_ui_doors`
+asserted `not dir_exists("res://ui/islands")`, so it failed on any checkout that
+once had the `.gd` files and passed on a fresh clone (and on CI). A green CI
+plus a red local is the worst pair: it invites "delete the assertion". The leg
+now asks the law's question -- does any islands **source** (`.gd`) ship? -- and
+the negative control still fires (a planted `island_registry.gd` fails it).
 
 ### 4. "Half-built" and "tested" are different claims
 
@@ -242,7 +247,9 @@ evidence. "named by" lists code/scene sites that reference it, excluding tests.
 > deleted; the base owns them), 4 (the a11y no-ops were closed by the settings
 > round: every panel in the old eight now names its rows) and 5 (`quest_ui` has a
 > header and a real a11y pass). Item 2 (the Islands subsystem) is still open and
-> is still a decision, not a build. Finding 5's "no header" list is cosmetic and
+> is CLOSED: the scaffolding was retired in #275 and its three consumers were
+> re-homed (F9 voting, the report action chain, the HUD cooldown bar) -- see
+> section 3. Finding 5's "no header" list is cosmetic and
 > partly stale: several of those files grew a header below the autoload helpers.
 > The 13-panel "still predate the shapes" backlog (2026-11-29j) closed too:
 > ten moved onto `_setup_content()`, `admin_dashboard` became a real panel (and
