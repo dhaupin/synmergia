@@ -3146,7 +3146,19 @@ static func _road_build_one(world_seed: PackedByteArray, def: Dictionary) -> Roa
 		var node_bed: float = beds[i]
 		var channel_w: float = river_channel(path[i], world_seed)
 		var surf: float = hydro_water_surface(path[i], world_seed)
-		var bridge: float = maxf(smoothstep(0.15, 0.45, channel_w), smoothstep(0.15, 0.5, surf - node_bed))
+		# THE DEPTH-OVER-LAND GUARD: `hydro_water_surface` never returns a
+		# plane under the ground (a buried plane is invisible water), so on a
+		# dry gate it sinks to the GROUND ITSELF -- a zero-depth waterline.
+		# Measured against the bed, that line reads as 0.5 m of water wherever
+		# the cart cuts 0.5 m into dry ground, and a full deck gets pinned over
+		# grass (17 cobblestone nodes on the shipped seed). Depth is a property
+		# of the LAND, so the water term is measured against the road-free
+		# ground -- the same `_noroad` field the river pathing law reads. Only
+		# the candidate nodes pay for the extra sample.
+		var depth_over_land: float = 0.0
+		if surf > -1e8 and surf - node_bed > 0.15:
+			depth_over_land = surf - terrain_height_carved(path[i], world_seed, "_noroad")
+		var bridge: float = maxf(smoothstep(0.15, 0.45, channel_w), smoothstep(0.15, 0.5, depth_over_land))
 		if bridge > 0.0:
 			var riverline: float = node_bed + Hydro.RIVER_BED_DEPTH
 			if surf > -1e8:
