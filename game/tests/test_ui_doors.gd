@@ -44,7 +44,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_hud_mounts_the_readout()
-	_test_readout_adopts_authored_container()
+	await _test_readout_adopts_authored_container()
+	await _test_readout_fill_and_scope()
 	await _test_voting_opens()
 	await _test_report_opens_with_target()
 	await _test_report_taxonomy()
@@ -95,6 +96,58 @@ func _test_readout_adopts_authored_container() -> void:
 	await process_frame
 	_assert(authored.get_child_count() >= 1,
 		"a cooldown started by the service path grows a bar in the mounted container")
+	bar.queue_free()
+	await process_frame
+
+
+# --- 2b. the fill moves, and the readout is the local rider's --------------
+
+func _test_readout_fill_and_scope() -> void:
+	var packed: PackedScene = load(BAR_SCENE_PATH)
+	var bar: Node = packed.instantiate() if packed != null else null
+	_assert(bar != null, "cooldown_bar scene instantiates for the fill leg")
+	if bar == null:
+		return
+	root.add_child(bar)
+	await process_frame
+
+	bar._show_cooldown("trade", 2.0)
+	await process_frame
+	var entry: Dictionary = bar._active_cooldowns.get("trade", {})
+	var box: Control = bar._find_bar_container(entry.get("bar", null))
+	_assert(box != null, "the bar's box is findable (it was looked up by a path that never existed)")
+	if box == null:
+		bar.queue_free()
+		await process_frame
+		return
+	var fill: ColorRect = box.get_meta("fill")
+	var bg: ColorRect = box.get_meta("bg")
+	var width_before: float = fill.size.x
+	# Three quarters elapsed: the fill must shrink on the TWEEN path (no service tick).
+	entry["end_time"] = Time.get_ticks_msec() + 500
+	bar._update_cooldown_bar("trade")
+	_assert(bg.size.x > 0.0 and fill.size.x < width_before,
+		"the tween path actually shrinks the fill (%.1f -> %.1f)" % [width_before, fill.size.x])
+
+	# Scope: a bound local player means remote cooldowns are not painted here.
+	var pm: Node = root.get_node_or_null("PlayerManager")
+	if pm != null:
+		var fake = Entity.new()
+		fake.entity_id = "door_hero"
+		var saved = pm.local_player
+		pm.local_player = fake
+		var bars_before: int = bar._container.get_child_count()
+		bar._on_cooldown_started("somebody_else", "whisper", 3.0)
+		_assert(bar._container.get_child_count() == bars_before,
+			"a remote player's cooldown paints no bar on the local readout")
+		bar._on_cooldown_started("door_hero", "whisper", 3.0)
+		_assert(bar._container.get_child_count() == bars_before + 1,
+			"the local player's cooldown does paint one")
+		pm.local_player = saved
+		fake.free()
+	else:
+		_assert(false, "PlayerManager is live for the scope leg")
+
 	bar.queue_free()
 	await process_frame
 
