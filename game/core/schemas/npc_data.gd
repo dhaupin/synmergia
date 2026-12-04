@@ -2,6 +2,11 @@
 extends Resource
 class_name NPCData
 
+## The vendor ladder is a PRELOAD, not the global class: this schema is
+## compiled from script-mode probes that may run before the class registry
+## knows a freshly added `class_name`.
+const VendorBalanceData = preload("res://core/schemas/vendor_balance_data.gd")
+
 ## Location Type (affects pricing)
 enum LocationType {
 	TOWN,      # Standard pricing
@@ -198,20 +203,16 @@ func _init() -> void:
 	if id == "":
 		id = display_name.to_lower().replace(" ", "_")
 
-## Get location cost modifier
+## The location's price ladder, from the SAME authored record VendorService
+## prices with (`data/balance/vendor_balance.tres`). The ladder used to be
+## inlined here AND in vendor_service, and both ended in a silent 1.0 -- a
+## dungeon selling at town prices. Returns -1.0 when the record is missing or
+## the location is not authored: the caller must refuse, not guess (#185).
 func get_location_cost_modifier() -> float:
-	match location_type:
-		LocationType.TOWN:
-			return 1.0
-		LocationType.OUTPOST:
-			return 1.25
-		LocationType.VILLAGE:
-			return 0.9
-		LocationType.DUNGEON:
-			return 2.0
-		LocationType.CAPITAL:
-			return 1.5
-	return 1.0
+	var record = VendorBalanceData.current()
+	if record == null:
+		return -1.0
+	return record.multiplier_for(int(location_type))
 
 ## Get total cost modifier for pricing
 func get_total_cost_modifier() -> float:

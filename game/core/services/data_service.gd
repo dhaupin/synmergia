@@ -21,6 +21,7 @@ const BoutRewardsData = preload("res://core/schemas/bout_rewards_data.gd")
 const CombatBalanceData = preload("res://core/schemas/combat_balance_data.gd")
 const BlessingBalanceData = preload("res://core/schemas/blessing_balance_data.gd")
 const AgentSlotBalanceData = preload("res://core/schemas/agent_slot_balance_data.gd")
+const VendorBalanceData = preload("res://core/schemas/vendor_balance_data.gd")
 const CharacterClass = preload("res://core/schemas/character_class.gd")
 const Species = preload("res://core/schemas/species.gd")
 const Faction = preload("res://core/schemas/faction.gd")
@@ -249,6 +250,7 @@ func load_balance() -> void:
 	_balance = _scan_directory(_data_path + "balance", "balance")
 	GameLog.info("DataService: Loaded %d balance records" % _balance.size())
 	_install_scope_bands()
+	_install_vendor_balance()
 
 ## Scope bands are read STATICALLY by combat (`ScopeBand` is autoload-free on
 ## purpose so script-mode probes resolve it), so the loader pushes the record
@@ -261,6 +263,18 @@ func _install_scope_bands() -> void:
 		GameLog.info("DataService: Installed scope band ladder (%d verbs)" % ScopeBandData.VERBS.size())
 	else:
 		GameLog.warn("DataService: scope band record missing or malformed; combat uses the single-target default band")
+
+## The vendor location ladder is read STATICALLY too (NPCData is a Resource
+## and script-mode probes have no tree), so the loader pushes the record into
+## that cache here. A missing or malformed record leaves the cache EMPTY on
+## purpose: vendoring then refuses rather than selling a dungeon at town
+## prices (#185).
+func _install_vendor_balance() -> void:
+	var record = _balance.get(VendorBalanceData.DATA_ID)
+	if record is VendorBalanceData and VendorBalanceData.install(record):
+		GameLog.info("DataService: Installed vendor location ladder (%d locations)" % record.location_multipliers.size())
+	else:
+		GameLog.warn("DataService: vendor balance record missing or malformed; vendors refuse to price")
 
 ## How far the accessibility/agent world lane reaches (data/balance/a11y_exposure.tres).
 ## A missing or malformed record returns the schema default, never null: the
@@ -358,6 +372,15 @@ func get_combat_balance() -> CombatBalanceData:
 	if record is CombatBalanceData and record.is_valid():
 		return record
 	GameLog.warn("DataService: Combat balance record not found or invalid")
+	return null
+
+## The vendor location price ladder (data/balance/vendor_balance.tres).
+## Null means vendoring REFUSES -- there is no in-code fallback ladder.
+func get_vendor_balance() -> VendorBalanceData:
+	var record = _balance.get(VendorBalanceData.DATA_ID)
+	if record is VendorBalanceData and record.is_valid():
+		return record
+	GameLog.warn("DataService: Vendor balance record not found or invalid")
 	return null
 
 ## The Daily Class Blessing multipliers and effective-level bonus.

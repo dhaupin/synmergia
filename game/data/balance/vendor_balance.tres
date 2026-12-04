@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="VendorBalanceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/vendor_balance_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "vendor_balance"
+location_multipliers = [1.0, 1.25, 0.9, 2.0, 1.5]
