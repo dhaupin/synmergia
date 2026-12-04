@@ -17,11 +17,18 @@ const PropChunk = preload("res://core/frame/geometry/prop_chunk.gd")
 const Provider = preload("res://scenes/worlds/terrain_provider.gd")
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 
-## Budgets: measured on the shipped world (344 nodes, 44 materials per chunk
-## near spawn) with ~1.5x headroom. A round that doubles the bill -- a family
-## dropping its batch, a material minted per instance -- trips this.
-const BUDGET_NODES_PER_CHUNK: int = 600
-const BUDGET_MATERIALS_PER_CHUNK: int = 70
+## Budgets, measured on the shipped world near spawn: 344 geometry nodes across
+## 40 streamed chunks (8.6 per chunk -- the far chunks are batches, not nodes)
+## and 45 unique materials for the WHOLE near set, because the material bucket
+## is shared by every chunk. Both numbers used to be divided by the wrong
+## child count, which reported "344 nodes, 45 materials per chunk" -- off by
+## the chunk count, and a budget 40x the real bill cannot catch a regression.
+##
+## A family dropping its batch is the defect these catch: one unbatched tree
+## family is ~2 nodes per tree per chunk, so the node ratchet trips long before
+## the old 600 would have.
+const BUDGET_NODES_PER_CHUNK: int = 60
+const BUDGET_MATERIALS_NEAR_SET: int = 70
 
 var _fails: int = 0
 
@@ -45,7 +52,15 @@ func _run() -> void:
 	for i in range(samples):
 		layer.derive_fresh(spawn_key + i * 7919)
 	var per_derive_ms: float = float(Time.get_ticks_usec() - t0) / 1000.0 / float(samples)
-	print("  [info] chunk derive: %.1f ms/chunk (%d samples)" % [per_derive_ms, samples])
+	print("  [info] chunk derive COLD: %.1f ms/chunk (%d samples)" % [per_derive_ms, samples])
+	# The cold number is one-time terrain-noise warmup; what a player feels when
+	# a chunk streams in again is the WARM derive. Report both, so a regression
+	# in either is visible instead of averaged into one misleading figure.
+	t0 = Time.get_ticks_usec()
+	for i in range(samples):
+		layer.derive_fresh(spawn_key + i * 7919)
+	var warm_ms: float = float(Time.get_ticks_usec() - t0) / 1000.0 / float(samples)
+	print("  [info] chunk derive WARM: %.2f ms/chunk (same %d keys, re-derived)" % [warm_ms, samples])
 
 	# P2: build one chunk and count what it puts in the tree.
 	for _i in range(40):
@@ -61,17 +76,20 @@ func _run() -> void:
 	var multimeshes: int = int(acc["mm"])
 	var multimesh_instances: int = int(acc["mmi"])
 	var mats: int = (acc["mats"] as Dictionary).size()
+	# The chunks live under the layer's own root, so the number of STREAMED
+	# chunks is built_count(), not the parent's child count (which is 1).
+	var chunk_n: int = layer.built_count()
 	print("  [info] near set: %d chunks, %d nodes, %d MeshInstance3D, %d MultiMesh (%d instances), %d unique materials" % [
-			parent.get_child_count(), nodes, meshes, multimeshes, multimesh_instances, mats])
+			chunk_n, nodes, meshes, multimeshes, multimesh_instances, mats])
 
-	if parent.get_child_count() > 0:
-		var nodes_per_chunk: int = int(round(float(nodes) / float(parent.get_child_count())))
-		var mats_per_chunk: int = int(round(float(mats) / float(parent.get_child_count())))
-		print("  [info] per chunk: %d nodes, %d materials" % [nodes_per_chunk, mats_per_chunk])
-		_check("P3 nodes per chunk within budget (%d <= %d)" % [nodes_per_chunk, BUDGET_NODES_PER_CHUNK],
+	if chunk_n > 0:
+		var nodes_per_chunk: int = int(round(float(nodes) / float(chunk_n)))
+		print("  [info] across %d streamed chunks: %d nodes (%.1f/chunk), %d unique materials (shared bucket)" % [
+				chunk_n, nodes, float(nodes) / float(chunk_n), mats])
+		_check("P3 nodes per chunk within budget (%d <= %d over %d chunks)" % [nodes_per_chunk, BUDGET_NODES_PER_CHUNK, chunk_n],
 				nodes_per_chunk <= BUDGET_NODES_PER_CHUNK)
-		_check("P4 materials per chunk within budget (%d <= %d)" % [mats_per_chunk, BUDGET_MATERIALS_PER_CHUNK],
-				mats_per_chunk <= BUDGET_MATERIALS_PER_CHUNK)
+		_check("P4 the near set mints no material per chunk (%d <= %d shared)" % [mats, BUDGET_MATERIALS_NEAR_SET],
+				mats <= BUDGET_MATERIALS_NEAR_SET)
 
 	# P5: the batch law holds -- the high-cardinality families (tufts, loose
 	# stones, far trees) must be MultiMesh, never one node each.
