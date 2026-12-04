@@ -9,6 +9,8 @@
 ## Settings are persisted via AdapterRegistry (player_settings store)
 extends Node
 const PersistenceStore = preload("res://adapters/persistence/persistence_store.gd")
+## The authored account defaults record. One reader: `_account_defaults()`.
+const AccountSettingsData = preload("res://core/schemas/account_settings_data.gd")
 
 ## Player setting categories
 enum SettingCategory {
@@ -24,84 +26,13 @@ enum SettingCategory {
 ## DictStore key prefix for player settings
 const _kv_prefix := "player:"
 
-## Default settings that apply to all new accounts
-const DEFAULT_ACCOUNT_SETTINGS: Dictionary = {
-	# General
-	"show_tutorial_tooltips": true,
-	"showtutorial": true,
-	"auto_accept_party_invites": false,
-	"auto_accept_guild_invites": false,
-	"friend_on_whisper": false,
-
-	# Glider (S12): "auto" pops the wing above the height gate; "manual"
-	# requires pressing jump again mid-fall (owner decision).
-	"glider_deployment": "auto",
-
-	# Graphics
-	"graphics_quality": 2,  # 0=Low, 1=Medium, 2=High, 3=Ultra
-	"vsync_enabled": true,
-	"max_fps": 60,
-	"show_fps_counter": false,
-	"particle_effects": true,
-	"show_other_players": true,
-	"player_nameplates": true,
-	"show_damage_numbers": true,
-	"show_health_bars": true,
-	"ui_scale": 1.0,
-	"ambient_occlusion": true,
-	"shadow_quality": 2,
-
-	# Audio
-	"master_volume": 1.0,
-	"music_volume": 0.8,
-	"sfx_volume": 1.0,
-	"voice_volume": 1.0,
-	"ambient_volume": 0.7,
-	"ui_sounds": true,
-	"enable_music": true,
-	"enable_voice_chat": false,
-
-	# Gameplay
-	"auto_loot": false,
-	"auto_attack": false,
-	"show_minimap": true,
-	"camera_distance": 10.0,
-	"camera_rotation_speed": 1.0,
-	"camera_smoothing": true,
-	"camera_fov": 90,  # Settings slider (60..110); ThirdPersonCamera consumes it
-	"camera_mode": 0,  # 0=Follow, 1=Action, 2=Fixed (Controls tab dropdown)
-	"invert_y_axis": false,
-	"invert_x_axis": false,
-	"enable_subtitles": true,
-	"language": "en",
-
-	# Privacy
-	"show_online_status": true,
-	"allow_friend_requests": true,
-	"allow_guild_invites": true,
-	"receive_whispers": true,
-	"receive_party_invites": true,
-	"show_location_to_friends": true,
-	"block_trade_requests": false,
-	"profile_visibility": 0,  # 0=Public, 1=Friends Only, 2=Hidden
-
-	# Chat
-	"chat_font_size": 14,
-	"chat_opacity": 0.9,
-	"chat_timestamps": true,
-	"chat_sounds": true,
-	"show_chat_filters": true,
-	"profanity_filter": true,
-	"channel_toggles": {
-		"global": true,
-		"zone": true,
-		"party": true,
-		"guild": true,
-		"whisper": true,
-		"trade": true,
-		"system": true
-	}
-}
+## The account defaults are AUTHORED, not written here:
+## data/balance/account_settings_defaults.tres (schema
+## core/schemas/account_settings_data.gd) owns all fifty-three rows and the
+## shape they must match. The rows that used to sit below this comment were a
+## SECOND copy of that concept, and `_account_defaults()` is now the one
+## reader. A missing or malformed record is a NAMED refusal (see that
+## function); it is never a quietly re-seeded default set.
 
 ## Character-specific default settings
 const DEFAULT_CHARACTER_SETTINGS: Dictionary = {
@@ -115,6 +46,8 @@ const DEFAULT_CHARACTER_SETTINGS: Dictionary = {
 
 # Active settings
 var _account_settings: Dictionary = {}
+## The record refusal is logged once, not on every settings read.
+var _defaults_refusal_logged: bool = false
 var _character_settings: Dictionary = {}
 var _global_settings: Dictionary = {}
 
@@ -139,8 +72,20 @@ func _get_registry() -> Node:
 		return null
 	return get_tree().root.get_node_or_null("AdapterRegistry")
 
+## The authored account defaults (data/balance/account_settings_defaults.tres),
+## as a fresh copy. A missing or malformed record is refused BY NAME and the
+## account starts with no tuned rows -- the old literal fallback is gone, so a
+## data mistake cannot masquerade as a shipped default set.
+func _account_defaults() -> Dictionary:
+	var rows: Dictionary = AccountSettingsData.defaults_copy()
+	if rows.is_empty() and not _defaults_refusal_logged:
+		_defaults_refusal_logged = true
+		GameLog.error("PlayerConfig: account defaults REFUSED -- no valid record at %s (author it; there is no literal catalog)" % AccountSettingsData.RECORD_PATH)
+	return rows
+
+
 func _init_defaults() -> void:
-	_account_settings = DEFAULT_ACCOUNT_SETTINGS.duplicate(true)
+	_account_settings = _account_defaults()
 	_character_settings = DEFAULT_CHARACTER_SETTINGS.duplicate(true)
 	_global_settings = {}
 	var reg := _get_registry()
@@ -165,7 +110,7 @@ func save_global_settings() -> bool:
 ## Load account settings
 func load_account_settings(account_id: String) -> bool:
 	_current_account_id = account_id
-	_account_settings = _load_settings("account:%s" % account_id, DEFAULT_ACCOUNT_SETTINGS)
+	_account_settings = _load_settings("account:%s" % account_id, _account_defaults())
 	if not _account_settings.is_empty():
 		settings_loaded.emit()
 		GameLog.info("PlayerConfig: Account settings loaded")
@@ -208,7 +153,7 @@ func save_character_settings() -> bool:
 func get_account_setting(key: String, default: Variant = null) -> Variant:
 	if _account_settings.has(key):
 		return _account_settings[key]
-	return default if default != null else DEFAULT_ACCOUNT_SETTINGS.get(key)
+	return default if default != null else AccountSettingsData.get_default(key)
 
 ## Set account setting
 func set_account_setting(key: String, value: Variant, save: bool = true) -> void:
@@ -267,7 +212,7 @@ func set_global_setting(key: String, value: Variant, save: bool = true) -> void:
 
 ## Reset account settings to defaults
 func reset_account_settings() -> void:
-	_account_settings = DEFAULT_ACCOUNT_SETTINGS.duplicate(true)
+	_account_settings = _account_defaults()
 	save_account_settings()
 	setting_changed.emit(SettingCategory.GENERAL, "reset", true)
 

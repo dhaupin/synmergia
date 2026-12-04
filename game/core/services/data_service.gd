@@ -27,6 +27,7 @@ const VaultBalanceData = preload("res://core/schemas/vault_balance_data.gd")
 const KillRewardBalanceData = preload("res://core/schemas/kill_reward_balance_data.gd")
 const StormBalanceData = preload("res://core/schemas/storm_balance_data.gd")
 const ContainerConfigData = preload("res://core/schemas/container_config_data.gd")
+const AccountSettingsData = preload("res://core/schemas/account_settings_data.gd")
 const CharacterClass = preload("res://core/schemas/character_class.gd")
 const Species = preload("res://core/schemas/species.gd")
 const Faction = preload("res://core/schemas/faction.gd")
@@ -269,6 +270,7 @@ func load_balance() -> void:
 	_install_sigil_sink_catalog()
 	_install_cooldown_balance()
 	_install_player_lock_config()
+	_install_account_settings()
 
 ## The container catalog (#181) is a data/containers record, not balance, and
 ## it is read STATICALLY by SlotService, ContainerSchema and the mounted
@@ -287,6 +289,24 @@ func load_containers() -> void:
 			record.containers.size(), record.expansion_costs.size()])
 	else:
 		GameLog.warn("DataService: container catalog malformed; containers refuse")
+
+## The authored account defaults (data/balance/account_settings_defaults.tres):
+## PlayerConfig seeds a fresh account from them and falls back to one for a key
+## a saved row does not carry. One install point; a missing or malformed record
+## leaves `defaults_copy()` EMPTY, which PlayerConfig refuses by name -- there is
+## no literal catalog in the service to quietly stand in for it.
+func _install_account_settings() -> void:
+	var record = _balance.get(AccountSettingsData.DATA_ID)
+	if record is AccountSettingsData and AccountSettingsData.install(record):
+		GameLog.info("DataService: Installed account settings defaults (%d rows)" % record.row_count())
+	else:
+		GameLog.warn("DataService: account settings defaults missing or malformed; account defaults REFUSE")
+
+func get_account_settings() -> AccountSettingsData:
+	var record = AccountSettingsData.current()
+	if record != null and record.is_valid():
+		return record
+	return null
 
 ## The authored container catalog (data/containers/container_configs.tres).
 func get_container_config() -> ContainerConfigData:
