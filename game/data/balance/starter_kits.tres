@@ -9,10 +9,10 @@ items_by_role = {
 0: ["wep_iron_sword"],
 1: ["wep_iron_sword"],
 2: ["wep_iron_sword"],
-3: ["wep_wooden_bow"],
-4: [],
-5: [],
-6: []
+3: ["wep_iron_sword"],
+4: ["wep_wooden_bow"],
+5: ["wep_wooden_bow"],
+6: ["wep_copper_cleaver"]
 }
 guaranteed_items = ["acc_tablet_wayfarer"]
 gold_by_role = {
@@ -24,3 +24,21 @@ gold_by_role = {
 5: 100,
 6: 100
 }
+# NOTES live at the END of this file on purpose: in Godot 4.7.2 a '#' comment
+# line placed immediately before a multi-line value silently swallows that
+# value (the property arrives empty, with no error), which is exactly how the
+# container record sat inert for months.
+#
+# One row per role, and the item must be legal for EVERY class in that role.
+# A kit is per role, so its weapon family has to sit in the intersection of the
+# three classes' can_use_* flags at level 1. Only three level-1 weapons ship:
+# wep_iron_sword (SWORD, no stat needs), wep_copper_cleaver (AXE, no stat
+# needs), wep_wooden_bow (BOW, agility 5 -- every class clears that).
+#   3 MAGE  : akkan_rune is melee+staff with no ranged, so melee is the only
+#             shared family; the bow that used to sit here was illegal for it.
+#   4 ROGUE : all three are melee+ranged -> the bow.
+#   5 BENDER: human_temporalist is staff+ranged with no melee, so ranged is the
+#             only shared family -> the bow.
+#   6 HEALER: human_cleric has no ranged, so melee is the shared family; the
+#             cleaver keeps the healer off the fighter's sword.
+# test_starter_readiness.gd asserts all of this over the whole catalog.
