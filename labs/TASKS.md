@@ -18,6 +18,27 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03o -- the eyes ride the facade (one decode path)
+
+The in-page `see` was hand-rolled beside the embedded facade: it read
+`window.__synAgentResult` itself and parsed it itself. That is exactly how the
+wasm probe failed on a working feature -- two decode paths, one of them unaware
+that the boundary hands back text.
+
+Now `see` is the facade's optional fifth primitive. `agent-client.js` binds
+`callbacks.see` only when the host carries the hook, so a blind surface refuses
+in the facade's own words (`this surface has no eyes`) instead of a bespoke
+message, and the facade's decode (text in, promise-aware, side channel
+fallback) is the only one. `canSee` is exposed on both the transport and the
+companion, so a caller can ask before it looks.
+
+Pins (`scripts/web_probe/test_agent_client_embedded.mjs`, 19/19): the host
+publishes on the side channel and returns nothing (the wasm law) -- a host that
+returned an object would hide a missing decode; malformed text is a refusal;
+a host without the hook is `canSee: false` and refuses; a dead hook never
+returns the previous frame.
+
+Co-authored-by: openhands <openhands@all-hands.dev>
 ## 2026-12-03n -- the respawn test was racing the weather, not the globe
 
 `test_scene_enemy_respawn` had been failing for 240 s at `captured record

@@ -51,17 +51,13 @@ function installHost(win, behaviour) {
         act: (payload) => { calls.push(['act', payload]); publish(behaviour.act(payload)); },
         events: (since) => { calls.push(['events', since]); publish(behaviour.events(since)); },
     };
-    // The eyes are a host capture, not an embedded-facade primitive: the host
-    // returns the descriptor directly (the GDScript facade reads its own
-    // side-channel and hands back the object).
+    // The eyes are a host capture: the hook publishes on the side channel and
+    // returns nothing, the same law as every other hook across the boundary.
     if (behaviour.see) {
-        // The real facade returns the JSON text it published (the wasm boundary
-        // never hands back an object); a test host that returned an object would
-        // hide a missing decode.
         win.SynmergiaAgent.see = (opts) => {
             calls.push(['see', opts]);
             const out = behaviour.see(opts);
-            return typeof out === 'string' ? out : JSON.stringify(out);
+            publish(typeof out === 'string' ? out : JSON.stringify(out));
         };
     }
     return calls;
@@ -282,7 +278,7 @@ test('see hands back the host capture in-page (the eyes are not door-only)', asy
     assert.deepEqual(calls.filter((c) => c[0] === 'see')[0][1], { label: 'x' }, 'the options reach the host unchanged');
 });
 
-test('see decodes the host JSON text, and malformed text is a refusal', async () => {
+test('see decodes the host text through the facade, and malformed text is a refusal', async () => {
     const win = loadPage();
     installHost(win, {
         observe: () => JSON.stringify({ ok: true }),
@@ -291,16 +287,29 @@ test('see decodes the host JSON text, and malformed text is a refusal', async ()
     const syn = win.SynmergiaCompanion.inPage();
     const bad = await syn.see({});
     assert.equal(bad.ok, false);
-    assert.match(bad.reason, /no decodable result/);
+    assert.match(bad.reason, /malformed JSON/);
 });
 
-test('see on a host without the hook is an honest refusal, never a fake success', async () => {
+test('see on a host without the hook is an honest refusal from the facade', async () => {
     const win = loadPage();
     installHost(win, { observe: () => JSON.stringify({ ok: true }) });
     const syn = win.SynmergiaCompanion.inPage();
     const out = await syn.see({ label: 'x' });
     assert.equal(out.ok, false);
-    assert.match(out.reason, /no see hook/);
+    assert.match(out.reason, /no eyes/);
+});
+
+test('canSee advertises the eyes, and a host without the hook is blind', async () => {
+    const sighted = loadPage();
+    installHost(sighted, {
+        observe: () => JSON.stringify({ ok: true }),
+        see: () => JSON.stringify({ ok: true, mode: 'image' }),
+    });
+    assert.equal(sighted.SynmergiaCompanion.inPage().canSee, true, 'a host with the hook has eyes');
+
+    const blind = loadPage();
+    installHost(blind, { observe: () => JSON.stringify({ ok: true }) });
+    assert.equal(blind.SynmergiaCompanion.inPage().canSee, false, 'a host without it is blind');
 });
 
 test('a hook that dies without publishing never returns the previous result', async () => {
