@@ -138,20 +138,11 @@ func _setup_content() -> void:
 	main.add_child(_cooldown_label)
 
 
-func _setup_header() -> void:
-	# The title IS a panel heading and changes with the report type, so it lives
-	# in the one header row and _on_type_changed rewrites it.
-	var panel := get_panel()
-	if not panel:
-		return
-	var main := panel.get_node_or_null("Main") as VBoxContainer
-	if not main:
-		return
-
-	var header := create_header_row("Submit Report")
-	main.add_child(header)
-	main.move_child(header, 0)
-	_title_label = header.get_node("Title") as Label
+## The title IS a panel heading and changes with the report type, so this keeps
+## a handle on the row the base built and _on_type_changed rewrites it.
+func _setup_standard_header() -> void:
+	super._setup_standard_header()
+	_title_label = get_panel().get_node_or_null("Main/Header/Title") as Label
 
 func _on_type_changed(index: int) -> void:
 	_report_type = index

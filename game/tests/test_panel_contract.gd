@@ -63,6 +63,7 @@ func _initialize() -> void:
 	_static_legs()
 	_static_shape_legs()
 	_static_own_panel_leg()
+	_static_header_hook_leg()
 	await _runtime_base_leg()
 	await _runtime_academy_leg()
 	_runtime_menu_manager_leg()
@@ -240,6 +241,25 @@ func _static_own_panel_leg() -> void:
 	_check(stale.is_empty(), "every own-Panel exemption is still real", ", ".join(stale))
 	_check(OWN_PANEL_EXEMPT.size() <= 2,
 		"the own-Panel exemption list has not grown", "%d exempt" % OWN_PANEL_EXEMPT.size())
+
+
+## One header. The base's pass is _setup_panel -> _setup_base_panel ->
+## _setup_header -> _setup_standard_header -> _setup_content. A panel that
+## overrides _setup_header() builds a row the standard pass then decorates,
+## which is how a second header row appears; the sanctioned way to add to the
+## header is to override _setup_standard_header() and call super() (inventory's
+## purse labels do exactly that).
+func _static_header_hook_leg() -> void:
+	var offenders: Array[String] = []
+	for path in _gd_files(UI_ROOT):
+		var text := _read(path)
+		if not _extends_ui_panel(text):
+			continue
+		if not _function_named(text, "_setup_header").is_empty():
+			offenders.append(path)
+	_check(offenders.is_empty(),
+		"no panel overrides _setup_header (extend _setup_standard_header instead)",
+		", ".join(offenders))
 
 
 ## A body that returns a constant and does nothing else: `pass`, `return null`,
