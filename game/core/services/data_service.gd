@@ -266,6 +266,7 @@ func load_balance() -> void:
 	_install_kill_reward_balance()
 	_install_storm_balance()
 	_install_water_features()
+	_install_sigil_sink_catalog()
 
 ## The container catalog (#181) is a data/containers record, not balance, and
 ## it is read STATICALLY by SlotService, ContainerSchema and the mounted
@@ -336,6 +337,17 @@ func _install_storm_balance() -> void:
 		GameLog.info("DataService: Installed royale storm ladder")
 	else:
 		GameLog.warn("DataService: storm ladder record missing or malformed; ROYALE refuses the wall")
+
+## The Concord SINK catalog (#186) is static too: SigilSinkService is a lazily
+## built singleton that resolves it through SigilSinkCatalogData, so a missing
+## or malformed record refuses every purchase by name instead of pricing from a
+## table in code.
+func _install_sigil_sink_catalog() -> void:
+	var record = _balance.get(SigilSinkCatalogData.DATA_ID)
+	if record is SigilSinkCatalogData and SigilSinkCatalogData.install(record):
+		GameLog.info("DataService: Installed Concord sink catalog (%d sinks)" % record.sinks.size())
+	else:
+		GameLog.warn("DataService: sink catalog record missing or malformed; SINKS refuse the purchase")
 
 ## The RIVER LOOK (#187, #188) is static too: WaterKit is a preload-only
 ## RefCounted built by the globe, and the river renderer reads this record.

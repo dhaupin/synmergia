@@ -99,6 +99,14 @@ const RECORDS := [
 		"corrupt_prop": "containers",
 		"corrupt_value": null,
 	},
+	{
+		"id": "sigil_sink_catalog",
+		"class": "SigilSinkCatalogData",
+		"schema": "res://core/schemas/sigil_sink_catalog_data.gd",
+		"record": "res://data/balance/sigil_sink_catalog.tres",
+		"corrupt_prop": "sinks",
+		"corrupt_value": null,
+	},
 ]
 
 ## A >= 4-entry Dictionary literal inside a schema is a row catalog trying to

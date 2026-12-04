@@ -28,6 +28,13 @@
 ## cannot pay is a hard GameLog.error. Every sale is a GL.info audit line and
 ## one purchase_granted emit for the panel.
 ##
+## The rows themselves are CONTENT and live in
+## `data/balance/sigil_sink_catalog.tres` (#186): sink ids, sigil prices, grant
+## quantities and this panel's flavour copy. This service keeps the behaviour --
+## the gates, the debit, the grant, the refund, the audit emit. A missing or
+## malformed record refuses every purchase by name (`no sink catalog record`)
+## instead of pricing anything from a second table kept here.
+##
 ## Wallet law: sigils ride the ONE purse (InventoryComponent via
 ## InventoryService); no sink ever touches gold.
 ##
@@ -50,48 +57,17 @@ const CURRENCY_ID := "currency_concord_sigil"
 const SOULBIND_ITEM_ID := "item_soulbind_ticket"
 const RATE_LIMIT_ACTION := "sigil_sink_purchase"
 
-## The kinds a catalog row can ride. "mount" and "title" are the only
-## grant legs implemented; anything else must not ship until its grant
-## leg ships WITH it (no fake sinks).
-enum SinkKind { MOUNT, TITLE, RESPAWN }
+## The kinds a catalog row can ride -- the SCHEMA owns the vocabulary now
+## (SigilSinkCatalogData.SinkKind); the alias keeps the grant legs below reading
+## the same names. A row whose kind has no implemented leg is refused at
+## install, so no sink can ship without its grant leg (no fake sinks).
+const CatalogSchema = preload("res://core/schemas/sigil_sink_catalog_data.gd")
+const SinkKind = CatalogSchema.SinkKind
 
-## THE CATALOG: priced against the processor SKUs (sigil_100 is the $4.99
-## floor, 650 is the $24.99 pack). Ladder: the honest entry ride sits at
-## ~$7.50 equivalent water-level for a starter game, deep-sea and sky
-## tiers climb from there. Only mounts whose datum declares
-## source == MountSource.VENDOR are sold here; DROP/QUEST/EVENT/FACTION/GM
-## sources keep their earn paths.
-const SINKS := [
-	{"sink_id": "respawn_soulbind_ticket", "kind": SinkKind.RESPAWN, "sigils": 25,
-	"quantity": 1,
-	"display_name": "Soulbinder's Ticket",
-	"detail": "One in-place resurrection: stand up where you fell (the sea's spot pays back a safe ground nearby), or pay it at a fallen ally when no healer reaches."},
-	{"sink_id": "respawn_soulbind_eight", "kind": SinkKind.RESPAWN, "sigils": 150,
-	"quantity": 8,
-	"display_name": "Soulbinder's Slice (x8)",
-	"detail": "Eight Soulbinder's Tickets for the price of six -- the raider's pocket set."},
-	{"sink_id": "mount_meadow_pacer", "kind": SinkKind.MOUNT, "sigils": 150,
-	"display_name": "Meadow Pacer",
-	"detail": "Every rider's first horse -- bought at the pillar shrine of the Concord."},
-	{"sink_id": "mount_plains_runner", "kind": SinkKind.MOUNT, "sigils": 250,
-	"display_name": "Plains Runner",
-	"detail": "The long-stride courier's horse of the plains roads."},
-	{"sink_id": "mount_reef_glider", "kind": SinkKind.MOUNT, "sigils": 400,
-	"display_name": "Reef Glider",
-	"detail": "A reef swimmer bred for the shiplanes; prefers a warm shallow."},
-	{"sink_id": "mount_trench_wyrm", "kind": SinkKind.MOUNT, "sigils": 650,
-	"display_name": "Trench Wyrm",
-	"detail": "Pressure-hardened deep swimmer; the underworld aquifers will still try to burn your boots."},
-	{"sink_id": "mount_storm_lancer", "kind": SinkKind.MOUNT, "sigils": 900,
-	"display_name": "Storm Lancer",
-	"detail": "The sky lancer of the storm roads -- fly over the storm, not into it."},
-	{"sink_id": "title_pillarsworn", "kind": SinkKind.TITLE, "sigils": 200,
-	"display_name": "Title: Pillarsworn",
-	"detail": "Equips as a prefix or suffix; the Concord's sworn pillar attendee."},
-	{"sink_id": "title_deepseabaron", "kind": SinkKind.TITLE, "sigils": 500,
-	"display_name": "Title: Deep Sea Baron",
-	"detail": "Equips as a prefix or suffix; a tallow-crown merchant of the Sundered Sea."},
-]
+## The catalog is the authored record (data/balance/sigil_sink_catalog.tres,
+## #186). It is READ, never copied: get_catalog/get_sink/prices all resolve
+## through SigilSinkCatalogData.current(), and a missing record returns no rows
+## and refuses every purchase by name.
 
 signal sink_purchased(player_id: String, sink_id: String, sigils: int)
 
@@ -124,11 +100,14 @@ func _inventory_of(player_id: String) -> InventoryComponent:
 
 func get_catalog(player_id: String = "") -> Array:
 	var rows: Array = []
-	for sink in SINKS:
+	var record = CatalogSchema.current()
+	if record == null:
+		return rows
+	for sink in record.rows():
 		var row: Dictionary = {
 			"sink_id": str(sink.get("sink_id")),
 			"kind": sink.get("kind"),
-			"kind_name": "mount" if sink.get("kind") == SinkKind.MOUNT else ("respawn" if sink.get("kind") == SinkKind.RESPAWN else "title"),
+			"kind_name": CatalogSchema.kind_name(int(sink.get("kind", -1))),
 			"sigils": int(sink.get("sigils", 0)),
 			"display_name": str(sink.get("display_name", "")),
 			"detail": str(sink.get("detail", "")),
@@ -140,10 +119,10 @@ func get_catalog(player_id: String = "") -> Array:
 	return rows
 
 func get_sink(sink_id: String) -> Dictionary:
-	for sink in SINKS:
-		if str(sink.get("sink_id")) == sink_id:
-			return sink
-	return {}
+	var record = CatalogSchema.current()
+	if record == null:
+		return {}
+	return record.get_sink(sink_id)
 
 func _owned(player_id: String, row: Dictionary) -> bool:
 	match row.get("kind"):
@@ -192,6 +171,10 @@ func buy_sink(player_id: String, sink_id: String) -> Dictionary:
 	var refused: Dictionary = {"success": false}
 	if player_id.is_empty():
 		return refused.merged({"reason": "no rider"})
+	# A missing or malformed catalog refuses the ACTION, not the row: there is no
+	# second table in code to fall back to, so the door closes by name.
+	if CatalogSchema.current() == null:
+		return refused.merged({"reason": "no sink catalog record"})
 
 	var sink := get_sink(sink_id)
 	if sink.is_empty():
