@@ -71,6 +71,69 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
   email. It registers through the real form; its combat legs are still red.
 - New: `test_container_capacity`, `test_world_boss_placement`.
 
+## 2026-12-04 - monolith round on `feat/wild-1204`, not yet on `staging` (#275)
+
+One long-lived branch carrying the records round, the CI selector fix, the
+world and water records, the UI doors and two waves of parallel lanes. Every
+change below was re-run and committed by hand; CI has not been observed on this
+branch, so this entry claims tests, not a green workflow. The narrative is in
+[`labs/TASKS.md`](./labs/TASKS.md) under `2026-12-04j` through `2026-12-04m`.
+
+### Added
+
+- **Sixteen class starter weapons, one per class** (`cc469dd1`).
+  `starter_kits.tres` gained `items_by_class` and `data/weapons/` gained
+  sixteen `wep_*_starter.tres` rows usable at level 1, so a fresh character
+  starts with a weapon of its own class instead of none at all.
+- **The town rosters and the town watch are world content (#192 slice 2)**
+  (`c44da669`). `world_content_main.tres` authors `npc_id`/`bearing_deg`/
+  `reach_rad`/`frame` per roster row and `guard_id`/`bearing_deg`/`reach_rad`
+  per posted guard, and a frame typo is a named refusal.
+- **The player lock policy and the cooldown catalog are authored records**
+  (`bd32f63b`): `player_locks.tres` and `cooldowns.tres`, installers in
+  `DataService`, both under `test_record_install_contract`.
+- **Gates for things that had none:** `test_gateway_transition_window`
+  (`75c20933`), `test_quest_completability` (`45b873ad`, every shipped quest's
+  objectives resolve against live data), `test_ui_doors` (`9a0f1a54`, every
+  feature has a mounted, openable path), `test_panel_a11y` (`de55f638`),
+  `test_player_lock_config` and `test_cooldown_balance` (`bd32f63b`).
+
+### Changed
+
+- **A body with no world position is refused, not read.** `WorldService`
+  stopped resolving a gateway for a body that is mid-transition, which was the
+  last red leg in `play_full_flow` (`75c20933`).
+- **Voting, reporting and the cooldown bar moved to the HUD and the menu
+  stack** before the Islands chain that used to mount them was deleted
+  (`9a0f1a54`): `island_manager`, `island_registry`, `island_placeholder` and
+  `test_islands` are gone.
+- **A bank tier with no price is refused** (`8ccd78ad`). The container ladder
+  no longer advertises rows the shared 10-tier ladder cannot price;
+  `SlotService` reads the same law.
+
+### Fixed
+
+- **Six caster classes could not hold their own starter weapon**
+  (`ab353837`): `class_akkan_seer`, `akkan_shaman`, `human_sorcerer`,
+  `synthetic_conduit`, `synthetic_overclocker` and `synthetic_psion` authored
+  `can_use_staves = false` while their kit handed them a staff.
+- **The dead bank capacity constant is gone**, `docs/build/testing.md` no
+  longer describes a retired runner, and `test_xss_bbcode` gained 40 lines of
+  escape legs (`d8ec16a9`).
+
+### Tests
+
+- The `[untriaged]` ratchet went 181 -> 19. Measured with the runner's own set
+  lint at this writing: 481 names declared, 500 runnable tests on disk, 19
+  pinned, set lint OK. Every survivor carries a reason in
+  `scripts/testsets.conf`.
+- The far-batch question is answered with a number instead of a change:
+  `probe_world_perf` reports the near set as 40 chunks, 344 nodes, 58
+  `MeshInstance3D` and 199 `MultiMesh` at 6639 instances, so far chunks are
+  already batched and a distance LOD was deliberately not shipped (`82d36216`).
+- No engine window was opened anywhere in this round; nothing here is a claim
+  about how any of it looks.
+
 ## 2026-12-03 - promoted to `main` (#248, #256)
 
 - **The map has a producer for every surface.** The spinnable globe map and

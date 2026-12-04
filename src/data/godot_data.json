@@ -1,11 +1,11 @@
 {
-  "lastSyncedAt": "2026-12-04T09:41:03.011Z",
+  "lastSyncedAt": "2026-12-04T10:39:00.092Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
     "acts": 3,
     "armors": 79,
-    "balance": 24,
+    "balance": 25,
     "biomes": 5,
     "calibration": 5,
     "classes": 39,
@@ -5382,6 +5382,15 @@
       "stat_respec_gold_per_point": 20,
       "_sourceFile": "game/data/balance/academy_balance.tres",
       "_scriptClass": "AcademyBalanceData"
+    },
+    "account_settings_defaults": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "account_settings_defaults",
+      "defaults": "{\n\"show_tutorial_tooltips\": true,\n\"showtutorial\": true,\n\"auto_accept_party_invites\": false,\n\"auto_accept_guild_invites\": false,\n\"friend_on_whisper\": false,\n\"glider_deployment\": \"auto\",\n\"graphics_quality\": 2,\n\"vsync_enabled\": true,\n\"max_fps\": 60,\n\"show_fps_counter\": false,\n\"particle_effects\": true,\n\"show_other_players\": true,\n\"player_nameplates\": true,\n\"show_damage_numbers\": true,\n\"show_health_bars\": true,\n\"ui_scale\": 1.0,\n\"ambient_occlusion\": true,\n\"shadow_quality\": 2,\n\"master_volume\": 1.0,\n\"music_volume\": 0.8,\n\"sfx_volume\": 1.0,\n\"voice_volume\": 1.0,\n\"ambient_volume\": 0.7,\n\"ui_sounds\": true,\n\"enable_music\": true,\n\"enable_voice_chat\": false,\n\"auto_loot\": false,\n\"auto_attack\": false,\n\"show_minimap\": true,\n\"camera_distance\": 10.0,\n\"camera_rotation_speed\": 1.0,\n\"camera_smoothing\": true,\n\"camera_fov\": 90,\n\"camera_mode\": 0,\n\"invert_y_axis\": false,\n\"invert_x_axis\": false,\n\"enable_subtitles\": true,\n\"language\": \"en\",\n\"show_online_status\": true,\n\"allow_friend_requests\": true,\n\"allow_guild_invites\": true,\n\"receive_whispers\": true,\n\"receive_party_invites\": true,\n\"show_location_to_friends\": true,\n\"block_trade_requests\": false,\n\"profile_visibility\": 0,\n\"chat_font_size\": 14,\n\"chat_opacity\": 0.9,\n\"chat_timestamps\": true,\n\"chat_sounds\": true,\n\"show_chat_filters\": true,\n\"profanity_filter\": true,\n\"channel_toggles\": {\n\"global\": true,\n\"zone\": true,\n\"party\": true,\n\"guild\": true,\n\"whisper\": true,\n\"trade\": true,\n\"system\": true\n}",
+      "_sourceFile": "game/data/balance/account_settings_defaults.tres",
+      "_scriptClass": "AccountSettingsData"
     },
     "agent_slots": {
       "script": {
@@ -35197,6 +35206,41 @@
           "bearing_deg": 50,
           "guard_id": "guard_gate",
           "reach_rad": 0.00075
+        }
+      ],
+      "structures": [
+        {
+          "bearing_deg": 92,
+          "kind": "gate",
+          "label": "Moon Gate",
+          "node": "MoonGate",
+          "reach_rad": 0.0005,
+          "target_world": "moon"
+        },
+        {
+          "bearing_deg": -92,
+          "kind": "gate",
+          "label": "The Ascent",
+          "node": "AscentGate",
+          "reach_rad": 0.0005,
+          "target_world": "underworld"
+        },
+        {
+          "bearing_deg": 175,
+          "kind": "portal",
+          "label": "",
+          "node": "DungeonPortal",
+          "reach_rad": 0.0006,
+          "ref_id": "dungeon_forest_depths_entrance"
+        },
+        {
+          "bearing_deg": 60,
+          "kind": "plot",
+          "label": "",
+          "node": "plot_haven_1",
+          "radius_m": 10,
+          "reach_rad": 0.00045,
+          "ref_id": "plot_haven_1"
         }
       ],
       "_sourceFile": "game/data/world_content/world_content_main.tres",
