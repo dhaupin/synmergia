@@ -23,11 +23,14 @@
 ## the value is the delta, the ledger remembers the hand that made it.
 ## No write is special-cased by species or role.
 ##
-## Key contract: keys are free-form strings (safe zone chars only --
-## "/" is rejected, it is the path separator). Values are payload
-## Dictionaries. A delete (erase) is itself a delta: a "cleared"
-## provenance record is written so the erasure is auditable, then the
-## live node is removed.
+## Key contract: keys are sanitized to the safe-zone alphabet, and "/" is
+## KEPT on purpose -- it is the hierarchy separator, so "harvest/iron_1"
+## nests under harvest/ and a parent key ("harvest") and a child key
+## ("harvest/iron_1") coexist at different paths. (This header used to claim
+## "/" was rejected, which contradicted SAFE_CHARS below and the code.)
+## Values are payload Dictionaries. A delete (erase) is itself a delta: a
+## "cleared" record replaces the live value at the same path so the erasure
+## is auditable, and a later set overwrites it.
 extends RefCounted
 
 const StateTreeScript = preload("res://core/frame/kv/state_tree.gd")

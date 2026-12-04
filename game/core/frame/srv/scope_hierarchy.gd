@@ -30,23 +30,56 @@ func _validate() -> Array[String]:
 		if node.parent_name != "" and not name_set.has(node.parent_name):
 			errors.append("Scope '%s' references missing parent '%s'" % [node.name, node.parent_name])
 
-	# Cycle detection: walk children from every declared root. A node
-	# visited twice within one traversal means the hierarchy loops.
+	# Cycles: NOT a walk that starts at the roots. A node in a loop has a
+	# parent, so no root traversal can ever reach it -- the old check only
+	# fired on a hierarchy with zero roots (a two-node loop), which the root
+	# count already refuses. A loop BESIDE a valid root sailed through and the
+	# engine built a partial tree from it.
+	#
+	# The law: with exactly one root, every declared node must be REACHABLE
+	# from it. A node that is not is either in a loop or orphaned, and its
+	# parent chain says which (a name that repeats in the chain is the loop).
 	# (Iterative, since GDScript does not allow nested func declarations.)
-	for node in nodes:
-		if node.parent_name != "":
-			continue
-		var visited := {}
-		var queue: Array = [node.name]
-		while not queue.is_empty():
-			var current: String = queue.pop_back()
-			if visited.has(current):
-				errors.append("Cycle detected in hierarchy starting at '%s'" % node.name)
+	if root_count == 1:
+		var root_name := ""
+		for node in nodes:
+			if node.parent_name == "":
+				root_name = node.name
 				break
-			visited[current] = true
+		var reached := {}
+		var frontier: Array = [root_name]
+		while not frontier.is_empty():
+			var current: String = frontier.pop_back()
+			if reached.has(current):
+				continue
+			reached[current] = true
 			for child in nodes:
 				if child.parent_name == current:
-					queue.append(child.name)
+					frontier.append(child.name)
+		var reported := {}
+		for node in nodes:
+			if reached.has(node.name):
+				continue
+			var chain := {}
+			var walk: String = node.name
+			var steps: int = nodes.size() + 1
+			while walk != "" and steps > 0:
+				if chain.has(walk):
+					break
+				chain[walk] = true
+				var parent := ""
+				for other in nodes:
+					if other.name == walk:
+						parent = other.parent_name
+						break
+				walk = parent
+				steps -= 1
+			if walk != "" and chain.has(walk):
+				if not reported.has(walk):
+					reported[walk] = true
+					errors.append("Cycle detected in hierarchy through '%s'" % walk)
+			else:
+				errors.append("Scope '%s' is not reachable from the root '%s'" % [node.name, root_name])
 
 	return errors
 
