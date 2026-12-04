@@ -1,11 +1,11 @@
 {
-  "lastSyncedAt": "2026-12-01T21:45:13.006Z",
+  "lastSyncedAt": "2026-12-04T07:26:16.860Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
     "acts": 3,
     "armors": 79,
-    "balance": 13,
+    "balance": 21,
     "biomes": 5,
     "calibration": 5,
     "classes": 39,
@@ -26,7 +26,7 @@
     "hordes": 7,
     "houses": 3,
     "items": 17,
-    "landmarks": 7,
+    "landmarks": 9,
     "loot_tables": 21,
     "models": 7,
     "mounts": 11,
@@ -36,6 +36,7 @@
     "npcs": 20,
     "oceans": 5,
     "physics_layers": 1,
+    "quality": 3,
     "quests": 27,
     "recipes": 40,
     "resources": 29,
@@ -49,12 +50,13 @@
     "status_effects": 94,
     "targets": 7,
     "territories": 3,
-    "thermals": 10,
+    "thermals": 12,
     "titles": 28,
     "vehicles": 4,
     "weapons": 92,
     "weather_events": 5,
     "world_bosses": 4,
+    "world_content": 1,
     "worlds": 3,
     "zones": 13
   },
@@ -5353,6 +5355,17 @@
     }
   },
   "balance": {
+    "a11y_exposure": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "a11y_exposure",
+      "world_radius": 40,
+      "fallback_count": 3,
+      "fallback_radius": 160,
+      "_sourceFile": "game/data/balance/a11y_exposure.tres",
+      "_scriptClass": "A11yExposureData"
+    },
     "academy_balance": {
       "script": {
         "_extResource": "1"
@@ -5541,6 +5554,19 @@
       "_sourceFile": "game/data/balance/housing_balance.tres",
       "_scriptClass": "HousingBalanceData"
     },
+    "kill_reward_balance": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "kill_reward_balance",
+      "xp_per_enemy_level": 12,
+      "gold_per_enemy_level": 3,
+      "min_reward_scale": 0.1,
+      "max_reward_scale": 5,
+      "grey_level_spread": 8,
+      "_sourceFile": "game/data/balance/kill_reward_balance.tres",
+      "_scriptClass": "KillRewardBalanceData"
+    },
     "payment_skus": {
       "script": {
         "_extResource": "1"
@@ -5587,6 +5613,37 @@
       "_sourceFile": "game/data/balance/payment_skus.tres",
       "_scriptClass": "PaymentSkuCatalogData"
     },
+    "repair_balance": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "repair_balance",
+      "base_cost_per_durability": 1,
+      "category_multipliers": [
+        1.5,
+        1,
+        0.5,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "rarity_multipliers": [
+        1,
+        1.25,
+        1.5,
+        2,
+        3
+      ],
+      "bulk_threshold": 5,
+      "bulk_discount": 0.1,
+      "_sourceFile": "game/data/balance/repair_balance.tres",
+      "_scriptClass": "RepairBalanceData"
+    },
     "scope_bands": {
       "script": {
         "_extResource": "1"
@@ -5613,6 +5670,141 @@
       "gold_by_role": "{\n0: 500,\n1: 200,\n2: 150,\n3: 150,\n4: 100,\n5: 100,\n6: 100\n}",
       "_sourceFile": "game/data/balance/starter_kits.tres",
       "_scriptClass": "StarterKitData"
+    },
+    "storm_balance": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "storm_balance",
+      "phases": [
+        {
+          "hold": 60,
+          "shrink": 30,
+          "radius_ratio": 0.65,
+          "damage": 1
+        },
+        {
+          "hold": 45,
+          "shrink": 30,
+          "radius_ratio": 0.4,
+          "damage": 2
+        },
+        {
+          "hold": 30,
+          "shrink": 30,
+          "radius_ratio": 0.22,
+          "damage": 4
+        },
+        {
+          "hold": 30,
+          "shrink": 45,
+          "radius_ratio": 0.1,
+          "damage": 7
+        },
+        {
+          "hold": 20,
+          "shrink": 30,
+          "radius_ratio": 0,
+          "damage": 10
+        }
+      ],
+      "_sourceFile": "game/data/balance/storm_balance.tres",
+      "_scriptClass": "StormBalanceData"
+    },
+    "balance/ui_theme": {
+      "script": {
+        "_extResource": "1_theme"
+      },
+      "font_ui_path": "",
+      "font_display_path": "",
+      "font_caption": 10,
+      "font_small": 12,
+      "font_body": 14,
+      "font_label": 16,
+      "font_title": 18,
+      "font_display": 24,
+      "space_xs": 4,
+      "space_sm": 8,
+      "space_md": 12,
+      "space_lg": 16,
+      "space_xl": 24,
+      "radius_sm": 4,
+      "radius_md": 6,
+      "radius_lg": 8,
+      "motion_fast": 0.12,
+      "motion_base": 0.2,
+      "motion_slow": 0.32,
+      "scrim_alpha": 0.6,
+      "overlay_alpha": 0.9,
+      "id": "balance/ui_theme",
+      "_sourceFile": "game/data/balance/ui_theme.tres",
+      "_scriptClass": "UIThemeData"
+    },
+    "vault_balance": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "vault_balance",
+      "slots_per_step": 10,
+      "gold_per_slot": 1000,
+      "personal_base_size": 100,
+      "guild_base_size": 200,
+      "account_base_size": 50,
+      "personal_max_size": 200,
+      "guild_max_size": 500,
+      "_sourceFile": "game/data/balance/vault_balance.tres",
+      "_scriptClass": "VaultBalanceData"
+    },
+    "vendor_balance": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "vendor_balance",
+      "location_multipliers": [
+        1,
+        1.25,
+        0.9,
+        2,
+        1.5
+      ],
+      "_sourceFile": "game/data/balance/vendor_balance.tres",
+      "_scriptClass": "VendorBalanceData"
+    },
+    "water_features": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "water_features",
+      "display_name": "River features",
+      "mouth_flare": 2.6,
+      "mouth_flare_from_t": 0.8,
+      "foam_width_k": 0.9,
+      "foam_color": {
+        "r": 0.86,
+        "g": 0.92,
+        "b": 0.94,
+        "a": 1
+      },
+      "foam_alpha": 0.55,
+      "fall_face_color": {
+        "r": 0.8,
+        "g": 0.9,
+        "b": 0.95,
+        "a": 1
+      },
+      "fall_face_alpha": 0.8,
+      "fall_face_depth_k": 1.15,
+      "fall_spray_color": {
+        "r": 0.9,
+        "g": 0.95,
+        "b": 0.97,
+        "a": 1
+      },
+      "fall_spray_alpha": 0.45,
+      "fall_spray_radius_k": 1.6,
+      "fall_spray_depth_k": 0.25,
+      "_sourceFile": "game/data/balance/water_features.tres",
+      "_scriptClass": "WaterFeatureData"
     }
   },
   "biomes": {
@@ -8494,9 +8686,10 @@
         "_extResource": "1"
       },
       "containers": "{\n0: {\n\"name\": \"Inventory\",\n\"base_slots\": 24,\n\"max_slots\": 120,\n\"max_tier\": 8,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 6,\n\"grid_rows\": 4,\n\"sort_order\": 0,\n\"icon\": \"res://ui/icons/inventory.png\",\n\"expandable\": true,\n\"tradable\": true,\n\"requires_permission\": false\n},\n1: {\n\"name\": \"Bank\",\n\"base_slots\": 100,\n\"max_slots\": 400,\n\"max_tier\": 25,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 10,\n\"grid_rows\": 10,\n\"sort_order\": 1,\n\"icon\": \"res://ui/icons/bank.png\",\n\"expandable\": true,\n\"tradable\": false,\n\"requires_permission\": false\n},\n2: {\n\"name\": \"Guild Vault\",\n\"base_slots\": 200,\n\"max_slots\": 800,\n\"max_tier\": 50,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 10,\n\"grid_rows\": 20,\n\"sort_order\": 2,\n\"icon\": \"res://ui/icons/guild_vault.png\",\n\"expandable\": true,\n\"tradable\": false,\n\"requires_permission\": true,\n\"permission_levels\": [\"view\", \"deposit\", \"withdraw\", \"manage\"]\n},\n3: {\n\"name\": \"House Storage\",\n\"base_slots\": 50,\n\"max_slots\": 200,\n\"max_tier\": 12,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 10,\n\"grid_rows\": 5,\n\"sort_order\": 3,\n\"icon\": \"res://ui/icons/house_storage.png\",\n\"expandable\": true,\n\"tradable\": false,\n\"requires_permission\": false,\n\"owner_only\": true\n},\n4: {\n\"name\": \"Saddlebags\",\n\"base_slots\": 12,\n\"max_slots\": 36,\n\"max_tier\": 2,\n\"allow_stack\": true,\n\"max_stack\": 100,\n\"grid_cols\": 6,\n\"grid_rows\": 2,\n\"sort_order\": 4,\n\"icon\": \"res://ui/icons/mount_inventory.png\",\n\"expandable\": true,\n\"tradable\": false,\n\"requires_permission\": false\n},\n5: {\n\"name\": \"Equipment\",\n\"base_slots\": 16,\n\"max_slots\": 16,\n\"max_tier\": 0,\n\"allow_stack\": false,\n\"max_stack\": 1,\n\"grid_cols\": 4,\n\"grid_rows\": 4,\n\"sort_order\": 5,\n\"icon\": \"res://ui/icons/equipment.png\",\n\"expandable\": false,\n\"tradable\": false,\n\"requires_permission\": false\n},\n6: {\n\"name\": \"Loot\",\n\"base_slots\": 24,\n\"max_slots\": 24,\n\"max_tier\": 0,\n\"allow_stack\": false,\n\"max_stack\": 1,\n\"grid_cols\": 6,\n\"grid_rows\": 4,\n\"sort_order\": 10,\n\"icon\": \"res://ui/icons/loot.png\",\n\"expandable\": false,\n\"tradable\": false,\n\"requires_permission\": false,\n\"temporary\": true,\n\"auto_close_distance\": 10.0\n},\n7: {\n\"name\": \"Shop\",\n\"base_slots\": 0,\n\"max_slots\": 0,\n\"max_tier\": 0,\n\"allow_stack\": false,\n\"max_stack\": 1,\n\"grid_cols\": 6,\n\"grid_rows\": 0,\n\"sort_order\": 20,\n\"icon\": \"res://ui/icons/shop.png\",\n\"expandable\": false,\n\"tradable\": false,\n\"requires_permission\": false,\n\"is_vendor\": true\n},\n8: {\n\"name\": \"Trade\",\n\"base_slots\": 12,\n\"max_slots\": 12,\n\"max_tier\": 0,\n\"allow_stack\": true,\n\"max_stack\": 9999,\n\"grid_cols\": 4,\n\"grid_rows\": 3,\n\"sort_order\": 15,\n\"icon\": \"res://ui/icons/trade.png\",\n\"expandable\": false,\n\"tradable\": false,\n\"requires_permission\": false,\n\"two_sided\": true\n},\n}",
+      "expansion_costs": "[\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 1000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 2500},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 5000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 10000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 25000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 50000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 100000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 250000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 500000},\n{\"slots\": 12, \"currency\": \"gold\", \"base_cost\": 1000000},\n]",
       "id": "containers/container_configs",
       "_sourceFile": "game/data/containers/container_configs.tres",
-      "_scriptClass": "ContainerConfigs"
+      "_scriptClass": "ContainerConfigData"
     },
     "containers/container_inventory": {
       "script": {
@@ -12831,6 +13024,28 @@
       "_sourceFile": "game/data/landmarks/landmark_deep_root.tres",
       "_scriptClass": "LandmarkData"
     },
+    "landmark_gloamwood_meadow": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "landmark_gloamwood_meadow",
+      "display_name": "Gloamwood Meadow",
+      "description": "The misty treeline the meadow's thistle boars and whisp-moths graze; the herd ground the Gloamwood's edge is known by.",
+      "kind": 8,
+      "dir": {
+        "x": 0.9471,
+        "y": 0.1312,
+        "z": 0.2931
+      },
+      "world_id": "main",
+      "zone_id": "zone_forest_meadow",
+      "map_icon": "site",
+      "discover": 0,
+      "gateway_id": "",
+      "codex_ref": "",
+      "_sourceFile": "game/data/landmarks/landmark_gloamwood_meadow.tres",
+      "_scriptClass": "LandmarkData"
+    },
     "landmark_gull_island": {
       "script": {
         "_extResource": "1"
@@ -12919,6 +13134,28 @@
       "_sourceFile": "game/data/landmarks/landmark_home_ring.tres",
       "_scriptClass": "LandmarkData"
     },
+    "landmark_nexus_central": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "landmark_nexus_central",
+      "display_name": "Nexus Central",
+      "description": "The dormant machine capital on the cove strand; the Concord monolith and the Skill Academy crown it.",
+      "kind": 0,
+      "dir": {
+        "x": 0.9988,
+        "y": 0.0489,
+        "z": 0
+      },
+      "world_id": "main",
+      "zone_id": "zone_nexus_central",
+      "map_icon": "settlement",
+      "discover": 0,
+      "gateway_id": "",
+      "codex_ref": "",
+      "_sourceFile": "game/data/landmarks/landmark_nexus_central.tres",
+      "_scriptClass": "LandmarkData"
+    },
     "landmark_novo_concord": {
       "script": {
         "_extResource": "1"
@@ -12975,7 +13212,7 @@
       "entries": "[{\n\"item_id\": \"potion_health_small\",\n\"min_quantity\": 1,\n\"max_quantity\": 3,\n\"drop_rate\": 0.4,\n\"rarity_weight\": 1.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
       "currency_drops": [
         {
-          "currency_id": "gold",
+          "currency_id": "currency_gold",
           "min_amount": 5,
           "max_amount": 20,
           "drop_rate": 0.9,
@@ -13067,7 +13304,7 @@
       "entries": "[{\n\"item_id\": \"res_copper_ore\",\n\"min_quantity\": 1,\n\"max_quantity\": 3,\n\"drop_rate\": 0.35,\n\"rarity_weight\": 1.6,\n\"is_guaranteed\": false,\n\"conditions\": []",
       "currency_drops": [
         {
-          "currency_id": "gold",
+          "currency_id": "currency_gold",
           "min_amount": 2,
           "max_amount": 9,
           "drop_rate": 0.5,
@@ -13183,7 +13420,7 @@
       "entries": "[{\n\"item_id\": \"res_salvage_plate\",\n\"min_quantity\": 1,\n\"max_quantity\": 2,\n\"drop_rate\": 0.30,\n\"rarity_weight\": 1.5,\n\"is_guaranteed\": false,\n\"conditions\": []",
       "currency_drops": [
         {
-          "currency_id": "gold",
+          "currency_id": "currency_gold",
           "min_amount": 5,
           "max_amount": 20,
           "drop_rate": 0.6,
@@ -13280,7 +13517,7 @@
       "entries": "[{\n\"item_id\": \"potion_health_small\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 0.15,\n\"rarity_weight\": 1.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
       "currency_drops": [
         {
-          "currency_id": "gold",
+          "currency_id": "currency_gold",
           "min_amount": 1,
           "max_amount": 4,
           "drop_rate": 0.6,
@@ -13334,7 +13571,7 @@
       "entries": "[{\n\"item_id\": \"potion_health_small\",\n\"min_quantity\": 1,\n\"max_quantity\": 2,\n\"drop_rate\": 0.3,\n\"rarity_weight\": 1.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
       "currency_drops": [
         {
-          "currency_id": "gold",
+          "currency_id": "currency_gold",
           "min_amount": 2,
           "max_amount": 8,
           "drop_rate": 0.9,
@@ -15695,6 +15932,11 @@
       },
       "floor_radius": 9,
       "floor_y": 2000,
+      "map_anchor": {
+        "x": -26,
+        "y": 2001.2,
+        "z": 20
+      },
       "max_depth": 4,
       "current_direction": {
         "x": 0.25,
@@ -15733,6 +15975,11 @@
       },
       "floor_radius": 3.4,
       "floor_y": 2000,
+      "map_anchor": {
+        "x": 12,
+        "y": 2002.4,
+        "z": 0
+      },
       "max_depth": 4,
       "current_direction": {
         "x": 0,
@@ -15769,6 +16016,11 @@
       },
       "floor_radius": 2500,
       "floor_y": -75,
+      "map_anchor": {
+        "x": 3000,
+        "y": 0,
+        "z": 0
+      },
       "max_depth": 60,
       "current_direction": {
         "x": 1,
@@ -15804,6 +16056,11 @@
         "z": 0
       },
       "floor_radius": 980,
+      "map_anchor": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
       "waterline_is_radial": true,
       "surface_radius": 1188,
       "pool_dir": {
@@ -15848,6 +16105,11 @@
       },
       "floor_radius": 19400,
       "floor_y": 0,
+      "map_anchor": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
       "waterline_is_radial": true,
       "max_depth": 60,
       "current_direction": {
@@ -15932,6 +16194,47 @@
       "audit_locked": true,
       "_sourceFile": "game/data/physics_layers/physics_layers_main.tres",
       "_scriptClass": "LayerProfile"
+    }
+  },
+  "quality": {
+    "q_high": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "q_high",
+      "grass_density_mult": 1,
+      "detail_density_mult": 1,
+      "tree_density_mult": 1,
+      "stone_density_mult": 1,
+      "notes": "The authored band, unchanged: every density as TerrainProvider declares it.",
+      "_sourceFile": "game/data/quality/q_high.tres",
+      "_scriptClass": "QualityProfile"
+    },
+    "q_low": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "q_low",
+      "grass_density_mult": 0.35,
+      "detail_density_mult": 0.5,
+      "tree_density_mult": 0.6,
+      "stone_density_mult": 0.5,
+      "notes": "Phone / weak browser: the authored world at a third of the ground cover. Terrain, biomes and prop kinds are untouched.",
+      "_sourceFile": "game/data/quality/q_low.tres",
+      "_scriptClass": "QualityProfile"
+    },
+    "q_medium": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "q_medium",
+      "grass_density_mult": 0.7,
+      "detail_density_mult": 0.75,
+      "tree_density_mult": 0.85,
+      "stone_density_mult": 0.75,
+      "notes": "Mid-range: most of the authored band, for a small laptop window or a strong phone.",
+      "_sourceFile": "game/data/quality/q_medium.tres",
+      "_scriptClass": "QualityProfile"
     }
   },
   "quests": {
@@ -27312,7 +27615,6 @@
       "id": "akkan",
       "display_name": "Akkan",
       "description": "Ancient warriors from the dark lands. Known for their strength and martial prowess.",
-      "model_path": "",
       "icon_path": "res://icons/species/akkan.png",
       "default_skin_color": {
         "r": 0.6,
@@ -27418,7 +27720,6 @@
       "id": "human",
       "display_name": "Human",
       "description": "Versatile survivors of the eastern plains. Known for their adaptability and diplomatic skills.",
-      "model_path": "",
       "icon_path": "res://icons/species/human.png",
       "default_skin_color": {
         "r": 0.9,
@@ -27534,7 +27835,6 @@
       "id": "synthetic",
       "display_name": "Synthetic",
       "description": "An emergent AI consciousness. Equal to humans in rights and capabilities.",
-      "model_path": "",
       "icon_path": "res://icons/species/synthetic.png",
       "default_skin_color": {
         "r": 0.7,
@@ -29873,6 +30173,54 @@
       "feeds_thermal_id": "",
       "lore": "The western wall exhales at dusk. Drop-disengage, ride, and fall back into the circle before the fog forgets you.",
       "_sourceFile": "game/data/thermals/thermal_valley_west.tres",
+      "_scriptClass": "ThermalUpdraft"
+    },
+    "vortex_haven_whirl": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "vortex_haven_whirl",
+      "display_name": "The Hearth Whirl",
+      "kind": 2,
+      "activation": 0,
+      "zone_id": "zone_village_center",
+      "position": {
+        "x": 120,
+        "y": 0,
+        "z": -55
+      },
+      "radius": 16,
+      "column_height": 160,
+      "strength": 0.65,
+      "launch_speed": 26,
+      "spin_speed": 6,
+      "feeds_thermal_id": "",
+      "lore": "Haven's chimneys do not all breathe straight. Two doors down from the Rise the warm air leans as it climbs -- the old folk call it the kitchen turn, and the only honest way to cross the west field without a wing is to step in and let it carry you. The Concord surveyed it as a weather habit; the gliders call it a road.",
+      "_sourceFile": "game/data/thermals/vortex_haven_whirl.tres",
+      "_scriptClass": "ThermalUpdraft"
+    },
+    "vortex_valley_gyre": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "vortex_valley_gyre",
+      "display_name": "The Valley Gyre",
+      "kind": 2,
+      "activation": 0,
+      "zone_id": "zone_royale_valley",
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 95
+      },
+      "radius": 18,
+      "column_height": 180,
+      "strength": 0.7,
+      "launch_speed": 26,
+      "spin_speed": 7.5,
+      "feeds_thermal_id": "",
+      "lore": "The valley's two lifts stand east and west of the bowl, and between them the air turns. The Gyre is the turn: a wide slow wheel that picks a body up and hands it to the far rim. Arena crowds swear the heat climbs in a spiral here because the valley itself remembers being a caldera; the rangers only say the grass leans one way.",
+      "_sourceFile": "game/data/thermals/vortex_valley_gyre.tres",
       "_scriptClass": "ThermalUpdraft"
     }
   },
@@ -33773,6 +34121,39 @@
       "window_seconds": 3600,
       "_sourceFile": "game/data/world_bosses/world_boss_trench_sentinel.tres",
       "_scriptClass": "WorldBossData"
+    }
+  },
+  "world_content": {
+    "main": {
+      "script": {
+        "_extResource": "1_world_content"
+      },
+      "id": "main",
+      "display_name": "Synmergia - the spawn plaza's wildlife",
+      "enemy_batches": [
+        {
+          "bearing_deg": 250,
+          "reach_rad": 0.018,
+          "template_id": "wolf"
+        },
+        {
+          "bearing_deg": 285,
+          "reach_rad": 0.022,
+          "template_id": "wolf"
+        },
+        {
+          "bearing_deg": 70,
+          "reach_rad": 0.02,
+          "template_id": "thistle_boar"
+        },
+        {
+          "bearing_deg": 320,
+          "reach_rad": 0.01,
+          "template_id": "training_dummy"
+        }
+      ],
+      "_sourceFile": "game/data/world_content/world_content_main.tres",
+      "_scriptClass": "WorldContentData"
     }
   },
   "worlds": {
