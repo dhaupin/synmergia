@@ -183,11 +183,21 @@ func _header_row_has_label(row: HBoxContainer) -> bool:
 	return false
 
 ## Load accessibility settings from PlayerConfig
+##
+## ONE KEY PER CONCEPT: this read `ui_scale` -- the WHOLE-INTERFACE canvas
+## scale the Graphics tab's "Interface Scale" slider writes and GraphicsService
+## applies -- while UIStyles.get_text_scale() and MenuManager's accessibility
+## broadcast read `ui_text_scale`, the Accessibility tab's text multiplier.
+## _text_scale is fed to UIStyles.apply_text_scaling, so it is TEXT: a panel
+## booted at one size and was re-stamped at another the moment any broadcast
+## fired, from two settings that both called themselves the text size. Read the
+## text key, and clamp it to the same 0.8..1.5 band UIStyles applies so the
+## boot value and the broadcast agree exactly.
 func _load_accessibility_settings() -> void:
 	var pc = get_node_or_null("/root/PlayerConfig")
 	if pc:
 		_high_contrast = pc.get_account_setting("high_contrast", false)
-		_text_scale = pc.get_account_setting("ui_scale", 1.0)
+		_text_scale = clampf(float(pc.get_account_setting("ui_text_scale", 1.0)), 0.8, 1.5)
 		_reduce_motion = pc.get_account_setting("reduce_motion", false)
 
 ## Override these in subclasses

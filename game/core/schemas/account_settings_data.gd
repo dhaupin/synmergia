@@ -58,6 +58,15 @@ const KEYS: Dictionary = {
 	"ui_scale": TYPE_FLOAT,
 	"ambient_occlusion": TYPE_BOOL,
 	"shadow_quality": TYPE_INT,
+	# The four Graphics-tab rows the panel authored but the shape never
+	# declared (2026-12-04): a `set_account_setting` on an unknown key was
+	# accepted by PlayerConfig and then refused by every validator, so the
+	# control saved a value no shape could carry. They are indices into
+	# `data/balance/graphics_presets.tres`, not literals.
+	"resolution": TYPE_INT,
+	"window_mode": TYPE_INT,
+	"bloom_effects": TYPE_BOOL,
+	"antialiasing": TYPE_INT,
 	# Audio
 	"master_volume": TYPE_FLOAT,
 	"music_volume": TYPE_FLOAT,
