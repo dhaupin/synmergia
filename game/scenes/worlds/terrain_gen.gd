@@ -1240,6 +1240,10 @@ const MOIST_FREQ_FINE: float = 7.0
 
 ## Biome resolution thresholds (documented, pinned by probe).
 const SNOWLINE_T: float = 0.22   # temperature below this freezes
+## The cover a snowy site may still grow: at or past this snow weight the
+## scatter layer refuses ground cover (grass, land detail) -- a green blade
+## on white paint is the two layers disagreeing about the same ground.
+const SNOW_COVER_MAX: float = 0.5
 const ALPINE_T: float = 0.34     # freeze-adjacent stone band
 const DRY_T: float = 0.32        # moisture below this in warmth = desert
 const SWAMP_T: float = 0.68      # moisture above this + low = swamp
@@ -1270,6 +1274,23 @@ class ClimateSample:
 ## poles, smoothstep), plus altitude lapse, plus seeded noise jitter.
 ## PERF: sector-memoized (the canonical quantized law -- the mesh pass
 ## asks temperature at every vertex corner through biome weights).
+## THE SNOW COVER (0..1): the one snow law. The ground paints it (colour and
+## splat weight) and the scatter layer refuses to grow cover past
+## SNOW_COVER_MAX, so the white layer and the green layer cannot disagree.
+## The boot apron is excepted: the spawn stays dry-green at any temperature.
+static func snow_cover(d: Vector3, temperature: float) -> float:
+	if temperature >= SNOWLINE_T + 0.04:
+		return 0.0
+	if d.normalized().angle_to(SPAWN_CENTER) <= SPAWN_APRON_OUTER_ANG:
+		return 0.0
+	return clampf((SNOWLINE_T + 0.04 - temperature) / 0.08, 0.0, 1.0)
+
+
+## The snow cover at a direction (the temperature read is cached).
+static func snow_cover_at(d: Vector3, world_seed: PackedByteArray) -> float:
+	return snow_cover(d, climate_temperature(d, world_seed))
+
+
 static var _temperature_cache = SECTOR_CACHE.new()
 static func climate_temperature(d: Vector3, world_seed: PackedByteArray) -> float:
 	d = d.normalized()
@@ -1650,12 +1671,9 @@ static func vertex_color(d: Vector3, world_seed: PackedByteArray, lift: float, s
 		c = c.darkened(fracture * 0.30)
 	# Snowline via temperature: below the freeze band, snow takes over
 	# (spawn apron excepted -- the boot stays dry-green).
-	var t: float = gs.temperature
-	if t < SNOWLINE_T + 0.04:
-		var ang_spawn: float = d.normalized().angle_to(SPAWN_CENTER)
-		if ang_spawn > SPAWN_APRON_OUTER_ANG:
-			var snow: float = clampf((SNOWLINE_T + 0.04 - t) / 0.08, 0.0, 1.0)
-			c = c.lerp(Color(0.88, 0.90, 0.93), snow * 0.85)
+	var snow: float = snow_cover(d, gs.temperature)
+	if snow > 0.0:
+		c = c.lerp(Color(0.88, 0.90, 0.93), snow * 0.85)
 	# Wet dimming below the waterline (the ocean shell paints the water
 	# body; the dimmed ground reads as depth through it).
 	if lift < sea - 0.2:
@@ -1805,11 +1823,7 @@ static func splat_skin_from(gs: GroundSample, world_seed: PackedByteArray, lift:
 	w_rock = w_rock + (1.0 - w_rock) * f_rock
 	var aux: Vector2 = Vector2(0.0, 1.0)
 	# THE SNOWLINE (same law: temperature, spawn apron dry-green).
-	var t: float = gs.temperature
-	if t < SNOWLINE_T + 0.04:
-		var ang_spawn: float = d.normalized().angle_to(SPAWN_CENTER)
-		if ang_spawn > SPAWN_APRON_OUTER_ANG:
-			aux.x = clampf((SNOWLINE_T + 0.04 - t) / 0.08, 0.0, 1.0) * 0.85
+	aux.x = snow_cover(d, gs.temperature) * 0.85
 	# THE DIMMING STACK (post-blend leg), folded into aux.y:
 	var cn: Vector4 = gs.crag
 	if lift < sea - 0.2:

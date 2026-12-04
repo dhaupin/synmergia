@@ -35,6 +35,12 @@ const WATER_CHUNKS := 72
 const CARPET_CHUNKS := 6
 ## How many WET chunks to build a grass carpet for (the water half of the law).
 const WET_CARPET_CHUNKS := 3
+## The snow scan: how many chunks to classify, how many snowy ones to test,
+## how many candidate sites per chunk, and how many carpets to build.
+const SNOW_SCAN := 400
+const SNOW_CHUNKS := 4
+const SNOW_SITES := 40
+const SNOW_CARPETS := 4
 
 var _fails: int = 0
 var _layer = null
@@ -68,6 +74,7 @@ func _run() -> void:
 	_water_leg()
 	_carpet_leg(road_keys)
 	_settlement_leg()
+	_snow_leg()
 	print("probe_scatter_ground_law: %s" % ("PASS" if _fails == 0 else "FAIL (%d)" % _fails))
 	quit(0 if _fails == 0 else 1)
 
@@ -291,6 +298,102 @@ func _settlement_leg() -> void:
 				plaza_blades += 1
 	_ok("V4 the plaza keeps its grass carpet (the refusal is family-aware, not a bald disc)",
 		plaza_blades > 0, "%d blades on the plaza" % plaza_blades)
+
+
+## S: the snow layer and the green layer must agree. The paint buries a site by
+## temperature; the grass carpet is keyed by BIOME. A cold grassland is painted
+## white and still grows a full carpet, so before the law every blade on a
+## snowfield stood in the snow (measured: 14979 of 14979 blades on snowy chunks,
+## the worst at full cover in a grassland biome).
+func _snow_leg() -> void:
+	var snowy: Array = []
+	var seen: Dictionary = {}
+	for i in range(SNOW_SCAN):
+		var key: int = PropChunk.chunk_for_dir(_fib_dir(i, SNOW_SCAN), DEPTH)
+		if seen.has(key):
+			continue
+		seen[key] = true
+		var center: Vector3 = PropChunk.chunk_center_dir(key, DEPTH)
+		if _prov.snow_cover(center) < TerrainGen.SNOW_COVER_MAX:
+			continue
+		# A snowy chunk that would OTHERWISE grow grass: zero blades there is the
+		# law's doing, not the biome's, so this control keeps S3 from passing on a
+		# chunk that grows nothing anyway.
+		if _prov.grass_density(_prov.biome_id(center)) <= 0.0:
+			continue
+		snowy.append(key)
+	_ok("S1 the world has snowy ground that would grow grass (control)", snowy.size() > 0,
+		"%d of %d chunks" % [snowy.size(), seen.size()])
+	# The law FIRES: real carpet candidate sites inside the snowy chunks are
+	# refused by name, so a green run cannot come from a chunk with no grass.
+	var refused: int = 0
+	var offered: int = 0
+	for i in range(mini(SNOW_CHUNKS, snowy.size())):
+		var key: int = int(snowy[i])
+		for j in range(SNOW_SITES):
+			var dir: Vector3 = PropChunk.cell_point(key, float(j) / float(SNOW_SITES),
+				fmod(float(j) * 0.6180339887, 1.0), DEPTH)
+			offered += 1
+			if str(_prov.scatter_refusal(dir, "grass")) == "snow":
+				refused += 1
+	_ok("S2 the law refuses real cover sites on snow (control: it fires)", refused > 0,
+		"%d of %d sites refused" % [refused, offered])
+	# And the carpet honours it: no blade stands where the paint is white.
+	var first_batch: int = _layer.carpet_batches.size()
+	for i in range(mini(SNOW_CARPETS, snowy.size())):
+		var key: int = int(snowy[i])
+		var node := Node3D.new()
+		get_root().add_child(node)
+		_layer._grass_enqueue(key, node)
+		var guard: int = 0
+		while _layer._grass_jobs.has(key) and guard < 400:
+			_layer._grass_advance(50.0)
+			guard += 1
+		node.queue_free()
+	var blades: int = 0
+	var buried: int = 0
+	var worst: String = ""
+	var worst_snow: float = 0.0
+	for bi in range(first_batch, _layer.carpet_batches.size()):
+		for b in _layer.carpet_batches[bi]:
+			blades += 1
+			var snow: float = _prov.snow_cover(b["dir"])
+			if snow >= TerrainGen.SNOW_COVER_MAX:
+				buried += 1
+				if snow > worst_snow:
+					worst_snow = snow
+					worst = "blade at snow %.2f" % snow
+	_ok("S3 no carpet blade stands on painted snow", buried == 0,
+		"%d of %d blades%s" % [buried, blades, ("  worst: " + worst) if worst != "" else ""])
+	_ok("S4 those chunks grow grass off the snow (control: the carpet still works)",
+		_dry_neighbour_blades() > 0, "%d blades on a nearby clear chunk" % _dry_neighbour_blades())
+
+
+## A carpet on the first non-snowy grass chunk the scan meets: the control that
+## the carpet is not simply dead everywhere.
+func _dry_neighbour_blades() -> int:
+	for i in range(SNOW_SCAN):
+		var key: int = PropChunk.chunk_for_dir(_fib_dir(i, SNOW_SCAN), DEPTH)
+		var center: Vector3 = PropChunk.chunk_center_dir(key, DEPTH)
+		if _prov.snow_cover(center) > 0.0:
+			continue
+		if _prov.grass_density(_prov.biome_id(center)) <= 0.0:
+			continue
+		var first_batch: int = _layer.carpet_batches.size()
+		var node := Node3D.new()
+		get_root().add_child(node)
+		_layer._grass_enqueue(key, node)
+		var guard: int = 0
+		while _layer._grass_jobs.has(key) and guard < 400:
+			_layer._grass_advance(50.0)
+			guard += 1
+		node.queue_free()
+		var n: int = 0
+		for bi in range(first_batch, _layer.carpet_batches.size()):
+			n += _layer.carpet_batches[bi].size()
+		if n > 0:
+			return n
+	return 0
 
 
 ## Every scattered site in a chunk record, flattened to {dir, family}.

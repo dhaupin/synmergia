@@ -254,6 +254,10 @@ func deep_beds() -> Array:
 ## plaza, stones and flowers on the paving. Its ground is painted grass, so the
 ## carpet and the blade field stay -- a bare 480 m disc would be a bald patch.
 const SETTLEMENT_BLOCKERS: Array = ["tree", "rock", "boulder", "stone", "detail"]
+## Families the snow buries. A pine on a white slope is right (a snowy forest is
+## still a forest); a green blade or a fern through the snow is the two layers
+## disagreeing about the same ground.
+const SNOW_BURIED: Array = ["grass", "detail"]
 
 
 func scatter_refusal(dir: Vector3, family: String) -> String:
@@ -261,4 +265,12 @@ func scatter_refusal(dir: Vector3, family: String) -> String:
 		return "road"
 	if SETTLEMENT_BLOCKERS.has(family) and TerrainGen.in_settlement(dir):
 		return "spawn"
+	if SNOW_BURIED.has(family) and snow_cover(dir) >= TerrainGen.SNOW_COVER_MAX:
+		return "snow"
 	return ""
+
+
+## The painted snow cover (the ground's own law, so a blade and the paint under
+## it cannot disagree).
+func snow_cover(dir: Vector3) -> float:
+	return TerrainGen.snow_cover_at(dir, _seed)
