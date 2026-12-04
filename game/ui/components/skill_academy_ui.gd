@@ -181,20 +181,14 @@ func _on_respec_completed(_player_id: String, points_refunded: int) -> void:
 		_refresh_active_tab()
 
 func _setup_panel() -> void:
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(640, 580)
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style())
-	panel.name = "Panel"
-	add_child(panel)
+	set_title("Skill Academy")
+	set_panel_size(Vector2(640, 580))
 
-	var main := VBoxContainer.new()
-	main.name = "Main"
-	panel.add_child(main)
-
-	# Header
-	var header := _build_header()
-	main.add_child(header)
+func _setup_content() -> void:
+	var main := add_content_to_panel(get_panel())
+	var header := main.get_node_or_null("Header") as Control
+	if header:
+		header.custom_minimum_size.y = HEADER_HEIGHT
 
 	# Tab bar
 	var tab_bar := _build_tab_bar()
@@ -207,11 +201,6 @@ func _setup_panel() -> void:
 	# Footer with points summary
 	var footer := _build_footer()
 	main.add_child(footer)
-
-func _build_header() -> Control:
-	var h := create_header_row("Skill Academy")
-	h.custom_minimum_size.y = HEADER_HEIGHT
-	return h
 
 func _build_tab_bar() -> Control:
 	var tabs: Array = []

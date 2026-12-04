@@ -206,26 +206,19 @@ func _static_shape_legs() -> void:
 		"the legacy-hook exemption list has not grown", "%d exempt" % LEGACY_HOOK_EXEMPT.size())
 
 
-## The own-Panel backlog. _setup_base_panel() is the ONE builder of the named
-## "Panel" node; a panel that copies it (to change a size or a tint) is the same
-## drift the legacy _setup_ui() hook had, and the copy is where the close X, the
-## header row and the size clamp stop being shared. The list may SHRINK only:
-## convert a panel (set_title + set_panel_size in _setup_panel, content in
-## _setup_content, a different tint re-styled through _setup_base_panel -- see
-## guild_ui and report_dialog) and delete its entry here.
-##
-## action_menu is in the list by design, not as backlog: its panel is built
-## lazily by show_menu() on first use.
-const OWN_PANEL_BACKLOG := [
-	"res://ui/components/action_menu.gd",
-	"res://ui/components/dialog_ui.gd",
-	"res://ui/components/settings_panel.gd",
-	"res://ui/components/skill_academy_ui.gd",
-	"res://ui/components/workbench_ui.gd",
-	"res://ui/menus/character_stats_ui.gd",
-]
+## Panels that build their own "Panel" on purpose, with the reason. Everything
+## else declares set_title()/set_panel_size() and builds its body in
+## _setup_content(), so the box, the header row and the close X are the base's.
+const OWN_PANEL_EXEMPT := {
+	"res://ui/components/action_menu.gd": "lazy context menu: show_menu() builds it on first use",
+	"res://ui/components/dialog_ui.gd": "the dialog box: bottom-anchored full-rect sheet, no header row",
+}
 
 
+## A panel that copies _setup_base_panel() to change a size or a tint is the
+## same drift the legacy _setup_ui() hook had: the copy is where the close X,
+## the header row and the size clamp stop being shared. The sweep of 2026-12-04
+## converted all thirteen; this leg keeps a fourteenth from appearing.
 func _static_own_panel_leg() -> void:
 	var found: Array[String] = []
 	for path in _gd_files(UI_ROOT):
@@ -236,19 +229,17 @@ func _static_own_panel_leg() -> void:
 			found.append(path)
 	var unexpected: Array[String] = []
 	for path in found:
-		if not OWN_PANEL_BACKLOG.has(path):
+		if not OWN_PANEL_EXEMPT.has(path):
 			unexpected.append(path)
 	_check(unexpected.is_empty(),
-		"no new panel builds its own Panel (use the base box)", ", ".join(unexpected))
+		"no panel builds its own Panel (use _setup_base_panel)", ", ".join(unexpected))
 	var stale: Array[String] = []
-	for path in OWN_PANEL_BACKLOG:
+	for path in OWN_PANEL_EXEMPT.keys():
 		if not _read(path).contains('name = "Panel"'):
 			stale.append(path)
-	_check(stale.is_empty(),
-		"every own-Panel backlog entry is still real (delete the entry when you convert)",
-		", ".join(stale))
-	_check(OWN_PANEL_BACKLOG.size() <= 6,
-		"the own-Panel backlog has not grown", "%d panels" % OWN_PANEL_BACKLOG.size())
+	_check(stale.is_empty(), "every own-Panel exemption is still real", ", ".join(stale))
+	_check(OWN_PANEL_EXEMPT.size() <= 2,
+		"the own-Panel exemption list has not grown", "%d exempt" % OWN_PANEL_EXEMPT.size())
 
 
 ## A body that returns a constant and does nothing else: `pass`, `return null`,

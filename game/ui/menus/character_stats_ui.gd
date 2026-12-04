@@ -63,21 +63,14 @@ static func get_stat_tier(stat_value: int) -> Dictionary:
 		return {"name": "common", "color": TIER_COLORS["common"], "label": "[C]"}
 
 func _setup_panel() -> void:
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(360, 420)
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style())
-	panel.name = "Panel"
-	add_child(panel)
+	set_title("Character Stats")
+	set_panel_size(Vector2(360, 420))
 
-	var main := VBoxContainer.new()
-	main.name = "Main"
-	panel.add_child(main)
-
-	# Header
-	var header := create_header_row("Character Stats")
-	header.custom_minimum_size.y = HEADER_HEIGHT
-	main.add_child(header)
+func _setup_content() -> void:
+	var main := add_content_to_panel(get_panel())
+	var header := main.get_node_or_null("Header") as Control
+	if header:
+		header.custom_minimum_size.y = HEADER_HEIGHT
 
 	# Stats scroll area
 	# THE CANONICAL DRAG-SCROLL LAW: one handler (DragScroll) owns this
