@@ -20,7 +20,13 @@
 ##       angle still equals the metre row it replaced on this world's radius;
 ##   7c. the new categories refuse by name (unknown frame, unplaced row, no
 ##       id, the same guard twice, an empty or unknown category);
-##   8. the literal rosters are gone from the scene, which reads the record;
+##   7d. SLICE 3: the structural rows (two transit gates, the dungeon portal,
+##       the demo housing plot) are the record too, authored as ANGLES whose
+##       angles still equal the metre rows they replaced, split by `kind`, with
+##       every gate target a real WorldData and every portal ref a real
+##       gateway; and every structural refusal fires by name;
+##   8. the literal rosters AND the structural constants are gone from the
+##       scene, which reads the record for both;
 ##   9. exactly one authored record claims `world_main`.
 ##
 ## Run headless (the runner takes the name without `.gd`):
@@ -75,6 +81,17 @@ const EXPECTED_GUARDS := [
 	["guard_town", 345.0, 0.00055, 11.0],
 	["guard_gate", 40.0, 0.00075, 15.0],
 	["guard_gate", 50.0, 0.00075, 15.0],
+]
+
+## SLICE 3: the structural rows -- (node, label, target_world, bearing,
+## reach_rad, kind, the metres the row used to author, the plot yard radius).
+## The gates and the portal authored metres in the scene until #192
+## (10 m, 10 m, 12 m); the plot's 10 m yard is a SIZE and stays in metres.
+const EXPECTED_STRUCTURES := [
+	["MoonGate", "Moon Gate", "moon", 92.0, 0.0005, "gate", 10.0, 0.0],
+	["AscentGate", "The Ascent", "underworld", -92.0, 0.0005, "gate", 10.0, 0.0],
+	["DungeonPortal", "", "", 175.0, 0.0006, "portal", 12.0, 0.0],
+	["plot_haven_1", "", "", 60.0, 0.00045, "plot", 9.0, 10.0],
 ]
 
 var _pass := 0
@@ -265,6 +282,87 @@ func _run() -> void:
 	_assert(empty_cat.category_refusal("plots").contains("unknown category"),
 		"an unknown category names the known ones")
 
+	# --- 7d. the structural rows are the record (slice 3) -------------------
+	_assert(content.structure_count() == EXPECTED_STRUCTURES.size(),
+		"the record places %d structures (authored %d)" % [content.structure_count(), EXPECTED_STRUCTURES.size()])
+	var struct_plan: Array = content.structure_plan()
+	var structs_ok := struct_plan.size() == EXPECTED_STRUCTURES.size()
+	for i in mini(struct_plan.size(), EXPECTED_STRUCTURES.size()):
+		var srow: Dictionary = struct_plan[i]
+		var swant: Array = EXPECTED_STRUCTURES[i]
+		var ssame: bool = str(srow["node"]) == str(swant[0]) \
+			and str(srow["label"]) == str(swant[1]) \
+			and str(srow["target_world"]) == str(swant[2]) \
+			and absf(float(srow["bearing_deg"]) - float(swant[3])) <= 0.001 \
+			and absf(float(srow["reach_rad"]) - float(swant[4])) <= 0.000000001 \
+			and str(srow["kind"]) == str(swant[5])
+		if not ssame:
+			structs_ok = false
+			print("    structure %d is %s, authored %s" % [i, str(srow), str(swant)])
+	_assert(structs_ok, "the structural plan is the authored rows, in order")
+	var struct_metres_ok := true
+	for i in mini(struct_plan.size(), EXPECTED_STRUCTURES.size()):
+		var as_metres: float = float(struct_plan[i]["reach_rad"]) * radius
+		var want_m: float = float(EXPECTED_STRUCTURES[i][6])
+		if absf(as_metres - want_m) > 0.05:
+			struct_metres_ok = false
+			print("    structure %d sits %.2f m out, authored %.2f m" % [i, as_metres, want_m])
+	_assert(struct_metres_ok, "every structure's angle is the metre row it replaced")
+	_assert(content.structures_for("gate").size() == 2, "two rows ask for the gate builder")
+	_assert(content.structures_for("portal").size() == 1, "one row asks for the portal builder")
+	_assert(content.structures_for("plot").size() == 1, "one row asks for the housing builder")
+	_assert(content.structures_for("waystone").is_empty(), "a kind nothing builds yields no rows")
+	_assert(content.category_count("structures") == EXPECTED_STRUCTURES.size(),
+		"category_count covers the structures category")
+	_assert(content.category_refusal("structures") == "",
+		"the structures category places rows (its refusal is empty)")
+	var gates_resolve := true
+	for srow in content.structures_for("gate"):
+		var target: String = str(srow["target_world"])
+		var tw = load("res://data/worlds/world_%s.tres" % target)
+		if tw == null or str(tw.id) != target:
+			gates_resolve = false
+			print("    gate '%s' targets '%s' and no WorldData declares that id" % [str(srow["node"]), target])
+	_assert(gates_resolve, "every gate targets a world that exists")
+	var portals_resolve := true
+	for srow in content.structures_for("portal"):
+		var gw = load("res://data/gateways/%s.tres" % str(srow["ref_id"]))
+		if gw == null or str(gw.destination_zone_id).strip_edges() == "":
+			portals_resolve = false
+			print("    portal '%s' refs gateway '%s' and it does not resolve" % [str(srow["node"]), str(srow["ref_id"])])
+	_assert(portals_resolve, "every portal's ref_id resolves to a gateway with a destination")
+	var plots_ok := true
+	for srow in content.structures_for("plot"):
+		if str(srow["ref_id"]).strip_edges() == "" or float(srow["radius_m"]) <= 0.0:
+			plots_ok = false
+			print("    plot '%s' has no id or no yard" % str(srow["node"]))
+	_assert(plots_ok, "every plot names its id and a positive yard radius")
+	_assert(absf(float(content.structures_for("plot")[0]["radius_m"]) - 10.0) <= 0.001,
+		"the plot's yard is the authored 10 m")
+	var struct_copy: Array = content.structure_plan()
+	struct_copy[0]["node"] = "NotAStructure"
+	_assert(str(content.structure_plan()[0]["node"]) == str(EXPECTED_STRUCTURES[0][0]),
+		"mutating the returned structural plan does not edit the record (a copy)")
+	_assert(_refusal_structs([{"kind": "gate", "label": "X", "target_world": "moon", "bearing_deg": 10.0, "reach_rad": 0.001}]).contains("no node"),
+		"a structure naming no node is refused")
+	_assert(_refusal_structs([{"node": "A", "kind": "waystone", "bearing_deg": 10.0, "reach_rad": 0.001}]).contains("kind"),
+		"an unknown structure kind is refused by name")
+	_assert(_refusal_structs([{"node": "A", "kind": "gate", "bearing_deg": 10.0, "reach_rad": 0.001}]).contains("target_world"),
+		"a gate with no target world is refused (no silent moon default)")
+	_assert(_refusal_structs([{"node": "A", "kind": "portal", "bearing_deg": 10.0, "reach_rad": 0.001}]).contains("ref_id"),
+		"a portal with no gateway record is refused")
+	_assert(_refusal_structs([{"node": "A", "kind": "plot", "bearing_deg": 10.0, "reach_rad": 0.001, "ref_id": "plot_x"}]).contains("radius_m"),
+		"a plot with no yard radius is refused")
+	_assert(_refusal_structs([{"node": "A", "kind": "gate", "target_world": "moon", "bearing_deg": 10.0, "reach_rad": 0.001, "radius_m": 4.0}]).contains("only a plot has a yard"),
+		"a yard authored on a gate is refused")
+	_assert(_refusal_structs([{"node": "A", "kind": "gate", "target_world": "moon", "bearing_deg": 360.0, "reach_rad": 0.001}]).contains("outside one turn"),
+		"a structure bearing outside one turn is refused")
+	_assert(_refusal_structs([{"node": "A", "kind": "gate", "target_world": "moon", "bearing_deg": 10.0, "reach_rad": 0.0}]).contains("reach"),
+		"a structure reach of zero is refused")
+	var twice := {"node": "A", "kind": "gate", "target_world": "moon", "bearing_deg": 10.0, "reach_rad": 0.001}
+	_assert(_refusal_structs([twice, twice]).contains("duplicates"),
+		"one node claimed twice is refused")
+
 	# --- 7. the literal roster is gone from the scene -------------------------
 	var src := FileAccess.get_file_as_string(SCENE_PATH)
 	_assert(not src.is_empty(), "the scene source is readable")
@@ -273,6 +371,15 @@ func _run() -> void:
 	for gone in ["VILLAGE_NPC_BATCH", "CAPITOL_NPC_BATCH", "GLOBE_GUARD_BATCH"]:
 		_assert(not src.contains(gone),
 			"the literal '%s' is gone from the scene" % gone)
+	for gone_struct in ["GLOBE_MOON_GATE", "GLOBE_ASCENT_GATE", "GLOBE_DUNGEON_PORTAL", "GLOBE_HOUSING_PLOT"]:
+		_assert(not src.contains(gone_struct),
+			"the structural constant '%s' is gone from the scene" % gone_struct)
+	_assert(not src.contains("_globe_meter_surface"),
+		"the metre-placement helper is gone (every structure authors an angle)")
+	_assert(src.contains("_structure_rows(") and src.contains("structures_for("),
+		"the scene places every structure kind from the record")
+	_assert(src.contains("kind_refusal(") and src.contains("category_refusal(\"structures\")"),
+		"the scene refuses a missing structure kind by name")
 	_assert(src.contains("town_npc_plan()") and src.contains("guard_plan()"),
 		"the scene places both rosters from the record")
 	_assert(src.contains("_globe_angle_surface"),
@@ -297,6 +404,16 @@ func _run() -> void:
 				claimants.append(f)
 	_assert(claimants.size() == 1,
 		"exactly one authored record claims world '%s' (%s)" % [wid, str(claimants)])
+
+
+## A throwaway record carrying a valid enemy roster plus the given structural
+## rows, so a refusal can only come from the structures under test.
+func _refusal_structs(rows: Array) -> String:
+	var rec := WorldContentData.new()
+	rec.id = "main"
+	rec.enemy_batches = [{"template_id": "wolf", "bearing_deg": 0.0, "reach_rad": 0.01}]
+	rec.structures = rows
+	return rec.refusal()
 
 
 ## A throwaway record carrying a valid enemy roster plus the given new-category

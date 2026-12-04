@@ -184,16 +184,12 @@ const ZONE_SPAWN_TICK_S: float = 0.5
 ## The Ascent + the dev Moon Gate stand a short walk from the plaza, on
 ## their own bearings clear of the Concord props (door -40, stone 40)
 ## and the village belt (ankh -150, moongate -110, boutstones 120).
-const GLOBE_MOON_GATE: Array = ["MoonGate", "Moon Gate", "moon", 92.0, 10.0]
-const GLOBE_ASCENT_GATE: Array = ["AscentGate", "The Ascent", "underworld", -92.0, 10.0]
-## The dungeon portal (the authored GatewayData the planar scene wires):
-## (gateway .tres id, bearing_deg, reach_m).
-const GLOBE_DUNGEON_PORTAL: Array = ["dungeon_forest_depths_entrance", 175.0, 12.0]
-## The demo housing plot: (plot id, bearing_deg, reach_m, radius).
-## Its price comes from data/balance/housing_balance.tres.
-const GLOBE_HOUSING_PLOT: Array = ["plot_haven_1", 60.0, 9.0, 10.0]
-## The zone every globe-placed entity registers under (the spawn plaza's
-## zone; matches _register_player's zone entry).
+## THE STRUCTURAL ROWS ARE THE RECORD (#192, slice 3). The two transit gates,
+## the dungeon portal and the demo housing plot used to be four constants here,
+## each naming a node, a label, a target world and a metre reach. They are
+## `structures` rows in data/world_content/world_content_<world>.tres now, and
+## `_structure_rows(kind)` refuses by name when its kind has no row -- there is
+## no literal placement left to fall back to.
 const GLOBE_ZONE_ID: String = "zone_village_center"
 
 ## S14-web: the playable HUD. Kept as a thin wrapper for back-compat:
@@ -1045,16 +1041,26 @@ func _setup_blessed_marks() -> void:
 
 
 
-## The surface point for a prop placed at `bearing_deg` on `center`'s
-## tangent frame, `reach_m` METERS of arc out (angular = reach_m/radius),
-## riding the walk law's lift. Interact props need a fixed short walk at
-## every planet scale, which a radian reach cannot give (the same reason
-## village_props._build_batch_meters exists).
-func _globe_meter_surface(center: Vector3, bearing_deg: float, reach_m: float) -> Vector3:
-	# A metre row is a length on ONE body; the placement law below is angular.
-	# Structural rows that still author metres (gates, the portal, the housing
-	# plot) divide here, at their call site -- #192 slice 3 moves them.
-	return _globe_angle_surface(center, bearing_deg, reach_m / maxf(planet_radius, 1.0))
+## THE STRUCTURAL ROWS (#192, slice 3): the rows of ONE kind, read off the
+## world's own content record. An absent record, an empty category or a kind
+## with no rows is a NAMED refusal here -- never a literal that stands in for
+## the row a designer forgot to author.
+func _structure_rows(kind: String) -> Array:
+	var DS = get_node_or_null("/root/DataService")
+	if DS == null or not DS.has_method("get_world_content"):
+		_log_backend("error", "GlobeWorld: no DataService -- structures '%s' REFUSED" % kind)
+		return []
+	var content = DS.get_world_content(_content_world_id())
+	if content == null:
+		_log_backend("error", "GlobeWorld: no world content record for '%s' -- structures '%s' REFUSED (author data/world_content/world_content_*.tres)" % [_content_world_id(), kind])
+		return []
+	var reason: String = str(content.category_refusal("structures"))
+	if reason == "":
+		reason = str(content.kind_refusal(kind))
+	if reason != "":
+		_log_backend("warn", "GlobeWorld: %s -- no %s places" % [reason, kind])
+		return []
+	return content.structures_for(kind)
 
 
 ## The same seat, authored as an ANGLE: `reach_rad` out along `center`'s
@@ -1088,19 +1094,23 @@ func _build_globe_gates() -> void:
 	var gate_script: GDScript = load("res://entities/moon_gate.gd")
 	if gate_script == null:
 		return
+	var rows: Array = _structure_rows("gate")
+	if rows.is_empty():
+		return
 	var center: Vector3 = TerrainGenRef.SPAWN_CENTER
-	for entry in [GLOBE_MOON_GATE, GLOBE_ASCENT_GATE]:
+	var names: Array = []
+	for row in rows:
 		var gate: Node3D = gate_script.new()
-		gate.name = str(entry[0])
-		gate.set("display_name", str(entry[1]))
-		gate.set("target_world", str(entry[2]))
+		gate.name = str(row["node"])
+		gate.set("display_name", str(row["label"]))
+		gate.set("target_world", str(row["target_world"]))
 		gate.set("dev_hatch", true)
 		world_root.add_child(gate)
-		var dir: Vector3 = _globe_meter_surface(center, float(entry[3]), float(entry[4])).normalized()
-		gate.global_position = world_root.global_position \
-			+ _globe_meter_surface(center, float(entry[3]), float(entry[4]))
-		_align_radial(gate, dir)
-	_log_backend("info", "GlobeWorld: the transit gates stand (Moon Gate + the Ascent)")
+		var surface: Vector3 = _globe_angle_surface(center, float(row["bearing_deg"]), float(row["reach_rad"]))
+		gate.global_position = world_root.global_position + surface
+		_align_radial(gate, surface.normalized())
+		names.append(str(row["node"]))
+	_log_backend("info", "GlobeWorld: %d transit gates stand (%s)" % [names.size(), ", ".join(names)])
 
 
 ## PLANAR-RETIREMENT STEP 3: the town watch, ported from
@@ -1195,38 +1205,52 @@ func _build_guard_visuals(guard: Node3D) -> void:
 ## the walk-up Enter path resolves it. Entry lands in the dungeon zone
 ## (whose horde_config_id auto-starts vault_seal).
 func _build_globe_portal() -> void:
-	var gateway_data = load("res://data/gateways/%s.tres" % str(GLOBE_DUNGEON_PORTAL[0]))
-	if gateway_data == null:
-		_log_backend("warn", "GlobeWorld: dungeon gateway data missing; the portal stays dark")
+	var rows: Array = _structure_rows("portal")
+	if rows.is_empty():
 		return
 	var ws = get_node_or_null("/root/WorldService")
 	var tm = get_node_or_null("/root/TargetingManager")
 	if ws == null or not ws.has_method("register_gateway"):
 		return
 	var center: Vector3 = TerrainGenRef.SPAWN_CENTER
-	var surface: Vector3 = _globe_meter_surface(center, float(GLOBE_DUNGEON_PORTAL[1]), float(GLOBE_DUNGEON_PORTAL[2]))
-	var portal := Node3D.new()
-	portal.name = "DungeonPortal"
-	world_root.add_child(portal)
-	portal.global_position = world_root.global_position + surface
-	_align_radial(portal, surface.normalized())
-	_build_portal_visuals(portal)
-	var gateway_id: String = ws.register_gateway({
-		"display_name": str(gateway_data.display_name),
-		"position": portal.global_position,
-		"from_zone": GLOBE_ZONE_ID,
-		"to_zone": str(gateway_data.destination_zone_id),
-		"to_position": gateway_data.destination_position,
-		"required_level": int(gateway_data.min_level),
-		"radius": 5.0,
-		"activation_radius": 6.0,
-	})
-	if tm != null and tm.has_method("register_targetable"):
-		tm.register_targetable(gateway_id, "gateway", portal, \
-			str(gateway_data.display_name), portal.global_position, \
-			Entity.EntityType.TELEPORT)
-	_log_backend("info", "GlobeWorld: dungeon portal active (%s -> %s)" \
-		% [gateway_id, str(gateway_data.destination_zone_id)])
+	var placed: int = 0
+	for row in rows:
+		# The gateway RECORD is the row's ref_id: a portal naming a gateway
+		# that does not exist stays dark and says which two names disagree.
+		var gateway_data = load("res://data/gateways/%s.tres" % str(row["ref_id"]))
+		if gateway_data == null:
+			_log_backend("warn", "GlobeWorld: portal '%s' names gateway '%s' and there is no such record; it stays dark" % [str(row["node"]), str(row["ref_id"])])
+			continue
+		var surface: Vector3 = _globe_angle_surface(center, float(row["bearing_deg"]), float(row["reach_rad"]))
+		var portal := Node3D.new()
+		portal.name = str(row["node"])
+		world_root.add_child(portal)
+		portal.global_position = world_root.global_position + surface
+		_align_radial(portal, surface.normalized())
+		_build_portal_visuals(portal)
+		# The gateway record owns the label and the destination: a row does not
+		# re-author what the gateway already says.
+		var display_name: String = str(row["label"]).strip_edges()
+		if display_name == "":
+			display_name = str(gateway_data.display_name)
+		var gateway_id: String = ws.register_gateway({
+			"display_name": display_name,
+			"position": portal.global_position,
+			"from_zone": GLOBE_ZONE_ID,
+			"to_zone": str(gateway_data.destination_zone_id),
+			"to_position": gateway_data.destination_position,
+			"required_level": int(gateway_data.min_level),
+			"radius": 5.0,
+			"activation_radius": 6.0,
+		})
+		if tm != null and tm.has_method("register_targetable"):
+			tm.register_targetable(gateway_id, "gateway", portal, \
+				display_name, portal.global_position, \
+				Entity.EntityType.TELEPORT)
+		placed += 1
+		_log_backend("info", "GlobeWorld: dungeon portal active (%s -> %s)" \
+			% [gateway_id, str(gateway_data.destination_zone_id)])
+	_log_backend("info", "GlobeWorld: %d dungeon portal(s) active" % placed)
 
 
 ## Placeholder portal geometry (a dark green ring + a warm core light);
@@ -1261,11 +1285,19 @@ func _build_globe_housing() -> void:
 	var dw = get_node_or_null("/root/HousingService")
 	if dw == null or not dw.has_method("register_plot"):
 		return
+	var rows: Array = _structure_rows("plot")
+	if rows.is_empty():
+		return
 	var center: Vector3 = TerrainGenRef.SPAWN_CENTER
-	var plot_center: Vector3 = _globe_meter_surface(center, float(GLOBE_HOUSING_PLOT[1]), float(GLOBE_HOUSING_PLOT[2]))
-	dw.register_plot(str(GLOBE_HOUSING_PLOT[0]), GLOBE_ZONE_ID, plot_center, \
-		float(GLOBE_HOUSING_PLOT[3]))
-	_log_backend("info", "GlobeWorld: demo plot registered (stand near it, /buyplot)")
+	var placed: int = 0
+	for row in rows:
+		var plot_center: Vector3 = _globe_angle_surface(center, float(row["bearing_deg"]), float(row["reach_rad"]))
+		# The plot's YARD is a size in metres, not a distance across a sphere,
+		# so it stays authored in metres while the setback is an angle.
+		dw.register_plot(str(row["ref_id"]), GLOBE_ZONE_ID, plot_center, \
+			float(row["radius_m"]))
+		placed += 1
+	_log_backend("info", "GlobeWorld: %d demo plot(s) registered (stand near one, /buyplot)" % placed)
 
 
 
