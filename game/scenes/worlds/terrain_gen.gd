@@ -1487,7 +1487,7 @@ static func hydro_water_surface(d: Vector3, world_seed: PackedByteArray) -> floa
 		var window: float = smoothstep(0.0, Hydro.LAKE_CARVE_MAX, h - (table - Hydro.LAKE_BEDDROP))
 		var surface: float = lerpf(table, h, window)
 		out = maxf(lerpf(surface, h, dry), h)  # gate fades it into the ground;
-                # never under it: a buried plane is invisible water
+	# never under it: a buried plane is invisible water
 	_water_surface_cache.set_value(d, world_seed, out)  # bounds evict, never clear
 	return out
 
