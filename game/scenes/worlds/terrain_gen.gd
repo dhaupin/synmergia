@@ -2815,6 +2815,12 @@ class RoadKind:
 
 const ROAD_STEP_ANG: float = 0.004        # 80 m segments at the 20 km planet
 const ROAD_ANG: float = 0.010             # the corridor half-width (~200 m)
+## THE DRAWN RIBBON: the plank deck the renderer builds along every cartway.
+## The renderer draws it this wide (globe_clipmap reads this constant), so the
+## law that owns the road also owns how much ground the road OCCUPIES: nothing
+## stands on the deck, and the scatter layer asks `on_road_ribbon` before it
+## plants. (~64 m at the canon 20 km radius.)
+const ROAD_RIBBON_HALF_ANG: float = 0.0032
 const ROAD_CLEAR_ANG: float = 0.030       # the respect belt (~600 m: spawns/aggro keep off)
 const ROAD_BRIDGE_DECK: float = 1.2       # deck sits this far above the local waterline
 const ROAD_WADE_MARGIN: float = 0.5       # road floor never sits closer than this to water
@@ -3301,6 +3307,15 @@ static func road_state_at(d: Vector3, world_seed: PackedByteArray) -> Vector3:
 		# behind the seat never regrades the ferry plateau.
 		st.x *= 1.0 - _island_shape(d)
 	return st
+
+
+## THE ROAD RIBBON TEST: is `d` on the DRAWN plank deck (the surface the
+## renderer builds along the cartway)? The corridor weight fades linearly
+## across ROAD_ANG, so the ribbon edge is one weight: a site is on the deck
+## when it sits inside ROAD_RIBBON_HALF_ANG of a centreline. The scatter
+## layer reads this -- nothing grows on the deck.
+static func on_road_ribbon(d: Vector3, world_seed: PackedByteArray) -> bool:
+	return road_state_at(d, world_seed).x > 1.0 - ROAD_RIBBON_HALF_ANG / ROAD_ANG
 
 
 ## THE ROAD HEIGHT: the carved law's corridor override (bed on land,

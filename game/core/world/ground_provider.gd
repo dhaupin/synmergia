@@ -126,6 +126,16 @@ func deep_beds() -> Array:
 	return []
 
 
+## May the scatter layer place a prop at `dir`? "" = yes; otherwise a NAMED
+## reason ("road", ...). This is the AUTHORED-GROUND read: a world answers for
+## the surfaces it builds rather than grows (the cartway's plank deck is drawn
+## ground, not soil), so the scatter layer never has to know which world's
+## road exists. Default = "" (no refusals): a world with no authored ground
+## (the moon) inherits none.
+func scatter_refusal(_dir: Vector3) -> String:
+	return ""
+
+
 ## The zone id a prop site's direction belongs to (the harvest registration's
 ## zone law). Default = "" so a world that does not resolve zones registers no
 ## land harvestables (its flora is paint only).

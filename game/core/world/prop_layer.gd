@@ -501,6 +501,8 @@ func _derive_chunk(key: int) -> Dictionary:
 				continue
 			if _in_standing_water(fd, fh):
 				continue
+			if _scatter_refused(fd) != "":
+				continue
 			var frec: Dictionary = {"family": FAMILY_ROCK, "dir": fd, "h": fh,
 					"scale": s.scale, "yaw": s.yaw, "face": PropChunk.face_of(key)}
 			_scree_for(frec, facc, fi, fd, fh, float(s.scale))
@@ -555,6 +557,16 @@ func _in_standing_water(dir: Vector3, h: float) -> bool:
 		return false
 	var ws: float = float(provider.water_surface(dir))
 	return ws > -1.0e8 and ws > h + WATER_MARGIN
+
+
+## The world's AUTHORED-GROUND refusal at a site ("" = the ground is soil).
+## The provider answers for surfaces it builds rather than grows -- the cartway
+## deck is drawn ground, so nothing plants on it. A provider that does not
+## answer (the moon, the underworld) inherits no refusals.
+func _scatter_refused(dir: Vector3) -> String:
+	if provider == null or not provider.has_method("scatter_refusal"):
+		return ""
+	return str(provider.scatter_refusal(dir))
 
 
 ## Loose stones: the batched pebble/scree layer. Pure derive (no scene nodes),
@@ -629,6 +641,8 @@ func _derive_stones(key: int, count: int, out: Dictionary, blockers: Array) -> v
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.4:
 			continue
+		if _scatter_refused(dir) != "":
+			continue
 		if _blocked_by_rock(dir, blockers, STONE_CLEAR_M):
 			continue
 		placed += 1
@@ -659,6 +673,8 @@ func _derive_trees(key: int, count: int, out: Dictionary, blockers: Array) -> vo
 		if h < sea - 0.6:
 			continue
 		if _in_standing_water(dir, h):
+			continue
+		if _scatter_refused(dir) != "":
 			continue
 		if _blocked_by_rock(dir, blockers, TREE_CLEAR_M):
 			continue
@@ -714,10 +730,18 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.6:
 			continue
+		if _scatter_refused(dir) != "":
+			continue
 		if _blocked_by_rock(dir, blockers, DETAIL_CLEAR_M):
 			continue
 		var kind: int = _detail_kind(bid, rng)
 		if kind < 0:
+			continue
+		# THE SHALLOW LAW: standing water drowns a land plant. The marsh's own
+		# cattail and the wet bands' mycelium are the plants that BELONG in the
+		# shallows, so they stay legal; a flower or a mushroom on a riverbed is
+		# flora under a sheet.
+		if _in_standing_water(dir, h) and kind != KIND_CATTAIL and kind != KIND_MYCELIUM:
 			continue
 		if kind == KIND_TUFT:
 			# The tuft field is one MultiMesh per chunk (the batch law).
@@ -786,6 +810,10 @@ func _derive_grass(key: int, count: int, out: Dictionary) -> void:
 			continue
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.6:
+			continue
+		if _scatter_refused(dir) != "":
+			continue
+		if _in_standing_water(dir, h):
 			continue
 		blades.append({"dir": dir, "h": h,
 				"scale": rng.randf_range(0.6, 1.5), "yaw": rng.randf_range(0.0, TAU)})
@@ -877,6 +905,8 @@ func _bucket_face_content(face: int) -> void:
 			continue
 		if _in_standing_water(d, h):
 			continue
+		if _scatter_refused(d) != "":
+			continue
 		var k: int = PropChunk.chunk_for_dir(d, chunk_depth)
 		if not _rocks_by_chunk.has(k):
 			_rocks_by_chunk[k] = []
@@ -892,6 +922,8 @@ func _bucket_face_content(face: int) -> void:
 		if h2 < sea - 0.6:
 			continue
 		if _in_standing_water(d2, h2):
+			continue
+		if _scatter_refused(d2) != "":
 			continue
 		var k2: int = PropChunk.chunk_for_dir(d2, chunk_depth)
 		if not _boulders_by_chunk.has(k2):

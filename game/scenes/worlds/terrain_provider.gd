@@ -242,3 +242,13 @@ func deep_beds() -> Array:
 		var d: Vector3 = chart.dir_from_chart(float(bed[0]), float(bed[1]))
 		out.append({"dir": d, "kind": int(bed[2]), "bed": i})
 	return out
+
+
+## The authored ground the scatter layer must keep off. The cartway's deck is a
+## drawn plank surface: nothing stands on it (a tree through the deck was the
+## visible half of "layers colliding"). The law lives in TerrainGen, which owns
+## the road; this is only the provider door onto it.
+func scatter_refusal(dir: Vector3) -> String:
+	if TerrainGen.on_road_ribbon(dir, _seed):
+		return "road"
+	return ""
