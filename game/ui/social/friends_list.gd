@@ -99,21 +99,21 @@ func _on_status_changed(_player_id: String, _online: bool) -> void:
 		_refresh_all()
 
 func _setup_panel() -> void:
-	var panel := PanelContainer.new()
+	set_title("Friends")
+	set_panel_size(Vector2(320, 500))
+
+## Right-docked and one shade darker: re-style and re-anchor the base
+## box rather than building a second one.
+func _setup_base_panel() -> PanelContainer:
+	var panel := super()
+	panel.add_theme_stylebox_override("panel",
+		UIStyles.create_panel_style(UIStyles.COLORS.background_dark))
 	panel.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
 	panel.offset_right = -50
-	panel.custom_minimum_size = Vector2(320, 500)
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
-		UIStyles.COLORS.border,
-		2,
-		"lg",
-		"lg"))
-	panel.name = "Panel"
-	add_child(panel)
+	return panel
 
-	var main := VBoxContainer.new()
-	main.name = "Main"
-	panel.add_child(main)
+func _setup_content() -> void:
+	var main := add_content_to_panel(get_panel())
 
 	_tab_container = TabContainer.new()
 	_tab_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -133,18 +133,6 @@ func _setup_panel() -> void:
 	blocked_tab.name = "Blocked"
 	_tab_container.add_child(blocked_tab)
 	_setup_blocked_tab(blocked_tab)
-
-func _setup_header() -> void:
-	var panel := get_panel()
-	if not panel:
-		return
-	var main := panel.get_node_or_null("Main") as VBoxContainer
-	if not main:
-		return
-
-	var header := create_header_row("Friends")
-	main.add_child(header)
-	main.move_child(header, 0)
 
 func _on_open() -> void:
 	_refresh_all()

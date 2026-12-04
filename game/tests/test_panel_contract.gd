@@ -226,10 +226,6 @@ const OWN_PANEL_BACKLOG := [
 	"res://ui/components/skill_academy_ui.gd",
 	"res://ui/components/workbench_ui.gd",
 	"res://ui/menus/character_stats_ui.gd",
-	"res://ui/social/character_transfer_ui.gd",
-	"res://ui/social/friends_list.gd",
-	"res://ui/social/party_ui.gd",
-	"res://ui/social/trade_ui.gd",
 ]
 
 
@@ -254,7 +250,7 @@ func _static_own_panel_leg() -> void:
 	_check(stale.is_empty(),
 		"every own-Panel backlog entry is still real (delete the entry when you convert)",
 		", ".join(stale))
-	_check(OWN_PANEL_BACKLOG.size() <= 13,
+	_check(OWN_PANEL_BACKLOG.size() <= 9,
 		"the own-Panel backlog has not grown", "%d panels" % OWN_PANEL_BACKLOG.size())
 
 

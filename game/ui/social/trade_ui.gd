@@ -203,20 +203,22 @@ func _on_trade_expired(_trade_id: String) -> void:
 	close()
 
 func _setup_panel() -> void:
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(600, 400)
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
-		UIStyles.COLORS.border,
-		2,
-		"lg",
-		"lg"))
-	panel.name = "Panel"
-	add_child(panel)
+	set_title("Trade")
+	set_panel_size(Vector2(600, 400))
 
+## The sheet is one shade darker than the base; re-style the base box
+## rather than building a second one.
+func _setup_base_panel() -> PanelContainer:
+	var panel := super()
+	panel.add_theme_stylebox_override("panel",
+		UIStyles.create_panel_style(UIStyles.COLORS.background_dark))
+	return panel
+
+func _setup_content() -> void:
 	var main := HBoxContainer.new()
-	main.name = "Main"
-	panel.add_child(main)
+	main.name = "TradeBody"
+	main.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_content_to_panel(get_panel()).add_child(main)
 
 	var left_vbox := VBoxContainer.new()
 	left_vbox.custom_minimum_size.x = 250
@@ -301,32 +303,6 @@ func _setup_panel() -> void:
 	_their_gold_label.text = "Gold: -"
 	_their_gold_label.name = "TheirGoldLabel"
 	right_vbox.add_child(_their_gold_label)
-
-func _setup_header() -> void:
-	# TradeUI is a special case: the "main" content is HBoxContainer (not VBox),
-	# so we inject a top banner via a VBox wrapper. Easiest approach: put a
-	# header row into a wrapper that contains both the header and the HBox.
-	# For now, place a header row at the top of the panel directly so it
-	# sits above the HBox content.
-	var panel := get_panel()
-	if not panel:
-		return
-
-	# Replace the existing HBox "Main" with a VBox wrapper that contains
-	# the header and the existing HBox.
-	var old_main: Node = panel.get_node_or_null("Main")
-	if not old_main:
-		return
-
-	var wrapper := VBoxContainer.new()
-	wrapper.name = "Wrapper"
-	panel.remove_child(old_main)
-	panel.add_child(wrapper)
-	wrapper.add_child(old_main)
-
-	var header := create_header_row("Trade")
-	wrapper.add_child(header)
-	wrapper.move_child(header, 0)
 
 func _on_open() -> void:
 	# Try to load any active trade for the local player.
