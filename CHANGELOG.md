@@ -166,6 +166,13 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### Tests
 
+- **Two load-sensitive legs stopped flaking in a full shard.** `test_damage_numbers_fade`
+  demanded `is_equal_approx(alpha, 0.5)` from a tween sampled at `_process(0.0)`
+  (a real reading is 0.499333) and now reads a band; `test_full_boot_live`
+  sampled one physics frame after its last swing, so on a loaded CI shard the
+  hitbox landed late and both dummy legs failed -- it now waits for the damage
+  inside a bounded window. Both passed alone and failed only in the 130-test
+  shard, which is exactly the shape of a fragile assertion, not a product bug.
 - **`test_input_law`**: no duplicate keys, the resolved clashes, every
   `open_*` action reaching a MenuManager panel or a HUD child, no keycode match
   left in `hud_hotkeys.gd`, no copy of the defaults left in `input_manager.gd`,
