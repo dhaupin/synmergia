@@ -14,6 +14,8 @@ import { ROLES, Bridge, agent } from 'gamestruct';
 import { DoorClient } from 'gamestruct/adapters/vant';
 import { createDoor, createFacade } from 'gamestruct/embedded';
 import { doorNodes, buildBridge } from 'gamestruct/adapters/synmergia';
+import { buildSurface } from 'gamestruct/surface';
+import { isLiveRole } from 'gamestruct/roles';
 
 let pass = 0;
 let fail = 0;
@@ -39,10 +41,35 @@ const nodes = doorNodes({
         { id: 'ui:Login/Form/Buttons/LoginButton', kind: 'button', action: 'Login', disabled: false },
     ],
 });
-check('doorNodes: one node per actionable', nodes.length === 2);
+// The fold carries the world's own scaffolding too (a root region, the
+// "Actions" group, the event-log node), so count the nodes that carry a verb:
+// one per actionable. The old `nodes.length === 2` was true only while the
+// adapter dropped the scaffolding, and it has been red since.
+check('doorNodes: one node per actionable', nodes.filter((n) => n.actions.length > 0).length === 2);
 check('doorNodes: handle survives unchanged', nodes.some((n) => n.id === 'ui:Login/Form/Buttons/LoginButton'));
 check('doorNodes: a settable control advertises set_value',
     nodes.find((n) => n.id.endsWith('UsernameField'))?.actions.includes('set_value'));
+
+// 3b. the v1.5 fold: the door's ROWS -> the one tree (N32). `doorNodes` maps
+//     the TAB ORDER; `buildSurface` folds the whole surface, so a client that
+//     wants the static labels and live regions (not just the focusables) folds
+//     rows instead of hardcoding kinds. The handle law holds either way.
+const surfaceBridge = buildSurface({
+    rows: [
+        { id: 'ui:HUD/Status', kind: 'label', role: 'status', name: 'You are dead', live: true },
+        { id: 'ui:HUD/Zoom', kind: 'hslider', role: 'slider', name: 'Zoom', value: 1, min: 0, max: 2, actions: ['set_value'] },
+        { id: 'ui:HUD/Toast', kind: 'label', name: 'Saved', live: true },
+    ],
+    act: () => ({ ok: true }),
+});
+check('surface: buildSurface folds rows into one tree', surfaceBridge.tree.list().length >= 3);
+check('surface: the handle survives the fold',
+    surfaceBridge.tree.get('ui:HUD/Zoom')?.id === 'ui:HUD/Zoom');
+check('surface: a settable row keeps its verb',
+    surfaceBridge.tree.get('ui:HUD/Zoom')?.actions.includes('set_value'));
+check('surface: a live row is live after the fold (N32)',
+    isLiveRole(surfaceBridge.tree.get('ui:HUD/Status')?.role) &&
+    surfaceBridge.tree.get('ui:HUD/Toast')?.role === 'status');
 
 // 4. a local Bridge builds the same catalog both lanes read
 const b = new Bridge({ name: 'synmergia-lane-check' });
@@ -66,7 +93,7 @@ globalThis.fetch = async (url, opts) => {
     const path = String(url).replace(/^https?:\/\/[^/]+/, '');
     seen.push(path);
     const body = path.startsWith('/observe')
-        ? { scene: 'Login', in_world: false, actions: [
+        ? { scene: 'Login', in_world: false, canSee: true, actions: [
             { id: 'ui:Login/User', kind: 'lineedit', action: 'User', disabled: false, value: '' },
             { id: 'ui:Login/Go', kind: 'button', action: 'Go', disabled: false },
         ] }

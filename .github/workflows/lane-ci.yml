@@ -1,0 +1,72 @@
+name: Lane CI (gamestruct)
+
+# The world<->brain lane is a Node receipt over the installed gamestruct
+# package (#175): `verify:lane` proves the vocabulary, the client, the fold and
+# the embedded binding resolve and behave, and `test:audit-rows` proves the a11y
+# law still bites when the door's rows are folded. Neither needs Godot, so both
+# run here instead of inside the engine jobs -- and a re-pin that breaks the
+# lane fails in minutes rather than in a 10-minute export.
+#
+# Before this workflow the receipt existed and was never run: it sat red
+# (20 passed, 2 failed) against the 1.6.0 pin until #171/#175 were picked up.
+
+on:
+  push:
+    branches: [staging, main]
+    paths:
+      - 'scripts/verify_lane.mjs'
+      - 'scripts/audit_rows.mjs'
+      - 'scripts/test_audit_rows.mjs'
+      - 'scripts/gamestruct_door_nodes.mjs'
+      - 'package.json'
+      - 'bun.lock'
+      - '.github/workflows/lane-ci.yml'
+  pull_request:
+    branches: [staging, main]
+    paths:
+      - 'scripts/verify_lane.mjs'
+      - 'scripts/audit_rows.mjs'
+      - 'scripts/test_audit_rows.mjs'
+      - 'scripts/gamestruct_door_nodes.mjs'
+      - 'package.json'
+      - 'bun.lock'
+      - '.github/workflows/lane-ci.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lane:
+    name: The lane receipt + the rows audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.2"
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      # The installed package IS the contract: this proves every subpath the
+      # lane uses resolves and behaves, including the N32 fold.
+      - name: Verify the installed lane
+        run: bun run verify:lane
+
+      # The a11y law over the door's rows, with gamestruct as the only owner.
+      - name: Test the rows audit gate
+        run: bun run test:audit-rows
