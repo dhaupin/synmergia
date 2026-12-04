@@ -21,10 +21,16 @@
 ##      inventory slots), read through the one container catalog.
 ##   7. The guaranteed tablet exists, resolves, is soulbound and names the
 ##      TABLET equip slot (the interaction tool cannot be a soft lock).
-##   8. REPORT (not a failure): how many class-flavoured LEVEL 1 weapons the
-##      catalog ships. Every class-specific weapon today is level 10, so the
-##      kit can only hand a class a generic weapon -- that is a balance call,
-##      not this test's to invent.
+##   8. Class-flavoured weapons are COHERENT, not merely counted: every one
+##      names a real class, every playable class owns exactly two (entry +
+##      master tier), every in-lane flavour is legal for its OWN owner (family
+##      permitted by that class's flags, stat needs affordable, required_level
+##      reachable at its own item_level), the two SHIELD flavours are named
+##      off-hands whose owners still hold steel, and the catalog never shrinks.
+##      REPORTED (not asserted): no entry-tier flavour is usable at level 1,
+##      and the kit record is keyed by ROLE, so a required_class weapon cannot
+##      ride a role row -- class-flavoured starters need 18 entry-tier records
+##      plus an items_by_class key.
 ##
 ## Run headless:
 ##   cd game && godot --headless --path . --script res://tests/test_starter_readiness.gd
@@ -260,24 +266,155 @@ func _run() -> void:
 			_assert(int(tablet.get("equip_slot")) == ItemScript.EquipSlot.TABLET,
 				"guaranteed '%s' names the TABLET equip slot" % item_id)
 
-	# --- 8. REPORT: class-flavoured level-1 weapons -------------------------
-	var class_weapons := 0
-	var level_one_class_weapons := 0
-	var dir := DirAccess.open(WEAPON_DIR)
-	if dir != null:
-		for fn in dir.get_files():
+	# --- 8. class-flavoured weapons: the flavour a class actually owns ------
+	# Every playable class authors TWO flavoured weapons: an entry tier
+	# (item_level 10) and a starmetal master tier (40). A flavour its own
+	# owner cannot hold is a data bug, so this section asserts the coherence
+	# law instead of only counting records:
+	#   8a every flavour names a class that EXISTS, and every playable class
+	#      owns one (an unflavoured "class weapon" would silently be anybody's)
+	#   8b every playable class owns exactly two -- one entry, one master
+	#   8c every in-lane flavour (melee / ranged / staff) is legal for its OWN
+	#      owner: the family is permitted by that class's flags, the stat needs
+	#      are affordable by its base_stats, and required_level is reachable
+	#      at its own item_level
+	#   8d the two SHIELD flavours are off-hands, not kit weapons: named, and
+	#      each owner still holds a melee weapon
+	#   8e 18 entry + 18 master, and the catalog never shrinks (a floor)
+	# REPORTED, not asserted -- closing it needs records and a schema field
+	# this lane does not own: no entry-tier class flavour is usable at level 1,
+	# and the kit record is keyed by ROLE, so a required_class weapon can never
+	# ride a role row (the other two classes in the role would receive it).
+	var class_weapons: Array = []
+	var by_class: Dictionary = {}
+	var known_classes: Dictionary = {}
+	for entry in classes:
+		known_classes[str(entry["rec"].get("id"))] = entry["rec"]
+	var weapon_dir := DirAccess.open(WEAPON_DIR)
+	if weapon_dir != null:
+		for fn in weapon_dir.get_files():
 			if not fn.ends_with(".tres"):
 				continue
 			var w = load("%s/%s" % [WEAPON_DIR, fn])
 			if w == null:
 				continue
-			if str(w.get("required_class")).is_empty():
+			var holder := str(w.get("required_class"))
+			if holder.is_empty():
 				continue
-			class_weapons += 1
-			if int(w.get("required_level")) <= 1:
-				level_one_class_weapons += 1
-	print("  REPORT: %d class-flavoured weapons ship, %d of them usable at level 1"
-		% [class_weapons, level_one_class_weapons])
-	if level_one_class_weapons == 0:
-		print("  REPORT: no class-specific level-1 weapon exists, so every kit hands a")
-		print("  REPORT: generic weapon. Class-flavoured starters are a balance call.")
+			class_weapons.append(w)
+			if not by_class.has(holder):
+				by_class[holder] = []
+			by_class[holder].append(w)
+
+	# --- 8a. every flavour names a real class ------------------------------
+	var named := 0
+	for w in class_weapons:
+		var holder := str(w.get("required_class"))
+		if known_classes.has(holder):
+			named += 1
+		else:
+			print("  [FAIL] %s names unknown class '%s'" % [w.get("id"), holder])
+	_assert(named == class_weapons.size(),
+		"every class flavour names a real class: %d of %d" % [named, class_weapons.size()])
+	var covered := 0
+	for entry in playable:
+		if by_class.has(str(entry["rec"].get("id"))):
+			covered += 1
+		else:
+			print("  [FAIL] %s ships NO flavoured weapon" % entry["rec"].get("id"))
+	_assert(covered == playable.size(),
+		"every playable class owns a flavour: %d of %d" % [covered, playable.size()])
+
+	# --- 8b. one entry tier and one master tier each -----------------------
+	var two_each := 0
+	for entry in playable:
+		var holder := str(entry["rec"].get("id"))
+		var owned: Array = by_class.get(holder, [])
+		if owned.size() == 2:
+			two_each += 1
+		else:
+			print("  [FAIL] %s owns %d flavours (expected 2: entry + master)" % [holder, owned.size()])
+	_assert(two_each == playable.size(),
+		"two flavours (entry + master) on %d of %d classes" % [two_each, playable.size()])
+
+	# --- 8c. coherence: a flavour its own owner can actually hold ----------
+	var coherent := 0
+	var in_lane := 0
+	var shield_classes: Array = []
+	var entry_damage_min := 9999
+	var entry_damage_max := 0
+	var level_one_flavours := 0
+	for entry in playable:
+		var rec = entry["rec"]
+		var holder := str(rec.get("id"))
+		for w in by_class.get(holder, []):
+			var wid := str(w.get("id"))
+			var need_level := int(w.get("required_level"))
+			if need_level <= 1:
+				level_one_flavours += 1
+			if need_level <= 10:
+				entry_damage_min = mini(entry_damage_min, int(w.get("weapon_damage_min")))
+				entry_damage_max = maxi(entry_damage_max, int(w.get("weapon_damage_max")))
+			var family := _weapon_type_name(int(w.get("weapon_type")))
+			if family == "SHIELD":
+				# An off-hand: the kit hands a held weapon, so it is excused from
+				# 8c but NOT from coherence -- its owner must still hold steel.
+				# Both tiers are shields, so the class joins the list once.
+				if not shield_classes.has(holder):
+					shield_classes.append(holder)
+				_assert(bool(rec.get("can_use_melee_weapons")),
+					"%s authors a SHIELD flavour and still holds a melee weapon" % holder)
+				continue
+			in_lane += 1
+			var why := ""
+			if not _family_allowed(rec, int(w.get("weapon_type"))):
+				why = "family %s is not permitted by the class's own flags" % family
+			elif not _stats_affordable(rec, w):
+				why = "required stats exceed base_stats"
+			elif need_level > int(w.get("item_level")):
+				why = "required_level %d exceeds its own item_level %d" % [need_level, int(w.get("item_level"))]
+			if why.is_empty():
+				coherent += 1
+			else:
+				print("  [FAIL] %s cannot hold its own %s '%s' (%s)" % [holder, family, wid, why])
+	_assert(in_lane > 0, "there are in-lane class flavours to check (got %d)" % in_lane)
+	_assert(coherent == in_lane,
+		"coherent class flavours: %d of %d in-lane" % [coherent, in_lane])
+
+	# --- 8d. the two SHIELD flavours are off-hands, and only two -----------
+	shield_classes.sort()
+	_assert(shield_classes.size() == 2,
+		"exactly two SHIELD flavours (got %d: %s)" % [shield_classes.size(), shield_classes])
+	_assert(shield_classes == ["akkan_bulwark", "synthetic_warden"],
+		"the SHIELD flavours belong to the two tower-shield classes (got %s)" % [shield_classes])
+
+	# --- 8e. the structural floor: the tiers never vanish ------------------
+	var entry_tier := 0
+	var master_tier := 0
+	for w in class_weapons:
+		if int(w.get("required_level")) >= 40:
+			master_tier += 1
+		else:
+			entry_tier += 1
+	_assert(entry_tier == 18, "18 entry-tier class flavours (got %d)" % entry_tier)
+	_assert(master_tier == 18, "18 master-tier class flavours (got %d)" % master_tier)
+	_assert(class_weapons.size() >= 36,
+		"the class-flavoured catalog never shrinks (36 floor, got %d)" % class_weapons.size())
+
+	# --- REPORT: the level-1 gap and its two blockers ----------------------
+	# Asserted above (8c/8e); only REPORTED here because closing it needs 18 new
+	# entry-tier records at item_level 1 AND a per-class kit key, neither of which
+	# this lane owns. The numbers are printed so the next round can size the job.
+	var generic = _item_record("wep_iron_sword")
+	var generic_band := "unresolved"
+	if generic != null:
+		generic_band = "%d-%d" % [int(generic.get("weapon_damage_min")), int(generic.get("weapon_damage_max"))]
+	print("  REPORT: entry-tier class flavours deal %d-%d; the generic starter deals %s"
+		% [entry_damage_min, entry_damage_max, generic_band])
+	print("  REPORT: %d of %d class flavours are usable at level 1 -- every entry tier requires level 10"
+		% [level_one_flavours, class_weapons.size()])
+	print("  REPORT: lowering those to level 1 would hand a level-1 body a rare item_level-10 weapon,")
+	print("  REPORT: so the honest fix is 18 entry-tier records (item_level 1, generic damage band).")
+	print("  REPORT: the kit record is keyed by ROLE (StarterKitData.items_by_role), so a")
+	print("  REPORT: required_class weapon cannot ride a role row -- the other two classes in the")
+	print("  REPORT: role would receive it illegally. Class-flavoured starters need items_by_class.")
