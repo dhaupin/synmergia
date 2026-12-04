@@ -97,6 +97,9 @@ var _titles: Dictionary = {}
 var _hordes: Dictionary = {}
 var _weather_events: Dictionary = {}
 var _spawn_tables: Dictionary = {}
+## World content (#192): one authored placement record per world, keyed by the
+## world's own WorldData.id. No fallback roster -- see WorldContentData.
+var _world_content: Dictionary = {}
 
 
 var _data_path: String = "res://data/"
@@ -135,6 +138,7 @@ func load_all_data() -> void:
 	load_hordes()
 	load_weather_events()
 	load_spawn_tables()
+	load_world_content()
 	load_currencies()
 	load_mounts()
 	load_vehicles()
@@ -801,6 +805,24 @@ func load_spawn_tables() -> void:
 	_spawn_tables = _scan_directory(_data_path + "spawn_tables", "spawn")
 	GameLog.info("DataService: Loaded %d spawn tables" % _spawn_tables.size())
 
+## The authored world placements (#192). This registry is the ROSTER: a world
+## with no record here places no authored wildlife, and the scene says so by
+## name rather than falling back to a literal table in code.
+func load_world_content() -> void:
+	_world_content = _scan_directory(_data_path + "world_content", "world")
+	var malformed: Array = []
+	for key in _world_content.keys():
+		var record = _world_content[key]
+		if not (record is WorldContentData):
+			malformed.append("%s (not a WorldContentData)" % key)
+			continue
+		var why: String = (record as WorldContentData).refusal()
+		if why != "":
+			malformed.append(why)
+	for why in malformed:
+		GameLog.warn("DataService: world content refused: " + str(why))
+	GameLog.info("DataService: Loaded %d world content records" % _world_content.size())
+
 ## Get methods. Returns SkillSchema (the .tres class); the return type
 ## must be SkillSchema -- the global class_name Skill (combat) shadowed
 ## the intended annotation here, which made every actual load a
@@ -1109,6 +1131,23 @@ func get_spawn_table(id: String):
 		return _spawn_tables.get("spawn_" + sid)
 	GameLog.warn("DataService: Spawn table not found: " + id)
 	return null
+
+## A world's authored placements (#192). Null when the world has no record or
+## the record does not validate -- the caller must refuse by name, never invent
+## a roster.
+func get_world_content(world_id: String) -> WorldContentData:
+	var wid := world_id.strip_edges()
+	if _world_content.has(wid):
+		var record = _world_content[wid]
+		if record is WorldContentData and (record as WorldContentData).is_valid():
+			return record
+		GameLog.warn("DataService: world content for '%s' is malformed" % wid)
+		return null
+	GameLog.warn("DataService: no world content record for '%s'" % wid)
+	return null
+
+func get_all_world_content() -> Array:
+	return _world_content.values()
 
 func get_all_spawn_tables() -> Array:
 	return _spawn_tables.values()

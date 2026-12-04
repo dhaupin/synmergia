@@ -1,10 +1,11 @@
 ## SpawnTableData - Data-driven enemy placement for a zone (the "zone
 ## spawn rung").
 ##
-## The globe has always placed a small hardcoded near-village roster
-## (globe_world.GLOBE_ENEMY_BATCH); the authored enemy ladder (~20
-## templates, biome-matched, L5..L60) had no in-world seat. This is that
-## seat: designers author one .tres per zone under data/spawn_tables/,
+## The globe's near-village roster used to be a literal Array in the scene
+## (the old `GLOBE_ENEMY_BATCH`, now the authored
+## `data/world_content/world_content_<world>.tres`, #192); the authored enemy
+## ladder (~20 templates, biome-matched, L5..L60) had no in-world seat. This
+## is that seat: designers author one .tres per zone under data/spawn_tables/,
 ## listing the enemies that live there, and the globe's ZoneSpawner
 ## streams them in as the player comes near.
 ##

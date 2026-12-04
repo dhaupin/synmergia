@@ -277,6 +277,11 @@
       "idPrefix": "world_boss_"
     },
     {
+      "key": "world_content",
+      "schema": "WorldContentData",
+      "idPrefix": ""
+    },
+    {
       "key": "worlds",
       "schema": "WorldData",
       "idPrefix": "world_"

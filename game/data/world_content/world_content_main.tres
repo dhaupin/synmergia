@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="WorldContentData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/world_content_data.gd" id="1_world_content"]
+
+[resource]
+script = ExtResource("1_world_content")
+id = "main"
+display_name = "Synmergia - the spawn plaza's wildlife"
+enemy_batches = [{
+"bearing_deg": 250.0,
+"reach_rad": 0.018,
+"template_id": "wolf"
+}, {
+"bearing_deg": 285.0,
+"reach_rad": 0.022,
+"template_id": "wolf"
+}, {
+"bearing_deg": 70.0,
+"reach_rad": 0.02,
+"template_id": "thistle_boar"
+}, {
+"bearing_deg": 320.0,
+"reach_rad": 0.01,
+"template_id": "training_dummy"
+}]
+
+# The four rows above were `GLOBE_ENEMY_BATCH` in scenes/worlds/globe_world.gd
+# until #192: wolves and a boar on the village outskirts, a training dummy on
+# the plaza. Keys are alphabetical because that is how Godot writes a
+# Dictionary in a .tres; the roster order is the array order, and that order is
+# what the scene places.
+#
+# This comment sits at the END of the file on purpose: in Godot 4.7.2 a '#'
+# line directly before a multi-line value silently swallows that value (the
+# container catalog lost its rows to exactly that, #181).

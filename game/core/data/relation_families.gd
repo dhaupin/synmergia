@@ -8,7 +8,7 @@
 ## (labs/prd-tres.md, ruling 3).
 extends RefCounted
 
-const FAMILY_COUNT: int = 57
+const FAMILY_COUNT: int = 58
 
 const FAMILIES: Array = [
 	{"key": "accessories", "schema": "Item", "id_prefix": ""},
@@ -66,6 +66,7 @@ const FAMILIES: Array = [
 	{"key": "weapons", "schema": "Item", "id_prefix": ""},
 	{"key": "weather_events", "schema": "WeatherEventData", "id_prefix": "weather_"},
 	{"key": "world_bosses", "schema": "WorldBossData", "id_prefix": "world_boss_"},
+	{"key": "world_content", "schema": "WorldContentData", "id_prefix": ""},
 	{"key": "worlds", "schema": "WorldData", "id_prefix": "world_"},
 	{"key": "zones", "schema": "ZoneData", "id_prefix": ""},
 ]

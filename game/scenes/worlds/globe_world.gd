@@ -150,17 +150,12 @@ class GlobeSpawn:
 	var entity_id: String = ""
 	var respawn_pending: bool = false
 
-## The spawn roster: (template_id, bearing_deg, reach_rad) placed on the
-## spawn plaza's tangent frame via the town-NPC walk law. Kept small and
-## lawful (wolves + boars on the village outskirts, a training dummy on
-## the plaza so a fresh body can practice).
-const GLOBE_ENEMY_BATCH: Array = [
-	# template_id, bearing_deg (spawn tangent frame), reach_rad
-	["wolf", 250.0, 0.018],
-	["wolf", 285.0, 0.022],
-	["thistle_boar", 70.0, 0.020],
-	["training_dummy", 320.0, 0.010],
-]
+## The spawn roster is AUTHORED CONTENT now (#192): this scene carries no
+## batch table. `data/world_content/world_content_<world>.tres` names the
+## world's wildlife -- (template_id, bearing_deg, reach_rad), placed on the
+## spawn plaza's tangent frame via the town-NPC walk law -- and a world with no
+## record places none and says so by name. A literal here was a second roster
+## wearing a default's clothes; there is deliberately no fallback copy.
 var _globe_spawns: Array[GlobeSpawn] = []
 
 ## THE ZONE SPAWN RUNG (the world's own placement rung): a proximity
@@ -1843,10 +1838,17 @@ func _build_globe_enemies() -> void:
 		return
 	var es = get_node_or_null("/root/EntityService")
 	var tm = get_node_or_null("/root/TargetingManager")
+	# THE ROSTER IS THE RECORD (#192). No record, no roster: refuse by name
+	# and place nothing -- an empty world with an error is honest, an empty
+	# world behind a hardcoded table is not.
+	var content = DS.get_world_content(_content_world_id()) if DS.has_method("get_world_content") else null
+	if content == null:
+		_log_backend("error", "GlobeWorld: no world content record for '%s' -- wildlife REFUSED (author data/world_content/world_content_*.tres)" % _content_world_id())
+		return
 	var center: Vector3 = TerrainGenRef.SPAWN_CENTER
-	for entry in GLOBE_ENEMY_BATCH:
-		var template_id: String = str(entry[0])
-		var surface: Vector3 = _globe_enemy_surface(center, float(entry[1]), float(entry[2]))
+	for entry in content.batch_plan():
+		var template_id: String = str(entry["template_id"])
+		var surface: Vector3 = _globe_enemy_surface(center, float(entry["bearing_deg"]), float(entry["reach_rad"]))
 		var enemy = _spawn_globe_enemy(template_id, surface, DS, es, tm)
 		if enemy == null:
 			continue
@@ -1868,6 +1870,16 @@ func _build_globe_enemies() -> void:
 		hub.entity_died.connect(_on_globe_enemy_died)
 	_log_backend("info", "GlobeWorld: %d wildlife placed + tracked for respawn" \
 		% _globe_spawns.size())
+
+
+## The world id this scene boots, as the content record keys on it: the
+## scene's own WorldData id when the registry/file resolves, else the boot
+## meta's world id with the `world_` prefix (the file naming law).
+func _content_world_id() -> String:
+	var wd = _world_data()
+	if wd != null and "id" in wd and str(wd.id) != "":
+		return str(wd.id)
+	return "world_" + str(get_meta("world_id", "main"))
 
 
 ## THE ZONE SPAWN RUNG: load the authored spawn tables and register
