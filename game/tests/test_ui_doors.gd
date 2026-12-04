@@ -149,8 +149,11 @@ func _test_menu_registers_both() -> void:
 
 func _test_hotkey_and_action_paths() -> void:
 	var keys := _read(HOTKEYS_PATH)
-	_assert(keys.contains("KEY_F9") and keys.contains("_toggle_panel(\"voting\")"),
-		"a hotkey toggles the voting panel")
+	var law := _read("res://core/input/keybind_law.gd")
+	_assert(law.contains("\"open_voting\": {\"key\": KEY_F9") and law.contains("\"voting\""),
+		"a hotkey toggles the voting panel (F9 is the law's binding)")
+	_assert(keys.contains("KeybindLaw") and keys.contains("_dispatch(action)"),
+		"the HUD dispatches through the law instead of a second key table")
 	var integrator := _read(INTEGRATOR_PATH)
 	_assert(integrator.contains("open_report_dialog"),
 		"hud_integrator consumes the Report action")

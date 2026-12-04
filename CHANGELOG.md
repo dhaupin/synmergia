@@ -14,6 +14,16 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### Added
 
+- **One input table: `core/input/keybind_law.gd` now carries every keyboard
+  binding, not just the 22 Settings rows.** `InputManager` seeds its dispatch
+  map from the law (it kept a second copy of the same defaults, which is how
+  `toggle_pvp` could claim H while the HUD opened the blacksmith on it), and
+  `ui/hud/hud_hotkeys.gd` resolves a press through the table instead of
+  matching raw keycodes. The seven `open_*` rows that bound a real InputMap
+  action while the HUD read its own literal are now the action that opens the
+  panel, so a rebind reaches the HUD. `ultimate` reaches the action bar's new
+  signature slot, which empties `NO_CONSUMER_ACTIONS`.
+
 - **Every remaining Settings key now has a reader, not just a control.** The
   Settings panel authored 98 keys; 65 of them changed nothing. This round wires
   the rest of the panel: the 22 keybind rows (`core/input/keybind_law.gd` is the
@@ -96,6 +106,17 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### Fixed
 
+- **Four keys did two jobs each; each now does one.** Q was dodge AND the quest
+  log (Q keeps dodge, the quest log is J), J was the quest log AND the
+  chronicle (the chronicle moves to F7), O was settings AND friends (O is
+  settings, F is friends), R was the ultimate AND the trade window (the ultimate
+  keeps R, trade moves to F6), and ESC was settings AND the back stack (ESC is
+  the back stack, settings is O). `test_input_law` fails on any new duplicate.
+- **`notify_guild_online` has an emitter.** `GuildService` bridges
+  `FriendsService.player_status_changed` -- the tree's one presence book -- and
+  announces a guild member's offline->online flip once, never for the local
+  seat, with the member id as the dedupe key.
+
 - **The colour-blind setting did nothing.** `SettingsPanel._apply_colorblind_shader`
   logged the mode name and applied no shader; `core/ui/colorblind_filter.gd` now
   mounts one post-process layer over `data/shaders/colorblind.gdshader`, chosen
@@ -144,6 +165,23 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
   `0`, so every record-backed bag looked one slot deep (`ca7a3321`).
 
 ### Tests
+
+- **Two load-sensitive legs stopped flaking in a full shard.** `test_damage_numbers_fade`
+  demanded `is_equal_approx(alpha, 0.5)` from a tween sampled at `_process(0.0)`
+  (a real reading is 0.499333) and now reads a band; `test_full_boot_live`
+  sampled one physics frame after its last swing, so on a loaded CI shard the
+  hitbox landed late and both dummy legs failed -- it now waits for the damage
+  inside a bounded window. Both passed alone and failed only in the 130-test
+  shard, which is exactly the shape of a fragile assertion, not a product bug.
+- **`test_input_law`**: no duplicate keys, the resolved clashes, every
+  `open_*` action reaching a MenuManager panel or a HUD child, no keycode match
+  left in `hud_hotkeys.gd`, no copy of the defaults left in `input_manager.gd`,
+  and a saved rebind changing what the resolver answers. Plus
+  **`test_ultimate_slot`** and **`test_guild_online_notify`**.
+- **`scripts/probe_hud_pixels.sh`** renders the real thing: 17 checks over
+  `xvfb-run` (a colour-blind filter that changes 100% of sampled pixels and
+  restores the control frame byte-for-byte, three Settings tabs, and the mounted
+  HUD). A manual receipt, not a CI set: it needs a software GL stack.
 
 - `test_keybinds` (26 legs), `test_chat_settings` (26), `test_notification_settings`
   (55), `test_social_settings` (54), `test_camera_settings` (35) and

@@ -522,9 +522,14 @@ func _run() -> void:
 	var hh := FileAccess.open("res://ui/hud/hud_hotkeys.gd", FileAccess.READ)
 	if hh != null:
 		hh_src = hh.get_as_text()
+	var law := preload("res://core/input/keybind_law.gd")
 	_check("the stable door has a key: U routes to the mounts panel and F stays friends", \
-		hh_src.contains("KEY_U") and hh_src.contains("_toggle_panel(\"mounts\")") \
-		and hh_src.contains("_toggle_panel(\"friends\")"))
+		law.other_key("open_mounts") == KEY_U \
+		and law.panel_for("open_mounts") == "mounts" \
+		and law.action_for("key_social") == "open_friends" \
+		and law.default_for("key_social") == KEY_F)
+	_check("and the HUD reads that key from the law, not a second table", \
+		hh_src.contains("_mount_or_stable") and not hh_src.contains("KEY_U"))
 
 	# The stable rides the wire: the panel refreshes on the same signals
 	# the body listens to -- no reopen needed.
