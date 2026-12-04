@@ -409,7 +409,7 @@ func _refresh_items() -> void:
 func _on_add_item() -> void:
 	# Check if locked (confirmed)
 	if _my_confirmed:
-		show_notification("Trade is locked. Unconfirm first.")
+		show_notification("Trade is locked. Unconfirm first.", false)
 		return
 
 	if _inv_svc() and _trade_id:
@@ -417,11 +417,11 @@ func _on_add_item() -> void:
 		if inv:
 			var available := _get_available_items(inv)
 			if available.is_empty():
-				show_notification("No items to trade")
+				show_notification("No items to trade", false)
 				return
 			_show_item_selection_dialog(available)
 	else:
-		show_notification("Cannot add items right now")
+		show_notification("Cannot add items right now", false)
 
 func _get_available_items(inv) -> Array:
 	# Get non-equipped, tradeable items from inventory
@@ -464,7 +464,7 @@ func _add_picker_item(entry: Dictionary) -> void:
 	var slot_idx: int = entry.get("slot", -1)
 	var item = entry.get("item")
 	if slot_idx < 0 or item == null or not _tradeservice():
-		show_notification("No items available to trade")
+		show_notification("No items available to trade", false)
 		return
 	var display_name: String = str(item.get("display_name", "item"))
 	var success: bool = _tradeservice().add_item(_trade_id, _initiator_id, str(item.get("id", "")), 1)
@@ -472,12 +472,12 @@ func _add_picker_item(entry: Dictionary) -> void:
 		show_notification("Added %s to trade" % display_name)
 		_refresh_items()
 	else:
-		show_notification("Failed to add item")
+		show_notification("Failed to add item", false)
 
 func _on_add_gold() -> void:
 	# Check if locked (confirmed)
 	if _my_confirmed:
-		show_notification("Trade is locked. Unconfirm first.")
+		show_notification("Trade is locked. Unconfirm first.", false)
 		return
 
 	InteractionModal.show_modal(self, "Add Gold", "Enter gold amount",
@@ -492,7 +492,7 @@ func _set_gold_from_text(gold_text: String) -> void:
 		if _tradeservice() and _trade_id:
 			_tradeservice().add_gold(_trade_id, _initiator_id, _initiator_gold)
 	else:
-		show_notification("Invalid gold amount")
+		show_notification("Invalid gold amount", false)
 
 func _update_gold_labels() -> void:
 	if _gold_label:
@@ -506,7 +506,7 @@ func _on_accept() -> void:
 		if _tradeservice():
 			var ok: bool = _tradeservice().request_trade(_initiator_id, _target_id)
 			if not ok:
-				show_notification("Failed to send trade request")
+				show_notification("Failed to send trade request", false)
 				return
 		_trade_state = TradeState.COUNTER_OFFER
 		_update_status("Waiting for %s to accept..." % _target_id)
@@ -520,7 +520,7 @@ func _on_accept() -> void:
 				_update_confirm_button()
 				_update_status("Trade confirmed! Waiting for %s..." % _target_id)
 			else:
-				show_notification("Failed to confirm trade")
+				show_notification("Failed to confirm trade", false)
 	elif _trade_state == TradeState.CONFIRMING:
 		# Already confirming, just toggle
 		_on_toggle_confirm()
@@ -546,7 +546,7 @@ func _on_toggle_confirm() -> void:
 func _on_cancel() -> void:
 	_trade_state = TradeState.CANCELED
 	trade_canceled.emit()
-	show_notification("Trade canceled")
+	show_notification("Trade canceled", false)
 	close()
 
 func _complete_trade() -> void:
@@ -561,18 +561,7 @@ func _complete_trade() -> void:
 			show_notification("Trade confirmation failed.", false)
 	elif not _tradeservice() or _trade_id == "":
 		# No live trade registered yet -- surface a clear status to the player.
-		show_notification("Trade completed (offline).", false)
+		show_notification("Trade completed (offline).", true)
 		trade_completed.emit(_initiator_id, _target_id)
 
 	close()
-
-
-func show_notification(message: String, _success: bool = true) -> void:
-	var notif := Label.new()
-	notif.text = message
-	notif.add_theme_color_override("font_color", UIStyles.COLORS.success)
-	notif.z_index = 1000
-	notif.global_position = Vector2(100, 100)
-	get_tree().root.add_child(notif)
-	await get_tree().create_timer(2.0).timeout
-	notif.queue_free()

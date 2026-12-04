@@ -211,7 +211,7 @@ func _on_invite() -> void:
 func _invite_named(target_name: String) -> void:
 	if target_name != "" and _partyservice():
 		var ok: bool = _partyservice().invite_player(_player_id, target_name)
-		show_notification("Invite sent." if ok else "Failed to send invite.")
+		show_notification("Invite sent." if ok else "Failed to send invite.", ok)
 
 func _on_leave() -> void:
 	if _partyservice():
@@ -228,14 +228,3 @@ func _on_disband() -> void:
 		var ok: bool = _partyservice().disband_party(party_id)
 		if ok:
 			close()
-
-
-func show_notification(message: String, _success: bool = true) -> void:
-	var notif := Label.new()
-	notif.text = message
-	notif.add_theme_color_override("font_color", UIStyles.COLORS.success)
-	notif.z_index = 1000
-	notif.global_position = Vector2(100, 100)
-	get_tree().root.add_child(notif)
-	await get_tree().create_timer(2.0).timeout
-	notif.queue_free()

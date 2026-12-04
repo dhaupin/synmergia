@@ -237,6 +237,14 @@ evidence. "named by" lists code/scene sites that reference it, excluding tests.
 
 ## The 5 panels to fix next
 
+> **Closed 2026-12-04 (the contract round):** 1 (`character_stats_ui` rides the
+> base's `_on_open`/`_on_close` now), 3 (`skill_academy_ui`'s nine stubs are
+> deleted; the base owns them), 4 (the a11y no-ops were closed by the settings
+> round: every panel in the old eight now names its rows) and 5 (`quest_ui` has a
+> header and a real a11y pass). Item 2 (the Islands subsystem) is still open and
+> is still a decision, not a build. Finding 5's "no header" list is cosmetic and
+> partly stale: several of those files grew a header below the autoload helpers.
+
 1. **`ui/menus/character_stats_ui.gd`** -- cheapest real win in the list. Either
    implement `open/close/toggle/is_open` against `MenuManager`'s z-stack, or
    delete the surface and move its rows into `CharacterPanel`'s existing Stats

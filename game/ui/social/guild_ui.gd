@@ -249,7 +249,7 @@ func _on_invite_player() -> void:
 func _invite_named(target_name: String) -> void:
 	if target_name != "" and _guild_svc():
 		var ok: bool = _guild_svc().invite_player(_player_id, target_name)
-		show_notification("Invite sent." if ok else "Failed to send invite.")
+		show_notification("Invite sent." if ok else "Failed to send invite.", ok)
 
 func _on_leave_guild() -> void:
 	InteractionModal.show_modal(self, "Leave Guild",
@@ -265,13 +265,3 @@ func _leave_guild_confirmed() -> void:
 			close()
 		else:
 			show_notification("Failed to leave the guild.", false)
-
-func show_notification(message: String, _success: bool = true) -> void:
-	var notif := Label.new()
-	notif.text = message
-	notif.add_theme_color_override("font_color", UIStyles.COLORS.success)
-	notif.z_index = 1000
-	notif.global_position = Vector2(100, 100)
-	get_tree().root.add_child(notif)
-	await get_tree().create_timer(2.0).timeout
-	notif.queue_free()

@@ -195,13 +195,13 @@ func _on_transfer() -> void:
 		return
 	var selected: PackedInt32Array = _targets_list.get_selected_items()
 	if selected.is_empty():
-		show_notification("Please select a target character")
+		show_notification("Please select a target character", false)
 		return
 
 	var targets: Array = _sameaccounttransferservice().get_transfer_targets(_player_id)
 	var idx: int = selected[0]
 	if idx >= targets.size():
-		show_notification("Invalid target selection")
+		show_notification("Invalid target selection", false)
 		return
 
 	var target: Dictionary = targets[idx]
@@ -215,16 +215,4 @@ func _on_transfer() -> void:
 		_update_cooldown()
 		_update_limits()
 	else:
-		show_notification("Transfer failed: " + result.get("message", ""))
-
-
-func show_notification(message: String, success: bool = false) -> void:
-	var notif := Label.new()
-	notif.text = message
-	notif.add_theme_color_override("font_color",
-		UIStyles.COLORS.success if success else UIStyles.COLORS.error)
-	notif.z_index = 1000
-	notif.global_position = Vector2(100, 100)
-	get_tree().root.add_child(notif)
-	await get_tree().create_timer(2.0).timeout
-	notif.queue_free()
+		show_notification("Transfer failed: " + result.get("message", ""), false)
