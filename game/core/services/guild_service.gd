@@ -225,6 +225,41 @@ func disband_guild(leader_id: String) -> bool:
 
 	return true
 
+## --- Recipient privacy (Settings > Social) ---
+##
+## `allow_guild_invites` refuses an invite BY NAME to the inviter, and
+## `auto_accept_guild_invites` accepts through `accept_guild_invite` -- the
+## same path the invite browser uses -- so an auto-joined member is one
+## membership, not a second code path that half-joins. Both keys were written
+## by the Social tab and read by nobody before this.
+##
+## WHICH PLAYER'S PREFERENCE: this host holds one account's settings
+## (PlayerConfig), so the value is authoritative exactly for the player
+## `PlayerManager.get_local_player_id()` names; any other recipient is not
+## knowable here and the gate is skipped rather than refused on a guess.
+func _player_manager() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("PlayerManager")) if tree and tree.root else null
+
+func _player_config() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("PlayerConfig")) if tree and tree.root else null
+
+func _owns_settings_for(player_id: String) -> bool:
+	var pm := _player_manager()
+	if pm == null or not pm.has_method("get_local_player_id"):
+		return false
+	return str(pm.call("get_local_player_id")) == player_id
+
+func _recipient_preference(player_id: String, key: String, default: Variant) -> Variant:
+	if not _owns_settings_for(player_id):
+		return default
+	var pc := _player_config()
+	if pc == null or not pc.has_method("get_account_setting"):
+		return default
+	var value = pc.get_account_setting(key, default)
+	return default if value == null else value
+
 ## Invite player to guild
 func invite_player(inviter_id: String, target_id: String) -> bool:
 		# Use CooldownService for unified cooldown management
@@ -260,6 +295,11 @@ func invite_player(inviter_id: String, target_id: String) -> bool:
 	if _player_guilds.has(target_id):
 		return false
 
+	# The recipient's Social tab decides, by name: the inviter is told why.
+	if not bool(_recipient_preference(target_id, "allow_guild_invites", true)):
+		_notify_player(inviter_id, "%s is not accepting guild invites." % target_id)
+		return false
+
 		# Create guild invite
 	var invite_id := str(_next_invite_id)
 	_next_invite_id += 1
@@ -272,6 +312,11 @@ func invite_player(inviter_id: String, target_id: String) -> bool:
 	}
 	guild_invite_sent.emit(guild_id, inviter_id, target_id)
 	GameLog.info("GuildService: %s invited %s to guild %s (invite_id: %s)" % [inviter_id, target_id, guild_id, invite_id])
+
+	# Auto-accept reuses the invite-browser's accept path, so the membership,
+	# the signal and the persisted row are the same ones a manual accept makes.
+	if bool(_recipient_preference(target_id, "auto_accept_guild_invites", false)):
+		accept_guild_invite(invite_id, target_id)
 
 	return true
 

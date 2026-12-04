@@ -28,7 +28,7 @@ const _kv_prefix := "player:"
 
 ## The account defaults are AUTHORED, not written here:
 ## data/balance/account_settings_defaults.tres (schema
-## core/schemas/account_settings_data.gd) owns all fifty-seven rows and the
+## core/schemas/account_settings_data.gd) owns all ninety-seven rows and the
 ## shape they must match. The rows that used to sit below this comment were a
 ## SECOND copy of that concept, and `_account_defaults()` is now the one
 ## reader. A missing or malformed record is a NAMED refusal (see that
@@ -257,9 +257,12 @@ func get_setting_metadata(key: String) -> Dictionary:
 			metadata["options"] = ["Low", "Medium", "High", "Ultra"]
 			metadata["type"] = TYPE_INT
 		"ui_scale":
-			metadata["min"] = 0.5
-			metadata["max"] = 2.0
-			metadata["step"] = 0.1
+			# The panel's band (0.9..1.4), not a second, wider one: a caller that
+			# built a control from this metadata used to offer a scale the panel
+			# would clamp away.
+			metadata["min"] = 0.9
+			metadata["max"] = 1.4
+			metadata["step"] = 0.05
 		"master_volume", "music_volume", "sfx_volume", "voice_volume", "ambient_volume":
 			metadata["min"] = 0.0
 			metadata["max"] = 1.0
@@ -293,12 +296,20 @@ func _get_setting_category(key: String) -> SettingCategory:
 			"resolution", "window_mode", "bloom_effects", "antialiasing"]:
 		return SettingCategory.GRAPHICS
 	elif key in ["master_volume", "music_volume", "sfx_volume", "voice_volume",
-			"ambient_volume", "ui_sounds", "enable_music", "enable_voice_chat"]:
+			"ambient_volume", "ui_sounds", "enable_music", "enable_voice_chat",
+			"mute_on_focus_loss"]:
 		return SettingCategory.AUDIO
 	elif key in ["auto_loot", "auto_attack", "show_minimap", "camera_distance",
 			"camera_rotation_speed", "camera_smoothing", "invert_y_axis", "invert_x_axis",
-			"enable_subtitles", "language"]:
+			"enable_subtitles", "language", "mouse_sensitivity", "ui_text_scale",
+			"colorblind_mode", "colorblind_type", "high_contrast", "reduce_motion",
+			"screen_reader", "flash_effects", "damage_number_scale", "screen_shake",
+			"touch_controls"]:
 		return SettingCategory.GAMEPLAY
+	elif key.begins_with("key_"):
+		return SettingCategory.KEYBINDINGS
+	elif key.begins_with("notify_"):
+		return SettingCategory.GENERAL
 	elif key in ["show_online_status", "allow_friend_requests", "allow_guild_invites",
 			"receive_whispers", "receive_party_invites", "show_location_to_friends",
 			"block_trade_requests", "profile_visibility"]:

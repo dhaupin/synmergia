@@ -548,3 +548,42 @@ func stop_all() -> void:
 	for p in _positional_pool:
 		if is_instance_valid(p):
 			p.stop()
+
+## --- Mute on focus loss ---
+##
+## The Audio tab's `mute_on_focus_loss` row wrote a value nothing read: alt-tab
+## kept the shard's sound playing with no way to stop it. The setting gates the
+## ONE bus mute, applied on the engine's focus notification. Read at the moment
+## of the event (not cached at boot), so flipping the toggle takes effect on the
+## very next alt-tab. Headless has no bus to mute and no window to lose.
+var _mute_on_focus_loss: bool = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_mute_on_focus_loss = bool(_account_setting("mute_on_focus_loss", false))
+		if _mute_on_focus_loss:
+			_set_master_bus_muted(true)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_set_master_bus_muted(false)
+
+
+func _set_master_bus_muted(muted: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var bus: int = AudioServer.get_bus_index("Master")
+	if bus < 0:
+		return
+	AudioServer.set_bus_mute(bus, muted)
+
+
+## Tree-safe PlayerConfig read (script-mode probes have no autoloads).
+func _account_setting(key: String, fallback: Variant) -> Variant:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return fallback
+	var pc := tree.root.get_node_or_null(NodePath("PlayerConfig"))
+	if pc == null or not pc.has_method("get_account_setting"):
+		return fallback
+	var value = pc.get_account_setting(key, fallback)
+	return value if value != null else fallback

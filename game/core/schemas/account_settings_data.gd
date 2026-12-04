@@ -67,6 +67,31 @@ const KEYS: Dictionary = {
 	"window_mode": TYPE_INT,
 	"bloom_effects": TYPE_BOOL,
 	"antialiasing": TYPE_INT,
+	# Accessibility. `ui_text_scale`, `reduce_motion` and `high_contrast` were
+	# READ long before they were declared here (UIPanel, UIStyles, MenuManager),
+	# so a write was honoured by a reader the shape could not see. Every one of
+	# these rows had a panel control and no shape entry (2026-12-04 round).
+	"ui_text_scale": TYPE_FLOAT,
+	"colorblind_mode": TYPE_BOOL,
+	"colorblind_type": TYPE_INT,
+	"high_contrast": TYPE_BOOL,
+	"reduce_motion": TYPE_BOOL,
+	"screen_reader": TYPE_BOOL,
+	"flash_effects": TYPE_BOOL,
+	"damage_number_scale": TYPE_BOOL,
+	"screen_shake": TYPE_BOOL,
+	"touch_controls": TYPE_BOOL,
+	# Controls / Audio rows the panel authored with no shape entry.
+	"mouse_sensitivity": TYPE_FLOAT,
+	"mute_on_focus_loss": TYPE_BOOL,
+	# Social notifications: one toggle per event that can produce a toast.
+	# NotificationService resolves the toggle at delivery time, in ONE place.
+	"notify_friend_online": TYPE_BOOL,
+	"notify_guild_online": TYPE_BOOL,
+	"notify_party_invite": TYPE_BOOL,
+	"notify_trade_request": TYPE_BOOL,
+	"notify_quest_complete": TYPE_BOOL,
+	"notify_achievement": TYPE_BOOL,
 	# Audio
 	"master_volume": TYPE_FLOAT,
 	"music_volume": TYPE_FLOAT,
@@ -101,11 +126,39 @@ const KEYS: Dictionary = {
 	# Chat
 	"chat_font_size": TYPE_INT,
 	"chat_opacity": TYPE_FLOAT,
-	"chat_timestamps": TYPE_BOOL,
+	"chat_timestamps": TYPE_INT,
 	"chat_sounds": TYPE_BOOL,
 	"show_chat_filters": TYPE_BOOL,
 	"profanity_filter": TYPE_BOOL,
 	"channel_toggles": TYPE_DICTIONARY,
+	# Keybinds: a keycode per rebindable action. The KEY is the setting's API
+	# (the panel writes it, PlayerConfig stores it); WHICH InputMap action it
+	# drives and what the authored default is belong to
+	# `core/input/keybind_law.gd`, which refuses a row it does not know. The
+	# defaults here are that table's values, so the record is not a second
+	# source -- `test_keybinds` fails the moment the two drift.
+	"key_move_forward": TYPE_INT,
+	"key_move_backward": TYPE_INT,
+	"key_move_left": TYPE_INT,
+	"key_move_right": TYPE_INT,
+	"key_jump": TYPE_INT,
+	"key_dodge": TYPE_INT,
+	"key_attack": TYPE_INT,
+	"key_interact": TYPE_INT,
+	"key_ability_1": TYPE_INT,
+	"key_ability_2": TYPE_INT,
+	"key_ability_3": TYPE_INT,
+	"key_ability_4": TYPE_INT,
+	"key_ability_5": TYPE_INT,
+	"key_ability_6": TYPE_INT,
+	"key_ultimate": TYPE_INT,
+	"key_inventory": TYPE_INT,
+	"key_character": TYPE_INT,
+	"key_skills": TYPE_INT,
+	"key_quest_log": TYPE_INT,
+	"key_map": TYPE_INT,
+	"key_social": TYPE_INT,
+	"key_settings": TYPE_INT,
 }
 
 ## The chat channels `channel_toggles` must carry, all bool. The old literal's

@@ -122,6 +122,12 @@ func _ready() -> void:
 			and not PlayerManager.level_up.is_connected(_on_player_manager_level_up):
 		PlayerManager.level_up.connect(_on_player_manager_level_up)
 
+	# Account-gated alert bridges (Settings > Social). The emitters below
+	# announce the EVENT; this service decides whether the player SEES an
+	# alert for it, so one preference table gates every class instead of
+	# each emitter growing its own copy of the switch.
+	_connect_notify_bridges()
+
 ## Level-up bridge: PlayerManager.level_up(new_level) fires on every
 ## PlayerManager add_experience crossing; notify_level_up delivers the
 ## center-screen toast (with the level-10 signature-unlock special).
@@ -130,6 +136,66 @@ func _on_player_manager_level_up(new_level: int) -> void:
 	if PlayerManager != null and PlayerManager.has_method("get_local_player_id"):
 		player_id = str(PlayerManager.get_local_player_id())
 	notify_level_up(player_id, int(new_level))
+
+## Wire the event emitters whose alerts the Social tab can mute. Every leg is
+## guarded: a bare --script host has no such autoload, and one missing signal
+## must not abort the rest of _ready (or the other bridges).
+func _connect_notify_bridges() -> void:
+	var party: Node = get_node_or_null("/root/PartyService")
+	if party != null and party.has_signal("party_invite_sent") \
+			and not party.party_invite_sent.is_connected(_on_party_invite_sent):
+		party.party_invite_sent.connect(_on_party_invite_sent)
+	var trade: Node = get_node_or_null("/root/TradeService")
+	if trade != null and trade.has_signal("trade_requested") \
+			and not trade.trade_requested.is_connected(_on_trade_requested):
+		trade.trade_requested.connect(_on_trade_requested)
+	var friends: Node = get_node_or_null("/root/FriendsService")
+	if friends != null and friends.has_signal("player_status_changed") \
+			and not friends.player_status_changed.is_connected(_on_friend_status_changed):
+		friends.player_status_changed.connect(_on_friend_status_changed)
+
+## A display name for an entity id, or the id itself when it cannot resolve.
+## An alert must never render as an empty string.
+func _notify_display_name(entity_id: String) -> String:
+	var entities: Node = get_node_or_null("/root/EntityService")
+	if entities != null and entities.has_method("get_entity"):
+		var entity = entities.get_entity(entity_id)
+		if entity != null and is_instance_valid(entity) and "display_name" in entity:
+			var who := str(entity.display_name)
+			if who != "":
+				return who
+	return entity_id
+
+## PartyService.party_invite_sent(from_id, to_id): the INVITEE gets the alert.
+func _on_party_invite_sent(from_id: String, to_id: String) -> void:
+	notify_party_invite(to_id, _notify_display_name(from_id))
+
+## TradeService.trade_requested(from_id, to_id): the INVITEE gets the alert.
+func _on_trade_requested(from_id: String, to_id: String) -> void:
+	notify_trade_request(to_id, _notify_display_name(from_id))
+
+## FriendsService.player_status_changed(player_id, online) carries the
+## PLAYER'S OWN status, so the alert belongs to that player's online friends
+## (not to the player who just came online).
+func _on_friend_status_changed(player_id: String, online: bool) -> void:
+	if not online:
+		return
+	var friends: Node = get_node_or_null("/root/FriendsService")
+	if friends == null or not friends.has_method("get_friends"):
+		return
+	var known: Array = friends.get_friends(player_id)
+	if known.is_empty():
+		return
+	var who := _notify_display_name(player_id)
+	for row in known:
+		if not (row is Dictionary):
+			continue
+		if not bool(row.get("online", false)):
+			continue
+		var friend_id := str(row.get("player_id", ""))
+		if friend_id == "" or friend_id == player_id:
+			continue
+		notify_friend_online(friend_id, who)
 
 ## Handle unified entity spawn event - auto-send notifications based on metadata
 func _on_entity_spawned(entity_or_id, metadata: SpawnMetadata) -> void:
@@ -220,6 +286,12 @@ func send(
 	# Add to history
 	_add_to_history(entity_id, notification)
 	_persist_notification_history(entity_id)
+
+	# Muted class: the row is written above, the player simply never hears
+	# about it. send_event() set this flag from the account preference.
+	if bool(data.get(NOTIFY_SUPPRESSED_KEY, false)):
+		GameLog.debug("NotificationService: recorded, not shown (muted alert class) for %s: %s" % [entity_id, message])
+		return
 
 	notification_sent.emit(entity_id, notification)
 	GameLog.debug("NotificationService: Sent to %s: %s" % [entity_id, message])
@@ -845,6 +917,71 @@ func _add_to_history(entity_id: String, notification: Dictionary) -> void:
 const NotificationContext = preload("res://core/notifications/notification_context.gd")
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 
+## --- Account notification preferences (Settings > Social) ------------------
+##
+## The settings panel has always authored six `notify_*` toggles and nothing
+## read them, so each switch saved a bool and changed nothing -- the same
+## dead-write class `reduce_motion` and `ui_text_scale` were before their
+## readers landed. ONE table maps the SEMANTIC ALERT CLASS to the account key
+## that gates it. The class, not the NotifKind: a kind is a dispatch detail,
+## and several kinds (or several emitters sharing the CUSTOM kind) can belong
+## to one player preference.
+##
+## The gate sits at the ONE delivery door -- send_event()/send(). A muted
+## alert is still RECORDED (queue, per-entity book, persisted history); it
+## simply never reaches the player (no notification_sent, so no toast and no
+## combat-log line). Turning a switch off hides an alert, it never loses one.
+const NOTIFY_PREFERENCE_KEYS: Dictionary = {
+	"friend_online": "notify_friend_online",
+	"guild_online": "notify_guild_online",
+	"party_invite": "notify_party_invite",
+	"trade_request": "notify_trade_request",
+	"quest_complete": "notify_quest_complete",
+	"achievement": "notify_achievement",
+}
+
+## Kinds whose player-facing alert belongs to one of those classes. A kind
+## absent from this table carries NO preference and is always delivered: the
+## table is an allowlist, so a new kind cannot be muted by accident.
+const NOTIFY_CLASS_FOR_KIND: Dictionary = {
+	NotifKind.ACHIEVEMENT_UNLOCKED: "achievement",
+	NotifKind.ACHIEVEMENT_PROGRESSED: "achievement",
+	NotifKind.QUEST_COMPLETED: "quest_complete",
+}
+
+## Payload key a caller uses to tag an alert with its class when the kind is a
+## shared one (CUSTOM) -- the party / trade / online helpers below.
+const NOTIFY_CLASS_KEY: String = "notify_class"
+## Internal payload key: recorded, but must not reach the player.
+const NOTIFY_SUPPRESSED_KEY: String = "notify_suppressed"
+
+
+## The preference class an alert belongs to ("" = it has no preference).
+static func notify_class_for(kind: int, data: Dictionary = {}) -> String:
+	var tagged: String = str(data.get(NOTIFY_CLASS_KEY, ""))
+	if tagged != "":
+		return tagged
+	return str(NOTIFY_CLASS_FOR_KIND.get(kind, ""))
+
+
+## Is the player's account setting for `alert_class` ON? An unknown class, an
+## absent PlayerConfig or a missing row all mean DELIVER: the absence of a
+## preference is not a mute (a named refusal would be a broken toggle, but an
+## unset row is the authored default and it is `true`).
+func notification_class_enabled(alert_class: String) -> bool:
+	if alert_class == "":
+		return true
+	var key: String = str(NOTIFY_PREFERENCE_KEYS.get(alert_class, ""))
+	if key == "":
+		return true
+	var pc: Node = get_node_or_null("/root/PlayerConfig")
+	if pc == null or not pc.has_method("get_account_setting"):
+		return true
+	var value: Variant = pc.get_account_setting(key, true)
+	if value == null:
+		return true
+	return bool(value)
+
 func send_event(ctx) -> bool:
 	if ctx == null:
 		return false
@@ -867,6 +1004,13 @@ func send_event(ctx) -> bool:
 	var data: Dictionary = ctx.data.duplicate()
 	data["kind"] = ctx.kind
 	data["source_service"] = ctx.source_service
+	# Account preference (Settings > Social): resolve the alert's class and
+	# mark it muted when the player turned that class off. The record is
+	# still written by send(); the flag only stops the player-facing emit.
+	var alert_class: String = notify_class_for(ctx.kind, ctx.data)
+	if alert_class != "":
+		data[NOTIFY_CLASS_KEY] = alert_class
+		data[NOTIFY_SUPPRESSED_KEY] = not notification_class_enabled(alert_class)
 	if ctx.dedupe_key != "":
 		data["dedupe_key"] = ctx.dedupe_key
 
@@ -940,6 +1084,56 @@ func notify(
 	else:
 		ctx = NotificationContext.for_player(recipient, kind, message, source_service, data, dedupe_key)
 	return send_event(ctx)
+
+
+## The four event alerts the Social tab gates that the frame has no dedicated
+## NotifKind for. Each tags its class explicitly and routes through notify(),
+## so the account preference and the TTL dedupe both apply at the same door.
+## Callers are the bridges in _ready (party / trade / friend-online) and any
+## future emitter; a service that learns to emit one of these events calls
+## these helpers rather than building its own toast.
+func notify_friend_online(player_id: String, friend_name: String) -> bool:
+	return notify(
+		NotifKind.CUSTOM,
+		"%s is now online." % friend_name,
+		"FriendsService",
+		"friend_online:%s:%s" % [player_id, friend_name],
+		{NOTIFY_CLASS_KEY: "friend_online"},
+		player_id
+	)
+
+
+func notify_guild_member_online(player_id: String, member_name: String) -> bool:
+	return notify(
+		NotifKind.CUSTOM,
+		"%s is now online." % member_name,
+		"GuildService",
+		"guild_online:%s:%s" % [player_id, member_name],
+		{NOTIFY_CLASS_KEY: "guild_online"},
+		player_id
+	)
+
+
+func notify_party_invite(player_id: String, from_name: String) -> bool:
+	return notify(
+		NotifKind.CUSTOM,
+		"%s invited you to a party." % from_name,
+		"PartyService",
+		"party_invite:%s:%s" % [player_id, from_name],
+		{NOTIFY_CLASS_KEY: "party_invite"},
+		player_id
+	)
+
+
+func notify_trade_request(player_id: String, from_name: String) -> bool:
+	return notify(
+		NotifKind.CUSTOM,
+		"%s wants to trade with you." % from_name,
+		"TradeService",
+		"trade_request:%s:%s" % [player_id, from_name],
+		{NOTIFY_CLASS_KEY: "trade_request"},
+		player_id
+	)
 
 
 # Map a NotifKind to the legacy NotificationType so the existing render

@@ -127,6 +127,40 @@ func disband_party(party_id: String) -> bool:
 
 	return true
 
+## --- Recipient privacy (Settings > Social) ---
+##
+## Two Social-tab switches decide whether THIS service may put an invite in
+## front of the recipient: `receive_party_invites` (refuse by name) and
+## `auto_accept_party_invites` (accept through the SAME path a manual accept
+## uses). Before this both were written and read by nobody.
+##
+## WHICH PLAYER'S PREFERENCE: this host holds one account's settings
+## (PlayerConfig), so the value is authoritative exactly for the player
+## `PlayerManager.get_local_player_id()` names; any other recipient is not
+## knowable here and the gate is skipped rather than refused on a guess.
+func _player_manager() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("PlayerManager")) if tree and tree.root else null
+
+func _player_config() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("PlayerConfig")) if tree and tree.root else null
+
+func _owns_settings_for(player_id: String) -> bool:
+	var pm := _player_manager()
+	if pm == null or not pm.has_method("get_local_player_id"):
+		return false
+	return str(pm.call("get_local_player_id")) == player_id
+
+func _recipient_preference(player_id: String, key: String, default: Variant) -> Variant:
+	if not _owns_settings_for(player_id):
+		return default
+	var pc := _player_config()
+	if pc == null or not pc.has_method("get_account_setting"):
+		return default
+	var value = pc.get_account_setting(key, default)
+	return default if value == null else value
+
 ## Invite a player to party
 func invite_player(from_id: String, to_id: String) -> bool:
 		# Use CooldownService for unified cooldown management
@@ -161,6 +195,12 @@ func invite_player(from_id: String, to_id: String) -> bool:
 		GameLog.warn("PartyService: Target %s already in a party" % to_id)
 		return false
 
+	# The recipient's Social tab decides, by name: the inviter is told why
+	# there is no invite instead of the request vanishing.
+	if not bool(_recipient_preference(to_id, "receive_party_invites", true)):
+		_notify_player(from_id, "%s is not accepting party invites." % to_id)
+		return false
+
 		# Create invite
 	var invite_id := "invite_%d" % _next_invite_id
 	_next_invite_id += 1
@@ -177,13 +217,25 @@ func invite_player(from_id: String, to_id: String) -> bool:
 	party_invite_sent.emit(from_id, to_id)
 	GameLog.info("PartyService: Invite %s from %s to %s" % [invite_id, from_id, to_id])
 
+	# Auto-accept goes through the SAME accept path a manual accept uses, so an
+	# auto-accepted invite is one membership and one set of signals, never a
+	# half-join written by a second code path.
+	if bool(_recipient_preference(to_id, "auto_accept_party_invites", false)):
+		accept_invite(to_id, invite_id)
+
 		# Set up expire timer (simplified - in production use a proper timer)
 	return true
 
-## Accept a party invite
-func accept_invite(to_id: String) -> bool:
+## Accept a party invite. `only_invite_id` names WHICH pending invite when the
+## caller just created one (the auto-accept path); "" keeps the manual law of
+## accepting the player's oldest pending invite. ONE join body either way, so
+## an auto-accepted invite can never consume a different, older invite and
+## become a half-join.
+func accept_invite(to_id: String, only_invite_id: String = "") -> bool:
 		# Find the invite for this player
 	for invite_id in _pending_invites:
+		if only_invite_id != "" and invite_id != only_invite_id:
+			continue
 		var invite: Dictionary = _pending_invites[invite_id]
 		if invite["to"] == to_id:
 			var party_id: String = invite["party_id"]

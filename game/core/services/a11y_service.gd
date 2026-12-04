@@ -53,13 +53,40 @@ var _dirty: bool = false
 var _debounce: float = 0.0
 var _tree_conn_made: bool = false
 
+## --- Visual accessibility (the Accessibility tab's reader) ----------------
+##
+## The Accessibility tab authored five switches and nothing outside the panel
+## read them: `_apply_colorblind_shader()` logged a mode NAME and mounted no
+## filter, so "Colorblind Mode" was a dead write that claimed to work (the
+## `reduce_motion` defect class). These are the accessibility service's own
+## switches, so their reader lives here.
+##
+## `flash_effects` and `damage_number_scale` are deliberately NOT here: they
+## gate combat-feedback widgets, and `DamageNumbers` owns those widgets. One
+## owner per switch -- the same split HudLayer has for `show_fps_counter`.
+const ColorblindFilterScript = preload("res://core/ui/colorblind_filter.gd")
+const A11Y_VISUAL_KEYS := ["colorblind_mode", "colorblind_type", "screen_reader"]
+const SCREEN_READER_KEY := "screen_reader"
+
+## Untyped on purpose: the mechanism is reached by duck-typed calls so this
+## service still parses against a tree whose global class cache predates the
+## filter script.
+var _color_filter = null
+var _visuals_hooked: bool = false
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_announcers()
+	_hook_account_visuals()
 
 
 func _process(delta: float) -> void:
+	# PlayerConfig may land AFTER this autoload (autoload order is a load order,
+	# not a promise): retry the hook until it resolves rather than keeping the
+	# shipped values forever, which is the trap GraphicsService documents.
+	if not _visuals_hooked:
+		_hook_account_visuals()
 	_process_announcements(delta)
 	if not _dirty:
 		return
@@ -1207,6 +1234,10 @@ func announce(text: String, politeness: int = UIStyles.LIVE_POLITE, key: String 
 	var line := text.strip_edges()
 	if line == "":
 		return
+	# "Screen Reader Support" off means the voice is off. The labels and
+	# tooltips stay -- a sighted player reads those -- but nothing is spoken.
+	if not screen_reader_enabled():
+		return
 	# A keyed line is a live total (combat), never a duplicate: suppressing it
 	# would swallow a real hit. Only unkeyed repeats are noise.
 	if key == "" and line == _last_text and Time.get_ticks_msec() - _last_ms < ANNOUNCE_REPEAT_MS:
@@ -1226,6 +1257,11 @@ func announce(text: String, politeness: int = UIStyles.LIVE_POLITE, key: String 
 ## stream of interrupts. Damage TAKEN is assertive (it is the one thing a blind
 ## player cannot wait for); a clean exchange is polite.
 func combat_delta(dealt: int = 0, taken: int = 0, crit: bool = false) -> void:
+	if not screen_reader_enabled():
+		_combat_dealt = 0
+		_combat_taken = 0
+		_combat_crit = false
+		return
 	if dealt > 0:
 		_combat_dealt += dealt
 	if taken > 0:
@@ -1282,6 +1318,13 @@ func _process_announcements(delta: float) -> void:
 	if _announce_cd > 0.0:
 		_announce_cd -= delta
 	if _pending.is_empty() or _announce_cd > 0.0:
+		return
+	if not screen_reader_enabled():
+		# A line queued before the switch went off is dropped rather than read
+		# later: replaying a backlog when the voice comes back would read stale
+		# lines. The check sits AFTER the empty test so an idle frame never pays
+		# for a PlayerConfig read.
+		_pending.clear()
 		return
 	_speak(_pending.pop_front())
 	_announce_cd = ANNOUNCE_INTERVAL
@@ -1809,3 +1852,103 @@ func _set_game_target(entity: Node) -> bool:
 			sid = String(schema.id)
 	tm.set_target(eid, sid, sname, entity.global_position, entity, etype, {})
 	return true
+
+
+## ---- the Accessibility tab's visual switches ------------------------------
+##
+## The boot read and the `setting_changed` hook run the SAME path (the
+## AudioService / GraphicsService law), so a saved colour-blind mode is honoured
+## at boot and a live change is honoured immediately -- never one without the
+## other.
+func _hook_account_visuals() -> void:
+	if _visuals_hooked:
+		return
+	var pc := player_config_node()
+	if pc == null:
+		return
+	_visuals_hooked = true
+	if pc.has_signal("setting_changed") and not pc.setting_changed.is_connected(_on_visual_setting_changed):
+		pc.setting_changed.connect(_on_visual_setting_changed)
+	apply_visual_settings()
+
+
+## The account config, or null before it lands. Runtime lookup, never the bare
+## autoload identifier: this service is preloaded by script-mode probes that
+## have no autoloads at all.
+func player_config_node() -> Node:
+	return get_node_or_null("/root/PlayerConfig")
+
+
+func _on_visual_setting_changed(_category: int, key: String, _value: Variant) -> void:
+	if A11Y_VISUAL_KEYS.has(key):
+		apply_visual_settings()
+
+
+func apply_visual_settings() -> void:
+	var pc := player_config_node()
+	if pc == null or not pc.has_method("get_account_setting"):
+		return
+	apply_colorblind(bool(pc.get_account_setting("colorblind_mode", false)),
+		int(pc.get_account_setting("colorblind_type", 0)))
+
+
+## The one writer of the colour filter. Off REMOVES the pass entirely -- a
+## filter mounted at zero strength would still cost a full-screen read every
+## frame. True means "what the player asked for is what is on screen"; a refused
+## install (a missing shader) returns false and `colorblind_refusal()` names it.
+func apply_colorblind(enabled: bool, type_idx: int = 0) -> bool:
+	if not enabled:
+		_remove_color_filter()
+		return true
+	if _color_filter == null or not is_instance_valid(_color_filter):
+		if not is_inside_tree():
+			return false
+		_color_filter = ColorblindFilterScript.new()
+		add_child(_color_filter)
+	if not _color_filter.is_active():
+		return bool(_color_filter.install(type_idx))
+	return bool(_color_filter.apply_type(type_idx))
+
+
+func _remove_color_filter() -> void:
+	if _color_filter == null or not is_instance_valid(_color_filter):
+		_color_filter = null
+		return
+	if _color_filter.has_method("uninstall"):
+		_color_filter.uninstall()
+	_color_filter.queue_free()
+	_color_filter = null
+
+
+## The mounted filter, or null. Untyped for the same reason `_color_filter` is.
+func colorblind_filter():
+	if _color_filter != null and is_instance_valid(_color_filter):
+		return _color_filter
+	return null
+
+
+func colorblind_active() -> bool:
+	var f = colorblind_filter()
+	return f != null and bool(f.is_active())
+
+
+func colorblind_type() -> int:
+	var f = colorblind_filter()
+	return int(f.filter_type()) if f != null else -1
+
+
+func colorblind_refusal() -> String:
+	var f = colorblind_filter()
+	return String(f.last_refusal()) if f != null else ""
+
+
+## "Screen Reader Support" gates the voice. Read with the authored default ON: a
+## process with no PlayerConfig (a script-mode probe, a tool) must still speak,
+## because silence is the one failure a blind player cannot recover from. Off is
+## a deliberate act, and it silences the spoken lane only -- the named controls,
+## the labels and the tooltips stay exactly as they are.
+func screen_reader_enabled() -> bool:
+	var pc := player_config_node()
+	if pc == null or not pc.has_method("get_account_setting"):
+		return true
+	return bool(pc.get_account_setting(SCREEN_READER_KEY, true))
