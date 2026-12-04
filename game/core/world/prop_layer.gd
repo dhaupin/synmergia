@@ -456,6 +456,8 @@ func _grass_advance(budget_ms: float) -> void:
 			var h: float = provider.ground_height(dir)
 			if h < float(job["sea"]) - 0.6:
 				continue
+			if not _cover_legal(dir, h):
+				continue
 			blades.append({"dir": dir, "h": h,
 				"scale": rng.randf_range(0.6, 1.5), "yaw": rng.randf_range(0.0, TAU)})
 		var done: bool = blades.size() >= target or int(job["attempts"]) >= target * 2
@@ -567,6 +569,18 @@ func _scatter_refused(dir: Vector3) -> String:
 	if provider == null or not provider.has_method("scatter_refusal"):
 		return ""
 	return str(provider.scatter_refusal(dir))
+
+
+## THE COVER LAW: a ground-cover site (a grass blade, a detail prop) may stand
+## only on soil -- never on authored ground (the cartway deck) and never under
+## standing water. ONE predicate for BOTH grass paths: `_derive_grass` derives
+## the cached chunk record and `_grass_advance` builds the near-field carpet,
+## and they used to carry two copies of this law -- so a fix in one left the
+## other growing grass through the road.
+func _cover_legal(dir: Vector3, h: float) -> bool:
+	if _scatter_refused(dir) != "":
+		return false
+	return not _in_standing_water(dir, h)
 
 
 ## Loose stones: the batched pebble/scree layer. Pure derive (no scene nodes),
@@ -811,9 +825,7 @@ func _derive_grass(key: int, count: int, out: Dictionary) -> void:
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.6:
 			continue
-		if _scatter_refused(dir) != "":
-			continue
-		if _in_standing_water(dir, h):
+		if not _cover_legal(dir, h):
 			continue
 		blades.append({"dir": dir, "h": h,
 				"scale": rng.randf_range(0.6, 1.5), "yaw": rng.randf_range(0.0, TAU)})

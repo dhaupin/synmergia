@@ -1,18 +1,22 @@
 ## probe_scatter_ground_law -- the scatter layer must know where the world's
-## AUTHORED ground is. Two laws, both measured on the real provider:
+## AUTHORED ground is. Three laws, all measured on the real provider:
 ##
 ##   R  ROAD RIBBON. The clipmap draws a plank deck along every cartway
-##      (DECK_RIBBON_HALF wide). Nothing may stand on it: a tree, a boulder,
+##      (ROAD_RIBBON_HALF_ANG wide). Nothing may stand on it: a tree, a boulder,
 ##      a pebble or a tuft growing through the deck is the "layers collide"
 ##      defect in its most visible form.
-##   W  STANDING WATER. Only the trees and rocks ever asked the water surface;
+##   W  STANDING WATER. Only trees and rocks ever asked the water surface;
 ##      details, stones and grass did not, so a flower or a grass blade could
 ##      grow on a riverbed under the sheet. Cattails and mycelium are the
 ##      shallow-water plants the marsh law wants, so they stay legal.
+##   G  THE CARPET. Grass has TWO placement paths -- the cached chunk record
+##      (`_derive_grass`) and the near-field carpet the player actually walks on
+##      (`_grass_advance`). They carried two copies of the law, so a fix in one
+##      left the other growing grass through the road. This leg reads the
+##      carpet's own installed blades.
 ##
-## Both legs are measured over the LIVE provider and both carry a positive
-## control, so a green run cannot be a vacuous one (no road sampled / no water
-## sampled would otherwise pass).
+## Every leg carries a positive control, so a green run cannot be a vacuous one
+## (no road sampled / no water sampled / no carpet built would otherwise pass).
 ##
 ## Run: godot --headless --path . --script res://tests/probe_scatter_ground_law.gd
 extends SceneTree
@@ -28,10 +32,22 @@ const RADIUS_M := 20000.0
 const ROAD_STRIDE := 3
 ## The worldwide water sample (chunks, fibonacci spread).
 const WATER_CHUNKS := 72
+## How many road chunks to build a grass carpet for.
+const CARPET_CHUNKS := 6
 
 var _fails: int = 0
 var _layer = null
 var _prov = null
+
+
+## Records every carpet install so the probe reads what the player walks on,
+## not only the cached chunk record.
+class ProbeLayer extends PropLayer:
+	var carpet_batches: Array = []
+
+	func _build_grass_batch(blades: Array, node: Node3D) -> void:
+		carpet_batches.append(blades.duplicate())
+		super._build_grass_batch(blades, node)
 
 
 func _init() -> void:
@@ -41,13 +57,15 @@ func _init() -> void:
 func _run() -> void:
 	var parent := Node3D.new()
 	get_root().add_child(parent)
-	_layer = PropLayer.new()
+	_layer = ProbeLayer.new()
 	_layer.configure(Provider.new(), RADIUS_M, parent)
 	_layer.chunk_depth = DEPTH
 	_prov = _layer.provider
 
-	_road_leg()
+	var road_keys: Array = _road_chunk_keys()
+	_road_leg(road_keys)
 	_water_leg()
+	_carpet_leg(road_keys)
 	print("probe_scatter_ground_law: %s" % ("PASS" if _fails == 0 else "FAIL (%d)" % _fails))
 	quit(0 if _fails == 0 else 1)
 
@@ -60,12 +78,10 @@ func _ok(label: String, cond: bool, detail: String = "") -> void:
 		print("  FAIL  %s%s" % [label, ("  (" + detail + ")") if detail != "" else ""])
 
 
-## R: nothing stands on the drawn cartway ribbon, and the road really was
-## sampled (positive control: the same chunks still grow trees off it).
-func _road_leg() -> void:
-	var seed: PackedByteArray = TerrainGen.world_seed_bytes()
+## Every chunk that holds a piece of a cartway, sampled every ROAD_STRIDE nodes.
+func _road_chunk_keys() -> Array:
 	var keys: Array = []
-	for spec in TerrainGen.road_specs_cached(seed):
+	for spec in TerrainGen.road_specs_cached(TerrainGen.world_seed_bytes()):
 		var path: PackedVector3Array = spec.path
 		var i: int = 0
 		while i < path.size():
@@ -73,6 +89,13 @@ func _road_leg() -> void:
 			if not keys.has(k):
 				keys.append(k)
 			i += ROAD_STRIDE
+	return keys
+
+
+## R: nothing stands on the drawn cartway ribbon, and the road really was
+## sampled (control: the same chunks still grow trees off it).
+func _road_leg(keys: Array) -> void:
+	var seed: PackedByteArray = TerrainGen.world_seed_bytes()
 	var on_deck := {"tree": 0, "rock": 0, "boulder": 0, "stone": 0, "detail": 0, "tuft": 0, "grass": 0}
 	var off_deck_trees: int = 0
 	var worst: String = ""
@@ -93,13 +116,13 @@ func _road_leg() -> void:
 			elif fam == PropLayer.FAMILY_TREE:
 				off_deck_trees += 1
 		for st in d.get("stones", []):
-			if _ribbon_offset_m(st["dir"], seed) <= TerrainGen.ROAD_RIBBON_HALF_ANG * RADIUS_M:
+			if _on_ribbon(st["dir"], seed):
 				on_deck["stone"] = int(on_deck["stone"]) + 1
 		for tf in d.get("tufts", []):
-			if _ribbon_offset_m(tf["dir"], seed) <= TerrainGen.ROAD_RIBBON_HALF_ANG * RADIUS_M:
+			if _on_ribbon(tf["dir"], seed):
 				on_deck["tuft"] = int(on_deck["tuft"]) + 1
 		for gb in d.get("grass", []):
-			if _ribbon_offset_m(gb["dir"], seed) <= TerrainGen.ROAD_RIBBON_HALF_ANG * RADIUS_M:
+			if _on_ribbon(gb["dir"], seed):
 				on_deck["grass"] = int(on_deck["grass"]) + 1
 	var total: int = 0
 	for v in on_deck.values():
@@ -113,7 +136,7 @@ func _road_leg() -> void:
 ## the marsh plants and stay legal. Non-vacuous: the sample must contain water.
 func _water_leg() -> void:
 	var wet_chunks: int = 0
-	var drowned := {"grass": 0, "detail": 0, "stone": 0}
+	var drowned := {"grass": 0, "detail": 0}
 	var worst: String = ""
 	var worst_depth: float = 0.0
 	for i in range(WATER_CHUNKS):
@@ -153,6 +176,36 @@ func _water_leg() -> void:
 		"%d sites%s" % [int(drowned["detail"]), ("  worst: " + worst) if worst != "" else ""])
 
 
+## G: the near-field carpet obeys the same law as the derived record.
+func _carpet_leg(road_keys: Array) -> void:
+	var seed: PackedByteArray = TerrainGen.world_seed_bytes()
+	var n: int = mini(CARPET_CHUNKS, road_keys.size())
+	var blades_seen: int = 0
+	var on_deck: int = 0
+	var drowned: int = 0
+	for i in range(n):
+		var key: int = int(road_keys[i])
+		var node := Node3D.new()
+		get_root().add_child(node)
+		_layer._grass_enqueue(key, node)
+		var guard: int = 0
+		while _layer._grass_jobs.has(key) and guard < 400:
+			_layer._grass_advance(50.0)
+			guard += 1
+		node.queue_free()
+	for batch in _layer.carpet_batches:
+		for b in batch:
+			blades_seen += 1
+			if _on_ribbon(b["dir"], seed):
+				on_deck += 1
+			elif _water_depth(b["dir"], float(b["h"])) > PropLayer.WATER_MARGIN:
+				drowned += 1
+	_ok("G1 the carpet was built (control)", blades_seen > 0,
+		"%d blades over %d chunks" % [blades_seen, n])
+	_ok("G2 no carpet blade on the drawn ribbon", on_deck == 0, "%d blades" % on_deck)
+	_ok("G3 no carpet blade under standing water", drowned == 0, "%d blades" % drowned)
+
+
 func _family_name(fam: int) -> String:
 	match fam:
 		PropLayer.FAMILY_TREE:
@@ -164,6 +217,10 @@ func _family_name(fam: int) -> String:
 		PropLayer.FAMILY_DETAIL:
 			return "detail"
 	return ""
+
+
+func _on_ribbon(dir: Vector3, seed: PackedByteArray) -> bool:
+	return _ribbon_offset_m(dir, seed) <= TerrainGen.ROAD_RIBBON_HALF_ANG * RADIUS_M
 
 
 ## Metres from the nearest cartway centreline (the corridor weight's inverse).
