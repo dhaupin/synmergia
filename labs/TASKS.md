@@ -18,6 +18,39 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03n -- the respawn test was racing the weather, not the globe
+
+`test_scene_enemy_respawn` had been failing for 240 s at `captured record
+exists for the wolf` (#232). The globe was not the problem. The test picked
+"the first living Wolf in the `enemies` group" at frame 30, and by then the
+weather-event horde (`WeatherEventService` `storm_pack` ->
+`horde_zone_starter_plains_1`) had spawned four wolves through the
+`SpawnService` pipeline. Those register with `EntityService` and enter a zone
+but keep no `GlobeSpawn` record -- nothing in that pipeline respawns -- so
+the wolf the test grabbed had no respawn contract to exercise. The roster
+wolves (`GLOBE_ENEMY_BATCH`) do carry one.
+
+- **Selection is by record membership now** (`_roster_wolf()`): a wolf whose
+  entity id is in `_globe_spawns`. That is the chain the file documents (boot
+  places the roster -> a kill rebuilds it), not whichever wolf happened to be
+  first in the group.
+- **`_find_new_enemy()` also requires record membership.** Without that leg a
+  horde wolf spawned after the kill would pass as "the respawn" -- a false
+  green.
+- **Receipts:** runner `test_scene_enemy_respawn` PASS in 58 s (was FAIL at
+  240 s). Captured point `(186.6947, -21.05227, 7.662401)`; both hops, `Wolf
+  respawned at its spawn point` twice; fresh `entity_95` at full health,
+  registered, AI attached; `second kill also respawns (record re-pointed)`.
+- **It is in a set now.** `[world-slow]` (the on-demand/nightly lane) and its
+  `[untriaged]` pin is deleted -- the ratchet only ever goes down. PR gate
+  cost unchanged. `test_respawn_live`, which this bullet first called a
+  `[world-slow]` neighbour, is pinned back in `[untriaged]`: CI kept it red
+  there (r=95.2 vs rest=101.5, PR #262/#264) and #232 owns that surface.
+- **Open, not done here:** the horde wolves spawn at flat `(60, 0, 0)` with
+  planar spatial addresses, not on a globe surface. Whether a weather wave
+  should spawn off the globe is its own question; this round only stopped the
+  test from depending on one.
+
 ## 2026-12-03m -- the declaration gets a consumer, and the queue's blind spots
 
 Staging was promoted to `24e956e0` (the compass lane landed as the squash
