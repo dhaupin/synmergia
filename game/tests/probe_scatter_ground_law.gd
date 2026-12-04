@@ -9,11 +9,10 @@
 ##      details, stones and grass did not, so a flower or a grass blade could
 ##      grow on a riverbed under the sheet. Cattails and mycelium are the
 ##      shallow-water plants the marsh law wants, so they stay legal.
-##   G  THE CARPET. Grass has TWO placement paths -- the cached chunk record
-##      (`_derive_grass`) and the near-field carpet the player actually walks on
-##      (`_grass_advance`). They carried two copies of the law, so a fix in one
-##      left the other growing grass through the road. This leg reads the
-##      carpet's own installed blades.
+##   G  THE CARPET. Grass has ONE placement path -- the near-field carpet the
+##      player actually walks on (`_grass_advance`). The chunk record once
+##      carried a second blade list that nothing read, so the legs here build
+##      the carpet and read its own installed blades.
 ##
 ## Every leg carries a positive control, so a green run cannot be a vacuous one
 ## (no road sampled / no water sampled / no carpet built would otherwise pass).
@@ -34,6 +33,8 @@ const ROAD_STRIDE := 3
 const WATER_CHUNKS := 72
 ## How many road chunks to build a grass carpet for.
 const CARPET_CHUNKS := 6
+## How many WET chunks to build a grass carpet for (the water half of the law).
+const WET_CARPET_CHUNKS := 3
 
 var _fails: int = 0
 var _layer = null
@@ -97,7 +98,7 @@ func _road_chunk_keys() -> Array:
 ## sampled (control: the same chunks still grow trees off it).
 func _road_leg(keys: Array) -> void:
 	var seed: PackedByteArray = TerrainGen.world_seed_bytes()
-	var on_deck := {"tree": 0, "rock": 0, "boulder": 0, "stone": 0, "detail": 0, "tuft": 0, "grass": 0}
+	var on_deck := {"tree": 0, "rock": 0, "boulder": 0, "stone": 0, "detail": 0, "tuft": 0}
 	var off_deck_trees: int = 0
 	var worst: String = ""
 	var worst_off: float = 0.0
@@ -122,9 +123,6 @@ func _road_leg(keys: Array) -> void:
 		for tf in d.get("tufts", []):
 			if _on_ribbon(tf["dir"], seed):
 				on_deck["tuft"] = int(on_deck["tuft"]) + 1
-		for gb in d.get("grass", []):
-			if _on_ribbon(gb["dir"], seed):
-				on_deck["grass"] = int(on_deck["grass"]) + 1
 	var total: int = 0
 	for v in on_deck.values():
 		total += int(v)
@@ -133,11 +131,14 @@ func _road_leg(keys: Array) -> void:
 	_ok("R3 NOTHING stands on the drawn ribbon", total == 0, "%s%s" % [str(on_deck), ("  worst: " + worst) if worst != "" else ""])
 
 
-## W: no grass or land detail under standing water; cattails and mycelium are
-## the marsh plants and stay legal. Non-vacuous: the sample must contain water.
+## W: no land detail under standing water (cattails and mycelium are the marsh
+## plants and stay legal), and no grass blade under it either -- read off the
+## CARPET, because that is the only grass the layer installs. Non-vacuous: the
+## sample must contain water, and the carpet on those chunks must hold blades
+## above the waterline.
 func _water_leg() -> void:
-	var wet_chunks: int = 0
-	var drowned := {"grass": 0, "detail": 0}
+	var wet_keys: Array = []
+	var drowned: int = 0
 	var worst: String = ""
 	var worst_depth: float = 0.0
 	for i in range(WATER_CHUNKS):
@@ -145,14 +146,6 @@ func _water_leg() -> void:
 		var key: int = PropChunk.chunk_for_dir(dir, DEPTH)
 		var d: Dictionary = _layer.derive_fresh(key)
 		var chunk_wet: bool = false
-		for gb in d.get("grass", []):
-			var depth: float = _water_depth(gb["dir"], float(gb["h"]))
-			if depth > PropLayer.WATER_MARGIN:
-				chunk_wet = true
-				drowned["grass"] = int(drowned["grass"]) + 1
-				if depth > worst_depth:
-					worst_depth = depth
-					worst = "grass %.2f m under" % depth
 		for inst in d.get("instances", []):
 			if int(inst.get("family", -1)) != PropLayer.FAMILY_DETAIL:
 				continue
@@ -162,22 +155,54 @@ func _water_leg() -> void:
 			var depth2: float = _water_depth(inst["dir"], float(inst["h"]))
 			if depth2 > PropLayer.WATER_MARGIN:
 				chunk_wet = true
-				drowned["detail"] = int(drowned["detail"]) + 1
+				drowned += 1
 				if depth2 > worst_depth:
 					worst_depth = depth2
 					worst = "detail %.2f m under" % depth2
 		for st in d.get("stones", []):
 			if _water_depth(st["dir"], float(st["h"])) > PropLayer.WATER_MARGIN:
 				chunk_wet = true
-		if chunk_wet:
-			wet_chunks += 1
-	_ok("W1 the sample reached standing water (control)", wet_chunks > 0, "%d of %d chunks wet" % [wet_chunks, WATER_CHUNKS])
-	_ok("W2 no grass under standing water", int(drowned["grass"]) == 0, "%d blades" % int(drowned["grass"]))
-	_ok("W3 no land detail under standing water", int(drowned["detail"]) == 0,
-		"%d sites%s" % [int(drowned["detail"]), ("  worst: " + worst) if worst != "" else ""])
+		if chunk_wet and not wet_keys.has(key):
+			wet_keys.append(key)
+	_ok("W1 the sample reached standing water (control)", wet_keys.size() > 0,
+		"%d of %d chunks wet" % [wet_keys.size(), WATER_CHUNKS])
+	_ok("W2 no land detail under standing water", drowned == 0,
+		"%d sites%s" % [drowned, ("  worst: " + worst) if worst != "" else ""])
+	_wet_carpet_leg(wet_keys)
 
 
-## G: the near-field carpet obeys the same law as the derived record.
+## The carpet on the wet chunks: blades stand ABOVE the waterline (control), and
+## none of them stands under it. This is the water half of the cover law on the
+## one grass path that exists.
+func _wet_carpet_leg(wet_keys: Array) -> void:
+	var first_batch: int = _layer.carpet_batches.size()
+	for i in range(mini(WET_CARPET_CHUNKS, wet_keys.size())):
+		var key: int = int(wet_keys[i])
+		var node := Node3D.new()
+		get_root().add_child(node)
+		_layer._grass_enqueue(key, node)
+		var guard: int = 0
+		while _layer._grass_jobs.has(key) and guard < 400:
+			_layer._grass_advance(50.0)
+			guard += 1
+		node.queue_free()
+	var dry: int = 0
+	var drowned: int = 0
+	var worst_depth: float = 0.0
+	for bi in range(first_batch, _layer.carpet_batches.size()):
+		for b in _layer.carpet_batches[bi]:
+			var depth: float = _water_depth(b["dir"], float(b["h"]))
+			if depth > PropLayer.WATER_MARGIN:
+				drowned += 1
+				worst_depth = maxf(worst_depth, depth)
+			else:
+				dry += 1
+	_ok("W3 the wet chunks' carpet has blades above the waterline (control)", dry > 0, "%d blades" % dry)
+	_ok("W4 no carpet blade under standing water", drowned == 0,
+		"%d blades%s" % [drowned, ("  worst %.2f m under" % worst_depth) if drowned > 0 else ""])
+
+
+## G: the near-field carpet keeps off the drawn ribbon.
 func _carpet_leg(road_keys: Array) -> void:
 	var seed: PackedByteArray = TerrainGen.world_seed_bytes()
 	var n: int = mini(CARPET_CHUNKS, road_keys.size())
@@ -220,7 +245,7 @@ const SETTLEMENT_BLOCKERS: Array = ["tree", "rock", "boulder", "stone", "detail"
 
 
 func _settlement_leg() -> void:
-	var inside: Dictionary = {"tree": 0, "rock": 0, "boulder": 0, "stone": 0, "detail": 0, "tuft": 0, "grass": 0}
+	var inside: Dictionary = {"tree": 0, "rock": 0, "boulder": 0, "stone": 0, "detail": 0, "tuft": 0}
 	var outside: int = 0
 	var worst: String = ""
 	var worst_m: float = 1.0e9
@@ -279,8 +304,6 @@ func _all_sites(d: Dictionary) -> Array:
 		out.append({"dir": st["dir"], "family": "stone"})
 	for tf in d.get("tufts", []):
 		out.append({"dir": tf["dir"], "family": "tuft"})
-	for gb in d.get("grass", []):
-		out.append({"dir": gb["dir"], "family": "grass"})
 	return out
 
 

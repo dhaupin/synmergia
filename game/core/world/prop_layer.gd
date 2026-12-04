@@ -575,10 +575,10 @@ func _scatter_refused(dir: Vector3, family: String) -> String:
 
 ## THE COVER LAW: a ground-cover site (a grass blade, a detail prop) may stand
 ## only on soil -- never on authored ground (the cartway deck) and never under
-## standing water. ONE predicate for BOTH grass paths: `_derive_grass` derives
-## the cached chunk record and `_grass_advance` builds the near-field carpet,
-## and they used to carry two copies of this law -- so a fix in one left the
-## other growing grass through the road.
+## standing water. The carpet (`_grass_advance`) and the detail/tuft field both
+## ask it, so a road or a riverbed cannot grow either one. (The chunk record
+## once carried its own blade list too; that path had no caller and is gone --
+## the carpet is the one grass the player walks on.)
 func _cover_legal(dir: Vector3, h: float, family: String) -> bool:
 	if _scatter_refused(dir, family) != "":
 		return false
@@ -807,31 +807,6 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 				rec["yaw"] = rng.randf_range(0.0, TAU)
 		out["instances"].append(rec)
 		placed += 1
-
-
-## Grass carpet: dense blade clusters placed like the tuft field but at the
-## biome's grass density. Purely decorative (no harvest, no collider); one
-## MultiMesh per chunk. Session-salted so the carpet recombines between days
-## (the FIELD-2 decorative split -- grass is not anchored culture).
-func _derive_grass(key: int, count: int, out: Dictionary) -> void:
-	count = mini(count, GRASS_PER_CHUNK_CAP)
-	var rng: RandomNumberGenerator = _chunk_rng(key, "grass", true)
-	var sea: float = provider.sea_level()
-	var blades: Array = []
-	var attempts: int = 0
-	while blades.size() < count and attempts < count * 2:
-		attempts += 1
-		var dir: Vector3 = PropChunk.cell_point(key, rng.randf(), rng.randf(), chunk_depth)
-		if provider.grass_density(provider.biome_id(dir)) <= 0.0:
-			continue
-		var h: float = provider.ground_height(dir)
-		if h < sea - 0.6:
-			continue
-		if not _cover_legal(dir, h, "grass"):
-			continue
-		blades.append({"dir": dir, "h": h,
-				"scale": rng.randf_range(0.6, 1.5), "yaw": rng.randf_range(0.0, TAU)})
-	out["grass"] = blades
 
 
 ## The detail kind for a biome (mirrors the retired streamer's tier ladder).
