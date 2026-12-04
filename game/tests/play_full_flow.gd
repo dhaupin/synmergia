@@ -282,7 +282,18 @@ func _leg1_play_combat() -> void:
 		_ok("training dummy present", false)
 		return
 	var dummy: Node = dummies[0]
-	dummy.global_position = p.global_position + Vector3(0, 0, -1.5)
+	# The dummy goes where the body is FACING, not along world -Z. On the
+	# globe the ground plane is the planet tangent and the body never turns
+	# its root, so a world-space offset is the planar law the hitbox gave up
+	# (Skill.body_facing): at spawn the body's facing is tangential +Y while
+	# world -Z put the dummy 90 degrees off the swing, and the swing swept
+	# empty air 1.5 m in front. The old placement made a working swing look
+	# like "0 dmg through armor".
+	var SK = load("res://core/combat/skill.gd")
+	var fwd: Vector3 = SK.body_facing(p)
+	if fwd == Vector3.ZERO:
+		fwd = (dummy.global_position - p.global_position).normalized()
+	dummy.global_position = p.global_position + fwd * 1.2
 	await process_frame
 	var hp0: int = dummy.health_component.current_health
 	for i in range(6):
@@ -292,6 +303,10 @@ func _leg1_play_combat() -> void:
 	var hp1: int = dummy.health_component.current_health
 	_ok("combat works after the full journey", hp1 < hp0,
 		"(%d dmg through armor)" % (hp0 - hp1))
+	_ok("the swing lands where the body faces",
+		SK.body_facing(p).dot((dummy.global_position - p.global_position).normalized()) > 0.9,
+		"(facing %s, target %s)" % [str(SK.body_facing(p)),
+			str((dummy.global_position - p.global_position).normalized())])
 
 func _leg1_world_journal() -> void:
 	print("--- leg 1 journal ---")
