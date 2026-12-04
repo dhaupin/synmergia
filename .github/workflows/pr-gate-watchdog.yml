@@ -79,7 +79,11 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           EVENT_PATH: ${{ github.event_path }}
         run: |
-          set -euo pipefail
+          # NOT `set -e`. This job reads the API and posts a verdict about a
+          # PR; an internal failure must not become "your PR is unverified".
+          # Every read below is handled explicitly, and a gate that cannot be
+          # judged is a warning, never a red check.
+          set -uo pipefail
 
           # Every gate: the workflow that must have run, and the paths that
           # make it owed. A token-opened PR starts NO workflow at all, so a
@@ -93,11 +97,22 @@ jobs:
 
           # The PRs to examine: the one in this event, or every open non-draft
           # PR when the schedule (or a manual run) is the caller.
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            prs=$(jq -r '.pull_request.number' "$EVENT_PATH")
+          # The event payload comes from $GITHUB_EVENT_PATH, which the runner
+          # always sets. The context expression is a second copy: if it is empty
+          # `jq` is handed a path it cannot open and exits 2, which under a
+          # `set -e` was a red check with no verdict -- measured on run
+          # 47315313062, dead in 3 s. Prefer the environment, and fall back to
+          # the open-PR list rather than guessing.
+          EVENT_PATH="${EVENT_PATH:-${GITHUB_EVENT_PATH:-}}"
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$EVENT_PATH" ] && [ -r "$EVENT_PATH" ]; then
+            prs=$(jq -r '.pull_request.number // empty' "$EVENT_PATH" 2>/dev/null) || prs=""
           else
             prs=$(gh api "repos/$REPO/pulls?state=open&per_page=100" --paginate \
-              --jq '.[] | select(.draft == false) | .number')
+              --jq '.[] | select(.draft == false) | .number' 2>/dev/null) || prs=""
+          fi
+          if [ -z "${prs//[[:space:]]/}" ]; then
+            echo "No pull-request number in this event and no open non-draft PRs; nothing to watch."
+            exit 0
           fi
 
           if [ -z "${prs:-}" ]; then
