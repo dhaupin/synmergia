@@ -13,10 +13,10 @@
 ##   3. Every playable class's role kit is NON-EMPTY (a new body with only
 ##      the tablet is not a kit).
 ##   4. Every kit id resolves to a real item record.
-##   5. Every kit item is LEGAL for every class in that role at level 1:
-##      required_level <= 1, required_class empty or matching, the weapon
-##      family permitted by the class's own can_use_* flags, and its
-##      required_* stats affordable by the class's base_stats.
+##   5. Every item a class ACTUALLY receives is legal at level 1 -- the class
+##      row when one is authored, the role row otherwise: required_level <= 1,
+##      required_class empty or matching, the weapon family permitted by the
+##      class's own can_use_* flags, and required_* stats affordable.
 ##   6. The kit fits the container capacity the record declares (24 base
 ##      inventory slots), read through the one container catalog.
 ##   7. The guaranteed tablet exists, resolves, is soulbound and names the
@@ -27,10 +27,16 @@
 ##      permitted by that class's flags, stat needs affordable, required_level
 ##      reachable at its own item_level), the two SHIELD flavours are named
 ##      off-hands whose owners still hold steel, and the catalog never shrinks.
-##      REPORTED (not asserted): no entry-tier flavour is usable at level 1,
-##      and the kit record is keyed by ROLE, so a required_class weapon cannot
-##      ride a role row -- class-flavoured starters need 18 entry-tier records
-##      plus an items_by_class key.
+##   9. The CLASS kit row (StarterKitData.items_by_class): 9a every row name
+##      is a real playable class; 9b each row hands exactly one level-1 weapon
+##      OF THAT CLASS whose damage sits inside the generic starter's band (the
+##      flavour is identity, not power); 9c the class row SUPERSEDES the role
+##      row for its own class and nothing else, and a class with no row falls
+##      back to its role row; 9d the two tower-shield classes, which hold only
+##      off-hands, are named rather than silently skipped; 9e negative controls
+##      -- the record refuses four malformed class rows by name, and the
+##      legality law rejects a real illegal pair, so green cannot mean "the
+##      checkers never fire".
 ##
 ## Run headless:
 ##   cd game && godot --headless --path . --script res://tests/test_starter_readiness.gd
@@ -215,7 +221,8 @@ func _run() -> void:
 	for entry in playable:
 		var rec = entry["rec"]
 		var role := int(rec.get("role"))
-		for item_id in kit.call("items_for", role):
+		var class_id := str(rec.get("id"))
+		for item_id in kit.call("items_for_class", role, class_id):
 			total_pairs += 1
 			var item = _item_record(str(item_id))
 			if item == null:
@@ -326,16 +333,37 @@ func _run() -> void:
 		"every playable class owns a flavour: %d of %d" % [covered, playable.size()])
 
 	# --- 8b. one entry tier and one master tier each -----------------------
-	var two_each := 0
+	# A class owns an entry (required_level 10) and a master (40) flavour, and
+	# -- since this round -- a STARTER tier (level 1) whenever it holds a held
+	# weapon at all. The two tower-shield classes hold only shields, so they
+	# own two and their kit stays on the role row (a shield is an off-hand; it
+	# is not the weapon a fresh body swings).
+	var tiers_ok := 0
+	var held_starter := 0
 	for entry in playable:
 		var holder := str(entry["rec"].get("id"))
 		var owned: Array = by_class.get(holder, [])
-		if owned.size() == 2:
-			two_each += 1
+		var has_entry := false
+		var has_master := false
+		var has_starter := false
+		for w in owned:
+			var need := int(w.get("required_level"))
+			if need >= 40:
+				has_master = true
+			elif need <= 1:
+				has_starter = true
+			else:
+				has_entry = true
+		if has_starter:
+			held_starter += 1
+		if has_entry and has_master:
+			tiers_ok += 1
 		else:
-			print("  [FAIL] %s owns %d flavours (expected 2: entry + master)" % [holder, owned.size()])
-	_assert(two_each == playable.size(),
-		"two flavours (entry + master) on %d of %d classes" % [two_each, playable.size()])
+			print("  [FAIL] %s is missing its entry or master flavour" % holder)
+	_assert(tiers_ok == playable.size(),
+		"entry + master flavours on %d of %d classes" % [tiers_ok, playable.size()])
+	_assert(held_starter == 16,
+		"a level-1 starter flavour on 16 of 18 classes (the 2 shield classes hold off-hands)")
 
 	# --- 8c. coherence: a flavour its own owner can actually hold ----------
 	var coherent := 0
@@ -389,32 +417,154 @@ func _run() -> void:
 		"the SHIELD flavours belong to the two tower-shield classes (got %s)" % [shield_classes])
 
 	# --- 8e. the structural floor: the tiers never vanish ------------------
+	var starter_tier := 0
 	var entry_tier := 0
 	var master_tier := 0
 	for w in class_weapons:
-		if int(w.get("required_level")) >= 40:
+		var need := int(w.get("required_level"))
+		if need >= 40:
 			master_tier += 1
+		elif need <= 1:
+			starter_tier += 1
 		else:
 			entry_tier += 1
+	_assert(starter_tier == 16, "16 level-1 class starters (got %d)" % starter_tier)
 	_assert(entry_tier == 18, "18 entry-tier class flavours (got %d)" % entry_tier)
 	_assert(master_tier == 18, "18 master-tier class flavours (got %d)" % master_tier)
-	_assert(class_weapons.size() >= 36,
-		"the class-flavoured catalog never shrinks (36 floor, got %d)" % class_weapons.size())
+	_assert(class_weapons.size() >= 52,
+		"the class-flavoured catalog never shrinks (52 floor, got %d)" % class_weapons.size())
 
-	# --- REPORT: the level-1 gap and its two blockers ----------------------
-	# Asserted above (8c/8e); only REPORTED here because closing it needs 18 new
-	# entry-tier records at item_level 1 AND a per-class kit key, neither of which
-	# this lane owns. The numbers are printed so the next round can size the job.
+	# --- 9. the CLASS kit row: a ranger's first bow is a ranger's bow --------
+	# The role row can only ever hand a generic weapon (its weapon must be legal
+	# for all three classes in the role). A class row supersedes it with that
+	# class's own starter flavour: same family, same flags, item_level 1, and the
+	# GENERIC starter's numbers so nothing is buffed by being flavoured.
+	var class_rows = kit.get("items_by_class")
+	_assert(class_rows is Dictionary, "the kit record carries the per-class surface")
+	if not (class_rows is Dictionary):
+		class_rows = {}
 	var generic = _item_record("wep_iron_sword")
-	var generic_band := "unresolved"
+	var band_min := 8
+	var band_max := 15
 	if generic != null:
-		generic_band = "%d-%d" % [int(generic.get("weapon_damage_min")), int(generic.get("weapon_damage_max"))]
-	print("  REPORT: entry-tier class flavours deal %d-%d; the generic starter deals %s"
-		% [entry_damage_min, entry_damage_max, generic_band])
-	print("  REPORT: %d of %d class flavours are usable at level 1 -- every entry tier requires level 10"
-		% [level_one_flavours, class_weapons.size()])
-	print("  REPORT: lowering those to level 1 would hand a level-1 body a rare item_level-10 weapon,")
-	print("  REPORT: so the honest fix is 18 entry-tier records (item_level 1, generic damage band).")
-	print("  REPORT: the kit record is keyed by ROLE (StarterKitData.items_by_role), so a")
-	print("  REPORT: required_class weapon cannot ride a role row -- the other two classes in the")
-	print("  REPORT: role would receive it illegally. Class-flavoured starters need items_by_class.")
+		band_min = int(generic.get("weapon_damage_min"))
+		band_max = int(generic.get("weapon_damage_max"))
+
+	# 9a. every class row names a real PLAYABLE class (never a role, never GM).
+	var playable_ids: Dictionary = {}
+	for entry2 in playable:
+		playable_ids[str(entry2["rec"].get("id"))] = entry2["rec"]
+	var row_named := 0
+	for key in class_rows.keys():
+		if playable_ids.has(str(key)):
+			row_named += 1
+		else:
+			_assert(false, "class kit row '%s' names a real playable class" % str(key))
+	_assert(row_named == class_rows.size(),
+		"class kit rows name real playable classes: %d of %d" % [row_named, class_rows.size()])
+
+	# 9b. every row hands a level-1 weapon OF THAT CLASS, inside the generic band.
+	var rows_ok := 0
+	for key in class_rows.keys():
+		var holder2 = playable_ids.get(str(key))
+		if holder2 == null:
+			continue
+		var row_items: Array = kit.call("class_items_for", str(key))
+		var ok := row_items.size() == 1
+		var why := "expected exactly one item, got %d" % row_items.size()
+		if ok:
+			var starter = _item_record(str(row_items[0]))
+			if starter == null:
+				ok = false
+				why = "'%s' does not resolve" % str(row_items[0])
+			else:
+				if str(starter.get("required_class")) != str(key):
+					ok = false
+					why = "requires class '%s'" % str(starter.get("required_class"))
+				elif int(starter.get("required_level")) > 1:
+					ok = false
+					why = "requires level %d" % int(starter.get("required_level"))
+				elif not _family_allowed(holder2, int(starter.get("weapon_type"))):
+					ok = false
+					why = "family %s not permitted by its own class" % _weapon_type_name(int(starter.get("weapon_type")))
+				elif not _stats_affordable(holder2, starter):
+					ok = false
+					why = "required stats exceed base_stats"
+				elif int(starter.get("weapon_damage_min")) < band_min or int(starter.get("weapon_damage_max")) > band_max:
+					ok = false
+					why = "damage %d-%d escapes the generic band %d-%d" % [
+						int(starter.get("weapon_damage_min")), int(starter.get("weapon_damage_max")), band_min, band_max]
+		if ok:
+			rows_ok += 1
+		else:
+			_assert(false, "class kit row '%s' hands a legal level-1 starter (%s)" % [str(key), why])
+	_assert(rows_ok == class_rows.size(),
+		"class kit rows hand a legal level-1 starter: %d of %d" % [rows_ok, class_rows.size()])
+
+	# 9c. the class row SUPERSEDES the role row for that class, and only for it.
+	var superseded := 0
+	for entry3 in playable:
+		var rec3 = entry3["rec"]
+		var cid := str(rec3.get("id"))
+		var role3 := int(rec3.get("role"))
+		var effective: Array = kit.call("items_for_class", role3, cid)
+		if class_rows.has(cid):
+			if effective == kit.call("class_items_for", cid):
+				superseded += 1
+			else:
+				_assert(false, "%s receives its class row" % cid)
+		else:
+			_assert(effective == kit.call("items_for", role3),
+				"%s (no class row) falls back to its role row" % cid)
+	_assert(superseded == class_rows.size(),
+		"the class row supersedes the role row on %d classes" % superseded)
+
+	# 9d. the two tower-shield classes are NAMED, not silently skipped: they hold
+	# no held entry flavour, a shield is an off-hand, and their kit stays generic.
+	var shield_fallback: Array = []
+	for entry4 in playable:
+		var cid4 := str(entry4["rec"].get("id"))
+		if class_rows.has(cid4):
+			continue
+		shield_fallback.append(cid4)
+	shield_fallback.sort()
+	_assert(shield_fallback == ["akkan_bulwark", "synthetic_warden"],
+		"the two shield-only classes keep the role weapon, by name (got %s)" % [shield_fallback])
+
+	# 9e. NEGATIVE CONTROLS -- green must mean the checkers can say NO.
+	# The record's own refusal() names each structural fault a class row can
+	# have; and the legality checker above must refuse a real illegal pair.
+	var KitScript: Script = load("res://core/schemas/starter_kit_data.gd")
+	var bad_rows := [
+		{"name": "a non-string class key", "row": {1: ["wep_iron_sword"]}},
+		{"name": "a non-list row", "row": {"human_warrior": "wep_iron_sword"}},
+		{"name": "an empty row", "row": {"human_warrior": []}},
+		{"name": "an empty item id", "row": {"human_warrior": [""]}},
+	]
+	var refused := 0
+	for case in bad_rows:
+		var probe = KitScript.new()
+		probe.id = "probe_kits"
+		probe.items_by_role = {1: ["wep_iron_sword"]}
+		probe.gold_by_role = {1: 100}
+		probe.items_by_class = case["row"]
+		var reason: String = probe.call("refusal")
+		if reason.is_empty() or bool(probe.call("is_valid")):
+			_assert(false, "the record refuses %s" % case["name"])
+		else:
+			refused += 1
+	_assert(refused == bad_rows.size(),
+		"the kit record refuses all %d malformed class rows by name" % bad_rows.size())
+	# A real illegal pair the test itself must reject: the cleric cannot hold a
+	# marksman's bow starter.
+	var cleric = playable_ids.get("human_cleric")
+	var foreign = _item_record("wep_marksman_bow_starter")
+	_assert(cleric != null and foreign != null, "the negative control resolves its records")
+	if cleric != null and foreign != null:
+		_assert(not _family_allowed(cleric, int(foreign.get("weapon_type"))),
+			"the legality law refuses a class-flavoured bow in a cleric's hands")
+
+	print("  REPORT: %d of %d classes now start with their own flavoured weapon at level 1"
+		% [superseded, playable.size()])
+	print("  REPORT: starter weapons keep the generic band %d-%d (flavour is identity, not power)"
+		% [band_min, band_max])

@@ -155,10 +155,22 @@ func grant_starter_kit(player_id: String, character_data) -> void:
 	_granted_for[player_id] = true
 
 	var role: int = 0
+	var class_id := ""
+	# CharacterData carries BOTH the id and the loaded class record; prefer the
+	# id field (it is the join key the kit rows use) and fall back to the
+	# record's own id for callers that pass only a record.
+	if "class_id" in character_data:
+		class_id = str(character_data.class_id)
 	if "class_data" in character_data and character_data.class_data:
 		role = character_data.class_data.get("role")
+		if class_id.is_empty():
+			class_id = str(character_data.class_data.get("id", ""))
 
-	var item_ids: Array = kit.items_for(role)
+	# A class row supersedes the role row: a weapon that authors
+	# required_class cannot ride a role row, because the other two classes in
+	# that role would receive an item they cannot equip. No class row (or no
+	# class id on the body) falls through to the role row.
+	var item_ids: Array = kit.items_for_class(role, class_id)
 	for guaranteed_id in kit.guaranteed_for_all():
 		if not item_ids.has(guaranteed_id):
 			item_ids.append(guaranteed_id)
@@ -179,7 +191,7 @@ func grant_starter_kit(player_id: String, character_data) -> void:
 		_grant_gold(player_id, gold)
 
 	if not granted_items.is_empty():
-		GameLog.info("StarterKitService: Granted %s items to %s (role=%d)" % [granted_items.size(), player_id, role])
+		GameLog.info("StarterKitService: Granted %s items to %s (role=%d, class=%s)" % [granted_items.size(), player_id, role, class_id])
 		starter_kit_granted.emit(player_id, granted_items)
 	else:
 		GameLog.debug("StarterKitService: No items to grant to %s" % player_id)
