@@ -163,7 +163,13 @@ func _test_complete() -> void:
 		not KeybindLaw.is_other_action("open_settings")
 		and not KeybindLaw.is_other_action("open_map"))
 	_ok("a non-panel action refuses to name a panel", KeybindLaw.panel_for("sprint") == ""
-		and KeybindLaw.panel_for("emote") == "")
+		and KeybindLaw.panel_for("open_chat") == "")
+	# The two bindings nothing ever read are gone rather than carried.
+	_ok("no action claims a key the game does not use",
+		not KeybindLaw.is_other_action("sit") and not KeybindLaw.is_other_action("emote")
+		and KeybindLaw.other_action_for_key(KEY_Z) == ""
+		and KeybindLaw.other_action_for_key(KEY_SLASH) == "",
+		"Z=%s /=%s" % [KeybindLaw.other_action_for_key(KEY_Z), KeybindLaw.other_action_for_key(KEY_SLASH)])
 
 
 ## --- 4. ONE SOURCE --------------------------------------------------------
