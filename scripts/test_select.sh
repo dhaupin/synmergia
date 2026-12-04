@@ -54,12 +54,18 @@ fi
 
 # Which sets carry a given test name (a changed test file should run the sets
 # that already own it, not just its directory's set).
+#
+# [untriaged] is NOT an owner: it is the ratchet of names that run in no set, so
+# counting it makes "edit one pinned test" select the entire pin list -- 181
+# tests that run nowhere on purpose, several of which fail by construction. A
+# pinned test therefore contributes no set of its own; it still runs when you
+# name it, and the PR's own smoke/area sets still run.
 sets_carrying() {
 	local name="$1"
 	awk -v n="${name}" '
 		{ sub(/#.*/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
 		/^\[/ { set = substr($0, 2, length($0) - 2); next }
-		$0 == n && set != "" { print set }
+		$0 == n && set != "" && set != "untriaged" { print set }
 	' "${SETS_FILE}"
 }
 
