@@ -78,11 +78,44 @@ func _run() -> void:
 	_check(fresh.get_total_slots() == 112, "one bank tier adds one ladder step (%d)" % fresh.get_total_slots())
 	fresh.init(T.MOUNT_INVENTORY, 99)
 	_check(fresh.get_total_slots() == 36, "the ladder clamps at the row's ceiling (%d)" % fresh.get_total_slots())
-	# The shared ladder has ten tiers, so a 25-tier row (bank, max 400) tops out
-	# at 100 + 10*12 = 220: the ceiling is NOT the limit the row advertises.
-	# Pinned as-is -- retuning that is a balance decision, not this extraction.
+	# --- the ceiling law: what a row claims must be what the ladder can reach --
+	# Bank used to advertise max_tier 25 / max_slots 400 beside a ten-tier
+	# ladder: nine tiers nobody could buy and 180 slots nobody could unlock.
+	# The rows are reconciled and the record REFUSES the old shape, so it cannot
+	# drift back.
 	fresh.init(T.BANK, 99)
-	_check(fresh.get_total_slots() == 220, "a row's advertised max_tier does not exceed the ladder (%d)" % fresh.get_total_slots())
+	_check(fresh.get_total_slots() == 220, "a bank at any tier tops out at base + the whole ladder (%d)" % fresh.get_total_slots())
+	_check(int(record.containers[T.BANK].get("max_slots", 0)) == 220, "the bank's declared ceiling is its reachable ceiling")
+	_check(int(record.containers[T.BANK].get("max_tier", 0)) == 10, "the bank's max_tier is the ladder's ten tiers")
+	_check(int(record.containers[T.GUILD_VAULT].get("max_tier", 0)) == 10, "the guild vault declares ten tiers")
+	_check(int(record.containers[T.HOUSE_STORAGE].get("max_tier", 0)) == 10, "house storage declares ten tiers")
+	var ladder_len: int = record.expansion_costs.size()
+	var over_rows: Array = []
+	var over_ceilings: Array = []
+	for ct in record.containers.keys():
+		var r: Dictionary = record.containers[ct]
+		var r_base: int = int(r.get("base_slots", 0))
+		var r_tier: int = maxi(0, int(r.get("max_tier", 0)))
+		if r_tier > ladder_len:
+			over_rows.append(ct)
+		var r_reach: int = r_base
+		for i in range(mini(r_tier, ladder_len)):
+			r_reach += int(record.expansion_costs[i].get("slots", 0))
+		if int(r.get("max_slots", 0)) > r_reach:
+			over_ceilings.append(ct)
+	_check(over_rows.is_empty(), "no row advertises more tiers than the ladder authors %s" % str(over_rows))
+	_check(over_ceilings.is_empty(), "no row advertises a ceiling the ladder cannot reach %s" % str(over_ceilings))
+	for ct in record.containers.keys():
+		_check(ContainerSchemaScript.row_refusal(ct) == "", "row %d honours the ceiling law (%s)" % [ct, ContainerSchemaScript.row_refusal(ct)])
+	# Selling past the ladder is refused even if a bad record got in: a tier with
+	# no price is not a tier.
+	var top_bank = ContainerSchemaScript.new()
+	top_bank.init(T.BANK, 10)
+	_check(not top_bank.can_expand(), "a bank at the top of the ladder cannot expand further")
+	var mid_bank = ContainerSchemaScript.new()
+	mid_bank.init(T.BANK, 9)
+	_check(mid_bank.can_expand(), "a bank one tier below the top can (control)")
+	_check(ContainerSchemaScript.row_refusal(99) == "no container row for type 99", "an unknown type is refused by name")
 	_check(ContainerConfigData.get_expansion_cost(T.BANK, 0) == 1000, "tier 1 costs 1000")
 	_check(ContainerConfigData.get_expansion_cost(T.BANK, 9) == 1000000, "tier 10 costs 1000000")
 	_check(ContainerConfigData.get_expansion_cost(T.BANK, 10) == -1, "a tier past the ladder refuses (-1)")
@@ -115,16 +148,18 @@ func _run() -> void:
 	_check(comp.inventory_capacity() == 24, "0 means 'the record decides'")
 
 	# --- the numbers are READ, not carried --------------------------------
+	# The retune GROWS a ladder step on purpose: shrinking it would lower every
+	# row's reachable ceiling and the ceiling law (correctly) refuses that record.
 	var tuned = load(RECORD_PATH).duplicate(true)
 	tuned.containers[T.INVENTORY]["base_slots"] = 30
 	tuned.containers[T.BANK]["base_slots"] = 140
-	tuned.expansion_costs[0]["slots"] = 6
+	tuned.expansion_costs[0]["slots"] = 20
 	_check(ContainerConfigData.install(tuned), "a retuned catalog installs")
 	var tuned_comp = InventoryComponentScript.new()
 	_check(tuned_comp.inventory_capacity() == 30, "a retuned 30 reaches the component (%d)" % tuned_comp.inventory_capacity())
 	var tuned_schema = ContainerSchemaScript.new()
 	tuned_schema.init(T.INVENTORY, 1)
-	_check(tuned_schema.get_total_slots() == 36, "a retuned ladder step reaches the schema (%d)" % tuned_schema.get_total_slots())
+	_check(tuned_schema.get_total_slots() == 50, "a retuned ladder step reaches the schema (%d)" % tuned_schema.get_total_slots())
 	_check(ContainerConfigData.install(record), "the shipped catalog installs back")
 
 	# --- 2. a missing record FAILS CLOSED ---------------------------------
@@ -167,6 +202,22 @@ func _run() -> void:
 	var free_tier = load(RECORD_PATH).duplicate(true)
 	free_tier.expansion_costs[0]["base_cost"] = 0
 	_check(not free_tier.is_valid(), "a zero-cost tier is invalid")
+	# The old bank shape -- a 25-tier row beside a ten-tier ladder -- is refused
+	# BY NAME now, and the install keeps the record that was already in force.
+	var over_tier = load(RECORD_PATH).duplicate(true)
+	over_tier.containers[T.BANK]["max_tier"] = 25
+	over_tier.containers[T.BANK]["max_slots"] = 400
+	_check(not over_tier.is_valid(), "a row above the ladder's tier count is invalid")
+	_check(over_tier.validation_error().find("max_tier") != -1,
+		"the refusal names max_tier (%s)" % over_tier.validation_error())
+	_check(not ContainerConfigData.install(over_tier), "install() refuses a row above the ladder")
+	_check(int(ContainerConfigData.get_container(T.BANK).get("max_tier", 0)) == 10,
+		"a refused install leaves the previous bank row in force")
+	var over_ceiling = load(RECORD_PATH).duplicate(true)
+	over_ceiling.containers[T.BANK]["max_slots"] = 400
+	_check(not over_ceiling.is_valid(), "a ceiling the ladder cannot reach is invalid")
+	_check(over_ceiling.validation_error().find("unreachable") != -1,
+		"the refusal says unreachable (%s)" % over_ceiling.validation_error())
 
 	_finish()
 

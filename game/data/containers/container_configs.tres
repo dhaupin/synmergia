@@ -23,8 +23,8 @@ containers = {
     1: {
         "name": "Bank",
         "base_slots": 100,
-        "max_slots": 400,
-        "max_tier": 25,
+        "max_slots": 220,
+        "max_tier": 10,
         "allow_stack": true,
         "max_stack": 9999,
         "grid_cols": 10,
@@ -38,8 +38,8 @@ containers = {
     2: {
         "name": "Guild Vault",
         "base_slots": 200,
-        "max_slots": 800,
-        "max_tier": 50,
+        "max_slots": 320,
+        "max_tier": 10,
         "allow_stack": true,
         "max_stack": 9999,
         "grid_cols": 10,
@@ -54,8 +54,8 @@ containers = {
     3: {
         "name": "House Storage",
         "base_slots": 50,
-        "max_slots": 200,
-        "max_tier": 12,
+        "max_slots": 170,
+        "max_tier": 10,
         "allow_stack": true,
         "max_stack": 9999,
         "grid_cols": 10,
@@ -160,13 +160,3 @@ expansion_costs = [
     {"slots": 12, "currency": "gold", "base_cost": 1000000},
 ]
 
-# --------------------------------------------------------------------------
-# THE one owner of container rows and of the expansion tier ladder (#181).
-# Edit here to add or retune a container: the schema carries no default
-# catalog and no ladder any more.
-#
-# NOTE ON COMMENTS: a "#" line placed immediately BEFORE a multi-line value
-# swallows that value in Godot 4.7's .tres parser -- the property loads EMPTY
-# with no error. That is how this record's rows never reached the game (the
-# code fallback was the live catalog) and why every note lives at the END of
-# this file instead.

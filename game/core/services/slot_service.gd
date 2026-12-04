@@ -3,9 +3,11 @@
 ##
 ## Container Types (from ContainerConfigData):
 ##   - INVENTORY (0): Player personal inventory (24 base, expandable to 120)
-##   - BANK (1): Personal bank storage (100 base, expandable to 400)
-##   - GUILD_VAULT (2): Shared guild storage (200 base, expandable to 800)
-##   - HOUSE_STORAGE (3): Per-house storage (50 base, expandable to 200)
+##   - BANK (1): Personal bank storage (100 base, expandable to 220)
+##   - GUILD_VAULT (2): Shared guild storage (200 base, expandable to 320)
+##   - HOUSE_STORAGE (3): Per-house storage (50 base, expandable to 170)
+##   (Ceilings are base + the SHARED ten-tier ladder, 120 extra slots: a row
+##   cannot advertise more than the ladder can sell -- see ContainerConfigData.)
 ##   - MOUNT_INVENTORY (4): Mount saddlebags (12 base, expandable to 36)
 ##   - EQUIPMENT_SLOTS (5): Equipment slots (16 fixed)
 ##   - LOOT (6): Temporary loot containers (24 slots, auto-close)

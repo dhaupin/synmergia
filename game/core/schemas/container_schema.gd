@@ -9,6 +9,14 @@
 ## A missing record is a NAMED REFUSAL, never a guessed default: the config
 ## getters return {} and `get_total_slots()` returns -1.
 ##
+## THE CEILING IS WHAT THE LADDER CAN REACH. The tier ladder is shared by every
+## row, so a row's `max_tier` cannot exceed the ladder's length and its
+## `max_slots` cannot exceed base + the ladder's slots for that many tiers.
+## ContainerConfigData refuses a record that breaks the law (`validation_error()`
+## names it), and the behaviour here refuses to SELL past the ladder even if a
+## bad record got in: `can_expand()` is bounded by the ladder, because a tier
+## with no price is not a tier (get_expansion_info() returns {} past it).
+##
 ## Usage:
 ##   var schema := ContainerSchema.new()
 ##   schema.init(ContainerType.INVENTORY, 2)
@@ -138,10 +146,48 @@ func get_max_expansion_tier() -> int:
 	var config := get_config()
 	return int(config.get("max_tier", -1)) if not config.is_empty() else -1
 
-## Check if can expand (a missing record never grants an expansion)
+## Check if can expand (a missing record never grants an expansion). Bounded by
+## the ladder as well as by the row: a tier the ladder does not price cannot be
+## bought, or the panel offers a purchase whose cost is -1.
 func can_expand() -> bool:
 	var top := get_max_expansion_tier()
-	return top > 0 and expansion_tier < top
+	if top <= 0:
+		return false
+	var ladder: Array = ContainerConfigData.get_ladder()
+	if ladder.is_empty():
+		return false
+	return expansion_tier < mini(top, ladder.size())
+
+
+## Why a container TYPE's row cannot be honoured, by name ("" = it is fine).
+## This is the behaviour-level twin of ContainerConfigData.validation_error(),
+## for a consumer that wants to say what is wrong with the row it was handed
+## instead of only refusing it.
+static func row_refusal(container_type: int) -> String:
+	var config := get_config_for(container_type)
+	if config.is_empty():
+		return "no container row for type %d" % container_type
+	var base: int = int(config.get("base_slots", -1))
+	var top: int = int(config.get("max_slots", -1))
+	if base < 0 or top < base:
+		return "container row %d: max_slots below base_slots" % container_type
+	var ladder: Array = ContainerConfigData.get_ladder()
+	if ladder.is_empty():
+		return "no expansion ladder"
+	var max_tier: int = maxi(0, int(config.get("max_tier", 0)))
+	if max_tier > ladder.size():
+		return "container row %d: max_tier %d exceeds the %d-tier ladder" % [container_type, max_tier, ladder.size()]
+	var reachable: int = base
+	for i in range(mini(max_tier, ladder.size())):
+		reachable += int(ladder[i].get("slots", 0))
+	if top > reachable:
+		return "container row %d: max_slots %d is unreachable (ceil %d)" % [container_type, top, reachable]
+	return ""
+
+
+## Row lookup for the helpers above (same one get_config() uses).
+static func get_config_for(container_type: int) -> Dictionary:
+	return ContainerConfigData.get_container(int(container_type))
 
 ## Check if stacking allowed
 func allows_stacking() -> bool:

@@ -21,6 +21,24 @@
 ## expansion costs were "fixed in container_config_data.gd". Three owners for
 ## one table.
 ##
+## NOTES THAT USED TO LIVE IN THE .tres (they cannot live there: Godot 4.7's
+## .tres parser reads a trailing '#' block as Variant content and refuses the
+## file -- `Parse Error: Unexpected identifier` -- and a '#' line immediately
+## BEFORE a multi-line value silently swallows that value instead):
+##
+##   * A '#' line above a multi-line value makes the property load EMPTY with
+##     no error. That is how this record's rows never reached the game while
+##     the code fallback was the live catalog.
+##   * The ceilings shrank (bank 400 -> 220, guild vault 800 -> 320, house
+##     200 -> 170) because the ladder is SHARED and has ten tiers of 12 slots:
+##     120 extra slots is the most any row can buy. The old numbers were
+##     authored as if each row had its own ladder (bank max_tier 25 implied
+##     300 slots), advertising capacity nobody could unlock and a tier nobody
+##     could price. Nothing a player could actually do changed.
+##   * The law: max_tier <= the ladder's length, and max_slots <= base_slots +
+##     the ladder's slots for max_tier tiers. `validation_error()` names the
+##     breach and install() refuses the record, so it cannot drift back.
+##
 ## NO FALLBACK CATALOG. A missing or malformed record means:
 ##   * `load_config()` / `current()` return null,
 ##   * `get_container()` returns {} (SlotService.open_container already
@@ -108,31 +126,55 @@ static func load_config() -> ContainerConfigData:
 	return _resolve()
 
 
-func is_valid() -> bool:
+## Why a record is REFUSED, by name ("" means it is valid). `is_valid()` is
+## the boolean face of this query; install() goes through both.
+func validation_error() -> String:
 	if containers.is_empty():
-		return false
+		return "no container rows"
+	var ladder_size: int = expansion_costs.size()
 	for ct in containers.keys():
 		if not (ct is int) or int(ct) < 0 or int(ct) >= ContainerType.size():
-			return false
+			return "container type out of range: %s" % str(ct)
 		var row = containers[ct]
 		if not (row is Dictionary):
-			return false
+			return "container row %s is not a dictionary" % str(ct)
 		if str(row.get("name", "")).is_empty():
-			return false
+			return "container row %s has no name" % str(ct)
 		var base: int = int(row.get("base_slots", -1))
 		var top: int = int(row.get("max_slots", -1))
 		if base < 0 or top < base:
-			return false
+			return "container row %s: max_slots %d is below base_slots %d" % [str(ct), top, base]
 		if int(row.get("grid_cols", 0)) <= 0:
-			return false
+			return "container row %s has no grid columns" % str(ct)
+		# THE CEILING LAW. The ladder is SHARED, so a row can neither advertise
+		# a tier the ladder does not author nor a slot ceiling the ladder cannot
+		# reach. Bank max_tier 25 / max_slots 400 beside a ten-tier ladder was
+		# exactly that: nine tiers nobody could buy and 180 slots nobody could
+		# unlock, which the expansion panel was free to offer at a price of -1.
+		var max_tier: int = maxi(0, int(row.get("max_tier", 0)))
+		if max_tier > ladder_size:
+			return "container row %s: max_tier %d exceeds the %d-tier ladder" % [str(ct), max_tier, ladder_size]
+		var reachable: int = base
+		var buyable: int = mini(max_tier, ladder_size)
+		for i in range(buyable):
+			reachable += int(expansion_costs[i].get("slots", 0))
+		if top > reachable:
+			return "container row %s: max_slots %d is unreachable (base %d + %d tiers = %d)" % [str(ct), top, base, buyable, reachable]
 	if expansion_costs.is_empty():
-		return false
-	for tier in expansion_costs:
+		return "no expansion tier ladder"
+	for i in range(expansion_costs.size()):
+		var tier = expansion_costs[i]
 		if not (tier is Dictionary):
-			return false
-		if int(tier.get("slots", 0)) <= 0 or int(tier.get("base_cost", 0)) <= 0:
-			return false
-	return true
+			return "expansion tier %d is not a dictionary" % i
+		if int(tier.get("slots", 0)) <= 0:
+			return "expansion tier %d adds no slots" % i
+		if int(tier.get("base_cost", 0)) <= 0:
+			return "expansion tier %d has no cost" % i
+	return ""
+
+
+func is_valid() -> bool:
+	return validation_error().is_empty()
 
 
 ## ============================================================================
