@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="RepairBalanceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/repair_balance_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "repair_balance"
+base_cost_per_durability = 1.0
+category_multipliers = [1.5, 1.0, 0.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+rarity_multipliers = [1.0, 1.25, 1.5, 2.0, 3.0]
+bulk_threshold = 5
+bulk_discount = 0.1
