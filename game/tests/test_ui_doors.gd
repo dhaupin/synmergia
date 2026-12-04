@@ -192,20 +192,57 @@ func _test_report_taxonomy() -> void:
 	_assert(not src.contains("enum ReportType"), "the dialog declares no private ReportType")
 	_assert(src.contains("const ReportKind = preload"),
 		"the dialog reads the service's enum through ReportKind")
+	# ...and no copy of the copy either: labels, titles and placeholders are the
+	# records' (the match this replaced carried all six branches by hand).
+	_assert(not src.contains("Player Abuse / Harassment"),
+		"the dialog does not restate a type label")
+	_assert(not src.contains('"Report Bug"'), "the dialog does not restate a type title")
 
 	var pr: Node = root.get_node_or_null("PlayerReporter")
 	_assert(pr != null, "PlayerReporter is live for the taxonomy check")
 	if pr == null:
 		return
+
+	# Coverage, both directions: a type with no record is a dialog row that
+	# paints nothing, and a record for a type that does not exist is dead copy.
+	var enum_types: Array = pr.ReportType.keys()
+	var records: Dictionary = pr.REPORT_RECORDS
+	_assert(records.size() == enum_types.size(),
+		"one record per ReportType (%d records, %d types)" % [records.size(), enum_types.size()])
+	for t in enum_types:
+		var rec: Dictionary = records.get(pr.ReportType[t], {})
+		_assert(not rec.is_empty(), "ReportType.%s has a record" % t)
+		for key in ["label", "title", "placeholder"]:
+			_assert(rec.get(key) is String and str(rec.get(key)) != "",
+				"ReportType.%s record carries a %s" % [t, key])
+		# help may be "" -- that IS the record saying "this type has no help line".
+		_assert(rec.get("help") is String, "ReportType.%s record types its help" % t)
+		_assert(rec.get("needs_target") is bool,
+			"ReportType.%s record says whether it needs a target" % t)
+	for t in records.keys():
+		_assert(enum_types.has(pr.ReportType.find_key(t)),
+			"every record names a real ReportType (%s)" % str(t))
+
+	# The dialog paints each type FROM its record: title, target field and help
+	# line move together. OTHER is the regression this replaced -- the old match
+	# had no branch for it, so the previous type's state stayed on screen.
 	var dialog = load("res://ui/player/report_dialog.gd").new()
 	root.add_child(dialog)
 	await process_frame
-	dialog._on_type_changed(int(pr.ReportType.EXPLOIT))
-	_assert(dialog._report_type == int(pr.ReportType.EXPLOIT),
-		"selecting 'Suspected Exploit' yields the SERVICE's EXPLOIT value (%d)" % dialog._report_type)
-	dialog._on_type_changed(int(pr.ReportType.ABUSE))
-	_assert(dialog._report_type == int(pr.ReportType.ABUSE),
-		"selecting 'Player Abuse' yields the SERVICE's ABUSE value (%d)" % dialog._report_type)
+	for t in enum_types:
+		var type_value: int = pr.ReportType[t]
+		var index: int = dialog._index_of_type(type_value)
+		_assert(index >= 0, "the picker has a row for ReportType.%s" % t)
+		dialog._on_type_changed(index)
+		var rec: Dictionary = records[type_value]
+		_assert(dialog._report_type == type_value,
+			"selecting %s yields the SERVICE's value (%d)" % [t, dialog._report_type])
+		_assert(dialog._title_label.text == rec["title"],
+			"ReportType.%s paints its title (%s)" % [t, dialog._title_label.text])
+		_assert(dialog._target_field.visible == bool(rec["needs_target"]),
+			"ReportType.%s shows the target field iff its record says so" % t)
+		_assert(dialog._help_label.visible == (str(rec["help"]) != ""),
+			"ReportType.%s shows its help line iff it has one" % t)
 	dialog.queue_free()
 	await process_frame
 

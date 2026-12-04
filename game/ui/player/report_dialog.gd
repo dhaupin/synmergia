@@ -76,11 +76,10 @@ func _setup_content() -> void:
 	main.add_child(type_label)
 
 	_type_options = OptionButton.new()
-	_type_options.add_item("Player Abuse / Harassment", ReportKind.ReportType.ABUSE)
-	_type_options.add_item("Game Bug / Glitch", ReportKind.ReportType.BUG)
-	_type_options.add_item("Feedback", ReportKind.ReportType.FEEDBACK)
-	_type_options.add_item("Feature Suggestion", ReportKind.ReportType.SUGGESTION)
-	_type_options.add_item("Suspected Exploit / Hack", ReportKind.ReportType.EXPLOIT)
+	# The picker IS the taxonomy: labels and ids come from the reporter's
+	# records, so a seventh type ships as one table entry and appears here.
+	for report_type in ReportKind.types():
+		_type_options.add_item(ReportKind.label(report_type), report_type)
 	_type_options.item_selected.connect(_on_type_changed)
 	main.add_child(_type_options)
 
@@ -111,6 +110,10 @@ func _setup_content() -> void:
 	_help_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
 	_help_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	main.add_child(_help_label)
+
+	# The picker, the target field and the help line all describe ONE type; the
+	# record paints them together so the initial state cannot disagree.
+	_apply_type_record()
 
 	var btn_container := HBoxContainer.new()
 	btn_container.alignment = BoxContainer.ALIGNMENT_END
@@ -145,39 +148,40 @@ func _setup_standard_header() -> void:
 	_title_label = get_panel().get_node_or_null("Main/Header/Title") as Label
 
 func _on_type_changed(index: int) -> void:
-	_report_type = index
+	_report_type = _type_options.get_item_id(index)
+	_apply_type_record()
 
-	match _report_type:
-		ReportKind.ReportType.ABUSE:
-			_title_label.text = "Report Player"
-			_target_field.show()
-			_target_label.show()
-			_description_field.placeholder_text = "Describe the abuse, include chat logs or evidence if possible..."
-			if _help_label: _help_label.hide()
-		ReportKind.ReportType.BUG:
-			_title_label.text = "Report Bug"
-			_target_field.hide()
-			_target_label.hide()
-			_description_field.placeholder_text = "Describe what happened, what you expected, and steps to reproduce..."
-			if _help_label: _help_label.show()
-		ReportKind.ReportType.FEEDBACK:
-			_title_label.text = "Send Feedback"
-			_target_field.hide()
-			_target_label.hide()
-			_description_field.placeholder_text = "Share your thoughts, ideas, or suggestions..."
-			if _help_label: _help_label.hide()
-		ReportKind.ReportType.SUGGESTION:
-			_title_label.text = "Make Suggestion"
-			_target_field.hide()
-			_target_label.hide()
-			_description_field.placeholder_text = "Describe your feature idea..."
-			if _help_label: _help_label.hide()
-		ReportKind.ReportType.EXPLOIT:
-			_title_label.text = "Report Exploit"
-			_target_field.show()
-			_target_label.show()
-			_description_field.placeholder_text = "Describe the exploit in detail. Include any player names involved..."
-			if _help_label: _help_label.show()
+
+## The one place a type's record reaches the widgets. The dialog used to carry
+## a six-branch match doing exactly this, and a type outside the match (OTHER)
+## left the previous type's title and target field in place.
+func _apply_type_record() -> void:
+	var rec := ReportKind.record(_report_type)
+	var title := str(rec.get("title", "Submit Report"))
+	var needs_target := bool(rec.get("needs_target", false))
+	var help := str(rec.get("help", ""))
+	if _title_label:
+		_title_label.text = title
+	if _target_field:
+		_target_field.visible = needs_target
+	if _target_label:
+		_target_label.visible = needs_target
+	if _description_field:
+		_description_field.placeholder_text = str(rec.get("placeholder", "Describe the issue in detail..."))
+	if _help_label:
+		_help_label.text = help
+		_help_label.visible = help != ""
+
+
+## The picker row for a type, or -1 when the taxonomy has no such item.
+func _index_of_type(type: int) -> int:
+	if _type_options == null:
+		return -1
+	for i in range(_type_options.item_count):
+		if _type_options.get_item_id(i) == type:
+			return i
+	return -1
+
 
 func _on_submit() -> void:
 	if not _check_rate_limit():
@@ -295,9 +299,10 @@ func open(reporter_id: String, default_type: int = ReportKind.ReportType.ABUSE,
 	if _target_field:
 		_target_field.text = target_player
 
-	if _type_options:
-		_type_options.selected = default_type
-	_on_type_changed(default_type)
+	var index := _index_of_type(default_type)
+	if _type_options and index >= 0:
+		_type_options.selected = index
+	_apply_type_record()
 
 	super(reporter_id)
 
