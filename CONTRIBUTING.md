@@ -121,6 +121,40 @@ relevant. If you can, add a `Signed-off-by:` line (a DCO-style
 sign-off) — it certifies you wrote the change or have the right to
 contribute it.
 
+## Governance (who decides, and how a change gets in)
+
+The short version, so nobody has to guess:
+
+- **Maintainer.** Synmergia has a single maintainer (`@dhaupin`) who merges.
+  Reviews are welcome, but the merge decision is theirs.
+- **Two branches, one direction.** `staging` is the integration branch and the
+  target for every pull request. `main` is **promoted from** `staging` in a
+  squashed promote commit - pull requests against `main` are rejected.
+- **One topic per branch, squashed on merge.** Keep a PR to one logical change
+  (see [Pull requests](#pull-requests)). Several related fixes belong on one
+  branch only when they share a cause; otherwise split them.
+- **A receipt, not an assertion.** Every PR says what was run and what passed.
+  "The default set stayed green" is a receipt; "should be fine" is not. If CI
+  could not run on your PR (the `GITHUB_TOKEN` caveat above), run the affected
+  tests locally and name them.
+- **The gates.** `Godot Tests` (the runner sets in `scripts/testsets.conf`,
+  picked per diff by `scripts/test_select.sh`), `Tres Relation Gate` (the
+  pinned `tresridge` relation regeneration), `Docs Link Gate` (relative
+  Markdown links), the CI *plan*, the web PCK build, the Play smoke on wasm,
+  the agent-wire probe, and `Cloudflare Pages`. A green tick on one of them is
+  not a green PR.
+- **Data and code have different owners.** Values, ids, prices, spawn tables
+  and catalogs belong in `game/data/`; schemas, services and behaviour belong
+  in `game/core/`. A PR that edits a value in a service will be asked to move
+  it to a record.
+- **Where to ask.** Open an issue - a question, an `Idea: ...` or a
+  `Help wanted: ...` all work (see [Reporting bugs](#reporting-bugs) for the
+  shape of a good report). Security issues go to [SECURITY.md](./SECURITY.md),
+  never the public tracker.
+
+Recent changes are listed newest-first in [CHANGELOG.md](./CHANGELOG.md); the
+reasoning behind them is in [`labs/AGENTS_LOG.md`](./labs/AGENTS_LOG.md).
+
 ## Reporting bugs
 
 Open a GitHub issue. A great report includes:
