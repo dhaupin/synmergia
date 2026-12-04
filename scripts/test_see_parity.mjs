@@ -77,6 +77,16 @@ test('the rig asks the door and never captures on its own', () => {
     assert.match(rig, /createSeeAdapter/, 'and falls back to the family adapter, not to chromium directly');
 });
 
+test('one pin: the probe and the game install the same gamestruct', () => {
+    // The probe is its own mini-package (playwright-core + eyestruct), and it now
+    // imports the adapter, so it names gamestruct too. Two pins are fine; two
+    // VERSIONS are drift, so this refuses the second one.
+    const pkg = JSON.parse(read('package.json'));
+    const root = (pkg.dependencies || {}).gamestruct || (pkg.devDependencies || {}).gamestruct;
+    const probe = JSON.parse(read('scripts/web_probe/package.json')).dependencies.gamestruct;
+    assert.equal(probe, root, 'scripts/web_probe/package.json must pin the same gamestruct as the game');
+});
+
 test('the probe eye goes through the adapter, not a hand-rolled exec', () => {
     const probe = read('scripts/web_probe/probe_agent_wire.js');
     assert.doesNotMatch(probe, /execFile/, 'the probe used to shell eyestruct itself');

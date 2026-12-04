@@ -4,6 +4,7 @@
   "description": "Playwright/chromium acceptance rig for the Synmergia web export. Drives the real WASM build and consumes the A11yService [A11Y] JSON stream.",
   "dependencies": {
     "playwright-core": "^1.63.0",
-    "eyestruct": "^1.4.0"
+    "eyestruct": "^1.4.0",
+    "gamestruct": "^1.7.1"
   }
 }
