@@ -63,6 +63,11 @@ var _category_containers: Dictionary = {}
 var _setting_controls: Dictionary = {}
 var _setting_keys: Array = []
 
+## The seven chat-channel rows are not settings of their own: they read and
+## write ONE authored dictionary (`channel_toggles`), so they are tracked here
+## instead of in `_setting_controls` (which is keyed by one setting per row).
+var _channel_controls: Dictionary = {}
+
 ## Keybind remapping state
 var _keybind_actions: Dictionary = {}
 var _remapping_action: String = ""
@@ -282,6 +287,58 @@ func _add_preset_dropdown(content: VBoxContainer, list_name: String, setting_key
 		return
 	var options: Array = Array(labels)
 	content.add_child(_create_dropdown_row(setting_key, label_text, options, default_idx, tooltip))
+
+## A row for a setting this build cannot honour. A named refusal beats a
+## control that saves a value nothing reads: the row says why, and registers no
+## setting, so `_setting_keys`, the save path and the dead-write gate all skip
+## it. (The value, if one was saved before, is left alone for the day the
+## feature lands.)
+func _create_unavailable_row(label_text: String, reason: String) -> HBoxContainer:
+	var row := _create_setting_row(label_text)
+	var note := Label.new()
+	note.name = "Unavailable"
+	note.text = "unavailable: %s" % reason
+	note.add_theme_color_override("font_color", UIStyles.COLORS.warning)
+	note.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	row.add_child(note)
+	return row
+
+## A chat-channel row bound to the ONE authored `channel_toggles` dictionary.
+## The panel used to author a flat `chat_channel_<name>` key per channel -- a
+## second source for a concept AccountSettingsData already declares (with its
+## own validator) and one that nothing read.
+func _create_channel_toggle_row(channel: String, label_text: String, default_val: bool) -> HBoxContainer:
+	var row := _create_setting_row(label_text)
+	var toggle := CheckButton.new()
+	toggle.button_pressed = bool(_channel_toggles().get(channel, default_val))
+	toggle.toggled.connect(_on_channel_toggle_changed.bind(channel))
+	row.add_child(toggle)
+	_channel_controls[channel] = toggle
+	return row
+
+func _channel_toggles() -> Dictionary:
+	if _player_config() == null:
+		return {}
+	var value: Variant = _player_config().get_account_setting("channel_toggles", {})
+	return value if value is Dictionary else {}
+
+## One dictionary, one write: the toggle is a channel INSIDE the record, so it
+## is re-read as a whole rather than stored as its own setting.
+func _on_channel_toggle_changed(value: bool, channel: String) -> void:
+	if _player_config() == null:
+		return
+	var toggles := _channel_toggles()
+	toggles[channel] = value
+	_player_config().set_account_setting("channel_toggles", toggles, false)
+
+## Defaults / cancel re-read: the channel rows are not in `_setting_keys`, so
+## the standard pass cannot refresh them.
+func _load_channel_toggles() -> void:
+	var toggles := _channel_toggles()
+	for channel in _channel_controls:
+		var toggle = _channel_controls[channel]
+		if toggle is CheckButton:
+			(toggle as CheckButton).button_pressed = bool(toggles.get(channel, true))
 
 func _create_preset_refusal_row(label_text: String, list_name: String) -> HBoxContainer:
 	var row := _create_setting_row(label_text)
@@ -580,7 +637,6 @@ func _apply_current_settings() -> void:
 	# boot and on setting_changed. Two appliers for one concept is how a panel
 	# and a service disagree about the same setting.
 	_apply_text_scale()
-	_apply_colorblind_shader()
 	_apply_reduce_motion()
 	_apply_high_contrast()
 
@@ -601,9 +657,7 @@ func _on_toggle_changed(value: bool, key: String) -> void:
 	if _player_config():
 		_player_config().set_account_setting(key, value, false)
 
-	if key == "colorblind_mode":
-		_apply_colorblind_shader()
-	elif key == "reduce_motion":
+	if key == "reduce_motion":
 		_apply_reduce_motion()
 	elif key == "high_contrast":
 		_apply_high_contrast()
@@ -617,9 +671,8 @@ func _on_toggle_changed(value: bool, key: String) -> void:
 func _on_dropdown_changed(index: int, key: String) -> void:
 	if _player_config():
 		_player_config().set_account_setting(key, index, false)
-
-	if key == "colorblind_type":
-		_apply_colorblind_shader()
+	# No per-key branch: every dropdown's reader listens to setting_changed, the
+	# colour-blind filter included (A11yService owns that filter now).
 
 ## The interface scale's engine write lives in GraphicsService (autoload): the
 ## root window's content_scale_factor, applied at boot and on every settings
@@ -639,21 +692,6 @@ func _apply_text_scale() -> void:
 	# Components that listen for this will update themselves
 	if _event_hub():
 		_event_hub().emit_signal("accessibility_text_scale_changed", scale)
-
-func _apply_colorblind_shader() -> void:
-	if _player_config() == null:
-		return
-	var enabled: bool = _player_config().get_account_setting("colorblind_mode", false)
-	var type_idx: int = _player_config().get_account_setting("colorblind_type", 0)
-
-	## Shader application would go here
-	## For now we just store the setting; actual shader application
-	## requires a ShaderMaterial on the viewport or CanvasLayer
-	if enabled:
-		var mode_names := ["Deuteranopia", "Protanopia", "Tritanopia"]
-		_glog().info("Colorblind mode: %s" % mode_names[type_idx])
-	else:
-		_glog().info("Colorblind mode: Off")
 
 func _apply_reduce_motion() -> void:
 	if _player_config() == null:
@@ -762,7 +800,9 @@ func _populate_audio_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_slider_row("master_volume", "Master Volume:", 0.0, 1.0, 0.8, 0.05, "%.0f%%", "Overall volume"))
 	content.add_child(_create_slider_row("music_volume", "Music Volume:", 0.0, 1.0, 0.7, 0.05, "%.0f%%"))
 	content.add_child(_create_slider_row("sfx_volume", "SFX Volume:", 0.0, 1.0, 0.8, 0.05, "%.0f%%"))
-	content.add_child(_create_slider_row("voice_volume", "Voice Volume:", 0.0, 1.0, 0.8, 0.05, "%.0f%%"))
+	# Named refusals: this tree has no voice path at all (AudioService says so
+	# itself), so these rows used to save a value no reader could honour.
+	content.add_child(_create_unavailable_row("Voice Volume:", "no voice path in this build"))
 	content.add_child(_create_slider_row("ambient_volume", "Ambient Volume:", 0.0, 1.0, 0.7, 0.05, "%.0f%%"))
 
 	var section2 := Label.new()
@@ -774,7 +814,7 @@ func _populate_audio_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_toggle_row("enable_music", "Enable Music", true))
 	content.add_child(_create_toggle_row("ui_sounds", "UI Sounds", true))
 	content.add_child(_create_toggle_row("mute_on_focus_loss", "Mute on Focus Loss", false))
-	content.add_child(_create_toggle_row("enable_voice_chat", "Enable Voice Chat", false))
+	content.add_child(_create_unavailable_row("Enable Voice Chat", "no voice path in this build"))
 
 func _populate_controls_settings(parent: VBoxContainer) -> void:
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
@@ -889,13 +929,21 @@ func _populate_gameplay_settings(parent: VBoxContainer) -> void:
 	section.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section)
 
-	content.add_child(_create_toggle_row("auto_loot", "Auto-loot Items", false))
+	# Refused, not silently inert: auto-collect has to respect the need/greed
+	# roll (a loot-table `auto_loot` field is a different concept and was the
+	# only thing matching this name), and no roll path exists to hook into yet.
+	content.add_child(_create_unavailable_row("Auto-loot Items", "auto-collect needs the need/greed roll path first"))
 	content.add_child(_create_toggle_row("auto_attack", "Auto-target on Attack", true))
 	content.add_child(_create_toggle_row("show_minimap", "Show Minimap", true))
-	content.add_child(_create_dropdown_row("auto_accept_party", "Auto-accept Party Invites:", ["Never", "Friends Only", "Guild Only", "Always"], 0))
-	content.add_child(_create_dropdown_row("auto_accept_guild", "Auto-accept Guild Invites:", ["Never", "Friends Only", "Always"], 0))
+	# Toggles, matching the shape and the one reader: PartyService / GuildService
+	# accept a named invite through their manual accept path. The old 4-option
+	# dropdown wrote an INDEX into a TYPE_BOOL row (a validator refusal), and the
+	# two rows were also spelled `auto_accept_party` / `auto_accept_guild`, keys
+	# the shape never had.
+	content.add_child(_create_toggle_row("auto_accept_party_invites", "Auto-accept Party Invites", false))
+	content.add_child(_create_toggle_row("auto_accept_guild_invites", "Auto-accept Guild Invites", false))
 	content.add_child(_create_toggle_row("block_trade_requests", "Block Trade Requests", false))
-	content.add_child(_create_toggle_row("friend_on_whisper", "Add Friend on Whisper", false))
+	content.add_child(_create_unavailable_row("Add Friend on Whisper", "no friendship path is wired to a whisper yet"))
 
 	var section2 := Label.new()
 	section2.text = "Camera"
@@ -957,9 +1005,9 @@ func _populate_accessibility_settings(parent: VBoxContainer) -> void:
 	section3.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section3)
 
-	content.add_child(_create_toggle_row("enable_subtitles", "Subtitles", true))
-	content.add_child(_create_toggle_row("screen_reader", "Screen Reader Support", false))
-	content.add_child(_create_dropdown_row("language", "Language:", ["English", "Spanish", "French", "German", "Russian", "Chinese", "Japanese", "Korean"], 0))
+	content.add_child(_create_unavailable_row("Subtitles", "this build has no subtitle track"))
+	content.add_child(_create_toggle_row("screen_reader", "Screen Reader Support", true))
+	content.add_child(_create_unavailable_row("Language:", "this build ships one language (en)"))
 
 func _populate_social_settings(parent: VBoxContainer) -> void:
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
@@ -983,7 +1031,7 @@ func _populate_social_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_toggle_row("receive_whispers", "Receive Whispers", true))
 	content.add_child(_create_toggle_row("receive_party_invites", "Receive Party Invites", true))
 	content.add_child(_create_toggle_row("show_location_to_friends", "Show Location to Friends", true))
-	content.add_child(_create_dropdown_row("profile_visibility", "Profile Visibility:", ["Public", "Friends Only", "Hidden"], 0))
+	content.add_child(_create_unavailable_row("Profile Visibility:", "no profile read path exists in this build"))
 
 	var section2 := Label.new()
 	section2.text = "Chat Channels"
@@ -993,7 +1041,7 @@ func _populate_social_settings(parent: VBoxContainer) -> void:
 
 	var channels := ["global", "zone", "party", "guild", "whisper", "trade", "system"]
 	for ch in channels:
-		content.add_child(_create_toggle_row("chat_channel_%s" % ch, "Show %s Channel" % ch.capitalize(), true))
+		content.add_child(_create_channel_toggle_row(ch, "Show %s Channel" % ch.capitalize(), true))
 
 	var section3 := Label.new()
 	section3.text = "Notifications"
@@ -1024,5 +1072,6 @@ func _on_defaults() -> void:
 	if _player_config():
 		_player_config().reset_account_settings()
 	_load_from_config()
+	_load_channel_toggles()
 	_apply_current_settings()
 	show_notification("Settings reset to defaults")

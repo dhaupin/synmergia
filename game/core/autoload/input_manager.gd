@@ -44,45 +44,38 @@ var _camera_move: Vector2 = Vector2.ZERO
 ## class, which the old script's class_name shadowed until parse.
 const TouchHud = preload("res://ui/components/virtual_joystick.gd")
 const PointerLaw = preload("res://core/input/pointer_law.gd")
+## The ONE shape of the Settings > Controls keybind rows: setting key -> the
+## InputMap action it drives + the authored default. Resolved by SCRIPT PATH so
+## a tree whose class cache predates the file still parses.
+const KeybindLaw = preload("res://core/input/keybind_law.gd")
 var _virtual_joystick: TouchHud = null
 
-## Keybindings (action -> key codes)
+## The INTERNAL dispatch table: action -> key codes for what the player cannot
+## rebind yet (sprint, crouch, targeting, chat, sit, emote) plus the two ability
+## slots the Settings panel does not author.
+##
+## The twenty-two rows a player CAN rebind are NOT here: their defaults and
+## action names live in `KeybindLaw.KEYBIND_SETTINGS`, and `apply_keybinds()`
+## installs the resolved keycode into this table at boot. One table per
+## concept -- the old literal carried its own copy of every rebindable default,
+## which is how the panel's KEY_W and the engine's `move_forward` could drift
+## apart without a single test noticing.
 var _keybindings: Dictionary = {
-	"move_forward": [KEY_W, KEY_UP],
-	"move_backward": [KEY_S, KEY_DOWN],
-	"move_left": [KEY_A, KEY_LEFT],
-	"move_right": [KEY_D, KEY_RIGHT],
-	"jump": [KEY_SPACE],
-	"dodge": [KEY_Q],
 	"sprint": [KEY_SHIFT],
 	"crouch": [KEY_CTRL],
-	"interact": [KEY_E],
 	"target_self": [KEY_F1],
 	"target_nearest": [KEY_F2],
 	"target_previous": [KEY_TAB],
 	"target_next": [KEY_TAB],
-	"ability_1": [KEY_1],
-	"ability_2": [KEY_2],
-	"ability_3": [KEY_3],
-	"ability_4": [KEY_4],
-	"ability_5": [KEY_5],
-	"ability_6": [KEY_6],
 	"ability_7": [KEY_7],
 	"ability_8": [KEY_8],
-	"open_inventory": [KEY_I],
-	"open_character": [KEY_C],
-	"open_skills": [KEY_K],
-	"open_quests": [KEY_J],
-	"open_map": [KEY_M],
 	"open_chat": [KEY_ENTER],
-	"open_friends": [KEY_F],
 	"open_party": [KEY_P],
 	"open_guild": [KEY_G],
-	"open_settings": [KEY_ESCAPE],
 	"close_ui": [KEY_ESCAPE],
 	"toggle_pvp": [KEY_H],
 	"sit": [KEY_Z],
-	"emote": [KEY_SLASH]
+	"emote": [KEY_SLASH],
 }
 
 ## Controller mappings (action -> joystick/button)
@@ -105,10 +98,22 @@ var _controller_mappings: Dictionary = {
 	"pause": {"button": JOY_BUTTON_START}
 }
 
+## Script-mode-safe PlayerConfig lookup (the bare autoload identifier does not
+## resolve in --script mode, where this service is loaded without autoloads).
+func _player_config() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("PlayerConfig")) if tree and tree.root else null
+
+
 func _ready() -> void:
 	_detect_platform()
 	_check_controller()
 	_setup_input_actions()
+	# Install the saved keycodes into InputMap BEFORE anything polls an action.
+	# A rebind that only lives in a dictionary is the dead write this lane
+	# exists to kill: the panel saved a keycode and no action ever moved.
+	apply_keybinds()
+	_connect_setting_changes()
 	camera_move.connect(_on_camera_move)
 	# Engine-level joypad plug/drop: controller_disconnected had zero
 	# emitters for the whole scaffolding era (the boot check only
@@ -212,16 +217,48 @@ func _detect_platform() -> void:
 		_input_mode = InputMode.KEYBOARD_MOUSE
 
 func _setup_input_actions() -> void:
-	# Create input actions if they don't exist
-	var actions := [
-		"move_forward", "move_backward", "move_left", "move_right",
-		"jump", "dodge", "sprint", "crouch", "interact",
-		"ability_1", "ability_2", "ability_3", "ability_4",
-		"ability_5", "ability_6", "ability_7", "ability_8"
-	]
+	# Every dispatched action must EXIST even when it owns no event yet: polling
+	# a missing action is a silent false, which is how the phantom
+	# `move_backward` name polled green for a whole scaffold era while the body
+	# really walked on a hardcoded Input.is_key_pressed(KEY_S). The set is the
+	# union of the internal dispatch table and the player-rebindable rows.
+	var actions: Array = []
+	for action in _keybindings:
+		actions.append(String(action))
+	for setting_key in KeybindLaw.setting_keys():
+		var action := KeybindLaw.action_for(String(setting_key))
+		if action != "" and not actions.has(action):
+			actions.append(action)
 	for action in actions:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
+
+
+## One hook for every keybind row: PlayerConfig already fans each settings
+## write out on setting_changed, so a rebind applies the moment the panel saves
+## it. No second writer, no per-frame poll.
+func _connect_setting_changes() -> void:
+	var pc := _player_config()
+	if pc == null or not pc.has_signal("setting_changed"):
+		return
+	if not pc.setting_changed.is_connected(_on_account_setting_changed):
+		pc.setting_changed.connect(_on_account_setting_changed)
+	# PlayerConfig seeds the DEFAULTS at boot and swaps in the account's saved
+	# rows on login, which replaces the whole dictionary without one
+	# setting_changed per key. Without this hook the boot apply would keep the
+	# authored defaults and quietly drop the player's rebinds until they
+	# reopened Settings -- the same class as the lost ui_scale.
+	if pc.has_signal("settings_loaded") and not pc.settings_loaded.is_connected(_on_settings_loaded):
+		pc.settings_loaded.connect(_on_settings_loaded)
+
+
+func _on_account_setting_changed(_category: int, key: String, _value: Variant) -> void:
+	if KeybindLaw.action_for(key) != "":
+		apply_keybind(key)
+
+
+func _on_settings_loaded() -> void:
+	apply_keybinds()
 
 func _check_controller() -> void:
 	for i in Input.get_connected_joypads():
@@ -427,11 +464,19 @@ func _apply_deadzone(value: Vector2) -> Vector2:
 	return result
 
 func _get_keyboard_action(event: InputEventKey) -> String:
+	# Physical keycode, so a rebind means the same PHYSICAL key on every layout.
+	# Tie-break: when two actions share a keycode (ESC is both `open_settings`
+	# and `close_ui`), the row the player can rebind wins -- the table they
+	# edited is the authority, not an internal dispatch alias.
 	var code := event.physical_keycode
+	var internal_match := ""
 	for action in _keybindings:
 		if code in _keybindings[action]:
-			return action
-	return ""
+			if KeybindLaw.setting_for(String(action)) != "":
+				return String(action)
+			if internal_match == "":
+				internal_match = String(action)
+	return internal_match
 
 
 ## True while the user is typing into a text control (chat input,
@@ -491,15 +536,18 @@ func get_movement_input() -> Vector2:
 	if _input_mode == InputMode.TOUCH and _joystick_active:
 		return _joystick_offset / _joystick_max_radius
 
-	# Keyboard
+	# Keyboard: the InputMap actions are the ONLY source. The old legs OR-ed in
+	# Input.is_key_pressed(KEY_W) and friends, so the hardcoded key won even
+	# after a rebind was saved and applied -- and `move_backward` was a name no
+	# action ever had. Apply-resolved events are what the player actually bound.
 	var input := Vector2.ZERO
-	if Input.is_action_pressed("move_forward") or Input.is_key_pressed(KEY_W):
+	if Input.is_action_pressed("move_forward"):
 		input.y -= 1
-	if Input.is_action_pressed("move_backward") or Input.is_key_pressed(KEY_S):
+	if Input.is_action_pressed("move_back"):
 		input.y += 1
-	if Input.is_action_pressed("move_left") or Input.is_key_pressed(KEY_A):
+	if Input.is_action_pressed("move_left"):
 		input.x -= 1
-	if Input.is_action_pressed("move_right") or Input.is_key_pressed(KEY_D):
+	if Input.is_action_pressed("move_right"):
 		input.x += 1
 
 	return input.normalized()
@@ -535,11 +583,86 @@ func set_touch_ui_visible(visible: bool) -> void:
 func get_virtual_joystick() -> TouchHud:
 	return _virtual_joystick
 
+## Install every saved keycode into InputMap. Returns how many rows applied.
+func apply_keybinds() -> int:
+	var applied := 0
+	for setting_key in KeybindLaw.setting_keys():
+		if apply_keybind(String(setting_key)):
+			applied += 1
+	return applied
+
+
+## Resolve ONE row (the saved keycode, else the authored default) and bind it
+## into InputMap and the dispatch table. False for a key that is not a keybind
+## row: a named refusal, so a typo cannot silently create an action nobody
+## owns.
+func apply_keybind(setting_key: String) -> bool:
+	var action := KeybindLaw.action_for(setting_key)
+	if action == "":
+		return false
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	var code := KeybindLaw.default_for(setting_key)
+	var pc := _player_config()
+	if pc != null:
+		code = int(pc.get_account_setting(setting_key, code))
+	_bind_action(action, code)
+	# The dispatch scan reads this table, so the signal path (soft input, the
+	# action bar, targeting) honours the same keycode the InputMap poll does.
+	_keybindings[action] = [] if code <= 0 else [code]
+	return true
+
+
+## Bind one action to one keycode WITHOUT erasing what it already owns: the
+## joypad axes project.godot binds to the move actions are not this table's to
+## throw away, and a blanket action_erase_events() would kill the controller
+## the first time a player rebinds W.
+func _bind_action(action: String, code: int) -> void:
+	var keep: Array = []
+	for ev in InputMap.action_get_events(action):
+		if not (ev is InputEventKey):
+			keep.append(ev)
+	InputMap.action_erase_events(action)
+	for ev in keep:
+		InputMap.action_add_event(action, ev)
+	if code <= 0:
+		return
+	var key := InputEventKey.new()
+	key.physical_keycode = code
+	InputMap.action_add_event(action, key)
+
+
 func rebind_key(action: String, key_code: int) -> bool:
+	# A row the Settings panel owns records the keycode in its one settings key,
+	# so the choice survives a restart; an internal action only moves the
+	# runtime table (there is no row to save it in).
+	var setting_key := KeybindLaw.setting_for(action)
+	if setting_key != "":
+		var pc := _player_config()
+		if pc != null:
+			pc.set_account_setting(setting_key, key_code)
+		return apply_keybind(setting_key)
 	if not _keybindings.has(action):
 		return false
 	_keybindings[action] = [key_code]
+	_bind_action(action, key_code)
 	return true
 
 func get_keybind(action: String) -> Array:
 	return _keybindings.get(action, [])
+
+
+## True when `event` is the key currently bound to a settings row. ui/hud/
+## hud_hotkeys.gd owns the HUD panel hotkeys and reads raw keycodes today, so
+## this is the seam it needs to honour a rebind without growing a second key
+## table of its own.
+func matches_setting(event: InputEvent, setting_key: String) -> bool:
+	if not (event is InputEventKey):
+		return false
+	var want := KeybindLaw.default_for(setting_key)
+	var pc := _player_config()
+	if pc != null:
+		want = int(pc.get_account_setting(setting_key, want))
+	if want <= 0:
+		return false
+	return (event as InputEventKey).physical_keycode == want

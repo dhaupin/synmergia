@@ -70,6 +70,13 @@ func _pm() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("PlayerManager")) if tree and tree.root else null
 
+## The account store that carries "Auto-target on Attack". Tree-safe like the
+## other accessors: script mode has no autoloads, and the resolver answers
+## "off" rather than guessing when the store is absent.
+func _player_config() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("PlayerConfig")) if tree and tree.root else null
+
 
 
 # the player body resolves through its GLOBAL class_name, not a
@@ -78,6 +85,9 @@ func _pm() -> Node:
 # graph's last cyclic edge (the lint's 2-node WARN). Type usages below
 # (`is PlayerBase`) belong to the global script registry.
 const SpawnMetadata = preload("res://core/events/spawn_metadata.gd")
+## The authored default for the auto-attack switch (game/data/balance/
+## account_settings_defaults.tres). Read from the record, not re-typed here.
+const AccountSettingsData = preload("res://core/schemas/account_settings_data.gd")
 const NPCData = preload("res://core/schemas/npc_data.gd")
 const TargetSchema = preload("res://core/schemas/target_schema.gd")
 ## Named collision bits (round 10): data/physics_layers/ LayerProfile.
@@ -1008,6 +1018,40 @@ func get_nearest_targetable_by_types(from_position: Vector3,
 			and "npc_data" in info.node:
 		info.npc_data = info.node.npc_data
 	return info
+
+## ============================================================================
+## AUTO-TARGET ON ATTACK
+## ============================================================================
+
+## An attack with no explicit target asks here before it swings. The reach is
+## the melee acquisition radius (metres): far enough to feel like the attack
+## found what you were walking at, short enough that it never grabs something
+## across the zone.
+const AUTO_ATTACK_RANGE_M: float = 12.0
+
+## "Auto-target on Attack" (Settings > Gameplay). Unset reads the AUTHORED
+## default from the settings record; a store-less context answers false.
+func auto_attack_enabled() -> bool:
+	var pc := _player_config()
+	if pc == null:
+		return false
+	var value: Variant = pc.get_account_setting("auto_attack")
+	if value is bool:
+		return bool(value)
+	var authored: Variant = AccountSettingsData.get_default("auto_attack")
+	return bool(authored) if authored is bool else false
+
+## The nearest hostile targetable in reach, or null. This is the EXISTING
+## nearest path (get_nearest_targetable_by_types) -- no second resolver -- and
+## it refuses to acquire anything while the player has auto-target OFF.
+## The caller (an attack with no explicit target) owns pushing it through
+## set_target(); this function only decides WHAT.
+func acquire_nearest_hostile_for_attack(from_position: Vector3,
+		max_range: float = AUTO_ATTACK_RANGE_M) -> TargetInfo:
+	if not auto_attack_enabled():
+		return null
+	return get_nearest_targetable_by_types(
+		from_position, [Entity.EntityType.ENEMY], max_range)
 
 ## Get all targetables of a type
 func get_targetables_by_type(entity_type: int) -> Array:

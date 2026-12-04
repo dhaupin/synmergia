@@ -82,10 +82,145 @@ var _panel_root: VBoxContainer
 var _latest_preview: String = ""
 var _unread: int = 0
 
+## --- Chat display settings (the Gameplay/Social tab's dead writes) ---------
+##
+## Six concepts the settings panel authored and nothing read, now read HERE,
+## at boot and on setting_changed:
+##   chat_font_size   -> the transcript's font size
+##   chat_opacity     -> the transcript BACKDROP's alpha (the text stays opaque)
+##   chat_timestamps  -> a "[HH:MM] " prefix on every rendered line
+##   chat_sounds      -> a UI click per received line, through AudioService
+##   profanity_filter -> a DISPLAY mask; the stored message is never rewritten
+##   channel_toggles  -> a channel switched off does not render
+##
+## The defaults mirror the authored record, so a probe with no PlayerConfig
+## still builds the same dock a player sees.
+const DEFAULT_CHAT_FONT_SIZE: int = 14
+const DEFAULT_CHAT_OPACITY: float = 0.9
+const DEFAULT_CHAT_TIMESTAMPS: int = 2
+const CHAT_NOTIFY_SOUND: String = "ui_click"
+const FONT_SIZE_MIN: int = 8
+const FONT_SIZE_MAX: int = 40
+
+var _chat_font_size: int = DEFAULT_CHAT_FONT_SIZE
+var _chat_opacity: float = DEFAULT_CHAT_OPACITY
+var _chat_timestamps: int = DEFAULT_CHAT_TIMESTAMPS
+var _chat_sounds: bool = true
+var _profanity_filter: bool = true
+var _channel_toggles: Dictionary = {}
+
 func _ready() -> void:
 	_setup_ui()
+	_apply_chat_settings()
 	_setup_accessibility()
 	_connect_signals()
+	_connect_settings()
+
+## --- the settings readers ------------------------------------------------
+
+func _connect_settings() -> void:
+	var pc := _player_config()
+	if pc == null or not pc.has_signal("setting_changed"):
+		return
+	if not pc.setting_changed.is_connected(_on_account_setting_changed):
+		pc.setting_changed.connect(_on_account_setting_changed)
+
+## Read every key once (boot, and on any change that restyles the transcript).
+func _apply_chat_settings() -> void:
+	var pc := _player_config()
+	if pc != null:
+		_chat_font_size = int(pc.get_account_setting("chat_font_size", DEFAULT_CHAT_FONT_SIZE))
+		_chat_opacity = float(pc.get_account_setting("chat_opacity", DEFAULT_CHAT_OPACITY))
+		_chat_timestamps = int(pc.get_account_setting("chat_timestamps", DEFAULT_CHAT_TIMESTAMPS))
+		_chat_sounds = bool(pc.get_account_setting("chat_sounds", true))
+		_profanity_filter = bool(pc.get_account_setting("profanity_filter", true))
+		var toggles: Variant = pc.get_account_setting("channel_toggles", {})
+		_channel_toggles = toggles if toggles is Dictionary else {}
+	_apply_transcript_style()
+
+## One live path for all six. A restyle key re-reads the block (the UI text
+## scale multiplies the chat font size, so the two must be re-read together).
+func _on_account_setting_changed(_category, key: String, value: Variant) -> void:
+	match key:
+		"chat_font_size", "chat_opacity", "ui_text_scale", "high_contrast", "reset":
+			_apply_chat_settings()
+		"chat_timestamps":
+			_chat_timestamps = int(value)
+		"chat_sounds":
+			_chat_sounds = bool(value)
+		"profanity_filter":
+			_profanity_filter = bool(value)
+		"channel_toggles":
+			_channel_toggles = value if value is Dictionary else {}
+
+## The transcript's two look settings. Font size is the account value times
+## the ONE UI text scale (UIStyles.get_text_scale), never the theme's current
+## size -- reading the current size and multiplying it compounds on every
+## broadcast. Opacity is the BACKDROP's alpha, so a soft transcript still
+## reads: a per-line modulate would fade the text the player came to read.
+func _apply_transcript_style() -> void:
+	if _chat_history == null:
+		return
+	var size: int = clampi(_chat_font_size, FONT_SIZE_MIN, FONT_SIZE_MAX)
+	size = maxi(FONT_SIZE_MIN, int(round(float(size) * UIStyles.get_text_scale())))
+	_chat_history.add_theme_font_size_override("default_font_size", size)
+	var bg: Color = UIStyles.COLORS.background_dark
+	bg.a = clampf(_chat_opacity, 0.0, 1.0)
+	_chat_history.add_theme_stylebox_override("normal", UIStyles.create_solid_style(bg))
+
+## 0 = off, 1 = 12-hour, 2 = 24-hour. Returned as the line's plain prefix (it
+## sits OUTSIDE the channel's BBCode colour span, so it cannot break a tag).
+func _timestamp_prefix() -> String:
+	if _chat_timestamps <= 0:
+		return ""
+	var now := Time.get_time_dict_from_system()
+	var hour: int = int(now.hour)
+	var minute: int = int(now.minute)
+	if _chat_timestamps == 1:
+		var suffix: String = "AM" if hour < 12 else "PM"
+		var hour12: int = hour % 12
+		if hour12 == 0:
+			hour12 = 12
+		return "[%d:%02d %s] " % [hour12, minute, suffix]
+	return "[%02d:%02d] " % [hour, minute]
+
+## The channel_toggles record uses the lower-case display names the authored
+## dictionary carries (global, zone, party, guild, whisper, trade, system).
+## A channel the record does not name stays visible -- an absent toggle is not
+## an off switch.
+static func _channel_toggle_key(channel: int) -> String:
+	if not ChatSvcScript.Channel.values().has(channel):
+		return ""
+	var enum_name: String = str(ChatSvcScript.Channel.keys()[channel])
+	var label: String = str(ChatSvcScript.MUTE_LABELS.get(enum_name, enum_name))
+	return label.to_lower()
+
+func _channel_visible(channel: int) -> bool:
+	var key := _channel_toggle_key(channel)
+	if key == "" or not _channel_toggles.has(key):
+		return true
+	return bool(_channel_toggles[key])
+
+## The chat_sounds gate, named so a headless test can assert the read without
+## an audio device: no sound path exists in a headless run, and pretending a
+## click played would be a false receipt.
+func _should_play_chat_sound() -> bool:
+	return _chat_sounds
+
+func _play_chat_sound() -> void:
+	if not _should_play_chat_sound():
+		return
+	var audio := _audio()
+	if audio != null and audio.has_method("play_ui"):
+		audio.call("play_ui", CHAT_NOTIFY_SOUND)
+
+func _audio() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("AudioService")) if tree and tree.root else null
+
+func _player_config() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("PlayerConfig")) if tree and tree.root else null
 
 ## The panel's own accessibility pass. The dock bar, the channel selector and
 ## the channel stops name themselves where they are built; what a player
@@ -117,13 +252,12 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 				if current_size > 0:
 					child.add_theme_font_size_override("font_size", int(current_size * scale))
 
-	# Update chat history
+	# Update chat history. The font size re-derives from the ACCOUNT VALUE
+	# times the one scale (never from the theme's current size, which would
+	# compound on every broadcast), and the backdrop alpha comes with it.
 	if _chat_history:
 		_chat_history.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-		var scale = UIStyles.get_text_scale()
-		var current_size: int = _chat_history.get_theme_font_size("default_font_size")
-		if current_size > 0:
-			_chat_history.add_theme_font_size_override("default_font_size", int(current_size * scale))
+		_apply_transcript_style()
 
 	# Update chat input
 	if _chat_input:
@@ -177,7 +311,10 @@ func _setup_ui() -> void:
 	_chat_history.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_chat_history.bbcode_enabled = true
 	_chat_history.scroll_following = true
-	_chat_history.modulate = Color(1, 1, 1, 0.9)
+	# The transcript's translucency is its BACKDROP (chat_opacity), applied in
+	# _apply_transcript_style; the text itself stays fully opaque, so this node's
+	# modulate is left at the engine default instead of being reset with a
+	# colour literal.
 	_chat_history.add_theme_color_override("default_color", UIStyles.COLORS.text_primary)
 	_chat_history.meta_underlined = false
 	_chat_history.focus_mode = Control.FOCUS_ALL
@@ -486,6 +623,10 @@ func _handle_command(text: String) -> void:
 
 func _on_chat_message(sender_id: String, channel: int, message: String, targets: Array) -> void:
 	add_message(sender_id, channel, message)
+	# chat_sounds: one click per RECEIVED line, and only for a line the
+	# player can actually see.
+	if _channel_visible(channel):
+		_play_chat_sound()
 
 func add_message(sender_id: String, channel: int, message: String, viewer_id: String = "") -> void:
 	# The ignore-book display law: a blocked sender's lines never
@@ -508,9 +649,17 @@ func add_message(sender_id: String, channel: int, message: String, viewer_id: St
 	# routing as the ignore law above.
 	if local_id != "" and svc.is_channel_muted(local_id, channel):
 		return
+	# The channel_toggles law: a channel the player switched off in Settings
+	# does not render. Same early return as the two gates above, so a hidden
+	# line cannot tick the unread count on the collapsed dock either.
+	if not _channel_visible(channel):
+		return
 	var sender_name := _get_sender_name(sender_id)
-	var formatted: String = _chat_svc().format_message(sender_id, channel, message, sender_name)
-	_chat_history.append_text(formatted + "\n")
+	# profanity_filter is a DISPLAY mask: the message that was stored and
+	# transmitted is untouched; only what this transcript prints changes.
+	var shown: String = svc.filter_for_display(message, _profanity_filter)
+	var formatted: String = _chat_svc().format_message(sender_id, channel, shown, sender_name)
+	_chat_history.append_text(_timestamp_prefix() + formatted + "\n")
 	_message_count += 1
 	_update_dock_preview(sender_name, message)
 
@@ -534,7 +683,10 @@ func _local_player_id_safe() -> String:
 
 func add_system_message(message: String) -> void:
 	var formatted := "[color=%s][System]:[/color] %s" % [UIStyles.COLORS.warning.to_html(), _esc(message)]
-	_chat_history.append_text(formatted + "\n")
+	# The panel's own notices always render: channel_toggles gates the SYSTEM
+	# CHANNEL's broadcast lines (through add_message), not the dock's own
+	# "Chat loaded" line or a command's usage hint.
+	_chat_history.append_text(_timestamp_prefix() + formatted + "\n")
 	_message_count += 1
 	_update_dock_preview("System", message)
 

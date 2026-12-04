@@ -185,6 +185,54 @@ func _check_player_restricted(player_id: String, action: String) -> Dictionary:
 			return {"success": false, "message": "You are temporarily restricted from this action."}
 	return {"success": true}
 
+## --- Recipient privacy (Settings > Social) ---
+##
+## The Social tab authors these rows; nothing read them, so a switch saved a
+## value and changed nothing. The decision belongs to the service that
+## DELIVERS the thing, so the refusal is named HERE, with a reason the sender
+## can show, instead of the panel writing a value no one honours.
+##
+## WHICH PLAYER'S PREFERENCE: this host holds ONE account's settings
+## (PlayerConfig is the account this session loaded), so a preference is
+## authoritative exactly for the player `PlayerManager.get_local_player_id()`
+## names. For any other recipient the value is not knowable here and the gate
+## is SKIPPED -- never refused on a guess. A host that serves several accounts
+## must resolve the recipient through the account store
+## (AccountService.get_account_setting); no player -> account map exists yet.
+func _player_manager() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("PlayerManager")) if tree and tree.root else null
+
+func _player_config() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("PlayerConfig")) if tree and tree.root else null
+
+## True when `player_id` is the player whose account settings this host holds.
+func _owns_settings_for(player_id: String) -> bool:
+	var pm := _player_manager()
+	if pm == null or not pm.has_method("get_local_player_id"):
+		return false
+	return str(pm.call("get_local_player_id")) == player_id
+
+## The recipient's authored preference, or `default` when this host cannot
+## know it. Read at DECISION time, never cached at boot: a player flips the
+## switch mid-session and the very next invitation must obey it.
+func _recipient_preference(player_id: String, key: String, default: Variant) -> Variant:
+	if not _owns_settings_for(player_id):
+		return default
+	var pc := _player_config()
+	if pc == null or not pc.has_method("get_account_setting"):
+		return default
+	var value = pc.get_account_setting(key, default)
+	return default if value == null else value
+
+## The named refusal a sender sees when the recipient's Social tab says no.
+## Empty string means allowed. ONE door for every invitation in this service.
+func invitation_refusal(recipient_id: String, key: String, allowed_name: String) -> String:
+	if bool(_recipient_preference(recipient_id, key, true)):
+		return ""
+	return "%s is not accepting %s" % [recipient_id, allowed_name]
+
 func _process(delta: float) -> void:
 	_check_request_expiry()
 
@@ -213,6 +261,12 @@ func send_friend_request(from_id: String, from_name: String, to_id: String) -> D
 
 	if is_ignored(to_id, from_id):
 		return {"success": false, "message": "This player has ignored you"}
+
+	# The recipient's own Social tab decides, BY NAME -- a request is never
+	# silently dropped because a switch was off.
+	var refusal := invitation_refusal(to_id, "allow_friend_requests", "friend requests")
+	if refusal != "":
+		return {"success": false, "refused_by_recipient": true, "message": refusal}
 
 	var existing := _find_pending_request(from_id, to_id)
 	if existing:
@@ -420,7 +474,7 @@ func get_friends(player_id: String) -> Array:
 	var friends: Array = _friends[player_id]
 
 	for friend_data in friends:
-		var status := _get_player_status(friend_data.player_id)
+		var status := _status_for_viewer(player_id, friend_data.player_id)
 		result.append({
 			"player_id": friend_data.player_id,
 			"player_name": friend_data.player_name,
@@ -605,6 +659,20 @@ func update_player_zone(player_id: String, zone_id: String) -> void:
 	if _online_players		.has(player_id):
 		_online_players[player_id].zone = zone_id
 		_online_players[player_id].last_update = Time.get_unix_time_from_system()
+
+## What ANOTHER player is told about `target_id`. A player always sees their
+## own full status; a friend sees only what the target's Social tab shares.
+## Presence itself is never lied about to the SERVICES (is_online stays true),
+## only the row a viewer renders.
+func _status_for_viewer(viewer_id: String, target_id: String) -> Dictionary:
+	var status := _get_player_status(target_id)
+	if viewer_id == target_id:
+		return status
+	if not bool(_recipient_preference(target_id, "show_online_status", true)):
+		return {"online": false, "last_seen": 0, "zone": ""}
+	if not bool(_recipient_preference(target_id, "show_location_to_friends", true)):
+		status["zone"] = ""
+	return status
 
 func _get_player_status(player_id: String) -> Dictionary:
 	if _online_players		.has(player_id):

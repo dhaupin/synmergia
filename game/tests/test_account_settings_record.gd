@@ -99,10 +99,64 @@ const OLD_LITERAL := {
 ## historical receipt above stays verbatim -- the move of the original 53 rows
 ## is still proved row for row.
 const ADDED_ROWS := {
+	# Graphics (2026-12-04, the presets round).
 	"resolution": 0,
 	"window_mode": 0,
 	"bloom_effects": true,
 	"antialiasing": 1,
+	# Accessibility: every row below existed as a panel control with no shape
+	# entry, so a write could never be validated.
+	"ui_text_scale": 1.0,
+	"colorblind_mode": false,
+	"colorblind_type": 0,
+	"high_contrast": false,
+	"reduce_motion": false,
+	"screen_reader": true,
+	"flash_effects": true,
+	"damage_number_scale": true,
+	"screen_shake": true,
+	"touch_controls": true,
+	"mouse_sensitivity": 1.0,
+	"mute_on_focus_loss": false,
+	# Social notification toggles (one per toast-producing event).
+	"notify_friend_online": true,
+	"notify_guild_online": true,
+	"notify_party_invite": true,
+	"notify_trade_request": true,
+	"notify_quest_complete": true,
+	"notify_achievement": true,
+	# Keybinds: the authored defaults are KeybindLaw's, so the record is not a
+	# second source for which key a row starts on.
+	"key_move_forward": 87,
+	"key_move_backward": 83,
+	"key_move_left": 65,
+	"key_move_right": 68,
+	"key_jump": 32,
+	"key_dodge": 81,
+	"key_attack": -1,
+	"key_interact": 69,
+	"key_ability_1": 49,
+	"key_ability_2": 50,
+	"key_ability_3": 51,
+	"key_ability_4": 52,
+	"key_ability_5": 53,
+	"key_ability_6": 54,
+	"key_ultimate": 82,
+	"key_inventory": 73,
+	"key_character": 67,
+	"key_skills": 75,
+	"key_quest_log": 74,
+	"key_map": 77,
+	"key_social": 79,
+	"key_settings": 4194305,
+}
+
+## Rows whose TYPE moved after the move, with the reason and the authored value.
+## `chat_timestamps` was a bool in the literal, but the panel offers Off / 12h /
+## 24h, so the setting is an INDEX; the shape and the record moved to int
+## together. Kept explicit so a future retype has to be named here too.
+const RETYPED_ROWS := {
+	"chat_timestamps": [TYPE_BOOL, TYPE_INT, 2],
 }
 
 var _pass: int = 0
@@ -128,6 +182,9 @@ func _run() -> void:
 	# gained. Every count and every comparison in this test runs against it.
 	var expected: Dictionary = OLD_LITERAL.duplicate(true)
 	expected.merge(ADDED_ROWS, true)
+	# The one retyped row compares against its authored value, not the
+	# historical bool (see RETYPED_ROWS).
+	expected["chat_timestamps"] = RETYPED_ROWS["chat_timestamps"][2]
 
 	# --- 1. the record loads, validates and installs ----------------------
 	var record = load(RECORD_PATH)
@@ -168,6 +225,9 @@ func _run() -> void:
 
 	# The nested dict, both directions: seven channels, all bool.
 	var toggles = record.defaults.get("channel_toggles", null)
+	_check(typeof(record.defaults.get("chat_timestamps")) == RETYPED_ROWS["chat_timestamps"][1]
+		and int(record.defaults.get("chat_timestamps")) == int(RETYPED_ROWS["chat_timestamps"][2]),
+		"chat_timestamps is the authored index %d (see RETYPED_ROWS)" % int(RETYPED_ROWS["chat_timestamps"][2]))
 	_check(toggles is Dictionary, "channel_toggles is a dictionary")
 	if toggles is Dictionary:
 		var bools := true

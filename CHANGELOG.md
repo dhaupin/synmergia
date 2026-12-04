@@ -14,6 +14,24 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### Added
 
+- **Every remaining Settings key now has a reader, not just a control.** The
+  Settings panel authored 98 keys; 65 of them changed nothing. This round wires
+  the rest of the panel: the 22 keybind rows (`core/input/keybind_law.gd` is the
+  one table from setting key to InputMap action to authored default, applied at
+  boot, on change and after login), the six notification toggles (resolved per
+  alert CLASS at delivery, so a muted event is still recorded), ten social and
+  privacy gates (friend/guild/party/trade invitations refuse by name, and
+  auto-accept joins through the same manual accept path), the chat display
+  settings and the seven channel filters, four camera/combat controls, and the
+  accessibility visuals -- including a real colour-blind filter where the panel
+  used to only log a mode name.
+- **`data/balance/account_settings_defaults.tres` grew 57 -> 97 rows** and
+  `AccountSettingsData.KEYS` with it, so a key the panel writes is a key the
+  validator can carry. Forty rows the panel authored had no shape entry at all.
+- **`test_settings_panel_options` now gates the whole panel.** Every authored
+  key must be in the shape AND reach a reader outside the panel, with a
+  synthetic key as the negative control (it was Graphics-only, with the rest
+  reported as notes).
 - **The Graphics tab's tiers are one record.** `game/data/balance/graphics_presets.tres`
   (schema `core/schemas/graphics_presets_data.gd`) authors the resolution list,
   the window modes, the quality ladder, the anti-aliasing modes and the shadow
@@ -49,6 +67,20 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### Changed
 
+- **Channel filters are one authored dictionary, not seven flat keys.** The
+  panel wrote `chat_channel_global` etc. while `AccountSettingsData` already
+  declared a validated `channel_toggles` record; the rows now read and write
+  that record, and ChatUI reads the same one.
+- **`auto_accept_party` / `auto_accept_guild` became the `*_invites` keys the
+  shape already had**, and both are toggles rather than 4-option dropdowns that
+  wrote an index into a `TYPE_BOOL` row.
+- **`chat_timestamps` is an index (Off / 12h / 24h), not a bool.** Shape and
+  record moved to `TYPE_INT` together; `test_account_settings_record` names the
+  retype explicitly in its `RETYPED_ROWS` table.
+- **Six rows are now `unavailable: <reason>` instead of inert controls:**
+  auto-loot, voice volume, voice chat, subtitles, language and profile
+  visibility (plus add-friend-on-whisper). A named refusal beats a control that
+  saves a value nothing can honour.
 - **The Graphics dropdowns build from the preset record, not a literal.**
   `settings_panel.gd` no longer hardcodes the option labels for resolution,
   quality, window mode, shadows and anti-aliasing (it also carried a stray
@@ -64,6 +96,18 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### Fixed
 
+- **The colour-blind setting did nothing.** `SettingsPanel._apply_colorblind_shader`
+  logged the mode name and applied no shader; `core/ui/colorblind_filter.gd` now
+  mounts one post-process layer over `data/shaders/colorblind.gdshader`, chosen
+  by type, removed when off, and refused by name when the shader is missing.
+- **`PartyService.accept_invite` joined the OLDEST pending invite**, so an
+  auto-accept could join the wrong party; it now takes the invite id and still
+  runs one join body.
+- **`ThirdPersonCamera` referenced bare `GameLog` / `PlayerConfig`**, so it could
+  not compile under the runner's script mode at all; it uses the tree-safe
+  accessors now.
+- **`get_setting_metadata` carried a second, wider interface-scale band**
+  (0.5..2.0) than the panel's (0.9..1.4); it reads the panel's band.
 - **Twelve Graphics switches saved a value and changed nothing.** `resolution`,
   `graphics_quality`, `window_mode`, `vsync_enabled`, `max_fps`,
   `show_fps_counter`, `bloom_effects`, `particle_effects`,
@@ -101,6 +145,11 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### Tests
 
+- `test_keybinds` (26 legs), `test_chat_settings` (26), `test_notification_settings`
+  (55), `test_social_settings` (54), `test_camera_settings` (35) and
+  `test_a11y_visuals` (55) are the new suites; `test_settings_panel_options`
+  gained the whole-panel shape and reader legs (the gate found that `auto_loot`
+  in `loot_service.gd` is a loot-table field, not the account setting).
 - `probe_shipwreck_quay` was stale, not the dock: it hardcoded two clock
   instants and called one of them "outside the boarding window" when the
   authored window is a quarter hour. Both instants derive from
