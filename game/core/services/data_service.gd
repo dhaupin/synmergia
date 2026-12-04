@@ -25,6 +25,7 @@ const VendorBalanceData = preload("res://core/schemas/vendor_balance_data.gd")
 const RepairBalanceData = preload("res://core/schemas/repair_balance_data.gd")
 const VaultBalanceData = preload("res://core/schemas/vault_balance_data.gd")
 const KillRewardBalanceData = preload("res://core/schemas/kill_reward_balance_data.gd")
+const StormBalanceData = preload("res://core/schemas/storm_balance_data.gd")
 const CharacterClass = preload("res://core/schemas/character_class.gd")
 const Species = preload("res://core/schemas/species.gd")
 const Faction = preload("res://core/schemas/faction.gd")
@@ -257,6 +258,7 @@ func load_balance() -> void:
 	_install_repair_balance()
 	_install_vault_balance()
 	_install_kill_reward_balance()
+	_install_storm_balance()
 
 ## Scope bands are read STATICALLY by combat (`ScopeBand` is autoload-free on
 ## purpose so script-mode probes resolve it), so the loader pushes the record
@@ -292,6 +294,23 @@ func _install_repair_balance() -> void:
 		GameLog.info("DataService: Installed repair pricing ladder")
 	else:
 		GameLog.warn("DataService: repair balance record missing or malformed; the blacksmith refuses to price")
+
+## The ROYALE storm ladder (#182) is static too: instance_contract.gd is a
+## preload-only RefCounted, and the contract refuses the bout without it.
+func _install_storm_balance() -> void:
+	var record = _balance.get(StormBalanceData.DATA_ID)
+	if record is StormBalanceData and StormBalanceData.install(record):
+		GameLog.info("DataService: Installed royale storm ladder")
+	else:
+		GameLog.warn("DataService: storm ladder record missing or malformed; ROYALE refuses the wall")
+
+## The authored storm ladder (data/balance/storm_balance.tres).
+func get_storm_balance() -> StormBalanceData:
+	var record = _balance.get(StormBalanceData.DATA_ID)
+	if record is StormBalanceData and record.is_valid():
+		return record
+	GameLog.warn("DataService: Storm ladder record not found or invalid")
+	return null
 
 ## The kill reward curve (#180) is static as well: kill_rewards.gd is a
 ## preload-only RefCounted that reads it from anywhere.

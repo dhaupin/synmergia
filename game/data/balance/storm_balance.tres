@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="StormBalanceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/storm_balance_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "storm_balance"
+phases = [{"hold": 60.0, "shrink": 30.0, "radius_ratio": 0.65, "damage": 1.0}, {"hold": 45.0, "shrink": 30.0, "radius_ratio": 0.4, "damage": 2.0}, {"hold": 30.0, "shrink": 30.0, "radius_ratio": 0.22, "damage": 4.0}, {"hold": 30.0, "shrink": 45.0, "radius_ratio": 0.1, "damage": 7.0}, {"hold": 20.0, "shrink": 30.0, "radius_ratio": 0.0, "damage": 10.0}]
