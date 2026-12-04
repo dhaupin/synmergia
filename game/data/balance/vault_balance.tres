@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="VaultBalanceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/vault_balance_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "vault_balance"
+slots_per_step = 10
+gold_per_slot = 1000
+personal_base_size = 100
+guild_base_size = 200
+account_base_size = 50
+personal_max_size = 200
+guild_max_size = 500

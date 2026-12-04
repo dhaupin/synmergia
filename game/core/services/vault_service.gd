@@ -54,10 +54,22 @@ var _guild_vaults: Dictionary = {}
 ## Account vaults: account_id -> vault_data
 var _account_vaults: Dictionary = {}
 
-## Vault limits
-const PERSONAL_VAULT_SIZE: int = 100
-const GUILD_VAULT_SIZE: int = 200
-const ACCOUNT_VAULT_SIZE: int = 50
+## Vault sizes, caps and expansion prices are DATA now (#183):
+## `data/balance/vault_balance.tres` owns the base sizes, the ceilings, the
+## slots per step and the gold per slot. The 1.5x curve and its ceiling are
+## ALGORITHM and stay here.
+const VaultBalanceData = preload("res://core/schemas/vault_balance_data.gd")
+
+func _balance():
+	return VaultBalanceData.current()
+
+func _base_size(vault_type: int) -> int:
+	var b = _balance()
+	return b.base_size(vault_type) if b != null else -1
+
+func _max_size(vault_type: int) -> int:
+	var b = _balance()
+	return b.max_size(vault_type) if b != null else -1
 const PERSONAL_GOLD_LIMIT: int = 999999999
 const GUILD_GOLD_LIMIT: int = 9999999999
 
@@ -81,11 +93,15 @@ func _ready() -> void:
 
 func init_personal_vault(player_id: String) -> void:
 	if not _personal_vaults.has(player_id):
+		var base: int = _base_size(VaultType.PERSONAL)
+		if base < 0:
+			_gamelog().warn("VaultService: no vault balance record; refusing to open a personal vault")
+			return
 		_personal_vaults[player_id] = {
 			"type": VaultType.PERSONAL,
 			"slots": [],
 			"gold": 0,
-			"size": PERSONAL_VAULT_SIZE,
+			"size": base,
 			"expanded": false
 		}
 		_persist_personal(player_id)
@@ -93,11 +109,15 @@ func init_personal_vault(player_id: String) -> void:
 
 func init_guild_vault(guild_id: String, founder_id: String) -> void:
 	if not _guild_vaults.has(guild_id):
+		var base: int = _base_size(VaultType.GUILD)
+		if base < 0:
+			_gamelog().warn("VaultService: no vault balance record; refusing to open a guild vault")
+			return
 		_guild_vaults[guild_id] = {
 			"type": VaultType.GUILD,
 			"slots": [],
 			"gold": 0,
-			"size": GUILD_VAULT_SIZE,
+			"size": base,
 			"permissions": {},  # member_id -> permissions
 			"rank_permissions": {}  # rank -> default permissions
 		}
@@ -108,11 +128,15 @@ func init_guild_vault(guild_id: String, founder_id: String) -> void:
 
 func init_account_vault(account_id: String) -> void:
 	if not _account_vaults.has(account_id):
+		var base: int = _base_size(VaultType.ACCOUNT)
+		if base < 0:
+			_gamelog().warn("VaultService: no vault balance record; refusing to open an account vault")
+			return
 		_account_vaults[account_id] = {
 			"type": VaultType.ACCOUNT,
 			"slots": [],
 			"gold": 0,
-			"size": ACCOUNT_VAULT_SIZE
+			"size": base
 		}
 		_persist_account(account_id)
 	_gamelog().debug("VaultService: Initialized account vault for %s" % account_id)
@@ -347,8 +371,11 @@ func _can_withdraw(player_id: String, vault_type: VaultType) -> bool:
 ## VAULT EXPANSION
 ## ============================================================================
 
-const EXPANSION_SLOTS_PER_STEP: int = 10
-const GOLD_COST_PER_SLOT: int = 1000  # 10 slots = 10,000 gold base
+## The expansion LAW, not content: each step costs 50% more than the last,
+## and no step ever asks for more than ten million gold. The base price and
+## the step size are the record's (`gold_per_slot`, `slots_per_step`).
+const EXPANSION_GROWTH: float = 1.5
+const EXPANSION_GOLD_CEILING: int = 10000000
 
 signal vault_expanded(player_id: String, vault_type: VaultType, new_size: int)
 
@@ -360,6 +387,11 @@ func expand_vault(player_id: String, vault_type: VaultType, slots: int) -> bool:
 	# Calculate cost
 	var cost: Dictionary = get_expansion_cost(vault_type, vault.get("size", 0))
 	var gold_cost: int = cost.get("gold") if cost.has("gold") else 0
+	if gold_cost < 0:
+		# No record (or no authored ceiling for this type): REFUSE by name
+		# rather than expand at a guessed price (#183).
+		_gamelog().warn("VaultService: refusing %s expansion for %s (no vault balance record)" % [VaultType.keys()[vault_type], player_id])
+		return false
 
 	# Check if player can afford it
 	if gold_cost > 0:
@@ -373,10 +405,14 @@ func expand_vault(player_id: String, vault_type: VaultType, slots: int) -> bool:
 			_gamelog().warn("VaultService: Failed to deduct gold from player %s" % player_id)
 			return false
 
-	# Maximum expansion limits
-	var base_size: int = GUILD_VAULT_SIZE if vault_type == VaultType.GUILD else PERSONAL_VAULT_SIZE
-	var max_size: int = 500 if vault_type == VaultType.GUILD else 200
-	var current_size: int = vault.get("size", base_size)
+	# Maximum expansion limits (the record's ceiling for this vault type)
+	var max_size: int = _max_size(vault_type)
+	var current_size: int = int(vault.get("size", _base_size(vault_type)))
+	if max_size < 0:
+		if gold_cost > 0 and _inv_svc():
+			_inv_svc().modify_gold(player_id, gold_cost)
+		_gamelog().warn("VaultService: refusing %s expansion for %s (no authored ceiling)" % [VaultType.keys()[vault_type], player_id])
+		return false
 
 	if current_size + slots > max_size:
 		# Refund if can't expand to requested amount
@@ -394,24 +430,28 @@ func expand_vault(player_id: String, vault_type: VaultType, slots: int) -> bool:
 	return true
 
 func get_expansion_cost(vault_type: VaultType, current_size: int) -> Dictionary:
-	var base_size: int = GUILD_VAULT_SIZE if vault_type == VaultType.GUILD else PERSONAL_VAULT_SIZE
+	var b = _balance()
+	if b == null:
+		# A missing record is a NAMED REFUSAL, never a guessed price.
+		return {"gold": -1, "premium": 0, "slots_offered": 0, "next_size": current_size, "refused": true}
+	var base_size: int = b.base_size(vault_type)
+	var max_size: int = b.max_size(vault_type)
+	var step: int = int(b.slots_per_step)
+	if base_size < 0 or max_size < 0 or step <= 0:
+		return {"gold": -1, "premium": 0, "slots_offered": 0, "next_size": current_size, "refused": true}
 
-	# Each expansion step adds EXPANSION_SLOTS_PER_STEP slots
-	# Cost increases exponentially: base_cost * (1.5 ^ expansion_count)
-	var expansion_count: int = maxi(0, (current_size - base_size) / EXPANSION_SLOTS_PER_STEP)
-	var base_gold_cost: int = GOLD_COST_PER_SLOT * EXPANSION_SLOTS_PER_STEP
-
-	# Exponential scaling: each expansion costs 50% more than the previous
-	var gold_cost: float = base_gold_cost * pow(1.5, expansion_count)
-
-	# Cap at a reasonable maximum (10 million gold)
-	gold_cost = mini(gold_cost, 10000000)
+	# Each expansion step adds `step` slots and costs
+	# base * (1.5 ^ steps taken so far); the ceiling is absolute.
+	var expansion_count: int = maxi(0, (current_size - base_size) / step)
+	var base_gold_cost: int = int(b.gold_per_slot) * step
+	var gold_cost: float = base_gold_cost * pow(EXPANSION_GROWTH, expansion_count)
+	gold_cost = mini(gold_cost, float(EXPANSION_GOLD_CEILING))
 
 	return {
 		"gold": int(gold_cost),
 		"premium": 0,
-		"slots_offered": EXPANSION_SLOTS_PER_STEP,
-		"next_size": mini(current_size + EXPANSION_SLOTS_PER_STEP, 500 if vault_type == VaultType.GUILD else 200)
+		"slots_offered": step,
+		"next_size": mini(current_size + step, max_size)
 	}
 
 ## ============================================================================
@@ -529,15 +569,24 @@ func _find_stackable_slot(vault: Dictionary, item_id: String, max_stack: int) ->
 				return i
 	return -1
 
+## A sibling autoload, resolved off the tree: the bare identifiers below
+## fail to COMPILE in --script tests (the trap vendor_service documents),
+## found by test_vault_balance.
+func _sibling(autoload_name: String) -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath(autoload_name)) if tree and tree.root else null
+
 func _get_player_guild_id(player_id: String) -> String:
-	if GuildService and GuildService.has_method("get_player_guild"):
-		var guild: Dictionary = GuildService.get_player_guild(player_id)
+	var gs = _sibling("GuildService")
+	if gs != null and gs.has_method("get_player_guild"):
+		var guild: Dictionary = gs.get_player_guild(player_id)
 		return str(guild.get("id", ""))
 	return ""
 
 func _get_player_account_id(player_id: String) -> String:
-	if AccountService and AccountService.has_method("get_account_by_character"):
-		var account: Dictionary = AccountService.get_account_by_character(player_id)
+	var acct = _sibling("AccountService")
+	if acct != null and acct.has_method("get_account_by_character"):
+		var account: Dictionary = acct.get_account_by_character(player_id)
 		return str(account.get("id", ""))
 	return ""
 
