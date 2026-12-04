@@ -26,6 +26,7 @@ const RepairBalanceData = preload("res://core/schemas/repair_balance_data.gd")
 const VaultBalanceData = preload("res://core/schemas/vault_balance_data.gd")
 const KillRewardBalanceData = preload("res://core/schemas/kill_reward_balance_data.gd")
 const StormBalanceData = preload("res://core/schemas/storm_balance_data.gd")
+const ContainerConfigData = preload("res://core/schemas/container_config_data.gd")
 const CharacterClass = preload("res://core/schemas/character_class.gd")
 const Species = preload("res://core/schemas/species.gd")
 const Faction = preload("res://core/schemas/faction.gd")
@@ -114,6 +115,7 @@ func load_all_data() -> void:
 	load_enemies()
 	load_models()
 	load_balance()
+	load_containers()
 	load_classes()
 	load_species()
 	load_factions()
@@ -259,6 +261,32 @@ func load_balance() -> void:
 	_install_vault_balance()
 	_install_kill_reward_balance()
 	_install_storm_balance()
+
+## The container catalog (#181) is a data/containers record, not balance, and
+## it is read STATICALLY by SlotService, ContainerSchema and the mounted
+## InventoryComponent. One install point; a missing or malformed record fails
+## CLOSED (no second catalog in code): SlotService refuses to open a type
+## whose config is empty, the schema reports -1 slots, and the component
+## reports a refusal instead of a guessed 20/24/98.
+func load_containers() -> void:
+	var path := _data_path + "containers/container_configs.tres"
+	if not ResourceLoader.exists(path):
+		GameLog.warn("DataService: no container catalog at %s; containers refuse" % path)
+		return
+	var record = load_resource(path)
+	if record is ContainerConfigData and ContainerConfigData.install(record):
+		GameLog.info("DataService: Installed container catalog (%d types, %d tiers)" % [
+			record.containers.size(), record.expansion_costs.size()])
+	else:
+		GameLog.warn("DataService: container catalog malformed; containers refuse")
+
+## The authored container catalog (data/containers/container_configs.tres).
+func get_container_config() -> ContainerConfigData:
+	var record = ContainerConfigData.current()
+	if record != null and record.is_valid():
+		return record
+	GameLog.warn("DataService: Container catalog not found or invalid")
+	return null
 
 ## Scope bands are read STATICALLY by combat (`ScopeBand` is autoload-free on
 ## purpose so script-mode probes resolve it), so the loader pushes the record

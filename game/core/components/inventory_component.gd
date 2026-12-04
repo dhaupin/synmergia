@@ -46,8 +46,36 @@ signal currency_changed(currency_id: String, amount: int)
 # Weight / Encumbrance
 signal weight_changed(current: float, max_weight: float, encumbered: bool)
 
-@export var max_inventory_slots: int = GameConfig.Inventory.DEFAULT_SLOTS
-@export var max_equipment_slots: int = GameConfig.Inventory.MAX_EQUIPMENT_SLOTS
+## RECORD-BACKED CAPACITY (#181). 0 means "the authored container catalog
+## decides": data/containers/container_configs.tres declares INVENTORY 24 and
+## EQUIPMENT 16, and this component reports exactly those. Before this the
+## component defaulted to GameConfig.Inventory's 20/12/98 -- a fourth copy of
+## the catalog whose BANK_SLOTS had no reader -- so the mounted component and
+## the record disagreed about the same body.
+## A positive value is a deliberate per-instance override (tests, creator
+## previews, an enemy's loot bag), which still wins.
+@export var max_inventory_slots: int = 0
+@export var max_equipment_slots: int = 0
+
+const ContainerConfigData = preload("res://core/schemas/container_config_data.gd")
+
+## Slots the catalog declares for a container type (0 when the record is
+## absent: a refusal, never a guessed 20/24/98).
+func declared_slots(container_type: int) -> int:
+	var declared: int = ContainerConfigData.get_base_slots(container_type)
+	return maxi(0, declared)
+
+## Inventory slots: an explicit override wins, else the record.
+func inventory_capacity() -> int:
+	if max_inventory_slots > 0:
+		return max_inventory_slots
+	return declared_slots(ContainerConfigData.ContainerType.INVENTORY)
+
+## Equipment slots: an explicit override wins, else the record.
+func equipment_capacity() -> int:
+	if max_equipment_slots > 0:
+		return max_equipment_slots
+	return declared_slots(ContainerConfigData.ContainerType.EQUIPMENT_SLOTS)
 ## Optional local override (tests, creator previews). Production reads the
 ## data/balance/equipment_capacity.tres record through DataService.
 @export var equipment_capacity_override: Resource = null
@@ -89,8 +117,8 @@ var _max_weight: float = GameConfig.Inventory.DEFAULT_MAX_WEIGHT	# Base carry ca
 var _encumbrance_penalty: float = GameConfig.Inventory.ENCUMBRANCE_PENALTY	# Speed reduction when over weight
 
 func _ready() -> void:
-	# Initialize inventory slots
-	for i in max_inventory_slots:
+	# Initialize inventory slots from the catalog (or the explicit override).
+	for i in inventory_capacity():
 		_inventory.append(null)
 	_ensure_equip_gate()
 
@@ -359,7 +387,7 @@ func add_item(item: Item, quantity: int = 1) -> bool:
 			var slot_item: Item = _inventory[i]
 			if slot_item and slot_item.id == item.id:
 				stack_space += maxi(0, slot_item.stack_size - slot_item.current_stack)
-	var empty_count: int = maxi(0, max_inventory_slots - _inventory.size())
+	var empty_count: int = maxi(0, inventory_capacity() - _inventory.size())
 	for i in range(_inventory.size()):
 		if _inventory[i] == null:
 			empty_count += 1
@@ -428,7 +456,7 @@ func _find_empty_slot() -> int:
 	# from_dict() with a short save array have fewer slots than
 	# max_inventory_slots -- grow instead of silently failing every
 	# subsequent add until the node enters the tree.
-	if _inventory.size() < max_inventory_slots:
+	if _inventory.size() < inventory_capacity():
 		_inventory.append(null)
 		return _inventory.size() - 1
 	return -1
@@ -1223,7 +1251,7 @@ func expand_inventory() -> bool:
 
 ## Get total inventory slots (base + bags)
 func get_total_slots() -> int:
-	return max_inventory_slots + (_unlocked_bags * BAG_SIZE)
+	return inventory_capacity() + (_unlocked_bags * BAG_SIZE)
 
 ## Get items from a specific bag
 func get_bag_items(bag_index: int) -> Array:
@@ -1265,18 +1293,31 @@ func get_unlocked_bag_count() -> int:
 # ============ BANK / STORAGE ============
 
 var _bank: Array = []
-var _bank_size: int = 98
+## Resolved from the catalog's BANK row on first use (0 = not resolved yet,
+## or a refusal when the record is missing); it used to be a bare 98 sitting
+## next to GameConfig.Inventory.BANK_SLOTS, which nothing read (#181).
+var _bank_size: int = 0
 var _bank_expansion_count: int = 0
 const MAX_BANK_EXPANSIONS: int = GameConfig.Inventory.MAX_BANK_EXPANSIONS
-const BANK_EXPANSION_SIZE: int = 98
+## Expansion STEP is behaviour, not a row: the bank grows by this much per
+## purchase. The base size is the record's, this step is GameConfig's -- and
+## the constant finally has a reader.
+const BANK_EXPANSION_SIZE: int = GameConfig.Inventory.BANK_EXPANSION_SIZE
 
 signal bank_item_added(item: Item, slot: int)
 signal bank_item_removed(item: Item, slot: int)
 signal bank_expanded(new_size: int)
 
-## Initialize bank
+## Initialize bank from the catalog's BANK row. A missing record refuses: the
+## bank stays empty and every deposit path fails closed.
 func init_bank() -> void:
-	if _bank.is_empty():
+	if _bank_size <= 0:
+		_bank_size = declared_slots(ContainerConfigData.ContainerType.BANK)
+		if _bank_size <= 0:
+			var gl = _resolve_service("GameLog")
+			if gl != null:
+				gl.warn("InventoryComponent: no bank row in the container catalog; bank refuses")
+	if _bank.is_empty() and _bank_size > 0:
 		for i in _bank_size:
 			_bank.append(null)
 

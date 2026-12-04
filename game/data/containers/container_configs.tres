@@ -1,13 +1,9 @@
-[gd_resource type="Resource" script_class="ContainerConfigs" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ContainerConfigData" load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://core/schemas/container_config_data.gd" id="1"]
 
 [resource]
 script = ExtResource("1")
-# Container Configuration Data
-# All container types defined here - edit this file to add/modify containers!
-# Expansion tier costs are fixed in container_config_data.gd (DEFAULT_EXPANSION_COSTS).
-# Container configurations
 containers = {
     0: {
         "name": "Inventory",
@@ -151,3 +147,26 @@ containers = {
         "two_sided": true
     },
 }
+expansion_costs = [
+    {"slots": 12, "currency": "gold", "base_cost": 1000},
+    {"slots": 12, "currency": "gold", "base_cost": 2500},
+    {"slots": 12, "currency": "gold", "base_cost": 5000},
+    {"slots": 12, "currency": "gold", "base_cost": 10000},
+    {"slots": 12, "currency": "gold", "base_cost": 25000},
+    {"slots": 12, "currency": "gold", "base_cost": 50000},
+    {"slots": 12, "currency": "gold", "base_cost": 100000},
+    {"slots": 12, "currency": "gold", "base_cost": 250000},
+    {"slots": 12, "currency": "gold", "base_cost": 500000},
+    {"slots": 12, "currency": "gold", "base_cost": 1000000},
+]
+
+# --------------------------------------------------------------------------
+# THE one owner of container rows and of the expansion tier ladder (#181).
+# Edit here to add or retune a container: the schema carries no default
+# catalog and no ladder any more.
+#
+# NOTE ON COMMENTS: a "#" line placed immediately BEFORE a multi-line value
+# swallows that value in Godot 4.7's .tres parser -- the property loads EMPTY
+# with no error. That is how this record's rows never reached the game (the
+# code fallback was the live catalog) and why every note lives at the END of
+# this file instead.

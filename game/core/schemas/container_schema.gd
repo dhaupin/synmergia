@@ -1,13 +1,23 @@
-## ContainerSchema - Slot container configuration
-## Defines base slots, expansion tiers, and constraints for all container types
+## ContainerSchema - container BEHAVIOUR: slots-at-tier, expansion steps, grid.
+##
+## This file used to carry two more copies of the catalog (`BASE_CONFIG`) and
+## of the tier ladder (`EXPANSION_COSTS`) beside data/containers/container_configs.tres
+## and ContainerConfigData's own defaults (#181). Both copies are gone: the
+## RECORD owns the rows and the ladder, this schema owns the behaviour
+## (summing tiers, clamping at max_slots, grid derivation).
+##
+## A missing record is a NAMED REFUSAL, never a guessed default: the config
+## getters return {} and `get_total_slots()` returns -1.
 ##
 ## Usage:
 ##   var schema := ContainerSchema.new()
-##   schema.init_inventory(player_data)
+##   schema.init(ContainerType.INVENTORY, 2)
 ##   var slots = schema.get_total_slots()
 
 extends Resource
 class_name ContainerSchema
+
+const ContainerConfigData = preload("res://core/schemas/container_config_data.gd")
 
 ## Container types
 enum ContainerType {
@@ -19,103 +29,17 @@ enum ContainerType {
 	EQUIPMENT_SLOTS
 }
 
-## Expansion tier: [slots_added, currency_type, base_cost]
-## Cost increases per tier
-const EXPANSION_COSTS: Array = [
-	{"slots": 12, "currency": "gold", "base_cost": 1000},
-	{"slots": 12, "currency": "gold", "base_cost": 2500},
-	{"slots": 12, "currency": "gold", "base_cost": 5000},
-	{"slots": 12, "currency": "gold", "base_cost": 10000},
-	{"slots": 12, "currency": "gold", "base_cost": 25000},
-	{"slots": 12, "currency": "gold", "base_cost": 50000},
-	{"slots": 12, "currency": "gold", "base_cost": 100000},
-	{"slots": 12, "currency": "gold", "base_cost": 250000},
-	{"slots": 12, "currency": "gold", "base_cost": 500000},
-	{"slots": 12, "currency": "gold", "base_cost": 1000000},
-]
 
-## Container base configurations
-const BASE_CONFIG: Dictionary = {
-	ContainerType.INVENTORY: {
-		"name": "Inventory",
-		"base_slots": 24,
-		"max_slots": 120,
-		"max_tier": 8,
-		"allow_stack": true,
-		"max_stack": 9999,
-		"grid_cols": 6,
-		"grid_rows": 4,
-		"sort_order": 0,
-		"icon": "res://ui/icons/inventory.png"
-	},
-	ContainerType.BANK: {
-		"name": "Bank",
-		"base_slots": 100,
-		"max_slots": 400,
-		"max_tier": 25,
-		"allow_stack": true,
-		"max_stack": 9999,
-		"grid_cols": 10,
-		"grid_rows": 10,
-		"sort_order": 1,
-		"icon": "res://ui/icons/bank.png"
-	},
-	ContainerType.GUILD_VAULT: {
-		"name": "Guild Vault",
-		"base_slots": 200,
-		"max_slots": 800,
-		"max_tier": 50,
-		"allow_stack": true,
-		"max_stack": 9999,
-		"grid_cols": 10,
-		"grid_rows": 20,
-		"sort_order": 2,
-		"icon": "res://ui/icons/guild_vault.png"
-	},
-	ContainerType.HOUSE_STORAGE: {
-		"name": "House Storage",
-		"base_slots": 50,
-		"max_slots": 200,
-		"max_tier": 12,
-		"allow_stack": true,
-		"max_stack": 9999,
-		"grid_cols": 10,
-		"grid_rows": 5,
-		"sort_order": 3,
-		"icon": "res://ui/icons/house_storage.png"
-	},
-	ContainerType.MOUNT_INVENTORY: {
-		"name": "Saddlebags",
-		"base_slots": 12,
-		"max_slots": 36,
-		"max_tier": 2,
-		"allow_stack": true,
-		"max_stack": 100,
-		"grid_cols": 6,
-		"grid_rows": 2,
-		"sort_order": 4,
-		"icon": "res://ui/icons/mount_inventory.png"
-	},
-	ContainerType.EQUIPMENT_SLOTS: {
-		"name": "Equipment",
-		"base_slots": 16,
-		"max_slots": 16,
-		"max_tier": 0,
-		"allow_stack": false,
-		"max_stack": 1,
-		"grid_cols": 4,
-		"grid_rows": 4,
-		"sort_order": 5,
-		"icon": "res://ui/icons/equipment.png"
-	}
-}
 
 ## ============================================================================
 ## INSTANCE DATA
 ## ============================================================================
 
-## Current container type
-var container_type: ContainerType = ContainerType.INVENTORY
+## Current container type. Plain int: the authored catalog carries its own
+## mirror of the enum (ContainerConfigData.ContainerType), and Godot will not
+## accept one named enum where the other is annotated. The VALUES are the
+## contract; the row lookup is by int, so both spellings resolve.
+var container_type: int = ContainerType.INVENTORY
 
 ## Expansion tier purchased
 var expansion_tier: int = 0
@@ -128,7 +52,7 @@ var instance_id: String = ""
 ## ============================================================================
 
 ## Initialize from container type
-func init(container_type: ContainerType, expansion_tier: int = 0, instance_id: String = "") -> void:
+func init(container_type: int, expansion_tier: int = 0, instance_id: String = "") -> void:
 	self.container_type = container_type
 	self.expansion_tier = expansion_tier
 	self.instance_id = instance_id
@@ -149,29 +73,35 @@ static func from_guild_data(data: Dictionary, guild_id: String) -> ContainerSche
 ## CONFIGURATION ACCESS
 ## ============================================================================
 
-## Get base configuration for container type
-static func get_base_config(container_type: ContainerType) -> Dictionary:
-	return BASE_CONFIG.get(container_type, {})
+## The authored row for a container type, or {} when the record is silent.
+static func get_base_config(container_type: int) -> Dictionary:
+	return ContainerConfigData.get_container(int(container_type))
 
 ## Get current configuration
 func get_config() -> Dictionary:
-	return BASE_CONFIG.get(container_type, {})
+	return get_base_config(container_type)
 
-## Get base slots
+## Get base slots (-1 refusal when the record declares nothing)
 func get_base_slots() -> int:
-	return get_config().get("base_slots", 0)
+	var config := get_config()
+	return int(config.get("base_slots", -1)) if not config.is_empty() else -1
 
-## Get maximum slots
+## Get maximum slots (-1 refusal)
 func get_max_slots() -> int:
-	return get_config().get("max_slots", 0)
+	var config := get_config()
+	return int(config.get("max_slots", -1)) if not config.is_empty() else -1
 
-## Get total slots (base + expansion)
+## Get total slots (base + every tier up to the purchased one, clamped at the
+## row's own ceiling). -1 when there is no record.
 func get_total_slots() -> int:
-	var base = get_base_slots()
-	for i in range(expansion_tier):
-		if i < EXPANSION_COSTS.size():
-			base += EXPANSION_COSTS[i]["slots"]
-	return mini(base, get_max_slots())
+	var base := get_base_slots()
+	var top := get_max_slots()
+	if base < 0 or top < 0:
+		return -1
+	var ladder: Array = ContainerConfigData.get_ladder()
+	for i in range(mini(maxi(0, expansion_tier), ladder.size())):
+		base += int(ladder[i].get("slots", 0))
+	return mini(base, top)
 
 ## Get remaining expandable slots
 func get_remaining_expansion() -> int:
@@ -183,6 +113,8 @@ func get_grid_cols() -> int:
 
 func get_grid_rows() -> int:
 	var total = get_total_slots()
+	if total < 0:
+		return 0
 	var cols = get_grid_cols()
 	return ceili(float(total) / float(cols))
 
@@ -190,23 +122,26 @@ func get_grid_rows() -> int:
 ## EXPANSION
 ## ============================================================================
 
-## Get expansion tier info
+## Get expansion tier info ({} = no record or no such tier)
 func get_expansion_info(tier: int) -> Dictionary:
-	if tier >= EXPANSION_COSTS.size():
+	var ladder: Array = ContainerConfigData.get_ladder()
+	if tier < 0 or tier >= ladder.size():
 		return {}
-	return EXPANSION_COSTS[tier]
+	return ladder[tier]
 
 ## Get next expansion cost
 func get_next_expansion_cost() -> Dictionary:
 	return get_expansion_info(expansion_tier)
 
-## Get expansion tier count
+## Get expansion tier count (-1 refusal)
 func get_max_expansion_tier() -> int:
-	return get_config().get("max_tier", 0)
+	var config := get_config()
+	return int(config.get("max_tier", -1)) if not config.is_empty() else -1
 
-## Check if can expand
+## Check if can expand (a missing record never grants an expansion)
 func can_expand() -> bool:
-	return expansion_tier < get_max_expansion_tier()
+	var top := get_max_expansion_tier()
+	return top > 0 and expansion_tier < top
 
 ## Check if stacking allowed
 func allows_stacking() -> bool:
