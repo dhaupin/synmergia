@@ -46,8 +46,13 @@ class ModeratorProgression:
 		last_activity = Time.get_unix_time_from_system()
 		add_xp(XP_PER_VOTE)
 		if correct:
-			votes_correct += 1
-			add_xp(XP_PER_CORRECT)
+			record_correct()
+
+	## Accuracy only: participation was already counted at cast time.
+	func record_correct() -> void:
+		votes_correct += 1
+		last_activity = Time.get_unix_time_from_system()
+		add_xp(XP_PER_CORRECT)
 
 	func add_xp(amount: int) -> void:
 		experience += amount
@@ -176,6 +181,11 @@ class Vote:
 		return float(winner.votes) / float(total) > 0.5
 
 var _votes: Dictionary = {}
+## Vote ids whose outcome has already been applied. vote_closed and
+## vote_expired both land in _on_vote_ended, and close_vote() does not
+## refuse a second close, so without this a double close paid the jury
+## twice and re-applied the verdict to the report.
+var _applied_vote_ids: Dictionary = {}
 var _player_vote_history: Dictionary = {}
 var min_votes_for_result: int = 5
 var default_vote_duration_hours: int = 24
@@ -188,6 +198,24 @@ const LEADERBOARD_CACHE_DURATION: float = 30.0
 
 func _ready() -> void:
 	GameLog.info("CommunityGovernance: Initialized")
+	# The report -> validation-vote producer. PlayerReporter is an EARLIER
+	# autoload (project.godot lists it above this one), so the signal exists by
+	# the time this runs; has_signal keeps script-mode/partial contexts honest.
+	var pr := _player_reporter()
+	if pr != null and pr.has_signal("report_submitted"):
+		if not pr.report_submitted.is_connected(_on_report_submitted):
+			pr.report_submitted.connect(_on_report_submitted)
+	if not vote_closed.is_connected(_on_vote_ended):
+		vote_closed.connect(_on_vote_ended)
+	if not vote_expired.is_connected(_on_vote_ended):
+		vote_expired.connect(_on_vote_ended)
+
+
+## Runtime autoload lookup (script-mode-safe; the bare identifier fails when
+## autoloads are absent).
+func _player_reporter() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("PlayerReporter")) if tree and tree.root else null
 
 func create_vote(type: VoteType, subject_id: String, question: String,
 		description: String, options: Array, creator: String, duration_hours: int = 24) -> Dictionary:
@@ -218,16 +246,19 @@ func cast_vote(vote_id: String, voter_id: String, option_id) -> Dictionary:
 	if voter_id.strip_edges() == "":
 		return {"success": false, "message": "Invalid voter"}
 
-	if not _check_vote_cooldown(voter_id):
-		return {"success": false, "message": "Please wait before voting again"}
-
 	if not _votes.has(vote_id):
 		return {"success": false, "message": "Vote not found"}
 
 	var vote: Vote = _votes[vote_id]
 
+	# Duplicate BEFORE the throttle: a voter who already voted can never vote on
+	# this item again, so "please wait" (the throttle's answer) was a lie that
+	# invited them to try again in a minute.
 	if vote.has_voted(voter_id):
 		return {"success": false, "message": "You have already voted"}
+
+	if not _check_vote_cooldown(voter_id):
+		return {"success": false, "message": "Please wait before voting again"}
 
 	if vote.status != VoteStatus.OPEN:
 		return {"success": false, "message": "Voting is closed"}
@@ -236,6 +267,10 @@ func cast_vote(vote_id: String, voter_id: String, option_id) -> Dictionary:
 		return {"success": false, "message": "Failed to cast vote"}
 
 	_report_vote_cooldowns[voter_id] = Time.get_unix_time_from_system()
+	# Participation is what levels a voter toward `trusted_jury`. Nothing used
+	# to record it, so the privilege was unreachable by construction (level 9
+	# needs XP that had no producer) and the jury gate could never open.
+	record_participation(voter_id, false)
 	vote_cast.emit(vote_id, voter_id, option_id)
 
 	return {"success": true, "message": "Vote cast"}
@@ -278,10 +313,17 @@ func get_votes_by_type(type: VoteType, status_filter: VoteStatus = VoteStatus.OP
 
 	return results
 
-func get_open_votes() -> Array:
-	return get_votes_by_type(VoteType.REPORT_VALIDATION, VoteStatus.OPEN) + \
-		get_votes_by_type(VoteType.FEATURE_VOTE, VoteStatus.OPEN) + \
+## What this voter may see. Report validation is the trusted jury's work (the
+## `trusted_jury` privilege is earned at level 9): surfacing it to everyone
+## published an accusation to the whole server. Polls and feature votes are
+## public. The voter id is optional so a caller that only wants the public list
+## (an admin queue, a test) does not have to invent one.
+func get_open_votes(voter_id: String = "") -> Array:
+	var open := get_votes_by_type(VoteType.FEATURE_VOTE, VoteStatus.OPEN) + \
 		get_votes_by_type(VoteType.COMMUNITY_POLL, VoteStatus.OPEN)
+	if voter_id != "" and has_privilege(voter_id, "trusted_jury"):
+		open = get_votes_by_type(VoteType.REPORT_VALIDATION, VoteStatus.OPEN) + open
+	return open
 
 func close_vote(admin_id: String, vote_id: String) -> Dictionary:
 	if PermissionManager:
@@ -299,22 +341,98 @@ func close_vote(admin_id: String, vote_id: String) -> Dictionary:
 
 	return {"success": true, "results": vote.get_results(), "passed": vote.is_passed()}
 
-func create_report_validation_vote(reporter_id: String, report_id: String) -> Dictionary:
+## `subject_hint` is the report's SUBJECT only (its type and the reported id),
+## never its free-text body: the vote list is readable by every juror, and a
+## report body can carry personal data or a grudge.
+func create_report_validation_vote(reporter_id: String, report_id: String,
+		subject_hint: String = "") -> Dictionary:
 	var options: Array = [
 		{"id": 1, "text": "Valid - deserves action"},
 		{"id": 2, "text": "Invalid - dismiss"},
 		{"id": 3, "text": "Insufficient info"}
 	]
 
+	var description := "Community vote on report validity."
+	if subject_hint != "":
+		description = "%s. The evidence stays with the moderators; vote on whether the report warrants action." % subject_hint
+
 	return create_vote(
 		VoteType.REPORT_VALIDATION,
 		report_id,
 		"Should this report result in action?",
-		"Community vote on report validity.",
+		description,
 		options,
 		reporter_id,
 		12
 	)
+
+## The producer: a player-conduct report opens a validation vote. Only ABUSE and
+## EXPLOIT are validity questions a person can judge -- a bug, a feedback note or
+## a suggestion is not -- and an URGENT report is already escalated to SYSTEM, so
+## a vote must never gate it. EXPLOIT is Priority.URGENT by construction
+## (PlayerReporter._calculate_priority), so today only ABUSE reaches the vote;
+## the type stays in the allowlist so a future severity change opens that path
+## automatically instead of silently leaving a hole. The vote carries the
+## report's subject, never its body (see create_report_validation_vote).
+func _on_report_submitted(report) -> void:
+	var pr := _player_reporter()
+	if pr == null or report == null:
+		return
+	if not (report.type == pr.ReportType.ABUSE or report.type == pr.ReportType.EXPLOIT):
+		return
+	if report.priority == pr.Priority.URGENT:
+		return
+	var result := create_report_validation_vote(report.reporter_id, report.id, str(report.subject))
+	if result.get("success", false):
+		GameLog.info("CommunityGovernance: validation vote %s opened for report %s" \
+			% [result.get("vote_id", "?"), report.id])
+	else:
+		GameLog.info("CommunityGovernance: no validation vote for report %s (%s)" \
+			% [report.id, result.get("message", "")])
+
+
+## The consumer: the vote's end is the moment its answer becomes an outcome.
+## A CLOSED vote applies (an admin closing it accepts the tally); an EXPIRED one
+## applies only when it PASSED -- no quorum means no verdict, so the report goes
+## back to the moderator queue as `insufficient` instead of being dismissed by
+## apathy. Correct voters earn the accuracy XP here (participation was paid at
+## cast time).
+func _on_vote_ended(vote) -> void:
+	if vote == null:
+		return
+	if _applied_vote_ids.has(vote.id):
+		return
+	_applied_vote_ids[vote.id] = true
+
+	if vote.type != VoteType.REPORT_VALIDATION:
+		return
+
+	var results: Array = vote.get_results()
+	if results.is_empty():
+		return
+	var winner: Dictionary = results[0]
+	var winner_id: int = int(winner.get("id", 3))
+	var passed: bool = vote.is_passed()
+
+	for voter_id in vote.vote_counts.keys():
+		if passed and int(vote.vote_counts[voter_id]) == winner_id:
+			record_correct(str(voter_id))
+
+	var pr := _player_reporter()
+	if pr == null or not pr.has_method("apply_community_verdict"):
+		return
+
+	var verdict := "insufficient"
+	if passed:
+		match winner_id:
+			1: verdict = "valid"
+			2: verdict = "invalid"
+			_: verdict = "insufficient"
+	var note := "Community verdict: %s (%d/%d votes, %s)" % [
+		verdict, vote.get_total_votes(), vote.min_participation,
+		"quorum met" if passed else "no quorum"]
+	pr.apply_community_verdict(vote.subject_id, verdict, note)
+
 
 func create_feature_vote(creator_id: String, feature_id: String,
 		feature_name: String, description: String) -> Dictionary:
@@ -342,7 +460,9 @@ func get_moderation_queue() -> Array:
 	var report_votes := get_votes_by_type(VoteType.REPORT_VALIDATION, VoteStatus.OPEN)
 
 	for vote_data in report_votes:
-		var vote: Vote = _votes[vote_data.id]
+		var vote: Vote = _votes.get(str(vote_data.get("id", "")), null)
+		if vote == null:
+			continue
 		queue.append({
 			"vote_id": vote.id,
 			"subject_id": vote.subject_id,
@@ -429,6 +549,40 @@ func record_participation(player_id: String, vote_outcome: bool) -> void:
 	prog.record_vote(vote_outcome)
 	if prog.level > old_level:
 		level_up.emit(player_id, prog.level)
+
+## Accuracy XP for a voter whose option matched the winning one. Separate from
+## record_participation() on purpose: participation is counted once at cast
+## time, so reusing record_vote() here would inflate votes_participated and
+## skew the accuracy the leaderboard shows.
+func record_correct(player_id: String) -> void:
+	if not _moderator_progression.has(player_id):
+		var prog = ModeratorProgression.new(player_id)
+		prog.governance_ref = self
+		_moderator_progression[player_id] = prog
+	_moderator_progression[player_id].record_correct()
+
+
+## The "My Votes" tab: every vote this player cast or created, newest last,
+## as display rows. It used to be a static placeholder string.
+func get_vote_history(player_id: String) -> Array:
+	var rows: Array = []
+	if player_id == "":
+		return rows
+	for vote_id in _votes.keys():
+		var vote: Vote = _votes[vote_id]
+		if not vote.vote_counts.has(player_id) and vote.created_by != player_id:
+			continue
+		var results: Array = vote.get_results()
+		rows.append({
+			"id": vote.id,
+			"question": vote.question,
+			"status": vote.status,
+			"my_option": int(vote.vote_counts.get(player_id, -1)),
+			"total_votes": vote.get_total_votes(),
+			"winner": int(results[0].get("id", -1)) if not results.is_empty() else -1
+		})
+	return rows
+
 
 func has_privilege(player_id: String, privilege: String) -> bool:
 	if not _moderator_progression.has(player_id):

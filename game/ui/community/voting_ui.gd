@@ -14,6 +14,9 @@ var _vote_list: ItemList
 var _vote_detail: VBoxContainer
 var _current_vote_id: String = ""
 var _current_voter: String = ""
+var _open_votes: Array = []
+var _my_votes_box: VBoxContainer
+var _stats_box: VBoxContainer
 
 signal closed()  # Alias of panel_closed for back-compat.
 signal vote_cast(vote_id: String, option_id)
@@ -53,23 +56,18 @@ func _on_vote_expired(_vote) -> void:
 		_refresh_vote_list()
 
 func _setup_panel() -> void:
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
-		UIStyles.COLORS.border,
-		2,
-		"lg",
-		"lg"))
-	panel.name = "Panel"
-	add_child(panel)
+	# The base builds Panel/Main and runs the standard header (title + close X)
+	# before _setup_content(); this hook only authors the size and the name.
+	set_title("Community Voting")
+	set_panel_size(Vector2(760, 560))
 
-	var main := VBoxContainer.new()
-	main.name = "Main"
-	panel.add_child(main)
+func _setup_content() -> void:
+	var main := add_content_to_panel(get_panel())
+	if main == null:
+		return
 
 	_tab_container = TabContainer.new()
+	_tab_container.name = "Tabs"
 	_tab_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main.add_child(_tab_container)
 
@@ -88,20 +86,10 @@ func _setup_panel() -> void:
 	_tab_container.add_child(stats_tab)
 	_setup_stats_tab(stats_tab)
 
-func _setup_header() -> void:
-	var panel := get_panel()
-	if not panel:
-		return
-	var main := panel.get_node_or_null("Main") as VBoxContainer
-	if not main:
-		return
-
-	var header := create_header_row("Community Voting")
-	main.add_child(header)
-	main.move_child(header, 0)
-
 func _on_open() -> void:
 	_refresh_vote_list()
+	_refresh_my_votes()
+	_refresh_stats()
 
 func _setup_active_tab(tab: Control) -> void:
 	var hbox := HBoxContainer.new()
@@ -127,47 +115,77 @@ func _setup_active_tab(tab: Control) -> void:
 	detail_panel.add_child(_vote_detail)
 
 func _setup_my_votes_tab(tab: Control) -> void:
-	var label := Label.new()
-	label.text = "Your voting history will appear here.\n\nVote on active items in the 'Active' tab."
-	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	tab.add_child(label)
+	# Was a static "your history will appear here" label. The service has
+	# tracked every cast since the first vote; the tab just never asked.
+	var scroll := preload("res://ui/components/drag_scroll.gd").new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tab.add_child(scroll)
+	_my_votes_box = VBoxContainer.new()
+	_my_votes_box.name = "MyVotes"
+	_my_votes_box.add_theme_constant_override("separation", UIStyles.space("sm"))
+	scroll.add_child(_my_votes_box)
 
 func _setup_stats_tab(tab: Control) -> void:
+	# Was a heading with nothing under it. The progression record (level, XP,
+	# participation, accuracy, badges) existed the whole time.
 	var vbox := VBoxContainer.new()
+	vbox.name = "StatsBox"
+	vbox.add_theme_constant_override("separation", UIStyles.space("sm"))
 	tab.add_child(vbox)
 
-	var stats_label := Label.new()
-	stats_label.text = "Your Community Stats"
-	stats_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
-	stats_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-	vbox.add_child(stats_label)
+	var heading := Label.new()
+	heading.text = "Your Community Stats"
+	heading.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
+	heading.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	vbox.add_child(heading)
+
+	_stats_box = VBoxContainer.new()
+	_stats_box.name = "StatsRows"
+	vbox.add_child(_stats_box)
 
 func _refresh_vote_list() -> void:
 	if not _vote_list:
 		return
 	_vote_list.clear()
-
+	_open_votes = []
 	if not cg():
 		return
 
-	var votes: Array = cg().get_open_votes()
+	# The jury scope lives in the service: report-validation votes are only
+	# listed for a voter with the `trusted_jury` privilege.
+	_open_votes = cg().get_open_votes(_current_voter)
 
-	for vote_data in votes:
+	if _open_votes.is_empty():
+		# The empty state belongs in the DETAIL pane, not as a fake list row:
+		# a row that is not a vote breaks the 1:1 index contract _on_vote_selected
+		# relies on, and it reads as a selectable item that does nothing.
+		_show_empty_detail()
+		return
+
+	for vote_data in _open_votes:
 		var vote: Dictionary = vote_data
 		var question: String = vote.get("question", "Unknown")
 		var total_votes: int = vote.get("total_votes", 0)
-		var display := "%s\n  %d votes" % [question, total_votes]
-		_vote_list.add_item(display)
+		_vote_list.add_item("%s\n  %d votes" % [question, total_votes])
+
+func _show_empty_detail() -> void:
+	if _vote_detail == null:
+		return
+	for child in _vote_detail.get_children():
+		child.queue_free()
+	var empty := Label.new()
+	empty.text = "Nothing open right now."
+	empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	empty.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_vote_detail.add_child(empty)
+
 
 func _on_vote_selected(index: int) -> void:
 	if not cg():
 		return
-
-	var votes: Array = cg().get_open_votes()
-	if index < votes.size():
-		var vote_data: Dictionary = votes[index]
+	if index >= 0 and index < _open_votes.size():
+		var vote_data: Dictionary = _open_votes[index]
 		_show_vote_detail(vote_data.get("id", ""))
 
 func _show_vote_detail(vote_id: String) -> void:
@@ -243,30 +261,75 @@ func _show_vote_detail(vote_id: String) -> void:
 func _cast_vote(option_id: int) -> void:
 	if not cg() or _current_voter == "":
 		return
-
-	var result: Dictionary = cg().cast_vote(_current_voter, _current_vote_id, option_id)
+	# cast_vote(vote_id, voter_id, option_id). The arguments were SWAPPED here,
+	# so every cast from this panel asked the service for a vote whose id was
+	# the player's own id and failed with "Vote not found".
+	var result: Dictionary = cg().cast_vote(_current_vote_id, _current_voter, option_id)
 
 	if result.get("success", false):
-		_show_notification("Vote cast!")
+		show_notification("Vote cast!", true)
 		_refresh_vote_list()
 		_show_vote_detail(_current_vote_id)
+		_refresh_my_votes()
 		vote_cast.emit(_current_vote_id, option_id)
 	else:
-		_show_notification("Failed: " + result.get("message", ""))
+		show_notification("Vote failed: %s" % result.get("message", ""), false)
 
-func _show_notification(message: String) -> void:
-	var notif := Label.new()
-	notif.text = message
-	notif.add_theme_color_override("font_color", UIStyles.COLORS.success)
-	notif.z_index = 1000
-	notif.global_position = Vector2(100, 100)
-	get_tree().root.add_child(notif)
-	await get_tree().create_timer(3.0).timeout
-	notif.queue_free()
+## The base owns the toast (UIPanel.show_notification): it paints the shared
+## toast and honours success/error colour. This panel used to build a raw Label
+## at a hardcoded (100, 100) on the root and free it after 3s.
+func _refresh_my_votes() -> void:
+	if _my_votes_box == null or not cg():
+		return
+	for child in _my_votes_box.get_children():
+		child.queue_free()
+	var rows: Array = cg().get_vote_history(_current_voter)
+	if rows.is_empty():
+		var empty := Label.new()
+		empty.text = "You have not voted yet. Open the Active tab."
+		empty.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+		_my_votes_box.add_child(empty)
+		return
+	for row in rows:
+		var r: Dictionary = row
+		var line := Label.new()
+		var outcome := "open"
+		if int(r.get("status", 0)) != 0:
+			outcome = "decided"
+		var mine := "you did not vote"
+		if int(r.get("my_option", -1)) > 0:
+			mine = "your pick: %d" % int(r.get("my_option", 0))
+		line.text = "%s\n  %s, %d votes, %s" % [r.get("question", "?"), outcome,
+			int(r.get("total_votes", 0)), mine]
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+		_my_votes_box.add_child(line)
 
-# VotingUI uses 'voter_id' as the player id; UIPanel's open(player_id) routes
-# it to _player_id, but the cg() API expects voter_id. We
-# mirror it into _current_voter for clarity.
+
+func _refresh_stats() -> void:
+	if _stats_box == null or not cg():
+		return
+	for child in _stats_box.get_children():
+		child.queue_free()
+	var prog: Dictionary = cg().get_progression(_current_voter)
+	var stats: Dictionary = cg().get_player_mod_stats(_current_voter)
+	var rows := [
+		["Level", str(prog.get("level", 1))],
+		["Experience", "%d / 100" % int(prog.get("experience", 0))],
+		["Votes participated", str(int(prog.get("votes_participated", 0)))],
+		["Accuracy", "%.0f%%" % (float(prog.get("accuracy", 0.0)) * 100.0)],
+		["Badges", ", ".join(PackedStringArray(prog.get("badges", []))) if not prog.get("badges", []).is_empty() else "none yet"],
+		["Reputation", str(int(stats.get("reputation_score", 0)))],
+	]
+	for row in rows:
+		var line := Label.new()
+		line.text = "%s: %s" % [row[0], row[1]]
+		line.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+		_stats_box.add_child(line)
+
 func open(voter_id: String) -> void:
+	# _current_voter is set BEFORE super() because the base's open() calls
+	# _on_open(), which refreshes all three tabs -- the jury scope and the
+	# history must be read for THIS voter, not whoever was here at _ready.
 	_current_voter = voter_id
 	super(voter_id)

@@ -361,6 +361,38 @@ func update_report_status(admin_id: String, report_id: String, new_status: Statu
 
 	return {"success": true, "message": "Report updated"}
 
+## The community door. A validation vote is the jury's judgement, not an admin
+## action, so it cannot ride update_report_status() (which requires MOD). Narrow
+## on purpose: only the three verdicts the vote offers, and never an URGENT
+## report -- that one is already escalated to SYSTEM, and a public vote must
+## never gate an urgent action. `assigned_to` records the source so the admin
+## queue keeps the audit trail.
+func apply_community_verdict(report_id: String, verdict: String, notes: String = "") -> Dictionary:
+	if not _reports.has(report_id):
+		return {"success": false, "message": "Report not found"}
+
+	var report: Report = _reports[report_id]
+	if report.priority == Priority.URGENT:
+		return {"success": false, "message": "Urgent reports are escalated, not voted on"}
+
+	match verdict:
+		"valid":
+			report.status = Status.ESCALATED
+		"invalid":
+			report.status = Status.DISMISSED
+		"insufficient":
+			report.status = Status.PENDING
+		_:
+			return {"success": false, "message": "Unknown verdict: %s" % verdict}
+
+	report.updated_at = Time.get_unix_time_from_system()
+	report.assigned_to = "COMMUNITY_VOTE"
+	report.resolution_notes = notes if notes != "" else "Community verdict: %s" % verdict
+	_glog().info("PlayerReporter: Report %s -> %s (community verdict)" % [report_id, verdict])
+	_notify_reporter(report)
+	report_updated.emit(report)
+	return {"success": true, "status": report.status}
+
 ## Assign report to admin
 func assign_report(admin_id: String, report_id: String) -> Dictionary:
 	return update_report_status(admin_id, report_id, Status.REVIEWING)
