@@ -1,11 +1,11 @@
 {
-  "lastSyncedAt": "2026-12-04T09:03:50.482Z",
+  "lastSyncedAt": "2026-12-04T09:41:03.011Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
     "acts": 3,
     "armors": 79,
-    "balance": 22,
+    "balance": 24,
     "biomes": 5,
     "calibration": 5,
     "classes": 39,
@@ -53,7 +53,7 @@
     "thermals": 12,
     "titles": 28,
     "vehicles": 4,
-    "weapons": 92,
+    "weapons": 108,
     "weather_events": 5,
     "world_bosses": 4,
     "world_content": 1,
@@ -5493,6 +5493,53 @@
       "_sourceFile": "game/data/balance/combat_balance.tres",
       "_scriptClass": "CombatBalanceData"
     },
+    "cooldown_balance": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "cooldown_balance",
+      "default_seconds": 30,
+      "cooldowns": [
+        {
+          "action": "party_invite",
+          "seconds": 30
+        },
+        {
+          "action": "guild_invite",
+          "seconds": 30
+        },
+        {
+          "action": "friend_request",
+          "seconds": 30
+        },
+        {
+          "action": "follow_request",
+          "seconds": 10
+        },
+        {
+          "action": "trade",
+          "seconds": 30
+        },
+        {
+          "action": "whisper",
+          "seconds": 5
+        },
+        {
+          "action": "duel",
+          "seconds": 60
+        },
+        {
+          "action": "trade_request",
+          "seconds": 30
+        },
+        {
+          "action": "party_join_request",
+          "seconds": 30
+        }
+      ],
+      "_sourceFile": "game/data/balance/cooldowns.tres",
+      "_scriptClass": "CooldownBalanceData"
+    },
     "equipment_capacity": {
       "script": {
         "_extResource": "1"
@@ -5616,6 +5663,86 @@
       ],
       "_sourceFile": "game/data/balance/payment_skus.tres",
       "_scriptClass": "PaymentSkuCatalogData"
+    },
+    "player_lock_config": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "player_lock_config",
+      "locks": [
+        {
+          "reason": 1,
+          "blocks_movement": true,
+          "blocks_skills": true,
+          "blocks_combat": true,
+          "blocks_items": false,
+          "cancel_on_death": true,
+          "cancel_on_teleport": true,
+          "priority": 10
+        },
+        {
+          "reason": 2,
+          "blocks_movement": false,
+          "blocks_skills": true,
+          "blocks_combat": false,
+          "blocks_items": true,
+          "cancel_on_death": true,
+          "cancel_on_teleport": true,
+          "priority": 5
+        },
+        {
+          "reason": 4,
+          "blocks_movement": true,
+          "blocks_skills": false,
+          "blocks_combat": true,
+          "blocks_items": false,
+          "cancel_on_death": true,
+          "cancel_on_teleport": true,
+          "priority": 8
+        },
+        {
+          "reason": 8,
+          "blocks_movement": true,
+          "blocks_skills": true,
+          "blocks_combat": true,
+          "blocks_items": true,
+          "cancel_on_death": false,
+          "cancel_on_teleport": false,
+          "priority": 20
+        },
+        {
+          "reason": 16,
+          "blocks_movement": true,
+          "blocks_skills": true,
+          "blocks_combat": true,
+          "blocks_items": true,
+          "cancel_on_death": true,
+          "cancel_on_teleport": true,
+          "priority": 15
+        },
+        {
+          "reason": 32,
+          "blocks_movement": true,
+          "blocks_skills": true,
+          "blocks_combat": true,
+          "blocks_items": true,
+          "cancel_on_death": true,
+          "cancel_on_teleport": true,
+          "priority": 25
+        },
+        {
+          "reason": 64,
+          "blocks_movement": true,
+          "blocks_skills": true,
+          "blocks_combat": true,
+          "blocks_items": true,
+          "cancel_on_death": false,
+          "cancel_on_teleport": false,
+          "priority": 30
+        }
+      ],
+      "_sourceFile": "game/data/balance/player_locks.tres",
+      "_scriptClass": "PlayerLockConfigData"
     },
     "repair_balance": {
       "script": {
@@ -5743,6 +5870,56 @@
       },
       "id": "starter_kits",
       "items_by_role": "{\n0: [\"wep_iron_sword\"],\n1: [\"wep_iron_sword\"],\n2: [\"wep_iron_sword\"],\n3: [\"wep_iron_sword\"],\n4: [\"wep_wooden_bow\"],\n5: [\"wep_wooden_bow\"],\n6: [\"wep_copper_cleaver\"]\n}",
+      "items_by_class": {
+        "akkan_attacker": [
+          "wep_attacker_sword_starter"
+        ],
+        "akkan_rune": [
+          "wep_rune_staff_starter"
+        ],
+        "akkan_seer": [
+          "wep_seer_wand_starter"
+        ],
+        "akkan_shaman": [
+          "wep_shaman_staff_starter"
+        ],
+        "akkan_stalker": [
+          "wep_stalker_fang_starter"
+        ],
+        "human_cleric": [
+          "wep_cleric_staff_starter"
+        ],
+        "human_guardian": [
+          "wep_guardian_maul_starter"
+        ],
+        "human_marksman": [
+          "wep_marksman_bow_starter"
+        ],
+        "human_sorcerer": [
+          "wep_sorcerer_staff_starter"
+        ],
+        "human_temporalist": [
+          "wep_temporalist_staff_starter"
+        ],
+        "human_warrior": [
+          "wep_warrior_sword_starter"
+        ],
+        "synthetic_conduit": [
+          "wep_conduit_wand_starter"
+        ],
+        "synthetic_exploiter": [
+          "wep_exploiter_fang_starter"
+        ],
+        "synthetic_overclocker": [
+          "wep_overclocker_staff_starter"
+        ],
+        "synthetic_psion": [
+          "wep_psion_staff_starter"
+        ],
+        "synthetic_tracker": [
+          "wep_tracker_crossbow_starter"
+        ]
+      },
       "guaranteed_items": [
         "acc_tablet_wayfarer"
       ],
@@ -30958,6 +31135,47 @@
       "_sourceFile": "game/data/weapons/wep_attacker_sword.tres",
       "_scriptClass": "Item"
     },
+    "wep_attacker_sword_starter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "wep_attacker_sword_starter",
+      "display_name": "Voidraze Saber (Recruit)",
+      "description": "Akkan steel drawn thin and quenched in deepwater. The edge drinks the light that touches it.",
+      "icon_path": "res://icons/items/sword_iron.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 1,
+      "is_two_handed": false,
+      "armor_type": 0,
+      "accessory_type": 0,
+      "stack_size": 1,
+      "is_bound": false,
+      "bind_on_equip": false,
+      "unique": false,
+      "sell_price": 10,
+      "buy_price": 40,
+      "item_level": 1,
+      "required_level": 1,
+      "required_class": "akkan_attacker",
+      "required_strength": 0,
+      "required_agility": 0,
+      "required_intelligence": 0,
+      "stats": {
+        "strength": 5
+      },
+      "primary_stats": {},
+      "secondary_stats": {},
+      "weapon_damage_min": 8,
+      "weapon_damage_max": 15,
+      "attack_speed": 1.2,
+      "crit_chance": 0.017,
+      "crit_damage": 0.087,
+      "armor_value": 0,
+      "_sourceFile": "game/data/weapons/wep_attacker_sword_starter.tres",
+      "_scriptClass": "Item"
+    },
     "wep_bulwark_towershield": {
       "script": {
         "_extResource": "1"
@@ -31030,6 +31248,48 @@
       "_sourceFile": "game/data/weapons/wep_cleric_staff.tres",
       "_scriptClass": "Item"
     },
+    "wep_cleric_staff_starter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "wep_cleric_staff_starter",
+      "display_name": "Cleric's Ashwood Staff (Recruit)",
+      "description": "Ashwood grown slow and set with a dawnstone ferrule. It steadies the hand that mends the line.",
+      "icon_path": "res://icons/items/staff_walnut.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 7,
+      "is_two_handed": true,
+      "armor_type": 0,
+      "accessory_type": 0,
+      "stack_size": 1,
+      "is_bound": false,
+      "bind_on_equip": false,
+      "unique": false,
+      "sell_price": 10,
+      "buy_price": 40,
+      "item_level": 1,
+      "required_level": 1,
+      "required_class": "human_cleric",
+      "required_strength": 0,
+      "required_agility": 0,
+      "required_intelligence": 0,
+      "stats": {
+        "wisdom": 5
+      },
+      "primary_stats": {},
+      "secondary_stats": {},
+      "weapon_damage_min": 8,
+      "weapon_damage_max": 15,
+      "weapon_damage_type": 1,
+      "attack_speed": 1.2,
+      "crit_chance": 0.017,
+      "crit_damage": 0.087,
+      "armor_value": 0,
+      "_sourceFile": "game/data/weapons/wep_cleric_staff_starter.tres",
+      "_scriptClass": "Item"
+    },
     "wep_conduit_wand": {
       "script": {
         "_extResource": "1"
@@ -31061,6 +31321,48 @@
       "crit_chance": 0.031,
       "crit_damage": 0.102,
       "_sourceFile": "game/data/weapons/wep_conduit_wand.tres",
+      "_scriptClass": "Item"
+    },
+    "wep_conduit_wand_starter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "wep_conduit_wand_starter",
+      "display_name": "Conduit Channeling Wand (Recruit)",
+      "description": "A pale wand threaded with silver conduit, humming low when held near its twin. It carries a gift from one hand to another.",
+      "icon_path": "res://icons/items/staff_walnut.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 8,
+      "is_two_handed": false,
+      "armor_type": 0,
+      "accessory_type": 0,
+      "stack_size": 1,
+      "is_bound": false,
+      "bind_on_equip": false,
+      "unique": false,
+      "sell_price": 10,
+      "buy_price": 40,
+      "item_level": 1,
+      "required_level": 1,
+      "required_class": "synthetic_conduit",
+      "required_strength": 0,
+      "required_agility": 0,
+      "required_intelligence": 0,
+      "stats": {
+        "intelligence": 5
+      },
+      "primary_stats": {},
+      "secondary_stats": {},
+      "weapon_damage_min": 8,
+      "weapon_damage_max": 15,
+      "weapon_damage_type": 1,
+      "attack_speed": 1.2,
+      "crit_chance": 0.017,
+      "crit_damage": 0.087,
+      "armor_value": 0,
+      "_sourceFile": "game/data/weapons/wep_conduit_wand_starter.tres",
       "_scriptClass": "Item"
     },
     "wep_copper_cleaver": {
@@ -31134,6 +31436,47 @@
       "crit_chance": 0.064,
       "crit_damage": 0.164,
       "_sourceFile": "game/data/weapons/wep_exploiter_fang.tres",
+      "_scriptClass": "Item"
+    },
+    "wep_exploiter_fang_starter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "wep_exploiter_fang_starter",
+      "display_name": "Exploiter Twin Fangs (Recruit)",
+      "description": "A matched pair of thin blades, each edge a fracture line waiting for the right angle. Efficiency is the whole doctrine.",
+      "icon_path": "res://icons/items/dagger_iron.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 4,
+      "is_two_handed": false,
+      "armor_type": 0,
+      "accessory_type": 0,
+      "stack_size": 1,
+      "is_bound": false,
+      "bind_on_equip": false,
+      "unique": false,
+      "sell_price": 10,
+      "buy_price": 40,
+      "item_level": 1,
+      "required_level": 1,
+      "required_class": "synthetic_exploiter",
+      "required_strength": 0,
+      "required_agility": 0,
+      "required_intelligence": 0,
+      "stats": {
+        "agility": 5
+      },
+      "primary_stats": {},
+      "secondary_stats": {},
+      "weapon_damage_min": 8,
+      "weapon_damage_max": 15,
+      "attack_speed": 1.2,
+      "crit_chance": 0.017,
+      "crit_damage": 0.087,
+      "armor_value": 0,
+      "_sourceFile": "game/data/weapons/wep_exploiter_fang_starter.tres",
       "_scriptClass": "Item"
     },
     "wep_golden_axe_high": {
@@ -31271,6 +31614,47 @@
       "crit_chance": 0.018,
       "crit_damage": 0.164,
       "_sourceFile": "game/data/weapons/wep_guardian_maul.tres",
+      "_scriptClass": "Item"
+    },
+    "wep_guardian_maul_starter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "wep_guardian_maul_starter",
+      "display_name": "Haven Bulwark Maul (Recruit)",
+      "description": "A weighted head on a banded haft, meant to be set against a charge and swung once. The line it holds does not move.",
+      "icon_path": "res://icons/items/halberd_mythril.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 3,
+      "is_two_handed": true,
+      "armor_type": 0,
+      "accessory_type": 0,
+      "stack_size": 1,
+      "is_bound": false,
+      "bind_on_equip": false,
+      "unique": false,
+      "sell_price": 10,
+      "buy_price": 40,
+      "item_level": 1,
+      "required_level": 1,
+      "required_class": "human_guardian",
+      "required_strength": 0,
+      "required_agility": 0,
+      "required_intelligence": 0,
+      "stats": {
+        "strength": 5
+      },
+      "primary_stats": {},
+      "secondary_stats": {},
+      "weapon_damage_min": 8,
+      "weapon_damage_max": 15,
+      "attack_speed": 1.2,
+      "crit_chance": 0.017,
+      "crit_damage": 0.087,
+      "armor_value": 0,
+      "_sourceFile": "game/data/weapons/wep_guardian_maul_starter.tres",
       "_scriptClass": "Item"
     },
     "wep_iron_axe": {
@@ -31744,6 +32128,47 @@
       "_sourceFile": "game/data/weapons/wep_marksman_bow.tres",
       "_scriptClass": "Item"
     },
+    "wep_marksman_bow_starter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "wep_marksman_bow_starter",
+      "display_name": "Marksman's Yew Bow (Recruit)",
+      "description": "Layered yew and a kelp-fiber string, drawn to the ear. The arrow leaves before the target hears the draw.",
+      "icon_path": "res://icons/items/bow_long.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 5,
+      "is_two_handed": true,
+      "armor_type": 0,
+      "accessory_type": 0,
+      "stack_size": 1,
+      "is_bound": false,
+      "bind_on_equip": false,
+      "unique": false,
+      "sell_price": 10,
+      "buy_price": 40,
+      "item_level": 1,
+      "required_level": 1,
+      "required_class": "human_marksman",
+      "required_strength": 0,
+      "required_agility": 0,
+      "required_intelligence": 0,
+      "stats": {
+        "agility": 5
+      },
+      "primary_stats": {},
+      "secondary_stats": {},
+      "weapon_damage_min": 8,
+      "weapon_damage_max": 15,
+      "attack_speed": 1.2,
+      "crit_chance": 0.017,
+      "crit_damage": 0.087,
+      "armor_value": 0,
+      "_sourceFile": "game/data/weapons/wep_marksman_bow_starter.tres",
+      "_scriptClass": "Item"
+    },
     "wep_mythril_crossbow_high": {
       "script": {
         "_extResource": "1"
@@ -31986,6 +32411,48 @@
       "_sourceFile": "game/data/weapons/wep_overclocker_staff.tres",
       "_scriptClass": "Item"
     },
+    "wep_overclocker_staff_starter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "wep_overclocker_staff_starter",
+      "display_name": "Overclocker Cycle Staff (Recruit)",
+      "description": "A staff ringed with concentric bands, each one a gear of the world's slow turning. Held, it makes the turning hurry.",
+      "icon_path": "res://icons/items/staff_walnut.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 7,
+      "is_two_handed": true,
+      "armor_type": 0,
+      "accessory_type": 0,
+      "stack_size": 1,
+      "is_bound": false,
+      "bind_on_equip": false,
+      "unique": false,
+      "sell_price": 10,
+      "buy_price": 40,
+      "item_level": 1,
+      "required_level": 1,
+      "required_class": "synthetic_overclocker",
+      "required_strength": 0,
+      "required_agility": 0,
+      "required_intelligence": 0,
+      "stats": {
+        "intelligence": 5
+      },
+      "primary_stats": {},
+      "secondary_stats": {},
+      "weapon_damage_min": 8,
+      "weapon_damage_max": 15,
+      "weapon_damage_type": 1,
+      "attack_speed": 1.2,
+      "crit_chance": 0.017,
+      "crit_damage": 0.087,
+      "armor_value": 0,
+      "_sourceFile": "game/data/weapons/wep_overclocker_staff_starter.tres",
+      "_scriptClass": "Item"
+    },
     "wep_psion_staff": {
       "script": {
         "_extResource": "1"
@@ -32017,6 +32484,48 @@
       "crit_chance": 0.031,
       "crit_damage": 0.114,
       "_sourceFile": "game/data/weapons/wep_psion_staff.tres",
+      "_scriptClass": "Item"
+    },
+    "wep_psion_staff_starter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "wep_psion_staff_starter",
+      "display_name": "Psion's Waking Staff (Recruit)",
+      "description": "A focus-staff cored with a filament that answers thought faster than the hand can move.",
+      "icon_path": "res://icons/items/staff_walnut.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 7,
+      "is_two_handed": true,
+      "armor_type": 0,
+      "accessory_type": 0,
+      "stack_size": 1,
+      "is_bound": false,
+      "bind_on_equip": false,
+      "unique": false,
+      "sell_price": 10,
+      "buy_price": 40,
+      "item_level": 1,
+      "required_level": 1,
+      "required_class": "synthetic_psion",
+      "required_strength": 0,
+      "required_agility": 0,
+      "required_intelligence": 0,
+      "stats": {
+        "intelligence": 5
+      },
+      "primary_stats": {},
+      "secondary_stats": {},
+      "weapon_damage_min": 8,
+      "weapon_damage_max": 15,
+      "weapon_damage_type": 1,
+      "attack_speed": 1.2,
+      "crit_chance": 0.017,
+      "crit_damage": 0.087,
+      "armor_value": 0,
+      "_sourceFile": "game/data/weapons/wep_psion_staff_starter.tres",
       "_scriptClass": "Item"
     },
     "wep_rune_staff": {
@@ -32052,6 +32561,48 @@
       "_sourceFile": "game/data/weapons/wep_rune_staff.tres",
       "_scriptClass": "Item"
     },
+    "wep_rune_staff_starter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "wep_rune_staff_starter",
+      "display_name": "Runesmith's Inscribed Staff (Recruit)",
+      "description": "Rowan-and-iron staff carved with a marching column of sigils. Each one was earned in a skirmish and remembers the skirmish.",
+      "icon_path": "res://icons/items/staff_walnut.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 7,
+      "is_two_handed": true,
+      "armor_type": 0,
+      "accessory_type": 0,
+      "stack_size": 1,
+      "is_bound": false,
+      "bind_on_equip": false,
+      "unique": false,
+      "sell_price": 10,
+      "buy_price": 40,
+      "item_level": 1,
+      "required_level": 1,
+      "required_class": "akkan_rune",
+      "required_strength": 0,
+      "required_agility": 0,
+      "required_intelligence": 0,
+      "stats": {
+        "intelligence": 5
+      },
+      "primary_stats": {},
+      "secondary_stats": {},
+      "weapon_damage_min": 8,
+      "weapon_damage_max": 15,
+      "weapon_damage_type": 1,
+      "attack_speed": 1.2,
+      "crit_chance": 0.017,
+      "crit_damage": 0.087,
+      "armor_value": 0,
+      "_sourceFile": "game/data/weapons/wep_rune_staff_starter.tres",
+      "_scriptClass": "Item"
+    },
     "wep_seer_wand": {
       "script": {
         "_extResource": "1"
@@ -32085,6 +32636,48 @@
       "_sourceFile": "game/data/weapons/wep_seer_wand.tres",
       "_scriptClass": "Item"
     },
+    "wep_seer_wand_starter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "wep_seer_wand_starter",
+      "display_name": "Seer's Voidgaze Wand (Recruit)",
+      "description": "A wand of blackened bone and a single obsidian bead, heavy with the weight of things not yet seen.",
+      "icon_path": "res://icons/items/staff_walnut.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 8,
+      "is_two_handed": false,
+      "armor_type": 0,
+      "accessory_type": 0,
+      "stack_size": 1,
+      "is_bound": false,
+      "bind_on_equip": false,
+      "unique": false,
+      "sell_price": 10,
+      "buy_price": 40,
+      "item_level": 1,
+      "required_level": 1,
+      "required_class": "akkan_seer",
+      "required_strength": 0,
+      "required_agility": 0,
+      "required_intelligence": 0,
+      "stats": {
+        "intelligence": 5
+      },
+      "primary_stats": {},
+      "secondary_stats": {},
+      "weapon_damage_min": 8,
+      "weapon_damage_max": 15,
+      "weapon_damage_type": 1,
+      "attack_speed": 1.2,
+      "crit_chance": 0.017,
+      "crit_damage": 0.087,
+      "armor_value": 0,
+      "_sourceFile": "game/data/weapons/wep_seer_wand_starter.tres",
+      "_scriptClass": "Item"
+    },
     "wep_shaman_staff": {
       "script": {
         "_extResource": "1"
@@ -32116,6 +32709,48 @@
       "crit_chance": 0.025,
       "crit_damage": 0.127,
       "_sourceFile": "game/data/weapons/wep_shaman_staff.tres",
+      "_scriptClass": "Item"
+    },
+    "wep_shaman_staff_starter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "wep_shaman_staff_starter",
+      "display_name": "Shaman's Spirit Staff (Recruit)",
+      "description": "A totem-staff crowned with feathers and riverbone. The ancestors speak through it, and the shaman listens.",
+      "icon_path": "res://icons/items/staff_walnut.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 7,
+      "is_two_handed": true,
+      "armor_type": 0,
+      "accessory_type": 0,
+      "stack_size": 1,
+      "is_bound": false,
+      "bind_on_equip": false,
+      "unique": false,
+      "sell_price": 10,
+      "buy_price": 40,
+      "item_level": 1,
+      "required_level": 1,
+      "required_class": "akkan_shaman",
+      "required_strength": 0,
+      "required_agility": 0,
+      "required_intelligence": 0,
+      "stats": {
+        "wisdom": 5
+      },
+      "primary_stats": {},
+      "secondary_stats": {},
+      "weapon_damage_min": 8,
+      "weapon_damage_max": 15,
+      "weapon_damage_type": 1,
+      "attack_speed": 1.2,
+      "crit_chance": 0.017,
+      "crit_damage": 0.087,
+      "armor_value": 0,
+      "_sourceFile": "game/data/weapons/wep_shaman_staff_starter.tres",
       "_scriptClass": "Item"
     },
     "wep_short_lance": {
@@ -32430,6 +33065,48 @@
       "_sourceFile": "game/data/weapons/wep_sorcerer_staff.tres",
       "_scriptClass": "Item"
     },
+    "wep_sorcerer_staff_starter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "wep_sorcerer_staff_starter",
+      "display_name": "Sorcerer's Focus Staff (Recruit)",
+      "description": "A spiral of storm-cut timber around a shard of conduit glass. The glass remembers the storm; the sorcerer answers it.",
+      "icon_path": "res://icons/items/staff_walnut.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 7,
+      "is_two_handed": true,
+      "armor_type": 0,
+      "accessory_type": 0,
+      "stack_size": 1,
+      "is_bound": false,
+      "bind_on_equip": false,
+      "unique": false,
+      "sell_price": 10,
+      "buy_price": 40,
+      "item_level": 1,
+      "required_level": 1,
+      "required_class": "human_sorcerer",
+      "required_strength": 0,
+      "required_agility": 0,
+      "required_intelligence": 0,
+      "stats": {
+        "intelligence": 5
+      },
+      "primary_stats": {},
+      "secondary_stats": {},
+      "weapon_damage_min": 8,
+      "weapon_damage_max": 15,
+      "weapon_damage_type": 1,
+      "attack_speed": 1.2,
+      "crit_chance": 0.017,
+      "crit_damage": 0.087,
+      "armor_value": 0,
+      "_sourceFile": "game/data/weapons/wep_sorcerer_staff_starter.tres",
+      "_scriptClass": "Item"
+    },
     "wep_stalker_fang": {
       "script": {
         "_extResource": "1"
@@ -32460,6 +33137,47 @@
       "crit_chance": 0.083,
       "crit_damage": 0.182,
       "_sourceFile": "game/data/weapons/wep_stalker_fang.tres",
+      "_scriptClass": "Item"
+    },
+    "wep_stalker_fang_starter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "wep_stalker_fang_starter",
+      "display_name": "Stalker's Voidfang Dagger (Recruit)",
+      "description": "An akkan dagger weighted for the ambush. The void between heartbeats is the one it hunts.",
+      "icon_path": "res://icons/items/dagger_iron.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 4,
+      "is_two_handed": false,
+      "armor_type": 0,
+      "accessory_type": 0,
+      "stack_size": 1,
+      "is_bound": false,
+      "bind_on_equip": false,
+      "unique": false,
+      "sell_price": 10,
+      "buy_price": 40,
+      "item_level": 1,
+      "required_level": 1,
+      "required_class": "akkan_stalker",
+      "required_strength": 0,
+      "required_agility": 0,
+      "required_intelligence": 0,
+      "stats": {
+        "agility": 5
+      },
+      "primary_stats": {},
+      "secondary_stats": {},
+      "weapon_damage_min": 8,
+      "weapon_damage_max": 15,
+      "attack_speed": 1.2,
+      "crit_chance": 0.017,
+      "crit_damage": 0.087,
+      "armor_value": 0,
+      "_sourceFile": "game/data/weapons/wep_stalker_fang_starter.tres",
       "_scriptClass": "Item"
     },
     "wep_starmetal_bow_high": {
@@ -33509,6 +34227,48 @@
       "_sourceFile": "game/data/weapons/wep_temporalist_staff.tres",
       "_scriptClass": "Item"
     },
+    "wep_temporalist_staff_starter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "wep_temporalist_staff_starter",
+      "display_name": "Temporalist's Hourglass Staff (Recruit)",
+      "description": "A crystal hourglass the sand refuses to leave. It marks the moment a working should have landed, and lands it there.",
+      "icon_path": "res://icons/items/staff_walnut.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 7,
+      "is_two_handed": true,
+      "armor_type": 0,
+      "accessory_type": 0,
+      "stack_size": 1,
+      "is_bound": false,
+      "bind_on_equip": false,
+      "unique": false,
+      "sell_price": 10,
+      "buy_price": 40,
+      "item_level": 1,
+      "required_level": 1,
+      "required_class": "human_temporalist",
+      "required_strength": 0,
+      "required_agility": 0,
+      "required_intelligence": 0,
+      "stats": {
+        "intelligence": 5
+      },
+      "primary_stats": {},
+      "secondary_stats": {},
+      "weapon_damage_min": 8,
+      "weapon_damage_max": 15,
+      "weapon_damage_type": 1,
+      "attack_speed": 1.2,
+      "crit_chance": 0.017,
+      "crit_damage": 0.087,
+      "armor_value": 0,
+      "_sourceFile": "game/data/weapons/wep_temporalist_staff_starter.tres",
+      "_scriptClass": "Item"
+    },
     "wep_tracker_crossbow": {
       "script": {
         "_extResource": "1"
@@ -33539,6 +34299,47 @@
       "crit_chance": 0.064,
       "crit_damage": 0.182,
       "_sourceFile": "game/data/weapons/wep_tracker_crossbow.tres",
+      "_scriptClass": "Item"
+    },
+    "wep_tracker_crossbow_starter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "wep_tracker_crossbow_starter",
+      "display_name": "Tracker's Longshot Crossbow (Recruit)",
+      "description": "A compact crossbow with a silent latch and a lens of ground glass. The shot arrives before the report does.",
+      "icon_path": "res://icons/items/bow_long.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 6,
+      "is_two_handed": true,
+      "armor_type": 0,
+      "accessory_type": 0,
+      "stack_size": 1,
+      "is_bound": false,
+      "bind_on_equip": false,
+      "unique": false,
+      "sell_price": 10,
+      "buy_price": 40,
+      "item_level": 1,
+      "required_level": 1,
+      "required_class": "synthetic_tracker",
+      "required_strength": 0,
+      "required_agility": 0,
+      "required_intelligence": 0,
+      "stats": {
+        "agility": 5
+      },
+      "primary_stats": {},
+      "secondary_stats": {},
+      "weapon_damage_min": 8,
+      "weapon_damage_max": 15,
+      "attack_speed": 1.2,
+      "crit_chance": 0.017,
+      "crit_damage": 0.087,
+      "armor_value": 0,
+      "_sourceFile": "game/data/weapons/wep_tracker_crossbow_starter.tres",
       "_scriptClass": "Item"
     },
     "wep_walnut_staff": {
@@ -33641,6 +34442,47 @@
       "crit_chance": 0.031,
       "crit_damage": 0.114,
       "_sourceFile": "game/data/weapons/wep_warrior_sword.tres",
+      "_scriptClass": "Item"
+    },
+    "wep_warrior_sword_starter": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "wep_warrior_sword_starter",
+      "display_name": "Soldier's Arming Sword (Recruit)",
+      "description": "A Concord-pattern blade, its fuller stamped with the muster mark of the Haven levy. It has kept more farmsteads than any banner.",
+      "icon_path": "res://icons/items/sword_iron.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 1,
+      "is_two_handed": false,
+      "armor_type": 0,
+      "accessory_type": 0,
+      "stack_size": 1,
+      "is_bound": false,
+      "bind_on_equip": false,
+      "unique": false,
+      "sell_price": 10,
+      "buy_price": 40,
+      "item_level": 1,
+      "required_level": 1,
+      "required_class": "human_warrior",
+      "required_strength": 0,
+      "required_agility": 0,
+      "required_intelligence": 0,
+      "stats": {
+        "strength": 5
+      },
+      "primary_stats": {},
+      "secondary_stats": {},
+      "weapon_damage_min": 8,
+      "weapon_damage_max": 15,
+      "attack_speed": 1.2,
+      "crit_chance": 0.017,
+      "crit_damage": 0.087,
+      "armor_value": 0,
+      "_sourceFile": "game/data/weapons/wep_warrior_sword_starter.tres",
       "_scriptClass": "Item"
     },
     "wep_willow_wand": {
@@ -34229,6 +35071,132 @@
           "bearing_deg": 320,
           "reach_rad": 0.01,
           "template_id": "training_dummy"
+        }
+      ],
+      "town_npcs": [
+        {
+          "bearing_deg": 200,
+          "frame": "spawn",
+          "npc_id": "npc_village_elder",
+          "reach_rad": 0.009
+        },
+        {
+          "bearing_deg": 44,
+          "frame": "spawn",
+          "npc_id": "npc_blacksmith_village",
+          "reach_rad": 0.012
+        },
+        {
+          "bearing_deg": -14,
+          "frame": "spawn",
+          "npc_id": "npc_merchant_general",
+          "reach_rad": 0.013
+        },
+        {
+          "bearing_deg": 20,
+          "frame": "spawn",
+          "npc_id": "npc_herbalist_village",
+          "reach_rad": 0.012
+        },
+        {
+          "bearing_deg": -60,
+          "frame": "spawn",
+          "npc_id": "npc_banker_village",
+          "reach_rad": 0.011
+        },
+        {
+          "bearing_deg": 160,
+          "frame": "spawn",
+          "npc_id": "npc_skill_academy_village",
+          "reach_rad": 0.012
+        },
+        {
+          "bearing_deg": 110,
+          "frame": "spawn",
+          "npc_id": "npc_jeweler_haven",
+          "reach_rad": 0.012
+        },
+        {
+          "bearing_deg": 135,
+          "frame": "spawn",
+          "npc_id": "npc_tidewright_fenwick",
+          "reach_rad": 0.012
+        },
+        {
+          "bearing_deg": 60,
+          "frame": "capitol",
+          "npc_id": "npc_armory_capital",
+          "reach_rad": 0.005
+        },
+        {
+          "bearing_deg": -120,
+          "frame": "capitol",
+          "npc_id": "npc_skill_academy_capital",
+          "reach_rad": 0.005
+        },
+        {
+          "bearing_deg": -30,
+          "frame": "capitol",
+          "npc_id": "npc_black_market_fixer",
+          "reach_rad": 0.007
+        },
+        {
+          "bearing_deg": 0,
+          "frame": "capitol",
+          "npc_id": "npc_banker_capital",
+          "reach_rad": 0.007
+        },
+        {
+          "bearing_deg": 95,
+          "frame": "capitol",
+          "npc_id": "npc_blacksmith_capital",
+          "reach_rad": 0.006
+        },
+        {
+          "bearing_deg": 25,
+          "frame": "capitol",
+          "npc_id": "npc_merchant_capital",
+          "reach_rad": 0.006
+        },
+        {
+          "bearing_deg": -70,
+          "frame": "capitol",
+          "npc_id": "npc_herbalist_capital",
+          "reach_rad": 0.006
+        },
+        {
+          "bearing_deg": 150,
+          "frame": "capitol",
+          "npc_id": "npc_elder_capital",
+          "reach_rad": 0.006
+        },
+        {
+          "bearing_deg": -95,
+          "frame": "capitol",
+          "npc_id": "npc_concord_herald",
+          "reach_rad": 0.006
+        }
+      ],
+      "guards": [
+        {
+          "bearing_deg": 15,
+          "guard_id": "guard_town",
+          "reach_rad": 0.00055
+        },
+        {
+          "bearing_deg": 345,
+          "guard_id": "guard_town",
+          "reach_rad": 0.00055
+        },
+        {
+          "bearing_deg": 40,
+          "guard_id": "guard_gate",
+          "reach_rad": 0.00075
+        },
+        {
+          "bearing_deg": 50,
+          "guard_id": "guard_gate",
+          "reach_rad": 0.00075
         }
       ],
       "_sourceFile": "game/data/world_content/world_content_main.tres",
