@@ -456,7 +456,7 @@ func _grass_advance(budget_ms: float) -> void:
 			var h: float = provider.ground_height(dir)
 			if h < float(job["sea"]) - 0.6:
 				continue
-			if not _cover_legal(dir, h):
+			if not _cover_legal(dir, h, "grass"):
 				continue
 			blades.append({"dir": dir, "h": h,
 				"scale": rng.randf_range(0.6, 1.5), "yaw": rng.randf_range(0.0, TAU)})
@@ -503,7 +503,7 @@ func _derive_chunk(key: int) -> Dictionary:
 				continue
 			if _in_standing_water(fd, fh):
 				continue
-			if _scatter_refused(fd) != "":
+			if _scatter_refused(fd, "rock") != "":
 				continue
 			var frec: Dictionary = {"family": FAMILY_ROCK, "dir": fd, "h": fh,
 					"scale": s.scale, "yaw": s.yaw, "face": PropChunk.face_of(key)}
@@ -564,11 +564,13 @@ func _in_standing_water(dir: Vector3, h: float) -> bool:
 ## The world's AUTHORED-GROUND refusal at a site ("" = the ground is soil).
 ## The provider answers for surfaces it builds rather than grows -- the cartway
 ## deck is drawn ground, so nothing plants on it. A provider that does not
-## answer (the moon, the underworld) inherits no refusals.
-func _scatter_refused(dir: Vector3) -> String:
+## answer (the moon, the underworld) inherits no refusals. `family` is this
+## layer's roster name, so a surface can refuse a blocker and keep its cover
+## (the boot plaza takes no tree but keeps its grass carpet).
+func _scatter_refused(dir: Vector3, family: String) -> String:
 	if provider == null or not provider.has_method("scatter_refusal"):
 		return ""
-	return str(provider.scatter_refusal(dir))
+	return str(provider.scatter_refusal(dir, family))
 
 
 ## THE COVER LAW: a ground-cover site (a grass blade, a detail prop) may stand
@@ -577,8 +579,8 @@ func _scatter_refused(dir: Vector3) -> String:
 ## the cached chunk record and `_grass_advance` builds the near-field carpet,
 ## and they used to carry two copies of this law -- so a fix in one left the
 ## other growing grass through the road.
-func _cover_legal(dir: Vector3, h: float) -> bool:
-	if _scatter_refused(dir) != "":
+func _cover_legal(dir: Vector3, h: float, family: String) -> bool:
+	if _scatter_refused(dir, family) != "":
 		return false
 	return not _in_standing_water(dir, h)
 
@@ -655,7 +657,7 @@ func _derive_stones(key: int, count: int, out: Dictionary, blockers: Array) -> v
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.4:
 			continue
-		if _scatter_refused(dir) != "":
+		if _scatter_refused(dir, "stone") != "":
 			continue
 		if _blocked_by_rock(dir, blockers, STONE_CLEAR_M):
 			continue
@@ -688,7 +690,7 @@ func _derive_trees(key: int, count: int, out: Dictionary, blockers: Array) -> vo
 			continue
 		if _in_standing_water(dir, h):
 			continue
-		if _scatter_refused(dir) != "":
+		if _scatter_refused(dir, "tree") != "":
 			continue
 		if _blocked_by_rock(dir, blockers, TREE_CLEAR_M):
 			continue
@@ -744,7 +746,7 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.6:
 			continue
-		if _scatter_refused(dir) != "":
+		if _scatter_refused(dir, "detail") != "":
 			continue
 		if _blocked_by_rock(dir, blockers, DETAIL_CLEAR_M):
 			continue
@@ -825,7 +827,7 @@ func _derive_grass(key: int, count: int, out: Dictionary) -> void:
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.6:
 			continue
-		if not _cover_legal(dir, h):
+		if not _cover_legal(dir, h, "grass"):
 			continue
 		blades.append({"dir": dir, "h": h,
 				"scale": rng.randf_range(0.6, 1.5), "yaw": rng.randf_range(0.0, TAU)})
@@ -917,7 +919,7 @@ func _bucket_face_content(face: int) -> void:
 			continue
 		if _in_standing_water(d, h):
 			continue
-		if _scatter_refused(d) != "":
+		if _scatter_refused(d, "rock") != "":
 			continue
 		var k: int = PropChunk.chunk_for_dir(d, chunk_depth)
 		if not _rocks_by_chunk.has(k):
@@ -935,7 +937,7 @@ func _bucket_face_content(face: int) -> void:
 			continue
 		if _in_standing_water(d2, h2):
 			continue
-		if _scatter_refused(d2) != "":
+		if _scatter_refused(d2, "boulder") != "":
 			continue
 		var k2: int = PropChunk.chunk_for_dir(d2, chunk_depth)
 		if not _boulders_by_chunk.has(k2):

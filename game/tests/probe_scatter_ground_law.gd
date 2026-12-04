@@ -66,6 +66,7 @@ func _run() -> void:
 	_road_leg(road_keys)
 	_water_leg()
 	_carpet_leg(road_keys)
+	_settlement_leg()
 	print("probe_scatter_ground_law: %s" % ("PASS" if _fails == 0 else "FAIL (%d)" % _fails))
 	quit(0 if _fails == 0 else 1)
 
@@ -204,6 +205,103 @@ func _carpet_leg(road_keys: Array) -> void:
 		"%d blades over %d chunks" % [blades_seen, n])
 	_ok("G2 no carpet blade on the drawn ribbon", on_deck == 0, "%d blades" % on_deck)
 	_ok("G3 no carpet blade under standing water", drowned == 0, "%d blades" % drowned)
+
+
+## V: the boot plaza is AUTHORED ground -- the flat disc the village stands on.
+## Nothing OBSTRUCTS it: a tree through the village hall, a boulder in the
+## plaza, stones and flowers on the paving is the same collision one layer up.
+## The retired per-face draw enforced a spawn-clear disc; the clipmap's prop
+## layer is now the sole scatterer and enforced nothing.
+##
+## The plaza is painted GRASS, so its carpet stays: the refusal is
+## family-aware, and the control that proves it is that grass is still there
+## while every blocker is gone.
+const SETTLEMENT_BLOCKERS: Array = ["tree", "rock", "boulder", "stone", "detail", "tuft"]
+
+
+func _settlement_leg() -> void:
+	var inside: Dictionary = {"tree": 0, "rock": 0, "boulder": 0, "stone": 0, "detail": 0, "tuft": 0, "grass": 0}
+	var outside: int = 0
+	var worst: String = ""
+	var worst_m: float = 1.0e9
+	var chunks: int = 0
+	for key in _settlement_chunk_keys():
+		chunks += 1
+		var d: Dictionary = _layer.derive_fresh(key)
+		for rec in _all_sites(d):
+			var dir: Vector3 = rec["dir"]
+			var m: float = dir.angle_to(TerrainGen.SPAWN_CENTER) * RADIUS_M
+			if m < TerrainGen.SPAWN_FLAT_FULL_ANG * RADIUS_M:
+				inside[rec["family"]] = int(inside[rec["family"]]) + 1
+				if m < worst_m:
+					worst_m = m
+					worst = "%s %.0f m from the plaza centre" % [rec["family"], m]
+			else:
+				outside += 1
+	var blocking: int = 0
+	for fam in SETTLEMENT_BLOCKERS:
+		blocking += int(inside[fam])
+	_ok("V1 the boot plaza was sampled (chunks around the spawn centre)", chunks > 0, "%d chunks" % chunks)
+	_ok("V2 those chunks DO grow props off the plaza (control)", outside > 0, "%d sites" % outside)
+	_ok("V3 nothing OBSTRUCTS the plaza (the village's authored ground)", blocking == 0,
+		"%s%s" % [str(inside), ("  worst: " + worst) if worst != "" else ""])
+	# The carpet is the grass the player walks on (the derived record's blade
+	# field is a different pass), so V4 reads the carpet the plaza actually
+	# installs -- the control that the refusal is family-aware, not a bald disc.
+	var first_batch: int = _layer.carpet_batches.size()
+	var plaza_keys: Array = _settlement_chunk_keys()
+	for i in range(mini(3, plaza_keys.size())):
+		var node := Node3D.new()
+		get_root().add_child(node)
+		_layer._grass_enqueue(int(plaza_keys[i]), node)
+		var guard: int = 0
+		while _layer._grass_jobs.has(int(plaza_keys[i])) and guard < 400:
+			_layer._grass_advance(50.0)
+			guard += 1
+		node.queue_free()
+	var plaza_blades: int = 0
+	for bi in range(first_batch, _layer.carpet_batches.size()):
+		for b in _layer.carpet_batches[bi]:
+			if b["dir"].angle_to(TerrainGen.SPAWN_CENTER) * RADIUS_M < TerrainGen.SPAWN_FLAT_FULL_ANG * RADIUS_M:
+				plaza_blades += 1
+	_ok("V4 the plaza keeps its grass carpet (the refusal is family-aware, not a bald disc)",
+		plaza_blades > 0, "%d blades on the plaza" % plaza_blades)
+
+
+## Every scattered site in a chunk record, flattened to {dir, family}.
+func _all_sites(d: Dictionary) -> Array:
+	var out: Array = []
+	for inst in d.get("instances", []):
+		var fam: String = _family_name(int(inst.get("family", -1)))
+		if fam != "":
+			out.append({"dir": inst["dir"], "family": fam})
+	for st in d.get("stones", []):
+		out.append({"dir": st["dir"], "family": "stone"})
+	for tf in d.get("tufts", []):
+		out.append({"dir": tf["dir"], "family": "tuft"})
+	for gb in d.get("grass", []):
+		out.append({"dir": gb["dir"], "family": "grass"})
+	return out
+
+
+## The chunks that touch the plaza disc, plus a ring outside it.
+func _settlement_chunk_keys() -> Array:
+	var keys: Array = []
+	var frame_east: Vector3 = Vector3(0, 1, 0).cross(TerrainGen.SPAWN_CENTER).normalized()
+	var frame_north: Vector3 = TerrainGen.SPAWN_CENTER.cross(frame_east).normalized()
+	var rings: Array = [
+		[0.0, 0.0], [0.008, 0.0], [0.016, 0.0], [0.022, 0.0],
+		[0.016, 90.0], [0.016, 180.0], [0.016, 270.0], [0.030, 45.0],
+	]
+	for r in rings:
+		var reach: float = float(r[0])
+		var rad: float = deg_to_rad(float(r[1]))
+		var dir: Vector3 = (TerrainGen.SPAWN_CENTER + frame_east * (reach * cos(rad)) \
+			+ frame_north * (reach * sin(rad))).normalized()
+		var k: int = PropChunk.chunk_for_dir(dir, DEPTH)
+		if not keys.has(k):
+			keys.append(k)
+	return keys
 
 
 func _family_name(fam: int) -> String:

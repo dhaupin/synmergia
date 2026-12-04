@@ -248,7 +248,17 @@ func deep_beds() -> Array:
 ## drawn plank surface: nothing stands on it (a tree through the deck was the
 ## visible half of "layers colliding"). The law lives in TerrainGen, which owns
 ## the road; this is only the provider door onto it.
-func scatter_refusal(dir: Vector3) -> String:
+##
+## The boot plaza is the other authored surface, but it refuses only what would
+## OBSTRUCT the settlement: a tree through the village hall, a boulder in the
+## plaza, stones and flowers on the paving. Its ground is painted grass, so the
+## carpet and the blade field stay -- a bare 480 m disc would be a bald patch.
+const SETTLEMENT_BLOCKERS: Array = ["tree", "rock", "boulder", "stone", "detail"]
+
+
+func scatter_refusal(dir: Vector3, family: String) -> String:
 	if TerrainGen.on_road_ribbon(dir, _seed):
 		return "road"
+	if SETTLEMENT_BLOCKERS.has(family) and TerrainGen.in_settlement(dir):
+		return "spawn"
 	return ""

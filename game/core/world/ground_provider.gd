@@ -126,13 +126,18 @@ func deep_beds() -> Array:
 	return []
 
 
-## May the scatter layer place a prop at `dir`? "" = yes; otherwise a NAMED
-## reason ("road", ...). This is the AUTHORED-GROUND read: a world answers for
-## the surfaces it builds rather than grows (the cartway's plank deck is drawn
-## ground, not soil), so the scatter layer never has to know which world's
-## road exists. Default = "" (no refusals): a world with no authored ground
-## (the moon) inherits none.
-func scatter_refusal(_dir: Vector3) -> String:
+## May the scatter layer place a `<family>` prop at `dir`? "" = yes; otherwise a
+## NAMED reason ("road", "spawn", ...). This is the AUTHORED-GROUND read: a world
+## answers for the surfaces it builds rather than grows (the cartway's plank deck
+## is drawn ground, not soil), so the scatter layer never has to know which
+## world's road exists. Default = "" (no refusals): a world with no authored
+## ground (the moon) inherits none.
+##
+## `family` is the layer's own roster name ("tree", "rock", "boulder", "stone",
+## "detail", "grass"), because a surface can refuse a BLOCKER while keeping its
+## cover: the boot plaza refuses a tree through the village hall and stones on
+## the paving, but it is painted grass and keeps its carpet.
+func scatter_refusal(_dir: Vector3, _family: String) -> String:
 	return ""
 
 

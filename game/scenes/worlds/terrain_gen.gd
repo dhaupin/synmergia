@@ -363,6 +363,12 @@ static func capitol_dir() -> Vector3:
 ## 0.04 rad = 800 m (~2.4 tiles), full-flat within 0.024 rad = 480 m,
 ## past the ~360 m boot horizon (so the whole visible ground is plaza).
 const SPAWN_FLAT_ANG: float = 0.04
+## THE FULLY-FLAT PLAZA (the settlement's authored ground): the flatten law's
+## smoothstep reaches 1 at 0.4 of SPAWN_FLAT_ANG, so inside this angle the
+## ground is exactly SPAWN_HEIGHT -- the paving the village stands on. The
+## scatter layer keeps off it (see `in_settlement`), the same way it keeps off
+## the cartway deck.
+const SPAWN_FLAT_FULL_ANG: float = SPAWN_FLAT_ANG * 0.4
 const SPAWN_HEIGHT: float = 9.0 + VILLAGE_HILLSIDE_LIFT
 ## No rock, boulder, or tree may center within this angle of spawn
 ## (at 20 km that is ~240 m of clear shore; at prototype scale it
@@ -3331,6 +3337,17 @@ static func road_state_at(d: Vector3, world_seed: PackedByteArray) -> Vector3:
 ## layer reads this -- nothing grows on the deck.
 static func on_road_ribbon(d: Vector3, world_seed: PackedByteArray) -> bool:
 	return road_state_at(d, world_seed).x > 1.0 - ROAD_RIBBON_HALF_ANG / ROAD_ANG
+
+
+## THE SETTLEMENT TEST: is `d` on the boot plaza -- the fully-flat paving the
+## starter village stands on? The per-face rock/boulder draw enforced
+## SPAWN_CLEAR_ANG (a 240 m clear shore) on the RETIRED renderer's path; the
+## clipmap's prop layer is now the sole scatterer, so the law had to follow it
+## here or the plaza grew stones (measured: 177 stones, 3 trees, 17 tufts and 6
+## detail props inside the 480 m paving, the nearest 14 m from the plaza
+## centre, with the village hall 260 m out).
+static func in_settlement(d: Vector3) -> bool:
+	return d.normalized().angle_to(SPAWN_CENTER) < SPAWN_FLAT_FULL_ANG
 
 
 ## THE ROAD HEIGHT: the carved law's corridor override (bed on land,
