@@ -18,6 +18,14 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-04c -- the machine-path lint: no home directory in a tracked file (#190)
+- SESSION GOAL: #190 (from `labs/OSS-AUDIT.md`) -- "no machine-specific absolute paths in tracked files" was scanned by hand once and nothing enforced it.
+- WHAT SHIPPED: `game/tests/test_absolute_path_lint.gd`, registered in `[smoke]` (the gate every PR pays). It reads the TRACKED set from `git ls-files` (falls back to walking the tree when git is absent), skips binaries, and fails on: any home path (`/home/<name>/`, `/Users/<name>/`, a Windows `C:` user path) in any tracked text file, and `/tmp/` inside shipped `.gd` under `game/` that is not a test.
+- ALLOWLIST (prefix + reason, 4 entries): `.github/workflows/` (the runner's own home is where the job installs Godot), `labs/TASKS_ARCHIVE.md` and `labs/AGENTS_LOG.md` (append-only history of where past sessions ran), `scripts/cairn_recover.sh` (its job is to probe conventional install locations). The test ASSERTS every entry still covers a real hit, so a dead exemption cannot silently excuse a new path.
+- REAL FIX (not allowlisted): `labs/web_probe_r14.cjs` hardcoded a sandbox `node_modules` + output dir; it now reads `PROBE_NM` / `PROBE_OUT` / `PROBE_CHROME` with sane defaults (repo `node_modules`, the OS temp dir, the playwright cache).
+- RECEIPTS: `[runner] PASS test_absolute_path_lint (8s)` 10/0 -- the fixture leg writes a temp file holding a composed fake home path and the scan returns `probe.gd:1: <the match>` (a lint that cannot fail proves nothing; it FAILED on the first draft of this very file, which is why the fixtures and one docblock line are composed instead of literal), plus macOS/Windows shapes, `/tmp` in shipped code vs tests/docs, a URL path segment NOT matching, the 3,045-file real scan at zero, and the 4 live allowlist entries. `--lint-sets`: 298 declared / 478 runnable / 180 pinned, OK.
+- NOT DONE: this is a text scan, not a compiler -- a path assembled at runtime is invisible to it (documented, not a silent hole). No rendered/played check applies.
+
 ## 2026-12-04b -- the horde ring is seated on the sphere, not a flat XZ circle (#232, part 2)
 - SESSION GOAL (user): part 2 of #232 -- the weather horde's wolves spawned at flat `(60, 0, 0)` with planar spatial addresses (`0x503000000000000`) instead of on the globe surface.
 - ROOT CAUSE: `horde_event_service._build_spawn_queue` built its wave ring as `center + Vector3(cos(angle) * radius, 0, sin(angle) * radius)` -- pure world-XZ around the zone's planar `zone_center`. On the globe that is a point 60 m along world +X: not on the shell at all, and the spatial address it produced is the planar one.

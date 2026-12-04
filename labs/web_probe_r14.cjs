@@ -11,13 +11,16 @@ const http = require("http");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
-const NM = "/home/daytona/r14-webtest/node_modules";
+// Paths come from the environment so this probe runs on any box: point
+// PROBE_NM at a node_modules holding playwright + pngjs (default: the
+// repo root's own), PROBE_OUT at the screenshot dir (default: OS temp).
+const NM = process.env.PROBE_NM || path.resolve(process.cwd(), "node_modules");
 const { chromium } = require(NM + "/playwright");
 const { PNG } = require(NM + "/pngjs");
-const FULL_CHROME = os.homedir() + "/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome";
+const FULL_CHROME = process.env.PROBE_CHROME || (os.homedir() + "/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome");
 
 const WEB_ROOT = path.resolve(process.cwd(), "web");
-const OUT_DIR = "/home/daytona/r14-webtest/out";
+const OUT_DIR = process.env.PROBE_OUT || path.join(os.tmpdir(), "web_probe_r14");
 const PORT = 8099;
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
