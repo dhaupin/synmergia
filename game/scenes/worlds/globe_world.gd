@@ -627,6 +627,27 @@ func _install_walk_provider() -> void:
 		return clipmap.walk_surface_h(dir)
 
 
+## One slot of a horde wave's ring, seated on the walk surface (#232).
+## The horde service owns waves/mobs, not the sphere frame: a world that
+## knows its surface answers here, and a planar world simply has no such
+## method, so the service keeps its own XZ ring for that case. Reuses
+## ZoneSpawner's placement law -- the same one the proximity roster uses --
+## rather than a second copy of "where is the ground".
+## Returns Vector3.ZERO when the zone has no landmark (caller falls back).
+func horde_ring_slot(zone_id: String, i: int, count: int, arc_radius_m: float) -> Vector3:
+	if _zone_spawner == null:
+		return Vector3.ZERO
+	var center: Vector3 = _zone_spawn_point(zone_id)
+	if center == Vector3.ZERO:
+		return Vector3.ZERO
+	# ZoneSpawner works in the PLANET frame (its radius, its walk law), so
+	# hand it the canonical radius point and put planet_center back after --
+	# a floating-origin shift moves the world origin off the planet.
+	var dir: Vector3 = (center - planet_center).normalized()
+	var local: Vector3 = _zone_spawner.ring_point(dir * planet_radius, i, count, arc_radius_m)
+	return planet_center + local
+
+
 ## Terrain-only read at a world position (the player's mobility law
 ## samples this seam so walk-over rock caps never read as hills).
 func terrain_h_at(wpos: Vector3) -> float:

@@ -383,9 +383,27 @@ func _build_spawn_queue(h: Dictionary) -> Array:
 						templates.append(tid)
 	for i in range(templates.size()):
 		var angle := TAU * float(i) / float(templates.size())
-		var pos := center + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+		var pos := _ring_slot(str(h["zone_id"]), i, templates.size(), radius, center, angle)
 		queue.append({"pos": pos, "angle": angle, "template_id": templates[i]})
 	return queue
+
+
+## Where one wave slot actually stands (#232). The horde owns waves and
+## templates, not the shape of the world: a flattened XZ ring put the
+## weather horde's wolves at (60, 0, 0) -- 60 m along world +X, off the
+## shell, with planar spatial addresses -- so a slot asks the WORLD for a
+## seat on its own surface. A world that knows its ground answers
+## `horde_ring_slot` (the globe reuses ZoneSpawner's placement law); a
+## planar instance has no such method and keeps the old ring, which is
+## correct for a flat room.
+func _ring_slot(zone_id: String, i: int, count: int, radius: float, planar_center: Vector3, angle: float) -> Vector3:
+	var tree := get_tree()
+	var world = tree.current_scene if tree != null else null
+	if world != null and world.has_method("horde_ring_slot"):
+		var seated: Vector3 = world.horde_ring_slot(zone_id, i, count, radius)
+		if seated != Vector3.ZERO:
+			return seated
+	return planar_center + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
 
 ## Total mobs the CURRENT wave produces: the wave_def's spawn counts,
 ## or the flat mobs_per_wave for plain hordes.
@@ -568,7 +586,9 @@ func _spawn_boss(horde_id: String, h: Dictionary) -> void:
 	var is_finale: bool = int(h["wave_number"]) >= int(h["waves"])
 	h["boss_is_finale"] = is_finale
 	var ss := get_node_or_null("/root/SpawnService")
-	var zone_center: Vector3 = _zone_center_radius(str(h["zone_id"]))[0]
+	# The boss stands with the wave (#232): same surface seat as the ring, so
+	# a horde on the globe never drops its boss at a planar XZ point.
+	var zone_center: Vector3 = _ring_slot(str(h["zone_id"]), 0, 1, 0.0, _zone_center_radius(str(h["zone_id"]))[0], 0.0)
 	var boss = null
 	if ss != null and ss.has_method("spawn_boss"):
 		var alert_scopes: Array = []
