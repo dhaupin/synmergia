@@ -13,8 +13,15 @@
 ##   5. a world with NO record gets null -- the refusal path the scene logs, so
 ##      an empty world can never come from a hardcoded fallback;
 ##   6. the named refusals fire on values a designer can actually type;
-##   7. the literal roster is gone from the scene, which reads the record;
-##   8. exactly one authored record claims `world_main`.
+##   7a. the town rosters are the record too: 17 seats, 8 plaza / 9 capitol,
+##       every row authored with its FRAME (the frame used to be implied by
+##       which constant a row sat in) and every seat resolving to NPCData;
+##   7b. the town watch is the record, authored as an ANGLE, and each post's
+##       angle still equals the metre row it replaced on this world's radius;
+##   7c. the new categories refuse by name (unknown frame, unplaced row, no
+##       id, the same guard twice, an empty or unknown category);
+##   8. the literal rosters are gone from the scene, which reads the record;
+##   9. exactly one authored record claims `world_main`.
 ##
 ## Run headless (the runner takes the name without `.gd`):
 ##
@@ -35,6 +42,39 @@ const EXPECTED := [
 	["wolf", 285.0, 0.022],
 	["thistle_boar", 70.0, 0.020],
 	["training_dummy", 320.0, 0.010],
+]
+
+## SLICE 2: the town rosters, in authored order -- (npc_id, bearing, reach,
+## frame). These were VILLAGE_NPC_BATCH and CAPITOL_NPC_BATCH, where the frame
+## was implied by which constant a row sat in.
+const EXPECTED_NPCS := [
+	["npc_village_elder", 200.0, 0.009, "spawn"],
+	["npc_blacksmith_village", 44.0, 0.012, "spawn"],
+	["npc_merchant_general", -14.0, 0.013, "spawn"],
+	["npc_herbalist_village", 20.0, 0.012, "spawn"],
+	["npc_banker_village", -60.0, 0.011, "spawn"],
+	["npc_skill_academy_village", 160.0, 0.012, "spawn"],
+	["npc_jeweler_haven", 110.0, 0.012, "spawn"],
+	["npc_tidewright_fenwick", 135.0, 0.012, "spawn"],
+	["npc_armory_capital", 60.0, 0.005, "capitol"],
+	["npc_skill_academy_capital", -120.0, 0.005, "capitol"],
+	["npc_black_market_fixer", -30.0, 0.007, "capitol"],
+	["npc_banker_capital", 0.0, 0.007, "capitol"],
+	["npc_blacksmith_capital", 95.0, 0.006, "capitol"],
+	["npc_merchant_capital", 25.0, 0.006, "capitol"],
+	["npc_herbalist_capital", -70.0, 0.006, "capitol"],
+	["npc_elder_capital", 150.0, 0.006, "capitol"],
+	["npc_concord_herald", -95.0, 0.006, "capitol"],
+]
+
+## SLICE 2: the town watch -- (guard_id, bearing, reach_rad, the metres that
+## row used to author). The metre column is what makes the conversion provable:
+## 11 m and 15 m on Synmergia's radius must still be 11 m and 15 m.
+const EXPECTED_GUARDS := [
+	["guard_town", 15.0, 0.00055, 11.0],
+	["guard_town", 345.0, 0.00055, 11.0],
+	["guard_gate", 40.0, 0.00075, 15.0],
+	["guard_gate", 50.0, 0.00075, 15.0],
 ]
 
 var _pass := 0
@@ -139,11 +179,104 @@ func _run() -> void:
 	_assert(_refusal_for("main", [dup, dup]).contains("duplicates"),
 		"the same template at the same place twice is refused")
 
+	# --- 7a. the town rosters are the record (slice 2) -----------------------
+	_assert(content.town_npc_count() == EXPECTED_NPCS.size(),
+		"town roster has %d seats (authored %d)" % [content.town_npc_count(), EXPECTED_NPCS.size()])
+	var npc_plan: Array = content.town_npc_plan()
+	var npcs_ok := npc_plan.size() == EXPECTED_NPCS.size()
+	var spawn_seats := 0
+	var capitol_seats := 0
+	for i in mini(npc_plan.size(), EXPECTED_NPCS.size()):
+		var row: Dictionary = npc_plan[i]
+		var want: Array = EXPECTED_NPCS[i]
+		var same: bool = str(row["npc_id"]) == str(want[0]) \
+			and absf(float(row["bearing_deg"]) - float(want[1])) <= 0.001 \
+			and absf(float(row["reach_rad"]) - float(want[2])) <= 0.000001 \
+			and str(row["frame"]) == str(want[3])
+		if not same:
+			npcs_ok = false
+			print("    seat %d is %s, authored %s" % [i, str(row), str(want)])
+		if str(row["frame"]) == "spawn":
+			spawn_seats += 1
+		elif str(row["frame"]) == "capitol":
+			capitol_seats += 1
+	_assert(npcs_ok, "the town plan is the authored roster, in order, frame and all")
+	_assert(spawn_seats == 8 and capitol_seats == 9,
+		"the plan splits 8 plaza seats / 9 capitol seats (got %d / %d)" % [spawn_seats, capitol_seats])
+	var npcs_resolve := true
+	for row in npc_plan:
+		var npc = ds.get_npc(str(row["npc_id"]))
+		if npc == null or str(npc.display_name).strip_edges() == "":
+			npcs_resolve = false
+			print("    seat '%s' does not resolve to NPCData" % str(row["npc_id"]))
+	_assert(npcs_resolve, "every town seat resolves to a real NPCData")
+	_assert(content.category_refusal("town_npcs") == "",
+		"the town category places rows (its refusal is empty)")
+
+	# --- 7b. the town watch is the record, authored as an ANGLE -------------
+	_assert(content.guard_count() == EXPECTED_GUARDS.size(),
+		"the watch has %d posts (authored %d)" % [content.guard_count(), EXPECTED_GUARDS.size()])
+	var guard_plan: Array = content.guard_plan()
+	var guards_ok := guard_plan.size() == EXPECTED_GUARDS.size()
+	for i in mini(guard_plan.size(), EXPECTED_GUARDS.size()):
+		var row: Dictionary = guard_plan[i]
+		var want: Array = EXPECTED_GUARDS[i]
+		if str(row["guard_id"]) != str(want[0]) \
+				or absf(float(row["bearing_deg"]) - float(want[1])) > 0.001 \
+				or absf(float(row["reach_rad"]) - float(want[2])) > 0.000001:
+			guards_ok = false
+			print("    post %d is %s, authored %s" % [i, str(row), str(want)])
+	_assert(guards_ok, "the watch plan is the authored roster, in order")
+	# The conversion is the point: the angle must still be the metre row it
+	# replaced, on THIS world's authored radius.
+	var radius: float = float(world.radius_m) if world != null and "radius_m" in world else 0.0
+	_assert(radius > 0.0, "the world declares a radius (radius_m)")
+	var metres_ok := true
+	for i in mini(guard_plan.size(), EXPECTED_GUARDS.size()):
+		var as_metres: float = float(guard_plan[i]["reach_rad"]) * radius
+		var want_m: float = float(EXPECTED_GUARDS[i][3])
+		if absf(as_metres - want_m) > 0.05:
+			metres_ok = false
+			print("    post %d sits %.2f m out, authored %.2f m" % [i, as_metres, want_m])
+	_assert(metres_ok, "every guard's angle is the metre row it replaced (11 m / 15 m)")
+	var guards_resolve := true
+	for row in guard_plan:
+		if load("res://data/guards/%s.tres" % str(row["guard_id"])) == null:
+			guards_resolve = false
+			print("    guard '%s' has no GuardData record" % str(row["guard_id"]))
+	_assert(guards_resolve, "every posted guard id resolves to a GuardData record")
+
+	# --- 7c. the named refusals for the new categories ----------------------
+	_assert(_refusal_rows("main", [{"npc_id": "npc_x", "bearing_deg": 10.0, "reach_rad": 0.01, "frame": "moon"}], []).contains("frame"),
+		"a town row with an unknown frame is refused by name")
+	_assert(_refusal_rows("main", [{"bearing_deg": 10.0, "reach_rad": 0.01, "frame": "spawn"}], []).contains("npc_id"),
+		"a town row naming no npc_id is refused")
+	_assert(_refusal_rows("main", [{"npc_id": "npc_x", "bearing_deg": 10.0, "frame": "spawn"}], []).contains("bearing_deg"),
+		"a town row with no placement is refused")
+	_assert(_refusal_rows("main", [], [{"bearing_deg": 10.0, "reach_rad": 0.01}]).contains("guard_id"),
+		"a guard row naming no guard_id is refused")
+	var same_guard := {"guard_id": "guard_town", "bearing_deg": 10.0, "reach_rad": 0.01}
+	_assert(_refusal_rows("main", [], [same_guard, same_guard]).contains("duplicates"),
+		"the same guard twice on one bearing is refused")
+	var empty_cat := WorldContentData.new()
+	empty_cat.id = "main"
+	_assert(empty_cat.category_refusal("guards").contains("no guards rows"),
+		"an empty category says so by name (a world may place none, not silently)")
+	_assert(empty_cat.category_refusal("plots").contains("unknown category"),
+		"an unknown category names the known ones")
+
 	# --- 7. the literal roster is gone from the scene -------------------------
 	var src := FileAccess.get_file_as_string(SCENE_PATH)
 	_assert(not src.is_empty(), "the scene source is readable")
 	_assert(not src.contains("GLOBE_ENEMY_BATCH"),
 		"the literal batch table is gone from the scene (no second roster)")
+	for gone in ["VILLAGE_NPC_BATCH", "CAPITOL_NPC_BATCH", "GLOBE_GUARD_BATCH"]:
+		_assert(not src.contains(gone),
+			"the literal '%s' is gone from the scene" % gone)
+	_assert(src.contains("town_npc_plan()") and src.contains("guard_plan()"),
+		"the scene places both rosters from the record")
+	_assert(src.contains("_globe_angle_surface"),
+		"the scene seats content by ANGLE (the record's own unit)")
 	_assert(src.contains("get_world_content("),
 		"the scene resolves its roster through DataService")
 	_assert(src.contains("batch_plan()"),
@@ -152,7 +285,7 @@ func _run() -> void:
 		_assert(not src.contains("\"%s\", %.1f" % [str(want[0]), float(want[1])]),
 			"the scene carries no literal row for '%s'" % str(want[0]))
 
-	# --- 8. exactly one authored record claims world_main --------------------
+	# --- 9. exactly one authored record claims world_main --------------------
 	var claimants: Array = []
 	var dir := DirAccess.open(ROSTER_DIR)
 	if dir != null:
@@ -164,6 +297,17 @@ func _run() -> void:
 				claimants.append(f)
 	_assert(claimants.size() == 1,
 		"exactly one authored record claims world '%s' (%s)" % [wid, str(claimants)])
+
+
+## A throwaway record carrying a valid enemy roster plus the given new-category
+## rows, so a refusal can only come from the category under test.
+func _refusal_rows(id: String, npcs: Array, guards: Array) -> String:
+	var rec := WorldContentData.new()
+	rec.id = id
+	rec.enemy_batches = [{"template_id": "wolf", "bearing_deg": 0.0, "reach_rad": 0.01}]
+	rec.town_npcs = npcs
+	rec.guards = guards
+	return rec.refusal()
 
 
 ## Build a throwaway record with the given roster and return its refusal.

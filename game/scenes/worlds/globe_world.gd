@@ -172,20 +172,15 @@ var _zone_bodies: Dictionary = {}
 var _zone_spawn_accum: float = 0.0
 const ZONE_SPAWN_TICK_S: float = 0.5
 
-## PLANAR-RETIREMENT STEP 3: the town watch. Each entry is
-## (GuardData id in data/guards/, bearing_deg, reach_m). Guards are
-## created from their GuardData (the planar scene's authored guards),
-## given a GuardAI brain + EntityService registration, and posted at
-## their spawn point (the return-to-post law needs a REAL post, so the
-## loaded GuardData is duplicated before its post_position is stamped).
-const GLOBE_GUARD_BATCH: Array = [
-	# guard_data_id, bearing_deg (spawn tangent frame), reach_m
-	# (the planar scene's four: the plaza watch + the east-gate watch)
-	["guard_town", 15.0, 11.0],
-	["guard_town", 345.0, 11.0],
-	["guard_gate", 40.0, 15.0],
-	["guard_gate", 50.0, 15.0],
-]
+## PLANAR-RETIREMENT STEP 3: the town watch. The roster is AUTHORED
+## CONTENT (#192): `guards` in data/world_content/world_content_<world>.tres
+## names (GuardData id, bearing_deg, reach_rad) on the spawn tangent frame --
+## an ANGLE, not the metres this constant used to carry, because eleven metres
+## is a different fraction of Synmergia than of the moon. Guards are created
+## from their GuardData (the planar scene's authored guards), given a GuardAI
+## brain + EntityService registration, and posted at their spawn point (the
+## return-to-post law needs a REAL post, so the loaded GuardData is duplicated
+## before its post_position is stamped).
 ## The Ascent + the dev Moon Gate stand a short walk from the plaza, on
 ## their own bearings clear of the Concord props (door -40, stone 40)
 ## and the village belt (ankh -150, moongate -110, boutstones 120).
@@ -1056,9 +1051,19 @@ func _setup_blessed_marks() -> void:
 ## every planet scale, which a radian reach cannot give (the same reason
 ## village_props._build_batch_meters exists).
 func _globe_meter_surface(center: Vector3, bearing_deg: float, reach_m: float) -> Vector3:
+	# A metre row is a length on ONE body; the placement law below is angular.
+	# Structural rows that still author metres (gates, the portal, the housing
+	# plot) divide here, at their call site -- #192 slice 3 moves them.
+	return _globe_angle_surface(center, bearing_deg, reach_m / maxf(planet_radius, 1.0))
+
+
+## The same seat, authored as an ANGLE: `reach_rad` out along `center`'s
+## tangent frame at `bearing_deg`, riding the walk law's lift. This is the form
+## a world content record authors, because an angle means the same thing on
+## Synmergia and on the moon.
+func _globe_angle_surface(center: Vector3, bearing_deg: float, reach_rad: float) -> Vector3:
 	var east: Vector3 = Vector3(0, 1, 0).cross(center).normalized()
 	var north: Vector3 = center.cross(east).normalized()
-	var reach_rad: float = reach_m / maxf(planet_radius, 1.0)
 	var rad: float = deg_to_rad(bearing_deg)
 	var dir: Vector3 = (center + east * (reach_rad * cos(rad)) \
 		+ north * (reach_rad * sin(rad))).normalized()
@@ -1110,17 +1115,29 @@ func _build_globe_guards() -> void:
 	var es = get_node_or_null("/root/EntityService")
 	var tm = get_node_or_null("/root/TargetingManager")
 	var center: Vector3 = TerrainGenRef.SPAWN_CENTER
+	# THE WATCH IS THE RECORD (#192): guards, bearing_deg + reach_rad on the
+	# spawn tangent frame. No record, no watch -- refused by name.
+	var DS = get_node_or_null("/root/DataService")
+	var content = DS.get_world_content(_content_world_id()) if DS != null and DS.has_method("get_world_content") else null
+	if content == null:
+		_log_backend("error", "GlobeWorld: no world content record for '%s' -- town watch REFUSED (author data/world_content/world_content_*.tres)" % _content_world_id())
+		return
+	var empty_reason: String = str(content.category_refusal("guards"))
+	if empty_reason != "":
+		_log_backend("warn", "GlobeWorld: %s -- no guards on the watch" % empty_reason)
+		return
 	var placed: int = 0
-	for entry in GLOBE_GUARD_BATCH:
-		var data = load("res://data/guards/%s.tres" % str(entry[0]))
+	for entry in content.guard_plan():
+		var guard_id := str(entry["guard_id"])
+		var data = load("res://data/guards/%s.tres" % guard_id)
 		if data == null:
-			_log_backend("warn", "GlobeWorld: guard data '%s' missing" % str(entry[0]))
+			_log_backend("warn", "GlobeWorld: guard data '%s' missing" % guard_id)
 			continue
 		# Duplicate so the post position can be stamped without
 		# mutating the shared .tres resource (the return-to-post
 		# law needs a REAL post at the guard's own spawn point).
 		data = data.duplicate()
-		var surface: Vector3 = _globe_meter_surface(center, float(entry[1]), float(entry[2]))
+		var surface: Vector3 = _globe_angle_surface(center, float(entry["bearing_deg"]), float(entry["reach_rad"]))
 		data.post_position = surface
 		var guard: Node3D = guard_script.new()
 		guard.display_name = str(data.display_name)
@@ -1709,41 +1726,17 @@ func _barque_wake_landing(gateway_id: String) -> Vector3:
 ## spawn plaza's tangent frame; the capitol two stand in the strand
 ## frame -- each riding its dir's walk lift + a stall raise.
 ## Ducks SpawnService like the underworld does (script-mode safe).
+##
+## The rosters are AUTHORED CONTENT (#192): `town_npcs` in
+## data/world_content/world_content_<world>.tres names every seat as
+## (npc_id, bearing_deg, reach_rad, frame). The two per-plaza constants this
+## replaced (the village roster and the capitol roster -- see the record's own
+## notes for their history) implied the frame by WHICH constant a row sat in;
+## the record SAYS it, so a row cannot silently move plazas.
 const TerrainGenRef = preload("res://scenes/worlds/terrain_gen.gd")
-const VILLAGE_NPC_BATCH: Array = [
-	# npc_id, bearing_deg (spawn tangent frame), reach_rad
-	["npc_village_elder", 200.0, 0.009],
-	["npc_blacksmith_village", 44.0, 0.012],
-	["npc_merchant_general", -14.0, 0.013],
-	["npc_herbalist_village", 20.0, 0.012],
-	["npc_banker_village", -60.0, 0.011],
-	["npc_skill_academy_village", 160.0, 0.012],
-	# The Haven Jeweler (Marsh Piper): the shore's pearl-cutter, the
-	# jewelry line's own stall on the plaza arc (the pearl industry
-	# learned a face). Bearing 110 keeps an open lane: off the
-	# smithy's 44 and the academy's 160, clear sky between stalls.	
-	["npc_jeweler_haven", 110.0, 0.012],
-	# Old Fenwick, the Haven Tidewright: the shore's plankwright, the
-	# fence & plank yard's own stall on the plaza arc. Bearing 135
-	# keeps the ring lawful: off the jeweler's 110 and the academy's
-	# 160, one open sky-lane between the three.
-	["npc_tidewright_fenwick", 135.0, 0.012],
-]
-const CAPITOL_NPC_BATCH: Array = [
-	# npc_id, bearing_deg (capitol strand frame), reach_rad
-	["npc_armory_capital", 60.0, 0.005],
-	["npc_skill_academy_capital", -120.0, 0.005],
-	["npc_black_market_fixer", -30.0, 0.007],
-	["npc_banker_capital", 0.0, 0.007],
-	["npc_blacksmith_capital", 95.0, 0.006],
-	["npc_merchant_capital", 25.0, 0.006],
-	["npc_herbalist_capital", -70.0, 0.006],
-	["npc_elder_capital", 150.0, 0.006],
-	# The Concord Herald: the sink shrine's keeper (village_props
-	# CAPITOL_BATCH carries the pillar itself at the same bearing,
-	# one step out; the herald stands plaza-side of it).
-	["npc_concord_herald", -95.0, 0.006],
-]
+## frame id -> the tangent frame its bearings ride, resolved at placement time.
+const NPC_FRAME_SPAWN: String = "spawn"
+const NPC_FRAME_CAPITOL: String = "capitol"
 
 
 func _build_town_npcs() -> void:
@@ -1752,14 +1745,34 @@ func _build_town_npcs() -> void:
 	if SS == null or DS == null or not SS.has_method("spawn_npc_entity"):
 		_log_backend("warn", "GlobeWorld: town NPCs idle (SpawnService/DataService absent)")
 		return
-	for entry in VILLAGE_NPC_BATCH:
-		_spawn_town_npc(str(entry[0]), TerrainGenRef.SPAWN_CENTER, \
-			float(entry[1]), float(entry[2]), SS, DS, starter_village)
-	for entry in CAPITOL_NPC_BATCH:
-		_spawn_town_npc(str(entry[0]), TerrainGenRef.capitol_plaza_dir(), \
-			float(entry[1]), float(entry[2]), SS, DS, capitol_monolith)
-	_log_backend("info", "GlobeWorld: town rosters placed (%d village, %d capitol)" \
-		% [VILLAGE_NPC_BATCH.size(), CAPITOL_NPC_BATCH.size()])
+	# THE ROSTER IS THE RECORD. No record, no roster: say so by name rather
+	# than fall back to a table in code.
+	var content = DS.get_world_content(_content_world_id()) if DS.has_method("get_world_content") else null
+	if content == null:
+		_log_backend("error", "GlobeWorld: no world content record for '%s' -- town rosters REFUSED (author data/world_content/world_content_*.tres)" % _content_world_id())
+		return
+	var plan: Array = content.town_npc_plan()
+	var empty_reason: String = str(content.category_refusal("town_npcs"))
+	if empty_reason != "":
+		_log_backend("warn", "GlobeWorld: %s -- zero town NPCs" % empty_reason)
+		return
+	var village: int = 0
+	var capitol: int = 0
+	for entry in plan:
+		var frame := str(entry["frame"])
+		if frame == NPC_FRAME_CAPITOL:
+			_spawn_town_npc(str(entry["npc_id"]), TerrainGenRef.capitol_plaza_dir(), \
+				float(entry["bearing_deg"]), float(entry["reach_rad"]), SS, DS, capitol_monolith)
+			capitol += 1
+		elif frame == NPC_FRAME_SPAWN:
+			_spawn_town_npc(str(entry["npc_id"]), TerrainGenRef.SPAWN_CENTER, \
+				float(entry["bearing_deg"]), float(entry["reach_rad"]), SS, DS, starter_village)
+			village += 1
+		else:
+			# The record's own validator refuses an unknown frame, so this
+			# is only reachable for a record installed before that leg.
+			_log_backend("warn", "GlobeWorld: town NPC '%s' rides unknown frame '%s'; not placed" % [str(entry["npc_id"]), frame])
+	_log_backend("info", "GlobeWorld: town rosters placed (%d village, %d capitol)" % [village, capitol])
 
 
 ## One town NPC at `center`'s tangent bearing `reach` out, riding the

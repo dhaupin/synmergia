@@ -23,8 +23,122 @@ enemy_batches = [{
 "reach_rad": 0.01,
 "template_id": "training_dummy"
 }]
+town_npcs = [{
+"bearing_deg": 200.0,
+"frame": "spawn",
+"npc_id": "npc_village_elder",
+"reach_rad": 0.009
+}, {
+"bearing_deg": 44.0,
+"frame": "spawn",
+"npc_id": "npc_blacksmith_village",
+"reach_rad": 0.012
+}, {
+"bearing_deg": -14.0,
+"frame": "spawn",
+"npc_id": "npc_merchant_general",
+"reach_rad": 0.013
+}, {
+"bearing_deg": 20.0,
+"frame": "spawn",
+"npc_id": "npc_herbalist_village",
+"reach_rad": 0.012
+}, {
+"bearing_deg": -60.0,
+"frame": "spawn",
+"npc_id": "npc_banker_village",
+"reach_rad": 0.011
+}, {
+"bearing_deg": 160.0,
+"frame": "spawn",
+"npc_id": "npc_skill_academy_village",
+"reach_rad": 0.012
+}, {
+"bearing_deg": 110.0,
+"frame": "spawn",
+"npc_id": "npc_jeweler_haven",
+"reach_rad": 0.012
+}, {
+"bearing_deg": 135.0,
+"frame": "spawn",
+"npc_id": "npc_tidewright_fenwick",
+"reach_rad": 0.012
+}, {
+"bearing_deg": 60.0,
+"frame": "capitol",
+"npc_id": "npc_armory_capital",
+"reach_rad": 0.005
+}, {
+"bearing_deg": -120.0,
+"frame": "capitol",
+"npc_id": "npc_skill_academy_capital",
+"reach_rad": 0.005
+}, {
+"bearing_deg": -30.0,
+"frame": "capitol",
+"npc_id": "npc_black_market_fixer",
+"reach_rad": 0.007
+}, {
+"bearing_deg": 0.0,
+"frame": "capitol",
+"npc_id": "npc_banker_capital",
+"reach_rad": 0.007
+}, {
+"bearing_deg": 95.0,
+"frame": "capitol",
+"npc_id": "npc_blacksmith_capital",
+"reach_rad": 0.006
+}, {
+"bearing_deg": 25.0,
+"frame": "capitol",
+"npc_id": "npc_merchant_capital",
+"reach_rad": 0.006
+}, {
+"bearing_deg": -70.0,
+"frame": "capitol",
+"npc_id": "npc_herbalist_capital",
+"reach_rad": 0.006
+}, {
+"bearing_deg": 150.0,
+"frame": "capitol",
+"npc_id": "npc_elder_capital",
+"reach_rad": 0.006
+}, {
+"bearing_deg": -95.0,
+"frame": "capitol",
+"npc_id": "npc_concord_herald",
+"reach_rad": 0.006
+}]
+guards = [{
+"bearing_deg": 15.0,
+"guard_id": "guard_town",
+"reach_rad": 0.00055
+}, {
+"bearing_deg": 345.0,
+"guard_id": "guard_town",
+"reach_rad": 0.00055
+}, {
+"bearing_deg": 40.0,
+"guard_id": "guard_gate",
+"reach_rad": 0.00075
+}, {
+"bearing_deg": 50.0,
+"guard_id": "guard_gate",
+"reach_rad": 0.00075
+}]
 
-# The four rows above were `GLOBE_ENEMY_BATCH` in scenes/worlds/globe_world.gd
+# SLICE 2 adds the two rosters that were still constants in the scene:
+# `town_npcs` (VILLAGE_NPC_BATCH + CAPITOL_NPC_BATCH, folded into one list with
+# a `frame` column so the frame is authored instead of implied by which
+# constant a row sat in) and `guards` (GLOBE_GUARD_BATCH).
+#
+# The guard rows were authored as REACH IN METRES (11 m for the plaza watch,
+# 15 m for the east gate). That is a length on ONE body, so the record keeps the
+# angle the scene actually places with: 11/20000 = 0.00055 rad, and 15/20000 =
+# 0.00075 rad on Synmergia's 20 km radius. The scene's metre rows divide by the
+# radius at their call site; these do not have to.
+#
+# The four enemy rows below were `GLOBE_ENEMY_BATCH` in scenes/worlds/globe_world.gd
 # until #192: wolves and a boar on the village outskirts, a training dummy on
 # the plaza. Keys are alphabetical because that is how Godot writes a
 # Dictionary in a .tres; the roster order is the array order, and that order is

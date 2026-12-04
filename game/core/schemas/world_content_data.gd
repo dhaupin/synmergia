@@ -5,12 +5,16 @@
 ## Array in `scenes/worlds/globe_world.gd`. This is the record that replaces it,
 ## one per world, resolved through `DataService.get_world_content(world_id)`.
 ##
-## SLICE 1 IS ONE CATEGORY: enemy spawn batches. Guards, NPC batches, gates,
-## plots and arena covers still live in code and want their own issues. Guards
-## in particular are NOT this shape: their roster authors `reach_m` (metres)
-## where an enemy batch authors `reach_rad` (an angle), and folding two units
-## into one field is how a placement silently moves when the planet radius
-## changes.
+## THREE CATEGORIES ARE MOVED (slice 2): enemy spawn batches, the town NPC
+## rosters (village frame and capitol frame) and the town watch. Gates, the
+## dungeon portal, the housing plot and the arena cover are still single
+## structural rows in the scene: each names a node, a label and a target world
+## as well as a bearing, so they are a different shape and want slice 3.
+##
+## WHY GUARDS ARE AN ANGLE NOW. Their row used to author `reach_m`, which is a
+## length on ONE body: eleven metres is a different fraction of Synmergia than
+## of the moon. The record keeps the angle the scene actually places with; the
+## metre row it came from simply divides by the world's own radius.
 ##
 ## WHY REACH IS AN ANGLE. The globe places a batch on the world's own spawn
 ## tangent frame: `bearing_deg` around that frame's up axis, `reach_rad` out
@@ -39,6 +43,27 @@ class_name WorldContentData
 ## `enemy_` prefix; the id is bare, e.g. `wolf`).
 @export var enemy_batches: Array = []
 
+## The town NPC rosters: one Dictionary per placed NPC.
+##   {"npc_id": String, "bearing_deg": float, "reach_rad": float,
+##    "frame": String}
+## `frame` names WHICH authored tangent frame the bearing rides: `spawn` (the
+## plaza the player boots on) or `capitol` (the strand frame across the
+## strait). A bearing is a signed yaw in degrees on that frame, so negatives
+## are legal and mean the same thing they always did.
+@export var town_npcs: Array = []
+
+## The town watch: one Dictionary per posted guard.
+##   {"guard_id": String, "bearing_deg": float, "reach_rad": float}
+## `guard_id` is a GuardData id from `data/guards/`.
+@export var guards: Array = []
+
+## The frames a town row may ride. A typo here used to mean a whole roster
+## stood on the wrong plaza with no error; it is a named refusal now.
+const NPC_FRAMES := ["spawn", "capitol"]
+
+## The categories this record can place, in the order the scene places them.
+const CATEGORIES := ["enemy_batches", "town_npcs", "guards"]
+
 ## The one readable form of the roster: normalized copies, never the stored
 ## Dictionaries (a caller that mutates what it gets must not edit the record).
 func batch_plan() -> Array:
@@ -57,6 +82,70 @@ func batch_plan() -> Array:
 
 func batch_count() -> int:
 	return enemy_batches.size()
+
+
+## The town roster as normalized copies, in authored order. Never the stored
+## Dictionaries: a caller that mutates what it gets must not edit the record.
+func town_npc_plan() -> Array:
+	var out: Array = []
+	for entry in town_npcs:
+		if entry is not Dictionary:
+			continue
+		var row: Dictionary = entry
+		out.append({
+			"npc_id": str(row.get("npc_id", "")),
+			"bearing_deg": float(row.get("bearing_deg", 0.0)),
+			"reach_rad": float(row.get("reach_rad", 0.0)),
+			"frame": str(row.get("frame", "")),
+		})
+	return out
+
+
+## The town watch as normalized copies, in authored order.
+func guard_plan() -> Array:
+	var out: Array = []
+	for entry in guards:
+		if entry is not Dictionary:
+			continue
+		var row: Dictionary = entry
+		out.append({
+			"guard_id": str(row.get("guard_id", "")),
+			"bearing_deg": float(row.get("bearing_deg", 0.0)),
+			"reach_rad": float(row.get("reach_rad", 0.0)),
+		})
+	return out
+
+
+func town_npc_count() -> int:
+	return town_npcs.size()
+
+
+func guard_count() -> int:
+	return guards.size()
+
+
+## How many rows one category places. An unknown category is 0 and
+## `category_refusal` says so by name.
+func category_count(category: String) -> int:
+	match category:
+		"enemy_batches":
+			return enemy_batches.size()
+		"town_npcs":
+			return town_npcs.size()
+		"guards":
+			return guards.size()
+	return 0
+
+
+## The reason a category places nothing, or "" when it has rows. This is a
+## NAMED refusal for the scene to log, not an invalid record: a world may
+## honestly place no guards. What it may not do is place none silently.
+func category_refusal(category: String) -> String:
+	if not CATEGORIES.has(category):
+		return "world_content '%s': unknown category '%s' (known: %s)" % [id, category, ", ".join(CATEGORIES)]
+	if category_count(category) == 0:
+		return "world_content '%s': no %s rows (this record places none of that content)" % [id, category]
+	return ""
 
 
 ## The template ids in roster order, for a consumer that wants to resolve
@@ -91,16 +180,59 @@ func refusal() -> String:
 		var template_id := str(row.get("template_id", "")).strip_edges()
 		if template_id == "":
 			return "world_content '%s': batch %d names no template_id" % [id, i]
-		if not row.has("bearing_deg") or not row.has("reach_rad"):
-			return "world_content '%s': batch %d ('%s') needs bearing_deg and reach_rad" % [id, i, template_id]
+		var placed := _batch_placement_refusal("batch", i, template_id, row)
+		if placed != "":
+			return placed
 		var bearing := float(row.get("bearing_deg", 0.0))
-		if bearing < 0.0 or bearing >= 360.0:
-			return "world_content '%s': batch %d ('%s') bearing %.1f is outside one turn [0, 360)" % [id, i, template_id, bearing]
 		var reach := float(row.get("reach_rad", 0.0))
-		if reach <= 0.0 or reach >= PI:
-			return "world_content '%s': batch %d ('%s') reach %.4f rad is outside (0, PI)" % [id, i, template_id, reach]
 		var key := "%s@%.1f/%.4f" % [template_id, bearing, reach]
 		if seen.has(key):
 			return "world_content '%s': batch %d ('%s') duplicates batch %d (same template, bearing and reach)" % [id, i, template_id, int(seen[key])]
+		seen[key] = i
+	var npc_refusal := _roster_refusal("town_npcs", town_npcs, "npc_id", true)
+	if npc_refusal != "":
+		return npc_refusal
+	return _roster_refusal("guards", guards, "guard_id", false)
+
+
+## Shared placement check for one row: the bearing and reach legs every
+## category needs. `label` names the row kind in the message.
+func _batch_placement_refusal(label: String, i: int, name: String, row: Dictionary) -> String:
+	if not row.has("bearing_deg") or not row.has("reach_rad"):
+		return "world_content '%s': %s %d ('%s') needs bearing_deg and reach_rad" % [id, label, i, name]
+	var bearing := float(row.get("bearing_deg", 0.0))
+	if absf(bearing) >= 360.0:
+		return "world_content '%s': %s %d ('%s') bearing %.1f is outside one turn (-360, 360)" % [id, label, i, name, bearing]
+	var reach := float(row.get("reach_rad", 0.0))
+	if reach <= 0.0 or reach >= PI:
+		return "world_content '%s': %s %d ('%s') reach %.4f rad is outside (0, PI)" % [id, label, i, name, reach]
+	return ""
+
+
+## The legs a whole roster shares (town NPCs, the town watch): an optional
+## category (empty is legal -- the scene logs `category_refusal`), but every
+## ROW it does carry must be placeable, and `with_frame` adds the frame leg a
+## town roster needs. Duplicate keys are the same body twice on one spot.
+func _roster_refusal(category: String, rows: Array, id_key: String, with_frame: bool) -> String:
+	var seen: Dictionary = {}
+	for i in rows.size():
+		var entry = rows[i]
+		if entry is not Dictionary:
+			return "world_content '%s': %s %d is not a dictionary" % [id, category, i]
+		var row: Dictionary = entry
+		var row_id := str(row.get(id_key, "")).strip_edges()
+		if row_id == "":
+			return "world_content '%s': %s %d names no %s" % [id, category, i, id_key]
+		var placed := _batch_placement_refusal(category.trim_suffix("s"), i, row_id, row)
+		if placed != "":
+			return placed
+		var key := "%s@%.1f" % [row_id, float(row.get("bearing_deg", 0.0))]
+		if with_frame:
+			var frame := str(row.get("frame", "")).strip_edges()
+			if not NPC_FRAMES.has(frame):
+				return "world_content '%s': %s %d ('%s') frame '%s' is not one of %s" % [id, category, i, row_id, frame, ", ".join(NPC_FRAMES)]
+			key = "%s@%s@%.1f" % [row_id, frame, float(row.get("bearing_deg", 0.0))]
+		if seen.has(key):
+			return "world_content '%s': %s %d ('%s') duplicates row %d (same id and bearing)" % [id, category, i, row_id, int(seen[key])]
 		seen[key] = i
 	return ""
