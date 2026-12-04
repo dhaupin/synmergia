@@ -55,21 +55,20 @@ func _ready() -> void:
 	panel_closed.connect(func() -> void: closed.emit())
 
 func _setup_panel() -> void:
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(450, 400)
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background,
-		UIStyles.COLORS.error,
-		3,
-		"lg",
-		"lg"))
-	panel.name = "Panel"
-	add_child(panel)
+	set_title("Submit Report")
+	set_panel_size(Vector2(450, 400))
 
-	var main := VBoxContainer.new()
-	main.name = "Main"
+## A red-bordered sheet marks a report; re-style the base box rather than
+## building a second one.
+func _setup_base_panel() -> PanelContainer:
+	var panel := super()
+	panel.add_theme_stylebox_override("panel",
+		UIStyles.create_panel_style(UIStyles.COLORS.background, UIStyles.COLORS.error, 3))
+	return panel
+
+func _setup_content() -> void:
+	var main := add_content_to_panel(get_panel())
 	main.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel.add_child(main)
 
 	var type_label := Label.new()
 	type_label.text = "Report Type:"
@@ -137,6 +136,7 @@ func _setup_panel() -> void:
 	_cooldown_label.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 	_cooldown_label.name = "CooldownLabel"
 	main.add_child(_cooldown_label)
+
 
 func _setup_header() -> void:
 	# The title IS a panel heading and changes with the report type, so it lives

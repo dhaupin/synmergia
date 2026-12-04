@@ -142,6 +142,38 @@ content is built lazily by `_ensure_content()` inside `UIPanel`'s standard
 audit that counts `pass` bodies would flag both as broken; they are the two
 healthiest panels in the list. Judge the hook, not the keyword.
 
+## The consolidation backlog (2026-12-04s sweep)
+
+A mechanical pass over `game/ui/**/*.gd` for the four shapes that make a panel
+drift from the base. Counts are of files, not lines.
+
+| Shape | Count | Why it matters | Gate |
+|---|---|---|---|
+| builds its own `Panel` node | 13 | the copy is where the close X, the header row and the size clamp stop being shared | `test_panel_contract` own-Panel ratchet (shrink-only) |
+| overrides `_setup_header()` | 8 | sanctioned hook, but most hand-roll what `set_title` + the standard pass already do | none (review) |
+| hand-rolls a close `Button.new()` | 4 | no accessible name, no focus style, no `create_close_button()` | `test_panel_a11y` (partial) |
+| legacy `_setup_ui()` hook | 2 exempt | lazy context menu, non-panel overlay | `test_panel_contract` leg 8 |
+
+**The own-Panel list** (convert with `set_title` + `set_panel_size` in
+`_setup_panel`, content in `_setup_content`, a different tint re-styled through
+`_setup_base_panel` -- `guild_ui` and `report_dialog` are the reference
+conversions):
+
+`action_menu` (lazy by design) · `blacksmith_ui` · `dialog_ui` ·
+`inventory_ui` · `settings_panel` · `shop_ui` · `skill_academy_ui` ·
+`workbench_ui` · `character_stats_ui` · `character_transfer_ui` ·
+`friends_list` · `party_ui` · `trade_ui`
+
+**Already standard, do not touch:** `voting_ui` (this round), `admin_dashboard`
+(this round), `quest_ui`, `title_ui`, `bank_ui`, `faction_ui`,
+`achievement_ui`, `action_bar`, `quick_access_bar`, `chronicle_ui`,
+`sky_almanac_ui`, `mount_ui`, `ferry_dock_ui`, `premium_shop_ui`,
+`agent_roster_ui`, `channel_settings_ui`, `container_ui`, `ignore_book_ui`.
+
+The ratchet is the point: a new panel that copies the base is refused outright,
+so the list can only shrink. Converting one is a mechanical edit plus a run of
+`test_panel_contract` + that panel's own test.
+
 ## The table
 
 Columns: the script, its own header line (verbatim, truncated), state, and the

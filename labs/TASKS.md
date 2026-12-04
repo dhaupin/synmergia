@@ -51,6 +51,34 @@ recent sessions stay here. Git history remains the durable record.
 
 ## 2026-12-04q2 -- the panel contract: one owner, and one door
 
+## 2026-12-04t -- the vote surface, the report taxonomy, the cooldown readout, the sweep
+
+- **Voting (F9) had no producer and a broken cast.** Nothing in the tree ever
+  created a vote, so `get_open_votes()` always answered empty, and the panel
+  called `cast_vote(voter, vote, option)` against `cast_vote(vote, voter,
+  option)` -- every cast failed "Vote not found". The chain is now: an ABUSE
+  report opens a 12h validation vote (subject only, never the body) -> the
+  `trusted_jury` privilege (level 9) gates who sees it -> casting records the
+  XP that earns that privilege (nothing did, so it was unreachable) -> a passed
+  vote applies its verdict through the new narrow
+  `PlayerReporter.apply_community_verdict` (ESCALATED / DISMISSED), no quorum
+  leaves the report PENDING. Receipt: `test_vote_surface` (29 assertions).
+- **The report dialog kept a second ReportType enum** (PLAYER_ABUSE=0..) beside
+  the service's (ABUSE=0..) and translated through a match. It holds the
+  service's value now; `test_ui_doors` has a taxonomy leg.
+- **The cooldown readout never animated on the tween path** (it looked its box
+  up by `"VBoxContainer/HSBoxContainer"`, which never existed), painted every
+  remote player's cooldown on a listen server, divided by an unclamped
+  duration, and carried a 14-entry label vocabulary of which two ids are real
+  cooldowns. Fixed + legs in `test_ui_doors` (negative control: 21.0 -> 21.0
+  with the old path).
+- **The sweep** (see `labs/ui-inventory.md`, "The consolidation backlog"): 13
+  panels still build their own `Panel` node, 8 override `_setup_header`, 4
+  hand-roll a close X. `guild_ui` and `report_dialog` are converted as the
+  reference shape, and `test_panel_contract` now ratchets the own-Panel list
+  (shrink-only; a new panel that copies the base fails).
+
+
 ## 2026-12-04s -- the Islands question is already answered (and the artifact that hid it)
 
 - **The Islands decision is CLOSED, not open.** The scaffolding (`island_manager`,
