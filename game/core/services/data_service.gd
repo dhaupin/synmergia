@@ -23,6 +23,7 @@ const BlessingBalanceData = preload("res://core/schemas/blessing_balance_data.gd
 const AgentSlotBalanceData = preload("res://core/schemas/agent_slot_balance_data.gd")
 const VendorBalanceData = preload("res://core/schemas/vendor_balance_data.gd")
 const RepairBalanceData = preload("res://core/schemas/repair_balance_data.gd")
+const VaultBalanceData = preload("res://core/schemas/vault_balance_data.gd")
 const CharacterClass = preload("res://core/schemas/character_class.gd")
 const Species = preload("res://core/schemas/species.gd")
 const Faction = preload("res://core/schemas/faction.gd")
@@ -253,6 +254,7 @@ func load_balance() -> void:
 	_install_scope_bands()
 	_install_vendor_balance()
 	_install_repair_balance()
+	_install_vault_balance()
 
 ## Scope bands are read STATICALLY by combat (`ScopeBand` is autoload-free on
 ## purpose so script-mode probes resolve it), so the loader pushes the record
@@ -288,6 +290,24 @@ func _install_repair_balance() -> void:
 		GameLog.info("DataService: Installed repair pricing ladder")
 	else:
 		GameLog.warn("DataService: repair balance record missing or malformed; the blacksmith refuses to price")
+
+## Vault sizes, caps and expansion prices are static too (#183): the service
+## reads them from anywhere, so the loader pushes the record into one cache.
+## Missing or malformed means the vault REFUSES to expand.
+func _install_vault_balance() -> void:
+	var record = _balance.get(VaultBalanceData.DATA_ID)
+	if record is VaultBalanceData and VaultBalanceData.install(record):
+		GameLog.info("DataService: Installed vault balance table")
+	else:
+		GameLog.warn("DataService: vault balance record missing or malformed; vault expansion refuses")
+
+## The authored vault sizes/caps/expansion table (data/balance/vault_balance.tres).
+func get_vault_balance() -> VaultBalanceData:
+	var record = _balance.get(VaultBalanceData.DATA_ID)
+	if record is VaultBalanceData and record.is_valid():
+		return record
+	GameLog.warn("DataService: Vault balance record not found or invalid")
+	return null
 
 ## The authored repair pricing table (data/balance/repair_balance.tres).
 func get_repair_balance() -> RepairBalanceData:
