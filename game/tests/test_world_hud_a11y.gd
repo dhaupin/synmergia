@@ -24,9 +24,14 @@ const CHAT_PATH := "res://ui/components/chat_ui.gd"
 
 var _pass := 0
 var _fail := 0
+# The autoload is resolved by path, not by identifier: a SceneTree script
+# compiles before autoload identifiers exist, so `A11yService.x` here is a
+# compile error in a headless --script run.
+var _a11y: Node = null
 
 func _initialize() -> void:
 	await process_frame
+	_check(_a11y_service() != null, "A11yService autoload is up (the label oracle)")
 	await _run()
 	await _test_accessibility_propagation()
 	print("world_hud_a11y: %d passed, %d failed" % [_pass, _fail])
@@ -61,6 +66,22 @@ func _is_speakable(ctrl: Control, label: String) -> bool:
 		return false
 	return true
 
+func _a11y_service() -> Node:
+	if _a11y == null or not is_instance_valid(_a11y):
+		_a11y = root.get_node_or_null("A11yService")
+	return _a11y
+
+## The service's own resolution, never a copy of it. With no service the label
+## comes back empty and nothing is actionable, so the gate FAILS loudly instead
+## of quietly passing on a rule this file made up.
+func _action_label(ctrl: Control) -> String:
+	var svc := _a11y_service()
+	return "" if svc == null else String(svc._action_label(ctrl))
+
+func _is_actionable(ctrl: Control) -> bool:
+	var svc := _a11y_service()
+	return false if svc == null else bool(svc._is_actionable(ctrl))
+
 ## Which controls are announced is the service's call, not this test's: the
 ## same A11yService._is_actionable the snapshot uses decides. A copy of that
 ## rule lived here until #171, so the gate could pass while the service
@@ -68,7 +89,7 @@ func _is_speakable(ctrl: Control, label: String) -> bool:
 func _actionable_under(node: Node) -> Array:
 	var out: Array = []
 	for child in node.get_children():
-		if child is Control and A11yService._is_actionable(child as Control):
+		if child is Control and _is_actionable(child as Control):
 			out.append(child)
 		out.append_array(_actionable_under(child))
 	return out
@@ -79,7 +100,7 @@ func _audit(label: String, root_node: Node) -> void:
 	var bad: Array = []
 	for c in controls:
 		var ctrl := c as Control
-		var text := A11yService._action_label(ctrl)
+		var text := _action_label(ctrl)
 		if not _is_speakable(ctrl, text):
 			bad.append("%s -> '%s'" % [String(ctrl.name), text])
 	for b in bad:
@@ -199,7 +220,7 @@ func _run() -> void:
 			for child in toggles.get_children():
 				if child is Button:
 					total += 1
-					if _is_speakable(child as Control, A11yService._action_label(child as Control)):
+					if _is_speakable(child as Control, _action_label(child as Control)):
 						named += 1
 			_check(total >= 11, "layer row holds the toggles + map button (%d)" % total)
 			_check(named == total, "every minimap toggle is named (%d/%d)" % [named, total])
@@ -237,9 +258,9 @@ func _run() -> void:
 	root.add_child(glyph)
 	_check(not _is_speakable(glyph, "P"), "a single glyph is not a name")
 	glyph.text = ""
-	_check(not _is_speakable(glyph, A11yService._action_label(glyph)), "the node name is not a name")
+	_check(not _is_speakable(glyph, _action_label(glyph)), "the node name is not a name")
 	_check(not _is_speakable(glyph, ""), "an empty label is not a name")
 	glyph.text = "Party Members"
-	_check(_is_speakable(glyph, A11yService._action_label(glyph)), "real words are a name")
+	_check(_is_speakable(glyph, _action_label(glyph)), "real words are a name")
 	glyph.queue_free()
 	await process_frame
