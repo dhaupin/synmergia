@@ -39,6 +39,76 @@ a host without the hook is `canSee: false` and refuses; a dead hook never
 returns the previous frame.
 
 Co-authored-by: openhands <openhands@all-hands.dev>
+## 2026-12-03n -- the respawn test was racing the weather, not the globe
+
+`test_scene_enemy_respawn` had been failing for 240 s at `captured record
+exists for the wolf` (#232). The globe was not the problem. The test picked
+"the first living Wolf in the `enemies` group" at frame 30, and by then the
+weather-event horde (`WeatherEventService` `storm_pack` ->
+`horde_zone_starter_plains_1`) had spawned four wolves through the
+`SpawnService` pipeline. Those register with `EntityService` and enter a zone
+but keep no `GlobeSpawn` record -- nothing in that pipeline respawns -- so
+the wolf the test grabbed had no respawn contract to exercise. The roster
+wolves (`GLOBE_ENEMY_BATCH`) do carry one.
+
+- **Selection is by record membership now** (`_roster_wolf()`): a wolf whose
+  entity id is in `_globe_spawns`. That is the chain the file documents (boot
+  places the roster -> a kill rebuilds it), not whichever wolf happened to be
+  first in the group.
+- **`_find_new_enemy()` also requires record membership.** Without that leg a
+  horde wolf spawned after the kill would pass as "the respawn" -- a false
+  green.
+- **Receipts:** runner `test_scene_enemy_respawn` PASS in 58 s (was FAIL at
+  240 s). Captured point `(186.6947, -21.05227, 7.662401)`; both hops, `Wolf
+  respawned at its spawn point` twice; fresh `entity_95` at full health,
+  registered, AI attached; `second kill also respawns (record re-pointed)`.
+- **It is in a set now.** `[world-slow]` (the on-demand/nightly lane) and its
+  `[untriaged]` pin is deleted -- the ratchet only ever goes down. PR gate
+  cost unchanged. `test_respawn_live`, which this bullet first called a
+  `[world-slow]` neighbour, is pinned back in `[untriaged]`: CI kept it red
+  there (r=95.2 vs rest=101.5, PR #262/#264) and #232 owns that surface.
+- **Open, not done here:** the horde wolves spawn at flat `(60, 0, 0)` with
+  planar spatial addresses, not on a globe surface. Whether a weather wave
+  should spawn off the globe is its own question; this round only stopped the
+  test from depending on one.
+
+## 2026-12-03m -- the declaration gets a consumer, and the queue's blind spots
+
+Staging was promoted to `24e956e0` (the compass lane landed as the squash
+`75e41c62`, "#248, #256"); this round started from that tip.
+
+- **The `.tres` PRD was behind the tree.** `prd-tres` still said "not adopted
+  yet" and measured 1097/55, while `relations.json`, the generator and the
+  pinned `tres-ci` lane had shipped, and all 14 residue fields were already
+  curated. Refreshed to 1133 records / 57 families / 348 instances / 103 edges
+  / 1 dangling, with Step 2 named as the remaining lane. (PR #260)
+- **`currency_id` is one spelling now.** Six loot tables authored the `gold`
+  alias and the gate accepted either spelling; the five aliases were
+  normalized, `test_content_ref_integrity` resolves the id (an empty one
+  fails), and the currency baseline came out of the generator. Probe dangling
+  6 -> 1 (the virtual `book_` id, baselined with an expiry). (PR #260)
+- **The family list has one source.** The generator also emits
+  `game/core/data/relation_families.gd`; `DataService` warns on a scan of an
+  undeclared family; `test_data_family_parity` gates both directions, refuses
+  to pass vacuously (it asserts the source leg found the 44 calls), and was
+  proven by a negative control: renaming one scan to `zonez` fails it.
+  (PR #261, stacked on #260)
+- **#232 does not heal by a local pass.** `test_respawn_live` passed once on
+  a dev box (71 s) and was promoted to `[world-slow]`; CI then failed it on
+  the same leg twice -- `respawn point rests on the walk surface` (r=95.2 vs
+  rest=101.5) in both #262 and #263 `godot (g4)` -- because `[all]` includes
+  `[world-slow]`, so a red pin is a red sweep. It is pinned back in
+  `[untriaged]` with that evidence. `test_scene_enemy_respawn` fails at 240 s
+  ("captured record exists for the wolf") and stays out too.
+- **#198 gets its documented minimum.** `CONTRIBUTING.md` says an
+  agent-opened PR can show only Cloudflare Pages, and that a green tick there
+  is not a verified PR.
+- **The sun's shadow tier never applied.** `SkyLaw.configure_sun` assigned
+  `directional_shadow_atlas_size` on the `DirectionalLight3D`; that is not a
+  light property in Godot 4.7, so every sun build raised "Invalid assignment"
+  and the HIGH/MEDIUM/LOW atlas was never set at all. The atlas is a
+  RenderingServer allocation (`directional_shadow_atlas_set_size`), and
+  `probe_world_atmosphere` now fails if the phantom property comes back.
 
 ## 2026-12-01 -- the promotion round: six PRs, one promote, and a mirror that had been drifting
 

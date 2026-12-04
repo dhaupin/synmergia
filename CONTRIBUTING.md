@@ -107,6 +107,12 @@ CI runs the website build and lint, the Godot default regression set, and the
 relative-Markdown link gate. Game-side changes are still verified by the probe
 suite; run it locally before pushing so CI is not your first signal.
 
+**A note for automation-opened PRs.** GitHub suppresses workflow runs for events
+caused by the default `GITHUB_TOKEN`, so a PR opened by a bot or an agent can
+show only `Cloudflare Pages` -- no `Godot Tests`, no `Tres Relation Gate`. A
+green tick on such a PR is not a verified PR: run the affected tests locally and
+say which ones in the description (see issue #198).
+
 ### Commit messages
 
 Short imperative subject line (`fix(hud): un-dead the player buff bar`),

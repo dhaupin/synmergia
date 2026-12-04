@@ -81,8 +81,15 @@ func _run() -> void:
 					elif ds.get_item(iid) == null:
 						bad_items.append("%s: %s" % [fn, iid])
 				for cd in t.currency_drops:
-					var cid: String = str(cd.get("currency_id", "gold"))
-					if cid == "gold" or cid == "currency_gold":
+					# One spelling, and it must name a record: the runtime alias
+					# (loot_table.gd normalizes currency_gold -> gold for the
+					# result key) is a READER convenience, not an authoring
+					# allowance. Bare "gold" used to pass this leg; it does not
+					# now, because the edge targets `currencies` and only the
+					# record id can be judged.
+					var cid: String = str(cd.get("currency_id", ""))
+					if cid.is_empty():
+						bad_curr.append("%s: currency row with empty currency_id" % fn)
 						continue
 					if ds.get_currency(cid) == null:
 						bad_curr.append("%s: %s" % [fn, cid])
@@ -113,7 +120,7 @@ func _run() -> void:
 						if not oiid.is_empty() and ds.get_item(oiid) == null:
 							off_bad_items.append("%s: %s" % [of, oiid])
 						var ocid: String = str(it.get("currency_id", ""))
-						if not ocid.is_empty() and ocid != "gold" and ocid != "currency_gold" and ds.get_currency(ocid) == null:
+						if not ocid.is_empty() and ds.get_currency(ocid) == null:
 							off_bad_curr.append("%s: %s" % [of, ocid])
 				of = odir.get_next()
 	_check("every offering catalog_items item_id resolves", off_bad_items.is_empty())

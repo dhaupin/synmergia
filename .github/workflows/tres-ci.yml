@@ -24,12 +24,14 @@ on:
     branches: [staging, main]
     paths:
       - 'game/data/**'
+      - 'game/core/data/relation_families.gd'
       - 'scripts/gen-relations.mjs'
       - '.github/workflows/tres-ci.yml'
   pull_request:
     branches: [staging, main]
     paths:
       - 'game/data/**'
+      - 'game/core/data/relation_families.gd'
       - 'scripts/gen-relations.mjs'
       - '.github/workflows/tres-ci.yml'
   workflow_dispatch:
@@ -134,15 +136,17 @@ jobs:
         run: node "$RUNNER_TEMP/tres/node_modules/tresridge/bin/cli.mjs" graph game/data --against game/data/relations.json
 
       # The generator is the one source of the declaration; it must be
-      # deterministic, or the committed artifact is not reproducible.
-      - name: Declaration is reproducible (regenerate == committed)
+      # deterministic, or the committed artifacts are not reproducible. Both are
+      # checked: the JSON (the source) and the GDScript family table the engine
+      # reads. Regenerating in place and asking git is one check that cannot
+      # forget an artifact the day a third one is added.
+      - name: Declarations are reproducible (regenerate == committed)
         env:
           TRESRIDGE: ${{ runner.temp }}/tres/node_modules/tresridge/bin/cli.mjs
         run: |
-          node scripts/gen-relations.mjs > "$RUNNER_TEMP/relations.regen.json"
-          if ! diff -q "$RUNNER_TEMP/relations.regen.json" game/data/relations.json; then
-            echo "relations.json is stale: run 'npm run gen:relations' (or scripts/gen-relations.mjs --write) and commit the result."
-            diff "$RUNNER_TEMP/relations.regen.json" game/data/relations.json || true
+          node scripts/gen-relations.mjs --write
+          if ! git diff --exit-code -- game/data/relations.json game/core/data/relation_families.gd; then
+            echo "::error::relations.json or core/data/relation_families.gd is stale: run 'npm run gen:relations' and commit both."
             exit 1
           fi
-          echo "relations.json matches a fresh generation."
+          echo "relations.json and relation_families.gd match a fresh generation."

@@ -152,7 +152,24 @@ func load_all_data() -> void:
 ## and dedupes them; only the id extraction stays local.
 const ResourceScan = preload("res://core/frame/srv/resource_scan.gd")
 
+## The declaration's family table (generated from data/relations.json). The
+## per-family ASSIGNMENTS below still live here, but the LIST of families does
+## not: a scan of a directory the declaration does not know warns at boot and
+## fails test_data_family_parity. See labs/prd-tres.md, step 2.
+const RelationFamilies = preload("res://core/data/relation_families.gd")
+
+## True when `key` names a family the .tres declaration knows. Reads the
+## generated table, never a local list.
+func is_declared_family(key: String) -> bool:
+	for row in RelationFamilies.FAMILIES:
+		if str(row.get("key", "")) == key:
+			return true
+	return false
+
 func _scan_directory(path: String, resource_type: String) -> Dictionary:
+	var family: String = path.trim_prefix(_data_path).split("/")[0]
+	if not is_declared_family(family):
+		GameLog.warn("DataService: scanning undeclared data family: " + family)
 	var results := ResourceScan.load_dir(path, func(res: Resource, p: String):
 		return _get_resource_id(res, p.get_file()))
 	if results.is_empty() and DirAccess.open(path) == null:

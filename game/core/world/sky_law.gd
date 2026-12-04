@@ -193,8 +193,18 @@ static func configure_sun(light: DirectionalLight3D, tier: String = "") -> void:
 	light.shadow_blur = SHADOW_BLUR
 	match t:
 		QualityTierRef.HIGH:
-			light.directional_shadow_atlas_size = SHADOW_ATLAS_HIGH
+			_set_directional_shadow_atlas(SHADOW_ATLAS_HIGH)
 		QualityTierRef.MEDIUM:
-			light.directional_shadow_atlas_size = SHADOW_ATLAS_MEDIUM
+			_set_directional_shadow_atlas(SHADOW_ATLAS_MEDIUM)
 		_:
-			light.directional_shadow_atlas_size = SHADOW_ATLAS_LOW
+			_set_directional_shadow_atlas(SHADOW_ATLAS_LOW)
+
+
+## The shadow atlas is a RENDERER-wide allocation, not a light property:
+## `DirectionalLight3D` has no `directional_shadow_atlas_size` in Godot 4.7, so
+## the previous assignment raised "Invalid assignment of property" on every sun
+## build and the tier silently never changed the atlas. RenderingServer owns it,
+## so the last sun configured wins -- which is what one sun per viewport means
+## in practice. 16-bit depth keeps the far cascade out of acne.
+static func _set_directional_shadow_atlas(px: int) -> void:
+	RenderingServer.directional_shadow_atlas_set_size(px, true)
