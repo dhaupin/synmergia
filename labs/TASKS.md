@@ -18,6 +18,35 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-04n -- the Graphics tab's twelve dead writes, and one name for text size
+
+Four parallel subagent lanes with disjoint file ownership, every lane re-run by the parent before commit. Branch off `staging`, PR against `staging`. No engine window was opened: every claim below is a headless test, so nothing here says a frame looked right.
+
+### The defect class, counted
+
+The Graphics tab authored fifteen controls; twelve of their keys had no reader anywhere in `game/`:
+`resolution`, `graphics_quality`, `window_mode`, `vsync_enabled`, `max_fps`, `show_fps_counter`, `bloom_effects`, `particle_effects`, `ambient_occlusion`, `shadow_quality`, `antialiasing`, `show_health_bars`. Four of those (`resolution`, `window_mode`, `bloom_effects`, `antialiasing`) were not in `AccountSettingsData.KEYS` at all, so `set_account_setting` stored keys the shape validator would refuse -- a dead write that could not even be validated.
+
+### What landed
+
+- ONE RECORD FOR THE TIERS. `game/data/balance/graphics_presets.tres` + `core/schemas/graphics_presets_data.gd`: five ladders (4 resolutions, 3 window modes, 4 quality tiers, 4 AA modes, 4 shadow tiers) with `install/current/labels/row` and a validator that names the first problem. No fallback ladder in code: an unresolved record is a named refusal, and the panel shows a `PresetRefusal` row rather than an empty dropdown.
+- `GraphicsService` (autoload after `AudioService`) copies AudioService's resolve/install/refresh law: one boot read and one `setting_changed` hook through the same install path. It owns eleven keys -- `Engine.max_fps`, root-viewport `scaling_3d_scale`/`mesh_lod_threshold`, `msaa_3d`, `positional_shadow_atlas_size` + every `DirectionalLight3D`'s shadow mode/blur, `glow_enabled`/`ssao_enabled` on the world's `Environment` (re-applied on `node_added`, because the globe builds its environment after boot), a `world_particles` group for particle visibility, `content_scale_factor` for the interface scale, and the three DisplayServer calls. HEADLESS LAW: the DisplayServer calls are skipped under the headless driver while the resolved intent is recorded in `applied_state()`, so a probe asserts intent, and everything the engine honours without a device is asserted for real.
+- HUD OWNS THE TWO WIDGET KEYS. `HudLayer` gained a code-built `FpsCounter` label (a 0.25 s Timer, not a per-frame poll, `UIStyles` rungs and colours only) and gates the health BARS on `show_health_bars` -- `HPBar` under `TargetFrame`, `BossHealthBar`, all five `PartyFrames` slots and the target frame's numeric readout; names/levels/phase stay. There are no floating enemy health bars in this tree, so that is the setting's full reach and the code says so.
+- ONE NAME FOR TEXT SIZE. `UIPanel._load_accessibility_settings` read `ui_scale` (the canvas scale) into the value it feeds `UIStyles.apply_text_scaling`, while `UIStyles.get_text_scale()` and MenuManager's broadcast read `ui_text_scale`. Panels now read `ui_text_scale`, clamped 0.8..1.5 to match `UIStyles`, and the Graphics slider is renamed "Interface Scale:" (band 0.9..1.4 kept). `_apply_ui_scale` is deleted from the panel: `GraphicsService` is the one writer of `content_scale_factor`, which also means a saved scale now applies at boot instead of only when Settings is reopened.
+
+### Receipts (parent re-ran every one)
+
+- `test_graphics_presets` (52 legs), `test_graphics_service` (50), `test_settings_panel_options` (32), `test_display_setting_readers` (36), `test_account_settings_record` -- batch exit 0, `5 passed, 0 failed`.
+- `test_ui_theme`, `test_ui_buttons`, `test_ui_type_scale`, `test_panel_tab_ring`, `test_autoload_audit`, `probe_touch_hud_yield`, `test_data_naming_lint`, `test_waypoint_icon` -- batch exit 0, `8 passed, 0 failed`.
+- `--lint-sets` OK: 487 declared, 506 runnable, 19 pinned. `npm run check:data` current (58 categories).
+- `test_account_settings_record` was amended honestly: `OLD_LITERAL` stays verbatim as the historical receipt, the four new rows live in a separate `ADDED_ROWS` const, and every count runs against their merge -- nothing was relaxed.
+
+### Honest notes
+
+- MSAA now actually applies, and the panel's authored default for anti-aliasing was already "2x", so the shipped default renders with MSAA where it previously inherited Godot's off -- that is the setting being honoured, not a new choice, but it is a real frame cost.
+- `test_settings_panel_options` prints, as notes only (NOT gated), that 79 of the panel's other keys (keybinds, `notify_*`, `chat_channel_*`, `colorblind_*`, `touch_controls`) sit outside the settings shape and most have no reader. That is the next round's work, named rather than silently gated.
+- No engine window was opened; no visual claim is made.
+
 ## 2026-12-04m -- two more waves: the gateway refusal, three features given a door, sixteen starter weapons, and two more literal catalogs (#192 slice 2)
 
 Branch `feat/wild-1204`, PR #275, worked as two waves of six parallel subagents with disjoint file ownership; every lane was re-run and committed by hand, never by an agent. This section is written from `git log origin/staging..HEAD` and the round's own receipts, not by re-running every gate. CI has NOT been observed on this branch: #275 was opened as a draft, so no workflow run exists for it, and nothing below says a workflow is green.
