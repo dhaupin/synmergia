@@ -142,37 +142,63 @@ content is built lazily by `_ensure_content()` inside `UIPanel`'s standard
 audit that counts `pass` bodies would flag both as broken; they are the two
 healthiest panels in the list. Judge the hook, not the keyword.
 
-## The consolidation backlog (2026-12-04s sweep)
+## The consolidation backlog -- RESOLVED (2026-12-04s sweep, 2026-12-04u finish)
 
-A mechanical pass over `game/ui/**/*.gd` for the four shapes that make a panel
-drift from the base. Counts are of files, not lines.
+A mechanical pass over `game/ui/**/*.gd` found the four shapes that make a panel
+drift from the base. All four are now closed:
 
-| Shape | Count | Why it matters | Gate |
+| Shape | Then | Now | Gate |
 |---|---|---|---|
-| builds its own `Panel` node | 13 | the copy is where the close X, the header row and the size clamp stop being shared | `test_panel_contract` own-Panel ratchet (shrink-only) |
-| overrides `_setup_header()` | 8 | sanctioned hook, but most hand-roll what `set_title` + the standard pass already do | none (review) |
-| hand-rolls a close `Button.new()` | 4 | no accessible name, no focus style, no `create_close_button()` | `test_panel_a11y` (partial) |
-| legacy `_setup_ui()` hook | 2 exempt | lazy context menu, non-panel overlay | `test_panel_contract` leg 8 |
+| builds its own `Panel` node | 13 | **2, both reasoned** | `test_panel_contract` leg 11 (exemption map, stale entry fails, list may not grow) |
+| overrides `_setup_header()` | 9 | **0** | `test_panel_contract` leg 12 (extend `_setup_standard_header` instead) |
+| hand-rolls a close `Button.new()` | 4 | 2 non-panel surfaces + 2 content footers | not applicable (see below) |
+| legacy `_setup_ui()` hook | 2 exempt | 2 exempt | `test_panel_contract` leg 8 |
 
-**The own-Panel list** (convert with `set_title` + `set_panel_size` in
-`_setup_panel`, content in `_setup_content`, a different tint re-styled through
-`_setup_base_panel` -- `guild_ui` and `report_dialog` are the reference
-conversions):
+**The two own-Panel exemptions**, with reasons:
 
-`action_menu` (lazy by design) · `blacksmith_ui` · `dialog_ui` ·
-`inventory_ui` · `settings_panel` · `shop_ui` · `skill_academy_ui` ·
-`workbench_ui` · `character_stats_ui` · `character_transfer_ui` ·
-`friends_list` · `party_ui` · `trade_ui`
+- `action_menu` -- the context menu is built lazily by `show_menu()` on first
+  use, so it cannot exist during `_ready`.
+- `dialog_ui` -- the dialogue box is a bottom-anchored, full-rect sheet with no
+  header row by design; the base's header pass would put a title bar inside a
+  speech box.
 
-**Already standard, do not touch:** `voting_ui` (this round), `admin_dashboard`
-(this round), `quest_ui`, `title_ui`, `bank_ui`, `faction_ui`,
-`achievement_ui`, `action_bar`, `quick_access_bar`, `chronicle_ui`,
-`sky_almanac_ui`, `mount_ui`, `ferry_dock_ui`, `premium_shop_ui`,
-`agent_roster_ui`, `channel_settings_ui`, `container_ui`, `ignore_book_ui`.
+**The close-X note:** `world_map` and `waypoint_ui` extend `Control`, not
+`UIPanel`, so `create_close_button()` is not theirs to call -- they are
+full-screen surfaces with their own affordance (`waypoint_ui` names it for
+a11y). `workbench_ui` and `blacksmith_ui` carry a wide footer **Close** button
+in their content, which is a second door, not the header X. Nothing here is
+backlog.
 
-The ratchet is the point: a new panel that copies the base is refused outright,
-so the list can only shrink. Converting one is a mechanical edit plus a run of
-`test_panel_contract` + that panel's own test.
+**The conversion shape** (every panel now follows it):
+
+```gdscript
+func _setup_panel() -> void:
+set_title("Guild Management")
+set_panel_size(Vector2(450, 550))
+
+func _setup_base_panel() -> PanelContainer:      # only when the tint differs
+var panel := super()
+panel.add_theme_stylebox_override("panel",
+UIStyles.create_panel_style(UIStyles.COLORS.background_dark))
+return panel
+
+func _setup_content() -> void:
+var main := add_content_to_panel(get_panel())
+# ... body ...
+
+func _setup_standard_header() -> void:           # only to add to the row
+super._setup_standard_header()
+# ... append labels, keep CloseButton last; guard against the second pass
+```
+
+Two traps the conversions surfaced, both now written into the code:
+
+1. **The base runs the header pass twice** (`_ready` + a deferred call). An
+   override of `_setup_standard_header()` must be idempotent -- without a guard
+   `inventory_ui` added a second GoldLabel/LedgerLabel pair.
+2. **A panel whose body is not a VBox** (trade's HBox) used to replace `Main`
+   with a "Wrapper" to get a header above it. With the base, `Main` IS the
+   VBox and the body is its child -- the wrapper hack is gone.
 
 ## The table
 

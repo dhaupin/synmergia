@@ -51,6 +51,31 @@ recent sessions stay here. Git history remains the durable record.
 
 ## 2026-12-04q2 -- the panel contract: one owner, and one door
 
+## 2026-12-04u -- the panel sweep is finished: 13 -> 2, and one header hook
+
+- **Every panel now builds on the base box.** `guild_ui`, `report_dialog`,
+  `party_ui`, `friends_list`, `character_transfer_ui`, `trade_ui`,
+  `inventory_ui`, `shop_ui`, `blacksmith_ui`, `workbench_ui`, `settings_panel`,
+  `skill_academy_ui` and `character_stats_ui` declare `set_title()` +
+  `set_panel_size()` and build their body in `_setup_content()`; a different
+  tint or anchor is re-applied by overriding `_setup_base_panel()` and calling
+  `super()`. Two exemptions remain, both reasoned (`action_menu` is lazy,
+  `dialog_ui` is a headerless speech box), and the ratchet is now a law: a
+  fourteenth panel that copies the base fails `test_panel_contract`.
+- **`_setup_header()` has no overrides left.** `report_dialog` (the last one)
+  reads `Main/Header/Title` from the base's row instead of building its own;
+  leg 12 forbids the hook, and the negative control confirms a stub override
+  fails it.
+- **Two traps written down:** the base runs the header pass twice (an override
+  must be idempotent -- `inventory_ui`'s purse was added twice), and a panel
+  whose body is not a VBox no longer needs trade's "Wrapper" hack.
+- **Gained while converting:** `settings_panel` had no header or close X at all
+  (the ESC screen's only way out was the key), and `shop_ui` echoed its node
+  name as a title.
+- Sweep table with before/after counts and the conversion shape:
+  `labs/ui-inventory.md`, "The consolidation backlog -- RESOLVED".
+
+
 ## 2026-12-04t -- the vote surface, the report taxonomy, the cooldown readout, the sweep
 
 - **Voting (F9) had no producer and a broken cast.** Nothing in the tree ever
