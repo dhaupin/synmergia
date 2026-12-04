@@ -28,7 +28,7 @@ const _kv_prefix := "player:"
 
 ## The account defaults are AUTHORED, not written here:
 ## data/balance/account_settings_defaults.tres (schema
-## core/schemas/account_settings_data.gd) owns all fifty-three rows and the
+## core/schemas/account_settings_data.gd) owns all fifty-seven rows and the
 ## shape they must match. The rows that used to sit below this comment were a
 ## SECOND copy of that concept, and `_account_defaults()` is now the one
 ## reader. A missing or malformed record is a NAMED refusal (see that
@@ -289,7 +289,8 @@ func _get_setting_category(key: String) -> SettingCategory:
 		return SettingCategory.GENERAL
 	elif key in ["graphics_quality", "vsync_enabled", "max_fps", "show_fps_counter",
 			"particle_effects", "show_other_players", "player_nameplates", "show_damage_numbers",
-			"show_health_bars", "ui_scale", "ambient_occlusion", "shadow_quality"]:
+			"show_health_bars", "ui_scale", "ambient_occlusion", "shadow_quality",
+			"resolution", "window_mode", "bloom_effects", "antialiasing"]:
 		return SettingCategory.GRAPHICS
 	elif key in ["master_volume", "music_volume", "sfx_volume", "voice_volume",
 			"ambient_volume", "ui_sounds", "enable_music", "enable_voice_chat"]:
