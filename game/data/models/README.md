@@ -38,4 +38,47 @@ Source files belong in `game/data/art/src/<id>/`; GPU scratch belongs in
 4. Run `test_data_naming_lint.gd` and the model probe.
 
 A `.glb` without a record is a registry miss; a record with a phantom asset
-fails the data gate.
+fails the data gate. `ModelData.validate()` is the one validator: it returns a
+list of named refusals (empty id, empty/nonexistent asset, an asset outside
+`res://data/models/`, `scale <= 0`, a missing license, a ragged or
+non-ascending LOD chain) and `test_model_lod.gd` runs it over the whole
+registry.
+
+## LOD chain (#196)
+
+A record may ship decimated variants. Level 0 is `asset_path` itself; the
+rest are `lod_asset_paths` in ascending cost order, and `lod_distances[i]` is
+the camera distance, in metres, at which level `i+1` takes over:
+
+```
+lod_distances = [40.0, 160.0]
+lod_asset_paths = ["..._lod1.glb", "..._lod2.glb"]
+```
+
+`lod_distances[i]` pairs with `lod_asset_paths[i]` (one distance per extra
+level, never a ragged pair). The renderer calls the record's law --
+`lod_for_distance(distance_m)` for the level, `lod_asset_for(level)` for the
+asset -- and keeps no distance literals of its own. A record with no chain is
+one level and renders exactly as before, which is every shipped asset today:
+LOD is opt-in per record, so shipping the fields cannot regress a model.
+
+`Enemy._mount_lod_chain` builds the chain hidden at spawn (level 0 owns the
+animation player and the hitbox) and `_apply_model_lod` flips visibility in
+`_physics_process`.
+
+## Player bodies (#194)
+
+The player body is one model per SPECIES, never per class (classes are verbs
+on a body). `SpeciesData.model_id` is the reference; the family is `players/`
+and the id is `body_<species_id>`:
+
+```
+game/data/models/players/body_human.glb
+game/data/models/players/body_human.tres   # ModelData, kind = ACTOR
+```
+
+All three species currently author `model_id = ""` because no player GLB
+exists yet -- the honest state, and `test_model_lod.gd` reports the count
+rather than pretending a body is mounted. Art needed, per species: one
+normalized GLB with `idle` and `walk` clips (pivot at base, +Y up, -Z forward,
+1 unit = 1 m).

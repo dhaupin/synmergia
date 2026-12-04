@@ -67,6 +67,12 @@ var _movement_profile_cache: MovementProfile = null
 var _model_anim: AnimationPlayer = null
 var _model_data_cache: ModelData = null
 
+## LOD chain (#196): level -> mounted root. Empty for a single-mesh model,
+## which is every shipped asset today, so the swap below is inert until a
+## record authors variants. Level 0 is the ModelRoot mounted by _mount_model.
+var _model_lod_roots: Dictionary = {}
+var _model_lod_level: int = 0
+
 ## Hitbox Profile System: cached profile (resolved lazily; null until
 ## first _apply_hitbox_profile after boot).
 var _hitbox_profile_cache: HitboxProfile = null
@@ -248,6 +254,7 @@ func _resolve_health() -> void:
 func _physics_process(delta: float) -> void:
 	if health_component and health_component._is_dead:
 		return
+	_apply_model_lod()
 
 	# EnemyAI (when attached) steers via move_direction; also apply
 	# basic separation-free movement for a wandering feel.
@@ -333,7 +340,64 @@ func _mount_model() -> void:
 		if c is MeshInstance3D:
 			c.visible = false
 	_update_model_anim(false)
+	_mount_lod_chain(model)
 	GameLog.info("Enemy: mounted model %s" % model.id)
+
+
+## Build the record's LOD chain now, hidden, so a swap at range is a
+## visibility flip and never a load spike while the player closes in. Which
+## levels exist and where they take over is the RECORD's law
+## (ModelData.lod_for_distance / lod_asset_for); this only mounts what the
+## record names, and a record with no chain mounts nothing (today's case).
+func _mount_lod_chain(model: ModelData) -> void:
+	if model == null or not model.has_lod():
+		return
+	for level in range(1, model.lod_level_count()):
+		var lod_path: String = model.lod_asset_for(level)
+		if not ResourceLoader.exists(lod_path):
+			# validate() is where a ragged chain is refused by name; a file
+			# that vanished after that only costs the level, never the mount.
+			GameLog.warn("Enemy: LOD %d asset missing for %s: %s" % [level, model.id, lod_path])
+			continue
+		var packed := load(lod_path) as PackedScene
+		if packed == null:
+			GameLog.warn("Enemy: LOD %d failed to load for %s: %s" % [level, model.id, lod_path])
+			continue
+		var root := Node3D.new()
+		root.name = "ModelRootLOD%d" % level
+		add_child(root)
+		var inst := packed.instantiate()
+		inst.name = "%s_lod%d" % [model.id, level]
+		root.add_child(inst)
+		root.rotation.y = PI
+		# Level 0 owns the animation player and the hitbox; a decimated
+		# variant is a silhouette and must not run a second clip.
+		root.visible = false
+		_model_lod_roots[level] = root
+	if not _model_lod_roots.is_empty():
+		GameLog.info("Enemy: mounted LOD chain for %s (%d levels)" % [model.id, model.lod_level_count()])
+
+
+## Show only the level this camera distance earns.
+func _apply_model_lod() -> void:
+	if _model_lod_roots.is_empty() or _model_data_cache == null:
+		return
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null:
+		return
+	var want: int = _model_data_cache.lod_for_distance(global_position.distance_to(cam.global_position))
+	# A level whose asset was missing falls back to the nearest one that did
+	# mount, so a hole never leaves full detail drawing at 2 km.
+	while want > 0 and not _model_lod_roots.has(want):
+		want -= 1
+	if want == _model_lod_level:
+		return
+	_model_lod_level = want
+	var base := get_node_or_null("ModelRoot")
+	if base != null:
+		base.visible = want == 0
+	for level in _model_lod_roots.keys():
+		_model_lod_roots[level].visible = int(level) == want
 
 
 ## Hitbox Profile System: resolve this creature's HitboxProfile from
