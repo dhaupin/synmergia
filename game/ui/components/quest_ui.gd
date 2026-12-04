@@ -46,10 +46,10 @@ func _ready() -> void:
 	super._ready()
 	set_title("Quest Journal")
 	set_panel_size(Vector2(500, 450))
-	# The hook runs AFTER the build. It used to run before _setup_ui(), so the
-	# tab row and both columns did not exist yet and the pass would have named
-	# nothing -- the achievement panel's bug, in a second panel.
-	_setup_ui()
+	# The hook runs AFTER the build (the base's pass built the content in
+	# super._ready()). It used to run before the build, so the tab row and both
+	# columns did not exist yet and the pass would have named nothing -- the
+	# achievement panel's bug, in a second panel.
 	_setup_accessibility()
 	_connect_signals()
 
@@ -109,7 +109,7 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 						style.bg_color = UIStyles.COLORS.background_dark
 						style.border_color = UIStyles.COLORS.border
 
-func _setup_ui() -> void:
+func _setup_content() -> void:
 	var panel := get_panel()
 	if not panel:
 		return

@@ -11,10 +11,9 @@ func _ready() -> void:
 	super._ready()
 	set_title("Achievements")
 	set_panel_size(Vector2(500, 450))
-	# Build FIRST, then name. The hook used to run before _setup_ui(), so it
-	# had no controls to name and its `pass` body never showed: the panel and
-	# its whole filter row reached a screen reader with no name at all.
-	_setup_ui()
+	# Build FIRST, then name. The hook used to run before the build, so it had
+	# no controls to name and its `pass` body never showed: the panel and its
+	# whole filter row reached a screen reader with no name at all.
 	_setup_accessibility()
 	_bind_signals()
 
@@ -42,7 +41,7 @@ func _setup_accessibility() -> void:
 		UIStyles.apply_accessibility(list, "Achievement list",
 			"Each achievement is one entry; its progress is read with it.", list.focus_mode)
 
-func _setup_ui() -> void:
+func _setup_content() -> void:
 	var panel := get_panel()
 	if not panel:
 		return

@@ -244,6 +244,12 @@ evidence. "named by" lists code/scene sites that reference it, excluding tests.
 > header and a real a11y pass). Item 2 (the Islands subsystem) is still open and
 > is still a decision, not a build. Finding 5's "no header" list is cosmetic and
 > partly stale: several of those files grew a header below the autoload helpers.
+> The 13-panel "still predate the shapes" backlog (2026-11-29j) closed too:
+> ten moved onto `_setup_content()`, `admin_dashboard` became a real panel (and
+> gained the `closed` signal its toolbar already connected to), and seven
+> (`mount_ui`, `ferry_dock_ui`, `premium_shop_ui`, `agent_roster_ui`,
+> `channel_settings_ui`, `container_ui`, `ignore_book_ui`) were already standard.
+> `test_panel_contract` legs 8-10 fail a re-added `_setup_ui()` hook.
 
 1. **`ui/menus/character_stats_ui.gd`** -- cheapest real win in the list. Either
    implement `open/close/toggle/is_open` against `MenuManager`'s z-stack, or

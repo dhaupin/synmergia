@@ -19,13 +19,12 @@ func _ready() -> void:
 	super._ready()
 	set_title("The Concord Chronicle")
 	set_panel_size(Vector2(560, 560))
-	_setup_ui()
 	refresh()
 	# Re-pull service truth every time the panel opens.
 	panel_opened.connect(refresh)
 
 
-func _setup_ui() -> void:
+func _setup_content() -> void:
 	var panel := get_panel()
 	if not panel:
 		return

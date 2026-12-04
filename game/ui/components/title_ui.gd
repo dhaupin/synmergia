@@ -43,10 +43,9 @@ func _ready() -> void:
 	super._ready()
 	set_title("Titles")
 	set_panel_size(Vector2(500, 450))
-	_setup_ui()
 	_refresh()
 
-func _setup_ui() -> void:
+func _setup_content() -> void:
 	var panel := get_panel()
 	if not panel:
 		return
@@ -197,7 +196,7 @@ func _refresh() -> void:
 
 	if _player_id.is_empty():
 		return
-	# _setup_ui bails early when the panel is not ready yet; the refresh
+	# _setup_content bails early when the panel is not ready yet; the refresh
 	# helpers below dereference its nodes, so they must be guarded too.
 	if _titles_list == null or _preview_label == null:
 		return

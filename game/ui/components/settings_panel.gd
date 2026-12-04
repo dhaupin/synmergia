@@ -94,7 +94,6 @@ func _ready() -> void:
 	super._ready()
 	set_title("Settings")
 	set_panel_size(Vector2(700, 550))
-	_setup_ui()
 	if _player_config():
 		_load_from_config()
 	_apply_current_settings()
@@ -134,7 +133,7 @@ func _adopt_into_menu_manager() -> void:
 	if mm.has_method("register_settings_panel"):
 		mm.call("register_settings_panel", self)
 
-func _setup_ui() -> void:
+func _setup_content() -> void:
 	var panel := get_panel()
 	if not panel:
 		return

@@ -27,6 +27,13 @@
 ##   5. runtime: SkillAcademyUI (the nine-stub panel) inherits all of it
 ##   6. runtime: MenuManager._close_panel flips is_open() to false
 ##   7. runtime: show_notification honours `success` (error vs success colour)
+##   8. static: no panel builds on the legacy _setup_ui() hook -- the base's
+##      _setup_content() runs BEFORE the header pass, so content and the
+##      header land in one box in one pass (two exemptions, reasoned)
+##   9. runtime: a size set in _setup_panel() (BEFORE the base builds Panel)
+##      reaches the Panel -- it used to be dropped to a null get_panel()
+##  10. runtime: the admin dashboard is ONE box: Panel holds only Main, the
+##      standard header is there, and its tabs hang off Main
 ##
 ## Run: godot --headless --path . --script res://tests/test_panel_contract.gd
 extends SceneTree
@@ -54,10 +61,13 @@ var _scanned_funcs := 0
 func _initialize() -> void:
 	await process_frame
 	_static_legs()
+	_static_shape_legs()
 	await _runtime_base_leg()
 	await _runtime_academy_leg()
 	_runtime_menu_manager_leg()
 	await _runtime_notification_leg()
+	await _runtime_authored_size_leg()
+	await _runtime_admin_box_leg()
 	print("panel_contract: %d passed, %d failed (%d scripts, %d funcs scanned)" \
 		% [_pass, _fail, _scanned, _scanned_funcs])
 	if _pass == 0:
@@ -65,6 +75,42 @@ func _initialize() -> void:
 		quit(1)
 		return
 	quit(0 if _fail == 0 else 1)
+
+
+## 9: _setup_panel() runs BEFORE _setup_base_panel(), so a panel that authors
+## its size in that hook (premium_shop_ui, agent_roster_ui) sized a null Panel.
+## set_panel_size() remembers the request and the base applies it.
+func _runtime_authored_size_leg() -> void:
+	var panel: Control = load("res://ui/components/premium_shop_ui.gd").new()
+	get_root().add_child(panel)
+	await process_frame
+	var box: Control = panel.get_panel()
+	_check(box != null and box.custom_minimum_size == Vector2(460, 520),
+		"a size set in _setup_panel() reaches the base Panel",
+		str(box.custom_minimum_size) if box != null else "no Panel")
+	panel.queue_free()
+	await process_frame
+
+
+## 10: the admin dashboard used to hang a hand-rolled full-rect VBox (with its
+## own title bar and X) beside the base Panel. One box now: the Panel's only
+## child is Main, the standard header is in it, and the tabs hang off Main.
+func _runtime_admin_box_leg() -> void:
+	var panel: Control = load("res://ui/admin/admin_dashboard.gd").new()
+	get_root().add_child(panel)
+	await process_frame
+	var box: Control = panel.get_panel()
+	_check(box != null, "the admin dashboard builds the base Panel")
+	var main: Control = panel.get_content()
+	_check(box != null and box.get_child_count() == 1,
+		"the admin dashboard is one box (Panel holds only Main)",
+		"%d children" % box.get_child_count() if box != null else "no Panel")
+	_check(main != null and main.get_node_or_null("Header") != null,
+		"the admin dashboard gets the standard header row")
+	_check(main != null and main.get_node_or_null("Tabs") != null,
+		"the admin dashboard's tabs hang off Main")
+	panel.queue_free()
+	await process_frame
 
 
 func _check(cond: bool, what: String, detail: String = "") -> void:
@@ -115,6 +161,48 @@ func _static_legs() -> void:
 	_check(close_at >= 0, "MenuManager's close door calls the panel's close()")
 	_check(close_at >= 0 and hide_at > close_at,
 		"the panel's close() is tried BEFORE the visible=false fallback")
+
+
+## Panels that legitimately do not build through _setup_content():
+##   * action_menu -- its _setup_ui() is a LAZY builder (show_menu() builds the
+##     context menu on first use, guarded by _menu_panel == null), not the base
+##     hook. Renaming it would make the base build the menu during _ready.
+##   * loading_ui -- the boot overlay is deliberately NOT a panel: it frees the
+##     auto-built Panel and draws full-screen on self, and show_loading() skips
+##     the header pass. Its builder must run AFTER the kill, not before.
+const LEGACY_HOOK_EXEMPT := {
+	"res://ui/components/action_menu.gd": "lazy context-menu builder (show_menu)",
+	"res://ui/components/loading_ui.gd": "the overlay is not a panel (frees Panel)",
+}
+
+
+## 8: one hook. The base's pass is _setup_panel -> _setup_base_panel ->
+## _setup_header -> _setup_standard_header -> _setup_content, so a panel that
+## builds in its own _setup_ui() (called from its _ready AFTER super._ready())
+## puts its body in the box AFTER the header pass ran -- the deferred second
+## header pass existed only to cover that. Every panel builds in _setup_content
+## now, so the second pass has nothing left to fix.
+func _static_shape_legs() -> void:
+	var legacy: Array[String] = []
+	for path in _gd_files(UI_ROOT):
+		var text := _read(path)
+		if not _extends_ui_panel(text):
+			continue
+		if LEGACY_HOOK_EXEMPT.has(path):
+			continue
+		if not _function_named(text, "_setup_ui").is_empty():
+			legacy.append(path)
+	_check(legacy.is_empty(), "no panel builds on the legacy _setup_ui() hook",
+		", ".join(legacy))
+	# A pin that outlives the code it excuses is wallpaper: every exempted file
+	# must still define the hook it is exempted for.
+	var stale: Array[String] = []
+	for path in LEGACY_HOOK_EXEMPT.keys():
+		if _function_named(_read(path), "_setup_ui").is_empty():
+			stale.append(path)
+	_check(stale.is_empty(), "every legacy-hook exemption is still real", ", ".join(stale))
+	_check(LEGACY_HOOK_EXEMPT.size() <= 2,
+		"the legacy-hook exemption list has not grown", "%d exempt" % LEGACY_HOOK_EXEMPT.size())
 
 
 ## A body that returns a constant and does nothing else: `pass`, `return null`,

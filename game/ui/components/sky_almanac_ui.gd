@@ -45,7 +45,6 @@ func _ready() -> void:
 	super._ready()
 	set_title("Sky Almanac")
 	set_panel_size(Vector2(520, 620))
-	_setup_ui()
 	refresh()
 
 	# Re-pull SignService truth every time the almanac opens so the
@@ -53,7 +52,7 @@ func _ready() -> void:
 	panel_opened.connect(refresh)
 
 
-func _setup_ui() -> void:
+func _setup_content() -> void:
 	var panel := get_panel()
 	if not panel:
 		return

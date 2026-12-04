@@ -51,6 +51,51 @@ recent sessions stay here. Git history remains the durable record.
 
 ## 2026-12-04q2 -- the panel contract: one owner, and one door
 
+## 2026-12-04r -- one hook: the content box is `Main`, and `_setup_content` is the only builder
+
+Continues 2026-12-04q on the same branch (`feat/ui-panel-contract`). The 13
+panels the 2026-11-29j round listed as "still predate the shapes" were audited
+one at a time; seven were already on the standard path and needed nothing.
+
+- **CONVERTED TO `_setup_content()` (the base's pass, BEFORE the header):**
+  `quest_ui`, `title_ui`, `bank_ui`, `faction_ui`, `achievement_ui`,
+  `action_bar`, `quick_access_bar`, `chronicle_ui`, `sky_almanac_ui`,
+  `settings_panel`. Each had a private `_setup_ui()` called from its own
+  `_ready()` after `super._ready()`, so the body landed in `Main` AFTER the
+  header pass -- the only reason the base carries a deferred SECOND
+  `_setup_standard_header` pass.
+- **`admin_dashboard` was not a panel at all**: no `super._ready()`, a
+  hand-rolled full-rect `VBox` on `self`, its own title bar, and a
+  `Button.new()` X. It is the base shell now (Panel -> Main -> Header + `Tabs`
+  + status bar), sized 1100x700 and clamped to the viewport. It also declares
+  the `closed` signal `admin_toolbar` has been connecting to since it was
+  written -- the F12 toggle errored on EVERY open, and nothing declared it.
+- **VERIFIED ALREADY STANDARD (no change):** `mount_ui`, `ferry_dock_ui`,
+  `premium_shop_ui`, `agent_roster_ui`, `channel_settings_ui`, `container_ui`,
+  `ignore_book_ui`.
+- **THE SIZE BUG THIS UNCOVERED.** `_setup_panel()` runs BEFORE
+  `_setup_base_panel()`, so `set_panel_size()` in that hook wrote to a null
+  `get_panel()`. `premium_shop_ui` (460x520) and `agent_roster_ui` (440x500)
+  rendered at the base 400x500. `set_panel_size` now remembers the request
+  (`_requested_panel_size`) and `_setup_base_panel` applies it.
+- **GATE:** `test_panel_contract` legs 8-10 -- no UIPanel subclass defines
+  `_setup_ui()` (two reasoned exemptions: `action_menu`'s lazy `show_menu`
+  builder, `loading_ui`'s non-panel overlay; the list may not grow and each
+  exemption must still be real), a size authored in `_setup_panel()` reaches
+  the Panel, and the admin dashboard is one box. Negative controls: re-adding
+  `_setup_ui()` to `quest_ui` fails leg 8; the hard-coded 400x500 fails the
+  size leg.
+- **RECEIPTS (targeted, not the full set):** `test_panel_contract`,
+  `test_panel_a11y`, `test_panel_open_law`, `test_settings_panel_options`,
+  `test_acts_service`, `test_ultimate_slot`, `test_quick_access_use`,
+  `test_ignore_book_loop`, `test_channel_mute_loop`, `test_slot_container_open`,
+  `test_agent_roster_panel`, `test_premium_shop_loop`, `test_ui_theme`,
+  `test_a11y_service`, `test_parse_check`, `test_admin_catalog`,
+  `test_ui_buttons` -- 15 + 6, 0 failed (44s / 21s).
+
+## 2026-12-04q -- the panel contract: one owner, and one door
+
+
 Continued the ui-inventory backlog (#275) on the a11y/UI lane. Branch
 `feat/ui-panel-contract` off `staging`; PR against `staging`. Headless only.
 

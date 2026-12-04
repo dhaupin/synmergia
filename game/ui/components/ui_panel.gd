@@ -523,7 +523,8 @@ func _setup_overlay() -> void:
 func _setup_base_panel() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(400, 500)
+	panel.custom_minimum_size = (_requested_panel_size
+		if _requested_panel_size != Vector2.ZERO else Vector2(400, 500))
 
 	var style := UIStyles.create_panel_style()
 	panel.add_theme_stylebox_override("panel", style)
@@ -750,7 +751,14 @@ func set_title(text: String) -> void:
 	if close_btn is Control:
 		UIStyles.apply_accessibility(close_btn, _close_label(), "Closes this panel. Escape does the same.")
 
+## The panel's authored size. Remembered even when there is no Panel yet:
+## `_setup_panel()` runs BEFORE `_setup_base_panel()`, so a panel that sizes
+## itself in that hook (premium_shop_ui, agent_roster_ui) used to lose the
+## value to a null get_panel() and render at the base 400x500.
+var _requested_panel_size: Vector2 = Vector2.ZERO
+
 func set_panel_size(size: Vector2) -> void:
+	_requested_panel_size = size
 	var panel := get_panel()
 	if panel:
 		panel.custom_minimum_size = size

@@ -118,6 +118,7 @@ longer urgent for new code.
 | Buttons | DONE. The 14 hand-built button styleboxes are gone: a HUD chip is `UIStyles.apply_overlay_button` (one authored `overlay_alpha`, rung radius/padding), a context row and a menu row are `GhostButton`, the destructive actions (leave/disband/drop/abandon) are `DangerButton`, the report CTA is `PrimaryButton`. `test_ui_buttons` fails a hand-built `add_theme_stylebox_override` in `ui/` unless it passes a factory or carries a reasoned `ui-button-exempt` marker, and fails a `theme_type_variation` the theme does not register. |
 | Panels | DONE. `create_panel_style` pads by the `lg` token and takes radius/pad RUNGS; `UIPanel.create_header_row` is the one title row (12 copies deleted); the `TitleLabel` variation is the heading and the accent is authored once; `_setup_header` is called (it had no caller, so eleven panels' authored titles never rendered); turning high contrast OFF no longer repaints a panel's own border. `test_ui_theme` fails a hand-built header row. |
 | The contract | DONE. A panel's `open`/`close`/`toggle`/`is_open`, its `get_panel`/`get_content` accessors and `show_notification` are the BASE's. `SkillAcademyUI` shadowed nine of them with stubs -- `get_panel()` returned null, which silently disabled `_clamp_panel_to_viewport()` because the guard reads it, and `set_title`/`set_panel_size`/`show_notification` were `pass` -- and four social panels copied `show_notification`, all four painting success green ("Failed to leave the guild." in success colour). The other half was the DOOR: MenuManager's ESC / toggle / Back path flipped `visible = false` instead of calling the panel's `close()`, so `_is_open` stayed true forever, `_on_close()` never ran (the bank never closed its vault) and a hidden panel still answered "open". Open and close now route through the panel, and the fallback re-arm for a non-panel entry keeps the one `any_ui_open()` predicate. `test_panel_contract` fails a stubbed or copied contract method, fails a close door that hides before it closes, and drives the real panel (`open` -> `is_open`, `close` -> not `is_open`, `show_notification(_, false)` -> error colour). |
+| The content hook | DONE. Twelve panels built their body in a private `_setup_ui()` called after `super._ready()`, so content landed after the header pass -- the reason for the deferred second header pass. All twelve use `_setup_content()` now; `admin_dashboard` became a real panel (base shell, standard header, and the `closed` signal `admin_toolbar` was already connecting to). Two reasoned exemptions (`action_menu` lazy builder, `loading_ui` non-panel overlay). `set_panel_size()` in `_setup_panel()` used to be dropped to a null Panel (premium_shop, agent_roster rendered at the base 400x500); it is remembered and applied now. `test_panel_contract` legs 8-10 gate it, both negative controls run. |
 
 ## 3o. One box per panel: `Content` was a second Main
 
@@ -139,6 +140,50 @@ Gate: `test_ui_theme`'s panel-surface section builds a base panel, calls
 `Content` sibling was created (the panel still has exactly one child), and that
 `get_content()` reads the same box. Reverting the helper to the sibling box
 fails two legs.
+
+## 3q. One hook: `_setup_content`, not a private `_setup_ui`
+
+`UIPanel._ready()` is a fixed pass: `_setup_panel` -> `_setup_base_panel` ->
+`_setup_header` -> `_setup_standard_header` -> `_setup_content`. Twelve panels
+built in a private `_setup_ui()` that their own `_ready` called **after**
+`super._ready()`, so their body landed in `Main` *after* the header pass had
+already run. That is the only reason the base carried a **deferred second**
+`_setup_standard_header` pass ("subclasses that build their Main after
+super._ready() had no Main yet"), and it is why every one of those panels had a
+"the hook ran before the build" bug at some point (quest_ui's tab row, the
+achievement panel's filter row, settings_panel's header).
+
+All twelve now build in `_setup_content()`:
+
+| Panel | Was |
+|---|---|
+| `quest_ui`, `title_ui`, `bank_ui`, `faction_ui`, `achievement_ui` | `_setup_ui()` after super |
+| `action_bar`, `quick_access_bar`, `chronicle_ui`, `sky_almanac_ui`, `settings_panel` | same |
+| `admin_dashboard` | no hook at all: a hand-rolled full-rect `VBox` on `self`, its own title bar and a `Button.new()` X, and no `super._ready()` |
+
+`admin_dashboard` is the one that was not a panel in any sense: it is now the
+base shell (Panel -> Main -> Header + `Tabs` + status bar), and it declares the
+`closed` signal `admin_toolbar` had been connecting to since it was written
+(the F12 toggle errored on every open).
+
+Two exemptions, pinned in `test_panel_contract` with reasons:
+`action_menu` (its `_setup_ui` is a **lazy** builder `show_menu()` calls on
+first use, guarded by `_menu_panel == null`) and `loading_ui` (the boot overlay
+is deliberately not a panel: it frees the auto-built Panel and draws
+full-screen on `self`).
+
+**The size fix this uncovered.** `_setup_panel()` runs *before*
+`_setup_base_panel()`, so `set_panel_size()` there wrote to a null `get_panel()`
+-- `premium_shop_ui` (460x520) and `agent_roster_ui` (440x500) rendered at the
+base 400x500. `set_panel_size` now remembers the request and `_setup_base_panel`
+applies it.
+
+Gate: `test_panel_contract` legs 8-10 -- no UIPanel subclass defines
+`_setup_ui()` (the two exemptions must still be real, and the list may not
+grow), a size authored in `_setup_panel()` reaches the Panel, and the admin
+dashboard is one box (Panel holds only `Main`, `Header` in it, `Tabs` on
+`Main`). Negative controls run: re-adding `_setup_ui()` to `quest_ui` fails leg
+8; restoring the hard-coded 400x500 fails the size leg.
 
 ## 3n. One tab row: the variation was registered, nobody used it
 
