@@ -35,17 +35,22 @@ const DEFAULT_ENTRY_DEADLINE: float = 20.0
 ## would shove campers into each other and be read as a mechanic,
 ## not a punishment). Time limit stays as the DRAW backstop (locked
 ## decision); the storm is the primary clock.
-const STORM_PHASES: Array = [
-	{"hold": 60.0, "shrink": 30.0, "radius_ratio": 0.65, "damage": 1.0},
-	{"hold": 45.0, "shrink": 30.0, "radius_ratio": 0.40, "damage": 2.0},
-	{"hold": 30.0, "shrink": 30.0, "radius_ratio": 0.22, "damage": 4.0},
-	{"hold": 30.0, "shrink": 45.0, "radius_ratio": 0.10, "damage": 7.0},
-	# NO QUARTER (owner, 2026-09-29): the last phase closes to ZERO --
-	# no safe circle, no camper's point, the fog takes everyone still
-	# standing at 10 dps. The draw clock becomes mathematically
-	# unreachable in a live bout: the ladder ends the argument.
-	{"hold": 20.0, "shrink": 30.0, "radius_ratio": 0.0, "damage": 10.0},
-]
+## The phase ladder is DATA now (#182): `data/balance/storm_balance.tres`
+## owns the five rows (hold, shrink, radius ratio, damage). The LADDER
+## itself -- `storm_plan`, `storm_radius_at`, `storm_damage_at` -- plus the
+## true-zero final circle and the radius floor below are MECHANICS.
+##
+## NO QUARTER (owner, 2026-09-29): the last authored row must close to
+## ZERO -- no safe circle, no camper's point, the fog takes everyone still
+## standing. The record's `is_valid()` enforces that, so a ladder with a
+## cosy last circle is refused here rather than discovered in a live bout.
+const StormBalanceData = preload("res://core/schemas/storm_balance_data.gd")
+
+## The authored rows, or an empty array when there is no record (the
+## caller refuses; there is deliberately no second ladder in code).
+static func storm_phases() -> Array:
+	var record = StormBalanceData.current()
+	return record.phases.duplicate(true) if record != null else []
 
 ## The storm's final safe radius as a fraction of the room half
 ## (clamped by MIN_STORM_RADIUS_M so a tiny zone never closes to
@@ -53,10 +58,14 @@ const STORM_PHASES: Array = [
 ## the point of the last phase.
 const MIN_STORM_RADIUS_M: float = 5.0
 
-## Total storm length (sum of holds + shrinks) for schedules/UI.
+## Total storm length (sum of holds + shrinks) for schedules/UI. Returns
+## -1.0 with no record: a duration is not a thing to guess.
 static func storm_total_seconds() -> float:
+	var rows: Array = storm_phases()
+	if rows.is_empty():
+		return -1.0
 	var t := 0.0
-	for p in STORM_PHASES:
+	for p in rows:
 		t += float(p.get("hold", 0.0)) + float(p.get("shrink", 0.0))
 	return t
 
@@ -67,9 +76,14 @@ static func storm_total_seconds() -> float:
 ## radius_ratio <= 0.0 means a TRUE ZERO circle (no quarter): the
 ## MIN_STORM_RADIUS_M floor applies only to positive ratios.
 static func storm_plan(room_half: float) -> Dictionary:
+	var rows: Array = storm_phases()
+	if rows.is_empty():
+		# No authored ladder means REFUSED (the room runs no wall), never a
+		# second code ladder and never a plan that reads as an empty storm.
+		return {"phases": [], "total": -1.0, "refused": true}
 	var phases: Array = []
 	var t := 0.0
-	for p in STORM_PHASES:
+	for p in rows:
 		var ratio: float = float(p.get("radius_ratio", 0.5))
 		var end_radius: float = room_half * ratio
 		if ratio > 0.0:
@@ -137,7 +151,8 @@ const DEFAULT_TIME_LIMIT_SECONDS: float = 600.0
 const DEFAULT_SPAWN_SHIELD_SECONDS: float = 4.0
 ## S13 ROYALE storm defaults: the wall arms this long after the bout
 ## starts (the drop and first looting stay calm), then walks inward
-## phase by phase (STORM_PHASES above). ZoneData overrides via
+## phase by phase (the authored ladder in data/balance/storm_balance.tres).
+## ZoneData overrides via
 ## instance_storm_start; a negative value disables the wall entirely.
 const DEFAULT_STORM_START_SECONDS: float = 45.0
 ##
@@ -221,6 +236,7 @@ static func bout_rules(zone) -> Dictionary:
 				var sc = float(zone.instance_storm_scale)
 				if sc > 0.0:
 					storm_scale = sc
+			var ladder = StormBalanceData.current()
 			return {
 				"mode": mode,
 				"respawn_allowed": false,
@@ -233,7 +249,10 @@ static func bout_rules(zone) -> Dictionary:
 				# storm_start disables the wall for a zone.
 				"storm_start_seconds": storm_phase,
 				"storm_scale": storm_scale,
-				"storm_phases": STORM_PHASES.duplicate(true),
+				"storm_phases": ladder.phases.duplicate(true) if ladder != null else [],
+				# A missing record refuses the bout's wall rather than
+				# falling back to a code ladder (#182).
+				"storm_refused": ladder == null,
 			}
 	return bout_rules(null)
 

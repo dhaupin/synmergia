@@ -76,6 +76,7 @@ var kill_counts: Dictionary = {}  # fighter_id -> total kills this bout
 ## through the bridge (rooms hold bodies, not entities).
 var _storm_plan: Dictionary = {}   # Contract.storm_plan(half) once armed
 var _storm_armed: bool = false     # the wall is live
+var _storm_unavailable: bool = false  # no authored ladder: refused, warned once
 var _storm_damage_cooldown: Dictionary = {}  # fighter_id -> last hit (unix)
 ## Emitted per second while someone bleeds in the fog (UI reads the
 ## phase labels off the rules dict): fighter_id -> dps.
@@ -261,6 +262,7 @@ func start_bout() -> void:
 	# S13 storm bookkeeping (ROYALE): arm at storm_start_seconds; a
 	# negative value in the rules disables the wall for this bout.
 	_storm_armed = false
+	_storm_unavailable = false
 	_storm_plan = {}
 	_storm_damage_cooldown.clear()
 	bout_started.emit(_rules)
@@ -330,6 +332,10 @@ func _emit_royale_drop() -> void:
 ## the storm plan against the room half and announces phase 0's radius
 ## so UI can paint the fog ring before it moves.
 func _arm_storm() -> void:
+	if bool(_rules.get("storm_refused", false)):
+		# No authored ladder (#182): refuse the wall rather than run a
+		# second one in code. Warned once from _storm_tick.
+		return
 	var half: float = 60.0
 	if zone_data != null and "zone_radius" in zone_data:
 		half = float(zone_data.zone_radius) * 0.5
@@ -351,6 +357,11 @@ func _storm_tick() -> void:
 	var now: float = Time.get_unix_time_from_system()
 	var elapsed: float = now - _bout_start_time
 	if not _storm_armed:
+		if bool(_rules.get("storm_refused", false)):
+			if not _storm_unavailable:
+				_storm_unavailable = true
+				GameLog.warn("ArenaInstance: no storm balance record; ROYALE runs without a wall")
+			return
 		if elapsed >= float(_rules.get("storm_start_seconds", Contract.DEFAULT_STORM_START_SECONDS)):
 			_arm_storm()
 		return
