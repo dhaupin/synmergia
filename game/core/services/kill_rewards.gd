@@ -16,15 +16,15 @@
 ##   3. No valid combatant -> no rewards, no signal.
 extends RefCounted
 
-# Reward curves. Classic-MMO-flavored, one tunable table; tweak here.
-const XP_PER_ENEMY_LEVEL: int = 12
-const XP_PER_KILLER_LEVEL: int = 2
-const GOLD_PER_ENEMY_LEVEL: int = 3
-const GOLD_PER_KILLER_LEVEL: int = 1
-const MIN_REWARD_SCALE: float = 0.1  # grey-kill floor
-const MAX_REWARD_SCALE: float = 5.0  # lowbie-farming cap
-# Killers more than this many levels above the enemy get the floor.
-const GREY_LEVEL_SPREAD: int = 8
+## The reward CURVE is data now (#180): `data/balance/kill_reward_balance.tres`
+## owns the per-level rates, the grey-kill floor, the farming cap and the
+## level spread that reaches the floor. Classic-MMO-flavored, tunable there.
+## Credit resolution, the level-gap formula, the party split and the grant
+## path are ALGORITHM and stay in this file.
+const KillRewardBalanceData = preload("res://core/schemas/kill_reward_balance_data.gd")
+
+static func _balance():
+	return KillRewardBalanceData.current()
 
 ## Guard schema for the WatchTrigger enum (preload is parse-safe:
 ## guard_data.gd has no autoload references).
@@ -37,6 +37,9 @@ const EventService = preload("res://core/services/event_service.gd")
 ## reward event.
 static func award_kill(entity, killer) -> void:
 	var result := award_kill_detailed(entity, killer)
+	if bool(result.get("refused", false)):
+		# A refusal is not a reward event: no signal, no quest credit.
+		return
 	if result.get("killer", null) == null:
 		return
 	var hub := _event_hub()
@@ -104,6 +107,20 @@ static func award_kill_detailed(entity, killer) -> Dictionary:
 			hub.kill_rewarded.emit(entity, credit, {"xp": 0, "gold": 0, "guard": true})
 		return result
 
+	# No curve means no reward: REFUSE by name rather than pay zero, which
+	# would look like a kill that was simply worth nothing (#180).
+	var curve = _balance()
+	if curve == null:
+		result["refused"] = true
+		result["credit_source"] = "refused_no_record"
+		result["killer"] = null
+		result["xp"] = 0
+		result["gold"] = 0
+		var logger := _resolve_autoload("GameLog")
+		if logger != null and logger.has_method("warn"):
+			logger.warn("KillRewards: no kill reward record; refusing the reward")
+		return result
+
 	# EnemyData is the data-driven source of truth when present.
 	var xp := 0
 	var gold := 0
@@ -116,8 +133,8 @@ static func award_kill_detailed(entity, killer) -> Dictionary:
 		# Optional per-enemy gold multiplier if a schema adds one later.
 	elif "level" in entity:
 		# Deterministic fallback so every enemy pays something.
-		xp = XP_PER_ENEMY_LEVEL * int(entity.level)
-		gold = GOLD_PER_ENEMY_LEVEL * int(entity.level)
+		xp = int(curve.xp_per_enemy_level) * int(entity.level)
+		gold = int(curve.gold_per_enemy_level) * int(entity.level)
 
 	# Level-difference scaling (party size handled inside share_xp).
 	var scale := _level_scale(entity, credit)
@@ -181,7 +198,14 @@ static func award_kill_detailed(entity, killer) -> Dictionary:
 ## Level-difference multiplier for a kill. 1.0 at parity; killers above
 ## the enemy's level slide toward the grey floor; killers below get a
 ## flat 1.0 (no bonus for underleveled kills; tuning later as needed).
+## Returns -1.0 when there is no curve: a named refusal, never 1.0.
 static func _level_scale(entity, killer) -> float:
+	var curve = _balance()
+	if curve == null:
+		return -1.0
+	var floor_scale: float = float(curve.min_reward_scale)
+	var ceiling_scale: float = float(curve.max_reward_scale)
+	var spread_limit: int = int(curve.grey_level_spread)
 	var enemy_level := 0
 	if "level" in entity:
 		enemy_level = int(entity.level)
@@ -191,10 +215,10 @@ static func _level_scale(entity, killer) -> float:
 	var spread := killer_level - enemy_level
 	if spread <= 0:
 		return 1.0
-	if spread >= GREY_LEVEL_SPREAD:
-		return MIN_REWARD_SCALE
-	var t := float(spread) / float(GREY_LEVEL_SPREAD)
-	return maxf(MIN_REWARD_SCALE, 1.0 - t * (1.0 - MIN_REWARD_SCALE))
+	if spread >= spread_limit:
+		return clampf(floor_scale, floor_scale, ceiling_scale)
+	var t := float(spread) / float(spread_limit)
+	return clampf(1.0 - t * (1.0 - floor_scale), floor_scale, ceiling_scale)
 
 
 ## XP distribution across the killer's party (killer included).
