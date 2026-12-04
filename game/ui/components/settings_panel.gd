@@ -34,6 +34,29 @@ func _glog() -> Node:
 
 const MenuManagerScript = preload("res://ui/components/menu_manager.gd")
 
+## The ONE record for every preset-backed Graphics dropdown (resolution sizes,
+## window modes, quality / shadow tiers, anti-aliasing modes). The panel used to
+## hardcode BOTH the labels and what an index meant, so the meaning of "2" was
+## authored here and nowhere a service could read it.
+##
+## Resolved through the SCRIPT PATH, never the bare `GraphicsPresetsData`
+## class_name: this panel must still parse in --script mode and on a tree whose
+## class cache predates the record. A missing record does not fall back to a
+## private copy of the list -- the row REFUSES by name (see
+## _create_preset_refusal_row).
+const GRAPHICS_PRESETS_PATH := "res://core/schemas/graphics_presets_data.gd"
+
+## One preset list's option labels, or [] when the record is missing. "" is
+## never a valid answer here: an absent list and an empty list are the same
+## refusal, and the caller names it.
+static func _preset_labels(list_name: String) -> PackedStringArray:
+	if not ResourceLoader.exists(GRAPHICS_PRESETS_PATH):
+		return PackedStringArray()
+	var script = load(GRAPHICS_PRESETS_PATH)
+	if script == null:
+		return PackedStringArray()
+	return script.labels(list_name)
+
 var _current_category: Category = Category.GRAPHICS
 var _category_containers: Dictionary = {}
 
@@ -247,6 +270,27 @@ func _create_toggle_row(setting_key: String, label_text: String, default_val: bo
 	row.add_child(toggle)
 	_setting_controls[setting_key] = {"type": "toggle", "control": toggle}
 	_setting_keys.append(setting_key)
+	return row
+
+## A dropdown whose option list is the graphics preset record's. An unresolved
+## record REFUSES the row by name instead of rendering an empty OptionButton
+## (which reads like a broken dropdown, not a missing record).
+func _add_preset_dropdown(content: VBoxContainer, list_name: String, setting_key: String, label_text: String, default_idx: int, tooltip: String = "") -> void:
+	var labels := _preset_labels(list_name)
+	if labels.is_empty():
+		content.add_child(_create_preset_refusal_row(label_text, list_name))
+		return
+	var options: Array = Array(labels)
+	content.add_child(_create_dropdown_row(setting_key, label_text, options, default_idx, tooltip))
+
+func _create_preset_refusal_row(label_text: String, list_name: String) -> HBoxContainer:
+	var row := _create_setting_row(label_text)
+	var note := Label.new()
+	note.name = "PresetRefusal"
+	note.text = "unavailable: the graphics preset record has no '%s' list" % list_name
+	note.add_theme_color_override("font_color", UIStyles.COLORS.warning)
+	note.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	row.add_child(note)
 	return row
 
 func _create_dropdown_row(setting_key: String, label_text: String, options: Array, default_idx: int, tooltip: String = "") -> HBoxContainer:
@@ -531,7 +575,10 @@ func _load_from_config() -> void:
 					_name_keybind(ctrl, String(kb_data.get("action_name", "")), ctrl.text)
 
 func _apply_current_settings() -> void:
-	_apply_ui_scale()
+	# `ui_scale` is NOT applied here any more: GraphicsService owns the one
+	# engine write (the root window's content_scale_factor) and applies it at
+	# boot and on setting_changed. Two appliers for one concept is how a panel
+	# and a service disagree about the same setting.
 	_apply_text_scale()
 	_apply_colorblind_shader()
 	_apply_reduce_motion()
@@ -546,10 +593,9 @@ func _on_slider_changed(value: float, key: String) -> void:
 	if lbl is Label:
 		lbl.text = fmt % value
 
-	if key == "ui_scale":
-		_apply_ui_scale()
-	elif key == "ui_text_scale":
+	if key == "ui_text_scale":
 		_apply_text_scale()
+	# `ui_scale` needs no branch: GraphicsService listens to setting_changed.
 
 func _on_toggle_changed(value: bool, key: String) -> void:
 	if _player_config():
@@ -575,26 +621,11 @@ func _on_dropdown_changed(index: int, key: String) -> void:
 	if key == "colorblind_type":
 		_apply_colorblind_shader()
 
-func _apply_ui_scale() -> void:
-	if _player_config() == null:
-		return
-	var scale: float = _player_config().get_account_setting("ui_scale", 1.0)
-	if scale < 0.75:
-		scale = 0.75
-	elif scale > 1.5:
-		scale = 1.5
-
-	# Round 9 fix: this used to set .scale on every CanvasLayer NODE,
-	# which scales each layer from its top-left origin -- center-anchored
-	# panels flew off-screen (the "panels bleed off the screen" reports
-	# were partly THIS) and layouts stopped matching their anchors. The
-	# correct lever with the canvas_items stretch mode is the root
-	# window's content_scale_factor: the whole UI canvas scales
-	# uniformly and every anchor/layout/clamp keeps working.
-	var root := get_tree().root
-	if root:
-		root.content_scale_factor = scale
-
+## The interface scale's engine write lives in GraphicsService (autoload): the
+## root window's content_scale_factor, applied at boot and on every settings
+## change. This panel used to be the ONLY writer, so a saved scale was lost on
+## restart until the player reopened Settings -- and the panel was a second
+## source for a value the service now owns.
 func _apply_text_scale() -> void:
 	if _player_config() == null:
 		return
@@ -672,9 +703,12 @@ func _populate_graphics_settings(parent: VBoxContainer) -> void:
 	section.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section)
 
-	content.add_child(_create_dropdown_row("resolution", "Resolution:", ["1920x1080", "1600x900", "1280x720", "1366x768", "Windowed"], 0))
-	content.add_child(_create_dropdown_row("graphics_quality", "Quality:", ["Low", "Medium", "High", "Ultra"], 2))
-	content.add_child(_create_dropdown_row("window_mode", "Window Mode:", ["Fullscreen", "Borderless", "Windowed"], 0))
+	# Every option list below is the ONE graphics preset record's, not a private
+	# literal: the index a dropdown saves is only meaningful to the service that
+	# reads the same record.
+	_add_preset_dropdown(content, "resolutions", "resolution", "Resolution:", 0)
+	_add_preset_dropdown(content, "quality_tiers", "graphics_quality", "Quality:", 2)
+	_add_preset_dropdown(content, "window_modes", "window_mode", "Window Mode:", 0)
 	content.add_child(_create_toggle_row("vsync_enabled", "VSync", true))
 	content.add_child(_create_slider_row("max_fps", "Max FPS:", 30, 240, 60, 30, "%d"))
 	content.add_child(_create_toggle_row("show_fps_counter", "Show FPS Counter", false))
@@ -688,8 +722,8 @@ func _populate_graphics_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_toggle_row("bloom_effects", "Bloom Effects", true))
 	content.add_child(_create_toggle_row("particle_effects", "Particle Effects", true))
 	content.add_child(_create_toggle_row("ambient_occlusion", "Ambient Occlusion", true))
-	content.add_child(_create_dropdown_row("shadow_quality", "Shadow Quality:", ["Low", "Medium", "High", "Ultra"], 2))
-	content.add_child(_create_dropdown_row("antialiasing", "Anti-aliasing:", ["Off", "2x", "4x", "8x"], 1))
+	_add_preset_dropdown(content, "shadow_tiers", "shadow_quality", "Shadow Quality:", 2)
+	_add_preset_dropdown(content, "aa_modes", "antialiasing", "Anti-aliasing:", 1)
 
 	var section3 := Label.new()
 	section3.text = "UI"
@@ -697,9 +731,14 @@ func _populate_graphics_settings(parent: VBoxContainer) -> void:
 	section3.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section3)
 
+	# TWO different concepts, and they must not share a name: `ui_scale` scales
+	# the WHOLE interface (layout and text together, the root window's
+	# content_scale_factor); `ui_text_scale` on the Accessibility tab multiplies
+	# text inside that layout. Both were labelled "UI Text Scale" -- a player
+	# could not tell which slider did what.
 	# Play-day pass 2: the old 0.75 floor read as "broken tiny text" and
 	# the top only helped some labels; 0.9..1.4 is the sane band.
-	content.add_child(_create_slider_row("ui_scale", "UI Text Scale:", 0.9, 1.4, 1.0, 0.05, "%.2fx", "Live preview - applies immediately"))
+	content.add_child(_create_slider_row("ui_scale", "Interface Scale:", 0.9, 1.4, 1.0, 0.05, "%.2fx", "Scales the whole interface - layout and text - and applies immediately"))
 	content.add_child(_create_toggle_row("show_damage_numbers", "Show Damage Numbers", true))
 	content.add_child(_create_toggle_row("player_nameplates", "Show Name Plates", true))
 	content.add_child(_create_toggle_row("show_health_bars", "Show Health Bars", true))
