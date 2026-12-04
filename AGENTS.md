@@ -1254,24 +1254,32 @@ strings embedded in BBCode format strings are a potential injection vector.
 "[color=%s]%s[/color]" % [color, user_string]   # DANGEROUS
 ```
 
-**The fix:** Replace `[` and `]` with full-width equivalents:
+**The fix:** replace every `[` with the bbcode LITERAL escape `[lb]`:
 ```gdscript
-static func _esc(text: String) -> String:
-    return text.replace("[", "［").replace("]", "］")
+static func _escape_bbcode(text: String) -> String:
+	return text.replace("[", "[lb]")
 ```
+`[lb]` renders as a real `[`, so the text still reads correctly, and no tag can
+form. Escaping the `]` is unnecessary once every `[` is neutralised; the old
+guidance here said "full-width equivalents" (`［`/`］`), which is NOT what the
+code does -- `[lb]` is the engine's own escape and the one every escaper uses.
+Only `core/admin/admin_shell.gd` still uses the full-width form; it is the last
+straggler, not the standard.
 
-**Files with this pattern:**
-- `core/services/chat_service.gd`
-- `ui/components/combat_log.gd`
-- `ui/components/chat_ui.gd`
-- `ui/components/dialog_ui.gd`
-- `ui/admin/admin_dashboard.gd`
-- `core/admin/player_shell.gd`
+**Files that own an escaper** (each has one, and it is the same law):
+- `core/services/chat_service.gd` (`_escape_bbcode` -- the service law)
+- `ui/components/chat_ui.gd` (`_esc` -- delegates to the service law)
+- `ui/components/combat_log.gd`, `ui/components/dialog_ui.gd`,
+  `ui/components/waypoint_ui.gd`, `ui/admin/admin_dashboard.gd`
+- `core/services/dialog_service.gd`, `core/services/quest_service.gd`
+- `core/admin/player_shell.gd`, `core/admin/permission_manager.gd`,
+  `core/admin/player_reporter.gd`
 - `core/autoload/logger.gd`
-- `core/services/qos_service.gd`
-- `core/services/security_service.gd`
 
-When adding new `RichTextLabel` BBCode with user input, always pass it through `_esc()` first.
+When adding new `RichTextLabel` BBCode with user input, pass it through one of
+these first -- do not write a fourth escaper. `test_xss_bbcode` asserts the
+payload table cannot form a tag, that the panel and the service apply the SAME
+transformation, and that both escapers are wired.
 
 ---
 
@@ -1384,6 +1392,12 @@ test means deleting its line (the count only goes down). 183 tests were
 outside every set when the gate landed. `godot-ci.yml` runs it in the `plan`
 job, so a PR that adds a test without filing it fails in seconds instead of
 never.
+
+**`--set untriaged` is refused (exit 2).** The ratchet is a pin list, not a
+runnable suite -- it holds play sessions, two-peer harnesses and benchmarks
+that cannot pass as tests. `test_select.sh` does not count it as an owning set
+either, so touching a pinned test selects only its real area instead of the
+whole ratchet. Run a pin by name when you are working on it.
 
 **GODOT_BIN is honoured.** The runner resolves the engine once
 (`GODOT_BIN`, default `godot` on PATH) and exports it to the xargs workers.

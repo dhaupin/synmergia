@@ -57,9 +57,11 @@ architecture overview is in [README.md](./README.md).
 The game test suite runs headless:
 
 ```bash
-sh ./scripts/godot_test_runner.sh            # the default regression set
-sh ./scripts/godot_test_runner.sh --all      # every test (parallel)
+sh ./scripts/godot_test_runner.sh            # the smoke set (15 tests, about a minute)
+sh ./scripts/godot_test_runner.sh --set world --set combat   # the areas you touched
+sh ./scripts/godot_test_runner.sh --all      # every test (parallel, 10-13 min)
 sh ./scripts/godot_test_runner.sh probe_startup_flow   # one named probe
+sh scripts/test_select.sh --explain          # which sets a diff actually needs
 ```
 
 The website checks:
@@ -70,7 +72,7 @@ npm run build     # type-check + prestruct build (prerender)
 ```
 
 **Tests are the arbiter.** A change is not done until the relevant probes
-pass and the default set stays green. If you fix a bug, add or extend a
+pass and the smoke set stays green. If you fix a bug, add or extend a
 test that would have caught it.
 
 ## Conventions (these bite if you ignore them)
@@ -103,8 +105,9 @@ long-form style guide. The short version:
    gameplay or balance change, say what a player will notice.
 5. **Be patient and kind.** This is a small crew; reviews may take a bit.
 
-CI runs the website build and lint, the Godot default regression set, and the
-relative-Markdown link gate. Game-side changes are still verified by the probe
+CI runs the website build and lint, the Godot sets that
+`scripts/test_select.sh` picks from your diff, the Tres relation gate, the
+web-data-mirror check and the relative-Markdown link gate. Game-side changes are still verified by the probe
 suite; run it locally before pushing so CI is not your first signal.
 
 **A note for automation-opened PRs.** GitHub suppresses workflow runs for events
