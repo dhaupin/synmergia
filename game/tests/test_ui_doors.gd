@@ -47,6 +47,7 @@ func _run() -> void:
 	_test_readout_adopts_authored_container()
 	await _test_voting_opens()
 	await _test_report_opens_with_target()
+	await _test_report_taxonomy()
 	_test_menu_registers_both()
 	_test_hotkey_and_action_paths()
 	_test_no_island_scaffolding()
@@ -124,6 +125,34 @@ func _test_report_opens_with_target() -> void:
 		"the report dialog opens prefilled with the player who was reported")
 	dialog.close()
 	_assert(dialog.is_open() == false, "ReportDialog closes")
+	dialog.queue_free()
+	await process_frame
+
+
+# --- 3b. the report dialog reads the service's taxonomy --------------------
+
+func _test_report_taxonomy() -> void:
+	# The dialog used to declare its own ReportType enum (PLAYER_ABUSE=0..)
+	# beside the service's (ABUSE=0..) and translate between them through a
+	# match. Two spellings of one vocabulary is how index maps drift.
+	var src := _read("res://ui/player/report_dialog.gd")
+	_assert(not src.contains("enum ReportType"), "the dialog declares no private ReportType")
+	_assert(src.contains("const ReportKind = preload"),
+		"the dialog reads the service's enum through ReportKind")
+
+	var pr: Node = root.get_node_or_null("PlayerReporter")
+	_assert(pr != null, "PlayerReporter is live for the taxonomy check")
+	if pr == null:
+		return
+	var dialog = load("res://ui/player/report_dialog.gd").new()
+	root.add_child(dialog)
+	await process_frame
+	dialog._on_type_changed(int(pr.ReportType.EXPLOIT))
+	_assert(dialog._report_type == int(pr.ReportType.EXPLOIT),
+		"selecting 'Suspected Exploit' yields the SERVICE's EXPLOIT value (%d)" % dialog._report_type)
+	dialog._on_type_changed(int(pr.ReportType.ABUSE))
+	_assert(dialog._report_type == int(pr.ReportType.ABUSE),
+		"selecting 'Player Abuse' yields the SERVICE's ABUSE value (%d)" % dialog._report_type)
 	dialog.queue_free()
 	await process_frame
 

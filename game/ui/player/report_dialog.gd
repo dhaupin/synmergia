@@ -26,20 +26,12 @@ func _securityservice() -> Node:
 # by name in this file's body; the string-path extends above already
 # loads it at parse time, so this const is redundant but harmless.
 const UIPanel = preload("res://ui/components/ui_panel.gd")
-enum ReportType {
-	PLAYER_ABUSE = 0,
-	BUG = 1,
-	FEEDBACK = 2,
-	SUGGESTION = 3,
-	EXPLOIT = 4,
-}
-
 const MAX_TARGET_LENGTH: int = 32
 const MAX_DESCRIPTION_LENGTH: int = 2000
 
 var _reporter_id: String = ""
 var _target_player: String = ""
-var _report_type: ReportType = ReportType.PLAYER_ABUSE
+var _report_type: int = ReportKind.ReportType.ABUSE
 var _submit_cooldown: float = 0.0
 var _cooldown_duration: float = 60.0
 var _max_reports_per_hour: int = 10
@@ -85,11 +77,11 @@ func _setup_panel() -> void:
 	main.add_child(type_label)
 
 	_type_options = OptionButton.new()
-	_type_options.add_item("Player Abuse / Harassment", ReportType.PLAYER_ABUSE)
-	_type_options.add_item("Game Bug / Glitch", ReportType.BUG)
-	_type_options.add_item("Feedback", ReportType.FEEDBACK)
-	_type_options.add_item("Feature Suggestion", ReportType.SUGGESTION)
-	_type_options.add_item("Suspected Exploit / Hack", ReportType.EXPLOIT)
+	_type_options.add_item("Player Abuse / Harassment", ReportKind.ReportType.ABUSE)
+	_type_options.add_item("Game Bug / Glitch", ReportKind.ReportType.BUG)
+	_type_options.add_item("Feedback", ReportKind.ReportType.FEEDBACK)
+	_type_options.add_item("Feature Suggestion", ReportKind.ReportType.SUGGESTION)
+	_type_options.add_item("Suspected Exploit / Hack", ReportKind.ReportType.EXPLOIT)
 	_type_options.item_selected.connect(_on_type_changed)
 	main.add_child(_type_options)
 
@@ -162,34 +154,34 @@ func _setup_header() -> void:
 	_title_label = header.get_node("Title") as Label
 
 func _on_type_changed(index: int) -> void:
-	_report_type = index as ReportType
+	_report_type = index
 
 	match _report_type:
-		ReportType.PLAYER_ABUSE:
+		ReportKind.ReportType.ABUSE:
 			_title_label.text = "Report Player"
 			_target_field.show()
 			_target_label.show()
 			_description_field.placeholder_text = "Describe the abuse, include chat logs or evidence if possible..."
 			if _help_label: _help_label.hide()
-		ReportType.BUG:
+		ReportKind.ReportType.BUG:
 			_title_label.text = "Report Bug"
 			_target_field.hide()
 			_target_label.hide()
 			_description_field.placeholder_text = "Describe what happened, what you expected, and steps to reproduce..."
 			if _help_label: _help_label.show()
-		ReportType.FEEDBACK:
+		ReportKind.ReportType.FEEDBACK:
 			_title_label.text = "Send Feedback"
 			_target_field.hide()
 			_target_label.hide()
 			_description_field.placeholder_text = "Share your thoughts, ideas, or suggestions..."
 			if _help_label: _help_label.hide()
-		ReportType.SUGGESTION:
+		ReportKind.ReportType.SUGGESTION:
 			_title_label.text = "Make Suggestion"
 			_target_field.hide()
 			_target_label.hide()
 			_description_field.placeholder_text = "Describe your feature idea..."
 			if _help_label: _help_label.hide()
-		ReportType.EXPLOIT:
+		ReportKind.ReportType.EXPLOIT:
 			_title_label.text = "Report Exploit"
 			_target_field.show()
 			_target_label.show()
@@ -224,7 +216,7 @@ func _on_submit() -> void:
 
 	var target: String = _target_field.text.strip_edges()
 
-	if _report_type == ReportType.PLAYER_ABUSE or _report_type == ReportType.EXPLOIT:
+	if _report_type == ReportKind.ReportType.ABUSE or _report_type == ReportKind.ReportType.EXPLOIT:
 		if target == "":
 			_show_error("Please enter a player name")
 			return
@@ -247,16 +239,10 @@ func _on_submit() -> void:
 	}
 
 	if _reporter():
-		var report_type: int
-		match _report_type:
-			ReportType.PLAYER_ABUSE: report_type = ReportKind.ReportType.ABUSE
-			ReportType.BUG: report_type = ReportKind.ReportType.BUG
-			ReportType.FEEDBACK: report_type = ReportKind.ReportType.FEEDBACK
-			ReportType.SUGGESTION: report_type = ReportKind.ReportType.SUGGESTION
-			ReportType.EXPLOIT: report_type = ReportKind.ReportType.EXPLOIT
-			_: report_type = ReportKind.ReportType.OTHER
-
-		var result: Dictionary = _reporter().submit_report(_reporter_id, report_type, data)
+		# _report_type IS the service's enum value: the dialog used to keep a
+		# private copy and translate it through a match here, which is how the
+		# two spellings (PLAYER_ABUSE vs ABUSE) could drift apart.
+		var result: Dictionary = _reporter().submit_report(_reporter_id, _report_type, data)
 
 		if result.get("success", false):
 			_start_cooldown()
@@ -307,7 +293,7 @@ func _show_success(message: String) -> void:
 ## Open the dialog for a specific reporter. UIPanel.open only takes a
 ## player_id, so we capture the full state here and forward the reporter
 ## id as the panel's player_id.
-func open(reporter_id: String, default_type: ReportType = ReportType.PLAYER_ABUSE,
+func open(reporter_id: String, default_type: int = ReportKind.ReportType.ABUSE,
 		target_player: String = "") -> void:
 	_reporter_id = reporter_id
 	_target_player = target_player
@@ -325,14 +311,14 @@ func open(reporter_id: String, default_type: ReportType = ReportType.PLAYER_ABUS
 	super(reporter_id)
 
 func open_player_report(reporter_id: String, target_player: String) -> void:
-	open(reporter_id, ReportType.PLAYER_ABUSE, target_player)
+	open(reporter_id, ReportKind.ReportType.ABUSE, target_player)
 
 func open_bug_report(reporter_id: String) -> void:
-	open(reporter_id, ReportType.BUG, "")
+	open(reporter_id, ReportKind.ReportType.BUG, "")
 
 func open_feedback(reporter_id: String) -> void:
-	open(reporter_id, ReportType.FEEDBACK, "")
+	open(reporter_id, ReportKind.ReportType.FEEDBACK, "")
 
 
 func open_suggestion(reporter_id: String) -> void:
-	open(reporter_id, ReportType.SUGGESTION, "")
+	open(reporter_id, ReportKind.ReportType.SUGGESTION, "")
