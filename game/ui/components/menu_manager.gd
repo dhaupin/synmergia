@@ -859,9 +859,6 @@ func _close_top_menu_internal() -> void:
 ## browser back bridge (installed in _ready, web builds only).
 ## Stack: topmost panel -> expanded menu bar -> exit confirm.
 
-## The modal overlay (dim + centered box) while the exit question is
-## up. Null when closed.
-var _exit_confirm: Control = null
 ## JS callback object for the web popstate bridge (untyped: the
 ## JavaScriptObject type does not exist on non-web builds and a typed
 ## declaration would break desktop parsing).
@@ -923,8 +920,7 @@ func any_ui_open() -> bool:
 func _update_back_button() -> void:
 	if _back_button == null or not is_instance_valid(_back_button):
 		return
-	_back_button.visible = (any_ui_open()
-			or (_exit_confirm != null and is_instance_valid(_exit_confirm)))
+	_back_button.visible = any_ui_open()
 
 func request_back_internal() -> void:
 	# 0) Topmost interaction modal (Add Friend, exit confirm, ...)
@@ -939,21 +935,17 @@ func request_back_internal() -> void:
 			else:
 				top.queue_free()
 		return
-	# 1) A live exit-confirm swallows the next back (dismiss it).
-	if _exit_confirm != null and is_instance_valid(_exit_confirm):
-		_hide_exit_confirm()
-		return
-	# 2) Topmost open panel closes first.
+	# 1) Topmost open panel closes first.
 	if not _open_panels.is_empty():
 		_close_top_menu_internal()
 		return
-	# 3) The expanded menu bar collapses before the exit question.
+	# 2) The expanded menu bar collapses before the exit question.
 	var bar := _find_menu_bar()
 	if bar != null and bar.get("_is_expanded") == true:
 		if bar.has_method("hide_expanded"):
 			bar.hide_expanded()
 		return
-	# 4) Nothing left to close: ask before leaving the world.
+	# 3) Nothing left to close: ask before leaving the world.
 	_show_exit_confirm()
 
 func _find_menu_bar() -> Node:
@@ -963,70 +955,25 @@ func _find_menu_bar() -> Node:
 	return find_child("MainMenuBar", true, false)
 
 func _show_exit_confirm() -> void:
-	if _exit_confirm != null and is_instance_valid(_exit_confirm):
+	# The exit question used to be a hand-built copy of the modal (its own dim,
+	# centre, box, title, buttons) -- no X, no focus, no announcement, and not
+	# on the back-gesture stack. It IS the modal: one veil, one door, one law.
+	for i in _interactions:
+		if is_instance_valid(i) and i.name == "ExitConfirm":
+			return
+	var modal = load("res://ui/components/interaction_modal.gd").show_modal(
+		self, "Leave the world?",
+		"Exit to the character select screen? Your progress stays saved.",
+		"Exit", false, Callable(_exit_to_character_select), true)
+	if modal == null:
 		return
-	# Modal dim; ColorRect's default mouse filter blocks the game
-	# behind it. CenterContainer does the centering (never hand-place a
-	# center-anchored box -- the frozen-offsets trap from round 7).
-	var dim := ColorRect.new()
-	dim.color = UIStyles.scrim()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	dim.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	center.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var box := PanelContainer.new()
-	box.custom_minimum_size = Vector2(520, 0)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", UIStyles.space("lg"))
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", UIStyles.space("xl"))
-	margin.add_theme_constant_override("margin_top", UIStyles.space("xl"))
-	margin.add_theme_constant_override("margin_right", UIStyles.space("xl"))
-	margin.add_theme_constant_override("margin_bottom", UIStyles.space("xl"))
-	var title := Label.new()
-	title.text = "Leave the world?"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
-	var body := Label.new()
-	body.text = "Exit to the character select screen? Your progress stays saved."
-	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
-	var buttons := HBoxContainer.new()
-	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	buttons.add_theme_constant_override("separation", UIStyles.space("lg"))
-	var stay := Button.new()
-	stay.text = "Keep Playing"
-	stay.custom_minimum_size = Vector2(200, 54)
-	stay.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	var leave := Button.new()
-	leave.text = "Exit"
-	leave.custom_minimum_size = Vector2(150, 54)
-	leave.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	buttons.add_child(stay)
-	buttons.add_child(leave)
-	v.add_child(title)
-	v.add_child(body)
-	v.add_child(buttons)
-	margin.add_child(v)
-	box.add_child(margin)
-	center.add_child(box)
-	dim.add_child(center)
-	add_child(dim)
-	_exit_confirm = dim
-	stay.pressed.connect(_hide_exit_confirm)
-	leave.pressed.connect(_exit_to_character_select)
-
-func _hide_exit_confirm() -> void:
-	if _exit_confirm != null and is_instance_valid(_exit_confirm):
-		_exit_confirm.queue_free()
-	_exit_confirm = null
+	# Named so a second back press (or a double tap) cannot stack a second one;
+	# _register already pushed it and refreshed the Back button.
+	modal.name = "ExitConfirm"
 
 func _exit_to_character_select() -> void:
-	_hide_exit_confirm()
+	# The modal that called this closes itself right after the callback
+	# (InteractionModal._confirm), so there is nothing to dismiss here.
 	# THE EXIT LAW: leaving the world stops every sound the world left
 	# playing -- ambience loops, accents, one-shots, positional noises,
 	# music. Runtime lookup (script-mode safe): a bare AudioService

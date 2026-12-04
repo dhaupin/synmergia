@@ -12,6 +12,15 @@
 ## closes the topmost interaction before touching panels, and the
 ## permanent Back button appears while any interaction is live.
 ##
+## Two more laws, both learned from the exit question (which used to be a
+## hand-built copy of this dialog inside MenuManager):
+##   * the VEIL is the SCREEN. The modal joins the host's CanvasLayer, never
+##     the host Control, so a 300 px panel cannot leave the world undimmed and
+##     clickable around an "are you sure" question;
+##   * the DOOR is a themed button. OK is `PrimaryButton` (`DangerButton` when
+##     the verb destroys something), Cancel is `GhostButton`. A plain Button
+##     here made "Remove Friend" and "Exit" look like every other action.
+##
 ## No UTF-8, tabs only.
 ## class_name is REQUIRED here: the static factory annotates its
 ## return type, and callers invoke the global class directly.
@@ -49,9 +58,9 @@ var _has_content := false
 ## to this script in every mode.
 static func show_modal(host: Node, title_text: String, body_text: String,
 		confirm_text: String = "OK", show_input: bool = false,
-		on_confirm: Callable = Callable()):
+		on_confirm: Callable = Callable(), destructive: bool = false):
 	return show_content(host, title_text, body_text, Callable(), confirm_text,
-			true, show_input, on_confirm)
+			true, show_input, on_confirm, destructive)
 
 
 ## The general door. `body_builder(content, modal)` fills a VBoxContainer with
@@ -65,18 +74,33 @@ static func show_modal(host: Node, title_text: String, body_text: String,
 static func show_content(host: Node, title_text: String, body_text: String,
 		body_builder: Callable = Callable(), confirm_text: String = "OK",
 		with_cancel: bool = true, show_input: bool = false,
-		on_confirm: Callable = Callable()):
+		on_confirm: Callable = Callable(), destructive: bool = false):
 	var modal = new()
 	modal._on_confirm = on_confirm
-	modal._build(title_text, body_text, confirm_text, show_input, body_builder, with_cancel)
-	host.add_child(modal)
+	modal._build(title_text, body_text, confirm_text, show_input, body_builder,
+			with_cancel, destructive)
+	_layer_for(host).add_child(modal)
 	modal._register()
 	return modal
 
 
+## The node the veil must cover: the nearest CanvasLayer above the host. A
+## panel is a rectangle in that layer, and a modal opened from a 300 px panel
+## used to inherit the panel's rect -- the world stayed bright around the
+## question, and a tap outside the panel reached the game behind the veil.
+## Falls back to the host itself (a modal opened from a bare Control).
+static func _layer_for(host: Node) -> Node:
+	var node := host
+	while node != null:
+		if node is CanvasLayer:
+			return node
+		node = node.get_parent()
+	return host
+
+
 func _build(title_text: String, body_text: String, confirm_text: String,
 		show_input: bool, body_builder: Callable = Callable(),
-		with_cancel: bool = true) -> void:
+		with_cancel: bool = true, destructive: bool = false) -> void:
 	_title_text = title_text
 	_body_text = body_text
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -102,6 +126,7 @@ func _build(title_text: String, body_text: String, confirm_text: String,
 	dim.add_child(center)
 
 	var box := PanelContainer.new()
+	box.name = "DialogBox"
 	box.custom_minimum_size = Vector2(520, 0)
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", UIStyles.space("xl"))
@@ -166,6 +191,8 @@ func _build(title_text: String, body_text: String, confirm_text: String,
 	buttons.add_theme_constant_override("separation", UIStyles.space("lg"))
 	if with_cancel:
 		var cancel := Button.new()
+		# A secondary verb: the ghost variation, not a plain Button.
+		cancel.theme_type_variation = "GhostButton"
 		cancel.text = "Cancel"
 		cancel.custom_minimum_size = Vector2(140, 54)
 		cancel.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
@@ -174,6 +201,8 @@ func _build(title_text: String, body_text: String, confirm_text: String,
 		buttons.add_child(cancel)
 	if confirm_text != "":
 		var ok := Button.new()
+		# The door says what the verb does: destroying is the danger variation.
+		ok.theme_type_variation = "DangerButton" if destructive else "PrimaryButton"
 		ok.text = confirm_text
 		ok.custom_minimum_size = Vector2(140, 54)
 		ok.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))

@@ -18,6 +18,40 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-03o -- the one veil: the modal is the SCREEN, and the exit question is the modal
+
+Branch `feat/ui-scrim-one-door`, from staging `24e956e`. The lane item was
+"one scrim/veil door": `UIStyles.scrim()` had three callers, and one of them
+(`menu_manager._show_exit_confirm`) was a hand-built COPY of the modal -- its
+own dim, centre, box, title, buttons -- with no X, no announcement, no focus
+return, not on the back-gesture stack, and plain `Button`s for "Keep
+Playing"/"Exit".
+
+Two laws came out of it, both now in `labs/prd-ui.md` 3j:
+
+- **The veil is the screen.** `show_content` joins the nearest `CanvasLayer`
+  above the host (`_layer_for`), not the host Control. A modal opened from a
+  300 px panel used to inherit that panel's rect: the world stayed bright
+  around the question and a tap outside the panel reached the game. The test
+  proves the veil is 1280x1280 from a 300x200 panel; the negative control
+  (re-inherit the host) fails three legs and shows the old 300x200 veil centred
+  at (190,130).
+- **The door is a themed button.** `show_modal(..., destructive := false)`
+  sets `PrimaryButton`, or `DangerButton` when the verb destroys something;
+  Cancel is `GhostButton`. Wired at Remove Friend, Leave Guild, Clear
+  Waypoints, and Exit.
+
+The exit question is now `InteractionModal` named `ExitConfirm` on the
+interaction stack, so back/ESC dismisses it for free; `_exit_confirm` and
+`_hide_exit_confirm` are gone (the stack was already the guard). `_exit_to_character_select`
+no longer dismisses anything -- the modal closes itself after `on_confirm`.
+
+Gates: `test_interaction_modal` gained the veil/door legs plus a one-veil
+source gate (only `ui_panel.gd`, `interaction_modal.gd` and the style factory
+may call `UIStyles.scrim()`); `test_menu_back_stack` asserts the exit question
+is the shared modal, on the stack, with a danger door, and that a second back
+dismisses it. Both negative controls verified.
+
 ## 2026-12-03o -- the eyes ride the facade (one decode path)
 
 The in-page `see` was hand-rolled beside the embedded facade: it read
