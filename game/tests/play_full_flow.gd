@@ -46,7 +46,7 @@ func _initialize() -> void:
 	_schedule = [
 		[1.2, _leg1_menu],
 		[1.5, _leg1_press_start],
-		[2.3, _leg1_login_guest],
+		[2.3, _leg1_register],
 		[3.5, _leg1_lobby_create],
 		[4.6, _leg1_char_select],
 		[4.9, _leg1_pick_species],
@@ -147,15 +147,37 @@ func _leg1_press_start() -> void:
 	print("--- leg 1: start (round-6 single flow) ---")
 	_press("MenuButtons/StartButton")
 
-func _leg1_login_guest() -> void:
+func _leg1_register() -> void:
+	# Guest play is RETIRED (login.gd: "every account is email-bound; there
+	# is no guest door"), so the only way into the lobby is a real account.
+	# LEG 1 registers one THROUGH THE FORM -- the path a player takes,
+	# including the email gate the retired guest door skipped.
 	var s := _scene()
 	_ok("login reached via Start", s != null and s.name == "Login",
 		"(scene %s)" % (s.name if s else "null"))
-	_press("Center/Panel/Form/Buttons/GuestButton")
+	var mode_btn: Button = s.get_node_or_null("Center/Panel/Form/Buttons/RegisterButton") if s else null
+	if mode_btn:
+		mode_btn.pressed.emit()  # "Create Account" flips the form to REGISTER
+		await process_frame
+	var uname: LineEdit = s.get_node_or_null("Center/Panel/Form/UsernameField") if s else null
+	var passwd: LineEdit = s.get_node_or_null("Center/Panel/Form/PasswordField") if s else null
+	var dname: LineEdit = s.get_node_or_null("Center/Panel/Form/DisplayNameField") if s else null
+	var email: LineEdit = s.get_node_or_null("Center/Panel/Form/EmailField") if s else null
+	_ok("register form present", uname != null and passwd != null and email != null)
+	if uname == null or passwd == null or email == null:
+		return
+	var acc := "first_%d" % (int(Time.get_unix_time_from_system()) % 1000000)
+	uname.text = acc
+	passwd.text = "hunter2hunter2"
+	if dname:
+		dname.text = "Firstlight"
+	email.text = "%s@example.com" % acc
+	print("  [journey] registering '%s' through the form" % acc)
+	_press("Center/Panel/Form/Buttons/LoginButton")  # "Create account and enter"
 
 func _leg1_lobby_create() -> void:
 	var s := _scene()
-	_ok("lobby reached via guest login", s != null and s.name == "Lobby",
+	_ok("lobby reached after the first account", s != null and s.name == "Lobby",
 		"(scene %s)" % (s.name if s else "null"))
 	_press("Center/Panel/VBox/Buttons/CreateButton")
 
@@ -166,10 +188,16 @@ func _leg1_char_select() -> void:
 	_ok("state CHARACTER_SELECT", gm != null and gm.current_state == gm.GameState.CHARACTER_SELECT)
 	_shot("02_character_select")
 
+## The card grid lives under the scroll body (character_select.gd @onready
+## reads $SpeciesScroll/List/SpeciesContainer); the old bare
+## "SpeciesContainer" path matched nothing and the leg failed on a
+## missing node, not on an empty grid.
+const SPECIES_CONTAINER_PATH: String = "SpeciesScroll/List/SpeciesContainer"
+
 func _leg1_pick_species() -> void:
 	# Real UI path: press the first species card's Select button.
 	var s := _scene()
-	var container: Node = s.get_node_or_null("SpeciesContainer") if s else null
+	var container: Node = s.get_node_or_null(SPECIES_CONTAINER_PATH) if s else null
 	if container == null or container.get_child_count() == 0:
 		_ok("species cards rendered", false)
 		return
@@ -185,7 +213,7 @@ func _leg1_pick_class() -> void:
 	var s := _scene()
 	await process_frame
 	await process_frame
-	var container: Node = s.get_node_or_null("SpeciesContainer") if s else null
+	var container: Node = s.get_node_or_null(SPECIES_CONTAINER_PATH) if s else null
 	if container == null or container.get_child_count() == 0:
 		_ok("class cards rendered", false)
 		return
@@ -303,14 +331,20 @@ func _leg2_register() -> void:
 	if uname == null or passwd == null:
 		_ok("login form fields present", false)
 		return
+	var email: LineEdit = s.get_node_or_null("Center/Panel/Form/EmailField") if s else null
+	if email == null:
+		_ok("email field present", false)
+		return
 	var acc := "hero_%d" % (int(Time.get_unix_time_from_system()) % 1000000)
 	uname.text = acc
 	passwd.text = "hunter2hunter2"
 	if dname:
 		dname.text = "Journey"
+	# register() has required an email since accounts became email-bound:
+	# this call used to pass three args and silently fail the gate.
+	email.text = "%s@example.com" % acc
 	print("  [journey] registering account '%s'" % acc)
-	var ls = root.get_node_or_null("LoginService")
-	_ok("register accepted", ls != null and ls.register(acc, passwd.text, "Journey"))
+	_press("Center/Panel/Form/Buttons/LoginButton")  # "Create account and enter"
 	_shot("05_registered")
 
 func _leg2_lobby() -> void:
