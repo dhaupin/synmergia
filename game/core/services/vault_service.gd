@@ -70,8 +70,19 @@ func _base_size(vault_type: int) -> int:
 func _max_size(vault_type: int) -> int:
 	var b = _balance()
 	return b.max_size(vault_type) if b != null else -1
+## The gold ceilings are the ONE cap in this file that is still a literal:
+## `vault_balance.tres` authors the sizes and expansion prices, not the
+## purses. Named here rather than buried in the deposit body so the next
+## round that moves this to data has one place to look.
 const PERSONAL_GOLD_LIMIT: int = 999999999
 const GUILD_GOLD_LIMIT: int = 9999999999
+
+## Why the last `deposit_gold` was refused ("" = it was accepted). A full
+## vault used to CLAMP the amount and return true, so a caller asking to
+## deposit 1,000 was told yes while the player's event said 400. Named
+## refusals: "nothing_to_deposit", "vault_full", "not_enough_gold",
+## "no_vault", "deposit_locked".
+var last_gold_refusal: String = ""
 
 ## Signals
 signal vault_opened(player_id: String, vault_type: VaultType)
@@ -277,18 +288,29 @@ func move_item(from_vault: VaultType, to_vault: VaultType, player_id: String, fr
 ## ============================================================================
 
 func deposit_gold(player_id: String, vault_type: VaultType, amount: int) -> bool:
+	last_gold_refusal = ""
+	if amount <= 0:
+		last_gold_refusal = "nothing_to_deposit"
+		return false
 	if not _can_deposit(player_id, vault_type):
+		last_gold_refusal = "deposit_locked"
 		return false
 
 	var limit: int = PERSONAL_GOLD_LIMIT if vault_type == VaultType.PERSONAL else GUILD_GOLD_LIMIT
 	var vault: Dictionary = _get_vault(player_id, vault_type)
 	if vault.is_empty():
+		last_gold_refusal = "no_vault"
 		return false
 
-	if vault.gold + amount > limit:
-		amount = limit - vault.gold  # Cap at limit
+	# CAPACITY before the purse: "the vault cannot take this" (expand it) and
+	# "you do not have this" (earn it) are different answers, and the old code
+	# answered NEITHER -- it clamped the request and reported success.
+	if int(vault.gold) + amount > limit:
+		last_gold_refusal = "vault_full"
+		return false
 
-	if amount <= 0:
+	if amount > 0 and not _player_can_afford(player_id, amount):
+		last_gold_refusal = "not_enough_gold"
 		return false
 
 	# Deduct from player
@@ -589,6 +611,17 @@ func _get_player_account_id(player_id: String) -> String:
 		var account: Dictionary = acct.get_account_by_character(player_id)
 		return str(account.get("id", ""))
 	return ""
+
+## True when the player's purse covers `amount`. A service that cannot see the
+## inventory refuses rather than guessing (the deposit then fails as
+## `not_enough_gold`, which is still a named answer).
+func _player_can_afford(player_id: String, amount: int) -> bool:
+	if not _inv_svc():
+		return false
+	if not _inv_svc().has_method("get_gold"):
+		return true
+	return int(_inv_svc().get_gold(player_id)) >= amount
+
 
 func _deduct_player_gold(player_id: String, amount: int) -> bool:
 	if not _inv_svc():

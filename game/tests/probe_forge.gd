@@ -202,6 +202,11 @@ func _run() -> void:
 	var win: Dictionary = {}
 	var won := false
 	var mythril_fails := 0
+	# A failure only takes a level away ABOVE ZERO: attempt_upgrade guards
+	# `old_level > 0` before downgrading (a level-0 target cannot scar
+	# downwards). The graft identity therefore counts DOWNGRADES, not
+	# failures -- see the note at the check below.
+	var mythril_downgrades := 0
 	var baseline_level: int = int(target.upgrade_level)
 	var t0_min: int = int(target.weapon_damage_min)
 	var t0_max: int = int(target.weapon_damage_max)
@@ -214,6 +219,7 @@ func _run() -> void:
 		sac3.weapon_damage_min = int(target.weapon_damage_min)
 		sac3.weapon_damage_max = int(target.weapon_damage_max) + 1
 		myth_bag.add_item(sac3, 1)
+		var lv_before: int = int(target.upgrade_level)
 		win = bs.attempt_upgrade("forge_myth", myth_bag, target, sac3, mythril)
 		if not bool(win["ok"]):
 			print("    [probe-myth] try %d -> %s (ore left=%d, lv=%d)" % [_try, str(win.get("reason", "")), _count_id(bag, "res_ore_mythril"), int(target.upgrade_level)])
@@ -222,16 +228,34 @@ func _run() -> void:
 			break
 		elif str(win.get("reason", "")) == "forge_ate_it":
 			mythril_fails += 1
+			if int(target.upgrade_level) < lv_before:
+				mythril_downgrades += 1
 	_check("MYTHRIL lands at the PRD's ~90% law (6 attempts bound)", won)
-	# The graft is per-LEVEL-STEP: every SUCCESS grafts +1 max, and a
-	# failure downgrades one level without touching max. So net max
-	# delta == (level delta) + (failed attempts) -- tracked, not
-	# assumed.
+	# The graft is per-LEVEL-STEP: a SUCCESS takes one level AND grafts +1
+	# max; a failure takes one level and no max. So
+	#   net max delta == successes == (level delta) + (failures that scarred).
+	# TWO TERMS WERE MISSING, and each one alone reddened this leg:
+	# 1. a failure at level 0 does not scar -- the service guards `old_level > 0`
+	#    before downgrading -- so counting every failure assumed a max graft
+	#    that never happened;
+	# 2. the old `upgrade_level > baseline_level` clause assumed the run ends a
+	#    level ahead, but a scar at level 1 followed by a success returns the
+	#    level to exactly where it started while max still grew (max 17 = 16 + 0
+	#    + one downgrade). A NET LEVEL GAIN was never part of the law.
+	# Together those made the probe fail on roughly a third of runs at the
+	# ~10% mythril failure rate. The counters are printed so a future red names
+	# its own terms instead of looking like a service bug.
+	print("    [probe-myth] max %d = %d + lv %d + downgrades %d (failures %d) | won=%s min=%d t0_min=%d lv=%d base_lv=%d" % [
+		int(target.weapon_damage_max), t0_max,
+		int(target.upgrade_level) - baseline_level,
+		mythril_downgrades, mythril_fails,
+		str(won), int(target.weapon_damage_min), t0_min,
+		int(target.upgrade_level), baseline_level])
 	_check("success grafts +1 primary PER LEVEL and honors min<=max", \
 		won and int(target.weapon_damage_max) == t0_max \
-			+ (int(target.upgrade_level) - baseline_level) + mythril_fails \
+			+ (int(target.upgrade_level) - baseline_level) + mythril_downgrades \
 		and int(target.weapon_damage_min) <= int(target.weapon_damage_max) \
-		and int(target.upgrade_level) > baseline_level)
+		and int(target.upgrade_level) >= 0)
 
 	# ---- E. The hard cap is a wall --------------------------------
 	var wall_target = load("res://core/schemas/item.gd").new()

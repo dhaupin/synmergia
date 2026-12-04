@@ -118,8 +118,11 @@ const OTHER_BINDINGS: Dictionary = {
 	"open_combat_log": {"key": KEY_F8, "panel": ""},
 	"close_ui": {"key": KEY_ESCAPE, "panel": ""},
 	"open_chat": {"key": KEY_ENTER, "panel": ""},
-	"sit": {"key": KEY_Z, "panel": ""},
-	"emote": {"key": KEY_SLASH, "panel": ""},
+	# `sit` (Z) and `emote` (/) lived here and NOTHING read either one: the
+	# body has no sit mechanic, and the emote vocabulary is a TYPED chat
+	# command (ChatService parses "emote"/"me"/"e"). A key bound to an action
+	# no one polls is a promise the game does not keep, so they are gone
+	# rather than carried as decoration (test_input_consumers is the gate).
 }
 
 ## Actions whose NAME begins with `open_` but which are NOT a panel stop. The
