@@ -17,6 +17,10 @@ on:
       - 'scripts/verify_lane.mjs'
       - 'scripts/audit_rows.mjs'
       - 'scripts/test_audit_rows.mjs'
+      - 'scripts/test_see_parity.mjs'
+      - 'scripts/agent_play/session.mjs'
+      - 'scripts/web_probe/probe_agent_wire.js'
+      - 'game/core/services/agent_driver.gd'
       - 'package.json'
       - 'bun.lock'
       - '.github/workflows/lane-ci.yml'
@@ -26,6 +30,10 @@ on:
       - 'scripts/verify_lane.mjs'
       - 'scripts/audit_rows.mjs'
       - 'scripts/test_audit_rows.mjs'
+      - 'scripts/test_see_parity.mjs'
+      - 'scripts/agent_play/session.mjs'
+      - 'scripts/web_probe/probe_agent_wire.js'
+      - 'game/core/services/agent_driver.gd'
       - 'package.json'
       - 'bun.lock'
       - '.github/workflows/lane-ci.yml'
@@ -68,3 +76,8 @@ jobs:
       # The a11y law over the door's rows, with gamestruct as the only owner.
       - name: Test the rows audit gate
         run: bun run test:audit-rows
+
+      # The eyes: the door's frame and the adapter's frame are one descriptor
+      # (mode + provider + the same floor), and no script captures on its own.
+      - name: Test the see parity
+        run: bun run test:see-parity

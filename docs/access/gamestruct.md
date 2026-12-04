@@ -120,7 +120,9 @@ Run the audit before shipping a new surface. Passing it does not mean the surfac
 
 ## The eyes
 
-`see` is optional and additive. The Synmergia door captures the live frame to a PNG and returns `{ ok, path, url, bytes, width, height }`. The agent reads the file with its own vision. A blind surface must refuse instead of returning a fake or empty image, and its catalog must not advertise the tool.
+`see` is optional and additive. The Synmergia door captures the live frame to a PNG and returns `{ ok, mode: "image", provider: "engine", path, url, bytes, width, height }`. The agent reads the file with its own vision. A blind surface must refuse instead of returning a fake or empty image, and its catalog must not advertise the tool.
+
+Two providers, one descriptor. The engine is the eye of the surface it renders: the native build has no URL and no browser, so the door's own viewport is the only thing that can see it, and `provider: "engine"` says so. A browser surface can also be seen from outside, through gamestruct's eyestruct adapter (`provider: "eyestruct"` for a spot, `"session"` for a host capture), and that is the lane the web probe and `scripts/agent_play` use. Both answer `mode: "image"` (the discriminator a client branches on, N39) and the same 1 KiB skeletal floor, so a frame is one artifact whichever lane took it. `scripts/test_see_parity.mjs` holds the two ends together; the engine half is `game/tests/test_agent_driver.gd`'s `_leg_see`.
 
 A surface with no renderer (a headless server, a dedicated build) still has a world and a UI. Its `see` answers a labeled perception tree instead - `{ ok: true, mode: "structure", world: [...], ui: [...] }`, the same handles `act` takes - and says so, so no client mistakes it for a photograph (gamestruct SPEC N39). `observe()` carries `canSee: true` either way, because both answers are honest.
 
@@ -129,7 +131,7 @@ A surface with no renderer (a headless server, a dedicated build) still has a wo
 1. Change the pin in `package.json` to the new gamestruct commit.
 2. Run `bun install` so `bun.lock` matches.
 3. Regenerate the derived embedded bundle with `npm run build:embedded`.
-4. Run `npm run verify:lane`, `npm run test:audit-rows`, `npm run check:embedded`, `npm run test:web-agent`, `npm run lint`, and the docs build.
+4. Run `npm run verify:lane`, `npm run test:audit-rows`, `npm run test:see-parity`, `npm run check:embedded`, `npm run test:web-agent`, `npm run lint`, and the docs build.
 5. Run the engine a11y and agent receipts that cover the changed surface.
 
 Do not vendor the package or copy its MCP binding into the game. The family rule is one owner for the protocol; drift starts when a second copy appears.
