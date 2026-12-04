@@ -5,23 +5,18 @@ extends Node
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 const CacheWrapper = preload("res://adapters/cache/cache_wrapper.gd")
 
-# Cooldown definitions (action_type -> cooldown_seconds)
-const DEFAULT_COOLDOWN: float = 30.0
+## The cooldown LADDER is authored: the nine rows that used to sit here as
+## `COOLDOWNS` and the `DEFAULT_COOLDOWN` fallback live in
+## `data/balance/cooldowns.tres` and are read through `CooldownBalanceData`.
+## This service keeps the behaviour -- the cache key, the started/ended/tick
+## signals, the notification and the in-memory book.
+##
+## A missing record is a REFUSAL, not a 30-second guess: `get_cooldown_duration`
+## answers -1.0 and `start_cooldown` refuses to start, so a data mistake costs the
+## rate limit instead of inventing a duration.
 var _cache: CacheWrapper
 var _cooldowns: Dictionary = {}  # In-memory tracking for iteration
-
-# Default cooldowns for common actions
-const COOLDOWNS: Dictionary = {
-	"party_invite": 30.0,
-	"guild_invite": 30.0,
-	"friend_request": 30.0,
-	"follow_request": 10.0,
-	"trade": 30.0,
-	"whisper": 5.0,           # Faster for whispers
-	"duel": 60.0,             # Longer for duels
-	"trade_request": 30.0,    # Alias for trade
-	"party_join_request": 30.0,
-}
+var _missing_record_warned := false
 
 signal cooldown_started(player_id: String, action_type: String, duration: float)
 signal cooldown_ended(player_id: String, action_type: String)
@@ -57,6 +52,9 @@ func get_remaining(player_id: String, action_type: String) -> float:
 func start_cooldown(player_id: String, action_type: String, duration: float = -1.0) -> void:
 	if duration < 0:
 		duration = get_cooldown_duration(action_type)
+	if duration < 0:
+		# No authored record: refuse by name rather than start a guessed cooldown.
+		return
 
 	var key := "cooldown:%s:%s" % [player_id, action_type]
 	_cache.set_value(key, Time.get_unix_time_from_system(), int(duration) + 1)
@@ -81,11 +79,14 @@ func try_start(player_id: String, action_type: String, show_notification: bool =
 	start_cooldown(player_id, action_type)
 	return true
 
-## Get cooldown duration for action type
+## Get cooldown duration for action type. -1.0 means "no authored cooldown
+## record" -- not a duration, and never a code default.
 func get_cooldown_duration(action_type: String) -> float:
-	if COOLDOWNS.has(action_type):
-		return COOLDOWNS[action_type]
-	return DEFAULT_COOLDOWN
+	var seconds := CooldownBalanceData.seconds_or_refusal(action_type)
+	if seconds < 0.0 and not _missing_record_warned:
+		_missing_record_warned = true
+		GameLog.warn("CooldownService: no cooldown record; starting a cooldown REFUSES")
+	return seconds
 
 ## Cancel a cooldown early
 func cancel_cooldown(player_id: String, action_type: String) -> void:

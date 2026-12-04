@@ -1,0 +1,71 @@
+[gd_resource type="Resource" script_class="PlayerLockConfigData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/player_lock_config_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "player_lock_config"
+locks = [{
+"reason": 1,
+"blocks_movement": true,
+"blocks_skills": true,
+"blocks_combat": true,
+"blocks_items": false,
+"cancel_on_death": true,
+"cancel_on_teleport": true,
+"priority": 10
+}, {
+"reason": 2,
+"blocks_movement": false,
+"blocks_skills": true,
+"blocks_combat": false,
+"blocks_items": true,
+"cancel_on_death": true,
+"cancel_on_teleport": true,
+"priority": 5
+}, {
+"reason": 4,
+"blocks_movement": true,
+"blocks_skills": false,
+"blocks_combat": true,
+"blocks_items": false,
+"cancel_on_death": true,
+"cancel_on_teleport": true,
+"priority": 8
+}, {
+"reason": 8,
+"blocks_movement": true,
+"blocks_skills": true,
+"blocks_combat": true,
+"blocks_items": true,
+"cancel_on_death": false,
+"cancel_on_teleport": false,
+"priority": 20
+}, {
+"reason": 16,
+"blocks_movement": true,
+"blocks_skills": true,
+"blocks_combat": true,
+"blocks_items": true,
+"cancel_on_death": true,
+"cancel_on_teleport": true,
+"priority": 15
+}, {
+"reason": 32,
+"blocks_movement": true,
+"blocks_skills": true,
+"blocks_combat": true,
+"blocks_items": true,
+"cancel_on_death": true,
+"cancel_on_teleport": true,
+"priority": 25
+}, {
+"reason": 64,
+"blocks_movement": true,
+"blocks_skills": true,
+"blocks_combat": true,
+"blocks_items": true,
+"cancel_on_death": false,
+"cancel_on_teleport": false,
+"priority": 30
+}]

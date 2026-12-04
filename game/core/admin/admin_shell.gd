@@ -4,7 +4,7 @@
 extends Node
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
-## fail compile when autoloads are absent -- test_islands).
+## fail compile when autoloads are absent -- script mode has no autoloads).
 func _pmgr() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("PermissionManager")) if tree and tree.root else null
@@ -47,8 +47,13 @@ func _get_qos_service() -> Object:
 		return root.get_node_or_null("QoSService")
 	return null
 
+## One BBCode escape law for the whole tree: "[" becomes the bbcode literal
+## escape [lb], which renders as a real "[". This used to spell the brackets as
+## full-width lookalikes (U+FF3B/U+FF3D), a SECOND law that the chat service and
+## panel never used -- so an admin reason escaped here and printed there took a
+## different path. " ] " needs no escape once "[" cannot open a tag.
 static func _esc(text: String) -> String:
-	return text.replace("[", "［").replace("]", "］")
+	return text.replace("[", "[lb]")
 
 ## Command result structure
 class CommandResult:

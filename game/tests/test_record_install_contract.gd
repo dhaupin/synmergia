@@ -107,6 +107,22 @@ const RECORDS := [
 		"corrupt_prop": "sinks",
 		"corrupt_value": null,
 	},
+	{
+		"id": "cooldown_balance",
+		"class": "CooldownBalanceData",
+		"schema": "res://core/schemas/cooldown_balance_data.gd",
+		"record": "res://data/balance/cooldowns.tres",
+		"corrupt_prop": "cooldowns",
+		"corrupt_value": null,
+	},
+	{
+		"id": "player_lock_config",
+		"class": "PlayerLockConfigData",
+		"schema": "res://core/schemas/player_lock_config_data.gd",
+		"record": "res://data/balance/player_locks.tres",
+		"corrupt_prop": "locks",
+		"corrupt_value": null,
+	},
 ]
 
 ## A >= 4-entry Dictionary literal inside a schema is a row catalog trying to

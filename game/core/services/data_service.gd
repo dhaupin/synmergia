@@ -267,6 +267,8 @@ func load_balance() -> void:
 	_install_storm_balance()
 	_install_water_features()
 	_install_sigil_sink_catalog()
+	_install_cooldown_balance()
+	_install_player_lock_config()
 
 ## The container catalog (#181) is a data/containers record, not balance, and
 ## it is read STATICALLY by SlotService, ContainerSchema and the mounted
@@ -348,6 +350,39 @@ func _install_sigil_sink_catalog() -> void:
 		GameLog.info("DataService: Installed Concord sink catalog (%d sinks)" % record.sinks.size())
 	else:
 		GameLog.warn("DataService: sink catalog record missing or malformed; SINKS refuse the purchase")
+
+## The cooldown ladder (data/balance/cooldowns.tres): how long each player action
+## makes a rider wait. One install point; with no record the service refuses to
+## start a cooldown rather than inventing a duration in code.
+func _install_cooldown_balance() -> void:
+	var record = _balance.get(CooldownBalanceData.DATA_ID)
+	if record is CooldownBalanceData and CooldownBalanceData.install(record):
+		GameLog.info("DataService: Installed cooldown ladder (%d rows, default %.1fs)" % [
+			record.cooldowns.size(), record.default_seconds])
+	else:
+		GameLog.warn("DataService: cooldown record missing or malformed; cooldowns REFUSE to start")
+
+func get_cooldown_balance() -> CooldownBalanceData:
+	var record = _balance.get(CooldownBalanceData.DATA_ID)
+	if record is CooldownBalanceData and record.is_valid():
+		return record
+	return null
+
+## The lock policy (data/balance/player_locks.tres): per lock reason, what it
+## blocks, whether it survives death or a teleport, and its priority. One install
+## point; a reason with no row is refused by name when a lock is requested.
+func _install_player_lock_config() -> void:
+	var record = _balance.get(PlayerLockConfigData.DATA_ID)
+	if record is PlayerLockConfigData and PlayerLockConfigData.install(record):
+		GameLog.info("DataService: Installed lock policy (%d reasons)" % record.locks.size())
+	else:
+		GameLog.warn("DataService: lock policy record missing or malformed; locks REFUSE")
+
+func get_player_lock_config() -> PlayerLockConfigData:
+	var record = _balance.get(PlayerLockConfigData.DATA_ID)
+	if record is PlayerLockConfigData and record.is_valid():
+		return record
+	return null
 
 ## The RIVER LOOK (#187, #188) is static too: WaterKit is a preload-only
 ## RefCounted built by the globe, and the river renderer reads this record.

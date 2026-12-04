@@ -24,72 +24,31 @@ var _player_locks: Dictionary = {}
 ## DictStore key prefix
 const _kv_prefix := "player_lock:"
 
-# Lock configurations
-const LOCK_CONFIG: Dictionary = {
-	LockReason.TRADE: {
-		"blocks_movement": true,
-		"blocks_skills": true,
-		"blocks_combat": true,
-		"blocks_items": false,
-		"cancel_on_death": true,
-		"cancel_on_teleport": true,
-		"priority": 10
-	},
-	LockReason.MOUNT: {
-		"blocks_movement": false,  # Controlled by mount
-		"blocks_skills": true,
-		"blocks_combat": false,
-		"blocks_items": true,
-		"cancel_on_death": true,
-		"cancel_on_teleport": true,
-		"priority": 5
-	},
-	LockReason.FOLLOW: {
-		"blocks_movement": true,
-		"blocks_skills": false,
-		"blocks_combat": true,
-		"blocks_items": false,
-		"cancel_on_death": true,
-		"cancel_on_teleport": true,
-		"priority": 8
-	},
-	LockReason.CINEMATIC: {
-		"blocks_movement": true,
-		"blocks_skills": true,
-		"blocks_combat": true,
-		"blocks_items": true,
-		"cancel_on_death": false,
-		"cancel_on_teleport": false,
-		"priority": 20
-	},
-	LockReason.DIALOGUE: {
-		"blocks_movement": true,
-		"blocks_skills": true,
-		"blocks_combat": true,
-		"blocks_items": true,
-		"cancel_on_death": true,
-		"cancel_on_teleport": true,
-		"priority": 15
-	},
-	LockReason.CAPTURE: {
-		"blocks_movement": true,
-		"blocks_skills": true,
-		"blocks_combat": true,
-		"blocks_items": true,
-		"cancel_on_death": true,
-		"cancel_on_teleport": true,
-		"priority": 25
-	},
-	LockReason.STUNNED: {
-		"blocks_movement": true,
-		"blocks_skills": true,
-		"blocks_combat": true,
-		"blocks_items": true,
-		"cancel_on_death": false,
-		"cancel_on_teleport": false,
-		"priority": 30
-	},
-}
+## The lock POLICY is authored (#192-style record extraction): the seven rows
+## that used to sit here as a code table live in
+## `data/balance/player_locks.tres` and are read through `PlayerLockConfigData`.
+## The reason vocabulary stays here -- `LockReason` is the bitmask owner -- and
+## this service keeps every behaviour: acquiring, releasing, folding the flags,
+## the signals and the persistence.
+##
+## A reason with NO authored row is refused by name at lock time
+## (`_policy(reason).is_empty()`), so a missing row costs a lock, never a silent
+## "locked with no effect". That is how `CUSTOM` (which has no row and no caller)
+## would fail if someone started using it.
+func _policy(reason: int) -> Dictionary:
+	var record = PlayerLockConfigData.current()
+	if record == null:
+		return {}
+	return record.for_reason(reason)
+
+## One policy flag. A reason with no row cannot be locked, so `default_when_absent`
+## only covers a record swapped out from under a live lock: a block flag then
+## reads false (blocks nothing) and a cancel flag reads true (releases rather than
+## stranding the rider), which is the safer half in each direction.
+func _flag(policy: Dictionary, key: String, default_when_absent: bool = false) -> bool:
+	if not policy.has(key):
+		return default_when_absent
+	return bool(policy[key])
 
 # Signals
 signal player_locked(player_id: String, reason: int, context: Dictionary)
@@ -103,6 +62,9 @@ func _ready() -> void:
 ## Lock a player
 func lock_player(player_id: String, reason: int, context: Dictionary = {}) -> bool:
 	if reason == LockReason.NONE:
+		return false
+	if _policy(reason).is_empty():
+		GameLog.warn("PlayerLockService: no lock policy for reason %d; lock REFUSED" % reason)
 		return false
 
 	var lock_data := _get_or_create_lock(player_id)
@@ -235,8 +197,8 @@ func cancel_on_death(player_id: String) -> void:
 	var to_remove := []
 
 	for reason in lock_data["reasons"].keys():
-		var config: Dictionary = LOCK_CONFIG.get(reason, {})
-		if config.get("cancel_on_death", true):
+		var policy := _policy(reason)
+		if _flag(policy, "cancel_on_death", true):
 			to_remove.append(reason)
 
 	for reason in to_remove:
@@ -250,8 +212,8 @@ func cancel_on_teleport(player_id: String) -> void:
 	var to_remove := []
 
 	for reason in lock_data["reasons"].keys():
-		var config: Dictionary = LOCK_CONFIG.get(reason, {})
-		if config.get("cancel_on_teleport", true):
+		var policy := _policy(reason)
+		if _flag(policy, "cancel_on_teleport", true):
 			to_remove.append(reason)
 
 	for reason in to_remove:
@@ -279,17 +241,17 @@ func _update_lock_flags(lock_data: Dictionary) -> void:
 	lock_data["highest_priority"] = 0
 
 	for reason in lock_data["reasons"].keys():
-		var config: Dictionary = LOCK_CONFIG.get(reason, {})
-		if config.get("blocks_movement", false):
+		var policy := _policy(reason)
+		if _flag(policy, "blocks_movement"):
 			lock_data["blocks_movement"] = true
-		if config.get("blocks_skills", false):
+		if _flag(policy, "blocks_skills"):
 			lock_data["blocks_skills"] = true
-		if config.get("blocks_combat", false):
+		if _flag(policy, "blocks_combat"):
 			lock_data["blocks_combat"] = true
-		if config.get("blocks_items", false):
+		if _flag(policy, "blocks_items"):
 			lock_data["blocks_items"] = true
 
-		var priority: int = config.get("priority", 0)
+		var priority: int = int(policy.get("priority", 0))
 		if priority > lock_data["highest_priority"]:
 			lock_data["highest_priority"] = priority
 
@@ -299,8 +261,8 @@ func _get_highest_priority_reason(lock_data: Dictionary) -> int:
 	var highest_priority: int = 0
 
 	for reason in lock_data["reasons"].keys():
-		var config: Dictionary = LOCK_CONFIG.get(reason, {})
-		var priority: int = config.get("priority", 0)
+		var policy := _policy(reason)
+		var priority: int = int(policy.get("priority", 0))
 		if priority > highest_priority:
 			highest_priority = priority
 			highest = reason

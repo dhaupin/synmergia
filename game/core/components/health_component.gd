@@ -33,7 +33,7 @@ func _hub() -> Node:
 
 
 ## Runtime autoload lookup (script-mode-safe; the bare identifier
-## fails compile when autoloads are absent -- test_islands).
+## fails compile when autoloads are absent -- script mode has no autoloads).
 func _notif() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("NotificationService")) if tree and tree.root else null
