@@ -15,32 +15,22 @@ func _r_gamemanager() -> Node:
 	return tree.root.get_node_or_null(NodePath("GameManager")) if tree and tree.root else null
 
 
-func open(player_id: String) -> void:
-	_open_impl(player_id)
+## The panel is a real UIPanel member. open/close/toggle/is_open and the
+## Panel/Main accessors are the BASE's: one implementation owns `visible`, the
+## open flag, the touch-HUD yield, the viewport clamp, the focus grab and the
+## close law. This class used to shadow nine of them with a facade -- close()
+## was `pass`, is_open() returned false forever, toggle() and set_title() did
+## nothing, get_panel()/get_content() returned null -- while base._ready() had
+## already set `visible = false`. So the NPC menu's Character Stats leg opened
+## a panel nobody could see, and nothing could close it. The only thing this
+## panel adds is WHO it is showing.
+func _on_open() -> void:
+	_open_impl(_player_id)
 
-func close() -> void:
-	pass
-
-func is_open() -> bool:
-	return false
-
-func toggle(player_id: String) -> void:
-	pass
-
-func get_panel() -> PanelContainer:
-	return null
-
-func get_content() -> VBoxContainer:
-	return null
-
-func set_title(title: String) -> void:
-	pass
-
-func set_panel_size(size: Vector2) -> void:
-	pass
-
-func show_notification(msg: String, success: bool = true) -> void:
-	pass
+func _on_close() -> void:
+	# The next open re-reads the entity's sheet. Keeping the old one across a
+	# close is how a panel ends up showing the previous character's stats.
+	_character_data = null
 
 const HEADER_HEIGHT: int = 40
 const ROW_HEIGHT: int = 32
