@@ -325,8 +325,18 @@ func _on_scheduled_boss_died(_killer, schedule_id: String) -> void:
 		return
 	var cfg: Dictionary = entry.get("config", {})
 	var interval := float(cfg.get("interval_seconds", 0.0))
+	var dead_id := str(entry.get("boss_id", ""))
 	entry["boss_id"] = ""
 	entry["time_left"] = interval
+	# The schedule is the dead boss's owner, and a dead boss that stays in
+	# `_world_bosses` is a leak: the registry grows with every kill and a
+	# reader that scans it for "the boss" finds the corpse. Drop it here
+	# (the node keeps whatever death handling it already started).
+	if dead_id != "":
+		_world_bosses.erase(dead_id)
+		var es = EntityService
+		if es != null and es.has_method("get_entity") and es.get_entity(dead_id) != null:
+			es.unregister_entity(es.get_entity(dead_id))
 	if interval <= 0.0:
 		# One-shot schedule: the boss died and the loop is done.
 		stop_world_boss_schedule(schedule_id, "completed (one-shot)")

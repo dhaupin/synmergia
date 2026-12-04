@@ -253,6 +253,18 @@ func _run() -> void:
 	chat_fired.clear()
 	cs._handle_command("cfg_char", 9, "horde no_such_horde cfg_zone", "")
 	_assert(_chat_said(chat_fired, "Unknown config"), "unknown config rejected with the list")
+	# A KNOWN config that cannot start is NOT an unknown one. The zone is
+	# busy, and the message used to list the very config it claimed not to
+	# know ("Unknown config 'haven_siege'. Available: ..., haven_siege, ...").
+	chat_fired.clear()
+	cs._handle_command("cfg_char", 9, "horde vault_seal cfg_zone", "")
+	_assert(_chat_said(chat_fired, "Started"), "a known config starts in a free zone")
+	chat_fired.clear()
+	cs._handle_command("cfg_char", 9, "horde vault_seal cfg_zone", "")
+	_assert(_chat_said(chat_fired, "Could not start"), "a busy zone refuses with a start message")
+	_assert(not _chat_said(chat_fired, "Unknown config"),
+		"a busy zone is not reported as an unknown config")
+	cs._handle_command("cfg_char", 9, "horde stop", "")
 
 	# --- 5. spawn_boss fixes ---------------------------------------------------
 	# /horde not involved: direct pipeline check.

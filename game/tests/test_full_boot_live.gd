@@ -368,21 +368,25 @@ func _run() -> void:
 	var live1 := await _wait_until(func():
 		return str(_ss.get_world_boss_schedule_status("test_timer").get("state", "")) == "live", 8.0)
 	_ok("timer spawned boss #1", live1)
-	var boss1 = null
-	for b in _ss._world_bosses.values():
-		boss1 = b
-	var id1 := str(boss1.entity_id) if boss1 != null and is_instance_valid(boss1) else ""
+	# Read the live boss off the SCHEDULE, not by scanning the registry:
+	# a scan can land on the corpse of an earlier boss.
+	var id1 := str(_ss.get_world_boss_schedule_status("test_timer").get("boss_id", ""))
+	var boss1 = _ss._world_bosses.get(id1)
+	_ok("the schedule reports its live boss",
+		id1 != "" and boss1 != null and is_instance_valid(boss1), "(%s)" % id1)
 	if boss1 != null and is_instance_valid(boss1):
 		boss1.take_damage(999999, player)
+	# The interval counts GAME time (frame delta), and a loaded headless
+	# runner accumulates roughly 4 s of delta per 10 s of wall clock: allow
+	# 3x the authored 4 s instead of racing the load.
 	var live2 := await _wait_until(func():
-		return str(_ss.get_world_boss_schedule_status("test_timer").get("state", "")) == "live", 10.0)
+		return str(_ss.get_world_boss_schedule_status("test_timer").get("state", "")) == "live", 25.0)
 	_ok("timer respawned boss #2 after the kill", live2)
-	var boss2 = null
-	for b in _ss._world_bosses.values():
-		boss2 = b
-	var id2 := str(boss2.entity_id) if boss2 != null and is_instance_valid(boss2) else ""
+	var id2 := str(_ss.get_world_boss_schedule_status("test_timer").get("boss_id", ""))
 	_ok("respawn is a FRESH boss", id1 != "" and id2 != "" and id1 != id2,
 		"(%s -> %s)" % [id1, id2])
+	_ok("the dead boss left the world-boss registry", not _ss._world_bosses.has(id1),
+		"(%s still registered)" % id1)
 	_ss.stop_world_boss_schedule("test_timer", "test done")
 	_ok("schedule stopped", not _ss.get_world_boss_schedule_ids().has("test_timer"))
 
