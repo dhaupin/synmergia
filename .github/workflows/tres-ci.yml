@@ -26,6 +26,11 @@ on:
       - 'game/data/**'
       - 'game/core/data/relation_families.gd'
       - 'scripts/gen-relations.mjs'
+      # The web mirror is DERIVED from game/data/** (see the web-data-mirror
+      # job below), so the mirror, its generator and its script are paths that
+      # make this gate owed too.
+      - 'src/data/godot_data.json'
+      - 'scripts/sync_godot_data.ts'
       - '.github/workflows/tres-ci.yml'
   pull_request:
     branches: [staging, main]
@@ -33,6 +38,8 @@ on:
       - 'game/data/**'
       - 'game/core/data/relation_families.gd'
       - 'scripts/gen-relations.mjs'
+      - 'src/data/godot_data.json'
+      - 'scripts/sync_godot_data.ts'
       - '.github/workflows/tres-ci.yml'
   workflow_dispatch:
 
@@ -150,3 +157,40 @@ jobs:
             exit 1
           fi
           echo "relations.json and relation_families.gd match a fresh generation."
+
+  # The web mirror is DERIVED from this tree: scripts/sync_godot_data.ts reads
+  # every game/data/**/*.tres and writes the tracked src/data/godot_data.json
+  # that the site and the codex viewer read. Nothing checked it, and on
+  # 2026-12-04 it was found three days stale -- every balance record from the
+  # #180/#182/#183/#184/#185 round plus the containers, landmarks and water
+  # records had never reached the web, and no workflow could have noticed.
+  # `check:data` re-reads the tree and fails BY NAME, so the drift is caught in
+  # CI instead of on the deployed site.
+  #
+  # tsx is the only thing the generator needs beyond node builtins (it imports
+  # fs and path and nothing else), so this installs the exact tsx version
+  # package.json pins rather than the whole dependency tree. An unreachable
+  # install is a named refusal, not a skip: a gate that quietly does nothing
+  # when it cannot install is the silent pass this lane exists to prevent.
+  web-data-mirror:
+    name: Web data mirror
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Install the pinned tsx
+        run: |
+          TSX="$(node -p "require('./package.json').devDependencies.tsx")"
+          echo "pinned tsx: $TSX"
+          if ! npm install --no-audit --no-fund --no-save "tsx@$TSX"; then
+            echo "::error::Cannot install tsx@$TSX from npm, so the mirror gate cannot run. Fix the pin rather than letting this skip."
+            exit 1
+          fi
+
+      # The verdict: the committed mirror equals a fresh read of the tree.
+      - name: The web mirror is current
+        run: npm run check:data

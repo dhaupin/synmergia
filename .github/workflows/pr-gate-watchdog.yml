@@ -26,6 +26,11 @@
 # minutes is noise. It also clears its own check with `success` once a real run
 # exists, so a red does not outlive the gap it reported.
 #
+# TWO GATES, NOT ONE: 'Godot Tests' for code, and 'Tres Relation Gate' for data
+# (that workflow also carries the web-mirror check, `npm run check:data`). Each
+# is judged only on its own paths, so a data-only PR is not asked for a Godot
+# run it does not owe.
+#
 # The manual gate it makes visible is the one in CONTRIBUTING.md: run the sets
 # named by `scripts/test_select.sh` (or at minimum the smoke set) on the PR's
 # own tree before merging, and say so in the PR body.
@@ -77,7 +82,13 @@ jobs:
           set -euo pipefail
 
           CHECK_NAME='Godot Tests (a CI run exists for this head)'
-          gated='^(game|scripts)/'
+          # Every gate: the workflow that must have run, and the paths that
+          # make it owed. A token-opened PR starts NO workflow at all, so a
+          # missing run is the normal case here rather than an exception.
+          # 'Tres Relation Gate' is the data gate, and it carries the web-mirror
+          # check too, so a data-only PR owes it even when it owes no Godot run.
+          # Each entry is "<workflow name>::<path regex>" -- kept as a for-list
+          # so a name with a space needs no delimiter trick and no trimming.
           flagged=0
           checked=0
 
@@ -101,39 +112,49 @@ jobs:
             [ -n "$head" ] || continue
 
             files=$(gh api "repos/$REPO/pulls/$pr/files" --paginate --jq '.[].filename' 2>/dev/null) || continue
-            if ! printf '%s\n' "$files" | grep -qE "$gated"; then
-              echo "PR #$pr: no gated path touched; not gated."
-              continue
-            fi
 
-            checked=$((checked + 1))
+            # Each gate is judged on its own paths, so a data-only PR owes the
+            # relation gate and not the whole Godot suite, and vice versa.
+            for gate in \
+              'Godot Tests::^(game|scripts)/' \
+              'Tres Relation Gate::^(game/data/|game/core/data/relation_families[.]gd|src/data/godot_data[.]json|scripts/sync_godot_data[.]ts)'
+            do
+              [ -n "$gate" ] || continue
+              wf="${gate%%::*}"
+              pat="${gate#*::}"
+              if ! printf '%s\n' "$files" | grep -qE "$pat"; then
+                continue
+              fi
 
-            # The gate is satisfied by a run of THIS workflow for THIS head.
-            # A run on another commit proves nothing about this one.
-            runs=$(gh api "repos/$REPO/actions/runs?head_sha=$head&per_page=100" \
-              --jq '[.workflow_runs[] | select(.name == "Godot Tests")] | length')
+              checked=$((checked + 1))
 
-            if [ "$runs" -gt 0 ]; then
-              conclusion=success
-              title="Godot Tests ran for this head"
-              summary="A run of the Godot Tests workflow exists for $head, so this PR is gated by CI. Look at that run for the verdict."
-              echo "PR #$pr: gated ($runs run(s) on $head)."
-            else
-              conclusion=failure
-              title="Godot Tests never ran on this head"
-              summary="No run of the Godot Tests workflow exists for $head. This is not a flaky check, it is a missing one: a PR opened or pushed with the repository GITHUB_TOKEN does not start workflow runs (GitHub suppresses events from that token). Run the gate yourself before merging -- 'sh scripts/test_select.sh' names the sets for this diff, or at minimum 'sh scripts/godot_test_runner.sh' for the smoke set -- and say in the PR body which command you ran."
-              flagged=$((flagged + 1))
-              echo "::warning::PR #$pr touches a gated path but has no Godot Tests run on $head (issue #198)."
-            fi
+              # The gate is satisfied by a run of THIS workflow for THIS head.
+              # A run on another commit proves nothing about this one.
+              runs=$(gh api "repos/$REPO/actions/runs?head_sha=$head&per_page=100" \
+                --jq "[.workflow_runs[] | select(.name == \"$wf\")] | length")
 
-            gh api "repos/$REPO/check-runs" --method POST \
-              -f name="$CHECK_NAME" \
-              -f head_sha="$head" \
-              -f status=completed \
-              -f conclusion="$conclusion" \
-              -f "output[title]=$title" \
-              -f "output[summary]=$summary" \
-              >/dev/null
+              if [ "$runs" -gt 0 ]; then
+                conclusion=success
+                title="$wf ran for this head"
+                summary="A run of the $wf workflow exists for $head, so this gate is satisfied by CI. Look at that run for the verdict."
+                echo "PR #$pr: $wf gated ($runs run(s) on $head)."
+              else
+                conclusion=failure
+                title="$wf never ran on this head"
+                summary="No run of the $wf workflow exists for $head. This is not a flaky check, it is a missing one: a PR opened or pushed with the repository GITHUB_TOKEN does not start workflow runs (GitHub suppresses events from that token). Run the gate yourself before merging -- 'sh scripts/test_select.sh' names the test sets for this diff, and 'npm run check:data' is the web-mirror gate -- and say in the PR body which command you ran."
+                flagged=$((flagged + 1))
+                echo "::warning::PR #$pr touches a path gated by $wf but has no run on $head (issue #198)."
+              fi
+
+              gh api "repos/$REPO/check-runs" --method POST \
+                -f name="$wf (a CI run exists for this head)" \
+                -f head_sha="$head" \
+                -f status=completed \
+                -f conclusion="$conclusion" \
+                -f "output[title]=$title" \
+                -f "output[summary]=$summary" \
+                >/dev/null
+            done
           done
 
           echo "Checked $checked gated PR(s); flagged $flagged."
