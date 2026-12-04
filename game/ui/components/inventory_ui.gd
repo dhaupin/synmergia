@@ -88,17 +88,19 @@ func _on_inventory_changed(_from_id: String = "", _to_id: String = "", _item = n
 	_refresh_inventory()
 
 func _setup_panel() -> void:
-	var panel := PanelContainer.new()
+	set_title("Inventory")
+	set_panel_size(Vector2(440, 520))
+
+## The bag docks to the right edge; the base box is the default sheet, so only
+## the anchor is re-applied.
+func _setup_base_panel() -> PanelContainer:
+	var panel := super()
 	panel.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
 	panel.offset_left = -470
-	panel.custom_minimum_size = Vector2(440, 520)
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style())
-	panel.name = "Panel"
-	add_child(panel)
+	return panel
 
-	var main := VBoxContainer.new()
-	main.name = "Main"
-	panel.add_child(main)
+func _setup_content() -> void:
+	var main := add_content_to_panel(get_panel())
 
 	_grid = GridContainer.new()
 	_grid.name = "Grid"
@@ -147,17 +149,17 @@ func _setup_panel() -> void:
 	drop_btn.pressed.connect(_on_drop_item)
 	btn_row.add_child(drop_btn)
 
-func _setup_header() -> void:
-	var panel := get_panel()
-	if not panel:
+## The purse rides the standard header row: the base builds it (title, spacer,
+## close X) and this appends the gold and ledger labels, keeping the X last.
+func _setup_standard_header() -> void:
+	super._setup_standard_header()
+	# The base runs the header pass twice (once in _ready, once deferred); the
+	# purse is added once.
+	if _gold_label != null and is_instance_valid(_gold_label):
 		return
-	var main := panel.get_node_or_null("Main") as VBoxContainer
-	if not main:
+	var header := get_panel().get_node_or_null("Main/Header") as HBoxContainer
+	if header == null:
 		return
-
-	var header := create_header_row("Inventory")
-	main.add_child(header)
-	main.move_child(header, 0)
 
 	_gold_label = Label.new()
 	_gold_label.text = "Gold: 0"

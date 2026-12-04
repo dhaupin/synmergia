@@ -41,21 +41,15 @@ var _repair_btn: Button
 var _close_btn: Button
 
 func _setup_panel() -> void:
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(420, 520)
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
-		UIStyles.COLORS.border,
-		2,
-		"lg",
-		"lg"))
-	panel.name = "Panel"
-	add_child(panel)
+	set_title("The Smithy")
+	set_panel_size(Vector2(420, 520))
 
-	var main := VBoxContainer.new()
-	main.name = "Main"
-	panel.add_child(main)
-
+## One shade darker than the base sheet; re-style the base box.
+func _setup_base_panel() -> PanelContainer:
+	var panel := super()
+	panel.add_theme_stylebox_override("panel",
+		UIStyles.create_panel_style(UIStyles.COLORS.background_dark))
+	return panel
 
 func _ready() -> void:
 	super._ready()
@@ -116,21 +110,6 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 					if current_size > 0:
 						label.add_theme_font_size_override("font_size", int(current_size * scale))
 
-
-func _setup_header() -> void:
-	var panel := get_panel()
-	if not panel:
-		return
-	var main := panel.get_node_or_null("Main") as VBoxContainer
-	if not main:
-		return
-	# Play-day pass 2: the screenshot showed "BlacksmithUi" as the panel
-	# label -- UIPanel's title fallback echoes the NODE NAME when no
-	# explicit _panel_title is set. Set it before the row is built.
-	set_panel_title("The Smithy")
-	var header := create_header_row("The Smithy")
-	main.add_child(header)
-	main.move_child(header, 0)
 
 func _setup_content() -> void:
 	var panel := get_panel()

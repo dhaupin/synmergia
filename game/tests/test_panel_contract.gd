@@ -218,11 +218,8 @@ func _static_shape_legs() -> void:
 ## lazily by show_menu() on first use.
 const OWN_PANEL_BACKLOG := [
 	"res://ui/components/action_menu.gd",
-	"res://ui/components/blacksmith_ui.gd",
 	"res://ui/components/dialog_ui.gd",
-	"res://ui/components/inventory_ui.gd",
 	"res://ui/components/settings_panel.gd",
-	"res://ui/components/shop_ui.gd",
 	"res://ui/components/skill_academy_ui.gd",
 	"res://ui/components/workbench_ui.gd",
 	"res://ui/menus/character_stats_ui.gd",
@@ -250,7 +247,7 @@ func _static_own_panel_leg() -> void:
 	_check(stale.is_empty(),
 		"every own-Panel backlog entry is still real (delete the entry when you convert)",
 		", ".join(stale))
-	_check(OWN_PANEL_BACKLOG.size() <= 9,
+	_check(OWN_PANEL_BACKLOG.size() <= 6,
 		"the own-Panel backlog has not grown", "%d panels" % OWN_PANEL_BACKLOG.size())
 
 

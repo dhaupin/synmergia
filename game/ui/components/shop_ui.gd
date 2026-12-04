@@ -120,14 +120,8 @@ func _ready() -> void:
 ## _setup_tabs() bailed and every _tab_buy/_grid/_gold_label refresh
 ## crashed on Nil (shop grid dead, no buy/sell possible).
 func _setup_panel() -> void:
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(480, 580)
-	var style := UIStyles.create_panel_style()
-	panel.add_theme_stylebox_override("panel", style)
-	panel.name = "Panel"
-	panel.focus_mode = Control.FOCUS_ALL
-	add_child(panel)
+	set_title("Shop")
+	set_panel_size(Vector2(480, 580))
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	pass
