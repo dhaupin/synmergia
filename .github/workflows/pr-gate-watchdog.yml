@@ -1,0 +1,199 @@
+# pr-gate-watchdog - make "this PR never ran the tests" a visible red check.
+#
+# WHY THIS EXISTS (issue #198). The triggers in godot-ci.yml are correct: a
+# push or pull_request event on a `game/**` path starts `Godot Tests`. What
+# suppresses the run is not the filter -- it is WHO opened the PR. GitHub does
+# not create workflow runs for events produced by the repository's own
+# `GITHUB_TOKEN` (the recursion guard). An agent that pushes a branch and opens
+# the PR with that token therefore produces a `pull_request` event that starts
+# nothing, and the PR shows only `Cloudflare Pages`, which is an external App
+# and not subject to the guard. The failure is silent and inverted: the most
+# automated PRs are the least verified ones.
+#
+# WHY A SCHEDULE AND NOT A DISPATCH. `workflow_dispatch` and
+# `repository_dispatch` are both STARTED by a token, so neither escapes the
+# same guard, and a dispatch fallback needs a human to remember it -- which is
+# exactly the thing that cannot be relied on. `schedule` is the one trigger that
+# is not an event from a token, so a cron poller runs whether or not anyone
+# remembered. Every 30 minutes it asks: does each open PR that touches the gated
+# paths have a `Godot Tests` run for its current head SHa? If not, it posts a
+# failing check run on that head, so the gap sits in the PR's checks list.
+#
+# WHAT IT DOES NOT DO. It does not run the tests (that would duplicate the
+# gate and multiply the bill), it does not read or need any secret (the
+# `GITHUB_TOKEN` below is unchecked-in and repo-scoped), and it never comments
+# on a PR: a check is the visibility, and a poller that comments every 30
+# minutes is noise. It also clears its own check with `success` once a real run
+# exists, so a red does not outlive the gap it reported.
+#
+# TWO GATES, NOT ONE: 'Godot Tests' for code, and 'Tres Relation Gate' for data
+# (that workflow also carries the web-mirror check, `npm run check:data`). Each
+# is judged only on its own paths, so a data-only PR is not asked for a Godot
+# run it does not owe.
+#
+# The manual gate it makes visible is the one in CONTRIBUTING.md: run the sets
+# named by `scripts/test_select.sh` (or at minimum the smoke set) on the PR's
+# own tree before merging, and say so in the PR body.
+
+name: PR Gate Watchdog
+
+on:
+  schedule:
+    # Every 30 minutes. A missing run is a 30-minute-late red, not a hard
+    # block: branch protection cannot require a check that only a poller
+    # creates, so this is a signal a reviewer reads, not a merge gate.
+    - cron: '*/30 * * * *'
+  # Human-opened PRs get a check within seconds instead of waiting for the
+  # poll. (For an agent-opened PR this trigger fires nothing -- that is the
+  # bug this workflow exists for -- which is why the schedule above is the
+  # real mechanism and this is only the fast path.)
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [staging, main]
+    paths:
+      - 'game/**'
+      - 'scripts/**'
+      - '.github/workflows/godot-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  # Read the runs and the PR; write the one check run that reports the gap.
+  actions: read
+  checks: write
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: pr-gate-watchdog
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04  # pinned; see the runner note in web-ci.yml
+    timeout-minutes: 10
+    steps:
+      - name: Flag PRs whose Godot Tests run never happened
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_PATH: ${{ github.event_path }}
+        run: |
+          # NOT `set -e`. This job reads the API and posts a verdict about a
+          # PR; an internal failure must not become "your PR is unverified".
+          # Every read below is handled explicitly, and a gate that cannot be
+          # judged is a warning, never a red check.
+          set -uo pipefail
+
+          # Every gate: the workflow that must have run, and the paths that
+          # make it owed. A token-opened PR starts NO workflow at all, so a
+          # missing run is the normal case here rather than an exception.
+          # 'Tres Relation Gate' is the data gate, and it carries the web-mirror
+          # check too, so a data-only PR owes it even when it owes no Godot run.
+          # Each entry is "<workflow name>::<path regex>" -- kept as a for-list
+          # so a name with a space needs no delimiter trick and no trimming.
+          flagged=0
+          checked=0
+
+          # The PRs to examine: the one in this event, or every open non-draft
+          # PR when the schedule (or a manual run) is the caller.
+          # The event payload comes from $GITHUB_EVENT_PATH, which the runner
+          # always sets. The context expression is a second copy: if it is empty
+          # `jq` is handed a path it cannot open and exits 2, which under a
+          # `set -e` was a red check with no verdict -- measured on run
+          # 47315313062, dead in 3 s. Prefer the environment, and fall back to
+          # the open-PR list rather than guessing.
+          EVENT_PATH="${EVENT_PATH:-${GITHUB_EVENT_PATH:-}}"
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$EVENT_PATH" ] && [ -r "$EVENT_PATH" ]; then
+            prs=$(jq -r '.pull_request.number // empty' "$EVENT_PATH" 2>/dev/null) || prs=""
+          else
+            prs=$(gh api "repos/$REPO/pulls?state=open&per_page=100" --paginate \
+              --jq '.[] | select(.draft == false) | .number' 2>/dev/null) || prs=""
+          fi
+          if [ -z "${prs//[[:space:]]/}" ]; then
+            echo "No pull-request number in this event and no open non-draft PRs; nothing to watch."
+            exit 0
+          fi
+
+          if [ -z "${prs:-}" ]; then
+            echo "No open non-draft PRs; nothing to watch."
+            exit 0
+          fi
+
+          for pr in $prs; do
+            # A closed/merged PR can disappear between the list and the read.
+            head=$(gh api "repos/$REPO/pulls/$pr" --jq '.head.sha' 2>/dev/null) || continue
+            [ -n "$head" ] || continue
+
+            files=$(gh api "repos/$REPO/pulls/$pr/files" --paginate --jq '.[].filename' 2>/dev/null) || continue
+
+            # Each gate is judged on its own paths, so a data-only PR owes the
+            # relation gate and not the whole Godot suite, and vice versa.
+            for gate in \
+              'Godot Tests::^(game|scripts)/' \
+              'Tres Relation Gate::^(game/data/|game/core/data/relation_families[.]gd|src/data/godot_data[.]json|scripts/sync_godot_data[.]ts)'
+            do
+              [ -n "$gate" ] || continue
+              wf="${gate%%::*}"
+              pat="${gate#*::}"
+              if ! printf '%s\n' "$files" | grep -qE "$pat"; then
+                continue
+              fi
+
+              checked=$((checked + 1))
+
+              # The gate is satisfied by a run of THIS workflow for THIS head.
+              # A run on another commit proves nothing about this one.
+              runs=$(gh api "repos/$REPO/actions/runs?head_sha=$head&per_page=100" \
+                --jq "[.workflow_runs[] | select(.name == \"$wf\")] | length")
+
+              if [ "$runs" -gt 0 ]; then
+                conclusion=success
+                title="$wf ran for this head"
+                summary="A run of the $wf workflow exists for $head, so this gate is satisfied by CI. Look at that run for the verdict."
+                echo "PR #$pr: $wf gated ($runs run(s) on $head)."
+              else
+                conclusion=failure
+                title="$wf never ran on this head"
+                summary="No run of the $wf workflow exists for $head. This is not a flaky check, it is a missing one: a PR opened or pushed with the repository GITHUB_TOKEN does not start workflow runs (GitHub suppresses events from that token). Run the gate yourself before merging -- 'sh scripts/test_select.sh' names the test sets for this diff, and 'npm run check:data' is the web-mirror gate -- and say in the PR body which command you ran."
+                flagged=$((flagged + 1))
+                echo "::warning::PR #$pr touches a path gated by $wf but has no run on $head (issue #198)."
+              fi
+
+              # ONE check run per head per gate. POSTing on every poll created
+              # a new identical row every 30 minutes, so a PR left open a day
+              # collected ~48 of them and the checks list became unreadable.
+              # The header above promises this workflow CLEARS its check once a
+              # real run exists, and clearing is an update: PATCH the run this
+              # workflow already posted, and only POST when there is none.
+              check_name="$wf (a CI run exists for this head)"
+              existing=$(gh api "repos/$REPO/commits/$head/check-runs?per_page=100" \
+                --jq "[.check_runs[] | select(.name == \"$check_name\")] | last | .id // empty" \
+                2>/dev/null || true)
+              if [ -n "${existing:-}" ]; then
+                gh api "repos/$REPO/check-runs/$existing" --method PATCH \
+                  -f status=completed \
+                  -f conclusion="$conclusion" \
+                  -f "output[title]=$title" \
+                  -f "output[summary]=$summary" \
+                  >/dev/null || echo "::warning::could not update check run $existing"
+              else
+                gh api "repos/$REPO/check-runs" --method POST \
+                  -f name="$check_name" \
+                  -f head_sha="$head" \
+                  -f status=completed \
+                  -f conclusion="$conclusion" \
+                  -f "output[title]=$title" \
+                  -f "output[summary]=$summary" \
+                  >/dev/null || echo "::warning::could not post check run for $head"
+              fi
+            done
+          done
+
+          echo "Checked $checked gated PR(s); flagged $flagged."
+          if [ "$flagged" -gt 0 ]; then
+            # A red run is the second signal: the Actions list itself shows
+            # that a PR went unverified on this poll.
+            echo "::error::$flagged gated PR(s) have no CI run (issue #198)."
+            exit 1
+          fi

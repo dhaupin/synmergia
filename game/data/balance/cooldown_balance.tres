@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="CooldownBalanceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/cooldown_balance_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "cooldown_balance"
+default_seconds = 30.0
+cooldowns = [{
+"action": "party_invite",
+"seconds": 30.0
+}, {
+"action": "guild_invite",
+"seconds": 30.0
+}, {
+"action": "friend_request",
+"seconds": 30.0
+}, {
+"action": "follow_request",
+"seconds": 10.0
+}, {
+"action": "trade",
+"seconds": 30.0
+}, {
+"action": "whisper",
+"seconds": 5.0
+}, {
+"action": "duel",
+"seconds": 60.0
+}, {
+"action": "trade_request",
+"seconds": 30.0
+}, {
+"action": "party_join_request",
+"seconds": 30.0
+}]

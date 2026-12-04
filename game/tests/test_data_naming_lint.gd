@@ -1004,7 +1004,11 @@ func _run() -> void:
 					var t := line.strip_edges()
 					if t.begins_with("model_id = \""):
 						var mid := t.trim_prefix("model_id = \"").trim_suffix("\"")
-						if not models.has(mid):
+						# An EMPTY id is the documented "no body model yet" state
+						# (SpeciesData.model_id, #194) -- not a dangling ref.
+						if mid.is_empty():
+							pass
+						elif not models.has(mid):
 							bad_model_refs.append("%s/%s -> model_id %s" % [data_dir, mf, mid])
 					if t.begins_with("model_path = \"") and (data_dir == "data/enemies" or data_dir == "data/npc"):
 						bad_model_refs.append("%s/%s -> direct model_path" % [data_dir, mf])

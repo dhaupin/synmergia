@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LandmarkData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/landmark_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "landmark_gloamwood_meadow"
+display_name = "Gloamwood Meadow"
+description = "The misty treeline the meadow's thistle boars and whisp-moths graze; the herd ground the Gloamwood's edge is known by."
+kind = 8
+dir = Vector3(0.9471, 0.1312, 0.2931)
+world_id = "main"
+zone_id = "zone_forest_meadow"
+map_icon = "site"
+discover = 0
+gateway_id = ""
+codex_ref = ""

@@ -66,8 +66,26 @@ func _ready() -> void:
 ## ACCESSIBILITY
 ## ============================================================================
 
+## The panel's own accessibility pass, run after UIPanel._ready built the
+## content box. The smithy is a list plus one action, and neither said so: the
+## item list was a node name and "Repair All" never said what it repairs.
 func _setup_accessibility() -> void:
-	pass
+	focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_accessibility(self, "The Smithy",
+		"Your repairable gear with its durability and cost, and the repair action.",
+		focus_mode)
+	if _item_list != null:
+		UIStyles.apply_accessibility(_item_list, "Repairable items",
+			"One row per item, with its durability, its repair cost, and whether you can afford it.",
+			_item_list.focus_mode)
+	if _repair_btn != null:
+		UIStyles.apply_accessibility(_repair_btn, "Repair all",
+			"Repairs every listed item you can pay for, and takes the gold.",
+			_repair_btn.focus_mode)
+	if _close_btn != null:
+		UIStyles.apply_accessibility(_close_btn, "Close the smithy",
+			"Closes this panel. Walking away from the smith closes it too.",
+			_close_btn.focus_mode)
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	# Update focus styles for buttons and item list

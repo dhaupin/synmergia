@@ -170,6 +170,9 @@ func _check_gateway_proximity() -> void:
 	for player in players:
 		if not is_instance_valid(player):
 			continue
+		# A player body between scenes has no position to be near anything.
+		if not _has_world_position(player):
+			continue
 
 		var gateway = get_nearby_gateway(player)
 		if gateway:
@@ -374,10 +377,31 @@ func set_gateway_locked(gateway_id: String, locked: bool) -> void:
 		gateway.is_locked = locked
 		GameLog.info("WorldService: Gateway %s %s" % [gateway_id, "locked" if locked else "unlocked"])
 
+## Does this entity have a WORLD position to measure proximity against?
+##
+## A body between scenes is still valid and still registered -- created for the
+## next screen, or unparented while a transition runs -- so `is_instance_valid`
+## is the wrong test for "is it in the world". Reading global_position on it is
+## an engine error (`Condition "!is_inside_tree()" is true`) printed every frame
+## by the proximity scan, which is what buried play_full_flow's real transition
+## bug. Proximity is a question about the world, so a body with no world
+## transform is near nothing: refuse before any transform read.
+func _has_world_position(entity) -> bool:
+	if entity == null or not is_instance_valid(entity):
+		return false
+	if not (entity is Node3D):
+		GameLog.debug("WorldService: gateway proximity asked about a non-body (%s)" % str(entity))
+		return false
+	if not (entity as Node3D).is_inside_tree():
+		return false
+	return true
+
 ## Check gateway proximity and return usable gateways
 func get_nearby_gateway(entity) -> GatewayRecord:
 	var zone_manager = ZoneManager
 	if zone_manager == null:
+		return null
+	if not _has_world_position(entity):
 		return null
 
 	var zone_id = zone_manager.get_entity_zone_id(entity)

@@ -16,7 +16,7 @@ func _local_entity_id() -> String:
 
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
-## fail compile when autoloads are absent -- test_islands).
+## fail compile when autoloads are absent -- script mode has no autoloads).
 func _questservice() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("QuestService")) if tree and tree.root else null
@@ -46,12 +46,32 @@ func _ready() -> void:
 	super._ready()
 	set_title("Quest Journal")
 	set_panel_size(Vector2(500, 450))
-	_setup_accessibility()
+	# The hook runs AFTER the build. It used to run before _setup_ui(), so the
+	# tab row and both columns did not exist yet and the pass would have named
+	# nothing -- the achievement panel's bug, in a second panel.
 	_setup_ui()
+	_setup_accessibility()
 	_connect_signals()
 
+## The panel's own accessibility pass. The journal is three sections over a
+## split view, and none of it said so: the tabs spoke their node names and the
+## two columns were "VBoxContainer" to a screen reader.
 func _setup_accessibility() -> void:
-	pass
+	focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_accessibility(self, "Quest Journal",
+		"Active, complete and available quests on the left, the selected quest's detail on the right.",
+		focus_mode)
+	if _tab_bar != null:
+		UIStyles.apply_accessibility(_tab_bar, "Quest sections",
+			"Tab reaches Active, Complete and Available.", _tab_bar.focus_mode)
+	if _quest_list != null:
+		UIStyles.apply_accessibility(_quest_list, "Quest list",
+			"One row per quest in the chosen section. Enter selects a quest and fills the detail.",
+			_quest_list.focus_mode)
+	if _quest_detail != null:
+		UIStyles.apply_accessibility(_quest_detail, "Quest detail",
+			"The selected quest's objectives, rewards and the actions it allows.",
+			_quest_detail.focus_mode)
 
 func _on_open() -> void:
 	# Re-read the journal at open time: quests accepted while the panel

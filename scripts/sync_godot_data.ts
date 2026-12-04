@@ -290,7 +290,63 @@ function scanDir(dir: string): string[] {
   return results;
 }
 
-export function syncGodotData(): GodotDataPayload {
+/**
+ * What drifted between the mirror on disk and a fresh read of game/data.
+ *
+ * `lastSyncedAt` is deliberately ignored: it changes on every run, so counting
+ * it as drift would make the check fail on a clean tree and train everyone to
+ * ignore it. Everything else -- counts, vocabulary, every record -- counts.
+ *
+ * Returns [] when the mirror is current. One line per drifting category so the
+ * failure names the records instead of saying "the files differ".
+ */
+export function diffMirror(onDisk: any, fresh: GodotDataPayload): string[] {
+  const lines: string[] = [];
+  const isMap = (v: any) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const cats = new Set([...Object.keys(onDisk || {}), ...Object.keys(fresh)]);
+  cats.delete('lastSyncedAt');
+
+  for (const cat of [...cats].sort()) {
+    const a = (onDisk || {})[cat];
+    const b = (fresh as any)[cat];
+    if (JSON.stringify(a) === JSON.stringify(b)) continue;
+
+    if (a === undefined) {
+      lines.push(`${cat}: +new category (${Object.keys(b as any).length} records) -- a new dir under game/data`);
+      continue;
+    }
+    if (b === undefined) {
+      lines.push(`${cat}: -category gone from game/data (${Object.keys(a).length} records in the mirror)`);
+      continue;
+    }
+
+    if (isMap(a) && isMap(b)) {
+      const added: string[] = [];
+      const removed: string[] = [];
+      const changed: string[] = [];
+      for (const key of [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()) {
+        if (!(key in a)) added.push(key);
+        else if (!(key in b)) removed.push(key);
+        else if (JSON.stringify(a[key]) !== JSON.stringify(b[key])) changed.push(key);
+      }
+      const bits: string[] = [];
+      if (added.length) bits.push(`+${added.join(', ')}`);
+      if (removed.length) bits.push(`-${removed.join(', ')}`);
+      if (changed.length) bits.push(`~${changed.join(', ')}`);
+      lines.push(`${cat}: ${bits.join(' ')}`);
+    } else {
+      lines.push(`${cat}: differs (one side is not a record map)`);
+    }
+  }
+  return lines;
+}
+
+export interface SyncOptions {
+  /** Compare the on-disk mirror with a fresh read; write nothing. */
+  check?: boolean;
+}
+
+export function syncGodotData(options: SyncOptions = {}): GodotDataPayload {
   const dataDir = path.resolve(process.cwd(), 'game/data');
   const targetJsonPath = path.resolve(process.cwd(), 'src/data/godot_data.json');
 
@@ -370,6 +426,28 @@ export function syncGodotData(): GodotDataPayload {
   // The canonical enum vocabulary, read from the schemas the .tres name.
   payload.vocab = buildVocab();
 
+  // --check: prove the checked-in mirror is current without rewriting it. This
+  // is the guard, not the build step -- the build runs the real sync first, so
+  // only a PR can ship a stale src/data/godot_data.json.
+  if (options.check) {
+    if (!fs.existsSync(targetJsonPath)) {
+      console.error(`[sync:check] FAIL the mirror is missing: ${targetJsonPath}`);
+      process.exitCode = 1;
+      return payload;
+    }
+    const onDisk = JSON.parse(fs.readFileSync(targetJsonPath, 'utf-8'));
+    const drift = diffMirror(onDisk, payload);
+    if (drift.length === 0) {
+      console.log(`[sync:check] the web mirror is current (${Object.keys(payload.counts).length} categories read from game/data/**/*.tres)`);
+    } else {
+      console.error(`[sync:check] FAIL ${drift.length} drifting categor${drift.length === 1 ? 'y' : 'ies'} in ${path.relative(process.cwd(), targetJsonPath)}:`);
+      for (const line of drift) console.error(`  ${line}`);
+      console.error('[sync:check] run `npm run sync:data` and commit src/data/godot_data.json');
+      process.exitCode = 1;
+    }
+    return payload;
+  }
+
   // Ensure target directory exists
   const targetDir = path.dirname(targetJsonPath);
   if (!fs.existsSync(targetDir)) {
@@ -388,7 +466,8 @@ export function syncGodotData(): GodotDataPayload {
   return payload;
 }
 
-// Run directly when invoked as a script
+// Run directly when invoked as a script. `--check` only compares.
 if (process.argv[1]?.includes('sync_godot_data')) {
-  syncGodotData();
+  syncGodotData({ check: process.argv.includes('--check') });
+  if (process.exitCode) process.exit(process.exitCode);
 }

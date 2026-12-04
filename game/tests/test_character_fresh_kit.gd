@@ -61,10 +61,27 @@ func _run() -> void:
 		push_error("FAIL: role 2 starter kit does not match the data record")
 		quit(1)
 		return
-	if kits.gold_for(0) != 500 or not kits.items_for(4).is_empty():
+	if kits.gold_for(0) != 500 or not kits.items_for(4).has("wep_wooden_bow"):
 		push_error("FAIL: role 0/4 starter kit rows drifted from the data record")
 		quit(1)
 		return
+	# The per-class surface SUPERSEDES the role row: a rogue gets a rogue's bow
+	# at level 1, while the role row (legal for all three rogue classes) still
+	# stands for the classes with no row of their own.
+	var marksman: Array = kits.items_for_class(4, "human_marksman")
+	if marksman != ["wep_marksman_bow_starter"]:
+		push_error("FAIL: the human_marksman class row did not supersede its role row (%s)" % str(marksman))
+		quit(1)
+		return
+	if kits.items_for_class(4, "akkan_stalker") == marksman:
+		push_error("FAIL: a class row leaked onto a different class in the same role")
+		quit(1)
+		return
+	if kits.items_for_class(4, "") != kits.items_for(4):
+		push_error("FAIL: an empty class id did not fall back to the role row")
+		quit(1)
+		return
+	print("[OK] the class row supersedes the role row for its own class only")
 	if not kits.guaranteed_for_all().has("acc_tablet_wayfarer"):
 		push_error("FAIL: the guaranteed starter tablet is missing from the kit record")
 		quit(1)

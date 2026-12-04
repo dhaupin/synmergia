@@ -243,14 +243,18 @@ jobs:
       # the full tree. The parallel runner keeps the same laws (per-test
       # boot, per-test log, pass/fail summary) and runs the boots
       # CONCURRENTLY. Output from the cached .godot/ import above makes
-      # the parallel workers' boots read-only-warm; the step stays
-      # non-gating (|| true) exactly as before -- the fail continues to
-      # live in the run log, not the workflow status.
+      # the parallel workers' boots read-only-warm.
+      #
+      # This used to end in `|| true`, on the reasoning that the failure
+      # still lived in the run log. That is the "gate that cannot fail"
+      # defect this repo keeps filing: a person who dispatches a full suite
+      # is asking for a verdict, and a red log behind a green check reads as
+      # green. It fails the job now.
       - name: Full Test Suite (parallel)
         if: ${{ github.event.inputs.run_full_suite == 'true' }}
         run: |
           echo "Executing full test suite (parallel, 4 workers)..."
-          sh ./scripts/godot_test_runner.sh --all -j 4 || true
+          sh ./scripts/godot_test_runner.sh --all -j 4
 
       # Full wasm bundle: PRs and manual dispatch only (PRD 3.3 - never burn
       # free-tier minutes compiling wasm on routine pushes). The export

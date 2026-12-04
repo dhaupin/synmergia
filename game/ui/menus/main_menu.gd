@@ -6,7 +6,7 @@ const UIStyles = preload("res://ui/components/ui_styles.gd")
 const Brand = preload("res://core/utils/branding.gd")
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
-## fail compile when autoloads are absent -- test_islands).
+## fail compile when autoloads are absent -- script mode has no autoloads).
 func _gamelog() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("GameLog")) if tree and tree.root else null

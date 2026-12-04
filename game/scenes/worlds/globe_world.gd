@@ -150,17 +150,12 @@ class GlobeSpawn:
 	var entity_id: String = ""
 	var respawn_pending: bool = false
 
-## The spawn roster: (template_id, bearing_deg, reach_rad) placed on the
-## spawn plaza's tangent frame via the town-NPC walk law. Kept small and
-## lawful (wolves + boars on the village outskirts, a training dummy on
-## the plaza so a fresh body can practice).
-const GLOBE_ENEMY_BATCH: Array = [
-	# template_id, bearing_deg (spawn tangent frame), reach_rad
-	["wolf", 250.0, 0.018],
-	["wolf", 285.0, 0.022],
-	["thistle_boar", 70.0, 0.020],
-	["training_dummy", 320.0, 0.010],
-]
+## The spawn roster is AUTHORED CONTENT now (#192): this scene carries no
+## batch table. `data/world_content/world_content_<world>.tres` names the
+## world's wildlife -- (template_id, bearing_deg, reach_rad), placed on the
+## spawn plaza's tangent frame via the town-NPC walk law -- and a world with no
+## record places none and says so by name. A literal here was a second roster
+## wearing a default's clothes; there is deliberately no fallback copy.
 var _globe_spawns: Array[GlobeSpawn] = []
 
 ## THE ZONE SPAWN RUNG (the world's own placement rung): a proximity
@@ -177,33 +172,24 @@ var _zone_bodies: Dictionary = {}
 var _zone_spawn_accum: float = 0.0
 const ZONE_SPAWN_TICK_S: float = 0.5
 
-## PLANAR-RETIREMENT STEP 3: the town watch. Each entry is
-## (GuardData id in data/guards/, bearing_deg, reach_m). Guards are
-## created from their GuardData (the planar scene's authored guards),
-## given a GuardAI brain + EntityService registration, and posted at
-## their spawn point (the return-to-post law needs a REAL post, so the
-## loaded GuardData is duplicated before its post_position is stamped).
-const GLOBE_GUARD_BATCH: Array = [
-	# guard_data_id, bearing_deg (spawn tangent frame), reach_m
-	# (the planar scene's four: the plaza watch + the east-gate watch)
-	["guard_town", 15.0, 11.0],
-	["guard_town", 345.0, 11.0],
-	["guard_gate", 40.0, 15.0],
-	["guard_gate", 50.0, 15.0],
-]
+## PLANAR-RETIREMENT STEP 3: the town watch. The roster is AUTHORED
+## CONTENT (#192): `guards` in data/world_content/world_content_<world>.tres
+## names (GuardData id, bearing_deg, reach_rad) on the spawn tangent frame --
+## an ANGLE, not the metres this constant used to carry, because eleven metres
+## is a different fraction of Synmergia than of the moon. Guards are created
+## from their GuardData (the planar scene's authored guards), given a GuardAI
+## brain + EntityService registration, and posted at their spawn point (the
+## return-to-post law needs a REAL post, so the loaded GuardData is duplicated
+## before its post_position is stamped).
 ## The Ascent + the dev Moon Gate stand a short walk from the plaza, on
 ## their own bearings clear of the Concord props (door -40, stone 40)
 ## and the village belt (ankh -150, moongate -110, boutstones 120).
-const GLOBE_MOON_GATE: Array = ["MoonGate", "Moon Gate", "moon", 92.0, 10.0]
-const GLOBE_ASCENT_GATE: Array = ["AscentGate", "The Ascent", "underworld", -92.0, 10.0]
-## The dungeon portal (the authored GatewayData the planar scene wires):
-## (gateway .tres id, bearing_deg, reach_m).
-const GLOBE_DUNGEON_PORTAL: Array = ["dungeon_forest_depths_entrance", 175.0, 12.0]
-## The demo housing plot: (plot id, bearing_deg, reach_m, radius).
-## Its price comes from data/balance/housing_balance.tres.
-const GLOBE_HOUSING_PLOT: Array = ["plot_haven_1", 60.0, 9.0, 10.0]
-## The zone every globe-placed entity registers under (the spawn plaza's
-## zone; matches _register_player's zone entry).
+## THE STRUCTURAL ROWS ARE THE RECORD (#192, slice 3). The two transit gates,
+## the dungeon portal and the demo housing plot used to be four constants here,
+## each naming a node, a label, a target world and a metre reach. They are
+## `structures` rows in data/world_content/world_content_<world>.tres now, and
+## `_structure_rows(kind)` refuses by name when its kind has no row -- there is
+## no literal placement left to fall back to.
 const GLOBE_ZONE_ID: String = "zone_village_center"
 
 ## S14-web: the playable HUD. Kept as a thin wrapper for back-compat:
@@ -1055,15 +1041,35 @@ func _setup_blessed_marks() -> void:
 
 
 
-## The surface point for a prop placed at `bearing_deg` on `center`'s
-## tangent frame, `reach_m` METERS of arc out (angular = reach_m/radius),
-## riding the walk law's lift. Interact props need a fixed short walk at
-## every planet scale, which a radian reach cannot give (the same reason
-## village_props._build_batch_meters exists).
-func _globe_meter_surface(center: Vector3, bearing_deg: float, reach_m: float) -> Vector3:
+## THE STRUCTURAL ROWS (#192, slice 3): the rows of ONE kind, read off the
+## world's own content record. An absent record, an empty category or a kind
+## with no rows is a NAMED refusal here -- never a literal that stands in for
+## the row a designer forgot to author.
+func _structure_rows(kind: String) -> Array:
+	var DS = get_node_or_null("/root/DataService")
+	if DS == null or not DS.has_method("get_world_content"):
+		_log_backend("error", "GlobeWorld: no DataService -- structures '%s' REFUSED" % kind)
+		return []
+	var content = DS.get_world_content(_content_world_id())
+	if content == null:
+		_log_backend("error", "GlobeWorld: no world content record for '%s' -- structures '%s' REFUSED (author data/world_content/world_content_*.tres)" % [_content_world_id(), kind])
+		return []
+	var reason: String = str(content.category_refusal("structures"))
+	if reason == "":
+		reason = str(content.kind_refusal(kind))
+	if reason != "":
+		_log_backend("warn", "GlobeWorld: %s -- no %s places" % [reason, kind])
+		return []
+	return content.structures_for(kind)
+
+
+## The same seat, authored as an ANGLE: `reach_rad` out along `center`'s
+## tangent frame at `bearing_deg`, riding the walk law's lift. This is the form
+## a world content record authors, because an angle means the same thing on
+## Synmergia and on the moon.
+func _globe_angle_surface(center: Vector3, bearing_deg: float, reach_rad: float) -> Vector3:
 	var east: Vector3 = Vector3(0, 1, 0).cross(center).normalized()
 	var north: Vector3 = center.cross(east).normalized()
-	var reach_rad: float = reach_m / maxf(planet_radius, 1.0)
 	var rad: float = deg_to_rad(bearing_deg)
 	var dir: Vector3 = (center + east * (reach_rad * cos(rad)) \
 		+ north * (reach_rad * sin(rad))).normalized()
@@ -1088,19 +1094,23 @@ func _build_globe_gates() -> void:
 	var gate_script: GDScript = load("res://entities/moon_gate.gd")
 	if gate_script == null:
 		return
+	var rows: Array = _structure_rows("gate")
+	if rows.is_empty():
+		return
 	var center: Vector3 = TerrainGenRef.SPAWN_CENTER
-	for entry in [GLOBE_MOON_GATE, GLOBE_ASCENT_GATE]:
+	var names: Array = []
+	for row in rows:
 		var gate: Node3D = gate_script.new()
-		gate.name = str(entry[0])
-		gate.set("display_name", str(entry[1]))
-		gate.set("target_world", str(entry[2]))
+		gate.name = str(row["node"])
+		gate.set("display_name", str(row["label"]))
+		gate.set("target_world", str(row["target_world"]))
 		gate.set("dev_hatch", true)
 		world_root.add_child(gate)
-		var dir: Vector3 = _globe_meter_surface(center, float(entry[3]), float(entry[4])).normalized()
-		gate.global_position = world_root.global_position \
-			+ _globe_meter_surface(center, float(entry[3]), float(entry[4]))
-		_align_radial(gate, dir)
-	_log_backend("info", "GlobeWorld: the transit gates stand (Moon Gate + the Ascent)")
+		var surface: Vector3 = _globe_angle_surface(center, float(row["bearing_deg"]), float(row["reach_rad"]))
+		gate.global_position = world_root.global_position + surface
+		_align_radial(gate, surface.normalized())
+		names.append(str(row["node"]))
+	_log_backend("info", "GlobeWorld: %d transit gates stand (%s)" % [names.size(), ", ".join(names)])
 
 
 ## PLANAR-RETIREMENT STEP 3: the town watch, ported from
@@ -1115,17 +1125,29 @@ func _build_globe_guards() -> void:
 	var es = get_node_or_null("/root/EntityService")
 	var tm = get_node_or_null("/root/TargetingManager")
 	var center: Vector3 = TerrainGenRef.SPAWN_CENTER
+	# THE WATCH IS THE RECORD (#192): guards, bearing_deg + reach_rad on the
+	# spawn tangent frame. No record, no watch -- refused by name.
+	var DS = get_node_or_null("/root/DataService")
+	var content = DS.get_world_content(_content_world_id()) if DS != null and DS.has_method("get_world_content") else null
+	if content == null:
+		_log_backend("error", "GlobeWorld: no world content record for '%s' -- town watch REFUSED (author data/world_content/world_content_*.tres)" % _content_world_id())
+		return
+	var empty_reason: String = str(content.category_refusal("guards"))
+	if empty_reason != "":
+		_log_backend("warn", "GlobeWorld: %s -- no guards on the watch" % empty_reason)
+		return
 	var placed: int = 0
-	for entry in GLOBE_GUARD_BATCH:
-		var data = load("res://data/guards/%s.tres" % str(entry[0]))
+	for entry in content.guard_plan():
+		var guard_id := str(entry["guard_id"])
+		var data = load("res://data/guards/%s.tres" % guard_id)
 		if data == null:
-			_log_backend("warn", "GlobeWorld: guard data '%s' missing" % str(entry[0]))
+			_log_backend("warn", "GlobeWorld: guard data '%s' missing" % guard_id)
 			continue
 		# Duplicate so the post position can be stamped without
 		# mutating the shared .tres resource (the return-to-post
 		# law needs a REAL post at the guard's own spawn point).
 		data = data.duplicate()
-		var surface: Vector3 = _globe_meter_surface(center, float(entry[1]), float(entry[2]))
+		var surface: Vector3 = _globe_angle_surface(center, float(entry["bearing_deg"]), float(entry["reach_rad"]))
 		data.post_position = surface
 		var guard: Node3D = guard_script.new()
 		guard.display_name = str(data.display_name)
@@ -1183,38 +1205,52 @@ func _build_guard_visuals(guard: Node3D) -> void:
 ## the walk-up Enter path resolves it. Entry lands in the dungeon zone
 ## (whose horde_config_id auto-starts vault_seal).
 func _build_globe_portal() -> void:
-	var gateway_data = load("res://data/gateways/%s.tres" % str(GLOBE_DUNGEON_PORTAL[0]))
-	if gateway_data == null:
-		_log_backend("warn", "GlobeWorld: dungeon gateway data missing; the portal stays dark")
+	var rows: Array = _structure_rows("portal")
+	if rows.is_empty():
 		return
 	var ws = get_node_or_null("/root/WorldService")
 	var tm = get_node_or_null("/root/TargetingManager")
 	if ws == null or not ws.has_method("register_gateway"):
 		return
 	var center: Vector3 = TerrainGenRef.SPAWN_CENTER
-	var surface: Vector3 = _globe_meter_surface(center, float(GLOBE_DUNGEON_PORTAL[1]), float(GLOBE_DUNGEON_PORTAL[2]))
-	var portal := Node3D.new()
-	portal.name = "DungeonPortal"
-	world_root.add_child(portal)
-	portal.global_position = world_root.global_position + surface
-	_align_radial(portal, surface.normalized())
-	_build_portal_visuals(portal)
-	var gateway_id: String = ws.register_gateway({
-		"display_name": str(gateway_data.display_name),
-		"position": portal.global_position,
-		"from_zone": GLOBE_ZONE_ID,
-		"to_zone": str(gateway_data.destination_zone_id),
-		"to_position": gateway_data.destination_position,
-		"required_level": int(gateway_data.min_level),
-		"radius": 5.0,
-		"activation_radius": 6.0,
-	})
-	if tm != null and tm.has_method("register_targetable"):
-		tm.register_targetable(gateway_id, "gateway", portal, \
-			str(gateway_data.display_name), portal.global_position, \
-			Entity.EntityType.TELEPORT)
-	_log_backend("info", "GlobeWorld: dungeon portal active (%s -> %s)" \
-		% [gateway_id, str(gateway_data.destination_zone_id)])
+	var placed: int = 0
+	for row in rows:
+		# The gateway RECORD is the row's ref_id: a portal naming a gateway
+		# that does not exist stays dark and says which two names disagree.
+		var gateway_data = load("res://data/gateways/%s.tres" % str(row["ref_id"]))
+		if gateway_data == null:
+			_log_backend("warn", "GlobeWorld: portal '%s' names gateway '%s' and there is no such record; it stays dark" % [str(row["node"]), str(row["ref_id"])])
+			continue
+		var surface: Vector3 = _globe_angle_surface(center, float(row["bearing_deg"]), float(row["reach_rad"]))
+		var portal := Node3D.new()
+		portal.name = str(row["node"])
+		world_root.add_child(portal)
+		portal.global_position = world_root.global_position + surface
+		_align_radial(portal, surface.normalized())
+		_build_portal_visuals(portal)
+		# The gateway record owns the label and the destination: a row does not
+		# re-author what the gateway already says.
+		var display_name: String = str(row["label"]).strip_edges()
+		if display_name == "":
+			display_name = str(gateway_data.display_name)
+		var gateway_id: String = ws.register_gateway({
+			"display_name": display_name,
+			"position": portal.global_position,
+			"from_zone": GLOBE_ZONE_ID,
+			"to_zone": str(gateway_data.destination_zone_id),
+			"to_position": gateway_data.destination_position,
+			"required_level": int(gateway_data.min_level),
+			"radius": 5.0,
+			"activation_radius": 6.0,
+		})
+		if tm != null and tm.has_method("register_targetable"):
+			tm.register_targetable(gateway_id, "gateway", portal, \
+				display_name, portal.global_position, \
+				Entity.EntityType.TELEPORT)
+		placed += 1
+		_log_backend("info", "GlobeWorld: dungeon portal active (%s -> %s)" \
+			% [gateway_id, str(gateway_data.destination_zone_id)])
+	_log_backend("info", "GlobeWorld: %d dungeon portal(s) active" % placed)
 
 
 ## Placeholder portal geometry (a dark green ring + a warm core light);
@@ -1249,11 +1285,22 @@ func _build_globe_housing() -> void:
 	var dw = get_node_or_null("/root/HousingService")
 	if dw == null or not dw.has_method("register_plot"):
 		return
+	var rows: Array = _structure_rows("plot")
+	if rows.is_empty():
+		return
 	var center: Vector3 = TerrainGenRef.SPAWN_CENTER
-	var plot_center: Vector3 = _globe_meter_surface(center, float(GLOBE_HOUSING_PLOT[1]), float(GLOBE_HOUSING_PLOT[2]))
-	dw.register_plot(str(GLOBE_HOUSING_PLOT[0]), GLOBE_ZONE_ID, plot_center, \
-		float(GLOBE_HOUSING_PLOT[3]))
-	_log_backend("info", "GlobeWorld: demo plot registered (stand near it, /buyplot)")
+	var placed: int = 0
+	for row in rows:
+		var plot_center: Vector3 = _globe_angle_surface(center, float(row["bearing_deg"]), float(row["reach_rad"]))
+		# The plot's YARD is a size in metres, not a distance across a sphere,
+		# so it stays authored in metres while the setback is an angle.
+		# A plot HAS no record to point at, so its id IS its node name (the record
+		# documents the same: a plot carries a node and a yard, and `ref_id` is the
+		# gateway a portal leads to).
+		dw.register_plot(str(row["node"]), GLOBE_ZONE_ID, plot_center, \
+			float(row["radius_m"]))
+		placed += 1
+	_log_backend("info", "GlobeWorld: %d demo plot(s) registered (stand near one, /buyplot)" % placed)
 
 
 
@@ -1714,41 +1761,17 @@ func _barque_wake_landing(gateway_id: String) -> Vector3:
 ## spawn plaza's tangent frame; the capitol two stand in the strand
 ## frame -- each riding its dir's walk lift + a stall raise.
 ## Ducks SpawnService like the underworld does (script-mode safe).
+##
+## The rosters are AUTHORED CONTENT (#192): `town_npcs` in
+## data/world_content/world_content_<world>.tres names every seat as
+## (npc_id, bearing_deg, reach_rad, frame). The two per-plaza constants this
+## replaced (the village roster and the capitol roster -- see the record's own
+## notes for their history) implied the frame by WHICH constant a row sat in;
+## the record SAYS it, so a row cannot silently move plazas.
 const TerrainGenRef = preload("res://scenes/worlds/terrain_gen.gd")
-const VILLAGE_NPC_BATCH: Array = [
-	# npc_id, bearing_deg (spawn tangent frame), reach_rad
-	["npc_village_elder", 200.0, 0.009],
-	["npc_blacksmith_village", 44.0, 0.012],
-	["npc_merchant_general", -14.0, 0.013],
-	["npc_herbalist_village", 20.0, 0.012],
-	["npc_banker_village", -60.0, 0.011],
-	["npc_skill_academy_village", 160.0, 0.012],
-	# The Haven Jeweler (Marsh Piper): the shore's pearl-cutter, the
-	# jewelry line's own stall on the plaza arc (the pearl industry
-	# learned a face). Bearing 110 keeps an open lane: off the
-	# smithy's 44 and the academy's 160, clear sky between stalls.	
-	["npc_jeweler_haven", 110.0, 0.012],
-	# Old Fenwick, the Haven Tidewright: the shore's plankwright, the
-	# fence & plank yard's own stall on the plaza arc. Bearing 135
-	# keeps the ring lawful: off the jeweler's 110 and the academy's
-	# 160, one open sky-lane between the three.
-	["npc_tidewright_fenwick", 135.0, 0.012],
-]
-const CAPITOL_NPC_BATCH: Array = [
-	# npc_id, bearing_deg (capitol strand frame), reach_rad
-	["npc_armory_capital", 60.0, 0.005],
-	["npc_skill_academy_capital", -120.0, 0.005],
-	["npc_black_market_fixer", -30.0, 0.007],
-	["npc_banker_capital", 0.0, 0.007],
-	["npc_blacksmith_capital", 95.0, 0.006],
-	["npc_merchant_capital", 25.0, 0.006],
-	["npc_herbalist_capital", -70.0, 0.006],
-	["npc_elder_capital", 150.0, 0.006],
-	# The Concord Herald: the sink shrine's keeper (village_props
-	# CAPITOL_BATCH carries the pillar itself at the same bearing,
-	# one step out; the herald stands plaza-side of it).
-	["npc_concord_herald", -95.0, 0.006],
-]
+## frame id -> the tangent frame its bearings ride, resolved at placement time.
+const NPC_FRAME_SPAWN: String = "spawn"
+const NPC_FRAME_CAPITOL: String = "capitol"
 
 
 func _build_town_npcs() -> void:
@@ -1757,14 +1780,34 @@ func _build_town_npcs() -> void:
 	if SS == null or DS == null or not SS.has_method("spawn_npc_entity"):
 		_log_backend("warn", "GlobeWorld: town NPCs idle (SpawnService/DataService absent)")
 		return
-	for entry in VILLAGE_NPC_BATCH:
-		_spawn_town_npc(str(entry[0]), TerrainGenRef.SPAWN_CENTER, \
-			float(entry[1]), float(entry[2]), SS, DS, starter_village)
-	for entry in CAPITOL_NPC_BATCH:
-		_spawn_town_npc(str(entry[0]), TerrainGenRef.capitol_plaza_dir(), \
-			float(entry[1]), float(entry[2]), SS, DS, capitol_monolith)
-	_log_backend("info", "GlobeWorld: town rosters placed (%d village, %d capitol)" \
-		% [VILLAGE_NPC_BATCH.size(), CAPITOL_NPC_BATCH.size()])
+	# THE ROSTER IS THE RECORD. No record, no roster: say so by name rather
+	# than fall back to a table in code.
+	var content = DS.get_world_content(_content_world_id()) if DS.has_method("get_world_content") else null
+	if content == null:
+		_log_backend("error", "GlobeWorld: no world content record for '%s' -- town rosters REFUSED (author data/world_content/world_content_*.tres)" % _content_world_id())
+		return
+	var plan: Array = content.town_npc_plan()
+	var empty_reason: String = str(content.category_refusal("town_npcs"))
+	if empty_reason != "":
+		_log_backend("warn", "GlobeWorld: %s -- zero town NPCs" % empty_reason)
+		return
+	var village: int = 0
+	var capitol: int = 0
+	for entry in plan:
+		var frame := str(entry["frame"])
+		if frame == NPC_FRAME_CAPITOL:
+			_spawn_town_npc(str(entry["npc_id"]), TerrainGenRef.capitol_plaza_dir(), \
+				float(entry["bearing_deg"]), float(entry["reach_rad"]), SS, DS, capitol_monolith)
+			capitol += 1
+		elif frame == NPC_FRAME_SPAWN:
+			_spawn_town_npc(str(entry["npc_id"]), TerrainGenRef.SPAWN_CENTER, \
+				float(entry["bearing_deg"]), float(entry["reach_rad"]), SS, DS, starter_village)
+			village += 1
+		else:
+			# The record's own validator refuses an unknown frame, so this
+			# is only reachable for a record installed before that leg.
+			_log_backend("warn", "GlobeWorld: town NPC '%s' rides unknown frame '%s'; not placed" % [str(entry["npc_id"]), frame])
+	_log_backend("info", "GlobeWorld: town rosters placed (%d village, %d capitol)" % [village, capitol])
 
 
 ## One town NPC at `center`'s tangent bearing `reach` out, riding the
@@ -1843,10 +1886,17 @@ func _build_globe_enemies() -> void:
 		return
 	var es = get_node_or_null("/root/EntityService")
 	var tm = get_node_or_null("/root/TargetingManager")
+	# THE ROSTER IS THE RECORD (#192). No record, no roster: refuse by name
+	# and place nothing -- an empty world with an error is honest, an empty
+	# world behind a hardcoded table is not.
+	var content = DS.get_world_content(_content_world_id()) if DS.has_method("get_world_content") else null
+	if content == null:
+		_log_backend("error", "GlobeWorld: no world content record for '%s' -- wildlife REFUSED (author data/world_content/world_content_*.tres)" % _content_world_id())
+		return
 	var center: Vector3 = TerrainGenRef.SPAWN_CENTER
-	for entry in GLOBE_ENEMY_BATCH:
-		var template_id: String = str(entry[0])
-		var surface: Vector3 = _globe_enemy_surface(center, float(entry[1]), float(entry[2]))
+	for entry in content.batch_plan():
+		var template_id: String = str(entry["template_id"])
+		var surface: Vector3 = _globe_enemy_surface(center, float(entry["bearing_deg"]), float(entry["reach_rad"]))
 		var enemy = _spawn_globe_enemy(template_id, surface, DS, es, tm)
 		if enemy == null:
 			continue
@@ -1868,6 +1918,16 @@ func _build_globe_enemies() -> void:
 		hub.entity_died.connect(_on_globe_enemy_died)
 	_log_backend("info", "GlobeWorld: %d wildlife placed + tracked for respawn" \
 		% _globe_spawns.size())
+
+
+## The world id this scene boots, as the content record keys on it: the
+## scene's own WorldData id when the registry/file resolves, else the boot
+## meta's world id with the `world_` prefix (the file naming law).
+func _content_world_id() -> String:
+	var wd = _world_data()
+	if wd != null and "id" in wd and str(wd.id) != "":
+		return str(wd.id)
+	return "world_" + str(get_meta("world_id", "main"))
 
 
 ## THE ZONE SPAWN RUNG: load the authored spawn tables and register
@@ -2490,6 +2550,15 @@ func _build_rivers() -> void:
 		return
 	var Gen = load("res://scenes/worlds/terrain_gen.gd")
 	var VolScript = load("res://core/schemas/ocean_volume.gd")
+	# THE RIVER LOOK (#187, #188) is AUTHORED: the delta's flare, its foam band
+	# and the falls' paint all come from one record. No record, no fan and no
+	# falls -- a data mistake costs paint, never law, and the warning names it
+	# instead of drawing a second catalog's worth of numbers.
+	var feats = null
+	if DataService != null and DataService.has_method("get_water_features"):
+		feats = DataService.get_water_features()
+	if feats == null and GameLog != null:
+		GameLog.warn("rivers: no water-features record; deltas draw flat and waterfalls are off")
 	for rd in Gen.river_corridor_defs(Gen.world_seed_bytes()):
 		var v = VolScript.new()
 		v.id = str(rd["id"])
@@ -2501,6 +2570,9 @@ func _build_rivers() -> void:
 		v.corridor_bed = rd["bed"]
 		v.corridor_surface = rd["surface"]
 		v.corridor_half_width = float(rd["half_width"])
+		# The per-segment falls come straight off the river law (RiverSpec.drops);
+		# the renderer never re-derives a drop from heights.
+		v.corridor_drops = rd.get("drops", PackedFloat32Array())
 		# Flow follows the fall: the current runs DOWN the corridor.
 		var p: PackedVector3Array = rd["path"]
 		var downstream: Vector3 = p[p.size() - 1] - p[0]
@@ -2510,7 +2582,12 @@ func _build_rivers() -> void:
 		OceanService.add_volume(v)
 		# The RENDER twin: one call, reading the same record the swim law
 		# samples, so the drawn river can never disagree with the swimmable one.
-		WaterKit.new().build_corridor(world_root, v, {
+		var flare: float = float(feats.mouth_flare) if feats != null else 1.0
+		var flare_from: float = float(feats.mouth_flare_from_t) if feats != null else 0.8
+		# THE FALLS: the same threshold the seam mask uses, so the drawn fall and
+		# the painted seam land on the same node.
+		var falls: PackedInt32Array = WaterKit.fall_segments(v.corridor_drops, Gen.WATERFALL_MIN_DROP)
+		var style: Dictionary = {
 			"name": "WaterCorridor_%s" % v.id,
 			"albedo": Color(0.20, 0.46, 0.62),
 			"alpha": 0.86,
@@ -2518,9 +2595,24 @@ func _build_rivers() -> void:
 			"metallic": 0.15,
 			"emission": Color(0.02, 0.09, 0.14),
 			"shader": true,
-			"mouth_flare": 2.6,
+			"mouth_flare": flare,
+			"mouth_flare_from_t": flare_from,
+			"drop_segments": falls,
 			"flow_speed": 1.6,
-		})
+		}
+		if feats != null:
+			style["foam_width_k"] = feats.foam_width_k
+			style["foam_color"] = feats.foam_color
+			style["foam_alpha"] = feats.foam_alpha
+		WaterKit.new().build_corridor(world_root, v, style)
+		if feats != null and not falls.is_empty():
+			# The ribbon is split over these segments (drop_segments above) and the
+			# falling face is drawn here: one mesh, two surfaces, one node.
+			WaterKit.new().build_falls(world_root, v, feats, Gen.WATERFALL_MIN_DROP, {
+				"name": "WaterFalls_%s" % v.id,
+				"mouth_flare": flare,
+				"mouth_flare_from_t": flare_from,
+			})
 		_rivers_built += 1
 	if _rivers_built > 0 and GameLog != null:
 		GameLog.info("rivers: %d water corridors built from the carved hydrology" % _rivers_built)

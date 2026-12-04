@@ -26,6 +26,8 @@ const RepairBalanceData = preload("res://core/schemas/repair_balance_data.gd")
 const VaultBalanceData = preload("res://core/schemas/vault_balance_data.gd")
 const KillRewardBalanceData = preload("res://core/schemas/kill_reward_balance_data.gd")
 const StormBalanceData = preload("res://core/schemas/storm_balance_data.gd")
+const ContainerConfigData = preload("res://core/schemas/container_config_data.gd")
+const AccountSettingsData = preload("res://core/schemas/account_settings_data.gd")
 const CharacterClass = preload("res://core/schemas/character_class.gd")
 const Species = preload("res://core/schemas/species.gd")
 const Faction = preload("res://core/schemas/faction.gd")
@@ -96,6 +98,9 @@ var _titles: Dictionary = {}
 var _hordes: Dictionary = {}
 var _weather_events: Dictionary = {}
 var _spawn_tables: Dictionary = {}
+## World content (#192): one authored placement record per world, keyed by the
+## world's own WorldData.id. No fallback roster -- see WorldContentData.
+var _world_content: Dictionary = {}
 
 
 var _data_path: String = "res://data/"
@@ -114,6 +119,7 @@ func load_all_data() -> void:
 	load_enemies()
 	load_models()
 	load_balance()
+	load_containers()
 	load_classes()
 	load_species()
 	load_factions()
@@ -133,6 +139,7 @@ func load_all_data() -> void:
 	load_hordes()
 	load_weather_events()
 	load_spawn_tables()
+	load_world_content()
 	load_currencies()
 	load_mounts()
 	load_vehicles()
@@ -259,6 +266,55 @@ func load_balance() -> void:
 	_install_vault_balance()
 	_install_kill_reward_balance()
 	_install_storm_balance()
+	_install_water_features()
+	_install_sigil_sink_catalog()
+	_install_cooldown_balance()
+	_install_player_lock_config()
+	_install_account_settings()
+
+## The container catalog (#181) is a data/containers record, not balance, and
+## it is read STATICALLY by SlotService, ContainerSchema and the mounted
+## InventoryComponent. One install point; a missing or malformed record fails
+## CLOSED (no second catalog in code): SlotService refuses to open a type
+## whose config is empty, the schema reports -1 slots, and the component
+## reports a refusal instead of a guessed 20/24/98.
+func load_containers() -> void:
+	var path := _data_path + "containers/container_configs.tres"
+	if not ResourceLoader.exists(path):
+		GameLog.warn("DataService: no container catalog at %s; containers refuse" % path)
+		return
+	var record = load_resource(path)
+	if record is ContainerConfigData and ContainerConfigData.install(record):
+		GameLog.info("DataService: Installed container catalog (%d types, %d tiers)" % [
+			record.containers.size(), record.expansion_costs.size()])
+	else:
+		GameLog.warn("DataService: container catalog malformed; containers refuse")
+
+## The authored account defaults (data/balance/account_settings_defaults.tres):
+## PlayerConfig seeds a fresh account from them and falls back to one for a key
+## a saved row does not carry. One install point; a missing or malformed record
+## leaves `defaults_copy()` EMPTY, which PlayerConfig refuses by name -- there is
+## no literal catalog in the service to quietly stand in for it.
+func _install_account_settings() -> void:
+	var record = _balance.get(AccountSettingsData.DATA_ID)
+	if record is AccountSettingsData and AccountSettingsData.install(record):
+		GameLog.info("DataService: Installed account settings defaults (%d rows)" % record.row_count())
+	else:
+		GameLog.warn("DataService: account settings defaults missing or malformed; account defaults REFUSE")
+
+func get_account_settings() -> AccountSettingsData:
+	var record = AccountSettingsData.current()
+	if record != null and record.is_valid():
+		return record
+	return null
+
+## The authored container catalog (data/containers/container_configs.tres).
+func get_container_config() -> ContainerConfigData:
+	var record = ContainerConfigData.current()
+	if record != null and record.is_valid():
+		return record
+	GameLog.warn("DataService: Container catalog not found or invalid")
+	return null
 
 ## Scope bands are read STATICALLY by combat (`ScopeBand` is autoload-free on
 ## purpose so script-mode probes resolve it), so the loader pushes the record
@@ -303,6 +359,70 @@ func _install_storm_balance() -> void:
 		GameLog.info("DataService: Installed royale storm ladder")
 	else:
 		GameLog.warn("DataService: storm ladder record missing or malformed; ROYALE refuses the wall")
+
+## The Concord SINK catalog (#186) is static too: SigilSinkService is a lazily
+## built singleton that resolves it through SigilSinkCatalogData, so a missing
+## or malformed record refuses every purchase by name instead of pricing from a
+## table in code.
+func _install_sigil_sink_catalog() -> void:
+	var record = _balance.get(SigilSinkCatalogData.DATA_ID)
+	if record is SigilSinkCatalogData and SigilSinkCatalogData.install(record):
+		GameLog.info("DataService: Installed Concord sink catalog (%d sinks)" % record.sinks.size())
+	else:
+		GameLog.warn("DataService: sink catalog record missing or malformed; SINKS refuse the purchase")
+
+## The cooldown ladder (data/balance/cooldown_balance.tres): how long each player action
+## makes a rider wait. One install point; with no record the service refuses to
+## start a cooldown rather than inventing a duration in code.
+func _install_cooldown_balance() -> void:
+	var record = _balance.get(CooldownBalanceData.DATA_ID)
+	if record is CooldownBalanceData and CooldownBalanceData.install(record):
+		GameLog.info("DataService: Installed cooldown ladder (%d rows, default %.1fs)" % [
+			record.cooldowns.size(), record.default_seconds])
+	else:
+		GameLog.warn("DataService: cooldown record missing or malformed; cooldowns REFUSE to start")
+
+func get_cooldown_balance() -> CooldownBalanceData:
+	var record = _balance.get(CooldownBalanceData.DATA_ID)
+	if record is CooldownBalanceData and record.is_valid():
+		return record
+	return null
+
+## The lock policy (data/balance/player_lock_config.tres): per lock reason, what it
+## blocks, whether it survives death or a teleport, and its priority. One install
+## point; a reason with no row is refused by name when a lock is requested.
+func _install_player_lock_config() -> void:
+	var record = _balance.get(PlayerLockConfigData.DATA_ID)
+	if record is PlayerLockConfigData and PlayerLockConfigData.install(record):
+		GameLog.info("DataService: Installed lock policy (%d reasons)" % record.locks.size())
+	else:
+		GameLog.warn("DataService: lock policy record missing or malformed; locks REFUSE")
+
+func get_player_lock_config() -> PlayerLockConfigData:
+	var record = _balance.get(PlayerLockConfigData.DATA_ID)
+	if record is PlayerLockConfigData and record.is_valid():
+		return record
+	return null
+
+## The RIVER LOOK (#187, #188) is static too: WaterKit is a preload-only
+## RefCounted built by the globe, and the river renderer reads this record.
+## A missing or malformed record refuses WHOLE (no fan, no falls) instead of
+## painting a second catalog's numbers.
+func _install_water_features() -> void:
+	var record = _balance.get(WaterFeatureData.DATA_ID)
+	if record is WaterFeatureData and WaterFeatureData.install(record):
+		GameLog.info("DataService: Installed river features (flare %.2f, foam %.2f)" % [
+			record.mouth_flare, record.foam_width_k])
+	else:
+		WaterFeatureData.clear()
+		GameLog.warn("DataService: river features record missing or malformed; deltas draw flat and waterfalls are off")
+
+## The authored river look (data/balance/water_features.tres).
+func get_water_features() -> WaterFeatureData:
+	var record = _balance.get(WaterFeatureData.DATA_ID)
+	if record is WaterFeatureData and record.is_valid():
+		return record
+	return null
 
 ## The authored storm ladder (data/balance/storm_balance.tres).
 func get_storm_balance() -> StormBalanceData:
@@ -752,6 +872,24 @@ func load_spawn_tables() -> void:
 	_spawn_tables = _scan_directory(_data_path + "spawn_tables", "spawn")
 	GameLog.info("DataService: Loaded %d spawn tables" % _spawn_tables.size())
 
+## The authored world placements (#192). This registry is the ROSTER: a world
+## with no record here places no authored wildlife, and the scene says so by
+## name rather than falling back to a literal table in code.
+func load_world_content() -> void:
+	_world_content = _scan_directory(_data_path + "world_content", "world")
+	var malformed: Array = []
+	for key in _world_content.keys():
+		var record = _world_content[key]
+		if not (record is WorldContentData):
+			malformed.append("%s (not a WorldContentData)" % key)
+			continue
+		var why: String = (record as WorldContentData).refusal()
+		if why != "":
+			malformed.append(why)
+	for why in malformed:
+		GameLog.warn("DataService: world content refused: " + str(why))
+	GameLog.info("DataService: Loaded %d world content records" % _world_content.size())
+
 ## Get methods. Returns SkillSchema (the .tres class); the return type
 ## must be SkillSchema -- the global class_name Skill (combat) shadowed
 ## the intended annotation here, which made every actual load a
@@ -1060,6 +1198,23 @@ func get_spawn_table(id: String):
 		return _spawn_tables.get("spawn_" + sid)
 	GameLog.warn("DataService: Spawn table not found: " + id)
 	return null
+
+## A world's authored placements (#192). Null when the world has no record or
+## the record does not validate -- the caller must refuse by name, never invent
+## a roster.
+func get_world_content(world_id: String) -> WorldContentData:
+	var wid := world_id.strip_edges()
+	if _world_content.has(wid):
+		var record = _world_content[wid]
+		if record is WorldContentData and (record as WorldContentData).is_valid():
+			return record
+		GameLog.warn("DataService: world content for '%s' is malformed" % wid)
+		return null
+	GameLog.warn("DataService: no world content record for '%s'" % wid)
+	return null
+
+func get_all_world_content() -> Array:
+	return _world_content.values()
 
 func get_all_spawn_tables() -> Array:
 	return _spawn_tables.values()

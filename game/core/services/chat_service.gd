@@ -39,7 +39,7 @@ const PropChunk = preload("res://core/frame/geometry/prop_chunk.gd")
 const ChunkInterest = preload("res://core/services/chunk_interest.gd")
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
-## fail compile when autoloads are absent -- test_islands).
+## fail compile when autoloads are absent -- script mode has no autoloads).
 static func _glog() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("GameLog")) if tree and tree.root else null

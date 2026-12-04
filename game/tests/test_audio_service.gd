@@ -6,7 +6,9 @@ extends SceneTree
 ## contract (loops start/stop with gains, accents arm with storms,
 ## clear weather silences everything). Headless Godot has no audio
 ## device -- the API is exercised structurally (no assertion on actual
-## sound output). Run:
+## sound output); the AudioServer BUS state IS observable headless (the
+## bus layout exists without a device), which is what the account-settings
+## legs below assert on, alongside the players those settings move. Run:
 ##   godot --headless --path . --script res://tests/test_audio_service.gd
 
 var _audio = null
@@ -35,6 +37,10 @@ func _initialize() -> void:
 	ok = _test_birds_armed_law() and ok
 	ok = _test_bird_fire_law() and ok
 	ok = _test_positional_and_music() and ok
+	ok = _test_audio_settings_boot_apply() and ok
+	ok = _test_audio_settings_live() and ok
+	ok = _test_ui_sounds_gate() and ok
+	ok = _test_music_gate() and ok
 
 	print("--- AUDIO SERVICE: ok=%s ---" % str(ok))
 	quit(0 if ok else 1)
@@ -214,6 +220,164 @@ func _test_bird_fire_law() -> bool:
 		push_error("FAIL: interval %f did not shrink with density (fast %f)" % [slow, fast])
 		return false
 	print("[OK] bird fire law: armed fires, muted no-ops, interval shrinks with density (%f -> %f)" % [slow, fast])
+	return true
+
+
+func _player_config():
+	return root.get_node_or_null("PlayerConfig")
+
+
+## The Audio tab writes these into PlayerConfig and, until this round, nothing
+## read them. The BOOT leg: the values AudioService holds are the values the
+## record/PlayerConfig holds -- not a hardcoded copy -- and the Master bus
+## (the one strip the engine has) carries the master gain.
+func _test_audio_settings_boot_apply() -> bool:
+	var pc = _player_config()
+	if pc == null:
+		push_error("FAIL: PlayerConfig missing -- the audio settings have no source")
+		return false
+	if not _audio._settings_hooked:
+		push_error("FAIL: AudioService never connected to PlayerConfig.setting_changed")
+		return false
+	# NO default argument: get_account_setting(key, default) returns the default
+	# verbatim when the key is absent, so passing one would compare the test's
+	# own value back to itself and prove nothing about the record.
+	for key in ["master_volume", "music_volume", "sfx_volume", "ambient_volume"]:
+		var want: float = float(pc.get_account_setting(key))
+		var got: float = float(_audio.get("_" + key))
+		if not is_equal_approx(got, want):
+			push_error("FAIL: boot %s = %f, PlayerConfig says %f" % [key, got, want])
+			return false
+	if _audio._ui_sounds != bool(pc.get_account_setting("ui_sounds")):
+		push_error("FAIL: boot ui_sounds did not follow PlayerConfig")
+		return false
+	if _audio._music_enabled != bool(pc.get_account_setting("enable_music")):
+		push_error("FAIL: boot enable_music did not follow PlayerConfig")
+		return false
+	var master_index: int = AudioServer.get_bus_index("Master")
+	if master_index < 0:
+		print("[OK] audio settings boot from PlayerConfig (no Master bus in this run: master gain not observable)")
+		return true
+	var want_db: float = _audio._gain_db(_audio._master_volume)
+	var got_db: float = AudioServer.get_bus_volume_db(master_index)
+	if absf(got_db - want_db) > 0.01:
+		push_error("FAIL: Master bus %f dB, master_volume kit wants %f dB" % [got_db, want_db])
+		return false
+	print("[OK] audio settings boot from PlayerConfig; Master bus at %.2f dB" % got_db)
+	return true
+
+
+## The LIVE leg: a slider emits setting_changed, so the value must follow in
+## the same frame -- including on an already-playing ambience loop and the
+## one-shot pool's next sound, not just on the next boot.
+func _test_audio_settings_live() -> bool:
+	var pc = _player_config()
+	if pc == null:
+		push_error("FAIL: PlayerConfig missing")
+		return false
+	var old_master: float = float(pc.get_account_setting("master_volume", 1.0))
+	var old_sfx: float = float(pc.get_account_setting("sfx_volume", 1.0))
+	var old_ambient: float = float(pc.get_account_setting("ambient_volume", 0.7))
+	# Master follows the signal and lands on the bus.
+	pc.set_account_setting("master_volume", 0.5, false)
+	if not is_equal_approx(_audio._master_volume, 0.5):
+		push_error("FAIL: live master_volume = %f, expected 0.5" % _audio._master_volume)
+		return false
+	var master_index: int = AudioServer.get_bus_index("Master")
+	if master_index >= 0 and absf(AudioServer.get_bus_volume_db(master_index) - _audio._gain_db(0.5)) > 0.01:
+		push_error("FAIL: live master did not reach the bus")
+		return false
+	# SFX follows to the next one-shot.
+	pc.set_account_setting("sfx_volume", 0.5, false)
+	var before: int = _audio._next
+	_audio.play("ui_click", 0.0)
+	var played: AudioStreamPlayer = _audio._pool[before]
+	if absf(played.volume_db - _audio._gain_db(0.5)) > 0.01:
+		push_error("FAIL: one-shot at %f dB, sfx_volume 0.5 wants %f" % [played.volume_db, _audio._gain_db(0.5)])
+		return false
+	# Ambient follows to an ALREADY-RUNNING loop (the live case that matters).
+	var WeatherScript = load("res://core/frame/srv/weather.gd")
+	var storm: Dictionary = WeatherScript.audio_layers(WeatherScript.STATES[3])
+	_audio.apply_weather(storm)
+	pc.set_account_setting("ambient_volume", 0.25, false)
+	if not _audio._loop_players.has("rain"):
+		push_error("FAIL: storm rain loop missing, cannot judge ambient gain")
+		return false
+	var rain: AudioStreamPlayer = _audio._loop_players["rain"]
+	var want_rain: float = _audio._gain_db(float(storm["rain_loop"]) * 0.25)
+	if absf(rain.volume_db - want_rain) > 0.01:
+		push_error("FAIL: rain loop %f dB, ambience 0.25 wants %f" % [rain.volume_db, want_rain])
+		return false
+	# Restore so the legs after this one judge the shipped values.
+	pc.set_account_setting("master_volume", old_master, false)
+	pc.set_account_setting("sfx_volume", old_sfx, false)
+	pc.set_account_setting("ambient_volume", old_ambient, false)
+	_audio.stop_ambience()
+	print("[OK] live settings: master -> bus, sfx -> next one-shot, ambient -> running loop")
+	return true
+
+
+## `ui_sounds` off silences the UI path specifically -- and only that path.
+func _test_ui_sounds_gate() -> bool:
+	var pc = _player_config()
+	if pc == null:
+		push_error("FAIL: PlayerConfig missing")
+		return false
+	var old: bool = bool(pc.get_account_setting("ui_sounds", true))
+	pc.set_account_setting("ui_sounds", false, false)
+	if _audio._ui_sounds:
+		push_error("FAIL: ui_sounds false did not reach AudioService")
+		return false
+	var before: int = _audio._next
+	_audio.play_ui("ui_click")
+	if _audio._next != before:
+		push_error("FAIL: ui_sounds false still played a UI sound")
+		return false
+	# The non-UI path is not the toggle's business.
+	_audio.play("ui_click", 0.0)
+	if _audio._next == before:
+		push_error("FAIL: ui_sounds false silenced a general one-shot too")
+		return false
+	pc.set_account_setting("ui_sounds", old, false)
+	print("[OK] ui_sounds gate: UI path silent when off, general one-shots unaffected")
+	return true
+
+
+## `enable_music` off refuses a track AND mutes the music player; back on
+## restores the track's own level plus the music gain. The music directory is
+## empty in this tree, so the observable is the player, not a playing track.
+func _test_music_gate() -> bool:
+	var pc = _player_config()
+	if pc == null:
+		push_error("FAIL: PlayerConfig missing")
+		return false
+	var old_enable: bool = bool(pc.get_account_setting("enable_music", true))
+	var old_volume: float = float(pc.get_account_setting("music_volume", 0.8))
+	pc.set_account_setting("enable_music", false, false)
+	if _audio._music_enabled:
+		push_error("FAIL: enable_music false did not reach AudioService")
+		return false
+	if absf(_audio._music_player.volume_db - _audio.SILENCE_DB) > 0.01:
+		push_error("FAIL: music player %f dB with music disabled, expected silence floor %f" % [
+			_audio._music_player.volume_db, _audio.SILENCE_DB])
+		return false
+	_audio.play_music("no_such_track")
+	if _audio._music_path != "":
+		push_error("FAIL: play_music ran while enable_music was false")
+		return false
+	pc.set_account_setting("enable_music", true, false)
+	pc.set_account_setting("music_volume", 1.0, false)
+	var want: float = _audio._music_track_db + _audio._gain_db(1.0)
+	if absf(_audio._music_player.volume_db - want) > 0.01:
+		push_error("FAIL: music player %f dB re-enabled, expected %f" % [_audio._music_player.volume_db, want])
+		return false
+	pc.set_account_setting("music_volume", 0.0, false)
+	if absf(_audio._music_player.volume_db - _audio.SILENCE_DB) > 0.01:
+		push_error("FAIL: music_volume 0 is not the silence floor (%f dB)" % _audio._music_player.volume_db)
+		return false
+	pc.set_account_setting("enable_music", old_enable, false)
+	pc.set_account_setting("music_volume", old_volume, false)
+	print("[OK] enable_music gate: disabled refuses + mutes, enabled restores level, volume 0 is silence")
 	return true
 
 

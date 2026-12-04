@@ -4,7 +4,7 @@ extends Node3D
 class_name Corpse
 
 ## Runtime autoload lookup (script-mode-safe; the bare identifier
-## fails compile when autoloads are absent -- test_islands).
+## fails compile when autoloads are absent -- script mode has no autoloads).
 func _glog() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("GameLog")) if tree and tree.root else null

@@ -92,6 +92,41 @@ var _positional_next: int = 0
 var _music_player: AudioStreamPlayer = null
 var _music_path: String = ""
 
+## --- Account audio settings (the Audio tab's live settings) ---
+##
+## The settings panel has always written these into PlayerConfig and nothing
+## ever read them -- the reduce_motion defect class, once per slider. What can
+## honestly be wired here is decided by the paths that EXIST: one-shots and
+## world noises share the SFX pools, the ambience loops carry their own gain,
+## and music has a dedicated player. project.godot declares no named buses
+## (only Godot's default Master), so a category volume is a per-path gain and
+## not a mixer strip: inventing Music/SFX/Ambient buses is a project setting
+## change, not a service one. `voice_volume` and `enable_voice_chat` stay
+## UNWIRED for the honest reason that no voice path exists in this tree.
+const AUDIO_SETTING_KEYS := [
+	"master_volume", "music_volume", "sfx_volume", "ambient_volume",
+	"ui_sounds", "enable_music",
+]
+
+## The silence floor. linear_to_db(0.0) is -inf and Godot clamps volume_db at
+## -80 anyway, so a zero volume is authored as that finite floor and a test
+## never has to assert on a NaN.
+const SILENCE_DB: float = -80.0
+
+var _master_volume: float = 1.0
+var _music_volume: float = 0.8
+var _sfx_volume: float = 1.0
+var _ambient_volume: float = 0.7
+var _ui_sounds: bool = true
+var _music_enabled: bool = true
+## The weather's own linear gain per loop, so a settings refresh can re-derive
+## a loop's dB without forgetting which layer asked for it.
+var _loop_gains: Dictionary = {}
+## play_music's authored track offset, kept so a volume change re-derives the
+## player volume instead of resetting the track's own level.
+var _music_track_db: float = -8.0
+var _settings_hooked: bool = false
+
 ## _ready may lag the first script-mode probes (autoload attach order)
 ## -- every entry point funnels through the idempotent boot.
 var _initialized: bool = false
@@ -99,6 +134,13 @@ var _initialized: bool = false
 
 func _ready() -> void:
 	ensure_initialized()
+	# THE ATTACH-ORDER TRAP: a script-mode probe can call ensure_initialized()
+	# before this node is in the tree, where an absolute get_node_or_null
+	# resolves to null -- the boot read then keeps the shipped values and the
+	# hook never connects, both silently. _ready is the first moment the tree
+	# is real, so the attach and the read are re-attempted here.
+	_hook_player_config()
+	refresh_audio_settings()
 
 
 func ensure_initialized() -> void:
@@ -144,6 +186,10 @@ func ensure_initialized() -> void:
 	add_child(_music_player)
 	GameLog.info("AudioService: ready (%d sounds, %d accents, %d birds, pools %d/%d)" % [
 		_streams.size(), _accent_streams.size(), _bird_streams.size(), _pool.size(), _positional_pool.size()])
+	# A saved volume is honoured on the FIRST sound, not the first time the
+	# player opens the Audio tab, and a slider takes effect live afterwards.
+	_install_audio_settings(_read_audio_settings())
+	_hook_player_config()
 
 
 ## Play a named sound (SOUNDS key) at a volume offset in dB (0 = full).
@@ -160,7 +206,7 @@ func play(sound_name: String, volume_db: float = 0.0) -> void:
 	var player: AudioStreamPlayer = _pool[_next]
 	_next = (_next + 1) % _pool.size()
 	player.stream = _streams[sound_name]
-	player.volume_db = volume_db
+	player.volume_db = volume_db + _gain_db(_sfx_volume)
 	player.play()
 
 
@@ -170,6 +216,9 @@ func play_world(sound_name: String, volume_db: float = 0.0) -> void:
 
 
 func play_ui(sound_name: String, volume_db: float = -6.0) -> void:
+	# `ui_sounds` off makes the UI path silent, not merely quieter.
+	if not _ui_sounds:
+		return
 	play(sound_name, volume_db)
 
 
@@ -218,7 +267,7 @@ func _play_accent(accent_name: String, volume_db: float) -> void:
 	var player: AudioStreamPlayer = _accent_pool[_accent_next]
 	_accent_next = (_accent_next + 1) % _accent_pool.size()
 	player.stream = _accent_streams[accent_name]
-	player.volume_db = volume_db
+	player.volume_db = volume_db + _gain_db(_sfx_volume)
 	player.play()
 
 
@@ -270,12 +319,13 @@ func _play_bird() -> void:
 	var player: AudioStreamPlayer = _accent_pool[_accent_next]
 	_accent_next = (_accent_next + 1) % _accent_pool.size()
 	player.stream = _bird_streams[keys[randi() % keys.size()]]
-	player.volume_db = -10.0
+	player.volume_db = -10.0 + _gain_db(_sfx_volume)
 	player.play()
 
 
 func _set_loop_gain(loop_name: String, gain: float) -> void:
 	var clamped: float = clampf(gain, 0.0, 1.0)
+	_loop_gains[loop_name] = clamped
 	if clamped <= 0.0:
 		if _loop_players.has(loop_name) and is_instance_valid(_loop_players[loop_name]):
 			var p: AudioStreamPlayer = _loop_players[loop_name]
@@ -301,7 +351,8 @@ func _set_loop_gain(loop_name: String, gain: float) -> void:
 		add_child(player)
 		_loop_players[loop_name] = player
 		player.play()
-	player.volume_db = linear_to_db(clamped)
+	# The layer's weather gain and the player's ambience volume are one dB sum.
+	player.volume_db = _gain_db(clamped * _ambient_volume)
 
 
 ## Stop every ambience loop and accents (zone transitions, menus).
@@ -311,6 +362,7 @@ func stop_ambience() -> void:
 		if is_instance_valid(p):
 			p.stop()
 	_loop_players.clear()
+	_loop_gains.clear()
 	_birds_armed = false
 	_chorus_density = 0.0
 	_ensure_accent_timer(false)
@@ -335,7 +387,7 @@ func play_at(sound_name: String, position: Vector3, volume_db: float = 0.0) -> v
 	_positional_next = (_positional_next + 1) % _positional_pool.size()
 	player.stream = stream
 	player.global_position = position
-	player.volume_db = volume_db
+	player.volume_db = volume_db + _gain_db(_sfx_volume)
 	player.play()
 
 
@@ -345,6 +397,10 @@ func play_at(sound_name: String, position: Vector3, volume_db: float = 0.0) -> v
 func play_music(track_name: String, volume_db: float = -8.0) -> void:
 	ensure_initialized()
 	if _music_player == null:
+		return
+	# `enable_music` off refuses the request: a track that starts and is then
+	# muted would be a second behaviour behind one toggle.
+	if not _music_enabled:
 		return
 	var path: String = "res://audio/music/%s.wav" % track_name
 	if _music_path == path and _music_player.playing:
@@ -358,7 +414,8 @@ func play_music(track_name: String, volume_db: float = -8.0) -> void:
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		stream.loop_end = stream.data.size() / 2
 	_music_player.stream = stream
-	_music_player.volume_db = volume_db
+	_music_track_db = volume_db
+	_music_player.volume_db = SILENCE_DB if _music_volume <= 0.0 else volume_db + _gain_db(_music_volume)
 	_music_player.play()
 
 
@@ -366,6 +423,113 @@ func stop_music() -> void:
 	if _music_player != null:
 		_music_player.stop()
 	_music_path = ""
+
+
+## --- Account audio settings: the resolve / install / refresh law ---
+
+## Apply an audio-settings dictionary (any subset of AUDIO_SETTING_KEYS).
+## Public so a caller that already resolved the settings can push them
+## straight through; `refresh_audio_settings()` is the PlayerConfig path.
+func apply_audio_settings(settings: Dictionary) -> void:
+	ensure_initialized()
+	_install_audio_settings(settings)
+
+
+## Re-resolve every audio setting from PlayerConfig and apply it. The boot
+## path and the setting_changed path are the SAME path, so a value cannot be
+## honoured in one and ignored in the other.
+func refresh_audio_settings() -> void:
+	_install_audio_settings(_read_audio_settings())
+
+
+func _install_audio_settings(settings: Dictionary) -> void:
+	_master_volume = clampf(float(settings.get("master_volume", _master_volume)), 0.0, 1.0)
+	_music_volume = clampf(float(settings.get("music_volume", _music_volume)), 0.0, 1.0)
+	_sfx_volume = clampf(float(settings.get("sfx_volume", _sfx_volume)), 0.0, 1.0)
+	_ambient_volume = clampf(float(settings.get("ambient_volume", _ambient_volume)), 0.0, 1.0)
+	_ui_sounds = bool(settings.get("ui_sounds", _ui_sounds))
+	_music_enabled = bool(settings.get("enable_music", _music_enabled))
+	# Master is the ONE strip the engine already has; a driverless headless run
+	# may report no bus at all, in which case the gain still lives on the
+	# players and nothing here refuses.
+	var master_index: int = AudioServer.get_bus_index("Master")
+	if master_index >= 0:
+		AudioServer.set_bus_volume_db(master_index, _gain_db(_master_volume))
+	_refresh_live_volumes()
+	if not _music_enabled:
+		stop_music()
+
+
+## A linear gain as dB. Zero is the silence floor, never -inf.
+func _gain_db(gain: float) -> float:
+	var clamped: float = clampf(gain, 0.0, 1.0)
+	return SILENCE_DB if clamped <= 0.0 else linear_to_db(clamped)
+
+
+## Re-derive every live player's volume from the current gains, so the loops
+## and the music player follow a slider without a restart.
+func _refresh_live_volumes() -> void:
+	for loop_name in _loop_players.keys():
+		var p = _loop_players[loop_name]
+		if is_instance_valid(p):
+			p.volume_db = _gain_db(float(_loop_gains.get(loop_name, 0.0)) * _ambient_volume)
+	if _music_player != null and is_instance_valid(_music_player):
+		if _music_enabled and _music_volume > 0.0:
+			_music_player.volume_db = _music_track_db + _gain_db(_music_volume)
+		else:
+			# Zero music volume IS silence: stacking the floor on the track
+			# offset would report -88 dB for a mute and make the state
+			# unreadable to anything that compares against the floor.
+			_music_player.volume_db = SILENCE_DB
+
+
+## PlayerConfig is autoload #12 and this service is #96, so the authored
+## defaults exist before the pools do. A missing PlayerConfig (a bare
+## script-mode probe) leaves the shipped values standing, never a guess.
+func _read_audio_settings() -> Dictionary:
+	var out: Dictionary = {}
+	var pc = _player_config_node()
+	if pc == null or not pc.has_method("get_account_setting"):
+		return out
+	for key in AUDIO_SETTING_KEYS:
+		var value = pc.get_account_setting(key, null)
+		if value != null:
+			out[key] = value
+	return out
+
+
+func _hook_player_config() -> void:
+	if _settings_hooked:
+		return
+	var pc = _player_config_node()
+	if pc == null or not pc.has_signal("setting_changed"):
+		return
+	pc.setting_changed.connect(_on_player_setting_changed)
+	_settings_hooked = true
+
+
+## Resolve the PlayerConfig autoload from the MAIN LOOP's root, not from this
+## node's own position: a probe can hold the service before it is parented, and
+## an absolute path off an unparented node resolves to null without an error.
+func _player_config_node() -> Node:
+	var tree: SceneTree = null
+	if is_inside_tree() and get_tree() != null:
+		tree = get_tree()
+	else:
+		var loop = Engine.get_main_loop()
+		if loop is SceneTree:
+			tree = loop
+	if tree == null or tree.root == null:
+		return null
+	return tree.root.get_node_or_null("PlayerConfig")
+
+
+## A settings reset re-applies everything, which is why `reset` is not a key
+## and is not filtered out by the key check.
+func _on_player_setting_changed(_category: int, key: String, _value: Variant) -> void:
+	if key != "reset" and not AUDIO_SETTING_KEYS.has(key):
+		return
+	refresh_audio_settings()
 
 
 ## THE EXIT LAW: leaving the world (character select, logout) stops

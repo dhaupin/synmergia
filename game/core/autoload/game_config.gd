@@ -304,9 +304,10 @@ class Inventory:
 
 
 
-	## Bank slots (base)
-
-	const BANK_SLOTS: int = 98
+	## Bank base capacity is NOT here. It is the authored `bank` row in
+	## `data/containers/container_configs.tres`, read by InventoryComponent;
+	## the old BANK_SLOTS const had no reader and promised a number the
+	## record owned (#181).
 
 
 

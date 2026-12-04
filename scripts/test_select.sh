@@ -54,22 +54,40 @@ fi
 
 # Which sets carry a given test name (a changed test file should run the sets
 # that already own it, not just its directory's set).
+#
+# [untriaged] is NOT an owner: it is the ratchet of names that run in no set, so
+# counting it makes "edit one pinned test" select the entire pin list -- 181
+# tests that run nowhere on purpose, several of which fail by construction. A
+# pinned test therefore contributes no set of its own; it still runs when you
+# name it, and the PR's own smoke/area sets still run.
 sets_carrying() {
 	local name="$1"
 	awk -v n="${name}" '
 		{ sub(/#.*/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
 		/^\[/ { set = substr($0, 2, length($0) - 2); next }
-		$0 == n && set != "" { print set }
+		$0 == n && set != "" && set != "untriaged" { print set }
 	' "${SETS_FILE}"
 }
 
 classify() {
-	local p="$1" base_name
+	local p="$1" base_name rel carried
 	case "${p}" in
 	# --- a changed TEST runs the sets that already carry it
-	game/tests/*.gd|game/core/frame/*/*.gd)
+	game/tests/*.gd)
 		base_name="$(basename "${p}" .gd)"
 		sets_carrying "${base_name}" | tr '\n' ' '
+		return ;;
+	# A frame file is TWO kinds under one directory: a co-located test, which
+	# testsets.conf registers by its path under game/core/frame (`math/test_nsc9`,
+	# not `test_nsc9`), and a PRIMITIVE like `math/nsc9.gd`, which is not a test
+	# at all and belongs to the frame area. The single arm that covered both used
+	# to swallow the primitive (bare-name lookup found nothing) and shadow the
+	# area arm below, so editing a frame primitive selected `smoke` and nothing
+	# else -- a real regression in the one place the frame is tested.
+	game/core/frame/*/*.gd)
+		rel="${p#game/core/frame/}"; rel="${rel%.gd}"
+		carried="$({ sets_carrying "${rel}"; sets_carrying "$(basename "${p}" .gd)"; } | tr '\n' ' ')"
+		if [ -n "${carried// /}" ]; then echo "${carried}"; else echo "frame net"; fi
 		return ;;
 	# --- engine-wide surfaces: nothing narrows these
 	game/project.godot|game/core/autoload/*|game/core/schemas/*|game/core/services/*|\

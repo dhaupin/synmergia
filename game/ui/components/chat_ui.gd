@@ -39,9 +39,11 @@ func _security_svc() -> Node:
 	return tree.root.get_node_or_null(NodePath("SecurityService")) if tree and tree.root else null
 
 
-## Escape BBCode brackets in user-supplied content.
+## Escape BBCode brackets in user-supplied content. One law, not two: this
+## delegates to the chat service's escaper instead of carrying its own copy
+## (test_xss_bbcode asserts both sides apply the SAME transformation).
 static func _esc(text: String) -> String:
-	return text.replace('[', '[lb]')
+	return ChatSvcScript._escape_bbcode(text)
 
 ## Chat history display
 var _chat_history: RichTextLabel
@@ -85,8 +87,24 @@ func _ready() -> void:
 	_setup_accessibility()
 	_connect_signals()
 
+## The panel's own accessibility pass. The dock bar, the channel selector and
+## the channel stops name themselves where they are built; what a player
+## actually reads and types into was silent, so the transcript and the message
+## field announced only their node names.
 func _setup_accessibility() -> void:
-	pass
+	focus_mode = Control.FOCUS_ALL
+	if _tabs != null:
+		UIStyles.apply_accessibility(_tabs, "Chat channels",
+			"Tab reaches each channel stop; the selector beside it reads the same list.",
+			_tabs.focus_mode)
+	if _chat_history != null:
+		UIStyles.apply_accessibility(_chat_history, "Chat transcript",
+			"The message history for the selected channel, newest at the bottom.",
+			_chat_history.focus_mode)
+	if _chat_input != null:
+		UIStyles.apply_accessibility(_chat_input, "Chat message",
+			"Type a message and press Enter to send it to the selected channel.",
+			_chat_input.focus_mode)
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	# Update channel tabs

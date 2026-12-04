@@ -28,7 +28,7 @@ func _inv_svc() -> Node:
 
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
-## fail compile when autoloads are absent -- test_islands).
+## fail compile when autoloads are absent -- script mode has no autoloads).
 func _skillacademyservice() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("SkillAcademyService")) if tree and tree.root else null
@@ -148,8 +148,27 @@ func _ready() -> void:
 	_bind_service_signals()
 
 
+## The panel's own accessibility pass, run after UIPanel._ready built the six
+## sections. The stat steppers and the buy picker name themselves where they are
+## built; what was silent is the section strip, the skill list it drives, and the
+## two boxes that hold them. Focus modes are reused, so no Tab stop is added.
 func _setup_accessibility() -> void:
-	pass
+	focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_accessibility(self, "Skill Academy",
+		"Skills, books, upgrades, signature, stats and respec, in six sections.",
+		focus_mode)
+	for btn in _tab_buttons:
+		if btn != null and is_instance_valid(btn):
+			UIStyles.apply_accessibility(btn, "Open the %s section" % btn.text,
+				"Switches the academy to this section.", btn.focus_mode)
+	if _skill_list != null:
+		UIStyles.apply_accessibility(_skill_list, "Skill list",
+			"One row per skill in the chosen section. Selecting one shows its upgrade in the detail.",
+			_skill_list.focus_mode)
+	if _books_list != null:
+		UIStyles.apply_accessibility(_books_list, "Skill books",
+			"One row per book you are carrying that the academy can teach from.",
+			_books_list.focus_mode)
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	pass

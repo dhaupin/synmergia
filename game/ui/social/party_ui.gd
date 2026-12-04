@@ -7,7 +7,7 @@ class_name PartyUI
 const UIPanel = preload("res://ui/components/ui_panel.gd")
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
-## fail compile when autoloads are absent -- test_islands).
+## fail compile when autoloads are absent -- script mode has no autoloads).
 func _partyservice() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("PartyService")) if tree and tree.root else null
@@ -27,8 +27,24 @@ func _ready() -> void:
 	_bind_service_signals()
 
 
+## The panel's own accessibility pass, run after UIPanel._ready built "Panel"
+## and its "Main" body. Both lists carried only their node names, so a screen
+## reader announced "ItemList" twice with no way to tell members from invites;
+## the buttons already say words. Every control keeps its own focus mode, so
+## naming them adds no Tab stop.
 func _setup_accessibility() -> void:
-	pass
+	focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_accessibility(self, "Party",
+		"Party members and pending invites, with invite, leave and disband.",
+		focus_mode)
+	if _members_list != null:
+		UIStyles.apply_accessibility(_members_list, "Party members",
+			"One row per member with their class. The leader is marked with a star.",
+			_members_list.focus_mode)
+	if _pending_list != null:
+		UIStyles.apply_accessibility(_pending_list, "Pending party invites",
+			"Players invited to this party who have not answered yet.",
+			_pending_list.focus_mode)
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	pass

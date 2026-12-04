@@ -60,9 +60,12 @@ func _run() -> void:
 	var zone = load("res://data/zones/zone_nexus_central.tres")
 	var roster: Array = zone.get("npcs") if zone != null else []
 	_check("zone_roster_herald", roster.has("npc_concord_herald"))
-	var GlobeWorldScript = load("res://scenes/worlds/globe_world.gd")
-	var cap_batch: Array = GlobeWorldScript.get_script_constant_map().get("CAPITOL_NPC_BATCH", [])
-	_check("capitol_batch_herald", _batch_has_npc(cap_batch, "npc_concord_herald"))
+	# #192 slice 2: the capitol roster is authored content now (the scene keeps
+	# no CAPITOL_NPC_BATCH constant), so the seat is read off the record.
+	var content = load("res://data/world_content/world_content_main.tres")
+	var cap_batch: Array = content.town_npc_plan() if content != null \
+		and content.has_method("town_npc_plan") else []
+	_check("capitol_batch_herald", _batch_has_framed_npc(cap_batch, "npc_concord_herald", "capitol"))
 	var VP = load("res://entities/village_props.gd")
 	var prop_batch: Array = VP.get_script_constant_map().get("CAPITOL_BATCH", [])
 	_check("capitol_batch_shrine", _batch_has_kind(prop_batch, "concord_shrine"))
@@ -160,6 +163,16 @@ func _find_herald(node: Node) -> Node:
 func _batch_has_npc(batch: Array, npc_id: String) -> bool:
 	for entry in batch:
 		if str(entry[0]) == npc_id:
+			return true
+	return false
+
+
+## A row in the plan form (`{"npc_id", "bearing_deg", "reach_rad", "frame"}`)
+## on the given frame.
+func _batch_has_framed_npc(batch: Array, npc_id: String, frame: String) -> bool:
+	for entry in batch:
+		if entry is Dictionary and str(entry.get("npc_id", "")) == npc_id \
+				and str(entry.get("frame", "")) == frame:
 			return true
 	return false
 

@@ -1,0 +1,356 @@
+## WorldContentData - ONE world's authored placements (#192, slice 1).
+##
+## A world's spawn roster is content, not balance: which wolf stands where is a
+## decision about a PLACE, and it used to live as `GLOBE_ENEMY_BATCH`, a literal
+## Array in `scenes/worlds/globe_world.gd`. This is the record that replaces it,
+## one per world, resolved through `DataService.get_world_content(world_id)`.
+##
+## FOUR CATEGORIES ARE MOVED (slice 3): enemy spawn batches, the town NPC
+## rosters (village frame and capitol frame), the town watch, and the
+## STRUCTURAL rows -- the transit gates, the dungeon portal and the demo
+## housing plot. The structures were four constants in the scene, each naming
+## a node, a label, a target world and a METRE reach; they are rows here now,
+## authored as ANGLES like everything else the globe places. The arena gateway
+## stays a scene build: it authors a raw direction on the east axis and no
+## labelled target, so it is geometry with a trigger, not a placement row.
+##
+## WHY A `kind` COLUMN. A builder asks this record for ITS rows
+## (`structures_for("gate")`), instead of matching on a node name -- which
+## would be a second lookup of a fact the row already carries.
+##
+## WHY GUARDS ARE AN ANGLE NOW. Their row used to author `reach_m`, which is a
+## length on ONE body: eleven metres is a different fraction of Synmergia than
+## of the moon. The record keeps the angle the scene actually places with; the
+## metre row it came from simply divides by the world's own radius.
+##
+## WHY REACH IS AN ANGLE. The globe places a batch on the world's own spawn
+## tangent frame: `bearing_deg` around that frame's up axis, `reach_rad` out
+## along the surface. An angle is the only length that means the same thing on
+## Synmergia and on the moon; a metre literal would place the same wolf at a
+## different fraction of the planet on each body.
+##
+## NO FALLBACK ROSTER. This record is the roster. A world with no record spawns
+## no authored wildlife and SAYS SO by name (`GlobeWorld` logs the refusal and
+## the world is simply empty of that content) - the old behaviour was a literal
+## table in the scene, which is a second catalog wearing a default's clothes.
+extends Resource
+class_name WorldContentData
+
+## The world this record places content for. It MUST equal the world's own
+## `WorldData.id` (`main`, `moon`, ... -- the file keeps the `world_` prefix,
+## the id does not): the scene resolves its
+## content by the world it is actually booting, so a mismatched id is a world
+## that boots with no wildlife and no error.
+@export var id: String = ""
+@export var display_name: String = ""
+
+## The enemy roster: one Dictionary per placed body.
+##   {"template_id": String, "bearing_deg": float, "reach_rad": float}
+## `template_id` is an enemy id from `data/enemies/` (the file keeps the
+## `enemy_` prefix; the id is bare, e.g. `wolf`).
+@export var enemy_batches: Array = []
+
+## The town NPC rosters: one Dictionary per placed NPC.
+##   {"npc_id": String, "bearing_deg": float, "reach_rad": float,
+##    "frame": String}
+## `frame` names WHICH authored tangent frame the bearing rides: `spawn` (the
+## plaza the player boots on) or `capitol` (the strand frame across the
+## strait). A bearing is a signed yaw in degrees on that frame, so negatives
+## are legal and mean the same thing they always did.
+@export var town_npcs: Array = []
+
+## The town watch: one Dictionary per posted guard.
+##   {"guard_id": String, "bearing_deg": float, "reach_rad": float}
+## `guard_id` is a GuardData id from `data/guards/`.
+@export var guards: Array = []
+
+## The structural rows: one Dictionary per placed structure (a transit gate, a
+## portal, a housing plot).
+##   {"node": String, "label": String, "target_world": String,
+##    "bearing_deg": float, "reach_rad": float, "kind": String,
+##    "ref_id": String, "radius_m": float}
+## `node` is the node name the scene gives the built structure, and it is the
+## row's identity (two rows may not claim it). `label` is what the player reads;
+## `target_world` is the world a gate leads to (`moon`, `underworld`) and empty
+## on a row that leads nowhere. `kind` is one of `STRUCTURE_KINDS`. `ref_id` is
+## the authored record a row places -- the gateway `.tres` id for a portal, the
+## plot id for a plot -- and empty on a gate, whose identity is its own node and
+## target world. `radius_m` is a plot's yard radius; it is absent on the other
+## kinds (a gate with a yard is a row that cannot be honoured).
+@export var structures: Array = []
+
+## The frames a town row may ride. A typo here used to mean a whole roster
+## stood on the wrong plaza with no error; it is a named refusal now.
+const NPC_FRAMES := ["spawn", "capitol"]
+
+## The structure kinds this record can place. A typo here would mean a row that
+## no builder ever asks for -- a gate that silently does not stand -- so it is a
+## named refusal.
+const STRUCTURE_KINDS := ["gate", "portal", "plot"]
+
+## The categories this record can place, in the order the scene places them.
+const CATEGORIES := ["enemy_batches", "town_npcs", "guards", "structures"]
+
+## The one readable form of the roster: normalized copies, never the stored
+## Dictionaries (a caller that mutates what it gets must not edit the record).
+func batch_plan() -> Array:
+	var out: Array = []
+	for entry in enemy_batches:
+		if entry is not Dictionary:
+			continue
+		var row: Dictionary = entry
+		out.append({
+			"template_id": str(row.get("template_id", "")),
+			"bearing_deg": float(row.get("bearing_deg", 0.0)),
+			"reach_rad": float(row.get("reach_rad", 0.0)),
+		})
+	return out
+
+
+func batch_count() -> int:
+	return enemy_batches.size()
+
+
+## The town roster as normalized copies, in authored order. Never the stored
+## Dictionaries: a caller that mutates what it gets must not edit the record.
+func town_npc_plan() -> Array:
+	var out: Array = []
+	for entry in town_npcs:
+		if entry is not Dictionary:
+			continue
+		var row: Dictionary = entry
+		out.append({
+			"npc_id": str(row.get("npc_id", "")),
+			"bearing_deg": float(row.get("bearing_deg", 0.0)),
+			"reach_rad": float(row.get("reach_rad", 0.0)),
+			"frame": str(row.get("frame", "")),
+		})
+	return out
+
+
+## The town watch as normalized copies, in authored order.
+func guard_plan() -> Array:
+	var out: Array = []
+	for entry in guards:
+		if entry is not Dictionary:
+			continue
+		var row: Dictionary = entry
+		out.append({
+			"guard_id": str(row.get("guard_id", "")),
+			"bearing_deg": float(row.get("bearing_deg", 0.0)),
+			"reach_rad": float(row.get("reach_rad", 0.0)),
+		})
+	return out
+
+
+## The structural plan as normalized copies, in authored order. Never the
+## stored Dictionaries: a caller that mutates what it gets must not edit the
+## record.
+func structure_plan() -> Array:
+	var out: Array = []
+	for entry in structures:
+		if entry is not Dictionary:
+			continue
+		var row: Dictionary = entry
+		out.append({
+			"node": str(row.get("node", "")),
+			"label": str(row.get("label", "")),
+			"target_world": str(row.get("target_world", "")),
+			"bearing_deg": float(row.get("bearing_deg", 0.0)),
+			"reach_rad": float(row.get("reach_rad", 0.0)),
+			"kind": str(row.get("kind", "")),
+			"ref_id": str(row.get("ref_id", "")),
+			"radius_m": float(row.get("radius_m", 0.0)),
+		})
+	return out
+
+
+## The rows of ONE kind, for the builder that places that kind. An unknown kind
+## is no rows, and `kind_refusal` says so by name.
+func structures_for(kind: String) -> Array:
+	var out: Array = []
+	for row in structure_plan():
+		if str(row["kind"]) == kind:
+			out.append(row)
+	return out
+
+
+func structure_count() -> int:
+	return structures.size()
+
+
+## The reason a structure KIND places nothing, or "" when it has rows. A world
+## may honestly place no portal; what it may not do is place none silently.
+func kind_refusal(kind: String) -> String:
+	if not STRUCTURE_KINDS.has(kind):
+		return "world_content '%s': unknown structure kind '%s' (known: %s)" % [id, kind, ", ".join(STRUCTURE_KINDS)]
+	if structures_for(kind).is_empty():
+		return "world_content '%s': no structures of kind '%s'" % [id, kind]
+	return ""
+
+
+func town_npc_count() -> int:
+	return town_npcs.size()
+
+
+func guard_count() -> int:
+	return guards.size()
+
+
+## How many rows one category places. An unknown category is 0 and
+## `category_refusal` says so by name.
+func category_count(category: String) -> int:
+	match category:
+		"enemy_batches":
+			return enemy_batches.size()
+		"town_npcs":
+			return town_npcs.size()
+		"guards":
+			return guards.size()
+		"structures":
+			return structures.size()
+	return 0
+
+
+## The reason a category places nothing, or "" when it has rows. This is a
+## NAMED refusal for the scene to log, not an invalid record: a world may
+## honestly place no guards. What it may not do is place none silently.
+func category_refusal(category: String) -> String:
+	if not CATEGORIES.has(category):
+		return "world_content '%s': unknown category '%s' (known: %s)" % [id, category, ", ".join(CATEGORIES)]
+	if category_count(category) == 0:
+		return "world_content '%s': no %s rows (this record places none of that content)" % [id, category]
+	return ""
+
+
+## The template ids in roster order, for a consumer that wants to resolve
+## templates before placing anything.
+func template_ids() -> Array:
+	var out: Array = []
+	for row in batch_plan():
+		out.append(str(row["template_id"]))
+	return out
+
+
+func is_valid() -> bool:
+	return refusal() == ""
+
+
+## Named refusals. Every one of these is a value a designer can author and that
+## CANNOT be honoured as written: an empty id places content for no world, an
+## empty roster is the "empty world, no error" this record exists to prevent, a
+## batch naming no template places nothing, and a bearing outside one turn or a
+## reach of zero is not a place on a sphere.
+func refusal() -> String:
+	if id.strip_edges() == "":
+		return "world_content: no id (it must be the world's own WorldData.id)"
+	if enemy_batches.is_empty():
+		return "world_content '%s': no enemy batches (an empty roster is not a world)" % id
+	var seen: Dictionary = {}
+	for i in enemy_batches.size():
+		var entry = enemy_batches[i]
+		if entry is not Dictionary:
+			return "world_content '%s': batch %d is not a dictionary" % [id, i]
+		var row: Dictionary = entry
+		var template_id := str(row.get("template_id", "")).strip_edges()
+		if template_id == "":
+			return "world_content '%s': batch %d names no template_id" % [id, i]
+		var placed := _batch_placement_refusal("batch", i, template_id, row)
+		if placed != "":
+			return placed
+		var bearing := float(row.get("bearing_deg", 0.0))
+		var reach := float(row.get("reach_rad", 0.0))
+		var key := "%s@%.1f/%.4f" % [template_id, bearing, reach]
+		if seen.has(key):
+			return "world_content '%s': batch %d ('%s') duplicates batch %d (same template, bearing and reach)" % [id, i, template_id, int(seen[key])]
+		seen[key] = i
+	var npc_refusal := _roster_refusal("town_npcs", town_npcs, "npc_id", true)
+	if npc_refusal != "":
+		return npc_refusal
+	var guard_refusal := _roster_refusal("guards", guards, "guard_id", false)
+	if guard_refusal != "":
+		return guard_refusal
+	return _structures_refusal()
+
+
+## Shared placement check for one row: the bearing and reach legs every
+## category needs. `label` names the row kind in the message.
+func _batch_placement_refusal(label: String, i: int, name: String, row: Dictionary) -> String:
+	if not row.has("bearing_deg") or not row.has("reach_rad"):
+		return "world_content '%s': %s %d ('%s') needs bearing_deg and reach_rad" % [id, label, i, name]
+	var bearing := float(row.get("bearing_deg", 0.0))
+	if absf(bearing) >= 360.0:
+		return "world_content '%s': %s %d ('%s') bearing %.1f is outside one turn (-360, 360)" % [id, label, i, name, bearing]
+	var reach := float(row.get("reach_rad", 0.0))
+	if reach <= 0.0 or reach >= PI:
+		return "world_content '%s': %s %d ('%s') reach %.4f rad is outside (0, PI)" % [id, label, i, name, reach]
+	return ""
+
+
+## The legs a whole roster shares (town NPCs, the town watch): an optional
+## category (empty is legal -- the scene logs `category_refusal`), but every
+## ROW it does carry must be placeable, and `with_frame` adds the frame leg a
+## town roster needs. Duplicate keys are the same body twice on one spot.
+func _roster_refusal(category: String, rows: Array, id_key: String, with_frame: bool) -> String:
+	var seen: Dictionary = {}
+	for i in rows.size():
+		var entry = rows[i]
+		if entry is not Dictionary:
+			return "world_content '%s': %s %d is not a dictionary" % [id, category, i]
+		var row: Dictionary = entry
+		var row_id := str(row.get(id_key, "")).strip_edges()
+		if row_id == "":
+			return "world_content '%s': %s %d names no %s" % [id, category, i, id_key]
+		var placed := _batch_placement_refusal(category.trim_suffix("s"), i, row_id, row)
+		if placed != "":
+			return placed
+		var key := "%s@%.1f" % [row_id, float(row.get("bearing_deg", 0.0))]
+		if with_frame:
+			var frame := str(row.get("frame", "")).strip_edges()
+			if not NPC_FRAMES.has(frame):
+				return "world_content '%s': %s %d ('%s') frame '%s' is not one of %s" % [id, category, i, row_id, frame, ", ".join(NPC_FRAMES)]
+			key = "%s@%s@%.1f" % [row_id, frame, float(row.get("bearing_deg", 0.0))]
+		if seen.has(key):
+			return "world_content '%s': %s %d ('%s') duplicates row %d (same id and bearing)" % [id, category, i, row_id, int(seen[key])]
+		seen[key] = i
+	return ""
+
+
+## The structural rows. A row that names no node, an unknown kind, a gate with
+## no target world, a portal or a plot with no `ref_id`, a plot with no yard
+## radius, a yard authored on a kind that has none, a bearing outside one turn
+## or a reach outside (0, PI) is refused; and one node claimed twice is one
+## structure standing in two places, which is never what a designer meant.
+func _structures_refusal() -> String:
+	var seen: Dictionary = {}
+	for i in structures.size():
+		var entry = structures[i]
+		if entry is not Dictionary:
+			return "world_content '%s': structures %d is not a dictionary" % [id, i]
+		var row: Dictionary = entry
+		var node := str(row.get("node", "")).strip_edges()
+		if node == "":
+			return "world_content '%s': structures %d names no node" % [id, i]
+		var kind := str(row.get("kind", "")).strip_edges()
+		if not STRUCTURE_KINDS.has(kind):
+			return "world_content '%s': structures %d ('%s') kind '%s' is not one of %s" % [id, i, node, kind, ", ".join(STRUCTURE_KINDS)]
+		var placed := _batch_placement_refusal("structure", i, node, row)
+		if placed != "":
+			return placed
+		if kind == "plot":
+			if float(row.get("radius_m", 0.0)) <= 0.0:
+				return "world_content '%s': structure %d ('%s') is a plot with no radius_m" % [id, i, node]
+		elif row.has("radius_m") and float(row.get("radius_m", 0.0)) != 0.0:
+			return "world_content '%s': structure %d ('%s') authors radius_m but is a %s (only a plot has a yard)" % [id, i, node, kind]
+		if kind == "gate" and str(row.get("target_world", "")).strip_edges() == "":
+			return "world_content '%s': structure %d ('%s') is a gate and names no target_world" % [id, i, node]
+		# ref_id is the record a PORTAL leads to. A gate carries target_world and a
+		# plot carries its own node name plus a yard, so neither has an id to
+		# point at: requiring one on a plot made it echo `node` and turned a node
+		# name into a dangling record reference.
+		if kind == "portal" and str(row.get("ref_id", "")).strip_edges() == "":
+			return "world_content '%s': structure %d ('%s') is a portal and names no gateway ref_id" % [id, i, node]
+		if seen.has(node):
+			return "world_content '%s': structure %d ('%s') duplicates structure %d (same node)" % [id, i, node, int(seen[node])]
+		seen[node] = i
+	return ""
