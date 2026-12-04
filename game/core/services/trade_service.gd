@@ -115,6 +115,46 @@ func _check_trade_ranges() -> void:
 			force_cancel_trade(player1, "Out of range")
 			# Note: force_cancel_trade cleans up, so we can continue
 
+## --- Recipient privacy (Settings > Social) ---
+##
+## `block_trade_requests` is the recipient's switch, so the refusal belongs at
+## the request entry point and is named to the requester. Before this the
+## Social tab wrote a value no one read.
+##
+## WHICH PLAYER'S PREFERENCE: this host holds one account's settings
+## (PlayerConfig), so the value is authoritative exactly for the player
+## `PlayerManager.get_local_player_id()` names; any other recipient is not
+## knowable here and the gate is skipped rather than refused on a guess.
+func _player_manager() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("PlayerManager")) if tree and tree.root else null
+
+func _player_config() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("PlayerConfig")) if tree and tree.root else null
+
+func _owns_settings_for(player_id: String) -> bool:
+	var pm := _player_manager()
+	if pm == null or not pm.has_method("get_local_player_id"):
+		return false
+	return str(pm.call("get_local_player_id")) == player_id
+
+func _recipient_preference(player_id: String, key: String, default: Variant) -> Variant:
+	if not _owns_settings_for(player_id):
+		return default
+	var pc := _player_config()
+	if pc == null or not pc.has_method("get_account_setting"):
+		return default
+	var value = pc.get_account_setting(key, default)
+	return default if value == null else value
+
+## The named refusal a requester sees when the recipient blocks trades.
+## Empty string means allowed.
+func trade_refusal(recipient_id: String) -> String:
+	if bool(_recipient_preference(recipient_id, "block_trade_requests", false)):
+		return "%s is not accepting trade requests" % recipient_id
+	return ""
+
 ## Request a trade
 func request_trade(from_id: String, to_id: String) -> bool:
 	# Use CooldownService for unified cooldown management
@@ -140,6 +180,12 @@ func request_trade(from_id: String, to_id: String) -> bool:
 
 	# Check for duplicate requests
 	if _pending_requests.has(to_id):
+		return false
+
+	# The recipient's own Social tab decides, by name.
+	var refusal := trade_refusal(to_id)
+	if refusal != "":
+		_notify_player(from_id, refusal + ".")
 		return false
 
 	# SECURITY: Range check - must be in range to request trade

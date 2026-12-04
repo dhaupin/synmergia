@@ -21,6 +21,15 @@ var _show_damage: bool = true
 var _show_healing: bool = true
 var _show_miss: bool = true
 var _show_crit: bool = true
+## The Accessibility tab's two combat-feedback switches. They live HERE because
+## this layer owns the widgets they gate -- the same split HudLayer has for
+## `show_fps_counter` -- so there is one owner per switch and no service that
+## would have to reach into another node's labels.
+var _scale_numbers: bool = true
+var _flash_effects: bool = true
+## The one crit flash pass, built lazily (a player who never crits never pays
+## for a full-screen Control).
+var _flash_rect: ColorRect = null
 ## Base glyph size. The record is resolved in `_ready` because a script-load
 ## initializer runs before DataService has read `data/balance/`.
 var _font_size: int = 0
@@ -52,10 +61,16 @@ func _apply_account_settings() -> void:
 	_show_damage = show_numbers
 	_show_healing = show_numbers
 	_show_miss = show_numbers
+	# "Scale Damage Numbers" and "Flash Effects" were authored switches with no
+	# reader at all: a crit grew and shrank whatever the player chose, and the
+	# promised crit flash did not exist. Both now read the account row, at boot
+	# and live (see the handler below).
+	_scale_numbers = bool(pc.get_account_setting("damage_number_scale", true))
+	_flash_effects = bool(pc.get_account_setting("flash_effects", true))
 
 
 func _on_account_setting_changed(_category: int, key: String, _value: Variant) -> void:
-	if key == "show_damage_numbers":
+	if key == "show_damage_numbers" or key == "damage_number_scale" or key == "flash_effects":
 		_apply_account_settings()
 
 func _init_pool() -> void:
@@ -197,24 +212,28 @@ func _spawn_number(target: Node3D, text: String, color: Color, is_crit: bool, nu
 		"duration": _float_duration,
 		"color": color,
 		"is_crit": is_crit,
-		"scale": 1.5 if is_crit else 1.0,
+		"scale": 1.5 if (is_crit and _scale_numbers) else 1.0,
 		"type": num_type
 	}
 
 	_active_numbers.append(anim_data)
 
-	# Crit effects
+	# Crit effects. The growth is gated by "Scale Damage Numbers": off means the
+	# crit still reads as a crit (colour + outline + prefix) at the authored rung,
+	# which is exactly what a player who turned scaling off asked for.
 	if is_crit:
-		label.add_theme_font_size_override("font_size", int(_font_size * 1.5))
+		var crit_size: int = int(_font_size * 1.5) if _scale_numbers else _font_size
+		label.add_theme_font_size_override("font_size", crit_size)
 		# Add outline effect
 		var outline := Label.new()
 		outline.text = text
-		outline.add_theme_font_size_override("font_size", int(_font_size * 1.5))
+		outline.add_theme_font_size_override("font_size", crit_size)
 		outline.add_theme_color_override("font_color", Color(0, 0, 0, 0.8))
 		outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		outline.global_position = label.global_position + Vector2(2, 2)
 		add_child(outline)
 		anim_data["outline"] = outline
+		_flash_screen()
 
 func _process(delta: float) -> void:
 	if _active_numbers.is_empty():
@@ -254,7 +273,7 @@ func _process(delta: float) -> void:
 
 		# Scale for crit. The size is an int, so it only changes a few times
 		# per animation -- cache it and skip the redundant overrides.
-		if anim.is_crit:
+		if anim.is_crit and _scale_numbers:
 			var scale: float = anim.scale * (1.0 - progress * 0.3)
 			var size := int(_font_size * scale)
 			if size != int(anim.get("size", 0)):
@@ -271,6 +290,80 @@ func _process(delta: float) -> void:
 		if anim.has("outline") and is_instance_valid(anim.outline):
 			anim.outline.queue_free()
 		_active_numbers.remove_at(i)
+
+## --- the crit screen flash (the Accessibility tab's "Flash Effects") ------
+##
+## "Enable screen flash on crit/damage" was authored in the Accessibility tab
+## with NOTHING to gate: the effect it names did not exist, so the switch was a
+## dead write and the promise was never delivered. This is that effect, owned by
+## the layer that already draws the crit (so the number and its flash can never
+## land apart).
+##
+## It is a tint, never a strobe: 0.12 alpha at the peak, a 0.24 s round trip.
+## Reduce motion skips it entirely -- a flash cannot be "sped up out of the way",
+## the same reason the loading spinner never starts under that setting.
+const FLASH_PEAK_ALPHA := 0.12
+const FLASH_RISE_SEC := 0.06
+const FLASH_FALL_SEC := 0.18
+
+
+func _flash_screen() -> void:
+	if not _should_flash():
+		return
+	var rect := _get_flash_rect()
+	if rect == null:
+		return
+	_apply_flash_alpha(0.0)
+	rect.visible = true
+	# The accessible helper, not a raw tween: reduce motion already skips this
+	# effect entirely (see _should_flash), and the helper keeps the one door every
+	# other UI animation goes through.
+	var tween := UIStyles.create_accessible_tween(self, FLASH_RISE_SEC + FLASH_FALL_SEC)
+	tween.tween_method(_apply_flash_alpha, 0.0, FLASH_PEAK_ALPHA, FLASH_RISE_SEC)
+	tween.tween_method(_apply_flash_alpha, FLASH_PEAK_ALPHA, 0.0, FLASH_FALL_SEC)
+	tween.tween_callback(func() -> void:
+		if is_instance_valid(_flash_rect):
+			_flash_rect.visible = false)
+
+
+func _should_flash() -> bool:
+	if not _flash_effects:
+		return false
+	if UIStyles.is_reduce_motion_enabled():
+		return false
+	return is_inside_tree()
+
+
+## A plain colour write, never a theme override: an override on a per-frame fade
+## re-resolves the node's whole theme (the lesson `test_damage_numbers_fade`
+## pins for the numbers themselves).
+func _apply_flash_alpha(alpha: float) -> void:
+	if _flash_rect == null or not is_instance_valid(_flash_rect):
+		return
+	_flash_rect.color = Color(CRIT_COLOR.r, CRIT_COLOR.g, CRIT_COLOR.b, clampf(alpha, 0.0, 1.0))
+
+
+## The flash pass, or null when it has never been built (flash effects off).
+func flash_rect() -> ColorRect:
+	if _flash_rect != null and is_instance_valid(_flash_rect):
+		return _flash_rect
+	return null
+
+
+func _get_flash_rect() -> ColorRect:
+	if _flash_rect != null and is_instance_valid(_flash_rect):
+		return _flash_rect
+	_flash_rect = ColorRect.new()
+	_flash_rect.name = "CritFlash"
+	# A screen tint is never a surface: a full-screen Control that swallowed
+	# clicks would break the HUD under it.
+	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash_rect.color = Color(CRIT_COLOR.r, CRIT_COLOR.g, CRIT_COLOR.b, 0.0)
+	_flash_rect.visible = false
+	add_child(_flash_rect)
+	return _flash_rect
+
 
 func clear_all() -> void:
 	for anim in _active_numbers:

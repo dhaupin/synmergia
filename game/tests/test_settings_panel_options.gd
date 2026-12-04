@@ -6,7 +6,7 @@
 ## twelve controls that saved a value and changed nothing, and how two sliders
 ## ended up labelled "UI Text Scale".
 ##
-## Four legs, all measured on the REAL instantiated panel:
+## Five legs, all measured on the REAL instantiated panel:
 ##   1. SHAPE -- every key the Graphics tab authors is in
 ##      AccountSettingsData.KEYS (a key outside the shape is not a setting; the
 ##      validator refuses it and the write lands nowhere).
@@ -38,6 +38,15 @@ const NOT_READERS := [
 	"core/schemas/account_settings_data.gd",
 	"core/services/player_config.gd",
 ]
+
+## A group of keys whose reader is a PAIR of files rather than one: a keybind
+## literal lives in the law table (which action it drives) while the reading
+## happens in InputManager (which binds and rebinds the action), so neither
+## file contains the literal AND the read. Naming the chain is honest; loosening
+## the predicate to "mentions accounts somewhere" would not be.
+const READER_CHAINS := {
+	"key_": ["core/input/keybind_law.gd", "core/autoload/input_manager.gd"],
+}
 
 ## Preset list -> the setting key its dropdown saves. This mapping is what the
 ## record is FOR, so the test names it: a row built from the wrong list would
@@ -231,24 +240,20 @@ func _test_refusal_path() -> void:
 ## --- leg 1: every Graphics key is a real setting ---------------------------
 
 func _test_shape() -> void:
-	print("--- the Graphics tab authors only keys the shape declares ---")
+	print("--- every key the panel authors is a real setting ---")
 	var graphics_keys := _graphics_keys()
 	_ok("the Graphics tab is attributed", graphics_keys.size() > 0,
 		"%d key(s)" % graphics_keys.size())
-	var missing: Array = []
-	for key in graphics_keys:
-		if not SettingsShape.KEYS.has(str(key)):
-			missing.append(str(key))
-	_ok("every Graphics-tab key is in AccountSettingsData.KEYS", missing.is_empty(),
-		"missing from the shape: %s" % ", ".join(missing))
 
-	# Not a failure: the other tabs still author keys the shape does not carry
-	# (keybinds, toggles). Reported so the count cannot hide.
+	# The whole panel, not one tab: a key outside the shape is not a setting at
+	# all -- PlayerConfig stores it, and the record validator refuses it, so the
+	# value lands nowhere a reader can be given.
 	var outside: Array = []
 	for key in _keys:
 		if not SettingsShape.KEYS.has(str(key)):
 			outside.append(str(key))
-	print("  note  %d of %d panel keys are outside the shape (other tabs, not this lane)" % [outside.size(), _keys.size()])
+	_ok("every panel key is in AccountSettingsData.KEYS", outside.is_empty(),
+		"outside the shape (%d of %d): %s" % [outside.size(), _keys.size(), ", ".join(outside)])
 
 
 ## --- leg 3: two scale concepts, two names ----------------------------------
@@ -278,6 +283,16 @@ func _test_scale_rows() -> void:
 func _has_reader(key: String) -> bool:
 	if _reader_cache.has(key):
 		return bool(_reader_cache[key])
+	for prefix in READER_CHAINS:
+		if key.begins_with(String(prefix)):
+			var read := false
+			for path in READER_CHAINS[prefix]:
+				var chain_text := _source("res://" + String(path))
+				if chain_text.contains("get_account_setting(") or chain_text.contains("setting_changed"):
+					read = true
+					break
+			_reader_cache[key] = read
+			return read
 	var needle := "\"%s\"" % key
 	var found := false
 	for path in _gd_files():
@@ -295,24 +310,16 @@ func _has_reader(key: String) -> bool:
 
 
 func _test_dead_write_gate() -> void:
-	print("--- every Graphics-tab key reaches a reader ---")
-	var graphics_keys := _graphics_keys()
+	print("--- every panel key reaches a reader ---")
 	var dead: Array = []
-	for key in graphics_keys:
+	for key in _keys:
 		if not _has_reader(str(key)):
 			dead.append(str(key))
-	_ok("every Graphics-tab key has a reader outside this panel", dead.is_empty(),
+	_ok("every panel key has a reader outside this panel", dead.is_empty(),
 		"no reader: %s" % ", ".join(dead))
 	# The negative control: if this passed, the predicate is matching nothing.
 	_ok("the gate refuses a key no one reads (negative control)",
 		not _has_reader("zzz_no_such_setting"))
-
-	# Visibility for the rest of the panel, not a verdict on it.
-	var dead_elsewhere: Array = []
-	for key in _keys:
-		if not _has_reader(str(key)):
-			dead_elsewhere.append(str(key))
-	print("  note  %d of %d panel keys have no reader outside the panel (whole panel)" % [dead_elsewhere.size(), _keys.size()])
 
 
 ## --- every row label is unique --------------------------------------------

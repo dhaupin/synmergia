@@ -18,6 +18,38 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-04o -- the other seventy-nine: every panel key gets a reader or a named refusal
+
+Six parallel subagent lanes with disjoint file ownership, then one parent integration pass over the shared files (`settings_panel.gd`, `account_settings_data.gd`, the defaults `.tres`, `player_config.gd`, the gate). Branch off `staging` after #277 merged; PR against `staging`. No engine window was opened: every claim below is a headless test.
+
+### The count, before and after
+
+The Settings panel authored **98** keys. **49** were outside `AccountSettingsData.KEYS` (so `set_account_setting` stored rows no validator could carry -- `key_up`... the 22 keybinds, the six `notify_*`, `colorblind_*`, `screen_shake`, `flash_effects`, `screen_reader`, `damage_number_scale`, `mouse_sensitivity`, `mute_on_focus_loss`, `touch_controls`, `reduce_motion`, `high_contrast`, `ui_text_scale`), and **65** had no reader outside the panel. After this round the shape declares **97** keys, the record authors 97 rows, and the gate (`test_settings_panel_options`) now checks the WHOLE panel, not just the Graphics tab: every authored key must be in the shape AND reach a reader, with a synthetic key as the negative control.
+
+### What landed, by owner
+
+- KEYBINDS (22 rows). `core/input/keybind_law.gd` is the one table: setting key -> InputMap action -> authored default. `InputManager.apply_keybinds()` binds them at boot, on `setting_changed`, and on `settings_loaded` (PlayerConfig swaps rows in at login without per-key events), erasing only `InputEventKey` events so the joypad axis survives. The panel's action names never existed (`inventory`, `quest_log`, `social`); `move_backward` was a phantom while the body polls `move_back`. `key_ultimate` is bound but names itself in `NO_CONSUMER_ACTIONS`.
+- CHAT (12). ChatUI reads six settings at boot and live: transcript font size (multiplied once by `UIStyles.get_text_scale()`), backdrop alpha (the text stays opaque), the timestamp prefix (0/12h/24h), the notify sound, profanity masking at DISPLAY only, and the seven channel filters. The channel rows now write the authored `channel_toggles` dictionary instead of seven flat `chat_channel_*` keys that duplicated a concept the record already validates.
+- NOTIFICATIONS (6). `NotificationService.send_event` resolves an alert CLASS and asks `notification_class_enabled()` at delivery time; the queue, the per-entity book and the persisted history are written exactly as before and only the toast emit is skipped. An allowlist, so an unlisted kind (items) can never be muted by accident.
+- SOCIAL / PRIVACY (10). `allow_friend_requests`, `allow_guild_invites`, `receive_party_invites` refuse by name at the invitation entry point; `auto_accept_*` accepts through the SAME manual accept path (and `accept_invite` now names the invite it joins -- it used to take the oldest pending one); `block_trade_requests` refuses before the range check; `show_online_status` / `show_location_to_friends` filter what ANOTHER player is told, never the player's own read. `receive_whispers` is read at delivery in `ChatService.send_message`.
+- CAMERA / COMBAT (4). `mouse_sensitivity` composes into one `look_scale()`; `camera_mode` is three real frames with a named refusal for an unknown index; `screen_shake` gates `add_shake()` and drops a shake in flight; `auto_attack` acquires through the existing nearest-hostile resolver and returns null when off.
+- ACCESSIBILITY (6). The colour-blind stub is GONE: `core/ui/colorblind_filter.gd` mounts one `CanvasLayer` over a `data/shaders/colorblind.gdshader` carrying the three matrices, off REMOVES the layer, a missing shader refuses by name. `flash_effects` gates a new crit flash, `damage_number_scale` keeps a crit at the authored rung, `screen_reader` gates `A11yService.announce()`.
+
+### Named refusals, and what is still a gap
+
+Six panel rows are now `unavailable: <reason>` instead of controls that wrote a value nothing read: auto-loot (needs the need/greed roll path), voice volume and voice chat (no voice path in the tree), subtitles (no subtitle track), language (one language shipped), profile visibility (no profile read path), add-friend-on-whisper (no friendship path from a whisper). That is the round's honest remainder, not a silent shrink.
+
+Known gaps, named: the seven `open_*` keybind rows bind real InputMap actions, but `ui/hud/hud_hotkeys.gd` still matches raw keycodes (I/C/K/Q/M/F/O), so those seven rebinds are bound-but-shadowed; `ui/hud/hud_hotkeys.gd` also collides with gameplay keys (Q is dodge AND quests). Unifying the HUD hotkey table with `KeybindLaw` is the next round's headline, not a last-minute edit. `key_ultimate` binds an action no gameplay path polls (`ability_1..8` is the bar). `GuildService` has no member-online signal, so `notify_guild_online` has a tested helper but no emitter yet.
+
+### Receipts (parent re-ran every one)
+
+- `test_keybinds` (26 legs), `test_account_settings_record`, `test_settings_panel_options` -- batches green after the shape landed.
+- `test_chat_settings`, `test_notification_settings`, `test_social_settings`, `test_camera_settings`, `test_a11y_visuals`, `test_settings_panel_options` -- `6 passed, 0 failed`, exit 0.
+- `test_ui_theme`, `test_ui_buttons`, `test_ui_type_scale`, `test_autoload_audit`, `test_data_naming_lint`, `test_display_setting_readers`, `test_chat_dock`, `test_a11y_service` -- `8 passed, 0 failed`, exit 0.
+- `test_audio_service` green; `--lint-sets` OK (493 declared / 512 runnable / 19 pinned); `npm run check:data` current (58 categories).
+
+The gate found one my own audit had missed: `auto_loot` in `loot_service.gd` is a LOOT-TABLE field, not the account setting, so that row was a dead write no reader could satisfy -- hence its refusal above. A key-name match is not a reader.
+
 ## 2026-12-04n -- the Graphics tab's twelve dead writes, and one name for text size
 
 Four parallel subagent lanes with disjoint file ownership, every lane re-run by the parent before commit. Branch off `staging`, PR against `staging`. No engine window was opened: every claim below is a headless test, so nothing here says a frame looked right.

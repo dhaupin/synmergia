@@ -237,6 +237,11 @@ func send_message(sender_id: String, channel: Channel, message: String, target_i
 	if channel == Channel.WHISPER and target_id != "":
 		if _is_ignored(target_id, sender_id):
 			return false
+		# A recipient who switched whispers off is refused BY NAME to the
+		# sender, at delivery, not silently dropped.
+		if not _recipient_accepts_whispers(target_id):
+			_notify_player(sender_id, "%s is not receiving whispers" % target_id)
+			return false
 
 		# Filter profanity
 	message = _filter_profanity(message)
@@ -270,6 +275,32 @@ func send_message(sender_id: String, channel: Channel, message: String, target_i
 	_route_message(sender_id, channel, message, targets, target_id)
 
 	return true
+
+## The recipient's `receive_whispers`, read at delivery time. Only THIS host's
+## local account is authoritative about its own preference: for any other id
+## the gate is skipped rather than refused on a guess, because the tree has no
+## player -> account map (the same boundary the social services declare).
+func _recipient_accepts_whispers(target_id: String) -> bool:
+	var local := ""
+	if _player_m() and _player_m().has_method("get_local_player_id"):
+		local = str(_player_m().get_local_player_id())
+	if local == "" or target_id != local:
+		return true
+	return bool(_account_setting("receive_whispers", true))
+
+
+## Tree-safe PlayerConfig read: a script-mode probe has no autoloads, and this
+## service is preloaded by tests.
+func _account_setting(key: String, fallback: Variant) -> Variant:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return fallback
+	var pc := tree.root.get_node_or_null(NodePath("PlayerConfig"))
+	if pc == null or not pc.has_method("get_account_setting"):
+		return fallback
+	var value = pc.get_account_setting(key, fallback)
+	return value if value != null else fallback
+
 
 ## Check for spam
 func _check_spam(entity_id: String) -> bool:
@@ -325,6 +356,32 @@ func _filter_profanity(message: String) -> String:
 		var replacement: String = _gconfig().Chat.PROFANITY_REPLACEMENT_CHAR.repeat(word.length())
 		message = regex.sub(message, replacement, true)
 	return message
+
+## Display-side mask for the transcript. This is the SAME word list the send
+## filter loads (one list, one replacement character) but gated by the PLAYER's
+## account setting instead of the shard config, and applied only where text is
+## rendered -- the stored and transmitted message is never rewritten. A caller
+## that forgets to pass the setting gets the text back untouched: the default
+## is "off", never a silent mask.
+func filter_for_display(message: String, enabled: bool) -> String:
+	if not enabled or _profanity_list.is_empty():
+		return message
+	var replacement: String = "*"
+	var cfg := _gconfig()
+	if cfg != null:
+		replacement = str(cfg.Chat.PROFANITY_REPLACEMENT_CHAR)
+	if replacement.is_empty():
+		replacement = "*"
+	var out: String = message
+	for word in _profanity_list:
+		var pattern: String = str(word)
+		if pattern.is_empty():
+			continue
+		var regex := RegEx.new()
+		if regex.compile(pattern) != OK:
+			continue
+		out = regex.sub(out, replacement.repeat(pattern.length()), true)
+	return out
 
 ## Get targets for channel
 func _get_channel_targets(sender_id: String, channel: Channel, target_id: String) -> Array:
