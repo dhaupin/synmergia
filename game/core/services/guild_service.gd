@@ -113,6 +113,10 @@ signal alliance_invite_expired(alliance_id: String, to_guild_id: String)
 func _ready() -> void:
 	GameLog.info("GuildService: Ready")
 	_load_guilds()
+	# DEFERRED on purpose: project.godot autoloads GuildService (line 47)
+	# BEFORE FriendsService (line 59), so a direct lookup here finds nothing
+	# and the bridge would silently never connect.
+	call_deferred("_connect_presence_bridge")
 
 ## Create a new guild
 func create_guild(name: String, tag: String, leader_id: String) -> String:
@@ -259,6 +263,97 @@ func _recipient_preference(player_id: String, key: String, default: Variant) -> 
 		return default
 	var value = pc.get_account_setting(key, default)
 	return default if value == null else value
+
+## == Guild presence alerts ==================================================
+##
+## Settings > Social > "Guild Member Online Alerts" had a tested helper
+## (NotificationService.notify_guild_member_online) and NO emitter, so the
+## switch saved a bool and changed nothing. Presence itself is FriendsService's
+## book (`_online_players` + `player_status_changed`); this service is a second
+## READING of that one flip, never a second presence book. Which flips speak:
+## a genuine offline -> online transition for a member of the LOCAL player's
+## guild, announced once per arrival.
+
+## The arrivals already spoken. Presence is not tracked here -- only whether
+## THIS service has used its one line about that member, so a reconnect or a
+## repeated set_player_online cannot repeat the toast.
+var _announced_online: Dictionary = {}
+
+
+func _connect_presence_bridge() -> void:
+	var friends := _friends_service()
+	if friends == null or not friends.has_signal("player_status_changed"):
+		return
+	var handler := Callable(self, "_on_member_presence_changed")
+	if friends.player_status_changed.is_connected(handler):
+		return
+	friends.player_status_changed.connect(handler)
+	GameLog.info("GuildService: guild-online alerts bridged to FriendsService presence")
+
+
+func _friends_service() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("FriendsService")) if tree and tree.root else null
+
+
+func _notification_service() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("NotificationService")) if tree and tree.root else null
+
+
+func _local_player_id() -> String:
+	var pm := _player_manager()
+	if pm == null or not pm.has_method("get_local_player_id"):
+		return ""
+	return str(pm.call("get_local_player_id"))
+
+
+## A display name for a member id, or the id itself when no body is mounted.
+## An alert must never render as an empty string.
+func _member_display_name(player_id: String) -> String:
+	var tree := Engine.get_main_loop() as SceneTree
+	var entities: Node = tree.root.get_node_or_null(NodePath("EntityService")) if tree and tree.root else null
+	if entities != null and entities.has_method("get_entity"):
+		var entity = entities.call("get_entity", player_id)
+		if entity != null and is_instance_valid(entity) and "display_name" in entity:
+			var who := str(entity.get("display_name"))
+			if who != "":
+				return who
+	return player_id
+
+
+## FriendsService.player_status_changed(player_id, online) carries the status
+## of the player WHO FLIPPED, so the alert belongs to their guild-mates -- here,
+## the one guild-mate whose settings this host holds.
+func _on_member_presence_changed(player_id: String, online: bool) -> void:
+	if player_id == "":
+		return
+	if not online:
+		# A genuine departure re-arms the next arrival for a fresh alert.
+		_announced_online.erase(player_id)
+		return
+	var local_id := _local_player_id()
+	if local_id == "" or player_id == local_id:
+		# Our own seat: a client is never handed a toast about itself.
+		return
+	var guild_id: String = str(_player_guilds.get(local_id, ""))
+	if guild_id == "":
+		# No guild, no guild-mates.
+		return
+	if str(_player_guilds.get(player_id, "")) != guild_id:
+		return
+	if _announced_online.has(player_id):
+		# A re-sync or a reconnect re-emits online while presence never
+		# changed; the ledger is what keeps that from being a second toast.
+		return
+	var ns := _notification_service()
+	if ns == null or not ns.has_method("notify_guild_member_online"):
+		return
+	_announced_online[player_id] = true
+	var delivered: bool = bool(ns.call("notify_guild_member_online", local_id, _member_display_name(player_id)))
+	if not delivered:
+		GameLog.debug("GuildService: guild-online alert for %s was muted at the door" % player_id)
+
 
 ## Invite player to guild
 func invite_player(inviter_id: String, target_id: String) -> bool:
@@ -526,6 +621,8 @@ func remove_member(remover_id: String, target_id: String) -> bool:
 		if members[i] is Dictionary and str(members[i].get("id", "")) == target_id:
 			members.remove_at(i)
 	_player_guilds.erase(target_id)
+	# A seat that left is a stranger again: the next arrival is a new one.
+	_announced_online.erase(target_id)
 	_persist_guild(guild_id)
 
 	if remover_id != target_id:

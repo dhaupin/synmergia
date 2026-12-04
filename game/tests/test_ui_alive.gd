@@ -128,7 +128,7 @@ func _build_panel_cases() -> void:
 	var cases := [
 		["inventory", KEY_I, "menu_item_inventory", "hotkey"],
 		["character", KEY_C, "menu_item_character", "hotkey"],
-		["quests", KEY_Q, "menu_item_quests", "hotkey"],
+		["quests", KEY_J, "menu_item_quests", "hotkey"],
 		["guild", KEY_G, "menu_item_guild", "hotkey"],
 		["skill_academy", KEY_K, "menu_item_skills", "hotkey"],
 		["bank", KEY_B, "menu_item_bank", "hotkey"],

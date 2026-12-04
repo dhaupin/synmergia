@@ -247,17 +247,24 @@ func _test_tie_break_and_refusals() -> void:
 	esc.physical_keycode = KEY_ESCAPE
 	esc.pressed = true
 	var resolved: String = _im.call("_get_keyboard_action", esc)
-	_ok("ESC resolves to the rebindable settings row", resolved == "open_settings", resolved)
+	# One key, one job: ESC is the back stack (`close_ui`, an internal binding)
+	# and Settings moved to O. The old table had ESC meaning both.
+	_ok("ESC resolves to the back stack", resolved == "close_ui", resolved)
+	_ok("Settings is on O, not ESC", KeybindLaw.default_for("key_settings") == KEY_O,
+		str(KeybindLaw.default_for("key_settings")))
 
 	var refused: bool = _im.apply_keybind("key_not_a_row")
 	_ok("an unknown setting key refuses", refused == false)
 	_ok("and it created no action", not InputMap.has_action("key_not_a_row"))
 	_ok("the law names no action for an unknown row", KeybindLaw.action_for("key_not_a_row") == "")
-	_ok("the no-consumer list is exactly the ultimate row",
-		KeybindLaw.NO_CONSUMER_ACTIONS == ["ultimate"],
+	# Every bound action now has a consumer: the ultimate row reaches the action
+	# bar's signature slot (test_ultimate_slot), so the refusal list is empty on
+	# purpose. A row added without a reader must fail this leg.
+	_ok("no row is bound without a consumer",
+		KeybindLaw.NO_CONSUMER_ACTIONS.is_empty(),
 		str(KeybindLaw.NO_CONSUMER_ACTIONS))
 	_ok("a consumed action reports a consumer", KeybindLaw.has_consumer("move_forward"))
-	_ok("the ultimate action reports none", not KeybindLaw.has_consumer("ultimate"))
+	_ok("the ultimate row reports a consumer", KeybindLaw.has_consumer("ultimate"))
 
 
 func _finish() -> void:
