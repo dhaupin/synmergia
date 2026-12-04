@@ -8,11 +8,11 @@ class_name CharacterStatsUI
 const CharacterData = preload("res://core/schemas/character_data.gd")
 const GameTier = preload("res://core/schemas/game_tier.gd")
 
-## Runtime autoload lookups (script-mode-safe; the bare identifiers
-## fail compile when autoloads are absent -- script mode has no autoloads).
-func _r_gamemanager() -> Node:
+## Runtime autoload lookup (script-mode-safe; the bare identifier fails to
+## compile when autoloads are absent -- script mode has no autoloads).
+func _entity_service() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
-	return tree.root.get_node_or_null(NodePath("GameManager")) if tree and tree.root else null
+	return tree.root.get_node_or_null(NodePath("EntityService")) if tree and tree.root else null
 
 
 ## The panel is a real UIPanel member. open/close/toggle/is_open and the
@@ -29,8 +29,34 @@ func _on_open() -> void:
 
 func _on_close() -> void:
 	# The next open re-reads the entity's sheet. Keeping the old one across a
-	# close is how a panel ends up showing the previous character's stats.
+	# close is how a panel ends up showing the previous character's stats -- and
+	# dropping the data without clearing the WIDGETS left the same numbers on
+	# screen, so a body with no sheet opened to the last character's values.
 	_character_data = null
+	_paint_empty()
+
+
+## Every number on the sheet belongs to ONE character. This is the state before
+## (or without) one: an em dash, no tier marks, no allocation buttons.
+func _paint_empty() -> void:
+	if _focal_label:
+		_focal_label.text = "Focal Stats: -"
+	if _stat_points_label:
+		_stat_points_label.text = "Available Points: -"
+	for stat_name in _stat_rows:
+		var row_data: Dictionary = _stat_rows[stat_name]
+		if row_data.has("value_lbl"):
+			row_data["value_lbl"].text = "-"
+		if row_data.has("alloc_lbl"):
+			row_data["alloc_lbl"].text = ""
+		if row_data.has("tier_lbl"):
+			row_data["tier_lbl"].text = ""
+		if row_data.has("focal_lbl"):
+			row_data["focal_lbl"].text = ""
+		if row_data.has("plus_btn"):
+			row_data["plus_btn"].disabled = true
+		if row_data.has("minus_btn"):
+			row_data["minus_btn"].disabled = true
 
 const HEADER_HEIGHT: int = 40
 const ROW_HEIGHT: int = 32
@@ -258,6 +284,7 @@ func _build_derived_row(stat_name: String) -> HBoxContainer:
 
 func _refresh() -> void:
 	if _character_data == null:
+		_paint_empty()
 		return
 
 	var cls := _character_data.class_data
@@ -298,11 +325,22 @@ func _refresh() -> void:
 		row_data["minus_btn"].disabled = allocated <= 0
 
 	# Update derived stats
+	# The derived rows read the LIVE body, so they must not keep their last
+	# values when the body is gone (a dead or despawned actor).
 	var entity: Node3D = _get_entity()
-	if entity:
-		_stat_rows["max_health"]["value_lbl"].text = str(entity.max_health)
-		_stat_rows["max_mana"]["value_lbl"].text = str(entity.max_mana)
-		_stat_rows["max_stamina"]["value_lbl"].text = str(int(entity.max_stamina))
+	for derived in ["max_health", "max_mana", "max_stamina"]:
+		if not _stat_rows.has(derived):
+			continue
+		var text := "-"
+		if entity:
+			match derived:
+				"max_health":
+					text = str(entity.max_health)
+				"max_mana":
+					text = str(entity.max_mana)
+				"max_stamina":
+					text = str(int(entity.max_stamina))
+		_stat_rows[derived]["value_lbl"].text = text
 
 func _on_stat_plus(stat_name: String) -> void:
 	if _character_data == null:
@@ -325,10 +363,20 @@ func _notify_change() -> void:
 	if entity and entity.has_method("on_stats_changed"):
 		entity.on_stats_changed()
 
+## The body this sheet is showing. `EntityService` is the one registry of
+## entities by id (the panel used to ask `GameManager.get_player_entity`, a
+## method no service has ever had -- so every lookup errored, returned null, and
+## the sheet could never leave its empty state).
 func _get_entity():
-	if _r_gamemanager() and _player_id != "":
-		return _r_gamemanager().get_player_entity(_player_id)
-	return null
+	if _player_id == "":
+		return null
+	var svc := _entity_service()
+	if svc == null or not svc.has_method("get_entity"):
+		return null
+	var entity = svc.get_entity(_player_id)
+	if entity == null or not is_instance_valid(entity):
+		return null
+	return entity
 
 func _open_impl(player_id: String) -> void:
 	_player_id = player_id

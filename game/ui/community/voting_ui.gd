@@ -98,6 +98,9 @@ func _setup_active_tab(tab: Control) -> void:
 
 	_vote_list = ItemList.new()
 	_vote_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# A clipped subject used to end mid-word with no sign it had been cut; the
+	# ellipsis says so, and the full text is the row's tooltip.
+	_vote_list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_vote_list.item_selected.connect(_on_vote_selected)
 	hbox.add_child(_vote_list)
 
@@ -163,11 +166,23 @@ func _refresh_vote_list() -> void:
 		_show_empty_detail()
 		return
 
-	for vote_data in _open_votes:
-		var vote: Dictionary = vote_data
-		var question: String = vote.get("question", "Unknown")
-		var total_votes: int = vote.get("total_votes", 0)
-		_vote_list.add_item("%s\n  %d votes" % [question, total_votes])
+	for i in range(_open_votes.size()):
+		var vote: Dictionary = _open_votes[i]
+		var question := str(vote.get("question", "Unknown"))
+		_vote_list.add_item(_vote_row_text(question, int(vote.get("total_votes", 0))))
+		_vote_list.set_item_tooltip(i, question)
+
+
+## One line per vote. An ItemList row is a single line, so the old
+## "question\n  N votes" lost the count entirely -- and a long question was
+## clipped mid-word. The count rides the same line; the subject, unclipped, is
+## the row's tooltip (a newline in a subject would still break the row, so it is
+## folded to a space here).
+static func _vote_row_text(question: String, total_votes: int) -> String:
+	var subject := question.replace("\n", " ").replace("\r", " ").strip_edges()
+	if subject == "":
+		subject = "Unknown"
+	return "%s  -  %d %s" % [subject, total_votes, "vote" if total_votes == 1 else "votes"]
 
 func _show_empty_detail() -> void:
 	if _vote_detail == null:

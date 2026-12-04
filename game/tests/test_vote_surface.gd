@@ -51,6 +51,7 @@ func _run() -> void:
 	_test_verdict_applied()
 	_test_no_quorum()
 	await _test_panel()
+	await _test_vote_row_shape()
 
 	print("vote_surface: %d passed, %d failed" % [_pass, _fail])
 	if _pass == 0:
@@ -264,5 +265,46 @@ func _test_panel() -> void:
 	_check(int(after.get("total_votes", 0)) == 1,
 		"a vote cast through the PANEL reaches the service",
 		"%d votes" % int(after.get("total_votes", 0)))
+	panel.queue_free()
+	await process_frame
+
+
+## 10: a row is ONE line. An ItemList row is single-line, so the old
+## "question\n  N votes" dropped the count, and a long question was clipped
+## mid-word with no sign it had been cut.
+func _test_vote_row_shape() -> void:
+	var long_q := ("Should the northern bridge be rebuilt before the harvest festival "
+		+ "opens, given that the ferry only runs twice a day and the road is washed "
+		+ "out?\n(proposed by the ferry guild)")
+	var made: Dictionary = _cg.create_vote(_cg.VoteType.COMMUNITY_POLL, "probe_subject_long",
+		long_q, "A poll about the bridge.", ["Yes", "No"], "probe_creator")
+	_check(bool(made.get("success", false)), "a poll with a long subject is created",
+		str(made.get("message", "")))
+	if not bool(made.get("success", false)):
+		return
+
+	var panel: Control = load("res://ui/community/voting_ui.gd").new()
+	root.add_child(panel)
+	await process_frame
+	panel.open("probe_juror")
+	await process_frame
+	panel._refresh_vote_list()
+
+	var row := -1
+	for i in range(panel._vote_list.item_count):
+		if str(panel._vote_list.get_item_tooltip(i)).begins_with("Should the northern bridge"):
+			row = i
+	_check(row >= 0, "the long poll is a row in the panel")
+	if row >= 0:
+		var text := str(panel._vote_list.get_item_text(row))
+		_check(not text.contains("\n"), "the row is ONE line", text)
+		_check(text.contains("0 votes"), "the row still names the count", text)
+		_check(str(panel._vote_list.get_item_tooltip(row)) == long_q,
+			"the unclipped subject is the row's tooltip")
+	_check(panel._vote_list.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS,
+		"a clipped subject shows an ellipsis rather than ending mid-word")
+	_check(panel._vote_row_text("one\ntwo", 1) == "one two  -  1 vote",
+		"a newline in a subject is folded, and a single vote is singular",
+		panel._vote_row_text("one\ntwo", 1))
 	panel.queue_free()
 	await process_frame
