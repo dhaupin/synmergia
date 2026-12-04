@@ -45,9 +45,8 @@ func _run() -> void:
 	# Hydration happens at panel _ready, so saved values must be set
 	# BEFORE the panel builds. Set camera_mode=1 ("Action") first.
 	pc.set_account_setting("camera_mode", 1, true)
-	# language: the panel stores indices; write idx 2 ("French") directly
-	# (the old default "en" was a legacy string, now coerced on load).
-	pc._account_settings["language"] = 2
+	# `language` is a NAMED REFUSAL now (this build ships one language), so the
+	# panel offers no dropdown for it -- see the leg further down.
 
 	# Use the REAL HUD scene: SettingsPanel lives in hud_layer.tscn and its
 	# _setup_ui() needs the tree context the scene provides. A bare
@@ -76,11 +75,18 @@ func _run() -> void:
 		cam_mode_dd.selected = 0
 		pc.set_account_setting("camera_mode", 0, true)
 
+	# The Language row used to be a dropdown whose index nothing localised. It
+	# is a refusal row now: no control, and the panel says why. A dropdown here
+	# would be the dead write this round removed, so this leg asserts the
+	# refusal instead of the hydration it used to encode.
 	var lang_dd: OptionButton = panel._setting_controls.get("language", {}).get("control")
-	_ok("language dropdown hydrates saved index", lang_dd != null and lang_dd.selected == 2,
-		"(selected=%s)" % str(lang_dd.selected if lang_dd else "nil"))
-	if lang_dd:
-		pc.set_account_setting("language", 0, true)
+	_ok("language offers no dropdown (named refusal, not a dead write)", lang_dd == null,
+		"(control=%s)" % str(lang_dd))
+	var refusal_text := ""
+	for node in panel.find_children("Unavailable", "Label", true, false):
+		refusal_text += String((node as Label).text) + " "
+	_ok("the language refusal says why", refusal_text.contains("language"),
+		refusal_text.strip_edges())
 
 
 

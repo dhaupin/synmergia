@@ -43,8 +43,7 @@ var invert_y: bool = false
 ## silently becoming a fourth mode.
 const CAMERA_MODE_FOLLOW: int = 0    # over-the-shoulder, smoothed, zoomable
 const CAMERA_MODE_ACTION: int = 1    # centred behind the body, snappier
-const CAMERA_MODE_FIXED: int = 2     # rigid frame: no smoothing, no zoom,
-                                     # aiming does not reframe it
+const CAMERA_MODE_FIXED: int = 2     # rigid: no smoothing, no zoom, no aim reframe
 const CAMERA_MODE_NAMES: Array = ["follow", "action", "fixed"]
 var camera_mode: int = CAMERA_MODE_FOLLOW
 ## Why the last camera_mode was refused ("" = it was a known frame). Named,
