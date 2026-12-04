@@ -7,7 +7,7 @@ class_name TitleUI
 const TitleData = preload("res://core/schemas/title_data.gd")
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
-## fail compile when autoloads are absent -- test_islands).
+## fail compile when autoloads are absent -- script mode has no autoloads).
 func _titleservice() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("TitleService")) if tree and tree.root else null

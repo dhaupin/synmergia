@@ -18,6 +18,308 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-04m -- two more waves: the gateway refusal, three features given a door, sixteen starter weapons, and two more literal catalogs (#192 slice 2)
+
+Branch `feat/wild-1204`, PR #275, worked as two waves of six parallel subagents with disjoint file ownership; every lane was re-run and committed by hand, never by an agent. This section is written from `git log origin/staging..HEAD` and the round's own receipts, not by re-running every gate. CI has NOT been observed on this branch: #275 was opened as a draft, so no workflow run exists for it, and nothing below says a workflow is green.
+
+### Wave 5 -- the last red leg, and three features that had no door
+
+- THE GATEWAY RED WAS THE SERVICE, NOT THE PROBE. `play_full_flow` leg 2 called `WorldService.get_nearby_gateway` while the body was mid-transition and carried no world position, so the call read a transform that was not on any surface. `WorldService` refuses such a body BY NAME now (`75c20933`); `test_gateway_transition_window` (148 lines) pins both directions -- a seated body resolves, a transitioning body refuses, and the refusal says why. `play_full_flow` re-ran green end-to-end (the round recorded 33 s wall).
+- THREE FEATURES HAD SCRIPT, SCENE, GREEN TESTS AND NO DOOR. The Islands chain was the only thing mounting `VotingUI`, `ReportDialog` and the cooldown indicator, so the door moved to the HUD and the menu stack BEFORE the chain came out, and the chain came out completely (`9a0f1a54`: `island_manager` 204 lines, `island_registry` 102, `island_placeholder` 32, then `test_islands` in `030311c0`). `test_ui_doors` (216 lines) walks every feature the inventory called unreachable and asserts a mounted, openable path.
+- SIX CASTERS COULD NOT HOLD THE WEAPON THEY WERE GIVEN. `class_akkan_seer`, `akkan_shaman`, `human_sorcerer`, `synthetic_conduit`, `synthetic_overclocker` and `synthetic_psion` authored `can_use_staves = false` and their starter kit handed them a staff. Authored true (`ab353837`); `test_starter_readiness` grew 175 lines to walk the class matrix instead of the single role it used to check.
+- EVERY SHIPPED QUEST IS PROVABLY FINISHABLE. `test_quest_completability` (328 lines) resolves each quest's objectives against the live data -- the TALK target is an NPC that exists, the KILL target is a display name the spawn table carries, the COLLECT target is an item that drops -- so a quest can no longer ship with a target nothing provides (`45b873ad`).
+- THE BANK SOLD TIERS WITH NO PRICE. The container record advertised a ladder longer than the shared 10-tier one, so the top rows were purchasable blanks. `ContainerSchema` refuses a tier with no price (`8ccd78ad`), `SlotService` reads that law, and the record lost 22 lines instead of gaining prices nobody authored.
+- DOCS: `AGENTS.md` corrected on two claims -- how BBCode escaping is written, and what a bare runner run is -- plus `CONTRIBUTING.md` and `DEVCODE.md` (`777c3843`).
+
+### Wave 6 -- placement slice 2, and the literals that were still catalogs
+
+- #192 SLICE 2: THE TOWN ROSTERS AND THE WATCH ARE ON THE RECORD. The village and capitol rosters author `{npc_id, bearing_deg, reach_rad, frame}` and the watch authors `{guard_id, bearing_deg, reach_rad}`; `frame` names WHICH authored tangent frame the bearing rides, and a typo is a named refusal rather than a roster standing on the wrong plaza. Guards stopped authoring `reach_m`, because a metre row is a different fraction of the moon (`c44da669`, `test_world_placement` +150 lines).
+- SIXTEEN CLASS WEAPONS, ONE PER CLASS, INSTEAD OF ZERO USABLE AT L1. `starter_kits.tres` gained `items_by_class` and `data/weapons/` gained sixteen `wep_*_starter.tres` rows -- one per class, usable at level 1 (`cc469dd1`). This closes the open note from the fifteen-lane round that said 36 weapons ship and none is usable on a fresh character.
+- TWO MORE LITERAL CATALOGS BECAME RECORDS. `player_locks.tres` + `PlayerLockConfigData` and `cooldowns.tres` + `CooldownBalanceData`, installers in `DataService`, both wired into `test_record_install_contract`. `player_lock_service` lost 118 lines of inline policy and the guessed default (`bd32f63b`); `test_player_lock_config` and `test_cooldown_balance` pin the records and their refusals.
+- THE PROP CENSUS ANSWERED THE FAR-BATCH QUESTION WITH A NUMBER, and the answer was "do not build it". `probe_world_perf` reports the families: the near set is 40 chunks, 344 nodes, 58 `MeshInstance3D` and 199 `MultiMesh` carrying 6639 instances. Far chunks are ALREADY MultiMesh batches, so a distance LOD would have saved about one draw per chunk -- not shipped, and no speedup claimed (`82d36216`).
+- ACCESSIBILITY: the controls in 23 UI files got names (`de55f638`); `test_panel_a11y` (61 lines) fails a panel whose interactive nodes are unnamed, which is what the earlier count of seven no-op `_setup_accessibility()` calls was pointing at.
+- LEFTOVERS: the dead bank constant dropped, `docs/build/testing.md` de-staled, `test_xss_bbcode` gained 40 lines of escape legs, a one-line `corpse.gd` correction, the two new record gates registered with the web mirror resynced (`f845b0ef`), and `test_islands` deleted with its chain (`030311c0`).
+
+### Round notes
+
+- MEASURED AT THIS WRITING, not quoted from the brief: `scripts/godot_test_runner.sh --lint-sets` reports 481 names declared, 500 runnable tests on disk, 19 pinned `[untriaged]`, and set lint OK. The ratchet entered this pair of waves at 181 and stands at 19; every survivor carries a reason in `scripts/testsets.conf` (8 benchmarks, 5 diagnostics, a helper library, 2 two-peer tests, a play session, 2 playthrough support files).
+- OPEN: the account-settings defaults and the remaining literal catalogs are still code-side; the far-batch consolidation is a measurement waiting on an architecture call; the player body and enemy GLBs (#193, #194) still need a Blender host; placement slice 3 (the transit gates, the dungeon portal and the housing plot, which name a node, a label and a target world as well as a bearing) is not started.
+- Not verified anywhere in this round: no engine window was opened, so nothing here is a claim about how a panel, a weapon, a guard post or the absence of the island chain looks. Nothing here says CI passed.
+
+## 2026-12-04l -- fifteen lanes, the ratchet untied, and two new-player bugs that were shipping (#186, #192 slice 1, #194, #196, #197, #198, #232, plus the CI selector)
+
+Branch `feat/wild-1204`, draft PR #275, worked as three waves of parallel subagents with disjoint file ownership; every lane reviewed, re-run and committed by hand. The runner restarted twice mid-round; both times the completed lanes survived because agents never commit and the parent commits only verified work.
+
+- THE CI SELECTOR WAS THE WHOLE #272 STORY. `test_select.sh` counted `[untriaged]` as an owning set, so editing ONE pinned test made a PR emit `--set untriaged` -- 483 tests including two 240 s pins that then read as timeouts. Fixed; `--set untriaged` is now a named refusal. `play_session` is a play session, `bench_coldboot_wall` is a two-lane benchmark (the A/B is the pair), both pinned with reasons. Measured: `BOOT ready-wall ms=3971`, `BOOT waves-done ms=11818`.
+- THE RATCHET WENT 181 -> 21. 160 pinned tests were run by name; 157 were green and are in real sets now ([frame] 41 -- the old comment claiming adapter tests can never resolve was FALSE and all 10 pass in ~7 s -- [ui] 25, [world] 23, [combat] 19, [economy] 16, [data] 14, [instances] 13, [smoke] 5, [world-slow] 4). The five `lint/test_lint_*` gates were among the pinned: the repo's own law lints ran NOWHERE by set. They are in `[smoke]` now (15 passed, 46 s). The 21 left are 8 benchmarks, 5 diagnostics, a helper library, 2 two-peer tests, a play session, 2 playthrough support files, and two real failures (below).
+- TWO NEW-PLAYER BUGS THAT WERE SHIPPING. `starter_kits.tres` authored `4: []`, `5: []`, `6: []` -- rogue, bender and healer spawned with nothing but the soulbound tablet -- and role 3 handed the mage a wooden bow the rune class cannot use. Filled from weapons that already ship and are usable at L1, no new balance numbers; `test_starter_readiness` walks all 21 class resources. Second: `character_stats_ui` overrode nine UIPanel members with a facade (`is_open()` always false, `close()` a bare `pass`), and because the base keeps itself hidden, the NPC menu's Character Stats leg opened a panel that never rendered and nothing could close. `test_panel_open_law` walks all 37 UIPanel subclasses.
+- THE "0 DAMAGE THROUGH ARMOR" RED WAS THE PROBE. `CombatMath` floors mitigation at 1; `play_full_flow` put its dummy at world -Z and swung with no target, so the hitbox centred on `Skill.body_facing()` -- tangential on the globe -- and swept 90 degrees off. Fixed, plus `test_armor_mitigation` (matrix, live receiver, and the placement law in both directions).
+- THE WEB MIRROR WAS THREE DAYS STALE: every balance record from #180/#182/#183/#184/#185 plus water features had never reached the web, containers carried old rows, landmarks were 7 of 9, species still had `model_path`. No workflow referenced the mirror, which is why. Regenerated, and `sync_godot_data.ts --check` (`npm run check:data`) is the guard -- stale exits 1 naming the drifted categories, current exits 0 -- wired into the Tres Relation Gate lane, with the watchdog now judging per gate and per path.
+- #186 SIGIL SINKS MOVED to `sigil_sink_catalog.tres`, row for row (the test compares against the pre-move table transcribed by script from history -- no row differs). Nine named refusals, previous record kept on a bad install. Two traps recorded: a trailing `#` notes block makes a `.tres` fail to parse in 4.7.2, and a `#` line directly above a multi-line value swallows that value -- the second is what left the container record inert for months.
+- #192 SLICE 1: `globe_world`'s literal wildlife roster is `world_content_<world>.tres` through DataService, refusing by name when a world has no record. Reach is authored as an ANGLE, not metres, because a metre literal places the same wolf at a different fraction of the planet on the moon. `WorldData.id` is `"main"`, not `"world_main"`.
+- ADMIN GATE + BBCode proven closed, no hole found: 30 gate legs with a control per leg, 10 XSS legs. The gate's own CONTROL was the first thing it caught -- a plain rider with the right role but no Skywarden was being let through by a fixture that conflated the two.
+- PERFORMANCE: the draw-call probe was measuring wrong. Chunks live under one root, so `parent.get_child_count()` is 1 and "344 nodes per chunk" was the whole 40-chunk near set (8.6 each); the 600-node ratchet was ~40x the real bill. Corrected and tightened to 60, WARM derive reported beside COLD (1.32 ms vs 30.8 -- the cold cost is TerrainGen's one-time noise warmup). The intended distance-LOD was NOT shipped: the measurement says far chunks are already MultiMesh batches and the whole near set has 58 individual meshes, so it would have saved about one draw per chunk. No speedup is claimed.
+- DOCS: `CHANGELOG.md` from the log, a `## Governance` section in CONTRIBUTING.md, `labs/ui-inventory.md` (90 panels at file:line), `labs/ci-gate-wiring.md`, and the README corrected claim by claim (bare runner is the smoke set, not a "default regression set") plus a Verify-a-change block whose five commands were each run once.
+- OPEN, for the next round: `probe_shipwreck_quay`'s sibling reds are gone but the two remaining pins are real (`play_full_flow` leg 2 still hits `world_service.get_nearby_gateway` during the login transition; `probe_quest_flake` passed after its journey fix and can be promoted). Also open: no class-specific L1 weapon exists (36 ship, 0 usable at 1), a bank row advertises 25 tiers while the shared ladder tops at 220, the Islands chain still has no door (three features with no mount), and `[world-slow]`'s two 60-90 s boots are parallel-only by design now.
+- Not verified anywhere: no engine window in any lane, so nothing in this round is a claim about how a panel, a bridge deck, a foam band, a fall face or a wolf looks.
+
+## 2026-12-04k -- nine lanes at once: records gated, roads and water drawn from their own samples, and why CI ran the whole ratchet (#191, #187, #188, #189, #192-slice, #194, #196, #197, #198, #232)
+
+Branch `feat/wild-1204`, worked as parallel lanes (one subagent per lane, disjoint file ownership, no agent commits, no agent touches this file or `testsets.conf`) and reviewed, verified and committed by hand. Everything below is pushed; nothing is in a PR yet.
+
+- THE BIG ONE, found by the perf lane: `test_select.sh` counted `[untriaged]` as an owning set. Editing ONE pinned test made the selector emit `--set untriaged`, so a PR ran 483 tests instead of its own area and dragged in two 240 s pins `(play_session`, a `bench_coldboot_wall` leg) that then read as timeouts. That is the mechanism behind #272's "the sweep is red for reasons unrelated to the PR". Fixed: a pinned test contributes no set and still runs by name; `--set untriaged` is a named refusal (exit 2). Verified: pinned file -> `smoke`, world-owned -> `smoke world`, unknown core path -> `smoke all`.
+- `play_session` IS a play session and `bench_coldboot_wall` IS a two-lane benchmark (the A/B is the pair; one process has nothing to compare); both stay pinned with named reasons. The `[world-slow]` header claimed its members sit in `SERIAL_SET`, but that list is matched with `grep -qx`, so an `@set` name can never hit it -- and neither chain is timing-sensitive, so the comment was corrected instead of serialising two 60-90 s boots. Measured on this host: `BOOT ready-wall ms=3971`, `BOOT waves-done ms=11818`.
+- RECORD PATTERN IS NOW A GATE (`test_record_install_contract`): one row per record (vault, repair, kill_reward, storm, vendor, scope_bands, containers) asserting one installer call site, a loadable authored `.tres` that validates, `install(null)` refused, a malformed copy refused with the previous record still readable, exactly one authored `.tres` per schema, and no >=4-entry literal catalog in the schema. Red-by-name proved with a planted `FAKE_CATALOG` and a pass-through `validate()`.
+- ROADS/BRIDGES (#189, `test_bridge_crossing`): the deck law compared the waterline against the road's own CUT bed, and on dry land the waterline sample sinks to the ground itself, so 17 cobblestone nodes carried a full deck over dry grass. Depth is measured against the road-free ground now. The honest finding is kept in the test: on the shipped table NO road crosses water at all -- the hydrology carve and the road table are generated independently, so the deck law is real but unexercised.
+- WATER (#187 falls, #188 foam, `test_river_water_features` + `data/balance/water_features.tres`): the delta flare, the foam band and the fall face are a record whose widths are RATIOS of the river's own half width (a metre literal would read differently on the moon). `WaterKit.corridor_flare_k` is the one fan law, so changing the flare moves the foam with it; `RiverSpec.drops` ride to the renderer as `OceanVolume.corridor_drops` and the threshold is applied once in `WaterKit.fall_segments`. KNOWN: on the first carved river 8 of 9 segments drop >= 3.0 m, so the absolute threshold fires almost everywhere -- a steepness gate (drop per arc) is the honest knob and was deliberately NOT added, because it would change the seam law.
+- MODEL LANE (#194, #196): `ModelData` now owns the LOD chain (`lod_asset_paths`/`lod_distances`, level 0 = `asset_path`) with ONE selection law that clamps out-of-range to the cheapest level, plus a named-refusal `validate()`; `enemy.gd` mounts the chain and flips it by camera distance keeping no distance literal. `SpeciesData.model_path` (an empty GLB path nothing read) became `model_id` resolved through `get_model()`. No Blender here, so no player body exists: `model_id` stays empty and the test REPORTS 0 of 3 rather than pretending; the art owed is named in `data/models/README.md`.
+- UI (#197, `labs/ui-inventory.md`): 90 rows, one per script, grounded in file:line. Worth acting on: `character_stats_ui` fakes the whole `UIPanel` contract (`is_open()` always false, `close()` is `pass`), eight panels call `_setup_accessibility()` and build nothing, and the Islands chain is mounted by nothing -- which is the ONLY loader of VotingUI, ReportDialog and the cooldown indicator, three features with script, scene and green tests and no door.
+- CI (#198, `.github/workflows/pr-gate-watchdog.yml`): GitHub's recursion guard means a PR opened by the repo's own token starts NO repo workflow, which is why every agent PR has merged on a manual read. `workflow_dispatch`, `repository_dispatch` and `pull_request_target` all start from a token too; `schedule` is the one trigger that does not. The watchdog polls every 30 min, posts one check run per PR head (failure when no `Godot Tests` run exists for that exact SHA, success when one does), duplicates no test and needs no secret. Only a real PR can prove `checks: write` is accepted here.
+- RESPAWN (#232): both tests already pass and already sit in `[world-slow]`. What was wrong was that `test_respawn_live`'s surface leg read `planet_up()` and `snap_height_provider` behind two `if` guards, so the wiring could vanish behind a green tick; both are asserted by name now.
+- DOCS (#191): `CHANGELOG.md` reconstructed from `git log` and the merged PRs (Unreleased / last promotion to main / the 2026-12-02 round), and a `## Governance` section in `CONTRIBUTING.md` naming the flow, the gates one by one, and the receipt rule -- linking the round log instead of duplicating it. Docs link gate run locally: 214 files OK.
+- QUEUED, not started: #192 slice 1 (world placement record), the UI contract fix, #186 sigil sinks (blocked on a design call), the model lane's art (needs Blender), and a steepness gate for falls.
+- Not verified anywhere in this round: no engine window was opened, so no visual claim is made about the bridge decks, the foam, the falls or any panel.
+
+## 2026-12-04j -- container capacity is a record (and the record had never loaded), a boss gets its meadow, two stale probes retire (#181, #254, #272)
+
+Branch `feat/wild-1204`, one PR later.
+
+- CONTAINERS (#181). `data/containers/container_configs.tres` now owns the 9 container rows AND the 10-tier expansion ladder; `ContainerSchema.BASE_CONFIG`, `ContainerConfigData`'s default dict, `DEFAULT_EXPANSION_COSTS` and the silent fallback in `load_config()` are deleted. Capacity owner is now `InventoryComponent` (player) and `SlotService` (slot containers), both reading the record; `GameConfig.Inventory.max_inventory_slots/max_equipment_slots = 0` means "the record decides" and a positive value is a per-instance override, and `BANK_EXPANSION_SIZE` finally has a reader. One line outside the brief: `inventory_service.gd::_bag_model` read the raw export (now 0) and so saw every bag as one slot deep -- it reads `inventory_capacity()`.
+- THE FINDING: the `.tres` had never loaded its rows. In Godot 4.7.2 a `#` comment line immediately before a multi-line value silently swallows that value -- property arrives empty, no error, no warning. So the shipped record was inert and the CODE FALLBACK was the live catalog; the notes in that file now live at the END, with a comment saying why.
+- RECEIPT: new `test_container_capacity` (53 legs): record loads 9 types + 10 tiers, component reports 24 inventory / 16 equipment / 100 bank == the record, a retuned record (30, step 6) reaches both component and schema, and every refusal (null record, empty catalog, no ladder, max<base, zero-cost tier) fails closed while keeping the previous record. `[runner] PASS test_container_capacity test_trade_ledger test_equipment_law test_item_catalog test_inventory_stack_weight ...`.
+- KNOWN, not fixed: a row's advertised `max_tier` can exceed the shared ladder (bank says 25 tiers / 400 slots, the ladder tops at 220). Pinned as-is; retuning is a balance call. `slot_service.gd` still uses the bare `GameLog` identifier, so it cannot be preloaded in `--script` mode; it is checked by source, not by execution.
+- BOSS ATLAS (#254). `landmark_gloamwood_meadow.tres` anchors The Forest Devourer at the mean of the four `bearing_deg`/`reach_rad` clusters that `spawn_forest_meadow.tres` already authors, computed with `ZoneSpawner`'s tangent-frame formula -- no coordinate typed in. New `test_world_boss_placement` (22 legs) drives `SpawnService.scheduled_spawn_position` itself and proves the Devourer lands exactly on the atlas point (d = 0.00 m), that the literal equals the table's site (a retuned table fails the gate), and that the other two shipped bosses do not regress.
+- DEPTHS NOT FIXED, on purpose: `zone_dungeon_forest_depths` is instanced, so it wants #254 option 2 (refuse to schedule for instanced zones), which is `core/` work. The test encodes it as a data predicate plus a ratchet leg that goes RED the day someone implements the refusal.
+- SWEEP REDS (#272). `probe_shipwreck_quay` was stale, not the dock: it hardcoded 5.44 h / 5.48 h before a 5.5 h cast-off and called the first "pre-window", but `FerrySchedule.BOARDING_WINDOW_H` is a quarter hour, so both sat inside it. It derives both instants from the constant now. `play_full_flow` pressed a Guest button that `login.gd` retired and called `LoginService.register()` with three args after it began requiring an email; it registers through the real form now, and reads `SpeciesScroll/List/SpeciesContainer`. Its remaining red is combat math (0 dmg through armor), untouched.
+- STILL RED and NOT code: `mp_host`/`mp_client` need two live peers (one process per test); `support/playthrough_entry` and `support/playthrough_harness` cannot run as tests by design (the former loads `<its path>_runner.gd`, which only a slice supplies); `play_session` is a play session (xvfb) and `bench_coldboot_wall` is a two-lane benchmark, neither fits `PER_TIMEOUT` 240 s. All are pinned in `[untriaged]`.
+- Not verified: no engine render, no visual check of the boss on the globe or of any container UI. Full sweep not run.
+## 2026-12-04i -- the sweep's two concrete reds: mixed indent, and a dead boss that never leaves the registry
+- SESSION GOAL: the user asked for a stacked branch (`fix/stack-1204`) instead of one issue per PR, and to fix whatever the previous PRs surfaced. Two of the full-sweep failures from #271's CI were concrete enough to chase.
+- FIX 1, `scenes/worlds/terrain_gen.gd`: one continuation comment was indented with 16 SPACES in a tab file, so `lint/test_lint_indentation` reported `file mixes leading tabs and spaces (parse error)`. That is the repo's own tab law failing on a shipped scene script. One line, tabs now. `lint/test_lint_indentation` PASS 6s.
+- FIX 2, `test_full_boot_live` "timer respawned boss #2" / "respawn is a FRESH boss (entity_101 -> entity_101)": TWO defects, one real and one in the test.
+  - REAL: `SpawnService._on_scheduled_boss_died` cleared `entry["boss_id"]` but left the dead boss in `_world_bosses` and registered in `EntityService`. The registry grew with every scheduled kill, and any reader that scanned `_world_bosses` for "the boss" found the CORPSE -- which is exactly why both ids read `entity_101`. The schedule is the dead boss's owner, so it erases the entry and unregisters the entity now.
+  - TEST: it scanned `_world_bosses.values()` for the live boss (that scan is how it found the corpse) and gave a 4 s game-time interval only a 10 s wall-clock window. Measured on this runner: `delta` accumulates roughly 4 s per 10 s of wall clock under a loaded headless boot (debug print counted 31 process frames whose deltas summed to ~4 s across a 10 s wait), so the respawn never got its 4 s of GAME time before the wait expired. The test now reads the boss off `get_world_boss_schedule_status().boss_id`, allows 25 s (3x), and asserts the dead boss left the registry.
+- RECEIPTS: `[runner] PASS test_full_boot_live (158s)` (it was `FAIL ... 157s` on staging @ `84d2aa6c` too, so this red predates the balance PRs). `lint/test_lint_indentation` PASS. Neighbour green: `test_boss_commands` (the other `_world_bosses` reader).
+- FIX 3, `chat_service.gd` `/horde <config>`: a KNOWN config that could not start was reported as `Unknown config 'haven_siege'. Available: ..., haven_siege, ...` -- the message listed the config it had just claimed not to know. `start_horde_from_config` returns "" for several reasons (unknown id, zone already running a horde, unusable zone) and the chat collapsed them into one wrong one. It now says `Could not start '<id>' in <zone> (zone already has a horde, or the config refused)` when the id IS in `list_configs()`, and keeps the unknown-config message (+ the list) for a real typo.
+- RECEIPT for fix 3: `test_horde_configs` gained two legs (start a known config in a free zone -> `Started`; start it again in the same zone -> `Could not start`, and NOT `Unknown config`), so the collapse cannot come back. `[runner] PASS test_horde_configs (16s)`.
+- NOT DONE: `play_session` and `bench_coldboot_wall` (240 s timeouts) and the mp/playthrough reds from #272 are untouched -- they need their own look. No engine render of any kind.
+
+## 2026-12-04h -- the royale storm ladder is a record, and a missing ladder refuses the bout (#182)
+- SESSION GOAL: #182 (from `labs/data-engine-separation.md` sec. 11, candidate 3) -- `instance_contract.gd` carried `STORM_PHASES`, five rows of hold/shrink/radius-ratio/damage; move the rows to a record, keep the plan/radius/damage mechanics in the contract.
+- WHAT STAYED, deliberately: `MIN_STORM_RADIUS_M` (the issue names the floor as mechanics), `DEFAULT_STORM_START_SECONDS` (a mode default with a zone override, not a ladder row), and the whole `storm_plan` / `storm_radius_at` / `storm_damage_at` trio.
+- SHIPPED: `core/schemas/storm_balance_data.gd` + `data/balance/storm_balance.tres` (the five rows verbatim: holds 60/45/30/30/20, ratios 0.65/0.4/0.22/0.1/0.0, damage 1/2/4/7/10). `is_valid()` refuses an empty ladder, a negative hold, a non-positive shrink or damage, a ratio outside 0..1, **and a last row that does not close to 0.0** -- the NO QUARTER decision is now a gate in the record instead of a comment above a constant. `instance_contract.storm_phases()` is the one reader; `storm_plan()` returns `{phases: [], total: -1.0, refused: true}` with no record, `storm_total_seconds()` returns -1.0, and `bout_rules()` carries `storm_refused: true` plus an empty ladder -- so `arena_instance` refuses the wall (warned once, `_storm_unavailable`) rather than arming a second code ladder.
+- RECEIPTS: new `test_storm_balance` (registered in `[instances]`) 35/0 -- the record loads and every row is pinned to its literal (so the numbers did not move); the contract carries none of the authored ratios and no `STORM_PHASES` table (source scan); the plan still has five phases, phase 0 closes to 0.65 of the room, **the last phase and every radius past the ladder are TRUE ZERO** (receipt 3), the 350 s total is unchanged, and the 5 m floor still guards a tiny room without resurrecting the final circle; a retuned row (damage 9, hold 100) reaches the plan and the damage-at-time and moves the bout to 405 s with no code edit (receipt 1); with no record the plan is refused, the total is -1, and the ROYALE rules report `storm_refused` with no rows (receipt 2); an empty ladder, a cosy final circle of 0.05, a zero-damage row, a zero-shrink row and a ratio above the room are all invalid, and `install()` refuses them while keeping the previous record. Runner: `[runner] PASS test_storm_balance (7s)`. Neighbour green on the same tree: `probe_royale_storm` (7s) -- its storm math and room-arming legs read the same plan.
+- NOT DONE: no arena render, so the fog ring is unpainted; the ladder is numerically unchanged (same five rows), so this PR moves the owner and not the balance. Two failed legs on the first run were the test's own: a source scan for `"radius_ratio"` matched the contract's legitimate key READ, and a stale comment still said `STORM_PHASES above` -- fixed both rather than loosening the scan to nothing.
+
+## 2026-12-04g -- the kill reward curve is a record, and a missing curve refuses the reward (#180)
+- SESSION GOAL: #180 (from `labs/data-engine-separation.md` sec. 11, candidate 1) -- `kill_rewards.gd` called its own constants "one tunable table"; move the numbers out, keep credit resolution + the level-gap formula + the grant path in the service.
+- WHAT THE READING WAS: two of the seven constants had NO READER. `XP_PER_KILLER_LEVEL` / `GOLD_PER_KILLER_LEVEL` were never added to the fallback (`12 * enemy_level` only), and `MAX_REWARD_SCALE = 5.0` could not bind because `_level_scale` never returned above 1.0. Authoring them into data would have preserved a formula that does not exist.
+- SO: the record holds only what a formula reads -- `xp_per_enemy_level` 12, `gold_per_enemy_level` 3, `min_reward_scale` 0.1, `grey_level_spread` 8 -- plus `max_reward_scale` 5.0, which `_level_scale` now actually clamps to (numerically a no-op, previously dead). The killer-level rates are DELETED, not migrated; they are named in the schema's header so the next reader knows why.
+- SHIPPED: `core/schemas/kill_reward_balance_data.gd` (static `install()/current()`, `is_valid()` refuses non-positive rates/floor, a floor above the cap, a spread < 1) + `data/balance/kill_reward_balance.tres`. `DataService.load_balance` installs it; `get_kill_reward_balance()` warns and returns null. `kill_rewards.gd` lost the whole const table: `_level_scale` returns -1.0 with no record (named refusal, never 1.0), `award_kill_detailed` returns `refused: true` / `credit_source: "refused_no_record"` with zero xp and gold, and `award_kill` returns before the signal so a refused kill is not a `kill_rewarded` event (no quest credit either).
+- RECEIPTS: new `test_kill_reward_balance` (registered in `[economy]`) 36/0 -- the record loads/validates; **no reward literal remains in the service** (a source scan for all five old names, self-tested); the payout at four representative gaps is IDENTICAL to the old formula run inline (even 120/30, deep red 6/1 at scale 0.100, mid grey 66/16 at 0.550, underleveled 120/30) -- so the numbers did not move; a retuned rate of 24 doubles the payout and a retuned spread of 4 reaches the floor sooner (read, not carried); and with no record the scale is -1.0, the detailed result is a named refusal, the killer is granted nothing, and no event is emitted. An empty record, a floor above the cap and a zero spread are all invalid, and `install()` refuses them while keeping the previous record. Runner: `[runner] PASS test_kill_reward_balance (7s)`. Neighbours green on the same tree: `test_kill_rewards` (its one `KillRewards.MIN_REWARD_SCALE` read now reads the record), `test_daily_class_blessing`, `test_event_service`.
+- NOT DONE: no combat HUD/XP-bar render, so the payouts are unpainted; no balance change at all (this one is numbers-identical by construction). The party XP split is still a separate owner (`PartyService.share_xp`) -- `labs/data-engine-separation.md` says to settle that before any party-reward extraction, and it is untouched here.
+
+## 2026-12-04f -- vault sizes, caps and expansion prices are a record, and a missing record refuses the expansion (#183)
+- SESSION GOAL: #183 (from `labs/data-engine-separation.md` sec. 11, candidate 5) -- `vault_service.gd` owned the base sizes, the caps, the slots per step and the gold per slot; move those to a record and keep the growth law in code.
+- THE LINE THE ISSUE DRAWS, and it is the right one: the **1.5x curve and its ten-million ceiling stay in the service** (they are algorithm, not content), while the numbers the curve multiplies against come from data. So the record holds `slots_per_step` (10), `gold_per_slot` (1000), the three base sizes (100 / 200 / 50) and the two ceilings (200 / 500); the service holds `EXPANSION_GROWTH = 1.5` and `EXPANSION_GOLD_CEILING = 10000000`.
+- WHY THE BASE SIZES CAME TOO, though the issue only names caps + prices: the curve is anchored on the base size (`(current - base) / step`), so a retunable ceiling beside a hardcoded anchor would be two owners of one curve.
+- SHIPPED: `core/schemas/vault_balance_data.gd` (`slots_per_step`, `gold_per_slot`, `personal/guild/account_base_size`, `personal/guild_max_size`, `base_size()`/`max_size()` -> -1 unauthored, `is_valid()` refuses a non-positive step/slot/base or a ceiling below its base, static `install()/current()`) + `data/balance/vault_balance.tres`. Vault types are mirrored as literals (0/1/2) instead of importing the service enum, and the test pins the mirror against `VaultService.VaultType` so a reordered enum fails loudly. `DataService.load_balance` installs it; `get_vault_balance()` warns and returns null. `VaultService` lost `PERSONAL_VAULT_SIZE`/`GUILD_VAULT_SIZE`/`ACCOUNT_VAULT_SIZE`/`EXPANSION_SLOTS_PER_STEP`/`GOLD_COST_PER_SLOT`; `get_expansion_cost` returns `{gold: -1, refused: true}` when the record or the authored rung is missing, `expand_vault` REFUSES by name on that negative price (before the gold check, so it can never expand free), and the three `init_*_vault` calls refuse to open a vault whose base size is unauthored rather than create a vault of size -1.
+- ALSO FIXED (found by the new test, not by design): `vault_service._get_player_guild_id`/`_get_player_account_id` used the bare `GuildService`/`AccountService` autoload identifiers, which fail to COMPILE in `--script` tests -- the same trap `vendor_service` documents. Both resolve off the tree through a `_sibling()` helper now.
+- RECEIPTS: new `test_vault_balance` (registered in `[economy]`) 30/0 -- the record loads/validates and its vault-type literals mirror the service enum; **the cost curve is pinned step by step against the numbers the code used to carry** (10000 * 1.5^n for steps 0..6, 7/7), the ten-million ceiling still binds at a deep size, each step is exactly 1.5x the last, the step size and both ceilings come from the record (190 -> 200, 495 -> 500), a retuned `gold_per_slot` of 2000 doubles the first step and a retuned base of 150 re-anchors the curve (so the numbers are read, not carried), a vault opens at the record's size (100), and with no record the price is a refusal, the ceiling is unauthored, the expansion is refused and the vault keeps its size; an empty record is invalid `install()` refuses it while keeping the previous record. Runner: `[runner] PASS test_vault_balance (10s)`. Neighbour green on the same tree: `test_data_naming_lint`.
+- NOT DONE: no vault UI was opened, so the price ladder is unpainted; prices are numerically unchanged (same values), so this PR moves the owner and not the balance. `expand_vault` still takes a `slots` argument while pricing is computed per STEP -- a caller asking for 25 slots pays one step; that mismatch predates this PR and is left alone here.
+
+## 2026-12-04e -- repair pricing is a record, and a missing record refuses the repair (#184)
+- SESSION GOAL: #184 (from `labs/data-engine-separation.md` sec. 11) -- `blacksmith_service.gd` still owned six `@export` pricing defaults plus a code rarity ladder; move the numbers to a record, keep the eligibility gate and the arithmetic in the service.
+- WHAT THE READING WAS: two bugs, not just a code table. (1) The `@export` defaults made a service the owner of balance. (2) The CLASS arm of the ladder matched STRINGS (`"weapon"`/`"armor"`/`"accessory"`) against `item.item_category`, which is an `Item.ItemCategory` INT enum -- so it never fired and every class paid 1.0, exactly the defect the rarity comment already documents for `rarity`.
+- SO THIS ONE DOES MOVE NUMBERS, by design and loudly: weapons now pay x1.5 and accessories x0.5 (armor unchanged, rarity ladder unchanged). The alternative -- author `[1.0, 1.0, 1.0]` to preserve a dead match -- would have hidden the bug behind data.
+- SHIPPED: `core/schemas/repair_balance_data.gd` (`base_cost_per_durability`, `category_multipliers[Item.ItemCategory]` 11 rungs, `rarity_multipliers[Item.Rarity]` 5 rungs, `bulk_threshold`, `bulk_discount`; `category_multiplier()/rarity_multiplier()` -> -1.0 unauthored; `is_valid()` refuses a short ladder; static `install()/current()`) + `data/balance/repair_balance.tres`. `DataService.load_balance` installs it; `get_repair_balance()` warns and returns null. `BlacksmithService` lost all six exports: `_pricing()` reads the record, the cost functions return -1 to REFUSE (missing record, unauthored class or rarity), `repair_item`/`repair_all_equipped` fail with a named message, the preview returns a NEGATIVE total (never 0, so `can_afford_repair` cannot read a refusal as free), and the bulk threshold/discount come from the record everywhere they are reported.
+- ALSO FIXED (found by the new test, not by design): `blacksmith_service._ready` used the bare `GameLog` autoload, which fails to COMPILE in `--script` tests (the trap `vendor_service` documents). It resolves the logger off the tree now.
+- RECEIPTS: new `test_repair_balance` (registered in `[economy]`) 23/0 -- the record loads/validates with one rung per enum value (11 classes, 5 rarities, pinned against the item schema), the ENTIRE 15-cell class x rarity price matrix is pinned to literals (weapon common..mythic 15/18/22/30/45, armor 10/12/15/20/30, accessory 5/6/7/10/15 at 10 missing durability), the class rung provably applies (weapon != armor), bulk is 45 for five 10-gold repairs and 40 for four, a retuned base of 2.0 doubles the same repair (so the numbers are read, not carried), and every refusal direction holds: no record -> single/bulk -1, preview negative, nothing affordable; empty record invalid; `install()` refuses it and keeps the previous; a one-rung rarity ladder invalid. Runner: `[runner] PASS test_repair_balance (7s)`. Neighbours green on the same tree: `test_forge_consume_slot`, `probe_crafting`, `test_data_naming_lint`.
+- NOT DONE: no UI render (the blacksmith panel was not opened); no rebalance beyond the class-rung fix. Weapons/accessories are the price change in this PR -- if 1.5/0.5 is not what you want, edit `repair_balance.tres`, not the service.
+
+## 2026-12-04d -- the vendor location ladder is a record, and an unknown location refuses (#185)
+- SESSION GOAL: #185 (from `labs/data-engine-separation.md` sec. 11) -- move the vendor price location ladder out of code, keep the buy/sell resolution and reputation math in the service, and stop the silent 1.0.
+- WHAT THE READING WAS: the ladder existed TWICE -- `vendor_service._get_location_multiplier` and `npc_data.get_location_cost_modifier` (which had zero callers) -- same five-rung match, both ending in `return 1.0`. A dungeon whose location did not resolve sold at town prices and nothing said so.
+- SHIPPED: `core/schemas/vendor_balance_data.gd` (`id`, `location_multipliers` indexed by `NPCData.LocationType`, `multiplier_for()` -> -1.0 for an unauthored location, `is_valid()` = five positive rungs, static `install()/current()` like ScopeBand so an autoload-free Resource can read the same table) + `data/balance/vendor_balance.tres` = `[1.0, 1.25, 0.9, 2.0, 1.5]` (the values the code carried, so pricing is unchanged). `DataService.load_balance` installs it (one install point); `get_vendor_balance()` warns and returns null when missing. `VendorService` reads the record, returns -1.0 to REFUSE on a missing ladder or an unknown location, the two price functions propagate -1, `buy_item`/`sell_item` fail with a named message, and the two listing paths skip an unpriced row (a vendor that cannot price does not advertise). `NPCData.get_location_cost_modifier()` now reads the same record (preload, not the global class: schema files compile in script-mode probes) and refuses with -1.0. An NPC with NO location data keeps TOWN -- the named default rung, read from the record, not a hardcoded 1.0.
+- RECEIPTS: new `test_vendor_balance` (registered in `[economy]`) 22/0 -- the record loads/validates with the authored rungs, vendor pricing FOLLOWS a retuned rung (install a 3.25 DUNGEON and the service returns 3.25, so the leg cannot pass on a hardcoded 1.0), every LocationType resolves 5/5, unknown/negative locations refuse in both the record and the service, an empty and a two-rung record are invalid and `install()` refuses them while keeping the previous record, the service refuses with nothing installed, and neither `vendor_service.gd` nor `npc_data.gd` carries a ladder literal any more. Runner: `[runner] PASS test_vendor_balance (6s)`. Neighbours green on the same tree: `test_vendor_purchase`, `test_data_naming_lint`.
+- NOT DONE: prices are numerically unchanged (same ladder values) -- this PR moves the owner, it does not rebalance. No UI/shop render was watched; the receipts are the runner runs.
+
+## 2026-12-04c -- the machine-path lint: no home directory in a tracked file (#190)
+- SESSION GOAL: #190 (from `labs/OSS-AUDIT.md`) -- "no machine-specific absolute paths in tracked files" was scanned by hand once and nothing enforced it.
+- WHAT SHIPPED: `game/tests/test_absolute_path_lint.gd`, registered in `[smoke]` (the gate every PR pays). It reads the TRACKED set from `git ls-files` (falls back to walking the tree when git is absent), skips binaries, and fails on: any home path (`/home/<name>/`, `/Users/<name>/`, a Windows `C:` user path) in any tracked text file, and `/tmp/` inside shipped `.gd` under `game/` that is not a test.
+- ALLOWLIST (prefix + reason, 4 entries): `.github/workflows/` (the runner's own home is where the job installs Godot), `labs/TASKS_ARCHIVE.md` and `labs/AGENTS_LOG.md` (append-only history of where past sessions ran), `scripts/cairn_recover.sh` (its job is to probe conventional install locations). The test ASSERTS every entry still covers a real hit, so a dead exemption cannot silently excuse a new path.
+- REAL FIX (not allowlisted): `labs/web_probe_r14.cjs` hardcoded a sandbox `node_modules` + output dir; it now reads `PROBE_NM` / `PROBE_OUT` / `PROBE_CHROME` with sane defaults (repo `node_modules`, the OS temp dir, the playwright cache).
+- RECEIPTS: `[runner] PASS test_absolute_path_lint (8s)` 10/0 -- the fixture leg writes a temp file holding a composed fake home path and the scan returns `probe.gd:1: <the match>` (a lint that cannot fail proves nothing; it FAILED on the first draft of this very file, which is why the fixtures and one docblock line are composed instead of literal), plus macOS/Windows shapes, `/tmp` in shipped code vs tests/docs, a URL path segment NOT matching, the 3,045-file real scan at zero, and the 4 live allowlist entries. `--lint-sets`: 298 declared / 478 runnable / 180 pinned, OK.
+- NOT DONE: this is a text scan, not a compiler -- a path assembled at runtime is invisible to it (documented, not a silent hole). No rendered/played check applies.
+
+## 2026-12-04b -- the horde ring is seated on the sphere, not a flat XZ circle (#232, part 2)
+- SESSION GOAL (user): part 2 of #232 -- the weather horde's wolves spawned at flat `(60, 0, 0)` with planar spatial addresses (`0x503000000000000`) instead of on the globe surface.
+- ROOT CAUSE: `horde_event_service._build_spawn_queue` built its wave ring as `center + Vector3(cos(angle) * radius, 0, sin(angle) * radius)` -- pure world-XZ around the zone's planar `zone_center`. On the globe that is a point 60 m along world +X: not on the shell at all, and the spatial address it produced is the planar one.
+- FIX (one seam, no second ground law): a slot now asks the WORLD -- `world.horde_ring_slot(zone_id, i, count, arc_radius_m)` -- and `globe_world` answers with `ZoneSpawner.ring_point`, the same placement law the proximity roster already uses (`tangent frame -> angle on the sphere -> walk height`). `ZoneSpawner.ring_point` is new: slots evenly spread by INDEX (the roster spreads by a per-key hash) at a given GROUND ARC, expressed as an angle (arc / radius) so it is honest on the 100 m bench and the 20 km world alike. A world without the method keeps the old XZ ring, which is right for a flat room. The wave BOSS uses the same seam (count 1 -> the zone's surface point) so a globe horde never drops its boss at a planar coordinate.
+- RECEIPTS: new `test_horde_surface_ring` (registered in `[world]`) 7/0 -- every slot rides the walk surface, every slot sits exactly 40.0 m of ground arc from the anchor (min 40.00 / max 40.00), the spread around the ring is uniform (29.92..29.92 m of neighbour spacing, the ring RADIUS is what is pinned), deterministic across calls, one slot is the anchor (boss seat), plus the negative controls: the OLD flat XZ ring leaves the shell 8/8 slots and reaches 7.7 m airborne on the 100 m bench. Runner: `[runner] PASS test_horde_surface_ring (8s)`. Neighbour receipt: `[runner] PASS test_spawn_tables (21s)` on the same head -- the globe still boots with the new seam and its proximity roster is unchanged.
+- NOT DONE / FLAG: no rendered frame and no playthrough -- the receipt is the placement law plus the runner run, not a watched wave landing. The mobs' own standing still comes from the entity's radial snap; this PR only fixes WHERE the wave is born. `test_horde_configs` / `test_horde_events` remain pinned `[untriaged]` (pre-existing, not touched here).
+
+## 2026-12-04a -- the respawn seat is the body's own snap, not a sampled lift
+
+Branch `fix/respawn-seat`, from staging `9697073a`. #232's surface leg, the
+half that kept `test_respawn_live` pinned.
+
+- **What the reading actually was.** The failing leg printed `r=95.2 vs
+  rest=101.5` and read as "the body rests 6.3 m off the walk surface". It is
+  the opposite: the body rested EXACTLY on the walk law
+  (`r = 101.52 + (-6.28)`, `_ride_lift = -6.280`, `radial_v = 0`), and the
+  check was wrong -- it computed `rest_r` with `maxf(lift, 0.0)`, clamping a
+  lift the snap law adds raw. The respawn direction at the 100 m bench is a
+  valley, so the surface is 6.3 m BELOW the base shell and the clamp demanded
+  a radius the world does not have there.
+- **The seat was the real bug.** `_get_default_respawn_position` sampled
+  `snap_height_provider` at the DEATH position and applied that lift at the
+  seat. The walk surface is a streamed reading, not a pure function: the same
+  direction returned `+79.09` when the seat was built, then `+11.19`,
+  `-4.19` and `-6.28` in successive samples. The body was therefore placed at
+  `r=180.6` -- 79 m in the air on a 100 m planet -- and dropped in.
+- **The fix is one source.** The service returns a point on the BASE shell
+  (`planet_radius + ground_offset + SKIN`) along `planet_up()` and lets the
+  body's radial snap -- the same law that seats a walking body every physics
+  frame -- finish the job. No second copy of the lift math, no dependence on
+  which patches were streamed when the death fired.
+- **The test reads the same law it claims to.** Lift is no longer clamped, so
+  the leg now asserts the raw law, and the tolerance drops 5.0 m -> 1.0 m
+  because the snap converges to the centimetre.
+- **Receipts:** `test_respawn_live` PASS 91 s (was FAIL 92 s, same box, same
+  numbers as CI) with `respawn point rests on the walk surface (r=95.2 vs
+  rest=95.2)` and 11/11 legs. It moves to `[world-slow]` and its `[untriaged]`
+  pin is deleted (182 -> 181).
+- **Still open on #232:** the weather horde still spawns at flat `(60, 0, 0)`
+  with planar spatial addresses rather than on the globe surface -- the next
+  PR.
+
+## 2026-12-03o -- the one veil: the modal is the SCREEN, and the exit question is the modal
+
+Branch `feat/ui-scrim-one-door`, from staging `24e956e`. The lane item was
+"one scrim/veil door": `UIStyles.scrim()` had three callers, and one of them
+(`menu_manager._show_exit_confirm`) was a hand-built COPY of the modal -- its
+own dim, centre, box, title, buttons -- with no X, no announcement, no focus
+return, not on the back-gesture stack, and plain `Button`s for "Keep
+Playing"/"Exit".
+
+Two laws came out of it, both now in `labs/prd-ui.md` 3j:
+
+- **The veil is the screen.** `show_content` joins the nearest `CanvasLayer`
+  above the host (`_layer_for`), not the host Control. A modal opened from a
+  300 px panel used to inherit that panel's rect: the world stayed bright
+  around the question and a tap outside the panel reached the game. The test
+  proves the veil is 1280x1280 from a 300x200 panel; the negative control
+  (re-inherit the host) fails three legs and shows the old 300x200 veil centred
+  at (190,130).
+- **The door is a themed button.** `show_modal(..., destructive := false)`
+  sets `PrimaryButton`, or `DangerButton` when the verb destroys something;
+  Cancel is `GhostButton`. Wired at Remove Friend, Leave Guild, Clear
+  Waypoints, and Exit.
+
+The exit question is now `InteractionModal` named `ExitConfirm` on the
+interaction stack, so back/ESC dismisses it for free; `_exit_confirm` and
+`_hide_exit_confirm` are gone (the stack was already the guard). `_exit_to_character_select`
+no longer dismisses anything -- the modal closes itself after `on_confirm`.
+
+Gates: `test_interaction_modal` gained the veil/door legs plus a one-veil
+source gate (only `ui_panel.gd`, `interaction_modal.gd` and the style factory
+may call `UIStyles.scrim()`); `test_menu_back_stack` asserts the exit question
+is the shared modal, on the stack, with a danger door, and that a second back
+dismisses it. Both negative controls verified.
+
+## 2026-12-03o -- the eyes ride the facade (one decode path)
+
+The in-page `see` was hand-rolled beside the embedded facade: it read
+`window.__synAgentResult` itself and parsed it itself. That is exactly how the
+wasm probe failed on a working feature -- two decode paths, one of them unaware
+that the boundary hands back text.
+
+Now `see` is the facade's optional fifth primitive. `agent-client.js` binds
+`callbacks.see` only when the host carries the hook, so a blind surface refuses
+in the facade's own words (`this surface has no eyes`) instead of a bespoke
+message, and the facade's decode (text in, promise-aware, side channel
+fallback) is the only one. `canSee` is exposed on both the transport and the
+companion, so a caller can ask before it looks.
+
+Pins (`scripts/web_probe/test_agent_client_embedded.mjs`, 19/19): the host
+publishes on the side channel and returns nothing (the wasm law) -- a host that
+returned an object would hide a missing decode; malformed text is a refusal;
+a host without the hook is `canSee: false` and refuses; a dead hook never
+returns the previous frame.
+
+Co-authored-by: openhands <openhands@all-hands.dev>
+## 2026-12-03n -- the respawn test was racing the weather, not the globe
+
+`test_scene_enemy_respawn` had been failing for 240 s at `captured record
+exists for the wolf` (#232). The globe was not the problem. The test picked
+"the first living Wolf in the `enemies` group" at frame 30, and by then the
+weather-event horde (`WeatherEventService` `storm_pack` ->
+`horde_zone_starter_plains_1`) had spawned four wolves through the
+`SpawnService` pipeline. Those register with `EntityService` and enter a zone
+but keep no `GlobeSpawn` record -- nothing in that pipeline respawns -- so
+the wolf the test grabbed had no respawn contract to exercise. The roster
+wolves (`GLOBE_ENEMY_BATCH`) do carry one.
+
+- **Selection is by record membership now** (`_roster_wolf()`): a wolf whose
+  entity id is in `_globe_spawns`. That is the chain the file documents (boot
+  places the roster -> a kill rebuilds it), not whichever wolf happened to be
+  first in the group.
+- **`_find_new_enemy()` also requires record membership.** Without that leg a
+  horde wolf spawned after the kill would pass as "the respawn" -- a false
+  green.
+- **Receipts:** runner `test_scene_enemy_respawn` PASS in 58 s (was FAIL at
+  240 s). Captured point `(186.6947, -21.05227, 7.662401)`; both hops, `Wolf
+  respawned at its spawn point` twice; fresh `entity_95` at full health,
+  registered, AI attached; `second kill also respawns (record re-pointed)`.
+- **It is in a set now.** `[world-slow]` (the on-demand/nightly lane) and its
+  `[untriaged]` pin is deleted -- the ratchet only ever goes down. PR gate
+  cost unchanged. `test_respawn_live`, which this bullet first called a
+  `[world-slow]` neighbour, is pinned back in `[untriaged]`: CI kept it red
+  there (r=95.2 vs rest=101.5, PR #262/#264) and #232 owns that surface.
+- **Open, not done here:** the horde wolves spawn at flat `(60, 0, 0)` with
+  planar spatial addresses, not on a globe surface. Whether a weather wave
+  should spawn off the globe is its own question; this round only stopped the
+  test from depending on one.
+
+## 2026-12-03m -- the declaration gets a consumer, and the queue's blind spots
+
+Staging was promoted to `24e956e0` (the compass lane landed as the squash
+`75e41c62`, "#248, #256"); this round started from that tip.
+
+- **The `.tres` PRD was behind the tree.** `prd-tres` still said "not adopted
+  yet" and measured 1097/55, while `relations.json`, the generator and the
+  pinned `tres-ci` lane had shipped, and all 14 residue fields were already
+  curated. Refreshed to 1133 records / 57 families / 348 instances / 103 edges
+  / 1 dangling, with Step 2 named as the remaining lane. (PR #260)
+- **`currency_id` is one spelling now.** Six loot tables authored the `gold`
+  alias and the gate accepted either spelling; the five aliases were
+  normalized, `test_content_ref_integrity` resolves the id (an empty one
+  fails), and the currency baseline came out of the generator. Probe dangling
+  6 -> 1 (the virtual `book_` id, baselined with an expiry). (PR #260)
+- **The family list has one source.** The generator also emits
+  `game/core/data/relation_families.gd`; `DataService` warns on a scan of an
+  undeclared family; `test_data_family_parity` gates both directions, refuses
+  to pass vacuously (it asserts the source leg found the 44 calls), and was
+  proven by a negative control: renaming one scan to `zonez` fails it.
+  (PR #261, stacked on #260)
+- **#232 does not heal by a local pass.** `test_respawn_live` passed once on
+  a dev box (71 s) and was promoted to `[world-slow]`; CI then failed it on
+  the same leg twice -- `respawn point rests on the walk surface` (r=95.2 vs
+  rest=101.5) in both #262 and #263 `godot (g4)` -- because `[all]` includes
+  `[world-slow]`, so a red pin is a red sweep. It is pinned back in
+  `[untriaged]` with that evidence. `test_scene_enemy_respawn` fails at 240 s
+  ("captured record exists for the wolf") and stays out too.
+- **#198 gets its documented minimum.** `CONTRIBUTING.md` says an
+  agent-opened PR can show only Cloudflare Pages, and that a green tick there
+  is not a verified PR.
+- **The sun's shadow tier never applied.** `SkyLaw.configure_sun` assigned
+  `directional_shadow_atlas_size` on the `DirectionalLight3D`; that is not a
+  light property in Godot 4.7, so every sun build raised "Invalid assignment"
+  and the HIGH/MEDIUM/LOW atlas was never set at all. The atlas is a
+  RenderingServer allocation (`directional_shadow_atlas_set_size`), and
+  `probe_world_atmosphere` now fails if the phantom property comes back.
+
 ## 2026-12-01 -- the promotion round: six PRs, one promote, and a mirror that had been drifting
 
 Every open PR was pre-rebased so the merge had nothing to resolve, then merged

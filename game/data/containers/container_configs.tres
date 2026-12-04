@@ -1,13 +1,9 @@
-[gd_resource type="Resource" script_class="ContainerConfigs" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ContainerConfigData" load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://core/schemas/container_config_data.gd" id="1"]
 
 [resource]
 script = ExtResource("1")
-# Container Configuration Data
-# All container types defined here - edit this file to add/modify containers!
-# Expansion tier costs are fixed in container_config_data.gd (DEFAULT_EXPANSION_COSTS).
-# Container configurations
 containers = {
     0: {
         "name": "Inventory",
@@ -27,8 +23,8 @@ containers = {
     1: {
         "name": "Bank",
         "base_slots": 100,
-        "max_slots": 400,
-        "max_tier": 25,
+        "max_slots": 220,
+        "max_tier": 10,
         "allow_stack": true,
         "max_stack": 9999,
         "grid_cols": 10,
@@ -42,8 +38,8 @@ containers = {
     2: {
         "name": "Guild Vault",
         "base_slots": 200,
-        "max_slots": 800,
-        "max_tier": 50,
+        "max_slots": 320,
+        "max_tier": 10,
         "allow_stack": true,
         "max_stack": 9999,
         "grid_cols": 10,
@@ -58,8 +54,8 @@ containers = {
     3: {
         "name": "House Storage",
         "base_slots": 50,
-        "max_slots": 200,
-        "max_tier": 12,
+        "max_slots": 170,
+        "max_tier": 10,
         "allow_stack": true,
         "max_stack": 9999,
         "grid_cols": 10,
@@ -151,3 +147,16 @@ containers = {
         "two_sided": true
     },
 }
+expansion_costs = [
+    {"slots": 12, "currency": "gold", "base_cost": 1000},
+    {"slots": 12, "currency": "gold", "base_cost": 2500},
+    {"slots": 12, "currency": "gold", "base_cost": 5000},
+    {"slots": 12, "currency": "gold", "base_cost": 10000},
+    {"slots": 12, "currency": "gold", "base_cost": 25000},
+    {"slots": 12, "currency": "gold", "base_cost": 50000},
+    {"slots": 12, "currency": "gold", "base_cost": 100000},
+    {"slots": 12, "currency": "gold", "base_cost": 250000},
+    {"slots": 12, "currency": "gold", "base_cost": 500000},
+    {"slots": 12, "currency": "gold", "base_cost": 1000000},
+]
+

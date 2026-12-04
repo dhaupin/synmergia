@@ -30,6 +30,13 @@ React/Vite/Tailwind app deployed on Cloudflare Pages. The docs portal lives in
 | **Social** | Guilds with ranks and permissions, parties and raids, friends/ignore, chat, territory claims, and community governance |
 | **Platform** | Browser WASM client, authoritative Godot server, Docker-based shard mesh, and a React/Vite web portal |
 
+The numbers those systems run on are authored records, not code. A schema in
+`game/core/schemas/` owns the shape and one `.tres` under `game/data/` owns the
+values -- capacity, prices, reward curves, spawn rosters, water features. A
+service refuses by name when a record is missing or malformed instead of falling
+back to a second copy in code, and `game/tests/test_record_install_contract.gd`
+is the gate that keeps it that way.
+
 ## What is still in progress
 
 - A player-run market/auction and deeper crafting professions.
@@ -93,8 +100,9 @@ sh ./scripts/setup-dev.sh
 godot --editor game/
 
 # Run the one headless test runner.
-sh ./scripts/godot_test_runner.sh          # default regression set
-sh ./scripts/godot_test_runner.sh --all    # every test_*.gd
+sh ./scripts/godot_test_runner.sh            # smoke set: the 46 s default gate
+sh ./scripts/godot_test_runner.sh --set world --set combat   # areas you touched
+sh ./scripts/godot_test_runner.sh --all      # every test_*.gd
 ```
 
 For the website:
@@ -108,6 +116,23 @@ npm run build     # type-check + prerender
 See [DEVCODE.md](DEVCODE.md) for environment details, sidecars, shard mode,
 and the test-runner mechanics.
 
+## Verify a change
+
+Five gates cover most changes, and CI runs the same scripts plus the relation gate.
+
+```bash
+sh ./scripts/godot_test_runner.sh                 # smoke set, ~46 s
+sh ./scripts/godot_test_runner.sh --lint-sets     # every test is in a set or pinned
+sh scripts/test_select.sh --base origin/staging   # which sets this diff needs
+node scripts/sync_godot_data.ts --check           # the web data mirror is current
+python3 scripts/check_docs_links.py               # every Markdown link resolves
+```
+
+The bare runner is the `smoke` set in `scripts/testsets.conf`; `--set <name>`
+runs one area, `--list-sets` prints them, and `scripts/test_select.sh` maps a
+diff onto the sets that can actually see it. A pull request carries the receipt
+-- the runner line -- rather than an assertion. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Documentation
 
 | | |
@@ -118,7 +143,8 @@ and the test-runner mechanics.
 | [World design](labs/world-building.md) | Current world index: topology, terrain, retired claims |
 | [Labs index](labs/README.md) | The PRD and design-doc map |
 | [Developer notes](AGENTS.md) | Code conventions, patterns, and autoload rules |
-| [Contributing](CONTRIBUTING.md) | Setup, conventions, tests, and pull requests |
+| [Contributing](CONTRIBUTING.md) | Setup, conventions, tests, pull requests, and the merge flow |
+| [Changelog](CHANGELOG.md) | What landed, grouped by round, with PR numbers |
 | [Dev environment](DEVCODE.md) | Rebuilding the dev loop from the repo alone |
 | [Game-server deployment](DEPLOY.md) | Docker profiles, operations, and production notes |
 | [Web deployment](DEPLOY_WEB.md) | Website and browser-client deployment |

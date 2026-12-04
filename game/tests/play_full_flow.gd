@@ -24,6 +24,7 @@ var _schedule: Array = []      # [[time, Callable], ...]
 var _pass := 0
 var _fail := 0
 var _shots := 0
+var _world_entries := 0   # both flows must actually reach the world
 var _journal: Array = []       # adventure log lines for the summary
 
 # combat taps for the play leg
@@ -46,7 +47,7 @@ func _initialize() -> void:
 	_schedule = [
 		[1.2, _leg1_menu],
 		[1.5, _leg1_press_start],
-		[2.3, _leg1_login_guest],
+		[2.3, _leg1_register],
 		[3.5, _leg1_lobby_create],
 		[4.6, _leg1_char_select],
 		[4.9, _leg1_pick_species],
@@ -55,16 +56,7 @@ func _initialize() -> void:
 		[7.5, _leg1_world_check],
 		[7.8, _leg1_play_combat],
 		[11.0, _leg1_world_journal],
-		[11.3, _leg2_register],
-		[12.5, _leg2_lobby],
-		[12.8, _leg2_create],
-		[13.8, _leg2_char_select],
-		[14.1, _leg2_pick_species],
-		[14.4, _leg2_pick_class],
-		[14.7, _leg2_confirm],
-		[17.7, _leg2_back_in_lobby],
-		[18.3, _leg2_world_check],
-		[18.9, _leg2_sweep_and_finish],
+		[11.3, _run_leg2],
 	]
 
 func _process(delta: float) -> bool:
@@ -87,6 +79,21 @@ func _ok(label: String, cond: bool, detail: String = "") -> void:
 
 func _scene() -> Node:
 	return current_scene
+
+## Wait (bounded) for a named scene to become current.
+##
+## A frame count is not enough. `GameManager` transitions are async and hold the
+## loading overlay for `MIN_VISIBLE_MS = 700`, so awaiting two frames after a
+## state change reads the PREVIOUS screen -- which is exactly how leg 2 spent
+## months reporting "login screen reached" on a scene that was still the world.
+func _await_scene(scene_name: String, timeout_s: float = 8.0) -> Node:
+	var deadline := Time.get_ticks_msec() + int(timeout_s * 1000.0)
+	while Time.get_ticks_msec() < deadline:
+		var s := current_scene
+		if s != null and s.name == scene_name:
+			return s
+		await process_frame
+	return null
 
 func _gm() -> Node:
 	return root.get_node_or_null("GameManager")
@@ -147,15 +154,37 @@ func _leg1_press_start() -> void:
 	print("--- leg 1: start (round-6 single flow) ---")
 	_press("MenuButtons/StartButton")
 
-func _leg1_login_guest() -> void:
+func _leg1_register() -> void:
+	# Guest play is RETIRED (login.gd: "every account is email-bound; there
+	# is no guest door"), so the only way into the lobby is a real account.
+	# LEG 1 registers one THROUGH THE FORM -- the path a player takes,
+	# including the email gate the retired guest door skipped.
 	var s := _scene()
 	_ok("login reached via Start", s != null and s.name == "Login",
 		"(scene %s)" % (s.name if s else "null"))
-	_press("Center/Panel/Form/Buttons/GuestButton")
+	var mode_btn: Button = s.get_node_or_null("Center/Panel/Form/Buttons/RegisterButton") if s else null
+	if mode_btn:
+		mode_btn.pressed.emit()  # "Create Account" flips the form to REGISTER
+		await process_frame
+	var uname: LineEdit = s.get_node_or_null("Center/Panel/Form/UsernameField") if s else null
+	var passwd: LineEdit = s.get_node_or_null("Center/Panel/Form/PasswordField") if s else null
+	var dname: LineEdit = s.get_node_or_null("Center/Panel/Form/DisplayNameField") if s else null
+	var email: LineEdit = s.get_node_or_null("Center/Panel/Form/EmailField") if s else null
+	_ok("register form present", uname != null and passwd != null and email != null)
+	if uname == null or passwd == null or email == null:
+		return
+	var acc := "first_%d" % (int(Time.get_unix_time_from_system()) % 1000000)
+	uname.text = acc
+	passwd.text = "hunter2hunter2"
+	if dname:
+		dname.text = "Firstlight"
+	email.text = "%s@example.com" % acc
+	print("  [journey] registering '%s' through the form" % acc)
+	_press("Center/Panel/Form/Buttons/LoginButton")  # "Create account and enter"
 
 func _leg1_lobby_create() -> void:
 	var s := _scene()
-	_ok("lobby reached via guest login", s != null and s.name == "Lobby",
+	_ok("lobby reached after the first account", s != null and s.name == "Lobby",
 		"(scene %s)" % (s.name if s else "null"))
 	_press("Center/Panel/VBox/Buttons/CreateButton")
 
@@ -166,10 +195,16 @@ func _leg1_char_select() -> void:
 	_ok("state CHARACTER_SELECT", gm != null and gm.current_state == gm.GameState.CHARACTER_SELECT)
 	_shot("02_character_select")
 
+## The card grid lives under the scroll body (character_select.gd @onready
+## reads $SpeciesScroll/List/SpeciesContainer); the old bare
+## "SpeciesContainer" path matched nothing and the leg failed on a
+## missing node, not on an empty grid.
+const SPECIES_CONTAINER_PATH: String = "SpeciesScroll/List/SpeciesContainer"
+
 func _leg1_pick_species() -> void:
 	# Real UI path: press the first species card's Select button.
 	var s := _scene()
-	var container: Node = s.get_node_or_null("SpeciesContainer") if s else null
+	var container: Node = s.get_node_or_null(SPECIES_CONTAINER_PATH) if s else null
 	if container == null or container.get_child_count() == 0:
 		_ok("species cards rendered", false)
 		return
@@ -185,7 +220,7 @@ func _leg1_pick_class() -> void:
 	var s := _scene()
 	await process_frame
 	await process_frame
-	var container: Node = s.get_node_or_null("SpeciesContainer") if s else null
+	var container: Node = s.get_node_or_null(SPECIES_CONTAINER_PATH) if s else null
 	if container == null or container.get_child_count() == 0:
 		_ok("class cards rendered", false)
 		return
@@ -213,6 +248,8 @@ func _leg1_world_check() -> void:
 	print("--- leg 1: entering world ---")
 	var s := _scene()
 	var in_world: bool = s != null and s.name == "GlobeWorld"
+	if in_world:
+		_world_entries += 1
 	_ok("world loaded via character select (globe)", in_world)
 	var gm := _gm()
 	_ok("state PLAYING", gm != null and gm.current_state == gm.GameState.PLAYING)
@@ -254,7 +291,18 @@ func _leg1_play_combat() -> void:
 		_ok("training dummy present", false)
 		return
 	var dummy: Node = dummies[0]
-	dummy.global_position = p.global_position + Vector3(0, 0, -1.5)
+	# The dummy goes where the body is FACING, not along world -Z. On the
+	# globe the ground plane is the planet tangent and the body never turns
+	# its root, so a world-space offset is the planar law the hitbox gave up
+	# (Skill.body_facing): at spawn the body's facing is tangential +Y while
+	# world -Z put the dummy 90 degrees off the swing, and the swing swept
+	# empty air 1.5 m in front. The old placement made a working swing look
+	# like "0 dmg through armor".
+	var SK = load("res://core/combat/skill.gd")
+	var fwd: Vector3 = SK.body_facing(p)
+	if fwd == Vector3.ZERO:
+		fwd = (dummy.global_position - p.global_position).normalized()
+	dummy.global_position = p.global_position + fwd * 1.2
 	await process_frame
 	var hp0: int = dummy.health_component.current_health
 	for i in range(6):
@@ -264,6 +312,10 @@ func _leg1_play_combat() -> void:
 	var hp1: int = dummy.health_component.current_health
 	_ok("combat works after the full journey", hp1 < hp0,
 		"(%d dmg through armor)" % (hp0 - hp1))
+	_ok("the swing lands where the body faces",
+		SK.body_facing(p).dot((dummy.global_position - p.global_position).normalized()) > 0.9,
+		"(facing %s, target %s)" % [str(SK.body_facing(p)),
+			str((dummy.global_position - p.global_position).normalized())])
 
 func _leg1_world_journal() -> void:
 	print("--- leg 1 journal ---")
@@ -277,22 +329,41 @@ func _leg1_world_journal() -> void:
 ## LEG 2: register -> lobby -> create -> linked char -> auto-play
 ## =================================================================
 
+## Leg 2 is ONE coroutine, not a list of fixed-time schedule entries.
+##
+## Every step waits for the screen it needs, so a slow transition can no longer
+## make a leg assert against the previous screen. The old schedule fired leg 2's
+## steps on a clock started before leg 2 had even begun.
+func _run_leg2() -> void:
+	await _leg2_register()
+	await _leg2_lobby()
+	await _leg2_create()
+	await _leg2_char_select()
+	await _leg2_pick_species()
+	await _leg2_pick_class()
+	await _leg2_confirm()
+	await _leg2_back_in_lobby()
+	await _leg2_world_check()
+	await _leg2_sweep_and_finish()
+
 func _leg2_register() -> void:
 	print("--- leg 2: account flow ---")
 	# Leave the world; simulate the end_game path back to the front door.
 	var gm := _gm()
 	gm.change_state(gm.GameState.MAIN_MENU)
-	await process_frame
-	await process_frame
+	var menu := await _await_scene("MainMenu")
+	_ok("end game returns to the main menu", menu != null,
+		"(scene %s)" % (str(_scene().name) if _scene() else "null"))
 	# Round-6 menu: the one Start button opens the login screen. A real
 	# player presses Start, flips the form to REGISTER mode, fills it,
 	# and submits.
 	_press("MenuButtons/StartButton")
-	await process_frame
-	await process_frame
 	# login.gd: switch to REGISTER mode, fill the form, submit.
-	var s := _scene()
-	_ok("login screen reached", s != null and s.name == "Login")
+	var s := await _await_scene("Login")
+	_ok("login screen reached", s != null and s.name == "Login",
+		"(scene %s)" % (str(_scene().name) if _scene() else "null"))
+	if s == null:
+		return
 	var create_btn: Button = s.get_node_or_null("Center/Panel/Form/Buttons/RegisterButton") if s else null
 	if create_btn:
 		create_btn.pressed.emit()  # flips to REGISTER mode
@@ -303,20 +374,26 @@ func _leg2_register() -> void:
 	if uname == null or passwd == null:
 		_ok("login form fields present", false)
 		return
+	var email: LineEdit = s.get_node_or_null("Center/Panel/Form/EmailField") if s else null
+	if email == null:
+		_ok("email field present", false)
+		return
 	var acc := "hero_%d" % (int(Time.get_unix_time_from_system()) % 1000000)
 	uname.text = acc
 	passwd.text = "hunter2hunter2"
 	if dname:
 		dname.text = "Journey"
+	# register() has required an email since accounts became email-bound:
+	# this call used to pass three args and silently fail the gate.
+	email.text = "%s@example.com" % acc
 	print("  [journey] registering account '%s'" % acc)
-	var ls = root.get_node_or_null("LoginService")
-	_ok("register accepted", ls != null and ls.register(acc, passwd.text, "Journey"))
+	_press("Center/Panel/Form/Buttons/LoginButton")  # "Create account and enter"
 	_shot("05_registered")
 
 func _leg2_lobby() -> void:
-	await process_frame
-	var s := _scene()
-	_ok("lobby reached after register", s != null and s.name == "Lobby")
+	var s := await _await_scene("Lobby")
+	_ok("lobby reached after register", s != null and s.name == "Lobby",
+		"(scene %s)" % (str(_scene().name) if _scene() else "null"))
 	var gm := _gm()
 	_ok("state LOBBY", gm != null and gm.current_state == gm.GameState.LOBBY)
 	_shot("06_lobby")
@@ -325,8 +402,9 @@ func _leg2_create() -> void:
 	_press("Center/Panel/VBox/Buttons/CreateButton")
 
 func _leg2_char_select() -> void:
-	var s := _scene()
-	_ok("character select reached from lobby", s != null and s.name == "CharacterSelect")
+	var s := await _await_scene("CharacterSelect")
+	_ok("character select reached from lobby", s != null and s.name == "CharacterSelect",
+		"(scene %s)" % (str(_scene().name) if _scene() else "null"))
 	var gm := _gm()
 	var creating: String = gm.get_meta("creating_for_account", "") if gm else ""
 	_ok("creating_for_account meta set", creating != "", "(%s)" % creating)
@@ -340,16 +418,33 @@ func _leg2_pick_class() -> void:
 	_leg1_pick_class()
 
 func _leg2_confirm() -> void:
-	var s := _scene()
-	var play: Button = s.get_node_or_null("PlayButton") if s else null
-	if play and not play.disabled:
+	# The Play button only ARMS once the class card's selection has been
+	# applied, and two frames is not a promise. Pressing a disabled button is
+	# silent, which is how this leg spent 12 s waiting for a create that was
+	# never submitted and then blamed the account store.
+	var deadline := Time.get_ticks_msec() + 6000
+	var play: Button = null
+	while Time.get_ticks_msec() < deadline:
+		var s := _scene()
+		play = s.get_node_or_null("PlayButton") if s else null
+		if play != null and not play.disabled:
+			break
+		await process_frame
+	_ok("play button armed in the account flow", play != null and not play.disabled)
+	if play != null and not play.disabled:
 		play.pressed.emit()
 
 func _leg2_back_in_lobby() -> void:
 	# The create path links the character to the account, returns to the
 	# lobby, and the lobby auto-plays the fresh character via the
-	# last_character_id meta. By now that auto-play has already fired, so
-	# we verify the linkage trail instead of pressing anything.
+	# last_character_id meta. Wait for that auto-play instead of a clock,
+	# then verify the linkage trail instead of pressing anything.
+	var deadline := Time.get_ticks_msec() + 12000
+	while Time.get_ticks_msec() < deadline:
+		var gm0 := _gm()
+		if gm0 != null and gm0.current_state == gm0.GameState.PLAYING:
+			break
+		await process_frame
 	var gm := _gm()
 	var creating: String = gm.get_meta("creating_for_account", "") if gm else ""
 	_ok("creating_for_account meta cleared", creating == "")
@@ -373,8 +468,10 @@ func _leg2_back_in_lobby() -> void:
 
 func _leg2_world_check() -> void:
 	print("--- leg 2: world via account flow ---")
-	var s := _scene()
+	var s := await _await_scene("GlobeWorld", 12.0)
 	var in_world: bool = s != null and s.name == "GlobeWorld"
+	if in_world:
+		_world_entries += 1
 	_ok("world loaded via lobby play (globe)", in_world)
 	var gm := _gm()
 	_ok("state PLAYING (account flow)", gm != null and gm.current_state == gm.GameState.PLAYING)
@@ -403,6 +500,15 @@ func _leg2_sweep_and_finish() -> void:
 	print("  Damage dealt: %d | crits: %d | kill rewards: %d | loot drops seen: %d" % [
 		_dmg_dealt[0], _crits[0], _rewards[0], _loot_drops[0]])
 	print("  Screenshots: %d" % _shots)
-	_ok("journey completed with screenshots", _shots > 0)
+	# Screenshots need a renderer: under `--headless` there is none, and this
+	# probe used to FAIL here for the only reason that it was run the way CI
+	# runs it. The claim is made only where it can be true; in its place the
+	# headless run asserts the thing the photos were evidence FOR.
+	_ok("the journey entered the world from both flows", _world_entries >= 2,
+		"(%d entr%s)" % [_world_entries, "y" if _world_entries == 1 else "ies"])
+	if DisplayServer.get_name() == "headless":
+		print("  [journey] screenshots not claimed: headless has no renderer (run under xvfb for photos)")
+	else:
+		_ok("journey completed with screenshots", _shots > 0, "(%d)" % _shots)
 	print("=== FULL-FLOW JOURNEY: %d passed, %d failed ===" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)

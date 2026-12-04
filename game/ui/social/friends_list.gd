@@ -14,7 +14,7 @@ const CharacterData = preload("res://core/schemas/character_data.gd")
 const InteractionModalLib = preload("res://ui/components/interaction_modal.gd")
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
-## fail compile when autoloads are absent -- test_islands).
+## fail compile when autoloads are absent -- script mode has no autoloads).
 func _friendsservice() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("FriendsService")) if tree and tree.root else null
@@ -36,8 +36,31 @@ func _ready() -> void:
 	_bind_service_signals()
 
 
+## The panel's own accessibility pass, run after UIPanel._ready built the
+## section tabs. Three lists talked as "ItemList"; the section names live in the
+## tab strip, so a screen reader read a list of names with no idea which one was
+## friends, requests or blocked. Focus modes are reused, so no stop is added.
 func _setup_accessibility() -> void:
-	pass
+	focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_accessibility(self, "Friends",
+		"Friends, incoming requests and blocked players, in three sections.",
+		focus_mode)
+	if _tab_container != null:
+		UIStyles.apply_accessibility(_tab_container, "Friend sections",
+			"Tab reaches the Friends, Requests and Blocked sections.",
+			_tab_container.focus_mode)
+	if _friends_list != null:
+		UIStyles.apply_accessibility(_friends_list, "Friends list",
+			"One row per friend. Online friends show the zone they are in; offline rows are dimmed.",
+			_friends_list.focus_mode)
+	if _requests_list != null:
+		UIStyles.apply_accessibility(_requests_list, "Pending friend requests",
+			"Requests waiting for your answer. Selecting one and choosing Accept or Decline answers it.",
+			_requests_list.focus_mode)
+	if _blocked_list != null:
+		UIStyles.apply_accessibility(_blocked_list, "Blocked players",
+			"Players you have blocked. Selecting one and choosing Unblock restores them.",
+			_blocked_list.focus_mode)
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	pass
@@ -263,7 +286,7 @@ func _show_friend_options(friend_id: String, friend_name: String) -> void:
 	var friend_id_ref := friend_id
 	InteractionModalLib.show_modal(self, "Remove Friend",
 		"Remove %s from friends?" % friend_name, "Remove", false,
-		func(_text: String) -> void: _remove_friend(friend_id_ref))
+		func(_text: String) -> void: _remove_friend(friend_id_ref), true)
 
 func _remove_friend(friend_id: String) -> void:
 	if _friendsservice():

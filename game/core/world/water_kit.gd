@@ -123,6 +123,10 @@ func build_corridor(parent: Node3D, volume, style: Dictionary = {}) -> MeshInsta
 	var uvs := PackedVector2Array()
 	var idx := PackedInt32Array()
 	var n: int = path.size()
+	# THE FALL SEGMENTS the caller already resolved through `fall_segments`:
+	# the ribbon is SPLIT over a drop, because a strip that spans a fall can
+	# only draw a stretched slope. The falling face is `build_falls`.
+	var skip_segments: PackedInt32Array = style.get("drop_segments", PackedInt32Array())
 	for i in n:
 		var dir: Vector3 = path[i].normalized()
 		var radius: float = surf[i] if surf.size() == n else float(volume.surface_radius)
@@ -137,15 +141,12 @@ func build_corridor(parent: Node3D, volume, style: Dictionary = {}) -> MeshInsta
 		tangent = tangent.normalized()
 		var side: Vector3 = dir.cross(tangent).normalized()
 		var half_m: float = radius * half_ang
-		# MOUTH FLARE: a river spreads as it meets standing water. Widening
-		# over the last fifth is the delta, drawn from the same nodes the law
-		# samples -- no second geometry, no second path.
+		# MOUTH FLARE: a river spreads as it meets standing water. The fan is
+		# `corridor_flare_k` -- ONE law, also called by the foam band's width,
+		# so the delta cannot be drawn twice with two shapes.
 		var flare: float = float(style.get("mouth_flare", 1.0))
-		if flare > 1.0 and n > 4:
-			var t: float = float(i) / float(n - 1)
-			if t > 0.8:
-				var k: float = (t - 0.8) / 0.2
-				half_m *= 1.0 + (flare - 1.0) * k * k
+		var flare_from: float = float(style.get("mouth_flare_from_t", 0.8))
+		half_m *= corridor_flare_k(i, n, flare, flare_from)
 		var center: Vector3 = dir * radius
 		verts.append(center - side * half_m)
 		verts.append(center + side * half_m)
@@ -153,7 +154,7 @@ func build_corridor(parent: Node3D, volume, style: Dictionary = {}) -> MeshInsta
 		normals.append(dir)
 		uvs.append(Vector2(0.0, float(i)))
 		uvs.append(Vector2(1.0, float(i)))
-		if i + 1 < n:
+		if i + 1 < n and not skip_segments.has(i):
 			var a: int = i * 2
 			idx.append_array(PackedInt32Array([a, a + 1, a + 2, a + 1, a + 3, a + 2]))
 	var arrays := []
@@ -169,7 +170,9 @@ func build_corridor(parent: Node3D, volume, style: Dictionary = {}) -> MeshInsta
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if bool(style.get("shader", false)):
-		mi.material_override = _corridor_shader(style)
+		var shader_style: Dictionary = style.duplicate()
+		shader_style["node_count"] = n
+		mi.material_override = _corridor_shader(shader_style)
 		parent.add_child(mi)
 		return mi
 	var mat := StandardMaterial3D.new()
@@ -223,6 +226,203 @@ func build_sea_shell(parent: Node3D, sea_radius: float, volume,
 	return mi
 
 
+## THE MOUTH FLARE as ONE law: a corridor's half-width multiplier at path node
+## `i` of `n`. 1.0 until `from_t`, then a quadratic run to `flare` at the
+## mouth. The geometry multiplies by it and the foam band derives its width
+## from the same call, so "change the flare, the foam follows" is structural
+## rather than two numbers kept in step by hand.
+static func corridor_flare_k(i: int, n: int, flare: float, from_t: float = 0.8) -> float:
+	if flare <= 1.0 or n <= 4:
+		return 1.0
+	var t: float = float(i) / float(n - 1)
+	var start: float = clampf(from_t, 0.0, 0.999)
+	if t <= start:
+		return 1.0
+	var k: float = (t - start) / maxf(1e-5, 1.0 - start)
+	return 1.0 + (flare - 1.0) * k * k
+
+
+## THE FOAM BAND's half width in meters at node `i` (#188): the EXTRA half
+## width the flare added there, times the record's `foam_width_k`. Zero before
+## the flare starts, widest at the mouth -- foam is a property of the delta, so
+## it cannot be authored as a second width that disagrees with the fan.
+static func corridor_foam_half_m(radius: float, half_ang: float, i: int, n: int,
+		flare: float, from_t: float, width_k: float) -> float:
+	var extra: float = radius * half_ang * (corridor_flare_k(i, n, flare, from_t) - 1.0)
+	return maxf(0.0, extra * maxf(0.0, width_k))
+
+
+## THE FOAM BAND as a fraction of the drawn half width, which is what the
+## corridor shader can ask for (it shades UV.x 0..1 across the ribbon). The
+## radius cancels, so one number serves every node: the foam is the outer
+## `(flare - 1) * width_k / flare` of the ribbon.
+static func corridor_foam_uv(flare: float, width_k: float) -> float:
+	if flare <= 1.0 or width_k <= 0.0:
+		return 0.0
+	return clampf((flare - 1.0) * width_k / flare, 0.0, 0.5)
+
+
+## The corridor's lateral `side` axis at node `i` (the direction the ribbon
+## widens along). Extracted so the ribbon and a fall face build the SAME frame:
+## a fall drawn on a second frame would not sit on the water it falls from.
+static func corridor_side(path: PackedVector3Array, i: int) -> Vector3:
+	var n: int = path.size()
+	if n < 2:
+		return Vector3.RIGHT
+	var dir: Vector3 = path[clampi(i, 0, n - 1)].normalized()
+	var ahead: Vector3 = path[mini(i + 1, n - 1)].normalized()
+	var behind: Vector3 = path[maxi(i - 1, 0)].normalized()
+	var tangent: Vector3 = ahead - behind
+	tangent = tangent - dir * tangent.dot(dir)
+	if tangent.length() < 1e-6:
+		tangent = dir.cross(Vector3.UP)
+		if tangent.length() < 1e-6:
+			tangent = dir.cross(Vector3.RIGHT)
+	tangent = tangent.normalized()
+	return dir.cross(tangent).normalized()
+
+
+## THE FALL SEGMENTS (#187): the ONE place the drop threshold is applied. A
+## segment falls when the river law's own drop for it reaches `min_drop`
+## (`TerrainGen.WATERFALL_MIN_DROP`, the constant the seam mask uses), so the
+## drawn fall and the painted seam cannot disagree about which node drops.
+static func fall_segments(drops: PackedFloat32Array, min_drop: float) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	if min_drop <= 0.0:
+		return out
+	for i in drops.size():
+		if drops[i] >= min_drop:
+			out.append(i)
+	return out
+
+
+## Build a corridor's FALLS: for every falling segment, the vertical face the
+## water plunges down (a radial sheet from the drop's top past its landing) and
+## a spray card at the landing. The caller splits the ribbon over those same
+## segments (`drop_segments`), so a fall reads as falling water rather than a
+## stretched slope.
+##
+## `features` is the authored `WaterFeatureData`; a null record draws nothing
+## (a data mistake costs paint, never law). Returns ONE MeshInstance3D carrying
+## two surfaces (faces, spray) -- one node, two draws, never a mesh per fall --
+## or null when nothing falls.
+func build_falls(parent: Node3D, volume, features, min_drop: float,
+		style: Dictionary = {}) -> MeshInstance3D:
+	if parent == null or volume == null or features == null:
+		return null
+	var drops: PackedFloat32Array = volume.corridor_drops
+	var path: PackedVector3Array = volume.corridor_path
+	var surf: PackedFloat32Array = volume.corridor_surface
+	var half_ang: float = float(volume.corridor_half_width)
+	var n: int = path.size()
+	if drops.size() < 1 or n < 2 or half_ang <= 0.0:
+		return null
+	var segs: PackedInt32Array = fall_segments(drops, min_drop)
+	if segs.is_empty():
+		return null
+	var flare: float = float(style.get("mouth_flare", 1.0))
+	var flare_from: float = float(style.get("mouth_flare_from_t", 0.8))
+	var face_v := PackedVector3Array()
+	var face_nm := PackedVector3Array()
+	var face_uv := PackedVector2Array()
+	var face_ix := PackedInt32Array()
+	var spray_v := PackedVector3Array()
+	var spray_nm := PackedVector3Array()
+	var spray_uv := PackedVector2Array()
+	var spray_ix := PackedInt32Array()
+	for si in segs:
+		if si + 1 >= n:
+			continue
+		var drop: float = float(drops[si])
+		var d0: Vector3 = path[si].normalized()
+		var d1: Vector3 = path[si + 1].normalized()
+		var r0: float = surf[si] if surf.size() == n else float(volume.surface_radius)
+		var r1: float = surf[si + 1] if surf.size() == n else float(volume.surface_radius)
+		var h0: float = r0 * half_ang * corridor_flare_k(si, n, flare, flare_from)
+		var h1: float = r1 * half_ang * corridor_flare_k(si + 1, n, flare, flare_from)
+		var side0: Vector3 = corridor_side(path, si)
+		var side1: Vector3 = corridor_side(path, si + 1)
+		# THE FACE: hanging radially inward from the drop's top edge. `maxf`
+		# keeps a huge authored depth from reaching past its own landing by
+		# more than half a drop -- a sheet, not a curtain to the core.
+		var top_c: Vector3 = d0 * r0
+		var bottom_r: float = maxf(r0 - drop * float(features.fall_face_depth_k),
+				r1 - drop * 0.5)
+		var base: int = face_v.size()
+		face_v.append_array(PackedVector3Array([
+			top_c - side0 * h0, top_c + side0 * h0,
+			d0 * bottom_r - side0 * h0, d0 * bottom_r + side0 * h0,
+		]))
+		face_nm.append_array(PackedVector3Array([d0, d0, d0, d0]))
+		face_uv.append_array(PackedVector2Array([
+			Vector2(0.0, 0.0), Vector2(1.0, 0.0),
+			Vector2(0.0, 1.0), Vector2(1.0, 1.0),
+		]))
+		face_ix.append_array(PackedInt32Array([
+			base, base + 1, base + 2, base + 1, base + 3, base + 2,
+		]))
+		# THE SPRAY at the landing: a card in the tangent plane, wider than
+		# the river and sunk by a share of the drop (a tall fall throws far).
+		var land_r: float = r1 - drop * float(features.fall_spray_depth_k)
+		var land_c: Vector3 = d1 * land_r
+		var sr: float = h1 * float(features.fall_spray_radius_k)
+		var fwd: Vector3 = d1.cross(side1).normalized()
+		var sb: int = spray_v.size()
+		spray_v.append_array(PackedVector3Array([
+			land_c - side1 * sr - fwd * sr, land_c + side1 * sr - fwd * sr,
+			land_c - side1 * sr + fwd * sr, land_c + side1 * sr + fwd * sr,
+		]))
+		spray_nm.append_array(PackedVector3Array([d1, d1, d1, d1]))
+		spray_uv.append_array(PackedVector2Array([
+			Vector2(0.0, 0.0), Vector2(1.0, 0.0),
+			Vector2(0.0, 1.0), Vector2(1.0, 1.0),
+		]))
+		spray_ix.append_array(PackedInt32Array([
+			sb, sb + 1, sb + 2, sb + 1, sb + 3, sb + 2,
+		]))
+	var face_arrays: Array = []
+	face_arrays.resize(Mesh.ARRAY_MAX)
+	face_arrays[Mesh.ARRAY_VERTEX] = face_v
+	face_arrays[Mesh.ARRAY_NORMAL] = face_nm
+	face_arrays[Mesh.ARRAY_TEX_UV] = face_uv
+	face_arrays[Mesh.ARRAY_INDEX] = face_ix
+	var spray_arrays: Array = []
+	spray_arrays.resize(Mesh.ARRAY_MAX)
+	spray_arrays[Mesh.ARRAY_VERTEX] = spray_v
+	spray_arrays[Mesh.ARRAY_NORMAL] = spray_nm
+	spray_arrays[Mesh.ARRAY_TEX_UV] = spray_uv
+	spray_arrays[Mesh.ARRAY_INDEX] = spray_ix
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, face_arrays)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, spray_arrays)
+	var mi := MeshInstance3D.new()
+	mi.name = str(style.get("name", "WaterFalls"))
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var face_mat := _paint_material(features.fall_face_color, features.fall_face_alpha)
+	var spray_mat := _paint_material(features.fall_spray_color, features.fall_spray_alpha)
+	mi.set_surface_override_material(0, face_mat)
+	mi.set_surface_override_material(1, spray_mat)
+	parent.add_child(mi)
+	return mi
+
+
+## A falling-water material: translucent, unshaded-ish paint that reads as pale
+## churn rather than polished glass. One factory for the face and the spray so
+## the two can never drift apart.
+func _paint_material(col: Color, alpha: float) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(col.r, col.g, col.b, clampf(alpha, 0.0, 1.0))
+	mat.roughness = 0.9
+	mat.metallic = 0.0
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 0.12
+	return mat
+
+
 ## The corridor's water SHADER: a moving surface. A flat albedo band reads as
 ## paint however well it is lit; two out-of-phase sine trains across UV.y (the
 ## path direction) tilt the normal, so the band catches light unevenly and
@@ -236,17 +436,31 @@ render_mode blend_mix, cull_disabled, depth_draw_never;
 uniform vec4 water_color : source_color = vec4(0.20, 0.46, 0.62, 0.86);
 uniform float flow_speed = 1.6;
 uniform float ripple = 0.35;
+uniform vec4 foam_color : source_color = vec4(0.86, 0.92, 0.94, 0.55);
+uniform float foam_uv = 0.0;
+uniform float foam_from_node = 0.0;
+uniform float foam_last_node = 0.0;
 
 void fragment() {
 	float a = sin(UV.y * 22.0 + TIME * flow_speed);
 	float b = sin(UV.y * 37.0 - TIME * flow_speed * 0.6);
 	float c = sin(UV.x * 9.0 + TIME * 0.4);
 	vec3 tilt = vec3((a + c) * 0.06 * ripple, 0.0, (b + c) * 0.05 * ripple);
-	ALBEDO = water_color.rgb;
-	ALPHA = water_color.a;
+	// THE DELTA'S FOAM (#188): the outer edge of the fan, plus a short line
+	// where the corridor meets standing water. `foam_uv` is the flare-derived
+	// band width, so widening the fan carries the foam out with it -- no
+	// second width to keep in step.
+	float d = min(UV.x, 1.0 - UV.x);
+	float in_flare = step(foam_from_node, UV.y);
+	float band = (1.0 - smoothstep(max(foam_uv * 0.35, 0.0001), max(foam_uv, 0.0002), d)) * in_flare;
+	float mouth = 1.0 - clamp(UV.y - (foam_last_node - 1.0), 0.0, 1.0);
+	float churn = 0.65 + 0.35 * sin(UV.y * 41.0 + TIME * (flow_speed * 1.7));
+	float foam = clamp(max(band, mouth) * churn * step(0.0001, foam_uv), 0.0, 1.0);
+	ALBEDO = mix(water_color.rgb, foam_color.rgb, foam);
+	ALPHA = mix(water_color.a, foam_color.a, foam);
 	NORMAL = normalize(NORMAL + tilt);
-	ROUGHNESS = 0.08;
-	METALLIC = 0.15;
+	ROUGHNESS = mix(0.08, 0.55, foam);
+	METALLIC = mix(0.15, 0.0, foam);
 	EMISSION = water_color.rgb * (0.10 + 0.05 * a) * ripple;
 }
 """
@@ -256,4 +470,16 @@ void fragment() {
 	m.set_shader_parameter("water_color", Color(col.r, col.g, col.b, float(style.get("alpha", 0.86))))
 	m.set_shader_parameter("flow_speed", float(style.get("flow_speed", 1.6)))
 	m.set_shader_parameter("ripple", float(style.get("ripple", 0.35)))
+	# The foam band is DERIVED from the flare (`corridor_foam_uv`), and the
+	# record's `foam_width_k` is the only knob: 0 draws no foam at all.
+	var flare: float = float(style.get("mouth_flare", 1.0))
+	var width_k: float = float(style.get("foam_width_k", 0.0))
+	var from_t: float = float(style.get("mouth_flare_from_t", 0.8))
+	var nodes: int = int(style.get("node_count", 0))
+	var foam_col: Color = style.get("foam_color", Color(0.86, 0.92, 0.94))
+	var foam_a: float = float(style.get("foam_alpha", 0.55))
+	m.set_shader_parameter("foam_color", Color(foam_col.r, foam_col.g, foam_col.b, foam_a))
+	m.set_shader_parameter("foam_uv", corridor_foam_uv(flare, width_k))
+	m.set_shader_parameter("foam_from_node", float(maxi(nodes - 1, 0)) * from_t)
+	m.set_shader_parameter("foam_last_node", float(maxi(nodes - 1, 0)))
 	return m

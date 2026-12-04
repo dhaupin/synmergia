@@ -11,7 +11,7 @@ var _tooltip = null
 var _initialized: bool = false
 
 ## Runtime autoload lookups (script-mode-safe: the bare identifiers fail
-## to compile when autoloads are absent, e.g. --script runs / test_islands).
+## to compile when autoloads are absent, e.g. in --script runs).
 func _gm() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("GameManager")) if tree and tree.root else null

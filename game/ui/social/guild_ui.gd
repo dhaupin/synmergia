@@ -6,7 +6,7 @@ class_name GuildUI
 const UIPanel = preload("res://ui/components/ui_panel.gd")
 
 ## Runtime autoload lookup (script-mode-safe; the bare identifier
-## fails compile when autoloads are absent -- test_islands).
+## fails compile when autoloads are absent -- script mode has no autoloads).
 func _guild_svc() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("GuildService")) if tree and tree.root else null
@@ -24,8 +24,25 @@ func _ready() -> void:
 	_bind_service_signals()
 
 
+## The panel's own accessibility pass, run after UIPanel._ready built the
+## section tab container. The tabs, the two lists and the panel itself were
+## silent; the buttons already say words. Focus modes are reused, so no stop is
+## added to the Tab ring.
 func _setup_accessibility() -> void:
-	pass
+	focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_accessibility(self, "Guild Management",
+		"Guild members, invites and settings, in three sections.", focus_mode)
+	if _tab_container != null:
+		UIStyles.apply_accessibility(_tab_container, "Guild sections",
+			"Tab reaches the Members, Invites and Settings sections.",
+			_tab_container.focus_mode)
+	if _members_list != null:
+		UIStyles.apply_accessibility(_members_list, "Guild members",
+			"One row per member with their rank.", _members_list.focus_mode)
+	if _pending_list != null:
+		UIStyles.apply_accessibility(_pending_list, "Pending guild invites",
+			"Players invited to this guild who have not answered yet.",
+			_pending_list.focus_mode)
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	pass
@@ -237,7 +254,7 @@ func _invite_named(target_name: String) -> void:
 func _on_leave_guild() -> void:
 	InteractionModal.show_modal(self, "Leave Guild",
 		"Are you sure you want to leave the guild?", "Leave", false,
-		func(_text: String) -> void: _leave_guild_confirmed())
+		func(_text: String) -> void: _leave_guild_confirmed(), true)
 
 
 func _leave_guild_confirmed() -> void:

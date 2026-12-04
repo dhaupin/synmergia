@@ -11,12 +11,36 @@ func _ready() -> void:
 	super._ready()
 	set_title("Achievements")
 	set_panel_size(Vector2(500, 450))
-	_setup_accessibility()
+	# Build FIRST, then name. The hook used to run before _setup_ui(), so it
+	# had no controls to name and its `pass` body never showed: the panel and
+	# its whole filter row reached a screen reader with no name at all.
 	_setup_ui()
+	_setup_accessibility()
 	_bind_signals()
 
+## The panel's own accessibility pass, run after its controls exist. A hook
+## that returns `pass` is a claim the surface has been handled; this one names
+## the two things a keyboard/screen-reader player meets here -- the category
+## filters and the list they filter.
 func _setup_accessibility() -> void:
-	pass
+	focus_mode = Control.FOCUS_ALL
+	var filter_bar := get_node_or_null("Panel/Main/FilterBar") as Control
+	if filter_bar != null:
+		UIStyles.apply_accessibility(filter_bar, "%s filters" % _display_title(),
+			"Category filters. Tab reaches each one; Enter selects it.", filter_bar.focus_mode)
+		for child in filter_bar.get_children():
+			var row := child as Control
+			if row == null:
+				continue
+			for stop in row.get_children():
+				var btn := stop as Button
+				if btn != null:
+					UIStyles.apply_accessibility(btn, "Show %s achievements" % btn.text,
+						"Filters the achievement list by category.", btn.focus_mode)
+	var list := get_node_or_null("Panel/Main/AchievementScroll/AchievementList") as Control
+	if list != null:
+		UIStyles.apply_accessibility(list, "Achievement list",
+			"Each achievement is one entry; its progress is read with it.", list.focus_mode)
 
 func _setup_ui() -> void:
 	var panel := get_panel()

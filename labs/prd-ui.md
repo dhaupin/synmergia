@@ -112,7 +112,7 @@ longer urgent for new code.
 | Inspect (tooltips) | DONE for all five kinds: item (inventory, quick access), ability (action bar), player (party frames), NPC/player (target frame), quest (quest list). `TooltipManager.attach()` installs hover AND long-press in one call, anchors the panel to the control, dismisses on an outside touch, and carries the control's secondary action as a 44px button. |
 | Secondary actions | DONE. `SecondaryGesture` gives every right-click affordance a long press. Where the control is also inspectable the action moves INTO the tooltip panel (inspect beats action), so a destructive verb never rides the same gesture as inspection. |
 | Wheel-only affordances | DONE. Minimap zoom is the ZoomSlider (wheel stays a shortcut); chat scrollback gained drag-to-scroll with re-armed follow at the bottom. |
-| Modals | DONE for the canonical modal. One veil (`UIStyles.scrim()`, high-contrast aware), one door (`InteractionModal`), and a focus law: announced on open, focus taken (the field, else the primary), focus given BACK to the opener on close, and the X focusable and named "Close dialog". `test_interaction_modal` gates it. Native `AcceptDialog`/`ConfirmationDialog` remain in 9 files -- converting them is a follow-up, and new work must not add another. |
+| Modals | DONE. One veil (`UIStyles.scrim()`, high-contrast aware) that always covers the SCREEN (the modal joins the host's CanvasLayer, so a small panel cannot leave the world live around the question), one door (`InteractionModal`, primary / ghost / danger variations), and a focus law: announced on open, focus taken (the field, else the primary), focus given BACK to the opener on close, and the X focusable and named "Close dialog". No native `AcceptDialog`/`ConfirmationDialog` anywhere under `ui/`. `test_interaction_modal` + `test_menu_back_stack` gate it. |
 | Loading states | DONE. Three doors, one law: a wait that changes the screen is the full-screen overlay (LOADING/PROGRESS/SUCCESS/ERROR + retry, threaded load with real progress); a wait that does not change the screen is the button (`UIStyles.set_busy`, disabled + "Signing in..."); a wait inside a panel is a status line ("Charting the world..."). A spin never starts under reduce motion, every state change is announced, and a hidden overlay never takes the pointer. `test_ui_loading` gates all four. |
 | The surface | DONE. Zero `StyleBoxFlat.new()` calls remain in `ui/` outside `ui_styles.gd`: a panel is `create_panel_style`, a dot/tint/fill is `create_solid_style`, a chip is `create_overlay_button_style`, a bar is the theme's `ProgressBar` pair + `apply_bar_styles(fill_colour)`. Radius takes a rung or one of two SHAPES ("none" = square, "round" = pill/circle). `test_ui_buttons` fails a hand-built box anywhere in `ui/`. |
 | Buttons | DONE. The 14 hand-built button styleboxes are gone: a HUD chip is `UIStyles.apply_overlay_button` (one authored `overlay_alpha`, rung radius/padding), a context row and a menu row are `GhostButton`, the destructive actions (leave/disband/drop/abandon) are `DangerButton`, the report CTA is `PrimaryButton`. `test_ui_buttons` fails a hand-built `add_theme_stylebox_override` in `ui/` unless it passes a factory or carries a reasoned `ui-button-exempt` marker, and fails a `theme_type_variation` the theme does not register. |
@@ -913,6 +913,25 @@ no OK/Cancel is drawn, the X still closes, focus returns) and fails if
 **The law:** a dialog the player must answer is an `InteractionModal`. Native
 `AcceptDialog`/`ConfirmationDialog` are not used in this project at all -- not
 for confirms, not for prompts, not for pickers.
+
+### The veil is the screen; the door is a themed button
+
+Two defects the exit question exposed, because it was a *copy* of the modal
+rather than the modal: `MenuManager._show_exit_confirm()` built its own dim,
+centre, box, title and buttons.
+
+| Was | Now |
+|---|---|
+| the modal joined the HOST CONTROL, so a 300 px panel left the world bright and clickable around the question | `show_content` joins the nearest `CanvasLayer` above the host (`_layer_for`) -- the veil is the screen, wherever it was opened from |
+| the exit question had no X, no announcement, no focus, and was not on the back-gesture stack | it IS the modal: named `ExitConfirm` on the interaction stack, so back/ESC dismisses it |
+| plain `Button`s for "Keep Playing"/"Exit" | `PrimaryButton`, `GhostButton` for Cancel, and `DangerButton` when the verb destroys something (`destructive` flag: Remove Friend, Leave Guild, Clear Waypoints, Exit) |
+
+`test_interaction_modal` proves the veil covers the screen from a small panel
+(the negative control re-inherits the panel's 300x200 rect and fails three
+legs) and that the three button variations are set; `test_menu_back_stack`
+proves the exit question is the shared modal, on the stack, with a danger door,
+and that a second back dismisses it. A one-veil gate fails if `UIStyles.scrim()`
+is used anywhere but the panel backdrop, the modal, and the style factory.
 
 ### The touch HUD yield: one predicate, no heartbeat
 

@@ -129,8 +129,18 @@ resume_file="${2:-}"
 shift 2
 ;;
 --set)
-want_sets="${want_sets} ${2:-}"
 [ -z "${2:-}" ] && { echo "[runner] --set needs a name (try --list-sets)"; exit 2; }
+# [untriaged] is the RATCHET: names that run in NO set. It is a pin list, not a
+# runnable set -- selecting it runs all of them, which is the opposite of the
+# ratchet's promise ("CI does not run them"). That is not hypothetical: a PR
+# that edited one pinned test pulled the whole pin list into its gate and went
+# red on 181 tests it had never touched. Run a pin by NAME instead.
+if [ "${2:-}" = "untriaged" ]; then
+echo "[runner] 'untriaged' is the pin list, not a runnable set -- run a pin by name:"
+echo "[runner]   sh ./scripts/godot_test_runner.sh <name> -j 1"
+exit 2
+fi
+want_sets="${want_sets} ${2:-}"
 shift 2
 ;;
 --list-sets)

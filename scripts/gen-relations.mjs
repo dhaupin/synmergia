@@ -9,7 +9,7 @@
 // Without --write it prints the declaration to stdout for review.
 
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,10 +17,17 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
 const DATA = join(REPO, 'game', 'data');
 const OUT = join(DATA, 'relations.json');
+// The engine's copy: a generated GDScript table, because whether a `.json` is
+// inside an export pack is an export-filter decision, and a law should not
+// depend on one. `relations.json` remains the source (ruling 3 in
+// labs/prd-tres.md); the lane diffs BOTH files, so the table cannot rot between
+// the gate and the build.
+const GD_OUT = join(REPO, 'game', 'core', 'data', 'relation_families.gd');
 // Invoke the sibling's PUBLIC CLI, never its internals - the interop law is
 // "no host imports a sibling to check a sibling; it invokes the sibling's CLI".
-// The standard is not on npm yet, so there is no bare name to fall back on:
-// an unset TRESRIDGE is a named refusal here, not a module-resolution stack.
+// The standard is public on npm (`tresridge@1.2.0`, the version CI pins), but
+// the path still comes from the environment rather than a package name: an
+// unset TRESRIDGE is a named refusal here, not a module-resolution stack.
 const CLI = process.env.TRESRIDGE;
 if (!CLI) {
   console.error('gen-relations: TRESRIDGE is unset - point it at the standard\'s CLI.');
@@ -89,6 +96,17 @@ const CURATED = {
   'weapons.required_class': { target: 'classes', kind: 'ref' },
   'weather_events.stir_horde_config': { target: 'hordes', kind: 'ref' },
   'zones.npcs': { target: ['models', 'npc'], kind: 'nested' },
+  // #192 world content: a roster row names another record, one level down, so
+  // the rule sees `_id`/`_ids` residue it cannot resolve to a family by name.
+  // The portal's ref_id is a gateway; a gate and a plot carry no id at all.
+  'world_content.enemy_batches.template_id': { target: 'enemies', kind: 'nested' },
+  'world_content.town_npcs.npc_id': { target: 'npc', kind: 'nested' },
+  'world_content.guards.guard_id': { target: 'guards', kind: 'nested' },
+  'world_content.structures.ref_id': { target: 'gateways', kind: 'nested' },
+  // A sigil sink names a mount or a title. The two respawn_soulbind_* rows are
+  // service-owned products (SigilSinkService grants them by code), named in the
+  // baseline below rather than hidden by a permissive `literal`.
+  'balance.sinks.sink_id': { target: ['mounts', 'titles'], kind: 'nested' },
 };
 
 // Edges the rule guessed at one family, but which are really a union.
@@ -102,16 +120,17 @@ const RETARGET = {
   'recipes.output.item_id': ITEM_FAMILIES,
 };
 
+// A family's id prefix, when the derivation cannot see one. A family with a
+// single record has no sibling to compare against, so `graph` reports no prefix
+// and the record's id would then have to BE the filename stem. `world_content` is
+// one record per world whose id is the world's own `WorldData.id` (`main`), and
+// the file keeps the `world_content_` prefix; this restores what the one-file
+// family cannot show.
+const FAMILY_ID_PREFIX = { world_content: 'world_content_' };
+
 // The acknowledged breaks. A baseline names the code, the record, a non-empty
 // reason, and an expiry - there is no `--ignore` (SPEC section 9).
 const BASELINES = [
-  {
-    code: 'dangling-ref',
-    record: 'loot_tables/*.tres',
-    field: 'currency_drops.currency_id',
-    reason: 'RULED: the loader accepts both spellings by design (loot_table.gd normalizes currency_gold->gold for the result key), so bare "gold" is a runtime alias, not a typo. The edge targets `currencies` so real ids resolve; the alias is baselined until the data is normalized to the record id.',
-    expires: '2027-01-31',
-  },
   {
     code: 'dangling-ref',
     record: 'loot_tables/loot_skill_books.tres',
@@ -135,6 +154,13 @@ const BASELINES = [
   },
   {
     code: 'dangling-ref',
+    record: 'balance/sigil_sink_catalog.tres',
+    field: 'sinks.sink_id',
+    reason: 'RULED: the two respawn_soulbind_* sink rows are SERVICE-OWNED products, not records. SigilSinkService grants them by code (a respawn-soulbind grant) and no data/mounts or data/titles record carries that id. The other seven sink_ids (five mounts, two titles) are real records and DO resolve through the union edge. The baseline suppresses this field for this nine-row catalog, which is the cost of one field carrying two id spaces; edit the catalog and add a test leg in test_sigil_sinks.gd rather than trusting the suppression.',
+    expires: '2027-06-30',
+  },
+  {
+    code: 'dangling-ref',
     record: 'titles/title_guild_founder.tres',
     field: 'unlock_source',
     reason: 'RULED: unlock_method 1 (QUEST) with source "found_guild", a SENTINEL for a guild-foundation event rather than a quest record; no quest carries that id. game/tests/test_data_naming_lint.gd accepts a "found_" prefix for method 1 explicitly (tsource.begins_with("found_")), so the token is sanctioned by the host contract, not a typo. unlock_source is documentation-only, never read at runtime.',
@@ -144,6 +170,10 @@ const BASELINES = [
 
 const raw = execFileSync(process.execPath, [CLI, 'graph', DATA, '--json'], { encoding: 'utf8' });
 const { declaration } = JSON.parse(raw);
+
+for (const f of declaration.families) {
+  if (FAMILY_ID_PREFIX[f.key]) f.idPrefix = FAMILY_ID_PREFIX[f.key];
+}
 
 // Apply the retargets.
 for (const e of declaration.edges) {
@@ -179,9 +209,37 @@ declaration.baselines = BASELINES;
 declaration.edges.sort((a, b) => `${a.family}.${a.field}`.localeCompare(`${b.family}.${b.field}`));
 
 const json = JSON.stringify(declaration, null, 2) + '\n';
+
+function gdTable(decl) {
+  const rows = decl.families
+    .slice()
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .map((f) => `\t{"key": ${JSON.stringify(f.key)}, "schema": ${JSON.stringify(f.schema || '')}, "id_prefix": ${JSON.stringify(f.idPrefix || '')}},`);
+  return [
+    '## Generated by scripts/gen-relations.mjs from game/data/relations.json.',
+    '## DO NOT EDIT; run `npm run gen:relations` and commit both files.',
+    '##',
+    '## The engine reads this table so the loader and the declaration cannot',
+    '## drift: DataService warns on a scanned directory that is not a family,',
+    '## and game/tests/test_data_family_parity.gd fails in both directions.',
+    '## The JSON stays the source of truth; this is build output',
+    '## (labs/prd-tres.md, ruling 3).',
+    'extends RefCounted',
+    '',
+    `const FAMILY_COUNT: int = ${decl.families.length}`,
+    '',
+    'const FAMILIES: Array = [',
+    ...rows,
+    ']',
+    '',
+  ].join('\n');
+}
+
 if (process.argv.includes('--write')) {
   writeFileSync(OUT, json);
-  console.error(`wrote ${OUT}: ${declaration.families.length} families, ${declaration.edges.length} edges`);
+  mkdirSync(dirname(GD_OUT), { recursive: true });
+  writeFileSync(GD_OUT, gdTable(declaration));
+  console.error(`wrote ${OUT} and ${GD_OUT}: ${declaration.families.length} families, ${declaration.edges.length} edges`);
 } else {
   process.stdout.write(json);
 }

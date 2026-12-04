@@ -508,13 +508,16 @@ func _run() -> void:
 		and rides.summon("pr_gull", "mount_gullwing"))
 	rides.dismiss("pr_gull")
 
-	# The stable door: words and a key. The MenuManager funnel and the
-	# HudHotkeys U binding are wired to the same "mounts" island the
-	# registry resolves.
-	var IR = load("res://ui/islands/island_registry.gd")
-	_check("the stable door has words: 'mount' and 'stable' trigger the mounts island", \
-		IR.islands_triggered_by("where is the stable").has("mounts") \
-		and IR.islands_triggered_by("summon my mount").has("mounts"))
+	# The stable door: the MenuManager panel and the HudHotkeys U binding.
+	# The old "words" leg read the islands registry, which is retired (it
+	# mounted nothing, so it was deleted) -- and there is no chat command for
+	# the stable, so a word-trigger leg here would be pinning nothing.
+	var mm_src := ""
+	var mm_file := FileAccess.open("res://ui/components/menu_manager.gd", FileAccess.READ)
+	if mm_file != null:
+		mm_src = mm_file.get_as_text()
+	_check("the stable door is the mounts panel on the one funnel", \
+		mm_src.contains("\"mounts\": return _mount_panel"))
 	var hh_src := ""
 	var hh := FileAccess.open("res://ui/hud/hud_hotkeys.gd", FileAccess.READ)
 	if hh != null:

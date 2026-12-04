@@ -72,6 +72,12 @@
                                         observe: () => { hooks.observe(); },
                                         act: (json) => { hooks.act(JSON.parse(json)); },
                                         events: (json) => { hooks.events(JSON.parse(json)); },
+                                        // The eyes are a host capture. Bound only
+                                        // when the host carries the hook, so the
+                                        // facade refuses by name when it does not.
+                                        see: typeof hooks.see === 'function'
+                                                ? (json) => { hooks.see(JSON.parse(json)); }
+                                                : undefined,
                                 },
                                 read: () => global.__synAgentResult,
                                 // The side channel is stateful: a hook that dies
@@ -132,25 +138,20 @@
                                 return matches(snap, predicate, base === null ? undefined : base);
                         }, timeoutMs || 8000);
                 }
-                // The eyes are a HOST capture, not one of the four primitives
-                // the embedded facade carries, so call the hook directly. The
-                // descriptor's `base64` is a real PNG (a virtual file could not
-                // be fetched back, so the host inlines the bytes).
+                // The eyes ride the facade's optional `see` (bound above when the
+                // host carries the hook), so the host's text is decoded in ONE
+                // place and a blind surface refuses in the facade's own words.
+                // The descriptor's `base64` is a real PNG (a virtual file could
+                // not be fetched back, so the host inlines the bytes).
                 async see(opts) {
-                        var hooks = global.SynmergiaAgent;
-                        if (!hooks || typeof hooks.see !== 'function') {
-                                return { ok: false, reason: 'the host carries no see hook' };
-                        }
-                        var raw = hooks.see(opts || {});
-                        // The host publishes JSON TEXT on the side channel (the
-                        // wasm boundary never hands back an object), so decode it
-                        // -- and never let malformed text read as a success.
-                        if (raw && typeof raw === 'object') return raw;
-                        try {
-                                return JSON.parse(raw);
-                        } catch (e) {
-                                return { ok: false, reason: 'the see hook published no decodable result' };
-                        }
+                        var f = this._build();
+                        if (!f) return { ok: false, reason: 'game not ready' };
+                        return f.see(opts || {});
+                }
+                /** True when the surface carries eyes (the host bound `see`). */
+                get canSee() {
+                        var f = this._build();
+                        return !!f && f.canSee === true;
                 }
                 // Multi-agent lives on the door, not in-page; report honestly.
                 async coord() { return { ok: false, reason: 'coordinator needs the door (remote)' }; }
@@ -227,6 +228,7 @@
                 }
 
                 get ready() { return this._t.available; }
+                get canSee() { return this._t.canSee === true; }
 
                 observe() { return this._t.observe(); }
                 act(id, args) { return this._t.act(id, args); }

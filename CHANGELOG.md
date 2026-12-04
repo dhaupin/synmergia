@@ -1,0 +1,207 @@
+# Changelog
+
+What changed, newest first. This is the **short form**: dates are commit dates
+(UTC), each entry cites the pull request or the commit that carries it, and the
+long narrative form -- 91+ dated rounds with the reasoning behind each decision
+-- lives in [`labs/AGENTS_LOG.md`](./labs/AGENTS_LOG.md). The current session
+board is [`labs/TASKS.md`](./labs/TASKS.md).
+
+`staging` is the integration branch; `main` is promoted from it. Anything under
+**Unreleased** is on `staging` and not yet promoted. How to get a change in
+here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+
+## Unreleased (on `staging`)
+
+### Added
+
+- **Authored balance records, one per concept.** Repair pricing (#184),
+  vault sizes/caps/expansion prices (#183), the kill-reward curve (#180), the
+  royale storm ladder (#182) and the vendor location ladder (#185). Each is a
+  schema in `game/core/schemas/`, a `.tres` in `game/data/balance/`, and a
+  named refusal: a missing or malformed record refuses the operation by name
+  and leaves the last good record installed instead of inventing a default.
+- **Container capacity is one authored catalog (#181).** Nine container rows
+  and the ten-tier expansion ladder live in
+  `game/data/containers/container_configs.tres`; `InventoryComponent` and
+  `SlotService` both read it, and `test_container_capacity` pins the equality
+  between what the mounted component reports and what the record declares.
+- **The Forest Devourer has a place to spawn (#254).**
+  `game/data/landmarks/landmark_gloamwood_meadow.tres` anchors it at the mean
+  of the four bearing/reach clusters the Gloamwood treeline spawn table
+  already authors, so it no longer resolves to the planet's core.
+  `test_world_boss_placement` drives `SpawnService.scheduled_spawn_position`
+  itself and lands the boss on the atlas point to 0.00 m.
+
+### Changed
+
+- `GameConfig.Inventory` no longer holds a second copy of the capacity
+  numbers: `max_inventory_slots` / `max_equipment_slots` of `0` means "the
+  record decides", and a positive value is a deliberate per-instance override.
+
+### Fixed
+
+- **The container record had never loaded.** In Godot 4.7.2 a `#` comment line
+  placed immediately before a multi-line value inside a text resource silently
+  swallows that value - property arrives empty, no error. The shipped record
+  was inert and the code fallback was the live catalog; the notes in that file
+  now sit at the end, with a comment saying why (`ca7a3321`).
+- **Dead scheduled world bosses never left the registry.**
+  `SpawnService._on_scheduled_boss_died` cleared the schedule's `boss_id` but
+  left the corpse in `_world_bosses` and registered in `EntityService`, so the
+  registry grew with every kill and a scan for "the boss" found the dead one
+  (#274).
+- **`/horde` called a busy zone an unknown config.** A known config that could
+  not start was reported as `Unknown config 'haven_siege'. Available: ...,
+  haven_siege, ...` - listing the config it had just claimed not to know. A
+  busy zone and a typo now say different things (#274).
+- Mixed indentation in `game/scenes/worlds/terrain_gen.gd` failed the
+  indentation lint outright; mixed indentation is a parse error in 4.7.2, not a
+  warning (#274).
+- `inventory_service._bag_model` read the raw capacity export, which is now
+  `0`, so every record-backed bag looked one slot deep (`ca7a3321`).
+
+### Tests
+
+- `probe_shipwreck_quay` was stale, not the dock: it hardcoded two clock
+  instants and called one of them "outside the boarding window" when the
+  authored window is a quarter hour. Both instants derive from
+  `FerrySchedule.BOARDING_WINDOW_H` now.
+- `play_full_flow` pressed a Guest button `login.gd` retired, and called
+  `LoginService.register()` with three arguments after it began requiring an
+  email. It registers through the real form; its combat legs are still red.
+- New: `test_container_capacity`, `test_world_boss_placement`.
+
+## 2026-12-04 - monolith round on `feat/wild-1204`, not yet on `staging` (#275)
+
+One long-lived branch carrying the records round, the CI selector fix, the
+world and water records, the UI doors and two waves of parallel lanes. Every
+change below was re-run and committed by hand; CI has not been observed on this
+branch, so this entry claims tests, not a green workflow. The narrative is in
+[`labs/TASKS.md`](./labs/TASKS.md) under `2026-12-04j` through `2026-12-04m`.
+
+### Added
+
+- **Sixteen class starter weapons, one per class** (`cc469dd1`).
+  `starter_kits.tres` gained `items_by_class` and `data/weapons/` gained
+  sixteen `wep_*_starter.tres` rows usable at level 1, so a fresh character
+  starts with a weapon of its own class instead of none at all.
+- **The town rosters and the town watch are world content (#192 slice 2)**
+  (`c44da669`). `world_content_main.tres` authors `npc_id`/`bearing_deg`/
+  `reach_rad`/`frame` per roster row and `guard_id`/`bearing_deg`/`reach_rad`
+  per posted guard, and a frame typo is a named refusal.
+- **The player lock policy and the cooldown catalog are authored records**
+  (`bd32f63b`): `player_locks.tres` and `cooldowns.tres`, installers in
+  `DataService`, both under `test_record_install_contract`.
+- **Gates for things that had none:** `test_gateway_transition_window`
+  (`75c20933`), `test_quest_completability` (`45b873ad`, every shipped quest's
+  objectives resolve against live data), `test_ui_doors` (`9a0f1a54`, every
+  feature has a mounted, openable path), `test_panel_a11y` (`de55f638`),
+  `test_player_lock_config` and `test_cooldown_balance` (`bd32f63b`).
+
+### Changed
+
+- **A body with no world position is refused, not read.** `WorldService`
+  stopped resolving a gateway for a body that is mid-transition, which was the
+  last red leg in `play_full_flow` (`75c20933`).
+- **Voting, reporting and the cooldown bar moved to the HUD and the menu
+  stack** before the Islands chain that used to mount them was deleted
+  (`9a0f1a54`): `island_manager`, `island_registry`, `island_placeholder` and
+  `test_islands` are gone.
+- **A bank tier with no price is refused** (`8ccd78ad`). The container ladder
+  no longer advertises rows the shared 10-tier ladder cannot price;
+  `SlotService` reads the same law.
+
+### Fixed
+
+- **Six caster classes could not hold their own starter weapon**
+  (`ab353837`): `class_akkan_seer`, `akkan_shaman`, `human_sorcerer`,
+  `synthetic_conduit`, `synthetic_overclocker` and `synthetic_psion` authored
+  `can_use_staves = false` while their kit handed them a staff.
+- **The dead bank capacity constant is gone**, `docs/build/testing.md` no
+  longer describes a retired runner, and `test_xss_bbcode` gained 40 lines of
+  escape legs (`d8ec16a9`).
+
+### Tests
+
+- The `[untriaged]` ratchet went 181 -> 19. Measured with the runner's own set
+  lint at this writing: 481 names declared, 500 runnable tests on disk, 19
+  pinned, set lint OK. Every survivor carries a reason in
+  `scripts/testsets.conf`.
+- The far-batch question is answered with a number instead of a change:
+  `probe_world_perf` reports the near set as 40 chunks, 344 nodes, 58
+  `MeshInstance3D` and 199 `MultiMesh` at 6639 instances, so far chunks are
+  already batched and a distance LOD was deliberately not shipped (`82d36216`).
+- No engine window was opened anywhere in this round; nothing here is a claim
+  about how any of it looks.
+
+## 2026-12-03 - promoted to `main` (#248, #256)
+
+- **The map has a producer for every surface.** The spinnable globe map and
+  waypoints read the same producers the world does.
+- **The respawn seat is the body's own snap (#265)** - and the check that
+  guards it reads the same law.
+- **Horde wave spawns seat on the world's surface, not a flat XZ ring (#266).**
+- **The sky law reaches the globe (#263).**
+- **The loader and the declaration cannot drift (#260, #261).**
+- **One veil: the modal is the screen (#259).**
+- **The six touch HUD verbs are icons, not abbreviations (#237).**
+- **The playthrough driver is four area slices (#236)**, not one 107 s run.
+- **The UI gap scanner rejects any spacing literal (#234)**; the rung ladder is
+  the only gap.
+- `test_full_boot_live` no longer races wall clock against game time.
+
+## 2026-12-02 - promoted to `main` in several rounds (#200-#243)
+
+### World
+
+- **Rivers converted from the terrain's own hydrology**, swimmable and drawn
+  (#173); the visible water is the water you can swim (`f3d60d9f`); the Haven
+  runs from the range, past the village, to the sea (`8a84a149`).
+- **The road table (#172)** - cobblestone to the capitol, dirt to the
+  mountains - plus **a cartway bridges a channel instead of filling it**
+  (`401916d6`).
+- **No surface interpenetrates**: wade, water and river laws agree (#208).
+- **Macro variation on the terrain skin**, so the 6 m repeat stops reading as a
+  grid (`63ac2e80`); sky signs scale to the planet and follow the player
+  (`3b4a838c`).
+- **Props seat on the DRAWN surface** (`8a5f4329`) - the renderer pushes the
+  lift it draws at, and the prop layer adds it, so nothing floats or sinks.
+- **One heading law for the globe**, with a pin that keeps it (#231).
+
+### Combat
+
+- **Skill cooldowns tick**; before, a cooldown skill was castable once
+  (`5d59f662`).
+- Blinks and target-less swings follow the body's facing on the globe
+  (`9856a460`).
+- A freed body is not a target (#211).
+
+### Performance
+
+- Game runtime, combat log, site route-splitting and R2 304s (#206);
+  the prop-chunk centre cache is keyed by int, not a formatted string
+  (`fbea0836`); a grass carpet is replaced in place instead of stacked
+  (`ddc1ba09`).
+
+### UI and accessibility
+
+- The wider surfaces are named, and the report dialog a palette typo had
+  emptied works again (#213).
+
+### Tooling
+
+- **The default test set is split into named sets**, so a bare run is 23 s
+  instead of a full sweep (#215).
+- **The full sweep fans out over four runners**; pull requests stay one job
+  (#218).
+- The in-page agent lane (#201, #214), the spinnable map (#210) and the zone's
+  authored respawn delay (#233) all landed in this window, on top of a
+  repo-wide bug sweep across economy, persistence, combat, networking, HUD and
+  the website (#207).
+
+---
+
+Earlier history (2026-11 and before) is in
+[`labs/AGENTS_LOG.md`](./labs/AGENTS_LOG.md); `git log` remains the durable
+record. The repo's own readiness audit is
+[`labs/OSS-AUDIT.md`](./labs/OSS-AUDIT.md).

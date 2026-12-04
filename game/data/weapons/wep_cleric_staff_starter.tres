@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="Item" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/item.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "wep_cleric_staff_starter"
+display_name = "Cleric's Ashwood Staff (Recruit)"
+description = "Ashwood grown slow and set with a dawnstone ferrule. It steadies the hand that mends the line."
+icon_path = "res://icons/items/staff_walnut.png"
+item_category = 0
+rarity = 1
+equip_slot = 7
+weapon_type = 7
+is_two_handed = true
+armor_type = 0
+accessory_type = 0
+stack_size = 1
+is_bound = false
+bind_on_equip = false
+unique = false
+sell_price = 10
+buy_price = 40
+item_level = 1
+required_level = 1
+required_class = "human_cleric"
+required_strength = 0
+required_agility = 0
+required_intelligence = 0
+stats = {
+"wisdom": 5
+}
+primary_stats = {}
+secondary_stats = {}
+weapon_damage_min = 8
+weapon_damage_max = 15
+weapon_damage_type = 1
+attack_speed = 1.20
+crit_chance = 0.017
+crit_damage = 0.087
+armor_value = 0

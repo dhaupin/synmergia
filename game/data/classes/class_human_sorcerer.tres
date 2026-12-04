@@ -44,7 +44,7 @@ skill_tree_unlocks = {10: ["akkan_sorcerer_human_sig", "human_arcane_aura", "hum
 respec_cost_gold = 500
 can_use_melee_weapons = true
 can_use_ranged_weapons = true
-can_use_staves = false
+can_use_staves = true
 can_use_armor = {
 "cloth": true,
 "leather": true,

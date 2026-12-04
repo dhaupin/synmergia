@@ -16,7 +16,7 @@
 extends CanvasLayer
 class_name HudLayer
 ## Runtime autoload lookup (script-mode-safe; the bare identifier
-## fails compile when autoloads are absent -- test_islands).
+## fails compile when autoloads are absent -- test_ui_doors).
 func _perm_svc() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("PermissionManager")) if tree and tree.root else null
@@ -41,7 +41,7 @@ const LAYER_HUD: int = 10
 static var instance: CanvasLayer = null
 
 ## Tree-safe GameLog lookup (script-mode-safe; the bare identifier
-## fails compile when autoloads are absent -- test_islands).
+## fails compile when autoloads are absent -- test_ui_doors).
 static func _glog() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("GameLog")) if tree and tree.root else null
@@ -108,6 +108,11 @@ func _ready() -> void:
 
 	layer = LAYER_HUD
 	_setup_accessibility()
+	_apply_display_settings()
+	var pc := get_node_or_null("/root/PlayerConfig")
+	if pc != null and pc.has_signal("setting_changed") \
+			and not pc.setting_changed.is_connected(_on_account_setting_changed):
+		pc.setting_changed.connect(_on_account_setting_changed)
 	_wire_widgets()
 	_bind_to_world()
 	_install_horde_bar()
@@ -116,6 +121,19 @@ func _ready() -> void:
 	_install_integrator()
 	_install_combat_feedback_bridge()
 	_setup_main_menu_bar()
+
+## The "Show Minimap" toggle had no reader: the disk was always built and
+## always visible. One law, applied at ready and again on every settings
+## change so the switch takes effect without a reload.
+func _apply_display_settings() -> void:
+	if _minimap != null and is_instance_valid(_minimap):
+		_minimap.visible = bool(PlayerConfig.get_account_setting("show_minimap", true))
+
+
+func _on_account_setting_changed(_category: int, key: String, _value: Variant) -> void:
+	if key == "show_minimap":
+		_apply_display_settings()
+
 
 func _setup_accessibility() -> void:
 	# CanvasLayer doesn't have accessibility properties; skip
@@ -126,23 +144,19 @@ func _setup_accessibility() -> void:
 		hub.connect("accessibility_reduce_motion_changed", _on_reduce_motion_changed)
 		hub.connect("accessibility_high_contrast_changed", _on_high_contrast_changed)
 
+## The three broadcast handlers all route through ONE law, in MenuManager:
+## the trio is resolved there (through UIStyles, the only reader of the
+## account settings) and every widget here takes all three. Calling
+## update_accessibility_settings() with no arguments was a runtime arity
+## error, so the HUD's own widgets took no setting at all.
 func _on_text_scale_changed(scale: float) -> void:
-	# Propagate text scale changes to all child widgets
-	for child in get_children():
-		if child.has_method("update_accessibility_settings"):
-			child.update_accessibility_settings()
+	MenuManager.broadcast_accessibility(self, scale)
 
-func _on_reduce_motion_changed(enabled: bool) -> void:
-	# Propagate reduce motion changes to all child widgets
-	for child in get_children():
-		if child.has_method("update_accessibility_settings"):
-			child.update_accessibility_settings()
+func _on_reduce_motion_changed(_enabled: bool) -> void:
+	MenuManager.broadcast_accessibility(self)
 
-func _on_high_contrast_changed(enabled: bool) -> void:
-	# Propagate high contrast changes to all child widgets
-	for child in get_children():
-		if child.has_method("update_accessibility_settings"):
-			child.update_accessibility_settings()
+func _on_high_contrast_changed(_enabled: bool) -> void:
+	MenuManager.broadcast_accessibility(self)
 
 
 ## Installs the HordeBar widget (horde/wave encounter display). Lives

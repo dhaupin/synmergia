@@ -4,7 +4,7 @@ extends "res://ui/components/ui_panel.gd"
 class_name VotingUI
 
 ## Runtime autoload lookup (script-mode-safe; the bare
-## identifier fails compile when autoloads are absent -- test_islands).
+## identifier fails compile when autoloads are absent -- test_ui_doors).
 func cg() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("CommunityGovernance")) if tree and tree.root else null

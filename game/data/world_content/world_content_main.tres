@@ -1,0 +1,191 @@
+[gd_resource type="Resource" script_class="WorldContentData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/world_content_data.gd" id="1_world_content"]
+
+[resource]
+script = ExtResource("1_world_content")
+id = "main"
+display_name = "Synmergia - the spawn plaza's wildlife"
+enemy_batches = [{
+"bearing_deg": 250.0,
+"reach_rad": 0.018,
+"template_id": "wolf"
+}, {
+"bearing_deg": 285.0,
+"reach_rad": 0.022,
+"template_id": "wolf"
+}, {
+"bearing_deg": 70.0,
+"reach_rad": 0.02,
+"template_id": "thistle_boar"
+}, {
+"bearing_deg": 320.0,
+"reach_rad": 0.01,
+"template_id": "training_dummy"
+}]
+town_npcs = [{
+"bearing_deg": 200.0,
+"frame": "spawn",
+"npc_id": "npc_village_elder",
+"reach_rad": 0.009
+}, {
+"bearing_deg": 44.0,
+"frame": "spawn",
+"npc_id": "npc_blacksmith_village",
+"reach_rad": 0.012
+}, {
+"bearing_deg": -14.0,
+"frame": "spawn",
+"npc_id": "npc_merchant_general",
+"reach_rad": 0.013
+}, {
+"bearing_deg": 20.0,
+"frame": "spawn",
+"npc_id": "npc_herbalist_village",
+"reach_rad": 0.012
+}, {
+"bearing_deg": -60.0,
+"frame": "spawn",
+"npc_id": "npc_banker_village",
+"reach_rad": 0.011
+}, {
+"bearing_deg": 160.0,
+"frame": "spawn",
+"npc_id": "npc_skill_academy_village",
+"reach_rad": 0.012
+}, {
+"bearing_deg": 110.0,
+"frame": "spawn",
+"npc_id": "npc_jeweler_haven",
+"reach_rad": 0.012
+}, {
+"bearing_deg": 135.0,
+"frame": "spawn",
+"npc_id": "npc_tidewright_fenwick",
+"reach_rad": 0.012
+}, {
+"bearing_deg": 60.0,
+"frame": "capitol",
+"npc_id": "npc_armory_capital",
+"reach_rad": 0.005
+}, {
+"bearing_deg": -120.0,
+"frame": "capitol",
+"npc_id": "npc_skill_academy_capital",
+"reach_rad": 0.005
+}, {
+"bearing_deg": -30.0,
+"frame": "capitol",
+"npc_id": "npc_black_market_fixer",
+"reach_rad": 0.007
+}, {
+"bearing_deg": 0.0,
+"frame": "capitol",
+"npc_id": "npc_banker_capital",
+"reach_rad": 0.007
+}, {
+"bearing_deg": 95.0,
+"frame": "capitol",
+"npc_id": "npc_blacksmith_capital",
+"reach_rad": 0.006
+}, {
+"bearing_deg": 25.0,
+"frame": "capitol",
+"npc_id": "npc_merchant_capital",
+"reach_rad": 0.006
+}, {
+"bearing_deg": -70.0,
+"frame": "capitol",
+"npc_id": "npc_herbalist_capital",
+"reach_rad": 0.006
+}, {
+"bearing_deg": 150.0,
+"frame": "capitol",
+"npc_id": "npc_elder_capital",
+"reach_rad": 0.006
+}, {
+"bearing_deg": -95.0,
+"frame": "capitol",
+"npc_id": "npc_concord_herald",
+"reach_rad": 0.006
+}]
+guards = [{
+"bearing_deg": 15.0,
+"guard_id": "guard_town",
+"reach_rad": 0.00055
+}, {
+"bearing_deg": 345.0,
+"guard_id": "guard_town",
+"reach_rad": 0.00055
+}, {
+"bearing_deg": 40.0,
+"guard_id": "guard_gate",
+"reach_rad": 0.00075
+}, {
+"bearing_deg": 50.0,
+"guard_id": "guard_gate",
+"reach_rad": 0.00075
+}]
+structures = [{
+"bearing_deg": 92.0,
+"kind": "gate",
+"label": "Moon Gate",
+"node": "MoonGate",
+"reach_rad": 0.0005,
+"target_world": "moon"
+}, {
+"bearing_deg": -92.0,
+"kind": "gate",
+"label": "The Ascent",
+"node": "AscentGate",
+"reach_rad": 0.0005,
+"target_world": "underworld"
+}, {
+"bearing_deg": 175.0,
+"kind": "portal",
+"label": "",
+"node": "DungeonPortal",
+"reach_rad": 0.0006,
+"ref_id": "dungeon_forest_depths_entrance"
+}, {
+"bearing_deg": 60.0,
+"kind": "plot",
+"label": "",
+"node": "plot_haven_1",
+"radius_m": 10.0,
+"reach_rad": 0.00045
+}]
+
+# SLICE 2 adds the two rosters that were still constants in the scene:
+# `town_npcs` (VILLAGE_NPC_BATCH + CAPITOL_NPC_BATCH, folded into one list with
+# a `frame` column so the frame is authored instead of implied by which
+# constant a row sat in) and `guards` (GLOBE_GUARD_BATCH).
+#
+# The guard rows were authored as REACH IN METRES (11 m for the plaza watch,
+# 15 m for the east gate). That is a length on ONE body, so the record keeps the
+# angle the scene actually places with: 11/20000 = 0.00055 rad, and 15/20000 =
+# 0.00075 rad on Synmergia's 20 km radius. The scene's metre rows divide by the
+# radius at their call site; these do not have to.
+#
+# The four enemy rows below were `GLOBE_ENEMY_BATCH` in scenes/worlds/globe_world.gd
+# until #192: wolves and a boar on the village outskirts, a training dummy on
+# the plaza. Keys are alphabetical because that is how Godot writes a
+# Dictionary in a .tres; the roster order is the array order, and that order is
+# what the scene places.
+#
+# SLICE 3 adds `structures`: the two transit gates, the dungeon portal and the
+# demo housing plot, which were four constants in the scene until #192. They
+# authored METRES (10 m off the plaza, 12 m to the portal, a 9 m plot setback);
+# the record authors the angle the scene places with, on this world's 20 km
+# radius: 10/20000 = 0.0005 rad, 12/20000 = 0.0006, 9/20000 = 0.00045. The
+# plot keeps its yard radius in metres because that is a SIZE, not a distance
+# across a sphere, and a 10 m yard is the same yard on any world.
+#
+# The gates read +-92 deg because that bearing clears the Concord props (door
+# -40, stone 40) and the village belt (ankh -150, moongate -110, boutstones
+# 120); their `target_world` is a WorldData.id, so a gate to a world that does
+# not exist is a refusal, not a door that opens onto nothing.
+#
+# This comment sits at the END of the file on purpose: in Godot 4.7.2 a '#'
+# line directly before a multi-line value silently swallows that value (the
+# container catalog lost its rows to exactly that, #181).

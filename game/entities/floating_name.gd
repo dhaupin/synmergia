@@ -33,10 +33,30 @@ static func compose_text(name: String, level: int = 0) -> String:
 ## Optional cfg keys:
 ##   tint: Color override (used for player title colors)
 ##   big: bool -> 2x font size (world bosses)
+## The nameplate display toggle ("Show Name Plates"). It was a dead write:
+## every plate family was built unconditionally. The setting is the LOCAL
+## viewer's, so one gate covers players, NPCs, enemies and bosses alike.
+## A disabled plate is hidden rather than deleted, so re-enabling restamps
+## the same node instead of stacking a second one.
+static func plates_enabled() -> bool:
+	var ml := Engine.get_main_loop()
+	if ml is SceneTree:
+		var pc = (ml as SceneTree).root.get_node_or_null("PlayerConfig")
+		if pc != null and pc.has_method("get_account_setting"):
+			return bool(pc.get_account_setting("player_nameplates", true))
+	return true
+
+
 static func ensure(host: Node3D, text: String, kind: String = "npc", cfg: Dictionary = {}) -> Label3D:
 	if host == null or not is_instance_valid(host):
 		return null
 	var label := host.get_node_or_null("NameLabel") as Label3D
+	if not plates_enabled():
+		if label != null:
+			label.visible = false
+		return null
+	if label != null:
+		label.visible = true
 	if label == null:
 		label = Label3D.new()
 		label.name = "NameLabel"

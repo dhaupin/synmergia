@@ -27,6 +27,7 @@ var _fail := 0
 func _initialize() -> void:
 	await process_frame
 	await _run()
+	await _test_accessibility_propagation()
 	print("world_hud_a11y: %d passed, %d failed" % [_pass, _fail])
 	# A run that asserts nothing proves nothing: a compile failure must not
 	# read as a green gate.
@@ -111,6 +112,91 @@ func _spawn(path: String) -> Node:
 	await process_frame
 	await process_frame
 	return node
+
+## THE BROADCAST: text scale, high contrast and reduce motion reach the
+## widgets, and the widgets are told all three.
+##
+## Every implementer declares
+## update_accessibility_settings(high_contrast, text_scale, reduce_motion),
+## but three of the five call sites used to pass NOTHING -- a runtime "too
+## few arguments" error -- so a settings toggle reached no panel at all. The
+## legs below record what a REAL UIPanel was told, so restoring a zero-arg
+## call cannot pass: the call throws and the panel keeps its old trio. The
+## handler leg walks MenuManager's own built panels, not the static alone.
+func _test_accessibility_propagation() -> void:
+	var mm_script = load("res://ui/components/menu_manager.gd")
+	_check(mm_script != null, "menu_manager.gd loads")
+	var panel_script = load("res://ui/components/ui_panel.gd")
+	_check(panel_script != null, "ui_panel.gd loads")
+	var pc = root.get_node_or_null("PlayerConfig")
+	_check(pc != null, "PlayerConfig autoload present for the broadcast")
+	if mm_script == null or panel_script == null or pc == null:
+		return
+	var was_hc: bool = bool(pc.get_account_setting("high_contrast", false))
+	var was_rm: bool = bool(pc.get_account_setting("reduce_motion", false))
+
+	# A real panel is the recorder: UIPanel stores exactly the trio it is told.
+	var host := Node.new()
+	host.name = "BroadcastHost"
+	root.add_child(host)
+	var panel = panel_script.new()
+	panel.name = "Recorder"
+	host.add_child(panel)
+	await process_frame
+	_check(absf(float(panel.get("_text_scale")) - 1.0) < 0.001,
+		"a fresh panel starts at scale 1.0 (%.2f)" % float(panel.get("_text_scale")))
+	_check(not bool(panel.get("_high_contrast")), "a fresh panel starts without high contrast")
+
+	pc.set_account_setting("high_contrast", true, false)
+	pc.set_account_setting("reduce_motion", true, false)
+	var told: int = mm_script.broadcast_accessibility(host, 1.35)
+	_check(told == 1, "the broadcast reached the panel (%d child took it)" % told)
+	_check(absf(float(panel.get("_text_scale")) - 1.35) < 0.001,
+		"the panel took the text scale (%.2f)" % float(panel.get("_text_scale")))
+	_check(bool(panel.get("_high_contrast")), "the panel took high contrast")
+	_check(bool(panel.get("_reduce_motion")), "the panel took reduce motion")
+
+	# The other direction: both off, and the scale signal carries no value, so
+	# the trio must come from the saved settings rather than a stale argument.
+	pc.set_account_setting("high_contrast", false, false)
+	pc.set_account_setting("reduce_motion", false, false)
+	pc.set_account_setting("ui_text_scale", 1.2, false)
+	mm_script.broadcast_accessibility(host)
+	var saved_scale: float = float(load("res://ui/components/ui_styles.gd").get_text_scale())
+	_check(absf(float(panel.get("_text_scale")) - saved_scale) < 0.001,
+		"a scale-less broadcast reads the saved scale (%.2f)" % saved_scale)
+	_check(not bool(panel.get("_high_contrast")), "turning high contrast off reaches the panel")
+	_check(not bool(panel.get("_reduce_motion")), "turning reduce motion off reaches the panel")
+	panel.queue_free()
+	host.queue_free()
+	await process_frame
+
+	# The handler leg: MenuManager's own signal handler must walk its panels.
+	var mm = mm_script.new()
+	mm.name = "MenuManagerProbe"
+	root.add_child(mm)
+	await process_frame
+	await process_frame
+	var carriers := 0
+	for child in mm.get_children():
+		if child.has_method("update_accessibility_settings"):
+			carriers += 1
+	_check(carriers > 0, "the manager built panels that take the settings (%d)" % carriers)
+	pc.set_account_setting("high_contrast", true, false)
+	mm._on_high_contrast_changed(true)
+	var reached := 0
+	for child in mm.get_children():
+		if not child.has_method("update_accessibility_settings"):
+			continue
+		if "_high_contrast" in child and bool(child.get("_high_contrast")):
+			reached += 1
+	_check(reached > 0, "high contrast reached the manager's panels through its handler (%d of %d)" % [reached, carriers])
+	mm.queue_free()
+	await process_frame
+
+	pc.set_account_setting("high_contrast", was_hc, false)
+	pc.set_account_setting("reduce_motion", was_rm, false)
+	pc.set_account_setting("ui_text_scale", 1.0, false)
 
 func _run() -> void:
 	# --- the service's own walk must agree with the audit ---

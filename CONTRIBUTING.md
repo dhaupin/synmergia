@@ -57,9 +57,11 @@ architecture overview is in [README.md](./README.md).
 The game test suite runs headless:
 
 ```bash
-sh ./scripts/godot_test_runner.sh            # the default regression set
-sh ./scripts/godot_test_runner.sh --all      # every test (parallel)
+sh ./scripts/godot_test_runner.sh            # the smoke set (15 tests, about a minute)
+sh ./scripts/godot_test_runner.sh --set world --set combat   # the areas you touched
+sh ./scripts/godot_test_runner.sh --all      # every test (parallel, 10-13 min)
 sh ./scripts/godot_test_runner.sh probe_startup_flow   # one named probe
+sh scripts/test_select.sh --explain          # which sets a diff actually needs
 ```
 
 The website checks:
@@ -70,7 +72,7 @@ npm run build     # type-check + prestruct build (prerender)
 ```
 
 **Tests are the arbiter.** A change is not done until the relevant probes
-pass and the default set stays green. If you fix a bug, add or extend a
+pass and the smoke set stays green. If you fix a bug, add or extend a
 test that would have caught it.
 
 ## Conventions (these bite if you ignore them)
@@ -103,9 +105,16 @@ long-form style guide. The short version:
    gameplay or balance change, say what a player will notice.
 5. **Be patient and kind.** This is a small crew; reviews may take a bit.
 
-CI runs the website build and lint, the Godot default regression set, and the
-relative-Markdown link gate. Game-side changes are still verified by the probe
+CI runs the website build and lint, the Godot sets that
+`scripts/test_select.sh` picks from your diff, the Tres relation gate, the
+web-data-mirror check and the relative-Markdown link gate. Game-side changes are still verified by the probe
 suite; run it locally before pushing so CI is not your first signal.
+
+**A note for automation-opened PRs.** GitHub suppresses workflow runs for events
+caused by the default `GITHUB_TOKEN`, so a PR opened by a bot or an agent can
+show only `Cloudflare Pages` -- no `Godot Tests`, no `Tres Relation Gate`. A
+green tick on such a PR is not a verified PR: run the affected tests locally and
+say which ones in the description (see issue #198).
 
 ### Commit messages
 
@@ -114,6 +123,40 @@ blank line, then body if it helps. Reference issues with `#123` when
 relevant. If you can, add a `Signed-off-by:` line (a DCO-style
 sign-off) — it certifies you wrote the change or have the right to
 contribute it.
+
+## Governance (who decides, and how a change gets in)
+
+The short version, so nobody has to guess:
+
+- **Maintainer.** Synmergia has a single maintainer (`@dhaupin`) who merges.
+  Reviews are welcome, but the merge decision is theirs.
+- **Two branches, one direction.** `staging` is the integration branch and the
+  target for every pull request. `main` is **promoted from** `staging` in a
+  squashed promote commit - pull requests against `main` are rejected.
+- **One topic per branch, squashed on merge.** Keep a PR to one logical change
+  (see [Pull requests](#pull-requests)). Several related fixes belong on one
+  branch only when they share a cause; otherwise split them.
+- **A receipt, not an assertion.** Every PR says what was run and what passed.
+  "The default set stayed green" is a receipt; "should be fine" is not. If CI
+  could not run on your PR (the `GITHUB_TOKEN` caveat above), run the affected
+  tests locally and name them.
+- **The gates.** `Godot Tests` (the runner sets in `scripts/testsets.conf`,
+  picked per diff by `scripts/test_select.sh`), `Tres Relation Gate` (the
+  pinned `tresridge` relation regeneration), `Docs Link Gate` (relative
+  Markdown links), the CI *plan*, the web PCK build, the Play smoke on wasm,
+  the agent-wire probe, and `Cloudflare Pages`. A green tick on one of them is
+  not a green PR.
+- **Data and code have different owners.** Values, ids, prices, spawn tables
+  and catalogs belong in `game/data/`; schemas, services and behaviour belong
+  in `game/core/`. A PR that edits a value in a service will be asked to move
+  it to a record.
+- **Where to ask.** Open an issue - a question, an `Idea: ...` or a
+  `Help wanted: ...` all work (see [Reporting bugs](#reporting-bugs) for the
+  shape of a good report). Security issues go to [SECURITY.md](./SECURITY.md),
+  never the public tracker.
+
+Recent changes are listed newest-first in [CHANGELOG.md](./CHANGELOG.md); the
+reasoning behind them is in [`labs/AGENTS_LOG.md`](./labs/AGENTS_LOG.md).
 
 ## Reporting bugs
 

@@ -39,7 +39,7 @@ const PropChunk = preload("res://core/frame/geometry/prop_chunk.gd")
 const ChunkInterest = preload("res://core/services/chunk_interest.gd")
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
-## fail compile when autoloads are absent -- test_islands).
+## fail compile when autoloads are absent -- script mode has no autoloads).
 static func _glog() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("GameLog")) if tree and tree.root else null
@@ -1478,8 +1478,15 @@ func _cmd_horde(sender_id: String, args: Array) -> bool:
 				return false
 			var horde_id: String = horde.start_horde_from_config(config_id, zone_arg, overrides)
 			if horde_id == "":
+				# "start failed" is not "unknown config": a config that exists
+				# can still refuse because the zone is already running a horde
+				# (or the zone id resolved to nothing usable). Say which one,
+				# or the message lists the config it just claimed not to know.
 				var names: Array = horde.list_configs() if horde.has_method("list_configs") else []
-				_send_system_message(sender_id, "[horde] Unknown config '%s'. Available: %s" % [config_id, ", ".join(names)])
+				if names.has(config_id):
+					_send_system_message(sender_id, "[horde] Could not start '%s' in %s (zone already has a horde, or the config refused)." % [config_id, zone_arg])
+				else:
+					_send_system_message(sender_id, "[horde] Unknown config '%s'. Available: %s" % [config_id, ", ".join(names)])
 				return true
 			_send_system_message(sender_id, "[horde] Started %s in %s." % [horde_id, zone_arg])
 			return true

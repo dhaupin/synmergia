@@ -9,10 +9,28 @@ items_by_role = {
 0: ["wep_iron_sword"],
 1: ["wep_iron_sword"],
 2: ["wep_iron_sword"],
-3: ["wep_wooden_bow"],
-4: [],
-5: [],
-6: []
+3: ["wep_iron_sword"],
+4: ["wep_wooden_bow"],
+5: ["wep_wooden_bow"],
+6: ["wep_copper_cleaver"]
+}
+items_by_class = {
+"akkan_attacker": ["wep_attacker_sword_starter"],
+"akkan_rune": ["wep_rune_staff_starter"],
+"akkan_seer": ["wep_seer_wand_starter"],
+"akkan_shaman": ["wep_shaman_staff_starter"],
+"akkan_stalker": ["wep_stalker_fang_starter"],
+"human_cleric": ["wep_cleric_staff_starter"],
+"human_guardian": ["wep_guardian_maul_starter"],
+"human_marksman": ["wep_marksman_bow_starter"],
+"human_sorcerer": ["wep_sorcerer_staff_starter"],
+"human_temporalist": ["wep_temporalist_staff_starter"],
+"human_warrior": ["wep_warrior_sword_starter"],
+"synthetic_conduit": ["wep_conduit_wand_starter"],
+"synthetic_exploiter": ["wep_exploiter_fang_starter"],
+"synthetic_overclocker": ["wep_overclocker_staff_starter"],
+"synthetic_psion": ["wep_psion_staff_starter"],
+"synthetic_tracker": ["wep_tracker_crossbow_starter"]
 }
 guaranteed_items = ["acc_tablet_wayfarer"]
 gold_by_role = {
@@ -24,3 +42,29 @@ gold_by_role = {
 5: 100,
 6: 100
 }
+# NOTES live at the END of this file on purpose: in Godot 4.7.2 a '#' comment
+# line placed immediately before a multi-line value silently swallows that
+# value (the property arrives empty, with no error), which is exactly how the
+# container record sat inert for months.
+#
+# One row per role, and the item must be legal for EVERY class in that role.
+# A kit is per role, so its weapon family has to sit in the intersection of the
+# three classes' can_use_* flags at level 1. Only three level-1 weapons ship:
+# wep_iron_sword (SWORD, no stat needs), wep_copper_cleaver (AXE, no stat
+# needs), wep_wooden_bow (BOW, agility 5 -- every class clears that).
+#   3 MAGE  : akkan_rune is melee+staff with no ranged, so melee is the only
+#             shared family; the bow that used to sit here was illegal for it.
+#   4 ROGUE : all three are melee+ranged -> the bow.
+#   5 BENDER: human_temporalist is staff+ranged with no melee, so ranged is the
+#             only shared family -> the bow.
+#   6 HEALER: human_cleric has no ranged, so melee is the shared family; the
+#             cleaver keeps the healer off the fighter's sword.
+# test_starter_readiness.gd asserts all of this over the whole catalog.
+#
+# items_by_class supersedes items_by_role for its own class only. It exists
+# because a weapon that authors required_class cannot ride a role row -- the
+# other two classes in the role would receive an item they cannot equip. Each
+# row names that class's *starter* flavour: same family and flags as the
+# class's entry weapon, item_level 1 and the GENERIC starter's numbers, so a
+# flavoured starter is never a buff. The two tower-shield classes hold only
+# off-hand flavours, so they keep the role weapon and have no row here.

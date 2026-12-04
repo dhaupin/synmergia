@@ -122,6 +122,36 @@ func body_position(point: Vector3, key: String, i: int, count: int, radius_m: fl
         return offset_dir * (_radius + surf + 0.4)
 
 
+## The `i`th of `count` EVENLY SPACED slots on the walk surface around a
+## point: a horde wave forms a circle ON the sphere instead of a flat ring
+## in world XZ (#232: the weather horde spawned its wolves at (60, 0, 0) on
+## a 20 km globe -- off the shell entirely, with planar spatial addresses).
+##
+## Same law as body_position (`tangent frame -> re-project -> walk height`),
+## with the angle taken from the slot index instead of a per-key hash, so a
+## wave is evenly spaced and every peer derives the same ring.
+## `arc_radius_m` is GROUND ARC (metres): it is turned into an ANGLE
+## (arc / radius) and applied on the sphere, not as a tangent-plane offset.
+## That keeps the ring honest at every scale -- an offset in metres would
+## flatten near the horizon on the 100 m bench and be invisible on the 20 km
+## world. Adjacent slots end up exactly arc_radius_m apart in ground arc.
+func ring_point(point: Vector3, i: int, count: int, arc_radius_m: float) -> Vector3:
+        if count <= 1 or arc_radius_m <= 0.0:
+                return point
+        var ang: float = TAU * float(i) / float(count)
+        var theta: float = arc_radius_m / _radius
+        var up: Vector3 = point.normalized()
+        var east: Vector3 = Vector3(0, 1, 0).cross(up)
+        if east.length_squared() < 0.000001:
+                east = Vector3(1, 0, 0).cross(up)
+        east = east.normalized()
+        var north: Vector3 = up.cross(east).normalized()
+        var tangent: Vector3 = east * cos(ang) + north * sin(ang)
+        var offset_dir: Vector3 = (up * cos(theta) + tangent * sin(theta)).normalized()
+        var surf: float = TerrainGen.terrain_height(offset_dir, TerrainGen.world_seed_bytes())
+        return offset_dir * (_radius + surf + 0.4)
+
+
 ## Ground-arc distance (metres) between a player direction and an entry
 ## direction. Pure angle * radius, the same arc the clipmap rings use.
 func arc_distance_m(player_dir: Vector3, entry_dir: Vector3) -> float:

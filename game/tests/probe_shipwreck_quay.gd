@@ -18,6 +18,15 @@
 # time; a dangling ref is a probe failure the moment it ships.
 extends SceneTree
 
+## The boarding window is AUTHORED (FerrySchedule.BOARDING_WINDOW_H, a
+## quarter hour today) and this probe must ask for it rather than
+## hardcode two offsets: the old pair (5.44 / 5.48 h) both sat INSIDE a
+## quarter-hour window, so "pre-window: no board" was only true under a
+## narrower one -- the dock was right and the probe was stale.
+const FerrySchedule = preload("res://core/frame/srv/ferry_schedule.gd")
+## The barque's first cast-off hour, straight off its .tres.
+const CAST_OFF_H: float = 5.5
+
 var _checks := 0
 var _fails := 0
 
@@ -150,7 +159,8 @@ func _run() -> void:
 	if fs != null:
 		fs.ensure_loaded()
 		# The panel's route row reads the barque.
-		fs._clock_override = 100.0 + 5.44 / 24.0  # pre-window: no board
+		# Outside the authored window (and clear of the previous crossing).
+		fs._clock_override = 100.0 + (CAST_OFF_H - FerrySchedule.BOARDING_WINDOW_H - 0.02) / 24.0
 		dock.open_for_player("dockhand")
 		await process_frame
 		var route_row = dock.get_panel().get_node_or_null("Main/RouteRow")
@@ -160,7 +170,8 @@ func _run() -> void:
 		_check(board_btn != null and not board_btn.visible,
 			"outside the window the Board button LIED DOWN (the schedule law is the UI's law too)")
 		# In the window: the button stands and the press rides the gate.
-		fs._clock_override = 100.0 + 5.48 / 24.0
+		# Inside it: mid-window, half a window before the cast-off.
+		fs._clock_override = 100.0 + (CAST_OFF_H - FerrySchedule.BOARDING_WINDOW_H * 0.5) / 24.0
 		dock.refresh()
 		await process_frame
 		_check(board_btn != null and board_btn.visible,

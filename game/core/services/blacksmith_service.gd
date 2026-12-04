@@ -5,15 +5,26 @@ extends Node
 # Singleton reference
 static var instance: BlacksmithService
 
-# Repair pricing
-@export var base_repair_cost_per_durability: float = 1.0  # Gold per durability point
-@export var weapon_multiplier: float = 1.5  # Weapons cost more to repair
-@export var armor_multiplier: float = 1.0  # Base armor cost
-@export var accessory_multiplier: float = 0.5  # Accessories cost less
+const RepairBalanceData = preload("res://core/schemas/repair_balance_data.gd")
+const ItemSchema = preload("res://core/schemas/item.gd")
 
-# Bulk repair discount
-@export var bulk_discount_threshold: int = 5  # Items to qualify
-@export var bulk_discount: float = 0.10  # 10% off for bulk repairs
+## Repair PRICING is data now (#184): `data/balance/repair_balance.tres`
+## (base gold per durability, the class ladder, the rarity ladder, the bulk
+## discount), installed by DataService. The service keeps the eligibility
+## gate and the arithmetic; it owns no numbers. Null = REFUSE the repair,
+## there is no in-code fallback table.
+func _pricing():
+	return RepairBalanceData.current()
+
+
+## [threshold, discount] from the repair record. The cost paths refuse when
+## the record is absent; this only keeps the reply fields sane.
+func _bulk_rules() -> Array:
+	var pricing = _pricing()
+	if pricing == null:
+		return [0, 0.0]
+	return [int(pricing.bulk_threshold), float(pricing.bulk_discount)]
+
 
 signal repair_completed(player_id: String, items_repaired: int, total_cost: int)
 signal repair_failed(player_id: String, reason: String)
@@ -45,7 +56,13 @@ signal forge_completed(player_id: String, target_item_id: String, new_level: int
 
 func _ready() -> void:
 	instance = self
-	GameLog.info("BlacksmithService: Ready")
+	# Script-mode-safe: the bare autoload identifier fails to COMPILE in
+	# --script tests (the same trap vendor_service documents), which is how
+	# test_repair_balance found this line.
+	var tree := Engine.get_main_loop() as SceneTree
+	var logger = tree.root.get_node_or_null(NodePath("GameLog")) if tree and tree.root else null
+	if logger != null:
+		logger.info("BlacksmithService: Ready")
 
 ## Get singleton instance
 static func singleton() -> BlacksmithService:
@@ -63,26 +80,25 @@ func calculate_repair_cost(item) -> int:
 	if missing_durability <= 0:
 		return 0
 
-	var cost: int = int(missing_durability) * int(base_repair_cost_per_durability)
+	var pricing = _pricing()
+	if pricing == null:
+		return -1
 
-	# Apply multiplier based on item type
-	match item.item_category:
-		"weapon":
-			cost = int(cost * weapon_multiplier)
-		"armor":
-			cost = int(cost * armor_multiplier)
-		"accessory":
-			cost = int(cost * accessory_multiplier)
+	var cost: int = int(missing_durability) * int(pricing.base_cost_per_durability)
 
-	# Apply rarity penalty (higher rarity = more expensive).
-	# item.rarity is an Item.Rarity enum int -- the previous String match
-	# never fired, so every rarity paid the same. Index the enum.
-	match int(item.rarity):
-		0: pass                       # common
-		1: cost = int(cost * 1.25)    # rare
-		2: cost = int(cost * 1.5)     # epic
-		3: cost = int(cost * 2.0)     # legendary
-		4: cost = int(cost * 3.0)     # mythic
+	# Class ladder. `item_category` is the Item.ItemCategory ENUM; the old
+	# code matched STRINGS here, so the arm never fired and every class paid
+	# 1.0 (the same defect the rarity ladder below had). Indexed now.
+	var class_mult: float = pricing.category_multiplier(int(item.item_category))
+	if class_mult < 0.0:
+		return -1
+	cost = int(cost * class_mult)
+
+	# Rarity ladder, indexed by the Item.Rarity enum.
+	var rarity_mult: float = pricing.rarity_multiplier(int(item.rarity))
+	if rarity_mult < 0.0:
+		return -1
+	cost = int(cost * rarity_mult)
 
 	return maxi(1, cost)  # Minimum cost of 1 gold
 
@@ -90,11 +106,18 @@ func calculate_repair_cost(item) -> int:
 func calculate_bulk_repair_cost(items: Array, apply_discount: bool = true) -> int:
 	var total := 0
 	for item in items:
-		total += calculate_repair_cost(item)
+		var single: int = calculate_repair_cost(item)
+		if single < 0:
+			return -1
+		total += single
+
+	var pricing = _pricing()
+	if pricing == null:
+		return -1
 
 	# Apply bulk discount if qualified
-	if apply_discount and items.size() >= bulk_discount_threshold:
-		total = int(total * (1.0 - bulk_discount))
+	if apply_discount and items.size() >= int(_bulk_rules()[0]):
+		total = int(total * (1.0 - float(pricing.bulk_discount)))
 
 	return total
 
@@ -122,6 +145,9 @@ func repair_item(player_id: String, inventory, equip_slot: int) -> Dictionary:
 		return {"success": false, "reason": "Item is already fully repaired"}
 
 	var cost := calculate_repair_cost(item)
+	if cost < 0:
+		repair_failed.emit(player_id, "The blacksmith cannot price that repair")
+		return {"success": false, "reason": "The blacksmith cannot price that repair"}
 
 	# Check if player has enough gold
 	var player_gold: int = int(inventory.get_gold())
@@ -165,6 +191,9 @@ func repair_all_equipped(player_id: String, inventory, apply_discount: bool = tr
 		return {"success": false, "reason": "No items need repair"}
 
 	var cost := calculate_bulk_repair_cost(items_needing_repair, apply_discount)
+	if cost < 0:
+		repair_failed.emit(player_id, "The blacksmith cannot price that repair")
+		return {"success": false, "reason": "The blacksmith cannot price that repair"}
 
 	# Check if player has enough gold
 	var player_gold: int = int(inventory.get_gold())
@@ -181,18 +210,23 @@ func repair_all_equipped(player_id: String, inventory, apply_discount: bool = tr
 
 	repair_completed.emit(player_id, repaired_count, cost)
 
-	var discount_applied := apply_discount and items_needing_repair.size() >= bulk_discount_threshold
+	var discount_applied := apply_discount and items_needing_repair.size() >= int(_bulk_rules()[0])
 
 	return {
 		"success": true,
 		"items_repaired": repaired_count,
 		"total_cost": cost,
 		"discount_applied": discount_applied,
-		"discount_percent": bulk_discount if discount_applied else 0
+		"discount_percent": float(_bulk_rules()[1]) if discount_applied else 0
 	}
 
 ## Get repair preview (what would be repaired and cost)
 func get_repair_preview(inventory, apply_discount: bool = true) -> Dictionary:
+	if _pricing() == null:
+		# No repair record: refuse, and say so with a NEGATIVE total so
+		# can_afford_repair cannot read "free" (#184).
+		return {"items": [], "item_count": 0, "subtotal": 0, "total_cost": -1,
+			"discount_applied": false, "discount_percent": 0}
 	var items: Array = inventory.get_all_equipped_items()
 
 	var items_needing_repair: Array[Dictionary] = []
@@ -202,6 +236,8 @@ func get_repair_preview(inventory, apply_discount: bool = true) -> Dictionary:
 		if item and item.max_durability > 0 and item.can_repair:
 			if item.is_broken() or item.current_durability < item.max_durability:
 				var cost := calculate_repair_cost(item)
+				if cost < 0:
+					continue
 				items_needing_repair.append({
 					"item_name": item.display_name,
 					"current_durability": item.current_durability,
@@ -212,23 +248,24 @@ func get_repair_preview(inventory, apply_discount: bool = true) -> Dictionary:
 				total_cost += cost
 
 	# Apply discount
-	var discount_applied := apply_discount and items_needing_repair.size() >= bulk_discount_threshold
+	var discount_applied := apply_discount and items_needing_repair.size() >= int(_bulk_rules()[0])
 	if discount_applied:
-		total_cost = int(total_cost * (1.0 - bulk_discount))
+		total_cost = int(total_cost * (1.0 - float(_bulk_rules()[1])))
 
 	return {
 		"items": items_needing_repair,
 		"item_count": items_needing_repair.size(),
-		"subtotal": total_cost if not discount_applied else int(total_cost / (1.0 - bulk_discount)),
+		"subtotal": total_cost if not discount_applied else int(total_cost / (1.0 - float(_bulk_rules()[1]))),
 		"total_cost": total_cost,
 		"discount_applied": discount_applied,
-		"discount_percent": bulk_discount if discount_applied else 0
+		"discount_percent": float(_bulk_rules()[1]) if discount_applied else 0
 	}
 
 ## Check if player can afford repair
 func can_afford_repair(inventory, apply_discount: bool = true) -> bool:
 	var preview := get_repair_preview(inventory, apply_discount)
-	return inventory.get_gold() >= preview.get("total_cost", 0)
+	var total: int = int(preview.get("total_cost", -1))
+	return total >= 0 and int(inventory.get_gold()) >= total
 
 
 ## ---- THE FORGE (the RYL2-blooded upgrade law, build order 2) ------

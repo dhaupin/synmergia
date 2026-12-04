@@ -56,7 +56,7 @@ func _ready() -> void:
 ## GameManager's selected character when the panel holds none, then
 ## refresh every tab so there is always real content on screen.
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
-## fail compile when autoloads are absent -- test_islands).
+## fail compile when autoloads are absent -- script mode has no autoloads).
 func _pm() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("PlayerManager")) if tree and tree.root else null

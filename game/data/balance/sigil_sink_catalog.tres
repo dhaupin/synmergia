@@ -1,0 +1,64 @@
+[gd_resource type="Resource" script_class="SigilSinkCatalogData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/sigil_sink_catalog_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "sigil_sink_catalog"
+sinks = [{
+"sink_id": "respawn_soulbind_ticket",
+"kind": 2,
+"sigils": 25,
+"quantity": 1,
+"display_name": "Soulbinder's Ticket",
+"detail": "One in-place resurrection: stand up where you fell (the sea's spot pays back a safe ground nearby), or pay it at a fallen ally when no healer reaches."
+}, {
+"sink_id": "respawn_soulbind_eight",
+"kind": 2,
+"sigils": 150,
+"quantity": 8,
+"display_name": "Soulbinder's Slice (x8)",
+"detail": "Eight Soulbinder's Tickets for the price of six -- the raider's pocket set."
+}, {
+"sink_id": "mount_meadow_pacer",
+"kind": 0,
+"sigils": 150,
+"display_name": "Meadow Pacer",
+"detail": "Every rider's first horse -- bought at the pillar shrine of the Concord."
+}, {
+"sink_id": "mount_plains_runner",
+"kind": 0,
+"sigils": 250,
+"display_name": "Plains Runner",
+"detail": "The long-stride courier's horse of the plains roads."
+}, {
+"sink_id": "mount_reef_glider",
+"kind": 0,
+"sigils": 400,
+"display_name": "Reef Glider",
+"detail": "A reef swimmer bred for the shiplanes; prefers a warm shallow."
+}, {
+"sink_id": "mount_trench_wyrm",
+"kind": 0,
+"sigils": 650,
+"display_name": "Trench Wyrm",
+"detail": "Pressure-hardened deep swimmer; the underworld aquifers will still try to burn your boots."
+}, {
+"sink_id": "mount_storm_lancer",
+"kind": 0,
+"sigils": 900,
+"display_name": "Storm Lancer",
+"detail": "The sky lancer of the storm roads -- fly over the storm, not into it."
+}, {
+"sink_id": "title_pillarsworn",
+"kind": 1,
+"sigils": 200,
+"display_name": "Title: Pillarsworn",
+"detail": "Equips as a prefix or suffix; the Concord's sworn pillar attendee."
+}, {
+"sink_id": "title_deepseabaron",
+"kind": 1,
+"sigils": 500,
+"display_name": "Title: Deep Sea Baron",
+"detail": "Equips as a prefix or suffix; a tallow-crown merchant of the Sundered Sea."
+}]

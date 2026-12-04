@@ -36,6 +36,12 @@ Layout law:
   by the published `prestruct` package at build time: `npm run build`
   = `sync:data` + `tsc` + `prestruct build` + the deferred `/game/`
   copy; see `ssr.config.js` for the route list).
+- `npm run check:data` proves the checked-in mirror
+  (`src/data/godot_data.json`) is current: it re-reads `game/data/**/*.tres`
+  and fails by name on any drifting category, ignoring only `lastSyncedAt`.
+  The build always re-syncs, so this guard exists for the PR -- a data change
+  that lands without the regenerated mirror is a Codex that lies about the
+  world. It needs no Godot and no browser.
 
 Stack: Vite 8 · React 19 · react-router-dom 7 · Tailwind v4
 (Bolete-style token architecture, dark Nocturne first) · prestruct

@@ -12,7 +12,7 @@ There is one Godot test runner. It is already parallel, and it is the local loop
 ## The Godot runner
 
 ```bash
-# The default regression set, parallel.
+# The smoke set (15 tests, ~46 s), parallel. This is the local loop.
 sh ./scripts/godot_test_runner.sh
 
 # Every test_*.gd.

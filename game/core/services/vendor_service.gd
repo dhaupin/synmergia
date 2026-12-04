@@ -12,7 +12,7 @@
 extends Node
 
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
-## fail compile when autoloads are absent -- test_islands).
+## fail compile when autoloads are absent -- script mode has no autoloads).
 func _data_svc() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("DataService")) if tree and tree.root else null
@@ -39,6 +39,8 @@ const _kv_prefix := "vendor:"
 const Item = preload("res://core/schemas/item.gd")
 const NPCOffering = preload("res://core/schemas/npc_offering.gd")
 const InventoryComponent = preload("res://core/components/inventory_component.gd")
+const NPCDataSchema = preload("res://core/schemas/npc_data.gd")
+const VendorBalanceData = preload("res://core/schemas/vendor_balance_data.gd")
 
 ## In-memory stock: offering_id -> {item_id -> qty}
 var _stock: Dictionary = {}
@@ -64,6 +66,9 @@ func get_catalog(offering, npc_data) -> Array[Dictionary]:
 		if item == null:
 			continue
 		var price := _calculate_buy_price(item, offering, npc_data)
+		if price < 0:
+			# A vendor that cannot price does not advertise (#185).
+			continue
 		var stock := _get_stock_remaining(offering, item.id)
 		result.append({
 			"item": item,
@@ -97,6 +102,8 @@ func get_sellable_items(player_id: String, offering, npc_data) -> Array[Dictiona
 					continue
 				if offering.buy_categories.has(item.item_category):
 					var price := _calculate_sell_price(item, offering, npc_data)
+					if price < 0:
+						continue
 					result.append({
 						"item": item,
 						"quantity": qty,
@@ -133,6 +140,8 @@ func buy_item(player_id: String, offering, npc_data, item_id: String, qty: int) 
 		return _fail("Item not found: %s" % item_id)
 
 	var price: int = _calculate_buy_price(item, offering, npc_data) * qty
+	if price < 0:
+		return _fail("This vendor cannot price that item (no location ladder)")
 
 	# Stock check for limited vendors
 	if not offering.unlimited_stock:
@@ -217,6 +226,8 @@ func sell_item(player_id: String, offering, npc_data, item_id: String, slot_key:
 			return _fail("This vendor does not buy %s items" % Item.ItemCategory.keys()[item.item_category])
 
 	var sell_price: int = _calculate_sell_price(item, offering, npc_data) * qty
+	if sell_price < 0:
+		return _fail("This vendor cannot price that item (no location ladder)")
 
 	# Execute transaction
 	_remove_item_from_inventory(player_id, slot_key, qty)
@@ -322,6 +333,8 @@ func _calculate_buy_price(item: Item, offering, npc_data) -> int:
 
 	var offering_mult: float = offering.price_multiplier if "price_multiplier" in offering else 1.0
 	var location_mult: float = _get_location_multiplier(npc_data)
+	if location_mult < 0.0:
+		return -1
 
 	var total := base * sell_mult * offering_mult * location_mult
 	return maxi(1, int(total))
@@ -337,25 +350,29 @@ func _calculate_sell_price(item: Item, offering, npc_data) -> int:
 		buy_mult = npc_data.buy_multiplier
 
 	var location_mult: float = _get_location_multiplier(npc_data)
+	if location_mult < 0.0:
+		return -1
 
 	var total := base * buy_mult * location_mult
 	return maxi(1, int(total))
 
 
+## The location price multiplier, from the AUTHORED ladder
+## (`data/balance/vendor_balance.tres`, installed by DataService).
+##
+## -1.0 means REFUSE: the record is missing/malformed, or the NPC names a
+## location the ladder does not author. It is not a 1.0 fallback -- a silent
+## town price for a dungeon is the bug #185 exists to kill. An NPC with no
+## location data keeps TOWN, which is the documented default location, read
+## from the record like every other rung.
 func _get_location_multiplier(npc_data) -> float:
-	if npc_data == null:
-		return 1.0
-	var loc_type: int = 0
-	if "location_type" in npc_data:
-		loc_type = npc_data.location_type
-	# NPCData.LocationType enum: 0=TOWN, 1=OUTPOST, 2=VILLAGE, 3=DUNGEON, 4=CAPITAL
-	match loc_type:
-		0: return 1.0   # TOWN
-		1: return 1.25  # OUTPOST
-		2: return 0.9   # VILLAGE
-		3: return 2.0   # DUNGEON
-		4: return 1.5   # CAPITAL
-	return 1.0
+	var record = VendorBalanceData.current()
+	if record == null:
+		return -1.0
+	var loc_type: int = NPCDataSchema.LocationType.TOWN
+	if npc_data != null and "location_type" in npc_data:
+		loc_type = int(npc_data.location_type)
+	return record.multiplier_for(loc_type)
 
 
 ## ============================================================================

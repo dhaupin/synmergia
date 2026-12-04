@@ -344,7 +344,7 @@ func _on_delete_pressed(waypoint_id: String) -> void:
 func _on_clear_pressed() -> void:
 	InteractionModal.show_modal(self, "Clear Waypoints",
 		"Delete all non-locked waypoints?", "Delete", false,
-		func(_text: String) -> void: _on_confirm_clear())
+		func(_text: String) -> void: _on_confirm_clear(), true)
 
 func _on_confirm_clear() -> void:
 	if not PlayerManager or not WaypointService:

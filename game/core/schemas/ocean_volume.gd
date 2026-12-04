@@ -115,6 +115,12 @@ enum Liquid {
 ## record's flat floor_radius/surface_radius describe a level run.
 @export var corridor_bed: PackedFloat32Array = PackedFloat32Array()
 @export var corridor_surface: PackedFloat32Array = PackedFloat32Array()
+## THE FALLS (#187): one entry per PATH SEGMENT -- the river law's own base
+## fall in meters (`TerrainGen.RiverSpec.drops`, carried here verbatim). A
+## renderer reads this array and never re-derives a drop from heights: a second
+## derivation would disagree with the carve and the seam mask, so the drawn
+## fall and the swimmable fall could sit at different nodes.
+@export var corridor_drops: PackedFloat32Array = PackedFloat32Array()
 ## How deep the swimmable water goes before the SQUEEZE band starts
 ## (meters below the surface along the down axis).
 @export var max_depth: float = 60.0

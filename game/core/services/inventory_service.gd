@@ -416,10 +416,13 @@ func _trade_dry_run(player1: String, items1: Array, player2: String, items2: Arr
 	return ""
 
 ## Plain copy of a bag for the trade dry run: per slot {id, n, cap, w} or
-## null, padded to max_inventory_slots like _find_empty_slot grows it.
+## null, padded to the bag's CAPACITY like _find_empty_slot grows it.
+## Capacity, not `max_inventory_slots`: that export is an override now, and 0
+## means "the container catalog decides" (#181) -- reading the raw export made
+## every record-backed bag look one slot deep to the trade dry run.
 func _bag_model(inv: InventoryComponent) -> Dictionary:
 	var slots: Array = []
-	for i in range(maxi(inv._inventory.size(), inv.max_inventory_slots)):
+	for i in range(maxi(inv._inventory.size(), inv.inventory_capacity())):
 		var it: Item = inv.get_item(i)
 		if it == null:
 			slots.append(null)

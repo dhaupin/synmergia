@@ -8,7 +8,12 @@ class_name Species
 @export var description: String = ""
 
 # Visual
-@export var model_path: String = ""
+## Optional body model record (#194): one model per species, resolved by id
+## through DataService.get_model -- a species never carries a GLB path
+## (labs/prd-models.md sec 2.2/9). Empty means "no body model shipped yet",
+## which is the honest state until the three player GLBs exist; it is never
+## a licence to draw a primitive silently.
+@export var model_id: String = ""
 @export var icon_path: String = ""
 @export var default_skin_color: Color = Color.WHITE
 

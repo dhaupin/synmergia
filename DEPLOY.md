@@ -1070,8 +1070,9 @@ The repo has three separate gates:
 - `web-ci.yml` — path-filtered to `game/**` and its own workflow; validates
   and packs the web PCK on `staging`/`main`, refreshes R2, and can
   fast-forward `staging` after a successful `main` build.
-- `godot-ci.yml` — runs the default regression set on staging pushes and
-  on PRs to `staging`/`main`.
+- `godot-ci.yml` — runs the diff-selected Godot test sets on staging pushes
+  and on PRs to `staging`/`main` (the smoke set when nothing matches; see
+  `scripts/test_select.sh`).
 - `docs-ci.yml` — runs the relative Markdown link gate on any `*.md`
   change.
 

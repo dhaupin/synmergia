@@ -24,13 +24,22 @@ on:
     branches: [staging, main]
     paths:
       - 'game/data/**'
+      - 'game/core/data/relation_families.gd'
       - 'scripts/gen-relations.mjs'
+      # The web mirror is DERIVED from game/data/** (see the web-data-mirror
+      # job below), so the mirror, its generator and its script are paths that
+      # make this gate owed too.
+      - 'src/data/godot_data.json'
+      - 'scripts/sync_godot_data.ts'
       - '.github/workflows/tres-ci.yml'
   pull_request:
     branches: [staging, main]
     paths:
       - 'game/data/**'
+      - 'game/core/data/relation_families.gd'
       - 'scripts/gen-relations.mjs'
+      - 'src/data/godot_data.json'
+      - 'scripts/sync_godot_data.ts'
       - '.github/workflows/tres-ci.yml'
   workflow_dispatch:
 
@@ -134,15 +143,54 @@ jobs:
         run: node "$RUNNER_TEMP/tres/node_modules/tresridge/bin/cli.mjs" graph game/data --against game/data/relations.json
 
       # The generator is the one source of the declaration; it must be
-      # deterministic, or the committed artifact is not reproducible.
-      - name: Declaration is reproducible (regenerate == committed)
+      # deterministic, or the committed artifacts are not reproducible. Both are
+      # checked: the JSON (the source) and the GDScript family table the engine
+      # reads. Regenerating in place and asking git is one check that cannot
+      # forget an artifact the day a third one is added.
+      - name: Declarations are reproducible (regenerate == committed)
         env:
           TRESRIDGE: ${{ runner.temp }}/tres/node_modules/tresridge/bin/cli.mjs
         run: |
-          node scripts/gen-relations.mjs > "$RUNNER_TEMP/relations.regen.json"
-          if ! diff -q "$RUNNER_TEMP/relations.regen.json" game/data/relations.json; then
-            echo "relations.json is stale: run 'npm run gen:relations' (or scripts/gen-relations.mjs --write) and commit the result."
-            diff "$RUNNER_TEMP/relations.regen.json" game/data/relations.json || true
+          node scripts/gen-relations.mjs --write
+          if ! git diff --exit-code -- game/data/relations.json game/core/data/relation_families.gd; then
+            echo "::error::relations.json or core/data/relation_families.gd is stale: run 'npm run gen:relations' and commit both."
             exit 1
           fi
-          echo "relations.json matches a fresh generation."
+          echo "relations.json and relation_families.gd match a fresh generation."
+
+  # The web mirror is DERIVED from this tree: scripts/sync_godot_data.ts reads
+  # every game/data/**/*.tres and writes the tracked src/data/godot_data.json
+  # that the site and the codex viewer read. Nothing checked it, and on
+  # 2026-12-04 it was found three days stale -- every balance record from the
+  # #180/#182/#183/#184/#185 round plus the containers, landmarks and water
+  # records had never reached the web, and no workflow could have noticed.
+  # `check:data` re-reads the tree and fails BY NAME, so the drift is caught in
+  # CI instead of on the deployed site.
+  #
+  # tsx is the only thing the generator needs beyond node builtins (it imports
+  # fs and path and nothing else), so this installs the exact tsx version
+  # package.json pins rather than the whole dependency tree. An unreachable
+  # install is a named refusal, not a skip: a gate that quietly does nothing
+  # when it cannot install is the silent pass this lane exists to prevent.
+  web-data-mirror:
+    name: Web data mirror
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Install the pinned tsx
+        run: |
+          TSX="$(node -p "require('./package.json').devDependencies.tsx")"
+          echo "pinned tsx: $TSX"
+          if ! npm install --no-audit --no-fund --no-save "tsx@$TSX"; then
+            echo "::error::Cannot install tsx@$TSX from npm, so the mirror gate cannot run. Fix the pin rather than letting this skip."
+            exit 1
+          fi
+
+      # The verdict: the committed mirror equals a fresh read of the tree.
+      - name: The web mirror is current
+        run: npm run check:data

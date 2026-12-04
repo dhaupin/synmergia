@@ -29,7 +29,9 @@ func _init() -> void:
 func _run() -> void:
 	await _test_modal_law()
 	await _test_content_door()
+	await _test_veil_and_door()
 	_test_no_native_dialogs()
+	_test_one_veil()
 	print("test_interaction_modal: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -193,6 +195,106 @@ func _test_content_door() -> void:
 	info.close_modal()
 	await process_frame
 	host.queue_free()
+
+
+## The veil is the SCREEN and the door is a themed button. Both were learned
+## from the exit question, which was a hand-built copy of this dialog inside
+## MenuManager: it dimmed only its own panel and used plain Buttons for
+## "Keep Playing"/"Exit".
+func _test_veil_and_door() -> void:
+	var lib = load("res://ui/components/interaction_modal.gd")
+	var layer := CanvasLayer.new()
+	layer.name = "ModalLayer"
+	root.add_child(layer)
+	var panel := Panel.new()
+	panel.name = "SmallPanel"
+	panel.position = Vector2(40, 30)
+	panel.size = Vector2(300, 200)
+	layer.add_child(panel)
+	await process_frame
+
+	var modal = lib.show_modal(panel, "Leave Guild", "Are you sure?", "Leave", false)
+	await process_frame
+	await process_frame
+	_check("the modal joins the host's CanvasLayer, not the panel",
+		modal != null and modal.get_parent() == layer,
+		String(modal.get_parent().name) if modal != null else "null")
+	var veil := _find_rect(modal)
+	var screen := root.get_visible_rect().size
+	_check("the veil covers the screen, not the panel it was opened from",
+		veil != null and veil.get_global_rect().size == screen,
+		"%s vs %s" % [veil.get_global_rect().size if veil != null else Vector2.ZERO, screen])
+	var box := modal.find_child("DialogBox", true, false) as Control
+	_check("the dialog is centred on the screen, not on the panel",
+		box != null and absf(box.get_global_rect().get_center().x - screen.x * 0.5) <= 1.0,
+		str(box.get_global_rect().get_center()) if box != null else "null")
+	var ok := _find_button(modal, "Leave")
+	_check("the door is the theme's PrimaryButton",
+		ok != null and ok.theme_type_variation == "PrimaryButton",
+		ok.theme_type_variation if ok != null else "null")
+	var cancel := _find_button(modal, "Cancel")
+	_check("Cancel is the theme's GhostButton",
+		cancel != null and cancel.theme_type_variation == "GhostButton",
+		cancel.theme_type_variation if cancel != null else "null")
+	modal.close_modal()
+	await process_frame
+
+	var danger = lib.show_modal(panel, "Delete", "Delete this?", "Delete", false,
+		Callable(), true)
+	await process_frame
+	var dok := _find_button(danger, "Delete")
+	_check("a destructive verb is the theme's DangerButton",
+		dok != null and dok.theme_type_variation == "DangerButton",
+		dok.theme_type_variation if dok != null else "null")
+	danger.close_modal()
+	await process_frame
+	layer.queue_free()
+
+
+## The gate: one veil. A second hand-built dim + centred box is how the exit
+## question drifted from the modal (no X, no focus, no announcement, not on
+## the back-gesture stack). Only the panel's own backdrop and the modal may
+## paint a scrim.
+func _test_one_veil() -> void:
+	var allowed := ["ui/components/ui_styles.gd", "ui/components/ui_panel.gd",
+		"ui/components/interaction_modal.gd"]
+	var offenders := []
+	_walk_veils("res://ui", allowed, offenders)
+	_check("no hand-built modal veil outside the one door",
+		(offenders as Array).is_empty(), ", ".join(offenders))
+
+
+func _walk_veils(path: String, allowed: Array, offenders: Array) -> void:
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while name != "":
+		if name.begins_with("."):
+			name = dir.get_next()
+			continue
+		var full := path.path_join(name)
+		if dir.current_is_dir():
+			_walk_veils(full, allowed, offenders)
+		elif name.ends_with(".gd"):
+			var rel := full.trim_prefix("res://")
+			if not allowed.has(rel):
+				var text := FileAccess.get_file_as_string(full)
+				if text.contains("UIStyles.scrim()"):
+					offenders.append(rel)
+		name = dir.get_next()
+	dir.list_dir_end()
+
+
+func _find_rect(node: Node) -> ColorRect:
+	for child in node.get_children():
+		if child is ColorRect:
+			return child
+		var found := _find_rect(child)
+		if found != null:
+			return found
+	return null
 
 
 ## The gate: no native popup is constructed anywhere under ui/. They are
