@@ -49,6 +49,12 @@ Staging was promoted to `24e956e0` (the compass lane landed as the squash
 - **#198 gets its documented minimum.** `CONTRIBUTING.md` says an
   agent-opened PR can show only Cloudflare Pages, and that a green tick there
   is not a verified PR.
+- **The sun's shadow tier never applied.** `SkyLaw.configure_sun` assigned
+  `directional_shadow_atlas_size` on the `DirectionalLight3D`; that is not a
+  light property in Godot 4.7, so every sun build raised "Invalid assignment"
+  and the HIGH/MEDIUM/LOW atlas was never set at all. The atlas is a
+  RenderingServer allocation (`directional_shadow_atlas_set_size`), and
+  `probe_world_atmosphere` now fails if the phantom property comes back.
 
 ## 2026-12-01 -- the promotion round: six PRs, one promote, and a mirror that had been drifting
 
