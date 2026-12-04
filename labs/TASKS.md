@@ -257,6 +257,22 @@ may call `UIStyles.scrim()`); `test_menu_back_stack` asserts the exit question
 is the shared modal, on the stack, with a danger door, and that a second back
 dismisses it. Both negative controls verified.
 
+## 2026-12-03p -- the dependency is a version, not a commit
+
+`package.json` pinned `gamestruct` to a GitHub commit (`#fe03fddb`). A commit
+pin cannot be verified, cannot be resolved from a registry, and hides the fact
+that the published 1.6.0 is what we actually run. It is now `^1.6.0` and
+`bun.lock` resolves `gamestruct@1.6.0` from npm with an integrity hash.
+
+The content is identical: `fe03fddb` is an ancestor of `v1.6.0` and
+`git diff fe03fddb v1.6.0 -- lib SPEC.md` is empty, so the generated bundle
+still matches byte for byte (`check:embedded` PASS, no bundle change).
+
+Gates: `bun install --frozen-lockfile` clean, `check:embedded` PASS,
+`test:web-agent` 19/19, `verify:codex` 11/11, `tsc --noEmit` clean.
+
+Co-authored-by: openhands <openhands@all-hands.dev>
+
 ## 2026-12-03o -- the eyes ride the facade (one decode path)
 
 The in-page `see` was hand-rolled beside the embedded facade: it read

@@ -43,7 +43,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "freestruct": "1.4.1",
-    "gamestruct": "github:dhaupin/gamestruct#fe03fddb5de4955e5a71bf89a25d79f8038c7465",
+    "gamestruct": "^1.6.0",
     "prestruct": "^1.6.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.13",
