@@ -41,9 +41,11 @@ wolves (`GLOBE_ENEMY_BATCH`) do carry one.
   240 s). Captured point `(186.6947, -21.05227, 7.662401)`; both hops, `Wolf
   respawned at its spawn point` twice; fresh `entity_95` at full health,
   registered, AI attached; `second kill also respawns (record re-pointed)`.
-- **It is in a set now.** `[world-slow]` (the on-demand/nightly lane that
-  already holds `test_respawn_live`, 71 s) and its `[untriaged]` pin is
-  deleted -- the ratchet only ever goes down. PR gate cost unchanged.
+- **It is in a set now.** `[world-slow]` (the on-demand/nightly lane) and its
+  `[untriaged]` pin is deleted -- the ratchet only ever goes down. PR gate
+  cost unchanged. `test_respawn_live`, which this bullet first called a
+  `[world-slow]` neighbour, is pinned back in `[untriaged]`: CI kept it red
+  there (r=95.2 vs rest=101.5, PR #262/#264) and #232 owns that surface.
 - **Open, not done here:** the horde wolves spawn at flat `(60, 0, 0)` with
   planar spatial addresses, not on a globe surface. Whether a weather wave
   should spawn off the globe is its own question; this round only stopped the
