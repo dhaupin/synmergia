@@ -1294,7 +1294,10 @@ func _build_globe_housing() -> void:
 		var plot_center: Vector3 = _globe_angle_surface(center, float(row["bearing_deg"]), float(row["reach_rad"]))
 		# The plot's YARD is a size in metres, not a distance across a sphere,
 		# so it stays authored in metres while the setback is an angle.
-		dw.register_plot(str(row["ref_id"]), GLOBE_ZONE_ID, plot_center, \
+		# A plot HAS no record to point at, so its id IS its node name (the record
+		# documents the same: a plot carries a node and a yard, and `ref_id` is the
+		# gateway a portal leads to).
+		dw.register_plot(str(row["node"]), GLOBE_ZONE_ID, plot_center, \
 			float(row["radius_m"]))
 		placed += 1
 	_log_backend("info", "GlobeWorld: %d demo plot(s) registered (stand near one, /buyplot)" % placed)
