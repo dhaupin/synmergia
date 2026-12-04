@@ -18,6 +18,41 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-04a -- the respawn seat is the body's own snap, not a sampled lift
+
+Branch `fix/respawn-seat`, from staging `9697073a`. #232's surface leg, the
+half that kept `test_respawn_live` pinned.
+
+- **What the reading actually was.** The failing leg printed `r=95.2 vs
+  rest=101.5` and read as "the body rests 6.3 m off the walk surface". It is
+  the opposite: the body rested EXACTLY on the walk law
+  (`r = 101.52 + (-6.28)`, `_ride_lift = -6.280`, `radial_v = 0`), and the
+  check was wrong -- it computed `rest_r` with `maxf(lift, 0.0)`, clamping a
+  lift the snap law adds raw. The respawn direction at the 100 m bench is a
+  valley, so the surface is 6.3 m BELOW the base shell and the clamp demanded
+  a radius the world does not have there.
+- **The seat was the real bug.** `_get_default_respawn_position` sampled
+  `snap_height_provider` at the DEATH position and applied that lift at the
+  seat. The walk surface is a streamed reading, not a pure function: the same
+  direction returned `+79.09` when the seat was built, then `+11.19`,
+  `-4.19` and `-6.28` in successive samples. The body was therefore placed at
+  `r=180.6` -- 79 m in the air on a 100 m planet -- and dropped in.
+- **The fix is one source.** The service returns a point on the BASE shell
+  (`planet_radius + ground_offset + SKIN`) along `planet_up()` and lets the
+  body's radial snap -- the same law that seats a walking body every physics
+  frame -- finish the job. No second copy of the lift math, no dependence on
+  which patches were streamed when the death fired.
+- **The test reads the same law it claims to.** Lift is no longer clamped, so
+  the leg now asserts the raw law, and the tolerance drops 5.0 m -> 1.0 m
+  because the snap converges to the centimetre.
+- **Receipts:** `test_respawn_live` PASS 91 s (was FAIL 92 s, same box, same
+  numbers as CI) with `respawn point rests on the walk surface (r=95.2 vs
+  rest=95.2)` and 11/11 legs. It moves to `[world-slow]` and its `[untriaged]`
+  pin is deleted (182 -> 181).
+- **Still open on #232:** the weather horde still spawns at flat `(60, 0, 0)`
+  with planar spatial addresses rather than on the globe surface -- the next
+  PR.
+
 ## 2026-12-03o -- the one veil: the modal is the SCREEN, and the exit question is the modal
 
 Branch `feat/ui-scrim-one-door`, from staging `24e956e`. The lane item was
