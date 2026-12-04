@@ -312,6 +312,21 @@ static func sun_pans_dir() -> Vector3:
 static func strait_center_dir() -> Vector3:
 	return preload("res://scenes/worlds/backend_sundered.gd").STRAIT_CENTER.normalized()
 
+## THE SPAWN TABLE ANCHOR: the world dir a spawn table's bearing/reach frame
+## rides. The far landmasses ride their own centre so their authored bearings
+## are true to that place; every other table rides the spawn frame (the
+## homeland). One owner, so the roster, the seat probe and any future consumer
+## cannot disagree about where a table lives.
+static func spawn_table_anchor(table_id: String) -> Vector3:
+	match table_id:
+		"spawn_sun_pans":
+			return sun_pans_dir()
+		"spawn_gull_island":
+			return ISLAND_CENTER.normalized()
+		"spawn_sundered_sea":
+			return strait_center_dir()
+	return SPAWN_CENTER
+
 ## The pans' climate factor (0..1): 1 on the pan core, smoothstep
 ## falloff to the beach rim.
 static func sun_pans_factor(d: Vector3) -> float:

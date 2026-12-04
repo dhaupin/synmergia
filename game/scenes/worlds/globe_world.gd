@@ -1942,19 +1942,14 @@ func _load_zone_spawn_tables() -> void:
 		return
 	_zone_spawner = ZoneSpawnerRef.new()
 	_zone_spawner.configure(TerrainGenRef.SPAWN_CENTER, planet_radius)
-	# Anchor map: a table id -> the world dir its bearing/reach frame
-	# rides. Anything unlisted rides the spawn frame (the homeland).
-	var anchors: Dictionary = {
-		"spawn_sun_pans": TerrainGenRef.sun_pans_dir(),
-		"spawn_gull_island": TerrainGenRef.ISLAND_CENTER.normalized(),
-		"spawn_sundered_sea": TerrainGenRef.strait_center_dir(),
-	}
+	# The anchor law is TerrainGen's (one owner): the far landmasses ride
+	# their own centre, everything else rides the spawn frame.
 	var placed: int = 0
 	for table in DS.get_all_spawn_tables():
 		if table == null:
 			continue
 		var tid: String = str(table.id)
-		var anchor: Vector3 = anchors.get(tid, Vector3.ZERO)
+		var anchor: Vector3 = TerrainGenRef.spawn_table_anchor(tid)
 		_zone_spawner.add_table(table, anchor)
 		placed += 1
 	_log_backend("info", "GlobeWorld: zone spawn rung loaded (%d tables)" % placed)
