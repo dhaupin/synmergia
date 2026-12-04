@@ -13,6 +13,10 @@ var _base: MeshInstance3D
 var _icon_label: Label3D
 var _particles: GPUParticles3D
 
+## The Graphics tab's "Particle Effects" switch hides this group rather than
+## walking the tree; the beacon joins it so the service can find it.
+const PARTICLE_GROUP := "world_particles"
+
 # State
 var _waypoint_id: String = ""
 var _is_visible: bool = false
@@ -91,6 +95,19 @@ func _setup_beacon() -> void:
 	_particles.process_material = particle_mat
 	_particles.position = Vector3(0, 2, 0)
 	add_child(_particles)
+	# Join the world's particle layer and honour the CURRENT switch: a beacon
+	# built after the player turned particles off must not pop them back on.
+	_particles.add_to_group(PARTICLE_GROUP)
+	_particles.visible = _particles_enabled_in_settings()
+
+
+## Read the Graphics tab's switch through the one owner (GraphicsService). A
+## missing service leaves the beacon's particles on -- the authored default.
+func _particles_enabled_in_settings() -> bool:
+	var gfx := get_node_or_null("/root/GraphicsService")
+	if gfx != null and gfx.has_method("particles_enabled"):
+		return bool(gfx.particles_enabled())
+	return true
 
 func setup(waypoint_id: String, position: Vector3, color: Color, icon: int) -> void:
 	_waypoint_id = waypoint_id
