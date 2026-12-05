@@ -104,6 +104,48 @@ says.
 - DOCS: `docs/access/controls.md` + nav entry; 47 keys, derived from the law by a throwaway checker; `check_docs_links.py` 216 files OK. Jekyll render unverified (no Ruby here).
 - GATES: 8-test integration batch 8/0; `--set frame` 57/57; `--set economy` 35/35; `--lint-sets` 500/520/20.
 - LEFT AS FINDINGS: `PERSONAL_GOLD_LIMIT`/`GUILD_GOLD_LIMIT` are the last literals in the vault (need schema + `.tres` + web mirror); `withdraw_gold` has no refusal reasons at all (symmetric gap); `blacksmith_service._consume_id` reads `inventory.get_all_items()[0]` into a var it never uses; the four visual defects from `2026-12-04p` are still open in the ui lane.
+## 2026-12-04s -- the page's wait stops rebuilding a surface that did not change
+
+- **The page's `wait_for` was a 25 ms full-snapshot poll.** `agent-client.js` has
+  no thread to park, so it polled `observe()` -- which, in the page, crosses the
+  wasm boundary, walks the whole surface, and JSON-encodes it -- 40 times a
+  second for the whole duration of a wait. Measured on a 300-row surface: a
+  75 KB snapshot, 46 us to build in-process before the boundary and the encode.
+- **N40 (gamestruct SPEC v1.10) moves the poll to a change mark.** The page
+  observes once, then reads `revision()` -- one integer -- and re-observes only
+  when it moves, with a 250 ms heartbeat that re-observes anyway, because a
+  value can drift without emitting an event. Ten times fewer observations while
+  waiting, and the event that satisfies the predicate still lands within one
+  25 ms step.
+- **`AgentDriver.revision()` returns `_ring_frame`** -- the same cursor
+  `events_reply` publishes, so "something happened" and "the ring moved" are one
+  fact, not two. `web_input_bridge.gd` installs `__synAgentRevision` and the
+  `SynmergiaAgent.revision()` facade method on the same side channel as the
+  other four verbs (JSON text out, read back in the same JS turn).
+- **`agent-client.js` binds `revision` only when the host carries the hook**, so
+  a page on an older bundle keeps the honest whole-surface poll it had. The
+  loop itself lives in gamestruct's `lib/wait.mjs` (`awaitSurface`), one owner
+  for the in-process bridge and the embedded facade alike.
+- **Blocked on the pin, not on the code:** the pinned gamestruct (git commit
+  `fe03fdd`, package version 1.6.0) predates N40, so the committed bundle has
+  no mark reader yet. The wiring is forward-compatible (the callback is ignored
+  until the facade reads it); the speed-up lands when gamestruct re-pins, and
+  `build:embedded` must be re-run then.
+- **A false drift, and why the guard was right anyway:** `build:embedded
+  --check` failed locally against a `node_modules` that held an npm 1.7.1 while
+  the repo pins a 1.6.0 git commit -- a stale local install, not a stale
+  bundle. Regenerating "from the pin" made it worse: CI, which installs the
+  lockfile, then reported real drift. The committed bundle was correct all
+  along and is unchanged here; the lesson is that `check:embedded` only means
+  something against the locked install, so CI's run is the authority.
+- **Verified in a page-shaped harness, not by inspection:** the real bundle +
+  the real `agent-client.js`, a fake host behind the boundary. The same 600 ms
+  wait cost 25 full observes on the old bundle and 4 on the N40 one, with 25
+  cheap mark reads and no latency change (606 ms both ways).
+- **Gate:** `test_agent_web_hooks` extended with the hook, the facade method and
+  the driver's mark (3 new assertions); the committed bundle untouched, so
+  `check:embedded` is a no-op for this change.
+
 ## 2026-12-04r -- the a11y surface stops walking the world it cannot read
 
 - CONTEXT: `A11yService.surface_rows()` walked `get_tree().root` whole on every call, and `AgentDriver.observe()` builds rows on every call -- which an in-page `wait_for` does every 25 ms. Measured in the LIVE globe (headless, `globe_boot.gd`): 7,740 nodes, of which 4,400 are world geometry holding ZERO Controls, plus 1,860 controls behind one hidden menu layer. 6.6 ms per call, ~40 calls/s = 288 ms of every second of one core spent while an agent waits on a predicate.

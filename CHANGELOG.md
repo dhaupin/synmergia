@@ -14,6 +14,20 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### Added
 
+- **The page's agent `wait_for` polls a change mark, not the whole snapshot
+  (gamestruct SPEC v1.10, N40).** A browser has no thread to park, so the
+  in-page `wait_for` polled `observe()` every 25 ms -- and in the page that
+  crosses the wasm boundary, walks the whole surface and JSON-encodes it, 40
+  times a second for as long as the wait lasts (a 300-row surface is a 75 KB
+  snapshot). `AgentDriver.revision()` now answers the ring's frame as one
+  integer; `web_input_bridge.gd` installs `__synAgentRevision` and the
+  `SynmergiaAgent.revision()` facade method on the same side channel as the
+  other four verbs; `agent-client.js` hands it to the embedded facade, which
+  re-observes only when the mark moves and on a 250 ms heartbeat (a value can
+  drift without emitting an event, and that change must still land). The
+  callback is bound only when the host carries the hook, so a page on an older
+  bundle keeps the whole-surface poll it had.
+
 - **The vault's last two literals are data, and a withdrawal can now say no.**
   `PERSONAL_GOLD_LIMIT`/`GUILD_GOLD_LIMIT` moved out of
   `vault_service.gd` into `VaultBalanceData` (`personal_gold_limit`,
