@@ -72,6 +72,14 @@
                                         observe: () => { hooks.observe(); },
                                         act: (json) => { hooks.act(JSON.parse(json)); },
                                         events: (json) => { hooks.events(JSON.parse(json)); },
+                                        // The cheap change mark (SPEC N40): the facade
+                                        // polls this instead of rebuilding the snapshot
+                                        // every 25 ms, and re-observes when it moves.
+                                        // Bound only when the host carries the hook, so
+                                        // an older page keeps the whole-surface poll.
+                                        revision: typeof hooks.revision === 'function'
+                                                ? () => { hooks.revision(); }
+                                                : undefined,
                                         // The eyes are a host capture. Bound only
                                         // when the host carries the hook, so the
                                         // facade refuses by name when it does not.

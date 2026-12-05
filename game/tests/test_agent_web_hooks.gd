@@ -55,6 +55,14 @@ func _run() -> void:
 	# --- The eyes: the page has pixels without a door ---
 	_check(bridge_src.contains("__synAgentSee"),
 		"bridge installs the see hook (the in-page eyes)")
+
+	# --- The change mark (SPEC N40): the page's wait_for polls this ---
+	_check(bridge_src.contains("__synAgentRevision") and bridge_src.contains("_js_agent_revision"),
+		"bridge installs the revision hook (the cheap change mark)")
+	_check(bridge_src.contains('"  revision: function () {"'),
+		"the JS facade exposes revision()")
+	_check(driver_src.contains("func revision() -> int") and driver_src.contains("return _ring_frame"),
+		"the driver's mark is the ring frame (moves on every event, one int to read)")
 	_check(bridge_src.contains('"  see: function (opts) {"'),
 		"the JS facade exposes see(opts)")
 	_check(bridge_src.contains('opts["inline"] = true'),
