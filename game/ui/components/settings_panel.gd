@@ -140,13 +140,19 @@ func _setup_content() -> void:
 	tab_bar.add_theme_constant_override("separation", UIStyles.space("xs"))
 	main.add_child(tab_bar)
 
-	var categories = [
-		{"id": Category.GRAPHICS, "name": "Graphics"},
-		{"id": Category.AUDIO, "name": "Audio"},
-		{"id": Category.CONTROLS, "name": "Controls"},
-		{"id": Category.GAMEPLAY, "name": "Gameplay"},
-		{"id": Category.ACCESSIBILITY, "name": "Accessibility"},
-		{"id": Category.SOCIAL, "name": "Social"}
+	# One row per category: the tab label AND the function that fills it. The
+	# tab bar, the containers and the population all read this table, so a new
+	# category is one row -- it used to be three edits (the list, a container
+	# loop and a six-line populate ladder), and a half-done one left a tab that
+	# opened onto nothing. The Callables are checked at parse time, so a row
+	# cannot name a populate function that does not exist.
+	var categories := [
+		{"id": Category.GRAPHICS, "name": "Graphics", "populate": _populate_graphics_settings},
+		{"id": Category.AUDIO, "name": "Audio", "populate": _populate_audio_settings},
+		{"id": Category.CONTROLS, "name": "Controls", "populate": _populate_controls_settings},
+		{"id": Category.GAMEPLAY, "name": "Gameplay", "populate": _populate_gameplay_settings},
+		{"id": Category.ACCESSIBILITY, "name": "Accessibility", "populate": _populate_accessibility_settings},
+		{"id": Category.SOCIAL, "name": "Social", "populate": _populate_social_settings}
 	]
 
 	# One tab row: TabButton stops in one ButtonGroup, first category on.
@@ -178,13 +184,10 @@ func _setup_content() -> void:
 		_category_containers[cat.id] = container
 		stack.add_child(container)
 
-	## Populate each category
-	_populate_graphics_settings(_category_containers[Category.GRAPHICS])
-	_populate_audio_settings(_category_containers[Category.AUDIO])
-	_populate_controls_settings(_category_containers[Category.CONTROLS])
-	_populate_gameplay_settings(_category_containers[Category.GAMEPLAY])
-	_populate_accessibility_settings(_category_containers[Category.ACCESSIBILITY])
-	_populate_social_settings(_category_containers[Category.SOCIAL])
+	## Populate each category, from the same table the tabs were built from
+	for cat in categories:
+		var populate: Callable = cat["populate"]
+		populate.call(_category_containers[cat["id"]])
 
 	## Button row
 	var btn_row := HBoxContainer.new()
