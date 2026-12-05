@@ -12,93 +12,22 @@ const Faces = preload("res://core/frame/math/icosahedral_faces.gd")
 ## The canon planet radius (rock walk-over caps scale by it).
 const PLANET_RADIUS: float = 20000.0
 
-## Tree density per biome, in trees per square kilometre. Calibrated from the
-## retired streamer's own scatter (a face is ~251 km2 at R=20 km; the ladder plants
-## ~sites x planted-fraction per face) and then tuned UP ~2x for a fuller
-## near view -- this is the one art knob, deliberately data so a world may
-## override it. (labs/prd-clipmap.md 9.4.) Raised 2x on 2026-12-01: a far
-## chunk now paints its trees as TWO MultiMesh draws (trunks + canopies)
-## instead of 3-5 nodes per tree, so the draw-call wall that used to cap this
-## number moved. A weak client scales it down through data/quality/.
-const TREE_DENSITY_KM2 := {
-	TerrainGen.BiomeId.FOREST: 160,
-	TerrainGen.BiomeId.TAIGA: 150,
-	TerrainGen.BiomeId.JUNGLE: 170,
-	TerrainGen.BiomeId.GRASSLAND: 60,
-	TerrainGen.BiomeId.SWAMP: 34,
-	TerrainGen.BiomeId.SAVANNA: 20,
-	TerrainGen.BiomeId.SHORE: 12,
-	# The retired streamer plants NO trees past the tree line (desert / steppe /
-	# badlands / tundra / alpine): those bands are detail-prop country.
-	TerrainGen.BiomeId.STEPPE: 0.0,
-	TerrainGen.BiomeId.BADLANDS: 0.0,
-	TerrainGen.BiomeId.TUNDRA: 0.0,
-	TerrainGen.BiomeId.DESERT: 0.0,
-	TerrainGen.BiomeId.ALPINE: 0.0,
-}
-
-## Detail-prop density per biome, in props per square kilometre. Calibrated
-## from the retired streamer's `_DETAIL_BUDGETS` (a face is ~251 km2; grassland 700
-## per face ~= 2.8/km2) then tuned UP ~3x for the AAA near view -- the
-## discrete mushrooms/ore/bushes/flowers that read as ground furniture.
-const DETAIL_DENSITY_KM2 := {
-	TerrainGen.BiomeId.GRASSLAND: 330,
-	TerrainGen.BiomeId.SAVANNA: 190,
-	TerrainGen.BiomeId.STEPPE: 190,
-	TerrainGen.BiomeId.FOREST: 240,
-	TerrainGen.BiomeId.JUNGLE: 240,
-	TerrainGen.BiomeId.TAIGA: 190,
-	TerrainGen.BiomeId.ALPINE_MEADOW: 160,
-	TerrainGen.BiomeId.SWAMP: 116,
-	TerrainGen.BiomeId.ALPINE: 90,
-	TerrainGen.BiomeId.TUNDRA: 90,
-	TerrainGen.BiomeId.BADLANDS: 90,
-	TerrainGen.BiomeId.DESERT: 80,
-	TerrainGen.BiomeId.SHORE: 80,
-}
-
-## Loose ground stones per square kilometre (BATCHED: one MultiMesh per
-## chunk, so the count is nearly free). This is the pebble/scree layer the
-## near view was missing -- the authored per-face rocks are landmark-sized
-## and rare enough to never show on a plain. Alpine/badlands are scree
-## country; the wet bands are mostly covered.
-const STONE_DENSITY_KM2 := {
-	TerrainGen.BiomeId.GRASSLAND: 2600.0,
-	TerrainGen.BiomeId.SAVANNA: 900.0,
-	TerrainGen.BiomeId.STEPPE: 2000.0,
-	TerrainGen.BiomeId.FOREST: 800.0,
-	TerrainGen.BiomeId.JUNGLE: 400.0,
-	TerrainGen.BiomeId.TAIGA: 1100.0,
-	TerrainGen.BiomeId.ALPINE_MEADOW: 1800.0,
-	TerrainGen.BiomeId.SWAMP: 350.0,
-	TerrainGen.BiomeId.ALPINE: 4200.0,
-	TerrainGen.BiomeId.TUNDRA: 2400.0,
-	TerrainGen.BiomeId.BADLANDS: 4000.0,
-	TerrainGen.BiomeId.DESERT: 700.0,
-	TerrainGen.BiomeId.SHORE: 700.0,
-}
-
-## Grass-blade density per biome, in blades per square kilometre. The DENSE
-## ground-cover carpet (one MultiMesh per chunk), separate from the discrete
-## detail kinds so a meadow can be thick without flooding the prop tree. The
-## grass-family bands carry the carpet; dry/frozen bands a thin straggle;
-## deep water grows none (the sea skip in the derive pass handles the rest).
-
-const GRASS_DENSITY_KM2 := {
-	TerrainGen.BiomeId.GRASSLAND: 250000.0,
-	TerrainGen.BiomeId.SAVANNA: 140000.0,
-	TerrainGen.BiomeId.STEPPE: 140000.0,
-	TerrainGen.BiomeId.FOREST: 190000.0,
-	TerrainGen.BiomeId.JUNGLE: 220000.0,
-	TerrainGen.BiomeId.TAIGA: 120000.0,
-	TerrainGen.BiomeId.ALPINE_MEADOW: 170000.0,
-	TerrainGen.BiomeId.SWAMP: 90000.0,
-	TerrainGen.BiomeId.ALPINE: 30000.0,
-	TerrainGen.BiomeId.TUNDRA: 30000.0,
-	TerrainGen.BiomeId.BADLANDS: 40000.0,
-	TerrainGen.BiomeId.DESERT: 9000.0,
-	TerrainGen.BiomeId.SHORE: 22000.0,
-}
+## The world's authored density table (#192 follow-up, slice 4). The four
+## `const` Dictionaries that used to sit here -- TREE_DENSITY_KM2,
+## DETAIL_DENSITY_KM2, STONE_DENSITY_KM2, GRASS_DENSITY_KM2 -- were authored
+## world content wearing a constant's clothes (this file's own comment called
+## the tree ladder "the one art knob, deliberately data"). They are rows of
+## `data/world_content/world_content_main.tres` now, resolved through
+## `DataService`, and this provider is the door onto them.
+##
+## A density is a fact about a PLACE (how loud a band of stone is on this
+## world), so it belongs to the world's record -- and it moved there VERBATIM,
+## which is why the readings below are unchanged to the last blade.
+var _content: WorldContentData = null
+var _content_refusal: String = ""
+## One warning per (biome, field): a refused read happens per prop chunk, and
+## a hundred copies of the same line is not more evidence than one.
+var _refused: Dictionary = {}
 
 var _seed: PackedByteArray
 var _sea: float
@@ -107,6 +36,68 @@ var _sea: float
 func _init() -> void:
 	_seed = TerrainGen.world_seed_bytes()
 	_sea = TerrainGen.sea_level(_seed)
+	_resolve_content()
+
+
+## Where this world's record is expected, and the named refusal when it is not
+## there. Lazy as well as eager: a provider built before DataService has
+## scanned `data/world_content/` tries again on the first density read.
+func _resolve_content() -> void:
+	if _content != null:
+		return
+	var ds: Node = _data_service()
+	var record: WorldContentData = null
+	if ds != null and ds.has_method("get_world_content"):
+		record = ds.get_world_content("main")
+	if record == null:
+		_content_refusal = WorldContentData.missing_refusal("main")
+		return
+	# A record that covers SOME bands would half-work: the bands it omitted
+	# would read as zero trees on a forest. The conjured providers refuse a
+	# record with a hole, and so does this one -- by id, at construction.
+	var missing: Array = []
+	for bid in _biome_ids():
+		if record.biome_row(bid).is_empty():
+			missing.append(str(bid))
+	if not missing.is_empty():
+		_content_refusal = "world_content 'main': no row for biome(s) %s (author them in %s)" % [", ".join(missing), WorldContentData.record_path("main")]
+		return
+	_content = record
+	_content_refusal = ""
+	_refused.clear()
+
+
+## The scene-tree door onto DataService. The autoload identifier is not
+## resolvable when this script is compiled by a `--script` test run, which is
+## why the conjured providers read the node too.
+func _data_service() -> Node:
+	var ml := Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree):
+		return null
+	var root_node: Node = (ml as SceneTree).root
+	if root_node == null:
+		return null
+	return root_node.get_node_or_null("DataService")
+
+
+## The bands the ground law can emit: every stable BiomeId, never renumbered.
+func _biome_ids() -> Array:
+	var out: Array = []
+	for bid in range(TerrainGen.BiomeId.LAST + 1):
+		out.append(bid)
+	return out
+
+
+## The reason no record resolved, or "" when one did. A test (and the scene)
+## can ask instead of reading the warning log.
+func content_refusal() -> String:
+	return _content_refusal
+
+
+## The record itself, for a caller that wants to read a row rather than a
+## density. Null until `_resolve_content` succeeds.
+func world_content() -> WorldContentData:
+	return _content
 
 
 func ground_height(dir: Vector3) -> float:
@@ -188,19 +179,53 @@ func rock_field_specs(chunk_key: int) -> Array:
 
 
 func tree_density(bid: int) -> float:
-	return float(TREE_DENSITY_KM2.get(bid, 0.0))
+	return _density(bid, "tree_km2")
 
 
 func detail_density(bid: int) -> float:
-	return float(DETAIL_DENSITY_KM2.get(bid, 0.0))
+	return _density(bid, "detail_km2")
 
 
 func grass_density(bid: int) -> float:
-	return float(GRASS_DENSITY_KM2.get(bid, 0.0))
+	return _density(bid, "grass_km2")
 
 
 func stone_density(bid: int) -> float:
-	return float(STONE_DENSITY_KM2.get(bid, 0.0))
+	return _density(bid, "stone_km2")
+
+
+## One density, through the record. A refused read is 0 density AND a warning
+## that names what is missing -- never a plausible number: the whole point of
+## moving these tables was that a band nobody filled in used to look like a band
+## that grows nothing.
+func _density(bid: int, key: String) -> float:
+	if _content == null:
+		_resolve_content()
+	var read: Dictionary = density_read(_content, bid, key)
+	var why: String = str(read["refusal"])
+	if why != "":
+		var mark: String = "%d/%s" % [bid, key]
+		if not _refused.has(mark):
+			_refused[mark] = true
+			push_warning("TerrainProvider: " + why)
+	return float(read["value"])
+
+
+## The pure read, so a test can drive the refusal without a scene: a world
+## record, a biome id and a density key in, {"value": float, "refusal": String}
+## out. `refusal` is "" only when the row carries the field; an ABSENT density
+## is -1.0 in `biome_plan`, and -1.0 is refused as a value, so "this world grows
+## no trees" (0.0, authored) can never pass for "nobody filled this in".
+static func density_read(record: WorldContentData, bid: int, key: String) -> Dictionary:
+	if record == null:
+		return {"value": 0.0, "refusal": WorldContentData.missing_refusal("main")}
+	var row: Dictionary = record.biome_row(bid)
+	if row.is_empty():
+		return {"value": 0.0, "refusal": record.biome_refusal(bid)}
+	var v: float = float(row.get(key, -1.0))
+	if v < 0.0:
+		return {"value": 0.0, "refusal": "world_content '%s': biome %d ('%s') authors no %s (author it in %s)" % [record.id, bid, str(row.get("name", "")), key, WorldContentData.record_path(record.id)]}
+	return {"value": v, "refusal": ""}
 
 
 func seed_bytes() -> PackedByteArray:
