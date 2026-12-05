@@ -8,15 +8,17 @@
 ## is legal exactly where the page would otherwise be painted; a deck over dry
 ## grass is the bug this probe refuses.
 ##
-## MEASURED 2026-12-05 (default seed, 2 roads, 12 river specs):
-##   road_cobblestone  144 nodes  nearest river  806 m  max channel 0.00
-##   road_trail_dirt    29 nodes  nearest river 3461 m  max channel 0.00
-## The channel radius is 0.018 rad (~360 m), so neither road comes within twice
-## the river's own width of one: **no shipped road crosses a river**, the deck
-## law is unexercised on this seed, and -- exactly as the issue anticipated --
-## that is a content finding (a crossing waypoint in the road table, or routing
-## a river onto a road), not something to force from here. The negative
-## controls below keep the zero from passing for the wrong reason.
+## MEASURED 2026-12-05 (default seed, 2 roads, 12 river specs), after the
+## crossing waypoint landed:
+##   road_cobblestone  164 nodes  crossings 5  max channel 1.00 at node 153
+##                     (nearest river 0 m -- the cartway crosses river_07's head)
+##   road_trail_dirt    29 nodes  crossings 0  nearest river 3461 m
+## Before it, the highway never came within 806 m of a channel (the channel
+## radius is 0.018 rad, ~360 m) and the deck law was unexercised. That zero was
+## a CONTENT fact, exactly as #189 said, and the fix was a crossing waypoint (a
+## bearing derived from the hydrography, in the road table), never a forced
+## deck. The legs below assert the crossing exists, name it with its numbers,
+## and the controls keep every verdict reachable.
 ##
 ## Run: godot --headless --path . --script res://tests/probe_road_bridges.gd
 ## (or the one runner: `sh ./scripts/godot_test_runner.sh probe_road_bridges`)
@@ -24,11 +26,12 @@ extends SceneTree
 
 const Gen = preload("res://scenes/worlds/terrain_gen.gd")
 
-## The water page's gate, read off the carve (terrain_gen.gd: `river_channel(d,
-## world_seed) > 0.55 and bridge <= 0.4` suppresses the sheet under a deck).
-const WATER_PAINT_GATE: float = 0.55
-## The deck weight boundary the same law names (`bridge <= 0.4` keeps water).
-const DECK_PIN: float = 0.4
+## The water page's gate and the deck weight that suppresses it: BOTH are read
+## from the carve's own constants (terrain_gen `WATER_PAINT_GATE` / `DECK_PIN`)
+## rather than restated here -- a second copy of this pair is how a deck and a
+## river drift apart.
+const WATER_PAINT_GATE: float = Gen.WATER_PAINT_GATE
+const DECK_PIN: float = Gen.DECK_PIN
 ## The deck law's depth-over-land trigger: a node whose waterline stands this
 ## far above the road-free ground is a real channel rather than a coastal dip.
 const DEPTH_TRIGGER: float = 0.15
@@ -47,23 +50,47 @@ func _init() -> void:
 	var deck_nodes: int = 0
 	var wet_decks: int = 0
 	var probe_wet: int = 0
+	var widest: Dictionary = {}
 	for spec in specs:
 		var row: Dictionary = _walk(spec, seed_b, rivers, r_m)
 		crossings += int(row["crossings"])
 		deck_nodes += int(row["deck_nodes"])
 		wet_decks += int(row["wet_decks"])
 		probe_wet += int(row["probe_wet"])
+		if float(row["max_ch"]) > float(widest.get("ch", 0.0)):
+			widest = {"spec": spec, "i": int(row["max_i"]), "ch": float(row["max_ch"])}
 	print("BRIDGE probe: %d crossing node(s), %d probe point(s) on a channel, %d deck node(s) (%d over water)"
 		% [crossings, probe_wet, deck_nodes, wet_decks])
-	if crossings == 0 and probe_wet == 0:
-		print("  FINDING no shipped road touches a channel (paint gate %.2f): the bridge law ships but is"
-			% WATER_PAINT_GATE)
-		print("          unexercised on this seed -- either the road table needs a crossing waypoint or the")
-		print("          rivers need routing to meet a road. Not forced here (a content call, not a law fix).")
-	elif crossings == 0:
-		print("  FINDING a channel crosses the corridor BETWEEN two nodes (probe points read it, no road")
-		print("          node does), so no node is pinned: the deck weight is node-derived and cannot see")
-		print("          a mid-segment crossing. Reported, not forced.")
+	# ---- LEG 1: a shipped road actually crosses a river -------------------
+	_ok = _check("at least one shipped road node sits on a river (channel > %.2f): %d crossing node(s), %d probe point(s)"
+		% [WATER_PAINT_GATE, crossings, probe_wet], crossings > 0) and _ok
+	# ---- LEG 2: the crossing is a DECK, named with its own numbers ---------
+	if widest.is_empty():
+		_ok = _check("the widest channel node exists", false) and _ok
+	else:
+		var wspec = widest["spec"]
+		var wi: int = int(widest["i"])
+		var wch: float = float(widest["ch"])
+		var wdeck: float = wspec.bridges[wi]
+		_ok = _check("%s node %d is the crossing: channel %.2f, deck weight %.2f (pin line %.2f)"
+			% [wspec.id, wi, wch, wdeck, DECK_PIN], wdeck > DECK_PIN) and _ok
+		# ---- LEG 3: the deck stands above the water it crosses -------------
+		# The line is the hydro volume's surface where that law reports one, and
+		# the river-bed line the deck law itself falls back to where it does not
+		# (a headwater carve has a channel but no standing volume). Both are
+		# printed, so the receipt says which line it measured against.
+		# The line is `road_waterline`: the higher of the standing-water sheet and
+		# the river ribbon the terrain draws (the same door the build's deck law
+		# reads). At a headwater there is no standing volume at all, so a probe
+		# that asked `hydro_water_surface` alone would grade a deck over nothing.
+		var line: float = Gen.road_waterline(wspec.path[wi], seed_b)
+		var wbed: float = wspec.beds[wi]
+		var wnatural: float = Gen.terrain_height_carved(wspec.path[wi], seed_b, "_noroad")
+		var margin: float = wbed - line
+		var line_name: String = ("river ribbon / standing water" if margin >= Gen.ROAD_WADE_MARGIN - 1.0e-3 else "waterline")
+		_ok = _check("%s node %d deck stands above the %s (bed %.2f vs line %.2f, margin %.2f m, natural ground %.2f)"
+			% [wspec.id, wi, line_name, wbed, line, margin, wnatural],
+			margin >= Gen.ROAD_WADE_MARGIN - 1.0e-3) and _ok
 	# THE CONTROLS: the zero above is only meaningful if both verdicts can fail.
 	_controls(seed_b, rivers, r_m)
 	print(("  PASS " if _ok else "  FAIL ") + "the deck law holds on every shipped road")
@@ -136,6 +163,8 @@ func _walk(spec, seed_b: PackedByteArray, rivers: Array, r_m: float) -> Dictiona
 		"probe_wet": probe_wet,
 		"deck_nodes": deck_nodes,
 		"wet_decks": wet_decks,
+		"max_ch": max_ch,
+		"max_i": max_i,
 	}
 
 

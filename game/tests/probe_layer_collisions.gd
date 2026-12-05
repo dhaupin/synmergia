@@ -38,6 +38,9 @@ const Gen = preload("res://scenes/worlds/terrain_gen.gd")
 const DECK_CLEARANCE := 0.35
 ## A road floor closer than this to the waterline is flooded (m).
 const BED_FLOOD_MARGIN := 0.15
+## Standing water only counts as a flood when it stands this far over the
+## road-free ground -- the deck law's own depth-over-land guard.
+const DECK_DEPTH_GUARD := 0.15
 ## A river ribbon must sit at least this far above the ground (m).
 const RIVER_BURIED_MARGIN := 0.05
 ## Water this far under bare ground is buried, not a shore (m).
@@ -127,14 +130,14 @@ func _run() -> void:
 				var deck: bool = rs.y > 0.5
 				var channel: float = Gen.river_channel(d, seed_b)
 				# THE VISIBLE WATERLINE: a river draws its own ribbon at
-				# (base rim - RIVER_SINK_M), NOT at hydro_water_surface, so a
-				# crossing must clear whichever surface is higher. Judging a
-				# deck against the standing-water sheet alone reports a clear
-				# bridge that is under the river.
-				var rim: float = maxf(Gen._terrain_height_base(d, seed_b), 0.0)
-				var river_surf: float = rim - Gen.RIVER_SINK_M
-				if channel > 0.15 and river_surf > water:
-					water = river_surf
+				# (base rim - RIVER_SINK_M) and the volume law draws its sheet
+				# at hydro_water_surface, so a crossing must clear whichever is
+				# higher. That rule now lives in `road_waterline` -- the build's
+				# deck law and waterline floor read the same door -- and this
+				# probe reads it instead of keeping a second copy (the copy is
+				# how a probe and the build disagreed about which water a bridge
+				# is over; measured 2026-12-05, deck 2.55 m under the ribbon).
+				water = Gen.road_waterline(d, seed_b)
 				var wet: bool = water > -1.0e8
 
 				if deck and wet:
@@ -143,9 +146,18 @@ func _run() -> void:
 						_hit("C1 submerged deck", d, DECK_CLEARANCE - clear,
 							"walk %.2f water %.2f corridor %.2f" % [h, water, rs.x])
 				if not deck and wet:
-					if h < water + BED_FLOOD_MARGIN:
+					# FLOODING IS A DEPTH, NOT A COINCIDENCE. The hydro dry gate
+					# sinks the surface to the GROUND (a zero-depth waterline), so
+					# a dry apron node reads `floor == water` and the old rule
+					# called it flooded by exactly BED_FLOOD_MARGIN (measured
+					# 2026-12-05: 8 such sites, worst 0.15 m, all on the apron
+					# where no road is regraded). Water only floods a floor when it
+					# actually stands over the road-free ground -- the same depth
+					# guard the deck law uses.
+					var depth_here: float = water - Gen.terrain_height_carved(d, seed_b, "_noroad")
+					if depth_here > DECK_DEPTH_GUARD and h < water + BED_FLOOD_MARGIN:
 						_hit("C2 flooded road bed", d, (water + BED_FLOOD_MARGIN) - h,
-							"floor %.2f water %.2f corridor %.2f" % [h, water, rs.x])
+							"floor %.2f water %.2f depth %.2f corridor %.2f" % [h, water, depth_here, rs.x])
 				if channel > 0.5 and not deck:
 					_hit("C4 road in river channel", d, channel * rs.x,
 						"channel %.2f corridor %.2f" % [channel, rs.x])
@@ -167,6 +179,14 @@ func _run() -> void:
 			river_samples += 1
 			var h: float = Gen.terrain_height(d, seed_b)
 			var surf_h: float = float(rsurf[i]) - planet_r
+			# A RIVER UNDER A BRIDGE IS NOT A BURIED RIVER. The drawn surface at a
+			# deck-pinned node is the DECK, which stands over the water on purpose
+			# (measured 2026-12-05 at the new crossing: deck 61.43 over ribbon
+			# 60.53). Only the ground a river runs through can bury it.
+			var rstate: Vector3 = Gen.road_state_at(d, seed_b)
+			var under_deck: bool = rstate.x > 0.5 and rstate.y > Gen.DECK_PIN
+			if under_deck:
+				continue
 			if h > surf_h - RIVER_BURIED_MARGIN:
 				_hit("C3 buried river", d, h - (surf_h - RIVER_BURIED_MARGIN),
 					"ground %.2f ribbon %.2f" % [h, surf_h])
