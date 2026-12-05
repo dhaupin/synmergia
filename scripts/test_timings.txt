@@ -449,6 +449,7 @@ test_subaccount_law	7
 test_sundered_deep_economy	7
 test_sundered_ferry_barque	7
 test_sundered_sea_swim	9
+test_target_frame_schema	7
 test_target_tooltip_switch	8
 test_targeting_history	7
 test_terrain_determinism	7
