@@ -62,6 +62,14 @@ not exist in the wasm build. The honest split is two providers, one descriptor,
 one floor - which is what shipped, and what `docs/access/gamestruct.md` now
 says.
 
+## 2026-12-05f -- the flake inventory was longer than three
+
+- **The three fixes were not the inventory.** `test_chunk_command` waited fixed frames against the Julia sidecar and carried absolute `/workspace/project/...` paths -- a test that only runs in the container that wrote it. It now waits on frame budgets (BOOT 30 s / SETTLE 20 / REPORT 10 / HEALTH 5), every timeout naming the stall it waited on, and resolves SERVER / PROJECT from `res://`. `test_combat_stack_live` and `test_item_use` used `await create_timer(0.5)` as simulation sync -- wall clock in a game step's clothes; both count frames now. `test_acts_service` and `probe_ancient_loop` read the clock twice per assertion, so a minute boundary could split a leg; each pins one instant.
+- **Six calendar files turned out to be three.** `test_event_service`, `test_sign_service`, `test_daily_quest` and `test_audit_log_persist` already read once per assertion; left alone.
+- **`play_session.gd` kept a second `_sweep_horde`** with the wave-only budget. Deleted in favour of `_sweep_step` + `_wait_until(..., SIEGE_WATCH_S = 60.0)`, so the stall-window law has one owner in `test_full_boot_live`. Not runnable in this sandbox (no GL, needs xvfb); parse and `--lint-sets` are clean, so the leg still wants a run under xvfb.
+- **Receipt:** `sh ./scripts/godot_test_runner.sh test_chunk_command test_combat_stack_live test_item_use test_event_service test_acts_service probe_ancient_loop test_sign_service test_daily_quest test_audit_log_persist -j 2` -> 9 passed, 0 failed, EXIT=0.
+- **Board:** closed #175, #171, #216, #197, #191, #188, #181 and #186 with per-issue evidence (all had already landed; #181's third receipt -- the capacity the mounted `InventoryComponent` reports equals the record's -- is covered by `test_container_capacity`), plus #272, whose two proven legs pass today. #272's thread separately records what was not triaged. A correction comment went on #216: the first closure comment there described #171's work, not the pin bump.
+
 ## 2026-12-05e -- the shard was balanced against a table that could not see the long pole
 
 - **The long pole was invisible to the planner.** `scripts/godot_test_runner.sh
