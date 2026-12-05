@@ -108,6 +108,10 @@ jobs:
       # from the plan instead of a literal 4.
       PLAN_GROUPS: ${{ needs.plan.outputs.groups }}
     steps:
+      # The guard below grades the merged table with the repo's own gate, so the
+      # checkout is not optional here: without it there is no scripts/ and the
+      # cp fails with "No such file or directory" instead of grading anything.
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           pattern: timings-*
