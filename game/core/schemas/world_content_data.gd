@@ -79,6 +79,25 @@ class_name WorldContentData
 ## kinds (a gate with a yard is a row that cannot be honoured).
 @export var structures: Array = []
 
+## The biome surface table: one Dictionary per biome the world's ground law
+## can return.
+##   {"biome_id": int, "name": String, "detail_km2": float,
+##    "grass_km2": float, "ground_color": Color}
+## `biome_id` is the provider's OWN local id for the biome (a namespace it
+## documents and never renumbers), so a row is keyed by the id the law emits.
+## `detail_km2` is scatter props per square kilometre and `grass_km2` blades per
+## square kilometre: both are AUTHORED densities, because how loud a band of
+## stone is is a fact about a place. `ground_color` is the albedo the clipmap
+## paints under the band, which is why it is not `BiomeBand.palette_*` (those
+## paint the props standing on it).
+##
+## The moon and the underworld carried these as `const` Dictionaries in their
+## providers until this category existed. `BiomeBand` could not be the home: the
+## moon has no band declarations at all (its biomes are crater geometry, not
+## radial bands), so a band-only family would have covered one world and left
+## the other in code.
+@export var biomes: Array = []
+
 ## The frames a town row may ride. A typo here used to mean a whole roster
 ## stood on the wrong plaza with no error; it is a named refusal now.
 const NPC_FRAMES := ["spawn", "capitol"]
@@ -89,7 +108,7 @@ const NPC_FRAMES := ["spawn", "capitol"]
 const STRUCTURE_KINDS := ["gate", "portal", "plot"]
 
 ## The categories this record can place, in the order the scene places them.
-const CATEGORIES := ["enemy_batches", "town_npcs", "guards", "structures"]
+const CATEGORIES := ["enemy_batches", "town_npcs", "guards", "structures", "biomes"]
 
 ## The one readable form of the roster: normalized copies, never the stored
 ## Dictionaries (a caller that mutates what it gets must not edit the record).
@@ -179,6 +198,59 @@ func structure_count() -> int:
 	return structures.size()
 
 
+## The biome surface table as normalized copies, in authored order.
+func biome_plan() -> Array:
+	var out: Array = []
+	for entry in biomes:
+		if entry is not Dictionary:
+			continue
+		var row: Dictionary = entry
+		out.append({
+			"biome_id": int(row.get("biome_id", -1)),
+			"name": str(row.get("name", "")),
+			"detail_km2": float(row.get("detail_km2", 0.0)),
+			"grass_km2": float(row.get("grass_km2", 0.0)),
+			"ground_color": row.get("ground_color", Color.MAGENTA),
+		})
+	return out
+
+
+## The one row for a biome id, or an empty Dictionary when this record places
+## none. Empty is NOT a neutral default: `biome_refusal` names what is missing
+## and a ground law that gets it paints magenta, never a plausible grey.
+func biome_row(biome_id: int) -> Dictionary:
+	for row in biome_plan():
+		if int(row["biome_id"]) == biome_id:
+			return row
+	return {}
+
+
+func biome_count() -> int:
+	return biomes.size()
+
+
+## The reason this record carries no row for a biome, or "" when it does. A
+## world may honestly paint no props on a biome (a zero-density row is a row);
+## what it may not do is leave the biome out and let a code literal fill the gap.
+func biome_refusal(biome_id: int) -> String:
+	if biome_row(biome_id).is_empty():
+		return "world_content '%s': no row for biome %d (author one in %s)" % [id, biome_id, record_path(id)]
+	return ""
+
+
+## Where a world's record is expected. One source for the path every refusal
+## and every test names.
+static func record_path(world_id: String) -> String:
+	return "data/world_content/world_content_%s.tres" % world_id
+
+
+## The one message for a world with no record at all, so DataService and the
+## two conjured ground laws refuse in the same words instead of three near
+## copies.
+static func missing_refusal(world_id: String) -> String:
+	return "world_content: no record for world '%s' (author %s)" % [world_id, record_path(world_id)]
+
+
 ## The reason a structure KIND places nothing, or "" when it has rows. A world
 ## may honestly place no portal; what it may not do is place none silently.
 func kind_refusal(kind: String) -> String:
@@ -209,6 +281,8 @@ func category_count(category: String) -> int:
 			return guards.size()
 		"structures":
 			return structures.size()
+		"biomes":
+			return biomes.size()
 	return 0
 
 
@@ -244,7 +318,7 @@ func is_valid() -> bool:
 func refusal() -> String:
 	if id.strip_edges() == "":
 		return "world_content: no id (it must be the world's own WorldData.id)"
-	if enemy_batches.is_empty():
+	if _places_nothing():
 		return "world_content '%s': no enemy batches (an empty roster is not a world)" % id
 	var seen: Dictionary = {}
 	for i in enemy_batches.size():
@@ -270,7 +344,50 @@ func refusal() -> String:
 	var guard_refusal := _roster_refusal("guards", guards, "guard_id", false)
 	if guard_refusal != "":
 		return guard_refusal
-	return _structures_refusal()
+	var structure_refusal := _structures_refusal()
+	if structure_refusal != "":
+		return structure_refusal
+	return _biomes_refusal()
+
+
+## A record that places nothing at all -- no roster, no structure, no biome --
+## is the "empty world, no error" this record exists to prevent, and it keeps
+## the message the spawn receipt pins. A record may honestly place ONE
+## category: the moon authors biomes and no wildlife, and that is a world, not
+## an empty roster.
+func _places_nothing() -> bool:
+	return enemy_batches.is_empty() and biomes.is_empty() and town_npcs.is_empty() \
+		and guards.is_empty() and structures.is_empty()
+
+
+## The biome table. Every row needs the law's own id, a name a refusal can
+## print, both densities (zero is legal, absent is not) and a colour; an id
+## claimed twice is one biome painted in two places.
+func _biomes_refusal() -> String:
+	var seen: Dictionary = {}
+	for i in biomes.size():
+		var entry = biomes[i]
+		if entry is not Dictionary:
+			return "world_content '%s': biome %d is not a dictionary" % [id, i]
+		var row: Dictionary = entry
+		if not row.has("biome_id"):
+			return "world_content '%s': biome %d names no biome_id" % [id, i]
+		var bid: int = int(row.get("biome_id", -1))
+		if bid < 0:
+			return "world_content '%s': biome %d has biome_id %d (a biome id is the provider's own non-negative id)" % [id, i, bid]
+		if str(row.get("name", "")).strip_edges() == "":
+			return "world_content '%s': biome %d ('%d') names no name" % [id, i, bid]
+		for key in ["detail_km2", "grass_km2"]:
+			if not row.has(key):
+				return "world_content '%s': biome %d ('%d') needs %s (zero is legal, absent is not)" % [id, i, bid, key]
+			if float(row.get(key, 0.0)) < 0.0:
+				return "world_content '%s': biome %d ('%d') %s is negative" % [id, i, bid, key]
+		if not row.has("ground_color"):
+			return "world_content '%s': biome %d ('%d') needs a ground_color" % [id, i, bid]
+		if seen.has(bid):
+			return "world_content '%s': biome %d ('%d') duplicates biome %d (same biome id)" % [id, i, bid, int(seen[bid])]
+		seen[bid] = i
+	return ""
 
 
 ## Shared placement check for one row: the bearing and reach legs every

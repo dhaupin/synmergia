@@ -75,38 +75,16 @@ const FAMILY_KIND := {
         BiomeFamily.GRASS: PropLayer.KIND_TUFT,
 }
 
-## Biome -> detail density (props per square kilometre). The glow meadow is
-## the dense band; the stone bands carry a sparse stone/ore sprinkle.
-const BIOME_DETAIL_KM2 := {
-        BIOME_CAMP: 0.0,
-        BIOME_CRAG: 18.0,
-        BIOME_GROVE: 30.0,
-        BIOME_MYCELIUM: 46.0,
-        BIOME_STALAGMITE: 34.0,
-        BIOME_GRASSES: 130.0,
-}
-
-## Biome -> grass-carpet density (blades per square kilometre). Only the glow
-## meadow carries a carpet (the Deep Root's other bands are stone/fungal).
-const BIOME_GRASS_KM2 := {
-        BIOME_GRASSES: 2200.0,
-}
-
-## Biome -> the drawn ground albedo (the dusk-read palette: the Deep Root's
-## stone is dark; the glow bands carry a faint green).
-const BIOME_COLOR := {
-        BIOME_CAMP: Color(0.17, 0.15, 0.19),
-        BIOME_CRAG: Color(0.14, 0.12, 0.16),
-        BIOME_GROVE: Color(0.16, 0.13, 0.11),
-        BIOME_MYCELIUM: Color(0.20, 0.30, 0.24),
-        BIOME_STALAGMITE: Color(0.30, 0.28, 0.26),
-        BIOME_GRASSES: Color(0.22, 0.34, 0.24),
-}
-
 var _seed: PackedByteArray
 var _acc: int = 0
 var _bands: Array = []   # ordered band records (loaded once)
 var _biome_family: Dictionary = {}   # biome id -> declared Family (from the data)
+## The world's biome SURFACE table (#192 follow-up): density and ground albedo,
+## resolved from `data/world_content/world_content_underworld.tres` through
+## DataService. The band declarations keep the geometry, family and prop
+## palette; this keeps how loud the scatter is and what the ground is painted.
+var _content: WorldContentData = null
+var _content_refusal: String = ""
 
 
 func _init() -> void:
@@ -116,6 +94,7 @@ func _init() -> void:
         # cold build derives on worker threads, so no lazy member mutation or
         # resource load may happen on the derive path (the thread-safety law).
         _load_bands()
+        _read_content()
 
 
 ## -- ground law --------------------------------------------------------
@@ -140,7 +119,7 @@ func walk_height(dir: Vector3) -> float:
 func surface_sample(dir: Vector3) -> Dictionary:
         var d: Vector3 = dir.normalized()
         var bid: int = biome_id(d)
-        var base: Color = BIOME_COLOR.get(bid, Color(0.16, 0.14, 0.18))
+        var base: Color = biome_color(bid)
         # A faint height shading so rolling ground reads even in the dark.
         var shade: float = 1.0 + 0.10 * clampf(ground_height(d) / RELIEF_AMP, -1.0, 1.0)
         var col := Color(base.r * shade, base.g * shade, base.b * shade)
@@ -220,11 +199,15 @@ func tree_density(_bid: int) -> float:
 
 
 func detail_density(bid: int) -> float:
-        return float(BIOME_DETAIL_KM2.get(bid, 0.0))
+        if _content == null:
+                return 0.0
+        return float(_content.biome_row(bid).get("detail_km2", 0.0))
 
 
 func grass_density(bid: int) -> float:
-        return float(BIOME_GRASS_KM2.get(bid, 0.0))
+        if _content == null:
+                return 0.0
+        return float(_content.biome_row(bid).get("grass_km2", 0.0))
 
 
 ## The biome->kind dispatch the prop layer calls: the biome's DECLARED
@@ -255,6 +238,63 @@ func boulder_specs(_face: int) -> Array:
 
 func seed_bytes() -> PackedByteArray:
         return _seed
+
+
+## -- the biome surface table (the record, not a literal) ---------------
+
+## Resolve the record once, at construction, and REFUSE by name when it is
+## missing or does not cover a biome this law can emit. Logged once rather than
+## per vertex: `detail_density` runs on the derive path.
+func _read_content() -> void:
+        var ds: Node = _data_service()
+        var record: WorldContentData = null
+        if ds != null and ds.has_method("get_world_content"):
+                record = ds.get_world_content(WORLD_ID)
+        if record == null:
+                _content_refusal = WorldContentData.missing_refusal(WORLD_ID)
+        else:
+                var missing: Array = []
+                for bid in _biome_ids():
+                        if record.biome_row(bid).is_empty():
+                                missing.append(str(bid))
+                if missing.is_empty():
+                        _content = record
+                else:
+                        _content_refusal = "world_biome '%s': no row for biome(s) %s (author them in %s)" % [WORLD_ID, ", ".join(missing), WorldContentData.record_path(WORLD_ID)]
+        if _content_refusal != "":
+                push_error(_content_refusal)
+
+
+## The DataService autoload, or null in a bare script (no autoloads).
+func _data_service() -> Node:
+        var ml := Engine.get_main_loop()
+        if ml == null or not (ml is SceneTree):
+                return null
+        var root_node: Node = (ml as SceneTree).root
+        if root_node == null:
+                return null
+        return root_node.get_node_or_null("DataService")
+
+
+## Every biome id this ground law can return (the camp plus the five bands).
+func _biome_ids() -> Array:
+        return [BIOME_CAMP, BIOME_CRAG, BIOME_GROVE, BIOME_MYCELIUM, BIOME_STALAGMITE, BIOME_GRASSES]
+
+
+## The named refusal from construction, or "" when the record covered the law.
+func content_refusal() -> String:
+        return _content_refusal
+
+
+## The albedo the clipmap paints under a biome, read from the record. A biome
+## with no row paints MISSING-TEXTURE MAGENTA rather than a plausible grey.
+func biome_color(bid: int) -> Color:
+        if _content == null:
+                return Color.MAGENTA
+        var row: Dictionary = _content.biome_row(bid)
+        if row.is_empty():
+                return Color.MAGENTA
+        return row["ground_color"]
 
 
 ## -- band declarations (loaded once, cached) ---------------------------

@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="WorldContentData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/world_content_data.gd" id="1_world_content"]
+
+[resource]
+script = ExtResource("1_world_content")
+id = "moon"
+display_name = "The Pale Stone - the regolith, the crater and the rim"
+biomes = [{
+"biome_id": 0,
+"detail_km2": 5.0,
+"grass_km2": 0.0,
+"ground_color": Color(0.62, 0.62, 0.64, 1),
+"name": "regolith"
+}, {
+"biome_id": 1,
+"detail_km2": 0.0,
+"grass_km2": 0.0,
+"ground_color": Color(0.42, 0.43, 0.46, 1),
+"name": "crater"
+}, {
+"biome_id": 2,
+"detail_km2": 8.0,
+"grass_km2": 0.0,
+"ground_color": Color(0.72, 0.72, 0.73, 1),
+"name": "rim"
+}]
+
+# The moon moved here from `moon_provider.gd` (`BIOME_DETAIL_KM2` and
+# `BIOME_COLOR`), which is why `BiomeBand` could not be the home: the moon has
+# no band declarations (its biomes are crater geometry), so a band-only family
+# would have covered the underworld and left the moon in code.
+#
+# Grass is zero on every row: the pale stone grows no blade carpet, and a
+# missing `grass_density` method on the provider is the same fact stated once.
+#
+# This comment sits at the END on purpose: a '#' line directly before a
+# multi-line value swallows that value in Godot 4.7.2.
