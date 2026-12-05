@@ -186,15 +186,37 @@ func _sweep_step(horde_id: String) -> bool:
 		return _horde_completed[0]
 	if bool(st.get("completed", false)) or str(st.get("state", "")) == "completed":
 		return true
-	var mobs: Array = _horde._hordes.get(horde_id, {}).get("mobs_spawned_ids", [])
-	for eid in mobs:
-		var mob = _es.get_entity(str(eid))
-		if mob != null and is_instance_valid(mob) and mob.is_alive():
-			mob.take_damage(999999, _player)
+	for mob in _live_mobs(horde_id):
+		mob.take_damage(999999, _player)
 	for boss in _horde_bosses:
 		if boss != null and is_instance_valid(boss) and boss.is_alive():
 			boss.take_damage(999999, _player)
 	return false
+
+## The mobs this horde has spawned that are still standing. One traversal, so
+## the sweep step and the journal report cannot disagree about what is left.
+func _live_mobs(horde_id: String) -> Array:
+	var live: Array = []
+	var mobs: Array = _horde._hordes.get(horde_id, {}).get("mobs_spawned_ids", [])
+	for eid in mobs:
+		var mob = _es.get_entity(str(eid))
+		if mob != null and is_instance_valid(mob) and mob.is_alive():
+			live.append(mob)
+	return live
+
+## Name what the sweep left behind, off the service's own status record. On a
+## software rasterizer a frame is most of a second, so a 60 s window is tens of
+## samples of a LIVE siege -- and it can sample the inter-wave break, where
+## there is nothing to kill for simulated seconds on end. "swept=false" alone
+## reads as a defect; "state=inter_wave, wave 1/2, 0 left to kill, 3 not yet
+## spawned" reads as what happened.
+func _horde_note(horde_id: String) -> String:
+	var st: Dictionary = _horde.get_horde_status(horde_id)
+	if st.is_empty():
+		return "horde gone (no status record)"
+	return "state=%s, wave %s/%s, %s left to kill, %s not yet spawned" % [
+		str(st.get("state", "?")), str(st.get("wave_number", "?")), str(st.get("waves", "?")),
+		str(st.get("remaining", "?")), str(st.get("mobs_left_to_spawn", "?"))]
 
 ## ------------------------------------------------------------------ play
 
@@ -414,8 +436,11 @@ func _play() -> void:
 		await _wait(2.0)
 		await _shot("siege_midfight")
 		print("  The hero has seen enough. Time to be the hero.")
+		var sweep_t0 := Time.get_ticks_msec()
 		var swept := await _wait_until(func() -> bool: return _sweep_step(hid), SIEGE_WATCH_S)
-		print("  Siege outcome: swept=%s completed=%s success=%s." % [str(swept), str(_horde_completed[0]), str(_horde_success[0])])
+		print("  Siege outcome: swept=%s completed=%s success=%s after %.1f s (%s)." % [
+			str(swept), str(_horde_completed[0]), str(_horde_success[0]),
+			(Time.get_ticks_msec() - sweep_t0) / 1000.0, _horde_note(hid)])
 		await _shot("siege_cleared")
 
 	# --- 7. Dungeon tour -------------------------------------------------------
@@ -425,10 +450,29 @@ func _play() -> void:
 	if gateways.is_empty():
 		print("  JOURNAL: no portal registered. The dungeon keeps its secrets.")
 	else:
-		var gid: String = str(gateways[0].id)
+		# Take the door the banner names. The list is every stop in the zone
+		# and its first entry is a waypoint that STAYS here -- the run before
+		# this fix printed "portal -> zone_village_center" and then found the
+		# dungeon quiet, having never gone anywhere. Prefer the authored
+		# dungeon gateway, then any door that leaves the zone, then the first.
+		var gid: String = ""
+		var dest_zone := ""
+		for gw in gateways:
+			if str(gw.to_zone_id) == "zone_dungeon_forest_depths":
+				gid = str(gw.id)
+				dest_zone = str(gw.to_zone_id)
+				break
+		if gid == "":
+			for gw in gateways:
+				if str(gw.to_zone_id) != "" and str(gw.to_zone_id) != "zone_village_center":
+					gid = str(gw.id)
+					dest_zone = str(gw.to_zone_id)
+					break
+		if gid == "":
+			gid = str(gateways[0].id)
 		var dest: Dictionary = _ws.use_gateway(gid, _player)
-		var dest_zone := str(dest.get("zone_id", ""))
-		print("  The portal swallows the hero -> zone '%s'." % dest_zone)
+		dest_zone = str(dest.get("zone_id", dest_zone))
+		print("  The portal '%s' swallows the hero -> zone '%s'." % [gid, dest_zone])
 		await _wait(1.0)
 		await _shot("dungeon_entrance")
 		var dhid: String = _horde.active_horde_in_zone("zone_dungeon_forest_depths")
@@ -440,7 +484,8 @@ func _play() -> void:
 			await _shot("dungeon_fight")
 			_horde_completed[0] = false
 			var dswept := await _wait_until(func() -> bool: return _sweep_step(dhid), SIEGE_WATCH_S)
-			print("  Dungeon horde swept=%s completed=%s. The depths are safe (for now)." % [str(dswept), str(_horde_completed[0])])
+			print("  Dungeon horde swept=%s completed=%s (%s). The depths are safe (for now)." % [
+				str(dswept), str(_horde_completed[0]), _horde_note(dhid)])
 			await _shot("dungeon_cleared")
 		if dhid != "":
 			_horde.stop_horde(dhid, "play session done")

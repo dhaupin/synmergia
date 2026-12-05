@@ -125,6 +125,16 @@ jobs:
             head=$(gh api "repos/$REPO/pulls/$pr" --jq '.head.sha' 2>/dev/null) || continue
             [ -n "$head" ] || continue
 
+            # The indexing lag the gate waits for exists only in the seconds
+            # after a push, so the wait below is skipped for a head that is old
+            # enough that a missing run is genuinely missing. An unreadable
+            # date keeps the wait: the gate errs toward being sure of its claim.
+            GATE_FRESH_S=900
+            head_epoch=$(gh api "repos/$REPO/commits/$head" --jq '.commit.committer.date' 2>/dev/null || true)
+            if [ -n "${head_epoch:-}" ]; then
+              head_epoch=$(date -u -d "$head_epoch" +%s 2>/dev/null) || head_epoch=""
+            fi
+
             files=$(gh api "repos/$REPO/pulls/$pr/files" --paginate --jq '.[].filename' 2>/dev/null) || continue
 
             # Each gate is judged on its own paths, so a data-only PR owes the
@@ -144,8 +154,43 @@ jobs:
 
               # The gate is satisfied by a run of THIS workflow for THIS head.
               # A run on another commit proves nothing about this one.
-              runs=$(gh api "repos/$REPO/actions/runs?head_sha=$head&per_page=100" \
-                --jq "[.workflow_runs[] | select(.name == \"$wf\")] | length")
+              #
+              # WAIT BEFORE CONCLUDING "never ran". The runs list is not
+              # immediately consistent with the event that just started a run:
+              # on a `synchronize` push (head 525ab9a7, PR #297) the Godot Tests
+              # `plan` job was already running while this exact query still
+              # answered 0, so the gate flagged a run that existed and went red
+              # 2 s after the push. The claim below is "no run exists for this
+              # head", so it must be sure of it: poll THIS ONE query, a few
+              # seconds apart, for at most GATE_WAIT_S before saying so. Only
+              # this answer is retried -- the PR-files read above and the
+              # check-run read below ask different questions and stay one-shot.
+              GATE_WAIT_S=120
+              GATE_POLL_S=5
+              if [ -n "${head_epoch:-}" ]; then
+                head_age=$(( $(date -u +%s) - head_epoch ))
+                if [ "$head_age" -gt "$GATE_FRESH_S" ]; then
+                  GATE_WAIT_S=0
+                fi
+              fi
+              waited=0
+              runs=0
+              while : ; do
+                listed=$(gh api "repos/$REPO/actions/runs?head_sha=$head&per_page=100" \
+                  --jq "[.workflow_runs[] | select(.name == \"$wf\")] | length" 2>/dev/null || true)
+                # A read that fails is 0 here, never an arithmetic error: an
+                # unjudged gate is the same red it was before the retry.
+                case "${listed:-}" in
+                  ''|*[!0-9]*) runs=0 ;;
+                  *) runs="$listed" ;;
+                esac
+                if [ "$runs" -gt 0 ] || [ "$waited" -ge "$GATE_WAIT_S" ]; then
+                  break
+                fi
+                sleep "$GATE_POLL_S"
+                waited=$((waited + GATE_POLL_S))
+              done
+              echo "[gate] PR #$pr: $wf on $head -> $runs run(s) after waiting ${waited}s of a ${GATE_WAIT_S}s window."
 
               if [ "$runs" -gt 0 ]; then
                 conclusion=success

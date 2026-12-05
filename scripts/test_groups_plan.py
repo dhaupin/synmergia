@@ -14,7 +14,8 @@ Checks:
   4. edges      -- N > test count does not emit empty groups, and an unknown
                    set still exits non-zero
   5. weights    -- every test the runner pins into the SERIAL_SET has a row in
-                   test_timings.txt, because a missing row is billed 6 s
+                   test_timings.txt, and so does every other test in the plan,
+                   because a missing row is billed 6 s
 """
 import json
 import re
@@ -119,6 +120,10 @@ def main():
     check("every SERIAL_SET test has a timing row", serial is not None and not unweighed,
           f"unweighed: {unweighed} -- a missing row is billed 6 s, so the group "
           f"that owns a 200 s test looks balanced on paper and runs long")
+    blind = [n for n in sel if n not in rows]
+    check("every test in the plan has a timing row", not blind,
+          f"{len(blind)} unweighed: {blind[:8]} -- each is billed 6 s, so a shard "
+          f"that owns a 60 s test is planned as if the test cost nothing")
 
     # 5. edges
     many = plan(sets, len(sel) + 10)
