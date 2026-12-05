@@ -64,7 +64,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends unzip libfontconfig1
       - name: Cache the Godot binary
         id: godot-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/godot-bin
           key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
@@ -79,7 +79,7 @@ jobs:
       - name: Put Godot on PATH
         run: echo "$HOME/godot-bin" >> "$GITHUB_PATH"
       - name: Cache the Godot import
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: game/.godot
           key: godot-import-${{ env.GODOT_VERSION }}-${{ hashFiles('game/**') }}
@@ -93,7 +93,7 @@ jobs:
           sh ./scripts/godot_test_runner.sh --record ${{ matrix.tests }}
           mkdir -p timings
           cp scripts/test_timings.txt "timings/${{ matrix.name }}.txt"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: timings-${{ matrix.name }}
           path: timings/
@@ -104,7 +104,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: timings-*
           merge-multiple: true
@@ -124,7 +124,7 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "To adopt: download the \`test-timings\` artifact over \`scripts/test_timings.txt\`." >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: test-timings
           path: test_timings.txt
