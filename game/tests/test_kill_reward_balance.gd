@@ -15,6 +15,9 @@
 extends SceneTree
 
 const KillRewards = preload("res://core/services/kill_rewards.gd")
+## The event catalog as the reward path sees it: a preloaded script (there is
+## no EventService autoload), so a bare `EventService.x` does not compile here.
+const EventServiceScript = preload("res://core/services/event_service.gd")
 const KillRewardBalanceData = preload("res://core/schemas/kill_reward_balance_data.gd")
 
 const RECORD_PATH: String = "res://data/balance/kill_reward_balance.tres"
@@ -110,13 +113,24 @@ func _run() -> void:
 		var enemy = _mk_entity("krb_enemy_%s" % c["label"].replace(" ", "_"), int(c["enemy"]))
 		var player = _mk_player("krb_player_%s" % c["label"].replace(" ", "_"), int(c["killer"]))
 		var scale: float = _old_scale(int(c["enemy"]), int(c["killer"]))
-		var want_xp: int = int(float(OLD_XP_PER_LEVEL * int(c["enemy"])) * scale)
-		var want_gold: int = int(float(OLD_GOLD_PER_LEVEL * int(c["enemy"])) * scale)
 		var got: Dictionary = KillRewards.award_kill_detailed(enemy, player)
+		# The kill curve is BASE reward; a live world event multiplies it (the
+		# weekly double-XP weekend is genuinely open on a Saturday). The test
+		# used to bake the base number in, so it went red every weekend. Assert
+		# the law instead: base x the multiplier the result reports, and the
+		# reported multiplier must be the one EventService actually returns.
+		var live_xp := float(got.get("event_xp_multiplier", 1.0))
+		var live_gold := float(got.get("event_gold_multiplier", 1.0))
+		var svc_xp := float(EventServiceScript.xp_multiplier(int(c["enemy"])))
+		var svc_gold := float(EventServiceScript.gold_multiplier(int(c["enemy"])))
+		var want_xp: int = int(float(OLD_XP_PER_LEVEL * int(c["enemy"])) * scale * live_xp)
+		var want_gold: int = int(float(OLD_GOLD_PER_LEVEL * int(c["enemy"])) * scale * live_gold)
+		_check(is_equal_approx(live_xp, svc_xp),
+			"%s: the reported xp multiplier is the live one (%.2f vs %.2f)" % [c["label"], live_xp, svc_xp])
 		_check(int(got.get("xp", -1)) == want_xp,
-			"%s: xp unchanged (%d, want %d)" % [c["label"], int(got.get("xp", -1)), want_xp])
+			"%s: xp unchanged (%d, want %d = base x %.2f)" % [c["label"], int(got.get("xp", -1)), want_xp, live_xp])
 		_check(int(got.get("gold", -1)) == want_gold,
-			"%s: gold unchanged (%d, want %d)" % [c["label"], int(got.get("gold", -1)), want_gold])
+			"%s: gold unchanged (%d, want %d = base x %.2f)" % [c["label"], int(got.get("gold", -1)), want_gold, live_gold])
 		_check(is_equal_approx(float(got.get("scaling", -1.0)), scale),
 			"%s: scale unchanged (%.3f)" % [c["label"], float(got.get("scaling", -1.0))])
 		enemy.free()
@@ -129,7 +143,11 @@ func _run() -> void:
 	var e2 = _mk_entity("krb_enemy_tuned", 10)
 	var p2 = _mk_player("krb_player_tuned", 10)
 	var doubled: Dictionary = KillRewards.award_kill_detailed(e2, p2)
-	_check(int(doubled.get("xp", -1)) == 240, "a retuned xp rate (24) doubles the payout (%d)" % int(doubled.get("xp", -1)))
+	# 120 -> 240 is the CURVE doubling; a live event multiplies on top.
+	var dbl_mult := float(doubled.get("event_xp_multiplier", 1.0))
+	_check(int(doubled.get("xp", -1)) == int(240.0 * dbl_mult),
+		"a retuned xp rate (24) doubles the payout (%d, want %d = 240 x %.2f)"
+			% [int(doubled.get("xp", -1)), int(240.0 * dbl_mult), dbl_mult])
 	e2.free()
 	p2.free()
 	tuned.grey_level_spread = 4

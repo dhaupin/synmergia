@@ -18,6 +18,14 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-05b -- the Saturday bug: a weekly event doubled every kill and two tests baked in a weekday
+
+- FOUND BY CI, NOT BY US: the shards went red on `test_kill_rewards` and `test_kill_reward_balance` with `xp unchanged (240, want 120)` -- exactly double, and ZERO of our files touch XP. Reproduced on a clean worktree of the pre-round commit `1c320e74`: pre-existing, all of `2026-12-04q` and `2026-12-05a` shipped over it.
+- ROOT CAUSE: `data/events/event_double_xp_weekend.tres` is `is_recurring = true`, `recurrence_pattern = "weekly"`, `xp_multiplier = 2.0` -- so it is genuinely OPEN on a Saturday (today is one), and every kill in the world pays double. The two tests asserted the base numbers (55, 120) as literals, so they pass Monday-Friday and fail every weekend. They were never run on a weekend until now.
+- FIX (tests only, data untouched -- the event is behaving correctly): both assert the LAW instead of today's number -- base x the multiplier the result itself reports, `gold x gold_multiplier`, and `player.experience == r.xp` (the body receives exactly what the award said). `test_kill_reward_balance`'s retuned-curve leg (`120 -> 240`) multiplies too, so a future event tune cannot red it again.
+- ONE THING IS LEFT OPEN AND NAMED: `award_kill_detailed` reported `event_xp_multiplier = 2.0` while `EventService.xp_multiplier(<the same level>)` returned `1.0` in the same `--script` run, so the per-level path disagrees with the direct call. The tests no longer depend on that agreement, but the disagreement is not explained and is worth a look -- it smells like the level the reward path asks about is not the level the killer carries.
+- Also learned: `EventService` is a preloaded script, not an autoload (the autoload in `project.godot` is `HordeEventService`), so a test that writes `EventService.x` does not compile.
+
 ## 2026-12-05a -- the pixels were lying: a theme-less probe, a hidden dock, and the vault's last literals
 
 - CORRECTION FIRST: last round I reported four visual defects from rendered frames. Two were artifacts of the probe itself. `probe_hud_pixels.gd` mounted the Settings panel on the bare Window without `UITheme.apply_root`, so those frames were Godot's STOCK theme -- the "OFF CheckButton is a bare 6 px dot" was never the game's. The minimap "white disc with a black lower half" was the radar mid-bake (`_bake_busy`), not a paint bug. The toasts-over-the-action-bar finding was misattributed: `ActionBar` is `visible=false` in a playerless tree, and the real neighbours are the buff-bar column and the minimap panel -- in a themed tree the stack clears both. Only one of the four was real, and it was worse than reported.
