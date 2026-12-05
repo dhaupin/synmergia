@@ -128,7 +128,10 @@ var _sea: float = -1.0e9
 ## Minimum water depth (m) for a sheet to draw (the retired streamer's Hydro.BEACH_MIN).
 const WATER_BEACH_MIN: float = 0.35
 ## The cartway ribbon half-width, radians of arc (~64 m at the canon radius).
-const DECK_RIBBON_HALF: float = 0.0032
+## OWNED BY THE ROAD LAW: TerrainGen draws the same number, because the law
+## that carves the road also decides how much ground the deck occupies (the
+## scatter layer refuses to plant on it). One constant, two readers.
+const DECK_RIBBON_HALF: float = TerrainGen.ROAD_RIBBON_HALF_ANG
 ## The deck sits this far above the graded bed so the surface reads over the road
 ## tint the ground skin already lays down (and never z-fight it).
 const DECK_LIFT: float = 0.15

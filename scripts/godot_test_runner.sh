@@ -248,7 +248,18 @@ probe_thermals
 test_ui_alive
 test_splash_to_play
 test_interaction_pipeline
+test_full_boot_live
+playthrough_core
 "
+
+# The last two are the LIVE-SIM class, added after they flaked in the 4-way
+# swarm while passing solo: test_full_boot_live ended its open-world horde
+# "swept=false" on two consecutive PR runs (237 s under load, 160 s alone) and
+# playthrough_core held attack presses for 150 physics frames and never landed
+# the retry kill (170 s under load, 21 s alone, "1 kills, 0 drops live"). Both
+# drive real-time frames rather than assertions about a data shape, so a
+# starved runner reads as a regression. They are 3-4 minutes of the serial
+# phase, which is cheaper than a red that looks like a branch defect.
 
 # The last three are here for MEMORY, not timing: each drives `live_journey`,
 # a real main_menu -> login -> lobby -> character_select -> world boot, which

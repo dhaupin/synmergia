@@ -164,6 +164,7 @@ func _drag_in_front(mob) -> void:
 ## for the boss). Keeps the hero topped while the siege rages.
 func _sweep_horde(horde_id: String, timeout_s: float) -> bool:
 	var deadline := Time.get_ticks_msec() + int(timeout_s * 1000.0)
+	var last_wave := -1
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		_top_up()
@@ -175,6 +176,13 @@ func _sweep_horde(horde_id: String, timeout_s: float) -> bool:
 			return _horde_completed[0]
 		if bool(st.get("completed", false)) or str(st.get("state", "")) == "completed":
 			return true
+		# Progress extends the budget: the horde advances in real time, so a
+		# loaded runner needs more wall clock for the same waves (a fixed budget
+		# expired one second before wave 3 finished in test_full_boot_live).
+		var wave := int(st.get("wave_number", 0))
+		if wave != last_wave:
+			last_wave = wave
+			deadline = maxi(deadline, Time.get_ticks_msec() + int(timeout_s * 1000.0))
 		var mobs: Array = _horde._hordes.get(horde_id, {}).get("mobs_spawned_ids", [])
 		for eid in mobs:
 			var mob = _es.get_entity(str(eid))

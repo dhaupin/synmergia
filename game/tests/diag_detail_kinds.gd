@@ -19,7 +19,18 @@ extends SceneTree
 const GLOBE_SCENE := "res://scenes/worlds/globe_world.tscn"
 const RADIUS_SETTING: String = "synmergia/world/planet_radius"
 const RADIUS := 20000.0
-const KIND_NAMES := {0: "tuft", 1: "flower", 2: "mushroom", 3: "mycelium", 4: "shell", 5: "wrack", 6: "cattail", 7: "bush", 8: "ore"}
+const PropLayer = preload("res://core/world/prop_layer.gd")
+## The kind roster is OWNED by PropLayer (KIND_* constants). This table used to
+## be a second copy that stopped at "ore" and silently read cactus and fern as
+## "?" -- the census under-reported the two newest kinds.
+const KIND_NAMES := {
+	PropLayer.KIND_TUFT: "tuft", PropLayer.KIND_FLOWER: "flower",
+	PropLayer.KIND_MUSHROOM: "mushroom", PropLayer.KIND_MYCELIUM: "mycelium",
+	PropLayer.KIND_SHELL: "shell", PropLayer.KIND_WRACK: "wrack",
+	PropLayer.KIND_CATTAIL: "cattail", PropLayer.KIND_BUSH: "bush",
+	PropLayer.KIND_ORE: "ore", PropLayer.KIND_CACTUS: "cactus",
+	PropLayer.KIND_FERN: "fern",
+}
 const FacePatches = preload("res://core/frame/math/icosahedral_faces.gd")
 const PropChunk = preload("res://core/frame/geometry/prop_chunk.gd")
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
@@ -80,7 +91,13 @@ func _run() -> void:
 	var provider = pl.provider if pl != null else null
 	var pc: Vector3 = _globe.get("planet_center")
 	var r: float = _globe.get("planet_radius")
-	var holder_prefixes := ["Flower", "Bush", "Mushroom", "Cattail", "Ore", "Mycelium", "Tufts", "Rocks", "Boulder", "Tree"]
+	## FAR CHUNKS PAINT AS BATCHES, not per-prop nodes: a far chunk holds
+## "FarDetail<k>" (one proxy MultiMesh per big kind), "FarTrunks" and
+## "FarCanopies". Leaving them out of this list made a far chunk print
+## BUILT={} while DERIVE listed its details -- which read like "derived props
+## are never materialized" and was only a census blind spot.
+	var holder_prefixes := ["Flower", "Bush", "Mushroom", "Cattail", "Ore", "Mycelium", "Tufts",
+		"Stones", "Grass", "FarDetail", "FarTrunks", "FarCanopies", "Rocks", "Boulder", "Tree"]
 	var audit := {"checked": 0, "worst_below": -9999.0, "worst_above": -9999.0, "bad": 0}
 	# --- 1) built chunks: fresh-derive kinds + built-node census -------
 	var built: Array = pl._built.keys() if pl != null else []

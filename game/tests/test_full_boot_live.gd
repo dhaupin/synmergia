@@ -147,6 +147,9 @@ func _named_in_group(group_name: String, display: String) -> Array:
 ## change in the service's own status (state, wave, living, spawned) opens
 ## a fresh window -- so only a horde that stops advancing for `stall_s`
 ## fails, and the hard cap (8x the window) keeps a pathological run bounded.
+## (A wave-number extension landed first in #286; a horde can also stall
+## between waves or after the last one, where the wave number never moves
+## again, so the window watches the whole status instead of one field.)
 ##
 ## Keeps the bot player topped up (dungeon mobs fight back) and accepts
 ## completion either via the status dict OR the horde_completed event
@@ -200,7 +203,7 @@ func _sweep_horde(horde_id: String, stall_s: float) -> bool:
 		for boss in _horde_bosses:
 			if boss != null and is_instance_valid(boss) and boss.is_alive():
 				boss.take_damage(999999, player)
-		await create_timer(1.0).timeout
+		await create_timer(0.25).timeout
 	return false
 
 ## ------------------------------------------------------------------ run

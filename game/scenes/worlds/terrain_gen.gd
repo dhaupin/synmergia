@@ -312,6 +312,21 @@ static func sun_pans_dir() -> Vector3:
 static func strait_center_dir() -> Vector3:
 	return preload("res://scenes/worlds/backend_sundered.gd").STRAIT_CENTER.normalized()
 
+## THE SPAWN TABLE ANCHOR: the world dir a spawn table's bearing/reach frame
+## rides. The far landmasses ride their own centre so their authored bearings
+## are true to that place; every other table rides the spawn frame (the
+## homeland). One owner, so the roster, the seat probe and any future consumer
+## cannot disagree about where a table lives.
+static func spawn_table_anchor(table_id: String) -> Vector3:
+	match table_id:
+		"spawn_sun_pans":
+			return sun_pans_dir()
+		"spawn_gull_island":
+			return ISLAND_CENTER.normalized()
+		"spawn_sundered_sea":
+			return strait_center_dir()
+	return SPAWN_CENTER
+
 ## The pans' climate factor (0..1): 1 on the pan core, smoothstep
 ## falloff to the beach rim.
 static func sun_pans_factor(d: Vector3) -> float:
@@ -345,9 +360,16 @@ static func capitol_dir() -> Vector3:
 ## backface-culled terrain vanished, and the water shell was the only
 ## surface left -- "I spawned on the ocean layer, land above me". The
 ## plaza must span several tiles to exist in the mesh at all.
-## 0.04 rad = 800 m (~2.4 tiles), full-flat within 0.024 rad = 480 m,
-## past the ~360 m boot horizon (so the whole visible ground is plaza).
+## 0.04 rad = 800 m (~2.4 tiles), full-flat within 0.016 rad = 320 m
+## (SPAWN_FLAT_FULL_ANG), past the ~360 m boot horizon at the deck, so the
+## whole visible ground underfoot is plaza.
 const SPAWN_FLAT_ANG: float = 0.04
+## THE FULLY-FLAT PLAZA (the settlement's authored ground): the flatten law's
+## smoothstep reaches 1 at 0.4 of SPAWN_FLAT_ANG, so inside this angle the
+## ground is exactly SPAWN_HEIGHT -- the paving the village stands on. The
+## scatter layer keeps off it (see `in_settlement`), the same way it keeps off
+## the cartway deck.
+const SPAWN_FLAT_FULL_ANG: float = SPAWN_FLAT_ANG * 0.4
 const SPAWN_HEIGHT: float = 9.0 + VILLAGE_HILLSIDE_LIFT
 ## No rock, boulder, or tree may center within this angle of spawn
 ## (at 20 km that is ~240 m of clear shore; at prototype scale it
@@ -1219,6 +1241,10 @@ const MOIST_FREQ_FINE: float = 7.0
 
 ## Biome resolution thresholds (documented, pinned by probe).
 const SNOWLINE_T: float = 0.22   # temperature below this freezes
+## The cover a snowy site may still grow: at or past this snow weight the
+## scatter layer refuses ground cover (grass, land detail) -- a green blade
+## on white paint is the two layers disagreeing about the same ground.
+const SNOW_COVER_MAX: float = 0.5
 const ALPINE_T: float = 0.34     # freeze-adjacent stone band
 const DRY_T: float = 0.32        # moisture below this in warmth = desert
 const SWAMP_T: float = 0.68      # moisture above this + low = swamp
@@ -1243,6 +1269,23 @@ class ClimateSample:
 	var height: float
 	var biome: int
 	var wetness: float  # blend weight toward the biome palette (slice 2)
+
+
+## THE SNOW COVER (0..1): the one snow law. The ground paints it (colour and
+## splat weight) and the scatter layer refuses to grow cover past
+## SNOW_COVER_MAX, so the white layer and the green layer cannot disagree.
+## The boot apron is excepted: the spawn stays dry-green at any temperature.
+static func snow_cover(d: Vector3, temperature: float) -> float:
+	if temperature >= SNOWLINE_T + 0.04:
+		return 0.0
+	if d.normalized().angle_to(SPAWN_CENTER) <= SPAWN_APRON_OUTER_ANG:
+		return 0.0
+	return clampf((SNOWLINE_T + 0.04 - temperature) / 0.08, 0.0, 1.0)
+
+
+## The snow cover at a direction (the temperature read is cached).
+static func snow_cover_at(d: Vector3, world_seed: PackedByteArray) -> float:
+	return snow_cover(d, climate_temperature(d, world_seed))
 
 
 ## TEMPERATURE: latitude in [0, 1] heat (1 at the equator, 0 at the
@@ -1629,12 +1672,9 @@ static func vertex_color(d: Vector3, world_seed: PackedByteArray, lift: float, s
 		c = c.darkened(fracture * 0.30)
 	# Snowline via temperature: below the freeze band, snow takes over
 	# (spawn apron excepted -- the boot stays dry-green).
-	var t: float = gs.temperature
-	if t < SNOWLINE_T + 0.04:
-		var ang_spawn: float = d.normalized().angle_to(SPAWN_CENTER)
-		if ang_spawn > SPAWN_APRON_OUTER_ANG:
-			var snow: float = clampf((SNOWLINE_T + 0.04 - t) / 0.08, 0.0, 1.0)
-			c = c.lerp(Color(0.88, 0.90, 0.93), snow * 0.85)
+	var snow: float = snow_cover(d, gs.temperature)
+	if snow > 0.0:
+		c = c.lerp(Color(0.88, 0.90, 0.93), snow * 0.85)
 	# Wet dimming below the waterline (the ocean shell paints the water
 	# body; the dimmed ground reads as depth through it).
 	if lift < sea - 0.2:
@@ -1784,11 +1824,7 @@ static func splat_skin_from(gs: GroundSample, world_seed: PackedByteArray, lift:
 	w_rock = w_rock + (1.0 - w_rock) * f_rock
 	var aux: Vector2 = Vector2(0.0, 1.0)
 	# THE SNOWLINE (same law: temperature, spawn apron dry-green).
-	var t: float = gs.temperature
-	if t < SNOWLINE_T + 0.04:
-		var ang_spawn: float = d.normalized().angle_to(SPAWN_CENTER)
-		if ang_spawn > SPAWN_APRON_OUTER_ANG:
-			aux.x = clampf((SNOWLINE_T + 0.04 - t) / 0.08, 0.0, 1.0) * 0.85
+	aux.x = snow_cover(d, gs.temperature) * 0.85
 	# THE DIMMING STACK (post-blend leg), folded into aux.y:
 	var cn: Vector4 = gs.crag
 	if lift < sea - 0.2:
@@ -2815,6 +2851,12 @@ class RoadKind:
 
 const ROAD_STEP_ANG: float = 0.004        # 80 m segments at the 20 km planet
 const ROAD_ANG: float = 0.010             # the corridor half-width (~200 m)
+## THE DRAWN RIBBON: the plank deck the renderer builds along every cartway.
+## The renderer draws it this wide (globe_clipmap reads this constant), so the
+## law that owns the road also owns how much ground the road OCCUPIES: nothing
+## stands on the deck, and the scatter layer asks `on_road_ribbon` before it
+## plants. (~64 m at the canon 20 km radius.)
+const ROAD_RIBBON_HALF_ANG: float = 0.0032
 const ROAD_CLEAR_ANG: float = 0.030       # the respect belt (~600 m: spawns/aggro keep off)
 const ROAD_BRIDGE_DECK: float = 1.2       # deck sits this far above the local waterline
 const ROAD_WADE_MARGIN: float = 0.5       # road floor never sits closer than this to water
@@ -3301,6 +3343,26 @@ static func road_state_at(d: Vector3, world_seed: PackedByteArray) -> Vector3:
 		# behind the seat never regrades the ferry plateau.
 		st.x *= 1.0 - _island_shape(d)
 	return st
+
+
+## THE ROAD RIBBON TEST: is `d` on the DRAWN plank deck (the surface the
+## renderer builds along the cartway)? The corridor weight fades linearly
+## across ROAD_ANG, so the ribbon edge is one weight: a site is on the deck
+## when it sits inside ROAD_RIBBON_HALF_ANG of a centreline. The scatter
+## layer reads this -- nothing grows on the deck.
+static func on_road_ribbon(d: Vector3, world_seed: PackedByteArray) -> bool:
+	return road_state_at(d, world_seed).x > 1.0 - ROAD_RIBBON_HALF_ANG / ROAD_ANG
+
+
+## THE SETTLEMENT TEST: is `d` on the boot plaza -- the fully-flat paving the
+## starter village stands on? The per-face rock/boulder draw enforced
+## SPAWN_CLEAR_ANG (a 240 m clear shore) on the RETIRED renderer's path; the
+## clipmap's prop layer is now the sole scatterer, so the law had to follow it
+## here or the plaza grew stones (measured: 177 stones, 3 trees, 17 tufts and 6
+## detail props inside the 320 m paving, the nearest 14 m from the plaza
+## centre, with the village hall 260 m out).
+static func in_settlement(d: Vector3) -> bool:
+	return d.normalized().angle_to(SPAWN_CENTER) < SPAWN_FLAT_FULL_ANG
 
 
 ## THE ROAD HEIGHT: the carved law's corridor override (bed on land,
