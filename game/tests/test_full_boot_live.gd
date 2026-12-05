@@ -277,29 +277,37 @@ func _run() -> void:
 
 	# Bring the dummy to the (parked) player and measure the combat flow.
 	# "In front" is the body's facing law (Skill.body_facing), not world -Z.
-	dummy.global_position = player.global_position + load("res://core/combat/skill.gd").body_facing(player) * 1.5
+	var skill_src := load("res://core/combat/skill.gd")
+	dummy.global_position = player.global_position + skill_src.body_facing(player) * 1.5
 	await physics_frame
 	var hp0: int = dummy.health_component.current_health
 	var raw: Resource = player.basic_attack
 	_ok("player has basic attack", raw != null)
-	# Swing UNTIL the armour path is seen to run. Five swings and then a fixed
-	# wait is what reported "5000 -> 5000" on a loaded host -- twice in four
-	# local runs on one tree, with every other leg green: a hitbox born on a
-	# starved frame can be consumed ticks later, so counting the frames waited
-	# says nothing about whether the swing was ever served. The claim is "the
-	# armour path ran", so the loop's job is to make it run, and its budget is a
-	# stall window that names itself when it expires.
+	# Swing UNTIL the armour path is seen to run, RE-SEATING the dummy on the
+	# body's facing law every swing. The sweep reaches 1.5 m around a hitbox
+	# placed 1.5 m in front of the caster, so a seat computed ONCE also claimed
+	# "the seat survives the fall onto a 20 km globe": on a slow host the park
+	# point drops away from the body and every later swing sweeps past a dummy
+	# two shards away. A CI shard reported exactly that -- "5000 -> 5000 after
+	# 900 swings" -- while the same tree passed locally. The claim here is "the
+	# armour path ran", so the loop re-derives the seat it swings at and its
+	# budget names the drift it last saw when it expires.
 	var hp1: int = hp0
 	var swings := 0
 	var swing_budget := 900   # ~15 s of physics frames at 60 Hz
+	var drift := 0.0
 	while hp1 >= hp0 and swing_budget > 0:
+		var seat: Vector3 = player.global_position + skill_src.body_facing(player) * 1.5
+		drift = seat.distance_to(dummy.global_position)
+		dummy.global_position = seat
 		player.create_hitbox(raw)
 		swings += 1
 		swing_budget -= 1
 		await physics_frame
 		hp1 = dummy.health_component.current_health
 	_ok("dummy took damage (armor/resist path ran)", hp1 < hp0,
-		"(%d -> %d after %d swings)" % [hp0, hp1, swings])
+		"(%d -> %d after %d swings, last drift %.2f m, dummy %s, player %s)"
+		% [hp0, hp1, swings, drift, str(dummy.global_position.round()), str(player.global_position.round())])
 	dummy.health_component.heal(50)
 	var hp2: int = dummy.health_component.current_health
 	_ok("dummy heals (heal flow works)", hp2 > hp1, "(+%d)" % (hp2 - hp1))
