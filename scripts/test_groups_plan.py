@@ -16,6 +16,12 @@ Checks:
   5. weights    -- every test the runner pins into the SERIAL_SET has a row in
                    test_timings.txt, and so does every other test in the plan,
                    because a missing row is billed 6 s
+
+`--coverage` grades a table that was just MEASURED instead of the committed
+one: same coverage law, no balance law (the measuring hardware is not the
+table's), no plan-shape laws. godot-timings.yml calls it on the table it just
+merged, because a leg that quietly dropped out of the download shrinks that
+table and the 6 s default hides every name it took with it.
 """
 import json
 import re
@@ -67,18 +73,68 @@ def serial_set():
 
 def timing_rows():
     """name -> seconds, as `--groups` reads them (header comments skipped)."""
-    rows = {}
+    return dict(timing_names())
+
+
+def timing_names():
+    """The table's names IN ORDER, duplicates kept -- a dict would hide them."""
+    names = []
     with open(f"{ROOT}/scripts/test_timings.txt", encoding="utf-8") as fh:
         for line in fh:
             if not line.strip() or line.startswith("#"):
                 continue
             name, _, secs = line.partition("\t")
             if secs.strip().isdigit():
-                rows[name.strip()] = int(secs)
-    return rows
+                names.append((name.strip(), int(secs)))
+    return names
 
 
-def main():
+def coverage():
+    """Judge a freshly measured table: does it still cover the whole plan?
+
+    A timings run downloads one artifact per matrix leg and concatenates them.
+    Nothing about that download is checked by default, so a leg renamed out of
+    `pattern: timings-*` (or a matrix that shrank) produces a shorter table
+    that still looks valid: every row is real, there are just fewer of them,
+    and `--groups` bills each missing name at 6 s. That is the same defect
+    this file exists to catch, one step earlier and with no git diff to see.
+
+    Balance is deliberately NOT graded here: these numbers were measured on a
+    runner, and a skew is a note, not a red. The plan gate refuses a skew when
+    the table is adopted, which is the moment it can do harm.
+    """
+    sel = selection("all")
+    if not sel:
+        print("FAIL: --set all --dry-run produced no names")
+        return 1
+    pairs = timing_names()
+    names = [n for n, _ in pairs]
+    seen = set(names)
+    missing = [n for n in sel if n not in seen]
+    dupes = sorted({n for n in names if names.count(n) > 1})
+    stale = sorted(seen - set(sel))
+    print(f"  table: {len(names)} rows for {len(sel)} tests in the plan")
+    check("every test in the plan has a timing row", not missing,
+          f"{len(missing)} missing: {missing[:8]}")
+    check("no test is weighed twice", not dupes, f"dupes: {dupes[:8]}")
+    if stale:
+        print(f"  note {len(stale)} row(s) name no test in the plan (harmless, "
+              f"the plan ignores them): {stale[:6]}")
+    print()
+    if failures:
+        print(f"FAIL: the measured table does not cover the plan: {', '.join(failures)}")
+        return 1
+    print(f"PASS: the measured table covers the plan ({len(sel)} tests)")
+    return 0
+
+
+def main(argv=None):
+    argv = sys.argv if argv is None else argv
+    if len(argv) > 1 and argv[1] == "--coverage":
+        return coverage()
+    if len(argv) > 1:
+        print(f"FAIL: unknown option {argv[1]} (only --coverage)")
+        return 1
     sets = "all"
     sel = selection(sets)
     if not sel:
