@@ -62,6 +62,22 @@ not exist in the wasm build. The honest split is two providers, one descriptor,
 one floor - which is what shipped, and what `docs/access/gamestruct.md` now
 says.
 
+## 2026-12-03p -- the dependency is a version, not a commit
+
+`package.json` pinned `gamestruct` to a GitHub commit (`#fe03fddb`). A commit
+pin cannot be verified, cannot be resolved from a registry, and hides the fact
+that the published 1.6.0 is what we actually run. It is now `^1.6.0` and
+`bun.lock` resolves `gamestruct@1.6.0` from npm with an integrity hash.
+
+The content is identical: `fe03fddb` is an ancestor of `v1.6.0` and
+`git diff fe03fddb v1.6.0 -- lib SPEC.md` is empty, so the generated bundle
+still matches byte for byte (`check:embedded` PASS, no bundle change).
+
+Gates: `bun install --frozen-lockfile` clean, `check:embedded` PASS,
+`test:web-agent` 19/19, `verify:codex` 11/11, `tsc --noEmit` clean.
+
+Co-authored-by: openhands <openhands@all-hands.dev>
+
 ## 2026-12-05j -- the merge trusted a glob, and a glob cannot miss what it never saw
 
 - **What was wrong.** `godot-timings.yml`'s merge step did `cat timings/*.txt` and wrote whatever came back. The download (`pattern: timings-*`, `merge-multiple: true`) is the only thing that decides what lands there, and nothing checked it: a matrix leg renamed out of the pattern, or a matrix that shrank, produced a SHORTER table that still looked valid -- every row real, just fewer of them. `--groups` bills each missing name at 6 s, so the plan would look balanced on paper and run long, which is the same defect that had 169 tests unweighed until 2026-12-05h.
