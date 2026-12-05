@@ -131,8 +131,17 @@ func _initialize() -> void:
 	#    gazed at the stone above (their insight IS the E-press), so
 	#    two more observers cross the threshold of 3.
 	#    reveal window 0, force-reveal the rest -> door must open.
-	var day: int = door._resolve_day()
-	var win: int = svc.window_index_for(float(Time.get_unix_time_from_system()))
+	# ONE instant for the leg. The door resolves its day from the wall clock
+	# itself (ancient_door._resolve_day reads Time.get_unix_time_from_system),
+	# while the service stamps every insight and reveal at ITS now -- two clocks
+	# read separately, so a run that crossed midnight UTC between them revealed
+	# the wrong day's windows and reported a door that never opened. Read the
+	# clock once, pin the service to that exact instant, and derive the door's
+	# day from it using the door's own exported offset rather than a second read.
+	var at_unix := float(Time.get_unix_time_from_system())
+	svc.set_clock_override(at_unix)
+	var day: int = svc.day_index_for(at_unix) + door.for_day_offset
+	var win: int = svc.window_index_for(at_unix)
 	var r1: Dictionary = svc.record_insight("loop_tribe_a")
 	var r2: Dictionary = svc.record_insight("loop_tribe_b")
 	if bool(r1["revealed_now"]) or bool(r2["revealed_now"]):
@@ -148,7 +157,7 @@ func _initialize() -> void:
 		return
 	# The door tracks TOMORROW (for_day_offset=1): completing TODAY's
 	# code turns its key. Reveal the remaining windows of TODAY.
-	var now_day: int = svc.day_index_for(float(Time.get_unix_time_from_system()))
+	var now_day: int = svc.day_index_for(at_unix)
 	for w in svc.WINDOWS_PER_DAY:
 		svc.force_reveal_window(now_day, w)
 	# Await a frame so the door's _process/_refresh_state sees the flip.

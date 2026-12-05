@@ -12,6 +12,23 @@ extends SceneTree
 var _pass := 0
 var _fail := 0
 
+## A stall window, in frames. Every wait below watches the SIMULATION reach a
+## state (the DoT ticked, the stun expired, the kill landed), so a loaded runner
+## that advances less sim time per wall second must not read as a defect. 600
+## frames is far longer than any duration authored here, and the leg that
+## exhausts it names what never happened.
+const WAIT_FRAMES := 600
+
+
+## Poll `fn` until it answers true, up to `frames`. Returns the frames spent
+## and whether it held, so a leg can report a stall instead of blaming the sim.
+func _wait_until(fn: Callable, frames: int = WAIT_FRAMES) -> Dictionary:
+	var used := 0
+	while used < frames and not bool(fn.call()):
+		await process_frame
+		used += 1
+	return {"held": bool(fn.call()), "frames": used}
+
 func _initialize() -> void:
 	await process_frame
 	await _run()
@@ -107,9 +124,16 @@ func _run() -> void:
 	dot_skill.dot_tick_rate = 0.05
 	dot_skill.applyDoT(carrier, victim)
 	_assert(victim.status_effects.size() == 1, "DoT applied through the live applier")
-	await create_timer(0.5).timeout
-	_assert(int(victim.current_health) <= hp0 - 5, "DoT ticks drained health")
-	_assert(victim.status_effects.is_empty(), "DoT self-expired after its tick budget")
+	# Watch the SIMULATION, not a wall sleep: the claim is "it ticked, then it
+	# expired", so poll the two facts themselves and name whichever never
+	# arrived. A starved runner advances less sim time per wall second, and a
+	# fixed 0.5 s sleep then blames the DoT for being slow.
+	var ticked: Dictionary = await _wait_until(func(): return int(victim.current_health) <= hp0 - 5)
+	_assert(bool(ticked["held"]), "DoT ticks drained health (%d frames)" % int(ticked["frames"]))
+	var dot_expired: Dictionary = await _wait_until(func(): return victim.status_effects.is_empty())
+	_assert(bool(dot_expired["held"]),
+		"DoT self-expired after its tick budget (%d frames, %d effects left)" \
+			% [int(dot_expired["frames"]), victim.status_effects.size()])
 
 	# --- 5. DoT on the player (3-arg signal family) ----------------------------
 	var player: Node = PlayerScript.new()
@@ -121,9 +145,13 @@ func _run() -> void:
 	var php0: int = int(player.health_component.current_health)
 	dot_skill.applyDoT(carrier, player)
 	_assert(player.status_effects.size() == 1, "DoT lands on the player")
-	await create_timer(0.5).timeout
-	_assert(int(player.health_component.current_health) < php0, "player DoT ticked through take_damage")
-	_assert(player.status_effects.is_empty(), "player DoT expired cleanly")
+	var p_ticked: Dictionary = await _wait_until(func(): return int(player.health_component.current_health) < php0)
+	_assert(bool(p_ticked["held"]),
+		"player DoT ticked through take_damage (%d frames)" % int(p_ticked["frames"]))
+	var p_expired: Dictionary = await _wait_until(func(): return player.status_effects.is_empty())
+	_assert(bool(p_expired["held"]),
+		"player DoT expired cleanly (%d frames, %d effects left)" \
+			% [int(p_expired["frames"]), player.status_effects.size()])
 
 	# --- 6. CC stores and expires (perma-stun fix) -----------------------------
 	var cc_skill = SkillScript.new()
@@ -135,8 +163,10 @@ func _run() -> void:
 	_assert(stun.tick_behavior == StatusScript.TickBehavior.DURATION, "CC effects are DURATION behavior (expire)")
 	carrier.apply_status_effect(stun)
 	_assert(carrier.status_effects.has(stun), "stun stored")
-	await create_timer(0.4).timeout
-	_assert(carrier.status_effects.is_empty(), "stun expired (no more perma-CC)")
+	var cc_expired: Dictionary = await _wait_until(func(): return carrier.status_effects.is_empty())
+	_assert(bool(cc_expired["held"]),
+		"stun expired (no more perma-CC) (%d frames, %d effects left)" \
+			% [int(cc_expired["frames"]), carrier.status_effects.size()])
 
 	# --- 7. CombatComponent gate on the player ---------------------------------
 	var self_skill = SkillScript.new()
@@ -185,8 +215,13 @@ func _run() -> void:
 	var EnemyDataScript = load("res://core/schemas/enemy_data.gd")
 	var AIScript = load("res://core/ai/enemy_ai.gd")
 	_assert(AIScript != null and EnemyDataScript != null, "AI + EnemyData scripts resolvable")
-	# Let section 9's DoT run out so the array counts below are exact.
-	await create_timer(0.5).timeout
+	# Let section 9's DoT run out so the array counts below are exact. Wait on
+	# the effect's own expiry; if it is still live when the window closes, clear
+	# it and SAY SO instead of sleeping and hoping.
+	var s9_done: Dictionary = await _wait_until(func(): return carrier.status_effects.is_empty())
+	if not bool(s9_done["held"]):
+		print("  [stack] section 9's DoT still live after %d frames; clearing it so the counts below stay exact" % int(s9_done["frames"]))
+		carrier.clear_all_status_effects()
 
 	var kit_enemy: Node = EnemyScript.new()
 	var ed = EnemyDataScript.new()
@@ -227,9 +262,12 @@ func _run() -> void:
 	# sweep (defer_target_effects) a physics frame or two later -- the
 	# TRUE live path: AI -> component -> CombatSystem -> landed-hit effects.
 	var hp_before_sweep: int = int(carrier.current_health)
-	await create_timer(0.3).timeout
-	_assert(carrier.status_effects.size() == 1, "AI DoT landed through the hitbox sweep + live stack")
-	_assert(int(carrier.current_health) < hp_before_sweep, "AI DoT ticks drained health on the live path")
+	var ai_landed: Dictionary = await _wait_until(func(): return carrier.status_effects.size() == 1)
+	_assert(bool(ai_landed["held"]),
+		"AI DoT landed through the hitbox sweep + live stack (%d frames)" % int(ai_landed["frames"]))
+	var ai_ticked: Dictionary = await _wait_until(func(): return int(carrier.current_health) < hp_before_sweep)
+	_assert(bool(ai_ticked["held"]),
+		"AI DoT ticks drained health on the live path (%d frames)" % int(ai_ticked["frames"]))
 	carrier.clear_all_status_effects()
 
 	# Data materialization: EnemyData.skills -> combat Skills via DataService.
@@ -317,8 +355,9 @@ func _run() -> void:
 	kill_dot.applyDoT(dot_caster, kr_victim)
 	_assert(kr_victim.status_effects.size() == 1, "lethal DoT applied to the enemy")
 	_assert(kr_victim.status_effects[0].source == dot_caster, "DoT carries its caster as source")
-	await create_timer(0.4).timeout
-	_assert(died_n["n"] >= 1 and not died_is_dead.is_empty() and bool(died_is_dead[0]), "killing tick triggered the real death flow with is_dead set (no 0-HP zombie)")
+	var lethal: Dictionary = await _wait_until(func(): return not is_instance_valid(kr_victim))
+	_assert(bool(lethal["held"]) and died_n["n"] >= 1 and not died_is_dead.is_empty() and bool(died_is_dead[0]),
+		"killing tick triggered the real death flow with is_dead set (no 0-HP zombie) (%d frames)" % int(lethal["frames"]))
 	_assert(not is_instance_valid(kr_victim), "dead enemy freed by the despawn path")
 	_assert(kill_capt["n"] == 1 and kill_capt["killer"] == dot_caster, "DoT kill credited to the caster via kill_rewarded")
 	_assert(kill_capt["xp"] > 0, "DoT kill paid XP")

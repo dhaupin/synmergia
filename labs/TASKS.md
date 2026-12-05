@@ -62,6 +62,68 @@ not exist in the wasm build. The honest split is two providers, one descriptor,
 one floor - which is what shipped, and what `docs/access/gamestruct.md` now
 says.
 
+## 2026-12-05g -- the seat was computed once, and the world re-seats the body
+
+- **The first CI round on the rebalance went red on one leg, not on the plan.** Shards measured 670 / 409 / 354 / 383 s (baseline 293 / 330 / 435 / 668), so the rebalance moved the pole but did not remove it: `g1` now owns `test_full_boot_live` and is still the critical path. The plan's `[396, 396, 396, 396]` is a plan figure, not wall time. The red was `FAIL: dummy took damage (armor/resist path ran) (5000 -> 5000 after 900 swings)`; the other 106 tests in the shard passed.
+- **Root cause: the seat was computed ONCE.** The leg parked the player, put the dummy 1.5 m along `Skill.body_facing(player)`, then swung for 900 physics frames. The sweep only reaches 1.5 m around a hitbox placed 1.5 m in front of the caster, so the leg quietly also asserted "the seat survives the fall onto a 20 km globe" -- and the live world re-seats bodies: the passing run printed the dummy back at (30, 2, 30) while the player stood at (72, 2, 72), the same two bodies 42 m apart one frame later. A one-shot seat goes stale exactly where the host is slow enough for the world to move the body first, which is why it passed locally and failed in CI.
+- **Fix, at the claim.** The loop re-derives the seat from the body's facing law before every swing, and the assert message names the last drift plus both positions, so the next red explains itself instead of counting swings: `PASS: ... (5000 -> 4972 after 1 swings, last drift 0.00 m, dummy (30.0, 2.0, 30.0), player (72.0, 2.0, 72.0))`.
+- **Receipts.** `sh ./scripts/godot_test_runner.sh test_full_boot_live` -> 1 passed, 0 failed, 243 s. The whole `g1` set (107 tests) ran green locally: 4 jobs on 4 cores -> 107 passed, 0 failed, 479 s; on two cores (`taskset -c 0,1`, the CI shape) `test_full_boot_live` passed in 219 s. `godot --check-only` clean, tabs and ASCII clean.
+- **Reading a red shard, for the next round.** The failure is not in the check-run annotation, and `api.github.com/repos/<o>/<r>/actions/jobs/<id>/logs` answers 403 without admin. `GITHUB_DOWNLOAD_WORKFLOW_RUN_LOGS` on the run does hand back a zip holding every shard's log, and `[runner] FAIL <name>` plus the test's own FAIL lines live there. That costs no CI round.
+- **Board.** #297 is the last open PR. It merges into `staging` with no check skipped, then a `promote: staging -> main` PR follows.
+
+## 2026-12-05f -- the flake inventory was longer than three
+
+- **The three fixes were not the inventory.** `test_chunk_command` waited fixed frames against the Julia sidecar and carried absolute `/workspace/project/...` paths -- a test that only runs in the container that wrote it. It now waits on frame budgets (BOOT 30 s / SETTLE 20 / REPORT 10 / HEALTH 5), every timeout naming the stall it waited on, and resolves SERVER / PROJECT from `res://`. `test_combat_stack_live` and `test_item_use` used `await create_timer(0.5)` as simulation sync -- wall clock in a game step's clothes; both count frames now. `test_acts_service` and `probe_ancient_loop` read the clock twice per assertion, so a minute boundary could split a leg; each pins one instant.
+- **Six calendar files turned out to be three.** `test_event_service`, `test_sign_service`, `test_daily_quest` and `test_audit_log_persist` already read once per assertion; left alone.
+- **`play_session.gd` kept a second `_sweep_horde`** with the wave-only budget. Deleted in favour of `_sweep_step` + `_wait_until(..., SIEGE_WATCH_S = 60.0)`, so the stall-window law has one owner in `test_full_boot_live`. Not runnable in this sandbox (no GL, needs xvfb); parse and `--lint-sets` are clean, so the leg still wants a run under xvfb.
+- **Receipt:** `sh ./scripts/godot_test_runner.sh test_chunk_command test_combat_stack_live test_item_use test_event_service test_acts_service probe_ancient_loop test_sign_service test_daily_quest test_audit_log_persist -j 2` -> 9 passed, 0 failed, EXIT=0.
+- **Board:** closed #175, #171, #216, #197, #191, #188, #181 and #186 with per-issue evidence (all had already landed; #181's third receipt -- the capacity the mounted `InventoryComponent` reports equals the record's -- is covered by `test_container_capacity`), plus #272, whose two proven legs pass today. #272's thread separately records what was not triaged. A correction comment went on #216: the first closure comment there described #171's work, not the pin bump.
+
+## 2026-12-05e -- the shard was balanced against a table that could not see the long pole
+
+- **The long pole was invisible to the planner.** `scripts/godot_test_runner.sh
+  --groups` balances by `scripts/test_timings.txt` and bills a MISSING name at
+  6 s. `test_full_boot_live` -- 219 s, the heaviest test in the repo -- had no
+  row, and neither did `test_splash_to_play` (20 s), `test_ui_alive` (75 s) or
+  `test_interaction_pipeline` (38 s). So the plan said `ests [300, 299, 300,
+  299]` while real `g4` ran **668 s** in CI (g1 was 293 s): a 2.2x overweighted
+  shard, and the reason the pipeline is ~30 min with one leg that flakes under
+  load. 56 rows added from measured logs, and `test_groups_plan.py` now FAILS
+  when any `SERIAL_SET` name has no row -- it parses that list out of the
+  runner rather than keeping a second copy. Negative control: the old table
+  names `test_ui_alive, test_splash_to_play, test_interaction_pipeline,
+  test_full_boot_live`. New plan: `ests [396, 396, 396, 396]`, and the boot
+  sim moved to `g1`.
+- **Seven tests could never fail.** `test_eh`, `test_base`, `test_base2`,
+  `test_preload`, `test_autoload_scope`, `test_respawn`, `test_path` each
+  `print(...)` and `quit(0)` with no assertion helper and no `quit(1)` path,
+  yet all seven sat in CI sets. Deleted, with their `testsets.conf` lines:
+  500 declared (was 507), 520 runnable (was 527). The real autoload gates
+  (`test_autoload_audit`, `lint/test_lint_autoload`) are untouched.
+- **Three load flakes, each fixed at the claim instead of the clock.**
+  `test_full_boot_live` phase 2 swung 5 times and then waited 90 frames for
+  damage; on a starved frame the hitbox is consumed ticks later, so it reported
+  `5000 -> 5000` in 2 of 4 local runs on one tree. It now swings UNTIL the
+  armour path runs (900-frame stall window, named in the leg).
+  `test_agent_coordinator` asserted a loopback GET beat 3000 ms beside three
+  sibling Godot instances -- the law is "an idle socket must not HOLD the
+  slot", so the ceiling is a 15 s deadlock watchdog now. `test_sea_bar_hud_ready`
+  watched the bar's own heartbeat for 0.45 s ("one poll cycle"); a late poll
+  tick on a loaded host is not the bar's defect, so the budget is 3 s.
+- **Receipts:** `sh ./scripts/godot_test_runner.sh test_full_boot_live
+  test_agent_coordinator test_sea_bar_hud_ready -j 3` -> 3 passed, 0 failed,
+  `EXIT=0` (`dummy took damage ... 5000 -> 4972 after 1 swings`, heal +28;
+  coordinator 58 s; sea bar 10 s). `--lint-sets` -> 500 declared / 520
+  runnable / 20 pinned, OK. `python3 scripts/test_groups_plan.py` -> PASS,
+  `ests [396, 396, 396, 396]`, new check `every SERIAL_SET test has a timing
+  row` ok. `bash -n scripts/godot_test_runner.sh` clean.
+- **Deliberately not changed:** `game/tests/play_session.gd` keeps a second
+  `_sweep_horde` with the older wave-only budget. It is a PLAY session in
+  `[untriaged]` (its own header: "Not a test"; it needs xvfb and a render
+  pipeline), so it costs CI nothing -- but it is still a second copy of the
+  budget law and wants either a shared helper or deletion, in a round that can
+  run it under xvfb.
+
 ## 2026-12-05d -- the middle weekend, and a test that asked the data instead of the calendar
 
 - **A merged lane moved the schedule and left a sibling test behind.** #285's

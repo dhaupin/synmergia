@@ -261,8 +261,16 @@ func _test_almanac_watch_button() -> bool:
 	var panel = ui_script.new()
 	root.add_child(panel)
 	await process_frame
-	var day: int = _svc.day_index_for(float(Time.get_unix_time_from_system()))
-	var win: int = _svc.window_index_for(float(Time.get_unix_time_from_system()))
+	# The leg reads the day/window BEFORE the press and compares the observer
+	# count AFTER it, while the service stamps an insight at ITS now: a run that
+	# crossed a 6-hour window (or midnight) between those reads would report
+	# "the button recorded nothing". Pin one instant for the whole leg and ask
+	# the service what day/window that instant is.
+	var pinned := float(Time.get_unix_time_from_datetime_dict({
+		"year": 2026, "month": 4, "day": 9, "hour": 7, "minute": 0, "second": 0}))
+	_svc.set_clock_override(pinned)
+	var day: int = _svc.day_index_for(pinned)
+	var win: int = _svc.window_index_for(pinned)
 	var before: int = _svc._observer_count(day, win)
 
 	var nsvc = root.get_node_or_null("NotificationService")
@@ -283,23 +291,28 @@ func _test_almanac_watch_button() -> bool:
 	var after: int = _svc._observer_count(day, win)
 	if after != before + 1:
 		push_error("FAIL: watch button did not record an insight (%d -> %d)" % [before, after])
+		_svc.set_clock_override(-1.0)
 		panel.free()
 		return false
 	if toasts.size() != 1:
 		push_error("FAIL: expected 1 watch toast, got %d" % toasts.size())
+		_svc.set_clock_override(-1.0)
 		panel.free()
 		return false
 	# The button must exist and be wired to the handler.
 	if panel._watch_btn == null or not panel._watch_btn.pressed.is_connected(panel._on_watch_pressed):
 		push_error("FAIL: watch button not wired")
+		_svc.set_clock_override(-1.0)
 		panel.free()
 		return false
 	# Idempotent second gaze: still ok, still one per window.
 	panel._on_watch_pressed()
 	if _svc._observer_count(day, win) != after:
 		push_error("FAIL: second gaze recorded twice")
+		_svc.set_clock_override(-1.0)
 		panel.free()
 		return false
+	_svc.set_clock_override(-1.0)
 	panel.free()
 	print("[OK] almanac Watch-the-sky: insight recorded (+1 observer), toast fired")
 	return true

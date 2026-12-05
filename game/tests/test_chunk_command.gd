@@ -13,11 +13,24 @@
 ##
 ## The sidecar is spawned here so the index leg is live. If julia or
 ## server_lite.jl is unavailable the index assertion SKIPS honestly.
+##
+## EVERY wait below is a budget on the thing being awaited, not a count of
+## frames: a frame count says how long the engine ran, not how long a Julia
+## spawn, a socket handshake or a deferred notification took, so a loaded
+## runner or a cold sidecar used to read as a wrong answer. When a budget
+## expires the test says so by name and then reports the assertions it can.
+##
 ## Run: cd game && godot --headless --path . --script res://tests/test_chunk_command.gd
 extends SceneTree
 
-const SERVER := "/workspace/project/synmergia/srv/julia-bridge/server_lite.jl"
-const PROJECT := "/workspace/project/synmergia/srv/julia-bridge"
+## The sidecar lives in THIS checkout: the project root is game/, and
+## srv/julia-bridge sits beside it. These were absolute paths from one
+## machine (/workspace/project/synmergia/...), which made
+## FileAccess.file_exists() false on CI and on every fresh clone -- so the
+## index leg skipped forever and nothing said so. Resolved relative to the
+## project now, and globalized only where a real filesystem path is needed.
+const SERVER_REL := "../srv/julia-bridge/server_lite.jl"
+const PROJECT_REL := "../srv/julia-bridge"
 const SVC_PATH := "res://core/services/multi_iso_service.gd"
 const ICOSA := "res://core/frame/math/icosahedral.gd"
 const PropChunk = preload("res://core/frame/geometry/prop_chunk.gd")
@@ -25,6 +38,15 @@ const EntityScript = preload("res://core/entities/entity.gd")
 
 const PORT := 8093
 const URL := "http://127.0.0.1:8093"
+
+## Wall-clock budgets, in seconds. The sidecar is an external process whose
+## boot time is not this test's to predict, and the runner may be sharing four
+## cores with three sibling Godot instances, so these are generous on purpose:
+## they exist to NAME a stall, not to measure the host.
+const HEALTH_BUDGET_S := 5.0    ## one /health exchange (connect + request)
+const BOOT_BUDGET_S := 30.0     ## a spawn, from fork to its first answer
+const SETTLE_BUDGET_S := 20.0   ## the index to name a just-registered body
+const REPORT_BUDGET_S := 10.0   ## the command's notification to land
 
 var _cs: Node
 var _perm: Node
@@ -84,6 +106,18 @@ func _said(needle: String) -> bool:
 	return false
 
 
+## Await `fn` until it answers true, or the budget runs out. Returns whether it
+## answered, so a caller can fail BY NAME rather than assert on a state that
+## simply had no time to arrive.
+func _until(fn: Callable, budget_s: float) -> bool:
+	var deadline := Time.get_ticks_msec() + int(budget_s * 1000.0)
+	while Time.get_ticks_msec() < deadline:
+		if bool(fn.call()):
+			return true
+		await process_frame
+	return bool(fn.call())
+
+
 func _run(live: bool) -> void:
 	_perm._validation_cache["chunk_admin"] = {"time": Time.get_ticks_msec(), "level": 100}
 	_perm._validation_cache["chunk_player"] = {"time": Time.get_ticks_msec(), "level": 0}
@@ -91,8 +125,9 @@ func _run(live: bool) -> void:
 	# --- 1. non-admin refused --------------------------------------------
 	_fired.clear()
 	_cs._handle_command("chunk_player", 9, "chunk", "")
-	await process_frame
-	await process_frame
+	var refused := await _until(func(): return _said("Admin permission required"), REPORT_BUDGET_S)
+	if not refused:
+		print("  [chunk] the refusal never reached NotificationService within %.0f s" % REPORT_BUDGET_S)
 	_ok(_said("Admin permission required"), "non-admin is refused")
 
 	# --- 2. a positioned body, indexed at its canonical chunk -------------
@@ -113,14 +148,26 @@ func _run(live: bool) -> void:
 
 	if live and _svc != null:
 		_svc._on_entity_registered(body, null)
-		for _i in range(60):
+		# Wait for the INDEX to name the body in its own chunk, not for 60
+		# frames to pass: the registrar talks to the sidecar, and how long that
+		# takes is the sidecar's business.
+		var settle_deadline := Time.get_ticks_msec() + int(SETTLE_BUDGET_S * 1000.0)
+		var settled := false
+		while Time.get_ticks_msec() < settle_deadline:
+			var here: Array = await _svc.query_chunk(key)
+			if here.has(eid):
+				settled = true
+				break
 			await process_frame
+		if not settled:
+			print("  [chunk] the index did not name %s in its own chunk within %.0f s" % [eid, SETTLE_BUDGET_S])
 
 	# --- 3. admin report: the exact canonical cell ------------------------
 	_fired.clear()
 	_cs._handle_command("chunk_admin", 9, "chunk", "")
-	for _i in range(30):
-		await process_frame
+	var reported := await _until(func(): return _said("[chunk]"), REPORT_BUDGET_S)
+	if not reported:
+		print("  [chunk] the admin report never reached NotificationService within %.0f s" % REPORT_BUDGET_S)
 	_ok(_said("[chunk]"), "report header present")
 	_ok(_said("key: %d" % key), "report names the exact PropChunk key")
 	_ok(_said("face: %d" % face), "report names the terrain face")
@@ -140,8 +187,7 @@ func _run(live: bool) -> void:
 		var before: Array = await _svc.query_chunk(key)
 		_fired.clear()
 		_cs._handle_command("chunk_admin", 9, "chunk", "")
-		for _i in range(30):
-			await process_frame
+		await _until(func(): return _said("[chunk]"), REPORT_BUDGET_S)
 		var after: Array = await _svc.query_chunk(key)
 		before.sort()
 		after.sort()
@@ -160,21 +206,37 @@ func _which(exe: String) -> String:
 	return str(out[0]).strip_edges() if not out.is_empty() else ""
 
 
+## The bridge directory as a real filesystem path, derived from the project
+## root rather than assumed.
+func _bridge_dir() -> String:
+	return ProjectSettings.globalize_path("res://").path_join(PROJECT_REL).simplify_path()
+
+
 func _boot_sidecar() -> bool:
 	var julia := _which("julia")
-	if julia.is_empty() or not FileAccess.file_exists(SERVER):
-		print("  (no julia sidecar; index leg will skip)")
+	var bridge := _bridge_dir()
+	var server := bridge.path_join("server_lite.jl")
+	if julia.is_empty():
+		print("  (no julia on PATH; index leg will skip) -- looked for %s" % bridge)
+		return false
+	if not FileAccess.file_exists(server):
+		print("  (no server_lite.jl at %s; index leg will skip)" % server)
 		return false
 	_pid = OS.create_process(julia, [
-		"--startup-file=no", "--compile=min", "--project=" + PROJECT,
-		SERVER, "--port", str(PORT)], false)
+		"--startup-file=no", "--compile=min", "--project=" + bridge,
+		server, "--port", str(PORT)], false)
 	if _pid <= 0:
+		print("  [sidecar] julia never forked server_lite.jl; index leg will skip")
 		return false
-	for _i in range(80):
-		if _health():
-			print("  server_lite.jl up on %s (pid %d)" % [URL, _pid])
-			break
-		OS.delay_msec(250)
+	# A Julia cold start plus `--compile=min` can take many seconds, and the
+	# runner may be sharing the host, so the budget is wall-clock and its
+	# expiry is reported instead of being swallowed by a frame count.
+	if not await _until(_health, BOOT_BUDGET_S):
+		print("  [sidecar] server_lite.jl (pid %d) never answered %s/health within %.0f s; index leg will skip" \
+			% [_pid, URL, BOOT_BUDGET_S])
+		_kill_sidecar()
+		return false
+	print("  server_lite.jl up on %s (pid %d)" % [URL, _pid])
 	# Use the REAL autoload MultiIsoService (the node the /chunk report
 	# itself reads) pointed at the sidecar, so the report's index line and
 	# this receipt share one live index.
@@ -192,22 +254,27 @@ func _boot_sidecar() -> bool:
 
 
 func _health() -> bool:
+	var budget_ms := int(HEALTH_BUDGET_S * 1000.0)
 	var c := HTTPClient.new()
 	if c.connect_to_host("127.0.0.1", PORT) != OK:
 		return false
-	var deadline := Time.get_ticks_msec() + 1500
+	var deadline := Time.get_ticks_msec() + budget_ms
 	while c.get_status() == HTTPClient.STATUS_CONNECTING or c.get_status() == HTTPClient.STATUS_RESOLVING:
 		if Time.get_ticks_msec() > deadline:
+			c.close()
 			return false
 		c.poll()
 		OS.delay_msec(20)
 	if c.get_status() != HTTPClient.STATUS_CONNECTED:
+		c.close()
 		return false
 	if c.request(HTTPClient.METHOD_GET, "/health", PackedStringArray(["Accept: application/json"]), "") != OK:
+		c.close()
 		return false
-	var dl2 := Time.get_ticks_msec() + 1500
+	var dl2 := Time.get_ticks_msec() + budget_ms
 	while c.get_status() == HTTPClient.STATUS_REQUESTING:
 		if Time.get_ticks_msec() > dl2:
+			c.close()
 			return false
 		c.poll()
 		OS.delay_msec(20)
