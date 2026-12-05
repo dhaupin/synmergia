@@ -405,12 +405,14 @@ func _compute_manifest_hash() -> PackedByteArray:
 				b[i] = (seed_val >> (i * 8)) & 0xFF
 			parts.append(b)
 
-	# Add zone data hashes
+	# Add zone data hashes. The old read was ZoneManager.get_loaded_zones(),
+	# which never existed: the guard kept it from raising, and the hash folded
+	# NOTHING about the zone set -- two worlds with different zones signed the
+	# same manifest_hash. get_zone_ids() is sorted, so the order the zones were
+	# registered in cannot change the hash either.
 	if ZoneManager:
-		var zones = ZoneManager.get_loaded_zones() if ZoneManager.has_method("get_loaded_zones") else []
-		for zone_id in zones:
-			var b: PackedByteArray = zone_id.to_utf8_buffer()
-			parts.append(b)
+		for zone_id in ZoneManager.get_zone_ids():
+			parts.append(zone_id.to_utf8_buffer())
 
 	# Combine all parts
 	var combined := PackedByteArray()

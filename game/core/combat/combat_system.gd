@@ -43,6 +43,11 @@ class HitboxData:
 	## it from the band so the mage's AoE is capped at epic and uncapped from
 	## legendary up; every other hitbox leaves it 0 (the sweep's old behaviour).
 	var max_hits: int = 0
+	## Set once the sweep has run. `duration` is a WALL-CLOCK window (half the
+	## animation), so a stalled frame could pass it entirely and the hitbox was
+	## erased before its first sweep -- a swing that landed on nothing. A created
+	## hitbox owes one sweep; only a hitbox that already swept may expire.
+	var swept: bool = false
 
 func _physics_process(_delta: float) -> void:
 	_process_hitboxes(_delta)
@@ -181,8 +186,10 @@ func _process_hitboxes(_delta: float) -> void:
 	var current_time := Time.get_ticks_msec() / 1000.0
 
 	for hitbox in active_hitboxes:
-		# Check if hitbox expired
-		if current_time - hitbox.start_time > hitbox.duration:
+		# Check if hitbox expired -- but never before its first sweep (see
+		# HitboxData.swept: an overdue hitbox is still owed one).
+		var overdue := current_time - hitbox.start_time > hitbox.duration
+		if overdue and hitbox.swept:
 			active_hitboxes.erase(hitbox)
 			continue
 
@@ -214,6 +221,8 @@ func _process_hitboxes(_delta: float) -> void:
 			# Apply hit
 			hitbox.hit_entities.append(entity.entity_id)
 			_apply_hit(hitbox, entity)
+
+		hitbox.swept = true
 
 func get_entities_in_hitbox(hitbox: HitboxData) -> Array:
 	var entities_in_range: Array = []

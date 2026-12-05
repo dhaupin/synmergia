@@ -456,6 +456,8 @@ func _grass_advance(budget_ms: float) -> void:
 			var h: float = provider.ground_height(dir)
 			if h < float(job["sea"]) - 0.6:
 				continue
+			if not _cover_legal(dir, h, "grass"):
+				continue
 			blades.append({"dir": dir, "h": h,
 				"scale": rng.randf_range(0.6, 1.5), "yaw": rng.randf_range(0.0, TAU)})
 		var done: bool = blades.size() >= target or int(job["attempts"]) >= target * 2
@@ -500,6 +502,8 @@ func _derive_chunk(key: int) -> Dictionary:
 			if fh < sea - 0.6:
 				continue
 			if _in_standing_water(fd, fh):
+				continue
+			if _scatter_refused(fd, "rock") != "":
 				continue
 			var frec: Dictionary = {"family": FAMILY_ROCK, "dir": fd, "h": fh,
 					"scale": s.scale, "yaw": s.yaw, "face": PropChunk.face_of(key)}
@@ -555,6 +559,30 @@ func _in_standing_water(dir: Vector3, h: float) -> bool:
 		return false
 	var ws: float = float(provider.water_surface(dir))
 	return ws > -1.0e8 and ws > h + WATER_MARGIN
+
+
+## The world's AUTHORED-GROUND refusal at a site ("" = the ground is soil).
+## The provider answers for surfaces it builds rather than grows -- the cartway
+## deck is drawn ground, so nothing plants on it. A provider that does not
+## answer (the moon, the underworld) inherits no refusals. `family` is this
+## layer's roster name, so a surface can refuse a blocker and keep its cover
+## (the boot plaza takes no tree but keeps its grass carpet).
+func _scatter_refused(dir: Vector3, family: String) -> String:
+	if provider == null or not provider.has_method("scatter_refusal"):
+		return ""
+	return str(provider.scatter_refusal(dir, family))
+
+
+## THE COVER LAW: a ground-cover site (a grass blade, a detail prop) may stand
+## only on soil -- never on authored ground (the cartway deck) and never under
+## standing water. The carpet (`_grass_advance`) and the detail/tuft field both
+## ask it, so a road or a riverbed cannot grow either one. (The chunk record
+## once carried its own blade list too; that path had no caller and is gone --
+## the carpet is the one grass the player walks on.)
+func _cover_legal(dir: Vector3, h: float, family: String) -> bool:
+	if _scatter_refused(dir, family) != "":
+		return false
+	return not _in_standing_water(dir, h)
 
 
 ## Loose stones: the batched pebble/scree layer. Pure derive (no scene nodes),
@@ -629,6 +657,8 @@ func _derive_stones(key: int, count: int, out: Dictionary, blockers: Array) -> v
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.4:
 			continue
+		if _scatter_refused(dir, "stone") != "":
+			continue
 		if _blocked_by_rock(dir, blockers, STONE_CLEAR_M):
 			continue
 		placed += 1
@@ -659,6 +689,8 @@ func _derive_trees(key: int, count: int, out: Dictionary, blockers: Array) -> vo
 		if h < sea - 0.6:
 			continue
 		if _in_standing_water(dir, h):
+			continue
+		if _scatter_refused(dir, "tree") != "":
 			continue
 		if _blocked_by_rock(dir, blockers, TREE_CLEAR_M):
 			continue
@@ -714,10 +746,18 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.6:
 			continue
+		if _scatter_refused(dir, "detail") != "":
+			continue
 		if _blocked_by_rock(dir, blockers, DETAIL_CLEAR_M):
 			continue
 		var kind: int = _detail_kind(bid, rng)
 		if kind < 0:
+			continue
+		# THE SHALLOW LAW: standing water drowns a land plant. The marsh's own
+		# cattail and the wet bands' mycelium are the plants that BELONG in the
+		# shallows, so they stay legal; a flower or a mushroom on a riverbed is
+		# flora under a sheet.
+		if _in_standing_water(dir, h) and kind != KIND_CATTAIL and kind != KIND_MYCELIUM:
 			continue
 		if kind == KIND_TUFT:
 			# The tuft field is one MultiMesh per chunk (the batch law).
@@ -767,29 +807,6 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 				rec["yaw"] = rng.randf_range(0.0, TAU)
 		out["instances"].append(rec)
 		placed += 1
-
-
-## Grass carpet: dense blade clusters placed like the tuft field but at the
-## biome's grass density. Purely decorative (no harvest, no collider); one
-## MultiMesh per chunk. Session-salted so the carpet recombines between days
-## (the FIELD-2 decorative split -- grass is not anchored culture).
-func _derive_grass(key: int, count: int, out: Dictionary) -> void:
-	count = mini(count, GRASS_PER_CHUNK_CAP)
-	var rng: RandomNumberGenerator = _chunk_rng(key, "grass", true)
-	var sea: float = provider.sea_level()
-	var blades: Array = []
-	var attempts: int = 0
-	while blades.size() < count and attempts < count * 2:
-		attempts += 1
-		var dir: Vector3 = PropChunk.cell_point(key, rng.randf(), rng.randf(), chunk_depth)
-		if provider.grass_density(provider.biome_id(dir)) <= 0.0:
-			continue
-		var h: float = provider.ground_height(dir)
-		if h < sea - 0.6:
-			continue
-		blades.append({"dir": dir, "h": h,
-				"scale": rng.randf_range(0.6, 1.5), "yaw": rng.randf_range(0.0, TAU)})
-	out["grass"] = blades
 
 
 ## The detail kind for a biome (mirrors the retired streamer's tier ladder).
@@ -877,6 +894,8 @@ func _bucket_face_content(face: int) -> void:
 			continue
 		if _in_standing_water(d, h):
 			continue
+		if _scatter_refused(d, "rock") != "":
+			continue
 		var k: int = PropChunk.chunk_for_dir(d, chunk_depth)
 		if not _rocks_by_chunk.has(k):
 			_rocks_by_chunk[k] = []
@@ -892,6 +911,8 @@ func _bucket_face_content(face: int) -> void:
 		if h2 < sea - 0.6:
 			continue
 		if _in_standing_water(d2, h2):
+			continue
+		if _scatter_refused(d2, "boulder") != "":
 			continue
 		var k2: int = PropChunk.chunk_for_dir(d2, chunk_depth)
 		if not _boulders_by_chunk.has(k2):

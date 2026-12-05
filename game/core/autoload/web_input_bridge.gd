@@ -29,6 +29,7 @@ var _agent_observe_cb = null
 var _agent_act_cb = null
 var _agent_events_cb = null
 var _agent_see_cb = null
+var _agent_revision_cb = null
 
 func _ready() -> void:
 	# Agent-only hook (prd-accessibility.md sec 8, F13 disposition):
@@ -44,8 +45,9 @@ func _ready() -> void:
 ## with the TCP AgentDoor). A 2D companion helper on the same page calls
 ## these directly; a remote companion uses the HTTP door instead. Both
 ## reach the SAME AgentDriver verbs, so a browser agent plays by the real
-## rules. observe/act/events are synchronous; wait_for is JS-side polling
-## of observe() (a browser has no server-side await to park on).
+## rules. observe/act/events/revision are synchronous; wait_for cannot park
+## a thread in a page, so it polls revision() -- the cheap change mark
+## (SPEC N40) -- and re-observes only when it moves, or on its heartbeat.
 ##
 ## MARSHALLING LAW (live-verified on wasm): a JavaScriptBridge.create_callback
 ## function RUNS when JS calls it, but (a) its RETURN VALUE does NOT cross back
@@ -63,10 +65,12 @@ func _install_agent_hooks() -> void:
 	_agent_act_cb = JavaScriptBridge.create_callback(_js_agent_act)
 	_agent_events_cb = JavaScriptBridge.create_callback(_js_agent_events)
 	_agent_see_cb = JavaScriptBridge.create_callback(_js_agent_see)
+	_agent_revision_cb = JavaScriptBridge.create_callback(_js_agent_revision)
 	win.__synAgentObserve = _agent_observe_cb
 	win.__synAgentAct = _agent_act_cb
 	win.__synAgentEvents = _agent_events_cb
 	win.__synAgentSee = _agent_see_cb
+	win.__synAgentRevision = _agent_revision_cb
 	JavaScriptBridge.eval(
 		"window.__synAgentClear = function () { window.__synAgentResult = undefined; };" +
 		"window.SynmergiaAgent = {" +
@@ -79,6 +83,10 @@ func _install_agent_hooks() -> void:
 		"  events: function (since) {" +
 		"    window.__synAgentClear();" +
 		"    window.__synAgentEvents(JSON.stringify(since == null ? -1 : since));" +
+		"    return window.__synAgentResult; }," +
+		"  revision: function () {" +
+		"    window.__synAgentClear();" +
+		"    window.__synAgentRevision();" +
 		"    return window.__synAgentResult; }," +
 		"  see: function (opts) {" +
 		"    window.__synAgentClear();" +
@@ -140,6 +148,19 @@ func _js_agent_events(args: Array) -> void:
 		_publish_agent_result("[]")
 		return
 	_publish_agent_result(JSON.stringify(d.events_reply(int(_json_arg(args, -1)))))
+
+## The CHEAP change mark (SPEC N40): one integer, so a page's wait_for can
+## poll this instead of rebuilding the whole snapshot every 25 ms. The page
+## re-observes when it moves, and on its heartbeat either way -- a value that
+## drifts without an event still lands, one heartbeat later.
+func _js_agent_revision(_args: Array) -> void:
+	var d := _agent_driver()
+	if d == null:
+		# A door that is down is a mark that does not move; observe() is where
+		# the refusal is spoken, so the wait's answer stays an honest one.
+		_publish_agent_result('{"rev":0}')
+		return
+	_publish_agent_result('{"rev":%d}' % d.revision())
 
 ## The eyes, in-page: the descriptor carries the PNG as base64 (a virtual
 ## file cannot be fetched back), so the page has pixels without a door.

@@ -32,6 +32,75 @@ enum ReportType {
 	OTHER = 5         # Other issue
 }
 
+## One record per report type: what the report dialog SHOWS for it. The enum
+## and this table are one vocabulary, owned here -- the dialog used to carry a
+## match over the same six branches (title, target visibility, placeholder, help
+## visibility) and a seventh type would have had to be added in two places.
+## Every enum member must have a record: test_ui_doors checks both directions.
+const REPORT_RECORDS := {
+	ReportType.ABUSE: {
+		"label": "Player Abuse / Harassment",
+		"title": "Report Player",
+		"needs_target": true,
+		"placeholder": "Describe the abuse, include chat logs or evidence if possible...",
+		"help": "Include the player's name, what happened, and any witnesses.",
+	},
+	ReportType.BUG: {
+		"label": "Game Bug / Glitch",
+		"title": "Report Bug",
+		"needs_target": false,
+		"placeholder": "Describe what happened, what you expected, and steps to reproduce...",
+		"help": "Include what you expected, what happened, and the steps to reproduce.",
+	},
+	ReportType.FEEDBACK: {
+		"label": "Feedback",
+		"title": "Send Feedback",
+		"needs_target": false,
+		"placeholder": "Share your thoughts, ideas, or suggestions...",
+		"help": "",
+	},
+	ReportType.SUGGESTION: {
+		"label": "Feature Suggestion",
+		"title": "Make Suggestion",
+		"needs_target": false,
+		"placeholder": "Describe your feature idea...",
+		"help": "",
+	},
+	ReportType.EXPLOIT: {
+		"label": "Suspected Exploit / Hack",
+		"title": "Report Exploit",
+		"needs_target": true,
+		"placeholder": "Describe the exploit in detail. Include any player names involved...",
+		"help": "Describe the steps to reproduce it and any player names involved.",
+	},
+	ReportType.OTHER: {
+		"label": "Other",
+		"title": "Submit Report",
+		"needs_target": false,
+		"placeholder": "Describe the issue...",
+		"help": "Include any evidence, witnesses, or steps to reproduce.",
+	},
+}
+
+
+## The record for a type, or {} when the type has none (a gap the coverage test
+## refuses). Never invents copy: an empty record means the caller shows nothing.
+static func record(type: int) -> Dictionary:
+	return REPORT_RECORDS.get(type, {})
+
+
+## The type's label for a picker ("Player Abuse / Harassment"), or "" if absent.
+static func label(type: int) -> String:
+	return str(record(type).get("label", ""))
+
+
+## Every report type VALUE, in declaration order. `ReportType.keys()` returns
+## the NAMES ("ABUSE"), so a caller building a picker needs `values()` -- the
+## names are only for `find_key()`.
+static func types() -> Array:
+	return ReportType.values()
+
+
 ## Report priority
 enum Priority {
 	LOW = 0,
@@ -360,6 +429,38 @@ func update_report_status(admin_id: String, report_id: String, new_status: Statu
 	report_updated.emit(report)
 
 	return {"success": true, "message": "Report updated"}
+
+## The community door. A validation vote is the jury's judgement, not an admin
+## action, so it cannot ride update_report_status() (which requires MOD). Narrow
+## on purpose: only the three verdicts the vote offers, and never an URGENT
+## report -- that one is already escalated to SYSTEM, and a public vote must
+## never gate an urgent action. `assigned_to` records the source so the admin
+## queue keeps the audit trail.
+func apply_community_verdict(report_id: String, verdict: String, notes: String = "") -> Dictionary:
+	if not _reports.has(report_id):
+		return {"success": false, "message": "Report not found"}
+
+	var report: Report = _reports[report_id]
+	if report.priority == Priority.URGENT:
+		return {"success": false, "message": "Urgent reports are escalated, not voted on"}
+
+	match verdict:
+		"valid":
+			report.status = Status.ESCALATED
+		"invalid":
+			report.status = Status.DISMISSED
+		"insufficient":
+			report.status = Status.PENDING
+		_:
+			return {"success": false, "message": "Unknown verdict: %s" % verdict}
+
+	report.updated_at = Time.get_unix_time_from_system()
+	report.assigned_to = "COMMUNITY_VOTE"
+	report.resolution_notes = notes if notes != "" else "Community verdict: %s" % verdict
+	_glog().info("PlayerReporter: Report %s -> %s (community verdict)" % [report_id, verdict])
+	_notify_reporter(report)
+	report_updated.emit(report)
+	return {"success": true, "status": report.status}
 
 ## Assign report to admin
 func assign_report(admin_id: String, report_id: String) -> Dictionary:

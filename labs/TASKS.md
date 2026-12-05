@@ -18,6 +18,107 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-04p -- the eyes get one owner: the door's frame and the rig's frame are one artifact (#171 second half, PR #282)
+
+The audit half of #171 landed first (the HUD test asks `A11yService` instead of
+mirroring it). This is the other half: `see` was a per-surface invention - the
+door captured through the engine, the browser rig through chromium, and nothing
+made the two frames the same thing.
+
+**The pin moved to gamestruct 1.7.0, then 1.7.1.** Doing the swap found a real
+defect in the family adapter: `createSeeAdapter` answered an image descriptor
+with neither `mode` nor `provider`, so a client branching on `mode` (which N39
+tells it to do) read the family's own frame as neither an image nor a structure.
+1.7.1 stamps `mode: "image"` and `provider` (`eyestruct` / `session` / the
+host's own value). Both releases went out through the OIDC ladder.
+
+**The door names its lane.** `agent_driver.gd`'s two image descriptors (path and
+inline) carry `provider: "engine"`, because the engine is the only thing that
+can see a surface it renders: the native build has no URL and no browser, so
+eyestruct - a chromium eye - structurally cannot capture it (the 2026-11-04
+verdict in this log still stands). `_leg_see` now asserts `mode` and `provider`
+on a real renderer.
+
+**The rig asks the door.** `scripts/agent_play`'s `shot` was
+`page.screenshot()` - a second capture path. It now asks the door
+(`window.SynmergiaAgent.see({ inline: true })`), writes the PNG from the
+descriptor, and prints `mode`/`provider`. A blind door falls back to the family
+adapter (eyestruct over the rig's own DevTools port, opt-in via `--cdp-port`),
+never to chromium directly.
+
+**The probe's outside eye goes through the adapter.** `probe_agent_wire.js` used
+to shell `eyestruct spot --session` by hand; it now calls `createSeeAdapter` with
+an injected `spot`, so the artifact name, the descriptor and the floor are the
+adapter's.
+
+**The parity gate.** `scripts/test_see_parity.mjs` (6 tests, in lane CI) asserts
+the adapter half - `mode`, `provider`, the 1 KiB floor on the captures the
+adapter owns - and the wiring: no `page.screenshot` in the rig, no `execFile` in
+the probe, and both door image modes naming the engine.
+
+**Not done, deliberately.** The door cannot delegate its capture to eyestruct:
+there is no browser to attach to on the native surface, and `OS.execute` does
+not exist in the wasm build. The honest split is two providers, one descriptor,
+one floor - which is what shipped, and what `docs/access/gamestruct.md` now
+says.
+
+## 2026-12-05d -- the middle weekend, and a test that asked the data instead of the calendar
+
+- **A merged lane moved the schedule and left a sibling test behind.** #285's
+  `7e7c5734` re-anchored `event_double_xp_weekend` from a weekly recurrence to
+  `monthly` + `recurrence_day_of_month = 15` (the weekend nearest the middle of
+  every month, so a 30-day period cannot drift off it). It updated
+  `test_event_service` -- which enumerates a year of months -- but
+  `test_kill_rewards` still pinned `WEEKEND_STAMP = 2026-09-05`, a Saturday that
+  the new law does not open. Staging went red on `godot (g4)` the moment four
+  lanes landed together: `FAIL: an open +100% event doubles the authored XP`.
+- **Neither a stale date nor a broken multiplier: a missing day.** The reward
+  path was correct; the pinned clock simply fell outside the window, so the
+  55-XP enemy paid 55 instead of 110.
+- **The fix asks the owner.** `test_kill_rewards` now derives both stamps in
+  `_derive_stamps()` by asking `EventService._is_open` about each day of a fixed
+  month and taking the first OPEN day and the first CLOSED one -- the same
+  question `test_event_service` asks. The suite no longer holds a second copy of
+  a schedule the data owns, which is the defect that made it red on Saturdays
+  before (2026-12-05b) and would have made it red again on any re-anchor. If the
+  event is open no day (or closed no day) the leg fails by name instead of
+  pinning the live clock.
+- **Receipt:** `sh ./scripts/godot_test_runner.sh test_kill_rewards test_event_service`
+  -> 2 passed, 0 failed. The full `g4` shard locally was 127 passed / 1 failed
+  on `33b3b26b`, failing only this leg. No game code touched.
+
+## 2026-12-05c -- the horde was never stuck: a live sim judged on the wall clock
+
+- THE RED: staging's `godot (g2)` was the only failing gate left, on `test_full_boot_live`'s `open-world horde completed (swept=false success=false)`. g2 is the group that owns that test (`--groups 4 --set all` puts `test_full_boot_live` in g2).
+- MEASURED, NOT GUESSED: reproduced locally (Godot 4.7.2, headless, 4-core) and the log showed the horde FINISHING anyway -- `Wave 3 cleared!` at 02:22:55, `Horde defeated!` at 02:23:40. The service completed WITH SUCCESS; the test had already given up at its fixed 120 s wall deadline (~02:23:28), 12 s early.
+- WHY THE WALL CLOCK IS THE WRONG UNIT: the service advances on the engine's delta (the inter-wave break is an authored 6 s of simulated time). A busy host hands out fewer simulated seconds per wall second -- here that 6 s break took 27-38 s of wall clock, because the physics-step clamp deliberately slows the sim instead of spiralling. A healthy horde's wall time is therefore a function of host load, and a fixed total is a coin flip on a shared runner.
+- FIX (test only, `game/tests/test_full_boot_live.gd`): `_sweep_horde`'s budget is a STALL window. Any change in the service's own status (state / wave / living / spawned) opens a fresh 120 s window; only a horde that stops advancing for a whole window fails, printed by name, with a hard cap of 8x the window so a pathological run still ends. A slow-but-progressing runner passes in the time it needs; a horde stuck after a wave clear fails in the same 120 s it used to.
+- RECEIPT: same command after the change -> **45 passed, 0 failed, exit 0**, including `open-world horde completed (swept=true success=true)` and the dungeon horde. Through the real runner: `[runner] PASS test_full_boot_live (203s)`.
+- SECOND HALF OF THE SAME DEFECT: the runner kills every test at `timeout 240` (`PER_TIMEOUT`), and this one measures 203-211 s -- 30-37 s of margin, so even a fixed sweep could still be decided by host speed. It joins the LONG-TIMEOUT set (`PER_TIMEOUT=600`) beside the four continent shards, and the test's own watchdog moves 300 -> 540 s so a crashed coroutine is still reported BY the test before the runner's kill (the 300 s bound was a speed limit wearing a crash detector's name).
+- NEGATIVE CONTROL (throwaway copy of the test with the sweep's kill calls removed, so the horde can never advance past wave 1): `[sweep] horde horde_zone_starter_plains_1 stopped advancing at fighting/1/6/6 (120s without change)` then `FAIL: open-world horde completed`. The guard still catches a real stall and says where.
+- NOTE FOR THE NEXT HEADLESS RUNNER: the first local run also failed phase 2's dummy damage/heal legs and the rerun passed all 45 on the same tree, so those two are load-timed as well (they wait 90 physics frames), not a second defect. This sandbox has no GL stack (no DRI drivers, no Vulkan ICD, no sudo), so both runs here were `--headless`; the CI job runs under xvfb. The horde leg itself is service logic and does not need pixels.
+- SAME LEG, SECOND LANE: while this was in flight, #286 landed (`4de4dd0d`) with its own answer to the same failure -- a wave-number deadline extension, a 0.25 s poll, and the test moved into the serial phase. Staging went green 4/4 godot shards on that commit, so the promotion is unblocked either way. This round's version SUPERSEDES the extension because a horde can also stall between waves or after the last one, where the wave number never changes again (the original symptom: wave 3 cleared, no completion), while the window watches the whole status; and it keeps the 0.25 s poll and the serial placement. What #286 did NOT touch is the runner's 240 s per-test kill, which this test now sits 23 s under in a 4-job swarm (measured 217 s).
+
+## 2026-12-05b -- the Saturday bug: a weekly event doubled every kill and two tests baked in a weekday
+
+- FOUND BY CI, NOT BY US: the shards went red on `test_kill_rewards` and `test_kill_reward_balance` with `xp unchanged (240, want 120)` -- exactly double, and ZERO of our files touch XP. Reproduced on a clean worktree of the pre-round commit `1c320e74`: pre-existing, all of `2026-12-04q` and `2026-12-05a` shipped over it.
+- ROOT CAUSE: `data/events/event_double_xp_weekend.tres` is `is_recurring = true`, `recurrence_pattern = "weekly"`, `xp_multiplier = 2.0` -- so it is genuinely OPEN on a Saturday (today is one), and every kill in the world pays double. The two tests asserted the base numbers (55, 120) as literals, so they pass Monday-Friday and fail every weekend. They were never run on a weekend until now.
+- FIX (tests only, data untouched -- the event is behaving correctly): both assert the LAW instead of today's number -- base x the multiplier the result itself reports, `gold x gold_multiplier`, and `player.experience == r.xp` (the body receives exactly what the award said). `test_kill_reward_balance`'s retuned-curve leg (`120 -> 240`) multiplies too, so a future event tune cannot red it again.
+- ONE THING IS LEFT OPEN AND NAMED: `award_kill_detailed` reported `event_xp_multiplier = 2.0` while `EventService.xp_multiplier(<the same level>)` returned `1.0` in the same `--script` run, so the per-level path disagrees with the direct call. The tests no longer depend on that agreement, but the disagreement is not explained and is worth a look -- it smells like the level the reward path asks about is not the level the killer carries.
+- Also learned: `EventService` is a preloaded script, not an autoload (the autoload in `project.godot` is `HordeEventService`), so a test that writes `EventService.x` does not compile.
+
+## 2026-12-05a -- the pixels were lying: a theme-less probe, a hidden dock, and the vault's last literals
+
+- CORRECTION FIRST: last round I reported four visual defects from rendered frames. Two were artifacts of the probe itself. `probe_hud_pixels.gd` mounted the Settings panel on the bare Window without `UITheme.apply_root`, so those frames were Godot's STOCK theme -- the "OFF CheckButton is a bare 6 px dot" was never the game's. The minimap "white disc with a black lower half" was the radar mid-bake (`_bake_busy`), not a paint bug. The toasts-over-the-action-bar finding was misattributed: `ActionBar` is `visible=false` in a playerless tree, and the real neighbours are the buff-bar column and the minimap panel -- in a themed tree the stack clears both. Only one of the four was real, and it was worse than reported.
+- THE REAL ONE: `ChatDock` was the last child of `ChatBody`, which IS `_panel_root`, so folding the dock hid the bar WITH the body -- the collapsed dock drew nothing at all and chat was reachable only by a key nobody documented. Now a sibling of the body: `(12,688) 8x31` -> `(12,680) 392x31` with ink. Side effect fixed: Enter on the focused bar expanded the dock and left the caret on the door; `expand_dock()` lands in `_chat_input`.
+- PROBE HARDENED (17 -> 21 checks): applies the real theme; waits (bounded) for the radar bake; samples the dock's OWN rect for ink instead of trusting `size`; asserts four toasts clear the minimap and buff bar. A receipt that does not apply the theme is not a receipt.
+- TOGGLE: `UITheme._install_toggle` + `UIStyles.make_toggle_icon` -- six palette-drawn icons, trough styleboxes, no PNGs, no new tokens; the `pressed` trough is transparent because Godot draws `pressed` while a CheckButton is ON (the first attempt framed every ON switch and no OFF one). New contrast leg fails `border.darkened(0.35)`, which was drawn and still read as a dot at 1.9:1.
+- VAULT: the last two gold literals are `VaultBalanceData.personal_gold_limit`/`guild_gold_limit` behind `gold_limit(vault_type)`, authored at today's numbers; a missing record falls back to the historic ceiling. `withdraw_gold` got the deposit path's named refusals (`nothing_to_withdraw`, `withdraw_locked`, `no_vault`, `not_enough_in_vault`, `no_purse`), no partial withdrawal that reports success. `test_economy_vault_refusal` 13 -> 28 legs. Web mirror regenerated (`sync:data` + `check:data` current, 58 categories).
+- DEAD CODE: `blacksmith_service._consume_id`'s unused `get_all_items()[0]` read removed (it would have burned the wrong item if used -- see `_consume_instance`).
+- DOCS RENDERED AT LAST: no root here, so Ruby 3.2.3 was installed via `apt-get download` + `dpkg -x` into `$HOME/rubypfx`, gems into `GEM_HOME`, `bundle install` from the repo's `Gemfile.lock`, `bundle exec jekyll build` in a /tmp copy: clean, 0.34 s. `access/controls/index.html` = 3 tables / 46 rows, nav href resolves. The prefix dies with the session; the recipe is these four lines.
+- GATES: test_ui_theme, test_ui_buttons, test_a11y_visuals, test_chat_dock, test_settings_panel_options, test_economy_vault_refusal, test_vault_balance -> 7/7; test_forge_consume_slot, test_blacksmith_repair_panel, probe_forge -> 3/3; probe_hud_pixels 21/21; --lint-sets OK (500/520/20); check:data current.
+- LEFT AS FINDINGS: `no_purse` is documented but not exercised (needs InventoryService torn down mid-suite); `EXPANSION_GOLD_CEILING` stays in code deliberately (behaviour ceiling of the 1.5x curve, not content); PR #285 (ui lane) still has no valid CI receipt -- its run was cancelled when the branch moved.
+
 ## 2026-12-04q -- mega round: six lanes, three real defects, and a gate that says every key has a job
 
 - CONTEXT: #283 landed the input law and #284 promoted it. This round ran six subagent lanes with disjoint ownership in parallel while three other agents (OpenHands) worked `gamestruct`, `ui` and terrain/biomes/props; the parent orchestrated and kept every lane out of `game/ui/**`, `game/scenes/**` and the world trees.
@@ -28,6 +129,234 @@ recent sessions stay here. Git history remains the durable record.
 - DOCS: `docs/access/controls.md` + nav entry; 47 keys, derived from the law by a throwaway checker; `check_docs_links.py` 216 files OK. Jekyll render unverified (no Ruby here).
 - GATES: 8-test integration batch 8/0; `--set frame` 57/57; `--set economy` 35/35; `--lint-sets` 500/520/20.
 - LEFT AS FINDINGS: `PERSONAL_GOLD_LIMIT`/`GUILD_GOLD_LIMIT` are the last literals in the vault (need schema + `.tres` + web mirror); `withdraw_gold` has no refusal reasons at all (symmetric gap); `blacksmith_service._consume_id` reads `inventory.get_all_items()[0]` into a var it never uses; the four visual defects from `2026-12-04p` are still open in the ui lane.
+## 2026-12-04s -- the page's wait stops rebuilding a surface that did not change
+
+- **The page's `wait_for` was a 25 ms full-snapshot poll.** `agent-client.js` has
+  no thread to park, so it polled `observe()` -- which, in the page, crosses the
+  wasm boundary, walks the whole surface, and JSON-encodes it -- 40 times a
+  second for the whole duration of a wait. Measured on a 300-row surface: a
+  75 KB snapshot, 46 us to build in-process before the boundary and the encode.
+- **N40 (gamestruct SPEC v1.10) moves the poll to a change mark.** The page
+  observes once, then reads `revision()` -- one integer -- and re-observes only
+  when it moves, with a 250 ms heartbeat that re-observes anyway, because a
+  value can drift without emitting an event. Ten times fewer observations while
+  waiting, and the event that satisfies the predicate still lands within one
+  25 ms step.
+- **`AgentDriver.revision()` returns `_ring_frame`** -- the same cursor
+  `events_reply` publishes, so "something happened" and "the ring moved" are one
+  fact, not two. `web_input_bridge.gd` installs `__synAgentRevision` and the
+  `SynmergiaAgent.revision()` facade method on the same side channel as the
+  other four verbs (JSON text out, read back in the same JS turn).
+- **`agent-client.js` binds `revision` only when the host carries the hook**, so
+  a page on an older bundle keeps the honest whole-surface poll it had. The
+  loop itself lives in gamestruct's `lib/wait.mjs` (`awaitSurface`), one owner
+  for the in-process bridge and the embedded facade alike.
+- **Blocked on the pin, not on the code:** the pinned gamestruct (git commit
+  `fe03fdd`, package version 1.6.0) predates N40, so the committed bundle has
+  no mark reader yet. The wiring is forward-compatible (the callback is ignored
+  until the facade reads it); the speed-up lands when gamestruct re-pins, and
+  `build:embedded` must be re-run then.
+- **A false drift, and why the guard was right anyway:** `build:embedded
+  --check` failed locally against a `node_modules` that held an npm 1.7.1 while
+  the repo pins a 1.6.0 git commit -- a stale local install, not a stale
+  bundle. Regenerating "from the pin" made it worse: CI, which installs the
+  lockfile, then reported real drift. The committed bundle was correct all
+  along and is unchanged here; the lesson is that `check:embedded` only means
+  something against the locked install, so CI's run is the authority.
+- **Verified in a page-shaped harness, not by inspection:** the real bundle +
+  the real `agent-client.js`, a fake host behind the boundary. The same 600 ms
+  wait cost 25 full observes on the old bundle and 4 on the N40 one, with 25
+  cheap mark reads and no latency change (606 ms both ways).
+- **Gate:** `test_agent_web_hooks` extended with the hook, the facade method and
+  the driver's mark (3 new assertions); the committed bundle untouched, so
+  `check:embedded` is a no-op for this change.
+
+## 2026-12-04r -- the a11y surface stops walking the world it cannot read
+
+- CONTEXT: `A11yService.surface_rows()` walked `get_tree().root` whole on every call, and `AgentDriver.observe()` builds rows on every call -- which an in-page `wait_for` does every 25 ms. Measured in the LIVE globe (headless, `globe_boot.gd`): 7,740 nodes, of which 4,400 are world geometry holding ZERO Controls, plus 1,860 controls behind one hidden menu layer. 6.6 ms per call, ~40 calls/s = 288 ms of every second of one core spent while an agent waits on a predicate.
+- FIX (two prunes, both EXACT -- verified, not assumed): (1) a subtree with no `Control`/`CanvasLayer` in it is never descended into; the marks are set as UI enters the tree (`SceneTree.node_added` -> `_mark_ui_bearing`, walking the whole ancestor chain on every UI add -- an early exit at the first marked ancestor LOOKS free but drops the new host of a REPARENTED control, which `test_a11y_surface_rows` now pins), seeded once in `_ready` for anything already present, and `_ui_bearing.is_empty()` falls back to the full walk so an unseeded service can never go blind. `PopupMenu` is a Window, not a Control (probed), so it is marked by class -- its items are rows through the walk's own popup branch. (2) a hidden `Control` or `CanvasLayer` is not walked either: probed on 4.7.2 that `is_visible_in_tree()` is false for every descendant of a hidden host AND of an invisible CanvasLayer, so descending could only find rows already disqualified.
+- RECEIPTS: live globe call 6,580 us -> 3,190 us (visibility prune alone) -> 54 us (122x, both prunes); same 0 rows in, 0 rows out. `test_a11y_surface_rows` grew five legs (a control under a bare `Node3D` added AFTER boot is still surface; a hidden host's subtree is never surface; showing the host restores the row; a bare `PopupMenu`'s items are surface; a reparented control keeps its row under its new host -- that last one FAILS against the early-exit variant, so the fix is pinned) -> 73/0. Probed `node_added` on 4.7.2: it fires for `add_child`, for `reparent()` and for remove+add, so the reparent hole does not exist. Gates: a11y+agent batch 16/0, smoke 15/0 (incl. indentation + syntax lint).
+- NEXT: the remaining 54 us is the GDScript recursion over the visible HUD itself; only revisit if a real HUD (not a headless boot) shows up in a frame budget.
+
+## 2026-12-04q2 -- the panel contract: one owner, and one door
+
+## 2026-12-04w -- the a11y lane hears a seat, and the gate stops missing panels
+
+- **A seat that is not a 3D body now hears the world.** `_append_world_entries`
+  read `player.global_position` into a Vector3; a HUD Control or a Node2D actor
+  made the assignment throw and the WHOLE world half of the snapshot vanished.
+  `_actor_origin()` maps Node3D / Node2D / Control onto the point the lane
+  measures from. Found by grepping the ui set's logs for SCRIPT ERRORs (a
+  local_player with a 2D position fires it from `_process` every tick), not by
+  reading the file. `test_a11y_service` grows the leg; it fails on the old code
+  with the production error.
+- **The settings panel and the action menu say their names.** Widening
+  `test_panel_a11y` to the five surfaces it never surveyed found the settings
+  panel announcing "@CheckButton@800" on every toggle/slider/dropdown (the
+  visible label is a SIBLING node) and the action menu announcing "ActionMenu"
+  (it never set a title; it now says "Actions: <target>").
+- **The gate has a COVERAGE leg now.** Every `extends ui_panel.gd` under
+  `res://ui` must be in PANELS or SURFACES (or have its scene sibling listed).
+  Five of 51 panel scripts sat outside; dropping one from the list fails the
+  leg by name. A list is only a gate if a missing entry fails.
+- **A calendar is not a fixture.** `test_kill_reward_balance` pinned the raw
+  curve payout, but the Double XP Weekend (data/events) recurs weekly and
+  KillRewards multiplies AFTER the curve -- so the set went red Sat-Mon with no
+  diff behind it. The result carries the factor it applied; the test folds and
+  prints it ("got 240, curve 120, event x2.00").
+- **Two test-side defects from the same sweep.** `probe_touch_hud_yield` pinned
+  ONE of UIPanel's two title spellings (the smithy moved to `set_title`), and
+  `test_splash_to_play` read `cam.sensitivity` off a plain Camera3D, which threw
+  so its assertion never ran -- it now proves the slider (a swipe orbits the
+  body, yaw 0.000 -> -0.360).
+
+
+## 2026-12-04v -- three surfaces that were reachable and wrong
+
+- **The stats sheet could never leave its empty state.** `character_stats_ui`
+  asked `GameManager.get_player_entity(id)`; no service has ever had that
+  method, so every lookup raised "Invalid call" and returned null. It now reads
+  `EntityService.get_entity(id)`. A probe body registered under its own id
+  paints a real sheet (strength 14, hp 200) -- negative control: disabling the
+  lookup fails both assertions with "-".
+- **The sheet now carries ONE character.** Closing dropped `_character_data`
+  but kept the widgets, so the next open showed the previous body's numbers; a
+  body with no sheet returned early and left them there. `_paint_empty()` is
+  the empty state, painted on close and on a no-data refresh, and the derived
+  rows (hp/mana/stamina) read the LIVE body so they clear when it is gone.
+- **The vote list lost its own count.** An `ItemList` row is single-line, so
+  `"question\n  N votes"` dropped the count and clipped a long subject
+  mid-word. Rows are one line now ("subject  -  N votes"), the full subject is
+  the row's tooltip, and `OVERRUN_TRIM_ELLIPSIS` makes a clip visible.
+- **The report taxonomy is one table, owned by the service.**
+  `PlayerReporter.REPORT_RECORDS` holds label/title/needs_target/placeholder/
+  help per `ReportType`; the dialog builds its picker from `types()` and paints
+  from `record()`. The six-branch `match` it replaced had no branch for `OTHER`,
+  so selecting it left the PREVIOUS type's title and target field on screen.
+  `test_ui_doors` checks coverage in both directions and repaints every type
+  through the real dialog; deleting `OTHER`'s record fails three assertions.
+- **GDScript trap worth remembering:** `ReportType.keys()` returns the NAMES
+  ("ABUSE"), not the values -- a picker needs `values()`, `find_key()` for the
+  names back.
+
+
+## 2026-12-04u -- the panel sweep is finished: 13 -> 2, and one header hook
+
+- **Every panel now builds on the base box.** `guild_ui`, `report_dialog`,
+  `party_ui`, `friends_list`, `character_transfer_ui`, `trade_ui`,
+  `inventory_ui`, `shop_ui`, `blacksmith_ui`, `workbench_ui`, `settings_panel`,
+  `skill_academy_ui` and `character_stats_ui` declare `set_title()` +
+  `set_panel_size()` and build their body in `_setup_content()`; a different
+  tint or anchor is re-applied by overriding `_setup_base_panel()` and calling
+  `super()`. Two exemptions remain, both reasoned (`action_menu` is lazy,
+  `dialog_ui` is a headerless speech box), and the ratchet is now a law: a
+  fourteenth panel that copies the base fails `test_panel_contract`.
+- **`_setup_header()` has no overrides left.** `report_dialog` (the last one)
+  reads `Main/Header/Title` from the base's row instead of building its own;
+  leg 12 forbids the hook, and the negative control confirms a stub override
+  fails it.
+- **Two traps written down:** the base runs the header pass twice (an override
+  must be idempotent -- `inventory_ui`'s purse was added twice), and a panel
+  whose body is not a VBox no longer needs trade's "Wrapper" hack.
+- **Gained while converting:** `settings_panel` had no header or close X at all
+  (the ESC screen's only way out was the key), and `shop_ui` echoed its node
+  name as a title.
+- Sweep table with before/after counts and the conversion shape:
+  `labs/ui-inventory.md`, "The consolidation backlog -- RESOLVED".
+
+
+## 2026-12-04t -- the vote surface, the report taxonomy, the cooldown readout, the sweep
+
+- **Voting (F9) had no producer and a broken cast.** Nothing in the tree ever
+  created a vote, so `get_open_votes()` always answered empty, and the panel
+  called `cast_vote(voter, vote, option)` against `cast_vote(vote, voter,
+  option)` -- every cast failed "Vote not found". The chain is now: an ABUSE
+  report opens a 12h validation vote (subject only, never the body) -> the
+  `trusted_jury` privilege (level 9) gates who sees it -> casting records the
+  XP that earns that privilege (nothing did, so it was unreachable) -> a passed
+  vote applies its verdict through the new narrow
+  `PlayerReporter.apply_community_verdict` (ESCALATED / DISMISSED), no quorum
+  leaves the report PENDING. Receipt: `test_vote_surface` (29 assertions).
+- **The report dialog kept a second ReportType enum** (PLAYER_ABUSE=0..) beside
+  the service's (ABUSE=0..) and translated through a match. It holds the
+  service's value now; `test_ui_doors` has a taxonomy leg.
+- **The cooldown readout never animated on the tween path** (it looked its box
+  up by `"VBoxContainer/HSBoxContainer"`, which never existed), painted every
+  remote player's cooldown on a listen server, divided by an unclamped
+  duration, and carried a 14-entry label vocabulary of which two ids are real
+  cooldowns. Fixed + legs in `test_ui_doors` (negative control: 21.0 -> 21.0
+  with the old path).
+- **The sweep** (see `labs/ui-inventory.md`, "The consolidation backlog"): 13
+  panels still build their own `Panel` node, 8 override `_setup_header`, 4
+  hand-roll a close X. `guild_ui` and `report_dialog` are converted as the
+  reference shape, and `test_panel_contract` now ratchets the own-Panel list
+  (shrink-only; a new panel that copies the base fails).
+
+
+## 2026-12-04s -- the Islands question is already answered (and the artifact that hid it)
+
+- **The Islands decision is CLOSED, not open.** The scaffolding (`island_manager`,
+  `island_registry`, `island_placeholder`) was retired in `e204ed6` (#275), and
+  the three consumers it used to load were re-homed, so none of them is
+  dead-in-practice any more: `voting_ui` opens on **F9** (`keybind_law`
+  `open_voting` -> MenuManager `:393`); `report_dialog` rides the targeting
+  action chain (`targeting_manager` `open_report_dialog` -> `hud_integrator:938`
+  -> `open_player_report`); `cooldown_bar` is placed by `hud_layer.tscn`.
+  `labs/ui-inventory.md` sec 3 now records the resolution.
+- **The `.uid` orphan trap.** Deleting the three scripts left their gitignored
+  `*.uid` files, which kept `res://ui/islands/` alive locally. `test_ui_doors`
+  asserted the DIRECTORY was gone, so it failed on this checkout and passed on a
+  fresh clone (and CI) -- a green CI plus a red local, which is exactly the pair
+  that gets an assertion deleted. The leg asks the law's question now (does any
+  islands `.gd` ship?), and the negative control still fires: a planted
+  `island_registry.gd` fails it.
+- **NEXT (unchanged):** vote/report are wired, so the remaining question is
+  product, not plumbing -- whether the voting surface has content worth opening
+  (proposals come from `CommunityGovernance`) and whether the cooldown indicator
+  reads well in a live HUD pass.
+
+
+## 2026-12-04r -- one hook: the content box is `Main`, and `_setup_content` is the only builder
+
+Continues 2026-12-04q on the same branch (`feat/ui-panel-contract`). The 13
+panels the 2026-11-29j round listed as "still predate the shapes" were audited
+one at a time; seven were already on the standard path and needed nothing.
+
+- **CONVERTED TO `_setup_content()` (the base's pass, BEFORE the header):**
+  `quest_ui`, `title_ui`, `bank_ui`, `faction_ui`, `achievement_ui`,
+  `action_bar`, `quick_access_bar`, `chronicle_ui`, `sky_almanac_ui`,
+  `settings_panel`. Each had a private `_setup_ui()` called from its own
+  `_ready()` after `super._ready()`, so the body landed in `Main` AFTER the
+  header pass -- the only reason the base carries a deferred SECOND
+  `_setup_standard_header` pass.
+- **`admin_dashboard` was not a panel at all**: no `super._ready()`, a
+  hand-rolled full-rect `VBox` on `self`, its own title bar, and a
+  `Button.new()` X. It is the base shell now (Panel -> Main -> Header + `Tabs`
+  + status bar), sized 1100x700 and clamped to the viewport. It also declares
+  the `closed` signal `admin_toolbar` has been connecting to since it was
+  written -- the F12 toggle errored on EVERY open, and nothing declared it.
+- **VERIFIED ALREADY STANDARD (no change):** `mount_ui`, `ferry_dock_ui`,
+  `premium_shop_ui`, `agent_roster_ui`, `channel_settings_ui`, `container_ui`,
+  `ignore_book_ui`.
+- **THE SIZE BUG THIS UNCOVERED.** `_setup_panel()` runs BEFORE
+  `_setup_base_panel()`, so `set_panel_size()` in that hook wrote to a null
+  `get_panel()`. `premium_shop_ui` (460x520) and `agent_roster_ui` (440x500)
+  rendered at the base 400x500. `set_panel_size` now remembers the request
+  (`_requested_panel_size`) and `_setup_base_panel` applies it.
+- **GATE:** `test_panel_contract` legs 8-10 -- no UIPanel subclass defines
+  `_setup_ui()` (two reasoned exemptions: `action_menu`'s lazy `show_menu`
+  builder, `loading_ui`'s non-panel overlay; the list may not grow and each
+  exemption must still be real), a size authored in `_setup_panel()` reaches
+  the Panel, and the admin dashboard is one box. Negative controls: re-adding
+  `_setup_ui()` to `quest_ui` fails leg 8; the hard-coded 400x500 fails the
+  size leg.
+- **RECEIPTS (targeted, not the full set):** `test_panel_contract`,
+  `test_panel_a11y`, `test_panel_open_law`, `test_settings_panel_options`,
+  `test_acts_service`, `test_ultimate_slot`, `test_quick_access_use`,
+  `test_ignore_book_loop`, `test_channel_mute_loop`, `test_slot_container_open`,
+  `test_agent_roster_panel`, `test_premium_shop_loop`, `test_ui_theme`,
+  `test_a11y_service`, `test_parse_check`, `test_admin_catalog`,
+  `test_ui_buttons` -- 15 + 6, 0 failed (44s / 21s).
 
 ## 2026-12-04p -- one key, one job: the input law holds the whole table (and the first real pixels)
 
@@ -3680,3 +4009,53 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
 - **`virtual_joystick` keeps four hand-built styles on purpose** (circular radius-999 drag handles that follow the thumb) with `# ui-button-exempt: <reason>` markers.
 - **Gate:** `test_ui_buttons` (DEFAULT_SET, packs regenerated) fails an `add_theme_stylebox_override("normal"/"hover"/"pressed")` in `ui/` without a factory, and fails a `theme_type_variation` the theme does not register. Negative control: the first run reported the five sibling lines of the joystick's marked block, so the marker was widened to cover a contiguous block; a clean run is not vacuous.
 - **Scope note:** 46 `StyleBoxFlat.new()` calls remain in `ui/` -- bars, nameplates, map overlays, toasts. That is the next surface (progress/fill boxes), not this one.
+
+## Round: the HUD speaks, and a dead call becomes a gate (2026-12-05)
+
+- **Six HUD widgets were focusable and silent.** `buff_bar`, `minimap`,
+  `party_frames`, `target_frame`, `boss_health_bar`, `main_menu_bar` set
+  `focus_mode = Control.FOCUS_ALL` and nothing else. They are not UIPanel
+  subclasses, so the panel survey never saw them: a keyboard or screen-reader
+  user tabbed onto the map, the party stack or the boss bar and heard nothing.
+  Each names itself now, and the four that MOVE carry the number in the name at
+  the single render point they already had ("Void Lord: 50 percent health", the
+  effects row's FILTERED counts, the party roster size, the target's name and
+  health, and "No target" when it empties).
+- **A name set once at `_ready` is a name that goes stale**, so the legs drive
+  the value and read the name back rather than asserting at build time.
+  Negative controls fired: dropping `minimap`'s `apply_accessibility` fails the
+  runtime leg, and dropping the `update_health` call leaves the bar announcing
+  "Boss Name: 0 percent health" after a hit.
+- **The seed receipt's manifest hash folded nothing.** `LoginService._compute_manifest_hash()`
+  read `ZoneManager.get_loaded_zones()` -- a method no ZoneManager ever had --
+  behind `has_method`, so it never raised and the loop walked an empty array.
+  Two servers with different worlds signed the same hash.
+  `ZoneManager.get_zone_ids()` is the one accessor and it is SORTED: Dictionary
+  key order is insertion order, and registration order must not reach a content
+  hash.
+- **`test_ui_service_calls` is the class gate.** Every bare `<Autoload>.<method>(`
+  in `res://ui`, `res://core` and `res://entities` is resolved against the LIVE
+  autoload instance, so base classes and static shims answer for themselves.
+  1522 calls, 0 offenders. Two lessons baked in: strip comments (the
+  blacksmith's explanation of `PlayerManager.has_player()` read as a defect
+  until they were stripped), and accept an adjacent `has_method("x")` guard as
+  the documented defensive idiom -- the guard is what the gate asks for, and an
+  UNGUARDED missing method is the bug. Positive control: injecting
+  `GameManager.get_player_entity("x")` into `minimap.gd` fails the scan.
+- **`test_world_manifest_hash`** pins the law on the spawned path: a new zone
+  changes the hash, the same set is stable twice, ids come back sorted.
+  Negative control: restoring the dead read fails "a new zone CHANGES the hash".
+- Both gates are in the smoke set (plus ui/world), and the fleet packs were
+  regenerated from `scripts/testsets.conf`.
+
+## Round: the ground's own refusals (world layer, PR #1205)
+
+- **Six placement laws, each with a probe that fails without it** (`probe_scatter_ground_law` R/W/G/V/S legs, `probe_fauna_seat_law` F legs). The scatter layer now asks the world before it plants: the cartway deck, standing water, the boot plaza (family-aware: blockers refused, grass kept) and the painted snow.
+- **The snow was the sharpest one.** Paint buries a site by temperature, the carpet is keyed by biome, so 14979 of 14979 blades on snowy chunks stood in the snow (worst at full cover in a grassland). One law now, `TerrainGen.snow_cover`, read by both paint sites and the scatter layer.
+- **`_derive_grass` was dead** -- it wrote `out["grass"]`, nothing read it, so the probe's grass legs were counting an always-empty array and passing for that reason. Deleted; the carpet is the one grass.
+- **The plaza comment said 480 m; the constant says 320 m** (`SPAWN_FLAT_FULL_ANG = SPAWN_FLAT_ANG * 0.4`). Fixed both places that repeated it.
+
+### Open follow-ups from this round
+
+- **Zone geometry is a flat-world placeholder.** Every `data/zones/*.tres` has `zone_center = (0,0,0)` and a 300-500 m radius, so `TerrainProvider.zone_for_dir` cannot resolve a globe direction and falls back to a hardcoded nine-biome match. Measured cost: **6 of 36 harvestable land sites (17%) get no zone and never register with HarvestService** -- ore in the badlands (biome 4) and the alpine (biome 16) is drawn but cannot be mined. The fix is authored globe geometry per zone (a `globe_center`/`globe_radius` pair on `ZoneData`), then `zone_for_dir` reads the catalog instead of the biome match.
+- **`spawn_sundered_sea`'s three creatures stand 7-12 m below the sea line by design** (a diver, a drowned custodian, a tidebound ancient). No `aquatic` flag exists on `SpawnTableData`, so a future land table authored into the sea would not be refused. Left alone rather than guessed.

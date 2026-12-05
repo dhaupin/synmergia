@@ -90,12 +90,57 @@ func _dir_for(center: Vector3, bearing_deg: float, reach: float) -> Vector3:
                 + frame[1] * (reach * sin(rad))).normalized()
 
 
+## THE ROAD RESPECT AT THE SPAWN RUNG. The cartway corridor is the world's
+## safe travel lane, and the other spawn surfaces already refuse it
+## (`SpawnService.road_clear_supplier`, `AggroComponent.road_respect`). The
+## zone roster was the one consumer that never asked, so an authored bearing
+## that landed on the road materialised a whole pack ON the cartway (the
+## starter plains' field_hopper batch sat at clearance 0.00 -- the centreline).
+##
+## An authored seat inside the belt is searched for the NEAREST legal ground:
+## rings of candidates at increasing distance, spread across a small fan of
+## bearings around the request (the retry law the prop layer uses), so a pack
+## moves to the roadside instead of vanishing. Pure and deterministic: the seat
+## is a function of (anchor, bearing, reach) only, so every peer derives one
+## answer.
+const ROAD_RESPECT_MIN: float = 0.5     # the threshold both older consumers use
+const ROAD_SEAT_STEP: float = 0.0015    # ~30 m of arc per ring at 20 km
+const ROAD_SEAT_RINGS: int = 40         # ~1.2 km of search, then give up
+const ROAD_SEAT_SAMPLES: int = 9        # bearings probed per ring
+const ROAD_SEAT_BEARING_STEP: float = 3.0  # degrees between those bearings
+
+
+## THE SPAWN SEAT: where an entry's bodies actually stand. The authored
+## bearing/reach is a REQUEST; this answers where the ground allows it. One
+## resolver for every consumer (proximity AND the body position), so the
+## roster and the bodies cannot disagree about where a pack is.
+func seat_dir(anchor: Vector3, bearing_deg: float, reach: float) -> Vector3:
+        var dir: Vector3 = _dir_for(anchor, bearing_deg, reach)
+        var seed: PackedByteArray = TerrainGen.world_seed_bytes()
+        if TerrainGen.road_clearance_at(dir, seed) >= ROAD_RESPECT_MIN:
+                return dir
+        var half: float = float(ROAD_SEAT_SAMPLES - 1) * 0.5
+        for ring in range(1, ROAD_SEAT_RINGS + 1):
+                var d_reach: float = float(ring) * ROAD_SEAT_STEP
+                for k in range(ROAD_SEAT_SAMPLES):
+                        var cand: Vector3 = _dir_for(anchor, \
+                                bearing_deg + (float(k) - half) * ROAD_SEAT_BEARING_STEP, reach + d_reach)
+                        if TerrainGen.road_clearance_at(cand, seed) >= ROAD_RESPECT_MIN:
+                                return cand
+        return dir   # no legal ground in reach: the authored seat stands
+
+
 ## The world-space surface point for a bearing/reach on an anchor
 ## (renderer-agnostic: reads the shared walk law, so it is honest under
-## the clipmap and the retired streamer alike).
+## the clipmap and the retired streamer alike). Rides the seat law, so a
+## caller that asks for a point gets the road-respecting one.
 func surface_point(bearing_deg: float, reach: float, center: Vector3 = Vector3.ZERO) -> Vector3:
         var anchor: Vector3 = center.normalized() if center.length_squared() > 0.000001 else _center
-        var dir: Vector3 = _dir_for(anchor, bearing_deg, reach)
+        return surface_for_dir(seat_dir(anchor, bearing_deg, reach))
+
+
+## The walk-surface point for an already-resolved seat direction.
+func surface_for_dir(dir: Vector3) -> Vector3:
         var h: float = TerrainGen.terrain_height(dir, TerrainGen.world_seed_bytes())
         return dir * (_radius + h + 0.4)
 
@@ -195,7 +240,7 @@ func reconcile(player_dirs: Array) -> Dictionary:
                 for i in range(entries.size()):
                         var e: Dictionary = entries[i]
                         var key: String = key_of(tid, i)
-                        var dir: Vector3 = _dir_for(anchor, float(e["bearing_deg"]), float(e["reach_rad"]))
+                        var dir: Vector3 = seat_dir(anchor, float(e["bearing_deg"]), float(e["reach_rad"]))
                         var near: bool = false
                         var near_retire: bool = false
                         for pd in player_dirs:
@@ -219,7 +264,7 @@ func reconcile(player_dirs: Array) -> Dictionary:
                                         "table_id": tid,
                                         "zone_id": str(table.zone_id),
                                         "template_id": str(e["template_id"]),
-                                        "position": surface_point(float(e["bearing_deg"]), float(e["reach_rad"]), anchor),
+                                        "position": surface_for_dir(dir),
                                         "level": int(e["level"]),
                                         "count": int(e["count"]),
                                         "radius_m": float(e["radius_m"]),

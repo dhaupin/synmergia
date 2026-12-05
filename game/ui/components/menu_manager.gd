@@ -732,17 +732,31 @@ func _close_menu_internal(menu_name: String) -> void:
 func _close_panel(menu_name: String, panel: Control) -> void:
 	if _open_panels.has(menu_name):
 		_open_panels.erase(menu_name)
-	panel.visible = false
 	if _open_panels.is_empty():
 		_is_menu_open = false
-		# The touch HUD yields while anything is up; the last thing closing
-		# re-arms it -- and a live interaction (the world map) still counts.
-		if not any_ui_open():
-			var im = get_node_or_null("/root/InputManager")
-			if im != null and im.has_method("set_touch_hud_panels_open"):
-				im.set_touch_hud_panels_open(false)
+	# The close door is the panel's, exactly as the open door is. The base
+	# records `_is_open`, runs `_on_close()` (the bank closes its vault, the
+	# stats sheet drops its cached character) and re-arms the touch HUD through
+	# the same any_ui_open() predicate. Flipping `visible` here instead left
+	# `_is_open` true forever, so a panel hidden this way still answered
+	# "open" -- and a caller that trusted it skipped the reopen.
+	if panel != null and "close" in panel:
+		panel.close()
+	elif panel != null:
+		panel.visible = false
+		_rearm_touch_hud()
 	menu_toggled.emit(menu_name, false)
 	_update_back_button()
+
+## The fallback re-arm for a menu entry that is not a UIPanel (a plain
+## Control). A UIPanel re-arms itself inside close(); doing it here as well
+## would ask the same predicate twice.
+func _rearm_touch_hud() -> void:
+	if not any_ui_open():
+		var im = get_node_or_null("/root/InputManager")
+		if im != null and im.has_method("set_touch_hud_panels_open"):
+			im.set_touch_hud_panels_open(false)
+
 
 func _open_panel(menu_name: String, panel: Control) -> void:
 	# The banker gate also owns the main-menu route (L key, HUD bar):
@@ -1067,14 +1081,11 @@ func _on_web_back(_args: Array) -> void:
 ## ---------- END BACK STACK ----------
 
 func _close_all_menus_internal() -> void:
-	for panel_name in _open_panels:
-		var panel := _get_panel(panel_name)
-		if panel:
-			panel.visible = false
-		menu_toggled.emit(panel_name, false)
-	_open_panels.clear()
-	_is_menu_open = false
-	_update_back_button()
+	# One door: every entry closes through _close_panel, so the state flag, the
+	# panel's _on_close() hook and the touch-HUD re-arm happen once per panel.
+	# duplicate(): _close_panel erases from _open_panels as it goes.
+	for panel_name in _open_panels.duplicate():
+		_close_panel(panel_name, _get_panel(panel_name))
 
 ## The settings screen registers with the one panel registry. Settings
 ## adopts INTO MenuManager after ready (z-stack law), so the node set

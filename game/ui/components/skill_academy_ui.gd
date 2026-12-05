@@ -49,44 +49,16 @@ const Item = preload("res://core/schemas/item.gd")
 const InventoryComponent = preload("res://core/components/inventory_component.gd")
 # _skillacademyservice() and _inv_svc() are autoloads, accessed by bare identifier
 
-## Stub methods mirroring UIPanel -- real wiring via .tscn scene setup
-
-func open(player_id: String) -> void:
-	_player_id = player_id
-	_is_open = true
-	visible = true
-	panel_opened.emit()
-
-func close() -> void:
-	_is_open = false
-	visible = false
-	panel_closed.emit()
-
-func toggle(player_id: String) -> void:
-	# Override: the base UIPanel toggle is a stub in this class hierarchy
-	# (the old no-op left the panel stuck invisible on the K hotkey).
-	if visible:
-		close()
-	else:
-		open(player_id)
-
-func is_open() -> bool:
-	return _is_open and visible
-
-func get_panel() -> PanelContainer:
-	return null
-
-func get_content() -> VBoxContainer:
-	return null
-
-func set_title(title: String) -> void:
-	pass
-
-func set_panel_size(size: Vector2) -> void:
-	pass
-
-func show_notification(msg: String, success: bool = true) -> void:
-	pass
+## The panel contract (open/close/toggle/is_open, get_panel/get_content,
+## set_title/set_panel_size, show_notification) is the BASE's. This class used
+## to shadow nine of them with stubs: `get_panel()`/`get_content()` returned
+## null -- which silently disabled `_clamp_panel_to_viewport()`, because the
+## guard reads get_panel() -- while set_title/set_panel_size/show_notification
+## were `pass`, and `is_open()` re-implemented the base's flag as
+## `_is_open and visible` to work around the one door that did not go through
+## the panel (MenuManager hid panels with `visible = false`; it now calls
+## close()). _setup_panel() below builds the standard Panel/Main shell, so
+## every inherited method has a real node to work with.
 
 
 enum Tab { SKILLS, BOOKS, UPGRADE, SIGNATURE, STATS, RESPEC }
@@ -209,20 +181,14 @@ func _on_respec_completed(_player_id: String, points_refunded: int) -> void:
 		_refresh_active_tab()
 
 func _setup_panel() -> void:
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(640, 580)
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style())
-	panel.name = "Panel"
-	add_child(panel)
+	set_title("Skill Academy")
+	set_panel_size(Vector2(640, 580))
 
-	var main := VBoxContainer.new()
-	main.name = "Main"
-	panel.add_child(main)
-
-	# Header
-	var header := _build_header()
-	main.add_child(header)
+func _setup_content() -> void:
+	var main := add_content_to_panel(get_panel())
+	var header := main.get_node_or_null("Header") as Control
+	if header:
+		header.custom_minimum_size.y = HEADER_HEIGHT
 
 	# Tab bar
 	var tab_bar := _build_tab_bar()
@@ -235,11 +201,6 @@ func _setup_panel() -> void:
 	# Footer with points summary
 	var footer := _build_footer()
 	main.add_child(footer)
-
-func _build_header() -> Control:
-	var h := create_header_row("Skill Academy")
-	h.custom_minimum_size.y = HEADER_HEIGHT
-	return h
 
 func _build_tab_bar() -> Control:
 	var tabs: Array = []

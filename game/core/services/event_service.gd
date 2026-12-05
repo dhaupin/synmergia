@@ -23,13 +23,30 @@
 ## A RECURRING event repeats its authored [start, end] SPAN every
 ## `recurrence_pattern` (weekly default; daily / monthly understood), so a
 ## weekly "weekend" is live every weekend instead of only its authored
-## dates. A one-shot event with no end_date is open from its start onward;
+## dates. A monthly event that authors `recurrence_day_of_month` is
+## CALENDAR-anchored instead: its window is the weekend containing that day,
+## every month (see _monthly_weekend_open). A one-shot event with no end_date is open from its start onward;
 ## with no start_date it is always open.
 extends RefCounted
 
 const WEEK_SECONDS := 604800
 const DAY_SECONDS := 86400
 const MONTH_SECONDS := 2592000  # 30 days
+
+
+## THE CLOCK, and the one seam that makes a reward test deterministic.
+## Production reads the system clock. A test that asserts an exact reward
+## must pin it, because the shipped "Double XP Weekend" is RECURRING: its
+## authored span (Sat 00:00 -> Mon 23:59) repeats weekly, so the XP
+## multiplier is 2.0 every weekend. Two reward tests asserted the raw
+## authored number and went red every Saturday and Sunday while passing
+## all week -- a wall-clock dependency, not a reward defect.
+static var _clock_override: String = ""
+
+
+## Pin the clock for a test (an ISO-8601 UTC stamp, or "" to unpin).
+static func pin_clock(stamp: String) -> void:
+	_clock_override = stamp
 
 
 ## Product of xp_multiplier over every currently-open event.
@@ -93,6 +110,12 @@ static func _is_open(ev, when: int) -> bool:
 	if start.is_empty() and end.is_empty():
 		return true
 	if bool(ev.get("is_recurring")):
+		# A calendar-anchored monthly event (the middle-of-the-month weekend)
+		# cannot use a fixed period: 30 days drifts ~5 days a year, so the
+		# window would walk off the weekend it was authored for.
+		var anchor := int(ev.get("recurrence_day_of_month")) if "recurrence_day_of_month" in ev else 0
+		if anchor > 0 and str(ev.get("recurrence_pattern")).strip_edges().to_lower() == "monthly":
+			return _monthly_weekend_open(anchor, start, when)
 		return _recurring_open(ev, start, end, when)
 	var s := _unix(start)
 	var e := _unix(end)
@@ -122,6 +145,27 @@ static func _recurring_open(ev, start: String, end: String, when: int) -> bool:
 	return (when - s) % period <= duration
 
 
+## The weekend that contains `day` of the month `when` falls in: Saturday
+## 00:00 through Sunday 23:59:59 (UTC). Godot's weekday is 0=Sunday, so a
+## Sunday belongs to the week that began the day before -- hence -1 for it and
+## 6-wd otherwise. `day` is clamped to 1..28 so every month can hold it, and
+## the window is entirely inside one month (14..22), so the month of `when` is
+## the only one that needs checking.
+static func _monthly_weekend_open(day: int, not_before: String, when: int) -> bool:
+	if not not_before.is_empty() and when < _unix(not_before):
+		return false
+	var dt := Time.get_datetime_dict_from_unix_time(when)
+	var base := int(Time.get_unix_time_from_datetime_dict({
+		"year": int(dt.get("year", 1970)),
+		"month": int(dt.get("month", 1)),
+		"day": clampi(day, 1, 28),
+		"hour": 0, "minute": 0, "second": 0,
+	}))
+	var wd := int(Time.get_datetime_dict_from_unix_time(base).get("weekday", 0))
+	var sat := base + (-1 if wd == 0 else 6 - wd) * DAY_SECONDS
+	return when >= sat and when <= sat + 2 * DAY_SECONDS - 1
+
+
 static func _period_seconds(pattern: String) -> int:
 	match pattern.strip_edges().to_lower():
 		"daily":
@@ -137,6 +181,8 @@ static func _period_seconds(pattern: String) -> int:
 ## Injected stamp -> unix seconds; "" means the real clock.
 static func _unix(stamp: String) -> int:
 	if stamp.is_empty():
+		if not _clock_override.is_empty():
+			return int(Time.get_unix_time_from_datetime_string(_clock_override))
 		return int(Time.get_unix_time_from_system())
 	return int(Time.get_unix_time_from_datetime_string(stamp))
 

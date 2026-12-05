@@ -293,7 +293,9 @@ func _setup_ui() -> void:
 	vbox.offset_left = 4
 	vbox.offset_top = 4
 	vbox.offset_right = -4
-	vbox.offset_bottom = -4
+	# The body stops above the bar: the bar is a SIBLING of it now (see
+	# _build_dock_bar), so the bar keeps its own pixels while the body folds.
+	vbox.offset_bottom = -(DOCK_HEIGHT + 4)
 	add_child(vbox)
 	_panel_root = vbox
 
@@ -355,15 +357,18 @@ func _setup_ui() -> void:
 	# Set initial channel
 	_set_active_channel(ChatSvcScript.Channel.SAY)
 
-	# The collapsed bar is the last child, so it sits at the bottom edge of
-	# the dock in both states.
-	_build_dock_bar(vbox)
+	# The collapsed bar is the dock's OWN child, not the body's. It used to be
+	# the last child of the vbox, and the vbox IS _panel_root -- so folding the
+	# dock hid the bar along with the body and the collapsed dock drew NOTHING.
+	# The pixel probe caught it as a rect with no pixels: an 8x31 "sliver" that
+	# was the bar's own geometry, never its ink.
+	_build_dock_bar(self)
 	_apply_dock_state(false)
 
 ## The slim bar: one line, the latest message, and an unread count. Clicking
 ## it (or pressing Enter anywhere in the HUD) opens the panel; Escape or a
 ## sent message folds it back.
-func _build_dock_bar(parent: VBoxContainer) -> void:
+func _build_dock_bar(parent: Control) -> void:
 	_dock_bar = Button.new()
 	_dock_bar.name = "ChatDock"
 	_dock_bar.custom_minimum_size.y = DOCK_HEIGHT
@@ -376,6 +381,13 @@ func _build_dock_bar(parent: VBoxContainer) -> void:
 	_dock_bar.tooltip_text = "Chat (Enter to open)"
 	_dock_bar.pressed.connect(toggle_dock)
 	parent.add_child(_dock_bar)
+	# Pinned to the bottom edge of the dock control, which is the whole dock:
+	# collapsed it is the only thing drawn, expanded it sits under the body.
+	_dock_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_dock_bar.offset_left = 4
+	_dock_bar.offset_right = -4
+	_dock_bar.offset_top = -DOCK_HEIGHT - 4
+	_dock_bar.offset_bottom = -4
 
 ## Collapsed shows only the bar; expanded shows the body above it. The rect is
 ## sized from the state, so a hidden body can never leave a dead gap.
@@ -409,6 +421,12 @@ func expand_dock() -> void:
 	_unread = 0
 	_apply_dock_state(true)
 	_refresh_dock_bar()
+	# The bar is the DOOR, the input is the ROOM. Once the bar draws (it used to
+	# be hidden inside the body, so it could never take focus), Enter on it
+	# expanded the dock and left the caret on the door -- a keyboard player had
+	# to press Enter twice to type. Any expansion lands in the box.
+	if _chat_input != null:
+		_chat_input.grab_focus()
 
 func collapse_dock() -> void:
 	if _dock_state == Dock.COLLAPSED:

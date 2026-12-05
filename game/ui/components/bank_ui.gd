@@ -88,10 +88,9 @@ func _ready() -> void:
 	super._ready()
 	set_title("Bank")
 	set_panel_size(Vector2(480, 580))
-	_setup_ui()
 	_connect_signals()
 
-func _setup_ui() -> void:
+func _setup_content() -> void:
 	var panel := get_panel()
 	if not panel:
 		return

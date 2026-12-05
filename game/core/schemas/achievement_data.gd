@@ -18,6 +18,27 @@ enum Category {
 		ACHIEVEMENT,  # Meta-achievements (other achievements)
 }
 
+## What each category is CALLED on screen. The enum is the vocabulary; this is
+## its display half, so a filter bar or a badge never re-spells "Meta" by hand
+## (the achievement panel used to carry its own {id: 4, name: "Meta"} list).
+const CATEGORY_LABELS := {
+	Category.COMBAT: "Combat",
+	Category.SOCIAL: "Social",
+	Category.ECONOMY: "Economy",
+	Category.EXPLORATION: "Exploration",
+	Category.ACHIEVEMENT: "Meta",
+}
+
+## The category's display name, or "" for a value outside the enum.
+static func category_label(category: int) -> String:
+	return str(CATEGORY_LABELS.get(category, ""))
+
+
+## Every category VALUE, in declaration order (for a filter bar).
+static func categories() -> Array:
+	return Category.values()
+
+
 ## Difficulty/Rarity
 ## The one game-wide five-rung scale (GameTier).
 enum Rarity {

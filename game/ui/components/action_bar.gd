@@ -56,7 +56,6 @@ func _ready() -> void:
 	super._ready()
 	set_title("Action Bar")
 	set_panel_size(Vector2(720, 100))
-	_setup_ui()
 	_connect_signals()
 	_build_keybinds()
 	_setup_accessibility()
@@ -167,7 +166,7 @@ func _schema_to_dict(schema: SkillSchema, char_data: CharacterData) -> Dictionar
 	dict["upgrade_level"] = upgrade_level
 	return dict
 
-func _setup_ui() -> void:
+func _setup_content() -> void:
 	var panel := get_panel()
 	if not panel:
 		return

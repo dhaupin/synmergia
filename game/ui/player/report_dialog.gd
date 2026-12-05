@@ -26,20 +26,12 @@ func _securityservice() -> Node:
 # by name in this file's body; the string-path extends above already
 # loads it at parse time, so this const is redundant but harmless.
 const UIPanel = preload("res://ui/components/ui_panel.gd")
-enum ReportType {
-	PLAYER_ABUSE = 0,
-	BUG = 1,
-	FEEDBACK = 2,
-	SUGGESTION = 3,
-	EXPLOIT = 4,
-}
-
 const MAX_TARGET_LENGTH: int = 32
 const MAX_DESCRIPTION_LENGTH: int = 2000
 
 var _reporter_id: String = ""
 var _target_player: String = ""
-var _report_type: ReportType = ReportType.PLAYER_ABUSE
+var _report_type: int = ReportKind.ReportType.ABUSE
 var _submit_cooldown: float = 0.0
 var _cooldown_duration: float = 60.0
 var _max_reports_per_hour: int = 10
@@ -63,21 +55,20 @@ func _ready() -> void:
 	panel_closed.connect(func() -> void: closed.emit())
 
 func _setup_panel() -> void:
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(450, 400)
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background,
-		UIStyles.COLORS.error,
-		3,
-		"lg",
-		"lg"))
-	panel.name = "Panel"
-	add_child(panel)
+	set_title("Submit Report")
+	set_panel_size(Vector2(450, 400))
 
-	var main := VBoxContainer.new()
-	main.name = "Main"
+## A red-bordered sheet marks a report; re-style the base box rather than
+## building a second one.
+func _setup_base_panel() -> PanelContainer:
+	var panel := super()
+	panel.add_theme_stylebox_override("panel",
+		UIStyles.create_panel_style(UIStyles.COLORS.background, UIStyles.COLORS.error, 3))
+	return panel
+
+func _setup_content() -> void:
+	var main := add_content_to_panel(get_panel())
 	main.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel.add_child(main)
 
 	var type_label := Label.new()
 	type_label.text = "Report Type:"
@@ -85,11 +76,10 @@ func _setup_panel() -> void:
 	main.add_child(type_label)
 
 	_type_options = OptionButton.new()
-	_type_options.add_item("Player Abuse / Harassment", ReportType.PLAYER_ABUSE)
-	_type_options.add_item("Game Bug / Glitch", ReportType.BUG)
-	_type_options.add_item("Feedback", ReportType.FEEDBACK)
-	_type_options.add_item("Feature Suggestion", ReportType.SUGGESTION)
-	_type_options.add_item("Suspected Exploit / Hack", ReportType.EXPLOIT)
+	# The picker IS the taxonomy: labels and ids come from the reporter's
+	# records, so a seventh type ships as one table entry and appears here.
+	for report_type in ReportKind.types():
+		_type_options.add_item(ReportKind.label(report_type), report_type)
 	_type_options.item_selected.connect(_on_type_changed)
 	main.add_child(_type_options)
 
@@ -121,6 +111,10 @@ func _setup_panel() -> void:
 	_help_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	main.add_child(_help_label)
 
+	# The picker, the target field and the help line all describe ONE type; the
+	# record paints them together so the initial state cannot disagree.
+	_apply_type_record()
+
 	var btn_container := HBoxContainer.new()
 	btn_container.alignment = BoxContainer.ALIGNMENT_END
 	main.add_child(btn_container)
@@ -146,55 +140,48 @@ func _setup_panel() -> void:
 	_cooldown_label.name = "CooldownLabel"
 	main.add_child(_cooldown_label)
 
-func _setup_header() -> void:
-	# The title IS a panel heading and changes with the report type, so it lives
-	# in the one header row and _on_type_changed rewrites it.
-	var panel := get_panel()
-	if not panel:
-		return
-	var main := panel.get_node_or_null("Main") as VBoxContainer
-	if not main:
-		return
 
-	var header := create_header_row("Submit Report")
-	main.add_child(header)
-	main.move_child(header, 0)
-	_title_label = header.get_node("Title") as Label
+## The title IS a panel heading and changes with the report type, so this keeps
+## a handle on the row the base built and _on_type_changed rewrites it.
+func _setup_standard_header() -> void:
+	super._setup_standard_header()
+	_title_label = get_panel().get_node_or_null("Main/Header/Title") as Label
 
 func _on_type_changed(index: int) -> void:
-	_report_type = index as ReportType
+	_report_type = _type_options.get_item_id(index)
+	_apply_type_record()
 
-	match _report_type:
-		ReportType.PLAYER_ABUSE:
-			_title_label.text = "Report Player"
-			_target_field.show()
-			_target_label.show()
-			_description_field.placeholder_text = "Describe the abuse, include chat logs or evidence if possible..."
-			if _help_label: _help_label.hide()
-		ReportType.BUG:
-			_title_label.text = "Report Bug"
-			_target_field.hide()
-			_target_label.hide()
-			_description_field.placeholder_text = "Describe what happened, what you expected, and steps to reproduce..."
-			if _help_label: _help_label.show()
-		ReportType.FEEDBACK:
-			_title_label.text = "Send Feedback"
-			_target_field.hide()
-			_target_label.hide()
-			_description_field.placeholder_text = "Share your thoughts, ideas, or suggestions..."
-			if _help_label: _help_label.hide()
-		ReportType.SUGGESTION:
-			_title_label.text = "Make Suggestion"
-			_target_field.hide()
-			_target_label.hide()
-			_description_field.placeholder_text = "Describe your feature idea..."
-			if _help_label: _help_label.hide()
-		ReportType.EXPLOIT:
-			_title_label.text = "Report Exploit"
-			_target_field.show()
-			_target_label.show()
-			_description_field.placeholder_text = "Describe the exploit in detail. Include any player names involved..."
-			if _help_label: _help_label.show()
+
+## The one place a type's record reaches the widgets. The dialog used to carry
+## a six-branch match doing exactly this, and a type outside the match (OTHER)
+## left the previous type's title and target field in place.
+func _apply_type_record() -> void:
+	var rec := ReportKind.record(_report_type)
+	var title := str(rec.get("title", "Submit Report"))
+	var needs_target := bool(rec.get("needs_target", false))
+	var help := str(rec.get("help", ""))
+	if _title_label:
+		_title_label.text = title
+	if _target_field:
+		_target_field.visible = needs_target
+	if _target_label:
+		_target_label.visible = needs_target
+	if _description_field:
+		_description_field.placeholder_text = str(rec.get("placeholder", "Describe the issue in detail..."))
+	if _help_label:
+		_help_label.text = help
+		_help_label.visible = help != ""
+
+
+## The picker row for a type, or -1 when the taxonomy has no such item.
+func _index_of_type(type: int) -> int:
+	if _type_options == null:
+		return -1
+	for i in range(_type_options.item_count):
+		if _type_options.get_item_id(i) == type:
+			return i
+	return -1
+
 
 func _on_submit() -> void:
 	if not _check_rate_limit():
@@ -224,7 +211,7 @@ func _on_submit() -> void:
 
 	var target: String = _target_field.text.strip_edges()
 
-	if _report_type == ReportType.PLAYER_ABUSE or _report_type == ReportType.EXPLOIT:
+	if _report_type == ReportKind.ReportType.ABUSE or _report_type == ReportKind.ReportType.EXPLOIT:
 		if target == "":
 			_show_error("Please enter a player name")
 			return
@@ -247,16 +234,10 @@ func _on_submit() -> void:
 	}
 
 	if _reporter():
-		var report_type: int
-		match _report_type:
-			ReportType.PLAYER_ABUSE: report_type = ReportKind.ReportType.ABUSE
-			ReportType.BUG: report_type = ReportKind.ReportType.BUG
-			ReportType.FEEDBACK: report_type = ReportKind.ReportType.FEEDBACK
-			ReportType.SUGGESTION: report_type = ReportKind.ReportType.SUGGESTION
-			ReportType.EXPLOIT: report_type = ReportKind.ReportType.EXPLOIT
-			_: report_type = ReportKind.ReportType.OTHER
-
-		var result: Dictionary = _reporter().submit_report(_reporter_id, report_type, data)
+		# _report_type IS the service's enum value: the dialog used to keep a
+		# private copy and translate it through a match here, which is how the
+		# two spellings (PLAYER_ABUSE vs ABUSE) could drift apart.
+		var result: Dictionary = _reporter().submit_report(_reporter_id, _report_type, data)
 
 		if result.get("success", false):
 			_start_cooldown()
@@ -307,7 +288,7 @@ func _show_success(message: String) -> void:
 ## Open the dialog for a specific reporter. UIPanel.open only takes a
 ## player_id, so we capture the full state here and forward the reporter
 ## id as the panel's player_id.
-func open(reporter_id: String, default_type: ReportType = ReportType.PLAYER_ABUSE,
+func open(reporter_id: String, default_type: int = ReportKind.ReportType.ABUSE,
 		target_player: String = "") -> void:
 	_reporter_id = reporter_id
 	_target_player = target_player
@@ -318,21 +299,22 @@ func open(reporter_id: String, default_type: ReportType = ReportType.PLAYER_ABUS
 	if _target_field:
 		_target_field.text = target_player
 
-	if _type_options:
-		_type_options.selected = default_type
-	_on_type_changed(default_type)
+	var index := _index_of_type(default_type)
+	if _type_options and index >= 0:
+		_type_options.selected = index
+	_apply_type_record()
 
 	super(reporter_id)
 
 func open_player_report(reporter_id: String, target_player: String) -> void:
-	open(reporter_id, ReportType.PLAYER_ABUSE, target_player)
+	open(reporter_id, ReportKind.ReportType.ABUSE, target_player)
 
 func open_bug_report(reporter_id: String) -> void:
-	open(reporter_id, ReportType.BUG, "")
+	open(reporter_id, ReportKind.ReportType.BUG, "")
 
 func open_feedback(reporter_id: String) -> void:
-	open(reporter_id, ReportType.FEEDBACK, "")
+	open(reporter_id, ReportKind.ReportType.FEEDBACK, "")
 
 
 func open_suggestion(reporter_id: String) -> void:
-	open(reporter_id, ReportType.SUGGESTION, "")
+	open(reporter_id, ReportKind.ReportType.SUGGESTION, "")

@@ -126,6 +126,29 @@ func deep_beds() -> Array:
 	return []
 
 
+## May the scatter layer place a `<family>` prop at `dir`? "" = yes; otherwise a
+## NAMED reason ("road", "spawn", ...). This is the AUTHORED-GROUND read: a world
+## answers for the surfaces it builds rather than grows (the cartway's plank deck
+## is drawn ground, not soil), so the scatter layer never has to know which
+## world's road exists. Default = "" (no refusals): a world with no authored
+## ground (the moon) inherits none.
+##
+## `family` is the layer's own roster name ("tree", "rock", "boulder", "stone",
+## "detail", "grass"), because a surface can refuse a BLOCKER while keeping its
+## cover: the boot plaza refuses a tree through the village hall and stones on
+## the paving, but it is painted grass and keeps its carpet.
+func scatter_refusal(_dir: Vector3, _family: String) -> String:
+	return ""
+
+
+## The snow cover at a direction (0..1): how much of the ground the paint buries.
+## The scatter layer refuses ground cover past the provider's own threshold, so
+## a grass carpet cannot grow through a snowfield. Default = 0 (a world with no
+## snowline never refuses a blade).
+func snow_cover(_dir: Vector3) -> float:
+	return 0.0
+
+
 ## The zone id a prop site's direction belongs to (the harvest registration's
 ## zone law). Default = "" so a world that does not resolve zones registers no
 ## land harvestables (its flora is paint only).

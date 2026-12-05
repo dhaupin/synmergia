@@ -242,3 +242,35 @@ func deep_beds() -> Array:
 		var d: Vector3 = chart.dir_from_chart(float(bed[0]), float(bed[1]))
 		out.append({"dir": d, "kind": int(bed[2]), "bed": i})
 	return out
+
+
+## The authored ground the scatter layer must keep off. The cartway's deck is a
+## drawn plank surface: nothing stands on it (a tree through the deck was the
+## visible half of "layers colliding"). The law lives in TerrainGen, which owns
+## the road; this is only the provider door onto it.
+##
+## The boot plaza is the other authored surface, but it refuses only what would
+## OBSTRUCT the settlement: a tree through the village hall, a boulder in the
+## plaza, stones and flowers on the paving. Its ground is painted grass, so the
+## carpet and the blade field stay -- a bare 320 m disc would be a bald patch.
+const SETTLEMENT_BLOCKERS: Array = ["tree", "rock", "boulder", "stone", "detail"]
+## Families the snow buries. A pine on a white slope is right (a snowy forest is
+## still a forest); a green blade or a fern through the snow is the two layers
+## disagreeing about the same ground.
+const SNOW_BURIED: Array = ["grass", "detail"]
+
+
+func scatter_refusal(dir: Vector3, family: String) -> String:
+	if TerrainGen.on_road_ribbon(dir, _seed):
+		return "road"
+	if SETTLEMENT_BLOCKERS.has(family) and TerrainGen.in_settlement(dir):
+		return "spawn"
+	if SNOW_BURIED.has(family) and snow_cover(dir) >= TerrainGen.SNOW_COVER_MAX:
+		return "snow"
+	return ""
+
+
+## The painted snow cover (the ground's own law, so a blade and the paint under
+## it cannot disagree).
+func snow_cover(dir: Vector3) -> float:
+	return TerrainGen.snow_cover_at(dir, _seed)

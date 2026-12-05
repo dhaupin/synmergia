@@ -14,6 +14,40 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### Added
 
+- **The page's agent `wait_for` polls a change mark, not the whole snapshot
+  (gamestruct SPEC v1.10, N40).** A browser has no thread to park, so the
+  in-page `wait_for` polled `observe()` every 25 ms -- and in the page that
+  crosses the wasm boundary, walks the whole surface and JSON-encodes it, 40
+  times a second for as long as the wait lasts (a 300-row surface is a 75 KB
+  snapshot). `AgentDriver.revision()` now answers the ring's frame as one
+  integer; `web_input_bridge.gd` installs `__synAgentRevision` and the
+  `SynmergiaAgent.revision()` facade method on the same side channel as the
+  other four verbs; `agent-client.js` hands it to the embedded facade, which
+  re-observes only when the mark moves and on a 250 ms heartbeat (a value can
+  drift without emitting an event, and that change must still land). The
+  callback is bound only when the host carries the hook, so a page on an older
+  bundle keeps the whole-surface poll it had.
+
+- **The vault's last two literals are data, and a withdrawal can now say no.**
+  `PERSONAL_GOLD_LIMIT`/`GUILD_GOLD_LIMIT` moved out of
+  `vault_service.gd` into `VaultBalanceData` (`personal_gold_limit`,
+  `guild_gold_limit`, authored in `data/balance/vault_balance.tres` at today's
+  numbers, so nothing changed behaviour) behind a `gold_limit(vault_type)`
+  reader; a missing record falls back to the historic ceiling rather than
+  granting an unbounded vault. `withdraw_gold` grew the same named-refusal
+  vocabulary the deposit path has: `nothing_to_withdraw`, `withdraw_locked`,
+  `no_vault`, `not_enough_in_vault`, `no_purse` -- cleared on success, and an
+  over-large ask moves nothing instead of moving part of it and reporting
+  success.
+
+- **A toggle that reads as a switch.** `UITheme` now installs `CheckButton`
+  troughs (`normal`/`hover`/`pressed`/`disabled`/`focus`) and six icons built
+  in code from the palette via the new `UIStyles.make_toggle_icon`: OFF is a
+  `border` track with the knob parked left, ON is the brand green with the knob
+  parked right. No PNGs, no new tokens -- geometry is the existing spacing
+  rungs, and a new leg asserts the track clears 3:1 contrast (the first attempt
+  at `border.darkened(0.35)` was drawn and still read as a bare dot).
+
 - **The six-service face of a mega round: a frame cycle, a clamped deposit, a
   swallowed skill.** `ScopeHierarchy._validate()` could never see a cycle that
   sat beside a valid root (a cyclic node has a parent, so no root walk reaches
@@ -100,6 +134,34 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### Changed
 
+- **The pixel probe was photographing a theme the game does not use.**
+  `probe_hud_pixels.gd` parented the Settings panel to the bare Window without
+  `UITheme.apply_root`, so all three `04_settings_*` frames rendered in Godot's
+  STOCK theme. That is the whole of last round's "OFF CheckButton draws a bare
+  dot" finding. The probe now applies the real theme first, waits for the
+  minimap's async terrain bake before capturing (its "white disc with a black
+  lower half" was a half-painted radar), and asserts INK inside the chat dock's
+  rect instead of trusting the rect -- a collapsed dock had a rect and drew
+  nothing. 17 checks became 21.
+- **`A11yService.surface_rows()` no longer walks the world it cannot read.**
+  `AgentDriver.observe()` builds rows on every call, and an in-page `wait_for`
+  polls `observe()` every 25 ms, so the walk ran ~40 times a second while an
+  agent waited. It descended into the globe's geometry -- 4,400 of the 7,740
+  nodes in a live world, not one of them a `Control` -- and into hidden menus
+  (1,860 controls behind a single hidden layer). That is 6.6 ms per call --
+  288 ms of every second -- spent to produce the rows a UI-only walk already
+  produces.
+  Two prunes, both exact rather than heuristic: a subtree with no `Control` or
+  `CanvasLayer` in it is never descended into (marked as UI enters the tree,
+  so the test is one dictionary lookup per node), and a hidden `Control` or
+  `CanvasLayer` is not walked either -- `is_visible_in_tree()` is already false
+  for every descendant, so nothing under it could have become a row. A live
+  globe's call drops to 54 us (122x). The marks follow UI in: a control added
+  under a bare `Node3D` after boot, a `PopupMenu` (a `Window`, not a `Control`,
+  whose items are rows of their own), and a control reparented into a new host
+  are all still read -- `test_a11y_surface_rows` pins each, and the reparent
+  leg fails against the cheaper "stop at the first marked ancestor" variant.
+
 - **Channel filters are one authored dictionary, not seven flat keys.** The
   panel wrote `chat_channel_global` etc. while `AccountSettingsData` already
   declared a validated `channel_toggles` record; the rows now read and write
@@ -128,6 +190,26 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
   record decides", and a positive value is a deliberate per-instance override.
 
 ### Fixed
+
+- **The chat dock was invisible, and the test could not tell.** `ChatDock` was
+  the last child of `ChatBody`, which IS `_panel_root`, so folding the dock set
+  `_panel_root.visible = false` and hid the bar together with the body: the
+  collapsed dock drew NOTHING, and the only way into chat was a key nobody was
+  told about. The bar is now a sibling of the body; measured rect went from
+  `(12,688) 8x31` to `(12,680) 392x31` with real ink. Found while proving it:
+  once the bar could take focus, Enter expanded the dock and left the caret on
+  the door, so `expand_dock()` now always lands in `_chat_input`. `test_chat_dock`
+  asserts `is_visible_in_tree()`, the flag that would have caught the original.
+
+- **A dead read in the forge.** `blacksmith_service._consume_id` read
+  `inventory.get_all_items()[0]` into a variable it never used (and which would
+  have burned the wrong item had it been used -- that is the mistake
+  `_consume_instance` documents). Removed.
+
+- **Two of last round's four visual defects did not exist**, and one was
+  misattributed: the toasts overlap the buff-bar column and the minimap panel,
+  not the action bar's slots, and in a correctly themed tree they clear both
+  (the probe now asserts it). Only the chat dock was a real defect.
 
 - **A cycle beside a valid root was accepted** by the scope hierarchy
   (`core/frame/srv/scope_hierarchy.gd`): the old walk started at roots only, so
@@ -203,6 +285,26 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
   `0`, so every record-backed bag looked one slot deep (`ca7a3321`).
 
 ### Tests
+
+- **`test_economy_vault_refusal` grew 13 -> 28 legs**: the ceiling the service
+  enforces is the one the record authors, a retuned record reaches the service
+  (lower to 50, ask, restore), a deposit exactly at the ceiling lands and one
+  over refuses, and withdraw's five reasons are each reachable with an
+  over-large ask leaving the vault untouched.
+
+- **`test_ui_theme` grew 12 legs** for the toggle: six icon names resolve, the
+  icon size is the rung math, ON and OFF differ, OFF coverage is >= 55%, the
+  knob centroid is left on OFF and right on ON, ON is the brand green, disabled
+  is dimmer, a bare `Theme.new()` has no CheckButton icon (negative control),
+  and the track clears 3:1.
+
+- **The docs site was rendered for the first time.** Ruby 3.2.3 installed
+  without root (`apt-get download` + `dpkg -x` into a prefix, gems into
+  `GEM_HOME`), `bundle install` against the repo's own `Gemfile.lock`, then
+  `bundle exec jekyll build`: clean, 0.34 s, no warnings.
+  `access/controls/index.html` has 3 tables / 46 rows, the nav entry resolves to
+  `/synmergia/access/controls/`, and the whole site is 19 pages with no Liquid
+  leftovers.
 
 - **`test_action_slots` (20 legs)** pins the schema to the bar
   (`SLOTS_PER_BAR x BAR_COUNT == ACTION_SLOT_COUNT`), round-trips bars 2/3 and

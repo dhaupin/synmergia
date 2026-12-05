@@ -289,6 +289,12 @@ func _leg_see() -> void:
 		print("    [see] structure report: %d world / %d ui" % [int(r.get("world_total", 0)), int(r.get("ui_total", 0))])
 		return
 	_assert(true, "see() captures a frame")
+	# One descriptor, whichever lane took the frame: `mode` is the discriminator
+	# a client branches on (N39) and `provider` names the lane. The Node twin is
+	# scripts/test_see_parity.mjs - it asserts the adapter half, so a rig frame
+	# and a door frame cannot drift into two shapes.
+	_assert(String(r.get("mode", "")) == "image", "the capture says it is an image (N39)")
+	_assert(String(r.get("provider", "")) == "engine", "the capture names the lane that took it")
 	var path: String = String(r.get("path", ""))
 	_assert(path != "" and FileAccess.file_exists(path), "the capture file exists on disk")
 	_assert(int(r.get("bytes", 0)) >= 1024, "the capture is a real image (not skeletal)")

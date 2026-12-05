@@ -63,6 +63,11 @@ const PANELS := [
 	"res://ui/components/channel_settings_ui.gd",
 	"res://ui/components/ignore_book_ui.gd",
 	"res://ui/components/follow_manager.gd",
+	"res://ui/components/action_bar.gd",
+	"res://ui/components/action_menu.gd",
+	"res://ui/components/loading_ui.gd",
+	"res://ui/components/quick_access_bar.gd",
+	"res://ui/components/settings_panel.gd",
 ]
 
 ## The wider UI: the social, menu, respawn, community, admin and targeting
@@ -134,6 +139,9 @@ func _check(cond: bool, what: String, detail: String = "") -> void:
 
 func _run() -> void:
 	# The matcher must reject each silent shape before its verdict is trusted.
+	_test_coverage()
+	await _test_hud_surfaces()
+	await _test_hud_live_names()
 	_check(_bad_label("X", "CloseButton"), "a single glyph is not a name")
 	_check(_bad_label("ColorPicker", "ColorPicker"), "the node name is not a name")
 	_check(_bad_label("", "Minus"), "an empty label is not a name")
@@ -234,6 +242,8 @@ func _run() -> void:
 	_check(palette_offenders.is_empty(), "every UIStyles.COLORS reference resolves",
 			", ".join(palette_offenders.slice(0, 8)))
 
+	await _test_achievement_filter()
+
 	# The hook itself. A `_setup_accessibility()` whose body is only `pass` is a
 	# claim the surface has been handled -- the achievement panel's bug was a
 	# pass body that also ran before its controls existed, and seven more panels
@@ -282,6 +292,138 @@ func _palette_check(text: String, keys: Dictionary) -> Array[String]:
 			continue
 		out.append(key)
 	return out
+
+
+## COVERAGE -- every UIPanel subclass under res://ui is surveyed here, or its
+## scene sibling is. Five surfaces (settings_panel, action_menu, action_bar,
+## loading_ui, quick_access_bar) sat outside the gate and the survey said
+## nothing about them; adding them found the settings panel announcing
+## "@CheckButton@800" on every toggle and the action menu announcing its node
+## name. A list is only a gate if something fails when a panel is missing.
+func _test_coverage() -> void:
+	var listed: Dictionary = {}
+	for path in PANELS + SURFACES:
+		listed[path] = true
+	var missing: Array[String] = []
+	for path in _gd_files("res://ui"):
+		if not _is_panel_script(path):
+			continue
+		if listed.has(path) or listed.has(path.replace(".gd", ".tscn")):
+			continue
+		missing.append(path)
+	missing.sort()
+	_check(missing.is_empty(), "every UIPanel subclass is surveyed by this gate",
+		", ".join(missing) if not missing.is_empty() else "%d scripts" % (PANELS.size() + SURFACES.size()))
+
+
+## The HUD widgets are not UIPanel subclasses, so the survey above never saw
+## them: six of them set `focus_mode = Control.FOCUS_ALL` and NOTHING else, so a
+## keyboard user could tab onto the minimap, the party stack or the boss bar and
+## be told nothing -- the surface was reachable and silent. A focusable surface
+## must speak, and a display that MOVES must say where it moved to.
+## A container that turns focus ON for widgets it does not own: each of those
+## widgets names itself (buff_bar, action_bar, quick_access_bar), so the manager
+## is not the surface and carries no name of its own.
+const FOCUS_DELEGATES := ["menu_manager.gd"]
+
+const HUD_SURFACES := [
+	"res://ui/components/boss_health_bar.gd",
+	"res://ui/components/buff_bar.gd",
+	"res://ui/components/main_menu_bar.gd",
+	"res://ui/components/minimap.gd",
+	"res://ui/components/party_frames.gd",
+	"res://ui/components/target_frame.gd",
+]
+
+
+func _test_hud_surfaces() -> void:
+	# Static: every focusable script under ui/ names itself.
+	var silent: Array[String] = []
+	for path in _gd_files("res://ui"):
+		var text := FileAccess.get_file_as_string(path)
+		if not text.contains("focus_mode = Control.FOCUS_ALL"):
+			continue
+		if text.contains("apply_accessibility(") or text.contains("accessibility_name"):
+			continue
+		# A UIPanel subclass is named by the base (_apply_accessibility reads
+		# get_accessibility_info()), so the name lives in another file.
+		if _is_panel_script(path):
+			continue
+		if FOCUS_DELEGATES.has(path.get_file()):
+			continue
+		silent.append(path)
+	_check(silent.is_empty(), "every focusable ui script names itself",
+		", ".join(silent) if not silent.is_empty() else "%d hud surfaces" % HUD_SURFACES.size())
+	# Runtime: the built widget carries a real name, not its node name.
+	var nameless: Array[String] = []
+	for path in HUD_SURFACES:
+		var node := _instantiate(path)
+		if node == null:
+			nameless.append("%s (did not instantiate)" % path.get_file())
+			continue
+		root.add_child(node)
+		await process_frame
+		await process_frame
+		var spoken := str(node.get("accessibility_name")) if "accessibility_name" in node else ""
+		if spoken == "" or spoken == String(node.name) or _bad_label(spoken, String(node.name)):
+			nameless.append("%s (says '%s')" % [path.get_file(), spoken])
+		node.queue_free()
+		await process_frame
+	_check(nameless.is_empty(), "every hud surface speaks a name of its own",
+		", ".join(nameless))
+
+
+## A name set once at _ready is a name that goes STALE: the boss bar would keep
+## announcing 100 percent after the fight started. These legs drive the value and
+## read the spoken name back, so a missing _speak_state() call is caught where it
+## matters (the update path), not at build time.
+func _test_hud_live_names() -> void:
+	var boss := _instantiate("res://ui/components/boss_health_bar.gd")
+	if boss != null:
+		root.add_child(boss)
+		await process_frame
+		boss.call("set_boss", "boss_test", "Void Lord", 200)
+		boss.call("update_health", 100, 200)
+		await process_frame
+		var boss_name := str(boss.get("accessibility_name"))
+		_check(boss_name.contains("Void Lord") and boss_name.contains("50"),
+			"the boss bar speaks the boss and the number", boss_name)
+		boss.queue_free()
+		await process_frame
+	var buffs := _instantiate("res://ui/components/buff_bar.gd")
+	if buffs != null:
+		root.add_child(buffs)
+		await process_frame
+		buffs.call("add_buff", "buff_test", null, 10.0)
+		await process_frame
+		var one_buff := str(buffs.get("accessibility_name"))
+		buffs.call("add_buff", "debuff_test", null, 5.0, 1, true)
+		await process_frame
+		var both := str(buffs.get("accessibility_name"))
+		_check(one_buff.contains("1 buff") and both.contains("1 debuff"),
+			"the effects bar counts what it shows", "%s -> %s" % [one_buff, both])
+		buffs.queue_free()
+		await process_frame
+	var target := _instantiate("res://ui/components/target_frame.gd")
+	if target != null:
+		root.add_child(target)
+		await process_frame
+		target.call("set_target", {"id": "wolf_test", "name": "Wolf", "level": 10, "health": 50, "max_health": 100})
+		await process_frame
+		var spoken := str(target.get("accessibility_name"))
+		target.call("clear_target")
+		await process_frame
+		var cleared := str(target.get("accessibility_name"))
+		_check(spoken.contains("Wolf") and spoken.contains("50"),
+			"the target frame speaks who and how hurt", spoken)
+		_check(cleared == "No target", "an emptied target frame says so", cleared)
+		target.queue_free()
+		await process_frame
+
+
+func _is_panel_script(path: String) -> bool:
+	var text := FileAccess.get_file_as_string(path)
+	return text.contains('extends "res://ui/components/ui_panel.gd"') or text.contains("extends UIPanel")
 
 
 func _gd_files(dir_path: String) -> Array[String]:
@@ -357,3 +499,62 @@ func _collect(node: Node, acc: Dictionary) -> void:
 				var bad: Array = acc["bad"]
 				bad.append("%s=%s" % [child.name, label.strip_edges()])
 		_collect(child, acc)
+
+
+## The achievement panel's filter bar and its score line.
+##
+## The bar carried its own {id, name} list -- a second spelling of
+## AchievementData.Category, with "Meta" for a value the enum calls ACHIEVEMENT.
+## The list now comes from the schema, so a category added to the enum appears
+## without touching the panel. And the score line used to count only the rows it
+## had just drawn: filtering to Combat turned "Unlocked: 3 / 40" into "3 / 21",
+## which is not the player's standing.
+func _test_achievement_filter() -> void:
+	var AchievementData = load("res://core/schemas/achievement_data.gd")
+	var labels: Array = []
+	for category in AchievementData.categories():
+		labels.append(AchievementData.category_label(category))
+	_check(not labels.has(""), "every Category has a display name", str(labels))
+	_check(labels.size() == AchievementData.Category.size(),
+		"the display table covers the enum", "%d vs %d" % [labels.size(), AchievementData.Category.size()])
+
+	var panel = load("res://ui/social/achievement_ui.gd").new()
+	root.add_child(panel)
+	await process_frame
+	panel.open("probe_a11y_player")
+	await process_frame
+
+	var bar: Node = panel.get_node_or_null("Panel/Main/FilterBar/TabBar")
+	_check(bar != null, "the achievement panel has a filter bar")
+	if bar == null:
+		panel.queue_free()
+		return
+	var tabs: Array = []
+	for child in bar.get_children():
+		tabs.append(str(child.text))
+	var expected: Array = ["All"]
+	expected.append_array(labels)
+	_check(tabs == expected, "the filter bar is All + one tab per Category, in enum order", str(tabs))
+
+	var stats := panel.get_node_or_null("Panel/Main/Stats") as Label
+	var list: Node = panel.get_node_or_null("Panel/Main/AchievementScroll/AchievementList")
+	_check(stats != null and list != null, "the stats line and the list exist")
+	if stats != null and list != null:
+		var all_text := stats.text
+		var all_rows: int = list.get_child_count()
+		panel._on_category_selected(int(AchievementData.Category.COMBAT))
+		await process_frame
+		var combat_rows: int = list.get_child_count()
+		_check(combat_rows > 0 and combat_rows < all_rows,
+			"the Combat tab narrows the list", "%d of %d" % [combat_rows, all_rows])
+		_check(stats.text.begins_with(all_text),
+			"the score line keeps the player's standing when filtered",
+			"%s -> %s" % [all_text, stats.text])
+		_check(stats.text.contains("showing %d" % combat_rows),
+			"the score line says how many rows the filter is showing", stats.text)
+		panel._on_category_selected(-1)
+		await process_frame
+		_check(list.get_child_count() == all_rows, "the All tab restores the full list")
+		_check(stats.text == all_text, "and the score line drops the (showing N) note")
+	panel.queue_free()
+	await process_frame

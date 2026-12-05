@@ -215,6 +215,16 @@ func events(since_frame: int = -1) -> Array:
 func events_reply(since_frame: int = -1) -> Dictionary:
 	return {"ok": true, "frame": _ring_frame, "events": events(since_frame)}
 
+
+## The CHEAP change mark a boundary wait polls instead of the whole snapshot
+## (SPEC N40). It moves on every event and costs one integer read, where
+## observe() rebuilds rows, actions and the world. A page's wait_for reads this
+## at its step and re-observes only when it moves -- or on its heartbeat, which
+## is what keeps a silent mutation (a value drifting, a timer rewriting a
+## label) from hanging a wait.
+func revision() -> int:
+	return _ring_frame
+
 # -- observe() -------------------------------------------------------------
 
 ## The structured snapshot: who/where I am, what I can do, what just happened.
@@ -849,6 +859,11 @@ func _verb_see(args: Dictionary) -> Dictionary:
 	var view: Dictionary = {
 		"ok": true,
 		"mode": "image",
+		# N39's discriminator says WHAT this is; `provider` says WHO took
+		# it. A rig's frame and the door's frame are one artifact shape,
+		# and a client can tell them apart without guessing from the path
+		# (the adapter answers `eyestruct` / `session`).
+		"provider": "engine",
 		"path": abs_path,
 		"url": "file://" + abs_path,
 		"bytes": size,
@@ -878,6 +893,7 @@ func _see_inline(img: Image) -> Dictionary:
 	var view: Dictionary = {
 		"ok": true,
 		"mode": "image",
+		"provider": "engine",
 		"inline": true,
 		"bytes": buf.size(),
 		"width": small.get_width(),

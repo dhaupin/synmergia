@@ -97,7 +97,7 @@ classify() {
 	# --- areas
 	game/core/frame/*|game/adapters/*) echo "frame net"; return ;;
 	game/ui/*) echo "ui"; return ;;
-	game/scenes/worlds/*|game/data/biomes/*|game/data/props/*|game/data/flora/*|\
+	game/scenes/worlds/*|game/core/world/*|game/data/biomes/*|game/data/props/*|game/data/flora/*|\
 	game/data/models/*|game/data/clipmaps/*|game/data/worlds/*|game/shaders/*|\
 	game/core/terrain/*|game/entities/terrain*)
 		echo "world"; return ;;

@@ -152,6 +152,69 @@ static func create_overlay_button_style(accent: Color = COLORS.accent_gold,
 
 ## Install the four states of an overlay chip in one call. `pressed_fill` is
 ## the accent itself, so a toggle reads as ON without a second stylebox.
+## A switch, drawn from the palette and the SPACING RUNGS.
+##
+## Godot draws a CheckButton's state from theme ICONS, not from a stylebox: the
+## `checked` / `unchecked` textures ARE the track and the knob. With no icon the
+## control falls back to the engine's stock art, which at a settings row reads as
+## a bare grey dot -- an accessibility switch that looks broken in its default
+## (OFF) state, which is the state most of them ship in. One factory, one shape,
+## four states, and no PNGs to keep in sync with the palette.
+##
+## The geometry is authored in RUNGS, never pixels: the track is `xl + sm` wide
+## and `lg` tall, the knob is `md` across, so retuning the spacing record moves
+## the switch with the type scale. Colours come from the palette (`accent_green`
+## on, `border` off, `text_primary` / `text_secondary` for the knob).
+static func make_toggle_icon(on: bool, enabled: bool = true, high_contrast: bool = false) -> ImageTexture:
+	var data := _tokens()
+	return _toggle_texture(data.space("xl") + data.space("sm"), data.space("lg"),
+		data.space("md"), on, enabled, high_contrast)
+
+## One texture per (size, state) shape; a theme build asks for six and a panel
+## that recolours asks for the same six again, so they are built once.
+static var _toggle_cache: Dictionary = {}
+
+static func _toggle_texture(w: int, h: int, knob: int, on: bool, enabled: bool,
+		high_contrast: bool) -> ImageTexture:
+	var key := "%d/%d/%d/%s/%s/%s" % [w, h, knob, on, enabled, high_contrast]
+	if _toggle_cache.has(key):
+		return _toggle_cache[key]
+	var cols := get_effective_colors(high_contrast)
+	# OFF is the `border` grey, NOT a darkened one: the first attempt darkened it
+	# 35% to look "quiet" and the track landed at ~1.9:1 on the panel, so the
+	# rendered switch still read as a bare dot -- the exact defect being fixed.
+	# `border` is the authored 3.33:1 component boundary. The knob inside it is
+	# text_primary (white on grey, ~5:1); ON is the brand green with the dark
+	# surface as its knob, so each knob clears 3:1 against its own track.
+	var track: Color = cols["accent_green"] if on else cols["border"]
+	var knob_col: Color = cols["background_dark"] if on else cols["text_primary"]
+	if not enabled:
+		track = track.darkened(0.45)
+		knob_col = cols["text_disabled"]
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var radius := float(h) * 0.5
+	var cx := float(h) * 0.5 if not on else float(w) - float(h) * 0.5
+	var cy := float(h) * 0.5
+	var kr := float(knob) * 0.5
+	for y in h:
+		for x in w:
+			var px := float(x) + 0.5
+			var py := float(y) + 0.5
+			if _in_round_rect(px, py, 0.0, 0.0, float(w), float(h), radius):
+				img.set_pixel(x, y, track)
+			if Vector2(px - cx, py - cy).length() <= kr:
+				img.set_pixel(x, y, knob_col)
+	var tex := ImageTexture.create_from_image(img)
+	_toggle_cache[key] = tex
+	return tex
+
+static func _in_round_rect(px: float, py: float, x0: float, y0: float, x1: float, y1: float,
+		r: float) -> bool:
+	var nx := clampf(px, x0 + r, x1 - r)
+	var ny := clampf(py, y0 + r, y1 - r)
+	return Vector2(px - nx, py - ny).length() <= r
+
 static func apply_overlay_button(btn: Button, accent: Color = COLORS.accent_gold,
 		border_width: int = 1,
 		radius_step: String = "sm",

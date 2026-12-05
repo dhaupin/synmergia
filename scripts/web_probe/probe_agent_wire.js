@@ -45,26 +45,25 @@ function ingest(t) {
 }
 let page = null, browser = null;
 
-// The eyes, from OUTSIDE: eyestruct 1.4.0's `spot --session` CONNECTS to the
-// browser this probe already drives -- no launch, no navigation, no close --
-// so the frame is the world as it stands (a canvas whose state is not in its
-// URL). The receipt is the family's `see` descriptor, not pixels.
-const { execFile } = require("child_process");
-function seeLive(port) {
-        const bin = process.env.EYESTRUCT_BIN || path.join(__dirname, "node_modules", ".bin", "eyestruct");
-        if (!fs.existsSync(bin)) return Promise.resolve({ ok: false, reason: "no eyestruct at " + bin });
-        const args = ["spot", "--session", "http://127.0.0.1:" + CDP_PORT, "--session-target", String(port), "--json"];
-        return new Promise((resolve) => {
-                execFile(bin, args, { timeout: 120000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
-                        if (err) return resolve({ ok: false, reason: String(stderr || err.message).trim().split("\n").pop().slice(0, 200) });
-                        let receipt;
-                        try { receipt = JSON.parse(stdout); } catch (e) { return resolve({ ok: false, reason: "no JSON: " + String(stdout).slice(0, 120) }); }
-                        if (!receipt.file || !(receipt.bytes >= 1024)) return resolve({ ok: false, reason: "CAPTURE_TOO_SKELETAL", receipt });
-                        // The frame travels with the job: a green run keeps its proof.
-                        try { fs.copyFileSync(path.resolve(receipt.file), path.join(OUT, "syn_wire_see.png")); } catch (e) {}
-                        resolve({ ok: true, receipt });
-                });
-        });
+// The eyes, from OUTSIDE: the family adapter (gamestruct's eyestruct bridge)
+// CONNECTS to the browser this probe already drives -- no launch, no
+// navigation, no close -- so the frame is the world as it stands (a canvas
+// whose state is not in its URL). The adapter owns the artifact name, the
+// descriptor and the skeletal floor, so a probe frame and a door frame are the
+// same artifact shape rather than two hand-rolled captures.
+const ROOT_DIR = path.resolve(__dirname, "..", "..");
+let eyeAdapter = null;
+async function seeLive(port) {
+        if (!eyeAdapter) {
+                const { createSeeAdapter, eyestructSpot } = await import("gamestruct/adapters/eyestruct");
+                const bin = process.env.EYESTRUCT_BIN || path.join(__dirname, "node_modules", ".bin", "eyestruct");
+                if (!fs.existsSync(bin)) return { ok: false, reason: "no eyestruct at " + bin };
+                eyeAdapter = createSeeAdapter({ spot: eyestructSpot({ bin, cwd: ROOT_DIR }), cwd: ROOT_DIR, viewport: "1280x720" });
+        }
+        const res = await eyeAdapter({ session: "http://127.0.0.1:" + CDP_PORT, sessionTarget: String(port), label: "probe" });
+        // The frame travels with the job: a green run keeps its proof.
+        if (res.ok && res.path) { try { fs.copyFileSync(path.resolve(ROOT_DIR, res.path), path.join(OUT, "syn_wire_see.png")); } catch (e) {} }
+        return res;
 }
 
 // The in-page wire: evaluate window.SynmergiaAgent.observe()/act() inside the
@@ -295,7 +294,7 @@ const bail = async (tag, extra) => {
         }).catch((e) => ({ error: String((e && e.message) || e) }));
         console.log("STEP9 in-page see:", JSON.stringify(inPage));
         const eye = await seeLive(PORT);
-        console.log("STEP9 see (eyestruct --session):", JSON.stringify(eye.receipt || { ok: false, reason: eye.reason }));
+        console.log("STEP9 see (adapter, eyestruct --session):", JSON.stringify({ ok: eye.ok, mode: eye.mode, provider: eye.provider, path: eye.path, bytes: eye.bytes, reason: eye.reason }));
         if (!eye.ok) return bail("see-failed", JSON.stringify({ inPage, eye }));
         // The session is borrowed, not owned: the page must survive the capture.
         const alive = await page.evaluate(() => 2).catch(() => null);

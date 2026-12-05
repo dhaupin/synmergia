@@ -22,9 +22,11 @@ func glog() -> Node:
 const AdminShell = preload("res://core/admin/admin_shell.gd")
 const AdminCatalogScript = preload("res://core/admin/admin_catalog.gd")
 
+## The toolbar's F12 toggle listens for this; the call site connected it
+## long before the signal existed, so every open errored.
+signal closed
 
-## Main container
-var _main_vbox: VBoxContainer
+
 var _tab_container: TabContainer
 var _terminal_output: RichTextLabel
 var _command_input: LineEdit
@@ -45,19 +47,16 @@ static func _esc(text: String) -> String:
 
 
 func _ready() -> void:
-	# Base UIPanel._ready sets visible = false; this class keeps a custom
-	# _ready (double _setup_panel would be wasteful), so mirror the one
-	# state that matters: boot hidden. Without this the admin dashboard
-	# starts visible and MenuManager's first toggle just closes it.
-	visible = false
+	# The base pass boots hidden, builds Panel/Main and runs the standard header
+	# (title + close X) BEFORE _setup_content(), so the dashboard is one box with
+	# every other panel instead of a hand-rolled full-rect VBox beside the base's.
+	super._ready()
 	# Get or create admin shell
 	_shell = AdminShell.new()
 	add_child(_shell)
 	_shell.command_executed.connect(_on_command_executed)
 
-	# Build the panel UI first: _refresh_player_list clears _player_list,
-	# which only exists after _setup_panel has run.
-	_setup_panel()
+	# _refresh_player_list clears _player_list, which _setup_content built.
 	_refresh_player_list()
 	_bind_admin_signals()
 
@@ -68,37 +67,25 @@ func _ready() -> void:
 	add_child(timer)
 	timer.start()
 
+func _on_close() -> void:
+	closed.emit()
+
 func _setup_panel() -> void:
+	# Runs BEFORE the base builds Panel, so set_panel_size is remembered and
+	# applied by _setup_base_panel; _clamp_panel_to_viewport keeps it on screen.
+	set_title("Admin Dashboard")
+	set_panel_size(Vector2(1100, 700))
 
-	# Create main container
-	_main_vbox = VBoxContainer.new()
-	_main_vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_main_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_main_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(_main_vbox)
-
-	# Title bar
-	var title_bar := HBoxContainer.new()
-	title_bar.custom_minimum_size.y = 40
-	var title := Label.new()
-	title.text = " Admin Dashboard"
-	title.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_bar.add_child(title)
-
-	var close_btn := Button.new()
-	close_btn.name = "CloseButton"
-	close_btn.text = "X"
-	UIStyles.apply_accessibility(close_btn, "Close admin dashboard", "Returns to the game")
-	close_btn.pressed.connect(close)
-	title_bar.add_child(close_btn)
-	_main_vbox.add_child(title_bar)
+func _setup_content() -> void:
+	var main := add_content_to_panel(get_panel())
+	main.add_theme_constant_override("separation", UIStyles.space("sm"))
 
 	# Tab container
 	_tab_container = TabContainer.new()
+	_tab_container.name = "Tabs"
 	_tab_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tab_container.tab_changed.connect(_on_tab_changed)
-	_main_vbox.add_child(_tab_container)
+	main.add_child(_tab_container)
 
 	# Create tabs
 	_create_shell_tab()
@@ -113,9 +100,9 @@ func _setup_panel() -> void:
 	status_bar.custom_minimum_size.y = 24
 	var status := Label.new()
 	status.text = " Admin Shell Ready"
-	status.add_theme_color_override("font_color", Color(0.6, 0.6, 0.65))
+	status.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	status_bar.add_child(status)
-	_main_vbox.add_child(status_bar)
+	main.add_child(status_bar)
 
 func _create_shell_tab() -> void:
 	var tab := VBoxContainer.new()

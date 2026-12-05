@@ -81,6 +81,10 @@ func _setup_ui() -> void:
 	_menu_items = VBoxContainer.new()
 	_menu_items.name = "MenuItems"
 	_menu_panel.add_child(_menu_items)
+	# The menu used to announce its NODE name ("ActionMenu") to a screen
+	# reader: it never set a title, and the target is the one thing that tells
+	# one open from the next. show_menu() refines this per target.
+	set_panel_title("Actions")
 
 ## Show the action menu for an NPC, with NPC-specific action filtering.
 func show_menu_for_npc(position: Vector2, target_id: String, npc_data: NPCData) -> void:
@@ -95,6 +99,8 @@ func show_menu(position: Vector2, target_id: String, target_type: int, npc_data:
 	_target_id = target_id
 	_target_type = target_type
 	_npc_data = npc_data
+	var who := str(npc_data.display_name) if npc_data != null and "display_name" in npc_data else target_id
+	set_panel_title("Actions: %s" % who if who != "" else "Actions")
 
 	# Lazy build: _menu_panel is created in _ready(), which only runs once
 	# the node enters the tree. Guard so a programmatic open on a node not
