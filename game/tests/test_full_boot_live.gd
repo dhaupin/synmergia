@@ -55,14 +55,19 @@ func _initialize() -> void:
 	# Watchdog: a SCRIPT ERROR mid-run aborts the _run coroutine (quit()
 	# never executes) and the process then ticks forever -- the exact hang
 	# the first live run produced. Force-exit so the failure is reported.
+	# The bound is a CRASH detector, not a speed limit: the sim advances on
+	# delta and stretches with host load (211 s end to end measured here), so
+	# it sits above that and under the runner's 600 s kill for this test. A
+	# 300 s bound judged the host: a loaded runner could reach it while the
+	# horde was still advancing.
 	var wd := Timer.new()
-	wd.wait_time = 300.0
+	wd.wait_time = 540.0
 	wd.one_shot = true
 	wd.timeout.connect(func():
 		if not _watchdog_fired[0]:
 			_watchdog_fired[0] = true
 			_fail += 1
-			print("  FAIL: watchdog timeout (300s) - a phase crashed the run coroutine")
+			print("  FAIL: watchdog timeout (540s) - a phase crashed the run coroutine")
 			quit(1))
 	root.add_child(wd)
 	wd.start()
@@ -130,18 +135,35 @@ func _named_in_group(group_name: String, display: String) -> Array:
 	return out
 
 ### Kill every live mob of a horde (and any wave boss) with the player as
-## killer, repeatedly, until the horde reports completed or timeout.
+## killer, repeatedly, until the horde reports completed.
+##
+## The budget is a STALL window, not a total. The service advances on the
+## engine's own delta and a busy host hands out fewer of those per wall
+## second (measured headless on a 4-core box: the authored 6 s inter-wave
+## break took 27-38 s of WALL clock). A fixed 120 s total therefore failed
+## a HEALTHY horde at the finish line: the run logged "Wave 3 cleared!" at
+## 02:22:55 and "Horde defeated!" at 02:23:40, so the horde completed 12 s
+## after the deadline that judged it. Progress buys time instead -- any
+## change in the service's own status (state, wave, living, spawned) opens
+## a fresh window -- so only a horde that stops advancing for `stall_s`
+## fails, and the hard cap (8x the window) keeps a pathological run bounded.
+## (A wave-number extension landed first in #286; a horde can also stall
+## between waves or after the last one, where the wave number never moves
+## again, so the window watches the whole status instead of one field.)
+##
 ## Keeps the bot player topped up (dungeon mobs fight back) and accepts
 ## completion either via the status dict OR the horde_completed event
 ## (the dict can be erased on completion before we observe it).
 ## Duck-typed throughout: horde wave bosses are bare Entities
 ## (take_damage + is_alive on the base class), while spawned mobs are
 ## Enemy nodes (take_damage routes through health_component).
-func _sweep_horde(horde_id: String, timeout_s: float) -> bool:
-	var deadline := Time.get_ticks_msec() + int(timeout_s * 1000.0)
+func _sweep_horde(horde_id: String, stall_s: float) -> bool:
+	var started := Time.get_ticks_msec()
+	var stall_ms := int(stall_s * 1000.0)
+	var last_progress := started
+	var signature := ""
 	var player := _player()
-	var last_wave := -1
-	while Time.get_ticks_msec() < deadline:
+	while Time.get_ticks_msec() - started < stall_ms * 8:
 		await process_frame
 		# The bot player must survive the sweep: heal to full each cycle.
 		if player != null and is_instance_valid(player) \
@@ -158,15 +180,18 @@ func _sweep_horde(horde_id: String, timeout_s: float) -> bool:
 			return _horde_completed[0]
 		if bool(st.get("completed", false)) or str(st.get("state", "")) == "completed":
 			return true
-		# PROGRESS EXTENDS THE BUDGET. The horde is a real-time simulation
-		# (spawn queue -> fighting -> next wave), so a loaded runner walks the
-		# same three waves in more wall time than an idle one. A fixed budget
-		# expired one second before wave 3 completed and reported
-		# "swept=false success=true" -- the horde was fine, the clock was not.
-		var wave := int(st.get("wave_number", 0))
-		if wave != last_wave:
-			last_wave = wave
-			deadline = maxi(deadline, Time.get_ticks_msec() + int(timeout_s * 1000.0))
+		# Forward progress is the service's own state, not the clock: a slow
+		# runner that keeps advancing must not be judged a failure.
+		var live_h: Dictionary = _horde._hordes.get(horde_id, {})
+		var spawned: Array = live_h.get("all_mob_ids", [])
+		var sig := "%s/%d/%d/%d" % [str(st.get("state", "")),
+			int(st.get("wave_number", 0)), int(st.get("remaining", 0)), spawned.size()]
+		if sig != signature:
+			signature = sig
+			last_progress = Time.get_ticks_msec()
+		elif Time.get_ticks_msec() - last_progress > stall_ms:
+			print("  [sweep] horde %s stopped advancing at %s (%.0fs without change)" % [horde_id, sig, stall_s])
+			return false
 		# Kill the wave's mobs.
 		var mobs: Array = _horde._hordes.get(horde_id, {}).get("mobs_spawned_ids", [])
 		for eid in mobs:
