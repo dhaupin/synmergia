@@ -29,6 +29,12 @@ var _interruptible_indicator: TextureRect
 ## Target data
 var _target_id: String = ""
 var _target_schema_id: String = "enemy"
+## Whether this target's schema wants a health readout at all. An ankh, a loot
+## bag, a dwelling or a gateway authors `show_health = false`; the frame used to
+## draw them as an enemy with a default 100/100 bar because it never read the
+## schema. Resolved in set_target, honoured by the bar, the HP readout, the
+## tooltip and the spoken label.
+var _show_health: bool = true
 ## The dict _update_display() last rendered -- the inspect provider reads this
 ## rather than rebuilding a second description of the same target.
 var _target_data: Dictionary = {}
@@ -65,6 +71,10 @@ func _speak_state() -> void:
 		set("accessibility_name", "No target")
 		return
 	var who := _name_label.text if _name_label != null and _name_label.text != "" else "Target"
+	if not _show_health:
+		# Nothing to announce a percentage of: a woken ankh is not wounded.
+		set("accessibility_name", "Target %s" % who)
+		return
 	var pct := 0
 	if _hp_bar != null and _hp_bar.max_value > 0.0:
 		pct = int(round(100.0 * _hp_bar.value / _hp_bar.max_value))
@@ -328,8 +338,15 @@ func _target_tooltip_data() -> Dictionary:
 	var data := _target_data.duplicate()
 	data["kind"] = "player" if _target_schema_id == "player" else "npc"
 	data["name"] = String(data.get("name", _target_id))
-	data["health"] = _current_hp
-	data["max_health"] = _max_hp
+	if not _show_health:
+		# The schema owns this. A tooltip that carries health for a target whose
+		# record says show_health = false invents the very bar the record
+		# refused -- the defect this read exists to stop.
+		data.erase("health")
+		data.erase("max_health")
+	else:
+		data["health"] = _current_hp
+		data["max_health"] = _max_hp
 	data["description"] = _target_effects.get("target_data", {}).get("description", "")
 	return data
 
@@ -338,14 +355,9 @@ func set_target(target) -> void:
 		clear_target()
 		return
 
-	var schema_id: String = "enemy"
-	if "entity_type" in target:
-		match int(target.entity_type):
-			Entity.EntityType.PLAYER:
-				schema_id = "player"
-			Entity.EntityType.NPC:
-				schema_id = "npc"
+	var schema_id: String = _schema_id_of(target)
 	_target_schema_id = schema_id
+	_show_health = _schema_show_health(schema_id)
 
 	# Identity comes from TargetInfo.id, a live entity's entity_id, or a dict.
 	# The old read was `target.entity_id` only, so a TargetInfo (what
@@ -361,6 +373,49 @@ func set_target(target) -> void:
 	# until the next target_updated (which only fires when the target moves).
 	_update_display(_to_display_dict(target))
 	_refresh_effects()
+
+## Which schema this target belongs to. The payload's own `schema_id` wins --
+## TargetInfo has carried it since the manager started emitting it, and the
+## frame used to throw it away and re-derive a guess from `entity_type` with a
+## hardcoded match (PLAYER -> player, NPC -> npc, everything else -> enemy), so
+## an ankh, loot, a dwelling or a gateway was drawn as an enemy. When the
+## payload does not name one, ask TargetingManager, which already owns the
+## entity_type -> schema map; `enemy` is only the last resort the old match
+## defaulted to.
+func _schema_id_of(target) -> String:
+	if target is Dictionary:
+		var sid := String(target.get("schema_id", ""))
+		if sid != "":
+			return sid
+	elif "schema_id" in target:
+		var sid := String(target.schema_id)
+		if sid != "":
+			return sid
+	var et := 0
+	if target is Dictionary:
+		et = int(target.get("entity_type", 0))
+	elif "entity_type" in target:
+		et = int(target.entity_type)
+	var tm := get_node_or_null("/root/TargetingManager")
+	if tm != null and tm.has_method("get_schema_for_entity_type"):
+		var resolved = tm.get_schema_for_entity_type(et)
+		if resolved != null and String(resolved.id) != "":
+			return String(resolved.id)
+	return "enemy"
+
+
+## The schema's own health switch. An unresolvable schema keeps the TargetSchema
+## default (true) rather than guessing false: a target we cannot describe shows
+## no worse than it did before.
+func _schema_show_health(schema_id: String) -> bool:
+	var tm := get_node_or_null("/root/TargetingManager")
+	if tm == null or not tm.has_method("get_schema"):
+		return true
+	var schema = tm.get_schema(schema_id)
+	if schema == null:
+		return true
+	return bool(schema.show_health)
+
 
 func _on_target_acquired(target) -> void:
 	set_target(target)
@@ -549,6 +604,7 @@ func _update_display(data: Dictionary) -> void:
 	_speak_state()
 func _update_bars() -> void:
 	if _hp_bar:
+		_hp_bar.visible = _show_health
 		_hp_bar.max_value = _max_hp if _max_hp > 0 else 1
 		_hp_bar.value = _current_hp
 
@@ -573,6 +629,7 @@ func _update_bars() -> void:
 			# assignment threw and aborted the update on every render.
 			if _hp_label:
 				_hp_label.text = "HP: %d / %d" % [_current_hp, _max_hp]
+				_hp_label.visible = _show_health
 			if _mp_label:
 				_mp_label.text = "  MP: %d / %d" % [_current_mp, _max_mp]
 
@@ -588,6 +645,7 @@ func update_mana(current: int, maximum: int) -> void:
 
 func clear_target() -> void:
 	_target_id = ""
+	_show_health = true
 	hide()
 	_speak_state()
 

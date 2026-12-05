@@ -295,7 +295,7 @@ func kick_player(entity_id: String, reason: String = "You have been disconnected
 
 	# The disconnect is REAL now: NetworkManager grew
 	# kick_player_by_character_id (graceful maintenance RPC, then a
-	# forced peer close). The old TODO's guessed chain
+	# forced peer close). The retired workaround's guessed chain
 	# (PlayerManager.has_player/get_player_info + kick_player) truly
 	# did not exist; this path is the one that shipped.
 	if NetworkManager and NetworkManager.has_method("kick_player_by_character_id"):
