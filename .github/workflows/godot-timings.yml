@@ -100,9 +100,13 @@ jobs:
           retention-days: 7
 
   merge:
-    needs: measure
+    needs: [plan, measure]
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # The same JSON that shaped the matrix, so the expected leg count comes
+      # from the plan instead of a literal 4.
+      PLAN_GROUPS: ${{ needs.plan.outputs.groups }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -112,12 +116,25 @@ jobs:
       - name: Merge the groups into one table
         run: |
           set -eu
+          expected="$(printf '%s' "$PLAN_GROUPS" | grep -o '"name"' | wc -l)"
+          legs="$(ls timings/*.txt 2>/dev/null | wc -l)"
+          echo "[timings] $legs leg(s) downloaded for a $expected-group plan"
+          if [ "$legs" -ne "$expected" ]; then
+            echo "::error::expected $expected timing legs, downloaded $legs -- a leg renamed out of 'timings-*' shrinks the table, and every name it takes with it is billed 6 s by --groups"
+            exit 1
+          fi
           {
             echo "# Wall seconds per test, measured by --record. --groups balances by these"
             echo "# and treats an unknown name as 6 s, so a stale entry is only a hint."
             cat timings/*.txt | grep -v '^#' | grep -v '^$' | sort -k1,1
           } > test_timings.txt
           echo "[timings] $(grep -c . test_timings.txt) lines"
+          # The leg count above catches the rename; this catches every other way
+          # the table can be short (a matrix leg that measured less than the
+          # plan gave it, a download that merged into a subdirectory). Same law
+          # as the gate, graded on the table just measured.
+          cp test_timings.txt scripts/test_timings.txt
+          python3 scripts/test_groups_plan.py --coverage
           echo "### Heaviest tests on this runner" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           grep -v '^#' test_timings.txt | sort -k2,2nr | head -12 >> "$GITHUB_STEP_SUMMARY"
