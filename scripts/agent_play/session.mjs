@@ -33,6 +33,9 @@ const TARGET = flag('target', 'local');
 const LIVE_URL = flag('url', 'https://synmergia.creadev.org');
 const PORT = parseInt(flag('port', '8137'), 10);
 const HEADED = has('headed');
+// The eyes, from outside, when the door itself is blind: eyestruct borrows
+// this browser through its DevTools port (opt-in; it opens a local port).
+const CDP_PORT = Number(flag('cdp-port', process.env.PROBE_CDP_PORT || '0')) || 0;
 const IDLE_MS = parseInt(flag('idle-minutes', '60'), 10) * 60000;
 
 // playwright-core lives in scripts/web_probe (the probe rig installs it);
@@ -152,6 +155,34 @@ async function events(since) {
 	return asObj(await page.evaluate((s) => window.SynmergiaAgent.events(s), since));
 }
 
+// The eyes. The door IS the camera (the frame a screen reader's user is looking
+// at), so the rig asks the door and never invents a capture of its own. When the
+// door is blind - no `see` hook, or an honest refusal naming no renderer - the
+// family adapter (eyestruct, over this browser's DevTools port) is the one
+// fallback, and the descriptor says which lane took the frame.
+async function shot(opts = {}) {
+	const label = opts.label || 'play';
+	const out = opts.out || path.join(os.tmpdir(), 'syn_play.png');
+	let door;
+	try {
+		door = asObj(await page.evaluate((o) => window.SynmergiaAgent.see(o), { label, inline: true }));
+	} catch (e) {
+		door = { ok: false, reason: 'the door has no see hook: ' + (e && e.message ? e.message : String(e)) };
+	}
+	if (door.ok && door.base64) {
+		fs.writeFileSync(out, Buffer.from(door.base64, 'base64'));
+		return { ok: true, mode: door.mode || 'image', provider: door.provider || 'engine', path: out, bytes: door.bytes, width: door.width, height: door.height, frame: door.frame, note: 'the door captured this frame' };
+	}
+	if (!CDP_PORT) return { ...door, reason: String(door.reason || 'the door has no eyes') + ' (no --cdp-port for the adapter fallback)' };
+	const { createSeeAdapter, eyestructSpot } = await import('gamestruct/adapters/eyestruct');
+	const bin = process.env.EYESTRUCT_BIN || path.join(ROOT, 'scripts/web_probe/node_modules/.bin/eyestruct');
+	const see = createSeeAdapter({ spot: eyestructSpot({ bin, cwd: ROOT }), cwd: ROOT, viewport: '1280x720' });
+	const res = await see({ label, session: 'http://127.0.0.1:' + CDP_PORT });
+	if (!res.ok) return res;
+	try { fs.copyFileSync(path.resolve(ROOT, res.path), out); } catch (e) { return { ok: false, reason: 'the adapter frame could not be copied: ' + e.message }; }
+	return { ...res, path: out, door: door.reason };
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Declarative waits: a predicate on the observation, never a wall-clock
@@ -181,7 +212,7 @@ async function command(cmd) {
 		const s = page ? await observe().catch(() => null) : null;
 		return {
 			ok: true, ready: !!page, target: TARGET, url: page ? page.url() : null,
-			pid: process.pid, port: PORT, uptime_s: Math.round((Date.now() - bootedAt) / 1000),
+			pid: process.pid, port: PORT, cdp_port: CDP_PORT || null, uptime_s: Math.round((Date.now() - bootedAt) / 1000),
 			scene: s ? s.scene : null, in_world: s ? s.in_world : false,
 		};
 	}
@@ -216,11 +247,7 @@ async function command(cmd) {
 		return { ...res, dir };
 	}
 	if (t === 'halt') return act('stop');
-	if (t === 'shot') {
-		const out = cmd.out || path.join(os.tmpdir(), 'syn_play.png');
-		await page.screenshot({ path: out });
-		return { ok: true, path: out };
-	}
+	if (t === 'shot') return shot({ out: cmd.out, label: cmd.label });
 	if (t === 'quit') {
 		setTimeout(() => shutdown(0), 50);
 		return { ok: true, reason: 'stopping' };
@@ -243,6 +270,7 @@ async function boot() {
 		headless: !HEADED,
 		args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu-sandbox', '--enable-unsafe-swiftshader'],
 	};
+	if (CDP_PORT) launchOpts.args.push('--remote-debugging-port=' + CDP_PORT);
 	// Browser discovery, in order: explicit PROBE_CHROME, a system chrome, then
 	// playwright's own cache. `play` must work with no env setup.
 	const chromeCandidates = [process.env.PROBE_CHROME, '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'].filter(Boolean);

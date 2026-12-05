@@ -849,6 +849,11 @@ func _verb_see(args: Dictionary) -> Dictionary:
 	var view: Dictionary = {
 		"ok": true,
 		"mode": "image",
+		# N39's discriminator says WHAT this is; `provider` says WHO took
+		# it. A rig's frame and the door's frame are one artifact shape,
+		# and a client can tell them apart without guessing from the path
+		# (the adapter answers `eyestruct` / `session`).
+		"provider": "engine",
 		"path": abs_path,
 		"url": "file://" + abs_path,
 		"bytes": size,
@@ -878,6 +883,7 @@ func _see_inline(img: Image) -> Dictionary:
 	var view: Dictionary = {
 		"ok": true,
 		"mode": "image",
+		"provider": "engine",
 		"inline": true,
 		"bytes": buf.size(),
 		"width": small.get_width(),

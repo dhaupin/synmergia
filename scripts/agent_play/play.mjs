@@ -70,7 +70,7 @@ async function livePort() {
 
 async function startSession() {
 	const args = [SESSION];
-	for (const name of ['target', 'url', 'port', 'idle-minutes']) {
+	for (const name of ['target', 'url', 'port', 'idle-minutes', 'cdp-port']) {
 		if (flag(name, null) !== null) args.push('--' + name, flag(name));
 	}
 	if (has('headed')) args.push('--headed');
@@ -173,7 +173,7 @@ function printLook(s) {
 	else if (cmd === 'act') payload = { cmd: 'act', label: positional[0], id: flag('id', null), verb: flag('verb', null), value: flag('value', null) };
 	else if (cmd === 'move') payload = { cmd: 'move', dir: positional[0] || 'forward' };
 	else if (cmd === 'halt') payload = { cmd: 'halt' };
-	else if (cmd === 'shot') payload = { cmd: 'shot', out: flag('out', null) };
+	else if (cmd === 'shot') payload = { cmd: 'shot', out: flag('out', null), label: flag('label', null) };
 	else { console.error('unknown command: ' + cmd + ' (try `play help`)'); process.exit(2); }
 
 	const res = await post(port, payload);

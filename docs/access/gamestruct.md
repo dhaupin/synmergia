@@ -42,7 +42,7 @@ Synmergia pins gamestruct in `package.json`:
 "gamestruct": "github:dhaupin/gamestruct#2816773a0c14faa4a31344928f7f20ee677badd4"
 ```
 
-The installed package is **1.5.1**. The commit pin is the reproducibility anchor; `bun.lock` carries the resolved package and integrity. The repository's `npm run verify:lane` receipt imports the package the way a companion brain would and checks the parts Synmergia depends on: the role vocabulary, `Bridge`, the agent tool catalog, `DoorClient`, the Synmergia adapter's `doorNodes` normalizer, and the embedded third rail driven through the same `DoorClient`.
+The installed package is **1.6.0**. The commit pin is the reproducibility anchor; `bun.lock` carries the resolved package and integrity. The repository's `npm run verify:lane` receipt imports the package the way a companion brain would and checks the parts Synmergia depends on: the role vocabulary, `Bridge`, the agent tool catalog, `DoorClient`, the Synmergia adapter's `doorNodes` normalizer, the N32 row fold (`buildSurface`), and the embedded third rail driven through the same `DoorClient`. `lane-ci.yml` runs it on every change to the lane, so a re-pin that breaks it fails in minutes.
 
 ## The third rail: embedded
 
@@ -98,7 +98,15 @@ Annotate these before adopting the step-4 audit gate:
 - An annotated ProgressBar is a static `progressbar` row with no verbs in `rows`, but in `actions`, `snapshot()` and the door it is still an actionable that accepts `set_value`.
 - An unannotated SpinBox is in neither `actions` nor `rows`. Its LineEdit is an internal child that the walk never visits.
 
-The fold itself (`buildSurface` with the `GODOT_KINDS` preset), `gamestruct mcp` (N33) and `gamestruct audit` (N31) are not part of the 1.5.1 tag this repository pins. They landed on gamestruct's staging branch after that tag (`ce87476`, `fbeecea`). Synmergia adopts them when a tagged release carries them (v1.6.0, tracked in Synmergia issue #176). Until then, `buildBridge` and `doorNodes` stay the way a host folds a snapshot.
+The fold itself (`buildSurface`, with the `GODOT_KINDS` preset if a host wants a kind table), `gamestruct mcp` (N33) and `gamestruct audit` (N31) are all in the 1.7.0 pin, so the repository uses them:
+
+| what | how |
+| --- | --- |
+| the whole surface, folded | `node scripts/audit_rows.mjs <rows.json\|->` — writes the door's `rows`, folds them with `buildSurface`, runs the audit |
+| the audit over a live door | `DOOR_URL=... npm run audit:door` |
+| an MCP server over a live door | `DOOR_URL=... npm run mcp:door` |
+
+`--map-nodes` takes the package specifier the package documents, `gamestruct/adapters/synmergia` (since 1.7.0 a value is a path when it exists, a specifier otherwise), so no hop module is needed. `doorNodes` and `buildBridge` stay as they are: `doorNodes` maps the tab order, `buildSurface` folds the whole surface, and both obey the handle law.
 
 ## Two lanes, one audit
 
@@ -112,7 +120,9 @@ Run the audit before shipping a new surface. Passing it does not mean the surfac
 
 ## The eyes
 
-`see` is optional and additive. The Synmergia door captures the live frame to a PNG and returns `{ ok, path, url, bytes, width, height }`. The agent reads the file with its own vision. A blind surface must refuse instead of returning a fake or empty image, and its catalog must not advertise the tool.
+`see` is optional and additive. The Synmergia door captures the live frame to a PNG and returns `{ ok, mode: "image", provider: "engine", path, url, bytes, width, height }`. The agent reads the file with its own vision. A blind surface must refuse instead of returning a fake or empty image, and its catalog must not advertise the tool.
+
+Two providers, one descriptor. The engine is the eye of the surface it renders: the native build has no URL and no browser, so the door's own viewport is the only thing that can see it, and `provider: "engine"` says so. A browser surface can also be seen from outside, through gamestruct's eyestruct adapter (`provider: "eyestruct"` for a spot, `"session"` for a host capture), and that is the lane the web probe and `scripts/agent_play` use. Both answer `mode: "image"` (the discriminator a client branches on, N39) and the same 1 KiB skeletal floor, so a frame is one artifact whichever lane took it. `scripts/test_see_parity.mjs` holds the two ends together; the engine half is `game/tests/test_agent_driver.gd`'s `_leg_see`.
 
 A surface with no renderer (a headless server, a dedicated build) still has a world and a UI. Its `see` answers a labeled perception tree instead - `{ ok: true, mode: "structure", world: [...], ui: [...] }`, the same handles `act` takes - and says so, so no client mistakes it for a photograph (gamestruct SPEC N39). `observe()` carries `canSee: true` either way, because both answers are honest.
 
@@ -121,7 +131,7 @@ A surface with no renderer (a headless server, a dedicated build) still has a wo
 1. Change the pin in `package.json` to the new gamestruct commit.
 2. Run `bun install` so `bun.lock` matches.
 3. Regenerate the derived embedded bundle with `npm run build:embedded`.
-4. Run `npm run verify:lane`, `npm run check:embedded`, `npm run test:web-agent`, `npm run lint`, and the docs build.
+4. Run `npm run verify:lane`, `npm run test:audit-rows`, `npm run test:see-parity`, `npm run check:embedded`, `npm run test:web-agent`, `npm run lint`, and the docs build.
 5. Run the engine a11y and agent receipts that cover the changed surface.
 
 Do not vendor the package or copy its MCP binding into the game. The family rule is one owner for the protocol; drift starts when a second copy appears.

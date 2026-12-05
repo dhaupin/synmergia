@@ -7,9 +7,10 @@
 ## The world HUD was built that way: 22 of 37 controls announced a glyph, a
 ## node name, or nothing (#140).
 ##
-## This gate walks the same path the service does and rejects a label that is a
-## single glyph or the node's own name. It asserts through A11yService.snapshot()
-## itself, so it measures what a screen reader is actually handed.
+## This gate asks the SERVICE for both halves -- A11yService._action_label and
+## A11yService._is_actionable -- so there is one owner of that rule and the
+## gate cannot pass while the service disagrees with it (#171). It then rejects
+## a label that is a single glyph or the node's own name.
 ##
 ## Run: cd game && godot --headless --path . --script res://tests/test_world_hud_a11y.gd
 extends SceneTree
@@ -23,9 +24,14 @@ const CHAT_PATH := "res://ui/components/chat_ui.gd"
 
 var _pass := 0
 var _fail := 0
+# The autoload is resolved by path, not by identifier: a SceneTree script
+# compiles before autoload identifiers exist, so `A11yService.x` here is a
+# compile error in a headless --script run.
+var _a11y: Node = null
 
 func _initialize() -> void:
 	await process_frame
+	_check(_a11y_service() != null, "A11yService autoload is up (the label oracle)")
 	await _run()
 	await _test_accessibility_propagation()
 	print("world_hud_a11y: %d passed, %d failed" % [_pass, _fail])
@@ -45,22 +51,10 @@ func _check(cond: bool, what: String) -> void:
 		_fail += 1
 		print("FAIL: %s" % what)
 
-## Mirror of A11yService._action_label, in the same priority order.
-func _label_of(ctrl: Control) -> String:
-	if "accessibility_name" in ctrl:
-		var annotated = ctrl.get("accessibility_name")
-		if annotated != null and String(annotated) != "":
-			return String(annotated)
-	if ctrl is Button and (ctrl as Button).text != "":
-		return (ctrl as Button).text
-	if ctrl is LineEdit:
-		var le := ctrl as LineEdit
-		if le.placeholder_text != "":
-			return le.placeholder_text
-	return String(ctrl.name)
-
 ## A label is announced well when it is not a lone glyph and not the node's
-## internal name leaking through the fallback.
+## internal name leaking through the fallback. The label itself is the
+## service's: A11yService._action_label is the one owner of that resolution
+## (this test carried a copy of it until #171).
 func _is_speakable(ctrl: Control, label: String) -> bool:
 	var n := label.strip_edges()
 	if n == "":
@@ -72,16 +66,26 @@ func _is_speakable(ctrl: Control, label: String) -> bool:
 		return false
 	return true
 
-## Mirror of A11yService._is_actionable: an annotated control counts whatever
-## its kind, an unannotated one only if it is something a user can operate.
-## Containers that merely take focus are not announced, so they are not audited.
-func _is_actionable(ctrl: Control) -> bool:
-	if "accessibility_name" in ctrl:
-		var annotated = ctrl.get("accessibility_name")
-		if annotated != null and String(annotated) != "":
-			return true
-	return ctrl is BaseButton or ctrl is LineEdit or ctrl is ItemList or ctrl is Slider
+func _a11y_service() -> Node:
+	if _a11y == null or not is_instance_valid(_a11y):
+		_a11y = root.get_node_or_null("A11yService")
+	return _a11y
 
+## The service's own resolution, never a copy of it. With no service the label
+## comes back empty and nothing is actionable, so the gate FAILS loudly instead
+## of quietly passing on a rule this file made up.
+func _action_label(ctrl: Control) -> String:
+	var svc := _a11y_service()
+	return "" if svc == null else String(svc._action_label(ctrl))
+
+func _is_actionable(ctrl: Control) -> bool:
+	var svc := _a11y_service()
+	return false if svc == null else bool(svc._is_actionable(ctrl))
+
+## Which controls are announced is the service's call, not this test's: the
+## same A11yService._is_actionable the snapshot uses decides. A copy of that
+## rule lived here until #171, so the gate could pass while the service
+## disagreed with it.
 func _actionable_under(node: Node) -> Array:
 	var out: Array = []
 	for child in node.get_children():
@@ -96,7 +100,7 @@ func _audit(label: String, root_node: Node) -> void:
 	var bad: Array = []
 	for c in controls:
 		var ctrl := c as Control
-		var text := _label_of(ctrl)
+		var text := _action_label(ctrl)
 		if not _is_speakable(ctrl, text):
 			bad.append("%s -> '%s'" % [String(ctrl.name), text])
 	for b in bad:
@@ -216,7 +220,7 @@ func _run() -> void:
 			for child in toggles.get_children():
 				if child is Button:
 					total += 1
-					if _is_speakable(child as Control, _label_of(child as Control)):
+					if _is_speakable(child as Control, _action_label(child as Control)):
 						named += 1
 			_check(total >= 11, "layer row holds the toggles + map button (%d)" % total)
 			_check(named == total, "every minimap toggle is named (%d/%d)" % [named, total])
@@ -254,9 +258,9 @@ func _run() -> void:
 	root.add_child(glyph)
 	_check(not _is_speakable(glyph, "P"), "a single glyph is not a name")
 	glyph.text = ""
-	_check(not _is_speakable(glyph, _label_of(glyph)), "the node name is not a name")
+	_check(not _is_speakable(glyph, _action_label(glyph)), "the node name is not a name")
 	_check(not _is_speakable(glyph, ""), "an empty label is not a name")
 	glyph.text = "Party Members"
-	_check(_is_speakable(glyph, _label_of(glyph)), "real words are a name")
+	_check(_is_speakable(glyph, _action_label(glyph)), "real words are a name")
 	glyph.queue_free()
 	await process_frame

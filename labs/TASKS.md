@@ -18,6 +18,50 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-04p -- the eyes get one owner: the door's frame and the rig's frame are one artifact (#171 second half, PR #282)
+
+The audit half of #171 landed first (the HUD test asks `A11yService` instead of
+mirroring it). This is the other half: `see` was a per-surface invention - the
+door captured through the engine, the browser rig through chromium, and nothing
+made the two frames the same thing.
+
+**The pin moved to gamestruct 1.7.0, then 1.7.1.** Doing the swap found a real
+defect in the family adapter: `createSeeAdapter` answered an image descriptor
+with neither `mode` nor `provider`, so a client branching on `mode` (which N39
+tells it to do) read the family's own frame as neither an image nor a structure.
+1.7.1 stamps `mode: "image"` and `provider` (`eyestruct` / `session` / the
+host's own value). Both releases went out through the OIDC ladder.
+
+**The door names its lane.** `agent_driver.gd`'s two image descriptors (path and
+inline) carry `provider: "engine"`, because the engine is the only thing that
+can see a surface it renders: the native build has no URL and no browser, so
+eyestruct - a chromium eye - structurally cannot capture it (the 2026-11-04
+verdict in this log still stands). `_leg_see` now asserts `mode` and `provider`
+on a real renderer.
+
+**The rig asks the door.** `scripts/agent_play`'s `shot` was
+`page.screenshot()` - a second capture path. It now asks the door
+(`window.SynmergiaAgent.see({ inline: true })`), writes the PNG from the
+descriptor, and prints `mode`/`provider`. A blind door falls back to the family
+adapter (eyestruct over the rig's own DevTools port, opt-in via `--cdp-port`),
+never to chromium directly.
+
+**The probe's outside eye goes through the adapter.** `probe_agent_wire.js` used
+to shell `eyestruct spot --session` by hand; it now calls `createSeeAdapter` with
+an injected `spot`, so the artifact name, the descriptor and the floor are the
+adapter's.
+
+**The parity gate.** `scripts/test_see_parity.mjs` (6 tests, in lane CI) asserts
+the adapter half - `mode`, `provider`, the 1 KiB floor on the captures the
+adapter owns - and the wiring: no `page.screenshot` in the rig, no `execFile` in
+the probe, and both door image modes naming the engine.
+
+**Not done, deliberately.** The door cannot delegate its capture to eyestruct:
+there is no browser to attach to on the native surface, and `OS.execute` does
+not exist in the wasm build. The honest split is two providers, one descriptor,
+one floor - which is what shipped, and what `docs/access/gamestruct.md` now
+says.
+
 ## 2026-12-05c -- the horde was never stuck: a live sim judged on the wall clock
 
 - THE RED: staging's `godot (g2)` was the only failing gate left, on `test_full_boot_live`'s `open-world horde completed (swept=false success=false)`. g2 is the group that owns that test (`--groups 4 --set all` puts `test_full_boot_live` in g2).
