@@ -282,21 +282,24 @@ func _run() -> void:
 	var hp0: int = dummy.health_component.current_health
 	var raw: Resource = player.basic_attack
 	_ok("player has basic attack", raw != null)
-	for i in range(5):
+	# Swing UNTIL the armour path is seen to run. Five swings and then a fixed
+	# wait is what reported "5000 -> 5000" on a loaded host -- twice in four
+	# local runs on one tree, with every other leg green: a hitbox born on a
+	# starved frame can be consumed ticks later, so counting the frames waited
+	# says nothing about whether the swing was ever served. The claim is "the
+	# armour path ran", so the loop's job is to make it run, and its budget is a
+	# stall window that names itself when it expires.
+	var hp1: int = hp0
+	var swings := 0
+	var swing_budget := 900   # ~15 s of physics frames at 60 Hz
+	while hp1 >= hp0 and swing_budget > 0:
 		player.create_hitbox(raw)
+		swings += 1
+		swing_budget -= 1
 		await physics_frame
-	# A hitbox created on a loaded shard can miss the tick it was born on, so
-	# the damage lands a frame or two later. Wait for it with a bounded window
-	# instead of sampling the single frame after the last swing -- the claim is
-	# "the armour path ran", not "it ran within 16 ms".
-	var hp1: int = dummy.health_component.current_health
-	var wait_frames := 90
-	while hp1 >= hp0 and wait_frames > 0:
-		await physics_frame
-		wait_frames -= 1
 		hp1 = dummy.health_component.current_health
 	_ok("dummy took damage (armor/resist path ran)", hp1 < hp0,
-		"(%d -> %d)" % [hp0, hp1])
+		"(%d -> %d after %d swings)" % [hp0, hp1, swings])
 	dummy.health_component.heal(50)
 	var hp2: int = dummy.health_component.current_health
 	_ok("dummy heals (heal flow works)", hp2 > hp1, "(+%d)" % (hp2 - hp1))

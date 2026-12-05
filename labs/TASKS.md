@@ -62,6 +62,51 @@ not exist in the wasm build. The honest split is two providers, one descriptor,
 one floor - which is what shipped, and what `docs/access/gamestruct.md` now
 says.
 
+## 2026-12-05e -- the shard was balanced against a table that could not see the long pole
+
+- **The long pole was invisible to the planner.** `scripts/godot_test_runner.sh
+  --groups` balances by `scripts/test_timings.txt` and bills a MISSING name at
+  6 s. `test_full_boot_live` -- 219 s, the heaviest test in the repo -- had no
+  row, and neither did `test_splash_to_play` (20 s), `test_ui_alive` (75 s) or
+  `test_interaction_pipeline` (38 s). So the plan said `ests [300, 299, 300,
+  299]` while real `g4` ran **668 s** in CI (g1 was 293 s): a 2.2x overweighted
+  shard, and the reason the pipeline is ~30 min with one leg that flakes under
+  load. 56 rows added from measured logs, and `test_groups_plan.py` now FAILS
+  when any `SERIAL_SET` name has no row -- it parses that list out of the
+  runner rather than keeping a second copy. Negative control: the old table
+  names `test_ui_alive, test_splash_to_play, test_interaction_pipeline,
+  test_full_boot_live`. New plan: `ests [396, 396, 396, 396]`, and the boot
+  sim moved to `g1`.
+- **Seven tests could never fail.** `test_eh`, `test_base`, `test_base2`,
+  `test_preload`, `test_autoload_scope`, `test_respawn`, `test_path` each
+  `print(...)` and `quit(0)` with no assertion helper and no `quit(1)` path,
+  yet all seven sat in CI sets. Deleted, with their `testsets.conf` lines:
+  500 declared (was 507), 520 runnable (was 527). The real autoload gates
+  (`test_autoload_audit`, `lint/test_lint_autoload`) are untouched.
+- **Three load flakes, each fixed at the claim instead of the clock.**
+  `test_full_boot_live` phase 2 swung 5 times and then waited 90 frames for
+  damage; on a starved frame the hitbox is consumed ticks later, so it reported
+  `5000 -> 5000` in 2 of 4 local runs on one tree. It now swings UNTIL the
+  armour path runs (900-frame stall window, named in the leg).
+  `test_agent_coordinator` asserted a loopback GET beat 3000 ms beside three
+  sibling Godot instances -- the law is "an idle socket must not HOLD the
+  slot", so the ceiling is a 15 s deadlock watchdog now. `test_sea_bar_hud_ready`
+  watched the bar's own heartbeat for 0.45 s ("one poll cycle"); a late poll
+  tick on a loaded host is not the bar's defect, so the budget is 3 s.
+- **Receipts:** `sh ./scripts/godot_test_runner.sh test_full_boot_live
+  test_agent_coordinator test_sea_bar_hud_ready -j 3` -> 3 passed, 0 failed,
+  `EXIT=0` (`dummy took damage ... 5000 -> 4972 after 1 swings`, heal +28;
+  coordinator 58 s; sea bar 10 s). `--lint-sets` -> 500 declared / 520
+  runnable / 20 pinned, OK. `python3 scripts/test_groups_plan.py` -> PASS,
+  `ests [396, 396, 396, 396]`, new check `every SERIAL_SET test has a timing
+  row` ok. `bash -n scripts/godot_test_runner.sh` clean.
+- **Deliberately not changed:** `game/tests/play_session.gd` keeps a second
+  `_sweep_horde` with the older wave-only budget. It is a PLAY session in
+  `[untriaged]` (its own header: "Not a test"; it needs xvfb and a render
+  pipeline), so it costs CI nothing -- but it is still a second copy of the
+  budget law and wants either a shared helper or deletion, in a round that can
+  run it under xvfb.
+
 ## 2026-12-05d -- the middle weekend, and a test that asked the data instead of the calendar
 
 - **A merged lane moved the schedule and left a sibling test behind.** #285's

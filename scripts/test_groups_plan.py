@@ -13,8 +13,11 @@ Checks:
   3. balance    -- max estimate within 1.1x the mean (catches an LPT regression)
   4. edges      -- N > test count does not emit empty groups, and an unknown
                    set still exits non-zero
+  5. weights    -- every test the runner pins into the SERIAL_SET has a row in
+                   test_timings.txt, because a missing row is billed 6 s
 """
 import json
+import re
 import subprocess
 import sys
 
@@ -45,6 +48,33 @@ def plan(sets, n):
     if r.returncode != 0:
         return None
     return json.loads(r.stdout)
+
+
+def serial_set():
+    """The runner's SERIAL_SET names, read off the runner itself.
+
+    One source per concept: the list lives in godot_test_runner.sh and is
+    parsed here, never re-typed. It is the multi-line `SERIAL_SET="` ... `"`
+    block -- names one per line, comments outside the quotes.
+    """
+    text = open(f"{ROOT}/scripts/godot_test_runner.sh", encoding="utf-8").read()
+    m = re.search(r'^SERIAL_SET="\n(.*?)^"', text, re.S | re.M)
+    if not m:
+        return None
+    return [line.strip() for line in m.group(1).splitlines() if line.strip()]
+
+
+def timing_rows():
+    """name -> seconds, as `--groups` reads them (header comments skipped)."""
+    rows = {}
+    with open(f"{ROOT}/scripts/test_timings.txt", encoding="utf-8") as fh:
+        for line in fh:
+            if not line.strip() or line.startswith("#"):
+                continue
+            name, _, secs = line.partition("\t")
+            if secs.strip().isdigit():
+                rows[name.strip()] = int(secs)
+    return rows
 
 
 def main():
@@ -82,7 +112,15 @@ def main():
     check("balance within 1.1x of mean", max(ests) <= 1.1 * mean,
           f"ests {ests}, mean {mean:.0f}")
 
-    # 4. edges
+    # 4. weights
+    serial = serial_set()
+    rows = timing_rows()
+    unweighed = [n for n in (serial or []) if n not in rows]
+    check("every SERIAL_SET test has a timing row", serial is not None and not unweighed,
+          f"unweighed: {unweighed} -- a missing row is billed 6 s, so the group "
+          f"that owns a 200 s test looks balanced on paper and runs long")
+
+    # 5. edges
     many = plan(sets, len(sel) + 10)
     check("N > test count collapses to non-empty groups",
           many is not None and len(many) == len(sel) and all(g["tests"].strip() for g in many),
