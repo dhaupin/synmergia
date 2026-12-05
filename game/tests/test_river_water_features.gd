@@ -134,6 +134,12 @@ func _falls_legs() -> void:
 		WaterKit.fall_segments(PackedFloat32Array([thresh - 0.01]), thresh).is_empty()) and _ok
 	_ok = _check("a drop at the threshold is a fall",
 		WaterKit.fall_segments(PackedFloat32Array([thresh]), thresh) == PackedInt32Array([0])) and _ok
+	# THE SHIPPED SEED ACTUALLY FALLS. The count is printed below, but a seed
+	# whose rivers never reached the threshold would ship the whole feature and
+	# never draw it, and a print cannot fail. This is the leg that says the
+	# game has a waterfall in it.
+	_ok = _check("the shipped seed's rivers fall (%d of %d segments)" % [real_falls, drops.size()],
+		real_falls >= 1) and _ok
 
 	var vol = VolScript.new()
 	vol.id = str(rd["id"])
@@ -216,6 +222,19 @@ func _falls_legs() -> void:
 		split.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size()],
 		split.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size() \
 			== whole.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size() - 6) and _ok
+	# THE SPLIT ON THE SHIPPED RIVER: the same agreement, on the seed the game
+	# boots, against the river law's own segment list rather than a planted
+	# one -- so the drawn water and the falls cannot drift apart segment by
+	# segment without this failing.
+	var whole_real: MeshInstance3D = kit.build_corridor(holder, vol, {"mouth_flare": 1.0})
+	var real_split: MeshInstance3D = kit.build_corridor(holder, vol, {
+		"mouth_flare": 1.0,
+		"drop_segments": segs,
+	})
+	var lost: int = whole_real.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size() \
+		- real_split.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size()
+	_ok = _check("the shipped river's ribbon loses one quad per falling segment (%d lost for %d falls)" % [
+		lost, segs.size()], lost == segs.size() * 6) and _ok
 	holder.queue_free()
 
 	# THE SHADER CARRIES THE DERIVED FOAM: the material the globe builds reads
