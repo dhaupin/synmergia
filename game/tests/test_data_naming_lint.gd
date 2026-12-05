@@ -1833,6 +1833,19 @@ func _run() -> void:
 		if not eid.begins_with("event_"):
 			bad_events.append("%s (missing event_ prefix)" % eid)
 		var etxt := _file_text("data/events", eb)
+		# A "monthly" event without a calendar anchor falls back to a fixed
+		# 30-day period, which drifts ~5 days a year and walks off the weekend it
+		# was authored for. Monthly IS the anchor.
+		var rp := RegEx.new()
+		rp.compile("recurrence_pattern\\s*=\\s*\"([^\"]*)\"")
+		var rp_m := rp.search(etxt)
+		if rp_m != null and rp_m.get_string(1).strip_edges().to_lower() == "monthly":
+			var ra := RegEx.new()
+			ra.compile("recurrence_day_of_month\\s*=\\s*(-?\\d+)")
+			var ra_m := ra.search(etxt)
+			var anchor := int(ra_m.get_string(1)) if ra_m != null else 0
+			if anchor < 1 or anchor > 28:
+				bad_events.append("%s (monthly with no calendar anchor 1..28)" % eid)
 		for entry in _bracket_inner(etxt, "rewards", "[").split("}"):
 			if not entry.contains("\"type\": \"item\""):
 				continue
