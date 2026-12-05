@@ -144,15 +144,9 @@ func _c_sensitivity_set() -> void:
 
 func _c_sensitivity_effect() -> void:
 	var p := _player()
-	var cam: Node = _cam()
-	if p == null or (cam == null and not ("look_yaw" in p)):
+	var cam := _cam()
+	if p == null:
 		return
-	if cam != null:
-		_ok("sensitivity applied to live camera",
-			is_equal_approx(cam.sensitivity, 2.5), "(sens %.2f)" % cam.sensitivity)
-	else:
-		_ok("globe look state alive after setting", "look_yaw" in p,
-			"(yaw %.2f)" % float(p.look_yaw))
 	# Drive a small touch-look swipe through the same bridge the HUD uses.
 	var bridge_emitted := false
 	var im := root.get_node_or_null("InputManager")
@@ -162,6 +156,22 @@ func _c_sensitivity_effect() -> void:
 			joy.camera_look.emit(Vector2(80, 0))
 			bridge_emitted = true
 	_ok("touch-look bridge emits", bridge_emitted)
+	# Where the slider lands depends on the camera family: the third-person
+	# controller IS a Camera3D carrying `sensitivity`, while the globe's camera
+	# is a plain Camera3D reached through the body's orbit. Reading
+	# `cam.sensitivity` unconditionally threw on the globe, so the assertion
+	# never ran -- a silent pass, not a check.
+	if cam != null and "sensitivity" in cam:
+		_ok("sensitivity applied to live camera",
+			is_equal_approx(float(cam.sensitivity), 2.5), "(sens %.2f)" % float(cam.sensitivity))
+	elif "look_yaw" in p:
+		var moved := absf(float(p.look_yaw) - _yaw_before_sens) > 0.0001
+		_ok("the slider reaches the globe camera (a swipe orbits the body)", moved,
+			"(yaw %.3f -> %.3f)" % [_yaw_before_sens, float(p.look_yaw)])
+	else:
+		_ok("a camera owner for camera_rotation_speed is reachable", false,
+			"no sensitivity property and no look_yaw")
+
 
 func _c_move_input() -> void:
 	# Right after the swipe, verify movement input still works (state machine

@@ -592,6 +592,39 @@ func _run() -> void:
 		_assert(not near_entry.is_empty() and not bool(near_entry.get("beyond_reach", true)), "moving inside the reach clears the beyond flag")
 		_assert(not near_entry.is_empty() and not bool(near_entry.get("disabled", true)), "moving inside the reach clears disabled too")
 		svc.clear_world_radius()
+
+		# An actor that is not a 3D body still hears the world. The lane read
+		# `player.global_position` into a Vector3, so a Control or Node2D actor
+		# (a HUD-side body, a menu seat) threw and the WHOLE world half of the
+		# snapshot vanished -- silence, not one bad row.
+		fake_player.global_position = Vector3.ZERO
+		var wolf3 = load("res://entities/enemy.gd").new()
+		var ed3 = EnemyDataScript.new()
+		ed3.display_name = "Wolf"
+		wolf3.enemy_data = ed3
+		wolf3.entity_id = "a11y_two_d_wolf"
+		root.add_child(wolf3)
+		wolf3.global_position = Vector3(2, 0, 0)
+		await process_frame
+		if es:
+			es.register_entity(wolf3, null, "a11y_two_d_wolf")
+		await process_frame
+		var seat := Control.new()
+		seat.name = "A11ySeatProbe"
+		root.add_child(seat)
+		await process_frame
+		var seat_snap: Array = svc.snapshot(seat)
+		var seat_has_wolf := false
+		for e in seat_snap:
+			if String(e.get("path", "")) == "world/entity:a11y_two_d_wolf":
+				seat_has_wolf = true
+		_assert(seat_snap != null and not seat_snap.is_empty(), "a snapshot for a non-3D actor still returns entries")
+		_assert(seat_has_wolf, "a non-3D actor still hears the world lane (no throw, no silence)")
+		if es:
+			es.unregister_entity(wolf3, "probe cleanup")
+		wolf3.queue_free()
+		seat.queue_free()
+		await process_frame
 	if es:
 		es.unregister_entity(enemy2, "probe cleanup")
 	if pm2:
