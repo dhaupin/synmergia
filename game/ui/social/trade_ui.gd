@@ -18,6 +18,47 @@ func _tradeservice() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("TradeService")) if tree and tree.root else null
 
+## The player this panel acts for. `open(id)` names it; `_on_open` falls back to
+## PlayerManager only when the caller did not. Everything the panel DOES is
+## attributed to this id: the trade's `player1` is data, not a claim about who
+## is looking, and the non-initiating side is a first-class trader.
+func _my_id_of() -> String:
+	if _player_id != "":
+		return _player_id
+	if _pm():
+		var local = _pm().get_local_player()
+		if local != null and is_instance_valid(local) and "entity_id" in local:
+			return str(local.entity_id)
+	return ""
+
+
+## The other party (for status lines).
+func _partner_id() -> String:
+	return _target_id if _my_id == _initiator_id else _initiator_id
+
+
+## An Item is a typed resource, not a dictionary: `item.get(key, default)` is a
+## runtime error in 4.7.2 (Resource.get takes ONE argument), and the picker
+## asked it that way -- so every row's label threw and the add never ran.
+func _item_field(item, key: String) -> String:
+	if item != null and key in item:
+		var value = item.get(key)
+		if value != null:
+			return str(value)
+	return ""
+
+
+## An item id's display name, off the one item catalog.
+func _item_name(item_id: String) -> String:
+	var tree := Engine.get_main_loop() as SceneTree
+	var data: Node = tree.root.get_node_or_null(NodePath("DataService")) if tree and tree.root else null
+	if data and data.has_method("get_item"):
+		var item = data.get_item(item_id)
+		if item and "display_name" in item and str(item.display_name) != "":
+			return str(item.display_name)
+	return item_id
+
+
 ## TradeUI - Item trading panel
 ## Migrated onto UIPanel base class.
 
@@ -26,6 +67,7 @@ enum TradeState { IDLE, PROPOSING, COUNTER_OFFER, ACCEPTED, CONFIRMING, COMPLETE
 var _initiator_id: String = ""
 var _target_id: String = ""
 var _trade_id: String = ""
+var _my_id: String = ""
 var _initiator_items: ItemList
 var _target_items: ItemList
 var _initiator_gold: int = 0
@@ -107,7 +149,7 @@ func _refresh_gold() -> void:
 	var trade: Dictionary = _tradeservice().get_trade(_trade_id)
 	if trade.is_empty():
 		return
-	var my_id := _initiator_id
+	var my_id := _my_id
 	var is_p1: bool = trade.get("player1") == my_id
 	var my_gold: int = trade.get("player1_gold", 0) if is_p1 else trade.get("player2_gold", 0)
 	var their_gold: int = trade.get("player2_gold", 0) if is_p1 else trade.get("player1_gold", 0)
@@ -117,7 +159,7 @@ func _refresh_gold() -> void:
 
 func _on_trade_confirmed(trade_id: String, player_id: String) -> void:
 	if _trade_id == trade_id and is_open():
-		var my_id := _initiator_id
+		var my_id := _my_id
 		if player_id == my_id:
 			_my_confirmed = true
 			_update_confirm_button()
@@ -128,7 +170,7 @@ func _on_trade_confirmed(trade_id: String, player_id: String) -> void:
 
 func _on_trade_unconfirmed(trade_id: String, player_id: String) -> void:
 	if _trade_id == trade_id and is_open():
-		var my_id := _initiator_id
+		var my_id := _my_id
 		if player_id == my_id:
 			_my_confirmed = false
 			_update_confirm_button()
@@ -162,7 +204,7 @@ func _unconfirm_if_needed(player_id: String) -> void:
 	var trade: Dictionary = _tradeservice().get_trade(_trade_id) if _tradeservice() else {}
 	if trade.is_empty():
 		return
-	var my_id := _initiator_id
+	var my_id := _my_id
 	var is_p1: bool = trade.get("player1") == my_id
 	if player_id != my_id:
 		if is_p1:
@@ -177,7 +219,7 @@ func _update_confirm_visual() -> void:
 	var trade: Dictionary = _tradeservice().get_trade(_trade_id) if _tradeservice() else {}
 	if trade.is_empty():
 		return
-	var my_id := _initiator_id
+	var my_id := _my_id
 	var is_p1: bool = trade.get("player1") == my_id
 	var p1_conf: bool = trade.get("player1_confirmed", false)
 	var p2_conf: bool = trade.get("player2_confirmed", false)
@@ -185,8 +227,10 @@ func _update_confirm_visual() -> void:
 	var their_conf: bool = p2_conf if is_p1 else p1_conf
 
 	if my_conf and their_conf:
-		_update_status("Both confirmed! Executing trade...")
-		_complete_trade()
+		# Completion is the SERVICE's: its confirmation countdown owns it and
+		# emits trade_completed. Announcing it here closed the panel and toasted
+		# "Trade completed!" before that countdown had run.
+		_update_status("Both confirmed. Finalizing...")
 
 func _on_trade_completed(_trade_id: String, _trades: Dictionary) -> void:
 	trade_completed.emit(_initiator_id, _target_id)
@@ -305,27 +349,24 @@ func _setup_content() -> void:
 	right_vbox.add_child(_their_gold_label)
 
 func _on_open() -> void:
-	# Try to load any active trade for the local player.
-	if _tradeservice() and _pm():
-		# get_local_player_id() does not exist on _pm(); resolve
-		# the id off the local player node (duck-typed like MenuManager).
-		var local = _pm().get_local_player()
-		var pid := ""
-		if local != null and is_instance_valid(local) and "entity_id" in local:
-			pid = str(local.entity_id)
-		if not pid.is_empty():
-			var active: Dictionary = _tradeservice().get_player_trade(pid)
-			if not active.is_empty():
-				_trade_id = active.get("trade_id", "")
-				_initiator_id = active.get("player1", "")
-				_target_id = active.get("player2", "")
-				_trade_state = TradeState.ACCEPTED
-				_update_status("Trade in progress with %s" % _target_id)
-				_refresh_items()
-			else:
-				_update_status("No trade in progress")
-
-
+	# Resuming an active trade. The id the panel was OPENED for wins over
+	# PlayerManager's idea of "local" (a server-side or pre-ready client has
+	# none), and the record's key is "id" -- reading "trade_id" left _trade_id
+	# empty, so every action on a resumed trade silently did nothing.
+	_my_id = _my_id_of()
+	if _tradeservice() == null or _my_id == "":
+		return
+	var active: Dictionary = _tradeservice().get_player_trade(_my_id)
+	if active.is_empty():
+		_update_status("No trade in progress")
+		return
+	_trade_id = str(active.get("id", ""))
+	_initiator_id = str(active.get("player1", ""))
+	_target_id = str(active.get("player2", ""))
+	_trade_state = TradeState.ACCEPTED
+	_update_status("Trade in progress with %s" % _partner_id())
+	_refresh_items()
+	_refresh_gold()
 
 func open_trade(initiator_id: String, target_id: String) -> void:
 	_initiator_id = initiator_id
@@ -348,39 +389,30 @@ func _refresh_items() -> void:
 	_initiator_items.clear()
 	_target_items.clear()
 
-	if not _tradeservice() or _trade_id.is_empty():
-		_initiator_items.add_item("(No items)")
-		_target_items.add_item("(No items)")
-		return
-
-	var trade: Dictionary = _tradeservice().get_player_trade(_initiator_id)
+	var trade: Dictionary = _tradeservice().get_trade(_trade_id) if _tradeservice() else {}
 	if trade.is_empty():
 		_initiator_items.add_item("(No items)")
 		_target_items.add_item("(No items)")
 		return
 
-	var items_key := "player1_items"
-	var their_key := "player2_items"
-	var my_items: Array = trade.get(items_key, [])
-	var their_items: Array = trade.get(their_key, [])
+	# Which column is MINE is the party I am, not the party that opened the
+	# trade: a player2 client used to see player1's items in its own column.
+	var my_key := "player1_items" if trade.get("player1") == _my_id else "player2_items"
+	var their_key := "player2_items" if my_key == "player1_items" else "player1_items"
+	_fill_item_list(_initiator_items, trade.get(my_key, []))
+	_fill_item_list(_target_items, trade.get(their_key, []))
 
-	if my_items.is_empty():
-		_initiator_items.add_item("(No items)")
-	else:
-		for item: Dictionary in my_items:
-			var item_name: String = item.get("name", "Unknown Item")
-			var qty: int = item.get("quantity", 1)
-			var label := item_name if qty <= 1 else "%s x%d" % [item_name, qty]
-			_initiator_items.add_item(label)
 
-	if their_items.is_empty():
-		_target_items.add_item("(No items)")
-	else:
-		for item: Dictionary in their_items:
-			var item_name: String = item.get("name", "Unknown Item")
-			var qty: int = item.get("quantity", 1)
-			var label := item_name if qty <= 1 else "%s x%d" % [item_name, qty]
-			_target_items.add_item(label)
+## The service stores {item_id, quantity}; the row shows the catalog's name
+## (reading `name` off that record showed "Unknown Item" for every trade).
+func _fill_item_list(list: ItemList, items: Array) -> void:
+	if items.is_empty():
+		list.add_item("(No items)")
+		return
+	for entry: Dictionary in items:
+		var item_name := _item_name(str(entry.get("item_id", "")))
+		var qty := int(entry.get("quantity", 1))
+		list.add_item(item_name if qty <= 1 else "%s x%d" % [item_name, qty])
 
 func _on_add_item() -> void:
 	# Check if locked (confirmed)
@@ -389,7 +421,7 @@ func _on_add_item() -> void:
 		return
 
 	if _inv_svc() and _trade_id:
-		var inv = _inv_svc().get_inventory(_initiator_id)
+		var inv = _inv_svc().get_inventory(_my_id)
 		if inv:
 			var available := _get_available_items(inv)
 			if available.is_empty():
@@ -421,9 +453,15 @@ func _show_item_selection_dialog(items: Array) -> void:
 			scroll.add_child(list)
 			for i in range(items.size()):
 				var item = items[i].get("item")
-				var label: String = str(item.get("display_name", str(item.get("id", "item")))) if item else "item"
-				var qty: String = str(item.get("quantity", 1)) if item and "quantity" in item else "1"
-				var rarity: String = str(item.get("rarity", "")) if item and "rarity" in item else ""
+				var label := _item_field(item, "display_name")
+				if label == "":
+					label = _item_field(item, "id")
+				if label == "":
+					label = "item"
+				var qty := _item_field(item, "quantity")
+				if qty == "":
+					qty = "1"
+				var rarity := _item_field(item, "rarity")
 				var btn := Button.new()
 				btn.text = "%s (x%s)%s" % [label, qty, "" if rarity == "" else " [%s]" % rarity]
 				btn.custom_minimum_size.y = 44
@@ -442,8 +480,10 @@ func _add_picker_item(entry: Dictionary) -> void:
 	if slot_idx < 0 or item == null or not _tradeservice():
 		show_notification("No items available to trade", false)
 		return
-	var display_name: String = str(item.get("display_name", "item"))
-	var success: bool = _tradeservice().add_item(_trade_id, _initiator_id, str(item.get("id", "")), 1)
+	var display_name := _item_field(item, "display_name")
+	if display_name == "":
+		display_name = "item"
+	var success: bool = _tradeservice().add_item(_trade_id, _my_id, _item_field(item, "id"), 1)
 	if success:
 		show_notification("Added %s to trade" % display_name)
 		_refresh_items()
@@ -466,7 +506,7 @@ func _set_gold_from_text(gold_text: String) -> void:
 		_update_gold_labels()
 		# Also update _tradeservice()
 		if _tradeservice() and _trade_id:
-			_tradeservice().add_gold(_trade_id, _initiator_id, _initiator_gold)
+			_tradeservice().add_gold(_trade_id, _my_id, _initiator_gold)
 	else:
 		show_notification("Invalid gold amount", false)
 
@@ -480,7 +520,7 @@ func _on_accept() -> void:
 	if _trade_state == TradeState.PROPOSING:
 		# Send the trade request
 		if _tradeservice():
-			var ok: bool = _tradeservice().request_trade(_initiator_id, _target_id)
+			var ok: bool = _tradeservice().request_trade(_my_id, _target_id)
 			if not ok:
 				show_notification("Failed to send trade request", false)
 				return
@@ -490,7 +530,7 @@ func _on_accept() -> void:
 	elif _trade_state == TradeState.ACCEPTED:
 		# Confirm/lock the trade
 		if _tradeservice() and _trade_id:
-			var ok: bool = await _tradeservice().confirm_trade(_trade_id, _initiator_id)
+			var ok: bool = await _tradeservice().confirm_trade(_trade_id, _my_id)
 			if ok:
 				_my_confirmed = true
 				_update_confirm_button()
@@ -507,13 +547,13 @@ func _on_toggle_confirm() -> void:
 		# Unconfirm
 		_my_confirmed = false
 		if _tradeservice() and _trade_id:
-			_tradeservice().unconfirm_trade(_trade_id, _initiator_id)
+			_tradeservice().unconfirm_trade(_trade_id, _my_id)
 		_update_confirm_button()
 		_update_status("Select items and confirm when ready")
 	else:
 		# Confirm
 		if _tradeservice() and _trade_id:
-			var ok: bool = await _tradeservice().confirm_trade(_trade_id, _initiator_id)
+			var ok: bool = await _tradeservice().confirm_trade(_trade_id, _my_id)
 			if ok:
 				_my_confirmed = true
 				_update_confirm_button()
@@ -523,21 +563,4 @@ func _on_cancel() -> void:
 	_trade_state = TradeState.CANCELED
 	trade_canceled.emit()
 	show_notification("Trade canceled", false)
-	close()
-
-func _complete_trade() -> void:
-	_trade_state = TradeState.COMPLETED
-
-	if _tradeservice() and _trade_id != "":
-		var ok: bool = await _tradeservice().confirm_trade(_trade_id, _initiator_id)
-		if ok:
-			show_notification("Trade completed!")
-			trade_completed.emit(_initiator_id, _target_id)
-		else:
-			show_notification("Trade confirmation failed.", false)
-	elif not _tradeservice() or _trade_id == "":
-		# No live trade registered yet -- surface a clear status to the player.
-		show_notification("Trade completed (offline).", true)
-		trade_completed.emit(_initiator_id, _target_id)
-
 	close()
