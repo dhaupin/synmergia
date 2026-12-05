@@ -490,10 +490,16 @@ echo "missing" >"${status_dir}/$(printf '%s' "${t}" | tr '/' '_')"
 return
 fi
 # LONG-TIMEOUT SET: the continent shards cost minutes (20 km boots
-# ~76 s + streamed faces ~50 s each). Everything else keeps 240 s.
+# ~76 s + streamed faces ~50 s each), and the live boot sim drives three
+# horde waves whose inter-wave breaks are SIMULATED seconds: on a loaded
+# host the authored 6 s break took 27-38 s of wall clock, and the whole
+# test measured 211 s -- 29 s under the default kill, i.e. the gate would
+# decide by host speed rather than by the world. Everything else keeps
+# 240 s.
 PER_TIMEOUT=240
 case "${t}" in
 probe_stream_continent_a|probe_stream_continent_b|probe_stream_continent_c|probe_stream_continent_d) PER_TIMEOUT=600 ;;
+test_full_boot_live) PER_TIMEOUT=600 ;;
 esac
 slug="$(printf '%s' "${t}" | tr '/' '_')"
 t0=$(date +%s)

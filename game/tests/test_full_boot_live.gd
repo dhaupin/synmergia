@@ -55,14 +55,19 @@ func _initialize() -> void:
 	# Watchdog: a SCRIPT ERROR mid-run aborts the _run coroutine (quit()
 	# never executes) and the process then ticks forever -- the exact hang
 	# the first live run produced. Force-exit so the failure is reported.
+	# The bound is a CRASH detector, not a speed limit: the sim advances on
+	# delta and stretches with host load (211 s end to end measured here), so
+	# it sits above that and under the runner's 600 s kill for this test. A
+	# 300 s bound judged the host: a loaded runner could reach it while the
+	# horde was still advancing.
 	var wd := Timer.new()
-	wd.wait_time = 300.0
+	wd.wait_time = 540.0
 	wd.one_shot = true
 	wd.timeout.connect(func():
 		if not _watchdog_fired[0]:
 			_watchdog_fired[0] = true
 			_fail += 1
-			print("  FAIL: watchdog timeout (300s) - a phase crashed the run coroutine")
+			print("  FAIL: watchdog timeout (540s) - a phase crashed the run coroutine")
 			quit(1))
 	root.add_child(wd)
 	wd.start()
