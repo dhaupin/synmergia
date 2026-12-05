@@ -40,6 +40,14 @@ const VAULT_ACCOUNT: int = 2
 @export var personal_max_size: int = 0
 @export var guild_max_size: int = 0
 
+## Gold ceilings: the most GOLD (not slots) one kind of vault can hold. These
+## were the last two literals in `vault_service.gd` -- the sizes and prices had
+## already moved here, so the cap on the purse was the one number a designer
+## could not retune. 0 means "not authored": the service then caps at its
+## historic number rather than granting an unbounded vault.
+@export var personal_gold_limit: int = 0
+@export var guild_gold_limit: int = 0
+
 static var _current: VaultBalanceData = null
 
 
@@ -75,6 +83,21 @@ func max_size(vault_type: int) -> int:
 		VAULT_GUILD:
 			return guild_max_size
 	return -1
+
+
+## The gold ceiling for a vault type, or 0 when that kind is not authored.
+## The ACCOUNT vault rides the GUILD ceiling on purpose: it is the account-wide
+## purse and the two have always shared one number (the service picked the
+## personal cap when the kind was personal and the guild cap otherwise, and a
+## round that moves this must not quietly change what an account vault allows).
+## Splitting it is a new field here, never a branch in the service.
+func gold_limit(vault_type: int) -> int:
+	match vault_type:
+		VAULT_PERSONAL:
+			return personal_gold_limit
+		VAULT_GUILD, VAULT_ACCOUNT:
+			return guild_gold_limit
+	return 0
 
 
 func is_valid() -> bool:

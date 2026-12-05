@@ -12,3 +12,5 @@ guild_base_size = 200
 account_base_size = 50
 personal_max_size = 200
 guild_max_size = 500
+personal_gold_limit = 999999999
+guild_gold_limit = 9999999999
