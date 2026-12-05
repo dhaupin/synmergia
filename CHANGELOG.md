@@ -14,6 +14,39 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### Added
 
+- **The six-service face of a mega round: a frame cycle, a clamped deposit, a
+  swallowed skill.** `ScopeHierarchy._validate()` could never see a cycle that
+  sat beside a valid root (a cyclic node has a parent, so no root walk reaches
+  it) and `ScopeEngine.load_hierarchy()` built a partial tree from it; it now
+  refuses the unreached node by name after one root. `vault_service.deposit_gold`
+  silently clamped to the vault's remaining room and returned `true`, so the
+  caller's `gold_deposited` said 400 when the player asked for 1,000; it refuses
+  by name instead (`vault_full`, `nothing_to_deposit`, `not_enough_gold`,
+  `no_vault`, `deposit_locked`), capacity before purse. And
+  `CharacterData.set_action_slot` refused every index above 7 while the action
+  bar pages 36, so a skill dropped on bar 2 or 3 vanished on the next refresh;
+  the schema now carries `ACTION_SLOT_COUNT` (36), grows on write only, and
+  refuses 36/-1 by name.
+
+- **Three dead keyboard bindings are gone, and a gate now proves a binding has a
+  consumer.** `sit` (Z) and `emote` (/) were authored in `KeybindLaw` with
+  nothing reading either -- there is no sit mechanic, and the emote vocabulary
+  is a *typed* chat command -- so they are deleted rather than carried. The new
+  `test_input_consumers` walks all 46 live actions, presses each one's key
+  through `InputManager._get_keyboard_action`, and prints the consumer it found
+  (`file:line`); a shrinking ledger records the one action still shadowed
+  (`open_chat`, because the dock opens from a raw Enter read in `MenuManager`).
+
+- **One input table: `core/input/keybind_law.gd` now carries every keyboard
+  binding, not just the 22 Settings rows.** `InputManager` seeds its dispatch
+  map from the law (it kept a second copy of the same defaults, which is how
+  `toggle_pvp` could claim H while the HUD opened the blacksmith on it), and
+  `ui/hud/hud_hotkeys.gd` resolves a press through the table instead of
+  matching raw keycodes. The seven `open_*` rows that bound a real InputMap
+  action while the HUD read its own literal are now the action that opens the
+  panel, so a rebind reaches the HUD. `ultimate` reaches the action bar's new
+  signature slot, which empties `NO_CONSUMER_ACTIONS`.
+
 - **Every remaining Settings key now has a reader, not just a control.** The
   Settings panel authored 98 keys; 65 of them changed nothing. This round wires
   the rest of the panel: the 22 keybind rows (`core/input/keybind_law.gd` is the
@@ -96,6 +129,32 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### Fixed
 
+- **A cycle beside a valid root was accepted** by the scope hierarchy
+  (`core/frame/srv/scope_hierarchy.gd`): the old walk started at roots only, so
+  a two-node loop that also declared one root was unreachable and invisible.
+  The existing "cycle rejected" leg passed for the wrong reason (its loop
+  declared zero roots, which the root-count check already refused). The new leg
+  failed on the old code and passes now. `world_state.gd`'s header claimed `/`
+  was rejected while `SAFE_CHARS` keeps it as the separator; the doc and the new
+  legs agree now.
+
+- **`--lint-sets` was 20 pinned deep and four sets short**: the round's new
+  tests (`test_action_slots`, `test_input_consumers`,
+  `test_economy_vault_refusal`, `srv/test_world_state`) each landed without a
+  home and would have been orphan failures in CI. Sets now declare 500 names
+  against 520 runnable tests, 20 still pinned.
+
+- **Four keys did two jobs each; each now does one.** Q was dodge AND the quest
+  log (Q keeps dodge, the quest log is J), J was the quest log AND the
+  chronicle (the chronicle moves to F7), O was settings AND friends (O is
+  settings, F is friends), R was the ultimate AND the trade window (the ultimate
+  keeps R, trade moves to F6), and ESC was settings AND the back stack (ESC is
+  the back stack, settings is O). `test_input_law` fails on any new duplicate.
+- **`notify_guild_online` has an emitter.** `GuildService` bridges
+  `FriendsService.player_status_changed` -- the tree's one presence book -- and
+  announces a guild member's offline->online flip once, never for the local
+  seat, with the member id as the dedupe key.
+
 - **The colour-blind setting did nothing.** `SettingsPanel._apply_colorblind_shader`
   logged the mode name and applied no shader; `core/ui/colorblind_filter.gd` now
   mounts one post-process layer over `data/shaders/colorblind.gdshader`, chosen
@@ -144,6 +203,61 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
   `0`, so every record-backed bag looked one slot deep (`ca7a3321`).
 
 ### Tests
+
+- **`test_action_slots` (20 legs)** pins the schema to the bar
+  (`SLOTS_PER_BAR x BAR_COUNT == ACTION_SLOT_COUNT`), round-trips bars 2/3 and
+  index 35, refuses 36/-1/-2, and proves an old eight-slot save keeps slots 0-7
+  verbatim after a bar-2 write. It also pins `EXPECTED_LEGS`: the lane's first
+  version silently ran 14 of its 19 legs because an untyped `Array` assignment
+  raised `SCRIPT ERROR`, which aborts the *function* and still exits 0 -- the
+  same blindness class the sets lint exists to catch, one level down.
+
+- **`test_input_consumers` (159 legs)** names every action's consumer, allows
+  TAB's double meaning and U's dismount/stable share by name, re-asserts
+  uniqueness through `KeybindLaw.duplicate_keys()`, and carries a negative
+  control that runs the same scanner over a fabricated action so a scanner that
+  stopped discriminating cannot pass.
+
+- **`srv/test_world_state` (33 legs)** is the first co-located gate for
+  `WorldState` (only probes touched it): erase is a delta (a cleared key keeps a
+  `{cleared: true}` tombstone naming the clearer and is revived by a later
+  write), and `harvest` / `harvest/iron_1` are different paths. Break-first
+  proven by neutering the tombstone write.
+
+- **`test_economy_vault_refusal` (13 legs)** distinguishes the four ways a
+  deposit can fail and proves the whole amount lands when it should (no clamp).
+  Before the service change the leg died on `Invalid access to property
+  'last_gold_refusal'` -- the reason did not exist to read.
+
+- **`probe_forge` was miscounting its own equation**, which is why it flipped
+  one shard in three: it counted every `forge_ate_it` as a scar, but a failure
+  at level 0 cannot scar (`old_level > 0` guard), and it also demanded
+  `upgrade_level > baseline_level`, which the law never said. Now it prints its
+  terms (`max 17 = 16 + lv 1 + downgrades 0 (failures 0)`) and passed 25/25
+  consecutive runs.
+
+- **`docs/access/controls.md`** ships the keyboard map to a player for the first
+  time, derived from the law (47 keys in the law, 47 documented, none invented)
+  with the five resolved clashes as a before/after table and the two deliberate
+  shares named. `python3 scripts/check_docs_links.py` -> `Markdown links OK (216
+  files)`.
+
+- **Two load-sensitive legs stopped flaking in a full shard.** `test_damage_numbers_fade`
+  demanded `is_equal_approx(alpha, 0.5)` from a tween sampled at `_process(0.0)`
+  (a real reading is 0.499333) and now reads a band; `test_full_boot_live`
+  sampled one physics frame after its last swing, so on a loaded CI shard the
+  hitbox landed late and both dummy legs failed -- it now waits for the damage
+  inside a bounded window. Both passed alone and failed only in the 130-test
+  shard, which is exactly the shape of a fragile assertion, not a product bug.
+- **`test_input_law`**: no duplicate keys, the resolved clashes, every
+  `open_*` action reaching a MenuManager panel or a HUD child, no keycode match
+  left in `hud_hotkeys.gd`, no copy of the defaults left in `input_manager.gd`,
+  and a saved rebind changing what the resolver answers. Plus
+  **`test_ultimate_slot`** and **`test_guild_online_notify`**.
+- **`scripts/probe_hud_pixels.sh`** renders the real thing: 17 checks over
+  `xvfb-run` (a colour-blind filter that changes 100% of sampled pixels and
+  restores the control frame byte-for-byte, three Settings tabs, and the mounted
+  HUD). A manual receipt, not a CI set: it needs a software GL stack.
 
 - `test_keybinds` (26 legs), `test_chat_settings` (26), `test_notification_settings`
   (55), `test_social_settings` (54), `test_camera_settings` (35) and

@@ -21,8 +21,19 @@ const Species = preload("res://core/schemas/species.gd")
 @export var signature_switches: int = 0         # number of times signature has been changed
 @export var signature_change_cost: int = 1000   # gold cost to change signature (after first free switch)
 
-# Action Bar (8 slots)
-@export var action_bar_slots: Array[String] = []  # skill IDs bound to slots 0-7
+# Action Bar (36 slots: three bars of twelve, the paging ui/components/
+# action_bar.gd draws). The list is grown on WRITE, not at load, so a save made
+# when this held eight entries keeps its first eight untouched and simply grows
+# when a slot above 7 is first used.
+@export var action_bar_slots: Array[String] = []  # skill IDs, index 0..35
+
+## The ONE index space a stored skill slot can occupy. The bar's own paging is
+## SLOTS_PER_BAR (12) x BAR_COUNT (3) and its `ULTIMATE_SLOT` (-2) is a widget
+## sentinel that is never stored; test_action_slots pins the product against
+## this constant so the two cannot drift apart again (they did: this stopped at
+## 7 while the bar paged 36, so a skill on bar 2 or bar 3 was refused here and
+## vanished on the next refresh).
+const ACTION_SLOT_COUNT: int = 36
 
 # Player Titles
 @export var unlocked_titles: Array[String] = []  # unlocked title IDs
@@ -241,26 +252,32 @@ func get_available_skill_points() -> int:
 func get_skill_upgrade_level(skill_id: String) -> int:
 	return skill_upgrades.get(skill_id, 0)
 
-## Set action bar slot to a skill ID
+## Set action bar slot to a skill ID. A slot outside 0..35 REFUSES BY NAME
+## instead of silently dropping the write: the index that used to vanish here
+## (bar 2 and bar 3) looked to the player like a skill that would not stay put.
 func set_action_slot(slot_index: int, skill_id: String) -> void:
-	if slot_index < 0 or slot_index > 7:
+	if slot_index < 0 or slot_index >= ACTION_SLOT_COUNT:
+		push_warning("CharacterData.set_action_slot: slot %d is outside 0..%d (the ultimate slot is a widget sentinel and is never stored)" % [slot_index, ACTION_SLOT_COUNT - 1])
 		return
-	while action_bar_slots.size() < 8:
+	while action_bar_slots.size() < ACTION_SLOT_COUNT:
 		action_bar_slots.append("")
 	action_bar_slots[slot_index] = skill_id
 
-## Get skill ID at action bar slot
+## Get skill ID at action bar slot. An index outside 0..35 reads as empty (a
+## GET has no write to refuse); an index that is in range but past the end of a
+## shorter, older save is empty too -- that is the save-compat answer, not a
+## clamp.
 func get_action_slot(slot_index: int) -> String:
-	if slot_index < 0 or slot_index > 7:
+	if slot_index < 0 or slot_index >= ACTION_SLOT_COUNT:
 		return ""
 	if slot_index >= action_bar_slots.size():
 		return ""
 	return action_bar_slots[slot_index]
 
-## Get all action bar slots as array
+## Get all action bar slots as array (the whole bar, not the first 8)
 func get_action_bar() -> Array[String]:
 	var result: Array[String] = []
-	for i in range(8):
+	for i in range(ACTION_SLOT_COUNT):
 		result.append(get_action_slot(i))
 	return result
 

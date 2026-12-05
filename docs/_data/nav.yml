@@ -21,6 +21,8 @@
       url: /access/
     - title: Human Accessibility
       url: /access/human/
+    - title: Controls
+      url: /access/controls/
     - title: Agent Access
       url: /access/agents/
     - title: gamestruct

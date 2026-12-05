@@ -224,7 +224,10 @@ func _run() -> void:
 	log.toggle_open()
 	_check(log.is_visible_in_tree(), "toggling again shows it")
 	var hotkeys := FileAccess.get_file_as_string("res://ui/hud/hud_hotkeys.gd")
-	_check(hotkeys.contains("KEY_F8") and hotkeys.contains("_toggle_combat_log"),
-		"F8 is bound to the combat log toggle")
+	var law := preload("res://core/input/keybind_law.gd")
+	_check(law.other_key("open_combat_log") == KEY_F8,
+		"F8 is the law's combat-log binding (one key table, not a raw match here)")
+	_check(hotkeys.contains("_toggle_combat_log"),
+		"the HUD dispatches the combat-log toggle")
 	log.queue_free()
 	await process_frame

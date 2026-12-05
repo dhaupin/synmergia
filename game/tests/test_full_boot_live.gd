@@ -250,7 +250,16 @@ func _run() -> void:
 	for i in range(5):
 		player.create_hitbox(raw)
 		await physics_frame
+	# A hitbox created on a loaded shard can miss the tick it was born on, so
+	# the damage lands a frame or two later. Wait for it with a bounded window
+	# instead of sampling the single frame after the last swing -- the claim is
+	# "the armour path ran", not "it ran within 16 ms".
 	var hp1: int = dummy.health_component.current_health
+	var wait_frames := 90
+	while hp1 >= hp0 and wait_frames > 0:
+		await physics_frame
+		wait_frames -= 1
+		hp1 = dummy.health_component.current_health
 	_ok("dummy took damage (armor/resist path ran)", hp1 < hp0,
 		"(%d -> %d)" % [hp0, hp1])
 	dummy.health_component.heal(50)

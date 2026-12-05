@@ -14,11 +14,24 @@ const SLOTS_PER_BAR: int = 12
 const BAR_COUNT: int = 3
 const TOTAL_SLOTS: int = SLOTS_PER_BAR * BAR_COUNT
 
+## The ultimate is ONE slot the bar does not page: it rides after the twelve
+## numbered slots and casts the character's SIGNATURE skill (the `_sig` skill
+## the class data authors with `upgradable = false`). It is not slot 13 --
+## `ability_13` is not an action, and the numbered keys stop at twelve -- so it
+## gets its own sentinel instead of an index nothing can distinguish.
+const ULTIMATE_SLOT: int = -2
+const ULTIMATE_ACTION: String = "ultimate"
+
 ## Slots data
 var _slots: Array = []
 var _slot_data: Dictionary = {}
 var _keybinds: Array = []
 var _char_data: CharacterData
+var _ultimate_slot: Control = null
+## Why the last ultimate press refused ("" = it cast). Named, because a key
+## that looks bound and casts nothing is the dead-write class this bar exists
+## to avoid.
+var last_ultimate_refusal: String = ""
 
 ## State
 var _current_bar: int = 0
@@ -47,6 +60,8 @@ func _ready() -> void:
 	_connect_signals()
 	_build_keybinds()
 	_setup_accessibility()
+	# The signature skill arrives with the body, not with the bar.
+	refresh_ultimate_slot.call_deferred()
 
 func _setup_accessibility() -> void:
 	focus_mode = Control.FOCUS_ALL
@@ -54,8 +69,12 @@ func _setup_accessibility() -> void:
 	update_accessibility_settings(false, 1.0, false)
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	# Update focus styles for all slots (_slots is a flat array of slot
-	# controls for the visible bar, not per-bar sub-arrays)
-	for slot in _slots:
+	# controls for the visible bar, not per-bar sub-arrays). The ultimate
+	# slot sits outside that ring, so it joins the list here.
+	var all_slots: Array = _slots.duplicate()
+	if _ultimate_slot != null and is_instance_valid(_ultimate_slot):
+		all_slots.append(_ultimate_slot)
+	for slot in all_slots:
 		if slot and is_instance_valid(slot):
 			slot.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 			var style: StyleBoxFlat = slot.get_theme_stylebox("panel")
@@ -188,11 +207,24 @@ func _setup_ui() -> void:
 		bar_container.add_child(slot)
 		_slots.append(slot)
 
+	# The ultimate rides after the twelve. It is NOT appended to _slots: paging
+	# and the numbered keys own that ring, and the ultimate is one skill.
+	_ultimate_slot = _create_slot(SLOTS_PER_BAR, "UltimateSlot", false)
+	_ultimate_slot.tooltip_text = "Ultimate -- casts your signature skill"
+	UIStyles.apply_accessibility(_ultimate_slot, "Ultimate", "Casts your signature skill")
+	var ultimate_label: Label = _ultimate_slot.get_node_or_null("Keybind")
+	if ultimate_label != null:
+		ultimate_label.text = _ultimate_key_text()
+	bar_container.add_child(_ultimate_slot)
+
 	_update_visible_bar()
 
-func _create_slot(index: int) -> Control:
+## `slot_name` names a slot that is not part of the numbered ring, and
+## `interactive` false keeps the ring's drag / right-click-clear handlers off
+## it (a handler bound to the ring index would clear somebody else's slot).
+func _create_slot(index: int, slot_name: String = "", interactive: bool = true) -> Control:
 	var slot := PanelContainer.new()
-	slot.name = "Slot_%d" % index
+	slot.name = slot_name if slot_name != "" else "Slot_%d" % index
 	slot.custom_minimum_size = Vector2(52, 52)
 	slot.mouse_filter = Control.MOUSE_FILTER_PASS
 	slot.focus_mode = Control.FOCUS_ALL
@@ -304,7 +336,8 @@ func _create_slot(index: int) -> Control:
 	glow_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	slot.add_child(glow_overlay)
 
-	slot.gui_input.connect(_on_slot_gui_input.bind(index))
+	if interactive:
+		slot.gui_input.connect(_on_slot_gui_input.bind(index))
 	return slot
 
 func _create_spiral_under() -> Texture2D:
@@ -348,9 +381,8 @@ func _get_keybind_text(index: int, bar_index: int = 0) -> String:
 	return str(index + 1)
 
 func _connect_signals() -> void:
-	var tree := Engine.get_main_loop() as SceneTree
-	var input_manager := tree.root.get_node_or_null(NodePath("InputManager")) if tree and tree.root else null
-	if input_manager:
+	var input_manager := _input_manager()
+	if input_manager and not input_manager.player_input.is_connected(_on_player_input):
 		input_manager.player_input.connect(_on_player_input)
 
 func _on_page_button_pressed(bar_index: int) -> void:
@@ -407,29 +439,146 @@ func _on_player_input(action: String, pressed: bool) -> void:
 	if not pressed:
 		return
 
-	var slot_index := -1
-	match action:
-		"ability_1": slot_index = 0
-		"ability_2": slot_index = 1
-		"ability_3": slot_index = 2
-		"ability_4": slot_index = 3
-		"ability_5": slot_index = 4
-		"ability_6": slot_index = 5
-		"ability_7": slot_index = 6
-		"ability_8": slot_index = 7
-		"ability_9": slot_index = 8
-		"ability_10": slot_index = 9
-		"ability_11": slot_index = 10
-		"ability_12": slot_index = 11
-
+	var slot_index := slot_for_action(action)
+	if slot_index == ULTIMATE_SLOT:
+		use_ultimate()
+		return
 	if slot_index >= 0:
 		_use_slot(slot_index)
 		# Route to the local player's skillbar: keys 1-8 cast the bound
 		# skill via player body's use_skill (CombatSystem resolves
 		# target/damage from there). Was visual-only before this.
-		var player = get_tree().get_first_node_in_group("players")
+		var player = _local_player()
 		if player != null and player.has_method("use_skill"):
 			player.use_skill(slot_index)
+
+
+## Which slot an action fires. The numbered actions keep their authored order
+## (ability_1 -> slot 0 ... ability_12 -> slot 11), the ultimate gets its own
+## sentinel, and everything else names no slot at all.
+static func slot_for_action(action: String) -> int:
+	if action == ULTIMATE_ACTION:
+		return ULTIMATE_SLOT
+	if not action.begins_with("ability_"):
+		return -1
+	var n := action.trim_prefix("ability_").to_int()
+	if n < 1 or n > SLOTS_PER_BAR:
+		return -1
+	return n - 1
+
+
+## The data convention for a signature skill: those files end in `_sig` and set
+## `upgradable = false` (data/skills/*/*_sig.tres). The skill id is the one name
+## both the .tres and the runtime Skill carry, so the marker lives there.
+static func is_signature_skill_id(skill_id: String) -> bool:
+	return skill_id.strip_edges().ends_with("_sig")
+
+
+## Cast the signature skill through the body's own cast path. Refuses by name
+## when the body has no signature yet: the class data does not put it in
+## `starting_skills` (it is the level-10 choice), so an empty ultimate slot is
+## the honest state, not a key that flashes and casts nothing.
+func use_ultimate() -> void:
+	var index := _signature_index()
+	if index < 0:
+		last_ultimate_refusal = "no signature skill in the skillbar (the ultimate action needs one)"
+		push_warning("ActionBar: " + last_ultimate_refusal)
+		_refresh_ultimate_slot(-1)
+		return
+	last_ultimate_refusal = ""
+	_refresh_ultimate_slot(index)
+	if _ultimate_slot != null and is_instance_valid(_ultimate_slot):
+		_flash_slot(_ultimate_slot)
+		_play_glow_animation(_ultimate_slot)
+	var player := _local_player()
+	if player != null and player.has_method("use_skill"):
+		player.use_skill(index)
+
+
+## Find the signature slot without casting (called when the bar opens, so the
+## ultimate shows its skill before the first press).
+func refresh_ultimate_slot() -> void:
+	_refresh_ultimate_slot(_signature_index())
+
+
+func _signature_index() -> int:
+	var skills := _skillbar()
+	for i in range(skills.size()):
+		var skill: Variant = skills[i]
+		if skill != null and skill is Object \
+				and is_signature_skill_id(_skill_field(skill, "skill_id")):
+			return i
+	return -1
+
+
+func _skillbar() -> Array:
+	var player := _local_player()
+	if player == null:
+		return []
+	var skills: Variant = player.get("skillbar")
+	return skills if skills is Array else []
+
+
+## A resource property that may not exist on every Skill-shaped object, read as
+## text so a null never becomes the string "<null>".
+func _skill_field(skill: Object, field: String) -> String:
+	var value: Variant = skill.get(field)
+	return "" if value == null else str(value)
+
+
+## Paint the ultimate slot from the signature skill, or leave it visibly empty.
+## The slot carries no cooldown of its own: the body's cast path owns that.
+func _refresh_ultimate_slot(skill_index: int) -> void:
+	if _ultimate_slot == null or not is_instance_valid(_ultimate_slot):
+		return
+	var icon: TextureRect = _ultimate_slot.get_node_or_null("VBox/Icon")
+	if icon == null:
+		return
+	var skills := _skillbar()
+	if skill_index < 0 or skill_index >= skills.size():
+		icon.texture = null
+		icon.modulate = UIStyles.COLORS.spent
+		return
+	var skill: Variant = skills[skill_index]
+	if skill == null or not (skill is Object):
+		return
+	var skill_id := _skill_field(skill, "skill_id")
+	var icon_dict := {"skill_id": skill_id, "skill_type": int(skill.get("skill_type"))}
+	var data_svc := _data_svc()
+	if data_svc != null and data_svc.has_method("get_skill"):
+		var schema = data_svc.get_skill(skill_id)
+		if schema != null:
+			icon_dict["icon_path"] = str(schema.get("icon_path"))
+	var texture := IconResolver.get_skill_icon_from_dict(icon_dict)
+	if texture != null:
+		icon.texture = texture
+		icon.modulate = Color.WHITE
+
+
+## The ultimate's label is the key the player actually bound, read from the
+## same table the Settings panel writes.
+func _ultimate_key_text() -> String:
+	var input_manager := _input_manager()
+	if input_manager != null and input_manager.has_method("get_keybind"):
+		var keys: Array = input_manager.get_keybind(ULTIMATE_ACTION)
+		if not keys.is_empty() and int(keys[0]) > 0:
+			return OS.get_keycode_string(int(keys[0]))
+	return OS.get_keycode_string(KEY_R)
+
+
+func _local_player() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_tree().get_first_node_in_group("players")
+
+
+## Runtime autoload lookup (script-mode-safe, like `_data_svc`).
+func _input_manager() -> Node:
+	var ml := Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree):
+		return null
+	var tree := ml as SceneTree
+	return tree.root.get_node_or_null(NodePath("InputManager")) if tree.root else null
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed:

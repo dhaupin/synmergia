@@ -1,36 +1,28 @@
-## HudHotkeys - Single authority for all HUD panel keybinds.
+## HudHotkeys - the HUD's dispatcher. It owns NO key table.
 ##
-## All HUD keypresses are handled here and routed to MenuManager.
-## No InputManager dependency -- listens to raw key events directly.
-## Esc closes the topmost panel. Other keys toggle specific panels.
+## Every key it acts on is resolved through `core/input/keybind_law.gd`: the
+## rebindable rows are read from the player's saved keycode (via
+## `InputManager.matches_setting`), and the rows the panel does not author come
+## from the law's `OTHER_BINDINGS`. The old version matched raw keycodes here,
+## which is why seven `open_*` rows in Settings bound a real InputMap action
+## and still did nothing: the HUD never asked the table, so a rebind was
+## shadowed by this file's own copy. It also meant the two tables could
+## disagree on a key, and they did -- Q was dodge AND quests, J was quests AND
+## the chronicle, O was settings AND friends, ESC was settings AND the back
+## stack. The law now resolves each clash once; this file only dispatches.
 ##
-## Keymap:
-##   ESC  -> close topmost panel
-##   I    -> inventory
-##   C    -> character panel
-##   P    -> party
-##   G    -> guild
-##   F    -> friends
-##   Q    -> quests
-##   B    -> bank/vault
-##   K    -> skill academy
-##   H    -> blacksmith
-##   M    -> world map
-##   N    -> notifications
-##   O    -> settings/options
-##   Y    -> achievements
-##   X    -> character transfer
-##   R    -> trade
-##   T    -> titles
-##   V    -> sky almanac (Skyward Concord)
-##   L    -> lobby (matchmaking / duels / LFG -- the lobby is canonical)
-##   F9   -> community voting (VotingUI; V is the sky almanac and J the
-##           chronicle, so the vote board takes the next free function key)
-##   F8   -> combat log (the one HUD panel with no MenuManager id: it is a
-##           always-on surface, and hiding it silently would be worse than
-##           showing it -- the toggle announces itself)
-##   TAB  -> cycle targets (or focus within panel)
+## Keymap (authored in KeybindLaw): ESC back stack, I inventory, C character,
+## P party, G guild, F friends, J quests, B bank, K skill academy, H blacksmith,
+## M world map, N faction, O settings, Y achievements, X transfer, R trade,
+## T titles, V sky almanac, L lobby, U stable (or dismount when mounted),
+## F7 chronicle, F8 combat log, F9 vote board, TAB the panel ring / targeting.
+##
+## The phase matters: this runs in `_unhandled_input`, so a focused text field
+## eats the key first and typing "q" in chat cannot open the quest log. TAB is
+## the one exception, dispatched from `_input` (see below).
 extends Node
+
+const KeybindLaw = preload("res://core/input/keybind_law.gd")
 
 var _hud: CanvasLayer
 var _mm: Node
@@ -58,6 +50,9 @@ func bind(hud: CanvasLayer) -> void:
 ## `_unhandled_input` would be the SECOND stop of one press. The menus hit
 ## the same law (test_menu_tab_focus). Every other key stays unhandled so a
 ## text field eats it first.
+##
+## TAB stays a literal here on purpose: we are racing the ENGINE's focus walk,
+## and the key that starts that walk is not one the player can rebind.
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey:
 		return
@@ -83,92 +78,73 @@ func _unhandled_input(event: InputEvent) -> void:
 	var k: InputEventKey = event
 	if not k.pressed or k.echo:
 		return
-	var keycode: int = k.physical_keycode
-	if keycode == 0:
-		keycode = k.keycode
+	var action := _action_for_key(k)
+	if action == "":
+		return
+	# Only a key this dispatcher really serves is swallowed: movement, sprint,
+	# abilities and targeting share this phase with the body's poll, and eating
+	# one of those would kill the action it belongs to.
+	get_viewport().set_input_as_handled()
+	_dispatch(action)
 
-	match keycode:
-			KEY_ESCAPE:
-				_handle_escape()
-				get_viewport().set_input_as_handled()
-			KEY_I:
-				_toggle_panel("inventory")
-				get_viewport().set_input_as_handled()
-			KEY_C:
-				_toggle_panel("character")
-				get_viewport().set_input_as_handled()
-			KEY_P:
-				_toggle_panel("party")
-				get_viewport().set_input_as_handled()
-			KEY_G:
-				_toggle_panel("guild")
-				get_viewport().set_input_as_handled()
-			KEY_F:
-				_toggle_panel("friends")
-				get_viewport().set_input_as_handled()
-			KEY_U:
-				# The stable rides with the saddle: one key, two lawful
-				# meanings. Mounted, U taps out of the saddle (the body's
-				# poll dismisses this same frame; the toggle must not fight
-				# it, so the event is swallowed) -- unmounted, U opens the
-				# stable. F stays the friends panel exactly where it was.
-				var rider_id := ""
-				if GameManager and GameManager.selected_character_data:
-					rider_id = str(GameManager.selected_character_data.id)
-				if RideService != null and rider_id != "" \
-						and RideService.active_mount_id(rider_id) != "":
-					get_viewport().set_input_as_handled()
-				else:
-					_toggle_panel("mounts")
-					get_viewport().set_input_as_handled()
-			KEY_Q:
-				_toggle_panel("quests")
-				get_viewport().set_input_as_handled()
-			KEY_B:
-				_toggle_panel("bank")
-				get_viewport().set_input_as_handled()
-			KEY_K:
-				_toggle_panel("skill_academy")
-				get_viewport().set_input_as_handled()
-			KEY_H:
-				_toggle_panel("blacksmith")
-				get_viewport().set_input_as_handled()
-			KEY_M:
-				_toggle_world_map()
-				get_viewport().set_input_as_handled()
-			KEY_O:
-				_toggle_settings()
-				get_viewport().set_input_as_handled()
-			KEY_N:
-				_toggle_panel("faction")
-				get_viewport().set_input_as_handled()
-			KEY_Y:
-				_toggle_panel("achievement")
-				get_viewport().set_input_as_handled()
-			KEY_X:
-				_toggle_panel("transfer")
-				get_viewport().set_input_as_handled()
-			KEY_R:
-				_toggle_panel("trade")
-				get_viewport().set_input_as_handled()
-			KEY_T:
-				_toggle_panel("titles")
-				get_viewport().set_input_as_handled()
-			KEY_V:
-				_toggle_panel("sky_almanac")
-				get_viewport().set_input_as_handled()
-			KEY_J:
-				_toggle_panel("chronicle")
-				get_viewport().set_input_as_handled()
-			KEY_L:
-				_toggle_panel("lobby")
-				get_viewport().set_input_as_handled()
-			KEY_F8:
-				_toggle_combat_log()
-				get_viewport().set_input_as_handled()
-			KEY_F9:
-				_toggle_panel("voting")
-				get_viewport().set_input_as_handled()
+
+## The action a key means, resolved through the law in two passes: the
+## rebindable rows first (they read the player's saved keycode, so the table
+## the player edited is the authority), then the rows the panel does not author.
+func _action_for_key(event: InputEventKey) -> String:
+	var im := _input_manager()
+	if im != null:
+		for setting_key in KeybindLaw.setting_keys():
+			var action := KeybindLaw.action_for(String(setting_key))
+			if action == "" or not _is_hud_action(action):
+				continue
+			if im.matches_setting(event, String(setting_key)):
+				return action
+	var keycode: int = event.physical_keycode
+	if keycode == 0:
+		keycode = event.keycode
+	var other := KeybindLaw.other_action_for_key(keycode)
+	return other if _is_hud_action(other) else ""
+
+
+## True for the actions THIS file serves: a MenuManager panel, one of the three
+## HUD children, or the back stack. Everything else (movement, abilities,
+## targeting, sit/emote/chat) belongs to a body or to another service.
+func _is_hud_action(action: String) -> bool:
+	if action == "":
+		return false
+	if KeybindLaw.hud_special_for(action) != "":
+		return true
+	return KeybindLaw.panel_for(action) != ""
+
+
+func _dispatch(action: String) -> void:
+	match KeybindLaw.hud_special_for(action):
+		"back":
+			_handle_escape()
+			return
+		"world_map":
+			_toggle_world_map()
+			return
+		"settings":
+			_toggle_settings()
+			return
+		"combat_log":
+			_toggle_combat_log()
+			return
+	if action == "open_mounts":
+		_mount_or_stable()
+		return
+	var panel := KeybindLaw.panel_for(action)
+	if panel != "":
+		_toggle_panel(panel)
+
+
+func _input_manager() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	return tree.root.get_node_or_null(NodePath("InputManager"))
 
 
 ## Delegate Tab to the top open panel for focus cycling. The caller consumes
@@ -200,6 +176,20 @@ func _handle_escape() -> void:
 		_mm.close_top_menu()
 	elif _mm.has_method("close_all_menus"):
 		_mm.close_all_menus()
+
+
+## U is one gesture with two lawful meanings: mounted, the saddle poll
+## (project.godot's `dismount` action, read by the body) owns it and this file
+## swallows the press so the toggle does not fight it; walking, it opens the
+## stable. KeybindLaw.SHARED_KEYS names this share.
+func _mount_or_stable() -> void:
+	var rider_id := ""
+	if GameManager and GameManager.selected_character_data:
+		rider_id = str(GameManager.selected_character_data.id)
+	if RideService != null and rider_id != "" \
+			and RideService.active_mount_id(rider_id) != "":
+		return
+	_toggle_panel("mounts")
 
 
 func _toggle_panel(panel_id: String) -> void:
@@ -247,8 +237,8 @@ func _toggle_settings() -> void:
 		return
 	if _hud:
 		# The panel re-parents into MenuManager's layer at ready (z-stack
-		# law), so a direct "SettingsPanel" child lookup goes stale --
-		# route through HudLayer's dynamic resolver.
+		# law), so a direct "SettingsPanel" child lookup goes stale -- route
+		# through HudLayer's dynamic resolver.
 		var panel: Node = null
 		if _hud.has_method("_resolve_settings_panel"):
 			panel = _hud._resolve_settings_panel()
@@ -260,15 +250,3 @@ func _toggle_settings() -> void:
 			panel.open("")
 		elif panel:
 			panel.visible = not panel.visible
-
-func _toggle_faction() -> void:
-	if _faction_ui and _faction_ui.has_method("toggle"):
-		_faction_ui.toggle()
-	elif _faction_ui:
-		_faction_ui.visible = not _faction_ui.visible
-
-func _toggle_achievement() -> void:
-	if _achievement_ui and _achievement_ui.has_method("toggle"):
-		_achievement_ui.toggle()
-	elif _achievement_ui:
-		_achievement_ui.visible = not _achievement_ui.visible

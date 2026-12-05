@@ -265,6 +265,39 @@ func _test_invalid_hierarchy_rejection() -> void:
 	ok = engine.load_hierarchy(temp_path)
 	_assert(not ok, "cycle rejected")
 
+	# The two-node case above is refused because it declares ZERO roots, which
+	# would pass even if cycle detection were deleted (it was: the walk only
+	# started at roots, and a cycle by definition has none). Beside a VALID
+	# root the loop is unreachable from that root, so the old validator called
+	# the hierarchy clean and the engine built a partial tree from it.
+	hierarchy = ScopeHierarchy.new()
+	var root_node = ScopeNode.new()
+	root_node.name = "world"
+	root_node.parent_name = ""
+	root_node.environment_path = "world.tres"
+	var cyc_a = ScopeNode.new()
+	cyc_a.name = "a"
+	cyc_a.parent_name = "b"
+	cyc_a.environment_path = "a.tres"
+	var cyc_b = ScopeNode.new()
+	cyc_b.name = "b"
+	cyc_b.parent_name = "a"
+	cyc_b.environment_path = "b.tres"
+	var root_plus_cycle: Array[ScopeNode] = [root_node, cyc_a, cyc_b]
+	hierarchy.nodes = root_plus_cycle
+	var cycle_errors: Array[String] = hierarchy._validate()
+	var named_cycle := false
+	for e in cycle_errors:
+		if str(e).contains("Cycle"):
+			named_cycle = true
+	_assert(named_cycle, "a cycle beside a valid root is named as a cycle: %s" % str(cycle_errors))
+	temp_path = "user://bad_cycle_with_root.tres"
+	ResourceSaver.save(hierarchy, temp_path)
+
+	engine = ScopeEngine.new()
+	ok = engine.load_hierarchy(temp_path)
+	_assert(not ok, "and the engine refuses that hierarchy")
+
 	hierarchy = ScopeHierarchy.new()
 	n1 = ScopeNode.new()
 	n1.name = "a"
