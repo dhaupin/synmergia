@@ -970,6 +970,14 @@ func _cmd_boss_schedule(sender_id: String, args: Array) -> bool:
 			if res == null or not res.has_method("to_config"):
 				_send_system_message(sender_id, "[boss schedule] No config found for '%s' (data/world_bosses/world_boss_%s.tres)." % [sid, sid])
 				return true
+			# The service owns why a schedule may not run on the globe (an
+			# instanced zone, #254): ask it instead of reporting "bad config"
+			# for a record that is perfectly well formed.
+			if ss.has_method("world_boss_schedule_refusal"):
+				var refused := str(ss.call("world_boss_schedule_refusal", res.to_config()))
+				if refused != "":
+					_send_system_message(sender_id, "[boss schedule] '%s' cannot be armed: %s" % [sid, refused])
+					return true
 			# Resource.get(key, default) lost its default arg in 4.7.2
 			# strictness: fall back to the requested id when the .tres
 			# does not carry one (same fallback DataService uses).

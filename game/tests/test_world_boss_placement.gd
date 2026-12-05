@@ -192,14 +192,38 @@ func _run() -> void:
 	_check(placed.get("trench_sentinel", Vector3.ZERO) != Vector3.ZERO,
 		"The Trench Sentinel still resolves")
 
-	# --- E. the instanced exemption, as a ratchet ------------------------
+	# --- E. the instanced zone is refused, and the refusal is one law -----
+	# #254 option 2: the depths are instanced (capacity 5, 1 h limit), so an
+	# open-world timer is the wrong shape for them. The law reads the ZONE's own
+	# `is_instanced` field -- never a list of names -- and both the arming path
+	# and the spawn path consult it. (The old leg here was a ratchet asserting
+	# this boss still resolved to the origin; it is gone because it is no longer
+	# armed at all.)
 	var depths = _zone_of(DEPTHS_ZONE)
 	_check(depths != null and "is_instanced" in depths and bool(depths.is_instanced),
-		"the depths zone is explicitly instanced (the exemption is data, not a name)")
+		"the depths zone is explicitly instanced (the refusal is data, not a name)")
 	_check(instanced.size() == 1 and instanced.has("clockwork_saint"),
-		"exactly one schedule is exempt, and it is The Clockwork Saint %s" % str(instanced))
-	_check(placed.get("clockwork_saint", Vector3.ONE) == Vector3.ZERO,
-		"RATCHET: the depths boss still resolves to the origin -- flip this leg when #254 option 2 suppresses instanced schedules")
+		"exactly one shipped schedule names an instanced zone: The Clockwork Saint %s" % str(instanced))
+	var depths_cfg: Dictionary = load(BOSS_DIR + "/world_boss_clockwork_saint.tres").to_config()
+	var refusal: String = str(svc.call("world_boss_schedule_refusal", depths_cfg))
+	_check(refusal.contains(DEPTHS_ZONE) and refusal.contains("instanced"),
+		"the service names why the depths schedule cannot run: '%s'" % refusal)
+	var meadow_cfg: Dictionary = load(BOSS_DIR + "/world_boss_forest_void_lord.tres").to_config()
+	_check(str(svc.call("world_boss_schedule_refusal", meadow_cfg)) == "",
+		"the meadow schedule is not refused (its zone is open-world)")
+	# Boot actually skipped it: the armed ids are the three open-world ones.
+	var armed: Array = svc.get_world_boss_schedule_ids()
+	_check(armed.size() == 3 and not armed.has("clockwork_saint"),
+		"boot arms the three open-world schedules and skips the instanced one %s" % str(armed))
+	_check(armed.has("forest_void_lord") and armed.has("mossbound_herald")
+			and armed.has("trench_sentinel"),
+		"and the three it keeps are the open-world bosses")
+	# ONE function, TWO callers: a zone that turns instanced after it was armed
+	# is refused at the spawn too, not only at arm time.
+	var spawn_src := FileAccess.get_file_as_string("res://core/services/spawn_service.gd")
+	_check(spawn_src.count("world_boss_schedule_refusal(") >= 3,
+		"the refusal is one function with two callers (%d references)"
+			% spawn_src.count("world_boss_schedule_refusal("))
 
 	svc.spawn_point_supplier = saved
 	_finish()

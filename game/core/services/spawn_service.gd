@@ -201,6 +201,10 @@ func start_world_boss_schedule(schedule_id: String, config: Dictionary) -> Strin
 	if ds == null or ds.get_enemy(template_id) == null:
 		GameLog.warn("SpawnService: world-boss schedule '%s' template '%s' not found" % [sid, template_id])
 		return ""
+	var refused := world_boss_schedule_refusal(config)
+	if refused != "":
+		GameLog.warn("SpawnService: world-boss schedule '%s' not armed: %s" % [sid, refused])
+		return ""
 	stop_world_boss_schedule(sid, "restarted")
 	_world_boss_schedules[sid] = {
 		"config": config.duplicate(true),
@@ -259,6 +263,40 @@ func run_world_boss_schedule_now(schedule_id: String) -> Variant:
 			return live
 	return _spawn_scheduled_world_boss(schedule_id, entry)
 
+## Why a schedule may not run on the open globe, or "" when it may. ONE law,
+## two callers: `start_world_boss_schedule` refuses to arm such a schedule and
+## `_spawn_scheduled_world_boss` refuses to fire one whose zone turned
+## instanced after it was armed.
+##
+## The test is the ZONE's own `is_instanced` field, read from the AUTHORED
+## catalog (`DataService.get_all_zones()` -- the data/zones/*.tres records),
+## never from a list of names and never from ZoneManager's runtime state
+## store: that store is persisted player state, so a fresh server (and a
+## --script boot) holds no zone records at all, and reading it made this very
+## check answer "not instanced" for every zone. An instance is created,
+## capacity-capped and torn down by ZoneManager, so a boss that stands in one
+## must be spawned WITH that instance; a wall-clock globe timer would drop it
+## at the floating-origin (0,0,0), which is the planet's core on the
+## spherical world. The .tres record stays authored: it is that instance
+## boss's own spec (issue #254, option 2).
+func world_boss_schedule_refusal(cfg: Dictionary) -> String:
+	var zone_id := str(cfg.get("zone_id", ""))
+	if zone_id == "":
+		return "no zone_id authored"
+	var ds = DataService
+	if ds == null or not ds.has_method("get_all_zones"):
+		return ""
+	var zone = null
+	for candidate in ds.get_all_zones():
+		if candidate != null and str(candidate.get("id")) == zone_id:
+			zone = candidate
+			break
+	if zone == null or not ("is_instanced" in zone) or not bool(zone.is_instanced):
+		return ""
+	var capacity := int(zone.get("instance_capacity")) if "instance_capacity" in zone else 0
+	var limit := int(zone.get("instance_time_limit")) if "instance_time_limit" in zone else 0
+	return "zone '%s' is instanced (capacity %d, %ds limit): a scheduled open-world boss must be spawned with its instance, not by a globe timer" % [zone_id, capacity, limit]
+
 ## Where a scheduled boss stands, in one place: an authored point wins; a
 ## zone the world can place (the supplier above) is next; the zone center
 ## is the last honest answer. Pure enough to probe directly -- no spawn, no
@@ -291,6 +329,13 @@ func _spawn_scheduled_world_boss(schedule_id: String, entry: Dictionary) -> Vari
 	var template = ds.get_enemy(template_id) if ds != null else null
 	if template == null:
 		GameLog.error("SpawnService: schedule '%s' lost its template '%s'" % [schedule_id, template_id])
+		return null
+	var refused := world_boss_schedule_refusal(cfg)
+	if refused != "":
+		# Stop it instead of retrying: time_left is already 0 on this path,
+		# so the tick would re-fire (and re-log) every frame.
+		stop_world_boss_schedule(schedule_id, "refused: " + refused)
+		GameLog.warn("SpawnService: world-boss schedule '%s' refused at spawn: %s" % [schedule_id, refused])
 		return null
 	var spawn_pos: Vector3 = scheduled_spawn_position(cfg)
 	var boss_name := str(cfg.get("display_name", ""))
