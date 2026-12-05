@@ -62,6 +62,31 @@ not exist in the wasm build. The honest split is two providers, one descriptor,
 one floor - which is what shipped, and what `docs/access/gamestruct.md` now
 says.
 
+## 2026-12-05d -- the middle weekend, and a test that asked the data instead of the calendar
+
+- **A merged lane moved the schedule and left a sibling test behind.** #285's
+  `7e7c5734` re-anchored `event_double_xp_weekend` from a weekly recurrence to
+  `monthly` + `recurrence_day_of_month = 15` (the weekend nearest the middle of
+  every month, so a 30-day period cannot drift off it). It updated
+  `test_event_service` -- which enumerates a year of months -- but
+  `test_kill_rewards` still pinned `WEEKEND_STAMP = 2026-09-05`, a Saturday that
+  the new law does not open. Staging went red on `godot (g4)` the moment four
+  lanes landed together: `FAIL: an open +100% event doubles the authored XP`.
+- **Neither a stale date nor a broken multiplier: a missing day.** The reward
+  path was correct; the pinned clock simply fell outside the window, so the
+  55-XP enemy paid 55 instead of 110.
+- **The fix asks the owner.** `test_kill_rewards` now derives both stamps in
+  `_derive_stamps()` by asking `EventService._is_open` about each day of a fixed
+  month and taking the first OPEN day and the first CLOSED one -- the same
+  question `test_event_service` asks. The suite no longer holds a second copy of
+  a schedule the data owns, which is the defect that made it red on Saturdays
+  before (2026-12-05b) and would have made it red again on any re-anchor. If the
+  event is open no day (or closed no day) the leg fails by name instead of
+  pinning the live clock.
+- **Receipt:** `sh ./scripts/godot_test_runner.sh test_kill_rewards test_event_service`
+  -> 2 passed, 0 failed. The full `g4` shard locally was 127 passed / 1 failed
+  on `33b3b26b`, failing only this leg. No game code touched.
+
 ## 2026-12-05c -- the horde was never stuck: a live sim judged on the wall clock
 
 - THE RED: staging's `godot (g2)` was the only failing gate left, on `test_full_boot_live`'s `open-world horde completed (swept=false success=false)`. g2 is the group that owns that test (`--groups 4 --set all` puts `test_full_boot_live` in g2).

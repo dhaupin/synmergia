@@ -12,12 +12,16 @@ const EnemyDataScript = preload("res://core/schemas/enemy_data.gd")
 const KillRewardBalanceData = preload("res://core/schemas/kill_reward_balance_data.gd")
 const EventService = preload("res://core/services/event_service.gd")
 
-## A plain weekday, and a Saturday inside the recurring Double XP Weekend.
 ## The reward legs assert AUTHORED numbers, so the clock is pinned: the
-## shipped event repeats weekly and doubles XP every weekend, which made
-## this suite red on Saturdays and Sundays while green all week.
-const WEEKDAY_STAMP: String = "2026-09-01T12:00:00"   # Tuesday
-const WEEKEND_STAMP: String = "2026-09-05T12:00:00"   # Saturday
+## shipped Double XP Weekend doubles XP while it is open. The two stamps are
+## ASKED of that event instead of baked in -- it repeated weekly once (which
+## made this suite red on Saturdays and Sundays) and is now the middle weekend
+## of every month, so a hardcoded Saturday is a second copy of a schedule the
+## data owns.
+const EVENT_PATH: String = "res://data/events/event_double_xp_weekend.tres"
+const PIN_MONTH: String = "2026-09"
+var WEEKDAY_STAMP: String = ""
+var WEEKEND_STAMP: String = ""
 
 var _passed := 0
 var _failed := 0
@@ -25,6 +29,7 @@ var _failed := 0
 
 func _initialize() -> void:
 	await process_frame
+	_derive_stamps()
 	EventService.pin_clock(WEEKDAY_STAMP)
 	_test_no_credit_no_signal()
 	_test_direct_killer_credit()
@@ -42,6 +47,24 @@ func _initialize() -> void:
 
 
 # --- helpers ---------------------------------------------------------------
+
+## One open day and one closed day inside PIN_MONTH, read off the shipped
+## event with the service's own law (the same question test_event_service
+## asks). Nothing here knows what pattern the event authors.
+func _derive_stamps() -> void:
+	var ev = load(EVENT_PATH)
+	if ev == null:
+		_fail("could not load %s; the pinned clock has no event to ask" % EVENT_PATH)
+		return
+	for d in range(1, 29):
+		var stamp := "%s-%02dT12:00:00" % [PIN_MONTH, d]
+		if EventService._is_open(ev, EventService._unix(stamp)):
+			if WEEKEND_STAMP == "":
+				WEEKEND_STAMP = stamp
+		elif WEEKDAY_STAMP == "":
+			WEEKDAY_STAMP = stamp
+	if WEEKEND_STAMP == "" or WEEKDAY_STAMP == "":
+		_fail("%s is open no day and closed no day in %s" % [EVENT_PATH, PIN_MONTH])
 
 func _mk_entity(id: String):
 	var s = load("res://tests/support/reward_enemy_stub.gd")
@@ -153,8 +176,8 @@ func _test_enemy_data_rewards() -> void:
 	_assert(not captured.is_empty(), "EnemyData kill emits reward event")
 	if not captured.is_empty():
 		var r: Dictionary = captured[0]["rewards"]
-		# 55 is the BASE. A live event multiplies it (the weekly double-XP
-		# weekend really is open some days), so the expectation is
+		# 55 is the BASE. A live event multiplies it (the double-XP weekend
+		# really is open on its days), so the expectation is
 		# base x the multiplier the result reports -- and that multiplier must
 		# agree with the service the reward path asked.
 		var live_xp := float(r.get("event_xp_multiplier", 1.0))
