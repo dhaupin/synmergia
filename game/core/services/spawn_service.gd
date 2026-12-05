@@ -147,6 +147,7 @@ signal world_boss_schedule_spawned(schedule_id: String, boss: Entity)
 
 func _ready() -> void:
 	load_world_boss_schedules()
+	_connect_instance_lifecycle()
 	GameLog.info("SpawnService: Ready")
 
 ## ---------------------------------------------------------------------------
@@ -159,6 +160,16 @@ func _ready() -> void:
 ## first spawn waits first_delay_s, later respawns count from the
 ## boss's DEATH (killed 2 min after appearing does not skip downtime).
 var _world_boss_schedules: Dictionary = {}
+
+## Every authored world-boss record the boot scan saw, armed or refused:
+## spec_id -> WorldBossData.to_config(). A record refused by
+## `world_boss_schedule_refusal` is not a dead record -- it is that instance's
+## boss -- so the loader keeps it instead of dropping what it could not arm.
+var _world_boss_specs: Dictionary = {}
+
+## Live instance-bound bosses: instance_id -> entity_id. One entry per live
+## instance, cleared by `instance_destroyed` or by the boss's own death.
+var _instance_bosses: Dictionary = {}
 
 ## Scan data/world_bosses/ and start every schedule at boot. Called
 ## from _ready (DataService loads before SpawnService in project.godot
@@ -183,6 +194,10 @@ func load_world_boss_schedules() -> void:
 			var rid := str(res.get("id"))
 			if rid.is_empty():
 				rid = ResourceScan.resource_base(p.get_file()).trim_prefix("world_boss_")
+			# Keep the record even when arming refuses it: the refusal is what
+			# says this one belongs to an instance, and the instance path below
+			# needs the authored spec to spawn it there.
+			_world_boss_specs[rid] = res.to_config()
 			if start_world_boss_schedule(rid, res.to_config()) != "":
 				count += 1
 	GameLog.info("SpawnService: Loaded %d world-boss schedules" % count)
@@ -387,6 +402,161 @@ func _on_scheduled_boss_died(_killer, schedule_id: String) -> void:
 		stop_world_boss_schedule(schedule_id, "completed (one-shot)")
 		return
 	GameLog.info("SpawnService: world boss down; '%s' respawns in %ds" % [schedule_id, int(interval)])
+
+## ---------------------------------------------------------------------------
+## Instance-bound world bosses (#254, option 2)
+## ---------------------------------------------------------------------------
+## A record whose zone is `is_instanced` can never be armed as a globe timer,
+## and `world_boss_schedule_refusal` is the one verdict for that -- the same
+## verdict that kept it off the globe is what routes it here. An instance is a
+## floating-origin arena, so the globe placement chain (`scheduled_spawn_position`:
+## authored point -> atlas landmark -> planet centre) does not apply; the
+## instance boss stands on the zone record's own authored `spawn_points[0]`,
+## and a zone that authors none REFUSES by name instead of falling back to the
+## arena origin, which is a legal point there and would hide the omission.
+
+## Subscribe to the zone lifecycle that creates and tears an instance down.
+## This is the same pairing InstanceService consumes; nothing else can tell us
+## "the depths instance exists" without polling ZoneManager's state store.
+func _connect_instance_lifecycle() -> void:
+	var zm = ZoneManager
+	if zm == null:
+		return
+	if not (zm.has_signal("instance_created") and zm.has_signal("instance_destroyed")):
+		return
+	if not zm.instance_created.is_connected(_on_zone_instance_created):
+		zm.instance_created.connect(_on_zone_instance_created)
+	if not zm.instance_destroyed.is_connected(_on_zone_instance_destroyed):
+		zm.instance_destroyed.connect(_on_zone_instance_destroyed)
+	# Instances restored from persistence exist before this service is ready.
+	# The runtime table is the only registry of them (ZoneManager emits nothing
+	# for a restore), and InstanceService reads it the same way.
+	for instance_id in zm._instances.keys():
+		_on_zone_instance_created(str(instance_id), zm.get_zone(str(instance_id)))
+
+
+## The authored record that names `zone_id`, or {} when none does. The
+## returned copy carries `spec_id` so a caller can name the record it got.
+func world_boss_spec_for_zone(zone_id: String) -> Dictionary:
+	if zone_id == "":
+		return {}
+	for spec_id in _world_boss_specs:
+		var cfg: Dictionary = _world_boss_specs[spec_id]
+		if str(cfg.get("zone_id", "")) == zone_id:
+			var out: Dictionary = cfg.duplicate(true)
+			out["spec_id"] = str(spec_id)
+			return out
+	return {}
+
+
+## Where an instance boss stands: the zone record's first authored spawn point.
+## Returns {"position": Vector3, "refusal": String}; a non-empty refusal means
+## the zone authored nowhere to stand and the spawn must not proceed.
+func instance_boss_position(base_zone) -> Dictionary:
+	if base_zone == null:
+		return {"position": Vector3.ZERO, "refusal": "no base zone record to place an instance boss"}
+	var points: Variant = base_zone.get("spawn_points")
+	if points is Array and (points as Array).size() > 0:
+		var first: Variant = (points as Array)[0]
+		if first is Vector3:
+			return {"position": first, "refusal": ""}
+	return {
+		"position": Vector3.ZERO,
+		"refusal": "zone '%s' authors no spawn_points for its instance, so the instance boss has no floor point" % str(base_zone.get("id")),
+	}
+
+
+## The live instance-bound boss for an instance, or null. Dead and despawned
+## bosses resolve to null rather than a stale node.
+func get_instance_boss(instance_id: String) -> Variant:
+	var bid := str(_instance_bosses.get(instance_id, ""))
+	if bid == "":
+		return null
+	var boss = _world_bosses.get(bid)
+	if boss == null or not is_instance_valid(boss):
+		return null
+	return boss
+
+
+## Spawn one instance's boss. Idempotent per instance: a second create signal
+## for the same live instance returns the boss already standing there.
+func spawn_instance_boss(instance_id: String, base_zone, spec: Dictionary) -> Variant:
+	var existing = get_instance_boss(instance_id)
+	if existing != null:
+		return existing
+	if _instance_bosses.has(instance_id):
+		_instance_bosses.erase(instance_id)
+	var placed := instance_boss_position(base_zone)
+	var refusal := str(placed.get("refusal", ""))
+	if refusal != "":
+		GameLog.warn("SpawnService: instance boss for '%s' not spawned: %s" % [instance_id, refusal])
+		return null
+	var template_id := str(spec.get("boss_template_id", ""))
+	var boss_name := str(spec.get("display_name", ""))
+	if boss_name == "":
+		boss_name = template_id
+	# The instance is the audience: a dungeon boss announced server-wide would
+	# call the whole shard to a room it cannot enter. announce=false still mutes
+	# (force_announce=-1), exactly like the globe path.
+	var announce: bool = bool(spec.get("announce", true))
+	var scopes: Array = [NotificationService.AlertScope.zone(instance_id)] if announce else []
+	var force: int = 1 if announce else -1
+	var boss = spawn_boss(template_id, placed["position"], instance_id, boss_name, scopes,
+		SpawnMetadata.SpawnType.WORLD_BOSS, force)
+	if boss == null:
+		GameLog.error("SpawnService: instance boss for '%s' failed to spawn (template '%s')" % [instance_id, template_id])
+		return null
+	_instance_bosses[instance_id] = str(boss.entity_id)
+	if boss.has_signal("died") and not boss.died.is_connected(_on_instance_boss_died):
+		boss.died.connect(_on_instance_boss_died.bind(instance_id))
+	GameLog.info("SpawnService: instance boss '%s' spawned with instance %s (spec %s)" % [
+		boss_name, instance_id, str(spec.get("spec_id", ""))])
+	return boss
+
+
+## A live instance was created: if an authored record names its base zone and
+## that record is refused for the globe, this is its instance boss.
+func _on_zone_instance_created(instance_id: String, _zone_data) -> void:
+	var zm = ZoneManager
+	if zm == null or instance_id == "":
+		return
+	var data: Dictionary = zm.get_instance(instance_id)
+	var base_zone_id := str(data.get("base_zone_id", ""))
+	if base_zone_id == "":
+		return
+	var spec := world_boss_spec_for_zone(base_zone_id)
+	if spec.is_empty():
+		return
+	# The refusal is the routing verdict, not a copy of it: a record that CAN
+	# run on the globe is owned by its schedule, never by an instance.
+	if world_boss_schedule_refusal(spec) == "":
+		return
+	var base_zone = null
+	var ds = DataService
+	if ds != null and ds.has_method("get_zone"):
+		base_zone = ds.get_zone(base_zone_id)
+	if base_zone == null:
+		base_zone = zm.get_zone(base_zone_id)
+	spawn_instance_boss(instance_id, base_zone, spec)
+
+
+## The instance is gone: its boss goes with it (quietly -- an instance boss
+## dying with its room is not a kill and pays no rewards).
+func _on_zone_instance_destroyed(instance_id: String) -> void:
+	if not _instance_bosses.has(instance_id):
+		return
+	var bid := str(_instance_bosses[instance_id])
+	_instance_bosses.erase(instance_id)
+	var boss = _world_bosses.get(bid)
+	if boss != null and is_instance_valid(boss):
+		despawn_boss(boss)
+
+
+## A dead instance boss leaves no live mapping behind: a re-created room must
+## get a fresh Saint, not a stale id that resolves to the corpse.
+func _on_instance_boss_died(_killer, instance_id: String) -> void:
+	_instance_bosses.erase(instance_id)
+
 
 ## Per-frame schedule tick: fires spawns when timers hit zero and
 ## sweeps unclaimed bosses whose window expired.
