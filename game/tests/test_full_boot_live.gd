@@ -140,6 +140,7 @@ func _named_in_group(group_name: String, display: String) -> Array:
 func _sweep_horde(horde_id: String, timeout_s: float) -> bool:
 	var deadline := Time.get_ticks_msec() + int(timeout_s * 1000.0)
 	var player := _player()
+	var last_wave := -1
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		# The bot player must survive the sweep: heal to full each cycle.
@@ -157,6 +158,15 @@ func _sweep_horde(horde_id: String, timeout_s: float) -> bool:
 			return _horde_completed[0]
 		if bool(st.get("completed", false)) or str(st.get("state", "")) == "completed":
 			return true
+		# PROGRESS EXTENDS THE BUDGET. The horde is a real-time simulation
+		# (spawn queue -> fighting -> next wave), so a loaded runner walks the
+		# same three waves in more wall time than an idle one. A fixed budget
+		# expired one second before wave 3 completed and reported
+		# "swept=false success=true" -- the horde was fine, the clock was not.
+		var wave := int(st.get("wave_number", 0))
+		if wave != last_wave:
+			last_wave = wave
+			deadline = maxi(deadline, Time.get_ticks_msec() + int(timeout_s * 1000.0))
 		# Kill the wave's mobs.
 		var mobs: Array = _horde._hordes.get(horde_id, {}).get("mobs_spawned_ids", [])
 		for eid in mobs:
@@ -168,7 +178,7 @@ func _sweep_horde(horde_id: String, timeout_s: float) -> bool:
 		for boss in _horde_bosses:
 			if boss != null and is_instance_valid(boss) and boss.is_alive():
 				boss.take_damage(999999, player)
-		await create_timer(1.0).timeout
+		await create_timer(0.25).timeout
 	return false
 
 ## ------------------------------------------------------------------ run
