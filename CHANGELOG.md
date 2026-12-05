@@ -129,6 +129,24 @@ here: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
   lower half" was a half-painted radar), and asserts INK inside the chat dock's
   rect instead of trusting the rect -- a collapsed dock had a rect and drew
   nothing. 17 checks became 21.
+- **`A11yService.surface_rows()` no longer walks the world it cannot read.**
+  `AgentDriver.observe()` builds rows on every call, and an in-page `wait_for`
+  polls `observe()` every 25 ms, so the walk ran ~40 times a second while an
+  agent waited. It descended into the globe's geometry -- 4,400 of the 7,740
+  nodes in a live world, not one of them a `Control` -- and into hidden menus
+  (1,860 controls behind a single hidden layer). That is 6.6 ms per call --
+  288 ms of every second -- spent to produce the rows a UI-only walk already
+  produces.
+  Two prunes, both exact rather than heuristic: a subtree with no `Control` or
+  `CanvasLayer` in it is never descended into (marked as UI enters the tree,
+  so the test is one dictionary lookup per node), and a hidden `Control` or
+  `CanvasLayer` is not walked either -- `is_visible_in_tree()` is already false
+  for every descendant, so nothing under it could have become a row. A live
+  globe's call drops to 54 us (122x). The marks follow UI in: a control added
+  under a bare `Node3D` after boot, a `PopupMenu` (a `Window`, not a `Control`,
+  whose items are rows of their own), and a control reparented into a new host
+  are all still read -- `test_a11y_surface_rows` pins each, and the reparent
+  leg fails against the cheaper "stop at the first marked ancestor" variant.
 
 - **Channel filters are one authored dictionary, not seven flat keys.** The
   panel wrote `chat_channel_global` etc. while `AccountSettingsData` already

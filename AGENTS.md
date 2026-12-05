@@ -378,6 +378,18 @@ next to a styled one. The audit and the migration ladder live in
   the MenuManager z-stack law (HUD 100 < chat 300 < menus 350 < panels 500).
   `test_chat_dock` is the gate.
 
+- **The a11y surface walk prunes; the prunes must stay exact.** The walk behind
+  `A11yService.surface_rows()` never descends into a subtree that holds no
+  `Control`, `CanvasLayer` or `PopupMenu` (`_ui_bearing`, marked as UI enters
+  the tree; the ancestor walk runs to the ROOT -- stopping at the first marked
+  ancestor looks free and loses the new host of a reparented control) and never
+  into a hidden `Control` or `CanvasLayer` (every descendant is already
+  invisible, so nothing under it could be a row). Both are exact, not
+  heuristics: a live globe went 6.6 ms -> 54 us per `observe()`, which an
+  in-page `wait_for` calls every 25 ms. Any future prune must be provable the
+  same way -- a cheap heuristic here silently drops rows a screen reader
+  needed. `test_a11y_surface_rows` is the gate.
+
 ## READ FIRST
 
 Four things that have caused repeated agent damage in this

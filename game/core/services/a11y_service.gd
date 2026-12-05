@@ -53,6 +53,15 @@ var _dirty: bool = false
 var _debounce: float = 0.0
 var _tree_conn_made: bool = false
 
+## Instance ids of every node whose SUBTREE holds a Control, a CanvasLayer or a
+## PopupMenu (a PopupMenu is a Window, not a Control, and its items are rows
+## too). surface_rows() only ever emits for UI, so descending into the world's
+## geometry -- 4,400 of the 7,740 nodes in a live globe -- can only find rows
+## that are not there, and observe() pays for the descent on every poll (an
+## in-page wait_for polls observe() every 25 ms). Marked as UI enters the tree,
+## so the check is one dictionary lookup per node.
+var _ui_bearing: Dictionary = {}
+
 ## --- Visual accessibility (the Accessibility tab's reader) ----------------
 ##
 ## The Accessibility tab authored five switches and nothing outside the panel
@@ -79,6 +88,41 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_announcers()
 	_hook_account_visuals()
+	var tree := get_tree()
+	if tree != null:
+		if not tree.node_added.is_connected(_on_node_added):
+			tree.node_added.connect(_on_node_added)
+		_seed_ui_bearing(tree.root)
+
+
+func _on_node_added(node: Node) -> void:
+	if node is Control or node is CanvasLayer or node is PopupMenu:
+		_mark_ui_bearing(node)
+
+
+## Mark a UI node and every ancestor up to the root. The walk always runs to
+## the root, even when the node is already marked: a node that is REPARENTED
+## under a bare Node3D re-enters the tree (node_added fires), and stopping at
+## the already-marked node would leave its new host unmarked -- a pruned
+## subtree holding a live row. ~10 dictionary writes, only when UI enters.
+## A stale mark (a Control that left the tree) costs a descent that finds
+## nothing, never a missing row.
+func _mark_ui_bearing(node: Node) -> void:
+	var walk := node
+	while walk != null:
+		_ui_bearing[walk.get_instance_id()] = true
+		walk = walk.get_parent()
+
+
+func _seed_ui_bearing(root_node: Node) -> void:
+	if root_node == null:
+		return
+	for node in root_node.find_children("*", "Control", true, false):
+		_mark_ui_bearing(node)
+	for node in root_node.find_children("*", "CanvasLayer", true, false):
+		_mark_ui_bearing(node)
+	for node in root_node.find_children("*", "PopupMenu", true, false):
+		_mark_ui_bearing(node)
 
 
 func _process(delta: float) -> void:
@@ -821,6 +865,20 @@ func surface_rows() -> Array:
 ## `voiced` is the word lists (_words) of the actionable/live ancestors'
 ## names: text a screen reader already hears when it reaches them.
 func _walk_surface(node: Node, base_path: String, out: Array, voiced: Array) -> void:
+	# Nothing below a node that holds no UI can become a row. The world's geometry
+	# is most of the tree; the empty check keeps the walk whole when the marks were
+	# never seeded (a service built outside a tree).
+	if not _ui_bearing.is_empty() and not _ui_bearing.has(node.get_instance_id()):
+		return
+	# A hidden Control or CanvasLayer hides its WHOLE subtree: is_visible_in_tree()
+	# is false for every descendant, so descending can only find rows that are
+	# already disqualified. A hidden menu was 1,860 of the 3,156 controls a live
+	# globe holds -- walked on every observe(), which an in-page wait_for polls
+	# at 25 ms.
+	if node is Control and not (node as Control).visible:
+		return
+	if node is CanvasLayer and not (node as CanvasLayer).visible:
+		return
 	if node is CanvasLayer and String(node.name) == WORLD_PROXY_LAYER:
 		return
 	# The loading overlay is chrome around a transition, never surface.
