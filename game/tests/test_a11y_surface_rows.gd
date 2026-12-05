@@ -423,6 +423,73 @@ func _run() -> void:
 	hp_text.show()
 	await process_frame
 
+	# --- the walk's prunes must not hide a row a reader would hear ----------
+	# surface_rows() skips a subtree that holds no UI (the world's geometry --
+	# 4,400 of the 7,740 nodes in a live globe) and a subtree under a hidden
+	# Control. Neither may cost a row: a control that lands under a bare Node3D
+	# AFTER boot is marked as it enters the tree, not only at boot.
+	var world_host := Node3D.new()
+	world_host.name = "ProbeWorldHost"
+	root.add_child(world_host)
+	var world_btn := Button.new()
+	world_btn.name = "WorldButton"
+	world_btn.text = "Open gate"
+	world_host.add_child(world_btn)
+	var hidden_host := Control.new()
+	hidden_host.name = "ProbeHiddenHost"
+	hidden_host.visible = false
+	root.add_child(hidden_host)
+	var hidden_btn := Button.new()
+	hidden_btn.name = "HiddenButton"
+	hidden_btn.text = "Under a hidden control"
+	hidden_host.add_child(hidden_btn)
+	await process_frame
+	var pruned: Dictionary = _by_id(a11y.surface_rows())
+	_check(pruned.has("ui:ProbeWorldHost/WorldButton"),
+		"a control under a bare Node3D added after boot is still surface")
+	_check(not pruned.has("ui:ProbeHiddenHost/HiddenButton"),
+		"a hidden Control's subtree is never surface")
+	hidden_host.show()
+	await process_frame
+	_check(_by_id(a11y.surface_rows()).has("ui:ProbeHiddenHost/HiddenButton"),
+		"showing the host restores the row")
+	hidden_host.queue_free()
+	world_host.queue_free()
+	await process_frame
+
+	# A PopupMenu is a Window, not a Control: the walk reads its items through
+	# its own branch, so a bare one under the root must still be reached.
+	var menu := PopupMenu.new()
+	menu.name = "ProbeMenu"
+	root.add_child(menu)
+	menu.add_item("Teleport to Haven")
+	menu.add_item("Leave party")
+	menu.visible = true
+	await process_frame
+	var menu_rows := _ids_with_prefix(a11y.surface_rows(), "ui:ProbeMenu")
+	_check(menu_rows.size() == 2, "a bare PopupMenu's items are surface (%s)" % [menu_rows])
+	menu.queue_free()
+	await process_frame
+
+	# A reparent is a re-entry: the control is already marked, so its NEW host
+	# must be marked with it. A HUD panel moved under a world-anchored Node3D
+	# must keep its rows.
+	var holder := Node3D.new()
+	holder.name = "ProbeReparentHost"
+	root.add_child(holder)
+	var moved := Button.new()
+	moved.name = "MovedButton"
+	moved.text = "Reparented"
+	panel.add_child(moved)
+	await process_frame
+	moved.reparent(holder)
+	await process_frame
+	_check(_by_id(a11y.surface_rows()).has("ui:ProbeReparentHost/MovedButton"),
+		"a reparented control keeps its row under its new host")
+	moved.reparent(panel)
+	holder.queue_free()
+	await process_frame
+
 	# --- the driver serves rows beside the unchanged actions ---------------
 	var drv := root.get_node_or_null("AgentDriver")
 	if drv == null:
