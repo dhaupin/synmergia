@@ -319,6 +319,16 @@ func _check_marker_comments() -> void:
 		"HACK": 0,
 		"BUG": 0,
 	}
+	# Markers in NON-TEST code are a failure, not a census. The census below still
+	# reports the whole population (it is useful history), but a TODO left in
+	# shipped code is exactly the rot this gate is for -- and while the count is
+	# zero, keeping it zero is free. Test files are exempt on purpose: a test may
+	# quote a marker to prove a linter works, and the tree holds 16 such quotes.
+	# TODO/FIXME only. XXX, HACK and BUG are ordinary words in this tree's
+	# prose (`## THE BUG IT KILLS:` in resource_scan.gd, the ReportType.BUG
+	# enum, "workaround hack" in a comment), so enforcing those would fail on
+	# documentation rather than on debt.
+	var outside_tests: Array = []
 	for path in Helpers.list_gd_files():
 		if path.begins_with("res://addons/"):
 			continue
@@ -368,6 +378,9 @@ func _check_marker_comments() -> void:
 						by_kind[kind] = by_kind[kind] + 1
 						total += 1
 						file_hits += 1
+						if not path.begins_with("res://tests/") \
+								and (kind == "TODO" or kind == "FIXME"):
+							outside_tests.append(path + ":" + str(line_num) + " " + kind)
 						Helpers.report_issue(path, line_num, "info",
 								kind + " marker in comment")
 						break
@@ -384,6 +397,12 @@ func _check_marker_comments() -> void:
 				+ " BUG=" + str(by_kind["BUG"])
 		_ok(str(total) + " marker comments across " + str(file_count)
 				+ " files (" + breakdown + ")")
+
+	if outside_tests.is_empty():
+		_ok("no TODO/FIXME marker left in non-test code")
+	else:
+		_fail("maintenance markers in non-test code ("
+				+ str(outside_tests.size()) + ")", ", ".join(outside_tests))
 
 
 # Detect empty function bodies: `func foo(): pass` on a single
