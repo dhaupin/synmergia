@@ -117,6 +117,7 @@ probe_real_click	18
 probe_recent_players	7
 probe_riding	5
 probe_river_defs	7
+probe_road_bridges	8
 probe_road_table	7
 probe_roads_flow	8
 probe_round2_ui	8
