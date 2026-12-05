@@ -18,6 +18,16 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-05c -- the horde was never stuck: a live sim judged on the wall clock
+
+- THE RED: staging's `godot (g2)` was the only failing gate left, on `test_full_boot_live`'s `open-world horde completed (swept=false success=false)`. g2 is the group that owns that test (`--groups 4 --set all` puts `test_full_boot_live` in g2).
+- MEASURED, NOT GUESSED: reproduced locally (Godot 4.7.2, headless, 4-core) and the log showed the horde FINISHING anyway -- `Wave 3 cleared!` at 02:22:55, `Horde defeated!` at 02:23:40. The service completed WITH SUCCESS; the test had already given up at its fixed 120 s wall deadline (~02:23:28), 12 s early.
+- WHY THE WALL CLOCK IS THE WRONG UNIT: the service advances on the engine's delta (the inter-wave break is an authored 6 s of simulated time). A busy host hands out fewer simulated seconds per wall second -- here that 6 s break took 27-38 s of wall clock, because the physics-step clamp deliberately slows the sim instead of spiralling. A healthy horde's wall time is therefore a function of host load, and a fixed total is a coin flip on a shared runner.
+- FIX (test only, `game/tests/test_full_boot_live.gd`): `_sweep_horde`'s budget is a STALL window. Any change in the service's own status (state / wave / living / spawned) opens a fresh 120 s window; only a horde that stops advancing for a whole window fails, printed by name, with a hard cap of 8x the window so a pathological run still ends. A slow-but-progressing runner passes in the time it needs; a horde stuck after a wave clear fails in the same 120 s it used to.
+- RECEIPT: same command after the change -> **45 passed, 0 failed, exit 0**, including `open-world horde completed (swept=true success=true)` and the dungeon horde.
+- NEGATIVE CONTROL (throwaway copy of the test with the sweep's kill calls removed, so the horde can never advance past wave 1): `[sweep] horde horde_zone_starter_plains_1 stopped advancing at fighting/1/6/6 (120s without change)` then `FAIL: open-world horde completed`. The guard still catches a real stall and says where.
+- NOTE FOR THE NEXT HEADLESS RUNNER: the first local run also failed phase 2's dummy damage/heal legs and the rerun passed all 45 on the same tree, so those two are load-timed as well (they wait 90 physics frames), not a second defect. This sandbox has no GL stack (no DRI drivers, no Vulkan ICD, no sudo), so both runs here were `--headless`; the CI job runs under xvfb. The horde leg itself is service logic and does not need pixels.
+
 ## 2026-12-05b -- the Saturday bug: a weekly event doubled every kill and two tests baked in a weekday
 
 - FOUND BY CI, NOT BY US: the shards went red on `test_kill_rewards` and `test_kill_reward_balance` with `xp unchanged (240, want 120)` -- exactly double, and ZERO of our files touch XP. Reproduced on a clean worktree of the pre-round commit `1c320e74`: pre-existing, all of `2026-12-04q` and `2026-12-05a` shipped over it.
