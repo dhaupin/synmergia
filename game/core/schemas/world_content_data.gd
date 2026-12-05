@@ -82,20 +82,36 @@ class_name WorldContentData
 ## The biome surface table: one Dictionary per biome the world's ground law
 ## can return.
 ##   {"biome_id": int, "name": String, "detail_km2": float,
-##    "grass_km2": float, "ground_color": Color}
+##    "grass_km2": float, "tree_km2": float, "stone_km2": float,
+##    "ground_color": Color}
 ## `biome_id` is the provider's OWN local id for the biome (a namespace it
 ## documents and never renumbers), so a row is keyed by the id the law emits.
-## `detail_km2` is scatter props per square kilometre and `grass_km2` blades per
-## square kilometre: both are AUTHORED densities, because how loud a band of
-## stone is is a fact about a place. `ground_color` is the albedo the clipmap
-## paints under the band, which is why it is not `BiomeBand.palette_*` (those
-## paint the props standing on it).
+## `detail_km2` is scatter props, `grass_km2` blades, `tree_km2` trunks and
+## `stone_km2` loose ground stones, all per square kilometre: AUTHORED
+## densities, because how loud a band of stone is is a fact about a place.
+## `ground_color` is the albedo the clipmap paints under the band, which is why
+## it is not `BiomeBand.palette_*` (those paint the props standing on it).
+##
+## WHICH FIELDS ARE REQUIRED. `detail_km2` and `grass_km2` are -- every world
+## that has a ground law scatters those two, and a missing row is a refusal.
+## `tree_km2` and `stone_km2` are NOT: a world without a canopy (the moon, the
+## underworld) authors neither, and the door that needs one refuses by name
+## (`TerrainProvider.density_read`). An absent density reads -1.0 and -1.0 is
+## refused as a value, so "this world grows no trees" (0.0, authored) can never
+## be confused with "nobody filled this in". `ground_color` is optional too:
+## the main world paints its ground through `TerrainGen`'s splat law and
+## authors no albedo here, while the conjured worlds do -- and an unauthored
+## colour reads MISSING-TEXTURE MAGENTA, which is the scream, not a plausible
+## grey.
 ##
 ## The moon and the underworld carried these as `const` Dictionaries in their
-## providers until this category existed. `BiomeBand` could not be the home: the
-## moon has no band declarations at all (its biomes are crater geometry, not
-## radial bands), so a band-only family would have covered one world and left
-## the other in code.
+## providers until this category existed, and the main world carried four
+## (`TREE_DENSITY_KM2`, `DETAIL_DENSITY_KM2`, `STONE_DENSITY_KM2`,
+## `GRASS_DENSITY_KM2`) in `terrain_provider.gd` while its own comment called
+## them "deliberately data". `BiomeBand` could not be the home: the moon has no
+## band declarations at all (its biomes are crater geometry, not radial bands),
+## so a band-only family would have covered one world and left the other in
+## code.
 @export var biomes: Array = []
 
 ## The frames a town row may ride. A typo here used to mean a whole roster
@@ -208,9 +224,12 @@ func biome_plan() -> Array:
 		out.append({
 			"biome_id": int(row.get("biome_id", -1)),
 			"name": str(row.get("name", "")),
-			"detail_km2": float(row.get("detail_km2", 0.0)),
-			"grass_km2": float(row.get("grass_km2", 0.0)),
-			"ground_color": row.get("ground_color", Color.MAGENTA),
+							"detail_km2": float(row.get("detail_km2", 0.0)),
+				"grass_km2": float(row.get("grass_km2", 0.0)),
+				# -1.0 is UNAUTHORED, not zero: see the field comment on `biomes`.
+				"tree_km2": float(row.get("tree_km2", -1.0)),
+				"stone_km2": float(row.get("stone_km2", -1.0)),
+				"ground_color": row.get("ground_color", Color.MAGENTA),
 		})
 	return out
 
@@ -382,8 +401,16 @@ func _biomes_refusal() -> String:
 				return "world_content '%s': biome %d ('%d') needs %s (zero is legal, absent is not)" % [id, i, bid, key]
 			if float(row.get(key, 0.0)) < 0.0:
 				return "world_content '%s': biome %d ('%d') %s is negative" % [id, i, bid, key]
-		if not row.has("ground_color"):
-			return "world_content '%s': biome %d ('%d') needs a ground_color" % [id, i, bid]
+			# The optional densities. A row that authors none has no key at all;
+			# a row that authors a negative one is refused (see the field comment).
+			for dkey in ["tree_km2", "stone_km2"]:
+				if row.has(dkey) and float(row.get(dkey, 0.0)) < 0.0:
+					return "world_content '%s': biome %d ('%d') %s is negative (an unauthored density is ABSENT, never -1)" % [id, i, bid, dkey]
+			# A ground colour is authored by a world that paints its ground from
+			# this table. The main world paints through `TerrainGen`'s splat law, so
+			# absence is legal and `biome_plan` answers magenta for it.
+			if row.has("ground_color") and not (row.get("ground_color") is Color):
+				return "world_content '%s': biome %d ('%d') ground_color is not a Color" % [id, i, bid]
 		if seen.has(bid):
 			return "world_content '%s': biome %d ('%d') duplicates biome %d (same biome id)" % [id, i, bid, int(seen[bid])]
 		seen[bid] = i

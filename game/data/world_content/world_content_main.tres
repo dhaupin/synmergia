@@ -156,6 +156,127 @@ structures = [{
 "reach_rad": 0.00045
 }]
 
+biomes = [{
+"biome_id": 0,
+"detail_km2": 0,
+"grass_km2": 0,
+"name": "ocean_deep",
+"stone_km2": 0,
+"tree_km2": 0
+}, {
+"biome_id": 1,
+"detail_km2": 0,
+"grass_km2": 0,
+"name": "ocean_shelf",
+"stone_km2": 0,
+"tree_km2": 0
+}, {
+"biome_id": 2,
+"detail_km2": 80,
+"grass_km2": 22000,
+"name": "shore",
+"stone_km2": 700,
+"tree_km2": 12
+}, {
+"biome_id": 3,
+"detail_km2": 90,
+"grass_km2": 30000,
+"name": "alpine",
+"stone_km2": 4200,
+"tree_km2": 0
+}, {
+"biome_id": 4,
+"detail_km2": 90,
+"grass_km2": 30000,
+"name": "tundra",
+"stone_km2": 2400,
+"tree_km2": 0
+}, {
+"biome_id": 5,
+"detail_km2": 80,
+"grass_km2": 9000,
+"name": "desert",
+"stone_km2": 700,
+"tree_km2": 0
+}, {
+"biome_id": 6,
+"detail_km2": 116,
+"grass_km2": 90000,
+"name": "swamp",
+"stone_km2": 350,
+"tree_km2": 34
+}, {
+"biome_id": 7,
+"detail_km2": 190,
+"grass_km2": 120000,
+"name": "taiga",
+"stone_km2": 1100,
+"tree_km2": 150
+}, {
+"biome_id": 8,
+"detail_km2": 240,
+"grass_km2": 190000,
+"name": "forest",
+"stone_km2": 800,
+"tree_km2": 160
+}, {
+"biome_id": 9,
+"detail_km2": 330,
+"grass_km2": 250000,
+"name": "grassland",
+"stone_km2": 2600,
+"tree_km2": 60
+}, {
+"biome_id": 10,
+"detail_km2": 160,
+"grass_km2": 170000,
+"name": "alpine_meadow",
+"stone_km2": 1800,
+"tree_km2": 0
+}, {
+"biome_id": 11,
+"detail_km2": 0,
+"grass_km2": 0,
+"name": "lake",
+"stone_km2": 0,
+"tree_km2": 0
+}, {
+"biome_id": 12,
+"detail_km2": 0,
+"grass_km2": 0,
+"name": "river",
+"stone_km2": 0,
+"tree_km2": 0
+}, {
+"biome_id": 13,
+"detail_km2": 240,
+"grass_km2": 220000,
+"name": "jungle",
+"stone_km2": 400,
+"tree_km2": 170
+}, {
+"biome_id": 14,
+"detail_km2": 190,
+"grass_km2": 140000,
+"name": "savanna",
+"stone_km2": 900,
+"tree_km2": 20
+}, {
+"biome_id": 15,
+"detail_km2": 190,
+"grass_km2": 140000,
+"name": "steppe",
+"stone_km2": 2000,
+"tree_km2": 0
+}, {
+"biome_id": 16,
+"detail_km2": 90,
+"grass_km2": 40000,
+"name": "badlands",
+"stone_km2": 4000,
+"tree_km2": 0
+}]
+
 # SLICE 2 adds the two rosters that were still constants in the scene:
 # `town_npcs` (VILLAGE_NPC_BATCH + CAPITOL_NPC_BATCH, folded into one list with
 # a `frame` column so the frame is authored instead of implied by which
@@ -189,3 +310,17 @@ structures = [{
 # This comment sits at the END of the file on purpose: in Godot 4.7.2 a '#'
 # line directly before a multi-line value silently swallows that value (the
 # container catalog lost its rows to exactly that, #181).
+#
+# SLICE 4 adds `biomes`: the main world's four authored density tables, which
+# sat in scenes/worlds/terrain_provider.gd as TREE_DENSITY_KM2,
+# DETAIL_DENSITY_KM2, STONE_DENSITY_KM2 and GRASS_DENSITY_KM2 -- while that
+# file's own comment called them "the one art knob, deliberately data". The
+# values are VERBATIM from those constants (a move, not a retune); the only
+# edits are the rows the old `get(bid, 0.0)` used to fill in by default, which
+# are authored as 0.0 here so no band is silently unwritten. Rows cover every
+# biome id TerrainGen.BiomeId can emit (0..16) because a band the law emits and
+# the record omits is a refusal, not a fallback: the water bands (deep, shelf,
+# lake, river) author zero, which is a decision a designer can change, not an
+# omission. No ground_color on these rows: this world paints its ground through
+# the splat law, and the schema leaves the albedo to the worlds that paint from
+# this table (the moon, the underworld).
