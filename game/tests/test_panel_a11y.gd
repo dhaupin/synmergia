@@ -234,6 +234,8 @@ func _run() -> void:
 	_check(palette_offenders.is_empty(), "every UIStyles.COLORS reference resolves",
 			", ".join(palette_offenders.slice(0, 8)))
 
+	await _test_achievement_filter()
+
 	# The hook itself. A `_setup_accessibility()` whose body is only `pass` is a
 	# claim the surface has been handled -- the achievement panel's bug was a
 	# pass body that also ran before its controls existed, and seven more panels
@@ -357,3 +359,62 @@ func _collect(node: Node, acc: Dictionary) -> void:
 				var bad: Array = acc["bad"]
 				bad.append("%s=%s" % [child.name, label.strip_edges()])
 		_collect(child, acc)
+
+
+## The achievement panel's filter bar and its score line.
+##
+## The bar carried its own {id, name} list -- a second spelling of
+## AchievementData.Category, with "Meta" for a value the enum calls ACHIEVEMENT.
+## The list now comes from the schema, so a category added to the enum appears
+## without touching the panel. And the score line used to count only the rows it
+## had just drawn: filtering to Combat turned "Unlocked: 3 / 40" into "3 / 21",
+## which is not the player's standing.
+func _test_achievement_filter() -> void:
+	var AchievementData = load("res://core/schemas/achievement_data.gd")
+	var labels: Array = []
+	for category in AchievementData.categories():
+		labels.append(AchievementData.category_label(category))
+	_check(not labels.has(""), "every Category has a display name", str(labels))
+	_check(labels.size() == AchievementData.Category.size(),
+		"the display table covers the enum", "%d vs %d" % [labels.size(), AchievementData.Category.size()])
+
+	var panel = load("res://ui/social/achievement_ui.gd").new()
+	root.add_child(panel)
+	await process_frame
+	panel.open("probe_a11y_player")
+	await process_frame
+
+	var bar: Node = panel.get_node_or_null("Panel/Main/FilterBar/TabBar")
+	_check(bar != null, "the achievement panel has a filter bar")
+	if bar == null:
+		panel.queue_free()
+		return
+	var tabs: Array = []
+	for child in bar.get_children():
+		tabs.append(str(child.text))
+	var expected: Array = ["All"]
+	expected.append_array(labels)
+	_check(tabs == expected, "the filter bar is All + one tab per Category, in enum order", str(tabs))
+
+	var stats := panel.get_node_or_null("Panel/Main/Stats") as Label
+	var list: Node = panel.get_node_or_null("Panel/Main/AchievementScroll/AchievementList")
+	_check(stats != null and list != null, "the stats line and the list exist")
+	if stats != null and list != null:
+		var all_text := stats.text
+		var all_rows: int = list.get_child_count()
+		panel._on_category_selected(int(AchievementData.Category.COMBAT))
+		await process_frame
+		var combat_rows: int = list.get_child_count()
+		_check(combat_rows > 0 and combat_rows < all_rows,
+			"the Combat tab narrows the list", "%d of %d" % [combat_rows, all_rows])
+		_check(stats.text.begins_with(all_text),
+			"the score line keeps the player's standing when filtered",
+			"%s -> %s" % [all_text, stats.text])
+		_check(stats.text.contains("showing %d" % combat_rows),
+			"the score line says how many rows the filter is showing", stats.text)
+		panel._on_category_selected(-1)
+		await process_frame
+		_check(list.get_child_count() == all_rows, "the All tab restores the full list")
+		_check(stats.text == all_text, "and the score line drops the (showing N) note")
+	panel.queue_free()
+	await process_frame
