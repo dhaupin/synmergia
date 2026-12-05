@@ -51,6 +51,37 @@ recent sessions stay here. Git history remains the durable record.
 
 ## 2026-12-04q2 -- the panel contract: one owner, and one door
 
+## 2026-12-04w -- the a11y lane hears a seat, and the gate stops missing panels
+
+- **A seat that is not a 3D body now hears the world.** `_append_world_entries`
+  read `player.global_position` into a Vector3; a HUD Control or a Node2D actor
+  made the assignment throw and the WHOLE world half of the snapshot vanished.
+  `_actor_origin()` maps Node3D / Node2D / Control onto the point the lane
+  measures from. Found by grepping the ui set's logs for SCRIPT ERRORs (a
+  local_player with a 2D position fires it from `_process` every tick), not by
+  reading the file. `test_a11y_service` grows the leg; it fails on the old code
+  with the production error.
+- **The settings panel and the action menu say their names.** Widening
+  `test_panel_a11y` to the five surfaces it never surveyed found the settings
+  panel announcing "@CheckButton@800" on every toggle/slider/dropdown (the
+  visible label is a SIBLING node) and the action menu announcing "ActionMenu"
+  (it never set a title; it now says "Actions: <target>").
+- **The gate has a COVERAGE leg now.** Every `extends ui_panel.gd` under
+  `res://ui` must be in PANELS or SURFACES (or have its scene sibling listed).
+  Five of 51 panel scripts sat outside; dropping one from the list fails the
+  leg by name. A list is only a gate if a missing entry fails.
+- **A calendar is not a fixture.** `test_kill_reward_balance` pinned the raw
+  curve payout, but the Double XP Weekend (data/events) recurs weekly and
+  KillRewards multiplies AFTER the curve -- so the set went red Sat-Mon with no
+  diff behind it. The result carries the factor it applied; the test folds and
+  prints it ("got 240, curve 120, event x2.00").
+- **Two test-side defects from the same sweep.** `probe_touch_hud_yield` pinned
+  ONE of UIPanel's two title spellings (the smithy moved to `set_title`), and
+  `test_splash_to_play` read `cam.sensitivity` off a plain Camera3D, which threw
+  so its assertion never ran -- it now proves the slider (a swipe orbits the
+  body, yaw 0.000 -> -0.360).
+
+
 ## 2026-12-04v -- three surfaces that were reachable and wrong
 
 - **The stats sheet could never leave its empty state.** `character_stats_ui`
