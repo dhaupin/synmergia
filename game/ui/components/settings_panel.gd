@@ -75,26 +75,13 @@ var _remap_button: Button = null
 var _keybind_conflicts: Dictionary = {}
 
 func _setup_panel() -> void:
-	# Build the base "Panel" node. UIPanel's default _setup_panel() is a
-	# no-op stub -- subclasses must create the named Panel themselves
-	# (see dialog_ui.gd / shop_ui.gd). SettingsPanel is scene-placed in
-	# hud_layer.tscn with only the script attached, so without this its
-	# _ready ran _setup_ui() on a null panel: 0 tabs, 0 controls, and the
-	# Esc settings screen rendered as an empty overlay.
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(700, 550)
-	var style := UIStyles.create_panel_style()
-	panel.add_theme_stylebox_override("panel", style)
-	panel.name = "Panel"
-	panel.focus_mode = Control.FOCUS_ALL
-	add_child(panel)
+	set_title("Settings")
+	set_panel_size(Vector2(700, 550))
 
 func _ready() -> void:
 	super._ready()
 	set_title("Settings")
 	set_panel_size(Vector2(700, 550))
-	_setup_ui()
 	if _player_config():
 		_load_from_config()
 	_apply_current_settings()
@@ -134,7 +121,7 @@ func _adopt_into_menu_manager() -> void:
 	if mm.has_method("register_settings_panel"):
 		mm.call("register_settings_panel", self)
 
-func _setup_ui() -> void:
+func _setup_content() -> void:
 	var panel := get_panel()
 	if not panel:
 		return
@@ -153,13 +140,19 @@ func _setup_ui() -> void:
 	tab_bar.add_theme_constant_override("separation", UIStyles.space("xs"))
 	main.add_child(tab_bar)
 
-	var categories = [
-		{"id": Category.GRAPHICS, "name": "Graphics"},
-		{"id": Category.AUDIO, "name": "Audio"},
-		{"id": Category.CONTROLS, "name": "Controls"},
-		{"id": Category.GAMEPLAY, "name": "Gameplay"},
-		{"id": Category.ACCESSIBILITY, "name": "Accessibility"},
-		{"id": Category.SOCIAL, "name": "Social"}
+	# One row per category: the tab label AND the function that fills it. The
+	# tab bar, the containers and the population all read this table, so a new
+	# category is one row -- it used to be three edits (the list, a container
+	# loop and a six-line populate ladder), and a half-done one left a tab that
+	# opened onto nothing. The Callables are checked at parse time, so a row
+	# cannot name a populate function that does not exist.
+	var categories := [
+		{"id": Category.GRAPHICS, "name": "Graphics", "populate": _populate_graphics_settings},
+		{"id": Category.AUDIO, "name": "Audio", "populate": _populate_audio_settings},
+		{"id": Category.CONTROLS, "name": "Controls", "populate": _populate_controls_settings},
+		{"id": Category.GAMEPLAY, "name": "Gameplay", "populate": _populate_gameplay_settings},
+		{"id": Category.ACCESSIBILITY, "name": "Accessibility", "populate": _populate_accessibility_settings},
+		{"id": Category.SOCIAL, "name": "Social", "populate": _populate_social_settings}
 	]
 
 	# One tab row: TabButton stops in one ButtonGroup, first category on.
@@ -191,13 +184,10 @@ func _setup_ui() -> void:
 		_category_containers[cat.id] = container
 		stack.add_child(container)
 
-	## Populate each category
-	_populate_graphics_settings(_category_containers[Category.GRAPHICS])
-	_populate_audio_settings(_category_containers[Category.AUDIO])
-	_populate_controls_settings(_category_containers[Category.CONTROLS])
-	_populate_gameplay_settings(_category_containers[Category.GAMEPLAY])
-	_populate_accessibility_settings(_category_containers[Category.ACCESSIBILITY])
-	_populate_social_settings(_category_containers[Category.SOCIAL])
+	## Populate each category, from the same table the tabs were built from
+	for cat in categories:
+		var populate: Callable = cat["populate"]
+		populate.call(_category_containers[cat["id"]])
 
 	## Button row
 	var btn_row := HBoxContainer.new()
@@ -243,6 +233,14 @@ func _create_setting_row(label_text: String, tooltip: String = "") -> HBoxContai
 	row.add_child(lbl)
 	return row
 
+## The row's visible label IS the control's spoken name. The label sits in a
+## SIBLING node, so an unnamed CheckButton/Slider/OptionButton announced its
+## auto-generated node name ("@CheckButton@800") to a screen reader -- every
+## toggle and slider on this panel, the biggest surface in the game.
+func _name_setting_control(control: Control, label_text: String, tooltip: String = "") -> void:
+	UIStyles.apply_accessibility(control, label_text, tooltip)
+
+
 func _create_slider_row(setting_key: String, label_text: String, min_val: float, max_val: float, default_val: float, step: float = 0.01, format: String = "%.2f", tooltip: String = "") -> HBoxContainer:
 	var row := _create_setting_row(label_text, tooltip)
 	var slider := HSlider.new()
@@ -255,6 +253,7 @@ func _create_slider_row(setting_key: String, label_text: String, min_val: float,
 	slider.step = step
 	slider.custom_minimum_size.x = 200
 	slider.value_changed.connect(_on_slider_changed.bind(setting_key))
+	_name_setting_control(slider, label_text, tooltip)
 	row.add_child(slider)
 
 	var value_label := Label.new()
@@ -272,6 +271,7 @@ func _create_toggle_row(setting_key: String, label_text: String, default_val: bo
 	var toggle := CheckButton.new()
 	toggle.button_pressed = bool(_player_config().get_account_setting(setting_key, default_val)) if _player_config() else default_val
 	toggle.toggled.connect(_on_toggle_changed.bind(setting_key))
+	_name_setting_control(toggle, label_text, tooltip)
 	row.add_child(toggle)
 	_setting_controls[setting_key] = {"type": "toggle", "control": toggle}
 	_setting_keys.append(setting_key)
@@ -312,6 +312,7 @@ func _create_channel_toggle_row(channel: String, label_text: String, default_val
 	var toggle := CheckButton.new()
 	toggle.button_pressed = bool(_channel_toggles().get(channel, default_val))
 	toggle.toggled.connect(_on_channel_toggle_changed.bind(channel))
+	_name_setting_control(toggle, label_text)
 	row.add_child(toggle)
 	_channel_controls[channel] = toggle
 	return row
@@ -364,6 +365,7 @@ func _create_dropdown_row(setting_key: String, label_text: String, options: Arra
 	dropdown.selected = clampi(sel, 0, maxi(options.size() - 1, 0))
 	dropdown.custom_minimum_size.x = 200
 	dropdown.item_selected.connect(_on_dropdown_changed.bind(setting_key))
+	_name_setting_control(dropdown, label_text, tooltip)
 	row.add_child(dropdown)
 	_setting_controls[setting_key] = {"type": "dropdown", "control": dropdown, "options": options}
 	_setting_keys.append(setting_key)

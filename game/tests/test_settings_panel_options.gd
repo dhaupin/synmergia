@@ -98,6 +98,7 @@ func _initialize() -> void:
 	_test_scale_rows()
 	_test_dead_write_gate()
 	_test_unique_labels()
+	_test_categories()
 	_finish()
 
 
@@ -377,6 +378,30 @@ func _source(path: String) -> String:
 		text = f.get_as_text()
 	_source_cache[path] = text
 	return text
+
+
+## 6. CATEGORIES -- every Category in the enum has a tab, a container, and
+## content in it. The tab bar, the containers and the population used to be
+## three separate lists; a category added to one and not the others opened a
+## tab onto nothing, and nothing failed.
+func _test_categories() -> void:
+	var cats: Dictionary = _panel.get("Category")
+	var expected: int = cats.size() if cats is Dictionary else 0
+	_ok("the panel declares its Category enum", expected > 0, str(expected))
+	var containers: Dictionary = _panel.get("_category_containers")
+	_ok("one container per Category", containers.size() == expected,
+		"%d containers, %d categories" % [containers.size(), expected])
+	var tab_bar: Node = _panel.get_node_or_null("Panel/Main/TabBar/TabBar")
+	_ok("the tab row exists", tab_bar != null)
+	if tab_bar == null:
+		return
+	_ok("one tab per Category", tab_bar.get_child_count() == expected,
+		"%d tabs, %d categories" % [tab_bar.get_child_count(), expected])
+	for id in containers:
+		var container: Node = containers[id]
+		_ok("Category %s has content" % str(cats.find_key(id)),
+			container != null and container.get_child_count() > 0,
+			"%d children" % (container.get_child_count() if container != null else -1))
 
 
 func _finish() -> void:

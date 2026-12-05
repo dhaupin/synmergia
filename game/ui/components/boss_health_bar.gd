@@ -37,7 +37,16 @@ func _ready() -> void:
 	hide()
 
 func _setup_accessibility() -> void:
-	focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_accessibility(self, "Boss", "The raid boss: name, health, phase and enrage timer.")
+	_speak_state()
+
+
+## A blind player cannot see the fill, so the accessible name carries the
+## number. Every state change that moves the bar calls this.
+func _speak_state() -> void:
+	var who := _name_label.text if _name_label != null and _name_label.text != "" else "Boss"
+	var pct := int(round(100.0 * float(_current_hp) / float(maxi(_max_hp, 1))))
+	set("accessibility_name", "%s: %d percent health" % [who, pct])
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	# Update HP bar
 	if _hp_bar and is_instance_valid(_hp_bar):
@@ -312,6 +321,7 @@ func update_health(current: int, maximum: int) -> void:
 
 	var percent := int((float(_current_hp) / float(_max_hp)) * 100)
 	_hp_label.text = "%d%%" % percent
+	_speak_state()
 
 	# Check for phase transitions based on health thresholds
 	_check_phase_transition(percent)

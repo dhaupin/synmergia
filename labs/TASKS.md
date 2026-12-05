@@ -61,6 +61,186 @@ recent sessions stay here. Git history remains the durable record.
 - GATES: 8-test integration batch 8/0; `--set frame` 57/57; `--set economy` 35/35; `--lint-sets` 500/520/20.
 - LEFT AS FINDINGS: `PERSONAL_GOLD_LIMIT`/`GUILD_GOLD_LIMIT` are the last literals in the vault (need schema + `.tres` + web mirror); `withdraw_gold` has no refusal reasons at all (symmetric gap); `blacksmith_service._consume_id` reads `inventory.get_all_items()[0]` into a var it never uses; the four visual defects from `2026-12-04p` are still open in the ui lane.
 
+## 2026-12-04q2 -- the panel contract: one owner, and one door
+
+## 2026-12-04w -- the a11y lane hears a seat, and the gate stops missing panels
+
+- **A seat that is not a 3D body now hears the world.** `_append_world_entries`
+  read `player.global_position` into a Vector3; a HUD Control or a Node2D actor
+  made the assignment throw and the WHOLE world half of the snapshot vanished.
+  `_actor_origin()` maps Node3D / Node2D / Control onto the point the lane
+  measures from. Found by grepping the ui set's logs for SCRIPT ERRORs (a
+  local_player with a 2D position fires it from `_process` every tick), not by
+  reading the file. `test_a11y_service` grows the leg; it fails on the old code
+  with the production error.
+- **The settings panel and the action menu say their names.** Widening
+  `test_panel_a11y` to the five surfaces it never surveyed found the settings
+  panel announcing "@CheckButton@800" on every toggle/slider/dropdown (the
+  visible label is a SIBLING node) and the action menu announcing "ActionMenu"
+  (it never set a title; it now says "Actions: <target>").
+- **The gate has a COVERAGE leg now.** Every `extends ui_panel.gd` under
+  `res://ui` must be in PANELS or SURFACES (or have its scene sibling listed).
+  Five of 51 panel scripts sat outside; dropping one from the list fails the
+  leg by name. A list is only a gate if a missing entry fails.
+- **A calendar is not a fixture.** `test_kill_reward_balance` pinned the raw
+  curve payout, but the Double XP Weekend (data/events) recurs weekly and
+  KillRewards multiplies AFTER the curve -- so the set went red Sat-Mon with no
+  diff behind it. The result carries the factor it applied; the test folds and
+  prints it ("got 240, curve 120, event x2.00").
+- **Two test-side defects from the same sweep.** `probe_touch_hud_yield` pinned
+  ONE of UIPanel's two title spellings (the smithy moved to `set_title`), and
+  `test_splash_to_play` read `cam.sensitivity` off a plain Camera3D, which threw
+  so its assertion never ran -- it now proves the slider (a swipe orbits the
+  body, yaw 0.000 -> -0.360).
+
+
+## 2026-12-04v -- three surfaces that were reachable and wrong
+
+- **The stats sheet could never leave its empty state.** `character_stats_ui`
+  asked `GameManager.get_player_entity(id)`; no service has ever had that
+  method, so every lookup raised "Invalid call" and returned null. It now reads
+  `EntityService.get_entity(id)`. A probe body registered under its own id
+  paints a real sheet (strength 14, hp 200) -- negative control: disabling the
+  lookup fails both assertions with "-".
+- **The sheet now carries ONE character.** Closing dropped `_character_data`
+  but kept the widgets, so the next open showed the previous body's numbers; a
+  body with no sheet returned early and left them there. `_paint_empty()` is
+  the empty state, painted on close and on a no-data refresh, and the derived
+  rows (hp/mana/stamina) read the LIVE body so they clear when it is gone.
+- **The vote list lost its own count.** An `ItemList` row is single-line, so
+  `"question\n  N votes"` dropped the count and clipped a long subject
+  mid-word. Rows are one line now ("subject  -  N votes"), the full subject is
+  the row's tooltip, and `OVERRUN_TRIM_ELLIPSIS` makes a clip visible.
+- **The report taxonomy is one table, owned by the service.**
+  `PlayerReporter.REPORT_RECORDS` holds label/title/needs_target/placeholder/
+  help per `ReportType`; the dialog builds its picker from `types()` and paints
+  from `record()`. The six-branch `match` it replaced had no branch for `OTHER`,
+  so selecting it left the PREVIOUS type's title and target field on screen.
+  `test_ui_doors` checks coverage in both directions and repaints every type
+  through the real dialog; deleting `OTHER`'s record fails three assertions.
+- **GDScript trap worth remembering:** `ReportType.keys()` returns the NAMES
+  ("ABUSE"), not the values -- a picker needs `values()`, `find_key()` for the
+  names back.
+
+
+## 2026-12-04u -- the panel sweep is finished: 13 -> 2, and one header hook
+
+- **Every panel now builds on the base box.** `guild_ui`, `report_dialog`,
+  `party_ui`, `friends_list`, `character_transfer_ui`, `trade_ui`,
+  `inventory_ui`, `shop_ui`, `blacksmith_ui`, `workbench_ui`, `settings_panel`,
+  `skill_academy_ui` and `character_stats_ui` declare `set_title()` +
+  `set_panel_size()` and build their body in `_setup_content()`; a different
+  tint or anchor is re-applied by overriding `_setup_base_panel()` and calling
+  `super()`. Two exemptions remain, both reasoned (`action_menu` is lazy,
+  `dialog_ui` is a headerless speech box), and the ratchet is now a law: a
+  fourteenth panel that copies the base fails `test_panel_contract`.
+- **`_setup_header()` has no overrides left.** `report_dialog` (the last one)
+  reads `Main/Header/Title` from the base's row instead of building its own;
+  leg 12 forbids the hook, and the negative control confirms a stub override
+  fails it.
+- **Two traps written down:** the base runs the header pass twice (an override
+  must be idempotent -- `inventory_ui`'s purse was added twice), and a panel
+  whose body is not a VBox no longer needs trade's "Wrapper" hack.
+- **Gained while converting:** `settings_panel` had no header or close X at all
+  (the ESC screen's only way out was the key), and `shop_ui` echoed its node
+  name as a title.
+- Sweep table with before/after counts and the conversion shape:
+  `labs/ui-inventory.md`, "The consolidation backlog -- RESOLVED".
+
+
+## 2026-12-04t -- the vote surface, the report taxonomy, the cooldown readout, the sweep
+
+- **Voting (F9) had no producer and a broken cast.** Nothing in the tree ever
+  created a vote, so `get_open_votes()` always answered empty, and the panel
+  called `cast_vote(voter, vote, option)` against `cast_vote(vote, voter,
+  option)` -- every cast failed "Vote not found". The chain is now: an ABUSE
+  report opens a 12h validation vote (subject only, never the body) -> the
+  `trusted_jury` privilege (level 9) gates who sees it -> casting records the
+  XP that earns that privilege (nothing did, so it was unreachable) -> a passed
+  vote applies its verdict through the new narrow
+  `PlayerReporter.apply_community_verdict` (ESCALATED / DISMISSED), no quorum
+  leaves the report PENDING. Receipt: `test_vote_surface` (29 assertions).
+- **The report dialog kept a second ReportType enum** (PLAYER_ABUSE=0..) beside
+  the service's (ABUSE=0..) and translated through a match. It holds the
+  service's value now; `test_ui_doors` has a taxonomy leg.
+- **The cooldown readout never animated on the tween path** (it looked its box
+  up by `"VBoxContainer/HSBoxContainer"`, which never existed), painted every
+  remote player's cooldown on a listen server, divided by an unclamped
+  duration, and carried a 14-entry label vocabulary of which two ids are real
+  cooldowns. Fixed + legs in `test_ui_doors` (negative control: 21.0 -> 21.0
+  with the old path).
+- **The sweep** (see `labs/ui-inventory.md`, "The consolidation backlog"): 13
+  panels still build their own `Panel` node, 8 override `_setup_header`, 4
+  hand-roll a close X. `guild_ui` and `report_dialog` are converted as the
+  reference shape, and `test_panel_contract` now ratchets the own-Panel list
+  (shrink-only; a new panel that copies the base fails).
+
+
+## 2026-12-04s -- the Islands question is already answered (and the artifact that hid it)
+
+- **The Islands decision is CLOSED, not open.** The scaffolding (`island_manager`,
+  `island_registry`, `island_placeholder`) was retired in `e204ed6` (#275), and
+  the three consumers it used to load were re-homed, so none of them is
+  dead-in-practice any more: `voting_ui` opens on **F9** (`keybind_law`
+  `open_voting` -> MenuManager `:393`); `report_dialog` rides the targeting
+  action chain (`targeting_manager` `open_report_dialog` -> `hud_integrator:938`
+  -> `open_player_report`); `cooldown_bar` is placed by `hud_layer.tscn`.
+  `labs/ui-inventory.md` sec 3 now records the resolution.
+- **The `.uid` orphan trap.** Deleting the three scripts left their gitignored
+  `*.uid` files, which kept `res://ui/islands/` alive locally. `test_ui_doors`
+  asserted the DIRECTORY was gone, so it failed on this checkout and passed on a
+  fresh clone (and CI) -- a green CI plus a red local, which is exactly the pair
+  that gets an assertion deleted. The leg asks the law's question now (does any
+  islands `.gd` ship?), and the negative control still fires: a planted
+  `island_registry.gd` fails it.
+- **NEXT (unchanged):** vote/report are wired, so the remaining question is
+  product, not plumbing -- whether the voting surface has content worth opening
+  (proposals come from `CommunityGovernance`) and whether the cooldown indicator
+  reads well in a live HUD pass.
+
+
+## 2026-12-04r -- one hook: the content box is `Main`, and `_setup_content` is the only builder
+
+Continues 2026-12-04q on the same branch (`feat/ui-panel-contract`). The 13
+panels the 2026-11-29j round listed as "still predate the shapes" were audited
+one at a time; seven were already on the standard path and needed nothing.
+
+- **CONVERTED TO `_setup_content()` (the base's pass, BEFORE the header):**
+  `quest_ui`, `title_ui`, `bank_ui`, `faction_ui`, `achievement_ui`,
+  `action_bar`, `quick_access_bar`, `chronicle_ui`, `sky_almanac_ui`,
+  `settings_panel`. Each had a private `_setup_ui()` called from its own
+  `_ready()` after `super._ready()`, so the body landed in `Main` AFTER the
+  header pass -- the only reason the base carries a deferred SECOND
+  `_setup_standard_header` pass.
+- **`admin_dashboard` was not a panel at all**: no `super._ready()`, a
+  hand-rolled full-rect `VBox` on `self`, its own title bar, and a
+  `Button.new()` X. It is the base shell now (Panel -> Main -> Header + `Tabs`
+  + status bar), sized 1100x700 and clamped to the viewport. It also declares
+  the `closed` signal `admin_toolbar` has been connecting to since it was
+  written -- the F12 toggle errored on EVERY open, and nothing declared it.
+- **VERIFIED ALREADY STANDARD (no change):** `mount_ui`, `ferry_dock_ui`,
+  `premium_shop_ui`, `agent_roster_ui`, `channel_settings_ui`, `container_ui`,
+  `ignore_book_ui`.
+- **THE SIZE BUG THIS UNCOVERED.** `_setup_panel()` runs BEFORE
+  `_setup_base_panel()`, so `set_panel_size()` in that hook wrote to a null
+  `get_panel()`. `premium_shop_ui` (460x520) and `agent_roster_ui` (440x500)
+  rendered at the base 400x500. `set_panel_size` now remembers the request
+  (`_requested_panel_size`) and `_setup_base_panel` applies it.
+- **GATE:** `test_panel_contract` legs 8-10 -- no UIPanel subclass defines
+  `_setup_ui()` (two reasoned exemptions: `action_menu`'s lazy `show_menu`
+  builder, `loading_ui`'s non-panel overlay; the list may not grow and each
+  exemption must still be real), a size authored in `_setup_panel()` reaches
+  the Panel, and the admin dashboard is one box. Negative controls: re-adding
+  `_setup_ui()` to `quest_ui` fails leg 8; the hard-coded 400x500 fails the
+  size leg.
+- **RECEIPTS (targeted, not the full set):** `test_panel_contract`,
+  `test_panel_a11y`, `test_panel_open_law`, `test_settings_panel_options`,
+  `test_acts_service`, `test_ultimate_slot`, `test_quick_access_use`,
+  `test_ignore_book_loop`, `test_channel_mute_loop`, `test_slot_container_open`,
+  `test_agent_roster_panel`, `test_premium_shop_loop`, `test_ui_theme`,
+  `test_a11y_service`, `test_parse_check`, `test_admin_catalog`,
+  `test_ui_buttons` -- 15 + 6, 0 failed (44s / 21s).
+
 ## 2026-12-04p -- one key, one job: the input law holds the whole table (and the first real pixels)
 
 - CONTEXT: #279 wired 22 keybind rows through `KeybindLaw` into InputMap, and the panel's rows now had a reader -- but `ui/hud/hud_hotkeys.gd` matched RAW keycodes, so seven `open_*` rebinds were bound-and-shadowed. Worse, the two tables disagreed on five keys, and three `_keybindings` entries (`open_party`, `open_guild`, `toggle_pvp`) were emitted into a signal nothing consumed.
@@ -3712,6 +3892,44 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
 - **`virtual_joystick` keeps four hand-built styles on purpose** (circular radius-999 drag handles that follow the thumb) with `# ui-button-exempt: <reason>` markers.
 - **Gate:** `test_ui_buttons` (DEFAULT_SET, packs regenerated) fails an `add_theme_stylebox_override("normal"/"hover"/"pressed")` in `ui/` without a factory, and fails a `theme_type_variation` the theme does not register. Negative control: the first run reported the five sibling lines of the joystick's marked block, so the marker was widened to cover a contiguous block; a clean run is not vacuous.
 - **Scope note:** 46 `StyleBoxFlat.new()` calls remain in `ui/` -- bars, nameplates, map overlays, toasts. That is the next surface (progress/fill boxes), not this one.
+
+## Round: the HUD speaks, and a dead call becomes a gate (2026-12-05)
+
+- **Six HUD widgets were focusable and silent.** `buff_bar`, `minimap`,
+  `party_frames`, `target_frame`, `boss_health_bar`, `main_menu_bar` set
+  `focus_mode = Control.FOCUS_ALL` and nothing else. They are not UIPanel
+  subclasses, so the panel survey never saw them: a keyboard or screen-reader
+  user tabbed onto the map, the party stack or the boss bar and heard nothing.
+  Each names itself now, and the four that MOVE carry the number in the name at
+  the single render point they already had ("Void Lord: 50 percent health", the
+  effects row's FILTERED counts, the party roster size, the target's name and
+  health, and "No target" when it empties).
+- **A name set once at `_ready` is a name that goes stale**, so the legs drive
+  the value and read the name back rather than asserting at build time.
+  Negative controls fired: dropping `minimap`'s `apply_accessibility` fails the
+  runtime leg, and dropping the `update_health` call leaves the bar announcing
+  "Boss Name: 0 percent health" after a hit.
+- **The seed receipt's manifest hash folded nothing.** `LoginService._compute_manifest_hash()`
+  read `ZoneManager.get_loaded_zones()` -- a method no ZoneManager ever had --
+  behind `has_method`, so it never raised and the loop walked an empty array.
+  Two servers with different worlds signed the same hash.
+  `ZoneManager.get_zone_ids()` is the one accessor and it is SORTED: Dictionary
+  key order is insertion order, and registration order must not reach a content
+  hash.
+- **`test_ui_service_calls` is the class gate.** Every bare `<Autoload>.<method>(`
+  in `res://ui`, `res://core` and `res://entities` is resolved against the LIVE
+  autoload instance, so base classes and static shims answer for themselves.
+  1522 calls, 0 offenders. Two lessons baked in: strip comments (the
+  blacksmith's explanation of `PlayerManager.has_player()` read as a defect
+  until they were stripped), and accept an adjacent `has_method("x")` guard as
+  the documented defensive idiom -- the guard is what the gate asks for, and an
+  UNGUARDED missing method is the bug. Positive control: injecting
+  `GameManager.get_player_entity("x")` into `minimap.gd` fails the scan.
+- **`test_world_manifest_hash`** pins the law on the spawned path: a new zone
+  changes the hash, the same set is stable twice, ids come back sorted.
+  Negative control: restoring the dead read fails "a new zone CHANGES the hash".
+- Both gates are in the smoke set (plus ui/world), and the fleet packs were
+  regenerated from `scripts/testsets.conf`.
 
 ## Round: the ground's own refusals (world layer, PR #1205)
 

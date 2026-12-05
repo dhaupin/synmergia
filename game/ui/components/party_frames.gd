@@ -42,7 +42,17 @@ func _ready() -> void:
 	hide()
 
 func _setup_accessibility() -> void:
-	focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_accessibility(self, "Party", "Your party members, their health and their distance from you.")
+	_speak_state()
+
+
+## The frames are the readout: the name carries how many are filled.
+func _speak_state() -> void:
+	var shown := 0
+	for i in range(_member_containers.size()):
+		if i < _member_data.size() and _member_containers[i] != null and _member_containers[i].visible:
+			shown += 1
+	set("accessibility_name", "Party: %d member%s" % [shown, "" if shown == 1 else "s"])
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	# Update member containers
 	for container in _member_containers:
@@ -253,6 +263,7 @@ func _on_update_timer() -> void:
 	_update_all_frames()
 
 func _update_all_frames() -> void:
+	_speak_state()
 	for i in range(_member_containers.size()):
 		if i < _member_data.size():
 			_update_member_frame(i, _member_data[i])

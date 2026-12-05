@@ -32,7 +32,6 @@ func _ready() -> void:
 	super._ready()
 	set_title("Quick Access")
 	set_panel_size(Vector2(360, 80))
-	_setup_ui()
 	_build_keybinds()
 	_setup_accessibility()
 
@@ -74,7 +73,7 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 func _build_keybinds() -> void:
 	_keybinds = [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6]
 
-func _setup_ui() -> void:
+func _setup_content() -> void:
 	var panel := get_panel()
 	if not panel:
 		return

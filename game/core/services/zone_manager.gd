@@ -381,6 +381,17 @@ func auto_register_zone_neighbors(max_distance: float = -1.0) -> void:
 func get_all_zones() -> Array:
 	return _zones.values()
 
+
+## The zone ids, SORTED. A content hash folds these, and Dictionary key order is
+## insertion order -- two servers that loaded the same zones in a different order
+## would otherwise hash differently. Sorted is the one order both can agree on.
+func get_zone_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for zone_id in _zones.keys():
+		ids.append(str(zone_id))
+	ids.sort()
+	return ids
+
 ## Get zone by ID
 func get_zone(zone_id: String) -> ZoneData:
 	return _zones.get(zone_id)

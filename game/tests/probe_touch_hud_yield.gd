@@ -60,7 +60,12 @@ func _run() -> void:
 	var vj_src := _source("res://ui/components/virtual_joystick.gd")
 	_check(vj_src.contains("func set_panels_open"), "joystick exposes set_panels_open")
 	var bs_src := _source("res://ui/components/blacksmith_ui.gd")
-	_check(bs_src.contains("set_panel_title(\"The Smithy\")"), "Blacksmith panel title set (no raw node name)")
+	# UIPanel has two spellings for one act: set_panel_title() is the a11y
+	# entry point and set_title() paints the header (and calls back into the
+	# first). Pinning ONE spelling made this fail when the smithy moved to
+	# the other, so the check is the title, not the method name.
+	_check(bs_src.contains("set_title(\"The Smithy\")") or bs_src.contains("set_panel_title(\"The Smithy\")"),
+		"Blacksmith panel title set (no raw node name)")
 	var cs_src := _source("res://ui/menus/character_stats_ui.gd")
 	_check(cs_src.contains("SCROLL_MODE_DISABLED") and cs_src.contains("SCROLL_MODE_SHOW_NEVER"),
 		"char stats scroll: touch-drag modes explicit")

@@ -62,20 +62,19 @@ func _on_cooldown_active(_account_id: String, _seconds_remaining: int) -> void:
 		_update_cooldown()
 
 func _setup_panel() -> void:
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(350, 400)
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
-		UIStyles.COLORS.border,
-		2,
-		"lg",
-		"lg"))
-	panel.name = "Panel"
-	add_child(panel)
+	set_title("Transfer to Alt")
+	set_panel_size(Vector2(350, 400))
 
-	var main := VBoxContainer.new()
-	main.name = "Main"
-	panel.add_child(main)
+## The sheet is one shade darker than the base; re-style the base box
+## rather than building a second one.
+func _setup_base_panel() -> PanelContainer:
+	var panel := super()
+	panel.add_theme_stylebox_override("panel",
+		UIStyles.create_panel_style(UIStyles.COLORS.background_dark))
+	return panel
+
+func _setup_content() -> void:
+	var main := add_content_to_panel(get_panel())
 
 	var desc := Label.new()
 	desc.text = "Quick transfer items/gold to your other characters"
@@ -121,18 +120,6 @@ func _setup_panel() -> void:
 	_limits_label.name = "LimitsLabel"
 	_limits_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
 	main.add_child(_limits_label)
-
-func _setup_header() -> void:
-	var panel := get_panel()
-	if not panel:
-		return
-	var main := panel.get_node_or_null("Main") as VBoxContainer
-	if not main:
-		return
-
-	var header := create_header_row("Transfer to Alt")
-	main.add_child(header)
-	main.move_child(header, 0)
 
 func _on_open() -> void:
 	_refresh_targets()
@@ -195,13 +182,13 @@ func _on_transfer() -> void:
 		return
 	var selected: PackedInt32Array = _targets_list.get_selected_items()
 	if selected.is_empty():
-		show_notification("Please select a target character")
+		show_notification("Please select a target character", false)
 		return
 
 	var targets: Array = _sameaccounttransferservice().get_transfer_targets(_player_id)
 	var idx: int = selected[0]
 	if idx >= targets.size():
-		show_notification("Invalid target selection")
+		show_notification("Invalid target selection", false)
 		return
 
 	var target: Dictionary = targets[idx]
@@ -215,16 +202,4 @@ func _on_transfer() -> void:
 		_update_cooldown()
 		_update_limits()
 	else:
-		show_notification("Transfer failed: " + result.get("message", ""))
-
-
-func show_notification(message: String, success: bool = false) -> void:
-	var notif := Label.new()
-	notif.text = message
-	notif.add_theme_color_override("font_color",
-		UIStyles.COLORS.success if success else UIStyles.COLORS.error)
-	notif.z_index = 1000
-	notif.global_position = Vector2(100, 100)
-	get_tree().root.add_child(notif)
-	await get_tree().create_timer(2.0).timeout
-	notif.queue_free()
+		show_notification("Transfer failed: " + result.get("message", ""), false)

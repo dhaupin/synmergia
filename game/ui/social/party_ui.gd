@@ -80,20 +80,19 @@ func _on_party_disbanded(_party_id: String) -> void:
 	close()
 
 func _setup_panel() -> void:
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(350, 450)
-	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
-		UIStyles.COLORS.border,
-		2,
-		"lg",
-		"lg"))
-	panel.name = "Panel"
-	add_child(panel)
+	set_title("Party")
+	set_panel_size(Vector2(350, 450))
 
-	var main := VBoxContainer.new()
-	main.name = "Main"
-	panel.add_child(main)
+## The sheet is one shade darker than the base; re-style the base box
+## rather than building a second one.
+func _setup_base_panel() -> PanelContainer:
+	var panel := super()
+	panel.add_theme_stylebox_override("panel",
+		UIStyles.create_panel_style(UIStyles.COLORS.background_dark))
+	return panel
+
+func _setup_content() -> void:
+	var main := add_content_to_panel(get_panel())
 
 	var members_label := Label.new()
 	members_label.text = "Members"
@@ -132,18 +131,6 @@ func _setup_panel() -> void:
 	disband_btn.theme_type_variation = "DangerButton"
 	disband_btn.pressed.connect(_on_disband)
 	btn_row.add_child(disband_btn)
-
-func _setup_header() -> void:
-	var panel := get_panel()
-	if not panel:
-		return
-	var main := panel.get_node_or_null("Main") as VBoxContainer
-	if not main:
-		return
-
-	var header := create_header_row("Party")
-	main.add_child(header)
-	main.move_child(header, 0)
 
 func _on_open() -> void:
 	_refresh_all()
@@ -211,7 +198,7 @@ func _on_invite() -> void:
 func _invite_named(target_name: String) -> void:
 	if target_name != "" and _partyservice():
 		var ok: bool = _partyservice().invite_player(_player_id, target_name)
-		show_notification("Invite sent." if ok else "Failed to send invite.")
+		show_notification("Invite sent." if ok else "Failed to send invite.", ok)
 
 func _on_leave() -> void:
 	if _partyservice():
@@ -228,14 +215,3 @@ func _on_disband() -> void:
 		var ok: bool = _partyservice().disband_party(party_id)
 		if ok:
 			close()
-
-
-func show_notification(message: String, _success: bool = true) -> void:
-	var notif := Label.new()
-	notif.text = message
-	notif.add_theme_color_override("font_color", UIStyles.COLORS.success)
-	notif.z_index = 1000
-	notif.global_position = Vector2(100, 100)
-	get_tree().root.add_child(notif)
-	await get_tree().create_timer(2.0).timeout
-	notif.queue_free()

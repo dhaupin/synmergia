@@ -30,6 +30,7 @@ func _run() -> void:
 	_test_window_law()
 	_test_recurring_law()
 	_test_real_event_window()
+	_test_monthly_weekend_law()
 	_test_kill_rewards_multiplier()
 	_test_loot_drop_multiplier()
 
@@ -42,9 +43,14 @@ func _test_catalog_loaded() -> void:
 		return
 	var evs: Array = ds.get_all_events()
 	_assert(evs.size() >= 1, "event catalog loaded from data/events")
-	var ids := EventService.active_event_ids("2026-08-29T12:00:00")
+	# The shipped event is the middle-of-the-month weekend: Aug 2026's is
+	# the 15th/16th (the 15th is a Saturday).
+	var ids := EventService.active_event_ids("2026-08-15T12:00:00")
 	_assert(ids.has("event_double_xp_weekend"),
-		"shipped weekend event is open inside its authored window")
+		"shipped weekend event is open on its month's weekend")
+	var off := EventService.active_event_ids("2026-08-22T12:00:00")
+	_assert(not off.has("event_double_xp_weekend"),
+		"shipped weekend event is closed the following weekend")
 
 
 ## Non-recurring window law: inside / before / after.
@@ -80,12 +86,58 @@ func _test_recurring_law() -> void:
 
 ## The shipped event's real multiplier, at injected times.
 func _test_real_event_window() -> void:
-	var inside := EventService.xp_multiplier(1, "", "2026-08-29T12:00:00")
+	var inside := EventService.xp_multiplier(1, "", "2026-08-15T12:00:00")
 	_assert(absf(inside - 2.0) < 0.001,
-		"weekend event doubles XP inside the window (got %.2f)" % inside)
-	var outside := EventService.xp_multiplier(1, "", "2026-09-02T12:00:00")
+		"weekend event doubles XP on the mid-month weekend (got %.2f)" % inside)
+	var outside := EventService.xp_multiplier(1, "", "2026-08-19T12:00:00")
 	_assert(absf(outside - 1.0) < 0.001,
 		"weekend event is inert mid-week (got %.2f)" % outside)
+
+
+## The calendar-anchored monthly law: ONE weekend per month, the one nearest
+## the middle. A fixed 30-day period drifts ~5 days a year, so the legs below
+## are a year of months, not one.
+func _test_monthly_weekend_law() -> void:
+	var ev = load(EVENT_PATH)
+	if ev == null:
+		_fail("could not load the shipped event resource")
+		return
+	_assert(str(ev.recurrence_pattern) == "monthly" and int(ev.recurrence_day_of_month) == 15,
+		"shipped event is monthly, anchored on the 15th")
+	# Jan 2026: the 15th is a Thursday -> the 17th/18th. Feb: the 15th is a
+	# Sunday -> the 14th/15th (a Sunday belongs to the week that began the day
+	# before). Nov: the 15th is a Sunday -> the 14th/15th.
+	var weeks := [
+		["2026-01-17T00:00:00", "2026-01-18T23:59:59", "2026-01-20T12:00:00"],
+		["2026-02-14T12:00:00", "2026-02-15T23:59:59", "2026-02-16T00:30:00"],
+		["2026-08-15T00:00:00", "2026-08-16T23:59:59", "2026-08-10T12:00:00"],
+		["2026-11-14T00:00:00", "2026-11-15T23:59:59", "2026-11-01T12:00:00"],
+		["2026-12-19T00:00:00", "2026-12-20T23:59:59", "2026-12-24T12:00:00"],
+	]
+	for w in weeks:
+		var a: int = EventService._unix(w[0])
+		var b: int = EventService._unix(w[1])
+		var c: int = EventService._unix(w[2])
+		_assert(EventService._is_open(ev, a), "open at the weekend start (%s)" % w[0])
+		_assert(EventService._is_open(ev, b), "open at the weekend end (%s)" % w[1])
+		_assert(not EventService._is_open(ev, c), "closed outside the weekend (%s)" % w[2])
+	# Exactly ONE open weekend per month, every month of 2026.
+	var one_per_month := true
+	var wrong: Array[String] = []
+	for m in range(1, 13):
+		var open_days := 0
+		for d in range(1, 29):
+			var stamp := "2026-%02d-%02dT12:00:00" % [m, d]
+			if EventService._is_open(ev, EventService._unix(stamp)):
+				open_days += 1
+		if open_days != 2:
+			one_per_month = false
+			wrong.append("m%d:%d" % [m, open_days])
+	_assert(one_per_month, "every month of 2026 has exactly one 2-day weekend (%s)" % str(wrong))
+	# A stub with no anchor keeps the old fixed-period rule.
+	var weekly := _stub_event("2026-08-29T00:00:00", "2026-08-31T00:00:00", true, "weekly")
+	_assert(EventService._is_open(weekly, EventService._unix("2026-09-05T12:00:00")),
+		"an event with no day-of-month anchor still uses the period rule")
 
 
 ## KillRewards applies the event XP/gold multiplier. We open the shipped

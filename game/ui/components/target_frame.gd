@@ -54,7 +54,21 @@ func _ready() -> void:
 	hide()
 
 func _setup_accessibility() -> void:
-	focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_accessibility(self, "Target", "Who you have targeted: name, level, health and effects.")
+	_speak_state()
+
+
+## The frame is the readout, so the name carries who and how hurt -- and it
+## says "no target" when the frame empties, instead of leaving the last one.
+func _speak_state() -> void:
+	if _target_id == "":
+		set("accessibility_name", "No target")
+		return
+	var who := _name_label.text if _name_label != null and _name_label.text != "" else "Target"
+	var pct := 0
+	if _hp_bar != null and _hp_bar.max_value > 0.0:
+		pct = int(round(100.0 * _hp_bar.value / _hp_bar.max_value))
+	set("accessibility_name", "Target %s: %d percent health" % [who, pct])
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	# Update focus styles for progress bars
 	for bar in [_hp_bar, _mp_bar, _cast_bar]:
@@ -532,6 +546,7 @@ func _update_display(data: Dictionary) -> void:
 
 	# Store target data for action menu
 	_target_effects["target_data"] = data
+	_speak_state()
 func _update_bars() -> void:
 	if _hp_bar:
 		_hp_bar.max_value = _max_hp if _max_hp > 0 else 1
@@ -574,6 +589,7 @@ func update_mana(current: int, maximum: int) -> void:
 func clear_target() -> void:
 	_target_id = ""
 	hide()
+	_speak_state()
 
 func get_target_id() -> String:
 	return _target_id

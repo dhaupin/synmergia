@@ -37,6 +37,12 @@ enum EventStatus {
 @export var end_date: String = ""    # ISO 8601 format
 @export var is_recurring: bool = false
 @export var recurrence_pattern: String = ""  # "weekly", "monthly", etc.
+## Calendar anchor for a "monthly" pattern: the window is the WEEKEND (Saturday
+## 00:00 through Sunday 23:59:59 UTC) that contains this day of the month, so
+## 15 is the middle-of-the-month weekend. 0 = unused (a fixed 30-day period
+## drifts ~5 days a year and walks off the weekend it was authored for).
+## Clamped to 1..28 so every month can hold it.
+@export var recurrence_day_of_month: int = 0
 
 # Status
 var _status: EventStatus = EventStatus.INACTIVE

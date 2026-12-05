@@ -104,13 +104,34 @@ func _cooldown_svc() -> Node:
 	return tree.root.get_node_or_null(NodePath("CooldownService")) if tree and tree.root else null
 
 
+## The bound local rider's id (PlayerManager owns that answer). "" means no
+## local player in this frame -- a script-mode probe or a headless server.
+func _local_player_id() -> String:
+	var tree := Engine.get_main_loop() as SceneTree
+	var pm: Node = tree.root.get_node_or_null(NodePath("PlayerManager")) if tree and tree.root else null
+	if pm != null and pm.has_method("get_local_player_id"):
+		return str(pm.call("get_local_player_id"))
+	return ""
+
+
+## The readout is the LOCAL rider's: the service sweeps every player it knows,
+## so a listen-server HUD painted every remote player's cooldown as its own.
+func _is_local_scope(player_id: String) -> bool:
+	var local := _local_player_id()
+	return local == "" or player_id == local
+
+
 func _on_cooldown_started(player_id: String, action_type: String, duration: float) -> void:
+	if not _is_local_scope(player_id):
+		return
 	# A fresh service-level cooldown is the earlier truth the toast
 	# path used to wait for the FIRST retry to see.
 	if not _active_cooldowns.has(action_type):
 		_show_cooldown(action_type, duration)
 
 func _on_cooldown_tick(player_id: String, action_type: String, remaining: float) -> void:
+	if not _is_local_scope(player_id):
+		return
 	# Authoritative fill: override the tween's self-managed countdown
 	# with the service's own remaining read. The fill/bg metas live on
 	# the inner barContainer (the same store _create_cooldown_bar
@@ -138,6 +159,8 @@ func _find_bar_container(bar: Control) -> Control:
 	return null
 
 func _on_cooldown_ended(player_id: String, action_type: String) -> void:
+	if not _is_local_scope(player_id):
+		return
 	# Cancel/expire: retire the bar NOW rather than waiting for the
 	# display's own end_time to count out.
 	if _active_cooldowns.has(action_type):
@@ -183,6 +206,7 @@ func _show_cooldown(action_type: String, duration: float) -> void:
 ## Create a cooldown bar for an action type
 func _create_cooldown_bar(action_type: String) -> Control:
 	var container := VBoxContainer.new()
+	container.name = "Bar"
 	container.custom_minimum_size.y = 30
 
 	# Action name label (optional)
@@ -196,6 +220,7 @@ func _create_cooldown_bar(action_type: String) -> Control:
 
 	# Progress bar container
 	var bar_container := HBoxContainer.new()
+	bar_container.name = "BarContainer"
 	bar_container.custom_minimum_size.y = bar_height
 
 	# Background
@@ -240,14 +265,17 @@ func _update_cooldown_bar(action_type: String) -> void:
 		_finish_cooldown(action_type)
 		return
 
-	# Update progress bar fill width
-	var bar_container: HBoxContainer = bar.get_node_or_null("VBoxContainer/HSBoxContainer")
+	# Update progress bar fill width. The node was looked up by the path
+	# "VBoxContainer/HSBoxContainer", which never existed (an HBoxContainer is
+	# named "HBoxContainer"), so on the tween path the fill never moved. One
+	# helper finds the box the same way the service-tick path does.
+	var bar_container := _find_bar_container(bar)
 	if bar_container:
 		var fill: ColorRect = bar_container.get_meta("fill")
 		var bg: ColorRect = bar_container.get_meta("bg")
 		if fill and bg:
-			var progress: float = remaining / duration
-			fill.size.x = bg.size.x * progress
+			var progress: float = remaining / maxf(duration, 0.001)
+			fill.size.x = bg.size.x * clampf(progress, 0.0, 1.0)
 
 	# Schedule next update
 	if is_inside_tree():
@@ -281,31 +309,12 @@ func _finish_cooldown(action_type: String) -> void:
 		var hide_tween := create_tween()
 		hide_tween.tween_callback(hide).set_delay(auto_hide_delay)
 
-## Calculate cooldown time for action type
-func _calculate_cooldown(action_type: String, max_rate: float) -> float:
-	if max_rate <= 0:
-		return 1.0
-	return 1.0 / max_rate
-
-## Get human-readable action name
+## The bar label. Derived from the action id, never a private vocabulary: this
+## used to hold 14 hand-written ids of which only two (`trade`, `whisper`) are
+## authored cooldowns in data/balance/cooldown_balance.tres. The record owns the
+## action ids; the label is just the id, humanised.
 func _get_action_display_name(action_type: String) -> String:
-	var names := {
-		"chat": "Chat",
-		"whisper": "Whisper",
-		"trade": "Trade",
-		"party": "Party",
-		"guild": "Guild",
-		"inventory_transfer": "Items",
-		"gold_transfer": "Gold",
-		"inventory_trade": "Trading",
-		"loot_roll": "Loot Roll",
-		"loot_pickup": "Loot Pickup",
-		"loot_abandon": "Loot Abandon",
-		"movement": "Movement",
-		"combat": "Combat",
-		"item_action": "Item"
-	}
-	return names.get(action_type, action_type.capitalize())
+	return action_type.replace("_", " ").capitalize()
 
 ## Clear all cooldowns
 func clear_all() -> void:

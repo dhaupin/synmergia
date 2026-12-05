@@ -93,24 +93,29 @@ define it as `pass`:
 panels announce a label and nothing else -- no row names, no hints. The hook
 exists and is called; it just does not build anything in these eight.
 
-### 3. The Islands subsystem is mounted by nothing, and three panels hang off it
+### 3. RESOLVED -- the Islands subsystem is retired and its three consumers were re-homed
 
-- `ui/islands/island_manager.gd` -- the only caller of `mount_placeholders()` is
-  `tests/test_islands.gd`. No scene, service or autoload mounts it.
-- `ui/islands/island_registry.gd` -- referenced only by the same test. It is the
-  **only** loader of `ui/community/voting_ui.tscn`
-  (`island_registry.gd:48`), `ui/player/report_dialog.tscn` (`:44`) and
-  `ui/components/cooldown_bar.tscn` (`:43`, which is the only loader of
-  `cooldown_indicator.gd`).
-- `ui/islands/island_placeholder.gd` -- no `.tscn` places one in a world.
+The finding was real and the decision is made: **retire the Islands scaffolding,
+re-home its three consumers.** It shipped in `e204ed6` (#275) -- the `.gd` files
+are gone -- and every consumer has a door now, so none of them is dead:
 
-So Community Voting, the player Report dialog and the cooldown indicator are all
-DEAD-IN-PRACTICE: they have script, scene, tests, and no door. One decision
-(mount the Islands manager, or retire it and re-home its three consumers) either
-brings three features back or retires a 338-line loader
-(`island_manager.gd` 204 + `island_registry.gd` 102 + `island_placeholder.gd`
-32) together with ~915 lines of consumers (`voting_ui.gd` 272,
-`report_dialog.gd` 338, `cooldown_indicator.gd` 305).
+- `voting_ui` -- MenuManager instantiates it (`menu_manager.gd:393`) and
+  `keybind_law` opens it on **F9** (`"open_voting": {"key": KEY_F9, "panel":
+  "voting"}`).
+- `report_dialog` -- MenuManager instantiates it (`:402`) and the targeting
+  action closes the chain: `TargetingManager` answers `action =
+  "open_report_dialog"` (`targeting_manager.gd:564`), `hud_integrator.gd:938`
+  consumes it and calls `open_player_report(reporter, target)` (`:945`).
+- `cooldown_bar` / `cooldown_indicator` -- `hud_layer.tscn` places the scene
+  (`ext_resource ... cooldown_bar.tscn id="29_cooldown"`).
+
+**The artifact trap this left behind.** Deleting the three scripts left their
+ignored `*.uid` files, which kept `res://ui/islands/` alive. `test_ui_doors`
+asserted `not dir_exists("res://ui/islands")`, so it failed on any checkout that
+once had the `.gd` files and passed on a fresh clone (and on CI). A green CI
+plus a red local is the worst pair: it invites "delete the assertion". The leg
+now asks the law's question -- does any islands **source** (`.gd`) ship? -- and
+the negative control still fires (a planted `island_registry.gd` fails it).
 
 ### 4. "Half-built" and "tested" are different claims
 
@@ -136,6 +141,64 @@ content is built lazily by `_ensure_content()` inside `UIPanel`'s standard
 `Panel/Main` box, so the base's eager build is deliberately suppressed. A stub
 audit that counts `pass` bodies would flag both as broken; they are the two
 healthiest panels in the list. Judge the hook, not the keyword.
+
+## The consolidation backlog -- RESOLVED (2026-12-04s sweep, 2026-12-04u finish)
+
+A mechanical pass over `game/ui/**/*.gd` found the four shapes that make a panel
+drift from the base. All four are now closed:
+
+| Shape | Then | Now | Gate |
+|---|---|---|---|
+| builds its own `Panel` node | 13 | **2, both reasoned** | `test_panel_contract` leg 11 (exemption map, stale entry fails, list may not grow) |
+| overrides `_setup_header()` | 9 | **0** | `test_panel_contract` leg 12 (extend `_setup_standard_header` instead) |
+| hand-rolls a close `Button.new()` | 4 | 2 non-panel surfaces + 2 content footers | not applicable (see below) |
+| legacy `_setup_ui()` hook | 2 exempt | 2 exempt | `test_panel_contract` leg 8 |
+
+**The two own-Panel exemptions**, with reasons:
+
+- `action_menu` -- the context menu is built lazily by `show_menu()` on first
+  use, so it cannot exist during `_ready`.
+- `dialog_ui` -- the dialogue box is a bottom-anchored, full-rect sheet with no
+  header row by design; the base's header pass would put a title bar inside a
+  speech box.
+
+**The close-X note:** `world_map` and `waypoint_ui` extend `Control`, not
+`UIPanel`, so `create_close_button()` is not theirs to call -- they are
+full-screen surfaces with their own affordance (`waypoint_ui` names it for
+a11y). `workbench_ui` and `blacksmith_ui` carry a wide footer **Close** button
+in their content, which is a second door, not the header X. Nothing here is
+backlog.
+
+**The conversion shape** (every panel now follows it):
+
+```gdscript
+func _setup_panel() -> void:
+set_title("Guild Management")
+set_panel_size(Vector2(450, 550))
+
+func _setup_base_panel() -> PanelContainer:      # only when the tint differs
+var panel := super()
+panel.add_theme_stylebox_override("panel",
+UIStyles.create_panel_style(UIStyles.COLORS.background_dark))
+return panel
+
+func _setup_content() -> void:
+var main := add_content_to_panel(get_panel())
+# ... body ...
+
+func _setup_standard_header() -> void:           # only to add to the row
+super._setup_standard_header()
+# ... append labels, keep CloseButton last; guard against the second pass
+```
+
+Two traps the conversions surfaced, both now written into the code:
+
+1. **The base runs the header pass twice** (`_ready` + a deferred call). An
+   override of `_setup_standard_header()` must be idempotent -- without a guard
+   `inventory_ui` added a second GoldLabel/LedgerLabel pair.
+2. **A panel whose body is not a VBox** (trade's HBox) used to replace `Main`
+   with a "Wrapper" to get a header above it. With the base, `Main` IS the
+   VBox and the body is its child -- the wrapper hack is gone.
 
 ## The table
 
@@ -236,6 +299,22 @@ evidence. "named by" lists code/scene sites that reference it, excluding tests.
 | `ui/targeting/target_tooltip.gd` | TargetTooltip - Generic tooltip for any targeting system | UNVERIFIED | named by `ui/components/target_frame.gd`, `ui/player/player_target_tooltip.tscn`, `core/ui/ui_manager.gd` (+IslandRegistry); no gap found by the mechanical pass and the file was not read line by line |
 
 ## The 5 panels to fix next
+
+> **Closed 2026-12-04 (the contract round):** 1 (`character_stats_ui` rides the
+> base's `_on_open`/`_on_close` now), 3 (`skill_academy_ui`'s nine stubs are
+> deleted; the base owns them), 4 (the a11y no-ops were closed by the settings
+> round: every panel in the old eight now names its rows) and 5 (`quest_ui` has a
+> header and a real a11y pass). Item 2 (the Islands subsystem) is still open and
+> is CLOSED: the scaffolding was retired in #275 and its three consumers were
+> re-homed (F9 voting, the report action chain, the HUD cooldown bar) -- see
+> section 3. Finding 5's "no header" list is cosmetic and
+> partly stale: several of those files grew a header below the autoload helpers.
+> The 13-panel "still predate the shapes" backlog (2026-11-29j) closed too:
+> ten moved onto `_setup_content()`, `admin_dashboard` became a real panel (and
+> gained the `closed` signal its toolbar already connected to), and seven
+> (`mount_ui`, `ferry_dock_ui`, `premium_shop_ui`, `agent_roster_ui`,
+> `channel_settings_ui`, `container_ui`, `ignore_book_ui`) were already standard.
+> `test_panel_contract` legs 8-10 fail a re-added `_setup_ui()` hook.
 
 1. **`ui/menus/character_stats_ui.gd`** -- cheapest real win in the list. Either
    implement `open/close/toggle/is_open` against `MenuManager`'s z-stack, or

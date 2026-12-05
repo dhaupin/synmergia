@@ -11,10 +11,9 @@ func _ready() -> void:
 	super._ready()
 	set_title("Achievements")
 	set_panel_size(Vector2(500, 450))
-	# Build FIRST, then name. The hook used to run before _setup_ui(), so it
-	# had no controls to name and its `pass` body never showed: the panel and
-	# its whole filter row reached a screen reader with no name at all.
-	_setup_ui()
+	# Build FIRST, then name. The hook used to run before the build, so it had
+	# no controls to name and its `pass` body never showed: the panel and its
+	# whole filter row reached a screen reader with no name at all.
 	_setup_accessibility()
 	_bind_signals()
 
@@ -42,7 +41,7 @@ func _setup_accessibility() -> void:
 		UIStyles.apply_accessibility(list, "Achievement list",
 			"Each achievement is one entry; its progress is read with it.", list.focus_mode)
 
-func _setup_ui() -> void:
+func _setup_content() -> void:
 	var panel := get_panel()
 	if not panel:
 		return
@@ -71,14 +70,11 @@ func _setup_ui() -> void:
 	filter_hbox.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	main.add_child(filter_hbox)
 
-	var categories := [
-		{"id": -1, "name": "All"},
-		{"id": 0, "name": "Combat"},
-		{"id": 1, "name": "Social"},
-		{"id": 2, "name": "Economy"},
-		{"id": 3, "name": "Exploration"},
-		{"id": 4, "name": "Meta"}
-	]
+	# "All" is the panel's own pseudo-category; every real one is the schema's,
+	# with the schema's display name (the list here used to re-spell them).
+	var categories := [{"id": -1, "name": "All"}]
+	for category in AchievementData.categories():
+		categories.append({"id": category, "name": AchievementData.category_label(category)})
 
 	# One tab row. This bar used to leave every pressed tab lit: the handler
 	# only refreshed the list and nothing un-pressed the previous category.
@@ -167,21 +163,23 @@ func _refresh_achievements() -> void:
 
 	var all_achievements: Array = _get_achievement_list()
 	var unlocked_count := 0
-	var visible_count := 0
+	var visible: Array = []
 
+	# The filter narrows the LIST, not the score: "Unlocked: 3 / 40" is the
+	# player's standing, so a category tab must not silently turn it into
+	# "3 / 5" (which is what counting only the visible rows did).
 	for ach in all_achievements:
-		# Apply category filter
+		var progress: Dictionary = _get_player_progress(ach.id)
+		if bool(progress.get("unlocked", false)):
+			unlocked_count += 1
 		if _current_category >= 0 and ach.category != _current_category:
 			continue
-		visible_count += 1
+		visible.append([ach, progress])
 
-		var progress: Dictionary = _get_player_progress(ach.id)
-		var row := _create_achievement_row(ach, progress)
-		list.add_child(row)
-		if progress.get("unlocked", false):
-			unlocked_count += 1
+	for pair in visible:
+		list.add_child(_create_achievement_row(pair[0], pair[1]))
 
-	_update_stats(unlocked_count, visible_count)
+	_update_stats(unlocked_count, all_achievements.size(), visible.size())
 
 func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Control:
 	var panel := PanelContainer.new()
@@ -273,7 +271,11 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 
 	return panel
 
-func _update_stats(unlocked: int, total: int) -> void:
+func _update_stats(unlocked: int, total: int, shown: int = -1) -> void:
 	var stats: Label = get_node_or_null("Panel/Main/Stats")
-	if stats:
-		stats.text = "Unlocked: %d / %d" % [unlocked, total]
+	if stats == null:
+		return
+	var text := "Unlocked: %d / %d" % [unlocked, total]
+	if shown >= 0 and shown != total:
+		text += "   (showing %d)" % shown
+	stats.text = text

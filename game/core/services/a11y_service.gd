@@ -585,6 +585,23 @@ func _append_ground_loot(entries: Array, _player: Node, cam: Camera3D, origin: V
 		})
 		seen[eid] = true
 
+## The point the world lane measures from. The actor is usually a 3D body, but
+## the driver may hand the seat itself (a HUD Control, a 2D marker); reading
+## `global_position` straight into a Vector3 threw on those, and the throw took
+## the WHOLE world half of the snapshot with it -- the actor heard nothing
+## rather than hearing the world from a coarse origin.
+func _actor_origin(player: Node) -> Vector3:
+	if player is Node3D:
+		return (player as Node3D).global_position
+	if player is Node2D:
+		var flat := (player as Node2D).global_position
+		return Vector3(flat.x, 0.0, flat.y)
+	if player is Control:
+		var seat := (player as Control).global_position
+		return Vector3(seat.x, 0.0, seat.y)
+	return Vector3.ZERO
+
+
 func _append_world_entries(out: Array, actor: Node = null) -> void:
 	var player := _actor_player(actor)
 	if player == null:
@@ -595,7 +612,7 @@ func _append_world_entries(out: Array, actor: Node = null) -> void:
 	# gameplay always has one, and the fallback center sits below the
 	# crosshair where world actions belong).
 	var cam := _camera(player)
-	var origin: Vector3 = player.global_position
+	var origin := _actor_origin(player)
 	var entries: Array = []
 	var seen: Dictionary = {}
 	_collect_entities(entries, seen, player, cam, origin, world_radius(), false)

@@ -120,6 +120,49 @@ func _run() -> void:
 	await process_frame
 	_assert(not bool(stats.call("is_open")), "close() reports closed")
 	_assert(not stats.visible, "close() hides the panel")
+
+	# The sheet belongs to ONE character. Closing used to drop the data but keep
+	# the numbers, so the next open painted the previous body's stats; a body
+	# with no sheet at all returned early and left them there.
+	stats.call("open", "probe_nobody")
+	await process_frame
+	var rows: Dictionary = stats.get("_stat_rows")
+	_assert(str(rows["strength"]["value_lbl"].text) == "-",
+		"a body with no sheet opens to the empty state, not the last character's")
+	_assert(str(rows["max_health"]["value_lbl"].text) == "-",
+		"the derived rows are empty too")
+	rows["strength"]["value_lbl"].text = "99"
+	stats.call("close")
+	await process_frame
+	_assert(str(rows["strength"]["value_lbl"].text) == "-",
+		"close() clears the sheet (no carry-over to the next open)")
+
+	# A LIVE body paints. The panel used to ask GameManager for
+	# `get_player_entity` -- a method no service has ever had -- so every lookup
+	# errored, returned null, and the sheet could never leave the empty state.
+	# EntityService is the one registry of entities by id.
+	var es := root.get_node_or_null("EntityService")
+	_assert(es != null, "EntityService is live for the sheet check")
+	if es != null:
+		var body = load("res://core/entities/entity.gd").new()
+		body.entity_id = "probe_sheet"
+		body.character_data = load("res://core/schemas/character_data.gd").new()
+		root.add_child(body)
+		await process_frame
+		_assert(str(es.register_entity(body, null, "probe_sheet")) == "probe_sheet",
+			"the probe body registers under its entity_id")
+		stats.call("open", "probe_sheet")
+		await process_frame
+		var live_rows: Dictionary = stats.get("_stat_rows")
+		_assert(str(live_rows["strength"]["value_lbl"].text) != "-",
+			"a live body paints its sheet (strength=%s)" % str(live_rows["strength"]["value_lbl"].text))
+		_assert(str(live_rows["max_health"]["value_lbl"].text) != "-",
+			"the derived rows read the live body (hp=%s)" % str(live_rows["max_health"]["value_lbl"].text))
+		body.queue_free()
+		await process_frame
+		# Leave the panel CLOSED: the toggle legs below start from closed.
+		stats.call("close")
+		await process_frame
 	stats.call("toggle", "probe_player")
 	await process_frame
 	_assert(bool(stats.call("is_open")) and stats.visible, "toggle() from closed opens")

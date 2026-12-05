@@ -19,9 +19,8 @@ func _ready() -> void:
 	super._ready()
 	set_title("Factions")
 	set_panel_size(Vector2(500, 400))
-	_setup_ui()
 
-func _setup_ui() -> void:
+func _setup_content() -> void:
 	var panel := get_panel()
 	if not panel:
 		return

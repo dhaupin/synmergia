@@ -12,7 +12,8 @@ extends SceneTree
 ##     a hotkey at a second banker) shut it again on the next frame, because
 ##     the old NPC's position was still armed.
 ## The shop already disarmed on close; these three must too, on every close
-## route (the panel's own close() and MenuManager hiding it on ESC).
+## route (the panel's own close(), and MenuManager's ESC -- which now calls
+## that same close() instead of hiding the panel behind its back).
 ##
 ## Run: godot --headless --path . --script res://tests/test_npc_panel_walkaway.gd
 
@@ -139,9 +140,16 @@ func _probe_menu_manager_hide() -> void:
 	await _frames(3)
 	_check(bank.visible, "bank (MenuManager): opened from the banker's menu")
 	mm._close_menu_internal("bank")
+	# ESC is a close, not a hide: it routes through the panel's own close(),
+	# which disarms the walk-away arm and emits panel_closed. So the baseline
+	# for "walking away fires no SECOND close" is taken AFTER the ESC.
+	var after_esc: int = closes[0]
 	_player.global_position = Vector3(200.0, 0.0, 0.0)
 	await _frames(5)
-	_check(closes[0] == 0,
-		"bank (MenuManager): hidden by ESC, walking away fires no close (%d)" % closes[0])
+	_check(not bank.visible, "bank (MenuManager): ESC hides the panel")
+	_check(after_esc == 1,
+		"bank (MenuManager): ESC closes through the panel's close() (%d)" % after_esc)
+	_check(closes[0] == after_esc,
+		"bank (MenuManager): walking away after ESC fires no second close (%d)" % closes[0])
 	mm.queue_free()
 	await process_frame
