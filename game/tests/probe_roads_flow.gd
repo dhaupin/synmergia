@@ -123,7 +123,7 @@ func _run() -> void:
 			var node: Vector3 = road.path[i2]
 			var ch: float = Gen.river_channel(node, seed_b)
 			var surf: float = Gen.hydro_water_surface(node, seed_b)
-			var over_water: bool = ch > 0.45 or surf - road.beds[i2] > 0.25
+			var over_water: bool = ch > Gen.WATER_PAINT_GATE or surf - road.beds[i2] > 0.25
 			if over_water and road.bridges[i2] <= 0.4:
 				deck_ok = false
 		ok = _check("road: every water crossing carries a deck", deck_ok) and ok
