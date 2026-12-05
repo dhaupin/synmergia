@@ -148,6 +148,14 @@ static func build(data: UIThemeData = null) -> Theme:
 	theme.set_font_size("font_size", "ProgressBar", data.font_size("caption"))
 	theme.set_color("font_color", "ProgressBar", text)
 
+	# --- Toggles -----------------------------------------------------------
+	# A CheckButton needs THREE entries to read as a switch, not one: a trough
+	# (the normal/hover/pressed styleboxes) AND the knob (the checked/unchecked
+	# ICONS -- Godot draws the switch face from textures, so a stylebox alone
+	# leaves the engine's stock dot). Settings > Accessibility is mostly this
+	# control, which makes it the single most-seen control in the panel.
+	_install_toggle(theme, data)
+
 	# --- Input -------------------------------------------------------------
 	var field := _flat(surface.darkened(0.2), border, 1, radius)
 	field.set_content_margin_all(data.space("sm"))
@@ -210,6 +218,43 @@ static func _install_fonts(theme: Theme, data: UIThemeData) -> void:
 		var font = load(data.font_ui_path)
 		if font is Font:
 			theme.default_font = font
+
+## A switch: the trough is a box, the knob is an ICON. The icon set covers
+## on/off and their disabled rungs plus the mirrored pair Godot asks for when a
+## CheckButton is laid out right-to-left; every size comes from the spacing
+## record and every colour from the palette, so the theme owns no literal.
+static func _install_toggle(theme: Theme, data: UIThemeData) -> void:
+	var radius := data.radius("sm")
+	var pad := data.space("sm")
+	var trough := _flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, radius)
+	trough.set_content_margin_all(pad)
+	var trough_hover := _flat(UIStyles.COLORS.surface_raised,
+		UIStyles.COLORS.border_highlight, 1, radius)
+	trough_hover.set_content_margin_all(pad)
+	# NO box on `pressed`: a CheckButton draws `pressed` while it is ON, so a
+	# styled box wraps every switch that is on and none that is off -- the two
+	# states get different chrome. The state belongs to the knob and the track.
+	var trough_down := _flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, radius)
+	trough_down.set_content_margin_all(pad)
+	var trough_off := _flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, radius)
+	trough_off.set_content_margin_all(pad)
+	theme.set_stylebox("normal", "CheckButton", trough)
+	theme.set_stylebox("hover", "CheckButton", trough_hover)
+	theme.set_stylebox("pressed", "CheckButton", trough_down)
+	theme.set_stylebox("disabled", "CheckButton", trough_off)
+	theme.set_stylebox("focus", "CheckButton", UIStyles.create_focus_style(radius))
+	theme.set_font_size("font_size", "CheckButton", data.font_size("body"))
+	theme.set_color("font_color", "CheckButton", UIStyles.COLORS.text_primary)
+	theme.set_color("font_hover_color", "CheckButton", UIStyles.COLORS.text_primary)
+	theme.set_color("font_pressed_color", "CheckButton", UIStyles.COLORS.text_primary)
+	theme.set_color("font_disabled_color", "CheckButton", UIStyles.COLORS.text_disabled)
+	theme.set_constant("h_separation", "CheckButton", data.space("sm"))
+	theme.set_icon("checked", "CheckButton", UIStyles.make_toggle_icon(true))
+	theme.set_icon("unchecked", "CheckButton", UIStyles.make_toggle_icon(false))
+	theme.set_icon("checked_disabled", "CheckButton", UIStyles.make_toggle_icon(true, false))
+	theme.set_icon("unchecked_disabled", "CheckButton", UIStyles.make_toggle_icon(false, false))
+	theme.set_icon("checked_mirrored", "CheckButton", UIStyles.make_toggle_icon(true))
+	theme.set_icon("unchecked_mirrored", "CheckButton", UIStyles.make_toggle_icon(false))
 
 static func _install_button_variation(theme: Theme, type_name: String, bg: Color,
 		hover_bg: Color, pressed_bg: Color, font_color: Color, data: UIThemeData) -> void:

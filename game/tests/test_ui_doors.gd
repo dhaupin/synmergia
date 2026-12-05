@@ -149,8 +149,11 @@ func _test_menu_registers_both() -> void:
 
 func _test_hotkey_and_action_paths() -> void:
 	var keys := _read(HOTKEYS_PATH)
-	_assert(keys.contains("KEY_F9") and keys.contains("_toggle_panel(\"voting\")"),
-		"a hotkey toggles the voting panel")
+	var law := _read("res://core/input/keybind_law.gd")
+	_assert(law.contains("\"open_voting\": {\"key\": KEY_F9") and law.contains("\"voting\""),
+		"a hotkey toggles the voting panel (F9 is the law's binding)")
+	_assert(keys.contains("KeybindLaw") and keys.contains("_dispatch(action)"),
+		"the HUD dispatches through the law instead of a second key table")
 	var integrator := _read(INTEGRATOR_PATH)
 	_assert(integrator.contains("open_report_dialog"),
 		"hud_integrator consumes the Report action")
@@ -161,8 +164,19 @@ func _test_hotkey_and_action_paths() -> void:
 # --- 5. the dead chain is gone, the loop's entry is not --------------------
 
 func _test_no_island_scaffolding() -> void:
-	_assert(not DirAccess.dir_exists_absolute("res://ui/islands"),
-		"the island scaffolding is gone (it mounted nothing)")
+	# The law is "no scaffolding CODE", not "no directory": Godot writes a
+	# `<script>.gd.uid` sidecar beside every script and leaves it behind when the
+	# script is deleted, so a machine that ever had the old files keeps a
+	# res://ui/islands dir that is empty of code. A stale uid orphan is not
+	# scaffolding, and failing on it made this leg red locally while green in CI.
+	var scripts: Array = []
+	var dir := DirAccess.open("res://ui/islands")
+	if dir != null:
+		for f in dir.get_files():
+			if f.ends_with(".gd"):
+				scripts.append(f)
+	_assert(scripts.is_empty(),
+		"the island scaffolding is gone (it mounted nothing) %s" % [scripts])
 	var hits := _scan("res://ui", "IslandRegistry")
 	_assert(hits.is_empty(), "no UI source names the retired IslandRegistry")
 	# The scanner is proven live: the same walk finds a token that IS present.

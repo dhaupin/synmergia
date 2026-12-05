@@ -424,7 +424,6 @@ func _consume_id(inventory, item_id: String, qty: int) -> void:
 		var slot: int = inventory.find_item(item_id)
 		if slot < 0:
 			return
-		var it = inventory.get_all_items()[0]
 		var stack := 1
 		for cand in inventory.get_all_items():
 			if cand != null and str(cand.id) == item_id:

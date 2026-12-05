@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-04T19:32:23.095Z",
+  "lastSyncedAt": "2026-12-05T00:18:51.109Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -5492,8 +5492,8 @@
         "key_skills": 75,
         "key_quest_log": 74,
         "key_map": 77,
-        "key_social": 79,
-        "key_settings": 4194305
+        "key_social": 70,
+        "key_settings": 79
       },
       "_sourceFile": "game/data/balance/account_settings_defaults.tres",
       "_scriptClass": "AccountSettingsData"
@@ -6136,6 +6136,8 @@
       "account_base_size": 50,
       "personal_max_size": 200,
       "guild_max_size": 500,
+      "personal_gold_limit": 999999999,
+      "guild_gold_limit": 9999999999,
       "_sourceFile": "game/data/balance/vault_balance.tres",
       "_scriptClass": "VaultBalanceData"
     },
