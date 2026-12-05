@@ -1271,10 +1271,6 @@ class ClimateSample:
 	var wetness: float  # blend weight toward the biome palette (slice 2)
 
 
-## TEMPERATURE: latitude in [0, 1] heat (1 at the equator, 0 at the
-## poles, smoothstep), plus altitude lapse, plus seeded noise jitter.
-## PERF: sector-memoized (the canonical quantized law -- the mesh pass
-## asks temperature at every vertex corner through biome weights).
 ## THE SNOW COVER (0..1): the one snow law. The ground paints it (colour and
 ## splat weight) and the scatter layer refuses to grow cover past
 ## SNOW_COVER_MAX, so the white layer and the green layer cannot disagree.
@@ -1292,6 +1288,10 @@ static func snow_cover_at(d: Vector3, world_seed: PackedByteArray) -> float:
 	return snow_cover(d, climate_temperature(d, world_seed))
 
 
+## TEMPERATURE: latitude in [0, 1] heat (1 at the equator, 0 at the
+## poles, smoothstep), plus altitude lapse, plus seeded noise jitter.
+## PERF: sector-memoized (the canonical quantized law -- the mesh pass
+## asks temperature at every vertex corner through biome weights).
 static var _temperature_cache = SECTOR_CACHE.new()
 static func climate_temperature(d: Vector3, world_seed: PackedByteArray) -> float:
 	d = d.normalized()
