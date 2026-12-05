@@ -127,7 +127,7 @@ jobs:
         # The engine is a fixed download per version; re-fetching it in every
         # matrix job is ~20 s of pure setup.
         id: godot-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/godot-bin
           key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
@@ -145,7 +145,7 @@ jobs:
         # The warm import is ~60-76 s of parsing and it is IDENTICAL work in
         # every matrix job. Keyed on the tree, so any .gd/.tres/.tscn change
         # busts it; restore-keys keeps a near-miss cache for a fast re-import.
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: game/.godot
           key: godot-import-${{ env.GODOT_VERSION }}-${{ hashFiles('game/**') }}
