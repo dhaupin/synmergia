@@ -233,6 +233,14 @@ func _create_setting_row(label_text: String, tooltip: String = "") -> HBoxContai
 	row.add_child(lbl)
 	return row
 
+## The row's visible label IS the control's spoken name. The label sits in a
+## SIBLING node, so an unnamed CheckButton/Slider/OptionButton announced its
+## auto-generated node name ("@CheckButton@800") to a screen reader -- every
+## toggle and slider on this panel, the biggest surface in the game.
+func _name_setting_control(control: Control, label_text: String, tooltip: String = "") -> void:
+	UIStyles.apply_accessibility(control, label_text, tooltip)
+
+
 func _create_slider_row(setting_key: String, label_text: String, min_val: float, max_val: float, default_val: float, step: float = 0.01, format: String = "%.2f", tooltip: String = "") -> HBoxContainer:
 	var row := _create_setting_row(label_text, tooltip)
 	var slider := HSlider.new()
@@ -245,6 +253,7 @@ func _create_slider_row(setting_key: String, label_text: String, min_val: float,
 	slider.step = step
 	slider.custom_minimum_size.x = 200
 	slider.value_changed.connect(_on_slider_changed.bind(setting_key))
+	_name_setting_control(slider, label_text, tooltip)
 	row.add_child(slider)
 
 	var value_label := Label.new()
@@ -262,6 +271,7 @@ func _create_toggle_row(setting_key: String, label_text: String, default_val: bo
 	var toggle := CheckButton.new()
 	toggle.button_pressed = bool(_player_config().get_account_setting(setting_key, default_val)) if _player_config() else default_val
 	toggle.toggled.connect(_on_toggle_changed.bind(setting_key))
+	_name_setting_control(toggle, label_text, tooltip)
 	row.add_child(toggle)
 	_setting_controls[setting_key] = {"type": "toggle", "control": toggle}
 	_setting_keys.append(setting_key)
@@ -302,6 +312,7 @@ func _create_channel_toggle_row(channel: String, label_text: String, default_val
 	var toggle := CheckButton.new()
 	toggle.button_pressed = bool(_channel_toggles().get(channel, default_val))
 	toggle.toggled.connect(_on_channel_toggle_changed.bind(channel))
+	_name_setting_control(toggle, label_text)
 	row.add_child(toggle)
 	_channel_controls[channel] = toggle
 	return row
@@ -354,6 +365,7 @@ func _create_dropdown_row(setting_key: String, label_text: String, options: Arra
 	dropdown.selected = clampi(sel, 0, maxi(options.size() - 1, 0))
 	dropdown.custom_minimum_size.x = 200
 	dropdown.item_selected.connect(_on_dropdown_changed.bind(setting_key))
+	_name_setting_control(dropdown, label_text, tooltip)
 	row.add_child(dropdown)
 	_setting_controls[setting_key] = {"type": "dropdown", "control": dropdown, "options": options}
 	_setting_keys.append(setting_key)

@@ -63,6 +63,11 @@ const PANELS := [
 	"res://ui/components/channel_settings_ui.gd",
 	"res://ui/components/ignore_book_ui.gd",
 	"res://ui/components/follow_manager.gd",
+	"res://ui/components/action_bar.gd",
+	"res://ui/components/action_menu.gd",
+	"res://ui/components/loading_ui.gd",
+	"res://ui/components/quick_access_bar.gd",
+	"res://ui/components/settings_panel.gd",
 ]
 
 ## The wider UI: the social, menu, respawn, community, admin and targeting
@@ -134,6 +139,7 @@ func _check(cond: bool, what: String, detail: String = "") -> void:
 
 func _run() -> void:
 	# The matcher must reject each silent shape before its verdict is trusted.
+	_test_coverage()
 	_check(_bad_label("X", "CloseButton"), "a single glyph is not a name")
 	_check(_bad_label("ColorPicker", "ColorPicker"), "the node name is not a name")
 	_check(_bad_label("", "Minus"), "an empty label is not a name")
@@ -284,6 +290,33 @@ func _palette_check(text: String, keys: Dictionary) -> Array[String]:
 			continue
 		out.append(key)
 	return out
+
+
+## COVERAGE -- every UIPanel subclass under res://ui is surveyed here, or its
+## scene sibling is. Five surfaces (settings_panel, action_menu, action_bar,
+## loading_ui, quick_access_bar) sat outside the gate and the survey said
+## nothing about them; adding them found the settings panel announcing
+## "@CheckButton@800" on every toggle and the action menu announcing its node
+## name. A list is only a gate if something fails when a panel is missing.
+func _test_coverage() -> void:
+	var listed: Dictionary = {}
+	for path in PANELS + SURFACES:
+		listed[path] = true
+	var missing: Array[String] = []
+	for path in _gd_files("res://ui"):
+		if not _is_panel_script(path):
+			continue
+		if listed.has(path) or listed.has(path.replace(".gd", ".tscn")):
+			continue
+		missing.append(path)
+	missing.sort()
+	_check(missing.is_empty(), "every UIPanel subclass is surveyed by this gate",
+		", ".join(missing) if not missing.is_empty() else "%d scripts" % (PANELS.size() + SURFACES.size()))
+
+
+func _is_panel_script(path: String) -> bool:
+	var text := FileAccess.get_file_as_string(path)
+	return text.contains('extends "res://ui/components/ui_panel.gd"') or text.contains("extends UIPanel")
 
 
 func _gd_files(dir_path: String) -> Array[String]:
