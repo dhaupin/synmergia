@@ -46,7 +46,23 @@ func _ready() -> void:
 	_setup_accessibility()
 
 func _setup_accessibility() -> void:
-	focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_accessibility(self, "Effects", "Your active buffs and debuffs, with their remaining time.")
+	_speak_state()
+
+
+## The icons are the readout: name the counts the filter actually shows, so
+## the name and the row can never disagree.
+func _speak_state() -> void:
+	var shown_buffs := 0
+	for b in _buffs:
+		if _should_show_effect(b):
+			shown_buffs += 1
+	var shown_debuffs := 0
+	for d in _debuffs:
+		if _should_show_effect(d):
+			shown_debuffs += 1
+	set("accessibility_name", "Effects: %d buff%s, %d debuff%s" % [
+		shown_buffs, "" if shown_buffs == 1 else "s", shown_debuffs, "" if shown_debuffs == 1 else "s"])
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	# Update focus styles for filter buttons
 	if _filter_bar:
@@ -235,6 +251,7 @@ func _refresh_display() -> void:
 	for debuff in _debuffs:
 		if _should_show_effect(debuff):
 			_add_effect_icon(_debuff_container, debuff, true)
+	_speak_state()
 
 func add_buff(buff_id: String, icon: Texture2D, duration: float, stack_count: int = 1, is_debuff: bool = false, is_player_cast: bool = false, category: int = EffectCategory.MAGIC) -> void:
 	var effect := {
@@ -260,6 +277,7 @@ func add_buff(buff_id: String, icon: Texture2D, duration: float, stack_count: in
 		var container := _debuff_container if is_debuff else _buff_container
 		_add_effect_icon(container, effect, is_debuff)
 
+	_speak_state()
 	buff_added.emit(buff_id)
 
 func remove_buff(buff_id: String) -> void:

@@ -37,7 +37,7 @@ func _setup_touch() -> void:
 
 func _setup_accessibility() -> void:
 	# Enable focus for keyboard navigation
-	focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_accessibility(self, "Menu bar", "Your character, settings and every panel, in one bar.")
 	# High contrast mode will be applied in _apply_high_contrast()
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:

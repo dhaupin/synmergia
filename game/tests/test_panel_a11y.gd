@@ -140,6 +140,8 @@ func _check(cond: bool, what: String, detail: String = "") -> void:
 func _run() -> void:
 	# The matcher must reject each silent shape before its verdict is trusted.
 	_test_coverage()
+	await _test_hud_surfaces()
+	await _test_hud_live_names()
 	_check(_bad_label("X", "CloseButton"), "a single glyph is not a name")
 	_check(_bad_label("ColorPicker", "ColorPicker"), "the node name is not a name")
 	_check(_bad_label("", "Minus"), "an empty label is not a name")
@@ -312,6 +314,111 @@ func _test_coverage() -> void:
 	missing.sort()
 	_check(missing.is_empty(), "every UIPanel subclass is surveyed by this gate",
 		", ".join(missing) if not missing.is_empty() else "%d scripts" % (PANELS.size() + SURFACES.size()))
+
+
+## The HUD widgets are not UIPanel subclasses, so the survey above never saw
+## them: six of them set `focus_mode = Control.FOCUS_ALL` and NOTHING else, so a
+## keyboard user could tab onto the minimap, the party stack or the boss bar and
+## be told nothing -- the surface was reachable and silent. A focusable surface
+## must speak, and a display that MOVES must say where it moved to.
+## A container that turns focus ON for widgets it does not own: each of those
+## widgets names itself (buff_bar, action_bar, quick_access_bar), so the manager
+## is not the surface and carries no name of its own.
+const FOCUS_DELEGATES := ["menu_manager.gd"]
+
+const HUD_SURFACES := [
+	"res://ui/components/boss_health_bar.gd",
+	"res://ui/components/buff_bar.gd",
+	"res://ui/components/main_menu_bar.gd",
+	"res://ui/components/minimap.gd",
+	"res://ui/components/party_frames.gd",
+	"res://ui/components/target_frame.gd",
+]
+
+
+func _test_hud_surfaces() -> void:
+	# Static: every focusable script under ui/ names itself.
+	var silent: Array[String] = []
+	for path in _gd_files("res://ui"):
+		var text := FileAccess.get_file_as_string(path)
+		if not text.contains("focus_mode = Control.FOCUS_ALL"):
+			continue
+		if text.contains("apply_accessibility(") or text.contains("accessibility_name"):
+			continue
+		# A UIPanel subclass is named by the base (_apply_accessibility reads
+		# get_accessibility_info()), so the name lives in another file.
+		if _is_panel_script(path):
+			continue
+		if FOCUS_DELEGATES.has(path.get_file()):
+			continue
+		silent.append(path)
+	_check(silent.is_empty(), "every focusable ui script names itself",
+		", ".join(silent) if not silent.is_empty() else "%d hud surfaces" % HUD_SURFACES.size())
+	# Runtime: the built widget carries a real name, not its node name.
+	var nameless: Array[String] = []
+	for path in HUD_SURFACES:
+		var node := _instantiate(path)
+		if node == null:
+			nameless.append("%s (did not instantiate)" % path.get_file())
+			continue
+		root.add_child(node)
+		await process_frame
+		await process_frame
+		var spoken := str(node.get("accessibility_name")) if "accessibility_name" in node else ""
+		if spoken == "" or spoken == String(node.name) or _bad_label(spoken, String(node.name)):
+			nameless.append("%s (says '%s')" % [path.get_file(), spoken])
+		node.queue_free()
+		await process_frame
+	_check(nameless.is_empty(), "every hud surface speaks a name of its own",
+		", ".join(nameless))
+
+
+## A name set once at _ready is a name that goes STALE: the boss bar would keep
+## announcing 100 percent after the fight started. These legs drive the value and
+## read the spoken name back, so a missing _speak_state() call is caught where it
+## matters (the update path), not at build time.
+func _test_hud_live_names() -> void:
+	var boss := _instantiate("res://ui/components/boss_health_bar.gd")
+	if boss != null:
+		root.add_child(boss)
+		await process_frame
+		boss.call("set_boss", "boss_test", "Void Lord", 200)
+		boss.call("update_health", 100, 200)
+		await process_frame
+		var boss_name := str(boss.get("accessibility_name"))
+		_check(boss_name.contains("Void Lord") and boss_name.contains("50"),
+			"the boss bar speaks the boss and the number", boss_name)
+		boss.queue_free()
+		await process_frame
+	var buffs := _instantiate("res://ui/components/buff_bar.gd")
+	if buffs != null:
+		root.add_child(buffs)
+		await process_frame
+		buffs.call("add_buff", "buff_test", null, 10.0)
+		await process_frame
+		var one_buff := str(buffs.get("accessibility_name"))
+		buffs.call("add_buff", "debuff_test", null, 5.0, 1, true)
+		await process_frame
+		var both := str(buffs.get("accessibility_name"))
+		_check(one_buff.contains("1 buff") and both.contains("1 debuff"),
+			"the effects bar counts what it shows", "%s -> %s" % [one_buff, both])
+		buffs.queue_free()
+		await process_frame
+	var target := _instantiate("res://ui/components/target_frame.gd")
+	if target != null:
+		root.add_child(target)
+		await process_frame
+		target.call("set_target", {"id": "wolf_test", "name": "Wolf", "level": 10, "health": 50, "max_health": 100})
+		await process_frame
+		var spoken := str(target.get("accessibility_name"))
+		target.call("clear_target")
+		await process_frame
+		var cleared := str(target.get("accessibility_name"))
+		_check(spoken.contains("Wolf") and spoken.contains("50"),
+			"the target frame speaks who and how hurt", spoken)
+		_check(cleared == "No target", "an emptied target frame says so", cleared)
+		target.queue_free()
+		await process_frame
 
 
 func _is_panel_script(path: String) -> bool:

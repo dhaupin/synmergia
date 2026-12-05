@@ -176,7 +176,7 @@ func _ready() -> void:
 	refresh_anchor_pins()
 
 func _setup_accessibility() -> void:
-	focus_mode = Control.FOCUS_ALL
+	UIStyles.apply_accessibility(self, "Map", "Nearby ground, pins and sky roads. M opens the full map.")
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	_high_contrast = high_contrast
 	# Update zoom slider
