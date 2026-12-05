@@ -2579,9 +2579,17 @@ func _build_rivers() -> void:
 		# samples, so the drawn river can never disagree with the swimmable one.
 		var flare: float = float(feats.mouth_flare) if feats != null else 1.0
 		var flare_from: float = float(feats.mouth_flare_from_t) if feats != null else 0.8
-		# THE FALLS: the same threshold the seam mask uses, so the drawn fall and
-		# the painted seam land on the same node.
-		var falls: PackedInt32Array = WaterKit.fall_segments(v.corridor_drops, Gen.WATERFALL_MIN_DROP)
+		# THE FALLS: the SHELF law, not the raw seam set. The seam constant says
+		# which nodes drop; a fall is drawn only where a segment drops well beyond
+		# this river's own habit, because these rivers descend tens of metres per
+		# segment as a matter of course and splitting the ribbon over every one of
+		# them erases the water surface (measured: 3 of 10 rivers, zero water).
+		# `fall_shelf_k` is authored in the record; with no record we draw no falls
+		# rather than guessing a threshold.
+		var falls: PackedInt32Array = PackedInt32Array()
+		if feats != null:
+			falls = WaterKit.shelf_segments(v.corridor_drops, Gen.WATERFALL_MIN_DROP,
+				float(feats.fall_shelf_k))
 		var style: Dictionary = {
 			"name": "WaterCorridor_%s" % v.id,
 			"albedo": Color(0.20, 0.46, 0.62),
