@@ -58,6 +58,11 @@ var _loot_picked := [0]
 
 var _watchdog_fired := [false]
 
+## How long the hero is willing to WATCH a siege finish. This is patience, not
+## a pass/fail budget: the window that judges a horde is
+## `test_full_boot_live._sweep_horde`'s stall window, and this file keeps none.
+const SIEGE_WATCH_S: float = 60.0
+
 func _initialize() -> void:
 	print("=== PLAY SESSION: a hero boots into the world ===")
 	var wd := Timer.new()
@@ -160,38 +165,35 @@ func _drag_in_front(mob) -> void:
 	if mob != null and is_instance_valid(mob) and _player != null:
 		mob.global_position = _player.global_position + Vector3(0, 0, -1.5)
 
-## Kill everything in a horde wave (smites; the hero's honest swings are
-## for the boss). Keeps the hero topped while the siege rages.
-func _sweep_horde(horde_id: String, timeout_s: float) -> bool:
-	var deadline := Time.get_ticks_msec() + int(timeout_s * 1000.0)
-	var last_wave := -1
-	while Time.get_ticks_msec() < deadline:
-		await process_frame
-		_top_up()
-		if _horde_completed[0]:
-			return true
-		var st: Dictionary = _horde.get_horde_status(horde_id)
-		if st.is_empty():
-			await process_frame
-			return _horde_completed[0]
-		if bool(st.get("completed", false)) or str(st.get("state", "")) == "completed":
-			return true
-		# Progress extends the budget: the horde advances in real time, so a
-		# loaded runner needs more wall clock for the same waves (a fixed budget
-		# expired one second before wave 3 finished in test_full_boot_live).
-		var wave := int(st.get("wave_number", 0))
-		if wave != last_wave:
-			last_wave = wave
-			deadline = maxi(deadline, Time.get_ticks_msec() + int(timeout_s * 1000.0))
-		var mobs: Array = _horde._hordes.get(horde_id, {}).get("mobs_spawned_ids", [])
-		for eid in mobs:
-			var mob = _es.get_entity(str(eid))
-			if mob != null and is_instance_valid(mob) and mob.is_alive():
-				mob.take_damage(999999, _player)
-		for boss in _horde_bosses:
-			if boss != null and is_instance_valid(boss) and boss.is_alive():
-				boss.take_damage(999999, _player)
-		await _wait(1.0)
+## One step of a siege sweep: top the hero up, smite whatever the current wave
+## has spawned (the hero's honest swings are for the boss), and answer whether
+## the horde is over.
+##
+## This is a STEP, not a budget. The one budget law for a horde lives in
+## `game/tests/test_full_boot_live.gd` (`_sweep_horde`): a stall window over
+## the service's own status that fails by name when progress stops. This file
+## used to keep a second, weaker copy of that law (a wave-number deadline
+## extension) -- two homes for one budget is the duplication this repo calls
+## "one source per concept". A vignette is not a gate, so it watches for
+## `SIEGE_WATCH_S` through the file's generic `_wait_until` and journals a miss
+## ("swept=false") instead of judging one.
+func _sweep_step(horde_id: String) -> bool:
+	if _horde_completed[0]:
+		return true
+	_top_up()
+	var st: Dictionary = _horde.get_horde_status(horde_id)
+	if st.is_empty():
+		return _horde_completed[0]
+	if bool(st.get("completed", false)) or str(st.get("state", "")) == "completed":
+		return true
+	var mobs: Array = _horde._hordes.get(horde_id, {}).get("mobs_spawned_ids", [])
+	for eid in mobs:
+		var mob = _es.get_entity(str(eid))
+		if mob != null and is_instance_valid(mob) and mob.is_alive():
+			mob.take_damage(999999, _player)
+	for boss in _horde_bosses:
+		if boss != null and is_instance_valid(boss) and boss.is_alive():
+			boss.take_damage(999999, _player)
 	return false
 
 ## ------------------------------------------------------------------ play
@@ -412,7 +414,7 @@ func _play() -> void:
 		await _wait(2.0)
 		await _shot("siege_midfight")
 		print("  The hero has seen enough. Time to be the hero.")
-		var swept := await _sweep_horde(hid, 60.0)
+		var swept := await _wait_until(func() -> bool: return _sweep_step(hid), SIEGE_WATCH_S)
 		print("  Siege outcome: swept=%s completed=%s success=%s." % [str(swept), str(_horde_completed[0]), str(_horde_success[0])])
 		await _shot("siege_cleared")
 
@@ -437,7 +439,7 @@ func _play() -> void:
 			await _wait(2.0)
 			await _shot("dungeon_fight")
 			_horde_completed[0] = false
-			var dswept := await _sweep_horde(dhid, 60.0)
+			var dswept := await _wait_until(func() -> bool: return _sweep_step(dhid), SIEGE_WATCH_S)
 			print("  Dungeon horde swept=%s completed=%s. The depths are safe (for now)." % [str(dswept), str(_horde_completed[0])])
 			await _shot("dungeon_cleared")
 		if dhid != "":
