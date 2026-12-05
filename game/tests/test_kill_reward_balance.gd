@@ -16,6 +16,12 @@ extends SceneTree
 
 const KillRewards = preload("res://core/services/kill_rewards.gd")
 const KillRewardBalanceData = preload("res://core/schemas/kill_reward_balance_data.gd")
+const EventService = preload("res://core/services/event_service.gd")
+
+## The payout legs compare against the old formula, i.e. AUTHORED numbers.
+## The shipped Double XP Weekend recurs every weekend, so the clock is
+## pinned to a Tuesday or this suite goes red on Saturdays and Sundays.
+const WEEKDAY_STAMP: String = "2026-09-01T12:00:00"
 
 const RECORD_PATH: String = "res://data/balance/kill_reward_balance.tres"
 ## The curve the code carried before this extraction.
@@ -76,6 +82,7 @@ func _mk_player(id: String, level: int):
 
 func _run() -> void:
 	await process_frame
+	EventService.pin_clock(WEEKDAY_STAMP)
 
 	var record = load(RECORD_PATH)
 	_check(record is KillRewardBalanceData, "kill reward record loads")
@@ -178,5 +185,6 @@ func _run() -> void:
 
 
 func _finish() -> void:
+	EventService.pin_clock("")
 	print("KillRewardBalance: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)

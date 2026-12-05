@@ -32,6 +32,21 @@ const DAY_SECONDS := 86400
 const MONTH_SECONDS := 2592000  # 30 days
 
 
+## THE CLOCK, and the one seam that makes a reward test deterministic.
+## Production reads the system clock. A test that asserts an exact reward
+## must pin it, because the shipped "Double XP Weekend" is RECURRING: its
+## authored span (Sat 00:00 -> Mon 23:59) repeats weekly, so the XP
+## multiplier is 2.0 every weekend. Two reward tests asserted the raw
+## authored number and went red every Saturday and Sunday while passing
+## all week -- a wall-clock dependency, not a reward defect.
+static var _clock_override: String = ""
+
+
+## Pin the clock for a test (an ISO-8601 UTC stamp, or "" to unpin).
+static func pin_clock(stamp: String) -> void:
+	_clock_override = stamp
+
+
 ## Product of xp_multiplier over every currently-open event.
 static func xp_multiplier(entity_level: int = 0, zone_id: String = "", now: String = "") -> float:
 	return _product("xp_multiplier", entity_level, zone_id, now)
@@ -137,6 +152,8 @@ static func _period_seconds(pattern: String) -> int:
 ## Injected stamp -> unix seconds; "" means the real clock.
 static func _unix(stamp: String) -> int:
 	if stamp.is_empty():
+		if not _clock_override.is_empty():
+			return int(Time.get_unix_time_from_datetime_string(_clock_override))
 		return int(Time.get_unix_time_from_system())
 	return int(Time.get_unix_time_from_datetime_string(stamp))
 

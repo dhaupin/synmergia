@@ -7,6 +7,14 @@ extends SceneTree
 const KillRewards = preload("res://core/services/kill_rewards.gd")
 const EnemyDataScript = preload("res://core/schemas/enemy_data.gd")
 const KillRewardBalanceData = preload("res://core/schemas/kill_reward_balance_data.gd")
+const EventService = preload("res://core/services/event_service.gd")
+
+## A plain weekday, and a Saturday inside the recurring Double XP Weekend.
+## The reward legs assert AUTHORED numbers, so the clock is pinned: the
+## shipped event repeats weekly and doubles XP every weekend, which made
+## this suite red on Saturdays and Sundays while green all week.
+const WEEKDAY_STAMP: String = "2026-09-01T12:00:00"   # Tuesday
+const WEEKEND_STAMP: String = "2026-09-05T12:00:00"   # Saturday
 
 var _passed := 0
 var _failed := 0
@@ -14,6 +22,7 @@ var _failed := 0
 
 func _initialize() -> void:
 	await process_frame
+	EventService.pin_clock(WEEKDAY_STAMP)
 	_test_no_credit_no_signal()
 	_test_direct_killer_credit()
 	_test_threat_table_fallback_credit()
@@ -23,6 +32,8 @@ func _initialize() -> void:
 	_test_level_scale_parity()
 	_test_grant_routes_to_node()
 	_test_player_manager_mirror()
+	_test_event_multiplier_applies()
+	EventService.pin_clock("")
 	print("KillRewards tests: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -155,6 +166,40 @@ func _test_level_scale_grey_kill() -> void:
 	var scale := KillRewards._level_scale({"level": 1}, {"level": 20})
 	_assert(absf(scale - float(KillRewardBalanceData.current().min_reward_scale)) < 0.001,
 		"grey kill (19 levels up) scales rewards to the floor")
+
+
+## THE EVENT LAW, pinned both ways: the reward path must multiply the
+## authored number by an open event's modifier, and pay it raw when no event
+## is open. Without this leg the pinned clock would hide a broken multiplier
+## (every other leg runs on a weekday).
+func _test_event_multiplier_applies() -> void:
+	var player = _mk_player("kr_player_event")
+	var enemy = _mk_entity("kr_enemy_event")
+	var data := EnemyDataScript.new()
+	data.xp_reward = 55
+	data.gold_min = 10
+	data.gold_max = 10
+	enemy.enemy_data = data
+
+	EventService.pin_clock(WEEKEND_STAMP)
+	var weekend := _capture_kill_rewards()
+	KillRewards.award_kill(enemy, player)
+	if not weekend.is_empty():
+		var rw: Dictionary = weekend[0]["rewards"]
+		_assert(int(rw.get("xp", 0)) == 110, "an open +100% event doubles the authored XP")
+		_assert(int(rw.get("gold", 0)) == 10, "the shipped event boosts XP only, so gold is authored")
+	else:
+		_assert(false, "weekend kill emits a reward event")
+
+	EventService.pin_clock(WEEKDAY_STAMP)
+	var weekday := _capture_kill_rewards()
+	KillRewards.award_kill(enemy, player)
+	if not weekday.is_empty():
+		var rw2: Dictionary = weekday[0]["rewards"]
+		_assert(int(rw2.get("xp", 0)) == 55, "a closed event pays the authored XP")
+	else:
+		_assert(false, "weekday kill emits a reward event")
+	player.free(); enemy.free()
 
 
 func _test_grant_routes_to_node() -> void:
