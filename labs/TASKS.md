@@ -18,6 +18,18 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-05c -- the horde was never stuck: a live sim judged on the wall clock
+
+- THE RED: staging's `godot (g2)` was the only failing gate left, on `test_full_boot_live`'s `open-world horde completed (swept=false success=false)`. g2 is the group that owns that test (`--groups 4 --set all` puts `test_full_boot_live` in g2).
+- MEASURED, NOT GUESSED: reproduced locally (Godot 4.7.2, headless, 4-core) and the log showed the horde FINISHING anyway -- `Wave 3 cleared!` at 02:22:55, `Horde defeated!` at 02:23:40. The service completed WITH SUCCESS; the test had already given up at its fixed 120 s wall deadline (~02:23:28), 12 s early.
+- WHY THE WALL CLOCK IS THE WRONG UNIT: the service advances on the engine's delta (the inter-wave break is an authored 6 s of simulated time). A busy host hands out fewer simulated seconds per wall second -- here that 6 s break took 27-38 s of wall clock, because the physics-step clamp deliberately slows the sim instead of spiralling. A healthy horde's wall time is therefore a function of host load, and a fixed total is a coin flip on a shared runner.
+- FIX (test only, `game/tests/test_full_boot_live.gd`): `_sweep_horde`'s budget is a STALL window. Any change in the service's own status (state / wave / living / spawned) opens a fresh 120 s window; only a horde that stops advancing for a whole window fails, printed by name, with a hard cap of 8x the window so a pathological run still ends. A slow-but-progressing runner passes in the time it needs; a horde stuck after a wave clear fails in the same 120 s it used to.
+- RECEIPT: same command after the change -> **45 passed, 0 failed, exit 0**, including `open-world horde completed (swept=true success=true)` and the dungeon horde. Through the real runner: `[runner] PASS test_full_boot_live (203s)`.
+- SECOND HALF OF THE SAME DEFECT: the runner kills every test at `timeout 240` (`PER_TIMEOUT`), and this one measures 203-211 s -- 30-37 s of margin, so even a fixed sweep could still be decided by host speed. It joins the LONG-TIMEOUT set (`PER_TIMEOUT=600`) beside the four continent shards, and the test's own watchdog moves 300 -> 540 s so a crashed coroutine is still reported BY the test before the runner's kill (the 300 s bound was a speed limit wearing a crash detector's name).
+- NEGATIVE CONTROL (throwaway copy of the test with the sweep's kill calls removed, so the horde can never advance past wave 1): `[sweep] horde horde_zone_starter_plains_1 stopped advancing at fighting/1/6/6 (120s without change)` then `FAIL: open-world horde completed`. The guard still catches a real stall and says where.
+- NOTE FOR THE NEXT HEADLESS RUNNER: the first local run also failed phase 2's dummy damage/heal legs and the rerun passed all 45 on the same tree, so those two are load-timed as well (they wait 90 physics frames), not a second defect. This sandbox has no GL stack (no DRI drivers, no Vulkan ICD, no sudo), so both runs here were `--headless`; the CI job runs under xvfb. The horde leg itself is service logic and does not need pixels.
+- SAME LEG, SECOND LANE: while this was in flight, #286 landed (`4de4dd0d`) with its own answer to the same failure -- a wave-number deadline extension, a 0.25 s poll, and the test moved into the serial phase. Staging went green 4/4 godot shards on that commit, so the promotion is unblocked either way. This round's version SUPERSEDES the extension because a horde can also stall between waves or after the last one, where the wave number never changes again (the original symptom: wave 3 cleared, no completion), while the window watches the whole status; and it keeps the 0.25 s poll and the serial placement. What #286 did NOT touch is the runner's 240 s per-test kill, which this test now sits 23 s under in a 4-job swarm (measured 217 s).
+
 ## 2026-12-05b -- the Saturday bug: a weekly event doubled every kill and two tests baked in a weekday
 
 - FOUND BY CI, NOT BY US: the shards went red on `test_kill_rewards` and `test_kill_reward_balance` with `xp unchanged (240, want 120)` -- exactly double, and ZERO of our files touch XP. Reproduced on a clean worktree of the pre-round commit `1c320e74`: pre-existing, all of `2026-12-04q` and `2026-12-05a` shipped over it.
@@ -3918,3 +3930,15 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
   Negative control: restoring the dead read fails "a new zone CHANGES the hash".
 - Both gates are in the smoke set (plus ui/world), and the fleet packs were
   regenerated from `scripts/testsets.conf`.
+
+## Round: the ground's own refusals (world layer, PR #1205)
+
+- **Six placement laws, each with a probe that fails without it** (`probe_scatter_ground_law` R/W/G/V/S legs, `probe_fauna_seat_law` F legs). The scatter layer now asks the world before it plants: the cartway deck, standing water, the boot plaza (family-aware: blockers refused, grass kept) and the painted snow.
+- **The snow was the sharpest one.** Paint buries a site by temperature, the carpet is keyed by biome, so 14979 of 14979 blades on snowy chunks stood in the snow (worst at full cover in a grassland). One law now, `TerrainGen.snow_cover`, read by both paint sites and the scatter layer.
+- **`_derive_grass` was dead** -- it wrote `out["grass"]`, nothing read it, so the probe's grass legs were counting an always-empty array and passing for that reason. Deleted; the carpet is the one grass.
+- **The plaza comment said 480 m; the constant says 320 m** (`SPAWN_FLAT_FULL_ANG = SPAWN_FLAT_ANG * 0.4`). Fixed both places that repeated it.
+
+### Open follow-ups from this round
+
+- **Zone geometry is a flat-world placeholder.** Every `data/zones/*.tres` has `zone_center = (0,0,0)` and a 300-500 m radius, so `TerrainProvider.zone_for_dir` cannot resolve a globe direction and falls back to a hardcoded nine-biome match. Measured cost: **6 of 36 harvestable land sites (17%) get no zone and never register with HarvestService** -- ore in the badlands (biome 4) and the alpine (biome 16) is drawn but cannot be mined. The fix is authored globe geometry per zone (a `globe_center`/`globe_radius` pair on `ZoneData`), then `zone_for_dir` reads the catalog instead of the biome match.
+- **`spawn_sundered_sea`'s three creatures stand 7-12 m below the sea line by design** (a diver, a drowned custodian, a tidebound ancient). No `aquatic` flag exists on `SpawnTableData`, so a future land table authored into the sea would not be refused. Left alone rather than guessed.

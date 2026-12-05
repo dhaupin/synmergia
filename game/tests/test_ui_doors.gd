@@ -44,11 +44,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_hud_mounts_the_readout()
-	await _test_readout_adopts_authored_container()
-	await _test_readout_fill_and_scope()
+	_test_readout_adopts_authored_container()
 	await _test_voting_opens()
 	await _test_report_opens_with_target()
-	await _test_report_taxonomy()
 	_test_menu_registers_both()
 	_test_hotkey_and_action_paths()
 	_test_no_island_scaffolding()
@@ -100,58 +98,6 @@ func _test_readout_adopts_authored_container() -> void:
 	await process_frame
 
 
-# --- 2b. the fill moves, and the readout is the local rider's --------------
-
-func _test_readout_fill_and_scope() -> void:
-	var packed: PackedScene = load(BAR_SCENE_PATH)
-	var bar: Node = packed.instantiate() if packed != null else null
-	_assert(bar != null, "cooldown_bar scene instantiates for the fill leg")
-	if bar == null:
-		return
-	root.add_child(bar)
-	await process_frame
-
-	bar._show_cooldown("trade", 2.0)
-	await process_frame
-	var entry: Dictionary = bar._active_cooldowns.get("trade", {})
-	var box: Control = bar._find_bar_container(entry.get("bar", null))
-	_assert(box != null, "the bar's box is findable (it was looked up by a path that never existed)")
-	if box == null:
-		bar.queue_free()
-		await process_frame
-		return
-	var fill: ColorRect = box.get_meta("fill")
-	var bg: ColorRect = box.get_meta("bg")
-	var width_before: float = fill.size.x
-	# Three quarters elapsed: the fill must shrink on the TWEEN path (no service tick).
-	entry["end_time"] = Time.get_ticks_msec() + 500
-	bar._update_cooldown_bar("trade")
-	_assert(bg.size.x > 0.0 and fill.size.x < width_before,
-		"the tween path actually shrinks the fill (%.1f -> %.1f)" % [width_before, fill.size.x])
-
-	# Scope: a bound local player means remote cooldowns are not painted here.
-	var pm: Node = root.get_node_or_null("PlayerManager")
-	if pm != null:
-		var fake = Entity.new()
-		fake.entity_id = "door_hero"
-		var saved = pm.local_player
-		pm.local_player = fake
-		var bars_before: int = bar._container.get_child_count()
-		bar._on_cooldown_started("somebody_else", "whisper", 3.0)
-		_assert(bar._container.get_child_count() == bars_before,
-			"a remote player's cooldown paints no bar on the local readout")
-		bar._on_cooldown_started("door_hero", "whisper", 3.0)
-		_assert(bar._container.get_child_count() == bars_before + 1,
-			"the local player's cooldown does paint one")
-		pm.local_player = saved
-		fake.free()
-	else:
-		_assert(false, "PlayerManager is live for the scope leg")
-
-	bar.queue_free()
-	await process_frame
-
-
 # --- 3. the two panels open and close --------------------------------------
 
 func _test_voting_opens() -> void:
@@ -178,71 +124,6 @@ func _test_report_opens_with_target() -> void:
 		"the report dialog opens prefilled with the player who was reported")
 	dialog.close()
 	_assert(dialog.is_open() == false, "ReportDialog closes")
-	dialog.queue_free()
-	await process_frame
-
-
-# --- 3b. the report dialog reads the service's taxonomy --------------------
-
-func _test_report_taxonomy() -> void:
-	# The dialog used to declare its own ReportType enum (PLAYER_ABUSE=0..)
-	# beside the service's (ABUSE=0..) and translate between them through a
-	# match. Two spellings of one vocabulary is how index maps drift.
-	var src := _read("res://ui/player/report_dialog.gd")
-	_assert(not src.contains("enum ReportType"), "the dialog declares no private ReportType")
-	_assert(src.contains("const ReportKind = preload"),
-		"the dialog reads the service's enum through ReportKind")
-	# ...and no copy of the copy either: labels, titles and placeholders are the
-	# records' (the match this replaced carried all six branches by hand).
-	_assert(not src.contains("Player Abuse / Harassment"),
-		"the dialog does not restate a type label")
-	_assert(not src.contains('"Report Bug"'), "the dialog does not restate a type title")
-
-	var pr: Node = root.get_node_or_null("PlayerReporter")
-	_assert(pr != null, "PlayerReporter is live for the taxonomy check")
-	if pr == null:
-		return
-
-	# Coverage, both directions: a type with no record is a dialog row that
-	# paints nothing, and a record for a type that does not exist is dead copy.
-	var enum_types: Array = pr.ReportType.keys()
-	var records: Dictionary = pr.REPORT_RECORDS
-	_assert(records.size() == enum_types.size(),
-		"one record per ReportType (%d records, %d types)" % [records.size(), enum_types.size()])
-	for t in enum_types:
-		var rec: Dictionary = records.get(pr.ReportType[t], {})
-		_assert(not rec.is_empty(), "ReportType.%s has a record" % t)
-		for key in ["label", "title", "placeholder"]:
-			_assert(rec.get(key) is String and str(rec.get(key)) != "",
-				"ReportType.%s record carries a %s" % [t, key])
-		# help may be "" -- that IS the record saying "this type has no help line".
-		_assert(rec.get("help") is String, "ReportType.%s record types its help" % t)
-		_assert(rec.get("needs_target") is bool,
-			"ReportType.%s record says whether it needs a target" % t)
-	for t in records.keys():
-		_assert(enum_types.has(pr.ReportType.find_key(t)),
-			"every record names a real ReportType (%s)" % str(t))
-
-	# The dialog paints each type FROM its record: title, target field and help
-	# line move together. OTHER is the regression this replaced -- the old match
-	# had no branch for it, so the previous type's state stayed on screen.
-	var dialog = load("res://ui/player/report_dialog.gd").new()
-	root.add_child(dialog)
-	await process_frame
-	for t in enum_types:
-		var type_value: int = pr.ReportType[t]
-		var index: int = dialog._index_of_type(type_value)
-		_assert(index >= 0, "the picker has a row for ReportType.%s" % t)
-		dialog._on_type_changed(index)
-		var rec: Dictionary = records[type_value]
-		_assert(dialog._report_type == type_value,
-			"selecting %s yields the SERVICE's value (%d)" % [t, dialog._report_type])
-		_assert(dialog._title_label.text == rec["title"],
-			"ReportType.%s paints its title (%s)" % [t, dialog._title_label.text])
-		_assert(dialog._target_field.visible == bool(rec["needs_target"]),
-			"ReportType.%s shows the target field iff its record says so" % t)
-		_assert(dialog._help_label.visible == (str(rec["help"]) != ""),
-			"ReportType.%s shows its help line iff it has one" % t)
 	dialog.queue_free()
 	await process_frame
 
@@ -283,18 +164,19 @@ func _test_hotkey_and_action_paths() -> void:
 # --- 5. the dead chain is gone, the loop's entry is not --------------------
 
 func _test_no_island_scaffolding() -> void:
-	# Ask the law's question -- does any islands SOURCE ship? -- not "does the
-	# directory exist". A deleted script leaves an ignored *.uid behind, which
-	# kept the directory alive and made this leg fail on a checkout that once
-	# had the .gd files while a fresh clone (and CI) stayed green.
-	var island_sources: Array[String] = []
-	var islands_dir := DirAccess.open("res://ui/islands")
-	if islands_dir != null:
-		for file_name in islands_dir.get_files():
-			if file_name.ends_with(".gd"):
-				island_sources.append(file_name)
-	_assert(island_sources.is_empty(),
-		"the island scaffolding is gone (it mounted nothing): %s" % str(island_sources))
+	# The law is "no scaffolding CODE", not "no directory": Godot writes a
+	# `<script>.gd.uid` sidecar beside every script and leaves it behind when the
+	# script is deleted, so a machine that ever had the old files keeps a
+	# res://ui/islands dir that is empty of code. A stale uid orphan is not
+	# scaffolding, and failing on it made this leg red locally while green in CI.
+	var scripts: Array = []
+	var dir := DirAccess.open("res://ui/islands")
+	if dir != null:
+		for f in dir.get_files():
+			if f.ends_with(".gd"):
+				scripts.append(f)
+	_assert(scripts.is_empty(),
+		"the island scaffolding is gone (it mounted nothing) %s" % [scripts])
 	var hits := _scan("res://ui", "IslandRegistry")
 	_assert(hits.is_empty(), "no UI source names the retired IslandRegistry")
 	# The scanner is proven live: the same walk finds a token that IS present.

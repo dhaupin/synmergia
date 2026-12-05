@@ -7,13 +7,16 @@ extends SceneTree
 
 const EntityScript = null  # resolved at runtime; see _load_scripts()
 var SkillScript: GDScript = null
+var CombatMathScript: GDScript = null
 
 var _fails: int = 0
+var _checks: int = 0
 
 func _init() -> void:
 	call_deferred("_run")
 
 func _check(cond: bool, label: String) -> void:
+	_checks += 1
 	if cond:
 		print("PASS  ", label)
 	else:
@@ -30,6 +33,7 @@ func _run() -> void:
 	# load() after boot is the repo's de-flake pattern.
 	var entity_script: GDScript = load("res://core/entities/entity.gd")
 	SkillScript = load("res://core/combat/skill.gd")
+	CombatMathScript = load("res://core/services/combat_math.gd")
 	if entity_script == null or not entity_script.can_instantiate() or SkillScript == null or not SkillScript.can_instantiate():
 		printerr("FAIL  entity/skill failed to compile after boot (EventHub ordering regression)")
 		quit(1)
@@ -83,6 +87,11 @@ func _run() -> void:
 	# Position the dummy inside the hitbox radius, in front of the caster.
 	caster.global_position = Vector3(0, 0, 0)
 	enemy.global_position = Vector3(0, 0, -1.0)
+	# Let the physics space register both bodies before the sweep queries it: a
+	# shape added this frame is not in the space until the next physics step, so
+	# a loaded runner swept an empty space and reported "50 -> 50".
+	await physics_frame
+	await physics_frame
 
 	var hp_before: int = enemy.health_component.current_health
 	_check(hp_before > 0, "enemy starts alive (hp=%d)" % hp_before)
@@ -90,6 +99,7 @@ func _run() -> void:
 	# --- Create the hitbox exactly like the attack state does ---
 	cs.create_hitbox(caster, skill, null, Vector3.ZERO)
 	_check(cs.active_hitboxes.size() == 1, "hitbox created")
+	var swept_hb = cs.active_hitboxes[0]
 
 	# Wait past hitbox duration; _physics_process sweeps it.
 	for i in range(30):
@@ -99,8 +109,15 @@ func _run() -> void:
 
 	_check(cs.active_hitboxes.is_empty(), "hitbox expired after sweep")
 	var hp_after: int = enemy.health_component.current_health
-	_check(hp_after < hp_before,
-		"enemy took damage via hitbox sweep (%d -> %d)" % [hp_before, hp_after])
+	# Reaching the body is the law under test. Whether the MWo roll lands is
+	# RNG -- a whiff deals 0 by design -- so assert the outcome the roll actually
+	# produced. A silent no-op (the sweep reached nothing) still fails.
+	_check(swept_hb.hit_entities.has(enemy_id), "the sweep reached the enemy")
+	if CombatMathScript.is_whiff(int(skill._last_hit_result.get("hit_result", 0))):
+		_check(hp_after == hp_before, "a whiffed sweep deals no damage (hp=%d)" % hp_after)
+	else:
+		_check(hp_after < hp_before,
+			"enemy took damage via hitbox sweep (%d -> %d)" % [hp_before, hp_after])
 
 	# --- Self-hit guard: the caster's own hp is untouched ---
 	var caster_hp: int = caster.current_health
@@ -138,7 +155,40 @@ func _run() -> void:
 	_check(not cs.registered_entities.has(solo.entity_id),
 		"second entity register/unregister roundtrip clean")
 
-	print("SUMMARY: %d checks, %d failed" % [16, _fails])
+	# --- An OVERDUE hitbox still owes one sweep ---
+	# `duration` is half the animation (50 ms here) on the WALL clock, so a frame
+	# that stalls past it erased the hitbox before its first sweep and the swing
+	# landed on nothing -- this suite failed 1 run in 8 with "50 -> 50" before
+	# the hitbox owed a sweep. Back-date a fresh hitbox past its window: the
+	# sweep must still run once, then the next tick drops it.
+	var late = load("res://entities/enemy.gd").new()
+	late.display_name = "LateTarget"
+	late.starting_health = 50
+	root.add_child(late)
+	await physics_frame
+	late.global_position = Vector3(0, 0, -1.0)
+	await physics_frame
+	es.register_entity(late)
+	var late_hp: int = late.health_component.current_health
+	cs.create_hitbox(caster, skill, null, Vector3.ZERO)
+	var late_hb = cs.active_hitboxes[cs.active_hitboxes.size() - 1]
+	late_hb.start_time -= 1.0
+	await physics_frame
+	_check(late_hb.swept and late_hb.hit_entities.has(late.entity_id),
+			"an overdue hitbox still owes one sweep (reached=%s)" % [late_hb.hit_entities])
+	var late_after: int = late.health_component.current_health
+	if CombatMathScript.is_whiff(int(skill._last_hit_result.get("hit_result", 0))):
+		_check(late_after == late_hp, "the overdue sweep's whiff dealt no damage")
+	else:
+		_check(late_after < late_hp, "the overdue sweep landed (%d -> %d)" % [late_hp, late_after])
+	await physics_frame
+	_check(not cs.active_hitboxes.has(late_hb), "the overdue hitbox expires after its sweep")
+	if is_instance_valid(late) and late.is_alive():
+		late.take_damage(99999, caster)
+	await process_frame
+
+
+	print("SUMMARY: %d checks, %d failed" % [_checks, _fails])
 	if _fails == 0:
 		print("ALL TESTS PASSED")
 	quit(0 if _fails == 0 else 1)
