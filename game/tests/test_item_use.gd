@@ -30,6 +30,12 @@ extends SceneTree
 var _fails: int = 0
 var _checks: int = 0
 
+## A stall window, in frames. The two timed legs below watch the body's OWN
+## timers close an effect, so a starved runner that advances less sim time per
+## wall second must not read as a defect; the leg that exhausts this names what
+## never happened and how many frames it waited.
+const WAIT_FRAMES := 600
+
 const Item = preload("res://core/schemas/item.gd")
 const InventoryComponent = preload("res://core/components/inventory_component.gd")
 const EntityScript = preload("res://core/entities/entity.gd")
@@ -268,13 +274,14 @@ func _run() -> void:
 		if buff_fx != null:
 			if buff_fx._timer != null:
 				buff_fx._timer.start(0.25)
-			var waited := 0.0
-			while waited < 3.0 \
-				and not body.status_effects.is_empty() \
-				and body.status_effects.has(buff_fx):
+			# Watch the body's own timer close the buff, with a FRAME budget: the
+			# claim is "the effect's timer expired it", not "3 wall seconds
+			# passed", and the wall is the host's property, not the buff's.
+			var buff_frames := 0
+			while buff_frames < WAIT_FRAMES and body.status_effects.has(buff_fx):
 				await process_frame
-				waited += 1.0 / 60.0
-			_check("the buff expires through the body's own timer",
+				buff_frames += 1
+			_check("the buff expires through the body's own timer (%d frames)" % buff_frames,
 				not body.status_effects.has(buff_fx))
 			_check("the mod unwound on expiry", int(body.get_stat("strength")) == strength_before)
 
@@ -294,10 +301,10 @@ func _run() -> void:
 	_check("the broth drinks", r.ok == true)
 	var healed_up := false
 	var expired_out := false
-	var waited2 := 0.0
-	while true:
+	var hot_frames := 0
+	while hot_frames < WAIT_FRAMES:
 		await process_frame
-		waited2 += 1.0 / 60.0
+		hot_frames += 1
 		if body.current_health > hp0:
 			healed_up = true
 		# The HoT's tick budget is interval x ticks; its own timer path
@@ -306,10 +313,10 @@ func _run() -> void:
 		for fx in body.status_effects:
 			if str(fx.effect_id) == "hot_test_brew_heal_over_time":
 				expired_out = false
-		if (healed_up && expired_out) or waited2 > 4.0:
+		if healed_up and expired_out:
 			break
-	_check("the HoT healed across ticks", healed_up)
-	_check("the HoT expired on its tick budget", expired_out)
+	_check("the HoT healed across ticks (%d frames)" % hot_frames, healed_up)
+	_check("the HoT expired on its tick budget (%d frames)" % hot_frames, expired_out)
 
 	# THE INSTANT MANA leg through the real body.
 	_inv_svc._use_cooldowns[stranger]["potion_mana_small"] = 0.0

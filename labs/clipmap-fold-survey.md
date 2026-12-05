@@ -329,9 +329,11 @@ break down as:
 - 2 false positives kept by design: `core/frame/kv/t3.gd` (frame primitive,
   reached as `T3Script` by path) and `ui/components/ui_widget.gd`
   (`class_name UIWidget`, base of the admin chrome).
-- 7 test/probe entry points, not libraries: `test_base`, `test_base2`,
-  `test_eh`, `test_preload`, `test_adapter_parse`, `probe_banker_gate`,
-  `probe_panel_titles`.
+- 3 test/probe entry points, not libraries: `test_adapter_parse`,
+  `probe_banker_gate`, `probe_panel_titles`. Four siblings that sat here --
+  `test_base`, `test_base2`, `test_eh`, `test_preload` -- were deleted with the
+  no-assertion sweep: each printed a value and exited 0, so no verdict could
+  ever come from them.
 - 4 `dev2/` diagnostics + 1 `debug/` diagnostic (hand-run scratch, below).
 
 **Comment-only residue (not breakage):** `world_playable` 45,

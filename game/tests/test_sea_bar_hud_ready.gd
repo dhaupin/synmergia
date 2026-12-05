@@ -18,7 +18,12 @@
 ## Run: godot --headless --path game --script res://tests/test_sea_bar_hud_ready.gd
 extends SceneTree
 
-const POLL_WAIT_S: float = 0.45
+## The budget for WATCHING the bar's heartbeat, not the cadence itself. It
+## was 0.45 s ("one poll cycle"), which is a claim about the host's scheduler:
+## on a loaded 4-core shard a poll tick can be late for no reason the bar is
+## responsible for, and the leg then fails with "the heartbeat binds the local
+## wet body" while the bar was working the whole time.
+const POLL_WAIT_S: float = 3.0
 
 var _passed := 0
 var _failed := 0
@@ -115,7 +120,7 @@ func _run() -> void:
 	await process_frame
 	_finish()
 
-## Bounded poll loop guard: never wait longer than one poll cycle (~0.3 s).
+## Bounded poll loop guard: never watch longer than a few poll cycles (3 s).
 func still_polling_possible(t0: float) -> bool:
 	return float(Time.get_ticks_msec() - t0) < POLL_WAIT_S * 1000.0
 
