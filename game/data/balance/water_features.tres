@@ -18,3 +18,4 @@ fall_spray_color = Color(0.9, 0.95, 0.97, 1)
 fall_spray_alpha = 0.45
 fall_spray_radius_k = 1.6
 fall_spray_depth_k = 0.25
+fall_shelf_k = 1.5

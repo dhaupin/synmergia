@@ -58,6 +58,12 @@ func _record_legs() -> void:
 	_ok = _check("a zero foam band is refused", _refused_by(rec, "foam_width_k", 0.0, "foam_width_k")) and _ok
 	_ok = _check("a zero foam alpha is refused", _refused_by(rec, "foam_alpha", 0.0, "foam_alpha")) and _ok
 	_ok = _check("a zero fall face depth is refused", _refused_by(rec, "fall_face_depth_k", 0.0, "fall_face_depth_k")) and _ok
+	# THE SHELF IS A LOOK THRESHOLD, and 1.0 would call the river's ordinary
+	# descent a fall -- refused by name, not silently clamped.
+	_ok = _check("a shelf factor of 1.0 is refused (it calls the ordinary descent a fall)",
+		_refused_by(rec, "fall_shelf_k", 1.0, "fall_shelf_k")) and _ok
+	_ok = _check("the authored shelf is above 1.0 (%.2f)" % rec.fall_shelf_k,
+		float(rec.fall_shelf_k) > 1.0) and _ok
 	_ok = _check("a spray card with no reach is refused", _refused_by(rec, "fall_spray_radius_k", 0.0, "fall_spray_radius_k")) and _ok
 	_ok = _check("a blank id is refused", _refused_by(rec, "id", "", "no id")) and _ok
 	# install() is the one door: a bad copy must not replace a good one.
@@ -235,6 +241,111 @@ func _falls_legs() -> void:
 		- real_split.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size()
 	_ok = _check("the shipped river's ribbon loses one quad per falling segment (%d lost for %d falls)" % [
 		lost, segs.size()], lost == segs.size() * 6) and _ok
+
+	# THE CHUTE, CONSTRUCTED: every segment drops a seam's worth. That is the
+	# shape the shipped seed actually had (three rivers), and it is the shape
+	# no threshold alone can save -- the seam set takes every segment and the
+	# ribbon split over it has no water surface left. Proven on a constructed
+	# river so no seed can hide it.
+	var shelf_k: float = float(rec.fall_shelf_k)
+	var chute: PackedFloat32Array = drops.duplicate()
+	for ci in chute.size():
+		chute[ci] = thresh * 1.33
+	var chute_vol = VolScript.new()
+	chute_vol.id = "river_chute"
+	chute_vol.floor_is_radial = true
+	chute_vol.corridor_path = path
+	chute_vol.corridor_bed = rd["bed"]
+	chute_vol.corridor_surface = rd["surface"]
+	chute_vol.corridor_half_width = float(rd["half_width"])
+	chute_vol.corridor_drops = chute
+	var chute_seam: PackedInt32Array = WaterKit.fall_segments(chute, thresh)
+	var chute_shelf: PackedInt32Array = WaterKit.shelf_segments(chute, thresh, shelf_k)
+	var chute_whole: MeshInstance3D = kit.build_corridor(holder, chute_vol, {"mouth_flare": 1.0})
+	var chute_split: MeshInstance3D = kit.build_corridor(holder, chute_vol, {
+		"mouth_flare": 1.0,
+		"drop_segments": chute_seam,
+	})
+	var chute_wet: MeshInstance3D = kit.build_corridor(holder, chute_vol, {
+		"mouth_flare": 1.0,
+		"drop_segments": chute_shelf,
+	})
+	var chute_whole_idx: int = chute_whole.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size()
+	var chute_split_idx: int = chute_split.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size()
+	var chute_wet_idx: int = chute_wet.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size()
+	_ok = _check("a chute falls on every segment under the seam set (%d of %d)" % [
+		chute_seam.size(), chute.size()],
+		chute_seam.size() == chute.size()) and _ok
+	# THE SURFACE FLOOR: an all-segment split would add no surface at all (the
+	# engine refuses an empty index array), so it is refused and the ribbon is
+	# drawn whole. A river always draws water.
+	_ok = _check("a split over every segment is refused: the chute still draws all its water (%d of %d indices)" % [
+		chute_split_idx, chute_whole_idx],
+		chute_split_idx == chute_whole_idx and chute_split_idx > 0) and _ok
+	_ok = _check("the shelf law never asks for that split on a chute (%d falls)" % chute_shelf.size(),
+		chute_shelf.is_empty() and chute_wet_idx == chute_whole_idx) and _ok
+
+	# THE SHIPPED SEED, EVERY RIVER: the look set is a strict subset of the seam
+	# set, no river falls on more than half its segments (so the water surface
+	# always survives), and the look set is a FRACTION of the drops the paint
+	# law marks -- the point of owning a second, narrower law.
+	var seam_total: int = 0
+	var shelf_total: int = 0
+	var dry_at_seam: int = 0
+	var surface_ok: bool = true
+	var subset_ok: bool = true
+	var bound_ok: bool = true
+	for ri in defs.size():
+		var rdx: Dictionary = defs[ri]
+		var dx: PackedFloat32Array = rdx.get("drops", PackedFloat32Array())
+		if dx.is_empty():
+			continue
+		var seamx: PackedInt32Array = WaterKit.fall_segments(dx, thresh)
+		var shelfx: PackedInt32Array = WaterKit.shelf_segments(dx, thresh, shelf_k)
+		seam_total += seamx.size()
+		shelf_total += shelfx.size()
+		for sx in shelfx.size():
+			if not seamx.has(shelfx[sx]):
+				subset_ok = false
+		bound_ok = bound_ok and shelfx.size() * 2 <= dx.size()
+		# THE DEFECT, PER RIVER: a seam set that covers every segment has no
+		# quad left to draw. This is the count the shelf law has to take to zero.
+		if seamx.size() >= dx.size():
+			dry_at_seam += 1
+		var vx = VolScript.new()
+		vx.id = str(rdx["id"])
+		vx.floor_is_radial = true
+		vx.corridor_path = rdx["path"]
+		vx.corridor_bed = rdx["bed"]
+		vx.corridor_surface = rdx["surface"]
+		vx.corridor_half_width = float(rdx["half_width"])
+		vx.corridor_drops = dx
+		var vx_shelf: MeshInstance3D = kit.build_corridor(holder, vx, {
+			"mouth_flare": 1.0,
+			"drop_segments": shelfx,
+		})
+		var vx_shelf_idx: int = vx_shelf.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size()
+		surface_ok = surface_ok and vx_shelf_idx > 0 and shelfx.size() < dx.size()
+	print("  .. seam set alone covers every segment on %d of %d rivers (no water left to draw)" % [dry_at_seam, defs.size()])
+	_ok = _check("the seam set alone would erase %d shipped river(s) -- the defect the shelf law takes to zero" % dry_at_seam,
+		dry_at_seam >= 1) and _ok
+	_ok = _check("every drawn fall is a painted seam (the look law narrows, never widens)", subset_ok) and _ok
+	_ok = _check("no shipped river falls on more than half its segments", bound_ok) and _ok
+	_ok = _check("every shipped river keeps its water surface under the shelf law", surface_ok) and _ok
+	_ok = _check("the look set is a fraction of the seam set (%d falls of %d seam nodes)" % [
+		shelf_total, seam_total], shelf_total >= 1 and shelf_total * 3 <= seam_total) and _ok
+
+	# THE FACE AND THE SPLIT AGREE ON THE REAL RIVER: `build_falls` applies the
+	# same shelf law, so the faces it draws sit on exactly the nodes the ribbon
+	# was split at -- the node count is the check.
+	var real_segs: PackedInt32Array = WaterKit.shelf_segments(drops, thresh, shelf_k)
+	var faces: MeshInstance3D = kit.build_falls(holder, vol, rec, thresh, {})
+	if real_segs.is_empty():
+		_ok = _check("the shipped river has no shelf, so it draws no face", faces == null) and _ok
+	else:
+		var fv2: PackedVector3Array = faces.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		_ok = _check("the shipped river's faces sit on its shelf nodes (%d falls, %d face verts)" % [
+			real_segs.size(), fv2.size()], faces != null and fv2.size() == real_segs.size() * 4) and _ok
 	holder.queue_free()
 
 	# THE SHADER CARRIES THE DERIVED FOAM: the material the globe builds reads
