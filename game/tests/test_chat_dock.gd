@@ -51,7 +51,9 @@ func _run() -> void:
 
 	# 1. Default: collapsed, slim, bottom-left.
 	_check(chat.has_method("is_collapsed") and chat.is_collapsed(), "chat opens collapsed")
-	_check(bar != null and bar.visible, "the dock bar is visible")
+	# is_visible_in_tree, not visible: `visible` is the node's OWN flag, so a bar
+	# that sat inside the hidden body still answered true while drawing nothing.
+	_check(bar != null and bar.is_visible_in_tree(), "the dock bar is visible in the tree")
 	_check(body != null and not body.visible, "the chat body is hidden while collapsed")
 	_check(chat.anchor_top == 1.0 and chat.anchor_left == 0.0, "the dock is anchored to the bottom-left corner")
 	_check(chat.offset_bottom < 0.0, "the dock sits above the bottom edge")

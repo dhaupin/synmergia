@@ -67,21 +67,37 @@ func _base_size(vault_type: int) -> int:
 	var b = _balance()
 	return b.base_size(vault_type) if b != null else -1
 
+## The gold ceilings are authored in `vault_balance.tres`
+## (`personal_gold_limit`, `guild_gold_limit`). These two numbers are the
+## FALLBACK for a tree with no usable record -- the vault then caps at exactly
+## what it capped at before the move, because a missing record must not become
+## an unbounded purse. A record that authors 0 counts as "not authored".
+const FALLBACK_PERSONAL_GOLD_LIMIT: int = 999999999
+const FALLBACK_GUILD_GOLD_LIMIT: int = 9999999999
+
+## The authored gold ceiling for a vault kind, or the historic fallback when
+## the record is absent or does not author one. Never 0: a 0 ceiling would
+## refuse every deposit into a vault that worked yesterday.
+func _gold_limit(vault_type: int) -> int:
+	var b = _balance()
+	var authored: int = b.gold_limit(vault_type) if b != null else 0
+	if authored > 0:
+		return authored
+	return FALLBACK_GUILD_GOLD_LIMIT if vault_type == VaultType.GUILD else FALLBACK_PERSONAL_GOLD_LIMIT
+
 func _max_size(vault_type: int) -> int:
 	var b = _balance()
 	return b.max_size(vault_type) if b != null else -1
-## The gold ceilings are the ONE cap in this file that is still a literal:
-## `vault_balance.tres` authors the sizes and expansion prices, not the
-## purses. Named here rather than buried in the deposit body so the next
-## round that moves this to data has one place to look.
-const PERSONAL_GOLD_LIMIT: int = 999999999
-const GUILD_GOLD_LIMIT: int = 9999999999
+
 
 ## Why the last `deposit_gold` was refused ("" = it was accepted). A full
 ## vault used to CLAMP the amount and return true, so a caller asking to
 ## deposit 1,000 was told yes while the player's event said 400. Named
 ## refusals: "nothing_to_deposit", "vault_full", "not_enough_gold",
 ## "no_vault", "deposit_locked".
+## `withdraw_gold` answers through the SAME field, with its own names:
+## "nothing_to_withdraw", "withdraw_locked", "no_vault", "not_enough_in_vault",
+## "no_purse" (the vault has it but the player cannot receive it).
 var last_gold_refusal: String = ""
 
 ## Signals
@@ -296,7 +312,7 @@ func deposit_gold(player_id: String, vault_type: VaultType, amount: int) -> bool
 		last_gold_refusal = "deposit_locked"
 		return false
 
-	var limit: int = PERSONAL_GOLD_LIMIT if vault_type == VaultType.PERSONAL else GUILD_GOLD_LIMIT
+	var limit: int = _gold_limit(vault_type)
 	var vault: Dictionary = _get_vault(player_id, vault_type)
 	if vault.is_empty():
 		last_gold_refusal = "no_vault"
@@ -325,15 +341,33 @@ func deposit_gold(player_id: String, vault_type: VaultType, amount: int) -> bool
 	return true
 
 func withdraw_gold(player_id: String, vault_type: VaultType, amount: int) -> bool:
+	last_gold_refusal = ""
+	if amount <= 0:
+		last_gold_refusal = "nothing_to_withdraw"
+		return false
 	if not _can_withdraw(player_id, vault_type):
+		last_gold_refusal = "withdraw_locked"
 		return false
 
 	var vault: Dictionary = _get_vault(player_id, vault_type)
-	if vault.is_empty() or vault.gold < amount:
+	if vault.is_empty():
+		last_gold_refusal = "no_vault"
+		return false
+
+	# The vault's purse first, then the player's: "the vault does not hold this"
+	# and "the player cannot receive it" are different answers with different
+	# fixes, and the old body answered neither -- it returned false with no
+	# reason at all, which is indistinguishable from a permission failure.
+	if int(vault.gold) < amount:
+		last_gold_refusal = "not_enough_in_vault"
+		return false
+	if not _inv_svc() or not _inv_svc().has_method("modify_gold"):
+		last_gold_refusal = "no_purse"
 		return false
 
 	# Add to player
 	if not _add_player_gold(player_id, amount):
+		last_gold_refusal = "no_purse"
 		return false
 
 	vault.gold -= amount

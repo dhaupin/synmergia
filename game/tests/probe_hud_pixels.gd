@@ -176,6 +176,18 @@ func _run() -> void:
 
 	var ok := true
 
+	# The theme is part of the picture. Without this the panel and the HUD
+	# render in Godot's STOCK theme, which is how a previous round "found" a
+	# bare-dot CheckButton: the probe was photographing a theme the game never
+	# uses. Any receipt that claims to show the UI must show it themed.
+	var UITheme = load("res://core/ui/ui_theme.gd")
+	var themed = UITheme.apply_root(root) if UITheme != null else null
+	ok = _check("0.1 the real UI theme is applied to the probe window",
+		UITheme != null and root.theme != null,
+		"theme=%s" % str(root.theme)) and ok
+	if themed != null:
+		await _wait_frames(2)
+
 	# --- 1. CONTROL FRAME ---------------------------------------------------
 	var bands := _build_bands()
 	await _wait_frames(4)
@@ -304,7 +316,19 @@ func _run() -> void:
 				chat = ChatScript.new()
 				chat.name = "ChatUI"
 				hud.add_child(chat)
-		await _wait_frames(8)
+		# The radar bakes terrain asynchronously. Capturing while it is busy
+		# photographs a half-painted disc (it read as a white dome with a black
+		# lower half); wait for the bake, bounded so a stuck bake fails loudly.
+		var mm = hud.find_child("Minimap", true, false)
+		var bake_frames := 0
+		while mm != null and bool(mm.get("_bake_busy")) == true and bake_frames < 240:
+			await process_frame
+			bake_frames += 1
+		ok = _check("4.5 the radar finished its terrain bake before the capture",
+			mm == null or bool(mm.get("_bake_busy")) == false,
+			"%d frames, busy=%s" % [bake_frames,
+				str(mm.get("_bake_busy")) if mm != null else "no minimap"]) and ok
+		await _wait_frames(6)
 		var hud_img := _shot("05_hud")
 		var st_h := _frame_stats(hud_img)
 		ok = _check("4.3 the HUD frame drew (ink >= 0.05, colours >= 8)",
@@ -313,8 +337,59 @@ func _run() -> void:
 		var dock = hud.find_child("ChatDock", true, false)
 		ok = _check("4.4 the chat dock exists in the mounted HUD", dock != null) and ok
 		if dock != null and dock is Control:
-			print("  chat dock rect: %s visible=%s" % [
-				str((dock as Control).get_global_rect()), str((dock as Control).visible)])
+			var drect := (dock as Control).get_global_rect()
+			print("  chat dock rect: %s visible=%s" % [str(drect), str((dock as Control).visible)])
+			# A rect is not ink: the collapsed dock once had a rect and drew
+			# NOTHING (its own panel root hid the bar). Sample the rect.
+			var dock_ink := 0.0
+			if hud_img != null and drect.size.x > 8.0 and drect.size.y > 8.0:
+				var drawn := 0
+				var seen := 0
+				var y0 := int(maxf(drect.position.y, 0.0))
+				var y1 := int(minf(drect.end.y, float(hud_img.get_height() - 1)))
+				var x0 := int(maxf(drect.position.x, 0.0))
+				var x1 := int(minf(drect.end.x, float(hud_img.get_width() - 1)))
+				var yy := y0
+				while yy <= y1:
+					var xx := x0
+					while xx <= x1:
+						var c := hud_img.get_pixel(xx, yy)
+						seen += 1
+						if c.a > 0.01 and (c.r + c.g + c.b) > 0.12:
+							drawn += 1
+						xx += 2
+					yy += 2
+				dock_ink = float(drawn) / float(maxi(1, seen))
+			ok = _check("4.6 the chat dock DREW something (ink in its own rect >= 0.10)",
+				dock_ink >= 0.10, "ink=%.3f in %s" % [dock_ink, str(drect)]) and ok
+
+		# Toasts must not sit on top of the HUD's own furniture: the minimap
+		# panel and the buff-bar column are the two the stack used to cover.
+		var tm = root.get_node_or_null("TooltipManager")
+		if tm == null:
+			tm = hud.find_child("TooltipManager", true, false)
+		if tm != null and tm.has_method("show_toast"):
+			for i in range(4):
+				tm.show_toast("probe toast %d: a line long enough to fill the column width" % i)
+			await _wait_frames(6)
+			var toasts: Array = tm.get("_active_toasts") if tm.get("_active_toasts") != null else []
+			var furniture: Array = []
+			for wname in ["Minimap", "BuffBar"]:
+				var node = hud.find_child(wname, true, false)
+				if node is Control and (node as Control).is_visible_in_tree():
+					furniture.append([wname, (node as Control).get_global_rect()])
+			var clashes: Array = []
+			for t in toasts:
+				if not (t is Control) or not (t as Control).is_visible_in_tree():
+					continue
+				var tr: Rect2 = (t as Control).get_global_rect()
+				for f in furniture:
+					if tr.intersects(f[1]):
+						clashes.append("%s %s" % [f[0], str(tr.intersection(f[1]).size)])
+			ok = _check("4.7 toasts do not cover the minimap or the buff bar",
+				clashes.is_empty(),
+				"%d toasts, %d furniture, clashes: %s" % [toasts.size(), furniture.size(),
+					", ".join(clashes) if not clashes.is_empty() else "none"]) and ok
 		hud.queue_free()
 		await _wait_frames(2)
 

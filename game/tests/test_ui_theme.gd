@@ -22,6 +22,7 @@ func _init() -> void:
 	_test_scale_is_a_ladder()
 	_test_bad_record_is_refused()
 	_test_button_states()
+	_test_toggle_states()
 	_test_variations_exist()
 	_test_text_resolves()
 	_test_factories_read_the_tokens()
@@ -99,6 +100,111 @@ func _test_button_states() -> void:
 		str(normal.corner_radius_top_left))
 	_check("Button text is the label rung",
 		theme.get_font_size("font_size", "Button") == data.font_size("label"))
+
+## A CheckButton is the most-seen control in Settings > Accessibility, and it
+## was the one that read as a bare grey dot in its OFF state: Godot draws the
+## switch face from ICONS, so a theme that styles every Button yet ships no
+## `checked`/`unchecked` texture leaves the engine's stock art behind. These
+## legs assert the switch is OUR art, that OFF is a TRACK and not a dot, and
+## that the knob actually moves between the two states.
+func _test_toggle_states() -> void:
+	var theme := UITheme.build()
+	var data = UIThemeData.new()
+	_check("CheckButton ships a checked icon", theme.has_icon("checked", "CheckButton"))
+	_check("CheckButton ships an unchecked icon", theme.has_icon("unchecked", "CheckButton"))
+	_check("CheckButton ships both disabled icons",
+		theme.has_icon("checked_disabled", "CheckButton")
+		and theme.has_icon("unchecked_disabled", "CheckButton"))
+	_check("CheckButton ships the mirrored pair",
+		theme.has_icon("checked_mirrored", "CheckButton")
+		and theme.has_icon("unchecked_mirrored", "CheckButton"))
+	# Negative control: the leg above must be reading OUR theme. A bare Theme
+	# has no CheckButton art at all, which is exactly the defect being fixed.
+	_check("a bare Theme has no CheckButton icon (the control is ours)",
+		not Theme.new().has_icon("checked", "CheckButton"))
+
+	var on: Image = theme.get_icon("checked", "CheckButton").get_image()
+	var off: Image = theme.get_icon("unchecked", "CheckButton").get_image()
+	var want := Vector2i(data.space("xl") + data.space("sm"), data.space("lg"))
+	_check("the track is authored in spacing rungs",
+		on.get_size() == want and off.get_size() == want, "%s vs %s" % [on.get_size(), want])
+	_check("on and off are different art", on.get_data() != off.get_data())
+
+	var cols := UIStyles.COLORS
+	var coverage := _opaque_fraction(off)
+	_check("OFF is a TRACK, not a dot", coverage >= 0.55, "%.0f%% of the icon is drawn" % (coverage * 100.0))
+	# A track that is DRAWN but indistinguishable from the panel still reads as
+	# a dot. The first attempt proved it: the icon covered 80% of its box and
+	# rendered as a bare dot because the track was 1.9:1 on the panel surface.
+	var track_contrast := _contrast(cols["border"], cols["background"])
+	_check("the OFF track clears 3:1 against the panel (WCAG 1.4.11)",
+		track_contrast >= 3.0, "%.2f:1" % track_contrast)
+	var knob_on: Color = cols["background_dark"]
+	var knob_off: Color = cols["text_primary"]
+	var split := off.get_width() / 2
+	_check("OFF parks the knob on the LEFT",
+		_count_colour(off, knob_off, 0, split) > _count_colour(off, knob_off, split, off.get_width()),
+		"%d vs %d" % [_count_colour(off, knob_off, 0, split),
+			_count_colour(off, knob_off, split, off.get_width())])
+	_check("ON parks the knob on the RIGHT",
+		_count_colour(on, knob_on, split, on.get_width()) > _count_colour(on, knob_on, 0, split),
+		"%d vs %d" % [_count_colour(on, knob_on, 0, split),
+			_count_colour(on, knob_on, split, on.get_width())])
+	_check("ON fills the track with the brand green",
+		_count_colour(on, cols["accent_green"], 0, on.get_width()) > 0)
+
+	var off_dis := theme.get_icon("unchecked_disabled", "CheckButton").get_image()
+	_check("a disabled switch is drawn, and dimmer than a live one",
+		_opaque_fraction(off_dis) >= 0.55 and _luma(off_dis) < _luma(off),
+		"%.2f vs %.2f" % [_luma(off_dis), _luma(off)])
+
+	_check("the switch has a trough for every state",
+		theme.has_stylebox("normal", "CheckButton")
+		and theme.has_stylebox("hover", "CheckButton")
+		and theme.has_stylebox("pressed", "CheckButton"))
+
+func _opaque_fraction(img: Image) -> float:
+	var drawn := 0
+	for y in img.get_height():
+		for x in img.get_width():
+			if img.get_pixel(x, y).a > 0.5:
+				drawn += 1
+	return float(drawn) / float(img.get_width() * img.get_height())
+
+## Palette colours are floats; a texture is 8-bit, so a component lands within
+## 1/255 of the authored value (0.7 grey reads back as 178/255 = 0.698). Match
+## at that resolution rather than with is_equal_approx, or the leg fails on
+## rounding rather than on the defect.
+func _count_colour(img: Image, c: Color, x0: int, x1: int) -> int:
+	var tol := 1.5 / 255.0
+	var n := 0
+	for y in img.get_height():
+		for x in range(x0, x1):
+			var p := img.get_pixel(x, y)
+			if p.a > 0.5 and absf(p.r - c.r) <= tol and absf(p.g - c.g) <= tol \
+					and absf(p.b - c.b) <= tol:
+				n += 1
+	return n
+
+## WCAG relative luminance, then the 1.4.3 contrast ratio.
+func _contrast(a: Color, b: Color) -> float:
+	var la := _relative_luminance(a)
+	var lb := _relative_luminance(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
+
+func _relative_luminance(c: Color) -> float:
+	return 0.2126 * _channel(c.r) + 0.7152 * _channel(c.g) + 0.0722 * _channel(c.b)
+
+func _channel(v: float) -> float:
+	return v / 12.92 if v <= 0.03928 else pow((v + 0.055) / 1.055, 2.4)
+
+func _luma(img: Image) -> float:
+	var total := 0.0
+	for y in img.get_height():
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			total += (c.r + c.g + c.b) / 3.0
+	return total / float(img.get_width() * img.get_height())
 
 func _test_variations_exist() -> void:
 	var theme: Theme = UITheme.build(UIThemeData.new())
