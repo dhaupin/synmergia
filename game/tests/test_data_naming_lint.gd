@@ -2304,6 +2304,13 @@ func _run() -> void:
 	# error and no warning. A probe proved it here (a `min_level = 7` under a
 	# '#' line loaded as 1), and the repo has been bitten twice. A comment
 	# block is therefore legal only at the TAIL of the file.
+	#
+	# A TRAILING '#' on a value line is a different animal, and a probe says it
+	# is tolerated: a copy of a zone record with `zone_radius = 777.0  # x`,
+	# `display_name = "ProbeName"  # x` and `bind_point = Vector3(0,0,5)  # x`
+	# loaded with all three values identical to the clean copy. The trailer is
+	# dropped, so this lint deliberately does NOT judge it -- asserting a law
+	# the parser does not hold would fail good data.
 	var tres_faults := _tres_comment_faults()
 	if tres_faults.is_empty():
 		_ok("Resources: every '#' block in data/**/*.tres sits at the file tail (%d files scanned)" % _tres_scanned)
