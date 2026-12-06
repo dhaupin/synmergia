@@ -18,5 +18,5 @@ gear_fit = 0
 gear_region = ""
 stack_size = 1
 sell_price = 40
-buy_price = 120
-required_level = 1
+buy_price = 300
+required_level = 5

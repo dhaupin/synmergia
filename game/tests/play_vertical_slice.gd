@@ -249,6 +249,10 @@ func stages() -> void:
 	var purse := _gold()
 	for entry in catalog:
 		var price := int(entry.get("price", -1))
+		# The shelf shows wares a hero cannot use yet (VendorService marks them
+		# locked); the slice buys what it can actually take.
+		if bool(entry.get("locked", false)):
+			continue
 		if price > 0 and price <= purse and bool(entry.get("unlimited", false)):
 			buy_entry = entry
 			break
@@ -547,6 +551,21 @@ func stages() -> void:
 	var purse_now := _gold()
 	for entry in catalog:
 		var price := int(entry.get("price", -1))
+		if bool(entry.get("locked", false)):
+			continue
+		var it = entry.get("item")
+		if it == null:
+			continue
+		# The beat BUYS TWO AND USES ONE, so the ware has to be one the use
+		# door accepts: a consumable with something to do (a container or a
+		# flavoured crate is category CONSUMABLE and still inert), at a level
+		# the hero has reached (use_item carries its own level gate).
+		if int(it.item_category) != 3:  # ItemCategory.CONSUMABLE
+			continue
+		if it.buff_effects.is_empty() and str(it.use_skill_id).is_empty():
+			continue
+		if _player != null and "level" in _player and int(it.required_level) > int(_player.level):
+			continue
 		if price > 0 and price <= purse_now and bool(entry.get("unlimited", false)):
 			bag_buy = entry
 			break
