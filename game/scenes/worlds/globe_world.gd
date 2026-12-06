@@ -2195,9 +2195,17 @@ func _on_globe_enemy_died(entity, _killer, _metadata) -> void:
 
 
 func _respawn_globe_enemy_later(record: GlobeSpawn) -> void:
-	var delay: float = maxf(1.0, record.respawn_time)
-	var timer := get_tree().create_timer(delay)
-	timer.timeout.connect(func(): _respawn_globe_enemy(record))
+	# The respawn clock owns WHEN a body comes back; the record owns HOW LONG
+	# (EnemyData.respawn_time, clamped by the family's authored bounds). A boot
+	# with no clock cannot honour the contract, so it says so rather than
+	# quietly leaving the spawn point empty forever.
+	var clock = get_node_or_null("/root/RespawnClock")
+	if clock == null:
+		record.respawn_pending = false
+		_log_backend("error", "GlobeWorld: no RespawnClock -- %s will not respawn" % record.template_id)
+		return
+	clock.schedule("enemy_wildlife", record.respawn_time,
+		func(): _respawn_globe_enemy(record), str(record.template_id))
 
 
 ## Rebuild one wildlife enemy from its record: fresh node, real data,

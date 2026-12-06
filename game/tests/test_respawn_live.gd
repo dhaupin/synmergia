@@ -31,6 +31,19 @@ var _player: Node = null
 var _pp: Node = null
 var _ruim: Node = null
 var _before_pos: Vector3 = Vector3.ZERO
+## The death return is scheduled on the one respawn clock, so this test owns
+## the clock and advances past the zone's delay instead of sleeping through
+## it. The old shape polled frames for up to 60 s of real time.
+var _clock = null
+var _advanced := false
+## The death state settles over a frame or two (the corpse hold, the death
+## screen); the real cycle had ten seconds between death and return, so the
+## driven one waits a few frames rather than firing inside take_damage's own
+## signal chain.
+var _kill_frame := 0
+## After the return the globe's radial snap walks the body onto the surface;
+## the surface leg reads the settled body, not the transient one.
+var _settle_until := 0
 
 var respawned := false
 var respawn_pos := Vector3.ZERO
@@ -88,6 +101,11 @@ func _run() -> void:
 	if _player == null:
 		return _finish()
 
+	_clock = root.get_node_or_null("RespawnClock")
+	_assert(_clock != null, "the respawn clock is present (the death return uses it)")
+	if _clock != null:
+		_clock.take_control()
+
 	# Record the hops as they fire.
 	rs.respawn_completed.connect(func(_p, pos):
 		respawned = true
@@ -103,6 +121,7 @@ func _run() -> void:
 	_before_pos = _player.global_position
 	print("    player at %s, applying lethal damage" % str(_before_pos))
 	_player.take_damage(99999, null)
+	_kill_frame = _frames
 
 	var hc = _player.health_component
 	_assert(hc != null and hc.is_dead(), "player is dead after lethal damage")
@@ -116,6 +135,15 @@ func _poll_respawn() -> void:
 	if respawned:
 		_verify()
 		return
+	# The zone's timed delay is a clock entry now: move the line past it rather
+	# than waiting the seconds out. A death return whose clock was never read
+	# would never fire, so the advance is asserted, not just performed.
+	if _clock != null and not _advanced and _frames > _kill_frame + 5 \
+			and _clock.pending("player_death") >= 1:
+		_advanced = true
+		var fired: int = _clock.advance(300.0)
+		_assert(fired == 1, "advancing the clock past the zone delay fires the death return")
+		print("    [hop] clock advanced; %d return(s) fired" % fired)
 	if _player == null or not is_instance_valid(_player):
 		return
 	var hc = _player.health_component
@@ -129,6 +157,15 @@ func _poll_respawn() -> void:
 
 func _verify() -> void:
 	if _verified:
+		return
+	# The return lands the body on the base shell; the globe's radial snap then
+	# walks it onto the surface over its own frames. The surface leg below reads
+	# the settled body, so this waits those frames instead of asserting a
+	# transient. (_settle_until is set on the first call.)
+	if _settle_until == 0:
+		_settle_until = _frames + 20
+		return
+	if _frames < _settle_until:
 		return
 	_verified = true
 	var hc = _player.health_component
@@ -194,5 +231,7 @@ func _assert(cond: bool, label: String) -> void:
 
 
 func _finish() -> void:
+	if _clock != null and _clock.is_controlled():
+		_clock.release()
 	print("RespawnLive: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)

@@ -668,10 +668,16 @@ func _start_respawn(player, mode: RespawnMode, data: Dictionary) -> void:
 	if hc and hc.has_method("begin_service_respawn"):
 		hc.begin_service_respawn(delay)
 	if delay > 0.0:
-		get_tree().create_timer(delay).timeout.connect(
-			_execute_pending_respawn.bind(player),
-			CONNECT_ONE_SHOT
-		)
+		# One clock for every return (see core/services/respawn_clock.gd).
+		# A boot with no clock must never leave a hero stuck at the corpse,
+		# so it executes the return now and says why -- a named fallback, not
+		# a silent default.
+		var clock = get_node_or_null("/root/RespawnClock")
+		if clock == null:
+			GameLog.error("RespawnService: no RespawnClock -- executing the return now instead of waiting %.1fs" % delay)
+			_execute_pending_respawn(player)
+			return
+		clock.schedule("player_death", delay, _execute_pending_respawn.bind(player))
 	else:
 		_execute_pending_respawn(player)
 
@@ -743,9 +749,10 @@ func _apply_ui_choice(player) -> void:
 			shrunk = reduced < delay
 			delay = reduced
 		hc._respawn_timer = delay
-		if shrunk and get_tree() != null:
-			get_tree().create_timer(delay).timeout.connect(
-				_execute_pending_respawn.bind(player), CONNECT_ONE_SHOT)
+		if shrunk:
+			var clock = get_node_or_null("/root/RespawnClock")
+			if clock != null:
+				clock.schedule("player_death", delay, _execute_pending_respawn.bind(player))
 	player._pending_respawn_mode_int = int(chosen_mode)
 	# A zero position means "unset" (the generic timed option ships
 	# Vector3.ZERO), not "respawn at origin": park only real positions
