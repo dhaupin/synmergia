@@ -191,6 +191,12 @@ func _finish() -> void:
 	if _emote_svc != null and _emote_svc.emote_started.is_connected(_on_emote_started):
 		_emote_svc.emote_started.disconnect(_on_emote_started)
 	print("")
+	# A run that asserted nothing has not passed. The runner applies the same
+	# rule from scripts/vacuous_check.sh; this guard is the in-process half.
+	if _passes == 0 and _fails.is_empty():
+		print("VACUOUS: %s ran zero checks" % title())
+		quit(2)
+		return
 	if _fails.is_empty():
 		print("=== %s: %d/%d beats passed ===" % [title(), _passes, _passes])
 		quit(0)

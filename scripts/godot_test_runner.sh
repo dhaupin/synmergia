@@ -485,7 +485,7 @@ fi
 # ------------------------------------------------------------ workers
 status_dir="$(mktemp -d /tmp/syn_par.XXXXXX)"
 trap 'rm -rf "${status_dir}"' EXIT INT TERM
-export status_dir GAME_DIR
+export status_dir GAME_DIR ROOT_DIR
 run_t0=$(date +%s)
 
 run_one() {
@@ -516,12 +516,22 @@ slug="$(printf '%s' "${t}" | tr '/' '_')"
 t0=$(date +%s)
 if (cd "${GAME_DIR}" && timeout "${PER_TIMEOUT}" "${GODOT_BIN}" --headless --path . --script "${RES_PATH}" >"/tmp/syn_${slug}.log" 2>&1); then
 dur=$(( $(date +%s) - t0 ))
+# A zero exit is not a verdict: the process can exit 0 having run nothing (a
+# parse error in the file under test once reported PASS in 7 s). The rule
+# lives in ONE place -- scripts/vacuous_check.sh -- and is proven by
+# test_vacuous_guard, so the runner, the gate and the shared receipt helper
+# cannot drift apart.
+if ! vacuous_out=$(sh "${ROOT_DIR}/scripts/vacuous_check.sh" "/tmp/syn_${slug}.log" "${t}" 2>&1); then
+echo "[runner]    FAIL ${t} (${dur}s, ${vacuous_out}; log: /tmp/syn_${slug}.log)"
+echo "vacuous" >"${status_dir}/${slug}"
+else
 echo "[runner]    PASS ${t} (${dur}s)"
 if [ -n "${TIMINGS_OUT:-}" ]; then
 printf '%s\t%s\n' "${t}" "${dur}" >>"${TIMINGS_OUT}"
 fi
 echo "pass" >"${status_dir}/${slug}"
 echo "${t}" >>"${RESUME_APPEND}"
+fi
 else
 echo "[runner]    FAIL ${t} ($(( $(date +%s) - t0 ))s, log: /tmp/syn_${slug}.log)"
 grep -E "FAIL|SCRIPT ERROR|Parse Error" "/tmp/syn_${slug}.log" 2>/dev/null | head -3
@@ -573,7 +583,10 @@ missing)
 missing=$((missing + 1))
 failed_names="${failed_names} $(basename "${f}")"
 ;;
-fail)
+fail|vacuous)
+# A vacuous run is a failure in the totals too: it used to write a status the
+# case below did not know, so it counted as neither pass nor fail and a green
+# suite could hide it.
 fail=$((fail + 1))
 failed_names="${failed_names} $(basename "${f}")"
 ;;
