@@ -57,6 +57,7 @@ questions live.
 | Doc | Status | Settles |
 | --- | --- | --- |
 | [`prd.md`](./prd.md) | ACTIVE | Product spec, progression, game-wide laws |
+| [`mvp-status.md`](./mvp-status.md) | TRACKER | What a stranger can play today, and the test behind every claim |
 | [`prd-world.md`](./prd-world.md) | ACTIVE | World topology and player experience |
 | [`prd-guild.md`](./prd-guild.md) | ACTIVE | Guilds: ranks, bank, alliances, territory claims, persistence gaps |
 | [`prd-factions.md`](./prd-factions.md) | ACTIVE | Authored factions, reputation, war lifecycle, territory stakes |
