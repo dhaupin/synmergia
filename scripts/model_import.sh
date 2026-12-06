@@ -9,10 +9,15 @@
 # enforce (labs/prd-models.md).
 #
 # Usage:
-#   sh scripts/model_import.sh <asset.glb|asset.blend> <id> <family> [--clips idle,walk] [--check]
+#   sh scripts/model_import.sh <asset.glb|asset.blend> <id> <family> [--clips idle,walk] [--scale N] [--check]
 #
 #   <family>  a directory under game/data/models/ (enemies, npcs, players, blocks, ...)
 #   --clips   comma-separated clip names; each maps to itself in the record
+#   --scale   the body scale the record carries (default 1.0). This is the ONE
+#             place a resolved model's size lives: enemy.gd::_body_scale()
+#             returns model.scale and DROPS the enemy's authored scale once a
+#             record resolves, so an enemy authored at 2.2 must be imported
+#             with --scale 2.2 or its boss body renders at 1.0.
 #   --check   validate the existing record only; change nothing
 #
 # Env:
@@ -25,7 +30,7 @@ ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 MODELS_DIR="$ROOT_DIR/game/data/models"
 
 usage() {
-	echo "usage: sh scripts/model_import.sh <asset.glb|asset.blend> <id> <family> [--clips a,b] [--check]" >&2
+	echo "usage: sh scripts/model_import.sh <asset.glb|asset.blend> <id> <family> [--clips a,b] [--scale N] [--check]" >&2
 	exit 2
 }
 
@@ -33,12 +38,19 @@ SRC=""
 ID=""
 FAMILY=""
 CLIPS=""
+SCALE="1.0"
 CHECK="0"
+SKIP="0"
 for arg in "$@"; do
+	# The documented space forms (`--clips idle,walk`, `--scale 1.7`) carry a
+	# VALUE. Without this skip the value fell through to the positional
+	# branch and every such call refused as "unexpected extra argument".
+	if [ "$SKIP" = "1" ]; then SKIP="0"; continue; fi
 	case "$arg" in
 		--check) CHECK="1" ;;
-		--clips) ;;
+		--clips|--scale) SKIP="1" ;;
 		--clips=*) CLIPS="${arg#--clips=}" ;;
+		--scale=*) SCALE="${arg#--scale=}" ;;
 		-*) echo "[import] REFUSED: unknown option '$arg'" >&2; usage ;;
 		*)
 			if [ -z "$SRC" ]; then SRC="$arg"
@@ -49,16 +61,21 @@ for arg in "$@"; do
 			;;
 	esac
 done
-# support `--clips idle,walk` (space form)
-if [ "${CLIPS}" = "" ]; then
-	prev=""
-	for arg in "$@"; do
-		if [ "$prev" = "--clips" ]; then CLIPS="$arg"; fi
-		prev="$arg"
-	done
-fi
+# support `--clips idle,walk` and `--scale 1.7` (space form)
+prev=""
+for arg in "$@"; do
+	if [ "$prev" = "--clips" ]; then CLIPS="$arg"; fi
+	if [ "$prev" = "--scale" ]; then SCALE="$arg"; fi
+	prev="$arg"
+done
 [ -n "$SRC" ] && [ -n "$ID" ] && [ -n "$FAMILY" ] || usage
 [ -f "$SRC" ] || { echo "[import] REFUSED: no such asset: $SRC" >&2; exit 2; }
+# A scale of 0 or a word is refused here, not written into a record: the
+# runtime reads it as the body size and a bad one is a silent giant or a
+# body that vanishes.
+case "$SCALE" in
+	''|*[!0-9.]*|0|0.0|.) echo "[import] REFUSED: --scale must be a positive number (got '$SCALE')" >&2; exit 2 ;;
+esac
 
 # THE ID RULE: the asset's basename (without extension) IS the record id.
 BASE="$(basename -- "$SRC")"
@@ -129,6 +146,7 @@ if [ "$CHECK" = "1" ]; then
 		want="$(want_clips)"
 		grep -q "^animation_clips = {$want}$" "$RECORD" || { echo "[import] DIFF: animation_clips is not {$want}"; bad=1; }
 	fi
+	grep -q "^scale = $SCALE$" "$RECORD" || { echo "[import] DIFF: scale is not $SCALE"; bad=1; }
 	if [ "$bad" = "0" ]; then
 		echo "[import] OK: record matches (${RECORD#$ROOT_DIR/})"
 		exit 0
@@ -136,9 +154,9 @@ if [ "$CHECK" = "1" ]; then
 	exit 1
 fi
 
-if [ -f "$RECORD" ]; then
+	if [ -f "$RECORD" ]; then
 	echo "[import] record exists; validating instead of rewriting (${RECORD#$ROOT_DIR/})"
-	exec sh "$0" "$SRC" "$ID" "$FAMILY" --check ${CLIPS:+--clips "$CLIPS"}
+	exec sh "$0" "$SRC" "$ID" "$FAMILY" --check ${CLIPS:+--clips "$CLIPS"} --scale "$SCALE"
 fi
 
 mkdir -p "$DEST_DIR"
@@ -153,7 +171,7 @@ mkdir -p "$DEST_DIR"
 	echo "display_name = \"$ID\""
 	echo 'kind = 0'
 	echo "asset_path = \"$ASSET_PATH\""
-	echo 'scale = 1.0'
+	echo "scale = $SCALE"
 	if [ -n "$CLIPS" ]; then echo "animation_clips = {$(want_clips)}"; fi
 	echo "generator = \"scripts/model_import.sh\""
 	echo 'license = "MIT"'

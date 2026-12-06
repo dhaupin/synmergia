@@ -46,6 +46,7 @@ hitbox_profile_id = ""
 icon_path = ""
 scale = 1.0
 animation_set = "humanoid"
+model_id = "enemy_salt_wretch"
 respawn_time = 360.0
 despawn_time = 0.0
 difficulty_modifier = 1.5
