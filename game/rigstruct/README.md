@@ -102,14 +102,30 @@ a `fitBone(slot)` lookup, with the Blender builder shipped as an optional
 the chat surface -- in a package the emote runtime should subscribe to an
 event, not be called directly (see the note in `emote_service.gd`).
 
-## Current state (2026-12-06)
+## Current state (2026-12-06, later the same day)
 
-`validate.py` grades the shipped player bodies as **non-conforming**, and the
-finding is real: each carries 21 joints -- the 20 canon bones plus a stray
-`Bone` left by `bpy.ops.object.armature_add()` -- and `head`, both upper arms,
-both hands and both thighs are parented to the armature root instead of their
-bone, while `hips/spine/chest/neck` chain correctly. A minimal probe of both
-parenting styles (inline, second pass) exported a correct chain, so the
-parenting style is not the cause; `armature_add` is the remaining suspect.
-The spec-built fixture chains correctly and is the shape a regenerated body
-should match.
+`python3 game/rigstruct/validate.py game/data/models/players` answers
+**6/6 conform**: twenty bones, five clips, 276 triangles per body, for all three
+species in both body types.
+
+That is new. The first run refused every shipped body and was right: each
+carried 21 joints (the 20 canon plus a stray `Bone` that
+`bpy.ops.object.armature_add()` seeds) and `head`, both upper arms, both hands
+and both thighs hung off the armature root instead of their parent bone. The
+canon generator now builds its armature from data
+(`bpy.data.armatures.new` + `objects.new`), not from that operator, and the six
+bodies were regenerated (byte-identical on a second run, so the generator is
+deterministic).
+
+The other generators (`gen_enemy_models.py` and the five legacy single-model
+scripts) still call `armature_add` and still carry the stray bone. Their rigs
+are not canon, so they violate nothing here, but the sweep is queued: the
+validator's closed bone list is the reason the defect was found at all.
+
+## Building a body for this rig
+
+`scripts/gen_player_models.py` is the reference consumer: it reads body profiles
+from `game/data/body/profiles.json`, builds the armature the spec names, weights
+one bone per part, authors the five clips, and exports one GLB per profile. A
+contributor's path from a clean clone (install, generate, import, grade) is in
+[CONTRIBUTING.md](../../CONTRIBUTING.md#models-rigs-and-animation).
