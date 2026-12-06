@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "enemy_gloamwood_stalker"
+display_name = "enemy_gloamwood_stalker"
+kind = 0
+asset_path = "res://data/models/enemies/enemy_gloamwood_stalker.glb"
+scale = 1.2
+animation_clips = {"idle": "idle", "walk": "walk"}
+generator = "scripts/gen_enemy_models.py"
+license = "MIT"

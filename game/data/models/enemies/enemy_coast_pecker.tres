@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "enemy_coast_pecker"
+display_name = "enemy_coast_pecker"
+kind = 0
+asset_path = "res://data/models/enemies/enemy_coast_pecker.glb"
+scale = 0.9
+animation_clips = {"idle": "idle", "walk": "walk"}
+generator = "scripts/gen_enemy_models.py"
+license = "MIT"
