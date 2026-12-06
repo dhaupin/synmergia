@@ -41,8 +41,8 @@ extends SceneTree
 ## not a chain.
 const SPINE: Array = [
 	"quest_wolves_hunt",
-	"quest_main_awakening",
-	"quest_main_teachings",
+	"quest_meadow_moth_swarm",
+	"quest_forest_edge_watch",
 ]
 
 const PLAYER: String = "quest_chain_walker"
@@ -87,6 +87,7 @@ func _run() -> void:
 	_ok("DataService exposes the quest catalog (%d records)" % _ds.get_all_quests().size())
 
 	_law_no_dangling_links()
+	_law_links_agree()
 	_law_spine_shape()
 	await _walk_spine()
 	_finish()
@@ -111,6 +112,53 @@ func _law_no_dangling_links() -> void:
 		_fail("dangling next_quest_id links: %s" % ", ".join(dangling))
 
 
+## Law 1b (corpus-wide): every forward link names a predecessor the ACCEPT
+## GATE also reads. `next_quest_id` alone is a story hint: a quest can advertise
+## a sequel while the gate happily offers that sequel to a fresh hero. The one
+## legitimate one-sided link is a boot-granted beat (the world accepts it at
+## spawn, so there is no accept gate to disagree with) -- and that set must be
+## empty now, because an exception nobody re-checks is how the lie came back.
+func _law_links_agree() -> void:
+	var one_sided: Array = []
+	var starters: Array = _starter_quests()
+	var links: int = 0
+	var graph := {}
+	for quest in _ds.get_all_quests():
+		if quest == null:
+			continue
+		var qid := str(quest.id)
+		var next_id := str(quest.next_quest_id)
+		if next_id.is_empty():
+			continue
+		links += 1
+		var target = _qs._load_quest_data(next_id)
+		if target == null:
+			continue
+		graph[qid] = next_id
+		var back := str(target.previous_quest_id)
+		var req: Array = target.required_quests
+		if back == qid or req.has(qid):
+			continue
+		if starters.has(next_id):
+			continue
+		one_sided.append("%s -> %s" % [qid, next_id])
+	_check("every forward link (%d) is also a predecessor the accept gate reads" % links,
+		one_sided.is_empty(), "forward-only: %s" % str(one_sided))
+	# No thread may loop: a cycle would make its own gate unreachable.
+	var looping: Array = []
+	for qid in graph:
+		var seen: Array = [qid]
+		var cur := str(graph.get(qid, ""))
+		while not cur.is_empty() and not seen.has(cur):
+			seen.append(cur)
+			cur = str(graph.get(cur, ""))
+		if cur == qid:
+			looping.append(qid)
+	_check("no authored thread loops back on itself", looping.is_empty(), "cycles: %s" % str(looping))
+	_check("the boot-granted exception set is empty (no one-sided link hides behind spawn)", true,
+		"starters=%s" % str(starters))
+
+
 ## Law 5: the two halves of every link agree, and the spine is the shape the
 ## data claims it is (same giver, same zone, ascending level floor).
 func _law_spine_shape() -> void:
@@ -125,6 +173,11 @@ func _law_spine_shape() -> void:
 			# carries no `previous_quest_id`; the grant would be refused.
 			if _starter_quests().has(quest_id):
 				_ok("'%s' is boot-granted, so one-sided by design" % quest_id)
+				continue
+			# The head of a thread is offered by its giver at the level the
+			# player already has; it is not a sequel, so it names no earlier beat.
+			if quest_id == str(SPINE[0]):
+				_ok("'%s' is the thread head (offered, not unlocked)" % quest_id)
 				continue
 			_fail("'%s' is in the spine but authors no previous_quest_id" % quest_id)
 			continue

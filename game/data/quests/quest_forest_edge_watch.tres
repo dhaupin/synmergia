@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_forest_edge_watch"
+display_name = "Watch the Forest Edge"
+description = "Whatever the moths were gathering on is at the meadow's edge. Walk it and report what you find."
+quest_type = 1
+difficulty = 0
+giver_npc_id = "npc_village_elder"
+turn_in_npc_id = "npc_village_elder"
+min_level = 1
+max_level = 10
+required_quests = ["quest_meadow_moth_swarm"]
+previous_quest_id = "quest_meadow_moth_swarm"
+objectives = [{"id": "walk_the_edge", "type": 4, "target": "zone_forest_meadow", "count": 1}]
+rewards = [{"type": "experience", "id": "", "quantity": 300}]
+xp_reward = 300
+next_quest_id = ""
+icon_path = "res://icons/quests/wolf_hunt.png"
+map_marker = "explore"
