@@ -995,6 +995,18 @@ func spawn_boss(
 func _on_boss_entity_died(killer, boss, is_world_boss: bool = false) -> void:
 	if boss == null or not is_instance_valid(boss):
 		return
+	# A boss built by spawn_boss is a base Entity, so it has no Enemy-side drop
+	# path: its authored deposit (loot_table_id) was read by nobody and two full
+	# vault runs left zero ground drops. The ONE shared roll runs here, on the
+	# same death that pays the kill, so a boss's deposit reaches the ground.
+	var LootDrop = preload("res://core/combat/loot_drop.gd")
+	var credit := ""
+	if killer != null and is_instance_valid(killer) and "entity_id" in killer:
+		credit = str(killer.entity_id)
+	var dropped: Dictionary = LootDrop.roll_and_drop(boss, credit)
+	if str(dropped.get("reason", "")) != "":
+		GameLog.info("SpawnService: boss '%s' dropped nothing: %s" % [
+			str(boss.display_name), str(dropped.get("reason", ""))])
 	KillRewards.award_kill(boss, killer)
 	# Spawns announce ("X has appeared!"); kills stayed silent. Mirror the
 	# spawn callout -- but only for TRUE world bosses: horde wave champions

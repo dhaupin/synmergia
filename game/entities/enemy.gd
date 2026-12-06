@@ -773,49 +773,12 @@ func despawned_from_world() -> void:
 
 
 func _roll_and_drop_loot() -> void:
-	# Node-level loot_table_id wins; fall back to the enemy_data schema
-	# so scene-placed enemies (world_playable copies AI ranges but not
-	# every data field) and any spawn path that only sets enemy_data
-	# still roll their table.
-	var table_id := loot_table_id
-	if table_id.is_empty() and enemy_data != null:
-		table_id = str(enemy_data.loot_table_id)
-	if table_id.is_empty():
-		return
-
-	var path := "res://data/loot_tables/%s.tres" % table_id
-	var table: LootTable = load(path) as LootTable
-	if not table:
-		GameLog.warn("Enemy: loot table not found for id '%s' (dropping base loot only)" % table_id)
-		return
-
-	# Global event drop bonus (data/events drop_rate_multiplier). Scales the
-	# table's base chance + per-entry rates; 1.0 with no open event.
-	var drop_mult := EventService.drop_multiplier(int(level) if "level" in self else 0)
-	var result := table.roll_drop(null, drop_mult)
-	for item in result.items:
-		GameLog.info("  loot: %s x%d" % [item.get("item_id", ""), item.get("quantity", 1)])
-
-	for cid in result.currency:
-		GameLog.info("  currency: %s %d" % [cid, result.currency[cid]])
-
-	# Spawn a real ground drop at the corpse. GroundLootService resolves
-	# the {item_id, quantity} dicts into Item instances. The gate matches
-	# create_drop's own emptiness law (items OR currency): gating on items
-	# alone silently threw away currency-only rolls -- with the shipped wolf
-	# table ~46% of kills roll no item while 90% roll gold, so nearly half of
-	# all kill loot (the coin) never reached the ground. Kill credit rides
-	# along too so LootRulesService can apply party delegation rules.
-	if GroundLootService and (not result.items.is_empty() or not result.currency.is_empty()):
-		var drop_pos := global_position + Vector3(0.0, -0.5, 0.0)
-		var options := {
-			"source": "enemy",
-			"currency": result.currency,
-			"despawn_seconds": GroundLootService.DEFAULT_DESPAWN_SECONDS,
-		}
-		if LootRulesService != null and LootRulesService.has_method("build_enemy_drop_options"):
-			options = LootRulesService.build_enemy_drop_options(_loot_credit_player_id(), options)
-		GroundLootService.create_drop(drop_pos, result.items, options)
+	# The roll itself lives in one place (`core/combat/loot_drop.gd`) because a
+	# boss spawned by SpawnService is a base Entity with no Enemy drop path --
+	# it calls the same helper from its own death, and this is the only
+	# implementation of "a template's deposit lands on the ground".
+	var LootDrop = preload("res://core/combat/loot_drop.gd")
+	LootDrop.roll_and_drop(self, _loot_credit_player_id())
 
 
 ## Loot-credit resolution: same order as the XP/kill-reward hook (direct
