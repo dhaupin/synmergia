@@ -560,3 +560,4 @@ test_room_board	6
 test_party_loot	4
 test_world_map	8
 test_respawn_clock	9
+test_water_surface	21

@@ -38,9 +38,14 @@ const SwimStateScript = preload("res://core/frame/srv/swim_state.gd")
 ## The grace band before pressure ramps (prd sec 4), which breathers
 ## extend (S14.4). Lives here so schema and probes read one number.
 const PRESSURE_GRACE_M: float = 10.0
-## The default floor radius when a volume declares none (the main
-## planet's surface scale).
+## The default floor radius when a volume declares none. It is a FALLBACK
+## only: the live world radius is the project setting `globe_boot` owns
+## (`synmergia/world/planet_radius`), read through ZoneSpawner.world_radius
+## -- the same door every placement law reads. A constant here put the
+## world sea's waterline 19,900 m above the 100 m prototype bench, so no
+## bench position was ever wet while the terrain still painted a shore.
 const DEFAULT_FLOOR_RADIUS: float = 20000.0
+const ZoneSpawnerRef = preload("res://core/world/zone_spawner.gd")
 const FluidCorridor = preload("res://core/world/fluid_corridor.gd")
 var _volumes: Dictionary = {}
 var _loaded: bool = false
@@ -85,10 +90,14 @@ func ensure_loaded() -> void:
 ## The TerrainGen preload is the repo's own law (the service already
 ## reads the generator for terrain-currents); the number is resolved
 ## ONCE and cached per run.
+## THE WORLD'S OWN RADIUS, not this file's constant: the shipped world is
+## 20 km and the prototype bench is 100 m, and the terrain paints its sea
+## against whichever one is live. Caching only the seed's sea level keeps
+## the radius honest across a bench that changes the setting mid-run.
 func sea_surface_radius() -> float:
 	if _sea_level_cache < 0.0:
 		_sea_level_cache = TerrainGen.sea_level(TerrainGen.world_seed_bytes())
-	return DEFAULT_FLOOR_RADIUS + _sea_level_cache
+	return ZoneSpawnerRef.world_radius() + _sea_level_cache
 
 
 func get_volume(id: String):
