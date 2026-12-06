@@ -14,7 +14,12 @@
 
 # Dialects in use: PASS:/FAIL:, PASSED:/FAILED:, [OK], ok=, the --- name:
 # ok=true --- footer, and the VACUOUS line itself. Anything else is silence.
-RECEIPT='(^|[^A-Za-z])(PASS|FAIL)(ED)?([^A-Za-z]|$)|\[OK\]|ok=|VACUOUS'
+# Dialects in use: PASS:/FAIL:, PASSED:/FAILED:, [OK], ok=, the --- name:
+	# ok=true --- footer, a positive COUNT footer (--- CRIT SYSTEM: 36 passed,
+	# 0 failed --- / icon_paths: 21 passed / --- RESULTS: 1073 compiled ---), and
+	# the VACUOUS line itself. A count footer of 0 passed / 0 failed is NOT a
+	# receipt -- that is the exact shape of the defect this rule exists for.
+	RECEIPT='(^|[^A-Za-z])(PASS|FAIL)(ED)?([^A-Za-z]|$)|\[OK\]|ok=|VACUOUS|[1-9][0-9]* (passed|compiled)'
 SCRIPT_ERROR='SCRIPT ERROR|Parse Error'
 
 # Observational probes print measurements and assert no verdict BY DESIGN; a
@@ -86,6 +91,14 @@ self_test() {
 	expect 0 "$dir/ok.log" test_anything
 	expect 0 "$dir/passed.log" test_anything
 	expect 0 "$dir/dialect.log" test_anything
+	printf -- '--- CRIT SYSTEM: 36 passed, 0 failed ---\n' > "$dir/count.log"
+	printf -- 'icon_paths: 21 passed, 0 failed\n' > "$dir/count2.log"
+	printf -- '--- RESULTS: 1073 compiled, 1 baselined, 0 BROKEN ---\n' > "$dir/count3.log"
+	printf -- 'vote_surface: 0 passed, 0 failed\n' > "$dir/count_zero.log"
+	expect 0 "$dir/count.log" test_anything
+	expect 0 "$dir/count2.log" test_anything
+	expect 0 "$dir/count3.log" test_anything
+	expect 1 "$dir/count_zero.log" test_count_zero
 	expect 1 "$dir/silent.log" test_silent
 	expect 1 "$dir/broken.log" probe_biodiversity_v7
 	expect 0 "$dir/silent.log" probe_real_click
