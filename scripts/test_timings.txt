@@ -552,3 +552,4 @@ test_crash_gate	12
 test_front_door	5
 test_zone_seam	6
 test_biome_bands	5
+test_gear_sets	6

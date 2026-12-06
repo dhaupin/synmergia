@@ -21,6 +21,19 @@
         "item_gear_pauldrons_canon",
         "item_gear_boots_canon"
       ]
+    },
+    {
+      "id": "set_vanguard_kit",
+      "display_name": "Vanguard Kit",
+      "notes": "The Vanguard's fighting kit: five arms and the harness that carries them, all in the Concord pattern. Authored as a LIST of pieces for the same reason as the armour set -- `armor_set`/`set_bonus` has no schema, service or data family in this tree, so a set is a name and a membership list and a future bonus table attaches here. Disjoint from `set_concord_vanguard`: a piece belongs to ONE set, so a future bonus can never be paid twice.",
+      "pieces": [
+        "item_gear_sword_canon",
+        "item_gear_dagger_canon",
+        "item_gear_axe_canon",
+        "item_gear_staff_canon",
+        "item_gear_shield_canon",
+        "item_gear_harness_canon"
+      ]
     }
   ],
   "assets": [
@@ -157,6 +170,21 @@
       "parts": [
         {"name": "panel", "size": [0.40, 0.04, 1.10], "at": [0.0, 0.14, -0.20], "mat": "cloth"},
         {"name": "collar", "size": [0.40, 0.20, 0.06], "at": [0.0, 0.06, 0.34], "mat": "cloth"}
+      ]
+    },
+    {
+      "id": "gear_harness_canon",
+      "display_name": "Canon Harness",
+      "slot": "CHEST",
+      "fit": {"attach_bone": "chest", "mode": "GIRTH", "region": "chest"},
+      "declared_m": {"x": 0.38, "y": 0.25, "z": 0.29},
+      "parts": [
+        {"name": "chest_band", "size": [0.38, 0.22, 0.09], "at": [0.0, 0.0, 0.0], "mat": "leather"},
+        {"name": "buckle_l", "size": [0.05, 0.05, 0.05], "at": [-0.12, -0.115, 0.0], "mat": "brass"},
+        {"name": "buckle_r", "size": [0.05, 0.05, 0.05], "at": [0.12, -0.115, 0.0], "mat": "brass"},
+        {"name": "shoulder_strap_l", "size": [0.07, 0.1, 0.16], "at": [-0.13, 0.0, 0.11], "mat": "leather"},
+        {"name": "shoulder_strap_r", "size": [0.07, 0.1, 0.16], "at": [0.13, 0.0, 0.11], "mat": "leather"},
+        {"name": "spine_pad", "size": [0.12, 0.06, 0.14], "at": [0.0, 0.12, 0.01], "mat": "steel"}
       ]
     }
   ]
