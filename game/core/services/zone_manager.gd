@@ -1062,6 +1062,27 @@ func perform_seamless_transition(entity, to_zone) -> bool:
 	GameLog.debug("ZoneManager: %s seamless transitioned %s -> %s" % [entity.display_name, from_zone.id, to_zone.id])
 	return true
 
+## Re-assert the zone a body was explicitly seated in (boot, portal). The boot's
+## fixed spherical placement lands before the floating origin settles, so the
+## seamless entry detector can hand a fresh hero to a larger neighbouring disc
+## in the first frames. This is bookkeeping through the same transition door,
+## and it refuses (false) when the body is no longer inside the target zone --
+## a real departure is never undone, and a body already there is a no-op.
+func reassert_zone(entity, zone_id: String) -> bool:
+	if entity == null or not is_instance_valid(entity):
+		return false
+	var zone = _zones.get(zone_id)
+	if zone == null:
+		return false
+	if str(_entity_zones.get(entity.entity_id, "")) == zone_id:
+		return false
+	if not (entity is Node3D) or not (entity as Node3D).is_inside_tree():
+		return false
+	if not zone.contains_position((entity as Node3D).global_position):
+		return false
+	return perform_seamless_transition(entity, zone)
+
+
 func _notify_zone_change(entity, from_zone, to_zone) -> void:
 	var notification_service = NotificationService
 	if notification_service and entity.entity_type == Entity.EntityType.PLAYER:

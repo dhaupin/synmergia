@@ -2401,8 +2401,45 @@ func _register_player() -> void:
 			zone = zm.get_zone("zone_village_center")
 		if zone:
 			zm.entity_enter_zone(player, zone)
+			# BOOT TRUTH (first-hour round): the boot's fixed spherical placement
+			# happens before the floating origin settles, so the seamless entry
+			# detector can hand a fresh hero to a larger neighbouring disc in the
+			# first frames -- measured: a hero seated in the village was claimed by
+			# zone_gull_island four seconds after boot, 123 m from its own seat and
+			# from the village elder. Re-assert the boot's own zone once the
+			# position is meaningful; a body that has genuinely left it is not
+			# dragged back (the law checks containment first).
+			_reassert_boot_zone.call_deferred()
 		else:
 			_log_backend("warn", "GlobeWorld: player zone zone_village_center not registered")
+
+
+## The boot zone's own re-assert (first-hour round). Waits a few physics frames
+## for the floating origin to place the body, then asks ZoneManager to put the
+## hero back in the zone the boot assigned -- but only while the hero is still
+## inside that zone's authored disc, so a real departure is never undone.
+func _reassert_boot_zone() -> void:
+	# The window matters: the floating origin settles over the first seconds,
+	# and the hero was measured being re-homed ~4 s after boot. Hold the boot
+	# zone through that settling window; containment is the guard, so a hero who
+	# has really walked out of the village is never dragged back.
+	var zm = get_node_or_null("/root/ZoneManager")
+	if zm == null or not zm.has_method("reassert_zone"):
+		return
+	var holds := 0
+	for i in 300:
+		await get_tree().physics_frame
+		if player == null or not is_instance_valid(player):
+			return
+		if i % 10 != 0:
+			continue
+		if zm.reassert_zone(player, "zone_village_center"):
+			holds += 1
+			_log_backend("info", "GlobeWorld: the hero is seated in zone_village_center (boot zone re-asserted after the floating origin settled)")
+		elif str(zm.get_entity_zone_id(player)) == "zone_village_center":
+			holds += 1
+	if holds == 0:
+		_log_backend("warn", "GlobeWorld: the boot zone never held for the fresh hero -- the spawn is outside zone_village_center")
 
 
 ## Emit player_entered_world exactly once per boot for the local globe

@@ -57,9 +57,21 @@ func _run() -> void:
 		_finish()
 		return
 	var radius: float = float(zone.zone_radius)
-	var origin: Vector3 = (zone.spawn_points as Array)[0]
-	_check(origin.is_zero_approx(),
-		"the zone authors only the floating origin %s, so a literal read is not a place" % str(origin))
+	# The zone now AUTHORS its seat (data owns the number) instead of only the
+	# floating origin. The leg still refuses a literal: the authored seat must
+	# be the one the shelf derivation reproduces, or the number is a guess.
+	var authored_seat: Vector3 = (zone.spawn_points as Array)[0]
+	_check(not authored_seat.is_zero_approx(),
+		"the zone authors a real seat %s, not the floating origin" % str(authored_seat))
+	var stripped = zone.duplicate()
+	var zero_seats: Array[Vector3] = [Vector3.ZERO]
+	stripped.spawn_points = zero_seats
+	stripped.bind_point = Vector3.ZERO
+	var derived_rec: Dictionary = svc.instance_boss_position(stripped)
+	var derived: Vector3 = derived_rec.get("position", Vector3.ZERO)
+	_check(derived.is_equal_approx(authored_seat),
+		"the shelf derivation reproduces the authored seat (authored %s, derived %s)" % [
+			str(authored_seat), str(derived)])
 
 	# --- 1. the point is real, inside the room, on the floor -----------------
 	var placed: Dictionary = svc.instance_boss_position(zone)
@@ -67,7 +79,7 @@ func _run() -> void:
 		"the depths instance resolves a floor point (no refusal)")
 	var seat: Vector3 = placed.get("position", Vector3.ZERO)
 	_check(not seat.is_zero_approx(),
-		"the floor point is NOT the origin (the old law's answer was %s)" % str(origin))
+		"the floor point is NOT the origin (the old law's answer was the origin)")
 	_check(seat.length() <= radius,
 		"it stands inside the room (%.2f m from centre, radius %.1f m)" % [seat.length(), radius])
 	_check(is_zero_approx(seat.y), "it stands on the room floor (y = %.3f)" % seat.y)
