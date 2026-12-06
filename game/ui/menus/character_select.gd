@@ -191,7 +191,8 @@ func _build_character_data() -> CharacterData:
 	# (The data is now gated by the naming lint home_zone leg, so an unauthored
 	# home zone is a lint failure, not a silent fallback.)
 	var home_zone: String = selected_species.home_zone if selected_species else ""
-	data.zone_id = home_zone if _zone_exists(home_zone) else "zone_starter_plains"
+	var boot_zone := _boot_zone(home_zone)
+	data.zone_id = boot_zone if boot_zone != "" else "zone_starter_plains"
 	return data
 
 
@@ -351,12 +352,20 @@ func _on_back_pressed() -> void:
 	get_tree().change_scene_to_file("res://ui/menus/main_menu.tscn")
 
 
-## True when `zone_id` names a zone in the catalog (a character may not
-## carry a phantom zone). Falls back to the filesystem when DataService is
-## absent (export-safe, the CharacterData pattern).
-func _zone_exists(zone_id: String) -> bool:
-	if zone_id == "":
-		return false
+## The ZONE a character boots into for `zone_id`, or "" when the name is
+## neither a zone nor a live room. A character saved inside a dungeon carries
+## `instance_1`, which no zone catalog can answer -- `ZoneManager.boot_zone_id`
+## resolves it to the room's base zone, and the filesystem fallback keeps the
+## menu usable when DataService is absent (the CharacterData pattern).
+func _boot_zone(zone_id: String) -> String:
+	var id := str(zone_id).strip_edges()
+	if id == "":
+		return ""
+	var zm := get_node_or_null(NodePath("/root/ZoneManager"))
+	if zm != null and zm.has_method("boot_zone_id"):
+		var boot := str(zm.boot_zone_id(id))
+		if boot != "":
+			return boot
 	if DataService != null:
-		return DataService.get_zone(zone_id) != null
-	return ResourceLoader.exists("res://data/zones/%s.tres" % zone_id)
+		return id if DataService.get_zone(id) != null else ""
+	return id if ResourceLoader.exists("res://data/zones/%s.tres" % id) else ""

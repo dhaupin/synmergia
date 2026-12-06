@@ -505,6 +505,60 @@ func world_boss_spec_for_zone(zone_id: String) -> Dictionary:
 ## the room's up axis and `reach_rad` is an angle out from the pole, so
 ## `r = reach_rad / PI * zone_radius` is the fraction of the room the shelf sits
 ## at. The point is the mean of those seats, on the room's floor (y = 0).
+## Where an operator spawn anchored at `zone_or_room_id` belongs.
+##
+## A zone answers its centre, as `/spawn` always did. A ROOM answers the seat an
+## instance boss stands on (the one floor law) and reports its BASE zone, because
+## a body entered with a room id is tracked by nobody -- `get_zone("instance_1")`
+## is null. Anything else refuses BY NAME.
+##
+## This replaces `ChatService._zone_spawn_pos`, which answered a zone's CENTRE
+## (the world origin, for every authored zone) or the origin for a room id:
+## `/spawn wolf 1 instance_1` put bodies at (0,0,0), untracked, with nothing in
+## the log.
+const ROOM_SPREAD_MAX_M: float = 12.0
+const ZONE_SPREAD_MAX_M: float = 60.0
+const SPREAD_FALLBACK_M: float = 40.0
+
+func spawn_anchor(zone_or_room_id: String) -> Dictionary:
+	var answer := {
+		"position": Vector3.ZERO,
+		"radius": 0.0,
+		"zone_id": "",
+		"kind": "",
+		"room": false,
+		"refusal": "",
+	}
+	var zm = ZoneManager
+	if zm == null or not zm.has_method("resolve_zone_or_room"):
+		answer["refusal"] = "no ZoneManager to resolve '%s'" % zone_or_room_id
+		return answer
+	var resolved: Dictionary = zm.resolve_zone_or_room(zone_or_room_id)
+	var kind := str(resolved.get("kind", ""))
+	if kind == "":
+		answer["refusal"] = str(resolved.get("refusal", "'%s' is neither a zone nor a room" % zone_or_room_id))
+		return answer
+	var refusal := str(resolved.get("refusal", ""))
+	if refusal != "":
+		answer["refusal"] = refusal
+		return answer
+	var zone_radius := float(resolved.get("radius", 0.0))
+	answer["kind"] = kind
+	answer["room"] = kind == "room"
+	answer["zone_id"] = str(resolved.get("base_zone_id", ""))
+	if kind == "room":
+		answer["position"] = resolved.get("seat", Vector3.ZERO)
+		answer["radius"] = minf(zone_radius * 0.6, ROOM_SPREAD_MAX_M) if zone_radius * 0.6 > 0.0 else ROOM_SPREAD_MAX_M
+		return answer
+	# A zone anchors at its SEAT, not at `zone_center`: every authored zone
+	# carries the world origin as its centre, so a centre anchor was `/spawn`
+	# putting bodies at (0,0,0) in whichever zone the operator named.
+	var seat: Vector3 = resolved.get("seat", Vector3.ZERO)
+	answer["position"] = seat
+	answer["radius"] = minf(zone_radius * 0.6, ZONE_SPREAD_MAX_M) if zone_radius > 10.0 else SPREAD_FALLBACK_M
+	return answer
+
+
 func instance_boss_position(base_zone) -> Dictionary:
 	if base_zone == null:
 		return {"position": Vector3.ZERO, "refusal": "no base zone record to place an instance boss"}

@@ -39,18 +39,18 @@ func _run() -> void:
         root.add_child(panel)
         await process_frame
 
-        _check(panel.has_method("_zone_exists"), "creation path exposes _zone_exists")
-        _check(panel._zone_exists(SPAWN_ZONE), "a real zone resolves (%s)" % SPAWN_ZONE)
-        _check(not panel._zone_exists("zone_never_authored"), "an unknown zone id does NOT resolve")
+        _check(panel.has_method("_boot_zone"), "creation path exposes _boot_zone")
+        _check(panel._boot_zone(SPAWN_ZONE) == SPAWN_ZONE, "a real zone resolves (%s)" % SPAWN_ZONE)
+        _check(panel._boot_zone("zone_never_authored") == "", "an unknown zone id does NOT resolve")
 
         # Every species home_zone must resolve to a real zone (no phantom survives).
         var bad: Array = []
         for sp in CharacterData.get_all_species():
                 var hz: String = sp.home_zone
-                if hz != "" and not panel._zone_exists(hz):
+                if hz != "" and panel._boot_zone(hz) == "":
                         bad.append("%s -> %s" % [sp.id, hz])
-                var resolved: String = hz if panel._zone_exists(hz) else SPAWN_ZONE
-                _check(panel._zone_exists(resolved),
+                var resolved: String = hz if panel._boot_zone(hz) != "" else SPAWN_ZONE
+                _check(panel._boot_zone(resolved) == resolved,
                         "species %s lands on a real zone (%s)" % [sp.id, resolved])
         if bad.size() > 0:
                 print("   note: species with an unauthored home_zone (fallback applied): %s"
@@ -60,11 +60,26 @@ func _run() -> void:
         var akkan := CharacterData.load_species("akkan")
         _check(akkan != null, "akkan species loads")
         if akkan != null:
-                _check(panel._zone_exists(akkan.home_zone),
+                _check(panel._boot_zone(akkan.home_zone) != "",
                         "the Akkan home_zone resolves to a real zone (%s)" % akkan.home_zone)
-                var chosen: String = akkan.home_zone if panel._zone_exists(akkan.home_zone) else SPAWN_ZONE
+                var chosen: String = akkan.home_zone if panel._boot_zone(akkan.home_zone) != "" else SPAWN_ZONE
                 _check(chosen == "zone_dark_highlands",
                         "an Akkan character is created in its homeland (%s)" % chosen)
+
+        # A character saved inside a dungeon carries a ROOM id ("instance_0").
+        # The menu must boot it into the room's BASE zone, not the spawn
+        # fallback -- the old door answered "not a zone" and lost the character's home.
+        var zm = root.get_node_or_null("ZoneManager")
+        if zm != null and zm.has_method("create_instance"):
+                if zm.has_method("load_zones"):
+                        zm.load_zones()
+                await process_frame
+                var iid: String = str(zm.create_instance(SPAWN_ZONE, "char_select_zone_owner"))
+                var room_boot: String = panel._boot_zone(iid) if iid != "" else ""
+                _check(iid != "" and room_boot == SPAWN_ZONE,
+                        "a room id boots into its base zone (%s -> %s)" % [iid, room_boot])
+                if iid != "":
+                        zm.destroy_instance(iid)
 
         panel.queue_free()
         _finish()
