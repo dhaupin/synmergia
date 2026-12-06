@@ -753,7 +753,12 @@ func _on_died() -> void:
 		KillRewards.award_kill(self, _last_damager)
 	# Unify with base Entity death semantics so combat systems
 	# (CombatSystem death hooks, threat cleanup) see one signal.
-	died.emit(null)
+	# The killer travels WITH the signal: `died` declares `died(killer)` and
+	# emitting null made every listener that wanted the hand (the instance
+	# clear's `cleared_by` is one) reach for a private instead. Every existing
+	# listener ignores the argument, so this is additive truth, not a shape
+	# change. The authoritative id-level record is still `entity_died`.
+	died.emit(_last_damager)
 	despawned_from_world()
 	queue_free()
 

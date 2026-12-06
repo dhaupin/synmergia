@@ -105,6 +105,7 @@ signal instance_created(instance_id: String, zone_data)
 signal instance_destroyed(instance_id: String)
 signal instance_joined(player, instance_id)
 signal instance_left(player, instance_id)
+signal instance_cleared(instance_id: String, data: Dictionary)
 
 func _ready() -> void:
 	GameLog.info("ZoneManager: Ready")
@@ -555,6 +556,13 @@ func can_pvp(entity1, entity2) -> bool:
 
 ## Create an instance (dungeon, etc.)
 func create_instance(base_zone_id: String, owner_id: String = "") -> String:
+	# The split law runs BEFORE the rate limit, so a caller told "no" learns the
+	# reason instead of spending the owner's token to hear the limiter.
+	var split := instance_refusal(base_zone_id, owner_id)
+	if split != "":
+		GameLog.warn("ZoneManager: Cannot create an instance from %s: %s" % [base_zone_id, split])
+		return ""
+
 	# QoS: Rate limit instance creation
 	if owner_id != "" and not QoSService.rate_limit(owner_id, "instance"):
 		GameLog.debug("ZoneManager: Rate limited instance creation for %s" % owner_id)
@@ -617,6 +625,56 @@ func destroy_instance(instance_id: String) -> bool:
 ## Get instance data
 func get_instance(instance_id: String) -> Dictionary:
 	return _instances.get(instance_id, {})
+
+## Is this room finished? ONE door for "the boss is dead and the room is done".
+## A destroyed room has no record, so it answers false -- the clear lives with
+## the room, not in a lockout table (a rerun is a deliberate new room).
+func is_instance_cleared(instance_id: String) -> bool:
+	var data: Dictionary = _instances.get(instance_id, {})
+	return bool(data.get("cleared", false))
+
+## The owner's live instance of a base zone, or "". One room per owner per
+## zone: two simultaneous rooms of the same dungeon each carry a boss, and each
+## boss death pays -- which is how a re-created room paid the same reward twice.
+func find_instance(base_zone_id: String, owner_id: String = "") -> String:
+	for instance_id in _instances:
+		var data: Dictionary = _instances[instance_id]
+		if str(data.get("base_zone_id", "")) == base_zone_id \
+				and str(data.get("owner_id", "")) == owner_id:
+			return str(instance_id)
+	return ""
+
+## Why this owner may not mint another room of this zone, or "" when it may.
+## Mirrors `SpawnService.world_boss_schedule_refusal`: one law, named verdict.
+func instance_refusal(base_zone_id: String, owner_id: String = "") -> String:
+	if owner_id == "":
+		return ""
+	var live := find_instance(base_zone_id, owner_id)
+	if live == "":
+		return ""
+	var data: Dictionary = _instances.get(live, {})
+	var state := "cleared" if bool(data.get("cleared", false)) else "live"
+	return "owner '%s' already holds %s instance '%s' of '%s'; destroy it before minting another" % [
+		owner_id, state, live, base_zone_id]
+
+## Mark a room cleared EXACTLY ONCE. The instance boss's own death calls this
+## (SpawnService binds it to the boss's `died`), so the record cannot claim a
+## clear that did not happen. A second call is a no-op returning false: the
+## first hand and moment stay on record.
+func mark_instance_cleared(instance_id: String, cleared_by: String = "") -> bool:
+	if not _instances.has(instance_id):
+		return false
+	var data: Dictionary = _instances[instance_id]
+	if bool(data.get("cleared", false)):
+		return false
+	data["cleared"] = true
+	data["cleared_by"] = cleared_by
+	data["cleared_at"] = Time.get_ticks_msec()
+	_persist_instances()
+	instance_cleared.emit(instance_id, data)
+	GameLog.info("ZoneManager: Instance %s cleared%s" % [instance_id,
+		"" if cleared_by == "" else " by %s" % cleared_by])
+	return true
 
 ## Add entity to instance. Capacity gate (S9): instance_capacity 0 =
 ## unlimited; otherwise the join is refused when full. One chokepoint
