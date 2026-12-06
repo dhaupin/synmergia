@@ -504,6 +504,17 @@ func _run() -> void:
 	# previous_quest_id + required_quests. A one-sided link (the Awakening
 	# chain's missing back-edge) is a canon drift the resolve-only check
 	# above cannot see.
+	# A boot-granted beat (`globe_world.STARTER_QUESTS`) is GRANTED at boot,
+	# not offered, so it cannot author a gating `previous_quest_id` -- the
+	# grant the world performs would be refused. A forward link INTO such a
+	# beat is one-sided BY DESIGN, and the list is read from its one source
+	# rather than copied into this lint.
+	var starter: Array = []
+	var gw_script = load("res://scenes/worlds/globe_world.gd")
+	if gw_script != null and gw_script is GDScript:
+		var constants: Dictionary = gw_script.get_script_constant_map()
+		if constants.has("STARTER_QUESTS"):
+			starter = constants["STARTER_QUESTS"]
 	var bad_symmetry: Array = []
 	var chain: Dictionary = {}
 	for base in quest_ids:
@@ -523,7 +534,7 @@ func _run() -> void:
 		var nx := str(node["next"])
 		if nx != "" and chain.has(nx):
 			var back: Dictionary = chain[nx]
-			if str(back["prev"]) != cqid2:
+			if str(back["prev"]) != cqid2 and not starter.has(nx):
 				bad_symmetry.append("%s next -> %s but %s.previous_quest_id is '%s'" % [cqid2, nx, nx, str(back["prev"])])
 		var pv := str(node["prev"])
 		if pv != "" and chain.has(pv):
