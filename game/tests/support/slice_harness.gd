@@ -10,7 +10,8 @@
 ## the beats read, the watchdog, and every helper the beats call. A slice
 ## implements `title()`, `watchdog_seconds()` and `stages()` and nothing else:
 ##   - `play_vertical_slice.gd` grades the quest/economy/instance loop.
-##   - `play_world_loop.gd` grades the body: dress, move, a dungeon run.
+##   - `play_world_loop.gd` grades the body: dress and move.
+##   - `play_dungeon_run.gd` grades two dungeon runs through the lobby door.
 ##
 ## WHY A SCENETREE: the runner invokes a slice with `--script`, so the file must
 ## be a SceneTree. The watchdog is armed in `_initialize` because a Timer created
@@ -333,6 +334,21 @@ func _join_lobby(zone_id: String) -> Dictionary:
 			seated = true
 	return {"room": room, "join": join, "tries": tries, "seated": seated,
 		"roster": roster, "kind": kind}
+
+
+## Earn a zone's written level gate through the real XP door, and answer the
+## gate. The gate is the ZONE RECORD's own field (not a literal here), because
+## the lobby refuses on it: a slice that boots a level-1 hero has to earn the
+## room. Returns the authored requirement so a beat can print it.
+func _level_to_gate(zone_id: String) -> int:
+	var rec = _ds.get_zone(zone_id) if _ds != null and _ds.has_method("get_zone") else null
+	var gate := int(rec.level_requirement) if rec != null else 1
+	var guard := 0
+	while int(_player.level) < gate and guard < 60:
+		_player.add_experience(int(_player.experience_to_next_level))
+		await _wait(0.02)
+		guard += 1
+	return gate
 
 
 func _wait(seconds: float) -> void:
