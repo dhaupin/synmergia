@@ -2054,16 +2054,21 @@ func _retire_zone_bodies(key: String) -> void:
 		_globe_spawns = kept
 
 
-## The quests a fresh body is GRANTED at boot rather than offered. The kill
-## and insight bridges need live quests to credit, and the Awakening is the
-## opening state, not an offer.
+## The quests a fresh body is GRANTED at boot rather than offered. Only two
+## things belong here: an objective bridge that must have a live quest to credit
+## (the sky daily), and the opening state (the Awakening).
+##
+## `quest_wolves_hunt` is deliberately NOT here: it is the village elder's
+## OFFER, and a giver a player never speaks to is not a giver. Nothing is lost by
+## removing it -- `QuestService.update_quest_progress` credits only IN_PROGRESS
+## quests, so with no hunt there is simply nothing to credit until the player
+## accepts one. `test_first_offer` pins the offer path.
 ##
 ## ONE SOURCE: `test_data_naming_lint` (chain symmetry) and
 ## `test_quest_chain` (the spine walk) read this list to know which beats may
 ## not carry a gating `previous_quest_id` -- a gate would refuse the grant
 ## that happens here.
 const STARTER_QUESTS: Array = [
-	"quest_wolves_hunt",
 	"quest_watch_the_sky",
 	"quest_main_awakening",
 ]

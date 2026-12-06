@@ -83,6 +83,34 @@ enum LocationType {
 ##               {type: "quest", quest_ids: [...]}, {type: "bank"}
 @export var includes: Array[Dictionary] = []
 
+## Every quest id this NPC offers -- inline `{type: "quest", quest_ids: [...]}`
+## entries plus ref-based `{type: "offering", ref_id: "..."}` records whose type
+## is quest. Consumers ask THIS door instead of re-scanning `includes`.
+func get_quest_offer_ids() -> Array[String]:
+	var out: Array[String] = []
+	for inc in includes:
+		var t := str(inc.get("type", ""))
+		if t == "quest":
+			for q in inc.get("quest_ids", []):
+				var qid := str(q)
+				if qid != "" and not out.has(qid):
+					out.append(qid)
+			continue
+		if t != "offering":
+			continue
+		var ref_id := str(inc.get("ref_id", ""))
+		if ref_id.is_empty():
+			continue
+		var res := load("res://data/npc_offerings/%s.tres" % ref_id)
+		if res == null or str(res.get("type")) != "quest":
+			continue
+		for q in res.get("quest_ids"):
+			var qid2 := str(q)
+			if qid2 != "" and not out.has(qid2):
+				out.append(qid2)
+	return out
+
+
 ## True when this NPC provides at least one live offering
 ## (ref-based or inline). Used by world boot to skip non-offering NPC
 ## placeholder nodes.

@@ -667,7 +667,15 @@ func _run() -> void:
 	# quest_ids + referenced quest-type offerings) is the real offer surface;
 	# QuestData.giver_npc_id is decorative (read nowhere). Auto-accepted quests
 	# are exempt (globe_world._accept_starter_quests).
-	var auto_accepted := {"quest_main_awakening": true, "quest_watch_the_sky": true}
+	# One source: the boot grant lives in `globe_world.STARTER_QUESTS`, so the
+	# reachability rule reads THAT list instead of keeping a second copy (a copy
+	# goes stale the moment a quest leaves the grant, exactly as the hunt did).
+	var auto_accepted := {}
+	var gw_script2 = load("res://scenes/worlds/globe_world.gd")
+	if gw_script2 != null and gw_script2 is GDScript:
+		var constants2: Dictionary = gw_script2.get_script_constant_map()
+		for sq in constants2.get("STARTER_QUESTS", []):
+			auto_accepted[str(sq)] = true
 	var offered := {}
 	for base in npc_ids:
 		var ntxt2 := _file_text("data/npc", base)
