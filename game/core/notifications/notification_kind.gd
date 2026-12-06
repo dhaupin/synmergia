@@ -84,6 +84,12 @@ enum NotifKind {
 	ANCIENT_OPEN,
 	CLASS_BLESSED,
 
+	# Doors and rooms: the world said no, and the player has a right to know
+	# which law refused and why. Fine-grained on purpose -- a surface can
+	# subscribe to one family without parsing free-form messages.
+	GATEWAY_REFUSED,
+	INSTANCE_REFUSED,
+
 	LEVEL_UP,
 	KARMA_CHANGED,
 	KILL_STREAK,
