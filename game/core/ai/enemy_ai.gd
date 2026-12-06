@@ -97,6 +97,15 @@ func configure_from_data(data) -> void:
 	var speed := float(data.attack_speed)
 	# attack_speed is attacks per second; 0 makes the body inert (a dummy).
 	attack_cooldown = 1.0 / speed if speed > 0.0 else 9999.0
+	# A BOSS HOLDS ITS POST. A rank-and-file body may wander its patrol ring;
+	# a boss is seated on an authored point (a room's derived floor, a world
+	# boss's pin) and that seat is a claim the game makes to the player. Since
+	# bosses became real Enemy bodies they inherited patrol and drifted 0.35 m
+	# off an asserted floor between spawn and read. Zero patrol speed is the
+	# data-free way to say "guard this spot": _update_patrol returns at once,
+	# and aggro still starts the chase.
+	if int(data.enemy_type) == 3:
+		patrol_speed = 0.0
 
 ## Materialize EnemyData.skills into combat Skills once (lazy: the
 ## DataService catalog may still be filling during boot, and /root
@@ -432,6 +441,9 @@ func _update_idle(delta: float) -> void:
 func _update_patrol(delta: float) -> void:
 	var entity: Entity = get_parent()
 	if not entity:
+		return
+	# A body with no patrol speed holds its seat (a boss guarding its room).
+	if patrol_speed <= 0.0:
 		return
 
 	# Check for targets first

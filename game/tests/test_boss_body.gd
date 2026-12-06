@@ -132,6 +132,19 @@ func _run() -> void:
 		"it has the shared AI brain attached",
 		"%s" % str(boss.get("_ai").get_class() if boss.get("_ai") != null else "<null>"))
 
+	# A BOSS HOLDS ITS POST. It became a real Enemy this round, so it inherited
+	# patrol -- and drifted 0.35 m off the room's asserted floor between spawn
+	# and read. The seat is a claim the game makes, so the brain must not wander
+	# it; aggro still starts the chase. A normal body keeps its patrol ring.
+	var ai = boss.get("_ai")
+	_check(is_equal_approx(float(ai.patrol_speed), 0.0),
+		"the armed boss holds its post (patrol_speed 0)", "%.2f" % float(ai.patrol_speed))
+	var held_from: Vector3 = boss.global_position
+	await _wait(0.6)
+	_check(boss.global_position.is_equal_approx(held_from),
+		"the boss does not wander off its seat while idle",
+		"moved %.3f m in 600 ms" % held_from.distance_to(boss.global_position))
+
 	# --- B. one death pays once ------------------------------------------
 	var boss_pos: Vector3 = boss.global_position
 	var drops_before: int = gls.get_drop_count()
