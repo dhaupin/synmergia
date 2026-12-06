@@ -263,6 +263,7 @@ func load_balance() -> void:
 	_balance = _scan_directory(_data_path + "balance", "balance")
 	GameLog.info("DataService: Loaded %d balance records" % _balance.size())
 	_install_scope_bands()
+	_install_intent_bounds()
 	_install_vendor_balance()
 	_install_repair_balance()
 	_install_vault_balance()
@@ -329,6 +330,18 @@ func _install_scope_bands() -> void:
 		GameLog.info("DataService: Installed scope band ladder (%d verbs)" % ScopeBandData.VERBS.size())
 	else:
 		GameLog.warn("DataService: scope band record missing or malformed; combat uses the single-target default band")
+
+## The host's intent bounds are content, one row per reach band. A missing or
+## malformed record leaves `NetAuthority` UNINSTALLED, and an uninstalled law
+## refuses every damage intent by name (`no-bounds`) -- a hosted fight stops
+## rather than judging a bow with a remembered 6 m sword reach.
+func _install_intent_bounds() -> void:
+	var record = _balance.get(IntentBoundsData.DATA_ID)
+	if record is IntentBoundsData and NetAuthority.install(record):
+		GameLog.info("DataService: Installed intent bounds (%d bands)" % IntentBoundsData.BANDS.size())
+	else:
+		NetAuthority.clear_installed()
+		GameLog.warn("DataService: intent bounds record missing or malformed; the host refuses damage intents by name")
 
 ## The vendor location ladder is read STATICALLY too (NPCData is a Resource
 ## and script-mode probes have no tree), so the loader pushes the record into
