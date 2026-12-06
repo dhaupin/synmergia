@@ -109,6 +109,9 @@ const OTHER_BINDINGS: Dictionary = {
 	# key beside the combat log and the vote board.
 	"open_chronicle": {"key": KEY_F7, "panel": "chronicle"},
 	"open_lobby": {"key": KEY_L, "panel": "lobby"},
+	# F5 is the room board: the dungeon/arena list a player can CHOOSE from.
+	# It sits beside the lobby's L because LFG posts are not rooms.
+	"open_rooms": {"key": KEY_F5, "panel": "rooms"},
 	"open_mounts": {"key": KEY_U, "panel": "mounts"},
 	"open_voting": {"key": KEY_F9, "panel": "voting"},
 	# Not a MenuManager panel: the HUD children and the back stack. `open_map`
