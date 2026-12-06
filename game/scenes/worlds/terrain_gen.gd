@@ -1538,7 +1538,46 @@ static func hydro_water_surface(d: Vector3, world_seed: PackedByteArray) -> floa
 ## THE BIOME PALETTE (slice 2, prd-terrain.md): the albedo law. One
 ## color per biome id, consumed by the retired streamer's vertex-tint pass via
 ## climate_biome_weights (band edges blend, no hard rings).
-static func biome_color(id: int, world_seed: PackedByteArray, d: Vector3) -> Color:
+##
+## WHAT is painted is DATA: `world_content_main.tres` authors a `ground_color`
+## on every biome row (the same rows that carry the densities), and the main
+## world's provider publishes them here once at resolve. This file keeps the
+## HOW: the per-direction wobble that stops a tile reading as flat paint, and
+## the built-in table below as the fallback for a boot that has not resolved a
+## record yet (a `--script` test, a worker before the provider's first read).
+## The authored values are verbatim copies of the built-ins, so the move changed
+## no pixel; from here a designer retunes the palette without touching the law.
+static var _ground_palette: Dictionary = {}
+static var _palette_warned: bool = false
+
+
+## Publish the authored palette (biome code -> Color). Called by the main
+## world's provider once its record resolves; an empty table restores the
+## built-in palette, which is what a world with no record paints.
+static func set_ground_palette(by_code: Dictionary) -> void:
+	_ground_palette = by_code.duplicate()
+
+
+## The authored palette as published (biome code -> Color), for a test or a
+## renderer that wants to print what it paints.
+static func ground_palette() -> Dictionary:
+	return _ground_palette.duplicate()
+
+
+## The flat albedo for a biome code: the record's `ground_color` when one is
+## published, else the built-in table. No wobble (this is the base a tint
+## blends toward, and the moon/underworld providers' own `biome_color` shape).
+static func biome_base_color(id: int) -> Color:
+	if _ground_palette.has(id):
+		return _ground_palette[id]
+	return biome_builtin_color(id)
+
+
+## The built-in palette. NOT the shipped truth anymore: it is the fallback for a
+## boot with no resolved world record, and the origin the authored rows were
+## copied from. Keep the two in step -- `test_biome_bands` fails naming any code
+## whose authored colour and built-in disagree.
+static func biome_builtin_color(id: int) -> Color:
 	var c: Color
 	match id:
 		BiomeId.OCEAN_DEEP:
@@ -1579,6 +1618,12 @@ static func biome_color(id: int, world_seed: PackedByteArray, d: Vector3) -> Col
 			c = Color(0.55, 0.34, 0.26)
 		_:
 			c = Color(0.42, 0.42, 0.40)
+	return c
+
+
+## The albedo at one direction: the base (data or built-in) plus the wobble.
+static func biome_color(id: int, world_seed: PackedByteArray, d: Vector3) -> Color:
+	var c: Color = biome_base_color(id)
 	# Per-direction variation: a gentle seeded lightness wobble so
 	# tiles do not read as flat paint (deterministic, no order deps).
 	var salt: int = _seed_salt(world_seed, "tint_wobble")

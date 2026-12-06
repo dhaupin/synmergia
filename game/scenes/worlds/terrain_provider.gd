@@ -65,6 +65,35 @@ func _resolve_content() -> void:
 	_content = record
 	_content_refusal = ""
 	_refused.clear()
+	_publish_ground_palette()
+
+
+## Hand the authored palette to the terrain law. The rows that carry the
+## densities carry the albedo too, so one record owns both and the law keeps
+## only the per-direction wobble. Called from `_resolve_content`, i.e. before the
+## first sample that could read a colour.
+func _publish_ground_palette() -> void:
+	var by_code: Dictionary = {}
+	if _content != null:
+		for row in _content.biome_plan():
+			by_code[int(row["biome_id"])] = row["ground_color"]
+	TerrainGen.set_ground_palette(by_code)
+
+
+## The albedo this world paints a biome with, through the same door the moon and
+## the underworld providers expose (`biome_color(bid)`): the authored row's
+## colour, else the law's built-in. No direction, so no wobble -- the wobble is
+## `TerrainGen.biome_color`'s job.
+func biome_color(bid: int) -> Color:
+	return TerrainGen.biome_base_color(bid)
+
+
+## The palette as published to the law (biome code -> Color), so a gate prints
+## what the renderer actually blends toward.
+func ground_palette() -> Dictionary:
+	if _content == null:
+		_resolve_content()
+	return TerrainGen.ground_palette()
 
 
 ## The scene-tree door onto DataService. The autoload identifier is not
