@@ -23,10 +23,11 @@ extends "res://tests/support/slice_harness.gd"
 
 
 ## A stall guard, not a performance target: these beats run real physics frames
-## (50-100 ms each on a box running several lanes) and read the animation player
-## between them. Measured wall time is reported in the round's TASKS entry.
+## (50-100 ms each on a box running several lanes), read the animation player
+## between them, and now clear TWO dungeons (each waits on a room to arm).
+## 180 s is ~2x the measured 89 s.
 func watchdog_seconds() -> float:
-	return 120.0
+	return 180.0
 
 
 func title() -> String:
@@ -277,35 +278,15 @@ func stages() -> void:
 	_enter("dungeon_run")
 	var dn_zone := "zone_dungeon_forest_depths"
 	var dn_svc = root.get_node_or_null("InstanceService")
-	# The instanced-zone registry is built at `InstanceService._ready` and re-read
-	# on every instance lifecycle change. A boot that never opened a room (this
-	# file boots clean, where the core slice had already created and destroyed a
-	# room before its dungeon beat) can hold a registry that predates
-	# ZoneManager's zone load, and then the lobby door answers `(open) is not a
-	# dungeon` -- measured here. The service's own one-shot seam is the door for
-	# that (`refresh_registry`), and the dungeon beat reports what it says after.
-	if dn_svc != null and dn_svc.has_method("refresh_registry"):
-		dn_svc.refresh_registry()
-	var dn_kind := str(dn_svc.zone_kind(dn_zone)) if dn_svc != null else ""
-	var dn_party: Array[String] = []
-	var dn_join: Dictionary = {}
-	var dn_tries := 0
-	while dn_tries < 4 and str(dn_join.get("instance_id", "")) == "":
-		dn_join = dn_svc.join_dungeon(_player, dn_zone, dn_party) if dn_svc != null else {}
-		if str(dn_join.get("instance_id", "")) == "":
-			dn_tries += 1
-			await _wait(1.0)
-	var dn_room := str(dn_join.get("instance_id", ""))
-	if dn_room == "" and dn_svc != null:
-		dn_room = str(dn_svc.live_instance_id(dn_zone))
-	# Seated = the room's own roster holds the hero. Where the body physically
-	# stands is the seamless detector's call (a seat does not teleport the body).
-	var dn_seated := false
-	var dn_roster: Array = (_zm.get_instance(dn_room).get("players", []) as Array) if dn_room != "" else []
-	for dn_member in dn_roster:
-		var dn_mid := str(dn_member.entity_id) if dn_member != null and "entity_id" in dn_member else str(dn_member)
-		if dn_mid == pid:
-			dn_seated = true
+	# The join, the registry settle and the seating read are one door shared with
+	# the vault beat (`_join_lobby`); the detail below reports what it answered.
+	var dn_lobby: Dictionary = await _join_lobby(dn_zone)
+	var dn_kind := str(dn_lobby.get("kind", ""))
+	var dn_join: Dictionary = dn_lobby.get("join", {})
+	var dn_tries := int(dn_lobby.get("tries", 0))
+	var dn_room := str(dn_lobby.get("room", ""))
+	var dn_seated := bool(dn_lobby.get("seated", false))
+	var dn_roster: Array = dn_lobby.get("roster", [])
 	_check("dungeon -- the lobby door seats the hero in a live room of the authored dungeon",
 		dn_room != "" and bool(dn_join.get("capacity_ok", dn_room != "")) and dn_seated,
 		"tries=%d join=%s room='%s' seated=%s roster=%s level=%d (zone needs %d) kind='%s' reason='%s'" % [dn_tries,
@@ -332,6 +313,7 @@ func stages() -> void:
 	_check("dungeon -- the hero's own boss pays once and the room records whose hand cleared it",
 		dn_paid > 0 and dn_cleared and dn_hand == pid,
 		"paid=%d xp cleared=%s by='%s' (hero '%s')" % [dn_paid, str(dn_cleared), dn_hand, pid])
+	var dn_party: Array[String] = []
 	var dn_rejoin: Dictionary = dn_svc.join_dungeon(_player, dn_zone, dn_party) if dn_svc != null else {}
 	var dn_boss_again = _ss.get_instance_boss(dn_room) if dn_room != "" else null
 	var dn_arm := str(_ss.instance_boss_refusal(dn_room)) if dn_room != "" else ""
@@ -339,10 +321,129 @@ func stages() -> void:
 		dn_boss_again == null and dn_arm.contains("cleared"),
 		"boss_now=%s rearm='%s' rejoin_room='%s'" % [str(dn_boss_again), dn_arm,
 			str(dn_rejoin.get("instance_id", ""))])
+	# A dead room's id must not be left in the hero's zone record: destroying
+	# erases the zone's player list, and a later exit from that dead id indexes a
+	# missing list (measured: `entity_exit_zone` raised on 'instance_0' while the
+	# NEXT room's boss spawned). Exiting first is the honest order.
+	_zm.entity_exit_zone(_player)
 	var dn_torn: bool = _zm.destroy_instance(dn_room) if dn_room != "" else false
 	_check("dungeon -- the cleared room tears down after the run",
 		dn_torn and _ss.get_instance_boss(dn_room) == null,
 		"torn=%s boss_left=%s" % [str(dn_torn), str(_ss.get_instance_boss(dn_room))])
+
+	# --- 23. VAULT ---------------------------------------------------------
+	# A SECOND dungeon, cleared by the same doors: the loop must not be a
+	# one-room demo. The vault's entry gate is its ZONE's own authored level
+	# requirement, so the hero earns it through the real XP door first.
+	_enter("vault_run")
+	var vt_zone := "zone_dungeon_sunken_vault"
+	var vt_rec = _ds.get_zone(vt_zone)
+	var vt_gate := int(vt_rec.level_requirement) if vt_rec != null else 1
+	var vt_guard := 0
+	while int(_player.level) < vt_gate and vt_guard < 60:
+		_player.add_experience(int(_player.experience_to_next_level))
+		await _wait(0.02)
+		vt_guard += 1
+	var vt_lobby: Dictionary = await _join_lobby(vt_zone)
+	var vt_room := str(vt_lobby.get("room", ""))
+	_check("vault -- the second dungeon is recognised and seats the hero in its own room",
+		vt_rec != null and str(vt_lobby.get("kind", "")) == "dungeon"
+			and vt_room != "" and bool(vt_lobby.get("seated", false)),
+		"zone=%s kind='%s' room='%s' seated=%s level=%d (needs %d) tries=%d roster=%s" % [
+			vt_zone, str(vt_lobby.get("kind", "")), vt_room,
+			str(vt_lobby.get("seated", false)), int(_player.level), vt_gate,
+			int(vt_lobby.get("tries", 0)), str(vt_lobby.get("roster", []))])
+	var vt_boss = _ss.get_instance_boss(vt_room) if vt_room != "" else null
+	var vt_wait := 0
+	while (vt_boss == null or not is_instance_valid(vt_boss)) and vt_wait < 30:
+		await _wait(0.1)
+		vt_boss = _ss.get_instance_boss(vt_room) if vt_room != "" else null
+		vt_wait += 1
+	var vt_template := ""
+	var vt_table := ""
+	if vt_boss != null and is_instance_valid(vt_boss) and "enemy_data" in vt_boss and vt_boss.enemy_data != null:
+		vt_template = str(vt_boss.enemy_data.id)
+		vt_table = str(vt_boss.enemy_data.loot_table_id)
+	_check("vault -- the room is armed with the vault's own warden and its own deposit",
+		vt_boss != null and is_instance_valid(vt_boss) and vt_template == "vault_warden"
+			and vt_table == "loot_sunken_vault",
+		"room='%s' boss='%s' deposit='%s' waited=%d" % [vt_room, vt_template, vt_table, vt_wait])
+	# The deposit is a GROUND drop rolled from the authored table, so the
+	# assertion reads the table's own ids: "something appeared" is not loot.
+	var vt_drop_svc = root.get_node_or_null("GroundLootService")
+	var vt_table_rec = load("res://data/loot_tables/%s.tres" % vt_table) if vt_table != "" else null
+	var vt_authored: Array = []
+	if vt_table_rec != null and "entries" in vt_table_rec:
+		for vt_row in vt_table_rec.entries:
+			var vt_iid := str(vt_row.get("item_id", ""))
+			if vt_iid != "" and not vt_authored.has(vt_iid):
+				vt_authored.append(vt_iid)
+	var vt_min_items := int(vt_table_rec.min_items_dropped) if vt_table_rec != null else 0
+	var vt_drops_before := int(vt_drop_svc.get_drop_count()) if vt_drop_svc != null else 0
+	var vt_boss_pos := Vector3.ZERO
+	if vt_boss != null and is_instance_valid(vt_boss):
+		vt_boss_pos = vt_boss.global_position
+	var vt_xp_pre := int(_player.experience)
+	if vt_boss != null and is_instance_valid(vt_boss):
+		vt_boss.take_damage(999999999, _player)
+		await _wait(0.5)
+	var vt_paid := int(_player.experience) - vt_xp_pre
+	var vt_cleared := bool(_zm.is_instance_cleared(vt_room)) if vt_room != "" else false
+	var vt_hand := str(_zm.get_instance(vt_room).get("cleared_by", "")) if vt_room != "" else ""
+	_check("vault -- the hero's own hand clears it once and the room records it",
+		vt_paid > 0 and vt_cleared and vt_hand == pid,
+		"paid=%d xp cleared=%s by='%s' (hero '%s') level=%d" % [
+			vt_paid, str(vt_cleared), vt_hand, pid, int(_player.level)])
+	var vt_ground: Array = vt_drop_svc.get_drops_in_radius(vt_boss_pos, 8.0) if vt_drop_svc != null else []
+	var vt_foreign: Array = []
+	var vt_drop_items := 0
+	var vt_currency_rows := 0
+	for vt_drop in vt_ground:
+		for vt_item in vt_drop.get("items", []):
+			vt_drop_items += 1
+			var vt_id := str(vt_item.id) if vt_item != null and "id" in vt_item else ""
+			if vt_id != "" and not vt_authored.has(vt_id):
+				vt_foreign.append(vt_id)
+		vt_currency_rows += (vt_drop.get("currency", {}) as Dictionary).size()
+	# MEASURED GAP, stated rather than hidden: this deposit authors
+	# `min_items_dropped = 0`, so a warden kill may legitimately roll NOTHING --
+	# the leg therefore holds the table law (any drop that appears is drawn from
+	# the authored rows, never from another table) instead of demanding a drop,
+	# and reports the emptiness so the content fix is visible.
+	var vt_empty_ok := bool(vt_ground.is_empty() and vt_min_items == 0)
+	_check("vault -- any drop the warden leaves is drawn from its authored table",
+		vt_table_rec != null and not vt_authored.is_empty() and vt_foreign.is_empty()
+			and (not vt_ground.is_empty() or vt_empty_ok)
+			and (vt_ground.is_empty() or (vt_drop_items + vt_currency_rows) > 0),
+		"table='%s' rows=%d drops=%d items=%d currency_rows=%d foreign=%s min_items=%d (0 allows an empty roll) total_drops=%d->%d" % [
+			vt_table, vt_authored.size(), vt_ground.size(), vt_drop_items, vt_currency_rows,
+			str(vt_foreign), vt_min_items, vt_drops_before,
+			int(vt_drop_svc.get_drop_count()) if vt_drop_svc != null else -1])
+	# The table's own machine, seeded: every row resolves and the roll only ever
+	# names authored ids. This is the part that cannot be unlucky.
+	var vt_rng := RandomNumberGenerator.new()
+	vt_rng.seed = 20261205
+	var vt_roll: Dictionary = vt_table_rec.roll_drop(vt_rng, 1.0) if vt_table_rec != null else {}
+	var vt_roll_rows: Array = vt_roll.get("items", [])
+	var vt_roll_foreign: Array = []
+	for vt_row2 in vt_roll_rows:
+		var vt_rid := str(vt_row2.get("item_id", ""))
+		if vt_rid != "" and not vt_authored.has(vt_rid):
+			vt_roll_foreign.append(vt_rid)
+	_check("vault -- the deposit table seats every roll in its own authored rows",
+		vt_table_rec != null and not vt_authored.is_empty() and not vt_roll_rows.is_empty()
+			and vt_roll_foreign.is_empty(),
+		"seeded roll=%s foreign=%s" % [str(vt_roll_rows), str(vt_roll_foreign)])
+	var vt_boss_again = _ss.get_instance_boss(vt_room) if vt_room != "" else null
+	var vt_arm := str(_ss.instance_boss_refusal(vt_room)) if vt_room != "" else ""
+	_check("vault -- walking back in does not re-arm the warden",
+		vt_boss_again == null and vt_arm.contains("cleared"),
+		"boss_now=%s rearm='%s'" % [str(vt_boss_again), vt_arm])
+	_zm.entity_exit_zone(_player)
+	var vt_torn: bool = _zm.destroy_instance(vt_room) if vt_room != "" else false
+	_check("vault -- the vault room tears down after the run",
+		vt_torn and _ss.get_instance_boss(vt_room) == null,
+		"torn=%s boss_left=%s" % [str(vt_torn), str(_ss.get_instance_boss(vt_room))])
 
 
 	_finish()

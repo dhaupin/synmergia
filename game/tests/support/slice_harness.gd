@@ -296,6 +296,39 @@ func _create_room(owner_id: String) -> String:
 	return ""
 
 
+## Join a dungeon room through the LOBBY door -- the player's own door, not a
+## teleport. The instanced-zone registry is settled first: a boot that never
+## opened a room can hold a registry older than ZoneManager's zone load, and the
+## lobby then answers "(open) is not a dungeon" (measured). A burst of creates is
+## rate-limited by QoS, so a refusal is retried rather than read as a failure.
+## The room's own roster is the seating truth; where the body stands is the
+## seamless detector's call.
+func _join_lobby(zone_id: String) -> Dictionary:
+	var svc = root.get_node_or_null("InstanceService")
+	if svc != null and svc.has_method("refresh_registry"):
+		svc.refresh_registry()
+	var kind := str(svc.zone_kind(zone_id)) if svc != null else ""
+	var party: Array[String] = []
+	var join: Dictionary = {}
+	var tries := 0
+	while tries < 4 and str(join.get("instance_id", "")) == "":
+		join = svc.join_dungeon(_player, zone_id, party) if svc != null else {}
+		if str(join.get("instance_id", "")) == "":
+			tries += 1
+			await _wait(1.0)
+	var room := str(join.get("instance_id", ""))
+	if room == "" and svc != null:
+		room = str(svc.live_instance_id(zone_id))
+	var roster: Array = (_zm.get_instance(room).get("players", []) as Array) if room != "" else []
+	var seated := false
+	for member in roster:
+		var mid := str(member.entity_id) if member != null and "entity_id" in member else str(member)
+		if mid == str(_player.entity_id):
+			seated = true
+	return {"room": room, "join": join, "tries": tries, "seated": seated,
+		"roster": roster, "kind": kind}
+
+
 func _wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
 
