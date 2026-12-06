@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Item" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/item.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "item_gear_helm_canon"
+display_name = "Canon Helm"
+description = "A helm of the Concord pattern, seated on the canon head."
+icon_path = "res://icons/items/sealed_crate.png"
+item_category = 1
+rarity = 1
+equip_slot = 1
+weapon_type = 0
+gear_model_id = "gear_helm_canon"
+attach_bone = "head"
+gear_fit = 0
+gear_region = ""
+stack_size = 1
+sell_price = 40
+buy_price = 120
+required_level = 1
