@@ -85,6 +85,12 @@ func equipment_capacity() -> int:
 
 var _inventory: Array = []
 var _equipment: Dictionary = {}	 # EquipSlot -> Item
+## The mounted gear VIEW of the equipment state: equip_slot ->
+## {attachment, node, model_id}. Never the truth -- refresh_gear_visuals()
+## reconciles it against _equipment, so a slot's mesh cannot drift from the
+## item in it (the owner's one-asset law, see GearMount).
+var _gear_nodes: Dictionary = {}
+var _gear_body_warned: bool = false
 ## The equipment stat delta currently applied to the owner (stat -> amount).
 ## Tracked so _apply_equipment_stats subtracts the old delta before adding the
 ## new one -- add_stat has no inverse, so a plain re-add would stack bonuses.
@@ -121,6 +127,10 @@ func _ready() -> void:
 	for i in inventory_capacity():
 		_inventory.append(null)
 	_ensure_equip_gate()
+	# A LOADED bag arrives as a detached component (from_dict) and is attached
+	# to the body afterwards, so the mount happens here. Deferred: the body's
+	# own model mounts on its own deferral.
+	refresh_gear_visuals.call_deferred()
 
 func _init() -> void:
 	_ensure_equip_gate()
@@ -689,6 +699,94 @@ func get_equipped(equip_slot: int) -> Item:
 func get_all_equipment() -> Dictionary:
 	return _equipment.duplicate()
 
+## --- Gear visuals: the equipment state is the truth, the node is the view ---
+## ONE door for every mutation: equip, unequip, a forced strip, a sanitizer
+## repair and a LOAD all end up here (from_dict rebuilds the state on a
+## detached component, and _ready mounts whatever it carries). A body with no
+## mounted model is not an error -- a bag in a bank, a trade window or a
+## fixture has no body to dress -- so it mounts nothing and says so once.
+func refresh_gear_visuals() -> void:
+	var wanted := {}
+	for slot in _equipment.keys():
+		var item: Item = _equipment.get(slot)
+		if item is Item and not str(item.gear_model_id).is_empty():
+			wanted[slot] = item
+	# Drop a mounted node whose slot no longer carries that same model
+	# (un-equip, a swap, a forced strip, or a sanitizer repair).
+	for slot in _gear_nodes.keys():
+		var keep: String = str(wanted[slot].gear_model_id) if wanted.has(slot) else ""
+		if keep != str((_gear_nodes[slot] as Dictionary).get("model_id", "")):
+			_free_gear_node(slot)
+	if wanted.is_empty():
+		return
+	var body := _gear_body()
+	var root: Node = body.get("body_model") if body != null else null
+	if root == null:
+		if not _gear_body_warned:
+			_gear_body_warned = true
+			_refuse_gear("the body has no mounted model yet -- gear stays in the bag until it does")
+		return
+	var species := ""
+	var body_type := ""
+	if body.has_method("resolve_species_id"):
+		species = str(body.resolve_species_id())
+	if body.has_method("resolve_body_type"):
+		body_type = str(body.resolve_body_type())
+	var profile := BodyProfile.for_body(species, body_type)
+	var ds := _resolve_service("DataService")
+	for slot in wanted.keys():
+		if _gear_nodes.has(slot):
+			continue
+		var res: Dictionary = GearMount.mount(root, wanted[slot], profile, ds)
+		if res.get("node", null) == null:
+			continue   # GearMount already named the refusal
+		var attachment = res.get("attachment", null)
+		if attachment != null:
+			attachment.name = "Gear_%d_%s" % [int(slot), str(wanted[slot].gear_model_id)]
+		_gear_nodes[slot] = {
+			"attachment": attachment,
+			"node": res.get("node", null),
+			"model_id": str(wanted[slot].gear_model_id),
+		}
+
+
+## The mounted gear node for a slot (null when the item draws nothing).
+func get_gear_node(equip_slot: int) -> Node3D:
+	var rec: Dictionary = _gear_nodes.get(equip_slot, {})
+	var n = rec.get("node", null)
+	return n as Node3D if n != null and is_instance_valid(n) else null
+
+
+## The body this bag dresses, duck-typed: a player body and an Entity both
+## expose `body_model`, and the identity resolvers are optional. A detached
+## bag has no body, and mounts nothing.
+func _gear_body() -> Node:
+	var owner_body := get_parent()
+	if owner_body == null or not ("body_model" in owner_body):
+		return null
+	return owner_body
+
+
+func _free_gear_node(equip_slot: int) -> void:
+	var rec: Dictionary = _gear_nodes.get(equip_slot, {})
+	_gear_nodes.erase(equip_slot)
+	var attachment = rec.get("attachment", null)
+	if attachment != null and is_instance_valid(attachment):
+		# The attachment owns the mounted model, so freeing it is the whole
+		# unmount -- two frees would be a double-free.
+		attachment.queue_free()
+		return
+	var node = rec.get("node", null)
+	if node != null and is_instance_valid(node):
+		node.queue_free()
+
+
+func _refuse_gear(message: String) -> void:
+	push_warning("InventoryComponent: " + message)
+	var gl := _resolve_service("GameLog")
+	if gl != null and gl.has_method("warn"):
+		gl.warn("InventoryComponent: " + message)
+
 ## Clear an equipment slot without routing the item back to the bag
 ## (used by full-loot drops where the ground copy is the only copy).
 func clear_equipment_slot(equip_slot: int) -> void:
@@ -1116,6 +1214,10 @@ func clear_equipment() -> void:
 
 ## Apply equipment stats to entity
 func _apply_equipment_stats() -> void:
+	# The gear VIEW is reconciled here because every equipment mutation
+	# (equip, unequip, clear, forced strip) already funnels through this call
+	# -- one reconciler, so no caller can forget it.
+	refresh_gear_visuals()
 	# The owner may be a player body (extends CharacterBody3D) or an Entity
 	# subclass (Enemy/NPC). Reading the parent as the typed `Entity` was a
 	# RUNTIME TYPE-ASSIGNMENT error for the player -- "Trying to assign value of

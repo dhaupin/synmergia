@@ -615,6 +615,13 @@ func to_dict() -> Dictionary:
 		"display_name": display_name,
 		"description": description,
 		"icon_path": icon_path,
+		# The gear-VISUAL fields ride the save. Without them a reloaded sword
+		# came back with no gear_model_id and silently drew nothing -- the
+		# one-asset law depends on the item keeping these.
+		"gear_model_id": gear_model_id,
+		"attach_bone": attach_bone,
+		"gear_fit": gear_fit,
+		"gear_region": gear_region,
 		"item_category": item_category,
 		"rarity": rarity,
 		"equip_slot": equip_slot,
@@ -687,6 +694,10 @@ static func from_dict(data: Dictionary) -> Item:
 	item.display_name = data.get("display_name", "Item")
 	item.description = data.get("description", "")
 	item.icon_path = data.get("icon_path", "")
+	item.gear_model_id = str(data.get("gear_model_id", ""))
+	item.attach_bone = str(data.get("attach_bone", ""))
+	item.gear_fit = data.get("gear_fit", GearFit.BONE)
+	item.gear_region = str(data.get("gear_region", ""))
 	item.item_category = data.get("item_category", ItemCategory.MISC)
 	item.rarity = data.get("rarity", Rarity.COMMON)
 	item.equip_slot = data.get("equip_slot", EquipSlot.NONE)
