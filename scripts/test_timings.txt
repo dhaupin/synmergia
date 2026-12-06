@@ -208,6 +208,7 @@ test_ai_memory	7
 test_ambience_driver	7
 test_ankh_respawn_modifiers	6
 test_anticheat_limits	7
+test_arena_cover_records	7
 test_armor_mitigation	7
 test_attack_speed	7
 test_audio_service	8
@@ -218,6 +219,7 @@ test_biome_reachability	12
 test_black_market_gamble	7
 test_blacksmith_repair_panel	7
 test_blessed_mark	7
+test_body_presentations	7
 test_boss_commands	25
 test_branding	7
 test_bridge_crossing	7
@@ -263,6 +265,7 @@ test_damage_ranges	7
 test_data_family_parity	6
 test_data_naming_lint	9
 test_death_progression_surface	5
+test_death_signal_shape	7
 test_dialogue_npc_attribution	5
 test_dialogue_quest_reward	7
 test_dialogue_ui_flow	5
@@ -328,6 +331,7 @@ test_input_law	7
 test_input_parity	7
 test_instance_boss	6
 test_instance_contract	7
+test_instance_floor_point	7
 test_interaction_modal	7
 test_interaction_pipeline	38
 test_inventory_stack_weight	7
@@ -414,6 +418,7 @@ test_region_pins	7
 test_repair_balance	8
 test_respawn_live	60
 test_respawn_zone_config	7
+test_rigstruct	8
 test_river_water_features	8
 test_rock_field	10
 test_roster_and_dispatch	7

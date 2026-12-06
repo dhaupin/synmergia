@@ -263,11 +263,17 @@ def build_body(profile, geom, mats):
 
 
 def build_rig(profile, geom):
-    bpy.ops.object.armature_add(radius=0.1, location=(0, 0, 0))
-    arm = bpy.context.active_object
-    arm.name = RIG
+    # Built from data, NOT bpy.ops.object.armature_add: the operator seeds an
+    # extra bone named "Bone" which ships in the GLB, so rigstruct's validator
+    # counts 21 joints against a closed canon list of 20. Five of the old bones
+    # also came out parented to the armature root rather than to their parent.
+    arm_data = bpy.data.armatures.new(RIG)
+    arm = bpy.data.objects.new(RIG, arm_data)
+    bpy.context.scene.collection.objects.link(arm)
+    bpy.context.view_layer.objects.active = arm
+    arm.select_set(True)
     bpy.ops.object.mode_set(mode="EDIT")
-    eb = arm.data.edit_bones
+    eb = arm_data.edit_bones
 
     for name, _head, _tail, par in BONES:
         b = eb.new(name)

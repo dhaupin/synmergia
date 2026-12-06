@@ -421,6 +421,17 @@ func _run() -> void:
 	_check("instance -- the room's boss stands in that instance",
 		iid != "" and boss != null and boss_template != "" and boss_zone == iid,
 		"instance=%s boss='%s' zone='%s' pos=%s" % [iid, boss_template, boss_zone, str(boss_pos)])
+	# The floor point is DERIVED from the zone's own shelf (the zone authors
+	# only the floating origin), so the beat holds the law, not a number: the
+	# body must stand where SpawnService says the room's floor is, and that is
+	# not the origin.
+	var depths_zone = _ds.get_zone("zone_dungeon_forest_depths")
+	var floor_rec: Dictionary = _ss.instance_boss_position(depths_zone)
+	var floor_pos: Vector3 = floor_rec.get("position", Vector3.ZERO)
+	_check("instance -- the boss stands on the zone's derived floor, not the origin",
+		not floor_pos.is_zero_approx() and boss_pos.is_equal_approx(floor_pos),
+		"floor=%s boss=%s refusal='%s'" % [str(floor_pos), str(boss_pos),
+			str(floor_rec.get("refusal", ""))])
 	var boss_xp_pre := int(_player.experience)
 	var boss_gold_pre := _gold()
 	var boss_dead := false
