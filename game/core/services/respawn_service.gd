@@ -825,6 +825,20 @@ func _do_respawn_at(player, position: Vector3, mode: RespawnMode) -> void:
 	if ankh != null and is_instance_valid(ankh):
 		_apply_ankh_respawn_effects(player, ankh)
 
+	# The zone's authored shield: every respawn that an ankh did NOT place
+	# gets the zone's post-respawn protection. An ANKH death is governed by
+	# the ankh's own payload above -- its blessing IS that mode's promise, so
+	# the zone value neither stacks with it nor stands in for a neutral
+	# ankh (the pinned "a neutral ankh grants no invincibility" law).
+	# Before this read, `invincibility_duration` was authored, displayed and
+	# written into respawn_data and reached no body at all.
+	if mode != RespawnMode.ANKH:
+		var shield := _zone_shield_seconds(player)
+		if shield > 0.0 and is_instance_valid(DeathFeatures) \
+				and DeathFeatures.has_method("grant_invincibility"):
+			DeathFeatures.grant_invincibility(
+				str(player.entity_id), shield, "respawn_shield")
+
 	respawn_completed.emit(player, position)
 	# Frame-level toast. Dedupe key includes the mode so a player who cycles
 	# modes (timed -> ankh) gets one toast per event, not one per spam.
@@ -850,6 +864,17 @@ func _get_zone_config(zone_id: String) -> ZoneRespawnConfig:
 				config.timed_respawn_seconds = zone.respawn_timer
 		_zone_configs[zone_id] = config
 	return _zone_configs[zone_id]
+
+## The zone's authored post-respawn shield, in seconds. The zone config's
+## 5.0 default is the documented fallback when a zone authors nothing --
+## `configure_zone()` is how a designer (or a test) moves it, so one value
+## serves every respawn mode through this single door.
+func _zone_shield_seconds(player) -> float:
+	var zone_id: String = ""
+	if ZoneManager != null and player != null and "entity_id" in player:
+		zone_id = ZoneManager.get_entity_zone_id(player)
+	return maxf(0.0, float(get_zone_config(zone_id).get("invincibility_duration", 5.0)))
+
 
 ## Set the timed respawn delay for a zone (seconds). The value seeds from
 ## ZoneData.respawn_timer; this is the runtime override (a GM tuning a zone,

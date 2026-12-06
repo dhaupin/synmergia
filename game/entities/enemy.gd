@@ -318,14 +318,29 @@ func _mount_model() -> void:
 	var model := _resolve_model()
 	if model == null or model.asset_path.is_empty():
 		return
+	if not _mount_base_model(model):
+		return
+	_update_model_anim(false)
+	_mount_lod_chain(model)
+	GameLog.info("Enemy: mounted model %s" % model.id)
+
+
+## Mount LEVEL 0 -- the record's own asset -- under ModelRoot, hide the
+## author's placeholder mesh, and cache its AnimationPlayer. Split out of
+## _mount_model so a probe can mount a record it authored itself: the LOD
+## swap is only testable when a real level 0 sits next to the variants.
+## Returns false (with a named warning) when the asset cannot be mounted.
+func _mount_base_model(model: ModelData) -> bool:
+	if model == null or model.asset_path.is_empty():
+		return false
 	var path := model.asset_path
 	if not ResourceLoader.exists(path):
 		GameLog.warn("Enemy: model asset missing: " + path)
-		return
+		return false
 	var packed := load(path) as PackedScene
 	if packed == null:
 		GameLog.warn("Enemy: model asset failed to load: " + path)
-		return
+		return false
 	var root := Node3D.new()
 	root.name = "ModelRoot"
 	add_child(root)
@@ -339,9 +354,7 @@ func _mount_model() -> void:
 	for c in get_children():
 		if c is MeshInstance3D:
 			c.visible = false
-	_update_model_anim(false)
-	_mount_lod_chain(model)
-	GameLog.info("Enemy: mounted model %s" % model.id)
+	return true
 
 
 ## Build the record's LOD chain now, hidden, so a swap at range is a
@@ -398,6 +411,13 @@ func _apply_model_lod() -> void:
 		base.visible = want == 0
 	for level in _model_lod_roots.keys():
 		_model_lod_roots[level].visible = int(level) == want
+
+
+## The level the swap currently shows (0 = full detail). Observable so a
+## probe can assert the switch happened without reading private state, and
+## so a debug overlay can print it.
+func current_model_lod_level() -> int:
+	return _model_lod_level
 
 
 ## Hitbox Profile System: resolve this creature's HitboxProfile from

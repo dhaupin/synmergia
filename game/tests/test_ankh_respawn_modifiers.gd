@@ -132,5 +132,54 @@ func _run() -> void:
 	_check("a body with no bound ankh costs the neutral 1.0",
 		absf(df._bound_ankh_cost_modifier(null) - 1.0) < 0.001)
 
+	# --- the zone's authored shield reaches the body ----------------------
+	# `invincibility_duration` was authored, displayed and written into
+	# respawn_data and read by NOTHING, so a zone's post-respawn protection
+	# never reached a body. It now rides the same completion point every
+	# respawn mode passes, and an ANKH death is governed by the ankh alone.
+	var zm = root.get_node_or_null("ZoneManager")
+	var p4 := StubPlayer.new()
+	p4.entity_id = "shield_stub_1"
+	p4.health_component = StubHealth.new()
+	p4.add_child(p4.health_component)
+	root.add_child(p4)
+	var zid: String = ""
+	if zm != null and zm.has_method("get_entity_zone_id"):
+		zid = str(zm.get_entity_zone_id(p4))
+	respawn.configure_zone(zid, {"invincibility_duration": 9.0})
+	respawn._do_respawn_at(p4, Vector3(2, 3, 4), respawn.RespawnMode.TIMED)
+	_check("the zone's authored 9 s shield reaches the body", df.is_invincible(p4.entity_id))
+	_check("the shield duration is the authored one, not the 5 s default",
+		absf(df.get_invincibility_remaining(p4.entity_id) - 9.0) < 1.0)
+
+	# An ankh death is governed by the ankh. A 20 s zone against a 12 s
+	# blessing separates "wins" from "stacks": stacking would answer 20.
+	respawn.configure_zone(zid, {"invincibility_duration": 20.0})
+	var win_ankh = _make_ankh("ankh_test_shield_win", 12.0, [], 1.0)
+	var p5 := StubPlayer.new()
+	p5.entity_id = "shield_stub_2"
+	p5.health_component = StubHealth.new()
+	p5.add_child(p5.health_component)
+	p5.respawn_ankh_id = "ankh_test_shield_win"
+	root.add_child(p5)
+	respawn._do_respawn_at(p5, Vector3(5, 6, 7), respawn.RespawnMode.ANKH)
+	_check("an ankh blessing wins over the zone shield and does not stack (12 s, not 20)",
+		absf(df.get_invincibility_remaining(p5.entity_id) - 12.0) < 1.0)
+
+	# A zone that authors 0 is the off switch, not a default.
+	respawn.configure_zone(zid, {"invincibility_duration": 0.0})
+	var p6 := StubPlayer.new()
+	p6.entity_id = "shield_stub_3"
+	p6.health_component = StubHealth.new()
+	p6.add_child(p6.health_component)
+	root.add_child(p6)
+	respawn._do_respawn_at(p6, Vector3(8, 9, 10), respawn.RespawnMode.TIMED)
+	_check("an authored 0 disables the shield entirely", not df.is_invincible(p6.entity_id))
+
+	# The documented fallback: a zone that authors nothing answers 5.0.
+	var untouched: Dictionary = respawn.get_zone_config("zone_never_configured_shield")
+	_check("an unconfigured zone answers the documented 5.0 default",
+		absf(float(untouched.get("invincibility_duration", 0.0)) - 5.0) < 0.001)
+
 	print("[test_ankh_respawn_modifiers] %d checks, %d failed" % [_checks, _fails])
 	quit(1 if _fails > 0 else 0)
