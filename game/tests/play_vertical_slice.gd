@@ -277,6 +277,37 @@ func stages() -> void:
 			"slot=%d gold %d->%d, msg='%s'" % [slot, gold_before_sell, gold_after_sell,
 				str(sold.get("message", ""))])
 
+	# The reward is also a material: the general merchant's own craft shelf
+	# sells timber, and the forge turns it into something the hero carries.
+	var craft_shelf = load("res://data/npc_offerings/vendor_craft_shelf.tres")
+	var shelf_npc = _ds.get_npc("npc_merchant_general") if _ds.has_method("get_npc") else null
+	var shelf_catalog: Array = _vs.get_catalog(craft_shelf, shelf_npc) if craft_shelf != null and shelf_npc != null else []
+	var timber_entry: Dictionary = {}
+	for shelf_row in shelf_catalog:
+		var shelf_item = shelf_row.get("item")
+		if shelf_item != null and str(shelf_item.id) == "res_timber":
+			timber_entry = shelf_row
+			break
+	var forge = root.get_node_or_null("CraftingService")
+	if timber_entry.is_empty() or forge == null:
+		_check("craft -- the craft shelf sells a material the forge uses", false,
+			"catalog=%d timber_listed=%s forge=%s" % [shelf_catalog.size(),
+				str(not timber_entry.is_empty()), str(forge != null)])
+	else:
+		var timber_price := int(timber_entry.get("price", 0))
+		var gold_before_craft := _gold()
+		var material_buy: Dictionary = _vs.buy_item(pid, craft_shelf, shelf_npc, "res_timber", 1)
+		var gold_after_craft := _gold()
+		var timber_held: bool = _find_slot(bag, "res_timber") >= 0
+		var forged: Dictionary = forge.craft(pid, "recipe_reed_breather")
+		var reed_slot: int = _find_slot(bag, "acc_breather_reed")
+		_check("craft -- a bought material forges into a product the hero carries",
+			bool(material_buy.get("success", false)) and gold_before_craft - gold_after_craft == timber_price
+				and timber_held and bool(forged.get("ok", false)) and reed_slot >= 0,
+			"timber price %d gold %d->%d bought=%s forged=%s reed_slot=%d" % [
+				timber_price, gold_before_craft, gold_after_craft,
+				str(material_buy.get("success", false)), str(forged.get("ok", false)), reed_slot])
+
 	# --- 11. DOOR ---------------------------------------------------------
 	# A real authored gateway the hero cannot meet yet must refuse BY NAME at
 	# the door -- not with an empty dictionary, and not by doing nothing.

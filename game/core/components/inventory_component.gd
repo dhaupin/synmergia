@@ -360,6 +360,34 @@ func _sanitize_equipment_slots() -> void:
 			_inventory.append(item)
 	_equip_gate.reset(_equipment)
 
+## The all-or-nothing pre-flight: could this bag hold ALL of `quantity`?
+## `add_item` calls exactly this before placing, and a producer that would
+## CONSUME something to make the item (the forge) calls it first -- so the
+## bag's capacity law has one home and a lost craft cannot happen after the
+## inputs are gone. No side effects: the signals stay on add_item.
+func can_add(item: Item, quantity: int = 1) -> bool:
+	if item == null or item.id == "":
+		return false
+	var want: int = quantity if quantity > 1 else maxi(1, int(item.current_stack))
+	var stackable: bool = item.stack_size > 1
+	var stack_space := 0
+	if stackable:
+		for i in range(_inventory.size()):
+			var slot_item: Item = _inventory[i]
+			if slot_item and slot_item.id == item.id:
+				stack_space += maxi(0, slot_item.stack_size - slot_item.current_stack)
+	var empty_count: int = maxi(0, inventory_capacity() - _inventory.size())
+	for i in range(_inventory.size()):
+		if _inventory[i] == null:
+			empty_count += 1
+	var per_slot: int = item.stack_size if stackable else 1
+	if want > stack_space + empty_count * per_slot:
+		return false
+	if _current_weight + float(want) * item.weight > _max_weight:
+		return false
+	return true
+
+
 func add_item(item: Item, quantity: int = 1) -> bool:
 	# Security: Check for item duplication exploit. The component may
 	# live outside the scene tree (pre-boot stubs, detached pickups), and
@@ -391,28 +419,17 @@ func add_item(item: Item, quantity: int = 1) -> bool:
 	var stackable: bool = item.stack_size > 1
 
 	# -- Pre-flight: can the bag hold ALL of it? (all-or-nothing) --
-	var stack_space := 0
-	if stackable:
-		for i in range(_inventory.size()):
-			var slot_item: Item = _inventory[i]
-			if slot_item and slot_item.id == item.id:
-				stack_space += maxi(0, slot_item.stack_size - slot_item.current_stack)
-	var empty_count: int = maxi(0, inventory_capacity() - _inventory.size())
-	for i in range(_inventory.size()):
-		if _inventory[i] == null:
-			empty_count += 1
-	var per_slot: int = item.stack_size if stackable else 1
-	var slot_capacity: int = stack_space + empty_count * per_slot
-	if want > slot_capacity:
+	# The law lives in can_add, so a producer (the forge) asks the bag
+	# BEFORE it consumes anything and gets the same answer this door does.
+	if not can_add(item, quantity):
 		inventory_full.emit()
 		var hub := _resolve_service("EventHub")
 		if hub:
 			hub.emit_signal("inventory_full", get_parent())
 		return false
-	if _current_weight + float(want) * item.weight > _max_weight:
-		return false
 
 	# -- Place: stack first, then per-slot duplicates --
+	var per_slot: int = item.stack_size if stackable else 1
 	var remaining: int = want
 	if stackable:
 		remaining -= _try_stack_item(item, remaining)
