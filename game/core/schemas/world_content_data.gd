@@ -114,6 +114,34 @@ class_name WorldContentData
 ## code.
 @export var biomes: Array = []
 
+## The arena cover patterns: one Dictionary per INSTANCE MODE the room runs in.
+##   {"mode": int, "layout": Array, "rock_size": Vector3}
+## `mode` is an `InstanceContract.InstanceMode` value (`0` ELIMINATION, `1`
+## TEAM_DEATHMATCH). The schema keeps the NUMBERS rather than preloading the
+## enum: this record is data and the contract is a scene class, so a mode the
+## contract renumbers is refused here by name instead of placed by a stale
+## integer. `layout` is the fair, symmetric pattern as `[x, z]` OFFSETS of the
+## room's half-extent (so -1..1 is the wall), and `rock_size` is the metre box
+## each cover piece draws.
+##
+## WHY THE PATTERN IS PER MODE, NOT PER ZONE. The sandpit's midfield slabs and
+## the coliseum's perimeter colonnade were always two decisions about two game
+## modes -- `arena_instance.gd` carried them as `COVER_LAYOUT` and
+## `ELIM_COVER_LAYOUT`, and its own comment says a TDM room gets the slabs. A
+## third TDM room inheriting the TDM pattern is the authored intent, so a row
+## names the mode it dresses and the room scales it by its own half-extent.
+## ROYALE rooms stay bare on purpose (terrain cover belongs to the valley), so
+## a royale row is refused as a layout nothing draws.
+##
+## WHY A RECORD ID IS A ZONE ID HERE. Every other category fills a world and
+## keys on `WorldData.id`. An arena's covers belong to a ROOM, and the room is
+## what `zone_data` hands the instance controller -- so an arena zone's record
+## carries the ZONE id (`zone_arena_sandpit`), lives at
+## `record_path("zone_arena_sandpit")`, and resolves through the same
+## `get_world_content` door. A record is content for the place it names: for a
+## world that place is the world, for an arena it is the zone.
+@export var arena_covers: Array = []
+
 ## The frames a town row may ride. A typo here used to mean a whole roster
 ## stood on the wrong plaza with no error; it is a named refusal now.
 const NPC_FRAMES := ["spawn", "capitol"]
@@ -124,7 +152,12 @@ const NPC_FRAMES := ["spawn", "capitol"]
 const STRUCTURE_KINDS := ["gate", "portal", "plot"]
 
 ## The categories this record can place, in the order the scene places them.
-const CATEGORIES := ["enemy_batches", "town_npcs", "guards", "structures", "biomes"]
+const CATEGORIES := ["enemy_batches", "town_npcs", "guards", "structures", "biomes", "arena_covers"]
+
+## The instance modes an arena cover row may name. ELIMINATION (0) and
+## TEAM_DEATHMATCH (1) draw cover; ROYALE (2) keeps bare terrain, so a row for
+## it would be a layout nothing places.
+const ARENA_MODES := [0, 1]
 
 ## The one readable form of the roster: normalized copies, never the stored
 ## Dictionaries (a caller that mutates what it gets must not edit the record).
@@ -302,6 +335,8 @@ func category_count(category: String) -> int:
 			return structures.size()
 		"biomes":
 			return biomes.size()
+		"arena_covers":
+			return arena_covers.size()
 	return 0
 
 
@@ -366,17 +401,20 @@ func refusal() -> String:
 	var structure_refusal := _structures_refusal()
 	if structure_refusal != "":
 		return structure_refusal
-	return _biomes_refusal()
+	var biome_refusal := _biomes_refusal()
+	if biome_refusal != "":
+		return biome_refusal
+	return _arena_covers_refusal()
 
 
 ## A record that places nothing at all -- no roster, no structure, no biome --
 ## is the "empty world, no error" this record exists to prevent, and it keeps
 ## the message the spawn receipt pins. A record may honestly place ONE
-## category: the moon authors biomes and no wildlife, and that is a world, not
-## an empty roster.
+## category: the moon authors biomes and no wildlife, and an arena zone authors
+## cover and nothing else -- those are a world and a room, not empty rosters.
 func _places_nothing() -> bool:
 	return enemy_batches.is_empty() and biomes.is_empty() and town_npcs.is_empty() \
-		and guards.is_empty() and structures.is_empty()
+		and guards.is_empty() and structures.is_empty() and arena_covers.is_empty()
 
 
 ## The biome table. Every row needs the law's own id, a name a refusal can
@@ -497,4 +535,81 @@ func _structures_refusal() -> String:
 		if seen.has(node):
 			return "world_content '%s': structure %d ('%s') duplicates structure %d (same node)" % [id, i, node, int(seen[node])]
 		seen[node] = i
+	return ""
+
+
+## The cover pattern for one mode: `{"layout": Array[Vector2], "rock_size":
+## Vector3}`, or `{}` when this record authors none (`arena_cover_refusal` says
+## why). The layout is COPIED into Vector2s -- a caller that moves a spot must
+## not edit the record, and a Vector2 is what the room multiplies by its own
+## half-extent.
+func arena_cover(mode: int) -> Dictionary:
+	for entry in arena_covers:
+		if not (entry is Dictionary):
+			continue
+		var row: Dictionary = entry
+		if int(row.get("mode", -1)) != mode:
+			continue
+		var layout: Array = []
+		for spot in row.get("layout", []):
+			if spot is Vector2:
+				layout.append(spot)
+			elif spot is Array and (spot as Array).size() >= 2:
+				layout.append(Vector2(float(spot[0]), float(spot[1])))
+		return {"layout": layout, "rock_size": row.get("rock_size", Vector3.ZERO)}
+	return {}
+
+
+## The reason this record cannot dress a room in `mode`, or "" when it can. A
+## ROYALE room is not a refusal the record can fix -- that mode draws no cover
+## at all -- so the message says so instead of pretending a row is missing.
+func arena_cover_refusal(mode: int) -> String:
+	if not ARENA_MODES.has(mode):
+		return "world_content '%s': mode %d draws no arena cover (0 ELIMINATION and 1 TEAM_DEATHMATCH do; ROYALE keeps the valley's own terrain cover)" % [id, mode]
+	if arena_cover(mode).is_empty():
+		return "world_content '%s': no arena cover row for mode %d (author one in %s)" % [id, mode, record_path(id)]
+	return ""
+
+
+## The arena cover rows. A row that names no mode, an unknown mode, an empty
+## layout, a spot that is not an [x, z] pair, a spot outside the room (offsets
+## are fractions of the half-extent), a rock size that is not a positive box,
+## or one mode claimed twice is refused: each of those builds a room that is
+## bare or lopsided with no error.
+func _arena_covers_refusal() -> String:
+	var seen: Dictionary = {}
+	for i in arena_covers.size():
+		var entry = arena_covers[i]
+		if entry is not Dictionary:
+			return "world_content '%s': arena cover %d is not a dictionary" % [id, i]
+		var row: Dictionary = entry
+		if not row.has("mode"):
+			return "world_content '%s': arena cover %d names no mode" % [id, i]
+		var mode: int = int(row.get("mode", -1))
+		if not ARENA_MODES.has(mode):
+			return "world_content '%s': arena cover %d mode %d draws no cover (0 ELIMINATION and 1 TEAM_DEATHMATCH do; ROYALE keeps the valley's own terrain cover)" % [id, i, mode]
+		var layout: Variant = row.get("layout", null)
+		if not (layout is Array) or (layout as Array).is_empty():
+			return "world_content '%s': arena cover %d (mode %d) authors no layout" % [id, i, mode]
+		var spots: Array = layout
+		for j in spots.size():
+			var spot: Variant = spots[j]
+			if spot is Vector2:
+				spot = [(spot as Vector2).x, (spot as Vector2).y]
+			if not (spot is Array) or (spot as Array).size() < 2:
+				return "world_content '%s': arena cover %d (mode %d) spot %d is not an [x, z] pair" % [id, i, mode, j]
+			var pair: Array = spot
+			var x := float(pair[0])
+			var z := float(pair[1])
+			if absf(x) > 1.0 or absf(z) > 1.0:
+				return "world_content '%s': arena cover %d (mode %d) spot %d ([%.3f, %.3f]) is outside the room (offsets are fractions of the half-extent, -1..1)" % [id, i, mode, j, x, z]
+		var size: Variant = row.get("rock_size", null)
+		if not (size is Vector3):
+			return "world_content '%s': arena cover %d (mode %d) rock_size is not a Vector3 box" % [id, i, mode]
+		var box: Vector3 = size
+		if box.x <= 0.0 or box.y <= 0.0 or box.z <= 0.0:
+			return "world_content '%s': arena cover %d (mode %d) rock_size (%.2f, %.2f, %.2f) must be positive on every axis" % [id, i, mode, box.x, box.y, box.z]
+		if seen.has(mode):
+			return "world_content '%s': arena cover %d (mode %d) duplicates arena cover %d (one pattern per mode)" % [id, i, mode, int(seen[mode])]
+		seen[mode] = i
 	return ""

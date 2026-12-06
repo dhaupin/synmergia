@@ -706,26 +706,18 @@ func alive_count(team_id: int) -> int:
 
 # ---- Room construction (code-built, globe_world convention) --------
 
-## Deterministic mid-field cover for TDM rooms (owner decision: the
-## sandpit gives both teams the same line-of-sight breaking rocks).
-## Relative offsets of the room half-extent; spawn lanes (|z| > 0.6)
-## stay clear. Wide slabs including two midfield stones on the z=0
-## lane -- the flanking pattern.
-const COVER_LAYOUT: Array = [
-	[0.45, 0.35], [-0.45, 0.35], [0.45, -0.35], [-0.45, -0.35],
-	[0.15, -0.45], [-0.15, 0.45], [0.30, 0.00], [-0.30, 0.00],
-]
-
-## Elimination rooms get a DIFFERENT pattern, per owner request: a
-## perimeter pillar ring. Four columns near the walls (0.78 of half)
-## and four at the diagonals (0.55 of half) -- the duel CENTER stays
-## clean sand so the opening clash is never cover-camped, while
-## disengages near the rim still break line-of-sight. Narrow tall
-## pillars (arena colonnade) instead of TDM's low slabs.
-const ELIM_COVER_LAYOUT: Array = [
-	[0.78, 0.00], [0.00, 0.78], [-0.78, 0.00], [0.00, -0.78],
-	[0.55, 0.55], [-0.55, 0.55], [0.55, -0.55], [-0.55, -0.55],
-]
+## The cover pattern is CONTENT, not code (#192): each arena zone authors one
+## row per instance mode in its own WorldContentData record
+## (`data/world_content/world_content_<zone_id>.tres`, category
+## `arena_covers`), and this room scales the authored offsets by its own
+## half-extent -- so the sandpit's midfield slabs and the coliseum's perimeter
+## colonnade are two authored rows instead of two constants in this file. A
+## zone with no record, or a record with no row for this mode, builds NO cover
+## and names the reason in `cover_refusal`; a silently bare room is the defect
+## this replaced.
+var cover_refusal: String = ""
+var _cover_row: Dictionary = {}
+var _cover_resolved: bool = false
 
 func _build_room() -> void:
 	# Room size derives from the zone: half-extent = zone_radius * 0.5
@@ -808,19 +800,22 @@ func _build_room() -> void:
 	_build_room_props(half)
 
 func _build_cover(half: float) -> void:
-	# Per-mode silhouette: TDM slabs are wide/low (lane breakers),
-	# elimination pillars are narrow/tall (colonnade feel, full-height
-	# LOS blocks). Center stone tint differs so the two patterns read
-	# apart at a glance.
-	var elim_mode: bool = int(_rules.get("mode")) == Contract.InstanceMode.ELIMINATION
-	var env := _mode_env(int(_rules.get("mode")))
-	var layout: Array = ELIM_COVER_LAYOUT if elim_mode else COVER_LAYOUT
-	var rock_size := Vector3(3, 7, 3) if elim_mode else Vector3(6, 5, 3)
+	# Per-mode silhouette comes from the record's row: TDM slabs are wide/low
+	# (lane breakers), elimination pillars are narrow/tall (colonnade feel,
+	# full-height LOS blocks). Center stone tint differs so the two patterns
+	# read apart at a glance.
+	var mode: int = int(_rules.get("mode"))
+	var env := _mode_env(mode)
+	var cover := _arena_cover(mode)
+	if cover.is_empty():
+		GameLog.warn("ArenaInstance: " + cover_refusal)
+		return
+	var rock_size: Vector3 = cover["rock_size"]
 	var rock_mat := StandardMaterial3D.new()
 	rock_mat.albedo_color = env["cover"]
 	rock_mat.roughness = 1.0
 	var rock_index := 0
-	for spot in layout:
+	for spot in cover["layout"]:
 		var rock := StaticBody3D.new()
 		var rock_col := CollisionShape3D.new()
 		var rock_shape := BoxShape3D.new()
@@ -835,7 +830,7 @@ func _build_cover(half: float) -> void:
 		rock_mesh.material_override = rock_mat
 		rock_mesh.position = Vector3(0, rock_size.y * 0.5, 0)
 		rock.add_child(rock_mesh)
-		rock.position = Vector3(spot[0] * half, 0, spot[1] * half)
+		rock.position = Vector3(spot.x * half, 0, spot.y * half)
 		# Unique name IN CODE: add_child renames conflicting siblings to
 		# the CLASS name (@StaticBody3D@N), losing the prefix we probe
 		# and UI code would look for.
@@ -850,11 +845,58 @@ func _build_room_props(half: float) -> void:
 		for sp in zone_data.spawn_points:
 			keep.append(Vector3(sp.x, 0.0, sp.z))
 	if int(_rules.get("mode")) != Contract.InstanceMode.ROYALE:
-		var layout: Array = ELIM_COVER_LAYOUT if int(_rules.get("mode")) == Contract.InstanceMode.ELIMINATION else COVER_LAYOUT
-		for spot in layout:
-			keep.append(Vector3(spot[0] * half, 0.0, spot[1] * half))
+		var cover := _arena_cover(int(_rules.get("mode")))
+		for spot in cover.get("layout", []):
+			keep.append(Vector3(spot.x * half, 0.0, spot.y * half))
 	var palette := {"tuft": env["tuft"], "bush": env["bush"], "stone": env["stone"]}
 	InstancePropKit.new().build(self, half, int(_rules.get("mode")), int(env["seed"]), palette, keep)
+
+
+## This room's cover pattern for `mode`, resolved ONCE from the arena zone's
+## world-content record. Empty when neither the record nor the row exists, and
+## `cover_refusal` names which -- the room then builds no cover instead of
+## inventing a bare one silently.
+func _arena_cover(mode: int) -> Dictionary:
+	if _cover_resolved:
+		return _cover_row
+	_cover_resolved = true
+	var zone_id := ""
+	if zone_data != null and "id" in zone_data:
+		zone_id = str(zone_data.id).strip_edges()
+	if zone_id == "":
+		cover_refusal = "the room's zone record authors no id, so no arena cover record can be found"
+		return {}
+	var ds: Node = _data_service()
+	if ds == null or not ds.has_method("get_world_content"):
+		cover_refusal = "DataService is not available, so arena zone '%s' cannot resolve its cover record" % zone_id
+		return {}
+	var record = ds.get_world_content(zone_id)
+	if record == null:
+		# Worded for a ZONE: `WorldContentData.missing_refusal` says "world",
+		# and an arena record is content for a room (the zone), so the refusal
+		# names the door it is missing from instead of borrowing that noun.
+		cover_refusal = "arena zone '%s' has no cover record (author %s)" % [zone_id, WorldContentData.record_path(zone_id)]
+		return {}
+	var why: String = record.arena_cover_refusal(mode)
+	if why != "":
+		cover_refusal = why
+		return {}
+	_cover_row = record.arena_cover(mode)
+	cover_refusal = ""
+	return _cover_row
+
+
+## The scene-tree door onto DataService. The autoload identifier does not
+## resolve when this script is compiled by a `--script` probe run, which is why
+## the world providers read the node too.
+func _data_service() -> Node:
+	var ml := Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree):
+		return null
+	var scene_root: Node = (ml as SceneTree).root
+	if scene_root == null:
+		return null
+	return scene_root.get_node_or_null("DataService")
 
 
 ## The instance style law: per-mode environment palette. Colors are
