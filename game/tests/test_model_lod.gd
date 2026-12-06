@@ -67,7 +67,9 @@ func _run() -> void:
 	print("-- 1. registry")
 	var records := _load_records()
 	_assert(not records.is_empty(), "model records loaded from %s" % MODELS_ROOT)
-	_assert(records.size() == 7, "registry holds the 7 shipped records (got %d)" % records.size())
+	# The count is a pinned gate on the registry, not a target: it moves when a
+	# model family lands (7 -> 10 with the three player species bodies, #194).
+	_assert(records.size() == 10, "registry holds the 10 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()

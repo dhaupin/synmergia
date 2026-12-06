@@ -768,6 +768,9 @@ func _call_deferred_stamp() -> void:
 
 func _physics_process(delta: float) -> void:
 	_prune_queued_actions()
+	# The species body's idle/walk (#194), driven by this body's own motion
+	# and named by its ModelData record. A no-op when no model mounted.
+	_update_body_model_anim(velocity.length() > 0.5)
 	# Basic-attack edge (left-click / touch ATK / gamepad): the planar body's
 	# state machine polled this; the globe body has no state machine, so the
 	# same edge drives the shared combat entry point here (both modes).

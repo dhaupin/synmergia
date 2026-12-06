@@ -77,6 +77,21 @@ def _write_glb(out_path, js, bin_data):
 		f.write(bin_bytes)
 
 
+def _rename_single_animation(path, name):
+	"""Blender 4.x's SCENE export mode writes exactly one animation, and
+	calls it "Animation". The merge step and Godot's clip lookup both key
+	on the authored clip name, so rewrite it here once instead of in every
+	generator."""
+	js, bin_data = _read_glb(path)
+	anims = js.get("animations", [])
+	if not anims:
+		print("WARN: clip exported zero animations: " + path)
+		return
+	js["animations"] = [anims[0]]
+	js["animations"][0]["name"] = name
+	_write_glb(path, js, bin_data)
+
+
 def merge_glb(base_path, clip_paths, out_path):
 	"""Merge clip animations into the base GLB. All exports come from
 	the same scene, so node indices match 1:1; only the animation
@@ -187,13 +202,23 @@ def export_model(rig_name, out_path, clip_names, clip_starts, base_out=None, cli
 			export_format="GLB",
 			export_yup=True,
 			export_animations=True,
+			# Blender 4.x offers no mode that exports ONLY the assigned
+			# action: ACTIONS writes every action on the armature and
+			# ACTIVE_ACTIONS writes all actions on the active object (both
+			# measured on 4.2 -- the merge then yields idle+walk twice).
+			# SCENE writes exactly one animation of the clamped frame
+			# range, which is what this loop assumes; its default name
+			# ("Animation") is rewritten to the clip name below.
+			export_animation_mode="SCENE",
 			export_apply=True,
 			export_skins=True,
 			export_morph=False,
 			export_current_frame=False,
 		)
 		clip_paths.append(path)
-	adt.action = None
+		adt.action = None
+		_rename_single_animation(path, clip)
+
 
 	# 3) merge into the final .glb
 	merge_glb(base_out, clip_paths, out_path)
