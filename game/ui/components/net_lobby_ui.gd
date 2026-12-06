@@ -6,8 +6,9 @@
 ## invents no session of its own:
 ##   - Host / Join / Leave call `NetSession.host()`, `join()` and `close()`;
 ##     their returned reason is shown verbatim (a refusal is never swallowed);
-##   - the seat list is `NetSession.peer_ids()` for a host and the session's own
-##     reported peer id for a client -- the panel keeps no roster copy;
+##   - the seat list is `NetSession.roster()` on BOTH sides -- the host answers
+##     from its own peer table, a client from the list the host published, so a
+##     guest sees the same seats the host does; the panel keeps no copy;
 ##   - the panel services the wire itself while a session is live (`_process`
 ##     calls `poll`), because a lobby that needs the caller to drive it is not
 ##     a lobby;
@@ -48,6 +49,7 @@ func _init() -> void:
 	_session.peer_joined.connect(_on_peer_changed)
 	_session.peer_left.connect(_on_peer_changed)
 	_session.joined.connect(_on_peer_changed)
+	_session.roster_updated.connect(_on_roster_changed)
 	_session.refused.connect(_on_session_refused)
 
 
@@ -172,6 +174,10 @@ func _on_open() -> void:
 func _on_peer_changed(_peer_id: int) -> void:
 	_notice = ""
 	refresh()
+
+
+func _on_roster_changed(_peers: Array) -> void:
+	_on_peer_changed(0)
 
 
 func _on_session_refused(reason: String) -> void:
@@ -305,17 +311,16 @@ func refresh() -> void:
 			_seat_list.remove_child(child)
 			child.queue_free()
 	_seat_rows = []
-	if role == "hosting":
-		for id in _session.peer_ids():
-			var row := "Peer %d" % int(id)
-			_seat_rows.append(row)
-			_seat_list.add_child(_seat_label(row))
-	elif role == "joined":
-		var my_id: int = int(status.get("peer_id", 0))
-		if my_id != 0:
-			var mine := "You are peer %d" % my_id
-			_seat_rows.append(mine)
-			_seat_list.add_child(_seat_label(mine))
+	# One read for both roles: a host reads its own table, a client reads the
+	# list the host published. A client with no copy yet holds no seat -- an
+	# invented "you are peer N" row is not a roster.
+	if role == "hosting" or role == "joined":
+		for row in _session.roster():
+			if not (row is Dictionary):
+				continue
+			var text: String = _seat_row_text(row)
+			_seat_rows.append(text)
+			_seat_list.add_child(_seat_label(text))
 	if _seat_empty != null:
 		_seat_empty.visible = _seat_rows.is_empty()
 	if _status != null:
@@ -326,6 +331,17 @@ func _seat_label(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
 	return label
+
+
+## One row's words. The peer id is always shown; the claimed body is shown
+## only when the peer claimed one, so a guest with no body does not read as a
+## peer called "".
+func _seat_row_text(row: Dictionary) -> String:
+	var text: String = "Peer %d" % int(row.get("peer_id", 0))
+	var body: String = str(row.get("agent", ""))
+	if body != "":
+		text += " -- %s" % body
+	return text
 
 
 func _state_line(role: String, peer_count: int) -> String:

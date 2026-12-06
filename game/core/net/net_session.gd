@@ -10,7 +10,11 @@
 ##     refusal over the wire ("net refused: protocol version 2 ..."), never a
 ##     silent drop;
 ##   - one published state: agent id -> {p: Vector3, y: yaw, t: tick}, sent by
-##     the host at `TICK_HZ`. A client keeps the last snapshot it heard.
+##     the host at `TICK_HZ`. A client keeps the last snapshot it heard;
+##   - one published roster: the host's peer rows ({peer_id, agent}), sent
+##     whenever the list changes, so a CLIENT reads the host's list instead of
+##     inventing one from its own connection id. `roster()` is the one read on
+##     both sides; the host answers from `_peers`, a client from its copy.
 ##
 ## What EXISTS one step further: the host JUDGES the one intent kind this
 ## protocol speaks (`damage`) through `NetAuthority`. A peer must be in the
@@ -21,8 +25,7 @@
 ## NAMED and never boots the peer. Offline play never routes through the gate.
 ##
 ## What does NOT exist, and must not be claimed: hit resolution, damage or loot
-## application, prediction, rollback, reconciliation, a lobby that hosts, or
-## two machines.
+## application, prediction, rollback, reconciliation, or two machines.
 ## The gate drives two sessions in ONE process on loopback, which is the
 ## honest headless way to prove a transport and a proxy body.
 ##
@@ -44,6 +47,8 @@ const MSG_HELLO: String = "hello"
 const MSG_WELCOME: String = "welcome"
 const MSG_REFUSED: String = "refused"
 const MSG_STATE: String = "state"
+## The host's peer rows, re-sent whenever the list changes.
+const MSG_ROSTER: String = "roster"
 ## A client's intent, the host's verdict on it, and the accepted echo.
 const MSG_INTENT: String = "intent"
 const MSG_INTENT_OK: String = "intent_ok"
@@ -55,6 +60,8 @@ signal joined(peer_id: int)
 signal peer_joined(peer_id: int)
 signal peer_left(peer_id: int)
 signal agents_updated(agents: Dictionary, tick: int)
+## The roster this side holds: the host's rows, or a client's published copy.
+signal roster_updated(peers: Array)
 signal refused(reason: String)
 ## The host accepted a peer's intent, stamped with the server tick.
 signal intent_accepted(peer_id: int, intent: Dictionary, tick: int)
@@ -86,6 +93,9 @@ var _tick: int = 0
 var _accum: float = 0.0
 var _agents: Dictionary = {}
 var _peers: Dictionary = {}
+## A client's copy of the host's roster. Empty on the host, which reads
+## `_peers` -- there is one peer table, never two.
+var _roster: Array = []
 var _joined_ok: bool = false
 var _awaiting_welcome: bool = false
 var _rtt_ms: int = -1
@@ -195,6 +205,38 @@ func peer_ids() -> Array:
 	return ids
 
 
+## The roster as rows: [{peer_id: int, agent: String}], sorted by peer id.
+## The host answers from its one peer table; a joined client answers from the
+## copy the host published. Always a copy -- a caller cannot mutate the roster
+## by editing the array it was handed.
+func roster() -> Array:
+	if role == Role.HOSTING:
+		return _host_roster()
+	return _roster.duplicate(true)
+
+
+func _host_roster() -> Array:
+	var rows: Array = []
+	var ids: Array = _peers.keys()
+	ids.sort()
+	for id in ids:
+		rows.append({"peer_id": int(id), "agent": peer_agent(int(id))})
+	return rows
+
+
+## Tell every accepted peer what the roster is now. A client that hears this
+## replaces its copy whole -- a delta protocol would need a revision, and a
+## list of at most MAX_CLIENTS rows does not.
+func _publish_roster() -> void:
+	if role != Role.HOSTING:
+		return
+	var rows: Array = _host_roster()
+	var payload := {"type": MSG_ROSTER, "peers": rows}
+	for id in _peers.keys():
+		_send_to(int(id), payload)
+	roster_updated.emit(rows.duplicate(true))
+
+
 ## The last snapshot this side holds: the host's published one, or the
 ## client's last received one.
 func agents() -> Dictionary:
@@ -270,6 +312,7 @@ func close(reason: String = "closed by caller") -> void:
 	_joined_ok = false
 	_awaiting_welcome = false
 	_peers.clear()
+	_roster = []
 	close_reason = reason
 
 
@@ -285,11 +328,15 @@ func _send_to(peer_id: int, message: Dictionary) -> void:
 func _reap_peers() -> void:
 	if _peer == null:
 		return
+	var lost: bool = false
 	for id in _peers.keys():
 		var p: ENetPacketPeer = _peer.get_peer(id)
 		if p == null or p.get_state() != ENetPacketPeer.STATE_CONNECTED:
 			_peers.erase(id)
+			lost = true
 			peer_left.emit(id)
+	if lost:
+		_publish_roster()
 
 
 func _broadcast_state() -> void:
@@ -354,6 +401,9 @@ func _handle_host_message(from: int, kind: String, message: Dictionary) -> void:
 	_send_to(from, {"type": MSG_WELCOME, "peer_id": from, "tick": _tick,
 		"version": protocol_version})
 	peer_joined.emit(from)
+	# The welcome is one peer's business; the roster is everyone's, and it is
+	# what makes a guest's seat list equal to the host's.
+	_publish_roster()
 
 
 func _refuse(peer_id: int, why: String) -> void:
@@ -363,6 +413,7 @@ func _refuse(peer_id: int, why: String) -> void:
 	# The host keeps its own world; it only stops speaking to this peer.
 	_peers.erase(peer_id)
 	peer_left.emit(peer_id)
+	_publish_roster()
 
 
 func _handle_client_message(kind: String, message: Dictionary) -> void:
@@ -371,6 +422,7 @@ func _handle_client_message(kind: String, message: Dictionary) -> void:
 		role = Role.OFFLINE
 		_joined_ok = false
 		_awaiting_welcome = false
+		_roster = []
 		if _peer != null:
 			_peer.close()
 			_peer = null
@@ -405,3 +457,8 @@ func _handle_client_message(kind: String, message: Dictionary) -> void:
 		var incoming: Variant = message.get("agents", {})
 		_agents = incoming.duplicate(true) if incoming is Dictionary else {}
 		agents_updated.emit(_agents, _tick)
+		return
+	if kind == MSG_ROSTER:
+		var peers: Variant = message.get("peers", [])
+		_roster = peers.duplicate(true) if peers is Array else []
+		roster_updated.emit(_roster.duplicate(true))
