@@ -8,6 +8,7 @@ id = "waypoint_strait_moor"
 display_name = "Moor Side Waypoint"
 description = "The moat-side ferry pin: the barque casts off from the shadow of the near headland, where the channel opens toward the sea."
 gateway_type = 4
+is_anchor = true
 source_zone_id = "zone_sundered_sea"
 source_position = Vector3(-5848.442, 14829.4, 12078.28)
 destination_zone_id = "zone_sundered_sea"

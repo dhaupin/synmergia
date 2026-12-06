@@ -67,6 +67,11 @@ class GatewayRecord:
 	## law reads it (a SHIP pin is a dock face; ad-hoc runtime
 	## registrations use the default, teleport-as-before).
 	var gateway_type: int = 4
+	## True when the record binds a place (a respawn ankh, a ferry berth)
+	## rather than being a travel door. Forwarded from the authored
+	## GatewayData's `is_anchor`; an ad-hoc registration is a door unless
+	## it says otherwise.
+	var is_anchor: bool = false
 	## The authored GatewayData this record was built from (null for an
 	## ad-hoc runtime registration). Its `check_requirements` is the ONE
 	## verdict on levels, party, gold and keys; this record's own fields
@@ -103,6 +108,26 @@ class GatewayRecord:
 			return "Level %d required" % required_level
 		if required_faction != "" and entity.faction_id != required_faction:
 			return "Requires %s" % required_faction
+		return ""
+
+	## Why this record may not be walked through from `current_zone_id`,
+	## or "". The place law: an anchor is not a door; a door leads to a
+	## zone other than its own; and a door that names a source zone is
+	## only usable from that zone. A record with no authored source (an
+	## ad-hoc runtime registration -- a test harness, the portal builder
+	## before a record exists) keeps the legacy law and travels from
+	## anywhere; that is the pinned meaning, not a silent default.
+	func place_refusal(current_zone_id: String) -> String:
+		if is_anchor:
+			return "'%s' is an anchor in '%s', not a travel door" % [id, from_zone_id]
+		if from_zone_id != "" and to_zone_id != "" and from_zone_id == to_zone_id:
+			return "'%s' leads to the zone it is in ('%s')" % [id, from_zone_id]
+		if from_zone_id == "":
+			return ""
+		if current_zone_id == "":
+			return "'%s' is in '%s' and this body stands in no zone" % [id, from_zone_id]
+		if current_zone_id != from_zone_id:
+			return "'%s' is in '%s'; you are in '%s'" % [id, from_zone_id, current_zone_id]
 		return ""
 
 	func get_destination() -> Dictionary:
@@ -339,6 +364,7 @@ func register_gateway(config: Dictionary) -> String:
 	gateway.radius = config.get("radius", 5.0)
 	gateway.activation_radius = config.get("activation_radius", 3.0)
 	gateway.gateway_type = config.get("gateway_type", 4)
+	gateway.is_anchor = bool(config.get("is_anchor", false))
 
 	_gateways[gateway_id] = gateway
 	GameLog.debug("WorldService: Registered gateway %s" % gateway_id)
@@ -377,6 +403,21 @@ func use_gateway(gateway_id: String, entity) -> Dictionary:
 	# asked BEFORE can_use(), because can_use() only knows locked/level/
 	# faction and used to return a silent {} for those: a level refusal
 	# with no reason, no signal, and nothing for a prompt to display.
+	# The place law, ahead of the requirement verdict: a door has to be the
+	# one you are standing at, and it has to lead somewhere. Until now any
+	# caller could walk through `waypoint_sun_pans` from the wrong island --
+	# its authored `source_zone_id` was read by nothing.
+	var zone_manager = ZoneManager
+	var standing := ""
+	if zone_manager != null and zone_manager.has_method("get_entity_zone_id"):
+		standing = str(zone_manager.get_entity_zone_id(entity))
+	var place_refusal: String = gateway.place_refusal(standing)
+	if place_refusal != "":
+		gateway_refused.emit(gateway_id, entity, place_refusal)
+		GameLog.info("WorldService: %s refused gateway %s: %s" % [
+			entity.display_name, gateway_id, place_refusal])
+		return {"refused": true, "reason": place_refusal}
+
 	var refusal: String = gateway.requirement_refusal(entity)
 	if refusal == "":
 		refusal = gateway.self_refusal(entity)
@@ -386,8 +427,7 @@ func use_gateway(gateway_id: String, entity) -> Dictionary:
 			entity.display_name, gateway_id, refusal])
 		return {"refused": true, "reason": refusal}
 
-	# Exit current zone
-	var zone_manager = ZoneManager
+	# Exit current zone (the place law above already resolved the manager)
 	if zone_manager:
 		zone_manager.entity_exit_zone(entity)
 
@@ -776,6 +816,7 @@ func _register_authored_gateways() -> void:
 		rec.radius = 6.0
 		rec.activation_radius = 7.0
 		rec.gateway_type = int(g.gateway_type)
+		rec.is_anchor = bool(g.get("is_anchor"))
 		rec.authored = g
 		_gateways[gid] = rec
 		registered += 1

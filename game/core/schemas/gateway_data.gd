@@ -31,6 +31,13 @@ enum ActivationRequirement {
 
 # Gateway classification
 @export var gateway_type: GatewayType = GatewayType.WAYPOINT
+## True when this record BINDS A PLACE (a respawn ankh, a ferry berth)
+## instead of being a travel door. It is the shape the place law reads:
+## a DOOR names the zone you stand in and leads somewhere else, so a door
+## whose source is its destination is a data mistake; an ANCHOR does
+## neither, and WorldService.use_gateway refuses it by name rather than
+## teleporting the player to the spot they are already standing on.
+@export var is_anchor: bool = false
 
 # Location
 @export var source_zone_id: String = ""           # Zone this gateway is in
