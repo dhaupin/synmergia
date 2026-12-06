@@ -50,7 +50,7 @@ lint/test_lint_syntax	18
 math/test_icosahedral	7
 math/test_nsc9	7
 play_full_flow	32
-play_vertical_slice	50
+play_vertical_slice	58
 playthrough_core	27
 playthrough_progress	35
 playthrough_shop	31
@@ -295,6 +295,7 @@ test_full_boot_live	219
 test_gate_service	7
 test_gateway_requirements	8
 test_gateway_transition_window	6
+test_gear_equip_path	9
 test_general_skills	6
 test_globe_autosave_guard	7
 test_globe_concord_loop	21
@@ -363,6 +364,7 @@ test_mesh_player_routing	7
 test_mesh_signal_consumers	7
 test_minimap_vendor_marker	8
 test_minimap_waypoints	8
+test_model_bone_hygiene	7
 test_model_lod	8
 test_movement_profiles	7
 test_multi_iso_vertex	7
