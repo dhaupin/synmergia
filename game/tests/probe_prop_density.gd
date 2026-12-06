@@ -22,6 +22,22 @@ const BANDS := [0.03, 0.06, 0.12, 0.25]
 var _globe: Node3D
 
 
+const Receipts = preload("res://tests/support/test_receipts.gd")
+var _passes: int = 0
+var _fails: int = 0
+
+
+## A census is only useful if it says whether what it counted is right, so
+## every probe here asserts the invariant it measures and exits non-zero when
+## it does not hold. `Receipts.finish` also refuses a run with zero checks.
+func _check(label: String, ok: bool, detail: String = "") -> void:
+	if ok:
+		_passes += 1
+		print("PASS: %s -- %s" % [label, detail])
+	else:
+		_fails += 1
+		print("FAIL: %s -- %s" % [label, detail])
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -138,4 +154,14 @@ func _run() -> void:
 		var bc: Dictionary = band_counts[b]
 		print("BAND <=%4.2f rad (%5.0f m): rock=%d boulder=%d tree=%d detail=%d grass=%d" %
 			[float(b), float(b) * radius_pl, bc["rock"], bc["boulder"], bc["tree"], bc["detail"], bc["grass"]])
-	quit(0)
+	var built: int = int(pl.built_count()) if pl != null else 0
+	var solids: int = int(total["tree"]) + int(total["rock"]) + int(total["boulder"])
+	var near_band: Dictionary = band_counts[BANDS[0]]
+	var near_sum: int = int(near_band["tree"]) + int(near_band["rock"]) + int(near_band["boulder"])
+	_check("the prop layer built chunks", built > 0, "built_chunks=%d" % built)
+	_check("the world carries trees or rocks", solids > 0, "trees+rocks+boulders=%d" % solids)
+	_check("something solid stands within 600 m of the boot", near_sum > 0,
+		"<=0.03 rad: %d" % near_sum)
+	_check("the nearest prop is within the 600 m band", not nearest.is_empty() and float(nearest[0][0]) < 600.0,
+		"nearest=%s" % str(nearest[0] if not nearest.is_empty() else "none"))
+	Receipts.finish(_passes, _fails, "probe_prop_density")

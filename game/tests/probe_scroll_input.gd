@@ -5,6 +5,22 @@ extends SceneTree
 const DRAG_SCROLL := preload("res://ui/components/drag_scroll.gd")
 const PointerLaw = preload("res://core/input/pointer_law.gd")
 
+const Receipts = preload("res://tests/support/test_receipts.gd")
+var _passes: int = 0
+var _fails: int = 0
+
+
+## A census is only useful if it says whether what it counted is right, so
+## every probe here asserts the invariant it measures and exits non-zero when
+## it does not hold. `Receipts.finish` also refuses a run with zero checks.
+func _check(label: String, ok: bool, detail: String = "") -> void:
+	if ok:
+		_passes += 1
+		print("PASS: %s -- %s" % [label, detail])
+	else:
+		_fails += 1
+		print("FAIL: %s -- %s" % [label, detail])
+
 var _scroll
 var _origin := Vector2(200, 100)
 
@@ -54,19 +70,27 @@ func _go() -> void:
 	print("PROBE button received click=", hit[0])
 	btn.free()
 
-	await _run_case("mouse drag (emulation as configured)", true)
+	var mouse_on: float = await _run_case("mouse drag (emulation as configured)", true)
 	Input.emulate_touch_from_mouse = false
-	await _run_case("mouse drag (touch-from-mouse OFF)", true)
+	var mouse_off: float = await _run_case("mouse drag (touch-from-mouse OFF)", true)
 	Input.emulate_touch_from_mouse = true
-	await _run_case("touch drag (raw push, no emulation)", false)
-	await _run_case("touch drag (through Input, mouse-from-touch ON)", false, true)
+	var touch_raw: float = await _run_case("touch drag (raw push, no emulation)", false)
+	var touch_on: float = await _run_case("touch drag (through Input, mouse-from-touch ON)", false, true)
 	Input.emulate_mouse_from_touch = false
-	await _run_case("touch drag (through Input, mouse-from-touch OFF)", false, true)
+	var touch_off: float = await _run_case("touch drag (through Input, mouse-from-touch OFF)", false, true)
 	Input.emulate_mouse_from_touch = true
 	# A ghost must not drive the body: the same 80px as an emulated mouse
 	# motion (device -1) must leave the scroll where it was.
-	await _run_case("ghost mouse motion (device -1)", true, false, true)
-	quit(0)
+	var ghost_end: float = await _run_case("ghost mouse motion (device -1)", true, false, true)
+	# One law per drag path: an 80 px drag moves exactly 80 scroll units, and
+	# the ghost path moves none. Five paths, six checks, measured not wished.
+	_check("mouse drag scrolls 80 units", is_equal_approx(mouse_on, 580.0), "end=%.0f" % mouse_on)
+	_check("mouse drag scrolls with touch-from-mouse off", is_equal_approx(mouse_off, 580.0), "end=%.0f" % mouse_off)
+	_check("raw touch drag scrolls 80 units", is_equal_approx(touch_raw, 580.0), "end=%.0f" % touch_raw)
+	_check("touch drag through Input scrolls (mouse-from-touch ON)", is_equal_approx(touch_on, 580.0), "end=%.0f" % touch_on)
+	_check("touch drag through Input scrolls (mouse-from-touch OFF)", is_equal_approx(touch_off, 580.0), "end=%.0f" % touch_off)
+	_check("a ghost (device -1) motion moves nothing", is_equal_approx(ghost_end, 500.0), "end=%.0f" % ghost_end)
+	Receipts.finish(_passes, _fails, "probe_scroll_input")
 
 
 func _push_mouse_press(at: Vector2) -> void:
@@ -87,7 +111,7 @@ func _push_mouse_release(at: Vector2) -> void:
 	root.push_input(e)
 
 
-func _run_case(label: String, use_mouse: bool, via_input := false, ghost := false) -> void:
+func _run_case(label: String, use_mouse: bool, via_input := false, ghost := false) -> float:
 	_teardown()
 	_build()
 	await process_frame
@@ -142,6 +166,7 @@ func _run_case(label: String, use_mouse: bool, via_input := false, ghost := fals
 		_send(up, via_input)
 	await process_frame
 	print("PROBE [%s] end value=%.0f (an 80px drag = 80 scroll units)" % [label, bar.value])
+	return bar.value
 
 
 func _send(event: InputEvent, via_input: bool) -> void:

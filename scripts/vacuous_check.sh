@@ -23,9 +23,14 @@
 SCRIPT_ERROR='SCRIPT ERROR|Parse Error'
 
 # Observational probes print measurements and assert no verdict BY DESIGN; a
-# human reads their log. Adding a verdict to one is welcome -- remove it from
+# human reads their log. Eleven of the fourteen that used to live here now
+# assert the invariant they measure (a receipt, non-zero on failure); the three
+# left say in their own header what a human still judges. Adding a receipt to
+# one is welcome
+# -- remove it from this list when you do, and test_vacuous_guard reds if the
+# list goes stale.
 # this list when you do, and test_vacuous_guard reds if the list goes stale.
-EXEMPT="probe_biodiversity_v7 probe_button_touch probe_button_touch2 probe_emulated_device probe_hierarchy_roundtrip probe_mesh_surface_enum probe_mouse_emulation probe_npc_registry probe_plain_scroll probe_prop_density probe_real_click probe_scroll_input probe_tree_law_census probe_walk_mesh_gap"
+EXEMPT="probe_button_touch probe_mouse_emulation probe_real_click"
 
 is_exempt() {
 	for e in $EXEMPT; do

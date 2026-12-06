@@ -17,6 +17,22 @@ const RADIUS := 20000.0
 var _globe: Node3D
 
 
+const Receipts = preload("res://tests/support/test_receipts.gd")
+var _passes: int = 0
+var _fails: int = 0
+
+
+## A census is only useful if it says whether what it counted is right, so
+## every probe here asserts the invariant it measures and exits non-zero when
+## it does not hold. `Receipts.finish` also refuses a run with zero checks.
+func _check(label: String, ok: bool, detail: String = "") -> void:
+	if ok:
+		_passes += 1
+		print("PASS: %s -- %s" % [label, detail])
+	else:
+		_fails += 1
+		print("FAIL: %s -- %s" % [label, detail])
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -98,4 +114,14 @@ func _run() -> void:
 	print("  scree_rubble=", scree, " chunks_with=", chunks_scree.size())
 	print("  mushrooms=", mushrooms, " chunks_with=", chunks_mushroom.size())
 	print("  mycelium_patches=", mycelium)
-	quit(0)
+	# The census's own laws: it read a world (not an empty one), every trunk is
+	# either bare or canopied, and any counted family really landed in a chunk.
+	_check("the census read a world with built chunks", n_chunks > 0, "live_chunks=%d" % n_chunks)
+	_check("the world carries trunks", trees > 0, "trees=%d" % trees)
+	_check("a trunk is bare or canopied, never both", species_variants + bare_snags <= trees,
+		"variants=%d snags=%d trees=%d" % [species_variants, bare_snags, trees])
+	_check("scree only counts chunks that hold it", scree == 0 or chunks_scree.size() > 0,
+		"scree=%d chunks=%d" % [scree, chunks_scree.size()])
+	_check("mushrooms only count chunks that hold them", mushrooms == 0 or chunks_mushroom.size() > 0,
+		"mushrooms=%d chunks=%d" % [mushrooms, chunks_mushroom.size()])
+	Receipts.finish(_passes, _fails, "probe_biodiversity_v7")

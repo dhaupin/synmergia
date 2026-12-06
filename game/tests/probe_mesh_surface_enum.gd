@@ -15,6 +15,22 @@
 extends SceneTree
 
 const GLOBE_SCENE := "res://scenes/worlds/globe_world.tscn"
+const Receipts = preload("res://tests/support/test_receipts.gd")
+var _passes: int = 0
+var _fails: int = 0
+
+
+## A census is only useful if it says whether what it counted is right, so
+## every probe here asserts the invariant it measures and exits non-zero when
+## it does not hold. `Receipts.finish` also refuses a run with zero checks.
+func _check(label: String, ok: bool, detail: String = "") -> void:
+	if ok:
+		_passes += 1
+		print("PASS: %s -- %s" % [label, detail])
+	else:
+		_fails += 1
+		print("FAIL: %s -- %s" % [label, detail])
+
 
 
 func _bary(p, d: Vector3) -> PackedFloat32Array:
@@ -68,6 +84,8 @@ func _initialize() -> void:
 			await process_frame
 		var walk: float = st.walk_surface_h(d)
 		var law: float = Gen.terrain_height(d, seed_b)
+		_check("sample %s: the walk law reads the terrain law" % str(svar.tag),
+			absf(walk - law) <= 0.01, "walk %.2f law %.2f" % [walk, law])
 		var any_mesh := false
 		for mi in st.ground_meshes():
 			if mi == null or mi.mesh == null or mi.mesh.get_surface_count() < 1:
@@ -143,4 +161,5 @@ func _initialize() -> void:
 					print("    corners:" + cd2)
 		if not any_mesh:
 			print("SAMPLE %s: NO DRAWN MESH CONTAINS THE SAMPLE" % str(svar.tag))
-	quit(0)
+		_check("sample %s: a drawn mesh covers the sample" % str(svar.tag), any_mesh)
+	Receipts.finish(_passes, _fails, "probe_mesh_surface_enum")
