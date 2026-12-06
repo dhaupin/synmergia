@@ -1842,7 +1842,14 @@ func _spawn_town_npc(npc_id: String, center: Vector3, bearing_deg: float,
 	var surface: Vector3 = dir * (planet_radius + TILE_LIFT \
 		+ float(clipmap.walk_surface_h(dir)) + 0.4)
 	var zone_id: String = str(npc_data.get("zone_id")) if "zone_id" in npc_data else ""
-	var entity = SS.spawn_npc_entity(zone_id, surface, npc_data)
+	# THE ROSTER OWNS THE SEAT. If a body for this id already lives (the
+	# planar offering sweep boots before this family on some paths), adopt it
+	# and move it here instead of spawning a twin: two elders meant two seats
+	# and a TALK could pick the wrong one. `claim_npc` is SpawnService's one
+	# registry for "this id is placed".
+	var entity = SS.live_npc(npc_id) if SS.has_method("live_npc") else null
+	if entity == null:
+		entity = SS.spawn_npc_entity(zone_id, surface, npc_data)
 	if entity == null:
 		return
 	# Reparent under the town root (globe content, not persistent
@@ -1851,6 +1858,8 @@ func _spawn_town_npc(npc_id: String, center: Vector3, bearing_deg: float,
 		entity.get_parent().remove_child(entity)
 		parent_root.add_child(entity)
 	entity.global_position = world_root.global_position + surface
+	if SS.has_method("claim_npc"):
+		SS.claim_npc(npc_id, entity)
 	# Radial-align the body (local +Y = surface up) then face it. Without
 	# this the NPC kept world-Y up (tilted off the sphere -- the sideways
 	# bug) and an identity facing (the backwards bug). Enemies get both
