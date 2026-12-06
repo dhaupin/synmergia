@@ -50,7 +50,7 @@ lint/test_lint_syntax	18
 math/test_icosahedral	7
 math/test_nsc9	7
 play_full_flow	32
-play_vertical_slice	45
+play_vertical_slice	50
 playthrough_core	27
 playthrough_progress	35
 playthrough_shop	31
@@ -82,6 +82,7 @@ probe_deep_garden	8
 probe_dialog_actions	7
 probe_dungeon_front_door	7
 probe_emulated_device	8
+probe_enemy_models	7
 probe_fauna_seat_law	7
 probe_ferry	7
 probe_fluid_corridor	7
@@ -397,6 +398,7 @@ test_prop_ground_agreement	7
 test_quality_tier	7
 test_quest_availability	7
 test_quest_bridge_coverage	7
+test_quest_chain	7
 test_quest_completability	7
 test_quest_craft_bridge	7
 test_quest_explore_bridge	7
