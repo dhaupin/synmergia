@@ -22,6 +22,14 @@ enum RoadSurface {
 
 @export var surface: RoadSurface = RoadSurface.DIRT
 
+## WHICH CARVED KIND this record dresses. The geometry law owns the kinds it
+## can build (`TerrainGen.RoadKind`: TRAIL 0, COBBLE 1); the record owns what
+## that kind is made of, how fast it walks and how far beasts stay off it. -1
+## says "this record dresses no carved kind" -- a future surface that only a
+## hand-authored map uses. One seam, declared by the data, read by
+## `RoadSurface.record_for_kind`.
+@export var world_kind: int = -1
+
 ## Walk/ride speed multiplier ON this surface (1.0 = no benefit).
 ## Cobble outranks dirt; trails stay honest. Above 1.3 is late-game.
 @export var speed_multiplier: float = 1.05

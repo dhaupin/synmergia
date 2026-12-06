@@ -148,6 +148,8 @@ const CLIMB_REACH: float = 1.7
 const CLIMB_MIN_ANGLE_DEG: float = 50.0
 const CLIMB_WALL_GROUP := "climbable"
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
+## The cartway's travel story (data/roads/*.tres through one door).
+const RoadSurfaceRef = preload("res://core/world/road_surface.gd")
 ## PERCH LAW: a walk-over cap this high above the terrain law is a
 ## climbable ledge (step off = airborne; the climb grabs it).
 const PERCH_MIN_LIFT: float = 0.55
@@ -230,6 +232,11 @@ var _wade_stamp_live: bool = false  # the anticheat stamp owns this body
 ## underfoot (the road state vector: corridor weight, deck, surface).
 var _wade_flow: Vector3 = Vector3.ZERO
 var _road_underfoot: Vector3 = Vector3.ZERO
+## THE APPLIED ROAD PACE: the multiplier the walk took from the record underfoot
+## this frame (1.0 on any ground that is not a road). Published so the gate can
+## read what the body ACTUALLY multiplied by, instead of inferring it from two
+## speeds that slope and wading also move.
+var road_speed_multiplier: float = 1.0
 const WADE_MULT: float = 0.55       # wading walk multiplier
 const WADE_FORD_DEPTH: float = 0.15 # deeper than this = feet in water (not a bridge)
 const WADE_MAX_DEPTH: float = 1.6   # deeper than this is the swim service's band
@@ -1010,13 +1017,21 @@ func _physics_process(delta: float) -> void:
 			speed *= (1.0 - 0.45 * clampf(against, 0.0, 1.0))
 		else:
 			_wade_flow = Vector3.ZERO
-	# THE CARTWAY LAW: road underfoot carries its surface's pace (the
-	# dirt trail keeps a 1.05x walking pace; the RoadData speed law
-	# overrides when the data service loads the road resource).
+	# THE CARTWAY LAW: the road underfoot carries the pace its RECORD authors.
+	# The corridor weight still says whether a road is there (the geometry
+	# law's answer), but the multiplier belongs to the data: cobble walks at
+	# its authored 1.15x, the dirt trail at its own 1.05x, and a kind no record
+	# dresses is the neutral ground. A literal here meant the capitol's set
+	# stone was exactly as fast as a packed-earth footpath for two rounds.
 	var road_state: Vector3 = TerrainGen.road_state_at(_body_dir_law(), world_seed_bytes_local())
 	_road_underfoot = road_state
-	if road_state.x > 0.4:
-		speed *= 1.05
+	road_speed_multiplier = 1.0
+	if road_state.x > RoadSurfaceRef.ON_ROAD_WEIGHT:
+		var road_rec: Resource = RoadSurfaceRef.record_for_kind(
+			TerrainGen.road_kind_at(_body_dir_law(), world_seed_bytes_local()))
+		if road_rec != null:
+			road_speed_multiplier = float(road_rec.speed_multiplier)
+			speed *= road_speed_multiplier
 
 	# -- CLIMB LAW -------------------------------------------------------
 	# Engage: jump HELD (not the tap that hops) + ground contact + a
