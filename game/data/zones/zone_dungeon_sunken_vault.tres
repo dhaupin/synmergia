@@ -20,6 +20,7 @@ zone_radius = 160.0
 ambient_light_color = Color(0.10, 0.14, 0.20, 1)
 ambient_light_energy = 0.4
 environment_path = ""
+music = "vault_descent"
 has_weather = false
 weather_type = ""
 spawn_points = [Vector3(3.164090, 0, -0.292646)]

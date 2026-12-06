@@ -95,6 +95,10 @@ var _positional_next: int = 0
 
 var _music_player: AudioStreamPlayer = null
 var _music_path: String = ""
+## The last zone cue requested and its state ("silent (no cue authored)" is a
+## real answer, not a missing one).
+var _music_track_name: String = ""
+var _music_zone_state: String = ""
 ## Bounded record of what this service was asked to play -- the read door a
 ## gate needs to prove a sound was requested (the same shape the toast face
 ## exposes for a queued message). Headless-safe: the players no-op, the record
@@ -104,19 +108,41 @@ var _play_log: Array = []
 
 ## --- Account audio settings (the Audio tab's live settings) ---
 ##
-## The settings panel has always written these into PlayerConfig and nothing
-## ever read them -- the reduce_motion defect class, once per slider. What can
-## honestly be wired here is decided by the paths that EXIST: one-shots and
-## world noises share the SFX pools, the ambience loops carry their own gain,
-## and music has a dedicated player. project.godot declares no named buses
-## (only Godot's default Master), so a category volume is a per-path gain and
-## not a mixer strip: inventing Music/SFX/Ambient buses is a project setting
-## change, not a service one. `voice_volume` and `enable_voice_chat` stay
-## UNWIRED for the honest reason that no voice path exists in this tree.
+## The settings panel writes these into PlayerConfig; this service is what
+## reads them. A category volume is a MIXER STRIP: `game/default_bus_layout.tres`
+## declares Master with Music, Ambience, SFX and UI beneath it, every player is
+## assigned the bus of its category once, and a slider moves the bus. Players
+## therefore carry only the authored offset (a UI click at -6 dB, a track at
+## -8 dB); the gain lives in one place per category. A category no bus knows is
+## a NAMED refusal at play time, never a silent drop onto Master.
+## `voice_volume` and `enable_voice_chat` stay UNWIRED for the honest reason
+## that no voice path exists in this tree.
 const AUDIO_SETTING_KEYS := [
 	"master_volume", "music_volume", "sfx_volume", "ambient_volume",
 	"ui_sounds", "enable_music",
 ]
+
+## Category -> mixer bus. The layout is `game/default_bus_layout.tres`; a bus
+## that is missing (a driverless run that never loaded the layout) is reported
+## once and leaves the players audible rather than silently muting the game.
+const BUS_BY_CATEGORY := {
+	"music": "Music",
+	"ambience": "Ambience",
+	"sfx": "SFX",
+	"ui": "UI",
+}
+
+## Who a named cue belongs to. A cue with no row is a world noise (sfx): the
+## default is stated here, once, rather than inside every call site.
+const SOUND_CATEGORY := {
+	"ancient_door_open": "sfx",
+	"mystery_solved": "sfx",
+	"ui_click": "ui",
+	"hit_land": "sfx",
+	"hit_crit": "sfx",
+	"thunder": "ambience",
+	"whistler": "ambience",
+}
 
 ## The silence floor. linear_to_db(0.0) is -inf and Godot clamps volume_db at
 ## -80 anyway, so a zero volume is authored as that finite floor and a test
@@ -171,12 +197,12 @@ func ensure_initialized() -> void:
 			_bird_streams[key] = bird
 	for i in POOL_SIZE:
 		var p := AudioStreamPlayer.new()
-		p.bus = "Master"
+		p.bus = BUS_BY_CATEGORY["sfx"]
 		add_child(p)
 		_pool.append(p)
 	for i in POSITIONAL_POOL_SIZE:
 		var p3 := AudioStreamPlayer3D.new()
-		p3.bus = "Master"
+		p3.bus = BUS_BY_CATEGORY["sfx"]
 		# Tuned to the playable scene's village scale (the starter map is
 		# ~30 m across; entities are 1-2 m). unit_size 4.0 = audible
 		# falloff starts ~4 m out and a sound is quiet by ~40 m: world
@@ -188,11 +214,11 @@ func ensure_initialized() -> void:
 	# short one-shots like any other.
 	for i in 4:
 		var pa := AudioStreamPlayer.new()
-		pa.bus = "Master"
+		pa.bus = BUS_BY_CATEGORY["ambience"]
 		add_child(pa)
 		_accent_pool.append(pa)
 	_music_player = AudioStreamPlayer.new()
-	_music_player.bus = "Master"
+	_music_player.bus = BUS_BY_CATEGORY["music"]
 	add_child(_music_player)
 	GameLog.info("AudioService: ready (%d sounds, %d accents, %d birds, pools %d/%d)" % [
 		_streams.size(), _accent_streams.size(), _bird_streams.size(), _pool.size(), _positional_pool.size()])
@@ -206,19 +232,39 @@ func ensure_initialized() -> void:
 ## Unknown names warn via GameLog and do nothing. Round-robin pool so
 ## overlapping one-shots never cut each other off. Missing streams
 ## (fresh .wav before an editor import pass) warn once and no-op.
-func play(sound_name: String, volume_db: float = 0.0) -> void:
+func play(sound_name: String, volume_db: float = 0.0, category: String = "") -> void:
 	ensure_initialized()
 	if not _streams.has(sound_name):
 		GameLog.warn("AudioService: unknown sound '%s'" % sound_name)
+		return
+	var cat: String = _category_for(sound_name, category)
+	if cat == "":
 		return
 	if _pool.is_empty():
 		return
 	var player: AudioStreamPlayer = _pool[_next]
 	_next = (_next + 1) % _pool.size()
 	player.stream = _streams[sound_name]
-	player.volume_db = volume_db + _gain_db(_sfx_volume)
+	player.bus = BUS_BY_CATEGORY[cat]
+	# The category gain lives on the bus; this is only the authored offset.
+	player.volume_db = volume_db
 	player.play()
 	_record_play(sound_name, null, false)
+
+
+## Resolve the bus a cue plays through. An explicit category must be one the
+## mix knows; an unnamed cue takes its authored row, or sfx. The refusal names
+## the cue, the category and the known categories -- it never falls back to
+## Master, because a wrong bus is a mix bug that should be loud.
+func _category_for(sound_name: String, category: String = "") -> String:
+	var cat: String = category
+	if cat == "":
+		cat = str(SOUND_CATEGORY.get(sound_name, "sfx"))
+	if not BUS_BY_CATEGORY.has(cat):
+		GameLog.warn("AudioService: '%s' asked for unknown audio category '%s' (known: %s)" % [
+			sound_name, cat, ", ".join(BUS_BY_CATEGORY.keys())])
+		return ""
+	return cat
 
 
 ## Convenience wrappers (call sites read as intent, not volumes).
@@ -227,10 +273,11 @@ func play_world(sound_name: String, volume_db: float = 0.0) -> void:
 
 
 func play_ui(sound_name: String, volume_db: float = -6.0) -> void:
-	# `ui_sounds` off makes the UI path silent, not merely quieter.
+	# `ui_sounds` off makes the UI path silent, not merely quieter -- and the
+	# UI bus is silenced too, so a missed call site cannot leak a click.
 	if not _ui_sounds:
 		return
-	play(sound_name, volume_db)
+	play(sound_name, volume_db, "ui")
 
 
 ## --- Weather ambience (the audio_layers consumer) ---
@@ -278,7 +325,8 @@ func _play_accent(accent_name: String, volume_db: float) -> void:
 	var player: AudioStreamPlayer = _accent_pool[_accent_next]
 	_accent_next = (_accent_next + 1) % _accent_pool.size()
 	player.stream = _accent_streams[accent_name]
-	player.volume_db = volume_db + _gain_db(_sfx_volume)
+	player.bus = BUS_BY_CATEGORY["ambience"]
+	player.volume_db = volume_db
 	player.play()
 
 
@@ -330,7 +378,8 @@ func _play_bird() -> void:
 	var player: AudioStreamPlayer = _accent_pool[_accent_next]
 	_accent_next = (_accent_next + 1) % _accent_pool.size()
 	player.stream = _bird_streams[keys[randi() % keys.size()]]
-	player.volume_db = -10.0 + _gain_db(_sfx_volume)
+	player.bus = BUS_BY_CATEGORY["ambience"]
+	player.volume_db = -10.0
 	player.play()
 
 
@@ -357,13 +406,15 @@ func _set_loop_gain(loop_name: String, gain: float) -> void:
 			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			stream.loop_end = stream.data.size() / 2  # 16-bit mono frames
 		player = AudioStreamPlayer.new()
-		player.bus = "Master"
+		player.bus = BUS_BY_CATEGORY["ambience"]
 		player.stream = stream
 		add_child(player)
 		_loop_players[loop_name] = player
 		player.play()
-	# The layer's weather gain and the player's ambience volume are one dB sum.
-	player.volume_db = _gain_db(clamped * _ambient_volume)
+	# The layer's weather gain is the player's; the Ambience bus carries the
+	# account's ambient_volume, so the two are not multiplied twice.
+	player.bus = BUS_BY_CATEGORY["ambience"]
+	player.volume_db = _gain_db(clamped)
 
 
 ## Stop every ambience loop and accents (zone transitions, menus).
@@ -398,7 +449,8 @@ func play_at(sound_name: String, position: Vector3, volume_db: float = 0.0) -> v
 	_positional_next = (_positional_next + 1) % _positional_pool.size()
 	player.stream = stream
 	player.global_position = position
-	player.volume_db = volume_db + _gain_db(_sfx_volume)
+	player.bus = BUS_BY_CATEGORY["sfx"]
+	player.volume_db = volume_db
 	player.play()
 	_record_play(sound_name, position, true)
 
@@ -440,12 +492,15 @@ func play_music(track_name: String, volume_db: float = -8.0) -> void:
 		GameLog.warn("AudioService: missing music track '%s'" % track_name)
 		return
 	_music_path = path
+	_music_track_name = track_name
 	if stream is AudioStreamWAV:
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		stream.loop_end = stream.data.size() / 2
 	_music_player.stream = stream
 	_music_track_db = volume_db
-	_music_player.volume_db = SILENCE_DB if _music_volume <= 0.0 else volume_db + _gain_db(_music_volume)
+	# The Music bus carries music_volume; the player carries the track's own level.
+	_music_player.bus = BUS_BY_CATEGORY["music"]
+	_music_player.volume_db = volume_db
 	_music_player.play()
 
 
@@ -453,6 +508,39 @@ func stop_music() -> void:
 	if _music_player != null:
 		_music_player.stop()
 	_music_path = ""
+	_music_track_name = ""
+
+
+## The world's music door: a zone's authored cue (`ZoneData.music`) starts when
+## a player enters it, and a zone that authors none stops whatever was playing.
+## Silence is named here rather than left as "the last track is still going".
+func play_zone_music(zone) -> void:
+	ensure_initialized()
+	var track: String = ""
+	if zone != null and "music" in zone:
+		track = str(zone.music)
+	if track == "":
+		stop_music()
+		_music_zone_state = "silent (no cue authored)"
+		return
+	if not _music_enabled:
+		_music_zone_state = "silent (music disabled)"
+		return
+	play_music(track)
+	_music_zone_state = track
+
+
+## What the world's music is doing right now: the track name, or a named
+## silent state. A gate reads this instead of inferring from a player.
+func current_music() -> String:
+	if _music_player == null or not _music_player.playing:
+		return _music_zone_state if _music_zone_state != "" else "silent (nothing requested)"
+	return _music_track_name
+
+
+## The last cue a zone asked for, and why it is or is not sounding.
+func music_zone_state() -> String:
+	return _music_zone_state
 
 
 ## --- Account audio settings: the resolve / install / refresh law ---
@@ -479,15 +567,41 @@ func _install_audio_settings(settings: Dictionary) -> void:
 	_ambient_volume = clampf(float(settings.get("ambient_volume", _ambient_volume)), 0.0, 1.0)
 	_ui_sounds = bool(settings.get("ui_sounds", _ui_sounds))
 	_music_enabled = bool(settings.get("enable_music", _music_enabled))
-	# Master is the ONE strip the engine already has; a driverless headless run
-	# may report no bus at all, in which case the gain still lives on the
-	# players and nothing here refuses.
+	# The mix: Master plus one strip per category, each from its own setting.
+	# A run that never loaded the layout reports none of them; that is worth a
+	# named warning, because every slider would then move nothing.
 	var master_index: int = AudioServer.get_bus_index("Master")
 	if master_index >= 0:
 		AudioServer.set_bus_volume_db(master_index, _gain_db(_master_volume))
+	var applied: int = 0
+	for category in BUS_BY_CATEGORY.keys():
+		var index: int = AudioServer.get_bus_index(str(BUS_BY_CATEGORY[category]))
+		if index < 0:
+			continue
+		AudioServer.set_bus_volume_db(index, _gain_db(_category_gain(str(category))))
+		applied += 1
+	if applied < BUS_BY_CATEGORY.size():
+		GameLog.warn("AudioService: %d of %d category buses present; the mix is incomplete (default_bus_layout.tres not loaded)" % [
+			applied, BUS_BY_CATEGORY.size()])
 	_refresh_live_volumes()
 	if not _music_enabled:
 		stop_music()
+
+
+## The gain a category strip should carry. Every category has a setting except
+## UI, whose one control is the on/off toggle -- so UI is full or silent, and a
+## missing number can never make the UI quietly quieter.
+func _category_gain(category: String) -> float:
+	match category:
+		"music":
+			return 0.0 if not _music_enabled else _music_volume
+		"sfx":
+			return _sfx_volume
+		"ambience":
+			return _ambient_volume
+		"ui":
+			return 1.0 if _ui_sounds else 0.0
+	return 0.0
 
 
 ## A linear gain as dB. Zero is the silence floor, never -inf.
@@ -499,18 +613,14 @@ func _gain_db(gain: float) -> float:
 ## Re-derive every live player's volume from the current gains, so the loops
 ## and the music player follow a slider without a restart.
 func _refresh_live_volumes() -> void:
+	# Buses carry the account's gains, so a live player only needs its authored
+	# level re-derived (the weather gain for loops, the track offset for music).
 	for loop_name in _loop_players.keys():
 		var p = _loop_players[loop_name]
 		if is_instance_valid(p):
-			p.volume_db = _gain_db(float(_loop_gains.get(loop_name, 0.0)) * _ambient_volume)
+			p.volume_db = _gain_db(float(_loop_gains.get(loop_name, 0.0)))
 	if _music_player != null and is_instance_valid(_music_player):
-		if _music_enabled and _music_volume > 0.0:
-			_music_player.volume_db = _music_track_db + _gain_db(_music_volume)
-		else:
-			# Zero music volume IS silence: stacking the floor on the track
-			# offset would report -88 dB for a mute and make the state
-			# unreadable to anything that compares against the floor.
-			_music_player.volume_db = SILENCE_DB
+		_music_player.volume_db = _music_track_db
 
 
 ## PlayerConfig is autoload #12 and this service is #96, so the authored
