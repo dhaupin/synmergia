@@ -523,20 +523,32 @@ func use_gateway(gateway_id: String, entity) -> Dictionary:
 	if zone_manager:
 		zone_manager.entity_exit_zone(entity)
 
-	# Move to destination
-	var destination = gateway.get_destination()
-	entity.global_position = destination.position
-
 	# Enter destination zone. Lazy-load zone defs when the destination
 	# is unknown (direct scene runs and headless boots skip
 	# initialize_world, same on-demand pattern as world_playable).
 	# Without this the player teleports but stays zone-less -- and the
 	# seamless detector can re-claim them into an overlapping source
 	# zone, bouncing them right back out of the dungeon.
+	var destination = gateway.get_destination()
 	var dest_zone = zone_manager.get_zone(destination.zone_id)
 	if dest_zone == null and zone_manager.has_method("load_zones"):
 		zone_manager.load_zones()
 		dest_zone = zone_manager.get_zone(destination.zone_id)
+
+	# Move to destination. An authored destination of the world ORIGIN is not a
+	# point in the destination zone: every shipped zone disc contains the
+	# origin, so the hero landed wherever the claim rule pointed (measured: a
+	# waypoint to zone_gull_island tracked the hero as zone_village_center
+	# 0.2 s later). A door that NAMES a zone lands at that zone's seat.
+	var landed: Vector3 = destination.position
+	if dest_zone != null:
+		if landed.is_zero_approx():
+			landed = zone_manager.zone_seat(dest_zone)
+		elif not dest_zone.contains_position(landed):
+			GameLog.warn("WorldService: gateway %s lands at %s, outside its destination zone '%s'; the door still names that zone" % [
+				gateway_id, str(landed), destination.zone_id])
+	entity.global_position = landed
+
 	if dest_zone:
 		zone_manager.entity_enter_zone(entity, dest_zone)
 	else:

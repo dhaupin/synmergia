@@ -571,6 +571,13 @@ func can_pvp(entity1, entity2) -> bool:
 
 ## Create an instance (dungeon, etc.)
 func create_instance(base_zone_id: String, owner_id: String = "") -> String:
+	# A ROOM IS NOT A BASE FOR A ROOM. A live room registers its own ZoneData, so
+	# `get_zone("instance_0")` answers -- which means an instance id reaching
+	# this door used to mint a room out of a room, deep-copying a room's record.
+	# A named refusal closes the door; the room's base zone is the honest base.
+	if is_room_id(base_zone_id):
+		GameLog.warn("ZoneManager: Cannot create an instance from room '%s': a room is not a base for another room" % base_zone_id)
+		return ""
 	# The split law runs BEFORE the rate limit, so a caller told "no" learns the
 	# reason instead of spending the owner's token to hear the limiter.
 	var split := instance_refusal(base_zone_id, owner_id)
@@ -739,6 +746,20 @@ func resolve_zone_or_room(id: String) -> Dictionary:
 ## Is this id a live room? The question `get_zone()` cannot answer.
 func is_room_id(id: String) -> bool:
 	return not _instances.get(id, {}).is_empty()
+
+
+## The ZONE a character boots into for `id`: a ROOM answers the base zone it was
+## opened from, a zone answers itself, and anything else answers "" -- the
+## caller names that refusal. A character saved inside a dungeon used to carry
+## `instance_1` as its home zone, which `get_zone()` simply could not answer.
+func boot_zone_id(id: String) -> String:
+	var answer: Dictionary = resolve_zone_or_room(id)
+	var kind := str(answer.get("kind", ""))
+	if kind == "room":
+		return str(answer.get("base_zone_id", ""))
+	if kind == "zone":
+		return id
+	return ""
 
 
 ## A room's floor is DERIVED from its base zone's shelf by SpawnService -- the
@@ -1077,6 +1098,22 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 		return best_zone
 	# Nobody's region holds this body. Ask the seat fallback.
 	var gap: Dictionary = _resolve_gap_claim(entity, entity_pos, claimants)
+	# A body that already has a zone is not LOST; it is standing somewhere its
+	# zone's disc does not cover, and the shipped discs are small next to a 20 km
+	# globe. Adopting by nearest seat re-homed every gateway arrival (measured: a
+	# hero teleported to zone_gull_island was adopted by zone_village_center
+	# within 0.2 s, and the world loop caught the flip). The fallback therefore
+	# speaks only when the candidate seat is NEARER than the zone the body is in
+	# -- then "nearest" really is nearer, which is what a gap means.
+	if gap["zone"] != null and current_zone != null:
+		var here: float = entity_pos.distance_to(zone_seat(current_zone))
+		if float(gap["distance"]) >= here:
+			gap = {
+				"zone": null,
+				"distance": float(gap["distance"]),
+				"refusal": "no zone region holds %s: nearest other seat '%s' is %.1f m away and the body's own zone '%s' is %.1f m away, so the body keeps its zone" % [
+					str(entity_pos), str(gap["zone"].id), float(gap["distance"]), str(current_zone_id), here],
+			}
 	_record_seam_gap(entity, gap["zone"], float(gap["distance"]), str(gap["refusal"]))
 	var adopted: ZoneData = gap["zone"]
 	if adopted == null or adopted.id == current_zone_id:

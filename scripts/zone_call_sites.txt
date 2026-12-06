@@ -1,0 +1,49 @@
+# Every `get_zone(` call site in game/, judged.
+#
+#   path <TAB> enclosing function <TAB> argument <TAB> class <TAB> why
+#
+# Classes: zone-only | instance-aware | display-only | internal | not-a-call
+# `test_zone_call_sites` fails on a NEW site, a STALE judgement, a class
+# outside the vocabulary, or an `instance-aware` row that does not use a
+# room-aware door (resolve_zone_or_room / boot_zone_id / spawn_anchor).
+#
+# Regenerate rows for unjudged sites, then judge them by hand:
+#   SYN_ZONE_SITES_WRITE=1 sh ./scripts/godot_test_runner.sh test_zone_call_sites -j 1
+core/admin/admin_catalog.gd	_spawn_by_id	template_id	zone-only	an admin template id: this check decides whether it names a zone to teleport to
+core/admin/admin_catalog.gd	_teleport_to_zone	boot	zone-only	`boot` came out of ZoneManager.boot_zone_id, so it is a zone or it is empty
+core/services/bout_host_service.gd	_zone	zone_id	zone-only	a bout room's authored zone id from arena data
+core/services/bout_teleport_service.gd	_zone	zone_id	zone-only	a bout room's authored zone id from arena data
+core/services/death_features.gd	_resolve_drop_mode	zone_id	zone-only	a TRACKED zone id; ZoneManager only ever writes zone.id into _entity_zones
+core/services/harvest_service.gd	_world_for_zone	str(zone_id)	zone-only	a gatherable node's authored zone id (register_node takes it from data)
+core/services/horde_event_service.gd	_zone_data	zone_id	zone-only	a horde config's authored zone
+core/services/instance_service.gd	get_contract	zone_id	zone-only	callers pass a gateway/arena/lobby zone; a live room would answer its own record
+core/services/instance_service.gd	join_instance	zone_id	zone-only	gateway/arena/lobby zone; create_instance refuses a room out loud instead of nesting
+core/services/instance_service.gd	join_party_instance	zone_id	zone-only	gateway/arena/lobby zone; the same refusal guards the base
+core/services/instance_service.gd	zone_kind	zone_id	zone-only	the same authored base-zone contract as join_instance
+core/services/instance_service.gd	_sweep_dungeon_sessions	str(session.get("zone_id", ""))	zone-only	a dungeon session's authored base zone
+core/services/lobby_service.gd	try_assemble	zone_id	zone-only	a lobby entry's authored zone
+core/services/lobby_service.gd	_is_instanced_zone	zone_id	zone-only	the same authored zone, asked whether it is instanced
+core/services/quest_service.gd	_target_display	target	display-only	a label for a quest objective; a room id has no quest target and no label
+core/services/respawn_service.gd	_get_zone_config	zone_id	zone-only	a TRACKED zone id (get_entity_zone_id), never a room
+core/services/respawn_service.gd	_get_default_respawn_position	zone_id	zone-only	a TRACKED zone id (get_entity_zone_id), never a room
+core/services/spawn_service.gd	scheduled_spawn_position	zone_id	zone-only	a spawn schedule's authored zone id
+core/services/spawn_service.gd	_on_zone_instance_created	base_zone_id	zone-only	the room record's own base_zone_id field
+core/services/spawn_service.gd	spawn_enemy	spawn_point.zone_id	zone-only	a spawn point's authored zone id
+core/services/spawn_service.gd	spawn_boss	zone_id	zone-only	callers pass a BASE zone: the instance path passes base_zone_id (round 14 law)
+core/services/spawn_service.gd	spawn_enemy_direct	zone_id	zone-only	callers pass a base zone; /spawn now resolves a room to its base through spawn_anchor
+core/services/spawn_service.gd	spawn_npc_entity	zone_id	zone-only	an NPC placement's authored zone id
+core/services/spawn_service.gd	spawn_all_offering_npcs	zone_id	zone-only	NPCData.zone_id, authored next to the NPC
+core/services/tick_service.gd	_zone_chunk_box	zone_id	zone-only	a TRACKED zone id: chunk boxes are a world-zone concept
+core/services/world_service.gd	use_gateway	destination.zone_id	zone-only	a gateway destination from authored gateway data
+core/services/world_state_projection.gd	_world_id_for_scope	token	zone-only	a scope token; "instance:" is handled above, and a live room inherits its base's world
+core/services/zone_manager.gd	resolve_zone_or_room	base_id	internal	ZoneManager resolving a room's own base_zone_id field
+core/services/zone_manager.gd	resolve_zone_or_room	id	internal	ZoneManager answering the id its caller handed it, after the room branch
+scenes/worlds/arena_gateway.gd	_register_targetable	zone_id	zone-only	the gateway's exported arena zone
+scenes/worlds/arena_gateway.gd	_join_toasted	zone_id	zone-only	the gateway's exported arena zone
+scenes/worlds/globe_underworld.gd	_build_camp_keeper	ZONE_ID	zone-only	a compiled-in zone constant
+scenes/worlds/globe_underworld.gd	_build_camp_zone	ZONE_ID	zone-only	a compiled-in zone constant
+scenes/worlds/globe_underworld.gd	_credit_arrival	ZONE_ID	zone-only	a compiled-in zone constant
+scenes/worlds/globe_world.gd	_spawn_globe_enemy	"zone_village_center"	zone-only	a literal zone id
+scenes/worlds/globe_world.gd	_register_player	"zone_village_center"	zone-only	a literal zone id
+ui/hud/hud_integrator.gd	_get_current_zone	z	display-only	a TRACKED zone id, read for its display name
+ui/menus/character_select.gd	_boot_zone	id	zone-only	the catalog check that follows ZoneManager.boot_zone_id
