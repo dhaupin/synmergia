@@ -19,6 +19,9 @@ const EnemyAIScript = preload("res://core/ai/enemy_ai.gd")
 # sec.3.2). An enemy owned by a pack disabled on the LOCAL shard never
 # spawns -- through ANY route (spawn point, direct, or boss schedule).
 const ContentPacks = preload("res://core/mesh/content_packs.gd")
+const ZoneSpawner = preload("res://core/world/zone_spawner.gd")
+const ZonePins = preload("res://core/world/region_pins.gd")
+const Spherical = preload("res://core/frame/math/spherical.gd")
 # Spawn points organized by zone (zone_id -> [SpawnPoint])
 var _spawn_points: Dictionary = {}
 
@@ -1553,7 +1556,23 @@ func spawn_all_offering_npcs() -> void:
 		var zone_world := str(zone_data.get("world_id"))
 		if not zone_world.is_empty() and zone_world != "main":
 			continue
-		var spawn_pos: Vector3 = zone_data.bind_point + npc_data.spawn_offset
+		# The authored point is PLANAR (metres from the zone's origin); the
+		# body stands on a globe. One door does the conversion -- the zone
+		# spawner's own bearing/reach law -- and a zone with no landmark
+		# anchor keeps the planar frame with the reason in the log, never a
+		# silent 123 m walk for the player.
+		var planar_pos: Vector3 = zone_data.bind_point + npc_data.spawn_offset
+		var spawn_pos: Vector3 = planar_pos
+		var zone_anchor: Variant = ZonePins.zone_globe_position(zone_id)
+		if zone_anchor is Vector3:
+			# The landmark answers a DIRECTION; the radius is the world's own,
+			# the same setting the globe boot consumes.
+			var world_radius: float = ZoneSpawner.world_radius()
+			var anchor_pos: Vector3 = (zone_anchor as Vector3).normalized() * world_radius
+			spawn_pos = ZoneSpawner.planar_to_surface(planar_pos, anchor_pos, world_radius)
+		else:
+			GameLog.info("SpawnService: NPC '%s' in '%s' has no landmark anchor -- placed in the planar frame" % [
+				npc_data.id, zone_id])
 		var entity := spawn_npc_entity(zone_id, spawn_pos, npc_data)
 		if entity != null:
 			_spawned_offering_npcs[npc_data.id] = entity
