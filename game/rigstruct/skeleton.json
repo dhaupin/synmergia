@@ -36,6 +36,11 @@
     "helm": "head",
     "back": "spine"
   },
+  "mirror": {
+    "notes": "A piece that comes in two (boots, pauldrons, bracers) is authored as ONE asset on the sided bone the record names and mounted a SECOND time on the opposite bone: the asset is centred on its own origin, so the same mesh serves both sides and the fit law stays one uniform scale. The convention lives here, not in gear code: `sides` names the suffixes, `opposite` maps one to the other. A bone with no side suffix has no mirror, and a paired piece authored on one refuses by name.",
+    "sides": ["_l", "_r"],
+    "opposite": {"_l": "_r", "_r": "_l"}
+  },
   "bone_groups": {
     "spine_chain": ["hips", "spine", "chest", "neck", "head"],
     "arm_l": ["clavicle_l", "upper_arm_l", "lower_arm_l", "hand_l"],

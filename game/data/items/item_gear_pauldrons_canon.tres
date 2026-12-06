@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "item_gear_pauldrons_canon"
 display_name = "Canon Pauldrons"
-description = "Twin pauldrons of the Concord pattern. The pair is authored once; the mount law hangs it from one shoulder."
+description = "Concord-pattern pauldron, authored once and mirrored to the other shoulder."
 icon_path = "res://icons/items/sealed_crate.png"
 item_category = 1
 rarity = 1
@@ -16,6 +16,7 @@ gear_model_id = "gear_pauldrons_canon"
 attach_bone = "clavicle_l"
 gear_fit = 0
 gear_region = ""
+gear_pair = true
 stack_size = 1
 sell_price = 40
 buy_price = 120

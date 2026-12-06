@@ -305,6 +305,40 @@ func _run() -> void:
 	_check(reloaded.get_gear_node(MAIN_HAND) != null,
 		"attaching a LOADED bag mounts its gear with no equip call (the load path)")
 
+	# --- 14. a PAIR mounts twice through the REAL door ---------------------
+	# Boots and pauldrons come in twos: ONE authored asset, mounted on the sided
+	# bone and again on its mirror (the convention is rigstruct/skeleton.json's).
+	# The failure this exists for is an unequip that frees one boot.
+	var boots: Item = load("res://data/items/item_gear_boots_canon.tres").duplicate(true)
+	_check(boots != null and bool(boots.gear_pair), "the authored boots are a pair")
+	if boots != null:
+		bag.add_item(boots)
+		var bs := _slot_of(bag, "item_gear_boots_canon")
+		var boots_ok: bool = bag.equip_item(bs) if bs >= 0 else false
+		await process_frame
+		await process_frame
+		var feet_nodes: Array = bag.get_gear_nodes(Item.EquipSlot.FEET)
+		_check(boots_ok and feet_nodes.size() == 2,
+			"equipping the boots draws BOTH sides (got %d)" % feet_nodes.size())
+		var foot_bones: Array = []
+		var foot_scales: Array = []
+		for n in feet_nodes:
+			var par = n.get_parent()
+			if par is BoneAttachment3D:
+				foot_bones.append(str((par as BoneAttachment3D).bone_name))
+			foot_scales.append(float((n as Node3D).scale.x))
+		foot_bones.sort()
+		_check(foot_bones == ["foot_l", "foot_r"],
+			"the two boots hang from the mirrored pair (%s)" % str(foot_bones))
+		_check(foot_scales.size() == 2 and absf(float(foot_scales[0]) - float(foot_scales[1])) < 0.0001
+				and float(foot_scales[0]) > 0.0,
+			"both sides take the SAME profile ratio (%s)" % str(foot_scales))
+		var boots_off: bool = bag.unequip_item(Item.EquipSlot.FEET)
+		await process_frame
+		var left: Array = bag.get_gear_nodes(Item.EquipSlot.FEET)
+		_check(boots_off and left.size() == 0,
+			"unequipping frees BOTH boots, not one (%d left)" % left.size())
+
 	# --- 10-13. the creation picker ---------------------------------------
 	var scene := load("res://ui/menus/character_select.tscn")
 	_check(scene != null, "character_select.tscn loads")

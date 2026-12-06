@@ -71,7 +71,7 @@ func _initialize() -> void:
 		_finish()
 		return
 	var assets: Array = rec.get("assets", [])
-	_check(assets.size() >= 10, "the record authors a gear roster (got %d assets)" % assets.size())
+	_check(assets.size() >= 11, "the record authors a gear roster (got %d assets)" % assets.size())
 	var palette: Dictionary = rec.get("palette", {})
 	var canon_bones := _canon_bones()
 	_check(canon_bones.size() == 20, "canon skeleton parses (%d bones)" % canon_bones.size())
@@ -142,6 +142,15 @@ func _initialize() -> void:
 		var slot_name := str(asset.get("slot", ""))
 		_check(_slot_name(int(item.equip_slot)) == slot_name,
 			"%s: item slot '%s' agrees with the record ('%s')" % [aid, _slot_name(int(item.equip_slot)), slot_name])
+		# A PAIR is data on both sides of the record, and its bone must be one the
+		# skeleton spec can mirror -- a pair authored on `chest` is a typo that
+		# would otherwise mount one side and say nothing.
+		var pair_flag := bool(asset.get("pair", false))
+		_check(bool(item.gear_pair) == pair_flag,
+			"%s: item pair flag (%s) agrees with the record (%s)" % [aid, str(item.gear_pair), str(pair_flag)])
+		if pair_flag:
+			var mirrored := RigStruct.get_instance().mirror_bone(bone)
+			_check(not mirrored.is_empty(), "%s: paired bone '%s' has a mirror ('%s')" % [aid, bone, mirrored])
 
 	# --- 6. the set, mounted on both presentations ---
 	var sets: Array = rec.get("sets", [])
@@ -151,7 +160,7 @@ func _initialize() -> void:
 		return
 	var crowns: Dictionary = sets[0]
 	var pieces: Array = crowns.get("pieces", [])
-	_check(pieces.size() == 4, "the set has four pieces (got %d)" % pieces.size())
+	_check(pieces.size() == 6, "the set has six pieces (got %d)" % pieces.size())
 	var slots := {}
 	var bones := {}
 	var set_items: Array = []
@@ -163,9 +172,14 @@ func _initialize() -> void:
 		set_items.append(it)
 		slots[int(it.equip_slot)] = true
 		bones[str(it.attach_bone)] = true
+		if bool(it.gear_pair):
+			var m := RigStruct.get_instance().mirror_bone(str(it.attach_bone))
+			_check(not m.is_empty(), "'%s' is a pair on a sided bone (%s -> %s)" % [pid, it.attach_bone, m])
+			if not m.is_empty():
+				bones[m] = true
 		_check(str(it.gear_model_id) in by_id, "set piece '%s' names a recorded gear model" % pid)
 	_check(slots.size() == pieces.size(), "the set covers %d distinct slots" % slots.size())
-	_check(bones.size() == pieces.size(), "the set hangs from %d distinct bones" % bones.size())
+	_check(bones.size() == 8, "the set's six pieces cover eight distinct bones incl. mirrors (got %d)" % bones.size())
 
 	for ptype in ["male", "female"]:
 		var profile: BodyProfile = BodyProfile.for_body("human", ptype)
@@ -181,22 +195,40 @@ func _initialize() -> void:
 		if root_node == null:
 			continue
 		var mounted_bones := {}
-		var ratios := {}
+		var mounted_nodes := 0
 		for it in set_items:
 			var res: Dictionary = GearMount.mount(root_node, it, profile, ds)
 			var node: Node = res.get("node", null)
+			var want_sides := 2 if bool(it.gear_pair) else 1
 			_check(node != null, "human/%s wears '%s'" % [ptype, it.id])
 			if node == null:
 				continue
-			mounted_bones[str(it.attach_bone)] = true
-			ratios[it.id] = float(res.get("scale", 0.0))
-			_check(float(res.get("scale", 0.0)) > 0.0, "human/%s: '%s' scaled by %.4f" % [ptype, it.id, float(res.get("scale", 0.0))])
-			_check(node.get_parent() is BoneAttachment3D, "human/%s: '%s' rides a bone attachment" % [ptype, it.id])
-			if node.get_parent() is BoneAttachment3D:
-				_check(str((node.get_parent() as BoneAttachment3D).bone_name) == str(it.attach_bone),
-					"human/%s: '%s' hangs from '%s'" % [ptype, it.id, it.attach_bone])
-		_check(mounted_bones.size() == set_items.size(),
-			"human/%s: four pieces on four bones (got %d)" % [ptype, mounted_bones.size()])
+			var nodes: Array = res.get("nodes", [])
+			var attachments: Array = res.get("attachments", [])
+			_check(nodes.size() == want_sides,
+				"human/%s: '%s' mounts %d side(s) (got %d)" % [ptype, it.id, want_sides, nodes.size()])
+			_check(attachments.size() == want_sides,
+				"human/%s: '%s' hangs from %d attachment(s) (got %d)" % [ptype, it.id, want_sides, attachments.size()])
+			for i in attachments.size():
+				var att = attachments[i]
+				_check(att is BoneAttachment3D, "human/%s: '%s' side %d rides a bone attachment" % [ptype, it.id, i])
+				if att is BoneAttachment3D:
+					var bn := str((att as BoneAttachment3D).bone_name)
+					mounted_bones[bn] = true
+					_check(bn == str(it.attach_bone) or bn == RigStruct.get_instance().mirror_bone(str(it.attach_bone)),
+						"human/%s: '%s' side %d hangs from a bone the record names (%s)" % [ptype, it.id, i, bn])
+			for n in nodes:
+				mounted_nodes += 1
+				# The SAME body, so the SAME ratio: a mirror that scaled
+				# differently would be a second fit law wearing a pair's clothes.
+				_check(is_equal_approx((n as Node3D).scale.x, float(res.get("scale", 0.0))),
+					"human/%s: '%s' side scales %.4f like the first" % [ptype, it.id, (n as Node3D).scale.x])
+			_check(float(res.get("scale", 0.0)) > 0.0,
+				"human/%s: '%s' scaled by %.4f" % [ptype, it.id, float(res.get("scale", 0.0))])
+		_check(mounted_nodes == 8,
+			"human/%s: six pieces draw eight meshes (got %d)" % [ptype, mounted_nodes])
+		_check(mounted_bones.size() == 8,
+			"human/%s: eight distinct bones worn (got %d)" % [ptype, mounted_bones.size()])
 
 	# --- 7. a fit nobody implements refuses by name and mounts nothing ---
 	var broken: ItemSchema = (load("res://data/items/item_gear_helm_canon.tres") as ItemSchema).duplicate(true)
@@ -210,6 +242,27 @@ func _initialize() -> void:
 	var body2 := PlayerBodyModel.mount_record(host2, ds.get_model(BodyProfile.model_id_for("human", "male")))
 	var bad_mount: Dictionary = GearMount.mount(body2.get("root", null), broken, bad_profile, ds)
 	_check(bad_mount.get("node", null) == null, "a refused fit mounts no node")
+
+	# --- 8. a pair on an unsided bone refuses by name, and still wears its one side ---
+	var unsided: ItemSchema = (load("res://data/items/item_gear_pauldrons_canon.tres") as ItemSchema).duplicate(true)
+	unsided.id = "item_gear_unsided_pair_probe"
+	unsided.attach_bone = "chest"
+	unsided.gear_pair = true
+	var one_side: Dictionary = GearMount.mount(body2.get("root", null), unsided, bad_profile, ds)
+	_check(one_side.get("node", null) != null, "an unsided pair still wears the bone it names")
+	_check(str(one_side.get("mirror_refusal", "")).is_empty() == false,
+		"an unsided pair refuses by name (%s)" % str(one_side.get("mirror_refusal", "")))
+	_check((one_side.get("nodes", []) as Array).size() == 1, "an unsided pair draws one side, not two")
+
+	# --- 9. the mirror convention is the SPEC's, not a string map in gear code ---
+	var rig := RigStruct.get_instance()
+	_check(not (rig.skeleton.get("mirror", {}) as Dictionary).is_empty(),
+		"the skeleton spec declares a mirror convention")
+	_check(rig.mirror_bone("clavicle_l") == "clavicle_r" and rig.mirror_bone("foot_r") == "foot_l",
+		"the spec mirrors a sided bone to its opposite")
+	_check(rig.mirror_bone("chest") == "" and not rig.last_refusal.is_empty(),
+		"an unsided bone has no mirror and says why")
+	_check(rig.errors.is_empty(), "the skeleton spec is internally consistent (%s)" % "; ".join(rig.errors))
 
 	_finish()
 

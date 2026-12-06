@@ -740,13 +740,25 @@ func refresh_gear_visuals() -> void:
 		var res: Dictionary = GearMount.mount(root, wanted[slot], profile, ds)
 		if res.get("node", null) == null:
 			continue   # GearMount already named the refusal
-		var attachment = res.get("attachment", null)
-		if attachment != null:
-			attachment.name = "Gear_%d_%s" % [int(slot), str(wanted[slot].gear_model_id)]
+		# A PAIRED piece (boots, pauldrons) mounts on both sides; record every
+		# attachment, or an unequip frees one side and leaves the other on the
+		# body forever. The names stay per-slot and per-bone so a pair counts.
+		var attachments: Array = res.get("attachments", [])
+		for i in attachments.size():
+			var att = attachments[i]
+			if att == null or not is_instance_valid(att):
+				continue
+			if i == 0:
+				att.name = "Gear_%d_%s" % [int(slot), str(wanted[slot].gear_model_id)]
+			else:
+				att.name = "Gear_%d_%s_%s" % [int(slot), str(wanted[slot].gear_model_id), str(att.bone_name)]
 		_gear_nodes[slot] = {
-			"attachment": attachment,
+			"attachment": res.get("attachment", null),
 			"node": res.get("node", null),
+			"attachments": attachments,
+			"nodes": res.get("nodes", []),
 			"model_id": str(wanted[slot].gear_model_id),
+			"pair": bool(wanted[slot].gear_pair),
 		}
 
 
@@ -770,15 +782,33 @@ func _gear_body() -> Node:
 func _free_gear_node(equip_slot: int) -> void:
 	var rec: Dictionary = _gear_nodes.get(equip_slot, {})
 	_gear_nodes.erase(equip_slot)
+	# A pair has TWO attachments; freeing one of them is half an unequip.
+	var freed := 0
+	for att in rec.get("attachments", []):
+		if att != null and is_instance_valid(att):
+			# The attachment owns the mounted model, so freeing it is the whole
+			# unmount -- two frees would be a double-free.
+			att.queue_free()
+			freed += 1
+	if freed > 0:
+		return
 	var attachment = rec.get("attachment", null)
 	if attachment != null and is_instance_valid(attachment):
-		# The attachment owns the mounted model, so freeing it is the whole
-		# unmount -- two frees would be a double-free.
 		attachment.queue_free()
 		return
 	var node = rec.get("node", null)
 	if node != null and is_instance_valid(node):
 		node.queue_free()
+
+
+## Every mounted node for a slot (a pair returns two; an unpaired piece one).
+func get_gear_nodes(equip_slot: int) -> Array:
+	var rec: Dictionary = _gear_nodes.get(equip_slot, {})
+	var out: Array = []
+	for n in rec.get("nodes", []):
+		if n != null and is_instance_valid(n):
+			out.append(n)
+	return out
 
 
 func _refuse_gear(message: String) -> void:
