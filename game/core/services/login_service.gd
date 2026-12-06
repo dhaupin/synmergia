@@ -63,12 +63,17 @@ const SESSION_TOKEN_BYTES := 24
 ## DictStore key prefix for accounts
 const _kv_prefix := "login:account:"
 
+## The one id an offline profile may own. Reserved: registration of this name is
+## refused below, so no account can shadow a local player's saves.
+const OFFLINE_PROFILE_ID := "offline"
+
 static var instance: LoginService
 
 # In-memory state
 var _current_account_id: String = ""
 var _current_session_token: String = ""
 var _failed_attempts: Dictionary = {}   # account_id -> [timestamps]
+var _offline: bool = false              # the current session is a local profile
 
 # Disk-backed state (id -> {salt, hash, display_name, created_at})
 var _store: Dictionary = {}
@@ -131,6 +136,9 @@ func register(account_id: String, password: String, display_name: String = "", e
 	if account_id.ends_with("~agent"):
 		_fail("That account name is reserved.")
 		return false
+	if account_id == OFFLINE_PROFILE_ID:
+		_fail("That account name is reserved for the offline profile.")
+		return false
 	if password.length() < 6:
 		_fail("Password must be at least 6 characters")
 		return false
@@ -179,6 +187,7 @@ func logout() -> void:
 	var prev_token := _current_session_token
 	_current_account_id = ""
 	_current_session_token = ""
+	_offline = false
 	# Remove session from cache
 	if prev_token != "":
 		var ar = _adapter_registry()
@@ -221,14 +230,51 @@ func get_current_account_id() -> String:
 func get_current_session_token() -> String:
 	return _current_session_token
 
-## Guest play is RETIRED (every account is email-bound). Kept as an
-## honest refusal so a stale caller fails loudly, never silently.
+## Guest play -- an ANONYMOUS NETWORK guest, entering a shared world with no
+## local identity -- is retired: every such body would need an email-bound
+## account to own its characters, and pretending otherwise is how a player ends
+## up with a hero nobody can log back into. Kept as an honest refusal so a stale
+## caller fails loudly, never silently.
 func login_as_guest() -> bool:
-	_fail("Guest play is retired - create an account with an email")
+	_fail("Guest play is retired - continue offline, or create an account with an email")
 	return false
 
+## AN OFFLINE PROFILE is the front door for someone with no account: a local
+## profile on this machine, no email, no password, nothing sent anywhere. It is
+## the deliberate successor to the retired guest door (round 19: a stranger
+## opened the client and could not play without inventing an email).
+##
+## It is an AccountService record with an EMPTY email and an `offline` setting,
+## so character ownership, save blobs and the lobby all work unchanged -- and it
+## is NOT a LoginService account (no salt, no hash), so it can never be signed
+## into by name and never appears in an account's sign-in list. A player who
+## later creates a real account keeps the character: it lives in the same
+## persistence store under this profile id.
+func enter_offline_profile() -> bool:
+	if _offline and _current_account_id == OFFLINE_PROFILE_ID:
+		# Idempotent: a second press must not mint a second profile.
+		login_succeeded.emit(OFFLINE_PROFILE_ID)
+		return true
+	if AccountService and AccountService.get_account(OFFLINE_PROFILE_ID).is_empty():
+		AccountService.create_account(OFFLINE_PROFILE_ID, "")
+		AccountService.set_account_setting(OFFLINE_PROFILE_ID, "offline", true)
+	_current_account_id = OFFLINE_PROFILE_ID
+	# No session token: a token exists to carry a session across a machine
+	# boundary, and an offline profile never crosses one.
+	_current_session_token = ""
+	_offline = true
+	GameLog.info("LoginService: offline profile opened (local, no account)")
+	login_succeeded.emit(OFFLINE_PROFILE_ID)
+	return true
+
+func is_offline_profile() -> bool:
+	return _offline
+
+## A body not owned by an email account is a guest in the world's terms. The
+## door that used to create one anonymously is retired; the offline profile is
+## the honest way to be one.
 func is_guest() -> bool:
-	return false
+	return _offline
 
 ## Minimal email shape check: one '@', a dot after it, no spaces.
 ## The real verification is the (future) hosted auth provider; this is

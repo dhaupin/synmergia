@@ -135,6 +135,22 @@ text = "Create Account"
 accessibility_name = "Create Account"
 accessibility_description = "Create a new account"
 
+[node name="OfflineButton" type="Button" parent="Center/Panel/Form/Buttons"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+focus_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Continue offline"
+accessibility_name = "Continue offline"
+accessibility_description = "Play a local profile on this machine: no account, no email, nothing leaves your device"
+
+[node name="OfflineNote" type="Label" parent="Center/Panel/Form"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Continue offline plays a local profile on this machine only -- no account, no email, nothing leaves your device. You can create an account later; the character stays."
+horizontal_alignment = 1
+autowrap_mode = 2
+
 [node name="Footer" type="Label" parent="Center/Panel/Form"]
 layout_mode = 2
 text = "v0.0.1 · Single-machine mode"
