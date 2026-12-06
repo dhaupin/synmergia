@@ -21,6 +21,15 @@
 # receipt -- that is the exact shape of the defect this rule exists for.
 RECEIPT='(^|[^A-Za-z])(PASS|FAIL)(ED)?([^A-Za-z]|$)|\[OK\]|ok=|VACUOUS|[1-9][0-9]* (passed|compiled)'
 SCRIPT_ERROR='SCRIPT ERROR|Parse Error'
+# A CRASH is the engine refusing to finish the statement it was in. It is the
+# shape of the worst bug this rule exists for: a lane's run hit "Invalid type
+# in function '_surface_scripts' ... previously freed", printed one PASS before
+# dying, exited 0, and the runner reported PASS.
+CRASH='SCRIPT ERROR|Parse Error|previously freed'
+# A FOOTER is how a finished run says it is done ("--- NAME: 3 passed, 0 failed
+# ---", "=== VACUOUS GUARD: 14 passed, 0 failed ==="). Engine teardown noise
+# after a footer is a different thing from a run that never got to its footer.
+TERMINAL='^--- .* ---$|^=== .* ===$'
 
 # Observational probes print measurements and assert no verdict BY DESIGN; a
 # human reads their log. Eleven of the fourteen that used to live here now
@@ -47,8 +56,20 @@ verdict() {
 		return 1
 	fi
 	if grep -qE "$RECEIPT" "$log"; then
-		# A receipt wins: a negative-control leg may legitimately print
-		# SCRIPT ERROR (it is asserting error handling).
+		# A receipt wins over an EARLIER error: a negative-control leg may
+		# legitimately print SCRIPT ERROR (it is asserting error handling), and
+		# then assert afterwards. What a receipt must not survive is an error
+		# that lands after the last verdict when the run never reached a footer:
+		# that run died in the middle of its body and the receipt is from a leg
+		# that ran before the crash.
+		last_rec=$(grep -nE "$RECEIPT" "$log" | tail -1 | cut -d: -f1)
+		last_crash=$(grep -nE "$CRASH" "$log" | tail -1 | cut -d: -f1)
+		if [ -n "$last_rec" ] && [ -n "$last_crash" ] && [ "$last_crash" -gt "$last_rec" ]; then
+			if ! grep -qE "$TERMINAL" "$log"; then
+				echo "died after its last verdict (script error at line $last_crash, no footer)"
+				return 1
+			fi
+		fi
 		echo "receipt"
 		return 0
 	fi
@@ -78,15 +99,19 @@ self_test() {
 	printf 'SCRIPT ERROR: expected refusal\nPASS: the refusal was named\n' > "$dir/control.log"
 
 	fail=0
+	ok=0
+	total=0
 	expect() {
 		want=$1
 		shift
 		out=$(verdict "$@" 2>&1)
 		got=$?
+		total=$((total + 1))
 		if [ "$got" != "$want" ]; then
 			echo "SELF-TEST FAIL: want $want got $got ($out) [$*]"
 			fail=1
 		else
+			ok=$((ok + 1))
 			echo "ok ($out) [$*]"
 		fi
 	}
@@ -110,7 +135,18 @@ self_test() {
 	expect 0 "$dir/control.log" test_anything
 	expect 1 "$dir/missing.log" test_anything
 
-	[ "$fail" = "0" ] && echo "SELF-TEST: 10/10"
+	# THE CRASH LEGS: a receipt followed by a crash with no footer is a run
+	# that died mid-body (one PASS printed, then the statement aborted, then
+	# exit 0). The same crash AFTER a footer is a finished run plus engine
+	# teardown, and a crash BEFORE the receipt is a negative-control leg.
+	printf 'PASS: the only leg that ran\nSCRIPT ERROR: Invalid type in function _x ... previously freed\n' > "$dir/crash_no_footer.log"
+	printf 'PASS: a leg\n--- THING: 3 passed, 0 failed ---\nSCRIPT ERROR: teardown noise after the footer\n' > "$dir/crash_after_footer.log"
+	printf 'PASS: a leg\nSCRIPT ERROR: later noise\n--- THING: 3 passed, 0 failed ---\n' > "$dir/crash_before_footer.log"
+	expect 1 "$dir/crash_no_footer.log" test_crashed_mid_run
+	expect 0 "$dir/crash_after_footer.log" test_finished_then_teardown
+	expect 0 "$dir/crash_before_footer.log" test_asserted_then_finished
+
+	[ "$fail" = "0" ] && echo "SELF-TEST: $ok/$total"
 	return "$fail"
 }
 
