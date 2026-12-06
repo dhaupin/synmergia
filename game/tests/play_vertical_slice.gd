@@ -1,187 +1,71 @@
 ## play_vertical_slice.gd - the MVP loop, end to end, on the real services.
 ##
-## `play_session.gd` is a broad adventure: dummy practice, skills, a boss
-## duel, a siege, a dungeon tour. It never once finished a quest, and its
-## receipts are prose. This is the narrow one: the beat list a vertical
-## slice has to prove, each beat graded from the service that owns it.
+## The core half of the vertical slice: the beats that a game has to prove before
+## it is a game -- a hero in a zone, a quest that is given, accepted, killed for,
+## completed and paid, the same quest surviving a reload, a level, an economy,
+## a gated door, an instance, death and respawn, a class skill, an emote on the
+## live body, a bag that survives, a journal a player reads, a second place, and
+## a cleared room.
 ##
 ##   1. BOOT     the globe loads and a hero materialises in a zone.
-##   2. GIVER    the starter quest resolves, its authored giver is a real
-##               NPC record, and the world accepted it through the real
-##               accept path at boot.
-##   3. ACCEPT   the quest is IN_PROGRESS with its authored objectives, and
-##               a second accept is refused by name.
+##   2. GIVER    the starter quest resolves, its authored giver is a real NPC
+##               record, and the who accepted it.
+##   3. ACCEPT   the quest is IN_PROGRESS with its authored objectives, and a
+##               second accept is refused by name.
 ##   4. KILL     ten wolves die to the hero's own blows and the kill bridge
 ##               advances the objective -- counted by the quest, not by us.
 ##   5. COMPLETE the objective bridge flips the quest to COMPLETE and emits
 ##               quest_completed once.
-##   6. REWARD   turn-in pays the authored 150 XP and 100 gold, measured on
-##               the body and in the reward summary.
-##   7. CHAIN    a rewarded quest is refused on re-accept, and what it
-##               unlocks (if anything) is read, not assumed.
-##   8. PERSIST  the quest survives save -> in-memory wipe -> load through
-##               QuestService's own store.
-##   9. LEVEL    XP crosses the curve and the body levels once, emitting
-##               leveled_up -- before the economy so it cannot contaminate
-##               the reward measurement above.
-##  10. SHOP     the reward is spendable: buy from a real vendor record
-##               through VendorService, then sell the same unit back.
-##  11. DOOR     an authored gateway the hero cannot meet refuses BY NAME at
-##               the door (reason + gateway_refused), then opens once the
-##               level is met and moves the hero into the dungeon zone.
-##  12. INSTANCE the room's boss stands in its instance, a kill pays, and
-##               tearing the room down takes the boss with it.
-##  13. DEATH    dying resolves to the ankh the hero is bound to, the body
-##               comes back at it on the service's own cycle, and the ankh's
-##               authored blessing (above the zone's own shield) covers it.
-##  14. SKILL    the class kit loads, and a damaging skill cast through the
-##               player's own door (`use_skill`) takes health off a live
-##               enemy and costs what it says it costs.
-##  15. EMOTE    a wave plays through EmoteService onto the LIVE body's
-##               animation player -- rigstruct's first real use in the loop.
-##  16. BAG      an item bought and partly consumed survives
-##               persist -> in-memory wipe -> reload through the bag's store.
-##  17. JOURNAL  the quest journal is the surface a player reads: the finished
-##               hunt reads its own 10/10 there, and a second quest's tick
-##               reaches the open detail through the service's own signal.
-##  18. SECOND   an authored waypoint carries the hero into a DIFFERENT zone,
-##      PLACE    whose authored spawn table names a different bestiary, and a
-##               kill there pays through the same services as the first zone.
-##  19. RESOLVE  a cleared instance, driven to its end: the room's boss pays,
-##               and what a room does (and does not) do when it is cleared.
+##   6. REWARD   turn-in pays the authored XP and gold, measured on the body.
+##   7. CHAIN    a rewarded quest is refused on re-accept, and what it unlocks
+##               (if anything) is read, not assumed.
+##   8. PERSIST  the quest survives save -> in-memory wipe -> load.
+##   9. LEVEL    XP crosses the curve and the body levels once.
+##  10. SHOP     the reward is spendable through VendorService, both ways.
+##  11. DOOR     an authored gateway refuses BY NAME, then opens once the level
+##               is met -- and only for a hero standing in its own zone.
+##  12. INSTANCE the room's boss stands in its instance, on its derived floor, a
+##               kill pays, and tearing the room down takes the boss with it.
+##  13. DEATH    dying resolves to the ankh the hero is bound to.
+##  14. SKILL    the class kit loads and a damaging skill lands on a live enemy.
+##  15. EMOTE    a wave plays through EmoteService onto the LIVE body.
+##  16. BAG      an item bought and partly consumed survives save -> load.
+##  17. JOURNAL  the quest journal is the surface a player reads.
+##  18. SECOND   an authored waypoint carries the hero to another zone whose own
+##      PLACE    bestiary answers, and a door authored elsewhere refuses.
+##  19. RESOLVE  a cleared instance: paid once, handed to one name, never re-armed.
+##
+## The body half (dress, move, a dungeon run) is `play_world_loop.gd`; both share
+## `support/slice_harness.gd`, and the two files' check labels together are the
+## label set the single-file slice used to print.
 ##
 ## Run:
 ##   godot --headless --path game --script res://tests/play_vertical_slice.gd
-## or under a software rasterizer when GL is all you have:
-##   xvfb-run -a godot --path game --script res://tests/play_vertical_slice.gd
 ##
 ## Exit 0 = every beat passed. Any FAIL line exits 1.
-extends SceneTree
+extends "res://tests/support/slice_harness.gd"
 
-const QUEST_ID := "quest_wolves_hunt"
 ## Fallback only. The id is RESOLVED from the objective's own target display
-## name below, because the file name and the record id disagree for this
-## roster (enemy_wolf.tres authors id "wolf") and a hardcoded id would pin
-## the filename instead of the catalog.
+## name below, because the file name and the record id disagree for this roster
+## (enemy_wolf.tres authors id "wolf") and a hardcoded id would pin the filename
+## instead of the catalog.
 const WOLF_ID_FALLBACK := "wolf"
 const WOLVES_IN_OBJECTIVE := 10
-## A stall guard, not a performance target: the loop now runs 22 beats,
-## including three 3D beats (dress, move, dungeon), and physics frames take
-## 50-100 ms on a box running four lanes at once.
-const WATCHDOG_S := 240.0
-
-var _fails: Array = []
-var _passes := 0
-var _beat := "boot"
-
-var _globe: Node = null
-var _player: Node = null
-var _qs = null
-var _ss = null
-var _zm = null
-var _hub = null
-var _ds = null
-var _es = null
-
-var _completed := [0]
-var _kill_events := [0]
-var _kill_credited := [0]
-var _progress_events := [0]
-var _rewarded: Array = []
-var _level_ups := [0]
-var _watchdog_fired := [false]
-
-## Second half of the loop: shop, a door, the instance boss, and death.
-var _vs = null
-var _ws = null
-var _rs = null
-var _ivs = null
-var _df = null
-var _tm = null
-var _emote_svc = null
-var _emote_started := [0]
-var _gateway_refusals: Array = []
-var _respawn_inits: Array = []
-var _respawn_done: Array = []
-var _boss_rewards: Array = []
 
 
-func _initialize() -> void:
-	var wd := Timer.new()
-	wd.wait_time = WATCHDOG_S
-	wd.one_shot = true
-	# autostart, because a Timer created in _initialize is not in the tree
-	# yet and start() there fails with "not inside the scene tree" -- which
-	# is how a stalled beat went unnoticed until an external timeout killed
-	# the run.
-	wd.autostart = true
-	wd.timeout.connect(func() -> void:
-		if not _watchdog_fired[0]:
-			_watchdog_fired[0] = true
-			print("FAIL: watchdog -- the slice stalled in beat '%s'" % _beat)
-			quit(1))
-	root.add_child(wd)
-	_run.call_deferred()
+## A stall guard, not a performance target: the core loop's heaviest beats are
+## the ten-kill objective, the boar hunt and a save/load cycle. Measured wall
+## time is reported in the round's TASKS entry; the guard sits well above it and
+## well below the harness's own external timeout.
+func watchdog_seconds() -> float:
+	return 150.0
 
 
-func _run() -> void:
-	print("=== VERTICAL SLICE: one loop, start to save file ===")
-	var boot = load("res://tests/support/globe_boot.gd")
-	_globe = await boot.boot(self)
-	if _globe == null:
-		print("FAIL: boot -- globe_world.tscn would not load")
-		quit(1)
-		return
-	current_scene = _globe
-	await process_frame
+func title() -> String:
+	return "VERTICAL SLICE"
 
-	_qs = root.get_node_or_null("QuestService")
-	_ss = root.get_node_or_null("SpawnService")
-	_zm = root.get_node_or_null("ZoneManager")
-	_hub = root.get_node_or_null("EventHub")
-	_ds = root.get_node_or_null("DataService")
-	_es = root.get_node_or_null("EntityService")
-	_ws = root.get_node_or_null("WorldService")
-	_rs = root.get_node_or_null("RespawnService")
-	_ivs = root.get_node_or_null("InventoryService")
-	_df = root.get_node_or_null("DeathFeatures")
-	_tm = root.get_node_or_null("TargetingManager")
-	_vs = load("res://core/services/vendor_service.gd").singleton()
-	_player = _globe.get("player")
-	if _qs == null or _ss == null or _zm == null or _hub == null or _ds == null:
-		print("FAIL: boot -- core services missing (qs=%s ss=%s zm=%s hub=%s ds=%s)" % [
-			str(_qs), str(_ss), str(_zm), str(_hub), str(_ds)])
-		quit(1)
-		return
-	if _player == null or not is_instance_valid(_player):
-		print("FAIL: boot -- no hero in the scene")
-		quit(1)
-		return
 
-	_hub.kill_rewarded.connect(func(_e, _k, r) -> void:
-		_kill_events[0] += 1
-		if str(r.get("player_id", "")) != "":
-			_kill_credited[0] += 1)
-	_qs.quest_updated.connect(func(_pid: String, qid: String, _oid: String, _cur: int) -> void:
-		if qid == QUEST_ID:
-			_progress_events[0] += 1)
-	_qs.quest_completed.connect(func(_pid: String, qid: String) -> void:
-		if qid == QUEST_ID:
-			_completed[0] += 1)
-	_qs.quest_rewarded.connect(func(_pid: String, qid: String, rewards: Dictionary) -> void:
-		if qid == QUEST_ID:
-			_rewarded.append(rewards))
-	if "leveled_up" in _player:
-		_player.leveled_up.connect(func(_lvl: int) -> void: _level_ups[0] += 1)
-	if _ws != null and _ws.has_signal("gateway_refused"):
-		_ws.gateway_refused.connect(func(gid: String, _e, reason: String) -> void:
-			_gateway_refusals.append({"gateway_id": gid, "reason": reason}))
-	if _rs != null and _rs.has_signal("respawn_initiated"):
-		_rs.respawn_initiated.connect(func(_p, mode, data: Dictionary) -> void:
-			_respawn_inits.append({"mode": mode, "data": data}))
-		_rs.respawn_completed.connect(func(_p, pos: Vector3) -> void:
-			_respawn_done.append(pos))
-
+func stages() -> void:
 	# Let the world finish its boot wave (zone entry, starter accepts).
 	await _wait(1.0)
 
@@ -846,443 +730,5 @@ func _run() -> void:
 		ir_torn and _ss.get_instance_boss(ir_room_a) == null,
 		"torn=%s boss_left=%s" % [str(ir_torn), str(_ss.get_instance_boss(ir_room_a))])
 
-	# --- 20. DRESS ---------------------------------------------------------
-	# The gear law has its own gates. This beat asks the loop's question: does
-	# the hero a player actually controls wear the authored set, counted off the
-	# BODY (not off GearMount's return value), and does unequipping take exactly
-	# that piece off?
-	_enter("dress")
-	var dr_bag = _player.get("inventory_component")
-	var dr_pieces: Array = []
-	var dr_set_name := ""
-	var dr_json_file := FileAccess.open("res://data/models/gear/gear_parts.json", FileAccess.READ)
-	if dr_json_file != null:
-		var dr_json: Variant = JSON.parse_string(dr_json_file.get_as_text())
-		if dr_json is Dictionary:
-			for dr_set in (dr_json.get("sets", []) as Array):
-				if str(dr_set.get("id", "")) == "set_concord_vanguard":
-					dr_set_name = str(dr_set.get("display_name", ""))
-					for dr_piece in (dr_set.get("pieces", []) as Array):
-						dr_pieces.append(str(dr_piece))
-	_check("dress -- the authored set lists its six pieces",
-		dr_bag != null and dr_pieces.size() == 6,
-		"set='%s' pieces=%d %s bag=%s" % [dr_set_name, dr_pieces.size(),
-			str(dr_pieces), str(dr_bag != null)])
-	var dr_rig := RigStruct.get_instance()
-	var dr_slot_nodes := {}
-	var dr_slot_bones := {}
-	var dr_refusals: Array = []
-	var dr_pair_bad: Array = []
-	var dr_scale_bad: Array = []
-	if dr_bag != null:
-		for dr_id in dr_pieces:
-			var dr_rec = load("res://data/items/%s.tres" % dr_id)
-			if dr_rec == null:
-				dr_refusals.append("%s: no item record" % dr_id)
-				continue
-			var dr_added: bool = dr_bag.add_item(dr_rec, 1)
-			var dr_inv_slot: int = _find_slot(dr_bag, str(dr_rec.id))
-			var dr_eq_slot: int = int(dr_rec.equip_slot)
-			if not dr_added or dr_inv_slot < 0 or not bool(dr_bag.equip_item(dr_inv_slot, dr_eq_slot)):
-				dr_refusals.append("%s: equip refused (added=%s inv_slot=%d)" % [dr_id, str(dr_added), dr_inv_slot])
-				continue
-			var dr_nodes: Array = dr_bag.get_gear_nodes(dr_eq_slot)
-			dr_slot_nodes[dr_id] = dr_nodes.size()
-			var dr_bones: Array = []
-			var dr_scales: Array = []
-			for dr_node in dr_nodes:
-				var dr_att = dr_node.get_parent()
-				var dr_bone := str(dr_att.bone_name) if dr_att != null and "bone_name" in dr_att else ""
-				dr_bones.append(dr_bone)
-				dr_scales.append(float(dr_node.scale.x))
-				if dr_bone == "" or not dr_bone == str(dr_rec.attach_bone):
-					if not dr_bone == str(dr_rig.mirror_bone(str(dr_rec.attach_bone))):
-						dr_pair_bad.append("%s on '%s'" % [dr_id, dr_bone])
-				if float(dr_node.scale.x) <= 0.0:
-					dr_scale_bad.append("%s scale %.3f" % [dr_id, float(dr_node.scale.x)])
-			dr_slot_bones[dr_id] = dr_bones
-			var dr_want: int = 2 if bool(dr_rec.gear_pair) else 1
-			if dr_nodes.size() != dr_want:
-				dr_pair_bad.append("%s mounted %d (want %d)" % [dr_id, dr_nodes.size(), dr_want])
-			if dr_scales.size() == 2 and not is_equal_approx(float(dr_scales[0]), float(dr_scales[1])):
-				dr_pair_bad.append("%s sides scale %.3f/%.3f" % [dr_id, float(dr_scales[0]), float(dr_scales[1])])
-	var dr_all_bones: Dictionary = {}
-	for dr_bone_list in dr_slot_bones.values():
-		for dr_b in (dr_bone_list as Array):
-			dr_all_bones[str(dr_b)] = true
-	var dr_skel: Skeleton3D = null
-	var dr_root = _player.get("body_model")
-	if dr_root != null:
-		# The skeleton is somewhere under the mounted body, not necessarily a
-		# direct child -- walk the subtree (the same thing GearMount does).
-		var dr_pending: Array = [(dr_root as Node)]
-		while not dr_pending.is_empty() and dr_skel == null:
-			var dr_n: Node = dr_pending.pop_front()
-			if dr_n is Skeleton3D:
-				dr_skel = dr_n
-				break
-			dr_pending.append_array(dr_n.get_children())
-	var dr_real_bones := 0
-	for dr_bone_name in dr_all_bones.keys():
-		if dr_skel != null and dr_skel.find_bone(str(dr_bone_name)) >= 0:
-			dr_real_bones += 1
-	_check("dress -- all six pieces equip through the real door and the body wears eight meshes",
-		dr_refusals.is_empty() and dr_slot_nodes.size() == 6 and int(dr_all_bones.size()) == 8
-			and dr_real_bones == 8,
-		"equipped=%d refused=%s nodes=%s bones=%d on-skeleton=%d" % [
-			dr_slot_nodes.size(), str(dr_refusals), str(dr_slot_nodes),
-			int(dr_all_bones.size()), dr_real_bones])
-	_check("dress -- the two paired pieces mount both sides at one profile scale",
-		dr_pair_bad.is_empty() and dr_scale_bad.is_empty(),
-		"pair/problems=%s scales=%s bones=%s" % [str(dr_pair_bad), str(dr_scale_bad), str(dr_slot_bones)])
-	var dr_boots_slot: int = int(load("res://data/items/item_gear_boots_canon.tres").equip_slot)
-	var dr_before_un = dr_bag.get_gear_nodes(dr_boots_slot).size() if dr_bag != null else -1
-	var dr_un = bool(dr_bag.unequip_item(dr_boots_slot)) if dr_bag != null else false
-	await process_frame
-	var dr_after_un = dr_bag.get_gear_nodes(dr_boots_slot).size() if dr_bag != null else -1
-	var dr_still := 0
-	for dr_slot in dr_slot_nodes.keys():
-		var dr_keep_slot: int = int(load("res://data/items/%s.tres" % str(dr_slot)).equip_slot)
-		if dr_keep_slot != dr_boots_slot:
-			dr_still += dr_bag.get_gear_nodes(dr_keep_slot).size() if dr_bag != null else 0
-	_check("dress -- unequipping the boots frees exactly its two sides and nothing else",
-		dr_un and dr_before_un == 2 and dr_after_un == 0 and dr_still == 6,
-		"unequip=%s boots %d->%d, other pieces still mounted=%d" % [
-			str(dr_un), dr_before_un, dr_after_un, dr_still])
-
-	# --- 21. MOVE ----------------------------------------------------------
-	# The clip a player sees is chosen from SPEED by the rigstruct contract.
-	# Drive the hero through the touch-HUD's own input door (the same
-	# `_virtual_move` the joystick writes) and read the body's AnimationPlayer.
-	# The ground is cleared of hostiles first: an ambient wolf killing the hero
-	# mid-read respawns the body and remounts the player, which the beat then
-	# graded as "no clip" (measured, not hypothetical).
-	_enter("move")
-	var mv_zone := "zone_starter_plains"
-	var mv_stand_tries := 0
-	while str(_zm.get_entity_zone_id(_player)) != mv_zone and mv_stand_tries < 3:
-		_zm.entity_exit_zone(_player)
-		_zm.entity_enter_zone(_player, _zm.get_zone(mv_zone))
-		# ZoneManager locks EVERY entry for 2 s after any denial (keyed per
-		# entity), so a refused stand needs to outlast that window.
-		await _wait(2.2 if mv_stand_tries > 0 or str(_zm.get_entity_zone_id(_player)) != mv_zone else 0.2)
-		mv_stand_tries += 1
-	await _wait(0.2)
-	_player.health_component.heal(int(_player.health_component.max_health))
-	var mv_cleared := 0
-	if _es != null:
-		for mv_mob in _es.get_entities_in_radius(_player.global_position, 45.0, Entity.EntityType.ENEMY):
-			if mv_mob != null and is_instance_valid(mv_mob):
-				mv_mob.queue_free()
-				mv_cleared += 1
-	await process_frame
-	await process_frame
-	var mv_anim: AnimationPlayer = PlayerBodyModel.find_animation_player(_player)
-	_check("move -- the hero's body carries one animation player and one animator",
-		mv_anim != null and _rig() != null and not bool(_player.health_component.is_dead()),
-		"anim=%s animator=%s hostiles_cleared=%d hp=%d" % [str(mv_anim), str(_rig()),
-			mv_cleared, int(_player.health_component.current_health)])
-	# Four camera-relative directions; keep the one the ground actually lets the
-	# hero walk, so the beat measures the clip law and not a wall.
-	var mv_dirs: Array = [Vector2(0.0, 1.0), Vector2(1.0, 0.0), Vector2(0.0, -1.0), Vector2(-1.0, 0.0)]
-	var mv_best := Vector2(0.0, 1.0)
-	var mv_best_speed := -1.0
-	_player.set("_virtual_input_on", true)
-	for mv_dir in mv_dirs:
-		_player.set("_virtual_move", mv_dir)
-		var mv_try := 0.0
-		for mv_i in range(14):
-			await physics_frame
-			mv_try = maxf(mv_try, _hspd())
-		if mv_try > mv_best_speed:
-			mv_best_speed = mv_try
-			mv_best = mv_dir
-	_player.set("_virtual_move", mv_best)
-	var mv_walk := ""
-	for mv_i in range(45):
-		await physics_frame
-		mv_walk = _body_clip()
-		if mv_walk == "walk":
-			break
-	var mv_walk_speed := _hspd()
-	_check("move -- holding forward puts the live body in the walk clip",
-		mv_walk == "walk" and mv_walk_speed > 0.5,
-		"clip='%s' speed=%.2f m/s dir=%s (best of four %.2f)" % [mv_walk, mv_walk_speed,
-			str(mv_best), mv_best_speed])
-	# The sprint band is only reachable while the stamina tank lasts, and the
-	# four-direction probe above already spent some of it. Fill it.
-	_player.current_stamina = float(_player.max_stamina)
-	_player.set("_virtual_sprint", true)
-	var mv_run := ""
-	var mv_run_speed := 0.0
-	for mv_i in range(180):
-		await physics_frame
-		mv_run = _body_clip()
-		# Sample the MAX across frames: the frame a clip flips can be a
-		# collision frame whose velocity reads zero, and a single sample there
-		# graded a real run as 0.00 m/s (measured).
-		mv_run_speed = maxf(mv_run_speed, _hspd())
-		if mv_run == "run" and mv_run_speed > mv_walk_speed:
-			break
-	_check("move -- sprinting crosses the authored run band and the body runs",
-		mv_run == "run" and mv_run_speed > mv_walk_speed,
-		"clip='%s' speed=%.2f m/s (walk was %.2f), sprinting=%s" % [
-			mv_run, mv_run_speed, mv_walk_speed, str(_player.get("is_sprinting"))])
-	# A blow while running: the flinch outranks the stride, and when it ends the
-	# body resumes the stride rather than snapping to idle.
-	_player.take_damage(1, null, "physical", false)
-	var mv_hurt := _body_clip()
-	var mv_os := str(_rig().get("one_shot_state")) if _rig() != null else ""
-	_check("move -- a landed blow flinches a running body",
-		mv_hurt == "hurt" and mv_os == "hurt",
-		"clip='%s' one_shot='%s'" % [mv_hurt, mv_os])
-	var mv_back := ""
-	for mv_i in range(120):
-		await physics_frame
-		var mv_rig_now = _rig()
-		if mv_rig_now != null and not bool(mv_rig_now.call("is_playing_one_shot")):
-			mv_back = _body_clip()
-			break
-	_check("move -- when the flinch ends the body goes back to the stride it was in",
-		mv_back == "run",
-		"clip='%s' (expected run) speed=%.2f m/s" % [mv_back, _hspd()])
-	_player.set("_virtual_move", Vector2.ZERO)
-	_player.set("_virtual_sprint", false)
-	_player.set("_virtual_input_on", false)
-	var mv_idle := ""
-	for mv_i in range(120):
-		await physics_frame
-		mv_idle = _body_clip()
-		if mv_idle == "idle" and _hspd() < 0.5:
-			break
-	_check("move -- releasing the stick settles the body back to idle",
-		mv_idle == "idle" and _hspd() < 0.5,
-		"clip='%s' speed=%.2f m/s" % [mv_idle, _hspd()])
-
-	# --- 22. DUNGEON -------------------------------------------------------
-	# The loop's own hero runs a dungeon through the LOBBY door (beat 11 already
-	# proves the authored gateway leads into the zone, so this beat is about the
-	# room: is the hero seated, does the boss die to their own hand, and does the
-	# cleared room refuse to pay or re-arm). No teleporting here: joining the
-	# lobby is the player's own door and it works from wherever the body stands.
-	_enter("dungeon_run")
-	var dn_zone := "zone_dungeon_forest_depths"
-	var dn_svc = root.get_node_or_null("InstanceService")
-	var dn_party: Array[String] = []
-	var dn_join: Dictionary = {}
-	var dn_tries := 0
-	while dn_tries < 4 and str(dn_join.get("instance_id", "")) == "":
-		dn_join = dn_svc.join_dungeon(_player, dn_zone, dn_party) if dn_svc != null else {}
-		if str(dn_join.get("instance_id", "")) == "":
-			dn_tries += 1
-			await _wait(1.0)
-	var dn_room := str(dn_join.get("instance_id", ""))
-	if dn_room == "" and dn_svc != null:
-		dn_room = str(dn_svc.live_instance_id(dn_zone))
-	# Seated = the room's own roster holds the hero. Where the body physically
-	# stands is the seamless detector's call (a seat does not teleport the body).
-	var dn_seated := false
-	var dn_roster: Array = (_zm.get_instance(dn_room).get("players", []) as Array) if dn_room != "" else []
-	for dn_member in dn_roster:
-		var dn_mid := str(dn_member.entity_id) if dn_member != null and "entity_id" in dn_member else str(dn_member)
-		if dn_mid == pid:
-			dn_seated = true
-	_check("dungeon -- the lobby door seats the hero in a live room of the authored dungeon",
-		dn_room != "" and bool(dn_join.get("capacity_ok", dn_room != "")) and dn_seated,
-		"tries=%d join=%s room='%s' seated=%s roster=%s" % [dn_tries,
-			str(dn_join.get("capacity_ok", false)), dn_room, str(dn_seated), str(dn_roster)])
-	var dn_boss = _ss.get_instance_boss(dn_room) if dn_room != "" else null
-	var dn_boss_wait := 0
-	while (dn_boss == null or not is_instance_valid(dn_boss)) and dn_boss_wait < 30:
-		await _wait(0.1)
-		dn_boss = _ss.get_instance_boss(dn_room) if dn_room != "" else null
-		dn_boss_wait += 1
-	_check("dungeon -- the room the lobby opened is armed with its boss",
-		dn_boss != null and is_instance_valid(dn_boss),
-		"room='%s' boss=%s waited=%d" % [dn_room, str(dn_boss), dn_boss_wait])
-	var dn_paid := 0
-	if dn_boss != null and is_instance_valid(dn_boss):
-		var dn_xp_pre := int(_player.experience)
-		dn_boss.take_damage(999999999, _player)
-		await _wait(0.4)
-		dn_paid = int(_player.experience) - dn_xp_pre
-	var dn_cleared := bool(_zm.is_instance_cleared(dn_room)) if dn_room != "" else false
-	var dn_rec: Dictionary = _zm.get_instance(dn_room) if dn_room != "" else {}
-	var dn_hand := str(dn_rec.get("cleared_by", ""))
-	_check("dungeon -- the hero's own boss pays once and the room records whose hand cleared it",
-		dn_paid > 0 and dn_cleared and dn_hand == pid,
-		"paid=%d xp cleared=%s by='%s' (hero '%s')" % [dn_paid, str(dn_cleared), dn_hand, pid])
-	var dn_rejoin: Dictionary = dn_svc.join_dungeon(_player, dn_zone, dn_party) if dn_svc != null else {}
-	var dn_boss_again = _ss.get_instance_boss(dn_room) if dn_room != "" else null
-	var dn_arm := str(_ss.instance_boss_refusal(dn_room)) if dn_room != "" else ""
-	_check("dungeon -- walking back in does not re-arm the cleared room's boss",
-		dn_boss_again == null and dn_arm.contains("cleared"),
-		"boss_now=%s rearm='%s' rejoin_room='%s'" % [str(dn_boss_again), dn_arm,
-			str(dn_rejoin.get("instance_id", ""))])
-	var dn_torn: bool = _zm.destroy_instance(dn_room) if dn_room != "" else false
-	_check("dungeon -- the cleared room tears down after the run",
-		dn_torn and _ss.get_instance_boss(dn_room) == null,
-		"torn=%s boss_left=%s" % [str(dn_torn), str(_ss.get_instance_boss(dn_room))])
 
 	_finish()
-
-
-
-## --------------------------------------------------------------- receipts
-
-func _check(label: String, ok: bool, detail: String = "") -> void:
-	if ok:
-		_passes += 1
-		print("PASS: %s -- %s" % [label, detail])
-	else:
-		_fails.append(label)
-		print("FAIL: %s -- %s" % [label, detail])
-
-
-func _enter(name: String) -> void:
-	_beat = name
-	print("--- beat: %s (t=%d ms)" % [name, Time.get_ticks_msec()])
-
-
-## The emote service is a STATIC singleton: it outlives this SceneTree, so a
-## connection made from here must be dropped before quitting (a lambda left
-## connected to a dead scene aborted the engine in cleanup).
-func _on_emote_started(_pid: String, _id: String, _clip: String) -> void:
-	_emote_started[0] += 1
-
-
-func _finish() -> void:
-	if _emote_svc != null and _emote_svc.emote_started.is_connected(_on_emote_started):
-		_emote_svc.emote_started.disconnect(_on_emote_started)
-	print("")
-	if _fails.is_empty():
-		print("=== VERTICAL SLICE: %d/%d beats passed ===" % [_passes, _passes])
-		quit(0)
-	else:
-		print("=== VERTICAL SLICE: %d passed, %d failed: %s ===" % [
-			_passes, _fails.size(), str(_fails)])
-		quit(1)
-
-
-## Wait (bounded) until the spawned body is registered with EntityService,
-## so the kill has a credit to resolve. Returns whether it got there.
-func _wait_registered(mob) -> bool:
-	var deadline := Time.get_ticks_msec() + 500
-	while Time.get_ticks_msec() < deadline:
-		if mob == null or not is_instance_valid(mob):
-			return false
-		if _es == null or not ("entity_id" in mob):
-			return true
-		if _es.get_entity(str(mob.entity_id)) != null:
-			return true
-		await process_frame
-	return false
-
-
-## The hero's horizontal speed (the number the clip bands are read from).
-func _hspd() -> float:
-	if not ("velocity" in _player):
-		return 0.0
-	var v: Vector3 = _player.velocity
-	return Vector3(v.x, 0.0, v.z).length()
-
-
-## The clip name the live body is playing right now (re-resolved every read: a
-## respawn remounts the body and frees the old player).
-func _body_clip() -> String:
-	var a: AnimationPlayer = PlayerBodyModel.find_animation_player(_player)
-	return str(a.current_animation) if a != null and is_instance_valid(a) else ""
-
-
-## The hero's animator (re-read for the same reason).
-func _rig():
-	return _player.get("rig_animator") if "rig_animator" in _player else null
-
-
-## A body's health through whichever surface it exposes: the player mirrors
-## `current_health`, an Enemy carries the same field.
-func _body_health(body) -> int:
-	if body == null or not is_instance_valid(body):
-		return 0
-	if "current_health" in body:
-		return int(body.current_health)
-	var hc = body.get("health_component")
-	if hc != null and "current_health" in hc:
-		return int(hc.current_health)
-	return 0
-
-
-## The journal's detail column, as a player reads it: every Label and
-## RichTextLabel under the column, flattened. (RichTextLabel keeps its BBCode in
-## `.text`, so the assertion matches the sentence inside the tags.)
-func _detail_text(node: Node) -> String:
-	var out := ""
-	if node == null:
-		return out
-	for child in node.get_children():
-		if child is Label:
-			out += str(child.text) + " | "
-		elif child is RichTextLabel:
-			out += str(child.text) + " | "
-		elif child.get_child_count() > 0:
-			out += _detail_text(child)
-	return out
-
-
-## Spawn one enemy next to the hero, wait for its registration, kill it, and
-## report whether the body actually died.
-func _kill_one(enemy_id: String, zone_id: String) -> Dictionary:
-	if enemy_id == "":
-		return {"ok": false, "reason": "no enemy id"}
-	var spot: Vector3 = _player.global_position + Vector3(1.5, 0.0, 0.0)
-	var mob = _ss.spawn_enemy_direct(enemy_id, spot, zone_id, 0, -1, false)
-	if mob == null or not is_instance_valid(mob):
-		return {"ok": false, "reason": "spawn returned no body"}
-	await _wait_registered(mob)
-	mob.take_damage(999999, _player)
-	await _wait(0.05)
-	return {"ok": (not is_instance_valid(mob)) or (not mob.is_alive())}
-
-
-## Create a dungeon room, working around the instance rate limit (a burst of
-## creates is throttled by QoS, which is a refusal, not a failure of the room).
-func _create_room(owner_id: String) -> String:
-	var tries := 0
-	while tries < 3:
-		var room := str(_zm.create_instance("zone_dungeon_forest_depths", owner_id))
-		if room != "":
-			await _wait(0.3)
-			return room
-		tries += 1
-		await _wait(1.0)
-	return ""
-
-
-func _wait(seconds: float) -> void:
-	await create_timer(seconds).timeout
-
-
-## The bag's own slot walk (InventoryComponent has no find-by-id door: a
-## has_item helper does not exist, and get_all_items() skips gaps so its
-## index drifts from the slot every sale needs).
-func _find_slot(bag, item_id: String) -> int:
-	if bag == null:
-		return -1
-	for i in range(bag.get_total_slots()):
-		var it = bag.get_item(i)
-		if it != null and str(it.id) == item_id:
-			return i
-	return -1
-
-
-## The purse may be a mounted wallet (the one-purse law) or the body's own
-## mirror; read whichever owns the value so a reward delta is measured where
-## gold actually lands.
-func _gold() -> int:
-	if "inventory_component" in _player:
-		var comp = _player.get("inventory_component")
-		if comp != null and is_instance_valid(comp) and comp.has_method("get_gold"):
-			return int(comp.get_gold())
-	if "gold" in _player:
-		return int(_player.gold)
-	return 0
