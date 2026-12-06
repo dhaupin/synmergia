@@ -74,6 +74,7 @@ var _layer_profiles: Dictionary = {}
 var _calibration: Dictionary = {}
 var _signs: Dictionary = {}
 var _acts: Dictionary = {}
+var _roads: Dictionary = {}
 var _mysteries: Dictionary = {}
 var _events: Dictionary = {}
 var _furnishings: Dictionary = {}
@@ -148,6 +149,7 @@ func load_all_data() -> void:
 	load_hitbox_profiles()
 	load_layer_profiles()
 	load_signs()
+	load_roads()
 	load_acts()
 	load_gates()
 	load_security_gates()
@@ -798,6 +800,25 @@ func get_calibration_tiers() -> Dictionary:
 func load_signs() -> void:
 	_signs = _scan_directory(_data_path + "signs", "sign")
 	GameLog.info("DataService: Loaded %d signs" % _signs.size())
+
+## Load the cartway records from data/roads/. These were DECLARED in
+## data/relations.json and in relation_families (so the relation lint blessed
+## them) while nothing ever scanned the directory: two authored road records
+## whose speed, tint, clearance and bridge laws reached no consumer. A declared
+## family with no loader is a record that reads as data and behaves as a
+## comment.
+func load_roads() -> void:
+	_roads = _scan_directory(_data_path + "roads", "road")
+	GameLog.info("DataService: Loaded %d roads" % _roads.size())
+
+
+## One authored road record by id, or null.
+func get_road(id: String) -> Resource:
+	return _roads.get(id)
+
+
+func get_roads() -> Dictionary:
+	return _roads
 
 ## Load Acts of the Concord Chronicle from data/acts/.
 func load_acts() -> void:

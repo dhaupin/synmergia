@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "road_trail_dirt"
 display_name = "Dirt Trail"
 description = "A packed-earth footpath worn smooth by carts and boots. Beasts give it room."
+world_kind = 0
 surface = 0
 speed_multiplier = 1.05
 clearance_m = 600.0
