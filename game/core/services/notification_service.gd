@@ -1163,6 +1163,8 @@ func _notif_type_for_kind(kind: int) -> int:
 			return NotificationType.INFO
 		NotifKind.MOUNT_ACQUIRED, NotifKind.MOUNT_SUMMONED, NotifKind.MOUNT_DISMISSED:
 			return NotificationType.INFO
+		NotifKind.GATEWAY_REFUSED, NotifKind.INSTANCE_REFUSED:
+			return NotificationType.WARNING
 		_:
 			return NotificationType.SYSTEM
 
@@ -1175,7 +1177,8 @@ func _priority_for_kind(kind: int) -> int:
 		NotifKind.PLAYER_WARNED, NotifKind.ITEM_FULL, NotifKind.ITEM_TRADE_REJECT, \
 		NotifKind.QOS_DEGRADED, NotifKind.RATE_LIMITED, NotifKind.RESPAWN_PENALTY_APPLIED, \
 		NotifKind.FACTION_PVP_MODE_CHANGED, NotifKind.MOUNT_SUMMONED, \
-		NotifKind.MOUNT_DISMISSED, NotifKind.MOUNT_ACQUIRED, NotifKind.AGENT_PRESENCE:
+		NotifKind.MOUNT_DISMISSED, NotifKind.MOUNT_ACQUIRED, NotifKind.AGENT_PRESENCE, \
+		NotifKind.GATEWAY_REFUSED, NotifKind.INSTANCE_REFUSED:
 			return Priority.NORMAL
 		_:
 			return Priority.LOW

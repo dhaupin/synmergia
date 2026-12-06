@@ -15,8 +15,15 @@
 extends Node
 
 const InstanceContract = preload("res://core/schemas/instance_contract.gd")
+## A refusal is player feedback: the reason the LAW authored is what the
+## player is told, so it rides the one notification pipeline.
+const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 
 signal lobby_state_changed(zone_id: String, instance_id: String, state: int)
+## The front door said no. Typed so a lobby/party surface can show the
+## reason without parsing a toast, and emitted next to the toast so the
+## two can never disagree (one reason string, one emit site).
+signal join_refused(entity_id: String, zone_id: String, reason: String)
 ## (instance_contract_changed was REMOVED (no-void): a zone's contract
 ## is boot-static -- gravity, capacity and deadline all read from
 ## ZoneData with NO runtime mutate path, so the name could never
@@ -122,14 +129,21 @@ func join_instance(entity, zone_id: String, party_ids: Array[String] = []) -> Di
 	if ZoneManager == null:
 		return {"capacity_ok": false, "instance_id": ""}
 	if not is_instanced_zone(zone_id):
-		return {"capacity_ok": false, "instance_id": ""}
+		return _refuse_join(entity, zone_id, "'%s' is not an instanced zone" % zone_id)
 	var zone: ZoneData = ZoneManager.get_zone(zone_id)
-	if zone == null or not zone.can_enter(entity):
-		return {"capacity_ok": false, "instance_id": ""}
+	if zone == null:
+		return _refuse_join(entity, zone_id, "zone '%s' does not exist" % zone_id)
+	if not zone.can_enter(entity):
+		return _refuse_join(entity, zone_id,
+			"you may not enter '%s' (the zone's own entry law refused this body)" % zone_id)
 
-	var instance_id: String = _route_instance(zone_id, entity, party_ids)
+	var route: Dictionary = _route_instance(zone_id, entity, party_ids)
+	var instance_id: String = str(route.get("instance_id", ""))
+	var route_refusal: String = str(route.get("refusal", ""))
+	if route_refusal != "":
+		return _refuse_join(entity, zone_id, route_refusal, instance_id)
 	if instance_id == "":
-		return {"capacity_ok": false, "instance_id": ""}
+		return _refuse_join(entity, zone_id, "no room in '%s' could be opened" % zone_id)
 
 	var data: Dictionary = ZoneManager.get_instance(instance_id)
 	var started: bool = _instance_started(data)
@@ -157,14 +171,21 @@ func join_party_instance(entity, zone_id: String, party_ids: Array[String]) -> D
 	if ZoneManager == null:
 		return {"capacity_ok": false, "instance_id": ""}
 	if not is_instanced_zone(zone_id):
-		return {"capacity_ok": false, "instance_id": ""}
+		return _refuse_join(entity, zone_id, "'%s' is not an instanced zone" % zone_id)
 	var zone: ZoneData = ZoneManager.get_zone(zone_id)
-	if zone == null or not zone.can_enter(entity):
-		return {"capacity_ok": false, "instance_id": ""}
+	if zone == null:
+		return _refuse_join(entity, zone_id, "zone '%s' does not exist" % zone_id)
+	if not zone.can_enter(entity):
+		return _refuse_join(entity, zone_id,
+			"you may not enter '%s' (the zone's own entry law refused this body)" % zone_id)
 
-	var instance_id: String = _route_instance(zone_id, entity, party_ids)
+	var route: Dictionary = _route_instance(zone_id, entity, party_ids)
+	var instance_id: String = str(route.get("instance_id", ""))
+	var route_refusal: String = str(route.get("refusal", ""))
+	if route_refusal != "":
+		return _refuse_join(entity, zone_id, route_refusal, instance_id)
 	if instance_id == "":
-		return {"capacity_ok": false, "instance_id": ""}
+		return _refuse_join(entity, zone_id, "no room in '%s' could be opened" % zone_id)
 
 	var data: Dictionary = ZoneManager.get_instance(instance_id)
 	var started: bool = _instance_started(data)
@@ -247,7 +268,8 @@ func zone_kind(zone_id: String) -> String:
 ## not beside it. Returns the same shape as join_instance.
 func join_dungeon(entity, zone_id: String, party_ids: Array[String] = []) -> Dictionary:
 	if zone_kind(zone_id) != "dungeon":
-		return {"capacity_ok": false, "instance_id": ""}
+		return _refuse_join(entity, zone_id, "'%s' (%s) is not a dungeon" % [
+			zone_id, zone_kind(zone_id)])
 	var result: Dictionary = join_party_instance(entity, zone_id, party_ids) \
 		if not party_ids.is_empty() else join_instance(entity, zone_id)
 	if not bool(result.get("capacity_ok")):
@@ -388,30 +410,76 @@ func _force_instance(zone_id: String, instance_id: String) -> void:
 	_arena_zones[zone_id] = true
 
 
-func _route_instance(zone_id: String, entity, party_ids: Array[String]) -> String:
+## Route a join to a room, or say WHY not. The refusal text is the LAW's own
+## wording (ZoneManager.instance_refusal / SpawnService.instance_boss_refusal);
+## this function never re-words a verdict it did not make.
+func _route_instance(zone_id: String, entity, party_ids: Array[String]) -> Dictionary:
 	if _forced_instance.has(zone_id):
-		return str(_forced_instance[zone_id])
+		return {"instance_id": str(_forced_instance[zone_id]), "refusal": ""}
 	if ZoneManager == null:
-		return ""
+		return {"instance_id": "", "refusal": "no zone manager to route '%s'" % zone_id}
 	if not party_ids.is_empty():
 		var routed: String = ZoneManager.get_or_create_party_instance(zone_id, party_ids[0], party_ids)
 		if routed != "":
-			return routed
+			var party_cleared := _cleared_refusal(routed)
+			if party_cleared != "":
+				return {"instance_id": routed, "refusal": party_cleared}
+			return {"instance_id": routed, "refusal": ""}
 	# Solo path (S9 contract): open joins land in THE live instance
 	# for the base zone; when it is full the join is refused (the
-		# caller queues) -- never silently open a second instance.
+	# caller queues) -- never silently open a second instance.
 	var live: String = live_instance_id(zone_id)
 	if live != "":
-		return live
+		# A cleared room has nothing left to open, and the room itself is the
+		# authority on that (SpawnService names the hand that cleared it).
+		var cleared := _cleared_refusal(live)
+		if cleared != "":
+			return {"instance_id": live, "refusal": cleared}
+		return {"instance_id": live, "refusal": ""}
+	var owner_id: String = str(entity.entity_id) if entity != null and "entity_id" in entity else ""
+	# The split law's reason first, so a player learns WHY instead of spending
+	# the owner's rate-limit token to hear the limiter (ZoneManager's create
+	# consults the same law in the same order).
+	if owner_id != "":
+		var split := str(ZoneManager.instance_refusal(zone_id, owner_id)) \
+			if ZoneManager.has_method("instance_refusal") else ""
+		if split != "":
+			return {"instance_id": "", "refusal": split}
 	# QoS: instance creation is a rate-limited action (0.05/s per
 	# owner in GameConfig). The requester is the owner of record so
 	# a spamming player cannot churn instances; the limit was dead
 	# code before this attribution (create_instance took no owner).
-	var owner_id: String = str(entity.entity_id) if entity != null and "entity_id" in entity else ""
 	if owner_id != "" and QoSService != null and not QoSService.rate_limit(owner_id, "instance"):
 		GameLog.warn("InstanceService: instance creation rate-limited for %s" % owner_id)
+		return {"instance_id": "", "refusal": "instance creation is rate-limited for '%s'; try again shortly" % owner_id}
+	var made: String = ZoneManager.create_instance(zone_id)
+	if made == "":
+		return {"instance_id": "", "refusal": "could not open a room in '%s'" % zone_id}
+	return {"instance_id": made, "refusal": ""}
+
+
+## The cleared-room verdict, from the ONE owner of it (SpawnService reads
+## ZoneManager's clear record and names the hand). Empty = not cleared.
+func _cleared_refusal(instance_id: String) -> String:
+	if instance_id == "":
 		return ""
-	return ZoneManager.create_instance(zone_id)
+	var spawn = get_node_or_null("/root/SpawnService")
+	if spawn == null or not spawn.has_method("instance_boss_refusal"):
+		return ""
+	return str(spawn.instance_boss_refusal(instance_id))
+
+
+## Announce a refused join: one reason string, one typed signal, one toast.
+func _refuse_join(entity, zone_id: String, reason: String, instance_id: String = "") -> Dictionary:
+	var who: String = str(entity.entity_id) if entity != null and "entity_id" in entity else ""
+	join_refused.emit(who, zone_id, reason)
+	if who != "" and NotificationService != null and NotificationService.has_method("notify"):
+		NotificationService.notify(
+			NotifKind.INSTANCE_REFUSED, reason, "InstanceService",
+			"instance_refused:%s:%s" % [who, zone_id],
+			{"zone_id": zone_id, "reason": reason},
+			who)
+	return {"capacity_ok": false, "instance_id": instance_id, "refused": true, "reason": reason}
 
 
 func _instance_started(data: Dictionary) -> bool:

@@ -361,6 +361,18 @@ func _remove_history_item(index: int) -> void:
 
 ## Public API
 
+## The face's own book of toasts it has been handed (the notification center
+## renders this list). Public so a gate can prove a reason REACHED the surface
+## without reproducing the face's internals -- a queued toast is one the
+## player will see as the visible slots free up.
+func shown_messages() -> Array[String]:
+	var out: Array[String] = []
+	for row in _notification_history:
+		if row is Dictionary:
+			out.append(str(row.get("message", "")))
+	return out
+
+
 func show_toast(message: String, toast_type: int = ToastType.INFO, title: String = "", duration: float = DEFAULT_DURATION, action: String = "", action_data: Dictionary = {}) -> void:
 	var toast_data := {
 		"message": message,

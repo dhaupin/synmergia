@@ -4,6 +4,10 @@ extends Node
 
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const WorldRegistryScript = preload("res://core/frame/srv/world_registry.gd")
+## A refusal is player feedback: the reason the LAW authored is what the
+## player is told, so it rides the one notification pipeline (never a second
+## copy of the wording, never a private widget).
+const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 
 # World time (in minutes, 0 = midnight)
 var world_time_minutes: int = 0
@@ -391,6 +395,21 @@ func get_gateways_at_position(position: Vector3, radius: float = 10.0) -> Array:
 	return results
 
 ## Use a gateway
+## Tell the player WHY the door said no. The reason string is the law's own
+## (place_refusal / requirement_refusal / self_refusal) -- this only carries
+## it to the one notification pipeline, deduped per door per zone so a player
+## standing at a closed door does not get a wall of identical toasts.
+func _announce_refusal(gateway_id: String, entity, standing: String, reason: String) -> void:
+	var who: String = str(entity.entity_id) if entity != null and "entity_id" in entity else ""
+	if who == "" or NotificationService == null or not NotificationService.has_method("notify"):
+		return
+	NotificationService.notify(
+		NotifKind.GATEWAY_REFUSED, reason, "WorldService",
+		"gateway_refused:%s:%s" % [gateway_id, standing],
+		{"gateway_id": gateway_id, "zone_id": standing, "reason": reason},
+		who)
+
+
 func use_gateway(gateway_id: String, entity) -> Dictionary:
 	var gateway = _gateways.get(gateway_id)
 	if gateway == null:
@@ -416,6 +435,7 @@ func use_gateway(gateway_id: String, entity) -> Dictionary:
 		gateway_refused.emit(gateway_id, entity, place_refusal)
 		GameLog.info("WorldService: %s refused gateway %s: %s" % [
 			entity.display_name, gateway_id, place_refusal])
+		_announce_refusal(gateway_id, entity, standing, place_refusal)
 		return {"refused": true, "reason": place_refusal}
 
 	var refusal: String = gateway.requirement_refusal(entity)
@@ -425,6 +445,7 @@ func use_gateway(gateway_id: String, entity) -> Dictionary:
 		gateway_refused.emit(gateway_id, entity, refusal)
 		GameLog.info("WorldService: %s refused gateway %s: %s" % [
 			entity.display_name, gateway_id, refusal])
+		_announce_refusal(gateway_id, entity, standing, refusal)
 		return {"refused": true, "reason": refusal}
 
 	# Exit current zone (the place law above already resolved the manager)
