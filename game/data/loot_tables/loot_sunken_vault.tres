@@ -48,4 +48,22 @@ entries = [{
 "rarity_weight": 0.6,
 "is_guaranteed": false,
 "conditions": []
+},
+{
+"item_id": "item_gear_pauldrons_canon",
+"min_quantity": 1,
+"max_quantity": 1,
+"drop_rate": 0.12,
+"rarity_weight": 0.9,
+"is_guaranteed": false,
+"conditions": []
+},
+{
+"item_id": "item_gear_girdle_canon",
+"min_quantity": 1,
+"max_quantity": 1,
+"drop_rate": 0.12,
+"rarity_weight": 0.9,
+"is_guaranteed": false,
+"conditions": []
 }]
