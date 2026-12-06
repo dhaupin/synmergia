@@ -70,12 +70,18 @@ func get_catalog(offering, npc_data) -> Array[Dictionary]:
 			# A vendor that cannot price does not advertise (#185).
 			continue
 		var stock := _get_stock_remaining(offering, item.id)
+		var why := purchase_refusal("", item)
 		result.append({
 			"item": item,
 			"price": price,
 			"stock": stock,
 			"unlimited": offering.unlimited_stock,
-			"currency": _entry_currency(item, offering)
+			"currency": _entry_currency(item, offering),
+			# A shelf may show wares a hero cannot buy yet (the level read
+			# needs no buyer), and the buy door refuses them by name.
+			"required_level": int(item.required_level),
+			"locked": why != "",
+			"refusal": why
 		})
 	return result
 
@@ -139,6 +145,12 @@ func buy_item(player_id: String, offering, npc_data, item_id: String, qty: int) 
 	if item == null:
 		return _fail("Item not found: %s" % item_id)
 
+	# The item's own law, asked at the till: a shop may advertise a ware a hero
+	# cannot use yet, but it must not sell it. One door for every vendor.
+	var why: String = purchase_refusal(player_id, item)
+	if why != "":
+		return _fail(why)
+
 	var price: int = _calculate_buy_price(item, offering, npc_data) * qty
 	if price < 0:
 		return _fail("This vendor cannot price that item (no location ladder)")
@@ -191,6 +203,65 @@ func buy_item(player_id: String, offering, npc_data, item_id: String, qty: int) 
 		_decrement_stock(offering, item_id, qty)
 
 	return _ok("Purchased %s" % item.display_name, item)
+
+
+## WHY a buyer cannot take this item: "" means the till may proceed.
+##
+## The requirement is the ITEM's own law (`required_level`, and `required_class`
+## when the hero exposes one), asked once for every vendor -- a per-vendor gate
+## is how a second shop forgets it. The buyer's level comes from a ladder so a
+## headless till still answers:
+##   1. the live hero `EntityService.get_entity(player_id)` (the real path);
+##   2. `PlayerManager`'s mirror when it is the local player (menus, brief
+##      windows where the body is being replaced);
+##   3. level 1, the state a hero starts in.
+## The last rung can only REFUSE, never grant, so an unresolved buyer is safe;
+## and `Item.can_use` is still the final gate at equip time.
+func purchase_refusal(player_id: String, item: Item) -> String:
+	if item == null:
+		return "That item is not in the book"
+	var need: int = int(item.required_level)
+	if need <= 1:
+		return ""
+	var hero := _hero_for(player_id)
+	var level: int = buyer_level(player_id)
+	if level < need:
+		return "%s requires level %d, hero is %d" % [item.display_name, need, level]
+	var need_class: String = str(item.required_class)
+	if need_class != "" and hero != null and "character_class" in hero:
+		var has: String = str(hero.get("character_class"))
+		if has != "" and has != need_class:
+			return "%s requires the %s class, hero is %s" % [item.display_name, need_class, has]
+	return ""
+
+
+## The live hero behind a player id, when one is in the tree.
+func _hero_for(player_id: String) -> Node:
+	if player_id == "":
+		return null
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	var es: Node = tree.root.get_node_or_null(NodePath("EntityService"))
+	if es == null or not es.has_method("get_entity"):
+		return null
+	var e = es.get_entity(player_id)
+	if e != null and is_instance_valid(e) and "level" in e:
+		return e
+	return null
+
+
+## The level a buyer is treated as (see the ladder on `purchase_refusal`).
+func buyer_level(player_id: String) -> int:
+	var hero := _hero_for(player_id)
+	if hero != null:
+		return int(hero.get("level"))
+	var tree := Engine.get_main_loop() as SceneTree
+	var pm: Node = tree.root.get_node_or_null(NodePath("PlayerManager")) if tree != null and tree.root != null else null
+	if pm != null and pm.has_method("get_local_player_id") \
+			and str(pm.call("get_local_player_id")) == player_id and "level" in pm:
+		return int(pm.get("level"))
+	return 1
 
 
 ## Sell an item to the vendor.
