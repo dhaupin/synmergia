@@ -270,6 +270,11 @@ ROSTER = {
 	"trench_sentinel": ("void", "tide", ""),
 	"troll_elite": ("troll", "highland", ""),
 	"tusker_sow": ("troll", "rust", ""),
+	# The Sunken Vault's warden shared the ledge construct's record: a 1.8 m
+	# boss rendered at 1.3 m and looked exactly like the surface construct it
+	# was cloned from. Its authored plan is void (it hovers), so it gets the
+	# hover rig and a tide palette -- a drowned warden, not a highland one.
+	"vault_warden": ("void", "tide", ""),
 	"void_lord": ("void", "void", ""),
 }
 

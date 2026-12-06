@@ -307,7 +307,9 @@ func _resolve_model() -> ModelData:
 		return null
 	_model_data_cache = DataService.get_model(enemy_data.model_id)
 	if _model_data_cache == null:
-		GameLog.warn("Enemy: model_id not found: " + enemy_data.model_id)
+		# The state name comes from the data's own door, so the log says the
+		# same sentence the test and any tooltip say.
+		GameLog.warn("Enemy: " + enemy_data.model_state(null))
 	return _model_data_cache
 
 
