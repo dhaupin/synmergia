@@ -163,7 +163,24 @@ func craft(player_id: String, recipe_id: String, times: int = 1) -> Dictionary:
 				purse_ok = false
 				break
 		if not purse_ok:
-			results.append({"ok": false, "reason": "missing_inputs"})
+			# Name what is short, not just that something is: a refusal a
+			# player cannot act on is a dead end.
+			var short: Array = []
+			for entry in bill:
+				var have_n := int(have_of.get(str(entry["item_id"]), 0))
+				var need_n := int(entry["qty"])
+				if have_n < need_n:
+					short.append({"item_id": str(entry["item_id"]), "need": need_n, "have": have_n})
+			results.append({"ok": false, "reason": "missing_inputs", "missing": short})
+			break
+
+		# Gate 2b: the bag must be able to HOLD the product before the forge
+		# takes its due. The old order consumed the inputs and then dropped a
+		# failed grant on the floor while still answering ok -- a full bag ate
+		# the ore. Mount outputs skip this: they land in the ownership ledger.
+		var out_item = ds.get_item(out_id) if ds != null and ds.has_method("get_item") else null
+		if out_item != null and inv.has_method("can_add") and not bool(inv.can_add(out_item, out_qty)):
+			results.append({"ok": false, "reason": "inventory_full", "item_id": out_id})
 			break
 
 		# Gate 3: the rate limit (the detector class reads cadence).
@@ -189,7 +206,11 @@ func craft(player_id: String, recipe_id: String, times: int = 1) -> Dictionary:
 					_grant(inv, bid, bqty)
 			results.append({"ok": false, "reason": "forge_ate_it", "byproducts": recipe.byproducts.size()})
 		else:
-			_grant(inv, out_id, out_qty)
+			if not _grant(inv, out_id, out_qty):
+				# Unreachable through the pre-flight above for bag outputs; it
+				# stays because a grant that fails must never read as a craft.
+				results.append({"ok": false, "reason": "inventory_full", "item_id": out_id})
+				break
 			# Byproducts granted on SUCCESS too (slag sells).
 			for by_dict in recipe.byproducts:
 				var bid2 := str(by_dict.get("item_id", ""))
