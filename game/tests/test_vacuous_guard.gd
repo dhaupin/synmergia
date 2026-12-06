@@ -84,7 +84,7 @@ func _self_test(root: String) -> void:
 	_check("the verdict helper is shipped and executable",
 		FileAccess.file_exists(helper), helper)
 	var code := _run_shell(helper, ["--self-test"])
-	_check("the helper's own ten cases agree with the rule", code == 0, "exit=%d" % code)
+	_check("the helper's own seventeen cases agree with the rule", code == 0, "exit=%d" % code)
 
 
 ## The runner must route every zero exit through the helper, or the gate is
