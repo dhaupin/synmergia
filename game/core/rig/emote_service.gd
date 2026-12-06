@@ -29,8 +29,8 @@
 ## `reason` is authored for a player ("You are already bowing."), not for a
 ## log; the service also emits `emote_refused` so a surface can surface it
 ## without parsing strings.
-class_name EmoteService
 extends RefCounted
+class_name EmoteService
 
 signal emote_started(player_id: String, emote_id: String, clip: String)
 signal emote_refused(player_id: String, emote_id: String, reason: String)

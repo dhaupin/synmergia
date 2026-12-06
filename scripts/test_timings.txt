@@ -73,7 +73,7 @@ probe_button_touch2	7
 probe_calibration	6
 probe_character_panel	7
 probe_climb	4
-probe_clipmap	46
+probe_clipmap	60
 probe_conjured_ground	7
 probe_crafting	7
 probe_crafting_ui	7
@@ -256,7 +256,7 @@ test_control_flags	7
 test_cooldown_balance	6
 test_cosmic_service	6
 test_crit_system	7
-test_critical_params	5
+test_critical_params	10
 test_current_pins	6
 test_daily_class_blessing	7
 test_daily_quest	7
@@ -264,7 +264,7 @@ test_damage_numbers_fade	6
 test_damage_ranges	7
 test_data_family_parity	6
 test_data_naming_lint	9
-test_death_progression_surface	5
+test_death_progression_surface	7
 test_death_signal_shape	7
 test_dialogue_npc_attribution	5
 test_dialogue_quest_reward	7
@@ -314,7 +314,7 @@ test_graphics_service	6
 test_grass_carpet_settles	9
 test_ground_loot	9
 test_ground_provider	7
-test_guard_system	5
+test_guard_system	6
 test_guild_online_notify	6
 test_guild_roster	6
 test_hit_table	6

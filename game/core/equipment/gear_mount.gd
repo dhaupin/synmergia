@@ -25,8 +25,8 @@
 ## through `RigStruct.mirror_bone` -- not a string map in this file. Both sides
 ## take the SAME profile ratio, because they are the same body.
 
-class_name GearMount
 extends RefCounted
+class_name GearMount
 
 const ItemSchema = preload("res://core/schemas/item.gd")
 

@@ -13,8 +13,8 @@
 ## alone -- a body that renders as a primitive is a missing asset, not a
 ## licence to guess a path.
 
-class_name PlayerBodyModel
 extends RefCounted
+class_name PlayerBodyModel
 
 ## Every model asset lives in this tree (prd-models sec 2.4); a path
 ## outside it is drift, and the registry refuses it by name.
