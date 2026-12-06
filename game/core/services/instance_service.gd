@@ -207,11 +207,45 @@ func join_instance(entity, zone_id: String, party_ids: Array[String] = []) -> Di
 	}
 
 
+## The party-membership verdict for a party join. Empty means the caller may
+## bring every id it named. A body with no party cannot open a party room; a
+## listed id must be on the caller's OWN roster (from PartyService, not from
+## the caller); and a caller cannot name itself as its own companion.
+func _party_membership_refusal(entity, party_ids: Array[String]) -> String:
+	if party_ids.is_empty():
+		return ""
+	var caller: String = str(entity.entity_id) if entity != null and "entity_id" in entity else ""
+	if caller == "":
+		return "a body with no id cannot open a party room"
+	var ps = get_node_or_null("/root/PartyService")
+	if ps == null or not ps.has_method("get_party_members"):
+		return "no party service to confirm '%s'" % caller
+	var party: Dictionary = ps.get_player_party(caller) if ps.has_method("get_player_party") else {}
+	var party_id: String = str(party.get("id", ""))
+	if party_id == "":
+		return "'%s' is in no party, so it cannot open a party room" % caller
+	var roster: Array = ps.get_party_members(party_id)
+	for pid in party_ids:
+		var member: String = str(pid)
+		if member == caller:
+			return "'%s' cannot be listed as its own party member" % caller
+		if not roster.has(member):
+			return "'%s' is not in '%s's party ('%s')" % [member, caller, party_id]
+	return ""
+
+
 ## Party join: same routing, but the whole party's size counts
 ## against capacity (the party stays together or nobody enters).
 func join_party_instance(entity, zone_id: String, party_ids: Array[String]) -> Dictionary:
 	if ZoneManager == null:
 		return {"capacity_ok": false, "instance_id": ""}
+	# Party integrity comes BEFORE routing: a caller-supplied id list is a
+	# request, not a fact, and seating a stranger by id would put a body in a
+	# room it was never invited to. The membership law asks PartyService -- the
+	# one owner of who is in what -- rather than trusting the array.
+	var membership_refusal: String = _party_membership_refusal(entity, party_ids)
+	if membership_refusal != "":
+		return _refuse_join(entity, zone_id, membership_refusal)
 	if not is_instanced_zone(zone_id):
 		return _refuse_join(entity, zone_id, "'%s' is not an instanced zone" % zone_id)
 	var zone: ZoneData = ZoneManager.get_zone(zone_id)
@@ -463,7 +497,10 @@ func _route_instance(zone_id: String, entity, party_ids: Array[String]) -> Dicti
 	if ZoneManager == null:
 		return {"instance_id": "", "refusal": "no zone manager to route '%s'" % zone_id}
 	if not party_ids.is_empty():
-		var routed: String = ZoneManager.get_or_create_party_instance(zone_id, party_ids[0], party_ids)
+		# The owner of record is the party's AUTHORED leader, not whoever
+		# happens to sit at index 0 of the caller's list.
+		var leader: String = _party_leader_for(entity, party_ids)
+		var routed: String = ZoneManager.get_or_create_party_instance(zone_id, leader, party_ids)
 		if routed != "":
 			var party_cleared := _cleared_refusal(routed)
 			if party_cleared != "":
@@ -500,6 +537,19 @@ func _route_instance(zone_id: String, entity, party_ids: Array[String]) -> Dicti
 	if made == "":
 		return {"instance_id": "", "refusal": "could not open a room in '%s'" % zone_id}
 	return {"instance_id": made, "refusal": ""}
+
+
+## The party's leader id for routing, read from PartyService; the caller's
+## first id is only a fallback for a body the service cannot resolve.
+func _party_leader_for(entity, party_ids: Array[String]) -> String:
+	var caller: String = str(entity.entity_id) if entity != null and "entity_id" in entity else ""
+	var ps = get_node_or_null("/root/PartyService")
+	if ps != null and ps.has_method("get_player_party") and caller != "":
+		var party: Dictionary = ps.get_player_party(caller)
+		var leader: String = str(party.get("leader_id", ""))
+		if leader != "":
+			return leader
+	return str(party_ids[0]) if not party_ids.is_empty() else ""
 
 
 ## The cleared-room verdict, from the ONE owner of it (SpawnService reads

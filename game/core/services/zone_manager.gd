@@ -694,10 +694,13 @@ func add_to_instance(entity, instance_id: String) -> bool:
 			[instance_id, instance_data.get("players", []).size(), max_capacity])
 		return false
 
+	# Enter FIRST: entity_enter_zone can refuse (the zone's own entry law, a
+	# level gate), and a body appended before that refusal would sit on the
+	# room's roster for the rest of the room's life without ever being in it.
+	if not entity_enter_zone(entity, instance_data.zone_data):
+		return false
 	instance_data.players.append(entity)
-
-	# Switch entity to instance zone
-	return entity_enter_zone(entity, instance_data.zone_data)
+	return true
 
 ## Get nearby zones using spatial proximity (SpatialFragmenter primary, Euclidean fallback)
 func get_nearby_zones(from_zone_id: String, max_distance: float = -1.0) -> Array:
@@ -1222,6 +1225,15 @@ func get_or_create_party_instance(base_zone_id: String, party_leader_id: String,
 	# Check if party already has an instance
 	var existing_instance = _find_party_instance(base_zone_id, party_ids)
 	if existing_instance != "":
+		# A reused room must carry the WHOLE roster it was opened for: the
+		# creation path wrote party_members once, so a later member joining
+		# the same room would otherwise be seated but unlisted.
+		var reused: Dictionary = _instances.get(existing_instance, {})
+		var roster: Array = reused.get("party_members", [])
+		for pid in party_ids:
+			if not roster.has(pid):
+				roster.append(pid)
+		reused["party_members"] = roster
 		return existing_instance
 
 	# Create new instance for party. The leader is the owner of
