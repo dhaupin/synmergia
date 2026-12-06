@@ -86,7 +86,12 @@ func create_party(leader_id: String, is_raid: bool = false) -> String:
 	"is_raid": is_raid,
 	"members": [leader_id],
 	"max_size": MAX_PARTY_ROSTER_SIZE if is_raid else MAX_PARTY_SIZE,
-	"loot_rule": LootRule.FREE_FOR_ALL,
+			# A party that has expressed no preference SHARES. It used to open one bag
+		# for whoever walked over first, so a two-member kill paid one member; the
+		# deposit seam now deals item shares round-robin over the members present
+		# (LootRulesService.party_share_plan). FREE_FOR_ALL is still a real choice
+		# (/lootrule ffa) and still means one open bag.
+		"loot_rule": LootRule.ROUND_ROBIN,
 	"xp_share_enabled": true,
 	"created_at": Time.get_unix_time_from_system()
 	}

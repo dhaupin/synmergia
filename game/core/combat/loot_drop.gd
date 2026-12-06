@@ -135,5 +135,74 @@ static func roll_and_drop(body, credit_id: String = "") -> Dictionary:
 	var rules = _svc("LootRulesService")
 	if rules != null and rules.has_method("build_enemy_drop_options"):
 		options = rules.build_enemy_drop_options(credit_id, options)
+	# THE PARTY SPLIT. One bag for a party kill was one bag for whoever walked
+	# over first: a round-robin reservation on a shared pile is not a split. The
+	# plan (LootRulesService.party_share_plan) deals the ITEMS across the
+	# members present in this room from the party's turn marker, and the
+	# currency stays with the killer. A solo kill, a party of one present, or
+	# FREE_FOR_ALL plans nothing and lands exactly the bag it always did.
+	var zone_id := ""
+	var zm = _svc("ZoneManager")
+	# A body the registry does not track (a scripted stub, a scene body killed
+	# before it entered) has no zone id -- asking for one would index a map with
+	# a missing key. No zone context is a fact the plan states, not a crash.
+	if zm != null and zm.has_method("get_entity_zone_id") and "entity_id" in body:
+		zone_id = str(zm.get_entity_zone_id(body))
+	var plan: Dictionary = {}
+	if rules != null and rules.has_method("party_share_plan"):
+		plan = rules.party_share_plan(credit_id, rolled_items, zone_id)
+	out["split_reason"] = str(plan.get("reason", ""))
+	var shares: Array = plan.get("shares", [])
+	if shares.size() >= 2:
+		var drop_ids: Array = []
+		var assignment: Array = []
+		for i in shares.size():
+			var share: Dictionary = shares[i]
+			var recipient := str(share.get("recipient", ""))
+			var share_items: Array = share.get("items", [])
+			var share_options := {
+				"source": "enemy",
+				"despawn_seconds": gls.DEFAULT_DESPAWN_SECONDS,
+				"credit_player_id": recipient,
+				"party_id": str(plan.get("party_id", "")),
+				"share_for": recipient,
+				"share_index": i,
+			}
+			# The killer keeps the coin, in whichever bag is theirs.
+			if recipient == credit_id:
+				share_options["currency"] = rolled_currency
+			var did := str(gls.create_drop(drop_pos, share_items, share_options))
+			if did != "":
+				drop_ids.append(did)
+			for item in share_items:
+				var item_id := str(item.get("item_id", ""))
+				var qty := int(item.get("quantity", 1))
+				assignment.append({"recipient": recipient, "item_id": item_id, "quantity": qty, "drop_id": did})
+				GameLog.info("  share: %s x%d -> %s" % [item_id, qty, recipient])
+				if rules.has_method("announce_share"):
+					rules.announce_share(credit_id, recipient, item_id, qty)
+		# A killer who draws no item share still keeps the coin.
+		var killer_share := false
+		for share in shares:
+			if str(share.get("recipient", "")) == credit_id:
+				killer_share = true
+		if not killer_share and not rolled_currency.is_empty():
+			var coin_options := {
+				"source": "enemy",
+				"currency": rolled_currency,
+				"despawn_seconds": gls.DEFAULT_DESPAWN_SECONDS,
+				"credit_player_id": credit_id,
+				"party_id": str(plan.get("party_id", "")),
+			}
+			drop_ids.append(str(gls.create_drop(drop_pos, [], coin_options)))
+		out["drop_id"] = str(drop_ids[0]) if not drop_ids.is_empty() else ""
+		out["drop_ids"] = drop_ids
+		out["assignment"] = assignment
+		return out
 	out["drop_id"] = str(gls.create_drop(drop_pos, rolled_items, options))
+	var single: Array = []
+	for item in rolled_items:
+		single.append({"recipient": credit_id, "item_id": str(item.get("item_id", "")),
+			"quantity": int(item.get("quantity", 1)), "drop_id": out["drop_id"]})
+	out["assignment"] = single
 	return out

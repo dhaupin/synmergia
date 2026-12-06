@@ -84,6 +84,13 @@ func create_drop(position: Vector3, items: Array, options: Dictionary = {}) -> S
 	var drop_id := "drop_%d_%d" % [Time.get_unix_time_from_system(), _next_id]
 	_next_id += 1
 
+	# THE DEPOSIT'S FACTS TRAVEL WITH THE DROP. `build_enemy_drop_options` puts
+	# `credit_player_id` on the options and `resolve_delegation` reads it off the
+	# drop -- but this constructor copied only five keys, so the credit was
+	# dropped on the floor and every party rule silently answered "free for all"
+	# at the pickup gate. The share fields are the same class of fact: a drop can
+	# belong to one member (a round-robin share) and the gate must be able to see
+	# whose it is.
 	var drop := {
 		"id": drop_id,
 		"position": position,
@@ -92,6 +99,10 @@ func create_drop(position: Vector3, items: Array, options: Dictionary = {}) -> S
 		"source": str(options.get("source", "enemy")),
 		"owner_id": str(options.get("owner_id", "")),
 		"owner_lock_fraction": float(options.get("owner_lock_fraction", 0.0)),
+		"credit_player_id": str(options.get("credit_player_id", "")),
+		"party_id": str(options.get("party_id", "")),
+		"share_for": str(options.get("share_for", "")),
+		"share_index": int(options.get("share_index", -1)),
 		"spawned_at": Time.get_unix_time_from_system(),
 		"despawn_at": _despawn_at(options),
 		"node": null,  # visual node, set by the owning scene if it wants one

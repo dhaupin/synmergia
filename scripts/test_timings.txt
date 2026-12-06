@@ -424,14 +424,14 @@ test_redis_shard_bus	23
 test_refusal_surface	9
 test_region_pins	7
 test_repair_balance	8
-test_respawn_live	60
+test_respawn_live	90
 test_respawn_zone_config	7
 test_rig_animator	11
 test_rigstruct	8
 test_river_water_features	8
 test_rock_field	10
 test_roster_and_dispatch	7
-test_scene_enemy_respawn	74
+test_scene_enemy_respawn	29
 test_scope_bands	7
 test_scope_stack_order	7
 test_sea_bar_hud_ready	8
@@ -557,3 +557,6 @@ test_vendor_levels	7
 test_zone_call_sites	9
 test_audio_mixer	8
 test_room_board	6
+test_party_loot	4
+test_world_map	8
+test_respawn_clock	9
