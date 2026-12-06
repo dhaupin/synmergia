@@ -71,7 +71,7 @@ func _run() -> void:
 	# model family lands (7 -> 10 with the three player species bodies, #194;
 	# 10 -> 36 with the 26 enemy bodies the roster build shipped, #193 -- a
 	# dropped record is what this leg exists to catch).
-	_assert(records.size() == 36, "registry holds the 36 shipped records (got %d)" % records.size())
+	_assert(records.size() == 41, "registry holds the 41 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()
@@ -94,7 +94,7 @@ func _run() -> void:
 	for g in glbs:
 		if not ResourceLoader.exists(g.get_basename() + ".tres"):
 			missing_records.append(g)
-	_assert(glbs.size() >= 36, "the registry directory ships %d GLBs" % glbs.size())
+	_assert(glbs.size() >= 41, "the registry directory ships %d GLBs" % glbs.size())
 	_assert(missing_records.is_empty(), "every shipped .glb has a record %s" % str(missing_records))
 	# DataService's registry is the reader every actor uses; it must agree.
 	var ds = root.get_node_or_null("DataService")

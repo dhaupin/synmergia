@@ -49,6 +49,36 @@ static func mount(parent: Node3D, species_id: String, ds: Node) -> Dictionary:
 	return mount_record(parent, record_for(species_id, ds))
 
 
+## The body record for a (species, presentation) pair -- the SIX bodies a
+## playable identity can wear (3 species x male/female). `body_type` is
+## CharacterData.body_type, the one field that carries the presentation.
+##
+## An EMPTY body_type is the single case allowed to fall back to the species'
+## own `model_id` (a caller that has no presentation yet). A NAMED presentation
+## with no record REFUSES by name: a female body must never silently wear the
+## male mesh, which is exactly the kind of quiet default this repo keeps
+## paying for.
+static func record_for_body(species_id: String, body_type: String, ds: Node) -> ModelData:
+	var wanted := body_type.strip_edges()
+	if wanted.is_empty():
+		return record_for(species_id, ds)
+	if ds == null or not ds.has_method("get_model"):
+		_refuse("no DataService -- the body keeps its placeholder")
+		return null
+	var model_id := BodyProfile.model_id_for(species_id, wanted)
+	var model: ModelData = ds.get_model(model_id)
+	if model == null:
+		_refuse("body '%s' (%s) names model_id '%s' with no ModelData record" % [
+			species_id, wanted, model_id])
+	return model
+
+
+## Mount the (species, presentation) body. Same door as mount(), one more
+## field of identity.
+static func mount_body(parent: Node3D, species_id: String, body_type: String, ds: Node) -> Dictionary:
+	return mount_record(parent, record_for_body(species_id, body_type, ds))
+
+
 ## Mount a resolved record. Split from species resolution so a probe can
 ## drive the refusal paths with a record it authored itself.
 static func mount_record(parent: Node3D, model: ModelData) -> Dictionary:
