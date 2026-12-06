@@ -40,8 +40,14 @@ func _run() -> void:
 
 	# --- A. families are data ------------------------------------------------
 	var families: Array = _clock.families()
-	_assert(families.size() == 5, "five families authored (%d)" % families.size())
-	for expected in ["enemy_wildlife", "guard", "player_death", "arena_respawn", "instance_rearm"]:
+	# The count is the TABLE's, not a literal: a family added to
+	# respawn_families.json must not need this file edited, and a family the
+	# clock failed to load must not slip through.
+	var authored: Array = _authored_family_ids()
+	_assert(families.size() == authored.size(),
+		"every authored family is loaded (%d of %d)" % [families.size(), authored.size()])
+	for expected in ["enemy_wildlife", "guard", "player_death", "arena_respawn", "instance_rearm",
+			"quest_daily", "quest_weekly"]:
 		_assert(_clock.has_family(expected), "family '%s' exists" % expected)
 	var sorted_ok := true
 	var previous := ""
@@ -171,6 +177,22 @@ func _scan_for_bypassing_timers() -> Array[String]:
 				continue  # an unrelated await, not a return
 			offenders.append("%s:%d %s" % [owner, i + 1, line.strip_edges()])
 	return offenders
+
+
+## The family ids the data file authors, read once so the count cannot drift.
+func _authored_family_ids() -> Array:
+	var out: Array = []
+	var path := "res://data/balance/respawn_families.json"
+	if not FileAccess.file_exists(path):
+		return out
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (parsed is Dictionary):
+		return out
+	var rows: Variant = (parsed as Dictionary).get("families", {})
+	if rows is Dictionary:
+		for id in (rows as Dictionary).keys():
+			out.append(str(id))
+	return out
 
 
 func _assert(cond: bool, label: String) -> void:

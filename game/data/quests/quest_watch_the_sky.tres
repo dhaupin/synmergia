@@ -20,4 +20,5 @@ xp_reward = 50
 icon_path = ""
 map_marker = ""
 is_repeatable = true
+reset_hours = 24.0
 max_completions = 0

@@ -28,3 +28,4 @@ cooldown = 86400.0
 icon_path = "res://icons/quests/tideline.png"
 map_marker = "collect"
 is_repeatable = true
+reset_hours = 24.0
