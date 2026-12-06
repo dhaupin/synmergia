@@ -41,6 +41,14 @@
 ##               animation player -- rigstruct's first real use in the loop.
 ##  16. BAG      an item bought and partly consumed survives
 ##               persist -> in-memory wipe -> reload through the bag's store.
+##  17. JOURNAL  the quest journal is the surface a player reads: the finished
+##               hunt reads its own 10/10 there, and a second quest's tick
+##               reaches the open detail through the service's own signal.
+##  18. SECOND   an authored waypoint carries the hero into a DIFFERENT zone,
+##      PLACE    whose authored spawn table names a different bestiary, and a
+##               kill there pays through the same services as the first zone.
+##  19. RESOLVE  a cleared instance, driven to its end: the room's boss pays,
+##               and what a room does (and does not) do when it is cleared.
 ##
 ## Run:
 ##   godot --headless --path game --script res://tests/play_vertical_slice.gd
@@ -635,7 +643,179 @@ func _run() -> void:
 	_check("bag -- a bought item and what was consumed survive save -> wipe -> load",
 		bag_ok, bag_detail)
 
+	# --- 17. JOURNAL -------------------------------------------------------
+	# The journal is the surface a player actually reads, so read IT: build the
+	# panel the HUD builds, select a quest and scrape the detail column. Then let
+	# the LIVE wiring (QuestService.quest_updated -> QuestUI) refresh a second
+	# quest by itself -- a manual refresh() would grade the test, not the panel.
+	_enter("journal")
+	var jp_pm = root.get_node_or_null("PlayerManager")
+	var jp_script = load("res://ui/components/quest_ui.gd")
+	var jp_ui = null
+	if jp_pm != null and jp_script != null:
+		# The journal reads PlayerManager.local_player (the HUD's own convention);
+		# without it every tab renders "(No quests)" and the panel is untestable.
+		jp_pm.local_player = _player
+		jp_ui = jp_script.new()
+		root.add_child(jp_ui)
+		await process_frame
+		await process_frame
+		jp_ui._on_open()
+		jp_ui._on_quest_selected(QUEST_ID)
+		await process_frame
+		await process_frame
+		var jp_detail := _detail_text(jp_ui._quest_detail)
+		jp_ui._current_tab = jp_script.Tab.COMPLETE
+		jp_ui.refresh_quest_list()
+		await process_frame
+		var jp_listed := false
+		for jp_child in jp_ui._quest_list.get_children():
+			if jp_child is Button and str(quest.display_name) in str(jp_child.text):
+				jp_listed = true
+		_check("journal -- the finished hunt reads its own 10/10 in the panel and lists under Complete",
+			jp_detail.contains("Kill Wolf: %d/%d" % [WOLVES_IN_OBJECTIVE, WOLVES_IN_OBJECTIVE]) and jp_listed,
+			"detail='%s' complete_tab_lists='%s'" % [jp_detail.strip_edges(), str(jp_listed)])
+		# A second, live quest so the panel has something that MOVES. Acceptance
+		# itself is not a new claim (beat 2 owns the accept door); this leg needs
+		# a quest in flight that the journal is watching.
+		var jp_qid := "quest_boar_tusks"
+		var jp_availability: Dictionary = _qs.check_quest_availability(pid, jp_qid)
+		var jp_accepted := bool(jp_availability.get("available", false)) and bool(_qs.accept_quest(pid, jp_qid))
+		await process_frame
+		await process_frame
+		jp_ui._current_tab = jp_script.Tab.ACTIVE
+		jp_ui._on_quest_selected(jp_qid)
+		await process_frame
+		await process_frame
+		var jp_before := _detail_text(jp_ui._quest_detail)
+		var jp_kill: Dictionary = await _kill_one("thistle_boar", str(_zm.get_entity_zone_id(_player)))
+		await _wait(0.2)
+		await process_frame
+		await process_frame
+		var jp_after := _detail_text(jp_ui._quest_detail)
+		# No refresh() call between the kill and the read: this is the panel's
+		# own quest_updated -> _show_quest_detail wiring, which is the part that
+		# could silently stop working while QuestService stayed correct.
+		_check("journal -- an objective tick reaches the OPEN detail through the service signal alone",
+			jp_accepted and bool(jp_kill.get("ok", false))
+				and jp_before.contains("Kill Thistle Boar: 0/6") and jp_after.contains("Kill Thistle Boar: 1/6"),
+			"accepted=%s (%s) kill=%s, before='%s' after='%s'" % [
+				str(jp_accepted), str(jp_availability.get("reason", "")),
+				str(jp_kill.get("ok", false)), jp_before.strip_edges(), jp_after.strip_edges()])
+		# And the whole hunt: the last tick has to read 6/6 with the quest done,
+		# through the same surface, and the quest then leaves the Active tab.
+		var jp_more := 1
+		while jp_more < 6:
+			await _kill_one("thistle_boar", str(_zm.get_entity_zone_id(_player)))
+			jp_more += 1
+		await _wait(0.2)
+		await process_frame
+		await process_frame
+		var jp_done_text := _detail_text(jp_ui._quest_detail)
+		var jp_boar_state := int(_qs.get_player_quests(pid).get(jp_qid, {}).get("state", -1))
+		_check("journal -- the last boar makes the panel read 6/6 with the quest complete",
+			jp_done_text.contains("Kill Thistle Boar: 6/6") and jp_boar_state == 3,
+			"detail='%s' state=%d" % [jp_done_text.strip_edges(), jp_boar_state])
+		jp_ui.queue_free()
+		await process_frame
+	# --- 18. SECOND PLACE --------------------------------------------------
+	# A second place to go, and it has its own inhabitants. The door is the
+	# authored waypoint; the bestiary is the zone's authored spawn table, read
+	# through DataService -- not a list invented here.
+	_enter("second_place")
+	var sp_door := "waypoint_island_dock"
+	var sp_gw = _ds.get_gateway(sp_door) if _ds.has_method("get_gateway") else null
+	var sp_src := str(sp_gw.source_zone_id) if sp_gw != null else ""
+	var sp_dest := str(sp_gw.destination_zone_id) if sp_gw != null else ""
+	var sp_zone_before := str(_zm.get_entity_zone_id(_player))
+	var sp_moved: Dictionary = _ws.use_gateway(sp_door, _player) if sp_gw != null else {}
+	await _wait(0.2)
+	var sp_zone_after := str(_zm.get_entity_zone_id(_player))
+	_check("second place -- an authored waypoint carries the hero into a different zone",
+		sp_gw != null and sp_dest != "" and sp_dest != sp_zone_before and sp_zone_after == sp_dest,
+		"door=%s '%s'->'%s', zone '%s'->'%s', returned='%s'" % [
+			sp_door, sp_src, sp_dest, sp_zone_before, sp_zone_after,
+			str(sp_moved.get("zone_id", ""))])
+	var sp_table = _ds.get_spawn_table("spawn_" + sp_dest.trim_prefix("zone_")) if _ds.has_method("get_spawn_table") else null
+	var sp_roster: Array = sp_table.clean_entries() if sp_table != null and sp_table.has_method("clean_entries") else []
+	var sp_templates: Array = []
+	var sp_phantom: Array = []
+	for sp_entry in sp_roster:
+		var sp_tid := str(sp_entry.get("template_id", ""))
+		if sp_tid == "":
+			continue
+		if not sp_templates.has(sp_tid):
+			sp_templates.append(sp_tid)
+		if _ds.get_enemy(sp_tid) == null:
+			sp_phantom.append(sp_tid)
+	_check("second place -- the destination authors its own bestiary (and every row resolves)",
+		not sp_templates.is_empty() and sp_phantom.is_empty() and not sp_templates.has(wolf_id),
+		"table='%s' rows=%d bestiary=%s phantom=%s (plains wolf '%s' absent=%s)" % [
+			str(sp_table.id) if sp_table != null else "<null>", sp_roster.size(),
+			str(sp_templates), str(sp_phantom), wolf_id, str(not sp_templates.has(wolf_id))])
+	var sp_target := str(sp_templates[0]) if not sp_templates.is_empty() else ""
+	var sp_rec = _ds.get_enemy(sp_target) if sp_target != "" else null
+	var sp_xp_pre := int(_player.experience)
+	var sp_gold_pre := _gold()
+	var sp_kill: Dictionary = await _kill_one(sp_target, sp_dest) if sp_target != "" else {}
+	await _wait(0.15)
+	var sp_xp_post := int(_player.experience)
+	var sp_gold_post := _gold()
+	_check("second place -- a kill from the new zone's own roster pays through the same services",
+		bool(sp_kill.get("ok", false)) and sp_rec != null
+			and (sp_xp_post > sp_xp_pre or sp_gold_post > sp_gold_pre),
+		"%s ('%s', L%d) kill=%s xp %d->%d gold %d->%d zone=%s" % [
+			sp_target, (str(sp_rec.display_name) if sp_rec != null else "<null>"),
+			(int(sp_rec.level) if sp_rec != null else -1), str(sp_kill.get("ok", false)),
+			sp_xp_pre, sp_xp_post, sp_gold_pre, sp_gold_post,
+			str(_zm.get_entity_zone_id(_player))])
+	# The source check has to be a property of the DOOR, not of where this beat
+	# happens to start: open a waypoint authored in a different zone, from here.
+	var sp_other_door := "waypoint_sun_pans"
+	var sp_other = _ds.get_gateway(sp_other_door) if _ds.has_method("get_gateway") else null
+	var sp_here := str(_zm.get_entity_zone_id(_player))
+	var sp_other_moved: Dictionary = _ws.use_gateway(sp_other_door, _player) if sp_other != null else {}
+	await _wait(0.2)
+	var sp_there := str(_zm.get_entity_zone_id(_player))
+	_check("second place -- PINNED GAP: a waypoint's authored source zone is not enforced",
+		sp_other != null and sp_here == sp_dest
+			and str(sp_other.source_zone_id) != sp_here
+			and sp_there == str(sp_other.destination_zone_id),
+		"door=%s authors source='%s' dest='%s'; used from '%s' -> '%s'" % [
+			sp_other_door,
+			(str(sp_other.source_zone_id) if sp_other != null else "<null>"),
+			str(sp_other_moved.get("zone_id", "")), sp_here, sp_there])
+	# --- 19. INSTANCE RESOLVE ----------------------------------------------
+	# What a room does when it is CLEARED. The boss pays (beat 12 owns the kill),
+	# so the questions here are whether the room knows it is finished and whether
+	# the same base zone can be run again for a second payment.
+	_enter("instance_resolve")
+	var ir_room_a := await _create_room(pid)
+	var ir_boss_a = _ss.get_instance_boss(ir_room_a) if ir_room_a != "" else null
+	var ir_paid_a := 0
+	if ir_boss_a != null and is_instance_valid(ir_boss_a):
+		var ir_xp_a := int(_player.experience)
+		ir_boss_a.take_damage(999999999, _player)
+		await _wait(0.4)
+		ir_paid_a = int(_player.experience) - ir_xp_a
+	var ir_rec_a: Dictionary = _zm.get_instance(ir_room_a) if ir_room_a != "" else {}
+	# PINNED GAP: ZoneManager owns instance create/destroy and nothing else --
+	# there is no completion law, no cleared flag and no lockout. Beat 12's room
+	# paid for its boss and was torn down; this room paid AGAIN for the same base
+	# zone, and the record still describes a live room after its boss is dead.
+	# (A third room costs a 20 s QoS refill -- "instance" is 0.05/s -- and would
+	# prove nothing the second payment has not already shown.)
+	_check("instance resolve -- PINNED GAP: a cleared room reports no completion and the same base zone paid twice",
+		boss_dead and ir_paid_a > 0 and not ir_rec_a.is_empty()
+			and not ir_rec_a.has("state") and not ir_rec_a.has("cleared"),
+		"beat 12 room: boss_dead=%s, paid; this room=%s paid=%d xp; record keys=%s" % [
+			str(boss_dead), ir_room_a, ir_paid_a, str(ir_rec_a.keys())])
+	var ir_torn: bool = _zm.destroy_instance(ir_room_a) if ir_room_a != "" else false
+	_check("instance resolve -- the resolved room tears down cleanly",
+		ir_torn and _ss.get_instance_boss(ir_room_a) == null,
+		"torn=%s boss_left=%s" % [str(ir_torn), str(_ss.get_instance_boss(ir_room_a))])
 	_finish()
+
 
 
 ## --------------------------------------------------------------- receipts
@@ -700,6 +880,52 @@ func _body_health(body) -> int:
 	if hc != null and "current_health" in hc:
 		return int(hc.current_health)
 	return 0
+
+
+## The journal's detail column, as a player reads it: every Label and
+## RichTextLabel under the column, flattened. (RichTextLabel keeps its BBCode in
+## `.text`, so the assertion matches the sentence inside the tags.)
+func _detail_text(node: Node) -> String:
+	var out := ""
+	if node == null:
+		return out
+	for child in node.get_children():
+		if child is Label:
+			out += str(child.text) + " | "
+		elif child is RichTextLabel:
+			out += str(child.text) + " | "
+		elif child.get_child_count() > 0:
+			out += _detail_text(child)
+	return out
+
+
+## Spawn one enemy next to the hero, wait for its registration, kill it, and
+## report whether the body actually died.
+func _kill_one(enemy_id: String, zone_id: String) -> Dictionary:
+	if enemy_id == "":
+		return {"ok": false, "reason": "no enemy id"}
+	var spot: Vector3 = _player.global_position + Vector3(1.5, 0.0, 0.0)
+	var mob = _ss.spawn_enemy_direct(enemy_id, spot, zone_id, 0, -1, false)
+	if mob == null or not is_instance_valid(mob):
+		return {"ok": false, "reason": "spawn returned no body"}
+	await _wait_registered(mob)
+	mob.take_damage(999999, _player)
+	await _wait(0.05)
+	return {"ok": (not is_instance_valid(mob)) or (not mob.is_alive())}
+
+
+## Create a dungeon room, working around the instance rate limit (a burst of
+## creates is throttled by QoS, which is a refusal, not a failure of the room).
+func _create_room(owner_id: String) -> String:
+	var tries := 0
+	while tries < 3:
+		var room := str(_zm.create_instance("zone_dungeon_forest_depths", owner_id))
+		if room != "":
+			await _wait(0.3)
+			return room
+		tries += 1
+		await _wait(1.0)
+	return ""
 
 
 func _wait(seconds: float) -> void:
