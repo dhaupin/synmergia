@@ -194,6 +194,51 @@ static func zone_position(zone_id: String, zones: Node = null) -> Variant:
 	return placed
 
 
+## Where a zone's own authored data says a body may STAND, or a named
+## refusal. `bind_point` is the authored answer and wins whenever it is not
+## the floating origin; a zone that never authored one but does author
+## non-origin `spawn_points` has its stand point DERIVED as their centroid,
+## because those points are the zone's own statement of where bodies belong.
+## `zone_position` still refuses a (0,0,0) bind on purpose -- that is the
+## "nobody has placed this zone" default -- so this is the caller that decides
+## to look further, not a second placement law.
+##
+## The Capitol pier needed this: its zone authored boundaries and spawn points
+## and nothing else, so the pier could name no place while the zone plainly
+## knew two.
+static func zone_stand_point(zone) -> Dictionary:
+	if zone == null or not ("id" in zone):
+		return {"position": Vector3.ZERO, "refusal": "no zone record"}
+	var zone_id := str(zone.id)
+	if "bind_point" in zone:
+		var bind: Variant = zone.get("bind_point")
+		if bind is Vector3 and (bind as Vector3).length_squared() > 0.000001:
+			return {"position": bind, "refusal": ""}
+	var sum := Vector3.ZERO
+	var seats := 0
+	if "spawn_points" in zone:
+		var points: Variant = zone.get("spawn_points")
+		if points is Array:
+			for point in points:
+				if point is Vector3 and (point as Vector3).length_squared() > 0.000001:
+					sum += point
+					seats += 1
+	if seats == 0:
+		return {
+			"position": Vector3.ZERO,
+			"refusal": "zone '%s' authors no non-origin bind point and no non-origin spawn point, so it has no place a body can stand" % zone_id,
+		}
+	var centroid: Vector3 = sum / float(seats)
+	if centroid.length_squared() < 0.000001:
+		# Symmetric points can cancel; a place at the origin is the one answer
+		# this law must never give, so it refuses instead of rounding to zero.
+		return {
+			"position": Vector3.ZERO,
+			"refusal": "zone '%s' authors %d non-origin spawn point(s) whose centroid is the origin" % [zone_id, seats],
+		}
+	return {"position": centroid, "refusal": ""}
+
+
 ## The ONE gateway book: every placed GatewayData as a pin.
 ##
 ## Two surfaces used to walk DataService.get_all_gateways() themselves and

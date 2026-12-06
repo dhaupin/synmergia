@@ -278,8 +278,15 @@ func _run() -> void:
 	var haven: Dictionary = shipped_by_id.get("waypoint_village_center", {})
 	_check("the atlas names the Haven gate",
 		str(haven.get("label", "")) == "Haven Shore")
-	_check("a gate in an unplaced zone refuses (capitol pier)",
-		not shipped_by_id.has("waypoint_capitol_pier"))
+	# The Capitol pier used to refuse here because its zone authored only a
+	# floating-origin bind. Its stand point is now DERIVED from the zone's own
+	# non-origin spawn points ((12,0,8) and (-12,0,8) -> (0,0,8)) and authored
+	# on the record, so it names a place instead of binding the origin.
+	var pier_pin: Dictionary = shipped_by_id.get("waypoint_capitol_pier", {})
+	var pier_pos: Variant = pier_pin.get("position")
+	_check("the Capitol pier names its place (derived from its zone's spawn points)",
+		not pier_pin.is_empty() and pier_pos is Vector3
+			and (pier_pos as Vector3).is_equal_approx(Vector3(0.0, 0.0, 8.0)))
 	_check("...and so does the island dock", not shipped_by_id.has("waypoint_island_dock"))
 	_check("...and the sun pans gate", not shipped_by_id.has("waypoint_sun_pans"))
 
