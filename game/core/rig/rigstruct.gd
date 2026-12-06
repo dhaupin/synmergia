@@ -102,8 +102,14 @@ func _check_shape() -> void:
 		var frames: Array = c.get("frames", [])
 		if frames.size() != 2 or float(frames[0]) >= float(frames[1]):
 			errors.append("clip '%s' frames must be [first, last] ascending (got %s)" % [cid, str(frames)])
-		if bool(c.get("loop", false)) and bool(c.get("one_shot", false)):
-			errors.append("clip '%s' is both loop and one_shot" % cid)
+		var kind := str(c.get("kind", ""))
+		if kind != "loop" and kind != "one_shot":
+			errors.append("clip '%s' kind must be 'loop' or 'one_shot' (got '%s')" % [cid, kind])
+		if kind == "one_shot" and int(c.get("priority", 0)) <= 0:
+			errors.append("clip '%s' is a one_shot with no priority" % cid)
+		if kind == "loop" and c.get("locomotion", {}).is_empty():
+			errors.append("clip '%s' is a loop with no locomotion band" % cid)
+	_check_locomotion_bands()
 	for e in emotes.get("emotes", []):
 		var eid := str(e.get("id", ""))
 		var clip := str(e.get("clip", ""))
@@ -188,3 +194,86 @@ func _refuse(message: String) -> void:
 		gl.warn("RigStruct: " + message)
 	else:
 		push_warning("RigStruct: " + message)
+
+## The locomotion contract must tile 0..infinity with no gap and no overlap:
+## a speed that falls in a gap selects nothing, and a silent nothing is the
+## defect this document exists to prevent.
+func _check_locomotion_bands() -> void:
+	var bands: Array = []
+	for c in clips.get("clips", []):
+		if str(c.get("kind", "")) != "loop":
+			continue
+		var band: Dictionary = c.get("locomotion", {})
+		if band.is_empty():
+			continue
+		bands.append({"id": str(c.get("id", "")),
+			"lo": float(band.get("speed_min", 0.0)), "hi": band.get("speed_max")})
+	if bands.is_empty():
+		errors.append("no loop clip carries a locomotion band")
+		return
+	bands.sort_custom(func(a, b): return a["lo"] < b["lo"])
+	if absf(float(bands[0]["lo"])) > 0.0001:
+		errors.append("locomotion bands start at %.2f m/s, not 0" % float(bands[0]["lo"]))
+	for i in bands.size():
+		var b: Dictionary = bands[i]
+		if b["hi"] == null:
+			if i != bands.size() - 1:
+				errors.append("locomotion band '%s' has no upper bound but is not the last" % b["id"])
+			continue
+		if float(b["hi"]) <= float(b["lo"]):
+			errors.append("locomotion band '%s' ends (%.2f) at or below where it starts (%.2f)" % [
+				b["id"], float(b["hi"]), float(b["lo"])])
+		if i + 1 < bands.size() and absf(float(bands[i + 1]["lo"]) - float(b["hi"])) > 0.0001:
+			errors.append("locomotion bands '%s' and '%s' do not meet (%.2f vs %.2f)" % [
+				b["id"], bands[i + 1]["id"], float(b["hi"]), float(bands[i + 1]["lo"])])
+
+
+## The loop clip whose speed band covers `speed` m/s (horizontal, absolute).
+## This is the ONLY selection law: an animator that writes its own thresholds
+## has forked the clip catalog. "" plus a refusal when nothing covers it.
+func locomotion_clip(speed: float) -> String:
+	var s := absf(speed)
+	for c in clips.get("clips", []):
+		if str(c.get("kind", "")) != "loop":
+			continue
+		var band: Dictionary = c.get("locomotion", {})
+		if band.is_empty():
+			continue
+		var lo := float(band.get("speed_min", 0.0))
+		var hi_raw: Variant = band.get("speed_max")
+		var hi := INF if hi_raw == null else float(hi_raw)
+		if s >= lo and s < hi:
+			return str(c.get("id", ""))
+	_refuse("no locomotion clip covers %.2f m/s (bands: %s)" % [s, band_list()])
+	return ""
+
+
+## Human-readable bands, for a refusal that can be read without the JSON.
+func band_list() -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for c in clips.get("clips", []):
+		if str(c.get("kind", "")) != "loop":
+			continue
+		var band: Dictionary = c.get("locomotion", {})
+		if band.is_empty():
+			continue
+		var hi_raw: Variant = band.get("speed_max")
+		parts.append("%s %.1f..%s" % [str(c.get("id", "")), float(band.get("speed_min", 0.0)),
+			("inf" if hi_raw == null else "%.1f" % float(hi_raw))])
+	return ", ".join(parts)
+
+
+func is_one_shot(clip_id: String) -> bool:
+	var c := clip(clip_id)
+	return not c.is_empty() and str(c.get("kind", "")) == "one_shot"
+
+
+func one_shot_priority(clip_id: String) -> int:
+	var c := clip(clip_id)
+	return int(c.get("priority", 0)) if not c.is_empty() else 0
+
+
+func one_shot_interrupts(clip_id: String) -> bool:
+	var c := clip(clip_id)
+	return bool(c.get("interrupts", false)) if not c.is_empty() else false
+

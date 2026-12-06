@@ -1,44 +1,76 @@
 {
-  "version": 1,
+  "version": 2,
   "fps": 30,
-  "notes": "The canonical clip catalog. A model either ships a clip under the same name or it is missing that behaviour -- a model can add clips of its own, but the five below are the contract every body must honour, and a name is never aliased (no 'walk_f' for a female body: the body type is proportions, not a different clip set).",
+  "notes": "The canonical clip catalog AND the selection contract. A model either ships a clip under the same name or it is missing that behaviour -- a model can add clips of its own, but the eight below are the contract every body must honour, and a name is never aliased (no 'walk_f' for a female body: the body type is proportions, not a different clip set). `kind` is the ONE loop/one-shot field: a 'loop' clip is a locomotion state and carries the horizontal-speed band it covers (metres per second, `speed_max` null on the last band); a 'one_shot' clip carries `priority` (higher wins) and `interrupts` (may cut a lower-priority one-shot that is still playing). The animator reads THESE numbers -- a threshold written in code is a second copy of this document.",
   "clips": [
     {
       "id": "idle",
-      "loop": true,
-      "one_shot": false,
+      "kind": "loop",
+      "priority": 0,
+      "locomotion": {"speed_min": 0.0, "speed_max": 0.5},
       "frames": [1, 48],
       "bones": ["chest", "spine", "head", "upper_arm_l", "upper_arm_r"],
-      "why": "breathing chest, a slow head turn, arms settled"
+      "why": "breathing chest, a slow head turn, arms settled -- and the state a standing body holds"
     },
     {
       "id": "walk",
-      "loop": true,
-      "one_shot": false,
+      "kind": "loop",
+      "priority": 0,
+      "locomotion": {"speed_min": 0.5, "speed_max": 7.5},
       "frames": [1, 33],
       "bones": ["thigh_l", "thigh_r", "shin_l", "shin_r", "upper_arm_l", "upper_arm_r", "lower_arm_l", "lower_arm_r", "hips", "chest"],
       "why": "contralateral gait; keys on the sine extremes as well as the zero crossings"
     },
     {
+      "id": "run",
+      "kind": "loop",
+      "priority": 0,
+      "locomotion": {"speed_min": 7.5, "speed_max": null},
+      "frames": [1, 25],
+      "bones": ["thigh_l", "thigh_r", "shin_l", "shin_r", "upper_arm_l", "upper_arm_r", "lower_arm_l", "lower_arm_r", "hips", "chest"],
+      "why": "the same gait at a shorter cycle, a bigger swing and a forward lean -- the only band above a walk"
+    },
+    {
       "id": "attack",
-      "loop": false,
-      "one_shot": true,
+      "kind": "one_shot",
+      "priority": 20,
+      "interrupts": false,
       "frames": [1, 20],
       "bones": ["upper_arm_r", "lower_arm_r", "chest", "hips"],
       "why": "a single main-hand swing the combat path can time a hit against"
     },
     {
+      "id": "cast",
+      "kind": "one_shot",
+      "priority": 30,
+      "interrupts": false,
+      "frames": [1, 32],
+      "bones": ["upper_arm_l", "upper_arm_r", "lower_arm_l", "lower_arm_r", "chest", "head", "spine"],
+      "why": "both arms raised, a held channel, then the release -- a spell that reads at ten metres"
+    },
+    {
+      "id": "hurt",
+      "kind": "one_shot",
+      "priority": 40,
+      "interrupts": true,
+      "frames": [1, 14],
+      "bones": ["chest", "spine", "head", "upper_arm_l", "upper_arm_r", "hips"],
+      "why": "the recoil a landed hit earns; it outranks everything, so being hit is never invisible"
+    },
+    {
       "id": "emote_wave",
-      "loop": false,
-      "one_shot": true,
+      "kind": "one_shot",
+      "priority": 10,
+      "interrupts": false,
       "frames": [1, 40],
       "bones": ["upper_arm_r", "lower_arm_r", "hand_r", "head"],
       "why": "raised right arm, two wrist beats, return"
     },
     {
       "id": "emote_bow",
-      "loop": false,
-      "one_shot": true,
+      "kind": "one_shot",
+      "priority": 10,
+      "interrupts": false,
       "frames": [1, 50],
       "bones": ["spine", "chest", "head", "upper_arm_l", "upper_arm_r"],
       "why": "a held-forward bow: fold at the waist, hold, rise"
