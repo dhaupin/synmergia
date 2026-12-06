@@ -556,3 +556,4 @@ test_gear_sets	6
 test_vendor_levels	7
 test_zone_call_sites	9
 test_audio_mixer	8
+test_room_board	6
