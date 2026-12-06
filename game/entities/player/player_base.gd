@@ -292,6 +292,12 @@ func _apply_species_model() -> void:
 	_body_model = mounted.get("model", null)
 	if body_model != null:
 		_hide_placeholder_meshes()
+		# Gear is a VIEW of the equipment state (the one-asset law): the body
+		# has to exist before a blade can hang from its hand, so the same
+		# reconciler the equip path calls runs here too. A bag attached later
+		# (a load) refreshes itself on _ready.
+		if inventory_component != null and inventory_component.has_method("refresh_gear_visuals"):
+			inventory_component.refresh_gear_visuals()
 		_update_body_model_anim(false)
 
 

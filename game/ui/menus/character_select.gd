@@ -9,12 +9,18 @@ const SpeciesCard := preload("res://ui/menus/species_card.tscn")
 const ClassCard := preload("res://ui/menus/class_card.tscn")
 const CharacterData := preload("res://core/schemas/character_data.gd")
 const Responsive := preload("res://ui/components/responsive.gd")
+const BodyProfile := preload("res://core/schemas/body_profile.gd")
 
 var selected_species_id: String = ""
 var selected_class_id: String = ""
 var selected_class: CharacterClass
 var selected_species: Species
 var player_name: String = "Hero"
+## The picked BODY presentation. "male" is the species default (see
+## BodyProfile.for_body); the picker always writes a named one into the
+## character, so a save reloads the body the player chose.
+var selected_body_type: String = "male"
+var _presentation_row: Control = null
 
 @onready var species_container: FlowContainer = $SpeciesScroll/List/SpeciesContainer
 @onready var list_container: VBoxContainer = $SpeciesScroll/List
@@ -68,6 +74,9 @@ func _load_species() -> void:
 func _on_species_card_selected(species_id: String) -> void:
 	selected_species_id = species_id
 	selected_species = CharacterData.load_species(species_id)
+	# A new species resets the presentation: every species authors male, and
+	# the picker refuses any presentation without an authored body.
+	selected_body_type = "male"
 	_show_class_selection()
 
 
@@ -92,6 +101,7 @@ func _show_class_selection() -> void:
 	_class_header = label
 	list_container.add_child(label)
 	list_container.move_child(label, 0)
+	_build_presentation_row()
 
 	var all_classes := CharacterData.get_available_classes_for_species(selected_species_id)
 	for cls in all_classes:
@@ -109,6 +119,82 @@ func _show_class_selection() -> void:
 		card.setup(cls, selected_species)
 
 
+## --- The body presentation (male / female) -------------------------------
+## A playable identity is a species x class WORN BY A BODY. The six bodies are
+## the species' canon rig at male/female proportions, and gear is ONE authored
+## asset scaled to whichever is worn (GearMount), so the presentation belongs
+## in creation, not in a cosmetic menu. A presentation the species has no
+## authored body for is visibly unavailable: the same named door the rest of
+## the game uses (BodyProfile.for_body) decides, and the picker never offers a
+## choice the world cannot dress.
+func _build_presentation_row() -> void:
+	if _presentation_row != null and is_instance_valid(_presentation_row):
+		_presentation_row.queue_free()
+	_presentation_row = null
+	var wrap := HBoxContainer.new()
+	wrap.name = "BodyTypeRow"
+	wrap.alignment = BoxContainer.ALIGNMENT_CENTER
+	wrap.add_theme_constant_override("separation", UIStyles.space("sm"))
+	var cap := Label.new()
+	cap.text = "BODY"
+	cap.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	cap.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	wrap.add_child(cap)
+	var tabs: Array = [
+		{"id": "male", "name": "Male"},
+		{"id": "female", "name": "Female"},
+	]
+	var row := UIStyles.create_tab_row(tabs, _on_body_type_selected)
+	row.name = "Tabs"
+	wrap.add_child(row)
+	var i := 0
+	for tab in tabs:
+		var ptype := str(tab.get("id", ""))
+		var btn := row.get_child(i) as Button
+		i += 1
+		if BodyProfile.for_body(selected_species_id, ptype) == null:
+			btn.disabled = true
+			btn.tooltip_text = "no %s body authored for %s" % [ptype, selected_species_id]
+			UIStyles.apply_accessibility(btn, "%s body (unavailable)" % ptype.capitalize(),
+				"no %s body is authored for %s" % [ptype, selected_species_id])
+		else:
+			UIStyles.apply_accessibility(btn, "%s body" % ptype.capitalize(),
+				"wear the %s %s body" % [ptype, selected_species.display_name if selected_species else selected_species_id])
+		btn.button_pressed = ptype == selected_body_type and not btn.disabled
+	list_container.add_child(wrap)
+	list_container.move_child(wrap, 1)
+	_presentation_row = wrap
+
+
+## The tab row's handler. A presentation the species has no body for is
+## refused by name and the previous choice stands -- never a silent default.
+func _on_body_type_selected(body_type) -> void:
+	var ptype := str(body_type).strip_edges()
+	if ptype.is_empty():
+		return
+	if BodyProfile.for_body(selected_species_id, ptype) == null:
+		GameLog.warn("CharacterSelect: no %s body authored for %s" % [ptype, selected_species_id])
+		return
+	selected_body_type = ptype
+
+
+## The identity creation hands to the world. ONE builder, so a probe reads the
+## same data Enter World would send without starting a session.
+func _build_character_data() -> CharacterData:
+	var data := CharacterData.new(selected_species_id, selected_class_id, player_name)
+	data.species_data = selected_species
+	data.class_data = selected_class
+	data.body_type = selected_body_type
+	# The home zone must NAME a real zone: a species may point at a zone that
+	# is not authored, and a phantom zone_id on a live character is a dead end.
+	# Resolve it against the zone catalog and fall back to the spawn zone.
+	# (The data is now gated by the naming lint home_zone leg, so an unauthored
+	# home zone is a lint failure, not a silent fallback.)
+	var home_zone: String = selected_species.home_zone if selected_species else ""
+	data.zone_id = home_zone if _zone_exists(home_zone) else "zone_starter_plains"
+	return data
+
+
 func _on_class_selected(class_id: String) -> void:
 	selected_class_id = class_id
 	selected_class = CharacterData.load_class(class_id)
@@ -122,16 +208,7 @@ func _on_play_pressed() -> void:
 	# GM classes are filtered out by get_available_classes_for_species()
 	# so non-admins can never select them. Server should still validate.
 
-	var data := CharacterData.new(selected_species_id, selected_class_id, player_name)
-	data.species_data = selected_species
-	data.class_data = selected_class
-	# The home zone must NAME a real zone: a species may point at a zone that
-	# is not authored, and a phantom zone_id on a live character is a dead end.
-	# Resolve it against the zone catalog and fall back to the spawn zone.
-	# (The data is now gated by the naming lint home_zone leg, so an unauthored
-	# home zone is a lint failure, not a silent fallback.)
-	var home_zone: String = selected_species.home_zone if selected_species else ""
-	data.zone_id = home_zone if _zone_exists(home_zone) else "zone_starter_plains"
+	var data := _build_character_data()
 
 	# The confirmed-selection announce (cheap-pair loop): BOTH legs here
 	# are creation paths (a fresh CharacterData either way), so Enter

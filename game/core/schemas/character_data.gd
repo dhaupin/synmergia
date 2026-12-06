@@ -454,6 +454,9 @@ func to_dict() -> Dictionary:
 		"display_name": display_name,
 		"species_id": species_id,
 		"class_id": class_id,
+		# The body presentation (male/female). Without it a save reloaded the
+		# species' default body, so a player's chosen presentation was lost.
+		"body_type": body_type,
 		"level": level,
 		"zone_id": zone_id,
 		"spawn_position": [spawn_position.x, spawn_position.y, spawn_position.z],

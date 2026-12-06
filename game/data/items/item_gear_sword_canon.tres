@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="Item" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/item.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "item_gear_sword_canon"
+display_name = "Concord Longsword"
+description = "A plain longsword of the Concord pattern. The grip is set to the canon hand, so one blade serves every body that can lift it."
+icon_path = "res://icons/items/sealed_crate.png"
+item_category = 0
+rarity = 1
+equip_slot = 7
+weapon_type = 1
+gear_model_id = "gear_sword_canon"
+attach_bone = "hand_r"
+gear_fit = 0
+stack_size = 1
+sell_price = 40
+buy_price = 120
+required_level = 1
