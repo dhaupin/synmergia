@@ -64,6 +64,36 @@ static func ring_spread(center: Vector3, count: int, index: int, stack: bool = f
 	return center + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
 var _spawned_offering_npcs: Dictionary = {}
 
+## ONE LIVE BODY PER NPC ID, whoever placed it. Two placement paths exist: the
+## world-content roster (`town_npcs` in world_content_<world>.tres, which owns
+## the globe's seats) and this service's planar offering sweep. They used to
+## both spawn: a booting village held TWO elders -- the roster's on its authored
+## seat and the sweep's at a converted planar point 15 m away and 118 m up the
+## terrain -- so a TALK could target either, and the seat a player walked to was
+## whoever answered first. Both paths now ask here before spawning and announce
+## what they placed, so the second one never creates a twin.
+func live_npc(npc_id: String):
+	if npc_id == "":
+		return null
+	var ent = _spawned_offering_npcs.get(npc_id)
+	if ent != null and is_instance_valid(ent):
+		return ent
+	if ent != null:
+		_spawned_offering_npcs.erase(npc_id)
+	return null
+
+
+## Announce a placement made by another path (the world roster). Idempotent:
+## a second announcement for the same id is ignored, so the first body stands.
+func claim_npc(npc_id: String, entity) -> bool:
+	if npc_id == "" or entity == null or not is_instance_valid(entity):
+		return false
+	var owner = live_npc(npc_id)
+	if owner != null and owner != entity:
+		return false
+	_spawned_offering_npcs[npc_id] = entity
+	return true
+
 # World bosses (boss_id -> )
 var _world_bosses: Dictionary = {}
 
@@ -1531,7 +1561,9 @@ func spawn_all_offering_npcs() -> void:
 	for npc_data in all_npcs:
 		if npc_data == null:
 			continue
-		if _spawned_offering_npcs.has(npc_data.id):
+		# The roster (or an earlier sweep) already owns this id: placing a
+		# second body would give one NPC two seats.
+		if live_npc(npc_data.id) != null:
 			continue
 		if npc_data.includes.is_empty():
 			continue
@@ -1575,7 +1607,7 @@ func spawn_all_offering_npcs() -> void:
 				npc_data.id, zone_id])
 		var entity := spawn_npc_entity(zone_id, spawn_pos, npc_data)
 		if entity != null:
-			_spawned_offering_npcs[npc_data.id] = entity
+			claim_npc(npc_data.id, entity)
 			spawned += 1
 
 	GameLog.info("SpawnService: Spawned %d offering NPCs" % spawned)

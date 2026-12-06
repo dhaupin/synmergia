@@ -15,7 +15,7 @@ replacement for it.
 | Boot | The client boots into the village zone and **stays** there; the hero's zone resolves a non-zero seat instead of the world origin | `test_first_hour` (23 s) |
 | Pick a body | Character select asks male or female per species and spawns the matching body; a presentation with no model is disabled with a reason, and `body_type` is saved | `test_gear_equip_path`, `test_character_select_zone` |
 | Move | The body plays `idle`, `walk` or `run` chosen from a speed band authored in `game/rigstruct/clips.json`, flinches on a hit, and resumes | `test_rig_animator`, `play_world_loop` beat 21 |
-| First quest | `quest_wolves_hunt` is held at boot, offered by `npc_village_elder` (10.82 m from the seat in data), and the starter spawn table now authors two wolf camps so the ten kills exist | `test_first_hour`, `test_quest_chain` |
+| First quest | `quest_wolves_hunt` is offered by `npc_village_elder`, who stands on the world roster's own authored seat (`bearing_deg` 200, `reach_rad` 0.009) -- **180 m from the spawn plaza at the 20 km planet**, on the bench 123 m across a terrain cliff. One body, one seat: the planar sweep no longer spawns a twin | `test_first_hour`, `test_quest_chain`, `test_seat_frame` |
 | Kill | A wolf dies to the starter kit, pays XP and gold through the shared combat path, and a damage number plus a positional impact sound land on the body | `play_vertical_slice` (41 checks), `test_hit_feedback` |
 | Progress | Objective ticks reach the quest panel with no manual refresh; turn-in pays 150 XP / 100 gold; the next chain step becomes available | `play_vertical_slice` beat 17, `test_quest_chain` |
 | Gear | Equipping draws the item through `equip_item`; the six-piece `set_concord_vanguard` mounts **8 meshes on 8 bones**, paired pieces on mirrored bones at one scale, and survives save/load | `test_gear_models`, `test_gear_equip_path`, `play_world_loop` beat 20 |
@@ -35,10 +35,18 @@ replacement for it.
 - **Audio beyond impact.** `AudioService` plays ambience and three authored UI
   sounds plus the two generated impacts (`hit_land`, `hit_crit`). There is no
   mixer, no volume-by-category, and no music.
-- **The globe/planar seat frame.** The hero is placed on the spherical surface,
-  while zone geometry (spawn points, the elder's offset) is planar. In data the
-  elder is 10.82 m from the seat; in the live world the body sits 123 m away.
-  `test_first_hour` pins the data side and names the mismatch as open.
+- **The first giver's distance is AUTHORED, not a frame defect.** The village
+  used to hold two elders: the world-content roster placed one on its
+  bearing/reach through the walk law, and the planar offering sweep placed a
+  second at the converted zone offset, 15 m away and 118 m up the terrain, so a
+  TALK could target either. Both paths now share one registry of "this NPC id is
+  placed" (`SpawnService.live_npc` / `claim_npc`), and the roster owns the seat;
+  `test_seat_frame` proves one body, both seats equal their own law to 0.00 m,
+  and the live gap equals the authored one. What remains is an authoring
+  question, not a bug: the roster seats the elder 0.009 rad out -- 180 m at the
+  20 km planet, and 123 m on the 100 m bench, where the 8 m bench reach floor
+  becomes 4.6 degrees of a planet-scale heightfield. Move the row nearer if the
+  first quest should be a shorter walk.
 - **Bosses authored for the clockwork Saint** carry `loot_skill_books`, which
   authors no drop floor, so a Saint kill may legitimately deposit nothing.
 
