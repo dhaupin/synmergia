@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "fps": 30,
+  "notes": "The canonical clip catalog. A model either ships a clip under the same name or it is missing that behaviour -- a model can add clips of its own, but the five below are the contract every body must honour, and a name is never aliased (no 'walk_f' for a female body: the body type is proportions, not a different clip set).",
+  "clips": [
+    {
+      "id": "idle",
+      "loop": true,
+      "one_shot": false,
+      "frames": [1, 48],
+      "bones": ["chest", "spine", "head", "upper_arm_l", "upper_arm_r"],
+      "why": "breathing chest, a slow head turn, arms settled"
+    },
+    {
+      "id": "walk",
+      "loop": true,
+      "one_shot": false,
+      "frames": [1, 33],
+      "bones": ["thigh_l", "thigh_r", "shin_l", "shin_r", "upper_arm_l", "upper_arm_r", "lower_arm_l", "lower_arm_r", "hips", "chest"],
+      "why": "contralateral gait; keys on the sine extremes as well as the zero crossings"
+    },
+    {
+      "id": "attack",
+      "loop": false,
+      "one_shot": true,
+      "frames": [1, 20],
+      "bones": ["upper_arm_r", "lower_arm_r", "chest", "hips"],
+      "why": "a single main-hand swing the combat path can time a hit against"
+    },
+    {
+      "id": "emote_wave",
+      "loop": false,
+      "one_shot": true,
+      "frames": [1, 40],
+      "bones": ["upper_arm_r", "lower_arm_r", "hand_r", "head"],
+      "why": "raised right arm, two wrist beats, return"
+    },
+    {
+      "id": "emote_bow",
+      "loop": false,
+      "one_shot": true,
+      "frames": [1, 50],
+      "bones": ["spine", "chest", "head", "upper_arm_l", "upper_arm_r"],
+      "why": "a held-forward bow: fold at the waist, hold, rise"
+    }
+  ]
+}
