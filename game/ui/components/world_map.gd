@@ -125,6 +125,10 @@ var _globe_toggle_btn: Button
 var _zoom_label: Label
 var _chart_label: Label
 var _zone_label: Label
+## The zone the header would show on its own, kept beside the seam line so a
+## body that walks back into a region gets its name back without a re-load.
+var _base_zone_name: String = "Zone"
+var _gap_line: String = ""
 var _waypoint_panel: PanelContainer
 var _waypoint_list: VBoxContainer
 var _waypoint_count: Label
@@ -199,6 +203,13 @@ func _territory_service() -> Node:
 	if tree == null or tree.root == null:
 		return null
 	return tree.root.get_node_or_null(NodePath("TerritoryService"))
+
+
+func _zone_manager() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	return tree.root.get_node_or_null(NodePath("ZoneManager"))
 
 
 ## ============================================================================
@@ -553,8 +564,50 @@ func is_globe_view() -> bool:
 
 
 func set_zone_name(zone_name: String) -> void:
-	if _zone_label != null:
-		_zone_label.text = zone_name
+	_base_zone_name = zone_name
+	_apply_zone_line()
+
+
+## THE SEAM LINE. A body between zones used to have a blank map: no zone
+## loaded, so the header kept the last name it heard. The seam law already
+## recorded the decision (`ZoneManager.seam_gap_report`), so the map reads
+## that record instead of deriving a second answer -- and the line is the
+## refusal's own words when the fallback could not adopt the body.
+static func gap_line(report: Dictionary) -> String:
+	if report.is_empty():
+		return ""
+	if bool(report.get("within_reach", false)):
+		return "Between zones -- nearest seat '%s' is %.1f m away (within %.0f m)" % [
+			str(report.get("zone", "")), float(report.get("distance", 0.0)),
+			float(report.get("reach", 0.0))]
+	return "Between zones -- %s" % str(report.get("refusal", "no zone holds this body"))
+
+
+func set_gap_report(report: Dictionary) -> void:
+	_gap_line = gap_line(report)
+	_apply_zone_line()
+
+
+## Ask the seam law where the local body stands and show what it says. An
+## empty report (a zone region holds the body) restores the zone's name.
+func refresh_gap_line(player_id: String = "") -> void:
+	var pid := player_id if player_id != "" else _local_player_id()
+	var zm = _zone_manager()
+	if zm == null or pid == "" or not zm.has_method("seam_gap_report"):
+		set_gap_report({})
+		return
+	set_gap_report(zm.seam_gap_report(pid))
+
+
+## The text a player reads under the map (zone name, or the seam line).
+func zone_line() -> String:
+	return "" if _zone_label == null else _zone_label.text
+
+
+func _apply_zone_line() -> void:
+	if _zone_label == null:
+		return
+	_zone_label.text = _gap_line if _gap_line != "" else _base_zone_name
 
 
 ## The globe follows the body until the player spins it away.
@@ -571,6 +624,7 @@ func set_player_position(world_pos: Vector3) -> void:
 	if not _minimap_mode:
 		_position_player_marker()
 		_position_entity_markers()
+		refresh_gap_line()
 
 
 ## The globe truth line's lat/lon feed (2 Hz). The dot rides THIS in both
@@ -592,6 +646,55 @@ func set_player_lat_lon(lat: float, lon: float) -> void:
 ## north pole).
 static func lat_lon_to_uv(lat: float, lon: float) -> Vector2:
 	return Vector2((lon + 180.0) / 360.0, (90.0 - lat) / 180.0)
+
+
+## THE PROJECTION DOOR. A world point -> the pixel the CURRENT view draws it
+## at (and whether it is on the visible cap). The player dot, every marker and
+## a test read this one answer, so a surface cannot project a body twice.
+func project_world(world_pos: Vector3) -> Dictionary:
+	if _globe_mode:
+		return _globe_project(world_pos)
+	var ll: Vector2 = Spherical.cartesian_to_spherical(world_pos, _world_radius())
+	return {"visible": true, "pos": _flat_pixel(ll.x, ll.y)}
+
+
+## THE MAP'S ZONES, from the ONE seat door (`ZoneManager.zone_seat`). The
+## sync used to read `bind_point` directly, which silently drops any zone whose
+## seat is DERIVED (a zone with no bind point seats on the centroid of its
+## spawn points, and the seam law resolves it that way). Every authored zone
+## binds its seat today, so this is a guard as much as a fix -- but a second
+## derivation is exactly how the map and the seam fallback drift apart. A zone
+## with no seat at all (no bind point, no spawns, and the origin every zone
+## shares as its centre) is UNPLACED and draws nothing, which is honest.
+func zone_pins() -> Array:
+	var pins: Array = []
+	var zm = _zone_manager()
+	if zm == null or not zm.has_method("get_all_zones"):
+		return pins
+	for zone in zm.get_all_zones():
+		if zone == null:
+			continue
+		var zid := str(zone.get("id"))
+		if zid == "":
+			continue
+		var is_instanced_v: Variant = zone.get("is_instanced")
+		var pvp_mode_v: Variant = zone.get("pvp_mode")
+		if (is_instanced_v != null and bool(is_instanced_v)) \
+				or (pvp_mode_v != null and int(pvp_mode_v) != 0):
+			continue
+		var seat: Vector3 = Vector3.ZERO
+		if zm.has_method("zone_seat"):
+			seat = zm.call("zone_seat", zone)
+		elif "bind_point" in zone:
+			seat = zone.bind_point
+		if seat.is_zero_approx():
+			continue
+		var pin_name := str(zone.get("display_name"))
+		if pin_name == "":
+			pin_name = "Zone"
+		pins.append({"id": zid, "name": pin_name, "position": seat})
+	pins.sort_custom(func(a, b): return str((a as Dictionary).get("id", "")) < str((b as Dictionary).get("id", "")))
+	return pins
 
 
 ## ============================================================================
@@ -1694,33 +1797,17 @@ func sync_landmark_markers() -> void:
 				atlas_gateway_ids[claimed_gateway] = true
 			add_marker(key, lm.dir_normalized() * radius, _atlas_marker_type(lm), lm_name)
 
-	if ZoneManager != null and ZoneManager.has_method("get_all_zones"):
-		for zone in ZoneManager.get_all_zones():
-			if zone == null:
-				continue
-			var zid := str(zone.get("id"))
-			if zid == "":
-				continue
-			var is_instanced_v: Variant = zone.get("is_instanced")
-			var pvp_mode_v: Variant = zone.get("pvp_mode")
-			if (is_instanced_v != null and bool(is_instanced_v)) \
-					or (pvp_mode_v != null and int(pvp_mode_v) != 0):
-				continue
-			var bind: Vector3 = Vector3.ZERO
-			if "bind_point" in zone:
-				bind = zone.bind_point
-			if bind == Vector3.ZERO:
-				continue
-			var town_name: String = "Town"
-			if "display_name" in zone:
-				town_name = str(zone.display_name)
-			if atlas_names.has(town_name):
-				continue
-			var key := "LANDMARK_town_" + zid
-			if seen.has(key):
-				continue
-			seen[key] = true
-			add_marker(key, bind, 8, town_name)
+	for pin_v in zone_pins():
+		var pin: Dictionary = pin_v
+		var zid := str(pin.get("id", ""))
+		var town_name := str(pin.get("name", "Zone"))
+		if zid == "" or atlas_names.has(town_name):
+			continue
+		var key := "LANDMARK_town_" + zid
+		if seen.has(key):
+			continue
+		seen[key] = true
+		add_marker(key, pin.get("position", Vector3.ZERO), 8, town_name)
 
 	# Gates: the ONE gateway book (WorldAnchorPins.gateway_pins) -- placement,
 	# atlas name and refusal all live there. A gateway the atlas names is
