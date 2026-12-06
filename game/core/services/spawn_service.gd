@@ -432,7 +432,10 @@ func _connect_instance_lifecycle() -> void:
 	# The runtime table is the only registry of them (ZoneManager emits nothing
 	# for a restore), and InstanceService reads it the same way.
 	for instance_id in zm._instances.keys():
-		_on_zone_instance_created(str(instance_id), zm.get_zone(str(instance_id)))
+		# A room id is NOT a zone id: asking `get_zone(instance_id)` here answered
+		# null and looked like a zone. The handler derives the room's base zone
+		# from the room record, so pass nothing rather than something wrong.
+		_on_zone_instance_created(str(instance_id), null)
 
 
 ## The authored record that names `zone_id`, or {} when none does. The
