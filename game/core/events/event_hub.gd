@@ -7,6 +7,12 @@ const SpawnMetadata = preload("res://core/events/spawn_metadata.gd")
 ## Forwarding signals for backward compatibility (maps to entity_events)
 signal entity_spawned(entity, metadata: SpawnMetadata)
 signal entity_died(entity, killer, metadata: SpawnMetadata)
+## Payload is ENTITY NODES: (entity, killer), never ids -- every listener
+## reads `entity.entity_id` and RespawnService starts the death cycle from
+## the payload itself. TWO emitters feed it and both speak that shape:
+## HealthComponent passes its body and killer directly, and the entity-bus
+## forward below resolves its ids first. It fires for PLAYER BODIES only:
+## an enemy death must never open the respawn screen.
 signal player_died(entity, killer)
 signal player_resurrected(entity, source: String)
 signal self_resurrected(entity)
@@ -147,9 +153,32 @@ func _ready() -> void:
 func _on_entity_spawned(entity_id: String, zone_id: String, position: Vector3) -> void:
 	entity_spawned.emit(entity_id, null)
 
+## The entity bus speaks IDS; `player_died` promises NODES. This used to
+## forward the ids straight through, so a death that arrived on this path
+## could not drive a respawn (every listener reads `.entity_id` off a node)
+## and EVERY entity death -- a wolf's included -- emitted the player signal.
+## Resolve first, and emit only for a player body.
 func _on_entity_died(entity_id: String, killer_id: String, damage_type: String) -> void:
-	player_died.emit(entity_id, killer_id)
 	entity_died.emit(entity_id, killer_id, null)
+	var entity := _resolve_entity(entity_id)
+	if entity != null and entity is PlayerBase:
+		player_died.emit(entity, _resolve_entity(killer_id))
+
+
+## Resolve an entity id to its live node through the registry. A missing
+## entity (already unregistered, or a killer that despawned with the corpse)
+## answers null rather than an id dressed as an entity.
+func _resolve_entity(entity_id: String) -> Node:
+	if entity_id.is_empty():
+		return null
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	var registry := tree.root.get_node_or_null("EntityService")
+	if registry == null or not registry.has_method("get_entity"):
+		return null
+	var found = registry.get_entity(entity_id)
+	return found if found is Node else null
 
 ## Cosmic weather spark (CosmicService bridges the canonical wheel's
 ## spark here). Payload is the wheel's spark Dictionary {wheel: "cosmic",
