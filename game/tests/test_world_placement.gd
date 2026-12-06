@@ -44,8 +44,8 @@ const ROSTER_DIR := "res://data/world_content"
 ## The roster the scene placed before #192, kept here as the EXPECTED plan so a
 ## silent reorder or a dropped row fails: (template_id, bearing_deg, reach_rad).
 const EXPECTED := [
-	["wolf", 250.0, 0.018],
-	["wolf", 285.0, 0.022],
+	["wolf", 250.0, 0.0055],
+	["wolf", 285.0, 0.0065],
 	["thistle_boar", 70.0, 0.020],
 	["training_dummy", 320.0, 0.010],
 ]
@@ -54,8 +54,8 @@ const EXPECTED := [
 ## frame). These were VILLAGE_NPC_BATCH and CAPITOL_NPC_BATCH, where the frame
 ## was implied by which constant a row sat in.
 const EXPECTED_NPCS := [
-	["npc_village_elder", 200.0, 0.009, "spawn"],
-	["npc_blacksmith_village", 44.0, 0.012, "spawn"],
+	["npc_village_elder", 200.0, 0.0012, "spawn"],
+	["npc_blacksmith_village", 44.0, 0.0011, "spawn"],
 	["npc_merchant_general", -14.0, 0.013, "spawn"],
 	["npc_herbalist_village", 20.0, 0.012, "spawn"],
 	["npc_banker_village", -60.0, 0.011, "spawn"],

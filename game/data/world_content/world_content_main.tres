@@ -8,11 +8,11 @@ id = "main"
 display_name = "Synmergia - the spawn plaza's wildlife"
 enemy_batches = [{
 "bearing_deg": 250.0,
-"reach_rad": 0.018,
+"reach_rad": 0.0055,
 "template_id": "wolf"
 }, {
 "bearing_deg": 285.0,
-"reach_rad": 0.022,
+"reach_rad": 0.0065,
 "template_id": "wolf"
 }, {
 "bearing_deg": 70.0,
@@ -27,12 +27,12 @@ town_npcs = [{
 "bearing_deg": 200.0,
 "frame": "spawn",
 "npc_id": "npc_village_elder",
-"reach_rad": 0.009
+"reach_rad": 0.0012
 }, {
 "bearing_deg": 44.0,
 "frame": "spawn",
 "npc_id": "npc_blacksmith_village",
-"reach_rad": 0.012
+"reach_rad": 0.0011
 }, {
 "bearing_deg": -14.0,
 "frame": "spawn",
