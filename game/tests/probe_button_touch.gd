@@ -1,4 +1,8 @@
 ## probe_button_touch.gd - Empirical probes used while debugging the
+## EXEMPT (vacuous_check.sh): this prints zero press counts at every index in
+## headless, while probe_button_touch2 (receipted) presses the same Button on
+## all three input paths. The disagreement is the finding, and whether the raw
+## touch path SHOULD reach a button is a human call -- not an assertion.
 ## touch HUD:
 ##   A. Do synthetic InputEventScreenTouch press/release pairs drive a
 ##      Godot Button (index 0)? Does InputEventAction register?

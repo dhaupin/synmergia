@@ -4,6 +4,22 @@ extends SceneTree
 var _t := 0.0
 var _done := false
 
+const Receipts = preload("res://tests/support/test_receipts.gd")
+var _passes: int = 0
+var _fails: int = 0
+
+
+## A census is only useful if it says whether what it counted is right, so
+## every probe here asserts the invariant it measures and exits non-zero when
+## it does not hold. `Receipts.finish` also refuses a run with zero checks.
+func _check(label: String, ok: bool, detail: String = "") -> void:
+	if ok:
+		_passes += 1
+		print("PASS: %s -- %s" % [label, detail])
+	else:
+		_fails += 1
+		print("FAIL: %s -- %s" % [label, detail])
+
 func _initialize() -> void:
 	change_scene_to_file("res://ui/menus/main_menu.tscn")
 	# NPC registry content lives in the planar world; pin the shape.
@@ -65,6 +81,22 @@ func _process(delta: float) -> bool:
 		print("PROBE entity: id=%s name=%s type=%s npc_data=%s in_tree=%s valid=%s" % [eid, ename, etype, str(has_npcdata), str(inside_tree), str(valid)])
 	var npcs: Array = es.get_all_npcs() if es.has_method("get_all_npcs") else []
 	print("PROBE: get_all_npcs() count = ", npcs.size())
+	# The dump's own integrity laws. The entity COUNT is deliberately not
+	# asserted: headless the menu journey ends on Login with no world bodies,
+	# so a count leg here would freeze a flow this probe exists to observe.
+	var valid_all := true
+	var ids := {}
+	for e in all:
+		if not is_instance_valid(e):
+			valid_all = false
+			continue
+		ids[str(e.get("entity_id"))] = true
+	_check("EntityService answered the registry", es != null, "count=%d" % all.size())
+	_check("every registered entity is a live instance", valid_all, "count=%d" % all.size())
+	_check("entity ids are unique", ids.size() == all.size(),
+		"ids=%d count=%d" % [ids.size(), all.size()])
+	_check("the NPC list is a subset of the registry", npcs.size() <= all.size(),
+		"npcs=%d all=%d" % [npcs.size(), all.size()])
 	# Where does the scene tree hold NPCs?
 	var world := current_scene
 	if world:

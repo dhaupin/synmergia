@@ -1,4 +1,7 @@
 ## probe_mouse_emulation.gd - What does Godot 4.7.2 report for the mouse
+## EXEMPT (vacuous_check.sh): the spy node prints nothing headless, so there is
+## nothing to assert; probe_emulated_device is the receipted probe for the same
+## question (does a synthesized mouse event carry a device marker).
 ## event synthesized from a parsed InputEventScreenTouch? If emulated
 ## events carry a distinct device id (or position/flags), InputManager
 ## can drop them deterministically instead of racing a latch.

@@ -19,6 +19,22 @@ const NEAR_ANG := 0.05  # ~1 km ground arc around the player dir
 var _globe: Node3D
 
 
+const Receipts = preload("res://tests/support/test_receipts.gd")
+var _passes: int = 0
+var _fails: int = 0
+
+
+## A census is only useful if it says whether what it counted is right, so
+## every probe here asserts the invariant it measures and exits non-zero when
+## it does not hold. `Receipts.finish` also refuses a run with zero checks.
+func _check(label: String, ok: bool, detail: String = "") -> void:
+	if ok:
+		_passes += 1
+		print("PASS: %s -- %s" % [label, detail])
+	else:
+		_fails += 1
+		print("FAIL: %s -- %s" % [label, detail])
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -49,6 +65,10 @@ func _run() -> void:
 	print("player dir=", pdir)
 
 	var n_shown := 0
+	# PLAY_BOUND_M: how far the drawn ground may sit above or below the law a
+	# body walks on. Beyond a metre is a clipping bug a player can see.
+	var play_bound := 1.0
+	var compared := 0
 	var worst := 0.0
 	for mi in clipmap.ground_meshes():
 		if mi == null or mi.mesh == null:
@@ -77,10 +97,14 @@ func _run() -> void:
 				var drawn_h: float = (wp - planet_center).length() - radius_pl
 				var law_h: float = clipmap.walk_surface_h(dir)
 				var gap: float = drawn_h - law_h
+				compared += 1
 				worst = maxf(worst, absf(gap))
 				if n_shown < 24:
 					n_shown += 1
 					print("  dir=%v drawn=%8.2f law=%8.2f gap=%+8.2f" \
 						% [dir, drawn_h, law_h, gap])
 	print("NEAR_TRIANGLES compared; worst |gap| = %0.2f m" % worst)
-	quit(0)
+	_check("the census compared real drawn triangles", compared > 0, "triangles=%d" % compared)
+	_check("the drawn ground stays within %.1f m of the walk law" % play_bound,
+		worst <= play_bound, "worst |gap| = %.2f m" % worst)
+	Receipts.finish(_passes, _fails, "probe_walk_mesh_gap")
