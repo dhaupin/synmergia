@@ -54,8 +54,15 @@ var _buyback: Dictionary = {}
 ## ============================================================================
 
 ## Get the catalog of items a vendor sells to the player.
-## Returns Array[Dictionary] with {item, price, stock_remaining}.
-func get_catalog(offering, npc_data) -> Array[Dictionary]:
+## Returns Array[Dictionary] with {item, price, stock, unlimited, currency,
+## required_level, locked, refusal}.
+##
+## `buyer_id` is the hero standing at the counter. It used to be absent and the
+## shelf asked the law with an EMPTY id, so every gated ware was locked for a
+## level-10 hero too (the id defaulted to the level-1 rung). The row's `refusal`
+## is `shelf_refusal`, i.e. the TILL's own verdict at qty 1, and `locked` is the
+## item's progression gate only (a purse refusal is not a lock).
+func get_catalog(offering, npc_data, buyer_id: String = "") -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if offering.type != "vendor":
 		return result
@@ -70,18 +77,16 @@ func get_catalog(offering, npc_data) -> Array[Dictionary]:
 			# A vendor that cannot price does not advertise (#185).
 			continue
 		var stock := _get_stock_remaining(offering, item.id)
-		var why := purchase_refusal("", item)
+		var gate := purchase_refusal(buyer_id, item)
 		result.append({
 			"item": item,
 			"price": price,
 			"stock": stock,
 			"unlimited": offering.unlimited_stock,
 			"currency": _entry_currency(item, offering),
-			# A shelf may show wares a hero cannot buy yet (the level read
-			# needs no buyer), and the buy door refuses them by name.
 			"required_level": int(item.required_level),
-			"locked": why != "",
-			"refusal": why
+			"locked": gate != "",
+			"refusal": shelf_refusal(buyer_id, offering, npc_data, item)
 		})
 	return result
 
@@ -164,18 +169,13 @@ func buy_item(player_id: String, offering, npc_data, item_id: String, qty: int) 
 	# Currency + affordability: catalog entries carry their own purse
 	# ("" = gold). The ONE ledger (InventoryComponent) owns every
 	# balance either way; the gold path rides remove_gold, every other
-	# currency rides remove_currency. The check-then-spend pair keeps
-	# the afford message honest per currency.
+	# currency rides remove_currency. `_afford_refusal` is the same answer
+	# the shelf prints, so a row's reason is the till's reason byte for byte.
 	var cid: String = _entry_currency(item, offering)
-	var inv_check: InventoryComponent = _get_player_inventory(player_id)
-	var balance: int = inv_check.get_currency_amount(cid) if inv_check != null else 0
 	var is_gold: bool = cid.is_empty() or cid == "currency_gold"
-	if balance < price:
-		if is_gold:
-			return _fail("Not enough gold (need %d, have %d)" % [price, balance])
-		var cd = _data_svc().get_currency(cid) if _data_svc() and _data_svc().has_method("get_currency") else null
-		var label: String = str(cd.display_name) if cd != null and "display_name" in cd else cid
-		return _fail("Not enough %s (need %d, have %d)" % [label, price, balance])
+	var afford: String = _afford_refusal(player_id, price, cid)
+	if afford != "":
+		return _fail(afford)
 
 	# Verify player has inventory space
 	var inv: InventoryComponent = _get_player_inventory(player_id)
@@ -233,6 +233,45 @@ func purchase_refusal(player_id: String, item: Item) -> String:
 		if has != "" and has != need_class:
 			return "%s requires the %s class, hero is %s" % [item.display_name, need_class, has]
 	return ""
+
+
+## WHY the till would refuse this ware for this buyer RIGHT NOW, at qty 1 --
+## the shelf's one read, in the buy door's own order and words.
+##
+## A shop row that renders `locked` alone is a dead row: the level gate, the
+## missing price ladder, an empty shelf slot and an empty purse all read the
+## same. This asks the SAME law the till asks, in the SAME order, with the
+## SAME strings, so `row.refusal == buy_item(...).message` is an invariant and
+## not a coincidence.
+func shelf_refusal(player_id: String, offering, npc_data, item: Item) -> String:
+	if item == null:
+		return "That item is not in the book"
+	var gate: String = purchase_refusal(player_id, item)
+	if gate != "":
+		return gate
+	var price: int = _calculate_buy_price(item, offering, npc_data)
+	if price < 0:
+		return "This vendor cannot price that item (no location ladder)"
+	if not offering.unlimited_stock:
+		var remaining: int = _get_stock_remaining(offering, item.id)
+		if remaining < 1:
+			return "Not enough stock (only %d remaining)" % remaining
+	return _afford_refusal(player_id, price, _entry_currency(item, offering))
+
+
+## "" when the purse covers `price`, else the till's own refusal sentence.
+## The balance ladder is the ONE ledger's (`get_currency_amount`, "" = gold);
+## a missing inventory is an empty purse, never a silent pass.
+func _afford_refusal(player_id: String, price: int, cid: String) -> String:
+	var inv: InventoryComponent = _get_player_inventory(player_id)
+	var balance: int = inv.get_currency_amount(cid) if inv != null else 0
+	if balance >= price:
+		return ""
+	if cid.is_empty() or cid == "currency_gold":
+		return "Not enough gold (need %d, have %d)" % [price, balance]
+	var cd = _data_svc().get_currency(cid) if _data_svc() and _data_svc().has_method("get_currency") else null
+	var label: String = str(cd.display_name) if cd != null and "display_name" in cd else cid
+	return "Not enough %s (need %d, have %d)" % [label, price, balance]
 
 
 ## The live hero behind a player id, when one is in the tree.
