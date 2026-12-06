@@ -12,8 +12,17 @@
 ##   - one published state: agent id -> {p: Vector3, y: yaw, t: tick}, sent by
 ##     the host at `TICK_HZ`. A client keeps the last snapshot it heard.
 ##
-## What does NOT exist, and must not be claimed: combat or loot authority,
-## prediction, rollback, reconciliation, a lobby that hosts, or two machines.
+## What EXISTS one step further: the host JUDGES the one intent kind this
+## protocol speaks (`damage`) through `NetAuthority`. A peer must be in the
+## roster, its actor must be the body it claimed at the handshake, damage and
+## reach must be finite and inside the law, and its tick may not be older than
+## the last intent that peer got accepted (nor far past the host's clock). An
+## accepted intent is stamped with the SERVER tick and echoed; a refused one is
+## NAMED and never boots the peer. Offline play never routes through the gate.
+##
+## What does NOT exist, and must not be claimed: hit resolution, damage or loot
+## application, prediction, rollback, reconciliation, a lobby that hosts, or
+## two machines.
 ## The gate drives two sessions in ONE process on loopback, which is the
 ## honest headless way to prove a transport and a proxy body.
 ##
@@ -35,6 +44,10 @@ const MSG_HELLO: String = "hello"
 const MSG_WELCOME: String = "welcome"
 const MSG_REFUSED: String = "refused"
 const MSG_STATE: String = "state"
+## A client's intent, the host's verdict on it, and the accepted echo.
+const MSG_INTENT: String = "intent"
+const MSG_INTENT_OK: String = "intent_ok"
+const MSG_INTENT_REFUSED: String = "intent_refused"
 
 enum Role { OFFLINE, HOSTING, JOINED }
 
@@ -43,6 +56,12 @@ signal peer_joined(peer_id: int)
 signal peer_left(peer_id: int)
 signal agents_updated(agents: Dictionary, tick: int)
 signal refused(reason: String)
+## The host accepted a peer's intent, stamped with the server tick.
+signal intent_accepted(peer_id: int, intent: Dictionary, tick: int)
+## The host refused a peer's intent. The peer stays joined.
+signal intent_refused(peer_id: int, code: String, reason: String)
+## This side's intent was accepted by the host at `tick`.
+signal intent_acknowledged(tick: int)
 
 ## What THIS side speaks. A test (or a future client build) may set it lower
 ## or higher to prove the handshake refuses rather than guessing.
@@ -52,6 +71,14 @@ var role: Role = Role.OFFLINE
 var last_error: String = ""
 ## Why the session went offline ("" while it lives).
 var close_reason: String = ""
+## The body THIS side claims at its handshake. The host records the claim and
+## judges every intent's actor against it -- a client never names an actor the
+## host did not hear it claim.
+var agent_id: String = ""
+## The last intent refusal this side heard ("" once one is accepted).
+var last_intent_error: String = ""
+## The host's last accepted echo for this side: {tick, intent} ({} before one).
+var last_intent_ack: Dictionary = {}
 
 var _peer: ENetMultiplayerPeer = null
 var _secret: String = ""
@@ -130,7 +157,8 @@ func poll(delta: float = 0.0) -> void:
 		if _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
 			_awaiting_welcome = true
 			_handshake_started_ms = Time.get_ticks_msec()
-			_send_to(1, {"type": MSG_HELLO, "version": protocol_version, "secret": _secret})
+			_send_to(1, {"type": MSG_HELLO, "version": protocol_version, "secret": _secret,
+				"agent": agent_id})
 	if role == Role.HOSTING:
 		_reap_peers()
 		_accum += delta
@@ -178,6 +206,60 @@ func agent_position(entity_id: String) -> Vector3:
 	if rec is Dictionary:
 		return rec.get("p", Vector3.ZERO)
 	return Vector3.ZERO
+
+
+## The body a peer claimed at its handshake ("" when it claimed none).
+func peer_agent(peer_id: int) -> String:
+	var rec: Variant = _peers.get(peer_id)
+	if rec is Dictionary:
+		return str(rec.get("agent", ""))
+	return ""
+
+
+## The host's judgement over one intent. Returns
+## {ok, code, reason, tick, local}. A refusal carries a NAMED code and never
+## removes the peer: the session survives a bad intent.
+func submit_intent(peer_id: int, intent: Dictionary) -> Dictionary:
+	if role == Role.OFFLINE:
+		# The whole single-player game lives here; nothing is judged.
+		return {"ok": true, "local": true, "code": "", "reason": "", "tick": 0}
+	if role != Role.HOSTING:
+		var not_host: String = REFUSAL_PREFIX + "intent %s: this side is not the host" % NetAuthority.REFUSE_NOT_HOST
+		last_intent_error = not_host
+		return {"ok": false, "local": false, "code": NetAuthority.REFUSE_NOT_HOST,
+			"reason": not_host, "tick": -1}
+	var rec: Dictionary = _peers.get(peer_id, {})
+	var verdict: Dictionary = NetAuthority.judge(_peers.has(peer_id), peer_agent(peer_id),
+		int(rec.get("tick", 0)), intent, _tick)
+	if not bool(verdict.get("ok", false)):
+		var code: String = str(verdict.get("code", ""))
+		var reason: String = REFUSAL_PREFIX + "intent '%s' from peer %d: %s" % [
+			code, peer_id, str(verdict.get("detail", ""))]
+		last_intent_error = reason
+		intent_refused.emit(peer_id, code, reason)
+		_send_to(peer_id, {"type": MSG_INTENT_REFUSED, "code": code, "reason": reason})
+		return {"ok": false, "local": false, "code": code, "reason": reason, "tick": -1}
+	var stamp: int = int(verdict.get("tick", _tick))
+	rec["tick"] = stamp
+	_peers[peer_id] = rec
+	intent_accepted.emit(peer_id, intent, stamp)
+	_send_to(peer_id, {"type": MSG_INTENT_OK, "tick": stamp, "intent": intent})
+	return {"ok": true, "local": false, "code": "", "reason": "", "tick": stamp}
+
+
+## This side's path onto the gate. An offline session and the host's own body
+## play locally and are never judged; a joined client sends its intent and
+## hears the verdict later through `last_intent_ack` / `last_intent_error`.
+func send_intent(intent: Dictionary) -> Dictionary:
+	if role == Role.OFFLINE or role == Role.HOSTING:
+		return {"ok": true, "local": true, "sent": false, "code": "", "reason": "", "tick": _tick}
+	if _peer == null:
+		var no_wire: String = REFUSAL_PREFIX + "intent %s: this session has no wire" % NetAuthority.REFUSE_NOT_JOINED
+		last_intent_error = no_wire
+		return {"ok": false, "local": false, "sent": false,
+			"code": NetAuthority.REFUSE_NOT_JOINED, "reason": no_wire, "tick": -1}
+	_send_to(1, {"type": MSG_INTENT, "intent": intent})
+	return {"ok": true, "local": false, "sent": true, "code": "", "reason": "", "tick": _tick}
 
 
 func close(reason: String = "closed by caller") -> void:
@@ -250,6 +332,10 @@ func _handle_message(from: int, message: Dictionary) -> void:
 
 
 func _handle_host_message(from: int, kind: String, message: Dictionary) -> void:
+	if kind == MSG_INTENT:
+		var wire_intent: Variant = message.get("intent", {})
+		submit_intent(from, wire_intent if wire_intent is Dictionary else {})
+		return
 	if kind != MSG_HELLO:
 		# Before a handshake nothing else is allowed through.
 		if not _peers.has(from):
@@ -264,7 +350,7 @@ func _handle_host_message(from: int, kind: String, message: Dictionary) -> void:
 	if secret != _secret:
 		_refuse(from, "wrong secret")
 		return
-	_peers[from] = true
+	_peers[from] = {"agent": str(message.get("agent", "")), "tick": 0}
 	_send_to(from, {"type": MSG_WELCOME, "peer_id": from, "tick": _tick,
 		"version": protocol_version})
 	peer_joined.emit(from)
@@ -299,6 +385,20 @@ func _handle_client_message(kind: String, message: Dictionary) -> void:
 		_rtt_ms = Time.get_ticks_msec() - _handshake_started_ms
 		_tick = int(message.get("tick", 0))
 		joined.emit(_peer.get_unique_id() if _peer != null else 0)
+		return
+	if kind == MSG_INTENT_OK:
+		var accepted_intent: Variant = message.get("intent", {})
+		last_intent_ack = {"tick": int(message.get("tick", -1)),
+			"intent": accepted_intent.duplicate(true) if accepted_intent is Dictionary else {}}
+		last_intent_error = ""
+		intent_acknowledged.emit(int(last_intent_ack.get("tick", -1)))
+		return
+	if kind == MSG_INTENT_REFUSED:
+		# A refused intent is not a refused session: the peer stays joined.
+		last_intent_error = str(message.get("reason", REFUSAL_PREFIX + "intent %s" %
+			str(message.get("code", "?"))))
+		intent_refused.emit(_peer.get_unique_id() if _peer != null else 0,
+			str(message.get("code", "")), last_intent_error)
 		return
 	if kind == MSG_STATE:
 		_tick = int(message.get("tick", 0))
