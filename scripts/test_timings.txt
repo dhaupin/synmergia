@@ -50,7 +50,7 @@ lint/test_lint_syntax	18
 math/test_icosahedral	7
 math/test_nsc9	7
 play_full_flow	32
-play_vertical_slice	94
+play_vertical_slice	99
 playthrough_core	27
 playthrough_progress	35
 playthrough_shop	31
@@ -277,6 +277,7 @@ test_e2e_flow	7
 test_economy_vault_refusal	5
 test_economy_wallet_rows	7
 test_edge_transport	7
+test_emote_socials	7
 test_enemy_patrol_globe	7
 test_entity_autoload	5
 test_equipment_capacity	7
@@ -293,6 +294,7 @@ test_frame_memory	5
 test_friends_social_tree	6
 test_full_boot_live	219
 test_gate_service	7
+test_gateway_anchors	7
 test_gateway_requirements	8
 test_gateway_source_law	8
 test_gateway_transition_window	6
@@ -419,6 +421,7 @@ test_quest_swim_bridge	7
 test_quick_access_use	7
 test_record_install_contract	6
 test_redis_shard_bus	23
+test_refusal_surface	9
 test_region_pins	7
 test_repair_balance	8
 test_respawn_live	60
