@@ -7,6 +7,7 @@ script = ExtResource("1")
 id = "loot_sunken_vault"
 name = "Vault Deposit"
 description = "What a drowned strongroom still owes its last guard: silver the water never took, moonpetal grown through the seams, and the odd piece of the Concord's own kit left in the deposit box."
+min_items_dropped = 1
 entries = [{
 "item_id": "res_ore_silver",
 "min_quantity": 1,
