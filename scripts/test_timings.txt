@@ -50,7 +50,7 @@ lint/test_lint_syntax	18
 math/test_icosahedral	7
 math/test_nsc9	7
 play_full_flow	32
-play_vertical_slice	99
+play_vertical_slice	80
 playthrough_core	27
 playthrough_progress	35
 playthrough_shop	31
@@ -525,3 +525,7 @@ test_xss_bbcode	6
 test_zenith_capstone	7
 test_zone_def_tree	6
 test_zone_entry_detect	7
+test_zone_stand_points	8
+test_refusal_next_step	9
+test_hit_feedback	8
+play_world_loop	52
