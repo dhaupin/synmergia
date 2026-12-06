@@ -98,11 +98,12 @@ class_name WorldContentData
 ## underworld) authors neither, and the door that needs one refuses by name
 ## (`TerrainProvider.density_read`). An absent density reads -1.0 and -1.0 is
 ## refused as a value, so "this world grows no trees" (0.0, authored) can never
-## be confused with "nobody filled this in". `ground_color` is optional too:
-## the main world paints its ground through `TerrainGen`'s splat law and
-## authors no albedo here, while the conjured worlds do -- and an unauthored
-## colour reads MISSING-TEXTURE MAGENTA, which is the scream, not a plausible
-## grey.
+## be confused with "nobody filled this in". `ground_color` is optional too,
+## and an unauthored colour reads MISSING-TEXTURE MAGENTA -- the scream, not a
+## plausible grey. All three worlds author it now: the conjured worlds paint
+## their ground straight from the row, and the main world PUBLISHES its rows as
+## `TerrainGen`'s palette, because the albedo used to be a `match` table in the
+## terrain law and retuning a band's paint meant editing code.
 ##
 ## The moon and the underworld carried these as `const` Dictionaries in their
 ## providers until this category existed, and the main world carried four
