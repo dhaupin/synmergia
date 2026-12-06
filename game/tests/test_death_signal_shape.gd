@@ -8,6 +8,11 @@
 ## emit could not drive a respawn at all.
 ##
 ## Both emitters now speak nodes, and the bus emits for player bodies only.
+## Round 7 deleted the id-shaped twin entirely: `EntityEvents.died` had no
+## emitter, and its hub forward re-emitted `entity_died` WITH IDS for every
+## death in the game. HealthComponent holds the nodes, so it is the single
+## authoritative emitter; this test now pins one death -> one `entity_died`
+## with a node payload, and pins the deletion (no signal, no forward method).
 ## Run headless:
 ##   scripts/godot_test_runner.sh test_death_signal_shape -j 1
 ## Exit 0 = all pass.
@@ -16,6 +21,7 @@ extends SceneTree
 var _checks: int = 0
 var _fails: int = 0
 var _events: Array = []
+var _died_events: Array = []
 
 
 func _init() -> void:
@@ -33,6 +39,10 @@ func _check(label: String, cond: bool) -> void:
 
 func _on_died(entity, killer) -> void:
 	_events.append({"entity": entity, "killer": killer})
+
+
+func _on_entity_died_payload(entity, killer, metadata) -> void:
+	_died_events.append({"entity": entity, "killer": killer, "metadata": metadata})
 
 
 func _run() -> void:
@@ -62,19 +72,20 @@ func _run() -> void:
 	registry.register_entity(killer, null, "shape_killer_1")
 	_check("the player is a PlayerBase", player is PlayerBase)
 
-	# --- 1. the entity-bus forward speaks NODES ---------------------------
-	_events.clear()
-	hub._on_entity_died(pid, "shape_killer_1", "physical")
-	_check("the bus forward emits player_died exactly once", _events.size() == 1)
-	if _events.size() == 1:
-		var payload_entity = _events[0]["entity"]
-		var payload_killer = _events[0]["killer"]
-		_check("payload entity is a NODE, not an id", payload_entity is Node)
-		_check("payload killer is a NODE, not an id", payload_killer is Node)
-		_check("payload entity is the registered body", payload_entity == player)
-		_check("payload killer is the registered killer", payload_killer == killer)
-		_check("entity_id reads off the payload (the listener contract)",
-			payload_entity is Node and str(payload_entity.entity_id) == pid)
+	# --- 1. one death, one signal, one node-shaped payload ---------------
+	# The id-shaped twin and its forward were deleted rather than fixed into a
+	# second copy: HealthComponent holds the nodes, so it is the one emitter.
+	var ee_script: GDScript = load("res://core/events/entity_events.gd")
+	_check("entity_events.gd loads", ee_script != null)
+	if ee_script != null:
+		var sig_names: Array = []
+		for sig in ee_script.get_script_signal_list():
+			sig_names.append(str(sig.get("name", "")))
+		_check("EntityEvents declares no id-shaped 'died' twin",
+			not sig_names.has("died"))
+	_check("EventHub has no id-shaped death forward (the method is gone)",
+		not hub.has_method("_on_entity_died"))
+	hub.entity_died.connect(_on_entity_died_payload)
 
 	# --- 2. a non-player death never reaches player_died ------------------
 	# A real enemy body, not a stub: the leg is only worth anything if the
@@ -92,16 +103,33 @@ func _run() -> void:
 			registry.get_entity("shape_enemy_1") == enemy)
 		_check("the enemy is not a PlayerBase", not (enemy is PlayerBase))
 		_events.clear()
-		hub._on_entity_died(eid, pid, "physical")
-		_check("a non-player death does not emit player_died", _events.is_empty())
+		_died_events.clear()
+		var ehc = enemy.get("health_component")
+		_check("the enemy body carries its health component", ehc != null)
+		if ehc != null:
+			ehc.die(killer)
+			_check("a non-player death does not emit player_died", _events.is_empty())
+			_check("a non-player death still emits entity_died exactly once",
+				_died_events.size() == 1)
+			if _died_events.size() == 1:
+				_check("the enemy death payload is the body NODE",
+					_died_events[0]["entity"] == enemy)
 
 	# --- 3. the health-component emitter speaks the SAME shape ------------
 	var hc = player.get("health_component")
 	_check("the player body carries its health component", hc != null)
 	if hc != null:
 		_events.clear()
+		_died_events.clear()
 		hc.die(killer)
 		_check("the health path emits player_died exactly once", _events.size() == 1)
+		_check("the health path emits entity_died exactly once (no double emit)",
+			_died_events.size() == 1)
+		if _died_events.size() == 1:
+			_check("entity_died payload entity is the body NODE",
+				_died_events[0]["entity"] == player)
+			_check("entity_died payload killer is the killer NODE",
+				_died_events[0]["killer"] == killer)
 		if _events.size() == 1:
 			var p2 = _events[0]["entity"]
 			var k2 = _events[0]["killer"]

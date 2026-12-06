@@ -360,11 +360,17 @@ def build_parts(parts, mats):
 
 
 def build_rig(bones):
-	bpy.ops.object.armature_add(radius=0.1, location=(0, 0, 0))
-	arm = bpy.context.active_object
-	arm.name = RIG
+	# Built from data, NOT bpy.ops.object.armature_add: the operator
+	# seeds an extra bone literally named "Bone" that ships in the GLB
+	# and trips the rigstruct bone-hygiene gate. Same fix as
+	# scripts/gen_player_models.py (2026-12-05q).
+	arm_data = bpy.data.armatures.new(RIG)
+	arm = bpy.data.objects.new(RIG, arm_data)
+	bpy.context.scene.collection.objects.link(arm)
+	bpy.context.view_layer.objects.active = arm
+	arm.select_set(True)
 	bpy.ops.object.mode_set(mode="EDIT")
-	eb = arm.data.edit_bones
+	eb = arm_data.edit_bones
 	for name, head, tail, par in bones:
 		b = eb.new(name)
 		b.head = head
