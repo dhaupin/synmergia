@@ -395,17 +395,31 @@ func _run() -> void:
 	# the door -- not with an empty dictionary, and not by doing nothing.
 	_enter("door")
 	var gw_id := "dungeon_forest_depths_entrance"
+	var gw_record = _ds.get_gateway(gw_id) if _ds.has_method("get_gateway") else null
+	var gw_source := str(gw_record.source_zone_id) if gw_record != null else ""
+	# A door only opens for someone standing at it -- the place law is new this
+	# round, so the hero has to actually be in the door's authored zone.
+	var gw_stood := false
+	if gw_source != "" and str(_zm.get_entity_zone_id(_player)) != gw_source:
+		_zm.entity_exit_zone(_player)
+		gw_stood = bool(_zm.entity_enter_zone(_player, _zm.get_zone(gw_source)))
+		await _wait(0.1)
+	else:
+		gw_stood = gw_source != ""
+	_check("door -- the hero stands in the zone the door is authored in",
+		gw_stood and str(_zm.get_entity_zone_id(_player)) == gw_source,
+		"door zone='%s' standing='%s'" % [gw_source, str(_zm.get_entity_zone_id(_player))])
 	var zone_before_door := str(_zm.get_entity_zone_id(_player))
 	var refused: Dictionary = _ws.use_gateway(gw_id, _player)
 	var refusal_reason := str(refused.get("reason", ""))
 	_check("door -- an unmet level requirement is refused by name at the door",
 		bool(refused.get("refused", false)) and refusal_reason != ""
+			and not refusal_reason.contains("you are in")
 			and str(_zm.get_entity_zone_id(_player)) == zone_before_door,
 		"reason='%s' zone_before=%s zone_after=%s events=%s" % [
 			refusal_reason, zone_before_door, str(_zm.get_entity_zone_id(_player)),
 			str(_gateway_refusals)])
 	# Satisfy it the way a player does: level up through the real XP path.
-	var gw_record = _ds.get_gateway(gw_id) if _ds.has_method("get_gateway") else null
 	var gw_level := int(gw_record.min_level) if gw_record != null else 10
 	var level_guard := 0
 	while int(_player.level) < gw_level and level_guard < 25:
@@ -728,6 +742,11 @@ func _run() -> void:
 	var sp_src := str(sp_gw.source_zone_id) if sp_gw != null else ""
 	var sp_dest := str(sp_gw.destination_zone_id) if sp_gw != null else ""
 	var sp_zone_before := str(_zm.get_entity_zone_id(_player))
+	if sp_src != "" and sp_zone_before != sp_src:
+		_zm.entity_exit_zone(_player)
+		_zm.entity_enter_zone(_player, _zm.get_zone(sp_src))
+		await _wait(0.1)
+		sp_zone_before = str(_zm.get_entity_zone_id(_player))
 	var sp_moved: Dictionary = _ws.use_gateway(sp_door, _player) if sp_gw != null else {}
 	await _wait(0.2)
 	var sp_zone_after := str(_zm.get_entity_zone_id(_player))
@@ -777,14 +796,16 @@ func _run() -> void:
 	var sp_other_moved: Dictionary = _ws.use_gateway(sp_other_door, _player) if sp_other != null else {}
 	await _wait(0.2)
 	var sp_there := str(_zm.get_entity_zone_id(_player))
-	_check("second place -- PINNED GAP: a waypoint's authored source zone is not enforced",
-		sp_other != null and sp_here == sp_dest
-			and str(sp_other.source_zone_id) != sp_here
-			and sp_there == str(sp_other.destination_zone_id),
-		"door=%s authors source='%s' dest='%s'; used from '%s' -> '%s'" % [
+	var sp_reason := str(sp_other_moved.get("reason", ""))
+	_check("second place -- a door authored in another zone refuses by name and moves nobody",
+		sp_other != null and str(sp_other.source_zone_id) != sp_here
+			and bool(sp_other_moved.get("refused", false))
+			and sp_reason.contains(str(sp_other.source_zone_id)) and sp_reason.contains(sp_here)
+			and sp_there == sp_here,
+		"door=%s authors source='%s'; used from '%s' -> '%s' reason='%s'" % [
 			sp_other_door,
 			(str(sp_other.source_zone_id) if sp_other != null else "<null>"),
-			str(sp_other_moved.get("zone_id", "")), sp_here, sp_there])
+			sp_here, sp_there, sp_reason])
 	# --- 19. INSTANCE RESOLVE ----------------------------------------------
 	# What a room does when it is CLEARED. The boss pays (beat 12 owns the kill),
 	# so the questions here are whether the room knows it is finished and whether
@@ -799,17 +820,19 @@ func _run() -> void:
 		await _wait(0.4)
 		ir_paid_a = int(_player.experience) - ir_xp_a
 	var ir_rec_a: Dictionary = _zm.get_instance(ir_room_a) if ir_room_a != "" else {}
-	# PINNED GAP: ZoneManager owns instance create/destroy and nothing else --
-	# there is no completion law, no cleared flag and no lockout. Beat 12's room
-	# paid for its boss and was torn down; this room paid AGAIN for the same base
-	# zone, and the record still describes a live room after its boss is dead.
-	# (A third room costs a 20 s QoS refill -- "instance" is 0.05/s -- and would
-	# prove nothing the second payment has not already shown.)
-	_check("instance resolve -- PINNED GAP: a cleared room reports no completion and the same base zone paid twice",
-		boss_dead and ir_paid_a > 0 and not ir_rec_a.is_empty()
-			and not ir_rec_a.has("state") and not ir_rec_a.has("cleared"),
-		"beat 12 room: boss_dead=%s, paid; this room=%s paid=%d xp; record keys=%s" % [
-			str(boss_dead), ir_room_a, ir_paid_a, str(ir_rec_a.keys())])
+	# The room knows it is finished, remembers the hand, and will not re-arm.
+	var ir_cleared: bool = bool(_zm.is_instance_cleared(ir_room_a)) if ir_room_a != "" else false
+	var ir_hand := str(ir_rec_a.get("cleared_by", ""))
+	var ir_arm_refusal := str(_ss.instance_boss_refusal(ir_room_a)) if ir_room_a != "" else ""
+	_check("instance resolve -- a cleared room says so and remembers the hand that cleared it",
+		boss_dead and ir_paid_a > 0 and ir_cleared and ir_hand == pid
+			and ir_arm_refusal.contains("cleared"),
+		"room=%s boss_dead=%s paid=%d xp cleared=%s by='%s' rearm='%s'" % [
+			ir_room_a, str(boss_dead), ir_paid_a, str(ir_cleared), ir_hand, ir_arm_refusal])
+	var ir_second: String = str(_zm.create_instance("zone_dungeon_forest_depths", pid))
+	_check("instance resolve -- a second live room of the same dungeon refuses by name",
+		ir_second == "",
+		"second_room='%s' (a live room of this dungeon is already open)" % ir_second)
 	var ir_torn: bool = _zm.destroy_instance(ir_room_a) if ir_room_a != "" else false
 	_check("instance resolve -- the resolved room tears down cleanly",
 		ir_torn and _ss.get_instance_boss(ir_room_a) == null,

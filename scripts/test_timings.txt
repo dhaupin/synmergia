@@ -50,7 +50,7 @@ lint/test_lint_syntax	18
 math/test_icosahedral	7
 math/test_nsc9	7
 play_full_flow	32
-play_vertical_slice	82
+play_vertical_slice	94
 playthrough_core	27
 playthrough_progress	35
 playthrough_shop	31
@@ -294,6 +294,7 @@ test_friends_social_tree	6
 test_full_boot_live	219
 test_gate_service	7
 test_gateway_requirements	8
+test_gateway_source_law	8
 test_gateway_transition_window	6
 test_gear_equip_path	9
 test_gear_models	7
@@ -332,6 +333,7 @@ test_input_consumers	5
 test_input_law	7
 test_input_parity	7
 test_instance_boss	6
+test_instance_completion	9
 test_instance_contract	7
 test_instance_floor_point	7
 test_interaction_modal	7
