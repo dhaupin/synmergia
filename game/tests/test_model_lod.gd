@@ -70,8 +70,9 @@ func _run() -> void:
 	# The count is a pinned gate on the registry, not a target: it moves when a
 	# model family lands (7 -> 10 with the three player species bodies, #194;
 	# 10 -> 36 with the 26 enemy bodies the roster build shipped, #193 -- a
-	# dropped record is what this leg exists to catch).
-	_assert(records.size() == 41, "registry holds the 41 shipped records (got %d)" % records.size())
+	# dropped record is what this leg exists to catch). 41 -> 49 when the gear
+	# catalog replaced the two prototype gear records with ten authored parts.
+	_assert(records.size() == 49, "registry holds the 49 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()

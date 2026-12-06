@@ -50,7 +50,7 @@ lint/test_lint_syntax	18
 math/test_icosahedral	7
 math/test_nsc9	7
 play_full_flow	32
-play_vertical_slice	58
+play_vertical_slice	82
 playthrough_core	27
 playthrough_progress	35
 playthrough_shop	31
@@ -296,6 +296,7 @@ test_gate_service	7
 test_gateway_requirements	8
 test_gateway_transition_window	6
 test_gear_equip_path	9
+test_gear_models	7
 test_general_skills	6
 test_globe_autosave_guard	7
 test_globe_concord_loop	21
@@ -420,6 +421,7 @@ test_region_pins	7
 test_repair_balance	8
 test_respawn_live	60
 test_respawn_zone_config	7
+test_rig_animator	11
 test_rigstruct	8
 test_river_water_features	8
 test_rock_field	10
