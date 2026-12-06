@@ -1236,12 +1236,15 @@ func _build_globe_portal() -> void:
 		var gateway_id: String = ws.register_gateway({
 			"display_name": display_name,
 			"position": portal.global_position,
-			"from_zone": GLOBE_ZONE_ID,
+			# The record owns where its door stands. The globe zone is only
+			# the fallback for a record that names no source.
+			"from_zone": str(gateway_data.source_zone_id) if str(gateway_data.source_zone_id) != "" else GLOBE_ZONE_ID,
 			"to_zone": str(gateway_data.destination_zone_id),
 			"to_position": gateway_data.destination_position,
 			"required_level": int(gateway_data.min_level),
 			"radius": 5.0,
 			"activation_radius": 6.0,
+			"is_anchor": bool(gateway_data.is_anchor),
 		})
 		if tm != null and tm.has_method("register_targetable"):
 			tm.register_targetable(gateway_id, "gateway", portal, \
