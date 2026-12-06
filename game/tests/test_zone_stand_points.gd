@@ -11,7 +11,7 @@ extends SceneTree
 ## This gate holds three things:
 ##   1. Every authored bind point is a real place: non-origin, and inside the
 ##      zone's own radius. Swept over the whole catalog, so a NEW zero fails.
-##   2. The five zones that own non-origin spawn points bind the arithmetic
+##   2. The eight zones that own non-origin spawn points bind the arithmetic
 ##      centroid of those points, computed HERE from the record -- not read
 ##      back through the law, because a law that reads its own answer proves
 ##      nothing.
@@ -34,6 +34,12 @@ const CENTROID_ZONES: Array = [
 	"zone_nexus_central",
 	"zone_starter_plains",
 	"zone_village_center",
+	# The three that authored nothing until the ring rule gave their spawn
+	# tables real camps: bear+order preserved, camps at evenly spaced fractions
+	# of the zone's own radius.
+	"zone_gull_island",
+	"zone_sun_pans",
+	"zone_sundered_sea",
 ]
 
 ## The instanced depths authors one origin spawn point plus a spawn-table
@@ -192,6 +198,11 @@ func _run() -> void:
 	derived_placeless.sort()
 	_check("the placeless set is exactly the zones that author nothing (%s)" % str(placeless),
 		placeless == derived_placeless, "expected %s got %s" % [str(derived_placeless), str(placeless)])
+	# Every shipped zone names a seat now: the three that refused (gull island,
+	# sun pans, sundered sea) authored nothing at all, and the ring rule gave
+	# their tables real camps rather than a coordinate invented here.
+	_check("no shipped zone is placeless (%d zones, %d placeless)" % [zones.size(), placeless.size()],
+		placeless.is_empty(), ", ".join(placeless))
 
 	# The law's other three doors, on synthetic records.
 	var authored_zone := {
