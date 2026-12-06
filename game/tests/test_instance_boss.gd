@@ -69,11 +69,14 @@ func _run() -> void:
 	_check(zone != null and "is_instanced" in zone and bool(zone.is_instanced),
 		"the depths zone is instanced (data, not a name)")
 	var placed: Dictionary = svc.instance_boss_position(zone)
-	var origin: Vector3 = zone.spawn_points[0]
+	# The zone now AUTHORS its shelf-derived seat (data owns the number); the
+	# leg keeps refusing a literal by requiring the authored point to be the one
+	# the derivation reproduces.
+	var authored_seat: Vector3 = zone.spawn_points[0]
 	_check(str(placed.get("refusal", "")) == "",
 		"the depths zone resolves a floor point for its instance")
-	_check(origin.is_zero_approx(),
-		"the depths zone authors only the floating origin %s (a frame, not a place)" % str(origin))
+	_check(not authored_seat.is_zero_approx(),
+		"the depths zone authors a real seat %s, not the floating origin" % str(authored_seat))
 	var seat: Vector3 = placed.get("position", Vector3.ZERO)
 	_check(not seat.is_zero_approx(),
 		"the instance place is NOT the origin: it is derived from the zone's shelf (%s)" % str(seat))
