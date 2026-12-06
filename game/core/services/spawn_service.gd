@@ -11,7 +11,6 @@ const NPCEntity = preload("res://core/entities/npc_entity.gd")
 # Entity.new() and Entity.EntityType.X, which requires Entity's
 # class_name registered at parse time. Preload it here.
 const Entity = preload("res://core/entities/entity.gd")
-const KillRewards = preload("res://core/services/kill_rewards.gd")
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 const EnemyScript = preload("res://entities/enemy.gd")
 const FloatingName = preload("res://entities/floating_name.gd")
@@ -877,23 +876,39 @@ func spawn_boss(
 		GameLog.info("SpawnService: boss %s is in a disabled content pack on this shard" % boss_template_id)
 		return null
 
-	var boss = Entity.new()
+	# A boss is an ENEMY BODY, not a bare Entity. It used to be Entity.new(),
+	# which meant every shared behaviour had to be bolted on one at a time:
+	# kill rewards by one hook, the deposit roll by another, no AI, no aggro
+	# table, no combat component stack, no model. Now it is the same body
+	# `spawn_enemy` builds, so Enemy._on_died pays and drops once, and the
+	# boss path below keeps only what is genuinely boss-shaped (announcement,
+	# world-boss bookkeeping).
+	var boss = EnemyScript.new()
+	boss.enemy_data = boss_data
 	boss.display_name = boss_name if boss_name != "" else boss_data.display_name
 	boss.entity_type = Entity.EntityType.ENEMY
-	boss.level = boss_data.level
-	boss.faction = Entity.Relation.HOSTILE
+	boss.relation = Entity.Relation.HOSTILE
 	boss.faction_id = boss_data.faction
-	# Carry the template on the node: KillRewards reads enemy_data for
-	# xp/gold, achievement listeners classify boss/elite, and
-	# WorldStateProjection only projects entities carrying enemy_data.
-	boss.enemy_data = boss_data
+	boss.level = boss_data.level
+
+	# Species modifiers shift stats, so apply them before copying stats.
+	if "species_id" in boss_data and str(boss_data.species_id) != "":
+		var species = data_service.get_species(str(boss_data.species_id))
+		if species != null:
+			boss.apply_species(species)
 
 	# Apply stats from the template through the one seeder (primaries +
 	# the crit identity; a boss authors a high crit pair).
 	boss_data.apply_stats_to(boss)
-
+	# The template's health is authored AT its own level (the vault warden is
+	# L62 / 9500 hp), so it is not scaled again here -- the same read
+	# `_create_enemy` uses. Scaling by the boss's own level double-counted it
+	# and tripled the pool (9500 -> 67450).
 	boss.max_health = boss_data.health
-	boss.current_health = boss_data.health
+	boss.current_health = boss.max_health
+	# Mark the pre-applied data so Enemy._ready's _load_from_data() does not
+	# clobber the authored level and scaled pool back to template defaults.
+	boss.spawn_data_applied = true
 
 	# Create spawn metadata with notification settings
 	var mtype: int = metadata_type
@@ -938,6 +953,13 @@ func spawn_boss(
 		parent_node.add_child(boss)
 	boss.global_position = position
 
+	# AI from the template, the same surface spawn_enemy/spawn_enemy_direct
+	# use: without a brain the body stands inert and its aggro table is
+	# unreachable.
+	var boss_ai = EnemyAIScript.new()
+	boss_ai.configure_from_data(boss_data)
+	boss.attach_ai(boss_ai)
+
 	# Nameplate law: world bosses read large. Use the explicit
 	# boss_name (schedule configs may use a display alias).
 	FloatingName.ensure(boss, boss.display_name, "boss", {"big": true})
@@ -961,14 +983,11 @@ func spawn_boss(
 
 	_world_bosses[boss.entity_id] = boss
 
-	# Boss death -> kill rewards: bare Entities skip Enemy._on_died, so
-	# nothing ever emitted kill_rewarded for a boss kill (no XP/gold,
-	# no quest kill objectives, no achievements, no horde participation).
-	# Route through KillRewards exactly like the enemy death path does;
-	# its credit resolution (direct killer or threat owner) applies to
-	# the killer argument Entity.die already carries. Connected BEFORE
-	# any consumer's died-hook (hordes connect after spawn returns) so
-	# kill_rewarded arrives while a running horde can still credit it.
+	# A boss is an Enemy now, so Enemy._on_died already rolls the deposit and
+	# pays the kill through KillRewards before it emits `died`. This hook is
+	# therefore ANNOUNCEMENT ONLY -- the world-boss defeat callout, which no
+	# shared body owes anyone. (It used to roll loot and pay rewards here;
+	# keeping either would have paid a boss kill twice.)
 	if boss.has_signal("died") and not boss.died.is_connected(_on_boss_entity_died):
 		boss.died.connect(_on_boss_entity_died.bind(boss, mtype == SpawnMetadata.SpawnType.WORLD_BOSS))
 
@@ -989,25 +1008,14 @@ func spawn_boss(
 
 	return boss
 
-## Entity.die(killer) handler for bare-Entity bosses: pays kill rewards
-## exactly like Enemy._on_died does (KillRewards resolves credit, grants
-## XP/gold, emits EventHub.kill_rewarded for quests/achievements/hordes).
-func _on_boss_entity_died(killer, boss, is_world_boss: bool = false) -> void:
+## Boss death hook -- ANNOUNCEMENT ONLY. A boss built by spawn_boss is an
+## Enemy body now, so Enemy._on_died has already rolled its authored deposit
+## and paid the kill (KillRewards) by the time `died` fires; re-paying or
+## re-rolling here would double both. What remains boss-shaped is the
+## world-boss defeat callout below.
+func _on_boss_entity_died(_killer, boss, is_world_boss: bool = false) -> void:
 	if boss == null or not is_instance_valid(boss):
 		return
-	# A boss built by spawn_boss is a base Entity, so it has no Enemy-side drop
-	# path: its authored deposit (loot_table_id) was read by nobody and two full
-	# vault runs left zero ground drops. The ONE shared roll runs here, on the
-	# same death that pays the kill, so a boss's deposit reaches the ground.
-	var LootDrop = preload("res://core/combat/loot_drop.gd")
-	var credit := ""
-	if killer != null and is_instance_valid(killer) and "entity_id" in killer:
-		credit = str(killer.entity_id)
-	var dropped: Dictionary = LootDrop.roll_and_drop(boss, credit)
-	if str(dropped.get("reason", "")) != "":
-		GameLog.info("SpawnService: boss '%s' dropped nothing: %s" % [
-			str(boss.display_name), str(dropped.get("reason", ""))])
-	KillRewards.award_kill(boss, killer)
 	# Spawns announce ("X has appeared!"); kills stayed silent. Mirror the
 	# spawn callout -- but only for TRUE world bosses: horde wave champions
 	# share this death handler (they connect with is_world_boss=false), and

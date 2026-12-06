@@ -310,8 +310,12 @@ func _check_for_targets():
 	return null
 
 func _is_valid_target(target) -> bool:
-	# Check if dead
-	if target.health_component and target.health_component.is_dead():
+	# Check if dead. Duck-typed: not every damager or candidate is a body
+	# (an environment source, a script stub, a bare Entity), so the property
+	# is asked for rather than assumed -- reading it blind aborted the whole
+	# take_damage call for any non-body attacker.
+	if "health_component" in target and target.health_component \
+			and target.health_component.is_dead():
 		return false
 
 	# Stealth check: a stealthed target is invisible unless this enemy
