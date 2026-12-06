@@ -1,13 +1,16 @@
 {
-  "version": 1,
-  "notes": "The emote registry. An emote is a NAMED social verb that resolves to a canonical clip; it is not a second animation system and it does not own a clip of its own name. An emote whose clip is absent from a body refuses by name -- it never falls back to idle, because a wave that silently does nothing is worse than a refusal a player can read.",
+  "version": 2,
+  "target_range_m": 20.0,
+  "notes": "The emote registry. An emote is a NAMED social verb that resolves to a canonical clip; it is not a second animation system and it does not own a clip of its own name. Two things are deliberately NOT here: whether the clip loops (that is `kind` in clips.json -- a second copy would let a 'hold' be declared a one-shot here) and how long it lasts (the clip knows). What IS here: the chat phrasing, the cooldown, whether the verb can be aimed at someone, and the reach of an aimed verb. An emote whose clip is absent from a body refuses by name -- it never falls back to idle, because a wave that silently does nothing is worse than a refusal a player can read.",
   "emotes": [
     {
       "id": "wave",
       "verb": "wave",
       "clip": "emote_wave",
       "label": "waves",
-      "loop": false,
+      "line": "{actor} {label}",
+      "line_target": "{actor} {label} at {target}",
+      "targetable": true,
       "interruptible": true,
       "cooldown_s": 2.0
     },
@@ -16,9 +19,42 @@
       "verb": "bow",
       "clip": "emote_bow",
       "label": "bows",
-      "loop": false,
+      "line": "{actor} {label}",
+      "line_target": "{actor} {label} to {target}",
+      "targetable": true,
       "interruptible": false,
       "cooldown_s": 3.0
+    },
+    {
+      "id": "cheer",
+      "verb": "cheer",
+      "clip": "emote_cheer",
+      "label": "cheers",
+      "line": "{actor} {label}",
+      "line_target": "{actor} {label} for {target}",
+      "targetable": true,
+      "interruptible": true,
+      "cooldown_s": 3.0
+    },
+    {
+      "id": "dance",
+      "verb": "dance",
+      "clip": "emote_dance",
+      "label": "dances",
+      "line": "{actor} {label}",
+      "targetable": false,
+      "interruptible": true,
+      "cooldown_s": 6.0
+    },
+    {
+      "id": "sit",
+      "verb": "sit",
+      "clip": "emote_sit",
+      "label": "sits down",
+      "line": "{actor} {label}",
+      "targetable": false,
+      "interruptible": true,
+      "cooldown_s": 6.0
     }
   ]
 }

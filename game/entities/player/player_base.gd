@@ -328,7 +328,11 @@ func _update_body_model_anim(speed: float) -> void:
 		return
 	var emotes := EmoteService.get_instance()
 	if emotes.is_busy(entity_id):
-		if not rig_animator.is_moving(speed) or not emotes.cancel(entity_id):
+		# A hold whose CLIP declares `ends_on_move` ends the moment the body
+		# leaves the standing band; a one-shot keeps the body until it is
+		# done. Both laws live in the contract, not in this door.
+		var ended := emotes.on_body_moved(entity_id, speed)
+		if not ended and (not rig_animator.is_moving(speed) or not emotes.cancel(entity_id)):
 			return
 	var clip := rig_animator.apply_speed(speed)
 	if clip.is_empty():

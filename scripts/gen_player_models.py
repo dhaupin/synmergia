@@ -75,7 +75,8 @@ CANON = {b[0]: b for b in BONES}
 
 # The clips every body carries. Order matters: fix_clip_ranges lays the first
 # two in their pinned NLA slots and appends the rest after them.
-CLIPS = ("idle", "walk", "run", "attack", "cast", "hurt", "emote_wave", "emote_bow")
+CLIPS = ("idle", "walk", "run", "attack", "cast", "hurt", "emote_wave", "emote_bow",
+         "emote_dance", "emote_sit", "emote_cheer")
 
 # (part name, size (x, y, z), centre, palette key, bone, girth region)
 # Girth regions: shoulder / chest / waist / hip. A part with no region
@@ -396,6 +397,42 @@ def animate(arm):
     model_export_lib.key_quat(arm, "head", [(1, (0, 0, 0)), (16, (0.25, 0, 0)), (30, (0.25, 0, 0)), (48, (0, 0, 0))])
     model_export_lib.key_quat(arm, "upper_arm_l", [(1, (0, 0, 0.06)), (16, (-0.3, 0, 0.45)), (30, (-0.3, 0, 0.45)), (48, (0, 0, 0.06))])
     model_export_lib.key_quat(arm, "upper_arm_r", [(1, (0, 0, -0.06)), (16, (-0.3, 0, -0.45)), (30, (-0.3, 0, -0.45)), (48, (0, 0, -0.06))])
+
+    # --- emote_dance: 60f HOLD. Two bars of sway -- hips circle, the arms
+    #     counter-swing, the head keeps time. It LOOPs (rigstruct kind
+    #     "hold"), so the last key must equal the first or the loop snaps.
+    model_export_lib.make_action(arm, "emote_dance")
+    model_export_lib.key_quat(arm, "hips", [(1, (0, 0, 0)), (15, (0, 0.16, 0)), (31, (0, 0, 0)), (45, (0, -0.16, 0)), (61, (0, 0, 0))])
+    model_export_lib.key_quat(arm, "chest", [(1, (0, 0, 0)), (15, (0, -0.1, 0.08)), (31, (0, 0, 0)), (45, (0, 0.1, -0.08)), (61, (0, 0, 0))])
+    model_export_lib.key_quat(arm, "spine", [(1, (0, 0, 0)), (15, (0, -0.12, 0)), (31, (0, 0, 0)), (45, (0, 0.12, 0)), (61, (0, 0, 0))])
+    model_export_lib.key_quat(arm, "upper_arm_l", [(1, (0, 0, 0.06)), (15, (-0.7, 0, 0.9)), (31, (0, 0, 0.06)), (45, (-0.3, 0, 0.4)), (61, (0, 0, 0.06))])
+    model_export_lib.key_quat(arm, "upper_arm_r", [(1, (0, 0, -0.06)), (15, (-0.3, 0, -0.4)), (31, (0, 0, -0.06)), (45, (-0.7, 0, -0.9)), (61, (0, 0, -0.06))])
+    model_export_lib.key_quat(arm, "lower_arm_l", [(1, (0.12, 0, 0)), (15, (0.6, 0, 0.3)), (31, (0.12, 0, 0)), (45, (0.35, 0, 0)), (61, (0.12, 0, 0))])
+    model_export_lib.key_quat(arm, "lower_arm_r", [(1, (0.12, 0, 0)), (15, (0.35, 0, 0)), (31, (0.12, 0, 0)), (45, (0.6, 0, -0.3)), (61, (0.12, 0, 0))])
+    model_export_lib.key_quat(arm, "head", [(1, (0, 0, 0)), (15, (0, 0, 0.18)), (31, (0, 0, 0)), (45, (0, 0, -0.18)), (61, (0, 0, 0))])
+
+    # --- emote_sit: 40f HOLD. Fold onto the heels and settle: thighs go flat,
+    #     shins tuck, the chest lowers and the head comes up to look ahead.
+    #     The last key equals the first so the held pose loops without a pop.
+    model_export_lib.make_action(arm, "emote_sit")
+    model_export_lib.key_quat(arm, "hips", [(1, (0, 0, 0)), (12, (0.35, 0, 0)), (40, (0.35, 0, 0))])
+    model_export_lib.key_quat(arm, "thigh_l", [(1, (0, 0, 0)), (12, (1.35, 0, 0)), (40, (1.35, 0, 0))])
+    model_export_lib.key_quat(arm, "thigh_r", [(1, (0, 0, 0)), (12, (1.35, 0, 0)), (40, (1.35, 0, 0))])
+    model_export_lib.key_quat(arm, "shin_l", [(1, (0, 0, 0)), (12, (-1.5, 0, 0)), (40, (-1.5, 0, 0))])
+    model_export_lib.key_quat(arm, "shin_r", [(1, (0, 0, 0)), (12, (-1.5, 0, 0)), (40, (-1.5, 0, 0))])
+    model_export_lib.key_quat(arm, "chest", [(1, (0, 0, 0)), (12, (-0.12, 0, 0)), (24, (-0.08, 0, 0)), (40, (-0.12, 0, 0))])
+    model_export_lib.key_quat(arm, "head", [(1, (0, 0, 0)), (12, (0.1, 0, 0)), (40, (0.1, 0, 0))])
+
+    # --- emote_cheer: 36f one-shot. Both arms drive up, the chest opens, a
+    #     bounce, then back down -- reads as celebration across a room.
+    model_export_lib.make_action(arm, "emote_cheer")
+    model_export_lib.key_quat(arm, "upper_arm_l", [(1, (0, 0, 0.06)), (8, (-0.2, 0, 1.55)), (20, (-0.2, 0, 1.35)), (36, (0, 0, 0.06))])
+    model_export_lib.key_quat(arm, "upper_arm_r", [(1, (0, 0, -0.06)), (8, (-0.2, 0, -1.55)), (20, (-0.2, 0, -1.35)), (36, (0, 0, -0.06))])
+    model_export_lib.key_quat(arm, "lower_arm_l", [(1, (0.12, 0, 0)), (8, (0.5, 0, 0.2)), (20, (0.35, 0, 0.2)), (36, (0.12, 0, 0))])
+    model_export_lib.key_quat(arm, "lower_arm_r", [(1, (0.12, 0, 0)), (8, (0.5, 0, -0.2)), (20, (0.35, 0, -0.2)), (36, (0.12, 0, 0))])
+    model_export_lib.key_quat(arm, "chest", [(1, (0, 0, 0)), (8, (-0.2, 0, 0)), (20, (-0.05, 0, 0)), (36, (0, 0, 0))])
+    model_export_lib.key_quat(arm, "spine", [(1, (0, 0, 0)), (8, (-0.12, 0, 0)), (20, (0, 0, 0)), (36, (0, 0, 0))])
+    model_export_lib.key_quat(arm, "head", [(1, (0, 0, 0)), (8, (-0.25, 0, 0)), (20, (-0.1, 0, 0)), (36, (0, 0, 0))])
 
     # LEAVE POSE MODE: export_model's first op is object-mode select_all,
     # and in background mode a POSE context makes its poll fail outright.

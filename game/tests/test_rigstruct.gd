@@ -73,15 +73,16 @@ func _initialize() -> void:
 	_check(rig.fit_bone("weapon_main") == "hand_r", "the main-hand fit slot is hand_r")
 
 	# --- 2. the clip catalog and its loop law --------------------------
-	var want_clips := ["idle", "walk", "run", "attack", "cast", "hurt", "emote_wave", "emote_bow"]
+	var want_clips := ["idle", "walk", "run", "attack", "cast", "hurt", "emote_wave",
+		"emote_bow", "emote_dance", "emote_sit", "emote_cheer"]
 	var have_clips := Array(rig.clip_ids())
-	_check(have_clips == want_clips, "the eight canon clips are the catalog (got %s)" % str(have_clips))
+	_check(have_clips == want_clips, "the eleven canon clips are the catalog (got %s)" % str(have_clips))
 	_check(str(rig.clip("idle").get("kind", "")) == "loop"
 		and str(rig.clip("walk").get("kind", "")) == "loop"
 		and str(rig.clip("run").get("kind", "")) == "loop",
 		"idle, walk and run are the loop (locomotion) states")
 	var oneshot_ok := true
-	for cid in ["attack", "cast", "hurt", "emote_wave", "emote_bow"]:
+	for cid in ["attack", "cast", "hurt", "emote_wave", "emote_bow", "emote_cheer"]:
 		if not rig.is_one_shot(cid) or str(rig.clip(cid).get("kind", "")) == "loop":
 			oneshot_ok = false
 	_check(oneshot_ok, "attack, cast, hurt and both emote clips are one-shots")
@@ -93,6 +94,22 @@ func _initialize() -> void:
 			rig.one_shot_priority("attack"), rig.one_shot_priority("emote_wave")])
 	_check(rig.one_shot_interrupts("hurt") and not rig.one_shot_interrupts("attack"),
 		"only hurt declares that it interrupts (a swing does not cut a cast)")
+	# A HOLD is a looping pose that is not a locomotion state: it must not
+	# claim a speed band (that would make it a walk) and it must say how it
+	# ends, or a body stays bent in a dance until something hits it.
+	var holds_ok := true
+	for cid in ["emote_dance", "emote_sit"]:
+		if rig.clip_kind(cid) != "hold" or not rig.is_hold(cid):
+			holds_ok = false
+		if rig.clip(cid).has("locomotion"):
+			holds_ok = false
+		if rig.locomotion_clip(0.0) == cid:
+			holds_ok = false
+	_check(holds_ok, "dance and sit are holds -- looping poses with no speed band, not locomotion states")
+	_check(rig.hold_ends_on_move("emote_dance") and rig.hold_ends_on_move("emote_sit"),
+		"both holds declare ends_on_move, so walking out of them is the contract's law")
+	_check(not rig.hold_ends_on_move("emote_wave") and not rig.is_hold("emote_wave"),
+		"a one-shot is not a hold and never claims to end on movement")
 	_check(rig.locomotion_clip(0.0) == "idle" and rig.locomotion_clip(1.2) == "walk"
 		and rig.locomotion_clip(9.3) == "run",
 		"the locomotion bands select idle / walk / run from speed (%s)" % rig.band_list())
@@ -194,9 +211,10 @@ func _initialize() -> void:
 			var results: Array = (parsed as Dictionary).get("results", [])
 			if results.size() > 0:
 				stats = (results[0] as Dictionary).get("stats", {})
-		_check(int(stats.get("bones", 0)) == 20 and stats.get("clips", []).size() == 8,
-			"the fixture grades as 20 bones and 8 clips (got %s bones, %s clips)" % [
-				str(stats.get("bones", 0)), str(stats.get("clips", []).size())])
+		_check(int(stats.get("bones", 0)) == 20
+			and stats.get("clips", []).size() == rig.clip_ids().size(),
+			"the fixture grades as 20 bones and every catalog clip (got %s bones, %s clips of %d)" % [
+				str(stats.get("bones", 0)), str(stats.get("clips", []).size()), rig.clip_ids().size()])
 	else:
 		_skip("no fixture on this host (/tmp/rigstruct_fixture) -- run the blender builder to grade a real .glb")
 
