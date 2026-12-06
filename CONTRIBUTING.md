@@ -30,8 +30,8 @@ npm). Python 3 is used by a couple of sidecar scripts.
 The fastest path installs the whole toolchain from the repo alone:
 
 ```bash
-sh ./scripts/setup-dev.sh            # base toolchain
-sh ./scripts/setup-dev.sh --all      # + web export templates, blender, web probe
+bash ./scripts/setup-dev.sh            # base toolchain
+bash ./scripts/setup-dev.sh --all      # + web export templates, blender, web probe
 ```
 
 Add flags as you need them: `--with-templates` (web export),
@@ -74,6 +74,85 @@ npm run build     # type-check + prestruct build (prerender)
 **Tests are the arbiter.** A change is not done until the relevant probes
 pass and the smoke set stays green. If you fix a bug, add or extend a
 test that would have caught it.
+
+## Models, rigs and animation
+
+The game's bodies are GENERATED, not hand-modelled: a Blender script writes each
+`.glb`, `scripts/model_import.sh` is the only door from a file into a
+`ModelData` record, and `game/rigstruct/` is the rig/animation/emote law every
+body is graded against (see its [README](./game/rigstruct/README.md)).
+
+Gear is authored ONCE and fitted to any body: a body profile carries the
+proportions, `gear_mount.gd` scales the one asset to the bone it hangs from. Do
+not model a second sword for the other body type.
+
+### 1. Install Blender
+
+```bash
+bash ./scripts/setup-dev.sh --with-blender   # normal path (asks sudo for system packages)
+```
+
+On a container or sandbox with no sudo, the Blender tarball is fine but its
+X/GL libraries are not installed, and Blender fails with
+`error while loading shared libraries: libX11.so.6`. Stage those libraries into
+a directory you own -- nothing outside it is touched:
+
+```bash
+curl -LO https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz
+tar -xf blender-4.3.2-linux-x64.tar.xz
+BLENDER_DEPS="$PWD/.blender-deps" sh ./scripts/stage_blender_deps.sh
+export BLENDER_DEPS="$PWD/.blender-deps"
+export LD_LIBRARY_PATH="$BLENDER_DEPS/usr/lib/x86_64-linux-gnu"
+./blender-4.3.2-linux-x64/blender --version
+```
+
+That last command must print `Blender 4.3.2` (the version `setup-dev.sh` pins).
+`stage_blender_deps.sh` is idempotent and refuses by name when it cannot do the
+job -- no apt, no dpkg-deb, or a suite the archive does not serve.
+
+### 2. Generate a body
+
+```bash
+BLENDER="$PWD/blender-4.3.2-linux-x64/blender"
+"$BLENDER" --background --factory-startup --python scripts/gen_player_models.py            # all six bodies
+"$BLENDER" --background --factory-startup --python scripts/gen_player_models.py -- human female
+```
+
+Ids are `player_<species>_<body_type>` (`akkan|human|synthetic` x `male|female`).
+The generator is deterministic -- regenerating `player_human_female.glb`
+reproduces the committed bytes, so `git status` stays clean -- and it refuses
+by name when a profile's authored height and the built height differ by more
+than 2%. Proportions live in `game/data/body/profiles.json`; a new body type is
+a profile row, never a fourth generator.
+
+### 3. Import and grade
+
+```bash
+godot --headless --path game --import          # Godot must see the new .glb
+python3 game/rigstruct/validate.py game/data/models/players
+```
+
+Expect `rigstruct: 6/6 conform`. The validator needs neither Blender nor Godot.
+Exit 0 conforms, 1 names each violation (model, bone or clip, what was
+expected), 2 is a bad invocation.
+
+### 4. Enemies and NPCs
+
+```bash
+BLENDER=$BLENDER sh ./scripts/build_enemy_models.sh   # generate -> import -> point model_id
+```
+
+That script reads each enemy's own authored plan (`animation_set`, `scale`), so
+a new creature is a `.tres` row before it is a model. `scripts/model_import.sh`
+refuses an id/filename mismatch (exit 2) rather than writing a record that
+resolves to nothing.
+
+### 5. Emotes
+
+`game/rigstruct/emotes.json` is the registry (verb, clip, loop, interruptible,
+cooldown). Adding an emote is a row plus a clip in the canon catalog; the chat
+`/me` path plays it through `EmoteService`, which refuses an unknown verb or a
+body missing the clip BY NAME and never falls back to idle.
 
 ## Conventions (these bite if you ignore them)
 
