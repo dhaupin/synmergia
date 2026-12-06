@@ -27,8 +27,11 @@ replacement for it.
 ## Authored but not reachable yet
 
 - **Networking.** A "party" is two bodies in one process
-  (`test_party_instance`). There are no two clients, no per-peer instance view,
-  and no loot split across members -- the drop path assigns to the killer.
+  (`test_party_instance`). There are no two clients and no per-peer instance
+  view. Loot DOES split now: a party kill's items are dealt round-robin over the
+  members present in the room, one drop per member reserved to that member, and
+  the killer keeps the currency (`test_party_loot`). A solo kill is still one
+  bag.
 - **Instance prompts.** Refusals reach the HUD toast, but there is no lobby
   surface that lists rooms you could join; `InstanceService.join_*` is called by
   code, not by a player-facing menu.
