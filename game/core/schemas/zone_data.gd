@@ -40,6 +40,10 @@ enum PvPZoneMode {
 @export var ambient_light_color: Color = Color(0.5, 0.5, 0.5)
 @export var ambient_light_energy: float = 1.0
 @export var environment_path: String = ""  # Environment resource path
+## The music cue played while a body is in this zone: a name under
+## res://audio/music/<name>.wav. Empty is SILENCE -- a corridor with no cue
+## is a state the audio service names, not an error.
+@export var music: String = ""
 
 # Weather effects (future)
 @export var has_weather: bool = false

@@ -20,6 +20,7 @@ zone_radius = 300.0
 ambient_light_color = Color(0.4, 0.55, 0.35, 1)
 ambient_light_energy = 0.85
 environment_path = ""
+music = "synmergia_theme"
 has_weather = true
 weather_type = "fog"
 spawn_points = [Vector3(50, 0, 30), Vector3(-30, 0, 50), Vector3(100, 0, 80)]

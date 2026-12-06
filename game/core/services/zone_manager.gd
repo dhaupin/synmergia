@@ -100,6 +100,24 @@ var _definition_tree: Variant = null
 signal zone_loaded(zone_data)
 signal zone_unloaded(zone_id: String)
 signal player_entered_zone(player, zone)
+
+
+## One door for "a player arrived in a zone": the signal a hundred consumers
+## listen to, plus the world's music following the room they walked into.
+## Both entry paths (the spatial claim and the explicit transition) go through
+## here, so a cue cannot start on one and be missed on the other.
+func _announce_player_zone(entity, zone) -> void:
+	player_entered_zone.emit(entity, zone)
+	_apply_zone_music(zone)
+
+
+## AudioService owns the playback rule; this only hands it the record. A zone
+## that authors no cue is silence.
+func _apply_zone_music(zone) -> void:
+	var audio = get_node_or_null("/root/AudioService")
+	if audio == null or not audio.has_method("play_zone_music"):
+		return
+	audio.play_zone_music(zone)
 signal player_exited_zone(player, zone)
 signal zone_population_changed(zone_id: String, count: int)
 
@@ -513,7 +531,7 @@ func entity_enter_zone(entity, zone) -> bool:
 
 	if entity.entity_type == Entity.EntityType.PLAYER:
 		_players_in_zone[zone.id].append(entity)
-		player_entered_zone.emit(entity, zone)
+		_announce_player_zone(entity, zone)
 		zone_population_changed.emit(zone.id, get_zone_population(zone.id))
 	elif entity.entity_type == Entity.EntityType.ENEMY:
 		_enemies_in_zone[zone.id].append(entity)
@@ -1256,7 +1274,7 @@ func perform_seamless_transition(entity, to_zone) -> bool:
 	if not _players_in_zone.has(to_zone.id):
 		_players_in_zone[to_zone.id] = []
 	_players_in_zone[to_zone.id].append(entity)
-	player_entered_zone.emit(entity, to_zone)
+	_announce_player_zone(entity, to_zone)
 	EventHub.entity_entered_zone.emit(entity, to_zone)
 
 	# Send notification
