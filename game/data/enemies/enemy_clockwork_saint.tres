@@ -42,6 +42,7 @@ is_passive = false
 is_elite = false
 is_boss = true
 is_social = false
+secondary_loot_table_id = "loot_elite_ore"
 loot_table_id = "loot_skill_books"
 gold_min = 600
 gold_max = 1200

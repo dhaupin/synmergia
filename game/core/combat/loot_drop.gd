@@ -14,6 +14,8 @@
 ## party rules can route the drop.
 extends RefCounted
 
+const LootTableResolver = preload("res://core/schemas/loot_table_resolver.gd")
+
 
 static func _root() -> Node:
 	var ml := Engine.get_main_loop()
@@ -27,6 +29,18 @@ static func _svc(service_name: String) -> Node:
 	if r == null:
 		return null
 	return r.get_node_or_null(service_name)
+
+
+## True for a body whose template says boss (or that a spawn path flagged).
+## The drop seam uses it only to name an empty boss roll as the data bug it is.
+static func _is_boss_body(body) -> bool:
+	if body == null:
+		return false
+	if "is_boss" in body and bool(body.is_boss):
+		return true
+	if "enemy_data" in body and body.enemy_data != null and body.enemy_data.has_method("is_boss_type"):
+		return bool(body.enemy_data.is_boss_type())
+	return false
 
 
 ## Node-level id wins; then the template, so a scene-placed body whose spawn
@@ -72,6 +86,28 @@ static func roll_and_drop(body, credit_id: String = "") -> Dictionary:
 	var result: Dictionary = table.roll_drop(null, drop_mult)
 	var rolled_items: Array = result.get("items", [])
 	var rolled_currency: Dictionary = result.get("currency", {})
+	# THE SECONDARY SEAM. Elite and boss templates author a second table
+	# (`secondary_loot_table_id`), and until now only `EnemyData.roll_loot()`
+	# read it -- a function no live death path calls. So every authored second
+	# table in the game paid nothing: `void_lord` (a raid boss) carried
+	# `loot_elite_ore` and never rolled it. One rail, both tables: the primary
+	# then the secondary, appended and merged like the schema's own seam
+	# describes.
+	var secondary_id := ""
+	if "enemy_data" in body and body.enemy_data != null and "secondary_loot_table_id" in body.enemy_data:
+		secondary_id = str(body.enemy_data.secondary_loot_table_id)
+	out["secondary_table_id"] = secondary_id
+	if not secondary_id.is_empty():
+		var seam = LootTableResolver.load_table(secondary_id)
+		if seam == null:
+			out["reason"] = "secondary loot table '%s' does not resolve" % secondary_id
+			return out
+		var seam_roll: Dictionary = seam.roll_drop(null, drop_mult)
+		for it in seam_roll.get("items", []):
+			rolled_items.append(it)
+		var seam_currency: Dictionary = seam_roll.get("currency", {})
+		for cid in seam_currency:
+			rolled_currency[cid] = int(rolled_currency.get(cid, 0)) + int(seam_currency[cid])
 	out["items"] = rolled_items.size()
 	out["currency"] = rolled_currency.size()
 	for item in rolled_items:
@@ -81,7 +117,13 @@ static func roll_and_drop(body, credit_id: String = "") -> Dictionary:
 	# The gate matches create_drop's own emptiness law (items OR currency): a
 	# currency-only roll used to be thrown away by a items-only check.
 	if rolled_items.is_empty() and rolled_currency.is_empty():
-		out["reason"] = "the roll produced nothing (table '%s')" % table_id
+		# A BOSS THAT PAYS NOTHING IS A DATA BUG, NOT BAD LUCK. Its tables are
+		# supposed to floor at one thing (`LootTable.guaranteed_floor`), which
+		# `test_loot_floors` sweeps for every boss template. Say which it was.
+		if _is_boss_body(body):
+			out["reason"] = "a boss rolled nothing: its tables ('%s') have no floor, which is a data bug" % table_id
+		else:
+			out["reason"] = "the roll produced nothing (table '%s')" % table_id
 		return out
 
 	var drop_pos: Vector3 = body.global_position + Vector3(0.0, -0.5, 0.0)
