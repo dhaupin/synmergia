@@ -202,13 +202,16 @@ func _run() -> void:
 	_check("the vault arms its own warden", boss != null,
 		"room=%s boss=%s" % [room, (str(boss.display_name) if boss != null else "<none>")])
 	if boss != null:
+		# The boss is an Enemy body now: its death chain frees the node, so
+		# where it stood has to be read BEFORE the blow lands.
+		var boss_pos: Vector3 = boss.global_position
 		var room_before: int = gls.get_drop_count()
 		boss.take_damage(999999, kid)
 		await _wait(0.3)
 		var room_after: int = gls.get_drop_count()
 		_check("the room's boss also deposits exactly one drop", room_after == room_before + 1,
 			"drops %d -> %d room=%s" % [room_before, room_after, room])
-		var vdrops: Array = gls.get_drops_in_radius(boss.global_position, 8.0)
+		var vdrops: Array = gls.get_drops_in_radius(boss_pos, 8.0)
 		_check("the vault deposit floors at one item (a boss is never empty)",
 			not vdrops.is_empty() and not (vdrops[0].get("items", []) as Array).is_empty(),
 			"rows=%d" % ((vdrops[0].get("items", []) as Array).size() if not vdrops.is_empty() else 0))

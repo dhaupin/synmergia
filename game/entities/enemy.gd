@@ -584,6 +584,15 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	# slime kill paid the stale damager.
 	if _is_valid_damager(source):
 		_last_damager = source
+	# Attribution is BROADER than combatancy: a source that identifies itself
+	# (entity_id/player_id) but is not a body -- an environment effect, a
+	# scripted killer, a stub in a script-mode receipt -- still dealt the blow,
+	# and the instance clear's `cleared_by` names the hand that did it. Threat,
+	# aggro and targeting keep the stricter gate above; this only records who
+	# to attribute a death to, and a freed node is never credited.
+	elif source != null and is_instance_valid(source) \
+			and ("entity_id" in source or "player_id" in source):
+		_last_damager = source
 	# GENERAL POWER SCALING: the world level law lands before armor (and
 	# before shields below), at the terminal receiver. This is what makes a
 	# level-5 attacker's hit on a level-50 bear genuinely smaller, even with
