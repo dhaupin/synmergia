@@ -2298,4 +2298,81 @@ func _run() -> void:
 	else:
 		_fail("First skills missing their family verb: %s" % ", ".join(bad_starter))
 
+	# --- .tres comment safety -------------------------------------------
+	# A '#' line in a resource file is parsed as the NEXT PROPERTY'S NAME in
+	# 4.7.2: the property after the block arrives at its default, with no
+	# error and no warning. A probe proved it here (a `min_level = 7` under a
+	# '#' line loaded as 1), and the repo has been bitten twice. A comment
+	# block is therefore legal only at the TAIL of the file.
+	var tres_faults := _tres_comment_faults()
+	if tres_faults.is_empty():
+		_ok("Resources: every '#' block in data/**/*.tres sits at the file tail (%d files scanned)" % _tres_scanned)
+	else:
+		_fail("A '#' block eats the property after it (move it to the file tail): %s" % ", ".join(tres_faults))
+	var dirty := "[resource]\n# note\nmin_level = 7\n"
+	var clean := "[resource]\nmin_level = 7\n# note\n"
+	if not _tres_faults_in(dirty).is_empty() and _tres_faults_in(clean).is_empty():
+		_ok("Resources: the comment lint fails a mid-file block and passes a tail block")
+	else:
+		_fail("the comment lint cannot tell a mid-file block from a tail block")
+
 	_finish()
+
+
+# --- .tres comment safety: helpers ----------------------------------------
+# `_tres_scanned` is set by the scan so the receipt can say how many files
+# were actually judged (a directory walk that finds nothing would otherwise
+# read as a clean bill of health).
+var _tres_scanned: int = 0
+
+
+func _tres_comment_faults() -> Array:
+	var out: Array = []
+	var files: Array = []
+	_collect_tres("data", files)
+	_tres_scanned = files.size()
+	for rel in files:
+		var txt := FileAccess.get_file_as_string("res://" + str(rel))
+		out.append_array(_tres_faults_in(txt, str(rel)))
+	return out
+
+
+func _collect_tres(dir_path: String, out: Array) -> void:
+	var dir := DirAccess.open("res://" + dir_path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while entry != "":
+		if dir.current_is_dir():
+			if not entry.begins_with("."):
+				_collect_tres(dir_path + "/" + entry, out)
+		elif entry.ends_with(".tres"):
+			out.append(dir_path + "/" + entry)
+		entry = dir.get_next()
+	dir.list_dir_end()
+
+
+## One fault per comment block that is NOT the file's tail: "<file>:<line>
+## eats '<property>'". Blank lines between the block and the property do not
+## save it -- only the end of the file does.
+func _tres_faults_in(txt: String, label: String = "") -> Array:
+	var faults: Array = []
+	var lines := txt.split("\n")
+	var i := 0
+	while i < lines.size():
+		if lines[i].strip_edges().begins_with("#"):
+			var j := i
+			while j + 1 < lines.size() and (lines[j + 1].strip_edges() == "" or lines[j + 1].strip_edges().begins_with("#")):
+				j += 1
+			var k := j + 1
+			while k < lines.size() and lines[k].strip_edges() == "":
+				k += 1
+			if k < lines.size():
+				faults.append("%s:%d eats '%s'" % [
+					label if label != "" else "synthetic", i + 1,
+					lines[k].strip_edges().left(48)])
+			i = j + 1
+		else:
+			i += 1
+	return faults
