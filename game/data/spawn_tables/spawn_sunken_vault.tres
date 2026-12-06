@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="SpawnTableData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/spawn_table_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "spawn_sunken_vault"
+display_name = "Sunken Vault shelf"
+zone_id = "zone_dungeon_sunken_vault"
+activate_radius_m = 0.0
+deactivate_radius_m = 0.0
+entries = [{
+"template_id": "rust_root_crab",
+"bearing_deg": 30.0,
+"reach_rad": 0.4,
+"count": 3,
+"level": 0,
+"radius_m": 10.0
+}, {
+"template_id": "salt_wretch",
+"bearing_deg": 120.0,
+"reach_rad": 0.44,
+"count": 2,
+"level": 0,
+"radius_m": 9.0
+}, {
+"template_id": "drowned_custodian",
+"bearing_deg": 250.0,
+"reach_rad": 0.42,
+"count": 2,
+"level": 0,
+"radius_m": 8.0
+}]

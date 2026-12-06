@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="GatewayData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/gateway_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "dungeon_sunken_vault_entrance"
+display_name = "Sunken Vault Stair"
+description = "A stair down through the sea wall, its treads still dry above the waterline."
+gateway_type = 2
+source_zone_id = "zone_starter_plains"
+source_position = Vector3(12, 1, 44)
+destination_zone_id = "zone_dungeon_sunken_vault"
+destination_position = Vector3(0, 0, 0)
+model_path = ""
+particle_effect = "portal_dark_blue"
+sound_idle = ""
+icon_path = ""
+min_level = 20
+max_level = 100
+combat_lockout = true
+dungeon_id = "dungeon_sunken_vault"
+difficulty = 2
+required_party_size = 1
+is_two_way = true
+reverse_gateway_id = ""

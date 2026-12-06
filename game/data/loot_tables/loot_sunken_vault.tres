@@ -1,0 +1,50 @@
+[gd_resource type="Resource" script_class="LootTable" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/loot_table.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "loot_sunken_vault"
+name = "Vault Deposit"
+description = "What a drowned strongroom still owes its last guard: silver the water never took, moonpetal grown through the seams, and the odd piece of the Concord's own kit left in the deposit box."
+entries = [{
+"item_id": "res_ore_silver",
+"min_quantity": 1,
+"max_quantity": 3,
+"drop_rate": 0.60,
+"rarity_weight": 1.6,
+"is_guaranteed": false,
+"conditions": []
+}, {
+"item_id": "res_moonpetal",
+"min_quantity": 2,
+"max_quantity": 4,
+"drop_rate": 0.40,
+"rarity_weight": 1.2,
+"is_guaranteed": false,
+"conditions": []
+}, {
+"item_id": "res_mythril_shard",
+"min_quantity": 1,
+"max_quantity": 1,
+"drop_rate": 0.12,
+"rarity_weight": 0.8,
+"is_guaranteed": false,
+"conditions": []
+}, {
+"item_id": "potion_health_medium",
+"min_quantity": 1,
+"max_quantity": 2,
+"drop_rate": 0.50,
+"rarity_weight": 1.0,
+"is_guaranteed": false,
+"conditions": []
+}, {
+"item_id": "item_gear_helm_canon",
+"min_quantity": 1,
+"max_quantity": 1,
+"drop_rate": 0.10,
+"rarity_weight": 0.6,
+"is_guaranteed": false,
+"conditions": []
+}]
