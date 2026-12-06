@@ -562,3 +562,4 @@ test_world_map	8
 test_respawn_clock	9
 test_net_two_clients	6
 test_water_surface	21
+test_enemy_models	6

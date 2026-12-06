@@ -109,7 +109,8 @@ enum EnemyType {
 
 # Visual. model_id resolves through DataService to a ModelData record;
 # scale is the body scale for actors without a model record. A resolved
-# ModelData.scale wins. animation_set hints the unmodeled hitbox body plan.
+# ModelData.scale wins, which is why `test_enemy_models` holds the two equal.
+# animation_set hints the unmodeled hitbox body plan.
 @export var model_id: String = ""
 @export var icon_path: String = ""
 @export var scale: float = 1.0
@@ -125,6 +126,20 @@ enum EnemyType {
 func _init() -> void:
 	if id == "":
 		id = display_name.to_lower().replace(" ", "_")
+
+## The NAMED state of this template's visual, given the record it resolved
+## (or null). A body may render the placeholder, but the template must SAY so:
+## the silent fallbacks -- an empty id that draws a grey box, a typo'd id that
+## warns once and draws the same grey box -- are what `test_enemy_models`
+## refuses. One door, so a HUD tooltip, a log line and a test cannot disagree.
+func model_state(resolved_model) -> String:
+	var mid := model_id.strip_edges()
+	if mid.is_empty():
+		return "placeholder (no model_id authored)"
+	if resolved_model == null:
+		return "missing model id '%s'" % mid
+	return "resolved (%s)" % mid
+
 
 ## Get scaled stats based on level
 func get_scaled_stat(base_value: int, level_override: int = -1) -> int:
