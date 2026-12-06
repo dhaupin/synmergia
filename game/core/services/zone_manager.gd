@@ -57,6 +57,18 @@ var _zone_neighbors: Dictionary = {}
 # Current zone for each entity
 var _entity_zones: Dictionary = {}	# entity_id -> zone_id
 
+## A body can stand outside EVERY authored zone region. On the globe that is
+## most of the world: a zone's disc is a planar local frame at the origin, while
+## the body walks a 20 km shell. "No claimant" used to mean "no answer" -- the
+## body stayed tracked by the zone it had walked out of, and a body SPAWNED in
+## the gap was never tracked at all (no respawn anchor, no ambience, blank map)
+## with no message anywhere. The fallback below adopts the zone whose own SEAT
+## is nearest, out to this reach; past it the body keeps its last zone and the
+## reason is NAMED. The decision is readable through seam_gap_report().
+@export var gap_claim_reach_m: float = 5000.0
+var _seam_gap_reports: Dictionary = {}	# entity_id -> report Dictionary
+var _seam_gap_log_keys: Dictionary = {}	# entity_id -> last logged key
+
 # Anti-storm guards: zone seams overlap, so without these the seamless
 # detector flip-flops entities across boundaries every physics frame and
 # re-probes denied entries thousands of times per run (log spam + errors).
@@ -1024,14 +1036,19 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 	# regions are entered explicitly, never auto-claimed). When the
 	# entity exits the current zone, the strongest other claimant wins:
 	# higher level_requirement first (dangerous inner regions override),
-	# then smaller zone_radius (more specific region). No claimant means
-	# the entity leaves the tracked set until the entry detector finds it.
+	# then smaller zone_radius (more specific region). When NO region holds
+	# the body, the seat fallback in _resolve_gap_claim answers: nearest seat
+	# within gap_claim_reach_m adopts it, and past that the body keeps its
+	# last zone with a named reason. It is never dropped in silence.
 	# Out-of-tree entities (scene teardown race) have no valid position:
 	# treat them as fully outside so the tracker drops them.
 	if entity is Node3D and not entity.is_inside_tree():
 		return null
 	var entity_pos: Vector3 = entity.global_position
 	if current_zone.contains_position(entity_pos):
+		# A region holds the body again: any fallback decision is stale.
+		_seam_gap_reports.erase(entity.entity_id)
+		_seam_gap_log_keys.erase(entity.entity_id)
 		return null
 
 	var claimants: Array
@@ -1050,8 +1067,21 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 		if best_zone == null or _zone_claims_better(zone, best_zone):
 			best_zone = zone
 	if best_zone != null and not best_zone.can_enter(entity):
-		return null  # gate denied: stay untracked rather than flip-flopping
-	return best_zone
+		# A containing zone that refuses is a GATE, not a gap: the body keeps
+		# its current tracking and the gate names its own denial. Adopting a
+		# different zone behind a gate is how flip-flop storms start.
+		return null
+	if best_zone != null:
+		_seam_gap_reports.erase(entity.entity_id)
+		_seam_gap_log_keys.erase(entity.entity_id)
+		return best_zone
+	# Nobody's region holds this body. Ask the seat fallback.
+	var gap: Dictionary = _resolve_gap_claim(entity, entity_pos, claimants)
+	_record_seam_gap(entity, gap["zone"], float(gap["distance"]), str(gap["refusal"]))
+	var adopted: ZoneData = gap["zone"]
+	if adopted == null or adopted.id == current_zone_id:
+		return null
+	return adopted
 
 	# Spatial fragmenter-based transition detection
 	# If SpatialFragmenter is available, check if the entity's position maps
@@ -1086,6 +1116,80 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 							return zone
 
 	return null
+
+## The point a zone's fallback authority radiates from: its BIND POINT (the
+## seat round 9 derived for every zone), else the mean of its spawn points,
+## else its centre. One function, so a second derivation cannot appear.
+func zone_seat(zone: ZoneData) -> Vector3:
+	if zone == null:
+		return Vector3.ZERO
+	if not zone.bind_point.is_zero_approx():
+		return zone.bind_point
+	if not zone.spawn_points.is_empty():
+		var sum := Vector3.ZERO
+		for point in zone.spawn_points:
+			sum += point
+		return sum / float(zone.spawn_points.size())
+	return zone.zone_center
+
+
+## What the seam fallback decided for a body on the last pass:
+## {zone, distance, within_reach, refusal, at, reach}. An empty Dictionary means
+## a zone region holds the body and no fallback was needed. Tests and the map
+## read THIS instead of re-deriving which zone a position belongs to.
+func seam_gap_report(entity_id: String) -> Dictionary:
+	var rec: Variant = _seam_gap_reports.get(entity_id, null)
+	if rec is Dictionary:
+		return (rec as Dictionary).duplicate(true)
+	return {}
+
+
+func _record_seam_gap(entity, zone, distance: float, refusal: String) -> void:
+	var at: Vector3 = entity.global_position if entity is Node3D else Vector3.ZERO
+	var rec := {
+		"zone": zone.id if zone != null else "",
+		"distance": distance,
+		"within_reach": refusal == "",
+		"refusal": refusal,
+		"at": at,
+		"reach": gap_claim_reach_m,
+	}
+	_seam_gap_reports[entity.entity_id] = rec
+	# This runs every seamless pass; log once per zone/refusal/10 m bucket.
+	var key := "%s|%s|%d" % [str(rec["zone"]), refusal, int(at.length() / 10.0)]
+	if str(_seam_gap_log_keys.get(entity.entity_id, "")) == key:
+		return
+	_seam_gap_log_keys[entity.entity_id] = key
+	if refusal == "":
+		GameLog.info("ZoneManager: no zone region holds %s at %s; nearest seat '%s' is %.1f m away, adopting it" % [entity.display_name, str(at), str(rec["zone"]), distance])
+	else:
+		GameLog.warn("ZoneManager: %s" % refusal)
+
+
+## The seat fallback: which zone may hold a body that no region contains?
+## Returns {zone, distance, refusal}. A zone whose seat is nearest wins, but
+## only inside gap_claim_reach_m and only if its own entry gate allows the
+## body; otherwise the refusal names the distance and the reason.
+func _resolve_gap_claim(entity, pos: Vector3, claimants: Array) -> Dictionary:
+	var best: ZoneData = null
+	var best_distance: float = INF
+	for zone in claimants:
+		if zone == null or zone.is_instanced or not _zone_is_planar(zone):
+			continue
+		var dist: float = pos.distance_to(zone_seat(zone))
+		if dist < best_distance:
+			best_distance = dist
+			best = zone
+	if best == null:
+		return {"zone": null, "distance": INF,
+			"refusal": "no zone region holds %s and no planar zone is registered to fall back to" % str(pos)}
+	if best_distance > gap_claim_reach_m:
+		return {"zone": null, "distance": best_distance,
+			"refusal": "no zone region holds %s: nearest seat '%s' is %.1f m away, beyond the %.0f m fallback reach, so the body keeps its last zone" % [str(pos), best.id, best_distance, gap_claim_reach_m]}
+	if entity != null and not best.can_enter(entity):
+		return {"zone": null, "distance": best_distance,
+			"refusal": "no zone region holds %s: nearest seat '%s' is %.1f m away and refuses this body, so it keeps its last zone" % [str(pos), best.id, best_distance]}
+	return {"zone": best, "distance": best_distance, "refusal": ""}
 
 ## The zones a seamless transition may claim into: planar and not
 ## instanced, in registry order (the order breaks claim ties).
@@ -1260,6 +1364,12 @@ func _detect_zone_entries_spatial(entities: Array) -> void:
 			continue
 		probes.append([zone_id, zone_addr, _spatial_fragmenter.get_vertex(zone_addr), probe_depth])
 	if probes.is_empty():
+		# The fragmenter cannot resolve any zone's own depth (shipped zones are
+		# deeper than MAX_DEPTH), so the spatial scan can never claim a body.
+		# Returning here made the entry detector DEAD: an untracked body stayed
+		# untracked forever, silently. Ask the registry path, which can still
+		# answer by region and then by seat.
+		_detect_zone_entries_fallback(entities)
 		return
 
 	for entity in entities:
@@ -1317,20 +1427,29 @@ func _detect_zone_entries_fallback(entities: Array) -> void:
 
 		var pos: Vector3 = entity.global_position
 		var best_zone: ZoneData = null
-		var best_distance: float = INF
 
-		# Check all non-instanced zones
+		# Check all non-instanced zones. Several regions overlap (the shipped
+		# discs are concentric), so the winner is decided by the SAME claim rule
+		# the seamless path uses -- level first, then the more specific (smaller)
+		# region. Distance to `zone_center` used to decide it, but every shipped
+		# zone shares the world origin as its centre: that comparison was a tie
+		# broken by registry order, which is how a body could be claimed by a
+		# zone it barely touched.
 		for zone in _zones.values():
 			if zone.is_instanced:
 				continue
 			if not _zone_is_planar(zone):
 				continue
 			if zone.contains_position(pos):
-				var dist: float = pos.distance_to(zone.zone_center)
-				if dist < best_distance:
-					best_distance = dist
+				if best_zone == null or _zone_claims_better(zone, best_zone):
 					best_zone = zone
 
+		if best_zone == null:
+			# Spawned or teleported into the gap: the seat fallback holds it,
+			# or the refusal is named. Never left untracked without a reason.
+			var gap: Dictionary = _resolve_gap_claim(entity, pos, _zones.values())
+			_record_seam_gap(entity, gap["zone"], float(gap["distance"]), str(gap["refusal"]))
+			best_zone = gap["zone"]
 		if best_zone:
 			entity_enter_zone(entity, best_zone)
 			entity_entered_zone.emit(entity, best_zone)
