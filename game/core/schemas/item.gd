@@ -162,6 +162,9 @@ enum GearFit {
 @export var attach_bone: String = ""     ## bone the gear hangs from (hand_r, chest, ...)
 @export var gear_fit: GearFit = GearFit.BONE
 @export var gear_region: String = ""     ## shoulder/chest/waist/hip, for GearFit.GIRTH
+## A piece that comes in two: mounts on attach_bone AND its mirror, one asset
+## (the mirror convention lives in rigstruct/skeleton.json, not here).
+@export var gear_pair: bool = false
 
 # Classification
 @export var item_category: ItemCategory = ItemCategory.MISC
@@ -622,6 +625,7 @@ func to_dict() -> Dictionary:
 		"attach_bone": attach_bone,
 		"gear_fit": gear_fit,
 		"gear_region": gear_region,
+		"gear_pair": gear_pair,
 		"item_category": item_category,
 		"rarity": rarity,
 		"equip_slot": equip_slot,
@@ -734,6 +738,7 @@ static func from_dict(data: Dictionary) -> Item:
 	item.attach_bone = str(data.get("attach_bone", ""))
 	item.gear_fit = data.get("gear_fit", GearFit.BONE)
 	item.gear_region = str(data.get("gear_region", ""))
+	item.gear_pair = bool(data.get("gear_pair", false))
 	item.item_category = data.get("item_category", ItemCategory.MISC)
 	item.rarity = data.get("rarity", Rarity.COMMON)
 	item.equip_slot = data.get("equip_slot", EquipSlot.NONE)

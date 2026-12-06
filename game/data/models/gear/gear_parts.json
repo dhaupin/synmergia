@@ -12,12 +12,14 @@
     {
       "id": "set_concord_vanguard",
       "display_name": "Concord Vanguard",
-      "notes": "NO BONUS SYSTEM EXISTS. `armor_set`/`set_bonus` has no schema, no service and no data family in this tree, so this set is authored as a LIST of pieces with no statistics -- the four items are real and wearable, and a future bonus table attaches here rather than as a second catalog. The pieces are the ones that honestly attach to ONE bone each: a pair (boots, a single pauldron) needs two mount points from one equip, which the mount law does not express yet.",
+      "notes": "NO BONUS SYSTEM EXISTS. `armor_set`/`set_bonus` has no schema, no service and no data family in this tree, so this set is authored as a LIST of pieces with no statistics -- the six items are real and wearable, and a future bonus table attaches here rather than as a second catalog. Two of the six are PAIRS (boots, pauldrons): one authored asset mounted on the sided bone and again on its mirror, so six pieces cover eight bones.",
       "pieces": [
         "item_gear_breastplate_canon",
         "item_gear_helm_canon",
         "item_gear_girdle_canon",
-        "item_gear_cloak_canon"
+        "item_gear_cloak_canon",
+        "item_gear_pauldrons_canon",
+        "item_gear_boots_canon"
       ]
     }
   ],
@@ -112,13 +114,27 @@
     },
     {
       "id": "gear_pauldrons_canon",
-      "display_name": "Canon Pauldrons",
+      "display_name": "Canon Pauldron",
       "slot": "SHOULDERS",
+      "pair": true,
       "fit": {"attach_bone": "clavicle_l", "mode": "BONE", "region": ""},
-      "declared_m": {"x": 0.62, "y": 0.10, "z": 0.24},
+      "declared_m": {"x": 0.22, "y": 0.13, "z": 0.27},
       "parts": [
-        {"name": "pad_l", "size": [0.18, 0.24, 0.10], "at": [0.22, 0.0, 0.05], "mat": "steel"},
-        {"name": "pad_r", "size": [0.18, 0.24, 0.10], "at": [-0.22, 0.0, 0.05], "mat": "steel"}
+        {"name": "pad", "size": [0.20, 0.26, 0.12], "at": [0.0, 0.0, 0.0], "mat": "steel"},
+        {"name": "trim", "size": [0.22, 0.08, 0.04], "at": [0.0, -0.10, -0.05], "mat": "brass"}
+      ]
+    },
+    {
+      "id": "gear_boots_canon",
+      "display_name": "Canon Boot",
+      "slot": "FEET",
+      "pair": true,
+      "fit": {"attach_bone": "foot_l", "mode": "BONE", "region": ""},
+      "declared_m": {"x": 0.16, "y": 0.29, "z": 0.30},
+      "parts": [
+        {"name": "vamp", "size": [0.15, 0.30, 0.10], "at": [0.0, -0.06, -0.03], "mat": "leather"},
+        {"name": "shaft", "size": [0.14, 0.16, 0.22], "at": [0.0, 0.0, 0.10], "mat": "leather"},
+        {"name": "buckle", "size": [0.16, 0.05, 0.04], "at": [0.0, -0.02, 0.14], "mat": "brass"}
       ]
     },
     {

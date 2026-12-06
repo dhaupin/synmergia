@@ -91,6 +91,24 @@ func _check_shape() -> void:
 		var target := str(skeleton["fit_bones"][key])
 		if not names.has(target):
 			errors.append("fit_bones.%s names '%s', which is not a bone" % [key, target])
+	var mirror: Dictionary = skeleton.get("mirror", {})
+	if not mirror.is_empty():
+		var opposite: Dictionary = mirror.get("opposite", {})
+		if opposite.is_empty():
+			errors.append("skeleton.json mirror block has no 'opposite' map")
+		for suffix in opposite.keys():
+			var other := str(opposite[suffix])
+			if not opposite.has(other):
+				errors.append("mirror '%s' -> '%s' is not symmetric (no '%s' key)" % [suffix, other, other])
+			elif str(opposite[other]) != str(suffix):
+				errors.append("mirror '%s' -> '%s' does not map back to '%s'" % [suffix, other, suffix])
+	for group in mirror.get("sides", []):
+		var paired := 0
+		for n in names:
+			if str(n).ends_with(str(group)):
+				paired += 1
+		if paired == 0:
+			errors.append("mirror side '%s' names no bone in the canon" % str(group))
 	var clip_ids := clip_ids()
 	for c in clips.get("clips", []):
 		var cid := str(c.get("id", ""))
@@ -148,6 +166,34 @@ func fit_bone(slot: String) -> String:
 		_refuse("fit slot '%s' names bone '%s', which the canon does not have" % [slot, b])
 		return ""
 	return b
+
+
+## The opposite-sided bone for a piece that comes in two ("clavicle_l" ->
+## "clavicle_r"). The convention is OWNED BY THE SPEC (skeleton.json "mirror"),
+## never by gear code or a string map in a caller -- a rig that names its sides
+## differently changes this document, not three mount sites. "" plus a refusal
+## when the bone is not sided or the opposite is not a canon bone.
+func mirror_bone(bone_id: String) -> String:
+	var spec: Dictionary = skeleton.get("mirror", {})
+	if spec.is_empty():
+		_refuse("skeleton.json declares no mirror convention, so '%s' has no opposite to mount on" % bone_id)
+		return ""
+	var opposite: Dictionary = spec.get("opposite", {})
+	if opposite.is_empty():
+		_refuse("skeleton.json mirror block has no 'opposite' map")
+		return ""
+	for suffix in opposite.keys():
+		var tail := str(suffix)
+		if not bone_id.ends_with(tail) or bone_id.length() <= tail.length():
+			continue
+		var mirrored := bone_id.substr(0, bone_id.length() - tail.length()) + str(opposite[tail])
+		if not bone_names().has(mirrored):
+			_refuse("'%s' mirrors to '%s', which the canon does not have" % [bone_id, mirrored])
+			return ""
+		return mirrored
+	_refuse("bone '%s' is not sided (%s), so a paired piece cannot mount twice on it" % [
+		bone_id, ", ".join(PackedStringArray(opposite.keys()))])
+	return ""
 
 
 func clip_ids() -> PackedStringArray:
