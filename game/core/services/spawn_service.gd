@@ -542,12 +542,33 @@ func get_instance_boss(instance_id: String) -> Variant:
 	return boss
 
 
+## Why this room's boss may not stand (again), or "" when it may. ONE law,
+## one caller: `spawn_instance_boss`. A CLEARED room keeps its record and its
+## loot, but it does not re-arm -- the boss that paid is the boss that cleared
+## it, and a second one would pay the same reward a second time.
+func instance_boss_refusal(instance_id: String) -> String:
+	var zm = ZoneManager
+	if zm == null or instance_id == "":
+		return "no instance to arm"
+	var data: Dictionary = zm.get_instance(instance_id)
+	if data.is_empty():
+		return "instance '%s' does not exist" % instance_id
+	if not zm.is_instance_cleared(instance_id):
+		return ""
+	var hand := str(data.get("cleared_by", ""))
+	return "instance '%s' is already cleared%s; a cleared room does not re-arm its boss" % [
+		instance_id, "" if hand == "" else " by '%s'" % hand]
+
 ## Spawn one instance's boss. Idempotent per instance: a second create signal
 ## for the same live instance returns the boss already standing there.
 func spawn_instance_boss(instance_id: String, base_zone, spec: Dictionary) -> Variant:
 	var existing = get_instance_boss(instance_id)
 	if existing != null:
 		return existing
+	var blocked := instance_boss_refusal(instance_id)
+	if blocked != "":
+		GameLog.warn("SpawnService: instance boss for '%s' not spawned: %s" % [instance_id, blocked])
+		return null
 	if _instance_bosses.has(instance_id):
 		_instance_bosses.erase(instance_id)
 	var placed := instance_boss_position(base_zone)
@@ -616,10 +637,19 @@ func _on_zone_instance_destroyed(instance_id: String) -> void:
 		despawn_boss(boss)
 
 
-## A dead instance boss leaves no live mapping behind: a re-created room must
-## get a fresh Saint, not a stale id that resolves to the corpse.
-func _on_instance_boss_died(_killer, instance_id: String) -> void:
+## A dead instance boss leaves no live mapping behind, and it CLEARS its room:
+## the boss's death is the completion event, and the room is what records it.
+## A destroyed room is not a clear -- `_on_zone_instance_destroyed` despawns
+## quietly and never reaches this handler.
+func _on_instance_boss_died(killer, instance_id: String) -> void:
 	_instance_bosses.erase(instance_id)
+	var zm = ZoneManager
+	if zm == null:
+		return
+	var hand := ""
+	if killer != null and is_instance_valid(killer) and "entity_id" in killer:
+		hand = str(killer.entity_id)
+	zm.mark_instance_cleared(instance_id, hand)
 
 
 ## Per-frame schedule tick: fires spawns when timers hit zero and
