@@ -34,6 +34,22 @@
 			"max_seconds": 120.0,
 			"policy": "timed"
 		},
+		"quest_daily": {
+			"label": "a daily quest may be earned again",
+			"source": "QuestData.reset_hours (hours -> seconds)",
+			"default_seconds": 86400.0,
+			"min_seconds": 3600.0,
+			"max_seconds": 172800.0,
+			"policy": "timed"
+		},
+		"quest_weekly": {
+			"label": "a weekly quest may be earned again",
+			"source": "QuestData.reset_hours (hours -> seconds)",
+			"default_seconds": 604800.0,
+			"min_seconds": 172800.0,
+			"max_seconds": 1209600.0,
+			"policy": "timed"
+		},
 		"instance_rearm": {
 			"label": "a cleared room arms again",
 			"source": "(none: a cleared room stays cleared until it is torn down)",

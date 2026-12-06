@@ -31,9 +31,18 @@ var _player_quests: Dictionary = {}
 ## Available quests per player: player_id -> [quest_ids]
 var _available_quests: Dictionary = {}
 
-## Epoch day of the last daily-quest reset (SignService day index).
-## -1 until the first check; one reset pass per day boundary.
-var _daily_reset_day: int = -1
+## The one clock the resets are scheduled on (RespawnClock), and the handles
+## this service owns keyed "<player>|<quest>". A reschedule cancels its own
+## handle first: the clock keeps one pending list, so a quest must not hold
+## two returns.
+const RESET_FAMILY_DAILY := "quest_daily"
+const RESET_FAMILY_WEEKLY := "quest_weekly"
+var _reset_handles: Dictionary = {}
+## Cadences that could not be armed yet because RespawnClock had not mounted.
+## Keyed like _reset_handles; drained by _rearm_resets.
+var _queued_resets: Dictionary = {}
+## The last cadence refusal this service gave, in words a caller can print.
+var last_reset_refusal: String = ""
 
 ## Signals
 signal quest_accepted(player_id: String, quest_id: String)
@@ -41,6 +50,10 @@ signal quest_updated(player_id: String, quest_id: String, objective_id: String, 
 signal quest_completed(player_id: String, quest_id: String)
 signal quest_rewarded(player_id: String, quest_id: String, rewards: Dictionary)
 signal quest_failed(player_id: String, quest_id: String, reason: String)
+## A repeatable quest's cadence elapsed and it may be earned again. The daily
+## reset used to be silent (entries simply vanished); a journal that says
+## "completed" for a day needs a line that says when it is due.
+signal quest_reset(player_id: String, quest_id: String)
 
 ## Emitted when a turn-in reveals the authored sequel (`next_quest_id`).
 ## `previous_quest_id` / `required_quests` are the backward half of the
@@ -75,12 +88,12 @@ func _ready() -> void:
 	call_deferred("_connect_swim_bridge")
 	call_deferred("_connect_glide_bridge")
 	call_deferred("_connect_craft_bridge")
-	call_deferred("_maybe_reset_dailies")
-	var reset_timer := Timer.new()
-	reset_timer.wait_time = 60.0
-	reset_timer.autostart = true
-	reset_timer.timeout.connect(_maybe_reset_dailies)
-	add_child(reset_timer)
+	# The reset is NOT a poll of a day index any more. Each repeatable quest
+	# carries its own cadence (QuestData.reset_hours) and schedules it on
+	# RespawnClock -- one time line with every other return, drivable by a
+	# test, and re-armed here after a reload from the state's own stamp.
+	call_deferred("_rearm_resets")
+	call_deferred("_await_clock_then_drain")
 
 
 ## The sky-solve bridge (prd-psy.md section 10): RECORD_INSIGHT
@@ -158,51 +171,235 @@ func _on_craft_completed_for_quest(player_id: String, recipe_id: String, _item_i
 	update_quest_progress(str(player_id), QuestData.ObjectiveType.CRAFT, str(recipe_id), 1)
 
 
-## REWARDED daily quests re-accept at the day boundary (the missing
-## reset that kept quest_type DAILY a screen saver). Erasing the
-## REWARDED entry makes check_quest_availability offer it again; the
-## wheel-almanac gate still applies -- accept, watch, earn.
-func _maybe_reset_dailies() -> void:
-	if SignService == null:
+## ============================================================================
+## CADENCE: when a repeatable quest may be earned again
+## ============================================================================
+##
+## WHAT a cadence is lives in the quest record (`QuestData.reset_hours`); WHEN
+## it elapses lives on RespawnClock, in the family the quest's TYPE names. The
+## midnight-day-index poll this replaced was a second time line: a player could
+## not say when a daily returns without reading SignService, and no test could
+## advance it without overriding the calendar.
+##
+## Two moments are scheduled, and both are the record's own cadence:
+##   - ACCEPTED   -> the expiry job: the quest EXPIRES if it is still in progress
+##                   at the cadence (a stale half-done daily must not dangle);
+##   - REWARDED   -> the re-offer job: the quest may be earned again.
+## Each job only does its own transition, and both share one pending handle per
+## quest, so a quest never holds two deadlines.
+## Abandoning cancels both. A quest with no cadence is refused by name at
+## accept time, because a silent 24 h default would be a made-up law.
+
+## The family a quest's cadence is scheduled in, by its type; empty for a type
+## that has no cadence (main, side, event, guild).
+func reset_family_for(quest: QuestData) -> String:
+	if quest == null:
+		return ""
+	match int(quest.quest_type):
+		QuestData.QuestType.DAILY:
+			return RESET_FAMILY_DAILY
+		QuestData.QuestType.WEEKLY:
+			return RESET_FAMILY_WEEKLY
+	return ""
+
+
+## The cadence in seconds, from the record. 0 when none is authored.
+func reset_cadence_seconds(quest: QuestData) -> float:
+	if quest == null:
+		return 0.0
+	return maxf(0.0, float(quest.reset_hours) * 3600.0)
+
+
+## Why a quest cannot be scheduled, in words; empty when it can.
+## The DATA half of the law: is a cadence authored for this quest's type? The
+## clock's availability is NOT part of this -- a boot race must not refuse a
+## daily a player is offered (the schedule is queued and armed when the clock
+## mounts; see _schedule_reset).
+func cadence_refusal(quest_id: String, quest: QuestData) -> String:
+	if quest == null:
+		return "quest '%s' does not resolve, so it has no cadence" % quest_id
+	if reset_family_for(quest) == "":
+		return ""
+	if reset_cadence_seconds(quest) <= 0.0:
+		return "quest '%s' is %s but authors no cadence (reset_hours 0); author one -- a default is not a law" % [
+			quest_id, "DAILY" if int(quest.quest_type) == QuestData.QuestType.DAILY else "WEEKLY"]
+	return ""
+
+
+func reset_refusal(player_id: String, quest_id: String, quest: QuestData) -> String:
+	var family := reset_family_for(quest)
+	var data_half := cadence_refusal(quest_id, quest)
+	if data_half != "":
+		return data_half
+	if family == "":
+		return ""
+	var clock = _respawn_clock()
+	if clock == null:
+		return "RespawnClock is not mounted, so '%s' has nowhere to schedule its cadence" % quest_id
+	if not clock.has_family(family):
+		return "respawn family '%s' is not authored in respawn_families.json" % family
+	return ""
+
+
+## The clock, resolved even when this service is momentarily OUTSIDE the tree.
+## A boot pass can re-parent the service graph, and a quest accepted during that
+## window must still find its one clock: the SceneTree is the authority, not the
+## node's own ancestry.
+func _respawn_clock():
+	var tree := get_tree()
+	if tree == null:
+		var loop := Engine.get_main_loop()
+		if loop is SceneTree:
+			tree = loop as SceneTree
+	if tree == null:
+		return null
+	return tree.root.get_node_or_null("RespawnClock")
+
+
+## The clock takes a Callable; bind the two ids the reset needs in one place so
+## the schedule line reads as what it schedules.
+## The clock takes a Callable; bind the two ids AND the phase in one place, so
+## a job can only do the transition it was scheduled for (an expiry never
+## erases a rewarded quest, and a re-offer never expires one).
+func _on_due_bound(player_id: String, quest_id: String, phase: String) -> Callable:
+	return _on_reset_due.bind(player_id, quest_id, phase)
+
+
+const RESET_PHASE_EXPIRY := "expiry"
+const RESET_PHASE_REOFFER := "reoffer"
+
+
+func _reset_key(player_id: String, quest_id: String) -> String:
+	return "%s|%s" % [player_id, quest_id]
+
+
+func _cancel_reset(player_id: String, quest_id: String) -> void:
+	var key := _reset_key(player_id, quest_id)
+	if not _reset_handles.has(key):
 		return
-	# The HUMAN day, not the sky's: the 2-hour sky day and the UTC day
-	# both roll the board at meaningless hours (every 2 hours; 19:00
-	# EST). Dailies reset at MIDNIGHT EASTERN (America/New_York, DST
-	# honored) -- SignService.current_human_day_index shared clock,
-	# admin time-travel still moves every calendar together.
-	var day := SignService.current_human_day_index()
-	if day == _daily_reset_day:
+	var clock = _respawn_clock()
+	if clock != null:
+		clock.cancel(int(_reset_handles[key]))
+	_reset_handles.erase(key)
+
+
+## Schedule (or reschedule) a quest's cadence from its own state stamp, so a
+## reload re-arms the SAME deadline rather than a fresh one.
+func _schedule_reset(player_id: String, quest_id: String, quest: QuestData, state: Dictionary) -> void:
+	var rewarded := int(state.get("state", -1)) == QuestData.QuestState.REWARDED
+	var phase := RESET_PHASE_REOFFER if rewarded else RESET_PHASE_EXPIRY
+	last_reset_refusal = ""
+	_cancel_reset(player_id, quest_id)
+	var refusal := reset_refusal(player_id, quest_id, quest)
+	if refusal != "":
+		if refusal.contains("not mounted"):
+			## A boot race: QuestService may accept a quest before RespawnClock's
+			## node is up (both are autoloads; their order is not a contract). The
+			## cadence is not lost -- it is queued and armed when the clock mounts.
+			_queued_resets[_reset_key(player_id, quest_id)] = [player_id, quest_id]
+			GameLog.info("QuestService: cadence for %s queued until RespawnClock mounts" % quest_id)
+			return
+		last_reset_refusal = refusal
 		return
-	_daily_reset_day = day
+	var clock = _respawn_clock()
+	var cadence := reset_cadence_seconds(quest)
+	var stamp := float(state.get("rewarded_at", 0.0) if rewarded else state.get("accepted_at", 0.0))
+	var elapsed := 0.0
+	if stamp > 0.0:
+		elapsed = maxf(0.0, Time.get_unix_time_from_system() - stamp)
+	## The clock's own line has no wall-clock epoch, so the deadline is the
+	## REMAINING seconds: a reload must not add a full cadence to a quest that
+	## was already half spent. A stamp in the future (a test clock) clamps to
+	## the full cadence.
+	var remaining := clampf(cadence - elapsed, 0.0, cadence)
+	var handle: int = int(clock.schedule(reset_family_for(quest), remaining,
+		_on_due_bound(player_id, quest_id, phase), _reset_key(player_id, quest_id)))
+	if handle < 0:
+		last_reset_refusal = str(clock.last_refusal)
+		GameLog.warn("QuestService: could not schedule the cadence for %s: %s" % [quest_id, last_reset_refusal])
+		return
+	_reset_handles[_reset_key(player_id, quest_id)] = handle
+
+
+## Wait (bounded) for RespawnClock to mount, then arm whatever was queued during
+## the boot race. Bounded on purpose: a clock that never mounts is a named error
+## with the count of cadences it stranded, not a coroutine that waits for ever.
+const CLOCK_MOUNT_FRAMES := 120
+func _await_clock_then_drain() -> void:
+	for _i in CLOCK_MOUNT_FRAMES:
+		if _respawn_clock() != null:
+			_drain_queued_resets()
+			return
+		await get_tree().process_frame
+	if not _queued_resets.is_empty():
+		GameLog.error("QuestService: RespawnClock never mounted; %d cadence(s) cannot be armed"
+			% _queued_resets.size())
+
+
+## Arm every cadence that was accepted before RespawnClock mounted.
+func _drain_queued_resets() -> void:
+	if _queued_resets.is_empty() or _respawn_clock() == null:
+		return
+	var queued: Dictionary = _queued_resets.duplicate()
+	_queued_resets.clear()
+	for key in queued.keys():
+		var row: Array = queued[key]
+		var pid := str(row[0])
+		var qid := str(row[1])
+		var state: Dictionary = _player_quests.get(pid, {}).get(qid, {})
+		var quest = state.get("data")
+		if quest == null:
+			continue
+		_schedule_reset(pid, qid, quest, state)
+
+
+## Re-arm every live cadence after a reload (or after the service wakes).
+func _rearm_resets() -> void:
 	for player_id in _player_quests.keys():
 		var quests: Dictionary = _player_quests[player_id]
-		var reset := 0
 		for quest_id in quests.keys():
 			var state: Dictionary = quests[quest_id]
-			var qstate := int(state.get("state", -1))
-			var qdata = state.get("data")
-			if qdata == null or not ("quest_type" in qdata):
+			var quest = state.get("data")
+			if quest == null:
 				continue
-			if int(qdata.quest_type) != QuestData.QuestType.DAILY:
+			if reset_family_for(quest) == "":
 				continue
-			## Two boundary lives: REWARDED erases so the daily can be
-			## earned again (the original fix), and an IN_PROGRESS daily
-			## EXPIRES at dawn -- quest_failed had a listener state and
-			## zero emitters, while stale half-done dailies dangled
-			## across days. Erase keeps the catalog path identical to
-			## the REWARDED reset.
-			if qstate == QuestData.QuestState.IN_PROGRESS:
-				quests.erase(quest_id)
-				reset += 1
-				quest_failed.emit(str(player_id), quest_id, "Daily expired at the midnight reset")
-				continue
-			if qstate != QuestData.QuestState.REWARDED:
-				continue
-			quests.erase(quest_id)
-			reset += 1
-		if reset > 0:
-			_persist_player_quests(str(player_id))
-			GameLog.info("QuestService: %d daily quest(s) reset for %s" % [reset, str(player_id)])
+			_schedule_reset(str(player_id), str(quest_id), quest, state)
+	_drain_queued_resets()
+
+
+## The cadence elapsed. A REWARDED quest is erased so availability offers it
+## again; an IN_PROGRESS quest expires by name (quest_failed had listeners and
+## no emitters until this law).
+func _on_reset_due(player_id: String, quest_id: String, phase: String) -> void:
+	_reset_handles.erase(_reset_key(player_id, quest_id))
+	var quests: Dictionary = _player_quests.get(player_id, {})
+	if not quests.has(quest_id):
+		return
+	var state: Dictionary = quests[quest_id]
+	var qstate := int(state.get("state", -1))
+	# A job does only the transition it was scheduled for. Without this an
+	# accept-time expiry would erase a quest the player already turned in, and
+	# a re-offer would erase one they were still working on -- the two jobs
+	# share one key, so neither may assume which state it finds.
+	if phase == RESET_PHASE_EXPIRY and qstate != QuestData.QuestState.IN_PROGRESS:
+		return
+	if phase == RESET_PHASE_REOFFER and qstate != QuestData.QuestState.REWARDED:
+		return
+	if qstate == QuestData.QuestState.IN_PROGRESS:
+		quests.erase(quest_id)
+		_persist_player_quests(player_id)
+		quest_failed.emit(player_id, quest_id, "Expired after its authored cadence")
+		GameLog.info("QuestService: %s's in-progress %s expired at its cadence" % [player_id, quest_id])
+		return
+	if qstate != QuestData.QuestState.REWARDED:
+		return
+	quests.erase(quest_id)
+	_persist_player_quests(player_id)
+	quest_reset.emit(player_id, quest_id)
+	quest_updated.emit(player_id, quest_id, "", 0)
+	GameLog.info("QuestService: %s's %s may be earned again (cadence elapsed)" % [player_id, quest_id])
+
 
 ## ============================================================================
 ## EVENT BRIDGES (combat -> objectives)
@@ -627,6 +824,16 @@ func accept_quest(player_id: String, quest_id: String) -> bool:
 	if not quest:
 		return false
 
+	# A repeatable quest with no authored cadence is refused by NAME: a daily
+	# that cannot come back is a data bug, and a made-up 24 h default would hide
+	# it. Non-repeatable types have no cadence and skip this.
+	if reset_family_for(quest) != "":
+		var data_refusal := cadence_refusal(quest_id, quest)
+		if data_refusal != "":
+			last_reset_refusal = data_refusal
+			GameLog.warn("QuestService refuses to accept: %s" % data_refusal)
+			return false
+
 	# Initialize quest state
 	if not _player_quests.has(player_id):
 		_player_quests[player_id] = {}
@@ -658,6 +865,9 @@ func accept_quest(player_id: String, quest_id: String) -> bool:
 	}
 
 	_persist_player_quests(player_id)
+	# ACCEPTED starts the cadence: a half-done daily expires at its own deadline.
+	if reset_family_for(quest) != "":
+		_schedule_reset(player_id, quest_id, quest, _player_quests[player_id][quest_id])
 	quest_accepted.emit(player_id, quest_id)
 	GameLog.info("QuestService: %s accepted quest %s" % [player_id, quest_id])
 	return true
@@ -673,6 +883,9 @@ func abandon_quest(player_id: String, quest_id: String) -> bool:
 
 	# Remove quest
 	player_data.erase(quest_id)
+	## Abandoning cancels the cadence: nothing should fire for a quest the
+	## player no longer holds.
+	_cancel_reset(player_id, quest_id)
 	_persist_player_quests(player_id)
 	## The HUD quest tracker listens on quest_updated for its refresh;
 	## abandoning left the line on screen forever. Announce the state
@@ -793,6 +1006,9 @@ func turn_in_quest(player_id: String, quest_id: String) -> bool:
 	quest_state["rewarded_at"] = Time.get_unix_time_from_system()
 
 	_persist_player_quests(player_id)
+	# REWARDED starts the re-offer cadence (replacing the accept-time expiry).
+	if reset_family_for(quest) != "":
+		_schedule_reset(player_id, quest_id, quest, quest_state)
 	quest_rewarded.emit(player_id, quest_id, rewards)
 	_announce_successor(player_id, quest)
 	GameLog.info("QuestService: %s turned in quest %s" % [player_id, quest_id])
@@ -1101,6 +1317,10 @@ func _load_player_quests() -> void:
 		var data: Dictionary = raw
 		if not data.is_empty():
 			_player_quests[player_id] = _rehydrate_quests(data)
+	# A reload re-arms every cadence from the state's own stamp: a daily that
+	# was turned in before a restart still comes back at ITS deadline, not a
+	# fresh one.
+	_rearm_resets()
 
 ## The store is JSON: a quest state comes back with its QuestData ("data")
 ## flattened to a "<Resource#...>" string and its enum/count ints as floats.

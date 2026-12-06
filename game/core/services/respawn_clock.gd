@@ -89,8 +89,17 @@ func _load() -> void:
 		GameLog.info("RespawnClock: %d families, one clock" % _families.size())
 
 
+## The table is loaded on FIRST USE, not only in _ready: a service that asks
+## the clock for a family during the boot pass (before this node's _ready ran)
+## used to get "unknown family" for a family the data file authors.
+func _ensure_loaded() -> void:
+	if _families.is_empty() and _load_error == "":
+		_load()
+
+
 ## Every family id, sorted, so a report or a test can name them all.
 func families() -> Array[String]:
+	_ensure_loaded()
 	var out: Array[String] = []
 	for id in _order:
 		out.append(id)
@@ -98,11 +107,13 @@ func families() -> Array[String]:
 
 
 func has_family(family_id: String) -> bool:
+	_ensure_loaded()
 	return _families.has(family_id)
 
 
 ## One family record, or an empty dictionary (with `last_refusal` set).
 func family(family_id: String) -> Dictionary:
+	_ensure_loaded()
 	last_refusal = ""
 	if _load_error != "":
 		last_refusal = _load_error
