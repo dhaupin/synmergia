@@ -5,8 +5,11 @@
 ##  - Login: existing account
 ##  - Register: create new account (email required, auto-logs-in)
 ##
-## Every account is email-bound; there is no guest door. Both paths
-## end at LOBBY. Lobby is the per-account char list.
+## Every ACCOUNT is email-bound; the anonymous guest door is retired. A
+## stranger still has a front door: "Continue offline" opens a local profile
+## on this machine (no account, no email, nothing leaves the device), which
+## round 19 added because a new player could not otherwise play without
+## inventing an email. All three paths end at LOBBY.
 extends Control
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 
@@ -18,6 +21,8 @@ const UIStyles = preload("res://ui/components/ui_styles.gd")
 @onready var _error_label: Label = $Center/Panel/Form/ErrorLabel
 @onready var _login_btn: Button = $Center/Panel/Form/Buttons/LoginButton
 @onready var _register_btn: Button = $Center/Panel/Form/Buttons/RegisterButton
+@onready var _offline_btn: Button = $Center/Panel/Form/Buttons/OfflineButton
+@onready var _offline_note: Label = $Center/Panel/Form/OfflineNote
 @onready var _display_name_row: Control = $Center/Panel/Form/DisplayNameField
 @onready var _email_row: Control = $Center/Panel/Form/EmailField
 @onready var _display_name_label: Label = $Center/Panel/Form/DisplayNameLabel
@@ -29,6 +34,7 @@ var _mode: int = Mode.LOGIN
 func _ready() -> void:
 	_login_btn.pressed.connect(_on_login_pressed)
 	_register_btn.pressed.connect(_on_register_pressed)
+	_offline_btn.pressed.connect(_on_offline_pressed)
 	_password.secret = true
 	_set_mode(Mode.LOGIN)
 	_apply_styles()
@@ -86,6 +92,27 @@ func _on_login_pressed() -> void:
 		_do_register()
 		return
 	_do_login()
+
+## The offline door: a local profile, stated as such. It does not fill the
+## username field, does not create a LoginService account, and does not hide
+## what it is -- a player who wanted an account must be able to tell they did
+## not get one.
+func _on_offline_pressed() -> void:
+	if UIStyles.is_busy(_offline_btn):
+		return
+	if not LoginService:
+		_show_error("LoginService unavailable")
+		return
+	UIStyles.set_busy(_offline_btn, true, "Opening offline profile...")
+	await get_tree().process_frame
+	var opened := LoginService.enter_offline_profile()
+	if UIStyles.is_busy(_offline_btn):
+		UIStyles.set_busy(_offline_btn, false)
+	if not opened:
+		_show_error("Could not open an offline profile")
+		return
+	if DebugOverlay:
+		DebugOverlay.log_click("OfflineButton", "offline", true)
 
 func _on_register_pressed() -> void:
 	# This is the SECONDARY button: "Create Account" flips INTO register

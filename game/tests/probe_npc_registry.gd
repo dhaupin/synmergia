@@ -36,7 +36,9 @@ var _steps := {
 
 func _process(delta: float) -> bool:
 	_t += delta
-	# Journey (round-6 menu): Start -> guest -> lobby create -> select
+	# Journey: Start -> offline profile -> lobby create -> select -> play. The
+	# guest door was retired in favour of the offline profile; this probe kept
+	# pressing a button that no longer existed and died on Login.
 	# -> play. Each press advances exactly one hop, so fire repeatedly.
 	for step_t in [1.0, 1.6, 2.2, 2.8]:
 		if _t >= step_t and not _steps[step_t]:
@@ -46,7 +48,7 @@ func _process(delta: float) -> bool:
 				if sb and not sb.disabled:
 					sb.pressed.emit()
 			elif current_scene and current_scene.name == "Login":
-				var gb: Button = current_scene.get_node_or_null("Center/Panel/Form/Buttons/GuestButton")
+				var gb: Button = current_scene.get_node_or_null("Center/Panel/Form/Buttons/OfflineButton")
 				if gb and not gb.disabled:
 					gb.pressed.emit()
 			elif current_scene and current_scene.name == "Lobby":
@@ -81,9 +83,11 @@ func _process(delta: float) -> bool:
 		print("PROBE entity: id=%s name=%s type=%s npc_data=%s in_tree=%s valid=%s" % [eid, ename, etype, str(has_npcdata), str(inside_tree), str(valid)])
 	var npcs: Array = es.get_all_npcs() if es.has_method("get_all_npcs") else []
 	print("PROBE: get_all_npcs() count = ", npcs.size())
-	# The dump's own integrity laws. The entity COUNT is deliberately not
-	# asserted: headless the menu journey ends on Login with no world bodies,
-	# so a count leg here would freeze a flow this probe exists to observe.
+	# The dump's own integrity laws, and the count. The old header said the
+	# count could not be asserted because the headless journey "ends on Login
+	# with no world bodies" -- that was the retired GuestButton, not a law: the
+	# journey walks the offline door now and lands in a world with 19+ bodies,
+	# so a zero here is a broken front door, not an expectation.
 	var valid_all := true
 	var ids := {}
 	for e in all:
@@ -91,6 +95,8 @@ func _process(delta: float) -> bool:
 			valid_all = false
 			continue
 		ids[str(e.get("entity_id"))] = true
+	_check("the front door reached a population (entities > 0)", all.size() > 0,
+		"count=%d scene=%s" % [all.size(), str(current_scene.name) if current_scene else "<none>"])
 	_check("EntityService answered the registry", es != null, "count=%d" % all.size())
 	_check("every registered entity is a live instance", valid_all, "count=%d" % all.size())
 	_check("entity ids are unique", ids.size() == all.size(),
@@ -103,5 +109,5 @@ func _process(delta: float) -> bool:
 		print("PROBE: current_scene = ", world.name)
 		for group_name in ["npcs", "entities"]:
 			print("PROBE group '%s': %d nodes" % [group_name, world.get_tree().get_nodes_in_group(group_name).size()])
-	quit(0)
+	Receipts.finish(_passes, _fails, "npc registry probe")
 	return false
