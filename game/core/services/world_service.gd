@@ -93,6 +93,18 @@ class GatewayRecord:
 			return ""
 		return str(verdict.get("reason", "Requirements not met"))
 
+	## Why this record's OWN fields refuse `entity`, or "". This is the
+	## second half of the one verdict: can_use() answered the same three
+	## questions with a bool, so a level-gated door refused in silence.
+	func self_refusal(entity) -> String:
+		if is_locked:
+			return "This gateway is locked"
+		if entity.level < required_level:
+			return "Level %d required" % required_level
+		if required_faction != "" and entity.faction_id != required_faction:
+			return "Requires %s" % required_faction
+		return ""
+
 	func get_destination() -> Dictionary:
 		return {
 			"zone_id": to_zone_id,
@@ -358,15 +370,16 @@ func use_gateway(gateway_id: String, entity) -> Dictionary:
 	if gateway == null:
 		return {}
 
-	if not gateway.can_use(entity):
-		GameLog.debug("WorldService: %s cannot use gateway %s" % [entity.display_name, gateway_id])
-		return {}
-
 	# The authored requirements (level, party, gold, key item, faction rank)
 	# used to be read by nobody: every field a designer authored here was
 	# decoration, so a key-gated door opened for a player with no key. This
-	# is the door, so this is where the verdict is honoured.
+	# is the door, so this is where the verdict is honoured -- and it is
+	# asked BEFORE can_use(), because can_use() only knows locked/level/
+	# faction and used to return a silent {} for those: a level refusal
+	# with no reason, no signal, and nothing for a prompt to display.
 	var refusal: String = gateway.requirement_refusal(entity)
+	if refusal == "":
+		refusal = gateway.self_refusal(entity)
 	if refusal != "":
 		gateway_refused.emit(gateway_id, entity, refusal)
 		GameLog.info("WorldService: %s refused gateway %s: %s" % [

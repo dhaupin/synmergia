@@ -21,9 +21,19 @@
 ##               unlocks (if anything) is read, not assumed.
 ##   8. PERSIST  the quest survives save -> in-memory wipe -> load through
 ##               QuestService's own store.
-##   9. LEVEL    (law probe) XP crosses the curve and the body levels once,
-##               emitting leveled_up -- kept last so it cannot contaminate
+##   9. LEVEL    XP crosses the curve and the body levels once, emitting
+##               leveled_up -- before the economy so it cannot contaminate
 ##               the reward measurement above.
+##  10. SHOP     the reward is spendable: buy from a real vendor record
+##               through VendorService, then sell the same unit back.
+##  11. DOOR     an authored gateway the hero cannot meet refuses BY NAME at
+##               the door (reason + gateway_refused), then opens once the
+##               level is met and moves the hero into the dungeon zone.
+##  12. INSTANCE the room's boss stands in its instance, a kill pays, and
+##               tearing the room down takes the boss with it.
+##  13. DEATH    dying resolves to the ankh the hero is bound to, the body
+##               comes back at it on the service's own cycle, and the ankh's
+##               authored blessing (above the zone's own shield) covers it.
 ##
 ## Run:
 ##   godot --headless --path game --script res://tests/play_vertical_slice.gd
@@ -40,7 +50,7 @@ const QUEST_ID := "quest_wolves_hunt"
 ## the filename instead of the catalog.
 const WOLF_ID_FALLBACK := "wolf"
 const WOLVES_IN_OBJECTIVE := 10
-const WATCHDOG_S := 90.0
+const WATCHDOG_S := 150.0
 
 var _fails: Array = []
 var _passes := 0
@@ -62,6 +72,17 @@ var _progress_events := [0]
 var _rewarded: Array = []
 var _level_ups := [0]
 var _watchdog_fired := [false]
+
+## Second half of the loop: shop, a door, the instance boss, and death.
+var _vs = null
+var _ws = null
+var _rs = null
+var _ivs = null
+var _df = null
+var _gateway_refusals: Array = []
+var _respawn_inits: Array = []
+var _respawn_done: Array = []
+var _boss_rewards: Array = []
 
 
 func _initialize() -> void:
@@ -99,6 +120,11 @@ func _run() -> void:
 	_hub = root.get_node_or_null("EventHub")
 	_ds = root.get_node_or_null("DataService")
 	_es = root.get_node_or_null("EntityService")
+	_ws = root.get_node_or_null("WorldService")
+	_rs = root.get_node_or_null("RespawnService")
+	_ivs = root.get_node_or_null("InventoryService")
+	_df = root.get_node_or_null("DeathFeatures")
+	_vs = load("res://core/services/vendor_service.gd").singleton()
 	_player = _globe.get("player")
 	if _qs == null or _ss == null or _zm == null or _hub == null or _ds == null:
 		print("FAIL: boot -- core services missing (qs=%s ss=%s zm=%s hub=%s ds=%s)" % [
@@ -125,6 +151,14 @@ func _run() -> void:
 			_rewarded.append(rewards))
 	if "leveled_up" in _player:
 		_player.leveled_up.connect(func(_lvl: int) -> void: _level_ups[0] += 1)
+	if _ws != null and _ws.has_signal("gateway_refused"):
+		_ws.gateway_refused.connect(func(gid: String, _e, reason: String) -> void:
+			_gateway_refusals.append({"gateway_id": gid, "reason": reason}))
+	if _rs != null and _rs.has_signal("respawn_initiated"):
+		_rs.respawn_initiated.connect(func(_p, mode, data: Dictionary) -> void:
+			_respawn_inits.append({"mode": mode, "data": data}))
+		_rs.respawn_completed.connect(func(_p, pos: Vector3) -> void:
+			_respawn_done.append(pos))
 
 	# Let the world finish its boot wave (zone entry, starter accepts).
 	await _wait(1.0)
@@ -294,6 +328,165 @@ func _run() -> void:
 		"level %d->%d, threshold was %d, leveled_up=%d" % [
 			lvl_before, int(_player.level), need, _level_ups[0]])
 
+	# --- 10. SHOP ----------------------------------------------------------
+	# The reward has to be spendable: buy from a real vendor record through
+	# VendorService (the door ShopUI uses), then sell the same unit back.
+	_enter("shop")
+	var offering = load("res://data/npc_offerings/potions.tres")
+	var shop_npc = _ds.get_npc("npc_herbalist_village")
+	if _ivs != null and not _ivs.has_inventory(pid) and "inventory_component" in _player:
+		# The body carries the one ledger; the vendor bridge reads it by id.
+		_ivs.register_inventory(pid, _player.get("inventory_component"))
+	var bag = _ivs.get_inventory(pid) if _ivs != null else null
+	var catalog: Array = _vs.get_catalog(offering, shop_npc) if offering != null else []
+	var buy_entry: Dictionary = {}
+	var purse := _gold()
+	for entry in catalog:
+		var price := int(entry.get("price", -1))
+		if price > 0 and price <= purse and bool(entry.get("unlimited", false)):
+			buy_entry = entry
+			break
+	if buy_entry.is_empty(): 
+		_check("shop -- the vendor advertises something the reward can buy", false,
+			"catalog=%d purse=%d" % [catalog.size(), purse])
+	else:
+		var buy_item = buy_entry.get("item")
+		var buy_id := str(buy_item.id)
+		var buy_price := int(buy_entry.get("price", 0))
+		var gold_pre := _gold()
+		var bought: Dictionary = _vs.buy_item(pid, offering, shop_npc, buy_id, 1)
+		var gold_post := _gold()
+		var in_bag: bool = _find_slot(bag, buy_id) >= 0
+		_check("shop -- buying through the vendor door takes the price and lands the item",
+			bool(bought.get("success", false)) and gold_pre - gold_post == buy_price and in_bag,
+			"%s: gold %d->%d (price %d), in_bag=%s, msg='%s'" % [
+				buy_id, gold_pre, gold_post, buy_price, str(in_bag), str(bought.get("message", ""))])
+		var slot: int = _find_slot(bag, buy_id)
+		var gold_before_sell := _gold()
+		var sold: Dictionary = _vs.sell_item(pid, offering, shop_npc, buy_id, slot, 1)
+		var gold_after_sell := _gold()
+		_check("shop -- selling it back returns gold and empties the slot",
+			slot >= 0 and bool(sold.get("success", false)) and gold_after_sell > gold_before_sell
+			and _find_slot(bag, buy_id) < 0,
+			"slot=%d gold %d->%d, msg='%s'" % [slot, gold_before_sell, gold_after_sell,
+				str(sold.get("message", ""))])
+
+	# --- 11. DOOR ---------------------------------------------------------
+	# A real authored gateway the hero cannot meet yet must refuse BY NAME at
+	# the door -- not with an empty dictionary, and not by doing nothing.
+	_enter("door")
+	var gw_id := "dungeon_forest_depths_entrance"
+	var zone_before_door := str(_zm.get_entity_zone_id(_player))
+	var refused: Dictionary = _ws.use_gateway(gw_id, _player)
+	var refusal_reason := str(refused.get("reason", ""))
+	_check("door -- an unmet level requirement is refused by name at the door",
+		bool(refused.get("refused", false)) and refusal_reason != ""
+			and str(_zm.get_entity_zone_id(_player)) == zone_before_door,
+		"reason='%s' zone_before=%s zone_after=%s events=%s" % [
+			refusal_reason, zone_before_door, str(_zm.get_entity_zone_id(_player)),
+			str(_gateway_refusals)])
+	# Satisfy it the way a player does: level up through the real XP path.
+	var gw_record = _ds.get_gateway(gw_id) if _ds.has_method("get_gateway") else null
+	var gw_level := int(gw_record.min_level) if gw_record != null else 10
+	var level_guard := 0
+	while int(_player.level) < gw_level and level_guard < 25:
+		_player.add_experience(int(_player.experience_to_next_level))
+		await _wait(0.02)
+		level_guard += 1
+	var passed: Dictionary = _ws.use_gateway(gw_id, _player)
+	var zone_after_door := str(_zm.get_entity_zone_id(_player))
+	_check("door -- the same door opens once the level is met and moves the hero",
+		str(passed.get("zone_id", "")) == str(gw_record.destination_zone_id)
+			and zone_after_door == str(gw_record.destination_zone_id),
+		"level=%d (needed %d) dest='%s' zone=%s" % [
+			int(_player.level), gw_level, str(passed.get("zone_id", "")), zone_after_door])
+
+	# --- 12. INSTANCE BOSS -------------------------------------------------
+	# The dungeon zone is instanced, so its boss arrives with the room. Kill it
+	# inside the loop and tear the room down: the reward must land, and the
+	# body must go with the instance.
+	_enter("instance")
+	var iid := str(_zm.create_instance("zone_dungeon_forest_depths", pid))
+	await _wait(0.3)
+	var boss = _ss.get_instance_boss(iid) if iid != "" else null
+	var boss_template := ""
+	var boss_pos := Vector3.ZERO
+	if boss != null and is_instance_valid(boss):
+		boss_pos = boss.global_position
+		if "enemy_data" in boss and boss.enemy_data != null:
+			boss_template = str(boss.enemy_data.id)
+	var boss_zone := ""
+	if boss != null and is_instance_valid(boss):
+		boss_zone = str(_zm.get_entity_zone_id(boss))
+	_check("instance -- the room's boss stands in that instance",
+		iid != "" and boss != null and boss_template != "" and boss_zone == iid,
+		"instance=%s boss='%s' zone='%s' pos=%s" % [iid, boss_template, boss_zone, str(boss_pos)])
+	var boss_xp_pre := int(_player.experience)
+	var boss_gold_pre := _gold()
+	var boss_dead := false
+	if boss != null and is_instance_valid(boss):
+		boss.take_damage(999999999, _player)
+		await _wait(0.4)
+		boss_dead = (not is_instance_valid(boss)) or (not boss.is_alive())
+	_check("instance -- killing the boss pays the hero XP or gold",
+		boss_dead and (int(_player.experience) > boss_xp_pre or _gold() > boss_gold_pre),
+		"dead=%s xp %d->%d gold %d->%d" % [str(boss_dead), boss_xp_pre,
+			int(_player.experience), boss_gold_pre, _gold()])
+	var torn_down: bool = _zm.destroy_instance(iid)
+	await _wait(0.2)
+	_check("instance -- tearing the room down takes the boss with it",
+		torn_down and _ss.get_instance_boss(iid) == null,
+		"destroyed=%s boss_now=%s" % [str(torn_down), str(_ss.get_instance_boss(iid))])
+
+	# --- 13. DEATH ---------------------------------------------------------
+	# Die on purpose: the ankh the hero is bound to must place the body, apply
+	# its authored blessing, and the service must complete the cycle on its
+	# own (no UI, no manual respawn call).
+	_enter("death")
+	var ankh = load("res://core/schemas/ankh.gd").new()
+	ankh.ankh_id = "ankh_slice_probe"
+	ankh.display_name = "Slice Ankh"
+	ankh.zone_id = str(_zm.get_entity_zone_id(_player))
+	# A short modifier and a real blessing so the beat measures the authored
+	# law rather than waiting out a zone default.
+	ankh.respawn_time_modifier = 0.05
+	# ABOVE the zone's own invincibility default (5.0 s), so the beat can tell
+	# the ankh's authored blessing apart from the zone shield: a value under
+	# the default would pass while proving nothing.
+	ankh.blessed_duration = 8.0
+	ankh.respawn_cost_modifier = 0.5
+	_globe.add_child(ankh)
+	ankh.global_position = _player.global_position
+	await process_frame
+	var bound: bool = ankh.bind_player(_player)
+	_rs.set_zone_timed_respawn(str(ankh.zone_id), 0.4)
+	var ankh_pos: Vector3 = ankh.global_position
+	var hc = _player.health_component
+	hc.take_damage(999999999, null, "physical", false)
+	var deadline := Time.get_ticks_msec() + 12000
+	while _respawn_done.is_empty() and Time.get_ticks_msec() < deadline:
+		await _wait(0.1)
+	var init_rec: Dictionary = _respawn_inits[0] if not _respawn_inits.is_empty() else {}
+	var init_data: Dictionary = init_rec.get("data", {})
+	_check("death -- the ankh the hero is bound to is the one the cycle chose",
+		bound and str(init_data.get("ankh_id", "")) == "ankh_slice_probe",
+		"bound=%s initiated=%d ankh_id='%s'" % [str(bound), _respawn_inits.size(),
+			str(init_data.get("ankh_id", ""))])
+	var done_pos: Vector3 = _respawn_done[0] if not _respawn_done.is_empty() else Vector3.ZERO
+	var alive: bool = not hc.is_dead()
+	var d := done_pos.distance_to(ankh_pos)
+	_check("death -- the body comes back alive at the ankh, on the service's own cycle",
+		alive and not _respawn_done.is_empty() and d < 3.0,
+		"alive=%s completed=%d pos=%s ankh=%s dist=%.2f" % [str(alive),
+			_respawn_done.size(), str(done_pos), str(ankh_pos), d])
+	var invincible: bool = _df.is_invincible(pid) if _df != null else false
+	var remaining: float = _df.get_invincibility_remaining(pid) if _df != null else 0.0
+	var zone_shield: float = float(_rs.get_zone_config(str(ankh.zone_id)).get("invincibility_duration", 0.0))
+	_check("death -- the ankh's authored 8 s blessing outlasts the zone's own shield",
+		invincible and remaining > zone_shield and remaining <= 8.1,
+		"invincible=%s remaining=%.2fs, zone shield %.2fs, authored 8.0" % [
+			str(invincible), remaining, zone_shield])
+
 	_finish()
 
 
@@ -341,6 +534,19 @@ func _wait_registered(mob) -> bool:
 
 func _wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
+
+
+## The bag's own slot walk (InventoryComponent has no find-by-id door: a
+## has_item helper does not exist, and get_all_items() skips gaps so its
+## index drifts from the slot every sale needs).
+func _find_slot(bag, item_id: String) -> int:
+	if bag == null:
+		return -1
+	for i in range(bag.get_total_slots()):
+		var it = bag.get_item(i)
+		if it != null and str(it.id) == item_id:
+			return i
+	return -1
 
 
 ## The purse may be a mounted wallet (the one-purse law) or the body's own
