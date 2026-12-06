@@ -21,6 +21,9 @@ The `.tres` record is the only place a GLB path is named. Actors use
 | enemies | `enemy_thistle_boar` | `enemies/enemy_thistle_boar.glb` |
 | enemies | `enemy_training_dummy` | `enemies/enemy_training_dummy.glb` |
 | npcs | `npc_blacksmith_village` | `npcs/npc_blacksmith_village.glb` |
+| players | `player_akkan` | `players/player_akkan.glb` |
+| players | `player_human` | `players/player_human.glb` |
+| players | `player_synthetic` | `players/player_synthetic.glb` |
 | blocks | `block_ref_cube` | `blocks/block_ref_cube.glb` |
 
 `ModelData` owns `asset_path`, `scale`, `animation_clips`, provenance, and
@@ -32,10 +35,23 @@ Source files belong in `game/data/art/src/<id>/`; GPU scratch belongs in
 
 ## Adding a model
 
-1. Export the normalized GLB into its family directory.
-2. Add `<id>.tres` with the same id and an `asset_path` pointing at the GLB.
-3. Point the actor at `model_id`.
-4. Run `test_data_naming_lint.gd` and the model probe.
+One command (#195) does the whole step, and refuses when the id does not match
+the filename because the filename IS the registry id:
+
+```sh
+sh scripts/model_import.sh <asset.glb|asset.blend> <id> <family> [--clips idle,walk]
+godot --headless --path game --import     # refresh the import cache
+```
+
+It copies (or exports) the asset into `game/data/models/<family>/`, writes the
+`<id>.tres` record when there is none, and validates the existing one instead
+of rewriting it (`--check` validates only). Then point the actor at `model_id`
+and run `test_data_naming_lint.gd` plus the family's model probe.
+
+The player species bodies are generated, not hand-authored:
+`blender --background --factory-startup --python scripts/gen_player_models.py`
+writes all three `players/player_<species>.glb` (idle + walk) from one biped
+rig, so the three species cannot drift apart.
 
 A `.glb` without a record is a registry miss; a record with a phantom asset
 fails the data gate. `ModelData.validate()` is the one validator: it returns a

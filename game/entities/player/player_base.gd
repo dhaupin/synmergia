@@ -162,6 +162,31 @@ var gold: int = 0:
 var _hitbox_profile: HitboxProfile = null
 var _hitbox_stance: String = "standing"
 
+# --- The species body (#194) ----------------------------------------------
+## The player mounts its species' ModelData record exactly like an enemy
+## does (`species.model_id` -> `DataService.get_model()` -> `asset_path`).
+## Classes are verbs on a body, so one model per SPECIES carries all 18
+## classes. A refusal leaves the scene's placeholder in place: a body that
+## renders as a primitive is a missing asset, never a guessed path.
+var _species_id: String = ""
+var body_model: Node3D = null
+var body_model_anim: AnimationPlayer = null
+var _body_model: ModelData = null
+
+
+## ONE source for "which species is this body". The hitbox law and the
+## body model both read it, so a body can never wear one species' capsule
+## and another species' mesh.
+func resolve_species_id() -> String:
+	if not _species_id.is_empty():
+		return _species_id
+	_species_id = "human"
+	var gm := _gm()
+	var char_data = gm.selected_character_data if is_instance_valid(gm) else null
+	if char_data != null and "species_id" in char_data and not str(char_data.species_id).is_empty():
+		_species_id = str(char_data.species_id)
+	return _species_id
+
 ## Resolve + apply the player collision shape. FAIRNESS RULE (species PvP):
 ## resolution goes through the species-fair path
 ## (_ds().resolve_player_hitbox_profile) so every playable species lands on
@@ -170,10 +195,7 @@ var _hitbox_stance: String = "standing"
 func _apply_hitbox_profile() -> void:
 	if _ds() == null:
 		return
-	var species_id := "human"
-	var char_data = _gm().selected_character_data if is_instance_valid(_gm()) else null
-	if char_data != null and "species_id" in char_data and not str(char_data.species_id).is_empty():
-		species_id = str(char_data.species_id)
+	var species_id := resolve_species_id()
 	_hitbox_profile = _ds().resolve_player_hitbox_profile(species_id)
 	if _hitbox_profile == null:
 		var gl := _glog()
@@ -236,6 +258,40 @@ func _ready() -> void:
 		basic_attack = _create_basic_attack()
 	_ensure_effect_stack(true)
 	_setup_gm_indicator()
+	# The species body (#194): deferred, because mounting adds a child and
+	# _ready-time tree setup can reject a sync add.
+	_apply_species_model.call_deferred()
+
+
+## Mount the species body from its ModelData record (#194). Stores the
+## mount so the body can animate from the record's own clip list.
+func _apply_species_model() -> void:
+	if _ds() == null:
+		return
+	var mounted: Dictionary = PlayerBodyModel.mount(self, resolve_species_id(), _ds())
+	body_model = mounted.get("root", null)
+	body_model_anim = mounted.get("anim", null)
+	_body_model = mounted.get("model", null)
+	if body_model != null:
+		_hide_placeholder_meshes()
+		_update_body_model_anim(false)
+
+
+## The scene's placeholder primitive is what the record REPLACES, so it is
+## hidden only once the record's model really mounted -- and only when it is
+## actually a placeholder by name. A blanket hide of every MeshInstance3D
+## child would also swallow a body marker a scene or component deliberately
+## attached (the GM star rides its own GMIndicator node for that reason).
+func _hide_placeholder_meshes() -> void:
+	for c in get_children():
+		if c is MeshInstance3D and String(c.name).to_lower().contains("placeholder"):
+			c.visible = false
+
+
+## Walk/idle swapped from the record's `animation_clips` -- never a clip
+## name written in code (a record that names none plays nothing).
+func _update_body_model_anim(moving: bool) -> void:
+	PlayerBodyModel.play(body_model_anim, _body_model, "walk" if moving else "idle")
 
 # --- GM star (the GMIndicator feature, wired 2026-11-13) ------------------
 ## A GM body wears a floating gold star above it -- the 3D twin of the
