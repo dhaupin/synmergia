@@ -680,6 +680,42 @@ func to_dict() -> Dictionary:
 		"self_rez_cooldown": self_rez_cooldown
 	}
 
+## A persistence store JSON-encodes its values (the memory/Postgres adapters
+## store JSON strings), so a Vector3 arrives as "(1, 1, 1)" and a Color as
+## "(1, 1, 1, 1)". Assigning either String straight onto the typed property is
+## a runtime error that ABORTS the whole item load -- which silently dropped
+## the item (and every field after it) from a reloaded bag. Decode instead of
+## trusting the type, and fall back to the field's own default.
+static func _decode_vec3(v: Variant) -> Vector3:
+	if v is Vector3:
+		return v
+	if v is Vector2:
+		return Vector3((v as Vector2).x, (v as Vector2).y, 0.0)
+	if v is String:
+		var text := str(v).strip_edges()
+		if text.begins_with("(") and text.ends_with(")"):
+			text = text.substr(1, text.length() - 2)
+		var parts := text.split(",", false)
+		if parts.size() == 3:
+			return Vector3(float(parts[0]), float(parts[1]), float(parts[2]))
+	return Vector3.ONE
+
+
+static func _decode_color(v: Variant) -> Color:
+	if v is Color:
+		return v
+	if v is String:
+		var text := str(v).strip_edges()
+		if text.begins_with("(") and text.ends_with(")"):
+			text = text.substr(1, text.length() - 2)
+		var parts := text.split(",", false)
+		if parts.size() == 4:
+			return Color(float(parts[0]), float(parts[1]), float(parts[2]), float(parts[3]))
+		if parts.size() == 3:
+			return Color(float(parts[0]), float(parts[1]), float(parts[2]), 1.0)
+	return Color.WHITE
+
+
 static func from_dict(data: Dictionary) -> Item:
 	const __Item__ = preload("res://core/schemas/item.gd")
 	var item: Item = __Item__.new()
@@ -740,9 +776,9 @@ static func from_dict(data: Dictionary) -> Item:
 	item.cooldown = float(data.get("cooldown", 0.0))
 	item.duration = float(data.get("duration", 0.0))
 	item.model_path = data.get("model_path", "")
-	item.color = data.get("color", Color.WHITE)
+	item.color = _decode_color(data.get("color", Color.WHITE))
 	item.furnishing_category = data.get("furnishing_category", "")
-	item.furnishing_size = data.get("furnishing_size", Vector3.ONE)
+	item.furnishing_size = _decode_vec3(data.get("furnishing_size", Vector3.ONE))
 	item.is_placeable = data.get("is_placeable", false)
 	# placement_zones is Array[String]; assigning an untyped JSON array fails
 	# the typed-property check and aborts the whole load (which also drops the

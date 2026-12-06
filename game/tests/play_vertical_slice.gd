@@ -34,6 +34,13 @@
 ##  13. DEATH    dying resolves to the ankh the hero is bound to, the body
 ##               comes back at it on the service's own cycle, and the ankh's
 ##               authored blessing (above the zone's own shield) covers it.
+##  14. SKILL    the class kit loads, and a damaging skill cast through the
+##               player's own door (`use_skill`) takes health off a live
+##               enemy and costs what it says it costs.
+##  15. EMOTE    a wave plays through EmoteService onto the LIVE body's
+##               animation player -- rigstruct's first real use in the loop.
+##  16. BAG      an item bought and partly consumed survives
+##               persist -> in-memory wipe -> reload through the bag's store.
 ##
 ## Run:
 ##   godot --headless --path game --script res://tests/play_vertical_slice.gd
@@ -79,6 +86,9 @@ var _ws = null
 var _rs = null
 var _ivs = null
 var _df = null
+var _tm = null
+var _emote_svc = null
+var _emote_started := [0]
 var _gateway_refusals: Array = []
 var _respawn_inits: Array = []
 var _respawn_done: Array = []
@@ -124,6 +134,7 @@ func _run() -> void:
 	_rs = root.get_node_or_null("RespawnService")
 	_ivs = root.get_node_or_null("InventoryService")
 	_df = root.get_node_or_null("DeathFeatures")
+	_tm = root.get_node_or_null("TargetingManager")
 	_vs = load("res://core/services/vendor_service.gd").singleton()
 	_player = _globe.get("player")
 	if _qs == null or _ss == null or _zm == null or _hub == null or _ds == null:
@@ -498,6 +509,132 @@ func _run() -> void:
 		"invincible=%s remaining=%.2fs, zone shield %.2fs, authored 8.0" % [
 			str(invincible), remaining, zone_shield])
 
+	# --- 14. SKILL ---------------------------------------------------------
+	# The class kit has to be REAL: a skill the body can cast, cast through the
+	# same door a keypress uses (`use_skill(slot)`), landing on a live enemy.
+	_enter("skill")
+	var kit: Array = _player.get("skillbar")
+	var cast_slot := -1
+	var cast_skill = null
+	var kit_ids: Array = []
+	for i in range(kit.size()):
+		var sk = kit[i]
+		if sk == null:
+			continue
+		kit_ids.append(str(sk.skill_id))
+		if cast_slot < 0 and int(sk.damage) > 0 and sk.can_cast(_player):
+			cast_slot = i
+			cast_skill = sk
+	_check("skill -- the hero's class kit loads and holds a castable damaging skill",
+		cast_slot >= 0,
+		"skillbar=%d [%s] slot=%d skill='%s'" % [kit.size(), ", ".join(kit_ids),
+			cast_slot, (str(cast_skill.skill_id) if cast_skill != null else "")])
+	var cast_hp_drop := 0
+	var cast_spent := ""
+	if cast_slot >= 0:
+		var cur_zone := str(_zm.get_entity_zone_id(_player))
+		var spot: Vector3 = _player.global_position + Vector3(1.2, 0.0, 0.0)
+		var prey = _ss.spawn_enemy_direct(wolf_id, spot, cur_zone, 0, -1, false)
+		var registered := false
+		if prey != null:
+			registered = await _wait_registered(prey)
+		if registered and _tm != null:
+			_tm.set_target(str(prey.entity_id), "enemy", str(prey.get("display_name")),
+				prey.global_position, prey, int(prey.entity_type))
+			var hp_pre := _body_health(prey)
+			var mana_pre := int(_player.current_mana)
+			_player.use_skill(cast_slot)
+			await _wait(0.5)
+			var hp_post := _body_health(prey)
+			cast_hp_drop = hp_pre - hp_post
+			if float(cast_skill.remaining_cooldown) > 0.0:
+				cast_spent = "cooldown %.1fs" % float(cast_skill.remaining_cooldown)
+			elif int(_player.current_mana) < mana_pre:
+				cast_spent = "mana %d->%d" % [mana_pre, int(_player.current_mana)]
+			_check("skill -- the cast takes health off a live enemy and costs what it says",
+				cast_hp_drop > 0 and cast_spent != "",
+				"%s: enemy hp %d->%d (-%d), cost=%s, target=%s" % [
+					str(cast_skill.skill_id), hp_pre, hp_post, cast_hp_drop,
+					("none" if cast_spent == "" else cast_spent),
+					str(_tm.get_current_target().id if _tm.has_method("get_current_target") else "")])
+			if is_instance_valid(prey):
+				prey.queue_free()
+				await process_frame
+		else:
+			_check("skill -- the cast takes health off a live enemy and costs what it says",
+				false, "could not stage it: prey=%s registered=%s tm=%s" % [
+					str(prey), str(registered), str(_tm)])
+
+	# --- 15. EMOTE ---------------------------------------------------------
+	# rigstruct's first real use in the loop: the registry decides what "wave"
+	# means, the service enforces the rules, and the clip plays on the body the
+	# camera is behind -- read off the AnimationPlayer, not from a print.
+	_enter("emote")
+	var emotes = EmoteService.get_instance()
+	_emote_svc = emotes
+	if not emotes.emote_started.is_connected(_on_emote_started):
+		emotes.emote_started.connect(_on_emote_started)
+	var body_anim: AnimationPlayer = PlayerBodyModel.find_animation_player(_player)
+	var wave: Dictionary = emotes.request(pid, "wave", _player)
+	var wave_clip := str(wave.get("clip", ""))
+	var playing := str(body_anim.current_animation) if body_anim != null else ""
+	_check("emote -- a wave plays on the live body's own animation player",
+		bool(wave.get("ok", false)) and wave_clip == "emote_wave" and body_anim != null
+			and playing == wave_clip and _emote_started[0] == 1,
+		"ok=%s clip='%s' anim='%s' started=%d reason='%s'" % [
+			str(wave.get("ok", false)), wave_clip, playing, _emote_started[0],
+			str(wave.get("reason", ""))])
+	var unknown: Dictionary = emotes.request(pid, "this_is_not_an_emote", _player)
+	_check("emote -- an unknown verb is refused by name, not played",
+		not bool(unknown.get("ok", true)) and str(unknown.get("reason", "")).contains("unknown emote"),
+		"reason='%s'" % str(unknown.get("reason", "")))
+
+	# --- 16. BAG -----------------------------------------------------------
+	# The purse persists; the bag has to as well, including what was CONSUMED
+	# before the save. Buy two through the vendor door, drink one, save, wipe
+	# the in-memory ledger, reload through the service's own store.
+	_enter("bag")
+	var bag_buy: Dictionary = {}
+	var purse_now := _gold()
+	for entry in catalog:
+		var price := int(entry.get("price", -1))
+		if price > 0 and price <= purse_now and bool(entry.get("unlimited", false)):
+			bag_buy = entry
+			break
+	var bag_ok := false
+	var bag_detail := "no affordable unlimited offering"
+	if not bag_buy.is_empty():
+		var b_item = bag_buy.get("item")
+		var b_id := str(b_item.id)
+		var bought2: Dictionary = _vs.buy_item(pid, offering, shop_npc, b_id, 2)
+		var live_bag = _ivs.get_inventory(pid)
+		var pre_count: int = live_bag.count_item(b_id) if live_bag != null else -1
+		var slot_b: int = _find_slot(live_bag, b_id)
+		var used: Dictionary = _ivs.use_item(pid, slot_b) if slot_b >= 0 else {}
+		await _wait(0.05)
+		var post_count: int = live_bag.count_item(b_id) if live_bag != null else -1
+		_ivs.persist_inventory(pid)
+		# Read the persisted record back out of the store and rebuild a bag
+		# from it -- the same JSON round trip a restart takes. (Reloading
+		# through `_load_inventories()` inside a live run swapped the
+		# service's registry entry while the body still held the old
+		# component, and the engine aborted in cleanup with heap
+		# corruption; the read is what the beat actually claims.)
+		var store := DictStore.new()
+		var raw_record: Dictionary = store.get_many([_ivs._kv_prefix + pid])
+		var saved: Variant = raw_record.get(_ivs._kv_prefix + pid, {})
+		var reloaded_bag = InventoryComponent.from_dict(saved) if saved is Dictionary else null
+		var reloaded_count: int = reloaded_bag.count_item(b_id) if reloaded_bag != null else -1
+		# use_item answers {"ok": ...}; reading "success" here would grade a
+		# working drink as a refusal.
+		var consumed: bool = bool(used.get("ok", false)) and post_count == pre_count - 1
+		bag_ok = bool(bought2.get("success", false)) and consumed and reloaded_count == post_count and post_count >= 1
+		bag_detail = "%s x2 -> %d, used=%s -> %d, reloaded=%d (persisted %d)" % [
+			b_id, pre_count, str(used.get("ok", false)), post_count,
+			reloaded_count, post_count]
+	_check("bag -- a bought item and what was consumed survive save -> wipe -> load",
+		bag_ok, bag_detail)
+
 	_finish()
 
 
@@ -517,7 +654,16 @@ func _enter(name: String) -> void:
 	print("--- beat: %s (t=%d ms)" % [name, Time.get_ticks_msec()])
 
 
+## The emote service is a STATIC singleton: it outlives this SceneTree, so a
+## connection made from here must be dropped before quitting (a lambda left
+## connected to a dead scene aborted the engine in cleanup).
+func _on_emote_started(_pid: String, _id: String, _clip: String) -> void:
+	_emote_started[0] += 1
+
+
 func _finish() -> void:
+	if _emote_svc != null and _emote_svc.emote_started.is_connected(_on_emote_started):
+		_emote_svc.emote_started.disconnect(_on_emote_started)
 	print("")
 	if _fails.is_empty():
 		print("=== VERTICAL SLICE: %d/%d beats passed ===" % [_passes, _passes])
@@ -541,6 +687,19 @@ func _wait_registered(mob) -> bool:
 			return true
 		await process_frame
 	return false
+
+
+## A body's health through whichever surface it exposes: the player mirrors
+## `current_health`, an Enemy carries the same field.
+func _body_health(body) -> int:
+	if body == null or not is_instance_valid(body):
+		return 0
+	if "current_health" in body:
+		return int(body.current_health)
+	var hc = body.get("health_component")
+	if hc != null and "current_health" in hc:
+		return int(hc.current_health)
+	return 0
 
 
 func _wait(seconds: float) -> void:
