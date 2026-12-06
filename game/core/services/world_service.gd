@@ -91,7 +91,15 @@ class GatewayRecord:
 			return false
 		return true
 
-	## Why this record refuses `entity`, or "" when it does not. Empty for
+	## Where to go instead: the nearest door a body can actually use from the zone
+	## it is standing in. ONE query -- the refusal surface, a future prompt and the
+	## gate all ask this, so a suggestion can never disagree with the door law.
+	## Returns the door or a `reason` naming why there is nothing to offer.
+	func get_from_position() -> Vector3:
+		return position
+
+
+## Why this record refuses `entity`, or "" when it does not. Empty for
 	## a record with no authored source: an ad-hoc registration keeps the
 	## legacy can_use law and must not be refused by a law nobody authored.
 	func requirement_refusal(entity) -> String:
@@ -399,7 +407,8 @@ func get_gateways_at_position(position: Vector3, radius: float = 10.0) -> Array:
 ## (place_refusal / requirement_refusal / self_refusal) -- this only carries
 ## it to the one notification pipeline, deduped per door per zone so a player
 ## standing at a closed door does not get a wall of identical toasts.
-func _announce_refusal(gateway_id: String, entity, standing: String, reason: String) -> void:
+func _announce_refusal(gateway_id: String, entity, standing: String, reason: String,
+		next_step: Dictionary = {}) -> void:
 	var who: String = str(entity.entity_id) if entity != null and "entity_id" in entity else ""
 	if who == "" or NotificationService == null or not NotificationService.has_method("notify"):
 		return
@@ -408,6 +417,67 @@ func _announce_refusal(gateway_id: String, entity, standing: String, reason: Str
 		"gateway_refused:%s:%s" % [gateway_id, standing],
 		{"gateway_id": gateway_id, "zone_id": standing, "reason": reason},
 		who)
+	# The next step is a SECOND line with its own dedupe key: the refusal stays
+	# the law's own sentence, and the offer cannot be mistaken for it. Empty
+	# `next_step` means the refusal was about a requirement, not about place,
+	# and there is nothing useful to suggest.
+	if next_step.is_empty():
+		return
+	NotificationService.notify(
+		NotifKind.GATEWAY_REFUSED, next_door_line(next_step), "WorldService",
+		"gateway_next:%s:%s" % [gateway_id, standing],
+		{"gateway_id": gateway_id, "zone_id": standing, "next": next_step},
+		who)
+
+
+## Where to go instead: the nearest door a body can actually use from the zone
+## it is standing in. ONE query, so the refusal surface, a future prompt and the
+## gate all ask the same thing instead of each keeping a copy of the filter.
+## Excludes: the door that just refused, anchors, doors that go nowhere, doors
+## that fail their own requirements, and doors in another zone.
+func next_door_from(entity, standing_zone_id: String, refused_id: String = "") -> Dictionary:
+	if standing_zone_id == "":
+		return {"reason": "no door leads out of a body standing in no zone"}
+	var body_position = null
+	if entity != null and "global_position" in entity:
+		body_position = entity.global_position
+	var best = null
+	var best_distance := INF
+	for gateway_id in _gateways:
+		var gateway = _gateways[gateway_id]
+		if gateway == null or str(gateway_id) == refused_id:
+			continue
+		if gateway.is_anchor or gateway.from_zone_id != standing_zone_id:
+			continue
+		if gateway.to_zone_id == "" or gateway.to_zone_id == standing_zone_id:
+			continue
+		if gateway.place_refusal(standing_zone_id) != "":
+			continue
+		if gateway.requirement_refusal(entity) != "" or gateway.self_refusal(entity) != "":
+			continue
+		var distance := 0.0
+		if body_position != null:
+			distance = gateway.position.distance_to(body_position)
+		if distance < best_distance:
+			best = gateway
+			best_distance = distance
+	if best == null:
+		return {"reason": "no door leads out of '%s'" % standing_zone_id}
+	return {
+		"door_id": best.id,
+		"zone_id": best.to_zone_id,
+		"display_name": best.display_name,
+		"distance_m": snappedf(best_distance, 0.01),
+	}
+
+
+## The sentence a player reads for that answer. Kept beside the query so the
+## wording and the law ship together; the surface only prints it.
+static func next_door_line(answer: Dictionary) -> String:
+	var door := str(answer.get("door_id", ""))
+	if door == "":
+		return str(answer.get("reason", ""))
+	return "door '%s' is here -- use it to reach '%s'" % [door, str(answer.get("zone_id", ""))]
 
 
 func use_gateway(gateway_id: String, entity) -> Dictionary:
@@ -435,8 +505,9 @@ func use_gateway(gateway_id: String, entity) -> Dictionary:
 		gateway_refused.emit(gateway_id, entity, place_refusal)
 		GameLog.info("WorldService: %s refused gateway %s: %s" % [
 			entity.display_name, gateway_id, place_refusal])
-		_announce_refusal(gateway_id, entity, standing, place_refusal)
-		return {"refused": true, "reason": place_refusal}
+		var next_step: Dictionary = next_door_from(entity, standing, gateway_id)
+		_announce_refusal(gateway_id, entity, standing, place_refusal, next_step)
+		return {"refused": true, "reason": place_refusal, "next": next_step}
 
 	var refusal: String = gateway.requirement_refusal(entity)
 	if refusal == "":
