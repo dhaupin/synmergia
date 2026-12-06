@@ -54,7 +54,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var ctx := _load_context()
 	_section("1. the catalog resolves")
-	_assert(ctx["quests"].size() == 27, "27 quests load as QuestData (got %d)" % ctx["quests"].size())
+	_assert(ctx["quests"].size() == 29, "29 quests load as QuestData (got %d)" % ctx["quests"].size())
 	var id_problems: Array = []
 	for q in ctx["quests"]:
 		var quest = q
