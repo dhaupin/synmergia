@@ -207,23 +207,30 @@ func apply_death_penalties(entity, killer = null, is_pvp: bool = false, was_duel
 		"karma_loss": 0
 	}
 
+	# An ankh can reshape what a death costs (a blessed one is cheaper, a
+	# cursed one dearer). RespawnService owns which ankh a body is bound to,
+	# so this reads its public record rather than walking the tree for it.
+	var cost_mod: float = _bound_ankh_cost_modifier(entity)
+
 	# XP Loss
-	if Config.XP_LOSS_PERCENT > 0:
+	var xp_pct: float = Config.XP_LOSS_PERCENT * cost_mod
+	if xp_pct > 0:
 		var current_xp: int = _read_xp(entity)
-		var xp_loss := int(current_xp * Config.XP_LOSS_PERCENT)
+		var xp_loss := int(current_xp * xp_pct)
 		if xp_loss > 0 and _spend_xp(entity, xp_loss):
 			penalties["xp_loss"] = xp_loss
 
 	# Gold Loss
-	if Config.GOLD_LOSS_PERCENT > 0:
+	var gold_pct: float = Config.GOLD_LOSS_PERCENT * cost_mod
+	if gold_pct > 0:
 		var current_gold: int = _read_gold(entity)
-		var gold_loss := int(current_gold * Config.GOLD_LOSS_PERCENT)
+		var gold_loss := int(current_gold * gold_pct)
 		if gold_loss > 0 and _spend_gold(entity, gold_loss):
 			penalties["gold_loss"] = gold_loss
 
 	# Durability Loss
-	if Config.DURABILITY_LOSS_PERCENT > 0 and "inventory_component" in entity and entity.inventory_component != null:
-		var durability_loss: float = entity.inventory_component.apply_durability_loss(Config.DURABILITY_LOSS_PERCENT)
+	if Config.DURABILITY_LOSS_PERCENT * cost_mod > 0 and "inventory_component" in entity and entity.inventory_component != null:
+		var durability_loss: float = entity.inventory_component.apply_durability_loss(Config.DURABILITY_LOSS_PERCENT * cost_mod)
 		penalties["durability_loss"] = durability_loss
 
 	# Karma Loss (PVP only; duels are honorable -- no karma changes hands)
@@ -281,6 +288,20 @@ func apply_death_penalties(entity, killer = null, is_pvp: bool = false, was_duel
 ## real wallet; the node's own signals keep PlayerManager and the HUD
 ## in sync. Nothing here reads a `modify_xp`/`modify_gold`/`get_xp`
 ## method -- no class in the repo declares those.
+
+## The cost multiplier of the ankh a body is bound to (1.0 = none, the
+## neutral law). Clamped, because a typo'd authored multiplier must not turn
+## one death into a full wipe or into no cost at all.
+func _bound_ankh_cost_modifier(entity) -> float:
+	if entity == null or not is_instance_valid(RespawnService):
+		return 1.0
+	if not RespawnService.has_method("get_bound_ankh"):
+		return 1.0
+	var record: Dictionary = RespawnService.get_bound_ankh(entity)
+	if record.is_empty():
+		return 1.0
+	return clampf(float(record.get("respawn_cost_modifier", 1.0)), 0.0, 4.0)
+
 
 ## Current XP of a combatant, or 0 when the node carries no progress.
 func _read_xp(entity) -> int:

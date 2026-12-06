@@ -39,6 +39,10 @@ const _kv_events := "world:event:"
 signal time_changed(time_of_day: String, hour: int)
 signal day_changed(day_number: int)
 signal gateway_activated(gateway_id: String, entity)
+## A gateway the player stands at refused them. The reason is the authored
+## GatewayData's own verdict text, so the prompt and the door cannot
+## disagree about why a door will not open.
+signal gateway_refused(gateway_id: String, entity, reason: String)
 signal event_started(event_id: String, event_name: String)
 signal event_ended(event_id: String, event_name: String)
 
@@ -63,6 +67,11 @@ class GatewayRecord:
 	## law reads it (a SHIP pin is a dock face; ad-hoc runtime
 	## registrations use the default, teleport-as-before).
 	var gateway_type: int = 4
+	## The authored GatewayData this record was built from (null for an
+	## ad-hoc runtime registration). Its `check_requirements` is the ONE
+	## verdict on levels, party, gold and keys; this record's own fields
+	## only carry what the map and the walk-up law need.
+	var authored = null
 
 	func can_use(entity) -> bool:
 		if is_locked:
@@ -72,6 +81,17 @@ class GatewayRecord:
 		if required_faction != "" and entity.faction_id != required_faction:
 			return false
 		return true
+
+	## Why this record refuses `entity`, or "" when it does not. Empty for
+	## a record with no authored source: an ad-hoc registration keeps the
+	## legacy can_use law and must not be refused by a law nobody authored.
+	func requirement_refusal(entity) -> String:
+		if authored == null or not authored.has_method("check_requirements"):
+			return ""
+		var verdict: Dictionary = authored.check_requirements(entity)
+		if bool(verdict.get("can_use", true)):
+			return ""
+		return str(verdict.get("reason", "Requirements not met"))
 
 	func get_destination() -> Dictionary:
 		return {
@@ -177,7 +197,9 @@ func _check_gateway_proximity() -> void:
 		var gateway = get_nearby_gateway(player)
 		if gateway:
 			# Check if player can use this gateway
-			if gateway.can_use(player):
+			# A prompt the player cannot act on is a lie: the authored
+			# requirements gate the prompt as well as the travel.
+			if gateway.can_use(player) and gateway.requirement_refusal(player) == "":
 				# Cooldown check to prevent signal spam
 				var player_id = player.entity_id
 				var gateway_id = gateway.id
@@ -339,6 +361,17 @@ func use_gateway(gateway_id: String, entity) -> Dictionary:
 	if not gateway.can_use(entity):
 		GameLog.debug("WorldService: %s cannot use gateway %s" % [entity.display_name, gateway_id])
 		return {}
+
+	# The authored requirements (level, party, gold, key item, faction rank)
+	# used to be read by nobody: every field a designer authored here was
+	# decoration, so a key-gated door opened for a player with no key. This
+	# is the door, so this is where the verdict is honoured.
+	var refusal: String = gateway.requirement_refusal(entity)
+	if refusal != "":
+		gateway_refused.emit(gateway_id, entity, refusal)
+		GameLog.info("WorldService: %s refused gateway %s: %s" % [
+			entity.display_name, gateway_id, refusal])
+		return {"refused": true, "reason": refusal}
 
 	# Exit current zone
 	var zone_manager = ZoneManager
@@ -730,6 +763,7 @@ func _register_authored_gateways() -> void:
 		rec.radius = 6.0
 		rec.activation_radius = 7.0
 		rec.gateway_type = int(g.gateway_type)
+		rec.authored = g
 		_gateways[gid] = rec
 		registered += 1
 	if registered > 0:

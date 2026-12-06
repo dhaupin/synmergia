@@ -548,3 +548,50 @@ the pristine run exits 0 with `[PASS] no TODO/FIXME marker left in non-test code
 `test_target_frame_schema` belongs in `[ui]`, immediately before
 `test_target_tooltip_switch` (line 337). `test_lint_general` is already in a set,
 so the gate promotion needs no registry change.
+
+## Round 4 (2026-12-05, `cairn-fields`) -- what the triage board got wrong
+
+Three of the eight "authored but never read" claims above did not survive a
+reader grep, and the two that did were more interesting than "no reader":
+
+- **#3 `giver_npc_id` is NOT dead.** `core/world/quest_map_pins.gd:139` and
+  `:238` read it (the world map's quest pins label who to talk to). The
+  2026-11-28 note ("read nowhere") was true when it was written and has been
+  superseded by the map-pin round. No wiring owed; the NPC include graph
+  stays the offer gate, as the 2026-11-28 ruling says.
+- **#5 gateway fields HAD a reader -- and it was never called.** `GatewayData`
+  owns `check_requirements()` covering level, party (and leader-only), gold,
+  combat lockout and key item. But `WorldService.use_gateway` builds a
+  *different* record (`GatewayRecord`) from the same `.tres` and consulted only
+  its own `can_use()` (is_locked / required_level / faction). So every
+  authored gate was decoration: **a key-gated door opened for a player
+  carrying no key**, a party door opened solo, and the walk-up prompt appeared
+  for doors the player could not enter. `GatewayRecord.requirement_refusal()`
+  is now the one verdict, read by the prompt AND the door; a refusal emits
+  `gateway_refused(gateway_id, entity, reason)` and returns
+  `{"refused": true, "reason": <the authored text>}` instead of `{}`.
+  Gate: `test_gateway_requirements` (8 legs, fails-first verified).
+- **#8 ankh: one of the four modifiers was live.** `respawn_time_modifier`
+  was read (`Ankh.get_respawn_time`); `blessed_duration`,
+  `debuffs_on_respawn` and `respawn_cost_modifier` were not. Now: the ankh
+  that places the body is resolved by ONE law (`_respawn_ankh_for`) read by
+  the ANKH arm and by the executor, so a UI choice made during the timer
+  cannot leave the blessing on a different ankh; the blessing grants
+  invincibility through `DeathFeatures.grant_invincibility`, the debuffs
+  resolve through `StatusEffectFactory.from_id` (an unknown id is warned and
+  skipped, never silently applied), and the cost modifier is read by
+  `DeathFeatures.apply_death_penalties` through the public
+  `RespawnService.get_bound_ankh()` record. Gate:
+  `test_ankh_respawn_modifiers` (12 legs, fails-first verified).
+- **#6 `secret_description` now reaches the panel.** The achievement row
+  printed a bare "???" for every locked secret, so an author's hint was
+  unreachable. `_describe()` shows the authored hint, keeps "???" for a
+  secret nobody wrote one for, and (whitespace-only hints are not hints).
+  Gate: `test_achievement_secret_hint` (13 legs incl. a row-level read of the
+  labels the player sees, plus a corpus leg over shipped hidden achievements).
+
+**Found, not fixed (out of this lane's scope):**
+`RespawnService` writes `"invincibility_duration"` into `respawn_data` in the
+SAFE_ZONE and REVIVE arms and nothing reads it -- a dead write of the same
+class as the ankh fields were. The zone config's `invincibility_duration`
+(default 5.0 s) never reaches a body either.

@@ -4,6 +4,7 @@ extends Node
 
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const Ankh = preload("res://core/schemas/ankh.gd")
+const StatusEffectFactory = preload("res://core/combat/status_effect_factory.gd")
 # Entity is not an autoload (it has class_name Entity, see
 # project.godot). RespawnService uses `: Entity` type annotations in
 # several method signatures, which require Entity's class_name to be
@@ -302,19 +303,20 @@ func initiate_respawn(player, zone_id: String = "") -> bool:
 	# Build respawn data
 	match mode:
 		RespawnMode.ANKH:
-			var ankh := _get_bound_ankh(player)
 			# Nearest-ankh death law: an explicit "nearest_ankh" UI
 			# choice, or a player who never bound one, revives at the
-			# closest ankh instead of the saved one.
-			if ankh == null or str(selected.get("mode", "")) == "nearest_ankh":
-				var nearest: Ankh = _get_nearest_ankh(player)
-				if nearest != null:
-					ankh = nearest
+			# closest ankh instead of the saved one. The law lives in
+			# one helper because the executor re-reads it after the
+			# delay, and a UI choice made in between must not leave the
+			# blessing pointing at a different ankh than the body's.
+			var ankh: Ankh = _respawn_ankh_for(player, selected)
 			if ankh:
 				respawn_data = {
 					"ankh_id": ankh.ankh_id,
 					"position": ankh.global_position,
-					"respawn_time": ankh.get_respawn_time(config.timed_respawn_seconds)
+					"respawn_time": ankh.get_respawn_time(config.timed_respawn_seconds),
+					"blessed_duration": ankh.blessed_duration,
+					"debuffs": ankh.debuffs_on_respawn
 				}
 		RespawnMode.TIMED:
 			# Respawn at the zone spawn point. If the player explicitly
@@ -793,6 +795,11 @@ func _mode_for_choice(selected: Dictionary) -> RespawnMode:
 
 ## Internal: Execute respawn
 func _do_respawn_at(player, position: Vector3, mode: RespawnMode) -> void:
+	# Resolve the ankh BEFORE the body moves: the nearest-ankh law measures
+	# from where the player fell, and service_respawn relocates them.
+	var ankh: Ankh = null
+	if mode == RespawnMode.ANKH:
+		ankh = _respawn_ankh_for(player)
 	# Clear pending state (single choke point for all respawn paths) so
 	# the next death starts a fresh cycle instead of tripping the
 	# "already pending" guard. player.set(null) removes dynamic props.
@@ -810,6 +817,13 @@ func _do_respawn_at(player, position: Vector3, mode: RespawnMode) -> void:
 		player.global_position = position
 		EventHub.entity_spawned.emit(player, null)
 		EventHub.player_respawned.emit(player, position, mode)
+
+	# The authored payload rides the SAME completion point every mode goes
+	# through, so a timed death near a blessed ankh gets no blessing (the
+	# ankh did not place the body) and an ankh death gets exactly the one
+	# the ankh authored.
+	if ankh != null and is_instance_valid(ankh):
+		_apply_ankh_respawn_effects(player, ankh)
 
 	respawn_completed.emit(player, position)
 	# Frame-level toast. Dedupe key includes the mode so a player who cycles
@@ -857,6 +871,45 @@ func get_zone_config(zone_id: String) -> Dictionary:
 		"invincibility_duration": config.invincibility_duration,
 		"gateway_ids": config.gateway_ids
 	}
+
+## The ankh a death resolves to right now: the saved one, or the nearest
+## when the player never bound one (or explicitly chose "nearest_ankh").
+## ONE law, read by the ANKH arm and by the executor.
+func _respawn_ankh_for(player, selected: Dictionary = {}) -> Ankh:
+	var ankh := _get_bound_ankh(player)
+	if ankh == null or str(selected.get("mode", "")) == "nearest_ankh":
+		var nearest: Ankh = _get_nearest_ankh(player)
+		if nearest != null:
+			ankh = nearest
+	return ankh
+
+
+## Apply the placed ankh's authored post-respawn payload. The cost
+## modifier is deliberately absent here: it belongs where the cost is
+## computed (DeathFeatures reads the bound ankh's public record).
+func _apply_ankh_respawn_effects(player, ankh: Ankh) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	if ankh.blessed_duration > 0.0 and is_instance_valid(DeathFeatures):
+		if DeathFeatures.has_method("grant_invincibility"):
+			DeathFeatures.grant_invincibility(
+				str(player.entity_id), ankh.blessed_duration, "ankh_blessing")
+	if ankh.debuffs_on_respawn.is_empty():
+		return
+	if not player.has_method("apply_status_effect"):
+		GameLog.warn("RespawnService: ankh %s authors debuffs but %s cannot take one" % [
+			ankh.ankh_id, player.display_name])
+		return
+	for effect_id in ankh.debuffs_on_respawn:
+		var eid := str(effect_id)
+		if eid.is_empty():
+			continue
+		var fx := StatusEffectFactory.from_id(eid, 0.0)
+		if fx == null:
+			GameLog.warn("RespawnService: ankh %s authors unknown debuff '%s'" % [ankh.ankh_id, eid])
+			continue
+		player.apply_status_effect(fx)
+
 
 ## Internal: Get player's bound ankh
 func _get_bound_ankh(player) -> Ankh:
@@ -912,6 +965,7 @@ func get_bound_ankh(player) -> Dictionary:
 			"z": ankh.global_position.z
 		},
 		"respawn_time_modifier": ankh.respawn_time_modifier,
+		"respawn_cost_modifier": ankh.respawn_cost_modifier,
 		"blessed_duration": ankh.blessed_duration
 	}
 
