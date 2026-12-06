@@ -35,6 +35,19 @@ func _log(level: String, msg: String) -> void:
 func _data_service():
 	return get_node_or_null("/root/DataService")
 
+
+## The crafter's level, read off the registered body (the server truth, the
+## same door InventoryService._use_body walks). -1 = NO body resolved (a
+## script-mode bag), so the level gate cannot speak and says so in the answer
+## (`level_gate`) instead of pretending the check passed.
+func _crafter_level(pid: String) -> int:
+	var es = get_node_or_null("/root/EntityService")
+	if es != null and es.has_method("get_entity"):
+		var ent = es.get_entity(pid)
+		if ent != null and is_instance_valid(ent) and "level" in ent:
+			return int(ent.level)
+	return -1
+
 ## The purse helpers: the REAL InventoryComponent API (slots, not
 ## id-keyed). _grant passes the DataService INSTANCE down (the bag
 ## duplicates per slot; the shared-instance law lives there).
@@ -82,6 +95,10 @@ func _grant(inv, item_id: String, qty: int) -> bool:
 signal craft_completed(player_id: String, recipe_id: String, item_id: String, quantity: int)
 
 const DEFAULT_RATE_LIMIT := "craft"
+## The station vocabulary (RecipeData.Station) and the "NONE" rung a
+## hand-craft recipe carries. Read from the schema so this service never
+## re-inlines the enum.
+const RecipeData = preload("res://core/schemas/recipe_data.gd")
 
 var _recipes: Dictionary = {}
 var _loaded: bool = false
@@ -119,13 +136,37 @@ func all_recipe_ids() -> Array:
 ## service: {ok, reason | recipe, output, failed}. `times` repeats the
 ## whole gate per craft (each iteration consumes and rolls -- no
 ## batching around the gates).
-func craft(player_id: String, recipe_id: String, times: int = 1) -> Dictionary:
+func craft(player_id: String, recipe_id: String, times: int = 1, at_station: int = -1) -> Dictionary:
 	ensure_loaded()
 	var pid := str(player_id).strip_edges()
 	var rid := str(recipe_id).strip_edges()
 	var recipe = _recipes.get(rid)
 	if pid.is_empty() or recipe == null:
 		return {"ok": false, "reason": "unknown_recipe" if recipe == null else "no_crafter"}
+
+	# Gate 0a: the crafter's LEVEL vs the recipe's authored required_level.
+	# Before this gate the field had no reader in the craft path at all: a
+	# level-1 body could smelt the level-11 mythril shortblade.
+	var crafter_level := _crafter_level(pid)
+	var level_gate := "unresolved"
+	if crafter_level >= 0:
+		level_gate = "resolved"
+		if crafter_level < int(recipe.required_level):
+			return {"ok": false, "reason": "level_too_low",
+				"required_level": int(recipe.required_level), "have_level": crafter_level,
+				"level_gate": level_gate}
+
+	# Gate 0b: the STATION. Asked only when the caller says where it stands
+	# (`at_station` >= 0); -1 is a caller that did not say, and the answer
+	# carries `station_gate: unresolved` rather than a silent pass. A
+	# hand-craft recipe (Station.NONE) is legal at every station.
+	var station_gate := "unresolved"
+	if at_station >= 0:
+		station_gate = "resolved"
+		if int(recipe.station) != int(RecipeData.Station.NONE) and int(recipe.station) != at_station:
+			return {"ok": false, "reason": "wrong_station",
+				"required_station": int(recipe.station), "at_station": at_station,
+				"station_gate": station_gate}
 
 	# The purse (one InventoryService chain -- no side doors).
 	var inv_svc = get_node_or_null("/root/InventoryService")
@@ -226,7 +267,8 @@ func craft(player_id: String, recipe_id: String, times: int = 1) -> Dictionary:
 	var succeeded := done > 0
 	_write_craft_delta(pid, rid, recipe, bill, {"item_id": out_id, "qty": out_qty}, succeeded, results)
 	return {"ok": succeeded, "recipe": rid, "attempts": results.size(),
-		"crafted": done, "results": results, "timed": float(recipe.craft_time_sec) > 0.0}
+		"crafted": done, "results": results, "timed": float(recipe.craft_time_sec) > 0.0,
+		"level_gate": level_gate, "station_gate": station_gate}
 
 
 ## The one-book write: same chain as the harvest thread. A no-registry
