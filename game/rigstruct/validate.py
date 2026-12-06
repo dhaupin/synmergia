@@ -75,13 +75,21 @@ def _validate_clip_contract(clips):
 		if not cid:
 			raise ValueError("a clip has no id")
 		kind = c.get("kind")
-		if kind not in ("loop", "one_shot"):
-			raise ValueError("clip %s kind must be loop or one_shot (got %r)" % (cid, kind))
+		if kind not in ("loop", "hold", "one_shot"):
+			raise ValueError("clip %s kind must be loop, hold or one_shot (got %r)" % (cid, kind))
 		if kind == "one_shot":
 			if not isinstance(c.get("priority"), int) or c.get("priority") <= 0:
 				raise ValueError("one_shot clip %s needs a positive integer priority" % cid)
 			if not isinstance(c.get("interrupts"), bool):
 				raise ValueError("one_shot clip %s must declare interrupts true/false" % cid)
+			continue
+		if kind == "hold":
+			# A looping pose that is not a locomotion state. It must say how it
+			# ends, or a body stays in a dance until something hits it.
+			if not isinstance(c.get("priority"), int) or c.get("priority") <= 0:
+				raise ValueError("hold clip %s needs a positive integer priority" % cid)
+			if not isinstance(c.get("ends_on_move"), bool):
+				raise ValueError("hold clip %s must declare ends_on_move true/false" % cid)
 			continue
 		band = c.get("locomotion") or {}
 		if "speed_min" not in band or "speed_max" not in band:

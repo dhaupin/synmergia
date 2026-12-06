@@ -1,33 +1,79 @@
 {
-  "version": 2,
+  "version": 3,
   "fps": 30,
-  "notes": "The canonical clip catalog AND the selection contract. A model either ships a clip under the same name or it is missing that behaviour -- a model can add clips of its own, but the eight below are the contract every body must honour, and a name is never aliased (no 'walk_f' for a female body: the body type is proportions, not a different clip set). `kind` is the ONE loop/one-shot field: a 'loop' clip is a locomotion state and carries the horizontal-speed band it covers (metres per second, `speed_max` null on the last band); a 'one_shot' clip carries `priority` (higher wins) and `interrupts` (may cut a lower-priority one-shot that is still playing). The animator reads THESE numbers -- a threshold written in code is a second copy of this document.",
+  "notes": "The canonical clip catalog AND the selection contract. A model either ships a clip under the same name or it is missing that behaviour -- a model can add clips of its own, but the eleven below are the contract every body must honour, and a name is never aliased (no 'walk_f' for a female body: the body type is proportions, not a different clip set). `kind` is the ONE loop/one-shot field and it has three rungs: a 'loop' clip is a locomotion state and carries the horizontal-speed band it covers (metres per second, `speed_max` null on the last band); a 'hold' clip is a looping POSE that is not a state -- it carries `ends_on_move`, because a dance or a sit ends when the body walks out of it, and that is a property of the clip, not a special case in the emote service; a 'one_shot' clip carries `priority` (higher wins) and `interrupts` (may cut a lower-priority one-shot that is still playing). The animator reads THESE numbers -- a threshold written in code is a second copy of this document.",
   "clips": [
     {
       "id": "idle",
       "kind": "loop",
       "priority": 0,
-      "locomotion": {"speed_min": 0.0, "speed_max": 0.5},
-      "frames": [1, 48],
-      "bones": ["chest", "spine", "head", "upper_arm_l", "upper_arm_r"],
+      "locomotion": {
+        "speed_min": 0.0,
+        "speed_max": 0.5
+      },
+      "frames": [
+        1,
+        48
+      ],
+      "bones": [
+        "chest",
+        "spine",
+        "head",
+        "upper_arm_l",
+        "upper_arm_r"
+      ],
       "why": "breathing chest, a slow head turn, arms settled -- and the state a standing body holds"
     },
     {
       "id": "walk",
       "kind": "loop",
       "priority": 0,
-      "locomotion": {"speed_min": 0.5, "speed_max": 7.5},
-      "frames": [1, 33],
-      "bones": ["thigh_l", "thigh_r", "shin_l", "shin_r", "upper_arm_l", "upper_arm_r", "lower_arm_l", "lower_arm_r", "hips", "chest"],
+      "locomotion": {
+        "speed_min": 0.5,
+        "speed_max": 7.5
+      },
+      "frames": [
+        1,
+        33
+      ],
+      "bones": [
+        "thigh_l",
+        "thigh_r",
+        "shin_l",
+        "shin_r",
+        "upper_arm_l",
+        "upper_arm_r",
+        "lower_arm_l",
+        "lower_arm_r",
+        "hips",
+        "chest"
+      ],
       "why": "contralateral gait; keys on the sine extremes as well as the zero crossings"
     },
     {
       "id": "run",
       "kind": "loop",
       "priority": 0,
-      "locomotion": {"speed_min": 7.5, "speed_max": null},
-      "frames": [1, 25],
-      "bones": ["thigh_l", "thigh_r", "shin_l", "shin_r", "upper_arm_l", "upper_arm_r", "lower_arm_l", "lower_arm_r", "hips", "chest"],
+      "locomotion": {
+        "speed_min": 7.5,
+        "speed_max": null
+      },
+      "frames": [
+        1,
+        25
+      ],
+      "bones": [
+        "thigh_l",
+        "thigh_r",
+        "shin_l",
+        "shin_r",
+        "upper_arm_l",
+        "upper_arm_r",
+        "lower_arm_l",
+        "lower_arm_r",
+        "hips",
+        "chest"
+      ],
       "why": "the same gait at a shorter cycle, a bigger swing and a forward lean -- the only band above a walk"
     },
     {
@@ -35,8 +81,16 @@
       "kind": "one_shot",
       "priority": 20,
       "interrupts": false,
-      "frames": [1, 20],
-      "bones": ["upper_arm_r", "lower_arm_r", "chest", "hips"],
+      "frames": [
+        1,
+        20
+      ],
+      "bones": [
+        "upper_arm_r",
+        "lower_arm_r",
+        "chest",
+        "hips"
+      ],
       "why": "a single main-hand swing the combat path can time a hit against"
     },
     {
@@ -44,8 +98,19 @@
       "kind": "one_shot",
       "priority": 30,
       "interrupts": false,
-      "frames": [1, 32],
-      "bones": ["upper_arm_l", "upper_arm_r", "lower_arm_l", "lower_arm_r", "chest", "head", "spine"],
+      "frames": [
+        1,
+        32
+      ],
+      "bones": [
+        "upper_arm_l",
+        "upper_arm_r",
+        "lower_arm_l",
+        "lower_arm_r",
+        "chest",
+        "head",
+        "spine"
+      ],
       "why": "both arms raised, a held channel, then the release -- a spell that reads at ten metres"
     },
     {
@@ -53,8 +118,18 @@
       "kind": "one_shot",
       "priority": 40,
       "interrupts": true,
-      "frames": [1, 14],
-      "bones": ["chest", "spine", "head", "upper_arm_l", "upper_arm_r", "hips"],
+      "frames": [
+        1,
+        14
+      ],
+      "bones": [
+        "chest",
+        "spine",
+        "head",
+        "upper_arm_l",
+        "upper_arm_r",
+        "hips"
+      ],
       "why": "the recoil a landed hit earns; it outranks everything, so being hit is never invisible"
     },
     {
@@ -62,8 +137,16 @@
       "kind": "one_shot",
       "priority": 10,
       "interrupts": false,
-      "frames": [1, 40],
-      "bones": ["upper_arm_r", "lower_arm_r", "hand_r", "head"],
+      "frames": [
+        1,
+        40
+      ],
+      "bones": [
+        "upper_arm_r",
+        "lower_arm_r",
+        "hand_r",
+        "head"
+      ],
       "why": "raised right arm, two wrist beats, return"
     },
     {
@@ -71,9 +154,81 @@
       "kind": "one_shot",
       "priority": 10,
       "interrupts": false,
-      "frames": [1, 50],
-      "bones": ["spine", "chest", "head", "upper_arm_l", "upper_arm_r"],
+      "frames": [
+        1,
+        50
+      ],
+      "bones": [
+        "spine",
+        "chest",
+        "head",
+        "upper_arm_l",
+        "upper_arm_r"
+      ],
       "why": "a held-forward bow: fold at the waist, hold, rise"
+    },
+    {
+      "id": "emote_dance",
+      "kind": "hold",
+      "priority": 10,
+      "interrupts": false,
+      "ends_on_move": true,
+      "frames": [
+        1,
+        61
+      ],
+      "bones": [
+        "hips",
+        "chest",
+        "spine",
+        "upper_arm_l",
+        "upper_arm_r",
+        "lower_arm_l",
+        "lower_arm_r",
+        "head"
+      ],
+      "why": "a two-bar sway: hips circle, arms counter-swing, head keeps time -- it loops until the body moves"
+    },
+    {
+      "id": "emote_sit",
+      "kind": "hold",
+      "priority": 10,
+      "interrupts": false,
+      "ends_on_move": true,
+      "frames": [
+        1,
+        41
+      ],
+      "bones": [
+        "hips",
+        "thigh_l",
+        "thigh_r",
+        "shin_l",
+        "shin_r",
+        "chest",
+        "head"
+      ],
+      "why": "fold down onto the heels and settle: a resting pose a player can hold while talking, ended by moving"
+    },
+    {
+      "id": "emote_cheer",
+      "kind": "one_shot",
+      "priority": 10,
+      "interrupts": false,
+      "frames": [
+        1,
+        37
+      ],
+      "bones": [
+        "upper_arm_l",
+        "upper_arm_r",
+        "lower_arm_l",
+        "lower_arm_r",
+        "chest",
+        "spine",
+        "head"
+      ],
+      "why": "both arms drive up on a beat, chest opens, one shout -- a celebration that reads across a room"
     }
   ]
 }

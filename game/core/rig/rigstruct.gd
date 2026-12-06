@@ -121,12 +121,16 @@ func _check_shape() -> void:
 		if frames.size() != 2 or float(frames[0]) >= float(frames[1]):
 			errors.append("clip '%s' frames must be [first, last] ascending (got %s)" % [cid, str(frames)])
 		var kind := str(c.get("kind", ""))
-		if kind != "loop" and kind != "one_shot":
-			errors.append("clip '%s' kind must be 'loop' or 'one_shot' (got '%s')" % [cid, kind])
-		if kind == "one_shot" and int(c.get("priority", 0)) <= 0:
-			errors.append("clip '%s' is a one_shot with no priority" % cid)
+		if kind != "loop" and kind != "hold" and kind != "one_shot":
+			errors.append("clip '%s' kind must be 'loop', 'hold' or 'one_shot' (got '%s')" % [cid, kind])
+		if (kind == "one_shot" or kind == "hold") and int(c.get("priority", 0)) <= 0:
+			errors.append("clip '%s' is a %s with no priority" % [cid, kind])
 		if kind == "loop" and c.get("locomotion", {}).is_empty():
 			errors.append("clip '%s' is a loop with no locomotion band" % cid)
+		# A hold is a looping pose, so it MUST say how it ends -- a pose with
+		# no way out is a body stuck in a dance until it is hit.
+		if kind == "hold" and not c.has("ends_on_move"):
+			errors.append("clip '%s' is a hold with no ends_on_move" % cid)
 	_check_locomotion_bands()
 	for e in emotes.get("emotes", []):
 		var eid := str(e.get("id", ""))
@@ -137,6 +141,14 @@ func _check_shape() -> void:
 			errors.append("emote '%s' names clip '%s', which the clip catalog does not define" % [eid, clip])
 		if float(e.get("cooldown_s", 0.0)) < 0.0:
 			errors.append("emote '%s' has a negative cooldown" % eid)
+		if str(e.get("line", "")).is_empty():
+			errors.append("emote '%s' has no chat line" % eid)
+		# An aimed verb without its aimed phrasing would fall back to the solo
+		# line and read as if nobody was addressed.
+		if bool(e.get("targetable", false)) and str(e.get("line_target", "")).is_empty():
+			errors.append("emote '%s' is targetable but has no line_target" % eid)
+		if not bool(e.get("targetable", false)) and not str(e.get("line_target", "")).is_empty():
+			errors.append("emote '%s' has a line_target but is not targetable" % eid)
 
 
 func bone_names() -> PackedStringArray:
@@ -307,6 +319,28 @@ func band_list() -> String:
 		parts.append("%s %.1f..%s" % [str(c.get("id", "")), float(band.get("speed_min", 0.0)),
 			("inf" if hi_raw == null else "%.1f" % float(hi_raw))])
 	return ", ".join(parts)
+
+
+## The clip's kind: "loop", "hold" or "one_shot" ("" plus a refusal).
+func clip_kind(clip_id: String) -> String:
+	var c := clip(clip_id)
+	if c.is_empty():
+		return ""
+	return str(c.get("kind", ""))
+
+
+## A looping POSE (a dance, a sit) that is not a locomotion state.
+func is_hold(clip_id: String) -> bool:
+	return clip_kind(clip_id) == "hold"
+
+
+## Does this hold end when the body walks? Reads the clip catalog; "" for a
+## kind that cannot hold a pose answers false (never a silent true).
+func hold_ends_on_move(clip_id: String) -> bool:
+	var c := clip(clip_id)
+	if c.is_empty() or str(c.get("kind", "")) != "hold":
+		return false
+	return bool(c.get("ends_on_move", false))
 
 
 func is_one_shot(clip_id: String) -> bool:
