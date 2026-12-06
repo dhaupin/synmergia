@@ -47,6 +47,14 @@ entries = [{
 "rarity_weight": 0.5,
 "is_guaranteed": false,
 "conditions": []
+}, {
+"item_id": "item_sealed_crate",
+"min_quantity": 1,
+"max_quantity": 1,
+"drop_rate": 0.35,
+"rarity_weight": 0.6,
+"is_guaranteed": false,
+"conditions": []
 }]
 currency_drops = [{
 "currency_id": "currency_gold",

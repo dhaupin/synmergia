@@ -17,7 +17,7 @@ objectives = [
 	{"id": "collect_copper", "type": 1, "target": "Copper Ore", "count": 8},
 	{"id": "smelt_the_seam", "type": 8, "target": "recipe_copper_ingot", "count": 1},
 ]
-rewards = [{"type": "gold", "id": "", "quantity": 80}, {"type": "experience", "id": "", "quantity": 120}]
+rewards = [{"type": "gold", "id": "", "quantity": 80}, {"type": "experience", "id": "", "quantity": 120}, {"type": "item", "id": "item_quest_copper_tally", "quantity": 1, "chance": 1.0}]
 gold_reward = 80
 xp_reward = 120
 icon_path = "res://icons/quests/tideline.png"

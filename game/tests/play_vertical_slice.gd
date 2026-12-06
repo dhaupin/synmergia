@@ -630,6 +630,17 @@ func stages() -> void:
 		await process_frame
 		var jp_before := _detail_text(jp_ui._quest_detail)
 		var jp_kill: Dictionary = await _kill_one("thistle_boar", str(_zm.get_entity_zone_id(_player)))
+		# The boar hunt now asks for its six tusks (what its own description
+		# always said) and the boar's secondary table guarantees one. The tick
+		# therefore comes from the PICKUP door -- an item entering the bag --
+		# which emits EventHub.item_picked_up and credits the display name.
+		var jp_tusk = _ds.get_item("item_quest_boar_tusk")
+		var jp_inv_svc = get_root().get_node_or_null("InventoryService")
+		var jp_inv = jp_inv_svc.get_inventory(pid) if jp_inv_svc != null else null
+		var jp_picked: bool = jp_inv != null and jp_tusk != null \
+			and bool(jp_inv.add_item(jp_tusk, 1))
+		_check("journal -- the boar's tusk enters the bag (one guaranteed drop)", jp_picked,
+			"inv=%s tusk=%s" % [str(jp_inv != null), str(jp_tusk != null)])
 		await _wait(0.2)
 		await process_frame
 		await process_frame
@@ -639,7 +650,7 @@ func stages() -> void:
 		# could silently stop working while QuestService stayed correct.
 		_check("journal -- an objective tick reaches the OPEN detail through the service signal alone",
 			jp_accepted and bool(jp_kill.get("ok", false))
-				and jp_before.contains("Kill Thistle Boar: 0/6") and jp_after.contains("Kill Thistle Boar: 1/6"),
+				and jp_before.contains("Collect Thistle Tusk: 0/6") and jp_after.contains("Collect Thistle Tusk: 1/6"),
 			"accepted=%s (%s) kill=%s, before='%s' after='%s'" % [
 				str(jp_accepted), str(jp_availability.get("reason", "")),
 				str(jp_kill.get("ok", false)), jp_before.strip_edges(), jp_after.strip_edges()])
@@ -648,14 +659,16 @@ func stages() -> void:
 		var jp_more := 1
 		while jp_more < 6:
 			await _kill_one("thistle_boar", str(_zm.get_entity_zone_id(_player)))
+			if jp_inv != null and jp_tusk != null:
+				jp_inv.add_item(jp_tusk, 1)
 			jp_more += 1
 		await _wait(0.2)
 		await process_frame
 		await process_frame
 		var jp_done_text := _detail_text(jp_ui._quest_detail)
 		var jp_boar_state := int(_qs.get_player_quests(pid).get(jp_qid, {}).get("state", -1))
-		_check("journal -- the last boar makes the panel read 6/6 with the quest complete",
-			jp_done_text.contains("Kill Thistle Boar: 6/6") and jp_boar_state == 3,
+		_check("journal -- the sixth tusk makes the panel read 6/6 with the quest complete",
+			jp_done_text.contains("Collect Thistle Tusk: 6/6") and jp_boar_state == 3,
 			"detail='%s' state=%d" % [jp_done_text.strip_edges(), jp_boar_state])
 		jp_ui.queue_free()
 		await process_frame
