@@ -14,6 +14,7 @@ USAGE
     python3 game/rigstruct/validate.py PATH...            # files or dirs
     python3 game/rigstruct/validate.py --json PATH        # machine-readable
     python3 game/rigstruct/validate.py --allow-missing-clips PATH
+    python3 game/rigstruct/validate.py --no-stray-bones PATH   # any rig family
     python3 game/rigstruct/validate.py --spec GAME_DIR PATH
 
 EXIT: 0 when every model conforms, 1 when any violation is found, 2 on a
@@ -198,13 +199,52 @@ def validate_glb(path, spec, allow_missing_clips=False):
 	return viol, notes, stats
 
 
+## Joint names a rig must never carry. "Bone" is the literal leftover that
+## `bpy.ops.object.armature_add()` seeds before a generator deletes or renames
+## it; if it reaches the GLB it is a generator residue, not a rig.
+STRAY_JOINT_NAMES = ("Bone",)
+
+
+def scan_stray_bones(paths):
+	"""Rig-FAMILY-agnostic hygiene: every joint must be named, and none may be
+	one of STRAY_JOINT_NAMES. This is the sweep that canon validation cannot do
+	-- enemy, mount and NPC rigs are not the canon skeleton, but none of them
+	has any business shipping the generator's default bone."""
+	rows, bad = [], 0
+	for p in paths:
+		try:
+			js, _bin = read_glb(p)
+		except (ValueError, OSError) as e:
+			rows.append({"file": p, "joints": 0, "violations": [str(e)]})
+			bad += 1
+			continue
+		names = _node_names(js)
+		skins = js.get("skins") or []
+		joints = names
+		if skins:
+			joints = [names[i] for i in skins[0].get("joints", []) if i < len(names)]
+		viol = []
+		for i, n in enumerate(joints):
+			if n in STRAY_JOINT_NAMES:
+				viol.append("joint %d is the generator leftover '%s'" % (i, n))
+			elif str(n).strip() == "":
+				viol.append("joint %d has no name" % i)
+		bad += 1 if viol else 0
+		rows.append({"file": p, "joints": len(joints), "violations": viol})
+	return rows, bad
+
+
 def _paths(argv):
+	"""Files as given; a directory is walked RECURSIVELY (a models directory
+	holds its families in subfolders, and a non-recursive walk silently
+	validates nothing there)."""
 	out = []
 	for a in argv:
 		if os.path.isdir(a):
-			for name in sorted(os.listdir(a)):
-				if name.endswith(".glb") or name.endswith(".gltf"):
-					out.append(os.path.join(a, name))
+			for root_dir, _dirs, files in os.walk(a):
+				for name in sorted(files):
+					if name.endswith(".glb") or name.endswith(".gltf"):
+						out.append(os.path.join(root_dir, name))
 		else:
 			out.append(a)
 	return out
@@ -213,6 +253,26 @@ def _paths(argv):
 def main(argv):
 	allow_missing = "--allow-missing-clips" in argv
 	as_json = "--json" in argv
+	stray_mode = "--no-stray-bones" in argv
+	if stray_mode:
+		argv = [a for a in argv if a != "--no-stray-bones"]
+		paths = _paths([a for a in argv if not a.startswith("--") and a not in (SPEC_DIR,)])
+
+		if not paths:
+			print("rigstruct: no model paths given")
+			return 2
+		rows, bad = scan_stray_bones(paths)
+		if as_json:
+			print(json.dumps({"mode": "stray-bones", "results": rows}, indent=2))
+			return 1 if bad else 0
+		print("rigstruct hygiene: %d model(s), any rig family" % len(paths))
+		for r in rows:
+			mark = "STRAY" if r["violations"] else "ok   "
+			print("  %s %-42s joints=%-3d" % (mark, os.path.basename(r["file"]), r["joints"]))
+			for v in r["violations"]:
+				print("       - " + v)
+		print("rigstruct hygiene: %d/%d clean" % (len(paths) - bad, len(paths)))
+		return 1 if bad else 0
 	spec_dir = SPEC_DIR
 	if "--spec" in argv:
 		spec_dir = argv[argv.index("--spec") + 1]
