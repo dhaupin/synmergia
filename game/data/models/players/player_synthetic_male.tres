@@ -9,6 +9,6 @@ display_name = "Synthetic (male)"
 kind = 0
 asset_path = "res://data/models/players/player_synthetic_male.glb"
 scale = 1.0
-animation_clips = {"idle": "idle", "walk": "walk", "attack": "attack", "emote_wave": "emote_wave", "emote_bow": "emote_bow"}
+animation_clips = {"idle": "idle", "walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "hurt": "hurt", "emote_wave": "emote_wave", "emote_bow": "emote_bow"}
 generator = "scripts/gen_player_models.py"
 license = "MIT"

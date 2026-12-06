@@ -172,6 +172,9 @@ var _species_id: String = ""
 var _body_type: String = ""
 var body_model: Node3D = null
 var body_model_anim: AnimationPlayer = null
+## The ONE clip chooser for this body (rigstruct locomotion bands + one-shot
+## priorities). Null until a body mounts; every play routes through it.
+var rig_animator: RigAnimator = null
 var _body_model: ModelData = null
 
 
@@ -290,6 +293,9 @@ func _apply_species_model() -> void:
 	body_model = mounted.get("root", null)
 	body_model_anim = mounted.get("anim", null)
 	_body_model = mounted.get("model", null)
+	rig_animator = null
+	if body_model != null:
+		rig_animator = RigAnimator.new(body_model, body_model_anim, _body_model)
 	if body_model != null:
 		_hide_placeholder_meshes()
 		# Gear is a VIEW of the equipment state (the one-asset law): the body
@@ -298,7 +304,7 @@ func _apply_species_model() -> void:
 		# (a load) refreshes itself on _ready.
 		if inventory_component != null and inventory_component.has_method("refresh_gear_visuals"):
 			inventory_component.refresh_gear_visuals()
-		_update_body_model_anim(false)
+		_update_body_model_anim(0.0)
 
 
 ## The scene's placeholder primitive is what the record REPLACES, so it is
@@ -312,10 +318,32 @@ func _hide_placeholder_meshes() -> void:
 			c.visible = false
 
 
-## Walk/idle swapped from the record's `animation_clips` -- never a clip
-## name written in code (a record that names none plays nothing).
-func _update_body_model_anim(moving: bool) -> void:
-	PlayerBodyModel.play(body_model_anim, _body_model, "walk" if moving else "idle")
+## The body's clip, chosen by SPEED through the rigstruct contract -- the
+## animator owns the bands, so no threshold lives here. The name still comes
+## from the record's `animation_clips` (a record that names none plays
+## nothing). An emote owns the body until it finishes; moving cancels an
+## INTERRUPTIBLE one, and a non-interruptible one keeps playing.
+func _update_body_model_anim(speed: float) -> void:
+	if rig_animator == null:
+		return
+	var emotes := EmoteService.get_instance()
+	if emotes.is_busy(entity_id):
+		if not rig_animator.is_moving(speed) or not emotes.cancel(entity_id):
+			return
+	var clip := rig_animator.apply_speed(speed)
+	if clip.is_empty():
+		return
+	# A one-shot that has finished hands the body back to locomotion.
+	rig_animator.tick()
+
+
+## Play a one-shot on this body (a hurt flinch, a cast, the attack swing).
+## The animator owns the priority law; this is the body's one door into it.
+## Returns {"ok", "clip", "reason"} -- a refusal names what outranks it.
+func play_body_one_shot(clip_id: String) -> Dictionary:
+	if rig_animator == null:
+		return {"ok": false, "clip": "", "reason": "the body has not mounted a rig yet"}
+	return rig_animator.request_one_shot(clip_id)
 
 # --- GM star (the GMIndicator feature, wired 2026-11-13) ------------------
 ## A GM body wears a floating gold star above it -- the 3D twin of the
@@ -360,6 +388,9 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 		# Emit the health_component truth, not the stale local field -- the
 		# component owns the damage path (the R37 dual-store lesson).
 		health_changed.emit(health_component.current_health, health_component.max_health, -dealt)
+		# Being hit is visible: the hurt flinch outranks every other one-shot
+		# (clips.json priority), so a landed blow is never a silent number.
+		play_body_one_shot("hurt")
 		var gl := _glog()
 		if gl:
 			gl.info("Player hit: %d %s damage (HP %d/%d)" % [

@@ -29,8 +29,8 @@
 #   ... one per profile in profiles.json
 #
 # THE CANON CONTRACT (do not rename -- rigstruct and the gear-fit law read
-# these): the 20 bones in BONES below, and the clips idle, walk, attack,
-# emote_wave, emote_bow.
+# these): the 20 bones in BONES below, and the clips idle, walk, run, attack,
+# cast, hurt, emote_wave, emote_bow.
 
 import json
 import os
@@ -75,7 +75,7 @@ CANON = {b[0]: b for b in BONES}
 
 # The clips every body carries. Order matters: fix_clip_ranges lays the first
 # two in their pinned NLA slots and appends the rest after them.
-CLIPS = ("idle", "walk", "attack", "emote_wave", "emote_bow")
+CLIPS = ("idle", "walk", "run", "attack", "cast", "hurt", "emote_wave", "emote_bow")
 
 # (part name, size (x, y, z), centre, palette key, bone, girth region)
 # Girth regions: shoulder / chest / waist / hip. A part with no region
@@ -332,6 +332,21 @@ def animate(arm):
     model_export_lib.key_quat(arm, "hips", [(1, (0, 0, 0)), (9, (0, 0.06, 0)), (17, (0, 0, 0)), (25, (0, -0.06, 0)), (33, (0, 0, 0))])
     model_export_lib.key_quat(arm, "chest", [(1, (0, 0, 0)), (9, (0, -0.05, 0)), (17, (0, 0, 0)), (25, (0, 0.05, 0)), (33, (0, 0, 0))])
 
+    # --- run: 24f cycle. The walk's gait at a shorter cycle, a bigger swing
+    #     and a forward lean; the only band above a walk, so it must read as
+    #     a different speed at a glance, not a faster walk.
+    model_export_lib.make_action(arm, "run")
+    model_export_lib.key_quat(arm, "thigh_l", [(1, (0.85, 0, 0)), (7, (-0.15, 0, 0)), (13, (-0.85, 0, 0)), (19, (0.15, 0, 0)), (25, (0.85, 0, 0))])
+    model_export_lib.key_quat(arm, "thigh_r", [(1, (-0.85, 0, 0)), (7, (0.15, 0, 0)), (13, (0.85, 0, 0)), (19, (-0.15, 0, 0)), (25, (-0.85, 0, 0))])
+    model_export_lib.key_quat(arm, "shin_l", [(1, (-0.25, 0, 0)), (7, (-1.15, 0, 0)), (13, (-0.2, 0, 0)), (19, (-0.55, 0, 0)), (25, (-0.25, 0, 0))])
+    model_export_lib.key_quat(arm, "shin_r", [(1, (-0.2, 0, 0)), (7, (-0.55, 0, 0)), (13, (-0.25, 0, 0)), (19, (-1.15, 0, 0)), (25, (-0.2, 0, 0))])
+    model_export_lib.key_quat(arm, "upper_arm_l", [(1, (-0.7, 0, 0.1)), (7, (0, 0, 0.12)), (13, (0.7, 0, 0.1)), (19, (0, 0, 0.12)), (25, (-0.7, 0, 0.1))])
+    model_export_lib.key_quat(arm, "upper_arm_r", [(1, (0.7, 0, -0.1)), (7, (0, 0, -0.12)), (13, (-0.7, 0, -0.1)), (19, (0, 0, -0.12)), (25, (0.7, 0, -0.1))])
+    model_export_lib.key_quat(arm, "lower_arm_l", [(1, (0.75, 0, 0)), (7, (0.5, 0, 0)), (13, (0.75, 0, 0)), (19, (0.55, 0, 0)), (25, (0.75, 0, 0))])
+    model_export_lib.key_quat(arm, "lower_arm_r", [(1, (0.75, 0, 0)), (7, (0.55, 0, 0)), (13, (0.75, 0, 0)), (19, (0.5, 0, 0)), (25, (0.75, 0, 0))])
+    model_export_lib.key_quat(arm, "hips", [(1, (0, 0.1, 0)), (7, (0, 0, 0)), (13, (0, -0.1, 0)), (19, (0, 0, 0)), (25, (0, 0.1, 0))])
+    model_export_lib.key_quat(arm, "chest", [(1, (0.22, 0, 0)), (7, (0.26, -0.06, 0)), (13, (0.22, 0, 0)), (19, (0.26, 0.06, 0)), (25, (0.22, 0, 0))])
+
     # --- attack: 20f one-shot. Right arm winds back, then drives forward
     #     past the guard while the chest follows through. A combat clip that
     #     only twitches a wrist reads as nothing at range.
@@ -340,6 +355,29 @@ def animate(arm):
     model_export_lib.key_quat(arm, "lower_arm_r", [(1, (0.12, 0, 0)), (5, (1.1, 0, 0)), (12, (0.05, 0, 0)), (20, (0.12, 0, 0))])
     model_export_lib.key_quat(arm, "chest", [(1, (0, 0, 0)), (5, (0, 0.35, 0)), (12, (0, -0.3, 0)), (20, (0, 0, 0))])
     model_export_lib.key_quat(arm, "upper_arm_l", [(1, (0, 0, 0.06)), (12, (0, 0, 0.35)), (20, (0, 0, 0.06))])
+
+    # --- cast: 32f one-shot. Both arms lift clear of the silhouette, the
+    #     chest opens and holds the channel, then the hands drive forward on
+    #     the release and settle. A spell must read at ten metres.
+    model_export_lib.make_action(arm, "cast")
+    model_export_lib.key_quat(arm, "upper_arm_l", [(1, (0, 0, 0.06)), (8, (-0.5, 0, 1.05)), (22, (-0.5, 0, 1.05)), (32, (0, 0, 0.06))])
+    model_export_lib.key_quat(arm, "upper_arm_r", [(1, (0, 0, -0.06)), (8, (-0.5, 0, -1.05)), (22, (-0.5, 0, -1.05)), (32, (0, 0, -0.06))])
+    model_export_lib.key_quat(arm, "lower_arm_l", [(1, (0.12, 0, 0)), (8, (0.15, 0, 0.35)), (22, (0.15, 0, 0.35)), (28, (0.9, 0, 0)), (32, (0.12, 0, 0))])
+    model_export_lib.key_quat(arm, "lower_arm_r", [(1, (0.12, 0, 0)), (8, (0.15, 0, -0.35)), (22, (0.15, 0, -0.35)), (28, (0.9, 0, 0)), (32, (0.12, 0, 0))])
+    model_export_lib.key_quat(arm, "chest", [(1, (0, 0, 0)), (8, (-0.14, 0, 0)), (22, (-0.14, 0, 0)), (32, (0, 0, 0))])
+    model_export_lib.key_quat(arm, "spine", [(1, (0, 0, 0)), (8, (-0.08, 0, 0)), (22, (-0.08, 0, 0)), (32, (0, 0, 0))])
+    model_export_lib.key_quat(arm, "head", [(1, (0, 0, 0)), (8, (-0.18, 0, 0)), (22, (-0.18, 0, 0)), (32, (0, 0, 0))])
+
+    # --- hurt: 14f one-shot. A hit has to be visible or the player cannot
+    #     tell a landed blow from a lag spike: the chest recoils, the head
+    #     snaps and the arms flinch.
+    model_export_lib.make_action(arm, "hurt")
+    model_export_lib.key_quat(arm, "chest", [(1, (0, 0, 0)), (3, (-0.4, 0, 0.08)), (8, (0.1, 0, 0)), (14, (0, 0, 0))])
+    model_export_lib.key_quat(arm, "spine", [(1, (0, 0, 0)), (3, (-0.25, 0, 0)), (14, (0, 0, 0))])
+    model_export_lib.key_quat(arm, "head", [(1, (0, 0, 0)), (3, (-0.45, 0, 0.1)), (8, (0.08, 0, 0)), (14, (0, 0, 0))])
+    model_export_lib.key_quat(arm, "upper_arm_l", [(1, (0, 0, 0.06)), (3, (-0.5, 0, 0.35)), (14, (0, 0, 0.06))])
+    model_export_lib.key_quat(arm, "upper_arm_r", [(1, (0, 0, -0.06)), (3, (-0.5, 0, -0.35)), (14, (0, 0, -0.06))])
+    model_export_lib.key_quat(arm, "hips", [(1, (0, 0, 0)), (3, (0.08, 0, 0)), (14, (0, 0, 0))])
 
     # --- emote_wave: 40f one-shot. The right arm lifts clear of the body and
     #     the hand swings twice; the head turns to the greeting.

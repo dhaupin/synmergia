@@ -5,8 +5,10 @@ extends SceneTree
 ##
 ## Legs:
 ##   1. the spec is internally consistent: one root, every parent, fit bone,
-##      clip bone and emote clip resolves; 20 canonical bones; 5 canon clips
-##   2. the loop/one-shot law: idle and walk loop, the rest do not
+##      clip bone and emote clip resolves; 20 canonical bones; 8 canon clips
+##   2. the kind law and the selection contract: idle/walk/run are loops with
+##      speed bands that tile 0..infinity, one-shots carry a priority ladder,
+##      and the bands are READ (mutating the record moves the selection)
 ##   3. unknown bone / clip / emote / fit slot REFUSE and name what they got
 ##   4. the emote rules on a real AnimationPlayer: an unknown verb refuses,
 ##      a repeat refuses on cooldown, an emote cannot interrupt a
@@ -71,16 +73,51 @@ func _initialize() -> void:
 	_check(rig.fit_bone("weapon_main") == "hand_r", "the main-hand fit slot is hand_r")
 
 	# --- 2. the clip catalog and its loop law --------------------------
-	var want_clips := ["idle", "walk", "attack", "emote_wave", "emote_bow"]
+	var want_clips := ["idle", "walk", "run", "attack", "cast", "hurt", "emote_wave", "emote_bow"]
 	var have_clips := Array(rig.clip_ids())
-	_check(have_clips == want_clips, "the five canon clips are the catalog (got %s)" % str(have_clips))
-	_check(bool(rig.clip("idle").get("loop", false)) and bool(rig.clip("walk").get("loop", false)),
-		"idle and walk loop")
+	_check(have_clips == want_clips, "the eight canon clips are the catalog (got %s)" % str(have_clips))
+	_check(str(rig.clip("idle").get("kind", "")) == "loop"
+		and str(rig.clip("walk").get("kind", "")) == "loop"
+		and str(rig.clip("run").get("kind", "")) == "loop",
+		"idle, walk and run are the loop (locomotion) states")
 	var oneshot_ok := true
-	for cid in ["attack", "emote_wave", "emote_bow"]:
-		if not bool(rig.clip(cid).get("one_shot", false)) or bool(rig.clip(cid).get("loop", true)):
+	for cid in ["attack", "cast", "hurt", "emote_wave", "emote_bow"]:
+		if not rig.is_one_shot(cid) or str(rig.clip(cid).get("kind", "")) == "loop":
 			oneshot_ok = false
-	_check(oneshot_ok, "attack and both emote clips are one-shots")
+	_check(oneshot_ok, "attack, cast, hurt and both emote clips are one-shots")
+	_check(rig.one_shot_priority("hurt") > rig.one_shot_priority("cast")
+		and rig.one_shot_priority("cast") > rig.one_shot_priority("attack")
+		and rig.one_shot_priority("attack") > rig.one_shot_priority("emote_wave"),
+		"the one-shot ladder is hurt > cast > attack > emote (%d > %d > %d > %d)" % [
+			rig.one_shot_priority("hurt"), rig.one_shot_priority("cast"),
+			rig.one_shot_priority("attack"), rig.one_shot_priority("emote_wave")])
+	_check(rig.one_shot_interrupts("hurt") and not rig.one_shot_interrupts("attack"),
+		"only hurt declares that it interrupts (a swing does not cut a cast)")
+	_check(rig.locomotion_clip(0.0) == "idle" and rig.locomotion_clip(1.2) == "walk"
+		and rig.locomotion_clip(9.3) == "run",
+		"the locomotion bands select idle / walk / run from speed (%s)" % rig.band_list())
+	# The band law is read from the record, so breaking the record must break
+	# the selection -- a threshold hardcoded in code would survive this.
+	var saved_clips: Array = rig.clips.get("clips", []).duplicate(true)
+	for c in rig.clips["clips"]:
+		if str(c.get("id", "")) == "walk":
+			c["locomotion"]["speed_max"] = 1.0
+	var saved_errors: PackedStringArray = rig.errors.duplicate()
+	rig._check_locomotion_bands()
+	var gap_named := false
+	for e in rig.errors:
+		if str(e).contains("do not meet"):
+			gap_named = true
+	_check(gap_named, "a band that does not meet its neighbour is refused by name")
+	# Now close the gap it opened: the selection must follow the record.
+	for c in rig.clips["clips"]:
+		if str(c.get("id", "")) == "run":
+			c["locomotion"]["speed_min"] = 1.0
+	var mutated := rig.locomotion_clip(1.5)
+	_check(mutated == "run", "the mutated band moves the selection (1.5 m/s -> '%s', bands %s)" % [mutated, rig.band_list()])
+	rig.clips["clips"] = saved_clips
+	rig.errors = saved_errors
+	_check(rig.locomotion_clip(1.2) == "walk", "the restored record selects a walk again")
 	var clip_bones_ok := true
 	for c in rig.clips.get("clips", []):
 		for bn in c.get("bones", []):
@@ -157,8 +194,8 @@ func _initialize() -> void:
 			var results: Array = (parsed as Dictionary).get("results", [])
 			if results.size() > 0:
 				stats = (results[0] as Dictionary).get("stats", {})
-		_check(int(stats.get("bones", 0)) == 20 and stats.get("clips", []).size() == 5,
-			"the fixture grades as 20 bones and 5 clips (got %s bones, %s clips)" % [
+		_check(int(stats.get("bones", 0)) == 20 and stats.get("clips", []).size() == 8,
+			"the fixture grades as 20 bones and 8 clips (got %s bones, %s clips)" % [
 				str(stats.get("bones", 0)), str(stats.get("clips", []).size())])
 	else:
 		_skip("no fixture on this host (/tmp/rigstruct_fixture) -- run the blender builder to grade a real .glb")

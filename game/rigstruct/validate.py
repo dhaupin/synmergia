@@ -57,9 +57,55 @@ def load_spec(spec_dir=SPEC_DIR):
 		raise ValueError("skeleton.json must have exactly one root bone (got %d)" % roots)
 	skel["_names"] = names
 	skel["_parents"] = {b["name"]: b.get("parent") for b in bones}
+	_validate_clip_contract(out["clips"])
 	out["clips"]["_ids"] = [c["id"] for c in out["clips"].get("clips", [])]
 	out["emotes"]["_ids"] = [e["id"] for e in out["emotes"].get("emotes", [])]
 	return out
+
+
+
+def _validate_clip_contract(clips):
+	"""The selection contract: every clip says WHAT KIND it is, a loop clip
+	owns the locomotion band it covers, and the bands tile 0..infinity with
+	no gap. A gap is a speed at which the body would animate nothing, so it
+	is refused at load rather than discovered by a player mid-run."""
+	bands = []
+	for c in clips.get("clips", []):
+		cid = c.get("id")
+		if not cid:
+			raise ValueError("a clip has no id")
+		kind = c.get("kind")
+		if kind not in ("loop", "one_shot"):
+			raise ValueError("clip %s kind must be loop or one_shot (got %r)" % (cid, kind))
+		if kind == "one_shot":
+			if not isinstance(c.get("priority"), int) or c.get("priority") <= 0:
+				raise ValueError("one_shot clip %s needs a positive integer priority" % cid)
+			if not isinstance(c.get("interrupts"), bool):
+				raise ValueError("one_shot clip %s must declare interrupts true/false" % cid)
+			continue
+		band = c.get("locomotion") or {}
+		if "speed_min" not in band or "speed_max" not in band:
+			raise ValueError("loop clip %s needs locomotion.speed_min and speed_max" % cid)
+		if band["speed_min"] is None or float(band["speed_min"]) < 0:
+			raise ValueError("loop clip %s has an invalid speed_min" % cid)
+		if band["speed_max"] is not None and float(band["speed_max"]) <= float(band["speed_min"]):
+			raise ValueError("loop clip %s ends at or below where it starts" % cid)
+		bands.append((cid, float(band["speed_min"]), band["speed_max"]))
+	if not bands:
+		raise ValueError("no loop clip carries a locomotion band")
+	bands.sort(key=lambda b: b[1])
+	if abs(bands[0][1]) > 0.0001:
+		raise ValueError("locomotion bands start at %s m/s, not 0" % bands[0][1])
+	for i, (cid, lo, hi) in enumerate(bands):
+		if hi is None:
+			if i != len(bands) - 1:
+				raise ValueError("locomotion band %s has no upper bound but is not the last" % cid)
+			continue
+		if i + 1 == len(bands):
+			raise ValueError("the last locomotion band (%s) must be open-ended" % cid)
+		if abs(bands[i + 1][1] - float(hi)) > 0.0001:
+			raise ValueError("locomotion bands %s and %s do not meet (%s vs %s)"
+			                 % (cid, bands[i + 1][0], hi, bands[i + 1][1]))
 
 
 def read_glb(path):
@@ -82,6 +128,23 @@ def read_glb(path):
 			break
 		pos += 8 + blen
 	return js, bin_len
+
+
+
+def _clip_durations(anim, js):
+	"""Each sampler's input accessor max-min, in seconds. The exporter writes
+	min/max on the input accessors; a sampler without them is measured as 0."""
+	accs = js.get("accessors", [])
+	out = []
+	for smp in anim.get("samplers", []):
+		idx = smp.get("input")
+		if idx is None or not (0 <= idx < len(accs)):
+			out.append(0.0)
+			continue
+		rng = accs[idx].get("max") or []
+		lo = (accs[idx].get("min") or [0.0])[0]
+		out.append(float(rng[0]) - float(lo) if rng else 0.0)
+	return out
 
 
 def _node_names(js):
@@ -177,6 +240,18 @@ def validate_glb(path, spec, allow_missing_clips=False):
 	if extra_clips:
 		notes.append("extra clip(s) beyond the canon: %s" % ", ".join(extra_clips))
 	for a in anims:
+		# A clip at t=0 has no keys or a zero-length range: it "exists" by
+		# name and animates nothing, which is how the old slot table shipped
+		# dead clips. Refuse it here.
+		durations = _clip_durations(a, js)
+		if not durations:
+			viol.append("clip %s has no samplers (a name with no animation)"
+				% a.get("name", "?"))
+		elif max(durations) <= 0.0:
+			viol.append("clip %s has zero duration (every sampler is t=0)"
+				% a.get("name", "?"))
+		if not a.get("channels"):
+			viol.append("clip %s has no channels" % a.get("name", "?"))
 		for ch in a.get("channels", []):
 			node = (ch.get("target") or {}).get("node")
 			if node is None:
