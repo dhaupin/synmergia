@@ -2051,6 +2051,20 @@ func _retire_zone_bodies(key: String) -> void:
 		_globe_spawns = kept
 
 
+## The quests a fresh body is GRANTED at boot rather than offered. The kill
+## and insight bridges need live quests to credit, and the Awakening is the
+## opening state, not an offer.
+##
+## ONE SOURCE: `test_data_naming_lint` (chain symmetry) and
+## `test_quest_chain` (the spine walk) read this list to know which beats may
+## not carry a gating `previous_quest_id` -- a gate would refuse the grant
+## that happens here.
+const STARTER_QUESTS: Array = [
+	"quest_wolves_hunt",
+	"quest_watch_the_sky",
+	"quest_main_awakening",
+]
+
 ## Auto-accept the Wolf Hunt quest and the Watch-the-sky daily for the
 ## local player (planar-retirement Step 2, ported from world_playable):
 ## the kill + insight objective bridges need live quests to credit. The
@@ -2066,15 +2080,9 @@ func _accept_starter_quests() -> void:
 	if qs == null or not qs.has_method("accept_quest"):
 		return
 	var active: Array = qs.get_active_quests(player_id) if qs.has_method("get_active_quests") else []
-	if not active.has("quest_wolves_hunt"):
-		qs.accept_quest(player_id, "quest_wolves_hunt")
-	if not active.has("quest_watch_the_sky"):
-		qs.accept_quest(player_id, "quest_watch_the_sky")
-	# The main spine's first beat (The Awakening) has no giver NPC -- it
-	# is the opening state, not an offer -- and it gates quest_main_teachings.
-	# Accept it here so the elder's spine offer is reachable.
-	if not active.has("quest_main_awakening"):
-		qs.accept_quest(player_id, "quest_main_awakening")
+	for quest_id in STARTER_QUESTS:
+		if not active.has(quest_id):
+			qs.accept_quest(player_id, quest_id)
 
 
 ## The spawn surface for a wildlife entry: the town-NPC walk law

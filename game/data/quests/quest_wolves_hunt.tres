@@ -11,6 +11,7 @@ quest_type = 1
 difficulty = 1
 giver_npc_id = "npc_village_elder"
 turn_in_npc_id = "npc_village_elder"
+next_quest_id = "quest_main_awakening"
 min_level = 1
 max_level = 10
 objectives = [{"id": "kill_wolves", "type": 0, "target": "Wolf", "count": 10}]

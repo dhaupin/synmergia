@@ -42,6 +42,12 @@ signal quest_completed(player_id: String, quest_id: String)
 signal quest_rewarded(player_id: String, quest_id: String, rewards: Dictionary)
 signal quest_failed(player_id: String, quest_id: String, reason: String)
 
+## Emitted when a turn-in reveals the authored sequel (`next_quest_id`).
+## `previous_quest_id` / `required_quests` are the backward half of the
+## chain law (they gate ACCEPTANCE); this is the forward half -- what the
+## spine opens next. Derived from the rewarded state, never stored twice.
+signal quest_unlocked(player_id: String, quest_id: String)
+
 ## Frame-level notification dispatch (typed-Kind pipeline).
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 
@@ -516,6 +522,84 @@ func _first_unmet_prereq(player_data: Dictionary, quest: QuestData) -> String:
 			return prereq_id
 	return ""
 
+## --- The forward half of the chain law ------------------------------------
+##
+## `previous_quest_id` / `required_quests` gate acceptance; `next_quest_id`
+## is the other half of the same link and was authored on quests while being
+## read by NOTHING, so the spine dead-ended: turning a quest in announced no
+## sequel and nothing could ask what a quest opens. These derive the forward
+## link off the records and derive "unlocked" from the rewarded state, so the
+## unlock has one source (the authored link + the state) and nothing new to
+## persist. `test_quest_chain.gd` walks the spine on all of it.
+
+## The authored sequel id, or "" when the record ends the chain.
+func get_quest_successor(quest_id: String) -> String:
+	var quest := _load_quest_data(quest_id)
+	if quest == null:
+		return ""
+	return str(quest.next_quest_id)
+
+## Every quest whose `next_quest_id` names `quest_id`. Derived from the
+## catalog so a hand-authored `next` and the accept gate cannot disagree
+## about who opens what.
+func get_quest_predecessors(quest_id: String) -> Array:
+	var out: Array = []
+	if DataService == null or not DataService.has_method("get_all_quests"):
+		return out
+	for quest in DataService.get_all_quests():
+		if quest == null or not ("next_quest_id" in quest):
+			continue
+		if str(quest.next_quest_id) == quest_id and str(quest.id) != quest_id:
+			out.append(str(quest.id))
+	return out
+
+## True when nothing names this quest as its sequel (a spine head or a thread
+## root), or when SOME predecessor has been turned in. Any-not-all on
+## purpose: a quest with two authored entrances must not need both, and an
+## unrewarded branch must not strand the other.
+func is_quest_unlocked(player_id: String, quest_id: String) -> bool:
+	var preds: Array = get_quest_predecessors(quest_id)
+	if preds.is_empty():
+		return true
+	var player_data: Dictionary = _player_quests.get(player_id, {})
+	for pred_id in preds:
+		var state := int(player_data.get(pred_id, {}).get("state", QuestData.QuestState.LOCKED))
+		if state == QuestData.QuestState.REWARDED:
+			return true
+	return false
+
+## Sequels currently open to the player: every rewarded quest's successor
+## that is not itself rewarded yet. The roster a HUD hint or the quest log
+## reads; it is a query, not a second ledger.
+func get_unlocked_quests(player_id: String) -> Array:
+	var player_data: Dictionary = _player_quests.get(player_id, {})
+	var out: Array = []
+	for quest_id in player_data:
+		if int(player_data[quest_id].get("state", QuestData.QuestState.LOCKED)) != QuestData.QuestState.REWARDED:
+			continue
+		var next_id := get_quest_successor(str(quest_id))
+		if next_id.is_empty() or out.has(next_id):
+			continue
+		if int(player_data.get(next_id, {}).get("state", QuestData.QuestState.LOCKED)) == QuestData.QuestState.REWARDED:
+			continue
+		out.append(next_id)
+	return out
+
+## Announce a turn-in's sequel exactly once. A dangling link is named, never
+## swallowed: the spine's next hop must resolve or the data is wrong.
+func _announce_successor(player_id: String, quest: QuestData) -> void:
+	var next_id := str(quest.next_quest_id)
+	if next_id.is_empty():
+		return
+	if not _is_valid_quest_id(next_id):
+		GameLog.warn("QuestService: %s next_quest_id '%s' resolves to no record" % [str(quest.id), next_id])
+		return
+	var next_state := int(_player_quests.get(player_id, {}).get(next_id, {}).get("state", QuestData.QuestState.LOCKED))
+	if next_state == QuestData.QuestState.REWARDED:
+		return
+	quest_unlocked.emit(player_id, next_id)
+	GameLog.info("QuestService: %s opens %s" % [str(quest.id), next_id])
+
 func _load_quest_data(quest_id: String) -> QuestData:
 	if DataService:
 		return DataService.get_quest(quest_id)
@@ -710,6 +794,7 @@ func turn_in_quest(player_id: String, quest_id: String) -> bool:
 
 	_persist_player_quests(player_id)
 	quest_rewarded.emit(player_id, quest_id, rewards)
+	_announce_successor(player_id, quest)
 	GameLog.info("QuestService: %s turned in quest %s" % [player_id, quest_id])
 	return true
 
