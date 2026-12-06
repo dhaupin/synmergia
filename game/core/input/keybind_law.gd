@@ -112,6 +112,10 @@ const OTHER_BINDINGS: Dictionary = {
 	# F5 is the room board: the dungeon/arena list a player can CHOOSE from.
 	# It sits beside the lobby's L because LFG posts are not rooms.
 	"open_rooms": {"key": KEY_F5, "panel": "rooms"},
+	# F4 is the SESSION lobby: host or join a loopback session. NetSession had
+	# a transport and no surface, so nobody could host; it sits one key before
+	# the room board because a session is the wider door.
+	"open_session": {"key": KEY_F4, "panel": "session"},
 	"open_mounts": {"key": KEY_U, "panel": "mounts"},
 	"open_voting": {"key": KEY_F9, "panel": "voting"},
 	# Not a MenuManager panel: the HUD children and the back stack. `open_map`
