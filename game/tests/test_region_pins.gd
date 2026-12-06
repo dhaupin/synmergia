@@ -93,8 +93,12 @@ func _run() -> void:
 	var territories := _load_dir("res://data/territories")
 	var landmarks := _load_dir("res://data/landmarks")
 	var bosses := _load_dir("res://data/world_bosses")
-	_check("the authored books load (3 territories, landmarks, 4 bosses)",
-		territories.size() == 3 and landmarks.size() >= 7 and bosses.size() == 4)
+	# The boss count is a shipped-record pin, like the model registry's: it moves
+	# when a boss record lands. 4 -> 5 with `world_boss_vault_warden`, the room
+	# boss of the Sunken Vault (an instanced encounter whose record routes it to
+	# its room through the same shelf the world bosses use).
+	_check("the authored books load (3 territories, landmarks, 5 bosses)",
+		territories.size() == 3 and landmarks.size() >= 7 and bosses.size() == 5)
 
 	# R1 / R2: the shipped territories.
 	var tpins: Array = _pins.pins_for_territories(territories, landmarks)

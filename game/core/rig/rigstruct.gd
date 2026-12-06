@@ -15,8 +15,8 @@
 ## Dictionary for an unknown id and record why in `last_refusal`, because a
 ## silent {} is how "the emote did nothing" becomes a bug report about a
 ## player instead of about the data.
-class_name RigStruct
 extends RefCounted
+class_name RigStruct
 
 const SPEC_ROOT: String = "res://rigstruct/"
 

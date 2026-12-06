@@ -16,8 +16,8 @@
 ## A refusal is named. A body with no profile, or a gear piece whose attach
 ## bone the profile cannot size, refuses rather than guessing 1.0.
 
-class_name BodyProfile
 extends RefCounted
+class_name BodyProfile
 
 const PROFILES_PATH: String = "res://data/body/profiles.json"
 const CANON_HEIGHT_M: float = 1.86

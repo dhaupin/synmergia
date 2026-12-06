@@ -22,8 +22,8 @@
 ## REFUSALS ARE NAMED. A body that does not carry a clip is refused by name
 ## (`ModelData.animation_clips` names it, the asset lacks it) and the previous
 ## clip keeps playing -- a silent idle is worse than a refusal a log can read.
-class_name RigAnimator
 extends RefCounted
+class_name RigAnimator
 
 ## The body this animator drives. Null (or a missing AnimationPlayer) makes
 ## every call a named no-op rather than an error storm.
