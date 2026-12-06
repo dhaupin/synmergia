@@ -665,6 +665,107 @@ func is_instance_cleared(instance_id: String) -> bool:
 	var data: Dictionary = _instances.get(instance_id, {})
 	return bool(data.get("cleared", false))
 
+## ONE ANSWER TO "WHAT IS THIS ID?" -------------------------------------------
+## A room id and a zone id are both strings, and `get_zone()` answers null for
+## either kind of mistake: the horde asked `get_zone("instance_1")`, got null,
+## and spawned a second boss at the world origin beside the room's own. That
+## call site was fixed, but the next service to resolve an id it did not create
+## would make the same mistake -- so the answer lives here, once.
+##
+## Answers a dictionary:
+##   kind        "zone" | "room" | "" (nothing resolved)
+##   zone        the base/zonal ZoneData (a room answers its BASE zone)
+##   base_zone_id the zone id the answer is about
+##   seat        Vector3 -- the room's shelf-derived floor, or the zone's
+##               authored bind point (falling back to its centre)
+##   radius      float -- the zone's authored radius, 0.0 when it has none
+##   refusal     a named reason when the id resolves to nothing honest
+func resolve_zone_or_room(id: String) -> Dictionary:
+	var answer := {
+		"kind": "",
+		"zone": null,
+		"base_zone_id": "",
+		"seat": Vector3.ZERO,
+		"radius": 0.0,
+		"refusal": "",
+	}
+	if id == "":
+		answer["refusal"] = "no id to resolve"
+		return answer
+	var room: Dictionary = _instances.get(id, {})
+	if not room.is_empty():
+		answer["kind"] = "room"
+		var base_id := str(room.get("base_zone_id", ""))
+		answer["base_zone_id"] = base_id
+		if base_id == "":
+			answer["refusal"] = "room '%s' names no base zone, so it has no floor or radius" % id
+			return answer
+		var base_zone = get_zone(base_id)
+		if base_zone == null:
+			answer["refusal"] = "room '%s' names base zone '%s', which is not authored" % [id, base_id]
+			return answer
+		answer["zone"] = base_zone
+		answer["radius"] = _radius_of(base_zone)
+		var seat := _room_seat(base_zone)
+		if str(seat.get("refusal", "")) != "":
+			answer["refusal"] = "room '%s' has no honest seat: %s" % [id, str(seat["refusal"])]
+			return answer
+		answer["seat"] = seat.get("position", Vector3.ZERO)
+		return answer
+	var zone = get_zone(id)
+	if zone == null:
+		answer["refusal"] = "'%s' is neither a zone nor a room" % id
+		return answer
+	answer["kind"] = "zone"
+	answer["zone"] = zone
+	answer["base_zone_id"] = id
+	answer["radius"] = _radius_of(zone)
+	answer["seat"] = _zone_seat_of(zone)
+	return answer
+
+
+## Is this id a live room? The question `get_zone()` cannot answer.
+func is_room_id(id: String) -> bool:
+	return not _instances.get(id, {}).is_empty()
+
+
+## A room's floor is DERIVED from its base zone's shelf by SpawnService -- the
+## one law that already places an instance boss. A room with nothing to derive
+## from refuses rather than handing back the world origin.
+func _room_seat(base_zone) -> Dictionary:
+	var ss = get_node_or_null("/root/SpawnService")
+	if ss == null or not ss.has_method("instance_boss_position"):
+		return {"position": Vector3.ZERO, "refusal": "no SpawnService to derive a room seat"}
+	var placed: Dictionary = ss.instance_boss_position(base_zone)
+	if str(placed.get("refusal", "")) != "":
+		return {"position": Vector3.ZERO, "refusal": str(placed["refusal"])}
+	return {"position": placed.get("position", Vector3.ZERO), "refusal": ""}
+
+
+## A zone's authored bind point is where a body stands in it; its centre is the
+## fallback. Neither is invented here.
+func _zone_seat_of(zone) -> Vector3:
+	if zone != null:
+		if "bind_point" in zone:
+			var bind: Variant = zone.get("bind_point")
+			if bind is Vector3 and not (bind as Vector3).is_zero_approx():
+				return bind
+		if "zone_center" in zone:
+			return zone.get("zone_center")
+		elif "center" in zone:
+			return zone.get("center")
+	return Vector3.ZERO
+
+
+func _radius_of(zone) -> float:
+	if zone != null:
+		if "zone_radius" in zone:
+			return float(zone.zone_radius)
+		elif "radius" in zone:
+			return float(zone.radius)
+	return 0.0
+
+
 ## The owner's live instance of a base zone, or "". One room per owner per
 ## zone: two simultaneous rooms of the same dungeon each carry a boss, and each
 ## boss death pays -- which is how a re-created room paid the same reward twice.

@@ -573,9 +573,9 @@ func _wave_boss_template(h: Dictionary) -> String:
 ## instance law, never through a zone record: a room is not a zone.
 func _room_boss(zone_id: String):
 	var zm := get_node_or_null("/root/ZoneManager")
-	if zm == null or not zm.has_method("get_instance"):
+	if zm == null or not zm.has_method("is_room_id"):
 		return null
-	if zm.get_instance(zone_id).is_empty():
+	if not zm.is_room_id(zone_id):
 		return null
 	var ss := get_node_or_null("/root/SpawnService")
 	if ss == null or not ss.has_method("get_instance_boss"):
@@ -940,30 +940,22 @@ func _zone_data(zone_id: String):
 ## zone_center/zone_radius; stub dictionaries may use center/radius.
 ## Defaults [Vector3.ZERO, 0.0] when unknown.
 func _zone_center_radius(zone_id: String) -> Array:
-	# An instance id is a ROOM, not a zone record. The zone-centre fallback
-	# handed a room's horde (0,0,0), which spawned a second "Vault Warden" at
-	# the world origin beside the room's own boss. The room's floor is derived
-	# from its BASE zone's shelf, and that is the only honest centre for
-	# anything the horde spawns inside it -- one law, one door.
+	# A room id is not a zone id, and `get_zone()` answers null for both
+	# mistakes. That cost a second "Vault Warden" at the world origin once; the
+	# question now has ONE answer (ZoneManager.resolve_zone_or_room), so this
+	# site cannot be the next one to guess.
 	var zm := get_node_or_null("/root/ZoneManager")
-	if zm != null and zm.has_method("get_instance"):
-		var room: Dictionary = zm.get_instance(zone_id)
-		if not room.is_empty():
-			var base_id := str(room.get("base_zone_id", ""))
-			var base_zone = _zone_data(base_id)
-			var room_centre := Vector3.ZERO
-			var ss := get_node_or_null("/root/SpawnService")
-			if ss != null and ss.has_method("instance_boss_position") and base_zone != null:
-				var placed: Dictionary = ss.instance_boss_position(base_zone)
-				if str(placed.get("refusal", "")) == "":
-					room_centre = placed.get("position", Vector3.ZERO)
-			if room_centre.is_zero_approx() and base_zone != null and "zone_center" in base_zone:
-				room_centre = base_zone.zone_center
-			var room_radius := 0.0
-			if base_zone != null and "zone_radius" in base_zone:
-				room_radius = float(base_zone.zone_radius)
-			return [room_centre, room_radius]
-	var zone = _zone_data(zone_id)
+	if zm == null or not zm.has_method("resolve_zone_or_room"):
+		return [Vector3.ZERO, 0.0]
+	var answer: Dictionary = zm.resolve_zone_or_room(zone_id)
+	var refusal := str(answer.get("refusal", ""))
+	if refusal != "":
+		GameLog.info("HordeEventService: %s" % refusal)
+		return [Vector3.ZERO, 0.0]
+	if str(answer.get("kind", "")) == "room":
+		# A room rings around the seat its own shelf derives -- never the origin.
+		return [answer.get("seat", Vector3.ZERO), float(answer.get("radius", 0.0))]
+	var zone = answer.get("zone", null)
 	if zone == null:
 		return [Vector3.ZERO, 0.0]
 	var center: Vector3 = Vector3.ZERO
@@ -977,6 +969,7 @@ func _zone_center_radius(zone_id: String) -> Array:
 	elif "radius" in zone:
 		radius = float(zone.radius)
 	return [center, radius]
+
 
 ## Horde mobs inherit a template from the zone's own spawn points so a
 ## horde matches what the zone already populates with.
