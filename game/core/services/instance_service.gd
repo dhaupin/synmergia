@@ -34,8 +34,19 @@ signal dungeon_session_opened(zone_id: String, instance_id: String, members: Arr
 signal dungeon_return_requested(return_map: Dictionary)
 
 ## zone_id -> true for zones with a live instance pair
-## (base + live instance). Rebuilt in _ready from ZoneManager.
+## (base + live instance). Rebuilt from ZoneManager truth, and PULLED
+## current by every reader (see _ensure_arena_registry).
 var _arena_zones := {}
+## A boot where InstanceService._ready ran BEFORE the zones existed built an
+## empty map and then answered "not a dungeon" for a dungeon for the rest of
+## the session -- the core slice only passed because an earlier beat created
+## and destroyed a room, which rebuilt this registry as a side effect. Two
+## flags make that state impossible: every signal that can change the answer
+## marks the registry dirty, and the zone count the last build could SEE is
+## remembered, so zones that were already in the table when the build looked
+## (or arrived without a signal) are caught on the next read.
+var _arena_dirty: bool = true
+var _arena_built_zones: int = -1
 
 ## Optional direct seam for tests/tools: force the "live instance"
 ## that join_instance returns, keyed by base zone id. Real routing
@@ -56,7 +67,6 @@ const DUNGEON_SWEEP_SECONDS: float = 5.0
 ## until the next boot). The subscription is the real consumer: every
 ## lifecycle change re-rebuilds the registry from ZoneManager truth.
 func _ready() -> void:
-	_rebuild_arena_registry()
 	if ZoneManager != null:
 		if ZoneManager.has_signal("instance_created") \
 				and not ZoneManager.instance_created.is_connected(_on_zone_instance_created):
@@ -64,6 +74,16 @@ func _ready() -> void:
 		if ZoneManager.has_signal("instance_destroyed") \
 				and not ZoneManager.instance_destroyed.is_connected(_on_zone_instance_destroyed):
 			ZoneManager.instance_destroyed.connect(_on_zone_instance_destroyed)
+		# Zones arrive AFTER this service in a boot: connect the registration
+		# door so a zone that lands later invalidates the map instead of
+		# leaving a dungeon answering "not a dungeon" forever.
+		if ZoneManager.has_signal("zone_loaded") \
+				and not ZoneManager.zone_loaded.is_connected(_on_zone_registered):
+			ZoneManager.zone_loaded.connect(_on_zone_registered)
+		if ZoneManager.has_signal("zone_unloaded") \
+				and not ZoneManager.zone_unloaded.is_connected(_on_zone_unloaded):
+			ZoneManager.zone_unloaded.connect(_on_zone_unloaded)
+	_ensure_arena_registry()
 	var sweep := Timer.new()
 	sweep.wait_time = DUNGEON_SWEEP_SECONDS
 	sweep.autostart = true
@@ -73,19 +93,40 @@ func _ready() -> void:
 
 
 func _on_zone_instance_created(_instance_id: String, _zone_data) -> void:
-	_rebuild_arena_registry()
+	_arena_dirty = true
+	_ensure_arena_registry()
 	GameLog.info("InstanceService: a zone instance was created; the instanced-zone registry rebuilt")
 
 func _on_zone_instance_destroyed(_instance_id: String) -> void:
-	_rebuild_arena_registry()
+	_arena_dirty = true
+	_ensure_arena_registry()
 	GameLog.info("InstanceService: a zone instance was destroyed; the instanced-zone registry rebuilt")
+
+func _on_zone_registered(_zone_data) -> void:
+	_arena_dirty = true
+
+func _on_zone_unloaded(_zone_id: String) -> void:
+	_arena_dirty = true
+
+## The ONE read door for every consumer of the registry: rebuilds when a
+## signal marked it dirty or when the zone table has a different size than
+## the last build could see. Idempotent -- with nothing changed it does
+## nothing, so a per-frame reader costs a size compare.
+func _ensure_arena_registry() -> void:
+	if ZoneManager == null:
+		return
+	if _arena_dirty or _arena_built_zones != ZoneManager._zones.size():
+		_rebuild_arena_registry()
+
 
 ## Zones that DECLARE themselves instanced (from ZoneData), plus any
 ## live instances registered in ZoneManager. Both keyed by base zone
 ## id for the contract API.
 func _rebuild_arena_registry() -> void:
 	_arena_zones.clear()
+	_arena_dirty = false
 	if ZoneManager == null:
+		_arena_built_zones = -1
 		return
 	# Registered live instances (loaded from persistence or created
 	# this boot) count as arena zones too.
@@ -101,6 +142,7 @@ func _rebuild_arena_registry() -> void:
 		var zone = ZoneManager._zones[zone_id]
 		if zone != null and "is_instanced" in zone and zone.is_instanced:
 			_arena_zones[zone.id] = true
+	_arena_built_zones = ZoneManager._zones.size()
 
 
 ## The contract for one instanced zone (planar gravity + lobby rules).
@@ -240,6 +282,7 @@ func live_instance_id(zone_id: String) -> String:
 ## True when the zone declares itself instanced (ZoneData flag) or
 ## has a live instance.
 func is_instanced_zone(zone_id: String) -> bool:
+	_ensure_arena_registry()
 	return _arena_zones.has(zone_id)
 
 
@@ -401,6 +444,7 @@ func _age_dungeon_session(instance_id: String, seconds: float, idle_seconds: flo
 
 ## One-shot re-read of the registry (after external instance churn).
 func refresh_registry() -> void:
+	_arena_dirty = true
 	_rebuild_arena_registry()
 
 
