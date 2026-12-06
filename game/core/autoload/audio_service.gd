@@ -30,6 +30,10 @@ const SOUNDS := {
 	"ancient_door_open": "res://audio/ancient_door_open.wav",
 	"mystery_solved": "res://audio/mystery_solved.wav",
 	"ui_click": "res://audio/ui_click.wav",
+	# The two sounds a landed blow makes (scripts/gen_combat_audio.py).
+	# play_at() them at the body that took the hit, never at the camera.
+	"hit_land": "res://audio/hit_land.wav",
+	"hit_crit": "res://audio/hit_crit.wav",
 }
 
 ## Ambience loop name -> stream path. Played on LOOP players (their
@@ -91,6 +95,12 @@ var _positional_next: int = 0
 
 var _music_player: AudioStreamPlayer = null
 var _music_path: String = ""
+## Bounded record of what this service was asked to play -- the read door a
+## gate needs to prove a sound was requested (the same shape the toast face
+## exposes for a queued message). Headless-safe: the players no-op, the record
+## still tells the truth about the CALL.
+const PLAY_LOG_SIZE: int = 64
+var _play_log: Array = []
 
 ## --- Account audio settings (the Audio tab's live settings) ---
 ##
@@ -208,6 +218,7 @@ func play(sound_name: String, volume_db: float = 0.0) -> void:
 	player.stream = _streams[sound_name]
 	player.volume_db = volume_db + _gain_db(_sfx_volume)
 	player.play()
+	_record_play(sound_name, null, false)
 
 
 ## Convenience wrappers (call sites read as intent, not volumes).
@@ -389,6 +400,25 @@ func play_at(sound_name: String, position: Vector3, volume_db: float = 0.0) -> v
 	player.global_position = position
 	player.volume_db = volume_db + _gain_db(_sfx_volume)
 	player.play()
+	_record_play(sound_name, position, true)
+
+
+## What was played, oldest first, at most PLAY_LOG_SIZE entries. Entries are
+## `{sound, position, positional, msec}`; `position` is null for a 2D one-shot.
+## A gate reads this instead of reaching into the pools.
+func recent_plays() -> Array:
+	return _play_log.duplicate()
+
+
+func _record_play(sound_name: String, position: Variant, positional: bool) -> void:
+	_play_log.append({
+		"sound": sound_name,
+		"position": position,
+		"positional": positional,
+		"msec": Time.get_ticks_msec(),
+	})
+	while _play_log.size() > PLAY_LOG_SIZE:
+		_play_log.pop_front()
 
 
 ## Music: static track playback (studio renders -- almanac suite,
