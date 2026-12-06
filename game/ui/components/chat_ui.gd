@@ -622,7 +622,15 @@ func _handle_command(text: String) -> void:
 			# Emote
 			if not args.is_empty():
 				var local_id := str(_pmgr().get_local_player_id()) if _pmgr() else ""
-				_chat_svc().send_emote(local_id, args)
+				# The registry decides whether this verb can play on this
+				# body (rigstruct/emotes.json); the chat line only goes
+				# out once it actually started, so a refusal is not
+				# announced to the room as if it happened.
+				var emote_result: Dictionary = EmoteService.get_instance().request(local_id, args)
+				if not bool(emote_result.get("ok", false)):
+					add_system_message(str(emote_result.get("reason", "That emote cannot be played.")))
+				elif _chat_svc() != null:
+					_chat_svc().send_emote(local_id, args)
 		_:
 			# Slash passthrough: every command the local star-match did
 			# not claim reaches the service's own command router (/ignore,

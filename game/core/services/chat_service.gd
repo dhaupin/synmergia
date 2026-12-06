@@ -1668,9 +1668,21 @@ func _cmd_reply(sender_id: String, args: Array) -> bool:
 	return send_message(sender_id, Channel.WHISPER, message, last_target_id)
 
 ## Command: Emote
-func _cmd_emote(sender_id: String, args: Array) -> bool:
-	var emote := " ".join(args)
+## Send an emote LINE (Channel.EMOTE). The animation is rigstruct's
+## (game/core/rig/emote_service.gd) and is played by the surface that knows
+## the body; this door only records the act in chat, so a headless or
+## server-side body with no rig still says what happened. chat_ui called
+## `send_emote` before this existed -- the /me verb raised instead of
+## speaking, which is why the door is here now rather than in the panel.
+func send_emote(sender_id: String, text: String) -> bool:
+	var emote := text.strip_edges()
+	if emote.is_empty():
+		return false
 	return send_message(sender_id, Channel.EMOTE, emote)
+
+
+func _cmd_emote(sender_id: String, args: Array) -> bool:
+	return send_emote(sender_id, " ".join(args))
 
 ## Command: Ignore (rides the ignore-book API so the command, the
 ## panel, and the persistence hit the exact same law).

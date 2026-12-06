@@ -81,7 +81,7 @@ static func mount_record(parent: Node3D, model: ModelData) -> Dictionary:
 	# The model's own forward is -Z once mounted (every entity in this
 	# game faces -Z), so the body does not arrive running backwards.
 	root.rotation.y = PI
-	var anim := _find_animation_player(inst)
+	var anim := find_animation_player(inst)
 	if anim != null and anim.root_node.is_absolute():
 		# A glTF clip targets an ABSOLUTE node path (e.g. /rig_player/
 		# Skeleton3D); repoint it relative to the player so instancing
@@ -121,11 +121,14 @@ static func play(anim: AnimationPlayer, model: ModelData, state: String) -> Stri
 	return wanted
 
 
-static func _find_animation_player(n: Node) -> AnimationPlayer:
+## The body's AnimationPlayer. Public because the emote service and any
+## other rig-aware surface must find it the same way -- a second finder is
+## a second opinion about which node animates a body.
+static func find_animation_player(n: Node) -> AnimationPlayer:
 	if n is AnimationPlayer:
 		return n
 	for c in n.get_children():
-		var found := _find_animation_player(c)
+		var found := find_animation_player(c)
 		if found != null:
 			return found
 	return null

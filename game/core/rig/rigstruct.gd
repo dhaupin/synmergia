@@ -1,0 +1,190 @@
+## RigStruct - the runtime side of the rig / clip / emote contract.
+##
+## WHAT THIS IS: one reader for `res://rigstruct/*.json`, which is the neutral
+## spec (skeleton, clips, emotes) shared by the Blender builder and the
+## validator. rigstruct is written to be liftable out of this game later, so
+## the neutral documents and `validate.py` import nothing from `game/`; this
+## file is the Godot adapter, and the ONLY place game code reads them.
+##
+## WHY THE JSON IS THE SOURCE AND NOT A .tres MIRROR: a second copy would let
+## the Blender side and the runtime disagree about a bone name while both
+## files look right. The validator grades the .glb against these documents;
+## a mirrored .tres would be a third party to that argument.
+##
+## REFUSALS ARE NAMED. `bone()`, `clip()` and `emote()` return an empty
+## Dictionary for an unknown id and record why in `last_refusal`, because a
+## silent {} is how "the emote did nothing" becomes a bug report about a
+## player instead of about the data.
+class_name RigStruct
+extends RefCounted
+
+const SPEC_ROOT: String = "res://rigstruct/"
+
+static var _instance: RigStruct
+
+var skeleton: Dictionary = {}
+var clips: Dictionary = {}
+var emotes: Dictionary = {}
+var last_refusal: String = ""
+## Shape problems found while loading. Empty means the spec is internally
+## consistent (parents resolve, every clip bone and emote clip exists).
+var errors: PackedStringArray = PackedStringArray()
+
+
+static func get_instance() -> RigStruct:
+	if _instance == null:
+		_instance = RigStruct.new()
+	return _instance
+
+
+## Drop the cached spec (a test that edits a JSON, or a hot reload).
+static func reset() -> void:
+	_instance = null
+
+
+func _init() -> void:
+	skeleton = _read_json("skeleton.json")
+	clips = _read_json("clips.json")
+	emotes = _read_json("emotes.json")
+	_check_shape()
+
+
+func _read_json(file_name: String) -> Dictionary:
+	var path := SPEC_ROOT + file_name
+	if not FileAccess.file_exists(path):
+		errors.append("missing spec document: %s" % path)
+		return {}
+	var text := FileAccess.get_file_as_string(path)
+	var parsed: Variant = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		errors.append("%s is not a JSON object" % path)
+		return {}
+	return parsed as Dictionary
+
+
+## The spec must be consistent with ITSELF before any asset is graded
+## against it: one root, every parent and fit bone is a bone, every clip
+## bone exists, every emote clip exists.
+func _check_shape() -> void:
+	var names := bone_names()
+	if names.is_empty():
+		errors.append("skeleton.json names no bones")
+		return
+	var seen := {}
+	var roots := 0
+	for b in skeleton.get("bones", []):
+		var n := str(b.get("name", ""))
+		if n.is_empty():
+			errors.append("a bone has no name")
+			continue
+		if seen.has(n):
+			errors.append("duplicate bone name '%s'" % n)
+		seen[n] = true
+		var par: Variant = b.get("parent")
+		if par == null:
+			roots += 1
+		elif not seen.has(str(par)) and not names.has(str(par)):
+			errors.append("bone '%s' names parent '%s' which is not a bone" % [n, str(par)])
+	if roots != 1:
+		errors.append("skeleton must have exactly one root bone (found %d)" % roots)
+	for key in skeleton.get("fit_bones", {}).keys():
+		var target := str(skeleton["fit_bones"][key])
+		if not names.has(target):
+			errors.append("fit_bones.%s names '%s', which is not a bone" % [key, target])
+	var clip_ids := clip_ids()
+	for c in clips.get("clips", []):
+		var cid := str(c.get("id", ""))
+		if cid.is_empty():
+			errors.append("a clip has no id")
+		for bn in c.get("bones", []):
+			if not names.has(str(bn)):
+				errors.append("clip '%s' animates '%s', which is not a bone" % [cid, str(bn)])
+		var frames: Array = c.get("frames", [])
+		if frames.size() != 2 or float(frames[0]) >= float(frames[1]):
+			errors.append("clip '%s' frames must be [first, last] ascending (got %s)" % [cid, str(frames)])
+		if bool(c.get("loop", false)) and bool(c.get("one_shot", false)):
+			errors.append("clip '%s' is both loop and one_shot" % cid)
+	for e in emotes.get("emotes", []):
+		var eid := str(e.get("id", ""))
+		var clip := str(e.get("clip", ""))
+		if eid.is_empty():
+			errors.append("an emote has no id")
+		if not clip_ids.has(clip):
+			errors.append("emote '%s' names clip '%s', which the clip catalog does not define" % [eid, clip])
+		if float(e.get("cooldown_s", 0.0)) < 0.0:
+			errors.append("emote '%s' has a negative cooldown" % eid)
+
+
+func bone_names() -> PackedStringArray:
+	var out := PackedStringArray()
+	for b in skeleton.get("bones", []):
+		out.append(str(b.get("name", "")))
+	return out
+
+
+func bone(bone_id: String) -> Dictionary:
+	for b in skeleton.get("bones", []):
+		if str(b.get("name", "")) == bone_id:
+			return b
+	_refuse("unknown bone '%s' (the canon has %d bones; see res://rigstruct/skeleton.json)" % [
+		bone_id, bone_names().size()])
+	return {}
+
+
+## The bone a piece of gear of this kind attaches to, or "" plus a refusal.
+func fit_bone(slot: String) -> String:
+	var fit: Dictionary = skeleton.get("fit_bones", {})
+	if not fit.has(slot):
+		_refuse("unknown fit slot '%s' (known: %s)" % [slot, ", ".join(fit.keys())])
+		return ""
+	var b := str(fit[slot])
+	if not bone_names().has(b):
+		_refuse("fit slot '%s' names bone '%s', which the canon does not have" % [slot, b])
+		return ""
+	return b
+
+
+func clip_ids() -> PackedStringArray:
+	var out := PackedStringArray()
+	for c in clips.get("clips", []):
+		out.append(str(c.get("id", "")))
+	return out
+
+
+func clip(clip_id: String) -> Dictionary:
+	for c in clips.get("clips", []):
+		if str(c.get("id", "")) == clip_id:
+			return c
+	_refuse("unknown clip '%s' (canon: %s)" % [clip_id, ", ".join(clip_ids())])
+	return {}
+
+
+func emote_ids() -> PackedStringArray:
+	var out := PackedStringArray()
+	for e in emotes.get("emotes", []):
+		out.append(str(e.get("id", "")))
+	return out
+
+
+func emote(emote_id: String) -> Dictionary:
+	for e in emotes.get("emotes", []):
+		if str(e.get("id", "")) == emote_id:
+			return e
+	_refuse("unknown emote '%s' (known: %s)" % [emote_id, ", ".join(emote_ids())])
+	return {}
+
+
+## The emote's chat verb ("waves"), for the message line. "" when unknown.
+func emote_label(emote_id: String) -> String:
+	var e := emote(emote_id)
+	return str(e.get("label", "")) if not e.is_empty() else ""
+
+
+func _refuse(message: String) -> void:
+	last_refusal = message
+	var tree := Engine.get_main_loop() as SceneTree
+	var gl: Node = tree.root.get_node_or_null(NodePath("GameLog")) if tree and tree.root else null
+	if gl != null and gl.has_method("warn"):
+		gl.warn("RigStruct: " + message)
+	else:
+		push_warning("RigStruct: " + message)
