@@ -67,6 +67,10 @@ var _sky_almanac_panel: Control
 var _chronicle_panel: Control
 var _lobby_panel: Control
 var _rooms_panel: Control
+## The session lobby (F4): the surface NetSession never had, so a player can
+## host or join without writing code. It owns its own session, serviced while
+## it lives.
+var _session_panel: Control
 var _debug_panel: Control
 
 ## State
@@ -422,6 +426,14 @@ func _initialize_panels() -> void:
 	_rooms_panel.z_index = 500
 	add_child(_rooms_panel)
 	_rooms_panel.panel_closed.connect(_on_panel_closed.bind("rooms"))
+
+	# Session lobby (F4): hosting and joining were a class nobody could reach.
+	# The panel drives NetSession and services the wire while a session is live.
+	_session_panel = load("res://ui/components/net_lobby_ui.gd").new()
+	_session_panel.name = "NetLobbyUI"
+	_session_panel.z_index = 500
+	add_child(_session_panel)
+	_session_panel.panel_closed.connect(_on_panel_closed.bind("session"))
 
 	# Admin panel (requires MOD+)
 	_admin_panel = preload("res://ui/admin/admin_dashboard.gd").new()
@@ -1139,6 +1151,7 @@ func _get_panel(menu_name: String) -> Control:
 		"report": return _report_panel
 		"lobby": return _lobby_panel
 		"rooms": return _rooms_panel
+		"session": return _session_panel
 		"dialog": return _dialog_panel
 		"shop": return _shop_panel
 		"admin": return _admin_panel

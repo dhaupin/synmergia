@@ -15,7 +15,8 @@
 ## P party, G guild, F friends, J quests, B bank, K skill academy, H blacksmith,
 ## M world map, N faction, O settings, Y achievements, X transfer, R trade,
 ## T titles, V sky almanac, L lobby, U stable (or dismount when mounted),
-## F7 chronicle, F8 combat log, F9 vote board, TAB the panel ring / targeting.
+## F4 session, F5 room board, F7 chronicle, F8 combat log, F9 vote board,
+## TAB the panel ring / targeting.
 ##
 ## The phase matters: this runs in `_unhandled_input`, so a focused text field
 ## eats the key first and typing "q" in chat cannot open the quest log. TAB is
