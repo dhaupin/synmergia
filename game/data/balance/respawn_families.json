@@ -1,0 +1,46 @@
+{
+	"version": 1,
+	"_comment": "The respawn clock's families. WHAT each family is (its label, where its seconds are authored, and the floor/ceiling a record may use) lives here; WHEN a body actually returns lives in core/services/respawn_clock.gd. A family with policy 'never' has no interval by design and the clock refuses to schedule it by name.",
+	"families": {
+		"enemy_wildlife": {
+			"label": "wildlife returns at its spawn point",
+			"source": "EnemyData.respawn_time",
+			"default_seconds": 60.0,
+			"min_seconds": 1.0,
+			"max_seconds": 86400.0,
+			"policy": "timed"
+		},
+		"guard": {
+			"label": "a downed guard reforms at its post",
+			"source": "GuardData.respawn_delay",
+			"default_seconds": 30.0,
+			"min_seconds": 1.0,
+			"max_seconds": 3600.0,
+			"policy": "timed"
+		},
+		"player_death": {
+			"label": "a dead hero returns (to the ankh or the corpse)",
+			"source": "zone timed_respawn_seconds, clamped by GameConfig.Respawn.MAX_RESPAWN_TIME",
+			"default_seconds": 10.0,
+			"min_seconds": 0.0,
+			"max_seconds": 300.0,
+			"policy": "timed"
+		},
+		"arena_respawn": {
+			"label": "a bout fighter returns under the spawn shield",
+			"source": "ZoneData.respawn_timer",
+			"default_seconds": 5.0,
+			"min_seconds": 1.0,
+			"max_seconds": 120.0,
+			"policy": "timed"
+		},
+		"instance_rearm": {
+			"label": "a cleared room arms again",
+			"source": "(none: a cleared room stays cleared until it is torn down)",
+			"default_seconds": 0.0,
+			"min_seconds": 0.0,
+			"max_seconds": 0.0,
+			"policy": "never"
+		}
+	}
+}

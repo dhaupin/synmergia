@@ -21,7 +21,8 @@ const GuardAI = preload("res://core/ai/guard_ai.gd")
 var guard_data = null   # GuardData
 var _guard_ai = null    # GuardAI child (also reachable via _ai on Enemy)
 var _guard_downed := false      # True between 0 HP and the post respawn.
-var _guard_respawn_timer: SceneTreeTimer = null
+## Handle on the respawn clock's pending return (see _schedule_post_respawn).
+var _guard_respawn_handle: int = -1
 
 
 func _ready() -> void:
@@ -149,9 +150,12 @@ func _become_downed() -> void:
 ## Reform at the post after respawn_delay: full health, grudges kept
 ## (a downed guard does not forget who downed them).
 func _schedule_post_respawn() -> void:
-	var timer := get_tree().create_timer(respawn_delay())
-	_guard_respawn_timer = timer
-	timer.timeout.connect(_respawn_at_post)
+	var clock = get_node_or_null("/root/RespawnClock")
+	if clock == null:
+		GameLog.error("Guard: no RespawnClock -- %s stays down (post not reformed)" % display_name)
+		return
+	_guard_respawn_handle = clock.schedule("guard", respawn_delay(), _respawn_at_post,
+		str(display_name))
 
 
 func _respawn_at_post() -> void:

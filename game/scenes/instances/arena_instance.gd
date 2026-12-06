@@ -523,11 +523,14 @@ func _schedule_respawn(victim) -> void:
 	var delay: float = 5.0
 	if zone_data != null and "respawn_timer" in zone_data:
 		delay = float(zone_data.respawn_timer)
-	var timer := get_tree().create_timer(delay)
-	timer.timeout.connect(func():
+	var clock = get_node_or_null("/root/RespawnClock")
+	if clock == null:
+		GameLog.error("ArenaInstance: no RespawnClock -- %s stays down this bout" % victim.fighter_id)
+		return
+	clock.schedule("arena_respawn", delay, func():
 		if not _over and is_instance_valid(victim):
 			var shield: float = float(_rules.get("spawn_shield_seconds", 0.0))
-			victim.respawn_at(_respawn_position_for(victim.fighter_id), shield))
+			victim.respawn_at(_respawn_position_for(victim.fighter_id), shield), str(victim.fighter_id))
 
 func _check_tdm_win() -> void:
 	var target: int = int(_rules.get("kill_target", 0))
