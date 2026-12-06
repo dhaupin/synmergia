@@ -568,3 +568,7 @@ test_net_lobby	6
 test_net_authority	6
 test_peer_instance_view	5
 test_quest_walk	9
+test_net_roster	5
+test_authority_bounds	5
+test_vendor_shop	6
+test_craft_flow	5

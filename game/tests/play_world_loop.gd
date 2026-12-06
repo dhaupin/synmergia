@@ -236,7 +236,16 @@ func stages() -> void:
 		await physics_frame
 		var mv_rig_now = _rig()
 		if mv_rig_now != null and not bool(mv_rig_now.call("is_playing_one_shot")):
-			mv_back = _body_clip()
+			# The rig clears its one-shot at the END of the physics step; the
+			# AnimationPlayer's current clip follows on the next frame. Sampling
+			# the clearing frame itself graded a real recovery as 'hurt' under
+			# -j 2 (measured), so settle a bounded few frames and still fail if
+			# the body never returns to the stride.
+			for mv_settle in range(8):
+				await physics_frame
+				mv_back = _body_clip()
+				if mv_back != "hurt":
+					break
 			break
 	_check("move -- when the flinch ends the body goes back to the stride it was in",
 		mv_back == "run",
