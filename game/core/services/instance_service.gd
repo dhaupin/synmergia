@@ -419,6 +419,191 @@ func room_of(zone_id: String, entity) -> String:
 	return live if ZoneManager.get_entity_zone_id(entity) == live else ""
 
 
+## ---- the per-peer view ---------------------------------------------------
+##
+## `list_rooms` is the SERVER's board: every armed zone, its live room id, its
+## state, its occupant count. Handing that to a peer would tell two players in
+## two different instances each other's room id -- the roster of a room they
+## are not standing in is not theirs to read. `view_for_peer` answers the same
+## truth for ONE peer, and it reads the SAME registry (`ZoneManager._instances`
+## plus its zone tracker): there is no second room table that could drift.
+##
+## The view is DERIVED, never stored. A body seated by `join_instance`, by
+## `add_to_instance`, or released by `leave_room` is in or out of its room on
+## the next read with no bookkeeping call in between, and membership is read
+## from the zone tracker rather than the room's `players` cache, so a stale
+## seat (a body that walked out) is never shown to a peer as a player.
+
+## Who stands in a room right now: the tracker is the truth, the room
+## record's `players` list is a cache that keeps seats a body has left.
+func _standing_in(instance_id: String) -> Array:
+	var out: Array = []
+	if ZoneManager == null or instance_id == "":
+		return out
+	var data: Dictionary = ZoneManager.get_instance(instance_id)
+	for body in data.get("players", []):
+		if body == null:
+			continue
+		if ZoneManager.get_entity_zone_id(body) == instance_id:
+			out.append(str(body.entity_id))
+	out.sort()
+	return out
+
+
+## The room this body stands in, or "" when it stands somewhere else (a hub
+## zone, or a room that has since been destroyed).
+func _room_holding(body) -> String:
+	if body == null or ZoneManager == null:
+		return ""
+	var here: String = ZoneManager.get_entity_zone_id(body)
+	if here != "" and ZoneManager.is_room_id(here):
+		return here
+	return ""
+
+
+## Resolve a peer id to the body that carries it. EntityService is the
+## registry; a body it no longer tracks can still be seated in a room, so the
+## room records are the fallback (never a separate peer table).
+func _peer_body(peer_id: String):
+	if peer_id == "":
+		return null
+	if EntityService != null:
+		var body = EntityService.get_entity(peer_id)
+		if body != null:
+			return body
+	if ZoneManager == null:
+		return null
+	for instance_id in ZoneManager._instances:
+		var data: Dictionary = ZoneManager._instances[instance_id]
+		for candidate in data.get("players", []):
+			if candidate != null and str(candidate.entity_id) == peer_id:
+				return candidate
+	return null
+
+
+## The refusal a view request carries, or "" when the peer can be shown one.
+func _view_refusal(peer_id: String) -> String:
+	if peer_id.strip_edges() == "":
+		return "a peer view needs a peer id"
+	if _peer_body(peer_id) == null:
+		return "peer '%s' holds no body, so it has no instance view" % peer_id
+	return ""
+
+
+## One peer's view of the instance world. Shape (stable):
+##   peer_id     the id asked for (trimmed)
+##   refusal     "" when the view is real, else the named reason
+##   state       "LOBBY" (standing in no room), "UNKNOWN" (refused), or the
+##               lobby state of the peer's OWN room (CLOSED/OPEN/STARTED)
+##   state_id    the LobbyState index behind `state` (-1 when not a room)
+##   room_id     the peer's OWN room id ("" in the lobby)
+##   zone_id     the base zone that room was opened from
+##   zone_name   that zone's display name
+##   capacity    that zone's authored room capacity
+##   cleared     whether that room is finished
+##   members     the OWN room's standing member ids, sorted
+##   rooms       every OTHER armed zone as a SUMMARY: zone_id, name, kind,
+##               level_requirement, rooms (open count), occupied (standing
+##               bodies across its rooms), capacity, state, state_id, cleared
+##               -- never an instance id and never a roster.
+func view_for_peer(peer_id) -> Dictionary:
+	var id: String = str(peer_id).strip_edges()
+	var refusal: String = _view_refusal(id)
+	var view := {
+		"peer_id": id,
+		"refusal": refusal,
+		"state": "UNKNOWN",
+		"state_id": -1,
+		"room_id": "",
+		"zone_id": "",
+		"zone_name": "",
+		"capacity": 0,
+		"cleared": false,
+		"members": [],
+		"rooms": [],
+	}
+	if refusal != "":
+		return view
+	var own: String = _room_holding(_peer_body(id))
+	if own == "":
+		view["state"] = "LOBBY"
+	else:
+		var data: Dictionary = ZoneManager.get_instance(own)
+		var started: bool = _instance_started(data)
+		var state: int = InstanceContract.lobby_state_for(data, started)
+		var base_id: String = str(data.get("base_zone_id", ""))
+		var zone: ZoneData = ZoneManager.get_zone(base_id)
+		view["room_id"] = own
+		view["zone_id"] = base_id
+		view["zone_name"] = zone.display_name if zone != null else ""
+		view["capacity"] = int(zone.instance_capacity) if zone != null else 0
+		view["cleared"] = bool(data.get("cleared", false))
+		view["state"] = InstanceContract.LobbyState.keys()[state]
+		view["state_id"] = state
+		view["members"] = _standing_in(own)
+	# Every OTHER armed zone as counts. The peer is not in those rooms, so it
+	# reads how full they are -- never which room, and never who is inside.
+	if ZoneManager != null:
+		_ensure_arena_registry()
+		var own_zone: String = str(view.get("zone_id", ""))
+		for zone_key in _arena_zones.keys():
+			var zone_id: String = str(zone_key)
+			# A live room registers its own ZoneData; the base zone row already
+			# covers it (the same reason `list_rooms` skips room ids).
+			if ZoneManager.is_room_id(zone_id) or zone_id == own_zone:
+				continue
+			var zone: ZoneData = ZoneManager.get_zone(zone_id)
+			if zone == null:
+				continue
+			var room_count: int = 0
+			var occupied: int = 0
+			for instance_id in ZoneManager._instances:
+				var room: Dictionary = ZoneManager._instances[instance_id]
+				if str(room.get("base_zone_id", "")) != zone_id:
+					continue
+				room_count += 1
+				occupied += _standing_in(str(instance_id)).size()
+			var live: String = live_instance_id(zone_id)
+			var live_data: Dictionary = ZoneManager.get_instance(live) if live != "" else {}
+			var state: int = InstanceContract.LobbyState.CLOSED
+			if live != "":
+				state = InstanceContract.lobby_state_for(live_data, _instance_started(live_data))
+			view["rooms"].append({
+				"zone_id": zone_id,
+				"name": zone.display_name,
+				"kind": zone_kind(zone_id),
+				"level_requirement": int(zone.level_requirement),
+				"rooms": room_count,
+				"occupied": occupied,
+				"capacity": int(zone.instance_capacity),
+				"state": InstanceContract.LobbyState.keys()[state],
+				"state_id": state,
+				"cleared": bool(live_data.get("cleared", false)),
+			})
+		view["rooms"].sort_custom(func(a, b):
+			var la: int = int(a.get("level_requirement", 0))
+			var lb: int = int(b.get("level_requirement", 0))
+			if la != lb:
+				return la < lb
+			return str(a.get("zone_id", "")) < str(b.get("zone_id", "")))
+	return view
+
+
+## Leave the room a peer stands in: the ONE exit door for the view. It uses
+## ZoneManager's own exit (the tracker is what the view reads) and frees the
+## seat the room still caches, then answers the fresh view -- a peer that was
+## already in the lobby just gets its lobby view back.
+func leave_room(peer_id) -> Dictionary:
+	var id: String = str(peer_id).strip_edges()
+	if _view_refusal(id) == "":
+		var body = _peer_body(id)
+		var own: String = _room_holding(body)
+		if own != "":
+			ZoneManager.entity_exit_zone(body)
+			_remove_instance_seat(body, own)
+	return view_for_peer(id)
+
+
 ## ---- S12 item 3: the shared front door ---------------------------------
 
 ## Zone kind: "bout" (an arena; hosted by BoutHostService),
