@@ -544,3 +544,7 @@ play_dungeon_run	61
 test_first_offer	7
 test_seat_frame	27
 test_loot_floors	8
+test_gear_obtainable	5
+test_quest_items	4
+test_quest_tracker	22
+test_road_surface	40
