@@ -3,10 +3,12 @@ extends SceneTree
 const ItemSchema = preload("res://core/schemas/item.gd")
 
 ## The armour asset's MEASURED canon width, in metres, at scale 1.0.
-## The generators' box() halves its size tuple (scale = size/2 on a 1 m cube),
-## so the authored (0.40) breastplate measures 0.20 -- the number here is the
-## MEASURED one, which is the only one a mount can be graded against.
-const CANON_ARMOUR_WIDTH: float = 0.20
+## This was 0.20 while the gear generator halved every size (scale = size/2 on
+## a 1 m cube), so the authored 0.40 breastplate shipped at half its record.
+## `scripts/gen_gear_models.py` now builds the authored metres and
+## `test_gear_models` measures every piece against its own table, so the width
+## here is 0.40 -- the number in the data, which is what a mount is graded on.
+const CANON_ARMOUR_WIDTH: float = 0.40
 
 ## The canon contract every body and every piece of gear shares.
 const CANON_BONES: Array[String] = [

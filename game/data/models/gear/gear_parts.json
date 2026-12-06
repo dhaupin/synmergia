@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "units": "metres",
+  "notes": "Gear is authored ONCE against the canon rig and scaled per body at equip time (core/equipment/gear_mount.gd, ratios from data/body/profiles.json). Part coordinates are Blender's (X width, Y depth with -Y forward, Z up); the glTF exporter turns +Z into the model's +Y, so declared_m.y is the Blender Z extent. An asset's ORIGIN IS ITS ATTACH POINT: a weapon's origin is the grip, an armour piece's origin is its own centre. declared_m is the AUTHORED INTENT (what the piece must measure to read as the thing it is); the parts are what the generator builds, and the gate compares the mesh against both.",
+  "palette": {
+    "steel": [0.62, 0.66, 0.72, 1.0],
+    "brass": [0.72, 0.58, 0.28, 1.0],
+    "leather": [0.26, 0.18, 0.12, 1.0],
+    "cloth": [0.24, 0.30, 0.42, 1.0]
+  },
+  "sets": [
+    {
+      "id": "set_concord_vanguard",
+      "display_name": "Concord Vanguard",
+      "notes": "NO BONUS SYSTEM EXISTS. `armor_set`/`set_bonus` has no schema, no service and no data family in this tree, so this set is authored as a LIST of pieces with no statistics -- the four items are real and wearable, and a future bonus table attaches here rather than as a second catalog. The pieces are the ones that honestly attach to ONE bone each: a pair (boots, a single pauldron) needs two mount points from one equip, which the mount law does not express yet.",
+      "pieces": [
+        "item_gear_breastplate_canon",
+        "item_gear_helm_canon",
+        "item_gear_girdle_canon",
+        "item_gear_cloak_canon"
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "id": "gear_sword_canon",
+      "display_name": "Canon Sword",
+      "slot": "MAIN_HAND",
+      "fit": {"attach_bone": "hand_r", "mode": "BONE", "region": ""},
+      "declared_m": {"x": 0.30, "y": 1.11, "z": 0.065},
+      "parts": [
+        {"name": "grip", "size": [0.045, 0.045, 0.15], "at": [0.0, 0.0, 0.0], "mat": "leather"},
+        {"name": "pommel", "size": [0.065, 0.065, 0.05], "at": [0.0, 0.0, -0.095], "mat": "brass"},
+        {"name": "guard", "size": [0.30, 0.05, 0.045], "at": [0.0, 0.0, 0.095], "mat": "brass"},
+        {"name": "blade", "size": [0.075, 0.022, 0.86], "at": [0.0, 0.0, 0.555], "mat": "steel"}
+      ]
+    },
+    {
+      "id": "gear_dagger_canon",
+      "display_name": "Canon Dagger",
+      "slot": "MAIN_HAND",
+      "fit": {"attach_bone": "hand_r", "mode": "BONE", "region": ""},
+      "declared_m": {"x": 0.16, "y": 0.54, "z": 0.05},
+      "parts": [
+        {"name": "grip", "size": [0.04, 0.04, 0.12], "at": [0.0, 0.0, 0.0], "mat": "leather"},
+        {"name": "pommel", "size": [0.05, 0.05, 0.04], "at": [0.0, 0.0, -0.075], "mat": "brass"},
+        {"name": "guard", "size": [0.16, 0.04, 0.035], "at": [0.0, 0.0, 0.075], "mat": "brass"},
+        {"name": "blade", "size": [0.055, 0.018, 0.34], "at": [0.0, 0.0, 0.27], "mat": "steel"}
+      ]
+    },
+    {
+      "id": "gear_axe_canon",
+      "display_name": "Canon Axe",
+      "slot": "MAIN_HAND",
+      "fit": {"attach_bone": "hand_r", "mode": "BONE", "region": ""},
+      "declared_m": {"x": 0.24, "y": 0.90, "z": 0.10},
+      "parts": [
+        {"name": "haft", "size": [0.05, 0.05, 0.85], "at": [0.0, 0.0, 0.30], "mat": "leather"},
+        {"name": "head", "size": [0.24, 0.10, 0.30], "at": [0.06, 0.0, 0.62], "mat": "steel"}
+      ]
+    },
+    {
+      "id": "gear_staff_canon",
+      "display_name": "Canon Staff",
+      "slot": "MAIN_HAND",
+      "fit": {"attach_bone": "hand_r", "mode": "BONE", "region": ""},
+      "declared_m": {"x": 0.16, "y": 1.54, "z": 0.16},
+      "parts": [
+        {"name": "shaft", "size": [0.05, 0.05, 1.55], "at": [0.0, 0.0, 0.05], "mat": "leather"},
+        {"name": "ferrule", "size": [0.07, 0.07, 0.06], "at": [0.0, 0.0, -0.70], "mat": "brass"},
+        {"name": "orb", "size": [0.16, 0.16, 0.16], "at": [0.0, 0.0, 0.72], "mat": "brass"}
+      ]
+    },
+    {
+      "id": "gear_shield_canon",
+      "display_name": "Canon Shield",
+      "slot": "OFF_HAND",
+      "fit": {"attach_bone": "hand_l", "mode": "BONE", "region": ""},
+      "declared_m": {"x": 0.58, "y": 0.62, "z": 0.23},
+      "parts": [
+        {"name": "plate", "size": [0.52, 0.06, 0.62], "at": [0.0, 0.0, 0.0], "mat": "steel"},
+        {"name": "rim_top", "size": [0.58, 0.05, 0.06], "at": [0.0, 0.0, 0.28], "mat": "brass"},
+        {"name": "rim_bottom", "size": [0.58, 0.05, 0.06], "at": [0.0, 0.0, -0.28], "mat": "brass"},
+        {"name": "boss", "size": [0.14, 0.14, 0.10], "at": [0.0, -0.06, 0.0], "mat": "brass"},
+        {"name": "grip_bar", "size": [0.10, 0.10, 0.30], "at": [0.0, 0.07, 0.0], "mat": "leather"}
+      ]
+    },
+    {
+      "id": "gear_armor_chest_canon",
+      "display_name": "Canon Breastplate",
+      "slot": "CHEST",
+      "fit": {"attach_bone": "chest", "mode": "GIRTH", "region": "chest"},
+      "declared_m": {"x": 0.40, "y": 0.33, "z": 0.26},
+      "parts": [
+        {"name": "breastplate", "size": [0.40, 0.26, 0.24], "at": [0.0, 0.0, 0.0], "mat": "steel"},
+        {"name": "gorget", "size": [0.18, 0.18, 0.06], "at": [0.0, 0.0, 0.14], "mat": "brass"},
+        {"name": "belt_strap", "size": [0.36, 0.24, 0.05], "at": [0.0, 0.0, -0.13], "mat": "leather"}
+      ]
+    },
+    {
+      "id": "gear_helm_canon",
+      "display_name": "Canon Helm",
+      "slot": "HEAD",
+      "fit": {"attach_bone": "head", "mode": "BONE", "region": ""},
+      "declared_m": {"x": 0.30, "y": 0.30, "z": 0.31},
+      "parts": [
+        {"name": "dome", "size": [0.26, 0.26, 0.18], "at": [0.0, 0.0, 0.06], "mat": "steel"},
+        {"name": "brim", "size": [0.30, 0.30, 0.04], "at": [0.0, 0.0, -0.04], "mat": "brass"},
+        {"name": "crest", "size": [0.04, 0.20, 0.10], "at": [0.0, 0.0, 0.19], "mat": "cloth"},
+        {"name": "nasa", "size": [0.06, 0.03, 0.10], "at": [0.0, -0.145, 0.02], "mat": "brass"}
+      ]
+    },
+    {
+      "id": "gear_pauldrons_canon",
+      "display_name": "Canon Pauldrons",
+      "slot": "SHOULDERS",
+      "fit": {"attach_bone": "clavicle_l", "mode": "BONE", "region": ""},
+      "declared_m": {"x": 0.62, "y": 0.10, "z": 0.24},
+      "parts": [
+        {"name": "pad_l", "size": [0.18, 0.24, 0.10], "at": [0.22, 0.0, 0.05], "mat": "steel"},
+        {"name": "pad_r", "size": [0.18, 0.24, 0.10], "at": [-0.22, 0.0, 0.05], "mat": "steel"}
+      ]
+    },
+    {
+      "id": "gear_girdle_canon",
+      "display_name": "Canon Girdle",
+      "slot": "BELT",
+      "fit": {"attach_bone": "hips", "mode": "GIRTH", "region": "hip"},
+      "declared_m": {"x": 0.34, "y": 0.10, "z": 0.27},
+      "parts": [
+        {"name": "band", "size": [0.34, 0.24, 0.10], "at": [0.0, 0.0, 0.0], "mat": "leather"},
+        {"name": "buckle", "size": [0.10, 0.04, 0.08], "at": [0.0, -0.13, 0.0], "mat": "brass"}
+      ]
+    },
+    {
+      "id": "gear_cloak_canon",
+      "display_name": "Canon Cloak",
+      "slot": "CLOAK",
+      "fit": {"attach_bone": "spine", "mode": "HEIGHT", "region": ""},
+      "declared_m": {"x": 0.40, "y": 1.12, "z": 0.20},
+      "parts": [
+        {"name": "panel", "size": [0.40, 0.04, 1.10], "at": [0.0, 0.14, -0.20], "mat": "cloth"},
+        {"name": "collar", "size": [0.40, 0.20, 0.06], "at": [0.0, 0.06, 0.34], "mat": "cloth"}
+      ]
+    }
+  ]
+}
