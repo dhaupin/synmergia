@@ -50,6 +50,7 @@ lint/test_lint_syntax	18
 math/test_icosahedral	7
 math/test_nsc9	7
 play_full_flow	32
+play_vertical_slice	45
 playthrough_core	27
 playthrough_progress	35
 playthrough_shop	31
@@ -106,6 +107,7 @@ probe_plain_scroll	7
 probe_planet_control_100m	9
 probe_planet_rebase_20km	21
 probe_planet_walk_20km	22
+probe_player_models	7
 probe_playtest_r12	7
 probe_polar_caps	6
 probe_prop_density	21
@@ -180,6 +182,7 @@ test_absolute_path_lint	10
 test_account_rollup	6
 test_account_settings_record	7
 test_achievement_flow	7
+test_achievement_secret_hint	6
 test_achievement_trigger_coverage	7
 test_achievements	7
 test_action_slots	7
@@ -202,6 +205,7 @@ test_agent_wire_verbs	8
 test_aggro_system	7
 test_ai_memory	7
 test_ambience_driver	7
+test_ankh_respawn_modifiers	6
 test_anticheat_limits	7
 test_armor_mitigation	7
 test_attack_speed	7
@@ -285,6 +289,7 @@ test_frame_memory	5
 test_friends_social_tree	6
 test_full_boot_live	219
 test_gate_service	7
+test_gateway_requirements	8
 test_gateway_transition_window	6
 test_general_skills	6
 test_globe_autosave_guard	7
