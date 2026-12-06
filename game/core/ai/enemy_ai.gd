@@ -104,7 +104,8 @@ func configure_from_data(data) -> void:
 	# off an asserted floor between spawn and read. Zero patrol speed is the
 	# data-free way to say "guard this spot": _update_patrol returns at once,
 	# and aggro still starts the chase.
-	if int(data.enemy_type) == 3:
+	# EnemyType: NORMAL 0, ELITE 1, CHAMPION 2, BOSS 3, WORLD_BOSS 4, RAID_BOSS 5.
+	if int(data.enemy_type) >= 3:
 		patrol_speed = 0.0
 
 ## Materialize EnemyData.skills into combat Skills once (lazy: the

@@ -542,4 +542,5 @@ test_room_id_law	7
 test_first_hour	23
 play_dungeon_run	61
 test_first_offer	7
-test_seat_frame	23
+test_seat_frame	27
+test_loot_floors	8

@@ -65,6 +65,29 @@ func get_conditional_drops(context: Dictionary = {}) -> Array[Dictionary]:
 			result.append(d)
 	return result
 
+## The fewest things this table can legally pay.
+##
+## The floor is the authored `min_items_dropped` plus every row authored
+## `is_guaranteed` -- items and currency both count, because either one is
+## something the player can pick up. The roll cannot land below this: the
+## opening chance decides whether the table rolls ABOVE its floor, a forced
+## pick ignores its row rate, and a guaranteed row ignores the opening roll.
+##
+## A floor of 0 means "may legitimately pay nothing", which is honest for
+## chaff and a lie for a boss. `test_loot_floors` reads this one answer
+## instead of re-deriving the floor from the entries, so the law and the roll
+## cannot drift apart.
+func guaranteed_floor() -> int:
+	var count := maxi(0, min_items_dropped)
+	for d in entries:
+		if d.get("is_guaranteed", false):
+			count += 1
+	for c in currency_drops:
+		if c.get("is_guaranteed", false):
+			count += 1
+	return count
+
+
 ## Calculate drop chance with level scaling
 func calculate_drop_chance(player_level: int) -> float:
 	var bonus := mini((player_level - level) * bonus_drop_per_level, max_bonus_drop)

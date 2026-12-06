@@ -127,9 +127,11 @@ func stages() -> void:
 		vt_wait += 1
 	var vt_template := ""
 	var vt_table := ""
+	var vt_secondary := ""
 	if vt_boss != null and is_instance_valid(vt_boss) and "enemy_data" in vt_boss and vt_boss.enemy_data != null:
 		vt_template = str(vt_boss.enemy_data.id)
 		vt_table = str(vt_boss.enemy_data.loot_table_id)
+		vt_secondary = str(vt_boss.enemy_data.secondary_loot_table_id)
 	_check("vault -- the room is armed with the vault's own warden and its own deposit",
 		vt_boss != null and is_instance_valid(vt_boss) and vt_template == "vault_warden"
 			and vt_table == "loot_sunken_vault",
@@ -138,13 +140,23 @@ func stages() -> void:
 	# assertion reads the table's own ids: "something appeared" is not loot.
 	var vt_drop_svc = root.get_node_or_null("GroundLootService")
 	var vt_table_rec = load("res://data/loot_tables/%s.tres" % vt_table) if vt_table != "" else null
+	# BOTH authored tables. A template may author a second deposit seam
+	# (`secondary_loot_table_id`), and the drop path rolls the primary then the
+	# secondary on one rail -- so an id from the SECOND table is authored, not
+	# foreign. This leg used to read the primary alone and called the warden's
+	# own ore a stranger.
+	var vt_secondary_rec = load("res://data/loot_tables/%s.tres" % vt_secondary) if vt_secondary != "" else null
 	var vt_authored: Array = []
-	if vt_table_rec != null and "entries" in vt_table_rec:
-		for vt_row in vt_table_rec.entries:
-			var vt_iid := str(vt_row.get("item_id", ""))
-			if vt_iid != "" and not vt_authored.has(vt_iid):
-				vt_authored.append(vt_iid)
-	var vt_min_items := int(vt_table_rec.min_items_dropped) if vt_table_rec != null else 0
+	for vt_seam in [vt_table_rec, vt_secondary_rec]:
+		if vt_seam != null and "entries" in vt_seam:
+			for vt_row in vt_seam.entries:
+				var vt_iid := str(vt_row.get("item_id", ""))
+				if vt_iid != "" and not vt_authored.has(vt_iid):
+					vt_authored.append(vt_iid)
+	var vt_min_items := 0
+	for vt_seam2 in [vt_table_rec, vt_secondary_rec]:
+		if vt_seam2 != null and vt_seam2.has_method("guaranteed_floor"):
+			vt_min_items += int(vt_seam2.guaranteed_floor())
 	var vt_drops_before := int(vt_drop_svc.get_drop_count()) if vt_drop_svc != null else 0
 	var vt_boss_pos := Vector3.ZERO
 	if vt_boss != null and is_instance_valid(vt_boss):
@@ -171,18 +183,14 @@ func stages() -> void:
 			if vt_id != "" and not vt_authored.has(vt_id):
 				vt_foreign.append(vt_id)
 		vt_currency_rows += (vt_drop.get("currency", {}) as Dictionary).size()
-	# MEASURED GAP, stated rather than hidden: this deposit authors
-	# `min_items_dropped = 0`, so a warden kill may legitimately roll NOTHING --
-	# the leg therefore holds the table law (any drop that appears is drawn from
-	# the authored rows, never from another table) instead of demanding a drop,
-	# and reports the emptiness so the content fix is visible.
-	var vt_empty_ok := bool(vt_ground.is_empty() and vt_min_items == 0)
-	_check("vault -- any drop the warden leaves is drawn from its authored table",
+	# The deposit FLOORS at one thing now (both seams floored), so a warden kill
+	# that leaves nothing on the ground is a failure, not bad luck -- and every
+	# id it leaves must be drawn from one of the template's own tables.
+	_check("vault -- the warden's kill leaves a drop drawn from its authored tables",
 		vt_table_rec != null and not vt_authored.is_empty() and vt_foreign.is_empty()
-			and (not vt_ground.is_empty() or vt_empty_ok)
-			and (vt_ground.is_empty() or (vt_drop_items + vt_currency_rows) > 0),
-		"table='%s' rows=%d drops=%d items=%d currency_rows=%d foreign=%s min_items=%d (0 allows an empty roll) total_drops=%d->%d" % [
-			vt_table, vt_authored.size(), vt_ground.size(), vt_drop_items, vt_currency_rows,
+			and not vt_ground.is_empty() and (vt_drop_items + vt_currency_rows) > 0,
+		"tables='%s'+'%s' rows=%d drops=%d items=%d currency_rows=%d foreign=%s floor=%d total_drops=%d->%d" % [
+			vt_table, vt_secondary, vt_authored.size(), vt_ground.size(), vt_drop_items, vt_currency_rows,
 			str(vt_foreign), vt_min_items, vt_drops_before,
 			int(vt_drop_svc.get_drop_count()) if vt_drop_svc != null else -1])
 	# The table's own machine, seeded: every row resolves and the roll only ever

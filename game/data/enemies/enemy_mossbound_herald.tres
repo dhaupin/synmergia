@@ -38,6 +38,7 @@ is_passive = true
 is_elite = false
 is_boss = true
 is_social = false
+secondary_loot_table_id = "loot_elite_ore"
 loot_table_id = "loot_high_marches"
 gold_min = 800
 gold_max = 1500

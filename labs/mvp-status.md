@@ -50,6 +50,20 @@ replacement for it.
 - **Bosses authored for the clockwork Saint** carry `loot_skill_books`, which
   authors no drop floor, so a Saint kill may legitimately deposit nothing.
 
+## Loot floors
+
+Every boss template's reachable tables FLOOR at one thing
+(`LootTable.guaranteed_floor`: authored `min_items_dropped` plus guaranteed rows,
+summed over the primary table and the secondary seam). That law is new, and it
+closed three defects at once: three bosses (`clockwork_saint`,
+`mossbound_herald`, `void_lord`) could legally deposit nothing, and
+`secondary_loot_table_id` -- authored on 30 templates -- was read only by
+`EnemyData.roll_loot()`, a function no live death path calls, so every second
+table in the game paid nothing. The seam now rolls both tables on one rail, and
+`loot_drop` names an empty boss roll as the data bug it is instead of leaving it
+looking like bad luck. `test_loot_floors` sweeps every boss and fails naming any
+template whose tables cannot guarantee a drop.
+
 ## Known gaps, with evidence
 
 - **Two loops, 211 s together.** `play_vertical_slice` 81 s / 41 checks and
