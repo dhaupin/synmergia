@@ -521,7 +521,10 @@ func entity_exit_zone(entity) -> bool:
 	_entity_zones.erase(entity.entity_id)
 
 	if entity.entity_type == Entity.EntityType.PLAYER:
-		_players_in_zone[zone_id].erase(entity)
+		# A room's roster row can already be gone (a destroyed instance erases
+		# it); releasing a body is bookkeeping, so a missing row is a no-op.
+		if _players_in_zone.has(zone_id):
+			_players_in_zone[zone_id].erase(entity)
 		if zone:
 			player_exited_zone.emit(entity, zone)
 		zone_population_changed.emit(zone_id, get_zone_population(zone_id))
@@ -605,10 +608,15 @@ func destroy_instance(instance_id: String) -> bool:
 
 	var instance_data = _instances[instance_id]
 
-	# Remove all entities from instance
+	# Release the BODIES before the bookkeeping disappears. The record's lists
+	# are a cache; `_entity_zones` is the truth, and a member left pointing at a
+	# dead room made the NEXT room's spawn raise on the missing
+	# `_players_in_zone[instance_id]` key (measured: "Invalid access to property
+	# or key 'instance_0'" in entity_exit_zone).
+	_release_instance_members(instance_id, instance_data)
+
 	var instance_zone = _zones.get(instance_id)
 	if instance_zone:
-		# Note: This should trigger proper exit handling
 		instance_data.players.clear()
 		instance_data.enemies.clear()
 
@@ -621,6 +629,30 @@ func destroy_instance(instance_id: String) -> bool:
 	instance_destroyed.emit(instance_id)
 	GameLog.info("ZoneManager: Destroyed instance %s" % instance_id)
 	return true
+
+## Release every body tracked as standing in this room.
+##
+## A release, NOT a transition: nothing is spawned, nobody is teleported and no
+## zone is entered -- the body simply stops being tracked as standing anywhere,
+## which is what "the room is gone" means. Idempotent by construction, since
+## `entity_exit_zone` answers false for a body with no tracked zone.
+func _release_instance_members(instance_id: String, data: Dictionary) -> void:
+	var members: Array = []
+	for bucket in ["players", "enemies"]:
+		for e in data.get(bucket, []):
+			if e != null and is_instance_valid(e) and not members.has(e):
+				members.append(e)
+	# The lists can lag the truth (a body seated in the room but not recorded in
+	# a bucket), so the mapping is swept too.
+	for entity_id in _entity_zones.keys():
+		if str(_entity_zones.get(entity_id, "")) != instance_id:
+			continue
+		var body = EntityService.get_entity(entity_id) if EntityService != null else null
+		if body != null and is_instance_valid(body) and not members.has(body):
+			members.append(body)
+	for body in members:
+		entity_exit_zone(body)
+
 
 ## Get instance data
 func get_instance(instance_id: String) -> Dictionary:
