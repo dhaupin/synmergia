@@ -20,7 +20,14 @@ const SETS: String = "scripts/testsets.conf"
 ## same set from its own RECEIPT expression; keep the two in step (the corpus
 ## leg below fails if a registered test matches neither the helper's list nor
 ## this one's, which is how drift surfaces).
-const RECEIPT: String = "(^|[^A-Za-z])(PASS|FAIL)(ED)?([^A-Za-z]|$)|\\[OK\\]|ok=|VACUOUS"
+## Kept byte-identical to the helper's own RECEIPT line (a leg below compares
+## them): the count dialect matters -- four shipped tests print
+## "--- CRIT SYSTEM: 36 passed, 0 failed ---" and none of them says PASS.
+const RECEIPT: String = "(^|[^A-Za-z])(PASS|FAIL)(ED)?([^A-Za-z]|$)|\\[OK\\]|ok=|VACUOUS|[1-9][0-9]* (passed|compiled)"
+## A source that delegates its verdict to a helper has no receipt LITERAL of its
+## own -- it calls one of these, and the helper prints. Both are real: a test
+## that asserts through a shared _check is not silent (test_first_hour does).
+const DELEGATED: String = "TestReceipts|_check\\(|_assert\\("
 
 var _passes: int = 0
 var _fails: Array = []
@@ -84,6 +91,14 @@ func _self_test(root: String) -> void:
 ## theatre.
 func _runner_applies_it(root: String) -> void:
 	var src := _read(root.path_join(RUNNER))
+	var script_src := _read(root.path_join(HELPER))
+	var script_rec := ""
+	for line in script_src.split("\n"):
+		if line.begins_with("RECEIPT="):
+			script_rec = line.trim_prefix("RECEIPT=").trim_prefix("'").trim_suffix("'")
+	_check("the guard's receipt rule is the helper's own rule (no drift)",
+		script_rec != "" and script_rec == RECEIPT.replace("\\\\", "\\"),
+		"script='%s'" % script_rec)
 	_check("the runner reads the log through the one verdict helper",
 		src.contains("vacuous_check.sh") and src.contains("vacuous_out="),
 		"runner=%d bytes" % src.length())
@@ -140,7 +155,11 @@ func _shared_guard() -> void:
 func _matches(src: String) -> bool:
 	var re := RegEx.new()
 	re.compile(RECEIPT)
-	return re.search(src) != null
+	if re.search(src) != null:
+		return true
+	var delegated := RegEx.new()
+	delegated.compile(DELEGATED)
+	return delegated.search(src) != null
 
 
 ## The helper's EXEMPT="..." list, split the way its shell loop reads it.

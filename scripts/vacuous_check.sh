@@ -15,11 +15,11 @@
 # Dialects in use: PASS:/FAIL:, PASSED:/FAILED:, [OK], ok=, the --- name:
 # ok=true --- footer, and the VACUOUS line itself. Anything else is silence.
 # Dialects in use: PASS:/FAIL:, PASSED:/FAILED:, [OK], ok=, the --- name:
-	# ok=true --- footer, a positive COUNT footer (--- CRIT SYSTEM: 36 passed,
-	# 0 failed --- / icon_paths: 21 passed / --- RESULTS: 1073 compiled ---), and
-	# the VACUOUS line itself. A count footer of 0 passed / 0 failed is NOT a
-	# receipt -- that is the exact shape of the defect this rule exists for.
-	RECEIPT='(^|[^A-Za-z])(PASS|FAIL)(ED)?([^A-Za-z]|$)|\[OK\]|ok=|VACUOUS|[1-9][0-9]* (passed|compiled)'
+# ok=true --- footer, a positive COUNT footer (--- CRIT SYSTEM: 36 passed,
+# 0 failed --- / icon_paths: 21 passed / --- RESULTS: 1073 compiled ---), and
+# the VACUOUS line itself. A count footer of 0 passed / 0 failed is NOT a
+# receipt -- that is the exact shape of the defect this rule exists for.
+RECEIPT='(^|[^A-Za-z])(PASS|FAIL)(ED)?([^A-Za-z]|$)|\[OK\]|ok=|VACUOUS|[1-9][0-9]* (passed|compiled)'
 SCRIPT_ERROR='SCRIPT ERROR|Parse Error'
 
 # Observational probes print measurements and assert no verdict BY DESIGN; a
