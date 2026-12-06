@@ -26,11 +26,17 @@ replacement for it.
 
 ## Authored but not reachable yet
 
-- **Networking.** A "party" is two bodies in one process
-  (`test_party_instance`). There are no two clients and no per-peer instance
-  view. Loot DOES split now: a party kill's items are dealt round-robin over the
-  members present in the room, one drop per member reserved to that member, and
-  the killer keeps the currency (`test_party_loot`). A solo kill is still one
+- **Networking, first step.** A transport and a session exist and are proven on
+  loopback: `NetSession` (ENet, host/join, a version+secret handshake whose
+  mismatches refuse BY NAME) publishes agent state at 20 Hz, and a client's
+  `NetProxyLayer` presents a proxy body that stood 0.000 m from the host's live
+  position after a 3 m move (`test_net_two_clients`, two sessions in ONE
+  process). A proxy is not an entity -- no registry entry, no AI, no damage door.
+  What is still missing and must not be claimed: two machines, a lobby that
+  hosts or joins, combat/loot/quest authority on the host, prediction and
+  reconciliation, and any per-peer instance view. A "party" is still two bodies
+  in one process (`test_party_instance`); loot splits between them round-robin
+  with the killer keeping currency (`test_party_loot`), and a solo kill is one
   bag.
 - **Instance prompts.** Refusals reach the HUD toast, but there is no lobby
   surface that lists rooms you could join; `InstanceService.join_*` is called by
