@@ -35,6 +35,21 @@ func _load_quest_data(quest_id: String):
 enum Tab { ACTIVE, COMPLETE, AVAILABLE }
 var _current_tab: Tab = Tab.ACTIVE
 
+## TWO MODES, ONE SCRIPT. JOURNAL is the panel the keybind opens (MenuManager
+## builds it as "QuestUI"). TRACKER is the always-on corner readout the HUD
+## scene mounts as "QuestTracker". Before this the HUD scene mounted a SECOND
+## journal: UIPanel._ready hides every panel, so that copy was permanently
+## invisible -- its tab row never showed, a player never saw an objective tick
+## without pressing J, and every quest broadcast did the journal's list work
+## twice. The mode is set BEFORE _ready (the scene sets it), because the build
+## branches on it.
+enum Mode { JOURNAL, TRACKER }
+var mode: Mode = Mode.JOURNAL
+
+## Tracker labels (null in JOURNAL mode).
+var _tracker_title: Label
+var _tracker_body: RichTextLabel
+
 ## Components
 var _tab_bar: HBoxContainer
 var _quest_list: VBoxContainer
@@ -43,6 +58,9 @@ var _selected_quest: String = ""
 var _tab_buttons: Array = []
 
 func _ready() -> void:
+	if mode == Mode.TRACKER:
+		_ready_tracker()
+		return
 	super._ready()
 	set_title("Quest Journal")
 	set_panel_size(Vector2(500, 450))
@@ -52,6 +70,95 @@ func _ready() -> void:
 	# achievement panel's bug, in a second panel.
 	_setup_accessibility()
 	_connect_signals()
+
+## The corner readout. It is NOT a panel: no scrim, no title row, no close X,
+## and it never opens or closes -- a player cannot dismiss the thing that tells
+## them what they are doing. Everything else (the one quest read path, the four
+## service signals) is the journal's.
+func _ready_tracker() -> void:
+	super._ready()
+	set_panel_size(Vector2(320, 88))
+	visible = true
+	_connect_signals()
+
+## A tracker with no scrim: UIPanel's overlay is a full-rect click catcher that
+## exists to dismiss a menu. Over a live world it would swallow every click.
+func _setup_overlay() -> void:
+	if mode == Mode.TRACKER:
+		return
+	super._setup_overlay()
+
+## A tracker has no header: the standard pass would give it a title and a close
+## button, and a close button on a tracker means "hide the only thing that says
+## what your quest is", with no door to bring it back.
+func _setup_standard_header() -> void:
+	if mode == Mode.TRACKER:
+		return
+	super._setup_standard_header()
+
+## The readout's two lines, always visible while a quest is in progress. A
+## blank tracker is indistinguishable from a broken one, so every empty state
+## names itself.
+func _setup_tracker_content() -> void:
+	var main := add_content_to_panel(get_panel()) if get_panel() != null else null
+	if main == null:
+		return
+	_tracker_title = Label.new()
+	_tracker_title.name = "TrackerTitle"
+	_tracker_title.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
+	_tracker_title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	main.add_child(_tracker_title)
+	_tracker_body = RichTextLabel.new()
+	_tracker_body.name = "TrackerObjectives"
+	_tracker_body.bbcode_enabled = true
+	_tracker_body.fit_content = true
+	_tracker_body.scroll_active = false
+	_tracker_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tracker_body.custom_minimum_size = Vector2(300, 48)
+	main.add_child(_tracker_body)
+
+## The one answer the readout renders, so a test and the label read the same
+## door. Empty states are text, never an empty string.
+func tracker_view(player_id: String) -> Dictionary:
+	if _questservice() == null:
+		return {"title": "Quests", "body": "No quest service"}
+	if player_id == "":
+		return {"title": "Quests", "body": "No hero loaded"}
+	var active: Array = _questservice().get_active_quests(player_id)
+	if active.is_empty():
+		return {"title": "Quests", "body": "No quest tracked"}
+	var quest_id := _tracked_quest_id(active)
+	var data = _load_quest_data(quest_id)
+	var title: String = str(data.display_name) if data != null else quest_id
+	var lines: Array = []
+	for line in _questservice().get_quest_objectives_text(player_id, quest_id):
+		lines.append("- %s" % str(line))
+	return {"title": title, "body": "\n".join(lines)}
+
+## WHICH quest the readout follows: the most important one in progress, with
+## importance read from the quest record (Main 0, Side 1, Daily 2, ...), not
+## from the order the service happens to keep. The old first-in-list rule showed
+## the boot-granted daily while the hero was ten wolves into the hunt.
+func _tracked_quest_id(active: Array) -> String:
+	var best := ""
+	var best_rank := 99
+	for quest in active:
+		var quest_id := str(quest.get("id", "")) if quest is Dictionary else str(quest)
+		if quest_id == "":
+			continue
+		var data = _load_quest_data(quest_id)
+		var rank: int = int(data.quest_type) if data != null else 99
+		if best == "" or rank < best_rank:
+			best = quest_id
+			best_rank = rank
+	return best
+
+func _refresh_tracker() -> void:
+	if _tracker_title == null or _tracker_body == null:
+		return
+	var view := tracker_view(_local_entity_id())
+	_tracker_title.text = str(view.get("title", "Quests"))
+	_tracker_body.text = str(view.get("body", ""))
 
 ## The panel's own accessibility pass. The journal is three sections over a
 ## split view, and none of it said so: the tabs spoke their node names and the
@@ -110,6 +217,9 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 						style.border_color = UIStyles.COLORS.border
 
 func _setup_content() -> void:
+	if mode == Mode.TRACKER:
+		_setup_tracker_content()
+		return
 	var panel := get_panel()
 	if not panel:
 		return
@@ -168,6 +278,10 @@ func _connect_signals() -> void:
 		_questservice().quest_updated.connect(_on_quest_updated)
 		_questservice().quest_completed.connect(_on_quest_completed)
 		_questservice().quest_rewarded.connect(_on_quest_rewarded)
+
+	if mode == Mode.TRACKER:
+		_refresh_tracker()
+		return
 
 	# Load quests for local player
 	var pmq := _pm()
@@ -440,19 +554,37 @@ func _on_abandon_quest(quest_id: String) -> void:
 		_show_empty_detail()
 
 func _on_quest_accepted(player_id: String, quest_id: String) -> void:
+	if mode == Mode.TRACKER:
+		if player_id == _local_entity_id():
+			_refresh_tracker()
+		return
 	if player_id == _local_entity_id():
 		refresh_quest_list()
 
 func _on_quest_updated(player_id: String, quest_id: String, objective_id: String, progress: int) -> void:
+	if mode == Mode.TRACKER:
+		# The tracker follows the quest it is SHOWING, not a selection: it has
+		# none. Every tick for the local hero redraws the line.
+		if player_id == _local_entity_id():
+			_refresh_tracker()
+		return
 	if player_id == _local_entity_id():
 		if _selected_quest == quest_id:
 			_show_quest_detail(quest_id)
 
 func _on_quest_completed(player_id: String, quest_id: String) -> void:
+	if mode == Mode.TRACKER:
+		if player_id == _local_entity_id():
+			_refresh_tracker()
+		return
 	if player_id == _local_entity_id():
 		refresh_quest_list()
 
 
 func _on_quest_rewarded(player_id: String, quest_id: String, rewards: Dictionary) -> void:
+	if mode == Mode.TRACKER:
+		if player_id == _local_entity_id():
+			_refresh_tracker()
+		return
 	if player_id == _local_entity_id():
 		refresh_quest_list()
