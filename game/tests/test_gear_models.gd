@@ -152,34 +152,55 @@ func _initialize() -> void:
 			var mirrored := RigStruct.get_instance().mirror_bone(bone)
 			_check(not mirrored.is_empty(), "%s: paired bone '%s' has a mirror ('%s')" % [aid, bone, mirrored])
 
-	# --- 6. the set, mounted on both presentations ---
+	# --- 6. the sets, mounted on both presentations -----------------------
+	# More than one set is authored now (the armour and the fighting kit), so the
+	# law here is about EVERY set: pieces exist, resolve, and the armour set keeps
+	# its six pieces and eight bones. Coverage -- every asset in a set, no piece
+	# in two -- is `test_gear_sets`' job; this file asks whether the pieces mount.
 	var sets: Array = rec.get("sets", [])
-	_check(sets.size() == 1, "one armour set is authored (got %d)" % sets.size())
+	_check(sets.size() >= 2, "the record authors more than one set (got %d)" % sets.size())
 	if sets.is_empty():
 		_finish()
 		return
-	var crowns: Dictionary = sets[0]
-	var pieces: Array = crowns.get("pieces", [])
-	_check(pieces.size() == 6, "the set has six pieces (got %d)" % pieces.size())
-	var slots := {}
-	var bones := {}
 	var set_items: Array = []
-	for pid in pieces:
-		var it := _item_by_id(str(pid))
-		_check(it != null, "set piece '%s' exists as an item" % pid)
-		if it == null:
-			continue
-		set_items.append(it)
-		slots[int(it.equip_slot)] = true
-		bones[str(it.attach_bone)] = true
-		if bool(it.gear_pair):
-			var m := RigStruct.get_instance().mirror_bone(str(it.attach_bone))
-			_check(not m.is_empty(), "'%s' is a pair on a sided bone (%s -> %s)" % [pid, it.attach_bone, m])
-			if not m.is_empty():
-				bones[m] = true
-		_check(str(it.gear_model_id) in by_id, "set piece '%s' names a recorded gear model" % pid)
-	_check(slots.size() == pieces.size(), "the set covers %d distinct slots" % slots.size())
-	_check(bones.size() == 8, "the set's six pieces cover eight distinct bones incl. mirrors (got %d)" % bones.size())
+	var seen_piece := {}
+	for set_rec in sets:
+		var pieces: Array = (set_rec as Dictionary).get("pieces", [])
+		var sid := str((set_rec as Dictionary).get("id", ""))
+		_check(pieces.size() >= 4, "set '%s' has at least four pieces (got %d)" % [sid, pieces.size()])
+		var slots := {}
+		var bones := {}
+		for pid in pieces:
+			_check(not seen_piece.has(str(pid)),
+				"piece '%s' belongs to one set only" % pid)
+			seen_piece[str(pid)] = sid
+			var it := _item_by_id(str(pid))
+			_check(it != null, "set '%s' piece '%s' exists as an item" % [sid, pid])
+			if it == null:
+				continue
+			slots[int(it.equip_slot)] = true
+			bones[str(it.attach_bone)] = true
+			if bool(it.gear_pair):
+				var m := RigStruct.get_instance().mirror_bone(str(it.attach_bone))
+				_check(not m.is_empty(), "'%s' is a pair on a sided bone (%s -> %s)" % [pid, it.attach_bone, m])
+				if not m.is_empty():
+					bones[m] = true
+			_check(str(it.gear_model_id) in by_id, "set '%s' piece '%s' names a recorded gear model" % [sid, pid])
+		# An ARMOUR set covers a distinct slot per piece; a fighting kit carries
+		# several arms in one hand slot by design, so only the armour set owes
+		# slot-per-piece.
+		if sid == "set_concord_vanguard":
+			_check(slots.size() == pieces.size(), "set '%s' covers %d distinct slots" % [sid, slots.size()])
+		else:
+			_check(slots.size() >= 2, "set '%s' spans at least two slots (%d)" % [sid, slots.size()])
+		if sid == "set_concord_vanguard":
+			_check(pieces.size() == 6, "the armour set has six pieces (got %d)" % pieces.size())
+			_check(bones.size() == 8, "the armour set's pieces cover eight distinct bones incl. mirrors (got %d)" % bones.size())
+			set_items = []
+			for pid in pieces:
+				var it := _item_by_id(str(pid))
+				if it != null:
+					set_items.append(it)
 
 	for ptype in ["male", "female"]:
 		var profile: BodyProfile = BodyProfile.for_body("human", ptype)
