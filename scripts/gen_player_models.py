@@ -1,27 +1,38 @@
-# Synmergia procedural model generator: the three playable species bodies.
+# Synmergia procedural model generator: the playable bodies.
 #
-# WHY ONE GENERATOR FOR THREE MODELS: classes are verbs on a species body
-# (species.gd), so the game needs exactly three player models -- akkan,
-# human, synthetic -- and they are the same biped with different
-# proportions and palette. A per-species script would be three copies of
-# the same rig, and the rig is the part that must not drift (#194).
+# WHY ONE GENERATOR FOR EVERY BODY: a body is the CANON RIG at different
+# ratios, not a different rig (owner ruling 2026-12-05). Three species x two
+# presentations = six bodies, all from this file, all carrying the same 20
+# bones and the same five clips. Classes stay verbs on a body; identity is
+# gear and effects, never a seventh body.
 #
-# The export pipeline is the shared one (scripts/model_export_lib.py):
-# export once per clip, merge, NLA slot fixup. The Blender-exporter traps
-# it encodes (quaternion keys only, no NLA strips, scene range clamped to
-# the action) are documented in labs/prd-3d-pipeline.md section 6.
+# THE PROPORTIONS ARE DATA: game/data/body/profiles.json holds each body's
+# scale, per-bone ratios, girth and target height. game/core/schemas/
+# body_profile.gd reads the SAME file for the gear-fit law, so one weapon is
+# authored once and scaled per body instead of doubling every gear model.
+#
+# The export pipeline is the shared one (scripts/model_export_lib.py): export
+# once per clip, merge, NLA slot fixup. Its Blender-4.x traps (quaternion keys
+# only, only SCENE mode exports one action, scene range clamped to the action)
+# are documented in labs/prd-3d-pipeline.md section 6.
 #
 # Usage:
 #   blender --background --factory-startup --python scripts/gen_player_models.py
-#   blender --background --factory-startup --python scripts/gen_player_models.py -- human
+#   blender ... --python scripts/gen_player_models.py -- human male
+#   blender ... --python scripts/gen_player_models.py -- body_akkan_female
 #
 # Deterministic: no rng anywhere; same input -> same .glb geometry.
 #
-# Output (one .glb per species, filename IS the registry id):
-#   game/data/models/players/player_akkan.glb
-#   game/data/models/players/player_human.glb
-#   game/data/models/players/player_synthetic.glb
+# Output (one .glb per body, filename IS the registry id):
+#   game/data/models/players/player_human_male.glb
+#   game/data/models/players/player_human_female.glb
+#   ... one per profile in profiles.json
+#
+# THE CANON CONTRACT (do not rename -- rigstruct and the gear-fit law read
+# these): the 20 bones in BONES below, and the clips idle, walk, attack,
+# emote_wave, emote_bow.
 
+import json
 import os
 import sys
 
@@ -32,10 +43,11 @@ sys.path.insert(0, os.path.join(_REPO_ROOT, "scripts"))
 import model_export_lib
 
 OUT_DIR = os.path.join(_REPO_ROOT, "game", "data", "models", "players")
+PROFILES_PATH = os.path.join(_REPO_ROOT, "game", "data", "body", "profiles.json")
 RIG = "rig_player"
 
-# The biped rig, authored once. Every part below is weighted to one of
-# these bones; the three species differ in proportion and palette only.
+# The canon biped rig, authored once. Every part below is weighted to one of
+# these bones; a body differs from canon in proportion and palette only.
 # (head, tail, parent) in Blender coords (Z up, forward = -Y).
 BONES = (
     ("root", (0, 0, 0), (0, 0.01, 0), None),
@@ -59,14 +71,45 @@ BONES = (
     ("shin_r", (-0.11, 0, 0.58), (-0.11, 0, 0.28), "thigh_r"),
     ("foot_r", (-0.11, 0, 0.28), (-0.11, -0.17, 0.10), "shin_r"),
 )
+CANON = {b[0]: b for b in BONES}
 
-# Per-species silhouette + palette. `wide` and `tall` multiply the whole
-# body and rig so one generator covers all three; class identity stays in
-# gear and effects (issue #194), never in a fourth model.
+# The clips every body carries. Order matters: fix_clip_ranges lays the first
+# two in their pinned NLA slots and appends the rest after them.
+CLIPS = ("idle", "walk", "attack", "emote_wave", "emote_bow")
+
+# (part name, size (x, y, z), centre, palette key, bone, girth region)
+# Girth regions: shoulder / chest / waist / hip. A part with no region
+# follows the body's uniform scale only (limbs, head, hands, feet).
+PARTS = (
+    ("pelvis", (0.30, 0.22, 0.22), (0, 0, 0.98), "cloth", "hips", "hip"),
+    ("torso", (0.36, 0.24, 0.40), (0, 0, 1.26), "cloth", "spine", "chest"),
+    ("chestplate", (0.40, 0.26, 0.16), (0, 0, 1.44), "cloth", "chest", "chest"),
+    ("belt", (0.34, 0.24, 0.06), (0, 0, 1.08), "trim", "hips", "waist"),
+    ("neck_skin", (0.10, 0.10, 0.10), (0, 0, 1.56), "skin", "neck", ""),
+    ("head", (0.22, 0.24, 0.24), (0, 0, 1.72), "skin", "head", ""),
+    ("hair", (0.24, 0.26, 0.07), (0, 0.01, 1.85), "hair", "head", ""),
+    ("eye_l", (0.04, 0.02, 0.04), (0.055, -0.12, 1.74), "eye", "head", ""),
+    ("eye_r", (0.04, 0.02, 0.04), (-0.055, -0.12, 1.74), "eye", "head", ""),
+    ("shoulder_l", (0.14, 0.18, 0.14), (0.25, 0, 1.45), "trim", "clavicle_l", "shoulder"),
+    ("shoulder_r", (0.14, 0.18, 0.14), (-0.25, 0, 1.45), "trim", "clavicle_r", "shoulder"),
+    ("upper_arm_l", (0.11, 0.12, 0.30), (0.26, 0, 1.30), "skin", "upper_arm_l", ""),
+    ("upper_arm_r", (0.11, 0.12, 0.30), (-0.26, 0, 1.30), "skin", "upper_arm_r", ""),
+    ("lower_arm_l", (0.09, 0.10, 0.28), (0.27, 0, 1.02), "skin", "lower_arm_l", ""),
+    ("lower_arm_r", (0.09, 0.10, 0.28), (-0.27, 0, 1.02), "skin", "lower_arm_r", ""),
+    ("hand_l", (0.09, 0.10, 0.10), (0.27, 0, 0.85), "skin", "hand_l", ""),
+    ("hand_r", (0.09, 0.10, 0.10), (-0.27, 0, 0.85), "skin", "hand_r", ""),
+    ("thigh_l", (0.14, 0.16, 0.36), (0.11, 0, 0.76), "cloth", "thigh_l", "hip"),
+    ("thigh_r", (0.14, 0.16, 0.36), (-0.11, 0, 0.76), "cloth", "thigh_r", "hip"),
+    ("shin_l", (0.12, 0.13, 0.32), (0.11, 0, 0.44), "boot", "shin_l", ""),
+    ("shin_r", (0.12, 0.13, 0.32), (-0.11, 0, 0.44), "boot", "shin_r", ""),
+    ("foot_l", (0.14, 0.26, 0.10), (0.11, -0.06, 0.26), "boot", "foot_l", ""),
+    ("foot_r", (0.14, 0.26, 0.10), (-0.11, -0.06, 0.26), "boot", "foot_r", ""),
+)
+
+# Palette per species. A presentation does not change the palette: the body
+# TYPE changes proportion, not the species' colours.
 SPECIES = {
     "akkan": {
-        "tall": 1.10,
-        "wide": 1.14,
         "skin": (0.60, 0.55, 0.70, 1.0),
         "cloth": (0.30, 0.24, 0.34, 1.0),
         "trim": (0.72, 0.58, 0.28, 1.0),
@@ -77,8 +120,6 @@ SPECIES = {
         "rough": 0.85,
     },
     "human": {
-        "tall": 1.00,
-        "wide": 1.00,
         "skin": (0.90, 0.75, 0.60, 1.0),
         "cloth": (0.24, 0.32, 0.44, 1.0),
         "trim": (0.62, 0.50, 0.32, 1.0),
@@ -89,8 +130,6 @@ SPECIES = {
         "rough": 0.90,
     },
     "synthetic": {
-        "tall": 1.06,
-        "wide": 0.96,
         "skin": (0.70, 0.75, 0.80, 1.0),
         "cloth": (0.34, 0.38, 0.44, 1.0),
         "trim": (0.55, 0.62, 0.68, 1.0),
@@ -102,33 +141,62 @@ SPECIES = {
     },
 }
 
-# (part name, size (x, y, z), centre, palette key, bone)
-# Proportions are the human base; `tall`/`wide` scale them per species.
-PARTS = (
-    ("pelvis", (0.30, 0.22, 0.22), (0, 0, 0.98), "cloth", "hips"),
-    ("torso", (0.36, 0.24, 0.40), (0, 0, 1.26), "cloth", "spine"),
-    ("chestplate", (0.40, 0.26, 0.16), (0, 0, 1.44), "cloth", "chest"),
-    ("belt", (0.34, 0.24, 0.06), (0, 0, 1.08), "trim", "hips"),
-    ("neck_skin", (0.10, 0.10, 0.10), (0, 0, 1.56), "skin", "neck"),
-    ("head", (0.22, 0.24, 0.24), (0, 0, 1.72), "skin", "head"),
-    ("hair", (0.24, 0.26, 0.07), (0, 0.01, 1.85), "hair", "head"),
-    ("eye_l", (0.04, 0.02, 0.04), (0.055, -0.12, 1.74), "eye", "head"),
-    ("eye_r", (0.04, 0.02, 0.04), (-0.055, -0.12, 1.74), "eye", "head"),
-    ("shoulder_l", (0.14, 0.18, 0.14), (0.25, 0, 1.45), "trim", "clavicle_l"),
-    ("shoulder_r", (0.14, 0.18, 0.14), (-0.25, 0, 1.45), "trim", "clavicle_r"),
-    ("upper_arm_l", (0.11, 0.12, 0.30), (0.26, 0, 1.30), "skin", "upper_arm_l"),
-    ("upper_arm_r", (0.11, 0.12, 0.30), (-0.26, 0, 1.30), "skin", "upper_arm_r"),
-    ("lower_arm_l", (0.09, 0.10, 0.28), (0.27, 0, 1.02), "skin", "lower_arm_l"),
-    ("lower_arm_r", (0.09, 0.10, 0.28), (-0.27, 0, 1.02), "skin", "lower_arm_r"),
-    ("hand_l", (0.09, 0.10, 0.10), (0.27, 0, 0.85), "skin", "hand_l"),
-    ("hand_r", (0.09, 0.10, 0.10), (-0.27, 0, 0.85), "skin", "hand_r"),
-    ("thigh_l", (0.14, 0.16, 0.36), (0.11, 0, 0.76), "cloth", "thigh_l"),
-    ("thigh_r", (0.14, 0.16, 0.36), (-0.11, 0, 0.76), "cloth", "thigh_r"),
-    ("shin_l", (0.12, 0.13, 0.32), (0.11, 0, 0.44), "boot", "shin_l"),
-    ("shin_r", (0.12, 0.13, 0.32), (-0.11, 0, 0.44), "boot", "shin_r"),
-    ("foot_l", (0.14, 0.26, 0.10), (0.11, -0.06, 0.26), "boot", "foot_l"),
-    ("foot_r", (0.14, 0.26, 0.10), (-0.11, -0.06, 0.26), "boot", "foot_r"),
-)
+
+def load_profiles():
+    """Read the ONE proportion source. A missing file is a named refusal."""
+    if not os.path.exists(PROFILES_PATH):
+        raise SystemExit("REFUSED: no body profiles at %s" % PROFILES_PATH)
+    with open(PROFILES_PATH, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    profiles = {}
+    for row in data.get("profiles", []):
+        pid = str(row.get("id", ""))
+        if not pid:
+            raise SystemExit("REFUSED: a body profile has no id")
+        for key in ("species_id", "body_type"):
+            if not str(row.get(key, "")):
+                raise SystemExit("REFUSED: body profile '%s' names no %s" % (pid, key))
+        if row["species_id"] not in SPECIES:
+            raise SystemExit("REFUSED: body profile '%s' names unknown species '%s'"
+                             % (pid, row["species_id"]))
+        profiles[pid] = row
+    return profiles
+
+
+def bone_scale(profile, bone):
+    # A bone the profile does not name is canon length; `scale` multiplies all.
+    return float(profile.get("scale", 1.0)) * float(profile.get("bone_ratios", {}).get(bone, 1.0))
+
+
+def girth(profile, region):
+    if not region:
+        return 1.0
+    return float(profile.get("girth", {}).get(region, 1.0))
+
+
+def bone_geometry(profile):
+    """Rest heads/tails with each bone's length ratio applied.
+
+    A child's head rides its parent's scaled offset, so a longer thigh
+    carries the knee down instead of leaving it behind.
+    """
+    geom = {}
+    for name, head, tail, par in BONES:
+        s = bone_scale(profile, name)
+        if par is None:
+            h = head
+        else:
+            ph, _pt = geom[par]
+            o = CANON[par][1]
+            ps = bone_scale(profile, par)
+            h = (ph[0] + (head[0] - o[0]) * ps,
+                 ph[1] + (head[1] - o[1]) * ps,
+                 ph[2] + (head[2] - o[2]) * ps)
+        t = (h[0] + (tail[0] - head[0]) * s,
+             h[1] + (tail[1] - head[1]) * s,
+             h[2] + (tail[2] - head[2]) * s)
+        geom[name] = (h, t)
+    return geom
 
 
 def mat(name, color, rough=0.9, metal=0.0):
@@ -156,39 +224,57 @@ def parent_keep(ob, par):
     ob.matrix_world = mw
 
 
-def build_body(spec, mats):
-    wide = spec["wide"]
-    tall = spec["tall"]
+def mesh_extent(parts):
+    """The built geometry's own vertical span, from its vertices."""
+    lo = 1e9
+    hi = -1e9
+    for ob, _bone in parts:
+        mw = ob.matrix_world
+        for v in ob.data.vertices:
+            z = (mw @ v.co).z
+            lo = min(lo, z)
+            hi = max(hi, z)
+    return lo, hi
+
+
+def build_body(profile, geom, mats):
     parts = []
-    for name, size, loc, key, _bone in PARTS:
-        dims = (size[0] * wide, size[1] * wide, size[2] * tall)
-        pos = (loc[0] * wide, loc[1] * wide, loc[2] * tall)
-        o = box(name, dims, pos, mats[key])
+    for name, size, loc, key, bone, region in PARTS:
+        s = bone_scale(profile, bone)
+        xy = float(profile.get("scale", 1.0)) * girth(profile, region)
+        # A part rides its own bone: its height follows the bone's scale and
+        # its centre keeps the canon offset from that bone's head, scaled.
+        head_z = CANON[bone][1][2]
+        cz = geom[bone][0][2] + (loc[2] - head_z) * s
+        dims = (size[0] * xy, size[1] * xy, size[2] * s)
+        pos = (loc[0] * xy, loc[1] * xy, cz)
+        # The mesh node is "part_<name>", never the bone's own name. A mesh
+        # and a bone sharing a name is legal glTF, but it makes every bone-name
+        # lookup (`Skeleton3D.find_bone("hand_r")`, which the gear-fit law
+        # mounts by) depend on importer collision handling -- not a bet worth
+        # taking. NOTE: a "hand_r_2" sighting during this round turned out to
+        # be a STALE IMPORT CACHE, not a collision; the prefix is precautionary,
+        # and the real lesson is to re-import before trusting bone names.
+        o = box("part_" + name, dims, pos, mats[key])
         # Edge-split keeps the low-poly boxes reading as hard planes.
         o.modifiers.new("EdgeSplit", "EDGE_SPLIT").split_angle = 0.5
-        parts.append(o)
+        parts.append((o, bone))
     return parts
 
 
-def build_rig(spec):
-    wide = spec["wide"]
-    tall = spec["tall"]
+def build_rig(profile, geom):
     bpy.ops.object.armature_add(radius=0.1, location=(0, 0, 0))
     arm = bpy.context.active_object
     arm.name = RIG
     bpy.ops.object.mode_set(mode="EDIT")
     eb = arm.data.edit_bones
 
-    def bone(name, head, tail, par=None):
+    for name, _head, _tail, par in BONES:
         b = eb.new(name)
-        b.head = (head[0] * wide, head[1] * wide, head[2] * tall)
-        b.tail = (tail[0] * wide, tail[1] * wide, tail[2] * tall)
+        b.head = geom[name][0]
+        b.tail = geom[name][1]
         if par:
             b.parent = eb[par]
-        return b
-
-    for name, head, tail, par in BONES:
-        bone(name, head, tail, par)
 
     bpy.ops.object.mode_set(mode="OBJECT")
     return arm
@@ -196,11 +282,10 @@ def build_rig(spec):
 
 def assign_weights(parts, arm, spec):
     # Explicit one-bone-per-part groups. No auto-weight: low-poly boxes
-    # sharing an auto weight smear at the joints (the blacksmith's
-    # lesson, restated in prd-3d-pipeline).
-    by_name = {p[0]: p[4] for p in PARTS}
-    for p in parts:
-        gname = by_name.get(p.name, "root")
+    # sharing an auto weight smear at the joints (the blacksmith's lesson).
+    # The bone comes from the PARTS tuple, not the object name -- the object
+    # name is prefixed and would not match.
+    for p, gname in parts:
         g = p.vertex_groups.new(name=gname)
         g.add(list(range(len(p.data.vertices))), 1.0, "REPLACE")
         parent_keep(p, arm)
@@ -220,74 +305,113 @@ def animate(arm):
     model_export_lib.key_quat(arm, "upper_arm_l", [(1, (0, 0, 0.06)), (24, (0.02, 0, 0.08)), (48, (0, 0, 0.06))])
     model_export_lib.key_quat(arm, "upper_arm_r", [(1, (0, 0, -0.06)), (24, (0.02, 0, -0.08)), (48, (0, 0, -0.06))])
 
-    # --- walk: 32f cycle at 30fps. Contralateral limbs (left arm with
-    #     right leg), the defining biped gait; keys land on the sine
-    #     zero crossings and extremes, never only on the zero crossing
-    #     (the blacksmith's first attempt keyed zeros and moved nothing).
-    #     Bone local X is the swing axis: the rig is Z-up, forward -Y.
+    # --- walk: 32f cycle at 30fps. Contralateral limbs, keys on the sine
+    #     extremes as well as the zero crossings (keying only zeros moves
+    #     nothing -- the blacksmith's first attempt).
     model_export_lib.make_action(arm, "walk")
     swing = 0.45
-    frame_phases = (
-        (1, 0.0),
-        (9, swing),
-        (17, 0.0),
-        (25, -swing),
-        (33, 0.0),
-    )
+    frame_phases = ((1, 0.0), (9, swing), (17, 0.0), (25, -swing), (33, 0.0))
 
-    def swing_keys(bone, sign):
+    def swing_keys(sign):
         return [(f, (sign * ang, 0, 0)) for f, ang in frame_phases]
 
-    model_export_lib.key_quat(arm, "thigh_l", swing_keys("thigh_l", 1.0))
-    model_export_lib.key_quat(arm, "thigh_r", swing_keys("thigh_r", -1.0))
-    # Knee: bends on the back half of each leg's cycle (never straight
-    # through the swing -- that is the stiff-legged walk).
+    model_export_lib.key_quat(arm, "thigh_l", swing_keys(1.0))
+    model_export_lib.key_quat(arm, "thigh_r", swing_keys(-1.0))
     model_export_lib.key_quat(arm, "shin_l", [(1, (0, 0, 0)), (9, (-0.35, 0, 0)), (17, (0, 0, 0)), (25, (-0.12, 0, 0)), (33, (0, 0, 0))])
     model_export_lib.key_quat(arm, "shin_r", [(1, (0, 0, 0)), (9, (-0.12, 0, 0)), (17, (0, 0, 0)), (25, (-0.35, 0, 0)), (33, (0, 0, 0))])
-    # Arms oppose the legs and hang from the shoulder.
     model_export_lib.key_quat(arm, "upper_arm_l", [(1, (0, 0, 0.06)), (9, (-0.38, 0, 0.08)), (17, (0, 0, 0.06)), (25, (0.38, 0, 0.08)), (33, (0, 0, 0.06))])
     model_export_lib.key_quat(arm, "upper_arm_r", [(1, (0, 0, -0.06)), (9, (0.38, 0, -0.08)), (17, (0, 0, -0.06)), (25, (-0.38, 0, -0.08)), (33, (0, 0, -0.06))])
     model_export_lib.key_quat(arm, "lower_arm_l", [(1, (0.12, 0, 0)), (9, (0.28, 0, 0)), (17, (0.12, 0, 0)), (25, (0.20, 0, 0)), (33, (0.12, 0, 0))])
     model_export_lib.key_quat(arm, "lower_arm_r", [(1, (0.12, 0, 0)), (9, (0.20, 0, 0)), (17, (0.12, 0, 0)), (25, (0.28, 0, 0)), (33, (0.12, 0, 0))])
-    # Hips counter-rotate so the walk is not a swinging statue.
     model_export_lib.key_quat(arm, "hips", [(1, (0, 0, 0)), (9, (0, 0.06, 0)), (17, (0, 0, 0)), (25, (0, -0.06, 0)), (33, (0, 0, 0))])
     model_export_lib.key_quat(arm, "chest", [(1, (0, 0, 0)), (9, (0, -0.05, 0)), (17, (0, 0, 0)), (25, (0, 0.05, 0)), (33, (0, 0, 0))])
+
+    # --- attack: 20f one-shot. Right arm winds back, then drives forward
+    #     past the guard while the chest follows through. A combat clip that
+    #     only twitches a wrist reads as nothing at range.
+    model_export_lib.make_action(arm, "attack")
+    model_export_lib.key_quat(arm, "upper_arm_r", [(1, (0, 0, -0.06)), (5, (-0.9, 0, -0.2)), (12, (0.95, 0, -0.35)), (20, (0, 0, -0.06))])
+    model_export_lib.key_quat(arm, "lower_arm_r", [(1, (0.12, 0, 0)), (5, (1.1, 0, 0)), (12, (0.05, 0, 0)), (20, (0.12, 0, 0))])
+    model_export_lib.key_quat(arm, "chest", [(1, (0, 0, 0)), (5, (0, 0.35, 0)), (12, (0, -0.3, 0)), (20, (0, 0, 0))])
+    model_export_lib.key_quat(arm, "upper_arm_l", [(1, (0, 0, 0.06)), (12, (0, 0, 0.35)), (20, (0, 0, 0.06))])
+
+    # --- emote_wave: 40f one-shot. The right arm lifts clear of the body and
+    #     the hand swings twice; the head turns to the greeting.
+    model_export_lib.make_action(arm, "emote_wave")
+    model_export_lib.key_quat(arm, "upper_arm_r", [(1, (0, 0, -0.06)), (8, (0, 0.35, -1.45)), (40, (0, 0.35, -1.45))])
+    model_export_lib.key_quat(arm, "lower_arm_r", [(1, (0.12, 0, 0)), (8, (0, 0.9, 0)), (14, (0, 0.55, 0)), (20, (0, 0.95, 0)), (26, (0, 0.55, 0)), (32, (0, 0.9, 0)), (40, (0, 0.9, 0))])
+    model_export_lib.key_quat(arm, "hand_r", [(1, (0, 0, 0)), (14, (0, 0, 0.3)), (20, (0, 0, -0.25)), (26, (0, 0, 0.3)), (40, (0, 0, 0))])
+    model_export_lib.key_quat(arm, "head", [(1, (0, 0, 0)), (8, (0, 0, -0.2)), (32, (0, 0, -0.2)), (40, (0, 0, 0))])
+
+    # --- emote_bow: 48f one-shot. Spine folds, the head follows, the arms
+    #     open a little, and the body comes back up -- a bow that ends bent
+    #     is a bug, not a flourish.
+    model_export_lib.make_action(arm, "emote_bow")
+    model_export_lib.key_quat(arm, "spine", [(1, (0, 0, 0)), (16, (0.5, 0, 0)), (30, (0.5, 0, 0)), (48, (0, 0, 0))])
+    model_export_lib.key_quat(arm, "chest", [(1, (0, 0, 0)), (16, (0.18, 0, 0)), (30, (0.18, 0, 0)), (48, (0, 0, 0))])
+    model_export_lib.key_quat(arm, "head", [(1, (0, 0, 0)), (16, (0.25, 0, 0)), (30, (0.25, 0, 0)), (48, (0, 0, 0))])
+    model_export_lib.key_quat(arm, "upper_arm_l", [(1, (0, 0, 0.06)), (16, (-0.3, 0, 0.45)), (30, (-0.3, 0, 0.45)), (48, (0, 0, 0.06))])
+    model_export_lib.key_quat(arm, "upper_arm_r", [(1, (0, 0, -0.06)), (16, (-0.3, 0, -0.45)), (30, (-0.3, 0, -0.45)), (48, (0, 0, -0.06))])
+
     # LEAVE POSE MODE: export_model's first op is object-mode select_all,
     # and in background mode a POSE context makes its poll fail outright.
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
-
-def build_species(name):
-    spec = SPECIES[name]
+def build_body_model(profile):
+    species = str(profile["species_id"])
+    spec = SPECIES[species]
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    tag = str(profile["id"])
     mats = {
-        "skin": mat("skin_" + name, spec["skin"], spec["rough"], spec["metal"] * 0.2),
-        "cloth": mat("cloth_" + name, spec["cloth"], spec["rough"], spec["metal"]),
-        "trim": mat("trim_" + name, spec["trim"], 0.55, spec["metal"] + 0.25),
-        "boot": mat("boot_" + name, spec["boot"], 0.75, spec["metal"] * 0.5),
-        "hair": mat("hair_" + name, spec["hair"], 0.95, 0.0),
-        "eye": mat("eye_" + name, spec["eye"], 0.25, 0.0),
+        "skin": mat("skin_" + tag, spec["skin"], spec["rough"], spec["metal"] * 0.2),
+        "cloth": mat("cloth_" + tag, spec["cloth"], spec["rough"], spec["metal"]),
+        "trim": mat("trim_" + tag, spec["trim"], 0.55, spec["metal"] + 0.25),
+        "boot": mat("boot_" + tag, spec["boot"], 0.75, spec["metal"] * 0.5),
+        "hair": mat("hair_" + tag, spec["hair"], 0.95, 0.0),
+        "eye": mat("eye_" + tag, spec["eye"], 0.25, 0.0),
     }
-    parts = build_body(spec, mats)
-    arm = build_rig(spec)
+    geom = bone_geometry(profile)
+    parts = build_body(profile, geom, mats)
+    arm = build_rig(profile, geom)
     assign_weights(parts, arm, spec)
     animate(arm)
-    out = os.path.join(OUT_DIR, "player_%s.glb" % name)
+    out = os.path.join(OUT_DIR, "player_%s_%s.glb" % (species, profile["body_type"]))
     model_export_lib.export_model(
-        RIG, out, ["idle", "walk"],
-        {"idle": 0.0, "walk": 1.6},  # same slot layout as the wolf/blacksmith
-        base_out="/tmp/synmergia_models/_player_%s_base.glb" % name,
-        clip_dir="/tmp/synmergia_models/_player_%s_clips" % name,
+        RIG, out, list(CLIPS),
+        {"idle": 0.0, "walk": 1.6},  # first two slots; the rest append after
+        base_out="/tmp/synmergia_models/_%s_base.glb" % tag,
+        clip_dir="/tmp/synmergia_models/_%s_clips" % tag,
     )
-    print("GEN_PLAYER_DONE %s -> %s" % (name, out))
+    # The height a profile authors is the GEOMETRY's own extent, measured from
+    # the built vertices (not a bone tail, which floats above the boots). The
+    # gate measures the same thing on the mounted mesh, so a claim that drifts
+    # is refused here rather than discovered there.
+    lo, hi = mesh_extent(parts)
+    measured = round(hi - lo, 3)
+    authored = float(profile.get("height_m", measured))
+    print("GEN_BODY_DONE %s -> %s (measured height %.3f m, authored %.3f m)"
+          % (tag, out, measured, authored))
+    if authored > 0 and abs(measured - authored) / authored > 0.02:
+        raise SystemExit(
+            "REFUSED: profile '%s' claims %.3f m but the build reaches %.3f m -- "
+            "fix the record, do not let the gate discover it later" % (tag, authored, measured))
 
 
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    names = [a for a in args if a in SPECIES] or list(SPECIES.keys())
-    for name in names:
-        build_species(name)
+    profiles = load_profiles()
+    wanted = []
+    if args:
+        if args[0] in profiles:
+            wanted = [profiles[a] for a in args]
+        elif len(args) >= 2:
+            wanted = [p for p in profiles.values()
+                      if p["species_id"] == args[0] and p["body_type"] == args[1]]
+    if not wanted:
+        wanted = list(profiles.values())
+    for profile in wanted:
+        build_body_model(profile)
 
 
 main()

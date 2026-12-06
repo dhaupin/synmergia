@@ -169,6 +169,7 @@ var _hitbox_stance: String = "standing"
 ## classes. A refusal leaves the scene's placeholder in place: a body that
 ## renders as a primitive is a missing asset, never a guessed path.
 var _species_id: String = ""
+var _body_type: String = ""
 var body_model: Node3D = null
 var body_model_anim: AnimationPlayer = null
 var _body_model: ModelData = null
@@ -186,6 +187,23 @@ func resolve_species_id() -> String:
 	if char_data != null and "species_id" in char_data and not str(char_data.species_id).is_empty():
 		_species_id = str(char_data.species_id)
 	return _species_id
+
+## WHICH PRESENTATION this body wears -- the second half of its identity
+## (species, body_type). CharacterData.body_type is the ONE source; an empty
+## value means the player has not chosen yet, and the species' default body is
+## the male profile -- never a coin flip between the two meshes. Lives next to
+## resolve_species_id() so a caller reading one reads the other from the same
+## place.
+func resolve_body_type() -> String:
+	if not _body_type.is_empty():
+		return _body_type
+	_body_type = "male"
+	var gm := _gm()
+	var char_data = gm.selected_character_data if is_instance_valid(gm) else null
+	if char_data != null and "body_type" in char_data and not str(char_data.body_type).is_empty():
+		_body_type = str(char_data.body_type)
+	return _body_type
+
 
 ## Resolve + apply the player collision shape. FAIRNESS RULE (species PvP):
 ## resolution goes through the species-fair path
@@ -268,7 +286,7 @@ func _ready() -> void:
 func _apply_species_model() -> void:
 	if _ds() == null:
 		return
-	var mounted: Dictionary = PlayerBodyModel.mount(self, resolve_species_id(), _ds())
+	var mounted: Dictionary = PlayerBodyModel.mount_body(self, resolve_species_id(), resolve_body_type(), _ds())
 	body_model = mounted.get("root", null)
 	body_model_anim = mounted.get("anim", null)
 	_body_model = mounted.get("model", null)

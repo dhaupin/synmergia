@@ -1,0 +1,112 @@
+{
+	"version": 1,
+	"canon_height_m": 1.86,
+	"_why": "A body is the canon rig at different RATIOS, not a different rig. scripts/gen_player_models.py builds the mesh from these records and game/core/schemas/body_profile.gd reads the same file for the gear-fit law, so one weapon is authored once and scaled per body. A proportion table is a build input, not a reference-graph node, so it is a JSON spec rather than a .tres family (which would force the relations graph to grow a family for it).",
+	"_fields": {
+		"scale": "uniform multiplier on every canon bone length and part (1.0 = canon)",
+		"bone_ratios": "per-bone multiplier ON TOP of scale; a bone not named is canon",
+		"girth": "width multipliers per region (shoulder, chest, waist, hip) applied ON TOP of scale, so total width = scale * girth",
+		"height_m": "the built geometry height in metres (vertex extent, top to bottom) -- the gate measures the same thing on the mounted mesh"
+	},
+	"profiles": [
+		{
+			"id": "body_human_male",
+			"species_id": "human",
+			"body_type": "male",
+			"scale": 1.0,
+			"bone_ratios": {},
+			"girth": {
+				"shoulder": 1.0,
+				"chest": 1.0,
+				"waist": 1.0,
+				"hip": 1.0
+			},
+			"_height_means": "mesh extent top-to-bottom in metres (the figure a player sees standing)",
+			"height_m": 1.633
+		},
+		{
+			"id": "body_human_female",
+			"species_id": "human",
+			"body_type": "female",
+			"scale": 0.97,
+			"bone_ratios": {
+				"lower_arm_l": 0.98,
+				"lower_arm_r": 0.98
+			},
+			"girth": {
+				"shoulder": 0.928,
+				"chest": 0.959,
+				"waist": 0.897,
+				"hip": 1.093
+			},
+			"_height_means": "mesh extent top-to-bottom in metres (the figure a player sees standing)",
+			"height_m": 1.584
+		},
+		{
+			"id": "body_akkan_male",
+			"species_id": "akkan",
+			"body_type": "male",
+			"scale": 1.1,
+			"bone_ratios": {},
+			"girth": {
+				"shoulder": 1.036,
+				"chest": 1.036,
+				"waist": 0.982,
+				"hip": 1.018
+			},
+			"_height_means": "mesh extent top-to-bottom in metres (the figure a player sees standing)",
+			"height_m": 1.796
+		},
+		{
+			"id": "body_akkan_female",
+			"species_id": "akkan",
+			"body_type": "female",
+			"scale": 1.067,
+			"bone_ratios": {
+				"lower_arm_l": 0.98,
+				"lower_arm_r": 0.98
+			},
+			"girth": {
+				"shoulder": 0.962,
+				"chest": 0.994,
+				"waist": 0.881,
+				"hip": 1.112
+			},
+			"_height_means": "mesh extent top-to-bottom in metres (the figure a player sees standing)",
+			"height_m": 1.742
+		},
+		{
+			"id": "body_synthetic_male",
+			"species_id": "synthetic",
+			"body_type": "male",
+			"scale": 1.06,
+			"bone_ratios": {},
+			"girth": {
+				"shoulder": 0.906,
+				"chest": 0.906,
+				"waist": 0.887,
+				"hip": 0.887
+			},
+			"_height_means": "mesh extent top-to-bottom in metres (the figure a player sees standing)",
+			"height_m": 1.73
+		},
+		{
+			"id": "body_synthetic_female",
+			"species_id": "synthetic",
+			"body_type": "female",
+			"scale": 1.028,
+			"bone_ratios": {
+				"lower_arm_l": 0.98,
+				"lower_arm_r": 0.98
+			},
+			"girth": {
+				"shoulder": 0.84,
+				"chest": 0.868,
+				"waist": 0.796,
+				"hip": 0.969
+			},
+			"_height_means": "mesh extent top-to-bottom in metres (the figure a player sees standing)",
+			"height_m": 1.678
+		}
+	]
+}

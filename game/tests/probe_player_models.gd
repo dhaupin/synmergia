@@ -182,7 +182,7 @@ func _initialize() -> void:
 		_check(not src.contains(".glb"),
 			"%s names no .glb (the record is the only place an asset path lives)" % path)
 	var base_src := _read("res://entities/player/player_base.gd")
-	_check(base_src.contains("PlayerBodyModel.mount("), "the player mounts through PlayerBodyModel")
+	_check(base_src.contains("PlayerBodyModel.mount_body("), "the player mounts through PlayerBodyModel")
 	_check(base_src.contains("_update_body_model_anim("), "the player swaps clips from the record")
 	_check(base_src.contains("resolve_species_id()"),
 		"species resolution has one home (resolve_species_id)")

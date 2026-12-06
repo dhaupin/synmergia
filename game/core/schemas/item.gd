@@ -143,10 +143,25 @@ enum TabletDomain {
 	VOID
 }
 
+## How a gear model fits a body (see GearMount and BodyProfile).
+## The asset is authored ONCE at canon size; the body's profile supplies the
+## ratio, so there is no second model per body type.
+enum GearFit {
+	BONE,    ## scale = the attach bone's length ratio (a weapon follows the arm)
+	GIRTH,   ## scale = the body's girth for this region (armour follows the torso)
+	HEIGHT   ## scale = standing height / canon height (whole-body pieces)
+}
+
 @export var id: String = ""
 @export var display_name: String = "Item"
 @export var description: String = ""
 @export var icon_path: String = ""
+
+# Gear visual (one asset, scaled to the body -- GearMount)
+@export var gear_model_id: String = ""   ## ModelData id of the gear mesh
+@export var attach_bone: String = ""     ## bone the gear hangs from (hand_r, chest, ...)
+@export var gear_fit: GearFit = GearFit.BONE
+@export var gear_region: String = ""     ## shoulder/chest/waist/hip, for GearFit.GIRTH
 
 # Classification
 @export var item_category: ItemCategory = ItemCategory.MISC

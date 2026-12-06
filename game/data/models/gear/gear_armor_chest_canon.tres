@@ -4,11 +4,11 @@
 
 [resource]
 script = ExtResource("1")
-id = "player_human"
-display_name = "Human"
-kind = 0
-asset_path = "res://data/models/players/player_human.glb"
+id = "gear_armor_chest_canon"
+display_name = "Canon Breastplate"
+kind = 1
+asset_path = "res://data/models/gear/gear_armor_chest_canon.glb"
 scale = 1.0
-animation_clips = {"idle": "idle", "walk": "walk"}
-generator = "scripts/gen_player_models.py"
+animation_clips = {}
+generator = "scripts/gen_gear_models.py"
 license = "MIT"

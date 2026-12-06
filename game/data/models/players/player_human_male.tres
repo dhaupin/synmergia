@@ -4,11 +4,11 @@
 
 [resource]
 script = ExtResource("1")
-id = "player_synthetic"
-display_name = "Synthetic"
+id = "player_human_male"
+display_name = "Human (male)"
 kind = 0
-asset_path = "res://data/models/players/player_synthetic.glb"
+asset_path = "res://data/models/players/player_human_male.glb"
 scale = 1.0
-animation_clips = {"idle": "idle", "walk": "walk"}
+animation_clips = {"idle": "idle", "walk": "walk", "attack": "attack", "emote_wave": "emote_wave", "emote_bow": "emote_bow"}
 generator = "scripts/gen_player_models.py"
 license = "MIT"
