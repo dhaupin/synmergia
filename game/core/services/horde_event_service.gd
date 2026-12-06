@@ -569,6 +569,22 @@ func _wave_boss_template(h: Dictionary) -> String:
 ## boss, or the horde-level boss after the last wave) completes the
 ## horde. Bossless horde: finishing the last wave IS completion
 ## (spawn_boss("") would error the template lookup).
+## The boss a room already owns, if any. An instance id resolves through the
+## instance law, never through a zone record: a room is not a zone.
+func _room_boss(zone_id: String):
+	var zm := get_node_or_null("/root/ZoneManager")
+	if zm == null or not zm.has_method("get_instance"):
+		return null
+	if zm.get_instance(zone_id).is_empty():
+		return null
+	var ss := get_node_or_null("/root/SpawnService")
+	if ss == null or not ss.has_method("get_instance_boss"):
+		return null
+	var body = ss.get_instance_boss(zone_id)
+	if body == null or not is_instance_valid(body):
+		return null
+	return body
+
 func _spawn_boss(horde_id: String, h: Dictionary) -> void:
 	var boss_template := _wave_boss_template(h)
 	if boss_template.is_empty():
@@ -589,8 +605,16 @@ func _spawn_boss(horde_id: String, h: Dictionary) -> void:
 	# The boss stands with the wave (#232): same surface seat as the ring, so
 	# a horde on the globe never drops its boss at a planar XZ point.
 	var zone_center: Vector3 = _ring_slot(str(h["zone_id"]), 0, 1, 0.0, _zone_center_radius(str(h["zone_id"]))[0], 0.0)
-	var boss = null
-	if ss != null and ss.has_method("spawn_boss"):
+	# A ROOM'S BOSS IS THE CHAMPION. Spawning the record's template next to an
+	# established instance boss put two bosses in one room (checked against the
+	# entity registry, not against either service's map). Adopting the room's
+	# boss means its death completes the horde and clears the room -- the same
+	# body, not a copy.
+	var boss = _room_boss(str(h["zone_id"]))
+	if boss != null:
+		GameLog.info("HordeEventService: horde %s adopts the room's own boss %s instead of spawning a second" % [
+			horde_id, str(boss.entity_id)])
+	if boss == null and ss != null and ss.has_method("spawn_boss"):
 		var alert_scopes: Array = []
 		if bool(h.get("bosses_alert", false)):
 			# Zone + neighbors for open-world events (a town siege wants
@@ -916,6 +940,29 @@ func _zone_data(zone_id: String):
 ## zone_center/zone_radius; stub dictionaries may use center/radius.
 ## Defaults [Vector3.ZERO, 0.0] when unknown.
 func _zone_center_radius(zone_id: String) -> Array:
+	# An instance id is a ROOM, not a zone record. The zone-centre fallback
+	# handed a room's horde (0,0,0), which spawned a second "Vault Warden" at
+	# the world origin beside the room's own boss. The room's floor is derived
+	# from its BASE zone's shelf, and that is the only honest centre for
+	# anything the horde spawns inside it -- one law, one door.
+	var zm := get_node_or_null("/root/ZoneManager")
+	if zm != null and zm.has_method("get_instance"):
+		var room: Dictionary = zm.get_instance(zone_id)
+		if not room.is_empty():
+			var base_id := str(room.get("base_zone_id", ""))
+			var base_zone = _zone_data(base_id)
+			var room_centre := Vector3.ZERO
+			var ss := get_node_or_null("/root/SpawnService")
+			if ss != null and ss.has_method("instance_boss_position") and base_zone != null:
+				var placed: Dictionary = ss.instance_boss_position(base_zone)
+				if str(placed.get("refusal", "")) == "":
+					room_centre = placed.get("position", Vector3.ZERO)
+			if room_centre.is_zero_approx() and base_zone != null and "zone_center" in base_zone:
+				room_centre = base_zone.zone_center
+			var room_radius := 0.0
+			if base_zone != null and "zone_radius" in base_zone:
+				room_radius = float(base_zone.zone_radius)
+			return [room_centre, room_radius]
 	var zone = _zone_data(zone_id)
 	if zone == null:
 		return [Vector3.ZERO, 0.0]
