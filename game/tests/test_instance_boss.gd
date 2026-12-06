@@ -7,13 +7,12 @@
 ## (`ZoneManager.create_instance` / `destroy_instance` and the signals they
 ## emit), not through a mock of it.
 ##
-## The placement law inside an instance is the ZONE RECORD's own authored
-## `spawn_points[0]`: an instance is a floating-origin arena, so the globe chain
-## (authored point -> atlas landmark -> planet centre) does not apply and
-## (0,0,0) is a legal arena point rather than the planet's core. A zone that
-## authors no spawn point must refuse BY NAME instead of silently placing at
-## the origin -- the two synthetic legs below pin that read-not-default
-## behaviour, so the authored point cannot quietly become a fallback.
+## The placement law inside an instance reads the ZONE RECORD's own content: a
+## non-origin `spawn_points[0]` (an arena authors its team spawns), else the
+## centroid of the zone's spawn-table shelf (`SpawnService.instance_boss_position`,
+## pinned by `test_instance_floor_point`). A zone is a floating-origin FRAME, so
+## its `(0,0,0)` is not a place; a zone with neither source refuses BY NAME
+## instead of silently placing at the origin.
 extends SceneTree
 
 const ZONE: String = "zone_dungeon_forest_depths"
@@ -65,16 +64,21 @@ func _run() -> void:
 	_check(svc.world_boss_spec_for_zone(BOUT_ZONE).is_empty(),
 		"an instanced arena with no boss record has no spec")
 
-	# --- B. the placement law: authored point, or a named refusal ----------
+	# --- B. the placement law: authored point, else the shelf, else refusal --
 	var zone = ds.get_zone(ZONE)
 	_check(zone != null and "is_instanced" in zone and bool(zone.is_instanced),
 		"the depths zone is instanced (data, not a name)")
 	var placed: Dictionary = svc.instance_boss_position(zone)
-	var authored: Vector3 = zone.spawn_points[0]
+	var origin: Vector3 = zone.spawn_points[0]
 	_check(str(placed.get("refusal", "")) == "",
-		"the depths zone authors a floor point for its instance")
-	_check(placed.get("position") == authored,
-		"the instance place IS the zone's authored spawn point %s" % str(authored))
+		"the depths zone resolves a floor point for its instance")
+	_check(origin.is_zero_approx(),
+		"the depths zone authors only the floating origin %s (a frame, not a place)" % str(origin))
+	var seat: Vector3 = placed.get("position", Vector3.ZERO)
+	_check(not seat.is_zero_approx(),
+		"the instance place is NOT the origin: it is derived from the zone's shelf (%s)" % str(seat))
+	_check(seat.length() <= float(zone.zone_radius),
+		"and it stands inside the room (%s within radius %.1f m)" % [str(seat), float(zone.zone_radius)])
 
 	var synth = ZoneDataScript.new()
 	synth.id = "zone_synthetic_instance_boss"
@@ -87,8 +91,8 @@ func _run() -> void:
 	synth.spawn_points = authored_none
 	var nothing: Dictionary = svc.instance_boss_position(synth)
 	_check(nothing.get("position") == Vector3.ZERO
-			and str(nothing.get("refusal", "")).contains("no spawn_points"),
-		"a zone with no authored point refuses by name: '%s'" % str(nothing.get("refusal", "")))
+			and str(nothing.get("refusal", "")).contains("no non-origin spawn point"),
+		"a zone with neither source refuses by name: '%s'" % str(nothing.get("refusal", "")))
 
 	# --- C. the real lifecycle: create -> boss, announced into the room ----
 	# ZoneManager registers zones from its persisted state store, which a fresh
@@ -109,7 +113,7 @@ func _run() -> void:
 	_check(boss != null, "the Clockwork Saint spawned WITH the instance")
 	if boss != null:
 		_check(str(boss.display_name) == BOSS_NAME, "its name is the authored one")
-		_check(boss.global_position == authored, "it stands on the zone's authored spawn point")
+		_check(boss.global_position == seat, "it stands on the resolved floor point %s" % str(seat))
 		_check(zm.get_entity_zone_id(boss) == iid,
 			"it belongs to the INSTANCE zone, not the base zone")
 		_check(zm.get_enemies_in_zone(iid).has(boss), "the instance lists it as an enemy")

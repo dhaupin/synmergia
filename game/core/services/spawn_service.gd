@@ -449,21 +449,85 @@ func world_boss_spec_for_zone(zone_id: String) -> Dictionary:
 	return {}
 
 
-## Where an instance boss stands: the zone record's first authored spawn point.
+## Where an instance boss stands, from the zone's own authored content.
 ## Returns {"position": Vector3, "refusal": String}; a non-empty refusal means
 ## the zone authored nowhere to stand and the spawn must not proceed.
+##
+## TWO SOURCES, IN ORDER:
+##   1. The zone's authored `spawn_points[0]`, when it is NOT the floating
+##      origin. An arena authors its team spawns, so its first one is a real
+##      place and it wins.
+##   2. Otherwise the CENTROID OF THE ZONE'S SPAWN-TABLE SHELF -- the ground the
+##      zone's own wildlife stands on. A dungeon zone authors `(0,0,0)` as its
+##      only spawn point because a zone record is a floating-origin FRAME, not
+##      a place; reading that literally put the Clockwork Saint at the planet's
+##      core inside `zone_dungeon_forest_depths` (measured by the vertical-slice
+##      round: the boss stood at the origin while its room was elsewhere). The
+##      shelf rows ARE authored content (bearing + reach), so the boss stands
+##      where the room is alive and a designer moving the shelf moves the boss.
+##
+## The mapping is the one the data already uses: `bearing_deg` is a yaw around
+## the room's up axis and `reach_rad` is an angle out from the pole, so
+## `r = reach_rad / PI * zone_radius` is the fraction of the room the shelf sits
+## at. The point is the mean of those seats, on the room's floor (y = 0).
 func instance_boss_position(base_zone) -> Dictionary:
 	if base_zone == null:
 		return {"position": Vector3.ZERO, "refusal": "no base zone record to place an instance boss"}
 	var points: Variant = base_zone.get("spawn_points")
 	if points is Array and (points as Array).size() > 0:
 		var first: Variant = (points as Array)[0]
-		if first is Vector3:
+		if first is Vector3 and not (first as Vector3).is_zero_approx():
 			return {"position": first, "refusal": ""}
+	var shelf := _instance_floor_from_shelf(base_zone)
+	if not shelf.is_empty():
+		return shelf
 	return {
 		"position": Vector3.ZERO,
-		"refusal": "zone '%s' authors no spawn_points for its instance, so the instance boss has no floor point" % str(base_zone.get("id")),
+		"refusal": "zone '%s' authors no non-origin spawn point and no spawn-table shelf, so the instance boss has no floor point" % str(base_zone.get("id")),
 	}
+
+
+## The centroid of a zone's own spawn-table shelf, in the room's frame.
+## Empty when the zone has no table, or a table whose rows place nothing.
+func _instance_floor_from_shelf(base_zone) -> Dictionary:
+	# Resource.get() takes ONE argument in 4.7.2 (the default-value form was
+	# removed), so every read off a record is duck-typed here.
+	if not ("id" in base_zone) or not ("zone_radius" in base_zone):
+		return {}
+	var zone_id := str(base_zone.id).strip_edges()
+	if zone_id == "":
+		return {}
+	var radius := float(base_zone.zone_radius)
+	if radius <= 0.0:
+		return {}
+	var ds = DataService
+	if ds == null or not ds.has_method("get_all_spawn_tables"):
+		return {}
+	for table in ds.get_all_spawn_tables():
+		if table == null or not ("zone_id" in table) or not ("entries" in table):
+			continue
+		if str(table.zone_id).strip_edges() != zone_id:
+			continue
+		var sum := Vector3.ZERO
+		var seats := 0
+		for entry in table.entries:
+			if not (entry is Dictionary):
+				continue
+			var row: Dictionary = entry
+			var reach := float(row.get("reach_rad", 0.0))
+			if reach <= 0.0:
+				continue
+			var bearing := deg_to_rad(float(row.get("bearing_deg", 0.0)))
+			var r := reach / PI * radius
+			sum += Vector3(sin(bearing) * r, 0.0, cos(bearing) * r)
+			seats += 1
+		if seats == 0:
+			return {}
+		var point: Vector3 = sum / float(seats)
+		# A room's floor is y = 0; the shelf is a ground plane, not a height.
+		point.y = 0.0
+		return {"position": point, "refusal": ""}
+	return {}
 
 
 ## The live instance-bound boss for an instance, or null. Dead and despawned
