@@ -7,8 +7,9 @@
 ##   - Host / Join / Leave call `NetSession.host()`, `join()` and `close()`;
 ##     their returned reason is shown verbatim (a refusal is never swallowed);
 ##   - the seat list is `NetSession.roster()` on BOTH sides -- the host answers
-##     from its own peer table, a client from the list the host published, so a
-##     guest sees the same seats the host does; the panel keeps no copy;
+##     from its own peer table plus its own seat, a client from the list the host
+##     published, so a guest sees the same seats the host does (the host's row
+##     is marked, never guessed from a peer id); the panel keeps no copy;
 ##   - the panel services the wire itself while a session is live (`_process`
 ##     calls `poll`), because a lobby that needs the caller to drive it is not
 ##     a lobby;
@@ -303,7 +304,6 @@ func refresh() -> void:
 		return
 	var status: Dictionary = _session.status()
 	var role: String = str(status.get("role", "offline"))
-	var peer_count: int = int(status.get("players", 0))
 	if _state_label != null:
 		_state_label.text = "Session: %s" % role
 	if _seat_list != null:
@@ -323,8 +323,10 @@ func refresh() -> void:
 			_seat_list.add_child(_seat_label(text))
 	if _seat_empty != null:
 		_seat_empty.visible = _seat_rows.is_empty()
+	# The count is the SEATS on screen, host included: the roster is the session's
+	# membership now, so counting the host out of it would undercount the room.
 	if _status != null:
-		_status.text = _notice if _notice != "" else _state_line(role, peer_count)
+		_status.text = _notice if _notice != "" else _state_line(role, _seat_rows.size())
 
 
 func _seat_label(text: String) -> Label:
@@ -335,12 +337,15 @@ func _seat_label(text: String) -> Label:
 
 ## One row's words. The peer id is always shown; the claimed body is shown
 ## only when the peer claimed one, so a guest with no body does not read as a
-## peer called "".
+## peer called "". The host's own seat says so: the row's `host` flag decides,
+## not the peer id, so a re-ordered list cannot mislabel anyone.
 func _seat_row_text(row: Dictionary) -> String:
 	var text: String = "Peer %d" % int(row.get("peer_id", 0))
 	var body: String = str(row.get("agent", ""))
 	if body != "":
 		text += " -- %s" % body
+	if bool(row.get("host", false)):
+		text += " (host)"
 	return text
 
 

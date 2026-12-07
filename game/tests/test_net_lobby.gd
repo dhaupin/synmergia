@@ -124,8 +124,8 @@ func _run() -> void:
 		"Host binds and the lobby reads hosting", str(panel.status_line()))
 	_check(str(panel.status_line()).contains(str(PORT)),
 		"the status line names the port", str(panel.status_line()))
-	_check(panel.seat_rows().is_empty(),
-		"nobody has joined, so the roster is empty", str(panel.seat_rows()))
+	_check(panel.seat_rows().size() == 1 and str(panel.seat_rows()[0]).contains("(host)"),
+		"nobody has joined, so the only seat is the host's own", str(panel.seat_rows()))
 	var session: NetSession = panel.session()
 	_check(session != null and session.is_live(),
 		"the panel owns a live session", str(session))
@@ -146,19 +146,20 @@ func _run() -> void:
 	_guest = NetSession.new()
 	var g: Dictionary = _guest.join("127.0.0.1", PORT, "")
 	_check(bool(g.get("ok", false)), "a guest reaches the lobby (%s)" % str(g.get("reason", "")))
-	var seen: bool = await _await_seats(panel, 1, 4000)
-	_check(seen, "the guest appears in the seat list", str(panel.seat_rows()))
+	var seen: bool = await _await_seats(panel, 2, 4000)
+	_check(seen, "the guest appears in the seat list beside the host", str(panel.seat_rows()))
 	_check(session.peer_ids().size() == 1,
 		"the roster is the session's own (%d)" % session.peer_ids().size())
 	if not panel.seat_rows().is_empty() and session.peer_ids().size() == 1:
-		_check(str(panel.seat_rows()[0]).contains(str(session.peer_ids()[0])),
-			"and the row names the peer id the session reports",
-			"%s / %s" % [str(panel.seat_rows()[0]), str(session.peer_ids()[0])])
-	_check(str(panel.status_line()).contains("1"),
-		"the status line counts one peer", str(panel.status_line()))
+		_check(str(panel.seat_rows()).contains(str(session.peer_ids()[0])),
+			"and a row names the peer id the session reports",
+			"%s / %s" % [str(panel.seat_rows()), str(session.peer_ids()[0])])
+	_check(str(panel.status_line()).contains("2"),
+		"the status line counts both seats", str(panel.status_line()))
 	_guest.close("test done")
-	var emptied: bool = await _await_seats(panel, 0, 4000)
-	_check(emptied, "when the guest leaves the seat goes", str(panel.seat_rows()))
+	var emptied: bool = await _await_seats(panel, 1, 4000)
+	_check(emptied and str(panel.seat_rows()[0]).contains("(host)"),
+		"when the guest leaves the seat goes and the host's stays", str(panel.seat_rows()))
 
 	# --- 7. leaving -------------------------------------------------------
 	panel.press_leave()
