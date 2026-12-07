@@ -40,12 +40,13 @@
 ## may be asked to walk. A world whose landmark moves off its boot plaza makes
 ## them diverge; this file then already says which one broke.
 ##
-## REPORTED, NOT GATED: the 9 capitol-frame seats are placed from the capitol
-## plaza (`TerrainGen.capitol_plaza_dir`), not the spawn plaza, so their metres
-## belong to a different origin and this file prints them without judging them;
-## and the four village STRUCTURES (hall/forge/sign/store) are still authored as
-## reaches in `entities/starter_village.gd`, printed here so the next round can
-## see the gap the seat edit leaves behind.
+## REPORTED HERE, GATED ELSEWHERE: the 9 capitol-frame seats are placed from the
+## capitol plaza (`TerrainGen.capitol_plaza_dir`), not the spawn plaza, so their
+## metres belong to a different origin; this file prints them and
+## `test_capitol_reach.gd` judges them on their own frame. The village STRUCTURES
+## (hall/forge/sign/store) are authored in metres in
+## `data/balance/village_frames.tres` since round 26 and are printed here so the
+## frame and the seats stay readable in one run.
 ##
 ## Run headless:
 ##
@@ -313,10 +314,10 @@ func _run() -> void:
 
 	# --- REPORTED, NOT GATED ----------------------------------------------
 	## A capitol row's bearing rides the strand frame, not the spawn plaza, so
-	## its authored reach (reach_rad * radius on ITS frame) is printed here and
-	## the walk is deliberately not judged against the village.
+	## its authored reach (reach_rad * radius on ITS frame) is printed here;
+	## the ring itself is judged on that frame by test_capitol_reach.
 	for row in _rows(FRAME_CAPITOL):
-		print("  REPORT capitol seat %-28s authored %.1f m on the capitol frame (not gated)" % [
+		print("  REPORT capitol seat %-28s authored %.1f m on the capitol frame (gated in test_capitol_reach)" % [
 			str(row.get("npc_id", "")), float(row.get("reach_rad", 0.0)) * _radius])
 	var frame_record = load("res://data/balance/village_frames.tres")
 	if frame_record != null:
