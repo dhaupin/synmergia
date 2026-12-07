@@ -193,6 +193,12 @@ func harvest(player_id: String, node_id: String) -> Dictionary:
 	if not inv.add_item(item, qty):
 		return {"ok": false, "reason": "inventory_full"}
 
+	# The authored table is the EXTRA, not a replacement: the row's item and
+	# quantity are the guaranteed yield (a seam always pays its ore), and the
+	# table rolls through the SAME purse right behind it. A node with no table
+	# behaves exactly as it did before there were tables at all.
+	var bonus: Dictionary = _roll_bonus(inv, nid)
+
 	# Deplete + provenance delta (actor = harvester, epoch = sky clock).
 	node["depleted_until"] = now + float(node.get("respawn_sec", 0.0))
 	node["last_harvester"] = pid
@@ -200,8 +206,48 @@ func harvest(player_id: String, node_id: String) -> Dictionary:
 	_schedule_respawn(nid, float(node.get("respawn_sec", 0.0)))
 
 	harvest_completed.emit(pid, nid, str(node["item_id"]), qty)
-	GameLog.info("HarvestService: %s harvested %s (%s x%d)" % [pid, nid, str(node["item_id"]), qty])
-	return {"ok": true, "item_id": str(node["item_id"]), "quantity": qty}
+	GameLog.info("HarvestService: %s harvested %s (%s x%d, table %s -> %d bonus)" % [
+		pid, nid, str(node["item_id"]), qty, str(bonus.get("loot_table", "")),
+		(bonus.get("items", []) as Array).size()])
+	return {"ok": true, "item_id": str(node["item_id"]), "quantity": qty,
+		"loot_table": str(bonus.get("loot_table", "")),
+		"bonus": bonus.get("items", []),
+		"gold": int(bonus.get("gold", 0))}
+
+## The table's roll, granted through the one purse chain. Returns
+## {loot_table, items, gold}: `loot_table` is "" for a node whose row named no
+## table (the pre-table behaviour), and every item entry is what the bag
+## actually took (a full bag skips a bonus, it never drops the base yield).
+func _roll_bonus(inv, nid: String) -> Dictionary:
+	var out := {"loot_table": "", "items": [], "gold": 0}
+	var loot_id := loot_table_for(nid)
+	if loot_id.is_empty():
+		return out
+	var table = LootTableResolver.load_table(loot_id)
+	if table == null:
+		return out
+	var roll: Dictionary = table.roll_drop()
+	out["loot_table"] = loot_id
+	var ds = get_node_or_null("/root/DataService")
+	for entry in (roll.get("items", []) as Array):
+		if not (entry is Dictionary):
+			continue
+		var iid := str((entry as Dictionary).get("item_id", ""))
+		var qty := maxi(1, int((entry as Dictionary).get("quantity", 1)))
+		if iid.is_empty() or ds == null or not ds.has_method("get_item"):
+			continue
+		var item = ds.get_item(iid)
+		if item == null:
+			continue
+		if inv.add_item(item, qty):
+			(out["items"] as Array).append({"item_id": iid, "quantity": qty})
+	var currency: Dictionary = roll.get("currency", {})
+	var gold := int(currency.get("gold", 0))
+	if gold > 0 and inv.has_method("add_gold"):
+		inv.add_gold(gold)
+		out["gold"] = gold
+	return out
+
 
 ## Node state reads (UI + tests).
 func is_depleted(node_id: String) -> bool:

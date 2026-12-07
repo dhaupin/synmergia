@@ -15,6 +15,13 @@
 #   D. THE GATHER: the seam pays real copper ore through the purse chain,
 #      depletes, refuses a second harvest BY NAME, reports the interval the
 #      data authored, and pays again once the clock hand frees it.
+#   F. THE NODES ARE DRAWN: the view seats one named mesh per live node on the
+#      DRAWN surface (record pos + the prop layer's ground_lift), radially,
+#      and rebuilding is idempotent. A zero-lift negative control proves the
+#      lift is applied rather than baked in.
+#   G. THE TABLE ROLLS: harvest() rolls the node's authored loot table through
+#      the one purse chain and reports it; the authored item x quantity stays
+#      the guaranteed yield, and a table-less node behaves as before.
 #   E. THE DOOR IS WIRED: the globe boot calls the one install door.
 #
 # Script mode law: autoloads at runtime (DataService, HarvestService,
@@ -169,9 +176,11 @@ func _run() -> void:
 	var first: Dictionary = hs.harvest("hn_gatherer", "node_copper_seam")
 	_check("the seam pays its authored item (%s)" % str(first),
 		bool(first.get("ok", false)) and str(first.get("item_id", "")) == "res_copper_ore")
-	_check("the ore lands in the purse (%d)" % _count_id(bag, "res_copper_ore"),
+	# The table's roll rides on top, so the bag holds AT LEAST the authored
+	# base yield (the base is still guaranteed; a bonus can add more).
+	_check("the authored base ore lands in the purse (%d)" % _count_id(bag, "res_copper_ore"),
 		int(copper_row.get("quantity", 0)) >= 1
-		and _count_id(bag, "res_copper_ore") == int(copper_row.get("quantity", 0)))
+		and _count_id(bag, "res_copper_ore") >= int(copper_row.get("quantity", 0)))
 	_check("the node depletes", hs.is_depleted("node_copper_seam"))
 	var second: Dictionary = hs.harvest("hn_gatherer", "node_copper_seam")
 	_check("a second harvest before the interval is refused BY NAME (%s)"
@@ -187,10 +196,100 @@ func _run() -> void:
 	hs.force_ready("node_copper_seam")
 	var third: Dictionary = hs.harvest("hn_gatherer", "node_copper_seam")
 	_check("freed by the clock hand, the seam pays again",
-		bool(third.get("ok", false)) and _count_id(bag, "res_copper_ore") ==
+		bool(third.get("ok", false)) and _count_id(bag, "res_copper_ore") >=
 			int(copper_row.get("quantity", 1)) * 2)
 	_check("the node still names its table after a gather",
 		_loot_for(hs, "node_copper_seam") == "loot_copper_seam")
+
+	# ---- F. The nodes are drawn --------------------------------------------
+	var View = load("res://scenes/worlds/harvest_nodes_view.gd")
+	_check("the node view script loads", View != null)
+	var holder := Node3D.new()
+	holder.name = "HarvestViewProbe"
+	root.add_child(holder)
+	var lift := 0.52
+	var view_root: Node3D = View.build(holder, hs, lift) if View != null else null
+	_check("the view root builds under the world parent (HarvestNodes)",
+		view_root != null and view_root.name == "HarvestNodes")
+	var drew_ids: Array = hs.node_ids() if hs.has_method("node_ids") else []
+	_check("the view root holds the live nodes (%d vs %d)" % [
+			view_root.get_child_count() if view_root != null else -1, drew_ids.size()],
+		view_root != null and view_root.get_child_count() == drew_ids.size())
+	var mesh_bad: Array = []
+	var seat_bad: Array = []
+	var orient_bad: Array = []
+	for raw_id in drew_ids:
+		var nid := str(raw_id)
+		var drawn: Node = view_root.get_node_or_null(nid) if view_root != null else null
+		if drawn == null or not (drawn is MeshInstance3D) or (drawn as MeshInstance3D).mesh == null:
+			mesh_bad.append(nid)
+			continue
+		var rec: Dictionary = _record(hs, nid)
+		var pos: Vector3 = rec.get("pos", Vector3.ZERO)
+		var want: Vector3 = pos.normalized() * (pos.length() + lift)
+		if (drawn as Node3D).position.distance_to(want) > 0.1:
+			seat_bad.append("%s %.3f" % [nid, (drawn as Node3D).position.distance_to(want)])
+		var up: Vector3 = (drawn as Node3D).transform.basis.y.normalized()
+		if up.dot(pos.normalized()) < 0.99:
+			orient_bad.append(nid)
+	_check("every live node is a real mesh (%s)" % str(mesh_bad), mesh_bad.is_empty())
+	_check("every drawn node sits on the DRAWN surface (record + ground_lift) (%s)" % str(seat_bad),
+		seat_bad.is_empty())
+	_check("every drawn node stands radially out of the ground (%s)" % str(orient_bad),
+		orient_bad.is_empty())
+	# Negative control: with NO lift the seats fall back to the record point --
+	# this proves the lift is applied, not a constant baked into the view.
+	var flat_root: Node3D = View.build(holder, hs, 0.0) if View != null else null
+	var flat_bad: Array = []
+	for raw_id in drew_ids:
+		var nid2 := str(raw_id)
+		var flat: Node = flat_root.get_node_or_null(nid2) if flat_root != null else null
+		if flat == null:
+			flat_bad.append(nid2)
+			continue
+		var rec2: Dictionary = _record(hs, nid2)
+		var pos2: Vector3 = rec2.get("pos", Vector3.ZERO)
+		if (flat as Node3D).position.distance_to(pos2) > 0.1:
+			flat_bad.append(nid2)
+	_check("negative control: ground_lift 0 seats on the record point (%s)" % str(flat_bad),
+		flat_root != null and flat_bad.is_empty())
+	var rebuilt: Node3D = View.build(holder, hs, lift) if View != null else null
+	_check("rebuilding the view is idempotent (%d root children)" %
+			(rebuilt.get_child_count() if rebuilt != null else -1),
+		rebuilt != null and rebuilt.get_child_count() == drew_ids.size()
+		and holder.get_child_count() == 1)
+
+	# ---- G. The authored table rolls ---------------------------------------
+	hs.force_ready("node_copper_seam")
+	var rolled: Dictionary = hs.harvest("hn_gatherer", "node_copper_seam")
+	var bonus: Array = rolled.get("bonus", [])
+	_check("the harvest names the table it rolled (%s)" % str(rolled.get("loot_table", "")),
+		bool(rolled.get("ok", false)) and str(rolled.get("loot_table", "")) == "loot_copper_seam")
+	# The table authors min_items_dropped = 1, so its floor guarantees at least
+	# one pick on every roll -- the bonus can never be empty here.
+	_check("the table pays at least its authored floor (%d bonus)" % bonus.size(),
+		bonus.size() >= 1)
+	var bonus_bad: Array = []
+	for entry in bonus:
+		if not (entry is Dictionary):
+			bonus_bad.append(str(entry))
+			continue
+		var entry_dict: Dictionary = entry
+		var iid := str(entry_dict.get("item_id", ""))
+		var qty := maxi(1, int(entry_dict.get("quantity", 1)))
+		if ds.get_item(iid) == null or _count_id(bag, iid) < qty:
+			bonus_bad.append(iid)
+	_check("every rolled bonus is data truth and landed in the purse (%s)" % str(bonus_bad),
+		bonus_bad.is_empty())
+	_check("the answer reports the rolled gold (>= 0)", int(rolled.get("gold", -1)) >= 0)
+	# A node with no authored table keeps the pre-table answer exactly.
+	var bare_id: String = hs.register_node("node_bare_probe", "zone_starter_plains",
+		"res_copper_ore", seam_pos, 1, 0.0)
+	var bare: Dictionary = hs.harvest("hn_gatherer", bare_id) if bare_id != "" else {}
+	_check("a table-less node still pays its base item and rolls nothing (%s)" % str(bare),
+		bare_id != "" and bool(bare.get("ok", false))
+		and str(bare.get("loot_table", "")) == ""
+		and (bare.get("bonus", []) as Array).is_empty())
 
 	# ---- E. The door is wired ----------------------------------------------
 	var world_src := FileAccess.get_file_as_string("res://scenes/worlds/globe_world.gd")
@@ -199,6 +298,11 @@ func _run() -> void:
 	_check("the globe boot CALLS it from _ready",
 		world_src.contains("_install_authored_harvest()")
 		and world_src.contains("install_catalog("))
+	_check("the globe boot builds the drawn view from the renderer's own lift",
+		world_src.contains("_install_harvest_view()")
+		and world_src.contains("harvest_nodes_view.gd")
+		and world_src.contains("prop_layer()")
+		and world_src.contains("ground_lift"))
 
 	inv_svc.unregister_inventory("hn_gatherer")
 
