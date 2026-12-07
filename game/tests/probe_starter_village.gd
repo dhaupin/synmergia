@@ -125,11 +125,16 @@ func _run() -> void:
 	if not _check("the village boots into the world", village != null):
 		quit(1)
 		return
-	# THE TURN-15 PROP LAW pinned ON the village root: the 5 authored
+	# THE TURN-15 PROP LAW pinned ON the village root: the authored
 	# structures PLUS the three game-function prop clusters (ankh,
 	# moon gate, bout stones) PLUS the NPC roster entities (the town
 	# rosters spawn under the village root on the globe -- the
 	# underworld's own-frame law). Names must carry the authored set.
+	# ROUND 27, the seat law at the bench: the 100 m bench's terrain field is
+	# absolute metres, so the GeneralStore row lands at walk height -1.37 m and
+	# a seat radius of 99.15 m -- BELOW the base shell. The builder refuses it
+	# by name (the named-refusal leg below), so the bench carries 4 authored
+	# village nodes, not 5.
 	var expected: Array = ["VillageHall", "ForgeStall", "WaySignpost", "GeneralStore", "HarborDock",
 		"VillageAnkh", "VillageMoonGate", "VillageBoutStones"]
 	var names_ok := true
@@ -146,7 +151,17 @@ func _run() -> void:
 			# (@Node3D@N), so a name grep undercounts the roster.
 			npc_entities += 1
 	_check("structure names match the authored layout", names_ok)
-	_check("the village carries the 8 authored structure+prop nodes", prop_names == 8)
+	_check("the village carries the 7 authored structure+prop nodes at the bench", prop_names == 7)
+	var bench_frames: Dictionary = village.get_meta("village_frames", {})
+	var bench_refused: Array = bench_frames.get("refused", [])
+	var store_refusal := ""
+	for entry in bench_refused:
+		if str(entry).begins_with("GeneralStore:"):
+			store_refusal = str(entry)
+	_check("the bench refuses the store by name (its seat is below the base shell)",
+		store_refusal.contains("below the base shell"))
+	_check("the bench still builds the rows above the shell (%d)" % (bench_frames.get("built", []) as Array).size(),
+		(bench_frames.get("built", []) as Array).size() == 3)
 	_check("the village roster spawns the NPC entities (>= 5 of 6)", npc_entities >= 5)
 	# ORIENTATION LAW (the sideways/backwards bug): every village NPC body
 	# must stand on the surface -- its local +Y within a small epsilon of the

@@ -29,6 +29,13 @@
 ## `VillageFrameData.MAX_LAYOUT_REACH_RAD`); the old `reach_floor` pad existed
 ## only because the ring was authored in angles, and is gone with them.
 ##
+## TWO SEAT LAWS ride the build (round 27): a row whose seat falls below the
+## base shell is refused by name (the 100 m bench's store lands at walk height
+## -1.37 m / seat r 99.15 m), and two rows whose footprints overlap are refused
+## by name (the earlier prop keeps its ground). Every row's measured seat --
+## walk height, plaza height, off-flat delta, seat radius, footprint -- rides
+## the `village_frames` meta whether it built or not.
+##
 ## HarborDock (the strait's ferry terminal) is NOT a row: it rides its own
 ## anchor law (`TerrainGen.village_harbor_dir`) on the apron's outer ring,
 ## because the REAL co-located seam the ferry + road + npc_merchant_general
@@ -76,9 +83,26 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 ## a missing record costs all four (there is no remembered ring), a missing row
 ## costs that prop, and a distance past the radius's layout budget costs that
 ## row. Every refusal is a sentence a log reader can act on.
+##
+## THE SEAT LAW (round 27): a row whose seat falls BELOW the base shell
+## (`surface_lift + walk_h < 0`) is refused by name -- a structure cannot stand
+## under the world. The 100 m bench proves the case: its terrain field is
+## absolute metres, so the 60 m store row lands at walk height -1.37 m and a
+## seat radius of 99.15 m on a 100 m globe. The row is refused, not clamped,
+## and the rows that stay above the shell still build.
+##
+## The report also carries every row's measured seat (`seats`): walk height,
+## plaza height, off-flat delta, seat radius, footprint and whether it built.
+## The deltas are REPORTED, not gated: a small globe whose terrain does not
+## carry the plaza flat still seats the rows that stay above the shell, and the
+## numbers say how far off the flat they are.
+##
+## THE FOOTPRINT LAW: two props whose centres stand closer than the sum of
+## their authored half-extents overlap. The earlier prop in `PROPS` order keeps
+## its ground; the later one is refused by name with the pair and the shortfall.
 static func _build_authored_frame(village: Node3D, planet_radius: float,
 		surface_lift: float, walk_surface_h: Callable) -> Dictionary:
-	var report := {"built": [], "refused": []}
+	var report := {"built": [], "refused": [], "seats": [], "closest_pair_m": -1.0}
 	var record = FrameData.current()
 	if record == null:
 		report["refused"].append(
@@ -92,6 +116,11 @@ static func _build_authored_frame(village: Node3D, planet_radius: float,
 	var spawn: Vector3 = TerrainGen.SPAWN_CENTER
 	var east: Vector3 = Vector3(0, 1, 0).cross(spawn).normalized()
 	var north: Vector3 = spawn.cross(east).normalized()
+	var seats: Array = report["seats"]
+	var plaza_h: float = float(walk_surface_h.call(spawn))
+	# 1. Every row: budget, direction, seat numbers. A row refused here never
+	#    reaches the footprint pass.
+	var placed: Array = []
 	for prop_name in FrameData.PROPS:
 		var row: Dictionary = record.row_for(prop_name)
 		if row.is_empty():
@@ -106,9 +135,68 @@ static func _build_authored_frame(village: Node3D, planet_radius: float,
 			continue
 		var dir: Vector3 = _dir_for(spawn, east, north,
 			float(row.get("bearing_deg", 0.0)), reach)
-		_structure(village, dir, planet_radius, surface_lift, walk_surface_h, prop_name)
-		report["built"].append(prop_name)
+		var walk_h: float = float(walk_surface_h.call(dir))
+		var footprint: float = float(row.get("footprint_m", 0.0))
+		var seat := {
+			"prop_name": prop_name,
+			"bearing_deg": float(row.get("bearing_deg", 0.0)),
+			"distance_m": distance_m,
+			"footprint_m": footprint,
+			"walk_h": walk_h,
+			"plaza_h": plaza_h,
+			"off_flat_m": walk_h - plaza_h,
+			"seat_r": planet_radius + surface_lift + walk_h,
+			"built": false,
+		}
+		seats.append(seat)
+		if surface_lift + walk_h < 0.0:
+			report["refused"].append(
+				"%s: seats at r %.2f m, below the base shell (walk height %.2f m on a %.0f m planet); a structure cannot stand under the world"
+				% [prop_name, float(seat["seat_r"]), walk_h, planet_radius])
+			continue
+		placed.append({"prop_name": prop_name, "dir": dir, "footprint": footprint, "seat": seat})
+	# 2. Footprint clearance: the earlier prop keeps its ground, the later one is
+	#    refused by name -- never shuffled, never shrunk.
+	var accepted: Array = []
+	for candidate in placed:
+		var clash: Dictionary = {}
+		for taken in accepted:
+			var centres := _arc_m(Vector3(candidate["dir"]), Vector3(taken["dir"]), planet_radius)
+			var short := centres - float(candidate["footprint"]) - float(taken["footprint"])
+			if short < 0.0:
+				clash = {"other": taken, "centres": centres, "short": short}
+				break
+		if clash.is_empty():
+			accepted.append(candidate)
+			continue
+		var other: Dictionary = clash["other"]
+		report["refused"].append(
+			"%s: footprint %.1f m overlaps %s's %.1f m (centres %.2f m apart, %.2f m short)"
+			% [str(candidate["prop_name"]), float(candidate["footprint"]),
+				str(other["prop_name"]), float(other["footprint"]),
+				float(clash["centres"]), -float(clash["short"])])
+	# 3. Build what passed both laws; the closest accepted pair is the margin the
+	#    ring actually has left.
+	var built: Array = report["built"]
+	for entry in accepted:
+		_structure(village, Vector3(entry["dir"]), planet_radius, surface_lift,
+			walk_surface_h, str(entry["prop_name"]))
+		(entry["seat"] as Dictionary)["built"] = true
+		built.append(str(entry["prop_name"]))
+	var closest: float = -1.0
+	for i in accepted.size():
+		for j in range(i + 1, accepted.size()):
+			var centres := _arc_m(Vector3(accepted[i]["dir"]), Vector3(accepted[j]["dir"]), planet_radius)
+			var room := centres - float(accepted[i]["footprint"]) - float(accepted[j]["footprint"])
+			if closest < 0.0 or room < closest:
+				closest = room
+	report["closest_pair_m"] = closest
 	return report
+
+
+## The ground arc in metres between two surface directions at `radius`.
+static func _arc_m(a: Vector3, b: Vector3, radius: float) -> float:
+	return a.normalized().angle_to(b.normalized()) * radius
 
 
 ## THE HARBOR DOCK: its own anchor law (village_harbor_dir) -- the ferry
