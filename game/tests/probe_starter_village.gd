@@ -30,8 +30,8 @@ func _check(label: String, cond: bool) -> bool:
 
 func _dir_for(V, spawn: Vector3, east: Vector3, north: Vector3, bearing: float, reach: float) -> Vector3:
 	var rad: float = deg_to_rad(float(bearing))
-	return (spawn + east * (float(reach) * cos(rad)) \
-		+ north * (float(reach) * sin(rad))).normalized()
+	var tangent: Vector3 = (east * cos(rad) + north * sin(rad)).normalized()
+	return (spawn * cos(float(reach)) + tangent * sin(float(reach))).normalized()
 
 
 func _init() -> void:
@@ -47,12 +47,21 @@ func _run() -> void:
 	var east: Vector3 = Vector3(0, 1, 0).cross(spawn).normalized()
 	var north: Vector3 = spawn.cross(east).normalized()
 
-	var layout: Array = [
-		["VillageHall", SV.HALL_BEARING_DEG, SV.HALL_REACH],
-		["ForgeStall", SV.FORGE_BEARING_DEG, SV.FORGE_REACH],
-		["WaySignpost", SV.SIGN_BEARING_DEG, SV.SIGN_REACH],
-		["GeneralStore", SV.STORE_BEARING_DEG, SV.STORE_REACH],
-	]
+	# THE FRAME IS DATA, IN METRES (round 26): the four plaza rows live in
+	# data/balance/village_frames.tres and the builder converts each row's
+	# distance_m with distance_m / planet_radius. Read the record here, at the
+	# SHIPPED radius this law layer judges, so the probe cannot drift from the
+	# scene's own layout.
+	var FrameData = load("res://core/schemas/village_frame_data.gd")
+	var frame_record = load("res://data/balance/village_frames.tres")
+	var ZS = load("res://core/world/zone_spawner.gd")
+	var shipped_radius: float = ZS.world_radius()
+	var layout: Array = []
+	if frame_record != null:
+		for prop_name in FrameData.PROPS:
+			var row: Dictionary = frame_record.row_for(prop_name)
+			layout.append([prop_name, float(row.get("bearing_deg", 0.0)),
+				float(row.get("distance_m", 0.0)) / shipped_radius])
 
 	# LAW layer: plaza-flat ground, dry, clean corridor.
 	for entry in layout:
