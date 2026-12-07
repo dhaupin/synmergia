@@ -15,6 +15,9 @@ const CombatMath = preload("res://core/services/combat_math.gd")
 # guarantees that -- same idiom as the 27-call workaround before
 # the autoload was removed.
 const Entity = preload("res://core/entities/entity.gd")
+# THE NET DOOR: a local body's targeted damage cast asks the intent law
+# before it executes (preload-only; the gate is armed by a live session).
+const SkillIntentGate = preload("res://core/net/skill_intent_gate.gd")
 signal skill_executed(caster: Entity, skill: Skill, targets: Array)
 signal skill_hit(caster: Entity, target: Entity, skill: Skill, damage: int)
 signal skill_missed(caster: Entity, skill: Skill)
@@ -128,11 +131,23 @@ func execute_skill(caster: Node, skill: Skill, target: Node = null, ground_posit
 	if not skill.can_cast(caster):
 		return {"success": false, "reason": "cannot_cast"}
 
+	# THE NET DOOR: a live session judges this side's targeted DAMAGE cast
+	# BEFORE anything executes. Offline play, another body's cast, an
+	# untargeted cast and a non-damage skill are NOT routed (the gate says so
+	# in `skip`); a refusal stops the cast with the law's own code.
+	var gate: Dictionary = SkillIntentGate.gate(caster, skill, target)
+	if not bool(gate.get("ok", true)):
+		return {"success": false, "reason": str(gate.get("code", "net-refused")),
+			"targets_hit": [], "net": gate}
+
 	# Execute skill. Hitbox-family casts defer target-side effects:
 	# the sweep's _apply_skill_effects owns DoT/CC on LANDED hits only
 	# (skill.execute applying at cast AND the sweep applying per hit
 	# used to double-apply both).
 	var result := skill.execute(caster, target, ground_position, skill.hitbox_size > 0)
+	# The verdict rides with the result, so a caller can tell an unrouted
+	# offline cast from a judged one without reading the session.
+	result["net"] = gate
 
 	if result.success:
 		skill_executed.emit(caster, skill, result.targets_hit)

@@ -27,6 +27,11 @@ const DEFAULT_ADDRESS: String = "127.0.0.1"
 const MIN_PORT: int = 1
 const MAX_PORT: int = 65535
 
+## The one door a local cast asks about its intent band. The lobby owns the
+## only live session in the game, so it arms the gate on host/join and
+## disarms it wherever the session stops being live.
+const SkillIntentGate = preload("res://core/net/skill_intent_gate.gd")
+
 var _session: NetSession = null
 var _port_edit: LineEdit
 var _address_edit: LineEdit
@@ -182,11 +187,13 @@ func _on_roster_changed(_peers: Array) -> void:
 
 
 func _on_session_refused(reason: String) -> void:
+	SkillIntentGate.clear()
 	_notice = reason
 	refresh()
 
 
 func _exit_tree() -> void:
+	SkillIntentGate.clear()
 	if _session != null and _session.is_live():
 		_session.close("lobby closed")
 
@@ -210,6 +217,7 @@ func press_host() -> void:
 		_notice = str(result.get("reason", NetSession.REFUSAL_PREFIX + "host refused without a reason"))
 		refresh()
 		return
+	SkillIntentGate.install(_session)
 	_notice = ""
 	refresh()
 
@@ -236,6 +244,7 @@ func press_join() -> void:
 		_notice = str(result.get("reason", NetSession.REFUSAL_PREFIX + "join refused without a reason"))
 		refresh()
 		return
+	SkillIntentGate.install(_session)
 	_notice = ""
 	refresh()
 
@@ -252,6 +261,7 @@ func press_leave() -> void:
 		refresh()
 		return
 	_session.close("left the lobby")
+	SkillIntentGate.clear()
 	_notice = ""
 	refresh()
 

@@ -164,7 +164,7 @@ static func claim_for_skill(skill) -> Dictionary:
 	if not ("range" in skill):
 		return _claim_refusal(REFUSE_NO_SKILL,
 			"record '%s' authors no range field to derive a band from" % str(skill.get("id")))
-	var skill_id: String = str(skill.get("id"))
+	var skill_id: String = _skill_id(skill)
 	var authored_range: float = float(skill.range)
 	var ordered: Array = _bands_by_reach()
 	var conservative: String = str(ordered[0])
@@ -290,6 +290,20 @@ static func _refuse(code: String, detail: String) -> Dictionary:
 static func _claim_refusal(code: String, detail: String) -> Dictionary:
 	return {"ok": false, "code": code, "detail": detail, "band": "", "reach_m": 0.0,
 		"range_m": 0.0, "range_authored": false, "skill_id": ""}
+
+
+## The skill id in either vocabulary: an authored SkillSchema carries `id`, the
+## runtime Skill a cast actually holds carries `skill_id`. The first production
+## caller casts the runtime record, and reading only `id` made every real cast
+## claim a null skill id.
+static func _skill_id(skill) -> String:
+	var authored: Variant = skill.get("id")
+	if authored != null and str(authored).strip_edges() != "":
+		return str(authored).strip_edges()
+	var runtime: Variant = skill.get("skill_id")
+	if runtime != null:
+		return str(runtime).strip_edges()
+	return ""
 
 
 static func _is_number(value: Variant) -> bool:
