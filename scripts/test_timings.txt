@@ -574,4 +574,7 @@ test_vendor_shop	6
 test_craft_flow	5
 test_intent_band	7
 test_village_reach	5
-test_harvest_nodes	5
+test_village_frames	6
+test_harvest_nodes	6
+test_cast_intent	5
+test_premium_lock	5

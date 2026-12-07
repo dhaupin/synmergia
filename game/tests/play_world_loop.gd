@@ -224,7 +224,11 @@ func stages() -> void:
 		"clip='%s' speed=%.2f m/s (walk was %.2f), sprinting=%s" % [
 			mv_run, mv_run_speed, mv_walk_speed, str(_player.get("is_sprinting"))])
 	# A blow while running: the flinch outranks the stride, and when it ends the
-	# body resumes the stride rather than snapping to idle.
+	# body resumes the stride rather than snapping to idle. The flinch stops the
+	# body, so the recovery runs back UP through the walk band -- refill the tank
+	# the sprint leg spent, or the run band is unreachable for a reason that is
+	# not the clip law.
+	_player.current_stamina = float(_player.max_stamina)
 	_player.take_damage(1, null, "physical", false)
 	var mv_hurt := _body_clip()
 	var mv_os := str(_rig().get("one_shot_state")) if _rig() != null else ""
@@ -237,14 +241,16 @@ func stages() -> void:
 		var mv_rig_now = _rig()
 		if mv_rig_now != null and not bool(mv_rig_now.call("is_playing_one_shot")):
 			# The rig clears its one-shot at the END of the physics step; the
-			# AnimationPlayer's current clip follows on the next frame. Sampling
-			# the clearing frame itself graded a real recovery as 'hurt' under
-			# -j 2 (measured), so settle a bounded few frames and still fail if
-			# the body never returns to the stride.
-			for mv_settle in range(8):
+			# AnimationPlayer's current clip follows on the next frame, and the
+			# flinch has stopped the body, so it re-accelerates through 'walk'
+			# before it can read 'run'. Sampling the first non-hurt frame graded
+			# a real recovery as 'walk' at 1.80 m/s (measured, at both heads), so
+			# poll a bounded window for the STRIDE and still fail if it never
+			# returns -- the assertion is unchanged, only the sample is fair.
+			for mv_settle in range(30):
 				await physics_frame
 				mv_back = _body_clip()
-				if mv_back != "hurt":
+				if mv_back == "run":
 					break
 			break
 	_check("move -- when the flinch ends the body goes back to the stride it was in",
