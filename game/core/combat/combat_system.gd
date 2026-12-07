@@ -15,8 +15,9 @@ const CombatMath = preload("res://core/services/combat_math.gd")
 # guarantees that -- same idiom as the 27-call workaround before
 # the autoload was removed.
 const Entity = preload("res://core/entities/entity.gd")
-# THE NET DOOR: a local body's targeted damage cast asks the intent law
-# before it executes (preload-only; the gate is armed by a live session).
+# THE NET DOOR: a local body's targeted cast asks the intent law before it
+# executes (preload-only; the gate is armed by a live session, and the intent
+# kind -- damage, heal or control -- is derived from the skill).
 const SkillIntentGate = preload("res://core/net/skill_intent_gate.gd")
 signal skill_executed(caster: Entity, skill: Skill, targets: Array)
 signal skill_hit(caster: Entity, target: Entity, skill: Skill, damage: int)
@@ -131,10 +132,10 @@ func execute_skill(caster: Node, skill: Skill, target: Node = null, ground_posit
 	if not skill.can_cast(caster):
 		return {"success": false, "reason": "cannot_cast"}
 
-	# THE NET DOOR: a live session judges this side's targeted DAMAGE cast
-	# BEFORE anything executes. Offline play, another body's cast, an
-	# untargeted cast and a non-damage skill are NOT routed (the gate says so
-	# in `skip`); a refusal stops the cast with the law's own code.
+	# THE NET DOOR: a live session judges this side's cast -- damage, mend or
+	# control -- BEFORE anything executes. Offline play, another body's cast
+	# and a skill the gate cannot route are NOT routed (the gate says so in
+	# `skip`); a refusal stops the cast with the law's own code.
 	var gate: Dictionary = SkillIntentGate.gate(caster, skill, target)
 	if not bool(gate.get("ok", true)):
 		return {"success": false, "reason": str(gate.get("code", "net-refused")),
