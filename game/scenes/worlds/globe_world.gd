@@ -251,6 +251,8 @@ func _ready() -> void:
 	_bt("clipmap")
 	_build_water()
 	_bt("water")
+	_install_harvest_view()
+	_bt("harvest-view")
 	# THE PLAYABLE-FIRST BOOT (the loading-speed round law): the
 	# game-side "Loading world..." overlay can only hide AFTER _ready
 	# returns, and the POI/NPC builds cost seconds per attach on wasm
@@ -1612,6 +1614,29 @@ func _barque_credit_deck_riders(t: float) -> void:
 ## rolled. A direct scene run or a headless boot may reach here before the
 ## data pass, so the lazy-load follows the zone-def pattern (on demand, never
 ## an assumption that something else already ran).
+## THE DRAWN NODES: the harvest catalog is installed before the clipmap
+## exists, so the view is built here, after the renderer that owns the draw
+## lift. The lift comes from the prop layer (the same value every tree and rock
+## rides), never from a literal; a world with no clipmap says so and leaves
+## the nodes undrawn rather than seating them under the mesh.
+func _install_harvest_view() -> void:
+	var hs = get_node_or_null("/root/HarvestService")
+	if hs == null or not hs.has_method("node_ids"):
+		return
+	if clipmap == null:
+		GameLog.warn("GlobeWorld: no clipmap -- harvest nodes stay undrawn")
+		return
+	var lift := 0.0
+	var layer = clipmap.prop_layer() if clipmap.has_method("prop_layer") else null
+	if layer != null and "ground_lift" in layer:
+		lift = float(layer.ground_lift)
+	var View = load("res://scenes/worlds/harvest_nodes_view.gd")
+	if View == null:
+		GameLog.warn("GlobeWorld: harvest node view missing -- nodes stay undrawn")
+		return
+	View.build(world_root, hs, lift)
+
+
 func _install_authored_harvest() -> void:
 	var hs = get_node_or_null("/root/HarvestService")
 	var ds = get_node_or_null("/root/DataService")
