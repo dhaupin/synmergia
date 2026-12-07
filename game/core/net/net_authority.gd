@@ -23,6 +23,22 @@
 ## no authored row may claim past them (install refuses it). They are not the
 ## per-band bound and no verdict reads them as one.
 ##
+## A band is DERIVED, not hand-written. `claim_for_skill()` reads the skill's
+## own authored `range` (the `Skill.range` field, the one the skill data
+## authors) and answers the narrowest authored band whose `reach_m` covers it,
+## with a claimed reach that IS that authored range -- so a 30 m shot names the
+## ranged band because a 6 m row cannot hold it, not because a caller typed
+## "ranged". A skill whose `range` is 0.0 (self/aura skills author 0) claims
+## the narrowest band at 0 m and says `range_authored = false`: the conservative
+## claim is VISIBLE in the result, never a silent guess. A skill past the widest
+## authored band is refused `unbounded-skill` rather than clamped down, and a
+## claim made before any record is installed refuses `no-bounds`.
+##
+## The wire never carries an omission. `declare_band()` is the transport's
+## normalizer: an intent that names no band is stamped with `DEFAULT_BAND` and
+## `band_source = "default"`, so the host judges a NAMED band and can tell a
+## caller's unlabelled claim from a skill-derived one (`band_source = "skill"`).
+##
 ## What it does NOT hold: hit resolution, damage application, cooldown or mana
 ## checks, loot authority, prediction or reconciliation. A legal verdict says
 ## "this intent may be resolved"; it does not say anything was hit.
@@ -71,6 +87,11 @@ const REFUSE_BAD_REACH: String = "bad-reach"
 const REFUSE_OUT_OF_REACH: String = "out-of-reach"
 const REFUSE_NO_BOUNDS: String = "no-bounds"
 const REFUSE_UNKNOWN_BAND: String = "unknown-band"
+## A claim needs a skill record: a band derived from nothing is a guess.
+const REFUSE_NO_SKILL: String = "no-skill"
+## The skill's authored range is past every authored band, so no band can
+## honestly carry it. Refused rather than clamped to the widest row.
+const REFUSE_UNBOUNDED_SKILL: String = "unbounded-skill"
 const REFUSE_BAD_TICK: String = "bad-tick"
 const REFUSE_STALE_TICK: String = "stale-tick"
 const REFUSE_FUTURE_TICK: String = "future-tick"
@@ -118,6 +139,89 @@ static func bound_for(band: String) -> Dictionary:
 	if not _bounds.has(band):
 		return {}
 	return (_bounds[band] as Dictionary).duplicate(true)
+
+
+## Every band, narrowest reach first. The AUTHORED order, not a literal ladder:
+## a designer who widens a row moves it up this list.
+static func _bands_by_reach() -> Array:
+	var bands: Array = _bounds.keys()
+	bands.sort_custom(func(a, b): return float(_bounds[a]["reach_m"]) < float(_bounds[b]["reach_m"]))
+	return bands
+
+
+## The band and reach a skill authorizes, derived from its own authored range.
+## Returns {ok, code, detail, band, reach_m, range_m, range_authored, skill_id}.
+## `reach_m == 0.0` with `range_authored == false` is the conservative claim for
+## a skill that authors no reach (range 0.0) -- stated in the result, so a
+## caller can never present it as a derived distance.
+static func claim_for_skill(skill) -> Dictionary:
+	if _bounds.is_empty():
+		return _claim_refusal(REFUSE_NO_BOUNDS,
+			"no '%s' record is installed: a band is data, never a constant" % DATA_ID)
+	if skill == null:
+		return _claim_refusal(REFUSE_NO_SKILL,
+			"a claim is derived from a skill record, not from a caller's guess")
+	if not ("range" in skill):
+		return _claim_refusal(REFUSE_NO_SKILL,
+			"record '%s' authors no range field to derive a band from" % str(skill.get("id")))
+	var skill_id: String = str(skill.get("id"))
+	var authored_range: float = float(skill.range)
+	var ordered: Array = _bands_by_reach()
+	var conservative: String = str(ordered[0])
+	if not is_finite(authored_range) or authored_range <= 0.0:
+		return {"ok": true, "code": "",
+			"detail": "'%s' authors no reach (range %s): claiming the narrowest band at 0 m" % [skill_id, str(skill.range)],
+			"band": conservative, "reach_m": 0.0, "range_m": 0.0,
+			"range_authored": false, "skill_id": skill_id}
+	for band in ordered:
+		if authored_range <= float(_bounds[band]["reach_m"]):
+			return {"ok": true, "code": "",
+				"detail": "'%s' reaches %.2f m: the '%s' band holds it" % [skill_id, authored_range, str(band)],
+				"band": str(band), "reach_m": authored_range, "range_m": authored_range,
+				"range_authored": true, "skill_id": skill_id}
+	var widest: String = str(ordered[ordered.size() - 1])
+	return _claim_refusal(REFUSE_UNBOUNDED_SKILL,
+		"'%s' reaches %.2f m, past the widest authored band '%s' (%.2f m)" % [
+			skill_id, authored_range, widest, float(_bounds[widest]["reach_m"])])
+
+
+## The whole intent, built from the skill. The caller still owns the damage
+## ROLL (this law knows bands and reach, not a combat formula) and the actor /
+## target ids; everything the judge is strict about -- band, reach, kind -- is
+## derived here so no call site can hand-write it.
+static func intent_for_skill(skill, actor_id: String, target_id: String, damage: float,
+		tick: int) -> Dictionary:
+	var claim: Dictionary = claim_for_skill(skill)
+	if not bool(claim.get("ok", false)):
+		return {"ok": false, "code": str(claim.get("code", "")),
+			"detail": str(claim.get("detail", "")), "intent": {}, "claim": claim}
+	var intent := {
+		"kind": KIND_DAMAGE,
+		"actor": str(actor_id),
+		"target": str(target_id),
+		"damage": damage,
+		"reach_m": float(claim.get("reach_m", 0.0)),
+		"tick": tick,
+		"band": str(claim.get("band", DEFAULT_BAND)),
+		"band_source": "skill",
+		"skill_id": str(claim.get("skill_id", "")),
+	}
+	return {"ok": true, "code": "", "detail": "", "intent": intent, "claim": claim}
+
+
+## The transport's normalizer: a copy of `intent` that always NAMES its band.
+## An unlabelled intent is stamped `DEFAULT_BAND` + `band_source = "default"`
+## (judged exactly as before, but visibly a default rather than an omission);
+## a caller-labelled one records `band_source = "caller"` when it states none.
+## The caller's own dictionary is never mutated.
+static func declare_band(intent: Dictionary) -> Dictionary:
+	var declared: Dictionary = intent.duplicate(true)
+	if str(declared.get("band", "")) == "":
+		declared["band"] = DEFAULT_BAND
+		declared["band_source"] = "default"
+	elif not declared.has("band_source"):
+		declared["band_source"] = "caller"
+	return declared
 
 
 ## Judge one intent. Returns {ok, code, detail, tick}: `code` is one of the
@@ -181,6 +285,11 @@ static func judge(joined: bool, claimed_body: String, last_tick: int, intent: Di
 
 static func _refuse(code: String, detail: String) -> Dictionary:
 	return {"ok": false, "code": code, "detail": detail, "tick": -1}
+
+
+static func _claim_refusal(code: String, detail: String) -> Dictionary:
+	return {"ok": false, "code": code, "detail": detail, "band": "", "reach_m": 0.0,
+		"range_m": 0.0, "range_authored": false, "skill_id": ""}
 
 
 static func _is_number(value: Variant) -> bool:

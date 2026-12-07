@@ -327,9 +327,14 @@ func submit_intent(peer_id: int, intent: Dictionary) -> Dictionary:
 		last_intent_error = not_host
 		return {"ok": false, "local": false, "code": NetAuthority.REFUSE_NOT_HOST,
 			"reason": not_host, "tick": -1}
+	# The wire NAMES the band it judges: a caller that derived one (through
+	# `NetAuthority.intent_for_skill`) is judged on its skill's band; an
+	# unlabelled intent is judged as the conservative band and labelled
+	# `band_source = "default"`, so the host never sees an omission.
+	var declared: Dictionary = NetAuthority.declare_band(intent)
 	var rec: Dictionary = _peers.get(peer_id, {})
 	var verdict: Dictionary = NetAuthority.judge(_peers.has(peer_id), peer_agent(peer_id),
-		int(rec.get("tick", 0)), intent, _tick)
+		int(rec.get("tick", 0)), declared, _tick)
 	if not bool(verdict.get("ok", false)):
 		var code: String = str(verdict.get("code", ""))
 		var reason: String = REFUSAL_PREFIX + "intent '%s' from peer %d: %s" % [
@@ -341,8 +346,8 @@ func submit_intent(peer_id: int, intent: Dictionary) -> Dictionary:
 	var stamp: int = int(verdict.get("tick", _tick))
 	rec["tick"] = stamp
 	_peers[peer_id] = rec
-	intent_accepted.emit(peer_id, intent, stamp)
-	_send_to(peer_id, {"type": MSG_INTENT_OK, "tick": stamp, "intent": intent})
+	intent_accepted.emit(peer_id, declared, stamp)
+	_send_to(peer_id, {"type": MSG_INTENT_OK, "tick": stamp, "intent": declared})
 	return {"ok": true, "local": false, "code": "", "reason": "", "tick": stamp}
 
 
@@ -357,7 +362,9 @@ func send_intent(intent: Dictionary) -> Dictionary:
 		last_intent_error = no_wire
 		return {"ok": false, "local": false, "sent": false,
 			"code": NetAuthority.REFUSE_NOT_JOINED, "reason": no_wire, "tick": -1}
-	_send_to(1, {"type": MSG_INTENT, "intent": intent})
+	# The intent that leaves this side always names its band (see
+	# `NetAuthority.declare_band`): the host should never have to guess.
+	_send_to(1, {"type": MSG_INTENT, "intent": NetAuthority.declare_band(intent)})
 	return {"ok": true, "local": false, "sent": true, "code": "", "reason": "", "tick": _tick}
 
 
