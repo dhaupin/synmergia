@@ -382,6 +382,16 @@ func get_entity(entity_id: String) -> Variant:
 		return null
 	return entity
 
+## The registered body's level, or -1 when no body / no level field
+## resolves (a script-mode bag with no actor). ONE door for every level
+## gate: the forge and the premium vault read the same answer instead of
+## each walking the registry on its own.
+func level_of(entity_id: String) -> int:
+	var entity = get_entity(str(entity_id))
+	if entity != null and is_instance_valid(entity) and "level" in entity:
+		return int(entity.level)
+	return -1
+
 ## Get all entities
 func get_all_entities() -> Array:
 	_prune_freed()

@@ -361,11 +361,51 @@ func _run() -> void:
 	inv_svc.unregister_inventory(low_pid)
 	low_bag.queue_free()
 
+	# --- D2. an unresolved body cannot carry a level-2+ recipe ----------
+	# `level_gate: unresolved` used to be a PASS: a script-mode bag (no
+	# registered body) crafted anything, which is how the level-8 abyssal
+	# breather still crafted in test_sundered_deep_economy. The level-1
+	# hand-craft rung stays legal without a body; everything above it
+	# needs a body the service can actually read.
+	var faceless_pid := "craft_flow_faceless"
+	var faceless_bag := _bag(faceless_pid, inv_svc)
+	faceless_bag.add_item(ds.get_item("res_timber"), 1)
+	var faceless: Dictionary = cs.craft(faceless_pid, HAND_RECIPE)
+	_check(str(faceless.get("reason", "")) == "level_unresolved",
+		"a bodyless crafter is refused a level-2 recipe BY NAME",
+		"reason='%s' required=%s level_gate=%s" % [str(faceless.get("reason", "")),
+			str(faceless.get("required_level", "?")), str(faceless.get("level_gate", "?"))])
+	_check(int(faceless.get("required_level", -1)) == 2
+			and str(faceless.get("level_gate", "")) == "unresolved",
+		"the unresolved refusal reports the gate it could not speak",
+		"required=%s level_gate=%s" % [str(faceless.get("required_level", "?")),
+			str(faceless.get("level_gate", "?"))])
+	_check(_count(faceless_bag, "res_timber") == 1,
+		"the unresolved refusal eats nothing", "timber=%d" % _count(faceless_bag, "res_timber"))
+	# The legal bodyless rung: a level-1 recipe is the hand-craft door.
+	var faceless_low_pid := "craft_flow_faceless_low"
+	var faceless_low_bag := _bag(faceless_low_pid, inv_svc)
+	faceless_low_bag.add_item(ds.get_item("res_copper_ore"), 2)
+	var faceless_low: Dictionary = cs.craft(faceless_low_pid, INGOT)
+	_check(str(faceless_low.get("reason", "")) != "level_unresolved",
+		"a level-1 recipe still crafts without a registered body",
+		"reason='%s' level_gate=%s" % [str(faceless_low.get("reason", "")),
+			str(faceless_low.get("level_gate", "?"))])
+	inv_svc.unregister_inventory(faceless_pid)
+	faceless_bag.queue_free()
+	inv_svc.unregister_inventory(faceless_low_pid)
+	faceless_low_bag.queue_free()
+
 	# --- E. the station gate speaks -------------------------------------
 	var st_pid := "craft_flow_station"
 	var st_bag := _bag(st_pid, inv_svc)
 	st_bag.add_item(ds.get_item("res_copper_ingot"), 2)
 	st_bag.add_item(ds.get_item("res_hemp_cord"), 1)
+	# The hand recipe authors required_level 2, so the station leg needs a
+	# body for the same reason a real player has one: the gate must reach
+	# the STATION check, not stop at an unresolved level.
+	_hero(st_pid, 2)
+	await process_frame
 	var wrong: Dictionary = cs.craft(st_pid, CLEAVER, 1, RecipeData.Station.WORKBENCH)
 	_check(str(wrong.get("reason", "")) == "wrong_station",
 		"a FORGE recipe handed to a WORKBENCH is refused BY NAME",

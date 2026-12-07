@@ -8,6 +8,12 @@
 ##
 ##   craft/<recipe_id>/<nonce>  set on craft {inputs, output, ok}
 ##
+## THE UNRESOLVED LEVEL IS NOT A PASS. A recipe above the level-1 hand-craft
+## rung needs a body whose level the service can actually read; a caller with
+## no registered body (a script-mode bag) is refused `level_unresolved` and
+## the answer reports `level_gate: unresolved`. The level-1 rung stays legal
+## without a body -- that is the hand-craft door, not a gate bypass.
+##
 ## Provenance law (the agent-citizen law stands): actor = the crafter
 ## (human or synthetic -- no special-casing), epoch = the S16.2 sky
 ## clock. The gate chain, one shape:
@@ -36,16 +42,15 @@ func _data_service():
 	return get_node_or_null("/root/DataService")
 
 
-## The crafter's level, read off the registered body (the server truth, the
-## same door InventoryService._use_body walks). -1 = NO body resolved (a
-## script-mode bag), so the level gate cannot speak and says so in the answer
-## (`level_gate`) instead of pretending the check passed.
+## The crafter's level, read off the registered body through EntityService's
+## ONE level door (the server truth, the same door every level gate reads).
+## -1 = NO body resolved (a script-mode bag), so the level gate cannot speak
+## and says so in the answer (`level_gate: unresolved`) instead of pretending
+## the check passed.
 func _crafter_level(pid: String) -> int:
 	var es = get_node_or_null("/root/EntityService")
-	if es != null and es.has_method("get_entity"):
-		var ent = es.get_entity(pid)
-		if ent != null and is_instance_valid(ent) and "level" in ent:
-			return int(ent.level)
+	if es != null and es.has_method("level_of"):
+		return int(es.level_of(pid))
 	return -1
 
 ## The purse helpers: the REAL InventoryComponent API (slots, not
@@ -95,6 +100,8 @@ func _grant(inv, item_id: String, qty: int) -> bool:
 signal craft_completed(player_id: String, recipe_id: String, item_id: String, quantity: int)
 
 const DEFAULT_RATE_LIMIT := "craft"
+## The named refusal for "above the hand-craft rung, no body to read".
+const REFUSAL_LEVEL_UNRESOLVED := "level_unresolved"
 ## The station vocabulary (RecipeData.Station) and the "NONE" rung a
 ## hand-craft recipe carries. Read from the schema so this service never
 ## re-inlines the enum.
@@ -146,15 +153,23 @@ func craft(player_id: String, recipe_id: String, times: int = 1, at_station: int
 
 	# Gate 0a: the crafter's LEVEL vs the recipe's authored required_level.
 	# Before this gate the field had no reader in the craft path at all: a
-	# level-1 body could smelt the level-11 mythril shortblade.
+	# level-1 body could smelt the level-11 mythril shortblade. An unresolved
+	# level is NOT a pass either: above the level-1 hand-craft rung a body is
+	# required, and the refusal names the gate it could not speak.
+	var required_level := int(recipe.required_level)
 	var crafter_level := _crafter_level(pid)
 	var level_gate := "unresolved"
-	if crafter_level >= 0:
+	if crafter_level < 0:
+		if required_level > 1:
+			return {"ok": false, "reason": REFUSAL_LEVEL_UNRESOLVED,
+				"required_level": required_level, "level_gate": level_gate,
+				"station_gate": "not_checked"}
+	else:
 		level_gate = "resolved"
-		if crafter_level < int(recipe.required_level):
+		if crafter_level < required_level:
 			return {"ok": false, "reason": "level_too_low",
-				"required_level": int(recipe.required_level), "have_level": crafter_level,
-				"level_gate": level_gate}
+				"required_level": required_level, "have_level": crafter_level,
+				"level_gate": level_gate, "station_gate": "not_checked"}
 
 	# Gate 0b: the STATION. Asked only when the caller says where it stands
 	# (`at_station` >= 0); -1 is a caller that did not say, and the answer
