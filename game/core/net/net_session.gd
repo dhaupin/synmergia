@@ -11,10 +11,17 @@
 ##     silent drop;
 ##   - one published state: agent id -> {p: Vector3, y: yaw, t: tick}, sent by
 ##     the host at `TICK_HZ`. A client keeps the last snapshot it heard;
-##   - one published roster: the host's peer rows ({peer_id, agent}), sent
-##     whenever the list changes, so a CLIENT reads the host's list instead of
-##     inventing one from its own connection id. `roster()` is the one read on
-##     both sides; the host answers from `_peers`, a client from its copy.
+##   - one published roster: the host's seats ({peer_id, agent, host}), sent on
+##     every change, so a CLIENT reads the host's list instead of inventing one
+##     from its own connection id. `roster()` is the one read on both sides; the
+##     host answers from `_peers` plus its own seat, a client from its copy. The
+##     host is a row of its own roster, so every row has one shape and a guest's
+##     list shows the player it is talking to;
+##   - one roster revision: `roster_revision` is the CONTENT version of the seat
+##     list (it bumps only when the rows differ from the last ones sent), and
+##     the host re-sends the list on its own clock (`ROSTER_RESEND_SEC`)
+##     carrying the revision it already has -- a dropped roster message heals on
+##     the next resend, without a delta protocol and without a revision gap.
 ##
 ## What EXISTS one step further: the host JUDGES the one intent kind this
 ## protocol speaks (`damage`) through `NetAuthority`. A peer must be in the
@@ -37,6 +44,10 @@ class_name NetSession
 const PROTOCOL_VERSION: int = 1
 ## Transform publishes per host second. A client interpolates between them.
 const TICK_HZ: float = 20.0
+## Roster resends per host second of the same clock. Slow on purpose: a seat
+## list changes a handful of times a session, so this is a heal for a lost
+## packet, not a stream.
+const ROSTER_RESEND_SEC: float = 1.0
 const MAX_CLIENTS: int = 7
 const DEFAULT_PORT: int = 10555
 ## Refusals all start with this, so a caller can tell a wire refusal from a
@@ -47,7 +58,8 @@ const MSG_HELLO: String = "hello"
 const MSG_WELCOME: String = "welcome"
 const MSG_REFUSED: String = "refused"
 const MSG_STATE: String = "state"
-## The host's peer rows, re-sent whenever the list changes.
+## The host's seats ({peers, revision}): sent on every change and re-sent on
+## the host's clock, so a client that missed one catches up from the next.
 const MSG_ROSTER: String = "roster"
 ## A client's intent, the host's verdict on it, and the accepted echo.
 const MSG_INTENT: String = "intent"
@@ -82,6 +94,13 @@ var close_reason: String = ""
 ## judges every intent's actor against it -- a client never names an actor the
 ## host did not hear it claim.
 var agent_id: String = ""
+## The CONTENT revision of the seat list: 0 until this side has ever published
+## one (host) or received one (client), then bumped once per publish whose
+## rows differ from the last ones sent. A resend of unchanged rows keeps it.
+var roster_revision: int = 0
+## Roster messages this side has published (host) or applied (client). A guest
+## sees this climb every `ROSTER_RESEND_SEC` even when the seats are still.
+var roster_messages: int = 0
 ## The last intent refusal this side heard ("" once one is accepted).
 var last_intent_error: String = ""
 ## The host's last accepted echo for this side: {tick, intent} ({} before one).
@@ -96,6 +115,10 @@ var _peers: Dictionary = {}
 ## A client's copy of the host's roster. Empty on the host, which reads
 ## `_peers` -- there is one peer table, never two.
 var _roster: Array = []
+## The rows of the last roster this host sent, so a revision bumps on a real
+## change and a periodic resend does not invent one.
+var _roster_signature: String = ""
+var _roster_resend_accum: float = 0.0
 var _joined_ok: bool = false
 var _awaiting_welcome: bool = false
 var _rtt_ms: int = -1
@@ -121,6 +144,10 @@ func host(port: int = DEFAULT_PORT, secret: String = "") -> Dictionary:
 	_accum = 0.0
 	_peers.clear()
 	_agents.clear()
+	_roster_signature = ""
+	_roster_resend_accum = 0.0
+	roster_revision = 0
+	roster_messages = 0
 	last_error = ""
 	close_reason = ""
 	return {"ok": true, "reason": ""}
@@ -177,6 +204,12 @@ func poll(delta: float = 0.0) -> void:
 			_accum -= step
 			_tick += 1
 			_broadcast_state()
+			# The seat list rides the same clock the transforms do: a client
+			# that missed a change hears the list again within a second.
+			_roster_resend_accum += step
+			if _roster_resend_accum >= ROSTER_RESEND_SEC:
+				_roster_resend_accum -= ROSTER_RESEND_SEC
+				_send_roster()
 
 
 func status() -> Dictionary:
@@ -205,10 +238,11 @@ func peer_ids() -> Array:
 	return ids
 
 
-## The roster as rows: [{peer_id: int, agent: String}], sorted by peer id.
-## The host answers from its one peer table; a joined client answers from the
-## copy the host published. Always a copy -- a caller cannot mutate the roster
-## by editing the array it was handed.
+## The roster as rows: [{peer_id: int, agent: String, host: bool}], the host's
+## own seat first, then the accepted peers by id. The host answers from its one
+## peer table plus its own seat; a joined client answers from the copy the host
+## published. Always a copy -- a caller cannot mutate the roster by editing the
+## array it was handed.
 func roster() -> Array:
 	if role == Role.HOSTING:
 		return _host_roster()
@@ -217,24 +251,43 @@ func roster() -> Array:
 
 func _host_roster() -> Array:
 	var rows: Array = []
+	# The host is a row of its own roster: a guest's seat list must show the
+	# player it is talking to, and one shape for every row means a consumer
+	# never has to guess which seat is the host.
+	if _peer != null:
+		rows.append({"peer_id": int(_peer.get_unique_id()), "agent": agent_id, "host": true})
 	var ids: Array = _peers.keys()
 	ids.sort()
 	for id in ids:
-		rows.append({"peer_id": int(id), "agent": peer_agent(int(id))})
+		rows.append({"peer_id": int(id), "agent": peer_agent(int(id)), "host": false})
 	return rows
 
 
 ## Tell every accepted peer what the roster is now. A client that hears this
 ## replaces its copy whole -- a delta protocol would need a revision, and a
 ## list of at most MAX_CLIENTS rows does not.
-func _publish_roster() -> void:
-	if role != Role.HOSTING:
+##
+## `roster_revision` is the CONTENT version: it bumps only when the rows differ
+## from the last ones sent, so a join, a leave and a claimed-body change each
+## bump it once and a periodic resend bumps nothing. A resend is wire-only:
+## `roster_updated` is a CHANGE signal, so a still seat list never reaches the
+## UI. The revision travels with every message, a resend included, which is
+## what lets a client that missed a change resync from the next one.
+func _send_roster() -> void:
+	if role != Role.HOSTING or _peer == null:
 		return
 	var rows: Array = _host_roster()
-	var payload := {"type": MSG_ROSTER, "peers": rows}
+	var signature: String = var_to_str(rows)
+	var changed: bool = signature != _roster_signature
+	if changed:
+		_roster_signature = signature
+		roster_revision += 1
+	var payload := {"type": MSG_ROSTER, "peers": rows, "revision": roster_revision}
 	for id in _peers.keys():
 		_send_to(int(id), payload)
-	roster_updated.emit(rows.duplicate(true))
+	roster_messages += 1
+	if changed:
+		roster_updated.emit(rows.duplicate(true))
 
 
 ## The last snapshot this side holds: the host's published one, or the
@@ -250,8 +303,12 @@ func agent_position(entity_id: String) -> Vector3:
 	return Vector3.ZERO
 
 
-## The body a peer claimed at its handshake ("" when it claimed none).
+## The body a peer claimed at its handshake ("" when it claimed none). The
+## host's own id answers the body the host claims (`agent_id`): the host has no
+## handshake, and its seat has to read the same as everyone else's.
 func peer_agent(peer_id: int) -> String:
+	if role == Role.HOSTING and _peer != null and peer_id == int(_peer.get_unique_id()):
+		return agent_id
 	var rec: Variant = _peers.get(peer_id)
 	if rec is Dictionary:
 		return str(rec.get("agent", ""))
@@ -313,6 +370,10 @@ func close(reason: String = "closed by caller") -> void:
 	_awaiting_welcome = false
 	_peers.clear()
 	_roster = []
+	_roster_signature = ""
+	_roster_resend_accum = 0.0
+	roster_revision = 0
+	roster_messages = 0
 	close_reason = reason
 
 
@@ -336,7 +397,7 @@ func _reap_peers() -> void:
 			lost = true
 			peer_left.emit(id)
 	if lost:
-		_publish_roster()
+		_send_roster()
 
 
 func _broadcast_state() -> void:
@@ -403,7 +464,7 @@ func _handle_host_message(from: int, kind: String, message: Dictionary) -> void:
 	peer_joined.emit(from)
 	# The welcome is one peer's business; the roster is everyone's, and it is
 	# what makes a guest's seat list equal to the host's.
-	_publish_roster()
+	_send_roster()
 
 
 func _refuse(peer_id: int, why: String) -> void:
@@ -413,7 +474,9 @@ func _refuse(peer_id: int, why: String) -> void:
 	# The host keeps its own world; it only stops speaking to this peer.
 	_peers.erase(peer_id)
 	peer_left.emit(peer_id)
-	_publish_roster()
+	# A refusal at the handshake took no seat, so this publish changes nothing
+	# and the revision stays where it was.
+	_send_roster()
 
 
 func _handle_client_message(kind: String, message: Dictionary) -> void:
@@ -459,6 +522,10 @@ func _handle_client_message(kind: String, message: Dictionary) -> void:
 		agents_updated.emit(_agents, _tick)
 		return
 	if kind == MSG_ROSTER:
+		# Take the list whole, resend or not: a client holds no history, so the
+		# message that arrives is the truth, and its revision says which truth.
 		var peers: Variant = message.get("peers", [])
 		_roster = peers.duplicate(true) if peers is Array else []
+		roster_revision = int(message.get("revision", 0))
+		roster_messages += 1
 		roster_updated.emit(_roster.duplicate(true))
