@@ -54,7 +54,14 @@ def plan(sets, n):
     r = run(["--groups", str(n), "--set", sets])
     if r.returncode != 0:
         return None
-    return json.loads(r.stdout)
+    # The runner may print notices (e.g. a RAM budget cap on JOBS) before
+    # the JSON body, each on a `[runner] ...` line. Drop those first; a
+    # notice contains brackets of its own, so "the first [" is not enough.
+    kept = [ln for ln in r.stdout.splitlines() if not ln.startswith("[runner]")]
+    out = "\n".join(kept).strip()
+    if not out:
+        return None
+    return json.loads(out)
 
 
 def serial_set():
