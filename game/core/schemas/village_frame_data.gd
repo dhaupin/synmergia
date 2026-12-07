@@ -41,9 +41,13 @@ const MAX_LAYOUT_REACH_RAD: float = 0.75
 
 @export var id: String = "village_frames"
 ## One row per prop: {"prop_name": String, "bearing_deg": float,
-## "distance_m": float, "seat_npc_id": String}. `seat_npc_id` may be empty (the
-## way-sign is a plaza landmark, not a door); when named it must resolve to an
-## NPCData, which the world-content record resolves at boot.
+## "distance_m": float, "footprint_m": float, "seat_npc_id": String}.
+## `footprint_m` is the prop's authored HALF-EXTENT in metres (the largest
+## horizontal reach of its walls): two props whose centres stand closer than
+## the sum of their footprints overlap, which the builder refuses by name.
+## `seat_npc_id` may be empty (the way-sign is a plaza landmark, not a door);
+## when named it must resolve to an NPCData, which the world-content record
+## resolves at boot.
 @export var rows: Array[Dictionary] = []
 
 ## The cached validated record (`DataService.load_balance()` is the one
@@ -85,6 +89,7 @@ func validate() -> Array[String]:
 		seen[prop] = true
 		problems.append_array(_check_number(where, row, "bearing_deg"))
 		problems.append_array(_check_positive(where, row, "distance_m"))
+		problems.append_array(_check_positive(where, row, "footprint_m"))
 		var seat = row.get("seat_npc_id", "")
 		if not (seat is String):
 			problems.append("%s.seat_npc_id is not a String" % where)
@@ -94,6 +99,12 @@ func validate() -> Array[String]:
 	if seen.has(HARBOR_PROP):
 		problems.append("row '%s' is refused: the harbor rides its own anchor law" % HARBOR_PROP)
 	return problems
+
+
+## The authored half-extent for `prop_name` (0.0 when the record authors none;
+## a record without it cannot install, so the builder never sees that case).
+func footprint_for(prop_name: String) -> float:
+	return float(row_for(prop_name).get("footprint_m", 0.0))
 
 
 func _check_number(where: String, row: Dictionary, key: String) -> Array[String]:

@@ -5,4 +5,4 @@
 [resource]
 script = ExtResource("1")
 id = "village_frames"
-rows = Array[Dictionary]([{"prop_name": "VillageHall", "bearing_deg": 200.0, "distance_m": 32.0, "seat_npc_id": "npc_village_elder"}, {"prop_name": "ForgeStall", "bearing_deg": 44.0, "distance_m": 29.0, "seat_npc_id": "npc_blacksmith_village"}, {"prop_name": "WaySignpost", "bearing_deg": -36.0, "distance_m": 30.0, "seat_npc_id": ""}, {"prop_name": "GeneralStore", "bearing_deg": -14.0, "distance_m": 60.0, "seat_npc_id": "npc_merchant_general"}])
+rows = Array[Dictionary]([{"prop_name": "VillageHall", "bearing_deg": 200.0, "distance_m": 32.0, "footprint_m": 4.6, "seat_npc_id": "npc_village_elder"}, {"prop_name": "ForgeStall", "bearing_deg": 44.0, "distance_m": 29.0, "footprint_m": 2.8, "seat_npc_id": "npc_blacksmith_village"}, {"prop_name": "WaySignpost", "bearing_deg": -36.0, "distance_m": 30.0, "footprint_m": 0.6, "seat_npc_id": ""}, {"prop_name": "GeneralStore", "bearing_deg": -14.0, "distance_m": 60.0, "footprint_m": 4.3, "seat_npc_id": "npc_merchant_general"}])
