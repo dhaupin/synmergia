@@ -24,11 +24,24 @@ signal node_respawned(node_id: String)
 
 const WORLD_DEFAULT := "main"
 
+## One conversion, one anchor: a row's zone names its region pin (the same
+## anchor the world places its zones on) and the spawner's planar->surface law
+## turns authored metres into a shell point. No world position is authored, so
+## a 100 m prototype planet and the 20 km shipped one place the same seam.
+const RegionPins = preload("res://core/world/region_pins.gd")
+const ZoneSpawnerRef = preload("res://core/world/zone_spawner.gd")
+const LootTableResolver = preload("res://core/schemas/loot_table_resolver.gd")
+
 ## node_id -> {
 ##   zone_id, world_id, item_id, quantity, pos, respawn_sec,
 ##   depleted_until (unix, 0 = ready), last_harvester
 ## }
 var _nodes: Dictionary = {}
+
+## node_id -> the loot table id its authored row named. The node's granted item
+## is the row's item (this service rolls no second loot rail); the table id is
+## kept so the authored table is NAMED by a live node instead of orphaned.
+var _catalog_loot: Dictionary = {}
 
 func _ready() -> void:
 	pass  # autoload; registered-to on demand
@@ -59,6 +72,80 @@ func register_node(node_id: String, zone_id: String, item_id: String, pos: Vecto
 		"max_depth_m": maxf(0.0, max_depth_m),
 	}
 	return nid
+
+## Install the authored gatherable catalog (data/balance/harvest_nodes.tres).
+##
+## The WORLD BOOT is the one caller: a row is a site, and this door turns it
+## into a live node. Nothing here invents a position, an item or a respawn -- a
+## row naming a zone with no region pin, an item DataService does not hold or a
+## loot table the resolver cannot load is REFUSED by name, and the rest of the
+## batch still installs (one bad row costs that row, never the catalog).
+##
+## Returns {installed: int, already: int, refused: [String]}; a refused entry
+## reads "<row id or #index>: <reason>". Installing the same catalog twice is
+## how a world re-boots, so a node already live counts as `already`, not an
+## error.
+func install_catalog(rows: Array) -> Dictionary:
+	var report := {"installed": 0, "already": 0, "refused": []}
+	var refused: Array = report["refused"]
+	var ds = get_node_or_null("/root/DataService")
+	for index in rows.size():
+		var raw = rows[index]
+		if not (raw is Dictionary):
+			refused.append("#%d: not-a-row" % index)
+			continue
+		var row: Dictionary = raw
+		var nid := str(row.get("id", "")).strip_edges()
+		if nid.is_empty():
+			refused.append("#%d: no-id" % index)
+			continue
+		if _catalog_loot.has(nid):
+			report["already"] = int(report["already"]) + 1
+			continue
+		var item_id := str(row.get("item_id", "")).strip_edges()
+		if ds == null or not ds.has_method("get_item") or ds.get_item(item_id) == null:
+			refused.append("%s: unknown-item '%s'" % [nid, item_id])
+			continue
+		var loot_id := str(row.get("loot_table_id", "")).strip_edges()
+		if LootTableResolver.load_table(loot_id) == null:
+			refused.append("%s: unknown-loot-table '%s'" % [nid, loot_id])
+			continue
+		var zone_id := str(row.get("zone_id", "")).strip_edges()
+		var anchor_v: Variant = RegionPins.landmark_direction(zone_id)
+		if not (anchor_v is Vector3):
+			refused.append("%s: unknown-zone '%s' (no region pin)" % [nid, zone_id])
+			continue
+		var offset_v: Variant = row.get("offset_m", null)
+		if not (offset_v is Vector3):
+			refused.append("%s: no-offset" % nid)
+			continue
+		var offset: Vector3 = offset_v
+		var anchor: Vector3 = (anchor_v as Vector3).normalized()
+		var pos: Vector3 = ZoneSpawnerRef.planar_to_surface(offset, anchor, ZoneSpawnerRef.world_radius())
+		var registered := register_node(nid, zone_id, item_id, pos,
+			int(row.get("quantity", 1)), float(row.get("respawn_sec", 0.0)),
+			float(row.get("min_depth_m", 0.0)), float(row.get("max_depth_m", 0.0)))
+		if registered.is_empty():
+			refused.append("%s: refused-registration" % nid)
+			continue
+		_catalog_loot[nid] = loot_id
+		report["installed"] = int(report["installed"]) + 1
+	if not refused.is_empty():
+		GameLog.warn("HarvestService: harvest catalog refused %s" % str(refused))
+	return report
+
+
+## The loot table a node's authored row named ("" for a runtime-registered
+## node). The one read a gate or a panel needs to see the table is not orphaned.
+func loot_table_for(node_id: String) -> String:
+	return str(_catalog_loot.get(str(node_id), ""))
+
+
+## A copy of one live node's record (zone, yield, position, respawn, band).
+func node_record(node_id: String) -> Dictionary:
+	var node: Dictionary = _nodes.get(str(node_id), {})
+	return node.duplicate(true)
+
 
 ## The harvest: one gate chain, same shape as every other service
 ## answer {ok, message}. Depletes the node, grants the item through

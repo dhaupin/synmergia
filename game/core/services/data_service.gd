@@ -57,6 +57,11 @@ var _enemies: Dictionary = {}
 var _models: Dictionary = {}
 ## id -> balance record (data/balance/, per-domain schemas).
 var _balance: Dictionary = {}
+## The authored gatherable rows (data/balance/harvest_nodes.tres). Published
+## here; the WORLD BOOT hands them to HarvestService.install_catalog, the one
+## registration door. Empty means the record was missing or malformed, and
+## then no site is registered at all (a named warn, never a default).
+var _harvest_nodes: Array = []
 var _classes: Dictionary = {}
 var _species: Dictionary = {}
 var _factions: Dictionary = {}
@@ -274,6 +279,7 @@ func load_balance() -> void:
 	_install_cooldown_balance()
 	_install_player_lock_config()
 	_install_account_settings()
+	_install_harvest_nodes()
 
 ## The container catalog (#181) is a data/containers record, not balance, and
 ## it is read STATICALLY by SlotService, ContainerSchema and the mounted
@@ -292,6 +298,32 @@ func load_containers() -> void:
 			record.containers.size(), record.expansion_costs.size()])
 	else:
 		GameLog.warn("DataService: container catalog malformed; containers refuse")
+
+## The authored gatherable catalog (#round 25): two loot tables named no enemy
+## and no harvest node, so their rows never rolled. The catalog is content and
+## this loader only PUBLISHES it -- registration stays the world boot's call to
+## HarvestService.install_catalog, so a headless boot that never builds a world
+## cannot quietly half-install one. A malformed record publishes NOTHING (the
+## whole record is refused, never a partial catalog).
+func _install_harvest_nodes() -> void:
+	var record = _balance.get(HarvestCatalogData.DATA_ID)
+	if not (record is HarvestCatalogData):
+		_harvest_nodes = []
+		GameLog.warn("DataService: harvest catalog missing; the world registers no gatherable nodes")
+		return
+	var problems: Array[String] = record.validate()
+	if not problems.is_empty():
+		_harvest_nodes = []
+		GameLog.warn("DataService: harvest catalog malformed (%s); the world registers no gatherable nodes" % "; ".join(problems))
+		return
+	_harvest_nodes = record.rows.duplicate(true)
+	GameLog.info("DataService: Installed harvest catalog (%d nodes)" % _harvest_nodes.size())
+
+
+## The published gatherable rows (a copy: a caller cannot edit the catalog).
+func get_harvest_nodes() -> Array:
+	return _harvest_nodes.duplicate(true)
+
 
 ## The authored account defaults (data/balance/account_settings_defaults.tres):
 ## PlayerConfig seeds a fresh account from them and falls back to one for a key

@@ -1,0 +1,238 @@
+# test_harvest_nodes.gd - round 25 lane D: the gatherable nodes are DATA.
+#
+# The gap this gate closes: `HarvestService.register_node` had no shipped
+# caller, so every live node came from a probe. Two authored loot tables
+# (`loot_copper_seam`, `loot_salvage_yard`) named no enemy and no node, so
+# their rows never rolled -- the vendor shelf was copper's only door.
+#
+#   A. THE CATALOG IS CONTENT: data/balance/harvest_nodes.tres loads, every row
+#      authors the required keys, and every row's item and loot table RESOLVE.
+#   B. THE ORPHANS ARE NAMED: an installed node names loot_copper_seam and one
+#      names loot_salvage_yard (the sweep reddens if either goes orphaned
+#      again), and the two sites stand at DIFFERENT points on the shell.
+#   C. REFUSALS ARE NAMED: a row with an unknown zone, an unknown item or an
+#      unknown loot table is refused by name and registers nothing.
+#   D. THE GATHER: the seam pays real copper ore through the purse chain,
+#      depletes, refuses a second harvest BY NAME, reports the interval the
+#      data authored, and pays again once the clock hand frees it.
+#   E. THE DOOR IS WIRED: the globe boot calls the one install door.
+#
+# Script mode law: autoloads at runtime (DataService, HarvestService,
+# InventoryService, PlayerManager); schema scripts load() in the body.
+extends SceneTree
+
+var _fails: int = 0
+var _checks: int = 0
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _check(label: String, cond: bool) -> void:
+	_checks += 1
+	if cond:
+		print("  PASS " + label)
+	else:
+		_fails += 1
+		print("  FAIL " + label)
+
+
+func _run() -> void:
+	var ds = root.get_node_or_null("DataService")
+	var hs = root.get_node_or_null("HarvestService")
+	var inv_svc = root.get_node_or_null("InventoryService")
+	var pm = root.get_node_or_null("PlayerManager")
+	_check("DataService + HarvestService + InventoryService + PlayerManager present",
+		ds != null and hs != null and inv_svc != null and pm != null)
+	if ds == null or hs == null or inv_svc == null or pm == null:
+		quit(1)
+		return
+	if not ds._loaded:
+		ds.load_all_data()
+
+	var CatalogData = load("res://core/schemas/harvest_catalog_data.gd")
+	var Resolver = load("res://core/schemas/loot_table_resolver.gd")
+	var Spawner = load("res://core/world/zone_spawner.gd")
+	var InvComp = load("res://core/components/inventory_component.gd")
+
+	# ---- A. The catalog is content -----------------------------------------
+	var rows: Array = ds.get_harvest_nodes() if ds.has_method("get_harvest_nodes") else []
+	_check("the harvest catalog loads from data/balance (%d rows)" % rows.size(), rows.size() >= 2)
+	var copper_row: Dictionary = {}
+	var salvage_row: Dictionary = {}
+	var missing_keys := []
+	var bad_items := []
+	var bad_tables := []
+	for row in rows:
+		if not (row is Dictionary):
+			continue
+		var r: Dictionary = row
+		for key in CatalogData.REQUIRED_KEYS:
+			if not r.has(key):
+				missing_keys.append("%s.%s" % [str(r.get("id", "?")), key])
+		if ds.get_item(str(r.get("item_id", ""))) == null:
+			bad_items.append(str(r.get("item_id", "")))
+		if Resolver.load_table(str(r.get("loot_table_id", ""))) == null:
+			bad_tables.append(str(r.get("loot_table_id", "")))
+		if str(r.get("id", "")) == "node_copper_seam":
+			copper_row = r
+		if str(r.get("id", "")) == "node_salvage_yard":
+			salvage_row = r
+	_check("every row authors the required keys (%s)" % str(missing_keys), missing_keys.is_empty())
+	_check("every row's item is data truth (%s)" % str(bad_items), bad_items.is_empty())
+	_check("every row's loot table RESOLVES (%s)" % str(bad_tables), bad_tables.is_empty())
+	_check("the copper seam names loot_copper_seam",
+		str(copper_row.get("loot_table_id", "")) == "loot_copper_seam")
+	_check("the salvage yard names loot_salvage_yard",
+		str(salvage_row.get("loot_table_id", "")) == "loot_salvage_yard")
+	_check("the catalog authors no absolute world position, only planar metres",
+		copper_row.get("offset_m") is Vector3 and salvage_row.get("offset_m") is Vector3)
+
+	# ---- B. The orphans are named by installed nodes ------------------------
+	var report: Dictionary = {}
+	if hs.has_method("install_catalog"):
+		report = hs.install_catalog(rows)
+	_check("the catalog installs through the one door (%s)" % str(report),
+		int(report.get("installed", 0)) >= 2 and (report.get("refused", []) as Array).is_empty())
+	_check("the copper seam's node names its table",
+		_loot_for(hs, "node_copper_seam") == "loot_copper_seam")
+	_check("the salvage yard's node names its table",
+		_loot_for(hs, "node_salvage_yard") == "loot_salvage_yard")
+	var ids: Array = hs.node_ids() if hs.has_method("node_ids") else []
+	_check("both authored sites are live nodes",
+		ids.has("node_copper_seam") and ids.has("node_salvage_yard"))
+	var again: Dictionary = hs.install_catalog(rows) if hs.has_method("install_catalog") else {}
+	_check("installing twice installs nothing twice (%s)" % str(again),
+		int(again.get("installed", -1)) == 0 and int(again.get("already", 0)) == 2)
+
+	var seam: Dictionary = _record(hs, "node_copper_seam")
+	var yard: Dictionary = _record(hs, "node_salvage_yard")
+	var seam_pos: Vector3 = seam.get("pos", Vector3.ZERO)
+	var yard_pos: Vector3 = yard.get("pos", Vector3.ZERO)
+	var shell: float = Spawner.world_radius()
+	_check("the seam stands ON the shell, not at the world origin (%.1f m)" % seam_pos.length(),
+		seam_pos.length() > shell and seam_pos.length() < shell + 2000.0)
+	_check("the yard stands on its own zone's ground (%.1f m from the seam)"
+			% seam_pos.distance_to(yard_pos), seam_pos.distance_to(yard_pos) > 100.0)
+	_check("each node keeps the zone its row authored",
+		str(seam.get("zone_id", "")) == "zone_starter_plains"
+		and str(yard.get("zone_id", "")) == "zone_forest_meadow")
+	_check("the zone resolves to a world for the delta ledger",
+		str(seam.get("world_id", "")) != "" and str(yard.get("world_id", "")) != "")
+
+	# ---- C. Refusals are named ---------------------------------------------
+	var base := {
+		"id": "node_ghost",
+		"zone_id": "zone_starter_plains",
+		"item_id": "res_copper_ore",
+		"loot_table_id": "loot_copper_seam",
+		"offset_m": Vector3(5, 0, 5),
+		"quantity": 1,
+		"respawn_sec": 60.0,
+	}
+	var bad_zone := base.duplicate(true)
+	bad_zone["zone_id"] = "zone_nowhere"
+	var bad_item := base.duplicate(true)
+	bad_item["item_id"] = "res_not_a_real_item"
+	var bad_table := base.duplicate(true)
+	bad_table["loot_table_id"] = "loot_not_a_real_table"
+	var no_id := base.duplicate(true)
+	no_id["id"] = ""
+	var refuse_zone: Dictionary = hs.install_catalog([bad_zone]) if hs.has_method("install_catalog") else {}
+	var refuse_item: Dictionary = hs.install_catalog([bad_item]) if hs.has_method("install_catalog") else {}
+	var refuse_table: Dictionary = hs.install_catalog([bad_table]) if hs.has_method("install_catalog") else {}
+	var refuse_id: Dictionary = hs.install_catalog([no_id]) if hs.has_method("install_catalog") else {}
+	_check("an unknown zone is refused by name (%s)" % str(refuse_zone.get("refused", [])),
+		int(refuse_zone.get("installed", -1)) == 0 and _refused_with(refuse_zone, "unknown-zone"))
+	_check("an unknown item is refused by name (%s)" % str(refuse_item.get("refused", [])),
+		int(refuse_item.get("installed", -1)) == 0 and _refused_with(refuse_item, "unknown-item"))
+	_check("an unknown loot table is refused by name (%s)" % str(refuse_table.get("refused", [])),
+		int(refuse_table.get("installed", -1)) == 0 and _refused_with(refuse_table, "unknown-loot-table"))
+	_check("a row with no id is refused by name (%s)" % str(refuse_id.get("refused", [])),
+		int(refuse_id.get("installed", -1)) == 0 and _refused_with(refuse_id, "no-id"))
+	var after: Array = hs.node_ids() if hs.has_method("node_ids") else []
+	_check("a refused row registers nothing (ghost absent)", not after.has("node_ghost"))
+
+	# ---- D. The gather ------------------------------------------------------
+	var body_script := GDScript.new()
+	body_script.source_code = "extends Node3D\nvar entity_id: String = \"hn_gatherer\"\n"
+	body_script.reload()
+	var body: Node3D = body_script.new()
+	root.add_child(body)
+	pm.set_local_player(body)
+	body.global_position = seam_pos
+	var bag = InvComp.new()
+	bag.set_owner_id("hn_gatherer")
+	inv_svc.register_inventory("hn_gatherer", bag)
+
+	var first: Dictionary = hs.harvest("hn_gatherer", "node_copper_seam")
+	_check("the seam pays its authored item (%s)" % str(first),
+		bool(first.get("ok", false)) and str(first.get("item_id", "")) == "res_copper_ore")
+	_check("the ore lands in the purse (%d)" % _count_id(bag, "res_copper_ore"),
+		int(copper_row.get("quantity", 0)) >= 1
+		and _count_id(bag, "res_copper_ore") == int(copper_row.get("quantity", 0)))
+	_check("the node depletes", hs.is_depleted("node_copper_seam"))
+	var second: Dictionary = hs.harvest("hn_gatherer", "node_copper_seam")
+	_check("a second harvest before the interval is refused BY NAME (%s)"
+			% str(second.get("reason", "")), str(second.get("reason", "")) == "depleted")
+	var wait: float = float(second.get("respawn_in", -1.0))
+	_check("the refusal carries the wait the DATA authored (%.1f s)" % wait,
+		wait > 0.0
+		and absf(wait - float(copper_row.get("respawn_sec", 0.0))) < 1.5)
+	_check("the node keeps the data's interval (%s s)" % str(seam.get("respawn_sec", -1.0)),
+		absf(float(seam.get("respawn_sec", -1.0)) - float(copper_row.get("respawn_sec", 0.0))) < 0.001)
+	# The clock hand the service ships for exactly this (its own test/dev hook):
+	# no sleeping, and the timed path is the service's, not this gate's.
+	hs.force_ready("node_copper_seam")
+	var third: Dictionary = hs.harvest("hn_gatherer", "node_copper_seam")
+	_check("freed by the clock hand, the seam pays again",
+		bool(third.get("ok", false)) and _count_id(bag, "res_copper_ore") ==
+			int(copper_row.get("quantity", 1)) * 2)
+	_check("the node still names its table after a gather",
+		_loot_for(hs, "node_copper_seam") == "loot_copper_seam")
+
+	# ---- E. The door is wired ----------------------------------------------
+	var world_src := FileAccess.get_file_as_string("res://scenes/worlds/globe_world.gd")
+	_check("the globe boot declares the install door",
+		world_src.contains("func _install_authored_harvest("))
+	_check("the globe boot CALLS it from _ready",
+		world_src.contains("_install_authored_harvest()")
+		and world_src.contains("install_catalog("))
+
+	inv_svc.unregister_inventory("hn_gatherer")
+
+	if _fails == 0:
+		print("HARVEST NODES RECEIPT PASSED (%d checks)" % _checks)
+		quit(0)
+	else:
+		push_error("HARVEST NODES RECEIPT FAILED")
+		quit(1)
+
+
+func _loot_for(hs, node_id: String) -> String:
+	if hs == null or not hs.has_method("loot_table_for"):
+		return ""
+	return str(hs.loot_table_for(node_id))
+
+
+func _record(hs, node_id: String) -> Dictionary:
+	if hs == null or not hs.has_method("node_record"):
+		return {}
+	var rec: Dictionary = hs.node_record(node_id)
+	return rec
+
+
+func _refused_with(report: Dictionary, reason: String) -> bool:
+	for entry in (report.get("refused", []) as Array):
+		if str(entry).contains(reason):
+			return true
+	return false
+
+
+func _count_id(bag, item_id: String) -> int:
+	var total := 0
+	for slot in bag._inventory:
+		if slot != null and str(slot.id) == item_id:
+			total += maxi(1, int(slot.current_stack))
+	return total
