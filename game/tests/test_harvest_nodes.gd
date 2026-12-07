@@ -22,6 +22,10 @@
 #   G. THE TABLE ROLLS: harvest() rolls the node's authored loot table through
 #      the one purse chain and reports it; the authored item x quantity stays
 #      the guaranteed yield, and a table-less node behaves as before.
+#   H. THE DRAWN LIFE FOLLOWS THE STATE: a harvested node's mesh hides and the
+#      respawn (the timer AND the clock hand) gives it back, a node installed
+#      after the build appears through sync() and through the service's own
+#      signal, and the gold a roll reports is the gold the purse actually took.
 #   E. THE DOOR IS WIRED: the globe boot calls the one install door.
 #
 # Script mode law: autoloads at runtime (DataService, HarvestService,
@@ -290,6 +294,90 @@ func _run() -> void:
 		bare_id != "" and bool(bare.get("ok", false))
 		and str(bare.get("loot_table", "")) == ""
 		and (bare.get("bonus", []) as Array).is_empty())
+
+	# ---- H. The drawn life follows the node's state -------------------------
+	# Both authored sites ready, so a harvest is the ONLY thing that changes a
+	# mesh's visibility in this section.
+	hs.force_ready("node_copper_seam")
+	hs.force_ready("node_salvage_yard")
+	var live_view: Node3D = View.build(holder, hs, lift) if View != null else null
+	var seam_drawn: Node3D = live_view.get_node_or_null("node_copper_seam") if live_view != null else null
+	var yard_drawn: Node3D = live_view.get_node_or_null("node_salvage_yard") if live_view != null else null
+	_check("a ready node is drawn visible (seam=%s yard=%s)" % [
+			str(seam_drawn.visible if seam_drawn != null else null),
+			str(yard_drawn.visible if yard_drawn != null else null)],
+		seam_drawn != null and seam_drawn.visible and yard_drawn != null and yard_drawn.visible)
+	var seam_wallet: int = inv_svc.get_gold("hn_gatherer")
+	var seam_life: Dictionary = hs.harvest("hn_gatherer", "node_copper_seam")
+	var gold_delta: int = inv_svc.get_gold("hn_gatherer") - seam_wallet
+	_check("harvesting hides exactly that node's mesh (seam=%s yard=%s)" % [
+			str(seam_drawn.visible if seam_drawn != null else null),
+			str(yard_drawn.visible if yard_drawn != null else null)],
+		bool(seam_life.get("ok", false)) and seam_drawn != null and not seam_drawn.visible
+		and yard_drawn != null and yard_drawn.visible)
+	# The reported gold is a BOOKING, not a note: the purse must move by it.
+	_check("the reported gold is the gold the purse took (reported=%d delta=%d)" % [
+			int(seam_life.get("gold", -1)), gold_delta],
+		gold_delta == int(seam_life.get("gold", -1)))
+	hs.force_ready("node_copper_seam")
+	_check("the clock hand gives the mesh back (visible=%s depleted=%s)" % [
+			str(seam_drawn.visible if seam_drawn != null else null),
+			str(hs.is_depleted("node_copper_seam"))],
+		seam_drawn != null and seam_drawn.visible and not hs.is_depleted("node_copper_seam"))
+	# A node installed after the view was built: sync() is the explicit door.
+	var late_id: String = hs.register_node("node_late_probe", "zone_starter_plains",
+		"res_copper_ore", yard_pos, 1, 0.0)
+	_check("the view exposes the explicit sync() door", live_view != null and live_view.has_method("sync"))
+	if live_view != null and live_view.has_method("sync"):
+		live_view.call("sync")
+	_check("a node installed after the build is drawn by sync() (%d children of %d ids)" % [
+			live_view.get_child_count() if live_view != null else -1,
+			(hs.node_ids() as Array).size()],
+		late_id != "" and live_view != null
+		and live_view.get_child_count() == (hs.node_ids() as Array).size()
+		and live_view.get_node_or_null(late_id) != null)
+	# ... and a node installed with no explicit call: the service's own signal.
+	var signal_id: String = hs.register_node("node_signal_probe", "zone_starter_plains",
+		"res_copper_ore", yard_pos, 1, 0.0)
+	_check("a node installed after the build is drawn by the service signal (%s)" % signal_id,
+		signal_id != "" and live_view != null and live_view.get_node_or_null(signal_id) != null)
+	# The REAL timed respawn, end to end (a 0.1 s authored interval), so the
+	# lifecycle is proven by the service's own timer, not only the clock hand.
+	var quick_id: String = hs.register_node("node_quick_probe", "zone_starter_plains",
+		"res_copper_ore", yard_pos, 1, 0.1)
+	if live_view != null and live_view.has_method("sync"):
+		live_view.call("sync")
+	var quick_drawn: Node3D = live_view.get_node_or_null(quick_id) if live_view != null else null
+	var quick_first: Dictionary = hs.harvest("hn_gatherer", quick_id)
+	var quick_hidden: bool = quick_drawn != null and not quick_drawn.visible
+	await create_timer(0.4).timeout
+	_check("the service's own timer gives the mesh back (hidden=%s now=%s depleted=%s)" % [
+			str(quick_hidden), str(quick_drawn.visible if quick_drawn != null else null),
+			str(hs.is_depleted(quick_id))],
+		bool(quick_first.get("ok", false)) and quick_hidden and quick_drawn != null
+		and quick_drawn.visible and not hs.is_depleted(quick_id))
+	# The gold booking is provable without waiting on a coin flip: _roll_bonus is
+	# the ONE function that books gold, so drive it on a purse that records. 30
+	# calls makes "never rolled gold" a 1-in-2^30 event (the table authors a 50%
+	# coin), where a single roll would be the weak leg.
+	var purse_script := GDScript.new()
+	purse_script.source_code = "extends RefCounted\nvar gold: int = 0\nvar items: Array = []\nfunc add_item(item, qty):\n\titems.append([str(item.id), qty])\n\treturn true\nfunc add_gold(amount):\n\tgold += amount\n"
+	purse_script.reload()
+	var purse = purse_script.new()
+	var booking_bad: Array = []
+	var gold_seen := 0
+	for booking_i in range(30):
+		var before_gold: int = int(purse.gold)
+		var booked: Dictionary = hs._roll_bonus(purse, "node_copper_seam")
+		var moved: int = int(purse.gold) - before_gold
+		if moved != int(booked.get("gold", -1)):
+			booking_bad.append("%d: booked=%d moved=%d" % [booking_i, int(booked.get("gold", -1)), moved])
+		if int(booked.get("gold", 0)) > 0:
+			gold_seen += 1
+	_check("every booked gold roll moves the purse by exactly what it reports (%s)" % str(booking_bad),
+		booking_bad.is_empty())
+	_check("the seam really pays gold across 30 rolls (%d of 30; all-zero odds 1 in 2^30)" % gold_seen,
+		gold_seen > 0)
 
 	# ---- E. The door is wired ----------------------------------------------
 	var world_src := FileAccess.get_file_as_string("res://scenes/worlds/globe_world.gd")

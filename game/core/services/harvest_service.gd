@@ -21,6 +21,13 @@ extends Node
 
 signal harvest_completed(player_id: String, node_id: String, item_id: String, quantity: int)
 signal node_respawned(node_id: String)
+## The one lifecycle signal a drawn face follows: a node became depleted
+## (true) or the world gave it back (false). Emitted by harvest(), by the
+## service's own respawn timer and by the clock hand -- one shape for all.
+signal node_state_changed(node_id: String, depleted: bool)
+## A node was registered (including the boot catalog). A view built before a
+## late registration can sync() on this instead of waiting for a reboot.
+signal node_installed(node_id: String)
 
 const WORLD_DEFAULT := "main"
 
@@ -70,7 +77,9 @@ func register_node(node_id: String, zone_id: String, item_id: String, pos: Vecto
 		"last_harvester": "",
 		"min_depth_m": maxf(0.0, min_depth_m),
 		"max_depth_m": maxf(0.0, max_depth_m),
+		"respawn_gen": 0,
 	}
+	node_installed.emit(nid)
 	return nid
 
 ## Install the authored gatherable catalog (data/balance/harvest_nodes.tres).
@@ -202,9 +211,13 @@ func harvest(player_id: String, node_id: String) -> Dictionary:
 	# Deplete + provenance delta (actor = harvester, epoch = sky clock).
 	node["depleted_until"] = now + float(node.get("respawn_sec", 0.0))
 	node["last_harvester"] = pid
+	# Each depletion gets its own generation: a node harvested again before
+	# its first interval elapses must not be freed early by the older timer.
+	node["respawn_gen"] = int(node.get("respawn_gen", 0)) + 1
 	_write_delta(nid, node, pid, false)
-	_schedule_respawn(nid, float(node.get("respawn_sec", 0.0)))
+	_schedule_respawn(nid, float(node.get("respawn_sec", 0.0)), int(node["respawn_gen"]))
 
+	node_state_changed.emit(nid, true)
 	harvest_completed.emit(pid, nid, str(node["item_id"]), qty)
 	GameLog.info("HarvestService: %s harvested %s (%s x%d, table %s -> %d bonus)" % [
 		pid, nid, str(node["item_id"]), qty, str(bonus.get("loot_table", "")),
@@ -265,14 +278,21 @@ func node_ids() -> Array:
 	return _nodes.keys()
 
 ## Test/dev hook: force a node ready now (the probe's clock hand).
+## It is a respawn in every way a listener can see: the world gives the node
+## back, so the drawn face must come with it.
 func force_ready(node_id: String) -> void:
 	var node: Dictionary = _nodes.get(str(node_id), {})
-	if not node.is_empty():
-		node["depleted_until"] = 0.0
+	if node.is_empty():
+		return
+	var was_depleted: bool = float(node.get("depleted_until", 0.0)) > _unix_now()
+	node["depleted_until"] = 0.0
+	if was_depleted:
+		node_state_changed.emit(str(node_id), false)
+		node_respawned.emit(str(node_id))
 
 ## Respawn = the world gives back. The delta ERASES (cleared record:
 ## the audit keeps who took it and when it returned).
-func _schedule_respawn(nid: String, respawn_sec: float) -> void:
+func _schedule_respawn(nid: String, respawn_sec: float, generation: int = 0) -> void:
 	if respawn_sec <= 0.0:
 		return
 	var tree := get_tree()
@@ -282,9 +302,18 @@ func _schedule_respawn(nid: String, respawn_sec: float) -> void:
 		var node: Dictionary = _nodes.get(nid, {})
 		if node.is_empty():
 			return
+		# ONE giving-back per depletion: an older timer (the node was
+		# harvested again before its first interval elapsed) must not clear
+		# the fresh depletion, and a node the clock hand already freed must
+		# not be freed twice.
+		if int(node.get("respawn_gen", 0)) != generation:
+			return
+		if float(node.get("depleted_until", 0.0)) <= 0.0:
+			return
 		node["depleted_until"] = 0.0
 		node["last_harvester"] = ""
 		_write_delta(nid, node, "world", true)
+		node_state_changed.emit(nid, false)
 		node_respawned.emit(nid))
 
 ## The one-book write: same chain as the door. world_id comes from

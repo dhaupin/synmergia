@@ -1,18 +1,29 @@
 ## HarvestNodesView -- the drawn face of the authored gatherable nodes.
 ##
-## HarvestService owns WHERE a node is: its record's `pos` already carries the
-## planar->surface law (radius + terrain height + the authored sit-up), but NOT
-## the renderer's draw lift. The renderer owns that lift and pushes it into the
-## prop layer as `ground_lift` (AGENTS: the ground-seat contract -- a prop adds
-## ground_lift at every seat and never guesses one). This builder reads the
-## same value the trees and rocks ride and seats one cheap mesh per live node on
-## the surface the clipmap actually DRAWS.
+## HarvestService owns WHERE a node is and WHETHER it is ready: its record's
+## `pos` already carries the planar->surface law (radius + terrain height + the
+## authored sit-up), but NOT the renderer's draw lift. The renderer owns that
+## lift and pushes it into the prop layer as `ground_lift` (AGENTS: the
+## ground-seat contract -- a prop adds ground_lift at every seat and never
+## guesses one). This builder reads the same value the trees and rocks ride and
+## seats one cheap mesh per live node on the surface the clipmap actually DRAWS.
+##
+## THE LIFE (round 27): a mesh follows the node's state instead of a snapshot.
+##   - harvest() emits `node_state_changed(id, true)` -> the mesh HIDES (it is
+##     not freed: its name and seat stay findable, and the respawn has an
+##     object to reveal).
+##   - the service's own respawn timer, and its clock hand force_ready(), emit
+##     `node_state_changed(id, false)` -> the mesh returns.
+##   - a node installed after this build emits `node_installed(id)` -> the
+##     view sync()s, so a world that registers a node late still draws it
+##     without a reboot.
+## The view is a Node3D (not a RefCounted) precisely so it can own those
+## connections and die with the tree.
 ##
 ## Each child is named exactly the node id, so a headless probe can find every
-## node with no pixels: count, names, seats and the lift are all measurable.
-##
-## RefCounted builder (static build()), no autoload, no class_name.
-extends RefCounted
+## node with no pixels: count, names, seats, lifts and visibility are all
+## measurable.
+extends Node3D
 
 const ROOT_NAME := "HarvestNodes"
 
@@ -21,6 +32,9 @@ const ROOT_NAME := "HarvestNodes"
 static var _COPPER: StandardMaterial3D = _make_mat(Color(0.58, 0.40, 0.24))
 static var _STEEL: StandardMaterial3D = _make_mat(Color(0.47, 0.50, 0.53))
 static var _STONE: StandardMaterial3D = _make_mat(Color(0.52, 0.50, 0.47))
+
+var _hs = null
+var _lift := 0.0
 
 
 ## Rebuild the view under `parent`. Idempotent: an earlier HarvestNodes root is
@@ -39,15 +53,73 @@ static func build(parent: Node3D, hs, ground_lift: float) -> Node3D:
 		# ends, and a re-boot would otherwise rename the fresh root.
 		parent.remove_child(old)
 		old.queue_free()
-	var root := Node3D.new()
-	root.name = ROOT_NAME
-	parent.add_child(root)
-	var lift: float = maxf(0.0, ground_lift)
-	var ids: Array = hs.node_ids()
+	var ViewScript = load("res://scenes/worlds/harvest_nodes_view.gd")
+	if ViewScript == null:
+		return null
+	var view: Node3D = ViewScript.new()
+	view.name = ROOT_NAME
+	view._hs = hs
+	view._lift = maxf(0.0, ground_lift)
+	parent.add_child(view)
+	view._seat_all()
+	view._bind()
+	return view
+
+
+## Re-read the service and re-seat every node (the explicit door a world calls
+## after it installs new nodes; the service's own signal usually gets there
+## first, and both are idempotent).
+func sync() -> void:
+	_seat_all()
+
+
+func _bind() -> void:
+	if _hs == null:
+		return
+	if _hs.has_signal("node_state_changed") \
+			and not _hs.is_connected("node_state_changed", Callable(self, "_on_node_state_changed")):
+		_hs.connect("node_state_changed", Callable(self, "_on_node_state_changed"))
+	if _hs.has_signal("node_installed") \
+			and not _hs.is_connected("node_installed", Callable(self, "_on_node_installed")):
+		_hs.connect("node_installed", Callable(self, "_on_node_installed"))
+
+
+func _exit_tree() -> void:
+	if _hs == null or not is_instance_valid(_hs):
+		return
+	if _hs.has_signal("node_state_changed") \
+			and _hs.is_connected("node_state_changed", Callable(self, "_on_node_state_changed")):
+		_hs.disconnect("node_state_changed", Callable(self, "_on_node_state_changed"))
+	if _hs.has_signal("node_installed") \
+			and _hs.is_connected("node_installed", Callable(self, "_on_node_installed")):
+		_hs.disconnect("node_installed", Callable(self, "_on_node_installed"))
+
+
+func _on_node_state_changed(node_id: String, depleted: bool) -> void:
+	var child := get_node_or_null(node_id) as Node3D
+	if child == null:
+		# A node that was never seated here (installed after the build): the
+		# state change is also the signal that the view is stale.
+		sync()
+		return
+	child.visible = not depleted
+
+
+func _on_node_installed(_node_id: String) -> void:
+	sync()
+
+
+func _seat_all() -> void:
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	if _hs == null or not _hs.has_method("node_ids"):
+		return
+	var ids: Array = _hs.node_ids()
 	ids.sort()
 	for raw_id in ids:
 		var node_id := str(raw_id)
-		var rec: Dictionary = hs.node_record(node_id)
+		var rec: Dictionary = _hs.node_record(node_id)
 		if rec.is_empty():
 			continue
 		var pos_v: Variant = rec.get("pos", null)
@@ -57,14 +129,22 @@ static func build(parent: Node3D, hs, ground_lift: float) -> Node3D:
 		if pos.length_squared() < 0.000001:
 			continue
 		var dir: Vector3 = pos.normalized()
-		var seat: Vector3 = dir * (pos.length() + lift)
+		var seat: Vector3 = dir * (pos.length() + _lift)
 		var mi := MeshInstance3D.new()
 		mi.name = node_id
 		mi.mesh = _mesh_for(str(rec.get("item_id", "")))
 		mi.material_override = _material_for(str(rec.get("item_id", "")))
 		mi.transform = Transform3D(_tangent_basis(dir), seat)
-		root.add_child(mi)
-	return root
+		# A depleted node is DRAWN but hidden: the child stays findable by
+		# name and seat, so the respawn can reveal the same object.
+		mi.visible = not _is_depleted(node_id)
+		add_child(mi)
+
+
+func _is_depleted(node_id: String) -> bool:
+	if _hs == null or not _hs.has_method("is_depleted"):
+		return false
+	return bool(_hs.is_depleted(node_id))
 
 
 ## A tangent frame whose Y is the surface normal, so the mesh stands radially
