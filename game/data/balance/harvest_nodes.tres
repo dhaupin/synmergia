@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="HarvestCatalogData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/harvest_catalog_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "harvest_nodes"
+rows = Array[Dictionary]([{
+"id": "node_copper_seam",
+"display_name": "Copper Seam",
+"zone_id": "zone_starter_plains",
+"item_id": "res_copper_ore",
+"loot_table_id": "loot_copper_seam",
+"offset_m": Vector3(-34, 0, 26),
+"quantity": 2,
+"respawn_sec": 150.0,
+"min_depth_m": 0.0,
+"max_depth_m": 0.0
+}, {
+"id": "node_salvage_yard",
+"display_name": "Salvage Yard",
+"zone_id": "zone_forest_meadow",
+"item_id": "res_salvage_plate",
+"loot_table_id": "loot_salvage_yard",
+"offset_m": Vector3(28, 0, 34),
+"quantity": 2,
+"respawn_sec": 240.0,
+"min_depth_m": 0.0,
+"max_depth_m": 0.0
+}])

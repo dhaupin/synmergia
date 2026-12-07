@@ -235,6 +235,7 @@ func _ready() -> void:
 	# is loaded in EVERY mode -- drawing is the only thing headless omits).
 	_install_zone_spawn_points()
 	_install_presolve_props()
+	_install_authored_harvest()
 	_build_rivers()
 	_bt("rivers")
 	_bt("presolve")
@@ -1601,6 +1602,31 @@ func _barque_credit_deck_riders(t: float) -> void:
 				continue
 			_barque_wake_seen[id] = str(pid)
 	_barque_wake_last_t = t
+
+
+## THE AUTHORED GATHERERS: the world registers the harvest sites the catalog
+## authors (data/balance/harvest_nodes.tres) through HarvestService's one
+## install door. Until this call existed NO shipped node was ever registered
+## (registration lived only in probes), so two authored loot tables
+## (`loot_copper_seam`, `loot_salvage_yard`) named no node and their rows never
+## rolled. A direct scene run or a headless boot may reach here before the
+## data pass, so the lazy-load follows the zone-def pattern (on demand, never
+## an assumption that something else already ran).
+func _install_authored_harvest() -> void:
+	var hs = get_node_or_null("/root/HarvestService")
+	var ds = get_node_or_null("/root/DataService")
+	if hs == null or ds == null:
+		return
+	if not hs.has_method("install_catalog") or not ds.has_method("get_harvest_nodes"):
+		return
+	var rows: Array = ds.get_harvest_nodes()
+	if rows.is_empty() and not bool(ds.get("_loaded")) and ds.has_method("load_all_data"):
+		ds.load_all_data()
+		rows = ds.get_harvest_nodes()
+	var report: Dictionary = hs.install_catalog(rows)
+	GameLog.info("GlobeWorld: harvest catalog -> %d installed, %d already, %d refused" % [
+		int(report.get("installed", 0)), int(report.get("already", 0)),
+		(report.get("refused", []) as Array).size()])
 
 
 ## THE DEEP GARDEN BINDER (S14.7.3): the paint now follows the truth --
