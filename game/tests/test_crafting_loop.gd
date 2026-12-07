@@ -46,6 +46,20 @@ func _initialize() -> void:
 	quit(0 if _fails == 0 else 1)
 
 
+## The crafter's body (the level gate reads EntityService, not a local int).
+func _body(pid: String, level: int) -> Node:
+	var BodyScript = load("res://entities/player/player_base.gd")
+	var body = BodyScript.new()
+	body.display_name = pid
+	body.entity_id = pid
+	body.level = level
+	root.add_child(body)
+	var es = root.get_node_or_null("EntityService")
+	if es != null and es.has_method("register_entity"):
+		es.register_entity(body, null, pid)
+	return body
+
+
 func _run() -> void:
 	var cs = root.get_node_or_null("CraftingService")
 	var inv_svc = root.get_node_or_null("InventoryService")
@@ -91,6 +105,9 @@ func _run() -> void:
 		"ore=%d ingot=%d" % [_count_id(short_bag, "res_iron_ore"), _count_id(short_bag, "res_iron_ingot")])
 
 	# ---- 3. a deterministic craft: bill out, product in ----------------
+	# The reed authors required_level 2, so the loop registers a body the
+	# level gate can read (an unresolved level is a refusal, not a pass).
+	_body("craft_loop_c", 2)
 	var loop = InvComp.new()
 	loop.set_owner_id("craft_loop_c")
 	inv_svc.register_inventory("craft_loop_c", loop)
@@ -115,6 +132,7 @@ func _run() -> void:
 	# ---- 5. a FULL bag refuses before the forge eats -------------------
 	# Weapons stack 1, so each one takes a slot: fill every free slot with a
 	# dagger, keeping the timber in the bag, and the forge must refuse whole.
+	_body("craft_loop_d", 2)
 	var full = InvComp.new()
 	full.set_owner_id("craft_loop_d")
 	inv_svc.register_inventory("craft_loop_d", full)
@@ -141,6 +159,7 @@ func _run() -> void:
 			_count_id(full, "res_timber"), _count_id(full, "acc_breather_reed"), filler])
 
 	# ---- 6. a mount output rides the ownership ledger ------------------
+	_body("craft_loop_e", 5)
 	var kite_bag = InvComp.new()
 	kite_bag.set_owner_id("craft_loop_e")
 	inv_svc.register_inventory("craft_loop_e", kite_bag)

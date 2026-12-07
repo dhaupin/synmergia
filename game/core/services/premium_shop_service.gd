@@ -100,6 +100,38 @@ func get_skus(player_id: String) -> Array:
 		return []
 	return provider.get_catalog(player_id)
 
+## The buyer's registered level (-1 = no body). EntityService owns the ONE
+## body-level door; the premium vault reads the same answer the forge does.
+func buyer_level(player_id: String) -> int:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return -1
+	var es: Node = tree.root.get_node_or_null(NodePath("EntityService"))
+	if es != null and es.has_method("level_of"):
+		return int(es.level_of(player_id))
+	return -1
+
+## The authored payment board (the SKU rows and their lock schema).
+func _payment_catalog():
+	var ds := _data_svc()
+	if ds != null and ds.has_method("get_payment_sku_catalog"):
+		return ds.get_payment_sku_catalog()
+	return null
+
+## {locked, reason} for one SKU row. The panel renders this answer; the
+## till refuses on it -- one read, so the chip and checkout cannot disagree.
+## The schema owns the lock sentence; this service owns the buyer's level.
+func lock_for(player_id: String, sku_row: Dictionary) -> Dictionary:
+	if sku_row.is_empty():
+		return {"locked": false, "reason": ""}
+	var catalog = _payment_catalog()
+	if catalog == null or not catalog.has_method("lock_reason"):
+		# No catalog means no authored lock to read. The provider still
+		# refuses an unknown SKU; this gate does not invent one.
+		return {"locked": false, "reason": ""}
+	var reason := str(catalog.lock_reason(sku_row, buyer_level(player_id)))
+	return {"locked": reason != "", "reason": reason}
+
 ## Which processor currently answers (shown by the panel; the swap seam).
 func get_provider_id() -> String:
 	var provider = _provider()
@@ -129,6 +161,19 @@ func begin_purchase(player_id: String, sku_id: String) -> Dictionary:
 		return {"success": false, "value": "No payment provider is registered."}
 	if _inventory_of(player_id) == null:
 		return {"success": false, "value": "No wallet is mounted for that player."}
+	# THE LEVEL LOCK: an authored `min_level` row refuses before an order can
+	# open, so a locked SKU never reaches the processor even if a client
+	# ignores the chip. The reason is the schema's own sentence.
+	var sku_row: Dictionary = {}
+	for sku in provider.get_catalog(player_id):
+		if str(sku.get("sku_id", "")) == sku_id:
+			sku_row = sku
+			break
+	var lock: Dictionary = lock_for(player_id, sku_row)
+	if bool(lock.get("locked", false)):
+		var lock_reason := str(lock.get("reason", ""))
+		purchase_failed.emit(player_id, sku_id, lock_reason)
+		return {"success": false, "value": lock_reason}
 	var result: Dictionary = provider.begin_purchase(player_id, sku_id)
 	var status := str(result.get("status", "refused"))
 	if status == "refused":
