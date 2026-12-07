@@ -109,6 +109,10 @@ var last_intent_ack: Dictionary = {}
 var _peer: ENetMultiplayerPeer = null
 var _secret: String = ""
 var _tick: int = 0
+## The host's own last accepted intent tick. The host is a row of its own
+## roster, so its own casts are judged too -- and they must NOT enter `_peers`
+## (that would add a second host row to the roster).
+var _self_tick: int = 0
 var _accum: float = 0.0
 var _agents: Dictionary = {}
 var _peers: Dictionary = {}
@@ -141,6 +145,7 @@ func host(port: int = DEFAULT_PORT, secret: String = "") -> Dictionary:
 	_secret = secret
 	role = Role.HOSTING
 	_tick = 0
+	_self_tick = 0
 	_accum = 0.0
 	_peers.clear()
 	_agents.clear()
@@ -231,6 +236,18 @@ func status() -> Dictionary:
 	}
 
 
+## This side's own peer id: the host's own seat while hosting, the id learned
+## at the welcome while joined, 0 while offline or still handshaking. The
+## intent gate uses it to submit the host's own cast to the same judge a
+## client's intent reaches.
+func self_peer_id() -> int:
+	if _peer == null:
+		return 0
+	if role == Role.JOINED:
+		return int(_peer.get_unique_id()) if _joined_ok else 0
+	return int(_peer.get_unique_id())
+
+
 ## The host's roster (client ids), for a caller that needs the count or names.
 func peer_ids() -> Array:
 	var ids: Array = _peers.keys()
@@ -318,6 +335,12 @@ func peer_agent(peer_id: int) -> String:
 ## The host's judgement over one intent. Returns
 ## {ok, code, reason, tick, local}. A refusal carries a NAMED code and never
 ## removes the peer: the session survives a bad intent.
+##
+## The host's OWN seat is judged through this same door (it is a row of the
+## roster it publishes), but it is tracked on `_self_tick` rather than in
+## `_peers`: a host is not a connected peer, and writing it into the peer table
+## would duplicate its roster row. Its verdict is returned to the caller
+## directly, so no echo packet is sent.
 func submit_intent(peer_id: int, intent: Dictionary) -> Dictionary:
 	if role == Role.OFFLINE:
 		# The whole single-player game lives here; nothing is judged.
@@ -333,21 +356,29 @@ func submit_intent(peer_id: int, intent: Dictionary) -> Dictionary:
 	# `band_source = "default"`, so the host never sees an omission.
 	var declared: Dictionary = NetAuthority.declare_band(intent)
 	var rec: Dictionary = _peers.get(peer_id, {})
-	var verdict: Dictionary = NetAuthority.judge(_peers.has(peer_id), peer_agent(peer_id),
-		int(rec.get("tick", 0)), declared, _tick)
+	var own: int = self_peer_id()
+	var is_self: bool = own != 0 and peer_id == own
+	var last_tick: int = _self_tick if is_self else int(rec.get("tick", 0))
+	var verdict: Dictionary = NetAuthority.judge(_peers.has(peer_id) or is_self, peer_agent(peer_id),
+		last_tick, declared, _tick)
 	if not bool(verdict.get("ok", false)):
 		var code: String = str(verdict.get("code", ""))
 		var reason: String = REFUSAL_PREFIX + "intent '%s' from peer %d: %s" % [
 			code, peer_id, str(verdict.get("detail", ""))]
 		last_intent_error = reason
 		intent_refused.emit(peer_id, code, reason)
-		_send_to(peer_id, {"type": MSG_INTENT_REFUSED, "code": code, "reason": reason})
+		if not is_self:
+			_send_to(peer_id, {"type": MSG_INTENT_REFUSED, "code": code, "reason": reason})
 		return {"ok": false, "local": false, "code": code, "reason": reason, "tick": -1}
 	var stamp: int = int(verdict.get("tick", _tick))
-	rec["tick"] = stamp
-	_peers[peer_id] = rec
+	if is_self:
+		_self_tick = stamp
+	else:
+		rec["tick"] = stamp
+		_peers[peer_id] = rec
 	intent_accepted.emit(peer_id, declared, stamp)
-	_send_to(peer_id, {"type": MSG_INTENT_OK, "tick": stamp, "intent": declared})
+	if not is_self:
+		_send_to(peer_id, {"type": MSG_INTENT_OK, "tick": stamp, "intent": declared})
 	return {"ok": true, "local": false, "code": "", "reason": "", "tick": stamp}
 
 
@@ -375,6 +406,7 @@ func close(reason: String = "closed by caller") -> void:
 	role = Role.OFFLINE
 	_joined_ok = false
 	_awaiting_welcome = false
+	_self_tick = 0
 	_peers.clear()
 	_roster = []
 	_roster_signature = ""
