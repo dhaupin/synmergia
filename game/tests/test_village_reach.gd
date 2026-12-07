@@ -318,9 +318,9 @@ func _run() -> void:
 	for row in _rows(FRAME_CAPITOL):
 		print("  REPORT capitol seat %-28s authored %.1f m on the capitol frame (not gated)" % [
 			str(row.get("npc_id", "")), float(row.get("reach_rad", 0.0)) * _radius])
-	var village_script: GDScript = load("res://entities/starter_village.gd")
-	var authored: Dictionary = village_script.get_script_constant_map() if village_script != null else {}
-	for key in ["HALL_REACH", "FORGE_REACH", "SIGN_REACH", "STORE_REACH"]:
-		if authored.has(key):
-			print("  REPORT village structure %-12s %.1f m from the plaza (authored in starter_village.gd)" % [
-				key, float(authored[key]) * _radius])
+	var frame_record = load("res://data/balance/village_frames.tres")
+	if frame_record != null:
+		for row in frame_record.rows:
+			print("  REPORT village structure %-12s bearing %6.1f, %.1f m from the plaza (data/balance/village_frames.tres)" % [
+				str(row.get("prop_name", "")), float(row.get("bearing_deg", 0.0)),
+				float(row.get("distance_m", 0.0))])

@@ -280,6 +280,7 @@ func load_balance() -> void:
 	_install_player_lock_config()
 	_install_account_settings()
 	_install_harvest_nodes()
+	_install_village_frames()
 
 ## The container catalog (#181) is a data/containers record, not balance, and
 ## it is read STATICALLY by SlotService, ContainerSchema and the mounted
@@ -323,6 +324,20 @@ func _install_harvest_nodes() -> void:
 ## The published gatherable rows (a copy: a caller cannot edit the catalog).
 func get_harvest_nodes() -> Array:
 	return _harvest_nodes.duplicate(true)
+
+
+## The plaza frame is content (round 26): where the village's four structures
+## stand, in METRES from the spawn centre. A missing or malformed record leaves
+## the cache EMPTY, so `StarterVillage.build` refuses every plaza structure by
+## name -- a village whose frame is not authored is not placed from a
+## remembered 340 m ring.
+func _install_village_frames() -> void:
+	var record = _balance.get(VillageFrameData.DATA_ID)
+	if record is VillageFrameData and VillageFrameData.install(record):
+		GameLog.info("DataService: Installed village frame (%d structures)" % VillageFrameData.PROPS.size())
+	else:
+		VillageFrameData.uninstall()
+		GameLog.warn("DataService: village frame record missing or malformed; the plaza structures refuse by name")
 
 
 ## The authored account defaults (data/balance/account_settings_defaults.tres):

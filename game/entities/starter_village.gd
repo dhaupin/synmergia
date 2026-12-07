@@ -2,88 +2,127 @@
 ## "starter-village PROTO build": the strait content's boots-and-stalls
 ## village law).
 ##
-## THREE authored structures ride laws that already exist -- the village
-## needs NO terrain law of its own:
-##   - the spawn plaza is flat at exactly SPAWN_HEIGHT out to
-##     SPAWN_FLAT_ANG (the retired streamer's mesh saw it), so every structure
-##     foot lands on exact flat ground;
-##   - the apron keeps the ring dry and owns its ground (the boot
-##     apron outranks the cartway), so the road never regrades or
-##     paints under the village;
-##   - PropCollider.attach carries the one-law collision + climb
-##     group, the same belt every other world prop rides.
-## Placement is the gateway's own frame: tangent bearings around
-## SPAWN_CENTER, each dir lifted to planet_radius + tile lift +
-## walk_surface_h (the plaza's exact 9 m).
+## THREE authored laws carry the structures -- the village needs NO terrain law
+## of its own:
+##   - the spawn plaza is flat at exactly SPAWN_HEIGHT out to SPAWN_FLAT_ANG
+##     (the retired streamer's mesh saw it), so every structure foot lands on
+##     exact flat ground;
+##   - the apron keeps the ring dry and owns its ground (the boot apron
+##     outranks the cartway), so the road never regrades or paints under the
+##     village;
+##   - PropCollider.attach carries the one-law collision + climb group, the
+##     same belt every other world prop rides.
+##
+## THE FRAME IS DATA, IN METRES. The four plaza structures used to be angular
+## constants in THIS file (HALL_REACH 0.017 rad = ~340 m on the 20 km planet),
+## so the hall stood 340 m from the elder who lives in it while the round-25
+## seat edit put that elder 24 m from spawn. The frame now lives in
+## `data/balance/village_frames.tres` (schema:
+## `core/schemas/village_frame_data.gd`): one row per prop, authored as a
+## BEARING plus a DISTANCE IN METRES from the spawn centre, installed by
+## DataService at boot. This file keeps NO copy of the ring.
+##
+## A metre row is scale-honest: `distance_m` is converted to the tangent
+## frame's angle with `distance_m / planet_radius`, so the same record places
+## the same metres at 20 km and on a 100 m bench. A radius too small to carry
+## the ring refuses each row BY NAME with its angle (see
+## `VillageFrameData.MAX_LAYOUT_REACH_RAD`); the old `reach_floor` pad existed
+## only because the ring was authored in angles, and is gone with them.
+##
+## HarborDock (the strait's ferry terminal) is NOT a row: it rides its own
+## anchor law (`TerrainGen.village_harbor_dir`) on the apron's outer ring,
+## because the REAL co-located seam the ferry + road + npc_merchant_general
+## .tres all point at is the harbor, not a plaza bearing.
+##
+## Placement is the gateway's own frame: tangent bearings around SPAWN_CENTER,
+## each dir lifted to planet_radius + tile lift + walk_surface_h (the plaza's
+## exact 9 m).
 ##
 ## RefCounted builder (static build()), no autoload, no class_name.
 extends RefCounted
 
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
-
-
-## Authored layout: (bearing degrees about spawn's tangent frame,
-## angular reach from the plaza center in radians). Five structures
-## frame the boot plaza without crowding the spawn point: the hall,
-## the forge, the way-sign, the general store (the merchant include's
-## ITS door), and the harbor dock -- the strait's ferry terminal at
-## the mainland rim (the road law's start bearing, the cartway
-## walks harbor -> capitol). HarborDock rides village_harbor_dir()
-## (its own anchor, not a spawn bearing): the REAL co-located seam
-## the ferry + road + npc_merchant_general .tres all point at.
-const HALL_BEARING_DEG: float = 8.0
-const HALL_REACH: float = 0.017
-const FORGE_BEARING_DEG: float = 48.0
-const FORGE_REACH: float = 0.019
-const SIGN_BEARING_DEG: float = -36.0
-const SIGN_REACH: float = 0.013
-const STORE_BEARING_DEG: float = -8.0
-const STORE_REACH: float = 0.020
+## The record's schema, not the class_name global: this file is const-preloaded
+## by script-mode probes, which must resolve without the class registry.
+const FrameData = preload("res://core/schemas/village_frame_data.gd")
 
 
 ## Build the village under `parent` (globe_world's world_root):
 ## planet_radius + the retired streamer's tile lift + the walk law answer the
 ## lift for each structure's dir; walk provider must be the retired streamer's
 ## walk_surface_h Callable (law-consistent ground under every boot).
+##
+## The authored frame report rides on the returned node as the
+## `village_frames` meta: {built: [prop_name], refused: ["<prop>: <reason>"]}.
+## A missing or malformed record refuses every plaza structure BY NAME (the
+## harbor still builds -- it owns its own anchor law), never a remembered ring.
 static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 		walk_surface_h: Callable) -> Node3D:
 	var village := Node3D.new()
 	village.name = "StarterVillage"
 	parent.add_child(village)
 
+	var report: Dictionary = _build_authored_frame(village, planet_radius,
+		surface_lift, walk_surface_h)
+	_build_harbor(village, planet_radius, surface_lift, walk_surface_h)
+	for refused in (report["refused"] as Array):
+		push_warning("StarterVillage: %s" % str(refused))
+	village.set_meta("village_frames", report)
+	return village
+
+
+## The four authored plaza rows -> four structures. Each row is one decision:
+## a missing record costs all four (there is no remembered ring), a missing row
+## costs that prop, and a distance past the radius's layout budget costs that
+## row. Every refusal is a sentence a log reader can act on.
+static func _build_authored_frame(village: Node3D, planet_radius: float,
+		surface_lift: float, walk_surface_h: Callable) -> Dictionary:
+	var report := {"built": [], "refused": []}
+	var record = FrameData.current()
+	if record == null:
+		report["refused"].append(
+			"plaza frame refused: no '%s' record is installed (data/balance/village_frames.tres); the frame is data, never a constant"
+			% FrameData.DATA_ID)
+		return report
+	if planet_radius <= 0.0:
+		report["refused"].append(
+			"plaza frame refused: planet_radius %s is not a distance" % str(planet_radius))
+		return report
 	var spawn: Vector3 = TerrainGen.SPAWN_CENTER
 	var east: Vector3 = Vector3(0, 1, 0).cross(spawn).normalized()
 	var north: Vector3 = spawn.cross(east).normalized()
+	for prop_name in FrameData.PROPS:
+		var row: Dictionary = record.row_for(prop_name)
+		if row.is_empty():
+			report["refused"].append("%s: the record authors no row for this prop" % prop_name)
+			continue
+		var distance_m: float = float(row.get("distance_m", 0.0))
+		var reach: float = distance_m / planet_radius
+		if reach > FrameData.MAX_LAYOUT_REACH_RAD:
+			report["refused"].append(
+				"%s: %.1f m is %.3f rad on a %.0f m planet, past the %.2f rad layout budget"
+				% [prop_name, distance_m, reach, planet_radius, FrameData.MAX_LAYOUT_REACH_RAD])
+			continue
+		var dir: Vector3 = _dir_for(spawn, east, north,
+			float(row.get("bearing_deg", 0.0)), reach)
+		_structure(village, dir, planet_radius, surface_lift, walk_surface_h, prop_name)
+		report["built"].append(prop_name)
+	return report
 
-	# THE BOOT-CLEAR REACH (the globe probe's boot normal caught it):
-	# the authored reaches are ANGULAR (the planet-scale layout), but
-	# the boot BALL is a fixed meter size -- at the prototype bench
-	# radius the angular reaches put the village INSIDE the boot's
-	# first ticks. The bench scale pads every reach out to 8 m so the
-	# clearance is scale-free in METERS, not radians: the planet keeps
-	# the authored layout, the bench keeps its boot sane.
-	var reach_floor: float = maxf(0.0, 8.0 / maxf(planet_radius, 1.0))
-	if planet_radius > 1000.0:
-		reach_floor = 0.0  # the authored planet layout owns the reach
 
-	_structure(village, _dir_for(spawn, east, north, HALL_BEARING_DEG, maxf(HALL_REACH, reach_floor)),
-		planet_radius, surface_lift, walk_surface_h, "VillageHall")
-	_structure(village, _dir_for(spawn, east, north, FORGE_BEARING_DEG, maxf(FORGE_REACH, reach_floor)),
-		planet_radius, surface_lift, walk_surface_h, "ForgeStall")
-	_structure(village, _dir_for(spawn, east, north, SIGN_BEARING_DEG, maxf(SIGN_REACH, reach_floor)),
-		planet_radius, surface_lift, walk_surface_h, "WaySignpost")
-	_structure(village, _dir_for(spawn, east, north, STORE_BEARING_DEG, maxf(STORE_REACH, reach_floor)),
-		planet_radius, surface_lift, walk_surface_h, "GeneralStore")
-	# THE HARBOR DOCK: its own anchor law (village_harbor_dir) -- the
-	# ferry terminal toward the strait's mainland rim, where the island
-	# bearing points and the cart road starts.
+## THE HARBOR DOCK: its own anchor law (village_harbor_dir) -- the ferry
+## terminal toward the strait's mainland rim, where the island bearing points
+## and the cart road starts. Not a frame row, and it survives a refused frame.
+static func _build_harbor(village: Node3D, planet_radius: float,
+		surface_lift: float, walk_surface_h: Callable) -> void:
+	var spawn: Vector3 = TerrainGen.SPAWN_CENTER
+	# THE DOCK APRON LAW: the real harbor rim sits ~32 deg / 11 km out (a full
+	# cart journey), but the apron's dry ring ends at SPAWN_APRON_OUTER_ANG
+	# (~1800 m). The dock sits ON that dry ring edge, on the REAL harbor's
+	# bearing: close enough to walk to from the plaza, honest about which way
+	# the coast is.
 	var harbor_anchor: Vector3 = TerrainGen.village_harbor_dir()
-	# THE DOCK APRON LAW: the real harbor rim sits ~32 deg / 11 km out
-	# (a full cart journey), but the apron's dry ring ends at
-	# SPAWN_APRON_OUTER_ANG (~1800 m). The dock sits ON that dry ring
-	# edge, on the REAL harbor's bearing: close enough to walk to from
-	# the plaza, honest about which way the coast is.
 	var harbor_bearing: float = spawn.signed_angle_to(harbor_anchor, spawn.cross(Vector3(0, 1, 0)).normalized())
 	var harbor_dir: Vector3 = _dir_for(spawn, \
 		Vector3(0, 1, 0).cross(spawn).normalized(), \
@@ -91,15 +130,17 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 		rad_to_deg(harbor_bearing), float(TerrainGen.SPAWN_APRON_OUTER_ANG))
 	_structure(village, harbor_dir, planet_radius, surface_lift,
 		walk_surface_h, "HarborDock")
-	return village
 
 
+## An EXACT great-circle step: the arc from spawn is `reach_rad` radians at
+## every planet scale. The old tangent-offset form made the step atan(reach)
+## instead -- invisible at 0.002 rad, but 6 m short at a 100 m bench -- which is
+## exactly the drift a metres-authored frame must not have.
 static func _dir_for(spawn: Vector3, east: Vector3, north: Vector3,
-		bearing_deg: float, reach: float) -> Vector3:
+		bearing_deg: float, reach_rad: float) -> Vector3:
 	var rad := deg_to_rad(bearing_deg)
-	var dir: Vector3 = (spawn + east * (reach * cos(rad)) \
-		+ north * (reach * sin(rad))).normalized()
-	return dir
+	var tangent: Vector3 = (east * cos(rad) + north * sin(rad)).normalized()
+	return (spawn * cos(reach_rad) + tangent * sin(reach_rad)).normalized()
 
 
 static func _structure(village: Node3D, dir: Vector3, planet_radius: float,
@@ -145,10 +186,10 @@ static func _build_parts(root: Node3D, prop_name: String) -> void:
 			_crate(root, Vector3(2.1, 1.1, 1.5))
 		"HarborDock":
 			# The ferry terminal: a timber pier walking into the water
-		# band (foot on dry land, deck reaching past the sea line), a
-		# mooring post pair, and a low goods shed. The pier is a
-		# slope-safe read of the authored strait; the moat law does
-		# not touch this ring.
+			# band (foot on dry land, deck reaching past the sea line), a
+			# mooring post pair, and a low goods shed. The pier is a
+			# slope-safe read of the authored strait; the moat law does
+			# not touch this ring.
 			_pier(root)
 			_box(root, Vector3(0, 1.5, -1.6), Vector3(3.2, 3.0, 2.6), _TIMBER)  # shed
 			_prism(root, Vector3(0, 3.4, -1.6), Vector3(3.8, 1.6, 3.0), _TERRA)  # shed roof
