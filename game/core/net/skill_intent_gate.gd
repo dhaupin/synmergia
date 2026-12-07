@@ -4,15 +4,17 @@
 ## `NetAuthority` knows how to DERIVE an intent from a skill and how to judge
 ## one; until this file it had no production caller. The gate is the one place
 ## the game asks, and `CombatSystem.execute_skill` is the one place the gate is
-## asked -- a targeted DAMAGE cast by the body this side claimed at its
-## handshake.
+## asked -- a cast by the body this side claimed at its handshake.
 ##
 ## What it does:
 ##   - OFFLINE, and any caster that is not this side's claimed body, is not
 ##     routed at all: the single-player game is untouched;
-##   - a cast with no target, or a skill that authors no damage, is not routed
-##     either (the protocol speaks ONE kind, `damage`; a heal or a pure control
-##     cast has no intent yet and is REPORTED as unrouted, never disguised);
+##   - the KIND comes from the skill record (`NetAuthority.kind_for_skill`):
+##     damage, heal or control. A damage cast needs a target and a positive
+##     damage claim; a mend or a pure control cast with no target names its own
+##     caster (a mend mends itself, a taunt rings around itself). A skill with
+##     no damage and no targetable kind is REPORTED as unrouted, never
+##     disguised;
 ##   - the claim is DERIVED (band + reach from the skill's authored range), and
 ##     the damage claim is the skill's authored damage ceiling -- the roll
 ##     stays in `skill.execute`, the judge never applies a number;
@@ -26,10 +28,10 @@
 ##     session's `intent_acknowledged` / `intent_refused` signals -- this gate
 ##     does not reconcile a late refusal (there is no rollback yet).
 ##
-## What it does NOT hold: hit resolution, damage or loot application, heal or
-## control intents, prediction rollback, mana/cooldown authority. A `bad-damage`
-## claim can only be seen by the HOST's judge; a client that authors a damage
-## ceiling past its band is refused on the wire, not before it.
+## What it does NOT hold: hit resolution, damage, heal or loot application,
+## prediction rollback, mana/cooldown authority. A `bad-damage` claim can only
+## be seen by the HOST's judge; a client that authors a damage ceiling past its
+## band is refused on the wire, not before it.
 ##
 ## Preload-only: no autoload, no class_name. The lobby installs its one live
 ## session; nothing else may.
@@ -79,16 +81,25 @@ static func gate(caster, skill, target) -> Dictionary:
 		actor = str(caster.entity_id)
 	if actor.strip_edges().is_empty() or actor != str(live.agent_id):
 		return _skip("not-local-body")
+	var kind := str(NetAuthorityScript.kind_for_skill(skill))
+	if kind.is_empty():
+		return _skip("no-skill")
 	var target_id := ""
 	if target != null and is_instance_valid(target) and "entity_id" in target:
 		target_id = str(target.entity_id)
 	if target_id.strip_edges().is_empty():
-		return _skip("no-target")
+		# A mend mends its own caster and a taunt rings around it: those kinds
+		# name the caster when no body was passed. A DAMAGE cast still needs a
+		# target -- it has nothing to hit otherwise.
+		if kind == NetAuthorityScript.KIND_DAMAGE:
+			return _skip("no-target")
+		target_id = actor
 	var claim_damage := 0.0
-	if skill != null and skill.has_method("get_damage_range"):
-		claim_damage = float(skill.get_damage_range().y)
-	if claim_damage <= 0.0:
-		return _skip("no-damage")
+	if kind == NetAuthorityScript.KIND_DAMAGE:
+		if skill != null and skill.has_method("get_damage_range"):
+			claim_damage = float(skill.get_damage_range().y)
+		if claim_damage <= 0.0:
+			return _skip("no-damage")
 
 	var tick: int = int(live.status().get("tick", 0))
 	var built: Dictionary = NetAuthorityScript.intent_for_skill(skill, actor, target_id,
@@ -116,7 +127,7 @@ static func gate(caster, skill, target) -> Dictionary:
 			out["verdict"] = verdict
 			return out
 		return {"ok": true, "routed": true, "skip": "", "code": "", "reason": "",
-			"band": band, "intent": intent, "claim": built.get("claim", {}),
+			"kind": kind, "band": band, "intent": intent, "claim": built.get("claim", {}),
 			"damage_claim": claim_damage, "sent": false, "pending": false,
 			"verdict": verdict, "tick": int(verdict.get("tick", -1))}
 
@@ -130,7 +141,7 @@ static func gate(caster, skill, target) -> Dictionary:
 		return _refused(str(sent.get("code", "")), str(sent.get("reason", "")),
 			claim_damage, intent, built.get("claim", {}))
 	return {"ok": true, "routed": true, "skip": "", "code": "", "reason": "",
-		"band": band, "intent": intent, "claim": built.get("claim", {}),
+		"kind": kind, "band": band, "intent": intent, "claim": built.get("claim", {}),
 		"damage_claim": claim_damage, "sent": true, "pending": true, "verdict": {}}
 
 
@@ -142,13 +153,14 @@ static func _refusal_text(code: String, detail: String) -> String:
 
 static func _skip(why: String) -> Dictionary:
 	return {"ok": true, "routed": false, "skip": why, "code": "", "reason": "",
-		"band": "", "intent": {}, "claim": {}, "damage_claim": 0.0,
+		"kind": "", "band": "", "intent": {}, "claim": {}, "damage_claim": 0.0,
 		"sent": false, "pending": false, "verdict": {}}
 
 
 static func _refused(code: String, detail: String, damage_claim: float,
 		intent: Dictionary, claim: Dictionary) -> Dictionary:
 	return {"ok": false, "routed": true, "skip": "", "code": code,
-		"reason": _refusal_text(code, detail), "band": str(intent.get("band", "")),
+		"reason": _refusal_text(code, detail), "kind": str(intent.get("kind", "")),
+		"band": str(intent.get("band", "")),
 		"intent": intent, "claim": claim, "damage_claim": damage_claim,
 		"sent": false, "pending": false, "verdict": {}}

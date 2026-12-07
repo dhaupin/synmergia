@@ -6,11 +6,13 @@
 ## accepted, the intent, the server's tick). The session door formats the
 ## refusal and does the wiring; the law never touches a socket.
 ##
-## What it holds, and only this: one intent kind (`damage`) judged against the
-## authored BOUNDS record (`data/balance/intent_bounds.tres`, one row per reach
-## band), a monotonic-tick rule with a bounded future window, and the rule that
-## an intent's actor IS the body the peer claimed at its handshake -- never a
-## client-supplied identity the host did not record itself.
+## What it holds, and only this: three intent kinds -- `damage`, `heal` and
+## `control` -- judged against the authored BOUNDS record
+## (`data/balance/intent_bounds.tres`, one row per reach band), a monotonic-tick
+## rule with a bounded future window, and the rule that an intent's actor IS the
+## body the peer claimed at its handshake -- never a client-supplied identity
+## the host did not record itself. The KIND is derived from the skill record
+## (`kind_for_skill`), so no call site hand-writes it.
 ##
 ## The bounds are DATA, not literals. A sword and a bow do not share a reach, so
 ## the reach and the damage ceiling come from the band the intent names
@@ -45,10 +47,20 @@
 extends RefCounted
 class_name NetAuthority
 
+## The ONE control vocabulary, so a taunt/snare entry is classified by its
+## record rather than by a prefix in a second list here.
+const ControlFlags = preload("res://core/combat/control_flags.gd")
+
 const KIND_DAMAGE: String = "damage"
+## A mend carries no damage: the heal itself is what the host authorizes.
+const KIND_HEAL: String = "heal"
+## Crowd control with no damaging half (a taunt, a pure stun/slow). A skill that
+## deals damage AND controls stays a `damage` intent -- the damage is the half
+## that can hurt, and the control rides the same resolution.
+const KIND_CONTROL: String = "control"
 ## The one vocabulary. A new intent kind is authored here, never guessed in a
 ## caller's `match` ladder.
-const KINDS: Array = [KIND_DAMAGE]
+const KINDS: Array = [KIND_DAMAGE, KIND_HEAL, KIND_CONTROL]
 
 ## The protocol's outer damage ceiling. A fight is a stream of small intents;
 ## one packet claiming a million damage is not a fight. An authored band's own
@@ -185,21 +197,75 @@ static func claim_for_skill(skill) -> Dictionary:
 			skill_id, authored_range, widest, float(_bounds[widest]["reach_m"])])
 
 
+## The intent kind a skill record carries, DERIVED -- never typed by a caller.
+## DAMAGE wins whenever the skill deals any: a drain, a shield bash and a
+## damaging stun are all damage intents, because the damage is the half that can
+## hurt and the heal/control rides the same resolution. Otherwise a heal entry
+## makes it `heal`, a control payload makes it `control`, and a record with
+## neither stays `damage` (the conservative claim; the gate skips a cast with no
+## damage to claim). Reads BOTH vocabularies: the runtime Skill's flattened
+## fields and the authored SkillSchema's `effects` array.
+static func kind_for_skill(skill) -> String:
+	if skill == null:
+		return ""
+	var deals_damage := false
+	if skill.has_method("get_damage_range"):
+		deals_damage = float(skill.get_damage_range().y) > 0.0
+	elif "damage" in skill and _is_number(skill.get("damage")):
+		deals_damage = float(skill.get("damage")) > 0.0
+	var heals := 0
+	if "heal_amount" in skill and _is_number(skill.get("heal_amount")):
+		heals += int(skill.get("heal_amount"))
+	if "hot_heal" in skill and _is_number(skill.get("hot_heal")):
+		heals += int(skill.get("hot_heal"))
+	var controls := false
+	if "crowd_control_type" in skill and str(skill.get("crowd_control_type")) != "":
+		controls = true
+	if "taunt_targets" in skill and bool(skill.get("taunt_targets")):
+		controls = true
+	if "effects" in skill and skill.get("effects") is Array:
+		for raw in skill.get("effects"):
+			if not (raw is Dictionary):
+				continue
+			var effect: Dictionary = raw
+			match str(effect.get("type", "")):
+				"damage":
+					if int(effect.get("value", 0)) > 0 or int(effect.get("max", 0)) > 0:
+						deals_damage = true
+				"heal", "hot":
+					heals += int(effect.get("value", 0))
+				"stun", "root", "slow":
+					controls = true
+				"buff", "debuff":
+					if ControlFlags.is_control(str(effect.get("effect_id", ""))):
+						controls = true
+	if deals_damage:
+		return KIND_DAMAGE
+	if heals > 0:
+		return KIND_HEAL
+	if controls:
+		return KIND_CONTROL
+	return KIND_DAMAGE
+
+
 ## The whole intent, built from the skill. The caller still owns the damage
 ## ROLL (this law knows bands and reach, not a combat formula) and the actor /
 ## target ids; everything the judge is strict about -- band, reach, kind -- is
-## derived here so no call site can hand-write it.
+## derived here so no call site can hand-write it. A mend or a control claim
+## carries ZERO damage (the roll belongs to `skill.execute`): forcing the field
+## to 0 stops a caller smuggling a number onto a kind that cannot spend it.
 static func intent_for_skill(skill, actor_id: String, target_id: String, damage: float,
 		tick: int) -> Dictionary:
 	var claim: Dictionary = claim_for_skill(skill)
 	if not bool(claim.get("ok", false)):
 		return {"ok": false, "code": str(claim.get("code", "")),
 			"detail": str(claim.get("detail", "")), "intent": {}, "claim": claim}
+	var kind := kind_for_skill(skill)
 	var intent := {
-		"kind": KIND_DAMAGE,
+		"kind": kind,
 		"actor": str(actor_id),
 		"target": str(target_id),
-		"damage": damage,
+		"damage": float(damage) if kind == KIND_DAMAGE else 0.0,
 		"reach_m": float(claim.get("reach_m", 0.0)),
 		"tick": tick,
 		"band": str(claim.get("band", DEFAULT_BAND)),
@@ -257,9 +323,18 @@ static func judge(joined: bool, claimed_body: String, last_tick: int, intent: Di
 		return _refuse(REFUSE_BAD_DAMAGE, "damage is not a number")
 	var damage: float = float(damage_value)
 	var damage_ceiling: float = float(bound.get("max_damage", 0.0))
-	if not is_finite(damage) or damage < 0.0 or damage > damage_ceiling:
+	if not is_finite(damage) or damage < 0.0:
 		return _refuse(REFUSE_BAD_DAMAGE,
 			"damage %.3f is outside 0..%.0f (the '%s' band's ceiling)" % [damage, damage_ceiling, band])
+	if kind == KIND_DAMAGE:
+		if damage > damage_ceiling:
+			return _refuse(REFUSE_BAD_DAMAGE,
+				"damage %.3f is outside 0..%.0f (the '%s' band's ceiling)" % [damage, damage_ceiling, band])
+	elif not is_zero_approx(damage):
+		# A mend/control intent has no damage to spend; a number here is a lie
+		# about the kind, not a bigger effect.
+		return _refuse(REFUSE_BAD_DAMAGE,
+			"a %s intent claims no damage (%.3f)" % [kind, damage])
 	var reach_value: Variant = intent.get("reach_m", null)
 	if not _is_number(reach_value):
 		return _refuse(REFUSE_BAD_REACH, "reach is not a number")

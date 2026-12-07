@@ -24,12 +24,15 @@
 ##   - a joined-but-not-yet-welcomed client refuses locally `not-joined` and
 ##     puts nothing on the wire;
 ##   - OFFLINE play is untouched: no intent is built, nothing is judged, and
-##     the cast still executes.
+##     the cast still executes;
+##   - a HEAL and a pure CONTROL cast route on their own kinds, derived from
+##     the skill: a real 25 m mend and a real 0 m taunt are accepted, a
+##     targetless one names its own caster, and a damaging stun stays a damage
+##     intent (the damage is the half that can hurt).
 ##
 ## What it does NOT hold, and nobody may claim from it: hit resolution, damage
-## application, loot authority, prediction rollback, cooldown/mana authority,
-## heal or control intents (the protocol speaks ONE kind, `damage`), or two
-## machines.
+## or heal application, loot authority, prediction rollback, cooldown/mana
+## authority, or two machines.
 extends SceneTree
 
 const PORT: int = 18150
@@ -39,6 +42,10 @@ const GUEST: String = "guest"
 const RECORD: String = "res://data/balance/intent_bounds.tres"
 const MELEE_SKILL: String = "res://data/skills/akkan_attacker/human_attacker_sig.tres"
 const RANGED_SKILL: String = "res://data/skills/ranger/human_aimed_shot.tres"
+const HEAL_SKILL: String = "res://data/skills/healer/human_holy_light.tres"
+const CONTROL_SKILL: String = "res://data/skills/tank/human_taunt.tres"
+const DRAIN_SKILL: String = "res://data/skills/healer/synthetic_drain_pulse.tres"
+const HYBRID_CONTROL_SKILL: String = "res://data/skills/tank/human_shield_toss.tres"
 const SkillScript = preload("res://core/combat/skill.gd")
 const SkillIntentGate = preload("res://core/net/skill_intent_gate.gd")
 
@@ -176,6 +183,108 @@ func _run() -> void:
 		"an accepted targeted cast still executes (%s)" % str(host_cast.get("reason", "")))
 	_assert(host_cast.has("net") and bool(host_cast.get("net", {}).get("routed", false)),
 		"the executed cast carries its routed verdict")
+
+	# --- B2. a heal and a control cast route on their own kinds -----------
+	# The protocol spoke ONE kind until round 27: a healer's mend and a tank's
+	# taunt never reached the judge. Both now derive from the SKILL record,
+	# never from the caller, and route through the same door.
+	var heal_schema = load(HEAL_SKILL)
+	var control_schema = load(CONTROL_SKILL)
+	var drain_schema = load(DRAIN_SKILL)
+	var hybrid_schema = load(HYBRID_CONTROL_SKILL)
+	_assert(heal_schema != null and control_schema != null and drain_schema != null and hybrid_schema != null,
+		"the heal, control, drain and hybrid skill records load")
+	if heal_schema == null or control_schema == null or drain_schema == null or hybrid_schema == null:
+		_finish()
+		return
+	var heal: Skill = SkillScript.from_schema(heal_schema)
+	var control: Skill = SkillScript.from_schema(control_schema)
+	var drain: Skill = SkillScript.from_schema(drain_schema)
+	var hybrid: Skill = SkillScript.from_schema(hybrid_schema)
+	_assert(str(NetAuthority.kind_for_skill(heal)) == "heal",
+		"a real mend derives the heal kind ('%s')" % str(NetAuthority.kind_for_skill(heal)))
+	_assert(str(NetAuthority.kind_for_skill(control)) == "control",
+		"a real taunt derives the control kind ('%s')" % str(NetAuthority.kind_for_skill(control)))
+	_assert(str(NetAuthority.kind_for_skill(drain)) == "damage",
+		"a drain (damage + heal) stays a damage intent ('%s')" % str(NetAuthority.kind_for_skill(drain)))
+	_assert(str(NetAuthority.kind_for_skill(hybrid)) == "damage",
+		"a damaging stun stays a damage intent ('%s')" % str(NetAuthority.kind_for_skill(hybrid)))
+	# A mend with no target mends its own caster: the intent names the caster.
+	var heal_gate: Dictionary = SkillIntentGate.gate(host_caster, heal, null)
+	_assert(bool(heal_gate.get("routed", false)), "a mend cast routes")
+	_assert(bool(heal_gate.get("ok", false)),
+		"the host accepts a 25 m mend (%s)" % str(heal_gate.get("code", "")))
+	var heal_intent: Dictionary = heal_gate.get("intent", {})
+	_assert(str(heal_intent.get("kind", "")) == "heal",
+		"the mend intent names its kind ('%s')" % str(heal_intent.get("kind", "")))
+	_assert(str(heal_intent.get("target", "")) == HERO,
+		"a targetless mend targets its own caster ('%s')" % str(heal_intent.get("target", "")))
+	_assert(str(heal_intent.get("band", "")) == "ranged",
+		"a 25 m mend derives the ranged band ('%s')" % str(heal_intent.get("band", "")))
+	var heal_skill = heal.duplicate()
+	heal_skill.required_class = ""
+	heal_skill.cooldown = 0.0
+	var heal_cast: Dictionary = _cs.execute_skill(host_caster, heal_skill, null)
+	_assert(bool(heal_cast.get("success", false)),
+		"an accepted mend still executes (%s)" % str(heal_cast.get("reason", "")))
+	# A taunt is a self-centred ring: a targetless control names the caster too.
+	var control_gate: Dictionary = SkillIntentGate.gate(host_caster, control, null)
+	_assert(bool(control_gate.get("ok", false)),
+		"the host accepts a targetless taunt (%s)" % str(control_gate.get("code", "")))
+	var control_intent: Dictionary = control_gate.get("intent", {})
+	_assert(str(control_intent.get("kind", "")) == "control",
+		"the taunt intent names its kind ('%s')" % str(control_intent.get("kind", "")))
+	_assert(str(control_intent.get("band", "")) == "melee",
+		"a 0 m taunt claims the narrowest band ('%s')" % str(control_intent.get("band", "")))
+	_assert(is_zero_approx(float(control_intent.get("damage", -1.0))),
+		"a control intent claims no damage (%.1f)" % float(control_intent.get("damage", -1.0)))
+	var control_skill = control.duplicate()
+	control_skill.required_class = ""
+	control_skill.cooldown = 0.0
+	var control_cast: Dictionary = _cs.execute_skill(host_caster, control_skill, null)
+	_assert(bool(control_cast.get("success", false)),
+		"an accepted taunt still executes (%s)" % str(control_cast.get("reason", "")))
+	# An ally-targeted mend keeps the named body; a claim the bands cannot
+	# carry refuses at the seam before anything executes.
+	var ally := Body.new()
+	ally.entity_id = "ally"
+	root.add_child(ally)
+	await process_frame
+	var ally_gate: Dictionary = SkillIntentGate.gate(host_caster, heal, ally)
+	_assert(str(ally_gate.get("intent", {}).get("target", "")) == "ally",
+		"an ally-targeted mend keeps its named target ('%s')" % str(ally_gate.get("intent", {}).get("target", "")))
+	var wide_heal = heal.duplicate()
+	wide_heal.range = NetAuthority.MAX_REACH_M + 40.0
+	wide_heal.required_class = ""
+	wide_heal.cooldown = 0.0
+	var wide_heal_cast: Dictionary = _cs.execute_skill(host_caster, wide_heal, null)
+	_assert(str(wide_heal_cast.get("reason", "")) == NetAuthority.REFUSE_UNBOUNDED_SKILL,
+		"a 100 m mend is refused unbounded-skill ('%s')" % str(wide_heal_cast.get("reason", "")))
+	_assert(is_zero_approx(wide_heal.remaining_cooldown),
+		"the refused mend never executed (cooldown %.3f)" % wide_heal.remaining_cooldown)
+	# The judge itself: a control claim past its band, an unknown kind, and a
+	# mend that smuggles damage.
+	var far_control: Dictionary = NetAuthority.judge(true, HERO, 0, {
+		"kind": "control", "actor": HERO, "target": "wolf", "damage": 0.0,
+		"reach_m": 45.0, "band": "ranged", "tick": 5}, 5)
+	_assert(str(far_control.get("code", "")) == NetAuthority.REFUSE_OUT_OF_REACH,
+		"a control claim past its band is out-of-reach ('%s')" % str(far_control.get("code", "")))
+	var bad_kind: Dictionary = NetAuthority.judge(true, HERO, 0, {
+		"kind": "cast", "actor": HERO, "target": "wolf", "damage": 0.0,
+		"reach_m": 0.0, "band": "melee", "tick": 5}, 5)
+	_assert(str(bad_kind.get("code", "")) == NetAuthority.REFUSE_UNKNOWN_KIND,
+		"an unknown kind is still unknown-intent ('%s')" % str(bad_kind.get("code", "")))
+	var lying_heal: Dictionary = NetAuthority.judge(true, HERO, 0, {
+		"kind": "heal", "actor": HERO, "target": HERO, "damage": 50.0,
+		"reach_m": 0.0, "band": "melee", "tick": 5}, 5)
+	_assert(str(lying_heal.get("code", "")) == NetAuthority.REFUSE_BAD_DAMAGE,
+		"a mend claiming damage is refused bad-damage ('%s')" % str(lying_heal.get("code", "")))
+	# OFFLINE mends do not route either.
+	SkillIntentGate.install(solo)
+	var offline_heal: Dictionary = SkillIntentGate.gate(solo_caster, heal, null)
+	_assert(not bool(offline_heal.get("routed", true)),
+		"an offline mend routes nothing (%s)" % str(offline_heal.get("skip", "")))
+	SkillIntentGate.install(_host)
 
 	# --- C. a claim the law cannot carry stops the cast --------------------
 	var wide = melee.duplicate()
