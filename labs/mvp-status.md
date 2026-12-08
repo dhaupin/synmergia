@@ -1,115 +1,168 @@
 # Vertical-slice status: what a stranger can play today
 
-**Last measured:** 2026-12-06, on `cairn`. Every claim below names the test or
-the data id that carries it. Nothing here is a screenshot claim -- the whole
-repo is verified headless, and no frame has been rendered or looked at.
+**Last measured:** 2026-12-08, in this lane's worktree at `66225228`.
+Every claim below names the test that carries it. Nothing here is a screenshot
+claim -- the whole repo is verified headless, and no frame has been rendered or
+looked at, and no sound has been listened to.
 
 Setup (Godot 4.7.2, the one test runner) is in
 [`CONTRIBUTING.md`](../CONTRIBUTING.md). This page is a status snapshot, not a
 replacement for it.
 
+Rows marked **(verified here)** were re-read and re-run by the lane that wrote
+this revision. Rows marked **(carried)** name the test that owns the claim; the
+test is green in the suite, but its assertion text was not re-read in this
+revision, so treat the wording as inherited rather than freshly confirmed.
+
 ## What a player can do, in order
 
 | Step | What happens | Proof |
 |---|---|---|
-| Boot | The client boots into the village zone and **stays** there; the hero's zone resolves a non-zero seat instead of the world origin | `test_first_hour` (23 s) |
-| Pick a body | Character select asks male or female per species and spawns the matching body; a presentation with no model is disabled with a reason, and `body_type` is saved | `test_gear_equip_path`, `test_character_select_zone` |
-| Move | The body plays `idle`, `walk` or `run` chosen from a speed band authored in `game/rigstruct/clips.json`, flinches on a hit, and resumes | `test_rig_animator`, `play_world_loop` beat 21 |
-| First quest | `quest_wolves_hunt` is offered by `npc_village_elder`, who stands on the world roster's own authored seat (`bearing_deg` 200, `reach_rad` 0.009) -- **180 m from the spawn plaza at the 20 km planet**, on the bench 123 m across a terrain cliff. One body, one seat: the planar sweep no longer spawns a twin | `test_first_hour`, `test_quest_chain`, `test_seat_frame` |
-| Kill | A wolf dies to the starter kit, pays XP and gold through the shared combat path, and a damage number plus a positional impact sound land on the body | `play_vertical_slice` (41 checks), `test_hit_feedback` |
-| Progress | Objective ticks reach the quest panel with no manual refresh; turn-in pays 150 XP / 100 gold; the next chain step becomes available | `play_vertical_slice` beat 17, `test_quest_chain` |
-| Gear | Equipping draws the item through `equip_item`; the six-piece `set_concord_vanguard` mounts **8 meshes on 8 bones**, paired pieces on mirrored bones at one scale, and survives save/load | `test_gear_models`, `test_gear_equip_path`, `play_world_loop` beat 20 |
-| Bag and craft | Buy materials from the vendor, craft through the forge; a short purse names what is missing and a full bag refuses before consuming anything | `test_crafting_loop`, `play_vertical_slice` |
-| Emote | `/me` plays a clip on the live body, `wave at <name>` names the target within 20 m, `dance` loops until you move, `list` reads the registry | `test_emote_socials` |
-| Doors | A door you are not standing at refuses by name **and suggests a door that works from here**; a cleared room refuses to re-arm | `test_refusal_surface`, `test_refusal_next_step` |
-| Dungeon | `dungeon_forest_depths_entrance` (L10) and `dungeon_sunken_vault_entrance` (L20) open instanced rooms, seat a party of two in one room, arm one boss at a derived floor, pay once, deposit one drop, and refuse re-entry | `play_world_loop` beats 22-23, `test_party_instance`, `test_instance_completion` |
+| Boot | The client boots into the village zone and **stays** there; the hero's zone resolves a non-zero seat instead of the world origin | `test_first_hour` (23 s) (carried) |
+| Pick a body | Character select asks male or female per species and spawns the matching body; a presentation with no model is disabled with a reason, and `body_type` is saved | `test_gear_equip_path`, `test_character_select_zone` (carried) |
+| Move | The body plays `idle`, `walk` or `run` chosen from a speed band authored in `game/rigstruct/clips.json`, flinches on a hit, and resumes | `test_rig_animator`, `play_world_loop` (carried) |
+| First quest | `quest_wolves_hunt` is offered by `npc_village_elder`, who stands **24 m** from the boot landing on the world roster's own authored seat (`bearing_deg` 200, `reach_rad` 0.0012 at the 20 km planet). The whole spawn-frame ring is gated: every village seat within 60 m of the village centre and 90 m of the boot landing, no two seats inside one interaction reach, and the nearest wolf batch still within reach of the elder | `test_village_reach` **(verified here)**, `test_seat_frame`, `test_quest_chain` |
+| Kill | A wolf dies to the starter kit, pays XP and gold through the shared combat path, and a damage number plus a positional impact sound land on the body | `play_vertical_slice`, `test_hit_feedback` (carried) |
+| Progress | Objective ticks reach the quest panel with no manual refresh; turn-in pays 150 XP / 100 gold; the next chain step becomes available | `play_vertical_slice`, `test_quest_chain` (carried) |
+| Gear | Equipping draws the item through `equip_item`; the six-piece `set_concord_vanguard` mounts 8 meshes on 8 bones, paired pieces on mirrored bones at one scale, and survives save/load | `test_gear_models`, `test_gear_equip_path` (carried) |
+| Bag and craft | Buy materials from the vendor, craft through the forge; a short purse names what is missing and a full bag refuses before consuming anything | `test_crafting_loop`, `play_vertical_slice` (carried) |
+| Emote | `/me` plays a clip on the live body, `wave at <name>` names the target within 20 m, `dance` loops until you move, `list` reads the registry | `test_emote_socials` (carried) |
+| Doors | A door you are not standing at refuses by name **and suggests a door that works from here**; a cleared room refuses to re-arm | `test_refusal_surface`, `test_refusal_next_step` (carried) |
+| Rooms | The room board lists every joinable dungeon with the zone record's own name and level, shows the SERVICE's refusal verbatim on a locked row, joins through `join_dungeon`, keeps a cleared room listed and refusing by name, and opens both from F5 and from the menu bar's clickable Rooms stop (the touch path) | `test_room_board` **(verified here)** |
+| Dungeon | `dungeon_forest_depths_entrance` (L10) and `dungeon_sunken_vault_entrance` (L20) open instanced rooms, seat a party of two in one room, arm one boss at a derived floor, pay once, deposit one drop, and refuse re-entry | `play_world_loop` (58 s), `test_party_instance`, `test_instance_completion` (carried) |
+| Gather | Copper seams and salvage yards are authored nodes; a harvest pays the guaranteed yield plus a rolled loot table, depletes, refuses a second harvest by name, and gives the node back on the clock hand; the drawn mesh hides while depleted and the gold a roll reports is the gold the purse took | `test_harvest_nodes` **(verified here)** |
+| Fight a monster with a kit | An enemy casts its authored kit through the shared `CombatSystem` path, melee and ranged, and a wall blocks a bolt (`no-line-of-sight`) | `test_enemy_kits` **(verified here)** |
+
+## Multiplayer: what is authoritative now
+
+This is the part that changed most since the last revision of this page, and
+the part most often overclaimed.
+
+- **What exists and is proven on loopback.** `NetSession` (ENet, host/join, a
+  version+secret handshake whose mismatches refuse BY NAME) publishes agent
+  state at 20 Hz, and a client's `NetProxyLayer` presents a proxy body that stood
+  0.000 m from the host's live position after a 3 m move. Two sessions run in ONE
+  process (`test_net_two_clients`).
+- **A judged cast becomes one host-side effect.** The host resolves an accepted
+  intent against its OWN world -- the authored skill record, the caster and
+  target bodies it holds, and the shared `CombatSystem.apply_authoritative` door
+  (execute_skill minus the net gate). The client's damage number is never what
+  lands; the host echoes the landed amount and the client's prediction SETTLES
+  to it, and a refusal restores the predicted amount. Damage, heals and control
+  all resolve this way, and `applied` is a signed health delta so one settlement
+  rule serves all three (`test_cast_authority`).
+- **A peer's cast finds its own body.** `NetSession` seats the body the host
+  holds for a peer (`bind_seat_body`, keyed by the body id the peer claimed at
+  its handshake). A peer naming another peer's body is refused `actor-mismatch`,
+  an unseated peer `actor-not-live`, and a departing peer's seat is dropped
+  (`test_cast_authority`).
+- **Still missing, and not claimed.** Two machines (the harness is two sessions
+  in one process); the production call to `bind_seat_body` when a world spawns or
+  attaches a player's body -- nothing calls it outside tests yet, so a real
+  server would refuse `actor-not-live`; loot, instance and quest authority;
+  prediction of MOVEMENT (only casts settle); and any per-peer instance view. A
+  "party" is still two bodies in one process (`test_party_instance`); loot splits
+  between them round-robin with the killer keeping currency (`test_party_loot`),
+  and a solo kill is one bag.
 
 ## Authored but not reachable yet
 
-- **Networking, first step.** A transport and a session exist and are proven on
-  loopback: `NetSession` (ENet, host/join, a version+secret handshake whose
-  mismatches refuse BY NAME) publishes agent state at 20 Hz, and a client's
-  `NetProxyLayer` presents a proxy body that stood 0.000 m from the host's live
-  position after a 3 m move (`test_net_two_clients`, two sessions in ONE
-  process). A proxy is not an entity -- no registry entry, no AI, no damage door.
-  What is still missing and must not be claimed: two machines, a lobby that
-  hosts or joins, combat/loot/quest authority on the host, prediction and
-  reconciliation, and any per-peer instance view. A "party" is still two bodies
-  in one process (`test_party_instance`); loot splits between them round-robin
-  with the killer keeping currency (`test_party_loot`), and a solo kill is one
-  bag.
-- **Instance prompts.** Refusals reach the HUD toast, but there is no lobby
-  surface that lists rooms you could join; `InstanceService.join_*` is called by
-  code, not by a player-facing menu.
-- **Audio beyond impact.** `AudioService` plays ambience and three authored UI
-  sounds plus the two generated impacts (`hit_land`, `hit_crit`). There is no
-  mixer, no volume-by-category, and no music.
-- **The first giver's distance is AUTHORED, not a frame defect.** The village
-  used to hold two elders: the world-content roster placed one on its
-  bearing/reach through the walk law, and the planar offering sweep placed a
-  second at the converted zone offset, 15 m away and 118 m up the terrain, so a
-  TALK could target either. Both paths now share one registry of "this NPC id is
-  placed" (`SpawnService.live_npc` / `claim_npc`), and the roster owns the seat;
-  `test_seat_frame` proves one body, both seats equal their own law to 0.00 m,
-  and the live gap equals the authored one. What remains is an authoring
-  question, not a bug: the roster seats the elder 0.009 rad out -- 180 m at the
-  20 km planet, and 123 m on the 100 m bench, where the 8 m bench reach floor
-  becomes 4.6 degrees of a planet-scale heightfield. Move the row nearer if the
-  first quest should be a shorter walk.
-- **Bosses authored for the clockwork Saint** carry `loot_skill_books`, which
-  authors no drop floor, so a Saint kill may legitimately deposit nothing.
+- **Two-machine play** (above). The client also cannot read back the host's
+  mana/cooldown, so "paid once" is measured host-side only.
+- **Enemy kits are partial by design.** 15 of 32 enemy templates author a kit
+  (`test_enemy_kits` asserts the coverage); the other 17 are reported, and
+  `training_dummy` is kitless on purpose. Enemy control still lands
+  single-target, and the line-of-sight query is one centre-to-centre ray with no
+  cover or height nuance.
+- **The 100 m bench cannot carry the plaza frame.** The frame is authored in
+  metres and the bench's plaza flat is 1.60 m wide against a 60.0 m widest row,
+  so the builder refuses the WHOLE frame by name with both numbers instead of
+  half-building (`test_village_frames`). On the 20 km planet all four structures
+  build at their authored 32 / 29 / 30 / 60 m.
+- **Audio is a mixer, not a soundtrack experience.** Four category buses exist
+  (Master with Music, Ambience, SFX, UI), per-category volume persists and moves
+  its strip, `ZoneData.music` plays on the zone-announcement door, and loop
+  points read the decoded frame count (`test_audio_mixer`). Still missing: a
+  crossfade (a zone change cuts), voice (two settings keys stay deliberately
+  unwired because no voice path exists), and -- always -- a listener.
 
 ## Loot floors
 
 Every boss template's reachable tables FLOOR at one thing
 (`LootTable.guaranteed_floor`: authored `min_items_dropped` plus guaranteed rows,
-summed over the primary table and the secondary seam). That law is new, and it
-closed three defects at once: three bosses (`clockwork_saint`,
-`mossbound_herald`, `void_lord`) could legally deposit nothing, and
-`secondary_loot_table_id` -- authored on 30 templates -- was read only by
-`EnemyData.roll_loot()`, a function no live death path calls, so every second
-table in the game paid nothing. The seam now rolls both tables on one rail, and
-`loot_drop` names an empty boss roll as the data bug it is instead of leaving it
-looking like bad luck. `test_loot_floors` sweeps every boss and fails naming any
-template whose tables cannot guarantee a drop.
+summed over the primary table and the secondary seam). That law closed three
+defects at once: three bosses (`clockwork_saint`, `mossbound_herald`,
+`void_lord`) could legally deposit nothing, and `secondary_loot_table_id` --
+authored on 30 templates -- was read only by `EnemyData.roll_loot()`, a function
+no live death path calls, so every second table in the game paid nothing. The
+seam now rolls both tables on one rail, and `loot_drop` names an empty boss roll
+as the data bug it is instead of leaving it looking like bad luck.
+`test_loot_floors` sweeps every boss and fails naming any template whose tables
+cannot guarantee a drop **(verified here from the test's own header)**.
 
 ## Known gaps, with evidence
 
-- **Two loops, 211 s together.** `play_vertical_slice` 81 s / 41 checks and
-  `play_world_loop` 130 s / 22 beats (`scripts/test_timings.txt`). The world
-  loop runs against a 180 s watchdog, so it is the next thing to split.
-- **No pixels, ever.** Gear claims are node counts, bone names and measured
-  bounds; animation claims are `current_animation` strings; the toast is read
-  from rendered label text in a headless tree. Nobody has looked at a frame or
-  listened to a WAV.
-- **The suite had a red lint and four silent tests** until this week: six files
-  declared `class_name` before `extends`, and `test_crit_system`,
-  `test_icon_paths`, `test_parse_check`, `test_vote_surface` printed a count
-  footer no rule knew. `scripts/vacuous_check.sh` now grades every zero exit,
-  and `test_vacuous_guard` sweeps all 535 registered names.
-- **34 `get_zone()` call sites are unjudged** by the room-id sweep. The class
-  that shipped a bug twice (an instance id passed to a zone lookup) is judged;
-  the rest needs per-site reasoning, not a regex.
+- **The loops are fast enough to keep on every round.** Measured here:
+  `play_world_loop` 43 s, `play_vertical_slice` 88 s, `play_dungeon_run` 58 s
+  (one `-j 2` run, 102 s wall including warm import). The old page's 81 / 130 s
+  figures were stale; the world loop's 180 s watchdog has plenty of headroom.
+- **No pixels, ever, and nothing listened to.** Gear claims are node counts,
+  bone names and measured bounds; animation claims are `current_animation`
+  strings; the toast is read from rendered label text in a headless tree. Audio
+  claims are bus indices, dB, frame counts and stream flags.
+- **A registered gate was red for two rounds** because the round loop never ran
+  the `[ui]` set: `test_panel_a11y` surveyed 26 panels and did not list
+  `room_board_ui` or `net_lobby_ui`. It is green now and joins the round list.
+  The lesson is in the harness, not the test: a gate that only runs in a set
+  nobody runs is not a gate.
+- **The runner hides a real failure class.** A typed local can abort a test
+  script while Godot still exits 0; the runner then prints `PASS`. Always read
+  the test's own footer (`N passed, N failed`), not just the runner line.
+- **`test_lint_general` is a lint, not a test.** The unprefixed name is
+  unresolvable in the runner; the lint is `lint/test_lint_general`.
+- **Every `get_zone(` call site is now judged, not swept.** `test_zone_call_sites`
+  freezes 43 sites in `scripts/zone_call_sites.txt` (path, function, argument,
+  class, why) and fails a new site, a removed site, a changed argument, an
+  unknown class, or an `instance-aware` site that does not route through a
+  room-aware door. The old page's "34 unjudged" line is gone because that gap
+  was closed.
 - **`probe_npc_registry` measures a headless menu journey that ends on Login with
   zero entities**, so a registry-count assertion there would freeze a broken
-  flow as the expectation.
+  flow as the expectation (carried).
+- **This page itself was stale, and that cost two lanes a round.** Before this
+  revision it claimed 535 tests, 18 smoke tests at 58 s, a missing mixer and a
+  missing room lobby -- all false. A status page is a gate on the reader's time:
+  it must name the command that produced each number.
 
 ## Five minutes for a contributor
 
 ```sh
-# the fast signal (18 tests, ~58 s, includes the syntax and charset lints)
-sh ./scripts/godot_test_runner.sh --set smoke -j 3
+# the fast signal: 19 tests, 106 s at -j 2 (measured here; includes the syntax
+# and charset lints and the smoke set's own games)
+sh ./scripts/godot_test_runner.sh --set smoke -j 2
 
-# the core player loop (41 checks, ~81 s; headless, no GPU needed)
-sh ./scripts/godot_test_runner.sh play_vertical_slice -j 1
+# the core player loop (88 s; headless, no GPU needed)
+sh ./scripts/godot_test_runner.sh play_vertical_slice -j 2
 
-# the 3D body loop: dress, move, and clear both dungeons (~130 s)
-sh ./scripts/godot_test_runner.sh play_world_loop -j 1
+# the 3D body loop: dress, move, and clear both dungeons (43 s / 58 s)
+sh ./scripts/godot_test_runner.sh play_world_loop play_dungeon_run -j 2
 
-# regenerate and grade the models (needs Blender; see CONTRIBUTING.md)
-python3 game/rigstruct/validate.py game/data/models/players
+# the suite plan (570 tests in four balanced groups)
+python3 scripts/test_groups_plan.py
 ```
 
-The suite plan is pinned by `python3 scripts/test_groups_plan.py` (535 tests in
-four balanced groups). A test that runs zero checks now fails; a test that
-deletes an assertion to go green fails `test_vacuous_guard`.
+A test that runs zero checks fails; a test that deletes an assertion to go green
+fails `test_vacuous_guard`, which sweeps all 570 registered names
+(`sh scripts/vacuous_check.sh --self-test` prints 17/17).
+
+## How this page is kept true
+
+Each number above came from a command run in this lane's worktree:
+
+- suite size and group estimates: `python3 scripts/test_groups_plan.py`
+- smoke count and wall time: `--set smoke -j 2` (read its footer)
+- loop times: one `play_vertical_slice play_world_loop play_dungeon_run -j 2` run
+- per-test wall seconds: `scripts/test_timings.txt` (written by `--record`)
+- every behavioural claim: the named test's own header and assertions
+
+If a row here cannot name a test, it does not belong on this page.
