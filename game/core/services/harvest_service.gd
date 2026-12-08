@@ -4,9 +4,18 @@
 ## a citizen harvests it, it depletes, the world grows it back. Every
 ## step is a WORLD DELTA in the one StateTree (the AncientDoor law):
 ##
-##   harvest/<node_id>  set on depletion  {depleted, item_id, qty}
+##   harvest/<node_id>  set on depletion  {depleted, item_id, qty,
+##                                          until, gen}
 ##                      erased on respawn (the cleared record stays
 ##                      auditable: who took it, and when it returned)
+##
+## PERSISTENCE (round 31): the delta is also the SAVE. `until` is the node's
+## ready-at (unix seconds) and `gen` its depletion generation, so a node that
+## registers again -- a zone reload, a save/load, a world re-boot -- comes back
+## in the state the ledger recorded: still depleted with its REMAINING interval
+## re-armed, or ready (and the record cleared by name) when the ready-at passed
+## while nobody was watching. A reload never re-grants a yield: the restore
+## path touches the node record, never a purse.
 ##
 ## Provenance is the point: actor = the harvester (human or synthetic,
 ## no special-casing -- the agent-citizen law), epoch = the S16.2 sky
@@ -79,6 +88,7 @@ func register_node(node_id: String, zone_id: String, item_id: String, pos: Vecto
 		"max_depth_m": maxf(0.0, max_depth_m),
 		"respawn_gen": 0,
 	}
+	_restore_from_world(nid, _nodes[nid])
 	node_installed.emit(nid)
 	return nid
 
@@ -287,6 +297,9 @@ func force_ready(node_id: String) -> void:
 	var was_depleted: bool = float(node.get("depleted_until", 0.0)) > _unix_now()
 	node["depleted_until"] = 0.0
 	if was_depleted:
+		# The clock hand is a respawn in every way the LEDGER can see too: a
+		# saved depletion must not come back after the world already freed it.
+		_write_delta(str(node_id), node, "world", true)
 		node_state_changed.emit(str(node_id), false)
 		node_respawned.emit(str(node_id))
 
@@ -319,10 +332,9 @@ func _schedule_respawn(nid: String, respawn_sec: float, generation: int = 0) -> 
 ## The one-book write: same chain as the door. world_id comes from
 ## the node's registration (ZoneData truth, cached at register).
 func _write_delta(nid: String, node: Dictionary, actor: String, cleared: bool) -> void:
-	var proj = get_node_or_null("/root/WorldStateProjection")
-	if proj == null or not proj.has_method("world_state"):
+	var ws = _world_state_ledger()
+	if ws == null:
 		return  # deep script mode: the world still gives, the ledger skips
-	var ws = proj.world_state()
 	var epoch: float = -1.0
 	if SignService != null and SignService.has_method("sky_epoch_days"):
 		epoch = SignService.sky_epoch_days()
@@ -334,7 +346,57 @@ func _write_delta(nid: String, node: Dictionary, actor: String, cleared: bool) -
 			"depleted": true,
 			"item_id": str(node["item_id"]),
 			"qty": maxi(1, int(node.get("quantity", 1))),
+			# The save: when the world gives this node back, and which
+			# depletion owns that promise (a stale timer must not clear a
+			# fresh one after a reload either).
+			"until": float(node.get("depleted_until", 0.0)),
+			"respawn_sec": float(node.get("respawn_sec", 0.0)),
+			"gen": int(node.get("respawn_gen", 0)),
 		}, actor, epoch)
+
+## The one save door: the same world-state ledger every other world delta
+## rides. Null in deep script mode (no projection), which means the world still
+## gives and the ledger skips -- never a second store.
+func _world_state_ledger():
+	var proj = get_node_or_null("/root/WorldStateProjection")
+	if proj == null or not proj.has_method("world_state"):
+		return null
+	return proj.world_state()
+
+
+## Adopt a saved depletion at registration. Three honest outcomes, each keyed
+## off the record's own ready-at: still ahead -> the node comes back DEPLETED
+## with its remaining interval re-armed; already passed (or a record with no
+## ready-at, written before this law) -> the node comes back READY and the
+## ledger is cleared by name; no record (or a cleared one) -> ready, untouched.
+func _restore_from_world(nid: String, node: Dictionary) -> void:
+	var ws = _world_state_ledger()
+	if ws == null:
+		return
+	var world_id := str(node.get("world_id", WORLD_DEFAULT))
+	var key := "harvest/%s" % nid
+	var saved: Dictionary = ws.get_world_state(world_id, key)
+	if saved.is_empty():
+		return
+	var payload_v: Variant = saved.get("payload", {})
+	if not (payload_v is Dictionary):
+		return
+	var payload: Dictionary = payload_v
+	if not bool(payload.get("depleted", false)):
+		return
+	var until := float(payload.get("until", 0.0))
+	var now := _unix_now()
+	if until <= 0.0 or until <= now:
+		# The ready-at passed while the world was down: the world gives it
+		# back, and the auditable cleared record says who did.
+		ws.erase_world_state(world_id, key, "world")
+		return
+	node["depleted_until"] = until
+	node["last_harvester"] = str(saved.get("actor", ""))
+	node["respawn_gen"] = int(payload.get("gen", 0))
+	_schedule_respawn(nid, until - now, int(node["respawn_gen"]))
+	node_state_changed.emit(nid, true)
+
 
 func _purse(player_id: String):
 	var inv_svc = get_node_or_null("/root/InventoryService")

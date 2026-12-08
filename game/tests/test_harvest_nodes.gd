@@ -26,6 +26,12 @@
 #      respawn (the timer AND the clock hand) gives it back, a node installed
 #      after the build appears through sync() and through the service's own
 #      signal, and the gold a roll reports is the gold the purse actually took.
+#   I. THE STATE SURVIVES A RELOAD: the depletion delta carries its ready-at,
+#      a FRESH service registering the same node comes up depleted with the
+#      remaining interval re-armed and the view draws it hidden, a sibling comes
+#      up ready, a record whose ready-at already passed comes up ready and is
+#      cleared by name, the reload pays no gold, and the deep-garden binder
+#      binds ONCE and still shears/grows the plant it watches.
 #   E. THE DOOR IS WIRED: the globe boot calls the one install door.
 #
 # Script mode law: autoloads at runtime (DataService, HarvestService,
@@ -378,6 +384,108 @@ func _run() -> void:
 		booking_bad.is_empty())
 	_check("the seam really pays gold across 30 rolls (%d of 30; all-zero odds 1 in 2^30)" % gold_seen,
 		gold_seen > 0)
+
+	# ---- I. The state survives a reload -------------------------------------
+	# The ledger is the save: harvest is a world delta, and the same record a
+	# reload reads is the one the depletion wrote. A second, fresh service is
+	# the reload -- same ledger, new registry, new record.
+	var proj = root.get_node_or_null("WorldStateProjection")
+	var ws = proj.world_state() if proj != null and proj.has_method("world_state") else null
+	_check("the world-state ledger (the one save door) is readable", ws != null)
+	var persist_id: String = hs.register_node("node_persist_seam", "zone_starter_plains",
+		"res_copper_ore", seam_pos, 1, 600.0)
+	hs.force_ready(persist_id)
+	var persist_harvest: Dictionary = hs.harvest("hn_gatherer", persist_id)
+	var persist_world := str(_record(hs, persist_id).get("world_id", "main"))
+	var saved_delta: Dictionary = ws.get_world_state(persist_world, "harvest/%s" % persist_id) if ws != null else {}
+	var saved_payload: Dictionary = saved_delta.get("payload", {}) if saved_delta.get("payload", {}) is Dictionary else {}
+	_check("the depletion delta carries its saved ready-at (%s) and generation (%s)" % [
+			str(saved_payload.get("until", 0.0)), str(saved_payload.get("gen", -1))],
+		bool(persist_harvest.get("ok", false))
+		and float(saved_payload.get("until", 0.0)) > 0.0
+		and int(saved_payload.get("gen", 0)) > 0)
+	var wallet_before_reload: int = inv_svc.get_gold("hn_gatherer")
+	var FreshService = load("res://core/services/harvest_service.gd")
+	var fresh = FreshService.new()
+	fresh.name = "HarvestReloadProbe"
+	root.add_child(fresh)
+	var sibling_id: String = fresh.register_node("node_persist_yard", "zone_starter_plains",
+		"res_copper_ore", yard_pos, 1, 600.0)
+	var reload_id: String = fresh.register_node("node_persist_seam", "zone_starter_plains",
+		"res_copper_ore", seam_pos, 1, 600.0)
+	_check("a fresh service comes up with the saved node still DEPLETED (seam=%s)" % str(fresh.is_depleted(reload_id)),
+		reload_id != "" and fresh.is_depleted(reload_id))
+	_check("... and re-arms the REMAINING interval (%.1f s of 600)" % fresh.respawn_in(reload_id),
+		fresh.respawn_in(reload_id) > 500.0 and fresh.respawn_in(reload_id) <= 600.0)
+	_check("a sibling that was never harvested comes up READY",
+		sibling_id != "" and not fresh.is_depleted(sibling_id))
+	_check("the reload pays no gold (wallet %d -> %d)" % [wallet_before_reload, inv_svc.get_gold("hn_gatherer")],
+		inv_svc.get_gold("hn_gatherer") == wallet_before_reload)
+	var holder2 := Node3D.new()
+	holder2.name = "HarvestReloadViewProbe"
+	root.add_child(holder2)
+	var reload_view: Node3D = View.build(holder2, fresh, lift) if View != null else null
+	var reload_seam: Node3D = reload_view.get_node_or_null(reload_id) if reload_view != null else null
+	var reload_yard: Node3D = reload_view.get_node_or_null(sibling_id) if reload_view != null else null
+	_check("the reload DRAWS the saved state (seam visible=%s, sibling visible=%s)" % [
+			str(reload_seam.visible if reload_seam != null else null),
+			str(reload_yard.visible if reload_yard != null else null)],
+		reload_seam != null and not reload_seam.visible
+		and reload_yard != null and reload_yard.visible)
+	# A record whose ready-at passed while the world was down: the node comes
+	# back READY, and the ledger now says the WORLD gave it back.
+	if ws != null:
+		ws.set_world_state(persist_world, "harvest/node_persist_stale", {
+			"depleted": true, "item_id": "res_copper_ore", "qty": 1,
+			"until": float(Time.get_unix_time_from_system()) - 5.0, "gen": 1,
+		}, "hs_human")
+	var stale_id: String = fresh.register_node("node_persist_stale", "zone_starter_plains",
+		"res_copper_ore", yard_pos, 1, 600.0)
+	var stale_record: Dictionary = ws.get_world_state(persist_world, "harvest/node_persist_stale") if ws != null else {}
+	var stale_payload: Dictionary = stale_record.get("payload", {}) if stale_record.get("payload", {}) is Dictionary else {}
+	_check("a ready-at that already passed comes back READY (stale=%s)" % str(fresh.is_depleted(stale_id)),
+		stale_id != "" and not fresh.is_depleted(stale_id))
+	_check("... and the ledger records the world giving it back (%s, actor=%s)" % [
+			str(stale_payload.get("cleared", false)), str(stale_record.get("actor", ""))],
+		bool(stale_payload.get("cleared", false)) and str(stale_record.get("actor", "")) == "world")
+	# The deep-garden binder watches the LIVE service and binds once per root:
+	# a reload must not stack a second listener, and the plant it watches still
+	# shears when taken and grows back on the respawn.
+	var Binder = load("res://entities/deep_garden_binder.gd")
+	var bind_before: int = hs.get_signal_connection_list("node_respawned").size()
+	Binder.bind(root)
+	var bind_once: int = hs.get_signal_connection_list("node_respawned").size()
+	Binder.bind(root)
+	var bind_twice: int = hs.get_signal_connection_list("node_respawned").size()
+	_check("the deep-garden binder binds ONCE (%d -> %d -> %d)" % [bind_before, bind_once, bind_twice],
+		bind_once == bind_before + 1 and bind_twice == bind_once)
+	var grove := Node3D.new()
+	grove.name = "PersistGroveProbe"
+	grove.add_to_group("deep_garden")
+	grove.set_meta("harvest_ids", [persist_id])
+	var plant := MeshInstance3D.new()
+	plant.name = "Plant0"
+	plant.set_meta("plant_k", 0)
+	var stump := MeshInstance3D.new()
+	stump.name = "Stump0"
+	stump.set_meta("plant_k", 0)
+	grove.add_child(plant)
+	grove.add_child(stump)
+	root.add_child(grove)
+	Binder.refresh(root)
+	_check("a bound grove shears the plant the service says is taken (plant=%s stump=%s)" % [
+			str(plant.visible), str(stump.visible)],
+		not plant.visible and stump.visible)
+	hs.force_ready(persist_id)
+	_check("... and the respawn grows it back through the binder's own signal (plant=%s stump=%s)" % [
+			str(plant.visible), str(stump.visible)],
+		plant.visible and not stump.visible)
+	grove.remove_from_group("deep_garden")
+	grove.queue_free()
+	root.remove_child(fresh)
+	fresh.queue_free()
+	root.remove_child(holder2)
+	holder2.queue_free()
 
 	# ---- E. The door is wired ----------------------------------------------
 	var world_src := FileAccess.get_file_as_string("res://scenes/worlds/globe_world.gd")
