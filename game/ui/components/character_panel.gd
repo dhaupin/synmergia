@@ -222,6 +222,49 @@ func _show_tab(tab_id: int) -> void:
 ## INVENTORY TAB
 ## ============================================================================
 
+## The bag cell is sized from the NAME it must show, not from a magic 50 px.
+## The 2026-12-08 play frame showed caption-rung (10 px) labels in 50 px cells
+## with three wrapped lines spilling into the row below. The rung is `small`
+## (the readable floor), the box is the font's own measure of the widest WORD
+## (a wrapped name breaks at a space, never mid-word) and two lines of height.
+const SLOT_NAME_RUNG: String = "small"
+const SLOT_NAME_LINES: int = 2
+const SLOT_PAD: int = 8
+const SLOT_MIN_SIZE: float = 56.0
+## Grid width used for the column count before the first layout pass has given
+## the grid a real width (the panel content is 600 wide by default).
+const GRID_MEASURE_WIDTH: float = 380.0
+
+## The cell box a list of names needs. Static so the readability gate can hold
+## the law without a live bag or a live panel.
+static func slot_box_for(names: Array) -> Vector2:
+	var f: Font = ThemeDB.fallback_font
+	var size: int = UIStyles.font_rung(SLOT_NAME_RUNG)
+	var widest: float = SLOT_MIN_SIZE - float(SLOT_PAD * 2)
+	for raw in names:
+		for word in String(raw).split(" ", false):
+			widest = maxf(widest, f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+	var height: float = f.get_height(size) * float(SLOT_NAME_LINES) + float(SLOT_PAD)
+	return Vector2(widest + float(SLOT_PAD * 2), maxf(SLOT_MIN_SIZE, height))
+
+## The one name-label law: a readable rung, two lines at most, an ellipsis past
+## that. The slot itself carries the FULL name (tooltip, long-press panel and
+## the announced name), so a trimmed name is never the only way to learn it.
+static func apply_slot_name_law(lbl: Label) -> void:
+	lbl.add_theme_font_size_override("font_size", UIStyles.font_rung(SLOT_NAME_RUNG))
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.max_lines_visible = SLOT_NAME_LINES
+	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lbl.clip_text = true
+
+## How many measured cells fit across a grid this wide (never more than five:
+## the bag's authored columns).
+static func columns_for(width: float, cell_w: float, separation: float) -> int:
+	if cell_w <= 0.0:
+		return 1
+	var fit: int = int(floor((width + separation) / (cell_w + separation)))
+	return clampi(fit, 1, 5)
+
 func _setup_inventory_tab() -> void:
 	var container: ScrollContainer = _tab_contents.get(Tab.INVENTORY)
 	if not container:
@@ -278,7 +321,7 @@ func _setup_inventory_tab() -> void:
 
 func _create_inventory_slot(index: int) -> PanelContainer:
 	var slot := PanelContainer.new()
-	slot.custom_minimum_size = Vector2(50, 50)
+	slot.custom_minimum_size = Vector2(SLOT_MIN_SIZE, SLOT_MIN_SIZE)
 	slot.name = "Slot_%d" % index
 
 	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
@@ -798,10 +841,24 @@ func _refresh_inventory_grid() -> void:
 		weight = inv.get_current_weight()
 		max_weight = inv.get_max_weight()
 
+	# One cell box for the whole grid, measured from the names the bag holds.
+	var names: Array = []
+	for it in items:
+		if it != null:
+			names.append(str(it.display_name))
+	var box: Vector2 = slot_box_for(names)
+	var sep: float = float(grid.get_theme_constant("h_separation"))
+	var grid_w: float = grid.size.x
+	if grid_w <= 0.0:
+		grid_w = GRID_MEASURE_WIDTH
+	grid.columns = columns_for(grid_w, box.x, sep)
+
 	var shown := 0
 	for slot in grid.get_children():
 		var idx := int(String(slot.name).trim_prefix("Slot_"))
 		var item: Item = items[idx] if idx < items.size() else null
+		if slot.custom_minimum_size != box:
+			slot.custom_minimum_size = box
 		var lbl: Label = slot.get_node_or_null("ItemLabel")
 		if lbl == null:
 			lbl = Label.new()
@@ -809,17 +866,24 @@ func _refresh_inventory_grid() -> void:
 			lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 			lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+			apply_slot_name_law(lbl)
 			slot.add_child(lbl)
 		if item != null:
 			lbl.text = item.display_name
 			lbl.visible = true
+			# A name longer than two lines is trimmed, so the FULL name rides the
+			# slot too: the hover/long-press panel and the announced name.
+			slot.tooltip_text = item.display_name
+			UIStyles.apply_accessibility(slot, "Slot %d: %s" % [idx + 1, item.display_name],
+				"bag slot holding %s" % item.display_name)
+			TooltipManager.attach(slot,
+				func() -> Dictionary: return item.tooltip_data(), "item")
 			shown += 1
 		else:
 			lbl.text = ""
 			lbl.visible = false
+			slot.tooltip_text = ""
 
 	var gold_lbl: Label = container.find_child("GoldLabel", true, false) as Label
 	if gold_lbl:
