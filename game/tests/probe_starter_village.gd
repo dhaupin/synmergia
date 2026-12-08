@@ -294,6 +294,28 @@ func _run() -> void:
 						named = true
 				_check("quarter %s is REFUSED BY NAME on this globe (walk h %.2f m)" % [qname, q_walk],
 					house == null and named)
+		# THE PIER SEATS IN LOCAL SPACE (round 29): the planks and the head used
+		# to write their WORLD anchor into a child position under a root already
+		# standing at the capitol, so the pier stood a whole radius further out.
+		# Each plank is named, so the probe can find it and measure where it is.
+		var pier_planks: Array = []
+		for child in capitol.get_children():
+			if str(child.name).begins_with("CapitolPierPlank"):
+				pier_planks.append(child)
+		_check("the pier boots six named planks under the capitol", pier_planks.size() == 6)
+		var pier_root_r: float = pl2 + 0.52 + float(walker2.call(cap_dir))
+		var pier_worst: float = 0.0
+		for plank in pier_planks:
+			pier_worst = maxf(pier_worst, (plank as Node3D).global_position.length())
+		_check("every pier plank seats at the plaza radius, never twice it (worst r %.1f m vs plaza r %.1f m)" % [
+			pier_worst, pier_root_r], pier_worst < pier_root_r + 8.0)
+		var pier_head: Node3D = capitol.get_node_or_null("CapitolPierHead")
+		_check("the pier head boots under the capitol", pier_head != null)
+		if pier_head != null:
+			_check("the pier head seats at the plaza radius, never twice it (r %.1f m vs plaza r %.1f m)" % [
+				pier_head.global_position.length(), pier_root_r],
+				pier_head.global_position.length() < pier_root_r + 8.0)
+		_check("the probe and the builder read one radius (%.3f m)" % pl2, absf(pl2 - 100.0) < 0.01)
 		_check("the capitol roster spawns the 8 NPCs (incl. the Concord herald)", cap_npcs >= 8)
 		# THE FERRY GATEWAY PIN: the route's city end names the cove
 		# pier gateway -- the boat sails the bay (the owner's turn-17
