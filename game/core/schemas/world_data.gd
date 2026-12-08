@@ -37,6 +37,18 @@ enum OfflineState {
 @export var radius_m: float = 20000.0
 @export var gravity_force: float = 20.0
 
+## PLAZA PAVING (the settlement's flat ground, angles from the spawn centre).
+## 0 = the natural law (`TerrainGen.SPAWN_FLAT_ANG` / `SPAWN_FLAT_FULL_ANG`),
+## so a world that authors nothing keeps today's ground. A world whose plaza
+## frame cannot stand on the natural paving declares its own: the plaza ring
+## is authored in METRES, and 60 m is 0.6 rad on a 100 m globe but 0.003 rad
+## at 20 km -- a tiny dev globe needs a wide plateau, not a planet-sized
+## settlement. `plaza_flat_full_ang` is where the ground is EXACTLY the plaza
+## height; `plaza_flat_ang` is where the flatten blend ends (0.6 of it is the
+## law's full-flat reach; a wider full angle is refused WHOLE).
+@export var plaza_flat_ang: float = 0.0
+@export var plaza_flat_full_ang: float = 0.0
+
 ## Atmosphere: gliders need air (S16.4 hard rule -- the wing is a
 ## wing, not a magic carpet). False on the moon.
 @export var has_atmosphere: bool = true
@@ -70,6 +82,12 @@ enum OfflineState {
 ## seam (sculpt/guarantee laws stay law-native on top; the seed law
 ## keys everything, so the same declaration is the same world).
 @export var terrain_backend_id: String = ""
+
+## CONTENT WORLD: whose world_content this globe dresses itself with. "" =
+## its own id. A dev bench is its own world for RADIUS and PAVING, but the
+## settlement it boots is the home world's authored content -- without this it
+## would resolve `world_content_bench` and refuse every town roster by name.
+@export var content_world: String = ""
 
 
 ## Derivation path for this world's seed, under the universe root.

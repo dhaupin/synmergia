@@ -100,6 +100,11 @@ func _run() -> void:
 	ProjectSettings.set_setting("synmergia/world/planet_radius", 100.0)
 	var packed: PackedScene = load(GLOBE_SCENE)
 	var globe = packed.instantiate()
+	# THE BENCH IS ITS OWN WORLD: radius 100 m and a paving wide enough for the
+	# authored ring (world_bench.tres, DEV_ONLY). The globe installs the paving
+	# from that record before any terrain read, so the seat law and the flatten
+	# law agree -- a project-setting radius alone is not a world.
+	globe.set_meta("world_id", "bench")
 	root.add_child(globe)
 	# THE BOOT-WAVE LAW (the loading-speed round): the playable core boots
 	# in _ready and the nine ensuite builds -- the starter village and the
@@ -130,13 +135,12 @@ func _run() -> void:
 	# moon gate, bout stones) PLUS the NPC roster entities (the town
 	# rosters spawn under the village root on the globe -- the
 	# underworld's own-frame law). Names must carry the authored set.
-	# ROUND 30, all-or-nothing at the bench: the 100 m bench's terrain field is
-	# absolute metres, so the GeneralStore row lands at walk height -1.37 m and
-	# a seat radius of 99.15 m -- BELOW the base shell, while the hall stands
-	# 81 m above the plaza flat. The frame now refuses WHOLE (one sentence, both
-	# numbers) instead of building three sheds on a hill, so the bench carries
-	# NO authored plaza structure: only the harbor (its own anchor law) and the
-	# three game-function prop clusters.
+	# ROUND 32, the bench's own paving: a 60 m ring is 0.6 rad on a 100 m globe,
+	# so the bench world (data/worlds/world_bench.tres, DEV_ONLY) declares a
+	# 110 m plaza flat. The frame now stands WHOLE on it -- hall, forge, sign,
+	# store -- plus the harbor (its own anchor law) and the three game-function
+	# prop clusters. The same ring on the NATURAL paving still refuses whole;
+	# that control lives in test_village_frames.
 	var expected: Array = ["VillageHall", "ForgeStall", "WaySignpost", "GeneralStore", "HarborDock",
 		"VillageAnkh", "VillageMoonGate", "VillageBoutStones"]
 	var names_ok := true
@@ -153,16 +157,17 @@ func _run() -> void:
 			# (@Node3D@N), so a name grep undercounts the roster.
 			npc_entities += 1
 	_check("structure names match the authored layout", names_ok)
-	_check("the bench carries only the harbor + the three prop clusters (4 nodes)", prop_names == 4)
+	_check("the bench carries the whole authored layout (8 nodes: 4 structures + harbor + 3 prop clusters)",
+		prop_names == 8)
 	var bench_frames: Dictionary = village.get_meta("village_frames", {})
 	var bench_refused: Array = bench_frames.get("refused", [])
-	var bench_whole := "" if bench_refused.is_empty() else str(bench_refused[0])
-	_check("the bench gets ONE whole-frame refusal naming the flat and the ring",
-		bench_whole.begins_with("plaza frame refused WHOLE")
-		and bench_whole.contains("plaza flat is 1.60 m wide")
-		and bench_whole.contains("widest authored row is 60.0 m"))
-	_check("the bench builds no plaza structure (%d built)" % (bench_frames.get("built", []) as Array).size(),
-		(bench_frames.get("built", []) as Array).is_empty())
+	var bench_built: Array = bench_frames.get("built", [])
+	_check("the bench builds the WHOLE plaza frame on its authored paving (%d of 4 built, refused %s)" % [
+		bench_built.size(), str(bench_refused)],
+		bench_built.size() == 4 and bench_refused.is_empty())
+	var bench_flat_m: float = TGen.plaza_flat_full_ang() * 100.0
+	_check("the bench's paving is the authored 66.0 m fully flat (%.2f m)" % bench_flat_m,
+		absf(bench_flat_m - 66.0) <= 0.02)
 	_check("the village roster spawns the NPC entities (>= 5 of 6)", npc_entities >= 5)
 	# ORIENTATION LAW (the sideways/backwards bug): every village NPC body
 	# must stand on the surface -- its local +Y within a small epsilon of the

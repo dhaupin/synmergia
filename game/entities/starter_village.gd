@@ -228,11 +228,11 @@ static func _refuse_whole(report: Dictionary, planet_radius: float) -> void:
 	for seat in (report["seats"] as Array):
 		widest = maxf(widest, float((seat as Dictionary).get("distance_m", 0.0)))
 	var first := "unknown" if refused.is_empty() else str(refused[0])
-	var flat_m: float = TerrainGen.SPAWN_FLAT_FULL_ANG * planet_radius
+	var flat_m: float = TerrainGen.plaza_flat_full_ang() * planet_radius
 	refused.insert(0,
-		"plaza frame refused WHOLE on a %.0f m planet: %d of %d rows cannot stand, so nothing is built (the plaza is all-or-nothing; the harbor still rides its own anchor law). First failure: %s. This planet's plaza flat is %.2f m wide (SPAWN_FLAT_FULL_ANG %.4f rad) and the ring's widest authored row is %.1f m; a ring wider than the paving is a hillside, not a plaza."
+		"plaza frame refused WHOLE on a %.0f m planet: %d of %d rows cannot stand, so nothing is built (the plaza is all-or-nothing; the harbor still rides its own anchor law). First failure: %s. This planet's plaza flat is %.2f m wide (plaza_flat_full_ang %.4f rad) and the ring's widest authored row is %.1f m; a ring wider than the paving is a hillside, not a plaza."
 		% [planet_radius, failed, FrameData.PROPS.size(), first, flat_m,
-			TerrainGen.SPAWN_FLAT_FULL_ANG, widest])
+			TerrainGen.plaza_flat_full_ang(), widest])
 
 
 ## The ground arc in metres between two surface directions at `radius`.

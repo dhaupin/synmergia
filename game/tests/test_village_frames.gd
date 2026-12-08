@@ -76,10 +76,11 @@ const BENCH_RADIUS_M := 100.0
 ## A globe this small cannot carry a 29-60 m ring; the builder must refuse.
 const TINY_RADIUS_M := 30.0
 const TILE_LIFT_M := 0.52
-## The bench store's measured seat (round-27 truth): walk h -1.372 m on a 100 m
-## globe, seat r 99.148 m. The test pins both rather than the sentence alone.
-const BENCH_STORE_WALK_H := -1.372
-const BENCH_STORE_SEAT_R := 99.148
+## THE BENCH'S OWN PAVING (world_bench.tres): a 60 m ring is 0.6 rad on a
+## 100 m globe, so the bench declares a wide plateau. 1.10 rad blend / 0.66 rad
+## fully flat = 110.0 m of paving -- enough for the 60 m row plus its footprint.
+const BENCH_FLAT_ANG := 1.10
+const BENCH_FLAT_FULL_ANG := 0.66
 const SEAT_NUMBER_TOL := 0.02
 
 const TerrainGenRef := preload("res://scenes/worlds/terrain_gen.gd")
@@ -387,45 +388,63 @@ func _run() -> void:
 			"%s: off-flat %.3f m is walk h minus the plaza's %.3f m" % [prop, off_flat, plaza_h])
 	_assert(off_flat_worst <= 0.01,
 		"at %.0f m every row stands on the plaza flat (worst off-flat %.3f m)" % [_radius, off_flat_worst])
+	# THE BENCH'S OWN PAVING: a 60 m ring is 0.6 rad on a 100 m globe, so the
+	# bench world declares a wide plaza flat and the frame must then stand
+	# WHOLE on it -- every seat at or above the base shell, every row on the
+	# paving. The natural paving at the same radius is the negative control.
+	TerrainGenRef.install_plaza_flat(BENCH_FLAT_ANG, BENCH_FLAT_FULL_ANG)
+	var bench_flat_m := TerrainGenRef.plaza_flat_full_ang() * BENCH_RADIUS_M
+	_assert(absf(bench_flat_m - 66.0) <= SEAT_NUMBER_TOL,
+		"the bench's authored paving is %.1f m fully flat at %.0f m (%.2f rad)" % [
+			bench_flat_m, BENCH_RADIUS_M, TerrainGenRef.plaza_flat_full_ang()])
 	var bench_real := _build_real(BENCH_RADIUS_M)
+	TerrainGenRef.install_plaza_flat(0.0, 0.0)
 	var bench_report: Dictionary = bench_real.get_meta("village_frames", {})
 	var bench_built: Array = bench_report.get("built", [])
 	var bench_refused: Array = bench_report.get("refused", [])
 	var bench_seats := _seats_by_prop(bench_report)
-	var store_seat: Dictionary = bench_seats.get("GeneralStore", {})
-	_assert(bench_built.is_empty(),
-		"real ground at %.0f m: the ring cannot stand, so NOTHING is built (built %s)" % [
-			BENCH_RADIUS_M, str(bench_built)])
-	var bench_whole := "" if bench_refused.is_empty() else str(bench_refused[0])
-	_assert(bench_whole.begins_with("plaza frame refused WHOLE")
-			and bench_whole.contains("all-or-nothing"),
-		"the bench gets ONE whole-frame refusal, not a half-built plaza (%s)" % bench_whole)
-	_assert(bench_whole.contains("This planet's plaza flat is 1.60 m wide")
-			and bench_whole.contains("widest authored row is 60.0 m"),
-		"the whole-frame refusal carries BOTH numbers (flat 1.60 m / ring 60.0 m): %s" % bench_whole)
-	_assert(bench_real.get_node_or_null("GeneralStore") == null
-			and bench_real.get_node_or_null("VillageHall") == null,
-		"real ground at %.0f m: no structure half-stands (store AND hall absent)" % BENCH_RADIUS_M)
-	var store_refusal := ""
-	for entry in bench_refused:
-		if str(entry).begins_with("GeneralStore:"):
-			store_refusal = str(entry)
-	_assert(store_refusal.contains("below the base shell"),
-		"the store's per-row refusal names the reason (%s)" % store_refusal)
-	_assert(absf(float(store_seat.get("walk_h", 0.0)) - BENCH_STORE_WALK_H) <= SEAT_NUMBER_TOL
-			and absf(float(store_seat.get("seat_r", 0.0)) - BENCH_STORE_SEAT_R) <= SEAT_NUMBER_TOL,
-		"the store's measured seat is pinned (walk h %.3f m, seat r %.3f m)" % [
-			float(store_seat.get("walk_h", 0.0)), float(store_seat.get("seat_r", 0.0))])
-	var bench_reported_built: Array = []
+	_assert(bench_built.size() == _schema.PROPS.size(),
+		"bench %.0f m with its authored paving: every row builds (built %s, refused %s)" % [
+			BENCH_RADIUS_M, str(bench_built), str(bench_refused)])
+	var bench_worst_off := 0.0
+	var bench_worst_prop := ""
+	var bench_below := ""
+	var bench_missing := ""
 	for prop in _schema.PROPS:
 		var seat: Dictionary = bench_seats.get(str(prop), {})
-		if bool(seat.get("built", false)):
-			bench_reported_built.append(str(prop))
-	_assert(bench_reported_built.is_empty(),
-		"no bench seat reports built=true (%s)" % str(bench_reported_built))
-	var hall_off := float((bench_seats.get("VillageHall", {}) as Dictionary).get("off_flat_m", 0.0))
-	_assert(absf(hall_off) > 1.0,
-		"the bench's off-flat delta is REPORTED, not hidden (hall %.2f m off the plaza flat)" % hall_off)
+		var node: Node3D = bench_real.get_node_or_null(str(prop))
+		if seat.is_empty() or node == null:
+			bench_missing = str(prop)
+			continue
+		var walk_h := float(seat.get("walk_h", 0.0))
+		var seat_off := absf(float(seat.get("off_flat_m", 0.0)))
+		if seat_off > bench_worst_off:
+			bench_worst_off = seat_off
+			bench_worst_prop = "%s off %.3f (walk %.3f, plaza %.3f, dist %.2f m, rad %.3f)" % [
+				prop, float(seat.get("off_flat_m", 0.0)), walk_h, plaza_h,
+				float(seat.get("distance_m", 0.0)), float(seat.get("distance_m", 0.0)) / BENCH_RADIUS_M]
+		if walk_h < 0.0:
+			bench_below = "%s walk h %.2f m" % [prop, walk_h]
+	_assert(bench_missing == "",
+		"bench %.0f m: every row has a measured seat and a built node (missing %s)" % [
+			BENCH_RADIUS_M, bench_missing])
+	_assert(bench_below == "",
+		"bench %.0f m: every seat is at or above the base shell (%s)" % [BENCH_RADIUS_M, bench_below])
+	_assert(bench_worst_off <= 0.01,
+		"bench %.0f m: every row stands on the authored paving (worst off-flat %.3f m: %s)" % [
+			BENCH_RADIUS_M, bench_worst_off, bench_worst_prop])
+	var bench_natural := _build_real(BENCH_RADIUS_M)
+	var natural_report: Dictionary = bench_natural.get_meta("village_frames", {})
+	var natural_refused: Array = natural_report.get("refused", [])
+	var natural_whole := "" if natural_refused.is_empty() else str(natural_refused[0])
+	_assert((natural_report.get("built", []) as Array).is_empty()
+			and natural_whole.begins_with("plaza frame refused WHOLE")
+			and natural_whole.contains("all-or-nothing"),
+		"the natural paving at %.0f m refuses the WHOLE frame, not a half-built plaza (built %s, refused %s)" % [
+			BENCH_RADIUS_M, str(natural_report.get("built", [])), str(natural_refused)])
+	_assert(natural_whole.contains("plaza flat is 1.60 m wide")
+			and natural_whole.contains("widest authored row is 60.0 m"),
+		"the refusal carries BOTH numbers (flat 1.60 m / ring 60.0 m): %s" % natural_whole)
 	# A single row past the layout budget costs the WHOLE frame now: one missing
 	# building is not a plaza either.
 	var budget = _schema.new()
