@@ -108,6 +108,17 @@ func configure_from_data(data) -> void:
 	if int(data.enemy_type) >= 3:
 		patrol_speed = 0.0
 
+## The band rung a monster's kit folds at. A body has no Skill Academy
+## upgrade tier, so the SAME 0..5 ladder ScopeBand keys on is read off the
+## body's own EnemyType (NORMAL 0 .. RAID_BOSS 5): a normal wolf's control is
+## single-target, an elite's is a small ring, a boss's wider still. This is
+## the one place that mapping exists -- do not hand-copy it at a call site.
+func band_level_for(data) -> int:
+	if data == null or not ("enemy_type" in data):
+		return 0
+	return clampi(int(data.enemy_type), 0, ScopeBand.MAX_LEVEL)
+
+
 ## Materialize EnemyData.skills into combat Skills once (lazy: the
 ## DataService catalog may still be filling during boot, and /root
 ## resolution keeps this file free of bare-autoload compile deps).
@@ -127,6 +138,11 @@ func _load_skills() -> void:
 		if schema != null:
 			var skill: Skill = SkillScript.from_schema(schema)
 			if skill != null:
+				# Fold the authored scope bands at the body's own tier, so a
+				# banded control (a howl/grip) fans by EnemyType instead of
+				# every monster sitting on the base single-target rung.
+				skill.upgrade_level = band_level_for(entity.enemy_data)
+				skill.apply_scope_bands()
 				_skills.append(skill)
 
 ## First off-cooldown, castable skill from the kit (null = plain swing).
