@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="AudioMixData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/audio_mix_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "audio_mix"
+crossfade_sec = 1.5

@@ -81,6 +81,7 @@ func _run() -> void:
 	_cues()
 	_zone_music()
 	_loop_truth()
+	await _crossfade()
 	await _settings_door()
 	_finish()
 
@@ -201,6 +202,84 @@ func _zone_music() -> void:
 			"music='%s' playing=%s" % [_audio.current_music(), str(_audio._music_player.playing)])
 
 
+# --- 5b. the crossfade law --------------------------------------------------
+##
+## A zone change used to replace the cue in one frame: the old stream stopped and
+## the new one opened at full level, so every boundary was a cut. The authored
+## length lives in `data/balance/audio_mix.tres`; two players carry it out, and
+## `_music_player` is the ACTIVE cue from the moment it is requested.
+##
+## The gate pins a 0.2 s fade so it measures the two-player handover instead of
+## a wall clock: both cues live at t0, the levels moving in opposite directions
+## at t+0.1, and only the new cue playing with the old one released at t+0.3.
+func _crossfade() -> void:
+	# A guard, not a formality: a missing method throws inside the coroutine and
+	# Godot still exits 0, so the legs below would be SKIPPED and the runner would
+	# print PASS. Name the absence instead, and never let a test vanish quietly.
+	for method in ["set_crossfade_sec", "crossfade_sec"]:
+		if not _audio.has_method(method):
+			_check("the audio service exposes the crossfade law ('%s')" % method, false,
+				"set_crossfade_sec=%s crossfade_sec=%s" % [str(_audio.has_method("set_crossfade_sec")),
+					str(_audio.has_method("crossfade_sec"))])
+			return
+	var ds = root.get_node_or_null("DataService")
+	var plains = ds.get_zone("zone_starter_plains") if ds != null else null
+	var vault = ds.get_zone("zone_dungeon_sunken_vault") if ds != null else null
+	if plains == null or vault == null:
+		_check("the crossfade needs two cues to trade", false, "plains=%s vault=%s" % [str(plains), str(vault)])
+		return
+	var authored: float = AudioMixData.crossfade_seconds()
+	_check("the crossfade length is authored in the mix record",
+		authored > 0.0 and authored <= AudioMixData.MAX_CROSSFADE_SEC,
+		"authored=%.2f s" % authored)
+	_audio.set_crossfade_sec(0.2)
+	_check("the service takes a pinned fade for the gate",
+		is_equal_approx(_audio.crossfade_sec(), 0.2), "live=%.2f s" % _audio.crossfade_sec())
+	_audio.set_crossfade_sec(0.0)
+	_audio.play_zone_music(plains)
+	_check("a cue with nothing playing CUTS in",
+		_audio._music_player.playing and not _audio._music_alt_player.playing,
+		"music='%s'" % _audio.current_music())
+	_audio.set_crossfade_sec(0.2)
+	_audio.play_zone_music(vault)
+	var incoming: AudioStreamPlayer = _audio._music_player
+	var outgoing: AudioStreamPlayer = _audio._music_alt_player
+	_check("a zone change starts a fade: both cues are live",
+		incoming != outgoing and incoming.playing and outgoing.playing
+		and incoming.stream != null and outgoing.stream != null,
+		"in='%s' out='%s'" % [str(incoming.stream), str(outgoing.stream)])
+	var in0: float = incoming.volume_db
+	var out0: float = outgoing.volume_db
+	await create_timer(0.1).timeout
+	_check("the fade moves the two levels in opposite directions",
+		incoming.volume_db > in0 and outgoing.volume_db < out0,
+		"in %.1f -> %.1f dB, out %.1f -> %.1f dB" % [in0, incoming.volume_db, out0, outgoing.volume_db])
+	await create_timer(0.3).timeout
+	_check("at the end only the new cue plays",
+		incoming.playing and not outgoing.playing,
+		"in=%s out=%s music='%s'" % [str(incoming.playing), str(outgoing.playing), _audio.current_music()])
+	_check("the faded-out cue is RELEASED, not left holding a stream",
+		outgoing.stream == null and absf(incoming.volume_db - _audio._music_track_db) <= 0.01,
+		"out stream=%s in=%.1f dB (track %.1f)" % [str(outgoing.stream), incoming.volume_db, _audio._music_track_db])
+	# The authored zero is a legal CUT, not a missing value.
+	_audio.set_crossfade_sec(0.0)
+	_audio.play_zone_music(plains)
+	_check("a zero-length fade CUTS on the same frame",
+		_audio._music_player.playing and not _audio._music_alt_player.playing,
+		"music='%s'" % _audio.current_music())
+	# Audio off stops BOTH players: a track that starts and is then muted would be
+	# a second behaviour behind one toggle.
+	_audio.set_crossfade_sec(0.2)
+	_audio.play_zone_music(vault)
+	_audio.apply_audio_settings({"enable_music": false})
+	_check("disabling music stops both players, not only the active one",
+		not _audio._music_player.playing and not _audio._music_alt_player.playing
+		and _audio.current_music().begins_with("silent"),
+		"music='%s'" % _audio.current_music())
+	_audio.apply_audio_settings({"enable_music": true})
+	_audio.set_crossfade_sec(authored)
+
+
 # --- 6. the settings door ---------------------------------------------------
 
 func _settings_door() -> void:
@@ -228,6 +307,18 @@ func _settings_door() -> void:
 			wanted.append(key)
 	_check("the audio controls are the record's keys", wanted.size() == 5,
 		"controls=%s" % str(wanted))
+	# The voice rows are NAMED REFUSALS, not stored preferences: this tree has no
+	# voice path, so a slider that writes `voice_volume` would save a value no
+	# reader can honour. Both rows must say WHY on screen.
+	var voice_keys: Array = []
+	for key in ["voice_volume", "enable_voice_chat"]:
+		if controls.has(key):
+			voice_keys.append(key)
+	_check("the audio tab stores no voice setting that nothing can honour",
+		voice_keys.is_empty(), "voice controls=%s" % str(voice_keys))
+	var unavailable := _count_unavailable(panel, "no voice path in this build")
+	_check("both voice rows name WHY they are unavailable", unavailable >= 2,
+		"rows=%d" % unavailable)
 	if controls.has("music_volume"):
 		var old: float = float(_pc.get_account_setting("music_volume", 0.8))
 		var slider: HSlider = controls["music_volume"]["control"]
@@ -307,6 +398,18 @@ func _loop_truth() -> void:
 		and _audio.music_zone_state().contains("disabled"),
 		"music='%s' state='%s'" % [_audio.current_music(), _audio.music_zone_state()])
 	_audio.apply_audio_settings({"enable_music": true})
+
+
+## How many rows on screen say they are unavailable for `reason`. A row is the
+## `Unavailable` note `_create_unavailable_row` builds, so the gate reads the
+## text a player would rather than a private flag.
+func _count_unavailable(node: Node, reason: String) -> int:
+	var found: int = 0
+	if node is Label and str(node.name) == "Unavailable" and str((node as Label).text).contains(reason):
+		found += 1
+	for child in node.get_children():
+		found += _count_unavailable(child, reason)
+	return found
 
 
 func _finish() -> void:
