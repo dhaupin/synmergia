@@ -1483,8 +1483,11 @@ func _run() -> void:
 		_fail("Playable classes with an empty kit: %s" % ", ".join(empty_kits))
 
 	# General skills: the class-agnostic verbs every class starts with.
-	# They are the ONLY skills allowed to carry no required_class (a class
-	# tag would hide them from every other class).
+	# They are class-agnostic because EVERY class may learn them. A
+	# `monster_*` skill is the other untagged family: it is a BODY verb bound
+	# to no class at all (a wolf, a boss, a construct), authored in
+	# data/skills/monster, and a class tag would hide it from every enemy.
+	# No third untagged family is allowed.
 	var untagged: Array = []
 	var stray_untagged: Array = []
 	var genskill_dir := DirAccess.open("res://data/skills/general")
@@ -1499,10 +1502,10 @@ func _run() -> void:
 	for sid in skill_id_set.keys():
 		if skill_owner.get(sid, "") == "":
 			untagged.append(sid)
-			if not str(sid).begins_with("general_"):
+			if not (str(sid).begins_with("general_") or str(sid).begins_with("monster_")):
 				stray_untagged.append(sid)
 	if stray_untagged.is_empty():
-		_ok("Every untagged skill is a general_* shared skill (%d)" % untagged.size())
+		_ok("Every untagged skill is a general_* shared skill or a monster_* body verb (%d)" % untagged.size())
 	else:
 		_fail("Untagged skills that are not general_* (tag their class): %s" % ", ".join(stray_untagged))
 	if general_ids.is_empty():
