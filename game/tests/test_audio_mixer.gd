@@ -31,7 +31,10 @@
 ##              a dungeon cue replaces it, and a zone that authors none is named
 ##              silence;
 ##   6 DOOR     the settings panel's audio controls are the record's keys and
-##              moving the music slider moves the Music strip.
+##              moving the music slider moves the Music strip;
+##   7 LOOP     every loop ends at its DECODED frame count (the cues import
+##              QOA-compressed, so `data.size() / 2` put an 11.88 s track's
+##              loop point at 2.4 s), and a stop NAMES the silence it leaves.
 ##
 ## Nothing here was listened to: every leg is a bus index, a dB, a frame count,
 ## a stream flag or a persisted number. Run:
@@ -77,6 +80,7 @@ func _run() -> void:
 	_routes()
 	_cues()
 	_zone_music()
+	_loop_truth()
 	await _settings_door()
 	_finish()
 
@@ -237,6 +241,72 @@ func _settings_door() -> void:
 		slider.value = old
 	root.remove_child(hud)
 	hud.free()
+
+
+# --- 7. a loop ends where the CUE ends, and silence is named ---------------
+##
+## `loop_end` is in FRAMES. The cues import with `compress/mode=2` (QOA), so
+## `data.size()` is the COMPRESSED payload: `data.size() / 2` -- the old
+## formula -- lands at a fraction of the real length and the track restarts
+## early. The decoded length (`get_length() * mix_rate`) is the only honest
+## frame count. A second lie lived beside it: `stop_music()` cleared the track
+## name but left the zone state naming the stopped track, so `current_music()`
+## reported a cue that was not playing.
+func _loop_truth() -> void:
+	_audio.play_music("vault_descent")
+	var stream = _audio._music_player.stream
+	var frames: int = 0
+	var payload_frames: int = 0
+	var seconds: float = 0.0
+	var rate: int = 0
+	if stream is AudioStreamWAV:
+		seconds = stream.get_length()
+		rate = stream.mix_rate
+		frames = int(round(seconds * rate))
+		payload_frames = stream.data.size() / 2
+	_check("the music cue's loop end is its DECODED frame count",
+		stream is AudioStreamWAV and absi(stream.loop_end - frames) <= 1,
+		"loop_end=%d decoded=%d payload/2=%d length=%.2fs rate=%d" % [
+			(stream as AudioStreamWAV).loop_end if stream is AudioStreamWAV else -1,
+			frames, payload_frames, seconds, rate])
+	_check("the payload IS compressed, so data.size()/2 would loop early",
+		payload_frames > 0 and payload_frames * 2 < frames,
+		"payload/2=%d decoded=%d (ratio %.2f)" % [payload_frames, frames,
+			float(payload_frames) / maxf(1.0, float(frames))])
+	_audio.apply_weather({"wind_loop": 1.0})
+	var wind = _audio._loop_players.get("wind", null)
+	var wind_stream = wind.stream if wind != null else null
+	var wind_frames: int = 0
+	if wind_stream is AudioStreamWAV:
+		wind_frames = int(round(wind_stream.get_length() * wind_stream.mix_rate))
+	_check("an ambience loop ends at its decoded frame count too",
+		wind_stream is AudioStreamWAV and absi(wind_stream.loop_end - wind_frames) <= 1,
+		"wind loop_end=%d decoded=%d" % [
+			(wind_stream as AudioStreamWAV).loop_end if wind_stream is AudioStreamWAV else -1,
+			wind_frames])
+	_audio.apply_weather({})
+	# A zone cue FIRST, so the state names a track before the stop: asserting
+	# silence straight after a request that was already silent would pass on
+	# the stale state rather than on the stop.
+	var ds = root.get_node_or_null("DataService")
+	var plains = ds.get_zone("zone_starter_plains") if ds != null else null
+	if plains != null:
+		_audio.play_zone_music(plains)
+	_check("a zone cue is named in the state before the stop",
+		plains != null and _audio.music_zone_state() == "synmergia_theme",
+		"state='%s'" % _audio.music_zone_state())
+	_audio.stop_music()
+	_check("stop_music leaves a NAMED silence, not the stopped track's name",
+		not _audio._music_player.playing and _audio.current_music().begins_with("silent")
+		and _audio.music_zone_state() != "synmergia_theme",
+		"music='%s' state='%s'" % [_audio.current_music(), _audio.music_zone_state()])
+	_audio.play_music("vault_descent")
+	_audio.apply_audio_settings({"enable_music": false})
+	_check("disabling music names WHY it is silent",
+		_audio.current_music().begins_with("silent")
+		and _audio.music_zone_state().contains("disabled"),
+		"music='%s' state='%s'" % [_audio.current_music(), _audio.music_zone_state()])
+	_audio.apply_audio_settings({"enable_music": true})
 
 
 func _finish() -> void:
