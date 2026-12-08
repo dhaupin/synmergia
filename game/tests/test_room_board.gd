@@ -253,6 +253,54 @@ func _run() -> void:
 		_check(panel.row_count() == svc.list_rooms(hero).size() and not _zone_ids(panel).is_empty(),
 			"and the tapped board lists the rooms", "rows=%d" % panel.row_count())
 
+	# --- 8. the room the peer stands in -------------------------------------
+	# `InstanceService.view_for_peer` was built and gated but NOTHING rendered
+	# it: a player in a room had no surface naming the room or who stands
+	# there. The board's self section is that surface, and it reads ONE peer's
+	# view -- a peer in the lobby renders no roster at all.
+	pm.set_local_player(hero)
+	panel.open_board("")
+	await process_frame
+	_check(panel.room_section_visible(),
+		"the board renders the room the local peer stands in")
+	_check(panel.room_member_ids() == ["room_board_hero"],
+		"with the peer's own id as its only member", str(panel.room_member_ids()))
+	_check(panel.room_line().find(str(depths_zone.display_name)) >= 0,
+		"and the zone's own name in the line", panel.room_line())
+	var sidekick = await _hero("room_board_sidekick", 60)
+	zm.add_to_instance(sidekick, depths_room)
+	panel.refresh()
+	await process_frame
+	_check(panel.room_member_ids() == ["room_board_hero", "room_board_sidekick"],
+		"a second body seated in the room appears in the same read",
+		str(panel.room_member_ids()))
+	_check(_self_labels(panel).has("room_board_sidekick")
+		and _self_labels(panel).has("room_board_hero (you)"),
+		"and the rows name both, the local peer marked", str(_self_labels(panel)))
+	# A peer standing in no room gets no members: the view is per peer, not a
+	# roster handed to whoever asks.
+	pm.set_local_player(low)
+	panel.open_board("")
+	await process_frame
+	_check(not panel.room_section_visible() and panel.room_member_ids().is_empty(),
+		"a peer in the lobby renders no members")
+	# The leave door, from the same panel, through the service's own exit.
+	pm.set_local_player(hero)
+	panel.open_board("")
+	await process_frame
+	var leave_btn: Button = panel.get_node_or_null("Panel/Main/SelfRoom/LeaveRoomButton")
+	_check(leave_btn != null and leave_btn.visible,
+		"the room section carries a leave door")
+	if leave_btn != null:
+		leave_btn.pressed.emit()
+	await process_frame
+	_check(str(svc.view_for_peer("room_board_hero").get("room_id", "x")) == "",
+		"pressing it frees the peer's seat through leave_room")
+	_check(zm.get_entity_zone_id(hero) != depths_room,
+		"and the body stands outside the room", zm.get_entity_zone_id(hero))
+	_check(not panel.room_section_visible(),
+		"the section disappears once the peer is in the lobby")
+
 	_finish()
 
 
@@ -268,6 +316,18 @@ func _find_button(root_node: Node, item_name: String) -> Button:
 		if found != null:
 			return found
 	return null
+
+
+## The self-room member rows, as rendered label text (one source: the panel).
+func _self_labels(panel) -> Array:
+	var out: Array = []
+	var box: Node = panel.get_node_or_null("Panel/Main/SelfRoom/SelfRoomMembers")
+	if box == null:
+		return out
+	for child in box.get_children():
+		if child is Label:
+			out.append((child as Label).text)
+	return out
 
 
 ## Every room id the panel currently lists (the board's own read).
