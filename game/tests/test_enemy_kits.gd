@@ -15,6 +15,14 @@
 ##      This is the defect the round fixed: COMBAT only begins inside
 ##      `attack_range`, so a ranged kit skill could never fire before.
 ##   4. EMPTY KIT: a template with no skills never logs a phantom cast.
+##   5. LINE OF SIGHT: a bolt into a wall does not damage.
+##   6. FAN-OUT: a ring skill hits the authored ring and nothing outside it.
+##   7. TIERS: every archetype that should cast authors a kit, and the
+##      kitless set is an EXPLICIT allowlist (a new template with no kit
+##      refuses by name until it is classified).
+##   8. CONTROL BY TIER: a monster has no academy upgrade tier, so its band
+##      rung is its own EnemyType -- a normal's grip is single-target, an
+##      elite's lands on two bodies, and nothing outside the ring is touched.
 ##
 ##   cd game && godot --headless --path . --script res://tests/test_enemy_kits.gd
 ##
@@ -26,6 +34,7 @@ var _fail := 0
 
 var EnemyScript: GDScript
 var EnemyAIScript: GDScript
+var EnemyDataScript: GDScript
 var DS: Node
 
 
@@ -76,8 +85,10 @@ func _run() -> void:
 	seed(20261206)
 	EnemyScript = load("res://entities/enemy.gd")
 	EnemyAIScript = load("res://core/ai/enemy_ai.gd")
+	EnemyDataScript = load("res://core/schemas/enemy_data.gd")
 	DS = root.get_node_or_null("DataService")
 	_ok("Enemy + EnemyAI scripts load", EnemyScript != null and EnemyAIScript != null)
+	_ok("the EnemyData schema loads", EnemyDataScript != null)
 	_ok("DataService present", DS != null)
 	if EnemyScript == null or EnemyAIScript == null or DS == null:
 		return
@@ -392,9 +403,174 @@ func _run() -> void:
 	for data in templates:
 		if not (data.skills as Array).is_empty():
 			with_kit += 1
-	_ok("the kit coverage reaches 15 of 32 templates", with_kit == 15,
+	_ok("the kit coverage reaches 26 of 32 templates", with_kit == 26,
 		"(found %d)" % with_kit)
+
+	# Every CHAMPION and above (the tier between an elite and a boss) casts too.
+	var high_kitless: Array = []
+	for data in templates:
+		if int(data.enemy_type) >= 2 and (data.skills as Array).is_empty():
+			high_kitless.append("%s (type %d)" % [str(data.id), int(data.enemy_type)])
+	_ok("every CHAMPION-and-above archetype authors a kit", high_kitless.is_empty(),
+		"(kitless: %s)" % ", ".join(high_kitless))
+
+	# THE KITLESS ALLOWLIST. A body below level 20 that is not a champion/boss
+	# is the young-critter tier and fights bare on purpose; the training dummy
+	# must never cast. Any OTHER kitless template is a refusal by name, so a
+	# newly authored enemy cannot ship silent.
+	var allow_kitless := ["field_hopper", "gloam_whisp_moth", "slime",
+		"thistle_boar", "training_dummy", "tusker_sow"]
+	var unexplained: Array = []
+	var allow_seen := {}
+	for data in templates:
+		if not (data.skills as Array).is_empty():
+			continue
+		var eid := str(data.id)
+		if eid in allow_kitless:
+			allow_seen[eid] = true
+			continue
+		unexplained.append(_kit_refusal(data))
+	_ok("every kitless template is on the explicit allowlist", unexplained.is_empty(),
+		"(%s)" % ", ".join(unexplained))
+	var allow_missing: Array = []
+	for eid in allow_kitless:
+		if not allow_seen.has(str(eid)):
+			allow_missing.append(str(eid))
+	_ok("every allowlisted template exists and is kitless", allow_missing.is_empty(),
+		"(stale allowlist rows: %s)" % ", ".join(allow_missing))
+
+	# A brand-new template with no kit is REFUSED BY NAME until classified.
+	var synthetic = EnemyDataScript.new()
+	synthetic.id = "unclassified_new_archetype"
+	synthetic.level = 40
+	synthetic.skills.clear()
+	var synthetic_gap := _kit_refusal(synthetic)
+	_ok("a new kitless archetype is refused by name",
+		synthetic_gap.contains("unclassified_new_archetype"),
+		"(%s)" % synthetic_gap)
+
+	# --- 8. CONTROL BY TIER: the band rung is the body's EnemyType.
+	var level_want := [["wolf", 0], ["gloamwood_stalker", 1],
+		["bloomwrought_warden", 2], ["vault_warden", 3], ["clockwork_saint", 4]]
+	var level_wrong: Array = []
+	for pair in level_want:
+		var probe_ai: Node = EnemyAIScript.new()
+		var got: int = -1
+		if probe_ai.has_method("band_level_for"):
+			got = int(probe_ai.band_level_for(DS.get_enemy(str(pair[0]))))
+		probe_ai.free()
+		if got != int(pair[1]):
+			level_wrong.append("%s -> %d (want %d)" % [str(pair[0]), got, int(pair[1])])
+	_ok("a monster's band rung is its own EnemyType", level_wrong.is_empty(),
+		"(%s)" % ", ".join(level_wrong))
+
+	# An ELITE's banded grip folds the rare control row: a 4 m ring, cap 2.
+	var elite_data = DS.get_enemy("gloamwood_stalker")
+	var elite_body: Node3D = _make_enemy(elite_data, Vector3(0, 1100, 0))
+	await process_frame
+	var elite_ai: Node = EnemyAIScript.new()
+	elite_body.attach_ai(elite_ai)
+	elite_ai.configure_from_data(elite_data)
+	elite_ai._load_skills()
+	var elite_grip = null
+	for s in elite_ai._skills:
+		if str(s.skill_id) == "monster_grip":
+			elite_grip = s
+	_ok("an elite's grip folds the banded control row",
+		elite_grip != null and bool(elite_grip.control_aoe)
+			and is_equal_approx(float(elite_grip.control_radius), 4.0)
+			and int(elite_grip.control_max_targets) == 2,
+		"(aoe %s radius %.1f cap %d)" % [
+			str(elite_grip.control_aoe) if elite_grip != null else "none",
+			float(elite_grip.control_radius) if elite_grip != null else -1.0,
+			int(elite_grip.control_max_targets) if elite_grip != null else -1])
+
+	var es := root.get_node_or_null("EntityService")
+	var ctl_a: Node3D = _make_enemy(
+		DS.get_enemy("training_dummy"), Vector3(1.2, 1100, 0), 5000)
+	var ctl_b: Node3D = _make_enemy(
+		DS.get_enemy("training_dummy"), Vector3(2.0, 1100, 0), 5000)
+	var ctl_c: Node3D = _make_enemy(
+		DS.get_enemy("training_dummy"), Vector3(9.0, 1100, 0), 5000)
+	await process_frame
+	for pair in [[elite_body, "kit_ctl_caster"], [ctl_a, "kit_ctl_a"],
+			[ctl_b, "kit_ctl_b"], [ctl_c, "kit_ctl_c"]]:
+		var body: Node3D = pair[0]
+		body.entity_id = str(pair[1])
+		if es != null and es.has_method("register_entity"):
+			es.register_entity(body)
+	if elite_grip != null:
+		cs.execute_skill(elite_body, elite_grip, ctl_a)
+	await process_frame
+	await physics_frame
+	await process_frame
+	await physics_frame
+	await process_frame
+	var st_a: int = (ctl_a.status_effects as Array).size() if "status_effects" in ctl_a else -1
+	var st_b: int = (ctl_b.status_effects as Array).size() if "status_effects" in ctl_b else -1
+	var st_c: int = (ctl_c.status_effects as Array).size() if "status_effects" in ctl_c else -1
+	_ok("an elite's control lands on the primary target", st_a > 0, "(%d statuses)" % st_a)
+	_ok("the same control fans to a second body inside the ring", st_b > 0,
+		"(%d statuses at 2.0 m, ring 4.0 m)" % st_b)
+	_ok("a body outside the control ring is untouched", st_c == 0,
+		"(%d statuses at 9.0 m)" % st_c)
+
+	# A NORMAL body's grip stays single-target (band rung 0).
+	var normal_data = DS.get_enemy("salt_wretch")
+	var normal_body: Node3D = _make_enemy(normal_data, Vector3(0, 1300, 0))
+	await process_frame
+	var normal_ai: Node = EnemyAIScript.new()
+	normal_body.attach_ai(normal_ai)
+	normal_ai.configure_from_data(normal_data)
+	normal_ai._load_skills()
+	var normal_grip = null
+	for s in normal_ai._skills:
+		if str(s.skill_id) == "monster_grip":
+			normal_grip = s
+	_ok("a normal body's grip keeps the single-target rung",
+		normal_grip != null and not bool(normal_grip.control_aoe)
+			and is_equal_approx(float(normal_grip.control_radius), 0.0),
+		"(aoe %s radius %.1f)" % [
+			str(normal_grip.control_aoe) if normal_grip != null else "none",
+			float(normal_grip.control_radius) if normal_grip != null else -1.0])
+	var sole_a: Node3D = _make_enemy(
+		DS.get_enemy("training_dummy"), Vector3(1.2, 1300, 0), 5000)
+	var sole_b: Node3D = _make_enemy(
+		DS.get_enemy("training_dummy"), Vector3(2.0, 1300, 0), 5000)
+	await process_frame
+	for pair in [[normal_body, "kit_sole_caster"], [sole_a, "kit_sole_a"],
+			[sole_b, "kit_sole_b"]]:
+		var body: Node3D = pair[0]
+		body.entity_id = str(pair[1])
+		if es != null and es.has_method("register_entity"):
+			es.register_entity(body)
+	if normal_grip != null:
+		cs.execute_skill(normal_body, normal_grip, sole_a)
+	await process_frame
+	await physics_frame
+	await process_frame
+	await physics_frame
+	await process_frame
+	var sole_a_st: int = (sole_a.status_effects as Array).size() if "status_effects" in sole_a else -1
+	var sole_b_st: int = (sole_b.status_effects as Array).size() if "status_effects" in sole_b else -1
+	_ok("a normal body's control lands on its one target", sole_a_st > 0,
+		"(%d statuses)" % sole_a_st)
+	_ok("a normal body's control does NOT fan to a second body", sole_b_st == 0,
+		"(%d statuses at 2.0 m)" % sole_b_st)
 
 	# Guards the vacuous-pass trap: a script error aborts the run with a
 	# small pass count and Godot still exits 0. Every planned leg must show.
-	_ok("all planned legs ran to the end", _pass >= 26, "(%d checks)" % _pass)
+	_ok("all planned legs ran to the end", _pass >= 38, "(%d checks)" % _pass)
+
+
+## The kit policy: an empty kit is legal ONLY for an allowlisted young
+## critter or the dummy. Returns "" when the template is fine, else the
+## named refusal the gate (and a future loader) can report.
+func _kit_refusal(data) -> String:
+	var ids: Array = data.skills if "skills" in data else []
+	if not ids.is_empty():
+		return ""
+	if "is_dummy" in data and bool(data.is_dummy):
+		return ""
+	return "REFUSED: %s authors no kit and is not on the kitless allowlist (level %d)" % [
+		str(data.id), int(data.level)]

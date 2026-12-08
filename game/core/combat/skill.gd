@@ -492,7 +492,12 @@ func execute(caster, target = null, ground_position: Vector3 = Vector3.ZERO, def
 	# Apply crowd control (deferred on hitbox casts: landed hits only). When
 	# the control verb is banded, the sweep owns the ring AND the CC debuff
 	# entries (an AoE stun must hit every hostile in reach, not one target).
-	var banded_control := scope_bands and control_aoe and _has_control_payload()
+	# A control skill that opts into the band rides the control table at EVERY
+	# rung, not only once the band grants a ring: the base row is single-target
+	# (cap 1) and the sweep's cap must come from that row, not from the hitbox's
+	# own geometry. Without this a banded entry-only control fell through to the
+	# per-hit fan and a normal body's grip controlled every body it touched.
+	var banded_control := scope_bands and _has_control_payload()
 	if (crowd_control_type != "" or taunt_targets) and not defer_target_effects:
 		if banded_control:
 			result.control_targets = apply_banded_control(caster, target, ground_position)
@@ -1082,7 +1087,11 @@ func apply_banded_guard(caster, target, amount: int) -> int:
 ## hostile in reach). Returns the number of bodies controlled. A single-target
 ## control keeps the old shape: only the named target is affected.
 func apply_banded_control(caster, target, ground_position: Vector3) -> int:
-	if crowd_control_type == "" and not taunt_targets:
+	# An entry-only control (a debuff whose ControlFlags record says stun/root/
+	# slow) is a control payload too -- `_has_control_payload` says so, and the
+	# loop below applies those entries. The old guard only allowed a typed CC or
+	# a taunt, so a banded grip/howl with authored entries controlled nobody.
+	if crowd_control_type == "" and not taunt_targets and not _has_cc_entry():
 		return 0
 	var radius := maxf(control_radius, aoe_radius)
 	var bodies: Array = []

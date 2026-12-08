@@ -393,7 +393,10 @@ func _apply_skill_effects(skill: Skill, caster, target) -> void:
 	# so every hostile in reach is covered exactly once and a dodged swing
 	# covers nobody. A banded GUARD already ran at cast (ally-support does not
 	# wait on a hit), so the sweep must not re-apply its buffs.
-	var banded_control: bool = skill.scope_bands and skill.control_aoe and skill._has_control_payload()
+	# A banded control rides the control table at EVERY rung (see Skill.execute):
+	# the base row's cap is 1, so a normal body's authored grip controls one
+	# body while an elite's fans to its band's ring and cap.
+	var banded_control: bool = skill.scope_bands and skill._has_control_payload()
 	if banded_control:
 		if not skill._banded_fx_done:
 			skill.apply_banded_control(caster, target, Vector3.ZERO)
