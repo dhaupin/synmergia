@@ -180,7 +180,12 @@ func apply_authoritative(caster: Node, skill: Skill, target: Node = null) -> Dic
 		return {"success": false, "reason": "no-skill", "damage_dealt": 0, "targets_hit": []}
 	if not skill.can_cast(caster):
 		return {"success": false, "reason": "cannot_cast", "damage_dealt": 0, "targets_hit": []}
-	var result := skill.execute(caster, target, Vector3.ZERO, skill.hitbox_size > 0)
+	# Deferral exists so a DAMAGE cast's CC/DoT lands only on a hit that actually
+	# happened. A cast with no damage roll has no miss, so its authored control
+	# lands at cast on the target the host resolved -- otherwise a pure snare
+	# would depend on a sweep finding a body it already holds by name.
+	var defers: bool = skill.hitbox_size > 0 and skill.get_damage_range().y > 0
+	var result := skill.execute(caster, target, Vector3.ZERO, defers)
 	if bool(result.get("success", false)) and skill.hitbox_size > 0:
 		create_hitbox(caster, skill, target, Vector3.ZERO, result.get("targets_hit", []))
 	return result

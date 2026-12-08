@@ -19,9 +19,19 @@
 ##   - the resolver refuses a nameless skill record, a body the host does not
 ##     hold, and a target with no damage door.
 ##
+## Round 29 extends the same receipt to the other two kinds, and to the cost:
+##   - a joined MEND is applied on the host's ally through the shared door, and
+##     `applied` is the SIGNED health delta (negative), so a client's 10-point
+##     prediction settles to the host's authored 40 by healing only the gap;
+##   - a mend on a full-health ally reports 0 and DAMAGES NOBODY, while the
+##     host's caster still pays its 25 mana exactly once;
+##   - a joined CONTROL lands its authored status on the host's target and
+##     reports a 0 health delta;
+##   - a mend whose caster the host does not hold refuses `actor-not-live`, and
+##     a mend the host's body cannot pay is legal but NOT executed (applied 0).
 ## Two sessions in ONE process on loopback, with probe bodies, is the harness.
-## What this does NOT hold: two machines, loot authority, heal/control
-## application, mana or cooldown authority.
+## What this does NOT hold: two machines, loot authority, or a client-side
+## readback of the host's mana/cooldown.
 extends SceneTree
 
 const PORT: int = 18160
@@ -31,10 +41,16 @@ const GUEST: String = "guest"
 const WOLF: String = "wolf"
 const WOLF2: String = "wolf2"
 const WOLF3: String = "wolf3"
+const ALLY: String = "ally"
 const HEALTH: int = 500
 const RECORD: String = "res://data/balance/intent_bounds.tres"
 const RANGED_SKILL: String = "res://data/skills/ranger/human_aimed_shot.tres"
 const MELEE_SKILL: String = "res://data/skills/akkan_attacker/human_attacker_sig.tres"
+const HEAL_SKILL: String = "res://data/skills/healer/human_holy_light.tres"
+## A pure control with its debuff applied at cast (no band fan-out), so the
+## probe's target -- held only in the resolver's body table -- is the body the
+## status must land on.
+const CONTROL_SKILL: String = "res://data/skills/mage/human_arcane_slow.tres"
 const SkillScript = preload("res://core/combat/skill.gd")
 const SkillIntentGate = preload("res://core/net/skill_intent_gate.gd")
 const HostIntentResolver = preload("res://core/net/host_intent_resolver.gd")
@@ -47,38 +63,58 @@ var _cs = null
 var _host_applied: Array = []
 var _reconciled: Array = []
 var _rolled_back: Array = []
+var _acks: Array = []
 
 
 class Body extends Node3D:
 	var entity_id := ""
 	var level := 10
 	var character_class := ""
-	# A rating high enough that the single hit roll cannot miss: the authority
-	# legs must not be flaky on a 10% miss.
-	var stats := {"hit_rating": 100000.0}
+	# The hitbox sweep reads a body's team when it decides who a ring may hit.
+	var team_id := 0
+	# Mana is a real cost the host pays when its door executes, so the probe
+	# body carries it and the receipt reads the number before/after.
+	var current_mana := 1000
+	var max_mana := 1000
+	# A rating high enough that the single hit roll cannot miss (and a crit
+	# chance low enough that a heal cannot double-roll): the authority legs
+	# must not be flaky on a 10% miss or a lucky crit.
+	var stats := {"hit_rating": 100000.0, "crit_chance": -100000.0}
 	func get_attack_power() -> int:
 		return 40
 	func get_spell_power() -> int:
 		return 0
 	func get_healing_power() -> int:
 		return 0
+	# The hitbox sweep may also touch the caster body; a probe stays answerable.
+	func take_damage(_amount: int, _source = null, _damage_type: String = "", _crit: bool = false) -> void:
+		pass
+	func is_alive() -> bool:
+		return true
+	func apply_status_effect(_effect) -> void:
+		pass
 
 
 class Mark extends Node3D:
 	var entity_id := "wolf"
 	var level := 1
+	var team_id := 0
 	# Negative defence ratings clamp every avoidance chance to 0, so the
 	# measured number is the damage the door applied, not a dodge.
 	var stats := {"dodge_rating": -100000.0, "parry_rating": -100000.0, "block_rating": -100000.0}
 	var health := HEALTH
+	var max_health := HEALTH
+	# Every effect the shared door seats on this body, so a control leg can
+	# assert the authored status landed on the HOST's target.
+	var statuses: Array = []
 	func take_damage(amount: int, _source = null, _damage_type: String = "", _crit: bool = false) -> void:
 		health -= amount
 	func heal(amount: int) -> void:
-		health += amount
+		health = min(max_health, health + amount)
 	func is_alive() -> bool:
 		return health > 0
-	func apply_status_effect(_effect) -> void:
-		pass
+	func apply_status_effect(effect) -> void:
+		statuses.append(effect)
 
 
 func _initialize() -> void:
@@ -141,6 +177,8 @@ func _run() -> void:
 	if not joined:
 		_finish()
 		return
+	_client.intent_acknowledged.connect(func(tick: int) -> void:
+		_acks.append(tick))
 	_client.prediction_reconciled.connect(func(predicted: float, applied: float) -> void:
 		_reconciled.append({"predicted": predicted, "applied": applied}))
 	_client.prediction_rolled_back.connect(func(amount: float, code: String) -> void:
@@ -272,6 +310,130 @@ func _run() -> void:
 	_assert(host_wolf.health == before - own_delta,
 		"the host's wolf did not lose a second hit (%d)" % host_wolf.health)
 
+	# --- G. a joined HEAL is applied on the host and settles ---------------
+	var heal_schema = load(HEAL_SKILL)
+	var control_schema = load(CONTROL_SKILL)
+	_assert(heal_schema != null and control_schema != null,
+		"the heal and control records load")
+	var host_ally: Mark = null
+	if heal_schema != null:
+		# Section E armed the gate with the host's session for its own cast;
+		# the mend legs are the JOINED side's, so re-arm it here.
+		SkillIntentGate.install(_client)
+		host_actor.character_class = "human_cleric"
+		host_actor.current_mana = 1000
+		host_ally = Mark.new()
+		host_ally.entity_id = ALLY
+		host_ally.health = 460
+		root.add_child(host_ally)
+		HostIntentResolver.install_bodies({GUEST: host_actor, WOLF: host_wolf,
+			WOLF3: host_wolf3, ALLY: host_ally})
+		var guest_healer := Body.new()
+		guest_healer.entity_id = GUEST
+		guest_healer.character_class = "human_cleric"
+		root.add_child(guest_healer)
+		var guest_ally := Mark.new()
+		guest_ally.entity_id = ALLY
+		guest_ally.health = 460
+		root.add_child(guest_ally)
+		await process_frame
+		var heal: Skill = SkillScript.from_schema(heal_schema)
+		heal.cooldown = 0.0
+		var acks_before: int = _acks.size()
+		var heal_cast: Dictionary = _cs.execute_skill(guest_healer, heal, guest_ally)
+		_assert(bool(heal_cast.get("success", false)),
+			"a joined mend runs as prediction (%s)" % str(heal_cast.get("reason", "")))
+		_assert(bool(heal_cast.get("net", {}).get("pending", false)),
+			"the mend is pending the host's verdict")
+		var predicted_heal: float = -float(heal_cast.get("heal_applied", 0))
+		_assert(predicted_heal < 0.0,
+			"the client predicted a mend (%.0f health)" % predicted_heal)
+		var heal_ack := _drive_until(func() -> bool: return _acks.size() > acks_before, 3000)
+		_assert(heal_ack, "the host's verdict on the mend reaches the client")
+		var applied_heal: float = float(_client.last_intent_ack.get("applied", 1.0))
+		_assert(is_equal_approx(applied_heal, -40.0),
+			"the host applied the authored 40-point mend as a negative delta (%.0f)" % applied_heal)
+		_assert(host_ally.health == 500,
+			"the host's ally was mended to full (%d of %d)" % [host_ally.health, HEALTH])
+		_assert(guest_ally.health == host_ally.health,
+			"the client's ally settles on the host's number (%d vs %d)" % [guest_ally.health, host_ally.health])
+		_assert(host_actor.current_mana == 975,
+			"the host's caster paid the mend's 25 mana once (%d)" % host_actor.current_mana)
+
+		# G2. a pinned client mend settles to the host's authored amount.
+		host_ally.health = 460
+		guest_ally.health = 460
+		var reconciles_before: int = _reconciled.size()
+		var acks2: int = _acks.size()
+		var pinned_heal: Skill = SkillScript.from_schema(heal_schema)
+		pinned_heal.heal_amount = 10
+		pinned_heal.cooldown = 0.0
+		var pinned_heal_cast: Dictionary = _cs.execute_skill(guest_healer, pinned_heal, guest_ally)
+		_assert(bool(pinned_heal_cast.get("success", false)), "a pinned 10-point mend predicts")
+		var mend_predicted: float = -float(pinned_heal_cast.get("heal_applied", 0))
+		_assert(is_equal_approx(mend_predicted, -10.0),
+			"the client predicted its own copy's mend (%.0f)" % mend_predicted)
+		var pinned_ack := _drive_until(func() -> bool: return _acks.size() > acks2, 3000)
+		_assert(pinned_ack, "the host's mend verdict reaches the client")
+		var applied2: float = float(_client.last_intent_ack.get("applied", 0.0))
+		_assert(is_equal_approx(applied2, -40.0),
+			"the host healed its own authored amount (%.0f)" % applied2)
+		_assert(guest_ally.health == 500 and host_ally.health == 500,
+			"both allies settle to full (%d / %d)" % [guest_ally.health, host_ally.health])
+		_assert(_reconciled.size() == reconciles_before + 1,
+			"exactly one reconciliation settled the mend (%d new)" % (_reconciled.size() - reconciles_before))
+		if _reconciled.size() > reconciles_before:
+			var rec: Dictionary = _reconciled[reconciles_before]
+			_assert(is_equal_approx(float(rec.get("predicted", 0.0)), mend_predicted),
+				"the reconciliation names the predicted mend (%.0f)" % float(rec.get("predicted", 0.0)))
+			_assert(is_equal_approx(float(rec.get("applied", 0.0)), -40.0),
+				"the reconciliation names the host's mend (%.0f)" % float(rec.get("applied", 0.0)))
+
+		# G3. a full-health mend restores 0 and must not damage; mana still paid.
+		var acks3: int = _acks.size()
+		var mana_before: int = host_actor.current_mana
+		var full_heal: Skill = SkillScript.from_schema(heal_schema)
+		full_heal.cooldown = 0.0
+		var full_cast: Dictionary = _cs.execute_skill(guest_healer, full_heal, guest_ally)
+		_assert(bool(full_cast.get("success", false)), "a mend on a full ally still casts")
+		var full_ack := _drive_until(func() -> bool: return _acks.size() > acks3, 3000)
+		_assert(full_ack, "the host's verdict on the full-health mend arrives")
+		_assert(is_zero_approx(float(_client.last_intent_ack.get("applied", 1.0))),
+			"a mend on a full-health ally reports a 0 delta (%.1f)" % float(_client.last_intent_ack.get("applied", 1.0)))
+		_assert(host_ally.health == HEALTH and guest_ally.health == HEALTH,
+			"a full-health mend damaged nobody (%d / %d)" % [host_ally.health, guest_ally.health])
+		_assert(host_actor.current_mana == mana_before - 25,
+			"the host still paid the mend's mana (%d -> %d)" % [mana_before, host_actor.current_mana])
+
+	# --- H. a joined CONTROL lands its status on the host ------------------
+	if control_schema != null and host_ally != null:
+		host_actor.character_class = "human_sorcerer"
+		var slow: Skill = SkillScript.from_schema(control_schema)
+		slow.cooldown = 0.0
+		var built: Dictionary = NetAuthority.intent_for_skill(slow, GUEST, WOLF, 0.0,
+			int(_client.status().get("tick", 0)))
+		_assert(bool(built.get("ok", false)),
+			"the slow derives an intent (%s)" % str(built.get("code", "")))
+		var control_intent: Dictionary = built.get("intent", {})
+		_assert(str(control_intent.get("kind", "")) == NetAuthority.KIND_CONTROL,
+			"the slow claims the control kind ('%s')" % str(control_intent.get("kind", "")))
+		var statuses_before: int = host_wolf.statuses.size()
+		var wolf_health_before: int = host_wolf.health
+		var acks4: int = _acks.size()
+		var send: Dictionary = _client.send_intent(control_intent)
+		_assert(bool(send.get("ok", false)),
+			"the control intent reaches the wire (%s)" % str(send.get("code", "")))
+		var status_ok := _drive_until(
+			func() -> bool: return host_wolf.statuses.size() > statuses_before, 3000)
+		_assert(status_ok, "the host's target received the authored status")
+		_assert(host_wolf.statuses.size() == statuses_before + 1,
+			"exactly one status landed on the host's target (%d new)" % (host_wolf.statuses.size() - statuses_before))
+		_assert(host_wolf.health == wolf_health_before,
+			"control deals no health (%d -> %d)" % [wolf_health_before, host_wolf.health])
+		_drive_until(func() -> bool: return _acks.size() > acks4, 3000)
+		_assert(is_zero_approx(float(_client.last_intent_ack.get("applied", 1.0))),
+			"control reports a 0 health delta (%.1f)" % float(_client.last_intent_ack.get("applied", 1.0)))
+
 	# --- F. the resolver's named refusals ---------------------------------
 	var no_skill: Dictionary = HostIntentResolver.apply({
 		"kind": "damage", "actor": GUEST, "target": WOLF, "skill_id": "skill_nope", "damage": 1.0})
@@ -290,6 +452,23 @@ func _run() -> void:
 		"a target the host does not hold refuses target-not-live ('%s')" % str(no_target.get("code", "")))
 	_assert(is_zero_approx(float(no_target.get("applied", -1.0))),
 		"a refused intent applied nothing (%.1f)" % float(no_target.get("applied", -1.0)))
+	var no_heal_actor: Dictionary = HostIntentResolver.apply({
+		"kind": "heal", "actor": "nobody", "target": ALLY,
+		"skill_id": "human_holy_light", "damage": 0.0})
+	_assert(str(no_heal_actor.get("code", "")) == NetAuthority.REFUSE_ACTOR_NOT_LIVE,
+		"a mend whose caster has no body refuses actor-not-live ('%s')" % str(no_heal_actor.get("code", "")))
+	var mana_left: int = host_actor.current_mana
+	host_actor.current_mana = 0
+	var broke: Dictionary = HostIntentResolver.apply({
+		"kind": "heal", "actor": GUEST, "target": ALLY,
+		"skill_id": "human_holy_light", "damage": 0.0})
+	_assert(bool(broke.get("ok", false)) and not bool(broke.get("executed", true)),
+		"a mend its caster cannot pay is legal but NOT executed (executed=%s)" % str(broke.get("executed", true)))
+	_assert(is_zero_approx(float(broke.get("applied", -1.0))),
+		"the unaffordable mend applied nothing (%.1f)" % float(broke.get("applied", -1.0)))
+	_assert(host_ally.health == HEALTH,
+		"the unaffordable mend left the ally at %d" % host_ally.health)
+	host_actor.current_mana = mana_left
 
 	HostIntentResolver.clear_bodies()
 	SkillIntentGate.clear()

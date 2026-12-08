@@ -26,10 +26,18 @@
 ## table with `install_bodies()` (the same test seam `NetAuthority.install`
 ## uses); production never installs one.
 ##
-## What this file does NOT hold: heal/control application (a non-damage intent
-## is accepted and resolved on its own rail, reported as `applied: 0`), loot
-## authority, mana or cooldown authority, or prediction reconciliation (the
-## session owns that). Preload-only: no autoload, no class_name.
+## All THREE kinds resolve through the same door: damage, heal and control.
+## `applied` is a SIGNED HEALTH DELTA -- damage positive, a mend negative by the
+## amount it actually restored (a full-health mend is 0), control 0. That one
+## sign convention is what lets the session settle a prediction with one rule:
+## `host_applied - predicted` is a damage when positive and a heal when negative.
+##
+## Mana and cooldown are spent on the HOST when the shared door executes (a
+## body that cannot pay refuses `cannot-cast`), so a joined caster pays once on
+## the host and its prediction is settled by the health delta, not by resources.
+##
+## What this file does NOT hold: loot authority, or prediction reconciliation
+## (the session owns that). Preload-only: no autoload, no class_name.
 extends RefCounted
 
 const SkillScript = preload("res://core/combat/skill.gd")
@@ -51,16 +59,14 @@ static func clear_bodies() -> void:
 
 
 ## Resolve one accepted intent against the host's world.
-## Returns {ok, applied, executed, targets_hit, skill_id, code, detail}.
-## `ok == false` is a NAMED refusal and nothing was applied.
+## Returns {ok, kind, applied, executed, targets_hit, skill_id, code, detail}.
+## `applied` is a signed health delta (see the header). `ok == false` is a
+## NAMED refusal and nothing was applied.
 static func apply(intent: Dictionary) -> Dictionary:
 	var kind: String = str(intent.get("kind", ""))
-	if kind != NetAuthority.KIND_DAMAGE:
-		# A mend or a taunt is authorized but not applied on this rail yet;
-		# saying so is the honest answer, not a silent zero.
-		return {"ok": true, "applied": 0.0, "executed": false, "targets_hit": 0,
-			"skill_id": str(intent.get("skill_id", "")), "code": "", "detail":
-			"the authority applies damage intents; '%s' resolves on its own rail" % kind}
+	if not NetAuthority.KINDS.has(kind):
+		return _refusal(NetAuthority.REFUSE_UNKNOWN_KIND,
+			"'%s' is not one of the authority's intent kinds" % kind)
 	var skill_id: String = str(intent.get("skill_id", "")).strip_edges()
 	if skill_id.is_empty():
 		return _refusal(NetAuthority.REFUSE_NO_SKILL,
@@ -78,27 +84,59 @@ static func apply(intent: Dictionary) -> Dictionary:
 	if actor == null or not is_instance_valid(actor):
 		return _refusal(NetAuthority.REFUSE_ACTOR_NOT_LIVE,
 			"the host holds no live body '%s'" % actor_id)
+	# A mend mends its own caster and a taunt rings around it: those kinds name
+	# the caster when the intent carries no target. A damage intent still needs
+	# one -- it has nothing to hit otherwise.
 	var target_id: String = str(intent.get("target", ""))
+	if target_id.strip_edges().is_empty() and kind != NetAuthority.KIND_DAMAGE:
+		target_id = actor_id
 	var target = _body(target_id)
 	if target == null or not is_instance_valid(target):
 		return _refusal(NetAuthority.REFUSE_TARGET_NOT_LIVE,
 			"the host holds no live body '%s'" % target_id)
-	if not target.has_method("take_damage"):
+	# Each kind has ONE door its shared execution needs. A body without it would
+	# "succeed" while restoring nothing, so the refusal is named here instead.
+	if kind == NetAuthority.KIND_DAMAGE and not target.has_method("take_damage"):
 		return _refusal(NetAuthority.REFUSE_TARGET_NOT_LIVE,
 			"the host's body '%s' has no damage door" % target_id)
+	if kind == NetAuthority.KIND_HEAL and not target.has_method("heal"):
+		return _refusal(NetAuthority.REFUSE_TARGET_NOT_LIVE,
+			"the host's body '%s' has no heal door" % target_id)
+	if kind == NetAuthority.KIND_CONTROL and not target.has_method("apply_status_effect"):
+		return _refusal(NetAuthority.REFUSE_TARGET_NOT_LIVE,
+			"the host's body '%s' has no status door" % target_id)
 	var combat = Engine.get_main_loop().root.get_node_or_null("CombatSystem")
 	if combat == null or not combat.has_method("apply_authoritative"):
 		return _refusal(NetAuthority.REFUSE_NO_COMBAT,
 			"this host has no CombatSystem to resolve the intent")
 	var skill: Skill = SkillScript.from_schema(schema)
 	var result: Dictionary = combat.apply_authoritative(actor, skill, target)
+	if not bool(result.get("success", false)):
+		# The intent was LEGAL (the judge said so); the host's own door declined
+		# to execute it (no mana, a silenced body, a class/level gate). That is a
+		# non-application, not a refusal: `applied` is 0, which settles a joined
+		# prediction back to nothing, and the reason is reported, not fabricated
+		# into a new refusal code the wire never defined.
+		return {"ok": true, "kind": kind, "applied": 0.0, "executed": false,
+			"targets_hit": 0, "skill_id": skill_id, "code": "",
+			"detail": str(result.get("reason", ""))}
 	var applied: float = 0.0
-	var hits: Variant = result.get("targets_hit", [])
-	if bool(result.get("success", false)) and hits is Array and not (hits as Array).is_empty():
-		applied = float(result.get("damage_dealt", 0.0))
-	return {"ok": true, "applied": applied, "executed": bool(result.get("success", false)),
-		"targets_hit": (hits as Array).size() if hits is Array else 0,
-		"skill_id": skill_id, "code": "", "detail": ""}
+	var hits: int = 0
+	match kind:
+		NetAuthority.KIND_DAMAGE:
+			applied = float(result.get("damage_dealt", 0.0))
+			var struck: Variant = result.get("targets_hit", [])
+			if struck is Array:
+				hits = (struck as Array).size()
+		NetAuthority.KIND_HEAL:
+			# Negative by the amount the shared door ACTUALLY restored, so a
+			# full-health mend settles to 0 instead of damaging the target.
+			applied = -float(result.get("heal_applied", 0))
+			hits = int(result.get("heal_targets", 0))
+		NetAuthority.KIND_CONTROL:
+			hits = int(result.get("control_targets", 0))
+	return {"ok": true, "kind": kind, "applied": applied, "executed": true,
+		"targets_hit": hits, "skill_id": skill_id, "code": "", "detail": ""}
 
 
 static func _body(entity_id: String):
@@ -113,5 +151,5 @@ static func _body(entity_id: String):
 
 
 static func _refusal(code: String, detail: String) -> Dictionary:
-	return {"ok": false, "applied": 0.0, "executed": false, "targets_hit": 0,
-		"skill_id": "", "code": code, "detail": detail}
+	return {"ok": false, "kind": "", "applied": 0.0, "executed": false,
+		"targets_hit": 0, "skill_id": "", "code": code, "detail": detail}

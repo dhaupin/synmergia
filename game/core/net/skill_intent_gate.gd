@@ -28,9 +28,10 @@
 ##     session's `intent_acknowledged` / `intent_refused` signals -- this gate
 ##     does not reconcile a late refusal (there is no rollback yet).
 ##
-## What it does NOT hold: hit resolution, damage, heal or loot application,
-## prediction rollback, mana/cooldown authority. A `bad-damage` claim can only
-## be seen by the HOST's judge; a client that authors a damage ceiling past its
+## What it does NOT hold: hit resolution, damage, heal or loot application
+## (the HOST's `HostIntentResolver` applies all three kinds), mana/cooldown
+## readback on the client, or two machines. A `bad-damage` claim can only be
+## seen by the HOST's judge; a client that authors a damage ceiling past its
 ## band is refused on the wire, not before it.
 ##
 ## Preload-only: no autoload, no class_name. The lobby installs its one live
@@ -145,10 +146,13 @@ static func gate(caster, skill, target) -> Dictionary:
 		"damage_claim": claim_damage, "sent": true, "pending": true, "verdict": {}}
 
 
-## A JOINED cast is prediction: after `skill.execute` ran, hand the amount it
-## actually applied to the session, so a late host verdict can settle the target
-## to the host's number (or undo it on a refusal). A no-op when the gate did not
-## route, was not pending, or the cast landed on nothing.
+## A JOINED cast is prediction: after `skill.execute` ran, hand the SIGNED
+## health delta it actually produced to the session, so a late host verdict can
+## settle the target to the host's number (or undo it on a refusal). Damage is
+## positive; a mend is negative by the amount it actually restored (a
+## full-health mend records 0, never the intended number); a control records 0
+## and is settled by nothing. A no-op when the gate did not route, was not
+## pending, or the cast changed nothing.
 static func note_prediction(gate_result: Dictionary, target, result: Dictionary) -> void:
 	if not bool(gate_result.get("pending", false)):
 		return
@@ -157,9 +161,14 @@ static func note_prediction(gate_result: Dictionary, target, result: Dictionary)
 	if not _session.has_method("begin_prediction"):
 		return
 	var applied := 0.0
-	var hits: Variant = result.get("targets_hit", [])
-	if bool(result.get("success", false)) and hits is Array and not (hits as Array).is_empty():
-		applied = float(result.get("damage_dealt", 0.0))
+	if bool(result.get("success", false)):
+		var healed := float(result.get("heal_applied", 0))
+		if healed > 0.0:
+			applied = -healed
+		else:
+			var hits: Variant = result.get("targets_hit", [])
+			if hits is Array and not (hits as Array).is_empty():
+				applied = float(result.get("damage_dealt", 0.0))
 	_session.begin_prediction(target, applied, gate_result.get("intent", {}))
 
 
