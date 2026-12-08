@@ -76,9 +76,16 @@ const MSG_ROSTER: String = "roster"
 const MSG_INTENT: String = "intent"
 const MSG_INTENT_OK: String = "intent_ok"
 const MSG_INTENT_REFUSED: String = "intent_refused"
+## A client's loot pickup request, and the host's verdict on it. The drop and
+## the credit are the host's: a joined side asks and moves nothing itself.
+const MSG_LOOT: String = "loot"
+const MSG_LOOT_OK: String = "loot_ok"
+const MSG_LOOT_REFUSED: String = "loot_refused"
 
 ## The host's authority half: resolve an accepted intent against its world.
 const HostIntentResolver = preload("res://core/net/host_intent_resolver.gd")
+## The host's loot half: resolve a peer's pickup against the body it seats.
+const HostLootResolver = preload("res://core/net/host_loot_resolver.gd")
 
 enum Role { OFFLINE, HOSTING, JOINED }
 
@@ -105,6 +112,12 @@ signal prediction_reconciled(predicted: float, applied: float)
 ## The host refused this side's intent after it had been predicted locally;
 ## the predicted amount was restored.
 signal prediction_rolled_back(amount: float, code: String)
+## The host lifted a peer's drop and credited that peer (items are wire rows).
+signal loot_applied(peer_id: int, drop_id: String, items: Array)
+## This side's pickup was resolved by the host: the rows it credited.
+signal loot_acknowledged(drop_id: String, items: Array)
+## The host refused this side's pickup, by name. Nothing moved.
+signal loot_refused(peer_id: int, drop_id: String, code: String, reason: String)
 
 ## What THIS side speaks. A test (or a future client build) may set it lower
 ## or higher to prove the handshake refuses rather than guessing.
@@ -132,6 +145,10 @@ var last_intent_ack: Dictionary = {}
 ## The prediction this side's last joined cast applied, until the host's
 ## verdict settles it: {target: Node, amount: float, intent: Dictionary}.
 var _prediction: Dictionary = {}
+## The host's last loot verdict for this side: {drop_id, items} ({} before one).
+var last_loot_ack: Dictionary = {}
+## The last loot refusal this side heard ("" once one is accepted).
+var last_loot_error: String = ""
 
 var _peer: ENetMultiplayerPeer = null
 var _secret: String = ""
@@ -571,6 +588,56 @@ func send_intent(intent: Dictionary) -> Dictionary:
 	return {"ok": true, "local": false, "sent": true, "code": "", "reason": "", "tick": _tick}
 
 
+## The host's judgement over one peer's pickup. Returns
+## {ok, drop_id, items, code, reason}. The host resolves the peer's SEAT body
+## and runs the one pickup door on it, so the credit is that player's inventory
+## -- never a client-supplied id. A refusal names its code and the peer stays
+## joined.
+func submit_loot(peer_id: int, drop_id: String) -> Dictionary:
+	if role == Role.OFFLINE:
+		return {"ok": true, "local": true, "drop_id": drop_id, "items": [],
+			"code": "", "reason": ""}
+	if role != Role.HOSTING:
+		var not_host: String = REFUSAL_PREFIX + "loot: this side is not the host"
+		last_loot_error = not_host
+		return {"ok": false, "local": false, "drop_id": drop_id, "items": [],
+			"code": NetAuthority.REFUSE_NOT_HOST, "reason": not_host}
+	var result: Dictionary = HostLootResolver.apply(peer_id, drop_id, self)
+	if not bool(result.get("ok", false)):
+		var code: String = str(result.get("code", ""))
+		var reason: String = REFUSAL_PREFIX + "loot '%s' from peer %d: %s" % [
+			code, peer_id, str(result.get("reason", ""))]
+		last_loot_error = reason
+		loot_refused.emit(peer_id, drop_id, code, reason)
+		_send_to(peer_id, {"type": MSG_LOOT_REFUSED, "drop_id": drop_id,
+			"code": code, "reason": reason})
+		return {"ok": false, "local": false, "drop_id": drop_id, "items": [],
+			"code": code, "reason": reason}
+	var rows: Variant = result.get("items", [])
+	var items: Array = rows if rows is Array else []
+	loot_applied.emit(peer_id, drop_id, items)
+	_send_to(peer_id, {"type": MSG_LOOT_OK, "drop_id": drop_id, "items": items})
+	return {"ok": true, "local": false, "drop_id": drop_id, "items": items,
+		"code": "", "reason": str(result.get("reason", ""))}
+
+
+## This side's path to the host's loot door. Offline and the host's own seat
+## pick up locally; a joined client sends the request and hears the verdict
+## through `loot_acknowledged` / `loot_refused`.
+func request_loot(drop_id: String) -> Dictionary:
+	if role == Role.OFFLINE or role == Role.HOSTING:
+		return {"ok": true, "local": true, "sent": false, "drop_id": drop_id,
+			"code": "", "reason": ""}
+	if _peer == null or not _joined_ok:
+		var no_wire: String = REFUSAL_PREFIX + "loot: the handshake has not completed"
+		last_loot_error = no_wire
+		return {"ok": false, "local": false, "sent": false, "drop_id": drop_id,
+			"code": NetAuthority.REFUSE_NOT_JOINED, "reason": no_wire}
+	_send_to(1, {"type": MSG_LOOT, "drop_id": drop_id})
+	return {"ok": true, "local": false, "sent": true, "drop_id": drop_id,
+		"code": "", "reason": ""}
+
+
 func close(reason: String = "closed by caller") -> void:
 	if _peer != null:
 		_peer.close()
@@ -583,6 +650,8 @@ func close(reason: String = "closed by caller") -> void:
 	_seat_bodies.clear()
 	_roster = []
 	_prediction = {}
+	last_loot_ack = {}
+	last_loot_error = ""
 	_roster_signature = ""
 	_roster_resend_accum = 0.0
 	roster_revision = 0
@@ -722,6 +791,9 @@ func _handle_host_message(from: int, kind: String, message: Dictionary) -> void:
 		var wire_intent: Variant = message.get("intent", {})
 		submit_intent(from, wire_intent if wire_intent is Dictionary else {})
 		return
+	if kind == MSG_LOOT:
+		submit_loot(from, str(message.get("drop_id", "")))
+		return
 	if kind != MSG_HELLO:
 		# Before a handshake nothing else is allowed through.
 		if not _peers.has(from):
@@ -797,6 +869,23 @@ func _handle_client_message(kind: String, message: Dictionary) -> void:
 		_rollback_prediction(refused_code)
 		intent_refused.emit(_peer.get_unique_id() if _peer != null else 0,
 			refused_code, last_intent_error)
+		return
+	if kind == MSG_LOOT_OK:
+		var drop_name: String = str(message.get("drop_id", ""))
+		var rows: Variant = message.get("items", [])
+		var credited: Array = rows if rows is Array else []
+		last_loot_ack = {"drop_id": drop_name, "items": credited.duplicate(true)}
+		last_loot_error = ""
+		loot_acknowledged.emit(drop_name, credited)
+		return
+	if kind == MSG_LOOT_REFUSED:
+		# A refused pickup is not a refused session: the peer stays joined and
+		# nothing moved on this side.
+		var refused_drop: String = str(message.get("drop_id", ""))
+		var loot_code: String = str(message.get("code", ""))
+		last_loot_error = str(message.get("reason", REFUSAL_PREFIX + "loot %s" % loot_code))
+		loot_refused.emit(_peer.get_unique_id() if _peer != null else 0,
+			refused_drop, loot_code, last_loot_error)
 		return
 	if kind == MSG_STATE:
 		_tick = int(message.get("tick", 0))
