@@ -36,6 +36,16 @@
 ## walk height, plaza height, off-flat delta, seat radius, footprint -- rides
 ## the `village_frames` meta whether it built or not.
 ##
+## ALL OR NOTHING (round 30). A refused row no longer leaves a HALF-BUILT
+## plaza: on the 100 m bench the store was named-refused while the hall stood
+## 81 m above the plaza flat, so the village read as a hill with three sheds.
+## If any row fails a seat law, the layout budget or the footprint law, the
+## frame builds NOTHING and the report opens with one whole-frame refusal that
+## names the first failure plus both numbers a designer needs: the planet's
+## plaza flat width (`SPAWN_FLAT_FULL_ANG * radius`) and the ring's widest
+## authored row. A ring wider than the paving is a hillside, not a plaza. The
+## harbor is not a row and still rides its own anchor law.
+##
 ## HarborDock (the strait's ferry terminal) is NOT a row: it rides its own
 ## anchor law (`TerrainGen.village_harbor_dir`) on the apron's outer ring,
 ## because the REAL co-located seam the ferry + road + npc_merchant_general
@@ -175,7 +185,13 @@ static func _build_authored_frame(village: Node3D, planet_radius: float,
 			% [str(candidate["prop_name"]), float(candidate["footprint"]),
 				str(other["prop_name"]), float(other["footprint"]),
 				float(clash["centres"]), -float(clash["short"])])
-	# 3. Build what passed both laws; the closest accepted pair is the margin the
+	# 3. ALL OR NOTHING. A row that failed a law does not leave a half-built
+	#    plaza: the frame refuses WHOLE and the report opens with one sentence
+	#    naming the first failure plus the flat width and the ring's reach.
+	if not (report["refused"] as Array).is_empty():
+		_refuse_whole(report, planet_radius)
+		return report
+	# 4. Build what passed both laws; the closest accepted pair is the margin the
 	#    ring actually has left.
 	var built: Array = report["built"]
 	for entry in accepted:
@@ -192,6 +208,31 @@ static func _build_authored_frame(village: Node3D, planet_radius: float,
 				closest = room
 	report["closest_pair_m"] = closest
 	return report
+
+
+## The whole-frame refusal: no row builds and the report says why in one
+## sentence, with the planet's plaza flat and the ring's widest row. The
+## per-row refusals stay behind it -- they name each failure, and this names
+## the consequence.
+static func _refuse_whole(report: Dictionary, planet_radius: float) -> void:
+	var refused: Array = report["refused"]
+	var failed: int = refused.size()
+	# The record owns the authored ring; the seats only exist for rows that got
+	# as far as a direction (a past-budget row never appends one), so read the
+	# reach from the record and keep seats as the fallback.
+	var widest := 0.0
+	var record = FrameData.current()
+	if record != null:
+		for prop_name in FrameData.PROPS:
+			widest = maxf(widest, float(record.row_for(prop_name).get("distance_m", 0.0)))
+	for seat in (report["seats"] as Array):
+		widest = maxf(widest, float((seat as Dictionary).get("distance_m", 0.0)))
+	var first := "unknown" if refused.is_empty() else str(refused[0])
+	var flat_m: float = TerrainGen.SPAWN_FLAT_FULL_ANG * planet_radius
+	refused.insert(0,
+		"plaza frame refused WHOLE on a %.0f m planet: %d of %d rows cannot stand, so nothing is built (the plaza is all-or-nothing; the harbor still rides its own anchor law). First failure: %s. This planet's plaza flat is %.2f m wide (SPAWN_FLAT_FULL_ANG %.4f rad) and the ring's widest authored row is %.1f m; a ring wider than the paving is a hillside, not a plaza."
+		% [planet_radius, failed, FrameData.PROPS.size(), first, flat_m,
+			TerrainGen.SPAWN_FLAT_FULL_ANG, widest])
 
 
 ## The ground arc in metres between two surface directions at `radius`.

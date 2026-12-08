@@ -130,11 +130,13 @@ func _run() -> void:
 	# moon gate, bout stones) PLUS the NPC roster entities (the town
 	# rosters spawn under the village root on the globe -- the
 	# underworld's own-frame law). Names must carry the authored set.
-	# ROUND 27, the seat law at the bench: the 100 m bench's terrain field is
+	# ROUND 30, all-or-nothing at the bench: the 100 m bench's terrain field is
 	# absolute metres, so the GeneralStore row lands at walk height -1.37 m and
-	# a seat radius of 99.15 m -- BELOW the base shell. The builder refuses it
-	# by name (the named-refusal leg below), so the bench carries 4 authored
-	# village nodes, not 5.
+	# a seat radius of 99.15 m -- BELOW the base shell, while the hall stands
+	# 81 m above the plaza flat. The frame now refuses WHOLE (one sentence, both
+	# numbers) instead of building three sheds on a hill, so the bench carries
+	# NO authored plaza structure: only the harbor (its own anchor law) and the
+	# three game-function prop clusters.
 	var expected: Array = ["VillageHall", "ForgeStall", "WaySignpost", "GeneralStore", "HarborDock",
 		"VillageAnkh", "VillageMoonGate", "VillageBoutStones"]
 	var names_ok := true
@@ -151,17 +153,16 @@ func _run() -> void:
 			# (@Node3D@N), so a name grep undercounts the roster.
 			npc_entities += 1
 	_check("structure names match the authored layout", names_ok)
-	_check("the village carries the 7 authored structure+prop nodes at the bench", prop_names == 7)
+	_check("the bench carries only the harbor + the three prop clusters (4 nodes)", prop_names == 4)
 	var bench_frames: Dictionary = village.get_meta("village_frames", {})
 	var bench_refused: Array = bench_frames.get("refused", [])
-	var store_refusal := ""
-	for entry in bench_refused:
-		if str(entry).begins_with("GeneralStore:"):
-			store_refusal = str(entry)
-	_check("the bench refuses the store by name (its seat is below the base shell)",
-		store_refusal.contains("below the base shell"))
-	_check("the bench still builds the rows above the shell (%d)" % (bench_frames.get("built", []) as Array).size(),
-		(bench_frames.get("built", []) as Array).size() == 3)
+	var bench_whole := "" if bench_refused.is_empty() else str(bench_refused[0])
+	_check("the bench gets ONE whole-frame refusal naming the flat and the ring",
+		bench_whole.begins_with("plaza frame refused WHOLE")
+		and bench_whole.contains("plaza flat is 1.60 m wide")
+		and bench_whole.contains("widest authored row is 60.0 m"))
+	_check("the bench builds no plaza structure (%d built)" % (bench_frames.get("built", []) as Array).size(),
+		(bench_frames.get("built", []) as Array).is_empty())
 	_check("the village roster spawns the NPC entities (>= 5 of 6)", npc_entities >= 5)
 	# ORIENTATION LAW (the sideways/backwards bug): every village NPC body
 	# must stand on the surface -- its local +Y within a small epsilon of the
