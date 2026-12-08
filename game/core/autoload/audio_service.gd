@@ -404,7 +404,7 @@ func _set_loop_gain(loop_name: String, gain: float) -> void:
 		# loop mode on the shared resource once (idempotent).
 		if stream is AudioStreamWAV:
 			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-			stream.loop_end = stream.data.size() / 2  # 16-bit mono frames
+			stream.loop_end = _loop_end_frames(stream)
 		player = AudioStreamPlayer.new()
 		player.bus = BUS_BY_CATEGORY["ambience"]
 		player.stream = stream
@@ -495,7 +495,7 @@ func play_music(track_name: String, volume_db: float = -8.0) -> void:
 	_music_track_name = track_name
 	if stream is AudioStreamWAV:
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		stream.loop_end = stream.data.size() / 2
+		stream.loop_end = _loop_end_frames(stream)
 	_music_player.stream = stream
 	_music_track_db = volume_db
 	# The Music bus carries music_volume; the player carries the track's own level.
@@ -504,11 +504,16 @@ func play_music(track_name: String, volume_db: float = -8.0) -> void:
 	_music_player.play()
 
 
-func stop_music() -> void:
+## Stop the track AND name the silence it leaves. The old body cleared the
+## track name but kept `_music_zone_state`, so `current_music()` reported the
+## stopped cue as the world's music. A caller that knows why passes the reason
+## (a toggle, an exit); the default is the plain stop.
+func stop_music(reason: String = "stopped") -> void:
 	if _music_player != null:
 		_music_player.stop()
 	_music_path = ""
 	_music_track_name = ""
+	_music_zone_state = "silent (%s)" % reason
 
 
 ## The world's music door: a zone's authored cue (`ZoneData.music`) starts when
@@ -585,7 +590,7 @@ func _install_audio_settings(settings: Dictionary) -> void:
 			applied, BUS_BY_CATEGORY.size()])
 	_refresh_live_volumes()
 	if not _music_enabled:
-		stop_music()
+		stop_music("music disabled")
 
 
 ## The gain a category strip should carry. Every category has a setting except
@@ -602,6 +607,21 @@ func _category_gain(category: String) -> float:
 		"ui":
 			return 1.0 if _ui_sounds else 0.0
 	return 0.0
+
+
+## The frame a loop restarts at. `loop_end` is in FRAMES, and the cues import
+## with `compress/mode=2` (QOA), so `data.size()` is the COMPRESSED payload:
+## dividing it by two put an 11.88 s cue's loop point at 2.4 s. The decoded
+## length is the only honest source; a stream that cannot report one keeps its
+## own loop_end.
+func _loop_end_frames(stream) -> int:
+	if not (stream is AudioStreamWAV):
+		return 0
+	var wav: AudioStreamWAV = stream
+	if wav.mix_rate <= 0:
+		return wav.loop_end
+	var frames: int = int(round(wav.get_length() * float(wav.mix_rate)))
+	return frames if frames > 0 else wav.loop_end
 
 
 ## A linear gain as dB. Zero is the silence floor, never -inf.
