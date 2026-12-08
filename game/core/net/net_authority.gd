@@ -107,6 +107,13 @@ const REFUSE_UNBOUNDED_SKILL: String = "unbounded-skill"
 const REFUSE_BAD_TICK: String = "bad-tick"
 const REFUSE_STALE_TICK: String = "stale-tick"
 const REFUSE_FUTURE_TICK: String = "future-tick"
+## The host accepted the intent but cannot RESOLVE it against its own world:
+## the named skill is not authored, the actor or target body is not held, or
+## there is no combat door. A refusal here applies nothing.
+const REFUSE_NO_SKILL_RECORD: String = "no-skill-record"
+const REFUSE_ACTOR_NOT_LIVE: String = "actor-not-live"
+const REFUSE_TARGET_NOT_LIVE: String = "target-not-live"
+const REFUSE_NO_COMBAT: String = "no-combat"
 
 
 ## Install the authored bound table. Refuses the WHOLE record on any malformed

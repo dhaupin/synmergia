@@ -23,16 +23,26 @@
 ##     carrying the revision it already has -- a dropped roster message heals on
 ##     the next resend, without a delta protocol and without a revision gap.
 ##
-## What EXISTS one step further: the host JUDGES the one intent kind this
-## protocol speaks (`damage`) through `NetAuthority`. A peer must be in the
-## roster, its actor must be the body it claimed at the handshake, damage and
-## reach must be finite and inside the law, and its tick may not be older than
-## the last intent that peer got accepted (nor far past the host's clock). An
-## accepted intent is stamped with the SERVER tick and echoed; a refused one is
-## NAMED and never boots the peer. Offline play never routes through the gate.
+## What EXISTS one step further: the host JUDGES a peer's intent through
+## `NetAuthority`, then RESOLVES the accepted damage intent against its own
+## world (`HostIntentResolver`: the authored skill, the bodies it holds, the
+## shared `CombatSystem.apply_authoritative` door) and echoes the amount it
+## actually landed. A peer must be in the roster, its actor must be the body it
+## claimed at the handshake, damage and reach must be finite and inside the
+## law, and its tick may not be older than the last intent that peer got
+## accepted (nor far past the host's clock). A refusal is NAMED and never boots
+## the peer. Offline play never routes through the gate.
 ##
-## What does NOT exist, and must not be claimed: hit resolution, damage or loot
-## application, prediction, rollback, reconciliation, or two machines.
+## A JOINED cast is still PREDICTION: it runs locally at once and records the
+## amount it applied (`begin_prediction`). When the host's verdict arrives the
+## prediction SETTLES: an acceptance applies the difference between the
+## predicted and the authoritative number, and a refusal restores the predicted
+## amount. A refusal or a landing therefore never leaves the client's body at a
+## number the host did not produce.
+##
+## What does NOT exist, and must not be claimed: loot authority, heal/control
+## APPLICATION (those intents are judged, not yet applied), mana/cooldown
+## authority, or two machines.
 ## The gate drives two sessions in ONE process on loopback, which is the
 ## honest headless way to prove a transport and a proxy body.
 ##
@@ -66,6 +76,9 @@ const MSG_INTENT: String = "intent"
 const MSG_INTENT_OK: String = "intent_ok"
 const MSG_INTENT_REFUSED: String = "intent_refused"
 
+## The host's authority half: resolve an accepted intent against its world.
+const HostIntentResolver = preload("res://core/net/host_intent_resolver.gd")
+
 enum Role { OFFLINE, HOSTING, JOINED }
 
 signal joined(peer_id: int)
@@ -81,6 +94,15 @@ signal intent_accepted(peer_id: int, intent: Dictionary, tick: int)
 signal intent_refused(peer_id: int, code: String, reason: String)
 ## This side's intent was accepted by the host at `tick`.
 signal intent_acknowledged(tick: int)
+## The host APPLIED a peer's accepted damage intent through the shared combat
+## door. `applied` is what actually landed (0 on a whiff).
+signal intent_applied(peer_id: int, intent: Dictionary, applied: float)
+## This side's prediction settled to the host's number (both are the amounts
+## of damage applied to the predicted target).
+signal prediction_reconciled(predicted: float, applied: float)
+## The host refused this side's intent after it had been predicted locally;
+## the predicted amount was restored.
+signal prediction_rolled_back(amount: float, code: String)
 
 ## What THIS side speaks. A test (or a future client build) may set it lower
 ## or higher to prove the handshake refuses rather than guessing.
@@ -105,6 +127,9 @@ var roster_messages: int = 0
 var last_intent_error: String = ""
 ## The host's last accepted echo for this side: {tick, intent} ({} before one).
 var last_intent_ack: Dictionary = {}
+## The prediction this side's last joined cast applied, until the host's
+## verdict settles it: {target: Node, amount: float, intent: Dictionary}.
+var _prediction: Dictionary = {}
 
 var _peer: ENetMultiplayerPeer = null
 var _secret: String = ""
@@ -370,6 +395,26 @@ func submit_intent(peer_id: int, intent: Dictionary) -> Dictionary:
 		if not is_self:
 			_send_to(peer_id, {"type": MSG_INTENT_REFUSED, "code": code, "reason": reason})
 		return {"ok": false, "local": false, "code": code, "reason": reason, "tick": -1}
+	# A peer's accepted DAMAGE intent is RESOLVED here, against the host's own
+	# world, through the shared combat door. The host's own seat is skipped: its
+	# cast is about to execute locally, and applying it again would double it.
+	var applied: float = 0.0
+	# Only an intent that NAMES a skill is resolved: a real cast always does
+	# (`intent_for_skill`), and a nameless intent is the law's own fixture -- it
+	# is judged and echoed with `applied 0`, never given an effect it did not
+	# describe. Naming a skill the host cannot resolve is a refusal below.
+	if not is_self and str(declared.get("kind", "")) == NetAuthority.KIND_DAMAGE \
+			and not str(declared.get("skill_id", "")).strip_edges().is_empty():
+		var application: Dictionary = HostIntentResolver.apply(declared)
+		if not bool(application.get("ok", true)):
+			var apply_code: String = str(application.get("code", ""))
+			var apply_reason: String = REFUSAL_PREFIX + "intent '%s' from peer %d: %s" % [
+				apply_code, peer_id, str(application.get("detail", ""))]
+			last_intent_error = apply_reason
+			intent_refused.emit(peer_id, apply_code, apply_reason)
+			_send_to(peer_id, {"type": MSG_INTENT_REFUSED, "code": apply_code, "reason": apply_reason})
+			return {"ok": false, "local": false, "code": apply_code, "reason": apply_reason, "tick": -1}
+		applied = float(application.get("applied", 0.0))
 	var stamp: int = int(verdict.get("tick", _tick))
 	if is_self:
 		_self_tick = stamp
@@ -378,8 +423,11 @@ func submit_intent(peer_id: int, intent: Dictionary) -> Dictionary:
 		_peers[peer_id] = rec
 	intent_accepted.emit(peer_id, declared, stamp)
 	if not is_self:
-		_send_to(peer_id, {"type": MSG_INTENT_OK, "tick": stamp, "intent": declared})
-	return {"ok": true, "local": false, "code": "", "reason": "", "tick": stamp}
+		intent_applied.emit(peer_id, declared, applied)
+		_send_to(peer_id, {"type": MSG_INTENT_OK, "tick": stamp, "intent": declared,
+			"applied": applied})
+	return {"ok": true, "local": false, "code": "", "reason": "", "tick": stamp,
+		"applied": applied}
 
 
 ## This side's path onto the gate. An offline session and the host's own body
@@ -409,11 +457,71 @@ func close(reason: String = "closed by caller") -> void:
 	_self_tick = 0
 	_peers.clear()
 	_roster = []
+	_prediction = {}
 	_roster_signature = ""
 	_roster_resend_accum = 0.0
 	roster_revision = 0
 	roster_messages = 0
 	close_reason = reason
+
+
+## Record what a joined cast applied locally, so the host's verdict can settle
+## it. Only a joined side predicts; the host and an offline session record
+## nothing.
+func begin_prediction(target, applied: float, intent: Dictionary) -> void:
+	if role != Role.JOINED:
+		return
+	_prediction = {"target": target, "amount": float(applied),
+		"intent": intent.duplicate(true) if intent is Dictionary else {}}
+
+
+## The host confirmed the cast: move the predicted target to the authoritative
+## number by applying only the difference. A whiff (applied 0) undoes the whole
+## prediction, which is exactly what "the host saw nothing land" means.
+func _settle_prediction(applied: float) -> void:
+	if _prediction.is_empty():
+		return
+	var predicted := float(_prediction.get("amount", 0.0))
+	var target = _prediction.get("target", null)
+	_prediction = {}
+	if not is_instance_valid(target):
+		return
+	var delta := applied - predicted
+	if absf(delta) < 0.001:
+		return
+	_apply_health_delta(target, delta)
+	prediction_reconciled.emit(predicted, applied)
+
+
+## The host refused the intent after it was predicted: put the predicted
+## amount back. A refusal that arrives with nothing predicted (a gate refusal,
+## which never ran a cast) restores nothing and says so through the code alone.
+func _rollback_prediction(code: String) -> void:
+	if _prediction.is_empty():
+		return
+	var predicted := float(_prediction.get("amount", 0.0))
+	var target = _prediction.get("target", null)
+	_prediction = {}
+	if predicted <= 0.0 or not is_instance_valid(target):
+		return
+	_apply_health_delta(target, -predicted)
+	prediction_rolled_back.emit(predicted, code)
+
+
+## Positive delta damages, negative heals, through the body's own doors.
+func _apply_health_delta(target, delta: float) -> void:
+	var amount := int(round(absf(delta)))
+	if amount <= 0:
+		return
+	if delta > 0.0:
+		if target.has_method("take_damage"):
+			target.take_damage(amount, null, "", false)
+		return
+	if "health_component" in target and target.health_component != null \
+			and target.health_component.has_method("heal"):
+		target.health_component.heal(amount)
+	elif target.has_method("heal"):
+		target.heal(amount)
 
 
 # --- the wire ------------------------------------------------------------
@@ -543,16 +651,20 @@ func _handle_client_message(kind: String, message: Dictionary) -> void:
 	if kind == MSG_INTENT_OK:
 		var accepted_intent: Variant = message.get("intent", {})
 		last_intent_ack = {"tick": int(message.get("tick", -1)),
-			"intent": accepted_intent.duplicate(true) if accepted_intent is Dictionary else {}}
+			"intent": accepted_intent.duplicate(true) if accepted_intent is Dictionary else {},
+			"applied": float(message.get("applied", 0.0))}
+		_settle_prediction(float(last_intent_ack.get("applied", 0.0)))
 		last_intent_error = ""
 		intent_acknowledged.emit(int(last_intent_ack.get("tick", -1)))
 		return
 	if kind == MSG_INTENT_REFUSED:
 		# A refused intent is not a refused session: the peer stays joined.
+		var refused_code: String = str(message.get("code", ""))
 		last_intent_error = str(message.get("reason", REFUSAL_PREFIX + "intent %s" %
 			str(message.get("code", "?"))))
+		_rollback_prediction(refused_code)
 		intent_refused.emit(_peer.get_unique_id() if _peer != null else 0,
-			str(message.get("code", "")), last_intent_error)
+			refused_code, last_intent_error)
 		return
 	if kind == MSG_STATE:
 		_tick = int(message.get("tick", 0))

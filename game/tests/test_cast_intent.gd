@@ -48,6 +48,7 @@ const DRAIN_SKILL: String = "res://data/skills/healer/synthetic_drain_pulse.tres
 const HYBRID_CONTROL_SKILL: String = "res://data/skills/tank/human_shield_toss.tres"
 const SkillScript = preload("res://core/combat/skill.gd")
 const SkillIntentGate = preload("res://core/net/skill_intent_gate.gd")
+const HostIntentResolver = preload("res://core/net/host_intent_resolver.gd")
 
 var _pass := 0
 var _fail := 0
@@ -323,6 +324,17 @@ func _run() -> void:
 	if not joined_ok:
 		_finish()
 		return
+	# The host resolves an accepted intent against the bodies IT holds. This
+	# receipt's host holds the guest's body and the wolf, so the accepted cast
+	# has somewhere to land (the authority leg itself is `test_cast_authority`).
+	var host_guest := Body.new()
+	host_guest.entity_id = GUEST
+	host_guest.character_class = str(ranged.required_class)
+	root.add_child(host_guest)
+	var host_wolf := Mark.new()
+	host_wolf.entity_id = "wolf"
+	root.add_child(host_wolf)
+	HostIntentResolver.install_bodies({GUEST: host_guest, "wolf": host_wolf})
 	SkillIntentGate.install(_client)
 	var guest_caster := Body.new()
 	guest_caster.entity_id = GUEST
@@ -371,6 +383,7 @@ func _run() -> void:
 	_assert(src.find("SkillIntentGate.gate(") < src.find("skill.execute(caster"),
 		"the gate runs BEFORE skill.execute")
 
+	HostIntentResolver.clear_bodies()
 	SkillIntentGate.clear()
 	_client.close("test done")
 	_host.close("test done")

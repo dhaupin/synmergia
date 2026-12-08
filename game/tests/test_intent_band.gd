@@ -33,11 +33,43 @@ const RECORD: String = "res://data/balance/intent_bounds.tres"
 const MELEE_SKILL: String = "res://data/skills/akkan_attacker/human_attacker_sig.tres"
 const RANGED_SKILL: String = "res://data/skills/ranger/human_aimed_shot.tres"
 const NO_RANGE_SKILL: String = "res://data/skills/akkan_attacker/akkan_void_onslaught.tres"
+## The host resolves an accepted intent that names a skill; this receipt's
+## subject is the BAND, so the bodies exist only to let the resolved echo
+## arrive (the authority leg itself is `test_cast_authority`).
+const HostIntentResolver = preload("res://core/net/host_intent_resolver.gd")
 
 var _pass := 0
 var _fail := 0
 var _host: NetSession = null
 var _client: NetSession = null
+
+
+class BandActor extends Node3D:
+	var entity_id := "hero"
+	var level := 10
+	var character_class := ""
+	var stats := {"hit_rating": 100000.0}
+	func get_attack_power() -> int:
+		return 30
+	func get_spell_power() -> int:
+		return 0
+	func get_healing_power() -> int:
+		return 0
+
+
+class BandMark extends Node3D:
+	var entity_id := "wolf"
+	var level := 1
+	var stats := {"dodge_rating": -100000.0, "parry_rating": -100000.0, "block_rating": -100000.0}
+	var health := 500
+	func take_damage(amount: int, _source = null, _damage_type: String = "", _crit: bool = false) -> void:
+		health -= amount
+	func heal(amount: int) -> void:
+		health += amount
+	func is_alive() -> bool:
+		return health > 0
+	func apply_status_effect(_effect) -> void:
+		pass
 
 
 func _initialize() -> void:
@@ -179,6 +211,11 @@ func _run() -> void:
 	_host = NetSession.new()
 	var h: Dictionary = _host.host(PORT, SECRET)
 	_assert(bool(h.get("ok", false)), "a host binds %d (%s)" % [PORT, str(h.get("reason", ""))])
+	var band_actor := BandActor.new()
+	var band_mark := BandMark.new()
+	root.add_child(band_actor)
+	root.add_child(band_mark)
+	HostIntentResolver.install_bodies({HERO: band_actor, "wolf": band_mark})
 	_client = NetSession.new()
 	_client.agent_id = HERO
 	var c: Dictionary = _client.join("127.0.0.1", PORT, SECRET)
@@ -256,5 +293,6 @@ func _assert(cond: bool, label: String) -> void:
 
 
 func _finish() -> void:
+	HostIntentResolver.clear_bodies()
 	print("TestIntentBand: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)

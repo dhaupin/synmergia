@@ -149,6 +149,11 @@ func execute_skill(caster: Node, skill: Skill, target: Node = null, ground_posit
 	# The verdict rides with the result, so a caller can tell an unrouted
 	# offline cast from a judged one without reading the session.
 	result["net"] = gate
+	# A JOINED cast is prediction: record the amount it applied locally so the
+	# host's later confirmation settles the target to the authoritative number
+	# and a refusal can undo it. Host and offline casts record nothing.
+	if bool(gate.get("pending", false)):
+		SkillIntentGate.note_prediction(gate, target, result)
 
 	if result.success:
 		skill_executed.emit(caster, skill, result.targets_hit)
@@ -164,6 +169,22 @@ func execute_skill(caster: Node, skill: Skill, target: Node = null, ground_posit
 			create_hitbox(caster, skill, target, ground_position, result.targets_hit)
 
 	return result
+
+## The AUTHORITY door: execute an intent the host has ALREADY judged, with no
+## second trip through the net gate. It is `execute_skill` minus the gate, so
+## the host resolves a peer's cast with the same resources, cooldown, hit math
+## and hitbox sweep a local cast uses -- one effect, not a parallel formula.
+## `HostIntentResolver` is the only caller.
+func apply_authoritative(caster: Node, skill: Skill, target: Node = null) -> Dictionary:
+	if skill == null:
+		return {"success": false, "reason": "no-skill", "damage_dealt": 0, "targets_hit": []}
+	if not skill.can_cast(caster):
+		return {"success": false, "reason": "cannot_cast", "damage_dealt": 0, "targets_hit": []}
+	var result := skill.execute(caster, target, Vector3.ZERO, skill.hitbox_size > 0)
+	if bool(result.get("success", false)) and skill.hitbox_size > 0:
+		create_hitbox(caster, skill, target, Vector3.ZERO, result.get("targets_hit", []))
+	return result
+
 
 func create_hitbox(caster: Node, skill: Skill, target: Node, ground_position: Vector3, already_hit: Array = []) -> void:
 	var hitbox := HitboxData.new()

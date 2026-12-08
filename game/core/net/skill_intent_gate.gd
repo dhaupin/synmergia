@@ -145,6 +145,24 @@ static func gate(caster, skill, target) -> Dictionary:
 		"damage_claim": claim_damage, "sent": true, "pending": true, "verdict": {}}
 
 
+## A JOINED cast is prediction: after `skill.execute` ran, hand the amount it
+## actually applied to the session, so a late host verdict can settle the target
+## to the host's number (or undo it on a refusal). A no-op when the gate did not
+## route, was not pending, or the cast landed on nothing.
+static func note_prediction(gate_result: Dictionary, target, result: Dictionary) -> void:
+	if not bool(gate_result.get("pending", false)):
+		return
+	if _session == null or not is_instance_valid(_session):
+		return
+	if not _session.has_method("begin_prediction"):
+		return
+	var applied := 0.0
+	var hits: Variant = result.get("targets_hit", [])
+	if bool(result.get("success", false)) and hits is Array and not (hits as Array).is_empty():
+		applied = float(result.get("damage_dealt", 0.0))
+	_session.begin_prediction(target, applied, gate_result.get("intent", {}))
+
+
 ## A named refusal in the session's own vocabulary, so a caller that already
 ## matches `net refused:` keeps working.
 static func _refusal_text(code: String, detail: String) -> String:
