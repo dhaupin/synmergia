@@ -109,9 +109,13 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 		var pdir: Vector3 = cap_dir.rotated(sea_axis_k, step_ang).normalized()
 		pier_tip = pdir
 		var plift: float = surface_lift + float(walk_surface_h.call(pdir))
-		_pier_plank(capitol, pdir * (planet_radius + plift), pdir)
-	_pier_head(capitol, pier_tip, planet_radius + surface_lift \
+		var plank_world: Vector3 = pdir * (planet_radius + plift + 0.95)
+		_pier_plank(capitol, capitol_local_from_world(plank_world, planet_radius,
+			cap_dir, lift), pdir, step)
+	var head_world: Vector3 = pier_tip * (planet_radius + surface_lift \
 		+ float(walk_surface_h.call(pier_tip)) + 0.85)
+	_pier_head(capitol, capitol_local_from_world(head_world, planet_radius,
+		cap_dir, lift), pier_tip)
 
 	PropCollider.attach(capitol)
 	return capitol
@@ -139,7 +143,12 @@ static func quarter_dir(row: Dictionary, planet_radius: float,
 	var north: Vector3 = cap.cross(east).normalized()
 	var reach: float = float(row.get("distance_m", 0.0)) / maxf(planet_radius, 1.0)
 	var rad: float = deg_to_rad(float(row.get("bearing_deg", 0.0)))
-	return (cap + east * (reach * cos(rad)) + north * (reach * sin(rad))).normalized()
+	var tangent: Vector3 = (east * cos(rad) + north * sin(rad)).normalized()
+	# THE EXACT STEP: the authored metre is an ARC, so the tangent rides
+	# sin(metres / radius). Adding a normalized tangent offset instead
+	# compressed the arc at a bench radius (a 60 m row measured ~52.6 m on a
+	# 100 m globe) while reading exact at 20 km, where the angle is tiny.
+	return (cap * cos(reach) + tangent * sin(reach)).normalized()
 
 
 ## "" when the row may stand, otherwise the sentence naming why it cannot: a
@@ -203,6 +212,18 @@ static func quarter_local_origin(row: Dictionary, planet_radius: float,
 	var seat: Vector3 = quarter_dir(row, planet_radius, cap) * (planet_radius + seat_lift)
 	var root: Vector3 = cap * (planet_radius + plaza_lift)
 	return basis.inverse() * (seat - root)
+
+
+## The LOCAL position of a WORLD anchor under the capitol root: the root stands
+## at `cap_dir * (planet_radius + plaza_lift)`, so an anchor built at the plaza
+## radius converts to an offset INSIDE the root, and a node seated with it
+## stands where the anchor is -- never one whole radius further out (the pier's
+## bug: a world anchor written into a child position doubled its radius).
+static func capitol_local_from_world(world_anchor: Vector3, planet_radius: float,
+		cap_dir: Vector3, plaza_lift: float) -> Vector3:
+	var cap: Vector3 = cap_dir.normalized()
+	var root: Vector3 = cap * (planet_radius + plaza_lift)
+	return capitol_basis(cap).inverse() * (world_anchor - root)
 
 
 ## The capitol root's radial basis: Y is the plaza's up (the radial), X the
@@ -283,22 +304,29 @@ static func _quarter(capitol: Node3D, anchor: Vector3, dir: Vector3,
 	_attach_collider.call_deferred(b)
 
 
-## One pier plank: a timber board over the bay at its own dir (world
-## anchor precomputed by the caller), aligned radial-up.
-static func _pier_plank(capitol: Node3D, anchor: Vector3, dir: Vector3) -> void:
+## One pier plank: a timber board over the bay at its own dir. `anchor` is the
+## plank's LOCAL seat under the capitol root (the caller converts the world
+## anchor ONCE with `capitol_local_from_world`) -- a world anchor here would be
+## added to a root already standing at the capitol, doubling the radius.
+static func _pier_plank(capitol: Node3D, anchor: Vector3, dir: Vector3,
+		index: int) -> void:
 	var plank := MeshInstance3D.new()
+	plank.name = "CapitolPierPlank%d" % index
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(2.2, 0.18, 3.6)
 	plank.mesh = mesh
 	plank.material_override = _TIMBER
-	plank.position = anchor + dir * 0.95
-	# Radial-up frame so the board lies flat on the bay.
+	plank.position = anchor
+	# Radial-up frame so the board lies flat on the bay; the basis is LOCAL to
+	# the capitol root, so the board's world up is still the radial it was
+	# authored against (a world basis here would be applied on top of the root).
 	var east: Vector3 = Vector3(0, 1, 0).cross(dir).normalized()
 	var up: Vector3 = dir
 	var z_axis: Vector3 = east.cross(up).normalized()
-	plank.basis = Basis(east, up, z_axis)
+	var local_basis: Basis = capitol.basis.inverse() * Basis(east, up, z_axis)
+	plank.basis = local_basis
 	capitol.add_child(plank)
-	# Bracing: two legs tick down into the water band.
+	# Bracing: two legs tick down into the water band (local offsets).
 	for side in [-1.0, 1.0]:
 		var leg := MeshInstance3D.new()
 		var leg_mesh := BoxMesh.new()
@@ -306,21 +334,21 @@ static func _pier_plank(capitol: Node3D, anchor: Vector3, dir: Vector3) -> void:
 		leg.mesh = leg_mesh
 		leg.material_override = _TIMBER
 		# Legs hang DOWN-radial from the deck.
-		leg.position = plank.position + east * side - up * 1.45
-		leg.basis = Basis(east, up, z_axis)
+		leg.position = plank.position + local_basis * Vector3(side, -1.45, 0)
+		leg.basis = local_basis
 		capitol.add_child(leg)
 
 
-## The pier head: the dock's landing pad (the ferry berth).
-static func _pier_head(capitol: Node3D, dir: Vector3, _lift: float) -> void:
-	var pad: Vector3 = dir * _lift
+## The pier head: the dock's landing pad (the ferry berth). `anchor` is its
+## LOCAL seat under the capitol root, converted once by the caller.
+static func _pier_head(capitol: Node3D, anchor: Vector3, dir: Vector3) -> void:
 	var head := Node3D.new()
 	head.name = "CapitolPierHead"
-	head.position = pad
+	head.position = anchor
 	var east: Vector3 = Vector3(0, 1, 0).cross(dir).normalized()
 	var up: Vector3 = dir
 	var z_axis: Vector3 = east.cross(up).normalized()
-	head.basis = Basis(east, up, z_axis)
+	head.basis = capitol.basis.inverse() * Basis(east, up, z_axis)
 	_box(head, Vector3(0, 0.15, 0), Vector3(3.4, 0.25, 4.2), _TIMBER)
 	# Mooring posts.
 	for side in [-1.0, 1.0]:

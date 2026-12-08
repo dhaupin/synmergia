@@ -375,3 +375,61 @@ func _run() -> void:
 	var piled_q_refusal: String = CapitolMonolithRef.quarter_overlap_refusal(piled_q, [qrows[0]], _radius, _cap) if not qrows.is_empty() else ""
 	_assert(piled_q_refusal != "",
 		"control -- a second house on the same seat is REFUSED by the footprint law: %s" % piled_q_refusal)
+
+	# --- 9. PIER + BENCH ARC: one exact step, and a local seat that stays local
+	# The capitol frame used to add a NORMALIZED tangent offset, which is exact
+	# only while the arc is tiny (0.0029 rad at 20 km) and compresses at a bench
+	# radius: a 60 m row measured ~52.6 m on a 100 m globe (the "90%" round 28
+	# reported as a radius disagreement). The step is now a great-circle angle
+	# (metres / radius), so a row measures its authored metres at EVERY scale.
+	# The pier had the same class of bug in its POSITION: it wrote a world anchor
+	# into a child of a root already standing at the capitol, doubling the radius.
+	var bench_r := 100.0
+	var bench_worst := 0.0
+	for q_row in qrows:
+		var row: Dictionary = q_row
+		var bdir: Vector3 = CapitolMonolithRef.quarter_dir(row, bench_r, _cap)
+		var bench_m := bdir.angle_to(_cap) * bench_r
+		bench_worst = maxf(bench_worst, absf(bench_m - float(row.get("distance_m", 0.0))))
+		print("  BENCH %-12s authored %5.1f m = %6.2f m at r %.0f" % [
+			str(row.get("prop_name", "")), float(row.get("distance_m", 0.0)), bench_m, bench_r])
+	_assert(bench_worst <= 0.05,
+		"every house measures its authored metres at a bench radius too (worst %.2f m on a %.0f m globe)" % [bench_worst, bench_r])
+	# CONTROL: the normalized-tangent step compresses at a bench radius -- the
+	# arithmetic this gate now refuses, so the bench leg can red.
+	var old_worst := 0.0
+	for q_row in qrows:
+		var row: Dictionary = q_row
+		var reach: float = float(row.get("distance_m", 0.0)) / bench_r
+		var rad: float = deg_to_rad(float(row.get("bearing_deg", 0.0)))
+		var east_b: Vector3 = Vector3(0, 1, 0).cross(_cap).normalized()
+		var north_b: Vector3 = _cap.cross(east_b).normalized()
+		var old_dir: Vector3 = (_cap + east_b * (reach * cos(rad)) \
+			+ north_b * (reach * sin(rad))).normalized()
+		old_worst = maxf(old_worst, absf(old_dir.angle_to(_cap) * bench_r \
+			- float(row.get("distance_m", 0.0))))
+	_assert(old_worst >= 2.0,
+		"control -- the normalized-tangent step REFUSES the bench metre (worst %.2f m short on a %.0f m globe)" % [old_worst, bench_r])
+	# The pier wants the same local law: a world anchor converts ONCE into the
+	# capitol root's own space, so the node stands at the plaza radius and not
+	# one radius further out.
+	var pier_axis: Vector3 = _cap.cross(TerrainGenRef.SPAWN_CENTER).normalized()
+	var pier_dir: Vector3 = _cap.rotated(pier_axis, 0.006 * 3.0).normalized()
+	var plaza_lift4: float = TILE_LIFT_M + plaza_h
+	var pier_world: Vector3 = pier_dir * (_radius + plaza_lift4 + 0.95)
+	var pier_local: Vector3 = CapitolMonolithRef.capitol_local_from_world(
+		pier_world, _radius, _cap, plaza_lift4)
+	var pier_root: Vector3 = _cap * (_radius + plaza_lift4)
+	var pier_rebuilt: Vector3 = pier_root + CapitolMonolithRef.capitol_basis(_cap) * pier_local
+	print("  PIER world r %.1f m -> local r %.1f m (root %.1f m)" % [
+		pier_world.length(), pier_local.length(), pier_root.length()])
+	_assert(pier_local.length() < _radius,
+		"a pier anchor converts to a LOCAL seat (%.1f m, never a world anchor under the root)" % pier_local.length())
+	_assert(pier_rebuilt.distance_to(pier_world) <= 0.01,
+		"the pier local seat rebuilds its world anchor (drift %.3f m)" % pier_rebuilt.distance_to(pier_world))
+	# CONTROL: the doubled local seat lands far off -- the rebuilt check can see it.
+	var doubled: Vector3 = pier_root \
+		+ CapitolMonolithRef.capitol_basis(_cap) * (pier_local * 2.0)
+	var doubled_arc: float = doubled.normalized().angle_to(pier_dir) * _radius
+	_assert(doubled_arc >= 30.0,
+		"control -- the doubled pier seat is REFUSED by the rebuilt check (%.1f m off the anchor)" % doubled_arc)
