@@ -556,7 +556,7 @@ test_gear_sets	6
 test_vendor_levels	7
 test_zone_call_sites	9
 test_audio_mixer	8
-test_room_board	6
+test_room_board	8
 test_party_loot	4
 test_world_map	8
 test_respawn_clock	9
@@ -575,7 +575,9 @@ test_craft_flow	5
 test_intent_band	7
 test_village_reach	5
 test_village_frames	8
-test_capitol_reach	7
+test_capitol_reach	8
+test_cast_authority	7
+test_character_stats_ui	9
 test_harvest_nodes	6
 test_cast_intent	5
 test_premium_lock	5
