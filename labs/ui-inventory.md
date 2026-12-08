@@ -59,7 +59,22 @@ What the passes cannot see, and why 25 files were opened by hand:
 
 ## Six findings worth acting on before any panel
 
-### 1. `CharacterStatsUI` cannot be closed, and lies about being open
+**Status table, verified at `a18226b7` (round 29).** The prose below is the
+original finding, kept as history. Two of the six were already fixed by the
+commit that shipped this file's own Islands decision (`e204ed6`, #275), and one
+list was incomplete -- a status page that lies costs a round, so the state is
+recorded here rather than inferred from the prose.
+
+| # | finding | verified at `a18226b7` | state |
+|---|---|---|---|
+| 1 | `CharacterStatsUI` facade | `close()`/`toggle()`/`is_open()` are real `UIPanel` behaviour; the panel records open state | **STALE** -- fixed by `e204ed6` (#275); reworked in `707a4e3` |
+| 2 | `_setup_accessibility()` is `pass` in eight panels | every one names its surface through `UIStyles.apply_accessibility` (tabs, lists, inputs), and `test_panel_a11y` scans the source for the `pass` body and fails the panel by name | **STALE** -- fixed by `e204ed6` (#275); gated |
+| 3 | Islands registry mounts nothing | `res://ui/islands/` does not exist as a source dir; all three consumers have doors | **RESOLVED** -- `e204ed6` (#275) |
+| 4 | "half-built" is not "tested" | still true; a principle, not a defect | **ADVICE** |
+| 5 | scripts state no purpose | **12** scripts had no `##` header, not 7 (`friends_list`, `cooldown_indicator`, `target_tooltip` were missing from the list too); all 12 state their purpose now | **FIXED in round 29**, gated by `test_lint_general` `_check_ui_headers` |
+| 6 | a `pass` body can be correct | still true for `channel_settings_ui` / `ignore_book_ui` | **OK** |
+
+### 1. STALE at `a18226b7` -- fixed in `e204ed6`. `CharacterStatsUI` could not be closed and lied about being open
 
 `ui/menus/character_stats_ui.gd:21-42` overrides the whole `UIPanel` surface
 with a facade:
@@ -79,7 +94,7 @@ any caller asking `is_open()` is told `false` while the panel is on screen. It
 is reachable from `entities/globe_player.gd:2206` (the NPC menu's "Character
 Stats" leg), which is exactly why it matters.
 
-### 2. The accessibility hook is a no-op in eight panels
+### 2. STALE at `a18226b7` -- fixed in `e204ed6`. The accessibility hook was a no-op in eight panels
 
 `_setup_accessibility()` is called from each panel's `_ready`, and eight panels
 define it as `pass`:
@@ -124,7 +139,7 @@ The three dead panels above are *tested* (`tests/test_islands.gd`,
 script works, not that a player can reach it. Any future "is this panel real?"
 check has to walk a producer chain, not a test.
 
-### 5. Seven scripts state no purpose at all
+### 5. FIXED in round 29 (the list undercounted). Scripts that stated no purpose at all
 
 No `##` header block in: `ui/components/quest_ui.gd`,
 `ui/components/skill_academy_ui.gd`, `ui/player/report_dialog.gd`,
@@ -214,12 +229,12 @@ evidence. "named by" lists code/scene sites that reference it, excluding tests.
 | `ui/components/action_menu.gd` | ActionMenu - Context/right-click action menu for entities | UNVERIFIED | named by `ui/hud/hud_integrator.gd`, `ui/hud/hud_layer.tscn`, `ui/components/party_frames.gd` (+IslandRegistry); no gap found by the mechanical pass and the file was not read line by line |
 | `ui/components/agent_roster_ui.gd` | AgentRosterUI - the agent roster panel (MenuManager "agents"). | UNVERIFIED | named by `ui/components/menu_manager.gd`; no gap found by the mechanical pass and the file was not read line by line |
 | `ui/components/bank_ui.gd` | BankUI - Vault/Bank interface panel | UNVERIFIED | named by `ui/components/menu_manager.gd`, `ui/components/ui_panel.gd`, `core/services/vault_service.gd` (+IslandRegistry); no gap found by the mechanical pass and the file was not read line by line |
-| `ui/components/blacksmith_ui.gd` | BlacksmithUI - Equipment repair interface | GAP | `_setup_accessibility()` 69 is a no-op |
+| `ui/components/blacksmith_ui.gd` | BlacksmithUI - Equipment repair interface | UNVERIFIED | `_setup_accessibility()` names the surface (the 2026-12-04s no-op was fixed in `e204ed6`); no gap found by the mechanical pass |
 | `ui/components/boss_health_bar.gd` | BossHealthBar - Raid boss health display | UNVERIFIED | named by `ui/hud/hud_layer.gd`, `ui/hud/hud_integrator.gd`, `ui/hud/hud_layer.tscn`; no gap found by the mechanical pass and the file was not read line by line |
 | `ui/components/buff_bar.gd` | BuffBar - Active effects display | COMPLETE | named widely (98 sites); also preloaded by IslandRegistry |
 | `ui/components/channel_settings_ui.gd` | ChannelSettingsUI - the channel-mute consumer (MenuManager panel) | OK | `_setup_content()` 31 is `pass` **on purpose**: content is built lazily by `_ensure_content()` (35) inside the standard Panel/Main shell. Not a stub -- see finding 6 |
 | `ui/components/character_panel.gd` | CharacterPanel - Unified in-game character management | UNVERIFIED | named by `ui/components/menu_manager.gd`, `ui/components/ui_panel.gd` (+IslandRegistry); no gap found by the mechanical pass and the file was not read line by line |
-| `ui/components/chat_ui.gd` | ChatUI - In-game chat panel with channels | GAP | `_setup_accessibility()` 88 is a no-op |
+| `ui/components/chat_ui.gd` | ChatUI - In-game chat panel with channels | COMPLETE | names its channels, transcript and message field; `test_chat_dock` + `test_panel_a11y` |
 | `ui/components/chronicle_ui.gd` | ChronicleUI -- the Concord Chronicle reader (labs/prd-psy.md section 5) | UNVERIFIED | named by `ui/components/menu_manager.gd`; no gap found by the mechanical pass and the file was not read line by line |
 | `ui/components/combat_log.gd` | CombatLog - Floating combat log and notifications | UNVERIFIED | named by `ui/hud/hud_layer.gd`, `ui/hud/hud_integrator.gd`, `ui/hud/hud_hotkeys.gd` (+IslandRegistry); no gap found by the mechanical pass and the file was not read line by line |
 | `ui/components/compass.gd` | Compass - Directional indicator for waypoints and points of interest | COMPLETE | named widely (15 sites) |
@@ -244,8 +259,8 @@ evidence. "named by" lists code/scene sites that reference it, excluding tests.
 | `ui/components/mount_ui.gd` | MountUI - the rider's stable panel (R45, labs/prd-mounts.md sec 9). | UNVERIFIED | named by `ui/components/menu_manager.gd` (+IslandRegistry); no gap found by the mechanical pass and the file was not read line by line |
 | `ui/components/notification_toast.gd` | NotificationToast - Toast notification system | UNVERIFIED | named by `ui/hud/hud_integrator.gd`, `ui/hud/hud_layer.tscn`, `ui/components/tooltip_manager.gd`; no gap found by the mechanical pass and the file was not read line by line |
 | `ui/components/party_frames.gd` | PartyFrames - Party member frames display | UNVERIFIED | named by `ui/hud/hud_layer.tscn`, `ui/components/action_menu.gd`; no gap found by the mechanical pass and the file was not read line by line |
-| `ui/components/premium_shop_ui.gd` | PremiumShopUI - the Concord Sigil vault panel (MenuManager "premium"). | GAP | `_unused()` is an empty placeholder method; otherwise complete (reads BlackMarketService) |
-| `ui/components/quest_ui.gd` | *(no header doc)* | GAP | `_setup_accessibility()` 53 is a no-op; no header doc |
+| `ui/components/premium_shop_ui.gd` | PremiumShopUI - the Concord Sigil vault panel (MenuManager "premium"). | OK | one dead `_unused(_x)` placeholder remains (harmless, no caller); the panel reads BlackMarketService and is gated by `test_premium_lock` |
+| `ui/components/quest_ui.gd` | QuestUI - the quest journal panel plus the always-on quest tracker. | COMPLETE | names the journal, its sections and both columns; header added in round 29 |
 | `ui/components/quick_access_bar.gd` | QuickAccessBar - Enhanced consumable items hotbar | UNVERIFIED | named by `ui/hud/hud_layer.gd`, `ui/hud/hud_integrator.gd`, `ui/hud/hud_layer.tscn` (+IslandRegistry); no gap found by the mechanical pass and the file was not read line by line |
 | `ui/components/responsive.gd` | Responsive - viewport-class helpers for the UI frame (play-test round 9) | UNVERIFIED | named by `ui/menus/character_select.gd`, `ui/components/world_chart.gd`, `entities/ambience_driver.gd`; no gap found by the mechanical pass and the file was not read line by line |
 | `ui/components/scroll_frame.gd` | ScrollFrame - a scrollable body with overflow hint arrows. | UNVERIFIED | named by `ui/components/main_menu_bar.gd`, `ui/components/settings_panel.gd`; no gap found by the mechanical pass and the file was not read line by line |
@@ -253,7 +268,7 @@ evidence. "named by" lists code/scene sites that reference it, excluding tests.
 | `ui/components/secondary_gesture.gd` | SecondaryGesture - one "secondary click" for a pointer and for a finger. | REVIEW | *registry-only*: named by nothing but *no site* -- verify before touching |
 | `ui/components/settings_panel.gd` | SettingsPanel - Game settings UI | UNVERIFIED | named by `ui/hud/hud_layer.gd`, `ui/hud/hud_hotkeys.gd`, `ui/hud/hud_layer.tscn` (+IslandRegistry); no gap found by the mechanical pass and the file was not read line by line |
 | `ui/components/shop_ui.gd` | ShopUI - NPC vendor buy/sell panel | COMPLETE | named widely (8 sites); also preloaded by IslandRegistry |
-| `ui/components/skill_academy_ui.gd` | *(no header doc)* | HALF-BUILT | `get_panel()` 76, `get_content()` 79, `set_title()` 82, `set_panel_size()` 85, `show_notification()` 88 are `return null`/`pass` (open/close/toggle/is_open at 52-73 are real). `_setup_accessibility()` 151 is a no-op (finding 2). No header doc. |
+| `ui/components/skill_academy_ui.gd` | SkillAcademyUI - the skill academy panel (learn, train and upgrade skills). | OK | the `get_panel()`/`set_title()` facade is gone (base-box sweep `0a2b1509`); the a11y hook names the surface; header added in round 29 |
 | `ui/components/sky_almanac_ui.gd` | SkyAlmanacUI -- the Concord's sky almanac (labs/prd-psy.md section 7) | UNVERIFIED | named by `ui/components/menu_manager.gd`, `tools/diagnostics/receipts/pans_builds_probe.gd`; no gap found by the mechanical pass and the file was not read line by line |
 | `ui/components/sky_totem.gd` | SkyTotem - aurora-window HUD widget. | OK | installed by `ui/hud/hud_layer.gd:159` |
 | `ui/components/slot_drag.gd` | SlotDrag - one drag law for slot grids (action bar, quick access, inventory). | UNVERIFIED | named by `ui/components/inventory_ui.gd`, `ui/components/quick_access_bar.gd`, `ui/components/action_bar.gd`; no gap found by the mechanical pass and the file was not read line by line |

@@ -1,6 +1,4 @@
-
-
-
+## TargetTooltip - the tooltip for the currently targeted entity.
 extends Control
 
 ## TargetTooltip - Generic tooltip for any targeting system
