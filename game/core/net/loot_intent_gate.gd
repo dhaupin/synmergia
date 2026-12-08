@@ -25,7 +25,6 @@
 ## session (the same object it arms `SkillIntentGate` with).
 extends RefCounted
 
-const NetSessionScript = preload("res://core/net/net_session.gd")
 
 ## No drop on the ground under that id (already taken, expired, or never made).
 const CODE_NO_DROP: String = "loot_no_drop"
@@ -100,6 +99,16 @@ static func request_pickup(drop_id: String) -> Dictionary:
 
 
 ## The session's own prefix + code + detail, for a caller that already matches
-## `net refused:`.
+## `net refused:`. The prefix is READ from the session script, not preloaded:
+## preloading it here closed a preload cycle
+## (gate -> session -> loot resolver -> ground loot -> gate).
 static func refusal_text(code: String, detail: String) -> String:
-	return "%sloot '%s': %s" % [NetSessionScript.REFUSAL_PREFIX, code, detail]
+	return "%sloot '%s': %s" % [_refusal_prefix(), code, detail]
+
+
+static func _refusal_prefix() -> String:
+	var script = load("res://core/net/net_session.gd")
+	if script == null:
+		return "net refused: "
+	return str(script.get_script_constant_map().get("REFUSAL_PREFIX", "net refused: "))
+

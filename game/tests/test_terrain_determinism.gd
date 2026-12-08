@@ -2,23 +2,35 @@
 ## The seed law: same seed + ruleset = same content, regardless of
 ## call order or process. Any violation here means content diverges
 ## between machines or sessions.
+##
+## Every leg is a COUNTED check with a footer, not a bare `assert`: an assert
+## aborts the script, so a failing leg printed nothing and the runner graded
+## this file VACUOUS (zero checks) for as long as it existed. A check now fails
+## by name with its numbers and the run still exits 1.
 extends SceneTree
 
+var _passed := 0
+var _failed := 0
+## Samples that fell outside the authored 0..5 m rock-cap band during a march.
+var _height_breaches := 0
+
+
 func _init() -> void:
-	var ok := true
-	if not _test_order_independence():
-		push_error("FAIL: order_independence")
-		ok = false
-	if not _test_face_and_seed_sensitivity():
-		push_error("FAIL: face_and_seed_sensitivity")
-		ok = false
-	if not _test_all_faces_derive():
-		push_error("FAIL: all_faces_derive")
-		ok = false
-	if not _test_rock_top_provider():
-		push_error("FAIL: rock_top_provider")
-		ok = false
-	quit(0 if ok else 1)
+	_test_order_independence()
+	_test_face_and_seed_sensitivity()
+	_test_all_faces_derive()
+	_test_rock_top_provider()
+	print("TerrainDeterminism: %d passed, %d failed" % [_passed, _failed])
+	quit(0 if _failed == 0 and _passed > 0 else 1)
+
+
+func _ok(label: String, cond: bool, detail: String = "") -> bool:
+	if cond:
+		_passed += 1
+	else:
+		_failed += 1
+		push_error("FAIL: %s %s" % [label, detail])
+	return cond
 
 
 func _gen() -> GDScript:
@@ -29,9 +41,9 @@ func _fp(g, seed_b: PackedByteArray, face: int) -> String:
 	return g.fingerprint(seed_b, face)
 
 
-## Interleave 20 faces (a-e), then derive them in sorted order and
+## Interleave 20 faces, then derive them in sorted order and
 ## via a second seed array copy: fingerprints must match exactly.
-func _test_order_independence() -> bool:
+func _test_order_independence() -> void:
 	var g = _gen()
 	var seed_b: PackedByteArray = g.world_seed_bytes()
 	var a := {}
@@ -40,51 +52,67 @@ func _test_order_independence() -> bool:
 	var b := {}
 	for f in range(20):
 		b[f] = _fp(g, seed_b, f)
+	var mismatches := 0
 	for f in a:
-		assert(a[f] == b[f])
+		if a[f] != b[f]:
+			mismatches += 1
+	_ok("order independence: an interleaved derivation equals the sorted one",
+		mismatches == 0, "mismatched faces=%d" % mismatches)
 	# A second call round in the same process: same.
+	var repeats := 0
 	for f in range(20):
-		assert(_fp(g, seed_b, f) == b[f])
-	return true
+		if _fp(g, seed_b, f) != b[f]:
+			repeats += 1
+	_ok("a second derivation round is byte-identical", repeats == 0,
+		"faces that changed=%d" % repeats)
 
 
 ## Different world seed -> different content; different face ->
 ## different content; ruleset bump -> different content.
-func _test_face_and_seed_sensitivity() -> bool:
+func _test_face_and_seed_sensitivity() -> void:
 	var g = _gen()
 	var s1: PackedByteArray = g.world_seed_bytes()
 	var s2: PackedByteArray = "other-world".to_utf8_buffer()
-	var all_diff := true
+	var same := 0
 	for f in range(20):
 		if _fp(g, s1, f) == _fp(g, s2, f):
-			all_diff = false
-	assert(all_diff)
-	var diff_faces := true
+			same += 1
+	_ok("a different world seed differs on every face", same == 0,
+		"faces that matched=%d" % same)
+	var dupes := 0
 	for f in range(19):
 		if _fp(g, s1, f) == _fp(g, s1, f + 1):
-			diff_faces = false
-	assert(diff_faces)
+			dupes += 1
+	_ok("neighbouring faces never share a fingerprint", dupes == 0,
+		"matching neighbour pairs=%d" % dupes)
 	# Ruleset version participates: same seed, different ruleset tag.
 	var v1: PackedByteArray = g.face_seed_bytes(s1, 4)
-	assert(v1.size() == 32)
-	return true
+	_ok("a face seed is 32 bytes", v1.size() == 32, "size=%d" % v1.size())
 
 
 ## Every face derives 20-34 rocks with unit directions (v4 density:
 ## the old 2-5 put the nearest stone kilometers off at the planet
 ## scale; the count contract carries the face's real footprint).
-func _test_all_faces_derive() -> bool:
+func _test_all_faces_derive() -> void:
 	var g = _gen()
 	var seed_b: PackedByteArray = g.world_seed_bytes()
 	var total := 0
+	var bad_count := 0
+	var bad_dir := 0
 	for f in range(20):
 		var specs: Array = g.rock_specs(seed_b, f)
-		assert(specs.size() >= 20 and specs.size() <= 34)
+		if specs.size() < 20 or specs.size() > 34:
+			bad_count += 1
 		total += specs.size()
 		for s in specs:
-			assert(abs(s.dir.length() - 1.0) < 0.001)
-	assert(total >= 400 and total <= 680)
-	return true
+			if absf(s.dir.length() - 1.0) >= 0.001:
+				bad_dir += 1
+	_ok("every face derives 20-34 rocks", bad_count == 0,
+		"faces out of contract=%d" % bad_count)
+	_ok("every rock direction is unit length", bad_dir == 0,
+		"non-unit directions=%d" % bad_dir)
+	_ok("the twenty faces carry the authored rock total", total >= 400 and total <= 680,
+		"total=%d" % total)
 
 
 ## Rock top provider: deterministic, zero away from rocks, smooth
@@ -97,14 +125,15 @@ func _max_delta(g, seed_b: PackedByteArray, f: int, center: Vector3, v: Vector3,
 		var t: float = float(i) / float(steps)
 		var dir: Vector3 = (center * (1.0 - t) + v * t).normalized()
 		var h: float = g.rock_top_height(dir, seed_b, f, 100.0)
-		assert(h >= 0.0 and h <= 5.0)
+		if h < 0.0 or h > 5.0:
+			_height_breaches += 1
 		if i > 0:
 			md = maxf(md, abs(h - prev))
 		prev = h
 	return md
 
 
-func _test_rock_top_provider() -> bool:
+func _test_rock_top_provider() -> void:
 	var g = _gen()
 	var seed_b: PackedByteArray = g.world_seed_bytes()
 	var Faces = load("res://core/frame/math/icosahedral_faces.gd")
@@ -128,16 +157,20 @@ func _test_rock_top_provider() -> bool:
 		var b: Vector3 = (rock + side * span).normalized()
 		var d200: float = _max_delta(g, seed_b, f, a, b, 200)
 		var d400: float = _max_delta(g, seed_b, f, a, b, 400)
-		assert(d200 > 0.0, "face %d: march missed the cap" % f)  # must cross it
-		assert(d400 <= d200 * 0.75 + 0.001, "face %d: d200=%.4f d400=%.4f" % [f, d200, d400])
+		_ok("face %d: the march crosses a rock cap" % f, d200 > 0.0, "d200=%.4f" % d200)
+		_ok("face %d: halving the step halves the max delta" % f, d400 <= d200 * 0.75 + 0.001,
+			"d200=%.4f d400=%.4f" % [d200, d400])
+	_ok("no sample leaves the authored 0..5 m cap band", _height_breaches == 0,
+		"breaches=%d" % _height_breaches)
 	# The cap is REAL at a rock's own direction: the renderer and the walker
 	# read the same spec list, so a rock you see is a rock you ride.
 	var s3: Array = g.rock_specs(seed_b, 3)
-	if not s3.is_empty():
-		assert(g.rock_top_height(s3[0].dir, seed_b, 3, br) > 0.0, "no cap at a landmark rock")
+	var cap: float = g.rock_top_height(s3[0].dir, seed_b, 3, br) if not s3.is_empty() else 0.0
+	_ok("a landmark rock carries a real cap", not s3.is_empty() and cap > 0.0,
+		"specs=%d cap=%.4f" % [s3.size(), cap])
 	# Determinism: same dir, same answer twice.
 	var d: Vector3 = Faces.face_center(3)
 	var h1: float = g.rock_top_height(d, seed_b, 3, 100.0)
 	var h2: float = g.rock_top_height(d, seed_b, 3, 100.0)
-	assert(h1 == h2)
-	return true
+	_ok("the same direction answers the same height twice", h1 == h2,
+		"h1=%.6f h2=%.6f" % [h1, h2])
