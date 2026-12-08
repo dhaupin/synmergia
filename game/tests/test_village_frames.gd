@@ -43,9 +43,10 @@
 ##   8 SEAT LAW  on the REAL terrain provider: at 20 km every row stands on the
 ##               plaza flat (off-flat 0.00 m) and every seat is at the walk
 ##               law's own radius; at the 100 m bench the store's seat is BELOW
-##               the base shell (walk h -1.37 m, seat r 99.15 m) and is refused
-##               BY NAME while the other three build; the bench's off-flat
-##               deltas are reported, not hidden.
+##               the base shell (walk h -1.37 m, seat r 99.15 m) and the frame
+##               now refuses WHOLE -- one sentence naming the flat width and
+##               the ring's reach -- so no structure half-stands; the bench's
+##               off-flat deltas are still reported, not hidden.
 ##   9 FOOTPRINT every accepted pair has positive footprint clearance at 20 km
 ##               and the closest pair is reported; a synthetic record that puts
 ##               the store on the hall is refused by name naming both props.
@@ -312,15 +313,19 @@ func _run() -> void:
 	var tiny_built: Array = tiny_report.get("built", [])
 	var tiny_refused: Array = tiny_report.get("refused", [])
 	_assert(tiny_built.is_empty(),
-		"a %.0f m planet refuses the whole frame instead of piling it (built %s)" % [TINY_RADIUS_M, str(tiny_built)])
-	_assert(tiny_refused.size() == _schema.PROPS.size(),
-		"one refusal per prop, each named (%s)" % str(tiny_refused))
+		"a %.0f m planet builds NOTHING (all-or-nothing; built %s)" % [TINY_RADIUS_M, str(tiny_built)])
+	_assert(tiny_refused.size() == _schema.PROPS.size() + 1,
+		"one whole-frame refusal plus one per prop (%d entries)" % tiny_refused.size())
+	var tiny_whole := "" if tiny_refused.is_empty() else str(tiny_refused[0])
+	_assert(tiny_whole.begins_with("plaza frame refused WHOLE")
+			and tiny_whole.contains("layout budget"),
+		"the whole-frame refusal opens the report and names the first failure (%s)" % tiny_whole)
 	var named: Array = []
 	for entry in tiny_refused:
 		if str(entry).contains("layout budget"):
 			named.append(str(entry).split(":")[0])
 	_assert(_schema.PROPS.all(func(p): return named.has(p)),
-		"every refusal names its prop and the layout budget (%s)" % str(tiny_refused))
+		"every per-row refusal names its prop and the layout budget (%s)" % str(tiny_refused))
 	_assert(tiny.get_node_or_null("HarborDock") != null,
 		"a refused frame still builds the harbor")
 
@@ -388,34 +393,41 @@ func _run() -> void:
 	var bench_refused: Array = bench_report.get("refused", [])
 	var bench_seats := _seats_by_prop(bench_report)
 	var store_seat: Dictionary = bench_seats.get("GeneralStore", {})
-	_assert(bench_built.size() == _schema.PROPS.size() - 1,
-		"real ground at %.0f m: the rows above the shell still build (%s)" % [
+	_assert(bench_built.is_empty(),
+		"real ground at %.0f m: the ring cannot stand, so NOTHING is built (built %s)" % [
 			BENCH_RADIUS_M, str(bench_built)])
-	_assert(bench_real.get_node_or_null("GeneralStore") == null,
-		"real ground at %.0f m: the store is NOT seated under the world" % BENCH_RADIUS_M)
+	var bench_whole := "" if bench_refused.is_empty() else str(bench_refused[0])
+	_assert(bench_whole.begins_with("plaza frame refused WHOLE")
+			and bench_whole.contains("all-or-nothing"),
+		"the bench gets ONE whole-frame refusal, not a half-built plaza (%s)" % bench_whole)
+	_assert(bench_whole.contains("This planet's plaza flat is 1.60 m wide")
+			and bench_whole.contains("widest authored row is 60.0 m"),
+		"the whole-frame refusal carries BOTH numbers (flat 1.60 m / ring 60.0 m): %s" % bench_whole)
+	_assert(bench_real.get_node_or_null("GeneralStore") == null
+			and bench_real.get_node_or_null("VillageHall") == null,
+		"real ground at %.0f m: no structure half-stands (store AND hall absent)" % BENCH_RADIUS_M)
 	var store_refusal := ""
 	for entry in bench_refused:
 		if str(entry).begins_with("GeneralStore:"):
 			store_refusal = str(entry)
 	_assert(store_refusal.contains("below the base shell"),
-		"the store's refusal names the reason (%s)" % store_refusal)
+		"the store's per-row refusal names the reason (%s)" % store_refusal)
 	_assert(absf(float(store_seat.get("walk_h", 0.0)) - BENCH_STORE_WALK_H) <= SEAT_NUMBER_TOL
 			and absf(float(store_seat.get("seat_r", 0.0)) - BENCH_STORE_SEAT_R) <= SEAT_NUMBER_TOL,
 		"the store's measured seat is pinned (walk h %.3f m, seat r %.3f m)" % [
 			float(store_seat.get("walk_h", 0.0)), float(store_seat.get("seat_r", 0.0))])
-	_assert(not bool(store_seat.get("built", true)),
-		"the store's seat entry reports built=false")
-	var bench_negative: Array = []
-	for prop in bench_built:
+	var bench_reported_built: Array = []
+	for prop in _schema.PROPS:
 		var seat: Dictionary = bench_seats.get(str(prop), {})
-		if float(seat.get("walk_h", -1.0)) < 0.0:
-			bench_negative.append(str(prop))
-	_assert(bench_negative.is_empty(),
-		"every structure the bench DID build has a non-negative walk height (%s)" % str(bench_negative))
+		if bool(seat.get("built", false)):
+			bench_reported_built.append(str(prop))
+	_assert(bench_reported_built.is_empty(),
+		"no bench seat reports built=true (%s)" % str(bench_reported_built))
 	var hall_off := float((bench_seats.get("VillageHall", {}) as Dictionary).get("off_flat_m", 0.0))
 	_assert(absf(hall_off) > 1.0,
 		"the bench's off-flat delta is REPORTED, not hidden (hall %.2f m off the plaza flat)" % hall_off)
-	# A single row past the layout budget costs that row, not the frame.
+	# A single row past the layout budget costs the WHOLE frame now: one missing
+	# building is not a plaza either.
 	var budget = _schema.new()
 	budget.id = _schema.DATA_ID
 	var budget_rows: Array[Dictionary] = []
@@ -428,10 +440,13 @@ func _run() -> void:
 	_assert(_schema.install(budget), "a record with one long row still installs (validation is shape, not budget)")
 	var over := _build(BENCH_RADIUS_M)
 	var over_report: Dictionary = over.get_meta("village_frames", {})
-	_assert((over_report.get("built", []) as Array).size() == _schema.PROPS.size() - 1
-			and str(over_report.get("refused", [])).contains("GeneralStore")
-			and str(over_report.get("refused", [])).contains("layout budget"),
-		"one past-budget row is refused by name at the bench, the rest build (%s)" % str(over_report.get("refused", [])))
+	var over_refused: Array = over_report.get("refused", [])
+	_assert((over_report.get("built", []) as Array).is_empty()
+			and str(over_refused).contains("GeneralStore")
+			and str(over_refused).contains("layout budget")
+			and not over_refused.is_empty()
+			and str(over_refused[0]).begins_with("plaza frame refused WHOLE"),
+		"one past-budget row refuses the whole frame by name (%s)" % str(over_refused))
 	_assert(_schema.install(_record), "the shipped record reinstalls after the budget control")
 
 	# --- 9. FOOTPRINT -------------------------------------------------------
@@ -477,9 +492,10 @@ func _run() -> void:
 	for entry in clash_refused:
 		if str(entry).begins_with("GeneralStore:"):
 			clash_text = str(entry)
-	_assert((clash_report.get("built", []) as Array).size() == _schema.PROPS.size() - 1
-			and clash.get_node_or_null("GeneralStore") == null,
-		"an overlapping row is NOT built (%s)" % str(clash_refused))
+	_assert((clash_report.get("built", []) as Array).is_empty()
+			and clash.get_node_or_null("GeneralStore") == null
+			and clash.get_node_or_null("VillageHall") == null,
+		"an overlapping row refuses the WHOLE frame at 20 km, not just the store (%s)" % str(clash_refused))
 	_assert(clash_text.contains("footprint") and clash_text.contains("VillageHall"),
 		"the overlap refusal names the pair and the shortfall (%s)" % clash_text)
 	_assert(_schema.install(_record), "the shipped record reinstalls after the footprint control")
