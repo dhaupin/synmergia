@@ -20,6 +20,10 @@
 extends Node
 
 const Layers = preload("res://core/schemas/layer_profile.gd")
+## The live session's own door (an installed NetSession), read through the
+## gate that already owns "which session is live in this process". A body door
+## must not invent a second session registry (AGENTS: one source per concept).
+const NetGate = preload("res://core/net/skill_intent_gate.gd")
 
 ## The body script (globe_player.gd). Loaded at runtime, not preloaded: a
 ## parse-time preload of a game script fights the autoload registration order
@@ -76,7 +80,11 @@ func spawn(account_id: String, handle: String, opts: Dictionary = {}) -> Diction
 		return {"ok": false, "reason": "a body needs a handle"}
 	var existing := body_for(handle)
 	if existing != null:
-		return {"ok": true, "handle": handle, "entity_id": str(existing.entity_id), "already": true}
+		# A body spawned while OFFLINE has no seat yet; a later host must be able
+		# to take it, and a re-seat after a respawn re-binds instead of stacking.
+		var reseat: Dictionary = _seat_body(existing)
+		return {"ok": true, "handle": handle, "entity_id": str(existing.entity_id),
+			"already": true, "seat": reseat}
 	var world := _world()
 	if world == null:
 		return {"ok": false, "reason": "no world to seat an agent in (the human is not in-world)"}
@@ -148,8 +156,15 @@ func spawn(account_id: String, handle: String, opts: Dictionary = {}) -> Diction
 	if coord != null and coord.has_method("link_entity"):
 		coord.link_entity(handle, eid)
 
+	# SEAT THE BODY (round 31): the host judges a joined cast by the body it
+	# holds for that peer's claimed id, and this is the one door a non-human
+	# player body arrives through. A session that is not hosting refuses by
+	# name; that refusal does not fail the spawn (an offline world is normal).
+	var seat: Dictionary = _seat_body(body)
+	if not bool(seat.get("ok", false)) and not str(seat.get("reason", "")).is_empty():
+		GameLog.info("AgentBodyService: body '%s' is not seated (%s)" % [eid, str(seat.get("reason", ""))])
 	GameLog.info("AgentBodyService: spawned body '%s' for %s at %s" % [eid, handle, str(pos)])
-	return {"ok": true, "handle": handle, "entity_id": eid}
+	return {"ok": true, "handle": handle, "entity_id": eid, "seat": seat}
 
 
 ## Tear down an agent body: clear its input, unregister it, free it, drop the
@@ -161,6 +176,10 @@ func despawn(handle: String) -> bool:
 	if body == null:
 		return false
 	var eid: String = str(body.entity_id) if "entity_id" in body else ""
+	# Unseat BEFORE the body is freed: a session must never hand back a seat
+	# that points at a node about to die (it would refuse the next cast as a
+	# stale body instead of the honest "the peer has no body here").
+	_unseat_body(body)
 	if body.has_method("clear_virtual_input"):
 		body.clear_virtual_input()
 	var es := get_node_or_null("/root/EntityService")
@@ -181,6 +200,32 @@ func despawn(handle: String) -> bool:
 ## The handle that owns a given entity id, or "".
 func handle_for_entity(entity_id: String) -> String:
 	return String(_by_entity.get(entity_id, ""))
+
+
+# == Session seats =====================================================
+
+## Bind this body as the host-side seat for whichever connected peer claimed
+## its id. Offline (or a joined client, which does not judge) is a quiet
+## non-seat: {ok: false, reason: "no hosted session"} that does not fail the
+## spawn. The returned reason is the session's own NAMED refusal.
+func _seat_body(body) -> Dictionary:
+	var session = NetGate.session()
+	if session == null or not is_instance_valid(session):
+		return {"ok": false, "reason": "no hosted session (offline)", "peer_id": 0}
+	if not session.has_method("bind_seat_for_body"):
+		return {"ok": false, "reason": "the live session cannot seat a body", "peer_id": 0}
+	if not session.is_hosting():
+		return {"ok": false, "reason": "the live session is joined, not hosting", "peer_id": 0}
+	return session.bind_seat_for_body(body)
+
+
+## Drop any seat pointing at `body` (despawn / replacement).
+func _unseat_body(body) -> void:
+	var session = NetGate.session()
+	if session == null or not is_instance_valid(session):
+		return
+	if session.has_method("unbind_seat_for_body"):
+		session.unbind_seat_for_body(body)
 
 
 # == Internals ==========================================================

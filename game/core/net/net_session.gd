@@ -166,6 +166,11 @@ func is_live() -> bool:
 	return role != Role.OFFLINE and _peer != null
 
 
+## True only on the side that hosts and judges (a joined client is not).
+func is_hosting() -> bool:
+	return role == Role.HOSTING
+
+
 ## Host a session. Returns {ok: bool, reason: String}; the reason is named.
 func host(port: int = DEFAULT_PORT, secret: String = "") -> Dictionary:
 	if is_live():
@@ -392,6 +397,54 @@ func bind_seat_body(peer_id: int, body) -> Dictionary:
 ## Drop a peer's seat body (leave, kick, or a world that freed the body).
 func unbind_seat_body(peer_id: int) -> void:
 	_seat_bodies.erase(peer_id)
+
+
+## Seat the host-side body it holds for whichever joined peer CLAIMED that
+## body id. This is the door the WORLD's body spawn/attach calls: production
+## never has to know a peer id, because the body's own `entity_id` is matched
+## against the claims this host heard at handshake. Returns
+## {ok, reason, peer_id}; a body no connected peer claimed is refused by name
+## rather than seated as somebody's caster.
+func bind_seat_for_body(body) -> Dictionary:
+	if role != Role.HOSTING:
+		return {"ok": false, "reason": REFUSAL_PREFIX + "only the host seats a peer's body",
+			"peer_id": 0}
+	if body == null or not is_instance_valid(body):
+		return {"ok": false, "reason": REFUSAL_PREFIX + "no live body to seat", "peer_id": 0}
+	var body_id: String = ""
+	if "entity_id" in body:
+		body_id = str(body.get("entity_id")).strip_edges()
+	if body_id.is_empty():
+		return {"ok": false,
+			"reason": REFUSAL_PREFIX + "a body without an entity id cannot be seated", "peer_id": 0}
+	var peers: Array = _peers.keys()
+	peers.sort()
+	for raw in peers:
+		var peer_id := int(raw)
+		if peer_agent(peer_id) != body_id:
+			continue
+		var seated: Dictionary = bind_seat_body(peer_id, body)
+		if not bool(seated.get("ok", false)):
+			return {"ok": false, "reason": str(seated.get("reason", "")), "peer_id": peer_id}
+		return {"ok": true, "reason": "", "peer_id": peer_id}
+	return {"ok": false,
+		"reason": REFUSAL_PREFIX + "no connected peer claims body '%s'" % body_id,
+		"peer_id": 0}
+
+
+## Drop every seat that points at `body` -- a world that freed or replaced it.
+## Returns the number of seats dropped (0 is not an error: most bodies are
+## never seated).
+func unbind_seat_for_body(body) -> int:
+	var dropped: int = 0
+	var peers: Array = _seat_bodies.keys()
+	peers.sort()
+	for raw in peers:
+		var peer_id := int(raw)
+		if _seat_bodies.get(peer_id) == body:
+			_seat_bodies.erase(peer_id)
+			dropped += 1
+	return dropped
 
 
 ## The body seated for a peer, or null. A freed body is dropped, never handed
