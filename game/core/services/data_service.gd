@@ -281,6 +281,7 @@ func load_balance() -> void:
 	_install_account_settings()
 	_install_harvest_nodes()
 	_install_village_frames()
+	_install_capitol_quarters()
 
 ## The container catalog (#181) is a data/containers record, not balance, and
 ## it is read STATICALLY by SlotService, ContainerSchema and the mounted
@@ -338,6 +339,25 @@ func _install_village_frames() -> void:
 	else:
 		VillageFrameData.uninstall()
 		GameLog.warn("DataService: village frame record missing or malformed; the plaza structures refuse by name")
+
+
+## The capitol quarters are content (round 28): where the city's four houses
+## stand, in METRES from the capitol plaza. A missing or malformed record
+## leaves the cache EMPTY, so `CapitolMonolith.build` refuses every house by
+## name -- a capitol whose houses are not authored is not placed from a
+## remembered 0.010 rad tangent offset.
+func _install_capitol_quarters() -> void:
+	var record = _balance.get(CapitolQuarterData.DATA_ID)
+	if record is CapitolQuarterData and CapitolQuarterData.install(record):
+		GameLog.info("DataService: Installed capitol quarters (%d houses)" % CapitolQuarterData.PROPS.size())
+	else:
+		CapitolQuarterData.uninstall()
+		GameLog.warn("DataService: capitol quarters record missing or malformed; the quarters refuse by name")
+
+
+## The installed capitol quarter record, or null (the builder refuses by name).
+func get_capitol_quarters():
+	return CapitolQuarterData.current()
 
 
 ## The authored account defaults (data/balance/account_settings_defaults.tres):

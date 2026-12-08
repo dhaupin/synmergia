@@ -19,6 +19,7 @@ extends RefCounted
 
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
+const CapitolQuarterData = preload("res://core/schemas/capitol_quarter_data.gd")
 
 
 static func build(parent: Node3D, planet_radius: float, surface_lift: float,
@@ -33,10 +34,7 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 	# The celestial frame: up = radial (into the sky at the capitol);
 	# the tangent frame stays north-west styled so the monolith faces
 	# the harbor road's approach arc.
-	var east: Vector3 = Vector3(0, 1, 0).cross(dir).normalized()
-	var up: Vector3 = dir
-	var zref: Vector3 = east.cross(up).normalized()
-	capitol.basis = Basis(east, up, zref)
+	capitol.basis = capitol_basis(dir)
 
 	## THE PLINTH: a broad stone step, the plaza's grazing bench.
 	_box(capitol, Vector3(0, 0.35, 0), Vector3(7.0, 0.7, 7.0), _STONE)
@@ -60,26 +58,44 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 		_box(capitol, Vector3(cos(ang) * 4.4, 0.6, sin(ang) * 4.4),
 			Vector3(0.9, 0.55, 0.9), _STONE)
 
-	## THE CITY QUARTERS (turn 15, the placeholder-builds law): six
-	## authored buildings ringing the plaza (the capitol reads as a
-	## town; the monolith still crowns it). Each rides its own dir
-	## (small tangent beats around the strand anchor) lifted by the
-	## SAME walk-law frame.
+	## THE CITY QUARTERS (the authored frame): four houses ringing the plaza.
+	## Their bearings and metres come from `data/balance/capitol_quarters.tres`
+	## (one row per house, authored in metres from the capitol plaza); each
+	## rides its own dir, lifted by the SAME walk-law frame, and seats in this
+	## root's LOCAL space. A row the record cannot stand is REFUSED BY NAME on
+	## this node's meta, never placed from a remembered tangent offset.
 	var cap_dir: Vector3 = TerrainGen.capitol_plaza_dir()
 	var spawn_dir: Vector3 = TerrainGen.SPAWN_CENTER
-	var north_axis: Vector3 = spawn_dir.cross(cap_dir).normalized()
 	var south_axis: Vector3 = cap_dir.cross(spawn_dir).normalized()
-	var beats: Array = [
-		["ConcordHall", north_axis, 0.010],
-		["WestHouse", north_axis.rotated(cap_dir, 0.5), 0.011],
-		["EastHouse", north_axis.rotated(cap_dir, -0.5), 0.011],
-		["SouthHouse", south_axis, 0.010],
-	]
-	for beat in beats:
-		var bdir: Vector3 = cap_dir.rotated(beat[1], beat[2]).normalized()
-		var blift: float = surface_lift + float(walk_surface_h.call(bdir))
-		_quarter(capitol, bdir * (planet_radius + blift), bdir, str(beat[0]),
-			planet_radius)
+	var q_built: Array = []
+	var q_refused: Array = []
+	var q_placed: Array = []
+	var q_rows: Array = quarter_rows()
+	if q_rows.is_empty():
+		q_refused.append("capitol quarters record missing or malformed")
+	for row in q_rows:
+		if not (row is Dictionary):
+			q_refused.append("a capitol quarter row is not a row")
+			continue
+		var qname := str(row.get("prop_name", ""))
+		var refusal := quarter_seat_refusal(row, planet_radius, cap_dir)
+		if refusal == "":
+			refusal = quarter_overlap_refusal(row, q_placed, planet_radius, cap_dir)
+		var bdir: Vector3 = quarter_dir(row, planet_radius, cap_dir)
+		var bwalk: float = float(walk_surface_h.call(bdir))
+		var blift: float = surface_lift + bwalk
+		if refusal == "" and blift < 0.0:
+			refusal = "'%s' seats below the base shell (walk height %.2f m at %.1f m from the plaza)" % [
+				qname, bwalk, float(row.get("distance_m", 0.0))]
+		if refusal != "":
+			q_refused.append(refusal)
+			continue
+		var local: Vector3 = quarter_local_origin(row, planet_radius, cap_dir,
+			blift, lift)
+		_quarter(capitol, local, bdir, qname, planet_radius)
+		q_placed.append(row)
+		q_built.append(qname)
+	capitol.set_meta("capitol_quarters", {"built": q_built, "refused": q_refused})
 	## THE CAPITOL PIER (the ferry system's city end): a timber pier
 	## extending from the city's seaward rim over the cove water --
 	## the dock where the urban ferry calls. Rotating cap_dir around
@@ -99,6 +115,103 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 
 	PropCollider.attach(capitol)
 	return capitol
+
+
+## The authored quarter rows (a copy) -- the record DataService installed, or
+## an empty array when none did (the builder then refuses every house by name).
+static func quarter_rows() -> Array:
+	var record = CapitolQuarterData.current()
+	if record == null:
+		return []
+	return record.rows.duplicate(true)
+
+
+## The seat dir for an authored quarter row: the capitol plaza's tangent frame,
+## the authored bearing, the authored metres divided by the planet radius. This
+## is the ONE arithmetic the builder and `test_capitol_reach` both read.
+static func quarter_dir(row: Dictionary, planet_radius: float,
+		cap_dir: Vector3 = Vector3.ZERO) -> Vector3:
+	var cap: Vector3 = cap_dir
+	if cap.length_squared() < 0.000001:
+		cap = TerrainGen.capitol_plaza_dir()
+	cap = cap.normalized()
+	var east: Vector3 = Vector3(0, 1, 0).cross(cap).normalized()
+	var north: Vector3 = cap.cross(east).normalized()
+	var reach: float = float(row.get("distance_m", 0.0)) / maxf(planet_radius, 1.0)
+	var rad: float = deg_to_rad(float(row.get("bearing_deg", 0.0)))
+	return (cap + east * (reach * cos(rad)) + north * (reach * sin(rad))).normalized()
+
+
+## "" when the row may stand, otherwise the sentence naming why it cannot: a
+## missing name, a footprint that is not a positive half-extent, or a distance
+## outside the authored budget.
+static func quarter_seat_refusal(row: Dictionary, planet_radius: float,
+		cap_dir: Vector3 = Vector3.ZERO) -> String:
+	var qname := str(row.get("prop_name", ""))
+	if qname == "":
+		return "a capitol quarter row has no prop_name"
+	var d: float = float(row.get("distance_m", 0.0))
+	var fp: float = float(row.get("footprint_m", 0.0))
+	if not is_finite(d) or d <= 0.0:
+		return "'%s' authors distance_m %.2f m from the plaza" % [qname, d]
+	if not is_finite(fp) or fp <= 0.0:
+		return "'%s' authors footprint_m %.2f m, expected a positive half-extent" % [qname, fp]
+	if d < CapitolQuarterData.MIN_QUARTER_M:
+		return "'%s' stands %.1f m from the capitol plaza (< %.0f m, inside the NPC ring)" % [
+			qname, d, CapitolQuarterData.MIN_QUARTER_M]
+	if d > CapitolQuarterData.MAX_QUARTER_M:
+		return "'%s' stands %.1f m from the capitol plaza (> %.0f m)" % [
+			qname, d, CapitolQuarterData.MAX_QUARTER_M]
+	if planet_radius > 0.0 and d / planet_radius > 0.9:
+		return "'%s' asks a %.0f m globe for a %.0f m ring (past the layout budget)" % [
+			qname, planet_radius, d]
+	return ""
+
+
+## "" when `row` clears every already-placed house, otherwise the sentence
+## naming the pair and the shortfall. The earlier row in authored order keeps
+## its ground; a later overlap is refused.
+static func quarter_overlap_refusal(row: Dictionary, placed: Array,
+		planet_radius: float, cap_dir: Vector3 = Vector3.ZERO) -> String:
+	var seat: Vector3 = quarter_dir(row, planet_radius, cap_dir)
+	var own: float = float(row.get("footprint_m", 0.0))
+	for other in placed:
+		if not (other is Dictionary):
+			continue
+		var other_seat: Vector3 = quarter_dir(other, planet_radius, cap_dir)
+		var gap := -1.0
+		if seat.length_squared() > 0.000001 and other_seat.length_squared() > 0.000001:
+			gap = seat.angle_to(other_seat) * planet_radius
+		var need: float = own + float(other.get("footprint_m", 0.0))
+		if gap < need:
+			return "'%s' footprint (%.1f m) overlaps '%s' (%.1f m): centres %.1f m apart, need %.1f m" % [
+				str(row.get("prop_name", "")), own, str(other.get("prop_name", "")),
+				float(other.get("footprint_m", 0.0)), gap, need]
+	return ""
+
+
+## The LOCAL origin a house node is seated at under the capitol root. The root
+## stands at `cap_dir * (planet_radius + plaza_lift)` with the radial basis, and
+## `seat_lift` is the house's own walk lift; this returns the offset in the
+## root's own space, so a house seats at the capitol's radius instead of one
+## radius further out (the pre-round build wrote the world anchor into a
+## child's local position, which doubled the distance).
+static func quarter_local_origin(row: Dictionary, planet_radius: float,
+		cap_dir: Vector3, seat_lift: float, plaza_lift: float) -> Vector3:
+	var cap: Vector3 = cap_dir.normalized()
+	var basis: Basis = capitol_basis(cap)
+	var seat: Vector3 = quarter_dir(row, planet_radius, cap) * (planet_radius + seat_lift)
+	var root: Vector3 = cap * (planet_radius + plaza_lift)
+	return basis.inverse() * (seat - root)
+
+
+## The capitol root's radial basis: Y is the plaza's up (the radial), X the
+## tangent east and Z the north-west styled forward the city faces.
+static func capitol_basis(dir: Vector3) -> Basis:
+	var up: Vector3 = dir.normalized()
+	var east: Vector3 = Vector3(0, 1, 0).cross(up).normalized()
+	var zref: Vector3 = east.cross(up).normalized()
+	return Basis(east, up, zref)
 
 
 static func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
@@ -144,10 +257,10 @@ static func _attach_collider(node: Node) -> void:
 	PropCollider.attach(node)
 
 
-## One capitol quarter: a plain authored building at a world-space
-## anchor (already computed by the caller from its own dir + walk
-## lift). Stone walls, timber roof, a door -- same placeholder
-## dialect the starter village carries.
+## One capitol quarter: a plain authored building at a LOCAL origin under the
+## capitol root (computed by `quarter_local_origin` from its own dir + walk
+## lift). Stone walls, timber roof, a door -- same placeholder dialect the
+## starter village carries.
 static func _quarter(capitol: Node3D, anchor: Vector3, dir: Vector3,
 		qname: String, _planet_radius: float) -> void:
 	var b := Node3D.new()
