@@ -24,6 +24,20 @@ signal drop_spawned(drop_id: String, drop: Dictionary)
 signal drop_picked_up(drop_id: String, player, items: Array)
 signal drop_despawned(drop_id: String, reason: String)
 
+## The loot wire door: a joined side asks the host instead of moving items
+## itself (the drop and the credit belong to the host's world).
+const LootIntentGate = preload("res://core/net/loot_intent_gate.gd")
+
+## The pickup refusal vocabulary lives in the gate, so ONE file names every
+## code both sides of the wire speak. Never a silent empty array.
+const CODE_NO_DROP: String = LootIntentGate.CODE_NO_DROP
+const CODE_OUT_OF_RANGE: String = LootIntentGate.CODE_OUT_OF_RANGE
+const CODE_NOT_YOURS: String = LootIntentGate.CODE_NOT_YOURS
+const CODE_FULL: String = LootIntentGate.CODE_FULL
+const CODE_NO_INVENTORY: String = LootIntentGate.CODE_NO_INVENTORY
+const CODE_NO_PLAYER: String = LootIntentGate.CODE_NO_PLAYER
+const CODE_NO_SERVICE: String = LootIntentGate.CODE_NO_SERVICE
+
 ## How long a ground drop persists before despawning (seconds).
 const DEFAULT_DESPAWN_SECONDS: float = 120.0
 ## Physical pickup range from the player.
@@ -263,40 +277,47 @@ func _player_id_of(player) -> String:
 		return str(player.player_id)
 	return ""
 
-## Attempt pickup of the nearest (or a specific) drop. Returns the
-## items that actually landed in the inventory (empty on failure).
-func try_pickup(player, drop_id: String = "") -> Array:
+## The NAMED pickup door: every gate answers with a code, so the host's loot
+## resolver can put a refusal on the wire instead of an empty array. Returns
+## {ok, picked, items, code, reason, drop_id}: `picked` holds the Item
+## instances that landed, `items` their {item_id, quantity} rows.
+func pickup_for(player, drop_id: String = "") -> Dictionary:
 	if player == null or not is_instance_valid(player):
-		return []
+		return _pickup_refusal(CODE_NO_PLAYER, "no live body carries the pickup", drop_id)
 
 	var drop: Dictionary = {}
 	if drop_id != "":
 		drop = _drops.get(drop_id, {})
 	else:
 		drop = find_nearest_pickup(player)
+	var drop_ident := str(drop.get("id", drop_id))
 	if drop.is_empty():
-		return []
+		return _pickup_refusal(CODE_NO_DROP,
+			"no drop '%s' is on the ground (taken, expired, or never made)" % drop_id, drop_ident)
 
 	var player_id := _player_id_of(player)
 	if player_id == "":
 		_log("warn", "GroundLootService: pickup blocked, no player id")
-		return []
+		return _pickup_refusal(CODE_NO_PLAYER, "the body carries no player id", drop_ident)
 
 	# Range check (specific-id pickup still requires being in range).
 	if not "global_position" in player:
-		return []
+		return _pickup_refusal(CODE_NO_PLAYER, "the body has no world position", drop_ident)
 	var pos: Vector3 = drop["position"]
-	if player.global_position.distance_to(pos) > PICKUP_RADIUS:
-		return []
+	var dist: float = player.global_position.distance_to(pos)
+	if dist > PICKUP_RADIUS:
+		return _pickup_refusal(CODE_OUT_OF_RANGE,
+			"the drop is %.2f m away (reach %.2f m)" % [dist, PICKUP_RADIUS], drop_ident)
 
 	if not _can_pick_up(player, drop):
 		# Toast: item belongs to someone else's loot window.
 		_notify_player(player_id, NotifKind.ITEM_TRANSFERRED,
 			"This loot belongs to someone else for now.",
 			"GroundLootService",
-			"loot_lock:%s:%s" % [player_id, str(drop["id"])],
-			{"drop_id": str(drop["id"])})
-		return []
+			"loot_lock:%s:%s" % [player_id, drop_ident],
+			{"drop_id": drop_ident})
+		return _pickup_refusal(CODE_NOT_YOURS,
+			"another hand owns the drop's window", drop_ident)
 
 	# Delegation gate (LootRulesService): party rules, smart class
 	# routing, guild locks, karma gates. "" = candidate may loot;
@@ -313,9 +334,10 @@ func try_pickup(player, drop_id: String = "") -> Array:
 				_notify_player(player_id, NotifKind.ITEM_TRANSFERRED,
 					"This loot is not yours%s." % (" %s" % why if why != "" else ""),
 					"GroundLootService",
-					"delegated:%s:%s" % [player_id, str(drop["id"])],
-					{"drop_id": str(drop["id"])})
-				return []
+					"delegated:%s:%s" % [player_id, drop_ident],
+					{"drop_id": drop_ident})
+				return _pickup_refusal(CODE_NOT_YOURS,
+					why if why != "" else "the drop is reserved for another hand", drop_ident)
 
 	# Route items through InventoryService so persistence, the
 	# InventoryComponent signal chain, and full-bag handling all fire.
@@ -326,7 +348,8 @@ func try_pickup(player, drop_id: String = "") -> Array:
 		inventory = inv_svc.get_inventory(player_id)
 	if inventory == null:
 		_log("warn", "GroundLootService: no inventory for %s" % player_id)
-		return []
+		return _pickup_refusal(CODE_NO_INVENTORY,
+			"no inventory is registered for '%s'" % player_id, drop_ident)
 
 	var picked: Array = []
 	var failed: Array = []
@@ -356,7 +379,8 @@ func try_pickup(player, drop_id: String = "") -> Array:
 				"GroundLootService",
 				"bags_full:%s" % player_id,
 				{})
-			return []
+			return _pickup_refusal(CODE_FULL,
+				"the bags cannot take the drop's items", drop_ident)
 		# Currency-only drop: the coins were paid above and the drop is now
 		# empty, so consume it. Returning without removing it let the player
 		# re-press E and farm the same gold forever -- an infinite-gold exploit
@@ -367,7 +391,8 @@ func try_pickup(player, drop_id: String = "") -> Array:
 		_hub_emit("ground_loot_picked_up", [player, coin_id_removed, []])
 		drop_picked_up.emit(coin_id_removed, player, [])
 		_log("info", "GroundLootService: %s picked up currency from %s" % [player_id, coin_id_removed])
-		return []
+		return {"ok": true, "picked": [], "items": [], "code": "",
+			"reason": "currency only", "drop_id": coin_id_removed}
 
 	# Partial pickup keeps the remainder on the ground.
 	var final_drop_id := str(drop["id"])
@@ -380,7 +405,41 @@ func try_pickup(player, drop_id: String = "") -> Array:
 	drop_picked_up.emit(final_drop_id, player, picked)
 	_log("info", "GroundLootService: %s picked up %d item(s) from %s" % [
 		player_id, picked.size(), str(drop.get("source", "drop"))])
-	return picked
+	return {"ok": true, "picked": picked, "items": _serialize_picked(picked),
+		"code": "", "reason": "", "drop_id": final_drop_id}
+
+
+func _pickup_refusal(code: String, reason: String, drop_id: String) -> Dictionary:
+	return {"ok": false, "picked": [], "items": [], "code": code,
+		"reason": reason, "drop_id": drop_id}
+
+
+## The wire carries ids and quantities, never Item instances.
+static func _serialize_picked(picked: Array) -> Array:
+	var out: Array = []
+	for item in picked:
+		out.append({"item_id": str(item.id), "quantity": int(item.current_stack)})
+	return out
+
+
+## Attempt pickup of the nearest (or a specific) drop. Returns the
+## items that actually landed in the inventory (empty on failure).
+##
+## A JOINED side moves NOTHING locally: the drop and the credit are the host's,
+## so the call asks the host through `LootIntentGate` and the verdict arrives on
+## the session. Offline and hosting keep the local door unchanged.
+func try_pickup(player, drop_id: String = "") -> Array:
+	if LootIntentGate.is_joined():
+		var target_id := drop_id
+		if target_id == "" and player != null and is_instance_valid(player) \
+				and "global_position" in player:
+			var near: Dictionary = find_nearest_pickup(player)
+			target_id = str(near.get("id", ""))
+		if target_id == "":
+			return []
+		LootIntentGate.request_pickup(target_id)
+		return []
+	return pickup_for(player, drop_id).get("picked", [])
 
 func _remove_drop(drop_id: String, reason: String) -> void:
 	var drop: Dictionary = _drops.get(drop_id, {})
