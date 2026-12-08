@@ -132,6 +132,13 @@ func execute_skill(caster: Node, skill: Skill, target: Node = null, ground_posit
 	if not skill.can_cast(caster):
 		return {"success": false, "reason": "cannot_cast"}
 
+	# A shot with a wall between the bodies is refused HERE, before the net
+	# gate and before the host resolves it: one geometry law for every
+	# caller (a player's bolt, an enemy's bolt, the host's authoritative
+	# replay), never a second raycast at a call site.
+	if shot_blocked(caster, skill, target):
+		return {"success": false, "reason": LOS_REFUSAL, "targets_hit": [], "damage_dealt": 0}
+
 	# THE NET DOOR: a live session judges this side's cast -- damage, mend or
 	# control -- BEFORE anything executes. Offline play, another body's cast
 	# and a skill the gate cannot route are NOT routed (the gate says so in
@@ -175,11 +182,50 @@ func execute_skill(caster: Node, skill: Skill, target: Node = null, ground_posit
 ## the host resolves a peer's cast with the same resources, cooldown, hit math
 ## and hitbox sweep a local cast uses -- one effect, not a parallel formula.
 ## `HostIntentResolver` is the only caller.
+## LINE OF SIGHT: a ranged skill needs a clear ray between the bodies. The
+## swing's own reach is the baseline -- a melee skill is never judged against
+## geometry it does not cross -- and a self-cast is exempt. The mask is the
+## world's own "solid" layer (props, walls, features), so this is the same
+## geometry law props and players already collide with.
+const LOS_MELEE_M := 3.0
+const LOS_REFUSAL := "no-line-of-sight"
+
+
+func shot_blocked(caster: Node, skill: Skill, target: Node) -> bool:
+	if skill == null or caster == null or target == null:
+		return false
+	if float(skill.range) <= LOS_MELEE_M:
+		return false
+	if target == caster:
+		return false
+	if not (caster is Node3D) or not (target is Node3D):
+		return false
+	var a := caster as Node3D
+	var b := target as Node3D
+	if not a.is_inside_tree() or not b.is_inside_tree():
+		return false
+	var up: Vector3 = Skill.body_up(caster)
+	var from: Vector3 = a.global_position + up * 1.0
+	var to: Vector3 = b.global_position + up * 0.5
+	var world: World3D = a.get_world_3d()
+	if world == null:
+		return false
+	var space := world.direct_space_state
+	if space == null:
+		return false
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.collision_mask = LayerProfile.layer_bit("solid")
+	query.collide_with_areas = false
+	return not space.intersect_ray(query).is_empty()
+
+
 func apply_authoritative(caster: Node, skill: Skill, target: Node = null) -> Dictionary:
 	if skill == null:
 		return {"success": false, "reason": "no-skill", "damage_dealt": 0, "targets_hit": []}
 	if not skill.can_cast(caster):
 		return {"success": false, "reason": "cannot_cast", "damage_dealt": 0, "targets_hit": []}
+	if shot_blocked(caster, skill, target):
+		return {"success": false, "reason": LOS_REFUSAL, "damage_dealt": 0, "targets_hit": []}
 	# Deferral exists so a DAMAGE cast's CC/DoT lands only on a hit that actually
 	# happened. A cast with no damage roll has no miss, so its authored control
 	# lands at cast on the target the host resolved -- otherwise a pure snare
