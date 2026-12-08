@@ -235,6 +235,10 @@ func _create_edit_ui() -> void:
 
 	_done_button = Button.new()
 	_done_button.text = "DONE"
+	# The edit chips are buttons a reader can reach; two of them shipped with a
+	# visible word and no spoken name (lane 33's gate counts them, and the count
+	# is how the gap was found).
+	UIStyles.apply_accessibility(_done_button, "Done editing", "Save the touch layout to your account", Control.FOCUS_NONE)
 	_done_button.size = Vector2(64, 34)
 	_done_button.focus_mode = Control.FOCUS_NONE
 	_done_button.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
@@ -250,6 +254,7 @@ func _create_edit_ui() -> void:
 
 	_reset_button = Button.new()
 	_reset_button.text = "RESET"
+	UIStyles.apply_accessibility(_reset_button, "Reset touch layout", "Put every touch button back in its default place", Control.FOCUS_NONE)
 	_reset_button.size = Vector2(72, 34)
 	_reset_button.focus_mode = Control.FOCUS_NONE
 	_reset_button.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
