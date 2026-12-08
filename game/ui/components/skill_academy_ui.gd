@@ -1,6 +1,4 @@
-
-
-
+## SkillAcademyUI - the skill academy panel (learn, train and upgrade skills).
 extends "res://ui/components/ui_panel.gd"
 class_name SkillAcademyUI
 

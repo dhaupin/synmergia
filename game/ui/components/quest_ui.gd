@@ -1,6 +1,4 @@
-
-
-
+## QuestUI - the quest journal panel plus the always-on quest tracker.
 extends "res://ui/components/ui_panel.gd"
 class_name QuestUI
 

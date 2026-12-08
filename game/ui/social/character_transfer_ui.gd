@@ -1,6 +1,4 @@
-
-
-
+## CharacterTransferUI - transfer items and currency to another character on the same account.
 extends "res://ui/components/ui_panel.gd"
 class_name CharacterTransferUI
 

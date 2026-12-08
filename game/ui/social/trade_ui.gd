@@ -1,6 +1,4 @@
-
-
-
+## TradeUI - the two-party trade panel (offer, confirm, cancel).
 extends "res://ui/components/ui_panel.gd"
 class_name TradeUI
 
