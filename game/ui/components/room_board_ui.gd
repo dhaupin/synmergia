@@ -21,6 +21,15 @@ var _list: VBoxContainer
 var _status: Label
 var _empty: Label
 var _rows: Array = []
+## The peer's OWN room, rendered from `InstanceService.view_for_peer`. The
+## section is hidden when the peer stands in no room, so a lobby peer never
+## sees a roster it is not in.
+var _self_box: VBoxContainer
+var _self_head: Label
+var _self_members: VBoxContainer
+var _leave_btn: Button
+var _room_ids: Array = []
+var _room_header: String = ""
 
 
 ## Runtime autoload lookups (script-mode-safe: a bare identifier fails to
@@ -77,6 +86,27 @@ func _setup_content() -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	main.add_child(hint)
 
+	# The room the local peer stands in. Above the list because it is about
+	# THIS body, and it reads one peer's view -- never another room's roster.
+	_self_box = VBoxContainer.new()
+	_self_box.name = "SelfRoom"
+	_self_box.visible = false
+	main.add_child(_self_box)
+	_self_head = Label.new()
+	_self_head.name = "SelfRoomHead"
+	_self_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_self_head.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	_self_box.add_child(_self_head)
+	_self_members = VBoxContainer.new()
+	_self_members.name = "SelfRoomMembers"
+	_self_members.add_theme_constant_override("separation", UIStyles.space("xs"))
+	_self_box.add_child(_self_members)
+	_leave_btn = create_accessible_button("Leave room", "Leave the room you are standing in")
+	_leave_btn.name = "LeaveRoomButton"
+	_leave_btn.pressed.connect(_on_leave_room)
+	_self_box.add_child(_leave_btn)
+	main.add_child(HSeparator.new())
+
 	_empty = Label.new()
 	_empty.name = "EmptyRow"
 	_empty.text = "No instanced zone is authored in this world."
@@ -125,6 +155,7 @@ func refresh() -> void:
 		_list.remove_child(child)
 	_rows = []
 	var svc := _svc()
+	_refresh_self_room(svc)
 	if svc == null or not svc.has_method("list_rooms"):
 		_show_empty("No instance service, so no rooms can be listed.")
 		return
@@ -190,6 +221,89 @@ func _build_row(r: Dictionary) -> Control:
 	return box
 
 
+## The peer id this section is about: the LOCAL body (PlayerManager owns it),
+## falling back to the panel's open context for a board opened for another
+## body. The room section is always "where I stand".
+func _self_peer_id() -> String:
+	var local := _local_player_id()
+	if local != "":
+		return local
+	var opened := _player_id.strip_edges() if _player_id != null else ""
+	if opened != "":
+		return opened
+	var body := _player_body("")
+	return str(body.entity_id) if body != null and "entity_id" in body else ""
+
+
+## Render the peer's own room from ONE read: `InstanceService.view_for_peer`.
+## Nothing here is derived locally -- the view already refuses another room's
+## roster, so a lobby peer renders no members by construction.
+func _refresh_self_room(svc) -> void:
+	if _self_members != null:
+		for child in _self_members.get_children():
+			_self_members.remove_child(child)
+			child.queue_free()
+	_room_ids = []
+	_room_header = ""
+	if _self_box == null or _self_head == null:
+		return
+	var pid := _self_peer_id()
+	if svc == null or not svc.has_method("view_for_peer") or pid == "":
+		_self_box.visible = false
+		return
+	var view: Dictionary = svc.view_for_peer(pid)
+	var refusal: String = str(view.get("refusal", ""))
+	if refusal != "":
+		# A refused view is the service's own words, not a blank section that
+		# would read as "you are in no room".
+		_room_header = refusal
+		_self_head.text = refusal
+		_self_head.add_theme_color_override("font_color", UIStyles.COLORS.warning)
+		_leave_btn.visible = false
+		_self_box.visible = true
+		return
+	if str(view.get("room_id", "")) == "":
+		_self_box.visible = false
+		return
+	var members: Array = view.get("members", [])
+	for m in members:
+		_room_ids.append(str(m))
+	_room_ids.sort()
+	var cleared: bool = bool(view.get("cleared", false))
+	_room_header = "IN THIS ROOM: %s -- %d/%d here%s" % [
+		str(view.get("zone_name", "")), members.size(), int(view.get("capacity", 0)),
+		" (cleared)" if cleared else ""]
+	_self_head.text = _room_header
+	_self_head.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	for m in _room_ids:
+		var who: String = str(m)
+		var row := Label.new()
+		row.name = "SelfMember_%s" % who
+		row.text = "%s (you)" % who if who == pid else who
+		row.add_theme_color_override("font_color",
+			UIStyles.COLORS.text_primary if who == pid else UIStyles.COLORS.text_secondary)
+		_self_members.add_child(row)
+	_leave_btn.visible = true
+	_self_box.visible = true
+
+
+## The ONE exit door for the view: leave the room this peer stands in, then
+## re-read the same panel. A peer already in the lobby just gets its view back.
+func _on_leave_room() -> void:
+	var svc := _svc()
+	if svc == null or not svc.has_method("leave_room"):
+		_set_status("No instance service to leave a room.")
+		return
+	var pid := _self_peer_id()
+	var left: Dictionary = svc.leave_room(pid)
+	if str(left.get("state", "")) == "LOBBY":
+		_set_status("Left the room.")
+	else:
+		var refusal: String = str(left.get("refusal", ""))
+		_set_status("Could not leave: %s" % refusal if refusal != "" else "Could not leave the room.")
+	refresh()
+
+
 func _on_join(zone_id: String) -> void:
 	var svc := _svc()
 	if svc == null or not svc.has_method("join_refusal_for"):
@@ -236,6 +350,19 @@ func row(zone_id: String) -> Dictionary:
 
 func status_line() -> String:
 	return _status.text if _status != null else ""
+
+
+## The self-room section's read path (what the panel renders, not a copy).
+func room_member_ids() -> Array:
+	return _room_ids.duplicate()
+
+
+func room_line() -> String:
+	return _room_header
+
+
+func room_section_visible() -> bool:
+	return _self_box != null and _self_box.visible
 
 
 func empty_line() -> String:
