@@ -143,6 +143,12 @@ var _self_tick: int = 0
 var _accum: float = 0.0
 var _agents: Dictionary = {}
 var _peers: Dictionary = {}
+## The host's SEAT bodies: peer_id -> the host-side body it holds for that
+## player's claimed body id. The world binds one when it spawns or attaches the
+## player's body (`bind_seat_body`); `HostIntentResolver` reads it so a joined
+## cast resolves its caster through the session's peer -> body mapping instead
+## of a probe table. Emptied on leave, refusal and close.
+var _seat_bodies: Dictionary = {}
 ## A client's copy of the host's roster. Empty on the host, which reads
 ## `_peers` -- there is one peer table, never two.
 var _roster: Array = []
@@ -359,6 +365,65 @@ func peer_agent(peer_id: int) -> String:
 	return ""
 
 
+## Seat the host-side body it holds for a joined peer's claimed body id. Only
+## the host seats a body, the peer must already be in the roster, the body must
+## be live, and its `entity_id` (when it carries one) must be the body the peer
+## claimed at its handshake -- a world that seats the wrong body is refused by
+## name instead of becoming the effect's target.
+## Returns {ok, reason}. The reason is named, in the wire refusal vocabulary.
+func bind_seat_body(peer_id: int, body) -> Dictionary:
+	if role != Role.HOSTING:
+		return {"ok": false, "reason": REFUSAL_PREFIX + "only the host seats a peer's body"}
+	if not _peers.has(peer_id):
+		return {"ok": false, "reason": REFUSAL_PREFIX + "peer %d is not in the roster" % peer_id}
+	if body == null or not is_instance_valid(body):
+		return {"ok": false, "reason": REFUSAL_PREFIX + "peer %d was handed no live body" % peer_id}
+	var claimed: String = peer_agent(peer_id)
+	if claimed.strip_edges().is_empty():
+		return {"ok": false, "reason": REFUSAL_PREFIX + "peer %d claimed no body at its handshake" % peer_id}
+	if "entity_id" in body:
+		var body_id: String = str(body.get("entity_id"))
+		if not body_id.strip_edges().is_empty() and body_id != claimed:
+			return {"ok": false, "reason": REFUSAL_PREFIX + "seat body '%s' is not the body peer %d claimed ('%s')" % [body_id, peer_id, claimed]}
+	_seat_bodies[peer_id] = body
+	return {"ok": true, "reason": ""}
+
+
+## Drop a peer's seat body (leave, kick, or a world that freed the body).
+func unbind_seat_body(peer_id: int) -> void:
+	_seat_bodies.erase(peer_id)
+
+
+## The body seated for a peer, or null. A freed body is dropped, never handed
+## back as a live one.
+func seat_body(peer_id: int):
+	var body: Variant = _seat_bodies.get(peer_id)
+	if body == null:
+		return null
+	if not is_instance_valid(body):
+		_seat_bodies.erase(peer_id)
+		return null
+	return body
+
+
+## The body seated for a claimed body id (the resolver's read). The host's own
+## seat answers too: `agent_id` is the body the host claims, and it is the same
+## actor a client sees on the roster.
+func seat_body_for_agent(entity_id: String) -> Node:
+	var wanted: String = entity_id.strip_edges()
+	if wanted.is_empty():
+		return null
+	var ids: Array = _seat_bodies.keys()
+	ids.sort()
+	for id in ids:
+		if peer_agent(int(id)) != wanted:
+			continue
+		var body = seat_body(int(id))
+		if body != null:
+			return body
+	return null
+
+
 ## The host's judgement over one intent. Returns
 ## {ok, code, reason, tick, local}. A refusal carries a NAMED code and never
 ## removes the peer: the session survives a bad intent.
@@ -408,7 +473,10 @@ func submit_intent(peer_id: int, intent: Dictionary) -> Dictionary:
 	# describe. Naming a skill the host cannot resolve is a refusal below.
 	if not is_self and NetAuthority.KINDS.has(str(declared.get("kind", ""))) \
 			and not str(declared.get("skill_id", "")).strip_edges().is_empty():
-		var application: Dictionary = HostIntentResolver.apply(declared)
+		# The session is handed in: the resolver reads the host's SEAT bodies
+		# (peer -> claimed body id) before the entity registry, so a joined
+		# caster resolves through the peer mapping rather than a probe table.
+		var application: Dictionary = HostIntentResolver.apply(declared, self)
 		if not bool(application.get("ok", true)):
 			var apply_code: String = str(application.get("code", ""))
 			var apply_reason: String = REFUSAL_PREFIX + "intent '%s' from peer %d: %s" % [
@@ -459,6 +527,7 @@ func close(reason: String = "closed by caller") -> void:
 	_awaiting_welcome = false
 	_self_tick = 0
 	_peers.clear()
+	_seat_bodies.clear()
 	_roster = []
 	_prediction = {}
 	_roster_signature = ""
@@ -550,6 +619,10 @@ func _reap_peers() -> void:
 			peer_left.emit(id)
 	if lost:
 		_send_roster()
+	# A peer that is gone cannot keep a body the host resolves effects on.
+	for id in _seat_bodies.keys():
+		if not _peers.has(int(id)):
+			_seat_bodies.erase(int(id))
 
 
 func _broadcast_state() -> void:
@@ -625,6 +698,7 @@ func _refuse(peer_id: int, why: String) -> void:
 	last_error = reason
 	# The host keeps its own world; it only stops speaking to this peer.
 	_peers.erase(peer_id)
+	_seat_bodies.erase(peer_id)
 	peer_left.emit(peer_id)
 	# A refusal at the handshake took no seat, so this publish changes nothing
 	# and the revision stays where it was.

@@ -29,9 +29,17 @@
 ##     reports a 0 health delta;
 ##   - a mend whose caster the host does not hold refuses `actor-not-live`, and
 ##     a mend the host's body cannot pay is legal but NOT executed (applied 0).
-## Two sessions in ONE process on loopback, with probe bodies, is the harness.
-## What this does NOT hold: two machines, loot authority, or a client-side
-## readback of the host's mana/cooldown.
+## Round 30 removes the probe table from the joined path: the host SEATS the
+## body it holds for a peer (`NetSession.bind_seat_body`, keyed by the peer's
+## claimed body id) and `HostIntentResolver` reads that seat before any probe
+## or registry entry, so a joined cast resolves through the session's peer ->
+## body mapping. A world that seats the wrong body is refused by name, a peer
+## that names ANOTHER peer's body is refused `actor-mismatch`, an unseated peer
+## refuses `actor-not-live`, re-seating recovers, and a departing peer's seat
+## body is dropped.
+## Two sessions in ONE process on loopback is the harness. What this does NOT
+## hold: two machines, loot authority, or a client-side readback of the host's
+## mana/cooldown.
 extends SceneTree
 
 const PORT: int = 18160
@@ -76,6 +84,11 @@ class Body extends Node3D:
 	# body carries it and the receipt reads the number before/after.
 	var current_mana := 1000
 	var max_mana := 1000
+	# A real health pool so a mend on the SEAT body is measurable.
+	var health := 400
+	var max_health := 500
+	func heal(amount: int) -> void:
+		health = min(max_health, health + amount)
 	# A rating high enough that the single hit roll cannot miss (and a crit
 	# chance low enough that a heal cannot double-roll): the authority legs
 	# must not be flaky on a 10% miss or a lucky crit.
@@ -164,7 +177,10 @@ func _run() -> void:
 	var host_wolf3 := Mark.new()
 	host_wolf3.entity_id = WOLF3
 	root.add_child(host_wolf3)
-	HostIntentResolver.install_bodies({GUEST: host_actor, WOLF: host_wolf, WOLF3: host_wolf3})
+	# The guest's body is NOT in the probe table: a joined caster must resolve
+	# through the session's seat mapping (round 30). Only the host's enemies
+	# are probes here.
+	HostIntentResolver.install_bodies({WOLF: host_wolf, WOLF3: host_wolf3})
 	await process_frame
 
 	# --- B. a joined client predicts ---------------------------------------
@@ -177,6 +193,22 @@ func _run() -> void:
 	if not joined:
 		_finish()
 		return
+
+	# --- B0. the host SEATS the body it holds for that peer -----------------
+	var peers: Array = _host.peer_ids()
+	var guest_peer: int = int(peers[0]) if not peers.is_empty() else 0
+	_assert(guest_peer != 0, "the host's roster names the guest peer (%d)" % guest_peer)
+	var wrong_seat: Dictionary = _host.bind_seat_body(guest_peer, host_wolf)
+	_assert(not bool(wrong_seat.get("ok", true)) and
+		str(wrong_seat.get("reason", "")).contains("claimed"),
+		"seating a body the peer did not claim is refused by name ('%s')" % str(wrong_seat.get("reason", "")))
+	_assert(_host.seat_body_for_agent(GUEST) == null,
+		"a refused seat leaves no body behind for that claim")
+	var seat: Dictionary = _host.bind_seat_body(guest_peer, host_actor)
+	_assert(bool(seat.get("ok", false)),
+		"the host seats the guest's own body (%s)" % str(seat.get("reason", "")))
+	_assert(_host.seat_body_for_agent(GUEST) == host_actor,
+		"the seat answers for the body id the peer claimed")
 	_client.intent_acknowledged.connect(func(tick: int) -> void:
 		_acks.append(tick))
 	_client.prediction_reconciled.connect(func(predicted: float, applied: float) -> void:
@@ -326,8 +358,8 @@ func _run() -> void:
 		host_ally.entity_id = ALLY
 		host_ally.health = 460
 		root.add_child(host_ally)
-		HostIntentResolver.install_bodies({GUEST: host_actor, WOLF: host_wolf,
-			WOLF3: host_wolf3, ALLY: host_ally})
+		# Still no GUEST entry: the caster comes from the seat binding above.
+		HostIntentResolver.install_bodies({WOLF: host_wolf, WOLF3: host_wolf3, ALLY: host_ally})
 		var guest_healer := Body.new()
 		guest_healer.entity_id = GUEST
 		guest_healer.character_class = "human_cleric"
@@ -435,6 +467,79 @@ func _run() -> void:
 			"control reports a 0 health delta (%.1f)" % float(_client.last_intent_ack.get("applied", 1.0)))
 
 	# --- F. the resolver's named refusals ---------------------------------
+	# --- I. the caster resolves through the PEER MAPPING -------------------
+	# (a) a mend that names the caster heals the SEAT body on the host, and the
+	# intent has no probe entry for that body.
+	if heal_schema != null:
+		SkillIntentGate.install(_client)
+		host_actor.character_class = "human_cleric"
+		host_actor.current_mana = 1000
+		host_actor.health = 400
+		var self_heal: Skill = SkillScript.from_schema(heal_schema)
+		self_heal.cooldown = 0.0
+		var acks5: int = _acks.size()
+		var mana_self: int = host_actor.current_mana
+		var self_built: Dictionary = NetAuthority.intent_for_skill(self_heal, GUEST, GUEST, 0.0,
+			int(_client.status().get("tick", 0)))
+		_assert(bool(self_built.get("ok", false)),
+			"a self-mend intent derives (%s)" % str(self_built.get("code", "")))
+		var self_sent: Dictionary = _client.send_intent(self_built.get("intent", {}))
+		_assert(bool(self_sent.get("ok", false)), "the self-mend reaches the wire")
+		var self_ok := _drive_until(func() -> bool: return _acks.size() > acks5, 3000)
+		_assert(self_ok, "the host settles the self-mend")
+		_assert(host_actor.health == 440,
+			"the seat body was mended by the authored 40 (%d of 500)" % host_actor.health)
+		_assert(host_actor.current_mana == mana_self - 25,
+			"the seated caster paid its mana (%d -> %d)" % [mana_self, host_actor.current_mana])
+
+		# (b) a targetless mend falls back to the seat body at the resolver.
+		host_actor.health = 400
+		var direct: Dictionary = HostIntentResolver.apply({
+			"kind": "heal", "actor": GUEST, "target": "",
+			"skill_id": "human_holy_light", "damage": 0.0}, _host)
+		_assert(bool(direct.get("ok", false)) and is_equal_approx(float(direct.get("applied", 0.0)), -40.0),
+			"a targetless mend seats on the caster body (%.0f)" % float(direct.get("applied", 0.0)))
+		_assert(host_actor.health == 440,
+			"the targetless mend healed the seat body (%d of 500)" % host_actor.health)
+
+	# (c) a client naming another peer's body is refused by name.
+	SkillIntentGate.install(_client)
+	var wolf_before_mismatch: int = host_wolf.health
+	var mismatch_intent: Dictionary = (NetAuthority.intent_for_skill(
+		ranged, HERO, WOLF, 10.0, int(_client.status().get("tick", 0)))).get("intent", {})
+	var mismatch_send: Dictionary = _client.send_intent(mismatch_intent)
+	_assert(bool(mismatch_send.get("ok", false)), "a mismatched actor intent reaches the wire")
+	var mismatch_ok := _drive_until(
+		func() -> bool: return str(_client.last_intent_error).contains(NetAuthority.REFUSE_ACTOR_MISMATCH), 3000)
+	_assert(mismatch_ok, "the host refuses an actor that is not this peer's body ('%s')" % str(_client.last_intent_error))
+	_assert(host_wolf.health == wolf_before_mismatch,
+		"the refused mismatch applied nothing (%d)" % host_wolf.health)
+
+	# (d) a peer whose seat body is gone refuses actor-not-live, by name.
+	_host.unbind_seat_body(guest_peer)
+	_assert(_host.seat_body_for_agent(GUEST) == null, "unbinding removes the seat body")
+	var orphan_intent: Dictionary = (NetAuthority.intent_for_skill(
+		ranged, GUEST, WOLF, 10.0, int(_client.status().get("tick", 0)))).get("intent", {})
+	var orphan_send: Dictionary = _client.send_intent(orphan_intent)
+	_assert(bool(orphan_send.get("ok", false)), "the orphaned cast reaches the wire")
+	var orphan_ok := _drive_until(
+		func() -> bool: return str(_client.last_intent_error).contains(NetAuthority.REFUSE_ACTOR_NOT_LIVE), 3000)
+	_assert(orphan_ok, "a peer with no seat body refuses actor-not-live ('%s')" % str(_client.last_intent_error))
+	_assert(host_wolf.health == wolf_before_mismatch,
+		"the orphaned cast applied nothing (%d)" % host_wolf.health)
+
+	# (e) re-seating recovers: the very next cast applies again. The seat body
+	# carries the mend's class from (a), so it wears the ranger identity the
+	# damage skill requires before the door will execute it.
+	host_actor.character_class = str(ranged.required_class)
+	_host.bind_seat_body(guest_peer, host_actor)
+	var reseat_intent: Dictionary = (NetAuthority.intent_for_skill(
+		ranged, GUEST, WOLF, 10.0, int(_client.status().get("tick", 0)))).get("intent", {})
+	var before_reseat: int = host_wolf.health
+	_client.send_intent(reseat_intent)
+	var reseat_ok := _drive_until(func() -> bool: return host_wolf.health < before_reseat, 3000)
+	_assert(reseat_ok, "a re-seated body applies the next cast (%d of %d)" % [host_wolf.health, before_reseat])
+
 	var no_skill: Dictionary = HostIntentResolver.apply({
 		"kind": "damage", "actor": GUEST, "target": WOLF, "skill_id": "skill_nope", "damage": 1.0})
 	_assert(not bool(no_skill.get("ok", true)) and
@@ -447,7 +552,7 @@ func _run() -> void:
 		"a body the host does not hold refuses actor-not-live ('%s')" % str(no_actor.get("code", "")))
 	var no_target: Dictionary = HostIntentResolver.apply({
 		"kind": "damage", "actor": GUEST, "target": "nobody",
-		"skill_id": str(ranged.skill_id), "damage": 1.0})
+		"skill_id": str(ranged.skill_id), "damage": 1.0}, _host)
 	_assert(str(no_target.get("code", "")) == NetAuthority.REFUSE_TARGET_NOT_LIVE,
 		"a target the host does not hold refuses target-not-live ('%s')" % str(no_target.get("code", "")))
 	_assert(is_zero_approx(float(no_target.get("applied", -1.0))),
@@ -461,7 +566,7 @@ func _run() -> void:
 	host_actor.current_mana = 0
 	var broke: Dictionary = HostIntentResolver.apply({
 		"kind": "heal", "actor": GUEST, "target": ALLY,
-		"skill_id": "human_holy_light", "damage": 0.0})
+		"skill_id": "human_holy_light", "damage": 0.0}, _host)
 	_assert(bool(broke.get("ok", false)) and not bool(broke.get("executed", true)),
 		"a mend its caster cannot pay is legal but NOT executed (executed=%s)" % str(broke.get("executed", true)))
 	_assert(is_zero_approx(float(broke.get("applied", -1.0))),
@@ -470,9 +575,13 @@ func _run() -> void:
 		"the unaffordable mend left the ally at %d" % host_ally.health)
 	host_actor.current_mana = mana_left
 
+	# (f) a peer that leaves takes its seat body with it.
+	_client.close("test done")
+	_accumulate(80, 0.02)
+	_assert(_host.seat_body_for_agent(GUEST) == null,
+		"a departed peer's seat body is dropped")
 	HostIntentResolver.clear_bodies()
 	SkillIntentGate.clear()
-	_client.close("test done")
 	_host.close("test done")
 	_finish()
 

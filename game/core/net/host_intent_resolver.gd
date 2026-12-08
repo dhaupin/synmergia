@@ -21,10 +21,16 @@
 ## with no combat door (`no-combat`). A host that cannot resolve an intent says
 ## so and applies nothing.
 ##
-## Bodies resolve through `EntityService.get_entity` -- the host's one registry.
-## A headless probe whose bodies are not Entity instances installs its own
-## table with `install_bodies()` (the same test seam `NetAuthority.install`
-## uses); production never installs one.
+## Bodies resolve in three steps, most specific first:
+##   1. the SESSION's seat bodies -- the host-side body it holds for a joined
+##      peer's claimed body id (`NetSession.bind_seat_body`/`seat_body_for_agent`).
+##      A joined cast therefore resolves its caster through the peer -> body
+##      mapping with no probe table at all;
+##   2. `EntityService.get_entity` -- the host's one live registry;
+##   3. `install_bodies()` -- a headless probe seam (the same shape
+##      `NetAuthority.install` uses). Production never installs one.
+## `apply(intent, session)` takes the host's session; a direct call without one
+## skips the seat step and reads the registry/probe table.
 ##
 ## All THREE kinds resolve through the same door: damage, heal and control.
 ## `applied` is a SIGNED HEALTH DELTA -- damage positive, a mend negative by the
@@ -62,7 +68,7 @@ static func clear_bodies() -> void:
 ## Returns {ok, kind, applied, executed, targets_hit, skill_id, code, detail}.
 ## `applied` is a signed health delta (see the header). `ok == false` is a
 ## NAMED refusal and nothing was applied.
-static func apply(intent: Dictionary) -> Dictionary:
+static func apply(intent: Dictionary, session = null) -> Dictionary:
 	var kind: String = str(intent.get("kind", ""))
 	if not NetAuthority.KINDS.has(kind):
 		return _refusal(NetAuthority.REFUSE_UNKNOWN_KIND,
@@ -80,7 +86,7 @@ static func apply(intent: Dictionary) -> Dictionary:
 		return _refusal(NetAuthority.REFUSE_NO_SKILL_RECORD,
 			"no skill record '%s' is authored" % skill_id)
 	var actor_id: String = str(intent.get("actor", ""))
-	var actor = _body(actor_id)
+	var actor = _body(actor_id, session)
 	if actor == null or not is_instance_valid(actor):
 		return _refusal(NetAuthority.REFUSE_ACTOR_NOT_LIVE,
 			"the host holds no live body '%s'" % actor_id)
@@ -90,7 +96,7 @@ static func apply(intent: Dictionary) -> Dictionary:
 	var target_id: String = str(intent.get("target", ""))
 	if target_id.strip_edges().is_empty() and kind != NetAuthority.KIND_DAMAGE:
 		target_id = actor_id
-	var target = _body(target_id)
+	var target = _body(target_id, session)
 	if target == null or not is_instance_valid(target):
 		return _refusal(NetAuthority.REFUSE_TARGET_NOT_LIVE,
 			"the host holds no live body '%s'" % target_id)
@@ -139,15 +145,23 @@ static func apply(intent: Dictionary) -> Dictionary:
 		"targets_hit": hits, "skill_id": skill_id, "code": "", "detail": ""}
 
 
-static func _body(entity_id: String):
+static func _body(entity_id: String, session = null):
 	if entity_id.strip_edges().is_empty():
 		return null
+	# The session's seat bodies come first: they ARE the host's answer for a
+	# joined player, and a probe table must not be able to shadow it.
+	if session != null and session.has_method("seat_body_for_agent"):
+		var seated = session.seat_body_for_agent(entity_id)
+		if seated != null:
+			return seated
+	var es = Engine.get_main_loop().root.get_node_or_null("EntityService")
+	if es != null:
+		var registered = es.get_entity(entity_id)
+		if registered != null:
+			return registered
 	if _bodies.has(entity_id):
 		return _bodies[entity_id]
-	var es = Engine.get_main_loop().root.get_node_or_null("EntityService")
-	if es == null:
-		return null
-	return es.get_entity(entity_id)
+	return null
 
 
 static func _refusal(code: String, detail: String) -> Dictionary:
