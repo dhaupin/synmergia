@@ -489,26 +489,55 @@ func stages() -> void:
 		if registered and _tm != null:
 			_tm.set_target(str(prey.entity_id), "enemy", str(prey.get("display_name")),
 				prey.global_position, prey, int(prey.entity_type))
-			var hp_pre := _body_health(prey)
-			var mana_pre := int(_player.current_mana)
-			_player.use_skill(cast_slot)
-			await _wait(0.5)
-			var hp_post := _body_health(prey)
-			cast_hp_drop = hp_pre - hp_post
-			if float(cast_skill.remaining_cooldown) > 0.0:
-				cast_spent = "cooldown %.1fs" % float(cast_skill.remaining_cooldown)
-			elif int(_player.current_mana) < mana_pre:
-				cast_spent = "mana %d->%d" % [mana_pre, int(_player.current_mana)]
-			# A cast that KILLS the target is a legitimate result and the targeting
-			# layer drops the target with the body -- so the detail string must not
-			# dereference a target that is gone (that null read aborted this whole
-			# coroutine the first time a crit landed the kill).
+			# A dodge is a legitimate combat outcome, so the beat samples up to
+			# three casts and asserts the law it names: at least one cast lands,
+			# and EVERY cast that executed paid its cost. One unlucky miss used to
+			# red this leg while proving nothing about the cast path.
+			var attempts := 0
+			var landed := 0
+			var unpaid := 0
+			var trace := ""
+			while attempts < 3:
+				attempts += 1
+				if attempts > 1:
+					# Clear the per-skill cooldown AND wait out the combat component's
+					# own cast gate: forcing the cooldown to zero alone leaves the GCD
+					# refusing the retry, which is a refusal dressed as a miss.
+					cast_skill.remaining_cooldown = 0.0
+					await _wait(1.4)
+				var hp_pre := _body_health(prey)
+				var mana_pre := int(_player.current_mana)
+				_player.use_skill(cast_slot)
+				await _wait(0.5)
+				var hp_post := _body_health(prey)
+				var drop: int = hp_pre - hp_post
+				var spent := ""
+				if float(cast_skill.remaining_cooldown) > 0.0:
+					spent = "cooldown %.1fs" % float(cast_skill.remaining_cooldown)
+				elif int(_player.current_mana) < mana_pre:
+					spent = "mana %d->%d" % [mana_pre, int(_player.current_mana)]
+				if drop > 0:
+					landed += 1
+					cast_hp_drop = drop
+					# A landed cast that paid nothing is the real defect; a gate
+					# refusal spends nothing and is not graded as a free cast.
+					if spent == "":
+						unpaid += 1
+				cast_spent = spent
+				trace += "cast %d: hp %d->%d (-%d) cost=%s; " % [attempts, hp_pre, hp_post, drop,
+					("none" if spent == "" else spent)]
+				# A cast that KILLS the target is a legitimate result and the
+				# targeting layer drops the target with the body, so stop sampling.
+				if not is_instance_valid(prey) or _body_health(prey) <= 0:
+					break
+			# The detail string must not dereference a target that is gone (that
+			# null read aborted this whole coroutine the first time a crit landed
+			# the kill).
 			var cast_target = _tm.get_current_target() if _tm.has_method("get_current_target") else null
 			_check("skill -- the cast takes health off a live enemy and costs what it says",
-				cast_hp_drop > 0 and cast_spent != "",
-				"%s: enemy hp %d->%d (-%d), cost=%s, target=%s" % [
-					str(cast_skill.skill_id), hp_pre, hp_post, cast_hp_drop,
-					("none" if cast_spent == "" else cast_spent),
+				landed > 0 and unpaid == 0,
+				"%s: casts=%d landed=%d unpaid=%d %starget=%s" % [
+					str(cast_skill.skill_id), attempts, landed, unpaid, trace,
 					str(cast_target.id if cast_target != null else "")])
 			if is_instance_valid(prey):
 				prey.queue_free()

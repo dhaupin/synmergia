@@ -69,11 +69,13 @@ the part most often overclaimed.
 
 - **Two-machine play** (above). The client also cannot read back the host's
   mana/cooldown, so "paid once" is measured host-side only.
-- **Enemy kits are partial by design.** 15 of 32 enemy templates author a kit
-  (`test_enemy_kits` asserts the coverage); the other 17 are reported, and
-  `training_dummy` is kitless on purpose. Enemy control still lands
-  single-target, and the line-of-sight query is one centre-to-centre ray with no
-  cover or height nuance.
+- **Enemy kits are partial by design.** 26 of 32 enemy templates author a kit
+  (`test_enemy_kits` asserts the coverage); the other six are an explicit
+  allowlist (`slime`, `field_hopper`, `thistle_boar`, `tusker_sow`,
+  `gloam_whisp_moth`, `training_dummy`), and a new template with no kit fails by
+  name until it is classified. Enemy control now fans by the monster's own band
+  rung, and the line-of-sight query is one centre-to-centre ray with no cover or
+  height nuance.
 - **The 100 m bench cannot carry the plaza frame.** The frame is authored in
   metres and the bench's plaza flat is 1.60 m wide against a 60.0 m widest row,
   so the builder refuses the WHOLE frame by name with both numbers instead of

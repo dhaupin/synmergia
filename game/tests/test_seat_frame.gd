@@ -26,10 +26,9 @@
 ##                again, the player would walk to the wrong seat.
 ##
 ## What this file does NOT claim: that the authored distance is short. The
-## roster seats the elder 0.009 rad out (180 m at the 20 km planet, and a
-## terrain-riding 100 m on the 100 m bench, where an 8 m reach floor becomes
-## 4.6 degrees of a planet-scale heightfield). Whether the first giver should
-## stand closer is an authoring decision; this gate pins the number.
+## roster seats the elder 0.0012 rad out (24 m at the 20 km planet; the row was
+## 0.009 rad / 180 m before the round-25 seat rescale). Whether the first giver
+## should stand closer is an authoring decision; this gate pins the number.
 extends "res://tests/support/slice_harness.gd"
 
 const GIVER_ID := "npc_village_elder"
