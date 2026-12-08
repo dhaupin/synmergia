@@ -1,0 +1,163 @@
+## Smoke test: the night fill (round 33, THE PIXELS SAID THE NIGHT WAS BLACK).
+##
+## The first pixel play session (2026-12-08, 21:00 UTC) put a body in the Haven
+## village and every structure rendered as a solid black cutout: the Environment
+## took ALL its ambient from the sky (AMBIENT_SOURCE_SKY), so the night fill was
+## NIGHT_BG (0.055) * NIGHT_AMBIENT (0.32) ~ 0.018 linear.
+##
+## This test pins the LAW, in numbers, on both sides of the clock:
+##   - at high day the sky still owns the ambient (contribution exactly 1.0) and
+##     the lamp is exactly 0.0 -- the daylight path is untouched;
+##   - at deep night the moon colour owns it (contribution exactly 0.0) and the
+##     fill is many times the old black-sky floor;
+##   - dusk sits strictly between the two, so there is no pop;
+##   - the lamp burns only at night, at the law's own reach, on the live body,
+##     and a respawned body takes the SAME lamp.
+##
+## Run: godot --headless --path . --script res://tests/test_night_visibility.gd
+extends SceneTree
+
+const SkyLaw = preload("res://core/world/sky_law.gd")
+
+## 0.25 = noon on the one sky clock, 0.75 = deep night, 0.5 = dusk.
+const DAY_PHASE: float = 0.25
+const NIGHT_PHASE: float = 0.75
+const DUSK_PHASE: float = 0.5
+
+var _pass := 0
+var _fail := 0
+
+
+func _initialize() -> void:
+	print("--- NIGHT VISIBILITY TEST ---")
+	_test_night_weight()
+	_test_ambient_fill_law()
+	_test_day_path_untouched()
+	_test_lamp_law()
+	_test_refusals_by_name()
+	_test_the_body_lamp()
+	_finish()
+
+
+## The night weight is the day curve upside down, and it never leaves [0, 1].
+func _test_night_weight() -> void:
+	var night: float = SkyLaw.night_factor(NIGHT_PHASE)
+	_assert("deep night weighs %.3f (>= 0.99)" % night, night >= 0.99)
+	_assert("deep night never exceeds 1.000 (%.3f)" % night, night <= 1.0)
+	_assert("high day weighs 0.000 (%.3f)" % SkyLaw.night_factor(DAY_PHASE),
+		SkyLaw.night_factor(DAY_PHASE) == 0.0)
+
+
+## The fill's source: the moon colour at night, the sky at day, blended by one
+## continuous value.
+func _test_ambient_fill_law() -> void:
+	var night_c: float = SkyLaw.ambient_sky_contribution(NIGHT_PHASE)
+	var day_c: float = SkyLaw.ambient_sky_contribution(DAY_PHASE)
+	var dusk_c: float = SkyLaw.ambient_sky_contribution(DUSK_PHASE)
+	_assert("night ambient comes from the moon, not the sky (contribution %.3f)" % night_c,
+		night_c == 0.0)
+	_assert("day ambient comes from the sky (contribution %.3f)" % day_c, day_c == 1.0)
+	_assert("dusk sits strictly between (%.3f)" % dusk_c, dusk_c > 0.0 and dusk_c < 1.0)
+	# THE DEFECT, in one comparison: the old fill was the sky's own colour.
+	var sky_only: float = SkyLaw.NIGHT_BG.r * SkyLaw.NIGHT_AMBIENT
+	var moon_fill: float = SkyLaw.MOON_AMBIENT.r * SkyLaw.NIGHT_AMBIENT
+	_assert("the old black-sky fill was %.4f linear (< 0.02, reads as black)" % sky_only,
+		sky_only < 0.02)
+	_assert("the moon fill is %.4f linear (>= 5x the sky floor)" % moon_fill,
+		moon_fill >= 5.0 * sky_only)
+	_assert("the moon fill clears 0.09 linear (%.4f)" % moon_fill, moon_fill > 0.09)
+
+
+## The daylight path: build_environment and apply() leave the sky in charge.
+func _test_day_path_untouched() -> void:
+	var e: Environment = SkyLaw.build_environment("high")
+	_assert("the environment starts sky-ambient", e.ambient_light_source == Environment.AMBIENT_SOURCE_SKY)
+	_assert("the built environment keeps the sky at contribution 1.000",
+		is_equal_approx(e.ambient_light_sky_contribution, 1.0))
+	_assert("the built environment's fallback colour is the moon fill",
+		e.ambient_light_color.is_equal_approx(SkyLaw.MOON_AMBIENT))
+	SkyLaw.apply(e, DAY_PHASE)
+	_assert("noon: the sky owns the ambient (%.3f)" % e.ambient_light_sky_contribution,
+		is_equal_approx(e.ambient_light_sky_contribution, 1.0))
+	_assert("noon: the ambient energy is the day energy (%.3f)" % e.ambient_light_energy,
+		is_equal_approx(e.ambient_light_energy, SkyLaw.DAY_AMBIENT))
+	SkyLaw.apply(e, NIGHT_PHASE)
+	_assert("night: the moon owns the ambient (%.3f)" % e.ambient_light_sky_contribution,
+		is_equal_approx(e.ambient_light_sky_contribution, 0.0))
+	_assert("night: the ambient energy is the night energy (%.3f)" % e.ambient_light_energy,
+		is_equal_approx(e.ambient_light_energy, SkyLaw.NIGHT_AMBIENT))
+	e = null
+
+
+## The practical light: dark all day, full at deep night, and a soft ramp at
+## the edge (no snap).
+func _test_lamp_law() -> void:
+	_assert("the lamp is dark at noon (%.3f)" % SkyLaw.lamp_energy(DAY_PHASE),
+		SkyLaw.lamp_energy(DAY_PHASE) == 0.0)
+	var night_e: float = SkyLaw.lamp_energy(NIGHT_PHASE)
+	_assert("the lamp burns at deep night (%.3f of %.1f)" % [night_e, SkyLaw.LAMP_ENERGY],
+		night_e > 0.0 and night_e <= SkyLaw.LAMP_ENERGY)
+	var ramp_e: float = SkyLaw.lamp_energy(0.02)
+	_assert("the dusk ramp is softer than deep night (%.3f < %.3f)" % [ramp_e, night_e],
+		ramp_e < night_e)
+	_assert("the lamp reaches the law's own range (%.1f m)" % SkyLaw.LAMP_RANGE_M,
+		SkyLaw.LAMP_RANGE_M >= 10.0 and SkyLaw.LAMP_RANGE_M <= 30.0)
+
+
+## A light that cannot exist says why, by name.
+func _test_refusals_by_name() -> void:
+	var no_env: String = SkyLaw.night_light_refusal(null, null)
+	var no_body: String = SkyLaw.night_light_refusal(SkyLaw.build_environment("high"), null)
+	var ok_reason: String = SkyLaw.night_light_refusal(SkyLaw.build_environment("high"), Node3D.new())
+	_assert("no environment is refused by name (%s)" % no_env, no_env.contains("environment"))
+	_assert("no live body is refused by name (%s)" % no_body, no_body.contains("body"))
+	_assert("a world and a body are lit (no reason: '%s')" % ok_reason, ok_reason.is_empty())
+
+
+## The globe hangs ONE lamp on the live body, at the law's numbers, and a
+## respawned body takes that same lamp instead of leaving a twin behind.
+func _test_the_body_lamp() -> void:
+	var world_script: GDScript = load("res://scenes/worlds/globe_world.gd")
+	if world_script == null:
+		_assert("globe_world.gd loads", false)
+		return
+	var world: Node = world_script.new()
+	if world == null or not world.has_method("_night_lamp_for"):
+		_assert("the world owns _night_lamp_for", false)
+		if world != null:
+			world.free()
+		return
+	var body := CharacterBody3D.new()
+	var lamp: OmniLight3D = world._night_lamp_for(body)
+	_assert("the lamp hangs on the live body", lamp != null and lamp.get_parent() == body)
+	if lamp == null:
+		body.free()
+		world.free()
+		return
+	_assert("the lamp burns the law's colour", lamp.light_color.is_equal_approx(SkyLaw.LAMP_COLOR))
+	_assert("the lamp keeps the law's reach (%.1f m)" % lamp.omni_range,
+		is_equal_approx(lamp.omni_range, SkyLaw.LAMP_RANGE_M))
+	_assert("the lamp rides above the boots (%.1f m)" % lamp.position.y,
+		is_equal_approx(lamp.position.y, SkyLaw.LAMP_HEIGHT_M))
+	_assert("the lamp costs no shadow pass", lamp.shadow_enabled == false)
+	var respawned := CharacterBody3D.new()
+	var moved: OmniLight3D = world._night_lamp_for(respawned)
+	_assert("a respawned body takes the SAME lamp", moved == lamp and lamp.get_parent() == respawned)
+	_assert("the old body holds no orphan light", body.get_child_count() == 0)
+	world.free()
+	body.free()
+	respawned.free()
+
+
+func _assert(name: String, cond: bool) -> void:
+	if cond:
+		_pass += 1
+		print("  PASS: " + name)
+	else:
+		_fail += 1
+		print("  FAIL: " + name)
+
+
+func _finish() -> void:
+	print("--- %d passed, %d failed ---" % [_pass, _fail])
+	quit(0 if _fail == 0 else 1)

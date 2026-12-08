@@ -1338,6 +1338,12 @@ func _build_sun() -> void:
 # that used to live here is how the background drifted from the sun light).
 
 var _env: Environment = null
+## The night fill's practical light: ONE lamp, hung on the live body. The sky
+## law owns when it burns (SkyLaw.lamp_energy), so the day path never sees it.
+var _night_lamp: OmniLight3D = null
+## The last refusal the lamp reported, so a reason is logged once and not per
+## frame (an empty string means the light is lit).
+var _night_refusal_logged: String = ""
 
 
 ## The sky phase the atmosphere is drawn at: the SAME epoch SkySun, SkyMoon
@@ -1352,7 +1358,55 @@ func _sky_phase() -> float:
 func _process(_delta: float) -> void:
 	if _env == null:
 		return
-	SkyLaw.apply(_env, _sky_phase())
+	var phase: float = _sky_phase()
+	SkyLaw.apply(_env, phase)
+	_push_night_lamp(phase)
+
+
+## Push the night fill's practical light: the law says how strong it is at this
+## phase, this node owns the one node that carries it. A missing world or body
+## is a named refusal logged once, never a quiet dark village.
+func _push_night_lamp(phase: float) -> void:
+	var reason: String = SkyLaw.night_light_refusal(_env, player)
+	if not reason.is_empty():
+		if _night_refusal_logged != reason:
+			_night_refusal_logged = reason
+			var gl: Node = _glog()
+			if gl != null:
+				gl.warn("GlobeWorld: the night light is dark -- " + reason)
+		return
+	_night_refusal_logged = ""
+	var lamp: OmniLight3D = _night_lamp_for(player)
+	if lamp == null:
+		return
+	var energy: float = SkyLaw.lamp_energy(phase)
+	lamp.light_energy = energy
+	lamp.visible = energy > 0.0
+
+
+## The body's lamp, built on first need and MOVED with the body on a respawn
+## (one lamp per world: a second would double the light and never be freed).
+func _night_lamp_for(body: Node) -> OmniLight3D:
+	if body == null:
+		return null
+	if _night_lamp != null and _night_lamp.get_parent() != body:
+		var old_parent: Node = _night_lamp.get_parent()
+		if old_parent != null:
+			old_parent.remove_child(_night_lamp)
+		body.add_child(_night_lamp)
+	if _night_lamp == null:
+		var lamp := OmniLight3D.new()
+		lamp.name = "NightLamp"
+		lamp.light_color = SkyLaw.LAMP_COLOR
+		lamp.omni_range = SkyLaw.LAMP_RANGE_M
+		lamp.omni_attenuation = SkyLaw.LAMP_ATTENUATION
+		# A shadow pass per frame is the wrong trade for a walking light: the
+		# village props already read from the moon fill and the sun's cascades.
+		lamp.shadow_enabled = false
+		lamp.position = Vector3(0, SkyLaw.LAMP_HEIGHT_M, 0)
+		body.add_child(lamp)
+		_night_lamp = lamp
+	return _night_lamp
 
 
 ## S10: the arena gateway trigger at the village edge. An Area3D under

@@ -25,6 +25,35 @@ const DUSK_BG: Color = Color(0.52, 0.24, 0.18)
 const NIGHT_AMBIENT: float = 0.32
 const DAY_AMBIENT: float = 0.60
 
+## MOONLIGHT: the night is not the sky's own (near-zero) radiance.
+##
+## The Environment took ALL of its ambient from the sky
+## (AMBIENT_SOURCE_SKY, sky contribution 1.0), and a night sky is almost black
+## (NIGHT_BG 0.055, zenith 0.02). Ambient energy 0.32 multiplied that colour, so
+## the night fill was ~0.018 linear: every house and tree rendered as a SOLID
+## BLACK CUTOUT and the village could not be navigated (first pixel play
+## session, 2026-12-08, `artifacts/play/world-spawn.png`).
+##
+## The night fill is the law's, and it is continuous so dusk cannot pop:
+##   - ambient colour at night is MOON_AMBIENT, not the sky (the sky still owns
+##     the day, via `ambient_sky_contribution`);
+##   - the player carries one lamp (`globe_world` hangs it on the live body) and
+##     this law decides when it burns, how far and how strong.
+## At high day the contribution is exactly 1.0 and the lamp's energy is exactly
+## 0.0, so the daylight path is unchanged.
+const MOON_AMBIENT: Color = Color(0.34, 0.42, 0.60)
+## The practical light: a warm, short-reach lamp above the boots, so the ground
+## the player is about to walk on reads even with no moon.
+const LAMP_COLOR: Color = Color(1.0, 0.82, 0.55)
+const LAMP_ENERGY: float = 1.6
+const LAMP_RANGE_M: float = 16.0
+const LAMP_ATTENUATION: float = 1.2
+const LAMP_HEIGHT_M: float = 1.4
+## The lamp ramps in over this slice of the night weight, so it is a dusk glow
+## rather than a switch that snaps on at the last degree of sunset.
+const LAMP_RAMP_LO: float = 0.15
+const LAMP_RAMP_HI: float = 0.75
+
 ## Sky dome ramp ends. The zenith stays a deeper blue than the horizon so the
 ## gradient reads as air rather than a painted wall.
 const ZENITH_NIGHT: Color = Color(0.02, 0.035, 0.09)
@@ -98,6 +127,39 @@ static func ambient_energy(phase: float) -> float:
 	return NIGHT_AMBIENT + (DAY_AMBIENT - NIGHT_AMBIENT) * day_factor(phase)
 
 
+## The night weight in [0, 1]: 1 at deep night, 0 through the day.
+static func night_factor(phase: float) -> float:
+	return 1.0 - day_factor(phase)
+
+
+## How much of the ambient comes from the SKY. 1.0 at high day (the sky is the
+## world's light and the day path is untouched), 0.0 at deep night (the moon
+## colour is the fill, because a night sky is a black sheet). Continuous in
+## between, so dusk fades rather than switching source.
+static func ambient_sky_contribution(phase: float) -> float:
+	return smoothstep(0.0, 0.35, day_factor(phase))
+
+
+## The practical lamp's energy at a phase: exactly 0.0 through the day (a dark
+## lamp costs nothing and changes nothing), ramping up as the night comes on.
+static func lamp_energy(phase: float) -> float:
+	var night: float = night_factor(phase)
+	if night <= LAMP_RAMP_LO:
+		return 0.0
+	return LAMP_ENERGY * smoothstep(LAMP_RAMP_LO, LAMP_RAMP_HI, night)
+
+
+## Why the night light cannot exist right now, BY NAME; "" when it can. The
+## globe logs this once per distinct reason instead of lighting nothing quietly
+## (a dark village must never look like a law that is working).
+static func night_light_refusal(env: Environment, body: Node) -> String:
+	if env == null:
+		return "no environment: the sky law has no world to light"
+	if body == null:
+		return "no live body: the lamp has nothing to hang on"
+	return ""
+
+
 ## Build the world's Environment. Call once at world build; drive it with
 ## `apply()`. The tier decides which of the expensive halves exist at all.
 static func build_environment(tier: String = "") -> Environment:
@@ -106,7 +168,10 @@ static func build_environment(tier: String = "") -> Environment:
 	e.background_mode = Environment.BG_SKY
 	e.sky = _build_sky()
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_color = NIGHT_BG
+	# The colour the sky-contribution blend falls back to at night; high day
+	# keeps contribution 1.0, so this is the moon fill, not a day tint.
+	e.ambient_light_color = MOON_AMBIENT
+	e.ambient_light_sky_contribution = 1.0
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_white = TONEMAP_WHITE
@@ -143,6 +208,10 @@ static func apply(e: Environment, phase: float) -> void:
 		return
 	var horizon: Color = horizon_color(phase)
 	e.ambient_light_energy = ambient_energy(phase)
+	# The night fill: the moon colour at night, the sky at day, one continuous
+	# blend (the reason the village is not a field of black cutouts).
+	e.ambient_light_color = MOON_AMBIENT
+	e.ambient_light_sky_contribution = ambient_sky_contribution(phase)
 	e.fog_light_color = horizon
 	if e.sky == null or e.sky.sky_material == null:
 		return
