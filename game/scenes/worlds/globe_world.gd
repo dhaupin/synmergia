@@ -389,6 +389,13 @@ func _boot_waves() -> void:
 ## natural law still renders and the world stays playable).
 func _install_world_backend() -> void:
 	var wd = _world_data()
+	# THE PAVING IS INSTALLED BEFORE ANY TERRAIN READ: the world declares its
+	# plaza flat (WorldData.plaza_flat_ang / plaza_flat_full_ang); 0 keeps the
+	# natural law. This runs before the backend and before the boot waves build
+	# the village, so the seat law and the flatten law read the same paving.
+	if wd != null:
+		var GenFlat = load("res://scenes/worlds/terrain_gen.gd")
+		GenFlat.install_plaza_flat(float(wd.plaza_flat_ang), float(wd.plaza_flat_full_ang))
 	if wd == null or str(wd.terrain_backend_id).is_empty():
 		return
 	var ids := str(wd.terrain_backend_id)
@@ -1988,6 +1995,8 @@ func _build_globe_enemies() -> void:
 ## meta's world id with the `world_` prefix (the file naming law).
 func _content_world_id() -> String:
 	var wd = _world_data()
+	if wd != null and "content_world" in wd and str(wd.content_world) != "":
+		return str(wd.content_world)
 	if wd != null and "id" in wd and str(wd.id) != "":
 		return str(wd.id)
 	return "world_" + str(get_meta("world_id", "main"))

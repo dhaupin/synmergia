@@ -370,6 +370,58 @@ const SPAWN_FLAT_ANG: float = 0.04
 ## scatter layer keeps off it (see `in_settlement`), the same way it keeps off
 ## the cartway deck.
 const SPAWN_FLAT_FULL_ANG: float = SPAWN_FLAT_ANG * 0.4
+## THE PAVING IS A WORLD DECLARATION. The two consts above are the natural
+## law; a world that cannot stand its own settlement on them declares its own
+## paving in `WorldData.plaza_flat_ang` / `plaza_flat_full_ang` (data owns
+## what). A tiny dev globe authors a wide plateau, because a 60 m ring is 34
+## degrees of a 100 m planet -- the paving has to follow the ring, not the
+## other way round. 0 = the natural law, so the shipped 20 km planet is
+## unchanged unless it authors something.
+static var _plaza_flat_ang: float = 0.0
+static var _plaza_flat_full_ang: float = 0.0
+
+
+## Install a world's paving (angles from the spawn centre). A pair whose
+## full-flat angle is wider than the blend can reach is refused WHOLE and the
+## natural law stays installed -- a data mistake costs ground, never a claim.
+static func install_plaza_flat(ang: float, full_ang: float) -> void:
+	_plaza_flat_ang = maxf(0.0, ang)
+	_plaza_flat_full_ang = maxf(0.0, full_ang)
+	if _plaza_flat_ang > 0.0:
+		# The flatten law reaches full flat at 0.6 of the blend angle.
+		if _plaza_flat_full_ang <= 0.0:
+			_plaza_flat_full_ang = _plaza_flat_ang * 0.4
+		if _plaza_flat_full_ang > _plaza_flat_ang * 0.6 + 0.000001:
+			_plaza_flat_ang = 0.0
+			_plaza_flat_full_ang = 0.0
+	# THE PAVING CHANGES THE GROUND: every cached sector answer was computed
+	# under the old paving and is now wrong. A world install, or the same world
+	# back on the natural law, must not read a flattened hill out of the cache.
+	_height_cache.clear()
+	_carved_cache.clear()
+	_ground_cache.clear()
+	_water_surface_cache.clear()
+	_land_cache.clear()
+	_blend_cache.clear()
+	_channel_cache.clear()
+	_crag_cache.clear()
+	_gates_cache.clear()
+	# The rock draws key their cache by (seed, face), not by paving: a spec
+	# drawn under the natural law still carries its rock cap onto the widened
+	# paving unless the draw cache is cleared with the height caches.
+	_rock_specs_cache.clear()
+	_rock_field_cache.clear()
+
+
+## The paving's blend angle: the world's declaration, else the natural law.
+static func plaza_flat_ang() -> float:
+	return _plaza_flat_ang if _plaza_flat_ang > 0.0 else SPAWN_FLAT_ANG
+
+
+## Where the ground is EXACTLY the plaza height: the world's declaration,
+## else the natural law.
+static func plaza_flat_full_ang() -> float:
+	return _plaza_flat_full_ang if _plaza_flat_ang > 0.0 else SPAWN_FLAT_FULL_ANG
 const SPAWN_HEIGHT: float = 9.0 + VILLAGE_HILLSIDE_LIFT
 ## No rock, boulder, or tree may center within this angle of spawn
 ## (at 20 km that is ~240 m of clear shore; at prototype scale it
@@ -965,8 +1017,9 @@ static func _sculpt_and_spawn(d: Vector3, h_in: float, sea: float, island_floor:
 	# Spawn plaza: flatten last -- the boot always lands on known
 	# ground (ramp reaches full flat at half the plaza radius).
 	var ang_spawn: float = d.angle_to(SPAWN_CENTER)
-	if ang_spawn < SPAWN_FLAT_ANG:
-		var t: float = 1.0 - ang_spawn / SPAWN_FLAT_ANG
+	var flat_ang: float = plaza_flat_ang()
+	if ang_spawn < flat_ang:
+		var t: float = 1.0 - ang_spawn / flat_ang
 		h = lerpf(h, SPAWN_HEIGHT, smoothstep(0.0, 1.0, clampf(t * 2.5, 0.0, 1.0)))
 	# Spawn shore apron (see the const block): from the plaza edge out
 	# to SPAWN_APRON_ANG the land floors to just above the sea line,
@@ -979,10 +1032,10 @@ static func _sculpt_and_spawn(d: Vector3, h_in: float, sea: float, island_floor:
 	# the apron's max() would raise the cove water back to dry land.
 	var ang_apron: float = d.angle_to(SPAWN_CENTER)
 	var apron_skip: bool = cove_w > 0.1 and ang_apron >= CAPITOL_FLAT_OUT_ANG
-	if ang_apron >= SPAWN_FLAT_ANG and ang_apron < SPAWN_APRON_OUTER_ANG and not apron_skip:
+	if ang_apron >= flat_ang and ang_apron < SPAWN_APRON_OUTER_ANG and not apron_skip:
 		var apron_floor: float = sea + SPAWN_APRON_SEA_MARGIN
 		if ang_apron < SPAWN_APRON_ANG:
-			var t_apron: float = 1.0 - (ang_apron - SPAWN_FLAT_ANG) / (SPAWN_APRON_ANG - SPAWN_FLAT_ANG)
+			var t_apron: float = 1.0 - (ang_apron - flat_ang) / (SPAWN_APRON_ANG - flat_ang)
 			apron_floor = lerpf(sea + SPAWN_APRON_SEA_MARGIN, SPAWN_HEIGHT, smoothstep(0.0, 1.0, t_apron))
 		h = maxf(h, apron_floor)
 	return h
@@ -1045,8 +1098,12 @@ static func rock_specs(world_seed: PackedByteArray, face: int) -> Array:
 		var v: Vector3 = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 		var v2: Vector3 = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 		var dir: Vector3 = (center * 0.25 + v * 0.35 + v2 * 0.40).normalized()
+		# THE PAVING IS CLEAR OF ROCKS TOO: a world that widens its plaza flat
+		# widens this exclusion with it, or a rock cap stands 7.5 m proud of the
+		# paving the village seats on (the walk law counts the cap).
+		var clear_ang: float = maxf(SPAWN_CLEAR_ANG, plaza_flat_full_ang())
 		for _try in range(4):
-			if dir.angle_to(SPAWN_CENTER) >= SPAWN_CLEAR_ANG:
+			if dir.angle_to(SPAWN_CENTER) >= clear_ang:
 				break
 			v = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 			v2 = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
@@ -1100,8 +1157,10 @@ static func boulder_specs(world_seed: PackedByteArray, face: int) -> Array:
 		var v: Vector3 = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 		var v2b: Vector3 = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 		var dir: Vector3 = (center * 0.25 + v * 0.35 + v2b * 0.40).normalized()
+		# The paving exclusion, same law as the rock draw above.
+		var clear_ang_b: float = maxf(SPAWN_CLEAR_ANG, plaza_flat_full_ang())
 		for _try in range(4):
-			if dir.angle_to(SPAWN_CENTER) >= SPAWN_CLEAR_ANG:
+			if dir.angle_to(SPAWN_CENTER) >= clear_ang_b:
 				break
 			v = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 			v2b = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
@@ -2353,6 +2412,14 @@ static func _terrain_height_carved_uncached(d: Vector3, world_seed: PackedByteAr
 	# "_raw" is unchanged (river carving only).
 	if mode != "_raw" and mode != "_noroad":
 		h = road_height_override(d, world_seed, h)
+	# THE PAVING IS THE LAST WORD: the settlement's paving outranks hydrology and
+	# the cartway (a lake basin under the plaza is not a plaza). Inside the
+	# paving's FULL angle the ground is exactly the plaza height, so the village
+	# seats stand on the authored paving and nowhere else. The natural law keeps
+	# its own full angle, so a world that authors nothing is unchanged.
+	if mode != "_raw" and mode != "_noroad":
+		if d.angle_to(SPAWN_CENTER) < plaza_flat_full_ang():
+			h = SPAWN_HEIGHT
 	return h
 
 
@@ -3528,7 +3595,7 @@ static func on_road_ribbon(d: Vector3, world_seed: PackedByteArray) -> bool:
 ## detail props inside the 320 m paving, the nearest 14 m from the plaza
 ## centre, with the village hall 260 m out).
 static func in_settlement(d: Vector3) -> bool:
-	return d.normalized().angle_to(SPAWN_CENTER) < SPAWN_FLAT_FULL_ANG
+	return d.normalized().angle_to(SPAWN_CENTER) < plaza_flat_full_ang()
 
 
 ## THE ROAD HEIGHT: the carved law's corridor override (bed on land,
