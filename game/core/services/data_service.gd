@@ -277,6 +277,7 @@ func load_balance() -> void:
 	_install_water_features()
 	_install_sigil_sink_catalog()
 	_install_cooldown_balance()
+	_install_audio_mix()
 	_install_player_lock_config()
 	_install_account_settings()
 	_install_harvest_nodes()
@@ -467,6 +468,23 @@ func _install_cooldown_balance() -> void:
 func get_cooldown_balance() -> CooldownBalanceData:
 	var record = _balance.get(CooldownBalanceData.DATA_ID)
 	if record is CooldownBalanceData and record.is_valid():
+		return record
+	return null
+
+## The mix law (data/balance/audio_mix.tres): how long one cue takes to replace
+## another. One install point; a missing record leaves the static reader at -1.0
+## and AudioService CUTS the cue with a warning -- a cut is honest, an invented
+## fade would be a second authoring site.
+func _install_audio_mix() -> void:
+	var record = _balance.get(AudioMixData.DATA_ID)
+	if record is AudioMixData and AudioMixData.install(record):
+		GameLog.info("DataService: Installed audio mix (crossfade %.2fs)" % record.crossfade_sec)
+	else:
+		GameLog.warn("DataService: audio mix record missing or malformed; a cue change CUTS")
+
+func get_audio_mix() -> AudioMixData:
+	var record = _balance.get(AudioMixData.DATA_ID)
+	if record is AudioMixData and record.is_valid():
 		return record
 	return null
 

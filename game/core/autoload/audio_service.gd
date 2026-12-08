@@ -94,6 +94,13 @@ var _positional_pool: Array = []        # AudioStreamPlayer3D pool
 var _positional_next: int = 0
 
 var _music_player: AudioStreamPlayer = null
+## The second music player a crossfade needs: `_music_player` is always the
+## ACTIVE cue, and a replacement fades in on this one while the old fades out.
+var _music_alt_player: AudioStreamPlayer = null
+## The authored crossfade length (data/balance/audio_mix.tres), read once at
+## boot and overridable by `set_crossfade_sec` for a gate. 0.0 is a legal cut.
+var _crossfade_sec: float = 0.0
+var _crossfade_tween: Tween = null
 var _music_path: String = ""
 ## The last zone cue requested and its state ("silent (no cue authored)" is a
 ## real answer, not a missing one).
@@ -220,6 +227,11 @@ func ensure_initialized() -> void:
 	_music_player = AudioStreamPlayer.new()
 	_music_player.bus = BUS_BY_CATEGORY["music"]
 	add_child(_music_player)
+	_music_alt_player = AudioStreamPlayer.new()
+	_music_alt_player.bus = BUS_BY_CATEGORY["music"]
+	_music_alt_player.volume_db = SILENCE_DB
+	add_child(_music_alt_player)
+	_apply_audio_mix()
 	GameLog.info("AudioService: ready (%d sounds, %d accents, %d birds, pools %d/%d)" % [
 		_streams.size(), _accent_streams.size(), _bird_streams.size(), _pool.size(), _positional_pool.size()])
 	# A saved volume is honoured on the FIRST sound, not the first time the
@@ -478,7 +490,7 @@ func _record_play(sound_name: String, position: Variant, positional: bool) -> vo
 ## is a volume ramp; a different track replaces the current one.
 func play_music(track_name: String, volume_db: float = -8.0) -> void:
 	ensure_initialized()
-	if _music_player == null:
+	if _music_player == null or _music_alt_player == null:
 		return
 	# `enable_music` off refuses the request: a track that starts and is then
 	# muted would be a second behaviour behind one toggle.
@@ -496,12 +508,83 @@ func play_music(track_name: String, volume_db: float = -8.0) -> void:
 	if stream is AudioStreamWAV:
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		stream.loop_end = _loop_end_frames(stream)
-	_music_player.stream = stream
 	_music_track_db = volume_db
 	# The Music bus carries music_volume; the player carries the track's own level.
-	_music_player.bus = BUS_BY_CATEGORY["music"]
-	_music_player.volume_db = volume_db
-	_music_player.play()
+	var from: AudioStreamPlayer = _music_player
+	var to: AudioStreamPlayer = _music_alt_player
+	to.stream = stream
+	to.bus = BUS_BY_CATEGORY["music"]
+	# The incoming cue starts silent when it fades in; a CUT opens at full level
+	# in the same frame (its first audible frame should be the track's level).
+	to.volume_db = SILENCE_DB
+	# Active cue first, so `current_music()` / `_music_player.stream` name the new
+	# track from the moment it is requested while the old one is still fading out.
+	_music_player = to
+	_music_alt_player = from
+	_start_crossfade(from, to)
+
+
+## Read the authored crossfade length. A record that cannot be resolved is a
+## NAMED refusal and the mix CUTS: a cut is always honest, an invented fade
+## would be a second place the length is authored.
+func _apply_audio_mix() -> void:
+	var authored: float = AudioMixData.crossfade_seconds()
+	if authored < 0.0:
+		_crossfade_sec = 0.0
+		GameLog.warn("AudioService: no audio mix record; a cue change CUTS")
+		return
+	_crossfade_sec = clampf(authored, 0.0, AudioMixData.MAX_CROSSFADE_SEC)
+
+
+## The live crossfade length in seconds (0.0 = a cut).
+func crossfade_sec() -> float:
+	return _crossfade_sec
+
+
+## Take a fade length for this run. Production reads the record; a gate pins a
+## short one so a fade is measurable in a fraction of a second. Clamped to the
+## mix's own ceiling, so a test cannot author a value the record would refuse.
+func set_crossfade_sec(sec: float) -> void:
+	_crossfade_sec = clampf(sec, 0.0, AudioMixData.MAX_CROSSFADE_SEC)
+
+
+func _crossfade_running() -> bool:
+	return _crossfade_tween != null and _crossfade_tween.is_valid() and _crossfade_tween.is_running()
+
+
+## Fade `from` out and `to` in over the authored length. A stop/cut is the same
+## two-player shape with no tween: `from` stops, `to` opens at the track level.
+## Without a running tree (a script-mode probe) the tween cannot process, so the
+## cue CUTS rather than starting a fade nobody will advance.
+func _start_crossfade(from: AudioStreamPlayer, to: AudioStreamPlayer) -> void:
+	if _crossfade_tween != null and _crossfade_tween.is_valid():
+		_crossfade_tween.kill()
+	_crossfade_tween = null
+	var dur: float = _crossfade_sec
+	var fading: bool = dur > 0.0 and is_inside_tree() \
+		and from != null and is_instance_valid(from) and from.playing and from.stream != null
+	if not fading:
+		if from != null and is_instance_valid(from):
+			from.stop()
+			from.stream = null
+		to.volume_db = _music_track_db
+		to.play()
+		return
+	to.play()
+	var t := create_tween()
+	t.set_parallel(true)
+	t.tween_property(from, "volume_db", SILENCE_DB, dur)
+	t.tween_property(to, "volume_db", _music_track_db, dur)
+	t.finished.connect(_on_crossfade_finished.bind(from))
+	_crossfade_tween = t
+
+
+func _on_crossfade_finished(from: AudioStreamPlayer) -> void:
+	_crossfade_tween = null
+	if from != null and is_instance_valid(from):
+		from.stop()
+		from.stream = null
+		from.volume_db = SILENCE_DB
 
 
 ## Stop the track AND name the silence it leaves. The old body cleared the
@@ -509,8 +592,16 @@ func play_music(track_name: String, volume_db: float = -8.0) -> void:
 ## stopped cue as the world's music. A caller that knows why passes the reason
 ## (a toggle, an exit); the default is the plain stop.
 func stop_music(reason: String = "stopped") -> void:
+	if _crossfade_tween != null and _crossfade_tween.is_valid():
+		_crossfade_tween.kill()
+	_crossfade_tween = null
 	if _music_player != null:
 		_music_player.stop()
+		_music_player.stream = null
+	if _music_alt_player != null and is_instance_valid(_music_alt_player):
+		_music_alt_player.stop()
+		_music_alt_player.stream = null
+		_music_alt_player.volume_db = SILENCE_DB
 	_music_path = ""
 	_music_track_name = ""
 	_music_zone_state = "silent (%s)" % reason
@@ -639,7 +730,9 @@ func _refresh_live_volumes() -> void:
 		var p = _loop_players[loop_name]
 		if is_instance_valid(p):
 			p.volume_db = _gain_db(float(_loop_gains.get(loop_name, 0.0)))
-	if _music_player != null and is_instance_valid(_music_player):
+	# A live fade owns the player's volume until it finishes; snapping the track
+	# level here would cut the fade short on every settings write.
+	if _music_player != null and is_instance_valid(_music_player) and not _crossfade_running():
 		_music_player.volume_db = _music_track_db
 
 
