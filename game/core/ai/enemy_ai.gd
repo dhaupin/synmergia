@@ -137,6 +137,35 @@ func _next_ready_skill(entity: Entity) -> Skill:
 			return skill
 	return null
 
+
+## Cast the first ready kit skill whose AUTHORED RANGE covers the target.
+## `dist` is the real gap (the melee path passes the same measured gap it
+## already computed). Returns true only when a cast actually landed, so the
+## caller can skip its swing/walk step; a refused cast (cooldown, mana,
+## class, GCD) returns false and the caller falls back to exactly what it
+## did before kits existed.
+func _cast_ready_skill(entity: Entity, dist: float) -> bool:
+	_load_skills()
+	if entity.combat_component == null or _target == null or not is_instance_valid(_target):
+		return false
+	for skill in _skills:
+		if skill == null or skill.remaining_cooldown > 0.0:
+			continue
+		if dist > float(skill.range):
+			continue
+		if not skill.can_cast(entity):
+			continue
+		if entity.combat_component.execute_skill(skill, _target):
+			# Threat mirrors the swing path: our table tracks the target,
+			# theirs tracks us. Nominal weight (the roll happens inside
+			# CombatSystem; relative threat is what drives switching).
+			if entity.aggro_component:
+				entity.aggro_component.add_damage_threat(_target, maxi(1, int(skill.damage)))
+			if "aggro_component" in _target and _target.aggro_component != null:
+				_target.aggro_component.add_damage_threat(entity, maxi(1, int(skill.damage)))
+			return true
+	return false
+
 func _ready() -> void:
 	var entity: Entity = get_parent()
 	if entity:
@@ -509,6 +538,14 @@ func _update_chase(delta: float) -> void:
 
 	var dist: float = entity.global_position.distance_to(_target.global_position)
 
+	# A kit skill with reach past the body's swing lands WHILE CLOSING: COMBAT
+	# only begins inside `attack_range`, so a 12 m void bolt would otherwise
+	# never fire (the body walks into melee and only then casts). A landed
+	# cast keeps the closing distance; a refused one (cooldown, mana, class)
+	# falls through to the walk.
+	if _cast_ready_skill(entity, dist):
+		return
+
 	# In attack range? Start combat
 	if dist <= attack_range:
 		set_state(AIState.COMBAT)
@@ -583,18 +620,9 @@ func _perform_attack() -> void:
 	# R29: cast a kit skill through the enemy's CombatComponent when one
 	# is ready (GCD-gated; effects land through the live stack). The
 	# plain swing below remains the no-kit / GCD-busy fallback.
-	var kit_skill: Skill = _next_ready_skill(entity)
-	if kit_skill != null and entity.combat_component != null:
-		if entity.combat_component.execute_skill(kit_skill, _target):
-			# Threat mirrors the swing path: our table tracks the target,
-			# theirs tracks us. Nominal weight (the roll happens inside
-			# CombatSystem; relative threat is what drives switching).
-			if entity.aggro_component:
-				entity.aggro_component.add_damage_threat(_target, maxi(1, int(kit_skill.damage)))
-			if "aggro_component" in _target and _target.aggro_component != null:
-				_target.aggro_component.add_damage_threat(entity, maxi(1, int(kit_skill.damage)))
-			return
-		# Rejected (GCD busy / not castable right now): fall through.
+	var gap: float = entity.global_position.distance_to(_target.global_position)
+	if _cast_ready_skill(entity, gap):
+		return
 
 	# MWo-style single-roll hit table for enemy swings too: one randf()
 	# splits into miss/dodge/parry/block/crit/hit against the TARGET's
