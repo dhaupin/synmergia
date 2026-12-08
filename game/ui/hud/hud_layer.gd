@@ -121,6 +121,47 @@ func _ready() -> void:
 	_install_integrator()
 	_install_combat_feedback_bridge()
 	_setup_main_menu_bar()
+	_apply_hud_layout()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_apply_hud_layout):
+		vp.size_changed.connect(_apply_hud_layout)
+
+
+## The top-right column is ONE law (HudLayout), applied at ready and again on
+## every resize. Before it, each panel placed itself: the quest tracker was
+## authored on top of the minimap disk and the buff chips sat on the target
+## frame at 800 px wide (see hud_layout.gd). Sizes stay the scene's; only the
+## positions are the law's answer.
+func _apply_hud_layout() -> void:
+	var vp := get_viewport()
+	if vp == null or not is_inside_tree():
+		return
+	var size := vp.get_visible_rect().size
+	if size.x < 1.0 or size.y < 1.0:
+		return
+	var minimap := _find("Minimap") as Control
+	var tracker := _find("QuestTracker") as Control
+	var buff := _find("BuffBar") as Control
+	var target := _find("TargetFrame") as Control
+	if minimap == null or tracker == null or buff == null or target == null:
+		return
+	var solved: Dictionary = HudLayout.solve(size, minimap.get_global_rect(),
+		tracker.get_global_rect(), buff.get_global_rect(), target.get_global_rect(),
+		minimap.visible)
+	_place(minimap, solved["minimap"])
+	_place(tracker, solved["tracker"])
+	_place(buff, solved["buff"])
+
+
+## Apply one answered rect. Anchors become top-left so the law's numbers ARE
+## the rect; a widget that keeps right/bottom anchors would re-derive a
+## different rect the next time its minimum size changed.
+func _place(node: Control, rect: Rect2) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	node.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	node.position = rect.position
+	node.size = rect.size
 
 ## The three UI-side display rows. "Show Minimap" had no reader at all: the
 ## disk was always built and always visible. `show_fps_counter` and

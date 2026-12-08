@@ -472,6 +472,13 @@ func _create_and_show_toast(data: Dictionary) -> void:
 	progress.value = 100
 	progress.custom_minimum_size = Vector2(0, 4)
 	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# The bar is the toast's lifetime, and an unannotated bar is an UNNAMED row
+	# (a11y_service._bar_row, N32): a screen reader heard a progress bar with
+	# no words where the player saw a countdown, and the surface listed it as
+	# `name: ""`. Name the meaning once here rather than argue the row away:
+	# the panel already speaks the announcement, the bar speaks its clock.
+	UIStyles.apply_accessibility(progress, "Announcement timer",
+		"Time left before this announcement closes", Control.FOCUS_NONE)
 
 	# The lifetime readout sits ON the toast, so its trough is the scrim, not
 	# the panel surface.
