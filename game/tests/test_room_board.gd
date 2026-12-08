@@ -21,6 +21,9 @@
 ##     name through the same door.
 ##   6 EMPTY NAMES ITSELF. A world with no instanced zone reads a named empty
 ##     state, not a blank panel.
+##   7 THE TAP DOOR. The board was reachable by F5 only; the menu bar's
+##     clickable stop opens it too, so the touch path (no keyboard) can reach
+##     the same panel.
 ##
 ## Run:
 ##   godot --headless --path game --script res://tests/test_room_board.gd
@@ -225,7 +228,46 @@ func _run() -> void:
 		"and the real list comes back",
 		"rows=%d ids=%s" % [panel.row_count(), str(_zone_ids(panel))])
 
+	# --- 7. the clickable stop ----------------------------------------
+	# A keyboard-only door is no door on a touch device. The main menu bar
+	# is the click path; its item must open the SAME panel through
+	# panel_requested -> MenuManager._on_main_menu_panel_requested.
+	panel.close()
+	await process_frame
+	_check(not panel.visible, "the board closes before the tap leg")
+	var bar: Node = hud.get_node_or_null("MainMenuBar") if hud != null else null
+	_check(bar != null, "the HUD carries the clickable menu bar", "node=%s" % str(bar))
+	var tap_btn: Button = _find_button(bar, "menu_item_rooms") if bar != null else null
+	if tap_btn == null and mm_instance != null:
+		# The expanded panel is ADOPTED into MenuManager's CanvasLayer so it
+		# can cover chat; the item buttons live there, not under the bar.
+		tap_btn = _find_button(mm_instance, "menu_item_rooms")
+	_check(tap_btn != null, "the menu bar lists a Rooms stop")
+	if tap_btn != null:
+		_check(tap_btn.text.find("Rooms") >= 0 and tap_btn.text.find("F5") >= 0,
+			"and the stop names the room board and its key", tap_btn.text)
+		tap_btn.pressed.emit()
+		await process_frame
+		await process_frame
+		_check(panel.visible, "pressing it opens the board through the menu request")
+		_check(panel.row_count() == svc.list_rooms(hero).size() and not _zone_ids(panel).is_empty(),
+			"and the tapped board lists the rooms", "rows=%d" % panel.row_count())
+
 	_finish()
+
+
+## The menu-bar item, wherever it lives (the bar or MenuManager's adopted
+## CanvasLayer). A name match, not a path: the adopt move is a design choice.
+func _find_button(root_node: Node, item_name: String) -> Button:
+	if root_node == null:
+		return null
+	for child in root_node.get_children():
+		if str(child.name) == item_name and child is Button:
+			return child
+		var found := _find_button(child, item_name)
+		if found != null:
+			return found
+	return null
 
 
 ## Every room id the panel currently lists (the board's own read).

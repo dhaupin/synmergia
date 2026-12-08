@@ -231,6 +231,9 @@ func _create_expanded_panel() -> void:
 		{"id": "skills", "text": "Skills", "hotkey": "K", "icon": "[K]"},
 		{"id": "guild", "text": "Guild", "hotkey": "G", "icon": "[G]"},
 		{"id": "party", "text": "Party", "hotkey": "P", "icon": "[P]"},
+		# The instance room board was keyboard-only (F5): the bar is the touch
+		# path, so a dungeon a player can see must also be one they can tap.
+		{"id": "rooms", "text": "Rooms", "hotkey": "F5", "icon": ""},
 		{"id": "friends", "text": "Friends", "hotkey": "F", "icon": "[F]"},
 		{"id": "quests", "text": "Quests", "hotkey": "Q", "icon": "[Q]"},
 		{"id": "bank", "text": "Bank/Vault", "hotkey": "B", "icon": "[B]"},
