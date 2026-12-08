@@ -34,6 +34,10 @@ signal character_confirmed(data: CharacterData)
 
 func _ready() -> void:
 	# print removed: print("[CHAR_SELECT] _ready called")
+	# The class strip only scrolls (a card cannot shrink below its own text), so
+	# a resize has to re-announce what fell below the fold.
+	if not species_container.resized.is_connected(_announce_class_overflow):
+		species_container.resized.connect(_announce_class_overflow)
 	back_button.pressed.connect(_on_back_pressed)
 	play_button.pressed.connect(_on_play_pressed)
 	play_button.disabled = true
@@ -114,9 +118,17 @@ func _show_class_selection() -> void:
 		# an HFlowContainer (wraps like flex) and card mins shrink so
 		# two cards share a narrow row.
 		card.custom_minimum_size = Responsive.card_size(Vector2(260, 380), 2.4)
+		# A card wider than the strip is clipped with no way to reach it, so the
+		# strip's own width is the ceiling and the card's labels wrap inside it.
+		var strip_w: float = species_container.size.x
+		if strip_w <= 0.0:
+			strip_w = Responsive.viewport().x
+		card.custom_minimum_size.x = minf(card.custom_minimum_size.x, strip_w)
 		species_container.add_child(card)
 		card.class_selected.connect(_on_class_selected)
 		card.setup(cls, selected_species)
+
+	_announce_class_overflow.call_deferred()
 
 
 ## --- The body presentation (male / female) -------------------------------
@@ -165,6 +177,54 @@ func _build_presentation_row() -> void:
 	list_container.move_child(wrap, 1)
 	_presentation_row = wrap
 
+
+## A class strip taller than its window must SAY so. The 2026-12-08 play frame
+## showed six human classes with four drawn, the rest below the fold, and no
+## sign that anything was missing: the cards cannot shrink below their text, so
+## scrolling is the only way through and this notice is its visible affordance.
+## It names how many classes are off screen and the first few by name.
+func _announce_class_overflow() -> void:
+	var scroll := get_node_or_null("SpeciesScroll") as Control
+	if scroll == null or species_container == null:
+		return
+	var hint := get_node_or_null("ClassOverflowHint") as Label
+	if hint == null:
+		hint = Label.new()
+		hint.name = "ClassOverflowHint"
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hint.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+		hint.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+		hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		hint.offset_left = -340
+		hint.offset_right = 340
+		hint.offset_top = -104
+		hint.offset_bottom = -80
+		add_child(hint)
+
+	var bottom: float = scroll.get_global_rect().end.y
+	var hidden_names: Array = []
+	for child in species_container.get_children():
+		var card := child as Control
+		if card == null or not card.visible:
+			continue
+		# A card cut by less than a line is still readable, so it is not one of
+		# the "more below": the notice names only what a player cannot read.
+		if card.get_global_rect().end.y <= bottom + 24.0:
+			continue
+		var cls = card.get("cls")
+		hidden_names.append(String(cls.display_name) if cls != null else String(card.name))
+
+	hint.visible = not hidden_names.is_empty()
+	if not hint.visible:
+		return
+	var named: Array = hidden_names.slice(0, 3)
+	var suffix := "" if hidden_names.size() <= 3 else " and %d more" % (hidden_names.size() - 3)
+	hint.text = "%d %s below the fold - scroll to see: %s%s" % [
+		hidden_names.size(),
+		"class" if hidden_names.size() == 1 else "classes",
+		", ".join(named),
+		suffix,
+	]
 
 ## The tab row's handler. A presentation the species has no body for is
 ## refused by name and the previous choice stands -- never a silent default.
