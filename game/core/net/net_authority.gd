@@ -230,8 +230,18 @@ static func kind_for_skill(skill) -> String:
 		controls = true
 	if "taunt_targets" in skill and bool(skill.get("taunt_targets")):
 		controls = true
+	# Two vocabularies carry the authored entries: a SCHEMA record has `effects`,
+	# while the runtime `Skill` a cast actually hands this law has flattened them
+	# into `status_effects` (a debuff-typed snare lands there, not in
+	# `crowd_control_type`). Reading only `effects` classified every snare as a
+	# damage intent, so the gate demanded a damage claim of 0 and never routed it.
+	var authored: Array = []
 	if "effects" in skill and skill.get("effects") is Array:
-		for raw in skill.get("effects"):
+		authored = skill.get("effects")
+	elif "status_effects" in skill and skill.get("status_effects") is Array:
+		authored = skill.get("status_effects")
+	if not authored.is_empty():
+		for raw in authored:
 			if not (raw is Dictionary):
 				continue
 			var effect: Dictionary = raw

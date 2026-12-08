@@ -24,10 +24,11 @@
 ##     the next resend, without a delta protocol and without a revision gap.
 ##
 ## What EXISTS one step further: the host JUDGES a peer's intent through
-## `NetAuthority`, then RESOLVES the accepted damage intent against its own
-## world (`HostIntentResolver`: the authored skill, the bodies it holds, the
-## shared `CombatSystem.apply_authoritative` door) and echoes the amount it
-## actually landed. A peer must be in the roster, its actor must be the body it
+## `NetAuthority`, then RESOLVES the accepted intent -- damage, heal or control
+## -- against its own world (`HostIntentResolver`: the authored skill, the
+## bodies it holds, the shared `CombatSystem.apply_authoritative` door) and
+## echoes the signed health delta it actually produced (damage positive, a mend
+## negative, control 0). A peer must be in the roster, its actor must be the body it
 ## claimed at the handshake, damage and reach must be finite and inside the
 ## law, and its tick may not be older than the last intent that peer got
 ## accepted (nor far past the host's clock). A refusal is NAMED and never boots
@@ -40,9 +41,9 @@
 ## amount. A refusal or a landing therefore never leaves the client's body at a
 ## number the host did not produce.
 ##
-## What does NOT exist, and must not be claimed: loot authority, heal/control
-## APPLICATION (those intents are judged, not yet applied), mana/cooldown
-## authority, or two machines.
+## What does NOT exist, and must not be claimed: loot authority, mana or
+## cooldown readback on the client (the HOST pays when the door executes), or
+## two machines.
 ## The gate drives two sessions in ONE process on loopback, which is the
 ## honest headless way to prove a transport and a proxy body.
 ##
@@ -94,11 +95,12 @@ signal intent_accepted(peer_id: int, intent: Dictionary, tick: int)
 signal intent_refused(peer_id: int, code: String, reason: String)
 ## This side's intent was accepted by the host at `tick`.
 signal intent_acknowledged(tick: int)
-## The host APPLIED a peer's accepted damage intent through the shared combat
-## door. `applied` is what actually landed (0 on a whiff).
+## The host APPLIED a peer's accepted intent through the shared combat door.
+## `applied` is a signed health delta: damage positive, a mend negative by the
+## amount actually restored (0 on a whiff or a full-health mend), control 0.
 signal intent_applied(peer_id: int, intent: Dictionary, applied: float)
-## This side's prediction settled to the host's number (both are the amounts
-## of damage applied to the predicted target).
+## This side's prediction settled to the host's number (both are signed health
+## deltas -- negative for a mend -- so one rule settles both kinds).
 signal prediction_reconciled(predicted: float, applied: float)
 ## The host refused this side's intent after it had been predicted locally;
 ## the predicted amount was restored.
@@ -395,15 +397,16 @@ func submit_intent(peer_id: int, intent: Dictionary) -> Dictionary:
 		if not is_self:
 			_send_to(peer_id, {"type": MSG_INTENT_REFUSED, "code": code, "reason": reason})
 		return {"ok": false, "local": false, "code": code, "reason": reason, "tick": -1}
-	# A peer's accepted DAMAGE intent is RESOLVED here, against the host's own
-	# world, through the shared combat door. The host's own seat is skipped: its
-	# cast is about to execute locally, and applying it again would double it.
+	# A peer's accepted intent is RESOLVED here -- EVERY kind -- against the
+	# host's own world, through the shared combat door. The host's own seat is
+	# skipped: its cast is about to execute locally, and applying it again would
+	# double it.
 	var applied: float = 0.0
 	# Only an intent that NAMES a skill is resolved: a real cast always does
 	# (`intent_for_skill`), and a nameless intent is the law's own fixture -- it
 	# is judged and echoed with `applied 0`, never given an effect it did not
 	# describe. Naming a skill the host cannot resolve is a refusal below.
-	if not is_self and str(declared.get("kind", "")) == NetAuthority.KIND_DAMAGE \
+	if not is_self and NetAuthority.KINDS.has(str(declared.get("kind", ""))) \
 			and not str(declared.get("skill_id", "")).strip_edges().is_empty():
 		var application: Dictionary = HostIntentResolver.apply(declared)
 		if not bool(application.get("ok", true)):
@@ -476,8 +479,10 @@ func begin_prediction(target, applied: float, intent: Dictionary) -> void:
 
 
 ## The host confirmed the cast: move the predicted target to the authoritative
-## number by applying only the difference. A whiff (applied 0) undoes the whole
-## prediction, which is exactly what "the host saw nothing land" means.
+## number by applying only the difference. Both numbers are signed health
+## deltas, so a mend (negative) settles by healing the gap the host did not.
+## A whiff or a full-health mend (applied 0) undoes the whole prediction, which
+## is exactly what "the host saw nothing change" means.
 func _settle_prediction(applied: float) -> void:
 	if _prediction.is_empty():
 		return
