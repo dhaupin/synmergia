@@ -1,9 +1,10 @@
 # Vertical-slice status: what a stranger can play today
 
 **Last measured:** 2026-12-08, in this lane's worktree at `66225228`.
-Every claim below names the test that carries it. Nothing here is a screenshot
-claim -- the whole repo is verified headless, and no frame has been rendered or
-looked at, and no sound has been listened to.
+Every claim below names the test that carries it. These are test claims, not
+screenshot claims: from round 33 (2026-12-08) the native client CAN be rendered
+on the dev machine and real 800x450 frames were read, but no row below is proven
+by a frame, and no sound has ever been listened to.
 
 Setup (Godot 4.7.2, the one test runner) is in
 [`CONTRIBUTING.md`](../CONTRIBUTING.md). This page is a status snapshot, not a
@@ -108,7 +109,7 @@ cannot guarantee a drop **(verified here from the test's own header)**.
   `play_world_loop` 43 s, `play_vertical_slice` 88 s, `play_dungeon_run` 58 s
   (one `-j 2` run, 102 s wall including warm import). The old page's 81 / 130 s
   figures were stale; the world loop's 180 s watchdog has plenty of headroom.
-- **No pixels, ever, and nothing listened to.** Gear claims are node counts,
+- **Pixels were seen from round 33 on; nothing has been heard.** The native client renders on this machine (Vulkan on lavapipe, `scripts/play_native.sh`) and round 33's four lanes read real 800x450 frames, so the "no frame has ever been looked at" claim is retired; gear claims are still node counts,
   bone names and measured bounds; animation claims are `current_animation`
   strings; the toast is read from rendered label text in a headless tree. Audio
   claims are bus indices, dB, frame counts and stream flags.

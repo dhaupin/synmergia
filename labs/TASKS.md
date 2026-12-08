@@ -18,6 +18,78 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-08b -- round 33: night is lit, the touch HUD leaves the desktop, the HUD stops covering the minimap, and item names are readable
+
+Four lanes off `cfa97dbc`, briefs in `labs/lanes/lane-33-*.md`, merged
+`--no-ff`: night `292bc42c`, touch `1df7a1f6`, hud `32c54b10`, bag `bfe0ed99`.
+Every lane could SEE this round (`scripts/play_native.sh`, Vulkan on lavapipe).
+
+- **Night is lit.** Root cause measured, not guessed: the Environment took ALL
+  its ambient from the sky, so the night floor was `NIGHT_BG.r 0.055 *
+  NIGHT_AMBIENT 0.32 = 0.0176` linear -- a house was a black rectangle. `SkyLaw`
+  now owns one continuous fill (`MOON_AMBIENT`, `night_factor()`,
+  `lamp_energy()`, `night_light_refusal()` names a missing environment or body),
+  the ambient colour blends sky->moon by `ambient_sky_contribution()` (exactly
+  1.0 at noon), and one warm `OmniLight3D` rides the live body (16 m, lit only at
+  night, moves with a respawn). Real frames at 800x450 (22:55 UTC): whole-frame
+  mean luminance **0.0533 -> 0.1484**, fraction of pixels below 0.02 **0.446 ->
+  0.005**; the spawn band **0.0440 / 0.590 -> 0.1237 / 0.010**. Gaps: no
+  moon-direction fill (shapes come from ambient plus the lamp, not moon shadows),
+  and noon was not re-rendered (the law asserts contribution 1.0).
+- **The touch HUD leaves the desktop.** The defect was not layout: the authored
+  default `touch_controls = true` (`data/balance/account_settings_defaults.tres`)
+  meant `_on_gameplay_state_changed` always answered yes and the platform was
+  never asked. The mount now asks the one capability question the UI already
+  asks (a touchscreen AND a web/mobile OS), `SYN_TOUCH_HUD=1|0` names an
+  override (any other value refused by name), and a live opt-in is remembered
+  for the session so the next state change cannot hide what the player just
+  asked for. Rendered desktop boot: `touch HUD not mounted (no touchscreen;
+  SYN_TOUCH_HUD=1 forces it)` and **0** `InputManager` rows in `/observe`.
+  `test_touch_live` states the override at boot (the late build changed its
+  behaviour), and the two nameless edit chips (DONE/RESET) gained spoken names.
+  Gaps: no real phone; a desktop opt-in cannot survive a restart while the
+  authored default is `true` (the real fix is that data, not this code); one
+  `Invalid access to property or key 'root'` prints once in `--script` mode and
+  was not traced.
+- **The HUD stops covering the minimap, and the nameless bar gets a name.** The
+  unnamed `progressbar` row was the TOAST's lifetime bar in
+  `ui/components/notification_toast.gd` (proved live: two unnamed rows draining a
+  minute after spawn), annotated "Announcement timer" -- name it, do not hide
+  it, because the bar speaks the clock of an announcement that is already
+  spoken. The persistent grey rectangle did NOT reproduce in two sessions and is
+  not claimed. Both overlaps were authored into `hud_layer.tscn` (the tracker at
+  x -340..-10 CONTAINED the minimap at x -200..-10; the buff row crossed the
+  target frame at 800 px). New `ui/hud/hud_layout.gd` is the one owner:
+  `HudLayout.solve()` reads the panels' own rects and moves positions only.
+  Measured clear at 800x450 (tracker (460,296) vs minimap (600,12)), 1280x720
+  and 1920x1080, sizes preserved.
+- **Item names are readable and the class strip tells the truth.** Bag cells
+  moved from a 10 px caption rung in fixed 50 px boxes to a **12 px** rung, two
+  lines, and a box MEASURED from the item names (widest word + padding, columns
+  from the grid width); a trimmed name is never a dead end (tooltip, long-press
+  panel, and an announced name). The lane's evidence was partly wrong and said
+  so: no class card was clipped HORIZONTALLY -- the strip's real defect was
+  VERTICAL, six classes with four drawn and no sign of the rest, now a wrap plus
+  `3 classes below the fold - scroll to see: Cleric, Temporalist, Warrior`.
+- **Registry and verification.** New tests: `test_night_visibility` 30,
+  `test_touch_hud_gate` 25, `test_hud_layout` 26,
+  `test_character_panel_readability` 27. On the merged tree (parent side):
+  those four **4/4** (30 s), `test_panel_a11y` + `lint/test_lint_general`
+  **2/2**, `test_touch_live` + `test_hud_icons` + `test_character_select_zone`
+  **3/3**, 0 unresolvable names, 0 SCRIPT ERROR in the render.
+- **The merged frame, and what it still shows.** One real 800x450 frame at
+  23:24 UTC (`artifacts/play/round33-world.png`, not committed) after the
+  offline journey MainMenu -> Login -> Continue offline -> Lobby -> Create New ->
+  Human -> Warrior -> Enter World (`offline_764484`, 100/100, frame 45270). It
+  shows the round's work: no touch cluster, the minimap disc whole with the
+  Mine/All chips to its LEFT, the quest tracker BELOW the disc, and a warm pool
+  of light on the plaza. It also shows three things nobody has fixed: **five
+  spawn toasts stacked across the centre** (`Entered: Haven Coliseum / Arena to
+  lay OPEN / Haven / The Sun Pools / Sundered Sea`, 58-73%) covering the world,
+  the tracker **clipped at the right edge** (`...e Elder`), and the **player's
+  own body drawn as a black dome** (the lamp sits inside it). Round 34 starts
+  there.
+
 ## 2026-12-08a -- the game runs with PIXELS: gamestruct drives it, the door's own `see` is the eye, and the first real play session finds what no receipt could
 
 - **The claim that this VM cannot render is retired.** Every round until now
