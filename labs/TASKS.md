@@ -18,6 +18,78 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-08a -- the game runs with PIXELS: gamestruct drives it, the door's own `see` is the eye, and the first real play session finds what no receipt could
+
+- **The claim that this VM cannot render is retired.** Every round until now
+  ended with "nothing was seen". It renders: the rootless tool prefix
+  (`$HOME/.local/share/synmergia-tools`) already had Xvfb + a conda Xorg +
+  the Ubuntu Xvfb debs, but its Mesa stack was only half extracted (no
+  `libgallium`, no `libGLX_mesa`/`libEGL_mesa`, no `libgbm`, no server-side
+  `libglx.so`), so Godot crashed in the EGL fallback with signal 11. Filled in
+  rootless (`apt-get download` into the existing user-owned apt root +
+  `dpkg-deb -x` into `xsys/`, never root): `mesa-libgallium`, `libglx-mesa0`,
+  `libegl-mesa0`, `libgbm1`, `libllvm20`, `libdrm2`, `libwayland-client0`,
+  `libvulkan1`, `mesa-vulkan-drivers` (lavapipe), `xserver-xorg-core` (for
+  `libglx.so`). **Xvfb has no GLX** (no `-modulepath`, no `-config`, and the
+  module path is a hardcoded root path we cannot write), so the working lane is
+  **Vulkan on lavapipe**, not OpenGL:
+
+  ```sh
+  T=$HOME/.local/share/synmergia-tools
+  export LD_LIBRARY_PATH=$T/xsys/usr/lib/x86_64-linux-gnu:$T/xorg/lib
+  export VK_ICD_FILENAMES=$T/xsys/usr/share/vulkan/icd.d/lvp_icd.json
+  SYN_AGENT=1 SYN_AGENT_DOOR_PORT=3789 xvfb-run -a -s "-screen 0 800x450x24" \
+    $T/godot/godot --path game/ --rendering-driver vulkan --resolution 800x450
+  ```
+
+  Boot line: `Vulkan 1.4.318 - Forward+ - Using Device #0: llvmpipe (LLVM
+  20.1.2, 256 bits)`. The door answers `/health` in about 30 s at 800x450.
+  Audio is the dummy driver (ALSA finds no card), so no sound claim is possible
+  here; frames are software, so this is a look lane, not a performance lane.
+- **gamestruct drove the whole first-boot journey, and the door's `see` is the
+  eye.** `POST /observe` -> `/act {id,verb,value}` -> `/wait_for` -> `/see`;
+  `see` answers `mode:"image"`, `provider:"engine"`, an 800x450 PNG under
+  `game/captures/agent/`, which is exactly the honest descriptor the spec
+  promises for a native surface. A driver script lives in `artifacts/play/drive.py`
+  (ignored, not committed). Played end to end: MainMenu -> Login -> Create
+  Account -> Lobby -> CharacterSelect (human -> warrior) -> **GlobeWorld**
+  (`in_world: true`, player `cairn_buffy_270150`, 100/100 hp+mana, stamina
+  150), then `move` (0.6 m forward), `attack` skill 0 and 1 (`skill_executed
+  general_amplify`), `interact`, avatar -> CharacterStatsUI, menu bar. Wire
+  facts learned: **Create Account is a two-step toggle** (`RegisterButton`
+  flips the form into register mode; the PRIMARY button submits and
+  registers), `set_value` writes every field, the password row reports `<set>`,
+  and `attack` casts by index.
+- **What the pixels show (the point of the exercise).** (1) **Night is
+  unreadable.** The sky is the REAL UTC clock (`SignService.sky_epoch_days()`
+  folded through `SkyLaw`), so a 21:00 UTC session is deep night: background
+  `NIGHT_BG` (0.055, 0.085, 0.16), ambient 0.32, sun at its night floor. The
+  village reads as black cutouts -- a house is a solid black rectangle, trees
+  are black discs, only the grass tufts catch any light. There is no moonlight
+  fill and no torch, so a player cannot navigate the village at night. (2) **The
+  touch HUD is drawn on a desktop window**: eleven `InputManager/@CanvasLayer@13`
+  buttons plus the virtual joystick occupy the middle-right of an 800x450
+  window, over the world and over the character panel. (3) **A nameless empty
+  progress bar never hides**: `observe().rows` carries one `progressbar` with an
+  empty name and no handle, and it is the grey rectangle sitting at left-middle
+  in every in-world shot, still there a minute after spawn. Its owner is not
+  identified yet (the three labelled `Entered: ...` bars of the spawn
+  transition were gone by then); an unnamed row is a defect on its own, since
+  a screen reader hears nothing where the player sees a box. (4) **HUD collisions**: the quest tracker
+  and the `Mine/All/Say` chat chips are painted on top of the minimap circle;
+  the buff chips sit over the target bar. (5) **Inventory text is unreadable**:
+  item labels inside the ~40 px cells are ~8 px and clipped ("Soldier's Sword",
+  "Remnant", "Reins"); the `Gold: 150 Weight: 0/100` line is fine. (6) At 800 px
+  the class row is wider than the viewport (Sorcerer clipped at the right
+  edge) -- scrollable, so possibly by design. (7) Walking 6 s forward moved the
+  body from y 1.00 to y 11.94 while `on_ground` stayed true: worth a look, it
+  may be the plaza climb rather than a teleport.
+- **What was NOT proven.** eyestruct 1.5.0 is installed but unused: it is the
+  browser lane, this VM has no Chrome/Chromium and no Godot export templates,
+  so the web client (`game.wasm` is not in `web/`; only the 7.1 MB `game.pck`)
+  could not be built or spotted. Every proof here is one native process on
+  software Vulkan; two-machine play, audio and frame rate remain untouched.
+
 ## 2026-12-06p -- round 32: loot is the host's, a room names its members, music fades, the bench has paving, and a silent gate starts counting
 
 - **Loot is the host's.** Combat authority landed in rounds 28-31; pickup authority was still each client's own roll. New `core/net/loot_intent_gate.gd` is the client door (offline and hosting are NOT routed; joined asks the host for the drop id) and owns the one wire vocabulary: `loot_no_drop`, `loot_out_of_range`, `loot_not_yours`, `loot_full`, `loot_no_inventory`, `loot_no_player`, `loot_no_service`. New `host_loot_resolver.gd` resolves the requesting peer's SEAT body from the session (never a client-supplied id) and runs the service's own pickup door. `GroundLootService.try_pickup` is now a thin wrapper: a joined side resolves the nearest drop, asks, and returns `[]` with nothing moved; the old body became `pickup_for()`, a named-result door. `NetSession` gained `MSG_LOOT`/`MSG_LOOT_OK`/`MSG_LOOT_REFUSED`, `submit_loot`/`request_loot`, `loot_applied`/`loot_acknowledged`/`loot_refused` and `last_loot_ack`/`last_loot_error`. `test_loot_authority` **37 checks, 6-8 s**: a joined pickup moves nothing before the verdict; the host credits exactly the REQUESTING peer's bag (1 row, stack 3) while the host's bag stays empty and the drop leaves the ground once; a replay refuses with the bag count unchanged; 40 m refuses `loot_out_of_range`; another hand's owner-locked drop refuses `loot_not_yours`; a full bag refuses `loot_full` and the drop stays; an unseated peer refuses `loot_no_player`; offline still picks up locally. Gaps: no inventory replication (the credit lands on the host's record for that player id); the gate has no production installer yet (as with `SkillIntentGate`, nothing installs either outside tests); this proves PICKUP authority -- a joined kill's roll is host-side by construction but two-machine kill routing is untested; and a replay and an expiry share `loot_no_drop`.
