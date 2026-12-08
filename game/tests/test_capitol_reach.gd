@@ -33,6 +33,14 @@
 ##              The live scene deliberately places capitol rows with the raw
 ##              formula; this leg measures that drift and keeps the reason
 ##              visible instead of silently adopting a law that moves the city.
+##   8 QUARTERS the four houses are authored in metres (`data/balance/
+##              capitol_quarters.tres`, installed by DataService): each stands
+##              40-90 m from the plaza on its flat, no two footprints overlap,
+##              no house swallows an NPC seat or a bench, and the builder seats
+##              each house at its authored metres INSIDE the capitol root (the
+##              local offset), never by writing the world anchor into a child.
+##              The pre-round 0.010 rad house (220 m) and two houses on one
+##              seat are both REFUSED by the same functions the green legs use.
 ##
 ## Run headless:
 ##
@@ -61,6 +69,15 @@ const ROAD_DRIFT_MIN_M := 100.0
 
 const ZoneSpawnerRef := preload("res://core/world/zone_spawner.gd")
 const TerrainGenRef := preload("res://scenes/worlds/terrain_gen.gd")
+const CapitolQuarterDataRef := preload("res://core/schemas/capitol_quarter_data.gd")
+const CapitolMonolithRef := preload("res://entities/capitol_monolith.gd")
+const QUARTERS_PATH := "res://data/balance/capitol_quarters.tres"
+## The main world's draw lift (`GlobeWorld.TILE_LIFT`), the frame the capitol
+## root and its houses ride.
+const TILE_LIFT_M := 0.52
+## A house body's radius: a seat or bench closer than this to a wall is inside
+## the building's footprint.
+const BODY_RADIUS_M := 0.5
 
 var _pass := 0
 var _fail := 0
@@ -263,3 +280,98 @@ func _run() -> void:
 		_assert(road_drift >= ROAD_DRIFT_MIN_M,
 			"the road-respect door is refused as a capitol seat law: it moves '%s' %.1f m off its authored seat (floor %.0f m)" % [
 				str(sample.get("npc_id", "")), road_drift, ROAD_DRIFT_MIN_M])
+
+	# --- 8. QUARTERS: the houses stand in the frame the NPCs walk ------------
+	# Round 27 left the four houses on 0.010/0.011 rad tangent offsets (200-220
+	# m), so the bodies ringed the monolith while their homes stood outside the
+	# city. The quarters are content now; this section reads the authored record
+	# and the builder's own arithmetic (quarter_dir/quarter_local_origin), so a
+	# metre here is the metre the live node is seated at.
+	var qrec = load(QUARTERS_PATH)
+	_assert(qrec != null, "the capitol quarters record loads (%s)" % QUARTERS_PATH)
+	var qrows: Array = []
+	if qrec != null:
+		_assert(qrec.validate().is_empty(),
+			"the capitol quarters record validates: %s" % str(qrec.validate()))
+		_assert(CapitolQuarterDataRef.current() != null,
+			"DataService installed the capitol quarters record")
+		qrows = qrec.rows
+		_assert(qrows.size() == CapitolQuarterDataRef.PROPS.size(),
+			"one authored row per house (%d rows, %d houses)" % [
+				qrows.size(), CapitolQuarterDataRef.PROPS.size()])
+	var plaza_lift: float = TILE_LIFT_M + plaza_h
+	var qclosest := -1.0
+	var qclosest_pair := ""
+	var qoverlap := ""
+	var seat_gap_min := -1.0
+	var bench_gap_min := -1.0
+	for index in range(qrows.size()):
+		var row: Dictionary = qrows[index]
+		var qname := str(row.get("prop_name", ""))
+		var qdir: Vector3 = CapitolMonolithRef.quarter_dir(row, _radius, _cap)
+		var m := _arc_m(qdir, _cap)
+		var h: float = TerrainGenRef.terrain_height(qdir, _seed)
+		var local: Vector3 = CapitolMonolithRef.quarter_local_origin(row, _radius,
+			_cap, TILE_LIFT_M + h, plaza_lift)
+		print("  QUARTER %-12s bearing %6.1f authored %5.1f m = %6.1f m, walk h %.2f m, local r %.1f m" % [
+			qname, float(row.get("bearing_deg", 0.0)), float(row.get("distance_m", 0.0)), m, h, local.length()])
+		var refusal: String = CapitolMonolithRef.quarter_seat_refusal(row, _radius, _cap)
+		_assert(refusal == "", "quarter '%s' stands %.1f m from the plaza (budget %.0f-%.0f m)%s" % [
+			qname, m, CapitolQuarterDataRef.MIN_QUARTER_M, CapitolQuarterDataRef.MAX_QUARTER_M,
+			"" if refusal == "" else " -- " + refusal])
+		_assert(absf(m - float(row.get("distance_m", 0.0))) <= 0.05,
+			"quarter '%s' measures its authored metres (%.2f m vs %.1f m)" % [
+				qname, m, float(row.get("distance_m", 0.0))])
+		_assert(h > 0.0 and absf(h - plaza_h) <= FLAT_TOLERANCE_M,
+			"quarter '%s' rides the plaza flat (walk h %.2f m vs plaza %.2f m)" % [qname, h, plaza_h])
+		_assert(absf(local.length() - float(row.get("distance_m", 0.0))) <= 1.0,
+			"quarter '%s' seats INSIDE the capitol root (local offset %.1f m, authored %.1f m -- a world anchor here doubles the radius)" % [
+				qname, local.length(), float(row.get("distance_m", 0.0))])
+		var rebuilt: Vector3 = (_cap * (_radius + plaza_lift)
+			+ CapitolMonolithRef.capitol_basis(_cap) * local).normalized()
+		_assert(_arc_m(rebuilt, qdir) <= 0.01,
+			"quarter '%s' local offset rebuilds its authored dir (drift %.3f m)" % [
+				qname, _arc_m(rebuilt, qdir)])
+		if index > 0:
+			var overlap: String = CapitolMonolithRef.quarter_overlap_refusal(
+				row, qrows.slice(0, index), _radius, _cap)
+			if overlap != "" and qoverlap == "":
+				qoverlap = overlap
+			var prev: Dictionary = qrows[index - 1]
+			var pair_gap := _arc_m(qdir, CapitolMonolithRef.quarter_dir(prev, _radius, _cap))
+			if qclosest < 0.0 or pair_gap < qclosest:
+				qclosest = pair_gap
+				qclosest_pair = "%s/%s" % [str(prev.get("prop_name", "")), qname]
+		var footprint := float(row.get("footprint_m", 0.0))
+		for seat_row in rows:
+			var seat_gap := _arc_m(qdir, _seat_from_row(seat_row))
+			if seat_gap_min < 0.0 or seat_gap < seat_gap_min:
+				seat_gap_min = seat_gap
+			_assert(seat_gap >= footprint + BODY_RADIUS_M,
+				"quarter '%s' does not swallow seat '%s' (%.1f m apart, need %.1f m)" % [
+					qname, str(seat_row.get("npc_id", "")), seat_gap, footprint + BODY_RADIUS_M])
+		for k in range(4):
+			var ang: float = TAU * float(k) / 4.0 + PI / 4.0
+			var bench_dir: Vector3 = (_cap
+				+ Vector3(0, 1, 0).cross(_cap).normalized() * ((4.4 / _radius) * cos(ang))
+				+ _cap.cross(Vector3(0, 1, 0).cross(_cap).normalized()).normalized() * ((4.4 / _radius) * sin(ang))).normalized()
+			var bench_gap := _arc_m(qdir, bench_dir)
+			if bench_gap_min < 0.0 or bench_gap < bench_gap_min:
+				bench_gap_min = bench_gap
+			_assert(bench_gap >= footprint + 0.45,
+				"quarter '%s' clears bench %d (%.1f m apart, need %.1f m)" % [
+					qname, k, bench_gap, footprint + 0.45])
+	_assert(qoverlap == "", "no two house footprints overlap (closest %s at %.1f m)%s" % [
+		qclosest_pair, qclosest, "" if qoverlap == "" else " -- " + qoverlap])
+	print("  QUARTER gaps: closest houses %.1f m (%s), nearest seat %.1f m, nearest bench %.1f m" % [
+		qclosest, qclosest_pair, seat_gap_min, bench_gap_min])
+
+	# --- 8b. CONTROL: the old house and a pile are both refused, by name ----
+	var stale_q := {"prop_name": "ConcordHall", "bearing_deg": 90.0, "distance_m": 220.0, "footprint_m": 3.1}
+	var stale_q_refusal: String = CapitolMonolithRef.quarter_seat_refusal(stale_q, _radius, _cap)
+	_assert(stale_q_refusal != "",
+		"control -- the pre-round 0.010 rad house (220 m) is REFUSED by the quarter budget: %s" % stale_q_refusal)
+	var piled_q := {"prop_name": "PiledHouse", "bearing_deg": 90.0, "distance_m": 58.0, "footprint_m": 3.1}
+	var piled_q_refusal: String = CapitolMonolithRef.quarter_overlap_refusal(piled_q, [qrows[0]], _radius, _cap) if not qrows.is_empty() else ""
+	_assert(piled_q_refusal != "",
+		"control -- a second house on the same seat is REFUSED by the footprint law: %s" % piled_q_refusal)

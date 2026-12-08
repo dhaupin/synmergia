@@ -246,7 +246,54 @@ func _run() -> void:
 			else:
 				cap_npcs += 1  # NPC entities (the roster's own-frame law)
 		_check("the capitol carries the prop family (ankh, moon gate, bout stones, sink shrine)", cap_props_found == 4)
-		_check("the capitol quarters + pier head boot (5 built)", cap_built == cap_expected_built.size())
+		# THE QUARTERS ARE AUTHORED IN METRES AND SEATED IN LOCAL SPACE (round
+		# 28): the record DataService installed names bearing + metres from the
+		# plaza, the builder seats each house at that LOCAL offset under the
+		# monolith root, and the world position rides the walk lift. A row this
+		# globe cannot stand (the 100 m bench does not carry a 58 m city ring on
+		# its flat) is REFUSED BY NAME -- the shipped 20 km planet builds all
+		# four, and `test_capitol_reach` gates that arithmetic.
+		var qmeta: Variant = capitol.get_meta("capitol_quarters", {})
+		var q_built: Array = (qmeta.get("built", []) as Array) if qmeta is Dictionary else []
+		var q_refused: Array = (qmeta.get("refused", []) as Array) if qmeta is Dictionary else []
+		var DS_q = root.get_node_or_null("DataService")
+		var qrec = DS_q.get_capitol_quarters() if DS_q != null else null
+		var cap_root_dir: Vector3 = capitol.position.normalized()
+		var CMq = load("res://entities/capitol_monolith.gd")
+		_check("the capitol quarters read the authored record (%d built, %d refused by name)" % [
+			q_built.size(), q_refused.size()],
+			qrec != null and q_built.size() + q_refused.size() == 4)
+		_check("every standing quarter + the pier head boot under the monolith",
+			cap_built == q_built.size() + 1)
+		for qname in ["ConcordHall", "WestHouse", "EastHouse", "SouthHouse"]:
+			var house: Node3D = capitol.get_node_or_null(qname)
+			var row: Dictionary = qrec.row_for(qname) if qrec != null else {}
+			if row.is_empty():
+				_check("quarter %s is authored in the record" % qname, false)
+				continue
+			var q_seat: Vector3 = CMq.quarter_dir(row, pl2, cap_root_dir)
+			var q_walk: float = float(walker2.call(q_seat))
+			if 0.52 + q_walk >= 0.0:
+				_check("quarter %s builds at its authored seat (walk h %.2f m)" % [qname, q_walk], house != null)
+				if house == null:
+					continue
+				_check("quarter %s seats INSIDE the root (local %.1f m, never a world anchor)" % [qname, house.position.length()],
+					house.position.length() < 1.5 * pl2)
+				var q_arc: float = house.global_position.normalized().angle_to(cap_root_dir) * pl2
+				_check("quarter %s stands on an authored arc (%.1f m, frame 40-90 m)" % [qname, q_arc],
+					q_arc >= 40.0 and q_arc <= 90.0)
+				var wdir: Vector3 = house.global_position.normalized()
+				var w_h: float = float(walker2.call(wdir))
+				_check("quarter %s rides the walk lift (r %.2f ~ %.2f)" % [
+					qname, house.global_position.length(), pl2 + 0.52 + w_h],
+					absf(house.global_position.length() - (pl2 + 0.52 + w_h)) < 1.0)
+			else:
+				var named := false
+				for refusal_text in q_refused:
+					if str(refusal_text).contains(qname):
+						named = true
+				_check("quarter %s is REFUSED BY NAME on this globe (walk h %.2f m)" % [qname, q_walk],
+					house == null and named)
 		_check("the capitol roster spawns the 8 NPCs (incl. the Concord herald)", cap_npcs >= 8)
 		# THE FERRY GATEWAY PIN: the route's city end names the cove
 		# pier gateway -- the boat sails the bay (the owner's turn-17
