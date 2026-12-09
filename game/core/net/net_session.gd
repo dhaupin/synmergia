@@ -41,9 +41,14 @@
 ## amount. A refusal or a landing therefore never leaves the client's body at a
 ## number the host did not produce.
 ##
-## What does NOT exist, and must not be claimed: loot authority, mana or
-## cooldown readback on the client (the HOST pays when the door executes), or
-## two machines.
+## A client also learns what the cast COST. An accepted echo carries the
+## caster's post-cast mana and the skill's remaining cooldown, and this session
+## settles its own readout to those numbers (`_settle_readback`) -- never its
+## own arithmetic -- while a refusal puts the readout back to what it was before
+## the local prediction ran.
+##
+## What does NOT exist, and must not be claimed: loot authority, or two
+## machines.
 ## The gate drives two sessions in ONE process on loopback, which is the
 ## honest headless way to prove a transport and a proxy body.
 ##
@@ -52,7 +57,8 @@ extends RefCounted
 class_name NetSession
 
 ## A message shape change bumps this. The handshake compares it exactly.
-const PROTOCOL_VERSION: int = 1
+## 2: MSG_INTENT_OK carries `mana` and `cooldown` (round 39 readback).
+const PROTOCOL_VERSION: int = 2
 ## Transform publishes per host second. A client interpolates between them.
 const TICK_HZ: float = 20.0
 ## Roster resends per host second of the same clock. Slow on purpose: a seat
@@ -112,6 +118,12 @@ signal prediction_reconciled(predicted: float, applied: float)
 ## The host refused this side's intent after it had been predicted locally;
 ## the predicted amount was restored.
 signal prediction_rolled_back(amount: float, code: String)
+## This side's readout settled to the host's numbers: the caster's post-cast
+## mana and the skill's remaining cooldown seconds from the accepted echo.
+signal readback_settled(mana: int, cooldown: float)
+## The host refused this side's cast: mana and cooldown are back to what they
+## were before the local prediction ran.
+signal readback_rolled_back(mana: int, cooldown: float)
 ## The host lifted a peer's drop and credited that peer (items are wire rows).
 signal loot_applied(peer_id: int, drop_id: String, items: Array)
 ## This side's pickup was resolved by the host: the rows it credited.
@@ -143,7 +155,9 @@ var last_intent_error: String = ""
 ## The host's last accepted echo for this side: {tick, intent} ({} before one).
 var last_intent_ack: Dictionary = {}
 ## The prediction this side's last joined cast applied, until the host's
-## verdict settles it: {target: Node, amount: float, intent: Dictionary}.
+## verdict settles it: {target, amount, intent, caster, skill, mana_before,
+## cooldown_before}. The last four are the READOUT half: a refusal puts them
+## back, an acceptance settles them to the host's echo.
 var _prediction: Dictionary = {}
 ## The host's last loot verdict for this side: {drop_id, items} ({} before one).
 var last_loot_ack: Dictionary = {}
@@ -537,6 +551,11 @@ func submit_intent(peer_id: int, intent: Dictionary) -> Dictionary:
 	# skipped: its cast is about to execute locally, and applying it again would
 	# double it.
 	var applied: float = 0.0
+	# What the cast COST, read off the host's own world after the door ran:
+	# the caster's mana and the skill's remaining cooldown. -1 means "this body
+	# or skill cannot answer, leave the client's value alone".
+	var mana_readback: int = -1
+	var cooldown_readback: float = -1.0
 	# Only an intent that NAMES a skill is resolved: a real cast always does
 	# (`intent_for_skill`), and a nameless intent is the law's own fixture -- it
 	# is judged and echoed with `applied 0`, never given an effect it did not
@@ -556,6 +575,8 @@ func submit_intent(peer_id: int, intent: Dictionary) -> Dictionary:
 			_send_to(peer_id, {"type": MSG_INTENT_REFUSED, "code": apply_code, "reason": apply_reason})
 			return {"ok": false, "local": false, "code": apply_code, "reason": apply_reason, "tick": -1}
 		applied = float(application.get("applied", 0.0))
+		mana_readback = int(application.get("mana", -1))
+		cooldown_readback = float(application.get("cooldown", -1.0))
 	var stamp: int = int(verdict.get("tick", _tick))
 	if is_self:
 		_self_tick = stamp
@@ -566,9 +587,9 @@ func submit_intent(peer_id: int, intent: Dictionary) -> Dictionary:
 	if not is_self:
 		intent_applied.emit(peer_id, declared, applied)
 		_send_to(peer_id, {"type": MSG_INTENT_OK, "tick": stamp, "intent": declared,
-			"applied": applied})
+			"applied": applied, "mana": mana_readback, "cooldown": cooldown_readback})
 	return {"ok": true, "local": false, "code": "", "reason": "", "tick": stamp,
-		"applied": applied}
+		"applied": applied, "mana": mana_readback, "cooldown": cooldown_readback}
 
 
 ## This side's path onto the gate. An offline session and the host's own body
@@ -661,12 +682,18 @@ func close(reason: String = "closed by caller") -> void:
 
 ## Record what a joined cast applied locally, so the host's verdict can settle
 ## it. Only a joined side predicts; the host and an offline session record
-## nothing.
-func begin_prediction(target, applied: float, intent: Dictionary) -> void:
+## nothing. `caster`, `skill`, `mana_before` and `cooldown_before` are the
+## readout half: the kinds of value the ack cannot be compared against unless
+## the client remembers what its own prediction did.
+func begin_prediction(target, applied: float, intent: Dictionary,
+		caster = null, skill = null, mana_before: int = -1,
+		cooldown_before: float = -1.0) -> void:
 	if role != Role.JOINED:
 		return
 	_prediction = {"target": target, "amount": float(applied),
-		"intent": intent.duplicate(true) if intent is Dictionary else {}}
+		"intent": intent.duplicate(true) if intent is Dictionary else {},
+		"caster": caster, "skill": skill, "mana_before": int(mana_before),
+		"cooldown_before": float(cooldown_before)}
 
 
 ## The host confirmed the cast: move the predicted target to the authoritative
@@ -690,18 +717,73 @@ func _settle_prediction(applied: float) -> void:
 
 
 ## The host refused the intent after it was predicted: put the predicted
-## amount back. A refusal that arrives with nothing predicted (a gate refusal,
-## which never ran a cast) restores nothing and says so through the code alone.
+## amount back, and put the READOUT back with it. A refusal that arrives with
+## nothing predicted (a gate refusal, which never ran a cast) restores nothing
+## and says so through the code alone.
+##
+## A mend's prediction is NEGATIVE, so the health leg asks the SIZE of the
+## delta, not its sign: a refused mend used to leave its heal standing because
+## `predicted <= 0` read as "nothing happened".
 func _rollback_prediction(code: String) -> void:
 	if _prediction.is_empty():
 		return
 	var predicted := float(_prediction.get("amount", 0.0))
 	var target = _prediction.get("target", null)
+	var caster = _prediction.get("caster", null)
+	var skill = _prediction.get("skill", null)
+	var mana_before: int = int(_prediction.get("mana_before", -1))
+	var cooldown_before: float = float(_prediction.get("cooldown_before", -1.0))
 	_prediction = {}
-	if predicted <= 0.0 or not is_instance_valid(target):
+	var restored := false
+	if absf(predicted) > 0.001 and is_instance_valid(target):
+		_apply_health_delta(target, -predicted)
+		restored = true
+	if _restore_readout(caster, skill, mana_before, cooldown_before):
+		restored = true
+	readback_rolled_back.emit(mana_before, cooldown_before)
+	if restored:
+		prediction_rolled_back.emit(predicted, code)
+
+
+## Settle this side's readout to the host's numbers. Called BEFORE
+## `_settle_prediction` clears the record, because the body and the skill the
+## readout applies to live in it. A `-1` (or less) means the host could not
+## answer for that term, so the client's own value stands -- a refusal to guess
+## is always better than writing a zero the host never produced.
+func _settle_readback(mana: int, cooldown: float) -> void:
+	if _prediction.is_empty():
 		return
-	_apply_health_delta(target, -predicted)
-	prediction_rolled_back.emit(predicted, code)
+	var caster = _prediction.get("caster", null)
+	var skill = _prediction.get("skill", null)
+	var touched := false
+	if is_instance_valid(caster) and "current_mana" in caster and mana >= 0:
+		if int(caster.current_mana) != mana:
+			caster.current_mana = mana
+			if caster.has_signal("mana_changed"):
+				caster.mana_changed.emit(caster.current_mana, caster.max_mana)
+		touched = true
+	if skill != null and is_instance_valid(skill) and cooldown >= 0.0 \
+			and skill.has_method("get_cooldown_remaining"):
+		skill.remaining_cooldown = cooldown
+		touched = true
+	if touched:
+		readback_settled.emit(mana, cooldown)
+
+
+## Put a body's mana and a skill's cooldown back to the recorded values. Only
+## a term the gate could read (>= 0) is written; nothing else is touched.
+func _restore_readout(caster, skill, mana_before: int, cooldown_before: float) -> bool:
+	var touched := false
+	if is_instance_valid(caster) and "current_mana" in caster and mana_before >= 0:
+		caster.current_mana = mana_before
+		if caster.has_signal("mana_changed"):
+			caster.mana_changed.emit(caster.current_mana, caster.max_mana)
+		touched = true
+	if skill != null and is_instance_valid(skill) and cooldown_before >= 0.0 \
+			and skill.has_method("get_cooldown_remaining"):
+		skill.remaining_cooldown = cooldown_before
+		touched = true
+	return touched
 
 
 ## Positive delta damages, negative heals, through the body's own doors.
@@ -856,7 +938,13 @@ func _handle_client_message(kind: String, message: Dictionary) -> void:
 		var accepted_intent: Variant = message.get("intent", {})
 		last_intent_ack = {"tick": int(message.get("tick", -1)),
 			"intent": accepted_intent.duplicate(true) if accepted_intent is Dictionary else {},
-			"applied": float(message.get("applied", 0.0))}
+			"applied": float(message.get("applied", 0.0)),
+			"mana": int(message.get("mana", -1)),
+			"cooldown": float(message.get("cooldown", -1.0))}
+		# Readout first: `_settle_prediction` clears the record the readout
+		# applies to (the caster body and the runtime skill).
+		_settle_readback(int(last_intent_ack.get("mana", -1)),
+			float(last_intent_ack.get("cooldown", -1.0)))
 		_settle_prediction(float(last_intent_ack.get("applied", 0.0)))
 		last_intent_error = ""
 		intent_acknowledged.emit(int(last_intent_ack.get("tick", -1)))
