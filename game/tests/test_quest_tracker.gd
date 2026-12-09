@@ -23,6 +23,10 @@
 ##     HudLayout solves, is never wider or taller than that box, trims extra
 ##     objectives into ONE counted line (the journal keeps the full list), and
 ##     never tells a screen reader about a close the tracker does not have.
+##   8 PLAIN AND SELF-HEALING. A BBCode tag authored for the rich journal is
+##     stripped from the plain readout (a real frame printed
+##     "[color=ffffffff]Talk to Village Elder[/color]"), and one render heals a
+##     panel left CENTER-anchored at the column's height by an earlier state.
 ##
 ## Run:
 ##   godot --headless --path game --script res://tests/test_quest_tracker.gd
@@ -236,6 +240,62 @@ func stages() -> void:
 		not spoken.contains("Escape to close") and not spoken.contains("Tab to navigate"),
 		"spoken='%s'" % spoken.substr(0, 120))
 	(tracker as Control).size = authored_size
+	tracker._refresh_tracker()
+	await process_frame
+
+	# --- 8. the readout is PLAIN text, and its height heals from a bad state --
+	# A real 800x450 frame read "[color=ffffffff]Talk to Village Elder[/color]" on
+	# the tracker: the service colours the objective for the RICH journal and
+	# the readout is a plain Label, so the tag was printed as text.
+	_enter("plain")
+	# Typed: assigning a bare Array through a Control-typed variable raises
+	# "Invalid assignment of property '_tracker_lines'" and aborts the script
+	# while Godot still exits 0 (the runner's known trap).
+	var plain_lines: Array[String] = ["- [color=ffffffff]Talk to Village Elder[/color]"]
+	tracker._tracker_lines = plain_lines
+	tracker._render_tracker_body()
+	await process_frame
+	await process_frame
+	var plain_text := str(body_label.text) if body_label != null else ""
+	_check("readout -- a BBCode colour tag never reaches the plain label",
+		plain_text.contains("Talk to Village Elder") and not plain_text.contains("[color"),
+		"text='%s'" % plain_text)
+	var spoken_plain := str(panel.accessibility_description) if panel != null else ""
+	_check("readout -- the spoken line is plain too",
+		not spoken_plain.contains("[color") and spoken_plain.contains("Talk to Village Elder"),
+		"spoken='%s'" % spoken_plain.substr(0, 140))
+	_check("markup -- an authored bracket is not markup",
+		QuestUI.strip_markup("[Daily] Talk to the elder") == "[Daily] Talk to the elder"
+			and QuestUI.strip_markup("[b]bold[/b] and [color=#ff0000]red[/color]") == "bold and red",
+		"strip='%s'" % QuestUI.strip_markup("[b]bold[/b] and [color=#ff0000]red[/color]"))
+
+	# Round 36's frame put the panel from y ~120 to the bottom edge with two
+	# lines in it, 104 px ABOVE its box: a CENTER-anchored, column-tall panel
+	# that survived until the next refresh. One render must heal it, and a tall
+	# BOX must not become a tall panel.
+	_enter("heal")
+	var healthy_box: Vector2 = (tracker as Control).size
+	panel.custom_minimum_size = Vector2(400, 500)
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.size = Vector2(400, 500)
+	(tracker as Control).size = Vector2(healthy_box.x, healthy_box.y + 230.0)
+	await process_frame
+	tracker._render_tracker_body()
+	await process_frame
+	await process_frame
+	var healed: Rect2 = panel.get_global_rect()
+	var content_h: float = tracker._panel_min_height()
+	# The panel's own combined minimum is the floor a Control clamps to (the
+	# wrapped body can need one more line than `_panel_min_height` bills for).
+	var clamp_h: float = panel.get_combined_minimum_size().y
+	_check("readout -- one render heals a panel stretched to the column",
+		is_equal_approx(panel.anchor_left, 0.0) and is_equal_approx(panel.anchor_right, 1.0)
+			and healed.size.y <= maxf(content_h, clamp_h) + 2.0 and healed.size.y < 200.0,
+		"anchors=%.1f..%.1f height=%.1f content=%.1f clamp=%.1f" % [panel.anchor_left, panel.anchor_right, healed.size.y, content_h, clamp_h])
+	_check("readout -- a tall box does not make a tall panel",
+		healed.size.y < (tracker as Control).size.y - 100.0,
+		"panel_h=%.1f box_h=%.1f" % [healed.size.y, (tracker as Control).size.y])
+	(tracker as Control).size = healthy_box
 	tracker._refresh_tracker()
 	await process_frame
 
