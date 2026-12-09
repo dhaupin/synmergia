@@ -584,3 +584,4 @@ test_character_stats_ui	9
 test_harvest_nodes	6
 test_cast_intent	5
 test_premium_lock	5
+test_toast_viewport	10

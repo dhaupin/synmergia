@@ -18,6 +18,77 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-09a -- round 34: the toast stack is bounded by the window, the tracker sits in its own box, and the night lamp leaves the body it lights
+
+Three lanes off `894c2415`, briefs in `labs/lanes/lane-34-*.md`, merged
+`--no-ff`: toast `421fd4a5`, tracker `9faa01e1`, lamp `d8d3ca7b`. Two lanes
+rendered real 800x450 frames this round; the parent read one from the merged
+tree.
+
+- **The toast stack no longer reaches the world centre.** The defect was
+  measured before the fix: five cards at 60 px with 8 px gaps make a 332 px
+  stack from y 150, so on an 800x450 window the third to fifth cards cross the
+  middle and the fifth hangs below the frame. `NotificationToast.solve(viewport,
+  toast_height, cap, reserved)` is now the one law: a wide window keeps the
+  top-right column under the minimap, a compact window (under 1000x600) moves
+  to the top-left band 230 px wide, and the VISIBLE COUNT is derived from the
+  band height (compact at most 3, hard cap 5). Overflow keeps its order in the
+  queue and a "N more announcements waiting" row says how many are held (with
+  a spoken name), so a burst of twenty is readable instead of a wall. A
+  viewport resize re-solves both ways without losing a card, and a window with
+  no size refuses by name. `test_toast_viewport` **40 passed, 0 failed**
+  (800x450: 3 visible + 17 queued; 1280x720: 5 + 15; no visible card intersects
+  the centre third). Plus `test_notification_center` 9/0, `test_hud_layout`
+  26/0, `test_ui_theme` 124/0, `test_a11y_live_regions` 26/0, `test_ui_motion`
+  and `lint/test_lint_general` PASS. Gap: the lane itself took no pixels; the
+  merged frame below was taken after the announcements expired, so the 800x450
+  truth of the compact band is still a law, not a look.
+- **The tracker premise was wrong; the real defect was inside the box.** The
+  brief said the objective was clipped at the right edge (`...e Elder`). A lane
+  frame at 800x450 shows "The Awakening" and "- Talk to Village Elder" inside
+  their panel, so that is not reproducible. Measured instead: at 1280x720 the
+  panel sat at `(939, 391.5)` inside a box at `(940, 296)` -- **95.5 px below
+  the box's top** -- and was **332 px wide in a 330 px box**. `quest_ui.gd` now
+  puts its `Panel` at `TOP_WIDE` inside the box `HudLayout.solve` hands it, and
+  extra lines are trimmed by MEASURED height into one counted line, `+N more -
+  open the journal (J)`. The a11y name carries the quest and every objective
+  and no longer promises a close the tracker does not have. After: panel
+  `(940, 296)`, 330x107, body 298 px at the box's inner width.
+  `test_quest_tracker` **19 beats, 12 -> 19**; `test_hud_layout`,
+  `test_panel_a11y`, `lint/test_lint_general` PASS. Gap: the trim path was
+  proven in-test only (that live session's hero had no quest tracked), and the
+  test tree reports 1280x720, so the 800x450 leg is the `HudLayout.solve`
+  assertion.
+- **The lamp stops sitting inside the body it lights.** The round-33
+  "black dome" did NOT reproduce: the lane's own frame of round 33 measures the
+  dome at mean **71.7/255** with 2.5 % dark pixels, i.e. lit. The real defect
+  was that the lamp's seat was a fixed `1.4` m, chosen by eye, with no relation
+  to the body it rides. `SkyLaw.body_bounds()` now merges every `MeshInstance3D`
+  under the body corner by corner and `lamp_offset()` seats the light above the
+  top plus `LAMP_CLEAR_M` 0.35 m and 0.9 m back on the camera side; a meshless
+  body gets the documented 1.8 m fallback and `lamp_offset_refusal()` names why.
+  `test_night_visibility` **30 -> 40 passed, 0 failed** (a 1.63 m and a 1.80 m
+  body both seat outside their own AABB). A real night frame at 800x450
+  (`SYN_SKY_PHASE=0.75`, 04:10 UTC, `artifacts/play/lane34-lamp-night.png`)
+  shows a lit body and a warm pool. Gap: a same-build A/B failed (the second
+  boot auto-resumed a character and rendered daylight), so the lane makes no
+  before/after brightness claim.
+- **The merged frame, and what it adds to the board.** One real 800x450 frame
+  at 04:38 UTC (`artifacts/play/round34-merged.png`, frame 4069) after
+  MainMenu -> Login -> Continue offline -> Lobby -> Create -> Human -> Warrior
+  -> Enter World. It shows the round's work standing: **no toast stack over the
+  world centre**, the quest tracker whole at `(592..790)` under the disc with
+  "No quest tracked", no touch cluster, and the body OLIVE-lit rather than
+  black. It also shows the next headline defect: **the hero is a smooth ball**
+  (a ~90 px sphere at the bottom centre with one small dark shape on top), so
+  the species body model is not mounted in this native offline session. Round
+  35 starts there.
+- **Registry.** New test `test_toast_viewport` (10 s) is in `[ui]` only, and
+  its timing row was added by the parent (the plan check that caught the
+  omission is the one that bills an unweighed test). Plan pinned **573 tests**,
+  ests [468, 465, 465, 468]. Merged-tree gates: 8/8 (52 s), 0 unresolvable
+  names, footer read per test.
+
 ## 2026-12-08b -- round 33: night is lit, the touch HUD leaves the desktop, the HUD stops covering the minimap, and item names are readable
 
 Four lanes off `cfa97dbc`, briefs in `labs/lanes/lane-33-*.md`, merged
