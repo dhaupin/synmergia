@@ -19,6 +19,10 @@
 ##     it leaves the tracker on screen.
 ##   6 EMPTY NAMES ITSELF. A hero with no quests reads "No quest tracked", not a
 ##     blank box.
+##   7 PLACED BY THE LAW. The readout's panel starts at the top-left of the box
+##     HudLayout solves, is never wider or taller than that box, trims extra
+##     objectives into ONE counted line (the journal keeps the full list), and
+##     never tells a screen reader about a close the tracker does not have.
 ##
 ## Run:
 ##   godot --headless --path game --script res://tests/test_quest_tracker.gd
@@ -173,3 +177,75 @@ func stages() -> void:
 	_check("tracker -- a hero with no quests reads a named reason, not a blank box",
 		str(empty_view.get("body", "")) == "No quest tracked",
 		"body='%s'" % str(empty_view.get("body", "")))
+
+	# --- 7. the readout sits where the law puts it -------------------------
+	# Round 33's frame was read again this round at 800x450 (a real native
+	# frame, /see on the door): the tracker line was NOT clipped at the right
+	# edge -- "The Awakening" and "- Talk to Village Elder" both render inside
+	# their panel. The real defect is the panel's PLACEMENT inside the box
+	# HudLayout solves: it was a PRESET_CENTER child with a 320x88 minimum in a
+	# 330 px box, so it started 96 px below the box top (measured) and came out
+	# 2 px wider than the box. These legs pin the placement law.
+	_enter("fit")
+	await process_frame
+	await process_frame
+	var vp: Vector2 = root.get_visible_rect().size
+	var track_rect: Rect2 = (tracker as Control).get_global_rect()
+	var panel: Control = tracker.get_panel() if tracker.has_method("get_panel") else null
+	var body_label: Control = tracker.find_child("TrackerObjectives", true, false) as Control
+	var panel_rect: Rect2 = panel.get_global_rect() if panel != null else Rect2()
+	var panel_min: Vector2 = panel.get_combined_minimum_size() if panel != null else Vector2.ZERO
+	print("[measure] viewport=%s tracker=%s panel=%s panel_min=%s body=%s" % [
+		str(vp), str(track_rect), str(panel_rect), str(panel_min),
+		str(body_label.get_global_rect()) if body_label != null else "(none)"])
+	_check("readout -- the panel starts at its box's top-left corner",
+		panel != null and panel_rect.position.distance_to(track_rect.position) <= 0.5,
+		"panel_pos=%s box_pos=%s" % [str(panel_rect.position), str(track_rect.position)])
+	_check("readout -- the panel is as wide as its box and never wider",
+		panel != null and absf(panel_rect.size.x - track_rect.size.x) <= 0.5,
+		"panel_w=%.1f box_w=%.1f panel_min_w=%.1f" % [panel_rect.size.x, track_rect.size.x, panel_min.x])
+	_check("readout -- the panel never grows past the box's height",
+		panel != null and panel_rect.end.y <= track_rect.end.y + 0.5,
+		"panel_end_y=%.1f box_end_y=%.1f" % [panel_rect.end.y, track_rect.end.y])
+
+	# A quest with more objectives than the box can show is TRIMMED, counted,
+	# and still fully spoken -- the journal keeps the full list.
+	_enter("trim")
+	var many: Array[String] = []
+	for i in range(6):
+		many.append("- Kill Wolf: %d/10" % i)
+	# A SHORT box, the case a small window produces: the same six lines that
+	# fit a 298 px box must be trimmed and counted here.
+	var authored_size: Vector2 = (tracker as Control).size
+	(tracker as Control).size = Vector2(330, 120)
+	await process_frame
+	tracker._tracker_lines = many
+	tracker._render_tracker_body()
+	await process_frame
+	await process_frame
+	var trimmed := str(body_label.text) if body_label != null and "text" in body_label else ""
+	var spoken := str(panel.accessibility_description) if panel != null else ""
+	panel_rect = panel.get_global_rect() if panel != null else Rect2()
+	_check("readout -- six objectives are counted, not spilled past the box",
+		trimmed.contains("more - open the journal") and panel_rect.end.y <= track_rect.end.y + 0.5,
+		"text='%s' panel_end_y=%.1f box_end_y=%.1f" % [trimmed.replace("\n", " | "), panel_rect.end.y, track_rect.end.y])
+	_check("readout -- the spoken text carries EVERY objective, trimmed or not",
+		spoken.contains("6 objectives") and spoken.contains("- Kill Wolf: 5/10"),
+		"spoken='%s'" % spoken.substr(0, 160))
+	_check("readout -- the readout never promises a close it does not have",
+		not spoken.contains("Escape to close") and not spoken.contains("Tab to navigate"),
+		"spoken='%s'" % spoken.substr(0, 120))
+	(tracker as Control).size = authored_size
+	tracker._refresh_tracker()
+	await process_frame
+
+	# The law at 800x450: the panel's OWN minimum width must fit the solved
+	# box, so a wider title or body can never push the readout off the edge.
+	_enter("800x450")
+	var solved: Dictionary = HudLayout.solve(Vector2(800, 450),
+		Rect2(Vector2(600, 12), Vector2(190, 276)), track_rect,
+		Rect2(Vector2(400, 82), Vector2(180, 60)), Rect2(Vector2(310, 40), Vector2(180, 80)), true)
+	var box: Rect2 = solved["tracker"]
+	_check("readout -- at 800x450 the solved box holds the panel's own minimum width",
+		HudLayout.inside(box, Vector2(800, 450)) and panel != null and panel_min.x <= box.size.x + 0.5,
+		"box=%s panel_min_w=%.1f inside=%s" % [str(box), panel_min.x, str(HudLayout.inside(box, Vector2(800, 450)))])

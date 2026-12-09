@@ -47,6 +47,10 @@ var mode: Mode = Mode.JOURNAL
 ## Tracker labels (null in JOURNAL mode).
 var _tracker_title: Label
 var _tracker_body: RichTextLabel
+## The FULL objective lines the readout was handed. The body shows what fits
+## the box the law gives it; the rest are counted in one spoken line (see
+## _render_tracker_body). Tracker-only.
+var _tracker_lines: Array[String] = []
 
 ## Components
 var _tab_bar: HBoxContainer
@@ -75,9 +79,26 @@ func _ready() -> void:
 ## service signals) is the journal's.
 func _ready_tracker() -> void:
 	super._ready()
-	set_panel_size(Vector2(320, 88))
+	# The readout is PLACED BY HudLayout: the solved box IS its rect. The panel
+	# used to be a PRESET_CENTER child with a 320x88 minimum inside a 330 px
+	# box, so it sat 96 px below the box's top (measured at 1280x720) and came
+	# out 2 px wider than the box -- the readout drifted into the world instead
+	# of starting under the map, and at a short window it floated mid-column.
+	# It is now top-left, as wide as the box, and no taller than its content.
+	var panel := get_panel()
+	if panel != null:
+		panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		panel.custom_minimum_size = Vector2.ZERO
+	if not resized.is_connected(_fit_tracker_panel):
+		resized.connect(_fit_tracker_panel)
 	visible = true
 	_connect_signals()
+	# Applied once here too: a hero with no quest service never refreshes, and
+	# an anchor change alone leaves the base panel's CENTER offsets behind.
+	_fit_tracker_panel()
+	# The base's a11y pass describes a MENU ("Escape to close"). A tracker
+	# cannot be closed, so its own description says what it is instead.
+	_apply_tracker_accessibility()
 
 ## A tracker with no scrim: UIPanel's overlay is a full-rect click catcher that
 ## exists to dismiss a menu. Over a live world it would swallow every click.
@@ -112,7 +133,7 @@ func _setup_tracker_content() -> void:
 	_tracker_body.fit_content = true
 	_tracker_body.scroll_active = false
 	_tracker_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tracker_body.custom_minimum_size = Vector2(300, 48)
+	_tracker_body.custom_minimum_size = Vector2(0, 48)
 	main.add_child(_tracker_body)
 
 ## The one answer the readout renders, so a test and the label read the same
@@ -156,7 +177,87 @@ func _refresh_tracker() -> void:
 		return
 	var view := tracker_view(_local_entity_id())
 	_tracker_title.text = str(view.get("title", "Quests"))
-	_tracker_body.text = str(view.get("body", ""))
+	_tracker_lines = []
+	for line in str(view.get("body", "")).split("\n"):
+		_tracker_lines.append(str(line))
+	_render_tracker_body()
+
+
+## The panel's own height floor: what its title and sentences need.
+func _panel_min_height() -> float:
+	var panel := get_panel()
+	return panel.get_combined_minimum_size().y if panel != null else 0.0
+
+
+## The solved box is the LAW; the panel answers inside it. Anchors, not a
+## copied size: TOP_WIDE makes the panel exactly as wide as the box and lets
+## its own content decide the height, which a Control clamps to its minimum.
+## Height is bounded by the render loop, not by a squeeze that a container
+## ignores -- which is what left the panel 404 px tall in a 298 px box.
+func _fit_tracker_panel() -> void:
+	var panel := get_panel()
+	if panel == null:
+		return
+	panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	panel.offset_left = 0.0
+	panel.offset_top = 0.0
+	panel.offset_right = 0.0
+	panel.offset_bottom = 0.0
+	# A PanelContainer lays its content out at the box's own width only when
+	# that width is its MINIMUM (measured: a 330 px panel gave its VBox 79 px).
+	# The width is the law's answer, so it is the panel's minimum too, and the
+	# sort is queued because a minimum-size change alone does not re-flow a
+	# container whose anchor width did not change.
+	panel.custom_minimum_size = Vector2(maxf(0.0, size.x), 0.0)
+	panel.queue_sort()
+	# The body wraps at the box's inner width, read off the panel's own style
+	# (a padding literal here would be a second source for the theme's rung).
+	if _tracker_body != null:
+		var sb: StyleBox = panel.get_theme_stylebox("panel")
+		var pad: float = 0.0
+		if sb != null:
+			pad = sb.get_content_margin(SIDE_LEFT) + sb.get_content_margin(SIDE_RIGHT)
+		_tracker_body.custom_minimum_size = Vector2(maxf(0.0, size.x - pad),
+			_tracker_body.custom_minimum_size.y)
+
+
+## Room is MEASURED, not guessed: drop objective lines until the panel's own
+## minimum height fits the box (or one line is left). The dropped count is one
+## spoken line, so a trimmed readout is never a dead end -- the journal (J)
+## still carries every objective, and the a11y text always carries the whole
+## list.
+func _render_tracker_body() -> void:
+	if _tracker_body == null:
+		return
+	var shown: Array[String] = _tracker_lines.duplicate()
+	var hidden: int = 0
+	while true:
+		var text: String = "\n".join(shown)
+		if hidden > 0:
+			text += "\n+%d more - open the journal (J)" % hidden
+		_tracker_body.text = text
+		_fit_tracker_panel()
+		if shown.size() <= 1 or size.y <= 0.0 or _panel_min_height() <= size.y + 0.5:
+			break
+		shown.remove_at(shown.size() - 1)
+		hidden += 1
+	_apply_tracker_accessibility()
+
+
+## What a screen reader hears for the readout: the tracked quest, EVERY
+## objective (trimmed or not), and the door to the full list. It never says
+## "Escape to close": the tracker has no close, and the base panel's menu
+## description promised one.
+func _apply_tracker_accessibility() -> void:
+	var panel := get_panel()
+	if panel == null:
+		return
+	var title: String = _tracker_title.text if _tracker_title != null else "Quests"
+	var detail := "Stays on screen while a quest is in progress. Open the journal with J for the full list."
+	if not _tracker_lines.is_empty():
+		detail = "%d objectives: %s %s" % [_tracker_lines.size(),
+			"; ".join(_tracker_lines), detail]
+	UIStyles.apply_accessibility(panel, "Quest tracker: %s" % title, detail, Control.FOCUS_NONE)
 
 ## The panel's own accessibility pass. The journal is three sections over a
 ## split view, and none of it said so: the tabs spoke their node names and the
