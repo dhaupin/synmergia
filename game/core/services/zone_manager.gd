@@ -106,8 +106,18 @@ signal player_entered_zone(player, zone)
 ## listen to, plus the world's music following the room they walked into.
 ## Both entry paths (the spatial claim and the explicit transition) go through
 ## here, so a cue cannot start on one and be missed on the other.
+##
+## THE PLAYER LAW (N38): the SIGNAL is the PLAYER's entry. The explicit path
+## always guarded it with a type check; the seamless path called this door for
+## EVERY body, so each enemy, NPC and training dummy that crossed a seam
+## announced "Entered: <zone>" on the local screen -- measured at one boot:
+## five toasts addressed to entity_31..entity_40, i.e. NPCs and a dummy, not
+## the hero. Music still follows the zone for any body, because the cue is a
+## property of where the body now stands.
 func _announce_player_zone(entity, zone) -> void:
-	player_entered_zone.emit(entity, zone)
+	if entity != null and ("entity_type" in entity) \
+			and int(entity.entity_type) == Entity.EntityType.PLAYER:
+		player_entered_zone.emit(entity, zone)
 	_apply_zone_music(zone)
 
 
@@ -1275,7 +1285,11 @@ func _zone_is_planar(zone: ZoneData) -> bool:
 	return wid.is_empty() or wid == "main"
 
 ## Perform seamless transition
-func perform_seamless_transition(entity, to_zone) -> bool:
+## `announce` is false for a CORRECTION (the boot's own re-assert): the roster
+## moves, the player is not told they walked anywhere. A real walk keeps the
+## default true, and the player law inside _announce_player_zone decides who
+## is allowed to hear it.
+func perform_seamless_transition(entity, to_zone, announce := true) -> bool:
 	if to_zone == null:
 		return false
 	# S16 world scoping: the planar transition path cannot carry an
@@ -1311,7 +1325,8 @@ func perform_seamless_transition(entity, to_zone) -> bool:
 	if not _players_in_zone.has(to_zone.id):
 		_players_in_zone[to_zone.id] = []
 	_players_in_zone[to_zone.id].append(entity)
-	_announce_player_zone(entity, to_zone)
+	if announce:
+		_announce_player_zone(entity, to_zone)
 	EventHub.entity_entered_zone.emit(entity, to_zone)
 
 	# Send notification
@@ -1328,7 +1343,10 @@ func perform_seamless_transition(entity, to_zone) -> bool:
 ## in the first frames. This is bookkeeping through the same transition door,
 ## and it refuses (false) when the body is no longer inside the target zone --
 ## a real departure is never undone, and a body already there is a no-op.
-func reassert_zone(entity, zone_id: String) -> bool:
+## Put a body back in the zone it was assigned to. Quiet by default: this is
+## bookkeeping (the boot's re-assert after the floating origin settles), never
+## a walk the player made, so it must not announce an entry.
+func reassert_zone(entity, zone_id: String, announce := false) -> bool:
 	if entity == null or not is_instance_valid(entity):
 		return false
 	var zone = _zones.get(zone_id)
@@ -1340,7 +1358,7 @@ func reassert_zone(entity, zone_id: String) -> bool:
 		return false
 	if not zone.contains_position((entity as Node3D).global_position):
 		return false
-	return perform_seamless_transition(entity, zone)
+	return perform_seamless_transition(entity, zone, announce)
 
 
 func _notify_zone_change(entity, from_zone, to_zone) -> void:
