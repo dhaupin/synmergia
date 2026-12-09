@@ -273,9 +273,13 @@ func _collision_shape() -> CollisionShape3D:
 
 
 ## A distinguishable body mesh (agents read as a different hue than the human's
-## gold). One small sphere; the real model path is a later art question.
+## gold) -- the PLACEHOLDER the body's species record replaces. Named so the
+## one hide pass in PlayerBase._apply_species_model() can find it: the agent
+## body is a GlobeWorldPlayer too, so it mounts its species model like every
+## other body and must not keep a sphere on top of it.
 func _mesh(handle: String) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
+	mi.name = "BodyPlaceholder"
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.6
 	mesh.height = 1.2
