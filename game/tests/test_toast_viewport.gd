@@ -1,0 +1,243 @@
+## test_toast_viewport.gd - a toast stack is bounded by the window, and the
+## world's centre is never covered by announcements.
+##
+## The defect it carries (round 33's one real 800x450 frame, 2026-12-08): five
+## spawn toasts were stacked from y 150 down through the middle of the frame,
+## because `MAX_VISIBLE_TOASTS = 5` is a COUNT and a card is 50-70 px tall
+## whatever the window is. A 450 px window therefore ran out of column and
+## painted the announcements over the world the player was walking in.
+##
+## The law (`NotificationToast.solve`) answers a rect and a visible count for
+## a window size and a MEASURED card height. This gate asks the law at both
+## window classes, then drives a real toast face at 800x450 and at 1280x720
+## and checks the cards the player would see.
+##
+## Run: godot --headless --path game --script res://tests/test_toast_viewport.gd
+## Exit 0 = every leg passed. Any FAIL exits 1; zero checks exits 2.
+extends SceneTree
+
+const TOAST_SCRIPT := "res://ui/components/notification_toast.gd"
+const SMALL := Vector2(800, 450)
+const WIDE := Vector2(1280, 720)
+
+var _pass := 0
+var _fail := 0
+
+
+func _initialize() -> void:
+	await process_frame
+	_test_law()
+	_test_window_classes()
+	_test_refusal()
+	await _test_burst(SMALL, 3, 17)
+	await _test_burst(WIDE, 5, 15)
+	await _test_resize()
+	await _test_long_line()
+	await _test_room_for_five()
+	_test_wiring()
+	print("TOAST_VIEWPORT: %d passed, %d failed" % [_pass, _fail])
+	if _pass == 0:
+		print("FAIL: no assertions ran (script did not load or every check was skipped)")
+		quit(2)
+		return
+	quit(0 if _fail == 0 else 1)
+
+
+func _check(cond: bool, what: String) -> void:
+	if cond:
+		_pass += 1
+		print("PASS: %s" % what)
+	else:
+		_fail += 1
+		print("FAIL: %s" % what)
+
+
+## The middle third of the frame, both axes: the world the player looks at.
+func _centre(size: Vector2) -> Rect2:
+	return Rect2(Vector2(size.x / 3.0, size.y / 3.0), Vector2(size.x / 3.0, size.y / 3.0))
+
+
+func _cards(toast: Node) -> Array[Control]:
+	var out: Array[Control] = []
+	var stack := toast.get_node_or_null("ToastStack")
+	if stack == null:
+		return out
+	for child in stack.get_children():
+		if child is Control and (child as Control).has_meta("toast_data"):
+			out.append(child as Control)
+	return out
+
+
+func _spawn() -> Node:
+	var script: GDScript = load(TOAST_SCRIPT)
+	if script == null:
+		_check(false, "the toast script loads")
+		return null
+	var toast: Node = script.new()
+	root.add_child(toast)
+	await process_frame
+	await process_frame
+	return toast
+
+
+func _test_law() -> void:
+	var small: Dictionary = NotificationToast.solve(SMALL, 64.0)
+	_check(bool(small.get("ok", false)), "the law answers a sized window")
+	_check(bool(small.get("compact", false)), "800x450 is a COMPACT window")
+	var small_rect: Rect2 = small["rect"]
+	_check(small_rect.position.x + small_rect.size.x <= SMALL.x / 3.0,
+		"the compact stack sits left of the middle third (right edge %.1f <= %.1f)"
+			% [small_rect.position.x + small_rect.size.x, SMALL.x / 3.0])
+	_check(not small_rect.intersects(_centre(SMALL)),
+		"the compact stack rect is clear of the frame centre (%s)" % small_rect)
+	_check(int(small["max_visible"]) == NotificationToast.COMPACT_VISIBLE_MAX,
+		"a compact window shows at most %d cards (got %d)"
+			% [NotificationToast.COMPACT_VISIBLE_MAX, int(small["max_visible"])])
+	var wide: Dictionary = NotificationToast.solve(WIDE, 64.0)
+	_check(bool(wide.get("ok", false)) and not bool(wide.get("compact", true)),
+		"1280x720 is a WIDE window")
+	var wide_rect: Rect2 = wide["rect"]
+	_check(wide_rect.position.x >= WIDE.x * 2.0 / 3.0,
+		"the wide stack starts right of the middle third (x %.1f >= %.1f)"
+			% [wide_rect.position.x, WIDE.x * 2.0 / 3.0])
+	_check(int(wide["max_visible"]) == NotificationToast.MAX_VISIBLE_TOASTS,
+		"a wide window still shows %d cards (got %d)"
+			% [NotificationToast.MAX_VISIBLE_TOASTS, int(wide["max_visible"])])
+
+
+func _test_window_classes() -> void:
+	# The count is DERIVED from the band and the measured card height, not a
+	# constant: a tall window with a short band shows fewer than a tall band.
+	var tall_band: Dictionary = NotificationToast.solve(Vector2(1600, 500), 64.0)
+	var roomy: Dictionary = NotificationToast.solve(Vector2(1600, 1200), 64.0)
+	_check(int(roomy["max_visible"]) >= int(tall_band["max_visible"]),
+		"a taller window never shows fewer cards (%d >= %d)"
+			% [int(roomy["max_visible"]), int(tall_band["max_visible"])])
+	_check(int(tall_band["max_visible"]) <= NotificationToast.MAX_VISIBLE_TOASTS,
+		"no window shows more than the hard cap")
+
+
+func _test_refusal() -> void:
+	var refused: Dictionary = NotificationToast.solve(Vector2.ZERO, 64.0)
+	_check(not bool(refused.get("ok", true)), "a window with no size is refused")
+	_check(String(refused.get("reason", "")).contains("cannot be measured"),
+		"the refusal names the reason (%s)" % String(refused.get("reason", "")))
+	_check(int(refused.get("max_visible", -1)) == 0, "a refusal shows nothing")
+
+
+func _test_burst(size: Vector2, expect_visible: int, expect_queue: int) -> void:
+	var toast: Node = await _spawn()
+	if toast == null:
+		return
+	toast.apply_viewport_size(size)
+	for i in 20:
+		toast.show_toast("Entered: Haven %d" % i, 0, "", 30.0)
+	await process_frame
+	await process_frame
+	await create_timer(0.4).timeout
+	var cards := _cards(toast)
+	_check(cards.size() == expect_visible,
+		"%dx%d: %d cards visible (got %d)" % [int(size.x), int(size.y), expect_visible, cards.size()])
+	_check(toast.visible_count() == expect_visible, "%dx%d: the face agrees" % [int(size.x), int(size.y)])
+	_check(toast.queued_count() == expect_queue,
+		"%dx%d: %d cards wait in the queue (got %d)"
+			% [int(size.x), int(size.y), expect_queue, toast.queued_count()])
+	var outside := 0
+	var covering := 0
+	for card in cards:
+		var rect := card.get_global_rect()
+		if not Rect2(Vector2.ZERO, size).encloses(rect):
+			outside += 1
+		if rect.intersects(_centre(size)):
+			covering += 1
+	_check(outside == 0, "%dx%d: every visible card is on screen (%d off)" % [int(size.x), int(size.y), outside])
+	_check(covering == 0, "%dx%d: no visible card covers the frame centre (%d do)" % [int(size.x), int(size.y), covering])
+	_check(toast.waiting_text().contains(str(expect_queue)),
+		"the crowded stack says how many wait (%s)" % toast.waiting_text())
+	var row := toast.get_node_or_null("ToastStack/MoreRow") as Control
+	_check(row != null and row.visible, "the waiting row is shown")
+	if row != null and "accessibility_name" in row:
+		_check(String(row.get("accessibility_name")).contains(str(expect_queue)),
+			"the waiting row speaks the count (%s)" % String(row.get("accessibility_name")))
+	toast.queue_free()
+	await process_frame
+
+
+func _test_resize() -> void:
+	var toast: Node = await _spawn()
+	if toast == null:
+		return
+	toast.apply_viewport_size(SMALL)
+	for i in 20:
+		toast.show_toast("Entered: Haven %d" % i, 0, "", 30.0)
+	await process_frame
+	await process_frame
+	var small_visible: int = toast.visible_count()
+	toast.apply_viewport_size(WIDE)
+	await process_frame
+	var wide_visible: int = toast.visible_count()
+	_check(wide_visible > small_visible,
+		"growing the window admits queued cards (%d -> %d)" % [small_visible, wide_visible])
+	_check(wide_visible + toast.queued_count() == 20,
+		"growing moves cards, it loses none (%d + %d)"
+			% [wide_visible, toast.queued_count()])
+	toast.apply_viewport_size(SMALL)
+	await process_frame
+	_check(toast.visible_count() == small_visible and toast.visible_count() + toast.queued_count() == 20,
+		"shrinking hides the extra cards and keeps them queued (%d + %d)"
+			% [toast.visible_count(), toast.queued_count()])
+	toast.queue_free()
+	await process_frame
+
+
+func _test_long_line() -> void:
+	var toast: Node = await _spawn()
+	if toast == null:
+		return
+	var long_line := "Entered: The Sundered Sea, the long way around the eastern reef"
+	toast.apply_viewport_size(SMALL)
+	toast.show_toast(long_line, 0, "", 30.0)
+	await process_frame
+	await process_frame
+	var trimmed := 0
+	var spoken := 0
+	var total := 0
+	for card in _cards(toast):
+		for label in card.find_children("*", "Label", true, false):
+			if (label as Label).text == long_line:
+				total += 1
+				if (label as Label).text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS:
+					trimmed += 1
+				if (label as Label).tooltip_text == long_line:
+					spoken += 1
+	_check(total > 0, "the long announcement built a card")
+	_check(trimmed == total, "a compact card trims its line instead of overrunning (%d/%d)" % [trimmed, total])
+	_check(spoken == total, "the trimmed line keeps the full sentence in its tooltip (%d/%d)" % [spoken, total])
+	toast.queue_free()
+	await process_frame
+
+
+func _test_room_for_five() -> void:
+	var toast: Node = await _spawn()
+	if toast == null:
+		return
+	toast.apply_viewport_size(WIDE)
+	for i in 5:
+		toast.show_toast("Entered: Haven %d" % i, 0, "", 30.0)
+	await process_frame
+	await process_frame
+	_check(toast.visible_count() == 5, "a window with room still shows five cards (got %d)" % toast.visible_count())
+	_check(toast.queued_count() == 0 and toast.waiting_text() == "",
+		"nothing waits, so the waiting row is silent")
+	toast.queue_free()
+	await process_frame
+
+
+## One owner: the face re-solves on the viewport's own resize signal, and the
+## overflow goes to the queue with a spoken count, not to a taller stack.
+func _test_wiring() -> void:
+	var src := FileAccess.get_file_as_string(TOAST_SCRIPT)
+	_check(src.contains("size_changed.connect(_on_viewport_resized)"),
+		"the face re-solves on viewport resize")
+	_check(src.contains("static func solve("), "the stack law is a static door a gate can ask")
+	_check(src.contains("COMPACT_VISIBLE_MAX"), "the compact bound is named")

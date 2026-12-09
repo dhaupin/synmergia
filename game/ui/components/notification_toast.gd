@@ -37,13 +37,61 @@ const TOAST_ICONS: Dictionary = {
 }
 
 ## Configuration
+##
+## THE STACK LAW (round 34, one 800x450 frame on 2026-12-08). Five spawn
+## toasts were stacked from y 150 down through the middle of the frame, so the
+## world the player was walking in was covered by announcements. Nothing
+## bounded the stack's HEIGHT: `MAX_VISIBLE_TOASTS` was a count, and a count
+## of 50-70 px cards is 250-350 px of screen whatever the window is.
+##
+## The law is `solve(viewport, toast_height)`: the stack takes the band with
+## room, and its visible count is derived from the band's measured height.
+## A WIDE window uses the top-right column under the minimap (y 150); a
+## COMPACT window uses the top-left band, because at 800 px the right column
+## (345 wide from x 455) crosses the middle third of the frame. In compact
+## mode the stack is at most three one-line cards: a 230 px column of more
+## than three announcements reads as a wall, and the fourth goes to the queue
+## with the "N more" row saying so.
 const MAX_VISIBLE_TOASTS: int = 5
+## A compact window shows at most this many cards (see the law above).
+const COMPACT_VISIBLE_MAX: int = 3
+## The stack's own margins.
+const STACK_EDGE: float = 10.0
+const STACK_TOP: float = 8.0
+## The wide column starts under the minimap (x -215..-10, y 12..288 in
+## hud_layer.tscn), which is why it does not start at the top edge.
+const STACK_TOP_WIDE: float = 150.0
+const STACK_WIDTH: float = 345.0
+const STACK_WIDTH_COMPACT: float = 230.0
+## A window narrower than this, or shorter than this, is compact.
+const COMPACT_BELOW_W: float = 1000.0
+const COMPACT_BELOW_H: float = 600.0
+## The band stops above the bottom furniture (bar, chat dock) and never
+## below two thirds of the frame -- the world's centre stays readable.
+const BOTTOM_RESERVE: float = 90.0
+## The height the law assumes before a toast has been measured.
+const FALLBACK_TOAST_H: float = 64.0
+const MIN_TOAST_H: float = 36.0
+## The "N more" row's height, reserved out of the band while it shows.
+const MORE_ROW_H: float = 20.0
 const DEFAULT_DURATION: float = 5.0
 const SLIDE_DURATION: float = 0.3
 const FADE_DURATION: float = 0.25
 
 ## Components
 var _toast_stack: VBoxContainer
+## The "N more announcements" row: a crowded stack says how many are waiting
+## instead of dropping them behind the world.
+var _more_row: Label = null
+## The last law answer, kept so a resize re-solves from the measured height.
+var _plan: Dictionary = {}
+## The measured height of the last toast (the law's one real input).
+var _last_toast_height: float = FALLBACK_TOAST_H
+## An explicit size for the law. The viewport's own size_changed signal sets
+## it, so a headless gate can ask the same door without a display server.
+var _size_override: Vector2 = Vector2.ZERO
+## One named reason is logged once, not once per toast.
+var _refusal_logged: String = ""
 var _notification_center: Control
 ## The history rows' box. Held directly: its parents are auto-named, so the
 ## old "VBoxContainer/ScrollContainer/HistoryContainer" lookup never resolved
@@ -66,6 +114,15 @@ func _ready() -> void:
 	_setup_ui()
 	_connect_input()
 	_setup_accessibility()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.connect(_on_viewport_resized)
+	apply_viewport_size(_viewport_size())
+
+
+func _on_viewport_resized() -> void:
+	_size_override = Vector2.ZERO
+	apply_viewport_size(_viewport_size())
 
 func _setup_accessibility() -> void:
 	focus_mode = Control.FOCUS_ALL
@@ -123,21 +180,27 @@ func _setup_ui() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	# Toast stack: top-right, but CLEAR OF THE MINIMAP. The minimap owns
-	# x -200..-10, y 12..288 (hud_layer.tscn), so the stack used to land on
-	# top of the disk and the plaque. It now sits in the band under the
-	# quick-access/buff rows and left of the minimap column.
+	# Toast stack: the LAW owns the rect (`solve`), so the stack is anchored to
+	# the top-left corner and its offsets are written from the law's answer.
+	# A right anchor would make the compact left band a negative arithmetic
+	# trick; a left anchor reads directly.
 	_toast_stack = VBoxContainer.new()
 	_toast_stack.name = "ToastStack"
-	_toast_stack.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_toast_stack.anchor_left = 1.0
-	_toast_stack.anchor_right = 1.0
-	_toast_stack.offset_left = -560
-	_toast_stack.offset_top = 150
-	_toast_stack.offset_right = -215
+	_toast_stack.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_toast_stack.offset_left = STACK_EDGE
+	_toast_stack.offset_top = STACK_TOP_WIDE
+	_toast_stack.offset_right = STACK_EDGE + STACK_WIDTH
 	_toast_stack.add_theme_constant_override("separation", UIStyles.space("sm"))
 	_toast_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toast_stack)
+
+	_more_row = Label.new()
+	_more_row.name = "MoreRow"
+	_more_row.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	_more_row.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_more_row.visible = false
+	_more_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_stack.add_child(_more_row)
 
 	# Notification Center panel (hidden by default)
 	_notification_center = _create_notification_center()
@@ -373,6 +436,133 @@ func shown_messages() -> Array[String]:
 	return out
 
 
+## Is this window too small for the wide top-right column? One predicate, so
+## the law, the labels and a gate cannot disagree about what "compact" is.
+static func is_compact_view(viewport: Vector2) -> bool:
+	return viewport.x < COMPACT_BELOW_W or viewport.y < COMPACT_BELOW_H
+
+
+## Where the stack goes and how many cards it can show, for a window size and
+## a measured card height. Pure static math: a gate can ask it with no renderer
+## and no display server.
+##
+## Returns {"ok": bool, "reason": String, "compact": bool, "rect": Rect2,
+## "max_visible": int}. A window with no size is REFUSED BY NAME; the caller
+## keeps its previous bound rather than dividing by zero.
+static func solve(viewport: Vector2, toast_height: float,
+		cap: int = MAX_VISIBLE_TOASTS, reserved: float = 0.0) -> Dictionary:
+	if viewport.x < 1.0 or viewport.y < 1.0:
+		return {"ok": false, "compact": false, "rect": Rect2(), "max_visible": 0,
+			"reason": "no viewport size (%.0fx%.0f): the toast stack cannot be measured" % [viewport.x, viewport.y]}
+	var compact := is_compact_view(viewport)
+	var width: float = STACK_WIDTH_COMPACT if compact else STACK_WIDTH
+	width = minf(width, maxf(80.0, viewport.x - 2.0 * STACK_EDGE))
+	var top: float = STACK_TOP if compact else STACK_TOP_WIDE
+	var x: float = STACK_EDGE if compact else maxf(STACK_EDGE, viewport.x - STACK_EDGE - width)
+	var h: float = maxf(MIN_TOAST_H, toast_height)
+	var limit: float = minf(viewport.y * 2.0 / 3.0, viewport.y - BOTTOM_RESERVE)
+	var room: float = maxf(0.0, limit - top - maxf(0.0, reserved))
+	var by_room: int = int(floor(room / h))
+	var max_visible: int = mini(cap, by_room)
+	if compact:
+		max_visible = mini(max_visible, COMPACT_VISIBLE_MAX)
+	return {"ok": true, "reason": "", "compact": compact,
+		"rect": Rect2(x, top, width, room), "max_visible": max_visible}
+
+
+## The size the law measures: the viewport's, or the explicit one a resize (or
+## a gate) handed in.
+func _viewport_size() -> Vector2:
+	if _size_override != Vector2.ZERO:
+		return _size_override
+	var vp := get_viewport()
+	if vp != null:
+		return vp.get_visible_rect().size
+	return size
+
+
+## The one resize door. The viewport's `size_changed` signal calls it with the
+## real size; a headless gate calls it with the size it wants to judge.
+func apply_viewport_size(viewport: Vector2) -> void:
+	_size_override = viewport
+	_reflow()
+
+
+func queued_count() -> int:
+	return _toast_queue.size()
+
+
+func visible_count() -> int:
+	return _active_toasts.size()
+
+
+## The "N more" row's words (empty while nothing waits). Public so a gate can
+## prove a crowded stack SAYS how many are waiting.
+func waiting_text() -> String:
+	return _more_row.text if _more_row != null else ""
+
+
+func _update_more_row() -> void:
+	if _more_row == null or not is_instance_valid(_more_row):
+		return
+	var waiting := _toast_queue.size()
+	_more_row.visible = waiting > 0
+	if waiting <= 0:
+		_more_row.text = ""
+		return
+	_more_row.text = "%d more announcement%s waiting" % [waiting, "" if waiting == 1 else "s"]
+	# The row speaks the count; it is not a second live region (the toast
+	# itself is the announcement). A crowded stack must not be a silent pile
+	# of cards a screen reader never hears about.
+	UIStyles.apply_accessibility(_more_row,
+		"%d more announcements are waiting; open the Notification Center with N" % waiting,
+		"Queued announcements beyond the visible stack", Control.FOCUS_NONE)
+	# Always the last child: the row reads as the tail of the column.
+	_toast_stack.move_child(_more_row, -1)
+
+
+## Re-solve the band and make the visible cards match it: too many visible
+## frees the newest back to the QUEUE (front, so order is kept), too few pulls
+## from the queue. A resize therefore moves cards, it never loses them.
+func _reflow() -> void:
+	if _toast_stack == null or not is_instance_valid(_toast_stack):
+		return
+	var reserved: float = MORE_ROW_H if not _toast_queue.is_empty() else 0.0
+	var plan: Dictionary = solve(_viewport_size(), _last_toast_height,
+		MAX_VISIBLE_TOASTS, reserved)
+	if not bool(plan.get("ok", false)):
+		var reason := String(plan.get("reason", "the toast stack cannot be measured"))
+		if _refusal_logged != reason:
+			_refusal_logged = reason
+			var gl := _glog()
+			if gl != null:
+				gl.warn("NotificationToast: %s" % reason)
+		return
+	_refusal_logged = ""
+	_plan = plan
+	var rect: Rect2 = plan["rect"]
+	_toast_stack.offset_left = rect.position.x
+	_toast_stack.offset_top = rect.position.y
+	_toast_stack.offset_right = rect.position.x + rect.size.x
+	_toast_stack.custom_minimum_size.x = rect.size.x
+	var limit: int = int(plan["max_visible"])
+	while _active_toasts.size() > limit:
+		var panel: Control = _active_toasts.pop_back()
+		var data: Dictionary = panel.get_meta("toast_data", {})
+		if not data.is_empty():
+			_toast_queue.push_front(data)
+		panel.queue_free()
+	while _active_toasts.size() < limit and not _toast_queue.is_empty():
+		_create_and_show_toast(_toast_queue.pop_front())
+	_update_more_row()
+
+
+## Tree-safe logger (script-mode-safe: the bare autoload fails when absent).
+func _glog() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("GameLog")) if tree and tree.root else null
+
+
 func show_toast(message: String, toast_type: int = ToastType.INFO, title: String = "", duration: float = DEFAULT_DURATION, action: String = "", action_data: Dictionary = {}) -> void:
 	var toast_data := {
 		"message": message,
@@ -390,12 +580,10 @@ func show_toast(message: String, toast_type: int = ToastType.INFO, title: String
 	while _notification_history.size() > _max_history:
 		_notification_history.pop_front()
 
-	# If at max visible, queue it
-	if _active_toasts.size() >= MAX_VISIBLE_TOASTS:
-		_toast_queue.append(toast_data)
-		return
-
-	_create_and_show_toast(toast_data)
+	# Queue first, then let the law decide what is visible: a crowded window
+	# keeps the rest (and says how many) instead of stacking over the world.
+	_toast_queue.append(toast_data)
+	_reflow()
 
 func _create_and_show_toast(data: Dictionary) -> void:
 	var toast_type: int = data.get("type", ToastType.INFO)
@@ -446,12 +634,23 @@ func _create_and_show_toast(data: Dictionary) -> void:
 		title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vbox.add_child(title_lbl)
 
+	var compact: bool = bool(_plan.get("compact", false))
 	var msg_lbl := Label.new()
 	msg_lbl.text = data.get("message", "")
 	msg_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	msg_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	msg_lbl.custom_minimum_size = Vector2(280, 0)
+	if compact:
+		# A compact card is ONE line: a wrapped 230 px column is taller than
+		# the band it is allowed to use. A trimmed line is never a dead end --
+		# the tooltip and the panel's a11y text carry the whole sentence.
+		msg_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		msg_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		msg_lbl.tooltip_text = String(data.get("message", ""))
+		msg_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+		msg_lbl.custom_minimum_size = Vector2(0, 0)
+	else:
+		msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		msg_lbl.custom_minimum_size = Vector2(280, 0)
 	vbox.add_child(msg_lbl)
 
 	# A toast IS the announcement (#140): its title and message are plain
@@ -488,13 +687,18 @@ func _create_and_show_toast(data: Dictionary) -> void:
 
 	_toast_stack.add_child(panel)
 	_active_toasts.append(panel)
+	# The law's one real input is the card's measured height. A card reports
+	# it once laid out; until then the documented fallback holds.
+	panel.resized.connect(func(): _on_toast_resized(panel))
 
 	# Get animation durations respecting reduce motion
 	var slide_dur = UIStyles.get_animation_duration(SLIDE_DURATION)
 	var fade_dur = UIStyles.get_animation_duration(FADE_DURATION)
 
-	# Slide in from right
-	var start_pos = panel.position + Vector2(420, 0)
+	# Slide in from the stack's own outer edge: a compact stack hangs on the
+	# LEFT, so a fixed +420 px start would fly in from off screen.
+	var slide_from := Vector2(420.0 if not bool(_plan.get("compact", false)) else 40.0, 0.0)
+	var start_pos = panel.position + slide_from
 	panel.position = start_pos
 
 	var tween: Tween = UIStyles.create_accessible_tween(panel, slide_dur)
@@ -561,17 +765,24 @@ func _dismiss_toast(panel: Control) -> void:
 	tween.parallel().tween_property(panel, "modulate:a", 0.0, fade_dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_callback(panel.queue_free).set_delay(fade_dur)
 
-	# Process queue
-	_process_queue()
+	# The band changed: the law decides whether a queued card takes the slot.
+	_reflow()
+
 
 func _process_queue() -> void:
-	if _toast_queue.is_empty():
-		return
-	if _active_toasts.size() >= MAX_VISIBLE_TOASTS:
-		return
+	_reflow()
 
-	var next_toast = _toast_queue.pop_front()
-	_create_and_show_toast(next_toast)
+
+func _on_toast_resized(panel: Control) -> void:
+	if panel == null or not is_instance_valid(panel):
+		return
+	if panel.size.y >= MIN_TOAST_H:
+		_last_toast_height = panel.size.y
+	var before: int = int(_plan.get("max_visible", -1))
+	var plan: Dictionary = solve(_viewport_size(), _last_toast_height,
+		MAX_VISIBLE_TOASTS, MORE_ROW_H if not _toast_queue.is_empty() else 0.0)
+	if bool(plan.get("ok", false)) and int(plan["max_visible"]) != before:
+		_reflow()
 
 ## Convenience methods
 
