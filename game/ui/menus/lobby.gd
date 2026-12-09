@@ -21,6 +21,16 @@ const CharacterData := preload("res://core/schemas/character_data.gd")
 
 var _characters: Array = []   # Array of CharacterData
 var _selected_index: int = -1
+## Why the saved-character read came back empty, BY NAME; "" when it was
+## empty for the honest reason (this account has no characters yet). A
+## missing store or a corrupt blob used to look exactly like a new account
+## -- the player saw "No characters yet" and their hero was gone.
+var _load_refusal: String = ""
+
+
+## Public read path for the gate: the named refusal of the last refresh.
+func list_refusal() -> String:
+	return _load_refusal
 
 func _ready() -> void:
 	_apply_styles()
@@ -76,6 +86,7 @@ func _refresh_character_list() -> void:
 	_characters.clear()
 	_char_list.clear()
 	_selected_index = -1
+	_load_refusal = ""
 	_update_button_states()
 	_info_label.text = ""
 
@@ -97,8 +108,12 @@ func _refresh_character_list() -> void:
 			_char_list.add_item(label)
 
 	if _characters.is_empty():
-		_empty_label.text = "No characters yet. Click \"Create New\" to begin."
 		_empty_label.visible = true
+		if _load_refusal != "":
+			_empty_label.text = "Saved characters could not be read: %s" % _load_refusal
+			_info_label.text = _load_refusal
+		else:
+			_empty_label.text = "No characters yet. Click \"Create New\" to begin."
 	else:
 		_empty_label.visible = false
 		_char_list.select(0)
@@ -197,6 +212,7 @@ func _get_store() -> PersistenceStore:
 func _load_saved_characters(account_id: String) -> Array:
 	var store := _get_store()
 	if store == null:
+		_load_refusal = "characters store unavailable (AdapterRegistry has no 'characters' store)"
 		return []
 	var key := "account:%s" % account_id
 	var rows = store.query("SELECT value FROM kv WHERE key = $1", [key])
@@ -207,6 +223,7 @@ func _load_saved_characters(account_id: String) -> Array:
 		return []
 	var parsed = JSON.parse_string(raw)
 	if not (parsed is Dictionary):
+		_load_refusal = "saved character list is not a JSON object (key %s)" % key
 		return []
 	var by_account: Dictionary = parsed
 	return by_account.get(account_id, [])
