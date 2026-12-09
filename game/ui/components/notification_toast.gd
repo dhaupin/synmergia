@@ -452,6 +452,136 @@ static func _spans(rect: Rect2, top: float, limit: float) -> bool:
 	return rect.end.y > top and rect.position.y < limit
 
 
+## The band the player is LOOKING AT: the middle third of the frame on both
+## axes, in the same space as the stack rect (the canvas).
+##
+## ROUND 38 (three real 800x450 frames: toastface, resume, trackerheight). The
+## window reported 1280x720, so the law called it WIDE; the keep-out walk then
+## moved the 345 px column left of the minimap and the tracker and landed it at
+## canvas x 587..932 = frame x 367..583 -- four to five `Entered: ...` cards in
+## the exact middle of the world. Round 34's law said the centre is never
+## covered; the keep-out walk had no such term. The centre band is now its own
+## keep-out, and the ladder below never picks a band that intersects it.
+static func centre_band(size: Vector2) -> Rect2:
+	return Rect2(Vector2(size.x / 3.0, size.y / 3.0),
+		Vector2(size.x / 3.0, size.y / 3.0))
+
+
+## A candidate is usable when one card fits, it is inside the canvas, and it
+## covers neither a HUD panel nor the centre band.
+static func _band_ok(rect: Rect2, keep_out: Array, centre: Rect2, viewport: Vector2,
+		card_h: float) -> bool:
+	if rect.size.x < MIN_BAND_W or rect.size.y < card_h:
+		return false
+	if not Rect2(Vector2.ZERO, viewport).encloses(rect):
+		return false
+	if rect.intersects(centre):
+		return false
+	for k in keep_out:
+		if k is Rect2 and rect.intersects(k):
+			return false
+	return true
+
+
+## Walk a band DOWN past any panel that still shares its span. The band keeps
+## its x and width; only its top moves, and its bottom (the limit) stays.
+## Bounded by the panel count, so this can never loop.
+static func _drop_below(rect: Rect2, keep_out: Array) -> Rect2:
+	var out: Rect2 = rect
+	var guard: int = 0
+	while guard < keep_out.size() + 1:
+		guard += 1
+		var moved := false
+		for k in keep_out:
+			if not (k is Rect2) or not _spans(k, out.position.y, out.end.y):
+				continue
+			if out.intersects(k):
+				out.position.y = k.end.y + KEEP_OUT_GAP
+				out.size.y = maxf(0.0, rect.end.y - out.position.y)
+				moved = true
+				break
+		if not moved:
+			break
+	return out
+
+
+## The wide column: hugged to the right edge, walked left past the panels it
+## would cover (round 36's behaviour), then -- if that walk landed it inside the
+## centre -- a second chance hugging the centre band's RIGHT edge, so a big
+## window keeps a column at its own edge. An empty Rect2 means "no fit".
+static func _wide_column(viewport: Vector2, keep_out: Array, centre: Rect2,
+		limit: float, card_h: float) -> Rect2:
+	var width: float = minf(STACK_WIDTH, maxf(80.0, viewport.x - 2.0 * STACK_EDGE))
+	var top: float = STACK_TOP_WIDE
+	var x: float = maxf(STACK_EDGE, viewport.x - STACK_EDGE - width)
+	var guard: int = 0
+	while guard < keep_out.size() + 1:
+		guard += 1
+		var moved := false
+		for k in keep_out:
+			if not (k is Rect2) or not _spans(k, top, limit):
+				continue
+			if Rect2(x, top, width, limit - top).intersects(k):
+				x = k.position.x - KEEP_OUT_GAP - width
+				moved = true
+				break
+		if not moved:
+			break
+	var rect := Rect2(x, top, width, maxf(0.0, limit - top))
+	if _band_ok(rect, keep_out, centre, viewport, card_h):
+		return rect
+	# Right of the centre band, never crossing it: narrow to the leftmost panel
+	# that starts inside the column (a 1920 window keeps its 345 px column),
+	# then drop below anything still in the way.
+	var right_x: float = centre.end.x + KEEP_OUT_GAP
+	var right_w: float = minf(width, maxf(0.0, viewport.x - STACK_EDGE - right_x))
+	for k in keep_out:
+		if not (k is Rect2) or not _spans(k, top, limit):
+			continue
+		if k.position.x > right_x and k.position.x < right_x + right_w:
+			right_w = maxf(0.0, k.position.x - KEEP_OUT_GAP - right_x)
+	var right := Rect2(right_x, top, right_w, maxf(0.0, limit - top))
+	right = _drop_below(right, keep_out)
+	if _band_ok(right, keep_out, centre, viewport, card_h):
+		return right
+	return Rect2()
+
+
+## The left band: narrowed by any panel that starts inside it, then dropped
+## below the panels. Tries the authored compact width, then narrower bands, so
+## a narrow window shows fewer cards instead of covering the world.
+static func _left_column(viewport: Vector2, keep_out: Array, centre: Rect2,
+		limit: float, card_h: float) -> Rect2:
+	for w in [STACK_WIDTH_COMPACT, 200.0, 160.0, MIN_BAND_W]:
+		var width: float = minf(float(w), maxf(80.0, viewport.x - 2.0 * STACK_EDGE))
+		if width < MIN_BAND_W:
+			continue
+		var top: float = STACK_TOP
+		for k in keep_out:
+			if not (k is Rect2) or not _spans(k, top, limit):
+				continue
+			if k.position.x > STACK_EDGE and k.position.x < STACK_EDGE + width:
+				width = maxf(MIN_BAND_W, k.position.x - STACK_EDGE - KEEP_OUT_GAP)
+		var rect := Rect2(STACK_EDGE, top, width, maxf(0.0, limit - top))
+		rect = _drop_below(rect, keep_out)
+		if _band_ok(rect, keep_out, centre, viewport, card_h):
+			return rect
+	return Rect2()
+
+
+## Last resort for a frame too narrow to hold a column beside the centre: the
+## band ABOVE the middle third, which is not part of the centre band.
+static func _top_band(viewport: Vector2, keep_out: Array, centre: Rect2,
+		card_h: float) -> Rect2:
+	var limit: float = centre.position.y - KEEP_OUT_GAP
+	var width: float = minf(STACK_WIDTH_COMPACT, maxf(80.0, viewport.x - 2.0 * STACK_EDGE))
+	var rect := Rect2(STACK_EDGE, STACK_TOP, width, maxf(0.0, limit - STACK_TOP))
+	rect = _drop_below(rect, keep_out)
+	if _band_ok(rect, keep_out, centre, viewport, card_h):
+		return rect
+	return Rect2()
+
+
 ## Where the stack goes and how many cards it can show, for a window size and
 ## a measured card height. Pure static math: a gate can ask it with no renderer
 ## and no display server.
@@ -466,11 +596,12 @@ static func _spans(rect: Rect2, top: float, limit: float) -> bool:
 ##
 ## `keep_out` is the list of HUD rects the stack must not cover, in canvas
 ## space. The face reads them from its own siblings (Minimap, QuestTracker,
-## TargetFrame); a gate passes its own. The law never guesses a panel's rect.
+## TargetFrame); a gate passes its own. The law never guesses a panel's rect,
+## and it never covers the centre band either (round 38).
 ##
 ## Returns {"ok": bool, "reason": String, "compact": bool, "rect": Rect2,
-## "max_visible": int}. A window with no size is REFUSED BY NAME; the caller
-## keeps its previous bound rather than dividing by zero.
+## "max_visible": int, "centre": Rect2}. A window with no size is REFUSED BY
+## NAME; the caller keeps its previous bound rather than dividing by zero.
 static func solve(viewport: Vector2, toast_height: float,
 		cap: int = MAX_VISIBLE_TOASTS, reserved: float = 0.0,
 		keep_out: Array = [], drawn: Vector2 = Vector2.ZERO) -> Dictionary:
@@ -478,69 +609,44 @@ static func solve(viewport: Vector2, toast_height: float,
 		return {"ok": false, "compact": false, "rect": Rect2(), "max_visible": 0,
 			"reason": "no viewport size (%.0fx%.0f): the toast stack cannot be measured" % [viewport.x, viewport.y]}
 	var seen: Vector2 = drawn if drawn.x >= 1.0 and drawn.y >= 1.0 else viewport
-	var compact := is_compact_view(seen)
-	var h: float = maxf(MIN_TOAST_H, toast_height)
+	var compact: bool = is_compact_view(seen)
+	var card_h: float = maxf(MIN_TOAST_H, toast_height)
 	var limit: float = minf(viewport.y * 2.0 / 3.0, viewport.y - BOTTOM_RESERVE)
-	var width: float = STACK_WIDTH_COMPACT if compact else STACK_WIDTH
-	width = minf(width, maxf(80.0, viewport.x - 2.0 * STACK_EDGE))
-	var top: float = STACK_TOP if compact else STACK_TOP_WIDE
-	var x: float = STACK_EDGE if compact else maxf(STACK_EDGE, viewport.x - STACK_EDGE - width)
+	var centre: Rect2 = centre_band(viewport)
 
+	# The ladder, in preference order. A step that would cover the centre band
+	# is not a step: the next one is asked instead.
+	var rect := Rect2()
+	var placed_compact: bool = compact
 	if compact:
-		# A panel that shares the band's vertical span narrows it, so the band
-		# stops at that panel's left edge instead of running under it.
-		for k in keep_out:
-			if not (k is Rect2) or not _spans(k, top, limit):
-				continue
-			if k.position.x > STACK_EDGE and k.position.x < x + width:
-				width = maxf(MIN_BAND_W, k.position.x - STACK_EDGE - KEEP_OUT_GAP)
+		rect = _left_column(viewport, keep_out, centre, limit, card_h)
 	else:
-		# The wide column hangs at the right edge, where the minimap and the
-		# tracker live. Move it left of the leftmost panel it would cover, then
-		# drop it below anything still in the way (the centred target frame).
-		var guard: int = 0
-		while guard < keep_out.size() + 1:
-			guard += 1
-			var moved := false
-			for k in keep_out:
-				if not (k is Rect2) or not _spans(k, top, limit):
-					continue
-				if Rect2(x, top, width, limit - top).intersects(k):
-					x = k.position.x - KEEP_OUT_GAP - width
-					moved = true
-					break
-			if not moved:
-				break
-		if x < STACK_EDGE:
-			# No column fits beside the panels: the compact band is the fallback.
-			compact = true
-			width = minf(STACK_WIDTH_COMPACT, maxf(80.0, viewport.x - 2.0 * STACK_EDGE))
-			x = STACK_EDGE
-			top = STACK_TOP
+		rect = _wide_column(viewport, keep_out, centre, limit, card_h)
+		if rect.size.x > 0.0:
+			placed_compact = false
+		else:
+			rect = _left_column(viewport, keep_out, centre, limit, card_h)
+			placed_compact = true
+	if rect.size.x <= 0.0:
+		rect = _top_band(viewport, keep_out, centre, card_h)
+		placed_compact = true
+	if rect.size.x <= 0.0:
+		# Not one whole card fits clear of the centre: keep the band above the
+		# centre as the waiting row's place and say that nothing can be shown.
+		var w: float = minf(STACK_WIDTH_COMPACT, maxf(80.0, viewport.x - 2.0 * STACK_EDGE))
+		var gate: float = minf(limit, centre.position.y - KEEP_OUT_GAP)
+		rect = Rect2(STACK_EDGE, STACK_TOP, w, maxf(0.0, gate - STACK_TOP))
+		placed_compact = true
 
-	# Whatever the band, it never starts under a panel: drop below the lowest
-	# one it still intersects. Bounded by the number of panels, so no loop.
-	var guard2: int = 0
-	while guard2 < keep_out.size() + 1:
-		guard2 += 1
-		var blocked := false
-		for k in keep_out:
-			if not (k is Rect2) or not _spans(k, top, limit):
-				continue
-			if Rect2(x, top, width, limit - top).intersects(k):
-				top = k.end.y + KEEP_OUT_GAP
-				blocked = true
-				break
-		if not blocked:
-			break
-
-	var room: float = maxf(0.0, limit - top - maxf(0.0, reserved))
-	var by_room: int = int(floor(room / h))
+	var room: float = maxf(0.0, rect.size.y - maxf(0.0, reserved))
+	var by_room: int = int(floor(room / card_h))
 	var max_visible: int = mini(cap, by_room)
-	if compact:
+	if placed_compact:
 		max_visible = mini(max_visible, COMPACT_VISIBLE_MAX)
-	return {"ok": true, "reason": "", "compact": compact,
-		"rect": Rect2(x, top, width, room), "max_visible": max_visible}
+	if rect.size.x < MIN_BAND_W:
+		max_visible = 0
+	return {"ok": true, "reason": "", "compact": placed_compact,
+		"rect": rect, "max_visible": max_visible, "centre": centre}
 
 
 ## The size the law measures for GEOMETRY: the canvas the Control offsets live
