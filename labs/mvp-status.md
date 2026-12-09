@@ -1,6 +1,6 @@
 # Vertical-slice status: what a stranger can play today
 
-**Last measured:** 2026-12-08, in this lane's worktree at `66225228`.
+**Last measured:** 2026-12-09, at the round-39 merge (`1a6eda79`).
 Every claim below names the test that carries it. These are test claims, not
 screenshot claims: from round 33 (2026-12-08) the native client CAN be rendered
 on the dev machine and real 800x450 frames were read, but no row below is proven
@@ -14,6 +14,35 @@ Rows marked **(verified here)** were re-read and re-run by the lane that wrote
 this revision. Rows marked **(carried)** name the test that owns the claim; the
 test is green in the suite, but its assertion text was not re-read in this
 revision, so treat the wording as inherited rather than freshly confirmed.
+
+## Measured on 2026-12-09 (rounds 34-39)
+
+Each row names the gate that carries it. The frames named in
+[`TASKS.md`](./TASKS.md) are the look evidence; they are not committed.
+
+| What changed | Why it was wrong | Proof |
+|---|---|---|
+| The hero is a body | the placeholder sphere had no name, so the model-hide pass could not find it, and the mount retry (6 s) expired before the 41.9 s content boot | `test_hero_body_mount` (31 checks) |
+| A fresh hero faces the village | `look_yaw` started at 0.0, an arbitrary tangent, so the first frame showed an empty field 19 m from the smithy | `test_spawn_facing` (21) |
+| The first quest is tracked | the starter grant was the 16th boot wave, 41.9 s after ready, so the tracker read "No quest tracked" | `test_starter_grant` (13) |
+| An offline character survives a restart | desktop runs kept no durable snapshot (only the web did), so the character list died with the process | `test_offline_persistence` (37) |
+| One zone notice, not five | a seamless transition announced for every body, so NPCs crossing a seam spoke on the local screen | `test_zone_announce` (17) |
+| Toasts never cover the world centre | the stack solved the stretched canvas and then landed in the middle third | `test_toast_viewport` (81) |
+| The tracker is content height and plain text | the panel could stretch to the frame edge, and the readout printed `[color=...]` tags | `test_quest_tracker` (24) |
+| Night reads as night | the moon light never pointed at the moon and died at a new moon; the lamp sat inside the body | `test_night_visibility` (58) |
+| A shaded village wall reads as a wall | the village had no fill of its own, so a wall facing away from the sun got nothing (luma 22.9 against grass 83.3) | `test_village_look` (22) |
+| A 100 m test measures the paved bench | the shared boot helper passed only a radius, so 23 files measured the natural ground while calling it a bench | `test_bench_boot_law` (17) |
+| A joined cast settles its mana and cooldown | the ack carried the health delta only, so the client's HUD kept its own prediction | `test_cast_authority` (113) |
+| Loops fade | ambience cut on a zone change and `stop_music` cut instantly | `test_audio_mixer` (58) |
+
+Open, with no claim attached:
+
+- **The village fill is not phase-gated.** It burns at night too, because
+  `starter_village.gd` has no phase knowledge and `SkyLaw` owns the phase.
+- **NPC bodies still draw as unmounted placeholders** (blue capsules) in the
+  native session; only the hero's mount was fixed.
+- **Two machines, a listening test and a frame rate** are still unproven, as
+  before.
 
 ## What a player can do, in order
 
@@ -58,9 +87,9 @@ the part most often overclaimed.
   an unseated peer `actor-not-live`, and a departing peer's seat is dropped
   (`test_cast_authority`).
 - **Still missing, and not claimed.** Two machines (the harness is two sessions
-  in one process); the production call to `bind_seat_body` when a world spawns or
-  attaches a player's body -- nothing calls it outside tests yet, so a real
-  server would refuse `actor-not-live`; loot, instance and quest authority;
+  in one process); a world path that attaches a body outside
+  `AgentBodyService.spawn` does not seat it (`test_seat_binding`); loot,
+  instance and quest authority;
   prediction of MOVEMENT (only casts settle); and any per-peer instance view. A
   "party" is still two bodies in one process (`test_party_instance`); loot splits
   between them round-robin with the killer keeping currency (`test_party_loot`),
@@ -68,8 +97,10 @@ the part most often overclaimed.
 
 ## Authored but not reachable yet
 
-- **Two-machine play** (above). The client also cannot read back the host's
-  mana/cooldown, so "paid once" is measured host-side only.
+- **Two-machine play** (above). The client now reads back the host's mana and
+  the skill's remaining cooldown on the cast ack (`PROTOCOL_VERSION` 2,
+  `test_cast_authority` 113 checks), so a joined HUD settles to what the host
+  spent. The harness is still two sessions in one process.
 - **Enemy kits are partial by design.** 26 of 32 enemy templates author a kit
   (`test_enemy_kits` asserts the coverage); the other six are an explicit
   allowlist (`slime`, `field_hopper`, `thistle_boar`, `tusker_sow`,
@@ -77,16 +108,20 @@ the part most often overclaimed.
   name until it is classified. Enemy control now fans by the monster's own band
   rung, and the line-of-sight query is one centre-to-centre ray with no cover or
   height nuance.
-- **The 100 m bench cannot carry the plaza frame.** The frame is authored in
-  metres and the bench's plaza flat is 1.60 m wide against a 60.0 m widest row,
-  so the builder refuses the WHOLE frame by name with both numbers instead of
-  half-building (`test_village_frames`). On the 20 km planet all four structures
+- **The 100 m bench carries the plaza frame now.** `world_bench.tres` authors
+  the paving (`plaza_flat_ang` 1.10 / `plaza_flat_full_ang` 0.66 rad = **66.00 m**
+  fully flat), and all four structures build on it; the natural paving at the
+  same radius still refuses the WHOLE frame by name with both numbers (1.60 m
+  flat against a 60.0 m widest row) and is the negative control
+  (`test_village_frames`, `test_bench_boot_law`). On the 20 km planet all four
   build at their authored 32 / 29 / 30 / 60 m.
 - **Audio is a mixer, not a soundtrack experience.** Four category buses exist
   (Master with Music, Ambience, SFX, UI), per-category volume persists and moves
   its strip, `ZoneData.music` plays on the zone-announcement door, and loop
-  points read the decoded frame count (`test_audio_mixer`). Still missing: a
-  crossfade (a zone change cuts), voice (two settings keys stay deliberately
+  points read the decoded frame count (`test_audio_mixer`). Music and ambience
+  both crossfade over the authored `AudioMixData.crossfade_sec`, and
+  `stop_music` fades and releases (rounds 32 and 35; `test_audio_mixer` 58
+  checks). Still missing: voice (two settings keys stay deliberately
   unwired because no voice path exists), and -- always -- a listener.
 
 ## Loot floors

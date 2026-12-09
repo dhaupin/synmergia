@@ -192,6 +192,31 @@ quote fps from it. No audio device exists in CI or the sandbox: `AudioService`
 runs the dummy driver, so a sound claim needs a host with a card, and "nothing
 was heard" stays true here.
 
+**The first twenty minutes, as measured on 2026-12-09.** The journey that works
+without an account: `Start playing` -> `Continue offline` -> Lobby ->
+`Create New` -> `Choose Human` -> `Play Warrior` -> `Enter World`, then wait on
+`{"in_world": true}`. Every `/observe` row carries `id`, `action` (the spoken
+label) and `verb`; there is no `name` key, so match a label on `action` and fall
+back to `id`. Five traps, each with the file that owns it:
+
+- **The drawn window is not the canvas.** The project stretches a 1280x720
+  canvas into the window, so `get_visible_rect().size` answers 1280x720 on an
+  800x450 boot. A layout law that reads only the canvas puts a panel where the
+  frame cannot show it (`ui/components/notification_toast.gd` takes both).
+- **The content boot is slow.** Model records landed **41.9 s** after ready on
+  this host, so a 6 s mount retry expired and a hero stayed a placeholder
+  (`entities/player/player_base.gd`, `IDENTITY_WINDOW_S` 120).
+- **A placeholder must be NAMED.** The model-hide pass finds placeholders by
+  node name (`contains("placeholder")`), so an unnamed sphere buries the body
+  it should hide (`scenes/worlds/globe_world.gd`,
+  `core/services/agent_body_service.gd`: `BodyPlaceholder`).
+- **Zone notices belong to players.** A seamless transition used to announce
+  for every body, so NPCs crossing a seam spoke on the local screen
+  (`core/services/zone_manager.gd`, `_announce_player_zone`).
+- **A desktop run keeps a durable snapshot; a `--script` run does not.** That
+  is why an offline character survives a restart now and why a test must not
+  inherit one (`adapters/persistence/durable_store.gd`, `SYN_DURABLE=1|0`).
+
 ## The ground seat contract: props ride the DRAWN surface, not the law
 
 `GlobeClipmap` draws its mesh at `radius + draw_lift + ground_height(dir)`
