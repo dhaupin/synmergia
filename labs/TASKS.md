@@ -18,6 +18,72 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-09c -- round 36: the toasts learn the drawn window, the hero faces the plaza, and the first quest is tracked
+
+Three lanes off `287a94cd`, briefs in `labs/lanes/lane-36-*.md`, merged
+`--no-ff`: toastface `174bf2de`, facing `df716394`, quest `d1e04f4f`. Two lanes
+read real 800x450 frames; the parent read one.
+
+- **The toast law was solving a canvas, not the window.** Measured: the project
+  stretches a 1280x720 canvas into the window (`canvas_items` + `expand`), so
+  `get_visible_rect().size` answers **1280x720** on an 800x450 boot while the
+  door's frame is **800x450**. The old law read only the canvas, called the
+  window WIDE, and put the column at canvas x **925..1270** = frame x
+  **578..794** -- exactly over the minimap in round 35's frame. `solve()` now
+  takes the canvas for geometry and the DRAWN window for the compact/wide
+  choice, plus a `keep_out` list of the real HUD rects (minimap, tracker,
+  target frame, hidden ones ignored); the wide column moves left of a panel it
+  would cover, then drops below anything still in the way, and the compact band
+  stops at the target frame's left edge. `test_toast_viewport` **40 -> 61
+  passed, 0 failed**, including the stretched-canvas leg and a canvas-only
+  negative control that reproduces the old overlap. Gap: the lane's own frame
+  showed no toast at all (nothing it could reach from the door fired one), so
+  the cleared band is a law and a test, not a look.
+- **A fresh hero faces the village.** Round 35 measured the empty first frame
+  as `look_yaw = 0.0`. `globe_player.gd` now derives the spawn facing from the
+  body's OWN camera basis (`forward = north*cos(yaw) - east*sin(yaw)`), picks
+  the nearest VISIBLE built structure from the world that owns
+  `starter_village`, turns the body ONCE (`apply_spawn_facing`), retries for a
+  bounded 5 s while the village lands in its boot wave, then stops and names
+  its reason. The boot says `spawn facing -> ForgeStall (yaw -0.800 rad, -45.8
+  deg, 27.5 m away)`. New gate `test_spawn_facing` **21 passed, 0 failed** (the
+  frame law, the 15-degree assertion, the old yaw 0.0 as the failing negative
+  control, once-only, a player's own look surviving, hidden/farther structures
+  skipped, three named refusals). Real frame at 05:13 UTC
+  (`artifacts/play/lane36-facing-first-frame.png`): the ForgeStall stands ahead
+  of the hero. Gaps: the fixture is a `FakeWorld`, and an earlier boot's frame
+  was still empty -- most likely a resumed character whose yaw the law
+  deliberately never overrides.
+- **The first quest was granted 41.9 s after ready.** The grant was not broken:
+  `_accept_starter_quests` was the 16th content boot wave (`+ starter_quests
+  (41967 ms after ready)`), so a fresh hero read "No quest tracked" until the
+  wave ran (filled at t+8 s on a fast boot; the 04:38 frame was taken before
+  it). The grant now runs in `_ready`, after `_register_player()` and BEFORE
+  `_install_hud()`, so the tracker's first paint names the quest; the wave stays
+  as an idempotent retry, and the silent `return`s became
+  `starter_grant_refusal(body, qs)` (three named reasons) logged once. New gate
+  `test_starter_grant` **13 passed, 0 failed** (call order in `_ready`, both
+  beats accepted once, the retry granting nothing, the tracker selecting
+  `quest_main_awakening` and reading `- Talk to Village Elder`, all three
+  refusals). Frame `artifacts/play/lane36-quest-first-frame.png` shows the
+  village, the NPCs, the hero and the filled tracker.
+- **What the merged frame shows next.** The same frame puts the tracker panel
+  from y ~120 to the BOTTOM edge with two lines in it -- round 34's height law
+  holds at 1280x720 but not at 800x450 -- and the village houses read as black
+  shapes at night (windows lit, walls not). A resumed offline character also
+  came back as a dark ball in the toastface lane's session while a fresh one
+  mounted its model. Round 37 starts there.
+- **Registry and one harness fact.** New tests `test_spawn_facing` (26 s) and
+  `test_starter_grant` (27 s) are in `[world]`; the merge CONFLICTED in
+  `scripts/test_timings.txt` (two lanes appended at the same anchor) and both
+  rows were kept. Plan pinned **576 tests**, ests [471, 471, 468, 467].
+  Merged-tree gates: 7/7 (130 s) plus `test_first_hour`, `test_seat_frame`,
+  `test_parse_check` 3/3 (68 s), 0 unresolvable names. Six orphaned renderer
+  processes from finished lane boots were found (each `--path game/`) and
+  killed by explicit PID: with them running the same suite took 130 s where 68 s
+  sufficed. Lane briefs must say "kill your own boot" -- three of six lanes
+  left one alive.
+
 ## 2026-12-09b -- round 35: the hero is a body, the bare first frame is a facing, and the loops fade
 
 Three lanes off `690ef1d9`, briefs in `labs/lanes/lane-35-*.md`, merged
