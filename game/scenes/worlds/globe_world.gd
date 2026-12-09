@@ -2402,6 +2402,13 @@ func _build_player() -> void:
 	player.add_child(col)
 
 	var mi := MeshInstance3D.new()
+	# THE PLACEHOLDER LAW (#194): PlayerBase._apply_species_model() mounts the
+	# species body from its ModelData record and then HIDES the placeholder
+	# meshes by name ("placeholder"). This sphere carried no name, so the
+	# hide pass never found it and the hero wore a gold ball OVER the mounted
+	# body -- the round-34 frame's "smooth ball". The name is the contract:
+	# a renderer that teaches a different word must also teach the hide pass.
+	mi.name = "BodyPlaceholder"
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.6
 	mesh.height = 1.2
