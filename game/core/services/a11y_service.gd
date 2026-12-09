@@ -238,9 +238,46 @@ func _is_actionable(ctrl: Control) -> bool:
 ## entity actions are APPENDED after the UI entries, ordered nearest-
 ## first, so one snapshot serves the menu AND the world and focus
 ## order reads as "what is in front of me".
+## The tree root this service walks, or null with a NAMED reason.
+##
+## A `--script` run instantiates the autoloads as children of the root BEFORE
+## the SceneTree seats that root, so `get_tree()` answers null (and prints an
+## engine error of its own) until the first frame. Round 33 saw the result once
+## per script run: `Invalid access to property or key 'root'` from a walk that
+## dereferenced the null tree. Every walk now asks here, so the refusal is one
+## sentence instead of a null dereference at each site, and `is_inside_tree()`
+## keeps the engine's own error out of the log.
+var _root_refusal: String = ""
+
+
+func tree_root() -> Node:
+	if not is_inside_tree():
+		_note_root_refusal("no scene tree: the surface cannot be walked outside a tree")
+		return null
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		_note_root_refusal("no tree root: the scene tree has not seated its root yet")
+		return null
+	_root_refusal = ""
+	return tree.root
+
+
+## Why the last walk could not run, BY NAME; "" when it ran. A caller that got
+## an empty answer can tell "nothing is here" from "nothing could be walked".
+func root_refusal() -> String:
+	return _root_refusal
+
+
+func _note_root_refusal(reason: String) -> void:
+	if _root_refusal == reason:
+		return
+	_root_refusal = reason
+	push_warning("A11yService: %s" % reason)
+
+
 func snapshot(actor: Node = null) -> Array:
 	var out: Array = []
-	var root := get_tree().root
+	var root := tree_root()
 	if root == null:
 		return out
 	# Paths are /root-relative ("MainMenu/MenuButtons/StartButton"):
@@ -287,13 +324,13 @@ var _proxy_sig: String = ""
 func _ensure_proxy_layer() -> void:
 	if _proxy_layer != null and is_instance_valid(_proxy_layer) and _proxy_layer.is_inside_tree():
 		return
-	var tree := get_tree()
-	if tree == null or tree.root == null:
+	var root := tree_root()
+	if root == null:
 		return
 	_proxy_layer = CanvasLayer.new()
 	_proxy_layer.name = WORLD_PROXY_LAYER
 	_proxy_layer.layer = 1
-	tree.root.add_child(_proxy_layer)
+	root.add_child(_proxy_layer)
 	_proxy_root = Control.new()
 	_proxy_root.name = "WorldA11yProxies"
 	_proxy_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -872,7 +909,7 @@ const SURFACE_ITEM_ROLES := {
 
 func surface_rows() -> Array:
 	var out: Array = []
-	var root := get_tree().root
+	var root := tree_root()
 	if root == null:
 		return out
 	_walk_surface(root, "", out, [])
@@ -1435,7 +1472,7 @@ func _speak(item: Dictionary) -> void:
 ## and only while visible -- a hidden region cannot speak.
 func live_regions() -> Array:
 	var out: Array = []
-	var root := get_tree().root
+	var root := tree_root()
 	if root == null:
 		return out
 	_walk_live(root, "", out)
@@ -1696,14 +1733,17 @@ func _spoken_value(value: Variant) -> String:
 
 
 func _resolve(rel_path: String) -> Node:
-	var root := get_tree().root
+	var root := tree_root()
 	if root == null:
 		return null
 	return root.get_node_or_null(rel_path)
 
 
 func _rel_path(node: Node, _base_path: String) -> String:
-	var root := get_tree().root
+	var root := tree_root()
+	if root == null:
+		# No root to trim against: the absolute path is the honest answer.
+		return String(node.get_path())
 	return String(node.get_path()).trim_prefix(String(root.get_path()) + "/")
 
 
