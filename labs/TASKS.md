@@ -18,6 +18,146 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-09g -- round 40: a stolen key is refused, the a11y walk survives a tree-less start, and the play recipe learns seven rounds
+
+Three lanes off `1a6eda79`, briefs in `labs/lanes/lane-40-*.md`, merged
+`--no-ff`: hotkeys `640e923e`, rooterror `4ef6e10e`, docs `c05a3346`. The parent
+fixed one red gate the root-error lane found on the base commit.
+
+- **The raw-keycode table was already gone; the stolen key was not.** The
+  brief's premise was stale: `hud_hotkeys.gd` resolves the seven `open_*` rows
+  through `KeybindLaw` + `InputManager.matches_setting`, Q is dodge only, J is
+  quests, and `test_input_law` already gated it. The real defect is the second
+  table a player owns: the Settings panel only WARNS about a conflicting rebind
+  and still saves it, and the HUD then swallowed the key -- with quests
+  rebound to Q, `_action_for_key` answered `open_quests` and `_unhandled_input`
+  ate Q, so **dodge died silently**; two HUD stops on one key silently picked
+  the first in table order. `hud_hotkeys.gd` gained `claims_for_key(event, im)`
+  (every action a key means now, split HUD vs body), `refusal_for(event, im)`
+  (named: two stops on one key, or a stop sharing a body key) and
+  `_refuse_once` (GameLog once per distinct reason); `_unhandled_input` now
+  refuses BEFORE `set_input_as_handled()`, so the body keeps the key. The file
+  also could not compile in `--script` mode (two bare autoload identifiers) and
+  now uses tree lookups -- which is how the new gate failed first. New gate
+  `test_hud_hotkeys` **26 passed, 0 failed** (defaults, a real rebind to Z, the
+  stolen-Q refusal with the old resolver as the negative control, two stops on
+  I, an unclaimed key, the ultimate consumer, refusal-before-swallow). Gap: the
+  Settings panel should REFUSE a conflicting rebind instead of warning and
+  saving it (`settings_panel.gd` was not this lane's) -- the game stays
+  playable, the save is still wrong.
+- **The `--script` root error was a start-up ordering fact.** Reproduced:
+  `ERROR: Parameter "data.tree" is null. at: get_tree` then `SCRIPT ERROR:
+  Invalid access to property or key 'root' ... at: surface_rows
+  (core/services/a11y_service.gd:875)`, backtrace through
+  `test_touch_hud_gate._touch_rows`. A probe showed the autoload is a child of
+  `root` but `root.is_inside_tree()` is false during `_initialize`, so
+  `get_tree()` answers null. `a11y_service.gd` now has one `tree_root()` door
+  (guarded by `is_inside_tree()`, so the engine error is gone too), a public
+  `root_refusal()` and a one-time named warning; `snapshot`, `surface_rows`,
+  `live_regions`, `_resolve`, `_rel_path` and `_ensure_proxy_layer` all ask it.
+  `test_touch_hud_gate` **25 -> 29 passed, 0 failed**, with 0 `Invalid access`,
+  0 `data.tree` and 0 `SCRIPT ERROR` in its stderr; the "0 rows" leg now waits
+  for a live tree so it measures instead of passing on a walk that could not
+  run.
+- **A red gate on the base commit, fixed by the parent.** The root-error lane
+  ran smoke on `1a6eda79` before editing: `lint/test_lint_syntax` FAILED with
+  `res://ui/hud/hud_layout.gd: first declaration is class_name; extends must
+  come first`. That file has been red since round 33 (the lint is not in the
+  round list we ran). The two lines are swapped in their own commit and
+  `lint/test_lint_syntax` is green on the merged tree. Lesson repeated from
+  round 32: a gate that only runs in a set nobody runs is not a gate.
+- **The play recipe learned the seven rounds.** `AGENTS.md` gained a "first
+  twenty minutes" block inside the play section: the offline journey, the
+  door's row shape (`id`, `action`, `verb`; no `name` key), and five traps with
+  their owning files (stretched canvas vs drawn window, the 41.9 s content boot
+  vs a 6 s retry, a placeholder must be named, zone notices belong to players,
+  desktop keeps a durable snapshot while `--script` does not).
+  `docs/access/agents.md` carries the same journey as one copyable block with
+  `scripts/play_native.sh`. `labs/mvp-status.md` gained a "Measured on
+  2026-12-09 (rounds 34-39)" table (12 rows, each naming its gate and count),
+  the two open items with no claim (village fill not phase-gated; NPC bodies
+  still unmounted placeholders), and four stale gaps corrected (cast readback,
+  seat binding, bench paving, audio crossfade).
+- **Registry.** New test `test_hud_hotkeys` (7 s, `[ui]`); plan pinned **581
+  tests**. Merged-tree gates: 8/8 (55 s) including `lint/test_lint_syntax`,
+  0 unresolvable names.
+- **Seven rounds, one line each.** 34: the toast stack is bounded, the tracker
+  sits in its box, the lamp leaves the body. 35: the hero is a body, the first
+  frame is a facing, the loops fade. 36: the toasts learn the drawn window, the
+  hero faces the plaza, the first quest is tracked. 37: the identity retry
+  outlasts the boot, the tracker drops its markup, the moon fill has a floor.
+  38: the toasts leave the centre, an offline character survives a restart, the
+  boot stops announcing other bodies. 39: a shaded wall reads as a wall, the
+  bench tests boot the bench, a joined cast settles its readout. 40: a stolen
+  key is refused, the a11y walk survives a tree-less start, the recipe is
+  written down. Still unproven after all seven: two machines, any sound heard,
+  any frame rate, and the NPC body models.
+
+## 2026-12-09f -- round 39: a shaded wall reads as a wall, the bench tests boot the bench, and a joined cast settles its readout
+
+Three lanes off `3d07ac56`, briefs in `labs/lanes/lane-39-*.md`, merged
+`--no-ff`: surfaces `7d1135d2`, bench `88f3574f`, readback `e096a8ec`. One lane
+read real day frames; the parent did not re-read them.
+
+- **A shaded wall read as black because the village had no fill.** The
+  materials were innocent: all seven palette albedos are bright (stucco 0.78,
+  stone 0.52, roughness 0.9). Measured on real 800x450 day frames: hall wall
+  **luma 22.9, rgb (13,24,37)** against grass **83.3** -- a wall facing away
+  from the sun gets no ambient because the world's ambient is the sky's.
+  `starter_village.gd` now owns ONE soft shadowless `OmniLight3D` named
+  `VillageFill` over the plaza (0.35 energy, 70 m range, 8 m up, sky-tinted),
+  and every number lives in `fill_spec()`; a frame that built nothing gets no
+  fill, so a whole-frame refusal stays visible. New gate `test_village_look`
+  **22 passed, 0 failed** (exactly one fill with the module's numbers, its
+  seat, no shadow, its range covering the widest 60.5 m row, the real palette
+  applied to 7 materials, the no-record refusal, and a free-and-rebuild
+  control). Real frame `artifacts/play/39-after-0.png`: hall wall **luma 118.1,
+  rgb (115,117,132)**, wall/grass **0.27 -> 1.61** (not a pixel-identical A/B --
+  the two boots differ in camera and exposure, so the RELATION is the claim).
+  Gaps: the fill is not phase-gated and also burns at night (named, no night
+  frame taken after the change), and the blue capsules in those frames are NPC
+  bodies drawn as unmounted placeholders -- next round's headline.
+- **The bench was not a bench.** The brief's premise was partly stale:
+  `test_seat_frame` boots no globe at all (it reads `ZoneSpawner.world_radius()`
+  at the live 20 km), and `probe_starter_village` already set the meta by hand.
+  The real defect was the shared boot helper: `tests/support/globe_boot.gd` set
+  only the project radius, so the globe's `_world_data()` fell back to `main`
+  and **23 test files** (directly or through `slice_harness` /
+  `playthrough_harness`) measured the NATURAL ground (1.60 m fully flat) while
+  calling the place a bench; `test_village_frames` also copied the bench's
+  paving as its own constants. `globe_boot.boot(tree, radius, world_id)` now
+  sets the id BEFORE the scene enters the tree and REFUSES BY NAME a non-empty
+  id with no record; it exposes `world_id()`, `paving_flat_m()`,
+  `natural_flat_m()`, `clear_paving()`. `probe_starter_village` uses that one
+  recipe, and `test_village_frames` reads radius and paving from
+  `world_bench.tres`. New gate `test_bench_boot_law` **17 passed, 0 failed**:
+  an unnamed 100 m boot is on the natural law at **1.60 m** (the pre-fix state,
+  kept as the negative control), the bench boot carries **66.00 m** and builds
+  **4 of 4**. `probe_starter_village` prints `ALL PASS`.
+- **A joined cast now settles the readout.** The ack was
+  `{type, tick, intent, applied}`; the host paid mana and started the cooldown
+  and the client learned neither (measured: client **875 mana / 1.90 s** against
+  host **975 / 2.85 s**). `host_intent_resolver.gd` now returns the caster's
+  post-cast `mana` and the skill's remaining `cooldown` on both branches (`-1`
+  means "this body or skill cannot answer -- leave the client alone"),
+  `net_session.gd` bumps `PROTOCOL_VERSION` 1 -> 2 and carries both fields on
+  the same echo, `_settle_readback` writes the host's numbers onto the caster
+  body and the runtime skill the client actually cast, and `_rollback_prediction`
+  restores mana and cooldown too. Fixing that exposed a real bug: the health
+  rollback asked `predicted <= 0`, so a REFUSED MEND left its heal standing --
+  the leg now asks the SIZE of the delta. `skill_intent_gate.gd` records the
+  caster, the runtime skill and the mana before any local prediction spends it.
+  `test_cast_authority` **93 -> 113 passed, 0 failed**, red first with
+  `_settle_readback` disabled (4 legs failed naming `875 vs 975` and
+  `1.90 vs 2.85`). Gap: two sessions in ONE process on loopback; cooldowns tick
+  during the wait, so the test compares inside a 0.3 s tolerance. The old
+  `labs/mvp-status.md` line "the client cannot read back the host's
+  mana/cooldown" is now false and is corrected in round 40.
+- **Registry.** New tests `test_village_look` (6 s) and `test_bench_boot_law`
+  (40 s, `[world]`); the merge conflicted in `scripts/test_timings.txt` again
+  and both rows were kept. Plan pinned **580 tests**, ests [472, 471, 474, 474].
+  Merged-tree gates: 7/7 (50 s), 0 unresolvable names.
+
 ## 2026-12-09e -- round 38: the toasts leave the centre, an offline character survives a restart, and the boot stops announcing other bodies
 
 Three lanes off `92c5bf09`, briefs in `labs/lanes/lane-38-*.md`, merged
