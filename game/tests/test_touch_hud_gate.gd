@@ -78,6 +78,23 @@ func _run() -> void:
 	_check(script != null, "the touch HUD script loads")
 	if script == null:
 		return
+
+	# -- the recorded `--script` error: a walk with no tree ------------------
+	# Round 33 saw `Invalid access to property or key 'root'` once per script
+	# run: surface_rows() asked get_tree().root before the SceneTree had seated
+	# its root, and the null dereference printed an engine error too. A service
+	# outside a tree now answers no rows AND names why, so an empty answer is
+	# never mistaken for an empty screen.
+	var A11yScript = load("res://core/services/a11y_service.gd")
+	_check(A11yScript != null, "the a11y service script loads in script mode")
+	if A11yScript != null:
+		var orphan = A11yScript.new()
+		var orphan_rows: Array = orphan.surface_rows()
+		_check(orphan_rows.is_empty(), "a service outside a tree answers no rows (%d)" % orphan_rows.size())
+		var orphan_reason := String(orphan.root_refusal())
+		_check(orphan_reason.contains("no scene tree"),
+			"and names the reason ('%s')" % orphan_reason)
+		orphan.free()
 	var im := _im()
 	_check(im != null, "InputManager autoload is live")
 	if im == null:
@@ -113,8 +130,18 @@ func _run() -> void:
 			"no override: mounting follows capability (mounted=%s capable=%s)" % [gate.get("mounted"), gate.get("capable")])
 		if not bool(gate.get("capable")):
 			_check(_hud() == null, "not touch-capable: the HUD was never built")
+			# The walk needs a LIVE tree: at _initialize the autoloads are
+			# children of a root the SceneTree has not seated yet, so the walk
+			# refuses by name. Wait for the first frames, then the 0-row answer
+			# is a measurement instead of a walk that could not run.
+			await process_frame
+			await process_frame
 			var rows := _touch_rows()
 			_check(rows == 0, "not touch-capable: observe().rows lists no touch controls (%d)" % rows)
+			var a11y := root.get_node_or_null("A11yService")
+			var walk_reason := String(a11y.root_refusal()) if a11y != null else "no A11yService"
+			_check(a11y != null and walk_reason.is_empty(),
+				"the walk ran on a live tree (refusal '%s')" % walk_reason)
 			_check(not String(gate.get("reason", "")).is_empty(), "the gate names its reason ('%s')" % gate.get("reason"))
 	else:
 		_check(bool(gate.get("mounted")) == (override == 1),
