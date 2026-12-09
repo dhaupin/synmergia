@@ -26,11 +26,16 @@
 ##     not done (`not-joined`), otherwise SENDS and lets the cast run as
 ##     prediction. The host's verdict is the authority and arrives later on the
 ##     session's `intent_acknowledged` / `intent_refused` signals -- this gate
-##     does not reconcile a late refusal (there is no rollback yet).
+##     does not reconcile a late verdict; the SESSION does (health settles in
+##     `_settle_prediction`, and mana/cooldown in `_settle_readback`).
+##
+## `gate()` records the caster, the runtime skill and the CASTER'S MANA BEFORE
+## the cast on its joined verdict, so `note_prediction` can hand them to the
+## session: a refused cast then puts the mana and cooldown back, and an
+## accepted one settles them to the host's numbers.
 ##
 ## What it does NOT hold: hit resolution, damage, heal or loot application
-## (the HOST's `HostIntentResolver` applies all three kinds), mana/cooldown
-## readback on the client, or two machines. A `bad-damage` claim can only be
+## (the HOST's `HostIntentResolver` applies all three kinds) or two machines. A `bad-damage` claim can only be
 ## seen by the HOST's judge; a client that authors a damage ceiling past its
 ## band is refused on the wire, not before it.
 ##
@@ -141,9 +146,15 @@ static func gate(caster, skill, target) -> Dictionary:
 	if not bool(sent.get("ok", false)):
 		return _refused(str(sent.get("code", "")), str(sent.get("reason", "")),
 			claim_damage, intent, built.get("claim", {}))
+	# The readout the client must settle: the body it cast from and the runtime
+	# skill it cast, plus the mana BEFORE the local prediction spent any (a
+	# refusal puts that back; the echo's mana settles the accepted case).
 	return {"ok": true, "routed": true, "skip": "", "code": "", "reason": "",
 		"kind": kind, "band": band, "intent": intent, "claim": built.get("claim", {}),
-		"damage_claim": claim_damage, "sent": true, "pending": true, "verdict": {}}
+		"damage_claim": claim_damage, "sent": true, "pending": true, "verdict": {},
+		"caster": caster, "skill": skill,
+		"mana_before": int(caster.current_mana) if "current_mana" in caster else -1,
+		"cooldown_before": float(skill.get_cooldown_remaining()) if skill != null else -1.0}
 
 
 ## A JOINED cast is prediction: after `skill.execute` ran, hand the SIGNED
@@ -169,7 +180,10 @@ static func note_prediction(gate_result: Dictionary, target, result: Dictionary)
 			var hits: Variant = result.get("targets_hit", [])
 			if hits is Array and not (hits as Array).is_empty():
 				applied = float(result.get("damage_dealt", 0.0))
-	_session.begin_prediction(target, applied, gate_result.get("intent", {}))
+	_session.begin_prediction(target, applied, gate_result.get("intent", {}),
+		gate_result.get("caster", null), gate_result.get("skill", null),
+		int(gate_result.get("mana_before", -1)),
+		float(gate_result.get("cooldown_before", -1.0)))
 
 
 ## A named refusal in the session's own vocabulary, so a caller that already

@@ -37,9 +37,14 @@
 ## that names ANOTHER peer's body is refused `actor-mismatch`, an unseated peer
 ## refuses `actor-not-live`, re-seating recovers, and a departing peer's seat
 ## body is dropped.
+## Round 39 adds the COST readback:
+##   - an accepted echo carries the caster's post-cast mana and the skill's
+##     remaining cooldown, and the client settles its own body and runtime skill
+##     to them (its own prediction is discarded, not blended);
+##   - a refused cast puts the mana and cooldown back with the health delta;
+##   - the host's own cast sends no echo, so its readout is untouched.
 ## Two sessions in ONE process on loopback is the harness. What this does NOT
-## hold: two machines, loot authority, or a client-side readback of the host's
-## mana/cooldown.
+## hold: two machines or loot authority.
 extends SceneTree
 
 const PORT: int = 18160
@@ -72,6 +77,8 @@ var _host_applied: Array = []
 var _reconciled: Array = []
 var _rolled_back: Array = []
 var _acks: Array = []
+var _readbacks: Array = []
+var _readback_rollbacks: Array = []
 
 
 class Body extends Node3D:
@@ -215,6 +222,10 @@ func _run() -> void:
 		_reconciled.append({"predicted": predicted, "applied": applied}))
 	_client.prediction_rolled_back.connect(func(amount: float, code: String) -> void:
 		_rolled_back.append({"amount": amount, "code": code}))
+	_client.readback_settled.connect(func(mana: int, cooldown: float) -> void:
+		_readbacks.append({"mana": mana, "cooldown": cooldown}))
+	_client.readback_rolled_back.connect(func(mana: int, cooldown: float) -> void:
+		_readback_rollbacks.append({"mana": mana, "cooldown": cooldown}))
 	SkillIntentGate.install(_client)
 	var guest_caster := Body.new()
 	guest_caster.entity_id = GUEST
@@ -341,6 +352,8 @@ func _run() -> void:
 		"the host's own judge did not re-apply its cast (%d)" % _host_applied.size())
 	_assert(host_wolf.health == before - own_delta,
 		"the host's wolf did not lose a second hit (%d)" % host_wolf.health)
+	_assert(_host.last_intent_ack.is_empty(),
+		"the host's own cast sends no readback echo (it needs none)")
 
 	# --- G. a joined HEAL is applied on the host and settles ---------------
 	var heal_schema = load(HEAL_SKILL)
@@ -436,6 +449,87 @@ func _run() -> void:
 			"a full-health mend damaged nobody (%d / %d)" % [host_ally.health, guest_ally.health])
 		_assert(host_actor.current_mana == mana_before - 25,
 			"the host still paid the mend's mana (%d -> %d)" % [mana_before, host_actor.current_mana])
+
+		# --- G4. the client's READOUT settles to the host's numbers ---------
+		# A joined cast is a prediction, so the client's mana and cooldown are
+		# its own arithmetic. The host's echo carries what it actually spent,
+		# and the client settles to that -- never to its own copy.
+		var readbacks_before: int = _readbacks.size()
+		host_actor.current_mana = 1000
+		guest_healer.current_mana = 900
+		host_ally.health = 460
+		guest_ally.health = 460
+		var readback_skill: Skill = SkillScript.from_schema(heal_schema)
+		# The client's copy claims a 2 s cooldown while the authored record
+		# owns 3 s: the two numbers cannot agree by luck.
+		readback_skill.cooldown = 2.0
+		var acks6: int = _acks.size()
+		var rb_cast: Dictionary = _cs.execute_skill(guest_healer, readback_skill, guest_ally)
+		_assert(bool(rb_cast.get("success", false)),
+			"a joined mend with a readout predicts (%s)" % str(rb_cast.get("reason", "")))
+		var client_mana_predicted: int = guest_healer.current_mana
+		_assert(client_mana_predicted == 875,
+			"the client's own prediction spent its 25 mana (%d of 900)" % client_mana_predicted)
+		# A runtime skill's cooldown ticks, so the numbers are compared inside a
+		# tick of the value each side started from.
+		_assert(float(readback_skill.get_cooldown_remaining()) > 1.5
+				and float(readback_skill.get_cooldown_remaining()) <= 2.01,
+			"the client's copy started its own ~2 s cooldown (%.2f)" % float(readback_skill.get_cooldown_remaining()))
+		var rb_ok := _drive_until(func() -> bool: return _acks.size() > acks6, 3000)
+		_assert(rb_ok, "the host's echo reaches the client")
+		var ack_mana: int = int(_client.last_intent_ack.get("mana", -9999))
+		var ack_cooldown: float = float(_client.last_intent_ack.get("cooldown", -1.0))
+		_assert(ack_mana == 975,
+			"the echo carries the host's post-cast mana (%d of 1000)" % ack_mana)
+		_assert(ack_cooldown > 2.5 and ack_cooldown <= 3.01,
+			"the echo carries the authored ~3 s cooldown (%.2f)" % ack_cooldown)
+		_assert(guest_healer.current_mana == host_actor.current_mana,
+			"the client's mana settles on the host's number (%d vs %d)" % [
+				guest_healer.current_mana, host_actor.current_mana])
+		_assert(guest_healer.current_mana != client_mana_predicted,
+			"the readout did NOT keep the client's prediction (%d)" % client_mana_predicted)
+		_assert(absf(float(readback_skill.get_cooldown_remaining()) - ack_cooldown) <= 0.3,
+			"the client's skill settles to the host's cooldown (%.2f vs %.2f)" % [
+				float(readback_skill.get_cooldown_remaining()), ack_cooldown])
+		_assert(_readbacks.size() == readbacks_before + 1,
+			"the settlement is reported once (%d new)" % (_readbacks.size() - readbacks_before))
+		if _readbacks.size() > readbacks_before:
+			_assert(int(_readbacks[readbacks_before].get("mana", -1)) == ack_mana,
+				"the settlement names the host's mana (%d)" % int(_readbacks[readbacks_before].get("mana", -1)))
+
+		# --- G5. a refusal puts the readout back ----------------------------
+		# The host does not hold this ally, so the mend is refused after it was
+		# predicted; the mana and the cooldown the client spent must come back.
+		SkillIntentGate.install(_client)
+		var guest_orphan := Mark.new()
+		guest_orphan.entity_id = "ally_orphan"
+		root.add_child(guest_orphan)
+		await process_frame
+		var orphan_heal: Skill = SkillScript.from_schema(heal_schema)
+		orphan_heal.cooldown = 2.0
+		var mana_before_cast: int = guest_healer.current_mana
+		var cooldown_before_cast: float = float(orphan_heal.get_cooldown_remaining())
+		var rolled_before: int = _rolled_back.size()
+		var roll_readback_before: int = _readback_rollbacks.size()
+		var err_before: String = _client.last_intent_error
+		var orphan_cast: Dictionary = _cs.execute_skill(guest_healer, orphan_heal, guest_orphan)
+		_assert(bool(orphan_cast.get("success", false)),
+			"the orphaned mend predicts (%s)" % str(orphan_cast.get("reason", "")))
+		_assert(guest_healer.current_mana == mana_before_cast - 25,
+			"the prediction spent its mana (%d -> %d)" % [mana_before_cast, guest_healer.current_mana])
+		var refuse_ok := _drive_until(
+			func() -> bool: return _client.last_intent_error != "" and _client.last_intent_error != err_before, 3000)
+		_assert(refuse_ok, "the host's late refusal reaches the client")
+		_assert(str(_client.last_intent_error).contains(NetAuthority.REFUSE_TARGET_NOT_LIVE),
+			"the refusal names target-not-live ('%s')" % str(_client.last_intent_error))
+		_assert(guest_healer.current_mana == mana_before_cast,
+			"the refusal puts the client's mana back (%d of %d)" % [guest_healer.current_mana, mana_before_cast])
+		_assert(is_equal_approx(float(orphan_heal.get_cooldown_remaining()), cooldown_before_cast),
+			"the refusal puts the client's cooldown back (%.1f)" % float(orphan_heal.get_cooldown_remaining()))
+		_assert(_readback_rollbacks.size() == roll_readback_before + 1,
+			"the readout rollback is reported once (%d new)" % (_readback_rollbacks.size() - roll_readback_before))
+		_assert(_rolled_back.size() == rolled_before + 1,
+			"the health rollback is still reported once (%d new)" % (_rolled_back.size() - rolled_before))
 
 	# --- H. a joined CONTROL lands its status on the host ------------------
 	if control_schema != null and host_ally != null:

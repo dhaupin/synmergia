@@ -39,8 +39,12 @@
 ## `host_applied - predicted` is a damage when positive and a heal when negative.
 ##
 ## Mana and cooldown are spent on the HOST when the shared door executes (a
-## body that cannot pay refuses `cannot-cast`), so a joined caster pays once on
-## the host and its prediction is settled by the health delta, not by resources.
+## body that cannot pay refuses `cannot-cast`). The result therefore also
+## carries the caster's post-cast `mana` and the skill's `cooldown` seconds
+## remaining, so a joined client's readout settles to the host's numbers
+## (`NetSession._settle_readback`) instead of its own prediction. A body with
+## no mana property reports `-1` and the client leaves its own value alone; a
+## skill with no cooldown door reports `-1.0` the same way.
 ##
 ## What this file does NOT hold: loot authority, or prediction reconciliation
 ## (the session owns that). Preload-only: no autoload, no class_name.
@@ -125,7 +129,8 @@ static func apply(intent: Dictionary, session = null) -> Dictionary:
 		# into a new refusal code the wire never defined.
 		return {"ok": true, "kind": kind, "applied": 0.0, "executed": false,
 			"targets_hit": 0, "skill_id": skill_id, "code": "",
-			"detail": str(result.get("reason", ""))}
+			"detail": str(result.get("reason", "")),
+			"mana": _caster_mana(actor), "cooldown": _skill_cooldown(skill)}
 	var applied: float = 0.0
 	var hits: int = 0
 	match kind:
@@ -142,7 +147,8 @@ static func apply(intent: Dictionary, session = null) -> Dictionary:
 		NetAuthority.KIND_CONTROL:
 			hits = int(result.get("control_targets", 0))
 	return {"ok": true, "kind": kind, "applied": applied, "executed": true,
-		"targets_hit": hits, "skill_id": skill_id, "code": "", "detail": ""}
+		"targets_hit": hits, "skill_id": skill_id, "code": "", "detail": "",
+		"mana": _caster_mana(actor), "cooldown": _skill_cooldown(skill)}
 
 
 static func _body(entity_id: String, session = null):
@@ -162,6 +168,23 @@ static func _body(entity_id: String, session = null):
 	if _bodies.has(entity_id):
 		return _bodies[entity_id]
 	return null
+
+
+## The caster's mana AFTER the door executed, or -1 when the body carries no
+## mana (a probe or an enemy): -1 is the "leave the client's value alone"
+## signal, never a zero that would look like a spend.
+static func _caster_mana(actor) -> int:
+	if actor != null and is_instance_valid(actor) and "current_mana" in actor:
+		return int(actor.current_mana)
+	return -1
+
+
+## The skill's cooldown seconds remaining after the door executed, or -1.0
+## when the skill has no cooldown door.
+static func _skill_cooldown(skill) -> float:
+	if skill != null and is_instance_valid(skill) and skill.has_method("get_cooldown_remaining"):
+		return float(skill.get_cooldown_remaining())
+	return -1.0
 
 
 static func _refusal(code: String, detail: String) -> Dictionary:
