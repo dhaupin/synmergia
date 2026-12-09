@@ -14,7 +14,6 @@
 ##     planet_radius + lift + the walk law's plaza height.
 extends SceneTree
 
-const GLOBE_SCENE := "res://scenes/worlds/globe_world.tscn"
 
 var _fails: int = 0
 
@@ -97,33 +96,27 @@ func _run() -> void:
 		absf(h_road_dock - h_dock) < 0.001)
 
 	# SCENE layer: the globe boots the village with colliders.
-	ProjectSettings.set_setting("synmergia/world/planet_radius", 100.0)
-	var packed: PackedScene = load(GLOBE_SCENE)
-	var globe = packed.instantiate()
-	# THE BENCH IS ITS OWN WORLD: radius 100 m and a paving wide enough for the
-	# authored ring (world_bench.tres, DEV_ONLY). The globe installs the paving
-	# from that record before any terrain read, so the seat law and the flatten
-	# law agree -- a project-setting radius alone is not a world.
-	globe.set_meta("world_id", "bench")
-	root.add_child(globe)
-	# THE BOOT-WAVE LAW (the loading-speed round): the playable core boots
-	# in _ready and the nine ensuite builds -- the starter village and the
-	# capitol monolith among them -- ride _boot_waves() one per frame. Any
-	# scene-layer read before the waves-done stamp sees a half-built world
-	# (this probe used to wait two frames and read the village alone).
-	var waves_deadline: int = Time.get_ticks_msec() + 60000
-	while not globe.has_meta("boot_waves_done_ms") and Time.get_ticks_msec() < waves_deadline:
-		await process_frame
+	# THE BENCH IS ITS OWN WORLD, and the boot is ONE RECIPE
+	# (tests/support/globe_boot.gd): radius 100 m plus the record whose paving is
+	# wide enough for the authored ring (world_bench.tres, DEV_ONLY). The helper
+	# sets the world identity BEFORE the scene enters the tree, because the
+	# globe installs that record's paving in _ready -- a project-setting radius
+	# alone is not a world, and hand-setting the meta here was a second boot
+	# recipe that every other 100 m probe could forget (the round-32 gap).
+	var boot = load("res://tests/support/globe_boot.gd")
+	var globe = await boot.boot(self, 100.0, "bench")
+	if globe == null:
+		_check("the bench world record resolves (the probe has a world to boot)", false)
+		quit(1)
+		return
+	# THE BOOT-WAVE LAW (the loading-speed round): the helper waits for the
+	# waves-done stamp and drains the async mesh lane before returning -- a
+	# scene-layer read before that sees a half-built world, and a probe that
+	# exits with a derive in flight makes the engine tear down around a live
+	# worker thread.
 	_check("the boot waves finish (the world dresses)", globe.has_meta("boot_waves_done_ms"))
-	# THE LANE-DRAIN LAW: the async mesh lane must be quiet before the read
-	# AND before quit -- a probe that exits with a derive still in flight
-	# makes the engine tear down around a live worker thread (the stray
-	# "nonexistent function" / null-Time errors at shutdown).
-	var st_probe = globe.get("clipmap")
-	var drain_deadline: int = Time.get_ticks_msec() + 60000
-	while st_probe != null and st_probe.mesh_pending() > 0 and Time.get_ticks_msec() < drain_deadline:
-		await process_frame
-	await process_frame
+	_check("the bench's own record installs its paving (%.2f m fully flat)" % boot.paving_flat_m(globe),
+		absf(boot.paving_flat_m(globe) - 66.0) < 0.5)
 
 	var world_root: Node = globe.get("world_root")
 	var village: Node3D = world_root.get_node_or_null("StarterVillage")
