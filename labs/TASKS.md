@@ -18,6 +18,75 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-09d -- round 37: the identity retry outlasts the boot, the tracker drops its markup, and the moon fill has a floor
+
+Three lanes off `19de70d0`, briefs in `labs/lanes/lane-37-*.md`, merged
+`--no-ff`: resume `043a29e1`, trackerheight `70ffe558`, nightfill `85b9ccc0`.
+The first spawn of two lanes was cancelled by a runner restart; both were
+re-run from clean worktrees.
+
+- **The resumed hero was a ball because the mount retry was 6 seconds long.**
+  The break was measured as a TIMEOUT, not an ordering bug: `lobby.gd` and
+  `character_select.gd` set the record before the state change, but a body can
+  be built before `DataService` holds its model records (the content boot was
+  measured at **41.9 s**), and the retry was 24 x 0.25 s = **6.0 s**. It
+  expired, kept `BodyPlaceholder` visible, and never tried again -- exactly the
+  brown sphere in round 36's resumed frame while the NPC guards were real
+  bodies. `player_base.gd` now retries across a **120 s** wall-clock window
+  with a 0.25 -> 2.0 s backoff (`IDENTITY_WINDOW_S`, `IDENTITY_MEASURED_BOOT_S`
+  41.9), stops as soon as the model is mounted AND the record is here, and a
+  body with no record keeps watching for the resume hand-over.
+  `test_hero_body_mount` **13 -> 31 passed, 0 failed** (the spacing law, the old
+  6.0 s window no longer the law, the window outlasting the measured boot, a
+  body still retrying at 6.6 s, the default body mounted meanwhile). The
+  backoff also exposed a latent test defect: a freed node compares equal to
+  null in Godot 4, so the "root replaced" leg is now a validity check. Gap:
+  offline characters do not survive a restart in this build (the Lobby's
+  `CharList` is empty and `PlayButton` is disabled), so the resume path is
+  unreachable through the door and no live resumed frame exists.
+- **The tracker was printing its own markup.** The 800x450 stretch did NOT
+  reproduce in two live sessions (the panel was content-height, ~60 px, before
+  and after); round 36's frame stays the evidence for it. The reproducible
+  defect found live is that the tracker printed `[color=ffffffff]Talk to
+  Village Elder[/color]` as text, because the service colours objectives for
+  the rich journal while the readout is a plain Label. `QuestUI.strip_markup()`
+  is one cached `RegEx` that removes the tags the objective copy uses and keeps
+  an authored `[Daily]`; it is applied at `tracker_view`, at the render door and
+  to the spoken line. The panel's own `resized` now re-fits it
+  (`_fit_tracker_panel`, re-entry guarded) so a base-panel state (CENTER,
+  400x500) heals on any rect change instead of waiting for the next refresh.
+  `test_quest_tracker` **19 -> 24 beats, 0 failed**; a real 800x450 frame at
+  05:59 UTC (`artifacts/play/lane37-tracker-after.png`) reads "The Awakening /
+  Talk to Village Elder" with no tags and a panel **49 px** tall (y 186..234).
+  Gap: no live reproduction of the stretch and no clean before/after height A/B.
+- **The moon fill has a floor, and it finally points at the moon.** The lane
+  measured round 36's night frame first: whole-frame mean **20.9/255**, wall
+  patches **21.6 / 16.3**, grass **20.6**, sky **10.1** -- so "black walls" was
+  partly a dark frame. The code defects were sharper: `sky_moon.gd` set the
+  moonlight to `0.35 * lit_fraction * night`, i.e. **exactly 0 at a new moon**,
+  it **never assigned the light's rotation** (so it shone down its default -Z
+  instead of the moon's ray), and it ran a shadow pass per frame. `SkyLaw` now
+  owns the fill: `MOON_FILL_MAX` 0.45, `MOON_FILL_FLOOR` 0.30 (a new moon keeps
+  0.135), `MOON_FILL_COLOR`, `FILL_RAMP_HI`, `moon_fill_energy(phase, lit)`,
+  `moon_fill_basis(moon_dir)` and `moon_fill_refusal()` naming a sky with no
+  moon; `sky_moon.gd` asks the law, points its light at its own moon and drops
+  its shadow pass and its duplicate constants. `test_night_visibility`
+  **40 -> 58 passed, 0 failed** (noon exactly dark, new-moon floor, ceiling,
+  monotonic lit, ramp, basis, refusal, the node through its own door). Real
+  night frame at 05:41 UTC (`artifacts/play/lane37-nightfill.png`): whole-frame
+  mean **20.9 -> 25.4** and the left house reads as a grey wall with a lit
+  window strip. Not a controlled A/B (different spawn and facing), so no
+  precise brightness claim.
+- **What three separate frames now agree on.** Round 36's toastface frame, the
+  resume lane's fresh frame and the trackerheight frame all show **four to five
+  `Entered: ...` toasts stacked across the WORLD CENTRE**, with "2 more
+  announcements waiting". Round 34's law said the stack never covers the centre
+  band; round 36's keep-out dodged the HUD panels and put the column back in the
+  middle. Also open and named: offline characters do not survive a restart, and
+  the boot announces five zones at once. Round 38 starts there.
+- **Registry.** No new test names this round (all three extended), so the plan
+  stays pinned at **576 tests**. Merged-tree gates run below.
+
 ## 2026-12-09c -- round 36: the toasts learn the drawn window, the hero faces the plaza, and the first quest is tracked
 
 Three lanes off `287a94cd`, briefs in `labs/lanes/lane-36-*.md`, merged
