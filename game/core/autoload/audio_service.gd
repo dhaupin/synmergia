@@ -165,6 +165,22 @@ var _music_enabled: bool = true
 ## The weather's own linear gain per loop, so a settings refresh can re-derive
 ## a loop's dB without forgetting which layer asked for it.
 var _loop_gains: Dictionary = {}
+## A loop STARTING or LEAVING is a cue change, so it rides the same authored
+## crossfade as music: the player opens at the silence floor and ramps to its
+## layer gain, and a leaving loop ramps down to the floor before it is stopped
+## and released. A gain change on a loop that already runs stays DIRECT (that
+## is a mixer move -- the weather drifting -- not a cue change; tweening every
+## tick would be a per-tick animation of a bed that never restarts).
+## Retiring players are no longer claimed by `_loop_players` (the truth about
+## what is PLAYING now), which is why they live in their own map.
+var _loop_fades: Dictionary = {}     # fading-out player -> its Tween
+var _loop_ramps: Dictionary = {}     # fading-in player -> its Tween
+## The music stop's own fade. Kept separate from `_crossfade_tween` so a new
+## cue can finish a pending stop before it starts (see play_music).
+var _stop_tween: Tween = null
+## One warning per run for a fade that cannot exist (no tree, or a 0 s cut):
+## a fade that silently becomes a cut is a behaviour nobody can name.
+var _fade_cut_warned: bool = false
 ## play_music's authored track offset, kept so a volume change re-derives the
 ## player volume instead of resetting the track's own level.
 var _music_track_db: float = -8.0
@@ -399,12 +415,13 @@ func _set_loop_gain(loop_name: String, gain: float) -> void:
 	var clamped: float = clampf(gain, 0.0, 1.0)
 	_loop_gains[loop_name] = clamped
 	if clamped <= 0.0:
-		if _loop_players.has(loop_name) and is_instance_valid(_loop_players[loop_name]):
-			var p: AudioStreamPlayer = _loop_players[loop_name]
-			p.stop()
+		if _loop_players.has(loop_name):
+			var leaving = _loop_players[loop_name]
 			_loop_players.erase(loop_name)
+			_retire_loop(leaving)
 		return
 	var player: AudioStreamPlayer
+	var starting: bool = false
 	if _loop_players.has(loop_name) and is_instance_valid(_loop_players[loop_name]):
 		player = _loop_players[loop_name]
 	else:
@@ -420,23 +437,115 @@ func _set_loop_gain(loop_name: String, gain: float) -> void:
 		player = AudioStreamPlayer.new()
 		player.bus = BUS_BY_CATEGORY["ambience"]
 		player.stream = stream
+		player.volume_db = SILENCE_DB
 		add_child(player)
 		_loop_players[loop_name] = player
 		player.play()
+		starting = true
 	# The layer's weather gain is the player's; the Ambience bus carries the
 	# account's ambient_volume, so the two are not multiplied twice.
 	player.bus = BUS_BY_CATEGORY["ambience"]
-	player.volume_db = _gain_db(clamped)
+	var target: float = _gain_db(clamped)
+	if starting:
+		_ramp_loop(player, target)
+	else:
+		# A running bed follows the mix directly: this is the weather moving,
+		# not a cue arriving, and a per-tick tween would animate the bed.
+		_kill_loop_ramp(player)
+		player.volume_db = target
 
 
-## Stop every ambience loop and accents (zone transitions, menus).
+## Can a fade run at all? A record that resolves to 0.0 is a legal CUT, and a
+## service outside a tree has no tween to advance -- both answer false, and
+## the caller cuts instead of starting a fade nobody will finish.
+func _fade_available() -> bool:
+	return _crossfade_sec > 0.0 and is_inside_tree()
+
+
+## Say ONCE why a fade became a cut. A silent downgrade is the defect class
+## this whole lane is about.
+func _warn_fade_cut(what: String) -> void:
+	if _fade_cut_warned:
+		return
+	_fade_cut_warned = true
+	GameLog.info("AudioService: no running fade (no tree or an authored 0 s); %s CUTS" % what)
+
+
+## A loop that has just appeared: open at the floor and ramp to its layer gain
+## over the authored length. Its TARGET is the gain dict, so a settings refresh
+## re-derives the same number while the ramp runs.
+func _ramp_loop(player: AudioStreamPlayer, target_db: float) -> void:
+	_kill_loop_ramp(player)
+	if not _fade_available():
+		player.volume_db = target_db
+		_warn_fade_cut("an ambience loop's entry")
+		return
+	var t := create_tween()
+	t.tween_property(player, "volume_db", target_db, _crossfade_sec)
+	t.finished.connect(_end_loop_ramp.bind(player))
+	_loop_ramps[player] = t
+
+
+## An entry ramp that is replaced (a gain arrives while the bed is still coming
+## up) or killed must not keep driving the player: the tween writes the
+## property every frame, so a live one would undo the direct level.
+func _kill_loop_ramp(player) -> void:
+	if not _loop_ramps.has(player):
+		return
+	var t: Tween = _loop_ramps[player]
+	_loop_ramps.erase(player)
+	if t != null and t.is_valid():
+		t.kill()
+
+
+func _end_loop_ramp(player) -> void:
+	_loop_ramps.erase(player)
+
+
+## A loop that is leaving: stop claiming it now (`_loop_players` answers what
+## is PLAYING, and a leaving bed is no longer a layer), ramp it to the floor,
+## and release it when the ramp ends. A second retire of the same player is a
+## no-op, so stop_ambience followed by apply_weather cannot double-free it.
+func _retire_loop(player) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	if _loop_fades.has(player):
+		return
+	# A bed that leaves while still coming up stops its entry ramp first, or the
+	# ramp would write a rising level over the fade-out every frame.
+	_kill_loop_ramp(player)
+	if not _fade_available():
+		_release_loop(player)
+		_warn_fade_cut("an ambience loop's exit")
+		return
+	var t := create_tween()
+	t.tween_property(player, "volume_db", SILENCE_DB, _crossfade_sec)
+	t.finished.connect(_release_loop.bind(player))
+	_loop_fades[player] = t
+
+
+func _release_loop(player) -> void:
+	_loop_fades.erase(player)
+	if player == null or not is_instance_valid(player):
+		return
+	player.stop()
+	player.stream = null
+	player.volume_db = SILENCE_DB
+
+
+## Stop every ambience loop and accents (zone transitions, menus). The state is
+## dropped on THIS frame (nothing claims to be playing), and the beds themselves
+## ramp out over the authored length; a second call finishes the ramps at once
+## because a player asking twice means "silent now".
 func stop_ambience() -> void:
 	for loop_name in _loop_players.keys():
-		var p = _loop_players[loop_name]
-		if is_instance_valid(p):
-			p.stop()
+		_retire_loop(_loop_players[loop_name])
 	_loop_players.clear()
 	_loop_gains.clear()
+	for player in _loop_fades.keys():
+		_release_loop(player)
+	_loop_fades.clear()
+	_loop_ramps.clear()
 	_birds_armed = false
 	_chorus_density = 0.0
 	_ensure_accent_timer(false)
@@ -492,6 +601,10 @@ func play_music(track_name: String, volume_db: float = -8.0) -> void:
 	ensure_initialized()
 	if _music_player == null or _music_alt_player == null:
 		return
+	# A new cue during a stop's fade finishes that stop NOW: the pending fade's
+	# callback releases both players, and it must never release the cue the
+	# player just asked for.
+	_finish_stop_now()
 	# `enable_music` off refuses the request: a track that starts and is then
 	# muted would be a second behaviour behind one toggle.
 	if not _music_enabled:
@@ -591,20 +704,56 @@ func _on_crossfade_finished(from: AudioStreamPlayer) -> void:
 ## track name but kept `_music_zone_state`, so `current_music()` reported the
 ## stopped cue as the world's music. A caller that knows why passes the reason
 ## (a toggle, an exit); the default is the plain stop.
-func stop_music(reason: String = "stopped") -> void:
+## A stop is a cue change too: the track ramps to the floor over the authored
+## length and is released at the end, while `current_music()` names the silence
+## from the FIRST frame (the name is dropped here, not when the fade ends).
+## `fade = false` is for a player's own toggle (mute means now), never for a
+## world transition.
+func stop_music(reason: String = "stopped", fade: bool = true) -> void:
+	_finish_stop_now()
 	if _crossfade_tween != null and _crossfade_tween.is_valid():
 		_crossfade_tween.kill()
 	_crossfade_tween = null
-	if _music_player != null:
-		_music_player.stop()
-		_music_player.stream = null
-	if _music_alt_player != null and is_instance_valid(_music_alt_player):
-		_music_alt_player.stop()
-		_music_alt_player.stream = null
-		_music_alt_player.volume_db = SILENCE_DB
+	var living: Array = []
+	for p in [_music_player, _music_alt_player]:
+		if p != null and is_instance_valid(p) and p.playing:
+			living.append(p)
 	_music_path = ""
 	_music_track_name = ""
 	_music_zone_state = "silent (%s)" % reason
+	if living.is_empty():
+		_release_music_players()
+		return
+	if not fade or not _fade_available():
+		_release_music_players()
+		if fade:
+			_warn_fade_cut("a music stop")
+		return
+	var t := create_tween()
+	t.set_parallel(true)
+	for p in living:
+		t.tween_property(p, "volume_db", SILENCE_DB, _crossfade_sec)
+	t.chain().tween_callback(_release_music_players)
+	_stop_tween = t
+
+
+## End a pending stop's ramp immediately (a new cue, or a second stop).
+func _finish_stop_now() -> void:
+	if _stop_tween == null:
+		return
+	if _stop_tween.is_valid():
+		_stop_tween.kill()
+	_stop_tween = null
+	_release_music_players()
+
+
+func _release_music_players() -> void:
+	_stop_tween = null
+	for p in [_music_player, _music_alt_player]:
+		if p != null and is_instance_valid(p):
+			p.stop()
+			p.stream = null
+			p.volume_db = SILENCE_DB
 
 
 ## The world's music door: a zone's authored cue (`ZoneData.music`) starts when
@@ -629,7 +778,10 @@ func play_zone_music(zone) -> void:
 ## What the world's music is doing right now: the track name, or a named
 ## silent state. A gate reads this instead of inferring from a player.
 func current_music() -> String:
-	if _music_player == null or not _music_player.playing:
+	# An empty track name is the honest answer while a stop's ramp still plays:
+	# no cue is CLAIMED, so the state names the silence. Reading `playing` first
+	# would have named a track the stop already gave up on.
+	if _music_track_name == "" or _music_player == null or not _music_player.playing:
 		return _music_zone_state if _music_zone_state != "" else "silent (nothing requested)"
 	return _music_track_name
 
@@ -681,7 +833,9 @@ func _install_audio_settings(settings: Dictionary) -> void:
 			applied, BUS_BY_CATEGORY.size()])
 	_refresh_live_volumes()
 	if not _music_enabled:
-		stop_music("music disabled")
+		# The player asked for silence NOW; a muted track that plays on for the
+		# fade would be a second behaviour behind one toggle.
+		stop_music("music disabled", false)
 
 
 ## The gain a category strip should carry. Every category has a setting except

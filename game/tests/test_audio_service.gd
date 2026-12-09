@@ -305,8 +305,12 @@ func _test_audio_settings_live() -> bool:
 			played.bus, played.volume_db])
 		return false
 	# Ambient follows to an ALREADY-RUNNING loop (the live case that matters).
+	# Ambience entries and exits now RIDE the authored fade (round 35), so this
+	# leg pins a CUT: the level it judges is the layer gain on the same frame,
+	# which is the law (the entry ramp itself is proven in test_audio_mixer).
 	var WeatherScript = load("res://core/frame/srv/weather.gd")
 	var storm: Dictionary = WeatherScript.audio_layers(WeatherScript.STATES[3])
+	_audio.set_crossfade_sec(0.0)
 	_audio.apply_weather(storm)
 	pc.set_account_setting("ambient_volume", 0.25, false)
 	if not _audio._loop_players.has("rain"):
@@ -329,6 +333,7 @@ func _test_audio_settings_live() -> bool:
 	pc.set_account_setting("sfx_volume", old_sfx, false)
 	pc.set_account_setting("ambient_volume", old_ambient, false)
 	_audio.stop_ambience()
+	_audio._apply_audio_mix()
 	print("[OK] live settings: master -> bus, sfx -> next one-shot, ambient -> running loop")
 	return true
 
