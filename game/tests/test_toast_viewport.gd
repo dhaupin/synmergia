@@ -19,6 +19,14 @@
 ## canvas (geometry) and the drawn window (compact vs wide) separately, and
 ## takes the HUD panels' own rects as keep-outs. The legs below prove both.
 ##
+## Round 38 added the third: on a 1280x720 window (the live case, where the
+## canvas and the window agree) the keep-out walk moved the 345 px column left
+## of the minimap and the tracker and landed it at canvas x 587..932 = frame
+## x 367..583 -- four to five `Entered: ...` cards in the middle of the world.
+## The centre band is now its own keep-out and the law walks a ladder (wide
+## column, column right of the centre, left band, top band) until a band is
+## clear. The legs below pin the defect and the ladder.
+##
 ## Run: godot --headless --path game --script res://tests/test_toast_viewport.gd
 ## Exit 0 = every leg passed. Any FAIL exits 1; zero checks exits 2.
 extends SceneTree
@@ -44,6 +52,8 @@ func _initialize() -> void:
 	await _test_long_line()
 	await _test_room_for_five()
 	await _test_hud_siblings()
+	_test_centre_band()
+	await _test_centre_on_face()
 	_test_wiring()
 	print("TOAST_VIEWPORT: %d passed, %d failed" % [_pass, _fail])
 	if _pass == 0:
@@ -231,6 +241,9 @@ func _test_burst(size: Vector2, expect_visible: int, expect_queue: int) -> void:
 		"the crowded stack says how many wait (%s)" % toast.waiting_text())
 	var row := toast.get_node_or_null("ToastStack/MoreRow") as Control
 	_check(row != null and row.visible, "the waiting row is shown")
+	_check(row == null or not row.visible or not row.get_global_rect().intersects(_centre(size)),
+		"%dx%d: the waiting row is clear of the frame centre (%s)"
+			% [int(size.x), int(size.y), row.get_global_rect() if row != null else Rect2()])
 	if row != null and "accessibility_name" in row:
 		_check(String(row.get("accessibility_name")).contains(str(expect_queue)),
 			"the waiting row speaks the count (%s)" % String(row.get("accessibility_name")))
@@ -352,6 +365,89 @@ func _test_hud_siblings() -> void:
 	await process_frame
 
 
+## ROUND 38: the middle third of the frame is never covered, at every window
+## class and with the real HUD panels. The negative control is the exact rect
+## the round-36 walk produced on a 1280x720 window.
+func _test_centre_band() -> void:
+	for size in [SMALL, WIDE, Vector2(1920, 1080)]:
+		var keep_out: Array = _hud_keep_out(size)
+		var plan: Dictionary = NotificationToast.solve(size, 64.0,
+			NotificationToast.MAX_VISIBLE_TOASTS, NotificationToast.MORE_ROW_H, keep_out, size)
+		var centre: Rect2 = NotificationToast.centre_band(size)
+		var rect: Rect2 = plan["rect"]
+		_check(not rect.intersects(centre),
+			"%dx%d: the stack band is clear of the centre (%s vs %s)"
+				% [int(size.x), int(size.y), rect, centre])
+		_check(_overlaps_any(rect, keep_out) == 0,
+			"%dx%d: the centre-clear band also covers no HUD panel (%s)"
+				% [int(size.x), int(size.y), rect])
+		_check(int(plan["max_visible"]) >= 1,
+			"%dx%d: a clear band still shows at least one card (%d)"
+				% [int(size.x), int(size.y), int(plan["max_visible"])])
+	# The live case: a 1280x720 window where canvas and window compete, WITH the
+	# panels. Round 36's walk landed at x 587, inside the centre third.
+	var canvas: Vector2 = WIDE
+	var live: Dictionary = NotificationToast.solve(canvas, 64.0,
+		NotificationToast.MAX_VISIBLE_TOASTS, 0.0, _hud_keep_out(canvas), canvas)
+	var live_rect: Rect2 = live["rect"]
+	var live_centre: Rect2 = NotificationToast.centre_band(canvas)
+	_check(not live_rect.intersects(live_centre),
+		"1280x720 with the panels: the stack is clear of the centre (%s)" % live_rect)
+	var old_walk := Rect2(587.0, 150.0, 345.0, 330.0)
+	_check(old_walk.intersects(live_centre),
+		"the round-36 walked column would land in the centre (%s) -- the defect this pins" % old_walk)
+	# A window too narrow for any column beside the centre uses the top band.
+	var narrow_size := Vector2(360, 300)
+	var narrow: Dictionary = NotificationToast.solve(narrow_size, 64.0)
+	var narrow_rect: Rect2 = narrow["rect"]
+	_check(not narrow_rect.intersects(NotificationToast.centre_band(narrow_size)),
+		"a narrow window still keeps the centre clear (%s)" % narrow_rect)
+	_check(int(narrow["max_visible"]) >= 1,
+		"a narrow window still shows one card (%d)" % int(narrow["max_visible"]))
+
+
+## The face itself: on a 1280x720 canvas with the real HUD panels beside it, no
+## visible card and no waiting row touches the centre band.
+func _test_centre_on_face() -> void:
+	var host := Control.new()
+	host.name = "HudHostCentre"
+	host.size = WIDE
+	root.add_child(host)
+	var keep_out: Array = _hud_keep_out(WIDE)
+	var names := ["Minimap", "QuestTracker", "TargetFrame"]
+	for i in names.size():
+		var panel := Control.new()
+		panel.name = names[i]
+		panel.position = (keep_out[i] as Rect2).position
+		panel.size = (keep_out[i] as Rect2).size
+		host.add_child(panel)
+	var script: GDScript = load(TOAST_SCRIPT)
+	var toast: Node = script.new()
+	host.add_child(toast)
+	await process_frame
+	await process_frame
+	toast.apply_viewport_size(WIDE)
+	for i in 20:
+		toast.show_toast("Entered: Haven %d" % i, 0, "", 30.0)
+	await process_frame
+	await process_frame
+	await create_timer(0.4).timeout
+	var centre: Rect2 = NotificationToast.centre_band(WIDE)
+	var covering := 0
+	var covering_row := 0
+	for card in _cards(toast):
+		if (card as Control).get_global_rect().intersects(centre):
+			covering += 1
+	var row := toast.get_node_or_null("ToastStack/MoreRow") as Control
+	if row != null and row.visible and row.get_global_rect().intersects(centre):
+		covering_row += 1
+	_check(covering == 0, "no card covers the centre band on a live 1280x720 face (%d do)" % covering)
+	_check(covering_row == 0, "the waiting row is clear of the centre band (%d do)" % covering_row)
+	_check(toast.visible_count() >= 1, "the face still shows cards (%d)" % toast.visible_count())
+	host.queue_free()
+	await process_frame
+
+
 ## One owner: the face re-solves on the viewport's own resize signal, and the
 ## overflow goes to the queue with a spoken count, not to a taller stack.
 func _test_wiring() -> void:
@@ -362,3 +458,7 @@ func _test_wiring() -> void:
 	_check(src.contains("COMPACT_VISIBLE_MAX"), "the compact bound is named")
 	_check(src.contains("_keep_out_rects()"), "the face reads the HUD panels' own rects")
 	_check(src.contains("_drawn_size()"), "the face asks the window, not only the canvas")
+	_check(src.contains("static func centre_band("),
+		"the centre band is a public law a gate can ask (round 38)")
+	_check(src.contains("_wide_column(") and src.contains("_left_column(") and src.contains("_top_band("),
+		"the placement ladder names its bands (round 38)")
