@@ -37,6 +37,9 @@ func _initialize() -> void:
 	_test_refusals_by_name()
 	_test_lamp_seat_clears_the_body()
 	_test_the_body_lamp()
+	_test_moon_fill_law()
+	_test_moon_fill_points_at_the_moon()
+	_test_the_moon_light_node()
 	_finish()
 
 
@@ -206,6 +209,84 @@ func _test_the_body_lamp() -> void:
 	world.free()
 	body.free()
 	respawned.free()
+
+
+## THE MOON FILL (round 37). The night had a lamp and no directional light, so
+## a house wall facing the sky got only the flat ambient and read as a black
+## shape (round 36 frame: whole-frame mean 20.9/255, walls 16-22 against grass
+## 20.6). The moon's light existed but was a pure multiple of the synodic phase
+## (exactly 0 at a new moon) -- this pins the floor and the ceiling.
+func _test_moon_fill_law() -> void:
+	_assert("the fill is exactly dark at noon (%.3f)" % SkyLaw.moon_fill_energy(DAY_PHASE, 1.0),
+		SkyLaw.moon_fill_energy(DAY_PHASE, 1.0) == 0.0)
+	var new_moon: float = SkyLaw.moon_fill_energy(NIGHT_PHASE, 0.0)
+	var full_moon: float = SkyLaw.moon_fill_energy(NIGHT_PHASE, 1.0)
+	var half_moon: float = SkyLaw.moon_fill_energy(NIGHT_PHASE, 0.5)
+	_assert("a NEW moon still lights the village (%.3f > 0)" % new_moon, new_moon > 0.0)
+	_assert("the new moon keeps the law's floor (%.3f == %.2f * %.2f)" % [new_moon, SkyLaw.MOON_FILL_MAX, SkyLaw.MOON_FILL_FLOOR],
+		is_equal_approx(new_moon, SkyLaw.MOON_FILL_MAX * SkyLaw.MOON_FILL_FLOOR))
+	_assert("a full moon reaches the ceiling (%.3f == %.2f)" % [full_moon, SkyLaw.MOON_FILL_MAX],
+		is_equal_approx(full_moon, SkyLaw.MOON_FILL_MAX))
+	_assert("the fill climbs with the lit fraction (%.3f < %.3f < %.3f)" % [new_moon, half_moon, full_moon],
+		new_moon < half_moon and half_moon < full_moon)
+	_assert("the full moon is never sun-strength (%.2f < 1.0)" % full_moon, full_moon < 1.0)
+	# The ramp is the night weight's, not the moon's: a LOW night (phase 0.08,
+	# night 0.15) is dimmer than deep night at the same full moon.
+	var low_night: float = SkyLaw.night_factor(0.08)
+	var ramp: float = SkyLaw.moon_fill_energy(0.08, 1.0)
+	_assert("a low night (%.2f) ramps the fill in, not on (%.3f < %.3f)" % [low_night, ramp, full_moon],
+		ramp > 0.0 and ramp < full_moon)
+
+
+## The direction: the light must TRAVEL from the moon, i.e. its own -Z must be
+## the moon direction reversed. Before this the rotation was never assigned and
+## the fill shone down its default -Z whatever the moon was doing.
+func _test_moon_fill_points_at_the_moon() -> void:
+	var dir := Vector3(0.35, 0.82, -0.45).normalized()
+	var basis: Basis = SkyLaw.moon_fill_basis(dir)
+	_assert("the light's +Z points at the moon (%s)" % str(basis.z),
+		basis.z.is_equal_approx(dir))
+	_assert("so its -Z travels FROM the moon (%s)" % str(-basis.z),
+		(-basis.z).is_equal_approx(-dir))
+	var light := DirectionalLight3D.new()
+	light.basis = basis
+	_assert("a light with that basis shines down the moon's ray (%s)" % str(-light.basis.z),
+		(-light.basis.z).is_equal_approx(-dir))
+	light.free()
+	_assert("a sky with no moon is refused by name (%s)" % SkyLaw.moon_fill_refusal(Vector3.ZERO),
+		SkyLaw.moon_fill_refusal(Vector3.ZERO).contains("moon"))
+	_assert("a real moon needs no refusal ('%s')" % SkyLaw.moon_fill_refusal(dir),
+		SkyLaw.moon_fill_refusal(dir) == "")
+
+
+## The node that carries the fill asks the law, carries its colour, and costs
+## no shadow pass. Built explicitly (a node added during `_initialize` gets its
+## NOTIFICATION_READY on the next frame, and this test is synchronous -- the
+## first draft read an empty child list for exactly that reason).
+func _test_the_moon_light_node() -> void:
+	var script: GDScript = load("res://entities/sky_moon.gd")
+	if script == null:
+		_assert("sky_moon.gd loads", false)
+		return
+	var moon: Node3D = script.new()
+	moon.call("_build_light")
+	var light: DirectionalLight3D = moon.get_node_or_null("MoonLight") as DirectionalLight3D
+	_assert("the moon node owns one MoonLight", light != null)
+	if light == null:
+		moon.free()
+		return
+	_assert("the fill burns the law's colour", light.light_color.is_equal_approx(SkyLaw.MOON_FILL_COLOR))
+	_assert("the fill costs no shadow pass", light.shadow_enabled == false)
+	_assert("the fill starts dark until the sky law answers", light.light_energy == 0.0)
+	# Feed it a moon and deep night through its own door, then read the light.
+	var dir := Vector3(0.2, 0.9, 0.3).normalized()
+	moon.set("_moon_dir", dir)
+	moon.call("_apply_phase_shading", NIGHT_PHASE)
+	_assert("the node asks the law for the energy (%.3f)" % light.light_energy,
+		is_equal_approx(light.light_energy, SkyLaw.moon_fill_energy(NIGHT_PHASE, 0.0)))
+	_assert("the node rides the moon it was handed (%s)" % str(light.basis.z),
+		light.basis.z.is_equal_approx(dir))
+	moon.free()
 
 
 func _assert(name: String, cond: bool) -> void:
