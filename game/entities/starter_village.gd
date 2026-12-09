@@ -86,7 +86,44 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 	for refused in (report["refused"] as Array):
 		push_warning("StarterVillage: %s" % str(refused))
 	village.set_meta("village_frames", report)
+	_log_build(report)
 	return village
+
+
+## The one sentence a boot log says about the frame. Before this, the builder
+## spoke ONLY through push_warning, so a reader of a boot log could not tell a
+## plaza that stood from a frame that refused WHOLE -- round 35 spent three
+## frames trying to answer "is the village drawn?" because the success case was
+## silent. A success names the structures that stand; a refusal names the first
+## sentence and the count, and an empty report names the missing reason instead
+## of inventing one.
+static func build_line(report: Dictionary) -> String:
+	var built: Array = report.get("built", [])
+	if not built.is_empty():
+		return "starter village built %d structure(s): %s" % [built.size(), ", ".join(PackedStringArray(built))]
+	var refused: Array = report.get("refused", [])
+	if refused.is_empty():
+		return "starter village built NOTHING: the report names no reason"
+	return "starter village built NOTHING (%d row(s) refused): %s" % [refused.size(), str(refused[0])]
+
+
+## Route that sentence to the boot log once. Static and tree-safe: the builder
+## runs before any scene owns a logger, so a missing GameLog is a quiet no-op
+## (the meta still carries the report for a probe).
+static func _log_build(report: Dictionary) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return
+	var gl: Node = tree.root.get_node_or_null(NodePath("GameLog"))
+	if gl == null:
+		return
+	var line: String = build_line(report)
+	if (report.get("built", []) as Array).is_empty():
+		if gl.has_method("warn"):
+			gl.warn(line)
+	else:
+		if gl.has_method("info"):
+			gl.info(line)
 
 
 ## The four authored plaza rows -> four structures. Each row is one decision:
