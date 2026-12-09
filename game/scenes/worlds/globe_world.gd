@@ -267,6 +267,15 @@ func _ready() -> void:
 	player.planet_center = planet_center
 	_register_player()
 	_bt("player-register")
+	# THE OPENING STATE IS NOT CONTENT. The starter grant used to be the 16th
+	# boot wave, so a new hero read "No quest tracked" for the whole time the
+	# world took to dress -- measured 2026-12-09: the tracker filled at t+8 s
+	# on a fast boot and was still empty in the 04:38 frame, because the wave
+	# ran 41.9 s after ready. It runs HERE, before the HUD is built, so the
+	# tracker's first paint already names the quest. The wave below stays as
+	# an idempotent retry (it skips a quest the hero already holds).
+	_accept_starter_quests()
+	_bt("starter-quests")
 	_install_hud()
 	_setup_touch_hud()
 	_bt("hud")
@@ -2204,24 +2213,48 @@ const STARTER_QUESTS: Array = [
 	"quest_main_awakening",
 ]
 
-## Auto-accept the Wolf Hunt quest and the Watch-the-sky daily for the
+## Auto-accept the Watch-the-sky daily and the opening Awakening beat for the
 ## local player (planar-retirement Step 2, ported from world_playable):
 ## the kill + insight objective bridges need live quests to credit. The
 ## player accepts the hunt through the elder in the full flow; the daily
 ## rides the Concord loop (prd-psy.md section 10).
+##
+## Runs TWICE on purpose: once from `_ready` (the opening state, before the
+## HUD exists) and once as the `starter_quests` boot wave (a retry for a host
+## whose player is seated late). Both calls are idempotent -- a quest the hero
+## already holds is skipped -- so the second call grants nothing.
 func _accept_starter_quests() -> void:
-	if player == null or not ("entity_id" in player):
-		return
-	var player_id := str(player.entity_id)
-	if player_id.is_empty():
-		return
 	var qs = get_node_or_null("/root/QuestService")
-	if qs == null or not qs.has_method("accept_quest"):
+	var reason: String = starter_grant_refusal(player, qs)
+	if not reason.is_empty():
+		# A silent return here is how the opening state went missing for a
+		# whole boot: name it once per distinct reason, never per frame.
+		if _starter_grant_refusal_logged != reason:
+			_starter_grant_refusal_logged = reason
+			_log_backend("warn", "starter quests: %s" % reason)
 		return
+	_starter_grant_refusal_logged = ""
+	var player_id := str(player.entity_id)
 	var active: Array = qs.get_active_quests(player_id) if qs.has_method("get_active_quests") else []
 	for quest_id in STARTER_QUESTS:
 		if not active.has(quest_id):
 			qs.accept_quest(player_id, quest_id)
+
+
+## The last starter-grant refusal reported, so a reason is logged once.
+var _starter_grant_refusal_logged: String = ""
+
+
+## Why the opening state cannot be granted right now, BY NAME; "" when it can.
+## Pure, so a receipt can ask it without booting a planet.
+static func starter_grant_refusal(body: Node, qs: Node) -> String:
+	if body == null or not ("entity_id" in body):
+		return "no live player: the opening state waits for a seat"
+	if str(body.entity_id).is_empty():
+		return "the player has no entity_id, so no quest can be granted"
+	if qs == null or not qs.has_method("accept_quest"):
+		return "QuestService is missing or has no accept_quest door"
+	return ""
 
 
 ## The spawn surface for a wildlife entry: the town-NPC walk law
