@@ -35,6 +35,7 @@ func _initialize() -> void:
 	_test_day_path_untouched()
 	_test_lamp_law()
 	_test_refusals_by_name()
+	_test_lamp_seat_clears_the_body()
 	_test_the_body_lamp()
 	_finish()
 
@@ -114,7 +115,52 @@ func _test_refusals_by_name() -> void:
 	_assert("a world and a body are lit (no reason: '%s')" % ok_reason, ok_reason.is_empty())
 
 
-## The globe hangs ONE lamp on the live body, at the law's numbers, and a
+## THE BLACK DOME (round 34). Round 33 hung the lamp at (0, 1.4, 0), inside
+## the body's own torso, so the merged 800x450 frame drew the player as a black
+## dome while the plaza around it was lit. The seat is now MEASURED: above the
+## body's top and on the camera side, outside its own bounds.
+func _test_lamp_seat_clears_the_body() -> void:
+	var body := CharacterBody3D.new()
+	var mesh_inst := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	# A 1.63 m body whose origin is at the feet, the globe's own convention.
+	box.size = Vector3(0.5, 1.63, 0.3)
+	mesh_inst.mesh = box
+	mesh_inst.position = Vector3(0, 0.815, 0)
+	body.add_child(mesh_inst)
+	var bounds: AABB = SkyLaw.body_bounds(body)
+	_assert("the body's own bounds are measured from its meshes (h %.2f m)" % bounds.size.y,
+		absf(bounds.size.y - 1.63) < 0.01)
+	var seat: Vector3 = SkyLaw.lamp_offset(body)
+	_assert("the lamp sits ABOVE the body's top (%.2f > %.2f)" % [seat.y, bounds.end.y],
+		seat.y > bounds.end.y)
+	_assert("the lamp sits on the camera side of the body (%.2f > %.2f)" % [seat.z, bounds.end.z],
+		seat.z > bounds.end.z)
+	_assert("the lamp's seat is OUTSIDE the body's bounds (%s)" % str(seat),
+		not bounds.has_point(seat))
+	_assert("a measured body needs no fallback reason ('%s')" % SkyLaw.lamp_offset_refusal(body),
+		SkyLaw.lamp_offset_refusal(body) == "")
+	# A taller body must still clear itself: the law measures, it does not assume.
+	box.size = Vector3(0.5, 1.8, 0.3)
+	mesh_inst.position = Vector3(0, 0.9, 0)
+	var tall_bounds: AABB = SkyLaw.body_bounds(body)
+	var tall_seat: Vector3 = SkyLaw.lamp_offset(body)
+	_assert("a 1.80 m body is cleared too (%.2f > %.2f)" % [tall_seat.y, tall_bounds.end.y],
+		tall_seat.y > tall_bounds.end.y and not tall_bounds.has_point(tall_seat))
+	# A body that draws nothing gets the DOCUMENTED fallback and says why.
+	var bare := CharacterBody3D.new()
+	var fallback: Vector3 = SkyLaw.lamp_offset(bare)
+	var reason: String = SkyLaw.lamp_offset_refusal(bare)
+	_assert("a meshless body keeps the documented fallback (%.2f m)" % fallback.y,
+		is_equal_approx(fallback.y, SkyLaw.LAMP_FALLBACK_TOP_M))
+	_assert("a meshless body refuses by name (%s)" % reason, reason.contains("meshes"))
+	_assert("no body is refused by name (%s)" % SkyLaw.lamp_offset_refusal(null),
+		SkyLaw.lamp_offset_refusal(null).contains("body"))
+	body.free()
+	bare.free()
+
+
+## The globe hangs ONE lamp on the live body, at the law's seat, and a
 ## respawned body takes that same lamp instead of leaving a twin behind.
 func _test_the_body_lamp() -> void:
 	var world_script: GDScript = load("res://scenes/worlds/globe_world.gd")
@@ -128,6 +174,12 @@ func _test_the_body_lamp() -> void:
 			world.free()
 		return
 	var body := CharacterBody3D.new()
+	var mesh_inst := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.5, 1.63, 0.3)
+	mesh_inst.mesh = box
+	mesh_inst.position = Vector3(0, 0.815, 0)
+	body.add_child(mesh_inst)
 	var lamp: OmniLight3D = world._night_lamp_for(body)
 	_assert("the lamp hangs on the live body", lamp != null and lamp.get_parent() == body)
 	if lamp == null:
@@ -137,13 +189,20 @@ func _test_the_body_lamp() -> void:
 	_assert("the lamp burns the law's colour", lamp.light_color.is_equal_approx(SkyLaw.LAMP_COLOR))
 	_assert("the lamp keeps the law's reach (%.1f m)" % lamp.omni_range,
 		is_equal_approx(lamp.omni_range, SkyLaw.LAMP_RANGE_M))
-	_assert("the lamp rides above the boots (%.1f m)" % lamp.position.y,
-		is_equal_approx(lamp.position.y, SkyLaw.LAMP_HEIGHT_M))
+	var bounds: AABB = SkyLaw.body_bounds(body)
+	_assert("the lamp rides at the law's measured seat (y %.2f, z %.2f)" % [lamp.position.y, lamp.position.z],
+		lamp.position.is_equal_approx(SkyLaw.lamp_offset(body)))
+	_assert("the lamp the world built is outside the body (%s)" % str(lamp.position),
+		not bounds.has_point(lamp.position))
 	_assert("the lamp costs no shadow pass", lamp.shadow_enabled == false)
 	var respawned := CharacterBody3D.new()
 	var moved: OmniLight3D = world._night_lamp_for(respawned)
 	_assert("a respawned body takes the SAME lamp", moved == lamp and lamp.get_parent() == respawned)
-	_assert("the old body holds no orphan light", body.get_child_count() == 0)
+	var orphans := 0
+	for c in body.get_children():
+		if c is OmniLight3D:
+			orphans += 1
+	_assert("the old body holds no orphan light (found %d)" % orphans, orphans == 0)
 	world.free()
 	body.free()
 	respawned.free()
