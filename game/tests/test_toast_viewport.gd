@@ -12,6 +12,13 @@
 ## window classes, then drives a real toast face at 800x450 and at 1280x720
 ## and checks the cards the player would see.
 ##
+## Round 36 added the second defect the round-35 frame showed: the project
+## stretches a 1280x720 canvas into the window, so the law read 1280x720 on an
+## 800x450 boot, called it WIDE, and put the column at canvas x 925..1270 --
+## frame x 578..794, over the minimap and the tracker. The law now takes the
+## canvas (geometry) and the drawn window (compact vs wide) separately, and
+## takes the HUD panels' own rects as keep-outs. The legs below prove both.
+##
 ## Run: godot --headless --path game --script res://tests/test_toast_viewport.gd
 ## Exit 0 = every leg passed. Any FAIL exits 1; zero checks exits 2.
 extends SceneTree
@@ -29,11 +36,14 @@ func _initialize() -> void:
 	_test_law()
 	_test_window_classes()
 	_test_refusal()
+	_test_keep_out()
+	_test_stretched_canvas()
 	await _test_burst(SMALL, 3, 17)
 	await _test_burst(WIDE, 5, 15)
 	await _test_resize()
 	await _test_long_line()
 	await _test_room_for_five()
+	await _test_hud_siblings()
 	_test_wiring()
 	print("TOAST_VIEWPORT: %d passed, %d failed" % [_pass, _fail])
 	if _pass == 0:
@@ -115,6 +125,71 @@ func _test_window_classes() -> void:
 			% [int(roomy["max_visible"]), int(tall_band["max_visible"])])
 	_check(int(tall_band["max_visible"]) <= NotificationToast.MAX_VISIBLE_TOASTS,
 		"no window shows more than the hard cap")
+
+
+## The HUD panels' rects at a canvas size. The POSITIONS come from HudLayout,
+## the one owner of the top-right column; the authored SIZES are the ones
+## hud_layer.tscn sets (minimap 190x276, tracker 330 wide, target 360x80).
+func _hud_keep_out(size: Vector2) -> Array:
+	var minimap := Rect2(Vector2(size.x - 200.0, 12.0), Vector2(190.0, 276.0))
+	var tracker := Rect2(Vector2(size.x - 340.0, 12.0), Vector2(330.0, 298.0))
+	var buff := Rect2(Vector2(size.x - 380.0, 82.0), Vector2(180.0, 60.0))
+	var target := Rect2(Vector2(size.x * 0.5 - 180.0, 40.0), Vector2(360.0, 80.0))
+	var solved: Dictionary = HudLayout.solve(size, minimap, tracker, buff, target, true)
+	return [solved["minimap"], solved["tracker"], target]
+
+
+func _overlaps_any(rect: Rect2, keep_out: Array) -> int:
+	var hits := 0
+	for k in keep_out:
+		if rect.intersects(k):
+			hits += 1
+	return hits
+
+
+## The stack never covers the minimap, the tracker or the target frame, at all
+## three window classes, with the panels' real rects.
+func _test_keep_out() -> void:
+	for size in [SMALL, WIDE, Vector2(1920, 1080)]:
+		var keep_out: Array = _hud_keep_out(size)
+		var plan: Dictionary = NotificationToast.solve(size, 64.0,
+			NotificationToast.MAX_VISIBLE_TOASTS, 0.0, keep_out, size)
+		var rect: Rect2 = plan["rect"]
+		_check(bool(plan.get("ok", false)), "%dx%d: the law answers" % [int(size.x), int(size.y)])
+		_check(_overlaps_any(rect, keep_out) == 0,
+			"%dx%d: the stack covers no HUD panel (%s vs %s)"
+				% [int(size.x), int(size.y), rect, keep_out])
+		_check(Rect2(Vector2.ZERO, size).encloses(rect),
+			"%dx%d: the stack is inside the canvas (%s)" % [int(size.x), int(size.y), rect])
+		_check(int(plan["max_visible"]) >= 1,
+			"%dx%d: the stack still shows at least one card (%d)"
+				% [int(size.x), int(size.y), int(plan["max_visible"])])
+
+
+## The live defect: a 1280x720 canvas drawn into an 800x450 window. The law
+## must call that COMPACT (the player's screen is small) and keep the band in
+## the canvas's left third, which is clear of the panels in the drawn frame.
+func _test_stretched_canvas() -> void:
+	var canvas := Vector2(1280, 720)
+	var drawn := Vector2(800, 450)
+	var keep_out: Array = _hud_keep_out(canvas)
+	var plan: Dictionary = NotificationToast.solve(canvas, 64.0,
+		NotificationToast.MAX_VISIBLE_TOASTS, 0.0, keep_out, drawn)
+	_check(bool(plan.get("compact", false)),
+		"a 1280x720 canvas drawn into 800x450 is COMPACT (the window decides)")
+	var rect: Rect2 = plan["rect"]
+	_check(rect.position.x + rect.size.x <= canvas.x / 3.0,
+		"the stretched stack sits in the canvas's left third (right %.1f <= %.1f)"
+			% [rect.position.x + rect.size.x, canvas.x / 3.0])
+	_check(_overlaps_any(rect, keep_out) == 0,
+		"the stretched stack covers no HUD panel (%s)" % rect)
+	# Negative control: the OLD call (canvas only, no keep-outs) called this
+	# window WIDE and put the column at the right edge, over the minimap.
+	var old: Dictionary = NotificationToast.solve(canvas, 64.0)
+	_check(not bool(old.get("compact", true)),
+		"the canvas-only reading is WIDE -- the defect this leg pins")
+	_check(_overlaps_any(old["rect"], keep_out) > 0,
+		"the canvas-only column would cover a HUD panel (%s)" % old["rect"])
 
 
 func _test_refusal() -> void:
@@ -233,6 +308,50 @@ func _test_room_for_five() -> void:
 	await process_frame
 
 
+## The face reads its HUD siblings' rects (hud_layer.tscn puts Minimap,
+## QuestTracker and TargetFrame beside it) and never covers them. A hidden
+## panel is not a keep-out: a hidden map must not push announcements down.
+func _test_hud_siblings() -> void:
+	var host := Control.new()
+	host.name = "HudHost"
+	host.size = SMALL
+	root.add_child(host)
+	var rects := {
+		"Minimap": Rect2(Vector2(600, 12), Vector2(190, 276)),
+		"QuestTracker": Rect2(Vector2(460, 296), Vector2(330, 146)),
+		"TargetFrame": Rect2(Vector2(220, 40), Vector2(360, 80)),
+	}
+	for panel_name in rects:
+		var panel := Control.new()
+		panel.name = panel_name
+		panel.position = rects[panel_name].position
+		panel.size = rects[panel_name].size
+		host.add_child(panel)
+	var script: GDScript = load(TOAST_SCRIPT)
+	var toast: Node = script.new()
+	host.add_child(toast)
+	await process_frame
+	await process_frame
+	toast.apply_viewport_size(SMALL)
+	for i in 20:
+		toast.show_toast("Entered: Haven %d" % i, 0, "", 30.0)
+	await process_frame
+	await process_frame
+	await create_timer(0.4).timeout
+	var covering := 0
+	for card in _cards(toast):
+		if _overlaps_any((card as Control).get_global_rect(), rects.values()) > 0:
+			covering += 1
+	_check(covering == 0, "no card covers a live HUD sibling (%d do)" % covering)
+	# A hidden panel is not a keep-out.
+	(host.get_node("Minimap") as Control).visible = false
+	toast.apply_viewport_size(SMALL)
+	await process_frame
+	_check(toast.visible_count() >= 1, "a hidden panel does not empty the stack")
+	host.queue_free()
+	await process_frame
+
+
 ## One owner: the face re-solves on the viewport's own resize signal, and the
 ## overflow goes to the queue with a spoken count, not to a taller stack.
 func _test_wiring() -> void:
@@ -241,3 +360,5 @@ func _test_wiring() -> void:
 		"the face re-solves on viewport resize")
 	_check(src.contains("static func solve("), "the stack law is a static door a gate can ask")
 	_check(src.contains("COMPACT_VISIBLE_MAX"), "the compact bound is named")
+	_check(src.contains("_keep_out_rects()"), "the face reads the HUD panels' own rects")
+	_check(src.contains("_drawn_size()"), "the face asks the window, not only the canvas")

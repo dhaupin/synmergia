@@ -66,6 +66,10 @@ const STACK_WIDTH_COMPACT: float = 230.0
 ## A window narrower than this, or shorter than this, is compact.
 const COMPACT_BELOW_W: float = 1000.0
 const COMPACT_BELOW_H: float = 600.0
+## The gap the law keeps between the stack and a HUD panel it must not cover.
+const KEEP_OUT_GAP: float = 8.0
+## The narrowest a band may be squeezed before it stops shrinking.
+const MIN_BAND_W: float = 120.0
 ## The band stops above the bottom furniture (bar, chat dock) and never
 ## below two thirds of the frame -- the world's centre stays readable.
 const BOTTOM_RESERVE: float = 90.0
@@ -442,25 +446,94 @@ static func is_compact_view(viewport: Vector2) -> bool:
 	return viewport.x < COMPACT_BELOW_W or viewport.y < COMPACT_BELOW_H
 
 
+## Does this keep-out share the band's vertical span? A panel entirely above
+## the band's top or below its limit cannot be covered by it.
+static func _spans(rect: Rect2, top: float, limit: float) -> bool:
+	return rect.end.y > top and rect.position.y < limit
+
+
 ## Where the stack goes and how many cards it can show, for a window size and
 ## a measured card height. Pure static math: a gate can ask it with no renderer
 ## and no display server.
+##
+## TWO SIZES, TWO JOBS (round 36, measured on a live 800x450 boot): the project
+## stretches a 1280x720 canvas into the window (`canvas_items` + `expand`), so
+## `get_visible_rect().size` answers 1280x720 while the frame the player sees is
+## 800x450. The old law read only the canvas, called 800x450 "wide", and put
+## the column at canvas x 925..1270 -- frame x 578..794, on top of the minimap.
+## `viewport` is the CANVAS (where Control offsets live); `drawn` is the window
+## (what the player sees) and it alone decides compact vs wide.
+##
+## `keep_out` is the list of HUD rects the stack must not cover, in canvas
+## space. The face reads them from its own siblings (Minimap, QuestTracker,
+## TargetFrame); a gate passes its own. The law never guesses a panel's rect.
 ##
 ## Returns {"ok": bool, "reason": String, "compact": bool, "rect": Rect2,
 ## "max_visible": int}. A window with no size is REFUSED BY NAME; the caller
 ## keeps its previous bound rather than dividing by zero.
 static func solve(viewport: Vector2, toast_height: float,
-		cap: int = MAX_VISIBLE_TOASTS, reserved: float = 0.0) -> Dictionary:
+		cap: int = MAX_VISIBLE_TOASTS, reserved: float = 0.0,
+		keep_out: Array = [], drawn: Vector2 = Vector2.ZERO) -> Dictionary:
 	if viewport.x < 1.0 or viewport.y < 1.0:
 		return {"ok": false, "compact": false, "rect": Rect2(), "max_visible": 0,
 			"reason": "no viewport size (%.0fx%.0f): the toast stack cannot be measured" % [viewport.x, viewport.y]}
-	var compact := is_compact_view(viewport)
+	var seen: Vector2 = drawn if drawn.x >= 1.0 and drawn.y >= 1.0 else viewport
+	var compact := is_compact_view(seen)
+	var h: float = maxf(MIN_TOAST_H, toast_height)
+	var limit: float = minf(viewport.y * 2.0 / 3.0, viewport.y - BOTTOM_RESERVE)
 	var width: float = STACK_WIDTH_COMPACT if compact else STACK_WIDTH
 	width = minf(width, maxf(80.0, viewport.x - 2.0 * STACK_EDGE))
 	var top: float = STACK_TOP if compact else STACK_TOP_WIDE
 	var x: float = STACK_EDGE if compact else maxf(STACK_EDGE, viewport.x - STACK_EDGE - width)
-	var h: float = maxf(MIN_TOAST_H, toast_height)
-	var limit: float = minf(viewport.y * 2.0 / 3.0, viewport.y - BOTTOM_RESERVE)
+
+	if compact:
+		# A panel that shares the band's vertical span narrows it, so the band
+		# stops at that panel's left edge instead of running under it.
+		for k in keep_out:
+			if not (k is Rect2) or not _spans(k, top, limit):
+				continue
+			if k.position.x > STACK_EDGE and k.position.x < x + width:
+				width = maxf(MIN_BAND_W, k.position.x - STACK_EDGE - KEEP_OUT_GAP)
+	else:
+		# The wide column hangs at the right edge, where the minimap and the
+		# tracker live. Move it left of the leftmost panel it would cover, then
+		# drop it below anything still in the way (the centred target frame).
+		var guard: int = 0
+		while guard < keep_out.size() + 1:
+			guard += 1
+			var moved := false
+			for k in keep_out:
+				if not (k is Rect2) or not _spans(k, top, limit):
+					continue
+				if Rect2(x, top, width, limit - top).intersects(k):
+					x = k.position.x - KEEP_OUT_GAP - width
+					moved = true
+					break
+			if not moved:
+				break
+		if x < STACK_EDGE:
+			# No column fits beside the panels: the compact band is the fallback.
+			compact = true
+			width = minf(STACK_WIDTH_COMPACT, maxf(80.0, viewport.x - 2.0 * STACK_EDGE))
+			x = STACK_EDGE
+			top = STACK_TOP
+
+	# Whatever the band, it never starts under a panel: drop below the lowest
+	# one it still intersects. Bounded by the number of panels, so no loop.
+	var guard2: int = 0
+	while guard2 < keep_out.size() + 1:
+		guard2 += 1
+		var blocked := false
+		for k in keep_out:
+			if not (k is Rect2) or not _spans(k, top, limit):
+				continue
+			if Rect2(x, top, width, limit - top).intersects(k):
+				top = k.end.y + KEEP_OUT_GAP
+				blocked = true
+				break
+		if not blocked:
+			break
+
 	var room: float = maxf(0.0, limit - top - maxf(0.0, reserved))
 	var by_room: int = int(floor(room / h))
 	var max_visible: int = mini(cap, by_room)
@@ -470,8 +543,9 @@ static func solve(viewport: Vector2, toast_height: float,
 		"rect": Rect2(x, top, width, room), "max_visible": max_visible}
 
 
-## The size the law measures: the viewport's, or the explicit one a resize (or
-## a gate) handed in.
+## The size the law measures for GEOMETRY: the canvas the Control offsets live
+## in (the viewport's visible rect), or the explicit one a resize (or a gate)
+## handed in.
 func _viewport_size() -> Vector2:
 	if _size_override != Vector2.ZERO:
 		return _size_override
@@ -479,6 +553,37 @@ func _viewport_size() -> Vector2:
 	if vp != null:
 		return vp.get_visible_rect().size
 	return size
+
+
+## The size the player actually SEES: the window, not the stretch canvas. This
+## is the only input to compact vs wide, because a 1280x720 canvas drawn into
+## an 800x450 window is a small screen whatever the canvas says.
+func _drawn_size() -> Vector2:
+	if _size_override != Vector2.ZERO:
+		return _size_override
+	var w := get_window()
+	if w != null and w.size.x >= 1.0 and w.size.y >= 1.0:
+		return Vector2(w.size)
+	return _viewport_size()
+
+
+## The HUD panels the stack must not cover, read from the face's own siblings
+## (hud_layer.tscn puts Minimap, QuestTracker and TargetFrame beside it). A
+## panel that is hidden or has no size is not a keep-out -- a hidden map must
+## not push announcements down.
+func _keep_out_rects() -> Array:
+	var out: Array = []
+	var parent := get_parent()
+	if parent == null:
+		return out
+	for panel_name in ["Minimap", "QuestTracker", "TargetFrame"]:
+		var panel := parent.get_node_or_null(NodePath(panel_name)) as Control
+		if panel == null or not panel.visible:
+			continue
+		if panel.size.x < 1.0 or panel.size.y < 1.0:
+			continue
+		out.append(panel.get_global_rect())
+	return out
 
 
 ## The one resize door. The viewport's `size_changed` signal calls it with the
@@ -529,7 +634,7 @@ func _reflow() -> void:
 		return
 	var reserved: float = MORE_ROW_H if not _toast_queue.is_empty() else 0.0
 	var plan: Dictionary = solve(_viewport_size(), _last_toast_height,
-		MAX_VISIBLE_TOASTS, reserved)
+		MAX_VISIBLE_TOASTS, reserved, _keep_out_rects(), _drawn_size())
 	if not bool(plan.get("ok", false)):
 		var reason := String(plan.get("reason", "the toast stack cannot be measured"))
 		if _refusal_logged != reason:
@@ -780,7 +885,8 @@ func _on_toast_resized(panel: Control) -> void:
 		_last_toast_height = panel.size.y
 	var before: int = int(_plan.get("max_visible", -1))
 	var plan: Dictionary = solve(_viewport_size(), _last_toast_height,
-		MAX_VISIBLE_TOASTS, MORE_ROW_H if not _toast_queue.is_empty() else 0.0)
+		MAX_VISIBLE_TOASTS, MORE_ROW_H if not _toast_queue.is_empty() else 0.0,
+		_keep_out_rects(), _drawn_size())
 	if bool(plan.get("ok", false)) and int(plan["max_visible"]) != before:
 		_reflow()
 
