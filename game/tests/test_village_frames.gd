@@ -108,9 +108,27 @@ func _initialize() -> void:
 	_radius = ZoneSpawnerRef.world_radius()
 	_spawn = (TerrainGenRef.SPAWN_CENTER as Vector3).normalized()
 	_run()
+	_test_build_line()
 	print("")
 	print("VillageFrames: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)
+
+
+## The boot log's one sentence about the plaza. The builder spoke only through
+## push_warning, so a success was silent and a boot log could not answer "is
+## the village drawn?" -- the question round 35 had to answer with three
+## frames. A built frame names what stands, a refused one names the first
+## sentence, and a report with no reason says THAT instead of inventing one.
+func _test_build_line() -> void:
+	var ok: String = _frame.build_line({"built": ["VillageHall", "Forge"], "refused": [], "seats": [], "closest_pair_m": 2.0})
+	_assert(ok == "starter village built 2 structure(s): VillageHall, Forge",
+		"a built frame names how many structure(s) stand and which (%s)" % ok)
+	var refused: String = _frame.build_line({"built": [], "refused": ["GeneralStore: footprint 6.0 m overlaps VillageHall's 12.0 m", "second row"], "seats": [], "closest_pair_m": -1.0})
+	_assert(refused.contains("built NOTHING") and refused.contains("2 row(s) refused") and refused.contains("GeneralStore"),
+		"a refused frame says NOTHING, how many rows failed, and the first sentence (%s)" % refused)
+	var empty: String = _frame.build_line({})
+	_assert(empty.contains("built NOTHING") and empty.contains("no reason"),
+		"an empty report names the missing reason instead of inventing one (%s)" % empty)
 
 
 func _assert(cond: bool, label: String) -> void:
