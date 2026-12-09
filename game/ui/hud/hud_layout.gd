@@ -16,8 +16,8 @@
 ##
 ## Pure static math, so a test can ask it at 800x450, 1280x720 and 1920x1080
 ## and prove zero intersections without a renderer.
-class_name HudLayout
 extends RefCounted
+class_name HudLayout
 
 ## The right edge inset the scene authored (offsets -10 from the right).
 const EDGE: float = 10.0
