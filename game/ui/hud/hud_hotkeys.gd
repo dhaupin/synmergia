@@ -32,6 +32,9 @@ var _world_map: Node
 var _chat: Node
 var _faction_ui: Node
 var _achievement_ui: Node
+## The last refusal this dispatcher logged, so a held key does not print per
+## frame (an empty string means the last key was taken).
+var _refusal_logged: String = ""
 
 
 func bind(hud: CanvasLayer) -> void:
@@ -82,6 +85,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	var action := _action_for_key(k)
 	if action == "":
 		return
+	# A key that means two things is REFUSED, not swallowed. The law keeps the
+	# authored DEFAULTS unique, but a player's saved rebind can still put a HUD
+	# stop on a key a body polls (quests on Q) or two HUD stops on one key. This
+	# dispatcher runs in _unhandled_input and swallowing such a key is how a
+	# rebind silently kills dodge or walk -- so the body keeps the key and the
+	# player is told why, once.
+	var refusal := refusal_for(k, _input_manager())
+	if refusal != "":
+		_refuse_once(refusal)
+		return
+	_refusal_logged = ""
 	# Only a key this dispatcher really serves is swallowed: movement, sprint,
 	# abilities and targeting share this phase with the body's poll, and eating
 	# one of those would kill the action it belongs to.
@@ -108,10 +122,81 @@ func _action_for_key(event: InputEventKey) -> String:
 	return other if _is_hud_action(other) else ""
 
 
+## Every action a key means RIGHT NOW, split by owner. The law keeps the
+## authored defaults unique; a player's saved rebind can still put two bindings
+## on one key, and this is the one door that sees it. `im` is the InputManager
+## (it reads the saved keycode); without one the law's defaults answer.
+static func claims_for_key(event: InputEventKey, im: Node) -> Dictionary:
+	var hud: Array = []
+	var gameplay: Array = []
+	var code: int = event.physical_keycode
+	if code == 0:
+		code = event.keycode
+	for setting_key in KeybindLaw.setting_keys():
+		var action := KeybindLaw.action_for(String(setting_key))
+		if action == "":
+			continue
+		var matches := false
+		if im != null and im.has_method("matches_setting"):
+			matches = bool(im.matches_setting(event, String(setting_key)))
+		else:
+			matches = KeybindLaw.default_for(String(setting_key)) == code
+		if not matches:
+			continue
+		if _is_hud_action(action):
+			hud.append(action)
+		else:
+			gameplay.append(action)
+	for action in KeybindLaw.other_actions():
+		if KeybindLaw.other_key(String(action)) != code:
+			continue
+		if _is_hud_action(String(action)):
+			hud.append(String(action))
+		else:
+			gameplay.append(String(action))
+	return {"hud": hud, "gameplay": gameplay}
+
+
+## "" when the HUD may take this key; otherwise the reason it must NOT, BY
+## NAME. Two HUD stops on one key means neither is taken (the player cannot say
+## which they meant); a HUD stop sharing a key with a body action means the body
+## keeps it (a key that dodges must dodge).
+static func refusal_for(event: InputEventKey, im: Node) -> String:
+	var claims := claims_for_key(event, im)
+	var hud: Array = claims["hud"]
+	var gameplay: Array = claims["gameplay"]
+	var code: int = event.physical_keycode
+	if code == 0:
+		code = event.keycode
+	if hud.size() > 1:
+		return "key %d means %s: two HUD stops on one key, so neither is taken" % [code, ", ".join(hud)]
+	if hud.size() == 1 and gameplay.size() > 0:
+		return "key %d means %s and %s: the HUD leaves it to the body" % [code, String(hud[0]), ", ".join(gameplay)]
+	return ""
+
+
+## Say a refusal once per distinct reason. A held key repeats the event, and a
+## warning per frame is noise, not a receipt.
+func _refuse_once(reason: String) -> void:
+	if reason == _refusal_logged:
+		return
+	_refusal_logged = reason
+	var gl := _glog()
+	if gl != null and gl.has_method("warn"):
+		gl.warn("HudHotkeys: %s" % reason)
+
+
+func _glog() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	return tree.root.get_node_or_null(NodePath("GameLog"))
+
+
 ## True for the actions THIS file serves: a MenuManager panel, one of the three
 ## HUD children, or the back stack. Everything else (movement, abilities,
 ## targeting, sit/emote/chat) belongs to a body or to another service.
-func _is_hud_action(action: String) -> bool:
+static func _is_hud_action(action: String) -> bool:
 	if action == "":
 		return false
 	if KeybindLaw.hud_special_for(action) != "":
@@ -184,13 +269,26 @@ func _handle_escape() -> void:
 ## swallows the press so the toggle does not fight it; walking, it opens the
 ## stable. KeybindLaw.SHARED_KEYS names this share.
 func _mount_or_stable() -> void:
+	# Tree lookups, not bare autoload identifiers: this file is preloaded by a
+	# `--script` gate (test_hud_hotkeys), and a bare `GameManager` fails to
+	# COMPILE when autoloads are absent -- which took the whole dispatcher with
+	# it. The rest of this file already asks the tree.
 	var rider_id := ""
-	if GameManager and GameManager.selected_character_data:
-		rider_id = str(GameManager.selected_character_data.id)
-	if RideService != null and rider_id != "" \
-			and RideService.active_mount_id(rider_id) != "":
+	var gm := _autoload("GameManager")
+	if gm != null and gm.selected_character_data:
+		rider_id = str(gm.selected_character_data.id)
+	var ride := _autoload("RideService")
+	if ride != null and rider_id != "" \
+			and ride.active_mount_id(rider_id) != "":
 		return
 	_toggle_panel("mounts")
+
+
+func _autoload(node_name: String) -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	return tree.root.get_node_or_null(NodePath(node_name))
 
 
 func _toggle_panel(panel_id: String) -> void:

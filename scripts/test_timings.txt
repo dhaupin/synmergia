@@ -333,6 +333,7 @@ test_icon_paths	6
 test_ignore_book_loop	7
 test_input_consumers	5
 test_input_law	7
+test_hud_hotkeys	6
 test_input_parity	7
 test_instance_boss	6
 test_instance_completion	9
