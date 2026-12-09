@@ -590,3 +590,4 @@ test_spawn_facing	18
 test_starter_grant	6
 test_offline_persistence	8
 test_zone_announce	8
+test_village_look	6

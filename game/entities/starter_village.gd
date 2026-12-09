@@ -83,6 +83,8 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 	var report: Dictionary = _build_authored_frame(village, planet_radius,
 		surface_lift, walk_surface_h)
 	_build_harbor(village, planet_radius, surface_lift, walk_surface_h)
+	if not (report.get("built", []) as Array).is_empty():
+		_build_fill(village, planet_radius, surface_lift, walk_surface_h)
 	for refused in (report["refused"] as Array):
 		push_warning("StarterVillage: %s" % str(refused))
 	village.set_meta("village_frames", report)
@@ -296,6 +298,57 @@ static func _build_harbor(village: Node3D, planet_radius: float,
 		rad_to_deg(harbor_bearing), float(TerrainGen.SPAWN_APRON_OUTER_ANG))
 	_structure(village, harbor_dir, planet_radius, surface_lift,
 		walk_surface_h, "HarborDock")
+
+
+## THE VILLAGE'S OWN FILL (round 39). Why it exists: the world's ambient is
+## the sky's (SkyLaw owns it) and at day it reads on horizontal ground, but a
+## VERTICAL wall that faces away from the sun received almost nothing -- real
+## 800x450 frames showed the hall and forge as near-black cutouts while the
+## grass, the roofs' sun-side slopes and the window strips were lit. That is a
+## lighting gap the village can answer for itself without touching the
+## world's ambient or inventing a second sun: one soft, shadowless omni at the
+## plaza's own seat, low energy, sky-tinted, ranged to the frame's widest row.
+## Every number lives here, and `fill_spec()` is the one reader a gate uses.
+const FILL_ENERGY: float = 0.35
+const FILL_RANGE_M: float = 70.0
+const FILL_HEIGHT_M: float = 8.0
+const FILL_ATTENUATION: float = 1.0
+const FILL_COLOR: Color = Color(0.72, 0.80, 0.95)
+
+
+## What the fill is, as data a gate can assert without a renderer.
+static func fill_spec() -> Dictionary:
+	return {
+		"name": "VillageFill",
+		"energy": FILL_ENERGY,
+		"range_m": FILL_RANGE_M,
+		"height_m": FILL_HEIGHT_M,
+		"attenuation": FILL_ATTENUATION,
+		"color": FILL_COLOR,
+	}
+
+
+## The plaza fill: ONE shadowless omni over the spawn seat, sized by the frame's
+## own widest row (FILL_RANGE_M covers the 60 m store row with headroom). A
+## village that built nothing gets no light -- a dark plaza is already named by
+## `build_line()`, and a lamp over an empty ring would hide that refusal.
+static func _build_fill(village: Node3D, planet_radius: float,
+		surface_lift: float, walk_surface_h: Callable) -> OmniLight3D:
+	var spawn: Vector3 = TerrainGen.SPAWN_CENTER
+	var ground: float = surface_lift + float(walk_surface_h.call(spawn))
+	var base := maxf(0.0, planet_radius + ground)
+	var fill := OmniLight3D.new()
+	fill.name = "VillageFill"
+	fill.light_color = FILL_COLOR
+	fill.light_energy = FILL_ENERGY
+	fill.omni_range = FILL_RANGE_M
+	fill.omni_attenuation = FILL_ATTENUATION
+	# A fill is not a shadow caster: one extra shadow pass per frame buys
+	# nothing a soft upward bounce should show.
+	fill.shadow_enabled = false
+	fill.position = spawn * base + spawn * FILL_HEIGHT_M
+	village.add_child(fill)
+	return fill
 
 
 ## An EXACT great-circle step: the arc from spawn is `reach_rad` radians at
