@@ -18,6 +18,74 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-09e -- round 38: the toasts leave the centre, an offline character survives a restart, and the boot stops announcing other bodies
+
+Three lanes off `92c5bf09`, briefs in `labs/lanes/lane-38-*.md`, merged
+`--no-ff`: centre `4b6311d0`, persist `50e2bfa8`, zonespam `a271c33b`. All
+three lanes read real 800x450 frames.
+
+- **The centre band is now a rejection, not a preference.** Measured: on a
+  1280x720 window with the real minimap and tracker rects, round 36's keep-out
+  walk moved the 345 px column left of those panels and landed it at canvas x
+  **587..932** = frame x **367..583** on an 800x450 capture, which is the middle
+  third where three separate frames showed the stack. `notification_toast.gd`
+  now has a public `centre_band(size)` and a placement LADDER -- wide column at
+  the edge, column right of the centre narrowed by any panel that starts
+  inside it, left band at 230/200/160/120 px, then the band above the centre --
+  and a candidate that intersects the centre band, a HUD panel, or cannot hold
+  one whole card is rejected and the next is asked. `test_toast_viewport`
+  **61 -> 81 passed, 0 failed** (the round-36 rect as the negative control, the
+  three window classes with `HudLayout`'s real rects, a 360x300 window, and a
+  live 1280x720 face). Real frame (`artifacts/play/lane38-centre.png`, frame
+  14756): three cards at the top left, "4 more announcements waiting" under
+  them, and the centre clear. Gap: compact cards are one-line ellipses and
+  read narrow -- a design call, not a law.
+- **An offline character survives the restart.** Root cause: `DurableStore`
+  snapshots were enabled only on the web (`OS.has_feature("web")`), with a real
+  reason -- a `--script` run shares one `user://` sandbox and a snapshot there
+  leaks state between runs -- so a DESKTOP player ran on pure memory and the
+  accounting and character blobs died with the process. The law is now a pure
+  `snapshot_law(is_web, is_script, override)`: web on, `--script` off, desktop
+  player session on, `SYN_DURABLE=1|0` overrides, any other value NAMED and the
+  law decides. `open()` takes a `snapshot_root`, and the store exposes
+  `snapshots_enabled()` / `snapshot_reason()` / `snapshot_path()` /
+  `snapshot_refusal()` (a corrupt file is a named refusal; a first boot is not
+  an error). The Lobby now says "Saved characters could not be read: ..." for a
+  missing store or a corrupt blob, while an honest empty account still says
+  "No characters yet" -- they used to share one string. New gate
+  `test_offline_persistence` **37 passed, 0 failed** (the law table, a write ->
+  fresh-store read round trip, first boot, corrupt file, the snapshots-off
+  isolation law, the Lobby's refusals and blob keys). Seen across TWO real
+  boots: the first wrote `accounts.json` (561 B) and `characters.json` (521 B);
+  the second logged in, listed `Hero * Lv 1 human human_warrior`, and entered
+  the world at frame 3642 (`artifacts/play/lane38-boot2-lobby.png`). Gap: the
+  Lobby-corrupt line is pinned by source text, not by instantiating the Lobby
+  (it reads autoloads by bare name and will not load in `--script` mode).
+- **The five zones were other bodies walking.** Measured from the boot log: the
+  five `Entered: ...` notices were sent to `entity_31..entity_40` -- NPCs and a
+  Training Dummy -- not to the hero. `entity_enter_zone` guarded its
+  announcement with a player type check, but `perform_seamless_transition`
+  called the same door for every body, so each NPC that crossed a seam spoke on
+  the local screen; the boot's own zone re-assert announced too because it
+  rides that path. The player check now lives inside `_announce_player_zone`
+  (one law for both paths; music still follows any body, so the audio gate
+  stays true), `perform_seamless_transition` takes `announce := true`, and
+  `reassert_zone` is quiet by default because a correction is bookkeeping, not
+  a walk. New gate `test_zone_announce` **17 checks** (red first with the guard
+  removed: 6 legs failed showing `announce_foe` entries). One real boot after
+  the fix: exactly one notice, `Entered: Haven Coliseum`, and the frame
+  (`artifacts/play/lane38-zonespam.png`) shows no toast stack, the tracker
+  filled, the village and the hero in view. Gap: no live walk between zones, so
+  a real transition is proven in the test only.
+- **What the frames now agree on next.** In the daylight zonespam frame the
+  hall and forge still read as near-black shapes (a surface/light question,
+  named by two lanes). Round 39 starts there.
+- **Registry.** New tests `test_offline_persistence` (5 s) and
+  `test_zone_announce` (6 s), both in `[world]`; the merge conflicted in
+  `scripts/testsets.conf` AND `scripts/test_timings.txt` and both rows were
+  kept in each. Plan pinned **578 tests**, ests [471, 471, 469, 468].
+  Merged-tree gates: 8/8 (35 s), 0 unresolvable names.
+
 ## 2026-12-09d -- round 37: the identity retry outlasts the boot, the tracker drops its markup, and the moon fill has a floor
 
 Three lanes off `19de70d0`, briefs in `labs/lanes/lane-37-*.md`, merged
