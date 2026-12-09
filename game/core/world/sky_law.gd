@@ -68,6 +68,26 @@ const LAMP_FALLBACK_TOP_M: float = 1.8
 const LAMP_RAMP_LO: float = 0.15
 const LAMP_RAMP_HI: float = 0.75
 
+## MOONLIGHT FILL: the directional light that draws a wall, not just a lawn.
+##
+## The lamp is a POINT light on the body and the ambient is flat, so at night a
+## house wall facing the sky got nothing but the flat fill and read as a black
+## shape (round 36's frame: whole-frame mean 20.9/255, walls 16-22 against
+## grass 20.6). The moon's own light existed (`entities/sky_moon.gd`) but was a
+## pure MULTIPLE of the synodic phase -- no floor, so a new moon lit nothing --
+## and its rotation was never assigned, so it did not ride the moon at all.
+##
+## This is the one law for that fill: the energy keeps a floor (a navigable
+## night is not a reward for the moon's phase), the direction is the moon's
+## own, and both are pure functions of the phase so a test can read them.
+const MOON_FILL_MAX: float = 0.45
+## The share of MOON_FILL_MAX that stays at a NEW moon. A fully unlit moon is
+## astronomy; a village you cannot walk through is a bug.
+const MOON_FILL_FLOOR: float = 0.30
+const MOON_FILL_COLOR: Color = Color(0.62, 0.70, 0.88)
+## The fill ramps in with the night weight. At high day it is exactly 0.0.
+const FILL_RAMP_HI: float = 0.35
+
 ## Sky dome ramp ends. The zenith stays a deeper blue than the horizon so the
 ## gradient reads as air rather than a painted wall.
 const ZENITH_NIGHT: Color = Color(0.02, 0.035, 0.09)
@@ -161,6 +181,35 @@ static func lamp_energy(phase: float) -> float:
 	if night <= LAMP_RAMP_LO:
 		return 0.0
 	return LAMP_ENERGY * smoothstep(LAMP_RAMP_LO, LAMP_RAMP_HI, night)
+
+
+## The directional fill's energy at a phase and a synodic phase fraction
+## (0 = new moon, 1 = full). Exactly 0.0 through the day, and never 0.0 at
+## night: the floor is what a new moon keeps.
+static func moon_fill_energy(phase: float, lit_fraction: float) -> float:
+	var night: float = night_factor(phase)
+	if night <= 0.0:
+		return 0.0
+	var lit: float = clampf(lit_fraction, 0.0, 1.0)
+	var shape: float = MOON_FILL_FLOOR + (1.0 - MOON_FILL_FLOOR) * lit
+	return MOON_FILL_MAX * shape * smoothstep(0.0, FILL_RAMP_HI, night)
+
+
+## The direction a lamp must TRAVEL to look like moonlight: from the moon in
+## the sky (`moon_dir`, ground -> moon) down onto the world. Godot's
+## DirectionalLight3D shines along its own local -Z, so the basis that carries
+## the fill is the one whose +Z points AT the moon.
+static func moon_fill_basis(moon_dir: Vector3) -> Basis:
+	if moon_dir.length_squared() <= 0.000001:
+		return Basis()
+	return Basis.looking_at(-moon_dir.normalized(), Vector3.UP)
+
+
+## Why the moon fill cannot point anywhere, BY NAME; "" when it can.
+static func moon_fill_refusal(moon_dir: Vector3) -> String:
+	if moon_dir.length_squared() <= 0.000001:
+		return "no moon in the sky: the night fill has no direction to ride"
+	return ""
 
 
 ## Why the night light cannot exist right now, BY NAME; "" when it can. The
