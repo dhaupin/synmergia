@@ -176,20 +176,53 @@ var body_model_anim: AnimationPlayer = null
 ## priorities). Null until a body mounts; every play routes through it.
 var rig_animator: RigAnimator = null
 var _body_model: ModelData = null
+## The identity the CURRENT mount wears. A body that mounts before its
+## character record lands (a resume) must be able to MOUNT AGAIN when the
+## record arrives with a different species/presentation -- see
+## `_retry_identity()`.
+var _mounted_species: String = ""
+var _mounted_body_type: String = ""
+## The last reason the species body could not mount ("" once it did). A body
+## that renders as a primitive is a missing asset, never a guessed path -- and
+## never a silent covering: the reason is readable and logged once.
+var _identity_refusal: String = ""
+## The retry window is WALL CLOCK, not an attempt count: what a body waits for
+## is the CONTENT BOOT (the character record and the model catalog land in boot
+## waves after the world body can exist). Measured on a slow boot (round 36):
+## the starter-quest wave ran 41.9 s after ready, and DataService has no model
+## records until its own load ends -- so the old 24 x 0.25 s = 6.0 s window
+## expired with the hero still an anonymous ball and no further attempt. The
+## spacing backs off to a ceiling so a long wait costs almost nothing.
+const IDENTITY_RETRY_SEC: float = 0.25
+const IDENTITY_RETRY_MAX_SEC: float = 2.0
+const IDENTITY_WINDOW_S: float = 120.0
+## The content boot this window was measured against (round 36, named in the
+## gate so a shorter window cannot silently come back).
+const IDENTITY_MEASURED_BOOT_S: float = 41.9
+var _identity_attempts: int = 0
+var _identity_timer: Timer = null
+## When the current retry window opened (ms). 0 = no window open.
+var _identity_window_start_ms: int = 0
+## The documented identity when NO record exists yet. Never CACHED into
+## `_species_id` / `_body_type`: a record that lands later must win.
+const DEFAULT_SPECIES: String = "human"
+const DEFAULT_BODY_TYPE: String = "male"
 
 
 ## ONE source for "which species is this body". The hitbox law and the
 ## body model both read it, so a body can never wear one species' capsule
 ## and another species' mesh.
 func resolve_species_id() -> String:
-	if not _species_id.is_empty():
-		return _species_id
-	_species_id = "human"
 	var gm := _gm()
 	var char_data = gm.selected_character_data if is_instance_valid(gm) else null
 	if char_data != null and "species_id" in char_data and not str(char_data.species_id).is_empty():
 		_species_id = str(char_data.species_id)
-	return _species_id
+		return _species_id
+	# No record yet (a resume builds the body before the account record lands).
+	# Answer the documented default but do NOT cache it: the old code wrote
+	# "human" into `_species_id` here, so a later akkan/synthetic record could
+	# never change the body it already wore.
+	return _species_id if not _species_id.is_empty() else DEFAULT_SPECIES
 
 ## WHICH PRESENTATION this body wears -- the second half of its identity
 ## (species, body_type). CharacterData.body_type is the ONE source; an empty
@@ -198,14 +231,12 @@ func resolve_species_id() -> String:
 ## resolve_species_id() so a caller reading one reads the other from the same
 ## place.
 func resolve_body_type() -> String:
-	if not _body_type.is_empty():
-		return _body_type
-	_body_type = "male"
 	var gm := _gm()
 	var char_data = gm.selected_character_data if is_instance_valid(gm) else null
 	if char_data != null and "body_type" in char_data and not str(char_data.body_type).is_empty():
 		_body_type = str(char_data.body_type)
-	return _body_type
+		return _body_type
+	return _body_type if not _body_type.is_empty() else DEFAULT_BODY_TYPE
 
 
 ## Resolve + apply the player collision shape. FAIRNESS RULE (species PvP):
@@ -286,13 +317,43 @@ func _ready() -> void:
 
 ## Mount the species body from its ModelData record (#194). Stores the
 ## mount so the body can animate from the record's own clip list.
-func _apply_species_model() -> void:
-	if _ds() == null:
+func _apply_species_model(refresh: bool = false) -> void:
+	var species := resolve_species_id()
+	var presentation := resolve_body_type()
+	if body_model != null and not refresh \
+			and species == _mounted_species and presentation == _mounted_body_type:
 		return
-	var mounted: Dictionary = PlayerBodyModel.mount_body(self, resolve_species_id(), resolve_body_type(), _ds())
+	if _ds() == null:
+		_refuse_identity("no DataService: the species body has no record source yet")
+		_arm_identity_retry()
+		return
+	var mounted: Dictionary = PlayerBodyModel.mount_body(self, species, presentation, _ds())
+	if mounted.get("root", null) == null:
+		_refuse_identity("no model record mounted for %s/%s (placeholder kept visible)" % [species, presentation])
+		_arm_identity_retry()
+		return
+	# A SECOND mount (the record landed later, or a different presentation):
+	# release the old root so the body never wears two models at once.
+	if body_model != null and is_instance_valid(body_model):
+		var old_parent: Node = body_model.get_parent()
+		if old_parent != null:
+			old_parent.remove_child(body_model)
+		# Rename before the deferred free: the NEW root is added on this frame,
+		# and two children cannot both be named ModelRoot (the engine would
+		# suffix the new one), so the released node steps aside first.
+		body_model.name = "ModelRootReleased"
+		body_model.queue_free()
 	body_model = mounted.get("root", null)
 	body_model_anim = mounted.get("anim", null)
 	_body_model = mounted.get("model", null)
+	_mounted_species = species
+	_mounted_body_type = presentation
+	_identity_refusal = ""
+	# A body that mounted the DEFAULT identity (no character record yet) must
+	# keep watching for the record: the resume path can hand it over later, and
+	# the record's species then wins over the default.
+	if _character_record() == null:
+		_arm_identity_retry()
 	rig_animator = null
 	if body_model != null:
 		rig_animator = RigAnimator.new(body_model, body_model_anim, _body_model)
@@ -305,6 +366,94 @@ func _apply_species_model() -> void:
 		if inventory_component != null and inventory_component.has_method("refresh_gear_visuals"):
 			inventory_component.refresh_gear_visuals()
 		_update_body_model_anim(0.0)
+
+
+## Why the species body is a primitive right now, BY NAME; "" once mounted.
+func identity_refusal() -> String:
+	return _identity_refusal
+
+
+## The character record this body belongs to, or null before it lands.
+func _character_record():
+	var gm := _gm()
+	if not is_instance_valid(gm):
+		return null
+	return gm.selected_character_data
+
+
+## Log a refusal ONCE per distinct reason, and keep the placeholder visible.
+func _refuse_identity(reason: String) -> void:
+	if reason == _identity_refusal:
+		return
+	_identity_refusal = reason
+	var gl := _glog()
+	if gl:
+		gl.warn("PlayerBase: species body not mounted -- %s" % reason)
+
+
+## Retry the mount for a bounded window, because the character record and the
+## model catalog both land after the body can exist (a resume). A timer, not a
+## per-frame poll: a body that has its model must pay nothing.
+func _arm_identity_retry() -> void:
+	if _identity_timer != null and is_instance_valid(_identity_timer):
+		if not _identity_timer.is_stopped():
+			return
+		# A fresh wait opens a fresh window: the reason it was armed for may
+		# only appear now (a resume hands the record over at any time).
+		_identity_attempts = 0
+		_identity_window_start_ms = Time.get_ticks_msec()
+		_identity_timer.wait_time = IDENTITY_RETRY_SEC
+		_identity_timer.start()
+		return
+	var t := Timer.new()
+	t.name = "IdentityRetry"
+	t.wait_time = IDENTITY_RETRY_SEC
+	t.one_shot = false
+	t.autostart = false
+	t.timeout.connect(_on_identity_retry_tick)
+	add_child(t)
+	_identity_timer = t
+	_identity_attempts = 0
+	_identity_window_start_ms = Time.get_ticks_msec()
+	t.start()
+
+
+## The spacing before attempt N: the base doubling to a ceiling. Pure, so a
+## gate can ask it (and so the number is one law, not a spread of literals).
+static func identity_retry_spacing(attempt: int) -> float:
+	var step: int = maxi(attempt, 0)
+	return minf(IDENTITY_RETRY_SEC * pow(2.0, float(step)), IDENTITY_RETRY_MAX_SEC)
+
+
+## Has the retry window expired? Wall clock: the thing a body waits for is the
+## content boot, so a count of ticks is the wrong meter.
+static func identity_retry_expired(elapsed_s: float) -> bool:
+	return elapsed_s >= IDENTITY_WINDOW_S
+
+
+func _on_identity_retry_tick() -> void:
+	var elapsed_s: float = float(Time.get_ticks_msec() - _identity_window_start_ms) / 1000.0
+	if identity_retry_expired(elapsed_s):
+		if _identity_timer != null:
+			_identity_timer.stop()
+		if not _identity_refusal.is_empty():
+			var gl := _glog()
+			if gl:
+				gl.warn("PlayerBase: species body still not mounted after %.0f s -- %s" % [elapsed_s, _identity_refusal])
+		return
+	_apply_species_model()
+	# A mount that succeeded AND a record that is here means nothing is left to
+	# wait for: stop paying the timer. A mount on the DEFAULT identity with no
+	# record keeps watching, because the resume hand-over can still arrive.
+	if body_model != null and _identity_refusal.is_empty() and _character_record() != null:
+		if _identity_timer != null and not _identity_timer.is_stopped():
+			_identity_timer.stop()
+		return
+	_identity_attempts += 1
+	if _identity_timer != null:
+		# Backoff takes effect on the next cycle (a running Timer keeps the
+		# interval it started with).
+		_identity_timer.wait_time = identity_retry_spacing(_identity_attempts)
 
 
 ## The scene's placeholder primitive is what the record REPLACES, so it is
