@@ -35,6 +35,11 @@
 ##   7 LOOP     every loop ends at its DECODED frame count (the cues import
 ##              QOA-compressed, so `data.size() / 2` put an 11.88 s track's
 ##              loop point at 2.4 s), and a stop NAMES the silence it leaves.
+##   8 FADE     an ambience bed fades IN and OUT over the authored length (a
+##              leaving bed drops out of the layer state at once but stays
+##              audible until its ramp ends), a music stop fades instead of
+##              cutting while `current_music()` names the silence from frame
+##              one, and a player's mute toggle is silence NOW.
 ##
 ## Nothing here was listened to: every leg is a bus index, a dB, a frame count,
 ## a stream flag or a persisted number. Run:
@@ -82,6 +87,8 @@ func _run() -> void:
 	_zone_music()
 	_loop_truth()
 	await _crossfade()
+	await _ambience_fade()
+	await _stop_fade()
 	await _settings_door()
 	_finish()
 
@@ -196,10 +203,15 @@ func _zone_music() -> void:
 		_audio.current_music() == "vault_descent",
 		"music='%s'" % _audio.current_music())
 	if empty != null:
+		# This leg judges the NAME of a zone with no cue. The stop it triggers now
+		# rides the authored fade, so the cut is pinned here; the fade itself has
+		# its own legs in _stop_fade().
+		_audio.set_crossfade_sec(0.0)
 		zm._announce_player_zone(null, empty)
 		_check("a zone with no cue is named silence, not the last track",
 			_audio.current_music().begins_with("silent") and not _audio._music_player.playing,
 			"music='%s' playing=%s" % [_audio.current_music(), str(_audio._music_player.playing)])
+		_audio.set_crossfade_sec(AudioMixData.crossfade_seconds())
 
 
 # --- 5b. the crossfade law --------------------------------------------------
@@ -386,7 +398,11 @@ func _loop_truth() -> void:
 	_check("a zone cue is named in the state before the stop",
 		plains != null and _audio.music_zone_state() == "synmergia_theme",
 		"state='%s'" % _audio.music_zone_state())
+	# This leg judges the NAME, not the ramp: a cut pins the same-frame stop.
+	# The authored stop FADE has its own legs in _stop_fade().
+	_audio.set_crossfade_sec(0.0)
 	_audio.stop_music()
+	_audio.set_crossfade_sec(AudioMixData.crossfade_seconds())
 	_check("stop_music leaves a NAMED silence, not the stopped track's name",
 		not _audio._music_player.playing and _audio.current_music().begins_with("silent")
 		and _audio.music_zone_state() != "synmergia_theme",
@@ -398,6 +414,140 @@ func _loop_truth() -> void:
 		and _audio.music_zone_state().contains("disabled"),
 		"music='%s' state='%s'" % [_audio.current_music(), _audio.music_zone_state()])
 	_audio.apply_audio_settings({"enable_music": true})
+
+
+# --- 8. ambience and stop ride the fade -----------------------------------
+##
+## A weather bed that APPEARS or LEAVES is a cue change, so it rides the same
+## authored length as music. Two traps the legs below pin: a leaving bed must
+## drop out of `_loop_players` at once (that map answers what is PLAYING, and
+## the weather layer is gone) while it stays audible until its ramp ends; and a
+## gain change on a bed that already runs stays DIRECT (the weather drifting is
+## a mixer move, not a cue) -- a per-tick tween would animate a bed that is
+## supposed to never restart.
+func _ambience_fade() -> void:
+	_audio.stop_ambience()
+	_audio.set_crossfade_sec(0.2)
+	_audio.apply_weather({"wind_loop": 1.0})
+	var wind = _audio._loop_players.get("wind", null)
+	_check("an ambience bed opens at the silence floor",
+		wind != null and is_instance_valid(wind) and wind.playing
+		and absf(wind.volume_db - _audio.SILENCE_DB) <= 0.01,
+		"wind=%s dB floor=%.1f" % [str(wind.volume_db) if wind != null else "none", _audio.SILENCE_DB])
+	if wind == null:
+		_audio.stop_ambience()
+		_audio.set_crossfade_sec(AudioMixData.crossfade_seconds())
+		return
+	var target: float = _audio._gain_db(1.0)
+	await create_timer(0.1).timeout
+	var rising: float = wind.volume_db
+	_check("the entry ramp is rising toward the layer gain",
+		rising > _audio.SILENCE_DB + 1.0 and rising < target,
+		"%.1f dB -> %.1f dB (target %.1f)" % [_audio.SILENCE_DB, rising, target])
+	await create_timer(0.25).timeout
+	_check("the bed settles at the layer gain, not before it",
+		absf(wind.volume_db - target) <= 0.5,
+		"%.2f dB vs %.2f dB" % [wind.volume_db, target])
+	# A weather drift on a RUNNING bed is direct: the level is the new gain on
+	# the same frame, with no tween to advance.
+	_audio.apply_weather({"wind_loop": 0.5})
+	_check("a running bed follows a gain change directly",
+		absf(wind.volume_db - _audio._gain_db(0.5)) <= 0.01,
+		"%.2f dB vs %.2f dB" % [wind.volume_db, _audio._gain_db(0.5)])
+	# The bed leaves: state first, sound second.
+	var before_exit: float = wind.volume_db
+	_audio.apply_weather({})
+	_check("a leaving bed drops out of the layer state at once",
+		not _audio._loop_players.has("wind") and _audio.current_layers().is_empty(),
+		"loops=%s layers=%s" % [str(_audio._loop_players.keys()), str(_audio.current_layers())])
+	_check("the leaving bed is still audible on its first frame",
+		wind.playing and wind.stream != null, "playing=%s" % str(wind.playing))
+	await create_timer(0.1).timeout
+	var falling: float = wind.volume_db
+	_check("the exit ramp is falling",
+		wind.playing and falling < before_exit,
+		"%.1f dB -> %.1f dB" % [before_exit, falling])
+	await create_timer(0.3).timeout
+	_check("the leaving bed is stopped and RELEASED at the end",
+		not wind.playing and wind.stream == null,
+		"playing=%s stream=%s" % [str(wind.playing), str(wind.stream)])
+	# The authored zero is a legal CUT for a bed too.
+	_audio.set_crossfade_sec(0.0)
+	_audio.apply_weather({"wind_loop": 0.5})
+	var cut_wind = _audio._loop_players.get("wind", null)
+	_check("a zero fade CUTS a bed in on the same frame",
+		cut_wind != null and cut_wind.playing
+		and absf(cut_wind.volume_db - _audio._gain_db(0.5)) <= 0.01,
+		"wind=%s dB gain=%.2f" % [str(cut_wind.volume_db) if cut_wind != null else "none", _audio._gain_db(0.5)])
+	_audio.apply_weather({})
+	_check("a zero fade CUTS a bed out on the same frame",
+		cut_wind == null or not cut_wind.playing,
+		"playing=%s" % (str(cut_wind.playing) if cut_wind != null else "none"))
+	_audio.stop_ambience()
+	_audio.set_crossfade_sec(AudioMixData.crossfade_seconds())
+
+
+## A stop is a cue change: the cue ramps to the floor and is released at the
+## end, while the NAME is dropped on the first frame (a stop that keeps naming
+## its track for the length of the fade is the round-30 lie again). Mute is the
+## exception: a player who turns music off means silence NOW.
+func _stop_fade() -> void:
+	_audio.stop_music("gate", false)
+	_audio.set_crossfade_sec(0.2)
+	_audio.play_music("vault_descent")
+	var active: AudioStreamPlayer = _audio._music_player
+	var level: float = active.volume_db
+	_check("a cue is playing before the stop",
+		active.playing and level > _audio.SILENCE_DB,
+		"%.1f dB" % level)
+	_audio.stop_music("gate")
+	_check("the stop NAMES its silence on the same frame",
+		_audio.current_music().begins_with("silent") and active.playing,
+		"music='%s' playing=%s" % [_audio.current_music(), str(active.playing)])
+	await create_timer(0.1).timeout
+	var fading: float = active.volume_db
+	_check("the stop ramp is falling",
+		active.playing and fading < level,
+		"%.1f dB -> %.1f dB" % [level, fading])
+	await create_timer(0.3).timeout
+	_check("at the end the cue is stopped and released",
+		not active.playing and active.stream == null,
+		"playing=%s stream=%s" % [str(active.playing), str(active.stream)])
+	# A second stop means "silent now": the pending ramp is finished, not doubled.
+	_audio.play_music("vault_descent")
+	var twice: AudioStreamPlayer = _audio._music_player
+	_audio.stop_music("gate")
+	_audio.stop_music("gate")
+	_check("a second stop finishes the pending ramp at once",
+		not twice.playing and twice.stream == null,
+		"playing=%s stream=%s" % [str(twice.playing), str(twice.stream)])
+	# A new cue during a stop's ramp must not be released by that ramp.
+	_audio.play_music("vault_descent")
+	_audio.stop_music("gate")
+	_audio.play_music("synmergia_theme")
+	var fresh: AudioStreamPlayer = _audio._music_player
+	_check("a new cue during a stop's ramp survives it",
+		fresh.playing and fresh.stream != null and _audio.current_music() == "synmergia_theme",
+		"music='%s' playing=%s" % [_audio.current_music(), str(fresh.playing)])
+	_audio.stop_music("gate", false)
+	# The authored zero is a legal CUT for a stop.
+	_audio.set_crossfade_sec(0.0)
+	_audio.play_music("vault_descent")
+	var cut: AudioStreamPlayer = _audio._music_player
+	_audio.stop_music("gate")
+	_check("a zero fade stops on the same frame",
+		not cut.playing and cut.stream == null,
+		"playing=%s stream=%s" % [str(cut.playing), str(cut.stream)])
+	# Mute is NOW, not a fade: one toggle, one behaviour.
+	_audio.set_crossfade_sec(0.2)
+	_audio.play_music("vault_descent")
+	var muted: AudioStreamPlayer = _audio._music_player
+	_audio.apply_audio_settings({"enable_music": false})
+	_check("the mute toggle is silence NOW, not a fade",
+		not muted.playing and muted.stream == null and _audio.current_music().contains("disabled"),
+		"music='%s' playing=%s" % [_audio.current_music(), str(muted.playing)])
+	_audio.apply_audio_settings({"enable_music": true})
+	_audio.set_crossfade_sec(AudioMixData.crossfade_seconds())
 
 
 ## How many rows on screen say they are unavailable for `reason`. A row is the
