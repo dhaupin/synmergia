@@ -18,6 +18,66 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-09b -- round 35: the hero is a body, the bare first frame is a facing, and the loops fade
+
+Three lanes off `690ef1d9`, briefs in `labs/lanes/lane-35-*.md`, merged
+`--no-ff`: body `2d69a29c`, spawn `646fac2a`, audio `3f8bb37e`. One lane read a
+real 800x450 frame; the parent read it too.
+
+- **The hero was a ball because the ball had no name.** Root cause measured:
+  `globe_world._build_player()` built a gold `SphereMesh` (r 0.6, h 1.2) with
+  **no node name**, while `PlayerBase._apply_species_model()` mounts the
+  species body and then hides placeholder meshes by name
+  (`to_lower().contains("placeholder")`). The mount worked; the hide pass could
+  not find the ball, so the 1.633 m human body was drawn INSIDE it. Both the
+  world placeholder and `AgentBodyService`'s agent sphere are now named
+  `BodyPlaceholder`, so a mounted model is never buried. New gate
+  `test_hero_body_mount` **13 passed, 0 failed** (human/male 1.633 m,
+  akkan/female 1.742 m, a refused mount leaves the placeholder VISIBLE, one
+  hitbox capsule, the scene name pinned). Real frame at 04:41 UTC
+  (`artifacts/play/lane35-body-first-frame.png`, frame 2609, `offline_87940`):
+  the ball is gone and a small humanoid stands at the centre. Also green:
+  `test_body_presentations`, `test_agent_body_door_spec` (69 s),
+  `lint/test_lint_general`, `test_parse_check`.
+- **The bare first frame was a facing, not a missing village.** The lane
+  measured the live surface of round 34's session: the Village Smithy is
+  **19 m** and the Village Elder **27-28 m** from the fresh hero, and all four
+  structures build at 20 km (`VillageHall, ForgeStall, WaySignpost,
+  GeneralStore`). The frame was empty because `globe_player.gd:301` starts the
+  body at `look_yaw = 0.0`, an arbitrary tangent, so the camera looks away from
+  the plaza; the door's `look` verb brought NPCs and props into frame. The
+  facing fix was left to the parent (that file belonged to the body lane) and
+  is round 36's first lane. What the lane DID fix: `starter_village.build_line()`
+  is now the one sentence a boot log says about the plaza -- a success names
+  the structures, a refusal says `built NOTHING (N row(s) refused)` plus the
+  first sentence, an empty report names the missing reason. Before this the
+  builder spoke only through `push_warning`, so a log reader could not tell a
+  standing plaza from a whole-frame refusal. `test_village_frames` **96 -> 99
+  passed, 0 failed**.
+- **The loops fade.** Ambience is three weather beds whose gains are re-applied
+  every tick, so the honest shape is: a bed that APPEARS or LEAVES is a cue
+  change and fades over the authored `AudioMixData.crossfade_sec`; a gain
+  change on a bed that already runs stays direct (a weather drift is a mixer
+  move, not a restart). `stop_ambience()` used to stop every bed on the same
+  frame and `stop_music()` cut instantly; both now ramp and release, a leaving
+  bed drops out of the playing map at once but stays audible until its ramp
+  ends, `current_music()` names the stop from frame one, a new cue finishes a
+  pending stop instead of being released by it, and mute is immediate. A fade
+  that cannot run (no tree, or an authored 0.0) cuts and names it once.
+  `test_audio_mixer` **40 -> 58 passed, 0 failed**; `test_audio_service`'s
+  ambient leg now pins a cut before judging the same-frame gain. Nothing was
+  heard (no audio device): every claim is a dB value, a stream flag and a
+  playing state.
+- **The merged frame, and the next defect.** `lane35-body-first-frame.png`
+  also shows the round-34 toast law NOT firing at 800x450: three `Entered: ...`
+  toasts sit at the top right, **over the minimap disc and the quest tracker**,
+  and the tracker says "No quest tracked" on a fresh hero. Round 36 starts
+  there: the toast law must solve against the size the frame is DRAWN at, the
+  spawn must face the plaza, and a boot-granted quest must be tracked.
+- **Registry.** New test `test_hero_body_mount` (9 s, `[world]`) with its timing
+  row; plan pinned **574 tests**, ests [469, 469, 467, 466]. Merged-tree gates:
+  9/9 (66 s), 0 unresolvable names, exit 0.
+
 ## 2026-12-09a -- round 34: the toast stack is bounded by the window, the tracker sits in its own box, and the night lamp leaves the body it lights
 
 Three lanes off `894c2415`, briefs in `labs/lanes/lane-34-*.md`, merged
