@@ -314,6 +314,124 @@ func orbit_camera(dx: float, dy: float) -> void:
 	look_pitch = clampf(look_pitch - dy, -LOOK_PITCH_LIMIT, LOOK_PITCH_LIMIT)
 
 
+## SPAWN FACING (round 36): a fresh body faces the village it lands in.
+##
+## `look_yaw = 0.0` is an arbitrary tangent (the camera's forward at yaw 0 is
+## the local north), so a fresh hero's first frame looked AWAY from a plaza
+## 19 m away -- round 35 measured the village standing and the frame empty.
+## The facing is read from the world's own built village (the node
+## `starter_village.build` returns, which hangs off the same world root as
+## this body) and applied ONCE, before anyone has looked. A world with no
+## village keeps the authored yaw and says why, once.
+const SPAWN_FACING_WAIT_S: float = 5.0
+var _spawn_facing_done: bool = false
+var _spawn_facing_wait: float = 0.0
+var _spawn_facing_refusal: String = ""
+
+
+## The yaw that makes the camera's forward (local north rotated by look_yaw
+## around up) point at `target_dir`. Pure, so a gate can ask it with no scene.
+static func facing_yaw(up: Vector3, target_dir: Vector3) -> float:
+	var u: Vector3 = up.normalized()
+	var d: Vector3 = target_dir - u * target_dir.dot(u)
+	if d.length_squared() < 0.000001:
+		return 0.0
+	d = d.normalized()
+	var pole: Vector3 = Vector3(0, 1, 0)
+	if absf(u.dot(pole)) > 0.999:
+		pole = Vector3(0, 0, -1)
+	var north: Vector3 = (pole - u * pole.dot(u)).normalized()
+	var east: Vector3 = north.cross(u)
+	# Forward(yaw) = north*cos(yaw) - east*sin(yaw): up x north = -east, so a
+	# positive yaw turns the view toward -east (the planar sign convention).
+	return atan2(-d.dot(east), d.dot(north))
+
+
+## The world node that owns the built village, found by walking up from the
+## body (the body and the village are both children of the world root). Null
+## when no ancestor carries one, or when it has built nothing yet -- the boot
+## waves build the village AFTER the player, so this is retried, not cached.
+static func village_of(body: Node) -> Node3D:
+	var n: Node = body
+	for _i in range(5):
+		if n == null:
+			return null
+		var v = n.get("starter_village")
+		if v is Node3D and (v as Node3D).get_child_count() > 0:
+			return v as Node3D
+		n = n.get_parent()
+	return null
+
+
+## The nearest built structure to `from` -- the thing a first frame should
+## show. Null when the village has no visible Node3D child.
+static func nearest_structure(village: Node3D, from: Vector3) -> Node3D:
+	if village == null:
+		return null
+	var best: Node3D = null
+	var best_d: float = INF
+	for c in village.get_children():
+		if c is Node3D and (c as Node3D).visible:
+			var d: float = (c as Node3D).global_position.distance_to(from)
+			if d < best_d:
+				best_d = d
+				best = c as Node3D
+	return best
+
+
+## Why the spawn facing cannot be applied right now, BY NAME; "" when it can.
+static func spawn_facing_refusal(body: Node3D) -> String:
+	if body == null:
+		return "no body: the spawn facing has nothing to turn"
+	var village: Node3D = village_of(body)
+	if village == null:
+		return "no built village under this body's world: the spawn facing keeps the authored yaw"
+	if nearest_structure(village, body.global_position) == null:
+		return "the village has no structure to face: the spawn facing keeps the authored yaw"
+	return ""
+
+
+## Apply the facing once. Returns true when it was applied by this call.
+## A body that has already looked is never turned: the player's look wins.
+func apply_spawn_facing() -> bool:
+	if _spawn_facing_done:
+		return false
+	if not is_equal_approx(look_yaw, 0.0):
+		_spawn_facing_done = true
+		return false
+	var reason: String = spawn_facing_refusal(self)
+	if reason != "":
+		_spawn_facing_refusal = reason
+		return false
+	var target: Node3D = nearest_structure(village_of(self), global_position)
+	var up: Vector3 = (global_position - planet_center).normalized()
+	look_yaw = facing_yaw(up, target.global_position - global_position)
+	_spawn_facing_done = true
+	_spawn_facing_refusal = ""
+	var gl: Node = _glog()
+	if gl != null:
+		gl.info("GlobePlayer: spawn facing -> %s (yaw %.3f rad, %.1f deg, %.1f m away)" % [
+			target.name, look_yaw, rad_to_deg(look_yaw),
+			target.global_position.distance_to(global_position)])
+	return true
+
+
+## Retry the facing for a bounded window (the village lands in a boot wave),
+## then stop and say why once. Never per-frame after that.
+func _tick_spawn_facing(delta: float) -> void:
+	if _spawn_facing_done:
+		return
+	if apply_spawn_facing():
+		return
+	_spawn_facing_wait += delta
+	if _spawn_facing_wait < SPAWN_FACING_WAIT_S:
+		return
+	_spawn_facing_done = true
+	var gl: Node = _glog()
+	if gl != null and _spawn_facing_refusal != "":
+		gl.warn("GlobePlayer: %s" % _spawn_facing_refusal)
+
+
 ## Flush the glide session to the sky-road stats: routes the session's
 ## distance/altitude/time to the gliding achievements once per glide.
 ## The wing auto-deploys near the ground, so a session is often one
@@ -775,6 +893,7 @@ func _call_deferred_stamp() -> void:
 
 func _physics_process(delta: float) -> void:
 	_prune_queued_actions()
+	_tick_spawn_facing(delta)
 	# The species body's clip, selected from THIS body's horizontal speed by
 	# the rigstruct contract (idle / walk / run bands, not a boolean). A no-op
 	# when no model mounted.
