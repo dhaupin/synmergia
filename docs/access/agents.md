@@ -154,6 +154,36 @@ Software rendering is slow (seconds per frame at 1280x720), so never quote a
 frame rate from it. A sound claim needs a host with an audio device; the CI and
 sandbox runs use the dummy driver, so "nothing was heard" stays true there.
 
+### The first twenty minutes
+
+The offline journey needs no account and is the fastest way to a body:
+
+```bash
+GL_PREFIX=$HOME/.local/share/synmergia-tools/xsys \
+SYN_AGENT_DOOR_PORT=3789 sh scripts/play_native.sh 800 450
+```
+
+`Start playing` -> `Continue offline` -> Lobby -> `Create New` -> `Choose Human`
+-> `Play Warrior` -> `Enter World`, then wait on `{"in_world": true}`. Every
+`/observe` row carries `id`, `action` (the spoken label) and `verb`; there is no
+`name` key, so match a label on `action` and fall back to `id`.
+
+Five traps, each with the file that owns it:
+
+- **The drawn window is not the canvas.** The project stretches a 1280x720
+  canvas into the window, so a layout law that reads only the canvas places a
+  panel where the frame cannot show it (`ui/components/notification_toast.gd`).
+- **The content boot is slow.** Model records landed 41.9 s after ready here, so
+  a 6 s mount retry expired and the hero stayed a placeholder
+  (`entities/player/player_base.gd`).
+- **A placeholder must be named** for the model-hide pass to find it
+  (`BodyPlaceholder` in `scenes/worlds/globe_world.gd` and
+  `core/services/agent_body_service.gd`).
+- **Zone notices belong to players**, not to every body that crosses a seam
+  (`core/services/zone_manager.gd`).
+- **A desktop run keeps a durable snapshot; a `--script` run does not**
+  (`adapters/persistence/durable_store.gd`, `SYN_DURABLE=1|0`).
+
 ## Tokens: one shared secret, or one per principal
 
 Two modes, both fail closed (a tokenless call is `401`, and `/health` alone
