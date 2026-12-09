@@ -1403,7 +1403,15 @@ func _night_lamp_for(body: Node) -> OmniLight3D:
 		# A shadow pass per frame is the wrong trade for a walking light: the
 		# village props already read from the moon fill and the sun's cascades.
 		lamp.shadow_enabled = false
-		lamp.position = Vector3(0, SkyLaw.LAMP_HEIGHT_M, 0)
+		# OUTSIDE the body's own bounds. A lamp inside the torso lights only the
+		# inward-facing half of a closed mesh, which is exactly how the player
+		# came out as a black dome in the first merged night frame.
+		lamp.position = SkyLaw.lamp_offset(body)
+		var seat_reason: String = SkyLaw.lamp_offset_refusal(body)
+		if not seat_reason.is_empty():
+			var gl: Node = _glog()
+			if gl != null:
+				gl.warn("NightLamp: " + seat_reason)
 		body.add_child(lamp)
 		_night_lamp = lamp
 	return _night_lamp

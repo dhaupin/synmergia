@@ -48,7 +48,21 @@ const LAMP_COLOR: Color = Color(1.0, 0.82, 0.55)
 const LAMP_ENERGY: float = 1.6
 const LAMP_RANGE_M: float = 16.0
 const LAMP_ATTENUATION: float = 1.2
-const LAMP_HEIGHT_M: float = 1.4
+## Where the light hangs, relative to the body it rides. Round 33 hung it at
+## (0, 1.4, 0) -- INSIDE the body's own torso -- and the first merged frame
+## showed the player as a BLACK DOME: a light inside a closed mesh reaches only
+## the surfaces that face INWARD, so the camera-facing half of the body was
+## unlit while the plaza around it was warm.
+##
+## The lamp therefore sits OUTSIDE the body's measured bounds: above its top,
+## and on the camera side. Every body in this game faces -Z, so body-local +Z is
+## the side a third-person camera looks at -- the side that has to be lit.
+const LAMP_CLEAR_M: float = 0.35
+const LAMP_BACK_M: float = 0.9
+## The documented fallback top when the body draws no meshes at all (a
+## placeholder body, or a model that has not mounted yet). A named refusal says
+## the lamp is guessing; it never guesses quietly.
+const LAMP_FALLBACK_TOP_M: float = 1.8
 ## The lamp ramps in over this slice of the night weight, so it is a dusk glow
 ## rather than a switch that snaps on at the last degree of sunset.
 const LAMP_RAMP_LO: float = 0.15
@@ -157,6 +171,72 @@ static func night_light_refusal(env: Environment, body: Node) -> String:
 		return "no environment: the sky law has no world to light"
 	if body == null:
 		return "no live body: the lamp has nothing to hang on"
+	return ""
+
+
+## The body's own bounds in BODY-LOCAL space (the body's origin is at the
+## feet), merged from every MeshInstance3D under it. An empty AABB means the
+## body draws nothing -- not that it stands at the origin.
+static func body_bounds(body: Node3D) -> AABB:
+	if body == null:
+		return AABB()
+	return _bounds_under(body, body)
+
+
+## Recursive half of body_bounds. A degenerate box is skipped: a real mesh has
+## volume, and an empty AABB is how the law says "nothing is drawn here".
+static func _bounds_under(node: Node, body: Node3D) -> AABB:
+	var out := AABB()
+	var has := false
+	if node is MeshInstance3D and node.mesh != null:
+		var mi: MeshInstance3D = node
+		var xf: Transform3D = body.global_transform.affine_inverse() * mi.global_transform
+		out = _transformed_aabb(mi.get_aabb(), xf)
+		has = out.size.length_squared() > 0.0
+	for c in node.get_children():
+		var b: AABB = _bounds_under(c, body)
+		if b.size.length_squared() <= 0.0:
+			continue
+		if not has:
+			out = b
+			has = true
+		else:
+			out = out.merge(b)
+	return out
+
+
+## One box moved by one transform, corner by corner: the body can be yawed, and
+## an axis-aligned box around a rotated mesh must be measured, not assumed.
+static func _transformed_aabb(box: AABB, xf: Transform3D) -> AABB:
+	var p0: Vector3 = box.position
+	var p1: Vector3 = box.end
+	var out := AABB(xf * p0, Vector3.ZERO)
+	for i in range(8):
+		var c := Vector3(
+			p1.x if (i & 1) != 0 else p0.x,
+			p1.y if (i & 2) != 0 else p0.y,
+			p1.z if (i & 4) != 0 else p0.z)
+		var w: Vector3 = xf * c
+		out = out.expand(w)
+	return out
+
+
+## The lamp's body-local seat: above the body's measured top, on the camera side.
+## A body that draws nothing gets the documented fallback -- never a position
+## inside its own silhouette, which is what the black dome was.
+static func lamp_offset(body: Node3D) -> Vector3:
+	var b: AABB = body_bounds(body)
+	if b.size.length_squared() <= 0.0:
+		return Vector3(0.0, LAMP_FALLBACK_TOP_M, LAMP_BACK_M)
+	return Vector3(0.0, b.end.y + LAMP_CLEAR_M, b.end.z + LAMP_BACK_M)
+
+
+## Why the lamp's seat is a fallback, BY NAME; "" when the body was measured.
+static func lamp_offset_refusal(body: Node3D) -> String:
+	if body == null:
+		return "no live body: the lamp has nothing to hang on"
+	if body_bounds(body).size.length_squared() <= 0.0:
+		return "no body meshes: the lamp uses the %.1f m fallback instead of measured bounds" % LAMP_FALLBACK_TOP_M
 	return ""
 
 
