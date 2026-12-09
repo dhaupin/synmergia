@@ -588,3 +588,4 @@ test_toast_viewport	10
 test_hero_body_mount	13
 test_spawn_facing	18
 test_starter_grant	6
+test_zone_announce	8
