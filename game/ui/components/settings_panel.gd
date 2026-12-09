@@ -33,6 +33,9 @@ func _glog() -> Node:
 
 
 const MenuManagerScript = preload("res://ui/components/menu_manager.gd")
+## The one binding table. A rebind asks it whether a key is already taken
+## before it writes anything (KeybindLaw.owner_of_key).
+const KeybindLaw = preload("res://core/input/keybind_law.gd")
 
 ## The ONE record for every preset-backed Graphics dropdown (resolution sizes,
 ## window modes, quality / shadow tiers, anti-aliasing modes). The panel used to
@@ -72,7 +75,6 @@ var _channel_controls: Dictionary = {}
 var _keybind_actions: Dictionary = {}
 var _remapping_action: String = ""
 var _remap_button: Button = null
-var _keybind_conflicts: Dictionary = {}
 
 func _setup_panel() -> void:
 	set_title("Settings")
@@ -525,6 +527,8 @@ func _start_keybind_remap(setting_key: String, action_name: String, button: Butt
 
 	_remapping_action = setting_key
 	_remap_button = button
+	# A refusal from an earlier attempt is stale the moment a new one starts.
+	_clear_conflict_labels()
 	button.text = "Press key..."
 	_name_keybind(button, action_name, "waiting for a key")
 	button.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
@@ -538,23 +542,23 @@ func _input(event: InputEvent) -> void:
 			_cancel_keybind_remap()
 			return
 
-		_check_keybind_conflicts(new_key)
 		_apply_keybind_remap(new_key)
 
-func _check_keybind_conflicts(new_key: int) -> void:
-	_keybind_conflicts.clear()
+## The action that already owns `new_key`, or "" when the key is free. The LAW
+## answers (KeybindLaw.owner_of_key), not this panel: the panel used to compare
+## only its own rows, so a rebind onto a body action (dodge on W) or onto a HUD
+## stop was saved with a warning beside it and then did nothing in play.
+func _conflict_owner(new_key: int) -> String:
+	var saved: Dictionary = {}
 	for key in _keybind_actions:
-		var data = _keybind_actions[key]
-		if data.current_key == new_key and key != _remapping_action:
-			var conflict_action: String = data.action_name
-			var current_action: String = _keybind_actions[_remapping_action].action_name
-			_keybind_conflicts[key] = true
-			data.conflict_label.text = "Conflicts: %s" % current_action
-			data.conflict_label.visible = true
-			_keybind_actions[_remapping_action].conflict_label.text = "Conflicts: %s" % conflict_action
-			_keybind_actions[_remapping_action].conflict_label.visible = true
+		saved[String(key)] = int(_keybind_actions[key].current_key)
+	return KeybindLaw.owner_of_key(new_key, _remapping_action, saved)
 
 func _apply_keybind_remap(new_key: int) -> void:
+	var owner_action := _conflict_owner(new_key)
+	if owner_action != "":
+		_refuse_keybind(new_key, owner_action)
+		return
 	var data: Dictionary = _keybind_actions[_remapping_action]
 	var key_text := _keycode_to_string(new_key)
 	data.current_key = new_key
@@ -566,16 +570,39 @@ func _apply_keybind_remap(new_key: int) -> void:
 	if _player_config():
 		_player_config().set_account_setting(_remapping_action, new_key, false)
 
-	var conflicts := _keybind_conflicts.size()
-	var note := ""
-	if conflicts == 1:
-		note = " It conflicts with 1 other action."
-	elif conflicts > 1:
-		note = " It conflicts with %d other actions." % conflicts
-	_announce_keybind("%s is now %s.%s" % [data.action_name, key_text, note])
+	_announce_keybind("%s is now %s." % [data.action_name, key_text])
 
 	_remapping_action = ""
 	_remap_button = null
+
+## A key that already means something is REFUSED, not saved. The row keeps its
+## old key, the label says which action owns the key, and the refusal is spoken
+## -- a blind player must hear why the key did not change.
+func _refuse_keybind(new_key: int, owner_action: String) -> void:
+	var data: Dictionary = _keybind_actions[_remapping_action]
+	var key_text := _keycode_to_string(new_key)
+	var old_text := _keycode_to_string(int(data.current_key))
+	data.button.text = old_text
+	data.button.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	data.button.button_pressed = false
+	_name_keybind(data.button, String(data.action_name), old_text)
+	# The owner is named by its action id with the underscores opened up
+	# ("open_friends" -> "open friends"): the law owns the ids, and a second
+	# table of friendly names here would be a second source.
+	var owner_text: String = owner_action.replace("_", " ")
+	var label: Label = data.conflict_label
+	label.text = "%s is already %s" % [key_text, owner_text]
+	label.visible = true
+	_announce_keybind("%s is already %s. %s stays %s." % [
+		key_text, owner_text, String(data.action_name), old_text])
+	_remapping_action = ""
+	_remap_button = null
+
+func _clear_conflict_labels() -> void:
+	for key in _keybind_actions:
+		var label: Label = _keybind_actions[key].conflict_label
+		label.text = ""
+		label.visible = false
 
 func _cancel_keybind_remap() -> void:
 	if _remapping_action == "":
@@ -863,7 +890,7 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	content.add_child(section3)
 
 	var keybind_info := Label.new()
-	keybind_info.text = "Click a button and press a new key. Conflicts will be highlighted."
+	keybind_info.text = "Click a button and press a new key. A key another action already uses is refused."
 	keybind_info.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	keybind_info.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	keybind_info.autowrap_mode = TextServer.AUTOWRAP_WORD

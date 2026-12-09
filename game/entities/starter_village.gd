@@ -60,6 +60,7 @@ extends RefCounted
 
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
+const SkyLaw = preload("res://core/world/sky_law.gd")
 ## The record's schema, not the class_name global: this file is const-preloaded
 ## by script-mode probes, which must resolve without the class registry.
 const FrameData = preload("res://core/schemas/village_frame_data.gd")
@@ -316,6 +317,29 @@ const FILL_ATTENUATION: float = 1.0
 const FILL_COLOR: Color = Color(0.72, 0.80, 0.95)
 
 
+## THE FILL IS A DAYLIGHT BOUNCE (round 41). It was built once at FILL_ENERGY
+## and never asked the sky, so it kept burning at night: a 0.35 omni over the
+## plaza washed out the moon fill and the player's lamp, and the village read
+## as day at midnight. The energy is now a pure function of the sky phase --
+## exactly FILL_ENERGY at high day, exactly 0.0 at deep night -- so a gate can
+## read both ends without a renderer, and `globe_world` pushes the same law
+## every frame so the plaza dims through dusk instead of freezing at boot.
+static func fill_energy(phase: float) -> float:
+	return FILL_ENERGY * SkyLaw.day_factor(phase)
+
+
+## The sky phase the fill is built at: the SAME epoch SkySun, SkyMoon and
+## SignService read (one clock). No clock answers -> the fill is built DARK and
+## says so: guessing "day" is exactly how it burned at night before.
+static func _sky_phase() -> float:
+	var tree := Engine.get_main_loop() as SceneTree
+	var svc: Node = tree.root.get_node_or_null(NodePath("SignService")) if tree != null and tree.root != null else null
+	if svc == null or not svc.has_method("sky_epoch_days"):
+		push_warning("StarterVillage: no sky clock -- the plaza fill is built dark")
+		return 0.0
+	return fposmod(float(svc.sky_epoch_days()), 1.0)
+
+
 ## What the fill is, as data a gate can assert without a renderer.
 static func fill_spec() -> Dictionary:
 	return {
@@ -340,7 +364,9 @@ static func _build_fill(village: Node3D, planet_radius: float,
 	var fill := OmniLight3D.new()
 	fill.name = "VillageFill"
 	fill.light_color = FILL_COLOR
-	fill.light_energy = FILL_ENERGY
+	# The sky's own day weight, not the authored constant: a village built at
+	# night must not light itself like noon.
+	fill.light_energy = fill_energy(_sky_phase())
 	fill.omni_range = FILL_RANGE_M
 	fill.omni_attenuation = FILL_ATTENUATION
 	# A fill is not a shadow caster: one extra shadow pass per frame buys

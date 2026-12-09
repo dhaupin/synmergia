@@ -1196,12 +1196,20 @@ func _build_globe_guards() -> void:
 ## + a matching CapsuleShape3D). Enemy._ready would create a hitbox from
 ## the creature profile, but a scene-less guard has no EnemyData, so the
 ## body authors its own shape + visual (the planar .tscn's exact setup).
+##
+## THE CAPSULE IS A FALLBACK, NOT THE BODY. The guard mounts its
+## GuardData.model_id in Enemy._ready, and that mount hides every
+## MeshInstance3D child -- so the capsule must carry the name the hide pass
+## and the placeholder law look for (`BodyPlaceholder`). Unnamed, it stayed
+## drawn over the mounted body, which is the same defect the hero's gold
+## ball had (round 35).
 func _build_guard_visuals(guard: Node3D) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.25, 0.35, 0.85)
 	mat.metallic = 0.4
 	mat.roughness = 0.5
 	var mi := MeshInstance3D.new()
+	mi.name = "BodyPlaceholder"
 	var mesh := CapsuleMesh.new()
 	mesh.radius = 0.45
 	mesh.height = 1.8
@@ -1365,11 +1373,22 @@ func _sky_phase() -> float:
 
 
 func _process(_delta: float) -> void:
+	var phase: float = _sky_phase()
+	_push_village_fill(phase)
 	if _env == null:
 		return
-	var phase: float = _sky_phase()
 	SkyLaw.apply(_env, phase)
 	_push_night_lamp(phase)
+
+
+## The village fill is a DAYLIGHT bounce (StarterVillage.fill_energy), so it
+## follows the SAME clock the sky does. Built once at its authored energy it
+## kept burning at night: a 0.35 omni over the plaza washed out the moon fill
+## and the player's lamp, and the village read as day at midnight.
+func _push_village_fill(phase: float) -> void:
+	if _village_fill == null or not is_instance_valid(_village_fill) or _village_law == null:
+		return
+	_village_fill.light_energy = float(_village_law.fill_energy(phase))
 
 
 ## Push the night fill's practical light: the law says how strong it is at this
@@ -1460,6 +1479,10 @@ func _build_starter_village() -> void:
 	var SV: GDScript = load("res://entities/starter_village.gd")
 	starter_village = SV.build(world_root, planet_radius, TILE_LIFT, \
 		Callable(clipmap, "walk_surface_h"))
+	# The plaza fill's energy is the sky law's, pushed every frame (see
+	# _push_village_fill): the builder owns the node, this scene owns the clock.
+	_village_law = SV
+	_village_fill = starter_village.get_node_or_null("VillageFill") as OmniLight3D
 	# THE GAME-FUNCTION PROPS (turn 15, the owner's law): the ankh
 	# shrine, moon gate, and bout queue stones ride the same walk-law
 	# frame under the village's own root (the props' dir-bearing
@@ -1487,6 +1510,9 @@ func _build_capitol_monolith() -> void:
 
 
 var starter_village: Node3D = null
+## The village's plaza fill and the law that owns its energy (round 41).
+var _village_fill: OmniLight3D = null
+var _village_law: GDScript = null
 var capitol_monolith: Node3D = null
 var pans_monolith: Node3D = null
 var pans_ferry_vessel: Node3D = null

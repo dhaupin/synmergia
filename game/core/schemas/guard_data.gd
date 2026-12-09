@@ -48,6 +48,14 @@ enum GuardDuty {
 @export var id: String = ""
 @export var display_name: String = "Guard"
 
+## The body this guard WEARS: a ModelData id under `data/models/`, resolved
+## through DataService like every other actor's. GuardData had no such field,
+## so a guard could never mount a model -- Enemy._ready asks `enemy_data` for
+## one, and a guard carries GuardData instead -- and every guard in the plaza
+## stood there as its blue placeholder capsule forever. Empty means "no record
+## authored": the guard keeps the capsule and says so once, by name.
+@export var model_id: String = ""
+
 ## Combat stats (mirror EnemyData fields so GuardAI can reuse the same
 ## duck-typed combat surface).
 @export var level: int = 10

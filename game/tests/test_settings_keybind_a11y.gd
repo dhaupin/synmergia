@@ -103,17 +103,37 @@ func _run() -> void:
 	heard = await _spoken()
 	_check(heard.to_lower().contains("cancelled"), "cancelling is announced", heard)
 
-	# A real rebind: F is spoken back with the action it belongs to.
+	# A real rebind: 9 is free, so it is spoken back with its action. (F is
+	# `open_friends`, and a taken key is refused -- see the leg below.)
+	button.emit_signal("pressed")
+	await process_frame
+	panel._input(_key_event(KEY_9))
+	await process_frame
+	_check(button.text == "9", "the new key is the label", button.text)
+	_check(String(button.get("accessibility_name")).ends_with(": 9"),
+			"the spoken name carries the new key", String(button.get("accessibility_name")))
+	heard = await _spoken()
+	_check(heard.contains(action_name) and heard.contains("9"),
+			"the rebind result is announced", heard)
+
+	# A TAKEN KEY IS REFUSED, NOT SAVED. F is `open_friends`; the panel used to
+	# save the rebind anyway and only print a warning beside the row, so the
+	# player kept a key that did nothing (or stole the body's key).
+	var pc := root.get_node_or_null("PlayerConfig")
+	var before_key: int = int(pc.get_account_setting("key_move_forward", KEY_W)) if pc != null else KEY_W
 	button.emit_signal("pressed")
 	await process_frame
 	panel._input(_key_event(KEY_F))
 	await process_frame
-	_check(button.text == "F", "the new key is the label", button.text)
-	_check(String(button.get("accessibility_name")).ends_with(": F"),
-			"the spoken name carries the new key", String(button.get("accessibility_name")))
+	_check(button.text == "9", "a taken key leaves the row's key alone (%s)" % button.text)
+	_check(pc == null or int(pc.get_account_setting("key_move_forward", KEY_W)) == before_key,
+		"a taken key is not saved")
+	var label: Label = panel._keybind_actions["key_move_forward"]["conflict_label"]
+	_check(label.visible and label.text.contains("open friends"),
+		"the row says which action owns the key (%s)" % label.text)
 	heard = await _spoken()
-	_check(heard.contains(action_name) and heard.contains("F"),
-			"the rebind result is announced", heard)
+	_check(heard.contains("already") and heard.contains("open friends"),
+		"the refusal is announced", heard)
 
 	panel.queue_free()
 

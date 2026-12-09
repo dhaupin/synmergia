@@ -244,6 +244,31 @@ static func other_action_for_key(code: int) -> String:
 	return ""
 
 
+## The action that already owns `code`, or "" when the key is free.
+##
+## This is the ONE door a rebind asks before it writes. `skip` is the setting
+## row being rebound (a row never conflicts with itself); `saved` maps
+## setting_key -> keycode for the rows the player has edited, and a row missing
+## from it answers its authored default. The Settings panel used to compare
+## only its own rows and then SAVE anyway, so a rebind onto a body action
+## (dodge on W) or onto a HUD stop saved cleanly and then did nothing -- or
+## stole the key from the body. A taken key is refused, never saved.
+static func owner_of_key(code: int, skip: String, saved: Dictionary = {}) -> String:
+	if code <= 0:
+		return ""
+	for setting_key in KEYBIND_SETTINGS:
+		var k := String(setting_key)
+		if k == skip:
+			continue
+		var bound: int = int(saved[k]) if saved.has(k) else default_for(k)
+		if bound == code:
+			return action_for(k)
+	for action in OTHER_BINDINGS:
+		if other_key(String(action)) == code:
+			return String(action)
+	return ""
+
+
 ## action -> authored keycode, for the whole table. InputManager seeds its
 ## dispatch scan from this instead of keeping a second copy of the defaults.
 static func all_defaults() -> Dictionary:

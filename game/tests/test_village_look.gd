@@ -47,7 +47,10 @@ var _pass: int = 0
 var _fail: int = 0
 
 
-func _init() -> void:
+## `_initialize`, not `_init`: the phase gate reads the LIVE sky clock
+## (SignService), and autoloads are not in the tree yet when `_init` runs.
+func _initialize() -> void:
+	await process_frame
 	_run()
 	print("[test_village_look] %d passed, %d failed" % [_pass, _fail])
 	quit(1 if _fail > 0 else 0)
@@ -64,6 +67,22 @@ func _check(ok: bool, label: String) -> void:
 
 func _flat(_dir: Vector3) -> float:
 	return 0.0
+
+
+## The sky phase the builder reads (SignService's clock, one source).
+func _sky_phase() -> float:
+	var svc := root.get_node_or_null("SignService")
+	if svc == null or not svc.has_method("sky_epoch_days"):
+		return 0.0
+	return fposmod(float(svc.sky_epoch_days()), 1.0)
+
+
+## A unix second that lands on `phase` of the current sky day (7200 s), the
+## same arithmetic SignService.pin_sky_phase uses.
+func _unix_for_phase(phase: float) -> float:
+	var day_s := 7200.0
+	var live: float = float(Time.get_unix_time_from_system()) / day_s
+	return (floorf(live) + fposmod(phase, 1.0)) * day_s
 
 
 func _built_names(village: Node3D) -> Array:
@@ -95,8 +114,11 @@ func _run() -> void:
 	var spec: Dictionary = builder.fill_spec()
 	_check(fill != null and fill.name == String(spec["name"]),
 		"the fill is named %s" % str(spec["name"]))
-	_check(fill != null and absf(fill.light_energy - float(spec["energy"])) < 0.0001,
-		"the fill's energy is the module's (%.2f)" % (fill.light_energy if fill else -1.0))
+	# The energy is the SKY LAW's at the phase the village was built at, not the
+	# authored constant: a village built at night must not light itself like noon.
+	var phase_now: float = _sky_phase()
+	_check(fill != null and absf(fill.light_energy - float(builder.fill_energy(phase_now))) < 0.01,
+		"the fill's energy is the sky law's at this phase (%.3f)" % (fill.light_energy if fill else -1.0))
 	_check(fill != null and absf(fill.omni_range - float(spec["range_m"])) < 0.0001,
 		"the fill's range is the module's (%.1f m)" % (fill.omni_range if fill else -1.0))
 	_check(fill != null and absf(fill.omni_attenuation - float(spec["attenuation"])) < 0.0001,
@@ -184,3 +206,36 @@ func _run() -> void:
 		if child is OmniLight3D:
 			again.append(child)
 	_check(again.size() == 1, "a rebuild restores exactly one fill (%d)" % again.size())
+
+	# 7 PHASE GATE
+	# The fill is a DAYLIGHT bounce. Built once at FILL_ENERGY it kept burning
+	# at night: a 0.35 omni over the plaza washed out the moon fill and the
+	# player's lamp, and the village read as day at midnight.
+	var svc := root.get_node_or_null("SignService")
+	_check(svc != null and svc.has_method("set_clock_override"),
+		"the sky clock is pinnable, so the gate can build at any phase")
+	if svc != null and svc.has_method("set_clock_override"):
+		var day_energy: float = float(builder.fill_energy(0.25))
+		var night_energy: float = float(builder.fill_energy(0.75))
+		_check(absf(day_energy - float(spec["energy"])) < 0.0001,
+			"at high day the fill is the authored energy (%.2f)" % day_energy)
+		_check(night_energy == 0.0, "at deep night the fill is exactly 0.0 (%.3f)" % night_energy)
+		svc.set_clock_override(_unix_for_phase(0.75))
+		var parent4 := Node3D.new()
+		root.add_child(parent4)
+		var night_village: Node3D = builder.build(parent4, RADIUS_M, TILE_LIFT_M, Callable(self, "_flat"))
+		var night_fill := night_village.get_node_or_null("VillageFill") as OmniLight3D
+		_check(night_fill != null and night_fill.light_energy == 0.0,
+			"a village built at deep night gets a dark fill (%.3f)" % (night_fill.light_energy if night_fill else -1.0))
+		svc.set_clock_override(_unix_for_phase(0.25))
+		var parent5 := Node3D.new()
+		root.add_child(parent5)
+		var day_village: Node3D = builder.build(parent5, RADIUS_M, TILE_LIFT_M, Callable(self, "_flat"))
+		var day_fill := day_village.get_node_or_null("VillageFill") as OmniLight3D
+		_check(day_fill != null and absf(day_fill.light_energy - float(spec["energy"])) < 0.0001,
+			"a village built at high day gets the full fill (%.2f)" % (day_fill.light_energy if day_fill else -1.0))
+		svc.set_clock_override(-1.0)
+		night_village.queue_free()
+		day_village.queue_free()
+		parent4.queue_free()
+		parent5.queue_free()

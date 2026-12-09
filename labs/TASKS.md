@@ -18,6 +18,54 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-09h -- round 41: the guards wear a body, the plaza fill follows the sky, and a taken key is refused at the panel
+
+Three defects the round-40 log named as open, fixed in place (no lanes).
+
+- **A guard could never mount a body.** `GuardData` had no `model_id` field at
+  all, and `Enemy._ready` mounts through `_resolve_model()`, which reads
+  `enemy_data` -- null on a guard -- so every guard in the plaza stood there as
+  the blue `CapsuleMesh` from `globe_world._build_guard_visuals` forever. The
+  record now carries `model_id` (`guard_town.tres`, `guard_gate.tres` both
+  author `npc_blacksmith_village`, the one humanoid NPC model that exists),
+  `guard.gd` overrides the ONE resolver to read `GuardData.model_id`, and the
+  capsule is named `BodyPlaceholder` so the shared hide pass finds it (the
+  round-35 defect, one actor class over). A guard with no record now says why
+  once (`Guard: <name> keeps its placeholder body (<reason>)`).
+  `test_guard_system` gained `_test_guard_body_mounts`: the record authors a
+  model_id, it resolves through DataService, a guard mounts `ModelRoot`, and
+  the placeholder is hidden. **Gap:** the guard wears the village smithy body
+  until a guard model is authored -- visible as a person, not a capsule, but
+  not a guard.
+- **The plaza fill burned at night.** `VillageFill` was built once at
+  `FILL_ENERGY` (0.35) and never asked the sky, so a 0.35 omni over the plaza
+  washed out the moon fill and the player's lamp and the village read as day at
+  midnight. `starter_village.fill_energy(phase)` is now the law
+  (`FILL_ENERGY * SkyLaw.day_factor(phase)`: exactly 0.35 at high day, exactly
+  0.0 at deep night), `_build_fill` sets it from the live clock, and
+  `globe_world._push_village_fill(phase)` pushes the same law every frame so
+  the plaza dims through dusk instead of freezing at boot. `test_village_look`
+  grew a PHASE GATE leg (pins `SignService.set_clock_override` to phase 0.75,
+  builds, measures a 0.000 fill; pins 0.25, measures the full 0.35) and its
+  energy leg now compares against the law, not the constant. The test moved
+  from `_init` to `_initialize` because the clock is an autoload.
+- **The Settings panel saved a conflicting rebind.** Round 40 made the HUD
+  refuse a stolen key at dispatch; the panel still wrote the setting and only
+  printed "Conflicts: X" beside the row. `KeybindLaw.owner_of_key(code, skip,
+  saved)` is now the one door (saved keycodes first, then `OTHER_BINDINGS`),
+  and `settings_panel._apply_keybind_remap` refuses BEFORE it writes: the row
+  keeps its old key, the label says `"F is already open friends"`, and the
+  refusal is announced. `test_settings_keybind_a11y` now rebinds to the free 9
+  (F is `open_friends`) and adds the refusal leg: the label, the announcement,
+  the unchanged keycode in PlayerConfig, and the row's old key.
+
+Gates: `test_village_look`, `test_settings_keybind_a11y`, `test_guard_system`,
+`test_keybinds` 4/4; `lint/test_lint_syntax`, `test_hud_hotkeys`,
+`test_input_law`, `test_settings_panel_options` 4/4; plan PASS (581 tests).
+**Not proven:** no day frame of the mounted guard -- the live boot ran at night
+and the clock has no door to pin it, so the body is proven by the test (mount +
+hide), not by pixels.
+
 ## 2026-12-09g -- round 40: a stolen key is refused, the a11y walk survives a tree-less start, and the play recipe learns seven rounds
 
 Three lanes off `1a6eda79`, briefs in `labs/lanes/lane-40-*.md`, merged
