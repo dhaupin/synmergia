@@ -7,37 +7,20 @@ const FragmenterScript = preload("res://core/frame/geometry/fragmenter.gd")
 const Nsc9Script = preload("res://core/frame/math/nsc9.gd")
 
 func _init() -> void:
-	var ok = true
-
-	if not _test_nsc9_to_address():
-		push_error("FAIL: nsc9_to_address")
-		ok = false
-	if not _test_nsc9_to_t3_path():
-		push_error("FAIL: nsc9_to_t3_path")
-		ok = false
-	if not _test_store_nsc9_state_and_query_region():
-		push_error("FAIL: store_nsc9_state_and_query_region")
-		ok = false
-	if not _test_store_nsc9_state_deterministic():
-		push_error("FAIL: store_nsc9_state_deterministic")
-		ok = false
-	if not _test_store_nsc9_fragmented_and_restore():
-		push_error("FAIL: store_nsc9_fragmented_and_restore")
-		ok = false
-	if not _test_query_nsc9_vertex():
-		push_error("FAIL: query_nsc9_vertex")
-		ok = false
-	if not _test_non_spatial_nsc9_returns_zero():
-		push_error("FAIL: non_spatial_nsc9_returns_zero")
-		ok = false
-	if not _test_is_spatial_nsc9():
-		push_error("FAIL: is_spatial_nsc9")
-		ok = false
-	if not _test_entity_spatial_to_vertex():
-		push_error("FAIL: entity_spatial_to_vertex")
-		ok = false
-
-	quit(0 if ok else 1)
+	var legs := 0
+	var failed := 0
+	var names: Array[String] = [
+		"nsc9_to_address", "nsc9_to_t3_path", "store_nsc9_state_and_query_region",
+		"store_nsc9_state_deterministic", "store_nsc9_fragmented_and_restore", "query_nsc9_vertex",
+		"non_spatial_nsc9_returns_zero", "is_spatial_nsc9", "entity_spatial_to_vertex",
+	]
+	for leg in names:
+		legs += 1
+		if not call("_test_" + leg):
+			push_error("FAIL: " + leg)
+			failed += 1
+	print("--- test_nsc9_bridge: %d passed, %d failed (legs) ---" % [legs - failed, failed])
+	quit(0 if failed == 0 else 1)
 
 
 func _test_nsc9_to_address() -> bool:

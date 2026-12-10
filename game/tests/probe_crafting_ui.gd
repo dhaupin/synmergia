@@ -142,6 +142,13 @@ func _run() -> void:
 	var ride_svc = root.get_node_or_null("/root/RideService")
 	_check("inv + ride services present for the UI craft path", inv_svc_u != null and ride_svc != null)
 
+	# The gate reads the crafter's LEVEL through EntityService, and an
+	# unresolved level is a refusal, not a pass. The reed authors
+	# required_level 2, so the UI crafter has a registered body at 2 (a real
+	# player always has one; a script-mode bag is refused by name).
+	var CrafterBody = load("res://tests/support/crafter_body.gd")
+	CrafterBody.spawn(root, "ui_crafter", 2)
+
 	var ui_bag = InvComp.new()
 	ui_bag.set_owner_id("ui_crafter")
 	inv_svc_u.register_inventory("ui_crafter", ui_bag)
@@ -182,11 +189,33 @@ func _run() -> void:
 				break
 	_check("the UI craft wrote the SAME provenance delta (actor = ui_crafter)", ui_delta_found)
 
+	# Press THREE: a body BELOW the recipe's authored level is refused through
+	# the SAME button, with the gate's own `level_too_low` text, and eats
+	# nothing. The level gate is what this leg exists for: the two presses
+	# above pass only because their crafter HAS a readable level.
+	var low_bag = InvComp.new()
+	low_bag.set_owner_id("ui_low_crafter")
+	inv_svc_u.register_inventory("ui_low_crafter", low_bag)
+	low_bag.add_item(ds.get_item("res_timber"), 1)
+	CrafterBody.spawn(root, "ui_low_crafter", 1)
+	wb.set_inventory(low_bag)
+	wb.open_for_player("ui_low_crafter", int(RecipeDataScript.Station.NONE))
+	await process_frame
+	await process_frame
+	wb._on_craft_pressed("recipe_reed_breather")
+	await process_frame
+	_check("Craft press below the recipe's level refuses with the gate's level text and eats nothing", \
+		str(wb._status_label.text) == str(wb.REASON_TEXT.get("level_too_low", "")) \
+		and _count_id(low_bag, "res_timber") == 1 \
+		and _count_id(low_bag, "acc_breather_reed") == 0)
+
 	# THE MOUNT LAW, through the UI: a funded purse presses Craft on
 	# the kite at the WORKBENCH station. The mount rides the ledger;
 	# the bag NEVER smells a wing.
+	# The kite authors required_level 5, so its crafter carries a body at 5.
 	var kite_ui_bag = InvComp.new()
 	kite_ui_bag.set_owner_id("ui_kite_crafter")
+	CrafterBody.spawn(root, "ui_kite_crafter", 5)
 	inv_svc_u.register_inventory("ui_kite_crafter", kite_ui_bag)
 	kite_ui_bag.add_item(ds.get_item("res_timber"), 6)
 	kite_ui_bag.add_item(ds.get_item("res_stone"), 1)
@@ -200,7 +229,10 @@ func _run() -> void:
 		and _count_id(kite_ui_bag, "res_timber") == 0 and _count_id(kite_ui_bag, "res_stone") == 0)
 
 	# ---- F. the UI maps EVERY reason the gate can emit --------------------
-	var gate_reasons := ["unknown_recipe", "missing_inputs", "recipe_data_defect", "no_inventory", "no_crafter", "rate_limited", "forge_ate_it"]
+	# Every reason CraftingService can emit, read off the service: an
+	# unmapped one renders as the raw key, which is the UI inventing a
+	# message the gate never spoke.
+	var gate_reasons := ["unknown_recipe", "missing_inputs", "recipe_data_defect", "no_inventory", "no_crafter", "rate_limited", "forge_ate_it", "inventory_full", "level_too_low", "wrong_station", "level_unresolved"]
 	var mapped_ok := true
 	for r in gate_reasons:
 		if not wb.REASON_TEXT.has(r) or str(wb.REASON_TEXT[r]).is_empty():

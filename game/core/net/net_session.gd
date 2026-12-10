@@ -47,6 +47,18 @@
 ## own arithmetic -- while a refusal puts the readout back to what it was before
 ## the local prediction ran.
 ##
+## A joined side's MOVEMENT settles the same way a cast does. The host holds a
+## record of where each body is (`_agents`), stamps the cap it will judge that
+## body's steps with, and judges every claimed step (`submit_move`): a step
+## farther than the cap allows for the host time that passed is refused by name
+## (`movement-too-fast`), a step inside one host tick is refused
+## (`movement-no-clock`, which also closes the claim-spam hole), and a peer with
+## no seated body is refused `actor-not-live`. An accepted step IS the host's
+## record, so the client's own body is corrected toward it
+## (`reconcile_local`): the law (`NetMovementLaw`) holds inside a deadband,
+## eases between, and snaps past it. The cap is read from the one limit law the
+## game already has, never from a constant in this file.
+##
 ## What does NOT exist, and must not be claimed: loot authority, or two
 ## machines.
 ## The gate drives two sessions in ONE process on loopback, which is the
@@ -58,7 +70,9 @@ class_name NetSession
 
 ## A message shape change bumps this. The handshake compares it exactly.
 ## 2: MSG_INTENT_OK carries `mana` and `cooldown` (round 39 readback).
-const PROTOCOL_VERSION: int = 2
+## 3: MSG_MOVE / MSG_MOVE_REFUSED (a claimed step), and a state row carries
+##    the `cap` the host judges that step with.
+const PROTOCOL_VERSION: int = 3
 ## Transform publishes per host second. A client interpolates between them.
 const TICK_HZ: float = 20.0
 ## Roster resends per host second of the same clock. Slow on purpose: a seat
@@ -87,11 +101,19 @@ const MSG_INTENT_REFUSED: String = "intent_refused"
 const MSG_LOOT: String = "loot"
 const MSG_LOOT_OK: String = "loot_ok"
 const MSG_LOOT_REFUSED: String = "loot_refused"
+## A client's claimed step (p, y, tick), and the host's verdict when the step is
+## not one its cap allows. An ACCEPTED step needs no echo of its own: the
+## accepted position becomes the host's `_agents` row, which rides MSG_STATE.
+const MSG_MOVE: String = "move"
+const MSG_MOVE_REFUSED: String = "move_refused"
 
 ## The host's authority half: resolve an accepted intent against its world.
 const HostIntentResolver = preload("res://core/net/host_intent_resolver.gd")
 ## The host's loot half: resolve a peer's pickup against the body it seats.
 const HostLootResolver = preload("res://core/net/host_loot_resolver.gd")
+## The one movement law: how far a correction is, and whether a claimed step is
+## legal for the host time that passed.
+const MovementLaw = preload("res://core/net/net_movement_law.gd")
 
 enum Role { OFFLINE, HOSTING, JOINED }
 
@@ -130,6 +152,15 @@ signal loot_applied(peer_id: int, drop_id: String, items: Array)
 signal loot_acknowledged(drop_id: String, items: Array)
 ## The host refused this side's pickup, by name. Nothing moved.
 signal loot_refused(peer_id: int, drop_id: String, code: String, reason: String)
+## The host accepted a peer's claimed step and stamped it into its own record of
+## that body. `distance` and `allowed` are the numbers it judged it with.
+signal movement_accepted(peer_id: int, agent: String, distance: float, allowed: float)
+## The host refused a peer's claimed step, by name. The peer stays joined and the
+## host's record of its body is untouched.
+signal movement_refused(peer_id: int, code: String, reason: String)
+## This side corrected its own body toward the host's position. `mode` is the
+## law's word for what it did: hold, ease or snap.
+signal movement_settled(gap_before: float, gap_after: float, mode: String)
 
 ## What THIS side speaks. A test (or a future client build) may set it lower
 ## or higher to prove the handshake refuses rather than guessing.
@@ -163,6 +194,12 @@ var _prediction: Dictionary = {}
 var last_loot_ack: Dictionary = {}
 ## The last loot refusal this side heard ("" once one is accepted).
 var last_loot_error: String = ""
+## The last movement refusal this side heard, or the last one the host issued
+## ("" once a step is accepted).
+var last_move_error: String = ""
+## The last correction this side made to its own body:
+## {mode, gap_before, gap_after, at} ({} before one, and after a refusal).
+var last_settle: Dictionary = {}
 
 var _peer: ENetMultiplayerPeer = null
 var _secret: String = ""
@@ -183,6 +220,13 @@ var _seat_bodies: Dictionary = {}
 ## A client's copy of the host's roster. Empty on the host, which reads
 ## `_peers` -- there is one peer table, never two.
 var _roster: Array = []
+## The host's last accepted step per peer: peer_id -> {p: Vector3, tick: int}.
+## The next step is judged from it, so a peer's steps chain instead of each one
+## being judged alone.
+var _last_move: Dictionary = {}
+## The one body a JOINED side presents for the id it claimed: the body its own
+## correction may move. Weak on purpose -- a freed body is not kept alive.
+var _local_body: Node3D = null
 ## The rows of the last roster this host sent, so a revision bumps on a real
 ## change and a periodic resend does not invent one.
 var _roster_signature: String = ""
@@ -255,6 +299,18 @@ func publish_agents(agents: Dictionary) -> void:
 	if role != Role.HOSTING:
 		return
 	_agents = agents.duplicate(true)
+	# The host stamps the cap it will JUDGE each body's step with, so the number
+	# a client reads is the number it is held to. A body with no cap carries 0.0
+	# and its steps are refused `movement-no-cap`, never judged against a
+	# remembered constant.
+	for raw_id in _agents.keys():
+		var row: Variant = _agents[raw_id]
+		if not (row is Dictionary):
+			continue
+		var rec: Dictionary = row
+		if not rec.has("cap"):
+			rec["cap"] = movement_cap(str(raw_id))
+		_agents[raw_id] = rec
 
 
 ## Drive the wire. `delta` advances the host's publish clock; a caller that
@@ -387,6 +443,35 @@ func agent_position(entity_id: String) -> Vector3:
 	if rec is Dictionary:
 		return rec.get("p", Vector3.ZERO)
 	return Vector3.ZERO
+
+
+## The cap the host holds for a body, in metres per second. It is READ from the
+## one limit law the game already has -- the stamped MovementProfile maximum with
+## its anti-cheat multiplier (`AntiCheatService.get_movement_limits`) -- never a
+## number of this file's own. 0.0 means the host could not answer, and every step
+## for that body is then refused `movement-no-cap`.
+func movement_cap(entity_id: String) -> float:
+	var wanted: String = entity_id.strip_edges()
+	if wanted.is_empty():
+		return 0.0
+	var law = _anticheat()
+	if law == null or not law.has_method("get_movement_limits"):
+		return 0.0
+	var limits: Variant = law.get_movement_limits(wanted)
+	if not (limits is Dictionary):
+		return 0.0
+	var cap: float = float((limits as Dictionary).get("max_speed", 0.0))
+	if not is_finite(cap) or cap <= 0.0:
+		return 0.0
+	return cap
+
+
+## The one limit law, or null in a context that has no such autoload.
+func _anticheat():
+	var tree := Engine.get_main_loop()
+	if not (tree is SceneTree):
+		return null
+	return (tree as SceneTree).root.get_node_or_null("AntiCheatService")
 
 
 ## The body a peer claimed at its handshake ("" when it claimed none). The
@@ -642,6 +727,170 @@ func submit_loot(peer_id: int, drop_id: String) -> Dictionary:
 		"code": "", "reason": str(result.get("reason", ""))}
 
 
+## The host's judgement over one peer's claimed step. Returns
+## {ok, local, code, reason, distance, allowed, speed, cap}.
+##
+## The step is judged from the last position the host accepted for that peer; a
+## FIRST claim is judged as one tick's travel from the host's own record of the
+## body, so a peer cannot open a session with a teleport. An accepted step is
+## stamped into `_agents` -- the host's record of where that body is, which is
+## what the client's own correction settles to. A refusal names its code and
+## never removes the peer.
+func submit_move(peer_id: int, claim: Dictionary) -> Dictionary:
+	if role == Role.OFFLINE:
+		return {"ok": true, "local": true, "code": "", "reason": "",
+			"distance": 0.0, "allowed": 0.0, "speed": 0.0, "cap": 0.0}
+	if role != Role.HOSTING:
+		var not_host: String = REFUSAL_PREFIX + "movement: this side is not the host"
+		last_move_error = not_host
+		return {"ok": false, "local": false, "code": NetAuthority.REFUSE_NOT_HOST,
+			"reason": not_host, "distance": 0.0, "allowed": 0.0, "speed": 0.0, "cap": 0.0}
+	if not _peers.has(peer_id):
+		return _refuse_move(peer_id, NetAuthority.REFUSE_NOT_JOINED,
+			"peer %d is not in the session roster" % peer_id, 0.0, 0.0, 0.0, 0.0)
+	var agent: String = peer_agent(peer_id)
+	var body = seat_body(peer_id)
+	if body == null or agent.strip_edges().is_empty():
+		return _refuse_move(peer_id, NetAuthority.REFUSE_ACTOR_NOT_LIVE,
+			"peer %d has no seated body to move" % peer_id, 0.0, 0.0, 0.0, 0.0)
+	var point: Variant = claim.get("p", null)
+	if not (point is Vector3):
+		return _refuse_move(peer_id, MovementLaw.REFUSE_BAD_CLAIM,
+			"the claim carries no position", 0.0, 0.0, 0.0, 0.0)
+	var yaw_value: Variant = claim.get("y", 0.0)
+	if not (yaw_value is int or yaw_value is float):
+		return _refuse_move(peer_id, MovementLaw.REFUSE_BAD_CLAIM,
+			"the claim's facing is not a number", 0.0, 0.0, 0.0, 0.0)
+	var yaw: float = float(yaw_value)
+	if not is_finite(yaw):
+		return _refuse_move(peer_id, MovementLaw.REFUSE_BAD_CLAIM,
+			"the claim's facing is not a number", 0.0, 0.0, 0.0, 0.0)
+	var cap: float = movement_cap(agent)
+	var last: Dictionary = _last_move.get(peer_id, {})
+	var from := Vector3.ZERO
+	var elapsed: float = 0.0
+	if last.is_empty():
+		var held: Variant = _agents.get(agent, null)
+		if not (held is Dictionary):
+			return _refuse_move(peer_id, MovementLaw.REFUSE_NO_AUTHORITY,
+				"the host holds no record of body '%s' to judge a first step from" % agent,
+				0.0, 0.0, 0.0, cap)
+		from = (held as Dictionary).get("p", Vector3.ZERO)
+		elapsed = 1.0 / TICK_HZ
+	else:
+		from = last.get("p", Vector3.ZERO)
+		elapsed = float(_tick - int(last.get("tick", _tick))) / TICK_HZ
+	var verdict: Dictionary = MovementLaw.check_step(from, point, elapsed, cap)
+	if not bool(verdict.get("ok", false)):
+		return _refuse_move(peer_id, str(verdict.get("code", "")),
+			str(verdict.get("detail", "")), float(verdict.get("distance", 0.0)),
+			float(verdict.get("allowed", 0.0)), float(verdict.get("speed", 0.0)), cap)
+	_last_move[peer_id] = {"p": point, "tick": _tick}
+	var row: Dictionary = {}
+	var published: Variant = _agents.get(agent, null)
+	if published is Dictionary:
+		row = (published as Dictionary).duplicate(true)
+	row["p"] = point
+	row["y"] = yaw
+	row["cap"] = cap
+	_agents[agent] = row
+	last_move_error = ""
+	movement_accepted.emit(peer_id, agent, float(verdict.get("distance", 0.0)),
+		float(verdict.get("allowed", 0.0)))
+	return {"ok": true, "local": false, "code": "", "reason": "",
+		"distance": float(verdict.get("distance", 0.0)),
+		"allowed": float(verdict.get("allowed", 0.0)),
+		"speed": float(verdict.get("speed", 0.0)), "cap": cap}
+
+
+func _refuse_move(peer_id: int, code: String, detail: String, distance: float,
+		allowed: float, speed: float, cap: float) -> Dictionary:
+	var reason: String = REFUSAL_PREFIX + "movement '%s' from peer %d: %s" % [code, peer_id, detail]
+	last_move_error = reason
+	movement_refused.emit(peer_id, code, reason)
+	_send_to(peer_id, {"type": MSG_MOVE_REFUSED, "code": code, "reason": reason})
+	return {"ok": false, "local": false, "code": code, "reason": reason,
+		"distance": distance, "allowed": allowed, "speed": speed, "cap": cap}
+
+
+## This side's path to the host's judgement: claim a step. Offline play and the
+## host itself move locally and claim nothing. A joined client hears a refusal
+## through `movement_refused` and `last_move_error`; an ACCEPTED step needs no
+## echo -- the host's next published state carries the accepted position, and
+## `reconcile_local` settles to it.
+func send_move(position: Vector3, yaw: float = 0.0) -> Dictionary:
+	if role == Role.OFFLINE or role == Role.HOSTING:
+		return {"ok": true, "local": true, "sent": false, "code": "", "reason": ""}
+	if _peer == null or not _joined_ok:
+		var no_wire: String = REFUSAL_PREFIX + "movement: the handshake has not completed"
+		last_move_error = no_wire
+		return {"ok": false, "local": false, "sent": false,
+			"code": NetAuthority.REFUSE_NOT_JOINED, "reason": no_wire}
+	_send_to(1, {"type": MSG_MOVE, "p": position, "y": yaw, "tick": _tick})
+	return {"ok": true, "local": false, "sent": true, "code": "", "reason": ""}
+
+
+## Bind the one body this side presents for the id it claimed at its handshake.
+## Only a joined side corrects one: a host and an offline session own their
+## bodies outright.
+func bind_local_body(body: Node3D) -> Dictionary:
+	if body == null or not is_instance_valid(body):
+		return {"ok": false, "reason": REFUSAL_PREFIX + "movement: no live body to correct"}
+	_local_body = body
+	return {"ok": true, "reason": ""}
+
+
+func unbind_local_body() -> void:
+	_local_body = null
+
+
+## Correct this side's own body toward the host's published position, one step.
+## Returns {ok, mode, gap_before, gap_after, code, reason}. Only a joined side
+## has an authority to settle to; a joined side with no bound body, or with no
+## published row for the id it claimed, is refused BY NAME rather than left to
+## guess.
+func reconcile_local(delta: float = 0.0) -> Dictionary:
+	if role != Role.JOINED:
+		# Only a joined side has an authority to settle to. A host and an
+		# offline session own their bodies, so asking them to correct one is a
+		# named refusal, not a silent no-op.
+		return _refuse_settle(NetAuthority.REFUSE_NOT_JOINED,
+			"this side is not joined, so it has no authority to settle to")
+	if _local_body == null or not is_instance_valid(_local_body):
+		return _refuse_settle(MovementLaw.REFUSE_NO_BODY,
+			"no local body is bound to correct")
+	var agent: String = agent_id.strip_edges()
+	var held: Variant = _agents.get(agent, null) if not agent.is_empty() else null
+	if not (held is Dictionary):
+		return _refuse_settle(MovementLaw.REFUSE_NO_AUTHORITY,
+			"the host has published nothing for body '%s'" % agent)
+	var rec: Dictionary = held
+	var target: Vector3 = rec.get("p", Vector3.ZERO)
+	var target_yaw: float = float(rec.get("y", 0.0))
+	var current: Vector3 = _local_body.global_position
+	var decision: Dictionary = MovementLaw.settle(current, target, delta)
+	var mode: String = str(decision.get("mode", MovementLaw.MODE_HOLD))
+	var k: float = float(decision.get("k", 0.0))
+	if mode != MovementLaw.MODE_HOLD:
+		_local_body.global_position = decision.get("position", current)
+		_local_body.rotation.y = lerp_angle(_local_body.rotation.y, target_yaw, k)
+	var gap_before: float = float(decision.get("gap", 0.0))
+	var gap_after: float = _local_body.global_position.distance_to(target)
+	last_settle = {"mode": mode, "gap_before": gap_before, "gap_after": gap_after,
+		"at": Time.get_ticks_msec()}
+	movement_settled.emit(gap_before, gap_after, mode)
+	return {"ok": true, "mode": mode, "gap_before": gap_before,
+		"gap_after": gap_after, "code": "", "reason": ""}
+
+
+func _refuse_settle(code: String, detail: String) -> Dictionary:
+	var reason: String = REFUSAL_PREFIX + "movement '%s': %s" % [code, detail]
+	last_move_error = reason
+	last_settle = {}
+	return {"ok": false, "mode": "", "gap_before": 0.0, "gap_after": 0.0,
+		"code": code, "reason": reason}
+
+
 ## This side's path to the host's loot door. Offline and the host's own seat
 ## pick up locally; a joined client sends the request and hears the verdict
 ## through `loot_acknowledged` / `loot_refused`.
@@ -669,6 +918,10 @@ func close(reason: String = "closed by caller") -> void:
 	_self_tick = 0
 	_peers.clear()
 	_seat_bodies.clear()
+	_last_move.clear()
+	_local_body = null
+	last_move_error = ""
+	last_settle = {}
 	_roster = []
 	_prediction = {}
 	last_loot_ack = {}
@@ -819,6 +1072,7 @@ func _reap_peers() -> void:
 		var p: ENetPacketPeer = _peer.get_peer(id)
 		if p == null or p.get_state() != ENetPacketPeer.STATE_CONNECTED:
 			_peers.erase(id)
+			_last_move.erase(id)
 			lost = true
 			peer_left.emit(id)
 	if lost:
@@ -881,6 +1135,12 @@ func _handle_host_message(from: int, kind: String, message: Dictionary) -> void:
 		return
 	if kind == MSG_LOOT:
 		submit_loot(from, str(message.get("drop_id", "")))
+		return
+	if kind == MSG_MOVE:
+		# The claim is judged against the host's record and clock, never against
+		# anything the packet says about time passing.
+		submit_move(from, {"p": message.get("p", null),
+			"y": message.get("y", 0.0), "tick": message.get("tick", -1)})
 		return
 	if kind != MSG_HELLO:
 		# Before a handshake nothing else is allowed through.
@@ -980,6 +1240,17 @@ func _handle_client_message(kind: String, message: Dictionary) -> void:
 		last_loot_error = str(message.get("reason", REFUSAL_PREFIX + "loot %s" % loot_code))
 		loot_refused.emit(_peer.get_unique_id() if _peer != null else 0,
 			refused_drop, loot_code, last_loot_error)
+		return
+	if kind == MSG_MOVE_REFUSED:
+		# A refused STEP is not a refused session: the peer stays joined, and the
+		# host's next published position is what pulls the body back. Nothing is
+		# rolled back here -- the position was the client's own prediction, and
+		# the authority for it is the next state.
+		var move_code: String = str(message.get("code", ""))
+		last_move_error = str(message.get("reason", REFUSAL_PREFIX + "movement %s" % move_code))
+		last_settle = {}
+		movement_refused.emit(_peer.get_unique_id() if _peer != null else 0,
+			move_code, last_move_error)
 		return
 	if kind == MSG_STATE:
 		_tick = int(message.get("tick", 0))

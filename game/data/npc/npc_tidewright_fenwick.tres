@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "npc_tidewright_fenwick"
-model_id = "player_synthetic_male"
+model_id = "npc_tidewright_fenwick"
 display_name = "Haven Tidewright"
 description = "Old Fenwick, the shore's plankwright. He built the strait's two moor banks and rebuilt the barque's deck six times, and rents timber out of the same yard slats to whomever the fences pay for."
 level = 1

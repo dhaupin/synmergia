@@ -2,29 +2,20 @@
 extends SceneTree
 
 func _init() -> void:
-	var ok = true
-	if not _test_encode_decode_int():
-		push_error("FAIL: encode_decode_int")
-		ok = false
-	if not _test_axis_reservation():
-		push_error("FAIL: axis_reservation")
-		ok = false
-	if not _test_spatial_faction_social():
-		push_error("FAIL: spatial_faction_social")
-		ok = false
-	if not _test_projection():
-		push_error("FAIL: projection")
-		ok = false
-	if not _test_cell_key():
-		push_error("FAIL: cell_key")
-		ok = false
-	if not _test_deterministic_seq():
-		push_error("FAIL: deterministic_seq")
-		ok = false
-	if not _test_year_encoding():
-		push_error("FAIL: year_encoding")
-		ok = false
-	quit(0 if ok else 1)
+	var legs := 0
+	var failed := 0
+	var names: Array[String] = [
+		"encode_decode_int", "axis_reservation", "spatial_faction_social",
+		"projection", "cell_key", "deterministic_seq",
+		"year_encoding",
+	]
+	for leg in names:
+		legs += 1
+		if not call("_test_" + leg):
+			push_error("FAIL: " + leg)
+			failed += 1
+	print("--- test_nsc9: %d passed, %d failed (legs) ---" % [legs - failed, failed])
+	quit(0 if failed == 0 else 1)
 
 func _test_encode_decode_int() -> bool:
 	var nsc9 = Nsc9.new()

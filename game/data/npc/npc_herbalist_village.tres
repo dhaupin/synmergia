@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "npc_herbalist_village"
-model_id = "player_synthetic_female"
+model_id = "npc_herbalist_village"
 display_name = "Herbalist"
 description = "A village herbalist specializing in potions and remedies."
 level = 1
@@ -20,6 +20,7 @@ sell_categories = ["CONSUMABLE"]
 spawn_offset = Vector3(4, 0, 5)
 zone_id = "zone_village_center"
 includes = [
+  {"type": "offering", "ref_id": "herbalist_mooncap_quests"},
   {"type": "dialogue", "dialogue_id": "village_herbalist_intro"},
   {"type": "offering", "ref_id": "potions"},
   {"type": "quest", "quest_ids": ["quest_study_the_bloom", "quest_the_runoff_line", "quest_gloam_harvest", "quest_herb_gathering"]}

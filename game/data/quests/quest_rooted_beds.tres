@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_rooted_beds"
+display_name = "What Rooted the Beds"
+description = "The thistle boars have been rooting the mooncap beds up for the bulbs. Four of them, or the next sowing belongs to the boars."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_herbalist_village"
+turn_in_npc_id = "npc_herbalist_village"
+min_level = 1
+max_level = 10
+required_quests = ["quest_mooncap_beds"]
+previous_quest_id = "quest_mooncap_beds"
+objectives = [{"id": "kill_rooting_boars", "type": 0, "target": "Thistle Boar", "count": 4}]
+rewards = [{"type": "gold", "id": "", "quantity": 70}, {"type": "experience", "id": "", "quantity": 160}, {"type": "item", "id": "tea_mooncap_steep", "quantity": 1, "chance": 1.0}]
+gold_reward = 70
+xp_reward = 160
+icon_path = "res://icons/quests/wolf_hunt.png"
+map_marker = "kill"

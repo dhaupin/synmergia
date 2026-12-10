@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "npc_deep_warden"
-model_id = "player_akkan_male"
+model_id = "npc_deep_warden"
 display_name = "Deep Warden"
 description = "Keeper of the Root Camp. The Warden counts the glow tides and tends the first hearth ever lit down here."
 scene_path = "res://scenes/npcs/deep_warden.tscn"

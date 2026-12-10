@@ -35,6 +35,11 @@ const REASON_TEXT: Dictionary = {
 	"rate_limited": "Catch your breath between crafts.",
 	"level_too_low": "That craft is above your level.",
 	"wrong_station": "That recipe belongs at another station.",
+	# The two reasons the gate gained with the level/station and full-bag
+	# doors. `level_unresolved` is a caller whose level could not be read
+	# (a purse with no registered body), never a silent pass.
+	"level_unresolved": "That craft needs your level, and it could not be read here.",
+	"inventory_full": "You have no room for that craft.",
 }
 
 const STATION_NAMES: Dictionary = {

@@ -4,26 +4,19 @@ extends SceneTree
 const SectorCache = preload("res://core/frame/kv/sector_cache.gd")
 
 func _init() -> void:
-	var ok = true
-	if not _test_sector_key_stability_and_spread():
-		push_error("FAIL: sector_key_stability_and_spread")
-		ok = false
-	if not _test_bounds_via_lru_eviction():
-		push_error("FAIL: bounds_via_lru_eviction")
-		ok = false
-	if not _test_eviction_preserves_answer_law():
-		push_error("FAIL: eviction_preserves_answer_law")
-		ok = false
-	if not _test_multi_seed_coexistence_no_wholesale_clear():
-		push_error("FAIL: multi_seed_coexistence_no_wholesale_clear")
-		ok = false
-	if not _test_clear_is_full_flush():
-		push_error("FAIL: clear_is_full_flush")
-		ok = false
-	if not _test_poison_guard_rejects_nonfinite():
-		push_error("FAIL: poison_guard_rejects_nonfinite")
-		ok = false
-	quit(0 if ok else 1)
+	var legs := 0
+	var failed := 0
+	var names: Array[String] = [
+		"sector_key_stability_and_spread", "bounds_via_lru_eviction", "eviction_preserves_answer_law",
+		"multi_seed_coexistence_no_wholesale_clear", "clear_is_full_flush", "poison_guard_rejects_nonfinite",
+	]
+	for leg in names:
+		legs += 1
+		if not call("_test_" + leg):
+			push_error("FAIL: " + leg)
+			failed += 1
+	print("--- test_sector_cache: %d passed, %d failed (legs) ---" % [legs - failed, failed])
+	quit(0 if failed == 0 else 1)
 
 static func _unit(x: float, y: float, z: float) -> Vector3:
 	return Vector3(x, y, z).normalized()

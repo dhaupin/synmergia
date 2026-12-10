@@ -3,11 +3,18 @@ extends SceneTree
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 
 func _init() -> void:
-	var ok := true
-	if not _test_service_persistence_flow():
-		push_error("FAIL: service_persistence_flow")
-		ok = false
-	quit(0 if ok else 1)
+	var legs := 0
+	var failed := 0
+	var names: Array[String] = [
+		"service_persistence_flow",
+	]
+	for leg in names:
+		legs += 1
+		if not call("_test_" + leg):
+			push_error("FAIL: " + leg)
+			failed += 1
+	print("--- test_service_integration: %d passed, %d failed (legs) ---" % [legs - failed, failed])
+	quit(0 if failed == 0 else 1)
 
 func _test_service_persistence_flow() -> bool:
 	# Simulate a service that uses DictStore for persistence

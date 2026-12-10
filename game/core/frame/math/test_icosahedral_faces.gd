@@ -4,32 +4,20 @@
 extends SceneTree
 
 func _init() -> void:
-	var ok := true
-	if not _test_counts_and_degree():
-		push_error("FAIL: counts_and_degree")
-		ok = false
-	if not _test_adjacency():
-		push_error("FAIL: adjacency")
-		ok = false
-	if not _test_edge_sharing_symmetry():
-		push_error("FAIL: edge_sharing_symmetry")
-		ok = false
-	if not _test_face_for_direction():
-		push_error("FAIL: face_for_direction")
-		ok = false
-	if not _test_partition():
-		push_error("FAIL: partition")
-		ok = false
-	if not _test_vertex_coverage():
-		push_error("FAIL: vertex_coverage")
-		ok = false
-	if not _test_winding_is_outward_ccw():
-		push_error("FAIL: winding_is_outward_ccw")
-		ok = false
-	if not _test_engine_sphere_is_front_inward():
-		push_error("FAIL: engine_sphere_is_front_inward")
-		ok = false
-	quit(0 if ok else 1)
+	var legs := 0
+	var failed := 0
+	var names: Array[String] = [
+		"counts_and_degree", "adjacency", "edge_sharing_symmetry",
+		"face_for_direction", "partition", "vertex_coverage",
+		"winding_is_outward_ccw", "engine_sphere_is_front_inward",
+	]
+	for leg in names:
+		legs += 1
+		if not call("_test_" + leg):
+			push_error("FAIL: " + leg)
+			failed += 1
+	print("--- test_icosahedral_faces: %d passed, %d failed (legs) ---" % [legs - failed, failed])
+	quit(0 if failed == 0 else 1)
 
 func _faces() -> GDScript:
 	return load("res://core/frame/math/icosahedral_faces.gd")

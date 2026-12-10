@@ -82,7 +82,11 @@ const CURATED = {
   'gates.key_mounts': { target: 'mounts', kind: 'nested' },
   'mounts.source_ref': { target: 'loot_tables', kind: 'ref' },
   'npc.includes.ref_id': { target: 'npc_offerings', kind: 'nested' },
-  'quests.rewards.id': { target: ['accessories', 'consumables', 'resources'], kind: 'nested' },
+  // A quest reward names any item id (`item_gear_cloak_canon`,
+  // `item_quest_sealed_writ`), so the union is the item family set, not a
+  // hand-written triple that drifts from ITEM_FAMILIES the next time a family
+  // is added.
+  'quests.rewards.id': { target: ITEM_FAMILIES, kind: 'nested' },
   'quests.zone_restriction': { target: 'zones', kind: 'ref' },
   'skills.required_class': { target: 'classes', kind: 'ref' },
   'species.home_faction': { target: 'factions', kind: 'ref' },
@@ -118,6 +122,10 @@ const RETARGET = {
   'recipes.byproducts.item_id': ITEM_FAMILIES,
   'recipes.inputs.item_id': ITEM_FAMILIES,
   'recipes.output.item_id': ITEM_FAMILIES,
+  // A balance row's item id is a harvest yield or a frame row: `res_copper_ore`
+  // and `res_salvage_plate` live in `resources/`, an `item_` id in `items/`.
+  // The rule guessed one family (`items`) and refused every resource id.
+  'balance.rows.item_id': ITEM_FAMILIES,
 };
 
 // A family's id prefix, when the derivation cannot see one. A family with a

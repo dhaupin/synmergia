@@ -2,26 +2,19 @@
 extends SceneTree
 
 func _init() -> void:
-	var ok = true
-	if not _test_vertex_count():
-		push_error("FAIL: vertex_count")
-		ok = false
-	if not _test_projection():
-		push_error("FAIL: projection")
-		ok = false
-	if not _test_to_cell():
-		push_error("FAIL: to_cell")
-		ok = false
-	if not _test_cell_center():
-		push_error("FAIL: cell_center")
-		ok = false
-	if not _test_neighbors():
-		push_error("FAIL: neighbors")
-		ok = false
-	if not _test_position_to_cell():
-		push_error("FAIL: position_to_cell")
-		ok = false
-	quit(0 if ok else 1)
+	var legs := 0
+	var failed := 0
+	var names: Array[String] = [
+		"vertex_count", "projection", "to_cell",
+		"cell_center", "neighbors", "position_to_cell",
+	]
+	for leg in names:
+		legs += 1
+		if not call("_test_" + leg):
+			push_error("FAIL: " + leg)
+			failed += 1
+	print("--- test_icosahedral: %d passed, %d failed (legs) ---" % [legs - failed, failed])
+	quit(0 if failed == 0 else 1)
 
 func _test_vertex_count() -> bool:
 	var ic = Icosahedral.new()

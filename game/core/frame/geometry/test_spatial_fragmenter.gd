@@ -5,56 +5,23 @@
 extends SceneTree
 
 func _init() -> void:
-	var ok = true
-	if not _test_subdivide_count():
-		push_error("FAIL: subdivide_count")
-		ok = false
-	if not _test_parent_linkage():
-		push_error("FAIL: parent_linkage")
-		ok = false
-	if not _test_ancestor_checks():
-		push_error("FAIL: ancestor_checks")
-		ok = false
-	if not _test_depth_tracking():
-		push_error("FAIL: depth_tracking")
-		ok = false
-	if not _test_max_depth_limit():
-		push_error("FAIL: max_depth_limit")
-		ok = false
-	if not _test_depth_within_coord_bits():
-		push_error("FAIL: depth_within_coord_bits")
-		ok = false
-	if not _test_vertex_isolation():
-		push_error("FAIL: vertex_isolation")
-		ok = false
-	if not _test_bounding_box():
-		push_error("FAIL: bounding_box")
-		ok = false
-	if not _test_common_ancestor():
-		push_error("FAIL: common_ancestor")
-		ok = false
-	if not _test_address_key_uniqueness():
-		push_error("FAIL: address_key_uniqueness")
-		ok = false
-	if not _test_round_trip():
-		push_error("FAIL: round_trip")
-		ok = false
-	if not _test_deterministic():
-		push_error("FAIL: deterministic")
-		ok = false
-	if not _test_nsc9_bridge():
-		push_error("FAIL: nsc9_bridge")
-		ok = false
-	if not _test_t3_integration():
-		push_error("FAIL: t3_integration")
-		ok = false
-	if not _test_path_for_address():
-		push_error("FAIL: path_for_address")
-		ok = false
-	if not _test_integration_determinism():
-		push_error("FAIL: integration_determinism")
-		ok = false
-	quit(0 if ok else 1)
+	var legs := 0
+	var failed := 0
+	var names: Array[String] = [
+		"subdivide_count", "parent_linkage", "ancestor_checks",
+		"depth_tracking", "max_depth_limit", "depth_within_coord_bits",
+		"vertex_isolation", "bounding_box", "common_ancestor",
+		"address_key_uniqueness", "round_trip", "deterministic",
+		"nsc9_bridge", "t3_integration", "path_for_address",
+		"integration_determinism",
+	]
+	for leg in names:
+		legs += 1
+		if not call("_test_" + leg):
+			push_error("FAIL: " + leg)
+			failed += 1
+	print("--- test_spatial_fragmenter: %d passed, %d failed (legs) ---" % [legs - failed, failed])
+	quit(0 if failed == 0 else 1)
 
 
 func _test_subdivide_count() -> bool:

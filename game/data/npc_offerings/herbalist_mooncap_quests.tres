@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="NPCOffering" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/npc_offering.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "herbalist_mooncap_quests"
+type = "quest"
+display_name = "Mooncap Work"
+quest_ids = ["quest_mooncap_beds", "quest_rooted_beds"]

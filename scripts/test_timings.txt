@@ -88,6 +88,7 @@ probe_emulated_device	8
 probe_enemy_models	7
 probe_fauna_seat_law	7
 probe_ferry	7
+probe_ferryman_model	7
 probe_fluid_corridor	7
 probe_forge	6
 probe_glider	5
@@ -96,6 +97,7 @@ probe_ground_law_audit	25
 probe_ground_sample	7
 probe_guard_model	7
 probe_harvest	8
+probe_herbalist_model	7
 probe_hierarchy_roundtrip	6
 probe_instance_props	7
 probe_layer_collisions	8
@@ -154,6 +156,7 @@ probe_terrain_climate	8
 probe_terrain_planet	23
 probe_thermals	4
 probe_thistle_boar_model	7
+probe_tidewright_model	7
 probe_touch_hud_yield	7
 probe_trainer_model	5
 probe_training_dummy_model	8
@@ -162,6 +165,7 @@ probe_trial_bout	7
 probe_underworld	8
 probe_walk_mesh_gap	20
 probe_ward_gate	7
+probe_warden_model	7
 probe_water_mounts	8
 probe_wolf_model	7
 probe_world_atmosphere	7
@@ -418,6 +422,7 @@ test_mysteries	7
 test_net_authority	6
 test_net_health_check	7
 test_net_lobby	6
+test_net_movement_settle	8
 test_net_roster	5
 test_net_two_clients	6
 test_night_visibility	7
@@ -571,6 +576,7 @@ test_vendor_purchase	7
 test_vendor_shop	6
 test_village_frames	8
 test_village_look	6
+test_village_chain	12
 test_village_offers	7
 test_village_reach	5
 test_vote_surface	6

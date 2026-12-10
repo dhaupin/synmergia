@@ -4,9 +4,13 @@
 ##
 ##   cd game && xvfb-run godot --path . --script res://tests/test_onboarding_live.gd
 ##
-## The globe auto-accepts quest_wolves_hunt on boot. This SceneTree driver
-## boots the globe, then exercises the REAL integration chain in the order a
-## new player experiences it:
+## The globe grants only the OPENING STATE at boot (`quest_main_awakening` and
+## the sky daily `quest_watch_the_sky`, see `globe_world.STARTER_QUESTS`). The
+## village hunt `quest_wolves_hunt` is the elder's OFFER since commit 35369d74
+## ("the village hunt is offered by the elder, not handed over at boot"), and
+## `test_first_offer` pins that law. This driver boots the globe, ACCEPTS that
+## offer through the same two doors the offer uses, then exercises the REAL
+## integration chain in the order a new player experiences it:
 ##
 ##   boot -> ob_wake (session, via player_entered_world)
 ##        -> skill cast -> ob_first_skill (CombatSystem.skill_executed)
@@ -94,10 +98,31 @@ func _run() -> void:
 	var pid := str(player.entity_id)
 	_assert("player entity_id stable and non-empty (got '%s')" % pid, pid != "")
 	var active: Array = qs.get_active_quests(pid)
-	_assert("starter quest accepted under real entity_id", active.has("quest_wolves_hunt"))
+	# The boot grant is the opening state and the sky daily ONLY: a giver a
+	# player never speaks to is not a giver, so the hunt is offered, not handed
+	# over (test_first_offer pins the offer path).
+	_assert("opening state granted under real entity_id", active.has("quest_main_awakening"))
+	_assert("sky daily granted under real entity_id", active.has("quest_watch_the_sky"))
+	_assert("the village hunt is OFFERED, not handed over at boot",
+		not active.has("quest_wolves_hunt"))
 
 	# ob_wake (session) should already be unlocked from world entry.
 	_assert("ob_wake unlocked at boot (session)", ach.has_unlocked(pid, "ob_wake"))
+
+	# --- 2b. Accept the offer the way a new player does ------------------
+	# The elder's offer walks two doors (test_first_offer): the availability
+	# check, then accept_quest. Without a live hunt the kill below has no quest
+	# to credit -- `QuestService.update_quest_progress` credits IN_PROGRESS
+	# quests only, which is exactly why the old boot grant existed.
+	var avail: Dictionary = qs.check_quest_availability(pid, "quest_wolves_hunt")
+	print("    [offer] available=%s reason='%s'" % [
+		str(avail.get("available", false)), str(avail.get("reason", ""))])
+	_assert("the elder's offer can be accepted from a fresh boot",
+		bool(avail.get("available", false)))
+	_assert("hunt accepted through the offer door",
+		bool(qs.accept_quest(pid, "quest_wolves_hunt")))
+	_assert("starter quest accepted under real entity_id",
+		qs.get_active_quests(pid).has("quest_wolves_hunt"))
 
 	# --- 3. Chain prerequisites: skill cast must come first ------------
 	# ob_first_kill requires ob_first_skill; a kill alone can't unlock it.

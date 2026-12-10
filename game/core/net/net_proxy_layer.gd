@@ -32,11 +32,16 @@ func agent_position(entity_id: String) -> Vector3:
 	return proxy.position if proxy != null else Vector3.ZERO
 
 
-## Take a snapshot: {entity_id: {p: Vector3, y: float}} plus its tick.
-func sync(agents: Dictionary, tick: int, delta: float) -> void:
+## Take a snapshot: {entity_id: {p: Vector3, y: float}} plus its tick. `skip_id`
+## is the body this side OWNS: it is corrected by its owner, never presented as
+## a proxy, so a client cannot draw its own body twice.
+func sync(agents: Dictionary, tick: int, delta: float, skip_id: String = "") -> void:
+	var own: String = skip_id.strip_edges()
 	var seen: Dictionary = {}
 	for raw_id in agents.keys():
 		var id: String = str(raw_id)
+		if not own.is_empty() and id == own:
+			continue
 		var rec: Variant = agents[raw_id]
 		if not (rec is Dictionary):
 			continue
