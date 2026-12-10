@@ -144,7 +144,11 @@ func _run() -> void:
 		return (dir_v as Vector3).normalized() * radius
 
 	var files: Array = _boss_files()
-	_check(files.size() == 4, "the boss catalog ships four schedules (%d)" % files.size())
+	# The count is a shipped-record pin, like the model registry's: it moves
+	# when a boss record lands. 4 -> 5 with `world_boss_vault_warden`, the room
+	# boss of the Sunken Vault (an instanced encounter whose record routes it
+	# to its room through the same shelf the open-world bosses use).
+	_check(files.size() == 5, "the boss catalog ships five schedules (%d)" % files.size())
 	var unresolved: Array = []
 	var instanced: Array = []
 	var placed: Dictionary = {}
@@ -202,12 +206,21 @@ func _run() -> void:
 	var depths = _zone_of(DEPTHS_ZONE)
 	_check(depths != null and "is_instanced" in depths and bool(depths.is_instanced),
 		"the depths zone is explicitly instanced (the refusal is data, not a name)")
-	_check(instanced.size() == 1 and instanced.has("clockwork_saint"),
-		"exactly one shipped schedule names an instanced zone: The Clockwork Saint %s" % str(instanced))
+	# Two shipped schedules name an instanced zone: the depths (The Clockwork
+	# Saint) and the vault (The Vault Warden, the room's own finale). Both are
+	# refused by the zone's own field, never by a list of names.
+	instanced.sort()
+	_check(instanced == ["clockwork_saint", "vault_warden"],
+		"exactly the two instanced-zone schedules are exempt %s" % str(instanced))
 	var depths_cfg: Dictionary = load(BOSS_DIR + "/world_boss_clockwork_saint.tres").to_config()
 	var refusal: String = str(svc.call("world_boss_schedule_refusal", depths_cfg))
 	_check(refusal.contains(DEPTHS_ZONE) and refusal.contains("instanced"),
 		"the service names why the depths schedule cannot run: '%s'" % refusal)
+	var vault_cfg: Dictionary = load(BOSS_DIR + "/world_boss_vault_warden.tres").to_config()
+	var vault_refusal: String = str(svc.call("world_boss_schedule_refusal", vault_cfg))
+	_check(vault_refusal.contains(str(vault_cfg.get("zone_id", "")))
+			and vault_refusal.contains("instanced"),
+		"and why the vault's room schedule cannot run: '%s'" % vault_refusal)
 	var meadow_cfg: Dictionary = load(BOSS_DIR + "/world_boss_forest_void_lord.tres").to_config()
 	_check(str(svc.call("world_boss_schedule_refusal", meadow_cfg)) == "",
 		"the meadow schedule is not refused (its zone is open-world)")

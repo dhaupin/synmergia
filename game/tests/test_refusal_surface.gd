@@ -186,9 +186,19 @@ func _run() -> void:
 		"entering a cleared room refuses with the ROOM's own verdict ('%s')" % join_reason)
 	_ok(join_reason.contains("already cleared") and join_reason.contains(_pid),
 		"that verdict names the clear and the hand that did it ('%s')" % _clip(join_reason))
-	var join_text := _toast_text()
-	_ok(_toast_count() > before_join and join_text.contains(join_reason),
-		"the player SEES the cleared-room reason (%d -> %d)" % [before_join, _toast_count()])
+	# "Sees it" means the reason REACHED the face, not that a new panel
+	# appeared: the visible stack holds a fixed number of cards, and a fourth
+	# announcement is queued behind it with the "N more announcements waiting"
+	# row telling the player. Asserting a panel COUNT made this leg depend on
+	# how many refusals happened to precede it (it read 3 -> 3 once the
+	# earlier legs filled the stack). `shown_messages()` is the face's own book
+	# of what it was handed, published for exactly this question.
+	_ok(_toast_reason_seen(join_reason),
+		"the player SEES the cleared-room reason (%d panels, %d queued, '%s')" % [
+			before_join, _toast_queued(), _clip(join_reason)])
+	if _toast_queued() > 0:
+		_ok(str(_toast.waiting_text()).contains("waiting"),
+			"a crowded stack SAYS how many announcements wait ('%s')" % str(_toast.waiting_text()))
 	_ok(_last_kind(ns) == NotifKind.INSTANCE_REFUSED,
 		"that toast carries the INSTANCE_REFUSED kind (got %d)" % _last_kind(ns))
 
@@ -275,6 +285,28 @@ func _finish() -> void:
 ## panels IS counting what the player can see.
 func _toast_count() -> int:
 	return _toast_panels().size()
+
+
+## How many announcements wait behind the visible stack (the face's own queue).
+func _toast_queued() -> int:
+	if _toast != null and _toast.has_method("queued_count"):
+		return int(_toast.queued_count())
+	return 0
+
+
+## Did this reason reach the toast face? A visible panel carries it, or the
+## face's published book does -- a queued announcement is one the player will
+## see as a slot frees up, and the "N more" row says so.
+func _toast_reason_seen(reason: String) -> bool:
+	if reason == "":
+		return false
+	if _toast_text().contains(reason):
+		return true
+	if _toast != null and _toast.has_method("shown_messages"):
+		for message in _toast.shown_messages():
+			if str(message).contains(reason):
+				return true
+	return false
 
 
 ## Every toast panel currently mounted on the face: a PanelContainer that

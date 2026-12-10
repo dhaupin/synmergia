@@ -327,12 +327,18 @@ func _run() -> void:
 
 	# --- 3. /spawn + combat loop + loot --------------------------------------
 	_banner("3 /spawn + combat loop")
+	# The zone argument is the AUTHORED ZoneData id (data-naming law):
+	# `/spawn` resolves it through ZoneManager verbatim, with no prefix shim,
+	# so the legacy shorthand "starter_plains" is refused by name ("is
+	# neither a zone nor a room") and the command spawns nothing. The test
+	# speaks the id the live world reports for this player instead of a
+	# second copy of it.
 	var slimes_before := _named_in_group("enemies", "Slime").size()
-	await _cmd("spawn slime 3 starter_plains")
+	await _cmd("spawn slime 3 %s" % zone_id)
 	var slimes_after := _named_in_group("enemies", "Slime").size()
 	_ok("/spawn created 3 slimes", slimes_after == slimes_before + 3,
 		"(%d -> %d)" % [slimes_before, slimes_after])
-	await _cmd("spawn slime 2 starter_plains 5")
+	await _cmd("spawn slime 2 %s 5" % zone_id)
 	var lvl5 := 0
 	for s in _named_in_group("enemies", "Slime"):
 		if int(s.level) == 5:
@@ -383,7 +389,7 @@ func _run() -> void:
 	# --- 4. /boss open world --------------------------------------------------
 	_banner("4 /boss open world")
 	var bosses_before: int = _ss._world_bosses.size()
-	await _cmd("boss void_lord starter_plains Gloom Brute world")
+	await _cmd("boss void_lord %s Gloom Brute world" % zone_id)
 	var bosses_now: int = _ss._world_bosses.size()
 	_ok("/boss world spawned a boss", bosses_now == bosses_before + 1,
 		"(%d -> %d)" % [bosses_before, bosses_now])
@@ -406,13 +412,21 @@ func _run() -> void:
 		_ok("world boss died to the player", b_died[0])
 
 	# --- 5. World-boss timer ---------------------------------------------------
-	_banner("5 world-boss timer (4s interval)")
+	_banner("5 world-boss timer (1s authored interval, game time)")
 	var WBScript = load("res://core/schemas/world_boss_data.gd")
 	var wb: Resource = WBScript.new()
 	wb.id = "test_timer"
 	wb.boss_template_id = "void_lord"
 	wb.zone_id = "zone_starter_plains"
-	wb.interval_seconds = 4.0
+	# The downtime counts GAME time, and a headless booted globe accumulates
+	# far less of it per wall second than the authored number expects:
+	# measured on this host, a 4 s interval took 20-26 s of wall (two
+	# back-to-back runs) against a 25 s wait budget, so the leg sat on its
+	# own edge and failed on the slower run -- with no timer bug behind it.
+	# One second of authored downtime makes the same law cost ~5 s of wall
+	# and leaves the 25 s budget as a 5x allowance: a timer that never
+	# rearms still fails, and a loaded host no longer decides the gate.
+	wb.interval_seconds = 1.0
 	wb.first_delay_s = 0.5
 	wb.announce = false
 	var sid: String = _ss.start_world_boss_schedule("test_timer", wb.to_config())
@@ -476,19 +490,41 @@ func _run() -> void:
 	player.level = 12  # dungeon gates at 10; give the hero the key
 	# Reset the completion tap: phase 6 already fired it once.
 	_horde_completed[0] = false
-	var gateways: Array = _ws.get_zone_gateways("zone_village_center")
-	# The scene registers the DUNGEON portal here; authored pins (the
-	# village ankh/waypoints) also live in this zone, so select by
-	# destination rather than trusting list order.
+	# The gateway RECORD owns where its door stands: the scene registers it
+	# with `from_zone = gateway_data.source_zone_id`, and the globe zone is
+	# only the fallback for a record that names no source. So the dungeon
+	# entrance is listed under the zone its own .tres names -- not under the
+	# village the hero boots in, which is where this test used to look.
+	var entrance = load("res://data/gateways/dungeon_forest_depths_entrance.tres")
+	var entrance_zone := str(entrance.source_zone_id) if entrance != null else ""
+	var gateways: Array = _ws.get_zone_gateways(entrance_zone)
+	# Authored pins (ankhs/waypoints) share a zone, so select by destination
+	# rather than trusting list order.
 	var portal = null
 	for gw in gateways:
 		if str(gw.to_zone_id) == "zone_dungeon_forest_depths":
 			portal = gw
 			break
-	_ok("portal gateway registered by the scene", portal != null)
+	_ok("portal gateway registered by the scene", portal != null,
+		"(in the record's zone %s, %d gateway(s) there)" % [entrance_zone, gateways.size()])
 	if portal == null:
 		return _finish()
 	var gid: String = str(portal.id)
+	# The PLACE law first: this door's authored source is another zone, so a
+	# body standing in the village is refused BY NAME (it used to be walkable
+	# from anywhere, and `source_zone_id` was read by nobody).
+	var off_place: Dictionary = _ws.use_gateway(gid, player)
+	_ok("a door outside its own zone is refused by name",
+		bool(off_place.get("refused", false)) and str(off_place.get("reason", "")) != "",
+		"(%s)" % str(off_place.get("reason", "")))
+	# Stand where the door's own record puts it (the hero would have walked
+	# there), then use it. Seated directly because a boot test has no walk
+	# phase: the assertion is the DOOR and the horde it arms, not the path.
+	var door_zone = _zm.get_zone(entrance_zone)
+	_ok("the door's authored zone is loaded", door_zone != null, "(%s)" % entrance_zone)
+	if door_zone == null:
+		return _finish()
+	_zm.entity_enter_zone(player, door_zone)
 	var dest: Dictionary = _ws.use_gateway(gid, player)
 	_ok("gateway teleported the player", str(dest.get("zone_id", "")) == "zone_dungeon_forest_depths",
 		"(zone %s)" % str(dest.get("zone_id", "")))
