@@ -18,6 +18,62 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-10o -- round 56: the staging gate runs EVERY set, and eleven gates had never run in a round
+
+A push to staging selects `sets=all`, so the integration gate is the whole suite.
+The first full sweep since the promotions read **472 passed, 10 failed** (plus
+`support/test_receipts`, which `--all` names although it is a helper and no set
+contains it -- a runner scan question, not a test). Then `--set instances`
+cost two more. Eleven gates were red, and two were REAL defects:
+
+- **Every classless skill was a general skill.** `DataService.get_general_skills()`
+  returned every skill with `required_class == ""`, and a monster has no class,
+  so round 53's fifteen `monster_*` kits landed in the player's own skillbar
+  (10 -> 25 shared verbs). The answer now also filters by the `skills/general`
+  family, so both halves are needed and `test_general_skills` keeps its teeth:
+  17/0.
+- **A trial win credited nothing.** Round 45 renamed `quest_arena_trial`'s kill
+  target to satisfy the village sweep, but `BoutHostService` still credits its
+  own `TRIAL_DUMMY_NAME`, and the quest bridge matches the target string
+  exactly. The quest names the host's constant again, `test_village_offers`
+  reads that constant instead of forcing the quest to name a village enemy, and
+  `probe_trial_bout` now accepts the quest and proves the objective completes
+  on the player's own state: 29 checks.
+- **`probe_dungeon_front_door` hung for 240 s and never quit.** It named
+  companions without a roster, so the door refused correctly
+  ("...is in no party") and the probe then read a dictionary it never got,
+  aborting `_run()` before `quit()`. It pins the refusal first, then builds a
+  real party through the real invite doors (one invite per inviter is its own
+  law): 22 checks, 240 s -> 9 s.
+- **Nine stale pins, each updated to the law the tree already pins elsewhere.**
+  `test_boss_commands` held the pre-round-44 gauntlet (one repeated boss, a typed
+  5000 g) and now derives the purse from the wave data: 54/0.
+  `test_world_boss_placement` pinned four schedules; `world_boss_vault_warden`
+  is the fifth and the "exactly one instanced" clamp became "exactly these
+  two": 27/0. `test_quest_completability`'s hand-written 29 now DERIVES from the
+  records (floor 29 kept), because four quests landed after it. `
+  test_gateway_source_law` expected a zoneless refusal that the registry
+  fallback deliberately retired, so it pins the two-zone wording plus the
+  record's own `place_refusal("")`. `test_globe_gates_guards` asked the door in
+  the old zone; it now reads the record's source zone and refuses to assume the
+  registry id equals the minted id (a real mismatch, named in a comment).
+  `test_refusal_surface` counted toast PANELS, which are a fixed stack, so a
+  queued announcement read as missing; it asks the face's own
+  `shown_messages()` and asserts the "N more waiting" row. `test_zone_entry_detect`
+  asserted a shipped-depth zone claims nothing, which the fallback changed; Z2
+  pins the current law and a new Z4 pins an unclaimed disc. `test_full_boot_live`
+  spoke the legacy zone shorthand (`starter_plains`, refused by name) and looked
+  for the portal in the boot village instead of the door's own `from_zone`; its
+  timer leg sat on its own edge (game time runs ~5x slower than wall on a
+  headless globe), so the authored interval is 1 s: 47/0.
+- Also: `probe_dialog_actions` printed `RESULT fails=0` and `probe_scene_census`
+  printed a count, so the vacuous guard failed both; both now print a verdict,
+  and the census gained the assertion it was missing (no visible mesh near the
+  player is a FAIL).
+- Sets after: `instances` 51/0, `data` 50/0, `combat` 45/0, `frame` 57/0, `ui`
+  123/0. The relation gate and the web mirror were regenerated for the quest
+  change; both report clean.
+
 ## 2026-12-10n -- round 55: the touch HUD was called on nothing, and a sprint that was real all along
 
 - **A null touch HUD threw on every desktop that entered PLAYING.**

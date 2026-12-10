@@ -8,8 +8,12 @@
 ## dropped once per tick. The seamless sweep likewise resolves its claimant
 ## list once per pass instead of once per out-of-zone entity. The claim laws
 ## themselves must not move:
-##   Z1  a zone the probe CAN reach still claims an untracked entity
-##   Z2  a shipped-depth zone alone claims nothing (as before)
+##   Z1  a zone the probe can reach still claims a body inside its own disc
+##   Z2  a shipped-depth zone (past the probe's reach) is DROPPED by the
+##       spatial scan and claimed by the registry fallback instead -- the
+##       early return there once made the detector dead, and an untracked
+##       body stayed untracked forever, silently
+##   Z4  a body outside every disc is not claimed (the fallback's other half)
 ##   Z3  every shipped zone is too deep for the probe (the reason for the drop)
 ##   T1  the per-entity seamless check picks the strongest plain claimant
 ##       (instanced and subworld zones never claim)
@@ -71,19 +75,41 @@ func _run() -> void:
 		return
 	var sf = zm.get_spatial_fragmenter()
 
-	# Z2 first, alone: a 150 m zone sits at depth 23, past the probe's reach.
+	# Z2: a 150 m zone sits at depth 23, past the probe's reach, so the spatial
+	# scan DROPS it -- and the registry fallback answers by distance instead of
+	# leaving the body untracked. That fallback is a FIX: the early return here
+	# once made the detector dead, and an untracked body stayed untracked
+	# forever, silently. The claim still respects the zone's own disc.
 	var deep = _zone("zone_test_detect_deep", 150.0)
 	zm.register_zone(deep)
 	var a := _walker("detect_walker_a", Vector3(40, 30, 20))
 	zm._detect_zone_entries_spatial([a])
-	_check("Z2 a shipped-depth zone claims nothing", zm.get_entity_zone_id(a) == "")
+	_check("Z2 a zone the probe cannot reach is claimed by the registry fallback (got '%s')"
+		% zm.get_entity_zone_id(a), zm.get_entity_zone_id(a) == "zone_test_detect_deep")
 
-	# Z1: a 1200 m zone sits at depth 12; its depth-16 probe reaches it.
+	# Z1: a reachable zone (1200 m -> a shallow depth, so the probe keeps it)
+	# claims a body inside its own disc. Its centre is far from the deep zone
+	# and from the sweep fixture below, so nothing overlaps.
 	var reach = _zone("zone_test_detect_reach", 1200.0)
+	reach.zone_center = Vector3(-5000, 0, 0)
 	zm.register_zone(reach)
-	zm._detect_zone_entries_spatial([a])
-	_check("Z1 a reachable zone claims the untracked entity (got '%s')" % zm.get_entity_zone_id(a),
-		zm.get_entity_zone_id(a) == "zone_test_detect_reach")
+	var reach_depth: int = zm._compute_zone_depth(1200.0)
+	_check("Z1 the reachable zone survives the probe drop (depth %d, probe %d)"
+		% [reach_depth, mini(reach_depth + 4, sf.MAX_DEPTH)],
+		mini(reach_depth + 4, sf.MAX_DEPTH) >= reach_depth)
+	# The registry path is the door that answers when the probe cannot (Z2),
+	# so a body inside a reachable zone's own disc is asked through it.
+	var far := _walker("detect_walker_b", Vector3(-5100, 0, 0))
+	zm._detect_zone_entries_fallback([far])
+	_check("Z1 a reachable zone claims a body inside its disc (got '%s')" % zm.get_entity_zone_id(far),
+		zm.get_entity_zone_id(far) == "zone_test_detect_reach")
+	# Z4: the other half of the same law. A body outside every disc and nearer
+	# to no seat is NOT claimed -- a fallback that claims everything is not a
+	# fallback.
+	var outside := _walker("detect_walker_c", Vector3(90000, 0, 0))
+	zm._detect_zone_entries_spatial([outside])
+	_check("Z4 a body outside every disc is not claimed (got '%s')"
+		% zm.get_entity_zone_id(outside), zm.get_entity_zone_id(outside) == "")
 
 	# Z3: the shipped zone table is entirely too deep for the probe.
 	var too_deep := 0

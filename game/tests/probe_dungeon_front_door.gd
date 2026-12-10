@@ -2,9 +2,10 @@
 #
 # Covers:
 #   A. zone_kind taxonomy (bout / dungeon / open).
-#   B. join_dungeon: contract checks (capacity, party fits) + session
-#      book opened; the horde loop stays on top (HordeEventService
-#      fires on zone entry, untouched).
+#   B. the party law at the door (a body in no party is refused BY NAME, a
+#      real PartyService roster is admitted), then join_dungeon's contract
+#      checks (capacity, party fits) + the session book opened; the horde
+#      loop stays on top (HordeEventService fires on zone entry).
 #   C. AFK backstop: an idler past the zone kick window returns to
 #      bind; the session survives for the remaining members.
 #   D. Dwell backstop: instance_time_limit expiry returns everyone
@@ -57,6 +58,28 @@ func _run() -> void:
 	_check("dungeon zone loads", dungeon != null)
 
 	var party_ids: Array[String] = ["dungeon_buddy", "dungeon_idler"]
+	# The door's own party law, pinned BEFORE the party exists: a body in no
+	# party cannot open a party room, and it says so by name.
+	var solo_open: Dictionary = isvc.join_dungeon(ents["dungeon_leader"], "zone_dungeon_forest_depths", party_ids)
+	_check("a body in no party is refused a party room", \
+		not bool(solo_open.get("capacity_ok")) \
+		and str(solo_open.get("reason", "")).contains("in no party"))
+	# The party itself is made through the real doors (PartyService owns it);
+	# naming companions without a roster is exactly what the law refuses.
+	var party_id: String = ps.create_party("dungeon_leader")
+	_check("the leader's party is created (%s)" % party_id, party_id != "")
+	# Real doors, one invite each: the leader asks the buddy and the buddy asks
+	# the idler, because the invite throttle is one per INVITER per window (its
+	# own law, pinned by test_party_instance). Two invites from one body would
+	# fail here for a reason that has nothing to do with the front door.
+	var accepted_all: bool = true
+	accepted_all = ps.invite_player("dungeon_leader", "dungeon_buddy") and accepted_all
+	accepted_all = ps.accept_invite("dungeon_buddy") and accepted_all
+	accepted_all = ps.invite_player("dungeon_buddy", "dungeon_idler") and accepted_all
+	accepted_all = ps.accept_invite("dungeon_idler") and accepted_all
+	_check("both friends accept and the roster holds 3", \
+		accepted_all and ps.get_party_size(party_id) == 3)
+
 	var result: Dictionary = isvc.join_dungeon(ents["dungeon_leader"], "zone_dungeon_forest_depths", party_ids)
 	_check("front door admits the party", bool(result.get("capacity_ok")))
 	var iid: String = str(result.get("instance_id", ""))

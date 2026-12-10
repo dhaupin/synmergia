@@ -43,6 +43,12 @@ const GatewayData = preload("res://core/schemas/gateway_data.gd")
 const HordeData = preload("res://core/schemas/horde_data.gd")
 const Skill = preload("res://core/combat/skill.gd")
 var _skills: Dictionary = {}
+## The shared-verb FAMILY (skills/general/), kept as its own scan. A skill
+## with no required_class is not necessarily a player verb: an enemy skill
+## has no class either (a monster is not a class), so "required_class == \"\""
+## over the whole skills tree swept 15 monster kits into the starting
+## skillbar. The directory is the family; this is that family, read once.
+var _general_skills: Dictionary = {}
 var _items: Dictionary = {}
 
 # Item subcategories
@@ -215,6 +221,11 @@ func _get_resource_id(resource: Resource, filename: String) -> String:
 ## Load skills + recipes (data/skills/, data/recipes/)
 func load_skills() -> void:
 	_skills = _scan_directory(_data_path + "skills", "skill")
+	# The shared verbs are their own family under the same tree, so they ride
+	# the same scan shape. `_scan_directory` resolves the family from the
+	# path's first segment after data/ ("skills"), which the relation
+	# declaration knows, so this reads as a family, not a loose directory.
+	_general_skills = _scan_directory(_data_path + "skills/general", "skill")
 	_recipes = _scan_directory(_data_path + "recipes", "recipe")
 	GameLog.info("DataService: Loaded %d skills" % _skills.size())
 
@@ -1342,12 +1353,17 @@ func get_all_spawn_tables() -> Array:
 func get_all_skills() -> Array:
 	return _skills.values()
 
-## Every class-agnostic "general" skill (required_class == ""), id-sorted
-## for a deterministic skillbar. These are the shared verbs every class
-## starts with, ahead of its own kit.
+## Every shared verb -- a skill authored under data/skills/general/ with no
+## required_class -- id-sorted for a deterministic skillbar. These are the
+## verbs every class starts with, ahead of its own kit.
+##
+## Two filters, and both are needed: the FAMILY (the directory) keeps enemy
+## and zone kits out, and required_class == "" keeps a general skill that
+## was given a class tag from becoming a verb the other classes can never
+## cast. test_general_skills pins both directions.
 func get_general_skills() -> Array:
 	var out: Array = []
-	for sk in _skills.values():
+	for sk in _general_skills.values():
 		if str(sk.required_class) == "":
 			out.append(sk)
 	out.sort_custom(func(a, b): return str(a.id) < str(b.id))
@@ -1415,6 +1431,7 @@ func get_all_gateways() -> Array:
 func reload_all() -> void:
 	_loaded = false
 	_skills.clear()
+	_general_skills.clear()
 	_items.clear()
 	_weapons.clear()
 	_armors.clear()

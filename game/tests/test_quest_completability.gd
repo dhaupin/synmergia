@@ -54,7 +54,15 @@ func _initialize() -> void:
 func _run() -> void:
 	var ctx := _load_context()
 	_section("1. the catalog resolves")
-	_assert(ctx["quests"].size() == 29, "29 quests load as QuestData (got %d)" % ctx["quests"].size())
+	# The pin is DERIVED, not hand-kept: every quest_*.tres on disk must load as
+	# QuestData, so a record that fails to load cannot hide behind a number.
+	# The floor keeps the other failure mode honest (a mass deletion is not a
+	# green run either), and it names the count the catalog shipped with.
+	var quest_files := _tres_paths(QUEST_DIR)
+	_assert(not quest_files.is_empty() and ctx["quests"].size() == quest_files.size(),
+		"%d quest files all load as QuestData (got %d)" % [quest_files.size(), ctx["quests"].size()])
+	_assert(ctx["quests"].size() >= 29,
+		"the catalog still holds at least the 29 quests it shipped with (%d)" % ctx["quests"].size())
 	var id_problems: Array = []
 	for q in ctx["quests"]:
 		var quest = q

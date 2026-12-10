@@ -19,8 +19,9 @@
 ##      completes after the last wave instead of spawning a phantom
 ##      finale boss out of the mob template.
 ##   5. Demo configs: haven_siege (bossless, bosses_alert) and
-##      boss_gauntlet (pure boss waves) resolve + run end-to-end with
-##      per-wave payouts merged into the completion report.
+##      boss_gauntlet (three BEATS: a body wave, a named champion, the
+##      room's own finale) resolve + run end-to-end with the per-wave
+##      payouts merged into the completion report.
 ##   6. /horde alert toggle: the third "alert" arg overrides the
 ##      config's bosses_alert at runtime.
 ##
@@ -254,23 +255,46 @@ func _run() -> void:
 		var scfg: Dictionary = siege.to_config()
 		_assert(bool(scfg.get("bosses_alert", false)), "haven_siege carries bosses_alert")
 		_assert(not scfg.has("boss_template_id"), "haven_siege is bossless")
+	var gdefs: Array = []
+	var g_expect_gold := 0
 	if gauntlet != null:
 		var gcfg: Dictionary = gauntlet.to_config()
-		var defs: Array = gcfg.get("wave_defs", [])
-		_assert(defs.size() == 3 and str(defs[0].get("boss_template_id", "")) == "void_lord",
-				"boss_gauntlet carries per-wave bosses")
-		_assert(int(gcfg.get("waves", 0)) == 3, "boss_gauntlet wave count == def count")
+		gdefs = gcfg.get("wave_defs", [])
+		var room_boss := str(gcfg.get("boss_template_id", ""))
+		_assert(gdefs.size() == 3 and int(gcfg.get("waves", 0)) == 3,
+				"boss_gauntlet authors three beats (%d)" % gdefs.size())
+		if gdefs.size() == 3:
+			# Three BEATS, not one boss fought three times: the same shape
+			# test_dungeon_second_beat pins for the room's own zone record.
+			var first: Dictionary = gdefs[0]
+			var champion: Dictionary = gdefs[1]
+			var finale: Dictionary = gdefs[2]
+			var champion_id := str(champion.get("boss_template_id", ""))
+			_assert(not (first.get("spawns", []) as Array).is_empty()
+					and str(first.get("boss_template_id", "")) == "",
+				"beat one is a body wave, not a boss")
+			_assert(champion_id != "" and champion_id != room_boss
+					and str(champion.get("boss_name", "")) != "",
+				"beat two names a champion that is not the room's boss (%s)" % champion_id)
+			_assert(int(champion.get("reward_gold", 0)) > 0
+					and int(champion.get("reward_xp", 0)) > 0,
+				"beat two authors its own purse")
+			_assert((finale.get("spawns", []) as Array).is_empty()
+					and str(finale.get("boss_template_id", "")) == room_boss,
+				"the last beat is the room's own boss (%s)" % room_boss)
+		# The report merges the horde-level purse with every wave purse the
+		# service paid; -1 means "inherit the horde purse", so it adds nothing.
+		g_expect_gold = int(gcfg.get("reward_gold", 0))
+		for d in gdefs:
+			g_expect_gold += maxi(int(d.get("reward_gold", -1)), 0)
 
-	# End-to-end: the boss gauntlet (3 boss waves). Report must merge the
-	# per-wave payouts (1500+1500+2000 gold, 700+700+1100 xp).
+	# End-to-end: the vault gauntlet, driven by its own DATA (beat one has no
+	# boss and beat three has no mobs, so a fixed loop cannot run it).
 	var reports: Array = []
 	horde.horde_rewards_distributed.connect(func(hid, report): reports.append(report))
 	var g_id: String = horde.start_horde_from_config("boss_gauntlet", "boss_zone")
 	_assert(g_id != "", "boss_gauntlet starts end-to-end")
 	if g_id != "":
-		# Every gauntlet wave: clear its mobs (waves 2+3 carry them),
-		# kill the wave boss that follows, let the payout merge, roll
-		# into the next wave. Wave 1 is boss-only from the start.
 		for wave in range(1, 4):
 			if wave > 1:
 				ok = await _wait_wave_number(horde, g_id, wave, 20000)
@@ -278,22 +302,27 @@ func _run() -> void:
 			ok = await _wait_any_state(horde, g_id, ["fighting", "boss"], 20000)
 			_assert(ok, "gauntlet wave %d begins" % wave)
 			var wst: Dictionary = horde.get_horde_status(g_id)
-			if str(wst.get("state", "")) == "fighting":
+			var wdef: Dictionary = gdefs[wave - 1] if gdefs.size() >= wave else {}
+			if not (wdef.get("spawns", []) as Array).is_empty() \
+					and str(wst.get("state", "")) == "fighting":
 				ok = await _kill_wave(horde, es, g_id, 20000)
 				_assert(ok, "gauntlet wave %d mobs killed" % wave)
-			ok = await _wait_state(horde, g_id, "boss", 20000)
-			_assert(ok, "gauntlet wave %d reaches its boss" % wave)
-			wst = horde.get_horde_status(g_id)
-			var wb = es.get_entity(str(wst.get("boss_id", "")))
-			if wb != null and is_instance_valid(wb):
-				wb.take_damage(999999, player)
+			if str(wdef.get("boss_template_id", "")) != "":
+				ok = await _wait_state(horde, g_id, "boss", 20000)
+				_assert(ok, "gauntlet wave %d reaches its boss" % wave)
+				wst = horde.get_horde_status(g_id)
+				var wb = es.get_entity(str(wst.get("boss_id", "")))
+				if wb != null and is_instance_valid(wb):
+					wb.take_damage(999999, player)
 		ok = await _wait_teardown(horde, 20000)
 		_assert(ok, "boss_gauntlet completes after the final boss")
 		_assert(not reports.is_empty(), "boss_gauntlet distributes rewards")
 		if not reports.is_empty():
 			var rep: Dictionary = reports[reports.size() - 1]
-			_assert(int(rep["boss_char"].get("gold", 0)) == 5000,
-					"per-wave payouts merged into the completion report (got %d gold)" % int(rep["boss_char"].get("gold", 0)))
+			var got_gold := int(rep["boss_char"].get("gold", 0))
+			_assert(got_gold == g_expect_gold,
+					"per-wave payouts merged into the completion report (got %d gold, the data says %d)"
+					% [got_gold, g_expect_gold])
 	await process_frame
 
 	# --- 6. /horde alert toggle -----------------------------------------------------

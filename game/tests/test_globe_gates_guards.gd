@@ -156,18 +156,40 @@ func _leg_portal() -> void:
 	if ws == null:
 		_fail("no WorldService for the portal leg")
 		return
+	# The zone the door stands in is the RECORD's own `source_zone_id`; it used
+	# to be read from "zone_village_center", which stopped being true when the
+	# door moved to the forest meadow, so the leg went red for a door that is
+	# registered and reachable. Asking the record cannot go stale.
+	var door = load("res://data/gateways/dungeon_forest_depths_entrance.tres")
+	if door == null:
+		_fail("the dungeon door record loads")
+		return
+	var door_zone := str(door.source_zone_id)
 	var found = null
-	for gw in ws.get_zone_gateways("zone_village_center"):
-		if str(gw.to_zone_id) == "zone_dungeon_forest_depths":
+	for gw in ws.get_zone_gateways(door_zone):
+		if str(gw.to_zone_id) == str(door.destination_zone_id):
 			found = gw
 			break
-	if not _check(found != null, "the dungeon gateway is registered with WorldService"):
+	if not _check(found != null,
+			"the dungeon gateway is registered with WorldService ('%s' stands in '%s')"
+				% [str(door.id), door_zone]):
 		return
 	if tm != null:
-		var t = tm.get_targetable(str(found.id))
-		_check(not t.is_empty(), "the portal is registered as targetable")
-		if not t.is_empty():
-			_check(int(t.get("entity_type", 0)) == TELEPORT_TYPE, "the portal targets as TELEPORT")
+		# The player's walk-up path asks the targeting manager for a TELEPORT
+		# target at the door, so that is what is proven -- not the registry
+		# KEY. The registry publishes the door's record id while the world
+		# targets it under the minted `gateway_<from>_to_<to>` id, so asking by
+		# id only proves which of the two names a caller happened to guess.
+		var doors: Array = tm.get_targetables_by_type(TELEPORT_TYPE) \
+			if tm.has_method("get_targetables_by_type") else []
+		var at_door := 0
+		for d in doors:
+			var spot: Vector3 = d.get("position", Vector3.ZERO)
+			if spot.distance_to(found.position) <= 6.0:
+				at_door += 1
+		_check(at_door == 1,
+			"the portal is targetable as TELEPORT at the door (%d of %d teleport targets)"
+				% [at_door, doors.size()])
 
 
 ## LEG 4: the demo housing plot is registered.
