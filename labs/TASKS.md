@@ -18,6 +18,34 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-10n -- round 55: the touch HUD was called on nothing, and a sprint that was real all along
+
+- **A null touch HUD threw on every desktop that entered PLAYING.**
+  `InputManager._on_gameplay_state_changed` called
+  `_virtual_joystick.hide_joystick()` without the guard its not-gameplay
+  branch already had, so `test_splash_to_play` died in the state-change
+  handler (`Nonexistent function 'hide_joystick' in base 'Nil'`).
+- **A touch HUD mounted on a desktop moved nothing.** The stick and the look
+  drag were read only when `_input_mode == TOUCH`, so Settings' opt-in
+  (`SYN_TOUCH_HUD=1`) mounted controls that were sampled by nobody. Priority is
+  unchanged: controller, then touch, then keyboard.
+- **The look drag outlived its owner.** `globe_world` connected the look
+  handler to the HUD INSTANCE at world-ready, so a HUD mounted later had a
+  drag that reached nobody; it now connects to the manager's `camera_move`
+  (one stored `Callable`, so a re-entry cannot double-connect).
+- **Two tests measured the wrong thing.** `test_splash_to_play` demanded a HUD
+  on a device whose mount gate says no, and read `velocity` after a key
+  release (0.00 inside one physics frame); `test_touch_live` measured
+  `Vector2(velocity.x, velocity.z).length()` -- a planar projection of a
+  SPHERICAL velocity -- so a body sprinting 9.49 m/s read 6.21 (0.655 of it at
+  that latitude) and the test called it walk speed. The sprint was correct all
+  along; the test now measures the surface tangent from the body's own
+  `planet_up()`. 18/0 and 17/0.
+- **Two more silent tests.** `test_guild_online_notify` and
+  `probe_fauna_seat_law` printed `ok`/`FAIL` and a bare `%d checks` footer, so
+  the vacuous guard called a full run VACUOUS; both now print
+  `N passed, N failed (N checks)`. `--set ui` 123/0 (was 121/2).
+
 ## 2026-12-10m -- round 54: staging and main were red for five reasons, and none was the new work
 
 Rounds 42-48 were promoted and CI refused them: all four Godot groups, the

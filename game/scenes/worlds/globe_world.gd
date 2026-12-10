@@ -130,6 +130,9 @@ var water_body: MeshInstance3D = null
 ## pattern. Exposes update/build_all/ground_meshes/pending_jobs etc.
 var clipmap
 
+## The touch HUD's look handler, kept as one Callable so _setup_touch_hud is
+## idempotent: a fresh lambda is a DIFFERENT Callable and would connect twice.
+var _touch_look_handler: Callable = Callable()
 var player  # GlobeWorldPlayer; untyped on purpose - set_script + dynamic
 # dispatch keeps this scene free of parse-time class_name dependencies.
 
@@ -517,19 +520,25 @@ func _install_hud() -> void:
 func _setup_touch_hud() -> void:
 	if player == null or not player.has_method("orbit_camera"):
 		return
+	if _touch_look_handler.is_valid():
+		return
 	var im := _im()
-	var joystick = im.get_virtual_joystick() if im else null
-	if joystick == null:
+	# The MANAGER's camera_move, not the HUD instance's camera_look. The HUD is
+	# mounted on demand (a desktop player turning touch controls on in Settings,
+	# or SYN_TOUCH_HUD=1), so at world-ready there is often no instance to
+	# connect to -- and the late HUD then had a look drag that orbited nothing.
+	# InputManager already re-emits every HUD drag on this signal, so one door
+	# serves an early mount and a late one.
+	if im == null or not im.has_signal("camera_move"):
 		return
 	var cam_speed: float = 0.003
 	var sensitivity: float = 1.0
 	if "sensitivity" in player:
 		sensitivity = float(player.sensitivity)
-	var look_handler := func(delta_px: Vector2) -> void:
+	_touch_look_handler = func(delta_px: Vector2) -> void:
 		player.orbit_camera(delta_px.x * cam_speed * 1.5 * sensitivity, \
 			delta_px.y * cam_speed * 1.5 * sensitivity)
-	if not joystick.camera_look.is_connected(look_handler):
-		joystick.camera_look.connect(look_handler)
+	im.camera_move.connect(_touch_look_handler)
 	var _gl := _glog()
 	if _gl:
 		_gl.info("GlobeWorld: touch HUD wired to orbit_camera")
