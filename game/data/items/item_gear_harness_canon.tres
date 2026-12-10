@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Item" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/item.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "item_gear_harness_canon"
+display_name = "Concord Harness"
+description = "A strapped harness of the Concord pattern: band, buckles and shoulder straps with a spine pad, cut to a lighter set of plates than the breastplate and to the same canon girth. One asset, every body."
+icon_path = "res://icons/items/sealed_crate.png"
+item_category = 1
+rarity = 0
+equip_slot = 2
+armor_type = 2
+gear_model_id = "gear_harness_canon"
+attach_bone = "chest"
+gear_fit = 1
+gear_region = "chest"
+stack_size = 1
+sell_price = 20
+buy_price = 60
+required_level = 1

@@ -79,6 +79,70 @@ class_name WorldContentData
 ## kinds (a gate with a yard is a row that cannot be honoured).
 @export var structures: Array = []
 
+## The biome surface table: one Dictionary per biome the world's ground law
+## can return.
+##   {"biome_id": int, "name": String, "detail_km2": float,
+##    "grass_km2": float, "tree_km2": float, "stone_km2": float,
+##    "ground_color": Color}
+## `biome_id` is the provider's OWN local id for the biome (a namespace it
+## documents and never renumbers), so a row is keyed by the id the law emits.
+## `detail_km2` is scatter props, `grass_km2` blades, `tree_km2` trunks and
+## `stone_km2` loose ground stones, all per square kilometre: AUTHORED
+## densities, because how loud a band of stone is is a fact about a place.
+## `ground_color` is the albedo the clipmap paints under the band, which is why
+## it is not `BiomeBand.palette_*` (those paint the props standing on it).
+##
+## WHICH FIELDS ARE REQUIRED. `detail_km2` and `grass_km2` are -- every world
+## that has a ground law scatters those two, and a missing row is a refusal.
+## `tree_km2` and `stone_km2` are NOT: a world without a canopy (the moon, the
+## underworld) authors neither, and the door that needs one refuses by name
+## (`TerrainProvider.density_read`). An absent density reads -1.0 and -1.0 is
+## refused as a value, so "this world grows no trees" (0.0, authored) can never
+## be confused with "nobody filled this in". `ground_color` is optional too,
+## and an unauthored colour reads MISSING-TEXTURE MAGENTA -- the scream, not a
+## plausible grey. All three worlds author it now: the conjured worlds paint
+## their ground straight from the row, and the main world PUBLISHES its rows as
+## `TerrainGen`'s palette, because the albedo used to be a `match` table in the
+## terrain law and retuning a band's paint meant editing code.
+##
+## The moon and the underworld carried these as `const` Dictionaries in their
+## providers until this category existed, and the main world carried four
+## (`TREE_DENSITY_KM2`, `DETAIL_DENSITY_KM2`, `STONE_DENSITY_KM2`,
+## `GRASS_DENSITY_KM2`) in `terrain_provider.gd` while its own comment called
+## them "deliberately data". `BiomeBand` could not be the home: the moon has no
+## band declarations at all (its biomes are crater geometry, not radial bands),
+## so a band-only family would have covered one world and left the other in
+## code.
+@export var biomes: Array = []
+
+## The arena cover patterns: one Dictionary per INSTANCE MODE the room runs in.
+##   {"mode": int, "layout": Array, "rock_size": Vector3}
+## `mode` is an `InstanceContract.InstanceMode` value (`0` ELIMINATION, `1`
+## TEAM_DEATHMATCH). The schema keeps the NUMBERS rather than preloading the
+## enum: this record is data and the contract is a scene class, so a mode the
+## contract renumbers is refused here by name instead of placed by a stale
+## integer. `layout` is the fair, symmetric pattern as `[x, z]` OFFSETS of the
+## room's half-extent (so -1..1 is the wall), and `rock_size` is the metre box
+## each cover piece draws.
+##
+## WHY THE PATTERN IS PER MODE, NOT PER ZONE. The sandpit's midfield slabs and
+## the coliseum's perimeter colonnade were always two decisions about two game
+## modes -- `arena_instance.gd` carried them as `COVER_LAYOUT` and
+## `ELIM_COVER_LAYOUT`, and its own comment says a TDM room gets the slabs. A
+## third TDM room inheriting the TDM pattern is the authored intent, so a row
+## names the mode it dresses and the room scales it by its own half-extent.
+## ROYALE rooms stay bare on purpose (terrain cover belongs to the valley), so
+## a royale row is refused as a layout nothing draws.
+##
+## WHY A RECORD ID IS A ZONE ID HERE. Every other category fills a world and
+## keys on `WorldData.id`. An arena's covers belong to a ROOM, and the room is
+## what `zone_data` hands the instance controller -- so an arena zone's record
+## carries the ZONE id (`zone_arena_sandpit`), lives at
+## `record_path("zone_arena_sandpit")`, and resolves through the same
+## `get_world_content` door. A record is content for the place it names: for a
+## world that place is the world, for an arena it is the zone.
+@export var arena_covers: Array = []
+
 ## The frames a town row may ride. A typo here used to mean a whole roster
 ## stood on the wrong plaza with no error; it is a named refusal now.
 const NPC_FRAMES := ["spawn", "capitol"]
@@ -89,7 +153,12 @@ const NPC_FRAMES := ["spawn", "capitol"]
 const STRUCTURE_KINDS := ["gate", "portal", "plot"]
 
 ## The categories this record can place, in the order the scene places them.
-const CATEGORIES := ["enemy_batches", "town_npcs", "guards", "structures"]
+const CATEGORIES := ["enemy_batches", "town_npcs", "guards", "structures", "biomes", "arena_covers"]
+
+## The instance modes an arena cover row may name. ELIMINATION (0) and
+## TEAM_DEATHMATCH (1) draw cover; ROYALE (2) keeps bare terrain, so a row for
+## it would be a layout nothing places.
+const ARENA_MODES := [0, 1]
 
 ## The one readable form of the roster: normalized copies, never the stored
 ## Dictionaries (a caller that mutates what it gets must not edit the record).
@@ -179,6 +248,62 @@ func structure_count() -> int:
 	return structures.size()
 
 
+## The biome surface table as normalized copies, in authored order.
+func biome_plan() -> Array:
+	var out: Array = []
+	for entry in biomes:
+		if entry is not Dictionary:
+			continue
+		var row: Dictionary = entry
+		out.append({
+			"biome_id": int(row.get("biome_id", -1)),
+			"name": str(row.get("name", "")),
+							"detail_km2": float(row.get("detail_km2", 0.0)),
+				"grass_km2": float(row.get("grass_km2", 0.0)),
+				# -1.0 is UNAUTHORED, not zero: see the field comment on `biomes`.
+				"tree_km2": float(row.get("tree_km2", -1.0)),
+				"stone_km2": float(row.get("stone_km2", -1.0)),
+				"ground_color": row.get("ground_color", Color.MAGENTA),
+		})
+	return out
+
+
+## The one row for a biome id, or an empty Dictionary when this record places
+## none. Empty is NOT a neutral default: `biome_refusal` names what is missing
+## and a ground law that gets it paints magenta, never a plausible grey.
+func biome_row(biome_id: int) -> Dictionary:
+	for row in biome_plan():
+		if int(row["biome_id"]) == biome_id:
+			return row
+	return {}
+
+
+func biome_count() -> int:
+	return biomes.size()
+
+
+## The reason this record carries no row for a biome, or "" when it does. A
+## world may honestly paint no props on a biome (a zero-density row is a row);
+## what it may not do is leave the biome out and let a code literal fill the gap.
+func biome_refusal(biome_id: int) -> String:
+	if biome_row(biome_id).is_empty():
+		return "world_content '%s': no row for biome %d (author one in %s)" % [id, biome_id, record_path(id)]
+	return ""
+
+
+## Where a world's record is expected. One source for the path every refusal
+## and every test names.
+static func record_path(world_id: String) -> String:
+	return "data/world_content/world_content_%s.tres" % world_id
+
+
+## The one message for a world with no record at all, so DataService and the
+## two conjured ground laws refuse in the same words instead of three near
+## copies.
+static func missing_refusal(world_id: String) -> String:
+	return "world_content: no record for world '%s' (author %s)" % [world_id, record_path(world_id)]
+
+
 ## The reason a structure KIND places nothing, or "" when it has rows. A world
 ## may honestly place no portal; what it may not do is place none silently.
 func kind_refusal(kind: String) -> String:
@@ -209,6 +334,10 @@ func category_count(category: String) -> int:
 			return guards.size()
 		"structures":
 			return structures.size()
+		"biomes":
+			return biomes.size()
+		"arena_covers":
+			return arena_covers.size()
 	return 0
 
 
@@ -244,7 +373,7 @@ func is_valid() -> bool:
 func refusal() -> String:
 	if id.strip_edges() == "":
 		return "world_content: no id (it must be the world's own WorldData.id)"
-	if enemy_batches.is_empty():
+	if _places_nothing():
 		return "world_content '%s': no enemy batches (an empty roster is not a world)" % id
 	var seen: Dictionary = {}
 	for i in enemy_batches.size():
@@ -270,7 +399,61 @@ func refusal() -> String:
 	var guard_refusal := _roster_refusal("guards", guards, "guard_id", false)
 	if guard_refusal != "":
 		return guard_refusal
-	return _structures_refusal()
+	var structure_refusal := _structures_refusal()
+	if structure_refusal != "":
+		return structure_refusal
+	var biome_refusal := _biomes_refusal()
+	if biome_refusal != "":
+		return biome_refusal
+	return _arena_covers_refusal()
+
+
+## A record that places nothing at all -- no roster, no structure, no biome --
+## is the "empty world, no error" this record exists to prevent, and it keeps
+## the message the spawn receipt pins. A record may honestly place ONE
+## category: the moon authors biomes and no wildlife, and an arena zone authors
+## cover and nothing else -- those are a world and a room, not empty rosters.
+func _places_nothing() -> bool:
+	return enemy_batches.is_empty() and biomes.is_empty() and town_npcs.is_empty() \
+		and guards.is_empty() and structures.is_empty() and arena_covers.is_empty()
+
+
+## The biome table. Every row needs the law's own id, a name a refusal can
+## print, both densities (zero is legal, absent is not) and a colour; an id
+## claimed twice is one biome painted in two places.
+func _biomes_refusal() -> String:
+	var seen: Dictionary = {}
+	for i in biomes.size():
+		var entry = biomes[i]
+		if entry is not Dictionary:
+			return "world_content '%s': biome %d is not a dictionary" % [id, i]
+		var row: Dictionary = entry
+		if not row.has("biome_id"):
+			return "world_content '%s': biome %d names no biome_id" % [id, i]
+		var bid: int = int(row.get("biome_id", -1))
+		if bid < 0:
+			return "world_content '%s': biome %d has biome_id %d (a biome id is the provider's own non-negative id)" % [id, i, bid]
+		if str(row.get("name", "")).strip_edges() == "":
+			return "world_content '%s': biome %d ('%d') names no name" % [id, i, bid]
+		for key in ["detail_km2", "grass_km2"]:
+			if not row.has(key):
+				return "world_content '%s': biome %d ('%d') needs %s (zero is legal, absent is not)" % [id, i, bid, key]
+			if float(row.get(key, 0.0)) < 0.0:
+				return "world_content '%s': biome %d ('%d') %s is negative" % [id, i, bid, key]
+			# The optional densities. A row that authors none has no key at all;
+			# a row that authors a negative one is refused (see the field comment).
+			for dkey in ["tree_km2", "stone_km2"]:
+				if row.has(dkey) and float(row.get(dkey, 0.0)) < 0.0:
+					return "world_content '%s': biome %d ('%d') %s is negative (an unauthored density is ABSENT, never -1)" % [id, i, bid, dkey]
+			# A ground colour is authored by a world that paints its ground from
+			# this table. The main world paints through `TerrainGen`'s splat law, so
+			# absence is legal and `biome_plan` answers magenta for it.
+			if row.has("ground_color") and not (row.get("ground_color") is Color):
+				return "world_content '%s': biome %d ('%d') ground_color is not a Color" % [id, i, bid]
+		if seen.has(bid):
+			return "world_content '%s': biome %d ('%d') duplicates biome %d (same biome id)" % [id, i, bid, int(seen[bid])]
+		seen[bid] = i
+	return ""
 
 
 ## Shared placement check for one row: the bearing and reach legs every
@@ -353,4 +536,81 @@ func _structures_refusal() -> String:
 		if seen.has(node):
 			return "world_content '%s': structure %d ('%s') duplicates structure %d (same node)" % [id, i, node, int(seen[node])]
 		seen[node] = i
+	return ""
+
+
+## The cover pattern for one mode: `{"layout": Array[Vector2], "rock_size":
+## Vector3}`, or `{}` when this record authors none (`arena_cover_refusal` says
+## why). The layout is COPIED into Vector2s -- a caller that moves a spot must
+## not edit the record, and a Vector2 is what the room multiplies by its own
+## half-extent.
+func arena_cover(mode: int) -> Dictionary:
+	for entry in arena_covers:
+		if not (entry is Dictionary):
+			continue
+		var row: Dictionary = entry
+		if int(row.get("mode", -1)) != mode:
+			continue
+		var layout: Array = []
+		for spot in row.get("layout", []):
+			if spot is Vector2:
+				layout.append(spot)
+			elif spot is Array and (spot as Array).size() >= 2:
+				layout.append(Vector2(float(spot[0]), float(spot[1])))
+		return {"layout": layout, "rock_size": row.get("rock_size", Vector3.ZERO)}
+	return {}
+
+
+## The reason this record cannot dress a room in `mode`, or "" when it can. A
+## ROYALE room is not a refusal the record can fix -- that mode draws no cover
+## at all -- so the message says so instead of pretending a row is missing.
+func arena_cover_refusal(mode: int) -> String:
+	if not ARENA_MODES.has(mode):
+		return "world_content '%s': mode %d draws no arena cover (0 ELIMINATION and 1 TEAM_DEATHMATCH do; ROYALE keeps the valley's own terrain cover)" % [id, mode]
+	if arena_cover(mode).is_empty():
+		return "world_content '%s': no arena cover row for mode %d (author one in %s)" % [id, mode, record_path(id)]
+	return ""
+
+
+## The arena cover rows. A row that names no mode, an unknown mode, an empty
+## layout, a spot that is not an [x, z] pair, a spot outside the room (offsets
+## are fractions of the half-extent), a rock size that is not a positive box,
+## or one mode claimed twice is refused: each of those builds a room that is
+## bare or lopsided with no error.
+func _arena_covers_refusal() -> String:
+	var seen: Dictionary = {}
+	for i in arena_covers.size():
+		var entry = arena_covers[i]
+		if entry is not Dictionary:
+			return "world_content '%s': arena cover %d is not a dictionary" % [id, i]
+		var row: Dictionary = entry
+		if not row.has("mode"):
+			return "world_content '%s': arena cover %d names no mode" % [id, i]
+		var mode: int = int(row.get("mode", -1))
+		if not ARENA_MODES.has(mode):
+			return "world_content '%s': arena cover %d mode %d draws no cover (0 ELIMINATION and 1 TEAM_DEATHMATCH do; ROYALE keeps the valley's own terrain cover)" % [id, i, mode]
+		var layout: Variant = row.get("layout", null)
+		if not (layout is Array) or (layout as Array).is_empty():
+			return "world_content '%s': arena cover %d (mode %d) authors no layout" % [id, i, mode]
+		var spots: Array = layout
+		for j in spots.size():
+			var spot: Variant = spots[j]
+			if spot is Vector2:
+				spot = [(spot as Vector2).x, (spot as Vector2).y]
+			if not (spot is Array) or (spot as Array).size() < 2:
+				return "world_content '%s': arena cover %d (mode %d) spot %d is not an [x, z] pair" % [id, i, mode, j]
+			var pair: Array = spot
+			var x := float(pair[0])
+			var z := float(pair[1])
+			if absf(x) > 1.0 or absf(z) > 1.0:
+				return "world_content '%s': arena cover %d (mode %d) spot %d ([%.3f, %.3f]) is outside the room (offsets are fractions of the half-extent, -1..1)" % [id, i, mode, j, x, z]
+		var size: Variant = row.get("rock_size", null)
+		if not (size is Vector3):
+			return "world_content '%s': arena cover %d (mode %d) rock_size is not a Vector3 box" % [id, i, mode]
+		var box: Vector3 = size
+		if box.x <= 0.0 or box.y <= 0.0 or box.z <= 0.0:
+			return "world_content '%s': arena cover %d (mode %d) rock_size (%.2f, %.2f, %.2f) must be positive on every axis" % [id, i, mode, box.x, box.y, box.z]
+		if seen.has(mode):
+			return "world_content '%s': arena cover %d (mode %d) duplicates arena cover %d (one pattern per mode)" % [id, i, mode, int(seen[mode])]
+		seen[mode] = i
 	return ""

@@ -95,9 +95,13 @@ func _refresh() -> void:
 		if _status_label:
 			_status_label.text = "The vault ledger is closed (service unavailable)."
 		return
+	# The id the panel was OPENED for is the buyer (the `open(player_id)`
+	# contract); PlayerManager is only the fallback for a panel opened
+	# without one. Reading the local player first showed another buyer's
+	# level lock on an explicitly-opened id.
 	var pm := get_node_or_null("/root/PlayerManager")
-	var player_id := ""
-	if pm != null and pm.has_method("get_local_player_id"):
+	var player_id := str(_player_id)
+	if player_id == "" and pm != null and pm.has_method("get_local_player_id"):
 		player_id = str(pm.get_local_player_id())
 	if player_id == "" and pm != null:
 		var lp = pm.get("local_player")
@@ -136,20 +140,38 @@ func _refresh_pending(shop, player_id: String, order: Dictionary) -> void:
 	_rows_box.add_child(row)
 
 func _add_sku_row(shop, player_id: String, sku: Dictionary) -> void:
+	var sku_id := str(sku.get("sku_id", ""))
 	var row := PanelContainer.new()
+	row.name = "Sku_%s" % sku_id
 	var hbox := HBoxContainer.new()
 	row.add_child(hbox)
 	var name_label := Label.new()
-	name_label.text = str(sku.get("display_name", sku.get("sku_id", "?")))
+	name_label.text = str(sku.get("display_name", sku_id if sku_id != "" else "?"))
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(name_label)
 	var price_label := Label.new()
 	price_label.text = "%d sigils - %s" % [int(sku.get("sigils", 0)), str(sku.get("price_label", ""))]
 	hbox.add_child(price_label)
+	# THE LOCK CHIP, the vendor shelf's own variation: a gated ware must not
+	# draw like a buyable one and then fail at the till. The service owns the
+	# answer (the schema owns the sentence); the row only renders it.
+	var lock: Dictionary = shop.lock_for(player_id, sku)
+	if bool(lock.get("locked", false)):
+		var reason := str(lock.get("reason", ""))
+		var chip := Label.new()
+		chip.name = "Lock"
+		chip.text = "Locked"
+		chip.theme_type_variation = "CaptionLabel"
+		chip.tooltip_text = reason
+		hbox.add_child(chip)
+		row.tooltip_text = reason
+		_rows_box.add_child(row)
+		return
 	var buy := Button.new()
+	buy.name = "Purchase"
 	buy.text = "Purchase"
 	buy.pressed.connect(func():
-		var result: Dictionary = shop.begin_purchase(player_id, str(sku.get("sku_id", "")))
+		var result: Dictionary = shop.begin_purchase(player_id, sku_id)
 		_notify_checkout(result)
 		_refresh())
 	hbox.add_child(buy)

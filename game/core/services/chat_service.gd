@@ -838,6 +838,14 @@ func _cmd_boss(sender_id: String, args: Array) -> bool:
 	if zone_id.is_empty():
 		_send_system_message(sender_id, "[boss] No zone resolved (stand in one or pass zone_id).")
 		return true
+	# An operator may name a ROOM (`instance_1`); a zone lookup cannot answer
+	# that and answered the origin. One door resolves both, and a refusal is
+	# spoken instead of a body landing at (0,0,0).
+	var anchor: Dictionary = ss.spawn_anchor(zone_id) if ss.has_method("spawn_anchor") else {}
+	if anchor.is_empty() or str(anchor.get("refusal", "")) != "":
+		_send_system_message(sender_id, "[boss] %s" % str(anchor.get("refusal", "no spawn anchor for '%s'" % zone_id)))
+		return true
+	var anchor_zone := str(anchor.get("zone_id", zone_id))
 	# Trailing alert token: the LAST arg, when it is exactly world|zone|
 	# none, is the alert mode; everything between zone_id and it joins
 	# into the boss name (multi-word names without quote parsing).
@@ -863,26 +871,14 @@ func _cmd_boss(sender_id: String, args: Array) -> bool:
 			metadata_type = SpawnMetadata.BOSS_SILENT  # no spawn announcement
 		_:
 			alert = "zone"
-			if nf: scopes = [nf.AlertScope.zone(zone_id, true)]
-	var boss = ss.spawn_boss(template_id, _zone_spawn_pos(zone_id), zone_id, boss_name, scopes, metadata_type)
+			if nf: scopes = [nf.AlertScope.zone(anchor_zone, true)]
+	var boss = ss.spawn_boss(template_id, anchor.get("position", Vector3.ZERO), anchor_zone, boss_name, scopes, metadata_type)
 	if boss == null:
 		_send_system_message(sender_id, "[boss] Unknown template '%s'." % template_id)
 		return true
 	_send_system_message(sender_id, "[boss] Spawned %s in %s (alert=%s)." % [
-		boss.display_name, zone_id, alert])
+		boss.display_name, anchor_zone, alert])
 	return true
-
-## Zone-center spawn position for admin commands (Vector3.ZERO when the
-## zone data is unknown -- spawn_boss/spawn_enemy_direct tolerate it).
-func _zone_spawn_pos(zone_id: String) -> Vector3:
-	var zm = get_node_or_null(NodePath("/root/ZoneManager"))
-	if zm == null or not zm.has_method("get_zone"):
-		return Vector3.ZERO
-	var zone = zm.get_zone(zone_id)
-	if zone == null:
-		return Vector3.ZERO
-	var center: Vector3 = zone.zone_center if "zone_center" in zone else Vector3.ZERO
-	return center
 
 ## /boss schedule [list|info <id>|run <id>|stop <id>|start <id>]
 ## Admin surface for the timed world-boss schedules SpawnService loads
@@ -970,6 +966,14 @@ func _cmd_boss_schedule(sender_id: String, args: Array) -> bool:
 			if res == null or not res.has_method("to_config"):
 				_send_system_message(sender_id, "[boss schedule] No config found for '%s' (data/world_bosses/world_boss_%s.tres)." % [sid, sid])
 				return true
+			# The service owns why a schedule may not run on the globe (an
+			# instanced zone, #254): ask it instead of reporting "bad config"
+			# for a record that is perfectly well formed.
+			if ss.has_method("world_boss_schedule_refusal"):
+				var refused := str(ss.call("world_boss_schedule_refusal", res.to_config()))
+				if refused != "":
+					_send_system_message(sender_id, "[boss schedule] '%s' cannot be armed: %s" % [sid, refused])
+					return true
 			# Resource.get(key, default) lost its default arg in 4.7.2
 			# strictness: fall back to the requested id when the .tres
 			# does not carry one (same fallback DataService uses).
@@ -1011,16 +1015,13 @@ func _cmd_spawn(sender_id: String, args: Array) -> bool:
 		_send_system_message(sender_id, "[spawn] No zone resolved (stand in one or pass zone_id).")
 		return true
 	var level := clampi(int(str(args[3])) if args.size() > 3 else 0, 0, 100)
-	var zm = get_node_or_null(NodePath("/root/ZoneManager"))
-	var center: Vector3 = Vector3.ZERO
-	var radius := 40.0
-	if zm != null and zm.has_method("get_zone"):
-		var zone = zm.get_zone(zone_id)
-		if zone != null:
-			center = zone.zone_center if "zone_center" in zone else Vector3.ZERO
-			var zr := float(zone.zone_radius) if "zone_radius" in zone else 0.0
-			if zr > 10.0:
-				radius = minf(zr * 0.6, 60.0)
+	var anchor: Dictionary = ss.spawn_anchor(zone_id) if ss.has_method("spawn_anchor") else {}
+	if anchor.is_empty() or str(anchor.get("refusal", "")) != "":
+		_send_system_message(sender_id, "[spawn] %s" % str(anchor.get("refusal", "no spawn anchor for '%s'" % zone_id)))
+		return true
+	var center: Vector3 = anchor.get("position", Vector3.ZERO)
+	var radius := float(anchor.get("radius", 40.0))
+	var anchor_zone := str(anchor.get("zone_id", zone_id))
 	var spawned := 0
 	for i in range(count):
 		# Anti-stack: hex-ring spread for multi-spawns; a light jitter for
@@ -1032,7 +1033,7 @@ func _cmd_spawn(sender_id: String, args: Array) -> bool:
 		else:
 			var jitter_angle := randf() * TAU
 			pos = center + Vector3(cos(jitter_angle), 0.0, sin(jitter_angle)) * randf_range(0.5, minf(radius, 3.0))
-		if ss.spawn_enemy_direct(template_id, pos, zone_id, level) != null:
+		if ss.spawn_enemy_direct(template_id, pos, anchor_zone, level) != null:
 			spawned += 1
 	if spawned == 0:
 		_send_system_message(sender_id, "[spawn] Unknown template '%s'." % template_id)
@@ -1660,9 +1661,21 @@ func _cmd_reply(sender_id: String, args: Array) -> bool:
 	return send_message(sender_id, Channel.WHISPER, message, last_target_id)
 
 ## Command: Emote
-func _cmd_emote(sender_id: String, args: Array) -> bool:
-	var emote := " ".join(args)
+## Send an emote LINE (Channel.EMOTE). The animation is rigstruct's
+## (game/core/rig/emote_service.gd) and is played by the surface that knows
+## the body; this door only records the act in chat, so a headless or
+## server-side body with no rig still says what happened. chat_ui called
+## `send_emote` before this existed -- the /me verb raised instead of
+## speaking, which is why the door is here now rather than in the panel.
+func send_emote(sender_id: String, text: String) -> bool:
+	var emote := text.strip_edges()
+	if emote.is_empty():
+		return false
 	return send_message(sender_id, Channel.EMOTE, emote)
+
+
+func _cmd_emote(sender_id: String, args: Array) -> bool:
+	return send_emote(sender_id, " ".join(args))
 
 ## Command: Ignore (rides the ignore-book API so the command, the
 ## panel, and the persistence hit the exact same law).

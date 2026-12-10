@@ -25,6 +25,69 @@ const DUSK_BG: Color = Color(0.52, 0.24, 0.18)
 const NIGHT_AMBIENT: float = 0.32
 const DAY_AMBIENT: float = 0.60
 
+## MOONLIGHT: the night is not the sky's own (near-zero) radiance.
+##
+## The Environment took ALL of its ambient from the sky
+## (AMBIENT_SOURCE_SKY, sky contribution 1.0), and a night sky is almost black
+## (NIGHT_BG 0.055, zenith 0.02). Ambient energy 0.32 multiplied that colour, so
+## the night fill was ~0.018 linear: every house and tree rendered as a SOLID
+## BLACK CUTOUT and the village could not be navigated (first pixel play
+## session, 2026-12-08, `artifacts/play/world-spawn.png`).
+##
+## The night fill is the law's, and it is continuous so dusk cannot pop:
+##   - ambient colour at night is MOON_AMBIENT, not the sky (the sky still owns
+##     the day, via `ambient_sky_contribution`);
+##   - the player carries one lamp (`globe_world` hangs it on the live body) and
+##     this law decides when it burns, how far and how strong.
+## At high day the contribution is exactly 1.0 and the lamp's energy is exactly
+## 0.0, so the daylight path is unchanged.
+const MOON_AMBIENT: Color = Color(0.34, 0.42, 0.60)
+## The practical light: a warm, short-reach lamp above the boots, so the ground
+## the player is about to walk on reads even with no moon.
+const LAMP_COLOR: Color = Color(1.0, 0.82, 0.55)
+const LAMP_ENERGY: float = 1.6
+const LAMP_RANGE_M: float = 16.0
+const LAMP_ATTENUATION: float = 1.2
+## Where the light hangs, relative to the body it rides. Round 33 hung it at
+## (0, 1.4, 0) -- INSIDE the body's own torso -- and the first merged frame
+## showed the player as a BLACK DOME: a light inside a closed mesh reaches only
+## the surfaces that face INWARD, so the camera-facing half of the body was
+## unlit while the plaza around it was warm.
+##
+## The lamp therefore sits OUTSIDE the body's measured bounds: above its top,
+## and on the camera side. Every body in this game faces -Z, so body-local +Z is
+## the side a third-person camera looks at -- the side that has to be lit.
+const LAMP_CLEAR_M: float = 0.35
+const LAMP_BACK_M: float = 0.9
+## The documented fallback top when the body draws no meshes at all (a
+## placeholder body, or a model that has not mounted yet). A named refusal says
+## the lamp is guessing; it never guesses quietly.
+const LAMP_FALLBACK_TOP_M: float = 1.8
+## The lamp ramps in over this slice of the night weight, so it is a dusk glow
+## rather than a switch that snaps on at the last degree of sunset.
+const LAMP_RAMP_LO: float = 0.15
+const LAMP_RAMP_HI: float = 0.75
+
+## MOONLIGHT FILL: the directional light that draws a wall, not just a lawn.
+##
+## The lamp is a POINT light on the body and the ambient is flat, so at night a
+## house wall facing the sky got nothing but the flat fill and read as a black
+## shape (round 36's frame: whole-frame mean 20.9/255, walls 16-22 against
+## grass 20.6). The moon's own light existed (`entities/sky_moon.gd`) but was a
+## pure MULTIPLE of the synodic phase -- no floor, so a new moon lit nothing --
+## and its rotation was never assigned, so it did not ride the moon at all.
+##
+## This is the one law for that fill: the energy keeps a floor (a navigable
+## night is not a reward for the moon's phase), the direction is the moon's
+## own, and both are pure functions of the phase so a test can read them.
+const MOON_FILL_MAX: float = 0.45
+## The share of MOON_FILL_MAX that stays at a NEW moon. A fully unlit moon is
+## astronomy; a village you cannot walk through is a bug.
+const MOON_FILL_FLOOR: float = 0.30
+const MOON_FILL_COLOR: Color = Color(0.62, 0.70, 0.88)
+## The fill ramps in with the night weight. At high day it is exactly 0.0.
+const FILL_RAMP_HI: float = 0.35
+
 ## Sky dome ramp ends. The zenith stays a deeper blue than the horizon so the
 ## gradient reads as air rather than a painted wall.
 const ZENITH_NIGHT: Color = Color(0.02, 0.035, 0.09)
@@ -98,6 +161,134 @@ static func ambient_energy(phase: float) -> float:
 	return NIGHT_AMBIENT + (DAY_AMBIENT - NIGHT_AMBIENT) * day_factor(phase)
 
 
+## The night weight in [0, 1]: 1 at deep night, 0 through the day.
+static func night_factor(phase: float) -> float:
+	return 1.0 - day_factor(phase)
+
+
+## How much of the ambient comes from the SKY. 1.0 at high day (the sky is the
+## world's light and the day path is untouched), 0.0 at deep night (the moon
+## colour is the fill, because a night sky is a black sheet). Continuous in
+## between, so dusk fades rather than switching source.
+static func ambient_sky_contribution(phase: float) -> float:
+	return smoothstep(0.0, 0.35, day_factor(phase))
+
+
+## The practical lamp's energy at a phase: exactly 0.0 through the day (a dark
+## lamp costs nothing and changes nothing), ramping up as the night comes on.
+static func lamp_energy(phase: float) -> float:
+	var night: float = night_factor(phase)
+	if night <= LAMP_RAMP_LO:
+		return 0.0
+	return LAMP_ENERGY * smoothstep(LAMP_RAMP_LO, LAMP_RAMP_HI, night)
+
+
+## The directional fill's energy at a phase and a synodic phase fraction
+## (0 = new moon, 1 = full). Exactly 0.0 through the day, and never 0.0 at
+## night: the floor is what a new moon keeps.
+static func moon_fill_energy(phase: float, lit_fraction: float) -> float:
+	var night: float = night_factor(phase)
+	if night <= 0.0:
+		return 0.0
+	var lit: float = clampf(lit_fraction, 0.0, 1.0)
+	var shape: float = MOON_FILL_FLOOR + (1.0 - MOON_FILL_FLOOR) * lit
+	return MOON_FILL_MAX * shape * smoothstep(0.0, FILL_RAMP_HI, night)
+
+
+## The direction a lamp must TRAVEL to look like moonlight: from the moon in
+## the sky (`moon_dir`, ground -> moon) down onto the world. Godot's
+## DirectionalLight3D shines along its own local -Z, so the basis that carries
+## the fill is the one whose +Z points AT the moon.
+static func moon_fill_basis(moon_dir: Vector3) -> Basis:
+	if moon_dir.length_squared() <= 0.000001:
+		return Basis()
+	return Basis.looking_at(-moon_dir.normalized(), Vector3.UP)
+
+
+## Why the moon fill cannot point anywhere, BY NAME; "" when it can.
+static func moon_fill_refusal(moon_dir: Vector3) -> String:
+	if moon_dir.length_squared() <= 0.000001:
+		return "no moon in the sky: the night fill has no direction to ride"
+	return ""
+
+
+## Why the night light cannot exist right now, BY NAME; "" when it can. The
+## globe logs this once per distinct reason instead of lighting nothing quietly
+## (a dark village must never look like a law that is working).
+static func night_light_refusal(env: Environment, body: Node) -> String:
+	if env == null:
+		return "no environment: the sky law has no world to light"
+	if body == null:
+		return "no live body: the lamp has nothing to hang on"
+	return ""
+
+
+## The body's own bounds in BODY-LOCAL space (the body's origin is at the
+## feet), merged from every MeshInstance3D under it. An empty AABB means the
+## body draws nothing -- not that it stands at the origin.
+static func body_bounds(body: Node3D) -> AABB:
+	if body == null:
+		return AABB()
+	return _bounds_under(body, body)
+
+
+## Recursive half of body_bounds. A degenerate box is skipped: a real mesh has
+## volume, and an empty AABB is how the law says "nothing is drawn here".
+static func _bounds_under(node: Node, body: Node3D) -> AABB:
+	var out := AABB()
+	var has := false
+	if node is MeshInstance3D and node.mesh != null:
+		var mi: MeshInstance3D = node
+		var xf: Transform3D = body.global_transform.affine_inverse() * mi.global_transform
+		out = _transformed_aabb(mi.get_aabb(), xf)
+		has = out.size.length_squared() > 0.0
+	for c in node.get_children():
+		var b: AABB = _bounds_under(c, body)
+		if b.size.length_squared() <= 0.0:
+			continue
+		if not has:
+			out = b
+			has = true
+		else:
+			out = out.merge(b)
+	return out
+
+
+## One box moved by one transform, corner by corner: the body can be yawed, and
+## an axis-aligned box around a rotated mesh must be measured, not assumed.
+static func _transformed_aabb(box: AABB, xf: Transform3D) -> AABB:
+	var p0: Vector3 = box.position
+	var p1: Vector3 = box.end
+	var out := AABB(xf * p0, Vector3.ZERO)
+	for i in range(8):
+		var c := Vector3(
+			p1.x if (i & 1) != 0 else p0.x,
+			p1.y if (i & 2) != 0 else p0.y,
+			p1.z if (i & 4) != 0 else p0.z)
+		var w: Vector3 = xf * c
+		out = out.expand(w)
+	return out
+
+
+## The lamp's body-local seat: above the body's measured top, on the camera side.
+## A body that draws nothing gets the documented fallback -- never a position
+## inside its own silhouette, which is what the black dome was.
+static func lamp_offset(body: Node3D) -> Vector3:
+	var b: AABB = body_bounds(body)
+	if b.size.length_squared() <= 0.0:
+		return Vector3(0.0, LAMP_FALLBACK_TOP_M, LAMP_BACK_M)
+	return Vector3(0.0, b.end.y + LAMP_CLEAR_M, b.end.z + LAMP_BACK_M)
+
+
+## Why the lamp's seat is a fallback, BY NAME; "" when the body was measured.
+static func lamp_offset_refusal(body: Node3D) -> String:
+	if body == null:
+		return "no live body: the lamp has nothing to hang on"
+	if body_bounds(body).size.length_squared() <= 0.0:
+		return "no body meshes: the lamp uses the %.1f m fallback instead of measured bounds" % LAMP_FALLBACK_TOP_M
+	return ""
+
+
 ## Build the world's Environment. Call once at world build; drive it with
 ## `apply()`. The tier decides which of the expensive halves exist at all.
 static func build_environment(tier: String = "") -> Environment:
@@ -106,7 +297,10 @@ static func build_environment(tier: String = "") -> Environment:
 	e.background_mode = Environment.BG_SKY
 	e.sky = _build_sky()
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_color = NIGHT_BG
+	# The colour the sky-contribution blend falls back to at night; high day
+	# keeps contribution 1.0, so this is the moon fill, not a day tint.
+	e.ambient_light_color = MOON_AMBIENT
+	e.ambient_light_sky_contribution = 1.0
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_white = TONEMAP_WHITE
@@ -143,6 +337,10 @@ static func apply(e: Environment, phase: float) -> void:
 		return
 	var horizon: Color = horizon_color(phase)
 	e.ambient_light_energy = ambient_energy(phase)
+	# The night fill: the moon colour at night, the sky at day, one continuous
+	# blend (the reason the village is not a field of black cutouts).
+	e.ambient_light_color = MOON_AMBIENT
+	e.ambient_light_sky_contribution = ambient_sky_contribution(phase)
 	e.fog_light_color = horizon
 	if e.sky == null or e.sky.sky_material == null:
 		return

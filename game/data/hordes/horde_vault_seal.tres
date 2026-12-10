@@ -11,16 +11,23 @@ waves = [{
 "template_id": "slime",
 "count": 6
 }],
+"boss_template_id": "",
+"boss_name": "",
 "reward_gold": -1,
 "reward_xp": -1
 }, {
 "spawns": [{
 "template_id": "bandit",
-"count": 5
-}, {
-"template_id": "slime",
 "count": 3
 }],
+"boss_template_id": "depths_thornhide",
+"boss_name": "The Thornhide Warden",
+"reward_gold": 600,
+"reward_xp": 400
+}, {
+"spawns": [],
+"boss_template_id": "void_lord",
+"boss_name": "Vault Warden",
 "reward_gold": -1,
 "reward_xp": -1
 }]

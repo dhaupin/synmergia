@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "id": "rigstruct.player_biped",
+  "units": "metres",
+  "up": "+Z",
+  "forward": "-Y",
+  "canonical_height": 1.86,
+  "notes": "The one biped every player body conforms to. Rest positions are the canonical body; a presentation (male/female) or a species scales these ratios, it never renames or re-parents a bone. A bone that is not in this list does not exist to the runtime, and a model that adds one is non-conforming rather than 'richer'.",
+  "bones": [
+    {"name": "root", "parent": null, "head": [0.0, 0.0, 0.0], "tail": [0.0, 0.01, 0.0], "role": "root"},
+    {"name": "hips", "parent": "root", "head": [0.0, 0.0, 0.95], "tail": [0.0, 0.0, 1.06], "role": "spine"},
+    {"name": "spine", "parent": "hips", "head": [0.0, 0.0, 1.06], "tail": [0.0, 0.0, 1.30], "role": "spine"},
+    {"name": "chest", "parent": "spine", "head": [0.0, 0.0, 1.30], "tail": [0.0, 0.0, 1.50], "role": "spine"},
+    {"name": "neck", "parent": "chest", "head": [0.0, 0.0, 1.52], "tail": [0.0, 0.0, 1.62], "role": "spine"},
+    {"name": "head", "parent": "neck", "head": [0.0, 0.0, 1.62], "tail": [0.0, 0.0, 1.86], "role": "head"},
+    {"name": "clavicle_l", "parent": "chest", "head": [0.06, 0.0, 1.47], "tail": [0.24, 0.0, 1.45], "role": "shoulder_l"},
+    {"name": "upper_arm_l", "parent": "clavicle_l", "head": [0.24, 0.0, 1.45], "tail": [0.27, 0.0, 1.16], "role": "arm_l"},
+    {"name": "lower_arm_l", "parent": "upper_arm_l", "head": [0.27, 0.0, 1.16], "tail": [0.27, 0.0, 0.90], "role": "arm_l"},
+    {"name": "hand_l", "parent": "lower_arm_l", "head": [0.27, 0.0, 0.90], "tail": [0.27, 0.0, 0.82], "role": "hand_l"},
+    {"name": "clavicle_r", "parent": "chest", "head": [-0.06, 0.0, 1.47], "tail": [-0.24, 0.0, 1.45], "role": "shoulder_r"},
+    {"name": "upper_arm_r", "parent": "clavicle_r", "head": [-0.24, 0.0, 1.45], "tail": [-0.27, 0.0, 1.16], "role": "arm_r"},
+    {"name": "lower_arm_r", "parent": "upper_arm_r", "head": [-0.27, 0.0, 1.16], "tail": [-0.27, 0.0, 0.90], "role": "arm_r"},
+    {"name": "hand_r", "parent": "lower_arm_r", "head": [-0.27, 0.0, 0.90], "tail": [-0.27, 0.0, 0.82], "role": "hand_r"},
+    {"name": "thigh_l", "parent": "hips", "head": [0.11, 0.0, 0.94], "tail": [0.11, 0.0, 0.58], "role": "leg_l"},
+    {"name": "shin_l", "parent": "thigh_l", "head": [0.11, 0.0, 0.58], "tail": [0.11, 0.0, 0.28], "role": "leg_l"},
+    {"name": "foot_l", "parent": "shin_l", "head": [0.11, 0.0, 0.28], "tail": [0.11, -0.17, 0.10], "role": "foot_l"},
+    {"name": "thigh_r", "parent": "hips", "head": [-0.11, 0.0, 0.94], "tail": [-0.11, 0.0, 0.58], "role": "leg_r"},
+    {"name": "shin_r", "parent": "thigh_r", "head": [-0.11, 0.0, 0.58], "tail": [-0.11, 0.0, 0.28], "role": "leg_r"},
+    {"name": "foot_r", "parent": "shin_r", "head": [-0.11, 0.0, 0.28], "tail": [-0.11, -0.17, 0.10], "role": "foot_r"}
+  ],
+  "fit_bones": {
+    "weapon_main": "hand_r",
+    "weapon_off": "hand_l",
+    "armor_chest": "chest",
+    "armor_legs": "hips",
+    "helm": "head",
+    "back": "spine"
+  },
+  "mirror": {
+    "notes": "A piece that comes in two (boots, pauldrons, bracers) is authored as ONE asset on the sided bone the record names and mounted a SECOND time on the opposite bone: the asset is centred on its own origin, so the same mesh serves both sides and the fit law stays one uniform scale. The convention lives here, not in gear code: `sides` names the suffixes, `opposite` maps one to the other. A bone with no side suffix has no mirror, and a paired piece authored on one refuses by name.",
+    "sides": ["_l", "_r"],
+    "opposite": {"_l": "_r", "_r": "_l"}
+  },
+  "bone_groups": {
+    "spine_chain": ["hips", "spine", "chest", "neck", "head"],
+    "arm_l": ["clavicle_l", "upper_arm_l", "lower_arm_l", "hand_l"],
+    "arm_r": ["clavicle_r", "upper_arm_r", "lower_arm_r", "hand_r"],
+    "leg_l": ["thigh_l", "shin_l", "foot_l"],
+    "leg_r": ["thigh_r", "shin_r", "foot_r"],
+    "fit": ["hand_l", "hand_r", "chest", "hips", "head", "spine"]
+  }
+}

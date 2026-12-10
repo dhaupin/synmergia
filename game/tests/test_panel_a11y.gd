@@ -58,6 +58,12 @@ const PANELS := [
 	"res://ui/components/premium_shop_ui.gd",
 	"res://ui/components/container_ui.gd",
 	"res://ui/components/lobby_ui.gd",
+	# The two instance surfaces shipped after the 26-panel survey: the room
+	# board a player enters a dungeon from, and the network host/join lobby.
+	# Both are UIPanel subclasses, so the coverage leg named them the day
+	# they landed -- and the gate had been red since (they were never added).
+	"res://ui/components/room_board_ui.gd",
+	"res://ui/components/net_lobby_ui.gd",
 	"res://ui/components/skill_academy_ui.gd",
 	"res://ui/components/ferry_dock_ui.gd",
 	"res://ui/components/channel_settings_ui.gd",

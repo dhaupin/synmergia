@@ -56,6 +56,7 @@ func _init() -> void:
 	_check_marker_comments()
 	_check_empty_function_bodies()
 	_check_long_files()
+	_check_ui_headers()
 	_check_assert_in_production()
 	_check_has_method_on_signal()
 
@@ -84,6 +85,49 @@ func _check_orphan_uids() -> void:
 		_ok("no orphan .uid files (" + str(uids.size()) + " checked)")
 	else:
 		_ok(str(orphans.size()) + " orphan .uid files (warning, not fatal)")
+
+
+func _check_ui_headers() -> void:
+	# A UI script with no ## header has no stated purpose, and the inventory
+	# in labs/ui-inventory.md cannot judge it. The rule is the first NON-BLANK
+	# line, so leading blank lines are allowed (many panels open that way).
+	var offenders: Array = []
+	var root := DirAccess.open("res://ui")
+	if root == null:
+		_fail("ui/ header scan: res://ui does not open")
+		return
+	_collect_ui_headers(root, offenders)
+	if offenders.is_empty():
+		_ok("every ui/ script states its purpose in a ## header")
+	else:
+		_fail("ui/ scripts with no ## header: " + ", ".join(offenders))
+
+
+func _collect_ui_headers(dir: DirAccess, out: Array) -> void:
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while entry != "":
+		if entry.begins_with("."):
+			entry = dir.get_next()
+			continue
+		var path := dir.get_current_dir().path_join(entry)
+		if dir.current_is_dir():
+			var sub := DirAccess.open(path)
+			if sub != null:
+				_collect_ui_headers(sub, out)
+		elif entry.ends_with(".gd"):
+			var text := Helpers.read_text(path)
+			var first := ""
+			for raw in text.split("\n"):
+				var stripped := str(raw).strip_edges()
+				if stripped.is_empty():
+					continue
+				first = stripped
+				break
+			if not first.begins_with("##"):
+				out.append(path)
+		entry = dir.get_next()
+	dir.list_dir_end()
 
 
 func _collect_uids(dir: DirAccess, out: Array) -> void:
@@ -319,6 +363,16 @@ func _check_marker_comments() -> void:
 		"HACK": 0,
 		"BUG": 0,
 	}
+	# Markers in NON-TEST code are a failure, not a census. The census below still
+	# reports the whole population (it is useful history), but a TODO left in
+	# shipped code is exactly the rot this gate is for -- and while the count is
+	# zero, keeping it zero is free. Test files are exempt on purpose: a test may
+	# quote a marker to prove a linter works, and the tree holds 16 such quotes.
+	# TODO/FIXME only. XXX, HACK and BUG are ordinary words in this tree's
+	# prose (`## THE BUG IT KILLS:` in resource_scan.gd, the ReportType.BUG
+	# enum, "workaround hack" in a comment), so enforcing those would fail on
+	# documentation rather than on debt.
+	var outside_tests: Array = []
 	for path in Helpers.list_gd_files():
 		if path.begins_with("res://addons/"):
 			continue
@@ -368,6 +422,9 @@ func _check_marker_comments() -> void:
 						by_kind[kind] = by_kind[kind] + 1
 						total += 1
 						file_hits += 1
+						if not path.begins_with("res://tests/") \
+								and (kind == "TODO" or kind == "FIXME"):
+							outside_tests.append(path + ":" + str(line_num) + " " + kind)
 						Helpers.report_issue(path, line_num, "info",
 								kind + " marker in comment")
 						break
@@ -384,6 +441,12 @@ func _check_marker_comments() -> void:
 				+ " BUG=" + str(by_kind["BUG"])
 		_ok(str(total) + " marker comments across " + str(file_count)
 				+ " files (" + breakdown + ")")
+
+	if outside_tests.is_empty():
+		_ok("no TODO/FIXME marker left in non-test code")
+	else:
+		_fail("maintenance markers in non-test code ("
+				+ str(outside_tests.size()) + ")", ", ".join(outside_tests))
 
 
 # Detect empty function bodies: `func foo(): pass` on a single

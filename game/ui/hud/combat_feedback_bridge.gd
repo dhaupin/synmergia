@@ -17,10 +17,21 @@ extends Node
 const DamageNumbersScript := preload("res://ui/components/damage_numbers.gd")
 const UIStyles := preload("res://ui/components/ui_styles.gd")
 
+## One impact per window: a four-hit burst is one blow to the ear, not four
+## stacked samples. A crit inside the window still gets its voice (it is the
+## louder event); anything else waits for the next window.
+const HIT_SOUND_WINDOW_MSEC: int = 70
+## Beyond this, a fight is silent -- the ears localize even when the numbers
+## do not. Matches the positional pool's authored falloff (unit_size 4.0,
+## quiet by ~40 m) with a little room to spare.
+const HIT_AUDIBLE_M: float = 25.0
+
 var _hud: CanvasLayer
 var _combat_log: Node
 var _minimap: Node
 var _damage_numbers: Node
+var _last_hit_sound_msec: int = -100000
+var _last_hit_sound_was_crit: bool = false
 
 
 func bind(hud: CanvasLayer) -> void:
@@ -44,6 +55,21 @@ func _a11y() -> Node:
 	return get_node_or_null("/root/A11yService")
 
 
+## The hub and the player singleton are resolved by PATH for the same reason the
+## a11y service is: a script-mode receipt has the nodes up but not the global
+## identifiers, and a bare `EventHub` reference makes the whole bridge fail to
+## COMPILE there. One door each, so no call site drifts.
+func _hub() -> Node:
+	return get_node_or_null("/root/EventHub")
+
+
+func _local() -> Node:
+	var pm := get_node_or_null("/root/PlayerManager")
+	if pm != null and pm.has_method("get_local_player"):
+		return pm.get_local_player()
+	return null
+
+
 func _announce(text: String, politeness: int = UIStyles.LIVE_POLITE, key: String = "") -> void:
 	var a11y := _a11y()
 	if a11y != null and a11y.has_method("announce"):
@@ -64,27 +90,29 @@ func _ensure_damage_numbers() -> void:
 
 
 func _connect_all() -> void:
-	if EventHub:
-		if not EventHub.damage_dealt.is_connected(_on_combat_damage):
-			EventHub.damage_dealt.connect(_on_combat_damage)
-		if not EventHub.hit_resolved.is_connected(_on_hit_resolved):
-			EventHub.hit_resolved.connect(_on_hit_resolved)
-		if not EventHub.heal_dealt.is_connected(_on_combat_heal):
-			EventHub.heal_dealt.connect(_on_combat_heal)
-		if not EventHub.kill_rewarded.is_connected(_on_kill_rewarded):
-			EventHub.kill_rewarded.connect(_on_kill_rewarded)
-		if not EventHub.ground_loot_picked_up.is_connected(_on_ground_loot_picked_up):
-			EventHub.ground_loot_picked_up.connect(_on_ground_loot_picked_up)
-		if not EventHub.ground_loot_spawned.is_connected(_on_ground_loot_spawned):
-			EventHub.ground_loot_spawned.connect(_on_ground_loot_spawned)
-		if not EventHub.ground_loot_despawned.is_connected(_on_ground_loot_despawned):
-			EventHub.ground_loot_despawned.connect(_on_ground_loot_despawned)
-	if QuestService and QuestService.has_signal("quest_updated"):
-		if not QuestService.quest_updated.is_connected(_on_quest_updated):
-			QuestService.quest_updated.connect(_on_quest_updated)
-	if QuestService and QuestService.has_signal("quest_completed"):
-		if not QuestService.quest_completed.is_connected(_on_quest_completed):
-			QuestService.quest_completed.connect(_on_quest_completed)
+	var hub := _hub()
+	if hub != null:
+		if not hub.damage_dealt.is_connected(_on_combat_damage):
+			hub.damage_dealt.connect(_on_combat_damage)
+		if not hub.hit_resolved.is_connected(_on_hit_resolved):
+			hub.hit_resolved.connect(_on_hit_resolved)
+		if not hub.heal_dealt.is_connected(_on_combat_heal):
+			hub.heal_dealt.connect(_on_combat_heal)
+		if not hub.kill_rewarded.is_connected(_on_kill_rewarded):
+			hub.kill_rewarded.connect(_on_kill_rewarded)
+		if not hub.ground_loot_picked_up.is_connected(_on_ground_loot_picked_up):
+			hub.ground_loot_picked_up.connect(_on_ground_loot_picked_up)
+		if not hub.ground_loot_spawned.is_connected(_on_ground_loot_spawned):
+			hub.ground_loot_spawned.connect(_on_ground_loot_spawned)
+		if not hub.ground_loot_despawned.is_connected(_on_ground_loot_despawned):
+			hub.ground_loot_despawned.connect(_on_ground_loot_despawned)
+	var qs := get_node_or_null("/root/QuestService")
+	if qs != null and qs.has_signal("quest_updated"):
+		if not qs.quest_updated.is_connected(_on_quest_updated):
+			qs.quest_updated.connect(_on_quest_updated)
+	if qs != null and qs.has_signal("quest_completed"):
+		if not qs.quest_completed.is_connected(_on_quest_completed):
+			qs.quest_completed.connect(_on_quest_completed)
 
 
 # == Damage / Heal ========================================================
@@ -96,7 +124,7 @@ func _on_combat_damage(source, target, amount: int, damage_type: String, is_crit
 	# The spoken half: A11yService folds the beats into one line per window, so
 	# a fight is heard as totals ("You dealt 19 and took 12 damage"), not as
 	# every swing interrupting the reader. Only the local player's own damage.
-	var local = PlayerManager.get_local_player()
+	var local = _local()
 	if local != null and (source == local or target == local):
 		var a11y := _a11y()
 		if a11y != null and a11y.has_method("combat_delta"):
@@ -104,6 +132,11 @@ func _on_combat_damage(source, target, amount: int, damage_type: String, is_crit
 
 	if _damage_numbers and target is Node3D:
 		_damage_numbers.show_damage(target, amount, is_crit, damage_type)
+	# The heard half: a blow that lands on or from the local player is audible
+	# at the body that took it (a hit three zones away must not follow the
+	# camera). `amount <= 0` returned above, so an absorbed/zero blow is silent.
+	if local != null and (source == local or target == local) and target is Node3D:
+		_maybe_play_hit(target.global_position, is_crit)
 	# Typed log methods so the Damage/Healing/Loot filters actually route
 	# entries; crits get the [CRITICAL] line.
 	if _combat_log == null:
@@ -121,6 +154,25 @@ func _on_combat_damage(source, target, amount: int, damage_type: String, is_crit
 		_combat_log.log_damage(target_name, amount, damage_type, source_name)
 
 
+## The impact voice. One call per landing blow, throttled to
+## HIT_SOUND_WINDOW_MSEC, crit-voiced, and silent past HIT_AUDIBLE_M from the
+## player. A service that is absent (a probe, a bare boot) degrades to silence.
+func _maybe_play_hit(position: Vector3, is_crit: bool) -> void:
+	var local = _local()
+	if local is Node3D and (local as Node3D).global_position.distance_to(position) > HIT_AUDIBLE_M:
+		return
+	var now: int = Time.get_ticks_msec()
+	if now - _last_hit_sound_msec < HIT_SOUND_WINDOW_MSEC:
+		if not (is_crit and not _last_hit_sound_was_crit):
+			return
+	_last_hit_sound_msec = now
+	_last_hit_sound_was_crit = is_crit
+	var audio := get_node_or_null("/root/AudioService")
+	if audio == null or not audio.has_method("play_at"):
+		return
+	audio.play_at("hit_crit" if is_crit else "hit_land", position, -2.0)
+
+
 ## Heal floats + combat-log line. Local-player filter for the log keeps
 ## other players' heals from scrolling the hero's log.
 func _on_combat_heal(source, target, amount: int) -> void:
@@ -128,7 +180,7 @@ func _on_combat_heal(source, target, amount: int) -> void:
 		return
 	if _damage_numbers and target is Node3D:
 		_damage_numbers.show_heal(target, amount)
-	var local = PlayerManager.get_local_player()
+	var local = _local()
 	if local == null or target != local:
 		return
 	if _combat_log == null:
@@ -153,7 +205,7 @@ func _on_hit_resolved(attacker, defender, outcome: Dictionary, _skill, amount: i
 		return  # plain landed hit: damage_dealt already drew the number
 
 	var label: String = CombatMath.hit_label(outcome)
-	var local = PlayerManager.get_local_player()
+	var local = _local()
 
 	# Whiff floats over the DEFENDER ("you dodged" reads best over the
 	# dodger's head); blocks land as "Blocked <chip>" on the defender.
@@ -207,7 +259,7 @@ func _on_hit_resolved(attacker, defender, outcome: Dictionary, _skill, amount: i
 ## crit-streak doesn't spam): the one combat event loud enough to leave
 ## the combat log and reach the toast layer. Local-player hits only.
 func _notify_crit_toast(attacker, target_name: String, amount: int) -> void:
-	var local = PlayerManager.get_local_player()
+	var local = _local()
 	if local == null or attacker == null or attacker != local:
 		return
 	var notif := get_node_or_null("/root/NotificationService")
@@ -227,7 +279,7 @@ func _notify_crit_toast(attacker, target_name: String, amount: int) -> void:
 func _on_kill_rewarded(entity, killer, rewards: Dictionary) -> void:
 	var xp: int = int(rewards.get("xp", 0))
 	var gold: int = int(rewards.get("gold", 0))
-	var local = PlayerManager.get_local_player()
+	var local = _local()
 	if local != null and killer != null and killer == local:
 		var killed: String = "the enemy"
 		if entity != null and "display_name" in entity:
@@ -270,7 +322,7 @@ func _on_ground_loot_picked_up(player, loot_id: String, items: Array) -> void:
 	_clear_loot_marker(loot_id)
 	if _combat_log == null or not _combat_log.has_method("log_loot"):
 		return
-	var local = PlayerManager.get_local_player()
+	var local = _local()
 	if local == null or player != local:
 		return
 	for item in items:
@@ -306,7 +358,7 @@ func _clear_loot_marker(loot_id: String) -> void:
 # == Quests ==============================================================
 
 func _on_quest_updated(player_id: String, quest_id: String, objective_id: String, progress: int) -> void:
-	var local = PlayerManager.get_local_player()
+	var local = _local()
 	if local == null or not ("entity_id" in local) or str(local.entity_id) != player_id:
 		return
 	if _combat_log and _combat_log.has_method("add_message"):
@@ -342,7 +394,7 @@ func _objective_speech(quest_id: String, objective_id: String, current: int) -> 
 
 
 func _on_quest_completed(player_id: String, quest_id: String) -> void:
-	var local = PlayerManager.get_local_player()
+	var local = _local()
 	if local == null or not ("entity_id" in local) or str(local.entity_id) != player_id:
 		return
 	if _combat_log and _combat_log.has_method("add_message"):

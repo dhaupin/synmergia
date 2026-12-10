@@ -16,6 +16,22 @@ const Ico = preload("res://core/frame/math/icosahedral.gd")
 const BANDS := [0.03, 0.06, 0.12, 0.25]
 const NEAR_FACES := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
 
+const Receipts = preload("res://tests/support/test_receipts.gd")
+var _passes: int = 0
+var _fails: int = 0
+
+
+## A census is only useful if it says whether what it counted is right, so
+## every probe here asserts the invariant it measures and exits non-zero when
+## it does not hold. `Receipts.finish` also refuses a run with zero checks.
+func _check(label: String, ok: bool, detail: String = "") -> void:
+	if ok:
+		_passes += 1
+		print("PASS: %s -- %s" % [label, detail])
+	else:
+		_fails += 1
+		print("FAIL: %s -- %s" % [label, detail])
+
 
 func _init() -> void:
 	call_deferred("_run")
@@ -110,4 +126,28 @@ func _run() -> void:
 		print("BAND <=%4.2f rad (boot-planted trees): %d" % [float(BANDS[bi]), band_counts[bi]])
 	print("NEAREST planted: ang=", nearest_ang, " face=", nearest_face)
 	print("BIOME_LADDER at plantable sites=", str(biome_counts))
-	quit(0)
+	var planted_total := 0
+	for face in per_face_planted:
+		planted_total += int(per_face_planted[face]["planted"])
+	var banded := 0
+	for bi in range(BANDS.size()):
+		banded += band_counts[bi]
+	_check("the census planted trees", planted_total > 0, "planted=%d" % planted_total)
+	# The bands are the boot's 0.25 rad window; the census plants across faces up
+	# to 1.0 rad, so the banded set is a SUBSET of the planted set -- and every
+	# banded tree still landed in exactly one band (the loop breaks on first hit).
+	_check("the bands are a non-empty subset of the planted trees",
+		banded > 0 and banded <= planted_total,
+		"banded=%d planted=%d" % [banded, planted_total])
+	_check("no face plants more than it authored", _faces_ok(per_face_planted))
+	_check("a tree stands within 0.06 rad of the boot", nearest_ang < 0.06,
+		"nearest_ang=%.4f rad (~%.0f m)" % [nearest_ang, nearest_ang * 20000.0])
+	Receipts.finish(_passes, _fails, "probe_tree_law_census")
+
+
+## Every face's planted count is at most its authored site count.
+func _faces_ok(per_face: Dictionary) -> bool:
+	for face in per_face:
+		if int(per_face[face]["planted"]) > int(per_face[face]["sites"]):
+			return false
+	return true

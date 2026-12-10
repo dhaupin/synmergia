@@ -11,29 +11,25 @@ activate_radius_m = 0.0
 deactivate_radius_m = 0.0
 entries = [{
 "template_id": "salt_wretch",
-"bearing_deg": 20.0,
-"reach_rad": 0.006,
+"bearing_deg": 20.0, "reach_rad": 0.628319,
 "count": 3,
 "level": 0,
 "radius_m": 8.0
 }, {
 "template_id": "salt_wretch",
-"bearing_deg": 200.0,
-"reach_rad": 0.008,
+"bearing_deg": 200.0, "reach_rad": 1.256637,
 "count": 3,
 "level": 0,
 "radius_m": 8.0
 }, {
 "template_id": "mirage_hound",
-"bearing_deg": 110.0,
-"reach_rad": 0.010,
+"bearing_deg": 110.0, "reach_rad": 1.884956,
 "count": 2,
 "level": 0,
 "radius_m": 10.0
 }, {
 "template_id": "mirage_hound",
-"bearing_deg": 290.0,
-"reach_rad": 0.011,
+"bearing_deg": 290.0, "reach_rad": 2.513274,
 "count": 2,
 "level": 0,
 "radius_m": 10.0

@@ -5,7 +5,13 @@ class_name EntityEvents
 # Entity lifecycle events (using string IDs for decoupling)
 signal spawned(entity_id: String, zone_id: String, position: Vector3)
 signal despawned(entity_id: String, reason: String)
-signal died(entity_id: String, killer_id: String, damage_type: String)
+## There is no `died` signal on this bus. Death has ONE authoritative emitter,
+## `HealthComponent.die()` -> `EventHub.entity_died(entity, killer, metadata)`,
+## and it passes NODES because it holds them (no id resolution can fail, and
+## every listener reads `.entity_id` off the payload). The id-shaped twin this
+## bus used to declare had no emitter, and its hub forward re-emitted
+## `entity_died` with ids for every death -- a second copy that could not drive
+## a respawn. Deleted 2026-12-05q; see test_death_signal_shape.
 signal resurrected(entity_id: String, source: String)
 
 # Movement/position events

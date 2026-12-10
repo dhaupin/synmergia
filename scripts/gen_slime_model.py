@@ -148,17 +148,23 @@ def build_body():
 
 
 def build_rig(eye_l, eye_r):
-    bpy.ops.object.armature_add(radius=0.1, location=(0, 0, 0))
-    arm = bpy.context.active_object
-    arm.name = RIG
+    # Built from data, NOT bpy.ops.object.armature_add: the operator
+    # seeds an extra bone literally named "Bone" that ships in the GLB
+    # and trips the rigstruct bone-hygiene gate. Same fix as
+    # scripts/gen_player_models.py (2026-12-05q).
+    arm_data = bpy.data.armatures.new(RIG)
+    arm = bpy.data.objects.new(RIG, arm_data)
+    bpy.context.scene.collection.objects.link(arm)
+    bpy.context.view_layer.objects.active = arm
+    arm.select_set(True)
     bpy.ops.object.mode_set(mode="EDIT")
-    eb = arm.data.edit_bones
+    eb = arm_data.edit_bones
 
-    # The default "Bone" becomes the root: a short VERTICAL bone at the
-    # ground so local Y is world up (bob) and local scale squashes the
-    # whole blob from the floor.
-    root = eb[0]
-    root.name = "root"
+    # The root is a short VERTICAL bone at the ground so local Y is world up
+    # (bob) and local scale squashes the whole blob from the floor. It used
+    # to be the operator's default bone renamed; the armature is built from
+    # data now, so the root is authored here by name.
+    root = eb.new("root")
     root.head = (0, 0, 0)
     root.tail = (0, 0, 0.14)
 

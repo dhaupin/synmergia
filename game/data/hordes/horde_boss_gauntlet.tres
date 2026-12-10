@@ -5,35 +5,36 @@
 [resource]
 script = ExtResource("1")
 id = "boss_gauntlet"
-display_name = "Gauntlet of the Void"
+display_name = "The Drowned Gauntlet"
 waves = [{
+"spawns": [{
+"template_id": "salt_wretch",
+"count": 5
+}],
+"boss_template_id": "",
+"boss_name": "",
+"reward_gold": -1,
+"reward_xp": -1
+}, {
+"spawns": [{
+"template_id": "tidecursed_diver",
+"count": 3
+}],
+"boss_template_id": "drowned_custodian",
+"boss_name": "The Drowned Custodian",
+"reward_gold": 600,
+"reward_xp": 400
+}, {
 "spawns": [],
 "boss_template_id": "void_lord",
 "boss_name": "Vault Warden",
-"reward_gold": 1500,
-"reward_xp": 700
-}, {
-"spawns": [{
-"template_id": "wolf",
-"count": 4
-}],
-"boss_template_id": "void_lord",
-"boss_name": "Void Ascendant",
-"reward_gold": 1500,
-"reward_xp": 700
-}, {
-"spawns": [{
-"template_id": "troll_elite",
-"count": 2
-}],
-"boss_template_id": "void_lord",
-"boss_name": "The Unmaker",
-"reward_gold": 2000,
-"reward_xp": 1100
+"reward_gold": -1,
+"reward_xp": -1
 }]
-bosses_alert = false
-reward_gold = 0
-reward_xp = 0
+boss_template_id = "void_lord"
+boss_name = "Vault Warden"
+reward_gold = 3000
+reward_xp = 1500
 scale_levels = false
-inter_wave_delay = 8.0
-instance_scope = ""
+inter_wave_delay = 6.0
+instance_scope = "dungeon"

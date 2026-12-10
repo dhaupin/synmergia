@@ -1,6 +1,4 @@
-
-
-
+## PartyUI - the party roster, invites, kick and leave controls.
 extends "res://ui/components/ui_panel.gd"
 class_name PartyUI
 

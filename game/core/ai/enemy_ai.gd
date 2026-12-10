@@ -97,6 +97,27 @@ func configure_from_data(data) -> void:
 	var speed := float(data.attack_speed)
 	# attack_speed is attacks per second; 0 makes the body inert (a dummy).
 	attack_cooldown = 1.0 / speed if speed > 0.0 else 9999.0
+	# A BOSS HOLDS ITS POST. A rank-and-file body may wander its patrol ring;
+	# a boss is seated on an authored point (a room's derived floor, a world
+	# boss's pin) and that seat is a claim the game makes to the player. Since
+	# bosses became real Enemy bodies they inherited patrol and drifted 0.35 m
+	# off an asserted floor between spawn and read. Zero patrol speed is the
+	# data-free way to say "guard this spot": _update_patrol returns at once,
+	# and aggro still starts the chase.
+	# EnemyType: NORMAL 0, ELITE 1, CHAMPION 2, BOSS 3, WORLD_BOSS 4, RAID_BOSS 5.
+	if int(data.enemy_type) >= 3:
+		patrol_speed = 0.0
+
+## The band rung a monster's kit folds at. A body has no Skill Academy
+## upgrade tier, so the SAME 0..5 ladder ScopeBand keys on is read off the
+## body's own EnemyType (NORMAL 0 .. RAID_BOSS 5): a normal wolf's control is
+## single-target, an elite's is a small ring, a boss's wider still. This is
+## the one place that mapping exists -- do not hand-copy it at a call site.
+func band_level_for(data) -> int:
+	if data == null or not ("enemy_type" in data):
+		return 0
+	return clampi(int(data.enemy_type), 0, ScopeBand.MAX_LEVEL)
+
 
 ## Materialize EnemyData.skills into combat Skills once (lazy: the
 ## DataService catalog may still be filling during boot, and /root
@@ -117,6 +138,11 @@ func _load_skills() -> void:
 		if schema != null:
 			var skill: Skill = SkillScript.from_schema(schema)
 			if skill != null:
+				# Fold the authored scope bands at the body's own tier, so a
+				# banded control (a howl/grip) fans by EnemyType instead of
+				# every monster sitting on the base single-target rung.
+				skill.upgrade_level = band_level_for(entity.enemy_data)
+				skill.apply_scope_bands()
 				_skills.append(skill)
 
 ## First off-cooldown, castable skill from the kit (null = plain swing).
@@ -126,6 +152,35 @@ func _next_ready_skill(entity: Entity) -> Skill:
 		if skill != null and skill.remaining_cooldown <= 0.0 and skill.can_cast(entity):
 			return skill
 	return null
+
+
+## Cast the first ready kit skill whose AUTHORED RANGE covers the target.
+## `dist` is the real gap (the melee path passes the same measured gap it
+## already computed). Returns true only when a cast actually landed, so the
+## caller can skip its swing/walk step; a refused cast (cooldown, mana,
+## class, GCD) returns false and the caller falls back to exactly what it
+## did before kits existed.
+func _cast_ready_skill(entity: Entity, dist: float) -> bool:
+	_load_skills()
+	if entity.combat_component == null or _target == null or not is_instance_valid(_target):
+		return false
+	for skill in _skills:
+		if skill == null or skill.remaining_cooldown > 0.0:
+			continue
+		if dist > float(skill.range):
+			continue
+		if not skill.can_cast(entity):
+			continue
+		if entity.combat_component.execute_skill(skill, _target):
+			# Threat mirrors the swing path: our table tracks the target,
+			# theirs tracks us. Nominal weight (the roll happens inside
+			# CombatSystem; relative threat is what drives switching).
+			if entity.aggro_component:
+				entity.aggro_component.add_damage_threat(_target, maxi(1, int(skill.damage)))
+			if "aggro_component" in _target and _target.aggro_component != null:
+				_target.aggro_component.add_damage_threat(entity, maxi(1, int(skill.damage)))
+			return true
+	return false
 
 func _ready() -> void:
 	var entity: Entity = get_parent()
@@ -310,8 +365,12 @@ func _check_for_targets():
 	return null
 
 func _is_valid_target(target) -> bool:
-	# Check if dead
-	if target.health_component and target.health_component.is_dead():
+	# Check if dead. Duck-typed: not every damager or candidate is a body
+	# (an environment source, a script stub, a bare Entity), so the property
+	# is asked for rather than assumed -- reading it blind aborted the whole
+	# take_damage call for any non-body attacker.
+	if "health_component" in target and target.health_component \
+			and target.health_component.is_dead():
 		return false
 
 	# Stealth check: a stealthed target is invisible unless this enemy
@@ -429,6 +488,9 @@ func _update_patrol(delta: float) -> void:
 	var entity: Entity = get_parent()
 	if not entity:
 		return
+	# A body with no patrol speed holds its seat (a boss guarding its room).
+	if patrol_speed <= 0.0:
+		return
 
 	# Check for targets first
 	var target: Variant = _check_for_targets()
@@ -491,6 +553,14 @@ func _update_chase(delta: float) -> void:
 		return
 
 	var dist: float = entity.global_position.distance_to(_target.global_position)
+
+	# A kit skill with reach past the body's swing lands WHILE CLOSING: COMBAT
+	# only begins inside `attack_range`, so a 12 m void bolt would otherwise
+	# never fire (the body walks into melee and only then casts). A landed
+	# cast keeps the closing distance; a refused one (cooldown, mana, class)
+	# falls through to the walk.
+	if _cast_ready_skill(entity, dist):
+		return
 
 	# In attack range? Start combat
 	if dist <= attack_range:
@@ -566,18 +636,9 @@ func _perform_attack() -> void:
 	# R29: cast a kit skill through the enemy's CombatComponent when one
 	# is ready (GCD-gated; effects land through the live stack). The
 	# plain swing below remains the no-kit / GCD-busy fallback.
-	var kit_skill: Skill = _next_ready_skill(entity)
-	if kit_skill != null and entity.combat_component != null:
-		if entity.combat_component.execute_skill(kit_skill, _target):
-			# Threat mirrors the swing path: our table tracks the target,
-			# theirs tracks us. Nominal weight (the roll happens inside
-			# CombatSystem; relative threat is what drives switching).
-			if entity.aggro_component:
-				entity.aggro_component.add_damage_threat(_target, maxi(1, int(kit_skill.damage)))
-			if "aggro_component" in _target and _target.aggro_component != null:
-				_target.aggro_component.add_damage_threat(entity, maxi(1, int(kit_skill.damage)))
-			return
-		# Rejected (GCD busy / not castable right now): fall through.
+	var gap: float = entity.global_position.distance_to(_target.global_position)
+	if _cast_ready_skill(entity, gap):
+		return
 
 	# MWo-style single-roll hit table for enemy swings too: one randf()
 	# splits into miss/dodge/parry/block/crit/hit against the TARGET's

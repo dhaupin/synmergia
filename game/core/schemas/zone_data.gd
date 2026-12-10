@@ -40,6 +40,10 @@ enum PvPZoneMode {
 @export var ambient_light_color: Color = Color(0.5, 0.5, 0.5)
 @export var ambient_light_energy: float = 1.0
 @export var environment_path: String = ""  # Environment resource path
+## The music cue played while a body is in this zone: a name under
+## res://audio/music/<name>.wav. Empty is SILENCE -- a corridor with no cue
+## is a state the audio service names, not an error.
+@export var music: String = ""
 
 # Weather effects (future)
 @export var has_weather: bool = false
@@ -99,15 +103,21 @@ func _init() -> void:
 	if id == "":
 		id = display_name.to_lower().replace(" ", "_")
 
-## Check if a player can enter this zone
-func can_enter(entity) -> bool:
+## WHO may enter this zone, as a reason. Empty means yes.
+##
+## This is the one home of the entry law: `can_enter` is a boolean read of
+## this string, so a door that must tell a player WHY (a room board, a
+## gateway, a spawn) asks the zone instead of re-deriving level/faction
+## rules in a second place. "A named refusal beats a silent default" -- a
+## bare `false` is exactly the silent default this replaces.
+func entry_refusal(entity) -> String:
 	# Level check (stubs without level always pass)
 	if not "level" in entity:
-		return false
+		return "entry to '%s' needs a body with a level, and this one has none" % id
 	if entity.level < level_requirement:
-		return false
+		return "'%s' requires level %d, this body is %d" % [display_name, level_requirement, int(entity.level)]
 	if entity.level > max_level and max_level > 0:
-		return false
+		return "'%s' admits levels up to %d, this body is %d" % [display_name, max_level, int(entity.level)]
 
 	# Faction check. Entity carries faction_id; the player body and
 	# other stubs may not (4.7.2: direct access on a missing property
@@ -118,17 +128,21 @@ func can_enter(entity) -> bool:
 
 	if not allowed_factions.is_empty():
 		if faction_id == "" or not allowed_factions.has(faction_id):
-			return false
+			return "'%s' admits only its own factions, and this body carries none of them" % display_name
 
 	if faction_id != "" and blocked_factions.has(faction_id):
-		return false
+		return "'%s' bars this body's faction" % display_name
 
 	# Species check
 	if "species_id" in entity:
 		if blocked_species.has(entity.species_id):
-			return false
+			return "'%s' bars this body's species" % display_name
 
-	return true
+	return ""
+
+## Check if a player can enter this zone.
+func can_enter(entity) -> bool:
+	return entry_refusal(entity) == ""
 
 ## Resolve a faction id off a duck-typed combatant (Entity carries
 ## faction_id; the player body/stubs may carry neither).

@@ -370,6 +370,58 @@ const SPAWN_FLAT_ANG: float = 0.04
 ## scatter layer keeps off it (see `in_settlement`), the same way it keeps off
 ## the cartway deck.
 const SPAWN_FLAT_FULL_ANG: float = SPAWN_FLAT_ANG * 0.4
+## THE PAVING IS A WORLD DECLARATION. The two consts above are the natural
+## law; a world that cannot stand its own settlement on them declares its own
+## paving in `WorldData.plaza_flat_ang` / `plaza_flat_full_ang` (data owns
+## what). A tiny dev globe authors a wide plateau, because a 60 m ring is 34
+## degrees of a 100 m planet -- the paving has to follow the ring, not the
+## other way round. 0 = the natural law, so the shipped 20 km planet is
+## unchanged unless it authors something.
+static var _plaza_flat_ang: float = 0.0
+static var _plaza_flat_full_ang: float = 0.0
+
+
+## Install a world's paving (angles from the spawn centre). A pair whose
+## full-flat angle is wider than the blend can reach is refused WHOLE and the
+## natural law stays installed -- a data mistake costs ground, never a claim.
+static func install_plaza_flat(ang: float, full_ang: float) -> void:
+	_plaza_flat_ang = maxf(0.0, ang)
+	_plaza_flat_full_ang = maxf(0.0, full_ang)
+	if _plaza_flat_ang > 0.0:
+		# The flatten law reaches full flat at 0.6 of the blend angle.
+		if _plaza_flat_full_ang <= 0.0:
+			_plaza_flat_full_ang = _plaza_flat_ang * 0.4
+		if _plaza_flat_full_ang > _plaza_flat_ang * 0.6 + 0.000001:
+			_plaza_flat_ang = 0.0
+			_plaza_flat_full_ang = 0.0
+	# THE PAVING CHANGES THE GROUND: every cached sector answer was computed
+	# under the old paving and is now wrong. A world install, or the same world
+	# back on the natural law, must not read a flattened hill out of the cache.
+	_height_cache.clear()
+	_carved_cache.clear()
+	_ground_cache.clear()
+	_water_surface_cache.clear()
+	_land_cache.clear()
+	_blend_cache.clear()
+	_channel_cache.clear()
+	_crag_cache.clear()
+	_gates_cache.clear()
+	# The rock draws key their cache by (seed, face), not by paving: a spec
+	# drawn under the natural law still carries its rock cap onto the widened
+	# paving unless the draw cache is cleared with the height caches.
+	_rock_specs_cache.clear()
+	_rock_field_cache.clear()
+
+
+## The paving's blend angle: the world's declaration, else the natural law.
+static func plaza_flat_ang() -> float:
+	return _plaza_flat_ang if _plaza_flat_ang > 0.0 else SPAWN_FLAT_ANG
+
+
+## Where the ground is EXACTLY the plaza height: the world's declaration,
+## else the natural law.
+static func plaza_flat_full_ang() -> float:
+	return _plaza_flat_full_ang if _plaza_flat_ang > 0.0 else SPAWN_FLAT_FULL_ANG
 const SPAWN_HEIGHT: float = 9.0 + VILLAGE_HILLSIDE_LIFT
 ## No rock, boulder, or tree may center within this angle of spawn
 ## (at 20 km that is ~240 m of clear shore; at prototype scale it
@@ -965,8 +1017,9 @@ static func _sculpt_and_spawn(d: Vector3, h_in: float, sea: float, island_floor:
 	# Spawn plaza: flatten last -- the boot always lands on known
 	# ground (ramp reaches full flat at half the plaza radius).
 	var ang_spawn: float = d.angle_to(SPAWN_CENTER)
-	if ang_spawn < SPAWN_FLAT_ANG:
-		var t: float = 1.0 - ang_spawn / SPAWN_FLAT_ANG
+	var flat_ang: float = plaza_flat_ang()
+	if ang_spawn < flat_ang:
+		var t: float = 1.0 - ang_spawn / flat_ang
 		h = lerpf(h, SPAWN_HEIGHT, smoothstep(0.0, 1.0, clampf(t * 2.5, 0.0, 1.0)))
 	# Spawn shore apron (see the const block): from the plaza edge out
 	# to SPAWN_APRON_ANG the land floors to just above the sea line,
@@ -979,10 +1032,10 @@ static func _sculpt_and_spawn(d: Vector3, h_in: float, sea: float, island_floor:
 	# the apron's max() would raise the cove water back to dry land.
 	var ang_apron: float = d.angle_to(SPAWN_CENTER)
 	var apron_skip: bool = cove_w > 0.1 and ang_apron >= CAPITOL_FLAT_OUT_ANG
-	if ang_apron >= SPAWN_FLAT_ANG and ang_apron < SPAWN_APRON_OUTER_ANG and not apron_skip:
+	if ang_apron >= flat_ang and ang_apron < SPAWN_APRON_OUTER_ANG and not apron_skip:
 		var apron_floor: float = sea + SPAWN_APRON_SEA_MARGIN
 		if ang_apron < SPAWN_APRON_ANG:
-			var t_apron: float = 1.0 - (ang_apron - SPAWN_FLAT_ANG) / (SPAWN_APRON_ANG - SPAWN_FLAT_ANG)
+			var t_apron: float = 1.0 - (ang_apron - flat_ang) / (SPAWN_APRON_ANG - flat_ang)
 			apron_floor = lerpf(sea + SPAWN_APRON_SEA_MARGIN, SPAWN_HEIGHT, smoothstep(0.0, 1.0, t_apron))
 		h = maxf(h, apron_floor)
 	return h
@@ -1045,8 +1098,12 @@ static func rock_specs(world_seed: PackedByteArray, face: int) -> Array:
 		var v: Vector3 = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 		var v2: Vector3 = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 		var dir: Vector3 = (center * 0.25 + v * 0.35 + v2 * 0.40).normalized()
+		# THE PAVING IS CLEAR OF ROCKS TOO: a world that widens its plaza flat
+		# widens this exclusion with it, or a rock cap stands 7.5 m proud of the
+		# paving the village seats on (the walk law counts the cap).
+		var clear_ang: float = maxf(SPAWN_CLEAR_ANG, plaza_flat_full_ang())
 		for _try in range(4):
-			if dir.angle_to(SPAWN_CENTER) >= SPAWN_CLEAR_ANG:
+			if dir.angle_to(SPAWN_CENTER) >= clear_ang:
 				break
 			v = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 			v2 = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
@@ -1100,8 +1157,10 @@ static func boulder_specs(world_seed: PackedByteArray, face: int) -> Array:
 		var v: Vector3 = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 		var v2b: Vector3 = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 		var dir: Vector3 = (center * 0.25 + v * 0.35 + v2b * 0.40).normalized()
+		# The paving exclusion, same law as the rock draw above.
+		var clear_ang_b: float = maxf(SPAWN_CLEAR_ANG, plaza_flat_full_ang())
 		for _try in range(4):
-			if dir.angle_to(SPAWN_CENTER) >= SPAWN_CLEAR_ANG:
+			if dir.angle_to(SPAWN_CENTER) >= clear_ang_b:
 				break
 			v = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
 			v2b = Icosahedral.VERTICES[verts[rng.randi_range(0, 2)]].normalized()
@@ -1395,12 +1454,12 @@ static func climate_biome_at(d: Vector3, world_seed: PackedByteArray, height: fl
 		return BiomeId.OCEAN_SHELF
 	# River channel: running water above every other land band (the
 	# bridge deck outranks it - see the road bridge law above).
-	if river_channel(d, world_seed) > 0.55 and bridge <= 0.4:
+	if river_channel(d, world_seed) > WATER_PAINT_GATE and bridge <= DECK_PIN:
 		return BiomeId.RIVER
 	# Standing water at ANY elevation (the lake law). The surface is
 	# the GATED one (basin + spawn), so this fires only where a real
 	# carved bed holds real water -- height here is the CARVED height.
-	if surface - height > Hydro.BEACH_MIN and bridge <= 0.4:
+	if surface - height > Hydro.BEACH_MIN and bridge <= DECK_PIN:
 		return BiomeId.LAKE
 	# Damp shore ring above the waterline.
 	if height < sea_level(world_seed) + 1.0:
@@ -1414,7 +1473,7 @@ static func climate_biome_at(d: Vector3, world_seed: PackedByteArray, height: fl
 	# Wet hollows: the marsh ring -- gated-adjacent ground near the
 	# water surface (the hydrology law carries the gate; see
 	# climate_swamp_wetness). Bridge decks outrank the marsh too.
-	if m > SWAMP_T and bridge <= 0.4 and climate_swamp_wetness(d, world_seed, height, surface) > 0.5:
+	if m > SWAMP_T and bridge <= DECK_PIN and climate_swamp_wetness(d, world_seed, height, surface) > 0.5:
 		return BiomeId.SWAMP
 	# THE HOMELAND PLAINS LAW (v4 extension): the boot's belt yields
 	# to GRASSLAND outright once the water/freezes/swamp outrankers
@@ -1538,7 +1597,46 @@ static func hydro_water_surface(d: Vector3, world_seed: PackedByteArray) -> floa
 ## THE BIOME PALETTE (slice 2, prd-terrain.md): the albedo law. One
 ## color per biome id, consumed by the retired streamer's vertex-tint pass via
 ## climate_biome_weights (band edges blend, no hard rings).
-static func biome_color(id: int, world_seed: PackedByteArray, d: Vector3) -> Color:
+##
+## WHAT is painted is DATA: `world_content_main.tres` authors a `ground_color`
+## on every biome row (the same rows that carry the densities), and the main
+## world's provider publishes them here once at resolve. This file keeps the
+## HOW: the per-direction wobble that stops a tile reading as flat paint, and
+## the built-in table below as the fallback for a boot that has not resolved a
+## record yet (a `--script` test, a worker before the provider's first read).
+## The authored values are verbatim copies of the built-ins, so the move changed
+## no pixel; from here a designer retunes the palette without touching the law.
+static var _ground_palette: Dictionary = {}
+static var _palette_warned: bool = false
+
+
+## Publish the authored palette (biome code -> Color). Called by the main
+## world's provider once its record resolves; an empty table restores the
+## built-in palette, which is what a world with no record paints.
+static func set_ground_palette(by_code: Dictionary) -> void:
+	_ground_palette = by_code.duplicate()
+
+
+## The authored palette as published (biome code -> Color), for a test or a
+## renderer that wants to print what it paints.
+static func ground_palette() -> Dictionary:
+	return _ground_palette.duplicate()
+
+
+## The flat albedo for a biome code: the record's `ground_color` when one is
+## published, else the built-in table. No wobble (this is the base a tint
+## blends toward, and the moon/underworld providers' own `biome_color` shape).
+static func biome_base_color(id: int) -> Color:
+	if _ground_palette.has(id):
+		return _ground_palette[id]
+	return biome_builtin_color(id)
+
+
+## The built-in palette. NOT the shipped truth anymore: it is the fallback for a
+## boot with no resolved world record, and the origin the authored rows were
+## copied from. Keep the two in step -- `test_biome_bands` fails naming any code
+## whose authored colour and built-in disagree.
+static func biome_builtin_color(id: int) -> Color:
 	var c: Color
 	match id:
 		BiomeId.OCEAN_DEEP:
@@ -1579,6 +1677,12 @@ static func biome_color(id: int, world_seed: PackedByteArray, d: Vector3) -> Col
 			c = Color(0.55, 0.34, 0.26)
 		_:
 			c = Color(0.42, 0.42, 0.40)
+	return c
+
+
+## The albedo at one direction: the base (data or built-in) plus the wobble.
+static func biome_color(id: int, world_seed: PackedByteArray, d: Vector3) -> Color:
+	var c: Color = biome_base_color(id)
 	# Per-direction variation: a gentle seeded lightness wobble so
 	# tiles do not read as flat paint (deterministic, no order deps).
 	var salt: int = _seed_salt(world_seed, "tint_wobble")
@@ -2308,6 +2412,14 @@ static func _terrain_height_carved_uncached(d: Vector3, world_seed: PackedByteAr
 	# "_raw" is unchanged (river carving only).
 	if mode != "_raw" and mode != "_noroad":
 		h = road_height_override(d, world_seed, h)
+	# THE PAVING IS THE LAST WORD: the settlement's paving outranks hydrology and
+	# the cartway (a lake basin under the plaza is not a plaza). Inside the
+	# paving's FULL angle the ground is exactly the plaza height, so the village
+	# seats stand on the authored paving and nowhere else. The natural law keeps
+	# its own full angle, so a world that authors nothing is unchanged.
+	if mode != "_raw" and mode != "_noroad":
+		if d.angle_to(SPAWN_CENTER) < plaza_flat_full_ang():
+			h = SPAWN_HEIGHT
 	return h
 
 
@@ -2859,6 +2971,13 @@ const ROAD_ANG: float = 0.010             # the corridor half-width (~200 m)
 const ROAD_RIBBON_HALF_ANG: float = 0.0032
 const ROAD_CLEAR_ANG: float = 0.030       # the respect belt (~600 m: spawns/aggro keep off)
 const ROAD_BRIDGE_DECK: float = 1.2       # deck sits this far above the local waterline
+## THE WATER/BRIDGE GATE PAIR: one source for both sides of the decision. The
+## page paints a river where `river_channel > WATER_PAINT_GATE`, and a deck
+## (a node whose weight is above DECK_PIN) suppresses that page because the
+## planks cover it. The deck law pins a node at the SAME gate, so "a deck over
+## water" and "water under a deck" cannot drift apart again.
+const WATER_PAINT_GATE: float = 0.55
+const DECK_PIN: float = 0.4
 const ROAD_WADE_MARGIN: float = 0.5       # road floor never sits closer than this to water
 const ROAD_CUT_MAX: float = 12.0          # max bed cut below the natural terrain
 const ROAD_MAX_STEPS: int = 320
@@ -2943,6 +3062,61 @@ static func mountain_trail_dir(world_seed: PackedByteArray) -> Vector3:
 			best = dir
 	return best
 
+## THE CROSSING BEARING: where a cartway would actually meet water. The rivers
+## are carved by the hydrology, so a crossing coordinate cannot be authored --
+## it has to be DERIVED, the same way `mountain_trail_dir` derives the trail's
+## far end from the ground. This walks every river node and takes the nearest
+## one that sits on the village -> capitol corridor AND reads as a channel, so
+## a seed that moves a river moves the bridge with it.
+##
+## Reach, not force: a river farther than CROSSING_REACH_ANG from the corridor
+## is not called a crossing. When nothing is in reach the bearing is ZERO and
+## the road table drops it -- a cartway with no bridge is an honest outcome,
+## a cartway bridged over dry grass is the bug.
+const CROSSING_REACH_ANG: float = 0.06    # ~1.2 km at the 20 km planet
+const CROSSING_WATER_GATE: float = 0.55   # the gate the water page paints at
+
+static func river_crossing_dir(world_seed: PackedByteArray) -> Vector3:
+	var a: Vector3 = village_harbor_dir()
+	var b: Vector3 = capitol_plaza_dir()
+	var span: float = a.angle_to(b)
+	var best_d: float = 1e18
+	var best: Vector3 = Vector3.ZERO
+	var best_where: String = ""
+	for spec in river_specs_cached(world_seed):
+		for i in range(spec.path.size()):
+			var q: Vector3 = spec.path[i]
+			var d: float = corridor_distance_ang(q, a, b, span)
+			if d > CROSSING_REACH_ANG or d >= best_d:
+				continue
+			# A node only counts as the crossing if the water law agrees there
+			# is water: the same gate the page is painted at.
+			if river_channel(q, world_seed) <= CROSSING_WATER_GATE:
+				continue
+			best_d = d
+			best = q
+			best_where = "%d node %d" % [river_specs_cached(world_seed).find(spec), i]
+	if best.is_zero_approx():
+		push_warning("no river reaches the village->capitol corridor within %.0f m: the capitol cartway crosses no water on this seed"
+			% (CROSSING_REACH_ANG * 20000.0))
+	else:
+		print("[roads] crossing bearing %s at %.0f m from the corridor" % [best_where, best_d * 20000.0])
+	return best
+
+
+## The angular distance from a direction to the geodesic arc a->b: project onto
+## the arc's great circle and clamp to the endpoints (off-arc answers the
+## nearer endpoint, which is what "how far from this road" means).
+static func corridor_distance_ang(q: Vector3, a: Vector3, b: Vector3, span: float) -> float:
+	var n: Vector3 = a.cross(b)
+	if n.length() < 1e-9:
+		return q.angle_to(a)
+	var qp: Vector3 = (q - n.normalized() * q.dot(n.normalized())).normalized()
+	var ang: float = a.angle_to(qp) + qp.angle_to(b)
+	if absf(ang - span) < 0.02:
+		return q.angle_to(qp)
+	return minf(q.angle_to(a), q.angle_to(b))
+
 
 ## THE ROAD TABLE: every cartway the world ships, as (id, kind, from, to).
 ## Two lanes leave the village harbor: the capitol highway (cobblestone,
@@ -2998,10 +3172,32 @@ static func river_corridor_defs(world_seed: PackedByteArray) -> Array:
 	return out
 
 
+## THE WATERLINE A ROAD MUST CLEAR: the highest surface under a cartway at a
+## direction. A river draws its own RIBBON at (base rim - RIVER_SINK_M) and the
+## standing-water volume draws its sheet at `hydro_water_surface`; a deck judged
+## against the volume sheet alone can sit under the river (measured 2026-12-05
+## at the new crossing: deck 57.98, ribbon 60.53, i.e. 2.55 m submerged, while
+## the volume law reported no water at all). So the cart clears whichever is
+## higher, and both the deck law and the waterline floor read THIS.
+static func road_waterline(d: Vector3, world_seed: PackedByteArray) -> float:
+	var w: float = hydro_water_surface(d, world_seed)
+	if river_channel(d, world_seed) > WATER_PAINT_GATE:
+		var ribbon: float = maxf(_terrain_height_base(d, world_seed), 0.0) - RIVER_SINK_M
+		w = maxf(w, ribbon)
+	return w
+
+
 static func road_defs(world_seed: PackedByteArray) -> Array:
+	# THE HIGHWAY CROSSES THE RIVER, if the hydrography gives it one in reach:
+	# a waypoint on the water the road would otherwise have skirted forever
+	# (measured 2026-12-05: the highway never came within 806 m of a channel).
+	var via: Array = []
+	var crossing: Vector3 = river_crossing_dir(world_seed)
+	if not crossing.is_zero_approx():
+		via.append(crossing)
 	return [
 		{"id": "road_cobblestone", "kind": RoadKind.COBBLE,
-			"from": village_harbor_dir(), "to": capitol_plaza_dir()},
+			"from": village_harbor_dir(), "to": capitol_plaza_dir(), "via": via},
 		{"id": "road_trail_dirt", "kind": RoadKind.TRAIL,
 			"from": village_harbor_dir(), "to": mountain_trail_dir(world_seed)},
 	]
@@ -3036,7 +3232,7 @@ static func _build_road_probe_set(spec: RoadSpec, world_seed: PackedByteArray) -
 					# THE WATERLINE FLOOR, at the membership point: a crossing
 					# sits between two dry nodes as often as on one, and the
 					# walk surface is read HERE.
-					var mid_surf: float = hydro_water_surface(mid, world_seed)
+					var mid_surf: float = road_waterline(mid, world_seed)
 					if mid_surf > -1.0e8:
 						mid_bed = maxf(mid_bed, mid_surf + ROAD_WADE_MARGIN)
 					pts.append(mid)
@@ -3100,56 +3296,83 @@ static func _road_build(world_seed: PackedByteArray) -> Array:
 
 
 ## One road from the table: the same greedy aim-cone walk, bed and bridge
-## laws, parameterized by its endpoints and surface kind.
+## laws, parameterized by its endpoints, surface kind and optional `via`
+## waypoints (one leg per waypoint, then the destination).
 static func _road_build_one(world_seed: PackedByteArray, def: Dictionary) -> RoadSpec:
 	var sea: float = sea_level(world_seed)
 	var meadow_salt: int = _seed_salt(world_seed, "road_meadow")
 	var village: Vector3 = def["from"]
 	var capitol: Vector3 = def["to"]
+	# THE LEGS: a def may carry `via` waypoints (the crossing bearing, in
+	# the highway's case). Each leg walks to its target with the same
+	# aim-cone law, and the target is appended EXACTLY -- a waypoint is a
+	# node, not a near miss, or the bridge would be built next to the
+	# river instead of on it.
+	var targets: Array = []
+	var via_dirs: Array = []
+	for via in def.get("via", []):
+		targets.append(via)
+		via_dirs.append(via)
+	targets.append(capitol)
 	var path: PackedVector3Array = PackedVector3Array([village])
 	var cur: Vector3 = village
 	var prev_ang: float = 0.0
-	for step in range(ROAD_MAX_STEPS):
-		if cur.angle_to(capitol) < ROAD_STEP_ANG * 1.4:
-			break
-		# The aim cone: the capitol bearing plus span/2 offsets.
-		var aim_axis: Vector3 = cur.cross(capitol)
-		if aim_axis.length() < 1e-9:
-			aim_axis = Vector3(0, 1, 0)
-		aim_axis = aim_axis.normalized()
-		var prev_h: float = _terrain_height_base(cur, world_seed)
-		var best_cost: float = 1e18
-		var best_dir: Vector3 = Vector3.ZERO
-		var best_ang: float = 0.0
-		var mid: float = float(ROAD_TURN_SPAN - 1) / 2.0
-		for jj in range(ROAD_TURN_SPAN):
-			var ang: float = (float(jj) - mid) * ROAD_STEP_ANG * 0.45
-			var cand: Vector3 = cur.rotated(aim_axis.rotated(cur, ang).normalized(), ROAD_STEP_ANG).normalized()
-			var ch: float = _terrain_height_base(cand, world_seed)
-			var cost: float = absf(ang - prev_ang) * 4.0
-			cost += absf(ch - prev_h) * 1.5
-			cost += river_channel(cand, world_seed) * 22.0
-			var surf: float = hydro_water_surface(cand, world_seed)
-			if surf - ch > 0.4:
-				cost += 26.0
-			if ch < sea - 0.5:
-				cost += 4000.0  # a cart road never fords the sea (the ferry owns it)
-			# THE BOOT RING: the road bends around the spawn plaza ring
-		# (the plaza + apron laws outrank the cartway; traveling lands
-		# right past it either way).
-			if cand.angle_to(SPAWN_CENTER) < SPAWN_APRON_OUTER_ANG:
-				cost += 220.0
-			cost += _vnoise(cand, meadow_salt, 9.0) * 2.2
-			if cost < best_cost:
-				best_cost = cost
-				best_dir = cand
-				best_ang = ang
-		if best_dir.is_zero_approx():
-			break
-		cur = best_dir
-		prev_ang = best_ang
-		path.append(cur)
-	path.append(capitol)
+	for target in targets:
+		for step in range(ROAD_MAX_STEPS):
+			if cur.angle_to(target) < ROAD_STEP_ANG * 1.4:
+				break
+			# The aim cone: the leg target's bearing plus span/2 offsets.
+			var aim_axis: Vector3 = cur.cross(target)
+			if aim_axis.length() < 1e-9:
+				aim_axis = Vector3(0, 1, 0)
+			aim_axis = aim_axis.normalized()
+			var prev_h: float = _terrain_height_base(cur, world_seed)
+			var best_cost: float = 1e18
+			var best_dir: Vector3 = Vector3.ZERO
+			var best_ang: float = 0.0
+			var mid: float = float(ROAD_TURN_SPAN - 1) / 2.0
+			for jj in range(ROAD_TURN_SPAN):
+				var ang: float = (float(jj) - mid) * ROAD_STEP_ANG * 0.45
+				var cand: Vector3 = cur.rotated(aim_axis.rotated(cur, ang).normalized(), ROAD_STEP_ANG).normalized()
+				var ch: float = _terrain_height_base(cand, world_seed)
+				var cost: float = absf(ang - prev_ang) * 4.0
+				cost += absf(ch - prev_h) * 1.5
+				cost += river_channel(cand, world_seed) * 22.0
+				var surf: float = hydro_water_surface(cand, world_seed)
+				if surf - ch > 0.4:
+					cost += 26.0
+				if ch < sea - 0.5:
+					cost += 4000.0  # a cart road never fords the sea (the ferry owns it)
+				# THE BOOT RING: the road bends around the spawn plaza ring
+			# (the plaza + apron laws outrank the cartway; traveling lands
+			# right past it either way).
+				if cand.angle_to(SPAWN_CENTER) < SPAWN_APRON_OUTER_ANG:
+					cost += 220.0
+				cost += _vnoise(cand, meadow_salt, 9.0) * 2.2
+				if cost < best_cost:
+					best_cost = cost
+					best_dir = cand
+					best_ang = ang
+			if best_dir.is_zero_approx():
+				break
+			cur = best_dir
+			prev_ang = best_ang
+			path.append(cur)
+	# THE WAYPOINT IS A NODE (see THE LEGS above): the leg ends on its
+	# target, and the turn economy restarts there -- a waypoint is a
+	# deliberate kink, not a meander to be smoothed away.
+		cur = target
+		prev_ang = 0.0
+		path.append(target)
+	# THE WAYPOINTS SURVIVE SMOOTHING: a rotational pass pulls every interior
+	# node toward the chord of its neighbours, and the crossing is exactly the
+	# node the chord pulls OFF the water it was aimed at (measured: 79 m off
+	# the centre, i.e. a bridge over the dry shoulder). The waypoint is a
+	# deliberate kink -- the same way the grade clamp protects a deck-pinned
+	# node -- so each pass puts it back.
+	var via_idx: Array = []
+	for vd in via_dirs:
+		via_idx.append(path.find(vd))
 
 	# Rotational smoothing: two passes of geodesic midpoints (no zigzag).
 	for _pass in range(2):
@@ -3159,6 +3382,10 @@ static func _road_build_one(world_seed: PackedByteArray, def: Dictionary) -> Roa
 			smooth_path.append(m.normalized())
 		smooth_path.append(path[path.size() - 1])
 		path = smooth_path
+		# THE WAYPOINT GOES BACK (see above): never smoothed off its water.
+		for vi in via_idx:
+			if vi > 0 and vi < path.size() - 1:
+				path[vi] = via_dirs[via_idx.find(vi)]
 
 	# THE BED LAW: per-node walk surface graded under the continuity
 	# bound (80 m step law: 16 m/step cap at the 0.2 m/m ramp grade).
@@ -3193,7 +3420,7 @@ static func _road_build_one(world_seed: PackedByteArray, def: Dictionary) -> Roa
 	for i in range(n):
 		var node_bed: float = beds[i]
 		var channel_w: float = river_channel(path[i], world_seed)
-		var surf: float = hydro_water_surface(path[i], world_seed)
+		var surf: float = road_waterline(path[i], world_seed)
 		# THE DEPTH-OVER-LAND GUARD: `hydro_water_surface` never returns a
 		# plane under the ground (a buried plane is invisible water), so on a
 		# dry gate it sinks to the GROUND ITSELF -- a zero-depth waterline.
@@ -3206,7 +3433,14 @@ static func _road_build_one(world_seed: PackedByteArray, def: Dictionary) -> Roa
 		var depth_over_land: float = 0.0
 		if surf > -1e8 and surf - node_bed > 0.15:
 			depth_over_land = surf - terrain_height_carved(path[i], world_seed, "_noroad")
-		var bridge: float = maxf(smoothstep(0.15, 0.45, channel_w), smoothstep(0.15, 0.5, depth_over_land))
+		# THE CHANNEL TERM IS A STEP AT THE PAINT GATE, not a ramp. The page
+		# paints a river only above WATER_PAINT_GATE and suppresses it under any
+		# deck, so a ramp pinned a "bridge" across the dry shoulder of the 360 m
+		# carve: measured 2026-12-05, weight 0.72 at channel 0.35, ~240 m from
+		# the river's centre, with no standing water under it. A deck exists
+		# exactly where the water is, which is the same number on both sides.
+		var bridge: float = 1.0 if channel_w > WATER_PAINT_GATE else 0.0
+		bridge = maxf(bridge, smoothstep(0.15, 0.5, depth_over_land))
 		if bridge > 0.0:
 			var riverline: float = node_bed + Hydro.RIVER_BED_DEPTH
 			if surf > -1e8:
@@ -3221,7 +3455,23 @@ static func _road_build_one(world_seed: PackedByteArray, def: Dictionary) -> Roa
 	# banks do the yielding toward the deck there. Running the clamp
 	# after the cut AND deck laws is the order the probe caught: the
 	# earlier orders re-introduced the breaks they had ironed out.
-	for _pass in range(64):
+	# THE WATERLINE FLOOR: a node over water never sits below that waterline.
+	# It runs BEFORE the grade clamp, because the clamp may only RAISE a
+	# node: run the other way round, the floor lifts a wet high side after the
+	# clamp has already met the bound and re-opens the very gap it closed
+	# (measured 2026-12-05: 15.00 m met, then 18.37 m after the floor).
+	for i in range(n):
+		var surf_i: float = road_waterline(path[i], world_seed)
+		if surf_i > -1.0e8:
+			beds[i] = maxf(beds[i], surf_i + ROAD_WADE_MARGIN)
+	# THE GRADE CLAMP (final): pull overshoots back onto the walk bound. THE
+	# BOUND IS MET BY FILL -- the lower side rises, nothing sinks. A node can be
+	# at its waterline floor (wet) or pinned as a deck, and sinking it is undone
+	# by the final floor anyway: the old pairwise "lower the high side" rule
+	# oscillated against that floor (measured 2026-12-05 at the new crossing's
+	# exit: 18.37 m, then 21.96 m, against a 15 m bound). Fill is always
+	# available; a cut into water never is, so raising converges monotonically.
+	for _pass in range(2 * n):
 		var worst: float = 0.0
 		for i in range(n - 1):
 			var gap: float = beds[i + 1] - beds[i]
@@ -3229,28 +3479,11 @@ static func _road_build_one(world_seed: PackedByteArray, def: Dictionary) -> Roa
 				worst = maxf(worst, absf(gap))
 				var fix: float = absf(gap) - 15.0
 				if gap > 0.0:
-					# beds[i+1] is the high side: lower it unless pinned
-					if deck_pins[i + 1] <= 0.4:
-						beds[i + 1] -= fix
-						beds[i] += fix
-					else:
-						beds[i] += fix
+					beds[i] += fix
 				else:
-					if deck_pins[i] <= 0.4:
-						beds[i] -= fix
-						beds[i + 1] += fix
-					else:
-						beds[i + 1] += fix
+					beds[i + 1] += fix
 		if worst == 0.0:
 			break
-	# THE WATERLINE FLOOR (final): whatever the grade clamp did, a node over
-	# water never ends below that waterline. The clamp is what pushes a
-	# crossing under the water (a high neighbour yields the low side), and it
-	# runs AFTER the deck law, so the floor has to come last.
-	for i in range(n):
-		var surf_i: float = hydro_water_surface(path[i], world_seed)
-		if surf_i > -1.0e8:
-			beds[i] = maxf(beds[i], surf_i + ROAD_WADE_MARGIN)
 	spec.beds = beds
 	spec.bridges = deck_pins
 	spec.path = path
@@ -3362,7 +3595,7 @@ static func on_road_ribbon(d: Vector3, world_seed: PackedByteArray) -> bool:
 ## detail props inside the 320 m paving, the nearest 14 m from the plaza
 ## centre, with the village hall 260 m out).
 static func in_settlement(d: Vector3) -> bool:
-	return d.normalized().angle_to(SPAWN_CENTER) < SPAWN_FLAT_FULL_ANG
+	return d.normalized().angle_to(SPAWN_CENTER) < plaza_flat_full_ang()
 
 
 ## THE ROAD HEIGHT: the carved law's corridor override (bed on land,
@@ -3376,6 +3609,18 @@ static func road_height_override(d: Vector3, world_seed: PackedByteArray, h: flo
 	# regrades ground inside the apron ring (the path law bends
 	# around it; this guard is the defensive belt).
 	if d.angle_to(SPAWN_CENTER) < SPAWN_APRON_OUTER_ANG:
+		# A REGRADE IS REFUSED; A DECK IS NOT A REGRADE (the moat precedent
+		# below says the same thing). A bridge is a drawn surface the walker
+		# reads, not a fill of the plaza floor, so a deck-pinned node keeps its
+		# deck here. Measured 2026-12-05: the new river crossing lands 1.28 km
+		# from spawn, and refusing the deck outright left the highway drawn
+		# 12 m UNDER the river it crosses.
+		if st.y > DECK_PIN and st.z > h:
+			# ...and it still clears the waterline: returning the raw deck here
+			# skipped the wade lift below, so an intermediate point between two
+			# lifted probe points could sit 0.43 m under the ribbon.
+			var wl: float = road_waterline(d, world_seed)
+			return maxf(st.z, wl + ROAD_WADE_MARGIN) if wl > -1.0e8 else st.z
 		return h
 	# THE FERRY MOAT OUTRANKS THE CARTWAY (W5): the moat is the ferry's
 	# crossing. A deck over it is a BRIDGE -- a drawn surface the walker
@@ -3391,7 +3636,7 @@ static func road_height_override(d: Vector3, world_seed: PackedByteArray, h: flo
 	# plane between two dry nodes and the sheet draws over it (the draw gate
 	# only needs 0.35 m). The floor belongs here, where the surface is
 	# produced, because a per-node floor cannot see the gap it leaves.
-	var surf: float = hydro_water_surface(d, world_seed)
+	var surf: float = road_waterline(d, world_seed)
 	if surf > -1.0e8:
 		out_h = maxf(out_h, surf + ROAD_WADE_MARGIN)
 	return out_h

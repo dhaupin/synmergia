@@ -19,7 +19,8 @@ skus = [{
 "sku_id": "sigil_pack_charter",
 "display_name": "Vault Charter of Sigils",
 "sigils": 30,
-"price_label": "deep-stall price (not wired)"
+"price_label": "deep-stall price (not wired)",
+"min_level": 10
 }, {
 "sku_id": "sigil_100",
 "display_name": "100 Concord Sigils",

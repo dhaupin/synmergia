@@ -4,9 +4,18 @@
 ## a citizen harvests it, it depletes, the world grows it back. Every
 ## step is a WORLD DELTA in the one StateTree (the AncientDoor law):
 ##
-##   harvest/<node_id>  set on depletion  {depleted, item_id, qty}
+##   harvest/<node_id>  set on depletion  {depleted, item_id, qty,
+##                                          until, gen}
 ##                      erased on respawn (the cleared record stays
 ##                      auditable: who took it, and when it returned)
+##
+## PERSISTENCE (round 31): the delta is also the SAVE. `until` is the node's
+## ready-at (unix seconds) and `gen` its depletion generation, so a node that
+## registers again -- a zone reload, a save/load, a world re-boot -- comes back
+## in the state the ledger recorded: still depleted with its REMAINING interval
+## re-armed, or ready (and the record cleared by name) when the ready-at passed
+## while nobody was watching. A reload never re-grants a yield: the restore
+## path touches the node record, never a purse.
 ##
 ## Provenance is the point: actor = the harvester (human or synthetic,
 ## no special-casing -- the agent-citizen law), epoch = the S16.2 sky
@@ -21,14 +30,34 @@ extends Node
 
 signal harvest_completed(player_id: String, node_id: String, item_id: String, quantity: int)
 signal node_respawned(node_id: String)
+## The one lifecycle signal a drawn face follows: a node became depleted
+## (true) or the world gave it back (false). Emitted by harvest(), by the
+## service's own respawn timer and by the clock hand -- one shape for all.
+signal node_state_changed(node_id: String, depleted: bool)
+## A node was registered (including the boot catalog). A view built before a
+## late registration can sync() on this instead of waiting for a reboot.
+signal node_installed(node_id: String)
 
 const WORLD_DEFAULT := "main"
+
+## One conversion, one anchor: a row's zone names its region pin (the same
+## anchor the world places its zones on) and the spawner's planar->surface law
+## turns authored metres into a shell point. No world position is authored, so
+## a 100 m prototype planet and the 20 km shipped one place the same seam.
+const RegionPins = preload("res://core/world/region_pins.gd")
+const ZoneSpawnerRef = preload("res://core/world/zone_spawner.gd")
+const LootTableResolver = preload("res://core/schemas/loot_table_resolver.gd")
 
 ## node_id -> {
 ##   zone_id, world_id, item_id, quantity, pos, respawn_sec,
 ##   depleted_until (unix, 0 = ready), last_harvester
 ## }
 var _nodes: Dictionary = {}
+
+## node_id -> the loot table id its authored row named. The node's granted item
+## is the row's item (this service rolls no second loot rail); the table id is
+## kept so the authored table is NAMED by a live node instead of orphaned.
+var _catalog_loot: Dictionary = {}
 
 func _ready() -> void:
 	pass  # autoload; registered-to on demand
@@ -57,8 +86,85 @@ func register_node(node_id: String, zone_id: String, item_id: String, pos: Vecto
 		"last_harvester": "",
 		"min_depth_m": maxf(0.0, min_depth_m),
 		"max_depth_m": maxf(0.0, max_depth_m),
+		"respawn_gen": 0,
 	}
+	_restore_from_world(nid, _nodes[nid])
+	node_installed.emit(nid)
 	return nid
+
+## Install the authored gatherable catalog (data/balance/harvest_nodes.tres).
+##
+## The WORLD BOOT is the one caller: a row is a site, and this door turns it
+## into a live node. Nothing here invents a position, an item or a respawn -- a
+## row naming a zone with no region pin, an item DataService does not hold or a
+## loot table the resolver cannot load is REFUSED by name, and the rest of the
+## batch still installs (one bad row costs that row, never the catalog).
+##
+## Returns {installed: int, already: int, refused: [String]}; a refused entry
+## reads "<row id or #index>: <reason>". Installing the same catalog twice is
+## how a world re-boots, so a node already live counts as `already`, not an
+## error.
+func install_catalog(rows: Array) -> Dictionary:
+	var report := {"installed": 0, "already": 0, "refused": []}
+	var refused: Array = report["refused"]
+	var ds = get_node_or_null("/root/DataService")
+	for index in rows.size():
+		var raw = rows[index]
+		if not (raw is Dictionary):
+			refused.append("#%d: not-a-row" % index)
+			continue
+		var row: Dictionary = raw
+		var nid := str(row.get("id", "")).strip_edges()
+		if nid.is_empty():
+			refused.append("#%d: no-id" % index)
+			continue
+		if _catalog_loot.has(nid):
+			report["already"] = int(report["already"]) + 1
+			continue
+		var item_id := str(row.get("item_id", "")).strip_edges()
+		if ds == null or not ds.has_method("get_item") or ds.get_item(item_id) == null:
+			refused.append("%s: unknown-item '%s'" % [nid, item_id])
+			continue
+		var loot_id := str(row.get("loot_table_id", "")).strip_edges()
+		if LootTableResolver.load_table(loot_id) == null:
+			refused.append("%s: unknown-loot-table '%s'" % [nid, loot_id])
+			continue
+		var zone_id := str(row.get("zone_id", "")).strip_edges()
+		var anchor_v: Variant = RegionPins.landmark_direction(zone_id)
+		if not (anchor_v is Vector3):
+			refused.append("%s: unknown-zone '%s' (no region pin)" % [nid, zone_id])
+			continue
+		var offset_v: Variant = row.get("offset_m", null)
+		if not (offset_v is Vector3):
+			refused.append("%s: no-offset" % nid)
+			continue
+		var offset: Vector3 = offset_v
+		var anchor: Vector3 = (anchor_v as Vector3).normalized()
+		var pos: Vector3 = ZoneSpawnerRef.planar_to_surface(offset, anchor, ZoneSpawnerRef.world_radius())
+		var registered := register_node(nid, zone_id, item_id, pos,
+			int(row.get("quantity", 1)), float(row.get("respawn_sec", 0.0)),
+			float(row.get("min_depth_m", 0.0)), float(row.get("max_depth_m", 0.0)))
+		if registered.is_empty():
+			refused.append("%s: refused-registration" % nid)
+			continue
+		_catalog_loot[nid] = loot_id
+		report["installed"] = int(report["installed"]) + 1
+	if not refused.is_empty():
+		GameLog.warn("HarvestService: harvest catalog refused %s" % str(refused))
+	return report
+
+
+## The loot table a node's authored row named ("" for a runtime-registered
+## node). The one read a gate or a panel needs to see the table is not orphaned.
+func loot_table_for(node_id: String) -> String:
+	return str(_catalog_loot.get(str(node_id), ""))
+
+
+## A copy of one live node's record (zone, yield, position, respawn, band).
+func node_record(node_id: String) -> Dictionary:
+	var node: Dictionary = _nodes.get(str(node_id), {})
+	return node.duplicate(true)
+
 
 ## The harvest: one gate chain, same shape as every other service
 ## answer {ok, message}. Depletes the node, grants the item through
@@ -106,15 +212,65 @@ func harvest(player_id: String, node_id: String) -> Dictionary:
 	if not inv.add_item(item, qty):
 		return {"ok": false, "reason": "inventory_full"}
 
+	# The authored table is the EXTRA, not a replacement: the row's item and
+	# quantity are the guaranteed yield (a seam always pays its ore), and the
+	# table rolls through the SAME purse right behind it. A node with no table
+	# behaves exactly as it did before there were tables at all.
+	var bonus: Dictionary = _roll_bonus(inv, nid)
+
 	# Deplete + provenance delta (actor = harvester, epoch = sky clock).
 	node["depleted_until"] = now + float(node.get("respawn_sec", 0.0))
 	node["last_harvester"] = pid
+	# Each depletion gets its own generation: a node harvested again before
+	# its first interval elapses must not be freed early by the older timer.
+	node["respawn_gen"] = int(node.get("respawn_gen", 0)) + 1
 	_write_delta(nid, node, pid, false)
-	_schedule_respawn(nid, float(node.get("respawn_sec", 0.0)))
+	_schedule_respawn(nid, float(node.get("respawn_sec", 0.0)), int(node["respawn_gen"]))
 
+	node_state_changed.emit(nid, true)
 	harvest_completed.emit(pid, nid, str(node["item_id"]), qty)
-	GameLog.info("HarvestService: %s harvested %s (%s x%d)" % [pid, nid, str(node["item_id"]), qty])
-	return {"ok": true, "item_id": str(node["item_id"]), "quantity": qty}
+	GameLog.info("HarvestService: %s harvested %s (%s x%d, table %s -> %d bonus)" % [
+		pid, nid, str(node["item_id"]), qty, str(bonus.get("loot_table", "")),
+		(bonus.get("items", []) as Array).size()])
+	return {"ok": true, "item_id": str(node["item_id"]), "quantity": qty,
+		"loot_table": str(bonus.get("loot_table", "")),
+		"bonus": bonus.get("items", []),
+		"gold": int(bonus.get("gold", 0))}
+
+## The table's roll, granted through the one purse chain. Returns
+## {loot_table, items, gold}: `loot_table` is "" for a node whose row named no
+## table (the pre-table behaviour), and every item entry is what the bag
+## actually took (a full bag skips a bonus, it never drops the base yield).
+func _roll_bonus(inv, nid: String) -> Dictionary:
+	var out := {"loot_table": "", "items": [], "gold": 0}
+	var loot_id := loot_table_for(nid)
+	if loot_id.is_empty():
+		return out
+	var table = LootTableResolver.load_table(loot_id)
+	if table == null:
+		return out
+	var roll: Dictionary = table.roll_drop()
+	out["loot_table"] = loot_id
+	var ds = get_node_or_null("/root/DataService")
+	for entry in (roll.get("items", []) as Array):
+		if not (entry is Dictionary):
+			continue
+		var iid := str((entry as Dictionary).get("item_id", ""))
+		var qty := maxi(1, int((entry as Dictionary).get("quantity", 1)))
+		if iid.is_empty() or ds == null or not ds.has_method("get_item"):
+			continue
+		var item = ds.get_item(iid)
+		if item == null:
+			continue
+		if inv.add_item(item, qty):
+			(out["items"] as Array).append({"item_id": iid, "quantity": qty})
+	var currency: Dictionary = roll.get("currency", {})
+	var gold := int(currency.get("gold", 0))
+	if gold > 0 and inv.has_method("add_gold"):
+		inv.add_gold(gold)
+		out["gold"] = gold
+	return out
+
 
 ## Node state reads (UI + tests).
 func is_depleted(node_id: String) -> bool:
@@ -132,14 +288,24 @@ func node_ids() -> Array:
 	return _nodes.keys()
 
 ## Test/dev hook: force a node ready now (the probe's clock hand).
+## It is a respawn in every way a listener can see: the world gives the node
+## back, so the drawn face must come with it.
 func force_ready(node_id: String) -> void:
 	var node: Dictionary = _nodes.get(str(node_id), {})
-	if not node.is_empty():
-		node["depleted_until"] = 0.0
+	if node.is_empty():
+		return
+	var was_depleted: bool = float(node.get("depleted_until", 0.0)) > _unix_now()
+	node["depleted_until"] = 0.0
+	if was_depleted:
+		# The clock hand is a respawn in every way the LEDGER can see too: a
+		# saved depletion must not come back after the world already freed it.
+		_write_delta(str(node_id), node, "world", true)
+		node_state_changed.emit(str(node_id), false)
+		node_respawned.emit(str(node_id))
 
 ## Respawn = the world gives back. The delta ERASES (cleared record:
 ## the audit keeps who took it and when it returned).
-func _schedule_respawn(nid: String, respawn_sec: float) -> void:
+func _schedule_respawn(nid: String, respawn_sec: float, generation: int = 0) -> void:
 	if respawn_sec <= 0.0:
 		return
 	var tree := get_tree()
@@ -149,18 +315,26 @@ func _schedule_respawn(nid: String, respawn_sec: float) -> void:
 		var node: Dictionary = _nodes.get(nid, {})
 		if node.is_empty():
 			return
+		# ONE giving-back per depletion: an older timer (the node was
+		# harvested again before its first interval elapsed) must not clear
+		# the fresh depletion, and a node the clock hand already freed must
+		# not be freed twice.
+		if int(node.get("respawn_gen", 0)) != generation:
+			return
+		if float(node.get("depleted_until", 0.0)) <= 0.0:
+			return
 		node["depleted_until"] = 0.0
 		node["last_harvester"] = ""
 		_write_delta(nid, node, "world", true)
+		node_state_changed.emit(nid, false)
 		node_respawned.emit(nid))
 
 ## The one-book write: same chain as the door. world_id comes from
 ## the node's registration (ZoneData truth, cached at register).
 func _write_delta(nid: String, node: Dictionary, actor: String, cleared: bool) -> void:
-	var proj = get_node_or_null("/root/WorldStateProjection")
-	if proj == null or not proj.has_method("world_state"):
+	var ws = _world_state_ledger()
+	if ws == null:
 		return  # deep script mode: the world still gives, the ledger skips
-	var ws = proj.world_state()
 	var epoch: float = -1.0
 	if SignService != null and SignService.has_method("sky_epoch_days"):
 		epoch = SignService.sky_epoch_days()
@@ -172,7 +346,57 @@ func _write_delta(nid: String, node: Dictionary, actor: String, cleared: bool) -
 			"depleted": true,
 			"item_id": str(node["item_id"]),
 			"qty": maxi(1, int(node.get("quantity", 1))),
+			# The save: when the world gives this node back, and which
+			# depletion owns that promise (a stale timer must not clear a
+			# fresh one after a reload either).
+			"until": float(node.get("depleted_until", 0.0)),
+			"respawn_sec": float(node.get("respawn_sec", 0.0)),
+			"gen": int(node.get("respawn_gen", 0)),
 		}, actor, epoch)
+
+## The one save door: the same world-state ledger every other world delta
+## rides. Null in deep script mode (no projection), which means the world still
+## gives and the ledger skips -- never a second store.
+func _world_state_ledger():
+	var proj = get_node_or_null("/root/WorldStateProjection")
+	if proj == null or not proj.has_method("world_state"):
+		return null
+	return proj.world_state()
+
+
+## Adopt a saved depletion at registration. Three honest outcomes, each keyed
+## off the record's own ready-at: still ahead -> the node comes back DEPLETED
+## with its remaining interval re-armed; already passed (or a record with no
+## ready-at, written before this law) -> the node comes back READY and the
+## ledger is cleared by name; no record (or a cleared one) -> ready, untouched.
+func _restore_from_world(nid: String, node: Dictionary) -> void:
+	var ws = _world_state_ledger()
+	if ws == null:
+		return
+	var world_id := str(node.get("world_id", WORLD_DEFAULT))
+	var key := "harvest/%s" % nid
+	var saved: Dictionary = ws.get_world_state(world_id, key)
+	if saved.is_empty():
+		return
+	var payload_v: Variant = saved.get("payload", {})
+	if not (payload_v is Dictionary):
+		return
+	var payload: Dictionary = payload_v
+	if not bool(payload.get("depleted", false)):
+		return
+	var until := float(payload.get("until", 0.0))
+	var now := _unix_now()
+	if until <= 0.0 or until <= now:
+		# The ready-at passed while the world was down: the world gives it
+		# back, and the auditable cleared record says who did.
+		ws.erase_world_state(world_id, key, "world")
+		return
+	node["depleted_until"] = until
+	node["last_harvester"] = str(saved.get("actor", ""))
+	node["respawn_gen"] = int(payload.get("gen", 0))
+	_schedule_respawn(nid, until - now, int(node["respawn_gen"]))
+	node_state_changed.emit(nid, true)
+
 
 func _purse(player_id: String):
 	var inv_svc = get_node_or_null("/root/InventoryService")

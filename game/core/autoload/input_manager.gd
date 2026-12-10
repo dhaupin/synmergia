@@ -50,6 +50,14 @@ const PointerLaw = preload("res://core/input/pointer_law.gd")
 const KeybindLaw = preload("res://core/input/keybind_law.gd")
 var _virtual_joystick: TouchHud = null
 
+## The touch HUD's mount override. `1` forces it, `0` refuses it, anything else
+## is refused BY NAME (see parse_touch_hud_env) and the capability answer rules.
+const TOUCH_HUD_ENV := "SYN_TOUCH_HUD"
+## A live opt-in for THIS session (Settings > Controls, or a touch test). The
+## gate must honour it afterwards, or the next gameplay state change hides the
+## controls the player just asked for.
+var _touch_hud_forced: bool = false
+
 ## The INTERNAL dispatch table: action -> key codes for what the player cannot
 ## rebind yet (sprint, crouch, targeting, chat, sit, emote) plus the two ability
 ## slots the Settings panel does not author.
@@ -114,14 +122,19 @@ func _ready() -> void:
 	if not Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
 		Input.joy_connection_changed.connect(_on_joy_connection_changed)
 
-	# The COD-style touch HUD is created on every platform so desktop
-	# players can toggle it on too (Settings > Controls > Touch Controls).
-	# It is created HIDDEN on every platform: gameplay gating (feedback
-	# #1) owns its visibility, and _on_gameplay_state_changed re-reveals
-	# it the moment the game reaches a playable state. Without the gate
-	# the controls rendered over the main menu, character select, and
-	# every non-playable scene on touch devices.
-	_create_virtual_joystick()
+	# The touch HUD is BUILT only where it can be wanted (see the gate below).
+	# It used to be created on every platform "so desktop players can toggle it
+	# on", and the authored `touch_controls` default is TRUE, so the preference
+	# never decided anything: a desktop with no touchscreen mounted eleven
+	# buttons over its world and listed every one of them to a screen reader.
+	# Capability now decides the mount; the preference only narrows it among
+	# capable devices; the environment names an override. It still mounts
+	# HIDDEN: gameplay gating (feedback #1) owns visibility, and
+	# _on_gameplay_state_changed re-reveals it the moment the game is playable.
+	if should_mount_touch_hud():
+		_create_virtual_joystick()
+	else:
+		GameLog.info("InputManager: touch HUD not mounted (no touchscreen; %s=1 forces it)" % TOUCH_HUD_ENV)
 	if GameManager:
 		if not GameManager.game_state_changed.is_connected(_on_gameplay_state_changed):
 			GameManager.game_state_changed.connect(_on_gameplay_state_changed)
@@ -147,18 +160,22 @@ func _on_gameplay_state_changed(_state: int = 0) -> void:
 	if GameManager:
 		var st := GameManager.get_state()
 		gameplay = (st == GameManager.GameState.PLAYING or st == GameManager.GameState.PAUSED)
-	if _virtual_joystick == null:
-		return
 	if not gameplay:
+		if _virtual_joystick == null:
+			return
 		# hide_joystick, not just visible=false: CanvasLayer._input still
 		# receives events while invisible, so an "enabled but hidden" HUD
 		# would keep capturing touches in menus.
 		_virtual_joystick.hide_joystick()
 		_virtual_joystick.set_panels_open(false)
 		return
-	var want: bool = _is_mobile or _input_mode == InputMode.TOUCH
-	if PlayerConfig:
-		want = bool(PlayerConfig.get_account_setting("touch_controls", want))
+	# The mount gate comes FIRST: a device that cannot use touch controls must
+	# not build them just because the authored preference says true. The
+	# preference still turns them OFF on a phone (get_account_setting default
+	# true, so only a stored false changes anything).
+	var want: bool = should_mount_touch_hud()
+	if want and PlayerConfig:
+		want = bool(PlayerConfig.get_account_setting("touch_controls", true))
 	if want:
 		set_touch_ui_visible(true)
 		# A panel opened while we were hidden (or the boot race) must not
@@ -170,6 +187,68 @@ func _on_gameplay_state_changed(_state: int = 0) -> void:
 	else:
 		_virtual_joystick.hide_joystick()
 
+
+## Does this device want a touch HUD? The capability answer is the one
+## UIStyles.get_text_scale() and TooltipManager.pointer_is_mouse() already ask
+## (a touchscreen AND a web/mobile OS). A desktop with no touchscreen draws no
+## touch controls; a phone or a tablet browser draws them.
+func touch_hud_capable() -> bool:
+	return DisplayServer.is_touchscreen_available() \
+		and (OS.has_feature("web") or OS.has_feature("mobile"))
+
+## Parse the override: 1 mounts, 0 refuses, -1 means "not set" (the capability
+## answer rules), -2 means "set to something that is not 1|0" -- refused BY NAME
+## by the caller, never read as either answer.
+static func parse_touch_hud_env(value: String) -> int:
+	var v := value.strip_edges().to_lower()
+	if v == "":
+		return -1
+	if v == "1" or v == "true" or v == "on":
+		return 1
+	if v == "0" or v == "false" or v == "off":
+		return 0
+	return -2
+
+## The mount gate, asked once at boot (and again on every gameplay state
+## change). Not the preference: its authored default is true, so it can never
+## serve as an opt-in signal on a device that cannot use the controls. A
+## desktop player who wants them says so in Settings (live for that session,
+## and named as a live override in the log) or sets SYN_TOUCH_HUD=1.
+func should_mount_touch_hud() -> bool:
+	var raw := OS.get_environment(TOUCH_HUD_ENV)
+	var override := parse_touch_hud_env(raw)
+	if override == 1:
+		return true
+	if override == 0:
+		return false
+	if override == -2:
+		GameLog.warn("InputManager: %s='%s' is not 1|0; the capability answer decides" % [TOUCH_HUD_ENV, raw])
+	if _touch_hud_forced:
+		return true
+	return touch_hud_capable()
+
+## What the gate decided, in words an agent or a test can read.
+func touch_hud_gate() -> Dictionary:
+	var override := parse_touch_hud_env(OS.get_environment(TOUCH_HUD_ENV))
+	var mounted := _virtual_joystick != null
+	var reason := "touch-capable device"
+	if _touch_hud_forced and override != 0:
+		reason = "a live opt-in asked for it on this device"
+	if override == 1:
+		reason = "%s=1 forced it" % TOUCH_HUD_ENV
+	elif override == 0:
+		reason = "%s=0 refused it" % TOUCH_HUD_ENV
+	elif override == -2:
+		reason = "%s is not 1|0 (refused by name); no touchscreen" % TOUCH_HUD_ENV
+	elif not touch_hud_capable():
+		reason = "no touchscreen on a desktop OS; set %s=1 or toggle it in Settings" % TOUCH_HUD_ENV
+	return {
+		"capable": touch_hud_capable(),
+		"override": override,
+		"mounted": mounted,
+		"visible": mounted and _virtual_joystick.visible,
+		"reason": reason,
+	}
 
 ## Panels opened/closed (MenuManager funnel). Forwards to the touch HUD
 ## so it yields while any panel is up (feedback #3: panels over touch).
@@ -573,6 +652,19 @@ func is_joystick_active() -> bool:
 	return _joystick_active
 
 func set_touch_ui_visible(visible: bool) -> void:
+	if visible and _virtual_joystick == null:
+		# The honest opt-in: a desktop player (or a touch test) asked for the
+		# controls, so build them now. Nothing else mounts them on a device that
+		# cannot use them, and the request is named in the log because it does not
+		# survive a restart on a device whose gate is closed.
+		if not touch_hud_capable():
+			GameLog.info("InputManager: touch HUD shown as a live override on this device")
+		# Remembered for the session: the next gameplay state change must not
+		# hide the controls the player just asked for.
+		_touch_hud_forced = true
+		_create_virtual_joystick()
+	if not visible:
+		_touch_hud_forced = false
 	if _virtual_joystick:
 		if visible:
 			_virtual_joystick.show_joystick()

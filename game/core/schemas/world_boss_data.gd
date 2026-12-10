@@ -10,7 +10,12 @@
 ##   id               stable id (== file stem convention: world_boss_<id>.tres)
 ##   boss_template_id EnemyData template id (DataService.get_enemy)
 ##   display_name     spawn-name override ("" = template's display_name)
-##   zone_id          home zone (spawn at the zone center)
+##   zone_id          home zone (spawn at the zone center). An INSTANCED
+##                    zone never arms a schedule: SpawnService.world_boss_
+##                    schedule_refusal names the refusal, because an instance
+##                    is created and torn down by ZoneManager and its boss is
+##                    spawned with that instance (issue #254, option 2). The
+##                    record stays authored as that instance's own spec.
 ##   position         optional explicit spawn point (Vector3.ZERO = center)
 ##   interval_seconds respawn downtime after death (hours -> 3600*n)
 ##   first_delay_s    delay before the FIRST spawn after boot

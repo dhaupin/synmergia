@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="IntentBoundsData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/intent_bounds_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "intent_bounds"
+rows = Array[Dictionary]([{"band": "melee", "reach_m": 6.0, "max_damage": 100000.0}, {"band": "ranged", "reach_m": 40.0, "max_damage": 100000.0}])

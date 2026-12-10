@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="ZoneData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/zone_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "zone_dungeon_sunken_vault"
+display_name = "The Sunken Vault"
+description = "A flooded strongroom under the old coast road, its ledger still nailed to a drowned door. The water came in through a seam nobody signed off on, and the things left to guard the deposit kept their orders. Difficulty: Hard."
+pvp_mode = 0
+level_requirement = 20
+max_level = 999
+allowed_factions = []
+blocked_species = []
+respawn_at_bind = true
+respawn_timer = 6.0
+bounds = null
+zone_center = Vector3(0, 0, 0)
+zone_radius = 160.0
+ambient_light_color = Color(0.10, 0.14, 0.20, 1)
+ambient_light_energy = 0.4
+environment_path = ""
+music = "vault_descent"
+has_weather = false
+weather_type = ""
+spawn_points = [Vector3(3.164090, 0, -0.292646)]
+bind_point = Vector3(3.164090, 0, -0.292646)
+npcs = []
+loot_multiplier = 2.5
+xp_multiplier = 2.5
+is_instanced = true
+instance_capacity = 5
+instance_time_limit = 3600.0
+horde_config_id = "boss_gauntlet"

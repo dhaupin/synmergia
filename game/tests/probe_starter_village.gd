@@ -14,7 +14,6 @@
 ##     planet_radius + lift + the walk law's plaza height.
 extends SceneTree
 
-const GLOBE_SCENE := "res://scenes/worlds/globe_world.tscn"
 
 var _fails: int = 0
 
@@ -30,8 +29,8 @@ func _check(label: String, cond: bool) -> bool:
 
 func _dir_for(V, spawn: Vector3, east: Vector3, north: Vector3, bearing: float, reach: float) -> Vector3:
 	var rad: float = deg_to_rad(float(bearing))
-	return (spawn + east * (float(reach) * cos(rad)) \
-		+ north * (float(reach) * sin(rad))).normalized()
+	var tangent: Vector3 = (east * cos(rad) + north * sin(rad)).normalized()
+	return (spawn * cos(float(reach)) + tangent * sin(float(reach))).normalized()
 
 
 func _init() -> void:
@@ -47,12 +46,21 @@ func _run() -> void:
 	var east: Vector3 = Vector3(0, 1, 0).cross(spawn).normalized()
 	var north: Vector3 = spawn.cross(east).normalized()
 
-	var layout: Array = [
-		["VillageHall", SV.HALL_BEARING_DEG, SV.HALL_REACH],
-		["ForgeStall", SV.FORGE_BEARING_DEG, SV.FORGE_REACH],
-		["WaySignpost", SV.SIGN_BEARING_DEG, SV.SIGN_REACH],
-		["GeneralStore", SV.STORE_BEARING_DEG, SV.STORE_REACH],
-	]
+	# THE FRAME IS DATA, IN METRES (round 26): the four plaza rows live in
+	# data/balance/village_frames.tres and the builder converts each row's
+	# distance_m with distance_m / planet_radius. Read the record here, at the
+	# SHIPPED radius this law layer judges, so the probe cannot drift from the
+	# scene's own layout.
+	var FrameData = load("res://core/schemas/village_frame_data.gd")
+	var frame_record = load("res://data/balance/village_frames.tres")
+	var ZS = load("res://core/world/zone_spawner.gd")
+	var shipped_radius: float = ZS.world_radius()
+	var layout: Array = []
+	if frame_record != null:
+		for prop_name in FrameData.PROPS:
+			var row: Dictionary = frame_record.row_for(prop_name)
+			layout.append([prop_name, float(row.get("bearing_deg", 0.0)),
+				float(row.get("distance_m", 0.0)) / shipped_radius])
 
 	# LAW layer: plaza-flat ground, dry, clean corridor.
 	for entry in layout:
@@ -88,39 +96,44 @@ func _run() -> void:
 		absf(h_road_dock - h_dock) < 0.001)
 
 	# SCENE layer: the globe boots the village with colliders.
-	ProjectSettings.set_setting("synmergia/world/planet_radius", 100.0)
-	var packed: PackedScene = load(GLOBE_SCENE)
-	var globe = packed.instantiate()
-	root.add_child(globe)
-	# THE BOOT-WAVE LAW (the loading-speed round): the playable core boots
-	# in _ready and the nine ensuite builds -- the starter village and the
-	# capitol monolith among them -- ride _boot_waves() one per frame. Any
-	# scene-layer read before the waves-done stamp sees a half-built world
-	# (this probe used to wait two frames and read the village alone).
-	var waves_deadline: int = Time.get_ticks_msec() + 60000
-	while not globe.has_meta("boot_waves_done_ms") and Time.get_ticks_msec() < waves_deadline:
-		await process_frame
+	# THE BENCH IS ITS OWN WORLD, and the boot is ONE RECIPE
+	# (tests/support/globe_boot.gd): radius 100 m plus the record whose paving is
+	# wide enough for the authored ring (world_bench.tres, DEV_ONLY). The helper
+	# sets the world identity BEFORE the scene enters the tree, because the
+	# globe installs that record's paving in _ready -- a project-setting radius
+	# alone is not a world, and hand-setting the meta here was a second boot
+	# recipe that every other 100 m probe could forget (the round-32 gap).
+	var boot = load("res://tests/support/globe_boot.gd")
+	var globe = await boot.boot(self, 100.0, "bench")
+	if globe == null:
+		_check("the bench world record resolves (the probe has a world to boot)", false)
+		quit(1)
+		return
+	# THE BOOT-WAVE LAW (the loading-speed round): the helper waits for the
+	# waves-done stamp and drains the async mesh lane before returning -- a
+	# scene-layer read before that sees a half-built world, and a probe that
+	# exits with a derive in flight makes the engine tear down around a live
+	# worker thread.
 	_check("the boot waves finish (the world dresses)", globe.has_meta("boot_waves_done_ms"))
-	# THE LANE-DRAIN LAW: the async mesh lane must be quiet before the read
-	# AND before quit -- a probe that exits with a derive still in flight
-	# makes the engine tear down around a live worker thread (the stray
-	# "nonexistent function" / null-Time errors at shutdown).
-	var st_probe = globe.get("clipmap")
-	var drain_deadline: int = Time.get_ticks_msec() + 60000
-	while st_probe != null and st_probe.mesh_pending() > 0 and Time.get_ticks_msec() < drain_deadline:
-		await process_frame
-	await process_frame
+	_check("the bench's own record installs its paving (%.2f m fully flat)" % boot.paving_flat_m(globe),
+		absf(boot.paving_flat_m(globe) - 66.0) < 0.5)
 
 	var world_root: Node = globe.get("world_root")
 	var village: Node3D = world_root.get_node_or_null("StarterVillage")
 	if not _check("the village boots into the world", village != null):
 		quit(1)
 		return
-	# THE TURN-15 PROP LAW pinned ON the village root: the 5 authored
+	# THE TURN-15 PROP LAW pinned ON the village root: the authored
 	# structures PLUS the three game-function prop clusters (ankh,
 	# moon gate, bout stones) PLUS the NPC roster entities (the town
 	# rosters spawn under the village root on the globe -- the
 	# underworld's own-frame law). Names must carry the authored set.
+	# ROUND 32, the bench's own paving: a 60 m ring is 0.6 rad on a 100 m globe,
+	# so the bench world (data/worlds/world_bench.tres, DEV_ONLY) declares a
+	# 110 m plaza flat. The frame now stands WHOLE on it -- hall, forge, sign,
+	# store -- plus the harbor (its own anchor law) and the three game-function
+	# prop clusters. The same ring on the NATURAL paving still refuses whole;
+	# that control lives in test_village_frames.
 	var expected: Array = ["VillageHall", "ForgeStall", "WaySignpost", "GeneralStore", "HarborDock",
 		"VillageAnkh", "VillageMoonGate", "VillageBoutStones"]
 	var names_ok := true
@@ -137,7 +150,17 @@ func _run() -> void:
 			# (@Node3D@N), so a name grep undercounts the roster.
 			npc_entities += 1
 	_check("structure names match the authored layout", names_ok)
-	_check("the village carries the 8 authored structure+prop nodes", prop_names == 8)
+	_check("the bench carries the whole authored layout (8 nodes: 4 structures + harbor + 3 prop clusters)",
+		prop_names == 8)
+	var bench_frames: Dictionary = village.get_meta("village_frames", {})
+	var bench_refused: Array = bench_frames.get("refused", [])
+	var bench_built: Array = bench_frames.get("built", [])
+	_check("the bench builds the WHOLE plaza frame on its authored paving (%d of 4 built, refused %s)" % [
+		bench_built.size(), str(bench_refused)],
+		bench_built.size() == 4 and bench_refused.is_empty())
+	var bench_flat_m: float = TGen.plaza_flat_full_ang() * 100.0
+	_check("the bench's paving is the authored 66.0 m fully flat (%.2f m)" % bench_flat_m,
+		absf(bench_flat_m - 66.0) <= 0.02)
 	_check("the village roster spawns the NPC entities (>= 5 of 6)", npc_entities >= 5)
 	# ORIENTATION LAW (the sideways/backwards bug): every village NPC body
 	# must stand on the surface -- its local +Y within a small epsilon of the
@@ -222,7 +245,76 @@ func _run() -> void:
 			else:
 				cap_npcs += 1  # NPC entities (the roster's own-frame law)
 		_check("the capitol carries the prop family (ankh, moon gate, bout stones, sink shrine)", cap_props_found == 4)
-		_check("the capitol quarters + pier head boot (5 built)", cap_built == cap_expected_built.size())
+		# THE QUARTERS ARE AUTHORED IN METRES AND SEATED IN LOCAL SPACE (round
+		# 28): the record DataService installed names bearing + metres from the
+		# plaza, the builder seats each house at that LOCAL offset under the
+		# monolith root, and the world position rides the walk lift. A row this
+		# globe cannot stand (the 100 m bench does not carry a 58 m city ring on
+		# its flat) is REFUSED BY NAME -- the shipped 20 km planet builds all
+		# four, and `test_capitol_reach` gates that arithmetic.
+		var qmeta: Variant = capitol.get_meta("capitol_quarters", {})
+		var q_built: Array = (qmeta.get("built", []) as Array) if qmeta is Dictionary else []
+		var q_refused: Array = (qmeta.get("refused", []) as Array) if qmeta is Dictionary else []
+		var DS_q = root.get_node_or_null("DataService")
+		var qrec = DS_q.get_capitol_quarters() if DS_q != null else null
+		var cap_root_dir: Vector3 = capitol.position.normalized()
+		var CMq = load("res://entities/capitol_monolith.gd")
+		_check("the capitol quarters read the authored record (%d built, %d refused by name)" % [
+			q_built.size(), q_refused.size()],
+			qrec != null and q_built.size() + q_refused.size() == 4)
+		_check("every standing quarter + the pier head boot under the monolith",
+			cap_built == q_built.size() + 1)
+		for qname in ["ConcordHall", "WestHouse", "EastHouse", "SouthHouse"]:
+			var house: Node3D = capitol.get_node_or_null(qname)
+			var row: Dictionary = qrec.row_for(qname) if qrec != null else {}
+			if row.is_empty():
+				_check("quarter %s is authored in the record" % qname, false)
+				continue
+			var q_seat: Vector3 = CMq.quarter_dir(row, pl2, cap_root_dir)
+			var q_walk: float = float(walker2.call(q_seat))
+			if 0.52 + q_walk >= 0.0:
+				_check("quarter %s builds at its authored seat (walk h %.2f m)" % [qname, q_walk], house != null)
+				if house == null:
+					continue
+				_check("quarter %s seats INSIDE the root (local %.1f m, never a world anchor)" % [qname, house.position.length()],
+					house.position.length() < 1.5 * pl2)
+				var q_arc: float = house.global_position.normalized().angle_to(cap_root_dir) * pl2
+				_check("quarter %s stands on an authored arc (%.1f m, frame 40-90 m)" % [qname, q_arc],
+					q_arc >= 40.0 and q_arc <= 90.0)
+				var wdir: Vector3 = house.global_position.normalized()
+				var w_h: float = float(walker2.call(wdir))
+				_check("quarter %s rides the walk lift (r %.2f ~ %.2f)" % [
+					qname, house.global_position.length(), pl2 + 0.52 + w_h],
+					absf(house.global_position.length() - (pl2 + 0.52 + w_h)) < 1.0)
+			else:
+				var named := false
+				for refusal_text in q_refused:
+					if str(refusal_text).contains(qname):
+						named = true
+				_check("quarter %s is REFUSED BY NAME on this globe (walk h %.2f m)" % [qname, q_walk],
+					house == null and named)
+		# THE PIER SEATS IN LOCAL SPACE (round 29): the planks and the head used
+		# to write their WORLD anchor into a child position under a root already
+		# standing at the capitol, so the pier stood a whole radius further out.
+		# Each plank is named, so the probe can find it and measure where it is.
+		var pier_planks: Array = []
+		for child in capitol.get_children():
+			if str(child.name).begins_with("CapitolPierPlank"):
+				pier_planks.append(child)
+		_check("the pier boots six named planks under the capitol", pier_planks.size() == 6)
+		var pier_root_r: float = pl2 + 0.52 + float(walker2.call(cap_dir))
+		var pier_worst: float = 0.0
+		for plank in pier_planks:
+			pier_worst = maxf(pier_worst, (plank as Node3D).global_position.length())
+		_check("every pier plank seats at the plaza radius, never twice it (worst r %.1f m vs plaza r %.1f m)" % [
+			pier_worst, pier_root_r], pier_worst < pier_root_r + 8.0)
+		var pier_head: Node3D = capitol.get_node_or_null("CapitolPierHead")
+		_check("the pier head boots under the capitol", pier_head != null)
+		if pier_head != null:
+			_check("the pier head seats at the plaza radius, never twice it (r %.1f m vs plaza r %.1f m)" % [
+				pier_head.global_position.length(), pier_root_r],
+				pier_head.global_position.length() < pier_root_r + 8.0)
+		_check("the probe and the builder read one radius (%.3f m)" % pl2, absf(pl2 - 100.0) < 0.01)
 		_check("the capitol roster spawns the 8 NPCs (incl. the Concord herald)", cap_npcs >= 8)
 		# THE FERRY GATEWAY PIN: the route's city end names the cove
 		# pier gateway -- the boat sails the bay (the owner's turn-17

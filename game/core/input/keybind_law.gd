@@ -109,6 +109,13 @@ const OTHER_BINDINGS: Dictionary = {
 	# key beside the combat log and the vote board.
 	"open_chronicle": {"key": KEY_F7, "panel": "chronicle"},
 	"open_lobby": {"key": KEY_L, "panel": "lobby"},
+	# F5 is the room board: the dungeon/arena list a player can CHOOSE from.
+	# It sits beside the lobby's L because LFG posts are not rooms.
+	"open_rooms": {"key": KEY_F5, "panel": "rooms"},
+	# F4 is the SESSION lobby: host or join a loopback session. NetSession had
+	# a transport and no surface, so nobody could host; it sits one key before
+	# the room board because a session is the wider door.
+	"open_session": {"key": KEY_F4, "panel": "session"},
 	"open_mounts": {"key": KEY_U, "panel": "mounts"},
 	"open_voting": {"key": KEY_F9, "panel": "voting"},
 	# Not a MenuManager panel: the HUD children and the back stack. `open_map`
@@ -233,6 +240,31 @@ static func other_action_for_key(code: int) -> String:
 		return ""
 	for action in OTHER_BINDINGS:
 		if int(OTHER_BINDINGS[action].get("key", NO_KEY)) == code:
+			return String(action)
+	return ""
+
+
+## The action that already owns `code`, or "" when the key is free.
+##
+## This is the ONE door a rebind asks before it writes. `skip` is the setting
+## row being rebound (a row never conflicts with itself); `saved` maps
+## setting_key -> keycode for the rows the player has edited, and a row missing
+## from it answers its authored default. The Settings panel used to compare
+## only its own rows and then SAVE anyway, so a rebind onto a body action
+## (dodge on W) or onto a HUD stop saved cleanly and then did nothing -- or
+## stole the key from the body. A taken key is refused, never saved.
+static func owner_of_key(code: int, skip: String, saved: Dictionary = {}) -> String:
+	if code <= 0:
+		return ""
+	for setting_key in KEYBIND_SETTINGS:
+		var k := String(setting_key)
+		if k == skip:
+			continue
+		var bound: int = int(saved[k]) if saved.has(k) else default_for(k)
+		if bound == code:
+			return action_for(k)
+	for action in OTHER_BINDINGS:
+		if other_key(String(action)) == code:
 			return String(action)
 	return ""
 

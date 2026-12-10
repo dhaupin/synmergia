@@ -28,6 +28,8 @@
 ## Autoloads resolve lazily (script-mode safe). Tabs, no class_name.
 extends Node3D
 
+const SkyLaw = preload("res://core/world/sky_law.gd")
+
 const MOON_DISTANCE: float = 260.0
 ## The moon at 90 km subtends asin(1200/90000) ~ 0.76 deg from
 ## Synmergia -- small and honest against the 26-degree Earth the
@@ -37,9 +39,8 @@ const MOON_DISTANCE: float = 260.0
 # dot (0.8 deg). 7.2 m reads as a small visible body against the
 # 6x-honest sun; the angular RATE (the clock read) is unchanged.
 const MOON_RADIUS: float = 7.2
-## Moonlight ceiling: a full overhead moon pushes 0.35 -- bright
-## night, real shadows, but never sun-strength (day owns 1.15).
-const MOON_LIGHT_MAX: float = 0.35
+## Moonlight ceiling and floor live in SkyLaw (MOON_FILL_MAX / _FLOOR), so the
+## fill has ONE owner: this node only rides the disc and asks the law.
 
 var _disc: MeshInstance3D = null
 var _terminator_mat: ShaderMaterial = null
@@ -48,6 +49,8 @@ var _moon_dir: Vector3 = Vector3.ZERO
 var _phase_frac: float = 0.0
 var _waxing: bool = true
 var _logged: bool = false
+## The fill's own "why it cannot point" line was said once, not per frame.
+var _fill_refusal_logged: bool = false
 
 
 func _ready() -> void:
@@ -68,7 +71,7 @@ func _process(_delta: float) -> void:
 	_disc.position = _moon_dir * MOON_DISTANCE
 	_disc.look_at_from_position(_disc.position, Vector3.ZERO, Vector3.UP)
 	_update_terminator(epoch)
-	_apply_phase_shading()
+	_apply_phase_shading(epoch)
 	if not _logged:
 		_logged = true
 		GameLog.info("SkyMoon: the pale stone rides the Concord clock (period %.1f d, phase %.2f rad)" % [
@@ -106,12 +109,15 @@ func _lit_fraction(moon, epoch: float) -> float:
 	return clampf(diff / PI, 0.0, 1.0)
 
 
-## Phase shading + moonlight. Emission and light energy follow the
-## lit fraction; light energy folds in a night factor (sky_sun's day
-## curve, reversed) so moonlight yields at noon instead of fighting
-## the sun over the shadows.
-func _apply_phase_shading() -> void:
-	_set_light(MOON_LIGHT_MAX * _phase_frac * _night_factor())
+## Phase shading + moonlight. Emission follows the lit fraction; the light
+## ENERGY and DIRECTION are SkyLaw's (one law for the fill), so a new moon keeps
+## a navigable floor and the light actually rides the moon's own direction.
+## Before this, energy was `MOON_LIGHT_MAX * lit * night` (exactly 0 at a new
+## moon) and the light's rotation was never assigned at all -- it shone down its
+## default -Z whatever the moon was doing.
+func _apply_phase_shading(phase: float) -> void:
+	_set_light(SkyLaw.moon_fill_energy(phase, _phase_frac))
+	_seat_light()
 	# The TERMINATOR SHADER owns the disc's lit fraction (real world-
 	# normal x sun-dir geometry, not a mirrored emission knob). The
 	# waning/waxing mirror law also retired with it: shading lives in
@@ -135,17 +141,32 @@ func _disc_mesh_material() -> ShaderMaterial:
 	return _terminator_mat
 
 
-## Mirror of sky_sun's day curve: 1.0 through the night half, fading
-## through dawn/dusk to a near-zero noon floor. Same epoch read.
-func _night_factor() -> float:
-	var phase := fposmod(_epoch_days(), 1.0)
-	var day := clampf(sin(phase * TAU) * 1.6 + 0.08, 0.0, 1.0)
-	return clampf(1.0 - day * 1.15, 0.0, 1.0)
-
-
 func _set_light(energy: float) -> void:
 	if _light != null:
 		_light.light_energy = energy
+
+
+## Point the fill at the moon the disc is riding. A sky with no moon keeps the
+## last direction and says why once (the named refusal, never a silent dark).
+func _seat_light() -> void:
+	if _light == null:
+		return
+	var reason: String = SkyLaw.moon_fill_refusal(_moon_dir)
+	if not reason.is_empty():
+		if not _fill_refusal_logged:
+			_fill_refusal_logged = true
+			var gl: Node = _glog()
+			if gl != null:
+				gl.warn("SkyMoon: " + reason)
+		return
+	_light.basis = SkyLaw.moon_fill_basis(_moon_dir)
+
+
+## Tree-safe GameLog lookup (script-mode safe: this file is loaded by probes
+## that run without autoloads, the globe_world pattern).
+func _glog() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("GameLog")) if tree and tree.root else null
 
 
 func _epoch_days() -> float:
@@ -242,7 +263,9 @@ func _update_terminator(epoch: float) -> void:
 func _build_light() -> void:
 	_light = DirectionalLight3D.new()
 	_light.name = "MoonLight"
-	_light.light_color = Color(0.72, 0.78, 0.92)
+	_light.light_color = SkyLaw.MOON_FILL_COLOR
 	_light.light_energy = 0.0
-	_light.shadow_enabled = true
+	# A shadow pass per frame buys nothing at a 0.45 ceiling on a moonlit
+	# village, and the lamp already runs without one (the round-33 trade).
+	_light.shadow_enabled = false
 	add_child(_light)

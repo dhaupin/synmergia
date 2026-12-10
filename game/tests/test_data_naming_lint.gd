@@ -2,6 +2,25 @@ extends SceneTree
 
 const ResourceScan = preload("res://core/frame/srv/resource_scan.gd")
 
+## Where an item may be NAMED by a door that can actually hand it out.
+## `data/items` is deliberately absent: an item must not vouch for itself
+## through its own icon path or prose.
+const ITEM_DOOR_DIRS := [
+	"data/quests", "data/npc", "data/npc_offerings", "data/loot_tables",
+	"data/recipes", "data/enemies", "data/gates", "data/gateways",
+	"data/world_content", "data/spawn_tables", "data/containers",
+	"data/furnishings", "data/achievements",
+]
+
+## Named exemptions, never silence. Gear has its own gate
+## (`test_gear_obtainable`), so this sweep points at that gate instead of
+## grading the same items twice with two rules that could drift.
+const ITEM_EXEMPT := {
+	"item_soulbind_ticket": "code-only by design: respawn_service and sigil_sink_service spend it",
+	"item_tallow_candle": "a light source with no light system to spend it: a door here would invent one",
+	"item_event_xp_token": "an event reward token, and no event grants XP tokens yet: the event system owns the door",
+}
+
 ## Data naming + reference lint.
 ##
 ## Freezes the id conventions decided 2026-09-25:
@@ -419,6 +438,21 @@ func _skill_has_verb(txt: String, verb: String) -> bool:
 			return fx.contains("\"type\": \"damage\"") or fx.contains("\"type\":\"damage\"")
 	return false
 
+## Every authored text a door could name an item in: the data dirs above plus
+## non-test code. Concatenated once so the sweep is a substring scan per item
+## rather than a directory walk per item.
+func _item_door_corpus() -> String:
+	var parts: Array = []
+	for d in ITEM_DOOR_DIRS:
+		for p in _tres_paths_under(d):
+			parts.append(FileAccess.get_file_as_string(str(p)))
+	for root_dir in ["core", "entities", "scenes", "ui"]:
+		for p in _gd_paths_under(root_dir):
+			if str(p).contains("/tests/") or str(p).begins_with("res://tests/"):
+				continue
+			parts.append(FileAccess.get_file_as_string(str(p)))
+	return "\n".join(parts)
+
 func _run() -> void:
 	var npc_ids := _load_ids("data/npc")
 	var quest_ids := _load_ids("data/quests")
@@ -504,6 +538,17 @@ func _run() -> void:
 	# previous_quest_id + required_quests. A one-sided link (the Awakening
 	# chain's missing back-edge) is a canon drift the resolve-only check
 	# above cannot see.
+	# A boot-granted beat (`globe_world.STARTER_QUESTS`) is GRANTED at boot,
+	# not offered, so it cannot author a gating `previous_quest_id` -- the
+	# grant the world performs would be refused. A forward link INTO such a
+	# beat is one-sided BY DESIGN, and the list is read from its one source
+	# rather than copied into this lint.
+	var starter: Array = []
+	var gw_script = load("res://scenes/worlds/globe_world.gd")
+	if gw_script != null and gw_script is GDScript:
+		var constants: Dictionary = gw_script.get_script_constant_map()
+		if constants.has("STARTER_QUESTS"):
+			starter = constants["STARTER_QUESTS"]
 	var bad_symmetry: Array = []
 	var chain: Dictionary = {}
 	for base in quest_ids:
@@ -523,7 +568,7 @@ func _run() -> void:
 		var nx := str(node["next"])
 		if nx != "" and chain.has(nx):
 			var back: Dictionary = chain[nx]
-			if str(back["prev"]) != cqid2:
+			if str(back["prev"]) != cqid2 and not starter.has(nx):
 				bad_symmetry.append("%s next -> %s but %s.previous_quest_id is '%s'" % [cqid2, nx, nx, str(back["prev"])])
 		var pv := str(node["prev"])
 		if pv != "" and chain.has(pv):
@@ -607,6 +652,43 @@ func _run() -> void:
 	else:
 		_fail("Unresolvable quest objectives: %s" % "; ".join(bad_objectives))
 
+	# --- Reward ids resolve: an item reward naming a phantom pays nothing -
+	# `_grant_rewards` folds these ids into the summary and hands them to the
+	# inventory; a typo there is invisible to every other gate.
+	var reward_id_set := {}
+	# The catalog is split across sibling families (items, resources,
+	# consumables, accessories, weapons, armour), and a reward may name any of
+	# them; the first cut checked two and flagged four real ids as phantoms.
+	for cat_dir in ["data/items", "data/resources", "data/consumables",
+			"data/accessories", "data/misc", "data/weapons", "data/armors",
+			"data/containers", "data/furnishings"]:
+		var cat_bases := _load_ids(cat_dir)
+		for b in cat_bases:
+			reward_id_set[str(cat_bases[b])] = true
+	var bad_rewards: Array = []
+	# The marker is the authored shape of an item reward, scanned literally
+	# because a RegEx escape for this punctuation is what broke the first cut.
+	var marker := "\"type\": \"item\", \"id\": \""
+	for base in quest_ids:
+		var qrtxt := _file_text("data/quests", base)
+		var at := 0
+		while true:
+			at = qrtxt.find(marker, at)
+			if at == -1:
+				break
+			var rid_start := at + marker.length()
+			var rid_end := qrtxt.find("\"", rid_start)
+			if rid_end == -1:
+				break
+			var rid := qrtxt.substr(rid_start, rid_end - rid_start)
+			if rid != "" and not reward_id_set.has(rid):
+				bad_rewards.append("%s -> %s" % [str(quest_ids[base]), rid])
+			at = rid_end
+	if bad_rewards.is_empty():
+		_ok("Every item reward names a real item or resource")
+	else:
+		_fail("Item rewards naming a phantom id: %s" % ", ".join(bad_rewards))
+
 	# --- Offering quest_ids + dialogue npc_id refs ---
 	var bad_offering_refs: Array = []
 	var odir := DirAccess.open("res://data/npc_offerings")
@@ -656,7 +738,15 @@ func _run() -> void:
 	# quest_ids + referenced quest-type offerings) is the real offer surface;
 	# QuestData.giver_npc_id is decorative (read nowhere). Auto-accepted quests
 	# are exempt (globe_world._accept_starter_quests).
-	var auto_accepted := {"quest_main_awakening": true, "quest_watch_the_sky": true}
+	# One source: the boot grant lives in `globe_world.STARTER_QUESTS`, so the
+	# reachability rule reads THAT list instead of keeping a second copy (a copy
+	# goes stale the moment a quest leaves the grant, exactly as the hunt did).
+	var auto_accepted := {}
+	var gw_script2 = load("res://scenes/worlds/globe_world.gd")
+	if gw_script2 != null and gw_script2 is GDScript:
+		var constants2: Dictionary = gw_script2.get_script_constant_map()
+		for sq in constants2.get("STARTER_QUESTS", []):
+			auto_accepted[str(sq)] = true
 	var offered := {}
 	for base in npc_ids:
 		var ntxt2 := _file_text("data/npc", base)
@@ -759,6 +849,35 @@ func _run() -> void:
 		_ok("No orphan dialogue trees (every tree is offered by some NPC)")
 	else:
 		_fail("Orphan dialogue trees (no NPC offers them): %s" % ", ".join(orphan_dialogues))
+
+	# --- Orphan item budget: an item no door can hand out is a lie -------
+	# 21 of 29 item records were named nowhere when this leg was written. A
+	# reference counts by ID or by DISPLAY NAME, because quest COLLECT
+	# objectives credit the display name QuestService reads. Exemptions are
+	# named, and each names the gate or system that owns the item instead.
+	var item_bases := _load_ids("data/items")
+	var door_corpus := _item_door_corpus()
+	var orphan_items: Array = []
+	var exempt_hits: Array = []
+	for base in item_bases:
+		var iid := str(item_bases[base])
+		if iid.begins_with("item_gear_"):
+			exempt_hits.append(iid + " (test_gear_obtainable)")
+			continue
+		if ITEM_EXEMPT.has(iid):
+			exempt_hits.append(iid)
+			continue
+		var itxt := _file_text("data/items", base)
+		var idn := _string_field(itxt, "display_name")
+		var named := door_corpus.find(iid) != -1
+		if not named and idn != "" and door_corpus.find(idn) != -1:
+			named = true
+		if not named:
+			orphan_items.append(iid)
+	if orphan_items.is_empty():
+		_ok("No orphan items (every item is named by a quest, reward, table, recipe or code site; %d named exemptions)" % exempt_hits.size())
+	else:
+		_fail("Orphan items (no door names them): %s" % ", ".join(orphan_items))
 
 	# --- Chain reachability: a quest's next_quest_id must be offerable ---
 	# The reachability pass above checks MAIN/SIDE offers; this one catches a
@@ -1364,8 +1483,11 @@ func _run() -> void:
 		_fail("Playable classes with an empty kit: %s" % ", ".join(empty_kits))
 
 	# General skills: the class-agnostic verbs every class starts with.
-	# They are the ONLY skills allowed to carry no required_class (a class
-	# tag would hide them from every other class).
+	# They are class-agnostic because EVERY class may learn them. A
+	# `monster_*` skill is the other untagged family: it is a BODY verb bound
+	# to no class at all (a wolf, a boss, a construct), authored in
+	# data/skills/monster, and a class tag would hide it from every enemy.
+	# No third untagged family is allowed.
 	var untagged: Array = []
 	var stray_untagged: Array = []
 	var genskill_dir := DirAccess.open("res://data/skills/general")
@@ -1380,10 +1502,10 @@ func _run() -> void:
 	for sid in skill_id_set.keys():
 		if skill_owner.get(sid, "") == "":
 			untagged.append(sid)
-			if not str(sid).begins_with("general_"):
+			if not (str(sid).begins_with("general_") or str(sid).begins_with("monster_")):
 				stray_untagged.append(sid)
 	if stray_untagged.is_empty():
-		_ok("Every untagged skill is a general_* shared skill (%d)" % untagged.size())
+		_ok("Every untagged skill is a general_* shared skill or a monster_* body verb (%d)" % untagged.size())
 	else:
 		_fail("Untagged skills that are not general_* (tag their class): %s" % ", ".join(stray_untagged))
 	if general_ids.is_empty():
@@ -2287,4 +2409,88 @@ func _run() -> void:
 	else:
 		_fail("First skills missing their family verb: %s" % ", ".join(bad_starter))
 
+	# --- .tres comment safety -------------------------------------------
+	# A '#' line in a resource file is parsed as the NEXT PROPERTY'S NAME in
+	# 4.7.2: the property after the block arrives at its default, with no
+	# error and no warning. A probe proved it here (a `min_level = 7` under a
+	# '#' line loaded as 1), and the repo has been bitten twice. A comment
+	# block is therefore legal only at the TAIL of the file.
+	#
+	# A TRAILING '#' on a value line is a different animal, and a probe says it
+	# is tolerated: a copy of a zone record with `zone_radius = 777.0  # x`,
+	# `display_name = "ProbeName"  # x` and `bind_point = Vector3(0,0,5)  # x`
+	# loaded with all three values identical to the clean copy. The trailer is
+	# dropped, so this lint deliberately does NOT judge it -- asserting a law
+	# the parser does not hold would fail good data.
+	var tres_faults := _tres_comment_faults()
+	if tres_faults.is_empty():
+		_ok("Resources: every '#' block in data/**/*.tres sits at the file tail (%d files scanned)" % _tres_scanned)
+	else:
+		_fail("A '#' block eats the property after it (move it to the file tail): %s" % ", ".join(tres_faults))
+	var dirty := "[resource]\n# note\nmin_level = 7\n"
+	var clean := "[resource]\nmin_level = 7\n# note\n"
+	if not _tres_faults_in(dirty).is_empty() and _tres_faults_in(clean).is_empty():
+		_ok("Resources: the comment lint fails a mid-file block and passes a tail block")
+	else:
+		_fail("the comment lint cannot tell a mid-file block from a tail block")
+
 	_finish()
+
+
+# --- .tres comment safety: helpers ----------------------------------------
+# `_tres_scanned` is set by the scan so the receipt can say how many files
+# were actually judged (a directory walk that finds nothing would otherwise
+# read as a clean bill of health).
+var _tres_scanned: int = 0
+
+
+func _tres_comment_faults() -> Array:
+	var out: Array = []
+	var files: Array = []
+	_collect_tres("data", files)
+	_tres_scanned = files.size()
+	for rel in files:
+		var txt := FileAccess.get_file_as_string("res://" + str(rel))
+		out.append_array(_tres_faults_in(txt, str(rel)))
+	return out
+
+
+func _collect_tres(dir_path: String, out: Array) -> void:
+	var dir := DirAccess.open("res://" + dir_path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while entry != "":
+		if dir.current_is_dir():
+			if not entry.begins_with("."):
+				_collect_tres(dir_path + "/" + entry, out)
+		elif entry.ends_with(".tres"):
+			out.append(dir_path + "/" + entry)
+		entry = dir.get_next()
+	dir.list_dir_end()
+
+
+## One fault per comment block that is NOT the file's tail: "<file>:<line>
+## eats '<property>'". Blank lines between the block and the property do not
+## save it -- only the end of the file does.
+func _tres_faults_in(txt: String, label: String = "") -> Array:
+	var faults: Array = []
+	var lines := txt.split("\n")
+	var i := 0
+	while i < lines.size():
+		if lines[i].strip_edges().begins_with("#"):
+			var j := i
+			while j + 1 < lines.size() and (lines[j + 1].strip_edges() == "" or lines[j + 1].strip_edges().begins_with("#")):
+				j += 1
+			var k := j + 1
+			while k < lines.size() and lines[k].strip_edges() == "":
+				k += 1
+			if k < lines.size():
+				faults.append("%s:%d eats '%s'" % [
+					label if label != "" else "synthetic", i + 1,
+					lines[k].strip_edges().left(48)])
+			i = j + 1
+		else:
+			i += 1
+	return faults

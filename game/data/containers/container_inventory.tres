@@ -4,8 +4,14 @@
 
 [resource]
 script = ExtResource("1")
-# Inventory Container Configuration
-# Player personal inventory - 24 base slots, expandable to 120
 container_type = 0  # INVENTORY
 expansion_tier = 0
 instance_id = ""
+
+# Inventory Container Configuration
+# Player personal inventory - 24 base slots, expandable to 120
+#
+# This block sits at the END on purpose: a '#' line directly before a
+# property is parsed as that property's NAME, so the property arrives empty
+# with no error. Godot 4.7.2, proven by probe: a `min_level = 7` under a `#`
+# line loaded as 1.

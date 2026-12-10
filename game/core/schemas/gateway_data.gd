@@ -31,6 +31,13 @@ enum ActivationRequirement {
 
 # Gateway classification
 @export var gateway_type: GatewayType = GatewayType.WAYPOINT
+## True when this record BINDS A PLACE (a respawn ankh, a ferry berth)
+## instead of being a travel door. It is the shape the place law reads:
+## a DOOR names the zone you stand in and leads somewhere else, so a door
+## whose source is its destination is a data mistake; an ANCHOR does
+## neither, and WorldService.use_gateway refuses it by name rather than
+## teleporting the player to the spot they are already standing on.
+@export var is_anchor: bool = false
 
 # Location
 @export var source_zone_id: String = ""           # Zone this gateway is in
@@ -104,21 +111,23 @@ func check_requirements(player) -> Dictionary:
 			"reason": "Level %d or below only" % max_level
 		}
 
-	# Combat check
-	if combat_lockout and player.is_in_combat:
+	# Combat check. Read through get(): the globe body carries no
+	# `is_in_combat` field, and a direct read raised a script error on
+	# every gateway with the default combat_lockout, mid-verdict.
+	if combat_lockout and player.get("is_in_combat") == true:
 		return {
 			"can_use": false,
 			"reason": "Cannot use while in combat"
 		}
 
-	# Party check
+	# Party check (get(): the globe body has no party fields either)
 	if party_required:
-		if not player.party_id or player.party_id == "":
+		if str(player.get("party_id")) == "":
 			return {
 				"can_use": false,
 				"reason": "Must be in a party"
 			}
-		if party_leader_only and player.party_role != "leader":
+		if party_leader_only and str(player.get("party_role")) != "leader":
 			return {
 				"can_use": false,
 				"reason": "Only party leader can use"
@@ -126,7 +135,7 @@ func check_requirements(player) -> Dictionary:
 
 	# Gold check
 	if gold_cost > 0:
-		var inventory = player.inventory_component
+		var inventory = player.get("inventory_component")
 		if inventory and inventory.get_gold() < gold_cost:
 			return {
 				"can_use": false,
@@ -135,7 +144,7 @@ func check_requirements(player) -> Dictionary:
 
 	# Key item check
 	if requires_key and key_item_id != "":
-		var inventory = player.inventory_component
+		var inventory = player.get("inventory_component")
 		if not inventory or not inventory.has_item(key_item_id):
 			return {
 				"can_use": false,

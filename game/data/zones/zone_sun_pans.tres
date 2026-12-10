@@ -22,5 +22,6 @@ ambient_light_energy = 1.08
 environment_path = "res://environments/day_01.tres"
 has_weather = true
 weather_type = "clear"
-spawn_points = [Vector3(0, 0, 0)]
+spawn_points = [Vector3(20.521, 0, 56.382), Vector3(-41.042, 0, -112.763), Vector3(169.145, 0, -61.564), Vector3(-225.526, 0, 82.085)]
+bind_point = Vector3(-19.225691, 0, -8.965087)
 world_id = "main"

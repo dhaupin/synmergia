@@ -167,6 +167,27 @@ func _run() -> void:
 		hs.harvest("dd_trench", pearl_id)["reason"] == "not_in_water")
 
 	# ---- E. The abyssal breather loop ---------------------------------------
+	# The breather authors required_level 8. A script-mode bag has no body,
+	# so the level gate refuses `level_unresolved` -- this leg used to pass
+	# only because an unresolved gate silently counted as a pass. Register
+	# a real level-8 body (the same door test_craft_flow uses) so the leg
+	# tests the RECIPE, not a gate bypass.
+	var es = root.get_node_or_null("EntityService")
+	var PlayerScript = load("res://entities/player/player_base.gd")
+	var craft_body = PlayerScript.new()
+	craft_body.display_name = "dd_stringer"
+	craft_body.entity_id = "dd_stringer"
+	craft_body.level = 8
+	root.add_child(craft_body)
+	if es != null and es.has_method("register_entity"):
+		es.register_entity(craft_body, null, "dd_stringer")
+	var kelp_body = PlayerScript.new()
+	kelp_body.display_name = "dd_kelp"
+	kelp_body.entity_id = "dd_kelp"
+	kelp_body.level = 8
+	root.add_child(kelp_body)
+	if es != null and es.has_method("register_entity"):
+		es.register_entity(kelp_body, null, "dd_kelp")
 	var recipe = cs.get_recipe("recipe_abyssal_breather")
 	_check("the breather recipe is catalog truth (1 pearl + 8 kelp, hand station)", \
 		recipe != null and recipe.inputs.size() == 2 \

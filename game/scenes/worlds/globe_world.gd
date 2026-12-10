@@ -235,6 +235,7 @@ func _ready() -> void:
 	# is loaded in EVERY mode -- drawing is the only thing headless omits).
 	_install_zone_spawn_points()
 	_install_presolve_props()
+	_install_authored_harvest()
 	_build_rivers()
 	_bt("rivers")
 	_bt("presolve")
@@ -250,6 +251,8 @@ func _ready() -> void:
 	_bt("clipmap")
 	_build_water()
 	_bt("water")
+	_install_harvest_view()
+	_bt("harvest-view")
 	# THE PLAYABLE-FIRST BOOT (the loading-speed round law): the
 	# game-side "Loading world..." overlay can only hide AFTER _ready
 	# returns, and the POI/NPC builds cost seconds per attach on wasm
@@ -264,6 +267,15 @@ func _ready() -> void:
 	player.planet_center = planet_center
 	_register_player()
 	_bt("player-register")
+	# THE OPENING STATE IS NOT CONTENT. The starter grant used to be the 16th
+	# boot wave, so a new hero read "No quest tracked" for the whole time the
+	# world took to dress -- measured 2026-12-09: the tracker filled at t+8 s
+	# on a fast boot and was still empty in the 04:38 frame, because the wave
+	# ran 41.9 s after ready. It runs HERE, before the HUD is built, so the
+	# tracker's first paint already names the quest. The wave below stays as
+	# an idempotent retry (it skips a quest the hero already holds).
+	_accept_starter_quests()
+	_bt("starter-quests")
 	_install_hud()
 	_setup_touch_hud()
 	_bt("hud")
@@ -386,6 +398,13 @@ func _boot_waves() -> void:
 ## natural law still renders and the world stays playable).
 func _install_world_backend() -> void:
 	var wd = _world_data()
+	# THE PAVING IS INSTALLED BEFORE ANY TERRAIN READ: the world declares its
+	# plaza flat (WorldData.plaza_flat_ang / plaza_flat_full_ang); 0 keeps the
+	# natural law. This runs before the backend and before the boot waves build
+	# the village, so the seat law and the flatten law read the same paving.
+	if wd != null:
+		var GenFlat = load("res://scenes/worlds/terrain_gen.gd")
+		GenFlat.install_plaza_flat(float(wd.plaza_flat_ang), float(wd.plaza_flat_full_ang))
 	if wd == null or str(wd.terrain_backend_id).is_empty():
 		return
 	var ids := str(wd.terrain_backend_id)
@@ -1177,12 +1196,20 @@ func _build_globe_guards() -> void:
 ## + a matching CapsuleShape3D). Enemy._ready would create a hitbox from
 ## the creature profile, but a scene-less guard has no EnemyData, so the
 ## body authors its own shape + visual (the planar .tscn's exact setup).
+##
+## THE CAPSULE IS A FALLBACK, NOT THE BODY. The guard mounts its
+## GuardData.model_id in Enemy._ready, and that mount hides every
+## MeshInstance3D child -- so the capsule must carry the name the hide pass
+## and the placeholder law look for (`BodyPlaceholder`). Unnamed, it stayed
+## drawn over the mounted body, which is the same defect the hero's gold
+## ball had (round 35).
 func _build_guard_visuals(guard: Node3D) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.25, 0.35, 0.85)
 	mat.metallic = 0.4
 	mat.roughness = 0.5
 	var mi := MeshInstance3D.new()
+	mi.name = "BodyPlaceholder"
 	var mesh := CapsuleMesh.new()
 	mesh.radius = 0.45
 	mesh.height = 1.8
@@ -1236,12 +1263,15 @@ func _build_globe_portal() -> void:
 		var gateway_id: String = ws.register_gateway({
 			"display_name": display_name,
 			"position": portal.global_position,
-			"from_zone": GLOBE_ZONE_ID,
+			# The record owns where its door stands. The globe zone is only
+			# the fallback for a record that names no source.
+			"from_zone": str(gateway_data.source_zone_id) if str(gateway_data.source_zone_id) != "" else GLOBE_ZONE_ID,
 			"to_zone": str(gateway_data.destination_zone_id),
 			"to_position": gateway_data.destination_position,
 			"required_level": int(gateway_data.min_level),
 			"radius": 5.0,
 			"activation_radius": 6.0,
+			"is_anchor": bool(gateway_data.is_anchor),
 		})
 		if tm != null and tm.has_method("register_targetable"):
 			tm.register_targetable(gateway_id, "gateway", portal, \
@@ -1325,6 +1355,12 @@ func _build_sun() -> void:
 # that used to live here is how the background drifted from the sun light).
 
 var _env: Environment = null
+## The night fill's practical light: ONE lamp, hung on the live body. The sky
+## law owns when it burns (SkyLaw.lamp_energy), so the day path never sees it.
+var _night_lamp: OmniLight3D = null
+## The last refusal the lamp reported, so a reason is logged once and not per
+## frame (an empty string means the light is lit).
+var _night_refusal_logged: String = ""
 
 
 ## The sky phase the atmosphere is drawn at: the SAME epoch SkySun, SkyMoon
@@ -1337,9 +1373,76 @@ func _sky_phase() -> float:
 
 
 func _process(_delta: float) -> void:
+	var phase: float = _sky_phase()
+	_push_village_fill(phase)
 	if _env == null:
 		return
-	SkyLaw.apply(_env, _sky_phase())
+	SkyLaw.apply(_env, phase)
+	_push_night_lamp(phase)
+
+
+## The village fill is a DAYLIGHT bounce (StarterVillage.fill_energy), so it
+## follows the SAME clock the sky does. Built once at its authored energy it
+## kept burning at night: a 0.35 omni over the plaza washed out the moon fill
+## and the player's lamp, and the village read as day at midnight.
+func _push_village_fill(phase: float) -> void:
+	if _village_fill == null or not is_instance_valid(_village_fill) or _village_law == null:
+		return
+	_village_fill.light_energy = float(_village_law.fill_energy(phase))
+
+
+## Push the night fill's practical light: the law says how strong it is at this
+## phase, this node owns the one node that carries it. A missing world or body
+## is a named refusal logged once, never a quiet dark village.
+func _push_night_lamp(phase: float) -> void:
+	var reason: String = SkyLaw.night_light_refusal(_env, player)
+	if not reason.is_empty():
+		if _night_refusal_logged != reason:
+			_night_refusal_logged = reason
+			var gl: Node = _glog()
+			if gl != null:
+				gl.warn("GlobeWorld: the night light is dark -- " + reason)
+		return
+	_night_refusal_logged = ""
+	var lamp: OmniLight3D = _night_lamp_for(player)
+	if lamp == null:
+		return
+	var energy: float = SkyLaw.lamp_energy(phase)
+	lamp.light_energy = energy
+	lamp.visible = energy > 0.0
+
+
+## The body's lamp, built on first need and MOVED with the body on a respawn
+## (one lamp per world: a second would double the light and never be freed).
+func _night_lamp_for(body: Node) -> OmniLight3D:
+	if body == null:
+		return null
+	if _night_lamp != null and _night_lamp.get_parent() != body:
+		var old_parent: Node = _night_lamp.get_parent()
+		if old_parent != null:
+			old_parent.remove_child(_night_lamp)
+		body.add_child(_night_lamp)
+	if _night_lamp == null:
+		var lamp := OmniLight3D.new()
+		lamp.name = "NightLamp"
+		lamp.light_color = SkyLaw.LAMP_COLOR
+		lamp.omni_range = SkyLaw.LAMP_RANGE_M
+		lamp.omni_attenuation = SkyLaw.LAMP_ATTENUATION
+		# A shadow pass per frame is the wrong trade for a walking light: the
+		# village props already read from the moon fill and the sun's cascades.
+		lamp.shadow_enabled = false
+		# OUTSIDE the body's own bounds. A lamp inside the torso lights only the
+		# inward-facing half of a closed mesh, which is exactly how the player
+		# came out as a black dome in the first merged night frame.
+		lamp.position = SkyLaw.lamp_offset(body)
+		var seat_reason: String = SkyLaw.lamp_offset_refusal(body)
+		if not seat_reason.is_empty():
+			var gl: Node = _glog()
+			if gl != null:
+				gl.warn("NightLamp: " + seat_reason)
+		body.add_child(lamp)
+		_night_lamp = lamp
+	return _night_lamp
 
 
 ## S10: the arena gateway trigger at the village edge. An Area3D under
@@ -1376,6 +1479,10 @@ func _build_starter_village() -> void:
 	var SV: GDScript = load("res://entities/starter_village.gd")
 	starter_village = SV.build(world_root, planet_radius, TILE_LIFT, \
 		Callable(clipmap, "walk_surface_h"))
+	# The plaza fill's energy is the sky law's, pushed every frame (see
+	# _push_village_fill): the builder owns the node, this scene owns the clock.
+	_village_law = SV
+	_village_fill = starter_village.get_node_or_null("VillageFill") as OmniLight3D
 	# THE GAME-FUNCTION PROPS (turn 15, the owner's law): the ankh
 	# shrine, moon gate, and bout queue stones ride the same walk-law
 	# frame under the village's own root (the props' dir-bearing
@@ -1403,6 +1510,9 @@ func _build_capitol_monolith() -> void:
 
 
 var starter_village: Node3D = null
+## The village's plaza fill and the law that owns its energy (round 41).
+var _village_fill: OmniLight3D = null
+var _village_law: GDScript = null
 var capitol_monolith: Node3D = null
 var pans_monolith: Node3D = null
 var pans_ferry_vessel: Node3D = null
@@ -1598,6 +1708,54 @@ func _barque_credit_deck_riders(t: float) -> void:
 				continue
 			_barque_wake_seen[id] = str(pid)
 	_barque_wake_last_t = t
+
+
+## THE AUTHORED GATHERERS: the world registers the harvest sites the catalog
+## authors (data/balance/harvest_nodes.tres) through HarvestService's one
+## install door. Until this call existed NO shipped node was ever registered
+## (registration lived only in probes), so two authored loot tables
+## (`loot_copper_seam`, `loot_salvage_yard`) named no node and their rows never
+## rolled. A direct scene run or a headless boot may reach here before the
+## data pass, so the lazy-load follows the zone-def pattern (on demand, never
+## an assumption that something else already ran).
+## THE DRAWN NODES: the harvest catalog is installed before the clipmap
+## exists, so the view is built here, after the renderer that owns the draw
+## lift. The lift comes from the prop layer (the same value every tree and rock
+## rides), never from a literal; a world with no clipmap says so and leaves
+## the nodes undrawn rather than seating them under the mesh.
+func _install_harvest_view() -> void:
+	var hs = get_node_or_null("/root/HarvestService")
+	if hs == null or not hs.has_method("node_ids"):
+		return
+	if clipmap == null:
+		GameLog.warn("GlobeWorld: no clipmap -- harvest nodes stay undrawn")
+		return
+	var lift := 0.0
+	var layer = clipmap.prop_layer() if clipmap.has_method("prop_layer") else null
+	if layer != null and "ground_lift" in layer:
+		lift = float(layer.ground_lift)
+	var View = load("res://scenes/worlds/harvest_nodes_view.gd")
+	if View == null:
+		GameLog.warn("GlobeWorld: harvest node view missing -- nodes stay undrawn")
+		return
+	View.build(world_root, hs, lift)
+
+
+func _install_authored_harvest() -> void:
+	var hs = get_node_or_null("/root/HarvestService")
+	var ds = get_node_or_null("/root/DataService")
+	if hs == null or ds == null:
+		return
+	if not hs.has_method("install_catalog") or not ds.has_method("get_harvest_nodes"):
+		return
+	var rows: Array = ds.get_harvest_nodes()
+	if rows.is_empty() and not bool(ds.get("_loaded")) and ds.has_method("load_all_data"):
+		ds.load_all_data()
+		rows = ds.get_harvest_nodes()
+	var report: Dictionary = hs.install_catalog(rows)
+	GameLog.info("GlobeWorld: harvest catalog -> %d installed, %d already, %d refused" % [
+		int(report.get("installed", 0)), int(report.get("already", 0)),
+		(report.get("refused", []) as Array).size()])
 
 
 ## THE DEEP GARDEN BINDER (S14.7.3): the paint now follows the truth --
@@ -1839,7 +1997,14 @@ func _spawn_town_npc(npc_id: String, center: Vector3, bearing_deg: float,
 	var surface: Vector3 = dir * (planet_radius + TILE_LIFT \
 		+ float(clipmap.walk_surface_h(dir)) + 0.4)
 	var zone_id: String = str(npc_data.get("zone_id")) if "zone_id" in npc_data else ""
-	var entity = SS.spawn_npc_entity(zone_id, surface, npc_data)
+	# THE ROSTER OWNS THE SEAT. If a body for this id already lives (the
+	# planar offering sweep boots before this family on some paths), adopt it
+	# and move it here instead of spawning a twin: two elders meant two seats
+	# and a TALK could pick the wrong one. `claim_npc` is SpawnService's one
+	# registry for "this id is placed".
+	var entity = SS.live_npc(npc_id) if SS.has_method("live_npc") else null
+	if entity == null:
+		entity = SS.spawn_npc_entity(zone_id, surface, npc_data)
 	if entity == null:
 		return
 	# Reparent under the town root (globe content, not persistent
@@ -1848,6 +2013,8 @@ func _spawn_town_npc(npc_id: String, center: Vector3, bearing_deg: float,
 		entity.get_parent().remove_child(entity)
 		parent_root.add_child(entity)
 	entity.global_position = world_root.global_position + surface
+	if SS.has_method("claim_npc"):
+		SS.claim_npc(npc_id, entity)
 	# Radial-align the body (local +Y = surface up) then face it. Without
 	# this the NPC kept world-Y up (tilted off the sphere -- the sideways
 	# bug) and an identity facing (the backwards bug). Enemies get both
@@ -1925,6 +2092,8 @@ func _build_globe_enemies() -> void:
 ## meta's world id with the `world_` prefix (the file naming law).
 func _content_world_id() -> String:
 	var wd = _world_data()
+	if wd != null and "content_world" in wd and str(wd.content_world) != "":
+		return str(wd.content_world)
 	if wd != null and "id" in wd and str(wd.id) != "":
 		return str(wd.id)
 	return "world_" + str(get_meta("world_id", "main"))
@@ -2051,30 +2220,67 @@ func _retire_zone_bodies(key: String) -> void:
 		_globe_spawns = kept
 
 
-## Auto-accept the Wolf Hunt quest and the Watch-the-sky daily for the
+## The quests a fresh body is GRANTED at boot rather than offered. Only two
+## things belong here: an objective bridge that must have a live quest to credit
+## (the sky daily), and the opening state (the Awakening).
+##
+## `quest_wolves_hunt` is deliberately NOT here: it is the village elder's
+## OFFER, and a giver a player never speaks to is not a giver. Nothing is lost by
+## removing it -- `QuestService.update_quest_progress` credits only IN_PROGRESS
+## quests, so with no hunt there is simply nothing to credit until the player
+## accepts one. `test_first_offer` pins the offer path.
+##
+## ONE SOURCE: `test_data_naming_lint` (chain symmetry) and
+## `test_quest_chain` (the spine walk) read this list to know which beats may
+## not carry a gating `previous_quest_id` -- a gate would refuse the grant
+## that happens here.
+const STARTER_QUESTS: Array = [
+	"quest_watch_the_sky",
+	"quest_main_awakening",
+]
+
+## Auto-accept the Watch-the-sky daily and the opening Awakening beat for the
 ## local player (planar-retirement Step 2, ported from world_playable):
 ## the kill + insight objective bridges need live quests to credit. The
 ## player accepts the hunt through the elder in the full flow; the daily
 ## rides the Concord loop (prd-psy.md section 10).
+##
+## Runs TWICE on purpose: once from `_ready` (the opening state, before the
+## HUD exists) and once as the `starter_quests` boot wave (a retry for a host
+## whose player is seated late). Both calls are idempotent -- a quest the hero
+## already holds is skipped -- so the second call grants nothing.
 func _accept_starter_quests() -> void:
-	if player == null or not ("entity_id" in player):
-		return
-	var player_id := str(player.entity_id)
-	if player_id.is_empty():
-		return
 	var qs = get_node_or_null("/root/QuestService")
-	if qs == null or not qs.has_method("accept_quest"):
+	var reason: String = starter_grant_refusal(player, qs)
+	if not reason.is_empty():
+		# A silent return here is how the opening state went missing for a
+		# whole boot: name it once per distinct reason, never per frame.
+		if _starter_grant_refusal_logged != reason:
+			_starter_grant_refusal_logged = reason
+			_log_backend("warn", "starter quests: %s" % reason)
 		return
+	_starter_grant_refusal_logged = ""
+	var player_id := str(player.entity_id)
 	var active: Array = qs.get_active_quests(player_id) if qs.has_method("get_active_quests") else []
-	if not active.has("quest_wolves_hunt"):
-		qs.accept_quest(player_id, "quest_wolves_hunt")
-	if not active.has("quest_watch_the_sky"):
-		qs.accept_quest(player_id, "quest_watch_the_sky")
-	# The main spine's first beat (The Awakening) has no giver NPC -- it
-	# is the opening state, not an offer -- and it gates quest_main_teachings.
-	# Accept it here so the elder's spine offer is reachable.
-	if not active.has("quest_main_awakening"):
-		qs.accept_quest(player_id, "quest_main_awakening")
+	for quest_id in STARTER_QUESTS:
+		if not active.has(quest_id):
+			qs.accept_quest(player_id, quest_id)
+
+
+## The last starter-grant refusal reported, so a reason is logged once.
+var _starter_grant_refusal_logged: String = ""
+
+
+## Why the opening state cannot be granted right now, BY NAME; "" when it can.
+## Pure, so a receipt can ask it without booting a planet.
+static func starter_grant_refusal(body: Node, qs: Node) -> String:
+	if body == null or not ("entity_id" in body):
+		return "no live player: the opening state waits for a seat"
+	if str(body.entity_id).is_empty():
+		return "the player has no entity_id, so no quest can be granted"
+	if qs == null or not qs.has_method("accept_quest"):
+		return "QuestService is missing or has no accept_quest door"
+	return ""
 
 
 ## The spawn surface for a wildlife entry: the town-NPC walk law
@@ -2170,9 +2376,17 @@ func _on_globe_enemy_died(entity, _killer, _metadata) -> void:
 
 
 func _respawn_globe_enemy_later(record: GlobeSpawn) -> void:
-	var delay: float = maxf(1.0, record.respawn_time)
-	var timer := get_tree().create_timer(delay)
-	timer.timeout.connect(func(): _respawn_globe_enemy(record))
+	# The respawn clock owns WHEN a body comes back; the record owns HOW LONG
+	# (EnemyData.respawn_time, clamped by the family's authored bounds). A boot
+	# with no clock cannot honour the contract, so it says so rather than
+	# quietly leaving the spawn point empty forever.
+	var clock = get_node_or_null("/root/RespawnClock")
+	if clock == null:
+		record.respawn_pending = false
+		_log_backend("error", "GlobeWorld: no RespawnClock -- %s will not respawn" % record.template_id)
+		return
+	clock.schedule("enemy_wildlife", record.respawn_time,
+		func(): _respawn_globe_enemy(record), str(record.template_id))
 
 
 ## Rebuild one wildlife enemy from its record: fresh node, real data,
@@ -2247,6 +2461,13 @@ func _build_player() -> void:
 	player.add_child(col)
 
 	var mi := MeshInstance3D.new()
+	# THE PLACEHOLDER LAW (#194): PlayerBase._apply_species_model() mounts the
+	# species body from its ModelData record and then HIDES the placeholder
+	# meshes by name ("placeholder"). This sphere carried no name, so the
+	# hide pass never found it and the hero wore a gold ball OVER the mounted
+	# body -- the round-34 frame's "smooth ball". The name is the contract:
+	# a renderer that teaches a different word must also teach the hide pass.
+	mi.name = "BodyPlaceholder"
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.6
 	mesh.height = 1.2
@@ -2390,8 +2611,45 @@ func _register_player() -> void:
 			zone = zm.get_zone("zone_village_center")
 		if zone:
 			zm.entity_enter_zone(player, zone)
+			# BOOT TRUTH (first-hour round): the boot's fixed spherical placement
+			# happens before the floating origin settles, so the seamless entry
+			# detector can hand a fresh hero to a larger neighbouring disc in the
+			# first frames -- measured: a hero seated in the village was claimed by
+			# zone_gull_island four seconds after boot, 123 m from its own seat and
+			# from the village elder. Re-assert the boot's own zone once the
+			# position is meaningful; a body that has genuinely left it is not
+			# dragged back (the law checks containment first).
+			_reassert_boot_zone.call_deferred()
 		else:
 			_log_backend("warn", "GlobeWorld: player zone zone_village_center not registered")
+
+
+## The boot zone's own re-assert (first-hour round). Waits a few physics frames
+## for the floating origin to place the body, then asks ZoneManager to put the
+## hero back in the zone the boot assigned -- but only while the hero is still
+## inside that zone's authored disc, so a real departure is never undone.
+func _reassert_boot_zone() -> void:
+	# The window matters: the floating origin settles over the first seconds,
+	# and the hero was measured being re-homed ~4 s after boot. Hold the boot
+	# zone through that settling window; containment is the guard, so a hero who
+	# has really walked out of the village is never dragged back.
+	var zm = get_node_or_null("/root/ZoneManager")
+	if zm == null or not zm.has_method("reassert_zone"):
+		return
+	var holds := 0
+	for i in 300:
+		await get_tree().physics_frame
+		if player == null or not is_instance_valid(player):
+			return
+		if i % 10 != 0:
+			continue
+		if zm.reassert_zone(player, "zone_village_center"):
+			holds += 1
+			_log_backend("info", "GlobeWorld: the hero is seated in zone_village_center (boot zone re-asserted after the floating origin settled)")
+		elif str(zm.get_entity_zone_id(player)) == "zone_village_center":
+			holds += 1
+	if holds == 0:
+		_log_backend("warn", "GlobeWorld: the boot zone never held for the fresh hero -- the spawn is outside zone_village_center")
 
 
 ## Emit player_entered_world exactly once per boot for the local globe
@@ -2579,9 +2837,17 @@ func _build_rivers() -> void:
 		# samples, so the drawn river can never disagree with the swimmable one.
 		var flare: float = float(feats.mouth_flare) if feats != null else 1.0
 		var flare_from: float = float(feats.mouth_flare_from_t) if feats != null else 0.8
-		# THE FALLS: the same threshold the seam mask uses, so the drawn fall and
-		# the painted seam land on the same node.
-		var falls: PackedInt32Array = WaterKit.fall_segments(v.corridor_drops, Gen.WATERFALL_MIN_DROP)
+		# THE FALLS: the SHELF law, not the raw seam set. The seam constant says
+		# which nodes drop; a fall is drawn only where a segment drops well beyond
+		# this river's own habit, because these rivers descend tens of metres per
+		# segment as a matter of course and splitting the ribbon over every one of
+		# them erases the water surface (measured: 3 of 10 rivers, zero water).
+		# `fall_shelf_k` is authored in the record; with no record we draw no falls
+		# rather than guessing a threshold.
+		var falls: PackedInt32Array = PackedInt32Array()
+		if feats != null:
+			falls = WaterKit.shelf_segments(v.corridor_drops, Gen.WATERFALL_MIN_DROP,
+				float(feats.fall_shelf_k))
 		var style: Dictionary = {
 			"name": "WaterCorridor_%s" % v.id,
 			"albedo": Color(0.20, 0.46, 0.62),

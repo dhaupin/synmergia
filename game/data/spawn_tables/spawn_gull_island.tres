@@ -11,22 +11,19 @@ activate_radius_m = 0.0
 deactivate_radius_m = 0.0
 entries = [{
 "template_id": "coast_pecker",
-"bearing_deg": 40.0,
-"reach_rad": 0.012,
+"bearing_deg": 40.0, "reach_rad": 0.785398,
 "count": 3,
 "level": 0,
 "radius_m": 9.0
 }, {
 "template_id": "coast_pecker",
-"bearing_deg": 300.0,
-"reach_rad": 0.014,
+"bearing_deg": 300.0, "reach_rad": 1.570796,
 "count": 3,
 "level": 0,
 "radius_m": 9.0
 }, {
 "template_id": "gull_nestmaw",
-"bearing_deg": 170.0,
-"reach_rad": 0.016,
+"bearing_deg": 170.0, "reach_rad": 2.356194,
 "count": 1,
 "level": 0,
 "radius_m": 6.0

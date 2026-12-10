@@ -1,6 +1,4 @@
-
-
-
+## FactionUI - faction standing, allegiance and the faction roster.
 extends "res://ui/components/ui_panel.gd"
 class_name FactionUI
 

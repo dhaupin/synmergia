@@ -67,7 +67,20 @@ func _run() -> void:
 	print("-- 1. registry")
 	var records := _load_records()
 	_assert(not records.is_empty(), "model records loaded from %s" % MODELS_ROOT)
-	_assert(records.size() == 7, "registry holds the 7 shipped records (got %d)" % records.size())
+	# The count is a pinned gate on the registry, not a target: it moves when a
+	# model family lands (7 -> 10 with the three player species bodies, #194;
+	# 10 -> 36 with the 26 enemy bodies the roster build shipped, #193 -- a
+	# dropped record is what this leg exists to catch). 41 -> 49 when the gear
+	# catalog replaced the two prototype gear records with ten authored parts;
+	# 49 -> 50 with the paired boots the mirror law made authorable; 50 -> 52
+	# with two records that landed without a bump (the 50 pin had drifted):
+	# `enemy_vault_warden` (the body a room's finale spawns) and
+	# `gear_harness_canon` (the sixth authored set piece). The census is now
+	# 1 block + 32 enemies + 12 gear + 5 npc + 6 player bodies; 52 -> 56 with
+	# the four bespoke NPC bodies round 43 authored (guard, village elder,
+	# merchant general, academy trainer) -- Blender is installed now, so these
+	# are generated, not reused player bodies.
+	_assert(records.size() == 56, "registry holds the 56 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()
@@ -90,7 +103,7 @@ func _run() -> void:
 	for g in glbs:
 		if not ResourceLoader.exists(g.get_basename() + ".tres"):
 			missing_records.append(g)
-	_assert(glbs.size() >= 7, "the registry directory ships %d GLBs" % glbs.size())
+	_assert(glbs.size() >= 41, "the registry directory ships %d GLBs" % glbs.size())
 	_assert(missing_records.is_empty(), "every shipped .glb has a record %s" % str(missing_records))
 	# DataService's registry is the reader every actor uses; it must agree.
 	var ds = root.get_node_or_null("DataService")
@@ -213,7 +226,77 @@ func _run() -> void:
 	_assert(src.contains("lod_for_distance("), "the swap asks the RECORD for the level")
 	_assert(src.contains("_apply_model_lod()"), "the swap runs")
 	_assert(not src.contains("LOD_DISTANCE"), "no distance literal of its own (the record owns the numbers)")
-	print("ModelLod: %d passed, %d failed" % [_pass, _fail])
+
+	# --- 6. the swap on a MOUNTED body ----------------------------------
+	# Sections 2 and 5 prove the law and that the source names it. Neither
+	# can tell a working flip from a hidden one, so this drives the real
+	# mount: a bare enemy body, a camera, and a record whose chain names two
+	# shipped assets.
+	print("-- 6. mounted swap")
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.global_position = Vector3.ZERO
+	cam.current = true
+	var enemy_script: GDScript = load("res://entities/enemy.gd")
+	_assert(enemy_script != null, "enemy.gd loads as a script")
+	if enemy_script != null:
+		var body = enemy_script.new()
+		body.display_name = "LOD Probe Body"
+		root.add_child(body)
+		var rec := _rec("probe_lod_body", WOLF)
+		rec.install_lod(PackedStringArray([SLIME]), PackedFloat32Array([30.0]))
+		body._model_data_cache = rec
+		_assert(body._mount_base_model(rec), "level 0 mounts from the record's asset")
+		body._mount_lod_chain(rec)
+		_assert(body._model_lod_roots.size() == 1, "the chain mounted its one variant")
+		var base_root: Node = body.get_node_or_null("ModelRoot")
+		_assert(base_root != null, "level 0 has a ModelRoot")
+
+		body.global_position = Vector3(2, 0, 0)
+		body._apply_model_lod()
+		_assert(body.current_model_lod_level() == 0, "2 m from the camera is level 0 (full detail)")
+		_assert(base_root != null and base_root.visible, "level 0 root is visible at 2 m")
+
+		body.global_position = Vector3(45, 0, 0)
+		body._apply_model_lod()
+		_assert(body.current_model_lod_level() == 1, "45 m is the authored variant (level 1)")
+		var lod_root: Node = body.get_node_or_null("ModelRootLOD1")
+		_assert(lod_root != null and lod_root.visible, "level 1 root is visible at 45 m")
+		_assert(base_root != null and not base_root.visible, "full detail is hidden at 45 m")
+
+		body.global_position = Vector3(5, 0, 0)
+		body._apply_model_lod()
+		_assert(body.current_model_lod_level() == 0, "walking back in restores full detail")
+		_assert(base_root != null and base_root.visible, "level 0 root is visible again")
+
+		# No chain: today's behaviour, at any range (the no-regression case).
+		var plain_body = enemy_script.new()
+		plain_body.display_name = "Plain Probe Body"
+		root.add_child(plain_body)
+		var plain_rec := _rec("probe_lod_plain", WOLF)
+		plain_body._model_data_cache = plain_rec
+		_assert(plain_body._mount_base_model(plain_rec), "a plain record mounts its asset")
+		plain_body._mount_lod_chain(plain_rec)
+		plain_body.global_position = Vector3(2000, 0, 0)
+		plain_body._apply_model_lod()
+		_assert(plain_body.current_model_lod_level() == 0, "a record with no chain is level 0 at 2 km")
+		var plain_root: Node = plain_body.get_node_or_null("ModelRoot")
+		_assert(plain_root != null and plain_root.visible, "a plain record still draws its mesh at 2 km")
+
+		# A variant whose asset vanished costs that level, never the mount.
+		var hole_body = enemy_script.new()
+		hole_body.display_name = "Hole Probe Body"
+		root.add_child(hole_body)
+		var hole_rec := _rec("probe_lod_hole", WOLF)
+		hole_rec.install_lod(PackedStringArray([MODELS_ROOT + "enemies/enemy_there_is_no_such.glb"]), PackedFloat32Array([30.0]))
+		hole_body._model_data_cache = hole_rec
+		_assert(hole_body._mount_base_model(hole_rec), "a holey record still mounts level 0")
+		hole_body._mount_lod_chain(hole_rec)
+		_assert(hole_body._model_lod_roots.is_empty(), "a missing variant mounts nothing (warned, not crashed)")
+		hole_body.global_position = Vector3(45, 0, 0)
+		hole_body._apply_model_lod()
+		_assert(hole_body.current_model_lod_level() == 0, "a holey chain falls back to the nearest mounted level")
+		print("ModelLod: %d passed, %d failed" % [_pass, _fail])
 
 
 func _has_err(m: ModelData, needle: String) -> bool:

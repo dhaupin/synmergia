@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "enemy_feral_spore_spider"
+display_name = "enemy_feral_spore_spider"
+kind = 0
+asset_path = "res://data/models/enemies/enemy_feral_spore_spider.glb"
+scale = 1.1
+animation_clips = {"idle": "idle", "walk": "walk"}
+generator = "scripts/gen_enemy_models.py"
+license = "MIT"

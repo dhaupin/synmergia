@@ -1,6 +1,4 @@
-
-
-
+## ReportDialog - the player report form opened from the targeting action.
 extends "res://ui/components/ui_panel.gd"
 class_name ReportDialog
 

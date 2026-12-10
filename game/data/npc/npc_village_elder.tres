@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "npc_village_elder"
+model_id = "npc_village_elder"
 display_name = "Village Elder"
 description = "The elder of Haven village, keeper of ancient lore."
 scene_path = "res://scenes/npcs/village_elder.tscn"
@@ -16,5 +17,5 @@ spawn_offset = Vector3(-6, 0, -4)
 zone_id = "zone_village_center"
 includes = [
   {"type": "dialogue", "dialogue_id": "village_elder_greeting"},
-  {"type": "quest", "quest_ids": ["quest_wolves_hunt", "quest_herb_gathering", "quest_main_teachings", "quest_arena_trial", "quest_boar_tusks", "quest_wings_over_haven"]}
+  {"type": "quest", "quest_ids": ["quest_wolves_hunt", "quest_meadow_moth_swarm", "quest_forest_edge_watch", "quest_herb_gathering", "quest_main_teachings", "quest_arena_trial", "quest_boar_tusks", "quest_wings_over_haven", "quest_watch_the_sky"]}
 ]

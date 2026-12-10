@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="WorldData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/world_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "bench"
+display_name = "The Bench"
+kind = 0
+offline = 2
+parent_world = ""
+radius_m = 100.0
+gravity_force = 20.0
+has_atmosphere = true
+orbit_radius_m = 0.0
+orbit_period_days = 0.0
+orbit_phase_rad = 0.0
+orbit_inclination_rad = 0.0
+lore = "The prototype scale the village is measured on: a hundred-metre globe whose paving is authored wide enough to carry the plaza frame. A shrine on a marble, not a planet."
+terrain_backend_id = "sundered"
+content_world = "main"
+plaza_flat_ang = 1.1
+plaza_flat_full_ang = 0.66

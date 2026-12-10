@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "npc_elder_capital"
+model_id = "player_human_female"
 display_name = "Strand Keeper"
 description = "The Concord's town warden on the baywalk. The same taught-lore the village elder carries, at city reach."
 level = 1

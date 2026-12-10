@@ -30,4 +30,18 @@ entries = [{
 "count": 2,
 "level": 0,
 "radius_m": 6.0
+}, {
+"template_id": "wolf",
+"bearing_deg": 75.0,
+"reach_rad": 0.060,
+"count": 4,
+"level": 0,
+"radius_m": 8.0
+}, {
+"template_id": "wolf",
+"bearing_deg": 300.0,
+"reach_rad": 0.080,
+"count": 3,
+"level": 0,
+"radius_m": 8.0
 }]

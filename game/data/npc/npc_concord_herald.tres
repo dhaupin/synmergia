@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "npc_concord_herald"
+model_id = "player_synthetic_female"
 display_name = "Concord Herald"
 description = "Keeper of the pillared shrine on the capitol strand -- the Concord's honest out. Steed deeds and degree stakes are sealed at this pillar; the sigils the webhook armor delivers go out here, never bartered, never buried."
 faction = "friendly"

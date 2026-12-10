@@ -362,9 +362,17 @@ done
 awk 'NF { sub(/^frame\//, ""); print }' "${tmp_decl}" | sort -u >"${tmp_decl}.n"
 mv "${tmp_decl}.n" "${tmp_decl}"
 
+# tests/support/ and tests/fixtures/ hold HARNESSES and SPECIMENS, not tests
+# (support/slice_harness is the shared slice body, fixtures/vacuous_* are what
+# test_vacuous_guard drives), so the scan skips both trees. A slice that
+# extends the harness IS runnable, which the old rule missed: it only looked
+# for `extends SceneTree`, so test_road_surface and test_water_surface (both
+# `extends "res://tests/support/slice_harness.gd"`) were reported MISSING by
+# every set that names them.
 (cd "${GAME_DIR}" && find tests core/frame -name '*.gd' -not -path '*/.*' \
+-not -path 'tests/support/*' -not -path 'tests/fixtures/*' \
 | while IFS= read -r f; do
-grep -qE 'extends SceneTree|playthrough_entry\.gd' "${f}" 2>/dev/null || continue
+grep -qE 'extends SceneTree|slice_harness\.gd|playthrough_entry\.gd' "${f}" 2>/dev/null || continue
 printf '%s\n' "${f}"
 done) | sed -e 's#^tests/##' -e 's#^core/frame/##' -e 's#\.gd$##' | sort -u >"${tmp_disk}"
 
@@ -485,7 +493,7 @@ fi
 # ------------------------------------------------------------ workers
 status_dir="$(mktemp -d /tmp/syn_par.XXXXXX)"
 trap 'rm -rf "${status_dir}"' EXIT INT TERM
-export status_dir GAME_DIR
+export status_dir GAME_DIR ROOT_DIR
 run_t0=$(date +%s)
 
 run_one() {
@@ -516,12 +524,22 @@ slug="$(printf '%s' "${t}" | tr '/' '_')"
 t0=$(date +%s)
 if (cd "${GAME_DIR}" && timeout "${PER_TIMEOUT}" "${GODOT_BIN}" --headless --path . --script "${RES_PATH}" >"/tmp/syn_${slug}.log" 2>&1); then
 dur=$(( $(date +%s) - t0 ))
+# A zero exit is not a verdict: the process can exit 0 having run nothing (a
+# parse error in the file under test once reported PASS in 7 s). The rule
+# lives in ONE place -- scripts/vacuous_check.sh -- and is proven by
+# test_vacuous_guard, so the runner, the gate and the shared receipt helper
+# cannot drift apart.
+if ! vacuous_out=$(sh "${ROOT_DIR}/scripts/vacuous_check.sh" "/tmp/syn_${slug}.log" "${t}" 2>&1); then
+echo "[runner]    FAIL ${t} (${dur}s, ${vacuous_out}; log: /tmp/syn_${slug}.log)"
+echo "vacuous" >"${status_dir}/${slug}"
+else
 echo "[runner]    PASS ${t} (${dur}s)"
 if [ -n "${TIMINGS_OUT:-}" ]; then
 printf '%s\t%s\n' "${t}" "${dur}" >>"${TIMINGS_OUT}"
 fi
 echo "pass" >"${status_dir}/${slug}"
 echo "${t}" >>"${RESUME_APPEND}"
+fi
 else
 echo "[runner]    FAIL ${t} ($(( $(date +%s) - t0 ))s, log: /tmp/syn_${slug}.log)"
 grep -E "FAIL|SCRIPT ERROR|Parse Error" "/tmp/syn_${slug}.log" 2>/dev/null | head -3
@@ -573,7 +591,10 @@ missing)
 missing=$((missing + 1))
 failed_names="${failed_names} $(basename "${f}")"
 ;;
-fail)
+fail|vacuous)
+# A vacuous run is a failure in the totals too: it used to write a status the
+# case below did not know, so it counted as neither pass nor fail and a green
+# suite could hide it.
 fail=$((fail + 1))
 failed_names="${failed_names} $(basename "${f}")"
 ;;

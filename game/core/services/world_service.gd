@@ -4,6 +4,10 @@ extends Node
 
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const WorldRegistryScript = preload("res://core/frame/srv/world_registry.gd")
+## A refusal is player feedback: the reason the LAW authored is what the
+## player is told, so it rides the one notification pipeline (never a second
+## copy of the wording, never a private widget).
+const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 
 # World time (in minutes, 0 = midnight)
 var world_time_minutes: int = 0
@@ -39,6 +43,10 @@ const _kv_events := "world:event:"
 signal time_changed(time_of_day: String, hour: int)
 signal day_changed(day_number: int)
 signal gateway_activated(gateway_id: String, entity)
+## A gateway the player stands at refused them. The reason is the authored
+## GatewayData's own verdict text, so the prompt and the door cannot
+## disagree about why a door will not open.
+signal gateway_refused(gateway_id: String, entity, reason: String)
 signal event_started(event_id: String, event_name: String)
 signal event_ended(event_id: String, event_name: String)
 
@@ -63,6 +71,16 @@ class GatewayRecord:
 	## law reads it (a SHIP pin is a dock face; ad-hoc runtime
 	## registrations use the default, teleport-as-before).
 	var gateway_type: int = 4
+	## True when the record binds a place (a respawn ankh, a ferry berth)
+	## rather than being a travel door. Forwarded from the authored
+	## GatewayData's `is_anchor`; an ad-hoc registration is a door unless
+	## it says otherwise.
+	var is_anchor: bool = false
+	## The authored GatewayData this record was built from (null for an
+	## ad-hoc runtime registration). Its `check_requirements` is the ONE
+	## verdict on levels, party, gold and keys; this record's own fields
+	## only carry what the map and the walk-up law need.
+	var authored = null
 
 	func can_use(entity) -> bool:
 		if is_locked:
@@ -72,6 +90,57 @@ class GatewayRecord:
 		if required_faction != "" and entity.faction_id != required_faction:
 			return false
 		return true
+
+	## Where to go instead: the nearest door a body can actually use from the zone
+	## it is standing in. ONE query -- the refusal surface, a future prompt and the
+	## gate all ask this, so a suggestion can never disagree with the door law.
+	## Returns the door or a `reason` naming why there is nothing to offer.
+	func get_from_position() -> Vector3:
+		return position
+
+
+## Why this record refuses `entity`, or "" when it does not. Empty for
+	## a record with no authored source: an ad-hoc registration keeps the
+	## legacy can_use law and must not be refused by a law nobody authored.
+	func requirement_refusal(entity) -> String:
+		if authored == null or not authored.has_method("check_requirements"):
+			return ""
+		var verdict: Dictionary = authored.check_requirements(entity)
+		if bool(verdict.get("can_use", true)):
+			return ""
+		return str(verdict.get("reason", "Requirements not met"))
+
+	## Why this record's OWN fields refuse `entity`, or "". This is the
+	## second half of the one verdict: can_use() answered the same three
+	## questions with a bool, so a level-gated door refused in silence.
+	func self_refusal(entity) -> String:
+		if is_locked:
+			return "This gateway is locked"
+		if entity.level < required_level:
+			return "Level %d required" % required_level
+		if required_faction != "" and entity.faction_id != required_faction:
+			return "Requires %s" % required_faction
+		return ""
+
+	## Why this record may not be walked through from `current_zone_id`,
+	## or "". The place law: an anchor is not a door; a door leads to a
+	## zone other than its own; and a door that names a source zone is
+	## only usable from that zone. A record with no authored source (an
+	## ad-hoc runtime registration -- a test harness, the portal builder
+	## before a record exists) keeps the legacy law and travels from
+	## anywhere; that is the pinned meaning, not a silent default.
+	func place_refusal(current_zone_id: String) -> String:
+		if is_anchor:
+			return "'%s' is an anchor in '%s', not a travel door" % [id, from_zone_id]
+		if from_zone_id != "" and to_zone_id != "" and from_zone_id == to_zone_id:
+			return "'%s' leads to the zone it is in ('%s')" % [id, from_zone_id]
+		if from_zone_id == "":
+			return ""
+		if current_zone_id == "":
+			return "'%s' is in '%s' and this body stands in no zone" % [id, from_zone_id]
+		if current_zone_id != from_zone_id:
+			return "'%s' is in '%s'; you are in '%s'" % [id, from_zone_id, current_zone_id]
+		return ""
 
 	func get_destination() -> Dictionary:
 		return {
@@ -177,7 +246,9 @@ func _check_gateway_proximity() -> void:
 		var gateway = get_nearby_gateway(player)
 		if gateway:
 			# Check if player can use this gateway
-			if gateway.can_use(player):
+			# A prompt the player cannot act on is a lie: the authored
+			# requirements gate the prompt as well as the travel.
+			if gateway.can_use(player) and gateway.requirement_refusal(player) == "":
 				# Cooldown check to prevent signal spam
 				var player_id = player.entity_id
 				var gateway_id = gateway.id
@@ -305,6 +376,7 @@ func register_gateway(config: Dictionary) -> String:
 	gateway.radius = config.get("radius", 5.0)
 	gateway.activation_radius = config.get("activation_radius", 3.0)
 	gateway.gateway_type = config.get("gateway_type", 4)
+	gateway.is_anchor = bool(config.get("is_anchor", false))
 
 	_gateways[gateway_id] = gateway
 	GameLog.debug("WorldService: Registered gateway %s" % gateway_id)
@@ -331,23 +403,125 @@ func get_gateways_at_position(position: Vector3, radius: float = 10.0) -> Array:
 	return results
 
 ## Use a gateway
+## Tell the player WHY the door said no. The reason string is the law's own
+## (place_refusal / requirement_refusal / self_refusal) -- this only carries
+## it to the one notification pipeline, deduped per door per zone so a player
+## standing at a closed door does not get a wall of identical toasts.
+func _announce_refusal(gateway_id: String, entity, standing: String, reason: String,
+		next_step: Dictionary = {}) -> void:
+	var who: String = str(entity.entity_id) if entity != null and "entity_id" in entity else ""
+	if who == "" or NotificationService == null or not NotificationService.has_method("notify"):
+		return
+	NotificationService.notify(
+		NotifKind.GATEWAY_REFUSED, reason, "WorldService",
+		"gateway_refused:%s:%s" % [gateway_id, standing],
+		{"gateway_id": gateway_id, "zone_id": standing, "reason": reason},
+		who)
+	# The next step is a SECOND line with its own dedupe key: the refusal stays
+	# the law's own sentence, and the offer cannot be mistaken for it. Empty
+	# `next_step` means the refusal was about a requirement, not about place,
+	# and there is nothing useful to suggest.
+	if next_step.is_empty():
+		return
+	NotificationService.notify(
+		NotifKind.GATEWAY_REFUSED, next_door_line(next_step), "WorldService",
+		"gateway_next:%s:%s" % [gateway_id, standing],
+		{"gateway_id": gateway_id, "zone_id": standing, "next": next_step},
+		who)
+
+
+## Where to go instead: the nearest door a body can actually use from the zone
+## it is standing in. ONE query, so the refusal surface, a future prompt and the
+## gate all ask the same thing instead of each keeping a copy of the filter.
+## Excludes: the door that just refused, anchors, doors that go nowhere, doors
+## that fail their own requirements, and doors in another zone.
+func next_door_from(entity, standing_zone_id: String, refused_id: String = "") -> Dictionary:
+	if standing_zone_id == "":
+		return {"reason": "no door leads out of a body standing in no zone"}
+	var body_position = null
+	if entity != null and "global_position" in entity:
+		body_position = entity.global_position
+	var best = null
+	var best_distance := INF
+	for gateway_id in _gateways:
+		var gateway = _gateways[gateway_id]
+		if gateway == null or str(gateway_id) == refused_id:
+			continue
+		if gateway.is_anchor or gateway.from_zone_id != standing_zone_id:
+			continue
+		if gateway.to_zone_id == "" or gateway.to_zone_id == standing_zone_id:
+			continue
+		if gateway.place_refusal(standing_zone_id) != "":
+			continue
+		if gateway.requirement_refusal(entity) != "" or gateway.self_refusal(entity) != "":
+			continue
+		var distance := 0.0
+		if body_position != null:
+			distance = gateway.position.distance_to(body_position)
+		if distance < best_distance:
+			best = gateway
+			best_distance = distance
+	if best == null:
+		return {"reason": "no door leads out of '%s'" % standing_zone_id}
+	return {
+		"door_id": best.id,
+		"zone_id": best.to_zone_id,
+		"display_name": best.display_name,
+		"distance_m": snappedf(best_distance, 0.01),
+	}
+
+
+## The sentence a player reads for that answer. Kept beside the query so the
+## wording and the law ship together; the surface only prints it.
+static func next_door_line(answer: Dictionary) -> String:
+	var door := str(answer.get("door_id", ""))
+	if door == "":
+		return str(answer.get("reason", ""))
+	return "door '%s' is here -- use it to reach '%s'" % [door, str(answer.get("zone_id", ""))]
+
+
 func use_gateway(gateway_id: String, entity) -> Dictionary:
 	var gateway = _gateways.get(gateway_id)
 	if gateway == null:
 		return {}
 
-	if not gateway.can_use(entity):
-		GameLog.debug("WorldService: %s cannot use gateway %s" % [entity.display_name, gateway_id])
-		return {}
-
-	# Exit current zone
+	# The authored requirements (level, party, gold, key item, faction rank)
+	# used to be read by nobody: every field a designer authored here was
+	# decoration, so a key-gated door opened for a player with no key. This
+	# is the door, so this is where the verdict is honoured -- and it is
+	# asked BEFORE can_use(), because can_use() only knows locked/level/
+	# faction and used to return a silent {} for those: a level refusal
+	# with no reason, no signal, and nothing for a prompt to display.
+	# The place law, ahead of the requirement verdict: a door has to be the
+	# one you are standing at, and it has to lead somewhere. Until now any
+	# caller could walk through `waypoint_sun_pans` from the wrong island --
+	# its authored `source_zone_id` was read by nothing.
 	var zone_manager = ZoneManager
+	var standing := ""
+	if zone_manager != null and zone_manager.has_method("get_entity_zone_id"):
+		standing = str(zone_manager.get_entity_zone_id(entity))
+	var place_refusal: String = gateway.place_refusal(standing)
+	if place_refusal != "":
+		gateway_refused.emit(gateway_id, entity, place_refusal)
+		GameLog.info("WorldService: %s refused gateway %s: %s" % [
+			entity.display_name, gateway_id, place_refusal])
+		var next_step: Dictionary = next_door_from(entity, standing, gateway_id)
+		_announce_refusal(gateway_id, entity, standing, place_refusal, next_step)
+		return {"refused": true, "reason": place_refusal, "next": next_step}
+
+	var refusal: String = gateway.requirement_refusal(entity)
+	if refusal == "":
+		refusal = gateway.self_refusal(entity)
+	if refusal != "":
+		gateway_refused.emit(gateway_id, entity, refusal)
+		GameLog.info("WorldService: %s refused gateway %s: %s" % [
+			entity.display_name, gateway_id, refusal])
+		_announce_refusal(gateway_id, entity, standing, refusal)
+		return {"refused": true, "reason": refusal}
+
+	# Exit current zone (the place law above already resolved the manager)
 	if zone_manager:
 		zone_manager.entity_exit_zone(entity)
-
-	# Move to destination
-	var destination = gateway.get_destination()
-	entity.global_position = destination.position
 
 	# Enter destination zone. Lazy-load zone defs when the destination
 	# is unknown (direct scene runs and headless boots skip
@@ -355,10 +529,26 @@ func use_gateway(gateway_id: String, entity) -> Dictionary:
 	# Without this the player teleports but stays zone-less -- and the
 	# seamless detector can re-claim them into an overlapping source
 	# zone, bouncing them right back out of the dungeon.
+	var destination = gateway.get_destination()
 	var dest_zone = zone_manager.get_zone(destination.zone_id)
 	if dest_zone == null and zone_manager.has_method("load_zones"):
 		zone_manager.load_zones()
 		dest_zone = zone_manager.get_zone(destination.zone_id)
+
+	# Move to destination. An authored destination of the world ORIGIN is not a
+	# point in the destination zone: every shipped zone disc contains the
+	# origin, so the hero landed wherever the claim rule pointed (measured: a
+	# waypoint to zone_gull_island tracked the hero as zone_village_center
+	# 0.2 s later). A door that NAMES a zone lands at that zone's seat.
+	var landed: Vector3 = destination.position
+	if dest_zone != null:
+		if landed.is_zero_approx():
+			landed = zone_manager.zone_seat(dest_zone)
+		elif not dest_zone.contains_position(landed):
+			GameLog.warn("WorldService: gateway %s lands at %s, outside its destination zone '%s'; the door still names that zone" % [
+				gateway_id, str(landed), destination.zone_id])
+	entity.global_position = landed
+
 	if dest_zone:
 		zone_manager.entity_enter_zone(entity, dest_zone)
 	else:
@@ -730,6 +920,8 @@ func _register_authored_gateways() -> void:
 		rec.radius = 6.0
 		rec.activation_radius = 7.0
 		rec.gateway_type = int(g.gateway_type)
+		rec.is_anchor = bool(g.get("is_anchor"))
+		rec.authored = g
 		_gateways[gid] = rec
 		registered += 1
 	if registered > 0:

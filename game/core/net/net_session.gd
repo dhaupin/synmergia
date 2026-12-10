@@ -1,0 +1,997 @@
+## net_session.gd -- THE one door onto the wire.
+##
+## A first step, named as one. What exists here:
+##   - one transport: `ENetMultiplayerPeer` (what the engine ships; no
+##     dependency, no websocket shim), polled directly on loopback;
+##   - one session concept: OFFLINE, HOSTING or JOINED. Offline is the whole
+##     single-player game, untouched -- nothing here runs unless a session is
+##     opened;
+##   - one handshake with a version and a shared secret. A mismatch is a NAMED
+##     refusal over the wire ("net refused: protocol version 2 ..."), never a
+##     silent drop;
+##   - one published state: agent id -> {p: Vector3, y: yaw, t: tick}, sent by
+##     the host at `TICK_HZ`. A client keeps the last snapshot it heard;
+##   - one published roster: the host's seats ({peer_id, agent, host}), sent on
+##     every change, so a CLIENT reads the host's list instead of inventing one
+##     from its own connection id. `roster()` is the one read on both sides; the
+##     host answers from `_peers` plus its own seat, a client from its copy. The
+##     host is a row of its own roster, so every row has one shape and a guest's
+##     list shows the player it is talking to;
+##   - one roster revision: `roster_revision` is the CONTENT version of the seat
+##     list (it bumps only when the rows differ from the last ones sent), and
+##     the host re-sends the list on its own clock (`ROSTER_RESEND_SEC`)
+##     carrying the revision it already has -- a dropped roster message heals on
+##     the next resend, without a delta protocol and without a revision gap.
+##
+## What EXISTS one step further: the host JUDGES a peer's intent through
+## `NetAuthority`, then RESOLVES the accepted intent -- damage, heal or control
+## -- against its own world (`HostIntentResolver`: the authored skill, the
+## bodies it holds, the shared `CombatSystem.apply_authoritative` door) and
+## echoes the signed health delta it actually produced (damage positive, a mend
+## negative, control 0). A peer must be in the roster, its actor must be the body it
+## claimed at the handshake, damage and reach must be finite and inside the
+## law, and its tick may not be older than the last intent that peer got
+## accepted (nor far past the host's clock). A refusal is NAMED and never boots
+## the peer. Offline play never routes through the gate.
+##
+## A JOINED cast is still PREDICTION: it runs locally at once and records the
+## amount it applied (`begin_prediction`). When the host's verdict arrives the
+## prediction SETTLES: an acceptance applies the difference between the
+## predicted and the authoritative number, and a refusal restores the predicted
+## amount. A refusal or a landing therefore never leaves the client's body at a
+## number the host did not produce.
+##
+## A client also learns what the cast COST. An accepted echo carries the
+## caster's post-cast mana and the skill's remaining cooldown, and this session
+## settles its own readout to those numbers (`_settle_readback`) -- never its
+## own arithmetic -- while a refusal puts the readout back to what it was before
+## the local prediction ran.
+##
+## What does NOT exist, and must not be claimed: loot authority, or two
+## machines.
+## The gate drives two sessions in ONE process on loopback, which is the
+## honest headless way to prove a transport and a proxy body.
+##
+## Nothing in the local path calls this class yet; `test_net_two_clients` does.
+extends RefCounted
+class_name NetSession
+
+## A message shape change bumps this. The handshake compares it exactly.
+## 2: MSG_INTENT_OK carries `mana` and `cooldown` (round 39 readback).
+const PROTOCOL_VERSION: int = 2
+## Transform publishes per host second. A client interpolates between them.
+const TICK_HZ: float = 20.0
+## Roster resends per host second of the same clock. Slow on purpose: a seat
+## list changes a handful of times a session, so this is a heal for a lost
+## packet, not a stream.
+const ROSTER_RESEND_SEC: float = 1.0
+const MAX_CLIENTS: int = 7
+const DEFAULT_PORT: int = 10555
+## Refusals all start with this, so a caller can tell a wire refusal from a
+## local error without matching on prose.
+const REFUSAL_PREFIX: String = "net refused: "
+
+const MSG_HELLO: String = "hello"
+const MSG_WELCOME: String = "welcome"
+const MSG_REFUSED: String = "refused"
+const MSG_STATE: String = "state"
+## The host's seats ({peers, revision}): sent on every change and re-sent on
+## the host's clock, so a client that missed one catches up from the next.
+const MSG_ROSTER: String = "roster"
+## A client's intent, the host's verdict on it, and the accepted echo.
+const MSG_INTENT: String = "intent"
+const MSG_INTENT_OK: String = "intent_ok"
+const MSG_INTENT_REFUSED: String = "intent_refused"
+## A client's loot pickup request, and the host's verdict on it. The drop and
+## the credit are the host's: a joined side asks and moves nothing itself.
+const MSG_LOOT: String = "loot"
+const MSG_LOOT_OK: String = "loot_ok"
+const MSG_LOOT_REFUSED: String = "loot_refused"
+
+## The host's authority half: resolve an accepted intent against its world.
+const HostIntentResolver = preload("res://core/net/host_intent_resolver.gd")
+## The host's loot half: resolve a peer's pickup against the body it seats.
+const HostLootResolver = preload("res://core/net/host_loot_resolver.gd")
+
+enum Role { OFFLINE, HOSTING, JOINED }
+
+signal joined(peer_id: int)
+signal peer_joined(peer_id: int)
+signal peer_left(peer_id: int)
+signal agents_updated(agents: Dictionary, tick: int)
+## The roster this side holds: the host's rows, or a client's published copy.
+signal roster_updated(peers: Array)
+signal refused(reason: String)
+## The host accepted a peer's intent, stamped with the server tick.
+signal intent_accepted(peer_id: int, intent: Dictionary, tick: int)
+## The host refused a peer's intent. The peer stays joined.
+signal intent_refused(peer_id: int, code: String, reason: String)
+## This side's intent was accepted by the host at `tick`.
+signal intent_acknowledged(tick: int)
+## The host APPLIED a peer's accepted intent through the shared combat door.
+## `applied` is a signed health delta: damage positive, a mend negative by the
+## amount actually restored (0 on a whiff or a full-health mend), control 0.
+signal intent_applied(peer_id: int, intent: Dictionary, applied: float)
+## This side's prediction settled to the host's number (both are signed health
+## deltas -- negative for a mend -- so one rule settles both kinds).
+signal prediction_reconciled(predicted: float, applied: float)
+## The host refused this side's intent after it had been predicted locally;
+## the predicted amount was restored.
+signal prediction_rolled_back(amount: float, code: String)
+## This side's readout settled to the host's numbers: the caster's post-cast
+## mana and the skill's remaining cooldown seconds from the accepted echo.
+signal readback_settled(mana: int, cooldown: float)
+## The host refused this side's cast: mana and cooldown are back to what they
+## were before the local prediction ran.
+signal readback_rolled_back(mana: int, cooldown: float)
+## The host lifted a peer's drop and credited that peer (items are wire rows).
+signal loot_applied(peer_id: int, drop_id: String, items: Array)
+## This side's pickup was resolved by the host: the rows it credited.
+signal loot_acknowledged(drop_id: String, items: Array)
+## The host refused this side's pickup, by name. Nothing moved.
+signal loot_refused(peer_id: int, drop_id: String, code: String, reason: String)
+
+## What THIS side speaks. A test (or a future client build) may set it lower
+## or higher to prove the handshake refuses rather than guessing.
+var protocol_version: int = PROTOCOL_VERSION
+var role: Role = Role.OFFLINE
+## The last named refusal, or "" when the session has not been refused.
+var last_error: String = ""
+## Why the session went offline ("" while it lives).
+var close_reason: String = ""
+## The body THIS side claims at its handshake. The host records the claim and
+## judges every intent's actor against it -- a client never names an actor the
+## host did not hear it claim.
+var agent_id: String = ""
+## The CONTENT revision of the seat list: 0 until this side has ever published
+## one (host) or received one (client), then bumped once per publish whose
+## rows differ from the last ones sent. A resend of unchanged rows keeps it.
+var roster_revision: int = 0
+## Roster messages this side has published (host) or applied (client). A guest
+## sees this climb every `ROSTER_RESEND_SEC` even when the seats are still.
+var roster_messages: int = 0
+## The last intent refusal this side heard ("" once one is accepted).
+var last_intent_error: String = ""
+## The host's last accepted echo for this side: {tick, intent} ({} before one).
+var last_intent_ack: Dictionary = {}
+## The prediction this side's last joined cast applied, until the host's
+## verdict settles it: {target, amount, intent, caster, skill, mana_before,
+## cooldown_before}. The last four are the READOUT half: a refusal puts them
+## back, an acceptance settles them to the host's echo.
+var _prediction: Dictionary = {}
+## The host's last loot verdict for this side: {drop_id, items} ({} before one).
+var last_loot_ack: Dictionary = {}
+## The last loot refusal this side heard ("" once one is accepted).
+var last_loot_error: String = ""
+
+var _peer: ENetMultiplayerPeer = null
+var _secret: String = ""
+var _tick: int = 0
+## The host's own last accepted intent tick. The host is a row of its own
+## roster, so its own casts are judged too -- and they must NOT enter `_peers`
+## (that would add a second host row to the roster).
+var _self_tick: int = 0
+var _accum: float = 0.0
+var _agents: Dictionary = {}
+var _peers: Dictionary = {}
+## The host's SEAT bodies: peer_id -> the host-side body it holds for that
+## player's claimed body id. The world binds one when it spawns or attaches the
+## player's body (`bind_seat_body`); `HostIntentResolver` reads it so a joined
+## cast resolves its caster through the session's peer -> body mapping instead
+## of a probe table. Emptied on leave, refusal and close.
+var _seat_bodies: Dictionary = {}
+## A client's copy of the host's roster. Empty on the host, which reads
+## `_peers` -- there is one peer table, never two.
+var _roster: Array = []
+## The rows of the last roster this host sent, so a revision bumps on a real
+## change and a periodic resend does not invent one.
+var _roster_signature: String = ""
+var _roster_resend_accum: float = 0.0
+var _joined_ok: bool = false
+var _awaiting_welcome: bool = false
+var _rtt_ms: int = -1
+var _handshake_started_ms: int = 0
+
+
+func is_live() -> bool:
+	return role != Role.OFFLINE and _peer != null
+
+
+## True only on the side that hosts and judges (a joined client is not).
+func is_hosting() -> bool:
+	return role == Role.HOSTING
+
+
+## Host a session. Returns {ok: bool, reason: String}; the reason is named.
+func host(port: int = DEFAULT_PORT, secret: String = "") -> Dictionary:
+	if is_live():
+		return {"ok": false, "reason": "net refused: this session is already live"}
+	var peer := ENetMultiplayerPeer.new()
+	var err: int = peer.create_server(port, MAX_CLIENTS)
+	if err != OK:
+		return {"ok": false, "reason": "net refused: cannot bind port %d (%s)" % [port, error_string(err)]}
+	_peer = peer
+	_secret = secret
+	role = Role.HOSTING
+	_tick = 0
+	_self_tick = 0
+	_accum = 0.0
+	_peers.clear()
+	_agents.clear()
+	_roster_signature = ""
+	_roster_resend_accum = 0.0
+	roster_revision = 0
+	roster_messages = 0
+	last_error = ""
+	close_reason = ""
+	return {"ok": true, "reason": ""}
+
+
+## Join a session. Returns {ok: bool, reason: String} for the LOCAL side; a
+## refusal from the host arrives later through `refused` and `last_error`.
+func join(address: String = "127.0.0.1", port: int = DEFAULT_PORT, secret: String = "") -> Dictionary:
+	if is_live():
+		return {"ok": false, "reason": "net refused: this session is already live"}
+	if address.strip_edges() == "":
+		return {"ok": false, "reason": "net refused: join needs an address"}
+	var peer := ENetMultiplayerPeer.new()
+	var err: int = peer.create_client(address, port)
+	if err != OK:
+		return {"ok": false, "reason": "net refused: cannot reach %s:%d (%s)" % [address, port, error_string(err)]}
+	_peer = peer
+	_secret = secret
+	role = Role.JOINED
+	_joined_ok = false
+	_awaiting_welcome = false
+	last_error = ""
+	close_reason = ""
+	_handshake_started_ms = Time.get_ticks_msec()
+	return {"ok": true, "reason": ""}
+
+
+## The host's snapshot, published at TICK_HZ. Shape:
+##   {entity_id: {p: Vector3, y: float}}  (t is stamped here)
+func publish_agents(agents: Dictionary) -> void:
+	if role != Role.HOSTING:
+		return
+	_agents = agents.duplicate(true)
+
+
+## Drive the wire. `delta` advances the host's publish clock; a caller that
+## only wants to service sockets may pass 0.
+func poll(delta: float = 0.0) -> void:
+	if _peer == null:
+		return
+	_peer.poll()
+	_drain()
+	if role == Role.JOINED and not _joined_ok and not _awaiting_welcome:
+		if _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+			_awaiting_welcome = true
+			_handshake_started_ms = Time.get_ticks_msec()
+			_send_to(1, {"type": MSG_HELLO, "version": protocol_version, "secret": _secret,
+				"agent": agent_id})
+	if role == Role.HOSTING:
+		_reap_peers()
+		_accum += delta
+		var step: float = 1.0 / TICK_HZ
+		while _accum >= step:
+			_accum -= step
+			_tick += 1
+			_broadcast_state()
+			# The seat list rides the same clock the transforms do: a client
+			# that missed a change hears the list again within a second.
+			_roster_resend_accum += step
+			if _roster_resend_accum >= ROSTER_RESEND_SEC:
+				_roster_resend_accum -= ROSTER_RESEND_SEC
+				_send_roster()
+
+
+func status() -> Dictionary:
+	var state := "offline"
+	if role == Role.HOSTING:
+		state = "hosting"
+	elif role == Role.JOINED:
+		state = "joined" if _joined_ok else "joining"
+	return {
+		"role": state,
+		"joined": _joined_ok,
+		"peer_id": _peer.get_unique_id() if _peer != null and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED else 0,
+		"players": _peers.size(),
+		"tick": _tick,
+		"agents": _agents.size(),
+		"rtt_ms": _rtt_ms,
+		"last_error": last_error,
+		"close_reason": close_reason,
+	}
+
+
+## This side's own peer id: the host's own seat while hosting, the id learned
+## at the welcome while joined, 0 while offline or still handshaking. The
+## intent gate uses it to submit the host's own cast to the same judge a
+## client's intent reaches.
+func self_peer_id() -> int:
+	if _peer == null:
+		return 0
+	if role == Role.JOINED:
+		return int(_peer.get_unique_id()) if _joined_ok else 0
+	return int(_peer.get_unique_id())
+
+
+## The host's roster (client ids), for a caller that needs the count or names.
+func peer_ids() -> Array:
+	var ids: Array = _peers.keys()
+	ids.sort()
+	return ids
+
+
+## The roster as rows: [{peer_id: int, agent: String, host: bool}], the host's
+## own seat first, then the accepted peers by id. The host answers from its one
+## peer table plus its own seat; a joined client answers from the copy the host
+## published. Always a copy -- a caller cannot mutate the roster by editing the
+## array it was handed.
+func roster() -> Array:
+	if role == Role.HOSTING:
+		return _host_roster()
+	return _roster.duplicate(true)
+
+
+func _host_roster() -> Array:
+	var rows: Array = []
+	# The host is a row of its own roster: a guest's seat list must show the
+	# player it is talking to, and one shape for every row means a consumer
+	# never has to guess which seat is the host.
+	if _peer != null:
+		rows.append({"peer_id": int(_peer.get_unique_id()), "agent": agent_id, "host": true})
+	var ids: Array = _peers.keys()
+	ids.sort()
+	for id in ids:
+		rows.append({"peer_id": int(id), "agent": peer_agent(int(id)), "host": false})
+	return rows
+
+
+## Tell every accepted peer what the roster is now. A client that hears this
+## replaces its copy whole -- a delta protocol would need a revision, and a
+## list of at most MAX_CLIENTS rows does not.
+##
+## `roster_revision` is the CONTENT version: it bumps only when the rows differ
+## from the last ones sent, so a join, a leave and a claimed-body change each
+## bump it once and a periodic resend bumps nothing. A resend is wire-only:
+## `roster_updated` is a CHANGE signal, so a still seat list never reaches the
+## UI. The revision travels with every message, a resend included, which is
+## what lets a client that missed a change resync from the next one.
+func _send_roster() -> void:
+	if role != Role.HOSTING or _peer == null:
+		return
+	var rows: Array = _host_roster()
+	var signature: String = var_to_str(rows)
+	var changed: bool = signature != _roster_signature
+	if changed:
+		_roster_signature = signature
+		roster_revision += 1
+	var payload := {"type": MSG_ROSTER, "peers": rows, "revision": roster_revision}
+	for id in _peers.keys():
+		_send_to(int(id), payload)
+	roster_messages += 1
+	if changed:
+		roster_updated.emit(rows.duplicate(true))
+
+
+## The last snapshot this side holds: the host's published one, or the
+## client's last received one.
+func agents() -> Dictionary:
+	return _agents
+
+
+func agent_position(entity_id: String) -> Vector3:
+	var rec: Variant = _agents.get(entity_id)
+	if rec is Dictionary:
+		return rec.get("p", Vector3.ZERO)
+	return Vector3.ZERO
+
+
+## The body a peer claimed at its handshake ("" when it claimed none). The
+## host's own id answers the body the host claims (`agent_id`): the host has no
+## handshake, and its seat has to read the same as everyone else's.
+func peer_agent(peer_id: int) -> String:
+	if role == Role.HOSTING and _peer != null and peer_id == int(_peer.get_unique_id()):
+		return agent_id
+	var rec: Variant = _peers.get(peer_id)
+	if rec is Dictionary:
+		return str(rec.get("agent", ""))
+	return ""
+
+
+## Seat the host-side body it holds for a joined peer's claimed body id. Only
+## the host seats a body, the peer must already be in the roster, the body must
+## be live, and its `entity_id` (when it carries one) must be the body the peer
+## claimed at its handshake -- a world that seats the wrong body is refused by
+## name instead of becoming the effect's target.
+## Returns {ok, reason}. The reason is named, in the wire refusal vocabulary.
+func bind_seat_body(peer_id: int, body) -> Dictionary:
+	if role != Role.HOSTING:
+		return {"ok": false, "reason": REFUSAL_PREFIX + "only the host seats a peer's body"}
+	if not _peers.has(peer_id):
+		return {"ok": false, "reason": REFUSAL_PREFIX + "peer %d is not in the roster" % peer_id}
+	if body == null or not is_instance_valid(body):
+		return {"ok": false, "reason": REFUSAL_PREFIX + "peer %d was handed no live body" % peer_id}
+	var claimed: String = peer_agent(peer_id)
+	if claimed.strip_edges().is_empty():
+		return {"ok": false, "reason": REFUSAL_PREFIX + "peer %d claimed no body at its handshake" % peer_id}
+	if "entity_id" in body:
+		var body_id: String = str(body.get("entity_id"))
+		if not body_id.strip_edges().is_empty() and body_id != claimed:
+			return {"ok": false, "reason": REFUSAL_PREFIX + "seat body '%s' is not the body peer %d claimed ('%s')" % [body_id, peer_id, claimed]}
+	_seat_bodies[peer_id] = body
+	return {"ok": true, "reason": ""}
+
+
+## Drop a peer's seat body (leave, kick, or a world that freed the body).
+func unbind_seat_body(peer_id: int) -> void:
+	_seat_bodies.erase(peer_id)
+
+
+## Seat the host-side body it holds for whichever joined peer CLAIMED that
+## body id. This is the door the WORLD's body spawn/attach calls: production
+## never has to know a peer id, because the body's own `entity_id` is matched
+## against the claims this host heard at handshake. Returns
+## {ok, reason, peer_id}; a body no connected peer claimed is refused by name
+## rather than seated as somebody's caster.
+func bind_seat_for_body(body) -> Dictionary:
+	if role != Role.HOSTING:
+		return {"ok": false, "reason": REFUSAL_PREFIX + "only the host seats a peer's body",
+			"peer_id": 0}
+	if body == null or not is_instance_valid(body):
+		return {"ok": false, "reason": REFUSAL_PREFIX + "no live body to seat", "peer_id": 0}
+	var body_id: String = ""
+	if "entity_id" in body:
+		body_id = str(body.get("entity_id")).strip_edges()
+	if body_id.is_empty():
+		return {"ok": false,
+			"reason": REFUSAL_PREFIX + "a body without an entity id cannot be seated", "peer_id": 0}
+	var peers: Array = _peers.keys()
+	peers.sort()
+	for raw in peers:
+		var peer_id := int(raw)
+		if peer_agent(peer_id) != body_id:
+			continue
+		var seated: Dictionary = bind_seat_body(peer_id, body)
+		if not bool(seated.get("ok", false)):
+			return {"ok": false, "reason": str(seated.get("reason", "")), "peer_id": peer_id}
+		return {"ok": true, "reason": "", "peer_id": peer_id}
+	return {"ok": false,
+		"reason": REFUSAL_PREFIX + "no connected peer claims body '%s'" % body_id,
+		"peer_id": 0}
+
+
+## Drop every seat that points at `body` -- a world that freed or replaced it.
+## Returns the number of seats dropped (0 is not an error: most bodies are
+## never seated).
+func unbind_seat_for_body(body) -> int:
+	var dropped: int = 0
+	var peers: Array = _seat_bodies.keys()
+	peers.sort()
+	for raw in peers:
+		var peer_id := int(raw)
+		if _seat_bodies.get(peer_id) == body:
+			_seat_bodies.erase(peer_id)
+			dropped += 1
+	return dropped
+
+
+## The body seated for a peer, or null. A freed body is dropped, never handed
+## back as a live one.
+func seat_body(peer_id: int):
+	var body: Variant = _seat_bodies.get(peer_id)
+	if body == null:
+		return null
+	if not is_instance_valid(body):
+		_seat_bodies.erase(peer_id)
+		return null
+	return body
+
+
+## The body seated for a claimed body id (the resolver's read). The host's own
+## seat answers too: `agent_id` is the body the host claims, and it is the same
+## actor a client sees on the roster.
+func seat_body_for_agent(entity_id: String) -> Node:
+	var wanted: String = entity_id.strip_edges()
+	if wanted.is_empty():
+		return null
+	var ids: Array = _seat_bodies.keys()
+	ids.sort()
+	for id in ids:
+		if peer_agent(int(id)) != wanted:
+			continue
+		var body = seat_body(int(id))
+		if body != null:
+			return body
+	return null
+
+
+## The host's judgement over one intent. Returns
+## {ok, code, reason, tick, local}. A refusal carries a NAMED code and never
+## removes the peer: the session survives a bad intent.
+##
+## The host's OWN seat is judged through this same door (it is a row of the
+## roster it publishes), but it is tracked on `_self_tick` rather than in
+## `_peers`: a host is not a connected peer, and writing it into the peer table
+## would duplicate its roster row. Its verdict is returned to the caller
+## directly, so no echo packet is sent.
+func submit_intent(peer_id: int, intent: Dictionary) -> Dictionary:
+	if role == Role.OFFLINE:
+		# The whole single-player game lives here; nothing is judged.
+		return {"ok": true, "local": true, "code": "", "reason": "", "tick": 0}
+	if role != Role.HOSTING:
+		var not_host: String = REFUSAL_PREFIX + "intent %s: this side is not the host" % NetAuthority.REFUSE_NOT_HOST
+		last_intent_error = not_host
+		return {"ok": false, "local": false, "code": NetAuthority.REFUSE_NOT_HOST,
+			"reason": not_host, "tick": -1}
+	# The wire NAMES the band it judges: a caller that derived one (through
+	# `NetAuthority.intent_for_skill`) is judged on its skill's band; an
+	# unlabelled intent is judged as the conservative band and labelled
+	# `band_source = "default"`, so the host never sees an omission.
+	var declared: Dictionary = NetAuthority.declare_band(intent)
+	var rec: Dictionary = _peers.get(peer_id, {})
+	var own: int = self_peer_id()
+	var is_self: bool = own != 0 and peer_id == own
+	var last_tick: int = _self_tick if is_self else int(rec.get("tick", 0))
+	var verdict: Dictionary = NetAuthority.judge(_peers.has(peer_id) or is_self, peer_agent(peer_id),
+		last_tick, declared, _tick)
+	if not bool(verdict.get("ok", false)):
+		var code: String = str(verdict.get("code", ""))
+		var reason: String = REFUSAL_PREFIX + "intent '%s' from peer %d: %s" % [
+			code, peer_id, str(verdict.get("detail", ""))]
+		last_intent_error = reason
+		intent_refused.emit(peer_id, code, reason)
+		if not is_self:
+			_send_to(peer_id, {"type": MSG_INTENT_REFUSED, "code": code, "reason": reason})
+		return {"ok": false, "local": false, "code": code, "reason": reason, "tick": -1}
+	# A peer's accepted intent is RESOLVED here -- EVERY kind -- against the
+	# host's own world, through the shared combat door. The host's own seat is
+	# skipped: its cast is about to execute locally, and applying it again would
+	# double it.
+	var applied: float = 0.0
+	# What the cast COST, read off the host's own world after the door ran:
+	# the caster's mana and the skill's remaining cooldown. -1 means "this body
+	# or skill cannot answer, leave the client's value alone".
+	var mana_readback: int = -1
+	var cooldown_readback: float = -1.0
+	# Only an intent that NAMES a skill is resolved: a real cast always does
+	# (`intent_for_skill`), and a nameless intent is the law's own fixture -- it
+	# is judged and echoed with `applied 0`, never given an effect it did not
+	# describe. Naming a skill the host cannot resolve is a refusal below.
+	if not is_self and NetAuthority.KINDS.has(str(declared.get("kind", ""))) \
+			and not str(declared.get("skill_id", "")).strip_edges().is_empty():
+		# The session is handed in: the resolver reads the host's SEAT bodies
+		# (peer -> claimed body id) before the entity registry, so a joined
+		# caster resolves through the peer mapping rather than a probe table.
+		var application: Dictionary = HostIntentResolver.apply(declared, self)
+		if not bool(application.get("ok", true)):
+			var apply_code: String = str(application.get("code", ""))
+			var apply_reason: String = REFUSAL_PREFIX + "intent '%s' from peer %d: %s" % [
+				apply_code, peer_id, str(application.get("detail", ""))]
+			last_intent_error = apply_reason
+			intent_refused.emit(peer_id, apply_code, apply_reason)
+			_send_to(peer_id, {"type": MSG_INTENT_REFUSED, "code": apply_code, "reason": apply_reason})
+			return {"ok": false, "local": false, "code": apply_code, "reason": apply_reason, "tick": -1}
+		applied = float(application.get("applied", 0.0))
+		mana_readback = int(application.get("mana", -1))
+		cooldown_readback = float(application.get("cooldown", -1.0))
+	var stamp: int = int(verdict.get("tick", _tick))
+	if is_self:
+		_self_tick = stamp
+	else:
+		rec["tick"] = stamp
+		_peers[peer_id] = rec
+	intent_accepted.emit(peer_id, declared, stamp)
+	if not is_self:
+		intent_applied.emit(peer_id, declared, applied)
+		_send_to(peer_id, {"type": MSG_INTENT_OK, "tick": stamp, "intent": declared,
+			"applied": applied, "mana": mana_readback, "cooldown": cooldown_readback})
+	return {"ok": true, "local": false, "code": "", "reason": "", "tick": stamp,
+		"applied": applied, "mana": mana_readback, "cooldown": cooldown_readback}
+
+
+## This side's path onto the gate. An offline session and the host's own body
+## play locally and are never judged; a joined client sends its intent and
+## hears the verdict later through `last_intent_ack` / `last_intent_error`.
+func send_intent(intent: Dictionary) -> Dictionary:
+	if role == Role.OFFLINE or role == Role.HOSTING:
+		return {"ok": true, "local": true, "sent": false, "code": "", "reason": "", "tick": _tick}
+	if _peer == null:
+		var no_wire: String = REFUSAL_PREFIX + "intent %s: this session has no wire" % NetAuthority.REFUSE_NOT_JOINED
+		last_intent_error = no_wire
+		return {"ok": false, "local": false, "sent": false,
+			"code": NetAuthority.REFUSE_NOT_JOINED, "reason": no_wire, "tick": -1}
+	# The intent that leaves this side always names its band (see
+	# `NetAuthority.declare_band`): the host should never have to guess.
+	_send_to(1, {"type": MSG_INTENT, "intent": NetAuthority.declare_band(intent)})
+	return {"ok": true, "local": false, "sent": true, "code": "", "reason": "", "tick": _tick}
+
+
+## The host's judgement over one peer's pickup. Returns
+## {ok, drop_id, items, code, reason}. The host resolves the peer's SEAT body
+## and runs the one pickup door on it, so the credit is that player's inventory
+## -- never a client-supplied id. A refusal names its code and the peer stays
+## joined.
+func submit_loot(peer_id: int, drop_id: String) -> Dictionary:
+	if role == Role.OFFLINE:
+		return {"ok": true, "local": true, "drop_id": drop_id, "items": [],
+			"code": "", "reason": ""}
+	if role != Role.HOSTING:
+		var not_host: String = REFUSAL_PREFIX + "loot: this side is not the host"
+		last_loot_error = not_host
+		return {"ok": false, "local": false, "drop_id": drop_id, "items": [],
+			"code": NetAuthority.REFUSE_NOT_HOST, "reason": not_host}
+	var result: Dictionary = HostLootResolver.apply(peer_id, drop_id, self)
+	if not bool(result.get("ok", false)):
+		var code: String = str(result.get("code", ""))
+		var reason: String = REFUSAL_PREFIX + "loot '%s' from peer %d: %s" % [
+			code, peer_id, str(result.get("reason", ""))]
+		last_loot_error = reason
+		loot_refused.emit(peer_id, drop_id, code, reason)
+		_send_to(peer_id, {"type": MSG_LOOT_REFUSED, "drop_id": drop_id,
+			"code": code, "reason": reason})
+		return {"ok": false, "local": false, "drop_id": drop_id, "items": [],
+			"code": code, "reason": reason}
+	var rows: Variant = result.get("items", [])
+	var items: Array = rows if rows is Array else []
+	loot_applied.emit(peer_id, drop_id, items)
+	_send_to(peer_id, {"type": MSG_LOOT_OK, "drop_id": drop_id, "items": items})
+	return {"ok": true, "local": false, "drop_id": drop_id, "items": items,
+		"code": "", "reason": str(result.get("reason", ""))}
+
+
+## This side's path to the host's loot door. Offline and the host's own seat
+## pick up locally; a joined client sends the request and hears the verdict
+## through `loot_acknowledged` / `loot_refused`.
+func request_loot(drop_id: String) -> Dictionary:
+	if role == Role.OFFLINE or role == Role.HOSTING:
+		return {"ok": true, "local": true, "sent": false, "drop_id": drop_id,
+			"code": "", "reason": ""}
+	if _peer == null or not _joined_ok:
+		var no_wire: String = REFUSAL_PREFIX + "loot: the handshake has not completed"
+		last_loot_error = no_wire
+		return {"ok": false, "local": false, "sent": false, "drop_id": drop_id,
+			"code": NetAuthority.REFUSE_NOT_JOINED, "reason": no_wire}
+	_send_to(1, {"type": MSG_LOOT, "drop_id": drop_id})
+	return {"ok": true, "local": false, "sent": true, "drop_id": drop_id,
+		"code": "", "reason": ""}
+
+
+func close(reason: String = "closed by caller") -> void:
+	if _peer != null:
+		_peer.close()
+		_peer = null
+	role = Role.OFFLINE
+	_joined_ok = false
+	_awaiting_welcome = false
+	_self_tick = 0
+	_peers.clear()
+	_seat_bodies.clear()
+	_roster = []
+	_prediction = {}
+	last_loot_ack = {}
+	last_loot_error = ""
+	_roster_signature = ""
+	_roster_resend_accum = 0.0
+	roster_revision = 0
+	roster_messages = 0
+	close_reason = reason
+
+
+## Record what a joined cast applied locally, so the host's verdict can settle
+## it. Only a joined side predicts; the host and an offline session record
+## nothing. `caster`, `skill`, `mana_before` and `cooldown_before` are the
+## readout half: the kinds of value the ack cannot be compared against unless
+## the client remembers what its own prediction did.
+func begin_prediction(target, applied: float, intent: Dictionary,
+		caster = null, skill = null, mana_before: int = -1,
+		cooldown_before: float = -1.0) -> void:
+	if role != Role.JOINED:
+		return
+	_prediction = {"target": target, "amount": float(applied),
+		"intent": intent.duplicate(true) if intent is Dictionary else {},
+		"caster": caster, "skill": skill, "mana_before": int(mana_before),
+		"cooldown_before": float(cooldown_before)}
+
+
+## The host confirmed the cast: move the predicted target to the authoritative
+## number by applying only the difference. Both numbers are signed health
+## deltas, so a mend (negative) settles by healing the gap the host did not.
+## A whiff or a full-health mend (applied 0) undoes the whole prediction, which
+## is exactly what "the host saw nothing change" means.
+func _settle_prediction(applied: float) -> void:
+	if _prediction.is_empty():
+		return
+	var predicted := float(_prediction.get("amount", 0.0))
+	var target = _prediction.get("target", null)
+	_prediction = {}
+	if not is_instance_valid(target):
+		return
+	var delta := applied - predicted
+	if absf(delta) < 0.001:
+		return
+	_apply_health_delta(target, delta)
+	prediction_reconciled.emit(predicted, applied)
+
+
+## The host refused the intent after it was predicted: put the predicted
+## amount back, and put the READOUT back with it. A refusal that arrives with
+## nothing predicted (a gate refusal, which never ran a cast) restores nothing
+## and says so through the code alone.
+##
+## A mend's prediction is NEGATIVE, so the health leg asks the SIZE of the
+## delta, not its sign: a refused mend used to leave its heal standing because
+## `predicted <= 0` read as "nothing happened".
+func _rollback_prediction(code: String) -> void:
+	if _prediction.is_empty():
+		return
+	var predicted := float(_prediction.get("amount", 0.0))
+	var target = _prediction.get("target", null)
+	var caster = _prediction.get("caster", null)
+	var skill = _prediction.get("skill", null)
+	var mana_before: int = int(_prediction.get("mana_before", -1))
+	var cooldown_before: float = float(_prediction.get("cooldown_before", -1.0))
+	_prediction = {}
+	var restored := false
+	if absf(predicted) > 0.001 and is_instance_valid(target):
+		_apply_health_delta(target, -predicted)
+		restored = true
+	if _restore_readout(caster, skill, mana_before, cooldown_before):
+		restored = true
+	readback_rolled_back.emit(mana_before, cooldown_before)
+	if restored:
+		prediction_rolled_back.emit(predicted, code)
+
+
+## Settle this side's readout to the host's numbers. Called BEFORE
+## `_settle_prediction` clears the record, because the body and the skill the
+## readout applies to live in it. A `-1` (or less) means the host could not
+## answer for that term, so the client's own value stands -- a refusal to guess
+## is always better than writing a zero the host never produced.
+func _settle_readback(mana: int, cooldown: float) -> void:
+	if _prediction.is_empty():
+		return
+	var caster = _prediction.get("caster", null)
+	var skill = _prediction.get("skill", null)
+	var touched := false
+	if is_instance_valid(caster) and "current_mana" in caster and mana >= 0:
+		if int(caster.current_mana) != mana:
+			caster.current_mana = mana
+			if caster.has_signal("mana_changed"):
+				caster.mana_changed.emit(caster.current_mana, caster.max_mana)
+		touched = true
+	if skill != null and is_instance_valid(skill) and cooldown >= 0.0 \
+			and skill.has_method("get_cooldown_remaining"):
+		skill.remaining_cooldown = cooldown
+		touched = true
+	if touched:
+		readback_settled.emit(mana, cooldown)
+
+
+## Put a body's mana and a skill's cooldown back to the recorded values. Only
+## a term the gate could read (>= 0) is written; nothing else is touched.
+func _restore_readout(caster, skill, mana_before: int, cooldown_before: float) -> bool:
+	var touched := false
+	if is_instance_valid(caster) and "current_mana" in caster and mana_before >= 0:
+		caster.current_mana = mana_before
+		if caster.has_signal("mana_changed"):
+			caster.mana_changed.emit(caster.current_mana, caster.max_mana)
+		touched = true
+	if skill != null and is_instance_valid(skill) and cooldown_before >= 0.0 \
+			and skill.has_method("get_cooldown_remaining"):
+		skill.remaining_cooldown = cooldown_before
+		touched = true
+	return touched
+
+
+## Positive delta damages, negative heals, through the body's own doors.
+func _apply_health_delta(target, delta: float) -> void:
+	var amount := int(round(absf(delta)))
+	if amount <= 0:
+		return
+	if delta > 0.0:
+		if target.has_method("take_damage"):
+			target.take_damage(amount, null, "", false)
+		return
+	if "health_component" in target and target.health_component != null \
+			and target.health_component.has_method("heal"):
+		target.health_component.heal(amount)
+	elif target.has_method("heal"):
+		target.heal(amount)
+
+
+# --- the wire ------------------------------------------------------------
+
+func _send_to(peer_id: int, message: Dictionary) -> void:
+	if _peer == null:
+		return
+	_peer.set_target_peer(peer_id)
+	_peer.put_packet(var_to_bytes(message))
+
+
+func _reap_peers() -> void:
+	if _peer == null:
+		return
+	var lost: bool = false
+	for id in _peers.keys():
+		var p: ENetPacketPeer = _peer.get_peer(id)
+		if p == null or p.get_state() != ENetPacketPeer.STATE_CONNECTED:
+			_peers.erase(id)
+			lost = true
+			peer_left.emit(id)
+	if lost:
+		_send_roster()
+	# A peer that is gone cannot keep a body the host resolves effects on.
+	for id in _seat_bodies.keys():
+		if not _peers.has(int(id)):
+			_seat_bodies.erase(int(id))
+
+
+func _broadcast_state() -> void:
+	if _peer == null or _peers.is_empty():
+		return
+	var payload := {"type": MSG_STATE, "tick": _tick, "agents": _agents}
+	# One packet per accepted peer. The engine's broadcast target is a
+	# SceneMultiplayer convention; on a raw packet peer the id is explicit, and
+	# naming each recipient also keeps a refused peer from ever hearing state.
+	for id in _peers.keys():
+		_send_to(int(id), payload)
+
+
+func _drain() -> void:
+	if _peer == null:
+		return
+	# A handler may CLOSE this side: a refusal from the host nulls `_peer` while
+	# this loop still holds packets. Read the peer once, stop the loop when it is
+	# gone, and never call a method on the null it left behind.
+	var peer: ENetMultiplayerPeer = _peer
+	while peer != null and peer.get_available_packet_count() > 0:
+		var from: int = peer.get_packet_peer()
+		var bytes: PackedByteArray = peer.get_packet()
+		if bytes.is_empty():
+			continue
+		var message: Variant = bytes_to_var(bytes)
+		if not (message is Dictionary):
+			# A packet this protocol does not speak. Named, not swallowed.
+			if role == Role.HOSTING:
+				_send_to(from, {"type": MSG_REFUSED,
+					"reason": REFUSAL_PREFIX + "unreadable handshake from peer %d" % from})
+			continue
+		_handle_message(from, message)
+		if _peer == null:
+			break
+
+
+func _handle_message(from: int, message: Dictionary) -> void:
+	var kind: String = str(message.get("type", ""))
+	if role == Role.HOSTING:
+		_handle_host_message(from, kind, message)
+	elif role == Role.JOINED:
+		_handle_client_message(kind, message)
+	else:
+		return
+
+
+func _handle_host_message(from: int, kind: String, message: Dictionary) -> void:
+	if kind == MSG_INTENT:
+		var wire_intent: Variant = message.get("intent", {})
+		submit_intent(from, wire_intent if wire_intent is Dictionary else {})
+		return
+	if kind == MSG_LOOT:
+		submit_loot(from, str(message.get("drop_id", "")))
+		return
+	if kind != MSG_HELLO:
+		# Before a handshake nothing else is allowed through.
+		if not _peers.has(from):
+			_send_to(from, {"type": MSG_REFUSED,
+				"reason": REFUSAL_PREFIX + "expected hello from peer %d, got '%s'" % [from, kind]})
+		return
+	var version: int = int(message.get("version", -1))
+	if version != protocol_version:
+		_refuse(from, "protocol version %d (this session speaks %d)" % [version, protocol_version])
+		return
+	var secret: String = str(message.get("secret", ""))
+	if secret != _secret:
+		_refuse(from, "wrong secret")
+		return
+	_peers[from] = {"agent": str(message.get("agent", "")), "tick": 0}
+	_send_to(from, {"type": MSG_WELCOME, "peer_id": from, "tick": _tick,
+		"version": protocol_version})
+	peer_joined.emit(from)
+	# The welcome is one peer's business; the roster is everyone's, and it is
+	# what makes a guest's seat list equal to the host's.
+	_send_roster()
+
+
+func _refuse(peer_id: int, why: String) -> void:
+	var reason: String = REFUSAL_PREFIX + why
+	_send_to(peer_id, {"type": MSG_REFUSED, "reason": reason})
+	last_error = reason
+	# The host keeps its own world; it only stops speaking to this peer.
+	_peers.erase(peer_id)
+	_seat_bodies.erase(peer_id)
+	peer_left.emit(peer_id)
+	# A refusal at the handshake took no seat, so this publish changes nothing
+	# and the revision stays where it was.
+	_send_roster()
+
+
+func _handle_client_message(kind: String, message: Dictionary) -> void:
+	if kind == MSG_REFUSED:
+		last_error = str(message.get("reason", REFUSAL_PREFIX + "refused without a reason"))
+		role = Role.OFFLINE
+		_joined_ok = false
+		_awaiting_welcome = false
+		_roster = []
+		if _peer != null:
+			_peer.close()
+			_peer = null
+		refused.emit(last_error)
+		return
+	if kind == MSG_WELCOME:
+		if int(message.get("version", -1)) != protocol_version:
+			last_error = REFUSAL_PREFIX + "welcome carries protocol version %s" % str(message.get("version", "?"))
+			return
+		_joined_ok = true
+		_awaiting_welcome = false
+		_rtt_ms = Time.get_ticks_msec() - _handshake_started_ms
+		_tick = int(message.get("tick", 0))
+		joined.emit(_peer.get_unique_id() if _peer != null else 0)
+		return
+	if kind == MSG_INTENT_OK:
+		var accepted_intent: Variant = message.get("intent", {})
+		last_intent_ack = {"tick": int(message.get("tick", -1)),
+			"intent": accepted_intent.duplicate(true) if accepted_intent is Dictionary else {},
+			"applied": float(message.get("applied", 0.0)),
+			"mana": int(message.get("mana", -1)),
+			"cooldown": float(message.get("cooldown", -1.0))}
+		# Readout first: `_settle_prediction` clears the record the readout
+		# applies to (the caster body and the runtime skill).
+		_settle_readback(int(last_intent_ack.get("mana", -1)),
+			float(last_intent_ack.get("cooldown", -1.0)))
+		_settle_prediction(float(last_intent_ack.get("applied", 0.0)))
+		last_intent_error = ""
+		intent_acknowledged.emit(int(last_intent_ack.get("tick", -1)))
+		return
+	if kind == MSG_INTENT_REFUSED:
+		# A refused intent is not a refused session: the peer stays joined.
+		var refused_code: String = str(message.get("code", ""))
+		last_intent_error = str(message.get("reason", REFUSAL_PREFIX + "intent %s" %
+			str(message.get("code", "?"))))
+		_rollback_prediction(refused_code)
+		intent_refused.emit(_peer.get_unique_id() if _peer != null else 0,
+			refused_code, last_intent_error)
+		return
+	if kind == MSG_LOOT_OK:
+		var drop_name: String = str(message.get("drop_id", ""))
+		var rows: Variant = message.get("items", [])
+		var credited: Array = rows if rows is Array else []
+		last_loot_ack = {"drop_id": drop_name, "items": credited.duplicate(true)}
+		last_loot_error = ""
+		loot_acknowledged.emit(drop_name, credited)
+		return
+	if kind == MSG_LOOT_REFUSED:
+		# A refused pickup is not a refused session: the peer stays joined and
+		# nothing moved on this side.
+		var refused_drop: String = str(message.get("drop_id", ""))
+		var loot_code: String = str(message.get("code", ""))
+		last_loot_error = str(message.get("reason", REFUSAL_PREFIX + "loot %s" % loot_code))
+		loot_refused.emit(_peer.get_unique_id() if _peer != null else 0,
+			refused_drop, loot_code, last_loot_error)
+		return
+	if kind == MSG_STATE:
+		_tick = int(message.get("tick", 0))
+		var incoming: Variant = message.get("agents", {})
+		_agents = incoming.duplicate(true) if incoming is Dictionary else {}
+		agents_updated.emit(_agents, _tick)
+		return
+	if kind == MSG_ROSTER:
+		# Take the list whole, resend or not: a client holds no history, so the
+		# message that arrives is the truth, and its revision says which truth.
+		var peers: Variant = message.get("peers", [])
+		_roster = peers.duplicate(true) if peers is Array else []
+		roster_revision = int(message.get("revision", 0))
+		roster_messages += 1
+		roster_updated.emit(_roster.duplicate(true))

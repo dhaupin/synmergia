@@ -135,7 +135,12 @@ func execute_skill(skill: Skill, target = null, ground_pos: Vector3 = Vector3.ZE
 			var ground: Vector3 = ground_pos if (upgraded_skill.is_ground_targeted and ground_pos != Vector3.ZERO) else Vector3.ZERO
 			var cs_tree := Engine.get_main_loop() as SceneTree
 			var combat_system := cs_tree.root.get_node_or_null(NodePath("CombatSystem")) if cs_tree and cs_tree.root else null
-			if combat_system == null or not combat_system.execute_skill(get_parent(), upgraded_skill, target, ground):
+			# The door returns a VERDICT dictionary, and a refusal is NON-EMPTY:
+			# `not verdict` on a refusal dict is false, so a refused cast (a wall
+			# between the bodies, a net refusal) used to read as success and set
+			# the GCD. Ask the verdict's own success flag.
+			var verdict = combat_system.execute_skill(get_parent(), upgraded_skill, target, ground) if combat_system != null else null
+			if verdict == null or not bool(verdict.get("success", false)):
 				return false
 			gcd_remaining = gcd_duration
 			skill_finished.emit(upgraded_skill)

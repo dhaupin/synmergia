@@ -8,11 +8,11 @@ id = "main"
 display_name = "Synmergia - the spawn plaza's wildlife"
 enemy_batches = [{
 "bearing_deg": 250.0,
-"reach_rad": 0.018,
+"reach_rad": 0.0055,
 "template_id": "wolf"
 }, {
 "bearing_deg": 285.0,
-"reach_rad": 0.022,
+"reach_rad": 0.0065,
 "template_id": "wolf"
 }, {
 "bearing_deg": 70.0,
@@ -27,87 +27,87 @@ town_npcs = [{
 "bearing_deg": 200.0,
 "frame": "spawn",
 "npc_id": "npc_village_elder",
-"reach_rad": 0.009
+"reach_rad": 0.0012
 }, {
 "bearing_deg": 44.0,
 "frame": "spawn",
 "npc_id": "npc_blacksmith_village",
-"reach_rad": 0.012
+"reach_rad": 0.0011
 }, {
 "bearing_deg": -14.0,
 "frame": "spawn",
 "npc_id": "npc_merchant_general",
-"reach_rad": 0.013
+"reach_rad": 0.0026
 }, {
 "bearing_deg": 20.0,
 "frame": "spawn",
 "npc_id": "npc_herbalist_village",
-"reach_rad": 0.012
+"reach_rad": 0.0022
 }, {
 "bearing_deg": -60.0,
 "frame": "spawn",
 "npc_id": "npc_banker_village",
-"reach_rad": 0.011
+"reach_rad": 0.0028
 }, {
 "bearing_deg": 160.0,
 "frame": "spawn",
 "npc_id": "npc_skill_academy_village",
-"reach_rad": 0.012
+"reach_rad": 0.0027
 }, {
 "bearing_deg": 110.0,
 "frame": "spawn",
 "npc_id": "npc_jeweler_haven",
-"reach_rad": 0.012
+"reach_rad": 0.0024
 }, {
 "bearing_deg": 135.0,
 "frame": "spawn",
 "npc_id": "npc_tidewright_fenwick",
-"reach_rad": 0.012
+"reach_rad": 0.0025
 }, {
 "bearing_deg": 60.0,
 "frame": "capitol",
 "npc_id": "npc_armory_capital",
-"reach_rad": 0.005
+"reach_rad": 0.0017
 }, {
 "bearing_deg": -120.0,
 "frame": "capitol",
 "npc_id": "npc_skill_academy_capital",
-"reach_rad": 0.005
+"reach_rad": 0.0017
 }, {
 "bearing_deg": -30.0,
 "frame": "capitol",
 "npc_id": "npc_black_market_fixer",
-"reach_rad": 0.007
+"reach_rad": 0.0017
 }, {
 "bearing_deg": 0.0,
 "frame": "capitol",
 "npc_id": "npc_banker_capital",
-"reach_rad": 0.007
+"reach_rad": 0.0017
 }, {
 "bearing_deg": 95.0,
 "frame": "capitol",
 "npc_id": "npc_blacksmith_capital",
-"reach_rad": 0.006
+"reach_rad": 0.0017
 }, {
 "bearing_deg": 25.0,
 "frame": "capitol",
 "npc_id": "npc_merchant_capital",
-"reach_rad": 0.006
+"reach_rad": 0.0017
 }, {
 "bearing_deg": -70.0,
 "frame": "capitol",
 "npc_id": "npc_herbalist_capital",
-"reach_rad": 0.006
+"reach_rad": 0.0017
 }, {
 "bearing_deg": 150.0,
 "frame": "capitol",
 "npc_id": "npc_elder_capital",
-"reach_rad": 0.006
+"reach_rad": 0.0017
 }, {
 "bearing_deg": -95.0,
 "frame": "capitol",
 "npc_id": "npc_concord_herald",
-"reach_rad": 0.006
+"reach_rad": 0.0017
 }]
 guards = [{
 "bearing_deg": 15.0,
@@ -156,6 +156,144 @@ structures = [{
 "reach_rad": 0.00045
 }]
 
+biomes = [{
+"biome_id": 0,
+"ground_color": Color(0.16, 0.26, 0.32, 1),
+"detail_km2": 0,
+"grass_km2": 0,
+"name": "ocean_deep",
+"stone_km2": 0,
+"tree_km2": 0
+}, {
+"biome_id": 1,
+"ground_color": Color(0.3, 0.44, 0.46, 1),
+"detail_km2": 0,
+"grass_km2": 0,
+"name": "ocean_shelf",
+"stone_km2": 0,
+"tree_km2": 0
+}, {
+"biome_id": 2,
+"ground_color": Color(0.72, 0.64, 0.45, 1),
+"detail_km2": 80,
+"grass_km2": 22000,
+"name": "shore",
+"stone_km2": 700,
+"tree_km2": 12
+}, {
+"biome_id": 3,
+"ground_color": Color(0.55, 0.53, 0.5, 1),
+"detail_km2": 90,
+"grass_km2": 30000,
+"name": "alpine",
+"stone_km2": 4200,
+"tree_km2": 0
+}, {
+"biome_id": 4,
+"ground_color": Color(0.7, 0.7, 0.62, 1),
+"detail_km2": 90,
+"grass_km2": 30000,
+"name": "tundra",
+"stone_km2": 2400,
+"tree_km2": 0
+}, {
+"biome_id": 5,
+"ground_color": Color(0.8, 0.68, 0.42, 1),
+"detail_km2": 80,
+"grass_km2": 9000,
+"name": "desert",
+"stone_km2": 700,
+"tree_km2": 0
+}, {
+"biome_id": 6,
+"ground_color": Color(0.38, 0.4, 0.24, 1),
+"detail_km2": 116,
+"grass_km2": 90000,
+"name": "swamp",
+"stone_km2": 350,
+"tree_km2": 34
+}, {
+"biome_id": 7,
+"ground_color": Color(0.26, 0.42, 0.32, 1),
+"detail_km2": 190,
+"grass_km2": 120000,
+"name": "taiga",
+"stone_km2": 1100,
+"tree_km2": 150
+}, {
+"biome_id": 8,
+"ground_color": Color(0.22, 0.45, 0.24, 1),
+"detail_km2": 240,
+"grass_km2": 190000,
+"name": "forest",
+"stone_km2": 800,
+"tree_km2": 160
+}, {
+"biome_id": 9,
+"ground_color": Color(0.4, 0.56, 0.3, 1),
+"detail_km2": 330,
+"grass_km2": 250000,
+"name": "grassland",
+"stone_km2": 2600,
+"tree_km2": 60
+}, {
+"biome_id": 10,
+"ground_color": Color(0.48, 0.58, 0.4, 1),
+"detail_km2": 160,
+"grass_km2": 170000,
+"name": "alpine_meadow",
+"stone_km2": 1800,
+"tree_km2": 0
+}, {
+"biome_id": 11,
+"ground_color": Color(0.28, 0.37, 0.46, 1),
+"detail_km2": 0,
+"grass_km2": 0,
+"name": "lake",
+"stone_km2": 0,
+"tree_km2": 0
+}, {
+"biome_id": 12,
+"ground_color": Color(0.3, 0.4, 0.45, 1),
+"detail_km2": 0,
+"grass_km2": 0,
+"name": "river",
+"stone_km2": 0,
+"tree_km2": 0
+}, {
+"biome_id": 13,
+"ground_color": Color(0.14, 0.38, 0.18, 1),
+"detail_km2": 240,
+"grass_km2": 220000,
+"name": "jungle",
+"stone_km2": 400,
+"tree_km2": 170
+}, {
+"biome_id": 14,
+"ground_color": Color(0.62, 0.55, 0.26, 1),
+"detail_km2": 190,
+"grass_km2": 140000,
+"name": "savanna",
+"stone_km2": 900,
+"tree_km2": 20
+}, {
+"biome_id": 15,
+"ground_color": Color(0.52, 0.52, 0.32, 1),
+"detail_km2": 190,
+"grass_km2": 140000,
+"name": "steppe",
+"stone_km2": 2000,
+"tree_km2": 0
+}, {
+"biome_id": 16,
+"ground_color": Color(0.55, 0.34, 0.26, 1),
+"detail_km2": 90,
+"grass_km2": 40000,
+"name": "badlands",
+"stone_km2": 4000,
+"tree_km2": 0
+}]
+
 # SLICE 2 adds the two rosters that were still constants in the scene:
 # `town_npcs` (VILLAGE_NPC_BATCH + CAPITOL_NPC_BATCH, folded into one list with
 # a `frame` column so the frame is authored instead of implied by which
@@ -189,3 +327,20 @@ structures = [{
 # This comment sits at the END of the file on purpose: in Godot 4.7.2 a '#'
 # line directly before a multi-line value silently swallows that value (the
 # container catalog lost its rows to exactly that, #181).
+#
+# SLICE 4 adds `biomes`: the main world's four authored density tables, which
+# sat in scenes/worlds/terrain_provider.gd as TREE_DENSITY_KM2,
+# DETAIL_DENSITY_KM2, STONE_DENSITY_KM2 and GRASS_DENSITY_KM2 -- while that
+# file's own comment called them "the one art knob, deliberately data". The
+# values are VERBATIM from those constants (a move, not a retune); the only
+# edits are the rows the old `get(bid, 0.0)` used to fill in by default, which
+# are authored as 0.0 here so no band is silently unwritten. Rows cover every
+# biome id TerrainGen.BiomeId can emit (0..16) because a band the law emits and
+# the record omits is a refusal, not a fallback: the water bands (deep, shelf,
+# lake, river) author zero, which is a decision a designer can change, not an
+# omission. SLICE 5 authors `ground_color` on every row too: the palette used to
+# live as a `match` table in TerrainGen, so retuning a band's paint meant editing
+# the terrain law. The values are VERBATIM from that table (a move, not a
+# retune), the law keeps only the per-direction wobble and publishes these rows
+# as the palette, and the built-ins remain the fallback for a boot with no
+# resolved record (`test_biome_bands` fails naming any code whose two disagree).

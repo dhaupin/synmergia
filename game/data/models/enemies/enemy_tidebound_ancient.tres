@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "enemy_tidebound_ancient"
+display_name = "enemy_tidebound_ancient"
+kind = 0
+asset_path = "res://data/models/enemies/enemy_tidebound_ancient.glb"
+scale = 1.5
+animation_clips = {"idle": "idle", "walk": "walk"}
+generator = "scripts/gen_enemy_models.py"
+license = "MIT"
