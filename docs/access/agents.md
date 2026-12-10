@@ -80,6 +80,110 @@ godot --headless --server --path game/
 
 The door is local development and self-hosted surface, not a public API. For remote access, put an authenticated TLS proxy in front of it and set a token.
 
+That command is the FAST lane and it has no eyes: `/see` answers a labelled
+tree. When you need to see the game, pick one of the four runs below.
+
+## Play in every mode
+
+The wire never changes (`/observe`, `/act`, `/wait_for`, `/events`, `/see`). Only
+the renderer changes, and the renderer decides what `/see` can answer.
+
+| Mode | Use it for | `/see` answers |
+|---|---|---|
+| Headless | fast play, world state, CI | `mode: "structure"` (handles, no picture) |
+| Native with a renderer | "does it look right on this host" | `mode: "image"`, `provider: "engine"`, a PNG path |
+| Dev container (noVNC) | a person driving in a browser tab | screenshots in `game/captures/screenshots/` |
+| Browser / wasm | the shipped client | `mode: "image"`, `provider: "engine"` / `"eyestruct"` / `"session"` |
+
+**Headless** -- no renderer, so `see` says so and lists the surface instead:
+
+```bash
+SYN_AGENT=1 SYN_AGENT_DOOR_PORT=3789 godot --headless --server --path game/
+```
+
+**Native with a renderer** -- one command, one frame per `/see`:
+
+```bash
+sh scripts/play_native.sh            # 800x450 on a throwaway X display
+sh scripts/play_native.sh 1280 720   # bigger, slower
+curl -s -X POST http://127.0.0.1:3789/see
+```
+
+The script finds a renderer or stages one: **Vulkan on lavapipe** (Mesa's
+software Vulkan driver) by default, because a bare Xvfb has no GLX and
+`--rendering-driver opengl3` crashes there. `RENDERER=opengl3` suits a host with
+real GL; `scripts/probe_hud_pixels.sh` is the fixed-frame colour-blind receipt
+and needs the same GLX it does not have.
+
+**Dev container** -- a human watches and clicks through noVNC:
+
+```bash
+START_MODE=dev docker compose up      # Xvfb + xfwm4 + x11vnc + noVNC on :6080
+```
+
+**Browser / wasm** -- labels, not coordinates, over the shipped client:
+
+```bash
+node scripts/agent_play/play.mjs start
+node scripts/agent_play/play.mjs look
+node scripts/agent_play/play.mjs act "Start playing"
+node scripts/agent_play/play.mjs shot --out /tmp/f.png
+```
+
+In the page the descriptor carries the PNG itself as `base64` (an exported build
+cannot hand back a `res://` path). If the door is blind, `shot --cdp-port 9333`
+borrows the browser through gamestruct's eyestruct adapter, and the descriptor
+names that lane (`provider: "eyestruct"`).
+
+### The first-boot journey
+
+`Start` -> `Create Account` -> `Username`, `Password`, `Display Name`, `Email`
+-> **the PRIMARY button submits**. `Create Account` is a toggle: it flips the
+form into register mode and a second press flips back, so pressing it twice
+registers nothing. Then: Lobby -> `Create` -> species -> class -> `Enter World`.
+
+Wait on state, not on a clock -- `wait_for {"in_world": true}` on the door,
+`play wait in_world` on the rig. A body that reads right carries `in_world:
+true`, a player id, and health and mana in `observe().player`.
+
+### What a frame proves
+
+A frame proves what is DRAWN. `observe()` and the event ring prove what is
+SIMULATED. Report each for its own question and say which one you used.
+Software rendering is slow (seconds per frame at 1280x720), so never quote a
+frame rate from it. A sound claim needs a host with an audio device; the CI and
+sandbox runs use the dummy driver, so "nothing was heard" stays true there.
+
+### The first twenty minutes
+
+The offline journey needs no account and is the fastest way to a body:
+
+```bash
+GL_PREFIX=$HOME/.local/share/synmergia-tools/xsys \
+SYN_AGENT_DOOR_PORT=3789 sh scripts/play_native.sh 800 450
+```
+
+`Start playing` -> `Continue offline` -> Lobby -> `Create New` -> `Choose Human`
+-> `Play Warrior` -> `Enter World`, then wait on `{"in_world": true}`. Every
+`/observe` row carries `id`, `action` (the spoken label) and `verb`; there is no
+`name` key, so match a label on `action` and fall back to `id`.
+
+Five traps, each with the file that owns it:
+
+- **The drawn window is not the canvas.** The project stretches a 1280x720
+  canvas into the window, so a layout law that reads only the canvas places a
+  panel where the frame cannot show it (`ui/components/notification_toast.gd`).
+- **The content boot is slow.** Model records landed 41.9 s after ready here, so
+  a 6 s mount retry expired and the hero stayed a placeholder
+  (`entities/player/player_base.gd`).
+- **A placeholder must be named** for the model-hide pass to find it
+  (`BodyPlaceholder` in `scenes/worlds/globe_world.gd` and
+  `core/services/agent_body_service.gd`).
+- **Zone notices belong to players**, not to every body that crosses a seam
+  (`core/services/zone_manager.gd`).
+- **A desktop run keeps a durable snapshot; a `--script` run does not**
+  (`adapters/persistence/durable_store.gd`, `SYN_DURABLE=1|0`).
+
 ## Tokens: one shared secret, or one per principal
 
 Two modes, both fail closed (a tokenless call is `401`, and `/health` alone

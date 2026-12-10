@@ -1,6 +1,4 @@
-
-
-
+## MainMenu - the title screen: login, character select entry and quit.
 extends Control
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 const Brand = preload("res://core/utils/branding.gd")

@@ -1,0 +1,54 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/enemy_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "vault_warden"
+display_name = "The Vault Warden"
+description = "The last signature on the deposit's ledger, still walking its round under six feet of standing water. It counts the strongbox every lap and writes the same line: contents secure. The seam behind it has been open for a hundred years."
+enemy_type = 3
+level = 62
+faction = "hostile"
+health = 9500
+mana = 480
+stamina = 300
+strength = 88
+agility = 28
+intelligence = 52
+vitality = 120
+attack_power = 146
+attack_damage_min = 128
+attack_damage_max = 176
+spell_power = 104
+armor = 88
+resistance = 68
+crit_chance = 0.15
+crit_damage = 0.4
+attack_range = 3.0
+attack_speed = 0.85
+move_speed = 3.0
+aggro_range = 18.0
+chase_range = 40.0
+wander_range = 9.0
+see_stealth = false
+is_aggressive = true
+is_passive = false
+is_elite = false
+is_boss = true
+is_social = false
+loot_table_id = "loot_sunken_vault"
+secondary_loot_table_id = "loot_elite_ore"
+gold_min = 900
+gold_max = 1500
+xp_reward = 9000
+skills = Array[String](["monster_grip", "monster_cleave"])
+movement_profile_id = ""
+hitbox_profile_id = "hitbox_beast_medium"
+icon_path = ""
+scale = 1.8
+animation_set = "void"
+model_id = "enemy_vault_warden"
+respawn_time = 3600.0
+despawn_time = 0.0
+difficulty_modifier = 3.0

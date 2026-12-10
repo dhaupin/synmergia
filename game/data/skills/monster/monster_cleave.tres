@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="SkillSchema" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/skill.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "monster_cleave"
+display_name = "Cleave"
+description = "A wide, heavy swing that catches everything in front of the body."
+icon_path = ""
+skill_type = 0
+target_type = 0
+mana_cost = 0
+cooldown = 9.0
+cast_time = 0.0
+animation_duration = 0.5
+range = 3.0
+aoe_radius = 2.2
+effects = [{"type": "damage", "value": 22}]
+required_level = 1
+required_class = ""

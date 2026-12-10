@@ -99,8 +99,18 @@ func _run() -> void:
 	source_zone.zone_center = Vector3(400, 0, 400)
 	source_zone.zone_radius = 60.0
 	zm.register_zone(source_zone)
+	# Stand the body IN the source zone before entering it: the place law
+	# (WorldService use_gateway -> GatewayRecord.place_refusal) refuses a
+	# door you are not standing in, and the seamless detector claims a body
+	# by position -- a hero left at the world origin is in whatever zone
+	# owns that circle, not the one this harness just made.
+	player.global_position = Vector3(400, 0, 400)
+	zm.entity_exit_zone(player)
+	await process_frame
 	zm.entity_enter_zone(player, source_zone)
 	await process_frame
+	_assert(str(zm.get_entity_zone_id(player)) == "portal_test_zone",
+		"the harness stands the hero in the portal's own zone")
 
 	var dest: Dictionary = ws.use_gateway(gateway_id, player)
 	_assert(not dest.is_empty(), "use_gateway teleports the player")

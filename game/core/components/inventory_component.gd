@@ -85,6 +85,12 @@ func equipment_capacity() -> int:
 
 var _inventory: Array = []
 var _equipment: Dictionary = {}	 # EquipSlot -> Item
+## The mounted gear VIEW of the equipment state: equip_slot ->
+## {attachment, node, model_id}. Never the truth -- refresh_gear_visuals()
+## reconciles it against _equipment, so a slot's mesh cannot drift from the
+## item in it (the owner's one-asset law, see GearMount).
+var _gear_nodes: Dictionary = {}
+var _gear_body_warned: bool = false
 ## The equipment stat delta currently applied to the owner (stat -> amount).
 ## Tracked so _apply_equipment_stats subtracts the old delta before adding the
 ## new one -- add_stat has no inverse, so a plain re-add would stack bonuses.
@@ -121,6 +127,10 @@ func _ready() -> void:
 	for i in inventory_capacity():
 		_inventory.append(null)
 	_ensure_equip_gate()
+	# A LOADED bag arrives as a detached component (from_dict) and is attached
+	# to the body afterwards, so the mount happens here. Deferred: the body's
+	# own model mounts on its own deferral.
+	refresh_gear_visuals.call_deferred()
 
 func _init() -> void:
 	_ensure_equip_gate()
@@ -350,6 +360,34 @@ func _sanitize_equipment_slots() -> void:
 			_inventory.append(item)
 	_equip_gate.reset(_equipment)
 
+## The all-or-nothing pre-flight: could this bag hold ALL of `quantity`?
+## `add_item` calls exactly this before placing, and a producer that would
+## CONSUME something to make the item (the forge) calls it first -- so the
+## bag's capacity law has one home and a lost craft cannot happen after the
+## inputs are gone. No side effects: the signals stay on add_item.
+func can_add(item: Item, quantity: int = 1) -> bool:
+	if item == null or item.id == "":
+		return false
+	var want: int = quantity if quantity > 1 else maxi(1, int(item.current_stack))
+	var stackable: bool = item.stack_size > 1
+	var stack_space := 0
+	if stackable:
+		for i in range(_inventory.size()):
+			var slot_item: Item = _inventory[i]
+			if slot_item and slot_item.id == item.id:
+				stack_space += maxi(0, slot_item.stack_size - slot_item.current_stack)
+	var empty_count: int = maxi(0, inventory_capacity() - _inventory.size())
+	for i in range(_inventory.size()):
+		if _inventory[i] == null:
+			empty_count += 1
+	var per_slot: int = item.stack_size if stackable else 1
+	if want > stack_space + empty_count * per_slot:
+		return false
+	if _current_weight + float(want) * item.weight > _max_weight:
+		return false
+	return true
+
+
 func add_item(item: Item, quantity: int = 1) -> bool:
 	# Security: Check for item duplication exploit. The component may
 	# live outside the scene tree (pre-boot stubs, detached pickups), and
@@ -381,28 +419,17 @@ func add_item(item: Item, quantity: int = 1) -> bool:
 	var stackable: bool = item.stack_size > 1
 
 	# -- Pre-flight: can the bag hold ALL of it? (all-or-nothing) --
-	var stack_space := 0
-	if stackable:
-		for i in range(_inventory.size()):
-			var slot_item: Item = _inventory[i]
-			if slot_item and slot_item.id == item.id:
-				stack_space += maxi(0, slot_item.stack_size - slot_item.current_stack)
-	var empty_count: int = maxi(0, inventory_capacity() - _inventory.size())
-	for i in range(_inventory.size()):
-		if _inventory[i] == null:
-			empty_count += 1
-	var per_slot: int = item.stack_size if stackable else 1
-	var slot_capacity: int = stack_space + empty_count * per_slot
-	if want > slot_capacity:
+	# The law lives in can_add, so a producer (the forge) asks the bag
+	# BEFORE it consumes anything and gets the same answer this door does.
+	if not can_add(item, quantity):
 		inventory_full.emit()
 		var hub := _resolve_service("EventHub")
 		if hub:
 			hub.emit_signal("inventory_full", get_parent())
 		return false
-	if _current_weight + float(want) * item.weight > _max_weight:
-		return false
 
 	# -- Place: stack first, then per-slot duplicates --
+	var per_slot: int = item.stack_size if stackable else 1
 	var remaining: int = want
 	if stackable:
 		remaining -= _try_stack_item(item, remaining)
@@ -688,6 +715,124 @@ func get_equipped(equip_slot: int) -> Item:
 ## Get all equipment
 func get_all_equipment() -> Dictionary:
 	return _equipment.duplicate()
+
+## --- Gear visuals: the equipment state is the truth, the node is the view ---
+## ONE door for every mutation: equip, unequip, a forced strip, a sanitizer
+## repair and a LOAD all end up here (from_dict rebuilds the state on a
+## detached component, and _ready mounts whatever it carries). A body with no
+## mounted model is not an error -- a bag in a bank, a trade window or a
+## fixture has no body to dress -- so it mounts nothing and says so once.
+func refresh_gear_visuals() -> void:
+	var wanted := {}
+	for slot in _equipment.keys():
+		var item: Item = _equipment.get(slot)
+		if item is Item and not str(item.gear_model_id).is_empty():
+			wanted[slot] = item
+	# Drop a mounted node whose slot no longer carries that same model
+	# (un-equip, a swap, a forced strip, or a sanitizer repair).
+	for slot in _gear_nodes.keys():
+		var keep: String = str(wanted[slot].gear_model_id) if wanted.has(slot) else ""
+		if keep != str((_gear_nodes[slot] as Dictionary).get("model_id", "")):
+			_free_gear_node(slot)
+	if wanted.is_empty():
+		return
+	var body := _gear_body()
+	var root: Node = body.get("body_model") if body != null else null
+	if root == null:
+		if not _gear_body_warned:
+			_gear_body_warned = true
+			_refuse_gear("the body has no mounted model yet -- gear stays in the bag until it does")
+		return
+	var species := ""
+	var body_type := ""
+	if body.has_method("resolve_species_id"):
+		species = str(body.resolve_species_id())
+	if body.has_method("resolve_body_type"):
+		body_type = str(body.resolve_body_type())
+	var profile := BodyProfile.for_body(species, body_type)
+	var ds := _resolve_service("DataService")
+	for slot in wanted.keys():
+		if _gear_nodes.has(slot):
+			continue
+		var res: Dictionary = GearMount.mount(root, wanted[slot], profile, ds)
+		if res.get("node", null) == null:
+			continue   # GearMount already named the refusal
+		# A PAIRED piece (boots, pauldrons) mounts on both sides; record every
+		# attachment, or an unequip frees one side and leaves the other on the
+		# body forever. The names stay per-slot and per-bone so a pair counts.
+		var attachments: Array = res.get("attachments", [])
+		for i in attachments.size():
+			var att = attachments[i]
+			if att == null or not is_instance_valid(att):
+				continue
+			if i == 0:
+				att.name = "Gear_%d_%s" % [int(slot), str(wanted[slot].gear_model_id)]
+			else:
+				att.name = "Gear_%d_%s_%s" % [int(slot), str(wanted[slot].gear_model_id), str(att.bone_name)]
+		_gear_nodes[slot] = {
+			"attachment": res.get("attachment", null),
+			"node": res.get("node", null),
+			"attachments": attachments,
+			"nodes": res.get("nodes", []),
+			"model_id": str(wanted[slot].gear_model_id),
+			"pair": bool(wanted[slot].gear_pair),
+		}
+
+
+## The mounted gear node for a slot (null when the item draws nothing).
+func get_gear_node(equip_slot: int) -> Node3D:
+	var rec: Dictionary = _gear_nodes.get(equip_slot, {})
+	var n = rec.get("node", null)
+	return n as Node3D if n != null and is_instance_valid(n) else null
+
+
+## The body this bag dresses, duck-typed: a player body and an Entity both
+## expose `body_model`, and the identity resolvers are optional. A detached
+## bag has no body, and mounts nothing.
+func _gear_body() -> Node:
+	var owner_body := get_parent()
+	if owner_body == null or not ("body_model" in owner_body):
+		return null
+	return owner_body
+
+
+func _free_gear_node(equip_slot: int) -> void:
+	var rec: Dictionary = _gear_nodes.get(equip_slot, {})
+	_gear_nodes.erase(equip_slot)
+	# A pair has TWO attachments; freeing one of them is half an unequip.
+	var freed := 0
+	for att in rec.get("attachments", []):
+		if att != null and is_instance_valid(att):
+			# The attachment owns the mounted model, so freeing it is the whole
+			# unmount -- two frees would be a double-free.
+			att.queue_free()
+			freed += 1
+	if freed > 0:
+		return
+	var attachment = rec.get("attachment", null)
+	if attachment != null and is_instance_valid(attachment):
+		attachment.queue_free()
+		return
+	var node = rec.get("node", null)
+	if node != null and is_instance_valid(node):
+		node.queue_free()
+
+
+## Every mounted node for a slot (a pair returns two; an unpaired piece one).
+func get_gear_nodes(equip_slot: int) -> Array:
+	var rec: Dictionary = _gear_nodes.get(equip_slot, {})
+	var out: Array = []
+	for n in rec.get("nodes", []):
+		if n != null and is_instance_valid(n):
+			out.append(n)
+	return out
+
+
+func _refuse_gear(message: String) -> void:
+	push_warning("InventoryComponent: " + message)
+	var gl := _resolve_service("GameLog")
+	if gl != null and gl.has_method("warn"):
+		gl.warn("InventoryComponent: " + message)
 
 ## Clear an equipment slot without routing the item back to the bag
 ## (used by full-loot drops where the ground copy is the only copy).
@@ -1116,6 +1261,10 @@ func clear_equipment() -> void:
 
 ## Apply equipment stats to entity
 func _apply_equipment_stats() -> void:
+	# The gear VIEW is reconciled here because every equipment mutation
+	# (equip, unequip, clear, forced strip) already funnels through this call
+	# -- one reconciler, so no caller can forget it.
+	refresh_gear_visuals()
 	# The owner may be a player body (extends CharacterBody3D) or an Entity
 	# subclass (Enemy/NPC). Reading the parent as the typed `Entity` was a
 	# RUNTIME TYPE-ASSIGNMENT error for the player -- "Trying to assign value of

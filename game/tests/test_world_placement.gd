@@ -44,8 +44,8 @@ const ROSTER_DIR := "res://data/world_content"
 ## The roster the scene placed before #192, kept here as the EXPECTED plan so a
 ## silent reorder or a dropped row fails: (template_id, bearing_deg, reach_rad).
 const EXPECTED := [
-	["wolf", 250.0, 0.018],
-	["wolf", 285.0, 0.022],
+	["wolf", 250.0, 0.0055],
+	["wolf", 285.0, 0.0065],
 	["thistle_boar", 70.0, 0.020],
 	["training_dummy", 320.0, 0.010],
 ]
@@ -54,23 +54,23 @@ const EXPECTED := [
 ## frame). These were VILLAGE_NPC_BATCH and CAPITOL_NPC_BATCH, where the frame
 ## was implied by which constant a row sat in.
 const EXPECTED_NPCS := [
-	["npc_village_elder", 200.0, 0.009, "spawn"],
-	["npc_blacksmith_village", 44.0, 0.012, "spawn"],
-	["npc_merchant_general", -14.0, 0.013, "spawn"],
-	["npc_herbalist_village", 20.0, 0.012, "spawn"],
-	["npc_banker_village", -60.0, 0.011, "spawn"],
-	["npc_skill_academy_village", 160.0, 0.012, "spawn"],
-	["npc_jeweler_haven", 110.0, 0.012, "spawn"],
-	["npc_tidewright_fenwick", 135.0, 0.012, "spawn"],
-	["npc_armory_capital", 60.0, 0.005, "capitol"],
-	["npc_skill_academy_capital", -120.0, 0.005, "capitol"],
-	["npc_black_market_fixer", -30.0, 0.007, "capitol"],
-	["npc_banker_capital", 0.0, 0.007, "capitol"],
-	["npc_blacksmith_capital", 95.0, 0.006, "capitol"],
-	["npc_merchant_capital", 25.0, 0.006, "capitol"],
-	["npc_herbalist_capital", -70.0, 0.006, "capitol"],
-	["npc_elder_capital", 150.0, 0.006, "capitol"],
-	["npc_concord_herald", -95.0, 0.006, "capitol"],
+	["npc_village_elder", 200.0, 0.0012, "spawn"],
+	["npc_blacksmith_village", 44.0, 0.0011, "spawn"],
+	["npc_merchant_general", -14.0, 0.0026, "spawn"],
+	["npc_herbalist_village", 20.0, 0.0022, "spawn"],
+	["npc_banker_village", -60.0, 0.0028, "spawn"],
+	["npc_skill_academy_village", 160.0, 0.0027, "spawn"],
+	["npc_jeweler_haven", 110.0, 0.0024, "spawn"],
+	["npc_tidewright_fenwick", 135.0, 0.0025, "spawn"],
+	["npc_armory_capital", 60.0, 0.0017, "capitol"],
+	["npc_skill_academy_capital", -120.0, 0.0017, "capitol"],
+	["npc_black_market_fixer", -30.0, 0.0017, "capitol"],
+	["npc_banker_capital", 0.0, 0.0017, "capitol"],
+	["npc_blacksmith_capital", 95.0, 0.0017, "capitol"],
+	["npc_merchant_capital", 25.0, 0.0017, "capitol"],
+	["npc_herbalist_capital", -70.0, 0.0017, "capitol"],
+	["npc_elder_capital", 150.0, 0.0017, "capitol"],
+	["npc_concord_herald", -95.0, 0.0017, "capitol"],
 ]
 
 ## SLICE 2: the town watch -- (guard_id, bearing, reach_rad, the metres that

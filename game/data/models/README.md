@@ -21,21 +21,73 @@ The `.tres` record is the only place a GLB path is named. Actors use
 | enemies | `enemy_thistle_boar` | `enemies/enemy_thistle_boar.glb` |
 | enemies | `enemy_training_dummy` | `enemies/enemy_training_dummy.glb` |
 | npcs | `npc_blacksmith_village` | `npcs/npc_blacksmith_village.glb` |
+| npcs | `npc_guard_village` | `npcs/npc_guard_village.glb` |
+| npcs | `npc_village_elder` | `npcs/npc_village_elder.glb` |
+| npcs | `npc_merchant_general` | `npcs/npc_merchant_general.glb` |
+| npcs | `npc_academy_trainer` | `npcs/npc_academy_trainer.glb` |
+| npcs | `npc_guard_village` | `npcs/npc_guard_village.glb` |
+| players | `player_human_male` | `players/player_human_male.glb` |
+| players | `player_human_female` | `players/player_human_female.glb` |
+| players | `player_akkan_male` | `players/player_akkan_male.glb` |
+| players | `player_akkan_female` | `players/player_akkan_female.glb` |
+| players | `player_synthetic_male` | `players/player_synthetic_male.glb` |
+| players | `player_synthetic_female` | `players/player_synthetic_female.glb` |
 | blocks | `block_ref_cube` | `blocks/block_ref_cube.glb` |
 
 `ModelData` owns `asset_path`, `scale`, `animation_clips`, provenance, and
-attachment points. `EnemyData` and `NPCData` keep gameplay fields and point at
-the record with `model_id`.
+attachment points. `EnemyData`, `NPCData` and `GuardData` keep gameplay fields
+and point at the record with `model_id`.
+
+## NPC bodies are borrowed, one data line each
+
+No bespoke guard, elder, merchant or trainer art exists, and the agent VM has
+no Blender, so every humanoid NPC record borrows a body from the registry
+above. This is reuse, not new art: the stand-in is chosen to make the plaza
+read as more than one person, and replacing it is one `model_id` line.
+
+| Who | Body | Why this one |
+|---|---|---|
+| Village smithy, capital smithy | `npc_blacksmith_village` | the one authored NPC model |
+| Town and gate guards | `player_human_male` | a uniform: every guard wears the same body |
+| Village elder, trainer, ferryman | `player_human_male` | human village roles |
+| Village merchant, jeweler, harbour NPCs | `player_human_female` | a second human silhouette |
+| Village banker, tidewright, capital banker and herald | `player_synthetic_male` / `player_synthetic_female` | the synthetic species is allied to humans, so it lives in Haven |
+| Capital fixer, capital trainer, deep warden | `player_akkan_male` | the akkan body only stands outside a human village (akkan are hostile to humans) |
+
+The Haven village authors **eight NPC records over five distinct bodies**, so
+three roles repeat a body. That is the floor this registry reaches without new
+art, and `test_npc_anim_roots.gd` states it as a measured count, not a claim of
+variety.
+
+A placeholder cylinder ships in three NPC scenes (`village_elder.tscn`,
+`merchant_general.tscn`, `deep_warden.tscn`) as `BodyMesh`.
+`NPCEntity._mount_model()` hides every direct mesh child once a body is in the
+tree; without that pass the cylinder drew through the person. The same test
+sweeps all 20 records and fails by name for a record with no `model_id` or one
+that resolves nothing.
 
 Source files belong in `game/data/art/src/<id>/`; GPU scratch belongs in
 `game/data/art/out/<id>/`. See [`labs/prd-models.md`](../../../labs/prd-models.md).
 
 ## Adding a model
 
-1. Export the normalized GLB into its family directory.
-2. Add `<id>.tres` with the same id and an `asset_path` pointing at the GLB.
-3. Point the actor at `model_id`.
-4. Run `test_data_naming_lint.gd` and the model probe.
+One command (#195) does the whole step, and refuses when the id does not match
+the filename because the filename IS the registry id:
+
+```sh
+sh scripts/model_import.sh <asset.glb|asset.blend> <id> <family> [--clips idle,walk]
+godot --headless --path game --import     # refresh the import cache
+```
+
+It copies (or exports) the asset into `game/data/models/<family>/`, writes the
+`<id>.tres` record when there is none, and validates the existing one instead
+of rewriting it (`--check` validates only). Then point the actor at `model_id`
+and run `test_data_naming_lint.gd` plus the family's model probe.
+
+The player species bodies are generated, not hand-authored:
+`blender --background --factory-startup --python scripts/gen_player_models.py`
+writes all three `players/player_<species>.glb` (idle + walk) from one biped
+rig, so the three species cannot drift apart.
 
 A `.glb` without a record is a registry miss; a record with a phantom asset
 fails the data gate. `ModelData.validate()` is the one validator: it returns a
@@ -77,8 +129,8 @@ game/data/models/players/body_human.glb
 game/data/models/players/body_human.tres   # ModelData, kind = ACTOR
 ```
 
-All three species currently author `model_id = ""` because no player GLB
-exists yet -- the honest state, and `test_model_lod.gd` reports the count
-rather than pretending a body is mounted. Art needed, per species: one
-normalized GLB with `idle` and `walk` clips (pivot at base, +Y up, -Z forward,
-1 unit = 1 m).
+All three species author `model_id` (`player_<species>_male`), and the six
+`player_<species>_<presentation>` records are real assets with `idle`, `walk`,
+`run`, `attack`, `cast`, `hurt`, `emote_wave` and `emote_bow` clips. Art still
+needed per species: the bodies share one biped rig, so the six are one
+silhouette family, not six character designs.

@@ -18,6 +18,1235 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-10g -- round 48: the NPC bodies bind where they stand, and a day frame says so
+
+The round-47 log named one open defect and the A/B that would settle it. It is
+settled, and the cause was not the renderer.
+
+- **The bind pose was the pose; the inverse bind was the rest.** The exporter
+  wrote WORLD-space vertices, but each joint node shipped the AUTHORED STANCE
+  while `inverseBindMatrices` came from the unposed rest. At rest every part
+  was therefore displaced by the pose delta -- measured on the guard: **all 46
+  parts 1.385-1.415 m** from where their vertices sit. That is the floating
+  slab a close frame shows, and it has been in the pipeline since the
+  blacksmith body shipped, not since round 43.
+- **One fix, in the shared export, not five copies.**
+  `scripts/model_export_lib.py` gained `prepare_for_export()` (bakes the
+  authored stance as the armature's REST pose, bakes each part's armature
+  deform and object transform into its mesh, then re-adds the modifier so the
+  skin survives), `rebind_skin_bind_matrices()` (rebuilds every inverse bind
+  from the exported rest, so `joint_global * inverse_bind == identity`), and
+  `close_body_gaps()` (grows the two parts facing a hole toward each other).
+  All five NPC generators were re-run unchanged. Rest offset is now
+  **0.000001-0.000002 m** on all five, and the authored holes are gone: guard
+  **0.140 -> 0.000 m** boot-to-greave, blacksmith **0.145 -> 0.000**, merchant
+  **0.153 -> 0.002**; worst of all five **0.008 m**.
+- **The probe stopped being foolable.** `probe_npc_bodies_bounds` reads a
+  per-part AABB, which does not follow skinning, so it said `0.000` while the
+  draw flew apart. It now parses the GLB and composes joint global x inverse
+  bind itself (Godot's imported `Skin` does not expose bind bone indices):
+  **24 passed, 0 failed**.
+- **Pixels, at noon.** `SYN_SKY_PHASE=0.25` and the native door again;
+  `game/captures/agent/see_r48_guard_target_002.png` and
+  `see_r48_guard_close_003.png`. Seen in the frames: the Town Guard stands as
+  one figure with its round shield and upright spear at 8 m, next to the row of
+  blue signboards; at close range it reads as a stack of blocks with seams,
+  which is the block-built style, not the old scatter.
+- **`scripts/render_glb.py` is still wrong** and must not be used as a
+  receipt: a Cycles render of the FIXED GLB still shows the body scattered, so
+  the in-game frame is the trustworthy reading and the Blender preview has its
+  own bug. Named here so nobody trusts it by accident.
+- Housekeeping: the trainer probe file is `probe_trainer_model.gd` (the
+  round-43 lane filed a set row as `probe_academy_trainer_model`; the set and
+  the timing row now name the file that exists).
+
+Gates: `test_village_offers`, `test_dungeon_second_beat`, `test_horde_configs`,
+`test_model_lod`, `test_npc_anim_roots`, `test_guard_system`,
+`test_data_naming_lint`, `probe_npc_bodies_bounds`, `probe_guard_model`,
+`probe_elder_model`, `probe_merchant_model`, `probe_trainer_model`,
+`probe_blacksmith_model`, `lint/test_lint_syntax` -- **14/14 in 97 s**;
+`--lint-sets` OK; plan PASS (593 tests).
+
+## 2026-12-10f -- round 47: the five-round sweep, with the one thing that is still open
+
+> **Superseded on the body point by round 48 (2026-12-10g):** the scatter was a
+> bind-pose mismatch in `model_export_lib`, fixed there, and a day frame now
+> shows one figure. The rest of this section stands.
+
+Rounds 43-47 landed: four bespoke NPC bodies and a body-bounds probe (43), the
+Sunken Vault's three-beat gauntlet (44), the trainer's and merchant's quests
+plus `test_village_offers` (45), a daylight live session on the plaza (46), and
+this pass. Gates green at the end: 11 named tests 11/0, `--lint-sets` OK, plan
+PASS (592 tests). **Not green, and not claimed: how the bodies look.** The
+round-46 daylight frames and a Cycles render of the exported GLB both show a
+body whose parts float apart. Two candidate fixes were tried and both left the
+render identical, so they were REVERTED rather than shipped on a guess: (a)
+bake each part's object scale before binding, (b) drop the baked stance before
+export. The last measured facts are: Godot measures every body as a continuous
+stack of parts (`probe_npc_bodies_bounds` 18/0, calibrated against the shipped
+player body), the Blender render of the same GLB shows gaps, and no in-game
+frame at 800x450 is sharp enough to judge. The next round is a controlled A/B:
+import one part, disable its armature modifier, and render -- whichever of the
+three (export, importer, renderer) moves the vertices is the defect.
+
+## 2026-12-10e -- round 46: a real daylight session, and the bodies do not survive a close look
+
+> **Superseded on the body point by round 48:** the separated slabs were the
+> bind-pose mismatch in `scripts/model_export_lib.py`, fixed there. The
+> daylight journey and the frames below are still the record of the first noon
+> session.
+
+- **The plaza in daylight, for the first time.** `SYN_SKY_PHASE=0.25` is an
+  existing QA door (`sign_service.apply_sky_phase_pin`), and the client booted
+  at noon: the HUD read `alt 29.5 lt 0.01`, the sky was blue, the grass lit.
+  Journey: Start playing -> Continue offline -> Play selected character ->
+  Enter World; the door reported the player 5 m from a Town Guard, 20 m from
+  the Smithy, 25 m from the Elder. Frames: `see_r46turn1_007.png`,
+  `see_r46guard_011.png` and two more under `game/captures/agent/`.
+- **What the frames show, and do not show.** The world is lit and the props
+  read (house, signs, grass, the quest marker's green ring). The bodies are the
+  problem: a close guard reads as separated slabs. `scripts/render_glb.py` on
+  the same GLB renders a two-metre guard as a cloud of blocks with the spear
+  floating beside it, which is the same complaint all four model lanes raised.
+  So this round records a DEFECT, not a look claim.
+- **The measured contradiction.** `probe_npc_bodies_bounds` loads the shipped
+  GLB in Godot and finds a continuous stack (guard 0.000 m, elder 0.000,
+  trainer 0.060, merchant 0.153, blacksmith 0.145, and the shipped player body
+  0.150 as the control). A per-part AABB does not follow skinning, so both
+  readings can be true: the parts sit where they were authored and the
+  SKINNED draw moves each by its bone. The renderer and the probe disagree, and
+  a render is what a player sees.
+
+## 2026-12-10d -- round 45: the trainer and the merchant have work to offer
+
+- **Two village quests, authored against the new bodies.** `quest_drill_yard`
+  (Warden Trainer: kill 3 Thistle Boars, 60 gold / 120 XP) and
+  `quest_market_ledger` (General Merchant: kill 5 Field Hoppers, 80 gold / 90
+  XP) are offered through the NPC's own `includes` quest entry, so the action
+  menu can hand them over.
+- **`test_village_offers` (182 checks) is the law that makes an offer real:**
+  for every quest a village NPC gives, the giver resolves, the giver MOUNTS a
+  body, the giver has a dialogue, the turn-in is the giver, every KILL target
+  matches an authored enemy `display_name`, the icon resolves, and the purse
+  pays something (gold, XP or rows -- `QuestService` folds all three). Both new
+  quests must be in the sweep, so deleting one fails by name.
+- **Two data defects it found and fixed.** `quest_arena_trial` targeted
+  `"marshal's dummies"`, prose that no `display_name` can ever match, so the
+  trial could never complete; it now targets `Training Dummy`. And the purse
+  leg first demanded BOTH gold and XP, which flagged the XP-only EXPLORE quest
+  `quest_forest_edge_watch`; the law now reads what the service actually folds.
+
+Gates: `test_village_offers` 182/0, `test_data_naming_lint` PASS,
+`test_quest_chain` PASS, `--lint-sets` PASS.
+
+## 2026-12-10c -- round 44: the Sunken Vault runs a gauntlet, not one boss three times
+
+- **`horde_boss_gauntlet` is three beats.** Its three waves all named
+  `void_lord`, so the level-20 vault was one boss fought three times, with a
+  level-60 body in every wave. Now: five Salt Wretches (L20), then three
+  Tidecursed Divers (L40) led by **The Drowned Custodian** (600 gold / 400 XP),
+  then the finale, which is the room's own Vault Warden. The mid-run champion
+  stands on the wave ring as its own body (the round-42 law) and the last beat
+  still adopts the room boss, so the room clears once and pays one purse.
+- **The gate grew the vault's legs** in `test_dungeon_second_beat`: the config
+  resolves, three beats, beat one is a body wave, beat two names a champion
+  that is NOT the room boss and carries an authored kit and its own purse, and
+  the last beat is the room's boss with no spawns. Data-shaped, so the same
+  three laws now hold in both dungeons.
+
+Gates: `test_dungeon_second_beat` 21 s PASS, `test_horde_configs` PASS.
+**Not done:** the room bosses are still level 60 in a level-20 dungeon
+(`void_lord`), so the vault's last beat is overtuned; that is a balance pass,
+not this round's data law.
+
+## 2026-12-10b -- round 43: Blender runs on this box, and four NPCs have their own bodies
+
+- **Blender 4.3.2 is installed rootlessly** and the pipeline is proven: the
+  tarball in `~/.local/share/synmergia-tools/blender`, the X/GL libraries
+  staged into `~/.cache/synmergia/blender-deps` by
+  `scripts/stage_blender_deps.sh`, and `scripts/blender_smoke_test.sh` PASS
+  (blender -> glb -> godot). No apt, no root.
+- **Four bespoke NPC bodies, generated not reused.** `npc_guard_village`
+  (46 parts, 2.01 m, spear + shield + teal eye slit), `npc_village_elder`
+  (30 parts, 1.72 m, hooded robe + root staff), `npc_merchant_general`
+  (49 parts, 1.70 m, hat + satchel + gold clasp), `npc_academy_trainer`
+  (45 parts, 1.85 m, wraps + practice blade). Each has its own
+  `scripts/gen_<id>_model.py`, its own `.glb` + ModelData record, idle+walk on
+  the shared 14-bone biped rig, box/cone/cylinder only (deterministic), and
+  its own probe (`probe_guard_model` 13, `probe_elder_model` 17,
+  `probe_merchant_model` 33, `probe_trainer_model` 19). The guards wear the
+  guard, the elder the elder, the merchant the merchant, both academies the
+  trainer; the rest of the roster keeps its species body.
+- **The "exploded body" scare was a render-path defect, not the art.** Three
+  lanes independently rendered their GLB in Blender and saw parts floating
+  apart. `probe_npc_bodies_bounds` settles it in Godot: every body is a
+  continuous stack (guard and elder 0.000 m biggest seam, trainer 0.060,
+  blacksmith 0.145, merchant 0.153) and the NEGATIVE CONTROL -- the shipped
+  `player_human_male` the hero mounts every session -- measures 0.150 m on the
+  same metric. So the 0.15 m seam is anatomical (a knee reads as a gap
+  between two limbs' AABBs), the threshold is 0.20 m, and the Blender render
+  path (`scripts/render_glb.py`) is the thing that draws parts apart. **No
+  look claim is made from a render.**
+
+Gates: `test_model_lod` (56 records, was 52), `test_npc_anim_roots`,
+`test_guard_system`, `test_data_naming_lint`, the five model probes,
+`probe_npc_bodies_bounds`, `--lint-sets`, plan PASS (592 tests).
+
+## 2026-12-10a -- round 42: every NPC wears a body, the Depths hold a second beat, and a host and a guest are two processes
+
+Three lanes, no worktrees: three subagents on disjoint files, then one
+integration pass. Nothing here is merged or pushed yet.
+
+- **Every humanoid NPC wears a body, and two mount defects are gone.**
+  Blender is not installed on this machine, so no new art was possible. The
+  six player species bodies already in the registry were reused instead:
+  **22 NPC records** now author a `model_id`, and the village's eight NPCs
+  stand on **5 distinct bodies** (smithy keeps its own, elder and trainer take
+  `player_human_male`, merchant and jeweler `player_human_female`, banker and
+  tidewright `player_synthetic_male`, herbalist `player_synthetic_female`), so
+  the plaza is no longer eight copies of one smith. Two real defects sat under
+  that: `npc_entity._mount_model` never hid the scene's own placeholder mesh
+  (`village_elder`, `merchant_general` and `deep_warden` each ship a
+  `BodyMesh` cylinder), and it never turned the model root, so every villager
+  stood with their back to the player (the GLBs face +Z; the root now gets
+  `rotation.y = PI`, the same half turn both other actor mounts use).
+  `test_npc_anim_roots` **24/0** (20-record sweep, the 5-body village count,
+  the elder's mount, the hidden `BodyMesh`, yaw 3.142, idle playing);
+  `test_guard_system` **35/0**. **Gap:** no bespoke guard, elder, merchant or
+  trainer model exists; each is one `model_id` line plus a test run when art
+  lands, and nobody has looked at the plaza on screen.
+- **The Forest Depths hold a second beat.** The room's boss was adopted for
+  EVERY wave boss, so a mid-run champion killed the room's own boss and
+  cleared the room before the run's last beat -- a dungeon could never hold a
+  second encounter. `horde_vault_seal.tres` now authors three waves and
+  `horde_event_service` adopts the room's boss only on the **finale**; a
+  mid-run champion stands as its own body on the wave ring (`_ring_radius` is
+  the one radius source, shared with `_build_spawn_queue`), a cleared room
+  refuses a fresh finale **through the horde path too** (it walked past
+  `SpawnService.instance_boss_refusal`), and a beat that cannot stand ends the
+  run as a failure by name instead of paying for a body nobody fought. Beat
+  two is *The Thornhide Warden* (`depths_thornhide`, own kit of
+  `monster_rend` + `monster_spore_burst`) with a three-bandit retinue, 600 gold
+  / 400 XP inside one **3600 gold** purse; a skipped beat pays **0** and names
+  `no_such_champion`. `test_dungeon_second_beat` **30/0** (19 s).
+- **A host and a guest are two OS processes.** Every network claim until now
+  was two `NetSession` objects in ONE process. `scripts/net_two_process.sh`
+  starts two `godot --headless` processes on one UDP port, and the guest reads
+  back a nonce only the shell gave the host: host **10215**, guest **10347**,
+  nonce `304889963`, proxy error **0.012 m** against a 0.15 m tolerance, travel
+  **2.988 m** of the host's 3 m, guest `rtt` 2 ms, 25 snapshots, host 152 ticks
+  / 3619 publishes, and a wrong secret refused by name across processes. The
+  lane also fixed a real crash it found: `NetSession._drain` re-read `_peer`
+  after a handler may have closed the session, so the first refusal must have
+  crashed the loop (`Cannot call method 'get_available_packet_count' on a null
+  value`). Ten consecutive passes after the fix.
+- **Three red gates were green before this round started, and are green
+  now.** (1) `test_model_lod` pinned 50 records against 52: `enemy_vault_warden`
+  and `gear_harness_canon` had landed without a bump, so the pin now says 52
+  and names the census (1 block + 32 enemies + 12 gear + 1 npc + 6 players).
+  (2) `test_horde_configs` failed 3 legs because the test's own player was
+  **slain** by the waves above and `KillRewards` gives credit only to a living
+  body -- but the chain started at a real crash: `respawn_service
+  ._get_nearby_potential_healers` read `entity.controller_type` on a
+  `PlayerBase`, which is a `CharacterBody3D` with no such property, so the
+  whole respawn flow aborted on any player death near another player. It now
+  uses the class law the death path already uses (`entity is PlayerBase`) and
+  the test revives its killer with an explicit leg. **17 s, 0 failed.**
+  (3) `--lint-sets` was red: the runnable scan looked only for `extends
+  SceneTree`, so `test_road_surface` and `test_water_surface` (both extend the
+  shared slice harness) were reported MISSING by every set naming them; the
+  scan now accepts the harness seam and skips `tests/support/` and
+  `tests/fixtures/` (harnesses and specimens, not tests). Four runnable UI
+  tests no set named (`test_night_visibility`, `test_hud_layout`,
+  `test_touch_hud_gate`, `test_character_panel_readability`) now run in `[ui]`
+  -- 4/4 in 15 s -- and the two-process harness plus `_probe_anchor` are pinned
+  as what they are.
+
+Gates: `test_npc_anim_roots`, `test_guard_system`, `test_data_naming_lint`,
+`test_model_lod`, `test_dungeon_second_beat`, `test_instance_completion`,
+`test_dungeon_portal`, `test_horde_configs`, `test_net_two_clients`,
+`lint/test_lint_syntax`, `scripts/net_two_process.sh`, `--lint-sets`, plan PASS
+(587 tests). **Not proven:** any sound (no audio device), any frame rate (a
+software rasteriser only), and two machines -- one kernel, two processes.
+
+## 2026-12-09h -- round 41: the guards wear a body, the plaza fill follows the sky, and a taken key is refused at the panel
+
+Three defects the round-40 log named as open, fixed in place (no lanes).
+
+- **A guard could never mount a body.** `GuardData` had no `model_id` field at
+  all, and `Enemy._ready` mounts through `_resolve_model()`, which reads
+  `enemy_data` -- null on a guard -- so every guard in the plaza stood there as
+  the blue `CapsuleMesh` from `globe_world._build_guard_visuals` forever. The
+  record now carries `model_id` (`guard_town.tres`, `guard_gate.tres` both
+  author `npc_blacksmith_village`, the one humanoid NPC model that exists),
+  `guard.gd` overrides the ONE resolver to read `GuardData.model_id`, and the
+  capsule is named `BodyPlaceholder` so the shared hide pass finds it (the
+  round-35 defect, one actor class over). A guard with no record now says why
+  once (`Guard: <name> keeps its placeholder body (<reason>)`).
+  `test_guard_system` gained `_test_guard_body_mounts`: the record authors a
+  model_id, it resolves through DataService, a guard mounts `ModelRoot`, and
+  the placeholder is hidden. **Gap:** the guard wears the village smithy body
+  until a guard model is authored -- visible as a person, not a capsule, but
+  not a guard.
+- **The plaza fill burned at night.** `VillageFill` was built once at
+  `FILL_ENERGY` (0.35) and never asked the sky, so a 0.35 omni over the plaza
+  washed out the moon fill and the player's lamp and the village read as day at
+  midnight. `starter_village.fill_energy(phase)` is now the law
+  (`FILL_ENERGY * SkyLaw.day_factor(phase)`: exactly 0.35 at high day, exactly
+  0.0 at deep night), `_build_fill` sets it from the live clock, and
+  `globe_world._push_village_fill(phase)` pushes the same law every frame so
+  the plaza dims through dusk instead of freezing at boot. `test_village_look`
+  grew a PHASE GATE leg (pins `SignService.set_clock_override` to phase 0.75,
+  builds, measures a 0.000 fill; pins 0.25, measures the full 0.35) and its
+  energy leg now compares against the law, not the constant. The test moved
+  from `_init` to `_initialize` because the clock is an autoload.
+- **The Settings panel saved a conflicting rebind.** Round 40 made the HUD
+  refuse a stolen key at dispatch; the panel still wrote the setting and only
+  printed "Conflicts: X" beside the row. `KeybindLaw.owner_of_key(code, skip,
+  saved)` is now the one door (saved keycodes first, then `OTHER_BINDINGS`),
+  and `settings_panel._apply_keybind_remap` refuses BEFORE it writes: the row
+  keeps its old key, the label says `"F is already open friends"`, and the
+  refusal is announced. `test_settings_keybind_a11y` now rebinds to the free 9
+  (F is `open_friends`) and adds the refusal leg: the label, the announcement,
+  the unchanged keycode in PlayerConfig, and the row's old key.
+
+Gates: `test_village_look`, `test_settings_keybind_a11y`, `test_guard_system`,
+`test_keybinds` 4/4; `lint/test_lint_syntax`, `test_hud_hotkeys`,
+`test_input_law`, `test_settings_panel_options` 4/4; plan PASS (581 tests).
+**Not proven:** no day frame of the mounted guard -- the live boot ran at night
+and the clock has no door to pin it, so the body is proven by the test (mount +
+hide), not by pixels.
+
+## 2026-12-09g -- round 40: a stolen key is refused, the a11y walk survives a tree-less start, and the play recipe learns seven rounds
+
+Three lanes off `1a6eda79`, briefs in `labs/lanes/lane-40-*.md`, merged
+`--no-ff`: hotkeys `640e923e`, rooterror `4ef6e10e`, docs `c05a3346`. The parent
+fixed one red gate the root-error lane found on the base commit.
+
+- **The raw-keycode table was already gone; the stolen key was not.** The
+  brief's premise was stale: `hud_hotkeys.gd` resolves the seven `open_*` rows
+  through `KeybindLaw` + `InputManager.matches_setting`, Q is dodge only, J is
+  quests, and `test_input_law` already gated it. The real defect is the second
+  table a player owns: the Settings panel only WARNS about a conflicting rebind
+  and still saves it, and the HUD then swallowed the key -- with quests
+  rebound to Q, `_action_for_key` answered `open_quests` and `_unhandled_input`
+  ate Q, so **dodge died silently**; two HUD stops on one key silently picked
+  the first in table order. `hud_hotkeys.gd` gained `claims_for_key(event, im)`
+  (every action a key means now, split HUD vs body), `refusal_for(event, im)`
+  (named: two stops on one key, or a stop sharing a body key) and
+  `_refuse_once` (GameLog once per distinct reason); `_unhandled_input` now
+  refuses BEFORE `set_input_as_handled()`, so the body keeps the key. The file
+  also could not compile in `--script` mode (two bare autoload identifiers) and
+  now uses tree lookups -- which is how the new gate failed first. New gate
+  `test_hud_hotkeys` **26 passed, 0 failed** (defaults, a real rebind to Z, the
+  stolen-Q refusal with the old resolver as the negative control, two stops on
+  I, an unclaimed key, the ultimate consumer, refusal-before-swallow). Gap: the
+  Settings panel should REFUSE a conflicting rebind instead of warning and
+  saving it (`settings_panel.gd` was not this lane's) -- the game stays
+  playable, the save is still wrong.
+- **The `--script` root error was a start-up ordering fact.** Reproduced:
+  `ERROR: Parameter "data.tree" is null. at: get_tree` then `SCRIPT ERROR:
+  Invalid access to property or key 'root' ... at: surface_rows
+  (core/services/a11y_service.gd:875)`, backtrace through
+  `test_touch_hud_gate._touch_rows`. A probe showed the autoload is a child of
+  `root` but `root.is_inside_tree()` is false during `_initialize`, so
+  `get_tree()` answers null. `a11y_service.gd` now has one `tree_root()` door
+  (guarded by `is_inside_tree()`, so the engine error is gone too), a public
+  `root_refusal()` and a one-time named warning; `snapshot`, `surface_rows`,
+  `live_regions`, `_resolve`, `_rel_path` and `_ensure_proxy_layer` all ask it.
+  `test_touch_hud_gate` **25 -> 29 passed, 0 failed**, with 0 `Invalid access`,
+  0 `data.tree` and 0 `SCRIPT ERROR` in its stderr; the "0 rows" leg now waits
+  for a live tree so it measures instead of passing on a walk that could not
+  run.
+- **A red gate on the base commit, fixed by the parent.** The root-error lane
+  ran smoke on `1a6eda79` before editing: `lint/test_lint_syntax` FAILED with
+  `res://ui/hud/hud_layout.gd: first declaration is class_name; extends must
+  come first`. That file has been red since round 33 (the lint is not in the
+  round list we ran). The two lines are swapped in their own commit and
+  `lint/test_lint_syntax` is green on the merged tree. Lesson repeated from
+  round 32: a gate that only runs in a set nobody runs is not a gate.
+- **The play recipe learned the seven rounds.** `AGENTS.md` gained a "first
+  twenty minutes" block inside the play section: the offline journey, the
+  door's row shape (`id`, `action`, `verb`; no `name` key), and five traps with
+  their owning files (stretched canvas vs drawn window, the 41.9 s content boot
+  vs a 6 s retry, a placeholder must be named, zone notices belong to players,
+  desktop keeps a durable snapshot while `--script` does not).
+  `docs/access/agents.md` carries the same journey as one copyable block with
+  `scripts/play_native.sh`. `labs/mvp-status.md` gained a "Measured on
+  2026-12-09 (rounds 34-39)" table (12 rows, each naming its gate and count),
+  the two open items with no claim (village fill not phase-gated; NPC bodies
+  still unmounted placeholders), and four stale gaps corrected (cast readback,
+  seat binding, bench paving, audio crossfade).
+- **Registry.** New test `test_hud_hotkeys` (7 s, `[ui]`); plan pinned **581
+  tests**. Merged-tree gates: 8/8 (55 s) including `lint/test_lint_syntax`,
+  0 unresolvable names.
+- **Seven rounds, one line each.** 34: the toast stack is bounded, the tracker
+  sits in its box, the lamp leaves the body. 35: the hero is a body, the first
+  frame is a facing, the loops fade. 36: the toasts learn the drawn window, the
+  hero faces the plaza, the first quest is tracked. 37: the identity retry
+  outlasts the boot, the tracker drops its markup, the moon fill has a floor.
+  38: the toasts leave the centre, an offline character survives a restart, the
+  boot stops announcing other bodies. 39: a shaded wall reads as a wall, the
+  bench tests boot the bench, a joined cast settles its readout. 40: a stolen
+  key is refused, the a11y walk survives a tree-less start, the recipe is
+  written down. Still unproven after all seven: two machines, any sound heard,
+  any frame rate, and the NPC body models.
+
+## 2026-12-09f -- round 39: a shaded wall reads as a wall, the bench tests boot the bench, and a joined cast settles its readout
+
+Three lanes off `3d07ac56`, briefs in `labs/lanes/lane-39-*.md`, merged
+`--no-ff`: surfaces `7d1135d2`, bench `88f3574f`, readback `e096a8ec`. One lane
+read real day frames; the parent did not re-read them.
+
+- **A shaded wall read as black because the village had no fill.** The
+  materials were innocent: all seven palette albedos are bright (stucco 0.78,
+  stone 0.52, roughness 0.9). Measured on real 800x450 day frames: hall wall
+  **luma 22.9, rgb (13,24,37)** against grass **83.3** -- a wall facing away
+  from the sun gets no ambient because the world's ambient is the sky's.
+  `starter_village.gd` now owns ONE soft shadowless `OmniLight3D` named
+  `VillageFill` over the plaza (0.35 energy, 70 m range, 8 m up, sky-tinted),
+  and every number lives in `fill_spec()`; a frame that built nothing gets no
+  fill, so a whole-frame refusal stays visible. New gate `test_village_look`
+  **22 passed, 0 failed** (exactly one fill with the module's numbers, its
+  seat, no shadow, its range covering the widest 60.5 m row, the real palette
+  applied to 7 materials, the no-record refusal, and a free-and-rebuild
+  control). Real frame `artifacts/play/39-after-0.png`: hall wall **luma 118.1,
+  rgb (115,117,132)**, wall/grass **0.27 -> 1.61** (not a pixel-identical A/B --
+  the two boots differ in camera and exposure, so the RELATION is the claim).
+  Gaps: the fill is not phase-gated and also burns at night (named, no night
+  frame taken after the change), and the blue capsules in those frames are NPC
+  bodies drawn as unmounted placeholders -- next round's headline.
+- **The bench was not a bench.** The brief's premise was partly stale:
+  `test_seat_frame` boots no globe at all (it reads `ZoneSpawner.world_radius()`
+  at the live 20 km), and `probe_starter_village` already set the meta by hand.
+  The real defect was the shared boot helper: `tests/support/globe_boot.gd` set
+  only the project radius, so the globe's `_world_data()` fell back to `main`
+  and **23 test files** (directly or through `slice_harness` /
+  `playthrough_harness`) measured the NATURAL ground (1.60 m fully flat) while
+  calling the place a bench; `test_village_frames` also copied the bench's
+  paving as its own constants. `globe_boot.boot(tree, radius, world_id)` now
+  sets the id BEFORE the scene enters the tree and REFUSES BY NAME a non-empty
+  id with no record; it exposes `world_id()`, `paving_flat_m()`,
+  `natural_flat_m()`, `clear_paving()`. `probe_starter_village` uses that one
+  recipe, and `test_village_frames` reads radius and paving from
+  `world_bench.tres`. New gate `test_bench_boot_law` **17 passed, 0 failed**:
+  an unnamed 100 m boot is on the natural law at **1.60 m** (the pre-fix state,
+  kept as the negative control), the bench boot carries **66.00 m** and builds
+  **4 of 4**. `probe_starter_village` prints `ALL PASS`.
+- **A joined cast now settles the readout.** The ack was
+  `{type, tick, intent, applied}`; the host paid mana and started the cooldown
+  and the client learned neither (measured: client **875 mana / 1.90 s** against
+  host **975 / 2.85 s**). `host_intent_resolver.gd` now returns the caster's
+  post-cast `mana` and the skill's remaining `cooldown` on both branches (`-1`
+  means "this body or skill cannot answer -- leave the client alone"),
+  `net_session.gd` bumps `PROTOCOL_VERSION` 1 -> 2 and carries both fields on
+  the same echo, `_settle_readback` writes the host's numbers onto the caster
+  body and the runtime skill the client actually cast, and `_rollback_prediction`
+  restores mana and cooldown too. Fixing that exposed a real bug: the health
+  rollback asked `predicted <= 0`, so a REFUSED MEND left its heal standing --
+  the leg now asks the SIZE of the delta. `skill_intent_gate.gd` records the
+  caster, the runtime skill and the mana before any local prediction spends it.
+  `test_cast_authority` **93 -> 113 passed, 0 failed**, red first with
+  `_settle_readback` disabled (4 legs failed naming `875 vs 975` and
+  `1.90 vs 2.85`). Gap: two sessions in ONE process on loopback; cooldowns tick
+  during the wait, so the test compares inside a 0.3 s tolerance. The old
+  `labs/mvp-status.md` line "the client cannot read back the host's
+  mana/cooldown" is now false and is corrected in round 40.
+- **Registry.** New tests `test_village_look` (6 s) and `test_bench_boot_law`
+  (40 s, `[world]`); the merge conflicted in `scripts/test_timings.txt` again
+  and both rows were kept. Plan pinned **580 tests**, ests [472, 471, 474, 474].
+  Merged-tree gates: 7/7 (50 s), 0 unresolvable names.
+
+## 2026-12-09e -- round 38: the toasts leave the centre, an offline character survives a restart, and the boot stops announcing other bodies
+
+Three lanes off `92c5bf09`, briefs in `labs/lanes/lane-38-*.md`, merged
+`--no-ff`: centre `4b6311d0`, persist `50e2bfa8`, zonespam `a271c33b`. All
+three lanes read real 800x450 frames.
+
+- **The centre band is now a rejection, not a preference.** Measured: on a
+  1280x720 window with the real minimap and tracker rects, round 36's keep-out
+  walk moved the 345 px column left of those panels and landed it at canvas x
+  **587..932** = frame x **367..583** on an 800x450 capture, which is the middle
+  third where three separate frames showed the stack. `notification_toast.gd`
+  now has a public `centre_band(size)` and a placement LADDER -- wide column at
+  the edge, column right of the centre narrowed by any panel that starts
+  inside it, left band at 230/200/160/120 px, then the band above the centre --
+  and a candidate that intersects the centre band, a HUD panel, or cannot hold
+  one whole card is rejected and the next is asked. `test_toast_viewport`
+  **61 -> 81 passed, 0 failed** (the round-36 rect as the negative control, the
+  three window classes with `HudLayout`'s real rects, a 360x300 window, and a
+  live 1280x720 face). Real frame (`artifacts/play/lane38-centre.png`, frame
+  14756): three cards at the top left, "4 more announcements waiting" under
+  them, and the centre clear. Gap: compact cards are one-line ellipses and
+  read narrow -- a design call, not a law.
+- **An offline character survives the restart.** Root cause: `DurableStore`
+  snapshots were enabled only on the web (`OS.has_feature("web")`), with a real
+  reason -- a `--script` run shares one `user://` sandbox and a snapshot there
+  leaks state between runs -- so a DESKTOP player ran on pure memory and the
+  accounting and character blobs died with the process. The law is now a pure
+  `snapshot_law(is_web, is_script, override)`: web on, `--script` off, desktop
+  player session on, `SYN_DURABLE=1|0` overrides, any other value NAMED and the
+  law decides. `open()` takes a `snapshot_root`, and the store exposes
+  `snapshots_enabled()` / `snapshot_reason()` / `snapshot_path()` /
+  `snapshot_refusal()` (a corrupt file is a named refusal; a first boot is not
+  an error). The Lobby now says "Saved characters could not be read: ..." for a
+  missing store or a corrupt blob, while an honest empty account still says
+  "No characters yet" -- they used to share one string. New gate
+  `test_offline_persistence` **37 passed, 0 failed** (the law table, a write ->
+  fresh-store read round trip, first boot, corrupt file, the snapshots-off
+  isolation law, the Lobby's refusals and blob keys). Seen across TWO real
+  boots: the first wrote `accounts.json` (561 B) and `characters.json` (521 B);
+  the second logged in, listed `Hero * Lv 1 human human_warrior`, and entered
+  the world at frame 3642 (`artifacts/play/lane38-boot2-lobby.png`). Gap: the
+  Lobby-corrupt line is pinned by source text, not by instantiating the Lobby
+  (it reads autoloads by bare name and will not load in `--script` mode).
+- **The five zones were other bodies walking.** Measured from the boot log: the
+  five `Entered: ...` notices were sent to `entity_31..entity_40` -- NPCs and a
+  Training Dummy -- not to the hero. `entity_enter_zone` guarded its
+  announcement with a player type check, but `perform_seamless_transition`
+  called the same door for every body, so each NPC that crossed a seam spoke on
+  the local screen; the boot's own zone re-assert announced too because it
+  rides that path. The player check now lives inside `_announce_player_zone`
+  (one law for both paths; music still follows any body, so the audio gate
+  stays true), `perform_seamless_transition` takes `announce := true`, and
+  `reassert_zone` is quiet by default because a correction is bookkeeping, not
+  a walk. New gate `test_zone_announce` **17 checks** (red first with the guard
+  removed: 6 legs failed showing `announce_foe` entries). One real boot after
+  the fix: exactly one notice, `Entered: Haven Coliseum`, and the frame
+  (`artifacts/play/lane38-zonespam.png`) shows no toast stack, the tracker
+  filled, the village and the hero in view. Gap: no live walk between zones, so
+  a real transition is proven in the test only.
+- **What the frames now agree on next.** In the daylight zonespam frame the
+  hall and forge still read as near-black shapes (a surface/light question,
+  named by two lanes). Round 39 starts there.
+- **Registry.** New tests `test_offline_persistence` (5 s) and
+  `test_zone_announce` (6 s), both in `[world]`; the merge conflicted in
+  `scripts/testsets.conf` AND `scripts/test_timings.txt` and both rows were
+  kept in each. Plan pinned **578 tests**, ests [471, 471, 469, 468].
+  Merged-tree gates: 8/8 (35 s), 0 unresolvable names.
+
+## 2026-12-09d -- round 37: the identity retry outlasts the boot, the tracker drops its markup, and the moon fill has a floor
+
+Three lanes off `19de70d0`, briefs in `labs/lanes/lane-37-*.md`, merged
+`--no-ff`: resume `043a29e1`, trackerheight `70ffe558`, nightfill `85b9ccc0`.
+The first spawn of two lanes was cancelled by a runner restart; both were
+re-run from clean worktrees.
+
+- **The resumed hero was a ball because the mount retry was 6 seconds long.**
+  The break was measured as a TIMEOUT, not an ordering bug: `lobby.gd` and
+  `character_select.gd` set the record before the state change, but a body can
+  be built before `DataService` holds its model records (the content boot was
+  measured at **41.9 s**), and the retry was 24 x 0.25 s = **6.0 s**. It
+  expired, kept `BodyPlaceholder` visible, and never tried again -- exactly the
+  brown sphere in round 36's resumed frame while the NPC guards were real
+  bodies. `player_base.gd` now retries across a **120 s** wall-clock window
+  with a 0.25 -> 2.0 s backoff (`IDENTITY_WINDOW_S`, `IDENTITY_MEASURED_BOOT_S`
+  41.9), stops as soon as the model is mounted AND the record is here, and a
+  body with no record keeps watching for the resume hand-over.
+  `test_hero_body_mount` **13 -> 31 passed, 0 failed** (the spacing law, the old
+  6.0 s window no longer the law, the window outlasting the measured boot, a
+  body still retrying at 6.6 s, the default body mounted meanwhile). The
+  backoff also exposed a latent test defect: a freed node compares equal to
+  null in Godot 4, so the "root replaced" leg is now a validity check. Gap:
+  offline characters do not survive a restart in this build (the Lobby's
+  `CharList` is empty and `PlayButton` is disabled), so the resume path is
+  unreachable through the door and no live resumed frame exists.
+- **The tracker was printing its own markup.** The 800x450 stretch did NOT
+  reproduce in two live sessions (the panel was content-height, ~60 px, before
+  and after); round 36's frame stays the evidence for it. The reproducible
+  defect found live is that the tracker printed `[color=ffffffff]Talk to
+  Village Elder[/color]` as text, because the service colours objectives for
+  the rich journal while the readout is a plain Label. `QuestUI.strip_markup()`
+  is one cached `RegEx` that removes the tags the objective copy uses and keeps
+  an authored `[Daily]`; it is applied at `tracker_view`, at the render door and
+  to the spoken line. The panel's own `resized` now re-fits it
+  (`_fit_tracker_panel`, re-entry guarded) so a base-panel state (CENTER,
+  400x500) heals on any rect change instead of waiting for the next refresh.
+  `test_quest_tracker` **19 -> 24 beats, 0 failed**; a real 800x450 frame at
+  05:59 UTC (`artifacts/play/lane37-tracker-after.png`) reads "The Awakening /
+  Talk to Village Elder" with no tags and a panel **49 px** tall (y 186..234).
+  Gap: no live reproduction of the stretch and no clean before/after height A/B.
+- **The moon fill has a floor, and it finally points at the moon.** The lane
+  measured round 36's night frame first: whole-frame mean **20.9/255**, wall
+  patches **21.6 / 16.3**, grass **20.6**, sky **10.1** -- so "black walls" was
+  partly a dark frame. The code defects were sharper: `sky_moon.gd` set the
+  moonlight to `0.35 * lit_fraction * night`, i.e. **exactly 0 at a new moon**,
+  it **never assigned the light's rotation** (so it shone down its default -Z
+  instead of the moon's ray), and it ran a shadow pass per frame. `SkyLaw` now
+  owns the fill: `MOON_FILL_MAX` 0.45, `MOON_FILL_FLOOR` 0.30 (a new moon keeps
+  0.135), `MOON_FILL_COLOR`, `FILL_RAMP_HI`, `moon_fill_energy(phase, lit)`,
+  `moon_fill_basis(moon_dir)` and `moon_fill_refusal()` naming a sky with no
+  moon; `sky_moon.gd` asks the law, points its light at its own moon and drops
+  its shadow pass and its duplicate constants. `test_night_visibility`
+  **40 -> 58 passed, 0 failed** (noon exactly dark, new-moon floor, ceiling,
+  monotonic lit, ramp, basis, refusal, the node through its own door). Real
+  night frame at 05:41 UTC (`artifacts/play/lane37-nightfill.png`): whole-frame
+  mean **20.9 -> 25.4** and the left house reads as a grey wall with a lit
+  window strip. Not a controlled A/B (different spawn and facing), so no
+  precise brightness claim.
+- **What three separate frames now agree on.** Round 36's toastface frame, the
+  resume lane's fresh frame and the trackerheight frame all show **four to five
+  `Entered: ...` toasts stacked across the WORLD CENTRE**, with "2 more
+  announcements waiting". Round 34's law said the stack never covers the centre
+  band; round 36's keep-out dodged the HUD panels and put the column back in the
+  middle. Also open and named: offline characters do not survive a restart, and
+  the boot announces five zones at once. Round 38 starts there.
+- **Registry.** No new test names this round (all three extended), so the plan
+  stays pinned at **576 tests**. Merged-tree gates run below.
+
+## 2026-12-09c -- round 36: the toasts learn the drawn window, the hero faces the plaza, and the first quest is tracked
+
+Three lanes off `287a94cd`, briefs in `labs/lanes/lane-36-*.md`, merged
+`--no-ff`: toastface `174bf2de`, facing `df716394`, quest `d1e04f4f`. Two lanes
+read real 800x450 frames; the parent read one.
+
+- **The toast law was solving a canvas, not the window.** Measured: the project
+  stretches a 1280x720 canvas into the window (`canvas_items` + `expand`), so
+  `get_visible_rect().size` answers **1280x720** on an 800x450 boot while the
+  door's frame is **800x450**. The old law read only the canvas, called the
+  window WIDE, and put the column at canvas x **925..1270** = frame x
+  **578..794** -- exactly over the minimap in round 35's frame. `solve()` now
+  takes the canvas for geometry and the DRAWN window for the compact/wide
+  choice, plus a `keep_out` list of the real HUD rects (minimap, tracker,
+  target frame, hidden ones ignored); the wide column moves left of a panel it
+  would cover, then drops below anything still in the way, and the compact band
+  stops at the target frame's left edge. `test_toast_viewport` **40 -> 61
+  passed, 0 failed**, including the stretched-canvas leg and a canvas-only
+  negative control that reproduces the old overlap. Gap: the lane's own frame
+  showed no toast at all (nothing it could reach from the door fired one), so
+  the cleared band is a law and a test, not a look.
+- **A fresh hero faces the village.** Round 35 measured the empty first frame
+  as `look_yaw = 0.0`. `globe_player.gd` now derives the spawn facing from the
+  body's OWN camera basis (`forward = north*cos(yaw) - east*sin(yaw)`), picks
+  the nearest VISIBLE built structure from the world that owns
+  `starter_village`, turns the body ONCE (`apply_spawn_facing`), retries for a
+  bounded 5 s while the village lands in its boot wave, then stops and names
+  its reason. The boot says `spawn facing -> ForgeStall (yaw -0.800 rad, -45.8
+  deg, 27.5 m away)`. New gate `test_spawn_facing` **21 passed, 0 failed** (the
+  frame law, the 15-degree assertion, the old yaw 0.0 as the failing negative
+  control, once-only, a player's own look surviving, hidden/farther structures
+  skipped, three named refusals). Real frame at 05:13 UTC
+  (`artifacts/play/lane36-facing-first-frame.png`): the ForgeStall stands ahead
+  of the hero. Gaps: the fixture is a `FakeWorld`, and an earlier boot's frame
+  was still empty -- most likely a resumed character whose yaw the law
+  deliberately never overrides.
+- **The first quest was granted 41.9 s after ready.** The grant was not broken:
+  `_accept_starter_quests` was the 16th content boot wave (`+ starter_quests
+  (41967 ms after ready)`), so a fresh hero read "No quest tracked" until the
+  wave ran (filled at t+8 s on a fast boot; the 04:38 frame was taken before
+  it). The grant now runs in `_ready`, after `_register_player()` and BEFORE
+  `_install_hud()`, so the tracker's first paint names the quest; the wave stays
+  as an idempotent retry, and the silent `return`s became
+  `starter_grant_refusal(body, qs)` (three named reasons) logged once. New gate
+  `test_starter_grant` **13 passed, 0 failed** (call order in `_ready`, both
+  beats accepted once, the retry granting nothing, the tracker selecting
+  `quest_main_awakening` and reading `- Talk to Village Elder`, all three
+  refusals). Frame `artifacts/play/lane36-quest-first-frame.png` shows the
+  village, the NPCs, the hero and the filled tracker.
+- **What the merged frame shows next.** The same frame puts the tracker panel
+  from y ~120 to the BOTTOM edge with two lines in it -- round 34's height law
+  holds at 1280x720 but not at 800x450 -- and the village houses read as black
+  shapes at night (windows lit, walls not). A resumed offline character also
+  came back as a dark ball in the toastface lane's session while a fresh one
+  mounted its model. Round 37 starts there.
+- **Registry and one harness fact.** New tests `test_spawn_facing` (26 s) and
+  `test_starter_grant` (27 s) are in `[world]`; the merge CONFLICTED in
+  `scripts/test_timings.txt` (two lanes appended at the same anchor) and both
+  rows were kept. Plan pinned **576 tests**, ests [471, 471, 468, 467].
+  Merged-tree gates: 7/7 (130 s) plus `test_first_hour`, `test_seat_frame`,
+  `test_parse_check` 3/3 (68 s), 0 unresolvable names. Six orphaned renderer
+  processes from finished lane boots were found (each `--path game/`) and
+  killed by explicit PID: with them running the same suite took 130 s where 68 s
+  sufficed. Lane briefs must say "kill your own boot" -- three of six lanes
+  left one alive.
+
+## 2026-12-09b -- round 35: the hero is a body, the bare first frame is a facing, and the loops fade
+
+Three lanes off `690ef1d9`, briefs in `labs/lanes/lane-35-*.md`, merged
+`--no-ff`: body `2d69a29c`, spawn `646fac2a`, audio `3f8bb37e`. One lane read a
+real 800x450 frame; the parent read it too.
+
+- **The hero was a ball because the ball had no name.** Root cause measured:
+  `globe_world._build_player()` built a gold `SphereMesh` (r 0.6, h 1.2) with
+  **no node name**, while `PlayerBase._apply_species_model()` mounts the
+  species body and then hides placeholder meshes by name
+  (`to_lower().contains("placeholder")`). The mount worked; the hide pass could
+  not find the ball, so the 1.633 m human body was drawn INSIDE it. Both the
+  world placeholder and `AgentBodyService`'s agent sphere are now named
+  `BodyPlaceholder`, so a mounted model is never buried. New gate
+  `test_hero_body_mount` **13 passed, 0 failed** (human/male 1.633 m,
+  akkan/female 1.742 m, a refused mount leaves the placeholder VISIBLE, one
+  hitbox capsule, the scene name pinned). Real frame at 04:41 UTC
+  (`artifacts/play/lane35-body-first-frame.png`, frame 2609, `offline_87940`):
+  the ball is gone and a small humanoid stands at the centre. Also green:
+  `test_body_presentations`, `test_agent_body_door_spec` (69 s),
+  `lint/test_lint_general`, `test_parse_check`.
+- **The bare first frame was a facing, not a missing village.** The lane
+  measured the live surface of round 34's session: the Village Smithy is
+  **19 m** and the Village Elder **27-28 m** from the fresh hero, and all four
+  structures build at 20 km (`VillageHall, ForgeStall, WaySignpost,
+  GeneralStore`). The frame was empty because `globe_player.gd:301` starts the
+  body at `look_yaw = 0.0`, an arbitrary tangent, so the camera looks away from
+  the plaza; the door's `look` verb brought NPCs and props into frame. The
+  facing fix was left to the parent (that file belonged to the body lane) and
+  is round 36's first lane. What the lane DID fix: `starter_village.build_line()`
+  is now the one sentence a boot log says about the plaza -- a success names
+  the structures, a refusal says `built NOTHING (N row(s) refused)` plus the
+  first sentence, an empty report names the missing reason. Before this the
+  builder spoke only through `push_warning`, so a log reader could not tell a
+  standing plaza from a whole-frame refusal. `test_village_frames` **96 -> 99
+  passed, 0 failed**.
+- **The loops fade.** Ambience is three weather beds whose gains are re-applied
+  every tick, so the honest shape is: a bed that APPEARS or LEAVES is a cue
+  change and fades over the authored `AudioMixData.crossfade_sec`; a gain
+  change on a bed that already runs stays direct (a weather drift is a mixer
+  move, not a restart). `stop_ambience()` used to stop every bed on the same
+  frame and `stop_music()` cut instantly; both now ramp and release, a leaving
+  bed drops out of the playing map at once but stays audible until its ramp
+  ends, `current_music()` names the stop from frame one, a new cue finishes a
+  pending stop instead of being released by it, and mute is immediate. A fade
+  that cannot run (no tree, or an authored 0.0) cuts and names it once.
+  `test_audio_mixer` **40 -> 58 passed, 0 failed**; `test_audio_service`'s
+  ambient leg now pins a cut before judging the same-frame gain. Nothing was
+  heard (no audio device): every claim is a dB value, a stream flag and a
+  playing state.
+- **The merged frame, and the next defect.** `lane35-body-first-frame.png`
+  also shows the round-34 toast law NOT firing at 800x450: three `Entered: ...`
+  toasts sit at the top right, **over the minimap disc and the quest tracker**,
+  and the tracker says "No quest tracked" on a fresh hero. Round 36 starts
+  there: the toast law must solve against the size the frame is DRAWN at, the
+  spawn must face the plaza, and a boot-granted quest must be tracked.
+- **Registry.** New test `test_hero_body_mount` (9 s, `[world]`) with its timing
+  row; plan pinned **574 tests**, ests [469, 469, 467, 466]. Merged-tree gates:
+  9/9 (66 s), 0 unresolvable names, exit 0.
+
+## 2026-12-09a -- round 34: the toast stack is bounded by the window, the tracker sits in its own box, and the night lamp leaves the body it lights
+
+Three lanes off `894c2415`, briefs in `labs/lanes/lane-34-*.md`, merged
+`--no-ff`: toast `421fd4a5`, tracker `9faa01e1`, lamp `d8d3ca7b`. Two lanes
+rendered real 800x450 frames this round; the parent read one from the merged
+tree.
+
+- **The toast stack no longer reaches the world centre.** The defect was
+  measured before the fix: five cards at 60 px with 8 px gaps make a 332 px
+  stack from y 150, so on an 800x450 window the third to fifth cards cross the
+  middle and the fifth hangs below the frame. `NotificationToast.solve(viewport,
+  toast_height, cap, reserved)` is now the one law: a wide window keeps the
+  top-right column under the minimap, a compact window (under 1000x600) moves
+  to the top-left band 230 px wide, and the VISIBLE COUNT is derived from the
+  band height (compact at most 3, hard cap 5). Overflow keeps its order in the
+  queue and a "N more announcements waiting" row says how many are held (with
+  a spoken name), so a burst of twenty is readable instead of a wall. A
+  viewport resize re-solves both ways without losing a card, and a window with
+  no size refuses by name. `test_toast_viewport` **40 passed, 0 failed**
+  (800x450: 3 visible + 17 queued; 1280x720: 5 + 15; no visible card intersects
+  the centre third). Plus `test_notification_center` 9/0, `test_hud_layout`
+  26/0, `test_ui_theme` 124/0, `test_a11y_live_regions` 26/0, `test_ui_motion`
+  and `lint/test_lint_general` PASS. Gap: the lane itself took no pixels; the
+  merged frame below was taken after the announcements expired, so the 800x450
+  truth of the compact band is still a law, not a look.
+- **The tracker premise was wrong; the real defect was inside the box.** The
+  brief said the objective was clipped at the right edge (`...e Elder`). A lane
+  frame at 800x450 shows "The Awakening" and "- Talk to Village Elder" inside
+  their panel, so that is not reproducible. Measured instead: at 1280x720 the
+  panel sat at `(939, 391.5)` inside a box at `(940, 296)` -- **95.5 px below
+  the box's top** -- and was **332 px wide in a 330 px box**. `quest_ui.gd` now
+  puts its `Panel` at `TOP_WIDE` inside the box `HudLayout.solve` hands it, and
+  extra lines are trimmed by MEASURED height into one counted line, `+N more -
+  open the journal (J)`. The a11y name carries the quest and every objective
+  and no longer promises a close the tracker does not have. After: panel
+  `(940, 296)`, 330x107, body 298 px at the box's inner width.
+  `test_quest_tracker` **19 beats, 12 -> 19**; `test_hud_layout`,
+  `test_panel_a11y`, `lint/test_lint_general` PASS. Gap: the trim path was
+  proven in-test only (that live session's hero had no quest tracked), and the
+  test tree reports 1280x720, so the 800x450 leg is the `HudLayout.solve`
+  assertion.
+- **The lamp stops sitting inside the body it lights.** The round-33
+  "black dome" did NOT reproduce: the lane's own frame of round 33 measures the
+  dome at mean **71.7/255** with 2.5 % dark pixels, i.e. lit. The real defect
+  was that the lamp's seat was a fixed `1.4` m, chosen by eye, with no relation
+  to the body it rides. `SkyLaw.body_bounds()` now merges every `MeshInstance3D`
+  under the body corner by corner and `lamp_offset()` seats the light above the
+  top plus `LAMP_CLEAR_M` 0.35 m and 0.9 m back on the camera side; a meshless
+  body gets the documented 1.8 m fallback and `lamp_offset_refusal()` names why.
+  `test_night_visibility` **30 -> 40 passed, 0 failed** (a 1.63 m and a 1.80 m
+  body both seat outside their own AABB). A real night frame at 800x450
+  (`SYN_SKY_PHASE=0.75`, 04:10 UTC, `artifacts/play/lane34-lamp-night.png`)
+  shows a lit body and a warm pool. Gap: a same-build A/B failed (the second
+  boot auto-resumed a character and rendered daylight), so the lane makes no
+  before/after brightness claim.
+- **The merged frame, and what it adds to the board.** One real 800x450 frame
+  at 04:38 UTC (`artifacts/play/round34-merged.png`, frame 4069) after
+  MainMenu -> Login -> Continue offline -> Lobby -> Create -> Human -> Warrior
+  -> Enter World. It shows the round's work standing: **no toast stack over the
+  world centre**, the quest tracker whole at `(592..790)` under the disc with
+  "No quest tracked", no touch cluster, and the body OLIVE-lit rather than
+  black. It also shows the next headline defect: **the hero is a smooth ball**
+  (a ~90 px sphere at the bottom centre with one small dark shape on top), so
+  the species body model is not mounted in this native offline session. Round
+  35 starts there.
+- **Registry.** New test `test_toast_viewport` (10 s) is in `[ui]` only, and
+  its timing row was added by the parent (the plan check that caught the
+  omission is the one that bills an unweighed test). Plan pinned **573 tests**,
+  ests [468, 465, 465, 468]. Merged-tree gates: 8/8 (52 s), 0 unresolvable
+  names, footer read per test.
+
+## 2026-12-08b -- round 33: night is lit, the touch HUD leaves the desktop, the HUD stops covering the minimap, and item names are readable
+
+Four lanes off `cfa97dbc`, briefs in `labs/lanes/lane-33-*.md`, merged
+`--no-ff`: night `292bc42c`, touch `1df7a1f6`, hud `32c54b10`, bag `bfe0ed99`.
+Every lane could SEE this round (`scripts/play_native.sh`, Vulkan on lavapipe).
+
+- **Night is lit.** Root cause measured, not guessed: the Environment took ALL
+  its ambient from the sky, so the night floor was `NIGHT_BG.r 0.055 *
+  NIGHT_AMBIENT 0.32 = 0.0176` linear -- a house was a black rectangle. `SkyLaw`
+  now owns one continuous fill (`MOON_AMBIENT`, `night_factor()`,
+  `lamp_energy()`, `night_light_refusal()` names a missing environment or body),
+  the ambient colour blends sky->moon by `ambient_sky_contribution()` (exactly
+  1.0 at noon), and one warm `OmniLight3D` rides the live body (16 m, lit only at
+  night, moves with a respawn). Real frames at 800x450 (22:55 UTC): whole-frame
+  mean luminance **0.0533 -> 0.1484**, fraction of pixels below 0.02 **0.446 ->
+  0.005**; the spawn band **0.0440 / 0.590 -> 0.1237 / 0.010**. Gaps: no
+  moon-direction fill (shapes come from ambient plus the lamp, not moon shadows),
+  and noon was not re-rendered (the law asserts contribution 1.0).
+- **The touch HUD leaves the desktop.** The defect was not layout: the authored
+  default `touch_controls = true` (`data/balance/account_settings_defaults.tres`)
+  meant `_on_gameplay_state_changed` always answered yes and the platform was
+  never asked. The mount now asks the one capability question the UI already
+  asks (a touchscreen AND a web/mobile OS), `SYN_TOUCH_HUD=1|0` names an
+  override (any other value refused by name), and a live opt-in is remembered
+  for the session so the next state change cannot hide what the player just
+  asked for. Rendered desktop boot: `touch HUD not mounted (no touchscreen;
+  SYN_TOUCH_HUD=1 forces it)` and **0** `InputManager` rows in `/observe`.
+  `test_touch_live` states the override at boot (the late build changed its
+  behaviour), and the two nameless edit chips (DONE/RESET) gained spoken names.
+  Gaps: no real phone; a desktop opt-in cannot survive a restart while the
+  authored default is `true` (the real fix is that data, not this code); one
+  `Invalid access to property or key 'root'` prints once in `--script` mode and
+  was not traced.
+- **The HUD stops covering the minimap, and the nameless bar gets a name.** The
+  unnamed `progressbar` row was the TOAST's lifetime bar in
+  `ui/components/notification_toast.gd` (proved live: two unnamed rows draining a
+  minute after spawn), annotated "Announcement timer" -- name it, do not hide
+  it, because the bar speaks the clock of an announcement that is already
+  spoken. The persistent grey rectangle did NOT reproduce in two sessions and is
+  not claimed. Both overlaps were authored into `hud_layer.tscn` (the tracker at
+  x -340..-10 CONTAINED the minimap at x -200..-10; the buff row crossed the
+  target frame at 800 px). New `ui/hud/hud_layout.gd` is the one owner:
+  `HudLayout.solve()` reads the panels' own rects and moves positions only.
+  Measured clear at 800x450 (tracker (460,296) vs minimap (600,12)), 1280x720
+  and 1920x1080, sizes preserved.
+- **Item names are readable and the class strip tells the truth.** Bag cells
+  moved from a 10 px caption rung in fixed 50 px boxes to a **12 px** rung, two
+  lines, and a box MEASURED from the item names (widest word + padding, columns
+  from the grid width); a trimmed name is never a dead end (tooltip, long-press
+  panel, and an announced name). The lane's evidence was partly wrong and said
+  so: no class card was clipped HORIZONTALLY -- the strip's real defect was
+  VERTICAL, six classes with four drawn and no sign of the rest, now a wrap plus
+  `3 classes below the fold - scroll to see: Cleric, Temporalist, Warrior`.
+- **Registry and verification.** New tests: `test_night_visibility` 30,
+  `test_touch_hud_gate` 25, `test_hud_layout` 26,
+  `test_character_panel_readability` 27. On the merged tree (parent side):
+  those four **4/4** (30 s), `test_panel_a11y` + `lint/test_lint_general`
+  **2/2**, `test_touch_live` + `test_hud_icons` + `test_character_select_zone`
+  **3/3**, 0 unresolvable names, 0 SCRIPT ERROR in the render.
+- **The merged frame, and what it still shows.** One real 800x450 frame at
+  23:24 UTC (`artifacts/play/round33-world.png`, not committed) after the
+  offline journey MainMenu -> Login -> Continue offline -> Lobby -> Create New ->
+  Human -> Warrior -> Enter World (`offline_764484`, 100/100, frame 45270). It
+  shows the round's work: no touch cluster, the minimap disc whole with the
+  Mine/All chips to its LEFT, the quest tracker BELOW the disc, and a warm pool
+  of light on the plaza. It also shows three things nobody has fixed: **five
+  spawn toasts stacked across the centre** (`Entered: Haven Coliseum / Arena to
+  lay OPEN / Haven / The Sun Pools / Sundered Sea`, 58-73%) covering the world,
+  the tracker **clipped at the right edge** (`...e Elder`), and the **player's
+  own body drawn as a black dome** (the lamp sits inside it). Round 34 starts
+  there.
+
+## 2026-12-08a -- the game runs with PIXELS: gamestruct drives it, the door's own `see` is the eye, and the first real play session finds what no receipt could
+
+- **The claim that this VM cannot render is retired.** Every round until now
+  ended with "nothing was seen". It renders: the rootless tool prefix
+  (`$HOME/.local/share/synmergia-tools`) already had Xvfb + a conda Xorg +
+  the Ubuntu Xvfb debs, but its Mesa stack was only half extracted (no
+  `libgallium`, no `libGLX_mesa`/`libEGL_mesa`, no `libgbm`, no server-side
+  `libglx.so`), so Godot crashed in the EGL fallback with signal 11. Filled in
+  rootless (`apt-get download` into the existing user-owned apt root +
+  `dpkg-deb -x` into `xsys/`, never root): `mesa-libgallium`, `libglx-mesa0`,
+  `libegl-mesa0`, `libgbm1`, `libllvm20`, `libdrm2`, `libwayland-client0`,
+  `libvulkan1`, `mesa-vulkan-drivers` (lavapipe), `xserver-xorg-core` (for
+  `libglx.so`). **Xvfb has no GLX** (no `-modulepath`, no `-config`, and the
+  module path is a hardcoded root path we cannot write), so the working lane is
+  **Vulkan on lavapipe**, not OpenGL:
+
+  ```sh
+  T=$HOME/.local/share/synmergia-tools
+  export LD_LIBRARY_PATH=$T/xsys/usr/lib/x86_64-linux-gnu:$T/xorg/lib
+  export VK_ICD_FILENAMES=$T/xsys/usr/share/vulkan/icd.d/lvp_icd.json
+  SYN_AGENT=1 SYN_AGENT_DOOR_PORT=3789 xvfb-run -a -s "-screen 0 800x450x24" \
+    $T/godot/godot --path game/ --rendering-driver vulkan --resolution 800x450
+  ```
+
+  Boot line: `Vulkan 1.4.318 - Forward+ - Using Device #0: llvmpipe (LLVM
+  20.1.2, 256 bits)`. The door answers `/health` in about 30 s at 800x450.
+  Audio is the dummy driver (ALSA finds no card), so no sound claim is possible
+  here; frames are software, so this is a look lane, not a performance lane.
+- **gamestruct drove the whole first-boot journey, and the door's `see` is the
+  eye.** `POST /observe` -> `/act {id,verb,value}` -> `/wait_for` -> `/see`;
+  `see` answers `mode:"image"`, `provider:"engine"`, an 800x450 PNG under
+  `game/captures/agent/`, which is exactly the honest descriptor the spec
+  promises for a native surface. A driver script lives in `artifacts/play/drive.py`
+  (ignored, not committed). Played end to end: MainMenu -> Login -> Create
+  Account -> Lobby -> CharacterSelect (human -> warrior) -> **GlobeWorld**
+  (`in_world: true`, player `cairn_buffy_270150`, 100/100 hp+mana, stamina
+  150), then `move` (0.6 m forward), `attack` skill 0 and 1 (`skill_executed
+  general_amplify`), `interact`, avatar -> CharacterStatsUI, menu bar. Wire
+  facts learned: **Create Account is a two-step toggle** (`RegisterButton`
+  flips the form into register mode; the PRIMARY button submits and
+  registers), `set_value` writes every field, the password row reports `<set>`,
+  and `attack` casts by index.
+- **What the pixels show (the point of the exercise).** (1) **Night is
+  unreadable.** The sky is the REAL UTC clock (`SignService.sky_epoch_days()`
+  folded through `SkyLaw`), so a 21:00 UTC session is deep night: background
+  `NIGHT_BG` (0.055, 0.085, 0.16), ambient 0.32, sun at its night floor. The
+  village reads as black cutouts -- a house is a solid black rectangle, trees
+  are black discs, only the grass tufts catch any light. There is no moonlight
+  fill and no torch, so a player cannot navigate the village at night. (2) **The
+  touch HUD is drawn on a desktop window**: eleven `InputManager/@CanvasLayer@13`
+  buttons plus the virtual joystick occupy the middle-right of an 800x450
+  window, over the world and over the character panel. (3) **A nameless empty
+  progress bar never hides**: `observe().rows` carries one `progressbar` with an
+  empty name and no handle, and it is the grey rectangle sitting at left-middle
+  in every in-world shot, still there a minute after spawn. Its owner is not
+  identified yet (the three labelled `Entered: ...` bars of the spawn
+  transition were gone by then); an unnamed row is a defect on its own, since
+  a screen reader hears nothing where the player sees a box. (4) **HUD collisions**: the quest tracker
+  and the `Mine/All/Say` chat chips are painted on top of the minimap circle;
+  the buff chips sit over the target bar. (5) **Inventory text is unreadable**:
+  item labels inside the ~40 px cells are ~8 px and clipped ("Soldier's Sword",
+  "Remnant", "Reins"); the `Gold: 150 Weight: 0/100` line is fine. (6) At 800 px
+  the class row is wider than the viewport (Sorcerer clipped at the right
+  edge) -- scrollable, so possibly by design. (7) Walking 6 s forward moved the
+  body from y 1.00 to y 11.94 while `on_ground` stayed true: worth a look, it
+  may be the plaza climb rather than a teleport.
+- **What was NOT proven.** eyestruct 1.5.0 is installed but unused: it is the
+  browser lane, this VM has no Chrome/Chromium and no Godot export templates,
+  so the web client (`game.wasm` is not in `web/`; only the 7.1 MB `game.pck`)
+  could not be built or spotted. Every proof here is one native process on
+  software Vulkan; two-machine play, audio and frame rate remain untouched.
+
+## 2026-12-06p -- round 32: loot is the host's, a room names its members, music fades, the bench has paving, and a silent gate starts counting
+
+- **Loot is the host's.** Combat authority landed in rounds 28-31; pickup authority was still each client's own roll. New `core/net/loot_intent_gate.gd` is the client door (offline and hosting are NOT routed; joined asks the host for the drop id) and owns the one wire vocabulary: `loot_no_drop`, `loot_out_of_range`, `loot_not_yours`, `loot_full`, `loot_no_inventory`, `loot_no_player`, `loot_no_service`. New `host_loot_resolver.gd` resolves the requesting peer's SEAT body from the session (never a client-supplied id) and runs the service's own pickup door. `GroundLootService.try_pickup` is now a thin wrapper: a joined side resolves the nearest drop, asks, and returns `[]` with nothing moved; the old body became `pickup_for()`, a named-result door. `NetSession` gained `MSG_LOOT`/`MSG_LOOT_OK`/`MSG_LOOT_REFUSED`, `submit_loot`/`request_loot`, `loot_applied`/`loot_acknowledged`/`loot_refused` and `last_loot_ack`/`last_loot_error`. `test_loot_authority` **37 checks, 6-8 s**: a joined pickup moves nothing before the verdict; the host credits exactly the REQUESTING peer's bag (1 row, stack 3) while the host's bag stays empty and the drop leaves the ground once; a replay refuses with the bag count unchanged; 40 m refuses `loot_out_of_range`; another hand's owner-locked drop refuses `loot_not_yours`; a full bag refuses `loot_full` and the drop stays; an unseated peer refuses `loot_no_player`; offline still picks up locally. Gaps: no inventory replication (the credit lands on the host's record for that player id); the gate has no production installer yet (as with `SkillIntentGate`, nothing installs either outside tests); this proves PICKUP authority -- a joined kill's roll is host-side by construction but two-machine kill routing is untested; and a replay and an expiry share `loot_no_drop`.
+- **A room names its members.** The brief's premise was stale: `InstanceService.view_for_peer`/`leave_room` and `test_peer_instance_view` already existed. The real gap was that `view_for_peer` had NO consumer in `game/`, so a player in a room had no surface naming the room or its members. `RoomBoardUI` now carries an "IN THIS ROOM" section above the room list from one `view_for_peer` call: zone name, `n/capacity`, one row per member id with the local peer marked `(you)`, and a **Leave room** door; it hides itself for a lobby peer, shows the service's refusal verbatim when a peer has no body, and exposes `room_member_ids()`/`room_line()`/`room_section_visible()` as the test read path. `test_room_board` **42 checks** (was 32), 8-9 s. Two notes: the lane's first edits landed in the shared root and were copied back, main tree restored; and the run emits a PRE-EXISTING `SCRIPT ERROR: 'controller_type' on PlayerBase` from `respawn_service._get_nearby_potential_healers` when the hero is slain mid-run -- not caused by this lane and not yet fixed.
+- **Music fades, voice settings tell the truth.** Crossfade length is now authored data: `core/schemas/audio_mix_data.gd` (`AudioMixData`, `crossfade_sec` 1.5, `MAX_CROSSFADE_SEC` 10.0; a missing record answers `-1.0` as a named refusal, no fallback number) + `data/balance/audio_mix.tres`, installed by `DataService._install_audio_mix()`. `AudioService` owns a second music player: the incoming cue starts silent, `current_music()` names it from the request, one parallel tween runs out/in over the authored length, and the old stream is stopped and released at the end; `0.0` is a legal authored cut. `test_audio_mixer` **40 checks** (was 29), 9-10 s: with the fade pinned to 0.2 s both cues are live at t0, their levels move in opposite directions at t+0.1, and at t+0.3 only the new cue plays (old released, incoming at the track's -8 dB); a 0.0 fade cuts on the same frame; disabling music stops both. The voice rows were already honest (`no voice path in this build`), so the gate now PINS that the Audio tab stores no `voice_volume` control and both rows render the reason. Gaps: `stop_music` still cuts rather than fading; ambience loops have no crossfade; the tween needs a scene tree (a probe outside one falls back to a cut); nothing was listened to.
+- **The bench has paving.** `WorldData` declares `plaza_flat_ang`, `plaza_flat_full_ang` (0 = the natural law, so every existing world is unchanged) and `content_world`; `TerrainGen.install_plaza_flat()` validates the pair (a full flat wider than the blend refuses WHOLE and keeps the natural law) and its flatten, settlement test and rock-clear draws all read it, clearing the terrain and rock caches on install (a cached sector computed under the old paving is what once let the natural control build). The paving is the LAST word in the carved height, so a lake basin cannot sit under the plaza -- that is what turned a 7.56 m off-flat into **0.000 m**. New `data/worlds/world_bench.tres` (DEV_ONLY, 100 m, 1.10 / 0.66 rad = **66.0 m** fully flat) borrows main's content. `test_village_frames`'s bench section now proves ALL FOUR rows build on the bench with every seat at or above the base shell and worst off-flat **0.000 m**, while the natural paving at the same radius remains the negative control (still refuses whole with both numbers); `probe_starter_village` asserts the whole 8-node layout and the 66.0 m paving, and `probe_world_lattice` pins the bench as DEV_ONLY. Gaps: `test_seat_frame` and other bench probes still boot the natural paving, so their bench numbers are unchanged; no pixels were seen.
+- **Lead repairs (both found by the round's own checks).** (1) `test_terrain_determinism` was **VACUOUS**: bare `assert()`s with no footer, so a failing leg aborted the script and printed nothing while the gate has always reported zero checks. It is now a counted receipt -- every assertion kept, each named with its numbers, `TerrainDeterminism: 23 passed, 0 failed`, and a run with zero checks exits 1. (2) Merging the loot lane closed a preload cycle (`loot_intent_gate -> net_session -> host_loot_resolver -> ground_loot_service -> loot_intent_gate`) that `lint/test_lint_autoload` caught in smoke; the gate now READS `REFUSAL_PREFIX` from the session script at runtime (`get_script_constant_map`) instead of preloading it, so the prefix still has one owner and the cycle is gone.
+- **Registry and verification.** `test_loot_authority` 7 s (`[net]`), `test_audio_mixer` 9 s -> plan pinned **572 tests**, ests [464, 468, 468, 465]. On the merged head `18f1d822` plus the two repairs: loot/audio/room/bench/terrain gates **8/8** (45 s), smoke **19/19** (117 s), six lints + `test_zone_call_sites` + `test_panel_a11y` **7/7** (43 s), three loops **3/3** (134 s), `vacuous_check --self-test` **17/17**. Nothing seen or heard: member ids, item counts, db traces, paving angles, seat heights and check counts are the evidence.
+
+## 2026-12-06o -- round 31: the spawn seats its own body, the kit table finishes, a harvest survives a reload, the status page is measured
+
+- **The spawn seats its own body.** Round 30 added the seat table but nothing called `bind_seat_body`, so production still refused `actor-not-live`. `NetSession` gained `is_hosting()`, `bind_seat_for_body(body)` and `unbind_seat_for_body(body)`: the bind door matches a body's own `entity_id` against the claims the host heard at handshake and seats it for the peer that claimed it, REFUSING BY NAME a body no connected peer claimed; `AgentBodyService.spawn` (including its `already`/re-seat branch) now seats the body it registers and `despawn` unseats it BEFORE freeing, reading the live session through the existing `SkillIntentGate.session()` door rather than inventing a second session registry; offline or joined-only is a quiet non-seat. The spawn result carries `seat` (`{ok, reason, peer_id}`). New `test_seat_binding` **33 checks, 24-25 s**: live globe + real `AgentBodyService` body + host/guest sessions in one process; the spawn seats with no manual bind; a joined cast lands with NO caster probe; the body is then UNREGISTERED from `EntityService` so only the seat can answer and the cast still lands; despawn releases the seat and a stale cast refuses `actor-not-live`; respawn re-seats the NEW node; a moved body keeps its seat; a departing peer's seat is dropped. Gap: still one process; a future world path that attaches a body outside `AgentBodyService.spawn` will not seat, and a session started after bodies already exist only seats them on their next spawn/re-seat.
+- **The kit table finishes -- 26 of 32.** Eleven more archetypes author kits (`blight_lizard`, `bloomwrought_warden`, `coast_pecker`, `depths_thornhide`, `drowned_custodian`, `feral_spore_spider`, `gloam_polyp`, `mirage_hound`, `rust_root_crab`, `salt_wretch`, `tidecursed_diver`) on four new `monster_*` skills (`monster_rend` 24 dmg / 2.6 m, `monster_spit` 15 / 9 m, `monster_spore_burst` 20 / 2.8 m ring, `monster_wail` banded slow / 7 m). The six kitless templates are now an EXPLICIT allowlist in the gate (`slime`, `field_hopper`, `thistle_boar`, `tusker_sow`, `gloam_whisp_moth`, `training_dummy`), and a synthetic 33rd record with no kit is refused by name. A monster's control band is its own tier (`EnemyAI.band_level_for`: NORMAL 0 ... RAID_BOSS 5), so an elite's grip folds the rare row (**4.0 m ring, cap 2**) while a normal one controls one body. That exposed a real bug in the banded control path: `apply_banded_control` returned early unless there was a typed CC or taunt, so an entry-only control (`stun_common`/`slow_common`) banded to nobody, and `Skill.execute` / the hitbox sweep only used the band once it was already AoE, letting a base-rung grip fan by geometry; both now ride the control table at every rung and honour the base row's cap of 1. `test_enemy_kits` **41 checks, 6 s** (was 28). Gaps: the band radii/caps are the player ladder's rows (elite 4 m / 2, champion 5 m / 3, boss 6 m / 4) rather than a monster-specific table; 6 templates stay kitless by policy; enemy ranged control still uses one centre ray with no cover nuance.
+- **A harvest survives a reload.** Depletion was already written to the one world-state ledger, but the record carried no ready-at time, so a reload had nothing to restore from, and `force_ready` never cleared the record. `HarvestService` now saves `until`, `respawn_sec` and `gen` in the depletion delta and adopts it at `register_node`: a node whose ready-at is still ahead comes back DEPLETED with its remaining interval re-armed (and its timer rescheduled), one whose ready-at already passed comes back READY and the ledger is cleared with actor `world`; `force_ready` erases the record the same way the timer does. No second store: reads and writes go through `WorldStateProjection.world_state()`. `test_harvest_nodes` **68 checks** (was 56): a fresh service instance reads the saved record (`still DEPLETED`, `600.0 s of 600`), the fresh view draws the seam hidden and the sibling visible, the reload moves the wallet by **0**, a past ready-at comes back ready with `cleared`, and the deep-garden binder reports **0 -> 1 -> 1** listeners across two binds while the grove shears the taken plant and grows it back on `force_ready`. Gaps: proven by two service instances against the in-memory ledger, not a disk/Postgres save; the countdown is wall-clock unix time, so a clock jump mis-times it.
+- **The status page is measured, not remembered.** `labs/mvp-status.md` was rewritten against `66225228`: plan 570 tests [463, 465, 462, 465], smoke **19/19 in 106 s**, loops **88 / 43 / 58 s** (102 s as a set), and the false claims are gone -- the lobby exists (F5 plus a menu-bar Rooms stop), the mixer/music exist, cast authority exists, and the first giver stands **24 m** from the boot landing (`reach_rad` 0.0012), not the **180 m** the page and `test_seat_frame`'s header both still claimed (header corrected in this round's commit). A new multiplayer section states exactly what is proven (one host-side effect per judged intent for damage/heal/control, signed `applied` settlement, peer seat binding with `actor-mismatch`/`actor-not-live`) and what is not (two machines, loot/instance/quest authority, movement prediction, per-peer instance view). The page now says how each number is produced, and rows it could not re-read are marked **(carried)** instead of repeated as fact. This round also updated its kit line to **26 of 32** with the allowlist once round 31's kit lane merged.
+- **A loop leg that graded a dodge as a broken cast.** `play_vertical_slice`'s skill beat cast ONCE and required a health drop, so a legitimate miss redded the whole loop (`monster_bite: enemy hp 66->66 (-0), cost=cooldown 5.0s`) -- reproduced on the merged head, then passing 42/42 alone: a flake, not a wiring break. The leg now samples up to three REAL casts (clearing the skill's own cooldown and waiting out the combat component's cast gate between attempts), asserts at least one lands, and asserts every LANDED cast paid a cost; a gate refusal spends nothing and is not graded as a free cast. First attempt at the repair was itself wrong -- forcing the cooldown to zero left the GCD refusing the retry, which the new `unpaid` counter reported honestly (`casts=3 landed=2 unpaid=1`), so the fix waits the gate instead of pretending it is clear. Green alone (106 s) and in the loop set (137 s beside `play_world_loop` and `play_dungeon_run`).
+- **Registry and verification.** `test_seat_binding` 25 s (`[net]`) -> plan pinned **571 tests**, ests [466, 467, 464, 463]. On the merged head `89924a79`: net/enemy/harvest gates plus `test_seat_frame` **13/13** (90 s), smoke **19/19** (112 s), six lints + `test_zone_call_sites` + `test_panel_a11y` **7/7** (42 s), three loops **3/3** (137 s), `vacuous_check --self-test` **17/17**. Nothing seen or heard: seat lookups, entity ids, health/mana deltas, control counts, saved ready-at seconds and check counts are the evidence.
+
+## 2026-12-06n -- round 30: a peer's cast finds its own body, walls stop bolts, the music loops its real length, the bench refuses the whole frame
+
+- **A peer's cast finds its own body.** Round 29 proved host authority with probe-installed bodies; on a real host the joined player's body is only a proxy, so every joined cast refused `actor-not-live`. `NetSession` now keeps a host-side seat table (`_seat_bodies`, peer -> the body the host holds for that player) with `bind_seat_body` / `unbind_seat_body` / `seat_body` / `seat_body_for_agent`, refusing BY NAME when this side is not hosting, the peer is not in the roster, the body is not live, the peer claimed no body, or the body's `entity_id` is not the body the peer claimed at its handshake. `HostIntentResolver.apply(intent, session)` resolves the caster and target in three steps -- the session's seat body for the claimed id first, then `EntityService`, then the probe seam -- and the session passes itself at the one `submit_intent` call site, so a targetless mend's target is the caster's own seat body. `test_cast_authority` **93 checks, 6 s** (was 72): seating the wolf (a body the guest never claimed) is refused; the guest's self-mend heals its seat body **400 -> 440** while the seated caster pays **25 mana once**; a targetless mend applies `-40`; a client naming `hero` is refused **`actor-mismatch`** with the wolf unchanged at 378; after unbind the next cast refuses **`actor-not-live`** and applies nothing; re-seating makes the very next cast land; a departed peer's seat is dropped. Gap: production still has to CALL `bind_seat_body` when its world spawns or attaches a player's body -- nothing does yet outside tests, so a real server would refuse until that one wiring lands. Still two sessions in one process.
+- **Walls stop bolts, and enemy kits fan out.** One line-of-sight door in `CombatSystem` (`shot_blocked`: a ray on the world's own solid layer from the caster to the target, melee reach <= 3.0 m exempt, self-cast exempt) now gates BOTH `execute_skill` and `apply_authoritative` and refuses `no-line-of-sight` before the net gate. Wiring it exposed a real bug: `CombatComponent.execute_skill` treated the door's non-empty refusal DICTIONARY as truthy success (`if not execute_skill(...)`) and spent the GCD on a blocked shot -- it now asks the verdict's own `success` flag. Fan-out was measured, not assumed: the cleave ring really sweeps (the test bodies needed entity ids and registration in `CombatSystem.registered_entities`, which is why the first run read "0 ids"). Six elite templates gain kits (`gloamwood_stalker`, `gull_nestmaw`, `ledgewarden_construct`, `rootmaw_brute`, `shrike_owl`, `tidebound_ancient`), taking coverage **9 -> 15 of 32**; the other 17 are reported, `training_dummy` kitless on purpose. `test_enemy_kits` **28 checks, 7 s** (was 18): a bolt at 8 m with a wall at z 4.0 does no damage and leaves the cooldown at 0; the same shot with the wall lifted lands; the wall blocks from both sides; a cleave hits two bodies in a 2.2 m ring (second body 49 hp at 2.0 m) and not the one at 5 m. Gaps: 15/32 kits; enemy control still single-target (`howl`/`grip` author no ring); the LOS ray is one centre-to-centre ray with no cover or height nuance.
+- **The music loops its real length.** The brief said there was no mixer; there already was one (`default_bus_layout.tres` declares Master + Music/Ambience/SFX/UI, `AudioService.BUS_BY_CATEGORY` routes every path, the Audio tab's five controls persist, two cues play through `ZoneData.music`). The real defects: the cues import QOA (`compress/mode=2`), so `loop_end = stream.data.size() / 2` was a fraction of the real length -- the 11.88 s `vault_descent` cue looped at **2.4 s** (loop_end 53020 vs decoded 261954 frames) and the 7.6 s wind loop at **1.5 s** (33916 vs 167580). Both loop sites now read one `_loop_end_frames()` helper off `get_length() * mix_rate`. Second lie: `stop_music()` cleared the track name but left `_music_zone_state` naming the stopped cue, so `current_music()` reported music that was not playing; the stop now records its reason (`silent (stopped)`, `silent (music disabled)`). `test_audio_mixer` **29 checks, 7 s** (was 24) prints `loop_end=261954 decoded=261954 payload/2=53020 (ratio 0.20)`. Gaps: no crossfade (a zone change cuts); `voice_volume` / `enable_voice_chat` stay deliberately unwired because no voice path exists; nothing was listened to.
+- **The bench refuses the whole frame.** The plaza frame is authored in metres and does not fit the 100 m prototype planet, but it used to refuse only the store while the hall built **81.29 m above the plaza flat** -- a village half-standing on a hillside. `StarterVillage._build_authored_frame` still checks each row, then if ANY row failed it builds NOTHING and prepends one whole-frame refusal naming the first failure plus both numbers a designer needs: the planet's plaza flat width (`SPAWN_FLAT_FULL_ANG * radius`) and the ring's widest authored row. Measured: at 100 m the flat is **1.60 m** wide against a **60.0 m** widest row -> whole refusal, `built []`, store seat still pinned at walk h **-1.372 m** / r **99.148 m**, hall off-flat reported at **+81.29 m**; at 20 km all four build unchanged (32 / 29 / 30 / 60 m, off-flat 0.00, closest footprint pair 29.19 m); a 30 m planet refuses with four past-budget rows plus the summary. `test_village_frames` **97 checks** (was 95); `probe_starter_village` PASS, now asserting the bench carries only the harbor plus three prop clusters and one whole refusal.
+- **Registry and verification.** No new test names; `test_cast_authority` 6 s, `test_audio_mixer` 7 s, `test_enemy_kits` 7 s, `test_village_frames` 8 s -> plan pinned **570 tests**, ests [463, 465, 462, 465]. On the merge head `d551d00b`: net+enemy gates **9/9** (32 s), audio/village gates + probe **8/8** (45 s), smoke **19/19** (120 s), six lints + `test_zone_call_sites` + `test_panel_a11y` **7/7** (44 s), three loops **3/3** (113 s), `vacuous_check --self-test` **17/17**. Nothing seen or heard: seat ids, health/mana deltas, ray distances, loop frame counts, plaza flat widths and check counts are the evidence.
+
+## 2026-12-06m -- round 29: every kind is authoritative, the monsters learn their kits, the UI inventory stops lying, the pier stops doubling
+
+- **Every intent kind is authoritative now.** Round 28 applied damage on the host and reported `applied: 0` for heals and control. `applied` is now a SIGNED HEALTH DELTA -- damage positive, a mend negative by the amount the shared heal path actually restored, control 0 -- so one settlement rule (`host_applied - predicted`) serves all three. Measured (`test_cast_authority` **72 checks**, was 39, 8 s): a joined 40-point `human_holy_light` mend took the host's ally **460 -> 500**, the client settled to 500, the echo was `-40`, and the caster paid **25 mana once** (1000 -> 975); a pinned client mend of 10 predicted `-10` against the host's authored 40 and settled through exactly one reconciliation to 500/500; a mend on a full ally reported **0 healed**, damaged nobody, and still cost 25 mana; a joined `human_arcane_slow` landed its authored status exactly once with a 0 health delta; a mend whose caster the host does not hold refuses `actor-not-live`. Two holes found on the way: `Skill.execute` had no readout of what a heal ACTUALLY restored (a full-health mend is 0, not 40), so the shared path now reports `heal_applied` -- that one line is what keeps a prediction from turning into damage; and `NetAuthority.kind_for_skill` scanned only a schema's `effects` array, so a debuff-typed snare on a runtime `Skill` derived `damage`, demanded a damage claim of 0 and never routed at all -- it now reads `status_effects` too. Contract decision kept: a legal intent the host declines (no mana, silence) is a non-application (`applied: 0`, prediction settles to nothing), NOT a new refusal the protocol never defined. Gaps: no two machines; loot and instance state untouched; the client cannot read back the host's mana or cooldown, so "paid once" is measured host-side only.
+- **The monsters learn their kits -- all 32 templates authored `skills = []`.** The measurement came first: every enemy in the game, world bosses included, swung the same plain attack because `_next_ready_skill` had nothing to pick. New class-agnostic `monster_*` family in `data/skills/monster/` (bite 2.2 m, cleave, slam, void bolt 12 m, howl slow, grip stun; mana 0, no required class), kits on **9 templates** (wolf, bandit, troll_elite and all six bosses), the other 23 REPORTED as intentionally kitless (`training_dummy` must never cast), and one real AI fix: a kit skill now casts from CHASE when the target is inside THAT SKILL's authored range -- before, combat only began inside `attack_range`, so a 12 m bolt could never fire because the body walked into melee first. `test_enemy_kits` **18 checks, 7 s**: wolf bite lands 20 through the shared `damage_dealt`/`skill_executed` path, goes on cooldown (5.80 s) and does not recast; the 12 m void bolt fires at 8 m with **0.0000 m** of body movement; a kitless body swings and never logs a phantom cast. The naming lint now allows exactly two untagged families, `general_*` (every class) and `monster_*` (no class). Red first: `every BOSS authors a kit (bosses kitless: clockwork_saint, mossbound_herald, sporebound_matriarch, trench_sentinel, vault_warden, void_lord)`. Gaps: only 9 of 32 templates carry kits; no line-of-sight check, so a bolt can pass through a wall; enemy kits ignore `scope_bands` fan-out (single target only).
+- **The UI inventory stops lying about its own fixes.** Findings 1 and 2 were already fixed by `e204ed6` -- the very commit that shipped the inventory's Islands decision -- so the file claimed live defects that had been gone for weeks. Finding 3 is genuinely resolved (no `ui/islands/` source), 4 is a principle, 6 is still the correct counter-case. Finding 5 UNDERCOUNTED: **12** ui scripts had no header, not 7 (`friends_list`, `cooldown_indicator` and `target_tooltip` were missing from its list). All twelve now open with a `##` line stating what they are and who opens them, and `lint/test_lint_general` gained `_check_ui_headers`, which fails any `ui/**/*.gd` whose first non-blank line is not a header -- red naming all twelve, then **15 passed**. The six-findings section is now a verified-at-`a18226b7` status table with history marked STALE/FIXED, and stale table rows were corrected (`chat_ui`/`quest_ui` COMPLETE, `blacksmith_ui` UNVERIFIED, `skill_academy_ui` OK, `premium_shop_ui` OK). Runner caveat recorded: the unprefixed `test_lint_general` is unresolvable; the lint is `lint/test_lint_general`.
+- **The pier stops doubling, and the "radius mismatch" was a tangent step.** The pier planks and pier head wrote their WORLD anchors into child positions under a root already standing at the capitol, so the pier stood a whole radius further out (probe: pier head **r 182.5 m** against plaza **127.1 m**). Both now convert once through `capitol_local_from_world()`, planks are named `CapitolPierPlank0..5` so a probe can find them, and the frame's `quarter_dir()` takes the exact great-circle step. The reported ~10% radius error was NOT a radius mismatch: probe and builder both read **100.000 m**; the bench arcs read 90% because the frame added a NORMALIZED TANGENT offset -- exact at 20 km, compressing at a bench radius (a 60 m row measured 52.6 m). With the exact step the bench prints **58.0 / 63.0 / 60.0 / 54.0 m** against authored 58 / 63 / 60 / 54 (worst 0.00 m), and the 20 km numbers are unchanged (closest houses 60.7 m, nearest seat 20.3 m, nearest bench 51.0 m). Red: `worst 6.78 m on a 100 m globe`; after: planks worst **r 134.0 m**, head **129.4 m**, plaza **127.1 m**. `test_capitol_reach` **105 checks** (was 100), 8 s. Gap: the quarter houses' node bases still take a world basis where the pier now takes a local one (near-symmetric boxes, so no visible error was claimed).
+- **Registry and verification.** `test_enemy_kits` 7 s (`[combat]`), `test_cast_authority` 8 s -> plan pinned **570 tests**, ests [462, 465, 465, 463]. On the merge head `8c54845d`: net+enemy gates **7/7** (27 s), capitol/world gates + `lint/test_lint_general` **7/7** (33 s), smoke **19/19** (119 s), six lints + `test_zone_call_sites` + `test_panel_a11y` **7/7** (41 s), three loops **3/3** (111 s), `vacuous_check --self-test` **17/17**. Nothing seen or heard: health deltas, mana, cooldowns, cast counts, radii in metres and check counts are the whole evidence.
+
+## 2026-12-06l -- round 28: a judged cast lands on the host once, the menu bar reaches the rooms, the stats sheet stops lying, the capitol houses come home
+
+- **A judged cast lands on the host, once, and the prediction settles to it.** Round 27 routed heal/control intents but a joined cast was still pure prediction -- the host judged and nothing authoritative happened. New `core/net/host_intent_resolver.gd` resolves an accepted damage intent against the host's own world: the authored skill from `DataService.get_skill` rebuilt via `Skill.from_schema`, actors and targets from `EntityService` (or a probe-installed body table), then a new `CombatSystem.apply_authoritative` -- `execute_skill` minus the net gate, same resources, cooldown, hit math and hitbox sweep. The client's `damage` field is only the CEILING; the host rolls the record and returns what actually landed (`applied`, 0 on a whiff). `net_session.gd` resolves before the tick is stamped and the ack echoed; the ack carries `applied`, the host emits `intent_applied(peer, intent, applied)`, and a resolver failure becomes a named wire refusal (`no-skill-record`, `actor-not-live`, `target-not-live`, `no-combat`). Joined casts record what they applied (`begin_prediction`): acceptance applies only the DIFFERENCE, refusal restores the predicted amount, with `prediction_reconciled` / `prediction_rolled_back`. Host's own seat and offline untouched. `test_cast_authority` **39 checks, 6-8 s**: predicted 75 vs host 75 on the equal-roll leg; a pinned client copy rolled 70 while the host's record landed 112 and the client's wolf settled to exactly **388** (500-112); a late `target-not-live` refusal restored **500/500** and reported a 75 rollback; the host's own cast applied 47 exactly once with no second hit after 20 polls. Red first with the resolver disabled: `the host landed an authoritative hit (0 damage)`. Gaps: only damage is applied (heal/control report `applied: 0`); loot, mana and cooldown authority untouched; proven with two sessions in ONE process and probe bodies -- on two real machines a peer body is only a proxy and would refuse `actor-not-live`.
+- **The menu bar reaches the rooms -- and the brief was stale.** `labs/mvp-status.md` claimed no lobby surface, but `RoomBoardUI` already lists `InstanceService.list_rooms`, shows the service's refusal verbatim, disables locked rows, joins through `join_dungeon`, and opens on F5 via `KeybindLaw` -> `MenuManager`; `test_room_board` already covered it. The real holes were different: the clickable menu bar's 16 entries had **no Rooms stop**, so the board was keyboard-only with no touch path, and `test_panel_a11y` was **RED on base `d2769ee8`** because `room_board_ui.gd` and `net_lobby_ui.gd` (both added by round 26's cast commit) were never surveyed by its 26-panel gate -- a registered gate red for two rounds because the round loop never ran `[ui]`. Both closed: the menu-bar stop opens the same panel through `panel_requested`, `test_room_board` is **32 checks** (was 26) with a leg that presses the real `menu_item_rooms` button, and `test_panel_a11y` is **42 passed, 0 failed**. `test_panel_a11y` now joins the round verification list. Registry: `test_room_board` 6 -> 8 s.
+- **The stats sheet stops lying.** Two premises in the brief were stale: `ui/islands/` was retired in `e204ed6` (`test_ui_doors` already asserts no UI source names `IslandRegistry`), and `CharacterStatsUI`'s facade was fixed on 2026-12-04. The panel still had three real defects: the six primaries were spelled twice beside the canonical `StatId.PRIMARY`; the focal indicator assigned `""` on BOTH branches (`"" if is_focal else ""`), so the `[*]` column could never light for any character; and a sheet missing a primary painted a confident `0`. It now reads `STAT_ORDER` from `StatId`, marks focal rows with `*`, and renders `-` while `get_missing_stats()` names the gap. `test_character_stats_ui` **25 checks, 6-9 s**; red run had 7 failing legs (`the focal strength row is MARKED (was '')`). Also recorded: the runner can print `N passed` while a TYPED local aborts the script and Godot still exits 0 -- check the footer, not just the runner's PASS line.
+- **The capitol houses come home.** The four quarters were tangent constants in `capitol_monolith.gd` at 0.010-0.011 rad (**200-220 m**) while their nine bodies ring the plaza at 34 m. They are now an authored record: new `core/schemas/capitol_quarter_data.gd` (bearing + metres + footprint half-extent, validated, refuse-whole-on-malformed, `MIN/MAX_QUARTER_M` 40-90), new `data/balance/capitol_quarters.tres`, installed by `DataService._install_capitol_quarters()` with a `get_capitol_quarters()` door; the monolith seats each house through `quarter_dir()`/`quarter_local_origin()` and reports `{built, refused}`, refusing by name a missing name/footprint, a distance outside the budget, a seat below the base shell, or an overlapping footprint. Found and fixed a real doubling bug: the builder wrote each house's WORLD anchor into a CHILD's local position (bench showed a house at r 209.57 m under a 127 m root). Measured: houses author and measure **58 / 63 / 60 / 54 m** at bearings 90 / 150 / 30 / 270, plaza walk height 26.55-26.57, closest house pair **60.7 m**, nearest NPC seat **20.3 m**, nearest plaza bench **51.0 m**, no footprint overlap. `test_capitol_reach` **100 checks** (was 21), 8 s; on the 100 m bench EastHouse/SouthHouse build and ConcordHall/WestHouse are NAME-REFUSED (walk heights -3.43 / -0.90 m). Gaps: the capitol pier planks and pier head still write world anchors into local positions (same doubling bug, untouched), and the probe's `globe.planet_radius` reads ~10% below the radius the capitol was built with (bench arcs read 90% of authored metres).
+- **Registry and verification.** `test_cast_authority` 7 s (`[net]`), `test_character_stats_ui` 9 s (`[ui]`), `test_room_board` 8 s, `test_capitol_reach` 8 s -> plan pinned **569 tests**, ests [465, 462, 465, 462]. On the merge head `f9f0b2a0`: net+capitol gates **10/10** (55 s), UI+panel gates **9/9** (95 s, incl. `test_panel_a11y`), smoke **19/19** (112 s), six lints + `test_zone_call_sites` + `test_panel_a11y` **7/7** (39 s), three loops **3/3** (110 s), `vacuous_check --self-test` **17/17**. Process fix: `[ui]`-registered gates now join the round list, because a gate that only runs in a set nobody runs is not a gate. Nothing seen or heard: every claim is a health number, a rendered label string, a panel visibility, an arc in metres or a check count.
+
+## 2026-12-06k -- round 27: the capitol is a walk, the wire speaks heal and control, a seat cannot stand under the world, a harvest has a life
+
+- **The capitol ring is a walk, not a ring of strangers.** The nine capitol-frame rows in `world_content_main.tres` sat at `reach_rad` 0.005-0.007 -- measured **100 / 100 / 140 / 140 / 120 / 120 / 120 / 120 / 120 m** from the capitol plaza -- while the monolith and quarters that house them are one built cluster. All nine now author `reach_rad: 0.0017`, a uniform **34.0 m** ring on their existing bearings; closest pair **14.7 m** (floor 12 m), plaza ground **26.57 m**, and every seat within **0.1 m** of it. `test_capitol_reach` **21 checks, 7 s** gates each row's NPCData, the 40 m budget, the walk-surface height and 0.00 m clearance, and carries two negative controls (the old 0.007 row refused as 140 m, two seats at one bearing refused as crowded). `test_world_placement`'s capitol expectations were updated to the authored numbers (data expectation, not a loosened assertion) and `test_village_reach`'s capitol REPORT now points at the gate. Finding worth keeping: `ZoneSpawner.seat_dir` is the WRONG law for this frame -- the cartway terminates on the plaza, so road clearance is 0.00 across the whole flat and its road-respect search would move a capitol seat **480 m**; the live scene places capitol rows with the raw frame formula, so the receipt measures that drift (0.000 m) instead of copying a law that would relocate the city. Gap: the four capitol quarters (`ConcordHall`, `WestHouse`, `EastHouse`, `SouthHouse`) still sit at 0.010-0.011 rad = **200-220 m**, so the bodies ring the monolith rather than the houses -- that is the next capitol seat-law round.
+- **The wire speaks heal and control.** `NetAuthority.KINDS` was `["damage"]`, so a healer or a tank was outside the authority law. It now speaks `damage`, `heal` and `control`, and `kind_for_skill(skill)` derives the kind from the RECORD -- damage wins whenever the skill deals any (a drain, a shield bash and a damaging stun stay damage, because damage is the half that can hurt), then a heal entry makes it `heal`, then a control payload (`crowd_control_type`, taunt, or an authored effect whose `ControlFlags` record says control) makes it `control`; it reads both the runtime `Skill`'s flattened fields and the authored `SkillSchema.effects`. `intent_for_skill` forces a non-damage intent's damage to 0 so a caller cannot smuggle a number onto a kind that cannot spend it, and `judge` applies the damage ceiling only to damage -- a non-damage intent carrying a nonzero damage is refused `bad-damage`, an unknown kind is still `unknown-intent`, and the reach/tick rules are unchanged. The gate derives the kind before choosing a target: a damage cast still needs a target and a positive claim, while a targetless mend or taunt names its own caster. `test_cast_intent` **68 checks** (was 45), 5-7 s: a real 25 m `human_holy_light` mend derives `heal`, is accepted `ranged` with target HERO and executes; a real `human_taunt` derives `control`, claims melee at 0 m with zero damage and executes; the drain and the damaging stun stay `damage`; a 100 m mend is refused `unbounded-skill` before executing; a control claim past its band is `out-of-reach`; a mend claiming damage is `bad-damage`; offline mends route nothing. Gaps: the judge cannot see the skill record (only a descriptive `skill_id`), so a client that hand-writes a `heal` intent for a damaging skill is accepted as a heal; heal magnitude is neither claimed nor judged; a control ring is authorized as one target id; joined casts remain prediction with no rollback.
+- **A structure cannot stand under the world, and two footprints cannot share ground.** Round 26 authored the plaza frame in metres but did not gate the SEAT. `VillageFrameData` rows now carry an authored `footprint_m` half-extent (4.6 / 2.8 / 0.6 / 4.3 m, and a row without one refuses the whole record), and `StarterVillage._build_authored_frame` refuses a row by name when its seat falls below the base shell (`surface_lift + walk_h < 0`), reports every row's measured seat (`walk_h`, `plaza_h`, `off_flat_m`, `seat_r`, `footprint_m`, `built`) on the `village_frames` meta, and runs a footprint-clearance pass where the earlier prop in `PROPS` order keeps its ground and a later overlap is refused naming the pair and the shortfall. Reported closest pair at 20 km: **29.19 m** of spare clearance. The bench case is now honest: the 60 m store row at the 100 m bench lands at walk height **-1.372 m**, seat radius **99.148 m**, so it is NAME-REFUSED (`seats at r 99.15 m, below the base shell (walk height -1.37 m on a 100 m planet)`) while hall/forge/sign still build; nothing was clamped or moved. `test_village_frames` **95 checks** (was 48), 6 s alone / 8 s in the set; the wider set (`test_village_reach`, `test_world_placement`, `test_seat_frame`, `probe_starter_village`, naming lint, three lints) 9/9. Gaps: off-flat deltas are reported, not gated (at the bench the hall still builds 81.29 m above the plaza flat because the bench terrain does not carry the ring); the footprint is an authored half-extent, not a mesh-truth overlap; HarborDock is outside the seat law (own anchor); and the below-shell threshold is the base shell, not the waterline.
+- **A harvest has a life now.** Round 26 drew the nodes but a depleted node kept its mesh, a respawn restored nothing, a late install never appeared, and the rolled gold was reported without being asserted. `HarvestNodesView` is a `Node3D` (was a RefCounted builder) that hides a depleted node (`visible = false`, not freed -- its name and seat stay findable) and reveals it on respawn, exposes `sync()` for a full re-seat, binds `HarvestService.node_state_changed` and `node_installed`, and disconnects in `_exit_tree`. The service gained `node_state_changed(node_id, depleted)` and `node_installed(node_id)`: `harvest()` emits depleted, the respawn timer and `force_ready()` emit ready (so `force_ready` is now a visible respawn, not a silent field write), and each depletion carries a `respawn_gen` so an older timer cannot clear a fresh one. Section H adds 10 legs: ready nodes visible, a harvest hides exactly that node and leaves its sibling visible, the clock hand reveals it, a late `sync()` and a late `node_installed` both draw a new node, a REAL 0.1 s timer respawn reveals the mesh after a 0.4 s wait, the reported gold equals the wallet delta, and 30 direct `_roll_bonus` calls each book exactly the gold reported. `test_harvest_nodes` **56 checks, 5 s** (was 46). Gaps: depletion hides instantly with no fade; `node_installed` re-seats the whole view (cheap at three nodes); the generation guard protects scheduling only, so a node dropped from `_nodes` still leaves an inert timer; and `force_ready` now emits `node_respawned`, which the deep-garden binder also hears (the intended "world gives back" meaning).
+- **Registry and verification.** `test_capitol_reach` 7 s (`[world]`), `test_village_frames` 8 s in the set -> plan pinned **567 tests**, ests [461, 463, 460, 464]. On the merge head `1f30e4b3`: the 12 touched/adjacent gates **12/12** (51 s, `-j 2`), smoke **19/19** (125 s), the six lints incl. `test_zone_call_sites` **6/6** (36 s), the three loops **3/3** (95 s), `vacuous_check --self-test` **17/17**. Nothing was seen or heard: every claim is a distance in metres, a walk height, a visibility flag, a wallet delta, a derived kind or a check count.
+
+## 2026-12-06j -- round 26: the frame is authored metres, the seam is drawn and rolls, a cast asks the band, an unresolved level refuses
+
+- **The buildings stand by their people now.** Round 25 moved the NPC seats to 44-56 m while the four plaza STRUCTURES were still code constants in `entities/starter_village.gd` at 260-400 m from spawn, so the merchant stood 52 m out and its GeneralStore prop 400 m. The frame is DATA now: `VillageFrameData` (`core/schemas/village_frame_data.gd`) authors one row per prop -- `prop_name`, `bearing_deg`, `distance_m`, `seat_npc_id` -- validates the whole record, refuses `HarborDock` as a row (the dock keeps its own `village_harbor_dir` anchor law) and caps a row at 0.75 rad; `data/balance/village_frames.tres` seats hall **32 m** on the elder's 200 deg bearing, forge **29 m** on the smith's 44 deg, sign **30 m** at -36 deg and store **60 m** on the merchant's -14 deg. `DataService._install_village_frames()` runs from `load_balance()`, and `StarterVillage.build()` keeps its exact four-argument call site, converts metres with `distance_m / planet_radius` on an exact great-circle step (the old tangent `atan` step and its bench-only 8 m pad are gone) and reports `{built, refused}` on the `village_frames` meta. A missing record, a missing row or a past-budget row is REFUSED BY NAME, never a silent return to the old ring. Faults-first: the receipt was red on `the frame schema loads` / `the frame record loads`. `test_village_frames` **48 checks, 6 s**: hall 32.00 m (8.0 m from `npc_village_elder`), forge 29.00 m (7.0 m from the smith), sign 30.00 m, store 60.00 m (8.0 m from the merchant), HarborDock 1800.0 m on its own anchor, the 100 m bench reproduces all four authored metres exactly, and a 30 m planet refuses all four by name. `test_village_reach` 10 s, `test_world_placement` 10 s, `test_seat_frame` 23 s, `probe_starter_village` ALL PASS at the bench (5 structures, `PropBody` in `climbable`, correct lifts) and `test_data_naming_lint` 10 s stayed green. Gaps, named: no pixels were rendered; seat proximity is centre-to-centre (7-8 m), not a footprint or collision clearance; the sign serves no seat; and at the 100 m bench the store now seats at r 99.15 m where its walk height is negative, which no leg gates.
+- **The seam is drawn, and its table rolls.** `game/scenes/worlds/harvest_nodes_view.gd` seats one `MeshInstance3D` per live node, named exactly the node id under a `HarvestNodes` root, radially oriented (basis Y = the surface normal) at `record.pos + dir * ground_lift`; `GlobeWorld._install_harvest_view()` runs after the clipmap and water and takes the lift from `clipmap.prop_layer().ground_lift` -- the same value every tree and rock rides, never a literal, so the ground-seat contract holds -- and a world with no clipmap logs a named warning and leaves the nodes undrawn. `HarvestService.harvest()` now rolls the node's authored table through `LootTableResolver` and the ONE `LootTable.roll_drop`, grants the rolled item entries and gold through the same purse chain, and reports `loot_table`, `bonus` and `gold`; the authored `item_id x quantity` stays the guaranteed base yield and a table-less node answers exactly as before. Fails-first was 10 red legs (`the node view script loads`, `the view root holds the live nodes (-1 vs 2)`, `the table pays at least its authored floor (0 bonus)`, ...). `test_harvest_nodes` **46 checks, 6 s** (was 32) adds section F (drawn view: count, names, seat = record + lift, radial orientation, zero-lift negative control, idempotent rebuild, boot wiring) and G (table named, floor paid, bonus landed, gold reported, table-less node unchanged). Gaps: depletion does not hide a mesh, the view does not re-sync a node installed after boot, and the gold is reported but the wallet delta is not asserted. No pixels were seen: the test proves names, counts, positions and lifts.
+- **A cast asks the intent law before it swings.** `core/net/skill_intent_gate.gd` (preload-only, armed with the one live `NetSession`) is now called by `CombatSystem.execute_skill`, so every local body cast -- skillbar, basic attack, legacy path -- builds its intent through `NetAuthority.intent_for_skill`; enemies are excluded because only the caster whose `entity_id` is the body this side claimed at handshake routes. HOSTING judges the host's own seat synchronously (accepted runs the cast, refused returns the code); JOINED derives the claim, refuses locally when it cannot be carried (`unbounded-skill`, `no-bounds`, `no-skill`, `not-joined`) and otherwise sends it as prediction; OFFLINE is untouched. Two real defects surfaced: `NetAuthority` read only a schema's `id`, so a runtime `Skill` claimed a null skill id (now reads `id`, then `skill_id`), and `submit_intent` refused the host's own seat because the host is not in `_peers` (it is judged and tracked on `_self_tick` without entering the peer table). `test_cast_intent` **45 checks, 5 s**: a real `human_aimed_shot` (range 30) cast at 9 m is accepted and proceeds, the same skill claimed melee at 30 m is refused `out-of-reach` and does not proceed, a 100 m skill is refused `unbounded-skill`, an offline cast builds no intent, and an unjoined peer never reaches the judge. `test_intent_band` 12 s, `test_net_authority` 11 s, `test_net_two_clients` 8 s, `test_net_roster` 8 s, `test_net_lobby` green. Gaps: only targeted casts with a positive authored base-damage claim route -- heals, pure control and untargeted casts have no intent kind; the damage claim is the skill's authored ceiling, not the roll; a joined client's cast is prediction with no rollback, so a late host refusal only lands in `last_intent_error`; and there is still no hit resolution, mana/cooldown authority or two-machine test.
+- **An unresolved level refuses, and the vault shows its lock.** `CraftingService` answered `level_gate: unresolved` when no body resolved and then let the craft through -- which is why the level-8 abyssal breather crafted in script mode. A recipe authoring `required_level > 1` now refuses by the new name `level_unresolved` (carrying `required_level` and `level_gate: unresolved`) when no body resolves; the level-1 hand-craft rung still crafts bodyless. The body read moved to one door, `EntityService.level_of()`, which the forge and the vault both use. The fallout was fixed honestly, not weakened: `test_sundered_deep_economy` registers level-8 bodies for `dd_stringer`/`dd_kelp`, `test_craft_flow`'s station leg registers a level-2 body, and `probe_crafting` / `test_crafting_loop` got the same treatment. The premium vault got the vendor shelf's Lock chip: `payment_skus.tres` authors `min_level: 10` on `sigil_pack_charter`, `PaymentSkuCatalogData.lock_reason(row, level)` owns the sentence, `PremiumShopService.lock_for()` resolves the buyer's level through the same door and `begin_purchase` refuses a locked SKU before the provider is called, and `premium_shop_ui.gd` renders the same `CaptionLabel` chip with the reason as tooltip (row `Sku_<id>`) and omits Purchase. A real panel defect fell out: `_refresh` ignored the id passed to `open()` and read `PlayerManager` first, so a panel opened for another buyer showed that buyer's lock. `test_premium_lock` **16 checks, 5 s** (chip tooltip equals the till's reason verbatim), `test_craft_flow` 26 PASS, `test_sundered_deep_economy` 36/0, and `play_vertical_slice` PASS 73 s with `forged=true`. Gaps: the lock is a level lock only (no wallet or ownership gate), authored on one SKU as a placeholder; a provider that re-authors catalog rows without `min_level` would silently unlock; `lock_for` fails open when the payment catalog is absent; no pixels were seen.
+- **One loop leg was grading a real recovery as a miss.** `play_world_loop`'s flinch leg sampled the first frame after the one-shot cleared and required `run`, but the flinch stops the body, so the recovery re-accelerates up through `walk` -- measured `clip='walk'` at 1.80 m/s on the merge head AND at the pre-merge head `f73d54fb`, so round 26 did not cause it. The probe now refills the stamina tank the sprint leg spent before the blow, and polls a bounded 30-frame window for the STRIDE clip instead of grading the first non-hurt frame; the assertion is still `mv_back == "run"` -- the sample is fair, the bar is not lowered. Green alone (42 s) and beside its siblings (`play_vertical_slice` 100 s, `play_world_loop` 46 s, `play_dungeon_run` 64 s, `-j 2`).
+- **Registry and verification.** `test_village_frames` 6 s (`[world]`), `test_cast_intent` 5 s (`[net]`), `test_premium_lock` 5 s (`[economy]`), `test_harvest_nodes` 5 -> 6 s -> plan pinned **566 tests**, ests [460, 463, 463, 461]. On the merge head `86015962` plus the probe repair: the 14 touched/adjacent gates **14/14** (59 s, `-j 2`), smoke **19/19** (188 s), the six lints incl. `test_zone_call_sites` **6/6** (54 s), the three loops **3/3** (110 s), `vacuous_check --self-test` **17/17**. Nothing was seen or heard: every claim above is a check count, a distance in metres, a socket message, a node name or a string.
+
+## 2026-12-06i -- round 25: a roster that heals a lost message, a band on the wire, a village you can walk, a seam that pays
+
+- **The roster heals a lost message, and the host is a row.** `NetSession.roster_revision` is a CONTENT revision -- 0 until a seat list is published, then it bumps only when the rows differ -- and the host re-sends the same list on the EXISTING 20 Hz host clock every `ROSTER_RESEND_SEC` (1.0 s), so there is no second timer and no per-frame dict rebuild. A resend is wire-only: `roster_updated` stays a change signal, so the lobby is not repainted every second. The host now leads its own roster as `{peer_id, agent, host: true}` and every peer row carries `host: false` -- one shape for all rows -- because the lobby had been inventing a "You are peer N" row and a guest could not see the host it was talking to. `peer_agent()` answers the host's own id from `agent_id`, the one body claim the host actually has (it sends no handshake). `host()`/`close()` reset revision, counter and signature, and a closed session holds neither rows nor a revision. `test_net_roster` **48 checks, 5 s** (was 24); `test_net_lobby` 34/34, `test_net_authority` 70/70, `test_net_two_clients` 34/34 all green on the same door. Gaps, named: a dead socket is a reconnect, not a repertoire; a client that applies an older message last keeps the older rows until the next resend; and `status()["players"]` is still the count of accepted CLIENTS, not the room size (the lobby reads seats instead).
+- **An intent names its band, and the band is DERIVED from the skill.** `NetAuthority.claim_for_skill(skill)` reads the skill's authored `range` (`core/schemas/skill.gd`, default 2.5 m) and picks the NARROWEST installed band whose `reach_m` covers it -- the band ladder is read off `intent_bounds.tres`, never re-inlined -- and `claim_for_skill`/`intent_for_skill` hand the caller the whole claim (band, reach, `range_authored`). `declare_band(intent)` is the transport normalizer: `send_intent` and `submit_intent` carry and judge that copy, so the wire never carries an omission and the caller's own dict is not mutated. Measured on real records: `human_aimed_shot` (range 30) derives **ranged / 30.0 m** and is accepted, while the same 30 m claimed as `melee` is refused `out-of-reach`; `human_attacker_sig` (3.0) derives melee / 3.0; `akkan_void_onslaught` (range 0.0) derives melee / 0.0 with `range_authored = false` (the conservative answer is REPORTED, not guessed); a skill patched to 100 m is refused **`unbounded-skill`**, naming `ranged` as the widest authored row, instead of being clamped. Two new codes (`no-skill`, `unbounded-skill`) join the twelve. `bad-reach` stays "not a distance" and `out-of-reach` keeps the past-the-bound case -- no code was invented for a name that already existed. `test_intent_band` **57 checks, 7 s**. Gaps: no damage is derived (the caller owns the roll), nothing in the game builds a damage intent yet, and `aoe_radius`/`max_targets` play no part in the band.
+- **The village is a walk now.** The six service seats were still authored at 1 km scale while round 23 had rescaled the elder and smith: measured before, merchant **260 m**, herbalist **240 m**, banker **220 m**, skill academy **240 m**, jeweler **240 m**, tidewright **240 m** from the plaza. After the data edit (`world_content_main.tres` rows only): **52 / 44 / 56 / 54 / 48 / 50 m**; elder 24 m and smith 22 m untouched, closest pair 21.3 m, elder-to-forge **45.0 m**, nearest wolf still **96.3 m** from the elder. `test_village_reach` **37 checks, 5 s** asserts the ring from AUTHORED data (two budgets: 60 m of the village centre, 90 m of the boot landing), the walk law's own answer to 0.00 m road clearance on every row, and two negative controls (the 0.013 rad merchant row refused as 260 m, a seat 2 m from the elder refused). `test_world_placement`'s six `EXPECTED_NPCS` fractions were updated to the new rows (data expectation, not a weakened assertion); `test_seat_frame` needed no change -- the elder row did not move, so its planar control still prints 14.68 m and asserts > 12 m. **The real remaining gap is props, not people:** the four village STRUCTURES in `entities/starter_village.gd` (hall 340 m, forge 380 m, sign 260 m, store 400 m) are still on the stale ring, so the merchant stands 52 m from the plaza while its GeneralStore prop is 400 m out. Moving those is a boot-pad/collision change no headless probe can measure, and they want the same authored-data treatment the seats just got.
+- **The seam pays, and two orphan loot tables have a door.** `loot_copper_seam` and `loot_salvage_yard` were named by no enemy and no node, so those rows had never rolled. `HarvestCatalogData` (`core/schemas/harvest_catalog_data.gd`) + `data/balance/harvest_nodes.tres` author two records -- `node_copper_seam` (`zone_starter_plains`, `res_copper_ore` x2, 150 s, `loot_copper_seam`) and `node_salvage_yard` (`zone_forest_meadow`, `res_salvage_plate` x2, 240 s, `loot_salvage_yard`) -- installed whole-or-nothing by `DataService._install_harvest_nodes` in `load_balance()` and registered by `HarvestService.install_catalog` from `GlobeWorld._ready`, which logged `harvest catalog -> 2 installed, 0 already, 0 refused` in a real boot. Placement is AUTHORED, not a Vector3 in core: region pin anchor -> `ZoneSpawner.planar_to_surface(offset_m, anchor, world_radius())`, so the seam resolves about 43 m from the novo-concord pin on the 20 km shell. One bad row costs that row and is refused by name (unknown zone, unknown item, unknown loot table, no id); installing twice installs 0 and reports 2 already. `test_harvest_nodes` **32 checks, 5 s**: both orphans named by a live node, the seam pays 2 copper ore through the purse chain, depletes, refuses a second harvest `depleted` carrying the authored 150.0 s, and pays again when the service's own clock hand drives it (no sleeping). Gaps: a node is not DRAWN (no mesh), and the loot TABLE still does not roll -- a harvest grants the row's authored item; the table is named and asserted, not rolled.
+- **One verification tool was broken by its own runner.** `scripts/test_groups_plan.py` parsed the runner's `--groups` output as JSON from character 0, but the runner prints a `[runner] JOBS ... RAM budget ... capped` notice first on this 3.9 GB box, so the plan died on `Expecting value: line 1 column 2`. A first-bracket skip is not enough (that notice contains a bracket); the tool now drops `[runner]` lines before parsing. `plan pinned (563 tests, 4 groups, ests [768, 769, 769, 767])`.
+- **Registry and verification.** `test_intent_band` 7 s (`[net]`), `test_village_reach` 5 s (`[world]`), `test_harvest_nodes` 5 s (`[economy]`) -> plan `563 tests`. On the merge head `b6628bc7` (all four lanes merged; the registry and doc commit that follows touches no code): smoke **19/19** (97 s, the runner capping 4 jobs to 2 by RAM), `play_vertical_slice` 88 s, `play_world_loop` 40 s, `play_dungeon_run` 56 s, syntax + charset + indentation + data-naming + zone-site lints green, `vacuous_check --self-test` 17/17, and `test_zone_call_sites` stayed green with no new rows (the harvest install resolves zones through `RegionPins.landmark_directory`, not `ZoneManager`). One lane run saw the known `play_world_loop` flinch leg fail once (`clip='walk'` at 1.98 m/s) and pass on an immediate rerun; on the merged head it passed first try. Nothing seen or heard: every claim above is a socket message, a seat distance in metres, a shelf string or a check count.
+
+## 2026-12-06h -- round 24: a roster a guest can see, bounds in data, a shelf that says why, a craft chain missing its ore
+
+- **A guest sees the same seats the host does.** `NetSession` publishes `MSG_ROSTER` (`[{peer_id, agent}]`, read off the one `_peers` table -- no second roster) on every join, reap and refusal; `roster()` is the single read on both sides (host from `_peers`, client from the published copy, always a copy) and `roster_updated` drives the panel. The lobby's invented "You are peer N" row is gone. `test_net_roster` 24 checks, 5 s: guest rows equal host rows by value, a late joiner catches up including a peer that claimed no body, both sides shrink by exactly the leaving row, and mutating a handed-out array does not empty the session. Gaps: publish-on-change only (no revision or periodic resend), and the host is not itself a row.
+- **Intent bounds are DATA now.** `core/schemas/intent_bounds_data.gd` + `data/balance/intent_bounds.tres` (`melee` 6 m, `ranged` 40 m, a 100k damage ceiling per band) are installed by `DataService._install_intent_bounds`; `NetAuthority` grew `install()` / `bound_for(band)` and two named refusals, `no-bounds` and `unknown-band`. The old constants survive only as the protocol's outer ceilings (reach ceiling 6 -> 60 m so a bow fits), and the twelve round-23 codes fire unchanged -- `test_net_authority` is still green on the same door. `test_authority_bounds` 49 checks, 5 s: a changed bound flips the verdict, a missing record refuses by name, melee and ranged reach differ. Gaps: nothing sends a `band` yet -- `net_session.gd` forwards the intent dict unchanged, so omission is judged melee (conservative, documented) -- and a skill's own authored range is still not read into the intent, so the judge bounds the claim rather than deriving it.
+- **The shelf says why, and the gate was dead twice.** `VendorService.get_catalog` asked the item law with an EMPTY buyer id, so every gated ware read `locked` for a level-10 hero as well; and no surface read the reason it stamped -- a locked slot drew exactly like a buyable one, Buy stayed enabled, and `_refresh_info` threw `Nonexistent function 'has' in base 'Resource (Item)'`, so the info line never left "Select an item". `get_catalog(offering, npc_data, buyer_id)` is per-buyer now and `shelf_refusal(...)` asks the till's checks in the till's order with the till's strings (`row.refusal == buy_item(...).message` is structural, not a copy); the slot carries a `Lock` chip and the reason as its tooltip, the info line names it, and Buy is disabled whenever `can_buy` is false. `test_vendor_shop` 22 checks, 5 s -- fails-first was 7 red legs, including `locked=true reason='Canon Axe requires level 3, hero is 1'` shown to a level-10 buyer.
+- **The tier-1 craft had no ore.** The chain was missing its front door: 11 input rows across 6 resources (`res_copper_ore`, `res_hemp_cord`, `res_scale_plate`, `res_salvage_plate`, `res_shoal_pearl`, `res_sinew_thread`) resolved only through two vendors' category sweep, and a level-1 body successfully crafted the level-11 mythril shortblade. `CraftingService` grew the two gates it never had -- `level_too_low` (the recipe's authored `required_level` against the registered body) and `wrong_station` -- answering `resolved` / `unresolved` so a script-mode bag is never a silent pass, and `vendor_craft_shelf` now stocks the six raw goods. Measured chain: 4 copper ore and 1 hemp cord through `buy_item`; 2 ore per smelt (38->36, 34->32; two ingots took 4 attempts under the authored 0.1 failure rate), 2 ingots + a cord -> copper cleaver, 5 slag byproducts to the bag. `test_craft_flow` 17 checks, 5 s. Gaps: `loot_copper_seam` and `loot_salvage_yard` are named by no enemy and no harvest registration, so those rows never roll -- the shelf is copper's real door now; a crafter with no registered body leaves `level_gate: unresolved` (why the level-8 abyssal breather still crafts in `test_sundered_deep_economy`); and the merchant who offers the shelf sits on the stale 240 m town ring.
+- **One red was the harness, not the game.** The first merged-head loop run failed `move -- when the flinch ends the body goes back to the stride it was in` under `-j 2` (`clip='hurt'` at 9.49 m/s) and passed alone. The rig clears its one-shot at the END of the physics step while the AnimationPlayer's clip name follows on the next frame, so sampling the clearing frame graded a real recovery as `hurt`. The wait now settles a bounded 8 frames after the one-shot clears and still asserts `run`; it is green alone (43 s) and beside `play_dungeon_run` under `-j 2` (46 s / 61 s). No assertion was lowered.
+- **Registry and verification.** `test_net_roster` 5 s, `test_authority_bounds` 5 s, `test_vendor_shop` 6 s, `test_craft_flow` 5 s -> plan `560 tests`, ests [461, 458, 458, 461]. On the merged head: smoke **19/19** (76 s), `play_vertical_slice` 104 s, `play_dungeon_run` 61 s, `play_world_loop` 46 s, `test_zone_call_sites` green with no new sites, syntax + charset + indentation + data-naming lints green. Nothing seen or heard: every claim above is a socket message, a shelf string, a count, or a distance in metres.
+
+## 2026-12-06g -- round 23: a session door, an intent judge, one peer's room, a 22 m first walk
+
+- **The lobby is reachable.** `game/ui/components/net_lobby_ui.gd` (`NetLobbyUI`, a `UIPanel` built from theme variations only) hosts, joins and leaves through the existing `NetSession` door, reads its seat list from the session's own peer roster, and refuses a non-numeric or out-of-range port in the session's own "net refused: ..." words instead of clamping it. It opens on **F4** (`KeybindLaw.open_session` -> `MenuManager` z 500, `panel_closed` -> "session"); F5 rooms, F6 trade, F7 chronicle, F8 combat log, F9 voting were already taken. `test_net_lobby` 34 checks, 8 s. The fails-first run was real: `F4 resolves back to the same action`, `the lobby opens through the MenuManager door -- panel=<null>`. Gaps: the panel hosts with the empty secret (loopback only, not a public-host policy), and a client sees only itself in the seat list because the host does not publish the roster yet.
+- **The host judges an intent.** `game/core/net/net_authority.gd` is the law -- a pure `judge(joined, claimed_body, last_tick, intent, server_tick)` that never touches a socket -- and `net_session.gd` is the wire: `submit_intent`/`send_intent`, `MSG_INTENT`/`_OK`/`_REFUSED`, `intent_accepted`/`intent_refused`/`intent_acknowledged`, plus the body each peer claimed at handshake (still the one `_peers` table, no second roster). Twelve named refusals -- `not-joined`, `not-host`, `no-body`, `actor-mismatch`, `unknown-intent`, `no-target`, `bad-damage`, `bad-reach`, `out-of-reach`, `bad-tick`, `stale-tick`, `future-tick`; a refusal answers on its own channel and leaves the peer joined, and OFFLINE play never routes through the gate. `test_net_authority` 70 checks, 7 s; `test_net_two_clients` still green on the same door. Honest limits: no hit resolution, damage or loot application, cooldown/mana check or prediction, and the 100k damage / 6 m reach ceilings are law constants rather than reads from skill data -- a ranged skill's intent would be refused until that link exists.
+- **One peer's room, not the board.** `InstanceService.view_for_peer(peer_id)` answers the peer's own room in full (id, zone, capacity, state, cleared, members) and every other armed zone as a SUMMARY -- counts, `level_requirement`, state -- with **no instance id and no roster**, derived from `ZoneManager._instances` plus the zone tracker (no second room table). `leave_room(peer_id)` is the one exit, and `list_rooms` still returns the full server board for the admin path. `test_peer_instance_view` 31 checks, 8 s: peer A's roster never contains peer B's id or room id, moving rooms updates both views, an unknown peer is refused by name. The two `get_zone` sites it added are judged in `scripts/zone_call_sites.txt` (both zone-only, one guarded by `is_room_id` one line above) -- the sweep reddening and being answered, not bypassed. Open: an ENet peer id is not yet mapped to a body id, so the caller resolves what `view_for_peer` receives.
+- **The first hour is a 22 m walk.** `test_quest_walk` (15 legs, 8 s) measures AUTHORED ground arcs -- roster row -> the scene's own `seat_dir` law -> angle x world radius -- for every quest giver, then gates the first hour: the nearest level-1 root giver within 120 m of the landing, and the starter chain's first place-objective within 120 m of its giver. Measured before the edit: elder **180 m**, blacksmith **240 m**, the wolf pack **280 m** from the elder (360/440 m from the landing), and two quests no giver offered. After the data edit (`npc_village_elder.tres`, `npc_herbalist_village.tres`, `world_content_main.tres`): elder **24 m**, smith **22 m**, wolves **96.3 m**, and `quest_herb_gathering` / `quest_watch_the_sky` are on their givers' `quest_ids`. `test_world_placement`'s authored-row literals were updated to the new rows -- a data-expectation update, not a weakened assertion. Open: the rest of the town ring still carries the 1 km-scale fraction (240 m merchants, 100-140 m capitol seats); a whole-village rescale is its own round, and COLLECT objectives own no authored seat so they are reported, not gated.
+- **The Cloud save was over its 4 GiB budget because of the night shift itself.** `lanes/` held 84 merged lane worktrees (5.5 GB). Every one of those branches was already merged into `cairn`, so the worktrees and the branches are removed; Godot's 2.0 GB export templates and the 1.3 GB Blender download are gone too (both re-downloadable: `scripts/export_clients.sh`, the GPU pipeline doc). Project **318 MB**, home **1.2 GB**, down from 7.1 GB + 2.8 GB.
+- **Registry and verification.** `test_net_lobby` 6 s, `test_net_authority` 6 s, `test_peer_instance_view` 5 s, `test_quest_walk` 9 s -> plan `556 tests`, ests [457, 456, 460, 460]. On the merged head: smoke **19/19** (79 s), `play_vertical_slice` 95 s / `play_world_loop` 41 s / `play_dungeon_run` 62 s all green, syntax + charset + indentation + data-naming + zone-site lints green, `vacuous_check --self-test` 17/17. Nothing seen or heard: every claim above is a socket, a state, a count or a distance in metres.
+
+## 2026-12-06a -- round 17: two elders for one id, and a boss that paid nothing
+
+- **The 123 m was two bodies, not two frames.** The village held the world-content roster's elder (on its authored bearing/reach, lifted by the walk law, parented under the village) AND a second elder from `spawn_all_offering_npcs` (the converted planar offset, 15 m away and 118 m up the terrain, parented to the scene root). `_find_npc` returned whichever came first, so a TALK could target either body and the seat-frame gate compared one path's answer against the other's. `SpawnService.live_npc`/`claim_npc` is now the one registry of "this NPC id is placed": the sweep skips a live id, and `GlobeWorld._spawn_town_npc` adopts a live body and re-seats it at the roster's seat, so the roster wins whichever boots first. Measured **2 live elders -> 1**, on seat `(228.73, -6.26, 17.19)`.
+- **`test_seat_frame` (6 legs, 27 s) lost its pinned gap**: one body after a second sweep; hero and giver each at their own law's answer to **0.00 m**; the live gap equals the predicted gap (**123.64 m**), so the walk is an authored number; a control shows the planar door's answer is a different seat 14.68 m away. The remaining 123 m is authoring -- the roster sits the elder 0.009 rad out, 180 m at the 20 km planet -- not a defect.
+- **Every boss pays.** `LootTable.guaranteed_floor()` (authored floor + guaranteed rows, primary and secondary summed) is the law's one home; `test_loot_floors` sweeps all six boss templates and fails naming any at zero. Three bosses could legally deposit nothing. The bigger find: `secondary_loot_table_id` is authored on **30 templates** and was rolled by `EnemyData.roll_loot()`, which **no live death path calls** -- `void_lord`'s `loot_elite_ore` had never been rolled. `loot_drop` now rolls both tables on one rail and refuses an empty boss roll by name.
+- **Bosses above BOSS hold their post too.** The hold law tested `enemy_type == 3`, so `WORLD_BOSS` (4) and `RAID_BOSS` (5) -- the Saint is 4 -- still patrolled. Now `>= 3`, and the slice's derived-floor leg asks `gap <= 1.5 m` (it reddened under `-j 2` because an aggroed boss may close, which is not a defect).
+
+## 2026-12-06f -- round 22: two sessions on loopback, one waterline, a warden that is itself, a daily with a cadence
+
+- **Two sessions exist.** `game/core/net/net_session.gd` (ENet, engine-native) carries roles OFFLINE/HOSTING/JOINED, a version + shared-secret handshake with NAMED wire refusals (`net refused: wrong secret`, `net refused: protocol version 2 (this session speaks 1)`), and a **20 Hz** transform publish. `NetProxyLayer` presents remote bodies as `NetProxy_<id>` nodes that are NOT entities -- no `_ai`, no damage door, freed when their id leaves a snapshot. `test_net_two_clients` (31 checks, 6 s, two sessions in ONE process on 127.0.0.1, stated in its header): the proxy was **0.000 m** from the host's start, then **0.000 m** from its position after a 3 m move, the remote hero never entered `EntityService` (count unchanged), 40 publishes arrived as exactly 40 ticks, and both bad handshakes are refused by name. Still not networked, honestly: two machines, a host/join lobby, combat and loot authority, prediction.
+- **The waterline was two numbers.** The sea law measured its surface from a `DEFAULT_FLOOR_RADIUS` constant (20 km) while every other placement law reads `synmergia/world/planet_radius` -- on the 100 m bench the swim law put the waterline **19,900 m above the world** while the terrain painted a shore at R + 4..7. It now reads `ZoneSpawner.world_radius()` + the seed's sea level: **104.57 m** on the bench, 20004.57 m at 20 km. Swim itself was already real (0.62x pace, 0.6 m buoyancy, current, dive, drowning) -- the brief's premise was wrong and the finding was better. `test_water_surface` (9 checks, 21 s) also proves all **14** live zone seats and every gateway destination are DRY through the claim door. Note: the first cut sampled every volume and reported all seats wet -- `sample_depth` answers a column in a volume, not a claim.
+- **The L20 boss was a clone at the wrong size.** All 32 enemy templates already had meshes; what was broken was one record: `enemy_vault_warden` named the construct's model, and because `_body_scale()` drops the template's scale once a record resolves, a warden authored at **1.8 m rendered at 1.3 m** as a byte-identical highland clone. Generated through the existing `gen_enemy_models.py` (plan `void`, `tide` palette): 110,860 bytes, distinct digest, record at 1.8 (3.06 m in play), `validate.py --no-stray-bones` **52/52**. `EnemyData.model_state()` makes a placeholder a NAMED state (`resolved`/`placeholder`/`missing model id`) so no template can silently spawn grey. `test_enemy_models` 15 checks.
+- **A daily has a cadence and one clock.** Today's behaviour was measured first: a 60 s poll of the Eastern day index erased rewarded dailies at midnight -- a second time line, no per-quest cadence, no weekly. `QuestData.reset_hours` is the one cadence (three DAILY records author 24.0), scheduled on the round-21 `RespawnClock` in two additive families (`quest_daily`, `quest_weekly`), with phase-bound expiry vs re-offer jobs sharing one handle. A repeatable quest with no cadence is REFUSED at accept by name ("authors no cadence ... a default is not a law"). Two boot-race bugs fell out (a quest accepted before `QuestService` mounted, and the clock loading its family table only in `_ready`). `test_daily_reset` 35 checks: pays once, refuses the second turn-in, half a cadence changes nothing, the full one re-offers and pays once more.
+- **Two new `get_zone` sites were judged** after the merge (`instance_service.join_refusal_for`, `list_rooms` -- both zone-only, each guarded one line above), which is the sweep working as designed.
+- **Registry:** `test_net_two_clients` 6 s, `test_water_surface` 21 s, `test_enemy_models` 6 s, `test_daily_reset` 6 s -> plan `553 tests`, `ests [456, 456, 459, 459]`. Whole-tree check on the merged head: smoke **19/19** (71 s), loops `play_vertical_slice` 85 s / `play_world_loop` 38 s / `play_dungeon_run` 56 s all green, syntax + naming + vacuous lints green, and `scripts/zone_call_sites.txt` grew the two new rows. Nothing seen or heard: every claim above is a socket, a position, a size in metres, a state or a gold figure.
+
+## 2026-12-06e -- round 21: a room board, a party deal, a map that names the gap, one respawn clock
+
+- **Rooms you can enter.** `InstanceService.list_rooms(entity)` is the one read (name, level, live state, clear record, seats, "you are here", join verdict), keyed by base zone so a live room is not listed twice, and `join_refusal_for` walks the same order the join door does. The refusal is the ZONE's: `ZoneData.can_enter` became `entry_refusal(entity) -> String` with `can_enter` reading it, so a locked row quotes the law byte-identically -- asserted, not trusted. `room_board_ui.gd` opens on **F5** through `KeybindLaw`/`MenuManager`; a locked row shows no button that could only fail. `test_room_board` 26 checks, 6 s.
+- **A party's kill is dealt.** Two layers were broken: `GroundLootService.create_drop` copied five keys and not `credit_player_id`, so `resolve_delegation` always answered "free for all" and EVERY party loot rule in the game was dead at the pickup gate; and one bag under a round-robin is a reservation, not a split. Now the killer keeps currency, items are dealt one at a time round-robin over the members present in the room (a member who left, is out of the zone or never came is ineligible), the default `loot_rule` is ROUND_ROBIN, and a share is only its recipient's ("reserved (this is another member's share)"). `test_party_loot` 27 checks.
+- **The map reads seats and names the gap.** `zone_pins()` builds the book from `ZoneManager.zone_seat`, so a zone whose seat is DERIVED is drawn instead of silently dropped; `project_world()` is the projection door; and `seam_gap_report` -- which had **no consumer anywhere** -- now prints the seam law's own sentence in the header (`Between zones -- nearest seat 'zone_forest_meadow' is 2960.5 m away (within 5000 m)`) and the refusal word for word past the reach. `test_world_map` 19 checks, 8 s.
+- **One clock, four families.** Four private timers (globe wildlife, guards, dead hero, arena fighters) became `RespawnClock`: one time line, one pending list, oldest-first, with `advance(seconds)` after `take_control()` so a test drives time instead of sleeping. WHAT a family is lives in `game/data/balance/respawn_families.json`; the intervals stay in the records that own them. A fifth family, `instance_rearm`, has no interval at all -- a cleared room stays cleared -- so it is authored as policy `never` and the clock REFUSES to schedule it by name. `test_scene_enemy_respawn` **84 s -> 29 s**; `test_respawn_clock` 60 checks including a "not ticked, nobody returns" leg.
+
+## 2026-12-06d -- round 20: a second set and its mesh, a shop with levels, 42 judged call sites, five strips and a theme
+
+- **Two items drew one mesh; now the harness has its own.** `gear_harness_canon` is built by the existing `scripts/gen_gear_models.py` under rootless Blender (chest band, buckles, straps, spine pad), measured `0.380 x 0.250 x 0.290` against the declared size. `set_vanguard_kit` joins `set_concord_vanguard` -- disjoint, so no piece can be paid twice -- and all 12 assets now belong to a set. `test_gear_sets` 38 checks, 6 s: asset->item 1:1 by name, sets >= 4 resolving pieces, every piece mounts on both body types. `validate.py --no-stray-bones` **51/51**. No set-bonus system exists, so a set is still a name and a membership list -- stated, not faked.
+- **A shop can show what it will not sell.** `VendorService.purchase_refusal` is one door reading the ITEM's law (`required_level`, `required_class`), answering from a ladder that ends at level 1 -- a rung that can refuse but never grant. Catalog entries carry `required_level`/`locked`/`refusal`, so a shelf shows the Canon Axe greyed at level 3, and nothing moves on a refusal (gold, item, stock measured). The curve: dagger/sword/harness at 1, axe/shield 3, boots/cloak 4, helm 5, girdle 6, pauldrons/staff 8, breastplate 10 -- with the vault, trench and elite seam carrying what a shop should not. `test_vendor_levels` 22 checks, 7 s.
+- **All 42 `get_zone` sites are judged.** `scripts/zone_call_sites.txt` is the list, `game/core/services/zone_call_sites.gd` the scanner, keyed by path + enclosing function + argument (never a line number). `test_zone_call_sites` fails on a new site, a stale row, a changed argument or an `instance-aware` row that does not name an instance-aware door. The sweep's premise was half wrong -- a LIVE room registers its own `ZoneData`, so the null is the zone catalog and a TORN-DOWN room -- and the correction found three real holes: `/spawn` and `/boss` anchored at `zone_center`, which every authored zone sets to **(0,0,0)**, so a room id spawned bodies on the world origin, untracked and silent; an admin teleport answering a bare `false`; and a character saved in a dungeon booting into the spawn zone. `SpawnService.spawn_anchor` and `ZoneManager.boot_zone_id` are the doors now.
+- **A gateway lands where it says.** The "second place" leg was red on the parent before this round: an authored gateway destination sits at the origin -- inside every zone disc -- so a waypoint to `zone_gull_island` was re-claimed to `zone_village_center` 0.2 s later. `use_gateway` now lands a named destination at its zone's SEAT and warns when the destination falls outside its own zone, and the seam fallback only adopts a body when the candidate is genuinely nearer. Slice back to green at 86-89 s.
+- **Five strips and a theme.** `game/default_bus_layout.tres` (Music/Ambience/SFX/UI under Master), a category per play call with a named refusal for an unknown one, gain on the strip rather than multiplied twice, and `scripts/gen_music_audio.py` generated `synmergia_theme` (15.88 s) and `vault_descent` (11.88 s) because the music directory was empty. `ZoneData.music` authors the cue; `nexus` authors none and reports `silent (no cue authored)`. One door, `_announce_player_zone`, applies the cue and emits the signal. `test_audio_mixer` 23 checks.
+- **Registry:** `test_gear_sets` 6 s, `test_vendor_levels` 7 s, `test_zone_call_sites` 9 s, `test_audio_mixer` 8 s -> plan `545 tests`. Nothing seen or heard: bus indices, dB, durations and persisted numbers.
+
+## 2026-12-06c -- round 19: a crashed run stops reading green, a stranger gets a door, the seam gets a name, the biome gets data
+
+- **A run that died after its last verdict is not a pass.** `scripts/vacuous_check.sh`'s `verdict()` now reads LINE NUMBERS: an engine error (`SCRIPT ERROR|Parse Error|previously freed`) landing after the last receipt means the body died mid-run, and a receipt from before the crash is not a verdict -- while an error before the receipt is the negative-control shape. The runner already shells out to the helper, so it needed no new parser. `test_crash_gate` (11 checks, 12 s) drives four log shapes through the helper AND the real runner against `probe_abort_fixture`: crashing -> `FAIL ... died after its last verdict (script error at line 5, no footer)` exit 1; uncrashed -> PASS exit 0. The self-test grew 10 -> **17 counted legs** (its "10/10" print was stale; the count is computed now). Still open, named: a run that returns early with NO error and NO footer still passes -- catching that needs each test to declare its check total up front.
+- **A stranger has a front door.** Guest play had been retired because an anonymous NETWORK guest owns no characters; the actual hole was that a local stranger had no door. `LoginService.enter_offline_profile()` writes an `AccountService` record with an empty email and an `offline` setting (so lobby, character ownership and saves work unchanged), no `LoginService` row (no salt, no hash -- it can never be signed in by name), no session token, and reserves the id `offline`. The login scene gained "Continue offline" plus a note saying it is local, this machine only, nothing leaves the device. `test_front_door` (19 checks, 5 s) walks login -> lobby -> character select -> PLAYING with **19 entities**, and an account and an offline profile land in the same zone through the one picker.
+- **The registry held 19 corpses.** With a real journey to measure, `probe_npc_registry` caught `EntityService` reporting **45 slots for 26 ids** -- freed bodies kept in the maps. Every read path (`get_entity`, all four `get_all_*`, `count`, `in_radius`) now prunes freed nodes: that is the "Invalid type ... previously freed" crash class that killed a lane's run last round. The probe also printed FAIL lines and **quit 0**, so the runner called it PASS; it now exits through `Receipts.finish` and asserts entities > 0.
+- **The gap between zones has an answer and a name.** `ZoneManager._resolve_gap_claim` adopts the zone whose own seat is nearest, out to `gap_claim_reach_m` 5000 m; past that the body keeps its last zone and the refusal names the coordinate, the nearest zone, its distance and the reach. `seam_gap_report(entity_id)` exposes the decision. Two silent drops fell out beside it: the spatial entry detector returned whenever its `probes` array was empty -- and every shipped zone is deeper than `MAX_DEPTH`, so **it never claimed any body at all** -- and the fallback ranked overlapping regions by distance to a centre every zone shares (the world origin), breaking ties by registry order. Both now go through one claim rule. `test_zone_seam` 23 checks, 6 s.
+- **The main world's colours are data.** 17 `BiomeId`s mapped to a `Color` in a `match` table in `terrain_gen.gd`, while the same bands' densities lived in `world_content_main.tres` -- so a designer could retune a savanna's trees but not its paint. The rows now author `ground_color` (values moved verbatim), the provider publishes them to the law, and `TerrainGen` keeps only the HOW: the per-direction wobble and the built-in table as a boot fallback. `test_biome_bands` 11 checks, 5 s, including a retune leg that changes the provider's answer and restores it.
+- **Registry:** `test_crash_gate` 12 s, `test_front_door` 5 s, `test_zone_seam` 6 s, `test_biome_bands` 5 s -> plan `543 tests`.
+
+## 2026-12-06b -- round 18: doors that name their items, a tracker on screen, a road that moves you
+
+- **Ten gear items were "unobtainable" only by reference count.** The general store stocks by CATEGORY, so all twelve were buyable at level 1 -- the defect was that no door NAMED them, so obtainability rode on a category nobody authored. `vendor_smithy_iron` now authors the arms and light harness, `loot_sunken_vault` the helm/pauldrons/girdle, `loot_trench_dream` the breastplate and staff, `loot_elite_ore` the boots, and `quest_wolves_hunt` pays the cloak. `test_gear_obtainable` (16 checks, 5 s) prints the door matrix per item and fails naming any item inherited only from a sweep; 400 real `roll_drop` calls return all six loot pieces. **Also found: `VendorService` never reads `required_level`** (design call, left alone).
+- **Seven quest items found their quests.** `item_quest_boar_tusk` now drops from a new `loot_boar_tusks` secondary table and `quest_boar_tusks` asks for six tusks instead of six kills -- what its own description said; six seals/tallies became rewards; `item_sealed_crate` got a salvage-yard source; `item_tallow_candle` and `item_event_xp_token` are pinned with reasons (no light system, no event pays XP). The orphan sweep lives in `test_data_naming_lint` with 15 named exemptions and counts a door by id or display name. `test_quest_items` 18 checks.
+- **The tracker exists.** The HUD mounted a `QuestUI` that `UIPanel._ready` hid, while MenuManager instantiated a second one -- two journal instances, neither on screen. One script now has `Mode { JOURNAL, TRACKER }`: the scene mount is a 320x88 always-visible tracker (no scrim, no close X) reading the most important in-progress quest by `quest_type` rank, and J opens the journal. `test_quest_tracker` (12 checks) proves one tracker + one journal, `- Kill Wolf: 0/10` at boot with no keypress, `1/10` after a real kill, and a named empty state.
+- **The road record owns the surface.** `RoadData.world_kind` names which carved surface a record dresses; `RoadSurfaceLaw` (`game/core/world/road_surface.gd`) is the one door (`record_underfoot`, `speed_multiplier_for`, `clearance_for`), and `DataService.load_roads()` finally loads the family that `relations.json` had declared and nothing read. The walk replaced a hardcoded `speed *= 1.05` with the authored multiplier and publishes `road_speed_multiplier`. Measured: cobble 1.15x, trail 1.05x, undressed 1.00x; the live ratio reads 1.61x because a graded corridor is not a horizontal shoulder, so the gate claims only that the road never walks slower than its shoulder and reads what the walk applied. `test_road_surface` 11 checks, 40 s.
+- **A crashed test reads as a pass.** `journal5` hit `Invalid type ... previously freed` mid-run and the runner still printed `1 passed, 0 failed`: the aborted run left no FAIL line and no receipt, and `vacuous_check.sh` only grades zero-check receipts. That is now the top item of round 19.
+
+## 2026-12-05z -- round 16: the loop splits again, a data NPC stands on the shell, the hunt is an offer, and a boss holds its post
+
+- **The world loop split into what it proves.** `play_world_loop` now carries only DRESS + MOVE (**43 s, 10 checks**), and the two room beats moved to `play_dungeon_run` (**61 s, 12 checks**) -- union 102-104 s against 130 s, because the split removed two copied level-up loops and replaced them with one harness door, `_level_to_gate(zone_id)`, that reads the zone's AUTHORED `level_requirement` instead of a literal. Label diff against `git show HEAD:...`: old 22, union 22, missing `[]`, extra `[]`.
+- **A data NPC was placed in planar metres inside a globe world.** `spawn_all_offering_npcs` did `bind_point + spawn_offset` and handed those numbers to `global_position` on a 100-20 000 m shell. `ZoneSpawner.planar_to_surface(planar, anchor, radius)` is now the one conversion: metres -> `arc/radius`, then the spawner's own law (tangent frame, `terrain_height`, `dir * (radius + h + 0.4)`), with the radius read from `synmergia/world/planet_radius` -- the setting `globe_boot` itself overwrites for tests, so a constant there would have put the elder 20 km off a 100 m planet -- and the anchor DIRECTION from `RegionPins.zone_globe_position`; a zone with no landmark anchor keeps the planar frame and logs the reason. `test_seat_frame` proves the giver stands in globe space (|p| = 229.5 m at radius 100, where a raw planar placement reads under 100), that its live position is the conversion's own answer (14.68 m apart on a 20 m tolerance), and that doubling the offset moves it farther out (118.2 -> 192.2). **The fourth leg is a PINNED GAP**: hero and giver are still 123.75 m apart because the hero is anchored at `planet_center + dir*(radius+lift)` while data NPCs are parented under `world_root` -- the conversion put the NPC on the right shell, and the remaining difference is a translation owned by a node-placement design decision, not a data edit.
+- **The first quest is an offer again.** The boot grant WAS deliberate (the kill and insight bridges need live quests to credit) but it carried one wrong member: `quest_wolves_hunt` was granted at boot, so the elder's offer door answered "Already in progress" to its own quest. The hunt left `STARTER_QUESTS` (documented at the constant; nothing is lost because progress only credits in-progress quests), the daily stays granted. Two second-source bugs went with it: the reachability lint kept a hardcoded copy of the boot-grant set (it now reads `STARTER_QUESTS`), and `NPCData.get_quest_offer_ids()` is one door for what an NPC offers -- the orphan `village_quests.tres`, which no NPC referenced and which held a DIFFERENT list from the elder's inline one, is deleted rather than wired into a second overlapping offer. `test_first_offer` 6 checks: fresh hero holds the daily but not the hunt, the giver offers it, accepting logs it and the journal reads `Kill Wolf: 0/10`, and it cannot be accepted twice.
+- **A boss holds its post.** Once bosses became real `Enemy` bodies they inherited patrol, and two lanes independently caught the instance-boss floor leg failing by 0.35 m and then 0.35 m again at a different offset -- a live body walking off a seat the game asserts. `EnemyAI.configure_from_data` sets `patrol_speed = 0.0` for `enemy_type == 3` and `_update_patrol` returns at once when there is no patrol speed ("a boss is seated on an authored point and that seat is a claim the game makes"), while aggro still starts the chase. Gated in `test_boss_body`: patrol `0.00`, **moved `0.000 m` in 600 ms**. Rank-and-file bodies keep their patrol ring.
+- **`labs/mvp-status.md` states what a stranger can play**, with the test behind each of eleven steps, and corrected a stale claim: refusals ARE reachable since round 10 (HUD toast plus a suggested next door), so the doc lists what genuinely is not -- no networking or per-peer instance view, no player-facing lobby that lists joinable rooms, no mixer or music, and the seat frame above.
+- **Registry.** `play_world_loop` 130 -> **43 s**, `play_dungeon_run` **61 s (new)**, `test_first_offer` (7 s), `test_seat_frame` (23 s) -> plan `535 tests`, `ests [450, 446, 450, 446]`. Merged-tree: smoke 18/18, both rooms loops 57-77 s, boss gate 7 s.
+- **Open.** (1) The hero/world_root translation -- the last 123 m of the first hour. (2) 34 unjudged `get_zone` call sites. (3) `test_loot_tables_live` 42 s and `test_scene_enemy_respawn` 131 s are slow, not flaky. (4) Nothing seen or heard: every claim is a position, a string, a count or a clip name.
+
+## 2026-12-05y -- round 15: a boss is a body, one room door, eleven probes that assert, and the first hour was broken twice
+
+- **A boss is now an `Enemy`.** `spawn_boss` built a base `Entity`, so bosses had no AI, no combat component behaviour and no Enemy-side anything -- every missing behaviour had been bolted on one at a time (kill rewards by one hook, drops by another). It now builds the shared body through the same field set `spawn_enemy_direct` uses, attaches the shared `EnemyAI`, and keeps only what is genuinely boss-shaped (metadata/announcement, nameplate, targeting, `_world_bosses` bookkeeping); the death hook is announcement-only because `Enemy._on_died` already rolls the deposit and pays the kill, and the `KillRewards` preload left the spawn path. Three defects fell out: `EnemyAI._is_valid_target` read `health_component` blind and aborted `take_damage` for any non-body attacker (duck-typed now); killer attribution was gated on combatancy, so a blow from an identifiable non-body hand left `cleared_by` empty (`_last_damager` now records any identifiable source; threat/aggro keep the stricter gate); and a first cut read the boss pool through `get_scaled_stat(health, level)`, double-counting an authored-at-level template to **202350 HP instead of 9500** -- it reads the authored value, like `_create_enemy`. Bosses now aggro where they used to stand inert, and `enemy_clockwork_saint`'s `loot_skill_books` still has no floor, so a Saint kill may legitimately deposit nothing (that is data).
+- **One door answers "is this a room?"** `ZoneManager.resolve_zone_or_room(id)` returns `{kind, zone, base_zone_id, seat, radius, refusal}` -- a zone, a room (its base zone and the seat `SpawnService.instance_boss_position` derives, never the origin by omission), or a named refusal -- plus `is_room_id`. The horde's own room branch folded into it, and a second site of the same class was found: `SpawnService`'s restored-room resume called `_on_zone_instance_created(instance_id, zm.get_zone(instance_id))`, handing a room id to `get_zone` and answering null as if it were a zone. The sweep judges the class that has shipped a bug twice (instance-flavoured argument to `get_zone`: **1 before, 0 after**) and states plainly that the 34 non-literal `get_zone` sites are unjudged by design.
+- **Eleven of the fourteen exempt probes now assert the invariant they measure.** Walk-mesh gap within 1.0 m (worst measured 0.52 m, the authored `TILE_LIFT`); `walk_surface_h == terrain_height` at every sample; tree census banded is a non-empty SUBSET of planted (194/191 -- the bands are a 0.25 rad window over plants that reach 1.0 rad, so equality was the wrong assertion); prop density/chunk census; five drag paths move exactly 80 scroll units and a ghost device moves 0; touch/mouse device ids; plain `ScrollContainer` ignores a drag, which is why `drag_scroll.gd` exists; button touch through all three input paths; hierarchy roundtrip; biodiversity; npc registry. Three stay exempt with the reason in their own header: `probe_button_touch` prints zero presses headless while `probe_button_touch2` presses the same button (the disagreement is the finding), `probe_mouse_emulation`'s spy prints nothing headless, and `probe_real_click` needs X11. Also learned: a probe that writes in `_init` cannot use a helper that quits through `Engine.get_main_loop()` -- the loop is null, `quit()` is a no-op, and the engine ticks to the watchdog.
+- **The first hour was broken twice, and both were real.** (1) A fresh hero was claimed by `zone_gull_island` about **four seconds after boot**, 123 m from its own seat and from the elder, because the seamless entry detector ruled before the floating origin settled: `ZoneManager.reassert_zone()` + `globe_world._reassert_boot_zone()` hold the boot zone through the settling window while the body is still inside its disc. (2) **No shipped spawn table authored a single wolf** -- `quest_wolves_hunt` asks for ten kills and the world had no prey -- so two wolf camps are authored in `spawn_starter_plains`. Origin spawn points were removed or replaced by the derived seat in seven zone records, and the first quest turns out to be GRANTED at boot rather than offered (measured; pinned as offered-or-held). The giver's data is honest (10.82 m from the seat); what is not honest is the frame: the globe places the body on the planet surface while zone geometry is planar, so the live elder sits 123 m away. That mismatch is left open and named.
+- **The guard grew up twice in one round.** `test_first_hour` was reported SILENT by the catalog sweep because it delegates its verdict to a shared `_check` and has no receipt literal -- the sweep now accepts a delegated helper, and the guard's receipt regex gained the positive-count dialect with a **no-drift leg** comparing it to `vacuous_check.sh`'s own line. That leg immediately caught a tab-indented `RECEIPT=` I had written into the script (the shell tolerated it; the guard's parse did not), which is exactly the kind of drift the leg exists for.
+- **Registry.** `test_boss_body` (8 s), `test_room_id_law` (7 s), `test_first_hour` (23 s), `play_world_loop` 123 -> **130 s** -> plan `535 tests`, `ests [450, 446, 450, 446]`. Merged-tree: smoke 18/18, new gates green, both loops 130 s.
+- **Open.** (1) `play_world_loop` at 130 s against a 180 s watchdog -- split the body beats from the dungeon beats, or trim the settling waits. (2) The globe/planar seating mismatch (a live NPC 123 m from the seat its data places it at). (3) 34 unjudged `get_zone` call sites. (4) `probe_npc_registry` measures a headless menu journey that ends on Login with 0 entities, so a count assertion would freeze a broken flow. (5) Nothing seen or heard.
+
+## 2026-12-05x -- round 14: a room lets go, the horde stops cloning the boss, a deposit lands, and four tests were passing nothing
+
+- **A destroyed room releases its bodies.** `destroy_instance` cleared the room's `players`/`enemies` lists and removed the zone but never released the BODIES, so the hero's `_entity_zones` entry kept pointing at the dead room and the NEXT room's spawn raised `Invalid access to property or key 'instance_0'` inside `entity_exit_zone`. The release now runs through the same `entity_exit_zone` door everything else uses (which also treats a missing roster row as a no-op instead of indexing it), sweeps both the record's buckets and the `_entity_zones` mapping because the lists can lag the truth, and is bookkeeping rather than a transition -- nobody is spawned, teleported or re-homed, and a repeat release answers false quietly. The world loop's exit-before-destroy workaround is no longer load-bearing.
+- **The second "Vault Warden" was the horde's wave champion, not the schedule.** `world_boss_schedule_refusal` was refusing correctly; `HordeEventService._zone_center_radius("instance_1")` called `ZoneManager.get_zone` on an instance id, got null, and spawned the zone's boss template at `(0,0,0)` beside the shelf-seated instance boss. Two fixes, one door each: the horde now resolves a room id to its base zone + `SpawnService.instance_boss_position` floor (and never falls back to the origin by omission), and `_spawn_boss` ADOPTS the room's own boss instead of spawning a second body -- `horde_instance_1_3 adopts the room's own boss entity_109`. The loop's log now shows exactly one `Spawned BOSS The Vault Warden at (3.16409, 0.0, -0.292646)` and zero at the origin.
+- **A boss deposit finally lands on the ground, and the floor field was not a floor.** Two independent defects: `min_items_dropped` sat inside the `base_drop_chance` gate and behind each row's own `drop_rate`, so a course could author a floor of 1 and still get nothing (proven in memory: chance 0, min 1, row rate 0 -> 0/40 paid) -- the floor is now unconditional for its first N picks; and a boss had **no drop path at all**, because `SpawnService.spawn_boss` builds a base `Entity`, not an `Enemy`, so `_on_died` -> `_roll_and_drop_loot` never ran and the warden's authored table was read by nobody while its XP was paid by a separate hook. The roll now lives in one helper (`game/core/combat/loot_drop.gd`) that both `Enemy` and the boss death handler call, and `loot_sunken_vault` authors `min_items_dropped = 1`. A vault kill now deposits one drop of three rows, 0.50 m under the body, pickable. **The root cause class is left for a design call: a boss is not an `Enemy`, so every behaviour has to be bolted on one at a time.**
+- **No test passes by running nothing -- and the guard immediately found four that had been.** `scripts/vacuous_check.sh` is one verdict every zero-exit goes through, with a ten-case `--self-test`; `game/tests/support/test_receipts.gd` is the in-process half (exit 2, distinct from a failed assertion's 1) and `slice_harness`'s `_finish` carries it. Wiring it also exposed a runner bug: a `vacuous` status was written but the summary's `case` knew only pass/fail/missing, so **the runner still exited 0 with "0 passed, 0 failed"**. On the first smoke run the guard flagged `test_crit_system`, `test_icon_paths`, `test_parse_check` and `test_vote_surface` as VACUOUS -- all four DO assert (36, 21, 1073, 36) but print a count footer (`--- CRIT SYSTEM: 36 passed, 0 failed ---`) the rule did not know. The receipt rule now accepts a POSITIVE count footer and still treats `0 passed, 0 failed` as vacuous (self-test 10/10, with the zero-count case added); smoke is 18/18 and those four pass with their real counts. Catalog sweep: **465 receipted tests, 14 exempt observational probes**, both directions checked.
+- **Registry.** `test_instance_release` (6 s), `test_instanced_boss_singleton` (6 s), `test_boss_drop_path` (7 s), `test_vacuous_guard` (6 s), `play_world_loop` 79 -> **75 s** -> plan `533 tests`, `ests [449, 446, 445, 449]`. Merged-tree: smoke 18/18, 10/10 new gates, both loops 80 s.
+- **Open.** (1) A boss being a base `Entity` is a design decision for a later round. (2) Any other service resolving an instance id through `ZoneManager.get_zone` still gets null; a shared "is this a room?" door may be worth extracting. (3) The 14 exempt probes assert nothing by design; adding receipts to them is welcome. (4) Still nothing seen or heard.
+
+## 2026-12-05w -- round 13: the vault in the loop, a party in one room, a forge that stopped eating ore, and a lint that was already red
+
+- **The syntax lint had been RED for days and nobody ran it.** `lint/test_lint_syntax` refused **six files shipped by the rig/gear rounds** -- `rigstruct`, `rig_animator`, `emote_service`, `gear_mount`, `body_profile`, `player_body_model` -- all declaring `class_name` before `extends`. Reordered, smoke 17/18 -> 18/18. The flake lane found it by running the smoke set as a load experiment rather than asserting the suite was healthy; every gate I had been running was a targeted test, and the lint lives in another set.
+- **`probe_clipmap` was measuring the machine, not the behaviour.** The known red was "worst-of-60 wall ticks against 40 ms" and the probe is not in `SERIAL_SET`, so the parallel scheduler lifts it: same code measured `[19, 21, 17] ms` quiet and `[47, 20, 20] ms` beside three heavy boots. G5 now runs three trials and asserts the **floor** (`best < 40`), printing all trials -- a genuine hitch still costs the best window, so no assertion was weakened. The alternative (put it in the serial phase) costs ~60 s; the floor is cheaper and the policy call is recorded.
+- **Two shipped-record pins were lying.** `test_region_pins` pinned 4 boss records while the Sunken Vault shipped a 5th; and four stale timing rows were corrected from measurement (`test_critical_params` 5 -> 10 was genuinely stale, not load). No order-dependence and no race was found: the smoke, combat and ui sets all pass at `-j 4`.
+- **A party is seated by membership, not by the caller's list.** `join_party_instance` seated any id it was handed -- three defects, one mistake: a non-member is now refused by name (`'party_instance_c' is not in 'party_instance_a's party ('party_party_instance_a_6588')`) and the refused join mints no room (0 -> 0); the owner of record is the party's authored leader instead of `party_ids[0]`; and a body is entered into the zone BEFORE it is added to the roster, because `add_to_instance` used to append first, so a level-gated body stayed on a room's roster forever without ever being in the room. Reused rooms now add later members to `party_members` instead of writing the roster once. One room, one boss, one clear, both members see it.
+- **The forge ate ore it could not deliver.** A short purse answered only `{"reason": "missing_inputs"}` with no numbers (now `missing: [{item_id, need, have}]`), and worse: `craft()` consumed the bill BEFORE granting the output while ignoring `_grant`'s false -- **at full bag capacity the ore was gone and the answer still read `ok`**. The bag's all-or-nothing capacity law is now one public `can_add(item, qty)` that `add_item` itself calls, and the forge asks it before consuming: `room=false reason='inventory_full' timber=1 breather=0`. That lane also caught its own gate passing VACUOUSLY -- a parse error killed `_run` before any check ran and the runner reported PASS in 7 s -- so it now exits 2 when zero checks ran. That trap deserves to be a repo habit.
+- **The loop clears the second vault.** Beat 23 levels the hero to the zone's authored 20 through the XP door, joins through the lobby, kills its own warden (`paid=9000 xp`, `cleared_by='player_1'`), asserts any drop is drawn only from the authored rows, and sees the named re-arm refusal. The join/registry-settle/seating steps became one harness door (`_join_lobby`) used by both dungeon beats. **22/22, 89 s, twice consecutively.**
+- **Three findings left for the next round, all real.** (1) `destroy_instance` does not release its members: the hero's `_entity_zones` entry keeps pointing at the dead room, so the NEXT room's spawn raises `Invalid access to property or key 'instance_0'` in `entity_exit_zone` and aborts the coroutine -- the loop now exits the room before destroying it, which is a workaround, not a fix. (2) The vault record spawns a **second, scheduled world-boss copy at the world origin** (`entity_106` at `(0,0,0)`) beside the shelf-seated instance boss. (3) `loot_sunken_vault` authors `min_items_dropped = 0`, so a boss kill may legally roll nothing -- two runs measured zero ground drops, so the boss-death -> `GroundLootService` path has still never been observed to fire.
+- **Registry.** `test_party_instance` (7 s), `test_crafting_loop` (8 s), `play_vertical_slice` **81 s / 41 checks**, `play_world_loop` **79 s / 22 checks**, `probe_clipmap` 60 s -> plan `530 tests`, `ests [444, 444, 447, 447]`. Merged-tree: syntax lint green, 15/15 targeted, both loops 81 s.
+- **Not verified:** one process, two bodies -- no real networking, per-peer instance views or cross-member loot split. And still no pixels or ears.
+
+## 2026-12-05v -- round 12: the first question tells the truth, three islands find their feet, a second vault, and a sequel you can accept
+
+- **The instance registry is pulled current by its readers, not built once at boot.** `_arena_zones` was filled in `_ready` before `ZoneManager` had a zone, so `is_instanced_zone("zone_dungeon_forest_depths")` stayed false for the session and the lobby answered `'...depths' (open) is not a dungeon`; the core slice only passed because an earlier beat created and destroyed a room first. One door (`_ensure_arena_registry()`) now rebuilds when `zone_loaded`/`zone_unloaded`/`instance_created`/`instance_destroyed` mark it dirty, AND remembers the zone count it last saw -- because a zone can land straight into `_current_zones` by KV restore without a signal, which a signal-only fix would still miss (that is the scenario the old code broke on). An unchanged read costs one integer compare; `refresh_registry()` keeps its forced-rebuild meaning. Fails-first: reverting the door and the connection reds 3 legs including the registry-size leg reading `0 -> 0`.
+- **Three zones authored the origin as their only place.** All three had `spawn_points = [Vector3(0,0,0)]`, and their spawn tables were the deeper reason: `reach_rad` 0.006-0.016 puts every camp 0.5-1.3 m from the centre, i.e. three 9 m camps stacked on one point. Each now authors real seats from its own bearing + radius arithmetic -- gull island 3 rows at r = 250*(i+1)/4; sun pans 4 rows at r = 300*(i+1)/5; sundered sea already placed its shelf 11.46 m out, so only its bind point was missing -- and the spawn tables' `reach_rad` became `pi*(i+1)/(n+1)` so camps match seats. **No shipped zone is placeless now**, and the gate derives the placeless SET from the files so a new one cannot hide; the synthetic `zone_nowhere`/`zone_cancels` controls still refuse.
+- **A second dungeon exists, and it is all data.** `zone_dungeon_sunken_vault` (instanced, capacity 5, L20, radius 160, seat derived from its own shelf to `(3.164090, 0, -0.292646)`), `spawn_sunken_vault` with three real roster rows, `enemy_vault_warden` ("The Vault Warden", L62, 9500 hp, boss, reusing the authored ledgewarden model rather than a new asset), `loot_sunken_vault` with five real item ids including a gear piece, the world-boss record that routes it to its room, and a stair from the plains at L20. The gate **re-derives the floor in the test** and asserts it equals the authored bind point, then arms a room, kills the warden, sees one clear with the killer's hand, a named re-arm refusal, and a refused second live room.
+- **The quest spine had a sequel nobody could accept.** `quest_wolves_hunt.next_quest_id` pointed at `quest_main_awakening`, which the world grants at spawn, so turning the hunt in announced a quest already held -- excused in the old gate by a "boot-granted" exception. Two real chain steps are authored now (`quest_meadow_moth_swarm` kill 6 Gloam Whisp Moth, 120 g / 220 xp; `quest_forest_edge_watch` explore the meadow, 300 xp), both back-gated on the hunt by `previous_quest_id` AND `required_quests`, both offered by the elder, and the hunt points at the moths. The gate now also asserts, corpus-wide, that every forward link is a predecessor the accept gate reads, that no thread cycles, and that the boot-granted exception set is EMPTY. `test_quest_completability`'s pinned catalog count moved 27 -> 29.
+- **Orphan found, left alone:** `game/data/npc_offerings/village_quests.tres` is referenced by no NPC (offers come from inline `quest_ids`), so it offers nothing. The lane reverted its edit rather than create a second source; deleting or wiring it is a decision, not a fix.
+- **Registry.** `test_instance_registry_order` (6 s), `test_second_dungeon` (6 s), `test_zone_stand_points` 8 -> 6 s -> plan `528 tests`, `ests [445, 442, 445, 441]`. Merged-tree suite 14/14 plus both loops (83 s).
+- **Open.** (1) The vault is not yet in either loop test -- a beat that clears two dungeons belongs to a slice lane. (2) `reach_rad` now reads as a fraction of pi, which the arithmetic supports but reads oddly; a metres-per-camp field would be a unit change. (3) Nothing seen: seats, floors and refusals are vectors and strings.
+
+## 2026-12-05u -- round 11: zones stop standing at the origin, refusals offer a door, the loop splits, a hit is heard
+
+- **Six zone records were binding the world origin**, which is the one answer the stand-point law must never receive. Five now bind the arithmetic centroid of their OWN authored spawn points -- `zone_dark_highlands` (10,0,50) from (60,0,40)+(-40,0,60); `zone_forest_meadow` (40,0,53.33333) from three seats; `zone_starter_plains` (10,0,40); `zone_village_center` (0,0,5); `zone_nexus_central` (0,0,8), the value the pier lane derived. The instanced `zone_dungeon_forest_depths` authors only an origin spawn point, so its seat comes from the spawn-table shelf -- **(6.260705, 0, -24.26322)**, and the gate asserts it agrees with the instance boss floor rather than trusting the typed number. **Three zones author nothing at all** (`zone_gull_island`, `zone_sun_pans`, `zone_sundered_sea`) and now REFUSE by name instead of keeping a zero; the gate states that set as a fact read from the files so it cannot be quietly excused later. Two `test_world_anchor_pins` legs had pinned "the island dock and sun pans gate are unplaced" -- both are authored in the plains, which now names a seat, so both doors pin at bind + `APPROACH_OFFSET` = (10,0,46) and the legs were flipped to the new truth through the law's own constant.
+- **The trailing `#` question is settled by probe, not by opinion.** Copies of a zone record with `zone_radius = 777.0  # x`, `display_name = "ProbeName"  # x` and `bind_point = Vector3(0,0,5)  # x` loaded IDENTICALLY to the clean copy, and the `Invalid color code: #` message turned out to come from elsewhere (same count on the clean file). The trailer is dropped and tolerated; the lint documents the probe and deliberately does not judge it -- the leading-`#` block remains the one law.
+- **A refusal now names the door that works from where you stand.** `WorldService.next_door_from(entity, standing_zone_id, refused_id)` asks the SAME `place_refusal`/`requirement_refusal`/`self_refusal` the door asks -- no second copy of the filter -- excludes the door that just refused, anchors, self-loops, doors in other zones and doors failing their own requirements, and picks the nearest by the record's own source position. Empty answers are named (`no door leads out of 'zone_x'`; `no door leads out of a body standing in no zone`). The surface gets a SECOND line on its own dedupe key (`gateway_next:<door>:<zone>`), so it can neither repeat per frame nor be mistaken for the refusal: `door 'waypoint_island_dock' is here -- use it to reach 'zone_gull_island'`. The refusal dictionary carries `next` for any prompt or test to read, requirement refusals deliberately get no suggestion, and the refusal's own string is untouched. The gate proves *using* the suggested door actually moves the hero.
+- **The loop split before it hit the stall guard.** One 1288-line script became `game/tests/support/slice_harness.gd` (world boot, service handles, receipts, the thirteen helpers, the static-`EmoteService` teardown) plus two slices that implement only `title()`, `watchdog_seconds()` and `stages()`: **`play_vertical_slice` 40 checks / 80 s** (watchdog 150) and **`play_world_loop` 15 checks / 52 s** (watchdog 120), each runnable alone. The split is proven by a label diff against `git show HEAD~`, old 58 = union 58, **missing {} extra {}** -- the skill beat's duplicated label in its two branches preserved. Two real findings fell out: the dungeon beat depended on core-loop leftovers (the depths zone is level-gated at 10 and the world file boots a level-1 hero, so it levels through the real XP door as setup), and `InstanceService._arena_zones` is built in `_ready` **before zones load**, so the lobby door answers `'zone_dungeon_forest_depths' (open) is not a dungeon` until something else rebuilds the registry -- the core slice only ever passed because an earlier beat created and destroyed a room first. The lane used the service's own `refresh_registry()` seam and left game behaviour alone: **the service should rebuild after zones load, and that is a lane.**
+- **A landed blow is audible, and the visible half already existed.** Measured first: `damage_dealt` -> `CombatFeedbackBridge` drew a floating number AND a combat-log row (predating this round), and **nothing was audible** -- `AudioService` shipped three sounds (door, mystery, ui_click) and no combat listener called it. `scripts/gen_combat_audio.py` now generates two deterministic impacts (stdlib LCG, two runs byte-identical): `hit_land.wav` 0.18 s (92 Hz body + filtered knock) and `hit_crit.wav` 0.30 s (+1180 Hz click, 742 Hz ring), registered in `AudioService.SOUNDS` and played through the existing positional pool **at the body that took the hit**. Local-player filter, `HIT_SOUND_WINDOW_MSEC = 70` so a same-frame burst is one impact (a crit inside the window keeps its voice), `HIT_AUDIBLE_M = 25` so a fight 100 m away is silent, and nothing for a zero/absorbed blow. Driving it exposed two things bigger than the sound: the bridge **could not compile in a script-mode receipt** (bare `EventHub`/`PlayerManager`/`QuestService` globals), so no gate could ever mount what it graded -- it now resolves them through single doors -- and `AudioService` had **no observability**, so it gained `recent_plays()` for a gate to read what the service was asked to play. Two test-police notes: an alerted wolf retaliated (one blow read as three numbers) and a regenerating body emitted ten `+1` heal floats in one leg, so targets are unalerted dummies and heal floats are filtered by their `+` prefix.
+- **Registry.** `test_zone_stand_points` (8 s), `test_refusal_next_step` (9 s), `test_hit_feedback` (8 s), `play_world_loop` (**52 s, new row**), `play_vertical_slice` 101 -> **80 s** (same name, 40 checks) -> plan `526 tests`, `ests [441, 444, 441, 444]`. Merged-tree verification: 15/15 targeted tests, then both loops (84 s + 54 s) in one command.
+- **Open.** (1) `InstanceService` should rebuild its arena registry after `ZoneManager` loads zones. (2) The three seatless zones need authored spawn points or a real derived anchor. (3) Nothing heard or seen: audio is asserted from `recent_plays()` records, feedback from label text and counts -- nobody has listened to `hit_land` or looked at a number.
+
+## 2026-12-05t -- round 10: a refusal a player reads, a pier that names its place, a dressed hero that moves
+
+- **The two refusals now reach a player, through the one toast pipeline.** `NotifKind.GATEWAY_REFUSED` and `INSTANCE_REFUSED` map to `WARNING`/`NORMAL` and land on the HUD's `NotificationToast` face; `WorldService._announce_refusal` fires from both refusal legs (place law AND requirement verdict) with the law's own string and a per-door/per-zone dedupe key, so a player gets one line, not a wall. `InstanceService` stopped answering an empty id: `_route_instance` returns `{instance_id, refusal}`, every join "no" carries the reason and emits a typed `join_refused(entity_id, zone_id, reason)` beside the toast so the two cannot disagree -- and it asks `ZoneManager.instance_refusal` BEFORE spending the owner's rate-limit token, which is the same order `create_instance` uses. Strings a player actually sees: `Level 99 required`; `'waypoint_sun_pans' is in 'zone_starter_plains'; you are in 'zone_gull_island'`; `instance 'instance_0' is already cleared by 'refusal_hero'; a cleared room does not re-arm its boss`; `'zone_x' (open) is not a dungeon`. Fails-first: forcing both `notify` calls off reds 6 legs; a door that opens and a fresh room that admits raise no toast (the negative legs).
+- **`waypoint_capitol_pier` now names its place instead of the world origin.** It bound `Vector3(0,0,0)` while `zone_nexus_central` plainly authored spawn points at `(12,0,8)` and `(-12,0,8)`. `WorldAnchorPins.zone_stand_point(zone)` is the law: an authored non-origin `bind_point` wins, else the centroid of the zone's non-origin spawn points -- here **(0,0,8)** -- and a zone with nothing to derive from refuses by name (`zone 'zone_nowhere' authors no non-origin bind point and no non-origin spawn point, so it has no place a body can stand`); points that cancel to the origin also refuse rather than rounding to the one answer the law must never give. The record authors the derived value (data owns the number, core owns the law, the gate asserts they agree), and its type is `SHIP` like the two strait berths because its own description calls it a ferry berth.
+- **`.tres` cannot hold a comment, and that is now proven and gated.** A probe loaded a copy of the pier with `min_level = 7` under a `#` line and it came back **1**: the block parses as the NEXT property's name and the property arrives at its default, silently. Of the six `.tres` files with `#` lines, **two offending blocks** existed, both in `containers/`, both eating `container_type = 0` (harmless only because 0 is the default); both moved to the file tail. `test_data_naming_lint` now scans **1221 `.tres` files** and fails with `file:line eats '<property>'`. A trailing `#` on a value line is a separate pattern the lint deliberately does not judge.
+- **The loop dresses the hero and moves it.** Beat 20 equips `set_concord_vanguard` through the real `equip_item` and counts the body's own nodes via `get_gear_nodes`: `{breastplate:1, helm:1, girdle:1, cloak:1, pauldrons:2, boots:2}` = **8 meshes on 8 distinct bones**, paired sides at one scale; unequipping the boots goes 2 -> 0 and leaves the other six up. Beat 21 drives the touch-HUD's own input vector and reads the live `AnimationPlayer`: **walk at 5.29 m/s -> run at 7.75 -> hurt on a landed blow -> resumes run -> idle at 0.00**. Beat 22 runs `InstanceService.join_dungeon` end to end: seated in the room, the room armed, the hero's own blow pays **6000 XP once**, `cleared=true`, `cleared_by='player_1'`, walking back in gives the authored refusal with no boss node, room tears down.
+- **Three defects the loop found, two of them in the test.** A cast that KILLED its target left the skill beat dereferencing a cleared target -- an invalid access aborted the whole coroutine and the run hung to the watchdog. An ambient wolf killed the hero mid-read, and respawn remounts the body, so the beat graded a dead hero's remount as "no clip"; the ground is cleared and HP restored first now. And the run-speed sample read 0.00 on the clip-flip frame (a collision frame), so the sample is the max across frames. `WATCHDOG_S` moved 150 -> **240** (documented as a stall guard, not a target: the loop now carries three 3D beats).
+- **Emotes socialise, and a dance has a way out.** The clip contract grew a third `kind` rung -- **`hold`**, a looping pose that is not locomotion -- and a hold must declare `ends_on_move` or the load refuses (`a pose with no way out is a body stuck in a dance until it is hit`). Three clips authored and exported into all six bodies: `emote_dance` (60f hips circle, last key equals first so the loop does not snap), `emote_sit` (40f fold onto the heels), `emote_cheer` (36f, arms drive up) -> **11 clips, 6/6 conform**, each body measuring exactly its height, `--no-stray-bones` 50/50. `emotes.json` v2 carries per-verb phrasing (`wave`, `bow` -> `bows to`, `cheer`, `dance`, `sit`), `targetable`, cooldown and a registry `target_range_m` of 20; `loop` left the record because the clip's `kind` decides, and the analyzer refuses a record that declares `line_target` while claiming not to be targetable (or the reverse). `EmoteService.request` parses a uniform `at <name>` aim, refuses a nobody / out-of-range (naming distance and reach) / a non-targetable verb, composes `Ada waves at Bram`, and answers `list` from the registry's own verbs. `on_body_moved` ends a hold only when its clip says `ends_on_move` and the speed leaves the standing band read from `clips.json`; `player_base` calls it, so the law lives in the contract, not the body.
+- **Registry.** `test_refusal_surface` (9 s), `test_gateway_anchors` (7 s), `test_emote_socials` (7 s), `play_vertical_slice` -> **99 s / 55 checks** -> plan `523 tests`, `ests [443, 443, 439, 440]`. Merged-tree suite 19/19 plus the slice.
+- **Open.** (1) `zone_nexus_central`'s own `bind_point` is still `(0,0,0)`, so any other gate leaning on the zone fallback still refuses -- the record fix belongs to whoever owns the zone, and the lane stopped at its boundary. (2) The refusal toast says WHY but nothing offers the next step (a "Travel" prompt naming a legal door would be the natural follow-up). (3) A trailing `#` on a `.tres` value line is unjudged. (4) Still zero pixels: toasts are read from label text, gear from node counts and bone names, animation from `current_animation`, and nobody has seen the dance, the set or the flinch.
+
+## 2026-12-05s -- round 9: a cleared room keeps its hand, a door knows where it stands, one pad becomes two
+
+- **The instance completion law lives on the record that already owned the room.** `ZoneManager` owns create/destroy/get, and `SpawnService` already bound the instance boss's `died` to its own handler, so that handler now calls `ZoneManager.mark_instance_cleared(instance, killer)` instead of only erasing a map entry. The record gains `cleared`, `cleared_by`, `cleared_at` (persisted through the existing `_persist_instances`), `is_instance_cleared()` is the one read door, `mark_instance_cleared()` refuses a second call so the first hand and moment stay on record, and `SpawnService.instance_boss_refusal()` is the named verdict checked before anything spawns: `instance 'instance_0' is already cleared by 'slice_instance_killer'; a cleared room does not re-arm its boss`. `create_instance` now also refuses a second LIVE room for one owner **before** spending a QoS token (`owner 'x' already holds live instance 'instance_0' of 'zone_dungeon_forest_depths'; destroy it before minting another`) -- which is the measured double-pay, fixed at the door rather than at the payout. No lockout duration was invented: destroying a cleared room frees the owner and a deliberate rerun may mint a fresh one, and the site says that is a design decision, not a defect fix.
+- **The clear could not be attributed, because `Enemy.died` was lying too.** It declared `died(killer)` and emitted `null`; it emits `_last_damager` now. All eleven connect sites ignore the argument (checked), and the gate proves `cleared_by == "slice_instance_killer"`.
+- **Travel is authorised in one place, and it now asks where you are standing.** `GatewayRecord.place_refusal(current_zone_id)` answers a named reason for an anchor, a door that leads to its own zone, and a door you are not standing in (`'waypoint_sun_pans' is in 'zone_starter_plains'; you are in 'zone_gull_island'`); a refusal moves nobody, changes no zone, returns no destination and fires `gateway_refused` once. The anchor distinction went into the **schema** (`GatewayData.is_anchor`) because `gateway_type` was never a lawful signal for it. The four self-loops turned out to be place-binders -- a bound respawn ankh and three ferry berths, two of them the quays `probe_ferry` reads -- and each now says so in data rather than masquerading as a walk-through door.
+- **A `.tres` has no comment syntax, and the parser proved it.** The first pass put a `#` line above `is_anchor = true` in each record; the parser swallowed the comment as the *next property's name*, so the field never applied while the `source_zone_id` two lines below worked fine -- the gate read 0/4 with the file plainly saying `true`. Comments removed; worth a lint leg.
+- **One authored pauldron becomes two mounted ones because the skeleton says which side is which.** `Item.gear_pair` is the flag, `RigStruct.mirror_bone()` reads the mirror convention from `game/rigstruct/skeleton.json`'s new `mirror` block (no string map in gear code, and `_check_shape` now refuses an asymmetric map), and `GearMount.mount` mounts the same asset twice at the same profile ratio when the record is paired, returning every attachment. The equip path frees every attachment per slot and exposes `get_gear_nodes(slot)`. The pauldrons were rebuilt as ONE pad on `clavicle_l` (the old mesh was two pads and would have become four), the boots are authored on `foot_l`, and `set_concord_vanguard` is six pieces over eight bones. Gate: the set mounts on both human presentations as 8 meshes on 8 bones, two sides per paired piece at one scale, an unsided pair draws one side and names the refusal, and the boots go through the real `equip_item` door to `["foot_l","foot_r"]` and back to zero.
+- **The slice stopped pinning three defects and started asserting the laws.** A place-law door needs the hero standing in its own zone, and the slice discovered the hero had been drifting into `zone_gull_island` by seamless proximity four seconds after boot -- so the door and dock beats now stand the hero at the authored source through `entity_exit_zone`/`entity_enter_zone` and assert it. The pinned "a waypoint's source zone is not enforced" leg flipped into "a door authored in another zone refuses by name and moves nobody" (both zone names required in the reason). The pinned double-pay leg flipped into "a cleared room says so and remembers the hand" plus "a second live room refuses by name". **40 checks, 94 s.**
+- **Registry.** `test_instance_completion` (9 s), `test_gateway_source_law` (8 s), `play_vertical_slice` -> **94 s** -> plan `520 tests`, `ests [442, 438, 442, 438]`. `test_model_lod`'s pinned record count 49 -> **50** with the paired boots; merged-tree suite 14/15 then 15/15 after that pin, plus the 40-check slice.
+- **Open.** (1) `waypoint_capitol_pier` binds `Vector3(0,0,0)` and calls itself a ferry berth in its own description while authoring `gateway_type = WAYPOINT` -- left marked as an anchor rather than silently re-typed or given invented coordinates. (2) No visit surface tells a player why a room will not open (`instance_boss_refusal` is service-only). (3) `.tres` comment safety is unguarded. (4) Still zero pixels: every claim here is a string, a bone name, a node count or a measured bound.
+
+## 2026-12-05r -- round 8: the body picks its own clip, gear becomes a catalog, and the instance double-pays
+
+- **The clip set became a selection contract.** `clips.json` grew from 5 to 8 clips (`idle`, `walk`, `run`, `attack`, `cast`, `hurt`, `emote_wave`, `emote_bow`) and now says, per clip, its kind (loop / one-shot), the locomotion speed band it covers, and -- for one-shots -- a priority and whether it interrupts. The bands tile the speed range with no gap: idle 0-0.5 m/s, walk 0.5-7.5 (the globe body's authored `walk_speed` is 6.0), run 7.5+ (its sprint is 9.3). One-shots rank hurt 40 > cast 30 > attack 20 > emotes 10, and only `hurt` declares that it interrupts. `validate.py` now refuses a contract whose bands do not meet (exit 2, naming the pair), a clip at t=0, and a clip with no channels. Six bodies regenerated with `run`/`cast`/`hurt`: **6/6 conform** (20 bones, 8 clips, 276 tris each), hygiene still 41/41.
+- **One animator reads it, and the live body walks for real.** `game/core/rig/rig_animator.gd` selects the locomotion clip by asking `RigStruct.locomotion_clip()` (the bands exist only in the record), resolves the name through the body's own `ModelData.animation_clips`, and preserves the stride phase across a band change; `request_one_shot()` enforces the priority law and refuses by name (`'attack' (priority 20) cannot interrupt 'hurt' (priority 40)`), and `tick()` hands the body back to its locomotion state mid-stride. The player body now takes a **speed**, not a boolean: `globe_player` passes the horizontal velocity length, `player_base._update_body_model_anim(speed)` routes through the animator, moving cancels an interruptible emote, and `take_damage` plays `hurt` when a blow lands. `test_rig_animator` 26 legs (11 s, including a real mounted body, a walk->run phase check 0.40 -> 0.37, and a live `PlayerBase` that walks, casts and flinches); `test_rigstruct` 41 legs. Fails-first three ways: ignoring the speed reds 6 legs, deleting the priority guard reds the two interrupt legs, a bands-with-a-gap spec copy makes the validator exit 2.
+- **Gear is a catalog now, generated from a record.** `scripts/gen_gear_models.py` reads `game/data/models/gear/gear_parts.json` (palette, fit metadata, per-part size/at/mat) and emits **ten** canon-sized assets -- sword, dagger, axe, staff, shield, breastplate, helm, pauldrons, girdle, cloak -- with a `ModelData` record each and eight new items. Deterministic: two consecutive runs are byte-identical. Every declared dimension is measured off the shipped GLB in `test_gear_models` (282 checks, 7 s), which also requires the origin to sit inside the mesh (it is the attach point), checks every attach bone against `skeleton.json` and every GIRTH region against `profiles.json`, checks each piece's item agrees with its record, and mounts the four-piece set on **both** human presentations. Fails-first three ways (a lying declared height, a part larger than its row, a bone the rig lacks).
+- **The `box()` halves-its-size defect is fixed at the source -- for gear.** Every generator's `box()` scales a 1 m cube by `size / 2`, so the "0.40 m" breastplate shipped at 0.20. The gear generator builds authored metres, and `test_body_presentations`'s `CANON_ARMOUR_WIDTH` moved 0.20 -> 0.40 with the cause named in the comment; the mounted width reads **0.400 / 0.372 m** on male/female, still exactly the girth ratio.
+- **Two honest refusals rather than two inventions.** There is no armour-set or set-bonus schema, service or data family anywhere in the tree, so `set_concord_vanguard` is a piece list inside the gear record with a note where a bonus table would attach -- not a second system. And a gear pair cannot be mounted: the mount law attaches one asset to one bone, so boots were **skipped rather than ship half a pair**, and the pauldrons ship as one twin asset on `clavicle_l`. Symmetric-pair attachment is a real extension for whoever owns `GearMount`.
+- **The journal tells the truth, and it had simply never been driven.** Beats now build the quest panel the way the HUD does and read its detail column: `Kill Wolf: 10/10` under Complete; `quest_boar_tusks` reads `0/6`, then **`1/6` after one kill with no refresh call between kill and read** (`quest_updated` -> `_show_quest_detail`), then `6/6` at state 3. Fails-first: setting that one handler to `pass` reds both live legs. Nothing was broken in the panel.
+- **A second place exists, and a waypoint can be used from anywhere.** `waypoint_island_dock` carries the hero plains -> `zone_gull_island`; the zone's authored roster is `[coast_pecker, gull_nestmaw]` with no phantom rows and the plains wolf absent; a `coast_pecker` (L25) killed there pays XP 8550 -> 9040 and gold 1226 -> 1321 through the same services. **Pinned gap:** `waypoint_sun_pans` authors source `zone_starter_plains` but opened from `zone_gull_island` and still moved the hero -- `source_zone_id` is never enforced. Four gateways are also self-loops (`ankh_village_shrine`, `waypoint_capitol_pier`, `waypoint_strait_moor`, `waypoint_strait_seaward`).
+- **The instance double-pays.** `ZoneManager` has create and destroy and nothing else: no completion signal, no cleared flag, no lockout. Measured: a fresh room of the same base zone paid its boss reward **again (6000 XP)**, and `get_instance()` still returns a live-looking record after the boss is dead. Pinned, not invented -- a second room for the assertion was dropped once the double payment was already on the receipt (a room costs a 20 s QoS refill at `"instance": 0.05`/s).
+- **Registry.** `test_rig_animator` (11 s), `test_gear_models` (7 s), `play_vertical_slice` 96 -> **82 s** (38 checks) -> plan `518 tests`, `ests [437, 441, 437, 440]`. `test_model_lod`'s pinned record count moved 41 -> **49** with the gear catalog (the cause is in the comment); merged-tree suite 12/12 plus the slice.
+- **Open, in order of value.** (1) An instance completion/lockout law on `ZoneManager` -- today every re-entry re-pays the boss. (2) Enforce `source_zone_id` at the gateway and lint self-loop gateways. (3) Symmetric-pair gear mounting, so boots and pauldrons can be authored as pairs. (4) `test_rig_animator`'s fixture leg needs `/tmp/rigstruct_fixture` rebuilt from the 8-clip spec; without it the leg skips by design. (5) Still zero pixels: clip names, channels, phases, node transforms and bone names -- nobody has seen the run cycle, the cast or a single gear piece.
+
+## 2026-12-05q -- round 7: the sword is on the hand, the hero waves, and a stranger can rebuild a body
+
+- **Equipping now draws gear, through the real door.** `GearMount` was only ever called by a test. The mounted node is now a *view* of `_equipment`, reconciled by `refresh_gear_visuals()` from `_apply_equipment_stats()` -- the one funnel every mutation (equip, unequip, clear, forced strip) already passes through -- plus a deferred refresh when a loaded bag attaches and after the species body mounts. A swap frees the old node before mounting the new one, so a slot can never hold two meshes; a gear record naming a bone the body lacks still equips its stats and mounts nothing, with the refusal in the log.
+- **Two defects fell out of driving it.** (1) `Item.to_dict`/`from_dict` never carried `gear_model_id`, `attach_bone`, `gear_fit` or `gear_region`, so a reloaded sword came back with no model and **silently drew nothing** -- fixed, and the leg now proves a `from_dict` bag mounts its gear with no equip call at all. (2) Two slots wearing the same model id produced two attachments with identical node names (Godot renames one), so the mounted set could not be counted; attachments are named per slot now.
+- **Creation asks the body.** A `BODY` row (Male/Female) appears for the chosen species, built from `UIStyles.create_tab_row` with accessibility names; a presentation the species has no body for is disabled *with a reason* and the handler refuses it by name. `CharacterData.to_dict()` was dropping `body_type`, so a saved female character would have reloaded as the male default -- it saves it now, and the picker writes it through one builder. Three authored items give the path something to draw (`item_gear_sword_canon` on `hand_r` with BONE fit, breastplate and harness on `chest` with GIRTH fit). `test_gear_equip_path` 34 checks; fails-first both ways (commenting the single reconciler call reds 8 legs; blanking `body_type` reds 2).
+- **Three more MVP beats in the loop.** (14) SKILL: the class kit loads 12 skills and a cast through the player's own `use_skill(slot)` door with a real `TargetingManager` target takes a live wolf **66 -> 14 hp (-52)** and starts a **13.3 s cooldown**. (15) EMOTE: `EmoteService.request(pid, "wave", body)` answers `ok=true clip=emote_wave`, the body's AnimationPlayer reports `current_animation == "emote_wave"`, `emote_started` fires once, and `this_is_not_an_emote` is refused by name with the known list -- rigstruct's first real use on a live body. (16) BAG: buy 2, drink 1 (`use_item` used=true, 2 -> 1), persist, rebuild from the store: **reloaded=1**.
+- **Two more real defects, both from those beats.** `Item.from_dict` assigned a JSON-encoded `Vector3`/`Color` string straight onto a typed property -- a runtime error that **aborted the whole item load** and silently dropped the item (and every field after it) from a reloaded bag: measured `reloaded=0` before, `reloaded=1` after, now decoded with the field default as the floor. And the emote beat **aborted the engine at cleanup** (`corrupted size vs. prev_size in fastbins`, exit 134) because it connected a lambda to `EmoteService`, a static singleton that outlives the SceneTree; it connects a member method and disconnects in `_finish()` now. A stale `.godot` cache also made *every* model read as missing in that lane, and the runner skips warm import for a single test -- so a one-test run on a fresh worktree can grade a world with no bodies.
+- **The stray bone is gone from every model.** All six remaining generators built armatures with `bpy.ops.object.armature_add(radius=0.1)`, which seeds a bone literally named `Bone`; the slime had been *renaming* that default bone as its root, which is why only it escaped the census. Census: **41 GLBs, 30 with a stray `Bone` -> 0**, joint counts down by exactly one each. Geometry did not move (wolf 392 tris, polyp 724, blacksmith 370, clip names identical) but the clips got heavier: each file now bakes TRS for all joints (wolf idle 4 -> 42 channels), which **matches the player pipeline exactly**. `validate.py` gained `--no-stray-bones` for non-canon families -- and its directory walk was non-recursive, so `validate.py game/data/models` had been validating *nothing* while printing success; it walks recursively and answers `41/41 clean` now.
+- **Death has one emitter.** `EntityEvents.died` had no emitter at all while its hub forward re-emitted `entity_died` **with ids** for every death in the game. `HealthComponent` holds the nodes, so it is the single authoritative emitter; the twin signal, `EventHub._on_entity_died` and `_resolve_entity` are deleted with the contract stated at both sites. `test_death_signal_shape` now pins the deletion, **one death -> exactly one `entity_died`**, and node payloads on a player and a real enemy (21 legs).
+- **A stranger can rebuild a body.** `scripts/stage_blender_deps.sh` is committed: rootless apt download into `$BLENDER_DEPS` (default `~/.cache/synmergia/blender-deps`), idempotent, refusing by name when `apt-get`/`dpkg-deb`/`curl` are missing or the suite is not served. `CONTRIBUTING.md` gained a `Models, rigs and animation` section with the commands that were actually run here, and `game/rigstruct/README.md` was corrected -- it still claimed the shipped bodies were non-conforming after they were 6/6. Receipts from the lane: staged 43 packages / 86 libraries from an empty prefix, the Blender version `setup-dev.sh` pins (**4.3.2**) ran with only that prefix, the documented `-- human female` reproduce command left `git status` **clean**, and `validate.py` answered 6/6. A doc bug fell out: both `setup-dev.sh` examples said `sh`, but the script uses `set -o pipefail` and dies under dash -- `bash` is documented now. Machine-path sweep of the model pipeline: 0 hits before and after (5 machine-specific lines remain in `scripts/cairn_recover.sh`, unrelated and left alone).
+- **Registry.** `test_model_bone_hygiene` (7 s), `test_gear_equip_path` (9 s), `play_vertical_slice` 51 -> **58 s** (measured on the merged tree) -> plan `516 tests`, `ests [440, 436, 439, 436]`. Merged-tree verification: 22/22 targeted tests, `validate.py --no-stray-bones` **41/41 clean**, canon **6/6 conform**, and the slice at 29 checks in 58 s.
+- **Open.** Still zero pixels: gear claims are node names, bones and measured scales; nobody has seen a sword in a hand or a wave play. The MVP's remaining gaps are content-side (a second dungeon beat, audio, a visible quest log) rather than plumbing.
+
+## 2026-12-05p -- round 6: rigstruct, six bodies, one sword, and a validator that refused the truth
+
+- **`rigstruct` exists**, self-contained under `game/rigstruct/` so it can be pulled out later: `skeleton.json` (the 20-bone canon, a **closed** list, plus the fit bones gear attaches to), `clips.json` (idle/walk loop; attack, emote_wave, emote_bow one-shot), `emotes.json` (verb, clip, loop, interruptible, cooldown), a stdlib-only `validate.py`, a `blender/build.py` that builds a conforming rig and validates an exported GLB, and one Godot adapter (`game/core/rig/rigstruct.gd`) beside `EmoteService`. The extraction contract is in its README: the three documents and the validator move as-is; the one thing to invert first is that `EmoteService` is called by the chat surface -- a package should subscribe to an event instead.
+- **The emote path was already broken before the system existed.** `chat_ui.gd` had been calling `_chat_svc().send_emote(...)` since long before this round, and **`ChatService.send_emote` did not exist** -- `/me` raised instead of speaking. It now resolves the verb through the registry, enforces the authored cooldown, refuses to start over a non-interruptible emote, plays through `PlayerBodyModel.find_animation_player` (that finder is now public; it was the one private copy), and only then sends the chat line. A body missing a clip refuses by name (`emote 'bow' needs clip 'emote_bow', which this body does not carry (rigstruct clips.json)`) and plays nothing -- never a silent fallback to idle. `test_rigstruct` 31 checks, fails-first twice.
+- **The validator immediately refused all three shipped bodies, and it was right.** Root cause: every generator built its armature with `bpy.ops.object.armature_add(radius=0.1)`, which seeds an extra bone literally named `Bone` and left five of the old bones parented to the armature root instead of their parents. The canon generator now builds the armature **from data** (`bpy.data.armatures.new` + `objects.new`), the six bodies were regenerated, and `python3 game/rigstruct/validate.py game/data/models/players` answers **6/6 conform** (20 bones, 5 clips, 276 tris each). The other six generators (enemy + legacy) still call `armature_add`; their rigs are not canon, so they violate nothing, and that sweep is the follow-up.
+- **Six bodies, one gear asset.** `game/data/body/profiles.json` is the single proportion spec -- per-bone length ratios, per-region girth, height -- so a female body is the same skeleton at different ratios: human 1.633/1.584 m, akkan 1.796/1.742 m, synthetic 1.730/1.678 m (male/female), each measuring **exactly** its authored height, all carrying the five canon clips. `game/core/equipment/gear_mount.gd` mounts **one** canon-authored asset on a named bone and scales it by the body's own profile (`BONE` for weapons, `GIRTH` for armour, `HEIGHT`), on top of `Item`'s four additive visual fields (`gear_model_id`, `attach_bone`, `gear_fit`, `gear_region`) -- no second equip system. Measured on both human presentations: same asset path, grip **0.0000 m** off the hand bone, sword scale 1.0000/0.9700, armour 1.0000/0.9302, armour width 0.200/0.186 m. `test_body_presentations` 114 checks; the first armour leg compared the profile to itself (it could not fail) and was replaced with a ground-truth width measurement, which then reds when the mount ignores the ratio.
+- **Three pipeline traps that lane paid for.** `scripts/fix_clip_ranges.py` had a hardcoded two-name slot table and silently left any other clip at t=0 (so the new attack/emote clips would have been dead) -- extra clips now get their own slots. The generators' `box()` **halves** its size tuple, so a "0.40 m" breastplate measures 0.20 m: pre-existing, pinned by the gate rather than rewritten. And a `hand_r_2` bone sighting was a **stale import cache**, not a name collision -- re-import before trusting bone names.
+- **One death payload, and the zone's shield finally reaches the body.** `EventHub.player_died` now emits entity NODES (what every listener reads), with the bus forward resolving ids through the registry and emitting for `PlayerBase` bodies only; restoring the old id-shaped emit does not fail the test, it **hangs the run**, which is the defect in miniature. `respawn_data["invincibility_duration"]` -- authored, displayed, copied, never granted -- is now read at the respawn completion point for every non-ANKH mode through `_zone_shield_seconds()` (one door, documented 5.0 fallback); an ankh's blessing still wins and does not stack (20 s zone vs 12 s blessing -> 12).
+- **LOD was already landed; its swap was not proven.** `ModelData`'s chain and `enemy.gd`'s per-frame level application were in place from the earlier #196 round, but the gate only graded the law plus source text. It now has 14 mounted-swap legs (`current_model_lod_level()`, 2 m -> level 0, 45 m -> variant visible and detail hidden, walk back in restores, no chain stays level 0 at 2 km, a vanished variant costs the level and never the mount): `test_model_lod` is 72 checks.
+- **The arena's cover is authored, and the Saint has a floor.** `WorldContentData` gained an `arena_covers` category (mode, layout, rock size) with a refusal that names every unhonourable row; two records keyed by **zone** (coliseum colonnade `3x7x3`, sandpit slabs `6x5x3`), `ROYALE` refused as a mode that draws no cover by design, and `arena_instance.gd` holds no layout literal -- it resolves through DataService and says `cover_refusal` when there is no record. The depths boss no longer stands at the floating origin: `instance_boss_position` prefers a non-origin authored point, else derives the centroid of the zone's own spawn-table shelf, else refuses -- giving **(6.26, 0.00, -24.26)**, 25.06 m out, inside radius 200, bearing 165.5 deg within the authored [130, 200] shelf. `test_arena_cover_records` 22 legs, `test_instance_floor_point` 12; `test_data_naming_lint` caught a phantom `description` field on the new records, which were fixed rather than given an unread field.
+- **The slice now holds the floor law.** `play_vertical_slice` gained a beat asserting the instance boss stands exactly where `SpawnService.instance_boss_position(depths_zone)` says and that the answer is not the origin -- 24 beats, 46 s. (First attempt used `DataService` by identifier and would not compile in a `--script` run; the test resolves services through its own handles.)
+- **Registry.** `test_rigstruct` (8 s), `test_body_presentations` (7 s), `test_death_signal_shape` (7 s), `test_arena_cover_records` (7 s), `test_instance_floor_point` (7 s) -> plan `514 tests`, `ests [435, 438, 435, 438]`. Merged-tree verification: 19/19 targeted tests plus the 24-beat slice.
+- **Open, in order of value.** (1) Gear does not yet mount from the live `equip_item` path -- `GearMount` is called by tests only, so equipping in game still draws no gear. (2) No male/female picker in character creation: `CharacterData.body_type` and the six records are ready, the UI is not. (3) Six legacy generators still seed the stray `Bone`. (4) `EventHub._on_entity_died` still emits `entity_died(entity_id, killer_id, null)` against a declared `(entity, killer, metadata)`, and `EntityEvents.died` has no emitter at all.
+
+## 2026-12-05o -- round 5: 31 bodies, a spine that unlocks, and a door that lied twice
+
+- **Every enemy has a body.** 26 of 31 enemies carried an empty `model_id` (the issue said 25; the roster is 26). The body plan was already authored -- `EnemyData.animation_set` names humanoid/wolf/slime/troll/void and `scale` is the size -- so `scripts/gen_enemy_models.py` is one parametric generator with seven plans and a family palette each. It **refuses when the roster contradicts the authored `animation_set`**, and the seven overrides it does take are recorded with reasons (four birds/moths authored `wolf`, `ledgewarden_construct` authored `void`, the two `none` bosses). `probe_enemy_models`: **31/31 modelled, placeholder bodies left: 0**, with triangle/vert/mesh counts per plan, and it fails by name for any record still without one (`FAIL gloam_polyp: model_id 'enemy_phantom_polyp' resolves no ModelData record`, `placeholder bodies left: 1 -> ["gloam_polyp"]`).
+- **Two pipeline defects came out of the batch.** (1) `enemy.gd::_body_scale()` returns `model.scale` and *drops* the enemy's authored scale once a record resolves, so importing a 2.6 m boss at the default would have shrunk it -- the door gained `--scale N` (validated, refused if not positive, compared by `--check`). (2) The door's own documented `--clips idle,walk` space form fell through to the positional branch and refused as "unexpected extra argument" -- fixed. `test_model_lod`'s pinned registry count moved 10 -> 36.
+- **`next_quest_id` was authored on eight records and read by no runtime code.** The lint read it for next/previous symmetry, so the data looked alive; at runtime a turn-in announced nothing and nothing could ask what a quest opens. `QuestService.quest_unlocked(player_id, quest_id)` now fires on turn-in, with `get_quest_successor` / `get_quest_predecessors` / `is_quest_unlocked` / `get_unlocked_quests` derived from the rewarded state and the authored link (nothing new to persist), and a dangling link is named rather than swallowed.
+- **The spine is three beats, and the first draft was wrong.** `wolves_hunt -> main_awakening -> main_teachings`, terminating deliberately at the Old Roads. Five hops were authored first and then **reverted**: `test_quest_glide_bridge` accepts Wings Over Haven with no prerequisite and `test_quest_availability` requires `quest_arena_trial` in a level-1 roster, so gating either would be a regression dressed as a chain -- they stay level-1 threads. The boot-granted set is now one source (`globe_world.STARTER_QUESTS`) that the lint exempts by name instead of a copy. `test_quest_chain` 37 checks, fails-first verified (`quest_no_such_beat` reds three legs). Extending the spine past the Old Roads needs those two receipts relaxed first: a design call, not a data edit.
+- **The door lied twice more.** `play_vertical_slice` gained the second half of the loop -- vendor buy (108 gold) and sell-back (13, both measured on the purse and the bag), a dungeon that refuses **"Level 10 required"** with a `gateway_refused` event and then opens once the level is earned through the real XP path, the Clockwork Saint inside `instance_0` whose kill pays **6000 XP + ~1000 gold** before `destroy_instance` takes it, and a bound ankh that places the body at its own position (0.00 m) with its authored 8 s blessing in force (7.98 s, above the zone's 5 s shield). **23/23 beats.** Driving it exposed two more gateway defects: `use_gateway` asked `can_use()` first, which answers a bare bool, so a level-gated door returned an empty `{}` -- no reason, no event, nothing a prompt could show; and `GatewayData.check_requirements()` read `player.is_in_combat` / `party_id` / `inventory_component` directly, none of which `GlobeWorldPlayer` carries, so it raised a script error mid-verdict and silently skipped every check after it on the globe.
+- **Found, not fixed, carried forward:** `EventHub.player_died` has two emitters with different arity (the health component passes the node, `EventHub._on_entity_died` passes ids) and works only because the handler happens to expect the node path; `respawn_data["invincibility_duration"]` is still written and unread; the instance boss sits at the floating origin because that zone's `spawn_points[0]` is `(0,0,0)` -- a content call.
+- **Registry.** `probe_enemy_models` (7 s), `test_quest_chain` (7 s), `play_vertical_slice` 45 -> 50 s -> plan `509 tests`, `ests [436, 436, 433, 432]`. Merged-tree verification: 20/20 targeted tests plus the 23-beat slice.
+- **Environment.** The Blender toolchain is per-session: `/tmp` (the staged X/GL libs) does not survive a runner restart and `tools/` is local-excluded, so the committed generators refuse by name when the binary is absent rather than half-running.
+
+## 2026-12-05n -- round 4: the player has a body, a key-gated door was open, and the loop is pinned
+
+- **Blender is installed, rootlessly.** The box has no system GL at all, so `tools/stage_deps.sh` stages 86 X/GL packages into `/tmp/blender-deps` with the same rootless-apt recipe `scripts/probe_hud_pixels.sh` uses for Mesa, and Blender 4.2.3 LTS runs `--background --factory-startup --python`. De-risked before any lane started: a smoke script exported a mesh + armature + named action and the GLB parsed as `meshes=1 animations=['Walk']`. **`/tmp` does not survive a runner restart**, so that staging is per-session; the committed pipeline refuses by name when the binary is missing rather than half-running.
+- **Three species bodies, one rig, one door.** `scripts/gen_player_models.py` generates akkan / human / synthetic (276 triangles, 21 joints, explicit one-bone-per-part vertex groups, clips `idle` + `walk` parsed back out of the GLB), and `scripts/model_import.sh <asset> <id> <family>` is the only way a model becomes a record -- an id/filename mismatch refuses with exit 2 (verified by handing it `enemy_wolf.glb` as `enemy_bandit`), a missing record gets written, an existing one is validated rather than rewritten. `species.model_id` was declared on the schema and set by nobody; all three now point at `player_<species>`, and `PlayerBase.resolve_species_id()` is the single answer to "which species is this body" -- the hitbox law reads it too, so a body cannot wear one species' capsule and another's mesh. Placeholders are hidden by name, not by a blanket hide (that would have swallowed the GM star's mesh).
+- **Two pipeline defects fell out of the first real export.** Blender 4.x has no mode that exports only the assigned action (`ACTIONS` and `ACTIVE_ACTIONS` both wrote every action), so the per-clip merge produced `['idle','walk','idle','walk']`; pinned to `SCENE` plus a single-animation rename. And the clips land in NLA slots (walk starts at 1.6 s), so a probe seeking 0.1-0.9 s reads "the walk does not move" -- the leg now seeks inside the slot and asserts walk moves more than idle (0.054 vs 0.012 rad). `probe_player_models` 54 checks, fails-first (a phantom asset reds three legs and logs `model 'player_human' asset is missing`).
+- **A key-gated door opened without a key.** `GatewayData.check_requirements()` already covered level, party, leader, gold, combat lockout and key -- but `WorldService.use_gateway` built a *second* record (`GatewayRecord`) from the same `.tres` and consulted only its own `can_use()`. So the key check never ran at the door, a party door opened solo, and the walk-up prompt appeared for doors that would refuse. `GatewayRecord.requirement_refusal()` is now the one verdict, read by both the prompt and the door; a refusal emits `gateway_refused(gateway_id, entity, reason)` and returns `{"refused": true, "reason": <authored text>}` instead of the old silent `{}`. 8 legs.
+- **One of the ankh's four modifiers was live.** `respawn_time_modifier` was read; `blessed_duration`, `debuffs_on_respawn` and `respawn_cost_modifier` were not. `_respawn_ankh_for()` is now the single law resolving which ankh places the body, read by the ANKH arm *and* by the executor after the timer (so a UI choice mid-timer cannot leave the blessing on a different ankh); the blessing goes through `DeathFeatures.grant_invincibility`, debuffs through `StatusEffectFactory.from_id` (an unknown id warns and is skipped, never silently applied), and the cost modifier is read where the cost is computed, clamped 0..4. 12 legs with a neutral-ankh negative control.
+- **`secret_description` reached nobody.** The achievement panel printed a bare `???` for every locked secret, so an authored hint never arrived. It now shows the hint, keeps `???` when none was written, and treats whitespace-only as none (13 legs, including a corpus leg over shipped hidden achievements). **Board correction:** `giver_npc_id` was never dead -- `core/world/quest_map_pins.gd` reads it; the 2026-11-28 note is superseded and the include graph stays the offer gate. **Found, not fixed:** `respawn_data["invincibility_duration"]` is written by the SAFE_ZONE and REVIVE arms and read by nothing, and the zone config's 5 s default never reaches a body -- the same dead-write class, next round's.
+- **The MVP loop is pinned beat by beat.** `play_vertical_slice.gd` drives boot -> authored giver resolves (`npc_village_elder`) -> boot accepts -> IN_PROGRESS `kill_wolves 0/10` -> a second accept refused by name -> ten wolves die to the hero's own blows (`reward_events=10 credited=10 quest_ticks=10`) -> COMPLETE with exactly one `quest_completed` -> turn-in pays the authored 150 XP / 100 gold measured on the body -> the rewarded quest is refused on re-accept -> save, wipe, load restores `REWARDED` with `rewarded_at` -> XP past the curve raises a level with `leveled_up`. **13/13 beats, 36 s on the merged tree**, no GL needed.
+- **Two findings the loop exposed, neither fixed by guessing.** (1) A body killed before `EntityService` registers it pays nothing and credits no quest -- measured 6 of 10 kills paid until the harness waited for registration; a player would have to land a blow in the spawn frame, so it is pinned as a bounded wait and a comment rather than a reordered spawn (that is a design call). (2) `quest_wolves_hunt.next_quest_id` is empty: the starter quest unlocks no follow-up, so the spine is a dead-end after quest one.
+- **Registry.** `probe_player_models` (7 s), `test_gateway_requirements` (8 s), `test_ankh_respawn_modifiers` (6 s), `test_achievement_secret_hint` (6 s), `play_vertical_slice` (measured 36 s on the merged tree, registered at 45) -> plan `508 tests`, `ests [436, 432, 436, 432]`. Merged-tree verification: 17/17 targeted tests plus the slice.
+
+## 2026-12-05m -- round 3: the markers were smoke, the last ladder was content, and a health bar lied
+
+- **Three lanes merged clean; 504-test plan, `ests [434, 430, 434, 430]`.** One red in verification is worth the note: `probe_clipmap` failed at 45 ms against its 40 ms tick budget with four Godot instances on four cores, and passed alone in 60 s. That is the same class as the `playthrough_core` red from `2026-12-05j` -- a wall-clock budget graded inside the parallel swarm -- and this test is not pinned to the runner's serial phase. The budget is real; the measurement conditions are the problem.
+- **The triage lane's answer was "there is no TODO pile".** All 56 grep hits classify `wontfix` or `stale`: 45 are abstract adapter bases (`CacheStore` 29, `PersistenceStore` 16) that fail loud at first call by design, 10 are the word BUG/HACK in prose and a `ReportType.BUG` enum, 1 is the lint's own inventory, 1 stale prose. Zero real "do this later" markers, zero stub bodies. So the two fixes came from reading code, which is where rounds 1 and 2 found theirs too.
+- **The health bar was lying.** `TargetFrame` carried `TargetInfo.schema_id` and threw it away, matching on `entity_type` instead -- so an ankh, loot bag, dwelling or gateway (each authoring `show_health = false`) rendered as an **enemy with a default 100/100 bar**, an HP readout, health in its tooltip and a health percentage in the screen reader. The frame now reads the target's schema and resolves a bare `entity_type` through `TargetingManager` (the UI no longer keeps a second copy of that map). `test_target_frame_schema` (new, 23 legs) honours all 7 shipped records (5 hidden), with a leg-count floor; fails-first verified. Two traps paid for it: a coroutine called without `await` printed 2 legs and quit green -- a false pass that also voided the first fails-first attempt, hence the floor -- and the lint promotion had to be scoped to TODO/FIXME because XXX/HACK/BUG matched the sentence `## THE BUG IT KILLS:` in `resource_scan.gd`.
+- **The last in-code density ladder was content, not law.** `terrain_provider.gd` carried `TREE/DETAIL/STONE/GRASS_DENSITY_KM2` while its own comment called the tree ladder "the one art knob, deliberately data" -- the comment was the tell. All four tables are now 17 rows in `world_content_main.tres`, one per `BiomeId` the law can emit (0..16, water bands authored as `0.0` so nothing is silently unwritten), resolved through `DataService` with refusals for a missing record, a hole in the band table and an unauthored density. Two schema rulings: `tree_km2`/`stone_km2` are optional and normalize to `-1.0`, which the doors that need them refuse -- so an authored `0.0` ("this world grows no trees") can never be mistaken for "nobody filled this in"; and `ground_color` became optional because the main world paints through `TerrainGen`'s splat law, and requiring an albedo would have copied that palette into the record. The 17 rows diff equal to the retired constants (0 mismatches -- a move, not a retune). `DEEP_BED_CHART` stays: chart coordinates are still outside this slice.
+- **Five data families had never been swept.** `test_content_ref_integrity` gained recipes (40), hordes (7), weather events (5), world bosses (4) and achievement reachability (40 achievements / 27 categories). The reachability leg reads its category set from the code's own `.track()` / `.unlock_event()` call sites rather than a second hand-kept list, and handles a nested first argument (`ach.track(str(pid), "bloom")`) -- a naive pattern missed exactly that site and made a live achievement look dead, so that case is pinned as its own control. Real defect found and fixed: `recipe_potion_health_medium` carried `byproducts = [{}]`, an empty row that can never grant anything. Judged, not assumed: a craft output may be a mount record (`CraftingService._grant` reads `get_item` or `get_mount`), so `recipe_weaver_kite -> glider_weaver_kite` is legal and the gate mirrors that law.
+- **Registry.** `test_target_frame_schema` ([ui], 7 s) with its measured row -> plan 504. `test_lint_general` lives under `game/tests/lint/` and the sets address it as `lint/test_lint_general`, so the bare name reads as unresolvable -- a name form, not a red. Under its real name it is green (19 s) with the new TODO/FIXME refusal, with `lint/test_lint_charset` and `lint/test_lint_autoload` green beside it.
+- **Open.** `arena_instance.gd`'s cover layouts and `DEEP_BED_CHART` (both named by #192 as follow-ups); `probe_clipmap`'s budget needs either a serial-phase pin or a load-aware budget; the triage board (`labs/subagent-tasks.md`, `# Round 3 triage`) lists the live-but-latent fields with no readers yet (`giver_npc_id` on 27 records, `item_rewards`, 13 gateway gate fields, `secret_description`, ankh respawn modifiers).
+
+## 2026-12-05l -- round 2: a fall needs a shelf, a bridge needs a river, and both were missing
+
+- **Four lanes merged with zero conflicts, 30/30 on the merged tree in 97 s.** The union of every test the four lanes touched: water (2), roads/terrain (11), bosses/instances (4), world content (13). Plan gate `503 tests, 4 groups, ests [430, 433, 434, 430]`, coverage `503 rows for 503 tests in the plan`.
+- **Falls: the seam constant was answering two questions.** `WATERFALL_MIN_DROP` (3.0 m) decided both which nodes *drop* (the paint law) and which draw a fall *face* (the look). This seed's rivers descend 22-48 m per segment as a habit, so the face set covered every segment of `river_04`, `river_05` and `river_08` -- and an all-segment split adds no surface at all, so those three were not "bare ribbon", they were an **invalid mesh**: the engine refuses an empty index array (`Invalid array format for surface`). The fix is a shelf law: a face is drawn only where a segment drops at least `fall_shelf_k` (1.5) x the river's own median descent, floored by the seam constant -- so a drawn fall is always a painted seam and the look can only narrow. Because the floor sits above the median, at most half a segment set can clear it, so the surface survives *by construction*. `fall_shelf_k` is authored in `data/balance/water_features.tres`; 1.0 is refused by name (it would call the ordinary descent a fall), and `build_corridor` refuses an all-segment split as a last line of defence. Measured: 34 seam nodes -> **8 falls** (`river_00` 2, `river_03` 2, `river_07` 2, `river_08` 1, `river_09` 1, every other river 0) and every shipped river keeps its quads. 55 legs in `test_river_water_features`, including a constructed chute that proves the class without a lucky seed.
+- **Bridges: the first real crossing, and the three laws it broke.** The waypoint is derived from hydrography, not typed in: `terrain_gen.river_crossing_dir(seed)` keeps the nearest river node on the village->capitol corridor that reads `river_channel > 0.55` -- `river_07` node 0 at 806 m. `road_cobblestone` went 144 -> 164 nodes, **5 crossing nodes, max channel 1.00 at node 153, deck 0.90 m above the ribbon**, 0 dry decks; the trail is unchanged. Crossing a river for the first time exposed three defects that no dry run could: (1) the deck law read only `hydro_water_surface`, but a river draws its own ribbon at `rim - RIVER_SINK_M`, so the new deck was built **2.55 m under the river** -- `road_waterline` is now the single door (the higher of the volume sheet and the ribbon); (2) the deck weight ramped 0.15->0.45 inside the channel, pinning a 0.72 deck ~240 m out on the dry shoulder of the 360 m carve -- the channel term now steps at the paint gate; (3) the grade clamp lowered the high side and the waterline floor pushed it back up (18.37 m, then 21.96 m), so the floor runs first and the clamp is fill-only, and the spawn-apron guard no longer treats a deck as a regrade. `WATER_PAINT_GATE` / `DECK_PIN` are named once and read by both probes; the only semantic change to an existing assertion is `probe_roads_flow`'s water node moving from 0.45 to the paint gate (0.55), which is the point -- a deck and a river must not disagree about which water is under them.
+- **Instances: the Saint now arrives with its room and leaves with it.** `load_world_boss_schedules` keeps every authored record even when arming refuses it (a refused record *is* that instance's boss spec -- the loader was dropping exactly the record it should have kept), and `world_boss_schedule_refusal` is now also the routing test, so a globe-owned record can never be claimed by an instance. `_connect_instance_lifecycle()` subscribes to `ZoneManager.instance_created` / `instance_destroyed`, replays instances restored from persistence (a restore emits nothing), places the boss from the zone's authored `spawn_points[0]` with a named refusal, announces into the room rather than the shard, and despawns on teardown. `instance_boss_position` deliberately does NOT use the globe chain: an instance is a floating-origin arena, so `(0,0,0)` is a legal floor point there and the atlas-landmark math does not apply. 30 legs, fails-first verified by commenting the hook (exactly the three lifecycle legs red out). Not driven headlessly: the map marker, and a real player kill paying rewards.
+- **Providers: two more worlds stop authoring their biomes in code.** `WorldContentData` gained a `biomes` category (`biome_id`, `name`, `detail_km2`, `grass_km2`, `ground_color`), with `world_content_moon.tres` (3 rows) and `world_content_underworld.tres` (6 rows) carrying the exact values the consts held. Both providers resolve through `DataService`, the literal tables are gone, and a missing row paints magenta rather than a plausible grey. Two rulings worth keeping: `refusal()` used to reject any record with an empty `enemy_batches`, which would have made the moon's biome-only record invalid -- it now rejects only a record that places *nothing*, keeping the pinned text; and `BiomeBand` was rejected as the home because it carries no density or albedo and the moon has no band records at all. `test_world_biome_records` 24 checks, 13 regressions green.
+- **Registry.** `test_instance_boss` ([instances], 6 s) and `test_world_biome_records` ([world], 7 s) are in the plan with measured rows -- registering a test without a row is the 6 s-guess hole `2026-12-05h` closed.
+- **Process note for lane briefs.** Two of the four lanes had a file-tool write silently land in the PARENT worktree instead of the lane (relative paths resolve against the main worktree). Both caught it and reverted byte-identically; the parent stayed clean apart from the untracked `artifacts/`. Future lane briefs should say: absolute paths, and assert the file content before writing.
+- **Open.** `labs/prd-clipmap.md` still describes the fall set as the seam threshold (stale after the shelf law); `terrain_provider.gd` may still carry authored density/palette tables that the moon/underworld lane did not own.
+
+## 2026-12-05k -- the branch stack was a museum, and the tracker read a stale plaque
+
+- **87 branches deleted, none of them earned.** The audit before the delete found 0 files and 0 lines that staging lacked; the delete left the remote with exactly `main` and `staging`, both at `8b5fb8c4`, 0 open PRs, 0 runs in flight. Side effect worth knowing: `staging-ff-sync.yml` listens on the `delete` event so it can restore staging after a promote deletes it, so 87 deletions fired 87 runs -- the concurrency group cancelled 86 and one completed as a no-op fast-forward. A job guard (`if: github.ref == 'refs/heads/staging'`) is the one-line fix, not yet applied.
+- **The lost log section came back verbatim.** The `2026-12-03p` pin entry never reached this file because its branch was squash-merged without it; it was recovered from dangling commit `d8bb4ee4` and placed beside `2026-12-04p`, which moved the same pin on to 1.7.x.
+- **`cairn` is the work branch.** Off `staging`, no per-round CI gate, lanes in git worktrees under `lanes/` (local-excluded via `.git/info/exclude`, never committed) merged back with `--no-ff`. Four lanes yielded a lesson bigger than their diffs: **three of the four issue premises were stale.** #187 (waterfall) and #192 (world content schema) are landed on staging and #254's Gloamwood Meadow half landed too -- the tracker was describing a tree that no longer existed.
+- **#187 waterfall: the builder shipped, the seed that never fell was not graded.** `WaterKit.fall_segments` / `build_falls` / `data/balance/water_features.tres` already existed. The gap: the shipped seed's fall count was *printed*, not asserted, so a seed whose rivers never crossed 3.0 m would have shipped the feature and drawn nothing. Now graded -- `PASS the shipped seed's rivers fall (8 of 9 segments)`, `PASS the shipped river's ribbon loses one quad per falling segment (48 lost for 8 falls)`. **The real defect it exposed:** drops are per-segment descents of 0.08-68.57 m against a 3.0 m threshold with no floor, so `river_04`, `river_05` and `river_08` fall on EVERY segment -- those three draw a corridor mesh with zero index count, i.e. no water surface at all, only fall faces. The fix is a look/design call (an owned look threshold, or subdividing the river path); a renderer-local second threshold would be a second source.
+- **#189 bridges: measured, the deck law has no road to prove itself on.** The probe walks both roads at node and probe-set resolution: `road_cobblestone` 144 nodes, 0 crossings, max channel 0.00, nearest river 806 m; `road_trail_dirt` 29 nodes, nearest 3461 m. Channel radius is 0.018 rad (~360 m), so the highway never comes within twice a river's width of one anywhere. Because that survey is vacuous the probe carries negative controls (a river midpoint reads 0.72, a dry deck is refused, a deck over a painted channel is accepted, a deck under the waterline is refused), so the zero cannot pass for the wrong reason. `terrain_gen.gd:1398` hardcodes `0.55`/`0.4` with no named constants; the probe restates them because there is no public source yet.
+- **#254 bosses: only the instanced-zone half was live.** `zone_dungeon_forest_depths` has `is_instanced = true`, so an open-world timer is the wrong shape for the Clockwork Saint. New `SpawnService.world_boss_schedule_refusal(cfg)` keys on the zone's own field with two callers (arm and fire), and the admin path now says `cannot be armed: zone '...' is instanced (capacity 5, 3600s limit)` instead of "bad config". Trap recorded in the code: reading `ZoneManager.get_zone()` answers null on a fresh server (its store is empty), so the law reads the authored catalog. `26 passed / 0 failed`, fails-first verified. Left over: spawning that boss *with* its instance.
+- **#192 content: the schema was landed; the count was not pinned.** `WorldContentData`, `world_content_main.tres`, `DataService.get_world_content()` and the scene's readers are all on staging (#275) and the literal tables are gone -- verified in code and on a live run rather than from comments. What was soft is the third receipt: `test_globe_wildlife` asserted `spawns.size() >= 4`, so a row the scene silently failed to place was green. It is now a per-template floor against `content.template_ids()` (`every authored roster row is placed (4 authored rows, 69 tracked)`), with a negative control that fails naming the missing row. Left over: the moon and underworld providers still carry in-code biome tables.
+
 ## 2026-12-04p -- the eyes get one owner: the door's frame and the rig's frame are one artifact (#171 second half, PR #282)
 
 The audit half of #171 landed first (the HUD test asks `A11yService` instead of
@@ -61,6 +1290,22 @@ there is no browser to attach to on the native surface, and `OS.execute` does
 not exist in the wasm build. The honest split is two providers, one descriptor,
 one floor - which is what shipped, and what `docs/access/gamestruct.md` now
 says.
+
+## 2026-12-03p -- the dependency is a version, not a commit
+
+`package.json` pinned `gamestruct` to a GitHub commit (`#fe03fddb`). A commit
+pin cannot be verified, cannot be resolved from a registry, and hides the fact
+that the published 1.6.0 is what we actually run. It is now `^1.6.0` and
+`bun.lock` resolves `gamestruct@1.6.0` from npm with an integrity hash.
+
+The content is identical: `fe03fddb` is an ancestor of `v1.6.0` and
+`git diff fe03fddb v1.6.0 -- lib SPEC.md` is empty, so the generated bundle
+still matches byte for byte (`check:embedded` PASS, no bundle change).
+
+Gates: `bun install --frozen-lockfile` clean, `check:embedded` PASS,
+`test:web-agent` 19/19, `verify:codex` 11/11, `tsc --noEmit` clean.
+
+Co-authored-by: openhands <openhands@all-hands.dev>
 
 ## 2026-12-05j -- the merge trusted a glob, and a glob cannot miss what it never saw
 

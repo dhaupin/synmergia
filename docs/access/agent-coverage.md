@@ -114,7 +114,7 @@ A principal is a handle for an agent's own body, never an account switch.
 
 These are known and intentionally left for the next owner:
 
-- **Pixels without a renderer.** `see()` answers the perception tree when the surface cannot render (below), but it cannot synthesize a frame: a client that needs the actual image must run with a renderer.
+- **Pixels without a renderer.** `see()` answers the perception tree when the surface cannot render (below), but it cannot synthesize a frame: a client that needs the actual image must run with a renderer. The recipe for each run (headless, native with pixels, the dev container, the browser) is on [Agent access](/access/agents/#play-in-every-mode); on a machine with no GPU, `scripts/play_native.sh` stages Mesa and renders through Vulkan on lavapipe.
 
 ### Signpost when nothing is in reach
 

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="WorldContentData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/world_content_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "zone_arena_sandpit"
+display_name = "Haven Sandpit (team deathmatch room)"
+arena_covers = [{
+"mode": 1,
+"layout": [[0.45, 0.35], [-0.45, 0.35], [0.45, -0.35], [-0.45, -0.35], [0.15, -0.45], [-0.15, 0.45], [0.3, 0.0], [-0.3, 0.0]],
+"rock_size": Vector3(6, 5, 3)
+}]

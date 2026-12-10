@@ -114,33 +114,58 @@ func _test_turn_in() -> bool:
 	if bool(check.get("available", true)):
 		push_error("FAIL: REWARDED daily immediately re-available without reset")
 		return false
-	print("[OK] turn-in pays; REWARDED blocks re-accept until the day rolls")
+	print("[OK] turn-in pays; REWARDED blocks re-accept until the authored cadence")
 	return true
 
 
-## The reset erases REWARDED dailies at the day boundary.
-## The day key is the HUMAN day (midnight Eastern, DST honored) --
-## the idempotency check therefore reads the same helper the reset
-## itself uses, not the UTC day index.
+## The cadence (QuestData.reset_hours, 24 h for the daily) elapses on
+## RespawnClock -- the one time line -- and erases the REWARDED entry so the
+## daily is offered again. A test ADVANCES it; nothing here waits.
 func _test_daily_reset_and_reaccept() -> bool:
-	_qs._daily_reset_day = -1
-	_svc.set_clock_override(float(_svc.day_index_for(float(Time.get_unix_time_from_system())) + 301) * 86400.0 + 3600.0)
-	_qs._maybe_reset_dailies()
+	var clock = root.get_node_or_null("RespawnClock")
+	if clock == null:
+		push_error("FAIL: RespawnClock autoload missing")
+		return false
+	var quest = _ds.get_quest("quest_watch_the_sky")
+	if quest == null:
+		push_error("FAIL: daily quest did not resolve")
+		return false
+	if not is_equal_approx(float(quest.reset_hours), 24.0):
+		push_error("FAIL: the daily authors %.2f h, expected 24" % float(quest.reset_hours))
+		return false
+	var cadence: float = _qs.reset_cadence_seconds(quest)
+	if not is_equal_approx(cadence, 86400.0):
+		push_error("FAIL: cadence %.1f s, expected 86400" % cadence)
+		return false
+	# Half the cadence: still rewarded, still not offerable (an advance is not a
+	# reset just because the clock moved).
+	clock.take_control()
+	clock.advance(cadence * 0.5)
+	var still: bool = _qs.get_player_quests("dq_player").has("quest_watch_the_sky")
+	if not still:
+		push_error("FAIL: the daily vanished at half its cadence")
+		clock.release()
+		return false
+	if bool(_qs.check_quest_availability("dq_player", "quest_watch_the_sky").get("available", true)):
+		push_error("FAIL: the daily was offerable at half its cadence")
+		clock.release()
+		return false
+	# The whole cadence: erased, so availability offers it again.
+	clock.advance(cadence * 0.5 + 1.0)
+	clock.release()
 	if _qs.get_player_quests("dq_player").has("quest_watch_the_sky"):
-		push_error("FAIL: reset did not clear the REWARDED daily")
+		push_error("FAIL: reset did not clear the REWARDED daily at its cadence")
 		return false
 	if not _qs.accept_quest("dq_player", "quest_watch_the_sky"):
-		push_error("FAIL: daily not re-acceptable after reset")
+		push_error("FAIL: daily not re-acceptable after its cadence")
 		return false
-	# Non-daily quests are never erased by the reset (spot: the hunt is
-	# not accepted for this player, so just assert the timer helper is
-	# day-keyed and idempotent).
-	var day_now: int = _svc.current_human_day_index()
-	_qs._maybe_reset_dailies()
-	if int(_qs._daily_reset_day) != day_now:
-		push_error("FAIL: reset day key is not the human day clock")
+	# One cadence per quest: accepting again replaced the expiry, it did not
+	# stack a second return (the clock holds one pending list, not two).
+	var pending: int = clock.pending(_qs.RESET_FAMILY_DAILY)
+	if pending != 1:
+		push_error("FAIL: %d pending dailies after re-accept, expected 1" % pending)
 		return false
-	print("[OK] daily reset clears REWARDED dailies; re-accept works")
+	print("[OK] daily cadence: 24 h from the record, advanced on one clock, re-acceptable")
 	return true
 
 
@@ -188,6 +213,10 @@ func _human_day_leg(unix: float, day_delta: int, offset_secs: float, label: Stri
 ## The full loop closes: after the reset, ONE new insight re-completes
 ## the quest (this is the retention beat working end to end).
 func _test_re_earn_after_reset() -> bool:
+	# The almanac credits one gaze per SKY WINDOW, so the next day's window is
+	# where a player earns the daily again. The reset itself is the cadence above;
+	# this override only moves the almanac's calendar forward one window.
+	_svc.set_clock_override(float(_svc.day_index_for(float(Time.get_unix_time_from_system())) + 302) * 86400.0 + 3600.0)
 	_svc.record_insight("dq_player")
 	var objs: Array = _qs.get_quest_progress("dq_player", "quest_watch_the_sky").get("objectives", [])
 	if int(objs[0].get("current", 0)) != 1 or not bool(objs[0].get("completed", false)):

@@ -46,6 +46,9 @@ func _run() -> void:
 	quest.id = "quest_reload_probe"
 	quest.display_name = "Reload Probe"
 	quest.quest_type = QuestData.QuestType.DAILY
+	# A repeatable quest must author its cadence (QuestService refuses one that
+	# cannot come back), and this probe's whole second half is that reset.
+	quest.reset_hours = 24.0
 	quest.objectives = [{"id": "o1", "type": QuestData.ObjectiveType.KILL, "target": "Reload Wolf", "count": 2}]
 	quest.gold_reward = 7
 	ds._quests[quest.id] = quest
@@ -69,11 +72,17 @@ func _run() -> void:
 	state = qs.get_player_quests(pid).get(quest.id, {})
 	_check("the turned-in quest is REWARDED", int(state.get("state", -1)) == QuestData.QuestState.REWARDED)
 
-	# A second restart, then the day boundary: the REWARDED daily re-opens.
+	# A second restart, then the cadence on the one clock: the REWARDED daily
+	# re-opens. The reload re-arms the deadline from the state's own stamp, so
+	# the clock advance lands where the quest's own cadence says.
 	qs._load_player_quests()
-	qs._daily_reset_day = -999
-	qs._maybe_reset_dailies()
-	_check("the REWARDED daily resets after a restart", \
+	var clock = root.get_node_or_null("RespawnClock")
+	_check("RespawnClock is mounted", clock != null)
+	if clock != null:
+		clock.take_control()
+		clock.advance(qs.reset_cadence_seconds(quest) + 1.0)
+		clock.release()
+	_check("the REWARDED daily resets after a restart at its cadence", \
 		not qs.get_player_quests(pid).has(quest.id))
 
 	# --- progress survives a restart

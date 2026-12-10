@@ -30,6 +30,21 @@ func rows_for(sku_ids: Array) -> Array:
 	return rows
 
 
+## The lock sentence for one row, or "" when the buyer may purchase it.
+## `min_level` is the row's authored level lock (0 = no gate). An UNRESOLVED
+## buyer level (-1) fails CLOSED for a locked row: a checkout that cannot
+## check the gate must not pretend the gate passed.
+func lock_reason(row: Dictionary, buyer_level: int) -> String:
+	var min_level := int(row.get("min_level", 0))
+	if min_level <= 0:
+		return ""
+	if buyer_level < 0:
+		return "Requires level %d to buy this pack (no registered body to check)." % min_level
+	if buyer_level >= min_level:
+		return ""
+	return "Requires level %d to buy this pack (you are level %d)." % [min_level, buyer_level]
+
+
 ## Structural gate: a malformed or duplicate row cannot price checkout.
 func is_valid() -> bool:
 	if id.is_empty() or skus.is_empty():

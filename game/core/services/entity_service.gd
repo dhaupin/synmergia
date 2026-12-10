@@ -350,28 +350,71 @@ func unregister_by_id(entity_id: String, reason: String = "despawn") -> void:
 	if entity:
 		unregister_entity(entity, reason)
 
+## A world rebuild frees its bodies without always telling the registry, so a
+## FREED node can sit in `_entities` and be handed to any caller later -- the
+## "Invalid type in function ... previously freed" crash class, and the reason
+## the NPC-registry probe found 45 slots for 26 ids on a fresh boot. Normal
+## removal is `unregister_entity`; this is the read-side safety net for entries
+## whose body died without one. It is O(n) over a registry of tens, and every
+## read path calls it, so no caller can be handed a corpse.
+func _prune_freed() -> int:
+	var dead: Array = []
+	for id in _entities:
+		if not is_instance_valid(_entities[id]):
+			dead.append(id)
+	for id in dead:
+		_entities.erase(id)
+		_players.erase(id)
+		_enemies.erase(id)
+		_npcs.erase(id)
+		_entity_metadata.erase(id)
+		_entity_spatial_addresses.erase(id)
+		_entity_nsc9_codes.erase(id)
+	if dead.size() > 0:
+		GameLog.debug("EntityService: pruned %d freed bodies from the registry" % dead.size())
+	return dead.size()
+
 ## Get entity by ID
 func get_entity(entity_id: String) -> Variant:
-	return _entities.get(entity_id)
+	var entity = _entities.get(entity_id)
+	if entity != null and not is_instance_valid(entity):
+		_prune_freed()
+		return null
+	return entity
+
+## The registered body's level, or -1 when no body / no level field
+## resolves (a script-mode bag with no actor). ONE door for every level
+## gate: the forge and the premium vault read the same answer instead of
+## each walking the registry on its own.
+func level_of(entity_id: String) -> int:
+	var entity = get_entity(str(entity_id))
+	if entity != null and is_instance_valid(entity) and "level" in entity:
+		return int(entity.level)
+	return -1
 
 ## Get all entities
 func get_all_entities() -> Array:
+	_prune_freed()
 	return _entities.values()
 
 ## Get all players
 func get_all_players() -> Array:
+	_prune_freed()
 	return _players.values()
 
 ## Get all enemies
 func get_all_enemies() -> Array:
+	_prune_freed()
 	return _enemies.values()
 
 ## Get all NPCs
 func get_all_npcs() -> Array:
+	_prune_freed()
 	return _npcs.values()
 
 ## Get entities in radius (3D sphere)
 func get_entities_in_radius(origin: Vector3, radius: float, entity_type: Entity.EntityType = Entity.EntityType.NPC) -> Array:
+	_prune_freed()
 	var results: Array = []
 	var target_dict: Dictionary
 
@@ -484,6 +527,7 @@ func is_enemy(entity1, entity2) -> bool:
 
 ## Get entity count
 func get_entity_count() -> int:
+	_prune_freed()
 	return _entities.size()
 
 func get_player_count() -> int:

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="WorldContentData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/world_content_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "zone_arena_coliseum"
+display_name = "Haven Coliseum (elimination room)"
+arena_covers = [{
+"mode": 0,
+"layout": [[0.78, 0.0], [0.0, 0.78], [-0.78, 0.0], [0.0, -0.78], [0.55, 0.55], [-0.55, 0.55], [0.55, -0.55], [-0.55, -0.55]],
+"rock_size": Vector3(3, 7, 3)
+}]

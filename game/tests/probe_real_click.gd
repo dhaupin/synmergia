@@ -1,4 +1,7 @@
 ## probe_real_click.gd - Does a REAL X11 mouse click also report device=-1
+## EXEMPT (vacuous_check.sh): needs a real X11 display and xdotool (see the run
+## line above); headless it can only time out, and the device id of a REAL
+## click is a measurement a human schedules deliberately.
 ## (like synthesized-from-touch mouse events), or a real device id? Run
 ## under a display with xdotool available:
 ##

@@ -15,8 +15,15 @@
 extends Node
 
 const InstanceContract = preload("res://core/schemas/instance_contract.gd")
+## A refusal is player feedback: the reason the LAW authored is what the
+## player is told, so it rides the one notification pipeline.
+const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 
 signal lobby_state_changed(zone_id: String, instance_id: String, state: int)
+## The front door said no. Typed so a lobby/party surface can show the
+## reason without parsing a toast, and emitted next to the toast so the
+## two can never disagree (one reason string, one emit site).
+signal join_refused(entity_id: String, zone_id: String, reason: String)
 ## (instance_contract_changed was REMOVED (no-void): a zone's contract
 ## is boot-static -- gravity, capacity and deadline all read from
 ## ZoneData with NO runtime mutate path, so the name could never
@@ -27,8 +34,19 @@ signal dungeon_session_opened(zone_id: String, instance_id: String, members: Arr
 signal dungeon_return_requested(return_map: Dictionary)
 
 ## zone_id -> true for zones with a live instance pair
-## (base + live instance). Rebuilt in _ready from ZoneManager.
+## (base + live instance). Rebuilt from ZoneManager truth, and PULLED
+## current by every reader (see _ensure_arena_registry).
 var _arena_zones := {}
+## A boot where InstanceService._ready ran BEFORE the zones existed built an
+## empty map and then answered "not a dungeon" for a dungeon for the rest of
+## the session -- the core slice only passed because an earlier beat created
+## and destroyed a room, which rebuilt this registry as a side effect. Two
+## flags make that state impossible: every signal that can change the answer
+## marks the registry dirty, and the zone count the last build could SEE is
+## remembered, so zones that were already in the table when the build looked
+## (or arrived without a signal) are caught on the next read.
+var _arena_dirty: bool = true
+var _arena_built_zones: int = -1
 
 ## Optional direct seam for tests/tools: force the "live instance"
 ## that join_instance returns, keyed by base zone id. Real routing
@@ -49,7 +67,6 @@ const DUNGEON_SWEEP_SECONDS: float = 5.0
 ## until the next boot). The subscription is the real consumer: every
 ## lifecycle change re-rebuilds the registry from ZoneManager truth.
 func _ready() -> void:
-	_rebuild_arena_registry()
 	if ZoneManager != null:
 		if ZoneManager.has_signal("instance_created") \
 				and not ZoneManager.instance_created.is_connected(_on_zone_instance_created):
@@ -57,6 +74,16 @@ func _ready() -> void:
 		if ZoneManager.has_signal("instance_destroyed") \
 				and not ZoneManager.instance_destroyed.is_connected(_on_zone_instance_destroyed):
 			ZoneManager.instance_destroyed.connect(_on_zone_instance_destroyed)
+		# Zones arrive AFTER this service in a boot: connect the registration
+		# door so a zone that lands later invalidates the map instead of
+		# leaving a dungeon answering "not a dungeon" forever.
+		if ZoneManager.has_signal("zone_loaded") \
+				and not ZoneManager.zone_loaded.is_connected(_on_zone_registered):
+			ZoneManager.zone_loaded.connect(_on_zone_registered)
+		if ZoneManager.has_signal("zone_unloaded") \
+				and not ZoneManager.zone_unloaded.is_connected(_on_zone_unloaded):
+			ZoneManager.zone_unloaded.connect(_on_zone_unloaded)
+	_ensure_arena_registry()
 	var sweep := Timer.new()
 	sweep.wait_time = DUNGEON_SWEEP_SECONDS
 	sweep.autostart = true
@@ -66,19 +93,40 @@ func _ready() -> void:
 
 
 func _on_zone_instance_created(_instance_id: String, _zone_data) -> void:
-	_rebuild_arena_registry()
+	_arena_dirty = true
+	_ensure_arena_registry()
 	GameLog.info("InstanceService: a zone instance was created; the instanced-zone registry rebuilt")
 
 func _on_zone_instance_destroyed(_instance_id: String) -> void:
-	_rebuild_arena_registry()
+	_arena_dirty = true
+	_ensure_arena_registry()
 	GameLog.info("InstanceService: a zone instance was destroyed; the instanced-zone registry rebuilt")
+
+func _on_zone_registered(_zone_data) -> void:
+	_arena_dirty = true
+
+func _on_zone_unloaded(_zone_id: String) -> void:
+	_arena_dirty = true
+
+## The ONE read door for every consumer of the registry: rebuilds when a
+## signal marked it dirty or when the zone table has a different size than
+## the last build could see. Idempotent -- with nothing changed it does
+## nothing, so a per-frame reader costs a size compare.
+func _ensure_arena_registry() -> void:
+	if ZoneManager == null:
+		return
+	if _arena_dirty or _arena_built_zones != ZoneManager._zones.size():
+		_rebuild_arena_registry()
+
 
 ## Zones that DECLARE themselves instanced (from ZoneData), plus any
 ## live instances registered in ZoneManager. Both keyed by base zone
 ## id for the contract API.
 func _rebuild_arena_registry() -> void:
 	_arena_zones.clear()
+	_arena_dirty = false
 	if ZoneManager == null:
+		_arena_built_zones = -1
 		return
 	# Registered live instances (loaded from persistence or created
 	# this boot) count as arena zones too.
@@ -94,6 +142,7 @@ func _rebuild_arena_registry() -> void:
 		var zone = ZoneManager._zones[zone_id]
 		if zone != null and "is_instanced" in zone and zone.is_instanced:
 			_arena_zones[zone.id] = true
+	_arena_built_zones = ZoneManager._zones.size()
 
 
 ## The contract for one instanced zone (planar gravity + lobby rules).
@@ -122,14 +171,21 @@ func join_instance(entity, zone_id: String, party_ids: Array[String] = []) -> Di
 	if ZoneManager == null:
 		return {"capacity_ok": false, "instance_id": ""}
 	if not is_instanced_zone(zone_id):
-		return {"capacity_ok": false, "instance_id": ""}
+		return _refuse_join(entity, zone_id, "'%s' is not an instanced zone" % zone_id)
 	var zone: ZoneData = ZoneManager.get_zone(zone_id)
-	if zone == null or not zone.can_enter(entity):
-		return {"capacity_ok": false, "instance_id": ""}
+	if zone == null:
+		return _refuse_join(entity, zone_id, "zone '%s' does not exist" % zone_id)
+	var entry: String = zone.entry_refusal(entity)
+	if entry != "":
+		return _refuse_join(entity, zone_id, entry)
 
-	var instance_id: String = _route_instance(zone_id, entity, party_ids)
+	var route: Dictionary = _route_instance(zone_id, entity, party_ids)
+	var instance_id: String = str(route.get("instance_id", ""))
+	var route_refusal: String = str(route.get("refusal", ""))
+	if route_refusal != "":
+		return _refuse_join(entity, zone_id, route_refusal, instance_id)
 	if instance_id == "":
-		return {"capacity_ok": false, "instance_id": ""}
+		return _refuse_join(entity, zone_id, "no room in '%s' could be opened" % zone_id)
 
 	var data: Dictionary = ZoneManager.get_instance(instance_id)
 	var started: bool = _instance_started(data)
@@ -151,20 +207,61 @@ func join_instance(entity, zone_id: String, party_ids: Array[String] = []) -> Di
 	}
 
 
+## The party-membership verdict for a party join. Empty means the caller may
+## bring every id it named. A body with no party cannot open a party room; a
+## listed id must be on the caller's OWN roster (from PartyService, not from
+## the caller); and a caller cannot name itself as its own companion.
+func _party_membership_refusal(entity, party_ids: Array[String]) -> String:
+	if party_ids.is_empty():
+		return ""
+	var caller: String = str(entity.entity_id) if entity != null and "entity_id" in entity else ""
+	if caller == "":
+		return "a body with no id cannot open a party room"
+	var ps = get_node_or_null("/root/PartyService")
+	if ps == null or not ps.has_method("get_party_members"):
+		return "no party service to confirm '%s'" % caller
+	var party: Dictionary = ps.get_player_party(caller) if ps.has_method("get_player_party") else {}
+	var party_id: String = str(party.get("id", ""))
+	if party_id == "":
+		return "'%s' is in no party, so it cannot open a party room" % caller
+	var roster: Array = ps.get_party_members(party_id)
+	for pid in party_ids:
+		var member: String = str(pid)
+		if member == caller:
+			return "'%s' cannot be listed as its own party member" % caller
+		if not roster.has(member):
+			return "'%s' is not in '%s's party ('%s')" % [member, caller, party_id]
+	return ""
+
+
 ## Party join: same routing, but the whole party's size counts
 ## against capacity (the party stays together or nobody enters).
 func join_party_instance(entity, zone_id: String, party_ids: Array[String]) -> Dictionary:
 	if ZoneManager == null:
 		return {"capacity_ok": false, "instance_id": ""}
+	# Party integrity comes BEFORE routing: a caller-supplied id list is a
+	# request, not a fact, and seating a stranger by id would put a body in a
+	# room it was never invited to. The membership law asks PartyService -- the
+	# one owner of who is in what -- rather than trusting the array.
+	var membership_refusal: String = _party_membership_refusal(entity, party_ids)
+	if membership_refusal != "":
+		return _refuse_join(entity, zone_id, membership_refusal)
 	if not is_instanced_zone(zone_id):
-		return {"capacity_ok": false, "instance_id": ""}
+		return _refuse_join(entity, zone_id, "'%s' is not an instanced zone" % zone_id)
 	var zone: ZoneData = ZoneManager.get_zone(zone_id)
-	if zone == null or not zone.can_enter(entity):
-		return {"capacity_ok": false, "instance_id": ""}
+	if zone == null:
+		return _refuse_join(entity, zone_id, "zone '%s' does not exist" % zone_id)
+	var entry: String = zone.entry_refusal(entity)
+	if entry != "":
+		return _refuse_join(entity, zone_id, entry)
 
-	var instance_id: String = _route_instance(zone_id, entity, party_ids)
+	var route: Dictionary = _route_instance(zone_id, entity, party_ids)
+	var instance_id: String = str(route.get("instance_id", ""))
+	var route_refusal: String = str(route.get("refusal", ""))
+	if route_refusal != "":
+		return _refuse_join(entity, zone_id, route_refusal, instance_id)
 	if instance_id == "":
-		return {"capacity_ok": false, "instance_id": ""}
+		return _refuse_join(entity, zone_id, "no room in '%s' could be opened" % zone_id)
 
 	var data: Dictionary = ZoneManager.get_instance(instance_id)
 	var started: bool = _instance_started(data)
@@ -219,7 +316,292 @@ func live_instance_id(zone_id: String) -> String:
 ## True when the zone declares itself instanced (ZoneData flag) or
 ## has a live instance.
 func is_instanced_zone(zone_id: String) -> bool:
+	_ensure_arena_registry()
 	return _arena_zones.has(zone_id)
+
+
+## ---- the room board ------------------------------------------------------
+##
+## Rooms existed that no player could see or choose: `join_*` was called by
+## code, and the only in-world surface listed BOUTS and LFG posts. These two
+## doors are what a board reads. The board is NOT allowed to re-derive
+## eligibility -- a UI that guesses is how a join button ends up disagreeing
+## with the law that refuses it.
+
+## The refusal the join doors would answer for this body right now, or "" when
+## they would seat it. Same order as `join_instance`: the zone, its own entry
+## law (ZoneData.entry_refusal -- level, factions, species, worded by the zone
+## itself), the room's clear record, then capacity.
+func join_refusal_for(zone_id: String, entity) -> String:
+	if ZoneManager == null:
+		return "no zone manager to route '%s'" % zone_id
+	if not is_instanced_zone(zone_id):
+		return "'%s' is not an instanced zone" % zone_id
+	var zone: ZoneData = ZoneManager.get_zone(zone_id)
+	if zone == null:
+		return "zone '%s' does not exist" % zone_id
+	var entry: String = zone.entry_refusal(entity)
+	if entry != "":
+		return entry
+	var live: String = live_instance_id(zone_id)
+	if live == "":
+		return ""
+	var data: Dictionary = ZoneManager.get_instance(live)
+	var cleared: String = _cleared_refusal(live)
+	if cleared != "":
+		return cleared
+	if not InstanceContract.party_fits(data, 1, _instance_started(data)):
+		var state: int = InstanceContract.lobby_state_for(data, _instance_started(data))
+		return "'%s' has no seat free (lobby %s)" % [
+			zone.display_name, InstanceContract.LobbyState.keys()[state]]
+	return ""
+
+
+## Every instanced zone, as a row a board can render. The row carries the
+## join verdict, the room's live state and whether this body is already in it,
+## and nothing else: a row is a read of the service, not a copy of its rules.
+func list_rooms(entity) -> Array:
+	var rows: Array = []
+	if ZoneManager == null:
+		return rows
+	_ensure_arena_registry()
+	# Where this body actually stands, from the zone bookkeeping (a body's
+	# `zone_id` field is not the tracker; `_entity_zones` is).
+	var here: String = ""
+	if entity != null:
+		here = ZoneManager.get_entity_zone_id(entity)
+	for zone_id in _arena_zones.keys():
+		var id: String = String(zone_id)
+		# A LIVE room registers its own ZoneData, so the registry holds room
+		# ids beside the zones they were opened FROM. One row per room: the
+		# base zone row already names its live instance, and listing the room
+		# id again would offer a player the same dungeon twice.
+		if ZoneManager.is_room_id(id):
+			continue
+		var zone: ZoneData = ZoneManager.get_zone(id)
+		if zone == null:
+			continue
+		var live: String = live_instance_id(id)
+		var data: Dictionary = ZoneManager.get_instance(live) if live != "" else {}
+		var started: bool = _instance_started(data)
+		var state: int = InstanceContract.lobby_state_for(data, started) \
+			if live != "" else InstanceContract.LobbyState.CLOSED
+		var players: Array = data.get("players", []) if not data.is_empty() else []
+		rows.append({
+			"zone_id": id,
+			"name": zone.display_name,
+			"kind": zone_kind(id),
+			"level_requirement": int(zone.level_requirement),
+			"instance_id": live,
+			"state": InstanceContract.LobbyState.keys()[state],
+			"state_id": state,
+			"cleared": bool(data.get("cleared", false)),
+			"capacity": int(zone.instance_capacity),
+			"occupied": players.size(),
+			"in_room": live != "" and here == live,
+			"refusal": join_refusal_for(id, entity),
+		})
+	rows.sort_custom(func(a, b):
+		var la: int = int(a.get("level_requirement", 0))
+		var lb: int = int(b.get("level_requirement", 0))
+		if la != lb:
+			return la < lb
+		return str(a.get("zone_id", "")) < str(b.get("zone_id", "")))
+	return rows
+
+
+## This body's live zone when it is inside a room of `zone_id`, else "".
+## The board's "you are in this one" state, read from the room, not guessed.
+func room_of(zone_id: String, entity) -> String:
+	var live: String = live_instance_id(zone_id)
+	if live == "" or entity == null or ZoneManager == null:
+		return ""
+	return live if ZoneManager.get_entity_zone_id(entity) == live else ""
+
+
+## ---- the per-peer view ---------------------------------------------------
+##
+## `list_rooms` is the SERVER's board: every armed zone, its live room id, its
+## state, its occupant count. Handing that to a peer would tell two players in
+## two different instances each other's room id -- the roster of a room they
+## are not standing in is not theirs to read. `view_for_peer` answers the same
+## truth for ONE peer, and it reads the SAME registry (`ZoneManager._instances`
+## plus its zone tracker): there is no second room table that could drift.
+##
+## The view is DERIVED, never stored. A body seated by `join_instance`, by
+## `add_to_instance`, or released by `leave_room` is in or out of its room on
+## the next read with no bookkeeping call in between, and membership is read
+## from the zone tracker rather than the room's `players` cache, so a stale
+## seat (a body that walked out) is never shown to a peer as a player.
+
+## Who stands in a room right now: the tracker is the truth, the room
+## record's `players` list is a cache that keeps seats a body has left.
+func _standing_in(instance_id: String) -> Array:
+	var out: Array = []
+	if ZoneManager == null or instance_id == "":
+		return out
+	var data: Dictionary = ZoneManager.get_instance(instance_id)
+	for body in data.get("players", []):
+		if body == null:
+			continue
+		if ZoneManager.get_entity_zone_id(body) == instance_id:
+			out.append(str(body.entity_id))
+	out.sort()
+	return out
+
+
+## The room this body stands in, or "" when it stands somewhere else (a hub
+## zone, or a room that has since been destroyed).
+func _room_holding(body) -> String:
+	if body == null or ZoneManager == null:
+		return ""
+	var here: String = ZoneManager.get_entity_zone_id(body)
+	if here != "" and ZoneManager.is_room_id(here):
+		return here
+	return ""
+
+
+## Resolve a peer id to the body that carries it. EntityService is the
+## registry; a body it no longer tracks can still be seated in a room, so the
+## room records are the fallback (never a separate peer table).
+func _peer_body(peer_id: String):
+	if peer_id == "":
+		return null
+	if EntityService != null:
+		var body = EntityService.get_entity(peer_id)
+		if body != null:
+			return body
+	if ZoneManager == null:
+		return null
+	for instance_id in ZoneManager._instances:
+		var data: Dictionary = ZoneManager._instances[instance_id]
+		for candidate in data.get("players", []):
+			if candidate != null and str(candidate.entity_id) == peer_id:
+				return candidate
+	return null
+
+
+## The refusal a view request carries, or "" when the peer can be shown one.
+func _view_refusal(peer_id: String) -> String:
+	if peer_id.strip_edges() == "":
+		return "a peer view needs a peer id"
+	if _peer_body(peer_id) == null:
+		return "peer '%s' holds no body, so it has no instance view" % peer_id
+	return ""
+
+
+## One peer's view of the instance world. Shape (stable):
+##   peer_id     the id asked for (trimmed)
+##   refusal     "" when the view is real, else the named reason
+##   state       "LOBBY" (standing in no room), "UNKNOWN" (refused), or the
+##               lobby state of the peer's OWN room (CLOSED/OPEN/STARTED)
+##   state_id    the LobbyState index behind `state` (-1 when not a room)
+##   room_id     the peer's OWN room id ("" in the lobby)
+##   zone_id     the base zone that room was opened from
+##   zone_name   that zone's display name
+##   capacity    that zone's authored room capacity
+##   cleared     whether that room is finished
+##   members     the OWN room's standing member ids, sorted
+##   rooms       every OTHER armed zone as a SUMMARY: zone_id, name, kind,
+##               level_requirement, rooms (open count), occupied (standing
+##               bodies across its rooms), capacity, state, state_id, cleared
+##               -- never an instance id and never a roster.
+func view_for_peer(peer_id) -> Dictionary:
+	var id: String = str(peer_id).strip_edges()
+	var refusal: String = _view_refusal(id)
+	var view := {
+		"peer_id": id,
+		"refusal": refusal,
+		"state": "UNKNOWN",
+		"state_id": -1,
+		"room_id": "",
+		"zone_id": "",
+		"zone_name": "",
+		"capacity": 0,
+		"cleared": false,
+		"members": [],
+		"rooms": [],
+	}
+	if refusal != "":
+		return view
+	var own: String = _room_holding(_peer_body(id))
+	if own == "":
+		view["state"] = "LOBBY"
+	else:
+		var data: Dictionary = ZoneManager.get_instance(own)
+		var started: bool = _instance_started(data)
+		var state: int = InstanceContract.lobby_state_for(data, started)
+		var base_id: String = str(data.get("base_zone_id", ""))
+		var zone: ZoneData = ZoneManager.get_zone(base_id)
+		view["room_id"] = own
+		view["zone_id"] = base_id
+		view["zone_name"] = zone.display_name if zone != null else ""
+		view["capacity"] = int(zone.instance_capacity) if zone != null else 0
+		view["cleared"] = bool(data.get("cleared", false))
+		view["state"] = InstanceContract.LobbyState.keys()[state]
+		view["state_id"] = state
+		view["members"] = _standing_in(own)
+	# Every OTHER armed zone as counts. The peer is not in those rooms, so it
+	# reads how full they are -- never which room, and never who is inside.
+	if ZoneManager != null:
+		_ensure_arena_registry()
+		var own_zone: String = str(view.get("zone_id", ""))
+		for zone_key in _arena_zones.keys():
+			var zone_id: String = str(zone_key)
+			# A live room registers its own ZoneData; the base zone row already
+			# covers it (the same reason `list_rooms` skips room ids).
+			if ZoneManager.is_room_id(zone_id) or zone_id == own_zone:
+				continue
+			var zone: ZoneData = ZoneManager.get_zone(zone_id)
+			if zone == null:
+				continue
+			var room_count: int = 0
+			var occupied: int = 0
+			for instance_id in ZoneManager._instances:
+				var room: Dictionary = ZoneManager._instances[instance_id]
+				if str(room.get("base_zone_id", "")) != zone_id:
+					continue
+				room_count += 1
+				occupied += _standing_in(str(instance_id)).size()
+			var live: String = live_instance_id(zone_id)
+			var live_data: Dictionary = ZoneManager.get_instance(live) if live != "" else {}
+			var state: int = InstanceContract.LobbyState.CLOSED
+			if live != "":
+				state = InstanceContract.lobby_state_for(live_data, _instance_started(live_data))
+			view["rooms"].append({
+				"zone_id": zone_id,
+				"name": zone.display_name,
+				"kind": zone_kind(zone_id),
+				"level_requirement": int(zone.level_requirement),
+				"rooms": room_count,
+				"occupied": occupied,
+				"capacity": int(zone.instance_capacity),
+				"state": InstanceContract.LobbyState.keys()[state],
+				"state_id": state,
+				"cleared": bool(live_data.get("cleared", false)),
+			})
+		view["rooms"].sort_custom(func(a, b):
+			var la: int = int(a.get("level_requirement", 0))
+			var lb: int = int(b.get("level_requirement", 0))
+			if la != lb:
+				return la < lb
+			return str(a.get("zone_id", "")) < str(b.get("zone_id", "")))
+	return view
+
+
+## Leave the room a peer stands in: the ONE exit door for the view. It uses
+## ZoneManager's own exit (the tracker is what the view reads) and frees the
+## seat the room still caches, then answers the fresh view -- a peer that was
+## already in the lobby just gets its lobby view back.
+func leave_room(peer_id) -> Dictionary:
+	var id: String = str(peer_id).strip_edges()
+	if _view_refusal(id) == "":
+		var body = _peer_body(id)
+		var own: String = _room_holding(body)
+		if own != "":
+			ZoneManager.entity_exit_zone(body)
+			_remove_instance_seat(body, own)
+	return view_for_peer(id)
 
 
 ## ---- S12 item 3: the shared front door ---------------------------------
@@ -247,7 +629,8 @@ func zone_kind(zone_id: String) -> String:
 ## not beside it. Returns the same shape as join_instance.
 func join_dungeon(entity, zone_id: String, party_ids: Array[String] = []) -> Dictionary:
 	if zone_kind(zone_id) != "dungeon":
-		return {"capacity_ok": false, "instance_id": ""}
+		return _refuse_join(entity, zone_id, "'%s' (%s) is not a dungeon" % [
+			zone_id, zone_kind(zone_id)])
 	var result: Dictionary = join_party_instance(entity, zone_id, party_ids) \
 		if not party_ids.is_empty() else join_instance(entity, zone_id)
 	if not bool(result.get("capacity_ok")):
@@ -379,6 +762,7 @@ func _age_dungeon_session(instance_id: String, seconds: float, idle_seconds: flo
 
 ## One-shot re-read of the registry (after external instance churn).
 func refresh_registry() -> void:
+	_arena_dirty = true
 	_rebuild_arena_registry()
 
 
@@ -388,30 +772,92 @@ func _force_instance(zone_id: String, instance_id: String) -> void:
 	_arena_zones[zone_id] = true
 
 
-func _route_instance(zone_id: String, entity, party_ids: Array[String]) -> String:
+## Route a join to a room, or say WHY not. The refusal text is the LAW's own
+## wording (ZoneManager.instance_refusal / SpawnService.instance_boss_refusal);
+## this function never re-words a verdict it did not make.
+func _route_instance(zone_id: String, entity, party_ids: Array[String]) -> Dictionary:
 	if _forced_instance.has(zone_id):
-		return str(_forced_instance[zone_id])
+		return {"instance_id": str(_forced_instance[zone_id]), "refusal": ""}
 	if ZoneManager == null:
-		return ""
+		return {"instance_id": "", "refusal": "no zone manager to route '%s'" % zone_id}
 	if not party_ids.is_empty():
-		var routed: String = ZoneManager.get_or_create_party_instance(zone_id, party_ids[0], party_ids)
+		# The owner of record is the party's AUTHORED leader, not whoever
+		# happens to sit at index 0 of the caller's list.
+		var leader: String = _party_leader_for(entity, party_ids)
+		var routed: String = ZoneManager.get_or_create_party_instance(zone_id, leader, party_ids)
 		if routed != "":
-			return routed
+			var party_cleared := _cleared_refusal(routed)
+			if party_cleared != "":
+				return {"instance_id": routed, "refusal": party_cleared}
+			return {"instance_id": routed, "refusal": ""}
 	# Solo path (S9 contract): open joins land in THE live instance
 	# for the base zone; when it is full the join is refused (the
-		# caller queues) -- never silently open a second instance.
+	# caller queues) -- never silently open a second instance.
 	var live: String = live_instance_id(zone_id)
 	if live != "":
-		return live
+		# A cleared room has nothing left to open, and the room itself is the
+		# authority on that (SpawnService names the hand that cleared it).
+		var cleared := _cleared_refusal(live)
+		if cleared != "":
+			return {"instance_id": live, "refusal": cleared}
+		return {"instance_id": live, "refusal": ""}
+	var owner_id: String = str(entity.entity_id) if entity != null and "entity_id" in entity else ""
+	# The split law's reason first, so a player learns WHY instead of spending
+	# the owner's rate-limit token to hear the limiter (ZoneManager's create
+	# consults the same law in the same order).
+	if owner_id != "":
+		var split := str(ZoneManager.instance_refusal(zone_id, owner_id)) \
+			if ZoneManager.has_method("instance_refusal") else ""
+		if split != "":
+			return {"instance_id": "", "refusal": split}
 	# QoS: instance creation is a rate-limited action (0.05/s per
 	# owner in GameConfig). The requester is the owner of record so
 	# a spamming player cannot churn instances; the limit was dead
 	# code before this attribution (create_instance took no owner).
-	var owner_id: String = str(entity.entity_id) if entity != null and "entity_id" in entity else ""
 	if owner_id != "" and QoSService != null and not QoSService.rate_limit(owner_id, "instance"):
 		GameLog.warn("InstanceService: instance creation rate-limited for %s" % owner_id)
+		return {"instance_id": "", "refusal": "instance creation is rate-limited for '%s'; try again shortly" % owner_id}
+	var made: String = ZoneManager.create_instance(zone_id)
+	if made == "":
+		return {"instance_id": "", "refusal": "could not open a room in '%s'" % zone_id}
+	return {"instance_id": made, "refusal": ""}
+
+
+## The party's leader id for routing, read from PartyService; the caller's
+## first id is only a fallback for a body the service cannot resolve.
+func _party_leader_for(entity, party_ids: Array[String]) -> String:
+	var caller: String = str(entity.entity_id) if entity != null and "entity_id" in entity else ""
+	var ps = get_node_or_null("/root/PartyService")
+	if ps != null and ps.has_method("get_player_party") and caller != "":
+		var party: Dictionary = ps.get_player_party(caller)
+		var leader: String = str(party.get("leader_id", ""))
+		if leader != "":
+			return leader
+	return str(party_ids[0]) if not party_ids.is_empty() else ""
+
+
+## The cleared-room verdict, from the ONE owner of it (SpawnService reads
+## ZoneManager's clear record and names the hand). Empty = not cleared.
+func _cleared_refusal(instance_id: String) -> String:
+	if instance_id == "":
 		return ""
-	return ZoneManager.create_instance(zone_id)
+	var spawn = get_node_or_null("/root/SpawnService")
+	if spawn == null or not spawn.has_method("instance_boss_refusal"):
+		return ""
+	return str(spawn.instance_boss_refusal(instance_id))
+
+
+## Announce a refused join: one reason string, one typed signal, one toast.
+func _refuse_join(entity, zone_id: String, reason: String, instance_id: String = "") -> Dictionary:
+	var who: String = str(entity.entity_id) if entity != null and "entity_id" in entity else ""
+	join_refused.emit(who, zone_id, reason)
+	if who != "" and NotificationService != null and NotificationService.has_method("notify"):
+		NotificationService.notify(
+			NotifKind.INSTANCE_REFUSED, reason, "InstanceService",
+			"instance_refused:%s:%s" % [who, zone_id],
+			{"zone_id": zone_id, "reason": reason},
+			who)
+	return {"capacity_ok": false, "instance_id": instance_id, "refused": true, "reason": reason}
 
 
 func _instance_started(data: Dictionary) -> bool:

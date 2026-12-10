@@ -39,6 +39,24 @@ entries = [{
 "rarity_weight": 1.5,
 "is_guaranteed": false,
 "conditions": []
+},
+{
+"item_id": "item_gear_breastplate_canon",
+"min_quantity": 1,
+"max_quantity": 1,
+"drop_rate": 0.10,
+"rarity_weight": 0.9,
+"is_guaranteed": false,
+"conditions": []
+},
+{
+"item_id": "item_gear_staff_canon",
+"min_quantity": 1,
+"max_quantity": 1,
+"drop_rate": 0.10,
+"rarity_weight": 0.9,
+"is_guaranteed": false,
+"conditions": []
 }]
 base_drop_chance = 1.0
 min_items_dropped = 1

@@ -57,6 +57,18 @@ var _zone_neighbors: Dictionary = {}
 # Current zone for each entity
 var _entity_zones: Dictionary = {}	# entity_id -> zone_id
 
+## A body can stand outside EVERY authored zone region. On the globe that is
+## most of the world: a zone's disc is a planar local frame at the origin, while
+## the body walks a 20 km shell. "No claimant" used to mean "no answer" -- the
+## body stayed tracked by the zone it had walked out of, and a body SPAWNED in
+## the gap was never tracked at all (no respawn anchor, no ambience, blank map)
+## with no message anywhere. The fallback below adopts the zone whose own SEAT
+## is nearest, out to this reach; past it the body keeps its last zone and the
+## reason is NAMED. The decision is readable through seam_gap_report().
+@export var gap_claim_reach_m: float = 5000.0
+var _seam_gap_reports: Dictionary = {}	# entity_id -> report Dictionary
+var _seam_gap_log_keys: Dictionary = {}	# entity_id -> last logged key
+
 # Anti-storm guards: zone seams overlap, so without these the seamless
 # detector flip-flops entities across boundaries every physics frame and
 # re-probes denied entries thousands of times per run (log spam + errors).
@@ -88,6 +100,34 @@ var _definition_tree: Variant = null
 signal zone_loaded(zone_data)
 signal zone_unloaded(zone_id: String)
 signal player_entered_zone(player, zone)
+
+
+## One door for "a player arrived in a zone": the signal a hundred consumers
+## listen to, plus the world's music following the room they walked into.
+## Both entry paths (the spatial claim and the explicit transition) go through
+## here, so a cue cannot start on one and be missed on the other.
+##
+## THE PLAYER LAW (N38): the SIGNAL is the PLAYER's entry. The explicit path
+## always guarded it with a type check; the seamless path called this door for
+## EVERY body, so each enemy, NPC and training dummy that crossed a seam
+## announced "Entered: <zone>" on the local screen -- measured at one boot:
+## five toasts addressed to entity_31..entity_40, i.e. NPCs and a dummy, not
+## the hero. Music still follows the zone for any body, because the cue is a
+## property of where the body now stands.
+func _announce_player_zone(entity, zone) -> void:
+	if entity != null and ("entity_type" in entity) \
+			and int(entity.entity_type) == Entity.EntityType.PLAYER:
+		player_entered_zone.emit(entity, zone)
+	_apply_zone_music(zone)
+
+
+## AudioService owns the playback rule; this only hands it the record. A zone
+## that authors no cue is silence.
+func _apply_zone_music(zone) -> void:
+	var audio = get_node_or_null("/root/AudioService")
+	if audio == null or not audio.has_method("play_zone_music"):
+		return
+	audio.play_zone_music(zone)
 signal player_exited_zone(player, zone)
 signal zone_population_changed(zone_id: String, count: int)
 
@@ -105,6 +145,7 @@ signal instance_created(instance_id: String, zone_data)
 signal instance_destroyed(instance_id: String)
 signal instance_joined(player, instance_id)
 signal instance_left(player, instance_id)
+signal instance_cleared(instance_id: String, data: Dictionary)
 
 func _ready() -> void:
 	GameLog.info("ZoneManager: Ready")
@@ -500,7 +541,7 @@ func entity_enter_zone(entity, zone) -> bool:
 
 	if entity.entity_type == Entity.EntityType.PLAYER:
 		_players_in_zone[zone.id].append(entity)
-		player_entered_zone.emit(entity, zone)
+		_announce_player_zone(entity, zone)
 		zone_population_changed.emit(zone.id, get_zone_population(zone.id))
 	elif entity.entity_type == Entity.EntityType.ENEMY:
 		_enemies_in_zone[zone.id].append(entity)
@@ -520,7 +561,10 @@ func entity_exit_zone(entity) -> bool:
 	_entity_zones.erase(entity.entity_id)
 
 	if entity.entity_type == Entity.EntityType.PLAYER:
-		_players_in_zone[zone_id].erase(entity)
+		# A room's roster row can already be gone (a destroyed instance erases
+		# it); releasing a body is bookkeeping, so a missing row is a no-op.
+		if _players_in_zone.has(zone_id):
+			_players_in_zone[zone_id].erase(entity)
 		if zone:
 			player_exited_zone.emit(entity, zone)
 		zone_population_changed.emit(zone_id, get_zone_population(zone_id))
@@ -555,6 +599,20 @@ func can_pvp(entity1, entity2) -> bool:
 
 ## Create an instance (dungeon, etc.)
 func create_instance(base_zone_id: String, owner_id: String = "") -> String:
+	# A ROOM IS NOT A BASE FOR A ROOM. A live room registers its own ZoneData, so
+	# `get_zone("instance_0")` answers -- which means an instance id reaching
+	# this door used to mint a room out of a room, deep-copying a room's record.
+	# A named refusal closes the door; the room's base zone is the honest base.
+	if is_room_id(base_zone_id):
+		GameLog.warn("ZoneManager: Cannot create an instance from room '%s': a room is not a base for another room" % base_zone_id)
+		return ""
+	# The split law runs BEFORE the rate limit, so a caller told "no" learns the
+	# reason instead of spending the owner's token to hear the limiter.
+	var split := instance_refusal(base_zone_id, owner_id)
+	if split != "":
+		GameLog.warn("ZoneManager: Cannot create an instance from %s: %s" % [base_zone_id, split])
+		return ""
+
 	# QoS: Rate limit instance creation
 	if owner_id != "" and not QoSService.rate_limit(owner_id, "instance"):
 		GameLog.debug("ZoneManager: Rate limited instance creation for %s" % owner_id)
@@ -597,10 +655,15 @@ func destroy_instance(instance_id: String) -> bool:
 
 	var instance_data = _instances[instance_id]
 
-	# Remove all entities from instance
+	# Release the BODIES before the bookkeeping disappears. The record's lists
+	# are a cache; `_entity_zones` is the truth, and a member left pointing at a
+	# dead room made the NEXT room's spawn raise on the missing
+	# `_players_in_zone[instance_id]` key (measured: "Invalid access to property
+	# or key 'instance_0'" in entity_exit_zone).
+	_release_instance_members(instance_id, instance_data)
+
 	var instance_zone = _zones.get(instance_id)
 	if instance_zone:
-		# Note: This should trigger proper exit handling
 		instance_data.players.clear()
 		instance_data.enemies.clear()
 
@@ -614,9 +677,198 @@ func destroy_instance(instance_id: String) -> bool:
 	GameLog.info("ZoneManager: Destroyed instance %s" % instance_id)
 	return true
 
+## Release every body tracked as standing in this room.
+##
+## A release, NOT a transition: nothing is spawned, nobody is teleported and no
+## zone is entered -- the body simply stops being tracked as standing anywhere,
+## which is what "the room is gone" means. Idempotent by construction, since
+## `entity_exit_zone` answers false for a body with no tracked zone.
+func _release_instance_members(instance_id: String, data: Dictionary) -> void:
+	var members: Array = []
+	for bucket in ["players", "enemies"]:
+		for e in data.get(bucket, []):
+			if e != null and is_instance_valid(e) and not members.has(e):
+				members.append(e)
+	# The lists can lag the truth (a body seated in the room but not recorded in
+	# a bucket), so the mapping is swept too.
+	for entity_id in _entity_zones.keys():
+		if str(_entity_zones.get(entity_id, "")) != instance_id:
+			continue
+		var body = EntityService.get_entity(entity_id) if EntityService != null else null
+		if body != null and is_instance_valid(body) and not members.has(body):
+			members.append(body)
+	for body in members:
+		entity_exit_zone(body)
+
+
 ## Get instance data
 func get_instance(instance_id: String) -> Dictionary:
 	return _instances.get(instance_id, {})
+
+## Is this room finished? ONE door for "the boss is dead and the room is done".
+## A destroyed room has no record, so it answers false -- the clear lives with
+## the room, not in a lockout table (a rerun is a deliberate new room).
+func is_instance_cleared(instance_id: String) -> bool:
+	var data: Dictionary = _instances.get(instance_id, {})
+	return bool(data.get("cleared", false))
+
+## ONE ANSWER TO "WHAT IS THIS ID?" -------------------------------------------
+## A room id and a zone id are both strings, and `get_zone()` answers null for
+## either kind of mistake: the horde asked `get_zone("instance_1")`, got null,
+## and spawned a second boss at the world origin beside the room's own. That
+## call site was fixed, but the next service to resolve an id it did not create
+## would make the same mistake -- so the answer lives here, once.
+##
+## Answers a dictionary:
+##   kind        "zone" | "room" | "" (nothing resolved)
+##   zone        the base/zonal ZoneData (a room answers its BASE zone)
+##   base_zone_id the zone id the answer is about
+##   seat        Vector3 -- the room's shelf-derived floor, or the zone's
+##               authored bind point (falling back to its centre)
+##   radius      float -- the zone's authored radius, 0.0 when it has none
+##   refusal     a named reason when the id resolves to nothing honest
+func resolve_zone_or_room(id: String) -> Dictionary:
+	var answer := {
+		"kind": "",
+		"zone": null,
+		"base_zone_id": "",
+		"seat": Vector3.ZERO,
+		"radius": 0.0,
+		"refusal": "",
+	}
+	if id == "":
+		answer["refusal"] = "no id to resolve"
+		return answer
+	var room: Dictionary = _instances.get(id, {})
+	if not room.is_empty():
+		answer["kind"] = "room"
+		var base_id := str(room.get("base_zone_id", ""))
+		answer["base_zone_id"] = base_id
+		if base_id == "":
+			answer["refusal"] = "room '%s' names no base zone, so it has no floor or radius" % id
+			return answer
+		var base_zone = get_zone(base_id)
+		if base_zone == null:
+			answer["refusal"] = "room '%s' names base zone '%s', which is not authored" % [id, base_id]
+			return answer
+		answer["zone"] = base_zone
+		answer["radius"] = _radius_of(base_zone)
+		var seat := _room_seat(base_zone)
+		if str(seat.get("refusal", "")) != "":
+			answer["refusal"] = "room '%s' has no honest seat: %s" % [id, str(seat["refusal"])]
+			return answer
+		answer["seat"] = seat.get("position", Vector3.ZERO)
+		return answer
+	var zone = get_zone(id)
+	if zone == null:
+		answer["refusal"] = "'%s' is neither a zone nor a room" % id
+		return answer
+	answer["kind"] = "zone"
+	answer["zone"] = zone
+	answer["base_zone_id"] = id
+	answer["radius"] = _radius_of(zone)
+	answer["seat"] = _zone_seat_of(zone)
+	return answer
+
+
+## Is this id a live room? The question `get_zone()` cannot answer.
+func is_room_id(id: String) -> bool:
+	return not _instances.get(id, {}).is_empty()
+
+
+## The ZONE a character boots into for `id`: a ROOM answers the base zone it was
+## opened from, a zone answers itself, and anything else answers "" -- the
+## caller names that refusal. A character saved inside a dungeon used to carry
+## `instance_1` as its home zone, which `get_zone()` simply could not answer.
+func boot_zone_id(id: String) -> String:
+	var answer: Dictionary = resolve_zone_or_room(id)
+	var kind := str(answer.get("kind", ""))
+	if kind == "room":
+		return str(answer.get("base_zone_id", ""))
+	if kind == "zone":
+		return id
+	return ""
+
+
+## A room's floor is DERIVED from its base zone's shelf by SpawnService -- the
+## one law that already places an instance boss. A room with nothing to derive
+## from refuses rather than handing back the world origin.
+func _room_seat(base_zone) -> Dictionary:
+	var ss = get_node_or_null("/root/SpawnService")
+	if ss == null or not ss.has_method("instance_boss_position"):
+		return {"position": Vector3.ZERO, "refusal": "no SpawnService to derive a room seat"}
+	var placed: Dictionary = ss.instance_boss_position(base_zone)
+	if str(placed.get("refusal", "")) != "":
+		return {"position": Vector3.ZERO, "refusal": str(placed["refusal"])}
+	return {"position": placed.get("position", Vector3.ZERO), "refusal": ""}
+
+
+## A zone's authored bind point is where a body stands in it; its centre is the
+## fallback. Neither is invented here.
+func _zone_seat_of(zone) -> Vector3:
+	if zone != null:
+		if "bind_point" in zone:
+			var bind: Variant = zone.get("bind_point")
+			if bind is Vector3 and not (bind as Vector3).is_zero_approx():
+				return bind
+		if "zone_center" in zone:
+			return zone.get("zone_center")
+		elif "center" in zone:
+			return zone.get("center")
+	return Vector3.ZERO
+
+
+func _radius_of(zone) -> float:
+	if zone != null:
+		if "zone_radius" in zone:
+			return float(zone.zone_radius)
+		elif "radius" in zone:
+			return float(zone.radius)
+	return 0.0
+
+
+## The owner's live instance of a base zone, or "". One room per owner per
+## zone: two simultaneous rooms of the same dungeon each carry a boss, and each
+## boss death pays -- which is how a re-created room paid the same reward twice.
+func find_instance(base_zone_id: String, owner_id: String = "") -> String:
+	for instance_id in _instances:
+		var data: Dictionary = _instances[instance_id]
+		if str(data.get("base_zone_id", "")) == base_zone_id \
+				and str(data.get("owner_id", "")) == owner_id:
+			return str(instance_id)
+	return ""
+
+## Why this owner may not mint another room of this zone, or "" when it may.
+## Mirrors `SpawnService.world_boss_schedule_refusal`: one law, named verdict.
+func instance_refusal(base_zone_id: String, owner_id: String = "") -> String:
+	if owner_id == "":
+		return ""
+	var live := find_instance(base_zone_id, owner_id)
+	if live == "":
+		return ""
+	var data: Dictionary = _instances.get(live, {})
+	var state := "cleared" if bool(data.get("cleared", false)) else "live"
+	return "owner '%s' already holds %s instance '%s' of '%s'; destroy it before minting another" % [
+		owner_id, state, live, base_zone_id]
+
+## Mark a room cleared EXACTLY ONCE. The instance boss's own death calls this
+## (SpawnService binds it to the boss's `died`), so the record cannot claim a
+## clear that did not happen. A second call is a no-op returning false: the
+## first hand and moment stay on record.
+func mark_instance_cleared(instance_id: String, cleared_by: String = "") -> bool:
+	if not _instances.has(instance_id):
+		return false
+	var data: Dictionary = _instances[instance_id]
+	if bool(data.get("cleared", false)):
+		return false
+	data["cleared"] = true
+	data["cleared_by"] = cleared_by
+	data["cleared_at"] = Time.get_ticks_msec()
+	_persist_instances()
+	instance_cleared.emit(instance_id, data)
+	GameLog.info("ZoneManager: Instance %s cleared%s" % [instance_id,
+		"" if cleared_by == "" else " by %s" % cleared_by])
+	return true
 
 ## Add entity to instance. Capacity gate (S9): instance_capacity 0 =
 ## unlimited; otherwise the join is refused when full. One chokepoint
@@ -636,10 +888,13 @@ func add_to_instance(entity, instance_id: String) -> bool:
 			[instance_id, instance_data.get("players", []).size(), max_capacity])
 		return false
 
+	# Enter FIRST: entity_enter_zone can refuse (the zone's own entry law, a
+	# level gate), and a body appended before that refusal would sit on the
+	# room's roster for the rest of the room's life without ever being in it.
+	if not entity_enter_zone(entity, instance_data.zone_data):
+		return false
 	instance_data.players.append(entity)
-
-	# Switch entity to instance zone
-	return entity_enter_zone(entity, instance_data.zone_data)
+	return true
 
 ## Get nearby zones using spatial proximity (SpatialFragmenter primary, Euclidean fallback)
 func get_nearby_zones(from_zone_id: String, max_distance: float = -1.0) -> Array:
@@ -830,14 +1085,19 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 	# regions are entered explicitly, never auto-claimed). When the
 	# entity exits the current zone, the strongest other claimant wins:
 	# higher level_requirement first (dangerous inner regions override),
-	# then smaller zone_radius (more specific region). No claimant means
-	# the entity leaves the tracked set until the entry detector finds it.
+	# then smaller zone_radius (more specific region). When NO region holds
+	# the body, the seat fallback in _resolve_gap_claim answers: nearest seat
+	# within gap_claim_reach_m adopts it, and past that the body keeps its
+	# last zone with a named reason. It is never dropped in silence.
 	# Out-of-tree entities (scene teardown race) have no valid position:
 	# treat them as fully outside so the tracker drops them.
 	if entity is Node3D and not entity.is_inside_tree():
 		return null
 	var entity_pos: Vector3 = entity.global_position
 	if current_zone.contains_position(entity_pos):
+		# A region holds the body again: any fallback decision is stale.
+		_seam_gap_reports.erase(entity.entity_id)
+		_seam_gap_log_keys.erase(entity.entity_id)
 		return null
 
 	var claimants: Array
@@ -856,8 +1116,37 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 		if best_zone == null or _zone_claims_better(zone, best_zone):
 			best_zone = zone
 	if best_zone != null and not best_zone.can_enter(entity):
-		return null  # gate denied: stay untracked rather than flip-flopping
-	return best_zone
+		# A containing zone that refuses is a GATE, not a gap: the body keeps
+		# its current tracking and the gate names its own denial. Adopting a
+		# different zone behind a gate is how flip-flop storms start.
+		return null
+	if best_zone != null:
+		_seam_gap_reports.erase(entity.entity_id)
+		_seam_gap_log_keys.erase(entity.entity_id)
+		return best_zone
+	# Nobody's region holds this body. Ask the seat fallback.
+	var gap: Dictionary = _resolve_gap_claim(entity, entity_pos, claimants)
+	# A body that already has a zone is not LOST; it is standing somewhere its
+	# zone's disc does not cover, and the shipped discs are small next to a 20 km
+	# globe. Adopting by nearest seat re-homed every gateway arrival (measured: a
+	# hero teleported to zone_gull_island was adopted by zone_village_center
+	# within 0.2 s, and the world loop caught the flip). The fallback therefore
+	# speaks only when the candidate seat is NEARER than the zone the body is in
+	# -- then "nearest" really is nearer, which is what a gap means.
+	if gap["zone"] != null and current_zone != null:
+		var here: float = entity_pos.distance_to(zone_seat(current_zone))
+		if float(gap["distance"]) >= here:
+			gap = {
+				"zone": null,
+				"distance": float(gap["distance"]),
+				"refusal": "no zone region holds %s: nearest other seat '%s' is %.1f m away and the body's own zone '%s' is %.1f m away, so the body keeps its zone" % [
+					str(entity_pos), str(gap["zone"].id), float(gap["distance"]), str(current_zone_id), here],
+			}
+	_record_seam_gap(entity, gap["zone"], float(gap["distance"]), str(gap["refusal"]))
+	var adopted: ZoneData = gap["zone"]
+	if adopted == null or adopted.id == current_zone_id:
+		return null
+	return adopted
 
 	# Spatial fragmenter-based transition detection
 	# If SpatialFragmenter is available, check if the entity's position maps
@@ -893,6 +1182,80 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 
 	return null
 
+## The point a zone's fallback authority radiates from: its BIND POINT (the
+## seat round 9 derived for every zone), else the mean of its spawn points,
+## else its centre. One function, so a second derivation cannot appear.
+func zone_seat(zone: ZoneData) -> Vector3:
+	if zone == null:
+		return Vector3.ZERO
+	if not zone.bind_point.is_zero_approx():
+		return zone.bind_point
+	if not zone.spawn_points.is_empty():
+		var sum := Vector3.ZERO
+		for point in zone.spawn_points:
+			sum += point
+		return sum / float(zone.spawn_points.size())
+	return zone.zone_center
+
+
+## What the seam fallback decided for a body on the last pass:
+## {zone, distance, within_reach, refusal, at, reach}. An empty Dictionary means
+## a zone region holds the body and no fallback was needed. Tests and the map
+## read THIS instead of re-deriving which zone a position belongs to.
+func seam_gap_report(entity_id: String) -> Dictionary:
+	var rec: Variant = _seam_gap_reports.get(entity_id, null)
+	if rec is Dictionary:
+		return (rec as Dictionary).duplicate(true)
+	return {}
+
+
+func _record_seam_gap(entity, zone, distance: float, refusal: String) -> void:
+	var at: Vector3 = entity.global_position if entity is Node3D else Vector3.ZERO
+	var rec := {
+		"zone": zone.id if zone != null else "",
+		"distance": distance,
+		"within_reach": refusal == "",
+		"refusal": refusal,
+		"at": at,
+		"reach": gap_claim_reach_m,
+	}
+	_seam_gap_reports[entity.entity_id] = rec
+	# This runs every seamless pass; log once per zone/refusal/10 m bucket.
+	var key := "%s|%s|%d" % [str(rec["zone"]), refusal, int(at.length() / 10.0)]
+	if str(_seam_gap_log_keys.get(entity.entity_id, "")) == key:
+		return
+	_seam_gap_log_keys[entity.entity_id] = key
+	if refusal == "":
+		GameLog.info("ZoneManager: no zone region holds %s at %s; nearest seat '%s' is %.1f m away, adopting it" % [entity.display_name, str(at), str(rec["zone"]), distance])
+	else:
+		GameLog.warn("ZoneManager: %s" % refusal)
+
+
+## The seat fallback: which zone may hold a body that no region contains?
+## Returns {zone, distance, refusal}. A zone whose seat is nearest wins, but
+## only inside gap_claim_reach_m and only if its own entry gate allows the
+## body; otherwise the refusal names the distance and the reason.
+func _resolve_gap_claim(entity, pos: Vector3, claimants: Array) -> Dictionary:
+	var best: ZoneData = null
+	var best_distance: float = INF
+	for zone in claimants:
+		if zone == null or zone.is_instanced or not _zone_is_planar(zone):
+			continue
+		var dist: float = pos.distance_to(zone_seat(zone))
+		if dist < best_distance:
+			best_distance = dist
+			best = zone
+	if best == null:
+		return {"zone": null, "distance": INF,
+			"refusal": "no zone region holds %s and no planar zone is registered to fall back to" % str(pos)}
+	if best_distance > gap_claim_reach_m:
+		return {"zone": null, "distance": best_distance,
+			"refusal": "no zone region holds %s: nearest seat '%s' is %.1f m away, beyond the %.0f m fallback reach, so the body keeps its last zone" % [str(pos), best.id, best_distance, gap_claim_reach_m]}
+	if entity != null and not best.can_enter(entity):
+		return {"zone": null, "distance": best_distance,
+			"refusal": "no zone region holds %s: nearest seat '%s' is %.1f m away and refuses this body, so it keeps its last zone" % [str(pos), best.id, best_distance]}
+	return {"zone": best, "distance": best_distance, "refusal": ""}
+
 ## The zones a seamless transition may claim into: planar and not
 ## instanced, in registry order (the order breaks claim ties).
 func _seamless_claimants() -> Array:
@@ -922,7 +1285,11 @@ func _zone_is_planar(zone: ZoneData) -> bool:
 	return wid.is_empty() or wid == "main"
 
 ## Perform seamless transition
-func perform_seamless_transition(entity, to_zone) -> bool:
+## `announce` is false for a CORRECTION (the boot's own re-assert): the roster
+## moves, the player is not told they walked anywhere. A real walk keeps the
+## default true, and the player law inside _announce_player_zone decides who
+## is allowed to hear it.
+func perform_seamless_transition(entity, to_zone, announce := true) -> bool:
 	if to_zone == null:
 		return false
 	# S16 world scoping: the planar transition path cannot carry an
@@ -958,7 +1325,8 @@ func perform_seamless_transition(entity, to_zone) -> bool:
 	if not _players_in_zone.has(to_zone.id):
 		_players_in_zone[to_zone.id] = []
 	_players_in_zone[to_zone.id].append(entity)
-	player_entered_zone.emit(entity, to_zone)
+	if announce:
+		_announce_player_zone(entity, to_zone)
 	EventHub.entity_entered_zone.emit(entity, to_zone)
 
 	# Send notification
@@ -968,6 +1336,30 @@ func perform_seamless_transition(entity, to_zone) -> bool:
 	seamless_transition_completed.emit(entity, to_zone)
 	GameLog.debug("ZoneManager: %s seamless transitioned %s -> %s" % [entity.display_name, from_zone.id, to_zone.id])
 	return true
+
+## Re-assert the zone a body was explicitly seated in (boot, portal). The boot's
+## fixed spherical placement lands before the floating origin settles, so the
+## seamless entry detector can hand a fresh hero to a larger neighbouring disc
+## in the first frames. This is bookkeeping through the same transition door,
+## and it refuses (false) when the body is no longer inside the target zone --
+## a real departure is never undone, and a body already there is a no-op.
+## Put a body back in the zone it was assigned to. Quiet by default: this is
+## bookkeeping (the boot's re-assert after the floating origin settles), never
+## a walk the player made, so it must not announce an entry.
+func reassert_zone(entity, zone_id: String, announce := false) -> bool:
+	if entity == null or not is_instance_valid(entity):
+		return false
+	var zone = _zones.get(zone_id)
+	if zone == null:
+		return false
+	if str(_entity_zones.get(entity.entity_id, "")) == zone_id:
+		return false
+	if not (entity is Node3D) or not (entity as Node3D).is_inside_tree():
+		return false
+	if not zone.contains_position((entity as Node3D).global_position):
+		return false
+	return perform_seamless_transition(entity, zone, announce)
+
 
 func _notify_zone_change(entity, from_zone, to_zone) -> void:
 	var notification_service = NotificationService
@@ -1045,6 +1437,12 @@ func _detect_zone_entries_spatial(entities: Array) -> void:
 			continue
 		probes.append([zone_id, zone_addr, _spatial_fragmenter.get_vertex(zone_addr), probe_depth])
 	if probes.is_empty():
+		# The fragmenter cannot resolve any zone's own depth (shipped zones are
+		# deeper than MAX_DEPTH), so the spatial scan can never claim a body.
+		# Returning here made the entry detector DEAD: an untracked body stayed
+		# untracked forever, silently. Ask the registry path, which can still
+		# answer by region and then by seat.
+		_detect_zone_entries_fallback(entities)
 		return
 
 	for entity in entities:
@@ -1102,20 +1500,29 @@ func _detect_zone_entries_fallback(entities: Array) -> void:
 
 		var pos: Vector3 = entity.global_position
 		var best_zone: ZoneData = null
-		var best_distance: float = INF
 
-		# Check all non-instanced zones
+		# Check all non-instanced zones. Several regions overlap (the shipped
+		# discs are concentric), so the winner is decided by the SAME claim rule
+		# the seamless path uses -- level first, then the more specific (smaller)
+		# region. Distance to `zone_center` used to decide it, but every shipped
+		# zone shares the world origin as its centre: that comparison was a tie
+		# broken by registry order, which is how a body could be claimed by a
+		# zone it barely touched.
 		for zone in _zones.values():
 			if zone.is_instanced:
 				continue
 			if not _zone_is_planar(zone):
 				continue
 			if zone.contains_position(pos):
-				var dist: float = pos.distance_to(zone.zone_center)
-				if dist < best_distance:
-					best_distance = dist
+				if best_zone == null or _zone_claims_better(zone, best_zone):
 					best_zone = zone
 
+		if best_zone == null:
+			# Spawned or teleported into the gap: the seat fallback holds it,
+			# or the refusal is named. Never left untracked without a reason.
+			var gap: Dictionary = _resolve_gap_claim(entity, pos, _zones.values())
+			_record_seam_gap(entity, gap["zone"], float(gap["distance"]), str(gap["refusal"]))
+			best_zone = gap["zone"]
 		if best_zone:
 			entity_enter_zone(entity, best_zone)
 			entity_entered_zone.emit(entity, best_zone)
@@ -1164,6 +1571,15 @@ func get_or_create_party_instance(base_zone_id: String, party_leader_id: String,
 	# Check if party already has an instance
 	var existing_instance = _find_party_instance(base_zone_id, party_ids)
 	if existing_instance != "":
+		# A reused room must carry the WHOLE roster it was opened for: the
+		# creation path wrote party_members once, so a later member joining
+		# the same room would otherwise be seated but unlisted.
+		var reused: Dictionary = _instances.get(existing_instance, {})
+		var roster: Array = reused.get("party_members", [])
+		for pid in party_ids:
+			if not roster.has(pid):
+				roster.append(pid)
+		reused["party_members"] = roster
 		return existing_instance
 
 	# Create new instance for party. The leader is the owner of

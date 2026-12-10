@@ -53,18 +53,6 @@ const BIOME_REGOLITH: int = 0
 const BIOME_CRATER: int = 1
 const BIOME_RIM: int = 2
 
-const BIOME_DETAIL_KM2 := {
-        BIOME_REGOLITH: 5.0,   # a sparse pebble scatter, nothing more (pristine)
-        BIOME_CRATER: 0.0,
-        BIOME_RIM: 8.0,
-}
-
-const BIOME_COLOR := {
-        BIOME_REGOLITH: Color(0.62, 0.62, 0.64),
-        BIOME_CRATER: Color(0.42, 0.43, 0.46),
-        BIOME_RIM: Color(0.72, 0.72, 0.73),
-}
-
 var _seed: PackedByteArray
 var _acc: int = 0
 var _crater_ang: float = 0.0
@@ -75,6 +63,12 @@ var _landing_dir: Vector3 = Vector3(0, 1, 0)
 var _crater_water_m: float = 12.0
 var _crater_floor_m: float = 220.0
 var _pool_ang: float = 0.305
+## The world's biome surface table (#192 follow-up), resolved from
+## `data/world_content/world_content_moon.tres` through DataService, and the
+## named refusal when it could not be. Density and ground paint are AUTHORED
+## content: they left this file as two const tables.
+var _content: WorldContentData = null
+var _content_refusal: String = ""
 
 
 func _init() -> void:
@@ -86,6 +80,7 @@ func _init() -> void:
         _crater_floor_m = PLANET_RADIUS - float(decl["floor_radius"])
         _crater_ang = CRATER_RADIUS_M / PLANET_RADIUS
         _landing_dir = _derive_landing_dir()
+        _read_content()
 
 
 ## The crater's declared geometry, read from the shared OceanVolume (the swim
@@ -150,7 +145,7 @@ func walk_height(dir: Vector3) -> float:
 func surface_sample(dir: Vector3) -> Dictionary:
         var d: Vector3 = dir.normalized()
         var bid: int = biome_id(d)
-        var base: Color = BIOME_COLOR.get(bid, Color(0.62, 0.62, 0.64))
+        var base: Color = biome_color(bid)
         var shade: float = 1.0 + 0.08 * clampf(ground_height(d) / RELIEF_AMP, -1.0, 1.0)
         var col := Color(base.r * shade, base.g * shade, base.b * shade)
         return {"height": ground_height(d), "splat": col, "aux": Vector2(0.0, 1.0)}
@@ -194,7 +189,9 @@ func tree_density(_bid: int) -> float:
 
 
 func detail_density(bid: int) -> float:
-        return float(BIOME_DETAIL_KM2.get(bid, 0.0))
+        if _content == null:
+                return 0.0
+        return float(_content.biome_row(bid).get("detail_km2", 0.0))
 
 
 func detail_kind(bid: int, _rng: RandomNumberGenerator) -> int:
@@ -216,6 +213,67 @@ func boulder_specs(_face: int) -> Array:
 
 func seed_bytes() -> PackedByteArray:
         return _seed
+
+
+## -- the biome surface table (the record, not a literal) ---------------
+
+## Resolve the record once, at construction, and REFUSE by name when it is
+## missing or does not cover a biome this law can emit. The refusal is logged
+## here rather than per vertex: `detail_density` is called from the derive
+## path, so a warning there would flood a log at walking pace.
+func _read_content() -> void:
+        var ds: Node = _data_service()
+        var record: WorldContentData = null
+        if ds != null and ds.has_method("get_world_content"):
+                record = ds.get_world_content(WORLD_ID)
+        if record == null:
+                _content_refusal = WorldContentData.missing_refusal(WORLD_ID)
+        else:
+                var missing: Array = []
+                for bid in _biome_ids():
+                        if record.biome_row(bid).is_empty():
+                                missing.append(str(bid))
+                if missing.is_empty():
+                        _content = record
+                else:
+                        _content_refusal = "world_biome '%s': no row for biome(s) %s (author them in %s)" % [WORLD_ID, ", ".join(missing), WorldContentData.record_path(WORLD_ID)]
+        if _content_refusal != "":
+                push_error(_content_refusal)
+
+
+## The DataService autoload, or null in a bare script (no autoloads).
+func _data_service() -> Node:
+        var ml := Engine.get_main_loop()
+        if ml == null or not (ml is SceneTree):
+                return null
+        var root_node: Node = (ml as SceneTree).root
+        if root_node == null:
+                return null
+        return root_node.get_node_or_null("DataService")
+
+
+## Every biome id this ground law can return. The record must cover all of
+## them: a biome that falls through to a code literal is the defect the
+## record exists to end.
+func _biome_ids() -> Array:
+        return [BIOME_REGOLITH, BIOME_CRATER, BIOME_RIM]
+
+
+## The named refusal from construction, or "" when the record covered the law.
+func content_refusal() -> String:
+        return _content_refusal
+
+
+## The albedo the clipmap paints under a biome, read from the record. A biome
+## with no row paints MISSING-TEXTURE MAGENTA rather than a plausible grey:
+## the refusal above is the words, this is the scream, and neither is silent.
+func biome_color(bid: int) -> Color:
+        if _content == null:
+                return Color.MAGENTA
+        var row: Dictionary = _content.biome_row(bid)
+        if row.is_empty():
+                return Color.MAGENTA
+        return row["ground_color"]
 
 
 ## -- crater / landing geometry (public reads for the globe) ------------

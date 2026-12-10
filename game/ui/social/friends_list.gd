@@ -1,6 +1,4 @@
-
-
-
+## FriendsList - the friends list panel (add, accept, block, ignore).
 extends "res://ui/components/ui_panel.gd"
 class_name FriendsListUI
 

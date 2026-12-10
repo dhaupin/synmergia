@@ -57,6 +57,11 @@ var _enemies: Dictionary = {}
 var _models: Dictionary = {}
 ## id -> balance record (data/balance/, per-domain schemas).
 var _balance: Dictionary = {}
+## The authored gatherable rows (data/balance/harvest_nodes.tres). Published
+## here; the WORLD BOOT hands them to HarvestService.install_catalog, the one
+## registration door. Empty means the record was missing or malformed, and
+## then no site is registered at all (a named warn, never a default).
+var _harvest_nodes: Array = []
 var _classes: Dictionary = {}
 var _species: Dictionary = {}
 var _factions: Dictionary = {}
@@ -74,6 +79,7 @@ var _layer_profiles: Dictionary = {}
 var _calibration: Dictionary = {}
 var _signs: Dictionary = {}
 var _acts: Dictionary = {}
+var _roads: Dictionary = {}
 var _mysteries: Dictionary = {}
 var _events: Dictionary = {}
 var _furnishings: Dictionary = {}
@@ -148,6 +154,7 @@ func load_all_data() -> void:
 	load_hitbox_profiles()
 	load_layer_profiles()
 	load_signs()
+	load_roads()
 	load_acts()
 	load_gates()
 	load_security_gates()
@@ -261,6 +268,7 @@ func load_balance() -> void:
 	_balance = _scan_directory(_data_path + "balance", "balance")
 	GameLog.info("DataService: Loaded %d balance records" % _balance.size())
 	_install_scope_bands()
+	_install_intent_bounds()
 	_install_vendor_balance()
 	_install_repair_balance()
 	_install_vault_balance()
@@ -269,8 +277,12 @@ func load_balance() -> void:
 	_install_water_features()
 	_install_sigil_sink_catalog()
 	_install_cooldown_balance()
+	_install_audio_mix()
 	_install_player_lock_config()
 	_install_account_settings()
+	_install_harvest_nodes()
+	_install_village_frames()
+	_install_capitol_quarters()
 
 ## The container catalog (#181) is a data/containers record, not balance, and
 ## it is read STATICALLY by SlotService, ContainerSchema and the mounted
@@ -289,6 +301,65 @@ func load_containers() -> void:
 			record.containers.size(), record.expansion_costs.size()])
 	else:
 		GameLog.warn("DataService: container catalog malformed; containers refuse")
+
+## The authored gatherable catalog (#round 25): two loot tables named no enemy
+## and no harvest node, so their rows never rolled. The catalog is content and
+## this loader only PUBLISHES it -- registration stays the world boot's call to
+## HarvestService.install_catalog, so a headless boot that never builds a world
+## cannot quietly half-install one. A malformed record publishes NOTHING (the
+## whole record is refused, never a partial catalog).
+func _install_harvest_nodes() -> void:
+	var record = _balance.get(HarvestCatalogData.DATA_ID)
+	if not (record is HarvestCatalogData):
+		_harvest_nodes = []
+		GameLog.warn("DataService: harvest catalog missing; the world registers no gatherable nodes")
+		return
+	var problems: Array[String] = record.validate()
+	if not problems.is_empty():
+		_harvest_nodes = []
+		GameLog.warn("DataService: harvest catalog malformed (%s); the world registers no gatherable nodes" % "; ".join(problems))
+		return
+	_harvest_nodes = record.rows.duplicate(true)
+	GameLog.info("DataService: Installed harvest catalog (%d nodes)" % _harvest_nodes.size())
+
+
+## The published gatherable rows (a copy: a caller cannot edit the catalog).
+func get_harvest_nodes() -> Array:
+	return _harvest_nodes.duplicate(true)
+
+
+## The plaza frame is content (round 26): where the village's four structures
+## stand, in METRES from the spawn centre. A missing or malformed record leaves
+## the cache EMPTY, so `StarterVillage.build` refuses every plaza structure by
+## name -- a village whose frame is not authored is not placed from a
+## remembered 340 m ring.
+func _install_village_frames() -> void:
+	var record = _balance.get(VillageFrameData.DATA_ID)
+	if record is VillageFrameData and VillageFrameData.install(record):
+		GameLog.info("DataService: Installed village frame (%d structures)" % VillageFrameData.PROPS.size())
+	else:
+		VillageFrameData.uninstall()
+		GameLog.warn("DataService: village frame record missing or malformed; the plaza structures refuse by name")
+
+
+## The capitol quarters are content (round 28): where the city's four houses
+## stand, in METRES from the capitol plaza. A missing or malformed record
+## leaves the cache EMPTY, so `CapitolMonolith.build` refuses every house by
+## name -- a capitol whose houses are not authored is not placed from a
+## remembered 0.010 rad tangent offset.
+func _install_capitol_quarters() -> void:
+	var record = _balance.get(CapitolQuarterData.DATA_ID)
+	if record is CapitolQuarterData and CapitolQuarterData.install(record):
+		GameLog.info("DataService: Installed capitol quarters (%d houses)" % CapitolQuarterData.PROPS.size())
+	else:
+		CapitolQuarterData.uninstall()
+		GameLog.warn("DataService: capitol quarters record missing or malformed; the quarters refuse by name")
+
+
+## The installed capitol quarter record, or null (the builder refuses by name).
+func get_capitol_quarters():
+	return CapitolQuarterData.current()
+
 
 ## The authored account defaults (data/balance/account_settings_defaults.tres):
 ## PlayerConfig seeds a fresh account from them and falls back to one for a key
@@ -327,6 +398,18 @@ func _install_scope_bands() -> void:
 		GameLog.info("DataService: Installed scope band ladder (%d verbs)" % ScopeBandData.VERBS.size())
 	else:
 		GameLog.warn("DataService: scope band record missing or malformed; combat uses the single-target default band")
+
+## The host's intent bounds are content, one row per reach band. A missing or
+## malformed record leaves `NetAuthority` UNINSTALLED, and an uninstalled law
+## refuses every damage intent by name (`no-bounds`) -- a hosted fight stops
+## rather than judging a bow with a remembered 6 m sword reach.
+func _install_intent_bounds() -> void:
+	var record = _balance.get(IntentBoundsData.DATA_ID)
+	if record is IntentBoundsData and NetAuthority.install(record):
+		GameLog.info("DataService: Installed intent bounds (%d bands)" % IntentBoundsData.BANDS.size())
+	else:
+		NetAuthority.clear_installed()
+		GameLog.warn("DataService: intent bounds record missing or malformed; the host refuses damage intents by name")
 
 ## The vendor location ladder is read STATICALLY too (NPCData is a Resource
 ## and script-mode probes have no tree), so the loader pushes the record into
@@ -385,6 +468,23 @@ func _install_cooldown_balance() -> void:
 func get_cooldown_balance() -> CooldownBalanceData:
 	var record = _balance.get(CooldownBalanceData.DATA_ID)
 	if record is CooldownBalanceData and record.is_valid():
+		return record
+	return null
+
+## The mix law (data/balance/audio_mix.tres): how long one cue takes to replace
+## another. One install point; a missing record leaves the static reader at -1.0
+## and AudioService CUTS the cue with a warning -- a cut is honest, an invented
+## fade would be a second authoring site.
+func _install_audio_mix() -> void:
+	var record = _balance.get(AudioMixData.DATA_ID)
+	if record is AudioMixData and AudioMixData.install(record):
+		GameLog.info("DataService: Installed audio mix (crossfade %.2fs)" % record.crossfade_sec)
+	else:
+		GameLog.warn("DataService: audio mix record missing or malformed; a cue change CUTS")
+
+func get_audio_mix() -> AudioMixData:
+	var record = _balance.get(AudioMixData.DATA_ID)
+	if record is AudioMixData and record.is_valid():
 		return record
 	return null
 
@@ -798,6 +898,25 @@ func get_calibration_tiers() -> Dictionary:
 func load_signs() -> void:
 	_signs = _scan_directory(_data_path + "signs", "sign")
 	GameLog.info("DataService: Loaded %d signs" % _signs.size())
+
+## Load the cartway records from data/roads/. These were DECLARED in
+## data/relations.json and in relation_families (so the relation lint blessed
+## them) while nothing ever scanned the directory: two authored road records
+## whose speed, tint, clearance and bridge laws reached no consumer. A declared
+## family with no loader is a record that reads as data and behaves as a
+## comment.
+func load_roads() -> void:
+	_roads = _scan_directory(_data_path + "roads", "road")
+	GameLog.info("DataService: Loaded %d roads" % _roads.size())
+
+
+## One authored road record by id, or null.
+func get_road(id: String) -> Resource:
+	return _roads.get(id)
+
+
+func get_roads() -> Dictionary:
+	return _roads
 
 ## Load Acts of the Concord Chronicle from data/acts/.
 func load_acts() -> void:

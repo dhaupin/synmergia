@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Item" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/item.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "item_gear_shield_canon"
+display_name = "Canon Shield"
+description = "A heater of the Concord pattern, strapped to the off hand."
+icon_path = "res://icons/items/sealed_crate.png"
+item_category = 0
+rarity = 1
+equip_slot = 8
+weapon_type = 8
+gear_model_id = "gear_shield_canon"
+attach_bone = "hand_l"
+gear_fit = 0
+gear_region = ""
+stack_size = 1
+sell_price = 40
+buy_price = 180
+required_level = 3

@@ -451,3 +451,147 @@ Authored **29** missing `data/status_effects/*.tres` (27 skill-refs + `debuff_ti
   bugs, and Tasks 4-9 all assume the wiring is real.
 - Keep the board honest: when a task's premise turns out wrong, correct the
   board in the same turn (the `labs/TASKS.md` honesty law applies here too).
+
+---
+
+# Round 3 triage (2026-12-05)
+
+A survey of this tree's own unfinished-work markers, on the `cairn` branch, where
+three of four issue premises earlier the same night turned out to be already
+landed. The short version: **the markers are not the work.**
+
+## The census, and why the headline number is noise
+
+`grep -rIn --include=*.gd -E '\b(TODO|FIXME|STUB|unimplemented|not implemented)\b' game/`
+returns **56** lines. Classified by reading each one:
+
+| What it is | Count | Class |
+|---|---|---|
+| A `push_error("<Store>: not implemented")` in an abstract adapter base | 45 | **wontfix** -- `CacheStore` (29) and `PersistenceStore` (16) are interfaces that fail loud at first call by design |
+| `ReportType.BUG` / a report-dialog handler / `## THE BUG IT KILLS:` prose | 10 | **stale** -- the word, not a marker |
+| The lint's own inventory (`test_lint_general` counts these words, so it must name them) | 1 file | **self-reference** |
+| `# The old TODO's guessed chain` in `server_manager.gd` | 1 | **stale prose** -- describes a retired workaround; reworded in this round |
+| **A real "do this later" left in shipped code** | **0** | -- |
+
+`test_lint_general`'s own stub detector reports **0 stub function bodies** across
+all `.gd` files, and 119 files over 500 lines (info only). The DESIGN PRDs are
+scope, not debt: `prd-tablets` section 14 queues the whole `TabletSiteData` /
+`READ`-`WAKE` layer as future work, and `prd-tres` step 2 is a named lane.
+
+## Ranked list (top 10), evidence first
+
+| # | Item | Where | Class | Size | Gate it would need |
+|---|---|---|---|---|---|
+| 1 | `show_health` is read by nothing; five shipped target records author it `false` | `core/schemas/target_schema.gd:118`, `data/targets/*.tres` | **live** | S | **DONE** -- `test_target_frame_schema` |
+| 2 | The marker census is `info` only, so a TODO in shipped code passes | `tests/lint/test_lint_general.gd:305` | **live** | S | **DONE** -- same file, non-test leg |
+| 3 | `giver_npc_id` (27 quests author it) has no reader; quests are offered by the NPC include graph | `core/schemas/quest_data.gd` | live | M | design call first: wiring it re-opens the 2026-11-28 Task 3 ruling |
+| 4 | `item_rewards` is advertised by `get_reward_summary()` and granted by nothing | `core/schemas/achievement_data.gd:71`, `achievement_service.gd:_grant_rewards` | live, latent (0 records author) | S | a test that grants through the inventory door |
+| 5 | 13 gateway gate fields have no reader (`requires_key`, `key_item_id`, `party_required`, `party_leader_only`, `usage_limit`, ...) -- a locked door has no lock | `core/schemas/gateway_data.gd` | live, latent | M | a transition test per gate rule |
+| 6 | `secret_description` is never rendered, so a secret achievement spoils itself | `core/schemas/achievement_data.gd` | live, latent | S | a hall-of-valor read of the locked row |
+| 7 | `map_marker` (26 records) -- verify before wiring: the map may read the dict key rather than the field | `core/schemas/*.gd` | needs verification | M | a map-pin count per authored marker |
+| 8 | Ankh authors `respawn_cost_modifier`, `debuffs_on_respawn`, `coverage_radius`; respawn ignores all three | `core/schemas/ankh.gd` | live, latent | M | a respawn test at two authored ankhs |
+| 9 | Adapter bases' `not implemented` (45) | `adapters/cache`, `adapters/persistence` | wontfix | -- | -- |
+| 10 | 119 files over 500 lines; 16 hardcoded absolute paths | tree | wontfix / info | -- | -- |
+
+"Latent" means no shipped `.tres` authors the field yet, so it is dead surface
+rather than a player-facing bug today: the schema promises, the data is silent.
+"Live" means the data already authors it and the code ignores it.
+
+## What landed
+
+**1. The target frame reads its schema (`target_frame.gd`).** `TargetInfo` has
+carried `schema_id` since the manager started emitting it; the frame threw it
+away and ran a hardcoded match on `entity_type` (PLAYER -> player, NPC -> npc,
+everything else -> **enemy**). So an ankh, a loot bag, a dwelling or a gateway --
+each of which authors `show_health = false` -- was drawn as an enemy with a
+default **100/100 health bar**, an `HP: 100 / 100` readout, a tooltip carrying
+health, and a screen reader announcing a health percentage for a thing that has
+none. Now: the payload's own `schema_id` wins, a payload without one resolves
+through `TargetingManager.get_schema_for_entity_type` (the map the UI used to
+duplicate), and `show_health` drives the bar, the HP readout, the tooltip and the
+spoken label from one resolved switch.
+
+Gates: `test_target_frame_schema`, 23 legs -- schema id wins, manager fallback
+resolves `loot` from a bare `entity_type`, ankh hides / enemy shows every
+readout, every shipped record behaves as it authors (7 walked, 5 hidden), and a
+leg-count floor so a run that instantiates nothing cannot read as green.
+**Fails-first:** with the frame as it shipped, `a payload's schema_id wins` and
+the floor both fail.
+
+**2. The marker census is now a gate (`test_lint_general.gd`).** The census
+still prints the whole population (cheap history), but TODO/FIXME in non-test
+code is a failure. Scoped to TODO/FIXME on purpose: XXX/HACK/BUG are ordinary
+words in this tree's prose (`## THE BUG IT KILLS:`, `ReportType.BUG`), and the
+first cut failed on `resource_scan.gd:3` before the scope was narrowed. The one
+non-test TODO/FIXME was prose (`server_manager.gd:298`, describing a retired
+workaround) and is reworded.
+
+**Fails-first:** appending `# TODO probe` to `entities/floating_name.gd` exits 1
+with `[FAIL] maintenance markers in non-test code (1) res://entities/floating_name.gd:100 TODO`;
+the pristine run exits 0 with `[PASS] no TODO/FIXME marker left in non-test code`.
+
+## Skipped, deliberately
+
+* `giver_npc_id`, `item_rewards`, the gateway gate fields, `secret_description`
+  and the ankh modifiers: each needs a design ruling (which quests are giver-
+  bound, which achievements pay items, what a key-gated door's refusal says), and
+  inventing that here would be the same "second source" mistake this round fixes.
+  The ranked table is the brief for those rounds.
+* The 45 adapter `not implemented`s: abstract by design, and they already fail
+  loud, which is the law.
+* Files owned by sibling lanes (`terrain_provider`, `arena_instance`,
+  `world_content`, `spawn_service`, `water_kit`, `terrain_gen`,
+  `water_features.tres`, `probe_road_bridges`): untouched.
+
+## Registry
+
+`test_target_frame_schema` belongs in `[ui]`, immediately before
+`test_target_tooltip_switch` (line 337). `test_lint_general` is already in a set,
+so the gate promotion needs no registry change.
+
+## Round 4 (2026-12-05, `cairn-fields`) -- what the triage board got wrong
+
+Three of the eight "authored but never read" claims above did not survive a
+reader grep, and the two that did were more interesting than "no reader":
+
+- **#3 `giver_npc_id` is NOT dead.** `core/world/quest_map_pins.gd:139` and
+  `:238` read it (the world map's quest pins label who to talk to). The
+  2026-11-28 note ("read nowhere") was true when it was written and has been
+  superseded by the map-pin round. No wiring owed; the NPC include graph
+  stays the offer gate, as the 2026-11-28 ruling says.
+- **#5 gateway fields HAD a reader -- and it was never called.** `GatewayData`
+  owns `check_requirements()` covering level, party (and leader-only), gold,
+  combat lockout and key item. But `WorldService.use_gateway` builds a
+  *different* record (`GatewayRecord`) from the same `.tres` and consulted only
+  its own `can_use()` (is_locked / required_level / faction). So every
+  authored gate was decoration: **a key-gated door opened for a player
+  carrying no key**, a party door opened solo, and the walk-up prompt appeared
+  for doors the player could not enter. `GatewayRecord.requirement_refusal()`
+  is now the one verdict, read by the prompt AND the door; a refusal emits
+  `gateway_refused(gateway_id, entity, reason)` and returns
+  `{"refused": true, "reason": <the authored text>}` instead of `{}`.
+  Gate: `test_gateway_requirements` (8 legs, fails-first verified).
+- **#8 ankh: one of the four modifiers was live.** `respawn_time_modifier`
+  was read (`Ankh.get_respawn_time`); `blessed_duration`,
+  `debuffs_on_respawn` and `respawn_cost_modifier` were not. Now: the ankh
+  that places the body is resolved by ONE law (`_respawn_ankh_for`) read by
+  the ANKH arm and by the executor, so a UI choice made during the timer
+  cannot leave the blessing on a different ankh; the blessing grants
+  invincibility through `DeathFeatures.grant_invincibility`, the debuffs
+  resolve through `StatusEffectFactory.from_id` (an unknown id is warned and
+  skipped, never silently applied), and the cost modifier is read by
+  `DeathFeatures.apply_death_penalties` through the public
+  `RespawnService.get_bound_ankh()` record. Gate:
+  `test_ankh_respawn_modifiers` (12 legs, fails-first verified).
+- **#6 `secret_description` now reaches the panel.** The achievement row
+  printed a bare "???" for every locked secret, so an author's hint was
+  unreachable. `_describe()` shows the authored hint, keeps "???" for a
+  secret nobody wrote one for, and (whitespace-only hints are not hints).
+  Gate: `test_achievement_secret_hint` (13 legs incl. a row-level read of the
+  labels the player sees, plus a corpus leg over shipped hidden achievements).
+
+**Found, not fixed (out of this lane's scope):**
+`RespawnService` writes `"invincibility_duration"` into `respawn_data` in the
+SAFE_ZONE and REVIVE arms and nothing reads it -- a dead write of the same
+class as the ankh fields were. The zone config's `invincibility_duration`
+(default 5.0 s) never reaches a body either.

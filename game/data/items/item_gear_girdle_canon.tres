@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Item" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/item.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "item_gear_girdle_canon"
+display_name = "Canon Girdle"
+description = "A belt of the Concord pattern, wrapped at the canon hip."
+icon_path = "res://icons/items/sealed_crate.png"
+item_category = 2
+rarity = 1
+equip_slot = 13
+weapon_type = 0
+gear_model_id = "gear_girdle_canon"
+attach_bone = "hips"
+gear_fit = 1
+gear_region = "hip"
+stack_size = 1
+sell_price = 40
+buy_price = 360
+required_level = 6

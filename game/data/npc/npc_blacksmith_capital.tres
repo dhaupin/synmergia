@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "npc_blacksmith_capital"
+model_id = "npc_blacksmith_village"
 display_name = "Concord Smithy"
 description = "The Concord's forge at the strand. Same repair law, better leather -- the city smith runs the Concord rate book."
 level = 1

@@ -181,6 +181,18 @@ func _refresh_achievements() -> void:
 
 	_update_stats(unlocked_count, all_achievements.size(), visible.size())
 
+## What the row says under the name. A hidden, locked achievement shows the
+## author's hint (`secret_description`) instead of a bare "???": the schema
+## has carried that field since the mystery law was written and nothing read
+## it, so an authored hint never reached a player. "???" stays the honest
+## default for a secret nobody wrote a hint for.
+func _describe(ach: AchievementData, is_unlocked: bool) -> String:
+	if is_unlocked or not ach.hidden:
+		return ach.description
+	var hint := ach.secret_description.strip_edges()
+	return hint if hint != "" else "???"
+
+
 func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Control:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size.y = 80
@@ -215,7 +227,7 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 
 	# Description
 	var desc_lbl := Label.new()
-	desc_lbl.text = ach.description if is_unlocked or not ach.hidden else "???"
+	desc_lbl.text = _describe(ach, is_unlocked)
 	desc_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	desc_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	info_vbox.add_child(desc_lbl)

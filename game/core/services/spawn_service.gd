@@ -11,7 +11,6 @@ const NPCEntity = preload("res://core/entities/npc_entity.gd")
 # Entity.new() and Entity.EntityType.X, which requires Entity's
 # class_name registered at parse time. Preload it here.
 const Entity = preload("res://core/entities/entity.gd")
-const KillRewards = preload("res://core/services/kill_rewards.gd")
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 const EnemyScript = preload("res://entities/enemy.gd")
 const FloatingName = preload("res://entities/floating_name.gd")
@@ -20,6 +19,9 @@ const EnemyAIScript = preload("res://core/ai/enemy_ai.gd")
 # sec.3.2). An enemy owned by a pack disabled on the LOCAL shard never
 # spawns -- through ANY route (spawn point, direct, or boss schedule).
 const ContentPacks = preload("res://core/mesh/content_packs.gd")
+const ZoneSpawner = preload("res://core/world/zone_spawner.gd")
+const ZonePins = preload("res://core/world/region_pins.gd")
+const Spherical = preload("res://core/frame/math/spherical.gd")
 # Spawn points organized by zone (zone_id -> [SpawnPoint])
 var _spawn_points: Dictionary = {}
 
@@ -61,6 +63,36 @@ static func ring_spread(center: Vector3, count: int, index: int, stack: bool = f
 	var radius := SPAWN_RING_STEP * float(ring)
 	return center + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
 var _spawned_offering_npcs: Dictionary = {}
+
+## ONE LIVE BODY PER NPC ID, whoever placed it. Two placement paths exist: the
+## world-content roster (`town_npcs` in world_content_<world>.tres, which owns
+## the globe's seats) and this service's planar offering sweep. They used to
+## both spawn: a booting village held TWO elders -- the roster's on its authored
+## seat and the sweep's at a converted planar point 15 m away and 118 m up the
+## terrain -- so a TALK could target either, and the seat a player walked to was
+## whoever answered first. Both paths now ask here before spawning and announce
+## what they placed, so the second one never creates a twin.
+func live_npc(npc_id: String):
+	if npc_id == "":
+		return null
+	var ent = _spawned_offering_npcs.get(npc_id)
+	if ent != null and is_instance_valid(ent):
+		return ent
+	if ent != null:
+		_spawned_offering_npcs.erase(npc_id)
+	return null
+
+
+## Announce a placement made by another path (the world roster). Idempotent:
+## a second announcement for the same id is ignored, so the first body stands.
+func claim_npc(npc_id: String, entity) -> bool:
+	if npc_id == "" or entity == null or not is_instance_valid(entity):
+		return false
+	var owner = live_npc(npc_id)
+	if owner != null and owner != entity:
+		return false
+	_spawned_offering_npcs[npc_id] = entity
+	return true
 
 # World bosses (boss_id -> )
 var _world_bosses: Dictionary = {}
@@ -147,6 +179,7 @@ signal world_boss_schedule_spawned(schedule_id: String, boss: Entity)
 
 func _ready() -> void:
 	load_world_boss_schedules()
+	_connect_instance_lifecycle()
 	GameLog.info("SpawnService: Ready")
 
 ## ---------------------------------------------------------------------------
@@ -159,6 +192,16 @@ func _ready() -> void:
 ## first spawn waits first_delay_s, later respawns count from the
 ## boss's DEATH (killed 2 min after appearing does not skip downtime).
 var _world_boss_schedules: Dictionary = {}
+
+## Every authored world-boss record the boot scan saw, armed or refused:
+## spec_id -> WorldBossData.to_config(). A record refused by
+## `world_boss_schedule_refusal` is not a dead record -- it is that instance's
+## boss -- so the loader keeps it instead of dropping what it could not arm.
+var _world_boss_specs: Dictionary = {}
+
+## Live instance-bound bosses: instance_id -> entity_id. One entry per live
+## instance, cleared by `instance_destroyed` or by the boss's own death.
+var _instance_bosses: Dictionary = {}
 
 ## Scan data/world_bosses/ and start every schedule at boot. Called
 ## from _ready (DataService loads before SpawnService in project.godot
@@ -183,6 +226,10 @@ func load_world_boss_schedules() -> void:
 			var rid := str(res.get("id"))
 			if rid.is_empty():
 				rid = ResourceScan.resource_base(p.get_file()).trim_prefix("world_boss_")
+			# Keep the record even when arming refuses it: the refusal is what
+			# says this one belongs to an instance, and the instance path below
+			# needs the authored spec to spawn it there.
+			_world_boss_specs[rid] = res.to_config()
 			if start_world_boss_schedule(rid, res.to_config()) != "":
 				count += 1
 	GameLog.info("SpawnService: Loaded %d world-boss schedules" % count)
@@ -200,6 +247,10 @@ func start_world_boss_schedule(schedule_id: String, config: Dictionary) -> Strin
 	var ds = DataService
 	if ds == null or ds.get_enemy(template_id) == null:
 		GameLog.warn("SpawnService: world-boss schedule '%s' template '%s' not found" % [sid, template_id])
+		return ""
+	var refused := world_boss_schedule_refusal(config)
+	if refused != "":
+		GameLog.warn("SpawnService: world-boss schedule '%s' not armed: %s" % [sid, refused])
 		return ""
 	stop_world_boss_schedule(sid, "restarted")
 	_world_boss_schedules[sid] = {
@@ -259,6 +310,40 @@ func run_world_boss_schedule_now(schedule_id: String) -> Variant:
 			return live
 	return _spawn_scheduled_world_boss(schedule_id, entry)
 
+## Why a schedule may not run on the open globe, or "" when it may. ONE law,
+## two callers: `start_world_boss_schedule` refuses to arm such a schedule and
+## `_spawn_scheduled_world_boss` refuses to fire one whose zone turned
+## instanced after it was armed.
+##
+## The test is the ZONE's own `is_instanced` field, read from the AUTHORED
+## catalog (`DataService.get_all_zones()` -- the data/zones/*.tres records),
+## never from a list of names and never from ZoneManager's runtime state
+## store: that store is persisted player state, so a fresh server (and a
+## --script boot) holds no zone records at all, and reading it made this very
+## check answer "not instanced" for every zone. An instance is created,
+## capacity-capped and torn down by ZoneManager, so a boss that stands in one
+## must be spawned WITH that instance; a wall-clock globe timer would drop it
+## at the floating-origin (0,0,0), which is the planet's core on the
+## spherical world. The .tres record stays authored: it is that instance
+## boss's own spec (issue #254, option 2).
+func world_boss_schedule_refusal(cfg: Dictionary) -> String:
+	var zone_id := str(cfg.get("zone_id", ""))
+	if zone_id == "":
+		return "no zone_id authored"
+	var ds = DataService
+	if ds == null or not ds.has_method("get_all_zones"):
+		return ""
+	var zone = null
+	for candidate in ds.get_all_zones():
+		if candidate != null and str(candidate.get("id")) == zone_id:
+			zone = candidate
+			break
+	if zone == null or not ("is_instanced" in zone) or not bool(zone.is_instanced):
+		return ""
+	var capacity := int(zone.get("instance_capacity")) if "instance_capacity" in zone else 0
+	var limit := int(zone.get("instance_time_limit")) if "instance_time_limit" in zone else 0
+	return "zone '%s' is instanced (capacity %d, %ds limit): a scheduled open-world boss must be spawned with its instance, not by a globe timer" % [zone_id, capacity, limit]
+
 ## Where a scheduled boss stands, in one place: an authored point wins; a
 ## zone the world can place (the supplier above) is next; the zone center
 ## is the last honest answer. Pure enough to probe directly -- no spawn, no
@@ -291,6 +376,13 @@ func _spawn_scheduled_world_boss(schedule_id: String, entry: Dictionary) -> Vari
 	var template = ds.get_enemy(template_id) if ds != null else null
 	if template == null:
 		GameLog.error("SpawnService: schedule '%s' lost its template '%s'" % [schedule_id, template_id])
+		return null
+	var refused := world_boss_schedule_refusal(cfg)
+	if refused != "":
+		# Stop it instead of retrying: time_left is already 0 on this path,
+		# so the tick would re-fire (and re-log) every frame.
+		stop_world_boss_schedule(schedule_id, "refused: " + refused)
+		GameLog.warn("SpawnService: world-boss schedule '%s' refused at spawn: %s" % [schedule_id, refused])
 		return null
 	var spawn_pos: Vector3 = scheduled_spawn_position(cfg)
 	var boss_name := str(cfg.get("display_name", ""))
@@ -342,6 +434,312 @@ func _on_scheduled_boss_died(_killer, schedule_id: String) -> void:
 		stop_world_boss_schedule(schedule_id, "completed (one-shot)")
 		return
 	GameLog.info("SpawnService: world boss down; '%s' respawns in %ds" % [schedule_id, int(interval)])
+
+## ---------------------------------------------------------------------------
+## Instance-bound world bosses (#254, option 2)
+## ---------------------------------------------------------------------------
+## A record whose zone is `is_instanced` can never be armed as a globe timer,
+## and `world_boss_schedule_refusal` is the one verdict for that -- the same
+## verdict that kept it off the globe is what routes it here. An instance is a
+## floating-origin arena, so the globe placement chain (`scheduled_spawn_position`:
+## authored point -> atlas landmark -> planet centre) does not apply; the
+## instance boss stands on the zone record's own authored `spawn_points[0]`,
+## and a zone that authors none REFUSES by name instead of falling back to the
+## arena origin, which is a legal point there and would hide the omission.
+
+## Subscribe to the zone lifecycle that creates and tears an instance down.
+## This is the same pairing InstanceService consumes; nothing else can tell us
+## "the depths instance exists" without polling ZoneManager's state store.
+func _connect_instance_lifecycle() -> void:
+	var zm = ZoneManager
+	if zm == null:
+		return
+	if not (zm.has_signal("instance_created") and zm.has_signal("instance_destroyed")):
+		return
+	if not zm.instance_created.is_connected(_on_zone_instance_created):
+		zm.instance_created.connect(_on_zone_instance_created)
+	if not zm.instance_destroyed.is_connected(_on_zone_instance_destroyed):
+		zm.instance_destroyed.connect(_on_zone_instance_destroyed)
+	# Instances restored from persistence exist before this service is ready.
+	# The runtime table is the only registry of them (ZoneManager emits nothing
+	# for a restore), and InstanceService reads it the same way.
+	for instance_id in zm._instances.keys():
+		# A room id is NOT a zone id: asking `get_zone(instance_id)` here answered
+		# null and looked like a zone. The handler derives the room's base zone
+		# from the room record, so pass nothing rather than something wrong.
+		_on_zone_instance_created(str(instance_id), null)
+
+
+## The authored record that names `zone_id`, or {} when none does. The
+## returned copy carries `spec_id` so a caller can name the record it got.
+func world_boss_spec_for_zone(zone_id: String) -> Dictionary:
+	if zone_id == "":
+		return {}
+	for spec_id in _world_boss_specs:
+		var cfg: Dictionary = _world_boss_specs[spec_id]
+		if str(cfg.get("zone_id", "")) == zone_id:
+			var out: Dictionary = cfg.duplicate(true)
+			out["spec_id"] = str(spec_id)
+			return out
+	return {}
+
+
+## Where an instance boss stands, from the zone's own authored content.
+## Returns {"position": Vector3, "refusal": String}; a non-empty refusal means
+## the zone authored nowhere to stand and the spawn must not proceed.
+##
+## TWO SOURCES, IN ORDER:
+##   1. The zone's authored `spawn_points[0]`, when it is NOT the floating
+##      origin. An arena authors its team spawns, so its first one is a real
+##      place and it wins.
+##   2. Otherwise the CENTROID OF THE ZONE'S SPAWN-TABLE SHELF -- the ground the
+##      zone's own wildlife stands on. A dungeon zone authors `(0,0,0)` as its
+##      only spawn point because a zone record is a floating-origin FRAME, not
+##      a place; reading that literally put the Clockwork Saint at the planet's
+##      core inside `zone_dungeon_forest_depths` (measured by the vertical-slice
+##      round: the boss stood at the origin while its room was elsewhere). The
+##      shelf rows ARE authored content (bearing + reach), so the boss stands
+##      where the room is alive and a designer moving the shelf moves the boss.
+##
+## The mapping is the one the data already uses: `bearing_deg` is a yaw around
+## the room's up axis and `reach_rad` is an angle out from the pole, so
+## `r = reach_rad / PI * zone_radius` is the fraction of the room the shelf sits
+## at. The point is the mean of those seats, on the room's floor (y = 0).
+## Where an operator spawn anchored at `zone_or_room_id` belongs.
+##
+## A zone answers its centre, as `/spawn` always did. A ROOM answers the seat an
+## instance boss stands on (the one floor law) and reports its BASE zone, because
+## a body entered with a room id is tracked by nobody -- `get_zone("instance_1")`
+## is null. Anything else refuses BY NAME.
+##
+## This replaces `ChatService._zone_spawn_pos`, which answered a zone's CENTRE
+## (the world origin, for every authored zone) or the origin for a room id:
+## `/spawn wolf 1 instance_1` put bodies at (0,0,0), untracked, with nothing in
+## the log.
+const ROOM_SPREAD_MAX_M: float = 12.0
+const ZONE_SPREAD_MAX_M: float = 60.0
+const SPREAD_FALLBACK_M: float = 40.0
+
+func spawn_anchor(zone_or_room_id: String) -> Dictionary:
+	var answer := {
+		"position": Vector3.ZERO,
+		"radius": 0.0,
+		"zone_id": "",
+		"kind": "",
+		"room": false,
+		"refusal": "",
+	}
+	var zm = ZoneManager
+	if zm == null or not zm.has_method("resolve_zone_or_room"):
+		answer["refusal"] = "no ZoneManager to resolve '%s'" % zone_or_room_id
+		return answer
+	var resolved: Dictionary = zm.resolve_zone_or_room(zone_or_room_id)
+	var kind := str(resolved.get("kind", ""))
+	if kind == "":
+		answer["refusal"] = str(resolved.get("refusal", "'%s' is neither a zone nor a room" % zone_or_room_id))
+		return answer
+	var refusal := str(resolved.get("refusal", ""))
+	if refusal != "":
+		answer["refusal"] = refusal
+		return answer
+	var zone_radius := float(resolved.get("radius", 0.0))
+	answer["kind"] = kind
+	answer["room"] = kind == "room"
+	answer["zone_id"] = str(resolved.get("base_zone_id", ""))
+	if kind == "room":
+		answer["position"] = resolved.get("seat", Vector3.ZERO)
+		answer["radius"] = minf(zone_radius * 0.6, ROOM_SPREAD_MAX_M) if zone_radius * 0.6 > 0.0 else ROOM_SPREAD_MAX_M
+		return answer
+	# A zone anchors at its SEAT, not at `zone_center`: every authored zone
+	# carries the world origin as its centre, so a centre anchor was `/spawn`
+	# putting bodies at (0,0,0) in whichever zone the operator named.
+	var seat: Vector3 = resolved.get("seat", Vector3.ZERO)
+	answer["position"] = seat
+	answer["radius"] = minf(zone_radius * 0.6, ZONE_SPREAD_MAX_M) if zone_radius > 10.0 else SPREAD_FALLBACK_M
+	return answer
+
+
+func instance_boss_position(base_zone) -> Dictionary:
+	if base_zone == null:
+		return {"position": Vector3.ZERO, "refusal": "no base zone record to place an instance boss"}
+	var points: Variant = base_zone.get("spawn_points")
+	if points is Array and (points as Array).size() > 0:
+		var first: Variant = (points as Array)[0]
+		if first is Vector3 and not (first as Vector3).is_zero_approx():
+			return {"position": first, "refusal": ""}
+	var shelf := _instance_floor_from_shelf(base_zone)
+	if not shelf.is_empty():
+		return shelf
+	return {
+		"position": Vector3.ZERO,
+		"refusal": "zone '%s' authors no non-origin spawn point and no spawn-table shelf, so the instance boss has no floor point" % str(base_zone.get("id")),
+	}
+
+
+## The centroid of a zone's own spawn-table shelf, in the room's frame.
+## Empty when the zone has no table, or a table whose rows place nothing.
+func _instance_floor_from_shelf(base_zone) -> Dictionary:
+	# Resource.get() takes ONE argument in 4.7.2 (the default-value form was
+	# removed), so every read off a record is duck-typed here.
+	if not ("id" in base_zone) or not ("zone_radius" in base_zone):
+		return {}
+	var zone_id := str(base_zone.id).strip_edges()
+	if zone_id == "":
+		return {}
+	var radius := float(base_zone.zone_radius)
+	if radius <= 0.0:
+		return {}
+	var ds = DataService
+	if ds == null or not ds.has_method("get_all_spawn_tables"):
+		return {}
+	for table in ds.get_all_spawn_tables():
+		if table == null or not ("zone_id" in table) or not ("entries" in table):
+			continue
+		if str(table.zone_id).strip_edges() != zone_id:
+			continue
+		var sum := Vector3.ZERO
+		var seats := 0
+		for entry in table.entries:
+			if not (entry is Dictionary):
+				continue
+			var row: Dictionary = entry
+			var reach := float(row.get("reach_rad", 0.0))
+			if reach <= 0.0:
+				continue
+			var bearing := deg_to_rad(float(row.get("bearing_deg", 0.0)))
+			var r := reach / PI * radius
+			sum += Vector3(sin(bearing) * r, 0.0, cos(bearing) * r)
+			seats += 1
+		if seats == 0:
+			return {}
+		var point: Vector3 = sum / float(seats)
+		# A room's floor is y = 0; the shelf is a ground plane, not a height.
+		point.y = 0.0
+		return {"position": point, "refusal": ""}
+	return {}
+
+
+## The live instance-bound boss for an instance, or null. Dead and despawned
+## bosses resolve to null rather than a stale node.
+func get_instance_boss(instance_id: String) -> Variant:
+	var bid := str(_instance_bosses.get(instance_id, ""))
+	if bid == "":
+		return null
+	var boss = _world_bosses.get(bid)
+	if boss == null or not is_instance_valid(boss):
+		return null
+	return boss
+
+
+## Why this room's boss may not stand (again), or "" when it may. ONE law,
+## one caller: `spawn_instance_boss`. A CLEARED room keeps its record and its
+## loot, but it does not re-arm -- the boss that paid is the boss that cleared
+## it, and a second one would pay the same reward a second time.
+func instance_boss_refusal(instance_id: String) -> String:
+	var zm = ZoneManager
+	if zm == null or instance_id == "":
+		return "no instance to arm"
+	var data: Dictionary = zm.get_instance(instance_id)
+	if data.is_empty():
+		return "instance '%s' does not exist" % instance_id
+	if not zm.is_instance_cleared(instance_id):
+		return ""
+	var hand := str(data.get("cleared_by", ""))
+	return "instance '%s' is already cleared%s; a cleared room does not re-arm its boss" % [
+		instance_id, "" if hand == "" else " by '%s'" % hand]
+
+## Spawn one instance's boss. Idempotent per instance: a second create signal
+## for the same live instance returns the boss already standing there.
+func spawn_instance_boss(instance_id: String, base_zone, spec: Dictionary) -> Variant:
+	var existing = get_instance_boss(instance_id)
+	if existing != null:
+		return existing
+	var blocked := instance_boss_refusal(instance_id)
+	if blocked != "":
+		GameLog.warn("SpawnService: instance boss for '%s' not spawned: %s" % [instance_id, blocked])
+		return null
+	if _instance_bosses.has(instance_id):
+		_instance_bosses.erase(instance_id)
+	var placed := instance_boss_position(base_zone)
+	var refusal := str(placed.get("refusal", ""))
+	if refusal != "":
+		GameLog.warn("SpawnService: instance boss for '%s' not spawned: %s" % [instance_id, refusal])
+		return null
+	var template_id := str(spec.get("boss_template_id", ""))
+	var boss_name := str(spec.get("display_name", ""))
+	if boss_name == "":
+		boss_name = template_id
+	# The instance is the audience: a dungeon boss announced server-wide would
+	# call the whole shard to a room it cannot enter. announce=false still mutes
+	# (force_announce=-1), exactly like the globe path.
+	var announce: bool = bool(spec.get("announce", true))
+	var scopes: Array = [NotificationService.AlertScope.zone(instance_id)] if announce else []
+	var force: int = 1 if announce else -1
+	var boss = spawn_boss(template_id, placed["position"], instance_id, boss_name, scopes,
+		SpawnMetadata.SpawnType.WORLD_BOSS, force)
+	if boss == null:
+		GameLog.error("SpawnService: instance boss for '%s' failed to spawn (template '%s')" % [instance_id, template_id])
+		return null
+	_instance_bosses[instance_id] = str(boss.entity_id)
+	if boss.has_signal("died") and not boss.died.is_connected(_on_instance_boss_died):
+		boss.died.connect(_on_instance_boss_died.bind(instance_id))
+	GameLog.info("SpawnService: instance boss '%s' spawned with instance %s (spec %s)" % [
+		boss_name, instance_id, str(spec.get("spec_id", ""))])
+	return boss
+
+
+## A live instance was created: if an authored record names its base zone and
+## that record is refused for the globe, this is its instance boss.
+func _on_zone_instance_created(instance_id: String, _zone_data) -> void:
+	var zm = ZoneManager
+	if zm == null or instance_id == "":
+		return
+	var data: Dictionary = zm.get_instance(instance_id)
+	var base_zone_id := str(data.get("base_zone_id", ""))
+	if base_zone_id == "":
+		return
+	var spec := world_boss_spec_for_zone(base_zone_id)
+	if spec.is_empty():
+		return
+	# The refusal is the routing verdict, not a copy of it: a record that CAN
+	# run on the globe is owned by its schedule, never by an instance.
+	if world_boss_schedule_refusal(spec) == "":
+		return
+	var base_zone = null
+	var ds = DataService
+	if ds != null and ds.has_method("get_zone"):
+		base_zone = ds.get_zone(base_zone_id)
+	if base_zone == null:
+		base_zone = zm.get_zone(base_zone_id)
+	spawn_instance_boss(instance_id, base_zone, spec)
+
+
+## The instance is gone: its boss goes with it (quietly -- an instance boss
+## dying with its room is not a kill and pays no rewards).
+func _on_zone_instance_destroyed(instance_id: String) -> void:
+	if not _instance_bosses.has(instance_id):
+		return
+	var bid := str(_instance_bosses[instance_id])
+	_instance_bosses.erase(instance_id)
+	var boss = _world_bosses.get(bid)
+	if boss != null and is_instance_valid(boss):
+		despawn_boss(boss)
+
+
+## A dead instance boss leaves no live mapping behind, and it CLEARS its room:
+## the boss's death is the completion event, and the room is what records it.
+## A destroyed room is not a clear -- `_on_zone_instance_destroyed` despawns
+## quietly and never reaches this handler.
+func _on_instance_boss_died(killer, instance_id: String) -> void:
+	_instance_bosses.erase(instance_id)
+	var zm = ZoneManager
+	if zm == null:
+		return
+	var hand := ""
+	if killer != null and is_instance_valid(killer) and "entity_id" in killer:
+		hand = str(killer.entity_id)
+	zm.mark_instance_cleared(instance_id, hand)
+
 
 ## Per-frame schedule tick: fires spawns when timers hit zero and
 ## sweeps unclaimed bosses whose window expired.
@@ -568,23 +966,39 @@ func spawn_boss(
 		GameLog.info("SpawnService: boss %s is in a disabled content pack on this shard" % boss_template_id)
 		return null
 
-	var boss = Entity.new()
+	# A boss is an ENEMY BODY, not a bare Entity. It used to be Entity.new(),
+	# which meant every shared behaviour had to be bolted on one at a time:
+	# kill rewards by one hook, the deposit roll by another, no AI, no aggro
+	# table, no combat component stack, no model. Now it is the same body
+	# `spawn_enemy` builds, so Enemy._on_died pays and drops once, and the
+	# boss path below keeps only what is genuinely boss-shaped (announcement,
+	# world-boss bookkeeping).
+	var boss = EnemyScript.new()
+	boss.enemy_data = boss_data
 	boss.display_name = boss_name if boss_name != "" else boss_data.display_name
 	boss.entity_type = Entity.EntityType.ENEMY
-	boss.level = boss_data.level
-	boss.faction = Entity.Relation.HOSTILE
+	boss.relation = Entity.Relation.HOSTILE
 	boss.faction_id = boss_data.faction
-	# Carry the template on the node: KillRewards reads enemy_data for
-	# xp/gold, achievement listeners classify boss/elite, and
-	# WorldStateProjection only projects entities carrying enemy_data.
-	boss.enemy_data = boss_data
+	boss.level = boss_data.level
+
+	# Species modifiers shift stats, so apply them before copying stats.
+	if "species_id" in boss_data and str(boss_data.species_id) != "":
+		var species = data_service.get_species(str(boss_data.species_id))
+		if species != null:
+			boss.apply_species(species)
 
 	# Apply stats from the template through the one seeder (primaries +
 	# the crit identity; a boss authors a high crit pair).
 	boss_data.apply_stats_to(boss)
-
+	# The template's health is authored AT its own level (the vault warden is
+	# L62 / 9500 hp), so it is not scaled again here -- the same read
+	# `_create_enemy` uses. Scaling by the boss's own level double-counted it
+	# and tripled the pool (9500 -> 67450).
 	boss.max_health = boss_data.health
-	boss.current_health = boss_data.health
+	boss.current_health = boss.max_health
+	# Mark the pre-applied data so Enemy._ready's _load_from_data() does not
+	# clobber the authored level and scaled pool back to template defaults.
+	boss.spawn_data_applied = true
 
 	# Create spawn metadata with notification settings
 	var mtype: int = metadata_type
@@ -629,6 +1043,13 @@ func spawn_boss(
 		parent_node.add_child(boss)
 	boss.global_position = position
 
+	# AI from the template, the same surface spawn_enemy/spawn_enemy_direct
+	# use: without a brain the body stands inert and its aggro table is
+	# unreachable.
+	var boss_ai = EnemyAIScript.new()
+	boss_ai.configure_from_data(boss_data)
+	boss.attach_ai(boss_ai)
+
 	# Nameplate law: world bosses read large. Use the explicit
 	# boss_name (schedule configs may use a display alias).
 	FloatingName.ensure(boss, boss.display_name, "boss", {"big": true})
@@ -652,14 +1073,11 @@ func spawn_boss(
 
 	_world_bosses[boss.entity_id] = boss
 
-	# Boss death -> kill rewards: bare Entities skip Enemy._on_died, so
-	# nothing ever emitted kill_rewarded for a boss kill (no XP/gold,
-	# no quest kill objectives, no achievements, no horde participation).
-	# Route through KillRewards exactly like the enemy death path does;
-	# its credit resolution (direct killer or threat owner) applies to
-	# the killer argument Entity.die already carries. Connected BEFORE
-	# any consumer's died-hook (hordes connect after spawn returns) so
-	# kill_rewarded arrives while a running horde can still credit it.
+	# A boss is an Enemy now, so Enemy._on_died already rolls the deposit and
+	# pays the kill through KillRewards before it emits `died`. This hook is
+	# therefore ANNOUNCEMENT ONLY -- the world-boss defeat callout, which no
+	# shared body owes anyone. (It used to roll loot and pay rewards here;
+	# keeping either would have paid a boss kill twice.)
 	if boss.has_signal("died") and not boss.died.is_connected(_on_boss_entity_died):
 		boss.died.connect(_on_boss_entity_died.bind(boss, mtype == SpawnMetadata.SpawnType.WORLD_BOSS))
 
@@ -680,13 +1098,14 @@ func spawn_boss(
 
 	return boss
 
-## Entity.die(killer) handler for bare-Entity bosses: pays kill rewards
-## exactly like Enemy._on_died does (KillRewards resolves credit, grants
-## XP/gold, emits EventHub.kill_rewarded for quests/achievements/hordes).
-func _on_boss_entity_died(killer, boss, is_world_boss: bool = false) -> void:
+## Boss death hook -- ANNOUNCEMENT ONLY. A boss built by spawn_boss is an
+## Enemy body now, so Enemy._on_died has already rolled its authored deposit
+## and paid the kill (KillRewards) by the time `died` fires; re-paying or
+## re-rolling here would double both. What remains boss-shaped is the
+## world-boss defeat callout below.
+func _on_boss_entity_died(_killer, boss, is_world_boss: bool = false) -> void:
 	if boss == null or not is_instance_valid(boss):
 		return
-	KillRewards.award_kill(boss, killer)
 	# Spawns announce ("X has appeared!"); kills stayed silent. Mirror the
 	# spawn callout -- but only for TRUE world bosses: horde wave champions
 	# share this death handler (they connect with is_world_boss=false), and
@@ -1196,7 +1615,9 @@ func spawn_all_offering_npcs() -> void:
 	for npc_data in all_npcs:
 		if npc_data == null:
 			continue
-		if _spawned_offering_npcs.has(npc_data.id):
+		# The roster (or an earlier sweep) already owns this id: placing a
+		# second body would give one NPC two seats.
+		if live_npc(npc_data.id) != null:
 			continue
 		if npc_data.includes.is_empty():
 			continue
@@ -1221,10 +1642,26 @@ func spawn_all_offering_npcs() -> void:
 		var zone_world := str(zone_data.get("world_id"))
 		if not zone_world.is_empty() and zone_world != "main":
 			continue
-		var spawn_pos: Vector3 = zone_data.bind_point + npc_data.spawn_offset
+		# The authored point is PLANAR (metres from the zone's origin); the
+		# body stands on a globe. One door does the conversion -- the zone
+		# spawner's own bearing/reach law -- and a zone with no landmark
+		# anchor keeps the planar frame with the reason in the log, never a
+		# silent 123 m walk for the player.
+		var planar_pos: Vector3 = zone_data.bind_point + npc_data.spawn_offset
+		var spawn_pos: Vector3 = planar_pos
+		var zone_anchor: Variant = ZonePins.zone_globe_position(zone_id)
+		if zone_anchor is Vector3:
+			# The landmark answers a DIRECTION; the radius is the world's own,
+			# the same setting the globe boot consumes.
+			var world_radius: float = ZoneSpawner.world_radius()
+			var anchor_pos: Vector3 = (zone_anchor as Vector3).normalized() * world_radius
+			spawn_pos = ZoneSpawner.planar_to_surface(planar_pos, anchor_pos, world_radius)
+		else:
+			GameLog.info("SpawnService: NPC '%s' in '%s' has no landmark anchor -- placed in the planar frame" % [
+				npc_data.id, zone_id])
 		var entity := spawn_npc_entity(zone_id, spawn_pos, npc_data)
 		if entity != null:
-			_spawned_offering_npcs[npc_data.id] = entity
+			claim_npc(npc_data.id, entity)
 			spawned += 1
 
 	GameLog.info("SpawnService: Spawned %d offering NPCs" % spawned)

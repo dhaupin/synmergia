@@ -22,6 +22,22 @@ func _check(label: String, cond: bool) -> void:
 		_fails += 1
 		print("  FAIL " + label)
 
+## The crafter's body: the level gate reads a registered entity, so every
+## recipe above the level-1 hand-craft rung needs one (the same door a real
+## player walks). These probes used to craft bodyless because an unresolved
+## level silently counted as a pass.
+func _body(pid: String, level: int) -> Node:
+	var BodyScript = load("res://entities/player/player_base.gd")
+	var body = BodyScript.new()
+	body.display_name = pid
+	body.entity_id = pid
+	body.level = level
+	root.add_child(body)
+	var es = root.get_node_or_null("EntityService")
+	if es != null and es.has_method("register_entity"):
+		es.register_entity(body, null, pid)
+	return body
+
 func _count_id(bag, item_id: String) -> int:
 	var total := 0
 	for slot in bag._inventory:
@@ -143,6 +159,7 @@ func _run() -> void:
 	reed_bag.set_owner_id("craft_reed")
 	inv_svc.register_inventory("craft_reed", reed_bag)
 	reed_bag.add_item(ds.get_item("res_timber"), 1)
+	_body("craft_reed", 2)
 	var reed: Dictionary = cs.craft("craft_reed", "recipe_reed_breather")
 	_check("the reed breather crafts as an ITEM through the purse", \
 		bool(reed["ok"]) and _count_id(reed_bag, "acc_breather_reed") == 1 \
@@ -155,6 +172,7 @@ func _run() -> void:
 	inv_svc.register_inventory("craft_kite", kite_bag)
 	kite_bag.add_item(ds.get_item("res_timber"), 6)
 	kite_bag.add_item(ds.get_item("res_stone"), 1)
+	_body("craft_kite", 5)
 	var kite: Dictionary = cs.craft("craft_kite", "recipe_weaver_kite")
 	var ride = root.get_node_or_null("RideService")
 	var owns: bool = ride != null and ride.has_method("owns_mount") \

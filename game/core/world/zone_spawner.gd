@@ -130,6 +130,40 @@ func seat_dir(anchor: Vector3, bearing_deg: float, reach: float) -> Vector3:
         return dir   # no legal ground in reach: the authored seat stands
 
 
+## PLANAR ZONE SPACE -> GLOBE SURFACE. A zone's authored point is metres from
+## the zone's own origin in its tangent plane (+x east, +z north of the zone's
+## anchor). The spawner's own reach unit is `arc_m / radius`, so this converts
+## metres into it and then runs the SAME law `_dir_for` + `surface_for_dir` use
+## -- one frame, one walk height, one radius. Data-authored NPCs used to be
+## placed as raw planar metres into a globe world, which is why the village
+## elder stood 123 m from the seat its data placed him at.
+## The radius every other placement law reads: the project setting the globe
+## boot consumes (`synmergia/world/planet_radius`), not the default constant --
+## the prototype globe is 100 m and the shipped world is 20 km, so a constant
+## here would place an NPC 20 km off a 100 m planet.
+static func world_radius() -> float:
+        return maxf(float(ProjectSettings.get_setting("synmergia/world/planet_radius", 20000.0)), 1.0)
+
+
+static func planar_to_surface(planar: Vector3, anchor: Vector3, radius: float) -> Vector3:
+        var r: float = maxf(radius, 1.0)
+        var up: Vector3 = anchor.normalized()
+        if up.length_squared() < 0.000001:
+                return Vector3.ZERO
+        var east: Vector3 = Vector3(0, 1, 0).cross(up).normalized()
+        if east.length_squared() < 0.000001:
+                east = Vector3(1, 0, 0).cross(up).normalized()
+        var north: Vector3 = up.cross(east).normalized()
+        var flat := Vector2(planar.x, planar.z)
+        var reach: float = flat.length() / r
+        var dir: Vector3 = up
+        if reach > 0.000001:
+                var bearing: float = atan2(planar.z, planar.x)
+                dir = (up + east * (reach * cos(bearing)) + north * (reach * sin(bearing))).normalized()
+        var h: float = TerrainGen.terrain_height(dir, TerrainGen.world_seed_bytes())
+        return dir * (r + h + 0.4)
+
+
 ## The world-space surface point for a bearing/reach on an anchor
 ## (renderer-agnostic: reads the shared walk law, so it is honest under
 ## the clipmap and the retired streamer alike). Rides the seat law, so a

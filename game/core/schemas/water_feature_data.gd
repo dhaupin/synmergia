@@ -2,11 +2,19 @@
 ## delta's foam (#188) and the waterfall's face and spray (#187).
 ##
 ## LAW vs PAINT, and the line is deliberate. The laws stay where they are:
-## the fall threshold is `TerrainGen.WATERFALL_MIN_DROP` (the constant the
+## the paint law's floor is `TerrainGen.WATERFALL_MIN_DROP` (the constant the
 ## seam mask already uses) and the per-segment falls are `RiverSpec.drops`,
 ## carried to the renderer on the volume as `corridor_drops`. This record owns
-## only what a designer retunes to change how a fall or a mouth READS --
-## colours, alphas, and how wide the foam band and the spray cards are.
+## what a designer retunes to change how a fall or a mouth READS -- colours,
+## alphas, widths, and `fall_shelf_k`, the multiple of the river's OWN median
+## descent a segment must beat before it reads as a shelf rather than a rapid.
+##
+## That knob is a LOOK threshold, so it is not the seam constant: it NARROWS
+## the seam set and can never widen it (every drawn fall is a painted seam),
+## and a river that descends hard everywhere -- a chute -- draws no separate
+## falls at all, because splitting its ribbon segment by segment erases the
+## water surface. Measured on the shipped seed at the seam constant alone:
+## three of ten rivers fell on every segment and drew zero water.
 ##
 ## EVERY WIDTH HERE IS A RATIO, never meters. A river's drawn width scales with
 ## the planet radius, so a meter literal would read differently on the moon
@@ -55,6 +63,13 @@ const DATA_ID: String = "water_features"
 @export var fall_spray_radius_k: float = 1.6
 @export var fall_spray_depth_k: float = 0.25
 
+## THE SHELF (#187 look law): how many times the river's OWN median segment
+## descent a segment must drop before a fall face is drawn. Above the median by
+## construction, so at most half a river's segments can ever fall and the water
+## surface always survives. 1.0 or below is refused by name: it would declare
+## the river's ordinary descent a fall.
+@export var fall_shelf_k: float = 1.5
+
 static var _current: WaterFeatureData = null
 
 
@@ -99,6 +114,8 @@ func refusal() -> String:
 		return "water_features: fall_spray_radius_k %.2f is outside (0, 8]" % fall_spray_radius_k
 	if fall_spray_depth_k < 0.0 or fall_spray_depth_k > 2.0:
 		return "water_features: fall_spray_depth_k %.2f is outside [0, 2]" % fall_spray_depth_k
+	if fall_shelf_k <= 1.0 or fall_shelf_k > 8.0:
+		return "water_features: fall_shelf_k %.2f is outside (1, 8] (a shelf must be steeper than the river's own median descent)" % fall_shelf_k
 	if foam_alpha <= 0.0 or foam_alpha > 1.0:
 		return "water_features: foam_alpha %.2f is outside (0, 1]" % foam_alpha
 	if fall_face_alpha <= 0.0 or fall_face_alpha > 1.0:

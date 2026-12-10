@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "npc_skill_academy_village"
+model_id = "npc_academy_trainer"
 display_name = "Warden Trainer"
 description = "A retired campaign warden who drills the village's young fighters. The Academy's reach is long -- the basics are taught wherever a student stands."
 level = 40
@@ -16,5 +17,6 @@ spawn_offset = Vector3(2, 0, 4)
 zone_id = "zone_village_center"
 includes = [
   {"type": "dialogue", "dialogue_id": "warden_trainer_intro"},
-  {"type": "offering", "ref_id": "skill_academy"}
+  {"type": "offering", "ref_id": "skill_academy"},
+  {"type": "quest", "quest_ids": ["quest_drill_yard"]}
 ]

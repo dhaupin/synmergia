@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Item" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/item.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "item_gear_breastplate_canon"
+display_name = "Concord Breastplate"
+description = "Plate of the Concord pattern, authored once at canon girth. It wraps a broad body and a narrow one alike: the fit law scales it to the chest it covers."
+icon_path = "res://icons/items/sealed_crate.png"
+item_category = 1
+rarity = 1
+equip_slot = 2
+armor_type = 4
+gear_model_id = "gear_armor_chest_canon"
+attach_bone = "chest"
+gear_fit = 1
+gear_region = "chest"
+stack_size = 1
+sell_price = 45
+buy_price = 620
+required_level = 10

@@ -73,6 +73,16 @@ func resolve_delegation(drop: Dictionary, candidate_id: String) -> String:
 	if candidate_id == "":
 		return "no-candidate"
 
+	# 0. An explicit SHARE. A party kill used to deposit one bag that the first
+	# arrival emptied, so a round-robin was a reservation on a pile, not a
+	# split. The deposit seam now creates one drop per member's share, and this
+	# is the layer that makes it theirs: nobody else may lift it, not even the
+	# member who landed the kill (the credit-player deadlock breaker is about a
+	# party member who wandered off, not about taking someone's share).
+	var share_for := str(drop.get("share_for", ""))
+	if share_for != "" and share_for != candidate_id:
+		return _not_you(drop, candidate_id, "party_share")
+
 	# 1. Karma gate (future faction/honor systems; no-op by default).
 	if drop.has("karma_min"):
 		var karma: int = -2147483648
@@ -187,6 +197,14 @@ func _smart_class_route(drop: Dictionary, members: Array, fallback: String) -> S
 
 ## Advance the pointer when the designated member actually picks up.
 func _on_drop_picked_up(drop_id: String, player, _items: Array) -> void:
+	# A split share already advanced the pointer when it was ASSIGNED (see
+	# party_share_plan); advancing again on pickup would skip the next member.
+	var drop: Dictionary = {}
+	var gls = _resolve("GroundLootService")
+	if gls != null and gls.has_method("get_drop"):
+		drop = gls.get_drop(drop_id)
+	if str(drop.get("share_for", "")) != "":
+		return
 	var entry: Dictionary = _pending_designations.get(drop_id, {})
 	if entry.is_empty():
 		return
@@ -229,6 +247,117 @@ func build_enemy_drop_options(credit_player_id: String, base_options: Dictionary
 	return options
 
 
+## ---------------------------------------------------------------------------
+## PARTY SPLIT -- who owns which piece of one kill
+## ---------------------------------------------------------------------------
+
+## Decides how a kill's ITEMS divide among the party members who are actually
+## in the room. Currency is deliberately not here: the killer keeps the coin.
+##
+## Returns {party_id, rule, reason, recipients, shares:[{recipient, items}]}.
+## `shares` is empty when the split does not apply (solo, free-for-all, or a
+## rule that hands the pile to one hand); the caller then deposits one bag
+## exactly as before. ROUND_ROBIN deals the items one at a time from the
+## party's turn marker, so the same seed and roster reproduce the same split,
+## and advances the marker by what it dealt -- not by who happens to walk over.
+func party_share_plan(credit_player_id: String, items: Array, zone_id: String = "") -> Dictionary:
+	var out := {
+		"party_id": "", "rule": Policy.FREE_FOR_ALL, "reason": "",
+		"recipients": [], "shares": [],
+	}
+	if credit_player_id == "":
+		out["reason"] = "no credited hand"
+		return out
+	if items.is_empty():
+		out["reason"] = "nothing to split"
+		return out
+	var party: Dictionary = _party_of(credit_player_id)
+	if party.is_empty():
+		out["reason"] = "solo -- the killer takes the bag"
+		return out
+	var party_id := str(party.get("party_id", ""))
+	var policy := int(party.get("loot_rule", Policy.FREE_FOR_ALL))
+	out["party_id"] = party_id
+	out["rule"] = policy
+	if policy == Policy.FREE_FOR_ALL:
+		out["reason"] = "free for all -- one open bag, by the party's own rule"
+		return out
+	var eligible: Array = _eligible_members(party, zone_id)
+	if eligible.size() < 2:
+		out["reason"] = "one member present in this room -- no split to make"
+		return out
+	if policy != Policy.ROUND_ROBIN:
+		# LEADER and MASTER_LOOTER mean one hand holds the pile by design; the
+		# designation the pickup gate already computes names that hand.
+		out["reason"] = "the party rule holds the pile for the leader"
+		return out
+
+	var members: Array = eligible
+	var start := 0
+	var marker := str(_round_robin_next.get(party_id, ""))
+	if marker != "" and members.has(marker):
+		start = members.find(marker)
+	var shares: Array = []
+	var by_recipient: Dictionary = {}
+	for i in items.size():
+		var recipient := str(members[(start + i) % members.size()])
+		if not by_recipient.has(recipient):
+			by_recipient[recipient] = []
+			var share := {"recipient": recipient, "items": by_recipient[recipient]}
+			shares.append(share)
+		by_recipient[recipient].append(items[i])
+	_round_robin_next[party_id] = str(members[(start + items.size()) % members.size()])
+	out["recipients"] = by_recipient.keys()
+	out["shares"] = shares
+	out["reason"] = "round robin over %d members, %d items" % [members.size(), items.size()]
+	return out
+
+
+## A member only shares a kill if their body is IN THIS ROOM. A member who
+## left, died out of the room or never came is not in the lottery -- otherwise
+## half the loot lands on a body in another zone nobody can pick up.
+func _eligible_members(party: Dictionary, zone_id: String) -> Array:
+	var roster: Array = party.get("members", [])
+	var out: Array = []
+	if roster.size() < 2:
+		return out
+	var zm = _resolve("ZoneManager")
+	var es = _resolve("EntityService")
+	for member_id in roster:
+		var mid := str(member_id)
+		if mid == "":
+			continue
+		if zone_id == "":
+			# No room context (a headless service call): trust the roster.
+			out.append(mid)
+			continue
+		if es == null or not es.has_method("get_entity"):
+			continue
+		var body = es.get_entity(mid)
+		if body == null or not is_instance_valid(body):
+			continue
+		if zm == null or not zm.has_method("get_entity_zone_id"):
+			continue
+		if str(zm.get_entity_zone_id(body)) == zone_id:
+			out.append(mid)
+	return out
+
+
+## Tell the hands what happened, once per share. A member reading about
+## someone else's piece must see whose it is -- an unowned loot line is the
+## bug this lane exists to kill.
+func announce_share(killer_id: String, recipient_id: String, item_id: String, quantity: int) -> void:
+	var qty := maxi(quantity, 1)
+	if recipient_id == killer_id:
+		_toast(killer_id, "Loot: %s x%d -- yours (your kill)" % [item_id, qty],
+			"lootshare:%s:%s" % [killer_id, item_id])
+		return
+	_toast(recipient_id, "Loot: %s x%d -- your share from %s" % [item_id, qty, killer_id],
+		"lootshare:%s:%s" % [recipient_id, item_id])
+	_toast(killer_id, "Loot: %s x%d -> %s (party share)" % [item_id, qty, recipient_id],
+		"lootshare:%s:%s:%s" % [killer_id, item_id, recipient_id])
+
+
 ## Guild-locked drop: only that guild's members may loot it.
 func create_guild_drop(guild_id: String, position: Vector3, items: Array,
 		currency: Dictionary = {}) -> String:
@@ -248,6 +377,8 @@ func create_guild_drop(guild_id: String, position: Vector3, items: Array,
 ## Human-readable reservation for HUD/toasts.
 func describe_reservation(drop: Dictionary) -> String:
 	match str(drop.get("reserved_reason", "")):
+		"party_share":
+			return "reserved (this is another member's share)"
 		"karma":
 			return "reserved (karma requirement)"
 		"guild":

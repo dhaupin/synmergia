@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_meadow_moth_swarm"
+display_name = "Moths at the Meadow Edge"
+description = "The elder says the moths have been thickening at the meadow's edge since the wolves thinned. Thin them and see what they are gathering on."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_village_elder"
+turn_in_npc_id = "npc_village_elder"
+min_level = 1
+max_level = 10
+required_quests = ["quest_wolves_hunt"]
+previous_quest_id = "quest_wolves_hunt"
+objectives = [{"id": "kill_moths", "type": 0, "target": "Gloam Whisp Moth", "count": 6}]
+rewards = [{"type": "gold", "id": "", "quantity": 120}, {"type": "experience", "id": "", "quantity": 220}]
+gold_reward = 120
+xp_reward = 220
+next_quest_id = "quest_forest_edge_watch"
+icon_path = "res://icons/quests/wolf_hunt.png"
+map_marker = "kill"

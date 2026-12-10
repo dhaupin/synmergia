@@ -307,7 +307,9 @@ func _resolve_model() -> ModelData:
 		return null
 	_model_data_cache = DataService.get_model(enemy_data.model_id)
 	if _model_data_cache == null:
-		GameLog.warn("Enemy: model_id not found: " + enemy_data.model_id)
+		# The state name comes from the data's own door, so the log says the
+		# same sentence the test and any tooltip say.
+		GameLog.warn("Enemy: " + enemy_data.model_state(null))
 	return _model_data_cache
 
 
@@ -318,14 +320,29 @@ func _mount_model() -> void:
 	var model := _resolve_model()
 	if model == null or model.asset_path.is_empty():
 		return
+	if not _mount_base_model(model):
+		return
+	_update_model_anim(false)
+	_mount_lod_chain(model)
+	GameLog.info("Enemy: mounted model %s" % model.id)
+
+
+## Mount LEVEL 0 -- the record's own asset -- under ModelRoot, hide the
+## author's placeholder mesh, and cache its AnimationPlayer. Split out of
+## _mount_model so a probe can mount a record it authored itself: the LOD
+## swap is only testable when a real level 0 sits next to the variants.
+## Returns false (with a named warning) when the asset cannot be mounted.
+func _mount_base_model(model: ModelData) -> bool:
+	if model == null or model.asset_path.is_empty():
+		return false
 	var path := model.asset_path
 	if not ResourceLoader.exists(path):
 		GameLog.warn("Enemy: model asset missing: " + path)
-		return
+		return false
 	var packed := load(path) as PackedScene
 	if packed == null:
 		GameLog.warn("Enemy: model asset failed to load: " + path)
-		return
+		return false
 	var root := Node3D.new()
 	root.name = "ModelRoot"
 	add_child(root)
@@ -339,9 +356,7 @@ func _mount_model() -> void:
 	for c in get_children():
 		if c is MeshInstance3D:
 			c.visible = false
-	_update_model_anim(false)
-	_mount_lod_chain(model)
-	GameLog.info("Enemy: mounted model %s" % model.id)
+	return true
 
 
 ## Build the record's LOD chain now, hidden, so a swap at range is a
@@ -398,6 +413,13 @@ func _apply_model_lod() -> void:
 		base.visible = want == 0
 	for level in _model_lod_roots.keys():
 		_model_lod_roots[level].visible = int(level) == want
+
+
+## The level the swap currently shows (0 = full detail). Observable so a
+## probe can assert the switch happened without reading private state, and
+## so a debug overlay can print it.
+func current_model_lod_level() -> int:
+	return _model_lod_level
 
 
 ## Hitbox Profile System: resolve this creature's HitboxProfile from
@@ -563,6 +585,15 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	# attacker (or nobody). Found by the horde rewards test: a one-shot
 	# slime kill paid the stale damager.
 	if _is_valid_damager(source):
+		_last_damager = source
+	# Attribution is BROADER than combatancy: a source that identifies itself
+	# (entity_id/player_id) but is not a body -- an environment effect, a
+	# scripted killer, a stub in a script-mode receipt -- still dealt the blow,
+	# and the instance clear's `cleared_by` names the hand that did it. Threat,
+	# aggro and targeting keep the stricter gate above; this only records who
+	# to attribute a death to, and a freed node is never credited.
+	elif source != null and is_instance_valid(source) \
+			and ("entity_id" in source or "player_id" in source):
 		_last_damager = source
 	# GENERAL POWER SCALING: the world level law lands before armor (and
 	# before shields below), at the terminal receiver. This is what makes a
@@ -733,7 +764,12 @@ func _on_died() -> void:
 		KillRewards.award_kill(self, _last_damager)
 	# Unify with base Entity death semantics so combat systems
 	# (CombatSystem death hooks, threat cleanup) see one signal.
-	died.emit(null)
+	# The killer travels WITH the signal: `died` declares `died(killer)` and
+	# emitting null made every listener that wanted the hand (the instance
+	# clear's `cleared_by` is one) reach for a private instead. Every existing
+	# listener ignores the argument, so this is additive truth, not a shape
+	# change. The authoritative id-level record is still `entity_died`.
+	died.emit(_last_damager)
 	despawned_from_world()
 	queue_free()
 
@@ -748,49 +784,12 @@ func despawned_from_world() -> void:
 
 
 func _roll_and_drop_loot() -> void:
-	# Node-level loot_table_id wins; fall back to the enemy_data schema
-	# so scene-placed enemies (world_playable copies AI ranges but not
-	# every data field) and any spawn path that only sets enemy_data
-	# still roll their table.
-	var table_id := loot_table_id
-	if table_id.is_empty() and enemy_data != null:
-		table_id = str(enemy_data.loot_table_id)
-	if table_id.is_empty():
-		return
-
-	var path := "res://data/loot_tables/%s.tres" % table_id
-	var table: LootTable = load(path) as LootTable
-	if not table:
-		GameLog.warn("Enemy: loot table not found for id '%s' (dropping base loot only)" % table_id)
-		return
-
-	# Global event drop bonus (data/events drop_rate_multiplier). Scales the
-	# table's base chance + per-entry rates; 1.0 with no open event.
-	var drop_mult := EventService.drop_multiplier(int(level) if "level" in self else 0)
-	var result := table.roll_drop(null, drop_mult)
-	for item in result.items:
-		GameLog.info("  loot: %s x%d" % [item.get("item_id", ""), item.get("quantity", 1)])
-
-	for cid in result.currency:
-		GameLog.info("  currency: %s %d" % [cid, result.currency[cid]])
-
-	# Spawn a real ground drop at the corpse. GroundLootService resolves
-	# the {item_id, quantity} dicts into Item instances. The gate matches
-	# create_drop's own emptiness law (items OR currency): gating on items
-	# alone silently threw away currency-only rolls -- with the shipped wolf
-	# table ~46% of kills roll no item while 90% roll gold, so nearly half of
-	# all kill loot (the coin) never reached the ground. Kill credit rides
-	# along too so LootRulesService can apply party delegation rules.
-	if GroundLootService and (not result.items.is_empty() or not result.currency.is_empty()):
-		var drop_pos := global_position + Vector3(0.0, -0.5, 0.0)
-		var options := {
-			"source": "enemy",
-			"currency": result.currency,
-			"despawn_seconds": GroundLootService.DEFAULT_DESPAWN_SECONDS,
-		}
-		if LootRulesService != null and LootRulesService.has_method("build_enemy_drop_options"):
-			options = LootRulesService.build_enemy_drop_options(_loot_credit_player_id(), options)
-		GroundLootService.create_drop(drop_pos, result.items, options)
+	# The roll itself lives in one place (`core/combat/loot_drop.gd`) because a
+	# boss spawned by SpawnService is a base Entity with no Enemy drop path --
+	# it calls the same helper from its own death, and this is the only
+	# implementation of "a template's deposit lands on the ground".
+	var LootDrop = preload("res://core/combat/loot_drop.gd")
+	LootDrop.roll_and_drop(self, _loot_credit_player_id())
 
 
 ## Loot-credit resolution: same order as the XP/kill-reward hook (direct

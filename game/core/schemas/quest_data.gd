@@ -97,6 +97,12 @@ enum Difficulty {
 
 # Repeatability
 @export var is_repeatable: bool = false
+## How long a repeatable quest waits before it can be earned again, in hours.
+## 0 means the record authored NO cadence, and QuestService refuses to accept a
+## DAILY/WEEKLY quest without one (a silent 24 h default is not a law). The
+## cadence is scheduled on RespawnClock, so it is one time line with every
+## other return, and a test advances it instead of waiting.
+@export var reset_hours: float = 0.0
 @export var max_completions: int = 0         # 0 = infinite
 
 func _init() -> void:

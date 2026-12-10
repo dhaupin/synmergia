@@ -6,6 +6,7 @@
 script = ExtResource("1")
 id = "guard_gate"
 display_name = "Gate Guard"
+model_id = "npc_guard_village"
 level = 12
 health = 300
 attack_power = 22

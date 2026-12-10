@@ -143,10 +143,28 @@ enum TabletDomain {
 	VOID
 }
 
+## How a gear model fits a body (see GearMount and BodyProfile).
+## The asset is authored ONCE at canon size; the body's profile supplies the
+## ratio, so there is no second model per body type.
+enum GearFit {
+	BONE,    ## scale = the attach bone's length ratio (a weapon follows the arm)
+	GIRTH,   ## scale = the body's girth for this region (armour follows the torso)
+	HEIGHT   ## scale = standing height / canon height (whole-body pieces)
+}
+
 @export var id: String = ""
 @export var display_name: String = "Item"
 @export var description: String = ""
 @export var icon_path: String = ""
+
+# Gear visual (one asset, scaled to the body -- GearMount)
+@export var gear_model_id: String = ""   ## ModelData id of the gear mesh
+@export var attach_bone: String = ""     ## bone the gear hangs from (hand_r, chest, ...)
+@export var gear_fit: GearFit = GearFit.BONE
+@export var gear_region: String = ""     ## shoulder/chest/waist/hip, for GearFit.GIRTH
+## A piece that comes in two: mounts on attach_bone AND its mirror, one asset
+## (the mirror convention lives in rigstruct/skeleton.json, not here).
+@export var gear_pair: bool = false
 
 # Classification
 @export var item_category: ItemCategory = ItemCategory.MISC
@@ -600,6 +618,14 @@ func to_dict() -> Dictionary:
 		"display_name": display_name,
 		"description": description,
 		"icon_path": icon_path,
+		# The gear-VISUAL fields ride the save. Without them a reloaded sword
+		# came back with no gear_model_id and silently drew nothing -- the
+		# one-asset law depends on the item keeping these.
+		"gear_model_id": gear_model_id,
+		"attach_bone": attach_bone,
+		"gear_fit": gear_fit,
+		"gear_region": gear_region,
+		"gear_pair": gear_pair,
 		"item_category": item_category,
 		"rarity": rarity,
 		"equip_slot": equip_slot,
@@ -665,6 +691,42 @@ func to_dict() -> Dictionary:
 		"self_rez_cooldown": self_rez_cooldown
 	}
 
+## A persistence store JSON-encodes its values (the memory/Postgres adapters
+## store JSON strings), so a Vector3 arrives as "(1, 1, 1)" and a Color as
+## "(1, 1, 1, 1)". Assigning either String straight onto the typed property is
+## a runtime error that ABORTS the whole item load -- which silently dropped
+## the item (and every field after it) from a reloaded bag. Decode instead of
+## trusting the type, and fall back to the field's own default.
+static func _decode_vec3(v: Variant) -> Vector3:
+	if v is Vector3:
+		return v
+	if v is Vector2:
+		return Vector3((v as Vector2).x, (v as Vector2).y, 0.0)
+	if v is String:
+		var text := str(v).strip_edges()
+		if text.begins_with("(") and text.ends_with(")"):
+			text = text.substr(1, text.length() - 2)
+		var parts := text.split(",", false)
+		if parts.size() == 3:
+			return Vector3(float(parts[0]), float(parts[1]), float(parts[2]))
+	return Vector3.ONE
+
+
+static func _decode_color(v: Variant) -> Color:
+	if v is Color:
+		return v
+	if v is String:
+		var text := str(v).strip_edges()
+		if text.begins_with("(") and text.ends_with(")"):
+			text = text.substr(1, text.length() - 2)
+		var parts := text.split(",", false)
+		if parts.size() == 4:
+			return Color(float(parts[0]), float(parts[1]), float(parts[2]), float(parts[3]))
+		if parts.size() == 3:
+			return Color(float(parts[0]), float(parts[1]), float(parts[2]), 1.0)
+	return Color.WHITE
+
+
 static func from_dict(data: Dictionary) -> Item:
 	const __Item__ = preload("res://core/schemas/item.gd")
 	var item: Item = __Item__.new()
@@ -672,6 +734,11 @@ static func from_dict(data: Dictionary) -> Item:
 	item.display_name = data.get("display_name", "Item")
 	item.description = data.get("description", "")
 	item.icon_path = data.get("icon_path", "")
+	item.gear_model_id = str(data.get("gear_model_id", ""))
+	item.attach_bone = str(data.get("attach_bone", ""))
+	item.gear_fit = data.get("gear_fit", GearFit.BONE)
+	item.gear_region = str(data.get("gear_region", ""))
+	item.gear_pair = bool(data.get("gear_pair", false))
 	item.item_category = data.get("item_category", ItemCategory.MISC)
 	item.rarity = data.get("rarity", Rarity.COMMON)
 	item.equip_slot = data.get("equip_slot", EquipSlot.NONE)
@@ -725,9 +792,9 @@ static func from_dict(data: Dictionary) -> Item:
 	item.cooldown = float(data.get("cooldown", 0.0))
 	item.duration = float(data.get("duration", 0.0))
 	item.model_path = data.get("model_path", "")
-	item.color = data.get("color", Color.WHITE)
+	item.color = _decode_color(data.get("color", Color.WHITE))
 	item.furnishing_category = data.get("furnishing_category", "")
-	item.furnishing_size = data.get("furnishing_size", Vector3.ONE)
+	item.furnishing_size = _decode_vec3(data.get("furnishing_size", Vector3.ONE))
 	item.is_placeable = data.get("is_placeable", false)
 	# placement_zones is Array[String]; assigning an untyped JSON array fails
 	# the typed-property check and aborts the whole load (which also drops the

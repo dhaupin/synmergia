@@ -9,7 +9,9 @@
 ##      globe boot; the same node the planar scene uses (one voice).
 ##   2. WILDLIFE: a real globe boot places the roster enemies under
 ##      world_root, each registered with EntityService (as an ENEMY) and
-##      TargetingManager, carrying a live AI brain.
+##      TargetingManager, carrying a live AI brain. The roster it places IS
+##      the authored record (#192): every row of
+##      `WorldContentData.template_ids()` is placed, counted per template.
 ##   3. RESPAWN: killing a tracked enemy schedules a rebuild that lands a
 ##      fresh body at the SAME spawn point.
 ##   4. PLAYER REG: the local globe body is registered as a PLAYER so the
@@ -85,6 +87,39 @@ func _leg_boot_and_bridge() -> void:
 	# WILDLIFE: the roster placed + tracked.
 	var spawns: Array = globe.get("_globe_spawns")
 	_check(spawns.size() >= 4, "the globe places the wildlife roster (%d tracked)" % spawns.size())
+	# EVERY AUTHORED ROW IS PLACED (#192 receipt 3), not merely "some wildlife".
+	# This counts the tracked bodies PER TEMPLATE against the record's plan, so
+	# a row the scene silently skipped (a missing EnemyData, a disabled content
+	# pack, a roster the scene stopped reading) is named here -- and a PREFIX or
+	# index comparison is deliberately not used: the zone spawn tables
+	# materialize into the same respawn list, so a zone body can occupy the slot
+	# after the boot rows and would look like a reordered roster. The counts are
+	# a FLOOR, not an equality, for the same reason (a zone table may place more
+	# of a body the record also places). The authored values themselves
+	# (bearings, reaches, order) are pinned by test_world_placement; this leg's
+	# claim is that the scene PLACES what the record says.
+	var ds = root.get_node_or_null("DataService")
+	var content = ds.get_world_content("main") if ds != null and ds.has_method("get_world_content") else null
+	if _check(content != null, "the world content record resolves for 'main'"):
+		var want: Array = content.template_ids()
+		var placed: Array = []
+		for record in spawns:
+			placed.append(str(record.template_id))
+		var want_counts: Dictionary = {}
+		for template_id in want:
+			want_counts[template_id] = int(want_counts.get(template_id, 0)) + 1
+		var got_counts: Dictionary = {}
+		for template_id in placed:
+			got_counts[template_id] = int(got_counts.get(template_id, 0)) + 1
+		var short: Array = []
+		for template_id in want_counts.keys():
+			var got_n: int = int(got_counts.get(template_id, 0))
+			if got_n < int(want_counts[template_id]):
+				short.append("%s %d/%d" % [str(template_id), got_n, int(want_counts[template_id])])
+		var why: String = "every authored roster row is placed (%d authored rows, %d tracked)" % [want.size(), placed.size()]
+		if not short.is_empty():
+			why = "a roster row was NOT placed: %s (%d authored rows, %d tracked)" % [str(short), want.size(), placed.size()]
+		_check(short.is_empty(), why)
 
 	var es = root.get_node_or_null("EntityService")
 	var tm = root.get_node_or_null("TargetingManager")

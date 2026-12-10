@@ -15,6 +15,10 @@ const CombatMath = preload("res://core/services/combat_math.gd")
 # guarantees that -- same idiom as the 27-call workaround before
 # the autoload was removed.
 const Entity = preload("res://core/entities/entity.gd")
+# THE NET DOOR: a local body's targeted cast asks the intent law before it
+# executes (preload-only; the gate is armed by a live session, and the intent
+# kind -- damage, heal or control -- is derived from the skill).
+const SkillIntentGate = preload("res://core/net/skill_intent_gate.gd")
 signal skill_executed(caster: Entity, skill: Skill, targets: Array)
 signal skill_hit(caster: Entity, target: Entity, skill: Skill, damage: int)
 signal skill_missed(caster: Entity, skill: Skill)
@@ -128,11 +132,35 @@ func execute_skill(caster: Node, skill: Skill, target: Node = null, ground_posit
 	if not skill.can_cast(caster):
 		return {"success": false, "reason": "cannot_cast"}
 
+	# A shot with a wall between the bodies is refused HERE, before the net
+	# gate and before the host resolves it: one geometry law for every
+	# caller (a player's bolt, an enemy's bolt, the host's authoritative
+	# replay), never a second raycast at a call site.
+	if shot_blocked(caster, skill, target):
+		return {"success": false, "reason": LOS_REFUSAL, "targets_hit": [], "damage_dealt": 0}
+
+	# THE NET DOOR: a live session judges this side's cast -- damage, mend or
+	# control -- BEFORE anything executes. Offline play, another body's cast
+	# and a skill the gate cannot route are NOT routed (the gate says so in
+	# `skip`); a refusal stops the cast with the law's own code.
+	var gate: Dictionary = SkillIntentGate.gate(caster, skill, target)
+	if not bool(gate.get("ok", true)):
+		return {"success": false, "reason": str(gate.get("code", "net-refused")),
+			"targets_hit": [], "net": gate}
+
 	# Execute skill. Hitbox-family casts defer target-side effects:
 	# the sweep's _apply_skill_effects owns DoT/CC on LANDED hits only
 	# (skill.execute applying at cast AND the sweep applying per hit
 	# used to double-apply both).
 	var result := skill.execute(caster, target, ground_position, skill.hitbox_size > 0)
+	# The verdict rides with the result, so a caller can tell an unrouted
+	# offline cast from a judged one without reading the session.
+	result["net"] = gate
+	# A JOINED cast is prediction: record the amount it applied locally so the
+	# host's later confirmation settles the target to the authoritative number
+	# and a refusal can undo it. Host and offline casts record nothing.
+	if bool(gate.get("pending", false)):
+		SkillIntentGate.note_prediction(gate, target, result)
 
 	if result.success:
 		skill_executed.emit(caster, skill, result.targets_hit)
@@ -148,6 +176,66 @@ func execute_skill(caster: Node, skill: Skill, target: Node = null, ground_posit
 			create_hitbox(caster, skill, target, ground_position, result.targets_hit)
 
 	return result
+
+## The AUTHORITY door: execute an intent the host has ALREADY judged, with no
+## second trip through the net gate. It is `execute_skill` minus the gate, so
+## the host resolves a peer's cast with the same resources, cooldown, hit math
+## and hitbox sweep a local cast uses -- one effect, not a parallel formula.
+## `HostIntentResolver` is the only caller.
+## LINE OF SIGHT: a ranged skill needs a clear ray between the bodies. The
+## swing's own reach is the baseline -- a melee skill is never judged against
+## geometry it does not cross -- and a self-cast is exempt. The mask is the
+## world's own "solid" layer (props, walls, features), so this is the same
+## geometry law props and players already collide with.
+const LOS_MELEE_M := 3.0
+const LOS_REFUSAL := "no-line-of-sight"
+
+
+func shot_blocked(caster: Node, skill: Skill, target: Node) -> bool:
+	if skill == null or caster == null or target == null:
+		return false
+	if float(skill.range) <= LOS_MELEE_M:
+		return false
+	if target == caster:
+		return false
+	if not (caster is Node3D) or not (target is Node3D):
+		return false
+	var a := caster as Node3D
+	var b := target as Node3D
+	if not a.is_inside_tree() or not b.is_inside_tree():
+		return false
+	var up: Vector3 = Skill.body_up(caster)
+	var from: Vector3 = a.global_position + up * 1.0
+	var to: Vector3 = b.global_position + up * 0.5
+	var world: World3D = a.get_world_3d()
+	if world == null:
+		return false
+	var space := world.direct_space_state
+	if space == null:
+		return false
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.collision_mask = LayerProfile.layer_bit("solid")
+	query.collide_with_areas = false
+	return not space.intersect_ray(query).is_empty()
+
+
+func apply_authoritative(caster: Node, skill: Skill, target: Node = null) -> Dictionary:
+	if skill == null:
+		return {"success": false, "reason": "no-skill", "damage_dealt": 0, "targets_hit": []}
+	if not skill.can_cast(caster):
+		return {"success": false, "reason": "cannot_cast", "damage_dealt": 0, "targets_hit": []}
+	if shot_blocked(caster, skill, target):
+		return {"success": false, "reason": LOS_REFUSAL, "damage_dealt": 0, "targets_hit": []}
+	# Deferral exists so a DAMAGE cast's CC/DoT lands only on a hit that actually
+	# happened. A cast with no damage roll has no miss, so its authored control
+	# lands at cast on the target the host resolved -- otherwise a pure snare
+	# would depend on a sweep finding a body it already holds by name.
+	var defers: bool = skill.hitbox_size > 0 and skill.get_damage_range().y > 0
+	var result := skill.execute(caster, target, Vector3.ZERO, defers)
+	if bool(result.get("success", false)) and skill.hitbox_size > 0:
+		create_hitbox(caster, skill, target, Vector3.ZERO, result.get("targets_hit", []))
+	return result
+
 
 func create_hitbox(caster: Node, skill: Skill, target: Node, ground_position: Vector3, already_hit: Array = []) -> void:
 	var hitbox := HitboxData.new()
@@ -305,7 +393,10 @@ func _apply_skill_effects(skill: Skill, caster, target) -> void:
 	# so every hostile in reach is covered exactly once and a dodged swing
 	# covers nobody. A banded GUARD already ran at cast (ally-support does not
 	# wait on a hit), so the sweep must not re-apply its buffs.
-	var banded_control: bool = skill.scope_bands and skill.control_aoe and skill._has_control_payload()
+	# A banded control rides the control table at EVERY rung (see Skill.execute):
+	# the base row's cap is 1, so a normal body's authored grip controls one
+	# body while an elite's fans to its band's ring and cap.
+	var banded_control: bool = skill.scope_bands and skill._has_control_payload()
 	if banded_control:
 		if not skill._banded_fx_done:
 			skill.apply_banded_control(caster, target, Vector3.ZERO)

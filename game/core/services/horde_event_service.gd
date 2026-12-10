@@ -353,11 +353,8 @@ func _begin_next_wave(horde_id: String) -> void:
 ## wave_defs, each slot carries its own template_id (spawns are laid
 ## out count-first, interleaved around the ring).
 func _build_spawn_queue(h: Dictionary) -> Array:
-	var center_radius := _zone_center_radius(str(h["zone_id"]))
-	var center: Vector3 = center_radius[0]
-	var radius: float = 40.0
-	if float(center_radius[1]) > 10.0:
-		radius = minf(float(center_radius[1]) * 0.6, 60.0)
+	var center: Vector3 = _zone_center_radius(str(h["zone_id"]))[0]
+	var radius: float = _ring_radius(str(h["zone_id"]))
 	var queue: Array = []
 	var total := _wave_mob_total(h)
 	if total <= 0:
@@ -564,6 +561,41 @@ func _wave_boss_template(h: Dictionary) -> String:
 		return str(defs[wave_idx].get("boss_template_id", ""))
 	return ""
 
+## The radius every wave stands on, in metres. ONE source: the spawn queue and
+## a mid-run champion both ask here, so a champion stands on the ring of the
+## wave it leads instead of a second radius literal.
+func _ring_radius(zone_id: String) -> float:
+	var radius: float = 40.0
+	var authored: float = float(_zone_center_radius(zone_id)[1])
+	if authored > 10.0:
+		radius = minf(authored * 0.6, 60.0)
+	return radius
+
+
+## Where a mid-run champion stands: on the wave's own ring, because the finale's
+## seat already belongs to the room's boss (two bosses on one point are one
+## fight with two health bars).
+func _champion_seat(zone_id: String) -> Vector3:
+	return _ring_slot(zone_id, 0, 1, _ring_radius(zone_id),
+		_zone_center_radius(zone_id)[0], 0.0)
+
+
+## The boss a room already owns, if any. An instance id resolves through the
+## instance law, never through a zone record: a room is not a zone.
+func _room_boss(zone_id: String):
+	var zm := get_node_or_null("/root/ZoneManager")
+	if zm == null or not zm.has_method("is_room_id"):
+		return null
+	if not zm.is_room_id(zone_id):
+		return null
+	var ss := get_node_or_null("/root/SpawnService")
+	if ss == null or not ss.has_method("get_instance_boss"):
+		return null
+	var body = ss.get_instance_boss(zone_id)
+	if body == null or not is_instance_valid(body):
+		return null
+	return body
+
 ## Wave boss through the shared spawn_boss pipeline. Mid-horde wave
 ## bosses roll into the next wave on death; the finale (last wave's
 ## boss, or the horde-level boss after the last wave) completes the
@@ -586,27 +618,65 @@ func _spawn_boss(horde_id: String, h: Dictionary) -> void:
 	var is_finale: bool = int(h["wave_number"]) >= int(h["waves"])
 	h["boss_is_finale"] = is_finale
 	var ss := get_node_or_null("/root/SpawnService")
+	var zm := get_node_or_null("/root/ZoneManager")
+	var in_room: bool = zm != null and zm.has_method("is_room_id") and zm.is_room_id(str(h["zone_id"]))
 	# The boss stands with the wave (#232): same surface seat as the ring, so
 	# a horde on the globe never drops its boss at a planar XZ point.
 	var zone_center: Vector3 = _ring_slot(str(h["zone_id"]), 0, 1, 0.0, _zone_center_radius(str(h["zone_id"]))[0], 0.0)
+	# A ROOM'S BOSS IS THE FINALE. Spawning the record's template next to an
+	# established instance boss put two bosses in one room (checked against the
+	# entity registry, not against either service's map). Adopting the room's
+	# boss means its death completes the horde and clears the room -- the same
+	# body, not a copy.
+	#
+	# MID-RUN IS NOT THE FINALE (round 42). Adopting the room's boss for a wave
+	# champion killed the room's own boss on beat two and cleared the room before
+	# the run's last beat, so a dungeon could never hold a second encounter. A
+	# mid-run champion stands as its own body on the wave ring; only the finale
+	# is the room's boss.
 	var boss = null
-	if ss != null and ss.has_method("spawn_boss"):
+	if is_finale:
+		boss = _room_boss(str(h["zone_id"]))
+		if boss != null:
+			GameLog.info("HordeEventService: horde %s adopts the room's own boss %s instead of spawning a second" % [
+				horde_id, str(boss.entity_id)])
+	# A CLEARED ROOM DOES NOT RE-ARM, through this path too. `spawn_instance_boss`
+	# already refuses by name; the horde's own `spawn_boss` call walked past it and
+	# put a fresh Vault Warden in a room whose boss had already paid.
+	if boss == null and is_finale and in_room and ss != null and ss.has_method("instance_boss_refusal"):
+		var cleared: String = str(ss.instance_boss_refusal(str(h["zone_id"])))
+		if cleared != "":
+			GameLog.error("HordeEventService: horde %s refused its finale: %s" % [horde_id, cleared])
+			_notify_zone(str(h["zone_id"]), "The run ends: %s" % cleared,
+				"horde_refused:%s" % horde_id)
+			_finish_horde(horde_id, false)
+			return
+	if boss == null and ss != null and ss.has_method("spawn_boss"):
 		var alert_scopes: Array = []
 		if bool(h.get("bosses_alert", false)):
 			# Zone + neighbors for open-world events (a town siege wants
 			# nearby defenders). AlertScope objects only: a bare string
 			# crashes NotificationService's broadcast scope walk.
 			alert_scopes = [NotificationService.AlertScope.zone(str(h["zone_id"]), true)]
+		var seat: Vector3 = zone_center if is_finale else _champion_seat(str(h["zone_id"]))
 		boss = ss.spawn_boss(
 			boss_template,
-			zone_center,
+			seat,
 			str(h["zone_id"]),
 			boss_name,
 			alert_scopes
 		)
 	if boss == null:
-		GameLog.error("HordeEventService: boss spawn failed; completing horde %s as success" % horde_id)
-		_finish_horde(horde_id, true)
+		# A beat that cannot stand is a REFUSAL, never a payout. This used to
+		# complete the horde as a SUCCESS, paying for a body nobody fought -- a
+		# skipped beat that looked like a cleared one.
+		var beat := "finale" if is_finale else "wave %d champion" % int(h["wave_number"])
+		var why := "horde %s refused its %s '%s': no body could stand (no payout)" % [
+			horde_id, beat, boss_template]
+		GameLog.error("HordeEventService: %s" % why)
+		_notify_zone(str(h["zone_id"]), "The run ends: '%s' could not stand." % boss_template,
+			"horde_refused:%s" % horde_id)
+		_finish_horde(horde_id, false)
 		return
 	# Instance-scoped hordes pin their boss too: the boss carries
 	# enemy_data, so it projects like a mob -- unpinned it would leak
@@ -916,7 +986,22 @@ func _zone_data(zone_id: String):
 ## zone_center/zone_radius; stub dictionaries may use center/radius.
 ## Defaults [Vector3.ZERO, 0.0] when unknown.
 func _zone_center_radius(zone_id: String) -> Array:
-	var zone = _zone_data(zone_id)
+	# A room id is not a zone id, and `get_zone()` answers null for both
+	# mistakes. That cost a second "Vault Warden" at the world origin once; the
+	# question now has ONE answer (ZoneManager.resolve_zone_or_room), so this
+	# site cannot be the next one to guess.
+	var zm := get_node_or_null("/root/ZoneManager")
+	if zm == null or not zm.has_method("resolve_zone_or_room"):
+		return [Vector3.ZERO, 0.0]
+	var answer: Dictionary = zm.resolve_zone_or_room(zone_id)
+	var refusal := str(answer.get("refusal", ""))
+	if refusal != "":
+		GameLog.info("HordeEventService: %s" % refusal)
+		return [Vector3.ZERO, 0.0]
+	if str(answer.get("kind", "")) == "room":
+		# A room rings around the seat its own shelf derives -- never the origin.
+		return [answer.get("seat", Vector3.ZERO), float(answer.get("radius", 0.0))]
+	var zone = answer.get("zone", null)
 	if zone == null:
 		return [Vector3.ZERO, 0.0]
 	var center: Vector3 = Vector3.ZERO
@@ -930,6 +1015,7 @@ func _zone_center_radius(zone_id: String) -> Array:
 	elif "radius" in zone:
 		radius = float(zone.radius)
 	return [center, radius]
+
 
 ## Horde mobs inherit a template from the zone's own spawn points so a
 ## horde matches what the zone already populates with.

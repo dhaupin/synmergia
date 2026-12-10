@@ -8,6 +8,12 @@
 ##
 ##   craft/<recipe_id>/<nonce>  set on craft {inputs, output, ok}
 ##
+## THE UNRESOLVED LEVEL IS NOT A PASS. A recipe above the level-1 hand-craft
+## rung needs a body whose level the service can actually read; a caller with
+## no registered body (a script-mode bag) is refused `level_unresolved` and
+## the answer reports `level_gate: unresolved`. The level-1 rung stays legal
+## without a body -- that is the hand-craft door, not a gate bypass.
+##
 ## Provenance law (the agent-citizen law stands): actor = the crafter
 ## (human or synthetic -- no special-casing), epoch = the S16.2 sky
 ## clock. The gate chain, one shape:
@@ -34,6 +40,18 @@ func _log(level: String, msg: String) -> void:
 
 func _data_service():
 	return get_node_or_null("/root/DataService")
+
+
+## The crafter's level, read off the registered body through EntityService's
+## ONE level door (the server truth, the same door every level gate reads).
+## -1 = NO body resolved (a script-mode bag), so the level gate cannot speak
+## and says so in the answer (`level_gate: unresolved`) instead of pretending
+## the check passed.
+func _crafter_level(pid: String) -> int:
+	var es = get_node_or_null("/root/EntityService")
+	if es != null and es.has_method("level_of"):
+		return int(es.level_of(pid))
+	return -1
 
 ## The purse helpers: the REAL InventoryComponent API (slots, not
 ## id-keyed). _grant passes the DataService INSTANCE down (the bag
@@ -82,6 +100,12 @@ func _grant(inv, item_id: String, qty: int) -> bool:
 signal craft_completed(player_id: String, recipe_id: String, item_id: String, quantity: int)
 
 const DEFAULT_RATE_LIMIT := "craft"
+## The named refusal for "above the hand-craft rung, no body to read".
+const REFUSAL_LEVEL_UNRESOLVED := "level_unresolved"
+## The station vocabulary (RecipeData.Station) and the "NONE" rung a
+## hand-craft recipe carries. Read from the schema so this service never
+## re-inlines the enum.
+const RecipeData = preload("res://core/schemas/recipe_data.gd")
 
 var _recipes: Dictionary = {}
 var _loaded: bool = false
@@ -119,13 +143,45 @@ func all_recipe_ids() -> Array:
 ## service: {ok, reason | recipe, output, failed}. `times` repeats the
 ## whole gate per craft (each iteration consumes and rolls -- no
 ## batching around the gates).
-func craft(player_id: String, recipe_id: String, times: int = 1) -> Dictionary:
+func craft(player_id: String, recipe_id: String, times: int = 1, at_station: int = -1) -> Dictionary:
 	ensure_loaded()
 	var pid := str(player_id).strip_edges()
 	var rid := str(recipe_id).strip_edges()
 	var recipe = _recipes.get(rid)
 	if pid.is_empty() or recipe == null:
 		return {"ok": false, "reason": "unknown_recipe" if recipe == null else "no_crafter"}
+
+	# Gate 0a: the crafter's LEVEL vs the recipe's authored required_level.
+	# Before this gate the field had no reader in the craft path at all: a
+	# level-1 body could smelt the level-11 mythril shortblade. An unresolved
+	# level is NOT a pass either: above the level-1 hand-craft rung a body is
+	# required, and the refusal names the gate it could not speak.
+	var required_level := int(recipe.required_level)
+	var crafter_level := _crafter_level(pid)
+	var level_gate := "unresolved"
+	if crafter_level < 0:
+		if required_level > 1:
+			return {"ok": false, "reason": REFUSAL_LEVEL_UNRESOLVED,
+				"required_level": required_level, "level_gate": level_gate,
+				"station_gate": "not_checked"}
+	else:
+		level_gate = "resolved"
+		if crafter_level < required_level:
+			return {"ok": false, "reason": "level_too_low",
+				"required_level": required_level, "have_level": crafter_level,
+				"level_gate": level_gate, "station_gate": "not_checked"}
+
+	# Gate 0b: the STATION. Asked only when the caller says where it stands
+	# (`at_station` >= 0); -1 is a caller that did not say, and the answer
+	# carries `station_gate: unresolved` rather than a silent pass. A
+	# hand-craft recipe (Station.NONE) is legal at every station.
+	var station_gate := "unresolved"
+	if at_station >= 0:
+		station_gate = "resolved"
+		if int(recipe.station) != int(RecipeData.Station.NONE) and int(recipe.station) != at_station:
+			return {"ok": false, "reason": "wrong_station",
+				"required_station": int(recipe.station), "at_station": at_station,
+				"station_gate": station_gate}
 
 	# The purse (one InventoryService chain -- no side doors).
 	var inv_svc = get_node_or_null("/root/InventoryService")
@@ -163,7 +219,24 @@ func craft(player_id: String, recipe_id: String, times: int = 1) -> Dictionary:
 				purse_ok = false
 				break
 		if not purse_ok:
-			results.append({"ok": false, "reason": "missing_inputs"})
+			# Name what is short, not just that something is: a refusal a
+			# player cannot act on is a dead end.
+			var short: Array = []
+			for entry in bill:
+				var have_n := int(have_of.get(str(entry["item_id"]), 0))
+				var need_n := int(entry["qty"])
+				if have_n < need_n:
+					short.append({"item_id": str(entry["item_id"]), "need": need_n, "have": have_n})
+			results.append({"ok": false, "reason": "missing_inputs", "missing": short})
+			break
+
+		# Gate 2b: the bag must be able to HOLD the product before the forge
+		# takes its due. The old order consumed the inputs and then dropped a
+		# failed grant on the floor while still answering ok -- a full bag ate
+		# the ore. Mount outputs skip this: they land in the ownership ledger.
+		var out_item = ds.get_item(out_id) if ds != null and ds.has_method("get_item") else null
+		if out_item != null and inv.has_method("can_add") and not bool(inv.can_add(out_item, out_qty)):
+			results.append({"ok": false, "reason": "inventory_full", "item_id": out_id})
 			break
 
 		# Gate 3: the rate limit (the detector class reads cadence).
@@ -189,7 +262,11 @@ func craft(player_id: String, recipe_id: String, times: int = 1) -> Dictionary:
 					_grant(inv, bid, bqty)
 			results.append({"ok": false, "reason": "forge_ate_it", "byproducts": recipe.byproducts.size()})
 		else:
-			_grant(inv, out_id, out_qty)
+			if not _grant(inv, out_id, out_qty):
+				# Unreachable through the pre-flight above for bag outputs; it
+				# stays because a grant that fails must never read as a craft.
+				results.append({"ok": false, "reason": "inventory_full", "item_id": out_id})
+				break
 			# Byproducts granted on SUCCESS too (slag sells).
 			for by_dict in recipe.byproducts:
 				var bid2 := str(by_dict.get("item_id", ""))
@@ -205,7 +282,8 @@ func craft(player_id: String, recipe_id: String, times: int = 1) -> Dictionary:
 	var succeeded := done > 0
 	_write_craft_delta(pid, rid, recipe, bill, {"item_id": out_id, "qty": out_qty}, succeeded, results)
 	return {"ok": succeeded, "recipe": rid, "attempts": results.size(),
-		"crafted": done, "results": results, "timed": float(recipe.craft_time_sec) > 0.0}
+		"crafted": done, "results": results, "timed": float(recipe.craft_time_sec) > 0.0,
+		"level_gate": level_gate, "station_gate": station_gate}
 
 
 ## The one-book write: same chain as the harvest thread. A no-registry

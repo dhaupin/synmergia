@@ -25,35 +25,100 @@ class_name MemoryPersistenceStoreDurable
 # would make --script tests leak state across invocations.
 
 var _snapshot_path: String = ""
-## Snapshotting is WEB-ONLY law: the reload problem is the wasm heap
-## dying, which only exists in the browser. Headless --script tests
-## run in a shared user:// sandbox across invocations -- snapshots
-## there would leak one run's ledger into the next (the R48 QC flake:
-## probe_riding's purchase chain failed on a mount the PREVIOUS run
-## had bought). Web: snapshots live; everywhere else: pure memory.
+## The snapshot law, in one place. Snapshots are ON in the browser (the
+## wasm heap dies on a reload) and in a PLAYER session anywhere (an
+## offline character must survive closing the client). They are OFF for
+## a `--script` run: those share one user:// sandbox across invocations,
+## so a snapshot there would leak one run's ledger into the next (the
+## R48 QC flake: probe_riding's purchase chain failed on a mount the
+## PREVIOUS run had bought).
+##
+## `SYN_DURABLE=1|0` names an operator override. Any other value is
+## refused by NAME (the law decides) instead of being read as false.
+const ENV_TOGGLE := "SYN_DURABLE"
+const DEFAULT_SNAPSHOT_ROOT := "user://durable"
 var _snapshots_enabled: bool = false
+## Why the law answered as it did, and why the last snapshot could not
+## be read. Public readers are `snapshots_enabled()` / `snapshot_reason()`
+## / `snapshot_refusal()` -- a silent pure-memory store is the bug this
+## store exists to prevent.
+var _snapshot_reason: String = ""
+var _snapshot_refusal: String = ""
+
+
+## The law as a pure question, so every branch can be gated without a
+## browser, a script run or a filesystem.
+static func snapshot_law(is_web: bool, is_script: bool, override: String) -> Dictionary:
+	if override == "1":
+		return {"enabled": true, "reason": "forced on by %s=1" % ENV_TOGGLE}
+	if override == "0":
+		return {"enabled": false, "reason": "forced off by %s=0" % ENV_TOGGLE}
+	var note := ""
+	if override != "":
+		note = " (%s='%s' is not 1 or 0, so the law decides)" % [ENV_TOGGLE, override]
+	if is_web:
+		return {"enabled": true, "reason": "web: user:// is IndexedDB and the heap dies on reload%s" % note}
+	if is_script:
+		return {"enabled": false, "reason": "script run: snapshots would leak across invocations%s" % note}
+	return {"enabled": true, "reason": "player session: an offline character survives a restart%s" % note}
+
+
+static func is_script_run() -> bool:
+	for a in OS.get_cmdline_args():
+		if a == "--script" or a.begins_with("--script="):
+			return true
+	return false
+
 
 func open(config: Dictionary) -> int:
-	_snapshots_enabled = OS.has_feature("web")
+	var law: Dictionary = snapshot_law(OS.has_feature("web"), is_script_run(),
+		OS.get_environment(ENV_TOGGLE))
+	_snapshots_enabled = bool(law.get("enabled", false))
+	_snapshot_reason = str(law.get("reason", ""))
 	var name := str(config.get("store_name", "default"))
-	_snapshot_path = "user://durable/%s.json" % name
-	DirAccess.make_dir_recursive_absolute("user://durable")
+	var root := str(config.get("snapshot_root", DEFAULT_SNAPSHOT_ROOT)).rstrip("/")
+	_snapshot_path = "%s/%s.json" % [root, name]
+	DirAccess.make_dir_recursive_absolute(root)
 	_load_snapshot()
 	return 0
 
 
+func snapshots_enabled() -> bool:
+	return _snapshots_enabled
+
+
+func snapshot_reason() -> String:
+	return _snapshot_reason
+
+
+func snapshot_path() -> String:
+	return _snapshot_path
+
+
+## Why the last snapshot could not be read, BY NAME; "" when it was read
+## or when there was simply nothing to read yet (a first boot is not an
+## error).
+func snapshot_refusal() -> String:
+	return _snapshot_refusal
+
+
 func _load_snapshot() -> void:
+	_snapshot_refusal = ""
 	if not _snapshots_enabled:
 		return
 	var f := FileAccess.open(_snapshot_path, FileAccess.READ)
 	if f == null:
 		return
-	var parsed = JSON.parse_string(f.get_as_text())
-	if parsed is Dictionary:
-		for table in parsed.keys():
-			var rows = parsed[table]
-			if rows is Array:
-				_tables[table] = rows.duplicate(true)
+	var text := f.get_as_text()
+	var parsed = JSON.parse_string(text)
+	if not (parsed is Dictionary):
+		_snapshot_refusal = "snapshot %s is not a JSON object; starting empty" % _snapshot_path
+		push_warning("DurableStore: %s" % _snapshot_refusal)
+		return
+	for table in parsed.keys():
+		var rows = parsed[table]
+		if rows is Array:
+			_tables[table] = rows.duplicate(true)
 
 
 func _save_snapshot() -> void:

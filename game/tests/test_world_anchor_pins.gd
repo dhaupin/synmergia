@@ -278,10 +278,26 @@ func _run() -> void:
 	var haven: Dictionary = shipped_by_id.get("waypoint_village_center", {})
 	_check("the atlas names the Haven gate",
 		str(haven.get("label", "")) == "Haven Shore")
-	_check("a gate in an unplaced zone refuses (capitol pier)",
-		not shipped_by_id.has("waypoint_capitol_pier"))
-	_check("...and so does the island dock", not shipped_by_id.has("waypoint_island_dock"))
-	_check("...and the sun pans gate", not shipped_by_id.has("waypoint_sun_pans"))
+	# The Capitol pier used to refuse here because its zone authored only a
+	# floating-origin bind. Its stand point is now DERIVED from the zone's own
+	# non-origin spawn points ((12,0,8) and (-12,0,8) -> (0,0,8)) and authored
+	# on the record, so it names a place instead of binding the origin.
+	var pier_pin: Dictionary = shipped_by_id.get("waypoint_capitol_pier", {})
+	var pier_pos: Variant = pier_pin.get("position")
+	_check("the Capitol pier names its place (derived from its zone's spawn points)",
+		not pier_pin.is_empty() and pier_pos is Vector3
+			and (pier_pos as Vector3).is_equal_approx(Vector3(0.0, 0.0, 8.0)))
+	# Both of these are authored in `zone_starter_plains`, which used to bind
+	# the origin (so both doors came back unplaced) and now binds the centroid
+	# of its own non-origin spawn points (50,0,30) and (-30,0,50) -> (10,0,40).
+	# A door with a source zone that names a place therefore names one too.
+	for door_id in ["waypoint_island_dock", "waypoint_sun_pans"]:
+		var door_pin: Dictionary = shipped_by_id.get(door_id, {})
+		var door_pos: Variant = door_pin.get("position")
+		var seat: Vector3 = Vector3(10.0, 0.0, 40.0) + Vector3(_pins.APPROACH_OFFSET)
+		_check("...and so the plains' own doors (%s) name its seat at %s" % [door_id, str(door_pos)],
+			not door_pin.is_empty() and door_pos is Vector3
+				and (door_pos as Vector3).is_equal_approx(seat))
 
 	# A10: the OTHER two "gate" families are not places, and both surfaces
 	# read the one book instead of walking DataService themselves.

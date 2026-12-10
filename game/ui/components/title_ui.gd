@@ -1,6 +1,4 @@
-
-
-
+## TitleUI - earned titles and the prefix/suffix picker.
 extends "res://ui/components/ui_panel.gd"
 class_name TitleUI
 

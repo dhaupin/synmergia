@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "npc_merchant_general"
+model_id = "npc_merchant_general"
 display_name = "General Merchant"
 description = "A traveling merchant selling various goods."
 level = 1
@@ -22,5 +23,6 @@ zone_id = "zone_village_center"
 includes = [
   {"type": "dialogue", "dialogue_id": "merchant_greeting"},
   {"type": "offering", "ref_id": "general_store"},
-  {"type": "offering", "ref_id": "vendor_craft_shelf"}
+  {"type": "offering", "ref_id": "vendor_craft_shelf"},
+  {"type": "quest", "quest_ids": ["quest_market_ledger"]}
 ]

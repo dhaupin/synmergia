@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "npc_black_market_fixer"
+model_id = "player_akkan_male"
 display_name = "Underdeck Fixer"
 description = "The underdeck's quietest stall keeps no face and takes no coin it cannot trace. Scrap in, scrip out -- and for the sigils nobody mints, the deep vault ledger signs for itself."
 level = 1

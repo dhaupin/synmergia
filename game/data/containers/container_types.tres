@@ -4,12 +4,17 @@
 
 [resource]
 script = ExtResource("1")
-# Container Types Registry
-# Add new container types here - no code changes needed!
 container_type = 0
 expansion_tier = 0
 instance_id = ""
 
-# NOTE: This file defines the ContainerType enum values
-# Actual configurations are in individual .tres files per container type
-# Use ContainerSchema.get_base_config(ContainerType) to access config
+# Container Types Registry
+# Add new container types here - no code changes needed!
+# NOTE: This file defines the ContainerType enum values.
+# Actual configurations are in individual .tres files per container type.
+# Use ContainerSchema.get_base_config(ContainerType) to access config.
+#
+# This block sits at the END on purpose: a '#' line directly before a
+# property is parsed as that property's NAME, so the property arrives empty
+# with no error. Godot 4.7.2, proven by probe: a `min_level = 7` under a `#`
+# line loaded as 1.

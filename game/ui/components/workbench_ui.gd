@@ -33,6 +33,8 @@ const REASON_TEXT: Dictionary = {
 	# status line would be the UI inventing a message the gate didn't.
 	"no_crafter": "No crafter stood at this bench.",
 	"rate_limited": "Catch your breath between crafts.",
+	"level_too_low": "That craft is above your level.",
+	"wrong_station": "That recipe belongs at another station.",
 }
 
 const STATION_NAMES: Dictionary = {
@@ -328,7 +330,7 @@ func _on_craft_pressed(recipe_id: String) -> void:
 	if cs == null or not cs.has_method("craft"):
 		_set_status("The workbench is cold (crafting service absent).", false)
 		return
-	var result: Dictionary = cs.craft(_player_id, recipe_id)
+	var result: Dictionary = cs.craft(_player_id, recipe_id, 1, station)
 	if bool(result.get("ok", false)):
 		var results: Array = result.get("results", [])
 		var out := ""

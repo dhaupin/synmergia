@@ -41,6 +41,7 @@ def _load_generator_globals(model):
     gen_name = {
         "blacksmith": "gen_blacksmith_model.py",
         "wolf": "gen_wolf_model.py",
+        "guard": "gen_guard_model.py",
     }[model]
     gen_path = os.path.join(HERE, gen_name)
     src = open(gen_path, encoding="utf-8").read()
@@ -49,9 +50,25 @@ def _load_generator_globals(model):
 
 
 def _build_materials(model):
+    # ONE global line for every palette: a `global` declared inside a branch
+    # after another branch assigned the same name is a SyntaxError, and the
+    # render then refuses the whole model.
     global MAT_COAT, MAT_BELLY, MAT_DARK, MAT_EYE, MAT_NOSE
-    if model == "blacksmith":
-        global MAT_SOOT, MAT_APRON, MAT_SKIN, MAT_IRON, MAT_COPPER, MAT_CLOTH
+    global MAT_SOOT, MAT_APRON, MAT_SKIN, MAT_IRON, MAT_COPPER, MAT_CLOTH
+    global MAT_LEATHER, MAT_TABARD, MAT_STEEL, MAT_RUST, MAT_WOOD, MAT_TEAL
+    if model == "guard":
+        # The guard's palette has EIGHT materials (art-direction sec. 3: one
+        # teal accent). Rebuild them from the generator's own colour constants
+        # so the render cannot drift from the exported body.
+        MAT_LEATHER = _mat("m_g_leather", COL_LEATHER, rough=0.9)
+        MAT_TABARD = _mat("m_g_tabard", COL_TABARD, rough=0.95)
+        MAT_SKIN = _mat("m_g_skin", COL_SKIN, rough=0.7)
+        MAT_IRON = _mat("m_g_iron", COL_IRON, rough=0.45, metal=0.8)
+        MAT_STEEL = _mat("m_g_steel", COL_STEEL, rough=0.3, metal=0.9)
+        MAT_RUST = _mat("m_g_rust", COL_RUST, rough=0.8, metal=0.2)
+        MAT_WOOD = _mat("m_g_wood", COL_WOOD, rough=0.95)
+        MAT_TEAL = _mat("m_g_teal", COL_TEAL, rough=0.25)
+    elif model == "blacksmith":
         MAT_SOOT = _mat("m_soot", COL_SOOT)
         MAT_APRON = _mat("m_apron", COL_APRON, rough=0.95)
         MAT_SKIN = _mat("m_skin", COL_SKIN, rough=0.7)
@@ -128,12 +145,13 @@ def main():
     _load_generator_globals(model)
     _build_materials(model)
 
-    if model == "blacksmith":
+    if model in ("blacksmith", "guard"):
         parts = build_body()
         arm = build_rig()
         pose_arm(arm)
         assign_weights(parts, arm)
-        _stage(2.8, 1.5)
+        # Guard carries a 2 m spear: frame wider and a little higher.
+        _stage(4.6, 2.4) if model == "guard" else _stage(2.8, 1.5)
     else:
         # Wolf is long and low: wider framing, camera slightly lower.
         parts = build_body()

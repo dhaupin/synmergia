@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "player_human_male"
+display_name = "Human (male)"
+kind = 0
+asset_path = "res://data/models/players/player_human_male.glb"
+scale = 1.0
+animation_clips = {"idle": "idle", "walk": "walk", "run": "run", "attack": "attack", "cast": "cast", "hurt": "hurt", "emote_wave": "emote_wave", "emote_bow": "emote_bow"}
+generator = "scripts/gen_player_models.py"
+license = "MIT"

@@ -6,7 +6,16 @@ extends Node
 const SpawnMetadata = preload("res://core/events/spawn_metadata.gd")
 ## Forwarding signals for backward compatibility (maps to entity_events)
 signal entity_spawned(entity, metadata: SpawnMetadata)
+## Payload is ENTITY NODES (entity, killer, SpawnMetadata) -- HealthComponent
+## is the ONLY emitter, and it passes the nodes it holds. There is no id-shaped
+## twin on EntityEvents: one death, one signal, one shape (2026-12-05q).
 signal entity_died(entity, killer, metadata: SpawnMetadata)
+## Payload is ENTITY NODES: (entity, killer), never ids -- every listener
+## reads `entity.entity_id` and RespawnService starts the death cycle from
+## the payload itself. TWO emitters feed it and both speak that shape:
+## HealthComponent passes its body and killer directly, and the entity-bus
+## forward below resolves its ids first. It fires for PLAYER BODIES only:
+## an enemy death must never open the respawn screen.
 signal player_died(entity, killer)
 signal player_resurrected(entity, source: String)
 signal self_resurrected(entity)
@@ -138,18 +147,15 @@ func _ready() -> void:
 	add_child(inventory)
 	add_child(system)
 
-	# Forward entity_events to direct signals for backward compatibility
+	# Forward entity_events to direct signals for backward compatibility.
+	# (entity.died was wired here too; that signal no longer exists -- see
+	# entity_events.gd. Death is emitted by HealthComponent, not the bus.)
 	entity.spawned.connect(_on_entity_spawned)
-	entity.died.connect(_on_entity_died)
 
 	GameLog.info("EventHub: Initialized")
 
 func _on_entity_spawned(entity_id: String, zone_id: String, position: Vector3) -> void:
 	entity_spawned.emit(entity_id, null)
-
-func _on_entity_died(entity_id: String, killer_id: String, damage_type: String) -> void:
-	player_died.emit(entity_id, killer_id)
-	entity_died.emit(entity_id, killer_id, null)
 
 ## Cosmic weather spark (CosmicService bridges the canonical wheel's
 ## spark here). Payload is the wheel's spark Dictionary {wheel: "cosmic",

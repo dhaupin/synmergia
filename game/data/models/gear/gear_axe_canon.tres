@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "gear_axe_canon"
+display_name = "Canon Axe"
+kind = 1
+asset_path = "res://data/models/gear/gear_axe_canon.glb"
+scale = 1.0
+animation_clips = {}
+generator = "scripts/gen_gear_models.py"
+license = "MIT"

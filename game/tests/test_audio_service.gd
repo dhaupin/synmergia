@@ -287,32 +287,53 @@ func _test_audio_settings_live() -> bool:
 	if master_index >= 0 and absf(AudioServer.get_bus_volume_db(master_index) - _audio._gain_db(0.5)) > 0.01:
 		push_error("FAIL: live master did not reach the bus")
 		return false
-	# SFX follows to the next one-shot.
+	# SFX follows to its OWN strip; the player keeps only the authored offset.
 	pc.set_account_setting("sfx_volume", 0.5, false)
 	var before: int = _audio._next
-	_audio.play("ui_click", 0.0)
+	_audio.play("hit_land", 0.0)
 	var played: AudioStreamPlayer = _audio._pool[before]
-	if absf(played.volume_db - _audio._gain_db(0.5)) > 0.01:
-		push_error("FAIL: one-shot at %f dB, sfx_volume 0.5 wants %f" % [played.volume_db, _audio._gain_db(0.5)])
+	var sfx_index: int = AudioServer.get_bus_index("SFX")
+	if sfx_index < 0:
+		push_error("FAIL: no SFX bus -- the mix did not load")
+		return false
+	if absf(AudioServer.get_bus_volume_db(sfx_index) - _audio._gain_db(0.5)) > 0.01:
+		push_error("FAIL: SFX bus %f dB, sfx_volume 0.5 wants %f" % [
+			AudioServer.get_bus_volume_db(sfx_index), _audio._gain_db(0.5)])
+		return false
+	if played.bus != "SFX" or absf(played.volume_db) > 0.01:
+		push_error("FAIL: one-shot on bus '%s' at %f dB, expected SFX at the authored 0 dB" % [
+			played.bus, played.volume_db])
 		return false
 	# Ambient follows to an ALREADY-RUNNING loop (the live case that matters).
+	# Ambience entries and exits now RIDE the authored fade (round 35), so this
+	# leg pins a CUT: the level it judges is the layer gain on the same frame,
+	# which is the law (the entry ramp itself is proven in test_audio_mixer).
 	var WeatherScript = load("res://core/frame/srv/weather.gd")
 	var storm: Dictionary = WeatherScript.audio_layers(WeatherScript.STATES[3])
+	_audio.set_crossfade_sec(0.0)
 	_audio.apply_weather(storm)
 	pc.set_account_setting("ambient_volume", 0.25, false)
 	if not _audio._loop_players.has("rain"):
 		push_error("FAIL: storm rain loop missing, cannot judge ambient gain")
 		return false
 	var rain: AudioStreamPlayer = _audio._loop_players["rain"]
-	var want_rain: float = _audio._gain_db(float(storm["rain_loop"]) * 0.25)
-	if absf(rain.volume_db - want_rain) > 0.01:
-		push_error("FAIL: rain loop %f dB, ambience 0.25 wants %f" % [rain.volume_db, want_rain])
+	# The loop carries the weather layer's gain; the Ambience bus carries the
+	# account's ambient_volume, so the two are not multiplied twice.
+	var want_rain: float = _audio._gain_db(float(storm["rain_loop"]))
+	var amb_index: int = AudioServer.get_bus_index("Ambience")
+	if amb_index < 0 or absf(AudioServer.get_bus_volume_db(amb_index) - _audio._gain_db(0.25)) > 0.01:
+		push_error("FAIL: Ambience bus %f dB, ambient_volume 0.25 wants %f" % [
+			AudioServer.get_bus_volume_db(amb_index) if amb_index >= 0 else -999.0, _audio._gain_db(0.25)])
+		return false
+	if rain.bus != "Ambience" or absf(rain.volume_db - want_rain) > 0.01:
+		push_error("FAIL: rain loop '%s' %f dB, layer gain wants %f" % [rain.bus, rain.volume_db, want_rain])
 		return false
 	# Restore so the legs after this one judge the shipped values.
 	pc.set_account_setting("master_volume", old_master, false)
 	pc.set_account_setting("sfx_volume", old_sfx, false)
 	pc.set_account_setting("ambient_volume", old_ambient, false)
 	_audio.stop_ambience()
+	_audio._apply_audio_mix()
 	print("[OK] live settings: master -> bus, sfx -> next one-shot, ambient -> running loop")
 	return true
 
@@ -334,7 +355,7 @@ func _test_ui_sounds_gate() -> bool:
 		push_error("FAIL: ui_sounds false still played a UI sound")
 		return false
 	# The non-UI path is not the toggle's business.
-	_audio.play("ui_click", 0.0)
+	_audio.play("hit_land", 0.0)
 	if _audio._next == before:
 		push_error("FAIL: ui_sounds false silenced a general one-shot too")
 		return false
@@ -343,9 +364,9 @@ func _test_ui_sounds_gate() -> bool:
 	return true
 
 
-## `enable_music` off refuses a track AND mutes the music player; back on
-## restores the track's own level plus the music gain. The music directory is
-## empty in this tree, so the observable is the player, not a playing track.
+## `enable_music` off refuses a track AND silences the Music bus; back on
+## restores the gain. The strip is the observable (the track's own level stays
+## on the player, which is what the mixer law put there).
 func _test_music_gate() -> bool:
 	var pc = _player_config()
 	if pc == null:
@@ -357,9 +378,10 @@ func _test_music_gate() -> bool:
 	if _audio._music_enabled:
 		push_error("FAIL: enable_music false did not reach AudioService")
 		return false
-	if absf(_audio._music_player.volume_db - _audio.SILENCE_DB) > 0.01:
-		push_error("FAIL: music player %f dB with music disabled, expected silence floor %f" % [
-			_audio._music_player.volume_db, _audio.SILENCE_DB])
+	var music_index: int = AudioServer.get_bus_index("Music")
+	if music_index < 0 or absf(AudioServer.get_bus_volume_db(music_index) - _audio.SILENCE_DB) > 0.01:
+		push_error("FAIL: Music bus %f dB with music disabled, expected silence floor %f" % [
+			AudioServer.get_bus_volume_db(music_index) if music_index >= 0 else -999.0, _audio.SILENCE_DB])
 		return false
 	_audio.play_music("no_such_track")
 	if _audio._music_path != "":
@@ -367,13 +389,13 @@ func _test_music_gate() -> bool:
 		return false
 	pc.set_account_setting("enable_music", true, false)
 	pc.set_account_setting("music_volume", 1.0, false)
-	var want: float = _audio._music_track_db + _audio._gain_db(1.0)
-	if absf(_audio._music_player.volume_db - want) > 0.01:
-		push_error("FAIL: music player %f dB re-enabled, expected %f" % [_audio._music_player.volume_db, want])
+	if absf(AudioServer.get_bus_volume_db(music_index) - _audio._gain_db(1.0)) > 0.01:
+		push_error("FAIL: Music bus %f dB re-enabled, expected %f" % [
+			AudioServer.get_bus_volume_db(music_index), _audio._gain_db(1.0)])
 		return false
 	pc.set_account_setting("music_volume", 0.0, false)
-	if absf(_audio._music_player.volume_db - _audio.SILENCE_DB) > 0.01:
-		push_error("FAIL: music_volume 0 is not the silence floor (%f dB)" % _audio._music_player.volume_db)
+	if absf(AudioServer.get_bus_volume_db(music_index) - _audio.SILENCE_DB) > 0.01:
+		push_error("FAIL: music_volume 0 is not the silence floor (%f dB)" % AudioServer.get_bus_volume_db(music_index))
 		return false
 	pc.set_account_setting("enable_music", old_enable, false)
 	pc.set_account_setting("music_volume", old_volume, false)

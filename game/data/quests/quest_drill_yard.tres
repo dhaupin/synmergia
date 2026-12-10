@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_drill_yard"
+display_name = "The Drill Yard"
+description = "The Warden Trainer will not pass a student who has never stood in front of a boar. Thin the thistle boars in the meadow and come back standing."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_skill_academy_village"
+turn_in_npc_id = "npc_skill_academy_village"
+next_quest_id = ""
+min_level = 1
+max_level = 10
+objectives = [{"id": "kill_thistle_boars", "type": 0, "target": "Thistle Boar", "count": 3}]
+rewards = [{"type": "gold", "id": "", "quantity": 60}, {"type": "experience", "id": "", "quantity": 120}]
+gold_reward = 60
+xp_reward = 120
+icon_path = "res://icons/quests/wolf_hunt.png"
+map_marker = "kill"

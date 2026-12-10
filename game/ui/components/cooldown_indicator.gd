@@ -1,6 +1,4 @@
-
-
-
+## CooldownIndicator - the rate-limited action readout (skill/action cooldown).
 extends Control
 
 ## CooldownIndicator - Visual feedback for rate-limited actions

@@ -42,6 +42,12 @@ var _saw_attack_state := false
 
 func _initialize() -> void:
 	print("=== TOUCH HUD LIVE TEST: booting playable scene ===")
+	# Lane 33 mount gate: InputManager builds the touch HUD only on a
+	# touch-capable device. Autoloads have not run their _ready yet, so this is
+	# the one place to state the override -- and stating it at BOOT (not by
+	# calling set_touch_ui_visible later) keeps the HUD's construction identical
+	# to the pre-gate boot: built hidden, shown by the gameplay gate.
+	OS.set_environment("SYN_TOUCH_HUD", "1")
 	_boot.call_deferred()
 	return
 
@@ -69,6 +75,13 @@ func _boot() -> void:
 	# is relative to a READY world (the original synchronous planar boot
 	# made _t == boot time; the port must not).
 	_t = 0.0
+
+	# Lane 33: the override set in _initialize must have produced the HUD at
+	# boot. Fail by name if the gate refused it -- every phase below needs it.
+	if _ensure_touch_hud() == null:
+		print("  FAIL: touch HUD not available (InputManager refused to build it)")
+		quit(1)
+		return
 
 	# Input stream logger: capture every synthetic action/key/mouse/touch
 	# event with timestamps so ghost presses can be attributed.
@@ -137,6 +150,16 @@ func _enable_trace() -> void:
 	var hud := _hud()
 	if hud:
 		hud._debug_touch = true
+
+## The mount gate (lane 33): set_touch_ui_visible(true) is the honest opt-in
+## that builds the HUD on a device whose boot gate is closed.
+func _ensure_touch_hud() -> Node:
+	var im := root.get_node_or_null("InputManager")
+	if im == null:
+		return null
+	if im.get("_virtual_joystick") == null and im.has_method("set_touch_ui_visible"):
+		im.set_touch_ui_visible(true)
+	return _hud()
 
 func _hud() -> Node:
 	var im := root.get_node_or_null("InputManager")

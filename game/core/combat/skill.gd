@@ -418,6 +418,11 @@ func execute(caster, target = null, ground_position: Vector3 = Vector3.ZERO, def
 		"success": false,
 		"damage_dealt": 0,
 		"heal_amount": 0,
+		# The amount the shared door ACTUALLY restored (a full-health target
+		# restores 0 even though `heal_amount` names the intended mend). The
+		# authority echo and a joined prediction both read this, never the
+		# intended number.
+		"heal_applied": 0,
 		"heal_targets": 0,
 		"guard_targets": 0,
 		"control_targets": 0,
@@ -427,6 +432,7 @@ func execute(caster, target = null, ground_position: Vector3 = Vector3.ZERO, def
 	}
 
 	# Consume resources
+	_last_heal_applied = 0
 	if not consume_resources(caster):
 		return result
 
@@ -458,6 +464,7 @@ func execute(caster, target = null, ground_position: Vector3 = Vector3.ZERO, def
 		var actual_heal := calculate_healing(caster)
 		result.heal_amount = actual_heal
 		result.heal_targets = apply_banded_heal(caster, target, actual_heal)
+		result.heal_applied = _last_heal_applied
 
 		# Heal threat: healing in combat draws enemy attention. Notify
 		# every nearby enemy in combat so their tables add threat on the
@@ -485,7 +492,12 @@ func execute(caster, target = null, ground_position: Vector3 = Vector3.ZERO, def
 	# Apply crowd control (deferred on hitbox casts: landed hits only). When
 	# the control verb is banded, the sweep owns the ring AND the CC debuff
 	# entries (an AoE stun must hit every hostile in reach, not one target).
-	var banded_control := scope_bands and control_aoe and _has_control_payload()
+	# A control skill that opts into the band rides the control table at EVERY
+	# rung, not only once the band grants a ring: the base row is single-target
+	# (cap 1) and the sweep's cap must come from that row, not from the hitbox's
+	# own geometry. Without this a banded entry-only control fell through to the
+	# per-hit fan and a normal body's grip controlled every body it touched.
+	var banded_control := scope_bands and _has_control_payload()
 	if (crowd_control_type != "" or taunt_targets) and not defer_target_effects:
 		if banded_control:
 			result.control_targets = apply_banded_control(caster, target, ground_position)
@@ -569,6 +581,11 @@ var _last_hit_result: Dictionary = {}
 ## The heal twin of _last_was_crit: set by calculate_healing, read by
 ## execute() to stamp the heal event so the HUD can style a crit mend.
 var _last_heal_was_crit: bool = false
+
+## The health the shared heal door actually restored on this cast, summed over
+## every body it mended. A full-health target restores 0; a banded heal sums
+## each body's own clamped delta. Reset at the top of execute().
+var _last_heal_applied: int = 0
 
 ## The skill's one damage roll for this cast. A legacy single-value skill
 ## still returns its authored damage; a ranged skill samples its band.
@@ -958,7 +975,11 @@ func apply_banded_heal(caster, target, amount: int) -> int:
 	if not is_aoe:
 		var single = target if target != null else caster
 		if single != null and single.has_method("heal"):
+			var before: float = _health_now(single)
 			single.heal(amount)
+			var after: float = _health_now(single)
+			if before >= 0.0 and after >= before:
+				_last_heal_applied += int(round(after - before))
 			return 1
 		return 0
 	# Friendly AoE: sweep the band radius around the caster. Enemies are never
@@ -988,12 +1009,32 @@ func apply_banded_heal(caster, target, amount: int) -> int:
 			break
 		if not is_instance_valid(body) or not body.has_method("heal"):
 			continue
+		var body_before: float = _health_now(body)
 		body.heal(amount)
+		var body_after: float = _health_now(body)
+		if body_before >= 0.0 and body_after >= body_before:
+			_last_heal_applied += int(round(body_after - body_before))
 		healed += 1
 	if healed == 0 and caster.has_method("heal"):
+		var self_before: float = _health_now(caster)
 		caster.heal(amount)
+		var self_after: float = _health_now(caster)
+		if self_before >= 0.0 and self_after >= self_before:
+			_last_heal_applied += int(round(self_after - self_before))
 		healed = 1
 	return healed
+
+## A body's health, read through whichever door it carries (`current_health`
+## on the real bodies, `health` on a probe stub). -1.0 means "no health door",
+## so a measurement never invents a delta it could not read.
+static func _health_now(body) -> float:
+	if body == null or not is_instance_valid(body):
+		return -1.0
+	if "current_health" in body:
+		return float(body.current_health)
+	if "health" in body:
+		return float(body.health)
+	return -1.0
 
 ## Guard the caster (and, from the epic band up, every friendly in reach) with
 ## the skill's guard payload: the shield pool (grants_shield) plus every
@@ -1046,7 +1087,11 @@ func apply_banded_guard(caster, target, amount: int) -> int:
 ## hostile in reach). Returns the number of bodies controlled. A single-target
 ## control keeps the old shape: only the named target is affected.
 func apply_banded_control(caster, target, ground_position: Vector3) -> int:
-	if crowd_control_type == "" and not taunt_targets:
+	# An entry-only control (a debuff whose ControlFlags record says stun/root/
+	# slow) is a control payload too -- `_has_control_payload` says so, and the
+	# loop below applies those entries. The old guard only allowed a typed CC or
+	# a taunt, so a banded grip/howl with authored entries controlled nobody.
+	if crowd_control_type == "" and not taunt_targets and not _has_cc_entry():
 		return 0
 	var radius := maxf(control_radius, aoe_radius)
 	var bodies: Array = []

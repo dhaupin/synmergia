@@ -287,9 +287,21 @@ func _teleport_to_zone(zone_id: String) -> bool:
 	var player := _local_player()
 	if zm == null or ds == null or player == null:
 		return false
-	var zone = ds.get_zone(zone_id)
-	if zone == null:
+	# An operator can name a ROOM; a room teleports a body to its BASE zone. A
+	# name that is neither used to answer a silent `false` -- now it is named.
+	var target := str(zone_id).strip_edges()
+	var boot := target
+	if zm.has_method("boot_zone_id"):
+		boot = str(zm.boot_zone_id(target))
+	if boot == "":
+		GameLog.warn("AdminCatalog: teleport refused -- '%s' is neither a zone nor a live room" % target)
 		return false
+	var zone = ds.get_zone(boot)
+	if zone == null:
+		GameLog.warn("AdminCatalog: teleport refused -- zone '%s' is not authored" % boot)
+		return false
+	if boot != target:
+		GameLog.info("AdminCatalog: '%s' is a room; teleporting to its base zone '%s'" % [target, boot])
 	return zm.entity_enter_zone(player, zone)
 
 

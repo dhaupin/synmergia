@@ -292,7 +292,10 @@ func _load_catalog() -> void:
 		# Copy element-wise: the autoload's typed return degrades to a plain
 		# Array across the service boundary, and assigning that to a typed
 		# Array[Dictionary] throws "Cannot assign Array to Dictionary".
-		var raw = svc.get_catalog(_offering, _npc_data)
+		# The BUYER goes to the shelf: without it the law answered for an
+		# empty id (the level-1 rung) and every gated ware read locked for
+		# a level-10 hero too.
+		var raw = svc.get_catalog(_offering, _npc_data, _player_id)
 		for entry in raw:
 			if entry is Dictionary:
 				_catalog.append(entry)
@@ -331,6 +334,7 @@ func _refresh_grid() -> void:
 		var icon: TextureRect = slot.get_node_or_null("Icon")
 		var qty: Label = slot.get_node_or_null("Qty")
 		var sel: TextureRect = slot.get_node_or_null("Selected")
+		var chip: Label = slot.get_node_or_null("Lock")
 		if icon:
 			icon.texture = null
 			icon.visible = false
@@ -338,6 +342,9 @@ func _refresh_grid() -> void:
 			qty.visible = false
 		if sel:
 			sel.visible = false
+		if chip:
+			chip.visible = false
+		slot.tooltip_text = ""
 
 	var items: Array = (_catalog if _current_tab == Tab.BUY else _sellable)
 	_ensure_slot_count(items.size())
@@ -354,10 +361,19 @@ func _refresh_grid() -> void:
 		var icon: TextureRect = slot.get_node_or_null("Icon")
 		var qty: Label = slot.get_node_or_null("Qty")
 		var sel: TextureRect = slot.get_node_or_null("Selected")
+		var chip: Label = slot.get_node_or_null("Lock")
 
 		if icon:
 			icon.texture = _load_item_icon(item)
 			icon.visible = true
+		if _current_tab == Tab.BUY:
+			# The reason is the till's own sentence; a progression gate also
+			# gets the chip. An empty reason means the row is buyable now.
+			var reason := str(entry.get("refusal", ""))
+			if reason != "":
+				slot.tooltip_text = reason
+			if chip:
+				chip.visible = bool(entry.get("locked", false))
 		if qty:
 			var stack: int = entry.get("quantity") if entry.has("quantity") else (entry.get("stock") if entry.has("stock") else 1)
 			qty.text = str(stack) if stack > 1 else ""
@@ -367,16 +383,40 @@ func _refresh_grid() -> void:
 			slot.gui_input.disconnect(_on_slot_input)
 		slot.gui_input.connect(_on_slot_input.bind(slot_idx, _current_tab))
 		slot_idx += 1
+	_apply_buy_state(_selected_entry())
+
+## The entry the cursor is on ({} when nothing is selected or the tab moved
+## past the end -- a stale index must not read another row's verdict).
+func _selected_entry() -> Dictionary:
+	var items: Array = (_catalog if _selected_type == Tab.BUY else _sellable)
+	if _selected_index < 0 or _selected_index >= items.size():
+		return {}
+	return items[_selected_index]
+
+
+## A row is buyable exactly when its reason is empty -- the shelf's read IS
+## the till's read, so the button can never offer a purchase the till refuses.
+func can_buy(entry: Dictionary) -> bool:
+	return not entry.is_empty() and str(entry.get("refusal", "")) == ""
+
+
+func _apply_buy_state(entry: Dictionary) -> void:
+	if _buy_btn == null:
+		return
+	_buy_btn.disabled = (_current_tab == Tab.BUY) and not can_buy(entry)
+
 
 func _refresh_info() -> void:
 	_refresh_gold()
 	if _selected_index < 0:
 		_info_label.text = "Select an item"
+		_apply_buy_state({})
 		return
 
 	var items: Array = (_catalog if _selected_type == Tab.BUY else _sellable)
 	if _selected_index >= items.size():
 		_info_label.text = "Select an item"
+		_apply_buy_state({})
 		return
 
 	var entry: Dictionary = items[_selected_index]
@@ -384,25 +424,37 @@ func _refresh_info() -> void:
 	if item == null:
 		return
 
-	var name: String = item.get("display_name") if item.has("display_name") else "Unknown"
-	var price: int = entry.get("price") if entry.has("price") else 0
-	var qty: int = _qty_spin.value if _qty_spin else 1
+	# `Resource.has()` does not exist: the old read threw a SCRIPT ERROR here
+	# on every selection, so the info line never left "Select an item" and
+	# the reason could not have been shown even if a row had carried one.
+	var name: String = str(item.get("display_name"))
+	if name == "":
+		name = "Unknown"
+	var price: int = int(entry.get("price", 0)) if entry.has("price") else 0
+	var qty: int = int(_qty_spin.value) if _qty_spin else 1
 	var total: int = price * qty
 
 	if _selected_type == Tab.BUY:
-		# Non-gold catalog entries (the ledger wares: junker scrip,
-		# concord sigils) price BY the entry's own currency and quote the
-		# purse spend through the unified ledger's get_currency_amount.
-		var cid := str(entry.get("currency", ""))
-		if cid.is_empty() or cid == "currency_gold":
-			_info_label.text = "%s -- %d gold each (total: %d)" % [name, price, total]
+		# A refusal outranks the price: the number is not the answer when the
+		# ware cannot be bought. The sentence is the till's own.
+		var reason := str(entry.get("refusal", ""))
+		if reason != "":
+			_info_label.text = "%s -- %s" % [name, reason]
 		else:
-			var label := _currency_label(cid)
-			var have := _wallet_balance(cid)
-			_info_label.text = "%s -- %d %s each (you have %d, total: %d)" % [name, price, label, have, total]
+			# Non-gold catalog entries (the ledger wares: junker scrip,
+			# concord sigils) price BY the entry's own currency and quote the
+			# purse spend through the unified ledger's get_currency_amount.
+			var cid := str(entry.get("currency", ""))
+			if cid.is_empty() or cid == "currency_gold":
+				_info_label.text = "%s -- %d gold each (total: %d)" % [name, price, total]
+			else:
+				var label := _currency_label(cid)
+				var have := _wallet_balance(cid)
+				_info_label.text = "%s -- %d %s each (you have %d, total: %d)" % [name, price, label, have, total]
 	else:
-		var owned: int = entry.get("quantity") if entry.has("quantity") else 1
+		var owned: int = int(entry.get("quantity", 1)) if entry.has("quantity") else 1
 		_info_label.text = "%s -- %d gold each (you have %d, total: %d)" % [name, price, owned, total]
+	_apply_buy_state(entry if _selected_type == Tab.BUY else {})
 
 
 func _refresh_gold() -> void:
@@ -468,6 +520,17 @@ func _make_slot(index: int) -> PanelContainer:
 	qty_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	qty_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	slot.add_child(qty_lbl)
+
+	# The lock chip: a gated ware used to draw exactly like a buyable one, so
+	# the shelf hid its own gate. The variation owns the size and the muted
+	# colour (a CaptionLabel), and the row's reason rides the slot tooltip.
+	var lock_chip := Label.new()
+	lock_chip.name = "Lock"
+	lock_chip.visible = false
+	lock_chip.text = "Locked"
+	lock_chip.theme_type_variation = "CaptionLabel"
+	lock_chip.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	slot.add_child(lock_chip)
 
 	var sel := TextureRect.new()
 	sel.name = "Selected"
@@ -548,6 +611,9 @@ func _on_buy_pressed() -> void:
 	var entry: Dictionary = _catalog[_selected_index]
 	var item: Resource = entry.get("item")
 	if item == null:
+		return
+	if not can_buy(entry):
+		show_notification(str(entry.get("refusal", "That ware cannot be bought")), false)
 		return
 
 	var qty: int = int(_qty_spin.value) if _qty_spin else 1

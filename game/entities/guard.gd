@@ -17,11 +17,14 @@ extends "res://entities/enemy.gd"
 
 const GuardData = preload("res://core/schemas/guard_data.gd")
 const GuardAI = preload("res://core/ai/guard_ai.gd")
+# ModelData is Enemy's own const (inherited): a second preload here is a
+# duplicate member, which the parser refuses.
 
 var guard_data = null   # GuardData
 var _guard_ai = null    # GuardAI child (also reachable via _ai on Enemy)
 var _guard_downed := false      # True between 0 HP and the post respawn.
-var _guard_respawn_timer: SceneTreeTimer = null
+## Handle on the respawn clock's pending return (see _schedule_post_respawn).
+var _guard_respawn_handle: int = -1
 
 
 func _ready() -> void:
@@ -30,6 +33,38 @@ func _ready() -> void:
 	super._ready()
 	entity_type = EntityType.NPC
 	relation = Relation.FRIENDLY
+	# A guard with no mounted body is a blue capsule standing in the plaza.
+	# The mount happens in Enemy._ready (through _resolve_model below); a
+	# guard that still has none says WHY, once, instead of looking finished.
+	if _model_data_cache == null:
+		GameLog.warn("Guard: %s keeps its placeholder body (%s)" % [display_name, _model_refusal()])
+
+
+## The guard's model record comes from GuardData, not EnemyData.
+##
+## Enemy._ready mounts through `_resolve_model()`, which reads
+## `enemy_data.model_id` -- and a guard carries GuardData, so that field is
+## null and the resolver answered null for every guard. Overriding the ONE
+## resolver is enough: the mount, the placeholder hide and the LOD chain are
+## the shared Enemy path, so a guard's body behaves like any other actor's.
+func _resolve_model() -> ModelData:
+	if _model_data_cache != null:
+		return _model_data_cache
+	if guard_data == null or String(guard_data.model_id).is_empty() or DataService == null:
+		return null
+	_model_data_cache = DataService.get_model(String(guard_data.model_id))
+	if _model_data_cache == null:
+		GameLog.warn("Guard: model_id not found: " + String(guard_data.model_id))
+	return _model_data_cache
+
+
+## Why this guard draws no model, BY NAME; "" when it does.
+func _model_refusal() -> String:
+	if guard_data == null:
+		return "no GuardData"
+	if String(guard_data.model_id).is_empty():
+		return "GuardData authors no model_id"
+	return "model record '%s' is missing" % String(guard_data.model_id)
 
 
 ## Attach a GuardAI configured from this guard's GuardData.
@@ -149,9 +184,12 @@ func _become_downed() -> void:
 ## Reform at the post after respawn_delay: full health, grudges kept
 ## (a downed guard does not forget who downed them).
 func _schedule_post_respawn() -> void:
-	var timer := get_tree().create_timer(respawn_delay())
-	_guard_respawn_timer = timer
-	timer.timeout.connect(_respawn_at_post)
+	var clock = get_node_or_null("/root/RespawnClock")
+	if clock == null:
+		GameLog.error("Guard: no RespawnClock -- %s stays down (post not reformed)" % display_name)
+		return
+	_guard_respawn_handle = clock.schedule("guard", respawn_delay(), _respawn_at_post,
+		str(display_name))
 
 
 func _respawn_at_post() -> void:

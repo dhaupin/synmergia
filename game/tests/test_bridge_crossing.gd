@@ -38,13 +38,13 @@ const Gen = preload("res://scenes/worlds/terrain_gen.gd")
 ## The water paint gate the terrain uses (`river_channel > 0.55`); the deck
 ## law starts blending at 0.15 and is solid by 0.45, so the mid value is the
 ## honest "this node is a river" line for a report.
-const RIVER_CHANNEL_MIN: float = 0.45
+const RIVER_CHANNEL_MIN: float = Gen.WATER_PAINT_GATE
 ## Standing water counts as a crossing when it stands this far over the
 ## road-free ground. Below it the node is a wet bank, not a channel.
 const WATER_ABOVE_GROUND_M: float = 0.25
 ## The deck weight at which the build treats a node as a bridge (`> 0.4` is
 ## the same line the grade clamp uses to protect a pinned node).
-const DECK_MIN: float = 0.4
+const DECK_MIN: float = Gen.DECK_PIN
 
 var _pass: int = 0
 var _fail: int = 0

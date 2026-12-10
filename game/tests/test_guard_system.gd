@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_test_faction_hostility()
 	_test_guard_entity_defaults()
 	_test_guard_data_applied_to_entity()
+	_test_guard_body_mounts()
 	print("Guard tests: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -172,6 +173,36 @@ func _test_guard_data_applied_to_entity() -> void:
 	_assert(guard.max_health == 300, "GuardData health mirrored onto entity")
 	_assert(guard._guard_ai != null, "GuardAI attached")
 	_assert(guard._guard_ai.guard_data == data, "GuardAI holds the GuardData")
+	guard.free()
+
+
+## THE GUARD'S BODY (round 41). GuardData had no model_id, and Enemy._ready
+## mounts through `_resolve_model()`, which reads `enemy_data` -- null on a
+## guard -- so every guard in the plaza kept its blue placeholder capsule
+## forever. The record is the guard's own now, and the mount hides the
+## capsule by the name the placeholder law uses.
+func _test_guard_body_mounts() -> void:
+	var record = load("res://data/guards/guard_town.tres")
+	_assert(record != null and String(record.model_id) != "",
+		"the town guard record authors a model_id")
+	if record == null:
+		return
+	var ds = root.get_node_or_null("DataService")
+	_assert(ds != null and ds.get_model(String(record.model_id)) != null,
+		"the guard's model_id resolves to a ModelData record")
+	var guard = _guard_script.new()
+	guard.display_name = "Mounted Guard"
+	guard.entity_id = "guard_mounted"
+	guard.guard_data = record
+	# The scene's fallback capsule, named the way the hide pass finds it.
+	var placeholder := MeshInstance3D.new()
+	placeholder.name = "BodyPlaceholder"
+	guard.add_child(placeholder)
+	root.add_child(guard)
+	_assert(guard.get_node_or_null("ModelRoot") != null,
+		"a guard with a model_id mounts its body")
+	_assert(not placeholder.visible,
+		"the mounted body hides the placeholder capsule")
 	guard.free()
 
 

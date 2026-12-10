@@ -127,6 +127,19 @@ func build_corridor(parent: Node3D, volume, style: Dictionary = {}) -> MeshInsta
 	# the ribbon is SPLIT over a drop, because a strip that spans a fall can
 	# only draw a stretched slope. The falling face is `build_falls`.
 	var skip_segments: PackedInt32Array = style.get("drop_segments", PackedInt32Array())
+	# THE SURFACE FLOOR: a split that takes every segment leaves no quad to
+	# draw, and the engine REFUSES an empty index array outright (`Invalid
+	# array format for surface`, no surface added) -- measured, not theorised.
+	# A river always draws water, so a split over the whole ribbon is refused
+	# here and the ribbon is drawn whole: the fall faces then still mark the
+	# drops. The shelf law upstream means the scene never asks for this.
+	var covered: int = 0
+	for ci in n - 1:
+		if skip_segments.has(ci):
+			covered += 1
+	if n > 1 and covered >= n - 1:
+		push_warning("WaterKit.build_corridor: a split over all %d segment(s) leaves no water surface -- drawing the ribbon whole" % (n - 1))
+		skip_segments = PackedInt32Array()
 	for i in n:
 		var dir: Vector3 = path[i].normalized()
 		var radius: float = surf[i] if surf.size() == n else float(volume.surface_radius)
@@ -296,6 +309,40 @@ static func fall_segments(drops: PackedFloat32Array, min_drop: float) -> PackedI
 	return out
 
 
+## THE SHELF LOOK LAW (#187): a fall is a SHELF, not merely a steep segment.
+##
+## `fall_segments` answers which nodes DROP (the paint law, one absolute
+## constant). What a fall LOOKS like is a different question, and on the shipped
+## seed the second question had a broken answer: the rivers descend ~22-48 m
+## per path segment as their habit, so three of the ten cleared the 3 m seam
+## constant on EVERY segment -- and a ribbon split over every segment has no
+## water surface left to draw (measured: zero index count on `river_04`,
+## `river_05`, `river_08`).
+##
+## A shelf is a segment that drops at least `shelf_k` times the river's OWN
+## median descent -- "much harder than this river normally falls". Because the
+## floor is above the median, at most half the segments can clear it, so a
+## river always keeps at least half its water: the strict-subset property is
+## structural, not a lucky number on one seed. `min_drop` stays in the
+## expression as the paint law's floor, so a drawn fall is always a painted
+## seam and never the reverse -- this law can only NARROW the set.
+##
+## `shelf_k <= 1.0` draws nothing: a value at or below 1.0 would call the
+## river's ordinary descent a fall, and the record refuses it by name anyway.
+## One segment has no habit to be steeper than, so it never falls.
+static func shelf_segments(drops: PackedFloat32Array, min_drop: float,
+		shelf_k: float) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	if drops.size() < 2 or shelf_k <= 1.0:
+		return out
+	var sorted := Array(drops)
+	sorted.sort()
+	# The upper median: an even split takes the higher rung, which makes the
+	# floor a touch more conservative (fewer, taller shelves) rather than less.
+	var median: float = float(sorted[sorted.size() / 2])
+	return fall_segments(drops, maxf(min_drop, median * shelf_k))
+
+
 ## Build a corridor's FALLS: for every falling segment, the vertical face the
 ## water plunges down (a radial sheet from the drop's top past its landing) and
 ## a spray card at the landing. The caller splits the ribbon over those same
@@ -317,7 +364,10 @@ func build_falls(parent: Node3D, volume, features, min_drop: float,
 	var n: int = path.size()
 	if drops.size() < 1 or n < 2 or half_ang <= 0.0:
 		return null
-	var segs: PackedInt32Array = fall_segments(drops, min_drop)
+	# The SHELF law, not the raw seam set: the same law the scene uses to split
+	# the ribbon, so the face and the split cannot disagree about a node.
+	var segs: PackedInt32Array = shelf_segments(drops, min_drop,
+		float(features.fall_shelf_k))
 	if segs.is_empty():
 		return null
 	var flare: float = float(style.get("mouth_flare", 1.0))

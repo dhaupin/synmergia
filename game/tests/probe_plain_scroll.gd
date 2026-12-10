@@ -3,6 +3,22 @@ extends SceneTree
 
 var _scroll
 
+const Receipts = preload("res://tests/support/test_receipts.gd")
+var _passes: int = 0
+var _fails: int = 0
+
+
+## A census is only useful if it says whether what it counted is right, so
+## every probe here asserts the invariant it measures and exits non-zero when
+## it does not hold. `Receipts.finish` also refuses a run with zero checks.
+func _check(label: String, ok: bool, detail: String = "") -> void:
+	if ok:
+		_passes += 1
+		print("PASS: %s -- %s" % [label, detail])
+	else:
+		_fails += 1
+		print("FAIL: %s -- %s" % [label, detail])
+
 
 func _init() -> void:
 	call_deferred("_go")
@@ -43,4 +59,8 @@ func _go() -> void:
 		root.push_input(m)
 		await process_frame
 	print("PROBE plain ScrollContainer after mouse drag=%.0f" % bar.value)
-	quit(0)
+	# This is WHY drag_scroll.gd exists: the stock container ignores a mouse
+	# drag, so a UI that relies on it silently cannot be scrolled.
+	_check("a plain ScrollContainer ignores a mouse drag", is_equal_approx(bar.value, 500.0),
+		"before=500 after=%.0f" % bar.value)
+	Receipts.finish(_passes, _fails, "probe_plain_scroll")

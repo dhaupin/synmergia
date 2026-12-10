@@ -8,6 +8,7 @@ id = "waypoint_strait_seaward"
 display_name = "Seaward Waypoint"
 description = "The open-water ferry pin past the wreck shoal, where the barque turns for the open sea and the headlands sink behind you."
 gateway_type = 4
+is_anchor = true
 source_zone_id = "zone_sundered_sea"
 source_position = Vector3(-10030.64, 11674.2, 12771.04)
 destination_zone_id = "zone_sundered_sea"

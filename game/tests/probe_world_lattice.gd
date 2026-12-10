@@ -45,7 +45,18 @@ func _run() -> void:
 	# ---- A. Declarations --------------------------------------------------
 	var reg = WR.new()
 	reg.load_worlds()
-	_check("three world declarations load", reg.all_worlds().size() == 3)
+	_check("four world declarations load (main, underworld, moon, bench)",
+		reg.all_worlds().size() == 4)
+	# THE BENCH IS A DEV PROBE WORLD, NOT A LATTICE NODE: radius 100 m, its own
+	# paving wide enough for the plaza ring, and the home world's content so it
+	# boots the real village. It is DEV_ONLY, so no player path can reach it.
+	var bench = reg.get_world("bench")
+	_check("the bench is a DEV_ONLY probe world with its own paving and main's content",
+		bench != null and int(bench.offline) == WD.OfflineState.DEV_ONLY
+			and absf(float(bench.radius_m) - 100.0) < 0.001
+			and absf(float(bench.plaza_flat_full_ang) - 0.66) < 0.000001
+			and str(bench.content_world) == "main"
+			and bench.seed_path() == "world:bench")
 	var main = reg.get_world("main")
 	var under = reg.get_world("underworld")
 	var moon = reg.get_world("moon")

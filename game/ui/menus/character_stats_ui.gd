@@ -7,6 +7,12 @@ class_name CharacterStatsUI
 
 const CharacterData = preload("res://core/schemas/character_data.gd")
 const GameTier = preload("res://core/schemas/game_tier.gd")
+## The six rows are the ONE stat vocabulary, never a private list. This panel
+## used to spell the six names twice (build and refresh); a stat added to
+## StatId.PRIMARY would have had to be remembered in both places, and the two
+## could drift apart silently.
+const StatId = preload("res://core/schemas/stat_id.gd")
+const STAT_ORDER: Array = StatId.PRIMARY
 
 ## Runtime autoload lookup (script-mode-safe; the bare identifier fails to
 ## compile when autoloads are absent -- script mode has no autoloads).
@@ -43,6 +49,7 @@ func _paint_empty() -> void:
 		_focal_label.text = "Focal Stats: -"
 	if _stat_points_label:
 		_stat_points_label.text = "Available Points: -"
+	_missing_stats.clear()
 	for stat_name in _stat_rows:
 		var row_data: Dictionary = _stat_rows[stat_name]
 		if row_data.has("value_lbl"):
@@ -71,6 +78,10 @@ const TIER_COLORS: Dictionary = GameTier.COLORS
 
 
 var _stat_rows: Dictionary = {}
+## Primaries the sheet could not name on the last refresh. Empty is normal; a
+## name here is a data fault (the sheet is missing a canonical stat), and the
+## row shows "-" instead of a confident 0.
+var _missing_stats: Array = []
 var _stat_points_label: Label
 var _focal_label: Label
 var _academy_hint_label: Label
@@ -138,10 +149,9 @@ func _setup_content() -> void:
 	_focal_label.add_theme_color_override("font_color", UIStyles.COLORS.stat_focal)
 	content.add_child(_focal_label)
 
-	# Stats
-	var stats := ["strength", "agility", "intelligence", "vitality", "endurance", "wisdom"]
-	for stat in stats:
-		var row := _build_stat_row(stat)
+	# Stats: the canonical six, in the vocabulary's own order.
+	for stat in STAT_ORDER:
+		var row := _build_stat_row(str(stat))
 		content.add_child(row)
 
 	# Derived stats section
@@ -300,9 +310,22 @@ func _refresh() -> void:
 
 	# Update stats
 	var all_stats: Dictionary = _character_data.get_all_stats_with_allocated()
-	for stat_name in ["strength", "agility", "intelligence", "vitality", "endurance", "wisdom"]:
+	_missing_stats.clear()
+	for stat_name in STAT_ORDER:
 		var row_data: Dictionary = _stat_rows.get(stat_name)
 		if not row_data:
+			continue
+
+		if not all_stats.has(stat_name):
+			# A sheet that cannot name a primary is a data fault. Painting 0
+			# would report a real strength of 10 as zero; say so by name.
+			row_data["value_lbl"].text = "-"
+			row_data["alloc_lbl"].text = ""
+			row_data["tier_lbl"].text = ""
+			row_data["focal_lbl"].text = ""
+			row_data["plus_btn"].disabled = true
+			row_data["minus_btn"].disabled = true
+			_missing_stats.append(stat_name)
 			continue
 
 		var total: int = all_stats.get(stat_name, 0)
@@ -316,13 +339,17 @@ func _refresh() -> void:
 		row_data["tier_lbl"].text = tier["label"]
 		row_data["tier_lbl"].add_theme_color_override("font_color", tier["color"])
 
-		# Focal indicator
+		# Focal indicator. This was `"" if is_focal else ""` -- both branches
+		# empty, so the column could never light for any character.
 		var is_focal: bool = stat_name == focal1 or stat_name == focal2
-		row_data["focal_lbl"].text = "" if is_focal else ""
+		row_data["focal_lbl"].text = "*" if is_focal else ""
 
 		# Button states
 		row_data["plus_btn"].disabled = available <= 0
 		row_data["minus_btn"].disabled = allocated <= 0
+
+	if not _missing_stats.is_empty():
+		push_warning("CharacterStatsUI: sheet for '%s' has no %s" % [_player_id, ", ".join(_missing_stats)])
 
 	# Update derived stats
 	# The derived rows read the LIVE body, so they must not keep their last
@@ -341,6 +368,11 @@ func _refresh() -> void:
 				"max_stamina":
 					text = str(int(entity.max_stamina))
 		_stat_rows[derived]["value_lbl"].text = text
+
+## The primaries the last refresh could not paint (- rendered). A door for the
+## gate and for a future diagnostics row; empty is the healthy answer.
+func get_missing_stats() -> Array:
+	return _missing_stats.duplicate()
 
 func _on_stat_plus(stat_name: String) -> void:
 	if _character_data == null:

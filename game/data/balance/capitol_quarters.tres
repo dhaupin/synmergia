@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="CapitolQuarterData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/capitol_quarter_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "capitol_quarters"
+rows = Array[Dictionary]([{"prop_name": "ConcordHall", "bearing_deg": 90.0, "distance_m": 58.0, "footprint_m": 3.1}, {"prop_name": "WestHouse", "bearing_deg": 150.0, "distance_m": 63.0, "footprint_m": 3.1}, {"prop_name": "EastHouse", "bearing_deg": 30.0, "distance_m": 60.0, "footprint_m": 3.1}, {"prop_name": "SouthHouse", "bearing_deg": 270.0, "distance_m": 54.0, "footprint_m": 3.1}])

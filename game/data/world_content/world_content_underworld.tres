@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="WorldContentData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/world_content_data.gd" id="1_world_content"]
+
+[resource]
+script = ExtResource("1_world_content")
+id = "underworld"
+display_name = "The Deep Root - the camp and the five bands"
+biomes = [{
+"biome_id": 0,
+"detail_km2": 0.0,
+"grass_km2": 0.0,
+"ground_color": Color(0.17, 0.15, 0.19, 1),
+"name": "camp"
+}, {
+"biome_id": 1,
+"detail_km2": 18.0,
+"grass_km2": 0.0,
+"ground_color": Color(0.14, 0.12, 0.16, 1),
+"name": "crag"
+}, {
+"biome_id": 2,
+"detail_km2": 30.0,
+"grass_km2": 0.0,
+"ground_color": Color(0.16, 0.13, 0.11, 1),
+"name": "dead_grove"
+}, {
+"biome_id": 3,
+"detail_km2": 46.0,
+"grass_km2": 0.0,
+"ground_color": Color(0.20, 0.30, 0.24, 1),
+"name": "mycelium"
+}, {
+"biome_id": 4,
+"detail_km2": 34.0,
+"grass_km2": 0.0,
+"ground_color": Color(0.30, 0.28, 0.26, 1),
+"name": "stalagmite"
+}, {
+"biome_id": 5,
+"detail_km2": 130.0,
+"grass_km2": 2200.0,
+"ground_color": Color(0.22, 0.34, 0.24, 1),
+"name": "odd_grasses"
+}]
+
+# Moved here from `underworld_provider.gd` (`BIOME_DETAIL_KM2`,
+# `BIOME_GRASS_KM2` and `BIOME_COLOR`). The band GEOMETRY, scatter family and
+# prop palette stay in the five `BiomeBand` declarations under data/biomes/:
+# those are the band's own law. What lives here is the SURFACE -- how loud the
+# scatter is and what albedo the clipmap paints under it -- which the bands
+# never carried.
+#
+# `ground_color` currently equals the band's `palette_dark`; they are two
+# different surfaces (the ground under a band, the props standing on it) that
+# happen to agree today, not one value stored twice.
+#
+# This comment sits at the END on purpose: a '#' line directly before a
+# multi-line value swallows that value in Godot 4.7.2.

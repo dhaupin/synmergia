@@ -104,6 +104,119 @@ Six facts from that log that still shape every round:
   rest of the panel was unreachable by keyboard. `test_panel_tab_ring` walks
   the ring both ways, across the wrap, past a hidden stop and from outside.
 
+## How an agent plays, in every mode (READ BEFORE SAYING "NOTHING WAS SEEN")
+
+The door (`core/services/agent_door.gd`) is the same wire in every mode:
+`/health`, `/observe`, `/act`, `/wait_for`, `/events`, `/see`, `/coord`. What
+changes is only WHO TAKES THE PICTURE. Choose a mode by whether you need pixels.
+
+| mode | what it is for | eyes | `see` answers |
+|---|---|---|---|
+| **headless** | fast play, world logic, CI | none | `mode: "structure"` -- a labelled tree of the same `world:`/`ui:` handles `act` takes |
+| **native + renderer** | "does it LOOK right on this host" | the engine's own viewport | `mode: "image"`, `provider: "engine"`, a PNG path |
+| **dev container (noVNC)** | a person clicking in a browser tab | the X display | PrintScreen writes `game/captures/screenshots/` |
+| **browser / wasm** | the shipped client | in-page engine, or eyestruct from outside | `mode: "image"`, `provider: "engine"` / `"eyestruct"` / `"session"` |
+
+**1. Headless -- fast, honest, blind.**
+
+```bash
+SYN_AGENT=1 SYN_AGENT_DOOR_PORT=3789 godot --headless --server --path game/
+```
+
+`see` answers `mode: "structure"`: up to twelve `world` and twelve `ui` entries
+with the real handles, plus `world_total`/`ui_total`. That is an answer, not a
+failure -- but do NOT report it as a screenshot, and do not claim anything about
+how the game looks from it.
+
+**2. Native with pixels -- one command.**
+
+```bash
+sh scripts/play_native.sh              # 800x450 on a throwaway X display
+sh scripts/play_native.sh 1280 720     # bigger frames, slower
+```
+
+Then, in another shell:
+
+```bash
+curl -s http://127.0.0.1:3789/health                 # {"ok":true,"in_world":...,"frame":N}
+curl -s -X POST http://127.0.0.1:3789/see            # mode "image", provider "engine", path ...
+```
+
+The PNG lands under `game/captures/agent/`. Read it with your own vision.
+
+The script stages its own Mesa when the host has no GL, and picks the driver by
+what is there: **Vulkan on lavapipe** by default, because a bare Xvfb has **no
+GLX** (no `-modulepath`, no `-config`, and its module directory is a root path),
+so `--rendering-driver opengl3` dies in EGL init. `RENDERER=opengl3` is for a
+host whose X server does have GLX. `scripts/probe_hud_pixels.sh` is the other
+receipt (fixed colour-blind frames, `+extension GLX`, opengl3) and cannot run
+where GLX is missing.
+
+**3. The dev container.** `START_MODE=dev` starts Xvfb `:99`, xfwm4, x11vnc,
+noVNC on `:6080` and Godot with `LIBGL_ALWAYS_SOFTWARE=1 --rendering-driver
+opengl3`. A human watches (and clicks) through noVNC; PrintScreen writes into
+`game/captures/screenshots/`. Use it when a person should drive, not you.
+
+**4. Browser / wasm -- the shipped client.**
+
+```bash
+node scripts/agent_play/play.mjs start        # boots the local web/ export
+node scripts/agent_play/play.mjs look         # scene, body, target, first actions
+node scripts/agent_play/play.mjs read         # the screen-reader view of the SAME tree
+node scripts/agent_play/play.mjs act "Start playing"
+node scripts/agent_play/play.mjs shot --out /tmp/f.png
+```
+
+`act` takes a LABEL (exact, then case-insensitive, then a unique substring; an
+ambiguous label is refused, never guessed). In-page `see` returns the PNG as
+`base64` (an exported build's `res://` is read-only), and a blind door falls
+back to gamestruct's eyestruct adapter over a DevTools port -- `shot --cdp-port
+9333` -- which stamps `provider: "eyestruct"` (or `"session"` for a host
+capture). Never add a third capture path: `scripts/test_see_parity.mjs` fails a
+rig that screenshots the page itself.
+
+**The first-boot journey is the same in every mode.** `Start` -> `Create
+Account` -> fill `Username`, `Password`, `Display Name`, `Email` -> **the
+PRIMARY button submits** (the `RegisterButton` is a TOGGLE: it flips the form
+into register mode, and its second press flips back -- pressing it twice
+registers nothing) -> Lobby -> `Create` -> a species -> a class -> `Enter World`.
+Wait on state, never on a clock: `wait_for {"in_world": true}` (door) or
+`play wait in_world` (rig). A body that reads right has `in_world: true`, a
+player id, and health/mana in `observe().player`.
+
+**Rules that keep the evidence honest.** A rendered frame proves what is
+DRAWN, not what is simulated: report pixels for looks and `observe()`/events for
+state, and say which one you used. Software rendering is slow (seconds per
+frame at 1280x720) -- this is a look lane, not a performance lane, so never
+quote fps from it. No audio device exists in CI or the sandbox: `AudioService`
+runs the dummy driver, so a sound claim needs a host with a card, and "nothing
+was heard" stays true here.
+
+**The first twenty minutes, as measured on 2026-12-09.** The journey that works
+without an account: `Start playing` -> `Continue offline` -> Lobby ->
+`Create New` -> `Choose Human` -> `Play Warrior` -> `Enter World`, then wait on
+`{"in_world": true}`. Every `/observe` row carries `id`, `action` (the spoken
+label) and `verb`; there is no `name` key, so match a label on `action` and fall
+back to `id`. Five traps, each with the file that owns it:
+
+- **The drawn window is not the canvas.** The project stretches a 1280x720
+  canvas into the window, so `get_visible_rect().size` answers 1280x720 on an
+  800x450 boot. A layout law that reads only the canvas puts a panel where the
+  frame cannot show it (`ui/components/notification_toast.gd` takes both).
+- **The content boot is slow.** Model records landed **41.9 s** after ready on
+  this host, so a 6 s mount retry expired and a hero stayed a placeholder
+  (`entities/player/player_base.gd`, `IDENTITY_WINDOW_S` 120).
+- **A placeholder must be NAMED.** The model-hide pass finds placeholders by
+  node name (`contains("placeholder")`), so an unnamed sphere buries the body
+  it should hide (`scenes/worlds/globe_world.gd`,
+  `core/services/agent_body_service.gd`: `BodyPlaceholder`).
+- **Zone notices belong to players.** A seamless transition used to announce
+  for every body, so NPCs crossing a seam spoke on the local screen
+  (`core/services/zone_manager.gd`, `_announce_player_zone`).
+- **A desktop run keeps a durable snapshot; a `--script` run does not.** That
+  is why an offline character survives a restart now and why a test must not
+  inherit one (`adapters/persistence/durable_store.gd`, `SYN_DURABLE=1|0`).
+
 ## The ground seat contract: props ride the DRAWN surface, not the law
 
 `GlobeClipmap` draws its mesh at `radius + draw_lift + ground_height(dir)`
@@ -1882,7 +1995,10 @@ engine binary is provisioned by `scripts/setup-dev.sh`, not by LFS.
 ### A screen reader cannot run here, so test its INPUT (learned 2026-11-30)
 
 - **You cannot install or hear a screen reader in this sandbox.** No root
-  (`apt-get` fails on the dpkg lock), no `DISPLAY`, no `Xvfb`, no `/dev/snd`.
+  (`apt-get` fails on the dpkg lock), no `/dev/snd`. An X display IS available
+  when the host ships one (`xvfb-run` and the rootless prefix in `$HOME/.local`);
+  `scripts/play_native.sh` uses it to render real frames -- see
+  "How an agent plays, in every mode" above before claiming a sandbox is blind.
   Orca would have nothing to draw into and nothing to speak out of, so an
   "installed screen reader" would be a claim with no evidence behind it.
 - **What a screen reader consumes IS testable: the computed accessibility
