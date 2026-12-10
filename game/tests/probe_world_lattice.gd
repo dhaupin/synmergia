@@ -471,9 +471,16 @@ func _run() -> void:
 		_check("lit fraction stays a fraction", sm_early >= 0.0 and sm_early <= 1.0 and sm_late >= 0.0 and sm_late <= 1.0)
 		_check("synodic phase is periodic (one lap returns)", \
 			is_equal_approx(sky_moon._lit_fraction(moon, 0.3 + Pm), sm_early))
-		# Moonlight pins to the phase x the night curve: bounded [0, ceel].
+		# Moonlight pins to the phase x the night curve: bounded [0, ceiling].
+		# The CEILING is SkyLaw's (MOON_FILL_MAX), read and never re-typed: the
+		# typed 0.35001 here was an older ceiling and it went red the round the
+		# law moved to 0.45, on a light that was behaving exactly as authored.
+		var SL: GDScript = load("res://core/world/sky_law.gd")
+		_check("sky_law.gd loads (the moonlight ceiling's owner)", SL != null)
+		var moon_max: float = float(SL.MOON_FILL_MAX) if SL != null else 0.0
 		var energy := float(mlight.light_energy)
-		_check("moonlight bounded on the live clock", energy >= 0.0 and energy <= 0.35001)
+		_check("moonlight bounded on the live clock (energy %.3f of %.2f)" % [energy, moon_max],
+			SL != null and energy >= 0.0 and energy <= moon_max + 0.001)
 		# Terminal law: the disc rides the TERMINATOR SHADER (world-
 		# normal x sun-dir geometry, not a mirrored emission knob) and
 		# the shader's sun_dir parameter tracks the epoch's arc.

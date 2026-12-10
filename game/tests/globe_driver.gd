@@ -29,11 +29,15 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 
-	# Rendered-only: GameManager skips world scene loads in headless
-	# mode (no render context), so the flow cannot be exercised here.
-	# Self-skip honestly instead of failing.
+	# Rendered-only in practice, and MEASURED (2026-12-10): with this skip
+	# removed the flow reaches Login and stalls there ("stage4 wait done
+	# ok=false scene=Login"), because the guest route out of Login does not
+	# complete headless. So the flow is pinned in [untriaged] with the xvfb
+	# recipe above, the same door probe_hud_pixels and play_session use: a set
+	# member that cannot run headless is worse than a pin. The skip line is
+	# what a direct headless run prints; CI does not run this name at all.
 	if DisplayServer.get_name() == "headless":
-		print("GLOBEDRIVER SKIP: rendered-only test (xvfb-run / full godot)")
+		print("GLOBEDRIVER SKIP: rendered-only journey (runs under xvfb; pinned in [untriaged])")
 		quit(0)
 		return
 

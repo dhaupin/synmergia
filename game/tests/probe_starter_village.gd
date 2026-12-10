@@ -33,6 +33,19 @@ func _dir_for(V, spawn: Vector3, east: Vector3, north: Vector3, bearing: float, 
 	return (spawn * cos(float(reach)) + tangent * sin(float(reach))).normalized()
 
 
+## Is this child a town NPC body? The village root holds three kinds of child:
+## the authored props (named in `expected`), the plaza FILL (an OmniLight3D
+## since round 41, not a body), and the roster entities. Type is the only rule
+## that separates the last two, and an auto-named script-mode node cannot be
+## told apart by name.
+func _is_npc_body(node: Node) -> bool:
+	# Duck-typed on the property the interaction code already tests
+	# (`globe_player.gd`): naming the NPCEntity class_name here compiles
+	# npc_entity.gd, which names autoloads that do not exist in `--script`
+	# mode ("Compile Error: Identifier not found: DataService").
+	return "npc_data" in node
+
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -143,11 +156,13 @@ func _run() -> void:
 		var cname: String = str(child.name)
 		if cname in expected:
 			prop_names += 1
-		else:
+		elif _is_npc_body(child):
 			# The town roster: NPCEntity children under the town root
-			# (the underworld fold-away law). Counted by ELIMINATION --
-			# script-mode entity nodes can carry engine auto-names
-			# (@Node3D@N), so a name grep undercounts the roster.
+			# (the underworld fold-away law). Counted by TYPE, not by
+			# elimination: the plaza fill (VillageFill, an OmniLight3D,
+			# round 41) is a third kind of child and was counted as an
+			# NPC, which made the orientation leg below read its world
+			# up (0,1,0) and call nine standing NPCs sideways.
 			npc_entities += 1
 	_check("structure names match the authored layout", names_ok)
 	_check("the bench carries the whole authored layout (8 nodes: 4 structures + harbor + 3 prop clusters)",
@@ -170,7 +185,7 @@ func _run() -> void:
 	var up_checked := 0
 	var pc: Vector3 = globe.get("planet_center")
 	for child in village.get_children():
-		if str(child.name) in expected:
+		if str(child.name) in expected or not _is_npc_body(child):
 			continue
 		var body := child as Node3D
 		if body == null:

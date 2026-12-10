@@ -153,15 +153,30 @@ func _run() -> void:
 
 	# Stage 5 (S14-web): the touch pipeline exists and merges with WASD.
 	# Script mode boots with autoloads, so InputManager is live here.
+	# The HUD follows the MOUNT GATE, not the platform: headless has no
+	# touchscreen, so nothing mounts until the documented live opt-in asks
+	# for it (the Settings > Controls toggle, or a test). Poking
+	# `_joystick_active` with no HUD was a dead write -- the merge reads
+	# `_touch_hud_live()` (mounted AND visible), which is null-safe by design.
 	var im: Node = root.get_node_or_null("InputManager")
 	ok = _check("InputManager exposes the touch HUD", \
-		im != null and im.get("_virtual_joystick") != null) and ok
+		im != null and im.has_method("get_virtual_joystick")) and ok
 	ok = _check("movement input merges joystick + keyboard", \
 		im != null and im.has_method("get_movement_input")) and ok
-	# Drive the real touch path: the stick only merges while the input
-	# mode is TOUCH (headless defaults to keyboard mode), so enter TOUCH,
-	# push the stick, read the merged vector, restore.
+	# Drive the real touch path: mount through the gate's own opt-in, enter
+	# TOUCH, push the stick against the real keyboard merge, then restore
+	# both the mount state and the mode (the opt-in is remembered for the
+	# session, so a later test in the same process family must not inherit it).
 	if im != null:
+		var gate: Dictionary = im.touch_hud_gate() if im.has_method("touch_hud_gate") else {}
+		ok = _check("the touch HUD gate names its decision (%s)" \
+			% str(gate.get("reason", "")), String(gate.get("reason", "")) != "") and ok
+		var mounted_at_boot: bool = im.get_virtual_joystick() != null
+		if not mounted_at_boot:
+			im.set_touch_ui_visible(true)
+		ok = _check("the touch HUD is alive for the drive (mounted at boot %s)" \
+			% str(mounted_at_boot), im.get_virtual_joystick() != null) and ok
+		# (the above _check signature carries no detail slot: label-only)
 		var prev_mode: int = im.get_input_mode()
 		im.set_input_mode(im.InputMode.TOUCH)
 		im._joystick_active = true
@@ -172,6 +187,7 @@ func _run() -> void:
 		im._joystick_active = false
 		im._joystick_offset = Vector2.ZERO
 		im.set_input_mode(prev_mode)
+		im.set_touch_ui_visible(false)
 
 	# Restore the shipped planet scale (the canon 20 km) for any test
 	# that runs after this one in the same process family.

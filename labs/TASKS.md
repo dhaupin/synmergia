@@ -18,6 +18,38 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-10p -- round 57: four world probes that measured the wrong thing, and one journey that cannot run headless
+
+The last red names in `--set all` were world probes. Four were the probe's own
+fault; one was a journey that cannot run in CI at all.
+
+- **`probe_globe_world` poked a HUD that headless never mounts.** It wrote
+  `im._joystick_active` / `_joystick_offset` and then read `get_movement_input()`,
+  which merges the stick only when the touch HUD is mounted AND visible -- and
+  the mount gate says no on a desktop OS. A dead write, measured as
+  `forward 0.00`. It now asks `touch_hud_gate()` for the decision, mounts
+  through `set_touch_ui_visible(true)` when closed, and reads `forward -1.00`.
+- **`probe_scatter_ground_law` read wetness off drowned props**, which the prop
+  layer correctly refuses, so its two water controls asserted on an empty set
+  (`0 of 72 chunks wet`, `0 blades`). It now reads the water surface against the
+  TERRAIN at each chunk's own cell points: **22 of 72** chunks wet, carpet
+  **12194** blades on a clear grass chunk, **0** under water.
+- **`probe_starter_village` counted the plaza fill as a town NPC.** Round 41's
+  `VillageFill` is an `OmniLight3D` child of the village root, so nine correctly
+  standing NPCs were measured against the light's world up `(0,1,0)`. The probe
+  now duck-types on `npc_data` (the same test `globe_player` uses): no production
+  file changed, the NPCs were standing right all along.
+- **`probe_world_lattice` typed the moonlight ceiling.** The bound was `0.35`
+  while `SkyLaw.MOON_FILL_MAX` is `0.45`, so a light behaving exactly as
+  authored went red on the live clock. It reads the owner's constant and prints
+  the value (`energy %.3f of %.2f`).
+- **`globe_driver` cannot run headless, and it never could.** With its old
+  silent self-skip removed (the round-42 guard reports VACUOUS), the flow
+  reaches **Login and stalls** (`stage4 wait done ok=false scene=Login`). It
+  moves to `[untriaged]` as a rendered-only pin with the xvfb recipe, the same
+  precedent `play_session` and `probe_hud_pixels` already set: 598 declared,
+  34 pinned, `--lint-sets` OK.
+
 ## 2026-12-10o -- round 56: the staging gate runs EVERY set, and eleven gates had never run in a round
 
 A push to staging selects `sets=all`, so the integration gate is the whole suite.
