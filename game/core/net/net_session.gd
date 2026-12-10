@@ -843,9 +843,13 @@ func _broadcast_state() -> void:
 func _drain() -> void:
 	if _peer == null:
 		return
-	while _peer.get_available_packet_count() > 0:
-		var from: int = _peer.get_packet_peer()
-		var bytes: PackedByteArray = _peer.get_packet()
+	# A handler may CLOSE this side: a refusal from the host nulls `_peer` while
+	# this loop still holds packets. Read the peer once, stop the loop when it is
+	# gone, and never call a method on the null it left behind.
+	var peer: ENetMultiplayerPeer = _peer
+	while peer != null and peer.get_available_packet_count() > 0:
+		var from: int = peer.get_packet_peer()
+		var bytes: PackedByteArray = peer.get_packet()
 		if bytes.is_empty():
 			continue
 		var message: Variant = bytes_to_var(bytes)
@@ -856,6 +860,8 @@ func _drain() -> void:
 					"reason": REFUSAL_PREFIX + "unreadable handshake from peer %d" % from})
 			continue
 		_handle_message(from, message)
+		if _peer == null:
+			break
 
 
 func _handle_message(from: int, message: Dictionary) -> void:

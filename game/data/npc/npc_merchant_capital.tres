@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "npc_merchant_capital"
+model_id = "player_human_male"
 display_name = "Strand Merchant"
 description = "The gift-trade bourse at the cove: the same stock the village store carries, at Concord rates."
 level = 1

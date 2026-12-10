@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "npc_banker_capital"
+model_id = "player_synthetic_male"
 display_name = "Concord Banker"
 description = "The Concord's ledger keeper at the strand: deposits screened, withdrawals sealed, bullion stored below the plaza."
 level = 1

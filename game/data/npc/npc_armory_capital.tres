@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "npc_armory_capital"
+model_id = "player_human_male"
 display_name = "Royal Armorer"
 description = "The capital's premier source for weapons and armor."
 level = 1

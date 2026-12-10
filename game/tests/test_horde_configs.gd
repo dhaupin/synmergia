@@ -268,6 +268,16 @@ func _run() -> void:
 
 	# --- 5. spawn_boss fixes ---------------------------------------------------
 	# /horde not involved: direct pipeline check.
+	# The waves above can kill this test's own player (it stands still in a live
+	# zone), and KillRewards gives credit only to a LIVING body -- a dead killer
+	# earns nothing by design. So a reward leg needs a living killer: revive in
+	# place first, and assert it, rather than let three legs fail with no reason.
+	if "health_component" in player and player.health_component != null \
+			and player.health_component.is_dead():
+		player.health_component.revive_in_place()
+		await process_frame
+	_assert(not ("health_component" in player) or not player.health_component.is_dead(),
+		"the reward legs run with a living killer")
 	var boss2 = ss.spawn_boss("void_lord", Vector3(0, 0, 0), "cfg_zone", "Probe Lord")
 	_assert(boss2 != null, "spawn_boss produces a boss")
 	if boss2 != null:

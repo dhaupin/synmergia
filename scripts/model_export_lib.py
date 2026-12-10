@@ -92,6 +92,113 @@ def _rename_single_animation(path, name):
 	_write_glb(path, js, bin_data)
 
 
+def _node_trs(node):
+	"""Column-rows matrix for a glTF node's TRS (T * R * S)."""
+	t = node.get("translation", [0.0, 0.0, 0.0])
+	q = node.get("rotation", [0.0, 0.0, 0.0, 1.0])
+	s = node.get("scale", [1.0, 1.0, 1.0])
+	x, y, z, w = q
+	r = [
+		[1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)],
+		[2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w)],
+		[2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y)],
+	]
+	return [
+		[r[0][0] * s[0], r[0][1] * s[1], r[0][2] * s[2], t[0]],
+		[r[1][0] * s[0], r[1][1] * s[1], r[1][2] * s[2], t[1]],
+		[r[2][0] * s[0], r[2][1] * s[1], r[2][2] * s[2], t[2]],
+		[0.0, 0.0, 0.0, 1.0],
+	]
+
+
+def _mul4(a, b):
+	return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
+
+
+def _invert4(m):
+	"""Gauss-Jordan inverse. A singular matrix here means a broken rig, so it
+	raises instead of returning a guess."""
+	aug = [list(m[i]) + [1.0 if i == j else 0.0 for j in range(4)] for i in range(4)]
+	for col in range(4):
+		pivot = max(range(col, 4), key=lambda r: abs(aug[r][col]))
+		if abs(aug[pivot][col]) < 1e-9:
+			raise ValueError("singular joint matrix (col %d)" % col)
+		aug[col], aug[pivot] = aug[pivot], aug[col]
+		scale = aug[col][col]
+		aug[col] = [v / scale for v in aug[col]]
+		for r in range(4):
+			if r == col:
+				continue
+			f = aug[r][col]
+			if f != 0.0:
+				aug[r] = [aug[r][c] - f * aug[col][c] for c in range(8)]
+	return [row[4:] for row in aug]
+
+
+def rebind_skin_bind_matrices(path):
+	"""Rewrite every skin's inverseBindMatrices from the EXPORTED rest pose.
+
+	THE DEFECT THIS FIXES (round 48). A generator poses the rig (a smithy
+	stance) and then skins the parts. Blender's exporter computed the bind
+	matrices against a pose that did not match the joint nodes it wrote, so
+	every part's skin matrix was not identity at rest and the drawn body came
+	apart: measured on npc_guard_village.glb, all 46 parts sat 1.385-1.415 m
+	from where their vertices were authored, which is the scatter of boxes a
+	player sees in the plaza. Nothing was wrong with the vertices (they are
+	world-space and assembled); only the bind was.
+
+	The law: at rest, joint_global * inverse_bind MUST be the identity. The
+	joint nodes in the file ARE the bind pose, so the inverse bind is just the
+	inverse of each joint's own global transform. One helper, every model:
+a generator can no longer ship a body that stands in pieces.
+	"""
+	js, bin_data = _read_glb(path)
+	nodes = js.get("nodes", [])
+	parent = {}
+	for i, n in enumerate(nodes):
+		for c in n.get("children", []):
+			parent[c] = i
+	cache = {}
+
+	def world(i):
+		if i in cache:
+			return cache[i]
+		m = _node_trs(nodes[i])
+		if i in parent:
+			m = _mul4(world(parent[i]), m)
+			cache[i] = m
+		else:
+			cache[i] = m
+		return m
+
+	bin_data = bytearray(bin_data)
+	rewritten = 0
+	for skin in js.get("skins", []):
+		acc_i = skin.get("inverseBindMatrices")
+		if acc_i is None:
+			raise ValueError("skin has no inverseBindMatrices: " + path)
+		acc = js["accessors"][acc_i]
+		if acc.get("type") != "MAT4" or acc.get("componentType") != 5126:
+			raise ValueError("inverseBindMatrices is not a float MAT4: " + path)
+		bv = js["bufferViews"][acc["bufferView"]]
+		off = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+		joints = skin["joints"]
+		if acc["count"] != len(joints):
+			raise ValueError("inverseBindMatrices count %d != %d joints" % (acc["count"], len(joints)))
+		for k, node_i in enumerate(joints):
+			inv = _invert4(world(node_i))
+			flat = [inv[r][c] for c in range(4) for r in range(4)]
+			struct.pack_into("<16f", bin_data, off + k * 64, *flat)
+		rewritten += len(joints)
+	_print("REBIND: %d bind matrices rebuilt from the rest pose (%s)" % (rewritten, os.path.basename(path)))
+	_write_glb(path, js, bytes(bin_data))
+	return rewritten
+
+
+def _print(msg):
+	print(msg)
+
+
 def merge_glb(base_path, clip_paths, out_path):
 	"""Merge clip animations into the base GLB. All exports come from
 	the same scene, so node indices match 1:1; only the animation
@@ -147,6 +254,132 @@ def merge_glb(base_path, clip_paths, out_path):
 	_write_glb(out_path, base_js, base_bin)
 
 
+def _part_z_range(ob):
+	lo = 1e9
+	hi = -1e9
+	mw = ob.matrix_world
+	for v in ob.data.vertices:
+		z = (mw @ v.co).z
+		lo = min(lo, z)
+		hi = max(hi, z)
+	return lo, hi
+
+
+def close_body_gaps(max_extend=0.12):
+	"""Make a block body TOUCH itself.
+
+	The parts are authored boxes; measured on the shipped bodies the union of
+	their heights left real holes (guard: 0.140 m between boot and greave,
+	0.165 m across the thigh, blacksmith and merchant 0.150 m at the shin). A
+	gap is what a player reads as a broken body, so each gap is closed by
+	growing the two parts that face it toward each other -- the lower part
+	grows UP from its own base, the upper part grows DOWN from its own top,
+	so feet stay on the ground and heads stay at their authored height. Long
+	props (a spear, a staff) are skipped: they span the body on purpose.
+	"""
+	parts = []
+	for ob in bpy.data.objects:
+		if ob.type != "MESH" or not ob.modifiers:
+			continue
+		lo, hi = _part_z_range(ob)
+		if hi - lo > 0.6:
+			continue
+		parts.append([lo, hi, ob])
+	if not parts:
+		return 0
+	parts.sort(key=lambda r: r[0])
+	# Union sweep: each entry is [lo, hi, lower_part, upper_part] for a hole.
+	holes = []
+	cur = [parts[0][0], parts[0][1], parts[0][2], parts[0][2]]
+	for lo, hi, ob in parts[1:]:
+		if lo > cur[1] + 0.005:
+			holes.append(cur + [lo, ob])
+			cur = [lo, hi, ob, ob]
+		elif hi > cur[1]:
+			cur[1] = hi
+			cur[3] = ob
+	closed = 0
+	for lo, hi, lower, _upper, next_lo, next_ob in holes:
+		gap = next_lo - hi
+		if gap <= 0.0 or gap > 0.6:
+			continue
+		ext = min(gap / 2.0 + 0.01, max_extend)
+			# The lower part grows UP from its base; the upper part grows DOWN
+			# from its top. Same law, one anchor per part.
+		for ob, anchor in ((lower, lo), (next_ob, _part_z_range(next_ob)[1])):
+			plo, phi = _part_z_range(ob)
+			span = phi - plo
+			if span <= 0.001:
+				continue
+			factor = (span + ext) / span
+			for v in ob.data.vertices:
+				v.co.z = anchor + (v.co.z - anchor) * factor
+			ob.data.update()
+		closed += 1
+	print("CLOSE: %d part(s) grown to close %d body hole(s)" % (closed, len(holes)))
+	return closed
+
+
+def prepare_for_export(rig_name):
+	"""Make the bind pose, the exported rest pose and the vertex data agree.
+
+	THE DEFECT THIS FIXES (round 48). A part mesh kept its placement in the
+	OBJECT transform and its vertices in part-local space. glTF skinning has
+	one inverse-bind per JOINT, so several parts bound to one bone cannot each
+	carry their own offset: the exporter then wrote joint nodes in the POSED
+	stance while its inverse binds came from the unposed rest, and the draw
+	scattered every part by the pose delta (measured: 1.385-1.415 m on the
+	guard, which is the pile of boxes a player sees in the plaza).
+
+	The law: at rest, joint_global * inverse_bind MUST be identity, and the
+	vertices MUST already sit where the body is. So, once, before export:
+	  1. apply the stance as the armature's REST pose (the bind IS the pose);
+	  2. apply each part's armature deform and object transform into its mesh
+	     data, then re-add the modifier so the exporter still sees a skin;
+	  3. (rebind_skin_bind_matrices) rewrite every inverse bind from that rest.
+	"""
+	arm = bpy.data.objects.get(rig_name)
+	if arm is None or arm.type != "ARMATURE":
+		raise ValueError("prepare_for_export: no armature named " + str(rig_name))
+	bpy.ops.object.mode_set(mode="OBJECT")
+	bpy.ops.object.select_all(action="DESELECT")
+	arm.select_set(True)
+	bpy.context.view_layer.objects.active = arm
+	# 1) the pose the generator authored becomes the rest pose.
+	bpy.ops.object.mode_set(mode="POSE")
+	bpy.ops.pose.select_all(action="SELECT")
+	bpy.ops.pose.armature_apply(selected=False)
+	bpy.ops.object.mode_set(mode="OBJECT")
+
+		# 2) bake the deform and the placement into every part's vertices.
+	baked = 0
+	meshes = [ob for ob in bpy.data.objects if ob.type == "MESH"]
+	for ob in meshes:
+		mod = None
+		for m in list(ob.modifiers):
+			if m.type == "ARMATURE":
+				mod = m
+				break
+		bpy.ops.object.select_all(action="DESELECT")
+		ob.select_set(True)
+		bpy.context.view_layer.objects.active = ob
+		if mod is not None:
+			bpy.ops.object.modifier_apply(modifier=mod.name)
+		if ob.data.users > 1:
+			ob.data = ob.data.copy()
+		from mathutils import Matrix
+		mw = ob.matrix_world.copy()
+		ob.data.transform(mw)
+		ob.data.update()
+		ob.matrix_world = Matrix.Identity(4)
+		if mod is not None:
+			fresh = ob.modifiers.new(mod.name, "ARMATURE")
+			fresh.object = arm
+		baked += 1
+	print("PREPARE: pose applied as rest, %d part meshes baked to world space" % baked)
+	close_body_gaps()
+
+
 def export_model(rig_name, out_path, clip_names, clip_starts, base_out=None, clip_dir=None):
 	"""Export the skinned model once per animation clip, merge the
 	single-animation GLBs, then place clips in their NLA time slots.
@@ -159,6 +392,7 @@ def export_model(rig_name, out_path, clip_names, clip_starts, base_out=None, cli
 
 	Returns out_path.
 	"""
+	prepare_for_export(rig_name)
 	base_out = base_out or os.path.join(TMP_ROOT, "_base.glb")
 	clip_dir = clip_dir or os.path.join(TMP_ROOT, "_clips")
 	os.makedirs(os.path.dirname(base_out), exist_ok=True)
@@ -236,6 +470,11 @@ def export_model(rig_name, out_path, clip_names, clip_starts, base_out=None, cli
 		], check=True)
 	except Exception as e:
 		print("WARN: fix_clip_ranges failed (%s) -- run it manually" % e)
+
+	# 5) rebuild the skin bind from the rest pose the file actually carries.
+	#    Without this a posed rig exports parts that fly metres from the body
+	#    at rest (see rebind_skin_bind_matrices).
+	rebind_skin_bind_matrices(out_path)
 
 	print("EXPORT_MODEL_OUT=" + out_path)
 	return out_path

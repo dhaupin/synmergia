@@ -1194,7 +1194,13 @@ func _get_nearby_potential_healers(player) -> Array:
 		if not ("health_component" in entity) or entity.health_component == null:
 			continue
 		if not entity.health_component.is_dead():
-			if entity.controller_type == Entity.ControllerType.HUMAN:
+			# "Is this a player" is the CLASS law the death path already uses
+			# (health_component.gd:266 `entity is PlayerBase`), not a
+			# `controller_type` read: a PlayerBase is a CharacterBody3D and has no
+			# such property, so the direct read threw and aborted the whole
+			# respawn flow on any player death near another player -- the same
+			# defect class as the health_component read above.
+			if entity is PlayerBase:
 				nearby.append(entity)
 	return nearby
 

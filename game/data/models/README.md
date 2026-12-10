@@ -21,14 +21,50 @@ The `.tres` record is the only place a GLB path is named. Actors use
 | enemies | `enemy_thistle_boar` | `enemies/enemy_thistle_boar.glb` |
 | enemies | `enemy_training_dummy` | `enemies/enemy_training_dummy.glb` |
 | npcs | `npc_blacksmith_village` | `npcs/npc_blacksmith_village.glb` |
-| players | `player_akkan` | `players/player_akkan.glb` |
-| players | `player_human` | `players/player_human.glb` |
-| players | `player_synthetic` | `players/player_synthetic.glb` |
+| npcs | `npc_guard_village` | `npcs/npc_guard_village.glb` |
+| npcs | `npc_village_elder` | `npcs/npc_village_elder.glb` |
+| npcs | `npc_merchant_general` | `npcs/npc_merchant_general.glb` |
+| npcs | `npc_academy_trainer` | `npcs/npc_academy_trainer.glb` |
+| npcs | `npc_guard_village` | `npcs/npc_guard_village.glb` |
+| players | `player_human_male` | `players/player_human_male.glb` |
+| players | `player_human_female` | `players/player_human_female.glb` |
+| players | `player_akkan_male` | `players/player_akkan_male.glb` |
+| players | `player_akkan_female` | `players/player_akkan_female.glb` |
+| players | `player_synthetic_male` | `players/player_synthetic_male.glb` |
+| players | `player_synthetic_female` | `players/player_synthetic_female.glb` |
 | blocks | `block_ref_cube` | `blocks/block_ref_cube.glb` |
 
 `ModelData` owns `asset_path`, `scale`, `animation_clips`, provenance, and
-attachment points. `EnemyData` and `NPCData` keep gameplay fields and point at
-the record with `model_id`.
+attachment points. `EnemyData`, `NPCData` and `GuardData` keep gameplay fields
+and point at the record with `model_id`.
+
+## NPC bodies are borrowed, one data line each
+
+No bespoke guard, elder, merchant or trainer art exists, and the agent VM has
+no Blender, so every humanoid NPC record borrows a body from the registry
+above. This is reuse, not new art: the stand-in is chosen to make the plaza
+read as more than one person, and replacing it is one `model_id` line.
+
+| Who | Body | Why this one |
+|---|---|---|
+| Village smithy, capital smithy | `npc_blacksmith_village` | the one authored NPC model |
+| Town and gate guards | `player_human_male` | a uniform: every guard wears the same body |
+| Village elder, trainer, ferryman | `player_human_male` | human village roles |
+| Village merchant, jeweler, harbour NPCs | `player_human_female` | a second human silhouette |
+| Village banker, tidewright, capital banker and herald | `player_synthetic_male` / `player_synthetic_female` | the synthetic species is allied to humans, so it lives in Haven |
+| Capital fixer, capital trainer, deep warden | `player_akkan_male` | the akkan body only stands outside a human village (akkan are hostile to humans) |
+
+The Haven village authors **eight NPC records over five distinct bodies**, so
+three roles repeat a body. That is the floor this registry reaches without new
+art, and `test_npc_anim_roots.gd` states it as a measured count, not a claim of
+variety.
+
+A placeholder cylinder ships in three NPC scenes (`village_elder.tscn`,
+`merchant_general.tscn`, `deep_warden.tscn`) as `BodyMesh`.
+`NPCEntity._mount_model()` hides every direct mesh child once a body is in the
+tree; without that pass the cylinder drew through the person. The same test
+sweeps all 20 records and fails by name for a record with no `model_id` or one
+that resolves nothing.
 
 Source files belong in `game/data/art/src/<id>/`; GPU scratch belongs in
 `game/data/art/out/<id>/`. See [`labs/prd-models.md`](../../../labs/prd-models.md).
@@ -93,8 +129,8 @@ game/data/models/players/body_human.glb
 game/data/models/players/body_human.tres   # ModelData, kind = ACTOR
 ```
 
-All three species currently author `model_id = ""` because no player GLB
-exists yet -- the honest state, and `test_model_lod.gd` reports the count
-rather than pretending a body is mounted. Art needed, per species: one
-normalized GLB with `idle` and `walk` clips (pivot at base, +Y up, -Z forward,
-1 unit = 1 m).
+All three species author `model_id` (`player_<species>_male`), and the six
+`player_<species>_<presentation>` records are real assets with `idle`, `walk`,
+`run`, `attack`, `cast`, `hurt`, `emote_wave` and `emote_bow` clips. Art still
+needed per species: the bodies share one biped rig, so the six are one
+silhouette family, not six character designs.

@@ -362,9 +362,17 @@ done
 awk 'NF { sub(/^frame\//, ""); print }' "${tmp_decl}" | sort -u >"${tmp_decl}.n"
 mv "${tmp_decl}.n" "${tmp_decl}"
 
+# tests/support/ and tests/fixtures/ hold HARNESSES and SPECIMENS, not tests
+# (support/slice_harness is the shared slice body, fixtures/vacuous_* are what
+# test_vacuous_guard drives), so the scan skips both trees. A slice that
+# extends the harness IS runnable, which the old rule missed: it only looked
+# for `extends SceneTree`, so test_road_surface and test_water_surface (both
+# `extends "res://tests/support/slice_harness.gd"`) were reported MISSING by
+# every set that names them.
 (cd "${GAME_DIR}" && find tests core/frame -name '*.gd' -not -path '*/.*' \
+-not -path 'tests/support/*' -not -path 'tests/fixtures/*' \
 | while IFS= read -r f; do
-grep -qE 'extends SceneTree|playthrough_entry\.gd' "${f}" 2>/dev/null || continue
+grep -qE 'extends SceneTree|slice_harness\.gd|playthrough_entry\.gd' "${f}" 2>/dev/null || continue
 printf '%s\n' "${f}"
 done) | sed -e 's#^tests/##' -e 's#^core/frame/##' -e 's#\.gd$##' | sort -u >"${tmp_disk}"
 

@@ -1,10 +1,12 @@
 # Vertical-slice status: what a stranger can play today
 
-**Last measured:** 2026-12-09, at the round-39 merge (`1a6eda79`).
+**Last measured:** 2026-12-10, after rounds 42-48 (working tree, not committed).
 Every claim below names the test that carries it. These are test claims, not
 screenshot claims: from round 33 (2026-12-08) the native client CAN be rendered
-on the dev machine and real 800x450 frames were read, but no row below is proven
-by a frame, and no sound has ever been listened to.
+on the dev machine and real 800x450 frames were read, and from round 46 a noon
+session and a mounted guard were looked at (`SYN_SKY_PHASE=0.25`), but no table
+row below is proven by a frame, and no sound has ever been listened to.
+Blender 4.3.2 is installed since round 43, so the 3D pipeline runs here.
 
 Setup (Godot 4.7.2, the one test runner) is in
 [`CONTRIBUTING.md`](../CONTRIBUTING.md). This page is a status snapshot, not a
@@ -34,15 +36,29 @@ Each row names the gate that carries it. The frames named in
 | A 100 m test measures the paved bench | the shared boot helper passed only a radius, so 23 files measured the natural ground while calling it a bench | `test_bench_boot_law` (17) |
 | A joined cast settles its mana and cooldown | the ack carried the health delta only, so the client's HUD kept its own prediction | `test_cast_authority` (113) |
 | Loops fade | ambience cut on a zone change and `stop_music` cut instantly | `test_audio_mixer` (58) |
+| Every humanoid NPC wears a body | 22 NPC records authored no `model_id`, so a villager was a bare placeholder; the mount also never hid the scene's own `BodyMesh` and never turned the model root (+Z faces), so villagers stood with their backs to the player | `test_npc_anim_roots` (24), `test_guard_system` (35) |
+| The Depths hold a second beat | the room's boss was adopted for every wave boss, so a mid-run champion cleared the room before the last beat | `test_dungeon_second_beat` (30) |
+| A host and a guest are two processes | every network claim was two sessions in ONE process; the harness now starts two `godot --headless` processes on one port, guest proxy 0.012 m against a 0.15 m tolerance over a 3 m walk, with a shell-only nonce read back by the guest | `scripts/net_two_process.sh` |
+| Four NPCs have their own bodies | every humanoid NPC reused a player species body (22 records over 5 bodies), and the one body that existed was BOUND WRONG: the joint nodes shipped the authored stance while the inverse bind came from the rest, so every part drew 1.385-1.415 m away from its vertices. Blender 4.3.2 is installed, and the guard, village elder, merchant general and academy trainer are generated bodies (`npc_guard_village`, `npc_village_elder`, `npc_merchant_general`, `npc_academy_trainer`; 56 registry records) | `probe_guard_model` (13), `probe_elder_model` (17), `probe_merchant_model` (33), `probe_trainer_model` (19), `probe_npc_bodies_bounds` (24) |
+| The Sunken Vault runs a gauntlet | its three waves all named `void_lord`, so a level-20 dungeon was one level-60 boss fought three times; now five wretches, The Drowned Custodian with divers, then the room's Vault Warden as finale | `test_dungeon_second_beat` (30) |
+| The trainer and the merchant offer work | no village NPC outside the elder gave a quest; `quest_drill_yard` and `quest_market_ledger` are offered through each NPC's own `includes`, and every village offer is swept (body mounted, dialogue, real kill target, resolvable icon, a purse that pays). The sweep also caught `quest_arena_trial` targeting `"marshal's dummies"`, a name no kill can match | `test_village_offers` (182) |
+| A player death never aborts its own respawn flow | `respawn_service._get_nearby_potential_healers` read `controller_type` on a `PlayerBase`, a `CharacterBody3D` with no such property, so the flow threw and aborted on any death near another player -- and a boss killed by a dead body paid nothing | `test_horde_configs` (17 s, 0 failed) |
 
 Open, with no claim attached:
 
-- **The village fill is not phase-gated.** It burns at night too, because
-  `starter_village.gd` has no phase knowledge and `SkyLaw` owns the phase.
-- **NPC bodies still draw as unmounted placeholders** (blue capsules) in the
-  native session; only the hero's mount was fixed.
+- **Four bespoke NPC bodies exist; the rest of the cast still reuses player
+  bodies.** Blender 4.3.2 is installed and the guard, village elder, merchant
+  general and academy trainer are generated. The other NPC records still mount
+  a species body. The bind defect (joints shipped the authored stance while
+  the inverse bind came from the rest, so every part drew 1.385-1.415 m from
+  its vertices) is fixed in `scripts/model_export_lib.py`, and a noon frame
+  shows one standing figure. Faces and gear are still coarse blocks.
+- **`scripts/render_glb.py` cannot be used as a look receipt.** A Cycles render
+  of a correctly bound GLB still draws the parts apart, so the Blender
+  preview has its own bug; only an in-game frame is trustworthy.
 - **Two machines, a listening test and a frame rate** are still unproven, as
-  before.
+  before. A host and a guest are now proven as **two OS processes** on one
+  kernel, which is the rung below two machines.
 
 ## What a player can do, in order
 
@@ -59,7 +75,7 @@ Open, with no claim attached:
 | Emote | `/me` plays a clip on the live body, `wave at <name>` names the target within 20 m, `dance` loops until you move, `list` reads the registry | `test_emote_socials` (carried) |
 | Doors | A door you are not standing at refuses by name **and suggests a door that works from here**; a cleared room refuses to re-arm | `test_refusal_surface`, `test_refusal_next_step` (carried) |
 | Rooms | The room board lists every joinable dungeon with the zone record's own name and level, shows the SERVICE's refusal verbatim on a locked row, joins through `join_dungeon`, keeps a cleared room listed and refusing by name, and opens both from F5 and from the menu bar's clickable Rooms stop (the touch path) | `test_room_board` **(verified here)** |
-| Dungeon | `dungeon_forest_depths_entrance` (L10) and `dungeon_sunken_vault_entrance` (L20) open instanced rooms, seat a party of two in one room, arm one boss at a derived floor, pay once, deposit one drop, and refuse re-entry | `play_world_loop` (58 s), `test_party_instance`, `test_instance_completion` (carried) |
+| Dungeon | `dungeon_forest_depths_entrance` (L10) and `dungeon_sunken_vault_entrance` (L20) open instanced rooms, seat a party of two in one room, arm one boss at a derived floor, pay once, deposit one drop, and refuse re-entry. The Depths run is three beats: six slimes, then *The Thornhide Warden* with a three-bandit retinue on its own ring, then the room's Vault Warden as the finale `test_dungeon_second_beat` | `play_world_loop` (58 s), `test_party_instance`, `test_instance_completion` (carried) |
 | Gather | Copper seams and salvage yards are authored nodes; a harvest pays the guaranteed yield plus a rolled loot table, depletes, refuses a second harvest by name, and gives the node back on the clock hand; the drawn mesh hides while depleted and the gold a roll reports is the gold the purse took | `test_harvest_nodes` **(verified here)** |
 | Fight a monster with a kit | An enemy casts its authored kit through the shared `CombatSystem` path, melee and ranged, and a wall blocks a bolt (`no-line-of-sight`) | `test_enemy_kits` **(verified here)** |
 
@@ -86,8 +102,9 @@ the part most often overclaimed.
   its handshake). A peer naming another peer's body is refused `actor-mismatch`,
   an unseated peer `actor-not-live`, and a departing peer's seat is dropped
   (`test_cast_authority`).
-- **Still missing, and not claimed.** Two machines (the harness is two sessions
-  in one process); a world path that attaches a body outside
+- **Still missing, and not claimed.** Two machines (the closest proof is two
+  OS processes on one kernel, `scripts/net_two_process.sh`); a world path that
+  attaches a body outside
   `AgentBodyService.spawn` does not seat it (`test_seat_binding`); loot,
   instance and quest authority;
   prediction of MOVEMENT (only casts settle); and any per-peer instance view. A
@@ -100,7 +117,8 @@ the part most often overclaimed.
 - **Two-machine play** (above). The client now reads back the host's mana and
   the skill's remaining cooldown on the cast ack (`PROTOCOL_VERSION` 2,
   `test_cast_authority` 113 checks), so a joined HUD settles to what the host
-  spent. The harness is still two sessions in one process.
+  spent. The harness is two OS processes on one kernel since round 42
+  (`scripts/net_two_process.sh`); two machines is still unproven.
 - **Enemy kits are partial by design.** 26 of 32 enemy templates author a kit
   (`test_enemy_kits` asserts the coverage); the other six are an explicit
   allowlist (`slime`, `field_hopper`, `thistle_boar`, `tusker_sow`,
@@ -185,12 +203,12 @@ sh ./scripts/godot_test_runner.sh play_vertical_slice -j 2
 # the 3D body loop: dress, move, and clear both dungeons (43 s / 58 s)
 sh ./scripts/godot_test_runner.sh play_world_loop play_dungeon_run -j 2
 
-# the suite plan (570 tests in four balanced groups)
+# the suite plan (593 tests in four balanced groups)
 python3 scripts/test_groups_plan.py
 ```
 
 A test that runs zero checks fails; a test that deletes an assertion to go green
-fails `test_vacuous_guard`, which sweeps all 570 registered names
+fails `test_vacuous_guard`, which sweeps all 593 registered names
 (`sh scripts/vacuous_check.sh --self-test` prints 17/17).
 
 ## How this page is kept true

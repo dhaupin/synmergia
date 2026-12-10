@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_market_ledger"
+display_name = "The Missing Ledger Line"
+description = "The General Merchant's ledger has a line with no goods behind it. Five field hoppers have been eating the stock he already paid for; clear them out."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_merchant_general"
+turn_in_npc_id = "npc_merchant_general"
+next_quest_id = ""
+min_level = 1
+max_level = 10
+objectives = [{"id": "kill_field_hoppers", "type": 0, "target": "Field Hopper", "count": 5}]
+rewards = [{"type": "gold", "id": "", "quantity": 80}, {"type": "experience", "id": "", "quantity": 90}]
+gold_reward = 80
+xp_reward = 90
+icon_path = "res://icons/quests/herb.png"
+map_marker = "kill"

@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "guard_town"
 display_name = "Town Guard"
-model_id = "npc_blacksmith_village"
+model_id = "npc_guard_village"
 level = 10
 health = 250
 attack_power = 18

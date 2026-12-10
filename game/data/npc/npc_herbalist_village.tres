@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "npc_herbalist_village"
+model_id = "player_synthetic_female"
 display_name = "Herbalist"
 description = "A village herbalist specializing in potions and remedies."
 level = 1

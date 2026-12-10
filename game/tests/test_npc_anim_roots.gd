@@ -110,6 +110,81 @@ func _run() -> void:
 
 	globe.free()
 
+	# --- EVERY HUMANOID NPC WEARS A BODY -----------------------------------
+	# Only one NPC record authored a model_id, so every other villager drew the
+	# scene's bare cylinder: one robe repeated across the plaza. The sweep
+	# refuses BY NAME, so a new NPC record cannot ship bodiless and an id that
+	# resolves nothing is a data error, never a silent placeholder.
+	var plaza := Node3D.new()
+	plaza.name = "NpcPlaza"
+	root.add_child(plaza)
+	var npc_dir := DirAccess.open("res://data/npc")
+	var bodiless: Array = []
+	var unresolved: Array = []
+	var by_zone: Dictionary = {}
+	var record_count := 0
+	if npc_dir != null:
+		for f in npc_dir.get_files():
+			if not f.ends_with(".tres"):
+				continue
+			var rec = load("res://data/npc/%s" % f)
+			if rec == null:
+				bodiless.append("%s (unreadable)" % f)
+				continue
+			record_count += 1
+			var mid := str(rec.model_id)
+			if mid.is_empty():
+				bodiless.append(str(rec.id))
+			elif ds.get_model(mid) == null:
+				unresolved.append("%s -> %s" % [str(rec.id), mid])
+			else:
+				var zone := str(rec.zone_id)
+				if not by_zone.has(zone):
+					by_zone[zone] = {}
+					by_zone[zone][mid] = true
+				else:
+					by_zone[zone][mid] = true
+	_check(record_count == 20, "the NPC registry is the authored 20 (found %d)" % record_count)
+	_check(bodiless.is_empty(), "every NPC record authors a model_id (no body: %s)" % ", ".join(bodiless))
+	_check(unresolved.is_empty(),
+		"every NPC model_id resolves to a ModelData (misses: %s)" % ", ".join(unresolved))
+	var village_bodies: Dictionary = by_zone.get("zone_village_center", {})
+	# Five is the honest floor this registry can reach without new art: the
+	# smithy model plus the human and synthetic bodies. Eight village NPCs
+	# share those five, so three roles repeat a body until art lands.
+	_check(village_bodies.size() >= 5,
+		"the village authors at least 5 distinct bodies (found %d: %s)" % [
+			village_bodies.size(), ", ".join(village_bodies.keys())])
+
+	# The elder's scene ships a BodyMesh cylinder. Mounting its record's body
+	# must hide it, or the cylinder draws through the person.
+	var elder_data = load("res://data/npc/npc_village_elder.tres")
+	var elder_scene: PackedScene = load("res://scenes/npcs/village_elder.tscn")
+	_check(elder_data != null and elder_scene != null, "the elder record and its scene load")
+	if elder_data != null and elder_scene != null:
+		var elder = elder_scene.instantiate()
+		elder.npc_data = elder_data
+		plaza.add_child(elder)
+		await process_frame
+		await process_frame
+		var elder_root := elder.get_node_or_null("ModelRoot")
+		_check(elder_root != null and elder_root.get_child_count() == 1,
+			"the elder mounts one ModelRoot")
+		_check(elder.get_node_or_null("ModelRoot/%s" % str(elder_data.model_id)) != null,
+			"the mounted body is the record's own model (%s)" % str(elder_data.model_id))
+		# The GLBs face +Z; every actor mount turns the root to face -Z
+		# (Enemy._mount_base_model, PlayerBodyModel). An NPC that skipped the
+		# turn stood with its back to the player.
+		_check(elder_root != null and is_equal_approx(elder_root.rotation.y, PI),
+			"the mounted body faces -Z like the hero and the enemies (yaw %.3f)" % (
+				elder_root.rotation.y if elder_root != null else 0.0))
+		var placeholder := elder.get_node_or_null("BodyMesh") as MeshInstance3D
+		_check(placeholder != null and not placeholder.visible,
+			"the scene's placeholder cylinder is hidden once the body mounts")
+		var elder_ap := _find_ap(elder)
+		_check(elder_ap != null and elder_ap.is_playing(), "the elder's body plays a clip")
+	plaza.free()
+
 
 func _find_ap(n: Node) -> AnimationPlayer:
 	if n is AnimationPlayer:

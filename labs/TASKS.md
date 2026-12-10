@@ -18,6 +18,257 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-10g -- round 48: the NPC bodies bind where they stand, and a day frame says so
+
+The round-47 log named one open defect and the A/B that would settle it. It is
+settled, and the cause was not the renderer.
+
+- **The bind pose was the pose; the inverse bind was the rest.** The exporter
+  wrote WORLD-space vertices, but each joint node shipped the AUTHORED STANCE
+  while `inverseBindMatrices` came from the unposed rest. At rest every part
+  was therefore displaced by the pose delta -- measured on the guard: **all 46
+  parts 1.385-1.415 m** from where their vertices sit. That is the floating
+  slab a close frame shows, and it has been in the pipeline since the
+  blacksmith body shipped, not since round 43.
+- **One fix, in the shared export, not five copies.**
+  `scripts/model_export_lib.py` gained `prepare_for_export()` (bakes the
+  authored stance as the armature's REST pose, bakes each part's armature
+  deform and object transform into its mesh, then re-adds the modifier so the
+  skin survives), `rebind_skin_bind_matrices()` (rebuilds every inverse bind
+  from the exported rest, so `joint_global * inverse_bind == identity`), and
+  `close_body_gaps()` (grows the two parts facing a hole toward each other).
+  All five NPC generators were re-run unchanged. Rest offset is now
+  **0.000001-0.000002 m** on all five, and the authored holes are gone: guard
+  **0.140 -> 0.000 m** boot-to-greave, blacksmith **0.145 -> 0.000**, merchant
+  **0.153 -> 0.002**; worst of all five **0.008 m**.
+- **The probe stopped being foolable.** `probe_npc_bodies_bounds` reads a
+  per-part AABB, which does not follow skinning, so it said `0.000` while the
+  draw flew apart. It now parses the GLB and composes joint global x inverse
+  bind itself (Godot's imported `Skin` does not expose bind bone indices):
+  **24 passed, 0 failed**.
+- **Pixels, at noon.** `SYN_SKY_PHASE=0.25` and the native door again;
+  `game/captures/agent/see_r48_guard_target_002.png` and
+  `see_r48_guard_close_003.png`. Seen in the frames: the Town Guard stands as
+  one figure with its round shield and upright spear at 8 m, next to the row of
+  blue signboards; at close range it reads as a stack of blocks with seams,
+  which is the block-built style, not the old scatter.
+- **`scripts/render_glb.py` is still wrong** and must not be used as a
+  receipt: a Cycles render of the FIXED GLB still shows the body scattered, so
+  the in-game frame is the trustworthy reading and the Blender preview has its
+  own bug. Named here so nobody trusts it by accident.
+- Housekeeping: the trainer probe file is `probe_trainer_model.gd` (the
+  round-43 lane filed a set row as `probe_academy_trainer_model`; the set and
+  the timing row now name the file that exists).
+
+Gates: `test_village_offers`, `test_dungeon_second_beat`, `test_horde_configs`,
+`test_model_lod`, `test_npc_anim_roots`, `test_guard_system`,
+`test_data_naming_lint`, `probe_npc_bodies_bounds`, `probe_guard_model`,
+`probe_elder_model`, `probe_merchant_model`, `probe_trainer_model`,
+`probe_blacksmith_model`, `lint/test_lint_syntax` -- **14/14 in 97 s**;
+`--lint-sets` OK; plan PASS (593 tests).
+
+## 2026-12-10f -- round 47: the five-round sweep, with the one thing that is still open
+
+> **Superseded on the body point by round 48 (2026-12-10g):** the scatter was a
+> bind-pose mismatch in `model_export_lib`, fixed there, and a day frame now
+> shows one figure. The rest of this section stands.
+
+Rounds 43-47 landed: four bespoke NPC bodies and a body-bounds probe (43), the
+Sunken Vault's three-beat gauntlet (44), the trainer's and merchant's quests
+plus `test_village_offers` (45), a daylight live session on the plaza (46), and
+this pass. Gates green at the end: 11 named tests 11/0, `--lint-sets` OK, plan
+PASS (592 tests). **Not green, and not claimed: how the bodies look.** The
+round-46 daylight frames and a Cycles render of the exported GLB both show a
+body whose parts float apart. Two candidate fixes were tried and both left the
+render identical, so they were REVERTED rather than shipped on a guess: (a)
+bake each part's object scale before binding, (b) drop the baked stance before
+export. The last measured facts are: Godot measures every body as a continuous
+stack of parts (`probe_npc_bodies_bounds` 18/0, calibrated against the shipped
+player body), the Blender render of the same GLB shows gaps, and no in-game
+frame at 800x450 is sharp enough to judge. The next round is a controlled A/B:
+import one part, disable its armature modifier, and render -- whichever of the
+three (export, importer, renderer) moves the vertices is the defect.
+
+## 2026-12-10e -- round 46: a real daylight session, and the bodies do not survive a close look
+
+> **Superseded on the body point by round 48:** the separated slabs were the
+> bind-pose mismatch in `scripts/model_export_lib.py`, fixed there. The
+> daylight journey and the frames below are still the record of the first noon
+> session.
+
+- **The plaza in daylight, for the first time.** `SYN_SKY_PHASE=0.25` is an
+  existing QA door (`sign_service.apply_sky_phase_pin`), and the client booted
+  at noon: the HUD read `alt 29.5 lt 0.01`, the sky was blue, the grass lit.
+  Journey: Start playing -> Continue offline -> Play selected character ->
+  Enter World; the door reported the player 5 m from a Town Guard, 20 m from
+  the Smithy, 25 m from the Elder. Frames: `see_r46turn1_007.png`,
+  `see_r46guard_011.png` and two more under `game/captures/agent/`.
+- **What the frames show, and do not show.** The world is lit and the props
+  read (house, signs, grass, the quest marker's green ring). The bodies are the
+  problem: a close guard reads as separated slabs. `scripts/render_glb.py` on
+  the same GLB renders a two-metre guard as a cloud of blocks with the spear
+  floating beside it, which is the same complaint all four model lanes raised.
+  So this round records a DEFECT, not a look claim.
+- **The measured contradiction.** `probe_npc_bodies_bounds` loads the shipped
+  GLB in Godot and finds a continuous stack (guard 0.000 m, elder 0.000,
+  trainer 0.060, merchant 0.153, blacksmith 0.145, and the shipped player body
+  0.150 as the control). A per-part AABB does not follow skinning, so both
+  readings can be true: the parts sit where they were authored and the
+  SKINNED draw moves each by its bone. The renderer and the probe disagree, and
+  a render is what a player sees.
+
+## 2026-12-10d -- round 45: the trainer and the merchant have work to offer
+
+- **Two village quests, authored against the new bodies.** `quest_drill_yard`
+  (Warden Trainer: kill 3 Thistle Boars, 60 gold / 120 XP) and
+  `quest_market_ledger` (General Merchant: kill 5 Field Hoppers, 80 gold / 90
+  XP) are offered through the NPC's own `includes` quest entry, so the action
+  menu can hand them over.
+- **`test_village_offers` (182 checks) is the law that makes an offer real:**
+  for every quest a village NPC gives, the giver resolves, the giver MOUNTS a
+  body, the giver has a dialogue, the turn-in is the giver, every KILL target
+  matches an authored enemy `display_name`, the icon resolves, and the purse
+  pays something (gold, XP or rows -- `QuestService` folds all three). Both new
+  quests must be in the sweep, so deleting one fails by name.
+- **Two data defects it found and fixed.** `quest_arena_trial` targeted
+  `"marshal's dummies"`, prose that no `display_name` can ever match, so the
+  trial could never complete; it now targets `Training Dummy`. And the purse
+  leg first demanded BOTH gold and XP, which flagged the XP-only EXPLORE quest
+  `quest_forest_edge_watch`; the law now reads what the service actually folds.
+
+Gates: `test_village_offers` 182/0, `test_data_naming_lint` PASS,
+`test_quest_chain` PASS, `--lint-sets` PASS.
+
+## 2026-12-10c -- round 44: the Sunken Vault runs a gauntlet, not one boss three times
+
+- **`horde_boss_gauntlet` is three beats.** Its three waves all named
+  `void_lord`, so the level-20 vault was one boss fought three times, with a
+  level-60 body in every wave. Now: five Salt Wretches (L20), then three
+  Tidecursed Divers (L40) led by **The Drowned Custodian** (600 gold / 400 XP),
+  then the finale, which is the room's own Vault Warden. The mid-run champion
+  stands on the wave ring as its own body (the round-42 law) and the last beat
+  still adopts the room boss, so the room clears once and pays one purse.
+- **The gate grew the vault's legs** in `test_dungeon_second_beat`: the config
+  resolves, three beats, beat one is a body wave, beat two names a champion
+  that is NOT the room boss and carries an authored kit and its own purse, and
+  the last beat is the room's boss with no spawns. Data-shaped, so the same
+  three laws now hold in both dungeons.
+
+Gates: `test_dungeon_second_beat` 21 s PASS, `test_horde_configs` PASS.
+**Not done:** the room bosses are still level 60 in a level-20 dungeon
+(`void_lord`), so the vault's last beat is overtuned; that is a balance pass,
+not this round's data law.
+
+## 2026-12-10b -- round 43: Blender runs on this box, and four NPCs have their own bodies
+
+- **Blender 4.3.2 is installed rootlessly** and the pipeline is proven: the
+  tarball in `~/.local/share/synmergia-tools/blender`, the X/GL libraries
+  staged into `~/.cache/synmergia/blender-deps` by
+  `scripts/stage_blender_deps.sh`, and `scripts/blender_smoke_test.sh` PASS
+  (blender -> glb -> godot). No apt, no root.
+- **Four bespoke NPC bodies, generated not reused.** `npc_guard_village`
+  (46 parts, 2.01 m, spear + shield + teal eye slit), `npc_village_elder`
+  (30 parts, 1.72 m, hooded robe + root staff), `npc_merchant_general`
+  (49 parts, 1.70 m, hat + satchel + gold clasp), `npc_academy_trainer`
+  (45 parts, 1.85 m, wraps + practice blade). Each has its own
+  `scripts/gen_<id>_model.py`, its own `.glb` + ModelData record, idle+walk on
+  the shared 14-bone biped rig, box/cone/cylinder only (deterministic), and
+  its own probe (`probe_guard_model` 13, `probe_elder_model` 17,
+  `probe_merchant_model` 33, `probe_trainer_model` 19). The guards wear the
+  guard, the elder the elder, the merchant the merchant, both academies the
+  trainer; the rest of the roster keeps its species body.
+- **The "exploded body" scare was a render-path defect, not the art.** Three
+  lanes independently rendered their GLB in Blender and saw parts floating
+  apart. `probe_npc_bodies_bounds` settles it in Godot: every body is a
+  continuous stack (guard and elder 0.000 m biggest seam, trainer 0.060,
+  blacksmith 0.145, merchant 0.153) and the NEGATIVE CONTROL -- the shipped
+  `player_human_male` the hero mounts every session -- measures 0.150 m on the
+  same metric. So the 0.15 m seam is anatomical (a knee reads as a gap
+  between two limbs' AABBs), the threshold is 0.20 m, and the Blender render
+  path (`scripts/render_glb.py`) is the thing that draws parts apart. **No
+  look claim is made from a render.**
+
+Gates: `test_model_lod` (56 records, was 52), `test_npc_anim_roots`,
+`test_guard_system`, `test_data_naming_lint`, the five model probes,
+`probe_npc_bodies_bounds`, `--lint-sets`, plan PASS (592 tests).
+
+## 2026-12-10a -- round 42: every NPC wears a body, the Depths hold a second beat, and a host and a guest are two processes
+
+Three lanes, no worktrees: three subagents on disjoint files, then one
+integration pass. Nothing here is merged or pushed yet.
+
+- **Every humanoid NPC wears a body, and two mount defects are gone.**
+  Blender is not installed on this machine, so no new art was possible. The
+  six player species bodies already in the registry were reused instead:
+  **22 NPC records** now author a `model_id`, and the village's eight NPCs
+  stand on **5 distinct bodies** (smithy keeps its own, elder and trainer take
+  `player_human_male`, merchant and jeweler `player_human_female`, banker and
+  tidewright `player_synthetic_male`, herbalist `player_synthetic_female`), so
+  the plaza is no longer eight copies of one smith. Two real defects sat under
+  that: `npc_entity._mount_model` never hid the scene's own placeholder mesh
+  (`village_elder`, `merchant_general` and `deep_warden` each ship a
+  `BodyMesh` cylinder), and it never turned the model root, so every villager
+  stood with their back to the player (the GLBs face +Z; the root now gets
+  `rotation.y = PI`, the same half turn both other actor mounts use).
+  `test_npc_anim_roots` **24/0** (20-record sweep, the 5-body village count,
+  the elder's mount, the hidden `BodyMesh`, yaw 3.142, idle playing);
+  `test_guard_system` **35/0**. **Gap:** no bespoke guard, elder, merchant or
+  trainer model exists; each is one `model_id` line plus a test run when art
+  lands, and nobody has looked at the plaza on screen.
+- **The Forest Depths hold a second beat.** The room's boss was adopted for
+  EVERY wave boss, so a mid-run champion killed the room's own boss and
+  cleared the room before the run's last beat -- a dungeon could never hold a
+  second encounter. `horde_vault_seal.tres` now authors three waves and
+  `horde_event_service` adopts the room's boss only on the **finale**; a
+  mid-run champion stands as its own body on the wave ring (`_ring_radius` is
+  the one radius source, shared with `_build_spawn_queue`), a cleared room
+  refuses a fresh finale **through the horde path too** (it walked past
+  `SpawnService.instance_boss_refusal`), and a beat that cannot stand ends the
+  run as a failure by name instead of paying for a body nobody fought. Beat
+  two is *The Thornhide Warden* (`depths_thornhide`, own kit of
+  `monster_rend` + `monster_spore_burst`) with a three-bandit retinue, 600 gold
+  / 400 XP inside one **3600 gold** purse; a skipped beat pays **0** and names
+  `no_such_champion`. `test_dungeon_second_beat` **30/0** (19 s).
+- **A host and a guest are two OS processes.** Every network claim until now
+  was two `NetSession` objects in ONE process. `scripts/net_two_process.sh`
+  starts two `godot --headless` processes on one UDP port, and the guest reads
+  back a nonce only the shell gave the host: host **10215**, guest **10347**,
+  nonce `304889963`, proxy error **0.012 m** against a 0.15 m tolerance, travel
+  **2.988 m** of the host's 3 m, guest `rtt` 2 ms, 25 snapshots, host 152 ticks
+  / 3619 publishes, and a wrong secret refused by name across processes. The
+  lane also fixed a real crash it found: `NetSession._drain` re-read `_peer`
+  after a handler may have closed the session, so the first refusal must have
+  crashed the loop (`Cannot call method 'get_available_packet_count' on a null
+  value`). Ten consecutive passes after the fix.
+- **Three red gates were green before this round started, and are green
+  now.** (1) `test_model_lod` pinned 50 records against 52: `enemy_vault_warden`
+  and `gear_harness_canon` had landed without a bump, so the pin now says 52
+  and names the census (1 block + 32 enemies + 12 gear + 1 npc + 6 players).
+  (2) `test_horde_configs` failed 3 legs because the test's own player was
+  **slain** by the waves above and `KillRewards` gives credit only to a living
+  body -- but the chain started at a real crash: `respawn_service
+  ._get_nearby_potential_healers` read `entity.controller_type` on a
+  `PlayerBase`, which is a `CharacterBody3D` with no such property, so the
+  whole respawn flow aborted on any player death near another player. It now
+  uses the class law the death path already uses (`entity is PlayerBase`) and
+  the test revives its killer with an explicit leg. **17 s, 0 failed.**
+  (3) `--lint-sets` was red: the runnable scan looked only for `extends
+  SceneTree`, so `test_road_surface` and `test_water_surface` (both extend the
+  shared slice harness) were reported MISSING by every set naming them; the
+  scan now accepts the harness seam and skips `tests/support/` and
+  `tests/fixtures/` (harnesses and specimens, not tests). Four runnable UI
+  tests no set named (`test_night_visibility`, `test_hud_layout`,
+  `test_touch_hud_gate`, `test_character_panel_readability`) now run in `[ui]`
+  -- 4/4 in 15 s -- and the two-process harness plus `_probe_anchor` are pinned
+  as what they are.
+
+Gates: `test_npc_anim_roots`, `test_guard_system`, `test_data_naming_lint`,
+`test_model_lod`, `test_dungeon_second_beat`, `test_instance_completion`,
+`test_dungeon_portal`, `test_horde_configs`, `test_net_two_clients`,
+`lint/test_lint_syntax`, `scripts/net_two_process.sh`, `--lint-sets`, plan PASS
+(587 tests). **Not proven:** any sound (no audio device), any frame rate (a
+software rasteriser only), and two machines -- one kernel, two processes.
+
 ## 2026-12-09h -- round 41: the guards wear a body, the plaza fill follows the sky, and a taken key is refused at the panel
 
 Three defects the round-40 log named as open, fixed in place (no lanes).

@@ -72,8 +72,15 @@ func _run() -> void:
 	# 10 -> 36 with the 26 enemy bodies the roster build shipped, #193 -- a
 	# dropped record is what this leg exists to catch). 41 -> 49 when the gear
 	# catalog replaced the two prototype gear records with ten authored parts;
-	# 49 -> 50 with the paired boots the mirror law made authorable.
-	_assert(records.size() == 50, "registry holds the 50 shipped records (got %d)" % records.size())
+	# 49 -> 50 with the paired boots the mirror law made authorable; 50 -> 52
+	# with two records that landed without a bump (the 50 pin had drifted):
+	# `enemy_vault_warden` (the body a room's finale spawns) and
+	# `gear_harness_canon` (the sixth authored set piece). The census is now
+	# 1 block + 32 enemies + 12 gear + 5 npc + 6 player bodies; 52 -> 56 with
+	# the four bespoke NPC bodies round 43 authored (guard, village elder,
+	# merchant general, academy trainer) -- Blender is installed now, so these
+	# are generated, not reused player bodies.
+	_assert(records.size() == 56, "registry holds the 56 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()

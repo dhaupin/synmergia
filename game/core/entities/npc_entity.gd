@@ -89,7 +89,30 @@ func _mount_model() -> void:
 	_normalize_anim_roots(inst)
 	root.add_child(inst)
 	root.scale = Vector3.ONE * model.scale
+	# Face travel -Z like every other entity. The GLBs are authored with the
+	# face on +Z (the JSON/glTF axis flip of Blender's -Y front), so both other
+	# actor mounts turn the root a half turn: Enemy._mount_base_model and
+	# PlayerBodyModel. Without it an NPC stands with its back to the player.
+	root.rotation.y = PI
 	_model_anim = _find_anim_player(inst)
+	# THE SCENE MESH IS A FALLBACK, NOT THE BODY. Every villager scene ships a
+	# bare cylinder named BodyMesh (the elder, the merchant, the deep warden),
+	# and a mount that leaves it drawn puts a robe through the person -- the
+	# same defect the hero's gold ball (round 35) and the guard's capsule
+	# (round 41) had, one actor class over. One hide pass, the law Enemy
+	# already applies to its own authored placeholder.
+	_hide_placeholder_bodies()
+
+
+## Hide every scene-authored MeshInstance3D once a body is in the tree. The
+## NAME is not the test: a direct mesh child of an NPC is a placeholder by
+## definition, because the record is the only body path (ModelData). The
+## blacksmith scene ships no placeholder at all, which is why this is a loop
+## and not a lookup of one node name.
+func _hide_placeholder_bodies() -> void:
+	for child in get_children():
+		if child is MeshInstance3D:
+			(child as MeshInstance3D).visible = false
 
 
 ## A .glb AnimationPlayer's root_node is where its track paths start
