@@ -4,74 +4,25 @@
 extends SceneTree
 
 func _init() -> void:
-	var ok = true
-	if not _test_lattice_keys_deterministic():
-		push_error("FAIL: lattice_keys_deterministic")
-		ok = false
-	if not _test_lattice_keys_different_seeds():
-		push_error("FAIL: lattice_keys_different_seeds")
-		ok = false
-	if not _test_lattice_keys_various_counts():
-		push_error("FAIL: lattice_keys_various_counts")
-		ok = false
-	if not _test_lattice_keys_negative_sequence():
-		push_error("FAIL: lattice_keys_negative_sequence")
-		ok = false
-	if not _test_lattice_keys_uniqueness():
-		push_error("FAIL: lattice_keys_uniqueness")
-		ok = false
-	if not _test_lattice_keys_zero_fragments():
-		push_error("FAIL: lattice_keys_zero_fragments")
-		ok = false
-	if not _test_lattice_keys_large_sequence():
-		push_error("FAIL: lattice_keys_large_sequence")
-		ok = false
-	if not _test_fragment_weld_roundtrip_empty():
-		push_error("FAIL: fragment_weld_roundtrip_empty")
-		ok = false
-	if not _test_fragment_weld_roundtrip_simple():
-		push_error("FAIL: fragment_weld_roundtrip_simple")
-		ok = false
-	if not _test_fragment_weld_roundtrip_json():
-		push_error("FAIL: fragment_weld_roundtrip_json")
-		ok = false
-	if not _test_fragment_weld_roundtrip_large_100kb():
-		push_error("FAIL: fragment_weld_roundtrip_large_100kb")
-		ok = false
-	if not _test_fragment_weld_roundtrip_utf8():
-		push_error("FAIL: fragment_weld_roundtrip_utf8")
-		ok = false
-	if not _test_fragment_equal_distribution():
-		push_error("FAIL: fragment_equal_distribution")
-		ok = false
-	if not _test_fragment_xor_spreading():
-		push_error("FAIL: fragment_xor_spreading")
-		ok = false
-	if not _test_fragment_variable_num_fragments():
-		push_error("FAIL: fragment_variable_num_fragments")
-		ok = false
-	if not _test_weld_handles_string_fragments():
-		push_error("FAIL: weld_handles_string_fragments")
-		ok = false
-	if not _test_weld_sorting():
-		push_error("FAIL: weld_sorting")
-		ok = false
-	if not _test_empty_weld():
-		push_error("FAIL: empty_weld")
-		ok = false
-	if not _test_num_fragments_exceeds_data():
-		push_error("FAIL: num_fragments_exceeds_data")
-		ok = false
-	if not _test_fragment_weld_checksum_detection():
-		push_error("FAIL: fragment_weld_checksum_detection")
-		ok = false
-	if not _test_fragment_weld_checksum_corrupted_data():
-		push_error("FAIL: fragment_weld_checksum_corrupted_data")
-		ok = false
-	if not _test_fragment_deterministic_output():
-		push_error("FAIL: fragment_deterministic_output")
-		ok = false
-	quit(0 if ok else 1)
+	var legs := 0
+	var failed := 0
+	var names: Array[String] = [
+		"lattice_keys_deterministic", "lattice_keys_different_seeds", "lattice_keys_various_counts",
+		"lattice_keys_negative_sequence", "lattice_keys_uniqueness", "lattice_keys_zero_fragments",
+		"lattice_keys_large_sequence", "fragment_weld_roundtrip_empty", "fragment_weld_roundtrip_simple",
+		"fragment_weld_roundtrip_json", "fragment_weld_roundtrip_large_100kb", "fragment_weld_roundtrip_utf8",
+		"fragment_equal_distribution", "fragment_xor_spreading", "fragment_variable_num_fragments",
+		"weld_handles_string_fragments", "weld_sorting", "empty_weld",
+		"num_fragments_exceeds_data", "fragment_weld_checksum_detection", "fragment_weld_checksum_corrupted_data",
+		"fragment_deterministic_output",
+	]
+	for leg in names:
+		legs += 1
+		if not call("_test_" + leg):
+			push_error("FAIL: " + leg)
+			failed += 1
+	print("--- test_fragmenter: %d passed, %d failed (legs) ---" % [legs - failed, failed])
+	quit(0 if failed == 0 else 1)
 
 
 func _test_lattice_keys_deterministic() -> bool:

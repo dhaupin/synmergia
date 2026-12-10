@@ -20,4 +20,5 @@ gear_pair = true
 stack_size = 1
 sell_price = 40
 buy_price = 480
+item_level = 8
 required_level = 8

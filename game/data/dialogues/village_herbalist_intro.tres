@@ -14,6 +14,7 @@ nodes = [
         "choices": [
             {"text": "What do you sell?", "next_node": 1},
             {"text": "You have work?", "next_node": 2},
+            {"text": "What happened to the beds?", "next_node": 5},
             {"text": "Farewell.", "next_node": -1}
         ]
     },
@@ -43,6 +44,37 @@ nodes = [
     {
         "speaker": "Herbalist",
         "text": "Six spores and I can start reading the corruption instead of fearing it. Come back when your hands are full.",
+        "choices": [
+            {"text": "Farewell.", "next_node": -1}
+        ]
+    },
+    {
+        "speaker": "Herbalist",
+        "text": "Stripped to the stalk, every bed of it, and the fence is not broken. Something rooting, not grazing. Four whole caps and I will have enough to read the roots by.",
+        "choices": [
+            {"text": "I will bring the caps.", "next_node": 6, "action_type": 1, "action_data": {"quest_id": "quest_mooncap_beds"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Herbalist",
+        "text": "Four caps, whole and not bruised. The roots tell me the shape of the mouth that took them.",
+        "choices": [
+            {"text": "I have the caps.", "next_node": 7, "action_type": 2, "action_data": {"quest_id": "quest_mooncap_beds"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Herbalist",
+        "text": "Thistle boars. Rooted clean through the bed looking for the bulbs, and they will be back tonight for the rest. Four of them and the next sowing is mine again.",
+        "choices": [
+            {"text": "I will cull them.", "next_node": 8, "action_type": 1, "action_data": {"quest_id": "quest_rooted_beds"}},
+            {"text": "Back.", "next_node": 0}
+        ]
+    },
+    {
+        "speaker": "Herbalist",
+        "text": "Mind the tusks. A boar that has been eating mooncap roots fights harder than one that has not, and I would rather sell you the salve than use it on you.",
         "choices": [
             {"text": "Farewell.", "next_node": -1}
         ]

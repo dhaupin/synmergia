@@ -171,7 +171,11 @@ func _run() -> void:
 	_check("the placed bench lists WORKBENCH recipes only (station filter law intact)", \
 		wb_ids.has("recipe_weaver_kite") and not forge_ids.has("recipe_weaver_kite"))
 
-	# Fund the kite bill and press Craft AT THE PLACED BENCH.
+	# Fund the kite bill and press Craft AT THE PLACED BENCH. The kite authors
+	# required_level 5 and the gate reads the crafter's level through
+	# EntityService, so the owner carries a registered body at 5 -- the same
+	# level the NPC bench needs (the parity law cuts both ways).
+	load("res://tests/support/crafter_body.gd").spawn(root, "hall_owner", 5)
 	bag.add_item(ds.get_item("res_timber"), 6)
 	bag.add_item(ds.get_item("res_stone"), 1)
 	wb._on_craft_pressed("recipe_weaver_kite")

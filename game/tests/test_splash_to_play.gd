@@ -53,8 +53,14 @@ func _run() -> void:
 	await _wait_frames(30)
 	_c_sensitivity_effect()
 	_c_move_input()
-	await _wait_frames(100)
-	_c_move_check()
+	# Sample WHILE the key is held: the body decelerates inside one physics
+	# frame of the release, so reading velocity after letting go measured
+	# 0.00 m/s on a body that had really walked.
+	var peak := 0.0
+	for i in range(100):
+		await process_frame
+		peak = maxf(peak, _speed())
+	_c_move_check(peak)
 	_c_summary()
 
 func _wait_frames(n: int) -> void:
@@ -111,13 +117,34 @@ func _c_player_registered() -> void:
 			or player.get_node_or_null("CameraPivot") != null
 	_ok("camera rig present", cam_rig)
 
+## The touch HUD follows the MOUNT GATE, not the platform: a device that
+## cannot use touch controls draws none of the eleven buttons over its world
+## (feedback #1). This leg asserts both halves -- a closed gate mounts nothing
+## and names why, and the documented live opt-in (what a desktop player's
+## Settings toggle does) mounts the HUD the rest of this journey then drives.
 func _c_hud_alive() -> void:
 	var hud: Node = _scene().get_node_or_null("HudLayer") if _scene() else null
 	_ok("HudLayer present", hud != null)
 	var im := root.get_node_or_null("InputManager")
-	var joystick: Node = im.get_virtual_joystick() if im and im.has_method("get_virtual_joystick") else null
+	if im == null or not im.has_method("get_virtual_joystick"):
+		_ok("InputManager exposes the touch HUD", false)
+		return
+	var gate: Dictionary = im.touch_hud_gate() if im.has_method("touch_hud_gate") else {}
+	_ok("the touch HUD gate names its decision", String(gate.get("reason", "")) != "",
+		"(capable %s, mounted %s: %s)" % [gate.get("capable"), gate.get("mounted"), gate.get("reason")])
+	var mounted_at_boot: bool = im.get_virtual_joystick() != null
+	var gate_wants_it: bool = bool(gate.get("capable", false)) or int(gate.get("override", -1)) == 1
+	_ok("the HUD is mounted exactly when the gate wants it",
+		mounted_at_boot == gate_wants_it,
+		"(mounted %s, gate wants %s)" % [mounted_at_boot, gate_wants_it])
+	if not mounted_at_boot:
+		# The opt-in a desktop player uses (Settings > touch controls). It
+		# mounts on demand and is remembered for the session, which is why
+		# the gameplay gate above must not hide it again.
+		im.set_touch_ui_visible(true)
+	var joystick: Node = im.get_virtual_joystick()
 	_ok("touch HUD instance alive", joystick != null,
-		"(mode %s)" % str(im.input_mode) if im and "input_mode" in im else "")
+		"(mode %s)" % str(im.input_mode) if "input_mode" in im else "")
 
 func _c_sensitivity_set() -> void:
 	# Round-trip: set the sensitivity value through PlayerConfig exactly
@@ -175,34 +202,37 @@ func _c_sensitivity_effect() -> void:
 
 func _c_move_input() -> void:
 	# Right after the swipe, verify movement input still works (state machine
-	# alive after the journey). Use a direct action press on move_left.
+	# alive after the journey). The REAL input map is the source the body
+	# polls (`test_agent_driver`'s law): one InputEventAction parsed once can be
+	# gone before the next physics frame, and it is not what the body reads.
 	var p: Node = _player()
 	if p == null:
 		_ok("player present for movement check", false)
 		return
-	var ev := InputEventAction.new()
-	ev.action = "move_left"
-	ev.pressed = true
-	Input.parse_input_event(ev)
+	Input.action_press("move_left")
 
-func _c_move_check() -> void:
-	var ev := InputEventAction.new()
-	ev.action = "move_left"
-	ev.pressed = false
-	Input.parse_input_event(ev)
+## Shape-aware speed: the globe body moves in 3D (radial surface), the planar
+## controller in 2D. Measure the horizontal plan the body actually lives in.
+func _speed() -> float:
+	var p := _player()
+	if p == null or not ("velocity" in p):
+		return 0.0
+	var v: Vector3 = p.velocity
+	return Vector3(v.x, 0, v.z).length() if ("look_yaw" in p) else Vector2(v.x, v.z).length()
+
+func _c_move_check(peak: float) -> void:
+	Input.action_release("move_left")
 	var p := _player()
 	if p == null:
 		return
-	# Shape-aware speed: the globe body moves in 3D (radial surface),
-	# the planar controller in 2D. Measure the horizontal plan that the
-	# body actually lives in.
-	var speed: float = 0.0
-	if "velocity" in p:
-		var v: Vector3 = p.velocity
-		speed = Vector3(v.x, 0, v.z).length() if ("look_yaw" in p) else Vector2(v.x, v.z).length()
-	var state_txt: String = p.state_machine.get_state_name() if p and "state_machine" in p else "globe"
-	_ok("player responds to move input after journey", speed > 0.5,
-		"(speed %.2f, state %s)" % [speed, state_txt])
+	var state_txt: String = p.state_machine.get_state_name() if "state_machine" in p else "globe"
+	_ok("player responds to move input after journey", peak > 0.5,
+		"(peak %.2f, state %s)" % [peak, state_txt])
+	# Leave no touch HUD behind: the journey's opt-in was this test's, and a
+	# later leg (or a rerun in the same session) must see the boot law again.
+	var im := root.get_node_or_null("InputManager")
+	if im != null and im.has_method("set_touch_ui_visible"):
+		im.set_touch_ui_visible(false)
 
 func _c_summary() -> void:
 	print("=== JOURNEY SUMMARY: %d passed, %d failed ===" % [_pass, _fail])

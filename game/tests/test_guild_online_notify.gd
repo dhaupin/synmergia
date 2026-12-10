@@ -187,5 +187,10 @@ func _run() -> void:
 func _finish() -> void:
 	if _pm != null:
 		_pm.set_local_player(null)
-	print("=== GUILD ONLINE %d checks, %d failed ===" % [_checks, _fails])
+	# A count footer the vacuous guard can READ. "%d checks, %d failed" is not
+	# a receipt (the rule wants "N passed" / "N compiled"), and this test's
+	# per-leg line says "ok" without any verdict word -- so a full 16-leg run
+	# was reported VACUOUS, which is a red gate on a test that asserted.
+	print("=== GUILD ONLINE: %d passed, %d failed (%d checks) ===" % [
+		_checks - _fails, _fails, _checks])
 	quit(1 if _fails > 0 else 0)

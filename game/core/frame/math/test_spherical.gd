@@ -4,32 +4,20 @@
 extends SceneTree
 
 func _init() -> void:
-	var ok := true
-	if not _test_haversine_known_answers():
-		push_error("FAIL: haversine_known_answers")
-		ok = false
-	if not _test_haversine_symmetry_and_zero():
-		push_error("FAIL: haversine_symmetry_and_zero")
-		ok = false
-	if not _test_haversine_antipode():
-		push_error("FAIL: haversine_antipode")
-		ok = false
-	if not _test_bearing():
-		push_error("FAIL: bearing")
-		ok = false
-	if not _test_great_circle_intermediate():
-		push_error("FAIL: great_circle_intermediate")
-		ok = false
-	if not _test_coordinate_roundtrip():
-		push_error("FAIL: coordinate_roundtrip")
-		ok = false
-	if not _test_icosahedral_convention_match():
-		push_error("FAIL: icosahedral_convention_match")
-		ok = false
-	if not _test_tangent_frame():
-		push_error("FAIL: tangent_frame")
-		ok = false
-	quit(0 if ok else 1)
+	var legs := 0
+	var failed := 0
+	var names: Array[String] = [
+		"haversine_known_answers", "haversine_symmetry_and_zero", "haversine_antipode",
+		"bearing", "great_circle_intermediate", "coordinate_roundtrip",
+		"icosahedral_convention_match", "tangent_frame",
+	]
+	for leg in names:
+		legs += 1
+		if not call("_test_" + leg):
+			push_error("FAIL: " + leg)
+			failed += 1
+	print("--- test_spherical: %d passed, %d failed (legs) ---" % [legs - failed, failed])
+	quit(0 if failed == 0 else 1)
 
 func _sph() -> GDScript:
 	return load("res://core/frame/math/spherical.gd")

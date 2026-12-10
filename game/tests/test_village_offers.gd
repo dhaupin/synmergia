@@ -21,7 +21,13 @@ const VILLAGE_NPCS: Array[String] = [
 	"npc_banker_village",
 	"npc_tidewright_fenwick",
 ]
-const WANTED: Array[String] = ["quest_drill_yard", "quest_market_ledger"]
+const WANTED: Array[String] = [
+	"quest_drill_yard",
+	"quest_market_ledger",
+	# Round 52's chain: the herbalist's two-step mooncap thread.
+	"quest_mooncap_beds",
+	"quest_rooted_beds",
+]
 
 var _pass: int = 0
 var _fail: int = 0

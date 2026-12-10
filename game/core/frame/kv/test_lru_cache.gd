@@ -2,26 +2,19 @@
 extends SceneTree
 
 func _init() -> void:
-	var ok = true
-	if not _test_basic_get_set():
-		push_error("FAIL: basic_get_set")
-		ok = false
-	if not _test_lru_eviction():
-		push_error("FAIL: lru_eviction")
-		ok = false
-	if not _test_get_promotes():
-		push_error("FAIL: get_promotes")
-		ok = false
-	if not _test_delete():
-		push_error("FAIL: delete")
-		ok = false
-	if not _test_has():
-		push_error("FAIL: has")
-		ok = false
-	if not _test_clear():
-		push_error("FAIL: clear")
-		ok = false
-	quit(0 if ok else 1)
+	var legs := 0
+	var failed := 0
+	var names: Array[String] = [
+		"basic_get_set", "lru_eviction", "get_promotes",
+		"delete", "has", "clear",
+	]
+	for leg in names:
+		legs += 1
+		if not call("_test_" + leg):
+			push_error("FAIL: " + leg)
+			failed += 1
+	print("--- test_lru_cache: %d passed, %d failed (legs) ---" % [legs - failed, failed])
+	quit(0 if failed == 0 else 1)
 
 func _test_basic_get_set() -> bool:
 	var lru = LRUCache.new(3)

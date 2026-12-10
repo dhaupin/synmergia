@@ -87,9 +87,14 @@ func _run() -> void:
 	bag.add_item(ds.get_item("res_iron_ore"), 10)
 	var first: Dictionary = cs.craft("craft_citizen", "recipe_iron_ingot")
 	var ate_ok: bool = bool(first["ok"]) or (first["results"].size() > 0 and str(first["results"][0].get("reason", "")) == "forge_ate_it")
-	var delta_shape: bool = bool(first["ok"]) or str(first["attempts"][0]["reason"]) == "forge_ate_it"
+	# `attempts` is the COUNT of attempts, not a list; a per-craft refusal
+	# lives in results[0]. The old expression indexed the count as a list and
+	# took the whole probe down with it -- and the probe still exited 0, so the
+	# runner called it a pass.
+	var delta_shape: bool = bool(first["ok"]) or (first["results"].size() > 0 \
+		and str(first["results"][0].get("reason", "")) == "forge_ate_it")
 	_check("an honest purse crafts (or the forge eats, per the roll)", \
-		ate_ok and int(first["attempts"]) == 1)
+		ate_ok and delta_shape and int(first["attempts"]) == 1)
 
 	# The bill is honest: 2 ores went in per attempt.
 	var ores_after: int = _count_id(bag, "res_iron_ore")
@@ -192,5 +197,7 @@ func _run() -> void:
 
 	if _fails == 0:
 		print("CRAFTING PROBE PASSED (%d checks)" % _checks)
+		quit(0)
 	else:
 		push_error("CRAFTING PROBE FAILED (%d/%d)" % [_fails, _checks])
+		quit(1)

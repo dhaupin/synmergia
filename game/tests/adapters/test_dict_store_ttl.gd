@@ -3,14 +3,18 @@ extends SceneTree
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 
 func _init() -> void:
-	var ok := true
-	if not _test_set_get():
-		push_error("FAIL: dict_store_set_get")
-		ok = false
-	if not _test_sweep():
-		push_error("FAIL: dict_store_sweep")
-		ok = false
-	quit(0 if ok else 1)
+	var legs := 0
+	var failed := 0
+	var names: Array[String] = [
+		"set_get", "sweep",
+	]
+	for leg in names:
+		legs += 1
+		if not call("_test_" + leg):
+			push_error("FAIL: " + leg)
+			failed += 1
+	print("--- test_dict_store_ttl: %d passed, %d failed (legs) ---" % [legs - failed, failed])
+	quit(0 if failed == 0 else 1)
 
 func _test_set_get() -> bool:
 	var store := DictStore.new()

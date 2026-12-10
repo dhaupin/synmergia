@@ -11,23 +11,19 @@ const SETTINGS_KEY: String = "synmergia/world/shape"
 
 
 func _init() -> void:
-	var ok := true
-	if not _test_project_default_spherical():
-		push_error("FAIL: project_default_spherical")
-		ok = false
-	if not _test_default_planar():
-		push_error("FAIL: default_planar")
-		ok = false
-	if not _test_spherical_flip():
-		push_error("FAIL: spherical_flip")
-		ok = false
-	if not _test_garbage_falls_back():
-		push_error("FAIL: garbage_falls_back")
-		ok = false
-	if not _test_no_game_manager_branch():
-		push_error("FAIL: no_game_manager_branch")
-		ok = false
-	quit(0 if ok else 1)
+	var legs := 0
+	var failed := 0
+	var names: Array[String] = [
+		"project_default_spherical", "default_planar", "spherical_flip",
+		"garbage_falls_back", "no_game_manager_branch",
+	]
+	for leg in names:
+		legs += 1
+		if not call("_test_" + leg):
+			push_error("FAIL: " + leg)
+			failed += 1
+	print("--- test_world_shape: %d passed, %d failed (legs) ---" % [legs - failed, failed])
+	quit(0 if failed == 0 else 1)
 
 
 ## STEP 5: the world branch is gone -- GameManager must always load the

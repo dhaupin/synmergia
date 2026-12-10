@@ -79,8 +79,10 @@ func _run() -> void:
 	# 1 block + 32 enemies + 12 gear + 5 npc + 6 player bodies; 52 -> 56 with
 	# the four bespoke NPC bodies round 43 authored (guard, village elder,
 	# merchant general, academy trainer) -- Blender is installed now, so these
-	# are generated, not reused player bodies.
-	_assert(records.size() == 56, "registry holds the 56 shipped records (got %d)" % records.size())
+	# are generated, not reused player bodies. 56 -> 60 with the four more
+	# bespoke NPC bodies round 49 authored (herbalist, ferryman, tidewright,
+	# deep warden).
+	_assert(records.size() == 60, "registry holds the 60 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()

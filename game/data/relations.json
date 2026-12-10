@@ -342,6 +342,42 @@
     },
     {
       "family": "balance",
+      "field": "rows.item_id",
+      "target": [
+        "weapons",
+        "armors",
+        "accessories",
+        "resources",
+        "items",
+        "consumables",
+        "gliders"
+      ],
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "balance",
+      "field": "rows.loot_table_id",
+      "target": "loot_tables",
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "balance",
+      "field": "rows.seat_npc_id",
+      "target": "npc",
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "balance",
+      "field": "rows.zone_id",
+      "target": "zones",
+      "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "balance",
       "field": "sinks.sink_id",
       "target": [
         "mounts",
@@ -567,6 +603,13 @@
       "required": true
     },
     {
+      "family": "guards",
+      "field": "model_id",
+      "target": "models",
+      "kind": "ref",
+      "required": true
+    },
+    {
       "family": "hordes",
       "field": "boss_template_id",
       "target": [
@@ -590,6 +633,13 @@
         "world_bosses"
       ],
       "kind": "nested",
+      "required": true
+    },
+    {
+      "family": "items",
+      "field": "gear_model_id",
+      "target": "models",
+      "kind": "ref",
       "required": true
     },
     {
@@ -799,9 +849,13 @@
       "family": "quests",
       "field": "rewards.id",
       "target": [
+        "weapons",
+        "armors",
         "accessories",
+        "resources",
+        "items",
         "consumables",
-        "resources"
+        "gliders"
       ],
       "kind": "nested",
       "required": true
@@ -910,6 +964,13 @@
       "family": "species",
       "field": "home_zone",
       "target": "zones",
+      "kind": "ref",
+      "required": true
+    },
+    {
+      "family": "species",
+      "field": "model_id",
+      "target": "models",
       "kind": "ref",
       "required": true
     },
@@ -1041,6 +1102,13 @@
       "field": "zone_id",
       "target": "zones",
       "kind": "ref",
+      "required": true
+    },
+    {
+      "family": "world_content",
+      "field": "biomes.biome_id",
+      "target": "biomes",
+      "kind": "nested",
       "required": true
     },
     {

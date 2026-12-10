@@ -19,4 +19,5 @@ gear_region = "hip"
 stack_size = 1
 sell_price = 40
 buy_price = 360
+item_level = 6
 required_level = 6

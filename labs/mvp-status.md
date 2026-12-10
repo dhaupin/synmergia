@@ -1,6 +1,7 @@
 # Vertical-slice status: what a stranger can play today
 
-**Last measured:** 2026-12-10, after rounds 42-48 (working tree, not committed).
+**Last measured:** 2026-12-10, after rounds 42-48 (committed and promoted to
+`main`) and rounds 49-53 (working tree, not committed).
 Every claim below names the test that carries it. These are test claims, not
 screenshot claims: from round 33 (2026-12-08) the native client CAN be rendered
 on the dev machine and real 800x450 frames were read, and from round 46 a noon
@@ -42,20 +43,36 @@ Each row names the gate that carries it. The frames named in
 | Four NPCs have their own bodies | every humanoid NPC reused a player species body (22 records over 5 bodies), and the one body that existed was BOUND WRONG: the joint nodes shipped the authored stance while the inverse bind came from the rest, so every part drew 1.385-1.415 m away from its vertices. Blender 4.3.2 is installed, and the guard, village elder, merchant general and academy trainer are generated bodies (`npc_guard_village`, `npc_village_elder`, `npc_merchant_general`, `npc_academy_trainer`; 56 registry records) | `probe_guard_model` (13), `probe_elder_model` (17), `probe_merchant_model` (33), `probe_trainer_model` (19), `probe_npc_bodies_bounds` (24) |
 | The Sunken Vault runs a gauntlet | its three waves all named `void_lord`, so a level-20 dungeon was one level-60 boss fought three times; now five wretches, The Drowned Custodian with divers, then the room's Vault Warden as finale | `test_dungeon_second_beat` (30) |
 | The trainer and the merchant offer work | no village NPC outside the elder gave a quest; `quest_drill_yard` and `quest_market_ledger` are offered through each NPC's own `includes`, and every village offer is swept (body mounted, dialogue, real kill target, resolvable icon, a purse that pays). The sweep also caught `quest_arena_trial` targeting `"marshal's dummies"`, a name no kill can match | `test_village_offers` (182) |
+| Nine NPCs have their own bodies | the herbalist, the Sundered ferryman, the Haven tidewright and the Deep Warden reused a player species body. All four now author a generated body and one shared 14-bone chain (`scripts/npc_body_lib.py`) backs all nine NPC rigs; the export also had a use-after-free (`mod.name` read after `modifier_apply` freed it) and a part named after a bone renamed that bone, which cost the herbalist's walk clip | `probe_herbalist_model` (14), `probe_ferryman_model` (14), `probe_tidewright_model` (14), `probe_warden_model` (14), `probe_npc_bodies_bounds` (40), `test_model_lod` 60 records |
+| The Blender preview draws the pose the file stores | it drew frame 1 of the first imported clip, so a sound body read 0.076-0.204 m from its own vertices and 9.0 % of the guard's ink fell outside its parts; the framing also counted Blender's 2 m bone-shape helper, so the body floated a metre above its shadow. Rest-pose import and body-only evaluated bounds fix it, and a new pixel gate refuses a 1.4 m bind shift | `scripts/check_glb_render_frame.py`: drift 0.000 m and outside ink 0.000 on five bodies; control outside 0.842 (refused) |
+| A joined body's movement settles | only casts settled; a client's move was never judged, so a peer could claim any position. The host stamps the cap it judges with (read from `AntiCheatService.get_movement_limits`), refuses a step past the cap by name, and the client holds/eases/snaps toward the accepted record | `test_net_movement_settle` (53): 0.60 m tamper eases to 0.2297 m in 0.8 s, cap 25.00 m/s, refusals `movement-too-fast`, `movement-no-clock`, `actor-not-live` |
+| A damage skill's rider lands on the body it hit | every skill is a hitbox cast and `execute_skill` seeds the primary into the already-hit list, so the sweep skipped it and the deferred slow/bleed/debuff never applied. A grip with no direct damage was seeded with nothing, which is why it hid | `test_enemy_kits` (45) with riders measured on spawned bodies |
+| Five young critters cast | `slime`, `field_hopper`, `thistle_boar`, `tusker_sow` and `gloam_whisp_moth` only auto-attacked. They now author kits (`monster_ooze`, `monster_leap_strike`, `monster_tusk_charge`, `monster_sow_bristle`, `monster_gloam_dust`); the kitless allowlist is one row (`training_dummy`, which promises it never fights back) | `test_enemy_kits` (45), coverage 31 of 32 |
+| The herbalist offers a two-step chain | no village quest had a second step. `quest_mooncap_beds` (collect 4 Mooncap) -> `quest_rooted_beds` (kill 4 Thistle Boar, pays one Mooncap Steep); step two is refused by name until step one is rewarded | `test_village_chain` (72), `test_village_offers` (200) |
+| A touch HUD that is mounted is read | the stick and the look drag were read only in TOUCH mode, so Settings' opt-in mounted controls nobody sampled, and `InputManager` called `hide_joystick()` on a null HUD on every desktop entering PLAYING | `test_splash_to_play` (18), `test_touch_live` (17: sprint measured on the surface tangent, 9.49 of 9.30), `--set ui` 123/0 |
 | A player death never aborts its own respawn flow | `respawn_service._get_nearby_potential_healers` read `controller_type` on a `PlayerBase`, a `CharacterBody3D` with no such property, so the flow threw and aborted on any death near another player -- and a boss killed by a dead body paid nothing | `test_horde_configs` (17 s, 0 failed) |
 
 Open, with no claim attached:
 
-- **Four bespoke NPC bodies exist; the rest of the cast still reuses player
+- **Nine bespoke NPC bodies exist; the rest of the cast still reuses player
   bodies.** Blender 4.3.2 is installed and the guard, village elder, merchant
-  general and academy trainer are generated. The other NPC records still mount
-  a species body. The bind defect (joints shipped the authored stance while
-  the inverse bind came from the rest, so every part drew 1.385-1.415 m from
-  its vertices) is fixed in `scripts/model_export_lib.py`, and a noon frame
-  shows one standing figure. Faces and gear are still coarse blocks.
-- **`scripts/render_glb.py` cannot be used as a look receipt.** A Cycles render
-  of a correctly bound GLB still draws the parts apart, so the Blender
-  preview has its own bug; only an in-game frame is trustworthy.
+  general, academy trainer, blacksmith, herbalist, ferryman, tidewright and
+  Deep Warden are generated. The other NPC records still mount a species body.
+  Faces and gear are still coarse blocks.
+- **A body still draws as many detached blocks, and that is now a number.**
+  Connected ink islands in a 400x480 preview silhouette: elder 1 (one figure),
+  guard 9, merchant 11, blacksmith 13, trainer 15. `close_body_gaps` closes
+  vertical holes; lateral air between parts stays. No frame of the four
+  round-49 bodies was taken, so their island count is unmeasured.
+- **The preview cannot judge a bind.** Blender rebuilds a skinned mesh from the
+  inverse bind, so a wrong bind draws exactly like a sound one; the preview is
+  now a look receipt that says so (`BIND_NOT_SHOWN`), and the bind receipt is
+  `probe_npc_bodies_bounds` plus `scripts/check_glb_render_frame.py`.
+- **A quest offering behind a vendor offering never opens.**
+  `globe_player._open_npc_quests()` breaks at the FIRST offering include
+  whatever its type, so the herbalist's four older inline quests are
+  unreachable from her menu; the new chain orders its offering first. The fix
+  is `continue` instead of `break` when the include is not a quest offering.
 - **Two machines, a listening test and a frame rate** are still unproven, as
   before. A host and a guest are now proven as **two OS processes** on one
   kernel, which is the rung below two machines.
@@ -107,7 +124,9 @@ the part most often overclaimed.
   attaches a body outside
   `AgentBodyService.spawn` does not seat it (`test_seat_binding`); loot,
   instance and quest authority;
-  prediction of MOVEMENT (only casts settle); and any per-peer instance view. A
+  per-peer instance view; and movement is judged from a CLAIMED position (the
+  host does not simulate a peer's body between claims), so packet loss and
+  jitter are unmeasured. A
   "party" is still two bodies in one process (`test_party_instance`); loot splits
   between them round-robin with the killer keeping currency (`test_party_loot`),
   and a solo kill is one bag.
@@ -158,6 +177,19 @@ cannot guarantee a drop **(verified here from the test's own header)**.
 
 ## Known gaps, with evidence
 
+- **The CI lane caught five defects that no local gate did, on the round that
+  promoted rounds 42-48.** All four Godot groups, the relation gate and the web
+  mirror were red, and none of it was the new artwork: sixteen registered tests
+  printed no receipt (so the round-42 vacuous guard failed them), two crafting
+  probes asserted the pre-level-gate contract, nine canon gear records never
+  authored `item_level`, `test_onboarding_live` still demanded a boot-granted
+  hunt that `35369d74` moved to the elder's offer, `relations.json` was two
+  rounds stale plus two wrong curation unions, and the web mirror was 22
+  categories behind. The lesson is the same one this page already carried: a
+  test that cannot print its verdict is not a gate, and a DERIVED artifact
+  (`relations.json`, `src/data/godot_data.json`) is stale the moment the data
+  it reads moves -- regenerate both in the round that changes data.
+
 - **The loops are fast enough to keep on every round.** Measured here:
   `play_world_loop` 43 s, `play_vertical_slice` 88 s, `play_dungeon_run` 58 s
   (one `-j 2` run, 102 s wall including warm import). The old page's 81 / 130 s
@@ -203,12 +235,12 @@ sh ./scripts/godot_test_runner.sh play_vertical_slice -j 2
 # the 3D body loop: dress, move, and clear both dungeons (43 s / 58 s)
 sh ./scripts/godot_test_runner.sh play_world_loop play_dungeon_run -j 2
 
-# the suite plan (593 tests in four balanced groups)
+# the suite plan (599 tests in four balanced groups)
 python3 scripts/test_groups_plan.py
 ```
 
 A test that runs zero checks fails; a test that deletes an assertion to go green
-fails `test_vacuous_guard`, which sweeps all 593 registered names
+fails `test_vacuous_guard`, which sweeps all 599 registered names
 (`sh scripts/vacuous_check.sh --self-test` prints 17/17).
 
 ## How this page is kept true

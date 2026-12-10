@@ -30,6 +30,16 @@ var _t := 0.0
 var _schedule: Array = []  # [ [time, Callable], ... ] sorted by time
 var _pass := 0
 var _fail := 0
+## The schedule clock is wall-clock (see the header), but ONE stalled frame
+## is not a frame. The async globe boot blocks the main thread, and the first
+## delta AFTER the post-boot `_t = 0.0` carries the whole stall: measured
+## 2026-12-10, the 0.8 / 1.0 / 2.0 / 2.8 steps all fired in one frame at
+## `_t` = 23.80, so the P2 sprint sample landed inside the 0.28 s auto-sprint
+## ramp (speed 6.21 -- the walk is 6.0, the sprint 9.3) instead of after it.
+## Clamp one step so a stall can never collapse the schedule, and count the
+## clamps so the summary names them instead of hiding them.
+const MAX_FRAME_STEP := 0.25
+var _stalls_clamped := 0
 
 var _yaw_before := 0.0
 var _atk_pos_before := Vector2.ZERO
@@ -91,6 +101,13 @@ func _boot() -> void:
 	root.add_child(spy)
 
 	# [seconds, callback] -- executed in order once _t passes each time.
+	# P3 and P4 are NOT in this table: they chain off P2's verdict, because the
+	# sprint ramp is the one wait whose length the clock cannot promise (a
+	# 0.4 s software frame integrates at most 8 physics steps = 0.13 s of
+	# movement, so a wall-clock window buys the body ~1/3 of the time it
+	# names -- measured: P1 sampled 2.00 of a 3.00 target and P2 6.21 of
+	# 9.30, both exactly two thirds). The tail below starts after P2's worst
+	# case (4.0 + P2_MAX_WAIT = 5.2) plus the chained slide-jump (~1.6 s).
 	_schedule = [
 		[0.8, _enable_trace],
 		[1.0, _p1_start_drag],
@@ -98,38 +115,31 @@ func _boot() -> void:
 		[2.8, _p1_release],
 		[3.0, _p2_start_full_stick],
 		[4.0, _p2_check],
-		[4.1, _p3_dodge],
-		[4.4, _p3_check],
-		[4.5, _p4_jump],
-		# Sample 0.15s after the press (well before the ~0.5s apex):
-		# under xvfb the slow frames sampled the rise mid-flight, but
-		# headless physics runs precise 60Hz and 0.4s after the press
-		# raced the landing window (round 22).
-		[4.65, _p4_check],
-		[5.6, _p4_release_stick],
-		[6.0, _p5_attack_press],
-		[6.15, _observe],
-		[6.5, _p5_attack_release],
-		[6.9, _p5_check],
-		[7.0, _p6_swipe_start],
-		[7.6, _p6_check],
-		[8.0, _p7_crouch_press],
-		[8.15, _p7_check],
-		[8.5, _p7_crouch_release],
-		[9.0, _p8_edit_start],
-		[9.6, _p8_edit_done],
-		[9.8, _p8_edit_off],
-		[10.0, _p8_check],
-		[10.3, _p8_reset],
-		[10.6, _p8_check_reset],
-		[10.9, _summary],
+		[8.4, _p5_attack_press],
+		[8.55, _observe],
+		[8.9, _p5_attack_release],
+		[9.3, _p5_check],
+		[9.4, _p6_swipe_start],
+		[10.0, _p6_check],
+		[10.4, _p7_crouch_press],
+		[10.55, _p7_check],
+		[10.9, _p7_crouch_release],
+		[11.4, _p8_edit_start],
+		[12.0, _p8_edit_done],
+		[12.2, _p8_edit_off],
+		[12.4, _p8_check],
+		[12.7, _p8_reset],
+		[13.0, _p8_check_reset],
+		[13.3, _summary],
 	]
-	for t in [5.7, 6.05, 6.55, 6.8, 7.1, 7.6, 8.05, 8.35]:
+	for t in [8.1, 8.45, 8.95, 9.2, 9.5, 10.0, 10.45, 10.75]:
 		_schedule.append([t, _observe])
 	_schedule.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
 
 func _process(delta: float) -> bool:
-	_t += delta
+	if delta > MAX_FRAME_STEP:
+		_stalls_clamped += 1
+	_t += minf(delta, MAX_FRAME_STEP)
 	while not _schedule.is_empty() and _t >= float(_schedule[0][0]):
 		var step: Array = _schedule.pop_front()
 		(step[1] as Callable).call()
@@ -186,15 +196,24 @@ func _state_name() -> String:
 		return "Crouch"
 	if not p.is_on_floor():
 		return "Jump"
-	if _planar_speed() > 0.5:
+	if _surface_speed() > 0.5:
 		return "Run"
 	return "Idle"
 
-func _planar_speed() -> float:
+## The body's speed ALONG THE SURFACE -- not a planar projection of it. On a
+## globe the tangent plane is not the XZ plane: the old
+## `Vector2(v.x, v.z).length()` read 6.21 m/s for a body genuinely moving at
+## 9.49 (cos 0.655 of it, at that latitude), which is why the sprint leg
+## failed while the body's own speed law was correct (measured 2026-12-10:
+## `speed=9.30 vel=9.49`). The horizontal part is `velocity` minus its radial
+## component -- the same `up` the body's own snap law uses.
+func _surface_speed() -> float:
 	var p := _player()
 	if p == null:
 		return 0.0
-	return Vector2(p.velocity.x, p.velocity.z).length()
+	var v: Vector3 = p.velocity
+	var up: Vector3 = p.planet_up()
+	return (v - up * v.dot(up)).length()
 
 func _ok(label: String, cond: bool, detail: String = "") -> void:
 	if cond:
@@ -284,8 +303,8 @@ func _p1_check() -> void:
 		_schedule.append([_t + 0.3, _p1_check])
 		_schedule.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
 		return
-	_ok("stick moves player", _planar_speed() > 2.0,
-		"(vel %.1f, state %s)" % [_planar_speed(), _state_name()])
+	_ok("stick moves player", _surface_speed() > 2.0,
+		"(vel %.1f, state %s)" % [_surface_speed(), _state_name()])
 	_ok("InputManager mirrors stick", _hud().joystick_moved.get_connections().size() > 0)
 	_ok("state is Run", _state_name() == "Run", "(got %s)" % _state_name())
 
@@ -300,13 +319,43 @@ func _p2_start_full_stick() -> void:
 	# Overshoot the stick radius so magnitude pins at 1.0 immediately.
 	_drag(0, Vector2(400, 500), Vector2(325, 500))
 
+## The expected speed is the BODY's own law (walk_speed x SPRINT_MULT), not a
+## literal tuned to one build: the old `>= 6.5` sat 0.5 above the walk (6.0),
+## so a sample taken during the ramp failed for a reason the assertion never
+## named. 0.9 admits the last acceleration step and nothing else.
+##
+## The WAIT is on the body, not the clock. A sprint needs AUTO_SPRINT_DELAY
+## (0.28 s of full stick) and then a ramp of speed / (walk_speed x 8) = 0.19 s,
+## so 0.47 s of MOVEMENT time; one software frame integrates at most 8 physics
+## steps (0.133 s), so a 1 s wall window can buy as little as 0.33 s at 2.5 fps.
+## While the sprint is engaged and the speed is still climbing, re-sample every
+## P2_STEP for up to P2_MAX_WAIT. Then P3 chains from the verdict (at worst
+## 5.2 s, ahead of the 8.4 s tail), so the slide can never race the ramp.
+const P2_MAX_WAIT := 1.2
+const P2_STEP := 0.2
+var _p2_waited := 0.0
+
 func _p2_check() -> void:
 	var p := _player()
 	var sprinting: bool = p.is_sprinting
+	var expected: float = float(p.walk_speed) * float(p.SPRINT_MULT)
+	var speed: float = _surface_speed()
+	if sprinting and speed < expected * 0.9 and _p2_waited < P2_MAX_WAIT:
+		_p2_waited += P2_STEP
+		_schedule.append([_t + P2_STEP, _p2_check])
+		_schedule.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
+		return
 	_ok("auto-sprint engaged", sprinting, "(sprint=%s)" % sprinting)
-	_ok("sprint speed applied", _planar_speed() >= 6.5, "(speed %.2f)" % _planar_speed())
+	_ok("sprint speed applied", speed >= expected * 0.9,
+		"(speed %.2f of %.2f expected after %.1f s of waits, walk %.2f)" % [
+			speed, expected, _p2_waited, float(p.walk_speed)])
 	_ok("sprint stays on floor", p.is_glued(0.6),
 		"(r %.1f)" % p.planet_distance())
+	# The slide and the slide-jump chain off this verdict, so they can never
+	# race the ramp they are meant to follow.
+	_schedule.append([_t + 0.1, _p3_dodge])
+	_schedule.append([_t + 0.4, _p3_check])
+	_schedule.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
 
 ## ------------------------------------------------------------------- P3
 
@@ -320,6 +369,13 @@ func _p3_check() -> void:
 		"(got %s)" % _state_name())
 	_ok("slide stays on floor", _player().is_glued(0.6),
 		"(r %.1f)" % _player().planet_distance())
+	# P4: press, then sample 0.15 s later -- well before the ~0.5 s apex, but
+	# after the parsed event has flushed (round 22's finding: 0.4 s raced the
+	# landing window, an instantaneous check raced the flush).
+	_schedule.append([_t + 0.1, _p4_jump])
+	_schedule.append([_t + 0.25, _p4_check])
+	_schedule.append([_t + 1.2, _p4_release_stick])
+	_schedule.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
 
 ## ------------------------------------------------------------------- P4
 
@@ -439,5 +495,8 @@ func _p8_check_reset() -> void:
 ## --------------------------------------------------------------- summary
 
 func _summary() -> void:
+	if _stalls_clamped > 0:
+		print("  [clock] %d frame step(s) over %.2f s were clamped to it" % [
+			_stalls_clamped, MAX_FRAME_STEP])
 	print("=== SUMMARY: %d passed, %d failed ===" % [_pass, _fail])
 	quit(0 if _fail == 0 else 1)
