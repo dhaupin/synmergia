@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="SkillSchema" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/skill.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "monster_leap_strike"
+display_name = "Leap Strike"
+description = "Two long legs fold, then launch: the hopper crosses the gap in one bound and lands with both feet. Its reach is a leap, not a throw, so it is keyed RANGED and still closes after the hit."
+icon_path = ""
+skill_type = 1
+target_type = 0
+mana_cost = 0
+cooldown = 8.0
+cast_time = 0.0
+animation_duration = 0.45
+range = 6.0
+aoe_radius = 0.0
+effects = [{"type": "damage", "value": 12}]
+required_level = 5
+required_class = ""

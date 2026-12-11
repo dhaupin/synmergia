@@ -207,8 +207,22 @@ func _run() -> void:
 	await process_frame
 	var unzoned: Dictionary = ws.use_gateway(door, player)
 	_assert(bool(unzoned.get("refused", false)), "a body in no zone is refused")
-	_assert(str(unzoned.get("reason", "")).contains("no zone"),
-		"the unzoned refusal says it cannot tell (got '%s')" % str(unzoned.get("reason", "")))
+	# The refusal must NAME both sides: the door's own zone, and where the body
+	# stands. `entity_exit_zone` no longer leaves a live body zoneless for long
+	# -- the entry detector's registry fallback claims any body standing inside
+	# a disc (a fix: returning early there left an untracked body untracked
+	# forever) -- so the live path answers with the two-zone wording.
+	# `door` is the id string the registration returned, so the record is asked
+	# for by id (one source: the law lives on the record).
+	var door_record = ws.get_gateway(str(door))
+	_assert(door_record != null, "the authored door resolves to its record ('%s')" % str(door))
+	if door_record != null:
+		_assert(str(unzoned.get("reason", "")).contains(str(door_record.from_zone_id)),
+			"the refusal names the door's own zone (got '%s')" % str(unzoned.get("reason", "")))
+		# The zoneless WORDING is the pure law, so ask it directly rather than
+		# wait for a world where the body is genuinely outside every disc.
+		_assert(str(door_record.place_refusal("")).contains("stands in no zone"),
+			"the zoneless wording says the body stands in no zone (got '%s')" % str(door_record.place_refusal("")))
 
 	return _finish()
 

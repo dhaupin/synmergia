@@ -18,11 +18,22 @@
 ##   5. LINE OF SIGHT: a bolt into a wall does not damage.
 ##   6. FAN-OUT: a ring skill hits the authored ring and nothing outside it.
 ##   7. TIERS: every archetype that should cast authors a kit, and the
-##      kitless set is an EXPLICIT allowlist (a new template with no kit
-##      refuses by name until it is classified).
+##      kitless set is an EXPLICIT allowlist of ONE (the training dummy); a
+##      new template with no kit refuses by name until it is classified.
 ##   8. CONTROL BY TIER: a monster has no academy upgrade tier, so its band
 ##      rung is its own EnemyType -- a normal's grip is single-target, an
 ##      elite's lands on two bodies, and nothing outside the ring is touched.
+##
+##   9. THE YOUNG KITS: the six low-tier critters that fought bare now cast.
+##      Five author a kit of their own (ooze, leap, tusk charge, bristle, gloam
+##      dust) and each kit must materialize AND land on a SPAWNED body -- a
+##      resolvable record that never fires is still an inert monster. The
+##      training dummy stays kitless ON PURPOSE: its own record says it never
+##      fights back, and the EMPTY KIT leg above is what pins that arm.
+##
+##      A kit skill that resolves but cannot fire is refused by name too: a
+##      class gate or a required level above the template's own level would
+##      make the authored kit dead data.
 ##
 ##   cd game && godot --headless --path . --script res://tests/test_enemy_kits.gd
 ##
@@ -403,8 +414,8 @@ func _run() -> void:
 	for data in templates:
 		if not (data.skills as Array).is_empty():
 			with_kit += 1
-	_ok("the kit coverage reaches 26 of 32 templates", with_kit == 26,
-		"(found %d)" % with_kit)
+	_ok("the kit coverage reaches 31 of 32 templates", with_kit == 31,
+		"(found %d; the one bare template is the training dummy)" % with_kit)
 
 	# Every CHAMPION and above (the tier between an elite and a boss) casts too.
 	var high_kitless: Array = []
@@ -414,12 +425,15 @@ func _run() -> void:
 	_ok("every CHAMPION-and-above archetype authors a kit", high_kitless.is_empty(),
 		"(kitless: %s)" % ", ".join(high_kitless))
 
-	# THE KITLESS ALLOWLIST. A body below level 20 that is not a champion/boss
-	# is the young-critter tier and fights bare on purpose; the training dummy
-	# must never cast. Any OTHER kitless template is a refusal by name, so a
-	# newly authored enemy cannot ship silent.
-	var allow_kitless := ["field_hopper", "gloam_whisp_moth", "slime",
-		"thistle_boar", "training_dummy", "tusker_sow"]
+	# THE KITLESS ALLOWLIST, now ONE row. The five young critters that used to
+	# sit here (slime, field_hopper, thistle_boar, tusker_sow, gloam_whisp_moth)
+	# author kits of their own, so the only body allowed to fight bare is the
+	# training dummy -- and it is allowed because its own record promises it:
+	# "Never fights back, never drops loot", `is_dummy = true`, all speeds 0.
+	# A kit on it would be a lie the tutorial shows a new player. Any OTHER
+	# kitless template is a refusal by name, so a newly authored enemy cannot
+	# ship silent.
+	var allow_kitless := ["training_dummy"]
 	var unexplained: Array = []
 	var allow_seen := {}
 	for data in templates:
@@ -558,14 +572,134 @@ func _run() -> void:
 	_ok("a normal body's control does NOT fan to a second body", sole_b_st == 0,
 		"(%d statuses at 2.0 m)" % sole_b_st)
 
+	# --- 9. THE YOUNG KITS: a resolvable kit that can never fire is dead data.
+	# A kit skill gated on a class, or on a level above the template's own,
+	# would resolve in the SWEEP and still never cast on the spawned body.
+	var uncastable: Array = []
+	for data4 in templates:
+		for sid4 in (data4.skills as Array):
+			var sk4 = DS.get_skill(str(sid4))
+			if sk4 == null:
+				continue
+			if str(sk4.required_class) != "":
+				uncastable.append("%s/%s: class gate '%s'" % [
+					str(data4.id), str(sid4), str(sk4.required_class)])
+			elif int(sk4.required_level) > int(data4.level):
+				uncastable.append("%s/%s: needs level %d, template is %d" % [
+					str(data4.id), str(sid4), int(sk4.required_level), int(data4.level)])
+			elif float(sk4.range) <= 0.0:
+				uncastable.append("%s/%s: range 0 (a self skill never passes the reach test)" % [
+					str(data4.id), str(sid4)])
+	_ok("every kit skill can fire on its own template", uncastable.is_empty(),
+		"(%d dead: %s)" % [uncastable.size(), ", ".join(uncastable)])
+
+	# And the five new kits must LAND on a spawned body, not just resolve.
+	# One table, one rail: the same Enemy scene, the same AI brain, the same
+	# shared CombatSystem door the wolf leg above uses.
+	var young_kits := {
+		"slime": "monster_ooze",
+		"field_hopper": "monster_leap_strike",
+		"thistle_boar": "monster_tusk_charge",
+		"tusker_sow": "monster_sow_bristle",
+		"gloam_whisp_moth": "monster_gloam_dust",
+	}
+	var seen_kits: Array = []
+	var silent_kits: Array = []
+	var weak_hits: Array = []
+	var riders: Array = []
+	var rider_missing: Array = []
+	var stride := 0
+	for eid3 in young_kits:
+		var data3 = DS.get_enemy(str(eid3))
+		var at_y: float = 1500.0 + float(stride) * 300.0
+		stride += 1
+		var body3: Node3D = _make_enemy(data3, Vector3(0, at_y, 0))
+		await process_frame
+		var ai3: Node = EnemyAIScript.new()
+		body3.attach_ai(ai3)
+		ai3.configure_from_data(data3)
+		# The fallback swing is zeroed so a health delta can only be the KIT.
+		if body3.stats is Dictionary:
+			body3.stats["strength"] = 0
+		var victim3: Node3D = _make_enemy(
+			DS.get_enemy("training_dummy"), Vector3(1.5, at_y, 0), 5000)
+		await process_frame
+		ai3._target = victim3
+		# The hitbox sweep only knows combatants the combat registry holds (keyed
+		# by entity_id), and the rider rides the sweep -- a hand-made body with
+		# no id takes the direct hit and nothing else. Name and register them the
+		# way the live spawn path does, exactly as the ring leg above does.
+		body3.entity_id = "kit_young_%s" % str(eid3)
+		victim3.entity_id = "kit_young_victim_%s" % str(eid3)
+		if cs != null:
+			cs.register_entity(body3)
+			cs.register_entity(victim3)
+		ai3._load_skills()
+		var ids3: Array = []
+		for s3 in ai3._skills:
+			ids3.append(str(s3.skill_id))
+		if ids3.has(str(young_kits[eid3])):
+			seen_kits.append(str(eid3))
+		else:
+			silent_kits.append("%s (materialized %s)" % [str(eid3), str(ids3)])
+		var hp3: int = victim3.current_health
+		var fired3: bool = ai3._cast_ready_skill(body3, 1.5)
+		# A monster kit is a HITBOX cast: the hit's own damage lands at cast,
+		# but the target-side riders (slow, bleed, debuff) ride the sweep and
+		# land only once it has stepped. Give it two physics frames, the same
+		# rail the ring leg above uses.
+		await process_frame
+		await physics_frame
+		await process_frame
+		await physics_frame
+		await process_frame
+		var delta3: int = hp3 - victim3.current_health
+		if not fired3 or delta3 <= 0:
+			weak_hits.append("%s (cast %s, delta %d)" % [str(eid3), str(fired3), delta3])
+		# The RIDER is the identity: an ooze that does not slow, a charge that
+		# does not bleed, a bristle that does not shield, a dust that does not
+		# weaken is a plain swing with a new name. Read off the spawned bodies,
+		# not off the record.
+		var rider3 := ""
+		match str(eid3):
+			"slime":
+				for fx3 in (victim3.status_effects if "status_effects" in victim3 else []):
+					if float(fx3.get("movement_speed_multiplier")) < 0.0:
+						rider3 = "slow %.2f" % float(fx3.get("movement_speed_multiplier"))
+			"thistle_boar":
+				for fx3b in (victim3.status_effects if "status_effects" in victim3 else []):
+					if int(fx3b.get("tick_damage")) > 0:
+						rider3 = "bleed %d/tick" % int(fx3b.get("tick_damage"))
+			"tusker_sow":
+				for fx3c in (body3.status_effects if "status_effects" in body3 else []):
+					if int(fx3c.get("shield_amount")) > 0:
+						rider3 = "shield %d" % int(fx3c.get("shield_amount"))
+			"gloam_whisp_moth":
+				for fx3d in (victim3.status_effects if "status_effects" in victim3 else []):
+					if str(fx3d.get("effect_id")) == "debuff_weakness":
+						rider3 = "weakened"
+		if rider3 == "" and str(eid3) != "field_hopper":
+			rider_missing.append(str(eid3))
+		elif rider3 != "":
+			riders.append("%s: %s" % [str(eid3), rider3])
+	_ok("each young critter materializes its authored kit", silent_kits.is_empty(),
+		"(%d of %d: %s)" % [seen_kits.size(), young_kits.size(), ", ".join(silent_kits)])
+	_ok("each young kit lands on a spawned body", weak_hits.is_empty(),
+		"(%d landed: %s)" % [young_kits.size() - weak_hits.size(), ", ".join(weak_hits)])
+	# Four of the five carry a rider; the hopper's leap is damage only on
+	# purpose (a leaping strike, not a control).
+	_ok("each young kit's rider lands too", rider_missing.is_empty(),
+		"(%d riders: %s; missing: %s)" % [riders.size(), ", ".join(riders),
+			", ".join(rider_missing)])
+
 	# Guards the vacuous-pass trap: a script error aborts the run with a
 	# small pass count and Godot still exits 0. Every planned leg must show.
-	_ok("all planned legs ran to the end", _pass >= 38, "(%d checks)" % _pass)
+	_ok("all planned legs ran to the end", _pass >= 44, "(%d checks)" % _pass)
 
 
-## The kit policy: an empty kit is legal ONLY for an allowlisted young
-## critter or the dummy. Returns "" when the template is fine, else the
-## named refusal the gate (and a future loader) can report.
+## The kit policy: an empty kit is legal ONLY for the training dummy, whose
+## own record promises it never fights back. Returns "" when the template is
+## fine, else the named refusal the gate (and a future loader) can report.
 func _kit_refusal(data) -> String:
 	var ids: Array = data.skills if "skills" in data else []
 	if not ids.is_empty():

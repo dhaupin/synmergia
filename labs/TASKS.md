@@ -18,6 +18,333 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-10q -- round 58: the group-2 hunt, and a red job that now names its own tests
+
+Staging `917fc713` was red in group 2 only, and that group was green here
+(155/155 in 592 s). The job logs need admin rights, so the only readable
+failure surface is the check-run annotations -- and they said "exit code 1".
+
+- **Three more wall-clock decisions became state or bounds.** `probe_globe_world`
+  sampled radial drift at ONE instant and caught the walk's own ground snap on a
+  loaded host (measured **-4.93 m/s** at two cores on a walk that reads -0.33 at
+  rest); it now waits for the body to SETTLE within a bounded number of physics
+  frames, and its runner kill moves 240 -> 600 s because its own budget is
+  frames (dt = 1/60 per frame) while the kill was wall clock (measured **186 s**
+  at two cores). `play_full_flow` scanned the enemies group once for the
+  training dummy that a boot wave spawns; it now waits on that state. `
+  test_agent_door_spec` required a 300 ms `/wait_for` to return inside 5 s --
+  measured **5251 ms** on a correct contract -- and now asserts BOTH halves of
+  the law (it waited at least the asked 300 ms, and returned inside a window
+  that separates "returned" from "never returns", 20 s).
+- **The group-2 cause is still unnamed, so the gate will name it.** The CI job
+  now tees the group's output and, on failure, emits one `::error::` per
+  `[runner] FAIL <name>` plus the summary line. That lands in the check-run
+  annotations, which any reader can see. A red job that says only "exit code 1"
+  cost this lane an hour of reproduction on a group that is green locally.
+- Two-core emulation is NOT a CI stand-in: `ubuntu-latest` gives a public repo
+  4 vCPU, and the two-core copy failed tests that pass at four (that is how the
+  three above were found, but it did not reproduce the CI red).
+
+## 2026-12-10p -- round 57: four world probes that measured the wrong thing, and one journey that cannot run headless
+
+The last red names in `--set all` were world probes. Four were the probe's own
+fault; one was a journey that cannot run in CI at all.
+
+- **`probe_globe_world` poked a HUD that headless never mounts.** It wrote
+  `im._joystick_active` / `_joystick_offset` and then read `get_movement_input()`,
+  which merges the stick only when the touch HUD is mounted AND visible -- and
+  the mount gate says no on a desktop OS. A dead write, measured as
+  `forward 0.00`. It now asks `touch_hud_gate()` for the decision, mounts
+  through `set_touch_ui_visible(true)` when closed, and reads `forward -1.00`.
+- **`probe_scatter_ground_law` read wetness off drowned props**, which the prop
+  layer correctly refuses, so its two water controls asserted on an empty set
+  (`0 of 72 chunks wet`, `0 blades`). It now reads the water surface against the
+  TERRAIN at each chunk's own cell points: **22 of 72** chunks wet, carpet
+  **12194** blades on a clear grass chunk, **0** under water.
+- **`probe_starter_village` counted the plaza fill as a town NPC.** Round 41's
+  `VillageFill` is an `OmniLight3D` child of the village root, so nine correctly
+  standing NPCs were measured against the light's world up `(0,1,0)`. The probe
+  now duck-types on `npc_data` (the same test `globe_player` uses): no production
+  file changed, the NPCs were standing right all along.
+- **`probe_world_lattice` typed the moonlight ceiling.** The bound was `0.35`
+  while `SkyLaw.MOON_FILL_MAX` is `0.45`, so a light behaving exactly as
+  authored went red on the live clock. It reads the owner's constant and prints
+  the value (`energy %.3f of %.2f`).
+- **`globe_driver` cannot run headless, and it never could.** With its old
+  silent self-skip removed (the round-42 guard reports VACUOUS), the flow
+  reaches **Login and stalls** (`stage4 wait done ok=false scene=Login`). It
+  moves to `[untriaged]` as a rendered-only pin with the xvfb recipe, the same
+  precedent `play_session` and `probe_hud_pixels` already set: 598 declared,
+  34 pinned, `--lint-sets` OK.
+
+## 2026-12-10o -- round 56: the staging gate runs EVERY set, and eleven gates had never run in a round
+
+A push to staging selects `sets=all`, so the integration gate is the whole suite.
+The first full sweep since the promotions read **472 passed, 10 failed** (plus
+`support/test_receipts`, which `--all` names although it is a helper and no set
+contains it -- a runner scan question, not a test). Then `--set instances`
+cost two more. Eleven gates were red, and two were REAL defects:
+
+- **Every classless skill was a general skill.** `DataService.get_general_skills()`
+  returned every skill with `required_class == ""`, and a monster has no class,
+  so round 53's fifteen `monster_*` kits landed in the player's own skillbar
+  (10 -> 25 shared verbs). The answer now also filters by the `skills/general`
+  family, so both halves are needed and `test_general_skills` keeps its teeth:
+  17/0.
+- **A trial win credited nothing.** Round 45 renamed `quest_arena_trial`'s kill
+  target to satisfy the village sweep, but `BoutHostService` still credits its
+  own `TRIAL_DUMMY_NAME`, and the quest bridge matches the target string
+  exactly. The quest names the host's constant again, `test_village_offers`
+  reads that constant instead of forcing the quest to name a village enemy, and
+  `probe_trial_bout` now accepts the quest and proves the objective completes
+  on the player's own state: 29 checks.
+- **`probe_dungeon_front_door` hung for 240 s and never quit.** It named
+  companions without a roster, so the door refused correctly
+  ("...is in no party") and the probe then read a dictionary it never got,
+  aborting `_run()` before `quit()`. It pins the refusal first, then builds a
+  real party through the real invite doors (one invite per inviter is its own
+  law): 22 checks, 240 s -> 9 s.
+- **Nine stale pins, each updated to the law the tree already pins elsewhere.**
+  `test_boss_commands` held the pre-round-44 gauntlet (one repeated boss, a typed
+  5000 g) and now derives the purse from the wave data: 54/0.
+  `test_world_boss_placement` pinned four schedules; `world_boss_vault_warden`
+  is the fifth and the "exactly one instanced" clamp became "exactly these
+  two": 27/0. `test_quest_completability`'s hand-written 29 now DERIVES from the
+  records (floor 29 kept), because four quests landed after it. `
+  test_gateway_source_law` expected a zoneless refusal that the registry
+  fallback deliberately retired, so it pins the two-zone wording plus the
+  record's own `place_refusal("")`. `test_globe_gates_guards` asked the door in
+  the old zone; it now reads the record's source zone and refuses to assume the
+  registry id equals the minted id (a real mismatch, named in a comment).
+  `test_refusal_surface` counted toast PANELS, which are a fixed stack, so a
+  queued announcement read as missing; it asks the face's own
+  `shown_messages()` and asserts the "N more waiting" row. `test_zone_entry_detect`
+  asserted a shipped-depth zone claims nothing, which the fallback changed; Z2
+  pins the current law and a new Z4 pins an unclaimed disc. `test_full_boot_live`
+  spoke the legacy zone shorthand (`starter_plains`, refused by name) and looked
+  for the portal in the boot village instead of the door's own `from_zone`; its
+  timer leg sat on its own edge (game time runs ~5x slower than wall on a
+  headless globe), so the authored interval is 1 s: 47/0.
+- Also: `probe_dialog_actions` printed `RESULT fails=0` and `probe_scene_census`
+  printed a count, so the vacuous guard failed both; both now print a verdict,
+  and the census gained the assertion it was missing (no visible mesh near the
+  player is a FAIL).
+- Sets after: `instances` 51/0, `data` 50/0, `combat` 45/0, `frame` 57/0, `ui`
+  123/0. The relation gate and the web mirror were regenerated for the quest
+  change; both report clean.
+
+## 2026-12-10n -- round 55: the touch HUD was called on nothing, and a sprint that was real all along
+
+- **A null touch HUD threw on every desktop that entered PLAYING.**
+  `InputManager._on_gameplay_state_changed` called
+  `_virtual_joystick.hide_joystick()` without the guard its not-gameplay
+  branch already had, so `test_splash_to_play` died in the state-change
+  handler (`Nonexistent function 'hide_joystick' in base 'Nil'`).
+- **A touch HUD mounted on a desktop moved nothing.** The stick and the look
+  drag were read only when `_input_mode == TOUCH`, so Settings' opt-in
+  (`SYN_TOUCH_HUD=1`) mounted controls that were sampled by nobody. Priority is
+  unchanged: controller, then touch, then keyboard.
+- **The look drag outlived its owner.** `globe_world` connected the look
+  handler to the HUD INSTANCE at world-ready, so a HUD mounted later had a
+  drag that reached nobody; it now connects to the manager's `camera_move`
+  (one stored `Callable`, so a re-entry cannot double-connect).
+- **Two tests measured the wrong thing.** `test_splash_to_play` demanded a HUD
+  on a device whose mount gate says no, and read `velocity` after a key
+  release (0.00 inside one physics frame); `test_touch_live` measured
+  `Vector2(velocity.x, velocity.z).length()` -- a planar projection of a
+  SPHERICAL velocity -- so a body sprinting 9.49 m/s read 6.21 (0.655 of it at
+  that latitude) and the test called it walk speed. The sprint was correct all
+  along; the test now measures the surface tangent from the body's own
+  `planet_up()`. 18/0 and 17/0.
+- **Two more silent tests.** `test_guild_online_notify` and
+  `probe_fauna_seat_law` printed `ok`/`FAIL` and a bare `%d checks` footer, so
+  the vacuous guard called a full run VACUOUS; both now print
+  `N passed, N failed (N checks)`. `--set ui` 123/0 (was 121/2).
+
+## 2026-12-10m -- round 54: staging and main were red for five reasons, and none was the new work
+
+Rounds 42-48 were promoted and CI refused them: all four Godot groups, the
+relation gate and the web mirror. Every cause was found by reproducing it
+locally (the job logs need admin rights), and every one predated the artwork.
+
+- **Sixteen registered tests had no receipt.** The round-42 vacuous guard is
+  right: an exit code of 0 with no verdict line is the shape of a run that died
+  before its first check. Sixteen tests asserted by exit code and printed
+  nothing, so the guard called them FAILED and, because they are spread over
+  every area, all four groups went red. Each now prints a count footer
+  (`--- test_lru_cache: 6 passed, 0 failed (legs) ---`), so the guard keeps its
+  teeth. `[frame]` 57/57, `test_vacuous_guard` and `--self-test` 17/17.
+- **Two crafting probes asserted the pre-gate contract.** `probe_crafting_ui`
+  and `probe_placeable_stations` pressed Craft on bags with no registered body,
+  so the new level rung refused them (`level_unresolved`, recipes at level 2 and
+  5). The probes now build a real crafter (`game/tests/support/
+  crafter_body.gd`), the UI's `REASON_TEXT` gained the two reasons the gate can
+  emit (`level_unresolved`, `inventory_full` -- an unmapped key used to reach
+  the player's status line raw), and `probe_crafting` no longer indexes a count
+  as a list. 21 / 25 / 13 checks.
+- **Nine canon gear records had no `item_level`.** They author `required_level`
+  3-10, so the field fell back to the schema's 1 and `test_item_catalog`'s law
+  C refused "a requirement outside the item". Each record now authors the level
+  its own equip gate already named (the `wep_iron_axe` convention). 12/0.
+- **`test_onboarding_live` was stale, the game was not.** `35369d74` moved the
+  village hunt from the boot grant to the elder's offer; the test still
+  demanded the auto-grant. It now asserts the current law (the Awakening and
+  the sky daily at boot, the hunt NOT held, then offered and accepted through
+  the offer's own two doors), 19 -> 24 checks, no leg removed.
+- **The relation declaration was two rounds stale AND two unions were wrong.**
+  `relations.json` missed the 8 `model_id`/`zone_id`/... edges rounds 42-48
+  added, and regenerating alone then revealed 9 dangling refs: `quests.
+  rewards.id` was curated as `['accessories','consumables','resources']` (a
+  hand-copied second list) while item rewards live in `items/`, and the inferred
+  `balance.rows.item_id` targeted `items` while harvest yields are `res_*` in
+  `resources/`. Both now use the generator's own `ITEM_FAMILIES`. Verdicts with
+  the pinned `tresridge`: lint 0 violations (1265 records, 2468 edges), graph
+  --against 0 added/removed/changed, regeneration idempotent, pin canary still
+  refuses a wrong root (exit 2). `relation_families.gd` did not change.
+- **The web mirror had 22 stale categories.** `src/data/godot_data.json` is
+  derived from `game/data/**/*.tres` and was behind the whole cairn line; it is
+  regenerated (`npm run sync:data`, 58 categories) and `npm run check:data`
+  passes.
+
+## 2026-12-10l -- round 53: the six bare critters cast, and a rider that never landed
+
+- **A damage skill's rider was inert on its own target.** Every skill is a
+  hitbox cast, `execute_skill` seeds the primary into the hitbox's already-hit
+  list, and the sweep skips seeded bodies -- so the slow/bleed/debuff the cast
+  had DEFERRED never reached the body it hit. A grip with no direct damage was
+  seeded with nothing and worked, which is why it hid for so long. The rider
+  pass now runs for exactly `result.targets_hit` after the sweep is created,
+  so no double apply and no miss. Player damage-with-rider skills are repaired
+  too.
+- **Five young kits, authored as data.** slime `monster_ooze` (9 dmg + 25%
+  slow), field_hopper `monster_leap_strike` (12 dmg at 6 m, a leap not a
+  throw), thistle_boar `monster_tusk_charge` (34 dmg + 6/tick bleed), tusker_sow
+  `monster_sow_bristle` (11 dmg + self shield 30), gloam_whisp_moth
+  `monster_gloam_dust` (26 magical + `debuff_weakness`). A `buff` entry lands on
+  the TARGET, so a guard posture is a `shield` entry; a health-threshold enrage
+  is not expressible in data and was not faked.
+- **The kitless allowlist is ONE row.** `training_dummy`, because its own record
+  promises it never fights back; coverage is 31 of 32. A kit skill that resolves
+  but cannot fire (class gate, level above the template, range 0) is refused by
+  name.
+- **Proof:** `test_enemy_kits` 45/0, including riders measured on spawned bodies
+  (slow -0.25, bleed 6/tick, shield 30, weakened). `test_data_naming_lint` 77/0,
+  `test_skill_tier_parity` 29/0, `test_control_flags` 12/0, `test_loot_floors`
+  19/0, `test_cast_intent` 68/0, `test_cast_authority` 113/0,
+  `test_combat_pipeline` PASSED, `test_combat_live` 10/0.
+- **Not checked:** no frame was taken, so the slow/bleed/shield have never been
+  SEEN on a buff bar; and the sow's bristle is a guard posture, not an enrage.
+
+## 2026-12-10k -- round 52: the herbalist hands out a two-step chain, and step two is a door
+
+- `quest_mooncap_beds` (collect 4 Mooncap, 40 g / 90 xp) -> `quest_rooted_beds`
+  (kill 4 Thistle Boar, 70 g / 160 xp + one Mooncap Steep). Bound through a new
+  quest offering `herbalist_mooncap_quests` and three new dialogue nodes with
+  GIVE_QUEST / COMPLETE_QUEST actions. The sequel authors `previous_quest_id`
+  and `required_quests`, so the query, the accept door and the offered roster
+  all refuse it by name until step one is REWARDED.
+- `test_village_chain` 72 checks: link halves agree, no loop, both targets are
+  authored display names, the purse rows equal the scalars, the promised tea
+  resolves and is craftable, and the walk goes offer -> credit -> turn in ->
+  unlock once -> step two -> both purses measured from `quest_rewarded`.
+  A second fresh player is refused step two by `accept_quest` itself.
+- Trap found and pinned: `_open_npc_quests()` breaks at the FIRST offering
+  include whatever its type, so a quest offering behind a vendor offering never
+  opens; the chain authors its offering first and the order is asserted. The
+  herbalist's four older inline quests stay unreachable from her menu until
+  that break becomes a continue (left for a later round).
+- `test_village_offers` sweep grew to 200 checks and now WANTS both steps.
+- This round had to edit ONE `includes` line in `npc_herbalist_village.tres`
+  (no quest-type offering reached her any other way); the same file also
+  carries round 49's `model_id`.
+
+## 2026-12-10j -- round 51: a joined body's movement settles to the host, and a step past the cap is refused by name
+
+Casts settled; movement did not. The host now holds a record of each body,
+stamps into every published row the cap it will judge that body's steps with
+(read from `AntiCheatService.get_movement_limits`, never a constant), and judges
+each claimed step: past the cap for the host time that passed is
+`movement-too-fast` (naming distance, speed and cap), twice inside one host tick
+is `movement-no-clock` (which also closes the claim-spam hole), no seated body
+is `actor-not-live`. An accepted step IS the host's record. A joined client
+corrects its own body toward it through `NetMovementLaw`: hold inside 0.25 m,
+ease between, snap past 4 m -- measured: a 0.60 m tamper eases to 0.2297 m in
+0.8 s and stops at the deadband, an accepted step measured 1.000 m, the cap is
+25.00 m/s. A client also stops presenting a proxy for its own body. The wire
+moved to `PROTOCOL_VERSION` 3 (MSG_MOVE / MSG_MOVE_REFUSED, a row's `cap`).
+`test_net_movement_settle` 53 passed, 0 failed; the other ten `NetSession` gates
+re-ran green (cast_authority 113, net_two_clients 34, seat_binding 33). Still
+unproven: two machines, packet loss, input prediction.
+
+## 2026-12-10i -- round 50: the preview was not lying, it was drawing the wrong pose
+
+The round-48 log said `scripts/render_glb.py` still draws a correctly bound
+body in pieces, so nobody could trust it. It does not. Measured, the preview
+draws exactly the vertices the file stores, and the pieces a reader sees are
+the body's own block air.
+
+- **Root cause: the preview drew frame 1 of the imported clip, not the bind
+  pose.** The glTF importer assigns the first animation and keeps the values on
+  the bones; clearing the action does not clear the pose. Each part is rigidly
+  weighted, so an animated bone carries its part away from its neighbours:
+  measured per body, the drawn body sat **0.076 m (blacksmith) / 0.204 m
+  (guard) / 0.096 m (elder) / 0.090 m (merchant) / 0.135 m (trainer)** from the
+  vertices the file stores, and **9.0 %** of the guard's ink fell outside the
+  boxes its own parts occupy. `import_body(path, pose="rest")` now resets every
+  pose bone: **0.000 m drift and 0.000 outside ink on all five bodies**.
+- **Second defect: the framing counted Blender's own helper.** The importer
+  parks a 2 m bone-shape icosphere in `glTF_not_exported`, and every MESH in
+  `bpy.data.objects` went into the bounds, so the ground plane landed at
+  z = -1.000 while the guard's feet are at -0.010: the body drew a metre above
+  its own shadow. Bounds now come from the body objects only, from the
+  EVALUATED geometry (`ob.bound_box` is the undeformed box of a skinned mesh).
+- **The gate is pixels, and it refuses a bad bind.** New
+  `scripts/check_glb_render_frame.py` renders an emission-only probe pass,
+  projects each part's POSITION accessors from the GLB through the same camera
+  and asserts the ink sits inside them; it also builds its own failing control
+  (every inverse bind shifted 1.4 m) and refuses it. Five bodies: outside
+  0.000, box slack 0.000-0.004. Control: outside **0.842**, import-vs-file
+  **1.400 m**. 2.5 s for five bodies plus the control.
+- **A limit, named on every run.** Blender rebuilds a skinned mesh from the
+  inverse bind, so a wrong bind draws exactly like a sound one: this preview
+  cannot be a bind receipt. `render_glb.py` prints `BIND_NOT_SHOWN` with the
+  two gates that can judge a bind (`check_glb_render_frame.py`,
+  `probe_npc_bodies_bounds.gd`).
+- **What is left is the ART, and it is now a number.** Connected ink islands in
+  a 400x480 silhouette: elder **1** (one figure), guard **9** (largest island
+  74.9 % of the ink), merchant **11** (43.9 %), blacksmith **13** (25.7 %),
+  trainer **15** (19.0 %). Four of five bodies still draw as many detached
+  blocks: `close_body_gaps` closes vertical holes, and lateral air stays.
+- Cost: a 900x1100 render at 48 samples is 15 s on the software rasteriser.
+  No frame rate is claimed.
+
+## 2026-12-10h -- round 49: four more bodies, and one 14-bone chain behind all nine
+
+The herbalist, the Sundered ferryman, the Haven tidewright and the Deep Warden
+now author their own bodies (`npc_herbalist_village`, `npc_ferryman_sundered`,
+`npc_tidewright_fenwick`, `npc_deep_warden`); four `model_id` lines take them
+off the borrowed player species bodies, and the registry is pinned 56 -> 60.
+
+- **One vocabulary for the rig.** `scripts/npc_body_lib.py` holds the 14-bone
+  chain, the part helpers, the explicit-weight rule, the stance bake and the
+  idle+walk pair, so nine bodies share one skeleton instead of nine copies.
+- **The shared export had a use-after-free.** `prepare_for_export` read
+  `mod.name` AFTER `modifier_apply` freed it: usually the stale name, once
+  garbage -- the herbalist bake died with `UnicodeDecodeError: 0xcd`. The name
+  is captured first now.
+- **A mesh part named after a BONE renames the bone.** The herbalist's
+  `thigh_l`/`thigh_r` parts cost 2 of 14 bones and the whole walk clip (span
+  0.000 rad); renamed to `thigh_block_*`, and the probe fails by name if it
+  returns.
+- **Measured** (`probe_npc_bodies_bounds`, 40 checks): rest offset 0.0000 m on
+  all four; biggest hole 0.000 / 0.000 / 0.070 / 0.005 m; heights 1.613 /
+  2.275 (oar) / 1.730 / 1.685 m. Gates: four probes 14/14, guard probe 13,
+  bounds probe 40, `test_model_lod` 72, `test_npc_anim_roots` 24,
+  `test_data_naming_lint` 77 -- 9/9 in 39 s at `-j 2`.
+- **Not looked at.** No in-game frame this round (five lanes on one software
+  rasteriser): the claims are part counts, bone names, clip spans and bind
+  matrices, not pixels.
+
 ## 2026-12-10g -- round 48: the NPC bodies bind where they stand, and a day frame says so
 
 The round-47 log named one open defect and the A/B that would settle it. It is

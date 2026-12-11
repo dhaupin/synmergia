@@ -32,7 +32,7 @@ func _run() -> void:
 	await _test_drop_in_pickup()
 	_test_shipped_pack()
 	_cleanup()
-	print("--- test_branding: %d asserts, %d failures ---" % [_asserts, _fails])
+	print("--- test_branding: %d passed, %d failed ---" % [_asserts - _fails, _fails])
 	quit(0 if _fails == 0 else 1)
 
 

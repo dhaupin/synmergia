@@ -24,6 +24,7 @@ const RESPECT_MIN := 0.5
 const TABLE_DIR := "res://data/spawn_tables"
 
 var _fails: int = 0
+var _checks: int = 0
 var _spawner = null
 
 
@@ -31,10 +32,15 @@ func _init() -> void:
 	_spawner = ZoneSpawner.new()
 	_spawner.configure(TerrainGen.SPAWN_CENTER, RADIUS_M)
 	_run()
+	# A count footer the vacuous guard can READ: every per-leg line here says
+	# "ok" with no verdict word, so without this a full run read as VACUOUS.
+	print("=== FAUNA SEAT LAW: %d passed, %d failed (%d checks) ===" % [
+		_checks - _fails, _fails, _checks])
 	quit(0 if _fails == 0 else 1)
 
 
 func _ok(label: String, cond: bool, detail: String = "") -> void:
+	_checks += 1
 	if cond:
 		print("  ok    %s%s" % [label, ("  (" + detail + ")") if detail != "" else ""])
 	else:

@@ -62,4 +62,11 @@ func _run() -> void:
 		print("WARN DialogService singleton unavailable in script mode (autoload absent)")
 
 	print("RESULT fails=", fails)
+	# A verdict the vacuous guard can see (scripts/vacuous_check.sh): a probe
+	# that exits 0 with no receipt is a run that may have died before its first
+	# leg, and this one printed only "RESULT fails=N".
+	if fails == 0:
+		print("PASS: dialog actions (0 fails) ---")
+	else:
+		print("FAIL: dialog actions (%d fails) ---" % fails)
 	quit(0 if fails == 0 else 1)

@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_mooncap_beds"
+display_name = "The Mooncap Beds"
+description = "The herbalist's mooncap beds are stripped to the stalk and something has been rooting under the fence. Bring her four whole caps and she will tell you what to do about it."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_herbalist_village"
+turn_in_npc_id = "npc_herbalist_village"
+next_quest_id = "quest_rooted_beds"
+min_level = 1
+max_level = 10
+objectives = [{"id": "collect_mooncap", "type": 1, "target": "Mooncap", "count": 4}]
+rewards = [{"type": "gold", "id": "", "quantity": 40}, {"type": "experience", "id": "", "quantity": 90}]
+gold_reward = 40
+xp_reward = 90
+icon_path = "res://icons/quests/herb.png"
+map_marker = "collect"

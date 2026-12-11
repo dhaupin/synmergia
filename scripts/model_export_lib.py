@@ -360,11 +360,16 @@ def prepare_for_export(rig_name):
 			if m.type == "ARMATURE":
 				mod = m
 				break
+		# Name the modifier BEFORE applying it: modifier_apply frees the
+		# struct, and reading mod.name afterwards is a use-after-free that
+		# usually returns the old name and occasionally returns garbage
+		# (round 49: "UnicodeDecodeError: 0xcd" while baking the herbalist).
+		mod_name = mod.name if mod is not None else ""
 		bpy.ops.object.select_all(action="DESELECT")
 		ob.select_set(True)
 		bpy.context.view_layer.objects.active = ob
 		if mod is not None:
-			bpy.ops.object.modifier_apply(modifier=mod.name)
+			bpy.ops.object.modifier_apply(modifier=mod_name)
 		if ob.data.users > 1:
 			ob.data = ob.data.copy()
 		from mathutils import Matrix
@@ -372,8 +377,8 @@ def prepare_for_export(rig_name):
 		ob.data.transform(mw)
 		ob.data.update()
 		ob.matrix_world = Matrix.Identity(4)
-		if mod is not None:
-			fresh = ob.modifiers.new(mod.name, "ARMATURE")
+		if mod_name:
+			fresh = ob.modifiers.new(mod_name, "ARMATURE")
 			fresh.object = arm
 		baked += 1
 	print("PREPARE: pose applied as rest, %d part meshes baked to world space" % baked)

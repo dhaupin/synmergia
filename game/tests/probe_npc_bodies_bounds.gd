@@ -22,12 +22,18 @@ const MAX_GAP_M: float = 0.20
 ## A NEGATIVE CONTROL rides in the list: the shipped player body (2000+ lines of
 ## working art, mounted in every session) tells us what an ankle seam measures
 ## as on a body nobody calls broken.
+## Round 49 added four more generated bodies (herbalist, ferryman, tidewright,
+## deep warden), so the sweep is nine generated bodies plus the control.
 const BODIES: Array[String] = [
 	"npc_blacksmith_village",
 	"npc_guard_village",
 	"npc_village_elder",
 	"npc_merchant_general",
 	"npc_academy_trainer",
+	"npc_herbalist_village",
+	"npc_ferryman_sundered",
+	"npc_tidewright_fenwick",
+	"npc_deep_warden",
 	"player_human_male",
 ]
 

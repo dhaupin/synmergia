@@ -2,29 +2,20 @@
 extends SceneTree
 
 func _init() -> void:
-	var ok = true
-	if not _test_store_load():
-		push_error("FAIL: store_load")
-		ok = false
-	if not _test_latest():
-		push_error("FAIL: latest")
-		ok = false
-	if not _test_delete():
-		push_error("FAIL: delete")
-		ok = false
-	if not _test_has():
-		push_error("FAIL: has")
-		ok = false
-	if not _test_empty_hash():
-		push_error("FAIL: empty_hash")
-		ok = false
-	if not _test_overwrite():
-		push_error("FAIL: overwrite")
-		ok = false
-	if not _test_latest_after_restore():
-		push_error("FAIL: latest_after_restore")
-		ok = false
-	quit(0 if ok else 1)
+	var legs := 0
+	var failed := 0
+	var names: Array[String] = [
+		"store_load", "latest", "delete",
+		"has", "empty_hash", "overwrite",
+		"latest_after_restore",
+	]
+	for leg in names:
+		legs += 1
+		if not call("_test_" + leg):
+			push_error("FAIL: " + leg)
+			failed += 1
+	print("--- test_snapshot_store: %d passed, %d failed (legs) ---" % [legs - failed, failed])
+	quit(0 if failed == 0 else 1)
 
 func _test_store_load() -> bool:
 	var store = SnapshotStore.new()

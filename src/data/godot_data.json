@@ -1,11 +1,11 @@
 {
-  "lastSyncedAt": "2026-12-05T01:45:29.699Z",
+  "lastSyncedAt": "2026-12-10T21:35:42.878Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
     "acts": 3,
     "armors": 79,
-    "balance": 26,
+    "balance": 31,
     "biomes": 5,
     "calibration": 5,
     "classes": 39,
@@ -14,21 +14,21 @@
     "content_packs": 2,
     "currencies": 5,
     "dialogues": 20,
-    "enemies": 31,
+    "enemies": 32,
     "events": 1,
     "factions": 4,
     "furnishings": 11,
     "gates": 1,
-    "gateways": 10,
+    "gateways": 11,
     "gliders": 6,
     "guards": 2,
     "hitbox_profiles": 9,
     "hordes": 7,
     "houses": 3,
-    "items": 17,
+    "items": 29,
     "landmarks": 9,
-    "loot_tables": 21,
-    "models": 7,
+    "loot_tables": 23,
+    "models": 60,
     "mounts": 11,
     "movement_profiles": 14,
     "mysteries": 5,
@@ -37,15 +37,15 @@
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
-    "quests": 27,
+    "quests": 33,
     "recipes": 40,
     "resources": 29,
     "roads": 2,
     "roots": 17,
     "security": 15,
     "signs": 3,
-    "skills": 244,
-    "spawn_tables": 7,
+    "skills": 259,
+    "spawn_tables": 8,
     "species": 3,
     "status_effects": 94,
     "targets": 7,
@@ -55,10 +55,10 @@
     "vehicles": 4,
     "weapons": 108,
     "weather_events": 5,
-    "world_bosses": 4,
-    "world_content": 1,
-    "worlds": 3,
-    "zones": 13
+    "world_bosses": 5,
+    "world_content": 5,
+    "worlds": 4,
+    "zones": 14
   },
   "vocab": {
     "enums": {
@@ -395,6 +395,11 @@
         "DEEP",
         "VOID"
       ],
+      "GearFit": [
+        "BONE",
+        "GIRTH",
+        "HEIGHT"
+      ],
       "Kind": [
         "SETTLEMENT",
         "PEAK",
@@ -722,6 +727,7 @@
         "tier": "Tier"
       },
       "Item": {
+        "gear_fit": "GearFit",
         "item_category": "ItemCategory",
         "rarity": "Rarity",
         "equip_slot": "EquipSlot",
@@ -828,6 +834,7 @@
       "activation_requirement": "ActivationRequirement",
       "guard_duty": "GuardDuty",
       "tier": "Tier",
+      "gear_fit": "GearFit",
       "item_category": "ItemCategory",
       "equip_slot": "EquipSlot",
       "weapon_type": "WeaponType",
@@ -5507,6 +5514,15 @@
       "_sourceFile": "game/data/balance/agent_slots.tres",
       "_scriptClass": "AgentSlotBalanceData"
     },
+    "audio_mix": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "audio_mix",
+      "crossfade_sec": 1.5,
+      "_sourceFile": "game/data/balance/audio_mix.tres",
+      "_scriptClass": "AudioMixData"
+    },
     "black_market": {
       "script": {
         "_extResource": "1"
@@ -5563,6 +5579,15 @@
       "royale_first_win_xp": 400,
       "_sourceFile": "game/data/balance/bout_rewards.tres",
       "_scriptClass": "BoutRewardsData"
+    },
+    "capitol_quarters": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "capitol_quarters",
+      "rows": "Array[Dictionary]([{\"prop_name\": \"ConcordHall\", \"bearing_deg\": 90.0, \"distance_m\": 58.0, \"footprint_m\": 3.1}, {\"prop_name\": \"WestHouse\", \"bearing_deg\": 150.0, \"distance_m\": 63.0, \"footprint_m\": 3.1}, {\"prop_name\": \"EastHouse\", \"bearing_deg\": 30.0, \"distance_m\": 60.0, \"footprint_m\": 3.1}, {\"prop_name\": \"SouthHouse\", \"bearing_deg\": 270.0, \"distance_m\": 54.0, \"footprint_m\": 3.1}])",
+      "_sourceFile": "game/data/balance/capitol_quarters.tres",
+      "_scriptClass": "CapitolQuarterData"
     },
     "combat_balance": {
       "script": {
@@ -5721,6 +5746,15 @@
       "_sourceFile": "game/data/balance/graphics_presets.tres",
       "_scriptClass": "GraphicsPresetsData"
     },
+    "harvest_nodes": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "harvest_nodes",
+      "rows": "Array[Dictionary]([{",
+      "_sourceFile": "game/data/balance/harvest_nodes.tres",
+      "_scriptClass": "HarvestCatalogData"
+    },
     "housing_balance": {
       "script": {
         "_extResource": "1"
@@ -5732,6 +5766,15 @@
       "default_house_id": "house_cottage",
       "_sourceFile": "game/data/balance/housing_balance.tres",
       "_scriptClass": "HousingBalanceData"
+    },
+    "intent_bounds": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "intent_bounds",
+      "rows": "Array[Dictionary]([{\"band\": \"melee\", \"reach_m\": 6.0, \"max_damage\": 100000.0}, {\"band\": \"ranged\", \"reach_m\": 40.0, \"max_damage\": 100000.0}])",
+      "_sourceFile": "game/data/balance/intent_bounds.tres",
+      "_scriptClass": "IntentBoundsData"
     },
     "kill_reward_balance": {
       "script": {
@@ -5768,7 +5811,8 @@
           "sku_id": "sigil_pack_charter",
           "display_name": "Vault Charter of Sigils",
           "sigils": 30,
-          "price_label": "deep-stall price (not wired)"
+          "price_label": "deep-stall price (not wired)",
+          "min_level": 10
         },
         {
           "sku_id": "sigil_100",
@@ -6156,6 +6200,15 @@
       "_sourceFile": "game/data/balance/vendor_balance.tres",
       "_scriptClass": "VendorBalanceData"
     },
+    "village_frames": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "village_frames",
+      "rows": "Array[Dictionary]([{\"prop_name\": \"VillageHall\", \"bearing_deg\": 200.0, \"distance_m\": 32.0, \"footprint_m\": 4.6, \"seat_npc_id\": \"npc_village_elder\"}, {\"prop_name\": \"ForgeStall\", \"bearing_deg\": 44.0, \"distance_m\": 29.0, \"footprint_m\": 2.8, \"seat_npc_id\": \"npc_blacksmith_village\"}, {\"prop_name\": \"WaySignpost\", \"bearing_deg\": -36.0, \"distance_m\": 30.0, \"footprint_m\": 0.6, \"seat_npc_id\": \"\"}, {\"prop_name\": \"GeneralStore\", \"bearing_deg\": -14.0, \"distance_m\": 60.0, \"footprint_m\": 4.3, \"seat_npc_id\": \"npc_merchant_general\"}])",
+      "_sourceFile": "game/data/balance/village_frames.tres",
+      "_scriptClass": "VillageFrameData"
+    },
     "water_features": {
       "script": {
         "_extResource": "1"
@@ -6189,6 +6242,7 @@
       "fall_spray_alpha": 0.45,
       "fall_spray_radius_k": 1.6,
       "fall_spray_depth_k": 0.25,
+      "fall_shelf_k": 1.5,
       "_sourceFile": "game/data/balance/water_features.tres",
       "_scriptClass": "WaterFeatureData"
     }
@@ -9456,7 +9510,7 @@
       "id": "village_herbalist_intro",
       "npc_id": "npc_herbalist_village",
       "display_name": "Village Herbalist",
-      "nodes": "[\n{\n\"speaker\": \"Herbalist\",\n\"text\": \"Mind the spores drying on the sill. I sell draughts, but the honest trade here is knowing what the gloam is doing before it reaches the fence.\",\n\"choices\": [\n{\"text\": \"What do you sell?\", \"next_node\": 1},\n{\"text\": \"You have work?\", \"next_node\": 2},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
+      "nodes": "[\n{\n\"speaker\": \"Herbalist\",\n\"text\": \"Mind the spores drying on the sill. I sell draughts, but the honest trade here is knowing what the gloam is doing before it reaches the fence.\",\n\"choices\": [\n{\"text\": \"What do you sell?\", \"next_node\": 1},\n{\"text\": \"You have work?\", \"next_node\": 2},\n{\"text\": \"What happened to the beds?\", \"next_node\": 5},\n{\"text\": \"Farewell.\", \"next_node\": -1}\n]",
       "_sourceFile": "game/data/dialogues/village_herbalist_intro.tres",
       "_scriptClass": "DialogueData"
     },
@@ -9512,7 +9566,7 @@
       "gold_min": 8,
       "gold_max": 20,
       "xp_reward": 55,
-      "skills": [],
+      "skills": "Array[String]([\"monster_cleave\"])",
       "equipment_ids": [
         "wep_iron_axe",
         "arm_leather_chest",
@@ -9571,12 +9625,13 @@
       "gold_min": 200,
       "gold_max": 360,
       "xp_reward": 2700,
-      "skills": [],
+      "skills": "Array[String]([\"monster_rend\", \"monster_spit\"])",
       "movement_profile_id": "movement_quadruped",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 1,
       "animation_set": "wolf",
+      "model_id": "enemy_blight_lizard",
       "respawn_time": 360,
       "despawn_time": 0,
       "difficulty_modifier": 2,
@@ -9623,12 +9678,13 @@
       "gold_min": 480,
       "gold_max": 780,
       "xp_reward": 5200,
-      "skills": [],
+      "skills": "Array[String]([\"monster_slam\", \"monster_wail\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "hitbox_humanoid",
       "icon_path": "",
       "scale": 1.6,
       "animation_set": "humanoid",
+      "model_id": "enemy_bloomwrought_warden",
       "respawn_time": 900,
       "despawn_time": 0,
       "difficulty_modifier": 2.6,
@@ -9677,11 +9733,12 @@
       "is_elite": false,
       "is_boss": true,
       "is_social": false,
+      "secondary_loot_table_id": "loot_elite_ore",
       "loot_table_id": "loot_skill_books",
       "gold_min": 600,
       "gold_max": 1200,
       "xp_reward": 6000,
-      "skills": [],
+      "skills": "Array[String]([\"monster_void_bolt\", \"monster_slam\"])",
       "equipment_ids": [
         "wep_guardian_maul",
         "wep_iron_wristguard"
@@ -9689,6 +9746,7 @@
       "icon_path": "",
       "scale": 2.2,
       "animation_set": "",
+      "model_id": "enemy_clockwork_saint",
       "respawn_time": 3600,
       "despawn_time": 0,
       "difficulty_modifier": 2.5,
@@ -9735,12 +9793,13 @@
       "gold_min": 60,
       "gold_max": 110,
       "xp_reward": 490,
-      "skills": [],
+      "skills": "Array[String]([\"monster_spit\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 0.9,
       "animation_set": "wolf",
+      "model_id": "enemy_coast_pecker",
       "respawn_time": 360,
       "despawn_time": 0,
       "difficulty_modifier": 1.5,
@@ -9787,12 +9846,13 @@
       "gold_min": 280,
       "gold_max": 480,
       "xp_reward": 3250,
-      "skills": [],
+      "skills": "Array[String]([\"monster_rend\", \"monster_spore_burst\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 1.1,
       "animation_set": "wolf",
+      "model_id": "enemy_depths_thornhide",
       "respawn_time": 420,
       "despawn_time": 0,
       "difficulty_modifier": 2.1,
@@ -9839,12 +9899,13 @@
       "gold_min": 450,
       "gold_max": 780,
       "xp_reward": 4600,
-      "skills": [],
+      "skills": "Array[String]([\"monster_slam\", \"monster_wail\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 1.1,
       "animation_set": "humanoid",
+      "model_id": "enemy_drowned_custodian",
       "respawn_time": 540,
       "despawn_time": 0,
       "difficulty_modifier": 2.2,
@@ -9891,12 +9952,13 @@
       "gold_min": 220,
       "gold_max": 380,
       "xp_reward": 2800,
-      "skills": [],
+      "skills": "Array[String]([\"monster_spore_burst\", \"monster_bite\"])",
       "movement_profile_id": "movement_quadruped",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 1.1,
       "animation_set": "wolf",
+      "model_id": "enemy_feral_spore_spider",
       "respawn_time": 360,
       "despawn_time": 0,
       "difficulty_modifier": 2,
@@ -9943,12 +10005,13 @@
       "gold_min": 5,
       "gold_max": 12,
       "xp_reward": 60,
-      "skills": [],
+      "skills": "Array[String]([\"monster_leap_strike\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 0.9,
       "animation_set": "wolf",
+      "model_id": "enemy_field_hopper",
       "respawn_time": 240,
       "despawn_time": 0,
       "difficulty_modifier": 1.2,
@@ -9995,12 +10058,13 @@
       "gold_min": 240,
       "gold_max": 420,
       "xp_reward": 3000,
-      "skills": [],
+      "skills": "Array[String]([\"monster_spore_burst\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 1.2,
       "animation_set": "slime",
+      "model_id": "enemy_gloam_polyp",
       "respawn_time": 420,
       "despawn_time": 0,
       "difficulty_modifier": 2,
@@ -10047,12 +10111,13 @@
       "gold_min": 35,
       "gold_max": 65,
       "xp_reward": 370,
-      "skills": [],
+      "skills": "Array[String]([\"monster_gloam_dust\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 0.9,
       "animation_set": "wolf",
+      "model_id": "enemy_gloam_whisp_moth",
       "respawn_time": 300,
       "despawn_time": 0,
       "difficulty_modifier": 1.4,
@@ -10101,12 +10166,13 @@
       "gold_min": 350,
       "gold_max": 600,
       "xp_reward": 4000,
-      "skills": [],
+      "skills": "Array[String]([\"monster_bite\", \"monster_grip\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 1.2,
       "animation_set": "wolf",
+      "model_id": "enemy_gloamwood_stalker",
       "respawn_time": 420,
       "despawn_time": 0,
       "difficulty_modifier": 2,
@@ -10155,12 +10221,13 @@
       "gold_min": 120,
       "gold_max": 210,
       "xp_reward": 570,
-      "skills": [],
+      "skills": "Array[String]([\"monster_bite\", \"monster_cleave\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 1.3,
       "animation_set": "wolf",
+      "model_id": "enemy_gull_nestmaw",
       "respawn_time": 420,
       "despawn_time": 0,
       "difficulty_modifier": 1.8,
@@ -10209,12 +10276,13 @@
       "gold_min": 500,
       "gold_max": 900,
       "xp_reward": 4800,
-      "skills": [],
+      "skills": "Array[String]([\"monster_slam\", \"monster_grip\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 1.3,
       "animation_set": "void",
+      "model_id": "enemy_ledgewarden_construct",
       "respawn_time": 540,
       "despawn_time": 0,
       "difficulty_modifier": 2.3,
@@ -10261,12 +10329,13 @@
       "gold_min": 85,
       "gold_max": 140,
       "xp_reward": 490,
-      "skills": [],
+      "skills": "Array[String]([\"monster_bite\", \"monster_rend\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 1,
       "animation_set": "wolf",
+      "model_id": "enemy_mirage_hound",
       "respawn_time": 360,
       "despawn_time": 0,
       "difficulty_modifier": 1.6,
@@ -10311,14 +10380,16 @@
       "is_elite": false,
       "is_boss": true,
       "is_social": false,
+      "secondary_loot_table_id": "loot_elite_ore",
       "loot_table_id": "loot_high_marches",
       "gold_min": 800,
       "gold_max": 1500,
       "xp_reward": 4000,
-      "skills": [],
+      "skills": "Array[String]([\"monster_howl\", \"monster_bite\"])",
       "icon_path": "",
       "scale": 2.6,
       "animation_set": "",
+      "model_id": "enemy_mossbound_herald",
       "respawn_time": 3600,
       "despawn_time": 0,
       "difficulty_modifier": 2,
@@ -10367,12 +10438,13 @@
       "gold_min": 130,
       "gold_max": 260,
       "xp_reward": 570,
-      "skills": [],
+      "skills": "Array[String]([\"monster_cleave\", \"monster_slam\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 1.4,
       "animation_set": "troll",
+      "model_id": "enemy_rootmaw_brute",
       "respawn_time": 420,
       "despawn_time": 0,
       "difficulty_modifier": 1.8,
@@ -10419,12 +10491,13 @@
       "gold_min": 240,
       "gold_max": 420,
       "xp_reward": 2950,
-      "skills": [],
+      "skills": "Array[String]([\"monster_slam\", \"monster_grip\"])",
       "movement_profile_id": "movement_quadruped",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 1.2,
       "animation_set": "troll",
+      "model_id": "enemy_rust_root_crab",
       "respawn_time": 400,
       "despawn_time": 0,
       "difficulty_modifier": 2.1,
@@ -10471,12 +10544,13 @@
       "gold_min": 70,
       "gold_max": 120,
       "xp_reward": 425,
-      "skills": [],
+      "skills": "Array[String]([\"monster_grip\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 1,
       "animation_set": "humanoid",
+      "model_id": "enemy_salt_wretch",
       "respawn_time": 360,
       "despawn_time": 0,
       "difficulty_modifier": 1.5,
@@ -10525,12 +10599,13 @@
       "gold_min": 300,
       "gold_max": 520,
       "xp_reward": 3600,
-      "skills": [],
+      "skills": "Array[String]([\"monster_void_bolt\", \"monster_howl\"])",
       "movement_profile_id": "movement_aerial",
       "hitbox_profile_id": "hitbox_sky_large",
       "icon_path": "",
       "scale": 1.3,
       "animation_set": "",
+      "model_id": "enemy_shrike_owl",
       "respawn_time": 420,
       "despawn_time": 0,
       "difficulty_modifier": 2.2,
@@ -10576,7 +10651,7 @@
       "gold_min": 1,
       "gold_max": 5,
       "xp_reward": 15,
-      "skills": [],
+      "skills": "Array[String]([\"monster_ooze\"])",
       "hitbox_profile_id": "hitbox_blob",
       "model_id": "enemy_slime",
       "icon_path": "res://icons/enemies/slime.png",
@@ -10632,12 +10707,13 @@
       "gold_min": 900,
       "gold_max": 1600,
       "xp_reward": 9000,
-      "skills": [],
+      "skills": "Array[String]([\"monster_grip\", \"monster_slam\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "hitbox_beast_medium",
       "icon_path": "",
       "scale": 2.4,
       "animation_set": "troll",
+      "model_id": "enemy_sporebound_matriarch",
       "respawn_time": 3600,
       "despawn_time": 0,
       "difficulty_modifier": 3,
@@ -10680,11 +10756,11 @@
       "is_boss": false,
       "is_social": false,
       "loot_table_id": "loot_gloam_litter",
-      "secondary_loot_table_id": "",
+      "secondary_loot_table_id": "loot_boar_tusks",
       "gold_min": 30,
       "gold_max": 55,
       "xp_reward": 320,
-      "skills": [],
+      "skills": "Array[String]([\"monster_tusk_charge\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "hitbox_beast_medium",
       "model_id": "enemy_thistle_boar",
@@ -10742,7 +10818,7 @@
       "gold_min": 700,
       "gold_max": 1200,
       "xp_reward": 5500,
-      "skills": [],
+      "skills": "Array[String]([\"monster_void_bolt\", \"monster_slam\", \"monster_howl\"])",
       "equipment_ids": [
         "wep_mythril_halberd"
       ],
@@ -10751,6 +10827,7 @@
       "icon_path": "",
       "scale": 1.5,
       "animation_set": "void",
+      "model_id": "enemy_tidebound_ancient",
       "respawn_time": 600,
       "despawn_time": 0,
       "difficulty_modifier": 2.5,
@@ -10797,12 +10874,13 @@
       "gold_min": 300,
       "gold_max": 500,
       "xp_reward": 3000,
-      "skills": [],
+      "skills": "Array[String]([\"monster_rend\", \"monster_howl\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 1,
       "animation_set": "humanoid",
+      "model_id": "enemy_tidecursed_diver",
       "respawn_time": 300,
       "despawn_time": 0,
       "difficulty_modifier": 1.5,
@@ -10906,10 +10984,11 @@
       "gold_min": 400,
       "gold_max": 900,
       "xp_reward": 20000,
-      "skills": [],
+      "skills": "Array[String]([\"monster_void_bolt\"])",
       "icon_path": "",
       "scale": 2.4,
       "animation_set": "void",
+      "model_id": "enemy_trench_sentinel",
       "respawn_time": 3600,
       "despawn_time": 0,
       "difficulty_modifier": 3,
@@ -10958,10 +11037,11 @@
       "gold_min": 60,
       "gold_max": 120,
       "xp_reward": 450,
-      "skills": [],
+      "skills": "Array[String]([\"monster_slam\"])",
       "icon_path": "",
       "scale": 1.3,
       "animation_set": "troll",
+      "model_id": "enemy_troll_elite",
       "respawn_time": 300,
       "despawn_time": 0,
       "difficulty_modifier": 1.5,
@@ -11008,16 +11088,72 @@
       "gold_min": 8,
       "gold_max": 16,
       "xp_reward": 75,
-      "skills": [],
+      "skills": "Array[String]([\"monster_sow_bristle\"])",
       "movement_profile_id": "",
       "hitbox_profile_id": "",
       "icon_path": "",
       "scale": 1,
       "animation_set": "troll",
+      "model_id": "enemy_tusker_sow",
       "respawn_time": 240,
       "despawn_time": 0,
       "difficulty_modifier": 1.2,
       "_sourceFile": "game/data/enemies/enemy_tusker_sow.tres",
+      "_scriptClass": "EnemyData"
+    },
+    "vault_warden": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "vault_warden",
+      "display_name": "The Vault Warden",
+      "description": "The last signature on the deposit's ledger, still walking its round under six feet of standing water. It counts the strongbox every lap and writes the same line: contents secure. The seam behind it has been open for a hundred years.",
+      "enemy_type": 3,
+      "level": 62,
+      "faction": "hostile",
+      "health": 9500,
+      "mana": 480,
+      "stamina": 300,
+      "strength": 88,
+      "agility": 28,
+      "intelligence": 52,
+      "vitality": 120,
+      "attack_power": 146,
+      "attack_damage_min": 128,
+      "attack_damage_max": 176,
+      "spell_power": 104,
+      "armor": 88,
+      "resistance": 68,
+      "crit_chance": 0.15,
+      "crit_damage": 0.4,
+      "attack_range": 3,
+      "attack_speed": 0.85,
+      "move_speed": 3,
+      "aggro_range": 18,
+      "chase_range": 40,
+      "wander_range": 9,
+      "see_stealth": false,
+      "is_aggressive": true,
+      "is_passive": false,
+      "is_elite": false,
+      "is_boss": true,
+      "is_social": false,
+      "loot_table_id": "loot_sunken_vault",
+      "secondary_loot_table_id": "loot_elite_ore",
+      "gold_min": 900,
+      "gold_max": 1500,
+      "xp_reward": 9000,
+      "skills": "Array[String]([\"monster_grip\", \"monster_cleave\"])",
+      "movement_profile_id": "",
+      "hitbox_profile_id": "hitbox_beast_medium",
+      "icon_path": "",
+      "scale": 1.8,
+      "animation_set": "void",
+      "model_id": "enemy_vault_warden",
+      "respawn_time": 3600,
+      "despawn_time": 0,
+      "difficulty_modifier": 3,
+      "_sourceFile": "game/data/enemies/enemy_vault_warden.tres",
       "_scriptClass": "EnemyData"
     },
     "void_lord": {
@@ -11066,10 +11202,11 @@
       "gold_min": 500,
       "gold_max": 1000,
       "xp_reward": 5000,
-      "skills": [],
+      "skills": "Array[String]([\"monster_void_bolt\", \"monster_howl\", \"monster_slam\"])",
       "icon_path": "",
       "scale": 2,
       "animation_set": "void",
+      "model_id": "enemy_void_lord",
       "respawn_time": 3600,
       "despawn_time": 0,
       "difficulty_modifier": 3,
@@ -11115,7 +11252,7 @@
       "gold_min": 3,
       "gold_max": 10,
       "xp_reward": 30,
-      "skills": [],
+      "skills": "Array[String]([\"monster_bite\"])",
       "movement_profile_id": "movement_quadruped",
       "hitbox_profile_id": "hitbox_beast_medium",
       "model_id": "enemy_wolf",
@@ -11825,6 +11962,7 @@
       "display_name": "Village Shrine",
       "description": "A sacred ankh for binding your spirit.",
       "gateway_type": 0,
+      "is_anchor": true,
       "source_zone_id": "zone_village_center",
       "source_position": {
         "x": 25,
@@ -11881,6 +12019,41 @@
       "_sourceFile": "game/data/gateways/dungeon_forest_depths_entrance.tres",
       "_scriptClass": "GatewayData"
     },
+    "dungeon_sunken_vault_entrance": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "dungeon_sunken_vault_entrance",
+      "display_name": "Sunken Vault Stair",
+      "description": "A stair down through the sea wall, its treads still dry above the waterline.",
+      "gateway_type": 2,
+      "source_zone_id": "zone_starter_plains",
+      "source_position": {
+        "x": 12,
+        "y": 1,
+        "z": 44
+      },
+      "destination_zone_id": "zone_dungeon_sunken_vault",
+      "destination_position": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "model_path": "",
+      "particle_effect": "portal_dark_blue",
+      "sound_idle": "",
+      "icon_path": "",
+      "min_level": 20,
+      "max_level": 100,
+      "combat_lockout": true,
+      "dungeon_id": "dungeon_sunken_vault",
+      "difficulty": 2,
+      "required_party_size": 1,
+      "is_two_way": true,
+      "reverse_gateway_id": "",
+      "_sourceFile": "game/data/gateways/dungeon_sunken_vault_entrance.tres",
+      "_scriptClass": "GatewayData"
+    },
     "waypoint_capitol_pier": {
       "script": {
         "_extResource": "1"
@@ -11888,18 +12061,19 @@
       "id": "waypoint_capitol_pier",
       "display_name": "Capitol Pier Waypoint",
       "description": "The Baywalk's ferry berth: the timber pier off the city strand where the Haven Ferry calls between tides. The bay opens toward the island.",
-      "gateway_type": 1,
+      "gateway_type": 4,
+      "is_anchor": true,
       "source_zone_id": "zone_nexus_central",
       "source_position": {
         "x": 0,
         "y": 0,
-        "z": 0
+        "z": 8
       },
       "destination_zone_id": "zone_nexus_central",
       "destination_position": {
         "x": 0,
         "y": 0,
-        "z": 0
+        "z": 8
       },
       "model_path": "",
       "particle_effect": "waypoint_glow_blue",
@@ -12001,6 +12175,7 @@
       "display_name": "Moor Side Waypoint",
       "description": "The moat-side ferry pin: the barque casts off from the shadow of the near headland, where the channel opens toward the sea.",
       "gateway_type": 4,
+      "is_anchor": true,
       "source_zone_id": "zone_sundered_sea",
       "source_position": {
         "x": -5848.442,
@@ -12029,6 +12204,7 @@
       "display_name": "Seaward Waypoint",
       "description": "The open-water ferry pin past the wreck shoal, where the barque turns for the open sea and the headlands sink behind you.",
       "gateway_type": 4,
+      "is_anchor": true,
       "source_zone_id": "zone_sundered_sea",
       "source_position": {
         "x": -10030.64,
@@ -12283,6 +12459,7 @@
       },
       "id": "guard_gate",
       "display_name": "Gate Guard",
+      "model_id": "npc_guard_village",
       "level": 12,
       "health": 300,
       "attack_power": 22,
@@ -12317,6 +12494,7 @@
       },
       "id": "guard_town",
       "display_name": "Town Guard",
+      "model_id": "npc_guard_village",
       "level": 10,
       "health": 250,
       "attack_power": 18,
@@ -12688,46 +12866,47 @@
         "_extResource": "1"
       },
       "id": "boss_gauntlet",
-      "display_name": "Gauntlet of the Void",
+      "display_name": "The Drowned Gauntlet",
       "waves": [
+        {
+          "spawns": [
+            {
+              "template_id": "salt_wretch",
+              "count": 5
+            }
+          ],
+          "boss_template_id": "",
+          "boss_name": "",
+          "reward_gold": -1,
+          "reward_xp": -1
+        },
+        {
+          "spawns": [
+            {
+              "template_id": "tidecursed_diver",
+              "count": 3
+            }
+          ],
+          "boss_template_id": "drowned_custodian",
+          "boss_name": "The Drowned Custodian",
+          "reward_gold": 600,
+          "reward_xp": 400
+        },
         {
           "spawns": [],
           "boss_template_id": "void_lord",
           "boss_name": "Vault Warden",
-          "reward_gold": 1500,
-          "reward_xp": 700
-        },
-        {
-          "spawns": [
-            {
-              "template_id": "wolf",
-              "count": 4
-            }
-          ],
-          "boss_template_id": "void_lord",
-          "boss_name": "Void Ascendant",
-          "reward_gold": 1500,
-          "reward_xp": 700
-        },
-        {
-          "spawns": [
-            {
-              "template_id": "troll_elite",
-              "count": 2
-            }
-          ],
-          "boss_template_id": "void_lord",
-          "boss_name": "The Unmaker",
-          "reward_gold": 2000,
-          "reward_xp": 1100
+          "reward_gold": -1,
+          "reward_xp": -1
         }
       ],
-      "bosses_alert": false,
-      "reward_gold": 0,
-      "reward_xp": 0,
+      "boss_template_id": "void_lord",
+      "boss_name": "Vault Warden",
+      "reward_gold": 3000,
+      "reward_xp": 1500,
       "scale_levels": false,
-      "inter_wave_delay": 8,
-      "instance_scope": "",
+      "inter_wave_delay": 6,
+      "instance_scope": "dungeon",
       "_sourceFile": "game/data/hordes/horde_boss_gauntlet.tres",
       "_scriptClass": "HordeData"
     },
@@ -12905,6 +13084,8 @@
               "count": 6
             }
           ],
+          "boss_template_id": "",
+          "boss_name": "",
           "reward_gold": -1,
           "reward_xp": -1
         },
@@ -12912,13 +13093,18 @@
           "spawns": [
             {
               "template_id": "bandit",
-              "count": 5
-            },
-            {
-              "template_id": "slime",
               "count": 3
             }
           ],
+          "boss_template_id": "depths_thornhide",
+          "boss_name": "The Thornhide Warden",
+          "reward_gold": 600,
+          "reward_xp": 400
+        },
+        {
+          "spawns": [],
+          "boss_template_id": "void_lord",
+          "boss_name": "Vault Warden",
           "reward_gold": -1,
           "reward_xp": -1
         }
@@ -13107,6 +13293,292 @@
       "buy_price": 0,
       "required_level": 0,
       "_sourceFile": "game/data/items/item_event_xp_token.tres",
+      "_scriptClass": "Item"
+    },
+    "item_gear_axe_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "item_gear_axe_canon",
+      "display_name": "Canon Axe",
+      "description": "A bearded axe of the Concord pattern, hafted for the canon grip.",
+      "icon_path": "res://icons/items/sealed_crate.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 2,
+      "gear_model_id": "gear_axe_canon",
+      "attach_bone": "hand_r",
+      "gear_fit": 0,
+      "gear_region": "",
+      "stack_size": 1,
+      "sell_price": 40,
+      "buy_price": 220,
+      "item_level": 3,
+      "required_level": 3,
+      "_sourceFile": "game/data/items/item_gear_axe_canon.tres",
+      "_scriptClass": "Item"
+    },
+    "item_gear_boots_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "item_gear_boots_canon",
+      "display_name": "Canon Boots",
+      "description": "Concord-pattern boots, authored once and mirrored to the other foot.",
+      "icon_path": "res://icons/items/sealed_crate.png",
+      "item_category": 1,
+      "rarity": 1,
+      "equip_slot": 4,
+      "weapon_type": 0,
+      "gear_model_id": "gear_boots_canon",
+      "attach_bone": "foot_l",
+      "gear_fit": 0,
+      "gear_region": "",
+      "gear_pair": true,
+      "stack_size": 1,
+      "sell_price": 45,
+      "buy_price": 240,
+      "item_level": 4,
+      "required_level": 4,
+      "_sourceFile": "game/data/items/item_gear_boots_canon.tres",
+      "_scriptClass": "Item"
+    },
+    "item_gear_breastplate_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "item_gear_breastplate_canon",
+      "display_name": "Concord Breastplate",
+      "description": "Plate of the Concord pattern, authored once at canon girth. It wraps a broad body and a narrow one alike: the fit law scales it to the chest it covers.",
+      "icon_path": "res://icons/items/sealed_crate.png",
+      "item_category": 1,
+      "rarity": 1,
+      "equip_slot": 2,
+      "armor_type": 4,
+      "gear_model_id": "gear_armor_chest_canon",
+      "attach_bone": "chest",
+      "gear_fit": 1,
+      "gear_region": "chest",
+      "stack_size": 1,
+      "sell_price": 45,
+      "buy_price": 620,
+      "item_level": 10,
+      "required_level": 10,
+      "_sourceFile": "game/data/items/item_gear_breastplate_canon.tres",
+      "_scriptClass": "Item"
+    },
+    "item_gear_cloak_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "item_gear_cloak_canon",
+      "display_name": "Canon Cloak",
+      "description": "A half-cloak of the Concord pattern, hung from the spine at canon height.",
+      "icon_path": "res://icons/items/sealed_crate.png",
+      "item_category": 2,
+      "rarity": 1,
+      "equip_slot": 12,
+      "weapon_type": 0,
+      "gear_model_id": "gear_cloak_canon",
+      "attach_bone": "spine",
+      "gear_fit": 2,
+      "gear_region": "",
+      "stack_size": 1,
+      "sell_price": 40,
+      "buy_price": 150,
+      "item_level": 4,
+      "required_level": 4,
+      "_sourceFile": "game/data/items/item_gear_cloak_canon.tres",
+      "_scriptClass": "Item"
+    },
+    "item_gear_dagger_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "item_gear_dagger_canon",
+      "display_name": "Canon Dagger",
+      "description": "A short blade of the Concord pattern, gripped in the canon hand.",
+      "icon_path": "res://icons/items/sealed_crate.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 3,
+      "gear_model_id": "gear_dagger_canon",
+      "attach_bone": "hand_r",
+      "gear_fit": 0,
+      "gear_region": "",
+      "stack_size": 1,
+      "sell_price": 40,
+      "buy_price": 70,
+      "required_level": 1,
+      "_sourceFile": "game/data/items/item_gear_dagger_canon.tres",
+      "_scriptClass": "Item"
+    },
+    "item_gear_girdle_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "item_gear_girdle_canon",
+      "display_name": "Canon Girdle",
+      "description": "A belt of the Concord pattern, wrapped at the canon hip.",
+      "icon_path": "res://icons/items/sealed_crate.png",
+      "item_category": 2,
+      "rarity": 1,
+      "equip_slot": 13,
+      "weapon_type": 0,
+      "gear_model_id": "gear_girdle_canon",
+      "attach_bone": "hips",
+      "gear_fit": 1,
+      "gear_region": "hip",
+      "stack_size": 1,
+      "sell_price": 40,
+      "buy_price": 360,
+      "item_level": 6,
+      "required_level": 6,
+      "_sourceFile": "game/data/items/item_gear_girdle_canon.tres",
+      "_scriptClass": "Item"
+    },
+    "item_gear_harness_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "item_gear_harness_canon",
+      "display_name": "Concord Harness",
+      "description": "A strapped harness of the Concord pattern: band, buckles and shoulder straps with a spine pad, cut to a lighter set of plates than the breastplate and to the same canon girth. One asset, every body.",
+      "icon_path": "res://icons/items/sealed_crate.png",
+      "item_category": 1,
+      "rarity": 0,
+      "equip_slot": 2,
+      "armor_type": 2,
+      "gear_model_id": "gear_harness_canon",
+      "attach_bone": "chest",
+      "gear_fit": 1,
+      "gear_region": "chest",
+      "stack_size": 1,
+      "sell_price": 20,
+      "buy_price": 60,
+      "required_level": 1,
+      "_sourceFile": "game/data/items/item_gear_harness_canon.tres",
+      "_scriptClass": "Item"
+    },
+    "item_gear_helm_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "item_gear_helm_canon",
+      "display_name": "Canon Helm",
+      "description": "A helm of the Concord pattern, seated on the canon head.",
+      "icon_path": "res://icons/items/sealed_crate.png",
+      "item_category": 1,
+      "rarity": 1,
+      "equip_slot": 1,
+      "weapon_type": 0,
+      "gear_model_id": "gear_helm_canon",
+      "attach_bone": "head",
+      "gear_fit": 0,
+      "gear_region": "",
+      "stack_size": 1,
+      "sell_price": 40,
+      "buy_price": 300,
+      "item_level": 5,
+      "required_level": 5,
+      "_sourceFile": "game/data/items/item_gear_helm_canon.tres",
+      "_scriptClass": "Item"
+    },
+    "item_gear_pauldrons_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "item_gear_pauldrons_canon",
+      "display_name": "Canon Pauldrons",
+      "description": "Concord-pattern pauldron, authored once and mirrored to the other shoulder.",
+      "icon_path": "res://icons/items/sealed_crate.png",
+      "item_category": 1,
+      "rarity": 1,
+      "equip_slot": 6,
+      "weapon_type": 0,
+      "gear_model_id": "gear_pauldrons_canon",
+      "attach_bone": "clavicle_l",
+      "gear_fit": 0,
+      "gear_region": "",
+      "gear_pair": true,
+      "stack_size": 1,
+      "sell_price": 40,
+      "buy_price": 480,
+      "item_level": 8,
+      "required_level": 8,
+      "_sourceFile": "game/data/items/item_gear_pauldrons_canon.tres",
+      "_scriptClass": "Item"
+    },
+    "item_gear_shield_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "item_gear_shield_canon",
+      "display_name": "Canon Shield",
+      "description": "A heater of the Concord pattern, strapped to the off hand.",
+      "icon_path": "res://icons/items/sealed_crate.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 8,
+      "weapon_type": 8,
+      "gear_model_id": "gear_shield_canon",
+      "attach_bone": "hand_l",
+      "gear_fit": 0,
+      "gear_region": "",
+      "stack_size": 1,
+      "sell_price": 40,
+      "buy_price": 180,
+      "item_level": 3,
+      "required_level": 3,
+      "_sourceFile": "game/data/items/item_gear_shield_canon.tres",
+      "_scriptClass": "Item"
+    },
+    "item_gear_staff_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "item_gear_staff_canon",
+      "display_name": "Canon Staff",
+      "description": "A long staff of the Concord pattern, balanced at the canon grip.",
+      "icon_path": "res://icons/items/sealed_crate.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 6,
+      "gear_model_id": "gear_staff_canon",
+      "attach_bone": "hand_r",
+      "gear_fit": 0,
+      "gear_region": "",
+      "stack_size": 1,
+      "sell_price": 40,
+      "buy_price": 500,
+      "item_level": 8,
+      "required_level": 8,
+      "_sourceFile": "game/data/items/item_gear_staff_canon.tres",
+      "_scriptClass": "Item"
+    },
+    "item_gear_sword_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "item_gear_sword_canon",
+      "display_name": "Concord Longsword",
+      "description": "A plain longsword of the Concord pattern. The grip is set to the canon hand, so one blade serves every body that can lift it.",
+      "icon_path": "res://icons/items/sealed_crate.png",
+      "item_category": 0,
+      "rarity": 1,
+      "equip_slot": 7,
+      "weapon_type": 1,
+      "gear_model_id": "gear_sword_canon",
+      "attach_bone": "hand_r",
+      "gear_fit": 0,
+      "stack_size": 1,
+      "sell_price": 40,
+      "buy_price": 120,
+      "required_level": 1,
+      "_sourceFile": "game/data/items/item_gear_sword_canon.tres",
       "_scriptClass": "Item"
     },
     "item_quest_boar_tusk": {
@@ -13666,6 +14138,21 @@
       "_sourceFile": "game/data/loot_tables/loot_bloom_corruption.tres",
       "_scriptClass": "LootTable"
     },
+    "loot_boar_tusks": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "loot_boar_tusks",
+      "name": "Boar Tusk",
+      "description": "A thistle boar carries one tusk worth retrieving, guaranteed: the quest that asks for six of them is a promise the world has to keep. This rolls BESIDE the gloam litter rather than replacing it, so the boar still pays what it always paid.",
+      "entries": "[{\n\"item_id\": \"item_quest_boar_tusk\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 1.0,\n\"rarity_weight\": 1.0,\n\"is_guaranteed\": true,\n\"conditions\": []",
+      "base_drop_chance": 1,
+      "min_items_dropped": 1,
+      "max_items_dropped": 1,
+      "level": 10,
+      "_sourceFile": "game/data/loot_tables/loot_boar_tusks.tres",
+      "_scriptClass": "LootTable"
+    },
     "loot_coast_bounty": {
       "script": {
         "_extResource": "1"
@@ -13715,7 +14202,7 @@
       "entries": "[{\n\"item_id\": \"wep_golden_estoc\",\n\"min_quantity\": 1,\n\"max_quantity\": 1,\n\"drop_rate\": 0.12,\n\"rarity_weight\": 3.0,\n\"is_guaranteed\": false,\n\"conditions\": []",
       "currency_drops": [],
       "base_drop_chance": 1,
-      "min_items_dropped": 0,
+      "min_items_dropped": 1,
       "max_items_dropped": 2,
       "level": 30,
       "_sourceFile": "game/data/loot_tables/loot_elite_ore.tres",
@@ -13933,6 +14420,18 @@
       "_sourceFile": "game/data/loot_tables/loot_sunken_salvage.tres",
       "_scriptClass": "LootTable"
     },
+    "loot_sunken_vault": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "loot_sunken_vault",
+      "name": "Vault Deposit",
+      "description": "What a drowned strongroom still owes its last guard: silver the water never took, moonpetal grown through the seams, and the odd piece of the Concord's own kit left in the deposit box.",
+      "min_items_dropped": 1,
+      "entries": "[{\n\"item_id\": \"res_ore_silver\",\n\"min_quantity\": 1,\n\"max_quantity\": 3,\n\"drop_rate\": 0.60,\n\"rarity_weight\": 1.6,\n\"is_guaranteed\": false,\n\"conditions\": []",
+      "_sourceFile": "game/data/loot_tables/loot_sunken_vault.tres",
+      "_scriptClass": "LootTable"
+    },
     "loot_trench_dream": {
       "script": {
         "_extResource": "1"
@@ -14022,6 +14521,348 @@
       "_sourceFile": "game/data/models/enemies/enemy_bandit.tres",
       "_scriptClass": "ModelData"
     },
+    "enemy_blight_lizard": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_blight_lizard",
+      "display_name": "enemy_blight_lizard",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_blight_lizard.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_blight_lizard.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_bloomwrought_warden": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_bloomwrought_warden",
+      "display_name": "enemy_bloomwrought_warden",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_bloomwrought_warden.glb",
+      "scale": 1.6,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_bloomwrought_warden.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_clockwork_saint": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_clockwork_saint",
+      "display_name": "enemy_clockwork_saint",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_clockwork_saint.glb",
+      "scale": 2.2,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_clockwork_saint.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_coast_pecker": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_coast_pecker",
+      "display_name": "enemy_coast_pecker",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_coast_pecker.glb",
+      "scale": 0.9,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_coast_pecker.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_depths_thornhide": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_depths_thornhide",
+      "display_name": "enemy_depths_thornhide",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_depths_thornhide.glb",
+      "scale": 1.1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_depths_thornhide.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_drowned_custodian": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_drowned_custodian",
+      "display_name": "enemy_drowned_custodian",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_drowned_custodian.glb",
+      "scale": 1.1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_drowned_custodian.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_feral_spore_spider": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_feral_spore_spider",
+      "display_name": "enemy_feral_spore_spider",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_feral_spore_spider.glb",
+      "scale": 1.1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_feral_spore_spider.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_field_hopper": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_field_hopper",
+      "display_name": "enemy_field_hopper",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_field_hopper.glb",
+      "scale": 0.9,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_field_hopper.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_gloam_polyp": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_gloam_polyp",
+      "display_name": "enemy_gloam_polyp",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_gloam_polyp.glb",
+      "scale": 1.2,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_gloam_polyp.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_gloam_whisp_moth": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_gloam_whisp_moth",
+      "display_name": "enemy_gloam_whisp_moth",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_gloam_whisp_moth.glb",
+      "scale": 0.9,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_gloam_whisp_moth.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_gloamwood_stalker": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_gloamwood_stalker",
+      "display_name": "enemy_gloamwood_stalker",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_gloamwood_stalker.glb",
+      "scale": 1.2,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_gloamwood_stalker.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_gull_nestmaw": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_gull_nestmaw",
+      "display_name": "enemy_gull_nestmaw",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_gull_nestmaw.glb",
+      "scale": 1.3,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_gull_nestmaw.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_ledgewarden_construct": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_ledgewarden_construct",
+      "display_name": "enemy_ledgewarden_construct",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_ledgewarden_construct.glb",
+      "scale": 1.3,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_ledgewarden_construct.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_mirage_hound": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_mirage_hound",
+      "display_name": "enemy_mirage_hound",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_mirage_hound.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_mirage_hound.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_mossbound_herald": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_mossbound_herald",
+      "display_name": "enemy_mossbound_herald",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_mossbound_herald.glb",
+      "scale": 2.6,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_mossbound_herald.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_rootmaw_brute": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_rootmaw_brute",
+      "display_name": "enemy_rootmaw_brute",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_rootmaw_brute.glb",
+      "scale": 1.4,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_rootmaw_brute.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_rust_root_crab": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_rust_root_crab",
+      "display_name": "enemy_rust_root_crab",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_rust_root_crab.glb",
+      "scale": 1.2,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_rust_root_crab.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_salt_wretch": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_salt_wretch",
+      "display_name": "enemy_salt_wretch",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_salt_wretch.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_salt_wretch.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_shrike_owl": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_shrike_owl",
+      "display_name": "enemy_shrike_owl",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_shrike_owl.glb",
+      "scale": 1.3,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_shrike_owl.tres",
+      "_scriptClass": "ModelData"
+    },
     "enemy_slime": {
       "script": {
         "_extResource": "1"
@@ -14038,6 +14879,24 @@
       "generator": "scripts/gen_slime_model.py",
       "license": "MIT",
       "_sourceFile": "game/data/models/enemies/enemy_slime.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_sporebound_matriarch": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_sporebound_matriarch",
+      "display_name": "enemy_sporebound_matriarch",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_sporebound_matriarch.glb",
+      "scale": 2.4,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_sporebound_matriarch.tres",
       "_scriptClass": "ModelData"
     },
     "enemy_thistle_boar": {
@@ -14058,6 +14917,42 @@
       "_sourceFile": "game/data/models/enemies/enemy_thistle_boar.tres",
       "_scriptClass": "ModelData"
     },
+    "enemy_tidebound_ancient": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_tidebound_ancient",
+      "display_name": "enemy_tidebound_ancient",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_tidebound_ancient.glb",
+      "scale": 1.5,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_tidebound_ancient.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_tidecursed_diver": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_tidecursed_diver",
+      "display_name": "enemy_tidecursed_diver",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_tidecursed_diver.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_tidecursed_diver.tres",
+      "_scriptClass": "ModelData"
+    },
     "enemy_training_dummy": {
       "script": {
         "_extResource": "1"
@@ -14070,6 +14965,96 @@
       "generator": "scripts/gen_training_dummy_model.py",
       "license": "MIT",
       "_sourceFile": "game/data/models/enemies/enemy_training_dummy.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_trench_sentinel": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_trench_sentinel",
+      "display_name": "enemy_trench_sentinel",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_trench_sentinel.glb",
+      "scale": 2.4,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_trench_sentinel.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_troll_elite": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_troll_elite",
+      "display_name": "enemy_troll_elite",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_troll_elite.glb",
+      "scale": 1.3,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_troll_elite.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_tusker_sow": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_tusker_sow",
+      "display_name": "enemy_tusker_sow",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_tusker_sow.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_tusker_sow.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_vault_warden": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_vault_warden",
+      "display_name": "Vault Warden",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_vault_warden.glb",
+      "scale": 1.8,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_vault_warden.tres",
+      "_scriptClass": "ModelData"
+    },
+    "enemy_void_lord": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "enemy_void_lord",
+      "display_name": "enemy_void_lord",
+      "kind": 0,
+      "asset_path": "res://data/models/enemies/enemy_void_lord.glb",
+      "scale": 2,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_enemy_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/enemies/enemy_void_lord.tres",
       "_scriptClass": "ModelData"
     },
     "enemy_wolf": {
@@ -14090,6 +15075,204 @@
       "_sourceFile": "game/data/models/enemies/enemy_wolf.tres",
       "_scriptClass": "ModelData"
     },
+    "gear_armor_chest_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_armor_chest_canon",
+      "display_name": "Canon Breastplate",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_armor_chest_canon.glb",
+      "scale": 1,
+      "animation_clips": {},
+      "generator": "scripts/gen_gear_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_armor_chest_canon.tres",
+      "_scriptClass": "ModelData"
+    },
+    "gear_axe_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_axe_canon",
+      "display_name": "Canon Axe",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_axe_canon.glb",
+      "scale": 1,
+      "animation_clips": {},
+      "generator": "scripts/gen_gear_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_axe_canon.tres",
+      "_scriptClass": "ModelData"
+    },
+    "gear_boots_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_boots_canon",
+      "display_name": "Canon Boot",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_boots_canon.glb",
+      "scale": 1,
+      "animation_clips": {},
+      "generator": "scripts/gen_gear_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_boots_canon.tres",
+      "_scriptClass": "ModelData"
+    },
+    "gear_cloak_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_cloak_canon",
+      "display_name": "Canon Cloak",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_cloak_canon.glb",
+      "scale": 1,
+      "animation_clips": {},
+      "generator": "scripts/gen_gear_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_cloak_canon.tres",
+      "_scriptClass": "ModelData"
+    },
+    "gear_dagger_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_dagger_canon",
+      "display_name": "Canon Dagger",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_dagger_canon.glb",
+      "scale": 1,
+      "animation_clips": {},
+      "generator": "scripts/gen_gear_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_dagger_canon.tres",
+      "_scriptClass": "ModelData"
+    },
+    "gear_girdle_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_girdle_canon",
+      "display_name": "Canon Girdle",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_girdle_canon.glb",
+      "scale": 1,
+      "animation_clips": {},
+      "generator": "scripts/gen_gear_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_girdle_canon.tres",
+      "_scriptClass": "ModelData"
+    },
+    "gear_harness_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_harness_canon",
+      "display_name": "Canon Harness",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_harness_canon.glb",
+      "scale": 1,
+      "animation_clips": {},
+      "generator": "scripts/gen_gear_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_harness_canon.tres",
+      "_scriptClass": "ModelData"
+    },
+    "gear_helm_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_helm_canon",
+      "display_name": "Canon Helm",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_helm_canon.glb",
+      "scale": 1,
+      "animation_clips": {},
+      "generator": "scripts/gen_gear_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_helm_canon.tres",
+      "_scriptClass": "ModelData"
+    },
+    "gear_pauldrons_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_pauldrons_canon",
+      "display_name": "Canon Pauldrons",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_pauldrons_canon.glb",
+      "scale": 1,
+      "animation_clips": {},
+      "generator": "scripts/gen_gear_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_pauldrons_canon.tres",
+      "_scriptClass": "ModelData"
+    },
+    "gear_shield_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_shield_canon",
+      "display_name": "Canon Shield",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_shield_canon.glb",
+      "scale": 1,
+      "animation_clips": {},
+      "generator": "scripts/gen_gear_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_shield_canon.tres",
+      "_scriptClass": "ModelData"
+    },
+    "gear_staff_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_staff_canon",
+      "display_name": "Canon Staff",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_staff_canon.glb",
+      "scale": 1,
+      "animation_clips": {},
+      "generator": "scripts/gen_gear_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_staff_canon.tres",
+      "_scriptClass": "ModelData"
+    },
+    "gear_sword_canon": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gear_sword_canon",
+      "display_name": "Canon Sword",
+      "kind": 1,
+      "asset_path": "res://data/models/gear/gear_sword_canon.glb",
+      "scale": 1,
+      "animation_clips": {},
+      "generator": "scripts/gen_gear_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/gear/gear_sword_canon.tres",
+      "_scriptClass": "ModelData"
+    },
+    "npc_academy_trainer": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_academy_trainer",
+      "display_name": "Academy Trainer",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_academy_trainer.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_trainer_model.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_academy_trainer.tres",
+      "_scriptClass": "ModelData"
+    },
     "npc_blacksmith_village": {
       "script": {
         "_extResource": "1"
@@ -14106,6 +15289,276 @@
       "generator": "scripts/gen_blacksmith_model.py",
       "license": "MIT",
       "_sourceFile": "game/data/models/npcs/npc_blacksmith_village.tres",
+      "_scriptClass": "ModelData"
+    },
+    "npc_deep_warden": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_deep_warden",
+      "display_name": "Deep Warden",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_deep_warden.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_warden_model.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_deep_warden.tres",
+      "_scriptClass": "ModelData"
+    },
+    "npc_ferryman_sundered": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_ferryman_sundered",
+      "display_name": "Sundered Ferryman",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_ferryman_sundered.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_ferryman_model.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_ferryman_sundered.tres",
+      "_scriptClass": "ModelData"
+    },
+    "npc_guard_village": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_guard_village",
+      "display_name": "Village Watch",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_guard_village.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_guard_model.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_guard_village.tres",
+      "_scriptClass": "ModelData"
+    },
+    "npc_herbalist_village": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_herbalist_village",
+      "display_name": "Village Herbalist",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_herbalist_village.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_herbalist_model.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_herbalist_village.tres",
+      "_scriptClass": "ModelData"
+    },
+    "npc_merchant_general": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_merchant_general",
+      "display_name": "Travelling Merchant",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_merchant_general.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_merchant_model.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_merchant_general.tres",
+      "_scriptClass": "ModelData"
+    },
+    "npc_tidewright_fenwick": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_tidewright_fenwick",
+      "display_name": "Shore Tidewright",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_tidewright_fenwick.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_tidewright_model.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_tidewright_fenwick.tres",
+      "_scriptClass": "ModelData"
+    },
+    "npc_village_elder": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_village_elder",
+      "display_name": "Village Elder",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_village_elder.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_elder_model.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_village_elder.tres",
+      "_scriptClass": "ModelData"
+    },
+    "player_akkan_female": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "player_akkan_female",
+      "display_name": "Akkan (female)",
+      "kind": 0,
+      "asset_path": "res://data/models/players/player_akkan_female.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk",
+        "run": "run",
+        "attack": "attack",
+        "cast": "cast",
+        "hurt": "hurt",
+        "emote_wave": "emote_wave",
+        "emote_bow": "emote_bow"
+      },
+      "generator": "scripts/gen_player_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/players/player_akkan_female.tres",
+      "_scriptClass": "ModelData"
+    },
+    "player_akkan_male": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "player_akkan_male",
+      "display_name": "Akkan (male)",
+      "kind": 0,
+      "asset_path": "res://data/models/players/player_akkan_male.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk",
+        "run": "run",
+        "attack": "attack",
+        "cast": "cast",
+        "hurt": "hurt",
+        "emote_wave": "emote_wave",
+        "emote_bow": "emote_bow"
+      },
+      "generator": "scripts/gen_player_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/players/player_akkan_male.tres",
+      "_scriptClass": "ModelData"
+    },
+    "player_human_female": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "player_human_female",
+      "display_name": "Human (female)",
+      "kind": 0,
+      "asset_path": "res://data/models/players/player_human_female.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk",
+        "run": "run",
+        "attack": "attack",
+        "cast": "cast",
+        "hurt": "hurt",
+        "emote_wave": "emote_wave",
+        "emote_bow": "emote_bow"
+      },
+      "generator": "scripts/gen_player_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/players/player_human_female.tres",
+      "_scriptClass": "ModelData"
+    },
+    "player_human_male": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "player_human_male",
+      "display_name": "Human (male)",
+      "kind": 0,
+      "asset_path": "res://data/models/players/player_human_male.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk",
+        "run": "run",
+        "attack": "attack",
+        "cast": "cast",
+        "hurt": "hurt",
+        "emote_wave": "emote_wave",
+        "emote_bow": "emote_bow"
+      },
+      "generator": "scripts/gen_player_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/players/player_human_male.tres",
+      "_scriptClass": "ModelData"
+    },
+    "player_synthetic_female": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "player_synthetic_female",
+      "display_name": "Synthetic (female)",
+      "kind": 0,
+      "asset_path": "res://data/models/players/player_synthetic_female.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk",
+        "run": "run",
+        "attack": "attack",
+        "cast": "cast",
+        "hurt": "hurt",
+        "emote_wave": "emote_wave",
+        "emote_bow": "emote_bow"
+      },
+      "generator": "scripts/gen_player_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/players/player_synthetic_female.tres",
+      "_scriptClass": "ModelData"
+    },
+    "player_synthetic_male": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "player_synthetic_male",
+      "display_name": "Synthetic (male)",
+      "kind": 0,
+      "asset_path": "res://data/models/players/player_synthetic_male.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk",
+        "run": "run",
+        "attack": "attack",
+        "cast": "cast",
+        "hurt": "hurt",
+        "emote_wave": "emote_wave",
+        "emote_bow": "emote_bow"
+      },
+      "generator": "scripts/gen_player_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/players/player_synthetic_male.tres",
       "_scriptClass": "ModelData"
     }
   },
@@ -15170,6 +16623,20 @@
       "_sourceFile": "game/data/npc_offerings/general_store.tres",
       "_scriptClass": "NPCOffering"
     },
+    "herbalist_mooncap_quests": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "herbalist_mooncap_quests",
+      "type": "quest",
+      "display_name": "Mooncap Work",
+      "quest_ids": [
+        "quest_mooncap_beds",
+        "quest_rooted_beds"
+      ],
+      "_sourceFile": "game/data/npc_offerings/herbalist_mooncap_quests.tres",
+      "_scriptClass": "NPCOffering"
+    },
     "potions": {
       "script": {
         "_extResource": "1"
@@ -15290,6 +16757,30 @@
         {
           "item_id": "res_slag",
           "qty": 10
+        },
+        {
+          "item_id": "res_copper_ore",
+          "qty": 20
+        },
+        {
+          "item_id": "res_hemp_cord",
+          "qty": 20
+        },
+        {
+          "item_id": "res_scale_plate",
+          "qty": 10
+        },
+        {
+          "item_id": "res_salvage_plate",
+          "qty": 10
+        },
+        {
+          "item_id": "res_sinew_thread",
+          "qty": 10
+        },
+        {
+          "item_id": "res_shoal_pearl",
+          "qty": 5
         }
       ],
       "price_multiplier": 1.25,
@@ -15468,6 +16959,26 @@
         {
           "item_id": "res_silver_ingot",
           "qty": 10
+        },
+        {
+          "item_id": "item_gear_sword_canon",
+          "qty": 1
+        },
+        {
+          "item_id": "item_gear_dagger_canon",
+          "qty": 2
+        },
+        {
+          "item_id": "item_gear_axe_canon",
+          "qty": 1
+        },
+        {
+          "item_id": "item_gear_shield_canon",
+          "qty": 1
+        },
+        {
+          "item_id": "item_gear_harness_canon",
+          "qty": 1
         }
       ],
       "price_multiplier": 1,
@@ -15487,23 +16998,6 @@
       "display_name": "Village Elder Dialogue",
       "dialogue_id": "village_elder_greeting",
       "_sourceFile": "game/data/npc_offerings/village_elder_dialogue.tres",
-      "_scriptClass": "NPCOffering"
-    },
-    "village_quests": {
-      "script": {
-        "_extResource": "1"
-      },
-      "id": "village_quests",
-      "type": "quest",
-      "display_name": "Village Quests",
-      "quest_ids": [
-        "quest_wolves_hunt",
-        "quest_herb_gathering",
-        "quest_copper_seam",
-        "quest_gloam_harvest",
-        "quest_boar_tusks"
-      ],
-      "_sourceFile": "game/data/npc_offerings/village_quests.tres",
       "_scriptClass": "NPCOffering"
     },
     "workbench_service": {
@@ -15527,6 +17021,7 @@
         "_extResource": "1"
       },
       "id": "npc_armory_capital",
+      "model_id": "player_human_male",
       "display_name": "Royal Armorer",
       "description": "The capital's premier source for weapons and armor.",
       "level": 1,
@@ -15568,6 +17063,7 @@
         "_extResource": "1"
       },
       "id": "npc_banker_capital",
+      "model_id": "player_synthetic_male",
       "display_name": "Concord Banker",
       "description": "The Concord's ledger keeper at the strand: deposits screened, withdrawals sealed, bullion stored below the plaza.",
       "level": 1,
@@ -15599,6 +17095,7 @@
         "_extResource": "1"
       },
       "id": "npc_banker_village",
+      "model_id": "player_synthetic_male",
       "display_name": "Village Banker",
       "description": "The keep's vault keeper. Deposits, withdrawals, and the safe-keeping of coin that adventurers lose to the sea.",
       "level": 1,
@@ -15630,6 +17127,7 @@
         "_extResource": "1"
       },
       "id": "npc_black_market_fixer",
+      "model_id": "player_akkan_male",
       "display_name": "Underdeck Fixer",
       "description": "The underdeck's quietest stall keeps no face and takes no coin it cannot trace. Scrap in, scrip out -- and for the sigils nobody mints, the deep vault ledger signs for itself.",
       "level": 1,
@@ -15676,6 +17174,7 @@
         "_extResource": "1"
       },
       "id": "npc_blacksmith_capital",
+      "model_id": "npc_blacksmith_village",
       "display_name": "Concord Smithy",
       "description": "The Concord's forge at the strand. Same repair law, better leather -- the city smith runs the Concord rate book.",
       "level": 1,
@@ -15759,6 +17258,7 @@
         "_extResource": "1"
       },
       "id": "npc_concord_herald",
+      "model_id": "player_synthetic_female",
       "display_name": "Concord Herald",
       "description": "Keeper of the pillared shrine on the capitol strand -- the Concord's honest out. Steed deeds and degree stakes are sealed at this pillar; the sigils the webhook armor delivers go out here, never bartered, never buried.",
       "faction": "friendly",
@@ -15789,6 +17289,7 @@
         "_extResource": "1"
       },
       "id": "npc_deep_warden",
+      "model_id": "npc_deep_warden",
       "display_name": "Deep Warden",
       "description": "Keeper of the Root Camp. The Warden counts the glow tides and tends the first hearth ever lit down here.",
       "scene_path": "res://scenes/npcs/deep_warden.tscn",
@@ -15823,6 +17324,7 @@
         "_extResource": "1"
       },
       "id": "npc_elder_capital",
+      "model_id": "player_human_female",
       "display_name": "Strand Keeper",
       "description": "The Concord's town warden on the baywalk. The same taught-lore the village elder carries, at city reach.",
       "level": 1,
@@ -15857,6 +17359,7 @@
         "_extResource": "1"
       },
       "id": "npc_ferryman_sundered",
+      "model_id": "npc_ferryman_sundered",
       "display_name": "Old Brack, the Ferryman",
       "description": "He kept the crossing alive when the strait closed. Now that the Sundered Sea is open again, the barque sails twice a tide -- if someone pays the crew.",
       "level": 1,
@@ -15905,6 +17408,7 @@
         "_extResource": "1"
       },
       "id": "npc_herbalist_capital",
+      "model_id": "player_human_female",
       "display_name": "Strand Apothecary",
       "description": "The Concord's herb counter on the baywalk. The same draughts the village sells, kept in sea-glass jars.",
       "level": 1,
@@ -15936,6 +17440,7 @@
         "_extResource": "1"
       },
       "id": "npc_herbalist_village",
+      "model_id": "npc_herbalist_village",
       "display_name": "Herbalist",
       "description": "A village herbalist specializing in potions and remedies.",
       "level": 1,
@@ -15959,6 +17464,10 @@
       "zone_id": "zone_village_center",
       "includes": [
         {
+          "type": "offering",
+          "ref_id": "herbalist_mooncap_quests"
+        },
+        {
           "type": "dialogue",
           "dialogue_id": "village_herbalist_intro"
         },
@@ -15971,7 +17480,8 @@
           "quest_ids": [
             "quest_study_the_bloom",
             "quest_the_runoff_line",
-            "quest_gloam_harvest"
+            "quest_gloam_harvest",
+            "quest_herb_gathering"
           ]
         }
       ],
@@ -15983,6 +17493,7 @@
         "_extResource": "1"
       },
       "id": "npc_jeweler_haven",
+      "model_id": "player_human_female",
       "display_name": "Haven Jeweler",
       "description": "Marsh Piper, the shore's pearl-cutting jeweler. She braids kelp, cuts abyss pearls, and prices the Concord's debt steel off her own bench.",
       "level": 1,
@@ -16026,6 +17537,7 @@
         "_extResource": "1"
       },
       "id": "npc_merchant_capital",
+      "model_id": "player_human_male",
       "display_name": "Strand Merchant",
       "description": "The gift-trade bourse at the cove: the same stock the village store carries, at Concord rates.",
       "level": 1,
@@ -16064,6 +17576,7 @@
         "_extResource": "1"
       },
       "id": "npc_merchant_general",
+      "model_id": "npc_merchant_general",
       "display_name": "General Merchant",
       "description": "A traveling merchant selling various goods.",
       "level": 1,
@@ -16101,6 +17614,12 @@
         {
           "type": "offering",
           "ref_id": "vendor_craft_shelf"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_market_ledger"
+          ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_merchant_general.tres",
@@ -16111,6 +17630,7 @@
         "_extResource": "1"
       },
       "id": "npc_salvor_wreck",
+      "model_id": "player_human_female",
       "display_name": "Mag the Salvor",
       "description": "She charts the wreck shoal by memory and claims the barque's hold is still full. Nobody has paid her diving fee to find out.",
       "level": 1,
@@ -16157,6 +17677,7 @@
         "_extResource": "1"
       },
       "id": "npc_skill_academy_capital",
+      "model_id": "npc_academy_trainer",
       "display_name": "Master Trainer",
       "description": "A seasoned master who teaches warriors the ancient arts of combat mastery. Choose your signature ability at level 10.",
       "level": 60,
@@ -16192,6 +17713,7 @@
         "_extResource": "1"
       },
       "id": "npc_skill_academy_village",
+      "model_id": "npc_academy_trainer",
       "display_name": "Warden Trainer",
       "description": "A retired campaign warden who drills the village's young fighters. The Academy's reach is long -- the basics are taught wherever a student stands.",
       "level": 40,
@@ -16213,6 +17735,12 @@
         {
           "type": "offering",
           "ref_id": "skill_academy"
+        },
+        {
+          "type": "quest",
+          "quest_ids": [
+            "quest_drill_yard"
+          ]
         }
       ],
       "_sourceFile": "game/data/npc/npc_skill_academy_village.tres",
@@ -16223,6 +17751,7 @@
         "_extResource": "1"
       },
       "id": "npc_tidewright_fenwick",
+      "model_id": "npc_tidewright_fenwick",
       "display_name": "Haven Tidewright",
       "description": "Old Fenwick, the shore's plankwright. He built the strait's two moor banks and rebuilt the barque's deck six times, and rents timber out of the same yard slats to whomever the fences pay for.",
       "level": 1,
@@ -16269,6 +17798,7 @@
         "_extResource": "1"
       },
       "id": "npc_village_elder",
+      "model_id": "npc_village_elder",
       "display_name": "Village Elder",
       "description": "The elder of Haven village, keeper of ancient lore.",
       "scene_path": "res://scenes/npcs/village_elder.tscn",
@@ -16291,11 +17821,14 @@
           "type": "quest",
           "quest_ids": [
             "quest_wolves_hunt",
+            "quest_meadow_moth_swarm",
+            "quest_forest_edge_watch",
             "quest_herb_gathering",
             "quest_main_teachings",
             "quest_arena_trial",
             "quest_boar_tusks",
-            "quest_wings_over_haven"
+            "quest_wings_over_haven",
+            "quest_watch_the_sky"
           ]
         }
       ],
@@ -16680,9 +18213,9 @@
       "max_level": 100,
       "objectives": [
         {
-          "id": "kill_boars",
-          "type": 0,
-          "target": "Thistle Boar",
+          "id": "collect_tusks",
+          "type": 1,
+          "target": "Thistle Tusk",
           "count": 6
         }
       ],
@@ -16778,6 +18311,12 @@
           "type": "experience",
           "id": "",
           "quantity": 120
+        },
+        {
+          "type": "item",
+          "id": "item_quest_copper_tally",
+          "quantity": 1,
+          "chance": 1
         }
       ],
       "gold_reward": 80,
@@ -16933,6 +18472,86 @@
       "_sourceFile": "game/data/quests/quest_deep_toll.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_drill_yard": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_drill_yard",
+      "display_name": "The Drill Yard",
+      "description": "The Warden Trainer will not pass a student who has never stood in front of a boar. Thin the thistle boars in the meadow and come back standing.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_skill_academy_village",
+      "turn_in_npc_id": "npc_skill_academy_village",
+      "next_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "kill_thistle_boars",
+          "type": 0,
+          "target": "Thistle Boar",
+          "count": 3
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 60
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 120
+        }
+      ],
+      "gold_reward": 60,
+      "xp_reward": 120,
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_drill_yard.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_forest_edge_watch": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_forest_edge_watch",
+      "display_name": "Watch the Forest Edge",
+      "description": "Whatever the moths were gathering on is at the meadow's edge. Walk it and report what you find.",
+      "quest_type": 1,
+      "difficulty": 0,
+      "giver_npc_id": "npc_village_elder",
+      "turn_in_npc_id": "npc_village_elder",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_meadow_moth_swarm"
+      ],
+      "previous_quest_id": "quest_meadow_moth_swarm",
+      "objectives": [
+        {
+          "id": "walk_the_edge",
+          "type": 4,
+          "target": "zone_forest_meadow",
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 300
+        }
+      ],
+      "xp_reward": 300,
+      "next_quest_id": "",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_forest_edge_watch.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_gloam_harvest": {
       "script": {
         "_extResource": "1"
@@ -16964,6 +18583,12 @@
           "type": "experience",
           "id": "",
           "quantity": 140
+        },
+        {
+          "type": "item",
+          "id": "item_quest_gloam_vial",
+          "quantity": 1,
+          "chance": 1
         }
       ],
       "gold_reward": 90,
@@ -17065,6 +18690,7 @@
       "icon_path": "res://icons/quests/herb.png",
       "map_marker": "collect",
       "is_repeatable": true,
+      "reset_hours": 24,
       "_sourceFile": "game/data/quests/quest_herb_gathering.tres",
       "_scriptClass": "QuestData"
     },
@@ -17243,6 +18869,133 @@
       "_sourceFile": "game/data/quests/quest_main_teachings.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_market_ledger": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_market_ledger",
+      "display_name": "The Missing Ledger Line",
+      "description": "The General Merchant's ledger has a line with no goods behind it. Five field hoppers have been eating the stock he already paid for; clear them out.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_merchant_general",
+      "turn_in_npc_id": "npc_merchant_general",
+      "next_quest_id": "",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "kill_field_hoppers",
+          "type": 0,
+          "target": "Field Hopper",
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 80
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 90
+        }
+      ],
+      "gold_reward": 80,
+      "xp_reward": 90,
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_market_ledger.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_meadow_moth_swarm": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_meadow_moth_swarm",
+      "display_name": "Moths at the Meadow Edge",
+      "description": "The elder says the moths have been thickening at the meadow's edge since the wolves thinned. Thin them and see what they are gathering on.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_village_elder",
+      "turn_in_npc_id": "npc_village_elder",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_wolves_hunt"
+      ],
+      "previous_quest_id": "quest_wolves_hunt",
+      "objectives": [
+        {
+          "id": "kill_moths",
+          "type": 0,
+          "target": "Gloam Whisp Moth",
+          "count": 6
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 120
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 220
+        }
+      ],
+      "gold_reward": 120,
+      "xp_reward": 220,
+      "next_quest_id": "quest_forest_edge_watch",
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_meadow_moth_swarm.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_mooncap_beds": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_mooncap_beds",
+      "display_name": "The Mooncap Beds",
+      "description": "The herbalist's mooncap beds are stripped to the stalk and something has been rooting under the fence. Bring her four whole caps and she will tell you what to do about it.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_herbalist_village",
+      "turn_in_npc_id": "npc_herbalist_village",
+      "next_quest_id": "quest_rooted_beds",
+      "min_level": 1,
+      "max_level": 10,
+      "objectives": [
+        {
+          "id": "collect_mooncap",
+          "type": 1,
+          "target": "Mooncap",
+          "count": 4
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 40
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 90
+        }
+      ],
+      "gold_reward": 40,
+      "xp_reward": 90,
+      "icon_path": "res://icons/quests/herb.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_mooncap_beds.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_pearl_dive": {
       "script": {
         "_extResource": "1"
@@ -17302,6 +19055,56 @@
       "_sourceFile": "game/data/quests/quest_pearl_dive.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_rooted_beds": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_rooted_beds",
+      "display_name": "What Rooted the Beds",
+      "description": "The thistle boars have been rooting the mooncap beds up for the bulbs. Four of them, or the next sowing belongs to the boars.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_herbalist_village",
+      "turn_in_npc_id": "npc_herbalist_village",
+      "min_level": 1,
+      "max_level": 10,
+      "required_quests": [
+        "quest_mooncap_beds"
+      ],
+      "previous_quest_id": "quest_mooncap_beds",
+      "objectives": [
+        {
+          "id": "kill_rooting_boars",
+          "type": 0,
+          "target": "Thistle Boar",
+          "count": 4
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 70
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 160
+        },
+        {
+          "type": "item",
+          "id": "tea_mooncap_steep",
+          "quantity": 1,
+          "chance": 1
+        }
+      ],
+      "gold_reward": 70,
+      "xp_reward": 160,
+      "icon_path": "res://icons/quests/wolf_hunt.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_rooted_beds.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_salvage_run": {
       "script": {
         "_extResource": "1"
@@ -17333,6 +19136,12 @@
           "type": "experience",
           "id": "",
           "quantity": 180
+        },
+        {
+          "type": "item",
+          "id": "item_quest_salvage_ledger",
+          "quantity": 1,
+          "chance": 1
         }
       ],
       "gold_reward": 120,
@@ -17579,6 +19388,12 @@
           "type": "experience",
           "id": "",
           "quantity": 2600
+        },
+        {
+          "type": "item",
+          "id": "item_quest_sealed_writ",
+          "quantity": 1,
+          "chance": 1
         }
       ],
       "reward_choice_count": 0,
@@ -17622,6 +19437,12 @@
           "type": "experience",
           "id": "",
           "quantity": 110
+        },
+        {
+          "type": "item",
+          "id": "item_quest_tide_marker",
+          "quantity": 1,
+          "chance": 1
         }
       ],
       "gold_reward": 70,
@@ -17742,6 +19563,7 @@
       "icon_path": "res://icons/quests/tideline.png",
       "map_marker": "collect",
       "is_repeatable": true,
+      "reset_hours": 24,
       "_sourceFile": "game/data/quests/quest_tideline_kelp.tres",
       "_scriptClass": "QuestData"
     },
@@ -17789,6 +19611,7 @@
       "icon_path": "",
       "map_marker": "",
       "is_repeatable": true,
+      "reset_hours": 24,
       "max_completions": 0,
       "_sourceFile": "game/data/quests/quest_watch_the_sky.tres",
       "_scriptClass": "QuestData"
@@ -17824,6 +19647,12 @@
           "type": "experience",
           "id": "",
           "quantity": 90
+        },
+        {
+          "type": "item",
+          "id": "item_quest_gull_feather_seal",
+          "quantity": 1,
+          "chance": 1
         }
       ],
       "gold_reward": 75,
@@ -17844,6 +19673,7 @@
       "difficulty": 1,
       "giver_npc_id": "npc_village_elder",
       "turn_in_npc_id": "npc_village_elder",
+      "next_quest_id": "quest_meadow_moth_swarm",
       "min_level": 1,
       "max_level": 10,
       "objectives": [
@@ -17864,6 +19694,11 @@
           "type": "experience",
           "id": "",
           "quantity": 150
+        },
+        {
+          "type": "item",
+          "id": "item_gear_cloak_canon",
+          "quantity": 1
         }
       ],
       "gold_reward": 100,
@@ -18649,9 +20484,7 @@
         "item_id": "potion_health_medium",
         "qty": 1
       },
-      "byproducts": [
-        {}
-      ],
+      "byproducts": [],
       "craft_time_sec": 0,
       "required_level": 2,
       "failure_rate": 0.1,
@@ -19713,6 +21546,7 @@
       "id": "road_cobblestone",
       "display_name": "Cobblestone Road",
       "description": "The capitol's cartway: set stone that carries trade and travelers at a fair clip.",
+      "world_kind": 1,
       "surface": 2,
       "speed_multiplier": 1.15,
       "clearance_m": 700,
@@ -19735,6 +21569,7 @@
       "id": "road_trail_dirt",
       "display_name": "Dirt Trail",
       "description": "A packed-earth footpath worn smooth by carts and boots. Beasts give it room.",
+      "world_kind": 0,
       "surface": 0,
       "speed_multiplier": 1.05,
       "clearance_m": 600,
@@ -25350,6 +27185,441 @@
       "_sourceFile": "game/data/skills/melee/synthetic_system_crash_exploiter.tres",
       "_scriptClass": "SkillSchema"
     },
+    "monster_bite": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "monster_bite",
+      "display_name": "Bite",
+      "description": "A short, savage bite. A body's own weapon, not a class verb -- no class may learn it, every beast may use it.",
+      "icon_path": "",
+      "skill_type": 0,
+      "target_type": 0,
+      "mana_cost": 0,
+      "cooldown": 6,
+      "cast_time": 0,
+      "animation_duration": 0.4,
+      "range": 2.2,
+      "aoe_radius": 0,
+      "effects": [
+        {
+          "type": "damage",
+          "value": 16
+        }
+      ],
+      "required_level": 1,
+      "required_class": "",
+      "_sourceFile": "game/data/skills/monster/monster_bite.tres",
+      "_scriptClass": "SkillSchema"
+    },
+    "monster_cleave": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "monster_cleave",
+      "display_name": "Cleave",
+      "description": "A wide, heavy swing that catches everything in front of the body.",
+      "icon_path": "",
+      "skill_type": 0,
+      "target_type": 0,
+      "mana_cost": 0,
+      "cooldown": 9,
+      "cast_time": 0,
+      "animation_duration": 0.5,
+      "range": 3,
+      "aoe_radius": 2.2,
+      "effects": [
+        {
+          "type": "damage",
+          "value": 22
+        }
+      ],
+      "required_level": 1,
+      "required_class": "",
+      "_sourceFile": "game/data/skills/monster/monster_cleave.tres",
+      "_scriptClass": "SkillSchema"
+    },
+    "monster_gloam_dust": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "monster_gloam_dust",
+      "display_name": "Gloam Dust",
+      "description": "A drifting scarf of glowing pollen flung from the wings; it burns cold where it settles and leaves the struck body too weak to answer. Magical, so it crits off the moth's own intelligence.",
+      "icon_path": "",
+      "skill_type": 1,
+      "target_type": 0,
+      "mana_cost": 0,
+      "cooldown": 10,
+      "cast_time": 0,
+      "animation_duration": 0.5,
+      "range": 10,
+      "aoe_radius": 0,
+      "damage_type": "magical",
+      "effects": [
+        {
+          "type": "damage",
+          "value": 26
+        },
+        {
+          "type": "debuff",
+          "effect_id": "debuff_weakness",
+          "duration": 8
+        }
+      ],
+      "required_level": 15,
+      "required_class": "",
+      "_sourceFile": "game/data/skills/monster/monster_gloam_dust.tres",
+      "_scriptClass": "SkillSchema"
+    },
+    "monster_grip": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "monster_grip",
+      "display_name": "Grip",
+      "description": "A cold hand closes: the body in reach stops moving for a breath.",
+      "icon_path": "",
+      "skill_type": 1,
+      "target_type": 0,
+      "mana_cost": 0,
+      "cooldown": 20,
+      "cast_time": 0,
+      "animation_duration": 0.5,
+      "range": 3,
+      "aoe_radius": 0,
+      "scope_bands": true,
+      "effects": [
+        {
+          "type": "debuff",
+          "effect_id": "stun_common",
+          "duration": 1.2
+        }
+      ],
+      "required_level": 1,
+      "required_class": "",
+      "_sourceFile": "game/data/skills/monster/monster_grip.tres",
+      "_scriptClass": "SkillSchema"
+    },
+    "monster_howl": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "monster_howl",
+      "display_name": "Howl",
+      "description": "A long call that drags at the legs of whatever hears it.",
+      "icon_path": "",
+      "skill_type": 1,
+      "target_type": 0,
+      "mana_cost": 0,
+      "cooldown": 18,
+      "cast_time": 0,
+      "animation_duration": 0.6,
+      "range": 8,
+      "aoe_radius": 0,
+      "scope_bands": true,
+      "effects": [
+        {
+          "type": "debuff",
+          "effect_id": "slow_common",
+          "duration": 4
+        }
+      ],
+      "required_level": 1,
+      "required_class": "",
+      "_sourceFile": "game/data/skills/monster/monster_howl.tres",
+      "_scriptClass": "SkillSchema"
+    },
+    "monster_leap_strike": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "monster_leap_strike",
+      "display_name": "Leap Strike",
+      "description": "Two long legs fold, then launch: the hopper crosses the gap in one bound and lands with both feet. Its reach is a leap, not a throw, so it is keyed RANGED and still closes after the hit.",
+      "icon_path": "",
+      "skill_type": 1,
+      "target_type": 0,
+      "mana_cost": 0,
+      "cooldown": 8,
+      "cast_time": 0,
+      "animation_duration": 0.45,
+      "range": 6,
+      "aoe_radius": 0,
+      "effects": [
+        {
+          "type": "damage",
+          "value": 12
+        }
+      ],
+      "required_level": 5,
+      "required_class": "",
+      "_sourceFile": "game/data/skills/monster/monster_leap_strike.tres",
+      "_scriptClass": "SkillSchema"
+    },
+    "monster_ooze": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "monster_ooze",
+      "display_name": "Corrosive Ooze",
+      "description": "A wet slap of jelly that clings and eats; the struck body drags its feet through the residue. The residue IS the slow -- one authored effect, not a second slow record.",
+      "icon_path": "",
+      "skill_type": 0,
+      "target_type": 0,
+      "mana_cost": 0,
+      "cooldown": 9,
+      "cast_time": 0,
+      "animation_duration": 0.5,
+      "range": 2,
+      "aoe_radius": 0,
+      "effects": [
+        {
+          "type": "damage",
+          "value": 9,
+          "min": 7,
+          "max": 11
+        },
+        {
+          "type": "slow",
+          "value": 25,
+          "duration": 3
+        }
+      ],
+      "required_level": 1,
+      "required_class": "",
+      "_sourceFile": "game/data/skills/monster/monster_ooze.tres",
+      "_scriptClass": "SkillSchema"
+    },
+    "monster_rend": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "monster_rend",
+      "display_name": "Rend",
+      "description": "Claws or teeth tear once, hard, where the body is softest.",
+      "icon_path": "",
+      "skill_type": 0,
+      "target_type": 0,
+      "mana_cost": 0,
+      "cooldown": 8,
+      "cast_time": 0,
+      "animation_duration": 0.4,
+      "range": 2.6,
+      "aoe_radius": 0,
+      "effects": [
+        {
+          "type": "damage",
+          "value": 24
+        }
+      ],
+      "required_level": 1,
+      "required_class": "",
+      "_sourceFile": "game/data/skills/monster/monster_rend.tres",
+      "_scriptClass": "SkillSchema"
+    },
+    "monster_slam": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "monster_slam",
+      "display_name": "Slam",
+      "description": "Both fists into the ground: a slow, heavy blow that shakes a small ring.",
+      "icon_path": "",
+      "skill_type": 0,
+      "target_type": 0,
+      "mana_cost": 0,
+      "cooldown": 12,
+      "cast_time": 0,
+      "animation_duration": 0.6,
+      "range": 3.5,
+      "aoe_radius": 3,
+      "effects": [
+        {
+          "type": "damage",
+          "value": 30
+        }
+      ],
+      "required_level": 1,
+      "required_class": "",
+      "_sourceFile": "game/data/skills/monster/monster_slam.tres",
+      "_scriptClass": "SkillSchema"
+    },
+    "monster_sow_bristle": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "monster_sow_bristle",
+      "display_name": "Bristle and Gore",
+      "description": "The sow roots in, her hide bristling hard as bark, and swings her tusks low. The bristle is a self shield pool: a `buff` entry would land on her target, a `shield` entry lands on the caster, which is what a guard posture means.",
+      "icon_path": "",
+      "skill_type": 0,
+      "target_type": 0,
+      "mana_cost": 0,
+      "cooldown": 16,
+      "cast_time": 0,
+      "animation_duration": 0.6,
+      "range": 3,
+      "aoe_radius": 0,
+      "effects": [
+        {
+          "type": "damage",
+          "value": 11
+        },
+        {
+          "type": "shield",
+          "value": 30,
+          "duration": 8
+        }
+      ],
+      "required_level": 5,
+      "required_class": "",
+      "_sourceFile": "game/data/skills/monster/monster_sow_bristle.tres",
+      "_scriptClass": "SkillSchema"
+    },
+    "monster_spit": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "monster_spit",
+      "display_name": "Spit",
+      "description": "A wet, stinging gobbet flung at whatever keeps its distance.",
+      "icon_path": "",
+      "skill_type": 1,
+      "target_type": 0,
+      "mana_cost": 0,
+      "cooldown": 7,
+      "cast_time": 0,
+      "animation_duration": 0.35,
+      "range": 9,
+      "aoe_radius": 0,
+      "effects": [
+        {
+          "type": "damage",
+          "value": 15
+        }
+      ],
+      "required_level": 1,
+      "required_class": "",
+      "_sourceFile": "game/data/skills/monster/monster_spit.tres",
+      "_scriptClass": "SkillSchema"
+    },
+    "monster_spore_burst": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "monster_spore_burst",
+      "display_name": "Spore Burst",
+      "description": "A puff of choking spores that catches everything standing close.",
+      "icon_path": "",
+      "skill_type": 1,
+      "target_type": 0,
+      "mana_cost": 0,
+      "cooldown": 11,
+      "cast_time": 0,
+      "animation_duration": 0.5,
+      "range": 6,
+      "aoe_radius": 2.8,
+      "effects": [
+        {
+          "type": "damage",
+          "value": 20
+        }
+      ],
+      "required_level": 1,
+      "required_class": "",
+      "_sourceFile": "game/data/skills/monster/monster_spore_burst.tres",
+      "_scriptClass": "SkillSchema"
+    },
+    "monster_tusk_charge": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "monster_tusk_charge",
+      "display_name": "Tusk Charge",
+      "description": "Head down, thistle shoulder first: the boar drives its tusks in and tears them out, and the wound keeps bleeding. The bleed is the skill's own ticked damage, not a second skill.",
+      "icon_path": "",
+      "skill_type": 0,
+      "target_type": 0,
+      "mana_cost": 0,
+      "cooldown": 14,
+      "cast_time": 0,
+      "animation_duration": 0.7,
+      "range": 3,
+      "aoe_radius": 0,
+      "effects": [
+        {
+          "type": "damage",
+          "value": 34
+        },
+        {
+          "type": "damage_over_time",
+          "value": 6,
+          "duration": 6,
+          "tick_interval": 2
+        }
+      ],
+      "required_level": 10,
+      "required_class": "",
+      "_sourceFile": "game/data/skills/monster/monster_tusk_charge.tres",
+      "_scriptClass": "SkillSchema"
+    },
+    "monster_void_bolt": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "monster_void_bolt",
+      "display_name": "Void Bolt",
+      "description": "A thrown knot of the old dark. A body that never learned a class can still spit this across a room.",
+      "icon_path": "",
+      "skill_type": 1,
+      "target_type": 0,
+      "mana_cost": 0,
+      "cooldown": 10,
+      "cast_time": 0,
+      "animation_duration": 0.5,
+      "range": 12,
+      "aoe_radius": 0,
+      "effects": [
+        {
+          "type": "damage",
+          "value": 34
+        }
+      ],
+      "required_level": 1,
+      "required_class": "",
+      "_sourceFile": "game/data/skills/monster/monster_void_bolt.tres",
+      "_scriptClass": "SkillSchema"
+    },
+    "monster_wail": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "monster_wail",
+      "display_name": "Wail",
+      "description": "A drawn-out cry that saps the legs of every hostile that hears it.",
+      "icon_path": "",
+      "skill_type": 1,
+      "target_type": 0,
+      "mana_cost": 0,
+      "cooldown": 15,
+      "cast_time": 0,
+      "animation_duration": 0.7,
+      "range": 7,
+      "aoe_radius": 0,
+      "scope_bands": true,
+      "effects": [
+        {
+          "type": "debuff",
+          "effect_id": "slow_common",
+          "duration": 4
+        }
+      ],
+      "required_level": 1,
+      "required_class": "",
+      "_sourceFile": "game/data/skills/monster/monster_wail.tres",
+      "_scriptClass": "SkillSchema"
+    },
     "akkan_aimed_shot": {
       "script": {
         "_extResource": "1"
@@ -27846,7 +30116,7 @@
         {
           "template_id": "coast_pecker",
           "bearing_deg": 40,
-          "reach_rad": 0.012,
+          "reach_rad": 0.785398,
           "count": 3,
           "level": 0,
           "radius_m": 9
@@ -27854,7 +30124,7 @@
         {
           "template_id": "coast_pecker",
           "bearing_deg": 300,
-          "reach_rad": 0.014,
+          "reach_rad": 1.570796,
           "count": 3,
           "level": 0,
           "radius_m": 9
@@ -27862,7 +30132,7 @@
         {
           "template_id": "gull_nestmaw",
           "bearing_deg": 170,
-          "reach_rad": 0.016,
+          "reach_rad": 2.356194,
           "count": 1,
           "level": 0,
           "radius_m": 6
@@ -27904,6 +30174,22 @@
           "count": 2,
           "level": 0,
           "radius_m": 6
+        },
+        {
+          "template_id": "wolf",
+          "bearing_deg": 75,
+          "reach_rad": 0.06,
+          "count": 4,
+          "level": 0,
+          "radius_m": 8
+        },
+        {
+          "template_id": "wolf",
+          "bearing_deg": 300,
+          "reach_rad": 0.08,
+          "count": 3,
+          "level": 0,
+          "radius_m": 8
         }
       ],
       "_sourceFile": "game/data/spawn_tables/spawn_starter_plains.tres",
@@ -27922,7 +30208,7 @@
         {
           "template_id": "salt_wretch",
           "bearing_deg": 20,
-          "reach_rad": 0.006,
+          "reach_rad": 0.628319,
           "count": 3,
           "level": 0,
           "radius_m": 8
@@ -27930,7 +30216,7 @@
         {
           "template_id": "salt_wretch",
           "bearing_deg": 200,
-          "reach_rad": 0.008,
+          "reach_rad": 1.256637,
           "count": 3,
           "level": 0,
           "radius_m": 8
@@ -27938,7 +30224,7 @@
         {
           "template_id": "mirage_hound",
           "bearing_deg": 110,
-          "reach_rad": 0.01,
+          "reach_rad": 1.884956,
           "count": 2,
           "level": 0,
           "radius_m": 10
@@ -27946,7 +30232,7 @@
         {
           "template_id": "mirage_hound",
           "bearing_deg": 290,
-          "reach_rad": 0.011,
+          "reach_rad": 2.513274,
           "count": 2,
           "level": 0,
           "radius_m": 10
@@ -27992,6 +30278,44 @@
       ],
       "_sourceFile": "game/data/spawn_tables/spawn_sundered_sea.tres",
       "_scriptClass": "SpawnTableData"
+    },
+    "spawn_sunken_vault": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "spawn_sunken_vault",
+      "display_name": "Sunken Vault shelf",
+      "zone_id": "zone_dungeon_sunken_vault",
+      "activate_radius_m": 0,
+      "deactivate_radius_m": 0,
+      "entries": [
+        {
+          "template_id": "rust_root_crab",
+          "bearing_deg": 30,
+          "reach_rad": 0.4,
+          "count": 3,
+          "level": 0,
+          "radius_m": 10
+        },
+        {
+          "template_id": "salt_wretch",
+          "bearing_deg": 120,
+          "reach_rad": 0.44,
+          "count": 2,
+          "level": 0,
+          "radius_m": 9
+        },
+        {
+          "template_id": "drowned_custodian",
+          "bearing_deg": 250,
+          "reach_rad": 0.42,
+          "count": 2,
+          "level": 0,
+          "radius_m": 8
+        }
+      ],
+      "_sourceFile": "game/data/spawn_tables/spawn_sunken_vault.tres",
+      "_scriptClass": "SpawnTableData"
     }
   },
   "species": {
@@ -28002,6 +30326,7 @@
       "id": "akkan",
       "display_name": "Akkan",
       "description": "Ancient warriors from the dark lands. Known for their strength and martial prowess.",
+      "model_id": "player_akkan_male",
       "icon_path": "res://icons/species/akkan.png",
       "default_skin_color": {
         "r": 0.6,
@@ -28107,6 +30432,7 @@
       "id": "human",
       "display_name": "Human",
       "description": "Versatile survivors of the eastern plains. Known for their adaptability and diplomatic skills.",
+      "model_id": "player_human_male",
       "icon_path": "res://icons/species/human.png",
       "default_skin_color": {
         "r": 0.9,
@@ -28222,6 +30548,7 @@
       "id": "synthetic",
       "display_name": "Synthetic",
       "description": "An emergent AI consciousness. Equal to humans in rights and capabilities.",
+      "model_id": "player_synthetic_male",
       "icon_path": "res://icons/species/synthetic.png",
       "default_skin_color": {
         "r": 0.7,
@@ -35173,6 +37500,26 @@
       "window_seconds": 3600,
       "_sourceFile": "game/data/world_bosses/world_boss_trench_sentinel.tres",
       "_scriptClass": "WorldBossData"
+    },
+    "vault_warden": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "vault_warden",
+      "boss_template_id": "vault_warden",
+      "display_name": "The Vault Warden",
+      "zone_id": "zone_dungeon_sunken_vault",
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "interval_seconds": 14400,
+      "first_delay_s": 1200,
+      "announce": true,
+      "window_seconds": 0,
+      "_sourceFile": "game/data/world_bosses/world_boss_vault_warden.tres",
+      "_scriptClass": "WorldBossData"
     }
   },
   "world_content": {
@@ -35185,12 +37532,12 @@
       "enemy_batches": [
         {
           "bearing_deg": 250,
-          "reach_rad": 0.018,
+          "reach_rad": 0.0055,
           "template_id": "wolf"
         },
         {
           "bearing_deg": 285,
-          "reach_rad": 0.022,
+          "reach_rad": 0.0065,
           "template_id": "wolf"
         },
         {
@@ -35209,103 +37556,103 @@
           "bearing_deg": 200,
           "frame": "spawn",
           "npc_id": "npc_village_elder",
-          "reach_rad": 0.009
+          "reach_rad": 0.0012
         },
         {
           "bearing_deg": 44,
           "frame": "spawn",
           "npc_id": "npc_blacksmith_village",
-          "reach_rad": 0.012
+          "reach_rad": 0.0011
         },
         {
           "bearing_deg": -14,
           "frame": "spawn",
           "npc_id": "npc_merchant_general",
-          "reach_rad": 0.013
+          "reach_rad": 0.0026
         },
         {
           "bearing_deg": 20,
           "frame": "spawn",
           "npc_id": "npc_herbalist_village",
-          "reach_rad": 0.012
+          "reach_rad": 0.0022
         },
         {
           "bearing_deg": -60,
           "frame": "spawn",
           "npc_id": "npc_banker_village",
-          "reach_rad": 0.011
+          "reach_rad": 0.0028
         },
         {
           "bearing_deg": 160,
           "frame": "spawn",
           "npc_id": "npc_skill_academy_village",
-          "reach_rad": 0.012
+          "reach_rad": 0.0027
         },
         {
           "bearing_deg": 110,
           "frame": "spawn",
           "npc_id": "npc_jeweler_haven",
-          "reach_rad": 0.012
+          "reach_rad": 0.0024
         },
         {
           "bearing_deg": 135,
           "frame": "spawn",
           "npc_id": "npc_tidewright_fenwick",
-          "reach_rad": 0.012
+          "reach_rad": 0.0025
         },
         {
           "bearing_deg": 60,
           "frame": "capitol",
           "npc_id": "npc_armory_capital",
-          "reach_rad": 0.005
+          "reach_rad": 0.0017
         },
         {
           "bearing_deg": -120,
           "frame": "capitol",
           "npc_id": "npc_skill_academy_capital",
-          "reach_rad": 0.005
+          "reach_rad": 0.0017
         },
         {
           "bearing_deg": -30,
           "frame": "capitol",
           "npc_id": "npc_black_market_fixer",
-          "reach_rad": 0.007
+          "reach_rad": 0.0017
         },
         {
           "bearing_deg": 0,
           "frame": "capitol",
           "npc_id": "npc_banker_capital",
-          "reach_rad": 0.007
+          "reach_rad": 0.0017
         },
         {
           "bearing_deg": 95,
           "frame": "capitol",
           "npc_id": "npc_blacksmith_capital",
-          "reach_rad": 0.006
+          "reach_rad": 0.0017
         },
         {
           "bearing_deg": 25,
           "frame": "capitol",
           "npc_id": "npc_merchant_capital",
-          "reach_rad": 0.006
+          "reach_rad": 0.0017
         },
         {
           "bearing_deg": -70,
           "frame": "capitol",
           "npc_id": "npc_herbalist_capital",
-          "reach_rad": 0.006
+          "reach_rad": 0.0017
         },
         {
           "bearing_deg": 150,
           "frame": "capitol",
           "npc_id": "npc_elder_capital",
-          "reach_rad": 0.006
+          "reach_rad": 0.0017
         },
         {
           "bearing_deg": -95,
           "frame": "capitol",
           "npc_id": "npc_concord_herald",
-          "reach_rad": 0.006
+          "reach_rad": 0.0017
         }
       ],
       "guards": [
@@ -35364,11 +37711,567 @@
           "reach_rad": 0.00045
         }
       ],
+      "biomes": [
+        {
+          "biome_id": 0,
+          "ground_color": {
+            "color": [
+              0.16,
+              0.26,
+              0.32,
+              1
+            ]
+          },
+          "detail_km2": 0,
+          "grass_km2": 0,
+          "name": "ocean_deep",
+          "stone_km2": 0,
+          "tree_km2": 0
+        },
+        {
+          "biome_id": 1,
+          "ground_color": {
+            "color": [
+              0.3,
+              0.44,
+              0.46,
+              1
+            ]
+          },
+          "detail_km2": 0,
+          "grass_km2": 0,
+          "name": "ocean_shelf",
+          "stone_km2": 0,
+          "tree_km2": 0
+        },
+        {
+          "biome_id": 2,
+          "ground_color": {
+            "color": [
+              0.72,
+              0.64,
+              0.45,
+              1
+            ]
+          },
+          "detail_km2": 80,
+          "grass_km2": 22000,
+          "name": "shore",
+          "stone_km2": 700,
+          "tree_km2": 12
+        },
+        {
+          "biome_id": 3,
+          "ground_color": {
+            "color": [
+              0.55,
+              0.53,
+              0.5,
+              1
+            ]
+          },
+          "detail_km2": 90,
+          "grass_km2": 30000,
+          "name": "alpine",
+          "stone_km2": 4200,
+          "tree_km2": 0
+        },
+        {
+          "biome_id": 4,
+          "ground_color": {
+            "color": [
+              0.7,
+              0.7,
+              0.62,
+              1
+            ]
+          },
+          "detail_km2": 90,
+          "grass_km2": 30000,
+          "name": "tundra",
+          "stone_km2": 2400,
+          "tree_km2": 0
+        },
+        {
+          "biome_id": 5,
+          "ground_color": {
+            "color": [
+              0.8,
+              0.68,
+              0.42,
+              1
+            ]
+          },
+          "detail_km2": 80,
+          "grass_km2": 9000,
+          "name": "desert",
+          "stone_km2": 700,
+          "tree_km2": 0
+        },
+        {
+          "biome_id": 6,
+          "ground_color": {
+            "color": [
+              0.38,
+              0.4,
+              0.24,
+              1
+            ]
+          },
+          "detail_km2": 116,
+          "grass_km2": 90000,
+          "name": "swamp",
+          "stone_km2": 350,
+          "tree_km2": 34
+        },
+        {
+          "biome_id": 7,
+          "ground_color": {
+            "color": [
+              0.26,
+              0.42,
+              0.32,
+              1
+            ]
+          },
+          "detail_km2": 190,
+          "grass_km2": 120000,
+          "name": "taiga",
+          "stone_km2": 1100,
+          "tree_km2": 150
+        },
+        {
+          "biome_id": 8,
+          "ground_color": {
+            "color": [
+              0.22,
+              0.45,
+              0.24,
+              1
+            ]
+          },
+          "detail_km2": 240,
+          "grass_km2": 190000,
+          "name": "forest",
+          "stone_km2": 800,
+          "tree_km2": 160
+        },
+        {
+          "biome_id": 9,
+          "ground_color": {
+            "color": [
+              0.4,
+              0.56,
+              0.3,
+              1
+            ]
+          },
+          "detail_km2": 330,
+          "grass_km2": 250000,
+          "name": "grassland",
+          "stone_km2": 2600,
+          "tree_km2": 60
+        },
+        {
+          "biome_id": 10,
+          "ground_color": {
+            "color": [
+              0.48,
+              0.58,
+              0.4,
+              1
+            ]
+          },
+          "detail_km2": 160,
+          "grass_km2": 170000,
+          "name": "alpine_meadow",
+          "stone_km2": 1800,
+          "tree_km2": 0
+        },
+        {
+          "biome_id": 11,
+          "ground_color": {
+            "color": [
+              0.28,
+              0.37,
+              0.46,
+              1
+            ]
+          },
+          "detail_km2": 0,
+          "grass_km2": 0,
+          "name": "lake",
+          "stone_km2": 0,
+          "tree_km2": 0
+        },
+        {
+          "biome_id": 12,
+          "ground_color": {
+            "color": [
+              0.3,
+              0.4,
+              0.45,
+              1
+            ]
+          },
+          "detail_km2": 0,
+          "grass_km2": 0,
+          "name": "river",
+          "stone_km2": 0,
+          "tree_km2": 0
+        },
+        {
+          "biome_id": 13,
+          "ground_color": {
+            "color": [
+              0.14,
+              0.38,
+              0.18,
+              1
+            ]
+          },
+          "detail_km2": 240,
+          "grass_km2": 220000,
+          "name": "jungle",
+          "stone_km2": 400,
+          "tree_km2": 170
+        },
+        {
+          "biome_id": 14,
+          "ground_color": {
+            "color": [
+              0.62,
+              0.55,
+              0.26,
+              1
+            ]
+          },
+          "detail_km2": 190,
+          "grass_km2": 140000,
+          "name": "savanna",
+          "stone_km2": 900,
+          "tree_km2": 20
+        },
+        {
+          "biome_id": 15,
+          "ground_color": {
+            "color": [
+              0.52,
+              0.52,
+              0.32,
+              1
+            ]
+          },
+          "detail_km2": 190,
+          "grass_km2": 140000,
+          "name": "steppe",
+          "stone_km2": 2000,
+          "tree_km2": 0
+        },
+        {
+          "biome_id": 16,
+          "ground_color": {
+            "color": [
+              0.55,
+              0.34,
+              0.26,
+              1
+            ]
+          },
+          "detail_km2": 90,
+          "grass_km2": 40000,
+          "name": "badlands",
+          "stone_km2": 4000,
+          "tree_km2": 0
+        }
+      ],
       "_sourceFile": "game/data/world_content/world_content_main.tres",
+      "_scriptClass": "WorldContentData"
+    },
+    "moon": {
+      "script": {
+        "_extResource": "1_world_content"
+      },
+      "id": "moon",
+      "display_name": "The Pale Stone - the regolith, the crater and the rim",
+      "biomes": [
+        {
+          "biome_id": 0,
+          "detail_km2": 5,
+          "grass_km2": 0,
+          "ground_color": {
+            "color": [
+              0.62,
+              0.62,
+              0.64,
+              1
+            ]
+          },
+          "name": "regolith"
+        },
+        {
+          "biome_id": 1,
+          "detail_km2": 0,
+          "grass_km2": 0,
+          "ground_color": {
+            "color": [
+              0.42,
+              0.43,
+              0.46,
+              1
+            ]
+          },
+          "name": "crater"
+        },
+        {
+          "biome_id": 2,
+          "detail_km2": 8,
+          "grass_km2": 0,
+          "ground_color": {
+            "color": [
+              0.72,
+              0.72,
+              0.73,
+              1
+            ]
+          },
+          "name": "rim"
+        }
+      ],
+      "_sourceFile": "game/data/world_content/world_content_moon.tres",
+      "_scriptClass": "WorldContentData"
+    },
+    "underworld": {
+      "script": {
+        "_extResource": "1_world_content"
+      },
+      "id": "underworld",
+      "display_name": "The Deep Root - the camp and the five bands",
+      "biomes": [
+        {
+          "biome_id": 0,
+          "detail_km2": 0,
+          "grass_km2": 0,
+          "ground_color": {
+            "color": [
+              0.17,
+              0.15,
+              0.19,
+              1
+            ]
+          },
+          "name": "camp"
+        },
+        {
+          "biome_id": 1,
+          "detail_km2": 18,
+          "grass_km2": 0,
+          "ground_color": {
+            "color": [
+              0.14,
+              0.12,
+              0.16,
+              1
+            ]
+          },
+          "name": "crag"
+        },
+        {
+          "biome_id": 2,
+          "detail_km2": 30,
+          "grass_km2": 0,
+          "ground_color": {
+            "color": [
+              0.16,
+              0.13,
+              0.11,
+              1
+            ]
+          },
+          "name": "dead_grove"
+        },
+        {
+          "biome_id": 3,
+          "detail_km2": 46,
+          "grass_km2": 0,
+          "ground_color": {
+            "color": [
+              0.2,
+              0.3,
+              0.24,
+              1
+            ]
+          },
+          "name": "mycelium"
+        },
+        {
+          "biome_id": 4,
+          "detail_km2": 34,
+          "grass_km2": 0,
+          "ground_color": {
+            "color": [
+              0.3,
+              0.28,
+              0.26,
+              1
+            ]
+          },
+          "name": "stalagmite"
+        },
+        {
+          "biome_id": 5,
+          "detail_km2": 130,
+          "grass_km2": 2200,
+          "ground_color": {
+            "color": [
+              0.22,
+              0.34,
+              0.24,
+              1
+            ]
+          },
+          "name": "odd_grasses"
+        }
+      ],
+      "_sourceFile": "game/data/world_content/world_content_underworld.tres",
+      "_scriptClass": "WorldContentData"
+    },
+    "zone_arena_coliseum": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "zone_arena_coliseum",
+      "display_name": "Haven Coliseum (elimination room)",
+      "arena_covers": [
+        {
+          "mode": 0,
+          "layout": [
+            [
+              0.78,
+              0
+            ],
+            [
+              0,
+              0.78
+            ],
+            [
+              -0.78,
+              0
+            ],
+            [
+              0,
+              -0.78
+            ],
+            [
+              0.55,
+              0.55
+            ],
+            [
+              -0.55,
+              0.55
+            ],
+            [
+              0.55,
+              -0.55
+            ],
+            [
+              -0.55,
+              -0.55
+            ]
+          ],
+          "rock_size": {
+            "v3": [
+              3,
+              7,
+              3
+            ]
+          }
+        }
+      ],
+      "_sourceFile": "game/data/world_content/world_content_zone_arena_coliseum.tres",
+      "_scriptClass": "WorldContentData"
+    },
+    "zone_arena_sandpit": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "zone_arena_sandpit",
+      "display_name": "Haven Sandpit (team deathmatch room)",
+      "arena_covers": [
+        {
+          "mode": 1,
+          "layout": [
+            [
+              0.45,
+              0.35
+            ],
+            [
+              -0.45,
+              0.35
+            ],
+            [
+              0.45,
+              -0.35
+            ],
+            [
+              -0.45,
+              -0.35
+            ],
+            [
+              0.15,
+              -0.45
+            ],
+            [
+              -0.15,
+              0.45
+            ],
+            [
+              0.3,
+              0
+            ],
+            [
+              -0.3,
+              0
+            ]
+          ],
+          "rock_size": {
+            "v3": [
+              6,
+              5,
+              3
+            ]
+          }
+        }
+      ],
+      "_sourceFile": "game/data/world_content/world_content_zone_arena_sandpit.tres",
       "_scriptClass": "WorldContentData"
     }
   },
   "worlds": {
+    "bench": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "bench",
+      "display_name": "The Bench",
+      "kind": 0,
+      "offline": 2,
+      "parent_world": "",
+      "radius_m": 100,
+      "gravity_force": 20,
+      "has_atmosphere": true,
+      "orbit_radius_m": 0,
+      "orbit_period_days": 0,
+      "orbit_phase_rad": 0,
+      "orbit_inclination_rad": 0,
+      "lore": "The prototype scale the village is measured on: a hundred-metre globe whose paving is authored wide enough to carry the plaza frame. A shrine on a marble, not a planet.",
+      "terrain_backend_id": "sundered",
+      "content_world": "main",
+      "plaza_flat_ang": 1.1,
+      "plaza_flat_full_ang": 0.66,
+      "_sourceFile": "game/data/worlds/world_bench.tres",
+      "_scriptClass": "WorldData"
+    },
     "main": {
       "script": {
         "_extResource": "1"
@@ -35595,13 +38498,6 @@
       "spawn_points": [
         {
           "v3": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
-          "v3": [
             60,
             0,
             40
@@ -35616,9 +38512,9 @@
         }
       ],
       "bind_point": {
-        "x": 0,
+        "x": 10,
         "y": 0,
-        "z": 0
+        "z": 50
       },
       "npcs": [],
       "loot_multiplier": 1,
@@ -35714,21 +38610,22 @@
       },
       "ambient_light_energy": 0.5,
       "environment_path": "",
+      "music": "vault_descent",
       "has_weather": true,
       "weather_type": "fog",
       "spawn_points": [
         {
           "v3": [
+            6.260705,
             0,
-            0,
-            0
+            -24.26322
           ]
         }
       ],
       "bind_point": {
-        "x": 0,
+        "x": 6.260705,
         "y": 0,
-        "z": 0
+        "z": -24.26322
       },
       "npcs": [],
       "loot_multiplier": 2,
@@ -35738,6 +38635,62 @@
       "instance_time_limit": 3600,
       "horde_config_id": "vault_seal",
       "_sourceFile": "game/data/zones/zone_dungeon_forest_depths.tres",
+      "_scriptClass": "ZoneData"
+    },
+    "zone_dungeon_sunken_vault": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "zone_dungeon_sunken_vault",
+      "display_name": "The Sunken Vault",
+      "description": "A flooded strongroom under the old coast road, its ledger still nailed to a drowned door. The water came in through a seam nobody signed off on, and the things left to guard the deposit kept their orders. Difficulty: Hard.",
+      "pvp_mode": 0,
+      "level_requirement": 20,
+      "max_level": 999,
+      "allowed_factions": [],
+      "blocked_species": [],
+      "respawn_at_bind": true,
+      "respawn_timer": 6,
+      "bounds": null,
+      "zone_center": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "zone_radius": 160,
+      "ambient_light_color": {
+        "r": 0.1,
+        "g": 0.14,
+        "b": 0.2,
+        "a": 1
+      },
+      "ambient_light_energy": 0.4,
+      "environment_path": "",
+      "music": "vault_descent",
+      "has_weather": false,
+      "weather_type": "",
+      "spawn_points": [
+        {
+          "v3": [
+            3.16409,
+            0,
+            -0.292646
+          ]
+        }
+      ],
+      "bind_point": {
+        "x": 3.16409,
+        "y": 0,
+        "z": -0.292646
+      },
+      "npcs": [],
+      "loot_multiplier": 2.5,
+      "xp_multiplier": 2.5,
+      "is_instanced": true,
+      "instance_capacity": 5,
+      "instance_time_limit": 3600,
+      "horde_config_id": "boss_gauntlet",
+      "_sourceFile": "game/data/zones/zone_dungeon_sunken_vault.tres",
       "_scriptClass": "ZoneData"
     },
     "zone_forest_meadow": {
@@ -35769,16 +38722,10 @@
       },
       "ambient_light_energy": 0.85,
       "environment_path": "",
+      "music": "synmergia_theme",
       "has_weather": true,
       "weather_type": "fog",
       "spawn_points": [
-        {
-          "v3": [
-            0,
-            0,
-            0
-          ]
-        },
         {
           "v3": [
             50,
@@ -35802,9 +38749,9 @@
         }
       ],
       "bind_point": {
-        "x": 0,
+        "x": 40,
         "y": 0,
-        "z": 0
+        "z": 53.33333
       },
       "npcs": [],
       "loot_multiplier": 1,
@@ -35848,12 +38795,31 @@
       "spawn_points": [
         {
           "v3": [
+            40.174,
             0,
+            47.878
+          ]
+        },
+        {
+          "v3": [
+            -108.253,
             0,
-            0
+            62.5
+          ]
+        },
+        {
+          "v3": [
+            32.559,
+            0,
+            -184.651
           ]
         }
       ],
+      "bind_point": {
+        "x": -11.839972,
+        "y": 0,
+        "z": -24.757892
+      },
       "_sourceFile": "game/data/zones/zone_gull_island.tres",
       "_scriptClass": "ZoneData"
     },
@@ -35891,13 +38857,6 @@
       "spawn_points": [
         {
           "v3": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
-          "v3": [
             12,
             0,
             8
@@ -35914,7 +38873,7 @@
       "bind_point": {
         "x": 0,
         "y": 0,
-        "z": 0
+        "z": 8
       },
       "npcs": [
         "npc_armory_capital",
@@ -36040,16 +38999,10 @@
       },
       "ambient_light_energy": 1,
       "environment_path": "res://environments/day_01.tres",
+      "music": "synmergia_theme",
       "has_weather": false,
       "weather_type": "clear",
       "spawn_points": [
-        {
-          "v3": [
-            0,
-            0,
-            0
-          ]
-        },
         {
           "v3": [
             50,
@@ -36066,9 +39019,9 @@
         }
       ],
       "bind_point": {
-        "x": 0,
+        "x": 10,
         "y": 0,
-        "z": 0
+        "z": 40
       },
       "npcs": [],
       "loot_multiplier": 1,
@@ -36112,12 +39065,38 @@
       "spawn_points": [
         {
           "v3": [
+            20.521,
             0,
+            56.382
+          ]
+        },
+        {
+          "v3": [
+            -41.042,
             0,
-            0
+            -112.763
+          ]
+        },
+        {
+          "v3": [
+            169.145,
+            0,
+            -61.564
+          ]
+        },
+        {
+          "v3": [
+            -225.526,
+            0,
+            82.085
           ]
         }
       ],
+      "bind_point": {
+        "x": -19.225691,
+        "y": 0,
+        "z": -8.965087
+      },
       "world_id": "main",
       "_sourceFile": "game/data/zones/zone_sun_pans.tres",
       "_scriptClass": "ZoneData"
@@ -36158,10 +39137,15 @@
           "v3": [
             0,
             0,
-            0
+            11.459
           ]
         }
       ],
+      "bind_point": {
+        "x": 0,
+        "y": 0,
+        "z": 11.459156
+      },
       "world_id": "main",
       "_sourceFile": "game/data/zones/zone_sundered_sea.tres",
       "_scriptClass": "ZoneData"
@@ -36195,16 +39179,10 @@
       },
       "ambient_light_energy": 1,
       "environment_path": "",
+      "music": "synmergia_theme",
       "has_weather": false,
       "weather_type": "clear",
       "spawn_points": [
-        {
-          "v3": [
-            0,
-            0,
-            0
-          ]
-        },
         {
           "v3": [
             10,
@@ -36223,7 +39201,7 @@
       "bind_point": {
         "x": 0,
         "y": 0,
-        "z": 0
+        "z": 5
       },
       "npcs": [
         "npc_blacksmith_village",

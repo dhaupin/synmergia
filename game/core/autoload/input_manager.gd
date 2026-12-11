@@ -184,7 +184,13 @@ func _on_gameplay_state_changed(_state: int = 0) -> void:
 		var mm = get_node_or_null("/root/MenuManager")
 		if mm != null and mm.get("_is_menu_open"):
 			_virtual_joystick.set_panels_open(true)
-	else:
+	elif _virtual_joystick != null:
+		# A device whose gate is closed never mounted a HUD, so there is
+		# nothing to hide -- and calling through the null fired a SCRIPT
+		# ERROR on every desktop that entered PLAYING (`Invalid call.
+		# Nonexistent function 'hide_joystick' in base 'Nil'`). The same
+		# guard already stood on the not-gameplay branch above; this is the
+		# gameplay half of one law, not a second one.
 		_virtual_joystick.hide_joystick()
 
 
@@ -615,7 +621,12 @@ func get_movement_input() -> Vector2:
 	if _input_mode == InputMode.CONTROLLER and _controller_left_stick.length() > 0:
 		return _controller_left_stick
 
-	if _input_mode == InputMode.TOUCH and _joystick_active:
+	# The touch HUD is a live source whenever it is MOUNTED AND VISIBLE, not
+	# only when the device's default mode happens to be TOUCH. A desktop player
+	# who turns the controls on in Settings (or a test that does the same)
+	# mounted a stick whose drag moved nothing, because the mode was still
+	# KEYBOARD_MOUSE. The priority stays Controller > touch > keyboard.
+	if _joystick_active and _touch_hud_live():
 		return _joystick_offset / _joystick_max_radius
 
 	# Keyboard: the InputMap actions are the ONLY source. The old legs OR-ed in
@@ -638,12 +649,18 @@ func get_camera_input() -> Vector2:
 	if _input_mode == InputMode.CONTROLLER:
 		return _controller_right_stick
 
-	if _input_mode == InputMode.TOUCH:
+	if _touch_hud_live():
 		var move := _camera_move
 		_camera_move = Vector2.ZERO
 		return move
 
 	return Vector2.ZERO
+
+## Is the touch HUD mounted AND on screen? A hidden HUD keeps `CanvasLayer`
+## input alive (see hide_joystick's note), so visibility is the honest test of
+## "this HUD is capturing touches right now" -- the same test a player reads.
+func _touch_hud_live() -> bool:
+	return _virtual_joystick != null and _virtual_joystick.visible
 
 func get_joystick_position() -> Vector2:
 	return _joystick_offset

@@ -174,6 +174,18 @@ func execute_skill(caster: Node, skill: Skill, target: Node = null, ground_posit
 		# sweep must not hit it a second time.
 		if skill.hitbox_size > 0:
 			create_hitbox(caster, skill, target, ground_position, result.targets_hit)
+			# ...and because the sweep SKIPS every body it seeded, the
+			# target-side riders this cast DEFERRED -- control, DoT, teleport
+			# and the authored debuffs -- would never land on the body the
+			# cast actually hit. A damage skill's slow/bleed was therefore
+			# inert on its primary target: a hitbox cast with no direct damage
+			# (a grip) was seeded with nothing and worked, which is why the
+			# defect hid. Re-run the rider pass for exactly the bodies the
+			# sweep will skip, so the two paths stay complementary: no double
+			# apply, no miss.
+			for hit_body in result.targets_hit:
+				if hit_body != null and is_instance_valid(hit_body):
+					_apply_skill_effects(skill, caster, hit_body)
 
 	return result
 

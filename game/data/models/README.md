@@ -25,7 +25,10 @@ The `.tres` record is the only place a GLB path is named. Actors use
 | npcs | `npc_village_elder` | `npcs/npc_village_elder.glb` |
 | npcs | `npc_merchant_general` | `npcs/npc_merchant_general.glb` |
 | npcs | `npc_academy_trainer` | `npcs/npc_academy_trainer.glb` |
-| npcs | `npc_guard_village` | `npcs/npc_guard_village.glb` |
+| npcs | `npc_herbalist_village` | `npcs/npc_herbalist_village.glb` |
+| npcs | `npc_ferryman_sundered` | `npcs/npc_ferryman_sundered.glb` |
+| npcs | `npc_tidewright_fenwick` | `npcs/npc_tidewright_fenwick.glb` |
+| npcs | `npc_deep_warden` | `npcs/npc_deep_warden.glb` |
 | players | `player_human_male` | `players/player_human_male.glb` |
 | players | `player_human_female` | `players/player_human_female.glb` |
 | players | `player_akkan_male` | `players/player_akkan_male.glb` |
@@ -38,26 +41,38 @@ The `.tres` record is the only place a GLB path is named. Actors use
 attachment points. `EnemyData`, `NPCData` and `GuardData` keep gameplay fields
 and point at the record with `model_id`.
 
-## NPC bodies are borrowed, one data line each
+## Nine bespoke NPC bodies, ten records over them
 
-No bespoke guard, elder, merchant or trainer art exists, and the agent VM has
-no Blender, so every humanoid NPC record borrows a body from the registry
-above. This is reuse, not new art: the stand-in is chosen to make the plaza
-read as more than one person, and replacing it is one `model_id` line.
+Blender 4.3.2 is installed and staged since round 43, so an NPC body is
+GENERATED, not borrowed: `scripts/gen_<role>_model.py` builds one silhouette
+per role out of box / cone / cylinder primitives and exports through the shared
+`scripts/model_export_lib.py`. That export bakes the authored stance as the
+rest pose and rebuilds every inverse bind, so a body stands as one piece (the
+round-48 defect: every part drew 1.385-1.415 m from its vertices). Round 49
+added four more, built on one shared vocabulary in `scripts/npc_body_lib.py`
+(the guards' 14-bone chain, one part helper set, one idle+walk pair).
 
-| Who | Body | Why this one |
+| Body | Generator | Records that wear it |
 |---|---|---|
-| Village smithy, capital smithy | `npc_blacksmith_village` | the one authored NPC model |
-| Town and gate guards | `player_human_male` | a uniform: every guard wears the same body |
-| Village elder, trainer, ferryman | `player_human_male` | human village roles |
-| Village merchant, jeweler, harbour NPCs | `player_human_female` | a second human silhouette |
-| Village banker, tidewright, capital banker and herald | `player_synthetic_male` / `player_synthetic_female` | the synthetic species is allied to humans, so it lives in Haven |
-| Capital fixer, capital trainer, deep warden | `player_akkan_male` | the akkan body only stands outside a human village (akkan are hostile to humans) |
+| `npc_blacksmith_village` | `gen_blacksmith_model.py` | village smithy, capital smithy |
+| `npc_guard_village` | `gen_guard_model.py` | town and gate guards (one uniform) |
+| `npc_village_elder` | `gen_elder_model.py` | village elder |
+| `npc_merchant_general` | `gen_merchant_model.py` | village merchant general |
+| `npc_academy_trainer` | `gen_trainer_model.py` | village and capital skill academy |
+| `npc_herbalist_village` | `gen_herbalist_model.py` | village herbalist |
+| `npc_ferryman_sundered` | `gen_ferryman_model.py` | Sundered ferryman |
+| `npc_tidewright_fenwick` | `gen_tidewright_model.py` | Haven tidewright |
+| `npc_deep_warden` | `gen_warden_model.py` | Deep Warden |
 
-The Haven village authors **eight NPC records over five distinct bodies**, so
-three roles repeat a body. That is the floor this registry reaches without new
-art, and `test_npc_anim_roots.gd` states it as a measured count, not a claim of
-variety.
+Ten records still borrow a player body, and the borrow is a data line, not
+art: the village banker and capital banker (`player_synthetic_male`), the
+capital herald (`player_synthetic_female`), the capital elder, capital
+herbalist, jeweler and Salvor wreck (`player_human_female`), the capital
+merchant and capital armory (`player_human_male`), and the capital black market
+fixer (`player_akkan_male`, the akkan body standing outside a human village).
+Each body above is gated by its own `probe_<role>_model.gd`, and
+`probe_npc_bodies_bounds.gd` sweeps all nine for a continuous stack and an
+identity rest bind.
 
 A placeholder cylinder ships in three NPC scenes (`village_elder.tscn`,
 `merchant_general.tscn`, `deep_warden.tscn`) as `BodyMesh`.

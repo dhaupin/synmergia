@@ -50,6 +50,14 @@ func _run() -> void:
 		if r["unshaded"]:
 			unshaded += 1
 	print("CENSUS unshaded (billboard-ish) meshes in range: %d" % unshaded)
+	# The census also DELIVERS a verdict: a boot that draws nothing near the
+	# player is the failure this probe exists to answer, and a bare count line
+	# is not a receipt (scripts/vacuous_check.sh).
+	if _rows.is_empty():
+		print("FAIL: scene census (no visible mesh within %d m) ---" % int(NEAR_M))
+		quit(1)
+		return
+	print("PASS: scene census (%d meshes in range) ---" % _rows.size())
 	quit(0)
 
 

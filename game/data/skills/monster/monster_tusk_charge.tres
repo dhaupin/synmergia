@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="SkillSchema" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/skill.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "monster_tusk_charge"
+display_name = "Tusk Charge"
+description = "Head down, thistle shoulder first: the boar drives its tusks in and tears them out, and the wound keeps bleeding. The bleed is the skill's own ticked damage, not a second skill."
+icon_path = ""
+skill_type = 0
+target_type = 0
+mana_cost = 0
+cooldown = 14.0
+cast_time = 0.0
+animation_duration = 0.7
+range = 3.0
+aoe_radius = 0.0
+effects = [{"type": "damage", "value": 34}, {"type": "damage_over_time", "value": 6, "duration": 6.0, "tick_interval": 2.0}]
+required_level = 10
+required_class = ""

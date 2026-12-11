@@ -62,6 +62,10 @@ func _run() -> void:
 	rookie.stats["vitality"] = 9
 	root.add_child(rookie)
 	esvc._entities["trial_rookie"] = rookie
+	# The lesson only counts if the quest is HELD: credit on a quest the
+	# player does not have is a no-op, so a probe that skips this proves
+	# nothing about the credit path.
+	_check("rookie carries the trial quest", qs.accept_quest("trial_rookie", "quest_arena_trial"))
 
 	var stone: Vector3 = Vector3(14, 2.5, 0)
 	_check("rookie queues solo", \
@@ -130,7 +134,7 @@ func _run() -> void:
 	_check("trial win payout landed (%d XP + %d gold)" % [int(rewards.trial_win_xp), int(rewards.trial_win_gold)], \
 		int(pm.experience) >= int(rewards.trial_win_xp) and int(pm.gold) >= int(rewards.trial_win_gold))
 	xp_before = int(pm.experience)
-	_check("quest credit: KILL 'marshal's dummies' ticked", \
+	_check("quest credit: the trial win ticked the trial quest's KILL objective", \
 		_quest_ticked(qs, "trial_rookie", "win_trial"))
 
 	# ---- 6. Home + stats restored ----------------------------------------
@@ -147,18 +151,28 @@ func _run() -> void:
 		quit(1)
 
 func _quest_ticked(qs, pid: String, obj_id: String) -> bool:
-	# The quest may not be IN_PROGRESS for a stub player (no accept
-	# flow in this probe); the contract under test is the CREDIT CALL
-	# routing, verified by update_quest_progress not erroring and the
-	# quest data existing with the right target.
+	# What the trial win must do, measured on the PLAYER's own quest state:
+	# the credited objective is complete, and the name the bout host credits
+	# is the name the quest's objective names. Round 45 changed the record's
+	# target to a village enemy name while the host kept crediting its own
+	# constant, so the win credited nothing; this leg pins both halves to one
+	# name without reading either from a copy.
+	var progress: Dictionary = qs.get_quest_progress(pid, "quest_arena_trial")
+	if progress.is_empty():
+		return false
 	var qdata = qs._load_quest_data("quest_arena_trial")
-	if qdata == null:
+	if qdata == null or qdata.objectives.is_empty():
 		return false
-	var objectives: Array = qdata.objectives
-	if objectives.is_empty():
+	var authored: String = str(qdata.objectives[0].get("target", ""))
+	if str(qdata.objectives[0].get("id", "")) != obj_id or authored == "":
 		return false
-	return str(objectives[0].get("target", "")) == "marshal's dummies" \
-		and str(objectives[0].get("id", "")) == obj_id
+	var host = root.get_node_or_null("BoutHostService")
+	if host == null or authored != str(host.TRIAL_DUMMY_NAME):
+		return false
+	for obj in progress.get("objectives", []):
+		if str(obj.get("id", "")) == obj_id:
+			return int(obj.get("current", 0)) >= int(obj.get("required", 1))
+	return false
 
 func _check(label: String, cond: bool) -> void:
 	_checks += 1

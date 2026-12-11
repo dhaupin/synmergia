@@ -21,7 +21,13 @@ const VILLAGE_NPCS: Array[String] = [
 	"npc_banker_village",
 	"npc_tidewright_fenwick",
 ]
-const WANTED: Array[String] = ["quest_drill_yard", "quest_market_ledger"]
+const WANTED: Array[String] = [
+	"quest_drill_yard",
+	"quest_market_ledger",
+	# Round 52's chain: the herbalist's two-step mooncap thread.
+	"quest_mooncap_beds",
+	"quest_rooted_beds",
+]
 
 var _pass: int = 0
 var _fail: int = 0
@@ -55,6 +61,18 @@ func _run() -> void:
 		var ed = load("res://data/enemies/%s" % str(f))
 		if ed != null and "display_name" in ed:
 			enemy_names[str(ed.display_name)] = true
+	# The marshal's trial dummies are FABRICATED at bout time and are
+	# entity-free, so no data/enemies record names them. The name lives on
+	# the bout host as its own constant; read it from there instead of typing
+	# a second copy (the naming lint pins the same anomaly). Round 45 changed
+	# the quest to a real enemy name to satisfy this sweep, which silently
+	# broke the credit: the host still credits its own constant.
+	var bout_host = root.get_node_or_null("BoutHostService")
+	if bout_host != null and "TRIAL_DUMMY_NAME" in bout_host:
+		enemy_names[str(bout_host.TRIAL_DUMMY_NAME)] = true
+	_ok("the bout host names its fabricated trial dummies",
+		bout_host != null and "TRIAL_DUMMY_NAME" in bout_host,
+		"(%s)" % ("missing" if bout_host == null else "ok"))
 	var dialogue_npcs: Dictionary = {}
 	for f in DirAccess.get_files_at("res://data/dialogues"):
 		if not str(f).ends_with(".tres"):

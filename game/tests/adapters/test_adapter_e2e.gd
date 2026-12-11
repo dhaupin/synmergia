@@ -3,14 +3,18 @@ extends SceneTree
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 
 func _init() -> void:
-	var ok := true
-	if not _test_full_persistence_cycle():
-		push_error("FAIL: full_persistence_cycle")
-		ok = false
-	if not _test_batch_operations():
-		push_error("FAIL: batch_operations")
-		ok = false
-	quit(0 if ok else 1)
+	var legs := 0
+	var failed := 0
+	var names: Array[String] = [
+		"full_persistence_cycle", "batch_operations",
+	]
+	for leg in names:
+		legs += 1
+		if not call("_test_" + leg):
+			push_error("FAIL: " + leg)
+			failed += 1
+	print("--- test_adapter_e2e: %d passed, %d failed (legs) ---" % [legs - failed, failed])
+	quit(0 if failed == 0 else 1)
 
 func _test_full_persistence_cycle() -> bool:
 	# Simulate multiple services sharing the same adapter layer

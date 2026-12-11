@@ -9,6 +9,13 @@
 ##      details, stones and grass did not, so a flower or a grass blade could
 ##      grow on a riverbed under the sheet. Cattails and mycelium are the
 ##      shallow-water plants the marsh law wants, so they stay legal.
+##      WETNESS IS A PROPERTY OF THE GROUND, not of the props: the layer now
+##      refuses a detail under water, so a chunk whose only wet evidence was a
+##      drowned flower would report dry -- measured 2026-12-10, 963 of 4000
+##      worldwide directions hold standing water and the old prop-based sample
+##      found none. W therefore reads the water surface against the terrain at
+##      the chunk's OWN cell points, which is the same field the scatter law
+##      reads.
 ##   G  THE CARPET. Grass has ONE placement path -- the near-field carpet the
 ##      player actually walks on (`_grass_advance`). The chunk record once
 ##      carried a second blade list that nothing read, so the legs here build
@@ -35,6 +42,10 @@ const WATER_CHUNKS := 72
 const CARPET_CHUNKS := 6
 ## How many WET chunks to build a grass carpet for (the water half of the law).
 const WET_CARPET_CHUNKS := 3
+## How many cell points per chunk the WETNESS scan reads. The chunk's own
+## centre is one of them, so a lake smaller than a chunk is still seen.
+const WET_SITES := 16
+
 ## The snow scan: how many chunks to classify, how many snowy ones to test,
 ## how many candidate sites per chunk, and how many carpets to build.
 const SNOW_SCAN := 400
@@ -144,15 +155,18 @@ func _road_leg(keys: Array) -> void:
 ## sample must contain water, and the carpet on those chunks must hold blades
 ## above the waterline.
 func _water_leg() -> void:
+	var seed: PackedByteArray = TerrainGen.world_seed_bytes()
 	var wet_keys: Array = []
 	var drowned: int = 0
+	var deepest: float = 0.0
 	var worst: String = ""
 	var worst_depth: float = 0.0
 	for i in range(WATER_CHUNKS):
 		var dir: Vector3 = _fib_dir(i, WATER_CHUNKS)
 		var key: int = PropChunk.chunk_for_dir(dir, DEPTH)
+		if _chunk_wet(key, seed) and not wet_keys.has(key):
+			wet_keys.append(key)
 		var d: Dictionary = _layer.derive_fresh(key)
-		var chunk_wet: bool = false
 		for inst in d.get("instances", []):
 			if int(inst.get("family", -1)) != PropLayer.FAMILY_DETAIL:
 				continue
@@ -161,52 +175,50 @@ func _water_leg() -> void:
 				continue
 			var depth2: float = _water_depth(inst["dir"], float(inst["h"]))
 			if depth2 > PropLayer.WATER_MARGIN:
-				chunk_wet = true
 				drowned += 1
 				if depth2 > worst_depth:
 					worst_depth = depth2
 					worst = "detail %.2f m under" % depth2
 		for st in d.get("stones", []):
-			if _water_depth(st["dir"], float(st["h"])) > PropLayer.WATER_MARGIN:
-				chunk_wet = true
-		if chunk_wet and not wet_keys.has(key):
-			wet_keys.append(key)
+			var st_depth: float = _water_depth(st["dir"], float(st["h"]))
+			if st_depth > PropLayer.WATER_MARGIN:
+				drowned += 1
+				if st_depth > worst_depth:
+					worst_depth = st_depth
+					worst = "stone %.2f m under" % st_depth
+		deepest = maxf(deepest, _chunk_wet_depth(key, seed))
 	_ok("W1 the sample reached standing water (control)", wet_keys.size() > 0,
 		"%d of %d chunks wet" % [wet_keys.size(), WATER_CHUNKS])
 	_ok("W2 no land detail under standing water", drowned == 0,
 		"%d sites%s" % [drowned, ("  worst: " + worst) if worst != "" else ""])
-	_wet_carpet_leg(wet_keys)
+	_ok("W2b the sample's water is real depth on the GROUND (control)",
+		deepest > PropLayer.WATER_MARGIN, "deepest %.2f m over the land" % deepest)
+	_water_carpet_leg()
 
 
-## The carpet on the wet chunks: blades stand ABOVE the waterline (control), and
-## none of them stands under it. This is the water half of the cover law on the
-## one grass path that exists.
-func _wet_carpet_leg(wet_keys: Array) -> void:
-	var first_batch: int = _layer.carpet_batches.size()
-	for i in range(mini(WET_CARPET_CHUNKS, wet_keys.size())):
-		var key: int = int(wet_keys[i])
-		var node := Node3D.new()
-		get_root().add_child(node)
-		_layer._grass_enqueue(key, node)
-		var guard: int = 0
-		while _layer._grass_jobs.has(key) and guard < 400:
-			_layer._grass_advance(50.0)
-			guard += 1
-		node.queue_free()
-	var dry: int = 0
+## The carpet the player walks on, read against the water surface: it works at
+## all (control) and no blade of it stands under standing water.
+##
+## Why the carpet is built on a CLEAR chunk, not on a wet one: a deep-water
+## chunk grows no blades at all (the biome owns that, not the water law), so a
+## carpet built there asserted nothing -- measured 2026-12-10, a 240-direction
+## scan found no chunk that is wet AND dry AND grassy at once. The blades are
+## then judged against the water surface at their own directions, which is the
+## law this leg exists for.
+func _water_carpet_leg() -> void:
+	var blades: Array = _neighbour_carpet()
 	var drowned: int = 0
 	var worst_depth: float = 0.0
-	for bi in range(first_batch, _layer.carpet_batches.size()):
-		for b in _layer.carpet_batches[bi]:
-			var depth: float = _water_depth(b["dir"], float(b["h"]))
-			if depth > PropLayer.WATER_MARGIN:
-				drowned += 1
-				worst_depth = maxf(worst_depth, depth)
-			else:
-				dry += 1
-	_ok("W3 the wet chunks' carpet has blades above the waterline (control)", dry > 0, "%d blades" % dry)
+	for b in blades:
+		var depth: float = _water_depth(b["dir"], float(b["h"]))
+		if depth > PropLayer.WATER_MARGIN:
+			drowned += 1
+			worst_depth = maxf(worst_depth, depth)
+	_ok("W3 the carpet still works (control)", blades.size() > 0,
+		"%d blades on a clear grass chunk" % blades.size())
 	_ok("W4 no carpet blade under standing water", drowned == 0,
-		"%d blades%s" % [drowned, ("  worst %.2f m under" % worst_depth) if drowned > 0 else ""])
+		"%d of %d blades%s" % [drowned, blades.size(),
+			("  worst %.2f m under" % worst_depth) if drowned > 0 else ""])
 
 
 ## G: the near-field carpet keeps off the drawn ribbon.
@@ -372,6 +384,11 @@ func _snow_leg() -> void:
 ## A carpet on the first non-snowy grass chunk the scan meets: the control that
 ## the carpet is not simply dead everywhere.
 func _dry_neighbour_blades() -> int:
+	return _neighbour_carpet().size()
+
+
+## The blades that clear chunk's carpet installed (each {dir, h}).
+func _neighbour_carpet() -> Array:
 	for i in range(SNOW_SCAN):
 		var key: int = PropChunk.chunk_for_dir(_fib_dir(i, SNOW_SCAN), DEPTH)
 		var center: Vector3 = PropChunk.chunk_center_dir(key, DEPTH)
@@ -388,12 +405,12 @@ func _dry_neighbour_blades() -> int:
 			_layer._grass_advance(50.0)
 			guard += 1
 		node.queue_free()
-		var n: int = 0
+		var out: Array = []
 		for bi in range(first_batch, _layer.carpet_batches.size()):
-			n += _layer.carpet_batches[bi].size()
-		if n > 0:
-			return n
-	return 0
+			out.append_array(_layer.carpet_batches[bi])
+		if out.size() > 0:
+			return out
+	return []
 
 
 ## Every scattered site in a chunk record, flattened to {dir, family}.
@@ -453,6 +470,33 @@ func _ribbon_offset_m(dir: Vector3, seed: PackedByteArray) -> float:
 	if st.x <= 0.0:
 		return 1.0e9
 	return (1.0 - st.x) * TerrainGen.ROAD_ANG * RADIUS_M
+
+
+## Is any of this chunk's own cell points under standing water? The water
+## surface against the TERRAIN, which is the field the scatter law reads -- the
+## props cannot answer this any more, because the layer refuses them in water.
+func _chunk_wet(key: int, seed: PackedByteArray) -> bool:
+	return _chunk_wet_depth(key, seed) > PropLayer.WATER_MARGIN
+
+
+## The deepest standing water at this chunk's cell points (0.0 when dry).
+func _chunk_wet_depth(key: int, seed: PackedByteArray) -> float:
+	var best: float = 0.0
+	var center: Vector3 = PropChunk.chunk_center_dir(key, DEPTH)
+	best = maxf(best, _ground_wet_depth(center, seed))
+	for j in range(WET_SITES):
+		var dir: Vector3 = PropChunk.cell_point(key, float(j) / float(WET_SITES),
+			fmod(float(j) * 0.6180339887, 1.0), DEPTH)
+		best = maxf(best, _ground_wet_depth(dir, seed))
+	return best
+
+
+## Standing-water depth over the LAND at one direction (never a prop's).
+func _ground_wet_depth(dir: Vector3, seed: PackedByteArray) -> float:
+	var ws: float = float(_prov.water_surface(dir))
+	if ws < -1.0e8:
+		return 0.0
+	return ws - TerrainGen.terrain_height(dir, seed)
 
 
 func _water_depth(dir: Vector3, h: float) -> float:
