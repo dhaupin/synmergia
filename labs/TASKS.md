@@ -18,6 +18,40 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-11e -- mycelium: the receipt is implemented, not just filed
+
+The three findings from 2026-12-11d are now a patch: `artifacts/play/lane-receipt.patch`
+(33.5 KB, 9 files), built on today's `dhaupin/mycelium` main and checked
+against it. The clone under `artifacts/mycelium` is BEHIND that main (it lacks
+the lane-visibility work), so the patch was rebuilt on `artifacts/mycelium-next`
+(a clean clone) and diffed against `artifacts/mycelium-base`.
+
+What the patch does:
+
+- `MYCS3` manifest gains `lane` (with `lane_id` and `spec_hash`), `space`, and
+  `saturation`. Optional and additive; absence means unrecorded.
+- `stats()` / `verify()` answer `lane`, `space`, `scanned` (`"vectors"` or
+  `"codes"`) and the saturation block; `db.lane` and `db.scanned` are
+  properties.
+- `search(source="codes")` ranks decoded codes, the honest read path.
+- `MyceliumDB.open` refuses a second `space` on one store.
+- `docs/LANE_RECEIPT.md` is the vendor-neutral receipt spec (any store, one
+  JSON block, bound to a git commit and the artifact digest).
+- Conformance: every golden field must still match, and only `lane`, `space`
+  and `saturation` may be added; a new test pins both directions.
+- `manifest_mb` and friends moved from 3 to 6 decimals, because 0.001 on both
+  the raw and the compressed size hid whether compression ran.
+
+Measured on the 259 real skill records, on the patched clone: manifest lane
+`d4.v1.d4.b4.q6`, `spec_hash` 8a6aea1c..., space `skills@6c0887b913f6cade`,
+saturation 0 / 1036 coordinates, `scanned` `"vectors"` with recall@5 1.0 for the
+live store and `"codes"` with recall@5 0.6973 for the artifact. Full suite on
+the patched clone: 569 passed, 9 skipped. On a clean checkout the patch applies
+with `git apply -p1` and the focused set is 40 passed.
+
+Not pushed: this chat can reach `dhaupin/synmergia` only. The patch is the
+hand-off.
+
 ## 2026-12-11d -- mycelium: the artifact does not say which space it is in
 
 Three issues on `dhaupin/mycelium` (#46, #47, #48) after measuring the 4D
