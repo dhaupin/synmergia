@@ -322,9 +322,15 @@ func _create_menu_item(panel_id: String, text: String, hotkey: String, icon: Str
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.flat = false
 
-	var display_text := "%s %s" % [icon, text] if icon != "" else text
+	# ONE shortcut stamp. The icon for a plain panel IS the bracketed hotkey
+	# ("[I]" for Inventory), so composing icon + hotkey printed the key twice:
+	# round 59's frame read "[I] Inventory  [I]". A hotkey owns the one stamp;
+	# a special row with no hotkey falls back to its own glyph.
+	var display_text := text
 	if hotkey != "":
-		display_text = "%s  [%s]" % [display_text, hotkey]
+		display_text = "%s  [%s]" % [text, hotkey]
+	elif icon != "":
+		display_text = "%s %s" % [icon, text]
 	btn.text = display_text
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.tooltip_text = "%s (Hotkey: %s)" % [text, hotkey] if hotkey != "" else text

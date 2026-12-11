@@ -18,6 +18,99 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-11c -- round 61: every fresh body spawned inside the arena gate, and the world lane could not be talked to
+
+Round 59 left six defects. This round fixed them, and found the reason a
+first boot looked broken.
+
+**The starter village was a coliseum spawn.** `_build_arena_gateway` placed the
+stone with `Vector3(14,0,0).normalized()`, which is the SPAWN's own direction
+(`SPAWN_CENTER` is +X). The 10 x 6 x 4 trigger box therefore sat 1 m ABOVE the
+spawn, not east of it: every fresh body spawned inside it, queued for the bout
+and was carried into Haven Coliseum ~1 s after boot (`Player exited zone
+zone_village_center` -> `Entered: Haven Coliseum`, measured in the ring, in the
+door lane AND in `test_splash_to_play`). The world then wedged (main thread
+100%, `/health` dead, log stops after the lobby notice). The stone now sits on
+`ARENA_STONE_ARC_M` = 26 m of surface arc off the spawn, in TerrainGen's own
+bearing frame. Measured after: the door answers 107 rows with 7 world rows at
+spawn (guards, elder, smithy, forest gateway) and the body stays in the
+village. The coliseum instance itself is still unverified -- entering it is the
+same wedge, so treat the bout lane as open, not proven.
+
+**A `world:` handle now reaches the world lane, and Talk works.** Three causes,
+all in the round-59 refusal:
+
+- `AgentDriver._act_handle` searched the CONTROL tab order for `world:<id>`,
+  which only the body-projected world lane carries. It now routes every
+  `world:` handle to `_act_world_handle` (snapshot row first, then the entity
+  id itself via the new `A11yService.activate_world_id`), so an act does not die
+  because the VIEW that published it moved on. Refusals name the cause:
+  `out of reach` / `disabled` / `no live body` / `the verb did nothing`.
+- `_activate_world`'s Talk branch asked for `interact` / `_on_interact`. No body
+  in this tree has either; the NPC's door is `on_interact(player)`.
+- `NPCEntity.on_interact(player: Entity)` was the last wall: the open-world body
+  is `GlobeWorldPlayer` (CharacterBody3D), not an `Entity`, so `call` threw
+  "not a subclass of the expected argument class" and every Talk act answered
+  "the verb did nothing". The parameter is `Node` now (duck-typed on
+  `entity_id`, the only field the four dispatch legs read).
+
+Receipt: `test_world_handle_act` (new, [agent]) boots the 20 km main world,
+waits for a `Talk <npc>` row, and asserts the body carries `on_interact`, that
+`activate_world_id` runs it, that `driver.act(handle)` answers ok:true, and that
+a dead handle is refused by name: **8/8**. 100 m and 45 s were not enough to
+publish a village (0 rows); the shipped seat is what a probe must boot.
+
+**The wire no longer answers ok:true for a no-op.** Three verbs, pinned by the
+new `test_agent_verbs` (**23/23**): `move` speaks `back`/`left`/`right` too and
+refuses an unknown word by name (the old reader dropped them silently --
+`move {back:1}` moved 0.00 m); `attack` refuses a target beyond the skill's own
+`range` and reports the distance (`50.0 m` vs `2.5 m`, where the old answer was
+ok:true 30 times); `look` answers the angle it applied in degrees and names the
+milliradian unit (0.8 mrad = 0.046 deg, which used to look exactly like a
+no-op).
+
+**The player's own body was half-size.** `scripts/gen_player_models.py`
+`box()` added a 1 m cube and then set `scale = size / 2` (the factor for the
+engine's default 2 m cube), so every part shipped at half its authored size
+while the bones kept their spacing: torso measured 0.18 x 0.20 x 0.12 against
+the authored 0.36 x 0.40 x 0.24, union 0.585 x 1.633 x 0.200 -- the ~8
+disconnected cuboids in round 59's frame. `scale = size` now, six GLBs
+regenerated, `profiles.json` heights re-measured, and `test_player_body_parts`
+(new) fails the old asset (23 stranded parts) and passes the new one
+(**19/0**). Not seen in a live world session: only the mounted asset.
+
+**The HUD gained the two surfaces it never had, and lost a debug line.**
+`self_frame.gd` (health/mana/XP of the local body, gated by
+`show_health_bars`) and `skill_bar.gd` (the body's OWN `skillbar`, the array
+`use_skill(slot)` casts from -- round 59's level-1 Warrior skills were castable
+but drawn nowhere) install from `hud_layer.gd`. The spawn-truth line
+(`mesh:f16 ... | dev`) is hidden and follows the F11 debug overlay. The compact
+toast band starts at y 72 so the zone banner no longer paints over the menu
+bar's hero card. Gates: `--set ui` = 122 passed, 1 failed (`test_splash_to_play`
+timed out on the arena spawn above). With the stone moved, that same test runs
+to **18 passed, 0 failed** and the player stays in the village with `Talk
+Village Elder` / `Talk Village Smithy` rows published. No frame was read this
+round, so the new bars and the 800x450 clipping are unverified pixels.
+
+**World dressing: the plaza refused every prop.** `TerrainGen.in_settlement`
+refused trees, rocks, stones, tufts and flowers across the whole 320 m paving
+(a mesh-resolution law) while the authored ring reaches only 60 m. Nearest
+tree was 323.7 m; it is 116.7 m now, with 373 stones and 18 details in the
+belt, and every belt prop clears by >= 6 m (`terrain_provider.in_settlement_reserve`,
+75 m). The radial striations and long seams were the skin projecting `pos.xz`
+with `SPAWN_CENTER` on +X: one UV axis was constant (measured 0.000 m of UV per
+metre of ground) and is now 1.000/1.000 in the seat's own tangent frame. Grass
+covers 16 of 16 bearing sectors (54,827 blades, 101 within 17 m). The village
+slabs are `BoxMesh`/`PrismMesh` with side faces -- no geometry defect, two-tone
+is the unlit wall plus the day fill.
+
+**Lobby and menu copy.** Six fixes: a disabled CTA looks disabled in every
+variation (the theme's neutral disabled box, not a darkened green); lobby lines
+show display names, not ids; the menu shortcut is stamped once; the Back chip
+is named `BackButton` and `any_ui_open()` prunes freed panels; a class pick
+shows a `Selected:` summary and a species change clears the class; the combat
+live region speaks without BBCode. 16 UI tests pass.
+
 ## 2026-12-11b -- round 60: the shipped client had no loader, because .gitignore hid it
 
 Round 59 measured `/game/game.js` -> 404 on `synmergia.creadev.org` while

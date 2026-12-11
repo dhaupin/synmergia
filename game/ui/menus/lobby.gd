@@ -102,8 +102,12 @@ func _refresh_character_list() -> void:
 		var cd := _blob_to_character_data(blob)
 		if cd:
 			_characters.append(cd)
-			var label := "%s  *  Lv %d  %s  %s" % [
-				cd.display_name, cd.level, cd.species_id, cd.class_id
+			# A player reads NAMES, never ids: round 59's fold heard
+			# "Hero Lv 1 human human_warrior". Every name resolves from the
+			# hydrated record's own display_name, never a prefix trim.
+			var label := "%s  *  Lv %d  %s %s" % [
+				cd.display_name, cd.level,
+				_species_name(cd), _class_name(cd)
 			]
 			_char_list.add_item(label)
 
@@ -130,8 +134,38 @@ func _on_item_selected(idx: int) -> void:
 	if idx >= 0 and idx < _characters.size():
 		var cd: CharacterData = _characters[idx]
 		_info_label.text = "%s * %s %s * Zone: %s" % [
-			cd.display_name, cd.species_id, cd.class_id, cd.zone_id
+			cd.display_name, _species_name(cd), _class_name(cd), _zone_name(cd.zone_id)
 		]
+
+
+## The three name resolvers below are the ONE place a saved id becomes speech.
+## A record that failed to hydrate falls back to its id BY NAME (the player
+## still needs to see which character broke), never to an empty string.
+func _species_name(cd: CharacterData) -> String:
+	if cd.species_data != null and String(cd.species_data.display_name) != "":
+		return String(cd.species_data.display_name)
+	var record = DataService.get_species(cd.species_id) if DataService != null and DataService.has_method("get_species") else null
+	if record != null and String(record.display_name) != "":
+		return String(record.display_name)
+	return cd.species_id
+
+
+func _class_name(cd: CharacterData) -> String:
+	if cd.class_data != null and String(cd.class_data.display_name) != "":
+		return String(cd.class_data.display_name)
+	if cd.class_data == null:
+		cd.class_data = CharacterData.load_class(cd.class_id)
+	if cd.class_data != null and String(cd.class_data.display_name) != "":
+		return String(cd.class_data.display_name)
+	return cd.class_id
+
+
+func _zone_name(zone_id: String) -> String:
+	if DataService != null and DataService.has_method("get_zone"):
+		var zone = DataService.get_zone(zone_id)
+		if zone != null and String(zone.display_name) != "":
+			return String(zone.display_name)
+	return zone_id
 
 func _on_item_activated(idx: int) -> void:
 	_selected_index = idx

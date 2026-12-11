@@ -58,6 +58,12 @@ const COMPACT_VISIBLE_MAX: int = 3
 ## The stack's own margins.
 const STACK_EDGE: float = 10.0
 const STACK_TOP: float = 8.0
+## Where a COMPACT stack starts. Measured on round 59's 800x450 frame
+## (artifacts/play/world/03-spawn-800.png): the menu bar's hero card and its
+## star stop at canvas y 64, and the compact band at y 8 painted the zone
+## banner ON TOP of the hero card. The top-left bar is a full-rect Control, so
+## its own rect cannot be a keep-out; its measured height is.
+const STACK_TOP_COMPACT: float = 72.0
 ## The wide column starts under the minimap (x -215..-10, y 12..288 in
 ## hud_layer.tscn), which is why it does not start at the top edge.
 const STACK_TOP_WIDE: float = 150.0
@@ -556,7 +562,7 @@ static func _left_column(viewport: Vector2, keep_out: Array, centre: Rect2,
 		var width: float = minf(float(w), maxf(80.0, viewport.x - 2.0 * STACK_EDGE))
 		if width < MIN_BAND_W:
 			continue
-		var top: float = STACK_TOP
+		var top: float = STACK_TOP_COMPACT
 		for k in keep_out:
 			if not (k is Rect2) or not _spans(k, top, limit):
 				continue
@@ -575,7 +581,7 @@ static func _top_band(viewport: Vector2, keep_out: Array, centre: Rect2,
 		card_h: float) -> Rect2:
 	var limit: float = centre.position.y - KEEP_OUT_GAP
 	var width: float = minf(STACK_WIDTH_COMPACT, maxf(80.0, viewport.x - 2.0 * STACK_EDGE))
-	var rect := Rect2(STACK_EDGE, STACK_TOP, width, maxf(0.0, limit - STACK_TOP))
+	var rect := Rect2(STACK_EDGE, STACK_TOP_COMPACT, width, maxf(0.0, limit - STACK_TOP_COMPACT))
 	rect = _drop_below(rect, keep_out)
 	if _band_ok(rect, keep_out, centre, viewport, card_h):
 		return rect
@@ -635,7 +641,7 @@ static func solve(viewport: Vector2, toast_height: float,
 		# centre as the waiting row's place and say that nothing can be shown.
 		var w: float = minf(STACK_WIDTH_COMPACT, maxf(80.0, viewport.x - 2.0 * STACK_EDGE))
 		var gate: float = minf(limit, centre.position.y - KEEP_OUT_GAP)
-		rect = Rect2(STACK_EDGE, STACK_TOP, w, maxf(0.0, gate - STACK_TOP))
+		rect = Rect2(STACK_EDGE, STACK_TOP_COMPACT, w, maxf(0.0, gate - STACK_TOP_COMPACT))
 		placed_compact = true
 
 	var room: float = maxf(0.0, rect.size.y - maxf(0.0, reserved))
@@ -851,11 +857,12 @@ func _create_and_show_toast(data: Dictionary) -> void:
 	msg_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	msg_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	if compact:
-		# A compact card is ONE line: a wrapped 230 px column is taller than
-		# the band it is allowed to use. A trimmed line is never a dead end --
-		# the tooltip and the panel's a11y text carry the whole sentence.
-		msg_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
-		msg_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		# A compact card WRAPS (round 59: "Arena lobby OPEN -- bout sta..."
+		# was a one-line trim, so the player read half a sentence). The stack
+		# law measures the card's real height and shows fewer cards, so a
+		# taller card costs a card, never a clipped line. The tooltip and the
+		# panel's a11y text still carry the whole sentence.
+		msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		msg_lbl.tooltip_text = String(data.get("message", ""))
 		msg_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 		msg_lbl.custom_minimum_size = Vector2(0, 0)
