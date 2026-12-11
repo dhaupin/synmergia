@@ -68,13 +68,18 @@ static func build(data: UIThemeData = null) -> Theme:
 	theme.set_constant("h_separation", "Button", data.space("sm"))
 
 	# Primary: the one CTA per screen (brand green, dark text for contrast).
+	# A DISABLED button is one look for every variation -- the neutral surface,
+	# not a darker version of the accent. Round 59's frame showed the disabled
+	# "Enter World" CTA still painting green (bg.darkened(0.35)), so the primary
+	# read as ENABLED while `observe` said disabled:true. Passing the same
+	# neutral box the default Button uses makes "disabled" a state, not a shade.
 	_install_button_variation(theme, "PrimaryButton", colors.accent_green,
 		colors.accent_green.darkened(0.12), colors.accent_green_dark,
-		Color(0.05, 0.1, 0.08), data)
+		Color(0.05, 0.1, 0.08), data, disabled, colors.text_disabled)
 	# Danger: destructive actions only.
 	_install_button_variation(theme, "DangerButton", colors.error,
 		colors.error.darkened(0.12), colors.error.darkened(0.3),
-		Color(0.12, 0.02, 0.02), data)
+		Color(0.12, 0.02, 0.02), data, disabled, colors.text_disabled)
 	# Ghost: secondary actions that must not compete with the CTA.
 	theme.set_type_variation("GhostButton", "Button")
 	var ghost := _flat(Color(0, 0, 0, 0), border, 1, radius)
@@ -257,7 +262,8 @@ static func _install_toggle(theme: Theme, data: UIThemeData) -> void:
 	theme.set_icon("unchecked_mirrored", "CheckButton", UIStyles.make_toggle_icon(false))
 
 static func _install_button_variation(theme: Theme, type_name: String, bg: Color,
-		hover_bg: Color, pressed_bg: Color, font_color: Color, data: UIThemeData) -> void:
+		hover_bg: Color, pressed_bg: Color, font_color: Color, data: UIThemeData,
+		disabled_box: StyleBoxFlat, disabled_font: Color) -> void:
 	theme.set_type_variation(type_name, "Button")
 	var radius := data.radius("md")
 	var pad := data.space("md")
@@ -270,13 +276,13 @@ static func _install_button_variation(theme: Theme, type_name: String, bg: Color
 	theme.set_stylebox("normal", type_name, box)
 	theme.set_stylebox("hover", type_name, hover)
 	theme.set_stylebox("pressed", type_name, down)
-	theme.set_stylebox("disabled", type_name, _flat(bg.darkened(0.35), bg.darkened(0.5), 1, radius))
+	theme.set_stylebox("disabled", type_name, disabled_box)
 	theme.set_stylebox("focus", type_name, UIStyles.create_focus_style(radius))
 	theme.set_font_size("font_size", type_name, data.font_size("label"))
 	theme.set_color("font_color", type_name, font_color)
 	theme.set_color("font_hover_color", type_name, font_color)
 	theme.set_color("font_pressed_color", type_name, font_color)
-	theme.set_color("font_disabled_color", type_name, font_color.darkened(0.3))
+	theme.set_color("font_disabled_color", type_name, disabled_font)
 
 static func _install_label_variation(theme: Theme, type_name: String, size: int, color: Color) -> void:
 	theme.set_type_variation(type_name, "Label")

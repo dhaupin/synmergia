@@ -108,6 +108,12 @@ func _ready() -> void:
 
 	layer = LAYER_HUD
 	_setup_accessibility()
+	# Both read the local body themselves and are optional at runtime, so they
+	# are installed BEFORE the display settings pass (which gates SelfFrame's
+	# HP bar) and long before the first frame. The authored scene stays one
+	# panel per concept; these two are the always-on gameplay furniture.
+	_install_self_frame()
+	_install_skill_bar()
 	_apply_display_settings()
 	var pc := get_node_or_null("/root/PlayerConfig")
 	if pc != null and pc.has_signal("setting_changed") \
@@ -179,7 +185,10 @@ const FPS_REFRESH_SEC: float = 0.25
 ## tree is named "HPBar", and TargetFrame's numeric "HPLabel" is that bar's
 ## readout. There are NO floating enemy health bars in this build, so this is
 ## the setting's full reach -- it is not a general "hide all HP" switch.
-const HEALTH_BAR_WIDGETS: Array = ["TargetFrame", "BossHealthBar", "PartyFrames"]
+## SelfFrame joined the list at round 61: the body the player IS had no
+## readout at all, so `show_health_bars` had nothing of the player's own to
+## gate (round 59 measured it: Max Health 200 in the sheet, no bar on screen).
+const HEALTH_BAR_WIDGETS: Array = ["SelfFrame", "TargetFrame", "BossHealthBar", "PartyFrames"]
 const HEALTH_BAR_NODES: Array = ["HPBar", "HPLabel"]
 
 var _fps_counter: Label = null
@@ -313,6 +322,34 @@ func _on_high_contrast_changed(_enabled: bool) -> void:
 
 ## Installs the HordeBar widget (horde/wave encounter display). Lives
 ## outside the .tscn so the widget is optional at runtime.
+## The player's own health/mana/experience readout (ui/hud/self_frame.gd).
+## Installed at runtime for the same reason HordeBar is: a missing script
+## disables one widget, never the HUD.
+func _install_self_frame() -> void:
+	if _find("SelfFrame") != null:
+		return
+	var SelfFrameScript := load("res://ui/hud/self_frame.gd")
+	if not SelfFrameScript:
+		return
+	var frame: Control = SelfFrameScript.new()
+	frame.name = "SelfFrame"
+	add_child(frame)
+
+
+## The always-on hotbar drawn from the body's own `skillbar`
+## (ui/hud/skill_bar.gd). The authored ActionBar is a UIPanel -- a scrimmed
+## menu -- so it was never a play-time surface; this one is.
+func _install_skill_bar() -> void:
+	if _find("SkillBar") != null:
+		return
+	var SkillBarScript := load("res://ui/hud/skill_bar.gd")
+	if not SkillBarScript:
+		return
+	var bar: Control = SkillBarScript.new()
+	bar.name = "SkillBar"
+	add_child(bar)
+
+
 func _install_horde_bar() -> void:
 	var HordeBarScript := load("res://ui/components/horde_bar.gd")
 	if not HordeBarScript:

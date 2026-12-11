@@ -251,11 +251,13 @@ func _carpet_leg(road_keys: Array) -> void:
 	_ok("G3 no carpet blade under standing water", drowned == 0, "%d blades" % drowned)
 
 
-## V: the boot plaza is AUTHORED ground -- the flat disc the village stands on.
-## Nothing OBSTRUCTS it: a tree through the village hall, a boulder in the
-## plaza, stones and flowers on the paving is the same collision one layer up.
-## The retired per-face draw enforced a spawn-clear disc; the clipmap's prop
-## layer is now the sole scatterer and enforced nothing.
+## V: the settlement is AUTHORED ground, and its RESERVE is the authored ring
+## (round 61). Nothing OBSTRUCTS it: a tree through the village hall, a
+## boulder on the plaza is the same collision one layer up. The reserve is the
+## widest village_frames row plus a margin (SETTLEMENT_RESERVE_M), NOT the whole
+## 320 m paving -- that refusal left the boot view with no tree or rock for
+## 320 m (round-59 frames), so V5 is the other half of the law: the paving
+## OUTSIDE the reserve grows scenery again.
 ##
 ## The plaza is painted GRASS, so its carpet stays: the refusal is
 ## family-aware, and the control that proves it is that grass is still there
@@ -266,29 +268,35 @@ const SETTLEMENT_BLOCKERS: Array = ["tree", "rock", "boulder", "stone", "detail"
 func _settlement_leg() -> void:
 	var inside: Dictionary = {"tree": 0, "rock": 0, "boulder": 0, "stone": 0, "detail": 0, "tuft": 0}
 	var outside: int = 0
+	var paving_scenery: int = 0
 	var worst: String = ""
 	var worst_m: float = 1.0e9
 	var chunks: int = 0
+	var reserve_ang: float = float(_prov.SETTLEMENT_RESERVE_M) / RADIUS_M
 	for key in _settlement_chunk_keys():
 		chunks += 1
 		var d: Dictionary = _layer.derive_fresh(key)
 		for rec in _all_sites(d):
 			var dir: Vector3 = rec["dir"]
 			var m: float = dir.angle_to(TerrainGen.SPAWN_CENTER) * RADIUS_M
-			if m < TerrainGen.SPAWN_FLAT_FULL_ANG * RADIUS_M:
+			if m < reserve_ang * RADIUS_M:
 				inside[rec["family"]] = int(inside[rec["family"]]) + 1
 				if m < worst_m:
 					worst_m = m
 					worst = "%s %.0f m from the plaza centre" % [rec["family"], m]
 			else:
 				outside += 1
+				if m < TerrainGen.SPAWN_FLAT_FULL_ANG * RADIUS_M and SETTLEMENT_BLOCKERS.has(rec["family"]):
+					paving_scenery += 1
 	var blocking: int = 0
 	for fam in SETTLEMENT_BLOCKERS:
 		blocking += int(inside[fam])
 	_ok("V1 the boot plaza was sampled (chunks around the spawn centre)", chunks > 0, "%d chunks" % chunks)
 	_ok("V2 those chunks DO grow props off the plaza (control)", outside > 0, "%d sites" % outside)
-	_ok("V3 nothing OBSTRUCTS the plaza (the village's authored ground)", blocking == 0,
+	_ok("V3 nothing OBSTRUCTS the settlement reserve (%.0f m ring)" % float(_prov.SETTLEMENT_RESERVE_M), blocking == 0,
 		"%s%s" % [str(inside), ("  worst: " + worst) if worst != "" else ""])
+	_ok("V5 the paving OUTSIDE the reserve grows scenery (the round-59 bare disc is gone)",
+		paving_scenery > 0, "%d blocker sites between the reserve and the 320 m paving edge" % paving_scenery)
 	# The carpet is the grass the player walks on (the derived record's blade
 	# field is a different pass), so V4 reads the carpet the plaza actually
 	# installs -- the control that the refusal is family-aware, not a bald disc.

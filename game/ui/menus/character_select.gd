@@ -28,6 +28,10 @@ var _presentation_row: Control = null
 @onready var back_button: Button = $BackButton
 
 var _class_header: Label = null
+## The visible confirmation of the CHOICE. Round 59: picking a class changed
+## nothing on screen except the far-away Enter World button, so a player (and a
+## reviewer reading a frame) could not tell what was selected.
+var _selection_summary: Label = null
 
 signal character_confirmed(data: CharacterData)
 
@@ -46,7 +50,55 @@ func _ready() -> void:
 	if UIStyles:
 		UIStyles.apply_accessibility(back_button, "Back to lobby", "Returns to the character lobby without creating")
 		UIStyles.apply_accessibility(play_button, "Enter World", "Creates the chosen character and enters the world immediately")
+	_ensure_selection_summary()
 	_load_species()
+
+
+## One line in the bottom bar between Back and Enter World: the exact
+## species + class the button would send, in display names, or what is still
+## missing. Created here, named here, so a frame can point at it.
+func _ensure_selection_summary() -> void:
+	if _selection_summary != null and is_instance_valid(_selection_summary):
+		return
+	var label := Label.new()
+	label.name = "SelectionSummary"
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	label.anchor_left = 0.5
+	label.anchor_right = 0.5
+	label.anchor_top = 1.0
+	label.anchor_bottom = 1.0
+	label.offset_left = -220.0
+	label.offset_right = 220.0
+	label.offset_top = -112.0
+	label.offset_bottom = -84.0
+	label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(label)
+	_selection_summary = label
+	_refresh_selection_summary()
+
+
+## The summary reads the SELECTION state, never a second copy of it.
+func _refresh_selection_summary() -> void:
+	if _selection_summary == null or not is_instance_valid(_selection_summary):
+		return
+	var species_name: String = String(selected_species.display_name) if selected_species else ""
+	# NOT `class_name`: that word is reserved.
+	var picked_class: String = String(selected_class.display_name) if selected_class else ""
+	if picked_class == "":
+		if species_name != "":
+			_selection_summary.text = "Choose a class for your %s" % species_name
+		else:
+			_selection_summary.text = "Choose a species"
+		_selection_summary.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+		UIStyles.apply_accessibility(_selection_summary, _selection_summary.text, "Nothing selected yet")
+		return
+	_selection_summary.text = "Selected: %s %s" % [species_name, picked_class]
+	_selection_summary.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	UIStyles.apply_accessibility(_selection_summary, _selection_summary.text, "The character Enter World will create")
 
 
 func _load_species() -> void:
@@ -81,6 +133,13 @@ func _on_species_card_selected(species_id: String) -> void:
 	# A new species resets the presentation: every species authors male, and
 	# the picker refuses any presentation without an authored body.
 	selected_body_type = "male"
+	# A species change also drops the chosen CLASS: classes belong to a
+	# species, and keeping the old id let Enter World create an elf with a
+	# human class (and left the button enabled for a choice no longer shown).
+	selected_class_id = ""
+	selected_class = null
+	play_button.disabled = true
+	_refresh_selection_summary()
 	_show_class_selection()
 
 
@@ -201,18 +260,27 @@ func _announce_class_overflow() -> void:
 		hint.offset_bottom = -80
 		add_child(hint)
 
-	var bottom: float = scroll.get_global_rect().end.y
-	var hidden_names: Array = []
+	# What can be READ is what the scroll actually shows: a card counts only
+	# when its whole rect is inside the scroll's visible rect. Round 59's hint
+	# named Cleric (a fully drawn card) and missed one below it, because the
+	# old test compared only the bottom edge with a 24 px slack.
+	var visible_ids: Dictionary = {}
+	var view: Rect2 = scroll.get_global_rect().grow(-1.0)
 	for child in species_container.get_children():
 		var card := child as Control
 		if card == null or not card.visible:
 			continue
-		# A card cut by less than a line is still readable, so it is not one of
-		# the "more below": the notice names only what a player cannot read.
-		if card.get_global_rect().end.y <= bottom + 24.0:
+		if not view.encloses(card.get_global_rect()):
 			continue
-		var cls = card.get("cls")
-		hidden_names.append(String(cls.display_name) if cls != null else String(card.name))
+		var shown = card.get("cls")
+		if shown != null:
+			visible_ids[String(shown.id)] = true
+	# The list is the CLASS CATALOG minus what is fully drawn, so a name can
+	# neither repeat nor go missing: the data is the one source.
+	var hidden_names: Array = []
+	for cls in CharacterData.get_available_classes_for_species(selected_species_id):
+		if not visible_ids.has(String(cls.id)):
+			hidden_names.append(String(cls.display_name))
 
 	hint.visible = not hidden_names.is_empty()
 	if not hint.visible:
@@ -260,6 +328,19 @@ func _on_class_selected(class_id: String) -> void:
 	selected_class_id = class_id
 	selected_class = CharacterData.load_class(class_id)
 	play_button.disabled = false
+	# The picked CARD says so, and every other card says its own name again:
+	# one visible answer to "what did I just tap", on the card tapped.
+	for child in species_container.get_children():
+		var card := child as Control
+		if card == null:
+			continue
+		var cls = card.get("cls")
+		var btn = card.get_node_or_null("Margin/VBox/SelectBtn")
+		if cls == null or btn == null or not (btn is Button):
+			continue
+		var chosen: bool = String(cls.id) == class_id
+		(btn as Button).text = "Selected" if chosen else "Select"
+	_refresh_selection_summary()
 
 
 func _on_play_pressed() -> void:

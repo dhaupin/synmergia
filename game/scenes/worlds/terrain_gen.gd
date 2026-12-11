@@ -3587,15 +3587,12 @@ static func on_road_ribbon(d: Vector3, world_seed: PackedByteArray) -> bool:
 	return road_state_at(d, world_seed).x > 1.0 - ROAD_RIBBON_HALF_ANG / ROAD_ANG
 
 
-## THE SETTLEMENT TEST: is `d` on the boot plaza -- the fully-flat paving the
-## starter village stands on? The per-face rock/boulder draw enforced
-## SPAWN_CLEAR_ANG (a 240 m clear shore) on the RETIRED renderer's path; the
-## clipmap's prop layer is now the sole scatterer, so the law had to follow it
-## here or the plaza grew stones (measured: 177 stones, 3 trees, 17 tufts and 6
-## detail props inside the 320 m paving, the nearest 14 m from the plaza
-## centre, with the village hall 260 m out).
-static func in_settlement(d: Vector3) -> bool:
-	return d.normalized().angle_to(SPAWN_CENTER) < plaza_flat_full_ang()
+## THE SETTLEMENT TEST lives with the scatter law now, in METRES, because the
+## paving is not the settlement: `TerrainProvider.in_settlement_reserve` holds
+## the authored ring (villages_frames rows, widest 60 m) plus a margin. The
+## whole-paving refusal this replaced (round 48's fix for 177 stones inside
+## the 320 m flat) emptied the boot view for 320 m -- the round-59 frames.
+## `plaza_flat_full_ang()` stays the one answer to "where is the paving?".
 
 
 ## THE ROAD HEIGHT: the carved law's corridor override (bed on land,

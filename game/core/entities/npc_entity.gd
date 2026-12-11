@@ -242,7 +242,14 @@ func _prompt_for_offering(offering: Resource) -> String:
 
 ## Called when player presses E on this NPC.
 ## Reads includes[] and opens the appropriate panel.
-func on_interact(player: Entity) -> void:
+##
+## `player` is a NODE, not `Entity`: the body that walks the open world is
+## GlobeWorldPlayer (a CharacterBody3D), so the old `player: Entity` annotation
+## made every `call("on_interact", body)` throw "not a subclass of the expected
+## argument class" -- the act answered "the verb did nothing" and no agent or
+## screen reader could talk to an NPC (round 59's mission-critical quest). The
+## body is duck-typed on `entity_id`, which is what every call site reads.
+func on_interact(player: Node) -> void:
 	if npc_data == null:
 		push_warning("NPCEntity: No NPC data on entity %s" % entity_id)
 		return
@@ -279,7 +286,7 @@ func _inline_inc_to_offering(inc: Dictionary) -> Resource:
 ## {type: "service", service_id}, {type: "bank"}). The ref-based
 ## npc_offering.tres path is handled by _dispatch_offering; this covers
 ## the shape the playable world actually ships with.
-func _dispatch_inline_offering(inc: Dictionary, player: Entity) -> void:
+func _dispatch_inline_offering(inc: Dictionary, player: Node) -> void:
 	var type: String = inc.get("type", "")
 	match type:
 		"dialogue":
@@ -307,13 +314,13 @@ func _dispatch_inline_offering(inc: Dictionary, player: Entity) -> void:
 
 
 ## Route an offering resource to the right panel/service.
-func _dispatch_offering(offering: Resource, player: Entity) -> void:
+func _dispatch_offering(offering: Resource, player: Node) -> void:
 	match offering.type:
 		"vendor":
 			var offering_res := offering as Resource
 			var npc_pos := global_position if is_instance_valid(self) else Vector3.ZERO
 			ShopUI.open_for_offering(
-				player.entity_id if player else "",
+				str(player.entity_id) if player else "",
 				offering_res,
 				npc_data,
 				npc_pos
@@ -341,8 +348,9 @@ func _dispatch_offering(offering: Resource, player: Entity) -> void:
 
 
 ## Route service offerings to the appropriate existing panel.
-func _dispatch_service(offering: Resource, player: Entity) -> void:
-	var player_id := player.entity_id if player else ""
+func _dispatch_service(offering: Resource, player: Node) -> void:
+	# Explicit String: `player` is duck-typed (Node), so `:=` has no type to read.
+	var player_id: String = str(player.entity_id) if player else ""
 
 	match offering.service_id:
 		"BlacksmithService":

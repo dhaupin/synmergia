@@ -22,7 +22,7 @@
 				"hip": 1.0
 			},
 			"_height_means": "mesh extent top-to-bottom in metres (the figure a player sees standing)",
-			"height_m": 1.633
+			"height_m": 1.675
 		},
 		{
 			"id": "body_human_female",
@@ -40,7 +40,7 @@
 				"hip": 1.093
 			},
 			"_height_means": "mesh extent top-to-bottom in metres (the figure a player sees standing)",
-			"height_m": 1.584
+			"height_m": 1.625
 		},
 		{
 			"id": "body_akkan_male",
@@ -55,7 +55,7 @@
 				"hip": 1.018
 			},
 			"_height_means": "mesh extent top-to-bottom in metres (the figure a player sees standing)",
-			"height_m": 1.796
+			"height_m": 1.842
 		},
 		{
 			"id": "body_akkan_female",
@@ -73,7 +73,7 @@
 				"hip": 1.112
 			},
 			"_height_means": "mesh extent top-to-bottom in metres (the figure a player sees standing)",
-			"height_m": 1.742
+			"height_m": 1.787
 		},
 		{
 			"id": "body_synthetic_male",
@@ -88,7 +88,7 @@
 				"hip": 0.887
 			},
 			"_height_means": "mesh extent top-to-bottom in metres (the figure a player sees standing)",
-			"height_m": 1.73
+			"height_m": 1.775
 		},
 		{
 			"id": "body_synthetic_female",
@@ -106,7 +106,7 @@
 				"hip": 0.969
 			},
 			"_height_means": "mesh extent top-to-bottom in metres (the figure a player sees standing)",
-			"height_m": 1.678
+			"height_m": 1.722
 		}
 	]
 }
