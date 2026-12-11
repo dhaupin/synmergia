@@ -104,6 +104,19 @@ covers 16 of 16 bearing sectors (54,827 blades, 101 within 17 m). The village
 slabs are `BoxMesh`/`PrismMesh` with side faces -- no geometry defect, two-tone
 is the unlit wall plus the day fill.
 
+**A throwaway Synmergia <> mycelium probe (dhaupin/mycelium, 0.1.0).**
+Mycelium is a lattice-vector DB (D4/E8 codes, `MYCS3` snapshots, Python + Node).
+The probe (`artifacts/play/mycelium_syn_probe.py`, throwaway) reads all 259 skill
+records, builds one 4D vector per skill `(mana_cost, cooldown, range,
+effect_value)` and stores it in the D4 lane: **18.1 B/vector**, 4,681 B snapshot,
+reopen 2.6 ms, 0.03 ms/query, recall@5 and @10 = 1.0 against brute force,
+payload round-trip true. Two findings filed on that repo: the DEFAULT compact
+lane refuses `dim=4` (`dim must be a multiple of 8`, so `packed-d4` must be
+named by hand) and `get()` answers a bare pair while `get_many()` answers
+`GetItem` (issues #45, #44). The shape fits us: a skill, item or model record
+is a 4-8 number profile, one file is a snapshot, and the D4 lane is the
+compact end. Nothing in Synmergia reads it yet.
+
 **Lobby and menu copy.** Six fixes: a disabled CTA looks disabled in every
 variation (the theme's neutral disabled box, not a darkened green); lobby lines
 show display names, not ids; the menu shortcut is stamped once; the Back chip
