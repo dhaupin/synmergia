@@ -161,7 +161,13 @@ func _leg_wait_for_timeout() -> void:
 	var elapsed: int = Time.get_ticks_msec() - start
 	_assert(not bool(to.get("ok", true)), "POST /wait_for unsatisfiable predicate does not resolve")
 	_assert(String(to.get("reason", "")) == "timeout", "wait_for reports the honest reason 'timeout' (N3)")
-	_assert(elapsed < 5000, "wait_for returned inside the window, never hung (%d ms)" % elapsed)
+	# The law is "resolves honestly and NEVER HANGS". A 5 s wall window decided
+	# by host speed: measured 5251 ms at two cores for a 300 ms predicate, on a
+	# contract that was correct. A hang is unbounded, so the window only has to
+	# separate "returned" from "never returns"; and the leg must also hold the
+	# other half -- it waited at least what it was asked for.
+	_assert(elapsed >= 300, "wait_for waited at least the asked 300 ms (%d ms)" % elapsed)
+	_assert(elapsed < 20000, "wait_for returned inside the window, never hung (%d ms)" % elapsed)
 	print("    [wait_for] reason=%s elapsed=%dms" % [String(to.get("reason", "")), elapsed])
 
 
