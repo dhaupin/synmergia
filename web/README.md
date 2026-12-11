@@ -24,12 +24,30 @@ New code must link `/game/index.html`, never `/web/index.html`.
 
 ## Pack freshness
 
-`web-ci.yml` re-exports `game.pck` on every push to main and commits
-it back with a rewritten `game.pck.hash`. The shell fetches that hash
-(no-store) and loads `game.pck?v=<hash>` — one immutable cache entry
-per content build. CI also bakes `application/config/build_hash` into
-the pack so the in-game truth line can prove which content commit is
-running.
+`web-ci.yml` re-exports `game.pck` on every push to main, uploads it to
+R2, and commits only `game.pck.hash`. The shell fetches that hash
+(no-store) and loads `game.pck?v=<hash>` — one immutable cache entry per
+content build. CI also bakes `application/config/build_hash` into the
+pack so the in-game truth line can prove which content commit runs.
+
+## What is tracked, and what is not
+
+Two delivery paths, and they are not the same one:
+
+- **Pages bundle (from git).** `index.html`, `config.js`, `style.css`,
+  `icon.svg`, the `shared/` scripts, `game.pck.hash`, and the engine
+  shell `game.js` + `game.png` + the two audio worklets are TRACKED. The
+  site build copies them from the checkout into `dist/game/`, so a
+  `.gitignore` rule over one of them is a dead `/game/` page.
+- **R2 (streamed by a Pages Function).** `game.wasm` (>25 MiB per-file
+  cap) and `game.pck` (content, changed on every push) stay out of git
+  and are served by `functions/game/game.wasm.js` / `game.pck.js`.
+
+`python3 scripts/check_web_shell.py` is the gate: it fails on a missing
+or untracked shell file, on a tracked R2 file, and on a `game.js` that
+does not define `window.Engine`. `web-ci.yml` runs it before the pack
+export. `web-ci.yml` also warns when a full export's `game.js` differs
+from the tracked one -- copy that file in and commit it.
 
 ## Config (`config.js`)
 
@@ -45,5 +63,6 @@ the driver off. The native door has its own switch: `SYN_AGENT=1`.
 `index.html` is hand-maintained (progress bar, permission-note
 explainer, watchdog, per-file loader labels). A stock Godot export
 would clobber it — the CI full-export path deliberately writes to
-`builds/web-shell/`, never here. Engine binary (`game.js`/`game.wasm`)
-only changes on a deliberate Godot version bump.
+`builds/web-shell/`. The loader (`game.js`, tracked) and the engine binary
+(`game.wasm`, from R2) only change on a deliberate Godot export bump; when
+they do, copy the new `game.js` here from `builds/web-shell/` and commit it.
