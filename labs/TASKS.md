@@ -63,9 +63,11 @@ new `scripts/web_probe/shell_boot_check.mjs` (chrome-headless-shell 160,
 chromium deps staged by `scripts/stage_chrome_deps.sh`, wasm copied from
 `builds/web-shell/` and still gitignored) gave `loader: "function"`, the
 engine banner, no error screen, exit 0 -- the engine reached DataService
-(244 skills, 230 items) with the tracked `game.js` serving it. The release
-page is still unproven: `/game/game.js` returns 200 only after the Pages build
-of this commit. Round 59's defects (world-handle refusal first) are untouched.
+(244 skills, 230 items) with the tracked `game.js` serving it. **Measured on the release page too.** After the promote to main,
+`/game/game.js` went 404 -> 200 in ~2.5 min (the Pages build of this commit),
+and the same boot check against `https://synmergia.creadev.org/game/` gave
+`loader: "function"`, the Godot banner and no error screen (exit 0). Round 59's
+defects (world-handle refusal first) are untouched.
 
 ## 2026-12-11a -- round 59: five agents play the client at once, and the wire lies about the world
 
