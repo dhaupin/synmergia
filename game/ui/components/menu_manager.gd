@@ -960,7 +960,11 @@ func _ensure_back_button() -> void:
 	if _back_button != null and is_instance_valid(_back_button):
 		return
 	var btn := Button.new()
+	# A NAMED node: round 59's fold read this control as `@Button@3792`, which
+	# no agent can address and no reader can place. Name it for what it is.
+	btn.name = "BackButton"
 	btn.text = "< Back"
+	UIStyles.apply_accessibility(btn, "Back", "Closes the open panel or dialog", Control.FOCUS_NONE)
 	btn.custom_minimum_size = Vector2(140, 56)
 	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	btn.focus_mode = Control.FOCUS_NONE
@@ -986,8 +990,32 @@ func _ensure_back_button() -> void:
 ## either is up, and the touch HUD stays yielded while either is up -- ONE
 ## predicate, because a second copy of "is anything open" is how the world map
 ## lost its touch yield the moment a panel closed underneath it.
+## Stale entries are pruned here, not assumed away: a modal freed by its own
+## close path never popped its registration, so `any_ui_open()` stayed true for
+## the rest of the session and the Back button drew over the world with nothing
+## to go back to (round 59's unnamed `< Back` chip). Invalid nodes are not UI.
 func any_ui_open() -> bool:
+	_prune_stale(_open_panels)
+	_prune_stale(_interactions)
 	return not _open_panels.is_empty() or not _interactions.is_empty()
+
+
+## Drop freed Nodes from a UI stack. `_interactions` holds nodes; a node freed
+## by its own close path is gone. `_open_panels` holds NAMES, and only a name
+## this class owns a member for can be proven stale -- an unknown name (a panel
+## opened through another door) is KEPT, because hiding the Back button under a
+## live panel is worse than one stale chip.
+func _prune_stale(stack: Array) -> void:
+	var keep: Array = []
+	for entry in stack:
+		if entry is Node:
+			if is_instance_valid(entry):
+				keep.append(entry)
+			continue
+		var panel: Control = _get_panel(String(entry))
+		if panel == null or is_instance_valid(panel):
+			keep.append(entry)
+	stack.assign(keep)
 
 
 func _update_back_button() -> void:

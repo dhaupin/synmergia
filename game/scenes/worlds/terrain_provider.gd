@@ -305,9 +305,24 @@ func deep_beds() -> Array:
 ##
 ## The boot plaza is the other authored surface, but it refuses only what would
 ## OBSTRUCT the settlement: a tree through the village hall, a boulder in the
-## plaza, stones and flowers on the paving. Its ground is painted grass, so the
-## carpet and the blade field stay -- a bare 320 m disc would be a bald patch.
+## plaza, stones and flowers on the ring's own ground. Its ground is painted
+## grass, so the carpet and the blade field stay -- and so does the scenery
+## past the ring (see SETTLEMENT_RESERVE_M).
 const SETTLEMENT_BLOCKERS: Array = ["tree", "rock", "boulder", "stone", "detail"]
+## THE SETTLEMENT RESERVE (round 61): the PROPS, not the paving.
+##
+## This used to be `TerrainGen.in_settlement` -- the whole fully-flat paving
+## (`plaza_flat_full_ang`, 320 m at the shipped radius). The paving is a
+## MESH-RESOLUTION law (the boot must sit on ground the clipmap can draw), not
+## the settlement's footprint, and the authored rows reach only 60 m
+## (data/balance/village_frames.tres). So every tree, rock, boulder, stone,
+## tuft and flower was refused for 320 m around spawn: measured 2026-12-11 on
+## the boot seat, 14 trees + 1 rock + 645 stones inside the 500 m seat, NEAREST
+## tree 323.7 m, and 0 of either family inside the paving -- the bare green
+## disc the round-59 frames showed. The reserve is the widest authored row
+## (60 m) plus its footprint and a margin, in METRES so the law means the same
+## thing at every planet scale, capped by the paving it sits in.
+const SETTLEMENT_RESERVE_M: float = 75.0
 ## Families the snow buries. A pine on a white slope is right (a snowy forest is
 ## still a forest); a green blade or a fern through the snow is the two layers
 ## disagreeing about the same ground.
@@ -317,11 +332,20 @@ const SNOW_BURIED: Array = ["grass", "detail"]
 func scatter_refusal(dir: Vector3, family: String) -> String:
 	if TerrainGen.on_road_ribbon(dir, _seed):
 		return "road"
-	if SETTLEMENT_BLOCKERS.has(family) and TerrainGen.in_settlement(dir):
+	if SETTLEMENT_BLOCKERS.has(family) and in_settlement_reserve(dir):
 		return "spawn"
 	if SNOW_BURIED.has(family) and snow_cover(dir) >= TerrainGen.SNOW_COVER_MAX:
 		return "snow"
 	return ""
+
+
+## Is `dir` inside the settlement's reserve (the authored ring's own ground)?
+## The angle is the metre reserve converted at the reference radius, capped by
+## the world's paving: a reserve wider than the flat disc it must stand on
+## would refuse cover on ground the settlement never reaches.
+func in_settlement_reserve(dir: Vector3) -> bool:
+	var ang: float = minf(SETTLEMENT_RESERVE_M / PLANET_RADIUS, TerrainGen.plaza_flat_full_ang())
+	return dir.normalized().angle_to(TerrainGen.SPAWN_CENTER) < ang
 
 
 ## The painted snow cover (the ground's own law, so a blade and the paint under

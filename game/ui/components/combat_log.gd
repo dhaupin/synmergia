@@ -175,6 +175,23 @@ func _setup_ui() -> void:
 static func _esc(text: String) -> String:
 	return text.replace("[", "[lb]")
 
+
+## The SPOKEN form of a log line: BBCode tags removed, text kept. This is the
+## accessibility_name only -- the RichTextLabel still draws the styled line.
+static func _spoken(text: String) -> String:
+	var out := ""
+	var depth := 0
+	for c in text:
+		if c == "[":
+			depth += 1
+			continue
+		if c == "]" and depth > 0:
+			depth -= 1
+			continue
+		if depth == 0:
+			out += c
+	return out.strip_edges()
+
 func _create_filter_button(name: String, entry_type: int, color: Color) -> void:
 	var btn := Button.new()
 	btn.text = name
@@ -292,6 +309,10 @@ func clear() -> void:
 	_entries.clear()
 	if _rich_label:
 		_rich_label.clear()
+		# A cleared log has nothing to say: a stale live name would repeat the
+		# last hit on every focus of the region.
+		if "accessibility_name" in _rich_label:
+			_rich_label.set("accessibility_name", "Combat log")
 
 
 func get_message_count() -> int:
@@ -343,9 +364,11 @@ func _add_entry(text: String, entry_type: int) -> void:
 	else:
 		_append_display(entry)
 
-	# The live region speaks the newest line, not the whole history.
+	# The live region speaks the newest line, not the whole history. Spoken
+	# text is stripped of BBCode: the tags colour the DRAWN line, and round 59's
+	# fold heard "[color=#..." read aloud verbatim by the reader.
 	if _rich_label != null and "accessibility_name" in _rich_label:
-		_rich_label.set("accessibility_name", text)
+		_rich_label.set("accessibility_name", _spoken(text))
 
 func _refresh_display() -> void:
 	_rich_label.clear()

@@ -570,6 +570,18 @@ func _act_handle(action_id: String, verb: String, value, body: Node = null) -> D
 	var a11y := get_node_or_null("/root/A11yService")
 	if a11y == null:
 		return {"ok": false, "reason": "a11y service missing"}
+	# A WORLD handle is not a Control. The world lane projects it from the
+	# actor's body on every snapshot, and the control tab order does not carry
+	# it as a tab stop. Looking both up in one array was right only while both
+	# lanes shared one walk; once the world lane got its own projection and
+	# proxy layer, every `world:` act answered "gone or disabled" while
+	# observe() kept publishing the handle -- round 59: no agent and no screen
+	# reader could talk to an NPC, enter a gateway or hit a body. One owner per
+	# id: the world lane answers for a `world:` handle.
+	if action_id.begins_with("world:"):
+		return _act_world_handle(action_id, verb, body)
+	# Not `value` on this path: a UI control is activated, and set_value is
+	# handled above the branch below.
 	# The verbs a handle accepts are the ones observe() publishes for it, so a
 	# client never guesses one from the class name. A bare act(id) (no verb) is
 	# the in-page client shape and stays ACTIVATION; a NAMED verb the handle
@@ -605,6 +617,37 @@ func _act_handle(action_id: String, verb: String, value, body: Node = null) -> D
 	if not a11y.activate_by_id(action_id, body):
 		return {"ok": false, "reason": "no actionable '%s' (gone or disabled)" % action_id}
 	return {"ok": true, "reason": "", "handle": action_id}
+
+## Act on a world body by its stable `world:<entity_id>` handle.
+##
+## The row that published the handle is a VIEW (distance, reach verdict, screen
+## rect all change per frame), so an act must not die because the view moved
+## on. Two answers, both honest:
+##   * the handle is in this snapshot -> refuse when it is disabled, naming
+##     WHY (out of reach vs disabled), then activate it;
+##   * the handle is not in this snapshot -> resolve the ENTITY by id and run
+##     the same verb table, so a body that streamed out and back still answers;
+##   * no such entity -> refuse by name (never "gone or disabled", which named
+##     two different causes as one).
+func _act_world_handle(action_id: String, verb: String, body: Node) -> Dictionary:
+	var a11y := get_node_or_null("/root/A11yService")
+	if a11y == null:
+		return {"ok": false, "reason": "a11y service missing"}
+	if verb != "" and verb != "activate":
+		return {"ok": false, "reason": "unknown verb '%s' on '%s' (verbs: activate)" % [verb, action_id]}
+	var snap: Array = a11y.snapshot(body)
+	for i in range(snap.size()):
+		if String(snap[i].get("id", "")) != action_id:
+			continue
+		if bool(snap[i].get("disabled", false)):
+			var why: String = "out of reach" if bool(snap[i].get("beyond_reach", false)) else "disabled"
+			return {"ok": false, "reason": "world handle '%s' is %s (%s)" % [action_id, why, String(snap[i].get("detail", ""))]}
+		if a11y.activate_by_id(action_id, body):
+			return {"ok": true, "reason": "", "handle": action_id, "verb": "activate"}
+		return {"ok": false, "reason": "world handle '%s' resolved to '%s' but the verb did nothing" % [action_id, String(snap[i].get("action", ""))]}
+	if a11y.has_method("activate_world_id") and a11y.activate_world_id(action_id.trim_prefix("world:"), body):
+		return {"ok": true, "reason": "", "handle": action_id, "verb": "activate"}
+	return {"ok": false, "reason": "no live body for world handle '%s' (not in this snapshot, and the entity registry has no such id)" % action_id}
 
 ## The principal a call is for: an explicit `principal`/`handle`/`body` arg,
 ## else "". "" means the LOCAL seat -- the human's own body -- which is what
@@ -676,10 +719,29 @@ func _act_verb(verb: String, args: Dictionary, principal: String = "") -> Dictio
 ## key does, so globe_player's Input.get_vector reads them with no bypass.
 const _MOVE_ACTIONS := ["move_forward", "move_back", "move_left", "move_right", "sprint"]
 
+## Args a bare verb may carry without being a movement key.
+const _MOVE_META := ["forward", "strafe", "sprint", "back", "left", "right", "run", "principal", "handle", "body", "verb", "value", "requires_approval", "approval"]
+
+## The wire's move words, folded into ONE (forward, strafe) pair.
+## A client that says `back`/`left`/`right` is speaking the vocabulary a player
+## uses; the old reader looked only for `forward`/`strafe`, so `move {back:1}`
+## answered ok:true over a body that moved 0.00 m (round 59 measured it three
+## times). A word the driver does not know is now a REFUSAL by name, never a
+## silent success.
 func _verb_move(args: Dictionary, body: Node) -> Dictionary:
 	var fwd: float = float(args.get("forward", 0.0))
 	var strafe: float = float(args.get("strafe", 0.0))
 	var sprint: bool = bool(args.get("sprint", false))
+	for key in args.keys():
+		var k := str(key)
+		if k in _MOVE_META:
+			continue
+		return {"ok": false, "reason": "unknown move key '%s' (forward, strafe, back, left, right, sprint)" % k}
+	fwd -= float(args.get("back", 0.0))
+	strafe += float(args.get("right", 0.0))
+	strafe -= float(args.get("left", 0.0))
+	if args.has("run"):
+		sprint = bool(args.get("run", sprint))
 	# An agent body owns its OWN input (sec 1/7): a move sets that body's
 	# virtual stick, never the global Input singleton -- so two bodies in
 	# one process do not steer each other. The HUMAN's body keeps riding
@@ -687,7 +749,7 @@ func _verb_move(args: Dictionary, body: Node) -> Dictionary:
 	# single-player path changes.
 	if body != null and body.has_method("set_virtual_input"):
 		body.set_virtual_input(Vector2(strafe, fwd), sprint)
-		return {"ok": true}
+		return _move_answer(fwd, strafe, sprint)
 	_release_moves()
 	if fwd > 0.05:
 		Input.action_press("move_forward")
@@ -699,7 +761,13 @@ func _verb_move(args: Dictionary, body: Node) -> Dictionary:
 		Input.action_press("move_left")
 	if sprint:
 		Input.action_press("sprint")
-	return {"ok": true}
+	return _move_answer(fwd, strafe, sprint)
+
+
+## What the stick was actually set to. A move that answers only ok:true leaves
+## the caller unable to tell a clean walk from a dropped input.
+func _move_answer(fwd: float, strafe: float, sprint: bool) -> Dictionary:
+	return {"ok": true, "reason": "", "forward": fwd, "strafe": strafe, "sprint": sprint}
 
 
 ## stop(): an agent body zeroes its virtual stick; the human's body releases
@@ -779,16 +847,28 @@ func _verb_look(args: Dictionary, body: Node = null) -> Dictionary:
 		return {"ok": false, "reason": "no local player"}
 	var yaw: float = float(args.get("yaw", 0.0))
 	var pitch: float = float(args.get("pitch", 0.0))
+	# The wire's unit is MILLIRADIANS, so `look {yaw: 0.8}` turns the view by
+	# 0.05 deg -- a real turn, and a useless one. The old answer was a bare
+	# ok:true, so a caller could not tell that from a no-op (round 59 read it as
+	# "look is a silent no-op"). Answer the angle that was applied, in degrees,
+	# and name the unit once.
+	var answer: Dictionary = {
+		"ok": true,
+		"reason": "",
+		"yaw_deg": rad_to_deg(yaw * 0.001),
+		"pitch_deg": rad_to_deg(pitch * 0.001),
+		"units": "yaw/pitch are milliradians (900 = 51.6 deg)",
+	}
 	if yaw == 0.0 and pitch == 0.0:
-		return {"ok": true}
+		return answer
 	if _orbit_body(player, yaw, pitch):
-		return {"ok": true}
+		return answer
 	# A body with no orbit-aware camera still answers to the OS mouse path.
 	var ev := InputEventMouseMotion.new()
 	ev.relative = Vector2(yaw, pitch)
 	ev.position = Vector2.ZERO
 	Input.parse_input_event(ev)
-	return {"ok": true}
+	return answer
 
 
 ## Turn a body's camera by the wire's yaw/pitch units (milliradians).
@@ -1003,13 +1083,61 @@ func _verb_attack(player: Node, args: Dictionary) -> Dictionary:
 		var t: Dictionary = _verb_target(args)
 		if not bool(t.get("ok", false)):
 			return t
+	var slot: int = int(args.get("skill", 0))
 	if player.has_method("use_skill"):
+		# A swing at a body beyond the skill's reach is not a swing: the combat
+		# entry drops it, and the old answer said ok:true for every one of 30
+		# calls at 50-148 m (round 59). Ask the SAME reach the cast will ask and
+		# refuse by distance, so a caller learns to walk closer instead of
+		# logging a hit that never happened.
+		var reach: float = _skill_reach(player, slot)
+		var target = _current_target()
+		if target != null and reach > 0.0 and "global_position" in target \
+				and player is Node3D and target is Node3D:
+			var dist: float = (player as Node3D).global_position.distance_to((target as Node3D).global_position)
+			if dist > reach:
+				var tname: String = str(target.get("display_name")) if "display_name" in target else str(target.get("entity_id"))
+				return {
+					"ok": false,
+					"reason": "target '%s' is %.1f m away (reach %.1f m): move closer or pick a ranged skill" % [tname, dist, reach],
+					"distance_m": dist,
+					"reach_m": reach,
+				}
 		# No RNG reseed here (see a11y_service._activate_world): a per-verb
 		# `seed(Time.get_ticks_msec())` made every agent swing unrepeatable and
 		# rewired the world's RNG stream. The world seed is bound once at boot.
-		player.use_skill(int(args.get("skill", 0)))
-		return {"ok": true}
+		player.use_skill(slot)
+		return {"ok": true, "reason": "", "skill": slot, "reach_m": reach}
 	return {"ok": false, "reason": "player cannot use_skill"}
+
+
+## The reach the cast will ask: the skill's own `range`, else the body's
+## `attack_range` (a melee default), else 0.0 = "no authored reach, do not
+## invent one". One owner: the skill record.
+func _skill_reach(player: Node, slot: int) -> float:
+	if "skillbar" in player:
+		var bar: Variant = player.get("skillbar")
+		if bar is Array and slot >= 0 and slot < (bar as Array).size():
+			var skill = (bar as Array)[slot]
+			if skill != null and "range" in skill:
+				return float(skill.get("range"))
+	if "attack_range" in player:
+		return float(player.get("attack_range"))
+	return 0.0
+
+
+## The shared targeting seat's current body, or null.
+func _current_target() -> Node:
+	var tm := get_node_or_null("/root/TargetingManager")
+	if tm == null or not tm.has_method("get_current_target"):
+		return null
+	var info: Variant = tm.get_current_target()
+	if info == null or not ("node" in info):
+		return null
+	var node = info.node
+	if node is Node and is_instance_valid(node):
+		return node
+	return null
 
 func _verb_target(args: Dictionary) -> Dictionary:
 	var eid: String = String(args.get("target", args.get("entity_id", "")))

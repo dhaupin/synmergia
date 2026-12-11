@@ -211,10 +211,15 @@ def mat(name, color, rough=0.9, metal=0.0):
 
 
 def box(name, size, loc, material):
+    # `primitive_cube_add(size=1.0)` is ALREADY a 1 m cube, so the authored
+    # size IS the scale. Dividing by 2 here halved every part (round 59: the
+    # hero drew as ~8 disconnected cuboids because each box shrank toward its
+    # own centre while the bones kept their authored spacing). The `/2.0`
+    # belongs only to the engine's default size=2.0 cube.
     bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
     o = bpy.context.active_object
     o.name = name
-    o.scale = (size[0] / 2.0, size[1] / 2.0, size[2] / 2.0)
+    o.scale = (size[0], size[1], size[2])
     o.data.materials.append(material)
     return o
 

@@ -4,9 +4,14 @@
 // The weights derive from the SAME law the vertex colors read
 // (TerrainGen.splat_skin: climate weights, slope rock, snowline, wet
 // dim) -- the shader only samples, it never re-decides a biome.
-// The planar world position (not the wrapped per-chunk UV) reads the
-// tiles so chunk seams stay invisible and the web round-12 UV law
-// stays untouched.
+// The GROUND PLANE -- the boot seat's own tangent frame projected onto the
+// world position -- reads the tiles, so chunk seams stay invisible and the
+// web round-12 UV law stays untouched. It used to be pos.xz, and the boot
+// seat sits on the planet's +X axis: one UV axis is then CONSTANT across the
+// whole near field, so the skins smeared into radial striations and dashed
+// seams (measured 2026-12-11, artifacts/play/world/04-walk-800.png). The
+// clipmap binds the frame's east/north from the provider's spawn direction;
+// the two uniforms default to a plain XZ frame for a caller that binds none.
 // License note: textures are original procedural spike stand-ins;
 // Quixel scans slot into these five slots when claimed.
 shader_type spatial;
@@ -41,6 +46,11 @@ uniform float u_detail_bump : hint_range(0.0, 2.0) = 0.6;
 // is noise once a texel is bigger than a pixel, and the far ring must stay
 // calm and cheap.
 uniform float u_detail_fade_m : hint_range(20.0, 400.0) = 120.0;
+// The ground plane's tangent frame at the boot seat (the clipmap's spawn
+// direction, bound in _skin_material). Projected in METRES, so u_tile_meters
+// means the same thing in every direction.
+uniform vec3 u_frame_east = vec3(0.0, 0.0, 1.0);
+uniform vec3 u_frame_north = vec3(0.0, 1.0, 0.0);
 
 varying vec3 v_world_pos;
 // Model-space up-ness (1.0 - normal.y): computed in the vertex stage,
@@ -93,13 +103,17 @@ void fragment() {
 	float wsum = max(w.r + w.g + w.b + w.a, 0.001);
 	w /= wsum;
 	vec3 pos = v_world_pos;
+	// THE GROUND PLANE: the boot seat's tangent frame, in metres. Every top
+	// projection below reads `ground` instead of pos.xz, so neither axis is
+	// degenerate at the spawn (the spawn IS the frame's boolean origin).
+	vec2 ground = vec2(dot(pos, u_frame_east), dot(pos, u_frame_north));
 	// Steep faces read the side projection (cliff ambience); the rest
 	// samples the top plane so grass mowing stripes stay lawful.
 	float cliff = v_steep * u_cliff_mix;
-	vec4 grass = mix(_layer(tex_grass, pos.xz / u_tile_meters), _layer(tex_grass, pos.xy / u_tile_meters), cliff);
-	vec4 dirt = mix(_layer(tex_dirt, pos.xz / u_tile_meters), _layer(tex_dirt, pos.yz / u_tile_meters), cliff);
-	vec4 sand = mix(_layer(tex_sand, pos.xz / u_tile_meters), _layer(tex_sand, pos.yz / u_tile_meters), cliff);
-	vec4 snow = _layer(tex_snow, pos.xz / (u_tile_meters * 2.0));
+	vec4 grass = mix(_layer(tex_grass, ground / u_tile_meters), _layer(tex_grass, pos.xy / u_tile_meters), cliff);
+	vec4 dirt = mix(_layer(tex_dirt, ground / u_tile_meters), _layer(tex_dirt, pos.yz / u_tile_meters), cliff);
+	vec4 sand = mix(_layer(tex_sand, ground / u_tile_meters), _layer(tex_sand, pos.yz / u_tile_meters), cliff);
+	vec4 snow = _layer(tex_snow, ground / (u_tile_meters * 2.0));
 	vec4 rock = _tri(tex_rock, pos, cliff * 0.5);
 	vec4 albedo = w.r * grass + w.g * dirt + w.b * rock + w.a * sand;
 	// THE SNOW LAW RIDES: UV2.x is the vertex's snowline weight, same
@@ -112,7 +126,7 @@ void fragment() {
 	// THE MACRO TONE: one slow field over the whole ground (a ~90 m cell at
 	// the shipped tile scale), so neighbouring patches of the same biome
 	// differ instead of reading as one flat sheet.
-	float tone = _macro_tone(pos.xz / (u_tile_meters * 15.0));
+	float tone = _macro_tone(ground / (u_tile_meters * 15.0));
 	albedo.rgb *= 1.0 - u_macro_tone + u_macro_tone * 2.0 * tone;
 	ALBEDO = albedo.rgb;
 	// THE DETAIL RELIEF: bump the view-space normal by the screen-space gradient

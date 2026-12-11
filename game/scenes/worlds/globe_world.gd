@@ -1454,6 +1454,11 @@ func _night_lamp_for(body: Node) -> OmniLight3D:
 	return _night_lamp
 
 
+## How far the arena stone sits from the spawn seat, measured along the
+## surface. Wider than the trigger box (10 m) plus a body width, so a spawn
+## is never inside it.
+const ARENA_STONE_ARC_M: float = 26.0
+
 ## S10: the arena gateway trigger at the village edge. An Area3D under
 ## world_root (shift-invariant: it rides the world rebase like every
 ## other planet-bound node) whose body_entered fires InstanceService.
@@ -1462,13 +1467,22 @@ func _build_arena_gateway() -> void:
 	var gateway: Area3D = GatewayScript.new()
 	gateway.zone_id = "zone_arena_coliseum"
 	gateway.name = "ArenaGateway"
-	# East of spawn on the sand line: tangent-east, just above the
-	# shell so walking through it fires the join once.
-	# ON the walk surface: the trigger rides the walk law at its
-	# placement direction (a fixed radius + 1 would be buried under
-	# the plaza at planet scale -- 9 m of terrain above the bare
-	# shell), lifted a body-height so the walking player crosses it.
-	var gw_dir: Vector3 = Vector3(14.0, 0.0, 0.0).normalized()
+	# East of spawn on the sand line, ON the walk surface (a fixed radius + 1
+	# would be buried under the plaza at planet scale -- 9 m of terrain above
+	# the bare shell) and lifted a body-height so the walking player crosses it.
+	#
+	# The direction is an ARC off the spawn seat. `Vector3(14,0,0).normalized()`
+	# -- the line that stood here -- is the SPAWN's own direction (SPAWN_CENTER
+	# is +X), so the 10 x 6 x 4 trigger box sat 1 m ABOVE the spawn, not east of
+	# it. Every fresh body spawned inside the arena gate, queued for the bout
+	# and was carried into the coliseum ~1 s after boot (measured on the ring:
+	# "Player exited zone zone_village_center" -> "Entered: Haven Coliseum"
+	# before the first walk). An arc keeps the stone off the spawn: the tangent
+	# east is the same frame TerrainGen uses for its own bearings.
+	var up: Vector3 = _spawn_dir()
+	var east: Vector3 = Vector3(0.0, 1.0, 0.0).cross(up).normalized()
+	var arc: float = ARENA_STONE_ARC_M / maxf(1.0, planet_radius)
+	var gw_dir: Vector3 = (up * cos(arc) + east * sin(arc)).normalized()
 	var gw_r: float = planet_radius + TILE_LIFT \
 		+ (clipmap.walk_surface_h(gw_dir) if clipmap else 0.0) + 1.0
 	gateway.position = gw_dir * gw_r
@@ -2690,6 +2704,11 @@ func _build_spawn_truth() -> void:
 	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	label.add_theme_constant_override("outline_size", 4)
 	label.text = ""
+	# Developer chrome, hidden by default (round 59: this line sat across
+	# every frame and read as game UI -- "mesh:f16 x1/10240 vis5 | ALT ...").
+	# Its switch is the one debug door that already exists: F11 toggles
+	# DebugOverlay, and _update_spawn_truth follows it. Nothing new to click.
+	label.visible = false
 	# Top-right, growing leftward: the menu bar owns the top-left and
 	# the touch joystick owns the bottom-left.
 	label.anchor_left = 1.0
@@ -2716,6 +2735,10 @@ func _build_spawn_truth() -> void:
 func _update_spawn_truth() -> void:
 	if _truth_label == null or player == null or clipmap == null:
 		return
+	# The line is developer chrome: shown only while the F11 debug overlay is
+	# up, so the play frame carries the world and not a mesh counter.
+	var debug_on := _debug_overlay_visible()
+	_truth_label.visible = debug_on
 	var Sph = load("res://core/frame/math/spherical.gd")
 	var dir: Vector3 = (player.global_position - planet_center).normalized()
 	var ll: Vector2 = Sph.cartesian_to_spherical(dir * planet_radius, planet_radius)
@@ -2747,14 +2770,23 @@ func _update_spawn_truth() -> void:
 	# "is my preview stale?": the PCK content commit reads directly off
 	# the running client.
 	var content: String = ProjectSettings.get_setting("application/config/build_hash") if ProjectSettings.has_setting("application/config/build_hash") else "dev"
-	_truth_label.text = "%s vis%d | ALT %.1f | lat %.2f lon %.2f | ground %.1f m | sea %.1f m | %s | %s" % \
-		[stream_tag, vis, alt_m, ll.x, ll.y, ground, sea, "WET" if wet else "dry", content]
+	if debug_on:
+		_truth_label.text = "%s vis%d | ALT %.1f | lat %.2f lon %.2f | ground %.1f m | sea %.1f m | %s | %s" % \
+			[stream_tag, vis, alt_m, ll.x, ll.y, ground, sea, "WET" if wet else "dry", content]
+		_truth_label.add_theme_color_override("font_color", Color(1.0, 0.6, 0.2, 0.95) if wet else Color(1, 1, 1, 0.85))
 	# Feed the full map's player dot (round 13: the map is generated
-	# from the terrain law; the gold dot rides the same lat/lon).
+	# from the terrain law; the gold dot rides the same lat/lon). This is
+	# game state, not debug text, so it runs whether the line is shown or not.
 	var map := hud.find_child("WorldMap", true, false) if hud != null else null
 	if map != null and map.has_method("set_player_lat_lon"):
 		map.set_player_lat_lon(ll.x, ll.y)
-	_truth_label.add_theme_color_override("font_color", Color(1.0, 0.6, 0.2, 0.95) if wet else Color(1, 1, 1, 0.85))
+
+
+## Is the F11 debug overlay up? ONE existing switch decides whether the
+## spawn-truth line draws; a second setting would be a second door.
+func _debug_overlay_visible() -> bool:
+	var dbg := get_node_or_null("/root/DebugOverlay")
+	return dbg is CanvasLayer and (dbg as CanvasLayer).visible
 
 
 ## Drive the auto-walk for `seconds` of wall-clock physics, then stop.

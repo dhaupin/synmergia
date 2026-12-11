@@ -525,6 +525,19 @@ func _skin_material() -> ShaderMaterial:
 	elif tier == QualityTierRef.MEDIUM:
 		bump = 0.45
 	_skin_mat.set_shader_parameter("u_detail_bump", bump)
+	# THE GROUND PLANE (round 61): the shader's top projection used pos.xz,
+	# and the boot seat is the planet's +X axis, so one UV axis was constant
+	# across the whole near field -- the skins smeared into radial striations
+	# and dashed seams. Bind the seat's own tangent frame; the shader
+	# projects the world position onto it in metres.
+	var up: Vector3 = _spawn_dir()
+	var east: Vector3 = Vector3(0, 1, 0).cross(up)
+	if east.length() < 0.001:
+		east = Vector3(0, 0, 1).cross(up)
+	east = east.normalized()
+	var north: Vector3 = up.cross(east).normalized()
+	_skin_mat.set_shader_parameter("u_frame_east", east)
+	_skin_mat.set_shader_parameter("u_frame_north", north)
 	return _skin_mat
 
 

@@ -1594,6 +1594,30 @@ func activate_by_action(action_label: String) -> int:
 	return -1
 
 
+## Act on a world body by ENTITY ID, without the row a snapshot projected.
+##
+## A row is a VIEW of the body (distance, reach verdict, screen rect), and every
+## part of that view changes per frame. An act addressed by id must not depend
+## on the view that published it: round 59's agents held `world:entity_20` from
+## observe() and watched every act answer "no actionable ... (gone or
+## disabled)", because the driver read the control tab order for an id only the
+## world lane carries. Returns false when the registry holds no such body, so the
+## caller names the refusal itself.
+func activate_world_id(entity_id: String, actor: Node = null) -> bool:
+	if entity_id == "":
+		return false
+	var entity := _resolve_world_entity(entity_id)
+	if entity == null or not is_instance_valid(entity):
+		return false
+	var label: String = str(entity.display_name) if "display_name" in entity else entity_id
+	var entry := {
+		"id": "world:%s" % entity_id,
+		"path": "world/entity:%s" % entity_id,
+		"action": "%s %s" % [_entity_verb(entity), label],
+		"disabled": false,
+	}
+	return _activate_world(entry, actor)
+
 ## The agent-facing activation: act by STABLE id (ui:<path> / world:<id>).
 ## Ids survive re-renders and list reordering (indexes do not), which is
 ## exactly why agents address actions this way. Returns true when a verb ran.
@@ -1911,12 +1935,16 @@ func _activate_world(entry: Dictionary, actor: Node = null) -> bool:
 			return true
 		return false
 	if action.begins_with("Talk "):
-		if entity.has_method("interact"):
-			entity.interact(player)
-			return true
-		if entity.has_method("_on_interact"):
-			entity._on_interact(player)
-			return true
+		# The NPC's OWN entry point is `on_interact(player)` (npc_entity.gd).
+		# The old list named `interact` and `_on_interact`, which no body in this
+		# tree has, so a world "Talk <npc>" act resolved the body and then did
+		# nothing -- round 59: the mission-critical "Talk to Village Elder" was
+		# unreachable for every agent and every screen reader. Ask the body for
+		# each name in ONE list, the NPC's real door first.
+		for method in ["on_interact", "interact", "_on_interact"]:
+			if entity.has_method(method):
+				entity.call(method, player)
+				return true
 		return false
 	# Inspect: set the game's own target (the targeting pool), which
 	# lights the target frame -- the agent sees the same UI a player does.
