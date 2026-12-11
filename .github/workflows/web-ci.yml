@@ -8,6 +8,12 @@ on:
       - 'scripts/agent_play/**'
       - 'scripts/web_probe/**'
       - 'scripts/serve_web.py'
+      - 'scripts/check_web_shell.py'
+      # A shell change IS a deploy change: the site build copies web/ from the
+      # checkout, so this lane must run the shell gate on it. The bot's
+      # hash-only commit is excluded, or every pack refresh would re-trigger.
+      - 'web/**'
+      - '!web/game.pck.hash'
       - '.github/workflows/web-ci.yml'
   pull_request:
     branches: [staging, main]
@@ -16,6 +22,12 @@ on:
       - 'scripts/agent_play/**'
       - 'scripts/web_probe/**'
       - 'scripts/serve_web.py'
+      - 'scripts/check_web_shell.py'
+      # A shell change IS a deploy change: the site build copies web/ from the
+      # checkout, so this lane must run the shell gate on it. The bot's
+      # hash-only commit is excluded, or every pack refresh would re-trigger.
+      - 'web/**'
+      - '!web/game.pck.hash'
       - '.github/workflows/web-ci.yml'
   workflow_dispatch:
     inputs:
@@ -63,6 +75,14 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
+
+      # The shell is served from the CHECKOUT: a .gitignore rule over a file
+      # index.html loads is a dead /game/ page. web/game.js was ignored, so
+      # the deployed client said "Engine unavailable" while the R2 wasm and
+      # pack answered 200 (2026-12-11). This gate names the missing file and
+      # needs no Godot, so it runs before the export.
+      - name: Web shell files are tracked
+        run: python3 scripts/check_web_shell.py
 
       - name: Cache Godot Headless Binary
         id: cache-godot
@@ -302,6 +322,12 @@ jobs:
           # writes them to builds/web-shell/, so without this copy the upload
           # carried only the pack and the probe booted an engine-less shell
           # (FAIL(no-wire), MARKS empty) whenever a leftover wasm was absent.
+          # The tracked shell (web/game.js) is what Pages serves; presence is
+          # gated above, freshness is a human commit. Name the drift here
+          # instead of letting a stale loader ship with a new engine.
+          if [ -f web/game.js ] && ! cmp -s builds/web-shell/game.js web/game.js; then
+            echo "::warning::web/game.js changed with this export -- commit the refreshed shell (it is tracked; Pages serves the checkout)"
+          fi
           cp builds/web-shell/game.js builds/web-shell/game.wasm builds/web-shell/game.png web/
           cp builds/web-shell/*.worklet.js web/ 2>/dev/null || true
           ls -lh web/ builds/web-shell/

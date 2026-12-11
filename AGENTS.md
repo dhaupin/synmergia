@@ -175,6 +175,19 @@ back to gamestruct's eyestruct adapter over a DevTools port -- `shot --cdp-port
 capture). Never add a third capture path: `scripts/test_see_parity.mjs` fails a
 rig that screenshots the page itself.
 
+**What Pages serves must be IN GIT.** The site build copies `web/` into
+`dist/game/` from the CHECKOUT (`vite.config.ts` `copyGodotWebToDist`), and
+only `game.wasm` (over the 25 MiB per-file cap) and `game.pck` (content,
+rewritten per push) are streamed from R2 by `functions/game/*.js`. So a
+`.gitignore` rule over a shell file is a dead client: `web/game.js` sat in the
+ignore list until 2026-12-11, `/game/game.js` answered 404 on the live site,
+`index.html` found no `Engine`, and every visit said "game.js failed to load
+(Engine unavailable)" while the wasm and pack returned 200. Presence, not
+pixels, is the tell -- `curl -sI <site>/game/game.js` first, `observe()`
+second. `python3 scripts/check_web_shell.py` is the gate: it fails when a
+loaded shell file is missing or untracked, when an R2 file is tracked, or when
+`game.js` does not define `window.Engine`; `web-ci.yml` runs it before export.
+
 **The first-boot journey is the same in every mode.** `Start` -> `Create
 Account` -> fill `Username`, `Password`, `Display Name`, `Email` -> **the
 PRIMARY button submits** (the `RegisterButton` is a TOGGLE: it flips the form

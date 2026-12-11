@@ -26,8 +26,13 @@ synmergia.creadev.org            (Cloudflare Pages, static)
 
 Layout law:
 - `web/` is the **source folder** of the engine shell (CI re-packs
-  `game.pck` here on every push to main and commits it back with a
-  new hash + in-game build stamp).
+  `game.pck` here on every push to main, uploads it to R2, and commits
+  only the new hash + in-game build stamp).
+- **What Pages serves must be in git.** The build copies `web/` into
+  `dist/game/` from the checkout, and only `game.wasm` and `game.pck`
+  are streamed from R2. So `game.js`, `game.png`, the worklets and
+  `game.pck.hash` are tracked; a `.gitignore` rule over one of them is
+  a dead client (see §8, "Engine unavailable").
 - The **serving URL** is `/game/` (single-domain law: no second
   subdomain, no cross-origin COOP/COEP friction). The legacy `/web/`
   URL still resolves on dev/preview for old bookmarks — never link
@@ -88,11 +93,17 @@ First production deploy is live off this exact recipe.
    today — see §5. If it is turned on later, the paste-ready rules are
    there; nothing else in the deploy changes.
 
-Why this is safe to build on a free CI: the heavy artifact (the
-~38.8 MB / 37 MiB wasm bundle) is committed in-repo (`web/`), so a Pages build
-just copies files — no Godot, no Emscripten. The GitHub Actions
-workflow (`web-ci.yml`) only re-packs content builds; wasm rebuilds
-are deliberate events.
+Why this is safe to build on a free CI: a Pages build only copies files —
+no Godot, no Emscripten. The engine shell (`web/game.js`, `game.png`, the
+audio worklets) IS tracked, because the build copies `web/` from the
+checkout; the two heavy artifacts (`game.wasm` ~38.8 MB, `game.pck`) are
+streamed from R2 by a Pages Function. A shell file that `.gitignore`
+hides is a dead `/game/` page: `web/game.js` was ignored, `/game/game.js`
+returned 404, and every visit said "Engine unavailable" while the wasm
+and pack returned 200 (2026-12-11). `python3 scripts/check_web_shell.py`
+fails the lane when that happens again. The GitHub Actions workflow
+(`web-ci.yml`) only re-packs content builds; wasm rebuilds are deliberate
+events.
 
 ### Custom domain
 
@@ -423,6 +434,7 @@ prod.
 | Gate always rejects | env var missing → hash is '' | set it in Pages env + **redeploy** |
 | Pack never updates | hash file cached | confirm `/game/game.pck.hash` returns `no-cache` |
 | 404 on `/play` | `dist/play/index.html` missing | prestruct prerender failed — fix the route error and rerun; the build fails closed |
+| `/game/` says "Engine unavailable" while `game.wasm` and `game.pck` return 200 | a shell file (usually `game.js`) is not in git, so the Pages bundle never got it | run `python3 scripts/check_web_shell.py` (it names the file); commit the shell file and redeploy — only `game.wasm` / `game.pck` stay out of git |
 
 ---
 

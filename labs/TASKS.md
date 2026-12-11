@@ -18,6 +18,128 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-11b -- round 60: the shipped client had no loader, because .gitignore hid it
+
+Round 59 measured `/game/game.js` -> 404 on `synmergia.creadev.org` while
+`/game/game.wasm` (38,820,072 B) and `/game/game.pck` (13,102,760 B) answered
+200. This round read why in the tree and fixed it.
+
+**Cause: two delivery paths, one ignore list.** The site build copies `web/`
+into `dist/game/` from the CHECKOUT (`vite.config.ts` `copyGodotWebToDist`);
+only `game.wasm` (over the Pages 25 MiB per-file cap) and `game.pck` (content,
+rewritten per push) are streamed from R2 by `functions/game/*.js`. But the last
+block of `.gitignore` hid `web/game.js`, `web/game.png` and both audio
+worklets, so the bundle Pages built never had a loader: `index.html` got no
+`Engine`, failed closed with "game.js failed to load (Engine unavailable)", and
+the wasm and pack it could fetch were unreachable by the page. The only lane
+that would have noticed is a browser boot, and that lane needs those very
+files -- the defect hid its own detector.
+
+**Fix.** The engine shell is now tracked: `game.js` (314,653 B), `game.png`
+(21,443 B), `game.audio.worklet.js` (7,298 B), `game.audio.position.worklet.js`
+(2,973 B), copied from the 2026-12-03 export in `builds/web-shell/` whose
+`game.wasm` is byte-length equal to the one R2 serves (38,820,072 B).
+`game.wasm` and `game.pck` stay ignored, with the reason written in the ignore
+file itself.
+
+**The gate, and it was proved able to fail.** `scripts/check_web_shell.py`
+(stdlib, no Godot) fails when a shell file the page loads is missing or
+untracked, when an R2-served file is tracked, or when `game.js` does not
+define `window.Engine`. Run on the tree BEFORE the copy it printed the four
+missing files and exited 1; after the copy and `git add` it printed OK (12
+tracked, 2 R2-served absent). `web-ci.yml` runs it right after checkout, and
+its path filter now includes `web/**` (minus the bot's `web/game.pck.hash`
+commit, so a pack refresh cannot re-trigger the lane) -- a shell change is a
+deploy change, and no lane ran on one before.
+
+**Docs taught the same law.** `AGENTS.md` (the browser/wasm mode) now carries
+"what Pages serves must be IN GIT" with the 404 as the proof;
+`web/README.md` lists the tracked and R2-served sets; `DEPLOY_WEB.md` drops the
+false claim that the 38.8 MB wasm is committed and gains a troubleshooting row
+for "Engine unavailable" with `game.wasm` returning 200.
+
+**Measured: the shell boots the local page.** `scripts/serve_web.py` + the
+new `scripts/web_probe/shell_boot_check.mjs` (chrome-headless-shell 160,
+chromium deps staged by `scripts/stage_chrome_deps.sh`, wasm copied from
+`builds/web-shell/` and still gitignored) gave `loader: "function"`, the
+engine banner, no error screen, exit 0 -- the engine reached DataService
+(244 skills, 230 items) with the tracked `game.js` serving it. The release
+page is still unproven: `/game/game.js` returns 200 only after the Pages build
+of this commit. Round 59's defects (world-handle refusal first) are untouched.
+
+## 2026-12-11a -- round 59: five agents play the client at once, and the wire lies about the world
+
+Five subagents ran AT THE SAME TIME, each on its own native instance
+(own door port, own `XDG_DATA_HOME`), and played with the engine's own eyes:
+`/observe` + `/act` for state, `/see` (`provider: "engine"`) for pixels, and
+`cloud_read_image` on each frame. This is the first round where a frame was
+LOOKED AT for every claim. Journeys: first boot, starter village + quests,
+combat, UI panels, world look. 40+ frames, all read.
+
+**The one defect that blocks the whole lane.** `rows` publishes
+`world:entity_20 Talk Village Elder` (and every gateway, guard and mob) as a
+button with `verbs:["activate"]`, and `/act` on it answers
+`{"ok":false,"reason":"no actionable 'world:entity_20' (gone or disabled)"}`.
+Two agents reproduced it in separate runs, at 20 m and 9 m. Cause read in the
+tree: `_act_handle` (`agent_driver.gd:578`) resolves the handle through
+`a11y.snapshot()`, which is the CONTROL tab order, while the world handles are
+built by `a11y.surface_rows()` (`a11y_service.gd:733-770`). So no agent and no
+screen reader can talk to an NPC, enter a gateway, or attack a body -- and the
+refusal names "gone", not the real cause. The mission-critical quest
+("The Awakening: Talk to Village Elder") is unreachable for the agent lane.
+
+**Absent from the screen, present in the data.** No self health/mana/XP bar
+(`HEALTH_BAR_WIDGETS` = target/boss/party only) and no action bar: a level-1
+Warrior's `starting_skills` (`human_shield_bash`, `human_strike`) appear in no
+panel, no slot and no `skillbar` key. The character sheet says Max Health 200 /
+Mana 90; the live body reads 100/100/100 with no `max_mana` at all.
+
+**What the frames showed** (`artifacts/play/world/`, `/tmp/play*/frames/`):
+the playable human draws as ~8 disconnected cuboids while the NPC beside it
+assembles; the village is flat two-tone slabs with no side faces; the sky has a
+hard dome edge; two green discs hover ~1 m above their own shadows (no trunk);
+no tree or rock exists within 17 m of spawn and grass appears on one bearing
+only; ground shows radial striations and two long dark seams; a debug line
+(`mesh:f16 x1/10240 vis5 | ALT ... | dev`) always sits across the top; at
+800x450 the left zone banner, the right clock/minimap and the buff chips are
+clipped, and toast titles truncate to "Arena lobby OPEN -- duel sta...".
+
+**The wire returns success for things that did not happen.** `attack` at 50-148
+m answers `ok:true` 30 times with no event, no number and no change;
+`move {strafe:1}` moved along z with x fixed at 0.00; `move back/left/right`
+moved 0.00 m; `look {yaw:0.8}` is a silent no-op (the unit is milliradians:
+900 reads as ~52 deg); after `look`, `forward` advanced 0.03 m in 8 s. A body
+at `moving:true, speed 9.486` covered 1.1-1.9 m/s of ground.
+
+**Smaller, all frame- or field-backed:** "Enter World" paints as an enabled
+green primary while `observe` says `disabled:true`; the fold hint names Cleric
+(visible) and misses one; a picked class gives no visible confirmation; a stray
+`< Back` (`@Button@3792`) draws over the world; the lobby prints ids ("Hero
+Lv 1 human human_warrior", "Zone: zone_starter_plains"); menu names repeat
+their key ("[I] Inventory  [I]"); the combat live region speaks raw BBCode;
+the chat panel and the world map paint over each other.
+
+**Two capacity facts, measured.** A native instance holds ~2.6 GB RSS: four
+alive used 10.6 GB of 15.9 GB and instances were `Killed`; three is safe, five
+is not. Four instances also died silently at 02:27 (no error line, log stops)
+while five were booting. And one instance froze after ~5 min of sprinting at
+y = 973 with `ZoneManager: no zone region holds (...)` warnings: 171% CPU,
+`/health` dead > 6 min, no error -- the floating-origin rebase is a hang
+candidate worth its own probe.
+
+**The browser lane (gamestruct + eyestruct) cannot boot yet, and neither can
+the public client.** `web/` carries no `game.js` or `game.wasm` (both are
+gitignored build artifacts), so the page reports `Engine unavailable` and
+`window.SynmergiaAgent` never appears. The shipped site is in the same state:
+`/game/game.js` -> **404** while `/game/game.wasm` (38,820,072 B) and
+`/game/game.pck` (13,102,760 B) answer 200. The full wasm export runs only on
+PR/dispatch (`web-ci.yml`), so a push deploy publishes the pack without the
+launcher script. Fix: run that dispatch and confirm the deploy carries
+`game.js`. New `scripts/stage_chrome_deps.sh` makes the downloaded chromium
+runnable with no root (22 packages + fontconfig/DejaVu; chromium FATALs on
+`SkFontMgr_FontConfigInterface` without it), so the eyestruct lane is ready the
+moment `game.js` exists.
+
 ## 2026-12-10q -- round 58: the group-2 hunt, and a red job that now names its own tests
 
 Staging `917fc713` was red in group 2 only, and that group was green here
