@@ -18,6 +18,43 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-11d -- mycelium: the artifact does not say which space it is in
+
+Three issues on `dhaupin/mycelium` (#46, #47, #48) after measuring the 4D
+probe on the same 259 skill records. The relationship we want is: pick a
+geometry per collection, prove it once, and let the file carry the proof.
+
+**The vetting path measures the wrong lane.** The same data and lane
+(`packed-d4`, 6 bits) score recall@5 **1.0** through an open writable DB and
+**0.6973** through the `MYCS3` it exports. The writable store keeps the
+original vectors and `FlatIndex` scans those, so codes never touch the answer
+(`kv.py:89`, `kv.py:211`); `open_portable` decodes them, and that is what Node
+and the browser read. My first probe recorded 1.0 and would have been wrong
+about the shipped artifact. Filed as #48 with `exact_rescored` / `source="codes"`
+/ `mycelium vet <snapshot>` as the ask.
+
+**The file names a codec, not a lane.** A real export's manifest has `dim`,
+`metric`, `codec` and the fit arrays, and no `lane_id`, no `spec_hash`, no
+space id. `LaneSpec.to_manifest()` builds exactly that block and `export_snapshot`
+never calls it, while `stats()`/`verify()` answer the codec name alone. So a
+promotion cannot be audited from the data, and two 384D collections from
+different models are indistinguishable. Filed as #47.
+
+**One global fit per lane.** `flush` fits only when the codec has no fit, so
+an append always encodes against the old center/scale, and the clamp at
+`[-limit, limit]` is silent. On our corpus the stale fit costs nothing
+measurable (2 / 1036 coordinates clipped, 0.8% of vectors, recall 1.0), so the
+issue says that plainly. The synthetic two-scale corpus is the real finding:
+recall@5 **0.448** on the snapshot even when the fit saw every record, because
+the far cluster sets the global scale. Filed as #46 (saturation counter,
+per-vector base scale, `refit()`).
+
+Horizons for the drop-in question, not filed as defects: payload filters and
+`scan` exist and are the Postgres-shaped surface we would lean on; the gaps
+that still need a design are cross-key transactions, a persisted payload index,
+and one canonical JSON across Python/JS (FORMAT.md sections 8-11 already list
+the last two).
+
 ## 2026-12-11c -- round 61: every fresh body spawned inside the arena gate, and the world lane could not be talked to
 
 Round 59 left six defects. This round fixed them, and found the reason a
