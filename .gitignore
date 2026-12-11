@@ -14,13 +14,19 @@
 *.tsbuildinfo
 /builds/
 
-# Whitelist web deployment exports. game.pck is deliberately NOT here: it is
-# served from R2 (functions/game/game.pck.js) and only its sha256 pointer is
-# tracked, because a content push used to add ~9 MB to git history every time.
-!web/*.pck.hash
-!web/*.wasm
-!web/*.js
-/web/game.pck
+# Web client: WHAT PAGES SERVES MUST BE IN GIT. The site build copies web/
+# into dist/game/ from the CHECKOUT only (vite.config.ts copyGodotWebToDist),
+# so a file this list hides is a file the deployed client cannot load --
+# web/game.js was hidden, /game/game.js answered 404 on the live site, and
+# every visit died with "Engine unavailable" while game.wasm and game.pck
+# answered 200 from R2 (round 60, 2026-12-11).
+# Only the two artifacts a Pages Function streams from R2 stay ignored:
+# game.wasm is over the 25 MiB per-file cap, and game.pck is content that
+# changes on every push (only its sha256 pointer, web/game.pck.hash, is
+# tracked). game.js, game.png and the audio worklets ARE tracked.
+# The gate is scripts/check_web_shell.py; web-ci.yml runs it before export.
+web/game.wasm
+web/game.pck
 
 # GPU asset scratch (Lane D) -- GPU output lands here, then moves to
 # game/data/models/<family>/<data_id>.glb. The source game/data/art/src/ IS
@@ -95,9 +101,3 @@ srv/certs/
 # The manifest and the ledger ARE tracked (the capture lane reads them).
 labs/.eyes-candidates/
 
-# The web export's engine files (fetched as a CI artifact, never committed).
-web/game.js
-web/game.wasm
-web/game.png
-web/game.audio.worklet.js
-web/game.audio.position.worklet.js
