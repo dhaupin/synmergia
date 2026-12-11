@@ -519,6 +519,12 @@ PER_TIMEOUT=240
 case "${t}" in
 probe_stream_continent_a|probe_stream_continent_b|probe_stream_continent_c|probe_stream_continent_d) PER_TIMEOUT=600 ;;
 test_full_boot_live) PER_TIMEOUT=600 ;;
+# probe_globe_world walks 250 m of real physics on a booted globe. Its own
+# budget is FRAMES (dt = 1/60 per physics frame, capped at 4.2x the authored
+# walk), so it is wall-clock independent -- but the kill above is wall clock:
+# measured 186 s on two cores against a 240 s kill, i.e. the gate would decide
+# by host speed. It is already pinned to the serial phase for the same reason.
+probe_globe_world) PER_TIMEOUT=600 ;;
 esac
 slug="$(printf '%s' "${t}" | tr '/' '_')"
 t0=$(date +%s)

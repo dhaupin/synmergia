@@ -154,6 +154,33 @@ jobs:
       - name: Warm the class cache
         run: godot --headless --path game --import
       - name: Run the group
+        # The output is teed so the NEXT step can name what failed. A red job
+        # that says only "exit code 1" costs a lane an hour of reproduction (a
+        # group that is green locally and red here has no other telling), and
+        # job logs need admin rights, so the check-run annotations are the one
+        # surface every reader can see.
         run: |
           echo "[ci] group ${{ matrix.name }}: $(printf '%s' "${{ matrix.tests }}" | wc -w) tests (sets: ${{ needs.plan.outputs.sets }})"
-          sh ./scripts/godot_test_runner.sh --est "${{ matrix.est }}" ${{ matrix.tests }}
+          set -o pipefail
+          sh ./scripts/godot_test_runner.sh --est "${{ matrix.est }}" ${{ matrix.tests }} 2>&1 | tee "$RUNNER_TEMP/group.log"
+      - name: Name the tests that failed
+        # Runs only after a red group. Emits one ::error:: per failing test name,
+        # which lands in the check-run annotations -- the one failure surface
+        # that is readable without admin rights.
+        if: failure()
+        run: |
+          log="$RUNNER_TEMP/group.log"
+          if [ ! -f "${log}" ]; then
+            echo "::error::the group log is missing, so no failing test can be named"
+            exit 0
+          fi
+          fails="$(grep -E '^\[runner\][[:space:]]+FAIL ' "${log}" | sed -E 's/^\[runner\][[:space:]]+FAIL ([^ ]+).*/\1/' | sort -u)"
+          summary="$(grep -E '^\[runner\] [0-9]+ passed, [0-9]+ failed' "${log}" | tail -1)"
+          if [ -z "${fails}" ]; then
+            echo "::error::no test printed FAIL; the group died before a verdict (${summary:-no summary line}). Read the plan step and the warm import."
+            exit 0
+          fi
+          echo "::error::group ${{ matrix.name }} red: ${summary:-no summary line}"
+          for t in ${fails}; do
+            echo "::error::FAILED TEST ${t} (${{ matrix.name }})"
+          done

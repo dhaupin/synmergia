@@ -283,10 +283,19 @@ func _leg1_play_combat() -> void:
 		return
 	_ok("skillbar populated from class data", not p.skillbar.is_empty(),
 		"(%d skill(s))" % p.skillbar.size())
+	# Wait on the STATE: the training ground spawns the dummy in a boot wave,
+	# and on a loaded host that wave can land after this leg starts (measured at
+	# two cores: the first scan found an empty enemies group on a world that was
+	# about to hold one). 240 frames is four seconds of frames, not of clock.
 	var dummies: Array = []
-	for n in get_nodes_in_group("enemies"):
-		if is_instance_valid(n) and str(n.display_name) == "Training Dummy":
-			dummies.append(n)
+	for _frame in 240:
+		dummies.clear()
+		for n in get_nodes_in_group("enemies"):
+			if is_instance_valid(n) and str(n.display_name) == "Training Dummy":
+				dummies.append(n)
+		if not dummies.is_empty():
+			break
+		await process_frame
 	if dummies.is_empty():
 		_ok("training dummy present", false)
 		return

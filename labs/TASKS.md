@@ -18,6 +18,33 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-10q -- round 58: the group-2 hunt, and a red job that now names its own tests
+
+Staging `917fc713` was red in group 2 only, and that group was green here
+(155/155 in 592 s). The job logs need admin rights, so the only readable
+failure surface is the check-run annotations -- and they said "exit code 1".
+
+- **Three more wall-clock decisions became state or bounds.** `probe_globe_world`
+  sampled radial drift at ONE instant and caught the walk's own ground snap on a
+  loaded host (measured **-4.93 m/s** at two cores on a walk that reads -0.33 at
+  rest); it now waits for the body to SETTLE within a bounded number of physics
+  frames, and its runner kill moves 240 -> 600 s because its own budget is
+  frames (dt = 1/60 per frame) while the kill was wall clock (measured **186 s**
+  at two cores). `play_full_flow` scanned the enemies group once for the
+  training dummy that a boot wave spawns; it now waits on that state. `
+  test_agent_door_spec` required a 300 ms `/wait_for` to return inside 5 s --
+  measured **5251 ms** on a correct contract -- and now asserts BOTH halves of
+  the law (it waited at least the asked 300 ms, and returned inside a window
+  that separates "returned" from "never returns", 20 s).
+- **The group-2 cause is still unnamed, so the gate will name it.** The CI job
+  now tees the group's output and, on failure, emits one `::error::` per
+  `[runner] FAIL <name>` plus the summary line. That lands in the check-run
+  annotations, which any reader can see. A red job that says only "exit code 1"
+  cost this lane an hour of reproduction on a group that is green locally.
+- Two-core emulation is NOT a CI stand-in: `ubuntu-latest` gives a public repo
+  4 vCPU, and the two-core copy failed tests that pass at four (that is how the
+  three above were found, but it did not reproduce the CI red).
+
 ## 2026-12-10p -- round 57: four world probes that measured the wrong thing, and one journey that cannot run headless
 
 The last red names in `--set all` were world probes. Four were the probe's own
