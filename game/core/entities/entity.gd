@@ -250,7 +250,13 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 		return 0
 
 	var damage := _calculate_damage_received(amount, damage_type, source)
+	# WHAT THE BODY ACTUALLY LOST is the answer (round 91). `damage` is what the
+	# mitigation curve produced, and the health bar clamps at zero -- so a blow
+	# that removes 3 HP from a 20-HP body must answer 3, not 5000. Every body
+	# now speaks the one law Enemy.take_damage already speaks (round 90).
+	var health_before: int = current_health
 	current_health = max(0, current_health - damage)
+	var applied: int = health_before - current_health
 	health_changed.emit(current_health, max_health)
 	var hub := _hub()
 	if hub and hub.has_signal("damage_dealt"):
@@ -265,7 +271,7 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	if current_health <= 0:
 		die(source)
 
-	return damage
+	return applied
 
 ## Deal `fraction` of `damage` back to `source`. Silent no-op when the
 ## source is gone, is this same body, or carries no reflect target surface

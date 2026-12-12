@@ -162,7 +162,13 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 		amount, armor, attacker_level, defender_level,
 		defense_multiplier, armor_multiplier, flat, power_normalized, school_resist)
 
+	# WHAT THE BODY ACTUALLY LOST is the answer (round 91). `actual_damage` is
+	# what the mitigation curve produced and the health bar clamps at zero, so
+	# an overkill must never be reported as a debt. This is the door the player
+	# body and every NPC route through (PlayerBase.take_damage returns it).
+	var health_before: int = current_health
 	current_health = max(0, current_health - actual_damage)
+	var applied_to_health: int = health_before - current_health
 	health_changed.emit(current_health, max_health, -actual_damage)
 
 	# Emit combat events
@@ -177,7 +183,7 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	if current_health <= 0:
 		die(source)
 
-	return actual_damage
+	return applied_to_health
 
 ## Deal `fraction` of `damage` back to `source`. Mirror of
 ## Entity._apply_damage_reflect: the player body is not an Entity, so its

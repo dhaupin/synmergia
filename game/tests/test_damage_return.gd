@@ -17,6 +17,8 @@
 ##   3. a blowing-up blow on a body that is already dead returns 0 and moves nothing
 ##   4. a zero request returns 0
 ##   5. a negative request returns 0
+##   6. the BASE Entity door answers the same law (overkill clamps at what was left)
+##   7. the PLAYER body answers the same law, through its health component
 ##
 ## The dummy is the fixture for three reasons: it has authored armor (25) so a
 ## mitigation really happens, it has no AI brain (nothing else swings), and it
@@ -146,6 +148,76 @@ func _run() -> void:
 		_check(neg == 0, "a negative request returns 0", "returned=%d" % neg)
 		_check(_hp(quiet) == before_neg, "a negative request moves no health",
 			"HP %d -> %d" % [before_neg, _hp(quiet)])
+
+	# -- 6. the BASE Entity door answers the same law --------------------------
+	# Entity.take_damage is the door a boss spawned as a bare Entity, an NPC and
+	# a destructible take. It answered `damage` -- what the mitigation curve
+	# produced -- so a blow for 5000 on a 20-HP body answered 5000 while the bar
+	# lost 20. Round 90 fixed only the Enemy door.
+	var bare = Entity.new()
+	bare.entity_id = "damage_return_bare"
+	bare.display_name = "Bare Body"
+	bare.level = 1
+	root.add_child(bare)
+	await process_frame
+	# Set AFTER the tree has run _ready, so the fixture's numbers are the ones
+	# the blows meet.
+	bare.max_health = 20
+	bare.current_health = 20
+	var bare_left: int = int(bare.current_health)
+	var bare_hit: int = int(bare.take_damage(5000, null))
+	var bare_now: int = int(bare.current_health)
+	print("  base Entity: %d HP, request 5000 -> return %d, HP left %d" % [bare_left, bare_hit, bare_now])
+	_check(bare_hit == bare_left - bare_now,
+		"the base Entity door returns the health the blow removed",
+		"returned=%d delta=%d" % [bare_hit, bare_left - bare_now])
+	_check(bare_hit == bare_left,
+		"a blow past the body's health answers only what was left",
+		"returned=%d left=%d request=5000" % [bare_hit, bare_left])
+	_check(bare_now == 0, "the overkill really emptied the base body", "HP=%d" % bare_now)
+	var bare_corpse: int = int(bare.take_damage(5000, null))
+	_check(bare_corpse == 0, "a second blow on the base body's corpse returns 0",
+		"returned=%d" % bare_corpse)
+
+	# -- 7. the PLAYER body answers the same law ------------------------------
+	# PlayerBase.take_damage returns whatever HealthComponent.take_damage
+	# answers, so a player hit for more than their health used to report the
+	# whole request while the health bar stopped at zero.
+	var PB: GDScript = load("res://entities/player/player_base.gd")
+	var hero = PB.new() if PB != null else null
+	if _check(hero != null, "a bare PlayerBase instantiates"):
+		hero.entity_id = "damage_return_hero"
+		hero.display_name = "Slice Hero"
+		root.add_child(hero)
+		await process_frame
+		var hc = hero.health_component
+		if _check(hc != null, "the player body carries a health component"):
+			# A non-lethal hit first: the return must equal the health the
+			# component really removed, not the request.
+			hc.max_health = 100
+			hc.current_health = 100
+			var hero_before: int = int(hc.current_health)
+			var hero_hit: int = int(hero.take_damage(10, null))
+			var hero_after: int = int(hc.current_health)
+			print("  player body: %d HP, request 10 -> return %d, HP left %d" % [
+				hero_before, hero_hit, hero_after])
+			_check(hero_hit == hero_before - hero_after and hero_hit > 0,
+				"the player body returns the health the blow removed",
+				"returned=%d delta=%d" % [hero_hit, hero_before - hero_after])
+			# Then the overkill: the same clamp every other body now obeys.
+			hc.max_health = 20
+			hc.current_health = 20
+			var left_hero: int = int(hc.current_health)
+			var lethal_hero: int = int(hero.take_damage(5000, null))
+			var after_hero: int = int(hc.current_health)
+			print("  player overkill: %d HP, request 5000 -> return %d, HP left %d" % [
+				left_hero, lethal_hero, after_hero])
+			_check(lethal_hero == left_hero and after_hero == 0,
+				"a killing blow on the player body answers only what was left",
+				"returned=%d left=%d HP=%d" % [lethal_hero, left_hero, after_hero])
+			var hero_corpse: int = int(hero.take_damage(50, null))
+			_check(hero_corpse == 0, "a blow on the player body's corpse returns 0",
+				"returned=%d" % hero_corpse)
 
 	_finish()
 

@@ -1707,7 +1707,17 @@ func activate_by_id(action_id: String, actor: Node = null) -> bool:
 	var snap := snapshot(actor)
 	for i in range(snap.size()):
 		if String(snap[i].get("id", "")) == action_id:
-			return _activate_entry(snap[i], i, actor)
+			_last_swing_started = true
+			var ran: bool = _activate_entry(snap[i], i, actor)
+			# TWO ANSWERS, because two doors ask two questions. A screen-reader
+			# row press asks "did the verb change the world" (`_activate_world`,
+			# which counts the target it set). The agent door asks "did the
+			# WHOLE verb run" -- round 90's law -- so an Attack row that only
+			# moved the frame still answers false, and the driver names both
+			# halves in its own words (`AgentDriver._world_act_after`).
+			if String(snap[i].get("action", "")).begins_with("Attack "):
+				return ran and _last_swing_started
+			return ran
 	return false
 
 ## Select one row in an ItemList/OptionButton and fire the consumer signal.
@@ -2009,13 +2019,35 @@ func _activate_world(entry: Dictionary, actor: Node = null) -> bool:
 		# pressed Attack). The world RNG is already seeded once at boot from the
 		# world registry, so combat stays deterministic per world seed and a
 		# test can pin the roll with seed().
-		_set_game_target(entity)
+		#
+		# THE ANSWER IS A STATE COMPARISON, and a refused swing still speaks.
+		# On HEAD this returned `basic_attack_target(...)` alone, so a press on a
+		# live enemy that set the frame and then failed the reach check answered
+		# `false` -- "the verb did nothing" -- with no sentence at all. Round 90
+		# made the agent door name that half; this door now agrees with it: the
+		# target change IS an effect, and the refused swing says why through the
+		# cast door's one refusal shape.
+		if _body_is_dead(entity):
+			_last_swing_started = false
+			announce(SWING_DEAD_REFUSAL, UIStyles.LIVE_ASSERTIVE, SWING_DEAD_KEY)
+			return false
+		var was_targeted: bool = _current_target_node() == entity
+		var target_set: bool = _set_game_target(entity)
+		var swung := false
 		if player.has_method("basic_attack_target"):
-			return player.basic_attack_target(entity)
-		if player.has_method("use_skill"):
-			player.use_skill(0)
-			return true
-		return false
+			swung = bool(player.basic_attack_target(entity))
+			if not swung:
+				_speak_swing_refusal(player, entity)
+		elif player.has_method("use_skill"):
+			# `use_skill` answers the sentence it refused with (round 90) and
+			# sends it through the cast door itself, so it is not repeated here.
+			swung = str(player.use_skill(0)).strip_edges() == ""
+		else:
+			return false
+		# The second half of the answer, for the door that asks for it.
+		_last_swing_started = swung
+		# A swing started, or the frame moved to a body it was not on.
+		return swung or (target_set and not was_targeted)
 	if action.begins_with("Talk "):
 		# The NPC's OWN entry point is `on_interact(player)` (npc_entity.gd).
 		# The old list named `interact` and `_on_interact`, which no body in this
@@ -2081,6 +2113,71 @@ func _activate_targetable(entry: Dictionary, eid: String, action: String, player
 	var who: String = String(player.get("entity_id")) if player != null and "entity_id" in player else ""
 	var res: Dictionary = tm.execute_action_on(action, eid, who)
 	return bool(res.get("success", false)) or bool(res.get("ok", false))
+
+## Whether the LAST world activation actually started a swing. `_activate_world`
+## answers "did the world change" (a target it set counts); `activate_by_id`
+## answers "did the whole verb run" and reads this for the second half. It is
+## written and read inside one call -- no await sits between them.
+var _last_swing_started: bool = true
+
+## The words a body that presses Attack on a corpse reads. The world lane never
+## offers a dead body as an actionable row, so this is the screen-reader lane's
+## own answer, and it is keyed: two presses in one second are one sentence.
+const SWING_DEAD_REFUSAL := "That body is dead."
+const SWING_DEAD_KEY := "a11y_swing_dead"
+
+## The skill's own sentence for a refused swing, spoken through the cast door's
+## ONE refusal shape (`CombatSystem._refused` via the body's `_refuse_press`), so
+## the bridge's listener writes the log row, plays the buzz and says the line --
+## never a second feedback path built here. A tree with no door still hears the
+## sentence from `announce`.
+const SWING_REFUSAL_FALLBACK := "You cannot attack right now."
+
+func _speak_swing_refusal(player: Node, target: Node) -> String:
+	var skill = player.get("basic_attack")
+	var words := ""
+	if skill != null and skill.has_method("cast_refusal"):
+		words = str(skill.call("cast_refusal", player, target)).strip_edges()
+	if words == "":
+		# The combat component's GCD/rate gate refuses without a sentence.
+		words = SWING_REFUSAL_FALLBACK
+	if player.has_method("_refuse_press"):
+		player.call("_refuse_press", skill, words)
+		return words
+	var door = get_node_or_null("/root/CombatSystem")
+	if door != null and door.has_method("_refused"):
+		door.call("_refused", player, skill, "cannot_cast", words)
+	else:
+		announce(words, UIStyles.LIVE_ASSERTIVE)
+	return words
+
+## True when the body refuses life. Absent, `is_alive() == false`,
+## `is_dead() == true` or a dead health component all count; a body with no
+## health surface at all (a probe, an NPC record) is not judged dead.
+func _body_is_dead(entity: Node) -> bool:
+	if entity == null or not is_instance_valid(entity):
+		return true
+	if entity.has_method("is_alive"):
+		return not bool(entity.is_alive())
+	if entity.has_method("is_dead"):
+		return bool(entity.is_dead())
+	var hc = entity.get("health_component")
+	if hc != null and hc.has_method("is_dead"):
+		return bool(hc.is_dead())
+	return false
+
+## The body the frame is on now, or null. The target frame's own record, so a
+## press is judged against what the player is LOOKING at.
+func _current_target_node():
+	var tm = get_node_or_null("/root/TargetingManager")
+	if tm == null or not tm.has_method("get_current_target"):
+		return null
+	var info = tm.get_current_target()
+	if info == null:
+		return null
+	# The frame's record answers `node` whether it is a TargetInfo object or a
+	# plain dictionary (a probe's stub), so one read serves both.
+	return info.get("node")
 
 ## Set TargetingManager's current target to this entity (rid real UI
 ## routing: lights the target frame; use_skill reads it for Attack).

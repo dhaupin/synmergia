@@ -766,7 +766,11 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	# is the live player, and its attacks must build threat and grudges.
 	var is_combatant: bool = source is Entity or (source is Node and "entity_id" in source)
 	if aggro_component and is_combatant:
-		aggro_component.add_damage_threat(source, amount)
+		# The LOSS, not the ask: `applied_to_health` is what the bar gave up,
+		# while `amount`/`applied` are the request and the pre-clamp hit. A
+		# threat table that weighed the ask let a level-scaled blow pull aggro
+		# the hit never earned (round 91).
+		aggro_component.add_damage_threat(source, applied_to_health)
 
 	# Grudge memory + engagement: let the AI remember and fight back.
 	if _ai and is_combatant:

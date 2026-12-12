@@ -149,6 +149,28 @@ func _whiff(attacker, defender, outcome: int) -> Dictionary:
 	return {"said": said, "toast": toast}
 
 
+## Emit ONE block and report the sentence the player would hear plus the toast
+## the pipeline sent. `stopped` is the soak the hit table puts on the record
+## (`blocked_damage`), `through` is the chip the swing still dealt. An empty
+## string means nothing was said, which is a measurement, not a pass.
+func _block(attacker, defender, stopped: int, through: int) -> Dictionary:
+	var spoken_before: int = _spoken.size()
+	var toasts_before: int = _toasts.size()
+	_hub.hit_resolved.emit(attacker, defender,
+		{"hit_result": CombatMath.HitResult.BLOCK, "blocked_damage": stopped}, null, through)
+	var waited := 0.0
+	while _spoken.size() <= spoken_before and waited < 1.0:
+		await create_timer(0.02).timeout
+		waited += 0.02
+	var said: String = ""
+	if _spoken.size() > spoken_before:
+		said = str(_spoken[_spoken.size() - 1].get("text", ""))
+	var toast: String = ""
+	if _toasts.size() > toasts_before:
+		toast = str(_toasts[_toasts.size() - 1].get("message", ""))
+	return {"said": said, "toast": toast}
+
+
 func _rows() -> Array[String]:
 	return _log.rows
 
@@ -395,6 +417,48 @@ func _run() -> void:
 	_check(_toasts.size() == toast_before,
 		"a whiff between two other bodies toasts nothing to the hero",
 		"toasts +%d %s" % [_toasts.size() - toast_before, str(_toasts)])
+	_log.rows.clear()
+
+	# -- 5c. a block names the number the shield stopped ----------------------
+	# MEASURED BEFORE THE FIX: a block toasted the bare word "Blocked!" in both
+	# directions (notify_combat REWRITES that type) and nothing was spoken, so
+	# a player could not tell a block from a miss with a shield, and could not
+	# tell whose shield it was. The two numbers are the hit table's own:
+	# `blocked_damage` is the soak, the `amount` argument is the chip.
+	var b := await _block(_npc_a, _hero, 9, 3)
+	_check(str(b.said).contains("9") and str(b.said).contains("You block"),
+		"a block against the hero names the hero's shield and the soaked number ('%s')" % str(b.said))
+	_check(str(b.toast) == str(b.said),
+		"the block toast repeats the spoken sentence, not a bare word ('%s')" % str(b.toast))
+	var b2 := await _block(_hero, _npc_a, 9, 3)
+	_check(str(b2.said).contains("9") and str(b2.said).begins_with("Your attack was blocked"),
+		"a block the hero threw names the hero's own swing, with the same number ('%s')" % str(b2.said))
+	_check(str(b2.said) != str(b.said),
+		"the two sides of one block read differently ('%s' vs '%s')" % [str(b.said), str(b2.said)])
+	_check(str(b2.toast) == str(b2.said),
+		"the attacker's block toast repeats its own sentence ('%s')" % str(b2.toast))
+	# A record with no soak field still names the chip that got through rather
+	# than falling back to a word.
+	var b3 := await _block(_npc_a, _hero, 0, 4)
+	_check(str(b3.said).contains("4 damage got through"),
+		"a block with no soak field names the chip that got through ('%s')" % str(b3.said))
+	# A block between two other bodies stays off the hero's surfaces, and the
+	# hero's own block still writes its log row.
+	var toast_before_block: int = _toasts.size()
+	var spoken_before_block: int = _spoken.size()
+	_hub.hit_resolved.emit(_npc_a, _npc_b,
+		{"hit_result": CombatMath.HitResult.BLOCK, "blocked_damage": 5}, null, 2)
+	await create_timer(0.6).timeout
+	_check(_toasts.size() == toast_before_block and _spoken.size() == spoken_before_block,
+		"a block between two other bodies says nothing to the hero",
+		"toasts +%d spoken +%d" % [_toasts.size() - toast_before_block, _spoken.size() - spoken_before_block])
+	_log.rows.clear()
+	_hub.hit_resolved.emit(_npc_a, _hero,
+		{"hit_result": CombatMath.HitResult.BLOCK, "blocked_damage": 5}, null, 2)
+	await process_frame
+	_check(_count_prefix("Training Dummy blocks") == 1,
+		"a block against the hero still writes one log row",
+		"rows=%d %s" % [_row_count(), str(_rows())])
 	_log.rows.clear()
 
 	# -- 6. kills: the hero's credit only -------------------------------------

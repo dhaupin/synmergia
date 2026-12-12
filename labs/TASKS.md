@@ -18,6 +18,76 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12n -- round 91: the number a body really lost, and the words a block speaks
+
+Round 90 was committed `dcd63d65` and pushed to `cairn` (`da1a7bff..dcd63d65`).
+Five lanes ran at once: four fixed the same defect class in a different file
+family (a door answers with a REQUEST when the world applied something else,
+or answers `false` when the world did move), one audited the panes read-only.
+
+1. **Both base damage doors returned the request.** `Entity.take_damage` and
+   `HealthComponent.take_damage` returned the mitigated number, not the health
+   the body lost. Measured on a 20 HP base Entity: a 5000 request returned
+   **4180** while health fell 20; on a 20 HP PlayerBase, **4096**. Both now
+   return `health_before - current_health` (bar clamps at 0), so a killing blow
+   is never a debt. `health_changed`/`damage_dealt` still carry the mitigated
+   number and reflect still uses it. The only production callers that notice are
+   `player_base.gd:539` and `guard.gd:163` (both pass the number up).
+2. **Threat weighed the ask, not the hit.** `AggroComponent.add_damage_threat`
+   now takes the LANDED amount and returns the threat it recorded (after the
+   type modifier and the per-target cap). A hit that took nothing records no
+   threat, flips no target, but still starts the fight. The one call site that
+   had to move is `enemy.gd:769`: `add_damage_threat(source, amount)` ->
+   `add_damage_threat(source, applied_to_health)`, the delta `take_damage`
+   already computed. Geometry: a level ask of 100 landed 89, threat was 100.
+3. **A screen-reader Attack reported nothing after it moved the target.**
+   `A11yService._activate_world` ended with `return player.basic_attack_target(...)`
+   AFTER it had already set the game target, so an out-of-reach press moved the
+   frame, started no swing, and answered `false` with no sentence. The answer is
+   now a state comparison (swung, or target set and not already targeted); a
+   refused swing speaks the SKILL's own `cast_refusal` words through the cast
+   door; a corpse is refused before any frame is set and says so. The agent
+   door's `activate_by_id` keeps its own stricter question (round 90), so the
+   two doors answer two questions and both are documented at the site.
+4. **A block was the one silent outcome.** `NotificationService.notify_combat`
+   REWRITES a `"BLOCK"` message to the bare `Blocked!`, so the bridge could not
+   ship a sentence under that type at all. It now rides `BLOCK_STRUCK` and the
+   line carries the number: defender `You block 9 damage (3 got through).`,
+   attacker `Your attack was blocked: 9 damage stopped (3 got through).`, read
+   from `outcome["blocked_damage"]` (the soak `CombatMath.calculate_hit`
+   computed) and the chip `amount`. Both sides are spoken and toasted, keyed
+   `"block"` so a burst coalesces.
+5. **The pane audit (read-only) found ten gaps, ranked.** The first five, all
+   with a fix one line wide: five panels' `update_accessibility_settings` is a
+   `pass` override that drops the `UIPanel` body (guild, party, friends, skill
+   academy, shop); the menu bar prints the WRONG hotkeys (`Quests [Q]`, `Trade
+   [R]` -- `KeybindLaw` says J and F6); six keyboard-only panes have no menu-bar
+   row (sky almanac, chronicle, voting, lobby, session, combat log); an
+   unregistered panel id in `MenuManager._toggle_menu_internal` returns silently;
+   `MenuManager._setup_accessibility` applies nothing. Then: `hud_layer`'s
+   `_on_panel_closed` is a `pass` under a comment, `UIStyles.create_header`
+   hands out a close button whose handler is `func(): pass` and has no caller,
+   and `follow_manager` has a `pass` movement cue plus a `Status: Unknown`
+   fallback and three inline `Color()` literals.
+
+Gates, each red before its fix: `test_damage_return` 27 checks, **3 red**;
+`test_threat_applied` (new) 13 checks, **3 red** before the call-site line;
+`test_world_act_truth` (new) 25 checks, **6 red** on HEAD;
+`test_combat_feedback_bridge` 60 checks, **5 red** before. Regression set green:
+`test_damage_return test_threat_applied test_world_act_truth
+test_combat_feedback_bridge test_combat_pipeline test_cast_authority
+test_enemy_attack_loop test_player_base test_world_handle_act
+test_loot_verb_handle test_agent_door_honesty test_a11y_surface_rows
+test_hit_feedback test_cast_door_honesty test_aggro_system test_enemy_kits`.
+
+Open from this round, in order: `enemy_ai.gd:199/201/702/704` still hands
+`add_damage_threat` the skill's NOMINAL damage, not the delta (`take_damage`'s
+return is thrown away on `:694`/`:697`); `Enemy.take_damage`'s shield-absorb
+early return skips threat entirely, so the absorbed-hit law is proven only at
+the component; `notification_service.gd` still rewrites `BLOCK`/`DODGE`/`PARRY`
+to bare words (dead branches now -- the bridge is the only caller); the BLOCK
+float over the defender still draws the label `Block` with no number.
+
 ## 2026-12-12m -- round 90: four answers that were not true (the ok-without-effect family)
 
 Round 89 was committed `da1a7bff` and pushed to `cairn` (`1310a7d9..da1a7bff`).

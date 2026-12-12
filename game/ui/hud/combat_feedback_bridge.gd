@@ -26,6 +26,15 @@ const HIT_SOUND_WINDOW_MSEC: int = 70
 ## do not. Matches the positional pool's authored falloff (unit_size 4.0,
 ## quiet by ~40 m) with a little room to spare.
 const HIT_AUDIBLE_M: float = 25.0
+## The toast type a BLOCK sentence rides. `NotificationService.notify_combat`
+## REWRITES a "BLOCK" message to the bare word "Blocked!" (a legacy row from
+## before this bridge owned the combat words), so a sentence sent under that
+## type can never reach the player: measured, a 9-damage block toasted
+## "Blocked!" and named no number in either direction. This bridge is
+## notify_combat's ONLY caller, so the type is chosen for the sentence it
+## carries. Priority, sound and location are the same defaults the "BLOCK"
+## branch sets (LOW / COMBAT / FLOATING), so only the rewrite is skipped.
+const BLOCK_TOAST_TYPE: String = "BLOCK_STRUCK"
 
 var _hud: CanvasLayer
 var _combat_log: Node
@@ -306,6 +315,15 @@ func _on_hit_resolved(attacker, defender, outcome: Dictionary, _skill, amount: i
 				"%s blocks %s's attack (%d chip through)" % [defender_name, attacker_name, amount],
 				0)
 
+	# A block is an OUTCOME WITH A NUMBER: the shield stopped some damage and
+	# the rest chipped through. The line is keyed like the whiff line, so a
+	# burst of blocks coalesces into one sentence instead of dropping.
+	if local != null and outcome_id == CombatMath.HitResult.BLOCK:
+		if defender == local:
+			_announce(_block_words(outcome, amount, true), UIStyles.LIVE_POLITE, "block")
+		elif attacker == local:
+			_announce(_block_words(outcome, amount, false), UIStyles.LIVE_POLITE, "block")
+
 	# The spoken half rides the same split as the toast below: the local
 	# player hears the whiff they suffered or dealt, not every swing.
 	# Measured before this fix (round 88 receipt): a MISS against the hero spoke
@@ -334,8 +352,29 @@ func _on_hit_resolved(attacker, defender, outcome: Dictionary, _skill, amount: i
 			notif.notify_combat(str(local.entity_id), "WHIFF", _whiff_words(outcome_id, true), true)
 		elif attacker == local:
 			notif.notify_combat(str(local.entity_id), "WHIFF", _whiff_words(outcome_id, false), false)
-	elif outcome_id == CombatMath.HitResult.BLOCK and defender == local:
-		notif.notify_combat(str(local.entity_id), "BLOCK", label, true)
+	elif outcome_id == CombatMath.HitResult.BLOCK:
+		if defender == local:
+			notif.notify_combat(str(local.entity_id), BLOCK_TOAST_TYPE, _block_words(outcome, amount, true), true)
+		elif attacker == local:
+			notif.notify_combat(str(local.entity_id), BLOCK_TOAST_TYPE, _block_words(outcome, amount, false), false)
+
+
+## The words for one BLOCK, per SIDE, carrying the number the block really
+## moved. `outcome["blocked_damage"]` is the soak the hit table computed
+## (`CombatMath.calculate_hit`), and `amount` is the damage that got through
+## (`calculate_damage` subtracts the soak). A record with no soak field still
+## names the side and the chip: a bare "Blocked!" told a player nothing about
+## whether their shield did anything.
+static func _block_words(outcome: Dictionary, amount: int, is_defender: bool) -> String:
+	var stopped: int = int(outcome.get("blocked_damage", 0))
+	var through: int = maxi(0, amount)
+	if stopped <= 0:
+		if is_defender:
+			return "You block the attack (%d damage got through)." % through
+		return "Your attack was blocked (%d damage got through)." % through
+	if is_defender:
+		return "You block %d damage (%d got through)." % [stopped, through]
+	return "Your attack was blocked: %d damage stopped (%d got through)." % [stopped, through]
 
 
 ## The words for one whiff, per SIDE. `is_defender` is the local player's side
