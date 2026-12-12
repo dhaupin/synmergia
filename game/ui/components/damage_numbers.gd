@@ -184,10 +184,29 @@ func show_heal(target: Node3D, amount: int, is_crit: bool = false) -> void:
 	var text := "+%d" % amount
 	_spawn_number(target, text, color, is_crit, "Heal")
 
-func show_miss(target: Node3D, miss_type: String = "Miss") -> void:
+## A whiff or a block over the defender. `amount` is the number the outcome
+## really moved (a block's soak, or the chip that got through); 0 draws the bare
+## label, which is what a miss means. The number is APPENDED to the label but
+## the colour is still resolved from the bare label, so "Block 9" keeps the
+## block blue: measured before this fix, the block float drew the bare word
+## `Block` while every landed hit drew its amount.
+func show_miss(target: Node3D, miss_type: String = "Miss", amount: int = 0) -> void:
 	if not _show_miss or not is_instance_valid(target):
 		return
 
+	_spawn_number(target, miss_text(miss_type, amount), miss_color(miss_type), false, "Miss")
+
+
+## The ONE words for a miss label: the label alone when there is no number to
+## show, `<label> <n>` when there is. Static so a gate can pin the law without a
+## camera (a float with no camera draws nothing).
+static func miss_text(label: String, amount: int = 0) -> String:
+	return label if amount <= 0 else "%s %d" % [label, amount]
+
+
+## The palette entry for a miss label, keyed by the LABEL -- never by the drawn
+## text, or a numbered block would fall through to the grey fallback.
+static func miss_color(label: String) -> Color:
 	var colors := {
 		"Miss": UIStyles.COLORS.text_secondary,
 		"Block": Color(0.5, 0.7, 1.0),
@@ -196,9 +215,7 @@ func show_miss(target: Node3D, miss_type: String = "Miss") -> void:
 		"Immune": UIStyles.COLORS.error,
 		"Resist": Color(0.7, 0.5, 1.0)
 	}
-
-	var color: Color = colors.get(miss_type, UIStyles.COLORS.text_secondary)
-	_spawn_number(target, miss_type, color, false, "Miss")
+	return colors.get(label, UIStyles.COLORS.text_secondary)
 
 func show_absorb(target: Node3D, amount: int) -> void:
 	if not is_instance_valid(target):

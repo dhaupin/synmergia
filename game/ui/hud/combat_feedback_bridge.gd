@@ -299,7 +299,13 @@ func _on_hit_resolved(attacker, defender, outcome: Dictionary, _skill, amount: i
 		if CombatMath.is_whiff(outcome_id):
 			_damage_numbers.show_miss(defender, label)
 		elif outcome_id == CombatMath.HitResult.BLOCK:
-			_damage_numbers.show_miss(defender, label)
+			# The float carries the number the block really MOVED: the soak the hit
+			# table computed, or the chip that got through when a record has none.
+			# `show_miss` keeps the palette keyed by the bare label, so "Block 9"
+			# stays block-blue instead of falling through to the grey fallback.
+			var soak: int = int(outcome.get("blocked_damage", 0))
+			var float_amount: int = soak if soak > 0 else amount
+			_damage_numbers.show_miss(defender, label, float_amount)
 
 	if _combat_log != null and _combat_log.has_method("log_miss") and _involves_local(attacker, defender):
 		var attacker_name: String = "Something"

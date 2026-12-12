@@ -87,17 +87,18 @@ func _ready() -> void:
 		queue_free()
 		return
 
-	_setup_accessibility()
 	_setup_hud()
 	_initialize_panels()
 	_connect_signals()
 	_install_web_back_bridge()
 
-func _setup_accessibility() -> void:
-	# MenuManager is CanvasLayer, apply accessibility to child containers
-	for child in get_children():
-		if child is Control:
-			pass
+## The manager used to carry a `_setup_accessibility()` whose whole body was a
+## loop over its children with an empty `if child is Control:` block -- it
+## applied nothing, and it ran from `_ready` BEFORE `_initialize_panels()`, so
+## there was not even a panel to tell. Deleted rather than filled: the one
+## broadcast law is `broadcast_accessibility()` below, and it is driven by
+## `_apply_saved_text_scale()` from `_connect_signals()`, which runs AFTER the
+## panels exist.
 ## THE ACCESSIBILITY BROADCAST LAW -- one resolution, one loop, both roots.
 ##
 ## The three signals arrive at the HUD and at this manager, and every widget
@@ -685,9 +686,30 @@ static func update_xp(current: int, maximum: int) -> void:
 ## INTERNAL
 ## ============================================================================
 
+## A KEY OR A ROW BOUND TO A PANEL THAT IS NOT REGISTERED USED TO DO NOTHING.
+## Three NPC menu legs (`reforge`, `enchant`, `tavern`) name panels this
+## manager never builds, and a mistyped id in a hotkey table has the same
+## shape: `_get_panel` answered null and the press returned, so a player
+## pressed a key or clicked a row and the game said nothing at all. The
+## refusal rides the SAME funnel the banker and service gates use
+## (`NotificationService.notify` with a CUSTOM kind and a coalescing key), so
+## it is one sentence in the one toast stack. A toast IS the screen-reader
+## announcement (#140), so no second speak path is added here.
+func _refuse_menu(menu_name: String) -> void:
+	var label := menu_name.strip_edges()
+	if label == "":
+		label = "<empty>"
+	var ns := _notif_svc()
+	if ns == null:
+		return
+	var NotifKind = load("res://core/notifications/notification_kind.gd").NotifKind
+	ns.notify(NotifKind.CUSTOM, "No panel named '%s'." % label,
+		"MenuManager", "menu_unavail_%s" % label, {}, _local_player_id())
+
 func _toggle_menu_internal(menu_name: String) -> void:
 	var panel := _get_panel(menu_name)
 	if not panel:
+		_refuse_menu(menu_name)
 		return
 
 	if panel.visible:
@@ -698,6 +720,7 @@ func _toggle_menu_internal(menu_name: String) -> void:
 func _open_menu_internal(menu_name: String, npc_pos: Vector3 = Vector3.ZERO) -> void:
 	var panel := _get_panel(menu_name)
 	if not panel:
+		_refuse_menu(menu_name)
 		return
 	# The banker gate: the vault opens ONLY near a banker NPC. Every
 	# bank entry (hotkey, context menu, NPC interact) passes here.

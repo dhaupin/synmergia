@@ -44,9 +44,6 @@ func _setup_accessibility() -> void:
 			"Players invited to this guild who have not answered yet.",
 			_pending_list.focus_mode)
 
-func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
-	pass
-
 func _bind_service_signals() -> void:
 	if not _guild_svc():
 		return

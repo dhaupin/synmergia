@@ -546,14 +546,18 @@ func notify_combat(entity_id: String, combat_type: String, message: String, is_p
 		"CRITICAL_HIT":
 			message = "CRITICAL! " + message
 			priority = Priority.NORMAL
+		# DODGE / PARRY / BLOCK used to REPLACE the caller's sentence with a bare
+		# word ("Dodged!", "Parried!", "Blocked!"). The bridge is this pipeline's
+		# only caller and now writes the sentence itself (`_whiff_words`,
+		# `_block_words`), so a rewrite here would silently overwrite the number a
+		# player needs to read. Only the PRIORITY is this table's business. The
+		# `combat_type` payload key has no reader anywhere in the tree, so no
+		# listener loses a word by the deletion.
 		"DODGE":
-			message = "Dodged!"
 			priority = Priority.LOW
 		"PARRY":
-			message = "Parried!"
 			priority = Priority.LOW
 		"BLOCK":
-			message = "Blocked!"
 			priority = Priority.LOW
 		"KILL":
 			message = message + " defeated!"

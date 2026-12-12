@@ -42,6 +42,7 @@ func _init() -> void:
 	_test_variation_vocabulary()
 	_test_tree()
 	_test_no_hand_built_styleboxes()
+	_test_dead_doors()
 	_test_live_chip()
 	_test_tabs()
 	await _test_live_category_row()
@@ -305,6 +306,106 @@ func _test_bars() -> void:
 	_check("a bar that needs its own trough overrides it",
 			bar.has_theme_stylebox_override("background"))
 	bar.free()
+
+## A control that exists and does nothing is worse than a missing one: the
+## player presses it and the game answers silence. Two shapes were left in
+## `ui/` until round 91:
+##   * a signal connected to a handler whose whole body is `pass`
+##     (`hud_layer._on_panel_closed`, wired to two panels' `panel_closed`);
+##   * a widget factory that hands out a close button with no callback and
+##     fills the gap with a lambda that does nothing (`UIStyles.create_header`,
+##     which also had no caller anywhere in `game/`).
+## The law below catches both: no handler has an empty body, and no do-nothing
+## lambda is installed as a handler.
+func _test_dead_doors() -> void:
+	# Scoped to the HUD layer's own family. The wider `ui/` tree still carries
+	# silent OVERRIDES (an empty `update_accessibility_settings` on a panel that
+	# inherits the base body); those are a different question and a different
+	# lane, so they are counted and printed, never graded here.
+	var empty_handlers: Array[String] = []
+	var dead_lambdas: Array[String] = []
+	for path in _walk("res://ui/hud", ".gd"):
+		var text := _read(path)
+		if text == "":
+			continue
+		var file := path.get_file()
+		empty_handlers.append_array(_empty_handlers(text, file))
+		dead_lambdas.append_array(_pass_lambdas(text, file))
+	var wider: Array[String] = []
+	for folder in ["res://ui/components", "res://ui/social"]:
+		for path in _walk(folder, ".gd"):
+			wider.append_array(_empty_handlers(_read(path), path.get_file()))
+	_check("no signal handler in the HUD layer has an empty body",
+			empty_handlers.is_empty(),
+			", ".join(empty_handlers) if not empty_handlers.is_empty() else "0 empty handlers")
+	_check("no do-nothing lambda is installed as a handler",
+			dead_lambdas.is_empty(),
+			", ".join(dead_lambdas) if not dead_lambdas.is_empty() else "0 dead lambdas")
+	print("  [receipt] silent overrides elsewhere in ui/: %d" % wider.size())
+
+	# One header factory: `UIPanel.create_header_row` (its X is
+	# `create_close_button()`). A second factory in `ui_styles.gd` had no caller
+	# and its X could not close.
+	var styles_text := _read("res://ui/components/ui_styles.gd")
+	_check("ui_styles ships no second header factory",
+			not styles_text.contains("func create_header("),
+			"create_header present" if styles_text.contains("func create_header(") else "one row factory")
+
+	# The HUD layer's own two laws. A `--script` run cannot INSTANTIATE the
+	# layer (it names the `PlayerConfig` autoload identifier, which only exists
+	# in a booted tree), so these read the file the way the scan above does.
+	var layer_text := _read("res://ui/hud/hud_layer.gd")
+	_check("the HUD layer holds no empty panel-close handler",
+			not layer_text.contains("func _on_panel_closed("))
+	_check("the HUD layer's panel verbs go through the panel registry",
+			layer_text.contains("_open_registered_panel(\"faction\")")
+				and layer_text.contains("_open_registered_panel(\"achievement\")")
+				and not layer_text.contains("get_node(\"FactionUI\")"),
+			"registry=%s scene copy=%s" % [
+				str(layer_text.contains("_open_registered_panel(\"faction\")")),
+				str(layer_text.contains("get_node(\"FactionUI\")"))])
+
+
+## Every `func` in `text` whose body is only `pass`, as "file:line N". The body
+## is the run of indented lines after the signature; comments and blank lines
+## are skipped, so a documented `pass` is still a dead handler.
+func _empty_handlers(text: String, file: String) -> Array[String]:
+	var out: Array[String] = []
+	var lines := text.split("\n")
+	for i in lines.size():
+		var line: String = lines[i]
+		if not line.begins_with("func ") and not line.begins_with("static func "):
+			continue
+		var body: Array[String] = []
+		var j := i + 1
+		while j < lines.size():
+			var nxt: String = lines[j]
+			var trimmed := nxt.strip_edges()
+			if trimmed == "":
+				j += 1
+				continue
+			if not (nxt.begins_with("\t") or nxt.begins_with(" ")):
+				break
+			if not trimmed.begins_with("#"):
+				body.append(trimmed)
+			j += 1
+		if body.size() == 1 and body[0] == "pass":
+			out.append("%s:line %d" % [file, i + 1])
+	return out
+
+
+## Every non-comment line that installs a lambda whose body does nothing.
+func _pass_lambdas(text: String, file: String) -> Array[String]:
+	var out: Array[String] = []
+	var lines := text.split("\n")
+	for i in lines.size():
+		var trimmed: String = lines[i].strip_edges()
+		if trimmed.begins_with("#"):
+			continue
+		if trimmed.contains("func(): pass") or trimmed.contains("func() -> void: pass"):
+			out.append("%s:line %d" % [file, i + 1])
+	return out
+
 
 func _test_live_chip() -> void:
 	var styles = load("res://ui/components/ui_styles.gd")

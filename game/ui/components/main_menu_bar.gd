@@ -8,6 +8,19 @@ const UIStyles = preload("res://ui/components/ui_styles.gd")
 ## Play-day feedback #5b: the expanded menu must scroll on low-res
 ## devices, with an arrow hint when content overflows.
 const ScrollFrame = preload("res://ui/components/scroll_frame.gd")
+## THE key table. A row never writes its own key: it asks this law, so a rebind
+## cannot leave the bar printing a key that no longer opens the pane.
+const KeybindLaw = preload("res://core/input/keybind_law.gd")
+
+## Two row ids are NOT the law's panel id. `MenuManager` holds the same two as
+## ROUTING aliases ("skills" -> skill_academy, "achievements" -> achievement);
+## these rows keep their historic id because `test_ui_alive` presses them by
+## node name. This table exists only so the KEY law can be asked about the id a
+## row actually emits -- it never routes anything.
+const ROW_PANEL_ALIASES: Dictionary = {
+	"skills": "skill_academy",
+	"achievements": "achievement",
+}
 
 var _menu_button: Button
 var _avatar_button: Button
@@ -370,31 +383,46 @@ func _create_expanded_panel() -> void:
 	# Wrapped in a ScrollFrame below (after the items are built): the
 	# menu is taller than most phone viewports.
 
-	# Add all panel shortcuts
+	# Add all panel shortcuts. The KEY is never written here: a row asks the
+	# law (`key_label_for_panel`), which is how two wrong stamps closed --
+	# Quests printed Q (Q is dodge; the quest log is J) and Trade printed R
+	# (R is the ultimate; the trade window is F6).
 	var panels := [
-		{"id": "inventory", "text": "Inventory", "hotkey": "I", "icon": "[I]"},
-		{"id": "character", "text": "Character", "hotkey": "C", "icon": "[C]"},
-		{"id": "skills", "text": "Skills", "hotkey": "K", "icon": "[K]"},
-		{"id": "guild", "text": "Guild", "hotkey": "G", "icon": "[G]"},
-		{"id": "party", "text": "Party", "hotkey": "P", "icon": "[P]"},
+		{"id": "inventory", "text": "Inventory"},
+		{"id": "character", "text": "Character"},
+		{"id": "skills", "text": "Skills"},
+		{"id": "guild", "text": "Guild"},
+		{"id": "party", "text": "Party"},
 		# The instance room board was keyboard-only (F5): the bar is the touch
 		# path, so a dungeon a player can see must also be one they can tap.
-		{"id": "rooms", "text": "Rooms", "hotkey": "F5", "icon": ""},
-		{"id": "friends", "text": "Friends", "hotkey": "F", "icon": "[F]"},
-		{"id": "quests", "text": "Quests", "hotkey": "Q", "icon": "[Q]"},
-		{"id": "bank", "text": "Bank/Vault", "hotkey": "B", "icon": "[B]"},
-		{"id": "mounts", "text": "Mounts", "hotkey": "U", "icon": "[U]"},
-		{"id": "blacksmith", "text": "Blacksmith", "hotkey": "H", "icon": "[H]"},
-		{"id": "world_map", "text": "World Map", "hotkey": "M", "icon": "[M]"},
-		{"id": "faction", "text": "Faction", "hotkey": "N", "icon": "[N]"},
-		{"id": "achievements", "text": "Achievements", "hotkey": "Y", "icon": "[Y]"},
-		{"id": "titles", "text": "Titles", "hotkey": "T", "icon": "[T]"},
-		{"id": "trade", "text": "Trade", "hotkey": "R", "icon": "[R]"},
-		{"id": "transfer", "text": "Transfer", "hotkey": "X", "icon": "[X]"},
+		{"id": "rooms", "text": "Rooms"},
+		{"id": "friends", "text": "Friends"},
+		{"id": "quests", "text": "Quests"},
+		{"id": "bank", "text": "Bank/Vault"},
+		{"id": "mounts", "text": "Mounts"},
+		{"id": "blacksmith", "text": "Blacksmith"},
+		{"id": "world_map", "text": "World Map"},
+		# Travel: the waypoint list had a key (F3) and no touch door.
+		{"id": "waypoints", "text": "Waypoints"},
+		{"id": "faction", "text": "Faction"},
+		{"id": "achievements", "text": "Achievements"},
+		{"id": "titles", "text": "Titles"},
+		# The six panes below were keyboard-only, so a web or touch player had
+		# no way to open them at all (they existed as law rows, nothing else).
+		{"id": "sky_almanac", "text": "Sky Almanac"},
+		{"id": "chronicle", "text": "Chronicle"},
+		{"id": "voting", "text": "Vote Board"},
+		{"id": "lobby", "text": "Lobby"},
+		{"id": "session", "text": "Session"},
+		{"id": "combat_log", "text": "Combat Log"},
+		{"id": "trade", "text": "Trade"},
+		{"id": "transfer", "text": "Transfer"},
 	]
 
+	var im := _input_manager()
 	for panel in panels:
-		var btn := _create_menu_item(panel["id"], panel["text"], panel["hotkey"], panel["icon"])
+		var pid := String(panel["id"])
+		var btn := _create_menu_item(pid, String(panel["text"]), key_label_for_panel(pid, im), "")
 		_menu_items.add_child(btn)
 
 	# Separator
@@ -417,8 +445,9 @@ func _create_expanded_panel() -> void:
 	debug_btn.tooltip_text = "Debug Panel (requires Admin/Dev Mode)"
 	_menu_items.add_child(debug_btn)
 
-	# Settings item
-	var settings_btn := _create_menu_item("settings", "Settings", "O", "[*]")
+	# Settings item. Its key comes from the law too (O today), so a rebind of
+	# `key_settings` moves the stamp with the binding.
+	var settings_btn := _create_menu_item("settings", "Settings", key_label_for_panel("settings", im), "[*]")
 	_menu_items.add_child(settings_btn)
 
 	# Exit to character select (play-day: "we need a way to exit back
@@ -506,6 +535,11 @@ func _create_menu_item(panel_id: String, text: String, hotkey: String, icon: Str
 
 	btn.pressed.connect(func(): _on_menu_item_pressed(panel_id))
 	btn.focus_entered.connect(func(): _on_menu_item_focused(btn))
+	# The row remembers what it SAYS and what it OPENS, so a rebind can rewrite
+	# the stamp without rebuilding the menu (see `refresh_hotkeys`).
+	btn.set_meta("panel_id", panel_id)
+	btn.set_meta("row_text", text)
+	btn.set_meta("row_icon", icon)
 
 	return btn
 
@@ -513,6 +547,91 @@ func _get_color(key: String, fallback: Color) -> Color:
 	if UIStyles and UIStyles.COLORS.has(key):
 		return UIStyles.COLORS[key]
 	return fallback
+
+
+## The law action that opens `panel_id`, or "" when no key opens it. Reads the
+## three halves of KeybindLaw in the order that makes a rebindable row win over
+## the same panel named twice.
+static func action_for_panel(panel_id: String) -> String:
+	var pid: String = String(ROW_PANEL_ALIASES.get(panel_id, panel_id))
+	for setting_key in KeybindLaw.setting_keys():
+		var action: String = KeybindLaw.action_for(String(setting_key))
+		if KeybindLaw.panel_for(action) == pid:
+			return action
+	# The HUD children (map, settings, combat log, waypoints) are not panels, so
+	# the law names them in HUD_SPECIAL_ACTIONS instead.
+	for action in KeybindLaw.HUD_SPECIAL_ACTIONS:
+		if String(KeybindLaw.HUD_SPECIAL_ACTIONS[action]) == pid:
+			return String(action)
+	for action in KeybindLaw.other_actions():
+		if KeybindLaw.panel_for(String(action)) == pid:
+			return String(action)
+	return ""
+
+
+## The LIVE keycode for a panel stop: the player's saved rebind when there is
+## one, else the law's authored default. `KeybindLaw.NO_KEY` when no key opens
+## it. `im` is InputManager (passed, never read as a global, so a headless
+## probe with no autoload cannot abort on it).
+static func keycode_for_panel(panel_id: String, im: Node = null) -> int:
+	var action := action_for_panel(panel_id)
+	if action == "":
+		return KeybindLaw.NO_KEY
+	if im != null and is_instance_valid(im) and im.has_method("get_keybind"):
+		var codes: Array = im.get_keybind(action)
+		if codes.size() > 0 and int(codes[0]) > 0:
+			return int(codes[0])
+	var setting_key: String = KeybindLaw.setting_for(action)
+	if setting_key != "":
+		return KeybindLaw.default_for(setting_key)
+	return KeybindLaw.other_key(action)
+
+
+## The stamp a row prints, as a player reads it ("J", "F6"), or "" when the
+## law binds the pane to no key.
+static func key_label_for_panel(panel_id: String, im: Node = null) -> String:
+	var code := keycode_for_panel(panel_id, im)
+	if code <= 0:
+		return ""
+	return OS.get_keycode_string(code)
+
+
+## Re-stamp EVERY row from the live bindings. Called when the menu opens, so a
+## rebind made in Settings is true the next time the player looks.
+func refresh_hotkeys() -> void:
+	if _menu_items == null or not is_instance_valid(_menu_items):
+		return
+	var im := _input_manager()
+	for child in _menu_items.get_children():
+		if not (child is Button):
+			continue
+		var btn: Button = child as Button
+		var pid: String = String(btn.get_meta("panel_id", ""))
+		var base: String = String(btn.get_meta("row_text", ""))
+		if pid == "" or base == "":
+			continue
+		var label := key_label_for_panel(pid, im)
+		var icon: String = String(btn.get_meta("row_icon", ""))
+		var text := base
+		if label != "":
+			text = "%s  [%s]" % [base, label]
+		elif icon != "":
+			text = "%s %s" % [icon, base]
+		if text == btn.text:
+			continue
+		btn.text = text
+		if label != "":
+			btn.tooltip_text = "%s (Hotkey: %s)" % [base, label]
+		else:
+			btn.tooltip_text = base
+	_refit_rows()
+
+
+func _input_manager() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	return tree.root.get_node_or_null(NodePath("InputManager"))
 
 func _on_menu_button_pressed() -> void:
 	if _is_expanded:
@@ -545,15 +664,39 @@ func _on_menu_item_pressed(panel_id: String) -> void:
 	elif panel_id == "debug":
 		panel_requested.emit("debug")
 		hide_expanded()
+	elif _press_hud_child(panel_id):
+		# A HUD child (world map, combat log, waypoints) is not a MenuManager
+		# panel: the bar presses it through the HUD's own dispatcher, the same
+		# door the key takes. MenuManager already calls `_toggle_world_map`
+		# this way; routing all of them here keeps ONE door.
+		hide_expanded()
 	else:
 		panel_requested.emit(panel_id)
 		hide_expanded()
+
+
+## Press a HUD child through the law. False when this id is a MenuManager
+## panel (or no dispatcher is mounted), so the caller can emit instead.
+func _press_hud_child(panel_id: String) -> bool:
+	var action := action_for_panel(panel_id)
+	if action == "" or KeybindLaw.hud_special_for(action) != panel_id:
+		return false
+	if _hud == null or not is_instance_valid(_hud):
+		return false
+	var dispatcher: Node = _hud.get_node_or_null(NodePath("HudHotkeys"))
+	if dispatcher == null or not dispatcher.has_method("_dispatch"):
+		return false
+	dispatcher.call("_dispatch", action)
+	return true
 
 func _on_menu_item_focused(item: Control) -> void:
 	_last_focused_item = item
 
 func show_expanded() -> void:
 	_is_expanded = true
+	# A rebind made since the menu was built must be true the next time the
+	# player looks at it.
+	refresh_hotkeys()
 	_expanded_panel.visible = true
 	_menu_button.text = "X"
 	_menu_button.tooltip_text = "Close Main Menu (M)"

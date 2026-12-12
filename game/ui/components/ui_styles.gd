@@ -471,30 +471,11 @@ static func apply_cta_button(btn: Button, step: String = "display") -> void:
 ## WIDGET FACTORIES
 ## ============================================================================
 
-static func create_header(title: String, show_close: bool = true, close_callback: Callable = Callable()) -> HBoxContainer:
-	var header := HBoxContainer.new()
-
-	var label := Label.new()
-	label.text = title
-	label.add_theme_font_size_override("font_size", font_rung("title"))
-	label.add_theme_color_override("font_color", COLORS.text_primary)
-	header.add_child(label)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(spacer)
-
-	if show_close:
-		var close_btn := Button.new()
-		close_btn.text = "X"
-		close_btn.add_theme_color_override("font_color", COLORS.text_secondary)
-		if close_callback.is_valid():
-			close_btn.pressed.connect(close_callback)
-		else:
-			close_btn.pressed.connect(func(): pass)  # Placeholder
-		header.add_child(close_btn)
-
-	return header
+## There is no `create_header` here: it built a title row and, when no close
+## callback was passed, wired the X to `func(): pass` -- a close button that
+## could not close. It also had no caller in `game/` at all. A panel's title row
+## is `UIPanel.create_header_row(title)`, whose X is `create_close_button()` and
+## whose heading is the `TitleLabel` variation.
 
 ## A tab: the theme's `TabButton` variation (flat when off, accent when on),
 ## a toggle, and no colour overrides -- the variation already paints the

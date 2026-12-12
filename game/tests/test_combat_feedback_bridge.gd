@@ -461,6 +461,81 @@ func _run() -> void:
 		"rows=%d %s" % [_row_count(), str(_rows())])
 	_log.rows.clear()
 
+	# -- 5d. the block FLOAT carries the number, and the pipeline stops rewriting
+	# MEASURED BEFORE THE FIX: the float over the defender drew the bare label
+	# `Block` while a landed hit drew its amount, so a shield stop was the one
+	# outcome with no number over the body. And `NotificationService.notify_combat`
+	# replaced a BLOCK/DODGE/PARRY sentence with a bare word, so even a correct
+	# sentence could not reach the player under those three types.
+	_check(_dn.miss_text("Block", 9) == "Block 9",
+		"a block float appends the soaked number ('%s')" % str(_dn.miss_text("Block", 9)))
+	_check(_dn.miss_text("Block", 0) == "Block" and _dn.miss_text("Miss", 0) == "Miss",
+		"a float with no number to show still draws its bare label")
+	var block_blue: Color = _dn.miss_color("Block")
+	_check(block_blue == Color(0.5, 0.7, 1.0),
+		"the block palette entry is unchanged (%s)" % str(block_blue))
+	_clear_numbers()
+	_hub.hit_resolved.emit(_npc_a, _hero,
+		{"hit_result": CombatMath.HitResult.BLOCK, "blocked_damage": 9}, null, 3)
+	await process_frame
+	await process_frame
+	var float_seen: Array[String] = []
+	var float_color := Color(0, 0, 0, 0)
+	for n in _numbers():
+		var flbl = n.get("label", null)
+		if flbl == null:
+			continue
+		float_seen.append(str(flbl.text))
+		if str(flbl.text) == "Block 9":
+			float_color = n.get("color", Color(0, 0, 0, 0))
+	_check(float_seen.has("Block 9"),
+		"a real block over the hero draws 'Block 9'",
+		"drawn=%s" % str(float_seen))
+	_check(float_seen.has("Block 9") and float_color == block_blue,
+		"the numbered block float keeps the block colour (%s)" % str(float_color))
+	_clear_numbers()
+	# A record with no soak field floats the chip that got through, never a bare
+	# word: the same law `_block_words` follows.
+	_clear_numbers()
+	_hub.hit_resolved.emit(_npc_a, _hero,
+		{"hit_result": CombatMath.HitResult.BLOCK}, null, 4)
+	await process_frame
+	await process_frame
+	var chip_seen: Array[String] = []
+	for n in _numbers():
+		var clbl = n.get("label", null)
+		if clbl != null:
+			chip_seen.append(str(clbl.text))
+	_check(chip_seen.has("Block 4"),
+		"a block with no soak field floats the chip ('Block 4')",
+		"drawn=%s" % str(chip_seen))
+	_clear_numbers()
+	# The pipeline's own words, one call at a time. BLOCK must arrive VERBATIM;
+	# the three other types keep the one thing each of them promises.
+	var notify_case := func(kind: String, text: String) -> String:
+		var before: int = _toasts.size()
+		_notif.notify_combat(str(_hero.entity_id), kind, text, true)
+		var got: String = ""
+		if _toasts.size() > before:
+			got = str(_toasts[_toasts.size() - 1].get("message", ""))
+		return got
+	var block_sentence: String = "You block 9 damage (3 got through)."
+	_check(str(notify_case.call("BLOCK", block_sentence)) == block_sentence,
+		"notify_combat delivers a BLOCK sentence verbatim",
+		"got='%s'" % str(notify_case.call("BLOCK", block_sentence)))
+	var dodge_sentence: String = "You dodge."
+	_check(str(notify_case.call("DODGE", dodge_sentence)) == dodge_sentence,
+		"notify_combat delivers a DODGE sentence verbatim")
+	var parry_sentence: String = "You parry."
+	_check(str(notify_case.call("PARRY", parry_sentence)) == parry_sentence,
+		"notify_combat delivers a PARRY sentence verbatim")
+	_check(str(notify_case.call("CRITICAL_HIT", "14")).begins_with("CRITICAL! "),
+		"a CRITICAL_HIT still carries its prefix")
+	_check(str(notify_case.call("KILL", "Wolf")) == "Wolf defeated!",
+		"a KILL still appends 'defeated!'")
+	_check(str(notify_case.call("DEATH", "anything")) == "You have been defeated...",
+		"a DEATH still speaks the death line")
+
 	# -- 6. kills: the hero's credit only -------------------------------------
 	_log.rows.clear()
 	_hub.kill_rewarded.emit(_npc_b, _npc_a, {"xp": 5, "gold": 2})
@@ -555,8 +630,17 @@ func _run() -> void:
 	_clear_numbers()
 	_npc_a.take_damage(4, _hero)
 	await process_frame
-	_check(_numbers().size() == 1, "a missing log does not stop the floating number",
-		"numbers=%d" % _numbers().size())
+	# EXACTLY ONE damage float for the one blow. A raw count was wrong here for
+	# the same reason as section 10: the hero's regeneration stream draws heal
+	# floats in the same frames, so the number under test is the blow's own.
+	var blow_floats: Array[String] = []
+	for n in _numbers():
+		if str(n.get("type", "")) == "Heal":
+			continue
+		var blbl = n.get("label", null)
+		blow_floats.append(str(blbl.text) if blbl != null else "?")
+	_check(blow_floats.size() == 1, "a missing log does not stop the floating number",
+		"numbers=%s" % str(blow_floats))
 	bare["hud"].queue_free()
 	bare_bridge = null
 
@@ -565,9 +649,20 @@ func _run() -> void:
 	_clear_numbers()
 	_hub.damage_dealt.emit(_npc_a, _npc_b, 0, "physical", false)
 	await process_frame
-	_check(_row_count() == 0 and _numbers().is_empty(),
+	# The hero has been hurt in this run, so its REGENERATION ticks emit their
+	# own heal floats (the log-row legs filter on a prefix for the same reason).
+	# The number under test is the zero event's own -- a damage float, not a heal
+	# -- so the regen stream is named and excluded instead of pretending the
+	# frame is quiet.
+	var stray: Array[String] = []
+	for n in _numbers():
+		if str(n.get("type", "")) == "Heal":
+			continue
+		var slbl = n.get("label", null)
+		stray.append(str(slbl.text) if slbl != null else "?")
+	_check(_row_count() == 0 and stray.is_empty(),
 		"a zero-amount event writes no row and no number",
-		"rows=%d numbers=%d" % [_row_count(), _numbers().size()])
+		"rows=%d numbers=%d stray=%s" % [_row_count(), _numbers().size(), str(stray)])
 
 	_finish()
 

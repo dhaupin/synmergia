@@ -18,6 +18,79 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12o -- round 92: the panes stop lying about keys, colours and status
+
+Round 91 was committed `4a6a3741` and pushed to `cairn` (`dcd63d65..4a6a3741`).
+Five lanes took five of the audit's ranked gaps. The theme of the round: a
+control that exists and does nothing is worse than a control that is missing,
+because the player blames themselves.
+
+1. **Five panels dropped the accessibility body.** `guild_ui`, `party_ui`,
+   `friends_list`, `skill_academy_ui` and `shop_ui` overrode
+   `update_accessibility_settings` with `pass`, which skipped `UIPanel`'s own
+   body (it sets the three flags and calls `_apply_visual_settings`). All five
+   bodies were exactly `pass`, so the overrides were DELETED, not given a
+   `super` with nothing after it. The gate reads the flags and the painted
+   `hc_style` meta back on each built panel.
+2. **The menu bar printed two wrong hotkeys and hid seven panes.** The rows
+   carried literal `[Q]` and `[R]`; `KeybindLaw` binds quests to J and trade to
+   F6 (R is the ultimate). Every row's key now comes from `KeybindLaw` (and
+   `InputManager.get_keybind`, so a saved rebind wins), and `refresh_hotkeys()`
+   re-stamps the bar on open. Seven rows are new -- Waypoints F3, Sky Almanac V,
+   Chronicle F7, Vote Board F9, Lobby L, Session F4, Combat Log F8 -- so a
+   touch or web client can reach panes that were F-key only. 24 panel rows, 22
+   before; the widest row is 194 px in a 220 px bar, so the fit gate needed no
+   change.
+3. **An unregistered menu id was silent, and `_setup_accessibility` applied
+   nothing.** `MenuManager` now refuses by name (`No panel named 'reforge'.`)
+   through the same `NotificationService` funnel the other gates use, keyed so a
+   repeat press is one toast. The dead `_setup_accessibility` (it ran BEFORE
+   `_initialize_panels`, so it could not have reached a panel) is deleted;
+   `broadcast_accessibility` stays the one law, driven after the panels exist.
+4. **A close handler that could not close, and a factory that handed out a dead
+   X.** `hud_layer._on_panel_closed` was `pass` and the layer tracks no open
+   panel, so it and both connections are deleted; `show_faction_ui` /
+   `show_achievement_ui` used to `open()` an unreachable scene copy and now go
+   through `MenuManager`'s registry. `UIStyles.create_header` -- 0 callers, and
+   its X was `connect(func(): pass)` -- is deleted. `test_ui_buttons` gained a
+   dead-door scan and prints a receipt: **20** silent overrides remain in `ui/`
+   outside this round's five.
+5. **The follow panel said `Unknown` and gave no bearing.** It now draws
+   `Direction: SE, 12 m`, computed through `Spherical.tangent_east_north` (the
+   same frame `compass.gd` and the minimap arrow read, not a second formula),
+   names every service rung (`Following` / `Catching up...` / `Not following`)
+   and quotes the service for anything else. Its five inline `Color()` literals
+   are palette keys. Found on the way: `follow_service._get_entity_position`
+   called `is_finite(pos)` on a Vector3, which Godot 4 REFUSES, so the function
+   aborted on every call and the strip's distance was always 0 -- now
+   `pos.is_finite()`.
+6. **A block float drew the bare word `Block`.** It reads `Block 9` (the soak
+   `blocked_damage`) or `Block 4` (the chip) now, with the colour resolved by a
+   `static miss_color(label)` keyed on the bare label so the palette law is
+   unchanged. The pipeline's own rewrite of `DODGE`/`PARRY`/`BLOCK` messages to
+   `Dodged!`/`Parried!`/`Blocked!` is deleted: the bridge was its only caller,
+   `combat_type` has no reader in the tree, and those three branches would have
+   silently overwritten any future sentence.
+
+Gates, each red before its fix: `test_panel_settings_wire` (new) 28 checks,
+**11 red**; `test_menu_keys` (new) 47 checks, **19 red**; `test_follow_cue`
+(new) 20 checks, **9 red**; `test_ui_buttons` 41 checks, **4 red**;
+`test_combat_feedback_bridge` 72 checks, **4 red**. Regression set green:
+`test_panel_settings_wire test_menu_keys test_follow_cue test_ui_buttons
+test_combat_feedback_bridge test_panel_a11y test_ui_theme test_menu_bar_fit
+test_settings_take_effect test_ui_alive test_panel_openers
+test_follow_status_ui test_hit_feedback test_damage_numbers_fade
+test_ui_doors test_hud_signal_wiring` -- **16 passed, 0 failed** (86 s, 4 jobs).
+
+Open from this round, in order: `reforge`, `enchant` and `tavern` are real NPC
+menu legs (`npc_entity.gd:377/381/385`) with NO panel -- they now refuse by name
+where they were silent, and they need panels; `hud_layer.tscn` still ships full
+`FactionUI`/`AchievementUI` instances that shadow the ones `MenuManager` builds;
+`notify_combat` has no production caller for `DODGE`/`PARRY`/`BLOCK` any more;
+`miss_color` still carries raw `Color()` literals; the row ids `skills` /
+`achievements` differ from the law's `skill_academy` / `achievement` and the bar
+carries a two-entry alias table for it.
+
 ## 2026-12-12n -- round 91: the number a body really lost, and the words a block speaks
 
 Round 90 was committed `dcd63d65` and pushed to `cairn` (`da1a7bff..dcd63d65`).

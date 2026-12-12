@@ -123,9 +123,6 @@ func _setup_panel() -> void:
 	set_title("Shop")
 	set_panel_size(Vector2(480, 580))
 
-func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
-	pass
-
 ## ============================================================================
 ## SETUP
 ## ============================================================================

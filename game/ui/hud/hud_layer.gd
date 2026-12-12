@@ -88,8 +88,6 @@ static func ensure_installed(scene_root: Node) -> void:
 @onready var _world_map: Node = _find("WorldMap")
 @onready var _settings_panel: Node = _find("SettingsPanel")
 @onready var _admin_toolbar: Node = _find("AdminToolbar")
-@onready var _faction_ui: Node = _find("FactionUI")
-@onready var _achievement_ui: Node = _find("AchievementUI")
 @onready var _main_menu_bar: Node = _find("MainMenuBar")
 
 
@@ -466,16 +464,16 @@ func _wire_widgets() -> void:
 		_boss_health_bar.visible = false
 	if _admin_toolbar:
 		_admin_toolbar.visible = _is_admin()
-	if _faction_ui:
-		_faction_ui.visible = false
-		if _faction_ui.has_signal("panel_closed") \
-				and not _faction_ui.panel_closed.is_connected(_on_panel_closed):
-			_faction_ui.panel_closed.connect(_on_panel_closed)
-	if _achievement_ui:
-		_achievement_ui.visible = false
-		if _achievement_ui.has_signal("panel_closed") \
-				and not _achievement_ui.panel_closed.is_connected(_on_panel_closed):
-			_achievement_ui.panel_closed.connect(_on_panel_closed)
+	# The scene carries a FactionUI and an AchievementUI copy. MenuManager owns
+	# the REAL panels (it registers them under the same names, z 500, and binds
+	# their close to its own back-stack row). These copies are never opened by
+	# any path, so connecting their `panel_closed` was a dead wire to a handler
+	# with a `pass` body. Keep them hidden -- a duplicate full-screen panel over
+	# the HUD is the one thing they could still do.
+	for dup_name in ["FactionUI", "AchievementUI"]:
+		var dup := _find(dup_name)
+		if dup != null:
+			dup.visible = false
 	if _world_map and _minimap:
 		if _minimap.has_signal("map_button_pressed") \
 				and not _minimap.map_button_pressed.is_connected(_toggle_world_map):
@@ -501,10 +499,6 @@ func _is_moderator_or_admin() -> bool:
 	if _gm() and _gm().selected_character_data:
 		player_id = _gm().selected_character_data.id
 	return _perm_svc().has_permission(player_id, _perm_svc().Level.MOD)
-
-func _on_panel_closed() -> void:
-	# Handle panel close - could update some state if needed
-	pass
 
 
 func _bind_to_world() -> void:
@@ -637,22 +631,34 @@ func _resolve_settings_panel() -> Node:
 	return null
 
 
+## The faction and achievement panels have ONE owner: MenuManager registers
+## them (`get_panel_node("faction")`, z 500, the back-stack row, the touch-HUD
+## yield). The HUD layer also carries scene copies under the same names, which
+## no path opens -- so these two verbs used to call `open()` on a duplicate and
+## the player saw nothing. Ask the registry; fall back to the copy only when no
+## MenuManager exists (a bare HUD in a test).
 func show_faction_ui() -> void:
-	if instance and instance.has_node("FactionUI"):
-		var ui: Node = instance.get_node("FactionUI")
-		if ui:
-			if ui.has_method("open"):
-				ui.open()
-			else:
-				ui.visible = true
+	_open_registered_panel("faction")
 
 
 func show_achievement_ui() -> void:
-	if instance and instance.has_node("AchievementUI"):
-		var ui: Node = instance.get_node("AchievementUI")
-		if ui:
-			if ui.has_method("open"):
-				ui.open()
-			else:
-				ui.visible = true
+	_open_registered_panel("achievement")
+
+
+func _open_registered_panel(panel_id: String) -> void:
+	var mm: Node = _menu_manager
+	if mm == null or not is_instance_valid(mm):
+		var tree := Engine.get_main_loop() as SceneTree
+		mm = tree.root.get_node_or_null(NodePath("MenuManager")) if tree and tree.root else null
+	if mm != null and mm.has_method("open_menu") and mm.has_method("get_panel_node") \
+			and mm.get_panel_node(panel_id) != null:
+		mm.open_menu(panel_id)
+		return
+	var fallback := _find("FactionUI" if panel_id == "faction" else "AchievementUI")
+	if fallback == null:
+		return
+	if fallback.has_method("open"):
+		fallback.call("open", "")
+	else:
+		fallback.visible = true
 
