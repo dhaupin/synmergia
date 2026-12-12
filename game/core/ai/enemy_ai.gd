@@ -200,12 +200,19 @@ func _cast_ready_skill(entity: Entity, dist: float) -> bool:
 		# `take_damage` reports. A cast that lands nothing yet (a projectile
 		# still in flight, a pure control) records zero, honestly.
 		var hp_before: int = _health_of(_target)
+		var victim_threat_before: int = _threat_of(_target, entity)
 		if entity.combat_component.execute_skill(skill, _target):
 			var landed: int = maxi(0, hp_before - _health_of(_target))
-			if entity.aggro_component:
+			# OUR table weighs the fight by what the cast TOOK. A zero is NOT
+			# recorded: a hitbox or projectile cast resolves its damage after this
+			# call returns, so `landed` is honestly unknown-yet, and writing 0 would
+			# overwrite the weight of the previous swing with a lie. The next swing
+			# writes the real number. (Measured: a wolf's table read 0 on a
+			# deferred kit cast while the victim's table read the 27 the cast
+			# eventually took -- the flake this guard removes.)
+			if entity.aggro_component and landed > 0:
 				entity.aggro_component.add_damage_threat(_target, landed)
-			if "aggro_component" in _target and _target.aggro_component != null:
-				_target.aggro_component.add_damage_threat(entity, landed)
+			_record_victim_side(_target, entity, landed, victim_threat_before)
 			return true
 	return false
 
@@ -695,6 +702,7 @@ func _perform_attack() -> void:
 	# one law (the health it lost), so the threat table below is told the loss
 	# and never the pre-mitigation `damage` (round 93). A stub body that
 	# answers nothing is 0, not the request.
+	var victim_threat_before: int = _threat_of(_target, entity)
 	var landed: int = 0
 	if _target.has_method("take_damage"):
 		if _take_damage_arity(_target) >= 4:
@@ -710,10 +718,55 @@ func _perform_attack() -> void:
 	# Damage threat onto OUR OWN table (drives target switching), and the
 	# target's table records damage taken from us (player threat meters).
 	# Whiffs build no threat.
-	if entity.aggro_component:
+	# A swing lands inside the call, so its number is real; a zero (a body that
+	# answered nothing) is not recorded, for the same reason as the cast path.
+	if entity.aggro_component and landed > 0:
 		entity.aggro_component.add_damage_threat(_target, landed)
-	if "aggro_component" in _target and _target.aggro_component != null:
-		_target.aggro_component.add_damage_threat(entity, landed)
+	_record_victim_side(_target, entity, landed, victim_threat_before)
+
+
+## ONE BLOW IS ONE ENTRY ON THE VICTIM'S TABLE.
+##
+## The receiver records its own attacker: `Enemy.take_damage` weighs the health
+## it lost and calls `add_damage_threat`, on every damage path (a swing, a kit
+## cast, a projectile, a damage over time), not only on this AI's swings. The AI
+## used to MIRROR the same landed number onto the victim's table right after, so
+## the table read `delta * 2` (measured round 93/94, logged for this lane).
+##
+## A body that records nothing (a bare `Entity`, a `Guard`, a probe body whose
+## `take_damage` only moves health) still needs the fight recorded, so this is a
+## STATE COMPARISON, not a blanket and not a flag: `before` is the victim's
+## threat for this attacker taken immediately before the blow. If the table
+## moved, the body already spoke and this does nothing. If it did not move,
+## nobody wrote it, so write it once.
+func _record_victim_side(victim, attacker, landed: int, before: int) -> void:
+	if victim == null or not is_instance_valid(victim) or attacker == null:
+		return
+	if before < 0 or landed < 0:
+		# No table at all (nothing to write to). A ZERO is passed through on
+		# purpose: the component's own zero-damage law starts the fight with no
+		# threat, which is exactly what a cast whose damage has not resolved yet
+		# deserves -- the body was struck even though nothing has landed.
+		return
+	if not ("aggro_component" in victim) or victim.aggro_component == null:
+		return
+	if int(victim.aggro_component.get_threat(attacker)) != before:
+		return
+	victim.aggro_component.add_damage_threat(attacker, landed)
+
+
+## The victim's threat for `attacker`, or -1 when the body carries no table --
+## so two reads of a table-less body cancel and a real zero is told apart from
+## "there is nothing to read".
+func _threat_of(victim, attacker) -> int:
+	if victim == null or not is_instance_valid(victim):
+		return -1
+	if not ("aggro_component" in victim) or victim.aggro_component == null:
+		return -1
+	if not victim.aggro_component.has_method("get_threat"):
+		return -1
+	return int(victim.aggro_component.get_threat(attacker))
+
 
 ## A body answers the health it LOST; a probe/stub body answers nothing (a
 ## void `take_damage`). Only a real int is a landed amount -- `int(null)`

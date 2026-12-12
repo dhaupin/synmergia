@@ -271,43 +271,27 @@ func show_dialog(npc_id: String, dialogue_id: String) -> void:
 			return
 		_refuse_dialogue("No such dialogue: %s" % dialogue_id)
 		return
-	# Service-less boot (a probe or a --script run): the demo tree is the only law.
-	_show_node(0)
+	# Service-less boot (a probe or a --script run): say so. This path used to
+	# open a FABRICATED conversation -- "Hello, traveler!" and two invented
+	# replies -- so a player, and a screen reader, read words no NPC ever said.
+	# A pane that has no content must name the failure, not invent content.
 	open("")
+	_show_unavailable("Dialogue is unavailable: no dialogue service is running.")
 
-func _show_node(node_index: int) -> void:
-	# DialogService handles loading from .tres; this is the demo fallback
-	# For demo, show placeholder
-	_speaker_label.text = "NPC"
+
+## The honest no-service panel: name WHY there is no conversation, paint no
+## invented line, and offer no invented reply. `_refuse_dialogue` speaks the
+## same sentence to the screen reader and the log, so one string serves both.
+func _show_unavailable(why: String) -> void:
+	_current_node = 0
+	_speaker_label.text = "Dialogue"
 	_text_rich_label.clear()
-	_text_rich_label.append_text("[color=%s]Hello, traveler![/color]" % UIStyles.COLORS.text_primary.to_html())
-
-	# Clear choices
+	_text_rich_label.append_text(why)
 	for child in _choice_buttons.get_children():
 		child.queue_free()
 	_choices.clear()
-
-	# Show demo choices
-	var demo_choices := [
-		{"text": "What do you have for me?", "next": 1},
-		{"text": "I need to go.", "next": -1}
-	]
-
-	for i in range(demo_choices.size()):
-		var choice: Dictionary = demo_choices[i]
-		var btn := Button.new()
-		btn.text = str(choice.get("text", ""))
-		# The INDEX, not the dict: `_on_choice_selected(choice_index: int)` a
-		# dict was a type error at call time, so every demo reply threw.
-		btn.pressed.connect(_on_choice_selected.bind(i))
-		# A11y: name the REPLY, not the widget (reader hears the words).
-		var A11yStyles = load("res://ui/components/ui_styles.gd")
-		if A11yStyles:
-			A11yStyles.apply_accessibility(btn, "Say: %s" % choice.text, "Replies to the NPC with this choice")
-		_choice_buttons.add_child(btn)
-		_choices.append(choice)
-
 	_continue_btn.visible = false
+	_refuse_dialogue(why)
 
 func _on_dialogue_started(npc_id: String, dialogue_id: String) -> void:
 	_current_npc_id = npc_id
@@ -363,17 +347,8 @@ func _on_choice_selected(choice_index: int) -> void:
 	if svc:
 		svc.select_choice(choice_index)
 		return
-	# Fallback
-	var demo_choices := [
-		{"text": "What do you have for me?", "next": 1},
-		{"text": "I need to go.", "next": -1}
-	]
-	if choice_index >= 0 and choice_index < demo_choices.size():
-		var next: int = demo_choices[choice_index].get("next", -1)
-		if next < 0:
-			close()
-			return
-		_show_node(next)
+	# No service, no choice: the panel offers none, so a press can only close it.
+	close()
 
 func _on_continue_pressed() -> void:
 	# Advance the REAL dialogue service (the same call the receipt/tree walk
@@ -385,5 +360,5 @@ func _on_continue_pressed() -> void:
 	if svc and svc.get_current_node() != {}:
 		svc.advance()
 		return
-	_current_node += 1
-	_show_node(_current_node)
+	# No conversation to advance: the panel is a sentence, so the button closes.
+	close()

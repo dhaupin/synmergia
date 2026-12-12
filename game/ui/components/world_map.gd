@@ -93,6 +93,9 @@ var _canvas_texture: ImageTexture = null
 var _generating: bool = false
 var _chart_sig: String = ""
 var _chart_source: String = ""
+## True while the texture is the flat 32x32 placeholder, so the pane can say
+## "not a map yet" and a chart that lands can clear that warning.
+var _placeholder_active: bool = false
 var _seed_bytes: PackedByteArray = PackedByteArray()
 var _sea: float = 0.0
 var _bake_size: int = WorldChart.FALLBACK_SIZE
@@ -767,6 +770,10 @@ func _on_chart_chunk(row: int, size: int) -> void:
 func _install_placeholder() -> void:
 	var img := Image.create(32, 32, false, Image.FORMAT_RGB8)
 	img.fill(Color(0.07, 0.20, 0.30))
+	# The map is NOT a map while this fill stands: a reader (and a retry) has to
+	# be able to tell, and a chart that lands afterwards must clear the warning
+	# the failed bake left up.
+	_placeholder_active = true
 	_canvas_image = null
 	_canvas_texture = ImageTexture.create_from_image(img)
 	if _map_texture != null:
@@ -777,13 +784,19 @@ func _install_fallback() -> void:
 	_generating = false
 	_install_placeholder()
 	_chart_source = "fallback"
-	_set_status("Chart unavailable: terrain law did not answer", true, 4.0)
+	# NO hide timer. A failed bake leaves the 32x32 flat fill in place, and a
+	# flat blue square looks exactly like a map of open sea: hiding the word
+	# that says it is unavailable would turn a placeholder into a lie after
+	# four seconds. The label stays while the map is not a map.
+	_set_status("Chart unavailable: terrain law did not answer", true)
 	var glw := _glog()
 	if glw:
 		glw.warn("WorldMap: chart unavailable for seed tag %s" % WorldChart.seed_tag(_seed_bytes))
 
 
 func _install_chart(img: Image) -> void:
+	var was_placeholder: bool = _placeholder_active
+	_placeholder_active = false
 	_canvas_image = img
 	_canvas_texture = ImageTexture.create_from_image(img)
 	_sea = TerrainGen.sea_level(_seed_bytes)
@@ -794,6 +807,11 @@ func _install_chart(img: Image) -> void:
 	else:
 		_map_texture.texture = _canvas_texture
 		_refresh_views()
+	# A real chart supersedes the placeholder's warning. Without this, a bake
+	# that succeeds AFTER a failed one kept the "unavailable" label up over a
+	# map that was in fact ready.
+	if was_placeholder:
+		_set_status("Chart ready", true, 2.5)
 
 
 func _set_status(text: String, visible_now: bool, hide_after: float = -1.0) -> void:

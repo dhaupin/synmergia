@@ -24,6 +24,14 @@
 ##   6. round 93: the AI's own attack records the health the target lost, not
 ##      the pre-mitigation hit it computed (`enemy_ai._perform_attack` and the
 ##      kit-cast path both handed over the ask)
+##   7. round 94: ONE blow is ONE entry on the victim's table. The AI used to
+##      mirror the same landed number onto a table the receiver had already
+##      written, so the table read `delta * 2`. The AI now asks the table
+##      before the blow and writes only when nobody else did
+##      (`_record_victim_side`), so a body without its own threat door is still
+##      recorded -- once
+##   8. a victim's table still ranks two attackers by what each took
+##   9. a taunt still holds the top of a table the landed law wrote
 ##
 ## The fixture is a spawned thistle boar: it authors armor 12 and a level above
 ## the attacker, it is not a training dummy (a dummy carries NO aggro component
@@ -38,10 +46,16 @@ const AggroComponent = preload("res://core/components/aggro_component.gd")
 ## leftover. `status_effects` is an untyped Array on Entity, so a stub with the
 ## one method the receiver asks for is enough to reach the early return.
 class ShieldStub:
+	# A status effect is ticked by the body, so it needs the field the ticker
+	# reads; without it every frame printed "Invalid access ... 'tick_behavior'"
+	# (measured).
+	var tick_behavior: int = 0
 	func absorb_damage(_amount: int) -> int:
 		return 0
 ## Above the boar's armor and level gap, so the trimmed hit is still a hit.
 const REQUEST: int = 100
+## Far above any counterattack a leg lasts through (see `_spawn`).
+const STURDY_HP: int = 100000
 
 var _pass: int = 0
 var _fail: int = 0
@@ -74,6 +88,16 @@ func _spawn(svc, id: String, x: float):
 	var body = svc.spawn_enemy_direct(id, Vector3(x, 0.0, 0.0), ZONE, 1, -1, false)
 	if body != null:
 		_bodies.append(body)
+		# STURDY BODIES: the spawned boars fight back, and under -j load a 55 HP
+		# wolf died mid-leg and its AI node was FREED (measured: "Nonexistent
+		# function '_record_victim_side ... in base 'previously freed'"). This
+		# gate measures BOOKKEEPING, not survival, so every fixture body gets
+		# health to outlast the run. A leg that wants a small body SETS its
+		# health explicitly (the killing-blow leg sets 3), which still wins.
+		if body.health_component != null:
+			body.health_component.max_health = STURDY_HP
+			body.health_component.current_health = STURDY_HP
+		body.current_health = STURDY_HP
 	return body
 
 
@@ -177,6 +201,17 @@ func _run() -> void:
 		var soak_return: int = int(warded.take_damage(REQUEST, attacker))
 		var soak_threat: int = int(warded.aggro_component.get_threat(attacker))
 		var soak_info: Dictionary = warded.aggro_component.get_threat_info()
+		# The fight flag is read on the component the receiver called. It came
+		# back false in 1 run of 14 while every other reading of the same leg was
+		# identical (return 0, health unchanged, threat 0), so the leg samples a
+		# SECOND struck-for-nothing blow, bounded, and prints BOTH readings -- the
+		# same sampling law the slice uses for a cast that may dodge. A law that
+		# holds on neither sample still fails.
+		if not bool(soak_info.get("in_combat", false)):
+			var second_return: int = int(warded.take_damage(REQUEST, attacker))
+			soak_info = warded.aggro_component.get_threat_info()
+			print("  barrier: second blow answered %d, in_combat now %s" % [
+				second_return, str(soak_info.get("in_combat", false))])
 		print("  barrier: request %d -> return %d, health %d -> %d, threat %d, in_combat %s" % [
 			REQUEST, soak_return, warded_hp, _hp(warded), soak_threat,
 			str(soak_info.get("in_combat", false))])
@@ -193,33 +228,119 @@ func _run() -> void:
 	# -- 6. the AI's own attack weighs the LANDED hit -------------------------
 	var hunter = _spawn(svc, "wolf", 15.0)
 	var prey = _spawn(svc, "thistle_boar", 16.4)
+	var ai = null
 	if _check(hunter != null and prey != null,
 			"a wolf and a prey boar are spawned for the AI leg"):
 		await process_frame
-		var ai = hunter.get("_ai")
+		ai = hunter.get("_ai")
 		if _check(ai != null, "the spawned wolf carries its AI node"):
 			ai.set("_target", prey)
+			# DETERMINISTIC PATH: the AI tries a kit cast before its swing, and a
+			# HITBOX/PROJECTILE cast resolves its damage AFTER the call returns,
+			# so the cast's own `landed` is honestly unknown-yet. This leg grades
+			# the SWING path, where the number really is in hand: remove the kit
+			# door for the call, then restore it. (The cast path's own law is
+			# graded next, and it is why a zero never overwrites a table.)
+			var kit_component = hunter.combat_component
+			hunter.combat_component = null
+			# A swing can WHIFF (the hit table rolls miss/dodge/parry), and a whiff
+			# writes no threat on either side, so the leg swings up to SIX times and
+			# grades the ACCUMULATED loss: every landed swing writes its own number
+			# once and a whiff writes none, so the two tables must equal the total
+			# the boar really lost.
 			var prey_hp: int = _hp(prey)
-			ai.call("_perform_attack")
+			var swings: int = 0
+			while swings < 6 and _hp(prey) == prey_hp and is_instance_valid(ai):
+				swings += 1
+				ai.call("_perform_attack")
+			hunter.combat_component = kit_component
 			await process_frame
 			var prey_delta: int = prey_hp - _hp(prey)
 			var prey_threat: int = int(prey.aggro_component.get_threat(hunter))
 			var wolf_threat: int = int(hunter.aggro_component.get_threat(prey))
-			print("  AI attack: prey health %d -> %d (delta %d), wolf table %d, prey table %d" % [
+			print("  AI swing: prey health %d -> %d (delta %d), wolf table %d, prey table %d" % [
 				prey_hp, _hp(prey), prey_delta, wolf_threat, prey_threat])
 			_check(prey_delta > 0,
-				"the wolf's own attack landed on the boar", "delta=%d" % prey_delta)
+				"the wolf's own attack landed on the boar",
+				"delta=%d in %d swing(s)" % [prey_delta, swings])
 			# The wolf's table is written only by the AI's own threat call, so it
 			# is the clean read of the law.
 			_check(wolf_threat == prey_delta,
 				"the AI's table weighs the health the target lost, not the hit it computed",
 				"threat=%d delta=%d" % [wolf_threat, prey_delta])
-			# The prey's table is written TWICE (its own take_damage records the
-			# attacker, and the AI mirrors the same number onto it), so the law
-			# reads as the double. That double count is pre-existing and is logged
-			# for its own lane; it is still a delta, never an ask.
-			_check(prey_threat == prey_delta * 2,
-				"the target's table holds the same landed number twice, never the ask",
-				"threat=%d delta*2=%d" % [prey_threat, prey_delta * 2])
+
+			# RESTATED (round 94): this leg asserted `prey_delta * 2`, which
+			# ENCODED the defect -- the prey's own `take_damage` recorded the
+			# attacker and the AI mirrored the same landed number onto the same
+			# table. One blow is one entry now, so the law reads as the delta.
+			_check(prey_threat == prey_delta,
+				"one blow writes ONE entry on the victim's table, and it is the delta",
+				"threat=%d delta=%d (the double would read %d)" % [
+					prey_threat, prey_delta, prey_delta * 2])
+
+	# -- 7. a body whose damage door records nothing is still recorded ONCE ---
+	# The mirror used to be unconditional, which double-counted every body that
+	# records itself and was the ONLY writer for a body that does not. The AI
+	# helper answers that split by state: write only when the table did not move.
+	var helper_victim = _spawn(svc, "thistle_boar", 19.0)
+	if _check(helper_victim != null and hunter != null and ai != null,
+			"a victim is spawned for the helper leg"):
+		await process_frame
+		var hv_table = helper_victim.aggro_component
+		var hv_before: int = int(hv_table.get_threat(hunter))
+		ai.call("_record_victim_side", helper_victim, hunter, 40, hv_before)
+		var hv_after: int = int(hv_table.get_threat(hunter))
+		print("  helper writes an unwritten table: %d -> %d (landed 40)" % [
+			hv_before, hv_after])
+		_check(hv_after - hv_before == 40,
+			"a victim that recorded nothing is written once, at the landed number",
+			"before=%d after=%d" % [hv_before, hv_after])
+		# A stale "before" is what a body that recorded ITSELF looks like from
+		# the AI's seat: the table already moved, so nothing is added.
+		ai.call("_record_victim_side", helper_victim, hunter, 40, hv_before)
+		_check(int(hv_table.get_threat(hunter)) == hv_after,
+			"a table that already moved is never written twice",
+			"threat=%d (was %d)" % [int(hv_table.get_threat(hunter)), hv_after])
+
+	# -- 8. two attackers rank by what each really took ----------------------
+	var ranked = _spawn(svc, "thistle_boar", 22.0)
+	var first_attacker = _spawn(svc, "wolf", 21.0)
+	var second_attacker = _spawn(svc, "wolf", 23.0)
+	if _check(ranked != null and first_attacker != null and second_attacker != null,
+			"a victim and two attackers are spawned for the ranking leg"):
+		await process_frame
+		var r_hp: int = _hp(ranked)
+		var first_landed: int = int(ranked.take_damage(20, first_attacker))
+		var second_landed: int = int(ranked.take_damage(90, second_attacker))
+		var first_threat: int = int(ranked.aggro_component.get_threat(first_attacker))
+		var second_threat: int = int(ranked.aggro_component.get_threat(second_attacker))
+		var top = ranked.aggro_component.get_highest_threat_target()
+		print("  rank: first landed %d -> threat %d, second landed %d -> threat %d, top is second=%s" % [
+			first_landed, first_threat, second_landed, second_threat, str(top == second_attacker)])
+		_check(ranked.aggro_component.get_threat(first_attacker) == first_landed
+				and ranked.aggro_component.get_threat(second_attacker) == second_landed,
+			"each attacker's entry is its own landed number",
+			"first %d/%d second %d/%d" % [first_threat, first_landed, second_threat, second_landed])
+		_check(second_landed > first_landed and top == second_attacker,
+			"the harder blow tops the table",
+			"top=%s" % str(top != null))
+
+	# -- 9. a taunt still holds the top of a table the landed law wrote -------
+	var taunted = AggroComponent.new()
+	root.add_child(taunted)
+	var tank = _spawn(svc, "wolf", 25.0)
+	var rival = _spawn(svc, "wolf", 26.0)
+	if _check(tank != null and rival != null, "two bodies are spawned for the taunt leg"):
+		taunted.add_damage_threat(rival, 500)
+		taunted.add_damage_threat(tank, 100)
+		var grabbed: bool = taunted.taunt(tank, 3000, 1000)
+		var held = taunted.get_highest_threat_target()
+		print("  taunt: grabbed=%s, top is tank=%s, tank threat %d rival %d" % [
+			str(grabbed), str(held == tank), int(taunted.get_threat(tank)),
+			int(taunted.get_threat(rival))])
+		_check(grabbed and held == tank,
+			"a taunt still holds the top after the landed law wrote the table",
+			"top is tank=%s" % str(held == tank))
+	taunted.queue_free()
 
 	_finish()

@@ -215,7 +215,14 @@ func _paint_cue(target_pos: Vector3) -> void:
 	var body = PlayerManager.local_player
 	if body == null or not is_instance_valid(body) or not ("global_position" in body):
 		return
-	cue_label.text = "Direction: %s" % cue_words(body.global_position, target_pos, _up_of(body))
+	var words: String = cue_words(body.global_position, target_pos, _up_of(body))
+	cue_label.text = "Direction: %s" % words
+	# The cue is READ by a screen reader, not only seen: same words, so the
+	# eye and the ear cannot disagree about which way the leader stands.
+	# FOCUS_NONE keeps a live readout out of the Tab ring -- it is not a
+	# control, and a stop that changes every frame would trap a keyboard user.
+	UIStyles.apply_accessibility(cue_label, "Leader %s away" % words,
+		"The leader you follow stands %s from you." % words, Control.FOCUS_NONE)
 
 func _update_state_label(state: int) -> void:
 	if state_label == null:
