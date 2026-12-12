@@ -70,6 +70,14 @@ func _pm() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("PlayerManager")) if tree and tree.root else null
 
+func _entity_svc() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("EntityService")) if tree and tree.root else null
+
+func _world_service() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("WorldService")) if tree and tree.root else null
+
 ## The account store that carries "Auto-target on Attack". Tree-safe like the
 ## other accessors: script mode has no autoloads, and the resolver answers
 ## "off" rather than guessing when the store is absent.
@@ -486,10 +494,13 @@ func _register_default_actions() -> void:
 		func(src, tgt): return _action_use(src, tgt)
 	))
 
+	# A gateway is a world prop, not a peer: the targeting defaults
+	# (online+alive) refused every door with "Target is offline".
 	register_action(ActionDef.new(
 		"enter", "Enter", "",
 		ActionDef.ActionCategory.INTERACTION,
-		func(src, tgt): return _action_enter(src, tgt)
+		func(src, tgt): return _action_enter(src, tgt),
+		false, false
 	))
 
 	# === BOUT STONES (queue/lobby pass) ===
@@ -660,8 +671,54 @@ func _action_loot(_source_id: String, _target_id: String) -> Dictionary:
 func _action_use(_source_id: String, _target_id: String) -> Dictionary:
 	return {"success": true, "message": "Using...", "action": "use"}
 
-func _action_enter(_source_id: String, _target_id: String) -> Dictionary:
-	return {"success": true, "message": "Entering...", "action": "enter_gateway"}
+## Enter a gateway. The TARGETABLE owns the entry path: a bout stone opens its
+## own queue, and a registered world gateway travels through the one door
+## `WorldService.use_gateway` owns (the same call the player's click reaches).
+## A gateway that names no entry REFUSES by name -- "success with no effect"
+## is the one answer this verb must never give. Until 2026-12-11 this was an
+## echo stub, so every portal in the world answered "Entering..." and moved
+## nobody (`globe_player._activate_gateway_target` routes here).
+func _action_enter(source_id: String, target_id: String) -> Dictionary:
+	var data: Dictionary = get_targetable(target_id)
+	var node: Node = data.get("node", null) if not data.is_empty() else null
+	var actor := _entry_actor(source_id)
+	if node != null and is_instance_valid(node):
+		if node.has_method("gateway_entry"):
+			var own: Dictionary = node.call("gateway_entry", actor)
+			own["action"] = "enter_gateway"
+			return own
+		if node.has_method("attempt_queue"):
+			var queued: Dictionary = node.call("attempt_queue", actor)
+			queued["action"] = "enter_gateway"
+			return queued
+	var ws := _world_service()
+	if ws != null and target_id != "" and ws.has_method("get_gateway") and ws.has_method("use_gateway"):
+		if ws.call("get_gateway", target_id) != null:
+			if actor == null:
+				return {"success": false, "message": "No body to walk through gateway '%s'" % target_id}
+			var travel: Dictionary = ws.call("use_gateway", target_id, actor)
+			if travel.is_empty():
+				return {"success": false, "message": "Gateway '%s' is not a live door" % target_id}
+			var walked: bool = not bool(travel.get("refused", false))
+			travel["success"] = walked
+			travel["message"] = "Entering..." if walked else str(travel.get("reason", "Refused"))
+			travel["action"] = "enter_gateway"
+			return travel
+	return {"success": false,
+		"message": "Gateway '%s' names no entry path (no targetable body, no world door)" % target_id}
+
+## The body that walks: the named principal when the service knows it, else
+## the local player (the human click path passes no actor).
+func _entry_actor(source_id: String) -> Node:
+	var es := _entity_svc()
+	if source_id != "" and es != null and es.has_method("get_entity"):
+		var found = es.call("get_entity", source_id)
+		if found is Node and is_instance_valid(found):
+			return found
+	var pm := _pm()
+	if pm != null and pm.has_method("get_local_player"):
+		return pm.call("get_local_player")
+	return null
 
 
 ## Bout stones (S11): enqueue at the stone through its public queue

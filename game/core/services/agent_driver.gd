@@ -69,6 +69,13 @@ var _next_id: int = 1
 var _waits: Array = []  # [{id, pred, deadline_ms, since_frame}]
 
 func _ready() -> void:
+	# LIVENESS UNDER A PAUSE. GameManager pauses the tree for a load, and a
+	# paused tree stops _process on an inherited node -- so the door's /health
+	# round-trip (submit -> poll) sat out its whole 30 s budget and answered 504
+	# while the game was perfectly alive. ALWAYS keeps this node answering
+	# liveness during a pause; the render clock still does not advance while
+	# paused, and every mutating verb stays queued until the resume.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_enabled = _env_enabled() or _web_opt_in()
 	_connect_event_ring()
 	if _enabled:
@@ -647,7 +654,7 @@ func _act_world_handle(action_id: String, verb: String, body: Node) -> Dictionar
 		return {"ok": false, "reason": "world handle '%s' resolved to '%s' but the verb did nothing" % [action_id, String(snap[i].get("action", ""))]}
 	if a11y.has_method("activate_world_id") and a11y.activate_world_id(action_id.trim_prefix("world:"), body):
 		return {"ok": true, "reason": "", "handle": action_id, "verb": "activate"}
-	return {"ok": false, "reason": "no live body for world handle '%s' (not in this snapshot, and the entity registry has no such id)" % action_id}
+	return {"ok": false, "reason": "no live body or targetable for world handle '%s' (not in this snapshot, and neither the entity registry nor the targetable registry has such an id)" % action_id}
 
 ## The principal a call is for: an explicit `principal`/`handle`/`body` arg,
 ## else "". "" means the LOCAL seat -- the human's own body -- which is what
@@ -1394,19 +1401,32 @@ func _respond(id: int, resp: Dictionary) -> void:
 	_mutex.unlock()
 
 func _process(_delta: float) -> void:
-	_frames += 1
+	# THE RENDER CLOCK, and the only value /health calls `frame`. It must not
+	# advance while the tree is paused: a frozen `frame` then means the world is
+	# not moving, which is the honest answer, and the pause is named in the
+	# payload. The ring cursor is a DIFFERENT clock (see `event_frame`).
+	var paused_now: bool = get_tree() != null and get_tree().paused
+	if not paused_now:
+		_frames += 1
 	if not _enabled:
 		return
-	_drain_queue()
-	_tick_waits()
+	_drain_queue(paused_now)
+	if not paused_now:
+		_tick_waits()
 
-func _drain_queue() -> void:
+func _drain_queue(paused_now: bool = false) -> void:
 	_mutex.lock()
 	var batch: Array = _queue
 	_queue = []
 	_mutex.unlock()
+	var later: Array = []
 	for req in batch:
 		var verb: String = String(req["verb"])
+		# A paused tree answers LIVENESS and nothing else: an act must not mutate
+		# a world the player paused (that is the pre-existing behaviour, kept).
+		if paused_now and verb != "ping":
+			later.append(req)
+			continue
 		var args: Dictionary = req["args"]
 		match verb:
 			"observe":
@@ -1430,13 +1450,28 @@ func _drain_queue() -> void:
 						"principal": String(args.get("principal", "")),
 					})
 			"ping":
-				_respond(int(req["id"]), {"ok": true, "frame": _ring_frame, "in_world": in_world()})
+				# N16 liveness. `frame` is the RENDER clock, so it moves every frame
+				# the world advances; a quiet world no longer reports a frozen frame
+				# (the ring cursor only moved when an event fired). `event_frame` is
+				# the cursor /events pairs with, and `paused` says whether a still
+				# `frame` is a real wedge or a deliberate pause.
+				_respond(int(req["id"]), {
+					"ok": true,
+					"frame": _frames,
+					"event_frame": _ring_frame,
+					"paused": paused_now,
+					"in_world": in_world(),
+				})
 			"see":
 				_respond(int(req["id"]), _verb_see(args))
 			"coord":
 				_respond(int(req["id"]), _coord(args))
 			_:
 				_respond(int(req["id"]), {"ok": false, "reason": "unknown verb '%s'" % verb})
+	if not later.is_empty():
+		_mutex.lock()
+		_queue = later + _queue
+		_mutex.unlock()
 
 ## The coordinator dispatch (multi-agent). Runs on the main thread, same as
 ## every other verb -- the door thread only ever calls submit()/poll().

@@ -544,14 +544,20 @@ func _push_character_to_main_menu() -> void:
 	if not (data is CharacterData):
 		return
 
-	# Class icon: a SHORT badge glyph, never a res:// path. The raw
-	# icon_path used to be passed through and rendered as literal text
-	# ("res://ui/icons...") across the HUD's top-left on the web build
-	# (feedback #4). Class .tres icon_path values are filesystem paths,
-	# so they are deliberately not forwarded.
-	var class_icon := "[C]"  # Default fallback
+	# Class badge: the class's OWN icon, resolved from its record. The raw
+	# icon_path used to be pasted into a Label and rendered as literal text
+	# ("res://ui/icons...") on the web build (feedback #4), and the fallback
+	# was the keycap "[C]", which read as "press C". The bar loads the image
+	# and shows no badge when a class has none.
+	var class_icon := ""
+	var class_display := ""
+	if DataService != null and str(data.class_id) != "":
+		var cls = DataService.get_character_class(str(data.class_id))
+		if cls != null:
+			class_icon = str(cls.icon_path)
+			class_display = str(cls.display_name)
 
-	_main_menu_bar.update_character_info(data.display_name, data.level, class_icon)
+	_main_menu_bar.update_character_info(data.display_name, data.level, class_icon, class_display)
 
 
 func _toggle_world_map() -> void:

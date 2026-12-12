@@ -10,6 +10,8 @@
 //   play read                                    the screen-reader view
 //   play act "Enter World"                       activate by LABEL
 //   play act "Username" --verb set_value --value hunter2
+//   play click "Choose Human"                    a REAL pointer press at its centre
+//   play fps [--seconds N]                        frames the PAGE drew, per second
 //   play move forward | play halt                hold / release movement
 //   play wait in_world | scene:LOBBY | label:"Create New" | moving
 //   play events [--since N]                      live-region announcements
@@ -70,7 +72,7 @@ async function livePort() {
 
 async function startSession() {
 	const args = [SESSION];
-	for (const name of ['target', 'url', 'port', 'idle-minutes', 'cdp-port']) {
+	for (const name of ['target', 'url', 'port', 'idle-minutes', 'cdp-port', 'console-log', 'console-max', 'boot-seconds']) {
 		if (flag(name, null) !== null) args.push('--' + name, flag(name));
 	}
 	if (has('headed')) args.push('--headed');
@@ -171,6 +173,8 @@ function printLook(s) {
 	else if (cmd === 'events') payload = { cmd: 'events', since: flag('since', -1) };
 	else if (cmd === 'wait') payload = { cmd: 'wait', spec: positional[0], timeout_ms: parseInt(flag('timeout', '60'), 10) * 1000 };
 	else if (cmd === 'act') payload = { cmd: 'act', label: positional[0], id: flag('id', null), verb: flag('verb', null), value: flag('value', null) };
+	else if (cmd === 'click') payload = { cmd: 'click', label: positional[0], id: flag('id', null) };
+	else if (cmd === 'fps') payload = { cmd: 'fps', seconds: parseInt(flag('seconds', '5'), 10) };
 	else if (cmd === 'move') payload = { cmd: 'move', dir: positional[0] || 'forward' };
 	else if (cmd === 'halt') payload = { cmd: 'halt' };
 	else if (cmd === 'shot') payload = { cmd: 'shot', out: flag('out', null), label: flag('label', null) };
@@ -190,6 +194,7 @@ function printLook(s) {
 	}
 	if (cmd === 'wait' && res.ok && res.snap) { if (JSON_OUT) print(res); else console.log('yes: ' + payload.spec); return; }
 	if (cmd === 'act' && res.ok && !JSON_OUT) { console.log('yes: ' + (res.label || res.handle || payload.label)); return; }
+	if (cmd === 'click' && res.ok && !JSON_OUT) { console.log(`yes: clicked ${res.x},${res.y} (${res.label || res.id})`); return; }
 	if (cmd === 'move' && res.ok && !JSON_OUT) { console.log('yes: holding ' + res.dir); return; }
 	if (cmd === 'halt' && res.ok && !JSON_OUT) { console.log('yes: stopped'); return; }
 	print(res);

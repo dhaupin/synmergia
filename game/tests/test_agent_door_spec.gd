@@ -116,6 +116,11 @@ func _leg_health() -> void:
 	var health: Dictionary = await _http("GET", "/health")
 	_assert(bool(health.get("ok", false)), "GET /health -> ok:true")
 	_assert(health.has("frame"), "GET /health carries a frame cursor")
+	# Round 63: `frame` is the RENDER clock (it moved only on an event before, so
+	# a quiet world read as frozen), and the ring cursor is named separately.
+	_assert(health.has("event_frame"), "/health names the ring cursor as event_frame")
+	_assert(health.has("paused"), "/health says whether the tree is paused (a still frame is a pause, not a wedge)")
+	_assert(int(health.get("event_frame", -1)) >= 0, "event_frame is a real cursor (a non-negative integer)")
 	print("    [health] ok=%s frame=%s" % [str(health.get("ok", false)), str(health.get("frame", "?"))])
 
 

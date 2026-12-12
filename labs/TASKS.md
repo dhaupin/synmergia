@@ -18,6 +18,171 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-11g -- rounds 63-67: five rounds on the round-62 open list
+
+Five rounds of parallel lanes on `cairn`, each on disjoint files, each with a
+new gate. The five defects round 62 left open are closed, and the lane that
+looked like a lighting bug turned out to be a metal with nothing to reflect.
+
+**Round 63 -- the first screen and the door's clock.** The last two class cards
+published rects at y 1025/1054 on a 720 page and a real press selected nothing:
+the fit pass awaited frames and re-dressed the two-row strip, so the wrong
+strip stayed painted for seconds on a wasm first visit. `character_select.gd`
+now decides the compact strip from the viewport BEFORE the first draw, and one
+`_natural_fits()` law feeds both passes. Six cards, 201 px each, one row at
+y 203 inside the 484 px viewport; a real press at (1173, 493) selected Human
+Warrior. The toast band's slide never animated home (cards appeared at x 1345
+on a 1280 window) and a 1358-char message made a 24,220 px card that froze the
+frame and hung `test_toast_viewport`; the slide now ends at home, the message
+clamps to the band's lines, and `_reflow` has a re-entry guard. `/health`
+answered `frame` from the EVENT RING cursor, so a quiet world looked frozen
+while the loop ran: `agent_driver.gd` now advances `_frames` only while the
+tree is unpaused, runs `PROCESS_MODE_ALWAYS` so a pause still answers, and the
+payload is `{ok, frame, event_frame, paused, in_world}`. Gates:
+`test_character_select_fit` (13), `test_toast_band` (27), `test_health_frame`
+(16).
+
+**Round 64 -- the stone's handle and the seam's claim.** The coliseum stone
+published `world:arena_stone_<zone>` with `verbs: ["activate"]` and refused it.
+Three causes in the act lane: `_activate_entry` sent only `kind == "entity"`
+rows to the world verb table, `activate_world_id` knew only `EntityService`,
+and the gateway schema's `enter` was an echo stub. The PATH now names the
+lane, `_activate_targetable_by_id` builds the entry the row publishes, and a
+stone asks its own `attempt_queue` first. And the zone after a bout was
+`zone_gull_island` because a fighter renders under the ROOM root, so its
+coordinates matched the concentric gull-island disc: `zone_manager.gd` now
+skips any body in a bout/spectate scope (`_in_room_scope`), so a room cannot
+claim a world zone. Gates: `test_world_target_act` (4 legs),
+`test_bout_return_zone` (8).
+
+**Round 65 -- every gateway enters.** `TargetingManager._action_enter` answered
+`{success: true, "Entering..."}` and moved nobody for every globe portal. One
+law replaced the stub: a targetable with `gateway_entry(actor)` / `attempt_queue`
+owns its entry, else the id goes through `WorldService.use_gateway`, else the
+verb refuses by name. `test_gateway_enter_law` (29 checks) proves 7 of the 11
+shipped gateways really carry the body. The see-parity gate was dead on this
+box (`Cannot find package 'gamestruct'` from the repo root): it now resolves
+the adapter through `createRequire` rooted at `scripts/web_probe/package.json`
+and FAILS on a missing package instead of skipping -- `7 passed`, and the rig
+gate still `5 passed`.
+
+**Round 66 -- the HUD chrome, read in pixels.** The orphan `E` was the compass
+tape's bearing letter with no chrome; every bearing now carries a 44x20 chip
+and a tick, clamped to 640 px. The `[C]` on the self frame was the avatar
+chip's placeholder drawn OVER the chip's border (a Button is not a Container);
+it is now the class's own icon, inset by the content margins. The XP row had
+no value at all: one value law now covers all three rows (`12 / 140`, `12 XP`,
+and `--` when the body has no experience). The chat dock covered the self
+frame's bottom border and the toast covered the minimap: the dock insets below
+the frame and the toast keeps out of the minimap's rect. Gates:
+`test_hud_hint_chrome` (38), `test_self_frame_rows` (13),
+`test_chrome_no_overlap` (60). A cut run's own regression -- a slide tween
+reading `panel.position` before the box sorted -- was caught and fixed before
+this landed.
+
+**Round 67 -- the dark slab was metal, not night.** The round-65 report called a
+tall dark prop left of the village a lighting defect. A census
+(`probe_scene_census`) named three `Slab`+`Glow` markers at 6.7 / 9.4 / 11.2 m
+and a `Monolith` at 5.4 m. The slab kept the SAME fill (23, 44, 88) in a
+deep-night frame and in a daylight frame at the same seat, so it was never
+about light: the moon gate was authored `metallic = 0.35` (the door 0.2), and
+a metal with no reflection probe or SSR renders black in any light. One law,
+`core/world/marker_material.gd` (`MarkerMaterial`), now owns every marker BODY:
+metallic clamps to `MAX_METALLIC` 0.05 (a stone's sheen), the emission floor is
+a TINT OF THE BODY'S OWN ALBEDO driven by `SkyLaw.night_factor` (0 by day,
+0.16 at deep night), and `sky_phase()` is the ONE epoch read -- `globe_world`
+delegates to it. The `_body_mat` is adopted for scene-authored doors too.
+Measured on a re-export at the same seat: slab body **(23, 44, 88) ->
+(104, 127, 162)**. Gate: `test_marker_night_floor` (16 checks, negative
+controls on a plain and a black material, plus a wiring scan of all three
+marker scripts).
+
+Pixel receipt for rounds 63-66 (local wasm, `provider: engine`, 640x360 from a
+1280x720 page): six class cards in one row; `Health 100/100`, `Mana 100/100`,
+`Experience 0/1000`; `E`/`SE`/`S` each on a chip; no `[C]` anywhere; chat dock
+below the frame; `see` descriptors in `artifacts/play/round67/REPORT.md`. The
+toast-vs-minimap leg is STILL a rect receipt -- the achievement toast fired
+before the first capture, so no frame shows it beside the minimap.
+
+Checks: `[agent]` set **8 passed**; round-63/64 gates **5 + 4 passed**;
+round-66 gates **4 passed**; `test_marker_night_floor` **passed**;
+`node scripts/test_see_parity.mjs` **7 passed**; `node
+scripts/test_agent_play_rig.mjs` **5 passed**; `lint/test_lint_charset` and
+`lint/test_lint_indentation` pass. `lint/test_lint_syntax` caught one real
+error in the new `marker_material.gd` -- `class_name` before `extends` -- which
+is fixed, and it now passes too. The local `web/game.pck` was re-exported
+three times and is gitignored; `web/game.pck.hash` is restored to HEAD so the
+shipped cache-buster does not point at a local pack.
+
+Still open: the toast band was still never seen in a frame beside the minimap;
+the Experience trough at 0/1000 is readable but dim (`crop_self.png`);
+`play move halt` is refused (use `play halt`; a README line would say so); the
+stone's row reads "Enter Bout Stone" while it queues (the schema offers only
+`enter`, so a `queue` verb/label is a schema decision); `TargetingManager`'s
+gates now need a real entry or refuse, so any future gateway must declare one;
+and markers still carry placeholder box art (no `ModelData` record exists for
+a door, gate or stone).
+
+## 2026-12-11f -- round 62: three agents on the three open round-61 items
+
+Round 61 left three open items. Three agents worked them in parallel on
+`cairn`, on disjoint files.
+
+**The live freeze was not a freeze, and the rig could not have seen one.**
+`--target live` defaulted to the site root and loaded `/index.html`, the
+marketing page, which has no Godot and never publishes `window.SynmergiaAgent`:
+the rig sat out its whole 180 s boot budget on the wrong page. It now defaults
+to `/game` and boots the shipped client in ~10 s. Measured on the live client at
+1280x720: the whole journey runs (MainMenu -> Login -> Continue offline ->
+Lobby -> Create New -> Choose Human -> Play Warrior -> Enter World ->
+`GlobeWorld`, `in_world: true`, hp 100/100), the page draws at **21-26 fps**,
+and the FIRST visit to Login / Lobby / CharacterSelect costs **10.9 / 15.9 /
+21-26 s** while a repeat visit costs 0.5-1.0 s. A click that does nothing for
+20 s reads as a freeze, but `change_state` is what is late, not the frame loop.
+New rig surface: `play fps --seconds N`, `play click "<label>"` (a REAL pointer
+press at the published rect, refused by name when no rect is known),
+`--console-log FILE` and `--boot-seconds`; `scripts/test_agent_play_rig.mjs`
+pins all of it (**5/5**). One real defect stays open: the last two class cards
+publish rects at y 1000-1029 on a 720 window, so `act` reaches them by handle
+but a person's pointer cannot.
+
+**The coliseum wedge does not reproduce on `cairn`.** The new
+`probe_arena_world_entry` drives a body through the shipped seat's stone, the
+walk-in join, the solo queue, the bout and the return with the loop advancing
+at every leg (20 -> 110 -> 200 -> 471 -> 561 -> 651). The round-61 symptom came
+from the entry the stone move removed. What was still wrong in that path is
+fixed: the stone called the S10 direct join with `queue_mode = false`, and a
+direct booking is a body in an instance zone that NOBODY hosts -- the room is
+born on `bout_assembled` -- so it was the "no room, no bout, no way back" state
+round 61 measured. `arena_gateway.gd` now defaults `queue_mode` to true, and
+`probe_arena_trigger` asks for the legacy branch by name. The stone also
+re-stamps its targetable position after a rebase (the locator said "25m away"
+while the body stood 2.6 m from it). New probe is in `[instances]`.
+
+**The HUD frames were read, and both bars were wrong.** At 800x450 the self
+frame and the 8-slot skill bar ARE installed and drawn, and three defects were
+only visible in pixels: the skill bar was not centred (a plain Control keeps a
+zero-width rect, so the panel began at screen centre and ran to 61 px from the
+edge); the Experience trough measured (22,22,26) on a (20,20,25) panel, i.e. an
+empty bar was invisible; and the Experience row sat 13 px out of line and 70 px
+wider than the two bars above it. Fixed in `skill_bar.gd` and `self_frame.gd`;
+new gate `test_hud_self_skill_layout` (**24 checks**) joins `[ui]`. All three
+bars now measure x 55..121 window px (88..196 canvas).
+
+Checks this round: rig **5/5**; `test_hud_self_skill_layout`, `test_ui_theme`,
+`test_ui_buttons`, `test_ui_type_scale` **4 passed**; `probe_arena_trigger`,
+`probe_arena_instance`, `probe_scene_swap` **3 passed**; `probe_arena_world_entry`
+passes in 38 s.
+
+Still open: the class-card rects below a 720 window; the stone's `world:`
+handle is refused (`no live body for world handle ...`, it is a TargetingManager
+entry, not an entity, so `activate_world_id` cannot reach it); after a bout
+return the body's zone is a seam claim (`zone_gull_island`), not the village;
+`/health`'s `frame` can stick while `TickService` keeps ticking, so a frozen
+`frame` is not proof of a wedge; the toast band was never fired, so its 72 px
+top is a rect comparison only; and the local `web/game.pck` is stale (Dec 3 vs
+a Dec 11 tree), so a local rig run drives an old build until it is re-exported.
+
 ## 2026-12-11e -- mycelium: the receipt is implemented, not just filed
 
 The three findings from 2026-12-11d are now a patch: `artifacts/play/lane-receipt.patch`

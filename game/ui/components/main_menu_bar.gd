@@ -11,6 +11,8 @@ const ScrollFrame = preload("res://ui/components/scroll_frame.gd")
 
 var _menu_button: Button
 var _avatar_button: Button
+## The avatar chip's class badge: a REAL class icon, never a keycap glyph.
+var _class_icon: TextureRect = null
 var _settings_button: Button
 var _expanded_panel: PanelContainer
 var _menu_items: VBoxContainer
@@ -160,16 +162,19 @@ func _create_avatar_button() -> Button:
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.focus_mode = Control.FOCUS_NONE
 
-	# Character class icon placeholder
-	var icon_label := Label.new()
-	icon_label.text = "[C]"
-	icon_label.custom_minimum_size = Vector2(32, 32)
-	icon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	icon_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	icon_label.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
-	icon_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_label.focus_mode = Control.FOCUS_NONE
-	hbox.add_child(icon_label)
+	# Character class badge: the class's OWN icon. The old placeholder was the
+	# literal "[C]", which a player reads as "press C" and which drew OVER the
+	# chip's border (a Button does not lay out its children). A class with no
+	# icon shows no badge: a bare glyph is worse than nothing.
+	_class_icon = TextureRect.new()
+	_class_icon.name = "class_icon"
+	_class_icon.custom_minimum_size = Vector2(32, 32)
+	_class_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_class_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_class_icon.visible = false
+	_class_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_class_icon.focus_mode = Control.FOCUS_NONE
+	hbox.add_child(_class_icon)
 
 	# Name and level
 	var vbox := VBoxContainer.new()
@@ -197,8 +202,22 @@ func _create_avatar_button() -> Button:
 
 	hbox.add_child(vbox)
 	btn.add_child(hbox)
+	_inset_to_padding(btn, hbox)
 
 	return btn
+
+
+## A Button is not a Container: a child Control starts at the button's origin
+## and draws over the stylebox border. The chip's own stylebox knows its
+## content margin, so the content is inset by exactly that padding.
+static func _inset_to_padding(btn: Button, child: Control) -> void:
+	var style: StyleBox = btn.get_theme_stylebox("normal")
+	if style == null:
+		return
+	child.offset_left = style.get_content_margin(SIDE_LEFT)
+	child.offset_top = style.get_content_margin(SIDE_TOP)
+	child.offset_right = -style.get_content_margin(SIDE_RIGHT)
+	child.offset_bottom = -style.get_content_margin(SIDE_BOTTOM)
 
 func _create_expanded_panel() -> void:
 	_expanded_panel = PanelContainer.new()
@@ -428,14 +447,21 @@ func hide_expanded() -> void:
 func _return_focus_to_menu_button() -> void:
 	_menu_button.grab_focus()
 
-func update_character_info(name: String, level: int, class_icon: String = "[C]") -> void:
+## `class_icon` is a RES path to the class icon (a .png under ui/icons),
+## never a glyph: the card shows the class's own art. `class_display` is the
+## class name, spoken in the chip's tooltip because the badge is an image.
+func update_character_info(name: String, level: int, class_icon: String = "",
+		class_display: String = "") -> void:
+	if _class_icon != null:
+		var tex: Texture2D = null
+		if class_icon != "" and ResourceLoader.exists(class_icon):
+			tex = load(class_icon) as Texture2D
+		_class_icon.texture = tex
+		_class_icon.visible = tex != null
 	if _avatar_button:
 		var hbox = _avatar_button.get_child(0)
 		if hbox and hbox.get_child_count() >= 2:
-			var icon_label = hbox.get_child(0)
 			var vbox = hbox.get_child(1)
-			if icon_label:
-				icon_label.text = class_icon
 			if vbox and vbox.get_child_count() >= 2:
 				var name_label = vbox.get_child(0)
 				var level_label = vbox.get_child(1)
@@ -443,9 +469,13 @@ func update_character_info(name: String, level: int, class_icon: String = "[C]")
 					name_label.text = name
 				if level_label:
 					level_label.text = "Level %d" % level
+		var spoken := "Character: %s" % name
+		if class_display != "":
+			spoken = "Character: %s - %s" % [name, class_display]
+		spoken += " (Level %d)" % level
+		_avatar_button.tooltip_text = spoken
 
-		# Update accessibility info
-		_avatar_button.tooltip_text = "Character: %s (Level %d)" % [name, level]
+
 
 func bind(hud: Node, menu_manager: Node) -> void:
 	_hud = hud

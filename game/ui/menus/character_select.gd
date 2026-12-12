@@ -21,6 +21,15 @@ var player_name: String = "Hero"
 ## character, so a save reloads the body the player chose.
 var selected_body_type: String = "male"
 var _presentation_row: Control = null
+## A fit pass awaits frames, and a species switch may free the cards under it.
+## The generation token makes a stale pass stop instead of dressing dead nodes.
+var _strip_generation: int = 0
+## One fit at a time: a fit changes the flow's height, which would otherwise
+## re-request the fit from its own `resized` signal, five times a frame.
+var _fit_running: bool = false
+## A fit requested while one is in flight (a fast species switch) must still
+## happen, so the request is remembered and re-issued when the latch clears.
+var _fit_pending: bool = false
 
 @onready var species_container: FlowContainer = $SpeciesScroll/List/SpeciesContainer
 @onready var list_container: VBoxContainer = $SpeciesScroll/List
@@ -36,12 +45,30 @@ var _selection_summary: Label = null
 signal character_confirmed(data: CharacterData)
 
 
+## The class strip must FIT the drawn frame. A card's text cannot shrink, so a
+## natural 260-wide card is 380-464 tall and six of them make a two-row strip
+## 993 px tall inside the 484 px scroll viewport of the 1280x720 canvas: the
+## last two cards published rects at y 683..1157 (round 62). `act` reached them
+## by handle; a pointer could not, because they were below the drawn frame.
+## The strip now measures itself and steps down to ONE compact row.
+const STRIP_NATURAL_W := 260.0
+const STRIP_NATURAL_H := 380.0
+const STRIP_COMPACT_MIN_W := 150.0
+const STRIP_COMPACT_DESC_LINES := 2
+
+
 func _ready() -> void:
 	# print removed: print("[CHAR_SELECT] _ready called")
 	# The class strip only scrolls (a card cannot shrink below its own text), so
-	# a resize has to re-announce what fell below the fold.
+	# a resize has to re-announce what fell below the fold -- and re-fit, because
+	# a shorter canvas may no longer hold the natural card.
 	if not species_container.resized.is_connected(_announce_class_overflow):
 		species_container.resized.connect(_announce_class_overflow)
+	# The fit belongs to the VIEWPORT, not to the strip: a viewport that gets
+	# shorter may no longer hold the natural card.
+	var scroll_box := get_node_or_null("SpeciesScroll") as Control
+	if scroll_box != null and not scroll_box.resized.is_connected(_on_strip_resized):
+		scroll_box.resized.connect(_on_strip_resized)
 	back_button.pressed.connect(_on_back_pressed)
 	play_button.pressed.connect(_on_play_pressed)
 	play_button.disabled = true
@@ -175,19 +202,198 @@ func _show_class_selection() -> void:
 		# RESPONSIVE (round 9): the class strip was a hard HBox that
 		# clipped at both edges on portrait phones; the container is now
 		# an HFlowContainer (wraps like flex) and card mins shrink so
-		# two cards share a narrow row.
-		card.custom_minimum_size = Responsive.card_size(Vector2(260, 380), 2.4)
-		# A card wider than the strip is clipped with no way to reach it, so the
-		# strip's own width is the ceiling and the card's labels wrap inside it.
-		var strip_w: float = species_container.size.x
-		if strip_w <= 0.0:
-			strip_w = Responsive.viewport().x
-		card.custom_minimum_size.x = minf(card.custom_minimum_size.x, strip_w)
+		# two cards share a narrow row. The fit pass below owns the width.
+		card.custom_minimum_size = Responsive.card_size(Vector2(STRIP_NATURAL_W, STRIP_NATURAL_H), 2.4)
 		species_container.add_child(card)
 		card.class_selected.connect(_on_class_selected)
 		card.setup(cls, selected_species)
 
+	_prefit_class_strip()
+	_strip_generation += 1
 	_announce_class_overflow.call_deferred()
+	_fit_class_strip.call_deferred(_strip_generation)
+
+
+## The FIRST painted frame must already be the right one. The measured pass
+## (`_fit_class_strip`) awaits two frames per attempt, and on the shipped wasm
+## client a first visit to this screen costs seconds per frame: measured on the
+## local build at 640x360, the natural two-row strip stayed on screen and the
+## last two cards kept rects at y 1025 / 1054, so a real pointer press at that
+## point landed outside the page and selected nothing. Whether the natural card
+## can fit the viewport is arithmetic, so decide it HERE and dress the compact
+## row before the first draw. The measured pass still confirms and may step
+## down further; this only removes the wrong first paint.
+func _prefit_class_strip() -> void:
+	var scroll := get_node_or_null("SpeciesScroll") as ScrollContainer
+	if scroll == null or species_container == null:
+		return
+	var cards := _class_cards()
+	if cards.is_empty():
+		return
+	var view := scroll.size
+	if view.x <= 0.0 or view.y <= 0.0:
+		return
+	if _natural_fits(cards, view):
+		return
+	var n: int = cards.size()
+	var gap: int = UIStyles.space("md")
+	# The old strip may still have a vertical bar up while this row is dressed,
+	# and that bar takes width the row would otherwise spend: six cards that add
+	# up to exactly the viewport wrap the last one onto a second row. Reserve it,
+	# and floor to whole pixels (a fractional width rounds UP in the flow).
+	var bar := scroll.get_v_scroll_bar()
+	# One rung of slack too: the flow container's own available width is a few
+	# pixels under the scroll's (the row is centred 4 px left of the exact
+	# middle), and a row sized to the very edge wrapped its sixth card.
+	var usable: float = view.x - float(UIStyles.space("md")) - (bar.size.x if bar.visible else 0.0)
+	var width: float = floorf((usable - float(gap) * float(n - 1)) / float(n))
+	width = clampf(width, STRIP_COMPACT_MIN_W, STRIP_NATURAL_W)
+	species_container.add_theme_constant_override("h_separation", gap)
+	for card in cards:
+		_dress_card(card, width, true)
+
+
+func _on_strip_resized() -> void:
+	_announce_class_overflow()
+	_fit_class_strip.call_deferred(_strip_generation)
+
+
+## The class cards this screen built, in strip order. A card the species switch
+## already freed is not a card any more, even before the frame ends.
+func _class_cards() -> Array:
+	var out: Array = []
+	if species_container == null:
+		return out
+	for child in species_container.get_children():
+		if child == null or not is_instance_valid(child) or child.is_queued_for_deletion():
+			continue
+		if String(child.name).begins_with("class_"):
+			out.append(child)
+	return out
+
+
+## Measure, then step down until the strip is wholly inside the drawn frame.
+## Pass 1 is the natural card wrapped by the flow. Pass 2 is one compact row:
+## card width comes from the viewport, the description is capped at two lines
+## and the stat lines wrap, so six cards share 1280 px and still read.
+func _fit_class_strip(gen: int = -1) -> void:
+	if gen >= 0 and gen != _strip_generation:
+		return
+	if _fit_running:
+		_fit_pending = true
+		return
+	_fit_running = true
+	await _fit_class_strip_passes(gen)
+	_fit_running = false
+	if _fit_pending:
+		_fit_pending = false
+		_fit_class_strip.call_deferred(_strip_generation)
+
+
+## How many rows the NATURAL card makes in this viewport. One law, read by the
+## synchronous prefit and by the measured pass: when the two disagreed the pass
+## re-dressed the two-row strip after prefit chose compact, which is the frame a
+## pointer clicked into nothing.
+func _natural_rows(cards: Array, view: Vector2) -> int:
+	var row_gap: int = UIStyles.space("xl")
+	var per_row: int = maxi(1, int(floor((view.x + float(row_gap)) / (STRIP_NATURAL_W + float(row_gap)))))
+	return int(ceil(float(cards.size()) / float(per_row)))
+
+
+func _natural_fits(cards: Array, view: Vector2) -> bool:
+	var rows: int = _natural_rows(cards, view)
+	var natural_h: float = float(rows) * STRIP_NATURAL_H + float(rows - 1) * float(UIStyles.space("lg"))
+	return natural_h <= view.y
+
+
+## The measured passes. The caller holds the one-at-a-time latch.
+func _fit_class_strip_passes(gen: int) -> void:
+	var scroll := get_node_or_null("SpeciesScroll") as ScrollContainer
+	if scroll == null or species_container == null:
+		return
+	var cards := _class_cards()
+	if cards.is_empty():
+		return
+	var view := scroll.size
+	if view.x <= 0.0 or view.y <= 0.0:
+		return
+	# A fit is judged from the top of the strip, not from wherever it was left.
+	scroll.scroll_vertical = 0
+
+	# Pass 1: the natural card, ONLY when the arithmetic says it can fit. A
+	# natural strip that the viewport cannot hold is never dressed again.
+	if _natural_fits(cards, view):
+		species_container.add_theme_constant_override("h_separation", UIStyles.space("xl"))
+		for card in cards:
+			_dress_card(card, Responsive.card_size(Vector2(STRIP_NATURAL_W, STRIP_NATURAL_H), 2.4).x, false)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if gen >= 0 and gen != _strip_generation:
+			return
+		cards = _class_cards()
+		if not cards.is_empty() and _strip_inside(cards, scroll):
+			return
+
+	# Pass 2: one compact row, sized from the viewport so every card fits. The
+	# vertical bar the natural strip needs takes width away from the row, so it
+	# is measured and reserved; each attempt is checked, and a row that still
+	# spills gets narrower before the scroll is allowed to keep it.
+	if cards.is_empty():
+		return
+	var n: int = cards.size()
+	var gap: int = UIStyles.space("md")
+	var bar := scroll.get_v_scroll_bar()
+	# The same one-rung slack the prefit uses: a row sized to the very edge
+	# wraps its last card onto a second row (measured: 203 px cards, sixth card
+	# at y 550 inside a 484 px viewport).
+	var usable: float = view.x - float(UIStyles.space("md")) - (bar.size.x if bar.visible else 0.0)
+	for _attempt in 3:
+		var width: float = floorf((usable - float(gap) * float(n - 1)) / float(n))
+		width = clampf(width, STRIP_COMPACT_MIN_W, STRIP_NATURAL_W)
+		species_container.add_theme_constant_override("h_separation", gap)
+		for card in cards:
+			_dress_card(card, width, true)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if gen >= 0 and gen != _strip_generation:
+			return
+		cards = _class_cards()
+		if cards.is_empty() or _strip_inside(cards, scroll):
+			break
+		usable -= float(gap) * 2.0
+	# Pass 3: a viewport that still cannot hold the row keeps the scroll and the
+	# overflow hint -- that pair is the honest door, never a silent clip.
+	_announce_class_overflow()
+
+
+## One card's minimum. Compact caps the description and wraps the stat lines,
+## which is what keeps the card short enough to sit in the frame.
+func _dress_card(card: Control, width: float, compact: bool) -> void:
+	if card == null or not is_instance_valid(card):
+		return
+	card.custom_minimum_size = Vector2(width, 0.0 if compact else STRIP_NATURAL_H)
+	var desc := card.get_node_or_null("Margin/VBox/Desc") as Label
+	if desc != null:
+		desc.max_lines_visible = STRIP_COMPACT_DESC_LINES if compact else -1
+		# A capped description ends in an ellipsis, so the cut reads as a cut.
+		desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if compact else TextServer.OVERRUN_NO_TRIMMING
+	for leaf in ["ResourceLabel", "ArmorLabel", "SkillsLabel"]:
+		var label := card.get_node_or_null("Margin/VBox/%s" % leaf) as Label
+		if label == null:
+			continue
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if compact else TextServer.AUTOWRAP_OFF
+		label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+
+
+## True when every card's whole rect is inside the scroll's visible rect.
+func _strip_inside(cards: Array, scroll: ScrollContainer) -> bool:
+	var view := scroll.get_global_rect().grow(-1.0)
+	for card in cards:
+		if card == null or not is_instance_valid(card):
+			continue
+		if not view.encloses((card as Control).get_global_rect()):
+			return false
+	return true
 
 
 ## --- The body presentation (male / female) -------------------------------

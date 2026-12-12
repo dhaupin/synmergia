@@ -1074,6 +1074,13 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 	if current_zone == null:
 		return null
 
+	# A body inside a bout/spectate room is in ROOM coordinates. No world
+	# region decision applies to it, and the room's own position must never
+	# become a world claim. It keeps the zone it walked in with; the return
+	# to the globe re-checks it by position.
+	if _in_room_scope(entity):
+		return null
+
 	# Overlap resolution (anti flip-flop storm): shipped zone regions
 	# overlap heavily (concentric discs around the origin), so several
 	# zones claim the same position and the losers used to re-claim the
@@ -1284,6 +1291,44 @@ func _zone_is_planar(zone: ZoneData) -> bool:
 	var wid := str(zone.world_id)
 	return wid.is_empty() or wid == "main"
 
+## The render-scope authority, resolved once. A body inside a bout or
+## spectate room renders under the ROOM's root, so its coordinates are room
+## coordinates, not world ones.
+var _scope_service: Node = null
+
+
+func _room_scope_service() -> Node:
+	if _scope_service != null and is_instance_valid(_scope_service):
+		return _scope_service
+	var ml := Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree):
+		return null
+	_scope_service = (ml as SceneTree).root.get_node_or_null("ScopeService")
+	return _scope_service
+
+
+## Is this body inside a bout or spectate room? Zone discs are WORLD geometry;
+## a room body stands in room geometry, so matching it against a disc invents a
+## world zone it is not in. Measured (round 62): a fighter carried into the
+## coliseum was claimed by zone_gull_island -- the 250 m disc that happened to
+## contain the room -- and kept that claim after the return, so every
+## zone-scoped read answered for the wrong zone. The zone a room body holds is
+## the one it walked in with; the return puts it back there.
+func _in_room_scope(entity) -> bool:
+	if entity == null or not is_instance_valid(entity):
+		return false
+	if not ("entity_id" in entity):
+		return false
+	var scope := _room_scope_service()
+	if scope == null:
+		return false
+	var pid := str(entity.entity_id)
+	if scope.has_method("is_in_bout_scope") and bool(scope.is_in_bout_scope(pid)):
+		return true
+	if scope.has_method("is_spectating") and bool(scope.is_spectating(pid)):
+		return true
+	return false
+
 ## Perform seamless transition
 ## `announce` is false for a CORRECTION (the boot's own re-assert): the roster
 ## moves, the player is not told they walked anywhere. A real walk keeps the
@@ -1455,6 +1500,11 @@ func _detect_zone_entries_spatial(entities: Array) -> void:
 		if _entity_zones.has(entity.entity_id):
 			continue
 
+		# A room body has no world position to claim against (see
+		# _in_room_scope): room coordinates are not world coordinates.
+		if _in_room_scope(entity):
+			continue
+
 		# Entities torn out of the tree (scene change, despawn race) still
 		# sit in the registry for a frame or two; global_position on them
 		# throws "!is_inside_tree()" engine errors every physics tick and
@@ -1496,6 +1546,11 @@ func _detect_zone_entries_fallback(entities: Array) -> void:
 
 		# Skip entities already tracked in a zone
 		if _entity_zones.has(entity.entity_id):
+			continue
+
+		# A room body has no world position to claim against (see
+		# _in_room_scope): room coordinates are not world coordinates.
+		if _in_room_scope(entity):
 			continue
 
 		var pos: Vector3 = entity.global_position

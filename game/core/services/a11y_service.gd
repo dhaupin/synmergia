@@ -1564,8 +1564,14 @@ func activate(index: int, actor: Node = null) -> bool:
 func _activate_entry(entry: Dictionary, index: int, actor: Node = null) -> bool:
 	if bool(entry["disabled"]):
 		return false
-	# World entries route through the in-world verbs (R37).
-	if String(entry["kind"]) == "entity":
+	# A `world/` path is a WORLD row, whatever its kind. The test used to be
+	# `kind == "entity"`, so a schema targetable -- the arena stone's
+	# `world:arena_stone_<zone>` row, a ground drop -- fell through to the
+	# CONTROL resolution of a `world/target:...` path, resolved no Control and
+	# answered "the verb did nothing": a handle the snapshot PUBLISHED and no
+	# agent could act on (round 62 refused the stone by name). One law: the
+	# path names the lane, the kind only picks the verb table inside it.
+	if String(entry.get("path", "")).begins_with("world/"):
 		return _activate_world(entry, actor)
 	if String(entry["kind"]) in ["itemlist_item", "option_item", "tree_item", "tab_item", "popup_item"]:
 		return _activate_row(entry)
@@ -1608,12 +1614,50 @@ func activate_world_id(entity_id: String, actor: Node = null) -> bool:
 		return false
 	var entity := _resolve_world_entity(entity_id)
 	if entity == null or not is_instance_valid(entity):
-		return false
+		# A schema targetable (a bout stone, an ankh, a dwelling) lives in
+		# TargetingManager, not EntityService, yet it publishes a `world:`
+		# handle like any body. An act addressed by that id must reach the same
+		# target verb table the row does; without this leg a stone that
+		# streamed out of the snapshot was a handle nobody could use.
+		return _activate_targetable_by_id(entity_id, actor)
 	var label: String = str(entity.display_name) if "display_name" in entity else entity_id
 	var entry := {
 		"id": "world:%s" % entity_id,
 		"path": "world/entity:%s" % entity_id,
 		"action": "%s %s" % [_entity_verb(entity), label],
+		"disabled": false,
+	}
+	return _activate_world(entry, actor)
+
+## Act on a registered targetable by its raw id, with no snapshot row to read.
+## Builds the SAME entry `_append_targetables` publishes (kind, target_action,
+## schema) and hands it to the one world-activation path, so the registry and
+## the row cannot disagree about what a handle means.
+func _activate_targetable_by_id(eid: String, actor: Node = null) -> bool:
+	var tm = get_node_or_null("/root/TargetingManager")
+	if tm == null or not tm.has_method("get_targetable"):
+		return false
+	var data: Dictionary = tm.get_targetable(eid)
+	if data.is_empty():
+		return false
+	var node = data.get("node", null)
+	if typeof(node) == TYPE_OBJECT and not is_instance_valid(node):
+		return false
+	var actions: Array = tm.get_available_actions_for(eid) if tm.has_method("get_available_actions_for") else []
+	var action_id: String = String(actions[0]) if actions.size() > 0 else "inspect"
+	var schema_id := String(data.get("schema_id", ""))
+	var kind := "target"
+	if schema_id == "loot":
+		kind = "loot"
+	elif node is Node and "entity_type" in node:
+		kind = "entity"
+	var entry := {
+		"id": "world:%s" % eid,
+		"path": "world/%s:%s" % [kind, eid],
+		"kind": kind,
+		"action": "%s %s" % [_target_action_label(action_id), String(data.get("name", eid))],
+		"schema_id": schema_id,
+		"target_action": action_id,
 		"disabled": false,
 	}
 	return _activate_world(entry, actor)
@@ -1964,6 +2008,18 @@ func _activate_targetable(entry: Dictionary, eid: String, action: String, player
 		if player.has_method("_pickup_loot_target"):
 			player._pickup_loot_target(eid)
 			return true
+	# A bout stone has ONE verb, and it is the stone's own `attempt_queue` --
+	# the same public surface the pointer's context menu calls (`queue_bout`).
+	# The gateway schema offers "enter", whose TargetingManager action only
+	# ANSWERS success (an echo stub), so a stone acted through its row queued
+	# nobody while reporting success. Ask the body that owns the behavior.
+	var tm_stone = get_node_or_null("/root/TargetingManager")
+	if tm_stone != null and tm_stone.has_method("get_targetable"):
+		var tdata: Dictionary = tm_stone.get_targetable(eid)
+		var body = tdata.get("node", null)
+		if typeof(body) == TYPE_OBJECT and is_instance_valid(body) and body.has_method("attempt_queue"):
+			var queued: Dictionary = body.call("attempt_queue", player)
+			return bool(queued.get("success", false))
 	if action == "enter" and player.has_method("_activate_gateway_target"):
 		player._activate_gateway_target(eid)
 		return true

@@ -74,6 +74,19 @@ var _player_info_label: Label
 ## the default: chat is a tool you open, not a wall you play behind.
 enum Dock { COLLAPSED, EXPANDED }
 const DOCK_HEIGHT: int = 28
+## The dock's own bottom margin, and the band it claims above the screen's
+## bottom edge (`bottom_inset`). The self frame sits ABOVE this band and must
+## read the number from here: a private copy (36 = 8 + 28) is a second source,
+## and the bar's paint used to start 4 px above the dock's own rect, so the
+## chat bar covered the frame's bottom border (round 65 frame,
+## `hud_in_world_60s.png`).
+const DOCK_MARGIN: int = 8
+
+
+## The band the dock claims at the bottom-left, margin + bar. The frame above
+## it reads this, so the two can never disagree about where the dock starts.
+static func bottom_inset() -> int:
+	return DOCK_MARGIN + DOCK_HEIGHT
 const PREVIEW_CHARS: int = 44
 
 var _dock_state: int = Dock.COLLAPSED
@@ -283,8 +296,8 @@ func _setup_ui() -> void:
 	# rendered at the top edge while the input landed mid-screen with a dead
 	# gap between them (the "garbled chat" in feedback #4).
 	set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	offset_left = 8
-	offset_bottom = -8
+	offset_left = DOCK_MARGIN
+	offset_bottom = -DOCK_MARGIN
 
 	# Main container
 	var vbox := VBoxContainer.new()
@@ -378,6 +391,16 @@ func _build_dock_bar(parent: Control) -> void:
 	_dock_bar.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_dock_bar.text = "Chat"
 	UIStyles.apply_accessibility(_dock_bar, "Chat", "Open the chat panel", Control.FOCUS_ALL)
+	# The bar is ONE line in a 28 px slot: the body rung's line height plus the
+	# chip padding made its minimum 31 px. Caption is the rung whose line fits
+	# the slot (a longer message is trimmed, and the full text is on the panel).
+	_dock_bar.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	# A Control cannot paint shorter than its minimum, and the themed Button's
+	# padding made this bar 31 px against the 28 it is authored as. The dock's
+	# band (and the self frame's band above it) is one source with 28, so the
+	# bar takes the HUD-over-world chip factory, whose padding is a rung: it
+	# paints exactly DOCK_HEIGHT, and its pressed state still reads as "open".
+	UIStyles.apply_overlay_button(_dock_bar, UIStyles.COLORS.border, 1, "sm", "xs")
 	_dock_bar.tooltip_text = "Chat (Enter to open)"
 	_dock_bar.pressed.connect(toggle_dock)
 	parent.add_child(_dock_bar)
@@ -386,8 +409,11 @@ func _build_dock_bar(parent: Control) -> void:
 	_dock_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_dock_bar.offset_left = 4
 	_dock_bar.offset_right = -4
-	_dock_bar.offset_top = -DOCK_HEIGHT - 4
-	_dock_bar.offset_bottom = -4
+	# INSIDE the dock's own rect: the bar used to start 4 px above it
+	# (`-DOCK_HEIGHT - 4`), so its paint reached past the dock's top edge and
+	# over the self frame's bottom border. The bar IS the dock's height now.
+	_dock_bar.offset_top = -DOCK_HEIGHT
+	_dock_bar.offset_bottom = 0
 
 ## Collapsed shows only the bar; expanded shows the body above it. The rect is
 ## sized from the state, so a hidden body can never leave a dead gap.
@@ -396,10 +422,10 @@ func _apply_dock_state(animate: bool) -> void:
 	_panel_root.visible = not collapsed
 	var body_height: int = CHAT_HEIGHT + INPUT_HEIGHT + 36
 	var height: int = DOCK_HEIGHT if collapsed else body_height + DOCK_HEIGHT
-	offset_left = 8
-	offset_right = 8 + CHAT_WIDTH
-	offset_bottom = -8
-	offset_top = -8 - height
+	offset_left = DOCK_MARGIN
+	offset_right = DOCK_MARGIN + CHAT_WIDTH
+	offset_bottom = -DOCK_MARGIN
+	offset_top = -DOCK_MARGIN - height
 	if animate and not collapsed:
 		_panel_root.modulate.a = 0.0
 		var tween: Tween = UIStyles.create_accessible_tween(_panel_root, 0.15)

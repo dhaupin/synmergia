@@ -40,8 +40,7 @@ func _ready() -> void:
 	anchor_right = 0.5
 	anchor_top = 1.0
 	anchor_bottom = 1.0
-	offset_top = -SLOT_H - 44.0
-	offset_bottom = -44.0
+	_fit_rect(0)
 	_build()
 	_refresh()
 	_timer = Timer.new()
@@ -51,6 +50,25 @@ func _ready() -> void:
 	_timer.timeout.connect(_refresh)
 	add_child(_timer)
 	_timer.start()
+
+
+## The bar's rect IS its content. A plain Control does not take its child's
+## minimum size, so a zero-width rect at the centre anchor let the panel
+## overflow to the RIGHT of the centre: measured at 800x450, the bar began at
+## the screen centre and ran 540 canvas px right, 61 window px from the edge.
+## The offsets are symmetric around the centre anchor, so the bar is centred at
+## every width. The panel's own content margin is added on both sides: the
+## PanelContainer is full-rect, so a rect that ignored the margin would clip
+## the first and last slot by one pad step.
+func _fit_rect(count: int) -> void:
+	var pad: float = float(UIStyles.space("xs"))
+	var bar_w: float = float(count) * SLOT_W + float(maxi(0, count - 1)) * GAP
+	var total := Vector2(bar_w + pad * 2.0, SLOT_H + pad * 2.0)
+	custom_minimum_size = total
+	offset_left = -total.x * 0.5
+	offset_right = total.x * 0.5
+	offset_top = -total.y - 44.0
+	offset_bottom = -44.0
 
 
 func _build() -> void:
@@ -137,6 +155,7 @@ func _rebuild(skills: Array) -> void:
 		_slots.append(slot)
 	_slots_box.custom_minimum_size = Vector2(
 		float(count) * SLOT_W + float(maxi(0, count - 1)) * GAP, SLOT_H)
+	_fit_rect(count)
 
 
 func _build_slot(index: int, skill: Variant) -> Button:

@@ -16,12 +16,22 @@ extends Control
 class_name HudSelfFrame
 
 const REFRESH_SEC: float = 0.25
-## The frame's own size. Small on purpose: three bars and two numbers.
-const FRAME_W: float = 236.0
+## The frame's own size. Small on purpose: three bars and two numbers. 262, not
+## 236: the caption column below is 60 px (the width of "Experience" at the
+## caption rung), and the extra 26 px keeps the BARS the width they had before
+## the column grew.
+const FRAME_W: float = 262.0
 const FRAME_H: float = 92.0
 const EDGE: float = 12.0
+## One caption column, wide enough for the longest caption ("Experience").
+## A Label's minimum width is its text, so a 34 px column let "Experience"
+## push its bar 13 px right of the Health and Mana bars.
+const CAPTION_W: float = 60.0
 ## The chat dock's bar is 28 px at the bottom-left; this frame sits above it.
 const CHAT_DOCK_H: float = 36.0
+## What a row shows when the body carries no such quantity at all. A defined
+## placeholder, never a blank: a blank readout reads as a missing value.
+const XP_NO_DATA: String = "--"
 
 var _body: Node = null
 var _name_label: Label = null
@@ -31,6 +41,7 @@ var _mp_bar: ProgressBar = null
 var _xp_bar: ProgressBar = null
 var _hp_text: Label = null
 var _mp_text: Label = null
+var _xp_text: Label = null
 var _timer: Timer = null
 
 
@@ -98,9 +109,12 @@ func _build() -> void:
 	_mp_bar = _add_row(box, "Mana", "MPBar", UIStyles.COLORS.info)
 	_mp_text = _last_row_text
 	_xp_bar = _add_row(box, "Experience", "XPBar", UIStyles.COLORS.accent_gold)
-	# The XP row has no numeric readout: a percentage is not a number a
-	# player acts on, and the third row would not fit the frame's height.
-	_last_row_text.visible = false
+	_xp_text = _last_row_text
+	# Every row shows a value, the XP row too. Round 65's rendered frame read
+	# Health `100 / 100` and Mana `100 / 100` beside a BLANK experience readout:
+	# an empty label was kept visible only to hold the column, which reads as a
+	# missing number, not as a deliberate one. The column stays 62 px, and the
+	# value is the same shape as the two above it.
 
 	# The frame is one group: a screen reader reaches the three named bars
 	# (a11y_service publishes every ProgressBar as a row) and the name.
@@ -121,7 +135,7 @@ func _add_row(box: VBoxContainer, label: String, bar_name: String, fill: Color) 
 	var caption := Label.new()
 	caption.name = "Caption"
 	caption.text = label
-	caption.custom_minimum_size.x = 34.0
+	caption.custom_minimum_size.x = CAPTION_W
 	caption.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	caption.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	row.add_child(caption)
@@ -135,7 +149,12 @@ func _add_row(box: VBoxContainer, label: String, bar_name: String, fill: Color) 
 	bar.custom_minimum_size.y = 10.0
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UIStyles.apply_bar_styles(bar, fill)
+	# A trough the panel cannot swallow. The theme's ProgressBar background is
+	# `surface.darkened(0.2)`, which measured (22,22,26) against this panel's
+	# (20,20,25): an EMPTY bar was invisible, so a level-1 hero's experience row
+	# read as a caption with nothing beside it. A darkened border is a slot the
+	# eye can see at 0 value, and it stays a token, not a literal.
+	UIStyles.apply_bar_styles(bar, fill, UIStyles.COLORS.border.darkened(0.55))
 	UIStyles.apply_accessibility(bar, label, "Your current %s" % label.to_lower(), Control.FOCUS_NONE)
 	row.add_child(bar)
 
@@ -201,7 +220,17 @@ func _refresh() -> void:
 	_mp_bar.max_value = maxf(1.0, float(mp_max))
 	_mp_bar.value = float(mp)
 	_mp_text.text = "%d / %d" % [mp, mp_max]
-	var xp: int = int(body.get("experience")) if "experience" in body else 0
-	var xp_max: int = int(body.get("experience_to_next_level")) if "experience_to_next_level" in body else 1
-	_xp_bar.max_value = maxf(1.0, float(xp_max))
-	_xp_bar.value = float(xp)
+	# One value law for the three rows: a readout is never blank. A body that
+	# reports no next-level threshold still has a total to show (`N XP`), and a
+	# body that reports no experience at all shows a defined placeholder, so a
+	# blank label can never be mistaken for "zero".
+	if "experience" in body:
+		var xp: int = int(body.get("experience"))
+		var xp_max: int = int(body.get("experience_to_next_level")) if "experience_to_next_level" in body else 0
+		_xp_bar.max_value = maxf(1.0, float(xp_max))
+		_xp_bar.value = float(xp)
+		_xp_text.text = "%d / %d" % [xp, xp_max] if xp_max > 0 else "%d XP" % xp
+	else:
+		_xp_bar.max_value = 1.0
+		_xp_bar.value = 0.0
+		_xp_text.text = XP_NO_DATA

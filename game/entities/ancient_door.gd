@@ -53,6 +53,9 @@ var _is_open: bool = false
 var _last_known_unlocked: bool = false
 var _glow: MeshInstance3D = null
 var _slab: MeshInstance3D = null
+## The slab's body material: it carries the shared night floor so the door
+## reads as moonlit stone instead of a black slab after dark.
+var _body_mat: StandardMaterial3D = null
 var _pulse_time: float = 0.0
 ## The day whose unlock opened the door (-1 = none). Cleared on re-seal
 ## so the same day cannot re-open it after dawn.
@@ -71,6 +74,7 @@ func _process(delta: float) -> void:
 	# cheap per-frame refresh keeps the visuals honest. The actual open
 	# transition fires only on the false->true edge.
 	_refresh_state()
+	MarkerMaterial.push_night(_body_mat, MarkerMaterial.sky_phase())
 	if _glow != null:
 		_pulse_time += delta
 		var mat := _glow.get_surface_override_material(0) as StandardMaterial3D
@@ -260,14 +264,12 @@ func _build_visuals() -> void:
 		_glow = get_node_or_null("Glow") as MeshInstance3D
 		if _slab != null:
 			_slab_home = _slab.position
+			_body_mat = MarkerMaterial.adopt(_slab)
 		return
 	var slab_mesh := BoxMesh.new()
 	slab_mesh.size = Vector3(1.6, 2.8, 0.5)
-	var slab_mat := StandardMaterial3D.new()
-	slab_mat.albedo_color = Color(0.28, 0.3, 0.34, 1)
-	slab_mat.roughness = 0.85
-	slab_mat.metallic = 0.2
-	slab_mesh.material = slab_mat
+	_body_mat = MarkerMaterial.build(Color(0.28, 0.3, 0.34, 1), 0.85, 0.2)
+	slab_mesh.material = _body_mat
 	_slab = MeshInstance3D.new()
 	_slab.name = "Slab"
 	_slab.mesh = slab_mesh

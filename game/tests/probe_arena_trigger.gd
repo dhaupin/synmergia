@@ -23,6 +23,10 @@ func _run() -> void:
 	var Gateway = load("res://scenes/worlds/arena_gateway.gd")
 	var gw = Gateway.new()
 	gw.zone_id = "zone_arena_coliseum"
+	# This probe is the S10 DIRECT join path. The shipped default is TRUE
+	# (a stone is the lobby's door; a direct booking is a room nobody
+	# hosts), so the legacy branch is asked for by name here.
+	gw.queue_mode = false
 	root.add_child(gw)
 
 	# ---- A. Solo join fires on entry --------------------------------

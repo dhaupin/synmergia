@@ -25,9 +25,19 @@ const NotifKind = preload("res://core/notifications/notification_kind.gd").Notif
 
 ## ZoneData id this gateway leads to (e.g. zone_arena_coliseum).
 @export var zone_id: String = "zone_arena_coliseum"
-## S11: when true, entering queues via LobbyService (assembly joins
-## everyone at once) instead of the direct S10 join path.
-@export var queue_mode: bool = false
+## S11: entering queues via LobbyService (assembly joins everyone at
+## once) instead of the direct S10 join path.
+##
+## DEFAULT TRUE, because the direct path is a dead end in the shipped
+## world: `InstanceService.join_instance` books a body into an instance
+## zone, and NOBODY hosts a room for a direct booking -- the room is born
+## on `bout_assembled` (BoutHostService). So a walk-in stone with this off
+## moved the body into "Haven Coliseum" and left it with no room, no bout
+## and no way back (round 61 measured exactly that entry). A stone is the
+## lobby's door: the queue is the only path that ends in a hosted bout.
+## The direct branch stays for probes and for a world that wires its own
+## host; a caller that wants it says `queue_mode = false`.
+@export var queue_mode: bool = true
 
 ## Set true when the join path accepted the entity (dedupe: do not
 ## re-fire while the entity stands in the volume).
@@ -74,6 +84,15 @@ func _ready() -> void:
 ## The locator law: stones are targetable at their own position with
 ## their display name resolved from the zone data (a stone with no
 ## zone still registers; the id falls back to the node name).
+## The position the locator entry was stamped with. The world REBASES
+## (floating origin) as a player walks, and the registry keeps the copy
+## it was given, so a stone registered once answers a distance from a
+## position it left long ago (measured: "25m away" while the body stood
+## 2.6 m from it). `_process` re-stamps the entry when the stone has
+## really moved.
+var _stamped_at: Vector3 = Vector3.INF
+const RESTAMP_M: float = 1.0
+
 func _register_targetable() -> void:
 	var ml := Engine.get_main_loop()
 	if ml == null or not (ml is SceneTree):
@@ -89,8 +108,16 @@ func _register_targetable() -> void:
 		stone_name = zone.display_name
 	if stone_name == "":
 		stone_name = "Bout Stone" if queue_mode else "Arena Gate"
+	_stamped_at = global_position
 	tm.call("register_targetable", "arena_stone_%s" % zone_id, "gateway", self,
 		stone_name, global_position, Entity.EntityType.TELEPORT)
+
+func _process(_delta: float) -> void:
+	# Only a real move re-stamps, so a still stone costs one length check.
+	if _stamped_at == Vector3.INF:
+		return
+	if global_position.distance_to(_stamped_at) >= RESTAMP_M:
+		_register_targetable()
 
 
 func _on_tree_exiting() -> void:

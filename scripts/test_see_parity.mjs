@@ -16,9 +16,26 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSeeAdapter } from 'gamestruct/adapters/eyestruct';
+import { createRequire } from 'node:module';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+// gamestruct is installed for the PROBE (`scripts/web_probe`, which pins the
+// same version), not for this script's directory, so a bare import resolved
+// from the root fails on a clean checkout. Resolve it from the probe package
+// explicitly: an accidental global install can then never make this gate green.
+const probeRequire = createRequire(join(ROOT, 'scripts/web_probe/package.json'));
+let createSeeAdapter;
+try {
+    ({ createSeeAdapter } = probeRequire('gamestruct/adapters/eyestruct'));
+} catch (err) {
+    console.error('test_see_parity: gamestruct/adapters/eyestruct is not installed where the probe resolves it.');
+    console.error('  looked from: scripts/web_probe/package.json');
+    console.error('  reason:      ' + (err && err.message));
+    console.error('  fix:         npm install --prefix scripts/web_probe');
+    process.exit(1);
+}
+assert.equal(typeof createSeeAdapter, 'function', 'gamestruct exports the see adapter the probe uses');
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
 
 // The keys a client branches on. `mode` and `provider` are the ones this test
@@ -80,11 +97,22 @@ test('the rig asks the door and never captures on its own', () => {
 test('one pin: the probe and the game install the same gamestruct', () => {
     // The probe is its own mini-package (playwright-core + eyestruct), and it now
     // imports the adapter, so it names gamestruct too. Two pins are fine; two
-    // VERSIONS are drift, so this refuses the second one.
+    // VERSIONS are drift, so this refuses the second one. The resolved specifier
+    // above is the probe's, so this leg is what ties the gate to that copy.
     const pkg = JSON.parse(read('package.json'));
     const root = (pkg.dependencies || {}).gamestruct || (pkg.devDependencies || {}).gamestruct;
     const probe = JSON.parse(read('scripts/web_probe/package.json')).dependencies.gamestruct;
+    assert.ok(root, 'the game names a gamestruct pin');
+    assert.ok(probe, 'the probe names a gamestruct pin');
     assert.equal(probe, root, 'scripts/web_probe/package.json must pin the same gamestruct as the game');
+    // The package's `exports` map hides `gamestruct/package.json`, so read the
+    // installed record beside the adapter this gate actually resolved.
+    const adapterPath = probeRequire.resolve('gamestruct/adapters/eyestruct');
+    const pkgDir = dirname(dirname(dirname(adapterPath)));
+    const installed = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'));
+    const major = (v) => String(v).replace(/^[^0-9]*/, '').split('.')[0];
+    assert.equal(major(installed.version), major(probe),
+        'the installed gamestruct is the pinned major (probe ' + probe + ', installed ' + installed.version + ')');
 });
 
 test('the probe eye goes through the adapter, not a hand-rolled exec', () => {

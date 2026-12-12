@@ -30,13 +30,36 @@ const flag = (name, dflt) => {
 const has = (name) => argv.includes('--' + name);
 
 const TARGET = flag('target', 'local');
-const LIVE_URL = flag('url', 'https://synmergia.creadev.org');
+// The shipped client lives under /game/ (the site root is the marketing page).
+// A default of the bare origin navigated to the marketing index.html, which has
+// no Godot and no agent surface, so `--target live` sat out its whole boot
+// budget and reported "window.SynmergiaAgent never appeared" with an empty
+// console -- a wrong URL, not a dead client.
+const LIVE_URL = flag('url', 'https://synmergia.creadev.org/game');
 const PORT = parseInt(flag('port', '8137'), 10);
 const HEADED = has('headed');
 // The eyes, from outside, when the door itself is blind: eyestruct borrows
 // this browser through its DevTools port (opt-in; it opens a local port).
 const CDP_PORT = Number(flag('cdp-port', process.env.PROBE_CDP_PORT || '0')) || 0;
 const IDLE_MS = parseInt(flag('idle-minutes', '60'), 10) * 60000;
+// A boot that never publishes the agent surface leaves no reason behind: the
+// page's own console is drained (a per-frame print would be a disk bomb). With
+// --console-log the rig keeps the FIRST `--console-max` lines and every page
+// error, so a dead boot says why instead of only "never appeared".
+const CONSOLE_LOG = flag('console-log', null);
+const CONSOLE_MAX = parseInt(flag('console-max', '2000'), 10);
+// A 38 MB wasm on software GL can take longer than the old fixed 180 s.
+const BOOT_SECONDS = parseInt(flag('boot-seconds', '180'), 10);
+let consoleLines = 0;
+
+function logConsole(kind, text) {
+	if (!CONSOLE_LOG || consoleLines >= CONSOLE_MAX) return;
+	// Per-tick and per-frame GL chatter is not evidence: two lines per tick fill
+	// the whole budget in seconds and push the one error that matters out of it.
+	if (/TickService|GL Driver Message/.test(text)) return;
+	consoleLines += 1;
+	try { fs.appendFileSync(CONSOLE_LOG, `[${kind}] ${text}\n`); } catch { /* best effort */ }
+}
 
 // playwright-core lives in scripts/web_probe (the probe rig installs it);
 // resolve from there so a play session needs no second install.
@@ -87,6 +110,19 @@ function staticServer(dir) {
 let browser = null;
 let page = null;
 let staticSrv = null;
+// The a11y stream is the only place a control's RECT is published (observe()
+// carries stable handles, not geometry). Keep the last rect per handle so a
+// `click` can be a REAL pointer press: activation by handle emits `pressed`
+// directly, which cannot reproduce a defect that lives in GUI input.
+const a11yRects = new Map();
+
+function rememberRect(line) {
+	if (!String(line).startsWith('[A11Y] ')) return;
+	try {
+		const row = JSON.parse(String(line).slice(7));
+		if (row && row.id && row.rect) a11yRects.set(String(row.id), row.rect);
+	} catch { /* not a row */ }
+}
 let bootedAt = Date.now();
 let lastTouch = Date.now();
 
@@ -241,6 +277,44 @@ async function command(cmd) {
 		const res = await act(id, args);
 		return { ...res, label, id };
 	}
+	if (t === 'fps') {
+		// How many frames did the PAGE draw? A client that answers observe()
+		// in 150 ms but processes a click 16 s later is not hung -- it is
+		// drawing one frame every 16 s, and a player calls that a freeze.
+		const seconds = Math.max(1, Math.min(60, Number(cmd.seconds) || 5));
+		const counted = await page.evaluate((ms) => new Promise((resolve) => {
+			let frames = 0;
+			const start = performance.now();
+			const tick = () => {
+				frames += 1;
+				if (performance.now() - start < ms) requestAnimationFrame(tick);
+				else resolve({ frames, ms: performance.now() - start });
+			};
+			requestAnimationFrame(tick);
+		}), seconds * 1000);
+		return { ok: true, frames: counted.frames, seconds: +(counted.ms / 1000).toFixed(2), fps: +(counted.frames / (counted.ms / 1000)).toFixed(3) };
+	}
+	if (t === 'click') {
+		// A real pointer press at the control's own centre. The rect comes from
+		// the a11y stream; a handle with no published rect is refused by name
+		// rather than clicked at a guessed point.
+		const s = await observe();
+		let id = cmd.id;
+		let label = cmd.label;
+		if (!id) {
+			const r = resolve(s, cmd.label);
+			if (r.ambiguous) return { ok: false, reason: `ambiguous label "${cmd.label}"`, candidates: r.ambiguous.map((a) => a.action) };
+			if (r.missing) return { ok: false, reason: `no action labelled "${cmd.label}"` };
+			id = r.hit.id;
+			label = r.hit.action;
+		}
+		const rect = a11yRects.get(id);
+		if (!rect) return { ok: false, reason: `no published rect for ${id} (the a11y stream did not name this control yet)` };
+		const x = rect.x + rect.w / 2;
+		const y = rect.y + rect.h / 2;
+		await page.mouse.click(x, y);
+		return { ok: true, id, label, x: Math.round(x), y: Math.round(y), rect };
+	}
 	if (t === 'move') {
 		const dir = cmd.dir || 'forward';
 		const res = await act('move', { [dir]: 1 });
@@ -278,7 +352,13 @@ async function boot() {
 	if (chromePath) launchOpts.executablePath = chromePath;
 	browser = await chromium.launch(launchOpts);
 	page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-	page.on('console', () => { /* drained: a per-frame print here is a disk bomb */ });
+	if (CONSOLE_LOG) {
+		try { fs.writeFileSync(CONSOLE_LOG, ''); } catch { /* best effort */ }
+		page.on('console', (m) => { const t = m.text(); rememberRect(t); logConsole(m.type(), t); });
+		page.on('pageerror', (e) => logConsole('pageerror', e && e.message ? e.message : String(e)));
+		page.on('requestfailed', (r) => logConsole('requestfailed', `${r.url()} ${r.failure() ? r.failure().errorText : ''}`));
+	}
+	page.on('console', (m) => rememberRect(m.text()));
 	// The agent surface is fail-closed in web/config.js; the operator opts in.
 	// A play session IS the operator, so it appends the flag the same way the
 	// probe does (per-session, never to the deployed config).
@@ -288,12 +368,13 @@ async function boot() {
 		await route.fulfill({ response: resp, body: body + '\nwindow.SynmergiaConfig.agent = true;\n' });
 	});
 	await page.goto(base + '/index.html', { waitUntil: 'load', timeout: 60000 });
-	const end = Date.now() + 180000;
+	const end = Date.now() + BOOT_SECONDS * 1000;
 	while (Date.now() < end) {
 		if (await page.evaluate(() => !!window.SynmergiaAgent).catch(() => false)) return;
 		await sleep(500);
 	}
-	throw new Error('window.SynmergiaAgent never appeared');
+	const where = CONSOLE_LOG ? ` (console: ${CONSOLE_LOG})` : ' (rerun with --console-log FILE for the page console)';
+	throw new Error(`window.SynmergiaAgent never appeared in ${BOOT_SECONDS} s${where}`);
 }
 
 function shutdown(code) {

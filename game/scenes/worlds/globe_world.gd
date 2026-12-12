@@ -1374,11 +1374,10 @@ var _night_refusal_logged: String = ""
 
 ## The sky phase the atmosphere is drawn at: the SAME epoch SkySun, SkyMoon
 ## and SignService read. One clock, no second accumulation.
+## The epoch read itself lives in MarkerMaterial.sky_phase (one copy), so a
+## marker prop and the atmosphere can never drift onto two clocks.
 func _sky_phase() -> float:
-	var svc := get_node_or_null("/root/SignService")
-	var epoch: float = svc.sky_epoch_days() if svc != null and svc.has_method("sky_epoch_days") \
-		else float(Time.get_unix_time_from_system()) / 86400.0
-	return fposmod(epoch, 1.0)
+	return MarkerMaterial.sky_phase()
 
 
 func _process(_delta: float) -> void:
