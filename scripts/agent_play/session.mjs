@@ -274,6 +274,11 @@ async function command(cmd) {
 		const args = {};
 		if (cmd.verb) args.verb = cmd.verb;
 		if (cmd.value !== undefined) args.value = cmd.value;
+		// A skill SLOT is the one number the door's attack verb takes: the
+		// hotbar shows eight, and a body's own list can be longer (the general
+		// verbs come first), so a caller has to be able to name a slot the bar
+		// does not draw. Sent as a number, never a string.
+		if (cmd.skill !== undefined && cmd.skill !== null) args.skill = Number(cmd.skill);
 		const res = await act(id, args);
 		return { ...res, label, id };
 	}

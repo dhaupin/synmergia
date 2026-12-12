@@ -398,10 +398,59 @@ func _setup_accessibility() -> void:
 			"The selected quest's objectives, rewards and the actions it allows.",
 			_quest_detail.focus_mode)
 
+## THE MODAL BOX LAW. A Control under a CanvasLayer has no parent rect, so an
+## anchor-relative preset resolves against a zero box: measured at 800x450,
+## 1280x720 and 1920x1080, the journal and the character panel both drew at
+## (0,0) -- the top-left corner, over the menu bar -- whatever the window size
+## (`test_panel_bounds`). The box is therefore stated in VIEWPORT space: four
+## zero anchors, which no parent area can move, and a position the canvas
+## answers.
+##
+## One source, two panels: `UIPanel._clamp_panel_to_viewport` is the shared
+## home for a size clamp and would be the natural home for this too, but that
+## file was not this round's, so the box law lives here and the character
+## panel asks it. Move it to UIPanel when that file is next open.
+static func place_modal(panel: Control, canvas: Vector2) -> Rect2:
+	if panel == null or canvas.x <= 0.0 or canvas.y <= 0.0:
+		return Rect2()
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		panel.set_anchor(side, 0.0)
+	var box: Vector2 = panel.custom_minimum_size
+	if box.x <= 0.0 or box.y <= 0.0:
+		box = panel.get_combined_minimum_size()
+	# The canvas is the ceiling: a box bigger than the window starts at the
+	# origin (its own close button stays reachable) instead of half off an edge.
+	box = Vector2(minf(box.x, canvas.x), minf(box.y, canvas.y))
+	panel.custom_minimum_size = box
+	panel.size = box
+	panel.position = ((canvas - box) * 0.5).floor()
+	return Rect2(panel.position, box)
+
+
+## The journal's own seat, and the live-resize door: a window that changes
+## while the panel is open (a phone turn) places it again instead of leaving
+## it at the old window's middle.
+func _place_modal() -> void:
+	if mode == Mode.TRACKER:
+		return
+	place_modal(get_panel(), get_viewport_rect().size)
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_canvas_resized):
+		vp.size_changed.connect(_on_canvas_resized)
+
+
+func _on_canvas_resized() -> void:
+	if visible:
+		_place_modal()
+
+
 func _on_open() -> void:
 	# Re-read the journal at open time: quests accepted while the panel
 	# was closed (or in a previous session) only appear on refresh.
 	refresh_quest_list()
+	# The box is placed AFTER the base's clamp, which runs inside open(): the
+	# clamp's own center preset is the zero-area one this law exists to retire.
+	_place_modal()
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	# The ARGUMENT is the setting (the old pass read the global instead and

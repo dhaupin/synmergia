@@ -2231,30 +2231,62 @@ func _open_npc_dialogue(target_id: String) -> void:
 		if gl:
 			gl.info("GlobeWorldPlayer: dialogue started with %s (%s)" % [target_id, dialogue_id])
 
+## Every quest id an NPC's `includes` name, in offering order and de-duplicated.
+##
+## The law is the union of EVERY include, because the order of an NPC's
+## offerings is not a fact a quest scan may depend on. The scan this replaces
+## broke out at the FIRST offering include whatever its type, so a quest that
+## sat behind a vendor offering never opened: eight shipped records (the
+## village blacksmith, the merchant, the jeweler, the academy trainer, the
+## herbalist's four older quests, the ferryman, the salvor and the tidewright)
+## were unreachable from the NPC menu by exactly that stop.
+##
+## Two shapes name quests: an inline `{"type": "quest", "quest_ids": [...]}`
+## (or a `ref_id` that IS a quest id), and an `{"type": "offering"}` whose
+## record under data/npc_offerings has `type = "quest"`. An offering that
+## cannot resolve names nothing and does not stop the scan.
+static func quest_ids_from_includes(includes: Array) -> Array:
+	var quest_ids: Array = []
+	for inc: Dictionary in includes:
+		var t := str(inc.get("type", ""))
+		if t == "quest":
+			var qids: Variant = inc.get("quest_ids")
+			if qids is Array:
+				for qid: Variant in qids:
+					_add_quest_id(quest_ids, str(qid))
+			else:
+				_add_quest_id(quest_ids, str(inc.get("ref_id", "")))
+		elif t == "offering":
+			var ref := str(inc.get("ref_id", ""))
+			if ref.is_empty():
+				continue
+			var path := "res://data/npc_offerings/%s.tres" % ref
+			# A dangling ref names nothing. Guard it so a data typo does not
+			# raise an engine error inside a live menu press.
+			if not FileAccess.file_exists(path):
+				continue
+			var res: Resource = load(path)
+			if res != null and str(res.get("type")) == "quest":
+				var qids2: Variant = res.get("quest_ids")
+				if qids2 is Array:
+					for qid2: Variant in qids2:
+						_add_quest_id(quest_ids, str(qid2))
+				else:
+					_add_quest_id(quest_ids, ref)
+	return quest_ids
+
+
+static func _add_quest_id(into: Array, qid: String) -> void:
+	if qid.is_empty() or into.has(qid):
+		return
+	into.append(qid)
+
+
 func _open_npc_quests(target_id: String) -> void:
 	var npc_data = _npc_data_for_target(target_id)
 	if npc_data == null:
 		return
-	var quest_ids: Array = []
-	for inc: Dictionary in npc_data.includes:
-		var t := str(inc.get("type", ""))
-		if t == "quest":
-			# Inline shape: quest_ids array. Ref shape: the ref_id IS the
-			# quest id (data/quests/<ref_id>.tres carries it as its own id).
-			var qids: Variant = inc.get("quest_ids")
-			if qids is Array:
-				quest_ids = qids
-			elif str(inc.get("ref_id", "")) != "":
-				quest_ids = [str(inc.get("ref_id"))]
-			if not quest_ids.is_empty():
-				break
-		if t == "offering":
-			var res := load("res://data/npc_offerings/%s.tres" % str(inc.get("ref_id", "")))
-			if res != null and str(res.get("type")) == "quest":
-				var qids2: Variant = res.get("quest_ids")
-				if qids2 is Array:
-					quest_ids = qids2
-				break
+	var quest_ids: Array = quest_ids_from_includes(npc_data.includes)
 	if quest_ids.is_empty():
 		return
 	var mm := _mmgr()

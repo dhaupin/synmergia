@@ -14,11 +14,13 @@
 ## It also pins the OFFER SURFACE. A quest record with a giver id is decorative:
 ## `test_data_naming_lint` counts a MAIN/SIDE quest as offered only when an NPC's
 ## includes reference it, inline or through a referenced quest-type offering, so
-## the offering is checked here rather than left to the lint alone. One trap
-## found on the way: `globe_player._open_npc_quests()` breaks out of the include
-## scan at the FIRST offering include, whatever its type, so a quest offering
-## that sits after a vendor offering never opens the quest list. The chain
-## therefore authors its offering FIRST, and the order is asserted below.
+## the offering is checked here rather than left to the lint alone. The trap
+## found on the way is now closed: `globe_player._open_npc_quests()` used to
+## break out of the include scan at the FIRST offering include, whatever its
+## type, so a quest offering that sat after a vendor offering never opened the
+## quest list. The scan is now `GlobeWorldPlayer.quest_ids_from_includes()`, a
+## pure static that reads EVERY include, so the ORDER below no longer matters
+## and the gate proves that on both shapes, in both orders.
 ##
 ##   godot --headless --path game --script res://tests/test_village_chain.gd
 ##
@@ -203,13 +205,44 @@ func _law_offer_surface() -> void:
 	var ntext := FileAccess.get_file_as_string("res://data/npc/%s.tres" % GIVER)
 	_check("the giver's includes reference the offering",
 		ntext.contains("\"ref_id\": \"%s\"" % OFFERING))
-	# Every offering include is a `ref_id`, so "the first ref_id in the file is
-	# ours" is the exact ordering law: no other offering may sit in front of
-	# the quest offering, because the scan stops at the first one it meets.
-	var first_ref := ntext.find("\"ref_id\": \"")
-	var ours := ntext.find("\"ref_id\": \"%s\"" % OFFERING)
-	_check("the quest offering is the first offering include (the scan stops at the first one)",
-		first_ref >= 0 and ours == first_ref, "(first_ref=%d, ours=%d)" % [first_ref, ours])
+	# The scan law: every include is read, so an offering that is NOT a quest
+	# offering can no longer hide the quests that follow it. The four legs
+	# below are the ordering that used to break (vendor first) on both name
+	# shapes, plus two negative controls. `general_store` is a real vendor
+	# offering and `no_such_offering` is a dangling ref, so a leg that leans on
+	# either one is leaning on shipped data, not on a mock.
+	var vendor_then_inline: Array = [
+		{"type": "offering", "ref_id": "general_store"},
+		{"type": "quest", "quest_ids": [STEP1, STEP2]},
+	]
+	var inline_after_vendor: Array = GlobeWorldPlayer.quest_ids_from_includes(vendor_then_inline)
+	_check("a quest include AFTER a vendor offering is still found",
+		inline_after_vendor == [STEP1, STEP2], str(inline_after_vendor))
+	var vendor_then_quest_offering: Array = [
+		{"type": "offering", "ref_id": "general_store"},
+		{"type": "offering", "ref_id": OFFERING},
+	]
+	var offering_after_vendor: Array = GlobeWorldPlayer.quest_ids_from_includes(vendor_then_quest_offering)
+	_check("a quest-type offering AFTER a vendor offering is still found",
+		offering_after_vendor.has(STEP1) and offering_after_vendor.has(STEP2), str(offering_after_vendor))
+	var vendor_only: Array = GlobeWorldPlayer.quest_ids_from_includes([
+		{"type": "offering", "ref_id": "general_store"},
+	])
+	_check("an NPC with only a vendor offering names no quests", vendor_only.is_empty(), str(vendor_only))
+	var dangling_then_inline: Array = GlobeWorldPlayer.quest_ids_from_includes([
+		{"type": "offering", "ref_id": "no_such_offering"},
+		{"type": "quest", "quest_ids": [STEP1]},
+	])
+	_check("a dangling offering include does not stop the scan",
+		dangling_then_inline == [STEP1], str(dangling_then_inline))
+	# The real giver's record names BOTH kinds at once: her quest-offering first
+	# and four older inline quests behind a vendor offering. The union is six,
+	# which is the count the old scan could never answer (it stopped at two).
+	var giver_res: Resource = load("res://data/npc/%s.tres" % GIVER)
+	var giver_ids: Array = GlobeWorldPlayer.quest_ids_from_includes(giver_res.includes) if giver_res != null else []
+	_check("the giver's real includes resolve to six quests, not two",
+		giver_ids.size() == 6 and giver_ids.has(STEP1) and giver_ids.has(STEP2)
+		and giver_ids.has("quest_herb_gathering"), str(giver_ids))
 
 
 ## Law 5: the conversation that hands the chain over is data, and it names both

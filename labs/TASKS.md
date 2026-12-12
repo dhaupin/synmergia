@@ -18,6 +18,67 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12c -- round 80: the dock that read the map, the offering that opened, two panels on the canvas
+
+Four parallel lanes on `cairn`, disjoint files. Three defects closed; the fourth
+lane falsified its own premise and found a bigger one.
+
+1. **The open bag covered the minimap, and it was four separate bugs.** Lane A
+   measured it first: at 800x450 the bag drew `(348,12) 440x572` over the map's
+   `(600,12) 190x276`. (a) The dock always took the right edge, which is the
+   map's column. (b) The dock ran only at build and on `UIPanel.open()`, but
+   `MenuManager` opens a panel by setting `visible`, so the answer was stale.
+   (c) The map lookup used `is_visible_in_tree()`, false in the HUD fixture
+   while the rect is real. (d) The plate grew to its 572 px content minimum and
+   ignored the dock, so at 450 px the action row left the screen. One pure
+   `dock_rect(frame, wanted, map, bottom_limit)` law now mirrors to the left
+   edge when the map column is not clear and stops above the bottom-left stack;
+   `visibility_changed` re-docks on every open door. After: `(12,12) 440x298`
+   at 800x450, `(12,12) 440x520` at 1280x720 and 1920x1080. `test_chrome_no_overlap`
+   **123 passed, 0 failed**.
+2. **A quest offering behind a vendor offering never opened.** Lane B fixed
+   `_open_npc_quests` (it `break`-ed on ANY offering include) with one pure
+   static, `GlobeWorldPlayer.quest_ids_from_includes`, which unions every inline
+   quest include and every offering whose record is a quest offering, de-dupes,
+   and skips a dangling ref without an engine error. Census over all 20 NPC
+   records: **8 gain reachable quests** -- seven opened no quest list at all
+   before, and the herbalist now names 6 ids instead of 2. The ordering
+   workaround in `test_village_chain` is gone, replaced by four ordering legs;
+   `VILLAGE CHAIN RECEIPT: 76 checks, 0 failed`.
+3. **Both panels drew at the canvas origin.** Lane C measured the journal and
+   the character panel at `(0,0)` on all three sizes, over the menu bar: a
+   Control under a `CanvasLayer` has a zero parent area, so the centre preset
+   resolves against nothing and `_clamp_panel_to_viewport` re-centres while the
+   size is still 0. `QuestUI.place_modal` states the box in viewport space and
+   both panels call it; after, journal `(390,135) 500x450` and character
+   `(340,85) 600x550` at 1280x720, every plate inside the canvas, both clear of
+   the HUD column. New gate `test_panel_bounds` (registered in `[ui]`),
+   **52 passed, 0 failed**. At 800x450 the canvas cannot hold either panel
+   beside a 330 px column, and the gate prints that as a NOTE instead of
+   pretending.
+4. **The damage-number frame was not taken, and the reason is a blocker.**
+   Lane D could not start a fight: the hero's skillbar draws eight slots
+   (`MAX_SLOTS`), and `_setup_starting_skills` puts the ten general verbs FIRST,
+   so the class kit (`human_strike`, `human_shield_bash`) lands on slots 10 and
+   11 -- past the bar and past keys 1-8. The two skills cast (the door's
+   `attack` verb with a slot answered only by distance, `reach 3.0 m` at 48.4 m),
+   so the kit is real and unreachable. The nearest hostile is also ~110 m of arc
+   from spawn (four wildlife placed, nearest wolf 250 deg). The rig learned
+   `play act --id attack --skill <slot>` so a slot the bar does not draw can be
+   named at all. Frame `artifacts/play/round80/hud_nofight.png`: eight utility
+   slots, no attack.
+
+Checks run together: `test_chrome_no_overlap`, `test_village_chain`,
+`test_panel_bounds`, `test_quest_tracker`, `test_ui_theme`,
+`test_action_menu_verbs` -- **6 passed, 0 failed**; `--lint-sets` OK (648
+names declared, 682 runnable, 34 pinned); `test_agent_play_rig.mjs` exit 0.
+
+Open from this round: two menu panels can be open at once and now sit exactly
+on top of each other (a `MenuManager` law, not a panel law);
+`test_action_menu_verbs.gd:173` still uses the pre-round-80 bag literal
+`(828,12) 440x572` as a fake input; and the skillbar defect above is the one
+that stops a live fight.
+
 ## 2026-12-12b -- round 79: the last two defects of the bag frame, and a slice that cannot lie
 
 Three asks from the round-78 receipt, all closed on `cairn`:

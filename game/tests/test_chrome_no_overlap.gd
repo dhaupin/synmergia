@@ -316,6 +316,34 @@ func _measure_size(size: Vector2) -> void:
 		if bag != null and bag.visible:
 			var bag_plate := bag.get_node_or_null("Panel") as Control
 			var bag_rect: Rect2 = bag_plate.get_global_rect() if bag_plate != null else bag.get_global_rect()
+			# --- a panel yields to the disk (round 80) ------------------
+			# The bag was a 440 px sheet docked at the RIGHT edge, which is the
+			# minimap's own column: artifacts/play/round78/bag_after.png shows
+			# the open bag painted over the disk. A context menu may cover the
+			# map (it is transient and follows the pointer); a panel stays off it.
+			var map_drawn: Rect2 = minimap.get_global_rect()
+			_check(not _collides(bag_rect, map_drawn),
+				"%s: the open bag does not cover the minimap (bag %s, map %s)"
+					% [str(size), bag_rect, map_drawn])
+			# The same box must FIT: a sheet whose action row hangs off the
+			# bottom edge is clear of the map and still unusable.
+			_check(Rect2(Vector2.ZERO, size).encloses(bag_rect),
+				"%s: the open bag stays inside the window (bag %s)" % [str(size), bag_rect])
+			# The same box must keep off the rest of the HUD furniture on its
+			# own edge: the self frame and the chat dock live bottom-left.
+			_check(not _collides(bag_rect, frame_rect),
+				"%s: the open bag does not cover the self frame (bag %s, frame %s)"
+					% [str(size), bag_rect, frame_rect])
+			_check(not _collides(bag_rect, chat.get_global_rect()),
+				"%s: the open bag does not cover the chat dock (bag %s, dock %s)"
+					% [str(size), bag_rect, chat.get_global_rect()])
+			# NEGATIVE CONTROL: the pre-fix right dock MUST collide with the map
+			# at this size, or the leg above would pass for the wrong reason (a
+			# bag too small to reach the column proves nothing about placement).
+			var right_dock := Rect2(Vector2(size.x - bag_rect.size.x - 12.0, 12.0), bag_rect.size)
+			_check(_collides(right_dock, map_drawn),
+				"%s: the old right dock does cover the map (control %s, map %s)"
+					% [str(size), right_dock, map_drawn])
 			var menu: Control = load(ACTION_MENU_SCRIPT).new()
 			hud.add_child(menu)
 			await _wait_frames(2)

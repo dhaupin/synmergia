@@ -84,7 +84,7 @@ function planFor(name, pos) {
 	if (name === 'status') return { payload: { cmd: 'status' } };
 	if (name === 'events') return { payload: { cmd: 'events', since: flag('since', -1) } };
 	if (name === 'wait') return { payload: { cmd: 'wait', spec: pos[0], timeout_ms: parseInt(flag('timeout', '60'), 10) * 1000 } };
-	if (name === 'act') return { payload: { cmd: 'act', label: pos[0], id: flag('id', null), verb: flag('verb', null), value: flag('value', null) } };
+	if (name === 'act') return { payload: { cmd: 'act', label: pos[0], id: flag('id', null), verb: flag('verb', null), value: flag('value', null), skill: flag('skill', null) } };
 	if (name === 'click') return { payload: { cmd: 'click', label: pos[0], id: flag('id', null), button: flag('button', 'left') } };
 	if (name === 'fps') return { payload: { cmd: 'fps', seconds: parseInt(flag('seconds', '5'), 10) } };
 	if (name === 'shot') return { payload: { cmd: 'shot', out: flag('out', null), label: flag('label', null) } };

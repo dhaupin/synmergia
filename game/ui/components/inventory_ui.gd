@@ -19,6 +19,9 @@ const SLOT_SIZE: int = 50
 const BAG_W: float = 440.0
 const BAG_H: float = 520.0
 const DOCK_MARGIN: float = 12.0
+## The smallest sheet worth showing on a narrow or short frame.
+const BAG_MIN_W: float = 280.0
+const BAG_MIN_H: float = 240.0
 
 var _grid: GridContainer
 ## The grid rides a scroll box: on a short frame the cells scroll instead of
@@ -53,6 +56,16 @@ var _inv_bind_done := false
 func _ready() -> void:
 	super._ready()
 	_setup_accessibility()
+	# EVERY door re-docks. The dock is a function of the frame and the map, and
+	# `_on_open` is only the `UIPanel.open()` door: the menu manager makes a
+	# panel visible by setting `visible` directly, so a bag opened from the menu
+	# never asked the law again (measured: it stayed at the right dock from
+	# build time, when the map was not on screen yet).
+	visibility_changed.connect(_on_visibility_changed)
+
+func _on_visibility_changed() -> void:
+	if visible:
+		_dock_panel(get_panel())
 
 func _setup_accessibility() -> void:
 	focus_mode = Control.FOCUS_ALL
@@ -126,19 +139,43 @@ func _setup_base_panel() -> PanelContainer:
 	_dock_panel(panel)
 	return panel
 
+## THE MAP LAW: a panel yields to the disk.
+## The bag is a 440 px sheet and the minimap owns the same right edge, so a
+## right dock landed ON the map -- measured at all three window classes before
+## the fix: 800x450 bag 348..788 over map 600..790, 1280x720 bag 828..1268 over
+## map 1080..1270, 1920x1080 bag 1468..1908 over map 1720..1910. A context menu
+## may cover the map (it is transient and follows the pointer); a panel stays
+## off it. So the sheet takes the right edge only while the map does not hold
+## it, and mirrors to the left edge when it does. Pure math, so a gate can ask
+## it at every window class without a HUD.
+## `bottom_limit` is the y a left-docked sheet must stop ABOVE -- the top of
+## the bottom-left HUD stack (self frame, chat dock). 0 means the frame's own
+## edge is the only limit, which is the case on a tall window. Measured at
+## 800x450 before the height law: the sheet ran 12..438 down the left edge and
+## covered the self frame (322..414) and the chat bar (414..442).
+static func dock_rect(frame: Vector2, wanted: Vector2, map: Rect2, bottom_limit: float = 0.0) -> Rect2:
+	var width: float = minf(wanted.x, maxf(BAG_MIN_W, frame.x - DOCK_MARGIN * 2.0))
+	var bottom: float = frame.y - DOCK_MARGIN
+	if bottom_limit > 0.0:
+		bottom = minf(bottom, bottom_limit - DOCK_MARGIN)
+	var height: float = minf(wanted.y, maxf(BAG_MIN_H, bottom - DOCK_MARGIN))
+	var size := Vector2(width, height)
+	var right := Rect2(Vector2(frame.x - width - DOCK_MARGIN, DOCK_MARGIN), size)
+	if map.size.x <= 0.0 or map.size.y <= 0.0 or not right.intersects(map):
+		return right
+	return Rect2(Vector2(DOCK_MARGIN, DOCK_MARGIN), size)
+
 ## THE DOCK LAW. A Control under a CanvasLayer has no parent rect, so the old
 ## `set_anchors_preset(PRESET_CENTER_RIGHT)` plus one `offset_left` computed the
 ## box from a stale size: at 1280x720 the bag landed at y -949 with a 1669 px
 ## body, so the grid rows drew ABOVE the screen and a player saw an empty plate
-## (round-78 pixel receipt). All four anchors and all four offsets are stated
-## here, and the height is clamped to the frame so the action row stays inside.
+## (round-78 pixel receipt). All four anchors are stated here and the box comes
+## from `dock_rect`, so the position and the map keep-out are ONE answer.
 func _dock_panel(panel: PanelContainer) -> void:
 	if panel == null:
 		return
-	var frame := _frame_size()
-	var width: float = minf(BAG_W, maxf(280.0, frame.x - DOCK_MARGIN * 2.0))
-	var height: float = minf(BAG_H, maxf(240.0, frame.y - DOCK_MARGIN * 2.0))
-	_docked_size = Vector2(width, height)
+	var rect: Rect2 = dock_rect(_frame_size(), Vector2(BAG_W, BAG_H), _map_rect(), _bottom_limit())
+	_docked_size = rect.size
 	# TOP-LEFT anchors and an explicit rect: the parent is a CanvasLayer, which
 	# hands a Control no parent rect, so a right/bottom anchor resolves against
 	# zero. A CanvasLayer's transform is the identity, so a parent-space
@@ -147,7 +184,50 @@ func _dock_panel(panel: PanelContainer) -> void:
 		panel.set_anchor(side, 0.0)
 	panel.custom_minimum_size = _docked_size
 	panel.size = _docked_size
-	panel.position = Vector2(frame.x - width - DOCK_MARGIN, DOCK_MARGIN)
+	panel.position = rect.position
+	# ONE deferred pass, because a fresh panel has not laid its content out yet:
+	# the first size is the grid's unfinished minimum (measured at 800x450: a
+	# 572 px plate on a 426 px dock), so the box grew past the frame and the
+	# action row left the screen. The scroll box takes the difference, which is
+	# what it is for.
+	panel.set_deferred("size", _docked_size)
+
+## The minimap's DRAWN rect, or an empty rect when there is no map at all.
+## The disk is a HUD child (not a service). Its RECT is the keep-out, not its
+## `visible` flag: the flag is false until the world hands the widget a body
+## position, while the column is already reserved (measured in the HUD fixture:
+## a real 190x276 rect on a node reporting not visible). Hiding the map from the
+## settings menu therefore keeps the sheet on the same edge -- one place, always
+## -- instead of moving the bag when a toggle flips.
+func _map_rect() -> Rect2:
+	var map := _hud_control("Minimap")
+	return Rect2() if map == null else map.get_global_rect()
+
+## The top of the bottom-left HUD stack, or 0 when nothing is there. The sheet
+## yields to it so a short frame still shows its action row.
+func _bottom_limit() -> float:
+	var top: float = 0.0
+	for node_name in ["SelfFrame", "ChatUI"]:
+		var node := _hud_control(node_name)
+		if node == null:
+			continue
+		var rect: Rect2 = node.get_global_rect()
+		if rect.size.x <= 0.0 or rect.size.y <= 0.0:
+			continue
+		if top <= 0.0 or rect.position.y < top:
+			top = rect.position.y
+	return top
+
+## A HUD panel by node name. The HUD is a sibling of this panel (a Control
+## under a CanvasLayer), not a service, so it is found by name.
+func _hud_control(node_name: String) -> Control:
+	var ml := Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree):
+		return null
+	var root := (ml as SceneTree).root
+	if root == null:
+		return null
+	return root.find_child(node_name, true, false) as Control
 
 ## The frame the HUD draws in. A Control under a CanvasLayer anchors against
 ## the viewport; before the first layout the answer is zero, and the authored
@@ -173,8 +253,12 @@ func _setup_content() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	# A scroll floor, not the grid's own height: on a short frame the cells
-	# scroll instead of forcing the panel past its own bottom edge.
-	_scroll.custom_minimum_size.y = 120.0
+	# scroll instead of forcing the panel past its own bottom edge. The floor
+	# is the panel's own shrink room -- a PanelContainer can never be shorter
+	# than its content, so a 120 px floor put the sheet's minimum at 336 px and
+	# a 450 px frame had 298 px to give (measured: the bag covered the self
+	# frame). 60 px keeps three rows reachable and lets the sheet fit.
+	_scroll.custom_minimum_size.y = 60.0
 	main.add_child(_scroll)
 
 	_grid = GridContainer.new()

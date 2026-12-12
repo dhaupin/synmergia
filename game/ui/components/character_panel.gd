@@ -79,6 +79,14 @@ func _title_service() -> Node:
 	return tree.root.get_node_or_null(NodePath("TitleService")) if tree and tree.root else null
 
 func _on_open() -> void:
+	# The box first: `UIPanel.open()` clamps the size and re-centers through a
+	# zero-area parent (a Control under a CanvasLayer has no parent rect), so
+	# this panel drew at (0,0) at every window size -- `test_panel_bounds`.
+	# Then a window that changes while the panel is open places it again.
+	QuestUI.place_modal(get_panel(), get_viewport_rect().size)
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_canvas_resized):
+		vp.size_changed.connect(_on_canvas_resized)
 	var _tree := Engine.get_main_loop() as SceneTree
 	var game_manager := _tree.root.get_node_or_null(NodePath("GameManager")) if _tree and _tree.root else null
 	if _char_data == null and game_manager and "selected_character_data" in game_manager:
@@ -88,6 +96,11 @@ func _on_open() -> void:
 	refresh_inventory()
 	refresh_stats()
 	refresh_skills()
+
+
+func _on_canvas_resized() -> void:
+	if visible:
+		QuestUI.place_modal(get_panel(), get_viewport_rect().size)
 
 
 func _setup_accessibility() -> void:
