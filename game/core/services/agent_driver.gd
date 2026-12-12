@@ -1110,12 +1110,59 @@ func _verb_attack(player: Node, args: Dictionary) -> Dictionary:
 					"distance_m": dist,
 					"reach_m": reach,
 				}
+		# ASK BEFORE THE PRESS. `use_skill` is a void entry: a press it refuses
+		# (a cooldown, a level the body does not have, no mana, the GCD) is
+		# dropped without a word, and this verb used to answer ok:true for every
+		# one of them -- round 87 measured twelve accepted presses and TWO
+		# executed casts. Ask the SAME law the cast door asks
+		# (`Skill.cast_refusal`), so a caller never logs a swing that did not
+		# start and the refusal it reads is the sentence the player would read.
+		var refusal: String = _press_refusal(player, slot, target)
+		if refusal != "":
+			return {"ok": false, "reason": refusal, "skill": slot, "reach_m": reach}
 		# No RNG reseed here (see a11y_service._activate_world): a per-verb
 		# `seed(Time.get_ticks_msec())` made every agent swing unrepeatable and
 		# rewired the world's RNG stream. The world seed is bound once at boot.
-		player.use_skill(slot)
+		var answer: Variant = player.call("use_skill", slot)
+		# A body that ANSWERS is believed: a non-empty string is the refusal it
+		# would have spoken. The shipped `PlayerBase.use_skill` returns nothing
+		# (it drops a refused press), so silence is not a refusal and the accept
+		# stands for it.
+		if answer is String and str(answer) != "":
+			return {"ok": false, "reason": str(answer), "skill": slot, "reach_m": reach}
 		return {"ok": true, "reason": "", "skill": slot, "reach_m": reach}
 	return {"ok": false, "reason": "player cannot use_skill"}
+
+
+## Why a press would be refused, in the cast door's own words; "" means the
+## press may start. The order is the door's: the skill's own `cast_refusal`
+## (level, cooldown, costs, class, control, reach) first, then the component's
+## GCD/rate gate, which refuses without a sentence. A body with no skillbar has
+## no law to read, so it is not refused here.
+func _press_refusal(player: Node, slot: int, target) -> String:
+	if not ("skillbar" in player):
+		return ""
+	var bar: Variant = player.get("skillbar")
+	if not (bar is Array):
+		return ""
+	var skill = null
+	if slot >= 0 and slot < (bar as Array).size():
+		skill = (bar as Array)[slot]
+	# A slot the body does not hold: the cast door's own sentence for a missing
+	# skill (`CombatSystem.execute_skill`), never an invented one.
+	if skill == null:
+		return "You have no skill."
+	if skill is Object and skill.has_method("cast_refusal"):
+		var words: String = str(skill.call("cast_refusal", player, target))
+		if words != "":
+			return words
+	elif skill is Object and skill.has_method("can_cast") and not bool(skill.call("can_cast", player)):
+		return "You cannot cast this now."
+	var component = player.get("combat_component") if "combat_component" in player else null
+	if component != null and component.has_method("can_use_skill"):
+		if not bool(component.call("can_use_skill", skill)):
+			return "You cannot cast right now."
+	return ""
 
 
 ## The reach the cast will ask: the skill's own `range`, else the body's

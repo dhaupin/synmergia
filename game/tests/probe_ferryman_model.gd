@@ -85,6 +85,22 @@ func _run() -> void:
 	_ok("the authored silhouette parts are present", missing.is_empty(),
 		"(missing: %s)" % ", ".join(missing))
 
+	# Round 88: the DRAWN silhouette split into THREE ink islands -- the body,
+	# the head and the left shoulder (scripts/check_glb_render_frame.py, on the
+	# previous build). The head stood 132 mm above the coat collar and each
+	# shoulder 175 mm off the torso, because the library's shared fillers sit
+	# at the shared rig's heights, not his. Two laws here: no part floats, and
+	# each bridge really spans the two boxes it joins (a filler that merely
+	# sits near a seam is the defect this leg exists for).
+	var air := _worst_air(inst)
+	_ok("no part floats off the body", air["gap"] <= 0.005,
+		"(worst air %.3f m at %s)" % [air["gap"], air["part"]])
+	_ok("the neck column spans the collar and the skull",
+		_bridge_ok(inst, "neck_seal", "coat_collar", "skull"))
+	_ok("each shoulder bridge spans the torso and the shoulder",
+		_bridge_ok(inst, "arm_seal_l", "torso", "shoulder_l")
+			and _bridge_ok(inst, "arm_seal_r", "torso", "shoulder_r"))
+
 	# The walk must MOVE more than the idle on the same bone: a clip that
 	# exists but carries flat curves is the defect the clip merge paid for.
 	var idle_span := _bone_span(inst, "idle", "thigh_l")
@@ -119,6 +135,63 @@ func _missing_parts(inst: Node) -> Array:
 		if not found.has(str(p)):
 			out.append(str(p))
 	return out
+
+
+## Every part's box, in body space. The exported bodies bake their transforms
+## (check_glb_render_frame refuses a mesh node that carries one), so a part's
+## mesh AABB is the box the file stores.
+func _boxes(inst: Node) -> Dictionary:
+	var out := {}
+	for node in _all(inst, "MeshInstance3D"):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var aabb: AABB = mi.get_aabb()
+		var t: Transform3D = mi.global_transform
+		var p0: Vector3 = t * aabb.position
+		var p1: Vector3 = t * (aabb.position + aabb.size)
+		out[mi.name] = [
+			Vector3(minf(p0.x, p1.x), minf(p0.y, p1.y), minf(p0.z, p1.z)),
+			Vector3(maxf(p0.x, p1.x), maxf(p0.y, p1.y), maxf(p0.z, p1.z))]
+	return out
+
+
+## The largest distance from any part's box to its nearest neighbour's box, in
+## metres. A part that floats -- a boot under a hem, an oar beside a hand -- is
+## air here even when the silhouette still reads as one piece.
+func _worst_air(inst: Node) -> Dictionary:
+	var boxes := _boxes(inst)
+	var names: Array = boxes.keys()
+	var worst := 0.0
+	var worst_name := "none"
+	for i in names.size():
+		var best := INF
+		for j in names.size():
+			if i == j:
+				continue
+			best = minf(best, _box_gap(boxes[names[i]], boxes[names[j]]))
+		if best > worst:
+			worst = best
+			worst_name = str(names[i])
+	return {"gap": worst, "part": worst_name}
+
+
+func _box_gap(a: Array, b: Array) -> float:
+	var total := 0.0
+	for i in 3:
+		var d: float = maxf(a[0][i] - b[1][i], b[0][i] - a[1][i])
+		if d > 0.0:
+			total += d * d
+	return sqrt(total)
+
+
+## A bridge is real when its own box overlaps BOTH boxes it joins.
+func _bridge_ok(inst: Node, bridge: String, a: String, b: String) -> bool:
+	var boxes := _boxes(inst)
+	if not boxes.has(bridge) or not boxes.has(a) or not boxes.has(b):
+		return false
+	return _box_gap(boxes[bridge], boxes[a]) <= 0.0 \
+		and _box_gap(boxes[bridge], boxes[b]) <= 0.0
 
 
 func _scan(node: Node) -> Dictionary:

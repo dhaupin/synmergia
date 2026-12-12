@@ -269,22 +269,48 @@ func _leg_bar_draws(ids: Array, skills: Array) -> void:
 	stage.queue_free()
 
 
-## Leg 4: a drawn slot casts its OWN body index, so drawing order is cast order.
+## Leg 4: a PRESSABLE drawn slot casts its OWN body index, so drawing order is
+## cast order -- and a slot the skill's own law refuses does not forward its
+## press. Round 87: the level-1 Warrior's slot 1 is Shield Bash, whose sentence
+## is "Needs level 10.", and the press reached `use_skill` with nothing to show
+## for it. The bar now asks the same sentence it paints, so a refused slot is
+## not a silent no-op either.
 func _leg_press_casts(ids: Array, skills: Array) -> void:
 	var stage := _stage()
 	var bar: Control = await _bar_over(stage, skills)
 	var body: Node = bar.get("_body")
 	var drawn: int = 0
+	var expected: int = 0
+	var forwarded: Array = []
 	for i in range(ids.size()):
+		var skill = skills[i] if i < skills.size() else null
+		var pressable: bool = str(bar.call("_refusal_words", skill, body)) == ""
+		if pressable:
+			expected += 1
+		if body != null:
+			body.set("last_slot", -1)
 		bar.call("_on_slot_pressed", i)
 		if body != null and int(body.get("last_slot")) == i:
 			drawn += 1
-	_check(drawn == ids.size(), "every drawn slot casts its own index (%d of %d)" % [drawn, ids.size()])
+			if not pressable:
+				forwarded.append(ids[i])
+	_check(drawn == expected, "every PRESSABLE slot casts its own index (%d of %d)" % [drawn, expected])
+	_check(forwarded.is_empty(), "a refused slot does not forward its press (%s)" % str(forwarded))
+	_check(expected > 0, "at least one slot is pressable at level 1 (%d)" % expected)
+	# The first pressable slot answers its own body index, so a key and a click
+	# reach the same skill.
 	var first_press := -1
-	if body != null:
-		bar.call("_on_slot_pressed", 0)
+	for i in range(ids.size()):
+		var skill = skills[i] if i < skills.size() else null
+		if str(bar.call("_refusal_words", skill, body)) != "":
+			continue
+		if body != null:
+			body.set("last_slot", -1)
+		bar.call("_on_slot_pressed", i)
 		first_press = int(body.get("last_slot"))
-	_check(first_press == 0, "slot 1 casts body slot 1, which is %s" % str(ids[0]))
+		_check(first_press == i, "slot %d casts body slot %d, which is %s" % [i + 1, i, str(ids[i])])
+		break
+	_check(first_press >= 0, "a click always reaches a castable skill (first pressable %d)" % first_press)
 	# A cast at an index past the body's list is a no-op, never a wrong cast.
 	if body != null:
 		body.set("last_slot", -1)

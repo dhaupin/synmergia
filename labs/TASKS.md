@@ -18,6 +18,151 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12k -- round 88: the Miss words name the side, the bar stops offering a lock, four lanes
+
+Four lanes in parallel: two on round 87's Miss thread, two on round 86's open
+items. No gate was added for the Miss itself -- its cause is still unnamed -- but
+the two defects that WERE named now have gates, and one of them explains why the
+feed word could not be attributed at all.
+
+1. **The feed word `Miss` named no side, and the voice named the wrong one.**
+   Measured on HEAD with a recording a11y stub: hero swings and whiffs -> voice
+   `Your attack missed.`, toast `Miss`; enemy swings at the hero and whiffs ->
+   voice **`You miss.`**, toast `Miss`. So round 87's candidate is CONFIRMED for
+   the spoken line: a Miss spoken to the hero can be the hero being missed. The
+   toast was worse -- `notify_combat` has no `MISS` branch, so it sent the bare
+   label for BOTH sides, which is why round 85's feed could not say whose swing
+   it was. Third defect: `_announce` passed no key, and A11yService drops an
+   unkeyed repeat inside 1.5 s, so a real second dodge was never spoken.
+   Fixed with one `_whiff_words(outcome_id, is_defender)` (MISS -> `The attack
+   missed you.` / `Your attack missed.`; EVADE -> `You dodge.` / `Your attack was
+   dodged.`; PARRY -> `You parry.` / `Your attack was parried.`; IMMUNE -> `The
+   attack had no effect on you.` / `Your attack had no effect.`), the toast now
+   speaks the same sentence, and the whiff line is keyed `"whiff"`. Float label
+   and log row unchanged. Gate: 6 new legs in `test_combat_feedback_bridge`
+   (52 passed / 0 failed), 3 of them red on HEAD.
+2. **The hit table cannot produce twelve straight MISSes, so the table is not
+   the cause.** `hit_base` 0.95, `hit_level_penalty_per_level` 0.01 with a
+   **0.30 cap**, `hit_floor` 0.05, and no `.tres` authors `hit_rating`, so the
+   rating term is 0 for both bodies and the attack-speed term is
+   `maxf(0.0, speed - 1.0) * k` (never negative). A level-1 attacker therefore
+   has hit chance 0.95 against a level-1 defender and can never fall below
+   **0.65** from levels alone; the worst possible miss chance is 0.35, and
+   twelve in a row is 2.3e-6. Reaching the 0.05 floor needs a `hit_rating` of
+   about -6 at level 1, which nothing authors. So round 85's twelve `Miss` lines
+   were either a degenerate RNG (the same roll every swing) or not twelve MISS
+   outcomes at all -- and the toast could not tell us which, because it said
+   `Miss` for both sides. The discriminating measurement is now cheap: print
+   `hit_chance`, the roll, and both bodies' ids and levels at each swing in the
+   shipped client. That print is NOT in the tree (round 87 removed it).
+3. **A refused slot was offered as a live press, and the verb answered ok:true
+   for a cast that never started.** Measured on HEAD: the level-locked slot read
+   `disabled=false`, and `_verb_attack` answered `{"ok": true, "reason": "",
+   "skill": 0, "reach_m": 2.8}` for a cooling skill, a level-locked skill, a
+   body that refuses in its own words, and a slot the body does not hold. Now:
+   `{"ok": false, "reason": "Cooling down (3.0 s)."}`, `{"ok": false,
+   "reason": "Needs level 10."}`, `{"ok": false, "reason": "Not enough mana (10
+   needed)."}`, `{"ok": false, "reason": "You have no skill."}`. `skill_bar.gd`
+   disables a REFUSED slot (COOLING stays pressable on purpose -- a wait is not a
+   lock) and still publishes the a11y row with `disabled: true` and the reason;
+   `_on_slot_pressed` asks the same sentence, so a stale press is not silent.
+   `agent_driver._press_refusal` asks `Skill.cast_refusal` first, then the
+   component's `can_use_skill`, so the verb reads the door's own words. New gate
+   `test_cast_door_honesty` (24 checks, 12 red on HEAD); `test_skillbar_reach`
+   leg 4 restated to the new law (every PRESSABLE slot casts its own index, a
+   refused slot forwards nothing, at least one slot is pressable at level 1) --
+   stronger, not weaker.
+4. **A damage float now has a pixel receipt.** `probe_hud_pixels` section 5 (17
+   checks, llvmpipe 1280x720, exit 0): the struck body projects to (640.0,
+   206.5), band (570.0, 86.5, 140x160), red-dominant pixels **0 before -> 88
+   after -> 0 again** after the float's 1.5 s life; a same-size control band
+   0 -> 0; show-damage OFF gives 0 floats and 0 -> 0 pixels; a body behind the
+   drawing camera gives 0 floats and 0 pixels. The float's `start_pos` (652.9,
+   197.3) lies inside the band. Frames in `artifacts/pixels/round88/`.
+5. **The elder and the ferryman close, and the reason the shared fillers did
+   nothing is named.** The eight fillers are authored at the SHARED rig's
+   heights: on the elder the ankle ring lands inside his 0.10 m boot and the
+   shoulder root 155 mm under his shoulder; on the ferryman the ring lands
+   inside his 0.20 m boot. The elder already drew as ONE ink island, so the
+   island count had no room to fall -- for him the honest number is the air.
+   Fixed per body with the project's own generators: elder air 0.010 -> **0.000**
+   (islands stay 1); ferryman islands **3 -> 1**, air 0.023 -> **0.000**, with a
+   neck column (the head stood 132 mm above the coat collar) and the oar brought
+   in 25 mm to cross the grip hand. Binds unchanged: outside 0.000, drift 0.000.
+   `probe_elder_model` / `probe_ferryman_model` gained air and bridge legs, red
+   on HEAD.
+
+Checks run together: `test_combat_feedback_bridge`, `test_hit_feedback`,
+`test_a11y_announcer`, `test_loop_audio_cues`, `test_cast_door_honesty`,
+`test_skillbar_reach`, `test_ability_keys`, `probe_elder_model`,
+`probe_ferryman_model`, `probe_npc_bodies_bounds`, `test_model_lod`,
+`test_npc_anim_roots` -- **12 passed, 0 failed** (25 s, 4 jobs); `--lint-sets` OK
+(659 declared, 693 runnable, 34 pinned); `probe_hud_pixels` exit 0 under
+`xvfb-run` with the rootless Mesa stage.
+
+Open, in order: the shipped client's swing must print `hit_chance`, the roll and
+both bodies' levels (the only measurement that can still name round 85's cause);
+`PlayerBase.use_skill` returns nothing and drops a refused press, so a NUMBER
+KEY on a locked slot is still silent (`globe_player.gd:1907` calls it directly);
+`Enemy.take_damage` ends `return amount` (the REQUESTED value) while the body
+applies `applied` after armor -- a 20 request landed as 14 and returned 20;
+`npc_body_lib.box()` halves its size argument while `cyl()`/`cone()` do not, so
+every box part on the nine NPC bodies draws at half size (the new shoulder
+bridges read as a bar) -- that needs its own measurement pass.
+
+## 2026-12-12j -- round 87: the walk reaches the dummy, and the swing lands (the Miss did not)
+
+One rig lane, asked to reproduce round 85's "every swing says Miss" and to name
+the cause before any gate. It reached the dummy and the swings landed; no gate
+was added, because the Miss was not reproduced.
+
+1. **The walk was blocked by the RIG, not the world.** `play approach` halted
+every 750 ms and flipped its heading when the gap did not close by 0.05 m. At
+this client's frame rate that test fires on noise: the page drew **0.517 fps**
+over 5.8 s, and the door's own frame counter advanced **64 frames in 199 s
+(0.32 fps)**, so a 500 ms burst is one physics frame (~0.3 m) and a 180 turn
+follows a working walk. `approach` now HOLDS the key (1.5 s samples) and flips
+only after the gap opens twice by more than 0.25 m. Measured with it: the dummy
+went **21.39 m -> 2.60 m**, read from the attack refusal's own `distance_m`;
+the last 12.0 m took eight 30 s holds at **6.45 m per hold**.
+2. **At 2.8 m the client LANDS hits.** Twelve accepted casts (`attack` verb):
+the event feed carries `damage_dealt {a: offline_77708, b: entity_40, c: 27,
+d: physical, e: false}` **twice**, and **no** `hit_resolved` whiff and no "Miss"
+line. A level-1 Warrior striking a level-1 dummy is a 95 % hit / 5 % miss table
+(`test_hit_table` pins it), so twelve misses in a row is not an event that table
+can produce. Round 85's reading is not reproduced on this build.
+3. **Most accepted casts did nothing, and the door says ok anyway.** Of those
+twelve, only two executed: Strike's 3 s cooldown runs on SIM time, and at 0.04 s
+of sim per wall second a cooldown is ~75 s of wall clock, while `use_skill`
+returns silently (the door answers `{ok: true, reach_m: 2.8}` for a press that
+never reached the cast). One `attack` call is therefore not one swing.
+4. **Slot 0 is a level-10 skill the bar does not lock.** The kit's first stop is
+Shield Bash (`Needs level 10` in its own a11y detail) and it is not `disabled`;
+for a level-1 hero six casts of it produced no `skill_executed`, no damage and
+no refusal. The usable swing is slot 1 (Strike, reach 2.8 m).
+5. **A full target frame is not "nothing landed".** The target frame and its
+a11y row read `HP 5000 / 5000` / `100 percent health` before AND after the two
+27-point hits, because the dummy regenerates `health_regen_pct_per_sec` 0.01 of
+5000 = **50 HP/s**, twice a swing. Round 85's "HP stays 5000/5000" is explained
+by regeneration, not by a miss.
+6. **A "Miss" line can be about the OTHER body, and the words are wrong.**
+`combat_feedback_bridge._on_hit_resolved` speaks `"You miss."` when the LOCAL
+player is the DEFENDER of a whiffing attacker (`if defender == local:
+_announce("You %s." % label.to_lower())`), and floats the label over the player.
+So a Miss in the feed does not prove the player's own swing missed. This is a
+candidate for round 85's reading, NOT a measurement of it.
+
+The temporary `[HITTABLE]` print used to look for the table was removed after
+the run, and `web/game.pck` was re-exported from the clean tree. No gate is
+added: the cause of round 85's twelve Miss lines is still unnamed. Open, in
+order: reproduce that state (a build that lets twelve Strike casts execute, and
+the feed that produced the word); the level-10 skill that is offered enabled;
+the silent no-op behind `ok: true`.
+
+Rig recipes kept under `artifacts/play/round87/`: `closer.mjs` (30 s holds, turn
+90 when a hold closes < 1.5 m) is what reached the dummy; `aim.mjs`, `route.mjs`,
+`aim2.mjs` and `walk.mjs` are the failed ladder that led to it.
+
 ## 2026-12-12i -- round 86: bodies stand up, a client draws its drops, older bodies seal
 
 Four lanes; one was cut by a runner restart and its gate was withdrawn rather

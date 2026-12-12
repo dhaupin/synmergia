@@ -366,6 +366,16 @@ func _paint_slot(btn: Button, skill: Variant, state: String, remaining: float,
 	var tint := btn.modulate
 	tint.a = BLOCKED_ALPHA if state == STATE_REFUSED else 1.0
 	btn.modulate = tint
+	# NOT OFFERED, not merely dimmed. A refused chip used to stay a LIVE press:
+	# the press reached `use_skill`, which drops a cast it cannot make without a
+	# word, so a level-1 hero pressing a level-10 skill got no cast, no damage
+	# and no refusal (round 87, six presses). A Button the law refuses is
+	# disabled, so the press cannot happen at all. Nothing is hidden by that:
+	# the reason stays on the description and the tooltip below, and the a11y
+	# row still publishes the slot with `disabled: true`, so a reader can always
+	# learn WHY it is unavailable. COOLING stays pressable on purpose -- a
+	# cooldown is a wait the player may re-press, not a lock.
+	btn.disabled = state == STATE_REFUSED
 	# A description is read aloud: one period between the detail and the state,
 	# never the stutter a detail that already ends in one would make. The
 	# refusal is the skill's own sentence, so the row and the cast door cannot
@@ -481,5 +491,12 @@ func _on_slot_pressed(index: int) -> void:
 	# than cast as some other skill's number.
 	var live: Variant = body.get("skillbar") if "skillbar" in body else null
 	if live is Array and index >= (live as Array).size():
+		return
+	# The chip is disabled while the law refuses, but a press can still arrive
+	# in the frame before a repaint (a cooldown that started somewhere else).
+	# Ask the same sentence the slot paints, so the fall-through press is never
+	# a silent no-op: the bar is a surface, and it does not forward a cast it
+	# has just told the player is impossible.
+	if live is Array and _refusal_words((live as Array)[index], body) != "":
 		return
 	body.use_skill(index)

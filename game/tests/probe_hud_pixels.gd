@@ -393,6 +393,238 @@ func _run() -> void:
 		hud.queue_free()
 		await _wait_frames(2)
 
+	# --- 5. THE DAMAGE FLOAT HAS PIXELS -------------------------------------
+	ok = await _leg_damage_float() and ok
+
 	print("probe_hud_pixels: %d checks, %d failed, %s" % [
 		_checks, _fails, "PASS" if ok else "FAIL"])
 	quit(0 if ok else 1)
+
+
+## The red of a PHYSICAL damage float: a red-dominant pixel, with a gap to green
+## and blue wide enough that grass, straw and the theme's golds cannot pass. The
+## glyph is antialiased over the scene, so a 50 % blend over grey still counts --
+## the test is the HUE, never the exact authored colour.
+const DMG_HUE_MIN_RED := 0.35
+const DMG_HUE_MIN_GAP := 0.15
+
+
+func _is_damage_hue(c: Color) -> bool:
+	return c.r >= DMG_HUE_MIN_RED and (c.r - c.g) >= DMG_HUE_MIN_GAP \
+		and (c.r - c.b) >= DMG_HUE_MIN_GAP
+
+
+## Count the damage-hue pixels inside `rect`, clamped to the frame.
+func _count_hue(img: Image, rect: Rect2) -> int:
+	if img == null:
+		return 0
+	var x0 := int(maxf(rect.position.x, 0.0))
+	var y0 := int(maxf(rect.position.y, 0.0))
+	var x1 := int(minf(rect.end.x, float(img.get_width() - 1)))
+	var y1 := int(minf(rect.end.y, float(img.get_height() - 1)))
+	var hits := 0
+	var y := y0
+	while y <= y1:
+		var x := x0
+		while x <= x1:
+			if _is_damage_hue(img.get_pixel(x, y)):
+				hits += 1
+			x += 1
+		y += 1
+	return hits
+
+
+## The DAMAGE floats only. A dummy regenerates 50 HP/s and every tick draws a
+## green "+50" through the same layer (test_hit_feedback measured ten of them
+## inside one leg). A heal float reads "+N"; the blow never does.
+func _damage_floats(dn: Node) -> Array:
+	var out: Array = []
+	if dn == null:
+		return out
+	for n in dn.get("_active_numbers"):
+		var label = n.get("label", null)
+		if label == null or not is_instance_valid(label):
+			continue
+		if str(label.text).begins_with("+"):
+			continue
+		out.append(n)
+	return out
+
+
+## THE PIXELS RECEIPT for the floating combat number -- the open item round 86
+## left behind ("a damage number still has no pixel receipt"). `test_hit_feedback`
+## counts DamageNumbers NODES headless, which proves the node exists and never
+## proves it DREW. This leg photographs a real frame and counts the damage hue in
+## the rect the struck body projects to:
+##
+##   baseline -> one real blow -> the rect gains red -> a control rect elsewhere
+##   does not -> the rect falls back after the float's lifetime -> the SAME blow
+##   with the show-damage switch off adds nothing -> a body BEHIND the camera
+##   draws nothing at all.
+##
+## The blow goes through the shipping path (`Enemy.take_damage` resolves the hit
+## and emits `EventHub.damage_dealt`; the real bridge hears it and the real
+## DamageNumbers draws it). The baseline subtraction is what makes this a
+## receipt: a scene element inside the rect is present in BOTH frames.
+func _leg_damage_float() -> bool:
+	print("  -- 5. the damage float, in pixels (llvmpipe: frames land seconds apart)")
+	var ok := true
+	var svc = root.get_node_or_null("SpawnService")
+	var pm = root.get_node_or_null("PlayerManager")
+	var hub = root.get_node_or_null("EventHub")
+	ok = _check("5.1 SpawnService + PlayerManager + EventHub are up",
+		svc != null and pm != null and hub != null) and ok
+	if svc == null or pm == null or hub == null:
+		return ok
+
+	# The camera that DRAWS is the one the float unprojects through. A camera
+	# added here would be a SECOND one: the globe world installs its own and
+	# re-makes it current every physics frame, so the band would be measured
+	# against a projection the float was never placed in (measured: the first
+	# draft's band agreed with the drawn float by luck, on a camera the number
+	# did not use). Read the drawing camera; add one only when a bare boot has
+	# none.
+	var vp := root.get_viewport()
+	var cam: Camera3D = vp.get_camera_3d()
+	var added_camera := false
+	if cam == null:
+		cam = Camera3D.new()
+		cam.name = "ProbeCamera"
+		cam.current = true
+		root.add_child(cam)
+		cam.look_at_from_position(Vector3(3.0, 8.0, 12.0), Vector3(4.0, 1.0, 0.0), Vector3.UP)
+		added_camera = true
+	ok = _check("5.3b the drawing camera is resolved (a probe camera only when absent)",
+		cam != null, "added=%s" % str(added_camera)) and ok
+
+	# The real faces: the bridge installed the way HudLayer installs it, on a
+	# CanvasLayer, so the frame carries the shipping DamageNumbers layer.
+	var hud := CanvasLayer.new()
+	hud.name = "ProbeHud"
+	root.add_child(hud)
+	var bridge = load("res://ui/hud/combat_feedback_bridge.gd").new()
+	bridge.name = "CombatFeedbackBridge"
+	hud.add_child(bridge)
+	bridge.bind(hud)
+	var dn = hud.get_node_or_null("DamageNumbers")
+	ok = _check("5.2 the bridge builds its DamageNumbers on the probe HUD", dn != null) and ok
+	if dn == null:
+		return ok
+
+	# Training dummies: a wolf swings back, and its retaliation is a second
+	# number in a leg that grades ONE blow.
+	var hero = svc.spawn_enemy_direct("training_dummy", Vector3(2.0, 0.0, 0.0),
+		"zone_starter_plains", 1, -1, false)
+	var target = svc.spawn_enemy_direct("training_dummy", Vector3(4.0, 0.0, 0.0),
+		"zone_starter_plains", 1, -1, false)
+	ok = _check("5.3 a hero and a struck body are spawned", hero != null and target != null) and ok
+	if hero == null or target == null:
+		return ok
+	pm.set_local_player(hero)
+	await _wait_frames(4)
+
+	var screen: Vector2 = vp.get_visible_rect().size
+	if cam == null:
+		ok = _check("5.3c a camera draws the frame", false) and ok
+		return ok
+	ok = _check("5.3c the struck body is in front of the drawing camera",
+		not cam.is_position_behind((target as Node3D).global_position)) and ok
+	var at: Vector2 = cam.unproject_position((target as Node3D).global_position)
+	ok = _check("5.3d the struck body projects inside the viewport rect",
+		Rect2(Vector2.ZERO, screen).has_point(at), "at=%s screen=%s" % [str(at), str(screen)]) and ok
+	# The float spawns at the body's screen point (a random +-30 x / +-20 y) and
+	# rises `_float_distance` (80 px), so the band that must carry ink is that.
+	var band := Rect2(at.x - 70.0, at.y - 120.0, 140.0, 160.0).intersection(
+		Rect2(Vector2.ZERO, screen))
+	# Control: a band of the SAME size, on the same row, far from the body. The
+	# mirror of a centre band is the band itself (measured: the first draft placed
+	# the control on top of the body and compared it with itself), so the control
+	# is an offset band that cannot hold this float.
+	var control := Rect2(24.0, band.position.y, band.size.x, band.size.y)
+	ok = _check("5.0 the control band does not overlap the body's band",
+		not control.intersects(band), "band=%s control=%s" % [str(band), str(control)]) and ok
+
+	var before := _shot("06_float_before")
+	var base_hits := _count_hue(before, band)
+	var base_ctrl := _count_hue(before, control)
+	print("  body at screen %s; band %s has %d red pixels, control %s has %d (before the blow)" % [
+		str(at), str(band), base_hits, str(control), base_ctrl])
+
+	# THE BLOW. `take_damage` is the path every swing ends in: the body resolves
+	# the hit, emits `damage_dealt` on the hub, and the bridge draws.
+	var returned: int = int(target.take_damage(20, hero))
+	await _wait_frames(1)
+	var floats := _damage_floats(dn)
+	var drawn_text := ""
+	var start := Vector2.ZERO
+	if floats.size() > 0:
+		start = floats[0].get("start_pos", Vector2.ZERO)
+		var label = floats[0].get("label", null)
+		if label != null:
+			drawn_text = str(label.text)
+	ok = _check("5.4 one real blow draws exactly one damage float", floats.size() == 1,
+		"take_damage(20) returned %d, the float reads '%s', floats=%d" % [
+			returned, drawn_text, floats.size()]) and ok
+	ok = _check("5.5 the float is placed inside the body's projected band",
+		floats.size() > 0 and band.has_point(start),
+		"start=%s band=%s" % [str(start), str(band)]) and ok
+
+	var hit_img := _shot("07_float_drawn")
+	var hit_hits := _count_hue(hit_img, band)
+	var hit_ctrl := _count_hue(hit_img, control)
+	ok = _check("5.6 the blow DRAWS red float pixels in the body's band (baseline + 20)",
+		hit_hits >= base_hits + 20,
+		"red pixels %d -> %d (%+d)" % [base_hits, hit_hits, hit_hits - base_hits]) and ok
+	ok = _check("5.7 the control band elsewhere gained no red pixels",
+		hit_ctrl <= base_ctrl + 2,
+		"control %s red pixels %d -> %d" % [str(control), base_ctrl, hit_ctrl]) and ok
+
+	# The float lives `_float_duration` (1.5 s) of WALL clock. Wait it out and the
+	# band must return to the scene's own colour -- this is what shows the ink
+	# was the float and not something that lives in that rect.
+	await create_timer(2.0).timeout
+	var expired := _shot("08_float_expired")
+	var late_hits := _count_hue(expired, band)
+	ok = _check("5.8 the band falls back to baseline after the float's lifetime",
+		late_hits <= base_hits + 2,
+		"red pixels %d -> %d (baseline %d)" % [hit_hits, late_hits, base_hits]) and ok
+
+	# The negative control a stray HUD element cannot pass: the SAME blow with the
+	# account's show-damage switch OFF must draw nothing and add no ink.
+	dn.set_show_damage(false)
+	await _wait_frames(2)
+	var off_base := _count_hue(_shot("09_switch_off_before"), band)
+	target.take_damage(20, hero)
+	await _wait_frames(2)
+	var off_hits := _count_hue(_shot("10_switch_off_blow"), band)
+	ok = _check("5.9 show-damage OFF draws no float and adds no ink for the same blow",
+		_damage_floats(dn).is_empty() and off_hits <= off_base + 2,
+		"floats=%d red pixels %d -> %d" % [_damage_floats(dn).size(), off_base, off_hits]) and ok
+	dn.set_show_damage(true)
+
+	# The authored skip, proven with the count rather than a comment: a body
+	# BEHIND the camera plane unprojects to a mirrored point, so its number would
+	# float over the world in front of the player. The law draws nothing.
+	# Behind the DRAWING camera by construction, so this leg does not depend on
+	# where the world happened to put its camera.
+	var behind: Vector3 = cam.global_position + cam.global_transform.basis.z * 12.0
+	var back = svc.spawn_enemy_direct("training_dummy", behind,
+		"zone_starter_plains", 1, -1, false)
+	if _check("5.10 a body behind the camera is spawned", back != null):
+		ok = _check("5.10b the spawned body really is behind the drawing camera",
+			cam.is_position_behind((back as Node3D).global_position),
+			"body=%s camera=%s" % [str(behind), str(cam.global_position)]) and ok
+		await _wait_frames(2)
+		back.take_damage(15, hero)
+		await _wait_frames(2)
+		var back_hits := _count_hue(_shot("11_behind_camera_blow"), band)
+		ok = _check("5.11 a body behind the camera draws no float and no ink",
+			_damage_floats(dn).is_empty() and back_hits <= base_hits + 2,
+			"floats=%d red pixels %d (baseline %d)" % [
+				_damage_floats(dn).size(), back_hits, base_hits]) and ok
+
+	if added_camera:
+		cam.queue_free()
+	hud.queue_free()
+	await _wait_frames(1)
+	return ok

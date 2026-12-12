@@ -97,6 +97,14 @@ var _dn: Node = null
 var _hero = null
 var _npc_a = null
 var _npc_b = null
+## What the live region actually said, and what the notification pipeline
+## actually sent. A whiff's words are the thing graded in leg 5b, so they are
+## recorded from the two surfaces that carry them rather than inferred from
+## the bridge's source.
+var _a11y: Node = null
+var _notif: Node = null
+var _spoken: Array = []
+var _toasts: Array = []
 
 
 func _initialize() -> void:
@@ -111,6 +119,34 @@ func _check(cond: bool, label: String, detail: String = "") -> bool:
 		_fail += 1
 		printerr("FAIL  %s%s" % [label, ("  (" + detail + ")") if detail != "" else ""])
 	return cond
+
+
+func _on_spoken(text: String, politeness: int) -> void:
+	_spoken.append({"text": text, "politeness": politeness})
+
+
+func _on_notification_sent(entity_id: String, notification: Dictionary) -> void:
+	_toasts.append({"to": entity_id, "message": str(notification.get("message", ""))})
+
+
+## Emit ONE whiff and report the sentence the player would hear plus the toast
+## the notification pipeline sent. An empty string means nothing was said --
+## a silent whiff is a measurement, not a pass.
+func _whiff(attacker, defender, outcome: int) -> Dictionary:
+	var spoken_before: int = _spoken.size()
+	var toasts_before: int = _toasts.size()
+	_hub.hit_resolved.emit(attacker, defender, {"hit_result": outcome}, null, 0)
+	var waited := 0.0
+	while _spoken.size() <= spoken_before and waited < 4.0:
+		await create_timer(0.02).timeout
+		waited += 0.02
+	var said: String = ""
+	if _spoken.size() > spoken_before:
+		said = str(_spoken[_spoken.size() - 1].get("text", ""))
+	var toast: String = ""
+	if _toasts.size() > toasts_before:
+		toast = str(_toasts[_toasts.size() - 1].get("message", ""))
+	return {"said": said, "toast": toast}
 
 
 func _rows() -> Array[String]:
@@ -276,6 +312,90 @@ func _run() -> void:
 	await process_frame
 	_check(_row_count() == 1, "a whiff against the hero writes one log row",
 		"rows=%d %s" % [_row_count(), str(_rows())])
+
+	# -- 5b. a whiff's WORDS name the right body ------------------------------
+	# Round 87's hypothesis, measured here rather than read off the source: a
+	# whiff AGAINST the hero spoke "You miss.", which names the hero's swing
+	# for a blow the hero never threw. The feed's Miss line therefore could not
+	# be attributed to a body, and that is why round 85's twelve Miss lines went
+	# unexplained. Each leg prints what the live region and the toast carried.
+	_a11y = root.get_node_or_null("A11yService")
+	_notif = root.get_node_or_null("NotificationService")
+	# A body at full health regenerates nothing, and a pending line from an
+	# earlier leg would be read as this leg's own sentence. Both are drained so
+	# the only line in the window is the whiff under test.
+	_hero.heal(100000)
+	var drain := 0.0
+	while drain < 5.0 and (_a11y == null or int(_a11y.pending_announcements()) > 0):
+		await create_timer(0.02).timeout
+		drain += 0.02
+	if _check(_a11y != null and _a11y.has_method("announce"),
+			"A11yService is up, so a spoken whiff is measurable"):
+		if not _a11y.announcement_spoken.is_connected(_on_spoken):
+			_a11y.announcement_spoken.connect(_on_spoken)
+	if _check(_notif != null and _notif.has_signal("notification_sent"),
+			"NotificationService is up, so a whiff toast is measurable"):
+		if not _notif.notification_sent.is_connected(_on_notification_sent):
+			_notif.notification_sent.connect(_on_notification_sent)
+
+	# 1. The hero swings and misses: the sentence is the hero's own swing.
+	var w := await _whiff(_hero, _npc_a, CombatMath.HitResult.MISS)
+	_check(str(w.said) == "Your attack missed.",
+		"a MISS the hero threw speaks about the hero's attack ('%s')" % str(w.said))
+	_check(str(w.toast) == str(w.said),
+		"the miss toast repeats the spoken words ('%s')" % str(w.toast))
+
+	# 2. The hero is the DEFENDER: the attacker's aim failed, so the sentence
+	# must not say the hero missed anything.
+	w = await _whiff(_npc_a, _hero, CombatMath.HitResult.MISS)
+	_check(str(w.said) == "The attack missed you.",
+		"a MISS against the hero names the ATTACK, not the hero ('%s')" % str(w.said))
+	_check(not str(w.said).begins_with("You miss"),
+		"the hero is never told they missed a swing they did not throw ('%s')" % str(w.said))
+	_check(str(w.toast) == str(w.said),
+		"the defender's miss toast repeats the spoken words ('%s')" % str(w.toast))
+
+	# 3. A dodge IS the defender's own act: the sentence keeps the hero as the
+	# actor, and it is one sentence on both surfaces.
+	w = await _whiff(_npc_a, _hero, CombatMath.HitResult.EVADE)
+	_check(str(w.said) == "You dodge.", "a dodge against the hero says the hero dodged ('%s')" % str(w.said))
+	_check(str(w.toast) == str(w.said), "the dodge toast repeats the spoken words ('%s')" % str(w.toast))
+
+	# 4. A parry reads as a parry on both sides (the attacker's swing was
+	# parried, not "missed").
+	w = await _whiff(_npc_a, _hero, CombatMath.HitResult.PARRY)
+	_check(str(w.said) == "You parry.", "a parry against the hero says the hero parried ('%s')" % str(w.said))
+	w = await _whiff(_hero, _npc_a, CombatMath.HitResult.EVADE)
+	_check(str(w.said) == "Your attack was dodged.",
+		"the hero's dodged swing says it was DODGED, not merely missed ('%s')" % str(w.said))
+	_check(str(w.toast) == str(w.said),
+		"the attacker's dodge toast repeats the spoken words ('%s')" % str(w.toast))
+
+	# 5. A second identical whiff is a second event. The bridge announces with a
+	# KEY for this reason: an unkeyed repeat inside A11yService's 1.5 s window is
+	# dropped, and a real dodge would go silent.
+	await _whiff(_npc_a, _hero, CombatMath.HitResult.EVADE)
+	var spoken_before: int = _spoken.size()
+	_hub.hit_resolved.emit(_npc_a, _hero, {"hit_result": CombatMath.HitResult.EVADE}, null, 0)
+	var waited := 0.0
+	while _spoken.size() <= spoken_before and waited < 4.0:
+		await create_timer(0.02).timeout
+		waited += 0.02
+	var repeat_said: String = ""
+	if _spoken.size() > spoken_before:
+		repeat_said = str(_spoken[_spoken.size() - 1].get("text", ""))
+	_check(repeat_said == "You dodge.",
+		"a second identical whiff still speaks ('%s' after %d spoken lines)" % [repeat_said, _spoken.size()])
+
+	# 6. A whiff between two other bodies still toasts nothing to the hero
+	# (the log-row half of the same split is leg 5 above).
+	var toast_before: int = _toasts.size()
+	_hub.hit_resolved.emit(_npc_a, _npc_b, {"hit_result": CombatMath.HitResult.MISS}, null, 0)
+	await create_timer(0.6).timeout
+	_check(_toasts.size() == toast_before,
+		"a whiff between two other bodies toasts nothing to the hero",
+		"toasts +%d %s" % [_toasts.size() - toast_before, str(_toasts)])
+	_log.rows.clear()
 
 	# -- 6. kills: the hero's credit only -------------------------------------
 	_log.rows.clear()

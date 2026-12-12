@@ -273,14 +273,24 @@ async function approach(cmd) {
 	const trail = [];
 	let dist = null;
 	let prev = null;
-	let dir = 'forward';
+	let grew = 0;
 	let flips = 0;
 	let bursts = 0;
+	let holding = false;
+	// HOLD the key between samples. Measured 2026-12-12 on the wasm client:
+	// the page draws 0.3-0.5 frames per second, and Godot clamps one physics
+	// delta, so a 500 ms burst is ONE frame and moves ~0.3 m while the body
+	// reports `moving`. The old loop halted every 750 ms, so the gap closed
+	// ~0.15 m per probe and the "did not close" test fired on that noise,
+	// turning a walk that was working into a walk that looked lost. A hold of
+	// 1.5 s, and a flip only when the gap opens twice in a row, is the same
+	// law at the frame rate this client actually delivers.
 	while (Date.now() < end) {
 		const cast = await act('attack', { skill: slot });
 		if (cast.ok === true) {
 			// Accepted by the SAME reach the cast asks, so this is a cast that
 			// happened, not a swing logged at 100 m (round 59's defect).
+			if (holding) await act('stop');
 			return { ok: true, landed: true, distance: dist === null ? null : +dist.toFixed(2), trail, bursts, target, cast };
 		}
 		const reason = String(cast.reason || '');
@@ -291,24 +301,28 @@ async function approach(cmd) {
 		if (!Number.isFinite(from_field) && !m) {
 			// A cooldown is not a distance refusal: wait it out, do not walk.
 			if (/cool|cooldown/i.test(reason)) { await sleep(700); continue; }
+			if (holding) await act('stop');
 			return { ok: false, reason: 'the attack refused for another reason: ' + reason, trail, target };
 		}
 		dist = Number.isFinite(from_field) ? from_field : parseFloat(m[1]);
 		trail.push(+dist.toFixed(2));
 		if (dist <= reach) {
+			if (holding) await act('stop');
 			return { ok: true, in_reach: true, landed: false, distance: +dist.toFixed(2), trail, bursts, target, cast };
 		}
-		if (prev !== null && dist >= prev - 0.05 && flips < 3) {
-			dir = dir === 'forward' ? 'back' : 'forward';
+		grew = prev !== null && dist > prev + 0.25 ? grew + 1 : 0;
+		if (grew >= 2 && flips < 2) {
+			if (holding) { await act('stop'); holding = false; }
+			await act('look', { yaw: 180 * Math.PI / 180 * 1000, pitch: 0 });
 			flips += 1;
+			grew = 0;
 		}
 		prev = dist;
-		await act('move', { [dir]: 1 });
-		await sleep(500);
-		await act('stop');
-		await sleep(250);
+		if (!holding) { await act('move', { forward: 1 }); holding = true; }
+		await sleep(1500);
 		bursts += 1;
 	}
+	if (holding) await act('stop');
 	return { ok: false, reason: `timed out walking into reach (last ${dist} m)`, trail, target };
 }
 

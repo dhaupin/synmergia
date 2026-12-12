@@ -271,9 +271,11 @@ func _on_combat_heal(source, target, amount: int) -> void:
 ##   Landed hit  -> damage float + log line arrive via damage_dealt (the
 ##                  target's take_damage path); blocks also get their
 ##                  "Blocked X" annotation here.
-##   Whiff       -> defender-side "Miss/Dodge/Parry" float, log line, and
-##                  a toast when the LOCAL player is the defender (you
-##                  dodged) or attacker (your swing missed).
+##   Whiff       -> defender-side "Miss/Dodge/Parry" float, log line, and one
+##                  sentence + one toast when the LOCAL player is a party to
+##                  the swing. The words name the SIDE (`_whiff_words`): a
+##                  whiff AGAINST the hero is the attacker's aim failing, not
+##                  the hero's own swing going wide.
 func _on_hit_resolved(attacker, defender, outcome: Dictionary, _skill, amount: int) -> void:
 	var outcome_id: int = int(outcome.get("hit_result", CombatMath.HitResult.HIT))
 	if outcome_id == CombatMath.HitResult.HIT and not bool(outcome.get("is_crit", false)):
@@ -306,16 +308,22 @@ func _on_hit_resolved(attacker, defender, outcome: Dictionary, _skill, amount: i
 
 	# The spoken half rides the same split as the toast below: the local
 	# player hears the whiff they suffered or dealt, not every swing.
+	# Measured before this fix (round 88 receipt): a MISS against the hero spoke
+	# "You miss." -- the hero never swung, so the feed named the wrong body's
+	# swing and round 87's Miss line could not be attributed to anyone. The line
+	# is KEYED because A11yService drops an unkeyed repeat inside 1.5 s: the
+	# measured second identical dodge was never spoken, and a real dodge is not
+	# noise. Keyed lines coalesce, they never drop.
 	if local != null and CombatMath.is_whiff(outcome_id):
 		if defender == local:
-			_announce("You %s." % label.to_lower())
+			_announce(_whiff_words(outcome_id, true), UIStyles.LIVE_POLITE, "whiff")
 		elif attacker == local:
-			_announce("Your attack missed.")
+			_announce(_whiff_words(outcome_id, false), UIStyles.LIVE_POLITE, "whiff")
 
-	# Defender toasts through the legacy notify_combat pipeline: the local
-	# player sees DODGE/PARRY/BLOCK when THEY defend, and a miss notice
-	# when their own swing whiffs. notify_combat rewrites the message for
-	# the known types, so pass a short payload.
+	# The toast is the same sentence the voice speaks, so the two surfaces
+	# cannot disagree about whose swing it was. It rides the legacy
+	# notify_combat pipeline; "WHIFF" is not one of the types that pipeline
+	# rewrites, so the words arrive verbatim.
 	if local == null:
 		return
 	var notif = get_node_or_null("/root/NotificationService")
@@ -323,11 +331,30 @@ func _on_hit_resolved(attacker, defender, outcome: Dictionary, _skill, amount: i
 		return
 	if CombatMath.is_whiff(outcome_id):
 		if defender == local:
-			notif.notify_combat(str(local.entity_id), label.to_upper(), label, true)
+			notif.notify_combat(str(local.entity_id), "WHIFF", _whiff_words(outcome_id, true), true)
 		elif attacker == local:
-			notif.notify_combat(str(local.entity_id), "MISS", label, false)
+			notif.notify_combat(str(local.entity_id), "WHIFF", _whiff_words(outcome_id, false), false)
 	elif outcome_id == CombatMath.HitResult.BLOCK and defender == local:
 		notif.notify_combat(str(local.entity_id), "BLOCK", label, true)
+
+
+## The words for one whiff, per SIDE. `is_defender` is the local player's side
+## of the swing, and every arm names an act that body really did:
+##   MISS   -> the attacker's aim failed; the defender did nothing at all, so
+##             only the ATTACK is the subject ("The attack missed you.").
+##   EVADE  -> the defender dodged; the attacker's swing was dodged.
+##   PARRY  -> the defender parried; the attacker's swing was parried.
+##   IMMUNE -> nothing landed and nobody dodged; the blow had no effect.
+static func _whiff_words(outcome_id: int, is_defender: bool) -> String:
+	match outcome_id:
+		CombatMath.HitResult.EVADE:
+			return "You dodge." if is_defender else "Your attack was dodged."
+		CombatMath.HitResult.PARRY:
+			return "You parry." if is_defender else "Your attack was parried."
+		CombatMath.HitResult.IMMUNE:
+			return "The attack had no effect on you." if is_defender else "Your attack had no effect."
+		_:
+			return "The attack missed you." if is_defender else "Your attack missed."
 
 
 ## Crit toast through the typed-Kind pipeline (3s window dedupe so a

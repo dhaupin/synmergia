@@ -107,6 +107,15 @@ def build_body():
     parts.append(box("boot_r", (0.15, 0.22, 0.10), (0.11, 0.04, 0.05), MAT_DARK))
     parts.append(box("leg_l", (0.13, 0.13, 0.44), (-0.11, 0, 0.34), MAT_ROBE))
     parts.append(box("leg_r", (0.13, 0.13, 0.44), (0.11, 0, 0.34), MAT_ROBE))
+    # Round 88: HIS ankle, measured. A boot tops out at z 0.10 and the hem
+    # trim starts at z 0.115, so 10 mm of air stood between them -- the only
+    # gap left on this body. The library's shared ankle ring sits at z
+    # 0.09..0.18, which is INSIDE this boot (and its shoulder root at z 1.185
+    # is 155 mm under this body's shoulder), which is why lifting the eight
+    # shared fillers onto the elder closed nothing. One collar per foot spans
+    # both faces, 30 mm over each.
+    parts.append(box("ankle_seal_l", (0.17, 0.24, 0.12), (-0.11, 0.04, 0.095), MAT_DARK))
+    parts.append(box("ankle_seal_r", (0.17, 0.24, 0.12), (0.11, 0.04, 0.095), MAT_DARK))
 
     # The robe: three layers, widest at the hem. Cones, so the silhouette
     # reads as cloth rather than a barrel.
@@ -202,6 +211,7 @@ def assign_weights(parts, arm):
     # classic low-poly smear on a robe made of stacked cones.
     groups = {
         "boot_l": ["shin_l"], "boot_r": ["shin_r"],
+        "ankle_seal_l": ["shin_l"], "ankle_seal_r": ["shin_r"],
         "leg_l": ["thigh_l", "shin_l"], "leg_r": ["thigh_r", "shin_r"],
         "robe_hem": ["hips", "thigh_l", "thigh_r"],
         "robe_trim_hem": ["hips"],
