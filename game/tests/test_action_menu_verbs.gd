@@ -164,6 +164,50 @@ func _run() -> void:
 	_check(x == null or not x.accessibility_name.contains("stray_ankh"),
 		"the close control carries no internal id")
 
+	print("--- a menu never covers an open panel (round 79) ---")
+	# The pixel pass read "Actions: Town Guard" drawn on the bag's cells
+	# (artifacts/play/round78/bag_after.png): the bag is z 500 and a menu is
+	# z 350, so the rows under it were dead. The law is a pure answer, so it is
+	# proven here without a HUD.
+	var canvas := Vector2(1280, 720)
+	var bag := Rect2(Vector2(828, 12), Vector2(440, 572))
+	var menu_size := Vector2(200, 300)
+	var placed: Vector2 = MenuLib.place_beside(Vector2(900, 40), menu_size, canvas, [bag])
+	_check(not Rect2(placed, menu_size).intersects(bag),
+		"a menu pointed at the open bag moves off it (%s)" % str(placed))
+	_check(Rect2(Vector2.ZERO, canvas).encloses(Rect2(placed, menu_size)),
+		"and stays inside the frame (%s)" % str(placed))
+	var free_at: Vector2 = MenuLib.place_beside(Vector2(120, 90), menu_size, canvas, [bag])
+	_check(free_at.distance_to(Vector2(120, 90)) < 1.0,
+		"with no panel in the way the pointer wins (%s)" % str(free_at))
+	# A keep-out covering the whole frame leaves nowhere to stand: the pointer
+	# still wins, so the menu is never pushed off screen.
+	var everywhere := Rect2(Vector2.ZERO, canvas)
+	var stuck: Vector2 = MenuLib.place_beside(Vector2(40, 40), menu_size, canvas, [everywhere])
+	_check(Rect2(Vector2.ZERO, canvas).encloses(Rect2(stuck, menu_size)),
+		"a panel covering the frame leaves the menu inside it (%s)" % str(stuck))
+
+	# The menu is not always a child of a CanvasLayer: the target frame's own
+	# menu is its child, so a LOCAL write landed at frame origin + answer
+	# (measured (628, 298) drawn at (1068, 406), i.e. under the bag).
+	var host := Control.new()
+	host.name = "NestedHost"
+	host.position = Vector2(440, 108)
+	root.add_child(host)
+	await process_frame
+	var nested: Control = MenuLib.new()
+	host.add_child(nested)
+	await process_frame
+	nested.show_menu(Vector2(300, 200), "stray_ankh", Entity.EntityType.OBJECT)
+	await process_frame
+	var nested_panel: Control = nested.get_node_or_null("Panel")
+	_check(nested_panel != null and nested_panel.global_position.distance_to(Vector2(300, 200)) < 1.0,
+		"a menu inside a parent still opens at the POINT (%s)"
+			% str(nested_panel.global_position if nested_panel != null else Vector2.ZERO))
+	nested.queue_free()
+	host.queue_free()
+	await process_frame
+
 	print("--- the id -> words fallback, and its refusal ---")
 	_check(MenuLib.readable_target_name("village_ankh_VillageAnkh") == "Village Ankh",
 		"a camel segment is read as words (%s)" % MenuLib.readable_target_name("village_ankh_VillageAnkh"))

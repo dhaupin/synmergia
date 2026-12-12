@@ -17,6 +17,9 @@ var _hp_label: Label
 var _mp_label: Label
 var _buff_container: HBoxContainer
 var _debuff_container: HBoxContainer
+## The two effect rows, kept so the empty-chrome law can switch them.
+var _buffs_row: HBoxContainer
+var _debuffs_row: HBoxContainer
 var _class_label: Label
 var _guild_label: Label
 var _class_icon: TextureRect
@@ -284,7 +287,9 @@ func _setup_ui() -> void:
 
 	# Buffs row
 	var buffs_row := HBoxContainer.new()
+	buffs_row.name = "Buffs Row"
 	vbox.add_child(buffs_row)
+	_buffs_row = buffs_row
 
 	var buffs_label := Label.new()
 	buffs_label.text = "Buffs:"
@@ -297,7 +302,9 @@ func _setup_ui() -> void:
 
 	# Debuffs row
 	var debuffs_row := HBoxContainer.new()
+	debuffs_row.name = "Debuffs Row"
 	vbox.add_child(debuffs_row)
+	_debuffs_row = debuffs_row
 
 	var debuffs_label := Label.new()
 	debuffs_label.text = "Debuffs:"
@@ -308,6 +315,8 @@ func _setup_ui() -> void:
 	_debuff_container = HBoxContainer.new()
 	_debuff_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	debuffs_row.add_child(_debuff_container)
+	# An empty frame draws no headers at all (see _apply_effect_chrome).
+	_apply_effect_chrome(0, 0)
 
 	# Mouse input
 	mouse_filter = Control.MOUSE_FILTER_PASS
@@ -556,11 +565,33 @@ func _refresh_effects() -> void:
 	_clear_effects(_buff_container)
 	_clear_effects(_debuff_container)
 
+	var buffs := 0
+	var debuffs := 0
 	for effect_id in _target_effects:
 		var effect: Dictionary = _target_effects[effect_id]
+		# `target_data` is the target's own render dict, parked in this map so
+		# the action menu can read it (see _update_display). It is NOT an
+		# effect: drawing it put one nameless icon under "Buffs:" on every
+		# target that had no effects at all.
+		if str(effect_id) == "target_data" or not effect.has("id"):
+			continue
 		var is_debuff: bool = effect.get("is_debuff", false)
 		var container := _debuff_container if is_debuff else _buff_container
 		_add_effect_icon(container, effect)
+		if is_debuff:
+			debuffs += 1
+		else:
+			buffs += 1
+	_apply_effect_chrome(buffs, debuffs)
+
+
+## NOTHING TO SHOW DRAWS NOTHING (round 79). Both headers were built once and
+## left visible for every target, so a Town Guard with no effects showed a green
+## "Buffs:" and a red "Debuffs:" with no icon under either -- measured in
+## artifacts/play/round78/bag_after.png at x 272..320. The rule is the ONE law
+## `UIStyles.show_effect_rows`, shared with the player's own effects bar.
+func _apply_effect_chrome(buffs: int, debuffs: int) -> void:
+	UIStyles.show_effect_rows(_buffs_row, _debuffs_row, buffs, debuffs)
 
 func _clear_effects(container: HBoxContainer) -> void:
 	for child in container.get_children():
@@ -605,6 +636,7 @@ func _build_effect_tooltip(effect: Dictionary) -> String:
 func _on_target_cleared(_previous_target) -> void:
 	_target_id = ""
 	_target_effects.clear()
+	_apply_effect_chrome(0, 0)
 	hide()
 
 func _update_display(data: Dictionary) -> void:
@@ -724,6 +756,8 @@ func clear_target() -> void:
 	_show_health = true
 	_show_level = true
 	_show_mana = false
+	_target_effects.clear()
+	_apply_effect_chrome(0, 0)
 	hide()
 	_speak_state()
 
@@ -831,6 +865,11 @@ func _update_effect_timers(delta: float) -> void:
 					var tooltip_name: String = str(child.tooltip_text).get_slice("[b]", 1).get_slice("[/b]", 0)
 					for eid in _target_effects:
 						var effect: Dictionary = _target_effects[eid]
+						# An effect with NO authored duration never runs out. The old
+						# read took `remaining` as 0 and erased it on the first frame,
+						# so a permanent effect flashed for one frame and vanished.
+						if not effect.has("remaining"):
+							continue
 						if effect.get("name", "") == tooltip_name:
 							var remaining: float = effect.get("remaining", 0) - delta
 							effect.remaining = remaining

@@ -18,6 +18,68 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12b -- round 79: the last two defects of the bag frame, and a slice that cannot lie
+
+Three asks from the round-78 receipt, all closed on `cairn`:
+
+1. **The stray `Buffs:` / `Debuffs:` headers were the TARGET FRAME, not the
+   effects bar.** Round 78 had given `buff_bar` an empty law, so the headers
+   still in `round78/bag_after.png` came from `target_frame.gd`, which built
+   both rows once and never switched them. The law is now ONE static,
+   `UIStyles.show_effect_rows(buffs_row, debuffs_row, buffs, debuffs,
+   filter_bar)`, and both widgets call it. Two defects fell out of writing the
+   gate: `target_data` (the frame's own render dict, parked in
+   `_target_effects`) was counted as an effect, and a permanent effect (no
+   `remaining` key) was erased on the first processed frame. Both fixed.
+   Gates: `test_hud_hint_chrome` `_leg_target_frame_empty_chrome` (no target,
+   no effects, one buff, one debuff, removal, a permanent buff that survives a
+   frame, a cleared frame).
+2. **A context menu never covers an open panel.** The law is
+   `ActionMenu.place_beside(at, size, canvas, keep_outs)` -- a pure answer, so
+   `test_action_menu_verbs` proves it without a HUD -- and `_place_panel_at`
+   feeds it the pointer, the menu's box and the rects of the open panels from
+   the ONE registry (`MenuManager._open_panels`). Three measured traps, each
+   now pinned: the panel's own `get_global_rect()` is **(0,0,0,0)** (the plate
+   is the `Panel` child -- `ActionMenu.drawn_rect`), the first size estimate is
+   **148 px against a drawn 390 px** (re-place on `resized`, largest box wins),
+   and `position` is PARENT space while the pointer, keep-outs and canvas are
+   canvas space (a target frame's menu drew at frame origin + answer,
+   `(628,298)` landing at `(1068,406)` under the bag -- now `global_position`).
+   `test_chrome_no_overlap` opens the REAL bag in the REAL HUD at 800x450,
+   1280x720 and 1920x1080, points a real menu at its centre, and reads both
+   rects (1280x720: menu `(628, 298) 200x148`, bag `(828, 12) 440x572`).
+3. **A script error inside a slice fails the test.** A slice prints the
+   harness's own footer (`=== PLAYTHROUGH: 12/12 beats passed ===`) AFTER a
+   stage dies, so the verdict helper read it as "asserted, then finished" and
+   the runner said PASS. `scripts/vacuous_check.sh` now takes a third argument,
+   `--strict-errors`, and `scripts/godot_test_runner.sh` passes it to every
+   test whose file extends `slice_harness.gd`. Proven on a throwaway slice that
+   printed one PASS and then called a method on null: the run's own log shows
+   `=== SLICE CRASH PROBE: 1/1 beats passed ===`, and the runner now reports
+   **FAIL (a script error inside the run, line 1530)**. The helper's self-test
+   grew four cases (17 -> 21) and `test_vacuous_guard` pins the wiring.
+
+The rig learned one verb this round so the frame could be taken the way a
+player does it: `play click "<label>" --button right` presses the RIGHT mouse
+button (`session.mjs` passes `{ button }` to `page.mouse.click`), which is the
+only way to open the world's context menu.
+
+Re-exported with `bash scripts/pack_web.sh` (30 MB); `web/game.pck.hash` was
+restored to HEAD. Frames: `artifacts/play/round79/bag_after.png` (bag open, the
+context menu standing clear of it at canvas x 610..830, and no effect headers
+under the target's name) and `artifacts/play/round79/hud_after.png` (the bare
+HUD: no headers, no dev readout).
+
+Checks run together: `test_chrome_no_overlap`, `test_hud_hint_chrome`,
+`test_action_menu_verbs`, `test_vacuous_guard`, `test_seat_frame`,
+`test_quest_tracker` -- **6 passed, 0 failed**; `--lint-sets` OK;
+`scripts/vacuous_check.sh --self-test` 21/21; `test_agent_play_rig.mjs` and
+`test_see_parity.mjs` exit 0.
+
+Open from this round: the bag still covers the minimap while it is open (a
+menu may, but a later lane may dock it lower); no other panel's pixel pass has
+run against the new keep-out law (`quest_ui`, `character_panel`).
+
 ## 2026-12-12a -- rounds 68-78: eleven rounds of parallel lanes on the MVP loop
 
 Eleven rounds of parallel lanes on `cairn`, each on disjoint files, each with a

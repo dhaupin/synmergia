@@ -51,6 +51,7 @@ func _initialize() -> void:
 	await _leg_no_collision()
 	await _leg_debug_chrome_off()
 	await _leg_empty_buff_chrome()
+	await _leg_target_frame_empty_chrome()
 	await _leg_minimap_chip_marks()
 	print("HUD_HINT_CHROME: %d passed, %d failed" % [_pass, _fail])
 	if _pass == 0:
@@ -402,6 +403,62 @@ func _leg_empty_buff_chrome() -> void:
 	await process_frame
 	_check(not buffs_row.visible and not filter_bar.visible,
 		"the last buff removes the chrome again")
+	stage.queue_free()
+	await process_frame
+
+
+## AN EMPTY TARGET DRAWS NO EFFECT CHROME (round 79). The target frame built a
+## green "Buffs:" and a red "Debuffs:" once and left both visible for every
+## target, so a Town Guard with no effects showed two empty headers over the
+## world (artifacts/play/round78/bag_after.png, x 272..320, under the name). The
+## two effect widgets follow ONE law now: `UIStyles.show_effect_rows`.
+func _leg_target_frame_empty_chrome() -> void:
+	var stage := _stage(Vector2(1280, 720))
+	var frame_script: Script = load("res://ui/components/target_frame.gd")
+	_check(frame_script != null, "the target frame script loads")
+	if frame_script == null:
+		stage.queue_free()
+		return
+	var frame: Control = frame_script.new()
+	stage.add_child(frame)
+	await process_frame
+	await process_frame
+	var buffs_row := frame.find_child("Buffs Row", true, false) as Control
+	var debuffs_row := frame.find_child("Debuffs Row", true, false) as Control
+	_check(buffs_row != null and debuffs_row != null,
+		"the target frame carries its two effect rows")
+	if buffs_row == null or debuffs_row == null:
+		stage.queue_free()
+		await process_frame
+		return
+	_check(not buffs_row.visible and not debuffs_row.visible,
+		"a target frame with no target draws no 'Buffs:' / 'Debuffs:' header")
+	frame.call("set_target", {"id": "probe_wolf", "name": "Wolf", "entity_type": 3})
+	await process_frame
+	_check(not buffs_row.visible and not debuffs_row.visible,
+		"a target with no effects still draws neither header")
+	# No `remaining`: a permanent effect has no timer to run out, and the old
+	# per-frame sweep erased it on the first frame it was drawn.
+	frame.call("_on_effect_added", "probe_wolf",
+		{"id": "buff_probe", "name": "Blessing", "is_debuff": false})
+	await process_frame
+	_check(buffs_row.visible, "one buff shows the buffs row")
+	_check(not debuffs_row.visible, "and leaves the debuffs row hidden")
+	await process_frame
+	_check(buffs_row.visible, "a permanent buff keeps its row (no timer to run out)")
+	frame.call("_on_effect_added", "probe_wolf",
+		{"id": "debuff_probe", "name": "Chill", "is_debuff": true})
+	await process_frame
+	_check(debuffs_row.visible, "one debuff shows the debuffs row")
+	frame.call("_on_effect_removed", "probe_wolf", "buff_probe")
+	frame.call("_on_effect_removed", "probe_wolf", "debuff_probe")
+	await process_frame
+	_check(not buffs_row.visible and not debuffs_row.visible,
+		"removing the last effect hides both rows again")
+	frame.call("clear_target")
+	await process_frame
+	_check(not buffs_row.visible and not debuffs_row.visible,
+		"a cleared frame draws no headers either")
 	stage.queue_free()
 	await process_frame
 

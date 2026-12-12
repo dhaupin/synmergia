@@ -26,6 +26,7 @@ extends SceneTree
 const HUD_SCENE := "res://ui/hud/hud_layer.tscn"
 const CHAT_SCRIPT := "res://ui/components/chat_ui.gd"
 const SELF_FRAME_SCRIPT := "res://ui/hud/self_frame.gd"
+const ACTION_MENU_SCRIPT := "res://ui/components/action_menu.gd"
 const UIStyles := preload("res://ui/components/ui_styles.gd")
 const NOTIF_KIND := preload("res://core/notifications/notification_kind.gd")
 ## The three window classes the HUD must survive: the smallest supported
@@ -298,5 +299,53 @@ func _measure_size(size: Vector2) -> void:
 			_check(not _collides(map_btn.get_global_rect(), strip),
 				"%s: the map chip does not sit in the layer strip (%s vs %s)"
 					% [str(size), map_btn.get_global_rect(), strip])
+
+	# --- a context menu never covers an open panel (round 79) ------------
+	# The bag is a right dock at z 500 and a context menu is z 350, so a menu
+	# placed on the bag had its rows UNDER the bag's plate: measured in
+	# artifacts/play/round78/bag_after.png, where "Actions: Town Guard" stood on
+	# the cells. This leg opens the REAL bag in this HUD, points a REAL
+	# ActionMenu at the bag's centre, and reads both published rects.
+	var mgr := hud.get_node_or_null("MenuManager")
+	_check(mgr != null, "%s: the HUD carries the MenuManager registry" % str(size))
+	if mgr != null:
+		mgr.call("_open_menu_internal", "inventory", Vector3.ZERO)
+		await _wait_frames(3)
+		var bag: Control = mgr.call("_get_panel", "inventory")
+		_check(bag != null and bag.visible, "%s: the bag is open" % str(size))
+		if bag != null and bag.visible:
+			var bag_plate := bag.get_node_or_null("Panel") as Control
+			var bag_rect: Rect2 = bag_plate.get_global_rect() if bag_plate != null else bag.get_global_rect()
+			var menu: Control = load(ACTION_MENU_SCRIPT).new()
+			hud.add_child(menu)
+			await _wait_frames(2)
+			# The registry is the keep-out source: if the menu cannot see the bag
+			# here, it cannot avoid it anywhere.
+			var keep_outs: Array = menu.call("_panel_keep_outs")
+			_check(keep_outs.size() > 0,
+				"%s: the menu sees the open bag as a keep-out (%d)"
+					% [str(size), keep_outs.size()])
+			menu.call("show_menu", bag_rect.get_center(), "entity_41", 2)
+			# The panel's real box settles one layout pass after the open; the
+			# menu re-places itself from the pointer when it does.
+			await _wait_frames(3)
+			# The DRAWN box is the menu's own Panel child: the ActionMenu Control
+			# itself is a zero-size wrapper, and a rect read from it would make
+			# every leg below pass for the wrong reason (measured: S (0, 0)).
+			var menu_panel := menu.get_node_or_null("Panel") as Control
+			var menu_rect: Rect2 = menu_panel.get_global_rect() if menu_panel != null else Rect2()
+			_check(menu_panel != null and menu_rect.size.x > 100.0 and menu_rect.size.y > 40.0,
+				"%s: the menu published a real box to place (menu %s)"
+					% [str(size), menu_rect])
+			_check(not _collides(menu_rect, bag_rect),
+				"%s: a menu pointed at the bag moves clear of it (menu %s, bag %s)"
+					% [str(size), menu_rect, bag_rect])
+			_check(Rect2(Vector2.ZERO, size).encloses(menu_rect),
+				"%s: the placed menu stays inside the window (menu %s)"
+					% [str(size), menu_rect])
+			menu.queue_free()
+			await _wait_frames(2)
+		mgr.call("_close_menu_internal", "inventory")
+		await _wait_frames(2)
 	vp.queue_free()
 	await process_frame

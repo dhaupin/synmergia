@@ -312,8 +312,12 @@ async function command(cmd) {
 		if (!rect) return { ok: false, reason: `no published rect for ${id} (the a11y stream did not name this control yet)` };
 		const x = rect.x + rect.w / 2;
 		const y = rect.y + rect.h / 2;
-		await page.mouse.click(x, y);
-		return { ok: true, id, label, x: Math.round(x), y: Math.round(y), rect };
+		// A RIGHT press is how a player opens the world's context menu
+		// (`globe_player._unhandled_input` -> `_handle_right_click`), so the
+		// rig can take the same path a player does.
+		const button = cmd.button === 'right' ? 'right' : 'left';
+		await page.mouse.click(x, y, { button });
+		return { ok: true, id, label, button, x: Math.round(x), y: Math.round(y), rect };
 	}
 	if (t === 'move') {
 		const dir = cmd.dir || 'forward';

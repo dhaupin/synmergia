@@ -311,6 +311,21 @@ static func apply_panel_title(label: Label) -> void:
 	label.remove_theme_font_size_override("font_size")
 	label.remove_theme_color_override("font_color")
 
+## NOTHING TO SHOW DRAWS NOTHING (the effects chrome law). A row header
+## ("Buffs:", "Debuffs:") and the filter chips explain a LIST. With no icon
+## under them they are stray words over the world: the player's own effects bar
+## drew both headers empty, and then the target frame drew them again over the
+## measured bag frame (artifacts/play/round78/bag_after.png, x 272..320). Two
+## widgets, one rule, so the two can never disagree about when chrome is due.
+static func show_effect_rows(buffs_row: Control, debuffs_row: Control,
+		buffs: int, debuffs: int, filter_bar: Control = null) -> void:
+	if buffs_row != null and is_instance_valid(buffs_row):
+		buffs_row.visible = buffs > 0
+	if debuffs_row != null and is_instance_valid(debuffs_row):
+		debuffs_row.visible = debuffs > 0
+	if filter_bar != null and is_instance_valid(filter_bar):
+		filter_bar.visible = buffs + debuffs > 0
+
 ## The authored token record (radius/space/type scale). Resolved through
 ## DataService and cached for the process.
 ##

@@ -1,9 +1,15 @@
 #!/bin/sh
 # The vacuous-pass verdict -- ONE source for the rule the runner applies and
 # the gate that proves it.
-#
-#   vacuous_check.sh <log> [test-name]   verdict for one finished run
+##   vacuous_check.sh <log> [test-name] [--strict-errors]
+#                                        verdict for one finished run
 #   vacuous_check.sh --self-test         the rule's own cases
+#
+# A SLICE (a test that extends tests/support/slice_harness.gd) prints its own
+# footer at finish, so a crash in the middle of a stage looked exactly like a
+# finished run: receipt, then the footer, then exit 0. The runner reads a
+# slice's log with --strict-errors, where an engine error anywhere fails the
+# run. A test that ASSERTS error handling keeps the default mode.
 #
 # A run that asserted nothing has not passed; it has failed to run. The craft
 # round measured the failure mode: a parse error killed `_run` before the first
@@ -51,9 +57,19 @@ is_exempt() {
 verdict() {
 	log=$1
 	name=${2:-}
+	mode=${3:-}
 	if [ ! -f "$log" ]; then
 		echo "no log at $log"
 		return 1
+	fi
+	# STRICT MODE (a slice): an engine error is a defect, not a control, and
+	# the slice's own footer cannot outvote it.
+	if [ "$mode" = "--strict-errors" ]; then
+		strict_line=$(grep -nE "$CRASH" "$log" | head -1 | cut -d: -f1)
+		if [ -n "$strict_line" ]; then
+			echo "a script error inside the run (line $strict_line; a slice's footer cannot outvote it)"
+			return 1
+		fi
 	fi
 	if grep -qE "$RECEIPT" "$log"; then
 		# A receipt wins over an EARLIER error: a negative-control leg may
@@ -145,6 +161,17 @@ self_test() {
 	expect 1 "$dir/crash_no_footer.log" test_crashed_mid_run
 	expect 0 "$dir/crash_after_footer.log" test_finished_then_teardown
 	expect 0 "$dir/crash_before_footer.log" test_asserted_then_finished
+
+	# THE SLICE LEGS: a slice prints its own footer from the harness, so a stage
+	# that died on a script error still ends with "N/N beats passed". Strict mode
+	# is what the runner applies to a slice; default mode stays for a test that
+	# asserts error handling.
+	printf 'PASS: a leg\nSCRIPT ERROR: Invalid call. Nonexistent function _x\n=== PLAYTHROUGH: 12/12 beats passed ===\n' > "$dir/slice_crash.log"
+	printf 'PASS: a leg\n=== PLAYTHROUGH: 12/12 beats passed ===\n' > "$dir/slice_clean.log"
+	expect 0 "$dir/slice_crash.log" play_vertical_slice
+	expect 1 "$dir/slice_crash.log" play_vertical_slice --strict-errors
+	expect 0 "$dir/slice_clean.log" play_vertical_slice --strict-errors
+	expect 1 "$dir/control.log" test_anything --strict-errors
 
 	[ "$fail" = "0" ] && echo "SELF-TEST: $ok/$total"
 	return "$fail"

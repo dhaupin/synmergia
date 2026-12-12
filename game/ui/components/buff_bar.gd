@@ -217,12 +217,9 @@ func _setup_ui() -> void:
 ## the pair: a filter for effects you do not have is noise, not a control.
 func _apply_empty_law() -> void:
 	var shown := _shown_counts()
-	if _buffs_row != null and is_instance_valid(_buffs_row):
-		_buffs_row.visible = int(shown.x) > 0
-	if _debuffs_row != null and is_instance_valid(_debuffs_row):
-		_debuffs_row.visible = int(shown.y) > 0
-	if _filter_bar != null and is_instance_valid(_filter_bar):
-		_filter_bar.visible = int(shown.x) + int(shown.y) > 0
+	# The rule is `UIStyles.show_effect_rows`: the target frame draws the same
+	# two headers and follows the same law.
+	UIStyles.show_effect_rows(_buffs_row, _debuffs_row, shown.x, shown.y, _filter_bar)
 
 ## The counts the filter actually shows, as one read (x = buffs, y = debuffs).
 func _shown_counts() -> Vector2i:

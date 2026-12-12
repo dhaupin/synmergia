@@ -43,6 +43,9 @@ static func world_extra_verbs(schema_id: String) -> Array:
 ## HUD's menu chip). Opening a menu now closes every other one.
 static var _live: Array = []
 
+## Where the menu was asked to open (the pointer). A resize re-places from it.
+var _opened_at: Vector2 = Vector2.ZERO
+
 ## Menu items
 var _menu_panel: PanelContainer
 var _menu_items: VBoxContainer
@@ -149,11 +152,27 @@ func show_menu(position: Vector2, target_id: String, target_type: int, npc_data:
 	# sorts its child every layout pass, so the old write to
 	# `_menu_panel.global_position` was overridden and every menu drew at the
 	# canvas origin (measured: panel rect (0,0 200x148) for a click at 300,200).
+	# The size must be settled before the placement: a keep-out test reads it.
+	# `get_combined_minimum_size()` is a FIRST estimate -- the theme and the
+	# container settle the real box one layout pass later (measured 148 px then
+	# 390 px tall), so the resize re-places the menu with the true box.
+	_opened_at = position
+	(get_panel() as Control).reset_size()
 	_place_panel_at(position)
+	var placed_panel := get_panel() as Control
+	if placed_panel != null and not placed_panel.resized.is_connected(_on_panel_resized):
+		placed_panel.resized.connect(_on_panel_resized)
 	if not _live.has(self):
 		_live.append(self)
 
 	open("")
+
+## The panel's real box arrived after the first placement: place it again so
+## the keep-out test reads the size the player sees.
+func _on_panel_resized() -> void:
+	if visible:
+		_place_panel_at(_opened_at)
+
 
 func _on_open() -> void:
 	pass
@@ -292,18 +311,125 @@ func _close_label() -> String:
 	var who := _target_words()
 	return "Close Actions" if who == "" else "Close actions for %s" % who
 
-## Put the menu where the player pointed, kept inside the canvas.
+## Put the menu where the player pointed, inside the canvas AND clear of every
+## open panel.
 func _place_panel_at(at: Vector2) -> void:
 	var panel := get_panel()
 	if panel == null:
 		return
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	var canvas := get_viewport_rect().size
-	var size := panel.get_combined_minimum_size()
+	# The box the player sees is the larger of the content minimum and the laid
+	# out size: a keep-out test on the minimum alone lets a taller drawn plate
+	# reach over a panel.
+	var least := panel.get_combined_minimum_size()
+	var size := Vector2(maxf(least.x, panel.size.x), maxf(least.y, panel.size.y))
+	# GLOBAL, not local. The pointer, the keep-out rects and the canvas are all
+	# canvas-space, and a menu is not always a child of a CanvasLayer: the
+	# target frame's menu is its child, so a local write put the menu at the
+	# frame's origin PLUS the answer -- measured (628, 298) drawn at (1068,
+	# 406), i.e. under the bag.
+	panel.global_position = place_beside(at, size, get_viewport_rect().size, _panel_keep_outs())
+
+
+## The rects a menu must not cover. MenuManager owns the panel registry and the
+## z-stack (bag 500 > menus 350), so it is the one source for this list; a
+## second list here would drift from it.
+func _panel_keep_outs() -> Array:
+	var out: Array = []
+	var mgr := _menu_manager()
+	if mgr == null:
+		return out
+	var open: Array = mgr.get("_open_panels")
+	if open == null:
+		return out
+	for panel_name in open:
+		var panel = mgr.call("_get_panel", str(panel_name))
+		if panel is Control and is_instance_valid(panel) \
+				and (panel as Control).visible and (panel as Control).is_inside_tree():
+			var rect := drawn_rect(panel as Control)
+			# A Control that draws nothing is not a keep-out: its own rect is
+			# (0, 0, 0, 0) while the plate it DRAWS sits elsewhere.
+			if rect.size.x > 0.0 and rect.size.y > 0.0:
+				out.append(rect)
+	return out
+
+
+## The box a UIPanel actually DRAWS. A panel subclass keeps its plate in a
+## "Panel" child with an explicit rect; the parent Control stays zero-sized
+## (measured: the bag's own rect is (0, 0, 0, 0) while its plate is
+## (828, 12, 440, 572)), so a keep-out read from the parent kept nothing out.
+static func drawn_rect(control: Control) -> Rect2:
+	if control == null:
+		return Rect2()
+	var plate := control.get_node_or_null("Panel") as Control
+	if plate != null and plate.visible and plate.size.x > 0.0 and plate.size.y > 0.0:
+		return plate.get_global_rect()
+	return control.get_global_rect()
+
+
+## The one panel registry. In the game MenuManager is a CHILD of the HUD layer
+## (`hud_layer.tscn`), not an autoload: the first law read `/root/MenuManager`,
+## found nothing, and the menu then drew over the bag's right column exactly as
+## before (measured: the bag open, the menu's close button on the bag's edge).
+## So ask the tree for the name, and keep the direct path as the first try.
+func _menu_manager() -> Node:
+	var ml := Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree):
+		return null
+	var tree := ml as SceneTree
+	if tree.root == null:
+		return null
+	var direct := tree.root.get_node_or_null(NodePath("MenuManager"))
+	if direct != null and direct.has_method("_get_panel"):
+		return direct
+	var found := tree.root.find_child("MenuManager", true, false)
+	if found != null and found.has_method("_get_panel"):
+		return found
+	return null
+
+
+## THE PLACEMENT LAW, a pure answer so a gate can prove it without a HUD: the
+## pointer wins unless the menu would cover a keep-out. Then the four edges of
+## the box it would cover are tried in order -- left, right, above, below --
+## and the first clear one that fits the canvas wins. Nothing clear means the
+## pointer still wins: a menu pushed off screen helps nobody.
+## The pixel pass measured "Actions: Town Guard" drawn over the bag's cells
+## (artifacts/play/round78/bag_after.png, bag 828..1268, menu 640..900).
+static func place_beside(at: Vector2, size: Vector2, canvas: Vector2, keep_outs: Array) -> Vector2:
+	var pos := _clamp_to(at, size, canvas)
+	var hit := Rect2()
+	var covered := false
+	for k in keep_outs:
+		var rect: Rect2 = k
+		if Rect2(pos, size).intersects(rect):
+			hit = rect
+			covered = true
+			break
+	if not covered:
+		return pos
+	var tries: Array[Vector2] = [
+		Vector2(hit.position.x - size.x, pos.y),
+		Vector2(hit.end.x, pos.y),
+		Vector2(pos.x, hit.position.y - size.y),
+		Vector2(pos.x, hit.end.y),
+	]
+	for t in tries:
+		var cand := _clamp_to(t, size, canvas)
+		var clear := true
+		for k in keep_outs:
+			if Rect2(cand, size).intersects(k):
+				clear = false
+				break
+		if clear:
+			return cand
+	return pos
+
+
+static func _clamp_to(at: Vector2, size: Vector2, canvas: Vector2) -> Vector2:
 	var pos := at
 	pos.x = clampf(pos.x, 0.0, maxf(0.0, canvas.x - size.x))
 	pos.y = clampf(pos.y, 0.0, maxf(0.0, canvas.y - size.y))
-	panel.position = pos
+	return pos
 
 func _filter_npc_actions(actions: Array, npc_data: NPCData) -> Array:
 	var filtered := []

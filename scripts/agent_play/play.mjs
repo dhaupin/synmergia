@@ -11,6 +11,10 @@
 //   play act "Enter World"                       activate by LABEL
 //   play act "Username" --verb set_value --value hunter2
 //   play click "Choose Human"                    a REAL pointer press at its centre
+//   play click "Inspect Town Guard" --button right
+//                                                a real RIGHT press (the world's
+//                                                context menu, placed at the
+//                                                canvas centre)
 //   play fps [--seconds N]                        frames the PAGE drew, per second
 //   play move forward|back|left|right            hold a movement input
 //   play halt | play move halt|stop|stand|wait    release it (ONE halt law)
@@ -81,7 +85,7 @@ function planFor(name, pos) {
 	if (name === 'events') return { payload: { cmd: 'events', since: flag('since', -1) } };
 	if (name === 'wait') return { payload: { cmd: 'wait', spec: pos[0], timeout_ms: parseInt(flag('timeout', '60'), 10) * 1000 } };
 	if (name === 'act') return { payload: { cmd: 'act', label: pos[0], id: flag('id', null), verb: flag('verb', null), value: flag('value', null) } };
-	if (name === 'click') return { payload: { cmd: 'click', label: pos[0], id: flag('id', null) } };
+	if (name === 'click') return { payload: { cmd: 'click', label: pos[0], id: flag('id', null), button: flag('button', 'left') } };
 	if (name === 'fps') return { payload: { cmd: 'fps', seconds: parseInt(flag('seconds', '5'), 10) } };
 	if (name === 'shot') return { payload: { cmd: 'shot', out: flag('out', null), label: flag('label', null) } };
 	// The session verbs. `stop` (no `move`) has quit the session since before
