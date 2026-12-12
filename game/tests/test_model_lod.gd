@@ -81,8 +81,13 @@ func _run() -> void:
 	# merchant general, academy trainer) -- Blender is installed now, so these
 	# are generated, not reused player bodies. 56 -> 60 with the four more
 	# bespoke NPC bodies round 49 authored (herbalist, ferryman, tidewright,
-	# deep warden).
-	_assert(records.size() == 60, "registry holds the 60 shipped records (got %d)" % records.size())
+	# deep warden). 60 -> 63 with the three marker BODIES round 68 authored
+	# (ancient door, concord stone, moon gate) -- they landed without a bump, so
+	# this leg had been red for that whole stretch. 63 -> 68 with the five
+	# capitol bodies round 83 authored (armory keeper, banker, Concord herald,
+	# capitol elder, capitol merchant), all from one PROFILES table in
+	# scripts/gen_capital_npc_models.py.
+	_assert(records.size() == 68, "registry holds the 68 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()

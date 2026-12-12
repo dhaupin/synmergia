@@ -8,7 +8,7 @@ extends SceneTree
 ## -- the floating-origin default, the one answer that law must never give --
 ## so each of them named a place that is not there.
 ##
-## This gate holds three things:
+## This gate holds four things:
 ##   1. Every authored bind point is a real place: non-origin, and inside the
 ##      zone's own radius. Swept over the whole catalog, so a NEW zero fails.
 ##   2. The eight zones that own non-origin spawn points bind the arithmetic
@@ -18,13 +18,28 @@ extends SceneTree
 ##   3. The depths author one origin spawn point and a spawn-table shelf, so
 ##      its place is the shelf's centroid -- the same point its instance boss
 ##      floor derives -- and the two must agree.
+##   4. The capitol pair: its travel door authors a destination inside the
+##      capitol in the frame the door actually uses, and its pier is a stone
+##      that moves nobody. Round 83 measured that frame: `use_gateway` assigns
+##      the authored point to `entity.global_position` AS IT STANDS, so the
+##      door uses the zone's PLANAR metres as world metres. On the globe that
+##      lands a whole radius away from the seat, and the NOTE below prints the
+##      number. The fix belongs to `WorldService.use_gateway` (convert through
+##      the destination zone's frame); a globe point in this zone-local field
+##      would break every planar room, so the data stays as authored.
 ##
 ## Run: godot --headless --path . --script res://tests/test_zone_stand_points.gd
 
 const PINS = preload("res://core/world/world_anchor_pins.gd")
+const ZS = preload("res://core/world/zone_spawner.gd")
 
 const ZONE_DIR: String = "data/zones"
 const TOL: float = 0.01
+
+## Law 4's pair (round 83). Named here so a rename is loud.
+const CAPITOL_ZONE: String = "zone_nexus_central"
+const NEXUS_DOOR_PATH: String = "res://data/gateways/waypoint_nexus_central.tres"
+const PIER_PATH: String = "res://data/gateways/waypoint_capitol_pier.tres"
 
 ## Zones whose bind point is the centroid of their own non-origin spawn
 ## points. Named so a rename is loud; leg 1's sweep covers new zones.
@@ -235,6 +250,51 @@ func _run() -> void:
 		str(nowhere_pt.get("refusal", "")).contains("zone_nowhere")
 			and str(nowhere_pt.get("refusal", "")).contains("no place a body can stand"),
 		"refusal='%s'" % str(nowhere_pt.get("refusal", "")))
+
+	# Law 4 (round 83): the capitol pair. A travel door's authored destination
+	# is a point in its DESTINATION zone's planar frame, and `use_gateway`
+	# assigns that point as it stands -- so the planar frame IS the frame the
+	# door uses, and this leg is judged in it. The pier is a STONE, not a door
+	# (`is_anchor`), so it moves nobody.
+	var capitol = by_id.get(CAPITOL_ZONE)
+	var door = load(NEXUS_DOOR_PATH)
+	var pier = load(PIER_PATH)
+	_check("the capitol has a zone record", capitol != null, CAPITOL_ZONE)
+	_check("the capitol has its travel door", door != null, NEXUS_DOOR_PATH)
+	_check("the capitol has its pier stone", pier != null, PIER_PATH)
+	if capitol != null and door != null and pier != null:
+		var radius := float(capitol.zone_radius)
+		var door_dest: Vector3 = door.destination_position
+		var door_flat: float = Vector2(door_dest.x, door_dest.z).length()
+		_check("the door names the capitol as its destination",
+			str(door.destination_zone_id) == CAPITOL_ZONE, str(door.destination_zone_id))
+		_check("the door is a travel door, not an anchor",
+			not bool(door.get("is_anchor")), "is_anchor=%s" % str(door.get("is_anchor")))
+		_check("the door's destination lies inside the capitol in the frame the door uses",
+			door_flat <= radius,
+			"destination=%s flat=%.1f m radius=%.0f m" % [str(door_dest), door_flat, radius])
+		var pier_dest: Vector3 = pier.destination_position
+		var pier_flat: float = Vector2(pier_dest.x, pier_dest.z).length()
+		_check("the pier stone is an anchor, so it moves no body",
+			bool(pier.get("is_anchor")) and str(pier.source_zone_id) == str(pier.destination_zone_id),
+			"is_anchor=%s %s -> %s" % [str(pier.get("is_anchor")), str(pier.source_zone_id), str(pier.destination_zone_id)])
+		_check("the pier's destination also lies inside the capitol in its planar frame",
+			pier_flat <= radius,
+			"destination=%s flat=%.1f m radius=%.0f m" % [str(pier_dest), pier_flat, radius])
+		# The gap, printed rather than hidden. The planar point is a WORLD metre
+		# for the door, so on the globe it lands a whole radius from the seat:
+		# 31415.9 m is pi x the planet radius, the antipode of the seat direction.
+		# This number is a TOP-DOOR fix (WorldService.use_gateway must convert
+		# through the destination zone's own frame), not a data edit -- a globe
+		# point in a zone-local field would break every planar room.
+		var r_m: float = ZS.world_radius()
+		var seat: Vector3 = capitol.zone_seat_dir
+		var landed: Vector3 = door_dest if not door_dest.is_zero_approx() else (capitol.bind_point as Vector3)
+		var globe_arc: float = landed.normalized().angle_to(seat.normalized()) * r_m
+		print("  NOTE: the travel door assigns %s to global_position as it stands, so on the globe it lands %.1f m of arc from the capitol's seat (radius %.0f m). The fix is a conversion in WorldService.use_gateway." % [str(landed), globe_arc, radius])
+		_check("the door's authored point is zone-local metres, not a globe point",
+			landed.length() < r_m * 0.5,
+			"|destination| = %.1f m against a planet radius of %.0f m" % [landed.length(), r_m])
 	_finish()
 
 

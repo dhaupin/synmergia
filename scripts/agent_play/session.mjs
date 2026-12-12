@@ -221,6 +221,97 @@ async function shot(opts = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Walk a body into reach of its target WITHOUT inventing a sensor: the game
+// already answers the distance in its own refusal (`target 'X' is 48.4 m away
+// (reach 3.0 m)`), so the rig reads that number instead of guessing from the
+// frame rate. Each burst holds one direction, halts, and asks again; a burst
+// that does not close reverses the direction once, because `forward` is
+// relative to the body's facing and round 82 measured it walking away.
+//
+// It stops the moment the cast is ACCEPTED (a hit landed) or the distance is
+// inside `reach`, and it refuses by name when the refusal is about something
+// else (a wrong slot, a cooldown, no mana) -- a walk that cannot start must
+// not look like a walk that is slow.
+async function approach(cmd) {
+	// The door's attack verb takes a ZERO-BASED skillbar slot (`use_skill(slot)`,
+	// and `_skill_reach` indexes `skillbar[slot]`). The band's first slot is the
+	// class kit's first skill, so 0 is a hero's own strike.
+	const slot = Math.max(0, Number(cmd.slot) || 0);
+	const reach = Number(cmd.reach) > 0 ? Number(cmd.reach) : 2.5;
+	const end = Date.now() + (Number(cmd.timeout_ms) || 90000);
+	let s = await observe();
+	let target = s.target ? String(s.target.name || s.target.id) : null;
+	// A body must be SELECTED before the attack verb judges a distance at all.
+	// The handle door does that: measured 2026-12-12, `act('world:entity_40')`
+	// selects the dummy even though it answers "the verb did nothing" (the
+	// world handle's own action is inspect, and inspecting selects). A pointer
+	// press is the fallback, because a press at a world body's published rect
+	// selected the body under that pixel (the guard), not the body named.
+	if (!target) {
+		let id = cmd.id;
+		if (!id) {
+			const r = resolve(s, cmd.label);
+			if (r.ambiguous) return { ok: false, reason: `ambiguous label "${cmd.label}"`, candidates: r.ambiguous.map((a) => a.action) };
+			if (r.missing) return { ok: false, reason: `no action labelled "${cmd.label}"` };
+			id = r.hit.id;
+		}
+		await act(id, {});
+		await sleep(500);
+		s = await observe();
+		target = s.target ? String(s.target.name || s.target.id) : null;
+		if (!target) {
+			const rect = a11yRects.get(id);
+			if (rect) {
+				await page.mouse.click(rect.x + rect.w / 2, rect.y + rect.h / 2, { button: 'right' });
+				await sleep(600);
+				s = await observe();
+				target = s.target ? String(s.target.name || s.target.id) : null;
+			}
+		}
+		if (!target) return { ok: false, reason: `nothing was selected by ${id}` };
+	}
+	const trail = [];
+	let dist = null;
+	let prev = null;
+	let dir = 'forward';
+	let flips = 0;
+	let bursts = 0;
+	while (Date.now() < end) {
+		const cast = await act('attack', { skill: slot });
+		if (cast.ok === true) {
+			// Accepted by the SAME reach the cast asks, so this is a cast that
+			// happened, not a swing logged at 100 m (round 59's defect).
+			return { ok: true, landed: true, distance: dist === null ? null : +dist.toFixed(2), trail, bursts, target, cast };
+		}
+		const reason = String(cast.reason || '');
+		// The refusal carries the number (`distance_m`), so read the field and
+		// only fall back to the words for a refusal that predates it.
+		const from_field = Number(cast.distance_m);
+		const m = reason.match(/([\d.]+)\s*m away/);
+		if (!Number.isFinite(from_field) && !m) {
+			// A cooldown is not a distance refusal: wait it out, do not walk.
+			if (/cool|cooldown/i.test(reason)) { await sleep(700); continue; }
+			return { ok: false, reason: 'the attack refused for another reason: ' + reason, trail, target };
+		}
+		dist = Number.isFinite(from_field) ? from_field : parseFloat(m[1]);
+		trail.push(+dist.toFixed(2));
+		if (dist <= reach) {
+			return { ok: true, in_reach: true, landed: false, distance: +dist.toFixed(2), trail, bursts, target, cast };
+		}
+		if (prev !== null && dist >= prev - 0.05 && flips < 3) {
+			dir = dir === 'forward' ? 'back' : 'forward';
+			flips += 1;
+		}
+		prev = dist;
+		await act('move', { [dir]: 1 });
+		await sleep(500);
+		await act('stop');
+		await sleep(250);
+		bursts += 1;
+	}
+	return { ok: false, reason: `timed out walking into reach (last ${dist} m)`, trail, target };
+}
+
 // Declarative waits: a predicate on the observation, never a wall-clock
 // displacement (fps changes the distance, not the state).
 async function waitFor(spec, timeoutMs) {
@@ -324,6 +415,22 @@ async function command(cmd) {
 		await page.mouse.click(x, y, { button });
 		return { ok: true, id, label, button, x: Math.round(x), y: Math.round(y), rect };
 	}
+	// THE AIM VERB. A body's camera is its look law: the globe body re-derives
+	// its pivot basis from look_yaw/look_pitch every physics frame, so a rig
+	// that cannot turn cannot aim, and round 82 watched a fight walk AWAY from
+	// its target because `forward` is relative to a facing nobody had set.
+	// The door's `look` takes MILLIRADIANS; the CLI speaks degrees, so the
+	// conversion lives here and nowhere else.
+	if (t === 'turn') {
+		const deg = Number(cmd.deg);
+		if (!Number.isFinite(deg) || deg === 0) return { ok: false, reason: 'turn needs a non-zero angle in degrees' };
+		// Degrees -> milliradians: 1 deg = 0.0174533 rad = 17.4533 mrad. Sending
+		// `deg * 1000` was measured live on 2026-12-12 as 30 -> 1718.87 deg
+		// applied (30 RADIANS), because 1000 is 3.6x too large by definition.
+		const res = await act('look', { yaw: deg * Math.PI / 180 * 1000, pitch: 0 });
+		return { ...res, deg };
+	}
+	if (t === 'approach') return approach(cmd);
 	if (t === 'move') {
 		const dir = cmd.dir || 'forward';
 		const res = await act('move', { [dir]: 1 });

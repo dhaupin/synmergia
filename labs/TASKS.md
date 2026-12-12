@@ -18,6 +18,69 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12f -- round 83: the rig learns to aim, loot becomes the host's, a waypoint proves the frame is broken
+
+Four lanes on `cairn`. Two landed their ask; two falsified the premise they were
+given and made the real defect bigger and clearer.
+
+1. **The rig can aim now, and it found a body that sinks.** Lane A added two
+   verbs: `play turn <deg>` (the door's `look` takes milliradians, so the first
+   version applied 30 degrees as 1718.87 -- caught on the live client) and
+   `play approach <label> --slot N`, which selects through the handle door (a
+   left press at the published rect selected the GUARD at 9 m), casts, reads the
+   distance from the game's own refusal, walks a burst and halts. Measured trail:
+   `13.53 -> 12.41` m, and after `turn 90`, `12.41 -> 8.73` m. **No hit landed:**
+   the body sank to `y -13.54` with `on_ground true` and stalled 8.7 m from the
+   dummy, so the walk is blocked by ground, not by the rig. The three unclaimed
+   sky glyphs are the compass tape (`N`, `NE` and their ticks, `compass.gd`),
+   round 66's law, no defect. Node gate `test_agent_play_rig.mjs` **7 passed**.
+2. **Loot is the host's, and the gate was never armed.** Lane B found the host
+   resolver and its named refusals already existed and were gated by
+   `test_loot_authority`, but `LootIntentGate.install` had **no production
+   caller**: `role()` answered `offline`, a joined pickup moved 1 item locally,
+   and the host never heard the ask. The gate now reads the ONE live session the
+   lobby already arms for combat (runtime `load`, because a preload closes a
+   documented cycle), and `settle_ack` settles the client's bag to the host's
+   rows **by the gap only**, with a `_settled` ledger so one drop pays once.
+   New gate `test_net_loot_authority` (22 checks), fails-first at 8 passed / 4
+   failed. Still open: drop ids are not replicated, so a real client-side loot
+   choice has no drop to press yet.
+3. **Every world waypoint lands at the planet's centre, and it was never 972 m.**
+   Lane C measured the real travel door on the real service: `use_gateway`
+   assigns the authored PLANAR point to `global_position` as it stands, so
+   `waypoint_nexus_central` lands at `(0,0,8)` -- **31,415.9 m** of arc from the
+   capitol's seat dir (pi x R, the antipode), `island_dock` 40,349.4 m, `sun_pans`
+   54,124.4 m. **No gateway data was changed**, because a globe point in a
+   zone-local field would break every planar room. `gen_zone_seats` now prints
+   the authored seat beside the plaza derivation and names the capitol's FRAME
+   DISAGREEMENT (971.2 m); `test_zone_stand_points` gained law 4 (28 checks).
+   The fix belongs in `WorldService.use_gateway` and is still open.
+4. **Five capitol bodies, and a census that was already wrong.** Lane D took the
+   capitol first because round 81 just put its nine seats in one disc. Five new
+   bodies (`npc_armory_capital`, `npc_banker_capital`, `npc_concord_herald`,
+   `npc_elder_capital`, `npc_merchant_capital`) from ONE `PROFILES` table, plus
+   `npc_herbalist_capital` reusing the village herbalist's body. Measured:
+   outside ink 0.000 and drift 0.000 on all five, shifted-bind control refused
+   (0.918 / 1.400), biggest part gap 0.000 m. `test_model_lod` pinned 60 records
+   and had been red by three since round 68 -- it now reads 68 with both moves
+   named. Four NPCs still wear a species body.
+
+Checks run together: `test_net_loot_authority`, `test_loot_authority`,
+`test_cast_authority`, `test_net_movement_settle`, `test_net_two_clients`,
+`test_zone_stand_points`, `test_gateway_anchors`, `test_seat_frame`,
+`test_zone_containment_arc`, `probe_npc_bodies_bounds`,
+`test_model_bone_hygiene`, `test_npc_data_dir`, `test_data_naming_lint`,
+`test_data_family_parity`, `test_model_lod` -- **15 passed, 0 failed**;
+`--lint-sets` OK (653 declared, 687 runnable, 34 pinned); the web mirror was
+regenerated (`npm run sync:data`, 58 categories, models 68);
+`test_agent_play_rig.mjs` 7 passed.
+
+Open: `test_seat_binding` is RED by three legs (a host's wolf takes no damage
+from a seated caster; re-run with the round's own file reverted, so it is
+pre-existing); `WorldService.use_gateway` still needs the zone-frame conversion;
+the hero sinks 14 m walking from spawn toward the training dummy; drop ids are
+not replicated.
+
 ## 2026-12-12e -- round 82: keys that really bind, a chip that really presses, derived data caught up
 
 Five lanes; two were cut by a runner restart and are recorded below, one of

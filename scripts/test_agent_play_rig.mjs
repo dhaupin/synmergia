@@ -58,3 +58,29 @@ test('a failed boot names its console capture', () => {
 test('per-tick chatter cannot fill the console budget', () => {
 	assert.match(SESSION, /TickService\|GL Driver Message/, 'tick and GL chatter must be filtered out of the console log');
 });
+
+// 4. A body can be TURNED. Round 82 tried to fight and watched `forward` walk
+//    away from the target, because the rig could move but not aim. The door's
+//    `look` takes milliradians and the CLI speaks degrees, so exactly one place
+//    converts -- and the conversion must stay at that boundary.
+test('turn speaks degrees and the door hears milliradians', () => {
+	assert.match(PLAY, /cmd: 'turn'/, 'play.mjs must send the turn command');
+	// 1 deg is 0.0174533 rad, so a degree is 17.4533 milliradians. The first
+	// version of this verb sent `deg * 1000`, and a live run on 2026-12-12
+	// measured `turn 30` applying 1718.87 deg (30 RADIANS): 1000 is 3.6x too
+	// large by definition. The conversion is pinned here at its real value.
+	assert.match(SESSION, /act\('look', \{ yaw: deg \* Math\.PI \/ 180 \* 1000/, 'the session owns the degree -> milliradian conversion');
+	assert.doesNotMatch(SESSION, /yaw: deg \* 1000/, 'a bare * 1000 turns degrees into radians (measured: 30 deg -> 1718.87 deg)');
+	assert.match(SESSION, /turn needs a non-zero angle/, 'a zero or missing angle must be refused by name');
+	assert.match(PLAY, /turn needs a non-zero angle/, 'the CLI refuses a bad angle before booting a session');
+});
+
+// 5. Walking into reach uses the GAME's answer, not a timer. The distance comes
+//    from the attack refusal the player already reads.
+test('approach reads the distance out of the game\'s own refusal', () => {
+	assert.match(PLAY, /cmd: 'approach'/, 'play.mjs must send the approach command');
+	assert.match(SESSION, /act\('attack', \{ skill/, 'the walk measures reach with the real attack verb');
+	assert.match(SESSION, /m away/, 'the distance must come from the refusal text, not from a guess');
+	assert.match(SESSION, /act\('stop'\)/, 'every burst must halt, so a walk cannot run on');
+	assert.match(SESSION, /refused for another reason/, 'a refusal that is not about distance must say so');
+});

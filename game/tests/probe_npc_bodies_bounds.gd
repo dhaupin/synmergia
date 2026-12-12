@@ -34,6 +34,14 @@ const BODIES: Array[String] = [
 	"npc_ferryman_sundered",
 	"npc_tidewright_fenwick",
 	"npc_deep_warden",
+	# Round 83: the capitol's own bodies, from one PROFILES table
+	# (scripts/gen_capital_npc_models.py). They ride the same 14-bone chain, so
+	# a clip authored for the guard retargets to them.
+	"npc_armory_capital",
+	"npc_banker_capital",
+	"npc_concord_herald",
+	"npc_elder_capital",
+	"npc_merchant_capital",
 	"player_human_male",
 ]
 

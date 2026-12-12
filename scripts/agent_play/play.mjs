@@ -18,6 +18,14 @@
 //   play fps [--seconds N]                        frames the PAGE drew, per second
 //   play move forward|back|left|right            hold a movement input
 //   play halt | play move halt|stop|stand|wait    release it (ONE halt law)
+//   play turn <deg>                              turn the view by N degrees
+//                                                (the door's `look`, whose unit
+//                                                is milliradians)
+//   play approach <label> [--slot N] [--reach M]  walk until skill N is in reach,
+//                                                reading the game's own refusal
+//                                                for the distance. N is the
+//                                                door's 0-based bar index (0 is
+//                                                the class kit's first skill).
 //   play wait in_world | scene:LOBBY | label:"Create New" | moving
 //   play events [--since N]                      live-region announcements
 //   play shot [--out file.png]                   screenshot (for eyes)
@@ -71,7 +79,7 @@ const DIR_WORDS = {
 	right: 'right', strafe_right: 'right',
 };
 const COMMANDS = ['start', 'look', 'observe', 'read', 'status', 'events', 'wait', 'act',
-	'click', 'fps', 'move', 'halt', 'shot', 'quit', 'stop', 'help'];
+	'click', 'fps', 'move', 'halt', 'turn', 'approach', 'shot', 'quit', 'stop', 'help'];
 
 // The stopping words first: that is the command a caller gets wrong.
 const MOVE_HELP = HALT_WORDS.concat(Object.keys(DIR_WORDS)).join(', ');
@@ -93,6 +101,23 @@ function planFor(name, pos) {
 	if (name === 'quit' || name === 'stop') return { payload: { cmd: 'quit' } };
 	if (name === 'start') return { payload: { cmd: 'status' }, boot: true };
 	if (name === 'halt') return { payload: { cmd: 'halt' } };
+	// `look` is already the observing word, so the AIM verb is `turn`. The
+	// angle is degrees (what a person says) and the session converts it to the
+	// door's milliradian wire unit -- the conversion is stated in ONE place.
+	if (name === 'turn') {
+		const deg = Number(pos[0]);
+		if (!Number.isFinite(deg) || deg === 0) {
+			return { refusal: `turn needs a non-zero angle in degrees (got '${pos[0] === undefined ? '' : pos[0]}')` };
+		}
+		return { payload: { cmd: 'turn', deg } };
+	}
+	if (name === 'approach') {
+		return { payload: {
+			cmd: 'approach', label: pos[0], id: flag('id', null),
+			slot: Number(flag('slot', '0')), reach: Number(flag('reach', '2.5')),
+			timeout_ms: parseInt(flag('timeout', '90'), 10) * 1000,
+		} };
+	}
 	if (name === 'move') {
 		const word = (pos[0] || 'forward').toLowerCase();
 		if (HALT_WORDS.includes(word)) return { payload: { cmd: 'halt' }, alias: 'move ' + word + ' is halt' };
@@ -259,5 +284,15 @@ function printLook(s) {
 	if (shown === 'click' && res.ok && !JSON_OUT) { console.log(`yes: clicked ${res.x},${res.y} (${res.label || res.id})`); return; }
 	if (shown === 'move' && res.ok && !JSON_OUT) { console.log('yes: holding ' + res.dir); return; }
 	if (shown === 'halt' && res.ok && !JSON_OUT) { console.log('yes: stopped'); return; }
+	if (shown === 'turn' && res.ok && !JSON_OUT) {
+		console.log(`yes: turned ${res.deg} deg (the door applied ${Number(res.yaw_deg || 0).toFixed(2)} deg)`);
+		return;
+	}
+	if (shown === 'approach' && !JSON_OUT) {
+		if (res.ok !== true) { print(res); return; }
+		console.log(`yes: ${res.landed ? 'a hit landed' : 'in reach'} at ${res.distance} m after ${res.bursts} burst(s)`);
+		if (res.trail && res.trail.length) console.log('walk: ' + res.trail.join(' -> '));
+		return;
+	}
 	print(res);
 })().catch((e) => { console.error('play: ' + (e && e.message ? e.message : e)); process.exit(1); });

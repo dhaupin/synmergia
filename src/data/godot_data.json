@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-12T07:33:37.800Z",
+  "lastSyncedAt": "2026-12-12T08:32:18.548Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -28,7 +28,7 @@
     "items": 29,
     "landmarks": 9,
     "loot_tables": 23,
-    "models": 63,
+    "models": 68,
     "mounts": 11,
     "movement_profiles": 14,
     "mysteries": 5,
@@ -15321,6 +15321,42 @@
       "_sourceFile": "game/data/models/npcs/npc_academy_trainer.tres",
       "_scriptClass": "ModelData"
     },
+    "npc_armory_capital": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_armory_capital",
+      "display_name": "Capitol Armory Keeper",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_armory_capital.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_capital_npc_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_armory_capital.tres",
+      "_scriptClass": "ModelData"
+    },
+    "npc_banker_capital": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_banker_capital",
+      "display_name": "Capitol Banker",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_banker_capital.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_capital_npc_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_banker_capital.tres",
+      "_scriptClass": "ModelData"
+    },
     "npc_blacksmith_village": {
       "script": {
         "_extResource": "1"
@@ -15339,6 +15375,24 @@
       "_sourceFile": "game/data/models/npcs/npc_blacksmith_village.tres",
       "_scriptClass": "ModelData"
     },
+    "npc_concord_herald": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_concord_herald",
+      "display_name": "Concord Herald",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_concord_herald.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_capital_npc_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_concord_herald.tres",
+      "_scriptClass": "ModelData"
+    },
     "npc_deep_warden": {
       "script": {
         "_extResource": "1"
@@ -15355,6 +15409,24 @@
       "generator": "scripts/gen_warden_model.py",
       "license": "MIT",
       "_sourceFile": "game/data/models/npcs/npc_deep_warden.tres",
+      "_scriptClass": "ModelData"
+    },
+    "npc_elder_capital": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_elder_capital",
+      "display_name": "Capitol Elder",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_elder_capital.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_capital_npc_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_elder_capital.tres",
       "_scriptClass": "ModelData"
     },
     "npc_ferryman_sundered": {
@@ -15409,6 +15481,24 @@
       "generator": "scripts/gen_herbalist_model.py",
       "license": "MIT",
       "_sourceFile": "game/data/models/npcs/npc_herbalist_village.tres",
+      "_scriptClass": "ModelData"
+    },
+    "npc_merchant_capital": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_merchant_capital",
+      "display_name": "Capitol Merchant",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_merchant_capital.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_capital_npc_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_merchant_capital.tres",
       "_scriptClass": "ModelData"
     },
     "npc_merchant_general": {
@@ -17069,7 +17159,7 @@
         "_extResource": "1"
       },
       "id": "npc_armory_capital",
-      "model_id": "player_human_male",
+      "model_id": "npc_armory_capital",
       "display_name": "Royal Armorer",
       "description": "The capital's premier source for weapons and armor.",
       "level": 1,
@@ -17111,7 +17201,7 @@
         "_extResource": "1"
       },
       "id": "npc_banker_capital",
-      "model_id": "player_synthetic_male",
+      "model_id": "npc_banker_capital",
       "display_name": "Concord Banker",
       "description": "The Concord's ledger keeper at the strand: deposits screened, withdrawals sealed, bullion stored below the plaza.",
       "level": 1,
@@ -17306,7 +17396,7 @@
         "_extResource": "1"
       },
       "id": "npc_concord_herald",
-      "model_id": "player_synthetic_female",
+      "model_id": "npc_concord_herald",
       "display_name": "Concord Herald",
       "description": "Keeper of the pillared shrine on the capitol strand -- the Concord's honest out. Steed deeds and degree stakes are sealed at this pillar; the sigils the webhook armor delivers go out here, never bartered, never buried.",
       "faction": "friendly",
@@ -17372,7 +17462,7 @@
         "_extResource": "1"
       },
       "id": "npc_elder_capital",
-      "model_id": "player_human_female",
+      "model_id": "npc_elder_capital",
       "display_name": "Strand Keeper",
       "description": "The Concord's town warden on the baywalk. The same taught-lore the village elder carries, at city reach.",
       "level": 1,
@@ -17456,7 +17546,7 @@
         "_extResource": "1"
       },
       "id": "npc_herbalist_capital",
-      "model_id": "player_human_female",
+      "model_id": "npc_herbalist_village",
       "display_name": "Strand Apothecary",
       "description": "The Concord's herb counter on the baywalk. The same draughts the village sells, kept in sea-glass jars.",
       "level": 1,
@@ -17585,7 +17675,7 @@
         "_extResource": "1"
       },
       "id": "npc_merchant_capital",
-      "model_id": "player_human_male",
+      "model_id": "npc_merchant_capital",
       "display_name": "Strand Merchant",
       "description": "The gift-trade bourse at the cove: the same stock the village store carries, at Concord rates.",
       "level": 1,
