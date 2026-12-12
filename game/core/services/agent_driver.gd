@@ -649,12 +649,58 @@ func _act_world_handle(action_id: String, verb: String, body: Node) -> Dictionar
 		if bool(snap[i].get("disabled", false)):
 			var why: String = "out of reach" if bool(snap[i].get("beyond_reach", false)) else "disabled"
 			return {"ok": false, "reason": "world handle '%s' is %s (%s)" % [action_id, why, String(snap[i].get("detail", ""))]}
+		# THE TRUTH TEST IS THE STATE THE VERB WRITES, read before and after.
+		# A world activation can DO something and still answer false: the Attack
+		# row sets the game's target FIRST and only then asks the body for the
+		# swing, so a swing the body could not start (a cooldown, no damage)
+		# leaves the target set and answers false. Round 89's rig read that as
+		# "resolved to 'Attack Training Dummy' but the verb did nothing" while
+		# the dummy WAS targeted -- a sentence that named the opposite of what
+		# happened.
+		var before: Array = _target_identity()
 		if a11y.activate_by_id(action_id, body):
 			return {"ok": true, "reason": "", "handle": action_id, "verb": "activate"}
-		return {"ok": false, "reason": "world handle '%s' resolved to '%s' but the verb did nothing" % [action_id, String(snap[i].get("action", ""))]}
+		return _world_act_after(action_id, String(snap[i].get("action", "")), before, _target_identity())
 	if a11y.has_method("activate_world_id") and a11y.activate_world_id(action_id.trim_prefix("world:"), body):
 		return {"ok": true, "reason": "", "handle": action_id, "verb": "activate"}
 	return {"ok": false, "reason": "no live body or targetable for world handle '%s' (not in this snapshot, and neither the entity registry nor the targetable registry has such an id)" % action_id}
+
+## The answer after the world lane answered false. `before`/`after` are
+## `_target_identity()` reads taken around the activation.
+##
+## Only an UNCHANGED target is "the verb did nothing". When the handle's own
+## body became the game's target, the verb did the first half of its job and
+## the second half did not run -- so the answer says that, and names the row it
+## was asked to perform. The two sentences are split by the verb the row
+## carries, because "the swing did not start" is true of an Attack row and
+## false of an Inspect one.
+static func _world_act_after(action_id: String, action_label: String, before: Array, after: Array) -> Dictionary:
+	var after_eid: String = String(after[0]) if after.size() > 0 else ""
+	var after_name: String = String(after[1]) if after.size() > 1 else ""
+	var before_eid: String = String(before[0]) if before.size() > 0 else ""
+	if after_eid != "" and after_eid == action_id.trim_prefix("world:") and after_eid != before_eid:
+		var half: String = "the swing did not start" if action_label.begins_with("Attack ") else "the action did not finish"
+		return {
+			"ok": false,
+			"handle": action_id,
+			"verb": "activate",
+			"target": after_name,
+			"reason": "world handle '%s' set the target '%s' but %s (the row reads '%s')" % [action_id, after_name, half, action_label],
+		}
+	return {"ok": false, "reason": "world handle '%s' resolved to '%s' but the verb did nothing" % [action_id, action_label]}
+
+
+## The targeting seat's current body as [entity_id, display_name], both "" when
+## nothing is targeted. One read, so "did the verb change anything" is a
+## comparison and never a guess.
+func _target_identity() -> Array:
+	var t := _current_target()
+	if t == null:
+		return ["", ""]
+	var eid: String = String(t.get("entity_id")) if "entity_id" in t else ""
+	var display: String = String(t.get("display_name")) if "display_name" in t else eid
+	return [eid, display]
+
 
 ## The principal a call is for: an explicit `principal`/`handle`/`body` arg,
 ## else "". "" means the LOCAL seat -- the human's own body -- which is what
@@ -1120,6 +1166,13 @@ func _verb_attack(player: Node, args: Dictionary) -> Dictionary:
 		var refusal: String = _press_refusal(player, slot, target)
 		if refusal != "":
 			return {"ok": false, "reason": refusal, "skill": slot, "reach_m": reach}
+		# A press that needs a BODY and has none is not a swing either. Round
+		# 89: `attack` was accepted at 21 m with nothing targeted and resolved
+		# nothing -- the reach test above runs only when a target exists, so
+		# this half was missing.
+		var gap: String = _target_gap(player, slot, target)
+		if gap != "":
+			return {"ok": false, "reason": gap, "skill": slot, "reach_m": reach}
 		# No RNG reseed here (see a11y_service._activate_world): a per-verb
 		# `seed(Time.get_ticks_msec())` made every agent swing unrepeatable and
 		# rewired the world's RNG stream. The world seed is bound once at boot.
@@ -1140,6 +1193,13 @@ func _verb_attack(player: Node, args: Dictionary) -> Dictionary:
 ## GCD/rate gate, which refuses without a sentence. A body with no skillbar has
 ## no law to read, so it is not refused here.
 func _press_refusal(player: Node, slot: int, target) -> String:
+	# ONE OWNER: a body that owns the law answers it. `PlayerBase.press_refusal`
+	# is the same ladder (the skill's own `cast_refusal`, then the component's
+	# `can_use_skill`) and the live player has it, so the driver asks the body
+	# instead of keeping a second copy that can drift. The fallback below is
+	# only for a body with no such door (a fixture, a bare probe node).
+	if player.has_method("press_refusal"):
+		return str(player.call("press_refusal", slot, target))
 	if not ("skillbar" in player):
 		return ""
 	var bar: Variant = player.get("skillbar")
@@ -1162,6 +1222,39 @@ func _press_refusal(player: Node, slot: int, target) -> String:
 	if component != null and component.has_method("can_use_skill"):
 		if not bool(component.call("can_use_skill", skill)):
 			return "You cannot cast right now."
+	return ""
+
+
+## A press that needs a body and has none, in the targeting door's own words;
+## "" means the press may start without a target.
+##
+## `Skill.cast_refusal` does not answer this: every one of its target-shaped
+## answers is guarded by `target != null`, so a swing with nothing targeted fell
+## through the whole cast door and reported ok. The sentence is the targeting
+## service's own (`TargetingManager.execute_action` refuses with "No target
+## selected"), kept word for word so the two doors cannot disagree.
+##
+## A skill with no damage range (a self-buff, a heal aimed at the caster) and a
+## ground-targeted skill legitimately needs no body, so the skill's own record
+## decides -- never its name.
+func _target_gap(player: Node, slot: int, target) -> String:
+	if target != null:
+		return ""
+	if not ("skillbar" in player):
+		return ""
+	var bar: Variant = player.get("skillbar")
+	if not (bar is Array) or slot < 0 or slot >= (bar as Array).size():
+		return ""
+	var skill = (bar as Array)[slot]
+	if skill == null or not (skill is Object):
+		return ""
+	if "is_ground_targeted" in skill and bool(skill.get("is_ground_targeted")):
+		return ""
+	if not skill.has_method("get_damage_range"):
+		return ""
+	var span: Variant = skill.call("get_damage_range")
+	if span is Vector2 and (span as Vector2).y > 0.0:
+		return "No target selected"
 	return ""
 
 

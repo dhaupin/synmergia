@@ -644,6 +644,12 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	elif source != null and is_instance_valid(source) \
 			and ("entity_id" in source or "player_id" in source):
 		_last_damager = source
+	# A corpse is out of play. The death chain has already run, so a blow that
+	# lands on it removes nothing -- yet it used to walk the whole pipeline,
+	# emit `damage_dealt` (the HUD drew a damage float over a dead body) and
+	# answer with the request. Nothing happens, so nothing is reported.
+	if is_dead or (health_component != null and health_component._is_dead):
+		return 0
 	# GENERAL POWER SCALING: the world level law lands before armor (and
 	# before shields below), at the terminal receiver. This is what makes a
 	# level-5 attacker's hit on a level-50 bear genuinely smaller, even with
@@ -700,11 +706,23 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 		# stacks the flat reduction after shields.
 		applied = CombatMath.calculate_mitigation(
 			applied, 0.0, attacker_level, level, 1.0, 1.0, flat, power_normalized, 0.0)
+	# WHAT THE BODY ACTUALLY LOST is the answer (round 89). `amount` was already
+	# rewritten by the world level law above and `applied` is what the mitigation
+	# pipeline produced; neither is what the health bar lost. A 20-point request
+	# against the dummy's armor lands 14, and a 20-point blow on a 3-HP body
+	# removes 3 -- not 20. The base Entity answers `damage` and the player body
+	# answers `dealt`, so every body now speaks one law: the number the health
+	# lost. A caller that credits lifesteal, quest progress or a kill must not be
+	# told 20 when 3 happened. Measured before the fix: the dummy applied 14 (the
+	# float and the bar both said 14) and this function returned 20.
+	var applied_to_health: int = 0
 	if health_component:
 		# No _is_dead poke here: health_component.die() owns the dead flag
 		# and early-returns when it is already set -- setting it first used
 		# to make the proper death flow a silent no-op.
+		var hp_before: int = health_component.current_health
 		health_component.current_health = maxi(0, health_component.current_health - applied)
+		applied_to_health = hp_before - health_component.current_health
 		# Mirror onto the base Entity field: CombatSystem damage checks,
 		# HUD binds and a11y/probe reads all use current_health -- the
 		# old unmirrored field reported a full-health enemy after every
@@ -728,7 +746,9 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 			current_health = 0
 			health_component.die(source)
 	else:
+		var hp_before: int = current_health
 		current_health -= applied
+		applied_to_health = hp_before - current_health
 		health_changed.emit(current_health, max_health)
 		if current_health <= 0:
 			# Entity.die sets is_dead, clears status effects, emits died.
@@ -758,7 +778,10 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	if damage_type != StatId.REFLECT_SCHOOL and applied > 0:
 		_apply_damage_reflect(source, applied)
 
-	return amount
+	# The health delta, never the request: a lethal blow reports the health it
+	# removed and a dead body reports 0. `damage_dealt` above still carries
+	# `applied` (the size of the hit, which is what the float should show).
+	return applied_to_health
 
 ## Deal a fraction of `damage` back to `source`; silent no-op when the
 ## source is gone, is this same enemy, or carries no reflect surface.

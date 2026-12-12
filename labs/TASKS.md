@@ -18,6 +18,65 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12m -- round 90: four answers that were not true (the ok-without-effect family)
+
+Round 89 was committed `da1a7bff` and pushed to `cairn` (`1310a7d9..da1a7bff`).
+Then three lanes fixed the family round 88 and 89 both surfaced: an answer that
+says `ok` (or `did nothing`) while the world either did nothing or did something
+else.
+
+1. **The world verb said it did nothing while it DID set the target.** On HEAD,
+   acting on the dummy's published handle answered `world handle 'world:...'
+   resolved to 'Attack Training Dummy' but the verb did nothing`, while the
+   game's target WAS the dummy. `agent_driver` now reads the targeting seat's
+   identity before and after the activation: an unchanged target still answers
+   "the verb did nothing" (the negative leg proves the sentence is not just
+   gone), a changed one is named, and the same row answers `ok:true` when the
+   swing really starts.
+2. **A swing with no target was `ok:true` at 21 m and resolved nothing.** Now
+   `{"ok": false, "reason": "No target selected", "skill": 0, "reach_m": 2.8}`
+   and the press never reaches `use_skill`. The words are
+   `TargetingManager.execute_action`'s own, kept word for word. It is a LAW, not
+   a blanket: a ground-targeted skill and a self-buff still answer `ok:true` with
+   no body in hand, because the skill's record decides.
+3. **The number key on a refused slot was silent.** `PlayerBase.use_skill`
+   returned nothing and dropped the press. It now returns the sentence and sends
+   it through the cast door's own shape (`CombatSystem._refused`), so
+   `skill_refused` fires and the round-71 bridge writes the row, plays the buzz
+   and speaks the line -- one feedback path, not a second one. `globe_player.gd`
+   needed NO edit: the key already called the one door, and the door was the
+   defect.
+4. **`Enemy.take_damage` returned the request, not what the body lost.**
+   Measured: a 20-point request returned **20** while health fell **14**; a
+   killing blow on a 3-HP body returned **20**; a blow on a CORPSE returned 20
+   and the HUD drew 14. Now 14, 3, 0, and the corpse reports nothing. No
+   production caller reads the return (skill, combat_system, projectile,
+   enemy_ai, status_effect, net_session, arena_instance, underworld, both reflect
+   paths), so nothing else moved.
+5. **One owner for the press law.** The number-key lane found that round 88's
+   `agent_driver._press_refusal` was a second copy of the new
+   `PlayerBase.press_refusal`; the driver now ASKS the body and keeps its ladder
+   only as a fallback for a body with no such door.
+
+Gates, each red on HEAD: `test_agent_door_honesty` (17 checks, **7 red**),
+`test_number_key_refusal` (12 checks, **6 of 9 red**),
+`test_damage_return` (18 checks, **7 red**). Checks run together: those three
+plus `test_cast_door_honesty`, `test_world_handle_act`, `test_world_target_act`,
+`test_agent_verbs`, `test_agent_wire_verbs`, `test_skillbar_reach`,
+`test_ability_keys`, `test_player_base`, `test_ultimate_slot`,
+`test_combat_feedback_bridge`, `test_hit_feedback`, `test_combat_pipeline` --
+**15 passed, 0 failed** (29 s, 4 jobs); `--lint-sets` OK (662 declared, 696
+runnable, 34 pinned); `play_vertical_slice` PASS through `use_skill(slot)`.
+
+Open, in order: `Entity.take_damage` and `HealthComponent.take_damage` still
+return the pre-clamp damage, so only the enemy body clamps a lethal blow;
+`AggroComponent.add_damage_threat` still weighs the level-scaled REQUEST rather
+than the applied amount; `A11yService._activate_world` still returns `false` for
+a swing that set the target (the door now reports it truthfully instead);
+`CombatSystem._refused` is the door's one refusal shape but is named private;
+`test_player_base.gd:140` asserts `_check(true, ...)` on an empty-bar press, which
+only proves "no crash" where it could now assert `You have no skill.`
+
 ## 2026-12-12l -- round 89: the shipped client's own hit table, printed, rules itself out
 
 Round 88 was re-exported, checked (12/0), committed `1310a7d9` and pushed to
