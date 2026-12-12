@@ -18,6 +18,127 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12s -- round 96: the frame's own eyes, and the three things they caught
+
+Round 95 was committed `995bdcb1` and pushed (see below). Round 96 took the
+three defects a HUMAN-VISIBLE frame proved (round 95's look lane read seven
+frames at 800x450 on Vulkan/lavapipe) and fixed them at one owner each.
+
+1. **The grass had NO NORMALS.** `PropLayer._shared_grass_mesh()` sets VERTEX
+   and COLOR through a `SurfaceTool` and never sets NORMAL; `_grass_material()`
+   is a LIT `StandardMaterial3D`. A lit surface with no normal has no light
+   term, so the blades were never shaded and read as **near-white sticks** at
+   night. Measured: 0 normals on 15 vertices. Every blade vertex now carries
+   the seat's own radial direction (model +Y IS the surface normal), so the
+   grass and the ground are lit by the same dot product -- no constant. Pixel
+   receipt, read by eye: the brightest blade went from **(202, 204, 166)** cream
+   at 6.7x the ground to **(88, 110, 103)** green at 2.4x.
+2. **Two HUD surfaces named different zones.** The minimap plaque said `Dark
+   Highlands` while the tracker said `STARTER PLAINS` in the same frame, and the
+   plaque's rows were `clip_text`, which loses BOTH ends of a centred label
+   (`TARTER PLAIN`) and cuts a word with no marker (`Quest: General Mea`). New
+   `ZoneLabelLaw.text(zone_id, display)` is the one resolver; the minimap takes
+   a zone ID, the tracker title trims with `OVERRUN_TRIM_ELLIPSIS` (a Label
+   paints its whole text past its box: a 55-char name needed 422 px in a 330 px
+   box), and `HudIntegrator._get_current_zone`, which invented `Meadowhaven`, is
+   deleted. Honest note: the TRACKER is not clipped by the frame edge -- the
+   lane printed its rects (800x450 `[P:(460,296) S:(330,146)]`, 1280x720
+   `[P:(940,296) S:(330,298)]`) and the clipped line in the crop was the minimap
+   plaque, which is what it fixed.
+3. **A nameplate was a private look, and a green ellipse was a strobing ring.**
+   `floating_name.gd` carried a hand-typed size ladder and private colours, so a
+   `Town Guard [1]` plate drew 20 px (not a rung; `snap_font(20)` = 18) in a
+   hostile salmon while the guard's own face was friendly. Each kind now reads an
+   authored rung (`body`/`label`/`display` -> 16/18/24) and a palette ink, and
+   `plate_kind_for(host, requested)` follows the body's own face, so a guard is
+   gold. The bright green ellipse was the TARGET RING: `TargetingManager`
+   allocated a new material, a new 32-segment mesh AND a new looping tween on
+   every targeting update, pulsing emission to 3.0. It is one material, one
+   mesh, one tween, alpha 0.22 / emission 1.0, seated at `body + 0.05` by a named
+   law.
+
+Gates, each red on HEAD: `test_grass_night` (new) 13 checks, **5 red** ("0 of
+15" normals, blade 0.0000 lit vs ground 0.9749); `test_hud_edges` (new) 23
+checks, **4 red**; `test_world_labels` (new) 31 checks -- red on HEAD by NOT
+COMPILING (`Cannot find member "KIND_RUNG"`), which is the strongest red a gate
+can print. Regression: `test_grass_night test_night_visibility
+test_prop_ground_agreement test_village_look test_grass_carpet_settles
+probe_prop_layer` -- **6 passed, 0 failed**; `test_hud_edges test_quest_tracker
+test_toast_viewport test_hud_layout test_panel_a11y test_ui_theme
+test_hud_signal_wiring` -- **7 passed, 0 failed**; `test_world_labels
+test_targeting_history test_a11y_target_despawn test_target_frame_schema
+test_target_frame_readout test_guard_system test_hit_feedback` -- **7 passed,
+0 failed**.
+
+Open from this round, in order: a boss plate is now 24 px where it was 32 (the
+ordering law holds, but this is a look decision that needs a frame); the minimap
+cannot be instantiated in a `--script` run, so its legs are source laws and the
+live plaque text is unproven by any test; the DAY look of the grass was not
+re-read (the sky clock follows real time), so only night is pixel-proven;
+`hud_layer.tscn` and `MenuManager` each build a `DialogUI` (one stands down via a
+flag) and that duplicate is a cleanup.
+
+## 2026-12-12r -- round 95: one blow is one threat entry, the pane stops inventing, and the frame is read
+
+Rounds 93-94 were committed `0d3fea1c` and pushed to `cairn`
+(`1eb10caa..0d3fea1c`). Four lanes:
+
+1. **One blow wrote the threat table twice.** The receiver's own damage door is
+   the law (`Enemy.take_damage` records its attacker weighted by the health it
+   lost, on every path); `enemy_ai`'s mirror onto the SAME table was the second
+   write, so a delta 18 read 36. Both AI paths now compare the victim's table
+   before and after and write only when it did NOT move -- a state comparison,
+   not a flag -- so a body with no threat door is still recorded once, and a
+   zero-damage hit still starts the fight. Measured: prey 532 -> 514, wolf table
+   **18**, prey table **18**. One assertion was RESTATED because it froze the
+   defect: leg 6 asserted `prey_threat == delta * 2`.
+2. **A pane invented dialogue.** With no service, `dialog_ui` painted
+   `Hello, traveler!` and two fabricated replies, so a player read words the NPC
+   never said. It now opens and says `Dialogue is unavailable: no dialogue
+   service is running.` with no choices; the demo reply paths are deleted. The
+   world map's placeholder kept a 4 s timer that hid its own `Charting the
+   world...` label and left a flat fill that reads as sea: a failed bake now
+   keeps the warning (no timer), and a late bake clears it to `Chart ready`. The
+   follow cue is announced (`Leader SE, 12 m away`) and stays out of the Tab
+   ring.
+3. **The timing table was 71 rows short.** `test_groups_plan.py` failed
+   `every test in the plan has a timing row -- 72 unweighed`; 71 real `--record`
+   numbers were added (610 -> 681 rows) and the planner now names **2**
+   unweighed: `probe_spawn_dressing` (RED, below) and `test_threat_applied`
+   (green now, recorded later). Trap found: the runner TRUNCATES the timing file
+   before a `--record` run, so a batch wipes every other row unless the file is
+   backed up and merged.
+4. **The frame was read by eye for the first time since the bodies changed.**
+   Seven frames at 800x450 (night, 284 m out, the character sheet, ±34 deg
+   pitch) plus six 4x crops. What the frames PROVE: the character sheet is
+   complete and clean (tabs, 20 numbered slots, `Gold: 150 Weight: 0/100`); the
+   target frame is legible (`Training Dummy / HP 5000 / 5000`); the bag is EMPTY
+   on a level-1 hero with 150 gold; the client is FIRST PERSON, so no frame can
+   judge the hero's body or gear; the compass draws as detached chips with no
+   degree readout; the village wall is an untextured slab whose base does not
+   meet the ground; and a straight walk plateaus at **24.3 m** from the dummy
+   over 14 holds, so naive homing never got inside the 3.0 m reach. Two of
+   those (grass, zone plaque) are fixed in round 96; the rest are the next
+   look lanes.
+
+Gates: `test_threat_applied` 30 checks (red proof: 2 FAIL with the guard
+removed), `test_pane_fallbacks` (new) 20 checks (**3 red** before). Regression:
+`test_threat_applied test_aggro_system test_enemy_attack_loop test_combat_loop
+test_enemy_kits test_host_reach` -- **6 passed, 0 failed**; `play_vertical_slice`
+PASS; `test_pane_fallbacks test_dialog_flow_live test_dialogue_ui_flow
+test_panel_a11y test_follow_cue test_world_map test_world_map_chart
+test_ui_alive` -- **8 passed, 0 failed**.
+
+Open from this round, in order: **`probe_spawn_dressing` is RED** and was red
+before this round's edits -- `B1 VillageMoonGate keeps its ground (no blocker
+within 6 m)` measured `nearest stone at 3.4 m`, so the scatter law refuses
+blockers inside the settlement reserve (75 m) but not beside an authored
+structure at 320 m; the fix is a structure-seat clearance in the one scatter
+law, not a wider reserve. Then: the client is first person and no frame can
+judge the hero; the compass has no band or degree readout; the village wall is
+untextured with a torn edge; a deferred kit cast still writes nothing on the
+ATTACKER's own table for that call.
+
 ## 2026-12-12q -- round 94: the three loops pass, and a creature body is the size it says
 
 Rounds 93 and 94 are one commit: the Cloud runner restarted inside round 93 and

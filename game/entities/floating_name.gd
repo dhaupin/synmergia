@@ -12,14 +12,48 @@
 ##          FloatingName.ensure(player, base_name, "player")
 extends Node3D
 
-## Kind tuning: font size + color + lift per plate family.
-const KINDS := {
-	"player": {"size": 18, "color": Color(0.92, 0.96, 1.0), "outline": 6, "lift": 2.4},
-	"npc": {"size": 20, "color": Color(1.0, 0.85, 0.4), "outline": 6, "lift": 2.4},
-	"enemy": {"size": 18, "color": Color(1.0, 0.45, 0.45), "outline": 6, "lift": 2.2},
-	"elite": {"size": 24, "color": Color(1.0, 0.6, 0.2), "outline": 8, "lift": 2.6},
-	"boss": {"size": 32, "color": Color(1.0, 0.3, 0.3), "outline": 10, "lift": 3.0},
+## Kind tuning: the TYPE RUNG a plate reads at, the palette key of its ink, and
+## its lift. A plate is text over the 3D world, so its backing is the palette's
+## authored label shadow (`COLORS.shadow`, an outline in the 3D pass) -- a
+## billboard cannot host a stylebox, and the outline IS the chip that keeps a
+## name legible over grass.
+##
+## The rungs, not pixel literals: `UIStyles.font_rung` is the one type scale, so
+## a nameplate cannot drift to a size nothing else uses. `npc` used to read 20
+## px, a value the scale does not hold, in a hard-coded gold; the frame at
+## 800x450 read a guard's plate in the hostile SALMON, louder than its own body.
+const KIND_RUNG := {
+	"player": "body",
+	"npc": "body",
+	"enemy": "body",
+	"elite": "label",
+	"boss": "display",
 }
+const KIND_INK := {
+	"player": "text_primary",
+	"npc": "text_gold",
+	"enemy": "error",
+	"elite": "caution",
+	"boss": "error",
+}
+const KIND_LIFT := {
+	"player": 2.4,
+	"npc": 2.4,
+	"enemy": 2.2,
+	"elite": 2.6,
+	"boss": 3.0,
+}
+## The outline is the plate's backing, so it scales WITH the text: a boss reading
+## twice a villager's size needs twice the shadow to stay legible, and a fixed 6
+## px was a second, hidden size ladder.
+const OUTLINE_RATIO := 0.33
+const MIN_OUTLINE := 6
+## A body that says it is an NPC gets the NPC plate even when the caller asked
+## for the hostile one. `Enemy._ready` stamps "enemy" before a subclass can say
+## what it is, and a Guard calls itself an NPC right after (guard.gd) -- so the
+## guard's plate wore the hostile salmon with a level bracket.
+const _ENTITY_TYPE_NPC := 3
+const _RELATION_FRIENDLY := 1
 
 ## Compose the plate text: level bracket when level >= 1
 ## ("Wrathful Wolf [3]"), plain name otherwise.
@@ -47,6 +81,22 @@ static func plates_enabled() -> bool:
 	return true
 
 
+## THE PLATE FOLLOWS THE BODY'S FACE, not the caller's guess at it. Boss, elite
+## and player requests pass through untouched: those are AUTHORED faces, not a
+## guess about hostility. Only "enemy" is re-read, because a body that says it
+## is an NPC or a friend is not one.
+static func plate_kind_for(host, requested: String) -> String:
+	if requested != "enemy":
+		return requested
+	if host == null or not (host is Object) or not is_instance_valid(host):
+		return requested
+	if "entity_type" in host and int(host.get("entity_type")) == _ENTITY_TYPE_NPC:
+		return "npc"
+	if "relation" in host and int(host.get("relation")) == _RELATION_FRIENDLY:
+		return "npc"
+	return requested
+
+
 static func ensure(host: Node3D, text: String, kind: String = "npc", cfg: Dictionary = {}) -> Label3D:
 	if host == null or not is_instance_valid(host):
 		return null
@@ -63,18 +113,21 @@ static func ensure(host: Node3D, text: String, kind: String = "npc", cfg: Dictio
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.double_sided = false
 		host.add_child(label)
-	var tuning: Dictionary = KINDS.get(kind, KINDS["npc"])
-	var color: Color = cfg.get("tint", tuning["color"])
+	var kind_id: String = plate_kind_for(host, kind)
+	var rung: String = String(KIND_RUNG.get(kind_id, KIND_RUNG["npc"]))
+	var ink_key: String = String(KIND_INK.get(kind_id, KIND_INK["npc"]))
+	var color: Color = cfg.get("tint", UIStyles.COLORS.get(ink_key, UIStyles.COLORS.text_primary))
 	var scale_big := 2 if bool(cfg.get("big", false)) else 1
+	var size: int = UIStyles.font_rung(rung) * scale_big
 	label.text = text
 	label.modulate = color
-	label.font_size = int(tuning["size"]) * scale_big
-	label.outline_size = int(tuning["outline"])
-	label.outline_modulate = Color(0, 0, 0, 0.9)
+	label.font_size = size
+	label.outline_size = maxi(MIN_OUTLINE, int(round(float(size) * OUTLINE_RATIO)))
+	label.outline_modulate = UIStyles.COLORS.shadow
 	label.pixel_size = 0.008
 	# Lift based on the kind's normal height; big plates sit a bit
 	# higher so a boss-level font does not clip into the body.
-	label.position = Vector3(0, float(tuning["lift"]) + (0.6 if scale_big == 2 else 0.0), 0)
+	label.position = Vector3(0, float(KIND_LIFT.get(kind_id, 2.4)) + (0.6 if scale_big == 2 else 0.0), 0)
 	return label
 
 

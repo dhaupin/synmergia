@@ -691,9 +691,10 @@ func _on_player_entered_zone(player, zone) -> void:
 	var zone_name: String = "?"
 	if zone != null and "display_name" in zone and str(zone.display_name) != "":
 		zone_name = str(zone.display_name)
-	# Update minimap zone name
-	if is_instance_valid(_minimap) and _minimap.has_method("set_zone_name"):
-		_minimap.set_zone_name(zone_name)
+	# Update minimap zone name. A zone ID, not words: the minimap owns the
+	# resolver, so this door and the integrator's tick cannot disagree.
+	if is_instance_valid(_minimap) and _minimap.has_method("set_zone_id"):
+		_minimap.set_zone_id(str(zone.zone_id) if zone != null and "zone_id" in zone else "")
 	# Toast the player
 	if is_instance_valid(_notif):
 		_notif.notify(

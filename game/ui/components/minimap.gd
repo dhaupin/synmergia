@@ -19,6 +19,8 @@ const SkyRoadPins = preload("res://core/world/sky_road_pins.gd")
 ## (territories) never come here -- see RegionPins' two-frames note.
 const CurrentPins = preload("res://core/world/current_pins.gd")
 const RegionPins = preload("res://core/world/region_pins.gd")
+## The ONE resolver for the plaque's zone words (see zone_label_law.gd).
+const ZoneLabels = preload("res://core/world/zone_label_law.gd")
 
 ## Discrete zoom levels
 const ZOOM_LEVELS: Array[float] = [0.5, 1.0, 2.0, 4.0]
@@ -63,6 +65,15 @@ const CHIP_ICON_PX: int = 12
 ## to its rect -- the square radar texture and the marker layer used to
 ## show their corners in the world behind the rim.
 const DISK_FACE: Color = Color(0.04, 0.05, 0.07, 1.0)
+## The plaque's honest empty state. The zone row used to be fed a made-up
+## place name when no zone resolved, so a player read a place that does not
+## exist. A row with no zone says so. The words are OWNED by ZoneLabelLaw;
+## this is the minimap's window onto them.
+const NO_ZONE_TEXT: String = ZoneLabels.NO_ZONE_TEXT
+## The full focus line, kept beside the drawn one: a long nearest-place label
+## is trimmed on the plaque (an explicit ellipsis, never a cut word) and the
+## whole string stays readable through `focus_text()`.
+var _focus_full: String = "--"
 
 ## Components
 var _disk: Control
@@ -338,7 +349,11 @@ func _setup_ui() -> void:
 	_zone_label.offset_top = DISK_SIZE + 6
 	_zone_label.offset_bottom = DISK_SIZE + 20
 	_zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_zone_label.clip_text = true
+	# A CENTERED label with `clip_text` loses BOTH ends of its text (it cuts
+	# from each side toward the middle), which read `TARTER PLAIN` on a
+	# narrow plaque. An explicit ellipsis is the one truncation a reader can
+	# see and understand.
+	_zone_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_zone_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_zone_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	_zone_label.add_theme_constant_override("outline_size", 1)
@@ -360,7 +375,9 @@ func _setup_ui() -> void:
 	_focus_label.offset_right = -64
 	_focus_label.offset_top = DISK_SIZE + 22
 	_focus_label.offset_bottom = DISK_SIZE + 36
-	_focus_label.clip_text = true
+	# `clip_text` cut a long nearest-place name mid-word (`Quest: General Mea`
+	# on a real 800x450 frame). An ellipsis says "there is more" instead.
+	_focus_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_focus_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_focus_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_focus_label.add_theme_constant_override("outline_size", 1)
@@ -1194,11 +1211,13 @@ func _update_focus_label() -> void:
 			best_d = d
 			best_name = label
 	if best_name != "":
-		_focus_label.text = "%s  %d m" % [best_name, int(round(best_d))]
+		_focus_full = "%s  %d m" % [best_name, int(round(best_d))]
+		_focus_label.text = _focus_full
 		return
 	var ll: Vector2 = SphereMath.cartesian_to_spherical(
 		_view_up * SphereMath.PLANET_RADIUS_METERS, SphereMath.PLANET_RADIUS_METERS)
-	_focus_label.text = "lat %.1f  lon %.1f" % [ll.x, ll.y]
+	_focus_full = "lat %.1f  lon %.1f" % [ll.x, ll.y]
+	_focus_label.text = _focus_full
 
 func set_player_position(position: Vector3) -> void:
 	_player_position = position
@@ -1219,6 +1238,38 @@ func set_player_look(look: Vector3) -> void:
 	if look.length_squared() > 0.000001:
 		_player_look = look.normalized()
 
+## ONE OWNER for the plaque's zone row: a caller hands over a zone ID and the
+## minimap resolves the words. Before this, the row was written by two doors
+## with two different rules (`hud_integrator._get_current_zone` built a display
+## name and fell back to a made-up "Meadowhaven"; `hud_services` wrote "?" for
+## a record with no display name), so the minimap could name a different zone
+## from the one the player stood in -- a real 800x450 frame read `Dark
+## Highlands` while the hero was on the starter plains.
+func set_zone_id(zone_id: String) -> void:
+	var clean := zone_id.strip_edges()
+	var display := ""
+	if not clean.is_empty():
+		var tree := Engine.get_main_loop() as SceneTree
+		var zm = tree.root.get_node_or_null(NodePath("ZoneManager")) if tree and tree.root else null
+		if zm != null and zm.has_method("get_zone"):
+			var zone = zm.get_zone(clean)
+			if zone != null and "display_name" in zone:
+				display = str(zone.display_name)
+	set_zone_name(ZoneLabels.text(clean, display))
+
+
+## The words the plaque shows, so a gate reads the same door the label does.
+func zone_text_now() -> String:
+	return "" if _zone_label == null else _zone_label.text
+
+
+func focus_text() -> String:
+	return _focus_full
+
+
+## The settled plaque row. Kept separate from `set_zone_id` so the FULL MAP
+## (which already owns a resolved display name) has one sink and never a
+## second resolver.
 func set_zone_name(name: String) -> void:
 	if _zone_label:
 		_zone_label.text = name

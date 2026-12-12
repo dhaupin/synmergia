@@ -161,6 +161,11 @@ func _setup_tracker_content() -> void:
 	_tracker_title.name = "TrackerTitle"
 	_tracker_title.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	_tracker_title.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	# A Label draws its whole text even when it is wider than its box. The
+	# readout sits in the HUD's top-right column, so a long quest name painted
+	# PAST the panel and off the frame edge with nothing to say it was cut.
+	# An explicit ellipsis is the one truncation a reader can see.
+	_tracker_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	main.add_child(_tracker_title)
 	_tracker_body = Label.new()
 	_tracker_body.name = "TrackerObjectives"

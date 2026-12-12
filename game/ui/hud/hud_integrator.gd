@@ -892,25 +892,26 @@ func _process(delta: float) -> void:
 		_compass.set_player_position(pos)
 		if _compass.has_method("set_player_look"):
 			_compass.set_player_look(_last_player_look)
-	_minimap.set_zone_name(_get_current_zone(p))
+	# ONE OWNER: hand the minimap the zone ID and let it resolve the words.
+	# This line used to build a display name (and a made-up "Meadowhaven" when
+	# no zone resolved) while `hud_services._on_player_entered_zone` wrote the
+	# row by a different rule, so the plaque could name a zone the hero was not
+	# in.
+	if _minimap.has_method("set_zone_id"):
+		_minimap.set_zone_id(_zone_id_for(p))
 	if _world_map != null and _world_map.has_method("set_player_position") \
 			and _world_map.has_method("is_minimap") and not _world_map.is_minimap():
 		_world_map.set_player_position(pos)
 
 
-func _get_current_zone(player: Node) -> String:
-	# Prefer the player's live zone; fall back to the meadow spawn default.
+## The player's LIVE zone id, or `""` when nothing resolves. No place name is
+## invented here: `Minimap.zone_text` owns the words, and an empty answer is
+## the honest one for a body the zone manager does not hold yet.
+func _zone_id_for(player: Node) -> String:
 	if ZoneManager and player != null and "entity_id" in player \
 			and ZoneManager.has_method("get_entity_zone_id"):
-		var z: String = str(ZoneManager.get_entity_zone_id(player))
-		if not z.is_empty():
-			var zone: Variant = ZoneManager.get_zone(z) if ZoneManager.has_method("get_zone") else null
-			if zone != null and "display_name" in zone:
-				var display: String = str(zone.display_name)
-				if not display.is_empty():
-					return display
-			return str(z).replace("zone_", "").capitalize()
-	return "Meadowhaven"
+		return str(ZoneManager.get_entity_zone_id(player))
+	return ""
 
 
 # == Player resource handlers =============================================

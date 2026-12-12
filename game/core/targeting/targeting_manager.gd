@@ -252,6 +252,11 @@ func get_entity_by_id(entity_id: String) -> Node:
 ## ============================================================================
 
 var _highlight_mesh: MeshInstance3D = null
+## ONE material and ONE ring per manager. The builder used to allocate both on
+## every targeting update, which restarted the pulse tween each time and made
+## the ring strobe. The material's emission is the pulse's only subject now.
+var _highlight_material: StandardMaterial3D = null
+var _highlight_radius: float = -1.0
 var _highlight_tween: Tween = null
 var _highlight_pulse_enabled: bool = true
 var _highlight_layer: int = 0xFFFFFFFF  # Layer for highlights
@@ -1561,6 +1566,29 @@ func _update_3d_highlight(target: TargetInfo) -> void:
 
 	_create_or_update_highlight_mesh(target_pos, highlight_color, highlight_size, target.entity_type)
 
+## THE RING'S SEAT AND ITS GLOW ARE NAMED LAW, not numbers in a builder.
+##
+## SEAT: a ring marks the ground a body stands on. A body's own position IS its
+## contact point (rounds 78/86 put every body on the DRAWN surface), so the ring
+## inherits that seat plus one named lift instead of re-deriving a ground height
+## here -- a second derivation is how two surfaces disagree.
+##
+## GLOW: the ring is unshaded on purpose (a decal must read at night), so its
+## emission is the only thing between it and a bright blob. It used to pulse to
+## 3.0 while the builder below re-called `_start_highlight_pulse()` on every
+## targeting update; the 800x450 night frame read a solid glowing GREEN ellipse
+## over the grass with no shadow. Emission now lives between 0.5 and 1.0, the
+## ink is 0.22 alpha, and the pulse is started ONCE.
+const HIGHLIGHT_LIFT := 0.05
+const HIGHLIGHT_ALPHA := 0.22
+const HIGHLIGHT_EMISSION := 1.0
+const HIGHLIGHT_PULSE_LOW := 0.5
+const HIGHLIGHT_PULSE_HIGH := 1.0
+
+## Where a ring sits for a body at `body_position` (its own contact point).
+static func highlight_seat(body_position: Vector3) -> Vector3:
+	return Vector3(body_position.x, body_position.y + HIGHLIGHT_LIFT, body_position.z)
+
 ## Create or update highlight mesh
 func _create_or_update_highlight_mesh(position: Vector3, color: Color, size: float, entity_type: int) -> void:
 	var world_root := _get_world_root()
@@ -1576,21 +1604,26 @@ func _create_or_update_highlight_mesh(position: Vector3, color: Color, size: flo
 		_highlight_mesh = MeshInstance3D.new()
 		_highlight_node.add_child(_highlight_mesh)
 
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = color
-	material.emission_enabled = true
-	material.emission = color
-	material.emission_energy_multiplier = 2.0
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.albedo_color.a = 0.3
-
-	var mesh := _create_ring_mesh(size)
-	_highlight_mesh.mesh = mesh
-	_highlight_mesh.material_override = material
-	_highlight_node.global_position = Vector3(position.x, position.y + 0.05, position.z)
+	if _highlight_material == null or not is_instance_valid(_highlight_material):
+		_highlight_material = StandardMaterial3D.new()
+		_highlight_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_highlight_material.emission_enabled = true
+		_highlight_material.emission_energy_multiplier = HIGHLIGHT_EMISSION
+		_highlight_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_highlight_mesh.material_override = _highlight_material
+	# A ring is ONE colour and ONE radius for its whole life; only the target's
+	# identity changes, so the mesh is rebuilt on a radius change and never per
+	# frame (the old code allocated a material AND a 32-segment ArrayMesh on
+	# every targeting update, then restarted the pulse tween on each one).
+	_highlight_material.albedo_color = Color(color.r, color.g, color.b, HIGHLIGHT_ALPHA)
+	_highlight_material.emission = color
+	if _highlight_mesh.mesh == null or not is_equal_approx(_highlight_radius, size):
+		_highlight_mesh.mesh = _create_ring_mesh(size)
+		_highlight_radius = size
+	_highlight_node.global_position = highlight_seat(position)
 	_highlight_node.visible = true
-	_start_highlight_pulse()
+	if _highlight_tween == null or not _highlight_tween.is_valid():
+		_start_highlight_pulse()
 
 ## Create the ring mesh for the target highlight: a flat annulus in the XZ
 ## plane, read from ABOVE. Two rims share one index scheme -- 0..segments is
@@ -1645,20 +1678,23 @@ func _create_ring_mesh(radius: float) -> ArrayMesh:
 	return array_mesh
 
 ## Start highlight pulse animation
+## Start the pulse ONCE. A second call while the loop is alive is a no-op: the
+## old code killed and rebuilt the tween on every targeting update, which is a
+## strobe (and a new object) at the frame rate.
 func _start_highlight_pulse() -> void:
 	if not _highlight_pulse_enabled or not _highlight_mesh:
 		return
-
-	if _highlight_tween:
-		_highlight_tween.kill()
-
-	_highlight_tween = create_tween()
-	_highlight_tween.set_loops()
+	if _highlight_tween != null and _highlight_tween.is_valid():
+		return
 
 	var mat := _highlight_mesh.material_override as StandardMaterial3D
-	if mat:
-		_highlight_tween.tween_property(mat, "emission_energy_multiplier", 3.0, 0.5)
-		_highlight_tween.tween_property(mat, "emission_energy_multiplier", 1.5, 0.5)
+	if mat == null:
+		return
+	mat.emission_energy_multiplier = HIGHLIGHT_EMISSION
+	_highlight_tween = create_tween()
+	_highlight_tween.set_loops()
+	_highlight_tween.tween_property(mat, "emission_energy_multiplier", HIGHLIGHT_PULSE_LOW, 0.5)
+	_highlight_tween.tween_property(mat, "emission_energy_multiplier", HIGHLIGHT_PULSE_HIGH, 0.5)
 
 ## Stop highlight pulse
 func _stop_highlight_pulse() -> void:

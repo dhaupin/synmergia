@@ -1265,8 +1265,22 @@ func _build_grass_batch(blades: Array, node: Node3D) -> void:
 	node.add_child(mmi)
 
 
-## The grass-blade cluster: one shared 3-blade mesh, vertex-graded base ->
+## The grass-blade cluster: one shared 5-blade mesh, vertex-graded base ->
 ## sun-tip (the retired streamer's tuft law, taller). One instance per grass site.
+##
+## THE LIGHT LAW, and it is one line: every vertex carries the GROUND's normal,
+## (0, 1, 0) in model space. `_build_grass_batch` builds each instance's basis as
+## `Basis(east, up, east.cross(up))` with `up` the seat's radial direction, so
+## model +Y IS the ground's own surface normal under the blade -- the carpet and
+## the terrain are then lit by the same dot product against the same light.
+##
+## This mesh used to set VERTEX and COLOR and NOT a NORMAL (measured: 15
+## vertices, 0 normals) while its material is a per-pixel LIT
+## `StandardMaterial3D`. A lit surface with no normal has no light term, so the
+## blades were not shaded and the tonemap washed them out: a deep-night frame
+## measured the brightest blade at (203, 205, 168) against ground at (13, 38, 35),
+## i.e. the carpet read BRIGHTER than its own authored tip colour (0.62, 0.70,
+## 0.34) under the dimmest light of the clock. `test_grass_night` gates it.
 func _shared_grass_mesh() -> Mesh:
 	var key: String = "grass_mesh"
 	if _mesh_registry.has(key):
@@ -1275,16 +1289,20 @@ func _shared_grass_mesh() -> Mesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var base_col := Color(0.30, 0.42, 0.20)
 	var tip_col := Color(0.62, 0.70, 0.34)
+	var blade_normal := Vector3.UP
 	for b in range(5):
 		var ang: float = TAU * float(b) / 5.0
 		var bx: float = cos(ang)
 		var bz: float = sin(ang)
 		var wide: float = 0.10
 		var lean: float = 0.16
+		st.set_normal(blade_normal)
 		st.set_color(base_col)
 		st.add_vertex(Vector3(bx * wide, 0.0, bz * wide))
+		st.set_normal(blade_normal)
 		st.set_color(base_col)
 		st.add_vertex(Vector3(bx * -wide, 0.0, bz * -wide))
+		st.set_normal(blade_normal)
 		st.set_color(tip_col)
 		st.add_vertex(Vector3(bx * lean, 0.55, bz * lean))
 	_mesh_registry[key] = st.commit()
