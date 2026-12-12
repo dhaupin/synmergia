@@ -113,6 +113,7 @@ func _ready() -> void:
 	# A rebind that only lives in a dictionary is the dead write this lane
 	# exists to kill: the panel saved a keycode and no action ever moved.
 	apply_keybinds()
+	_bind_internal_actions()
 	_connect_setting_changes()
 	camera_move.connect(_on_camera_move)
 	# Engine-level joypad plug/drop: controller_disconnected had zero
@@ -302,6 +303,28 @@ func _seed_keybindings() -> void:
 	for action in KeybindLaw.other_actions():
 		var key: int = KeybindLaw.other_key(String(action))
 		_keybindings[String(action)] = [] if key <= 0 else [key]
+
+
+## Install the INTERNAL rows (the ones the Settings panel does not author) into
+## the InputMap from the SAME law the dispatch table is seeded from.
+##
+## Before this, only the rebindable rows were installed as InputMap events. The
+## internal rows existed as ACTIONS with no event, so the dispatch scan cast
+## them while the InputMap - the door a player's own rebind lands in, and the
+## door `HudSkillBar.slot_has_key` reads - said "no key". The bar therefore
+## printed no number on slots 7 and 8, two slots a press really does cast
+## (measured round 82: physical keycodes 49..54 for ability_1..6, none for 7
+## and 8). One pressable-key source now answers both readers.
+func _bind_internal_actions() -> void:
+	for action in KeybindLaw.other_actions():
+		var name := String(action)
+		var code: int = KeybindLaw.other_key(name)
+		if code <= 0:
+			# NO_KEY means "mouse or pad only": a key event here would be a lie.
+			continue
+		if not InputMap.has_action(name):
+			InputMap.add_action(name)
+		_bind_action(name, code)
 
 
 func _setup_input_actions() -> void:

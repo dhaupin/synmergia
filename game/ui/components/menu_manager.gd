@@ -934,6 +934,22 @@ const PANEL_Z: int = 500
 ## The admin and debug dashboards are authored above every panel (z 600) and
 ## are not part of the stack order; the cap also keeps a deep stack below them.
 const PANEL_Z_STEPS: int = 8
+## THE BACK CHIP IS TOPMOST WHILE IT IS SHOWN (round 82). The chip is the only
+## way out of a nested stack on touch and on web, and it sits at the bottom
+## centre -- inside a centred modal's plate, on purpose. At z 0 the plate covered
+## it whole and ate the press: measured at 1280x720, the chip's rect (570,570)
+## 140x56 lay inside the settings plate (337.5,170) 700x550, and a real press at
+## its centre (640,598) left the stack unchanged. TWO laws are needed, because
+## Godot obeys one for each:
+##   * DRAWING follows z_index, so the chip takes `top of stack + 1` (never
+##     below BACK_CHIP_Z) while it is shown.
+##   * PICKING follows TREE ORDER between siblings of one CanvasLayer, not z:
+##     measured, the chip at z 700 still lost to a panel's inner HBox, and only
+##     `move_to_front()` made it the hovered and pressed Control.
+## Both are stated on every show, so draw and pick always agree -- a chip that
+## draws under a plate while taking the press above it is the same defect class
+## with a friendlier face.
+const BACK_CHIP_Z: int = PANEL_Z + PANEL_Z_STEPS + 1
 
 func _restack_panels() -> void:
 	for i in range(_open_panels.size()):
@@ -994,6 +1010,7 @@ func _ensure_back_button() -> void:
 	btn.text = "< Back"
 	UIStyles.apply_accessibility(btn, "Back", "Closes the open panel or dialog", Control.FOCUS_NONE)
 	btn.custom_minimum_size = Vector2(140, 56)
+	btn.z_index = BACK_CHIP_Z
 	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.visible = false
@@ -1061,6 +1078,19 @@ func _update_back_button() -> void:
 	if _back_button == null or not is_instance_valid(_back_button):
 		return
 	_back_button.visible = _back_target_exists()
+	if not _back_button.visible:
+		return
+	# Shown: top of the stack, in DRAW order (z, above every panel on it -- the
+	# admin/debug dashboards included, because a chip that draws under the thing
+	# it is drawn for is a lie) and in PICK order (last child, the engine's rule).
+	var top_z: int = PANEL_Z
+	for entry in _open_panels:
+		var panel: Control = _get_panel(String(entry))
+		if panel != null:
+			top_z = maxi(top_z, panel.z_index)
+	_back_button.z_index = maxi(BACK_CHIP_Z, top_z + 1)
+	if _back_button.get_index() != get_child_count() - 1:
+		move_child(_back_button, get_child_count() - 1)
 
 func request_back_internal() -> void:
 	# 0) Topmost interaction modal (Add Friend, exit confirm, ...)

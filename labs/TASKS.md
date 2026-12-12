@@ -18,6 +18,74 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12e -- round 82: keys that really bind, a chip that really presses, derived data caught up
+
+Five lanes; two were cut by a runner restart and are recorded below, one of
+them reverted rather than trusted.
+
+1. **Two drawn slots that cast had no InputMap event.** Lane A found the cause
+   was two readers disagreeing: `KeybindLaw.OTHER_BINDINGS` names `ability_7`
+   and `ability_8`, and the dispatch table casts them, but only REBINDABLE rows
+   were installed into the InputMap -- so `HudSkillBar.slot_has_key` (which reads
+   the InputMap, the door a player's rebind lands in) said no key. One new step,
+   `InputManager._bind_internal_actions()`, installs every internal row's
+   authored keycode from the same table, skipping `NO_KEY` rows. New gate
+   `test_ability_keys` (13 checks), proven to fail on the old state
+   (`ability_7 key=-1 prints=false`).
+2. **The Back chip was hidden under the plate and deaf to a press.** Lane E
+   measured the chip's rect `(570,570) 140x56` inside the settings plate
+   `(337.5,170) 700x550`, and a press at `(640,598)` left the stack unchanged.
+   Two laws are needed because Godot keeps two orders: DRAWING follows
+   `z_index`, so the chip takes top-of-stack + 1 (never below `BACK_CHIP_Z`);
+   PICKING follows TREE ORDER between siblings, and the chip at z 700 still
+   lost to a panel's inner HBox until `move_child` put it last. Both are stated
+   on every show, so draw and pick agree. Gate `test_back_chip_top` (a real
+   hover and a real press, not a handler call).
+3. **The derived artifacts were stale by two rounds.** Lane C ran the
+   generators: `relations.json` is byte-identical (26,771 bytes -- a zone seat
+   does not move the relation graph), and the web mirror was **5 categories
+   behind** (`models` missing the three marker records, `targets` missing
+   `bout_stone`, all 8 zone rows, `world_content`, and two counts).
+   `scripts/sync_godot_data.ts` now reports `the web mirror is current
+   (58 categories)`; `src/data/godot_data.json` 1,423,064 -> 1,426,898 bytes.
+4. **No damage-number frame, and the rig is why.** Lane D re-exported the pack
+   (31,399,544 bytes, hash restored) and confirmed round 81 IS in the shipped
+   client -- the bar reads `Cast Shield Bash` first ("Needs level 10"), `Cast
+   Strike` second ("Ready"). It then fired Strike at 8-18 m against a 2.8 m
+   reach and hit nothing, and the same move key then walked AWAY (8 -> 18 m).
+   The gap is the rig: `play` has move/halt/click/wait/fps/shot/act and no aim
+   or turn verb, so a body cannot be walked into reach and looked at. No pixel
+   gate was added, because a gate needs a frame with a number in it. It also
+   reported three small glyphs in the black sky near x 237/320/330, y 40-50,
+   present before any cast, that nobody has claimed.
+5. **The capitol gateway lane was cut, and its data moves were reverted.** A
+   sibling lane was cancelled mid-round. Its throwaway probe DID run here and
+   left numbers worth keeping: `zone_nexus_central`'s authored seat dir stands
+   **7.2 m** of arc from the landmark frame it is converted in (so
+   `gen_zone_seats` calls it NO FRAME at a 1 m tolerance); `waypoint_island_dock`
+   lands **10,472 m** outside a 250 m gull-island disc (that arc is gull island's
+   own distance from the plaza -- a frame disagreement, not a destination bug);
+   `waypoint_sun_pans` has no anchor to judge against. Its six gateway edits and
+   its `gen_zone_seats` rewrite were reverted unverified: a destination moved to
+   a point with no measured defect is drift, and the probe shows the real issue
+   is which FRAME a zone's points are converted in.
+
+The Back chip gate's own negative control was wrong on first run and is fixed:
+it pressed at `(20,20)` and read `bag.get_global_rect()` (the panel node's own
+rect is `(0,0,0,0)`), so it checked a point against nothing; that press landed
+on the modal scrim, and closing the modal is what a scrim press is for. It now
+presses INSIDE the top panel's plate, off the chip, and asserts the stack holds.
+
+Checks run together: `test_back_chip_top`, `test_ability_keys`,
+`test_skillbar_reach`, `test_menu_back_stack`, `test_panel_bounds`,
+`test_zone_stand_points`, `test_gateway_anchors`, `test_data_family_parity` --
+**8 passed, 0 failed**; `--lint-sets` OK (652 names declared, 686 runnable, 34
+pinned).
+
+Open: the rig has no aim/turn verb, so a live fight cannot be walked into and a
+damage number still has no pixel receipt; the three sky glyphs are unidentified;
+the capitol's gateway stand points are still 972 m off (frame question, above).
+
 ## 2026-12-12d -- round 81: the hero can attack, the newest panel is on top, the capitol has a seat
 
 Four parallel lanes on `cairn`, disjoint files. The round-80 blocker is closed,

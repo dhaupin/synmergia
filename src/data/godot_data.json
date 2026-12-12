@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-10T21:35:42.878Z",
+  "lastSyncedAt": "2026-12-12T07:33:37.800Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -28,7 +28,7 @@
     "items": 29,
     "landmarks": 9,
     "loot_tables": 23,
-    "models": 60,
+    "models": 63,
     "mounts": 11,
     "movement_profiles": 14,
     "mysteries": 5,
@@ -48,7 +48,7 @@
     "spawn_tables": 8,
     "species": 3,
     "status_effects": 94,
-    "targets": 7,
+    "targets": 8,
     "territories": 3,
     "thermals": 12,
     "titles": 28,
@@ -15253,6 +15253,54 @@
       "generator": "scripts/gen_gear_models.py",
       "license": "MIT",
       "_sourceFile": "game/data/models/gear/gear_sword_canon.tres",
+      "_scriptClass": "ModelData"
+    },
+    "marker_ancient_door": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "marker_ancient_door",
+      "display_name": "Ancient Door",
+      "description": "The sealed monolith slab of an Ancient Door. Terrain-generated box body, 1.6 x 2.8 x 0.5 m, pivot at the base centre.",
+      "kind": 1,
+      "asset_path": "res://data/models/markers/marker_ancient_door.glb",
+      "scale": 1,
+      "source_path": "game/tools/gen_marker_models.gd",
+      "generator": "game/tools/gen_marker_models.gd",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/markers/marker_ancient_door.tres",
+      "_scriptClass": "ModelData"
+    },
+    "marker_concord_stone": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "marker_concord_stone",
+      "display_name": "Concord Stone",
+      "description": "The standing monolith a Concord Stone is read at. Terrain-generated box body, 0.7 x 2.2 x 0.7 m, pivot at the base centre.",
+      "kind": 1,
+      "asset_path": "res://data/models/markers/marker_concord_stone.glb",
+      "scale": 1,
+      "source_path": "game/tools/gen_marker_models.gd",
+      "generator": "game/tools/gen_marker_models.gd",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/markers/marker_concord_stone.tres",
+      "_scriptClass": "ModelData"
+    },
+    "marker_moon_gate": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "marker_moon_gate",
+      "display_name": "Moon Gate",
+      "description": "The between-worlds monolith slab of a Moon Gate. Terrain-generated box body, 2.2 x 4.4 x 0.6 m, pivot at the base centre.",
+      "kind": 1,
+      "asset_path": "res://data/models/markers/marker_moon_gate.glb",
+      "scale": 1,
+      "source_path": "game/tools/gen_marker_models.gd",
+      "generator": "game/tools/gen_marker_models.gd",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/markers/marker_moon_gate.tres",
       "_scriptClass": "ModelData"
     },
     "npc_academy_trainer": {
@@ -32334,6 +32382,43 @@
       "_sourceFile": "game/data/targets/target_ankh.tres",
       "_scriptClass": "TargetSchema"
     },
+    "bout_stone": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "bout_stone",
+      "display_name": "Bout Stone",
+      "description": "A stone that queues you for its zone's bout",
+      "entity_type": 32,
+      "interaction_mode": 1,
+      "selection_mode": 0,
+      "max_selection": 1,
+      "selection_range": 8,
+      "can_target_self": true,
+      "can_target_while_dead": false,
+      "requires_line_of_sight": true,
+      "highlight_color": {
+        "r": 0.5,
+        "g": 0.8,
+        "b": 1,
+        "a": 1
+      },
+      "highlight_size": 1.2,
+      "highlight_speed": 1,
+      "available_actions": [
+        "queue_bout"
+      ],
+      "default_action": "queue_bout",
+      "tooltip_scene": "",
+      "show_health": false,
+      "show_level": false,
+      "show_status": false,
+      "min_targeter_level": 1,
+      "max_level_difference": 0,
+      "required_faction": "",
+      "_sourceFile": "game/data/targets/target_bout_stone.tres",
+      "_scriptClass": "TargetSchema"
+    },
     "dwelling": {
       "script": {
         "_extResource": "1"
@@ -37546,8 +37631,8 @@
           "template_id": "thistle_boar"
         },
         {
-          "bearing_deg": 320,
-          "reach_rad": 0.01,
+          "bearing_deg": 260,
+          "reach_rad": 0.001,
           "template_id": "training_dummy"
         }
       ],
@@ -38485,6 +38570,11 @@
         "z": 0
       },
       "zone_radius": 400,
+      "zone_seat_dir": {
+        "x": 0.999996781,
+        "y": 0.002499992,
+        "z": -0.000499998
+      },
       "ambient_light_color": {
         "r": 0.35,
         "g": 0.33,
@@ -38714,6 +38804,11 @@
         "z": 0
       },
       "zone_radius": 300,
+      "zone_seat_dir": {
+        "x": 0.999994397,
+        "y": 0.002666652,
+        "z": -0.001999989
+      },
       "ambient_light_color": {
         "r": 0.4,
         "g": 0.55,
@@ -38782,6 +38877,11 @@
         "z": 0
       },
       "zone_radius": 250,
+      "zone_seat_dir": {
+        "x": 0.999999046,
+        "y": -0.001237893,
+        "z": 0.000591998
+      },
       "ambient_light_color": {
         "r": 0.6,
         "g": 0.7,
@@ -38844,6 +38944,11 @@
         "z": 0
       },
       "zone_radius": 250,
+      "zone_seat_dir": {
+        "x": 0.998801708,
+        "y": 0.048941284,
+        "z": 0
+      },
       "ambient_light_color": {
         "r": 0.6,
         "g": 0.7,
@@ -38991,6 +39096,11 @@
         "z": 0
       },
       "zone_radius": 500,
+      "zone_seat_dir": {
+        "x": 0.999997854,
+        "y": 0.001999996,
+        "z": -0.000499999
+      },
       "ambient_light_color": {
         "r": 0.6,
         "g": 0.7,
@@ -39052,6 +39162,11 @@
         "z": 0
       },
       "zone_radius": 300,
+      "zone_seat_dir": {
+        "x": 0.999999404,
+        "y": -0.000448254,
+        "z": 0.000961284
+      },
       "ambient_light_color": {
         "r": 0.78,
         "g": 0.72,
@@ -39122,6 +39237,11 @@
         "z": 0
       },
       "zone_radius": 300,
+      "zone_seat_dir": {
+        "x": 0.999999881,
+        "y": 0.000572958,
+        "z": 0
+      },
       "ambient_light_color": {
         "r": 0.55,
         "g": 0.68,
@@ -39171,6 +39291,11 @@
         "z": 0
       },
       "zone_radius": 150,
+      "zone_seat_dir": {
+        "x": 1,
+        "y": 0.00025,
+        "z": 0
+      },
       "ambient_light_color": {
         "r": 0.7,
         "g": 0.65,

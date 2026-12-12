@@ -13,9 +13,12 @@
 ##    found it by failing to start a fight. The class kit now leads the bar.
 ##
 ## 2. TWO SLOTS PRINTED A KEY THAT DOES NOT EXIST. `ability_7` and `ability_8`
-##    are declared actions with NO key event (measured: physical keycodes
-##    49..54 for 1..6, nothing for 7 and 8), and the bar printed "7" and "8"
-##    anyway. The label now follows the BINDING (`slot_has_key`), not the row.
+##    were declared actions with NO key event in the InputMap (measured:
+##    physical keycodes 49..54 for 1..6, nothing for 7 and 8), and the bar
+##    printed "7" and "8" anyway. The label now follows the BINDING
+##    (`slot_has_key`), not the row, and round 82 installed the two missing
+##    events from `KeybindLaw` (`InputManager._bind_internal_actions`), so the
+##    digits are true again; `test_ability_keys` gates that door.
 ##
 ## What is frozen here:
 ##   Leg 1 -- the body: the class kit leads, every general verb survives, no id
@@ -187,10 +190,12 @@ func _leg_keys(ids: Array) -> void:
 	_check(keyed.size() > 0, "at least one slot is keyed (%d of 8)" % keyed.size())
 	_check(_bar_script.call("slot_has_key", 9) == false,
 		"a slot past the keyed row reports no key (index 9)")
-	_check(_bar_script.call("slot_has_key", 6) == false,
-		"ability_7 prints no number: the action exists with no key event")
-	_check(_bar_script.call("slot_has_key", 7) == false,
-		"ability_8 prints no number: the action exists with no key event")
+	# Round 82 bound the two slots the table named but the InputMap never
+	# received, so slot 7 and slot 8 now print a digit that casts them.
+	_check(_bar_script.call("slot_has_key", 6) == true,
+		"slot 7 prints a number: ability_7 carries a key event")
+	_check(_bar_script.call("slot_has_key", 7) == true,
+		"slot 8 prints a number: ability_8 carries a key event")
 
 
 func _action_has_key(action: String) -> bool:
