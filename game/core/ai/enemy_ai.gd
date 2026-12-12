@@ -191,14 +191,21 @@ func _cast_ready_skill(entity: Entity, dist: float) -> bool:
 			continue
 		if not skill.can_cast(entity):
 			continue
+		# Threat mirrors the swing path: our table tracks the target, theirs
+		# tracks us. The weight is what the cast REMOVED, never the skill's
+		# authored number: a 40-point grasp against armor 12 does not land 40,
+		# and a table told the ask let a level-scaled cast pull aggro the hit
+		# never earned (round 93). `execute_skill` answers a bool, so read the
+		# target's health around the one call -- the same delta the body's own
+		# `take_damage` reports. A cast that lands nothing yet (a projectile
+		# still in flight, a pure control) records zero, honestly.
+		var hp_before: int = _health_of(_target)
 		if entity.combat_component.execute_skill(skill, _target):
-			# Threat mirrors the swing path: our table tracks the target,
-			# theirs tracks us. Nominal weight (the roll happens inside
-			# CombatSystem; relative threat is what drives switching).
+			var landed: int = maxi(0, hp_before - _health_of(_target))
 			if entity.aggro_component:
-				entity.aggro_component.add_damage_threat(_target, maxi(1, int(skill.damage)))
+				entity.aggro_component.add_damage_threat(_target, landed)
 			if "aggro_component" in _target and _target.aggro_component != null:
-				_target.aggro_component.add_damage_threat(entity, maxi(1, int(skill.damage)))
+				_target.aggro_component.add_damage_threat(entity, landed)
 			return true
 	return false
 
@@ -684,13 +691,18 @@ func _perform_attack() -> void:
 	# Guard) take a 4th is_crit param; the player body and bare
 	# health_component take 3. Calling a 3-param method with 4 args is a
 	# runtime error, so the arity is read off the method list.
+	# What the blow TOOK, read off the receiver's own answer: every body speaks
+	# one law (the health it lost), so the threat table below is told the loss
+	# and never the pre-mitigation `damage` (round 93). A stub body that
+	# answers nothing is 0, not the request.
+	var landed: int = 0
 	if _target.has_method("take_damage"):
 		if _take_damage_arity(_target) >= 4:
-			_target.take_damage(damage, entity, "physical", is_crit)
+			landed = _landed_answer(_target.take_damage(damage, entity, "physical", is_crit))
 		else:
-			_target.take_damage(damage, entity, "physical")
+			landed = _landed_answer(_target.take_damage(damage, entity, "physical"))
 	elif _target.health_component != null:
-		_target.health_component.take_damage(damage, entity, "physical")
+		landed = _landed_answer(_target.health_component.take_damage(damage, entity, "physical"))
 
 	# The HUD bridge emits defender toasts + landed-hit floats from this.
 	EventHub.hit_resolved.emit(entity, _target, outcome, null, damage)
@@ -699,9 +711,29 @@ func _perform_attack() -> void:
 	# target's table records damage taken from us (player threat meters).
 	# Whiffs build no threat.
 	if entity.aggro_component:
-		entity.aggro_component.add_damage_threat(_target, int(damage))
+		entity.aggro_component.add_damage_threat(_target, landed)
 	if "aggro_component" in _target and _target.aggro_component != null:
-		_target.aggro_component.add_damage_threat(entity, int(damage))
+		_target.aggro_component.add_damage_threat(entity, landed)
+
+## A body answers the health it LOST; a probe/stub body answers nothing (a
+## void `take_damage`). Only a real int is a landed amount -- `int(null)`
+## would raise, and a void answer is not a zero-damage hit either.
+func _landed_answer(answer: Variant) -> int:
+	return int(answer) if typeof(answer) == TYPE_INT else 0
+
+
+## The health a body has, or -1 when it carries no health surface at all (so
+## two reads of the same body cancel to a 0 delta instead of inventing one).
+## Read-only: this never pokes a component.
+func _health_of(body) -> int:
+	if body == null or not is_instance_valid(body):
+		return -1
+	if "health_component" in body and body.health_component != null:
+		return int(body.health_component.current_health)
+	if "current_health" in body:
+		return int(body.current_health)
+	return -1
+
 
 func _take_damage_arity(node) -> int:
 	for m in node.get_method_list():

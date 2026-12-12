@@ -205,12 +205,6 @@ func _on_retry_pressed() -> void:
 	if retry.is_valid():
 		retry.call()
 
-func _on_open() -> void:
-	pass
-
-func _on_close() -> void:
-	pass
-
 func _create_spinner() -> void:
 	_spinner = Control.new()
 	_spinner.name = "Spinner"

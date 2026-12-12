@@ -43,6 +43,7 @@ func _init() -> void:
 	_test_tree()
 	_test_no_hand_built_styleboxes()
 	_test_dead_doors()
+	_test_hook_shadowing()
 	_test_live_chip()
 	_test_tabs()
 	await _test_live_category_row()
@@ -341,7 +342,7 @@ func _test_dead_doors() -> void:
 	_check("no do-nothing lambda is installed as a handler",
 			dead_lambdas.is_empty(),
 			", ".join(dead_lambdas) if not dead_lambdas.is_empty() else "0 dead lambdas")
-	print("  [receipt] silent overrides elsewhere in ui/: %d" % wider.size())
+	print("  [receipt] pass-only hooks outside the HUD layer: %d (base hooks are judged in _test_hook_shadowing)" % wider.size())
 
 	# One header factory: `UIPanel.create_header_row` (its X is
 	# `create_close_button()`). A second factory in `ui_styles.gd` had no caller
@@ -364,6 +365,22 @@ func _test_dead_doors() -> void:
 			"registry=%s scene copy=%s" % [
 				str(layer_text.contains("_open_registered_panel(\"faction\")")),
 				str(layer_text.contains("get_node(\"FactionUI\")"))])
+
+	# Round 93: the HUD scene carries no FactionUI/AchievementUI INSTANCE.
+	# MenuManager builds the only pair; the scene copies shadowed them and were
+	# a second full-screen panel nothing could open.
+	var scene_text := _read("res://ui/hud/hud_layer.tscn")
+	_check("the HUD scene ships no FactionUI/AchievementUI instance",
+			not scene_text.contains("[node name=\"FactionUI\"")
+				and not scene_text.contains("[node name=\"AchievementUI\"")
+				and not scene_text.contains("social/faction_ui.gd")
+				and not scene_text.contains("social/achievement_ui.gd"),
+			"faction=%s achievement=%s" % [
+				str(scene_text.contains("FactionUI")),
+				str(scene_text.contains("AchievementUI"))])
+	_check("the HUD layer has no scene-copy fallback for a panel",
+			not layer_text.contains("_find(\"FactionUI\""),
+			"fallback present" if layer_text.contains("_find(\"FactionUI\"") else "registry only")
 
 
 ## Every `func` in `text` whose body is only `pass`, as "file:line N". The body
@@ -405,6 +422,137 @@ func _pass_lambdas(text: String, file: String) -> Array[String]:
 		if trimmed.contains("func(): pass") or trimmed.contains("func() -> void: pass"):
 			out.append("%s:line %d" % [file, i + 1])
 	return out
+
+
+## The silent-override law, in its EXACT form. A `pass`-only `func` is a defect
+## only when an ANCESTOR declares the same hook:
+##   * a non-empty ancestor body means the override DROPS inherited behaviour;
+##   * an empty ancestor hook means the override merely REPEATS a hook that was
+##     already empty, so a reader cannot tell a deliberate no-op from a
+##     forgotten one.
+## A `pass`-only func with no ancestor declaration is a BASE hook (UIPanel's
+## `_setup_content` is the shape subclasses implement) or an engine override,
+## and is correct.
+##
+## Round 93 receipt: this is the law the earlier "20 silent overrides" count
+## did not have. Nine of them repeated an empty UIPanel hook (action bar, quick
+## access bar, loading overlay, action menu, channel settings, ignore book,
+## agent roster, container) and are deleted; the six that remain are the base
+## hooks themselves, plus `ui_widget._setup_widget`.
+func _test_hook_shadowing() -> void:
+	var paths := _walk(UI_ROOT, ".gd")
+	var class_names := {}
+	for path in paths:
+		for line in _read(path).split("\n"):
+			var t := line.strip_edges()
+			if t.begins_with("class_name "):
+				class_names[t.substr(11).strip_edges()] = path
+	var drops: Array[String] = []
+	var repeats: Array[String] = []
+	var checked := 0
+	var base_hooks := 0
+	for path in paths:
+		for hook in _pass_funcs(_read(path)):
+			checked += 1
+			var ancestor := _ancestor_hook(path, str(hook["name"]), class_names)
+			if ancestor == "missing":
+				base_hooks += 1
+				continue
+			var where := "%s:line %d %s()" % [path.get_file(), int(hook["line"]), str(hook["name"])]
+			if ancestor == "empty":
+				repeats.append(where)
+			else:
+				drops.append(where)
+	_check("no override drops a base body that does something",
+			drops.is_empty(),
+			", ".join(drops) if not drops.is_empty() else "0 shadowing overrides")
+	_check("no override merely repeats an empty base hook",
+			repeats.is_empty(),
+			", ".join(repeats) if not repeats.is_empty() else "0 redundant hooks")
+	print("  [receipt] pass-only hooks in ui/: %d checked, %d are base or engine hooks" % [checked, base_hooks])
+
+
+## Every top-level `func` whose whole body is `pass`, with its name and line.
+## Same body rule as `_empty_handlers`: comments and blank lines are skipped, so
+## a documented `pass` is still a `pass`.
+func _pass_funcs(text: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var lines := text.split("\n")
+	for i in lines.size():
+		var line: String = lines[i]
+		if not line.begins_with("func ") and not line.begins_with("static func "):
+			continue
+		var rest := line.substr(line.find("func ") + 5)
+		var open := rest.find("(")
+		if open <= 0:
+			continue
+		var name := rest.substr(0, open).strip_edges()
+		if name.contains(" "):
+			continue
+		var body: Array[String] = []
+		var j := i + 1
+		while j < lines.size():
+			var nxt: String = lines[j]
+			var trimmed := nxt.strip_edges()
+			if trimmed == "":
+				j += 1
+				continue
+			if not (nxt.begins_with("\t") or nxt.begins_with(" ")):
+				break
+			if not trimmed.begins_with("#"):
+				body.append(trimmed)
+			j += 1
+		if body.size() == 1 and body[0] == "pass":
+			out.append({"name": name, "line": i + 1})
+	return out
+
+
+## What the NEAREST ancestor that declares `hook` does with it:
+## "missing" (no ancestor declares it), "empty" (the nearest is `pass`-only) or
+## "body" (the nearest does real work).
+func _ancestor_hook(path: String, hook: String, class_names: Dictionary) -> String:
+	var seen := {}
+	var current := path
+	var guard := 0
+	while current != "" and guard < 12:
+		guard += 1
+		if seen.has(current):
+			break
+		seen[current] = true
+		current = _parent_path(current, class_names)
+		if current == "":
+			break
+		var parent_text := _read(current)
+		for f in _pass_funcs(parent_text):
+			if str(f["name"]) == hook:
+				return "empty"
+		if _declares_func(parent_text, hook):
+			return "body"
+	return "missing"
+
+
+## The script an `extends` line names, as a res:// path, or "" when the parent
+## is an engine class (Control, SceneTree, ...).
+func _parent_path(path: String, class_names: Dictionary) -> String:
+	for line in _read(path).split("\n"):
+		var t := line.strip_edges()
+		if not t.begins_with("extends "):
+			continue
+		var parent := t.substr(8).strip_edges()
+		if parent.begins_with("\""):
+			return parent.trim_prefix("\"").trim_suffix("\"")
+		if class_names.has(parent):
+			return str(class_names[parent])
+		return ""
+	return ""
+
+
+func _declares_func(text: String, hook: String) -> bool:
+	for line in text.split("\n"):
+		var t := line.strip_edges()
+		if t.begins_with("func %s(" % hook) or t.begins_with("static func %s(" % hook):
+			return true
+	return false
 
 
 func _test_live_chip() -> void:

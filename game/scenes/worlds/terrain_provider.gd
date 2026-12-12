@@ -32,6 +32,15 @@ var _refused: Dictionary = {}
 var _seed: PackedByteArray
 var _sea: float
 
+## THE ZONE LAW's book: biome id -> the one zone that admits it, the number of
+## claims made, and the named refusal when the catalog cannot answer.
+var _zone_owner: Dictionary = {}
+var _zone_claims: int = 0
+var _zone_law_refusal: String = ""
+var _zone_law_loaded: bool = false
+## One warning per biome (a chunk load asks this per drawn site).
+var _zone_refused: Dictionary = {}
+
 
 func _init() -> void:
 	_seed = TerrainGen.world_seed_bytes()
@@ -261,19 +270,79 @@ func seed_bytes() -> PackedByteArray:
 	return _seed
 
 
-## The land-harvest zone for a prop site: the main world's homeland biome
-## cluster is the starter plains (the retired streamer's hardcoded zone), everything
-## else is paint only (the sea/atoll/deep-root keep their own gather laws).
+## THE ZONE LAW (round 93): the land-harvest zone for a prop site.
+##
+## This used to be a nine-biome `match` in THIS file. The nine names were the
+## homeland cluster the retired streamer hardcoded to `zone_starter_plains`, and
+## the two bands it did not name -- the badlands and the alpine -- answered "",
+## so their ore was DRAWN and never registered with HarvestService: the gather
+## door a player walks up to was missing on that ground. Round 42 measured six
+## of thirty-six land sites unowned.
+##
+## A biome is a fact about a PLACE, so the claim moved into the place: the zone
+## record's own `biome_ids` (`ZoneData.admits_biome`). This door reads the
+## catalog and answers with the ONE zone that admits the biome. A biome no zone
+## admits is still paint only -- but it says so once, by name, instead of
+## falling through a `match` that never had a branch for it.
 func zone_for_dir(dir: Vector3) -> String:
+	_resolve_zone_law()
 	var bid: int = TerrainGen.climate_biome_id(dir, _seed)
-	match bid:
-		TerrainGen.BiomeId.GRASSLAND, TerrainGen.BiomeId.SAVANNA, \
-		TerrainGen.BiomeId.STEPPE, TerrainGen.BiomeId.FOREST, \
-		TerrainGen.BiomeId.JUNGLE, TerrainGen.BiomeId.TAIGA, \
-		TerrainGen.BiomeId.SWAMP, TerrainGen.BiomeId.RIVER, \
-		TerrainGen.BiomeId.ALPINE_MEADOW:
-			return "zone_starter_plains"
+	var owner: String = str(_zone_owner.get(bid, ""))
+	if owner != "":
+		return owner
+	# One warning per biome, not per site: a chunk load reads this per blade.
+	if not _zone_refused.has(bid):
+		_zone_refused[bid] = true
+		push_warning("TerrainProvider: no zone admits biome %d ('%s'), so a harvest site there is paint only (author ZoneData.biome_ids)" % [bid, biome_name(bid)])
 	return ""
+
+
+## The zone law's own reading: which zone owns each biome, how many claims were
+## made, and the named refusal when the catalog cannot answer. A gate reads this
+## instead of re-deriving the table.
+func zone_law() -> Dictionary:
+	_resolve_zone_law()
+	return {"owner": _zone_owner.duplicate(), "claims": _zone_claims,
+		"refusal": _zone_law_refusal, "loaded": _zone_law_loaded}
+
+
+## Build the biome -> zone table once, from the catalog. SORTED by zone id so a
+## duplicate claim is refused in a stable order (a Dictionary's insertion order
+## is not a law), and the FIRST zone alphabetically keeps the biome while the
+## second is named.
+func _resolve_zone_law() -> void:
+	if _zone_law_loaded:
+		return
+	var ds: Node = _data_service()
+	if ds == null or not ds.has_method("get_all_zones"):
+		_zone_law_refusal = "DataService is not mounted, so no zone owns a biome yet"
+		return
+	_zone_law_loaded = true
+	var zones: Array = ds.get_all_zones()
+	zones.sort_custom(func(a, b): return str(a.id) < str(b.id))
+	for record in zones:
+		if record == null or not ("biome_ids" in record):
+			continue
+		for raw in record.biome_ids:
+			var bid: int = int(raw)
+			var previous: String = str(_zone_owner.get(bid, ""))
+			if previous != "":
+				if previous != str(record.id):
+					_zone_law_refusal = "biome %d is claimed by both '%s' and '%s' (one zone per biome)" % [bid, previous, str(record.id)]
+					push_warning("TerrainProvider: " + _zone_law_refusal)
+				continue
+			_zone_owner[bid] = str(record.id)
+			_zone_claims += 1
+	if _zone_owner.is_empty():
+		_zone_law_refusal = "no zone record admits a biome: every land harvest site is paint only (author ZoneData.biome_ids)"
+
+
+## A biome's authored name, for a refusal a reader can act on.
+func biome_name(bid: int) -> String:
+	var record: WorldContentData = world_content()
+	if record == null:
+		return ""
+	return str(record.biome_row(bid).get("name", ""))
 
 
 ## The Sundered Sea's authored beds (the retired streamer's DEEP_BEDS): chart

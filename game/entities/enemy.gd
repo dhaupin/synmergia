@@ -700,6 +700,13 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 			if effect.has_method("absorb_damage"):
 				applied = effect.absorb_damage(applied)
 		if applied <= 0:
+			# A barrier took the whole blow: the body lost nothing, so nothing
+			# is reported, no float is drawn and no death runs -- but the blow
+			# WAS struck, so the fight starts and the table records ZERO threat
+			# (round 93). The landed path below applies the same component law
+			# to a hit that took something; this branch returns before it.
+			if aggro_component and _is_combatant_source(source):
+				aggro_component.add_damage_threat(source, 0)
 			return 0
 	if flat > 0.0:
 		# The school ward already landed in the first pass; this pass only
@@ -764,7 +771,7 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	# threat table (drives in-combat target switching in EnemyAI).
 	# Duck-typed: the player body (CharacterBody3D, not an Entity subclass)
 	# is the live player, and its attacks must build threat and grudges.
-	var is_combatant: bool = source is Entity or (source is Node and "entity_id" in source)
+	var is_combatant: bool = _is_combatant_source(source)
 	if aggro_component and is_combatant:
 		# The LOSS, not the ask: `applied_to_health` is what the bar gave up,
 		# while `amount`/`applied` are the request and the pre-clamp hit. A
@@ -800,6 +807,13 @@ func _apply_damage_reflect(source, damage: int) -> void:
 		return
 	if source.has_method("take_damage"):
 		source.take_damage(back, self, StatId.REFLECT_SCHOOL)
+
+## The threat/aggro gate: a combatant body, duck-typed so the player body
+## (a CharacterBody3D, not an Entity subclass) qualifies. One owner: the landed
+## threat path and the barrier-soaked path both ask this.
+func _is_combatant_source(node) -> bool:
+	return node is Entity or (node is Node and "entity_id" in node)
+
 
 ## A valid damager: live in-tree Node with a combatant id. Deliberately
 ## duck-typed so the player body (not an Entity subclass) qualifies.

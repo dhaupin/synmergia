@@ -34,8 +34,6 @@ var _mm: Node
 var _admin_toolbar: Node
 var _world_map: Node
 var _chat: Node
-var _faction_ui: Node
-var _achievement_ui: Node
 ## The last refusal this dispatcher logged, so a held key does not print per
 ## frame (an empty string means the last key was taken).
 var _refusal_logged: String = ""
@@ -47,8 +45,8 @@ func bind(hud: CanvasLayer) -> void:
 	_admin_toolbar = hud.get_node_or_null("AdminToolbar")
 	_world_map = hud.get_node_or_null("WorldMap")
 	_chat = hud.get_node_or_null("ChatUI")
-	_faction_ui = hud.get_node_or_null("FactionUI")
-	_achievement_ui = hud.get_node_or_null("AchievementUI")
+	# No FactionUI/AchievementUI read here: the scene carries no such node any
+	# more, MenuManager owns both panels, and these two refs were never read.
 	set_process_unhandled_input(true)
 
 

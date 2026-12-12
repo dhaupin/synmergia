@@ -720,6 +720,14 @@ func stages() -> void:
 			"detail='%s' state=%d" % [jp_done_text.strip_edges(), jp_boar_state])
 		jp_ui.queue_free()
 		await process_frame
+	else:
+		# A beat staged inside an `if` with no `else` is a beat that VANISHES
+		# when the staging fails: the slice then prints every other PASS and no
+		# line for the journal at all, and the run is green with one fewer
+		# claim. Name the staging failure instead of skipping it.
+		_check("journal -- the finished hunt reads its own 10/10 in the panel and lists under Complete",
+			false, "could not stage the panel: PlayerManager=%s quest_ui=%s" % [
+				str(jp_pm != null), str(jp_script != null)])
 	# --- 18. SECOND PLACE --------------------------------------------------
 	# A second place to go, and it has its own inhabitants. The door is the
 	# authored waypoint; the bestiary is the zone's authored spawn table, read
@@ -764,18 +772,40 @@ func stages() -> void:
 	var sp_rec = _ds.get_enemy(sp_target) if sp_target != "" else null
 	var sp_xp_pre := int(_player.experience)
 	var sp_gold_pre := _gold()
+	# A DEAD HAND EARNS NO KILL: `KillRewards._is_valid_combatant` refuses a dead
+	# credit holder, so a blow landed by a dead hero takes the body and pays
+	# nothing -- and this beat then blames the zone. The hero can be dead here
+	# (the boar loop spawns six hostile bodies 1.5 m away), so wait for the
+	# respawn cycle the way a player does before grading the reward.
+	var sp_hero_was_dead: bool = _player.has_method("is_dead") and bool(_player.is_dead())
+	var sp_revive_start := Time.get_ticks_msec()
+	while _player.has_method("is_dead") and bool(_player.is_dead()) \
+			and Time.get_ticks_msec() - sp_revive_start < 12000:
+		await process_frame
 	var sp_kill: Dictionary = await _kill_one(sp_target, sp_dest) if sp_target != "" else {}
-	await _wait(0.15)
+	# WAIT ON STATE, NOT ON A CLOCK. A fixed 0.15 s was enough on an idle box and
+	# not on a loaded one: the reward arrives through EventHub on a later frame,
+	# and a beat that read the purse too early called a paying kill unpaid (seen
+	# once in a run where the coast pecker paid 490 XP and the beat read 0).
+	var sp_wait_start := Time.get_ticks_msec()
+	var sp_events_pre: int = int(_kill_events[0])
+	var sp_credited_pre: int = int(_kill_credited[0])
+	while Time.get_ticks_msec() - sp_wait_start < 1500 \
+			and int(_player.experience) == sp_xp_pre and _gold() == sp_gold_pre:
+		await process_frame
 	var sp_xp_post := int(_player.experience)
 	var sp_gold_post := _gold()
 	_check("second place -- a kill from the new zone's own roster pays through the same services",
 		bool(sp_kill.get("ok", false)) and sp_rec != null
 			and (sp_xp_post > sp_xp_pre or sp_gold_post > sp_gold_pre),
-		"%s ('%s', L%d) kill=%s xp %d->%d gold %d->%d zone=%s" % [
+		"%s ('%s', L%d) kill=%s hp_before=%d ours=%s hero_was_dead=%s alive=%s xp %d->%d gold %d->%d reward_events %d->%d credited %d->%d zone=%s waited=%d ms" % [
 			sp_target, (str(sp_rec.display_name) if sp_rec != null else "<null>"),
 			(int(sp_rec.level) if sp_rec != null else -1), str(sp_kill.get("ok", false)),
+			int(sp_kill.get("hp_before", -1)), str(sp_kill.get("killed_by_us", false)),
+			str(sp_hero_was_dead), str(not _player.is_dead()),
 			sp_xp_pre, sp_xp_post, sp_gold_pre, sp_gold_post,
-			str(_zm.get_entity_zone_id(_player))])
+			sp_events_pre, _kill_events[0], sp_credited_pre, _kill_credited[0],
+			str(_zm.get_entity_zone_id(_player)), Time.get_ticks_msec() - sp_wait_start])
 	# The source check has to be a property of the DOOR, not of where this beat
 	# happens to start: open a waypoint authored in a different zone, from here.
 	var sp_other_door := "waypoint_sun_pans"
@@ -802,21 +832,26 @@ func stages() -> void:
 	var ir_room_a := await _create_room(pid)
 	var ir_boss_a = _ss.get_instance_boss(ir_room_a) if ir_room_a != "" else null
 	var ir_paid_a := 0
+	# The leg below grades ROOM A's boss, so it must grade ROOM A's body. It
+	# read `boss_dead`, the beat-12 body from a different room, which is why
+	# this beat could pass while room A's boss stood there alive.
+	var ir_dead_a := false
 	if ir_boss_a != null and is_instance_valid(ir_boss_a):
 		var ir_xp_a := int(_player.experience)
 		ir_boss_a.take_damage(999999999, _player)
 		await _wait(0.4)
 		ir_paid_a = int(_player.experience) - ir_xp_a
+		ir_dead_a = (not is_instance_valid(ir_boss_a)) or (not ir_boss_a.is_alive())
 	var ir_rec_a: Dictionary = _zm.get_instance(ir_room_a) if ir_room_a != "" else {}
 	# The room knows it is finished, remembers the hand, and will not re-arm.
 	var ir_cleared: bool = bool(_zm.is_instance_cleared(ir_room_a)) if ir_room_a != "" else false
 	var ir_hand := str(ir_rec_a.get("cleared_by", ""))
 	var ir_arm_refusal := str(_ss.instance_boss_refusal(ir_room_a)) if ir_room_a != "" else ""
 	_check("instance resolve -- a cleared room says so and remembers the hand that cleared it",
-		boss_dead and ir_paid_a > 0 and ir_cleared and ir_hand == pid
+		ir_dead_a and ir_paid_a > 0 and ir_cleared and ir_hand == pid
 			and ir_arm_refusal.contains("cleared"),
 		"room=%s boss_dead=%s paid=%d xp cleared=%s by='%s' rearm='%s'" % [
-			ir_room_a, str(boss_dead), ir_paid_a, str(ir_cleared), ir_hand, ir_arm_refusal])
+			ir_room_a, str(ir_dead_a), ir_paid_a, str(ir_cleared), ir_hand, ir_arm_refusal])
 	var ir_second: String = str(_zm.create_instance("zone_dungeon_forest_depths", pid))
 	_check("instance resolve -- a second live room of the same dungeon refuses by name",
 		ir_second == "",

@@ -134,7 +134,12 @@ func _on_entity_died(killer, victim) -> void:
 
 ## The ONE shape of a refused cast: a stable code for machines, the sentence
 ## for the player, and the signal so a listener needs no polling.
-func _refused(caster, skill, code: String, message: String) -> Dictionary:
+##
+## PUBLIC on purpose: round 90 logged this as an open defect because the player
+## body and the screen-reader service both reached into it by its private name.
+## A door every other door routes through is part of the contract, so it is
+## named like one. There is no alias: a second name would be a second copy.
+func refused(caster, skill, code: String, message: String) -> Dictionary:
 	skill_refused.emit(caster, skill, code, message)
 	return {"success": false, "reason": code, "refusal": message}
 
@@ -164,13 +169,13 @@ func execute_skill(caster: Node, skill: Skill, target: Node = null, ground_posit
 	# later answer would be a lie about WHY the cast did not happen.
 	var dead: String = dead_refusal(caster)
 	if dead != "" and skill != null:
-		return _refused(caster, skill, DEAD_CODE, dead)
+		return refused(caster, skill, DEAD_CODE, dead)
 
 	# ONE gate, in words: the refusal the player would read is the answer the
 	# cast door gives, so a silent `false` can no longer hide a reason.
 	var refusal: String = skill.cast_refusal(caster, target) if skill != null else "You have no skill."
 	if refusal != "":
-		return _refused(caster, skill, "cannot_cast", refusal)
+		return refused(caster, skill, "cannot_cast", refusal)
 
 	# A shot with a wall between the bodies is refused HERE, before the net
 	# gate and before the host resolves it: one geometry law for every
@@ -278,16 +283,16 @@ func apply_authoritative(caster: Node, skill: Skill, target: Node = null) -> Dic
 	# never be confirmed swinging from the grave.
 	var dead: String = dead_refusal(caster)
 	if dead != "":
-		var corpse := _refused(caster, skill, DEAD_CODE, dead)
+		var corpse := refused(caster, skill, DEAD_CODE, dead)
 		corpse["damage_dealt"] = 0
 		corpse["targets_hit"] = []
 		return corpse
 	var refusal: String = skill.cast_refusal(caster, target)
 	if refusal != "":
-		var refused := _refused(caster, skill, "cannot_cast", refusal)
-		refused["damage_dealt"] = 0
-		refused["targets_hit"] = []
-		return refused
+		var refused_result := refused(caster, skill, "cannot_cast", refusal)
+		refused_result["damage_dealt"] = 0
+		refused_result["targets_hit"] = []
+		return refused_result
 	if shot_blocked(caster, skill, target):
 		return {"success": false, "reason": LOS_REFUSAL, "damage_dealt": 0, "targets_hit": []}
 	# Deferral exists so a DAMAGE cast's CC/DoT lands only on a hit that actually

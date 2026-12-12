@@ -18,6 +18,141 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12q -- round 94: the three loops pass, and a creature body is the size it says
+
+Rounds 93 and 94 are one commit: the Cloud runner restarted inside round 93 and
+left four lanes' edits in the tree, so the round was verified and closed
+together with the round that followed it.
+
+1. **The three headless loops pass, and the one red leg was the TEST's fault.**
+   `play_vertical_slice` **42 checks, 0 failed** (83 s), `play_world_loop`
+   **10/10** (33 s), `play_dungeon_run` **12/12** (45 s). The slice was red on
+   `second place -- a kill from the new zone's own roster pays...`: the hero was
+   DEAD when the beat arrived (the journal beat spawns hostile boars 1.5 m from
+   a level-1 hero), and `KillRewards` correctly pays nothing to a dead credit
+   holder. The beat waits on the hero being alive now (bounded 12 s) and polls
+   the reward on state. Three silent holes closed the same round: beat 17 had no
+   `else`, so a panel that failed to load deleted the whole claim and the run
+   stayed GREEN; beat 19 graded beat 12's boss, a body from a different room, so
+   it could pass while room A's boss stood alive; and `slice_harness._finish()`
+   was not latched, so a slice that called it inside `stages()` printed its
+   verdict twice.
+2. **The cast door's refusal shape is public and has no alias.**
+   `CombatSystem._refused` -> `refused`, four internal calls and two doors
+   (`player_base._refuse_press`, `a11y_service._speak_swing_refusal`) updated;
+   `grep -rn '._refused(\|"_refused"' game/` answers nothing. The round-90
+   leftover in `test_player_base.gd:140` (`_check(true, ...)` on an empty bar) now
+   asserts the exact words -- `You have no skill.` for slot 0 and slot 99 -- and
+   that `skill_refused` fires ONCE with code `cannot_cast` and the same sentence.
+3. **The halved `box()` was in five enemy generators, so 31 creature bodies drew
+   box parts at half size.** New `scripts/model_primitives.py` owns the one
+   `box()`; `npc_body_lib.py` re-exports it (the round-93 NPC bodies are
+   untouched and their gate still passes), the wolf, bandit and boar generators
+   alias it, `gen_enemy_models.py` keeps a thin wrapper for its EdgeSplit, and
+   `gen_training_dummy_model.py`'s `box()` was DELETED -- it was never called.
+   Measured on the shipped `.glb` through each ModelData record: wolf `chest`
+   `0.210` before -> `0.420 x 0.440 x 0.420` after; bandit torso 0.44 x 0.50 x
+   0.26; boar 0.52 x 0.42 x 0.46; troll elite 0.56 x 0.40 x 0.40. The training
+   dummy is the untouched control (its whole body, 1.05 x 1.72 x 0.84). Blender
+   receipts: islands 1 each, outside ink 0.000, drift 0.000, shifted control
+   refused.
+4. **The MVP page is true again.** `labs/mvp-status.md` was rewritten from
+   measured commands: `--lint-sets` **670 declared / 704 runnable / 34 pinned**,
+   `--set smoke -j 4` **19 tests, 57 s**, the three loops, and 59 table rows each
+   naming its gate. Rows that a test disproves were corrected (`_open_npc_quests`
+   no longer stops at the first offering include; 535/599/18 were stale counts).
+
+**Trap worth keeping:** the runner's "warm import: skipped (single boot)" does
+NOT refresh an asset cache. With a halved wolf on disk the enemy gate still
+PASSED until `godot --headless --path game --import` was run by hand. Any round
+that regenerates a `.glb` must run that import before trusting a measurement.
+
+Gates: `test_enemy_box_size` (new) 28 checks; `test_player_base` new legs red
+before (3 FAIL when the empty-bar sentence is blanked); the three loops above.
+Regression: `test_enemy_box_size test_enemy_kits test_model_lod
+probe_npc_bodies_bounds test_hitbox_profiles test_enemy_attack_loop
+test_data_naming_lint probe_enemy_models` -- **8 passed, 0 failed**;
+`test_player_base test_cast_door_honesty test_number_key_refusal
+test_agent_door_honesty test_world_act_truth test_ultimate_slot test_ability_keys
+lint/test_lint_syntax test_combat_pipeline test_skillbar_reach` -- **10 passed,
+0 failed**.
+
+Open from this round, in order: the target's threat table is still written twice
+per AI hit (its own `take_damage` records the attacker, `enemy_ai` mirrors the
+same landed number), so the table reads `delta * 2` -- one lane should decide
+whether the mirror stays; the slice's purse is not deterministic (1173 vs 1425
+gold before one beat) because the loot rolls are live, so a future leg must
+measure a delta; 72 tests have no timing row in `scripts/test_timings.txt`;
+`gen_gear_models.py:53` and `gen_player_models.py:213` keep correct copies of
+`box()` that should be aliased to `model_primitives`.
+
+## 2026-12-12p -- round 93: every drawn land site has a zone, and the NPC bodies are the size they say
+
+Round 92 was committed `1eb10caa` and pushed to `cairn` (`4a6a3741..1eb10caa`).
+The Cloud runner restarted in the middle of the round. Four lanes had landed
+their edits before it stopped; two left a red gate, and the fix-up rounds below
+name exactly what was wrong with them (both were the GATE's guess, not the law).
+
+1. **A biome is a fact about a PLACE, so a zone authors it.** `zone_for_dir`
+   answered a harvest site's zone from a nine-biome `match` written in
+   `terrain_provider.gd`; the badlands and the alpine had no branch, answered
+   `""`, and the prop layer never registered their ore (round 42: **6 of 36**
+   land sites unowned -- ore drawn and unmineable). `ZoneData` gains
+   `biome_ids` (data, not a code ladder) and `admits_biome()`; the catalog is the
+   one answer. Authored: starter plains 9 biomes, Sun Pans `[5, 16]` (the
+   badlands and the alpine), Dark Highlands `[3, 4]`. Deep ocean still resolves
+   `""` -- the law is not a blanket.
+2. **`npc_body_lib.box()` halved its size argument** while `cyl()` and `cone()`
+   did not, so every box part on all 18 generated bodies drew at HALF size. The
+   factor is fixed at the one owner and the bodies are regenerated. Receipt from
+   the file bytes: the guard's helm measured `0.115 x 0.1612 x 0.125` and is now
+   `0.23 x 0.22 x 0.25` against an authored `0.23 x 0.25 x 0.22`. Blender's pixel
+   gate: all 18 bodies `ok=True`, outside ink `0.000`, bind drift `0.000`, and
+   **islands 1** each (they were 9 guard / 11 merchant / 13 blacksmith / 15
+   trainer). Both controls still refused.
+3. **Two dead scene copies and nine silent overrides.** `hud_layer.tscn` shipped
+   full `FactionUI`/`AchievementUI` INSTANCES that shadowed the panels
+   `MenuManager` builds; both nodes and their script references are gone.
+   `test_ui_buttons` prints the receipt: 20 empty `func` overrides existed in
+   `ui/`; the ones that dropped a base body are deleted, the legitimate hooks
+   are named. It also scans for an empty close handler and a second header
+   factory.
+4. **Threat now weighs the landed hit at every enemy path.** `enemy_ai`'s
+   `_cast_ready_skill` reads the target's health around `execute_skill` and hands
+   the DELTA to both tables (a cast that lands nothing records 0, not the
+   nominal); `_perform_attack` keeps the `take_damage` return. A
+   barrier-soaked hit on an enemy now starts the fight with zero threat instead
+   of being silently skipped. Measured: prey `532 -> 507`, wolf table 25, and
+   before the fix a `delta 28` recorded 16.
+5. **The three NPC legs with no panel have a door.** `reforge`, `enchant` and
+   `tavern` used to end in `No panel named ...`. A new `npc_menu_doors.gd` holds
+   the table with no autoload name in it (a `--script` test cannot compile
+   `npc_entity.gd`, which names `DataService` -- that was the 240 s red gate), so
+   reforge opens the smithy and the other two speak a named sentence. The
+   smithy's forge legs are real: `answer={ "ok": true, "new_level": 1, "chance":
+   0.75 }`, ore 3 -> 2, sacrifice burned, refusals read
+   `The sacrifice must be stronger than the target.`
+
+Gates, each red before its fix: `test_zone_geometry` (new, 2400-point sample,
+6 red on HEAD); `test_npc_box_size` (new) 39 checks; `test_npc_menu_legs` (new)
+22 checks, 240 s -> 5 s; `test_threat_applied` 22 checks, **3 red**;
+`test_ui_buttons` 41 -> 55 checks. Regression set green:
+`test_zone_geometry test_harvest_nodes test_zone_call_sites test_seat_frame
+test_bench_boot_law test_data_naming_lint test_ui_buttons test_panel_a11y
+test_world_hud_a11y test_hud_signal_wiring probe_npc_bodies_bounds
+test_model_lod test_npc_box_size test_npc_menu_legs test_panel_settings_wire
+test_menu_keys test_crafting_loop test_village_offers` -- **18 passed, 0 failed**.
+
+Open from this round, in order: five ENEMY generators keep their own halved
+`box()` (`gen_bandit_model.py:95`, `gen_enemy_models.py:321`,
+`gen_thistle_boar_model.py:81`, `gen_training_dummy_model.py:47`,
+`gen_wolf_model.py:47`), so those bodies also draw box parts at half size --
+regenerating them changes creature size in the world and needs its own lane; the
+target's threat table is written twice per AI hit (its own `take_damage` records
+the attacker and `enemy_ai` mirrors the same landed number), so the table reads
+`delta * 2`; `pinned` ground and a subworld camp still have no biome claim by
+design (`[]`).
+
 ## 2026-12-12o -- round 92: the panes stop lying about keys, colours and status
 
 Round 91 was committed `4a6a3741` and pushed to `cairn` (`dcd63d65..4a6a3741`).

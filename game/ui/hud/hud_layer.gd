@@ -464,16 +464,11 @@ func _wire_widgets() -> void:
 		_boss_health_bar.visible = false
 	if _admin_toolbar:
 		_admin_toolbar.visible = _is_admin()
-	# The scene carries a FactionUI and an AchievementUI copy. MenuManager owns
-	# the REAL panels (it registers them under the same names, z 500, and binds
-	# their close to its own back-stack row). These copies are never opened by
-	# any path, so connecting their `panel_closed` was a dead wire to a handler
-	# with a `pass` body. Keep them hidden -- a duplicate full-screen panel over
-	# the HUD is the one thing they could still do.
-	for dup_name in ["FactionUI", "AchievementUI"]:
-		var dup := _find(dup_name)
-		if dup != null:
-			dup.visible = false
+	# The scene used to carry a FactionUI and an AchievementUI copy that
+	# shadowed the panels MenuManager builds under the same names. Nothing
+	# opened them, so they were only ever hidden here; round 93 removed both
+	# instances from hud_layer.tscn and the two ext_resource rows with them.
+	# MenuManager is now the ONLY owner of those two panels.
 	if _world_map and _minimap:
 		if _minimap.has_signal("map_button_pressed") \
 				and not _minimap.map_button_pressed.is_connected(_toggle_world_map):
@@ -654,11 +649,10 @@ func _open_registered_panel(panel_id: String) -> void:
 			and mm.get_panel_node(panel_id) != null:
 		mm.open_menu(panel_id)
 		return
-	var fallback := _find("FactionUI" if panel_id == "faction" else "AchievementUI")
-	if fallback == null:
-		return
-	if fallback.has_method("open"):
-		fallback.call("open", "")
-	else:
-		fallback.visible = true
+	# No scene copy exists for these two any more (round 93): MenuManager owns
+	# the only FactionUI/AchievementUI, so a HUD with no registry has nothing to
+	# open and must SAY so. The old scene-copy fallback is gone with the nodes.
+	var log := _glog()
+	if log != null and log.has_method("warn"):
+		log.warn("HudLayer", "No panel registry for '%s' -- MenuManager is absent." % panel_id)
 

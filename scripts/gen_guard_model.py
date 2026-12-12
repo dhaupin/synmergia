@@ -56,13 +56,14 @@ def mat(name, color, rough=0.85, metal=0.0):
     return m
 
 
-def box(name, size, loc, material):
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
-    o = bpy.context.active_object
-    o.name = name
-    o.scale = (size[0] / 2.0, size[1] / 2.0, size[2] / 2.0)
-    o.data.materials.append(material)
-    return o
+# One owner for the primitive: `npc_body_lib.box`.
+#
+# Round 93: this file used to retype the helper, and the copy kept a `/2.0`
+# scale that drew every box at HALF its authored size. The parts below are
+# authored at full metric size (a 0.23 m helm is a 0.23 m helm), so the
+# duplicate is deleted, not patched. Round 59 fixed the same line in the hero
+# generator, which is why the hero and these bodies now share one scale.
+box = nbl.box
 
 
 def cyl(name, r, depth, loc, rot=(0, 0, 0), verts=10, material=None):

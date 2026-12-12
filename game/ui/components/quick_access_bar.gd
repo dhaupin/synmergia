@@ -37,11 +37,6 @@ func _ready() -> void:
 
 func _setup_accessibility() -> void:
 	focus_mode = Control.FOCUS_ALL
-func _on_open() -> void:
-	pass
-
-func _on_close() -> void:
-	pass
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	_qa_high_contrast = high_contrast

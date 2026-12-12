@@ -26,6 +26,7 @@ import bpy
 from mathutils import Euler
 
 import model_export_lib
+import model_primitives
 
 IDLE_START = 0.0
 WALK_START = 1.6
@@ -46,13 +47,13 @@ def mat(name, color, rough=0.9, metal=0.0, emit=0.0):
 	return m
 
 
-def box(name, size, loc, material):
-	bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
-	o = bpy.context.active_object
-	o.name = name
-	o.scale = (size[0] / 2.0, size[1] / 2.0, size[2] / 2.0)
-	o.data.materials.append(material)
-	return o
+# One owner for the box primitive: `scripts/model_primitives.py`.
+#
+# Round 94 moved it there, because the same `/ 2.0` scale had been retyped into
+# ten generators and found three times (the hero in round 59, the nine NPC
+# bodies in round 93, the enemy roster in round 94). This module re-exports it
+# so every NPC generator keeps calling `nbl.box(...)` unchanged.
+box = model_primitives.box
 
 
 def cyl(name, r, depth, loc, rot=(0, 0, 0), verts=10, material=None):

@@ -26,15 +26,16 @@ var _hint_label: Label
 ## same instance when the funnel re-opens it).
 var _signals_bound: bool = false
 
-func _setup_content() -> void:
-	pass
-
 ## The panel's identity is not content: it is set at _ready, so an
 ## unopened panel still has a name and a tooltip.
 func _ready() -> void:
 	super._ready()
 	set_panel_title("Channel Settings")
 
+## Content builds LAZILY here, not in _setup_content: the base shell is
+## deferred behind _ready, so a synchronous open right after add_child would
+## hit a half-built panel. This is why the class overrides no hook with a
+## `pass` body (the shell law every MenuManager panel follows).
 func _ensure_content() -> void:
 	if _rows_box != null:
 		return

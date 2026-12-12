@@ -19,6 +19,11 @@
 ##   2. a lethal overkill records the health that was left
 ##   3. a zero-damage hit records no threat and enters combat anyway
 ##   4. the damage-type modifier multiplies the LANDED number
+##   5. round 93: a barrier-soaked hit on an ENEMY records none AND starts the
+##      fight (the receiver's own early return used to skip threat entirely)
+##   6. round 93: the AI's own attack records the health the target lost, not
+##      the pre-mitigation hit it computed (`enemy_ai._perform_attack` and the
+##      kit-cast path both handed over the ask)
 ##
 ## The fixture is a spawned thistle boar: it authors armor 12 and a level above
 ## the attacker, it is not a training dummy (a dummy carries NO aggro component
@@ -28,6 +33,13 @@ extends SceneTree
 
 const ZONE: String = "zone_starter_plains"
 const AggroComponent = preload("res://core/components/aggro_component.gd")
+
+## A barrier at the component level: it eats the whole blow and answers 0
+## leftover. `status_effects` is an untyped Array on Entity, so a stub with the
+## one method the receiver asks for is enough to reach the early return.
+class ShieldStub:
+	func absorb_damage(_amount: int) -> int:
+		return 0
 ## Above the boar's armor and level gap, so the trimmed hit is still a hit.
 const REQUEST: int = 100
 
@@ -155,5 +167,59 @@ func _run() -> void:
 			"the modifier applies to the delta, not to the request",
 			"delta=%d threat=%d expected=%d request*0.5=%d" % [
 				w_delta, w_threat, expected, int(round(float(REQUEST) * 0.5))])
+
+	# -- 5. a barrier-soaked hit on an enemy: no threat, but a fight ----------
+	var warded = _spawn(svc, "thistle_boar", 12.0)
+	if _check(warded != null, "a fourth boar is spawned for the barrier leg"):
+		await process_frame
+		warded.status_effects.append(ShieldStub.new())
+		var warded_hp: int = _hp(warded)
+		var soak_return: int = int(warded.take_damage(REQUEST, attacker))
+		var soak_threat: int = int(warded.aggro_component.get_threat(attacker))
+		var soak_info: Dictionary = warded.aggro_component.get_threat_info()
+		print("  barrier: request %d -> return %d, health %d -> %d, threat %d, in_combat %s" % [
+			REQUEST, soak_return, warded_hp, _hp(warded), soak_threat,
+			str(soak_info.get("in_combat", false))])
+		_check(soak_return == 0 and _hp(warded) == warded_hp,
+			"the barrier took the whole blow, so nothing is reported",
+			"return=%d health %d -> %d" % [soak_return, warded_hp, _hp(warded)])
+		_check(soak_threat == 0,
+			"a barrier-soaked hit records no threat on the receiver's table",
+			"threat=%d (request was %d)" % [soak_threat, REQUEST])
+		_check(bool(soak_info.get("in_combat", false)),
+			"a barrier-soaked hit still starts the fight",
+			"in_combat=%s" % str(soak_info.get("in_combat", false)))
+
+	# -- 6. the AI's own attack weighs the LANDED hit -------------------------
+	var hunter = _spawn(svc, "wolf", 15.0)
+	var prey = _spawn(svc, "thistle_boar", 16.4)
+	if _check(hunter != null and prey != null,
+			"a wolf and a prey boar are spawned for the AI leg"):
+		await process_frame
+		var ai = hunter.get("_ai")
+		if _check(ai != null, "the spawned wolf carries its AI node"):
+			ai.set("_target", prey)
+			var prey_hp: int = _hp(prey)
+			ai.call("_perform_attack")
+			await process_frame
+			var prey_delta: int = prey_hp - _hp(prey)
+			var prey_threat: int = int(prey.aggro_component.get_threat(hunter))
+			var wolf_threat: int = int(hunter.aggro_component.get_threat(prey))
+			print("  AI attack: prey health %d -> %d (delta %d), wolf table %d, prey table %d" % [
+				prey_hp, _hp(prey), prey_delta, wolf_threat, prey_threat])
+			_check(prey_delta > 0,
+				"the wolf's own attack landed on the boar", "delta=%d" % prey_delta)
+			# The wolf's table is written only by the AI's own threat call, so it
+			# is the clean read of the law.
+			_check(wolf_threat == prey_delta,
+				"the AI's table weighs the health the target lost, not the hit it computed",
+				"threat=%d delta=%d" % [wolf_threat, prey_delta])
+			# The prey's table is written TWICE (its own take_damage records the
+			# attacker, and the AI mirrors the same number onto it), so the law
+			# reads as the double. That double count is pre-existing and is logged
+			# for its own lane; it is still a delta, never an ask.
+			_check(prey_threat == prey_delta * 2,
+				"the target's table holds the same landed number twice, never the ask",
+				"threat=%d delta*2=%d" % [prey_threat, prey_delta * 2])
 
 	_finish()

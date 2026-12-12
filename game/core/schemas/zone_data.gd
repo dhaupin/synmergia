@@ -45,6 +45,22 @@ enum PvPZoneMode {
 ## drift from `ZoneSpawner.planar_to_surface`.
 @export var zone_seat_dir: Vector3 = Vector3.ZERO
 
+## THE HARVEST-ZONE LAW: which biomes this zone's ground IS.
+##
+## `GroundProvider.zone_for_dir` answers a prop site's zone, and it used to
+## answer from a nine-biome `match` in `terrain_provider.gd` -- so the badlands
+## and the alpine matched nothing: their ore was DRAWN and never registered
+## with HarvestService (round 42 measured six of thirty-six land sites with no
+## zone and no gather door). A biome is a fact about a PLACE, so the claim is
+## authored data: the one zone whose record lists the biome owns every harvest
+## site standing on it. An empty list means "this zone claims no ground by
+## biome", which is the honest answer for a room or a subworld camp whose
+## coordinates are its own frame.
+##
+## `test_zone_geometry` fails a biome claimed by two zones, an id that is not a
+## `TerrainGen.BiomeId`, and any land site the world draws that no zone owns.
+@export var biome_ids: Array[int] = []
+
 # Environment
 @export var ambient_light_color: Color = Color(0.5, 0.5, 0.5)
 @export var ambient_light_energy: float = 1.0
@@ -235,6 +251,12 @@ func contains_surface(position: Vector3, planet_radius: float) -> bool:
 		return false
 	var arc_m: float = position.normalized().angle_to(zone_seat_dir.normalized()) * planet_radius
 	return arc_m <= zone_radius
+
+## Does this zone own the ground of `biome_id`? The one read of `biome_ids`,
+## so a caller never compares the array itself.
+func admits_biome(biome_id: int) -> bool:
+	return biome_ids.has(biome_id)
+
 
 ## Get zone difficulty for scaling
 func get_difficulty() -> int:

@@ -1017,7 +1017,7 @@ func clear_all_status_effects() -> void:
 ## (round 88) and the agent's attack verb asks the law before it presses, but
 ## `globe_player._on_player_input` calls `use_skill(slot)` straight from a
 ## NUMBER KEY, so the third door was the one that stayed mute. The refusal goes
-## out through the cast door's own shape (`CombatSystem._refused`), so the
+## out through the cast door's own shape (`CombatSystem.refused`), so the
 ## bridge's existing listener writes the log row, plays the buzz and speaks the
 ## sentence -- one feedback path, never a second one here.
 func use_skill(slot: int) -> String:
@@ -1075,15 +1075,15 @@ func press_refusal(slot: int, target = null) -> String:
 
 
 ## The cast door's refusal shape, ASKED rather than copied: one code, one
-## sentence, one signal (`CombatSystem._refused`). A tree with no combat door (a
+## sentence, one signal (`CombatSystem.refused`). A tree with no combat door (a
 ## bare probe body) still ANSWERS its caller with the sentence; it simply has
 ## nobody to tell.
 const PRESS_REFUSAL_CODE := "cannot_cast"
 
 func _refuse_press(skill, message: String) -> void:
 	var door := _cs()
-	if door != null and door.has_method("_refused"):
-		door.call("_refused", self, skill, PRESS_REFUSAL_CODE, message)
+	if door != null and door.has_method("refused"):
+		door.call("refused", self, skill, PRESS_REFUSAL_CODE, message)
 
 ## Swing the body's basic attack at `target` through the same combat entry
 ## point a keypress takes (CombatComponent when attached, else the hitbox

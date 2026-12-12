@@ -40,9 +40,24 @@ var _gold_label: Label
 var _repair_btn: Button
 var _close_btn: Button
 
+## THE FORGE ROW. The smithy owns the forge verb service-side
+## (`BlacksmithService.attempt_upgrade`), but the panel only ever offered
+## repair, so the NPC menu leg `reforge` named a `reforge` panel nobody
+## registered and opened nothing. The player picks target / sacrifice / ore
+## from the bag here and the SERVICE judges every gate -- this panel restates
+## no tier, no stat and no chance law.
+var _target_pick: OptionButton
+var _sacrifice_pick: OptionButton
+var _ore_pick: OptionButton
+var _forge_btn: Button
+var _forge_answer: Label
+## The last answer the forge service gave, so a gate (and a support report)
+## can read it back instead of scraping the label.
+var _last_forge: Dictionary = {}
+
 func _setup_panel() -> void:
 	set_title("The Smithy")
-	set_panel_size(Vector2(420, 520))
+	set_panel_size(Vector2(420, 640))
 
 ## One shade darker than the base sheet; re-style the base box.
 func _setup_base_panel() -> PanelContainer:
@@ -80,10 +95,30 @@ func _setup_accessibility() -> void:
 		UIStyles.apply_accessibility(_close_btn, "Close the smithy",
 			"Closes this panel. Walking away from the smith closes it too.",
 			_close_btn.focus_mode)
+	if _target_pick != null:
+		UIStyles.apply_accessibility(_target_pick, "Forge target",
+			"The weapon or armor you want to forge. It stays; only the sacrifice burns.",
+			_target_pick.focus_mode)
+	if _sacrifice_pick != null:
+		UIStyles.apply_accessibility(_sacrifice_pick, "Forge sacrifice",
+			"A piece of the same tier with a stronger primary stat. It burns either way.",
+			_sacrifice_pick.focus_mode)
+	if _ore_pick != null:
+		UIStyles.apply_accessibility(_ore_pick, "Forge ore",
+			"Raw stock from your bag. The ore's grade bends the odds.",
+			_ore_pick.focus_mode)
+	if _forge_btn != null:
+		UIStyles.apply_accessibility(_forge_btn, "Forge",
+			"Burns the chosen sacrifice and one ore and tries to raise the target a level.",
+			_forge_btn.focus_mode)
+	if _forge_answer != null:
+		UIStyles.apply_accessibility(_forge_answer, "Forge answer",
+			"The forge's own answer to your last attempt.",
+			_forge_answer.focus_mode)
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	# Update focus styles for buttons and item list
-	for btn in [_repair_btn, _close_btn]:
+	for btn in [_repair_btn, _close_btn, _forge_btn]:
 		if btn and is_instance_valid(btn):
 			btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 
@@ -181,6 +216,38 @@ func _setup_content() -> void:
 	_close_btn.pressed.connect(close)
 	btn_row.add_child(_close_btn)
 
+	var forge_title := Label.new()
+	forge_title.text = "The Forge"
+	forge_title.add_theme_font_size_override("font_size", int(UIStyles.font_rung("label")))
+	main.add_child(forge_title)
+
+	var forge_grid := GridContainer.new()
+	forge_grid.columns = 2
+	main.add_child(forge_grid)
+
+	_target_pick = _forge_picker("ForgeTarget")
+	forge_grid.add_child(_picker_label("Target"))
+	forge_grid.add_child(_target_pick)
+	_sacrifice_pick = _forge_picker("ForgeSacrifice")
+	forge_grid.add_child(_picker_label("Sacrifice"))
+	forge_grid.add_child(_sacrifice_pick)
+	_ore_pick = _forge_picker("ForgeOre")
+	forge_grid.add_child(_picker_label("Ore"))
+	forge_grid.add_child(_ore_pick)
+
+	_forge_btn = Button.new()
+	_forge_btn.name = "ForgeButton"
+	_forge_btn.text = "Forge"
+	_forge_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_forge_btn.pressed.connect(_on_forge_pressed)
+	main.add_child(_forge_btn)
+
+	_forge_answer = Label.new()
+	_forge_answer.name = "ForgeAnswer"
+	_forge_answer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_forge_answer.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	main.add_child(_forge_answer)
+
 func _process(_delta: float) -> void:
 	if not _proximity_enabled or _npc_position == Vector3.ZERO:
 		return
@@ -272,9 +339,109 @@ func _repair_preview() -> Dictionary:
 	return bs.get_repair_preview(_inventory, _offers_discount)
 
 
+## The forge's shelf: gear for target and sacrifice (the two classes the
+## service upgrades), raw stock for ore. Categorised by the item's own
+## ItemCategory, never by an id prefix.
+func _bag_items_by(category: int) -> Array:
+	var out: Array = []
+	if _inventory == null or not _inventory.has_method("get_all_items"):
+		return out
+	for item in _inventory.get_all_items():
+		if item == null:
+			continue
+		if int(item.get("item_category")) == category:
+			out.append(item)
+	return out
+
+func _forge_picker(row_name: String) -> OptionButton:
+	var pick := OptionButton.new()
+	pick.name = row_name
+	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return pick
+
+func _picker_label(text: String) -> Label:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	return lbl
+
+func _refresh_forge_picks() -> void:
+	for pick in [_target_pick, _sacrifice_pick]:
+		if pick == null:
+			continue
+		pick.clear()
+		for category in [0, 1]:  # ItemCategory.WEAPON, ItemCategory.ARMOR
+			for item in _bag_items_by(category):
+				pick.add_item(str(item.display_name))
+				pick.set_item_metadata(pick.item_count - 1, item)
+	if _ore_pick != null:
+		_ore_pick.clear()
+		for item in _bag_items_by(4):  # ItemCategory.RESOURCE
+			_ore_pick.add_item(str(item.display_name))
+			_ore_pick.set_item_metadata(_ore_pick.item_count - 1, item)
+
+func _picked(pick: OptionButton):
+	if pick == null or pick.selected < 0 or pick.item_count == 0:
+		return null
+	return pick.get_item_metadata(pick.selected)
+
+## THE FORGE DOOR. `target`, `sacrifice` and `ore` are real Item resources
+## picked from the bag. BlacksmithService owns every gate (class, tier,
+## superior stat, ore grade, bag membership, the roll), so this door only
+## carries the pick and reports the service's own answer.
+func forge_selected(target, sacrifice, ore) -> Dictionary:
+	var bs = get_node_or_null("/root/BlacksmithService")
+	if bs == null or not bs.has_method("attempt_upgrade"):
+		_last_forge = {"ok": false, "reason": "forge_unbalanced"}
+	elif _inventory == null:
+		_last_forge = {"ok": false, "reason": "no_purse"}
+	else:
+		_last_forge = bs.attempt_upgrade(_player_id, _inventory, target, sacrifice, ore)
+	_show_forge_answer(_last_forge, target)
+	_refresh_items()
+	return _last_forge
+
+func _on_forge_pressed() -> void:
+	if _player_id.is_empty():
+		return
+	forge_selected(_picked(_target_pick), _picked(_sacrifice_pick), _picked(_ore_pick))
+
+## The service's refusals are CODES; a player needs the sentence. `forge_ate_it`
+## is not a refusal -- the sacrifice is gone and the target may have dropped a
+## level -- so it gets its own words.
+const FORGE_WORDS := {
+	"forge_unbalanced": "The forge has no balance record.",
+	"no_materials": "Pick a target, a sacrifice and an ore.",
+	"not_upgradable": "Only weapons and armor can be forged.",
+	"hard_cap": "That piece is already at the forge's hard cap.",
+	"tier_mismatch": "The sacrifice must be the same tier as the target.",
+	"sacrifice_not_superior": "The sacrifice must be stronger than the target.",
+	"no_purse": "The bag cannot be read.",
+	"ore_not_in_bag": "The ore is not in your bag.",
+	"sacrifice_not_in_bag": "The sacrifice is not in your bag.",
+}
+
+func _show_forge_answer(answer: Dictionary, target) -> void:
+	var piece := str(target.display_name) if target != null else "the piece"
+	var reason := str(answer.get("reason", ""))
+	var ok := bool(answer.get("ok", false))
+	var words := ""
+	if ok:
+		words = "Forged %s to level %d." % [piece, int(answer.get("new_level", 0))]
+	elif reason == "forge_ate_it":
+		words = "The forge ate %s: it is now level %d." % [piece, int(answer.get("level", 0))]
+	else:
+		words = str(FORGE_WORDS.get(reason, "The forge refused: %s." % reason))
+	if _forge_answer != null:
+		_forge_answer.text = words
+		_forge_answer.add_theme_color_override("font_color",
+			UIStyles.COLORS.success if ok else UIStyles.COLORS.warning)
+	show_notification(words, ok)
+
 func _refresh_items() -> void:
 	if not _item_list:
 		return
+	_refresh_forge_picks()
 	for child in _item_list.get_children():
 		child.queue_free()
 	if _gold_label and _inventory != null:

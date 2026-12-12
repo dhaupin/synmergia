@@ -56,13 +56,10 @@ def mat(name, color, rough=0.85, metal=0.0):
     return m
 
 
-def box(name, size, loc, material):
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
-    o = bpy.context.active_object
-    o.name = name
-    o.scale = (size[0] / 2.0, size[1] / 2.0, size[2] / 2.0)
-    o.data.materials.append(material)
-    return o
+# One owner for the primitive: `npc_body_lib.box` (round 93). The copy that
+# used to sit here divided every size by 2, so every box drew at HALF its
+# authored size; the parts below are authored in metres.
+box = nbl.box
 
 
 def cyl(name, r, depth, loc, rot=(0, 0, 0), verts=10, material=None):

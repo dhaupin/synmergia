@@ -40,12 +40,6 @@ func _setup_panel() -> void:
 	set_panel_size(Vector2(440, 500))
 	set_title("Agent Roster")
 
-func _setup_content() -> void:
-	# Deliberate no-op: content builds lazily in _ensure_content (the
-	# ContainerUI law -- the shell is deferred behind _ready, so a
-	# synchronous open right after add_child would hit a half-built panel).
-	pass
-
 ## The static MenuManager.open_menu() facade only flips visible; it never
 ## calls open(). Build + refresh the moment the panel becomes visible so a
 ## panel opened through that path is never an empty shell.
@@ -53,6 +47,9 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED and visible:
 		_on_open()
 
+## Content builds lazily here (the ContainerUI law): the base shell is
+## deferred behind _ready, so a synchronous open right after add_child would
+## hit a half-built panel. That is why no hook is overridden with `pass`.
 func _ensure_content() -> void:
 	if _rows_box != null:
 		return

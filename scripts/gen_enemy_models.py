@@ -39,6 +39,7 @@ import bpy
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(_REPO_ROOT, "scripts"))
 import model_export_lib
+import model_primitives
 
 OUT_DIR = "/tmp/synmergia_models_out"
 RIG = "rig_enemy"
@@ -315,11 +316,14 @@ def mat(name, color, rough=0.85, metal=0.0):
 
 
 def box(name, size, loc, material):
-	bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
-	o = bpy.context.active_object
-	o.name = name
-	o.scale = (size[0] / 2.0, size[1] / 2.0, size[2] / 2.0)
-	o.data.materials.append(material)
+	# One owner for the primitive (`model_primitives.box`), plus this roster's
+	# own flat-shading rule.
+	#
+	# Round 94: this copy kept a `/ 2.0` scale, so every box part on all 27
+	# roster bodies drew at HALF its authored size while `sph()`/`cone()` did
+	# not -- the same defect rounds 59 and 93 fixed in the hero and NPC
+	# generators.
+	o = model_primitives.box(name, size, loc, material)
 	o.modifiers.new("EdgeSplit", "EDGE_SPLIT").split_angle = 0.5
 	return o
 

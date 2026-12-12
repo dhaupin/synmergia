@@ -174,9 +174,6 @@ func _on_panel_resized() -> void:
 		_place_panel_at(_opened_at)
 
 
-func _on_open() -> void:
-	pass
-
 func _on_close() -> void:
 	_target_id = ""
 	_target_type = 0

@@ -2127,7 +2127,7 @@ const SWING_DEAD_REFUSAL := "That body is dead."
 const SWING_DEAD_KEY := "a11y_swing_dead"
 
 ## The skill's own sentence for a refused swing, spoken through the cast door's
-## ONE refusal shape (`CombatSystem._refused` via the body's `_refuse_press`), so
+## ONE refusal shape (`CombatSystem.refused` via the body's `_refuse_press`), so
 ## the bridge's listener writes the log row, plays the buzz and says the line --
 ## never a second feedback path built here. A tree with no door still hears the
 ## sentence from `announce`.
@@ -2145,8 +2145,8 @@ func _speak_swing_refusal(player: Node, target: Node) -> String:
 		player.call("_refuse_press", skill, words)
 		return words
 	var door = get_node_or_null("/root/CombatSystem")
-	if door != null and door.has_method("_refused"):
-		door.call("_refused", player, skill, "cannot_cast", words)
+	if door != null and door.has_method("refused"):
+		door.call("refused", player, skill, "cannot_cast", words)
 	else:
 		announce(words, UIStyles.LIVE_ASSERTIVE)
 	return words
