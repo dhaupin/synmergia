@@ -1570,11 +1570,24 @@ func spawn_npc_entity(
 			entity.entity_type
 		)
 
-	# Add to zone
+	# Add to zone. A direct scene run reaches here before any boot path has
+	# loaded the zone table (globe_world._register_player loads it lazily for
+	# the same reason), and a lookup miss used to leave the body UNTRACKED:
+	# the seamless entry detector then claimed it by position, and on a globe
+	# every zone's containment test measures from the planet's centre -- so
+	# the five spawn-village NPCs whose record names zone_village_center were
+	# booked into zone_gull_island (measured by test_npc_seats). Load once,
+	# then book the AUTHORED zone; a zone that still does not resolve is
+	# named in the log, never silently re-homed.
 	if ZoneManager:
 		var zone := ZoneManager.get_zone(zone_id)
+		if zone == null and zone_id != "" and ZoneManager.has_method("load_zones"):
+			ZoneManager.load_zones()
+			zone = ZoneManager.get_zone(zone_id)
 		if zone:
 			ZoneManager.entity_enter_zone(entity, zone)
+		elif zone_id != "":
+			GameLog.warn("SpawnService: NPC '%s' is not booked into zone '%s' (the record does not resolve); the entry detector may claim it by position" % [entity.display_name, zone_id])
 
 	GameLog.info("SpawnService: Spawned NPCEntity '%s' in zone %s" % [entity.display_name, zone_id])
 	return entity

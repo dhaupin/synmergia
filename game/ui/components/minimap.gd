@@ -50,6 +50,14 @@ const DISK_SIZE: float = 180.0
 const TOGGLE_ICON_DIR: String = "res://ui/textures/map"
 const WIDGET_WIDTH: float = 190.0
 const PLAQUE_HEIGHT: float = 96.0
+## The layer strip's chip box. 13 chips (12 layers + the map) must fit TWO
+## rows in the plaque, which has `PLAQUE_HEIGHT - 56 - 6` = 34 px for them:
+## at the old 22x16 plus the xs(4) gap a row pair needed 36 px, so the 13th
+## chip wrapped to a THIRD row and painted below the plaque -- the lone gold
+## chip under the strip in artifacts/play/round77/crop_minimap.png. 20x15
+## gives 7 chips a row (7 + 6) and exactly 34 px of height.
+const CHIP_SIZE: Vector2 = Vector2(20, 15)
+const CHIP_ICON_PX: int = 12
 ## The disk's face: the circle the minimap IS. It also doubles as the clip
 ## mask for everything drawn on the disk, because a Control can only clip
 ## to its rect -- the square radar texture and the marker layer used to
@@ -399,20 +407,31 @@ func _setup_ui() -> void:
 
 	# World Map button (round-6, item 9): the full map had NO opener --
 	# hud_layer connected a map_button_pressed signal that never existed
-	# (a silent has_signal no-op). A real button at the end of the toggle
-	# row emits it; hud_layer toggles the WorldMap. Keyboard users have
-	# the M hotkey; this is the visible (touch) path.
+	# (a silent has_signal no-op). A real button emits it; hud_layer toggles
+	# the WorldMap. Keyboard users have the M hotkey; this is the visible
+	# (touch) path.
+	#
+	# It sits in the ZOOM row, not in the layer strip (round 78). As the
+	# strip's 13th chip it wrapped onto a THIRD row that the plaque cannot
+	# hold -- a lone gold chip painted below the plaque in
+	# artifacts/play/round77/crop_minimap.png. The 12 layer chips fill two
+	# rows at the measured strip width; the map is a different action, so it
+	# gets its own seat beside the slider.
 	var map_btn := Button.new()
 	map_btn.name = "MapButton"
-	_apply_toggle_icon(map_btn, "map", UIStyles.COLORS.accent_gold)
 	map_btn.tooltip_text = "Open World Map (M)"
 	UIStyles.apply_accessibility(map_btn, "Open World Map", "Opens the world map (M)")
-	map_btn.custom_minimum_size = Vector2(22, 16)
 	map_btn.focus_mode = Control.FOCUS_ALL
+	map_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	map_btn.offset_left = -CHIP_SIZE.x - 6
+	map_btn.offset_right = -6
+	map_btn.offset_top = DISK_SIZE + 36
+	map_btn.offset_bottom = DISK_SIZE + 36 + CHIP_SIZE.y
 	UIStyles.apply_overlay_button(map_btn, UIStyles.COLORS.accent_gold, 1, "sm", "xs")
+	_apply_toggle_icon(map_btn, "map", UIStyles.COLORS.accent_gold)
 	_compact_chip(map_btn)
 	map_btn.pressed.connect(func(): map_button_pressed.emit())
-	_layer_toggle_container.add_child(map_btn)
+	map_container.add_child(map_btn)
 
 	# Zoom slider
 	_zoom_slider = HSlider.new()
@@ -428,7 +447,9 @@ func _setup_ui() -> void:
 	_zoom_slider.offset_top = DISK_SIZE + 38
 	_zoom_slider.offset_bottom = DISK_SIZE + 50
 	_zoom_slider.offset_left = 22
-	_zoom_slider.offset_right = -22
+	# The map chip sits at this row's right end (round 78), so the slider
+	# stops short of it instead of running under the chip.
+	_zoom_slider.offset_right = -CHIP_SIZE.x - 12
 	_zoom_slider.focus_mode = Control.FOCUS_ALL
 	_zoom_slider.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4, false))
 	_zoom_slider.value_changed.connect(_on_zoom_changed)
@@ -521,16 +542,17 @@ func _build_layer_toggles() -> void:
 	for layer in layers:
 		var btn := Button.new()
 		btn.name = "Toggle_%s" % layer.key
-		_apply_toggle_icon(btn, layer.key, layer.color)
 		UIStyles.apply_accessibility(btn, layer.tooltip, "Minimap layer")
 		btn.toggle_mode = true
 		btn.button_pressed = layer.default
-		btn.custom_minimum_size = Vector2(22, 16)
+		btn.custom_minimum_size = Vector2(CHIP_SIZE.x, CHIP_SIZE.y)
 		btn.tooltip_text = layer.tooltip
 		btn.focus_mode = Control.FOCUS_ALL
 		# A layer toggle wears its layer's colour; the pressed state fills it,
-		# so ON is legible without a second stylebox.
+		# so ON is legible without a second stylebox. The factory runs BEFORE
+		# the icon tint, because the ON mark's ink is picked from that fill.
 		UIStyles.apply_overlay_button(btn, layer.color, 1, "sm", "xs")
+		_apply_toggle_icon(btn, layer.key, layer.color)
 		_compact_chip(btn)
 
 		btn.toggled.connect(_on_layer_toggled.bind(layer.key))
@@ -551,7 +573,7 @@ func _apply_toggle_icon(btn: Button, icon_name: String, layer_color: Color) -> v
 	btn.expand_icon = true
 	# icon_max_width is a THEME CONSTANT on Button, not a property; assigning it
 	# errors and silently skips the tint below.
-	btn.add_theme_constant_override("icon_max_width", 13)
+	btn.add_theme_constant_override("icon_max_width", int(CHIP_ICON_PX))
 	btn.set_meta("layer_color", layer_color)
 	_tint_toggle_icon(btn)
 
@@ -563,8 +585,45 @@ func _tint_toggle_icon(btn: Button) -> void:
 	var tint: Color = layer_color
 	if _high_contrast:
 		tint = UIStyles.get_effective_colors(true).get("text_primary", layer_color)
-	for state in ["normal", "hover", "pressed", "focus"]:
+	# OFF: the layer's hue on the dark chip. ON: the chip FILLS with that same
+	# hue (`apply_overlay_button` paints the pressed state `accent.darkened(
+	# 0.35)`), so a same-hue glyph sinks into its own fill -- a 640x360 frame
+	# showed thirteen chips as plain coloured squares with no readable mark
+	# (round 78). The pressed glyph takes a PALETTE ink, picked as the one
+	# farther from the fill it sits on.
+	for state in ["normal", "hover", "focus"]:
 		btn.add_theme_color_override("icon_%s_color" % state, tint)
+	btn.add_theme_color_override("icon_pressed_color", _on_chip_ink(_chip_fill(btn, layer_color)))
+
+
+## The pressed fill a chip really paints, read off the stylebox the factory
+## gave it -- never a second copy of `accent.darkened(0.35)`.
+func _chip_fill(btn: Button, fallback: Color) -> Color:
+	var box: StyleBox = btn.get_theme_stylebox("pressed")
+	if box is StyleBoxFlat:
+		return (box as StyleBoxFlat).bg_color
+	return fallback
+
+
+## The ON mark's ink: the palette ink farther from the chip's filled surface.
+## A layer hue is mid-tone once darkened, so one palette ink is always clear of
+## it; a same-hue glyph never is.
+func _on_chip_ink(fill: Color) -> Color:
+	var dark: Color = UIStyles.COLORS.background_dark
+	var light: Color = UIStyles.COLORS.text_primary
+	if _high_contrast:
+		var hc: Dictionary = UIStyles.get_effective_colors(true)
+		dark = hc.get("background", dark)
+		light = hc.get("text_primary", light)
+	return dark if _lum_gap(dark, fill) >= _lum_gap(light, fill) else light
+
+
+static func _lum_gap(a: Color, b: Color) -> float:
+	return absf(_luminance(a) - _luminance(b))
+
+
+static func _luminance(c: Color) -> float:
+	return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
 
 ## The overlay chip's default padding is sized for a HUD bar, not for an
 ## eleven-glyph strip: at that padding each chip is ~30 px tall, so two

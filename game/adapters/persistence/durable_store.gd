@@ -44,6 +44,12 @@ var _snapshots_enabled: bool = false
 ## store exists to prevent.
 var _snapshot_reason: String = ""
 var _snapshot_refusal: String = ""
+## Why the LAST WRITE could not land, BY NAME; "" after a good write. The
+## old law reported a failed write only through push_error, so a caller
+## had no way to know the save did not happen (round 76).
+var _write_refusal: String = ""
+## Bytes written by the last good snapshot (diagnostics; 0 before the first).
+var _snapshot_bytes: int = 0
 
 
 ## The law as a pure question, so every branch can be gated without a
@@ -102,33 +108,105 @@ func snapshot_refusal() -> String:
 	return _snapshot_refusal
 
 
+## Why the last snapshot write failed, BY NAME; "" when it landed.
+func snapshot_write_refusal() -> String:
+	return _write_refusal
+
+
+## Bytes in the last good snapshot (0 before the first write).
+func snapshot_bytes() -> int:
+	return _snapshot_bytes
+
+
+## Parse one snapshot file into a table dictionary. Returns {} on a miss or
+## a payload that is not a JSON object, and says so in `out_refusal`.
+func _read_snapshot_file(path: String, out_refusal: Array) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var text := f.get_as_text()
+	f.close()
+	var parsed = JSON.parse_string(text)
+	if not (parsed is Dictionary):
+		out_refusal.append("%s is not a JSON object" % path)
+		return {}
+	var tables := {}
+	for table in parsed.keys():
+		var rows = parsed[table]
+		if rows is Array:
+			tables[table] = rows.duplicate(true)
+	return tables
+
+
+## Load the snapshot. A torn or corrupt main file falls back to the last good
+## copy (`<path>.bak`) instead of starting empty: a save must never cost a
+## player the hero (round 76). The refusal names both files when neither
+## parses, and the bad file is left on disk for a human to read.
 func _load_snapshot() -> void:
 	_snapshot_refusal = ""
 	if not _snapshots_enabled:
 		return
-	var f := FileAccess.open(_snapshot_path, FileAccess.READ)
-	if f == null:
+	var why: Array = []
+	var tables := _read_snapshot_file(_snapshot_path, why)
+	if not tables.is_empty() or why.is_empty():
+		_tables = tables
+		if not why.is_empty():
+			_snapshot_refusal = "; ".join(why)
+			push_warning("DurableStore: %s; starting empty" % _snapshot_refusal)
 		return
-	var text := f.get_as_text()
-	var parsed = JSON.parse_string(text)
-	if not (parsed is Dictionary):
-		_snapshot_refusal = "snapshot %s is not a JSON object; starting empty" % _snapshot_path
-		push_warning("DurableStore: %s" % _snapshot_refusal)
-		return
-	for table in parsed.keys():
-		var rows = parsed[table]
-		if rows is Array:
-			_tables[table] = rows.duplicate(true)
+	# The main file did not parse. Try the copy the previous write left behind
+	# -- but only a copy that EXISTS and parses is a recovery. A missing .bak
+	# is not a rescue (the first version said "recovered" for a file it never
+	# read; the round-76 gate caught it).
+	var bak := _snapshot_path + ".bak"
+	var why_bak: Array = []
+	if FileAccess.file_exists(bak):
+		var backup := _read_snapshot_file(bak, why_bak)
+		if why_bak.is_empty():
+			_tables = backup
+			_snapshot_refusal = "%s; recovered the last good copy %s" % ["; ".join(why), bak]
+			push_warning("DurableStore: %s" % _snapshot_refusal)
+			return
+		why.append_array(why_bak)
+	_snapshot_refusal = "; ".join(why + why_bak) + "; starting empty"
+	push_warning("DurableStore: %s" % _snapshot_refusal)
 
 
+## Write the snapshot ATOMICALLY. The old law opened the live file WRITE
+## (which truncates it first) and then streamed the JSON: a crash or a full
+## disk between those two moments left a half-written file, and the next boot
+## read a corrupt snapshot and started empty -- the hero was gone. Now the
+## bytes land in `<path>.tmp`, the previous good file is copied to
+## `<path>.bak`, and only then does the tmp file take the live name. A
+## filesystem that refuses a rename (the browser's IndexedDB mount) gets the
+## direct write, so the law holds on every platform.
 func _save_snapshot() -> void:
 	if not _snapshots_enabled:
 		return
-	var f := FileAccess.open(_snapshot_path, FileAccess.WRITE)
+	var text := JSON.stringify(_tables)
+	var tmp := _snapshot_path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
-		push_error("DurableStore: cannot write snapshot %s" % _snapshot_path)
+		_write_refusal = "cannot write temp snapshot %s (%s)" % [tmp, error_string(FileAccess.get_open_error())]
+		push_error("DurableStore: %s" % _write_refusal)
 		return
-	f.store_string(JSON.stringify(_tables))
+	f.store_string(text)
+	f.close()
+	if FileAccess.file_exists(_snapshot_path):
+		# The last GOOD file becomes the fallback before it is replaced.
+		DirAccess.copy_absolute(_snapshot_path, _snapshot_path + ".bak")
+	var rc := DirAccess.rename_absolute(tmp, _snapshot_path)
+	if rc != OK:
+		var g := FileAccess.open(_snapshot_path, FileAccess.WRITE)
+		if g == null:
+			_write_refusal = "cannot write snapshot %s (%s)" % [_snapshot_path, error_string(FileAccess.get_open_error())]
+			push_error("DurableStore: %s" % _write_refusal)
+			return
+		g.store_string(text)
+		g.close()
+		DirAccess.remove_absolute(tmp)
+	_write_refusal = ""
+	_snapshot_bytes = text.length()
 
 
 func execute(sql: String, params: Array = []) -> int:

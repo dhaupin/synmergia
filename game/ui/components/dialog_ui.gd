@@ -26,6 +26,13 @@ var _choice_buttons: VBoxContainer
 var _continue_btn: Button
 var _portrait: TextureRect
 
+## A HUD holds TWO DialogUI nodes: the one `hud_layer.tscn` places and the one
+## `MenuManager` builds in its own `_ready`. Both bound the same service
+## signals, so ONE Talk opened two panels at the same rect, with two close
+## paths and two accessibility trees (round 74, measured). `_armed` is false on
+## the copy that stands down; it never listens and never paints.
+var _armed: bool = true
+
 func _ready() -> void:
 	super._ready()
 	# The panel's own name. The speaker label is CONTENT; a screen
@@ -34,6 +41,79 @@ func _ready() -> void:
 	set_panel_title("Dialog")
 	_bind_signals()
 	panel_closed.connect(_on_panel_closed)
+	# Deferred: both copies must be in the tree before they can be counted.
+	call_deferred("_settle_copies")
+
+## Keep ONE dialog copy. The copy MenuManager resolves for "dialog" wins
+## (it is the one the menu stack, the back gesture and `show_dialog` reach);
+## with no MenuManager, the first copy in tree order wins. The loser hides and
+## unbinds, so a single Talk paints a single panel.
+func _settle_copies() -> void:
+	if not is_inside_tree():
+		return
+	var mine := str(get_script().resource_path)
+	var copies: Array = []
+	for node in get_tree().root.find_children("*", "", true, false):
+		var scr = node.get_script()
+		if scr != null and str(scr.resource_path) == mine:
+			copies.append(node)
+	if copies.size() <= 1:
+		return
+	var winner: Node = _menu_owned_copy()
+	if winner == null:
+		winner = copies[0]
+	if winner != self:
+		_stand_down()
+
+## The copy MenuManager owns, or null when there is no menu manager.
+func _menu_owned_copy() -> Node:
+	var mm := _menu_manager()
+	if mm == null or not mm.has_method("get_panel_node"):
+		return null
+	var panel = mm.get_panel_node("dialog")
+	if panel != null and is_instance_valid(panel):
+		return panel
+	return null
+
+## MenuManager is NOT preloaded here: menu_manager.gd preloads this file, so a
+## preload would be the cyclic pair 4.7.2 rejects. Resolve its static instance.
+func _menu_manager() -> Node:
+	var scr = load("res://ui/components/menu_manager.gd")
+	if scr == null or not ("instance" in scr):
+		return null
+	var mm = scr.instance
+	if mm != null and is_instance_valid(mm):
+		return mm
+	return null
+
+func _stand_down() -> void:
+	_armed = false
+	visible = false
+	_is_open = false
+	_unbind_signals()
+
+## The speaker's words for a node that authored none. The id in `_current_npc`
+## is the body the player walked up to; its own record carries the name.
+func _npc_display_name(npc_id: String) -> String:
+	if npc_id == "":
+		return "NPC"
+	var tree := Engine.get_main_loop() as SceneTree
+	var ds = tree.root.get_node_or_null(NodePath("DataService")) if tree and tree.root else null
+	if ds != null and ds.has_method("get_npc"):
+		var npc = ds.get_npc(npc_id)
+		if npc != null and str(npc.display_name) != "":
+			return str(npc.display_name)
+	return npc_id.replace("_", " ").capitalize()
+
+## An unknown dialogue is REFUSED by name, never replaced with a made-up tree.
+func _refuse_dialogue(why: String) -> void:
+	push_warning("DialogUI: %s" % why)
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.root != null:
+		var gl := tree.root.get_node_or_null(NodePath("GameLog"))
+		if gl != null and gl.has_method("warn"):
+			gl.warn("DialogUI: %s" % why)
+	announce_for_screen_reader(why)
 
 ## Script-class reference (script-mode-safe; the bare autoload
 ## identifier fails compile when autoloads are absent).
@@ -43,14 +123,54 @@ func _bind_signals() -> void:
 	if DialogServiceClass:
 		var svc = DialogServiceClass.singleton()
 		if svc:
-			svc.node_changed.connect(_on_node_changed)
-			svc.dialogue_started.connect(_on_dialogue_started)
-			svc.dialogue_ended.connect(_on_dialogue_ended)
+			if not svc.node_changed.is_connected(_on_node_changed):
+				svc.node_changed.connect(_on_node_changed)
+			if not svc.dialogue_started.is_connected(_on_dialogue_started):
+				svc.dialogue_started.connect(_on_dialogue_started)
+			if not svc.dialogue_ended.is_connected(_on_dialogue_ended):
+				svc.dialogue_ended.connect(_on_dialogue_ended)
+
+func _unbind_signals() -> void:
+	if DialogServiceClass:
+		var svc = DialogServiceClass.singleton()
+		if svc:
+			if svc.node_changed.is_connected(_on_node_changed):
+				svc.node_changed.disconnect(_on_node_changed)
+			if svc.dialogue_started.is_connected(_on_dialogue_started):
+				svc.dialogue_started.disconnect(_on_dialogue_started)
+			if svc.dialogue_ended.is_connected(_on_dialogue_ended):
+				svc.dialogue_ended.disconnect(_on_dialogue_ended)
 
 func _on_panel_closed() -> void:
 	_current_npc = ""
 	_dialogue_id = ""
 	_npc_position = Vector3.ZERO
+
+## The ONE back gesture (ESC / Android back / web back) closes the dialog.
+## The panel is a live INTERACTION, not a menu panel: unregistered, Escape
+## walked past it to the exit question while the conversation stayed up
+## (round 74, measured: exit_modal=true, dialog visible=true).
+func _on_open() -> void:
+	var mm := _menu_manager()
+	if mm != null and mm.has_method("push_interaction"):
+		mm.push_interaction(self)
+
+func _on_close() -> void:
+	if not _armed:
+		return
+	var mm := _menu_manager()
+	if mm != null and mm.has_method("pop_interaction"):
+		mm.pop_interaction(self)
+	# Closing the panel ENDS the conversation. Without this `dialogue_ended`
+	# never fired, so a TALK objective never got its credit and the service
+	# stayed mid-conversation after Escape or the X.
+	var svc = DialogServiceClass.singleton()
+	if svc and not svc.get_current_node().is_empty():
+		svc.end_dialogue()
+
+## The interaction stack's close door (MenuManager calls this, then pops).
+func close_modal() -> void:
+	close()
 
 func _process(_delta: float) -> void:
 	# Canonical distance check for dialog auto-close
@@ -143,10 +263,15 @@ func show_dialog(npc_id: String, dialogue_id: String) -> void:
 	_npc_position = _get_npc_position(npc_id)
 	set_max_interact_distance(5.0)  # Default dialog range
 	var svc = DialogServiceClass.singleton()
-	if svc and svc.start_dialogue(npc_id, dialogue_id):
-		open("")
+	if svc:
+		# The service's `dialogue_started` opens the panel; an id it cannot load
+		# is refused BY NAME. The old fallback opened a fabricated
+		# "Hello, traveler!" conversation for a dialogue that does not exist.
+		if svc.start_dialogue(npc_id, dialogue_id):
+			return
+		_refuse_dialogue("No such dialogue: %s" % dialogue_id)
 		return
-	# Fallback: demo mode
+	# Service-less boot (a probe or a --script run): the demo tree is the only law.
 	_show_node(0)
 	open("")
 
@@ -168,10 +293,13 @@ func _show_node(node_index: int) -> void:
 		{"text": "I need to go.", "next": -1}
 	]
 
-	for choice in demo_choices:
+	for i in range(demo_choices.size()):
+		var choice: Dictionary = demo_choices[i]
 		var btn := Button.new()
-		btn.text = choice.text
-		btn.pressed.connect(_on_choice_selected.bind(choice))
+		btn.text = str(choice.get("text", ""))
+		# The INDEX, not the dict: `_on_choice_selected(choice_index: int)` a
+		# dict was a type error at call time, so every demo reply threw.
+		btn.pressed.connect(_on_choice_selected.bind(i))
 		# A11y: name the REPLY, not the widget (reader hears the words).
 		var A11yStyles = load("res://ui/components/ui_styles.gd")
 		if A11yStyles:
@@ -189,13 +317,23 @@ func _on_dialogue_started(npc_id: String, dialogue_id: String) -> void:
 func _on_dialogue_ended(npc_id: String, dialogue_id: String) -> void:
 	_current_npc_id = ""
 	_current_dialogue_id = ""
-	close()
+	# `close()` already ran when the PLAYER closed the panel, and _on_close ends
+	# the conversation -- calling close() again here would be a second close.
+	if _is_open:
+		close()
+	else:
+		visible = false
 
 func _on_node_changed(node_index: int, node_data: Dictionary) -> void:
 	_show_node_data(node_data)
 
 func _show_node_data(node: Dictionary) -> void:
-	_speaker_label.text = node.get("speaker", "NPC")
+	# A node that authored no speaker belongs to the body the player talked to;
+	# the old law painted "NPC" over a conversation with a named villager.
+	var speaker: String = str(node.get("speaker", ""))
+	if speaker == "":
+		speaker = _npc_display_name(_current_npc_id if _current_npc_id != "" else _current_npc)
+	_speaker_label.text = speaker
 	_text_rich_label.clear()
 	var text: String = node.get("text", "")
 	_text_rich_label.append_text("[color=%s]%s[/color]" % [UIStyles.COLORS.text_primary.to_html(), _esc(text)])
@@ -209,10 +347,14 @@ func _show_node_data(node: Dictionary) -> void:
 		for i in range(choices.size()):
 			var choice: Dictionary = choices[i]
 			var btn := Button.new()
-			btn.text = choice.get("text", "")
+			btn.text = str(choice.get("text", ""))
+			# A screen reader hears the REPLY, not "Button 2".
+			var A11yStyles = load("res://ui/components/ui_styles.gd")
+			if A11yStyles:
+				A11yStyles.apply_accessibility(btn, "Say: %s" % btn.text, "Replies to the NPC with this choice")
 			btn.pressed.connect(_on_choice_selected.bind(i))
 			_choice_buttons.add_child(btn)
-		_continue_btn.visible = false
+			_continue_btn.visible = false
 	else:
 		_continue_btn.visible = true
 

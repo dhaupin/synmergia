@@ -8,6 +8,7 @@
 ##   - kill_rewarded -> "+N XP, +M gold" row + float over the killer
 ##   - ground_loot_* -> loot row + minimap glints
 ##   - quest_updated / quest_completed -> tracker rows
+##   - skill_refused -> one log row in the skill's own words (local only)
 ##
 ## Extracted from world_playable so the globe inherits the same rows
 ## without a second copy (planar-retirement Step 2); Step 5 deletes the
@@ -76,6 +77,40 @@ func _announce(text: String, politeness: int = UIStyles.LIVE_POLITE, key: String
 		a11y.announce(text, politeness, key)
 
 
+## A LOG ROW IS THE HERO'S, A FLOAT IS THE WORLD'S.
+##
+## The floating number and the minimap glint are world feedback: they are
+## drawn where the blow landed, so a fight between two wolves is readable
+## over the wolves. The combat log is not: it is the player's own record, and
+## it scrolls their screen. Before this law the damage, whiff, block and kill
+## rows were written for EVERY body in the world (the heal path was the only
+## one that filtered), so a wolf pack fighting across the plain pushed the
+## hero's own lines out of a 200-row log. One predicate, used by all four
+## writers, so the split cannot drift again.
+func _involves_local(a, b = null) -> bool:
+	var local = _local()
+	if local == null:
+		# No seat in this world (a bare probe, a server boot): there is no
+		# player's log to protect, so every row is written as before.
+		return true
+	if a != null and a == local:
+		return true
+	return b != null and b == local
+
+
+## A kill is the hero's when the hero struck the blow, or when the reward
+## paid the hero (a party share). `KillRewards` reports the credited body as
+## `player_id`, so a party kill still writes its row.
+func _kill_credited_to_local(killer, rewards: Dictionary) -> bool:
+	var local = _local()
+	if local == null:
+		return true
+	if killer != null and killer == local:
+		return true
+	var pid: String = str(rewards.get("player_id", ""))
+	return pid != "" and ("entity_id" in local) and pid == str(local.entity_id)
+
+
 ## Floating combat text lives on the HUD CanvasLayer so both worlds get
 ## it from one owner (the planar scene used to add it under the scene
 ## root; a CanvasLayer projects the same way and rides the HUD lifecycle).
@@ -113,6 +148,20 @@ func _connect_all() -> void:
 	if qs != null and qs.has_signal("quest_completed"):
 		if not qs.quest_completed.is_connected(_on_quest_completed):
 			qs.quest_completed.connect(_on_quest_completed)
+	# Round 71: `CombatSystem.skill_refused` carries the sentence a refused
+	# press must read. Nobody connected it, so a press that did nothing was
+	# silent -- the bar dimmed the slot and the player never learned why.
+	var cs := get_node_or_null("/root/CombatSystem")
+	if cs != null and cs.has_signal("skill_refused"):
+		if not cs.skill_refused.is_connected(_on_skill_refused):
+			cs.skill_refused.connect(_on_skill_refused)
+	# Round 72: the self frame raises a level and nothing was heard. The level
+	# cue rides PlayerManager's own signal, so a level gained by any path (a
+	# kill, a quest turn-in) makes the same sound.
+	var pm := get_node_or_null("/root/PlayerManager")
+	if pm != null and pm.has_signal("level_up"):
+		if not pm.level_up.is_connected(_on_level_up):
+			pm.level_up.connect(_on_level_up)
 
 
 # == Damage / Heal ========================================================
@@ -138,8 +187,11 @@ func _on_combat_damage(source, target, amount: int, damage_type: String, is_crit
 	if local != null and (source == local or target == local) and target is Node3D:
 		_maybe_play_hit(target.global_position, is_crit)
 	# Typed log methods so the Damage/Healing/Loot filters actually route
-	# entries; crits get the [CRITICAL] line.
+	# entries; crits get the [CRITICAL] line. The ROW is the hero's own: a blow
+	# between two other bodies floats over them and stops there.
 	if _combat_log == null:
+		return
+	if not _involves_local(source, target):
 		return
 	var source_name: String = "Something"
 	if source != null and "display_name" in source:
@@ -152,6 +204,29 @@ func _on_combat_damage(source, target, amount: int, damage_type: String, is_crit
 		_notify_crit_toast(source, target_name, amount)
 	else:
 		_combat_log.log_damage(target_name, amount, damage_type, source_name)
+
+
+## The loop's other voices. One door, so a cue's category and its fallback
+## live in one place: a body that is in the world makes a POSITIONAL sound at
+## the body (a kill behind the player should come from behind), and a cue with
+## no body is a plain one-shot.
+func _play_cue(cue: String, at = null, volume_db: float = -2.0) -> void:
+	var audio := get_node_or_null("/root/AudioService")
+	if audio == null or not audio.has_method("play"):
+		return
+	if at != null and is_instance_valid(at) and at is Node3D and audio.has_method("play_at"):
+		audio.play_at(cue, (at as Node3D).global_position, volume_db)
+		return
+	audio.play(cue, volume_db)
+
+
+## A refused press is a UI answer, not a world noise: it plays on the UI bus,
+## so the player's `ui_sounds` toggle silences it with every other click.
+func _play_ui_cue(cue: String, volume_db: float = -6.0) -> void:
+	var audio := get_node_or_null("/root/AudioService")
+	if audio == null or not audio.has_method("play_ui"):
+		return
+	audio.play_ui(cue, volume_db)
 
 
 ## The impact voice. One call per landing blow, throttled to
@@ -215,7 +290,7 @@ func _on_hit_resolved(attacker, defender, outcome: Dictionary, _skill, amount: i
 		elif outcome_id == CombatMath.HitResult.BLOCK:
 			_damage_numbers.show_miss(defender, label)
 
-	if _combat_log != null and _combat_log.has_method("log_miss"):
+	if _combat_log != null and _combat_log.has_method("log_miss") and _involves_local(attacker, defender):
 		var attacker_name: String = "Something"
 		if attacker != null and "display_name" in attacker:
 			attacker_name = str(attacker.display_name)
@@ -274,6 +349,37 @@ func _notify_crit_toast(attacker, target_name: String, amount: int) -> void:
 		{"target": target_name, "amount": amount})
 
 
+## A refused cast is the HERO'S row: the bar dims the slot, and this writes the
+## reason once, so the press is not silent. Another body's refusal (an enemy
+## that cannot pay a cost) stays its own business -- the same split the damage
+## and kill rows follow. The words come from `Skill.cast_refusal`, the law both
+## cast doors answer with, so this row cannot invent a reason.
+func _on_skill_refused(caster, skill: Variant, _code: String, message: String) -> void:
+	var local = _local()
+	if local != null and caster != local:
+		return
+	var words: String = str(message)
+	if words == "":
+		return
+	var skill_name := "Your skill"
+	if skill != null and skill is Object and ("skill_name" in skill):
+		var named: Variant = skill.get("skill_name")
+		if named != null and str(named) != "":
+			skill_name = str(named)
+	if _combat_log != null:
+		var row := "%s: %s" % [skill_name, words]
+		if _combat_log.has_method("log_system"):
+			_combat_log.log_system(row)
+		elif _combat_log.has_method("add_message"):
+			_combat_log.add_message(row)
+	# Heard too: the low refusal buzz, so a press that did nothing sounds
+	# refused even before the row is read.
+	_play_ui_cue("ui_refuse", -8.0)
+	# Spoken too: a screen reader hears the same sentence. The key is the code,
+	# so a burst of presses inside one window is heard once.
+	_announce(words, UIStyles.LIVE_POLITE, "cast_refused:%s" % str(_code))
+
+
 # == Kill rewards ========================================================
 
 func _on_kill_rewarded(entity, killer, rewards: Dictionary) -> void:
@@ -285,8 +391,10 @@ func _on_kill_rewarded(entity, killer, rewards: Dictionary) -> void:
 		if entity != null and "display_name" in entity:
 			killed = str(entity.display_name)
 		_announce("You killed %s." % killed)
+		# The body falls where it stood, so the death is heard there.
+		_play_cue("kill_land", entity)
 
-	if _combat_log != null and _combat_log.has_method("add_message"):
+	if _combat_log != null and _combat_log.has_method("add_message") and _kill_credited_to_local(killer, rewards):
 		var killer_name: String = "Something"
 		if killer != null and "display_name" in killer:
 			killer_name = killer.display_name
@@ -320,10 +428,11 @@ func _on_kill_rewarded(entity, killer, rewards: Dictionary) -> void:
 
 func _on_ground_loot_picked_up(player, loot_id: String, items: Array) -> void:
 	_clear_loot_marker(loot_id)
-	if _combat_log == null or not _combat_log.has_method("log_loot"):
-		return
 	var local = _local()
 	if local == null or player != local:
+		return
+	_play_cue("loot_pickup", player, -4.0)
+	if _combat_log == null or not _combat_log.has_method("log_loot"):
 		return
 	for item in items:
 		var item_name: String = "an item"
@@ -399,7 +508,15 @@ func _on_quest_completed(player_id: String, quest_id: String) -> void:
 		return
 	if _combat_log and _combat_log.has_method("add_message"):
 		_combat_log.add_message("QUEST COMPLETE: %s -- return to the quest giver" % quest_id)
+	_play_cue("quest_complete", null, -4.0)
 	_announce("Quest complete: %s." % _quest_label(quest_id), UIStyles.LIVE_ASSERTIVE)
+
+
+## A level is the loudest thing that happens to a new player, so it gets its
+## own four-note rise. The signal is PlayerManager's, not the HUD's: a level
+## gained from a kill and a level gained from a turn-in sound the same.
+func _on_level_up(_new_level: int) -> void:
+	_play_cue("level_up", null, -3.0)
 
 
 ## Quest display name from the data catalog, falling back to the id so a

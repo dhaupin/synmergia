@@ -77,12 +77,7 @@ func _init_pool() -> void:
 	for i in range(POOL_SIZE):
 		var label := Label.new()
 		label.name = "DamageNumber_%d" % i
-		label.visible = false
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.add_theme_font_size_override("font_size", _font_size)
-		var dmg_font: Font = UIStyles.get_damage_font()
-		if dmg_font != null:
-			label.add_theme_font_override("font", dmg_font)
+		_style_pooled_label(label)
 		add_child(label)
 		_label_pool.append(label)
 
@@ -91,15 +86,62 @@ func _get_pooled_label() -> Label:
 		if not label.visible:
 			return label
 
-	# Pool exhausted, create new one
+	# Pool exhausted, create new one. It must be dressed like the pool (the old
+	# extra skipped the damage font, so a busy frame drew a second typeface).
 	var label := Label.new()
-	label.name = "DamageNumber_Extra"
-	label.visible = false
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", _font_size)
+	label.name = "DamageNumber_Extra_%d" % _label_pool.size()
+	_style_pooled_label(label)
 	add_child(label)
 	_label_pool.append(label)
 	return label
+
+
+## The one dress for a pooled label. `_init_pool` and an exhausted pool both go
+## through it so an extra can never look unlike the fifty.
+func _style_pooled_label(label: Label) -> void:
+	label.visible = false
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", _font_size)
+	var dmg_font: Font = UIStyles.get_damage_font()
+	if dmg_font != null:
+		label.add_theme_font_override("font", dmg_font)
+
+
+## The crit rung: 1.5x the authored size, or the authored size when the player
+## turned scaling off (the crit still reads through colour and the prefix).
+func _crit_font_size() -> int:
+	return int(_font_size * 1.5) if _scale_numbers else _font_size
+
+
+## The one spawn-style law. Every spawn states its size, so a reused label can
+## never keep a crit's size for the plain hit that follows it.
+func _apply_spawn_style(label: Label, is_crit: bool) -> void:
+	label.add_theme_font_size_override("font_size", _crit_font_size() if is_crit else _font_size)
+	label.modulate = Color.WHITE
+
+
+## The pool is the bound, not a hint. The old code grew the label list without a
+## cap, so a burst of AoE numbers allocated labels that never came back. The
+## OLDEST number is retired first, the same rule the fade uses.
+const MAX_ACTIVE: int = POOL_SIZE
+
+
+func _cap_active() -> void:
+	while _active_numbers.size() >= MAX_ACTIVE:
+		_retire(_active_numbers[0])
+
+
+## Retire one float: the number and its crit shadow leave together. The shadow
+## used to be queue_freed at the end while still opaque, so a crit turned into a
+## black glyph in its last frames.
+func _retire(anim: Dictionary) -> void:
+	var label = anim.get("label")
+	if label != null and is_instance_valid(label):
+		label.visible = false
+	if anim.has("outline") and is_instance_valid(anim.outline):
+		anim.outline.visible = false
+		anim.outline.queue_free()
+	_active_numbers.erase(anim)
 
 ## ============================================================================
 ## PUBLIC API
@@ -188,15 +230,26 @@ func set_show_crit(show: bool) -> void:
 ## ============================================================================
 
 func _spawn_number(target: Node3D, text: String, color: Color, is_crit: bool, num_type: String) -> void:
+	# A blow with no camera has no screen point: the old code dereferenced a null
+	# camera, which is one engine error per hit on a scene between cameras. A
+	# body BEHIND the camera unprojects to a mirrored point, so its number would
+	# float over the world in front of the player -- that draws nothing either.
+	var viewport := get_viewport()
+	if viewport == null:
+		return
+	var camera := viewport.get_camera_3d()
+	if camera == null or camera.is_position_behind(target.global_position):
+		return
+
+	_cap_active()
 	var label := _get_pooled_label()
 	label.text = text
 	label.add_theme_color_override("font_color", color)
-	label.modulate = Color.WHITE
+	_apply_spawn_style(label, is_crit)
 	label.visible = true
 
 	# Position at target's screen position with random offset
-	var viewport := get_viewport()
-	var screen_pos := viewport.get_camera_3d().unproject_position(target.global_position)
+	var screen_pos := camera.unproject_position(target.global_position)
 
 	var offset_x := randf_range(-30, 30)
 	var offset_y := randf_range(-20, 20)
@@ -222,14 +275,14 @@ func _spawn_number(target: Node3D, text: String, color: Color, is_crit: bool, nu
 	# crit still reads as a crit (colour + outline + prefix) at the authored rung,
 	# which is exactly what a player who turned scaling off asked for.
 	if is_crit:
-		var crit_size: int = int(_font_size * 1.5) if _scale_numbers else _font_size
-		label.add_theme_font_size_override("font_size", crit_size)
-		# Add outline effect
+		# Add outline effect. It is a shadow BEHIND the number (a later sibling
+		# would draw over the glyph), and it fades with the number below.
 		var outline := Label.new()
 		outline.text = text
-		outline.add_theme_font_size_override("font_size", crit_size)
+		outline.add_theme_font_size_override("font_size", _crit_font_size())
 		outline.add_theme_color_override("font_color", Color(0, 0, 0, 0.8))
 		outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		outline.z_index = -1
 		outline.global_position = label.global_position + Vector2(2, 2)
 		add_child(outline)
 		anim_data["outline"] = outline
@@ -262,14 +315,16 @@ func _process(delta: float) -> void:
 		var pos: Vector2 = anim.start_pos.lerp(anim.end_pos, eased)
 		label.global_position = pos
 
-		# Update outline if crit
-		if anim.has("outline") and is_instance_valid(anim.outline):
-			anim.outline.global_position = pos + Vector2(2, 2)
-
 		# Fade out. A theme override is a map mutation plus a theme-changed
 		# notification, so writing one per number per frame re-resolved the
 		# label's whole theme 60x a second; modulate.a is a plain property.
 		label.modulate = Color(1.0, 1.0, 1.0, 1.0 - progress)
+
+		# Update outline if crit. It carries the number's alpha: a shadow that
+		# kept its own opacity outlived the glyph it belongs to.
+		if anim.has("outline") and is_instance_valid(anim.outline):
+			anim.outline.global_position = pos + Vector2(2, 2)
+			anim.outline.modulate = label.modulate
 
 		# Scale for crit. The size is an int, so it only changes a few times
 		# per animation -- cache it and skip the redundant overrides.
@@ -285,11 +340,7 @@ func _process(delta: float) -> void:
 	# Remove finished animations (reverse order to maintain indices)
 	_to_remove.reverse()
 	for i in _to_remove:
-		var anim: Dictionary = _active_numbers[i]
-		anim.label.visible = false
-		if anim.has("outline") and is_instance_valid(anim.outline):
-			anim.outline.queue_free()
-		_active_numbers.remove_at(i)
+		_retire(_active_numbers[i])
 
 ## --- the crit screen flash (the Accessibility tab's "Flash Effects") ------
 ##
@@ -366,9 +417,5 @@ func _get_flash_rect() -> ColorRect:
 
 
 func clear_all() -> void:
-	for anim in _active_numbers:
-		if is_instance_valid(anim.label):
-			anim.label.visible = false
-		if anim.has("outline") and is_instance_valid(anim.outline):
-			anim.outline.queue_free()
-	_active_numbers.clear()
+	for anim in _active_numbers.duplicate():
+		_retire(anim)

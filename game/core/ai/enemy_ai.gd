@@ -72,6 +72,19 @@ signal target_lost()
 @export var patrol_speed: float = 2.0
 @export var chase_speed: float = 5.0
 
+## A wander is a STROLL: the record's pace is the chase, and this fraction
+## of it is the look-around gait. Authored here, not per template, because
+## it is the difference between two states of one brain.
+const PATROL_GAIT_RATIO := 0.4
+
+## How long a body stands and looks before it wanders off (seconds). One
+## clock, read in _update_idle; the old law rolled a 1% chance EVERY FRAME,
+## which is frame-rate dependent (a slow host froze a wolf for minutes) and
+## could never be tuned.
+@export var idle_dwell_min: float = 2.0
+@export var idle_dwell_max: float = 5.0
+var _idle_wait: float = -1.0
+
 var _target = null  # untyped: may be the player body (CharacterBody3D)
 var _spawn_position: Vector3 = Vector3.ZERO
 var _patrol_target: Vector3 = Vector3.ZERO
@@ -94,6 +107,13 @@ func configure_from_data(data) -> void:
 	aggro_range = float(data.aggro_range)
 	chase_range = float(data.chase_range)
 	attack_range = float(data.attack_range)
+	# THE PACE: the record's move_speed is the chase gait; the wander is a
+	# stroll off it. Before this the two fields kept their defaults and the
+	# body ignored both, so every state walked at the same pace.
+	var pace := float(data.move_speed)
+	if pace > 0.0:
+		chase_speed = pace
+		patrol_speed = maxf(pace * PATROL_GAIT_RATIO, 0.5)
 	var speed := float(data.attack_speed)
 	# attack_speed is attacks per second; 0 makes the body inert (a dummy).
 	attack_cooldown = 1.0 / speed if speed > 0.0 else 9999.0
@@ -480,7 +500,12 @@ func _update_idle(delta: float) -> void:
 		return
 
 	# Occasionally start patrolling
-	if randf() < 0.01:  # 1% chance per frame... adjust for real use
+	if _idle_wait < 0.0:
+		_idle_wait = randf_range(idle_dwell_min, idle_dwell_max)
+		return
+	_idle_wait -= delta
+	if _idle_wait <= 0.0:
+		_idle_wait = -1.0
 		_start_patrol()
 
 ## PATROL: Wander around spawn point

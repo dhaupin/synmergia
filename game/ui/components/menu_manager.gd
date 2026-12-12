@@ -46,7 +46,6 @@ var _faction_panel: Control
 var _achievement_panel: Control
 var _title_panel: Control
 var _dialog_panel: Control
-var _shop_panel: Control
 var _mount_panel: Control
 var _transfer_panel: Control
 var _trade_panel: Control
@@ -462,18 +461,18 @@ func _initialize_panels() -> void:
 	_dialog_panel.z_index = 500
 	add_child(_dialog_panel)
 
-	# Shop panel
-	_shop_panel = preload("res://ui/components/shop_ui.gd").new()
-	_shop_panel.name = "ShopUI"
-	_shop_panel.z_index = 500
-	add_child(_shop_panel)
-	# These three open through the same registry (T, open_menu), so their
+		# Shop panel: there is NO scene-placed shop here any more (round 76).
+	# Two shop surfaces existed -- this child, which nothing ever opened, and
+	# ShopUI.open_for_offering(), the one the vendor NPCs and DialogService
+	# really use. The reachable one is the on-demand panel, so this arm was
+	# deleted instead of routed: one surface, one owner. A caller that asks
+	# for "shop" now gets nothing, which is the truth.
+	# These two open through the same registry (T, open_menu), so their
 	# own close (X) must leave the stack too -- the same re-arm law as the
 	# panels above. Unwired, a ghost entry kept the Back button up, ate the
 	# next ESC, and left the touch HUD disarmed.
 	_title_panel.panel_closed.connect(_on_panel_closed.bind("titles"))
 	_dialog_panel.panel_closed.connect(_on_panel_closed.bind("dialog"))
-	_shop_panel.panel_closed.connect(_on_panel_closed.bind("shop"))
 
 func _on_panel_closed(panel_name: String) -> void:
 	if _open_panels.has(panel_name):
@@ -1018,10 +1017,21 @@ func _prune_stale(stack: Array) -> void:
 	stack.assign(keep)
 
 
+## The Back chip is for NESTED UI (round 78). With ONE panel open its own X is
+## the door, and a lone `< Back` stood in the middle of the world with nothing
+## behind it (seen in the round-77 pixel pass). It shows when the back gesture
+## has something BEHIND the topmost thing -- a second panel on the stack, or any
+## live interaction (a modal or the world map carries no X of its own on touch,
+## so Back is its only door). A single panel keeps its own close button.
+func _back_target_exists() -> bool:
+	_prune_stale(_open_panels)
+	_prune_stale(_interactions)
+	return not _interactions.is_empty() or _open_panels.size() >= 2
+
 func _update_back_button() -> void:
 	if _back_button == null or not is_instance_valid(_back_button):
 		return
-	_back_button.visible = any_ui_open()
+	_back_button.visible = _back_target_exists()
 
 func request_back_internal() -> void:
 	# 0) Topmost interaction modal (Add Friend, exit confirm, ...)
@@ -1181,7 +1191,6 @@ func _get_panel(menu_name: String) -> Control:
 		"rooms": return _rooms_panel
 		"session": return _session_panel
 		"dialog": return _dialog_panel
-		"shop": return _shop_panel
 		"admin": return _admin_panel
 		"debug": return _debug_panel
 		# The settings screen rides the SAME registry so the back stack

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "marker_ancient_door"
+display_name = "Ancient Door"
+description = "The sealed monolith slab of an Ancient Door. Terrain-generated box body, 1.6 x 2.8 x 0.5 m, pivot at the base centre."
+kind = 1
+asset_path = "res://data/models/markers/marker_ancient_door.glb"
+scale = 1.0
+source_path = "game/tools/gen_marker_models.gd"
+generator = "game/tools/gen_marker_models.gd"
+license = "MIT"

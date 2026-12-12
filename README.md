@@ -72,6 +72,11 @@ Agents can join the same world as players through the opt-in **AgentDoor**
 same verbs a player uses. The generic MCP projection is not included in this
 repository; it lives in gamestruct.
 
+To drive the local web build, use `node scripts/agent_play/play.mjs start`. A
+stopping word releases movement: `play halt`, or `play move halt` (also `stop`,
+`stand`, `wait` after `move`). An unknown move word is refused by name with the
+accepted list. See [`scripts/agent_play/README.md`](./scripts/agent_play/README.md).
+
 ## Repository map
 
 | Path | What lives there |

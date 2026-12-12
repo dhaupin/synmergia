@@ -99,7 +99,11 @@ func _run() -> void:
 
 	# A panel that closes itself leaves the stack (Settings, Titles, dialog,
 	# shop -- the four with no panel_closed wiring).
-	for id in ["settings", "titles", "dialog", "shop"]:
+	# `shop` left this list in round 76: MenuManager's always-built shop child was
+	# a SECOND surface nothing could open, and it was deleted. The shop a player
+	# sees is `ShopUI.open_for_offering()`, an on-demand panel with its own close;
+	# `test_shop_door` owns that path.
+	for id in ["settings", "titles", "dialog"]:
 		var panel: Control = mm.get_panel_node(id)
 		if panel == null:
 			_check(false, "%s: MenuManager resolves the panel" % id)
@@ -120,7 +124,17 @@ func _run() -> void:
 	var bag: Control = mm.get_panel_node("inventory")
 	mm.open_menu("inventory")
 	await process_frame
-	_check(back.visible, "the Back button shows while the bag is open")
+	# Round 78: the chip is for NESTED UI. A single panel owns its own X, and a
+	# lone `< Back` used to stand in the middle of the world with nothing behind
+	# it (the round-77 pixel pass saw it beside the bag). At the ROOT of the
+	# stack it is hidden; one level down it is the way out without losing both.
+	_check(not back.visible, "one panel at the root of the stack hides the Back chip")
+	mm.open_menu("settings")
+	await process_frame
+	_check(back.visible, "a second panel one level down shows the Back chip")
+	await _press(KEY_ESCAPE)
+	_check(not settings.visible and bag.visible, "Back closes the topmost panel only")
+	_check(not back.visible, "back at the root hides the chip again")
 	bag.close()
 	await process_frame
 	_check(not back.visible, "closing the bag with its X hides the Back button")

@@ -50,6 +50,13 @@ var aggro_component: AggroComponent = null
 var inventory_component = null
 var _ai = null  # EnemyAI child, if attached (set via attach_ai)
 
+## The brain's requested gait. EnemyAI writes this on every state change
+## (0 = stand still), and the body's ONE speed source reads it. Without
+## the field the brain's chase_speed/patrol_speed were dead writes: the
+## body walked every state at the template's base pace, so a chase was as
+## slow as a wander and a designer could not tune either.
+var move_speed: float = 0.0
+
 var _wander_target: Vector3 = Vector3.ZERO
 var _wander_timer: float = 0.0
 
@@ -542,11 +549,13 @@ func _update_model_anim(moving: bool) -> void:
 
 
 func _current_speed() -> float:
-	# EnemyData.move_speed stays the per-enemy override (tuned per mob);
-	# the movement profile multiplies on top so global feel changes
-	# (slide speed, gravity, sprint) land everywhere from one .tres.
+	# The brain's gait wins: CHASE, PATROL and RETURN are different states
+	# and must read as different gaits. A body with no brain (or a state
+	# that stands still) falls back to the template's authored pace.
 	var base: float = 2.0
-	if enemy_data and "move_speed" in enemy_data:
+	if move_speed > 0.0:
+		base = move_speed
+	elif enemy_data and "move_speed" in enemy_data:
 		base = float(enemy_data.move_speed)
 	var profile: MovementProfile = _movement_profile()
 	if profile == null:

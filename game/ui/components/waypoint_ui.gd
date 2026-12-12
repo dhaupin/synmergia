@@ -48,6 +48,54 @@ func _ready() -> void:
 	_setup_ui()
 	_connect_signals()
 	visible = false
+	resized.connect(_fit_panel)
+
+
+## The panel's rect for a canvas and a window. TWO sizes, because the project
+## stretches a 1280x720 canvas into whatever window the player has: the canvas
+## is what the HUD lays out in, the window is what can be SEEN. The old panel
+## was a fixed 320x580 box at the top right, so at 640x360 most of it sat off
+## the frame.
+static func fit_rect(canvas: Vector2, window: Vector2) -> Rect2:
+	var c := canvas
+	if c.x <= 0.0 or c.y <= 0.0:
+		c = Vector2(1280.0, 720.0)
+	var w := window
+	if w.x <= 0.0 or w.y <= 0.0:
+		w = c
+	var k := clampf(minf(w.x / c.x, w.y / c.y), 0.05, 1.0)
+	var seen: Vector2 = c * k
+	var width: float = clampf(seen.x - 40.0, 220.0, 320.0)
+	var top: float = clampf(seen.y * 0.07, 8.0, 50.0)
+	var height: float = clampf(seen.y - top - 20.0, 140.0, 550.0)
+	return Rect2(seen.x - width - 20.0, top, width, height)
+
+
+func _fit_panel() -> void:
+	if panel == null:
+		return
+	var win := Vector2.ZERO
+	var host := get_window()
+	if host != null:
+		win = Vector2(host.size)
+	var rect := fit_rect(get_viewport_rect().size, win)
+	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	panel.position = rect.position
+	panel.size = rect.size
+
+
+## Escape closes the panel. The close button was the only way out, and a
+## keyboard player had no key for it.
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	var cancel := event.is_action_pressed("ui_cancel")
+	if not cancel and event is InputEventKey:
+		var key := event as InputEventKey
+		cancel = key.pressed and not key.echo and key.keycode == KEY_ESCAPE
+	if cancel:
+		hide_panel()
+		get_viewport().set_input_as_handled()
 
 func _setup_ui() -> void:
 	# Main panel
@@ -222,7 +270,10 @@ func show_panel() -> void:
 	_is_visible = true
 	edit_panel.visible = false
 	create_panel.visible = false
+	_fit_panel()
 	_refresh_waypoint_list()
+	if close_btn != null:
+		close_btn.grab_focus()
 
 func hide_panel() -> void:
 	visible = false
@@ -237,8 +288,11 @@ func toggle_panel() -> void:
 		show_panel()
 
 func _refresh_waypoint_list() -> void:
-	# Clear existing
+	# Clear existing. remove_child FIRST: queue_free defers the removal, so a
+	# refresh added the new rows beside the old ones for a frame (a doubled
+	# list on every signal).
 	for child in waypoint_list.get_children():
+		waypoint_list.remove_child(child)
 		child.queue_free()
 
 	if not PlayerManager or not WaypointService:
@@ -259,8 +313,16 @@ func _refresh_waypoint_list() -> void:
 		waypoint_list.add_child(row)
 
 func _create_waypoint_row(wp_data: Dictionary) -> Control:
+	var wp_name := str(wp_data.get("name", "Waypoint"))
+	# A tinted PANEL wraps the row: an HBoxContainer paints no "panel" box, so
+	# the old tint override on it was invisible.
+	var row := PanelContainer.new()
+	row.name = "WaypointRow"
+	row.custom_minimum_size.y = 40
 	var hbox := HBoxContainer.new()
+	hbox.name = "Row"
 	hbox.custom_minimum_size.y = 40
+	row.add_child(hbox)
 
 	var color := WaypointService.get_color_value(wp_data.get("color", 4))
 
@@ -276,43 +338,67 @@ func _create_waypoint_row(wp_data: Dictionary) -> Control:
 	hbox.add_child(name_label)
 
 	# Lock indicator
+	# Words, not blank labels: the ASCII purge left both state markers empty.
 	if wp_data.get("is_locked", false):
 		var lock := Label.new()
-		lock.text = ""
+		lock.name = "Locked"
+		lock.text = "Locked"
+		UIStyles.apply_accessibility(lock, "Locked waypoint", "Cannot be edited or deleted", Control.FOCUS_NONE)
 		hbox.add_child(lock)
 
 	# Quest indicator
 	if wp_data.get("is_quest_waypoint", false):
 		var quest := Label.new()
-		quest.text = ""
+		quest.name = "Quest"
+		quest.text = "Quest"
+		UIStyles.apply_accessibility(quest, "Quest waypoint", "Placed by a quest", Control.FOCUS_NONE)
 		hbox.add_child(quest)
 
-	# A tinted row, not a panel: the colour marks the waypoint's faction.
-	hbox.add_theme_stylebox_override("panel",
-		UIStyles.create_solid_style(Color(color.r, color.g, color.b, 0.1), "none"))
+	# The colour marks the waypoint's own tint, drawn on a real panel.
+	row.add_theme_stylebox_override("panel",
+		UIStyles.create_solid_style(Color(color.r, color.g, color.b, 0.12), "sm"))
+	UIStyles.apply_accessibility(row, wp_name, "A waypoint you marked", Control.FOCUS_NONE)
 
 	# Activate button
-	var active_btn := Button.new()
-	var wp_id: String = wp_data.get("id", "")
-	var is_active: bool = WaypointService.get_active_waypoint(str(PlayerManager.get_local_player_id())).get("id", "") == wp_id
-	active_btn.text = "" if is_active else ""
-	active_btn.pressed.connect(func(): _on_activate_pressed(wp_id))
-	hbox.add_child(active_btn)
+	# The three row actions had NO text at all (`"" if is_active else ""`), so
+	# a player saw three blank buttons. Each one states what it does, in words
+	# the a11y surface repeats.
+	var wp_id: String = str(wp_data.get("id", ""))
+	var active_id := ""
+	if PlayerManager:
+		active_id = str(WaypointService.get_active_waypoint(str(PlayerManager.get_local_player_id())).get("id", ""))
+	var is_active: bool = wp_id != "" and active_id == wp_id
+
+	var track_btn := Button.new()
+	track_btn.name = "TrackButton"
+	track_btn.text = "Tracking" if is_active else "Track"
+	track_btn.theme_type_variation = "GhostButton" if is_active else "PrimaryButton"
+	UIStyles.apply_accessibility(track_btn,
+		("Stop tracking " if is_active else "Track ") + wp_name,
+		"Points the compass and the world beacon at this waypoint")
+	track_btn.pressed.connect(func(): _on_activate_pressed(wp_id))
+	hbox.add_child(track_btn)
 
 	# Edit button
 	var edit_btn := Button.new()
-	edit_btn.text = ""
+	edit_btn.name = "EditButton"
+	edit_btn.text = "Edit"
+	edit_btn.theme_type_variation = "GhostButton"
+	UIStyles.apply_accessibility(edit_btn, "Edit " + wp_name, "Change this waypoint's name, colour or icon")
 	edit_btn.pressed.connect(func(): _on_edit_pressed(wp_data))
 	hbox.add_child(edit_btn)
 
 	# Delete button
 	if not wp_data.get("is_locked", false) and not wp_data.get("is_quest_waypoint", false):
 		var del_btn := Button.new()
-		del_btn.text = ""
+		del_btn.name = "DeleteButton"
+		del_btn.text = "Delete"
+		del_btn.theme_type_variation = "DangerButton"
+		UIStyles.apply_accessibility(del_btn, "Delete " + wp_name, "Remove this waypoint")
 		del_btn.pressed.connect(func(): _on_delete_pressed(wp_id))
 		hbox.add_child(del_btn)
 
-	return hbox
+	return row
 
 func _on_create_pressed() -> void:
 	edit_panel.visible = false
@@ -330,10 +416,16 @@ func _on_edit_pressed(wp_data: Dictionary) -> void:
 	create_panel.visible = false
 	edit_panel.visible = true
 
+## Track / stop tracking: a second press on the tracked row deactivates it, so
+## the button's word matches what the press will do.
 func _on_activate_pressed(waypoint_id: String) -> void:
 	if not PlayerManager or not WaypointService:
 		return
-	WaypointService.activate_waypoint(str(PlayerManager.get_local_player_id()), waypoint_id)
+	var player_id := str(PlayerManager.get_local_player_id())
+	if str(WaypointService.get_active_waypoint(player_id).get("id", "")) == waypoint_id:
+		WaypointService.deactivate_waypoint(player_id)
+	else:
+		WaypointService.activate_waypoint(player_id, waypoint_id)
 	_refresh_waypoint_list()
 
 func _on_delete_pressed(waypoint_id: String) -> void:

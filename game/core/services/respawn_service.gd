@@ -257,9 +257,13 @@ func initiate_respawn(player, zone_id: String = "") -> bool:
 		_apply_ui_choice(player)
 		return true
 
-	# Prevent respawn if a revive is in progress
+	# Prevent respawn if a revive is in progress. A refused cycle still HOLDS
+	# the body: the previous return left the component's legacy timer at 0.0 s,
+	# so without the hold the hero stood up on the very next frame -- past the
+	# death screen and past the revive that refused the cycle.
 	if _active_revives.has(player.entity_id):
 		GameLog.info("RespawnService: Respawn blocked for %s - revive in progress" % player.display_name)
+		_hold_refused(player, "revive in progress")
 		return false
 
 	# Resolve zone context for the self-driven death path: the death
@@ -278,6 +282,7 @@ func initiate_respawn(player, zone_id: String = "") -> bool:
 
 	if available_modes.is_empty():
 		GameLog.warn("RespawnService: No respawn modes available for %s" % player.display_name)
+		_hold_refused(player, "no respawn mode available")
 		return false
 
 	# UI choice (respawn_ui.gd emits the selected option dictionary;
@@ -375,6 +380,7 @@ func initiate_respawn(player, zone_id: String = "") -> bool:
 				soul_pos = _get_default_respawn_position(player)
 			if not _consume_soulbind(player):
 				GameLog.warn("RespawnService: %s's soulbind consume refused after gates; respawn denied" % player.display_name)
+				_hold_refused(player, "soulbind ticket refused")
 				return false
 			respawn_data = {
 				"respawn_time": SOULBIND_RESPAWN_DELAY,
@@ -401,6 +407,21 @@ func initiate_respawn(player, zone_id: String = "") -> bool:
 	# Start the respawn
 	_start_respawn(player, mode, respawn_data)
 	return true
+
+## A refused respawn cycle still keeps the body DOWN. The hold carries no
+## delay: the revive, the death screen or the next choice decides when the
+## hero stands back up. One door, so every refusal behaves the same way.
+func _hold_refused(player, why: String) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	var hc = player.get("health_component")
+	if hc == null or not is_instance_valid(hc) or not hc.has_method("begin_service_respawn"):
+		return
+	if hc.has_method("is_dead") and not bool(hc.call("is_dead")):
+		return
+	hc.call("begin_service_respawn", 0.0)
+	GameLog.info("RespawnService: holding %s dead (%s)" % [str(player.get("display_name")), why])
+
 
 ## Get available respawn modes for a player
 func get_available_respawn_modes(player, zone_id: String = "") -> Array[RespawnMode]:

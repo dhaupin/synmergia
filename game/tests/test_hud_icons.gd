@@ -133,9 +133,11 @@ func _check_touch_cluster() -> void:
         _check(iconed.size() == VERB_ACTIONS.size(),
                         "exactly %d verb buttons are iconed (%d)" % [VERB_ACTIONS.size(), iconed.size()])
 
-## The layer strip: twelve chips plus the world-map opener, all iconed, all still
-## named. Spawned rather than read from a table, because the layer list lives
-## inside _build_layer_toggles.
+## The layer strip: twelve chips, all iconed, all still named, plus the
+## world-map opener on its own seat in the zoom row. Spawned rather than read
+## from a table, because the layer list lives inside _build_layer_toggles.
+## Round 78 moved the map chip out of the strip: as the 13th chip it wrapped
+## onto a third row the plaque cannot hold.
 func _check_minimap_strip() -> void:
         var script = load(MINIMAP)
         _check(script != null, "minimap.gd loads")
@@ -156,8 +158,14 @@ func _check_minimap_strip() -> void:
         for child in row.get_children():
                 if child is Button:
                         chips.append(child)
-        _check(chips.size() == MAP_LAYERS.size() + 1,
-                        "the strip carries %d chips (%d)" % [MAP_LAYERS.size() + 1, chips.size()])
+        _check(chips.size() == MAP_LAYERS.size(),
+                        "the strip carries %d layer chips (%d)" % [MAP_LAYERS.size(), chips.size()])
+        var map_chip := node.get_node_or_null("Panel/MapContainer/MapButton") as Button
+        _check(map_chip != null, "the world-map opener sits on the plaque, not in the strip")
+        if map_chip != null:
+                _check(map_chip.icon != null, "the world-map opener wears an icon")
+                _check(String(map_chip.get("accessibility_name")).length() >= 2,
+                                "the world-map opener still has a spoken name")
 
         var seen: Array[String] = []
         for chip in chips:

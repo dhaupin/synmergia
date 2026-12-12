@@ -106,10 +106,15 @@ func _run() -> void:
 		_finish()
 		return
 
-	# A camera, because the floating text unprojects through one.
+	# A camera, because the floating text unprojects through one. It must FACE the
+	# dummies: DamageNumbers now draws nothing for a body behind the camera plane
+	# (an unprojected point there is mirrored, so the number would float in front
+	# of the player for an enemy at their back). Measured with a default-yaw
+	# camera at the origin: both dummies sat on the near plane and no number drew.
 	var cam := Camera3D.new()
 	cam.current = true
 	root.add_child(cam)
+	cam.look_at_from_position(Vector3(3.0, 8.0, 12.0), Vector3(3.0, 0.0, 0.0), Vector3.UP)
 	await process_frame
 
 	# The face the real game uses: the bridge is installed the way HudLayer

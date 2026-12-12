@@ -27,8 +27,6 @@ var _max_phases: int = 3
 var _enrage_time: float = 0
 var _enrage_remaining: float = 0
 var _mechanics_active: Array = []
-var _phase_thresholds: Array = []
-var _phase_hp_thresholds: Array = []
 
 func _ready() -> void:
 	_setup_ui()
@@ -130,8 +128,9 @@ func _setup_ui() -> void:
 	vbox.add_child(_hp_bar)
 
 	# A boss bar says "this is a fight": the shape is the theme's, the red is
-	# the meaning.
-	UIStyles.apply_bar_styles(_hp_bar, UIStyles.COLORS.error, UIStyles.COLORS.background_dark)
+	# the meaning, and the trough is the one pool-bar law (a red-tinted slot, so
+	# a nearly dead boss still reads as a bar).
+	UIStyles.apply_pool_bar(_hp_bar, UIStyles.COLORS.error)
 
 	# HP text
 	var hp_row := HBoxContainer.new()
@@ -273,7 +272,9 @@ func _update_timer_display() -> void:
 func set_boss(boss_id: String, name: String, max_hp: int, enrage_time: float = 0, max_phases: int = 3) -> void:
 	_boss_id = boss_id
 	_name_label.text = name
-	_max_hp = max_hp
+	# A boss authored with 0 max health (a record that never filled the field)
+	# leaves a bar whose max is 0: `update_health` guards it, `set_boss` did not.
+	_max_hp = maxi(max_hp, 1)
 	_current_hp = max_hp
 	_enrage_time = enrage_time
 	_enrage_remaining = enrage_time
@@ -412,7 +413,6 @@ func clear_boss() -> void:
 	_boss_id = ""
 	_enrage_timer.stop()
 	_mechanics_active.clear()
-	_phase_thresholds.clear()
 	hide()
 
 func get_boss_id() -> String:

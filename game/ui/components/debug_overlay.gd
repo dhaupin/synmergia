@@ -27,14 +27,26 @@ static func toggle() -> void:
 	if instance:
 		instance.visible = not instance.visible
 
+## Is the overlay up? The ONE answer a caller needs (the world's spawn-truth
+## line follows it), so no second switch can disagree with the key.
+static func is_open() -> bool:
+	return instance != null and is_instance_valid(instance) and instance.visible
+
 static func log_click(element_name: String, action: String, success: bool) -> void:
 	var status = "OK" if success else "FAIL"
 	print("[DEBUG] Click: %s -> %s [%s]" % [element_name, action, status])
 
 func _ready() -> void:
 	instance = self
+	# Developer chrome is OFF by default. The layer used to start visible, so
+	# a shipped session carried the [ DEBUG ] panel AND the world's spawn-truth
+	# line -- `mesh fl=6 x1/10240 vis5 | ALT 29.5 ... | dev` -- across the top
+	# of the play frame (measured in artifacts/play/round77/01_hud.png). The
+	# one switch is still F11: `toggle()` flips this layer, and the world's
+	# `_debug_overlay_visible()` reads it.
+	visible = false
 	_build_panel()
-	print("DebugOverlay: ready (F11 to toggle)")
+	print("DebugOverlay: ready (F11 to toggle; off by default)")
 
 func _process(_delta: float) -> void:
 	if not _panel or not _panel.visible:

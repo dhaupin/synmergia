@@ -544,7 +544,9 @@ func use_gateway(gateway_id: String, entity) -> Dictionary:
 	if dest_zone != null:
 		if landed.is_zero_approx():
 			landed = zone_manager.zone_seat(dest_zone)
-		elif not dest_zone.contains_position(landed):
+		elif not zone_manager.holds_position(dest_zone, landed):
+			# The ONE containment door: a globe landing is judged by ground ARC,
+			# not by its height above the planet centre (round 75).
 			GameLog.warn("WorldService: gateway %s lands at %s, outside its destination zone '%s'; the door still names that zone" % [
 				gateway_id, str(landed), destination.zone_id])
 	entity.global_position = landed

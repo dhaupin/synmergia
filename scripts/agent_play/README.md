@@ -19,6 +19,20 @@ npm install --prefix scripts/web_probe        # once, if node_modules is absent
 
 Nothing else. A session finds `/usr/bin/chromium` (or `$PROBE_CHROME`) itself.
 
+### Host fixes this box needs (a bare container has neither)
+
+Chromium needs three shared libraries it does not ship, and Godot's font
+subsystem refuses to start without a fontconfig file. Both live in a local
+cache, so a session started from a bare shell dies with exit 127 (no libraries)
+or `SkFontMgr_FontConfigInterface.cpp:163 Not implemented` (no fonts):
+
+```sh
+export LD_LIBRARY_PATH="$HOME/.cache/synmergia/chrome-deps/usr/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH"
+export FONTCONFIG_FILE="$HOME/.cache/synmergia/fonts.conf"   # one DejaVu font, generated once
+```
+
+`scripts/stage_chrome_deps.sh` stages the libraries; nothing in git needs them.
+
 ## Play
 
 ```sh
@@ -42,13 +56,31 @@ command is the only slow one. `play quit` stops it.
 | `act "<label>" --verb set_value --value X` | write a field (same verbs as the native door) |
 | `act --id ui:Path/To/Button` | act on a stable handle when you already have one |
 | `wait in_world` / `scene:Login` / `label:"Create New"` / `gone:"Play"` / `moving` / `still` | poll the observation until the predicate holds |
-| `move forward\|back\|left\|right` then `halt` | hold a movement input, release it |
+| `move forward\|back\|left\|right` | hold a movement input |
+| `halt` / `move halt\|stop\|stand\|wait` | release it. Every stopping word is ONE command: the CLI sends the door's `stop` verb |
+| any command + `--plan` | print the wire payload and exit: no session boots, so a typo costs no wait |
 | `events [--since N]` | live-region announcements (what a screen reader speaks unprompted) |
 | `shot [--out f.png] [--label t]` | the door's own frame (`window.SynmergiaAgent.see`), written from the family descriptor |
 | `shot --cdp-port 9333` | a blind door falls back to gamestruct's eyestruct adapter over this browser's DevTools port |
 | `status` / `quit` | session info / stop |
 
 Add `--json` to any command for the raw object.
+
+**A wrong word is named, never sent.** The door's move verb knows direction
+words only (`forward, strafe, back, left, right, sprint`), so `play move halt`
+used to reach it as `move {"halt": 1}` and come back "unknown move key 'halt'".
+The CLI now folds the stopping words onto the halt law and refuses any other
+word before a session starts:
+
+```console
+$ node scripts/agent_play/play.mjs move halt --plan
+{"cmd":"halt"}
+$ node scripts/agent_play/play.mjs move sideways --plan
+no: unknown move word 'sideways' (use: halt, stop, stand, wait, forward, fwd, back, backward, reverse, left, strafe_left, right, strafe_right)
+```
+
+`play stop` (no `move`) is the old session alias of `play quit` and still quits.
+Only `play move <word>` is movement.
 
 `shot` prints the `see` descriptor (`mode`, `provider`, `path`, `bytes`, `width`,
 `height`), not just a path: the door captures through the engine

@@ -34,6 +34,9 @@ const WorldRegistry = preload("res://core/frame/srv/world_registry.gd")
 ## The world this gate leads to (data/worlds/<world_<id>>.tres id).
 @export var target_world: String = "moon"
 @export var display_name: String = "Moon Gate"
+## The slab is a REGISTRY mesh (labs/prd-models.md): one ModelData record
+## names the asset, and MarkerBody mounts it. No GLB path lives here.
+@export var model_id: String = "marker_moon_gate"
 
 ## The destination globe scene conjured at transit time. Empty = the
 ## convention path (res://scenes/worlds/globe_<target_world>.tscn --
@@ -364,15 +367,17 @@ func _build_visuals() -> void:
 		_glow = get_node_or_null("Glow") as MeshInstance3D
 		_body_mat = MarkerMaterial.adopt(_slab)
 		return
-	var slab_mesh := BoxMesh.new()
-	slab_mesh.size = Vector3(2.2, 4.4, 0.6)
-	_body_mat = MarkerMaterial.build(Color(0.42, 0.44, 0.5, 1), 0.7, 0.35)
-	slab_mesh.material = _body_mat
-	_slab = MeshInstance3D.new()
-	_slab.name = "Slab"
-	_slab.mesh = slab_mesh
-	_slab.position = Vector3(0, 2.2, 0)
-	add_child(_slab)
+	var mount := MarkerBody.mount(self, model_id, {
+		"albedo": Color(0.42, 0.44, 0.5, 1),
+		"roughness": 0.7,
+		"metallic": 0.35,
+		"size": Vector3(2.2, 4.4, 0.6),
+		"seat": Vector3(0, 2.2, 0),
+	})
+	if not str(mount.get("refusal", "")).is_empty():
+		GameLog.warn("MoonGate: " + str(mount["refusal"]))
+	_body_mat = mount["material"]
+	_slab = mount["mesh"]
 
 	var glow_mesh := BoxMesh.new()
 	glow_mesh.size = Vector3(1.2, 0.16, 0.66)

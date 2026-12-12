@@ -553,6 +553,13 @@ func _target_action_label(action_id: String) -> String:
 	match action_id:
 		"loot": return "Loot"
 		"enter": return "Enter"
+		# A bout stone's one verb is the queue (schema `bout_stone`). Without
+		# this line the row would read "Queue_bout <stone>" -- the schema id,
+		# not words. The stone used to publish `enter`, so the row said
+		# "Enter Bout Stone" while the act queued the body.
+		"queue_bout": return "Queue for"
+		"leave_bout_queue": return "Leave"
+		"view_gate": return "View gate at"
 		"use": return "Use"
 		"talk": return "Talk"
 		"whisper": return "Whisper"
@@ -642,29 +649,52 @@ func _append_ground_loot(entries: Array, _player: Node, cam: Camera3D, origin: V
 		var eid := String(drop.get("id", ""))
 		if eid == "" or seen.has(eid):
 			continue
-		var pos: Vector3 = drop.get("position", origin)
-		var dist: float = origin.distance_to(pos)
-		var items: Array = drop.get("items", [])
-		var label := "Loot"
-		if items.size() > 0:
-			label = "Loot %d item%s" % [items.size(), "" if items.size() == 1 else "s"]
-		entries.append({
-			"id": "world:%s" % eid,
-			"path": "world/loot:%s" % eid,
-			"kind": "loot",
-			"action": label,
-			"detail": _dist_detail(dist, beyond),
-			"beyond_reach": beyond,
-			"rect": _world_rect(cam, pos, dist),
-			"focused": false,
-			"disabled": beyond,
-			"verbs": ["activate"],
-			"target_action": "loot",
-			"schema_id": "loot",
-			"actions": ["loot"],
-			"_dist": dist,
-		})
+		entries.append(_loot_row(eid, drop, origin, cam, beyond))
 		seen[eid] = true
+
+## ONE loot row: the listing pass and the by-id act must publish the same
+## handle, or a row the snapshot showed answers "gone" when it is pressed.
+## The id is the DROP id -- a ground drop is a GroundLootService record, not an
+## entity and not a targetable, so its pickups live in the id's own namespace.
+func _loot_row(eid: String, drop: Dictionary, origin: Vector3, cam: Camera3D, beyond: bool = false) -> Dictionary:
+	var pos: Vector3 = drop.get("position", origin)
+	var dist: float = origin.distance_to(pos)
+	var items: Array = drop.get("items", [])
+	var label := "Loot"
+	if items.size() > 0:
+		label = "Loot %d item%s" % [items.size(), "" if items.size() == 1 else "s"]
+	return {
+		"id": "world:%s" % eid,
+		"path": "world/loot:%s" % eid,
+		"kind": "loot",
+		"action": label,
+		"detail": _dist_detail(dist, beyond),
+		"beyond_reach": beyond,
+		"rect": _world_rect(cam, pos, dist),
+		"focused": false,
+		"disabled": beyond,
+		"verbs": ["activate"],
+		"target_action": "loot",
+		"schema_id": "loot",
+		"actions": ["loot"],
+		"_dist": dist,
+	}
+
+## The live drop a raw id names, or {} when no such drop is on the ground.
+## The by-id doors ask THIS before they hand an id to `try_pickup`: a wrong id
+## used to reach the pickup with no drop name, and an empty name means "take
+## the nearest drop" -- so a stale handle looted a neighbour and said it
+## worked. A miss is now a miss.
+func _live_loot_drop(eid: String) -> Dictionary:
+	if eid == "":
+		return {}
+	var loot = get_node_or_null("/root/GroundLootService")
+	if loot == null or not loot.has_method("get_drop"):
+		return {}
+	var drop = loot.get_drop(eid)
+	if drop is Dictionary:
+		return drop
+	return {}
 
 ## The point the world lane measures from. The actor is usually a 3D body, but
 ## the driver may hand the seat itself (a HUD Control, a 2D marker); reading
@@ -1614,6 +1644,14 @@ func activate_world_id(entity_id: String, actor: Node = null) -> bool:
 		return false
 	var entity := _resolve_world_entity(entity_id)
 	if entity == null or not is_instance_valid(entity):
+		# A ground drop is neither an entity nor a targetable: it is a record in
+		# GroundLootService, and its handle IS the drop id. Without this leg a
+		# loot handle that streamed out of the snapshot named nothing, and the
+		# act refused a drop that was lying in the grass.
+		var drop := _live_loot_drop(entity_id)
+		if not drop.is_empty():
+			var origin: Vector3 = _actor_origin(actor) if actor != null else Vector3.ZERO
+			return _activate_world(_loot_row(entity_id, drop, origin, _camera(actor), false), actor)
 		# A schema targetable (a bout stone, an ankh, a dwelling) lives in
 		# TargetingManager, not EntityService, yet it publishes a `world:`
 		# handle like any body. An act addressed by that id must reach the same
@@ -2000,14 +2038,23 @@ func _activate_world(entry: Dictionary, actor: Node = null) -> bool:
 ## bind), then fall back to TargetingManager's action table.
 func _activate_targetable(entry: Dictionary, eid: String, action: String, player: Node) -> bool:
 	if action == "loot":
+		# The id must NAME a drop. `try_pickup(player, "")` takes the NEAREST
+		# drop, so passing an id from another namespace (an entity or a
+		# targetable) looted whatever was closest and reported success.
+		if _live_loot_drop(eid).is_empty():
+			return false
 		var loot = get_node_or_null("/root/GroundLootService")
 		if loot != null and loot.has_method("try_pickup"):
 			var picked = loot.try_pickup(player, eid)
-			if picked is Array:
-				return (picked as Array).size() > 0
+			if picked is Array and (picked as Array).size() > 0:
+				return true
 		if player.has_method("_pickup_loot_target"):
+			# The body's own door answers nothing, so ask the registry whether
+			# the drop really left instead of claiming a pickup that did not
+			# happen (a full bag, a locked drop, out of reach).
 			player._pickup_loot_target(eid)
-			return true
+			return _live_loot_drop(eid).is_empty()
+		return false
 	# A bout stone has ONE verb, and it is the stone's own `attempt_queue` --
 	# the same public surface the pointer's context menu calls (`queue_bout`).
 	# The gateway schema offers "enter", whose TargetingManager action only

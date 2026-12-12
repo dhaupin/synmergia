@@ -335,33 +335,42 @@ func _update_action_buttons_from_schema(schema_id: String) -> void:
 	if _interaction_layer:
 		button_size = _interaction_layer.get_button_size()
 
+	var seen: Array = []
 	for action_id in schema.available_actions:
+		# The label table is the ONE vocabulary (round 73). An action the UI
+		# cannot name is refused by name here, never shown as a capitalised id.
+		if action_label(action_id) == "":
+			push_error("TargetTooltip: no label for action '%s' -- chip refused" % action_id)
+			continue
+		if seen.has(action_id):
+			continue
+		seen.append(action_id)
 		var btn := _create_action_button(action_id, button_size)
 		_actions_container.add_child(btn)
 		_action_buttons.append(btn)
 
 func _create_action_button(action_id: String, size: Vector2) -> Button:
-	var action_def: Variant = _targetingmanager().get_action_definition(action_id)
-
 	var btn := Button.new()
-	btn.text = _get_action_icon(action_id) + " " + _get_action_name(action_id)
+	var icon := action_icon(action_id)
+	var label := action_label(action_id)
+	btn.text = (icon + " " + label) if icon != "" else label
 	btn.custom_minimum_size = size
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 
 	# An action chip over the world, tinted by the action's CATEGORY: one
 	# factory, one alpha, rung radius/padding.
 	var accent := UIStyles.COLORS.border_highlight
-	match _get_action_category(action_id):
+	match action_category(action_id):
 		"moderation":
 			accent = UIStyles.COLORS.error
 		"admin":
 			accent = UIStyles.COLORS.warning
 		"social":
-			accent = Color(0.2, 0.4, 0.6)  # Blue
+			accent = UIStyles.COLORS.info
 		"interaction":
-			accent = Color(0.2, 0.5, 0.3)  # Green
+			accent = UIStyles.COLORS.success
 		_:
-			accent = Color(0.2, 0.3, 0.4)  # Default
+			accent = UIStyles.COLORS.border_highlight
 	UIStyles.apply_overlay_button(btn, accent, 1, "md", "sm")
 
 	# Connect action with QoS check
@@ -369,52 +378,79 @@ func _create_action_button(action_id: String, size: Vector2) -> Button:
 
 	return btn
 
+## ============================================================================
+## THE ACTION VOCABULARY (one table, read by every target UI)
+## ============================================================================
+## An action id comes from a TARGET SCHEMA (`data/targets/*.tres`), and the
+## manager registers what it can execute. The words for that id are the UI's
+## own vocabulary, so they live here ONCE: the tooltip chips and the context
+## menu (ui/components/action_menu.gd) both read this table. An id with no row
+## is an id the interface cannot name: the chip and the menu row are REFUSED by
+## name (an empty label), never shown as a capitalised id. The gate
+## `test_action_menu_verbs` fails when a registered action has no row.
+const ACTION_VOCABULARY := {
+	# Social
+	"whisper": {"label": "Whisper", "icon": "", "category": "social"},
+	"invite_party": {"label": "Invite to Party", "icon": "", "category": "social"},
+	"invite_guild": {"label": "Invite to Guild", "icon": "", "category": "social"},
+	"add_friend": {"label": "Add Friend", "icon": "", "category": "social"},
+	"ignore": {"label": "Ignore", "icon": "", "category": "social"},
+	"follow": {"label": "Follow", "icon": "", "category": "social"},
+	"view_character": {"label": "View Character", "icon": "", "category": "social"},
+	"trade": {"label": "Trade", "icon": "", "category": "social"},
+	# Moderation / admin
+	"report": {"label": "Report Player", "icon": "", "category": "moderation"},
+	"mod_mute": {"label": "Mute Player", "icon": "", "category": "moderation"},
+	"mod_kick": {"label": "Kick Player", "icon": "", "category": "moderation"},
+	"mod_lookup": {"label": "Look Up Player", "icon": "", "category": "moderation"},
+	"admin_ban": {"label": "Ban Player", "icon": "", "category": "admin"},
+	"admin_restrict": {"label": "Restrict Player", "icon": "", "category": "admin"},
+	# World interaction
+	"talk": {"label": "Talk", "icon": "", "category": "interaction"},
+	"quest": {"label": "Quests", "icon": "", "category": "interaction"},
+	"bank": {"label": "Bank", "icon": "", "category": "interaction"},
+	"skill_academy": {"label": "Skill Academy", "icon": "", "category": "interaction"},
+	"blacksmith": {"label": "Blacksmith", "icon": "", "category": "interaction"},
+	"premium": {"label": "Sigil Vault", "icon": "", "category": "interaction"},
+	"craft": {"label": "Craft", "icon": "", "category": "interaction"},
+	"loot": {"label": "Loot", "icon": "", "category": "interaction"},
+	"pass": {"label": "Pass", "icon": "", "category": "interaction"},
+	"use": {"label": "Use", "icon": "", "category": "interaction"},
+	"enter": {"label": "Enter", "icon": "", "category": "interaction"},
+	"view_gate": {"label": "View Gate", "icon": "", "category": "interaction"},
+	"queue_bout": {"label": "Queue for Bout", "icon": "", "category": "interaction"},
+	"leave_bout_queue": {"label": "Leave Queue", "icon": "", "category": "interaction"},
+	"check_lobby": {"label": "Check Lobby", "icon": "", "category": "interaction"},
+	"ankh_set": {"label": "Set Ankh (Bind)", "icon": "", "category": "interaction"},
+	"ankh_info": {"label": "Ankh Info", "icon": "", "category": "interaction"},
+	"resurrect": {"label": "Resurrect", "icon": "", "category": "interaction"},
+	"revive": {"label": "Revive", "icon": "", "category": "interaction"},
+	# Combat
+	"attack": {"label": "Attack", "icon": "", "category": "combat"},
+	"spell": {"label": "Cast Spell", "icon": "", "category": "combat"},
+	"cancel": {"label": "Cancel", "icon": "", "category": "default"}
+}
+
+## The words for an action id. Empty string = the UI cannot name it (refuse).
+static func action_label(action_id: String) -> String:
+	return str(ACTION_VOCABULARY.get(action_id, {}).get("label", ""))
+
+## The glyph for an action id ('' when the row carries no glyph).
+static func action_icon(action_id: String) -> String:
+	return str(ACTION_VOCABULARY.get(action_id, {}).get("icon", ""))
+
+## The chip tint group for an action id.
+static func action_category(action_id: String) -> String:
+	return str(ACTION_VOCABULARY.get(action_id, {}).get("category", "default"))
+
 func _get_action_icon(action_id: String) -> String:
-	match action_id:
-		"whisper": return ""
-		"party": return ""
-		"guild": return ""
-		"trade": return ""
-		"report": return ""
-		"kick": return ""
-		"ban": return ""
-		"teleport": return ""
-		"loot": return ""
-		"talk": return ""
-		"use": return ""
-		"resurrect": return ""
-		"revive": return ""
-		_: return "*"
+	return action_icon(action_id)
 
 func _get_action_name(action_id: String) -> String:
-	match action_id:
-		"whisper": return "Whisper"
-		"party": return "Party"
-		"guild": return "Guild"
-		"trade": return "Trade"
-		"report": return "Report"
-		"kick": return "Kick"
-		"ban": return "Ban"
-		"teleport": return "Teleport"
-		"loot": return "Loot"
-		"talk": return "Talk"
-		"use": return "Use"
-		"resurrect": return "Resurrect"
-		"revive": return "Revive"
-		_: return action_id.capitalize()
+	return action_label(action_id)
 
 func _get_action_category(action_id: String) -> String:
-	match action_id:
-		"whisper", "party", "guild", "trade":
-			return "social"
-		"report", "kick", "ban":
-			return "moderation"
-		"teleport", "loot", "talk", "use":
-			return "interaction"
-		"spawn", "kill", "freeze", "invisible":
-			return "admin"
-		_:
-			return "default"
+	return action_category(action_id)
 
 ## ============================================================================
 ## ACTION EXECUTION WITH QOS & PERMISSIONS

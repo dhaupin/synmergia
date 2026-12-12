@@ -35,6 +35,26 @@ var _target_schema_id: String = "enemy"
 ## schema. Resolved in set_target, honoured by the bar, the HP readout, the
 ## tooltip and the spoken label.
 var _show_health: bool = true
+## The schema's `show_level` switch, read the same way `show_health` is. Six of
+## the eight shipped records author `show_level = false` (an ankh, a loot bag,
+## a dwelling, a gateway, an NPC, the bout stone) and nothing read the field, so
+## the frame drew "Lv.1" over every one of them -- a level no body owns,
+## invented from `data.get("level", 1)`.
+var _show_level: bool = true
+## Whether this target has mana OF ITS OWN. No producer in the tree writes a
+## `mana` key, and the frame defaulted to 50/50, so every enemy showed a blue
+## bar and "MP: 50 / 50" that no body had. A payload (or `update_mana()`) says
+## a target has mana; nothing else does.
+var _show_mana: bool = false
+## The health fill bands. A ProgressBar reads `fill` as a STYLEBOX, so the
+## shipped `add_theme_color_override("fill", ...)` wrote a colour into a slot
+## nothing reads: a target at 5 percent and a target at 100 percent both
+## painted the same green. The band is chosen from the health RATIO and the
+## bar is repainted only when the band changes.
+const BAND_SUCCESS := "success"
+const BAND_WARNING := "warning"
+const BAND_ERROR := "error"
+var _hp_band: String = ""
 ## The dict _update_display() last rendered -- the inspect provider reads this
 ## rather than rebuilding a second description of the same target.
 var _target_data: Dictionary = {}
@@ -251,8 +271,13 @@ func _setup_ui() -> void:
 	_cast_bar.show_percentage = false
 	cast_vbox.add_child(_cast_bar)
 
-	UIStyles.apply_bar_styles(_hp_bar, UIStyles.COLORS.success)
-	UIStyles.apply_bar_styles(_mp_bar, UIStyles.COLORS.info)
+	# A pool bar carries a trough: an empty or nearly empty target must still
+	# read as a bar. The trough is the one trough law (`UIStyles.bar_trough`),
+	# never a grey -- this frame shipped the theme's default (0.1, 0.1, 0.1, alpha
+	# 0.3), measured at 1.05:1 on the panel.
+	_hp_band = BAND_SUCCESS
+	_paint_health_bar()
+	UIStyles.apply_pool_bar(_mp_bar, UIStyles.COLORS.info)
 
 	# Gold is the cast: it is the one bar that reports a MOMENT, not a pool.
 	UIStyles.apply_bar_styles(_cast_bar, UIStyles.COLORS.accent_gold, UIStyles.COLORS.background_dark)
@@ -358,6 +383,7 @@ func set_target(target) -> void:
 	var schema_id: String = _schema_id_of(target)
 	_target_schema_id = schema_id
 	_show_health = _schema_show_health(schema_id)
+	_show_level = _schema_show_level(schema_id)
 
 	# Identity comes from TargetInfo.id, a live entity's entity_id, or a dict.
 	# The old read was `target.entity_id` only, so a TargetInfo (what
@@ -417,6 +443,18 @@ func _schema_show_health(schema_id: String) -> bool:
 	return bool(schema.show_health)
 
 
+## The schema's own level switch. An unresolvable schema keeps the TargetSchema
+## default (true), the same last resort `_schema_show_health` takes.
+func _schema_show_level(schema_id: String) -> bool:
+	var tm := get_node_or_null("/root/TargetingManager")
+	if tm == null or not tm.has_method("get_schema"):
+		return true
+	var schema = tm.get_schema(schema_id)
+	if schema == null:
+		return true
+	return bool(schema.show_level)
+
+
 func _on_target_acquired(target) -> void:
 	set_target(target)
 
@@ -427,6 +465,19 @@ func _on_target_updated(target) -> void:
 	if tid == "" or _target_id != tid:
 		return
 	_update_display(_to_display_dict(target))
+
+
+## HudIntegrator's own update path. It called `update_target()` behind a
+## `has_method` guard and the frame never had one, so that call was a silent
+## no-op; the frame only ever updated through its own direct signal. One
+## destination, two callers: this forwards to the same render.
+func update_target(target) -> void:
+	if target == null:
+		return
+	if _target_id == "":
+		set_target(target)
+		return
+	_on_target_updated(target)
 
 ## Identity of a target payload: TargetInfo uses `id`, entities use `entity_id`,
 ## and a pre-built dict may carry either.
@@ -560,9 +611,16 @@ func _update_display(data: Dictionary) -> void:
 	_name_label.text = data.get("name", "Unknown")
 	_apply_faction_color(data)
 
+	# A level is drawn only when the RECORD wants one and the PAYLOAD has one.
+	# "Lv.1" over a loot bag was the schema field going unread plus a default
+	# standing in for data nobody sent.
 	var level: int = data.get("level", 1)
 	var elite_type: String = data.get("elite_type", "")
-	if elite_type == "BOSS":
+	var has_level: bool = _show_level and data.has("level")
+	_level_label.visible = has_level
+	if not has_level:
+		_level_label.text = ""
+	elif elite_type == "BOSS":
 		_level_label.text = "[Boss] %d" % level
 		_level_label.add_theme_color_override("font_color", UIStyles.COLORS.error)
 	elif elite_type == "ELITE":
@@ -594,8 +652,11 @@ func _update_display(data: Dictionary) -> void:
 	_target_data = data
 	_current_hp = data.get("health", 100)
 	_max_hp = data.get("max_health", 100)
-	_current_mp = data.get("mana", 50)
-	_max_mp = data.get("max_mana", 50)
+	# Mana is present only if the payload says so. The old defaults (50 / 50)
+	# invented a pool for every target in the game.
+	_show_mana = data.has("mana") or data.has("max_mana")
+	_current_mp = int(data.get("mana", 0))
+	_max_mp = int(data.get("max_mana", 0))
 
 	_update_bars()
 
@@ -608,30 +669,43 @@ func _update_bars() -> void:
 		_hp_bar.max_value = _max_hp if _max_hp > 0 else 1
 		_hp_bar.value = _current_hp
 
-		# HP bar color based on percentage
+		# The bar's COLOUR is a band, and the band is painted as a stylebox.
 		var hp_percent: float = 0.0
 		if _max_hp > 0:
 			hp_percent = float(_current_hp) / float(_max_hp)
-		if hp_percent > 0.5:
-			_hp_bar.add_theme_color_override("fill", UIStyles.COLORS.success)
-		elif hp_percent > 0.25:
-			_hp_bar.add_theme_color_override("fill", UIStyles.COLORS.warning)
-		else:
-			_hp_bar.add_theme_color_override("fill", UIStyles.COLORS.error)
+		var band := BAND_SUCCESS
+		if hp_percent <= 0.25:
+			band = BAND_ERROR
+		elif hp_percent <= 0.5:
+			band = BAND_WARNING
+		if band != _hp_band:
+			_hp_band = band
+			_paint_health_bar()
 
-		if _mp_bar:
-			_mp_bar.max_value = _max_mp if _max_mp > 0 else 1
-			_mp_bar.value = _current_mp
+	if _mp_bar:
+		_mp_bar.visible = _show_mana
+		_mp_bar.max_value = _max_mp if _max_mp > 0 else 1
+		_mp_bar.value = _current_mp
 
-			# Update HP/MP labels via the stored refs. The old code walked
-			# get_child(0).get_child(5) -- but index 5 is the cast container
-			# (not the hp row at index 4), so the typed HBoxContainer
-			# assignment threw and aborted the update on every render.
-			if _hp_label:
-				_hp_label.text = "HP: %d / %d" % [_current_hp, _max_hp]
-				_hp_label.visible = _show_health
-			if _mp_label:
-				_mp_label.text = "  MP: %d / %d" % [_current_mp, _max_mp]
+	# Update HP/MP labels via the stored refs. The old code walked
+	# get_child(0).get_child(5) -- but index 5 is the cast container
+	# (not the hp row at index 4), so the typed HBoxContainer
+	# assignment threw and aborted the update on every render.
+	if _hp_label:
+		_hp_label.text = "HP: %d / %d" % [_current_hp, _max_hp]
+		_hp_label.visible = _show_health
+	if _mp_label:
+		_mp_label.visible = _show_mana
+		_mp_label.text = ("  MP: %d / %d" % [_current_mp, _max_mp]) if _show_mana else ""
+
+
+## Repaint the health bar for `_hp_band`, with the trough law `UIStyles` owns --
+## one law for every pool bar in the game.
+func _paint_health_bar() -> void:
+	if _hp_bar == null:
+		return
+	var fill: Color = UIStyles.COLORS.get(_hp_band, UIStyles.COLORS.success)
+	UIStyles.apply_pool_bar(_hp_bar, fill)
 
 func update_health(current: int, maximum: int) -> void:
 	_current_hp = current
@@ -641,11 +715,15 @@ func update_health(current: int, maximum: int) -> void:
 func update_mana(current: int, maximum: int) -> void:
 	_current_mp = current
 	_max_mp = maximum
+	# A caller that pushes mana is the second way a target says it has mana.
+	_show_mana = true
 	_update_bars()
 
 func clear_target() -> void:
 	_target_id = ""
 	_show_health = true
+	_show_level = true
+	_show_mana = false
 	hide()
 	_speak_state()
 

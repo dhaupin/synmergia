@@ -191,7 +191,8 @@ func _connect_all() -> void:
 	_bind_aura_signals()
 
 	# ActionMenu -> handle trade, follow, inspect, etc.
-	if _action_menu and _action_menu.has_signal("action_selected"):
+	if _action_menu and _action_menu.has_signal("action_selected") \
+			and not _action_menu.action_selected.is_connected(_on_action_selected):
 		_action_menu.action_selected.connect(_on_action_selected)
 
 	# SlotService container lifecycle -> MenuManager's ContainerUI.
@@ -403,13 +404,18 @@ func _bind_player_combat_feedback() -> void:
 	var comp: Variant = player.get("combat_component") if "combat_component" in player else null
 	if comp == null or not is_instance_valid(comp):
 		return
-	if comp.cast_started.is_connected(_on_cast_started):
-		return
-	comp.cast_started.connect(_on_cast_started)
-	comp.cast_finished.connect(_on_cast_finished)
-	comp.channel_ended.connect(_on_channel_ended)
-	comp.combat_entered.connect(_on_combat_entered)
-	comp.combat_exited.connect(_on_combat_exited)
+	# One guard per link: the early return on cast_started only protected the
+	# first one, so a second bind of a fresh component doubled the other four.
+	if comp.has_signal("cast_started") and not comp.cast_started.is_connected(_on_cast_started):
+		comp.cast_started.connect(_on_cast_started)
+	if comp.has_signal("cast_finished") and not comp.cast_finished.is_connected(_on_cast_finished):
+		comp.cast_finished.connect(_on_cast_finished)
+	if comp.has_signal("channel_ended") and not comp.channel_ended.is_connected(_on_channel_ended):
+		comp.channel_ended.connect(_on_channel_ended)
+	if comp.has_signal("combat_entered") and not comp.combat_entered.is_connected(_on_combat_entered):
+		comp.combat_entered.connect(_on_combat_entered)
+	if comp.has_signal("combat_exited") and not comp.combat_exited.is_connected(_on_combat_exited):
+		comp.combat_exited.connect(_on_combat_exited)
 
 ## Skill display name with the same guard the miss row uses (cast
 ## data is engine content, not user text -- no escape needed).
@@ -557,6 +563,8 @@ func _bind_enemy_threat_sense() -> void:
 	var ss := get_node_or_null("/root/SpawnService")
 	if ss == null or not ss.has_signal("enemy_spawned"):
 		return
+	if ss.enemy_spawned.is_connected(_on_enemy_spawned_threat_sense):
+		return
 	_threat_sense_bound = true
 	ss.enemy_spawned.connect(_on_enemy_spawned_threat_sense)
 
@@ -693,14 +701,28 @@ func _bind_sky_totem_signals() -> void:
 	var we := get_weather_event_service()
 	if we == null or _sky_totem == null:
 		return
-	if we.has_signal("aurora_window_opened"):
+	# Named handlers, guarded: a lambda cannot be asked `is_connected()`, so
+	# a second bind() used to add a second copy of each row.
+	if we.has_signal("aurora_window_opened") \
+			and not we.aurora_window_opened.is_connected(_on_aurora_window_opened):
 		we.aurora_window_opened.connect(_on_aurora_window_opened)
-	if we.has_signal("aurora_window_closed"):
-		we.aurora_window_closed.connect(func(_mid: String) -> void: _sky_totem.hide_window())
+	if we.has_signal("aurora_window_closed") \
+			and not we.aurora_window_closed.is_connected(_on_aurora_window_closed):
+		we.aurora_window_closed.connect(_on_aurora_window_closed)
 	# Authoritative countdown: re-push each service tick if the totem is up.
-	if we.has_signal("aurora_window_time"):
-		we.aurora_window_time.connect(func(mid: String, sec_total: float, _t: float) -> void:
-			_sky_totem.set_window_remaining(mid, sec_total, sec_total))
+	if we.has_signal("aurora_window_time") \
+			and not we.aurora_window_time.is_connected(_on_aurora_window_time):
+		we.aurora_window_time.connect(_on_aurora_window_time)
+
+
+func _on_aurora_window_closed(_mystery_id: String) -> void:
+	if _sky_totem != null:
+		_sky_totem.hide_window()
+
+
+func _on_aurora_window_time(mystery_id: String, sec_remaining: float, sec_total: float) -> void:
+	if _sky_totem != null:
+		_sky_totem.set_window_remaining(mystery_id, sec_remaining, sec_total)
 
 ## The service is a world-scene child ("WeatherEvents"), not an
 ## autoload — the totem binding waits for the playable scene to exist
@@ -732,29 +754,27 @@ func _bind_horde_signals() -> void:
 	var svc := get_node_or_null("/root/HordeEventService")
 	if svc == null or _horde_bar == null:
 		return
-	if svc.has_signal("horde_started"):
-		svc.horde_started.connect(func(horde_id, zone_id, total_waves):
-			_horde_bar.show_horde_started(horde_id, zone_id, total_waves))
-	if svc.has_signal("horde_wave_started"):
-		svc.horde_wave_started.connect(func(horde_id, wave, total):
-			if _horde_bar.active_horde_id() == horde_id:
-				_horde_bar.show_wave_started(wave, total))
-	if svc.has_signal("horde_wave_progress"):
-		svc.horde_wave_progress.connect(func(horde_id, _wave, remaining):
-			if _horde_bar.active_horde_id() == horde_id:
-				_horde_bar.show_wave_progress(remaining))
-	if svc.has_signal("horde_wave_cleared"):
-		svc.horde_wave_cleared.connect(func(horde_id, _wave):
-			if _horde_bar.active_horde_id() == horde_id:
-				_horde_bar.show_wave_cleared())
-	if svc.has_signal("horde_boss_spawned"):
-		svc.horde_boss_spawned.connect(func(horde_id, _boss):
-			if _horde_bar.active_horde_id() == horde_id:
-				_horde_bar.show_boss())
-	if svc.has_signal("horde_completed"):
-		svc.horde_completed.connect(func(horde_id, _success):
-			if _horde_bar.active_horde_id() == horde_id:
-				_horde_bar.hide_horde())
+	# Named handlers, guarded. These were six lambdas, and a lambda cannot be
+	# asked `is_connected()`: a second bind() doubled every horde row (measured
+	# 1 -> 2 connections on horde_started).
+	if svc.has_signal("horde_started") \
+			and not svc.horde_started.is_connected(_on_horde_started):
+		svc.horde_started.connect(_on_horde_started)
+	if svc.has_signal("horde_wave_started") \
+			and not svc.horde_wave_started.is_connected(_on_horde_wave_started):
+		svc.horde_wave_started.connect(_on_horde_wave_started)
+	if svc.has_signal("horde_wave_progress") \
+			and not svc.horde_wave_progress.is_connected(_on_horde_wave_progress):
+		svc.horde_wave_progress.connect(_on_horde_wave_progress)
+	if svc.has_signal("horde_wave_cleared") \
+			and not svc.horde_wave_cleared.is_connected(_on_horde_wave_cleared):
+		svc.horde_wave_cleared.connect(_on_horde_wave_cleared)
+	if svc.has_signal("horde_boss_spawned") \
+			and not svc.horde_boss_spawned.is_connected(_on_horde_boss_spawned):
+		svc.horde_boss_spawned.connect(_on_horde_boss_spawned)
+	if svc.has_signal("horde_completed") \
+			and not svc.horde_completed.is_connected(_on_horde_completed):
+		svc.horde_completed.connect(_on_horde_completed)
 
 	# A horde may already be running when the HUD binds (rejoin).
 	if svc.has_method("active_horde_in_zone") and PlayerManager:
@@ -774,6 +794,36 @@ func _bind_horde_signals() -> void:
 							var status: Dictionary = svc.get_horde_status(horde_id)
 							status["horde_id"] = horde_id
 							_horde_bar.set_horde_state(status)
+
+
+func _on_horde_started(horde_id: String, zone_id: String, total_waves: int) -> void:
+	if _horde_bar != null:
+		_horde_bar.show_horde_started(horde_id, zone_id, total_waves)
+
+
+func _on_horde_wave_started(horde_id: String, wave: int, total: int) -> void:
+	if _horde_bar != null and _horde_bar.active_horde_id() == horde_id:
+		_horde_bar.show_wave_started(wave, total)
+
+
+func _on_horde_wave_progress(horde_id: String, _wave: int, remaining: int) -> void:
+	if _horde_bar != null and _horde_bar.active_horde_id() == horde_id:
+		_horde_bar.show_wave_progress(remaining)
+
+
+func _on_horde_wave_cleared(horde_id: String, _wave: int) -> void:
+	if _horde_bar != null and _horde_bar.active_horde_id() == horde_id:
+		_horde_bar.show_wave_cleared()
+
+
+func _on_horde_boss_spawned(horde_id: String, _boss) -> void:
+	if _horde_bar != null and _horde_bar.active_horde_id() == horde_id:
+		_horde_bar.show_boss()
+
+
+func _on_horde_completed(horde_id: String, _success: bool) -> void:
+	if _horde_bar != null and _horde_bar.active_horde_id() == horde_id:
+		_horde_bar.hide_horde()
 
 
 func _push_initial_state() -> void:
@@ -908,10 +958,14 @@ func _on_target_cleared(_previous) -> void:
 		_boss_health_bar.visible = false
 
 
+## The frame subscribes to `TargetingManager.target_updated` ITSELF, in
+## `TargetFrame._connect_signals()`. This handler used to forward the same
+## payload into `_target_frame.update_target()`, so every target move painted
+## the frame's labels twice (measured: 2 handlers on the signal, 2 paints per
+## emit). One destination, one subscription: the component is self-contained
+## and this handler owns only what belongs to the HUD as a whole.
 func _on_target_updated(target) -> void:
 	_current_target = _target_to_dict(target)
-	if _target_frame and _target_frame.has_method("update_target"):
-		_target_frame.update_target(target)
 	_update_boss_visibility(target)
 
 

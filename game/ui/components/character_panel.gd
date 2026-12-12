@@ -14,22 +14,27 @@ const InventoryComponent = preload("res://core/components/inventory_component.gd
 enum Tab { INVENTORY, EQUIP, STATS, SKILLS, TITLES }
 var _current_tab: Tab = Tab.INVENTORY
 
-## Equipment slots
-enum EquipSlot { HEAD, CHEST, HANDS, LEGS, FEET, WEAPON, OFFHAND, RING1, RING2, AMULET }
+## Equipment slots. The ID is the CANONICAL `Item.EquipSlot` value -- this
+## panel used to keep a private enum (HEAD=0, HANDS=2, WEAPON=5, RING1=7,
+## ...) whose numbers are not the bag's, so every row asked about a
+## different slot than its own label: the sword showed under "Ring", the
+## weapon row showed GLOVES, and the Head row asked slot 0 (NONE) and could
+## never fill. The name is presentation; the id is identity (round 72).
 const EQUIP_SLOTS: Array = [
-	{"id": EquipSlot.HEAD, "name": "Head", "icon": "helmet"},
-	{"id": EquipSlot.CHEST, "name": "Chest", "icon": "armor"},
-	{"id": EquipSlot.HANDS, "name": "Hands", "icon": "gloves"},
-	{"id": EquipSlot.LEGS, "name": "Legs", "icon": "boots"},
-	{"id": EquipSlot.FEET, "name": "Feet", "icon": "boots"},
-	{"id": EquipSlot.WEAPON, "name": "Weapon", "icon": "weapon"},
-	{"id": EquipSlot.OFFHAND, "name": "Off-Hand", "icon": "shield"},
-	{"id": EquipSlot.RING1, "name": "Ring", "icon": "ring"},
-	{"id": EquipSlot.RING2, "name": "Ring", "icon": "ring"},
-	{"id": EquipSlot.AMULET, "name": "Amulet", "icon": "amulet"}
+	{"id": Item.EquipSlot.HEAD, "name": "Head", "icon": "helmet"},
+	{"id": Item.EquipSlot.CHEST, "name": "Chest", "icon": "armor"},
+	{"id": Item.EquipSlot.GLOVES, "name": "Hands", "icon": "gloves"},
+	{"id": Item.EquipSlot.LEGS, "name": "Legs", "icon": "boots"},
+	{"id": Item.EquipSlot.FEET, "name": "Feet", "icon": "boots"},
+	{"id": Item.EquipSlot.MAIN_HAND, "name": "Main Hand", "icon": "weapon"},
+	{"id": Item.EquipSlot.OFF_HAND, "name": "Off Hand", "icon": "shield"},
+	{"id": Item.EquipSlot.RING_1, "name": "Ring", "icon": "ring"},
+	{"id": Item.EquipSlot.RING_2, "name": "Ring", "icon": "ring"},
+	{"id": Item.EquipSlot.NECKLACE, "name": "Amulet", "icon": "amulet"}
 ]
 
 ## Components
+var _bound_bag: Node = null
 var _tab_bar: HBoxContainer
 var _tab_contents: Dictionary = {}
 var _equipped_items: Dictionary = {}  # slot -> item_data
@@ -455,7 +460,7 @@ func _on_equip_slot_clicked(slot_id: int) -> void:
 		_show_empty_slot_menu(slot_id)
 
 func _show_equipped_item_menu(item: Item, slot_id: int) -> void:
-	InteractionModal.show_content(self, item.name if item.name else "Equipped Item",
+		InteractionModal.show_content(self, _item_label(item),
 		"What would you like to do?",
 		func(content: VBoxContainer, modal: Control) -> void:
 			var unequip_btn := _modal_action("Unequip")
@@ -534,7 +539,7 @@ func _show_equip_item_picker(slot_id: int) -> void:
 				icon.texture = IconResolver.get_item_icon(item)
 				row.add_child(icon)
 				var name_lbl := Label.new()
-				name_lbl.text = item.name if item.name else "Unknown Item"
+				name_lbl.text = _item_label(item)
 				name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				row.add_child(name_lbl)
 				var equip_btn := Button.new()
@@ -547,19 +552,31 @@ func _show_equip_item_picker(slot_id: int) -> void:
 				item_list.add_child(row),
 		"", false)
 
+## An item's spoken/written name, from the ONE field that carries it. A
+## loaded `.tres` has no Resource `name` at all, so `item.name` raised
+## `Invalid access to property 'name'` and the equip menu never painted its
+## title (round 72). `display_name` first, then the id, then a plain
+## placeholder -- never the Resource's file name.
+func _item_label(item: Item) -> String:
+	if item == null:
+		return "Unknown Item"
+	if not str(item.display_name).is_empty():
+		return str(item.display_name)
+	if not str(item.id).is_empty():
+		return str(item.id)
+	return "Unknown Item"
+
+
 func _get_slot_name(slot_id: int) -> String:
-	match slot_id:
-		0: return "Head"
-		1: return "Chest"
-		2: return "Hands"
-		3: return "Legs"
-		4: return "Feet"
-		5: return "Main Hand"
-		6: return "Off Hand"
-		7: return "Ring"
-		8: return "Amulet"
-		9: return "Cape"
-	return "Unknown"
+	for slot_data in EQUIP_SLOTS:
+		if int(slot_data.id) == int(slot_id):
+			return str(slot_data.name)
+	# Any other legal slot (belt, cloak, shoulder, breather, tablet) still
+	# gets a readable name from the canonical vocabulary.
+	var raw := String(Item.EquipSlot.keys()[slot_id]) if slot_id >= 0 and slot_id < Item.EquipSlot.keys().size() else ""
+	if raw.is_empty():
+		return "Unknown"
+	return raw.capitalize().replace("_", " ")
 
 func _equip_item_from_picker(inv: InventoryComponent, item: Item, slot_id: int) -> void:
 	# Find the inventory slot containing this item (index-addressed
@@ -577,23 +594,18 @@ func _equip_item_from_picker(inv: InventoryComponent, item: Item, slot_id: int) 
 
 	# Equip the item
 	if inv.equip_item(inv_slot):
-		show_notification("Equipped %s" % item.name, false)
+		show_notification("Equipped %s" % _item_label(item), false)
 		_refresh_equipment_display()
 		refresh_stats()
 	else:
 		show_notification("Failed to equip item", false)
 
 func _unequip_item(slot_id: int) -> void:
-	var inv_service := _inv_service()
-	if not inv_service:
-		return
-
-	var player_id := str(_pm().get_local_player_id()) if _pm() else ""
-	if player_id.is_empty():
-		return
-
-	var inv: InventoryComponent = inv_service.get_inventory(player_id)
+	# One resolver for both doors: the service lookup alone returned null in a
+	# single-player body context, so "Unequip" did nothing and said nothing.
+	var inv: InventoryComponent = _resolve_inventory()
 	if inv == null:
+		show_notification("Could not load inventory", false)
 		return
 
 	if inv.unequip_item(slot_id):
@@ -798,6 +810,32 @@ func _create_skill_slot(index: int, category: String) -> PanelContainer:
 ## PUBLIC METHODS
 ## ============================================================================
 
+func _bind_bag_signals() -> void:
+	var inv = _resolve_inventory()
+	if inv != null and inv == _bound_bag:
+		return
+	if _bound_bag != null and is_instance_valid(_bound_bag) and _bound_bag.has_signal("item_equipped"):
+		if _bound_bag.item_equipped.is_connected(_on_bag_equipment_changed):
+			_bound_bag.item_equipped.disconnect(_on_bag_equipment_changed)
+	_bound_bag = inv
+	if inv != null and inv.has_signal("item_equipped"):
+		if not inv.item_equipped.is_connected(_on_bag_equipment_changed):
+			inv.item_equipped.connect(_on_bag_equipment_changed)
+
+
+## The bag's ONE equipment signal covers equip, unequip, a forced strip and a
+## load, so the open panel follows every door -- not only its own buttons.
+func _on_bag_equipment_changed(_item = null, _slot_name: String = "", _equipped: bool = true) -> void:
+	_refresh_equipment_display()
+
+
+func _exit_tree() -> void:
+	if _bound_bag != null and is_instance_valid(_bound_bag) and _bound_bag.has_signal("item_equipped"):
+		if _bound_bag.item_equipped.is_connected(_on_bag_equipment_changed):
+			_bound_bag.item_equipped.disconnect(_on_bag_equipment_changed)
+	_bound_bag = null
+
+
 func refresh_inventory() -> void:
 	# No _char_data gate: the grid and equipment rows read the LIVE bag,
 	# which exists before any character data is pushed (the globe
@@ -806,6 +844,7 @@ func refresh_inventory() -> void:
 	# Stats/skills keep their gate -- they genuinely need _char_data.
 	_refresh_inventory_grid()
 	_refresh_equipment_display()
+	_bind_bag_signals()
 
 ## Fill the Inventory tab grid from the player's InventoryComponent
 ## (play-test round 6, item 5: all tabs rendered empty -- refresh_inventory

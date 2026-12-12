@@ -117,6 +117,10 @@ const OTHER_BINDINGS: Dictionary = {
 	# the room board because a session is the wider door.
 	"open_session": {"key": KEY_F4, "panel": "session"},
 	"open_mounts": {"key": KEY_U, "panel": "mounts"},
+	# F3 is the waypoint list. It shipped as a HUD child with a `toggle_panel()`
+	# and NO caller at all: a panel a player could never open (round 75). F3 is
+	# the next free function key -- F1/F2 are targeting, F4..F9 are taken.
+	"open_waypoints": {"key": KEY_F3, "panel": ""},
 	"open_voting": {"key": KEY_F9, "panel": "voting"},
 	# Not a MenuManager panel: the HUD children and the back stack. `open_map`
 	# and `open_settings` are NOT listed here -- their key comes from the
@@ -144,6 +148,7 @@ const HUD_SPECIAL_ACTIONS: Dictionary = {
 	"open_map": "world_map",
 	"open_settings": "settings",
 	"open_combat_log": "combat_log",
+	"open_waypoints": "waypoints",
 	"close_ui": "back",
 }
 

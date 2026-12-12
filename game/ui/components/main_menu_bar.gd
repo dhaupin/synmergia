@@ -15,6 +15,8 @@ var _avatar_button: Button
 var _class_icon: TextureRect = null
 var _settings_button: Button
 var _expanded_panel: PanelContainer
+## The scroll wrapper around the rows: its width follows the widest row.
+var _expanded_scroll: VBoxContainer = null
 var _menu_items: VBoxContainer
 var _is_expanded: bool = false
 var _mm: Node
@@ -23,6 +25,21 @@ var _player_id: String = ""
 var _is_admin_or_mod: bool = false
 var _is_dev_mode: bool = false
 var _last_focused_item: Control = null
+## The authored rung sizes, captured ONCE. The accessibility pass used to
+## multiply the CURRENT size by the scale, so two passes at 2x made a 4x row
+## (the same defect the combat log had).
+var _base_chip_font: int = 0
+var _base_row_font: int = 0
+
+## A row is one 48 px touch target (the same floor the bar's chips use).
+const ROW_HEIGHT: float = 48.0
+## The narrowest a menu panel may be, in canvas units.
+const MIN_MENU_W: float = 220.0
+## Room the vertical scrollbar takes inside the list; a row as wide as the
+## panel clips its last glyph without it.
+const SCROLLBAR_ALLOWANCE: float = 16.0
+## The share of the canvas the list may use before the whole-row snap.
+const MENU_CANVAS_SHARE: float = 0.72
 
 signal panel_requested(panel_id: String)
 
@@ -43,24 +60,132 @@ func _setup_accessibility() -> void:
 	# High contrast mode will be applied in _apply_high_contrast()
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
+	# ONE base read, then scale from it: a second pass must not compound.
+	var scale: float = UIStyles.get_text_scale()
+	if _base_chip_font <= 0 and _menu_button != null:
+		_base_chip_font = _menu_button.get_theme_font_size("font_size")
+	if _base_row_font <= 0 and _menu_items != null:
+		for child in _menu_items.get_children():
+			if child is Button:
+				_base_row_font = (child as Button).get_theme_font_size("font_size")
+				break
+
 	# Update main buttons
 	for btn in [_menu_button, _avatar_button, _settings_button]:
 		if btn and is_instance_valid(btn):
 			btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-			var scale = UIStyles.get_text_scale()
-			var current_size: int = btn.get_theme_font_size("font_size")
-			if current_size > 0:
-				btn.add_theme_font_size_override("font_size", int(current_size * scale))
+			if _base_chip_font > 0:
+				btn.add_theme_font_size_override("font_size", int(round(_base_chip_font * scale)))
 
 	# Update expanded panel menu items
 	if _menu_items:
 		for child in _menu_items.get_children():
 			if child is Button:
 				child.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-				var scale = UIStyles.get_text_scale()
-				var current_size: int = child.get_theme_font_size("font_size")
-				if current_size > 0:
-					child.add_theme_font_size_override("font_size", int(current_size * scale))
+				if _base_row_font > 0:
+					(child as Button).add_theme_font_size_override(
+						"font_size", int(round(_base_row_font * scale)))
+	# A bigger rung makes a wider label; the rows and the panel must follow it
+	# or the last glyph is clipped (round 77 pixel frame).
+	_refit_rows()
+
+
+## ============================================================================
+## THE ROW FIT LAW. One law for a menu that never clips a glyph.
+##
+## Round 77's engine frame showed the list's bottom edge cutting a row (the
+## label under `Bank/Vault [B]` was half a glyph) and a row whose width was a
+## guessed 200 px. Both are now arithmetic a test can ask with no renderer:
+## a row is AT LEAST as wide as its own label plus the stylebox padding, the
+## panel is the widest row plus the scrollbar, and the list's height is a
+## whole number of rows so the cut lands in a gap, never in a letter.
+## ============================================================================
+
+## The width a row must have to draw its whole label.
+static func row_fit_width(btn: Button) -> float:
+	if btn == null:
+		return 0.0
+	var px: int = btn.get_theme_font_size("font_size")
+	if px <= 0:
+		px = UIStyles.font_rung("body")
+	var font: Font = btn.get_theme_font("font")
+	if font == null:
+		font = ThemeDB.fallback_font
+	var text_w: float = 0.0
+	if font != null:
+		text_w = font.get_string_size(btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var pad: float = 0.0
+	var style: StyleBox = btn.get_theme_stylebox("normal")
+	if style != null:
+		pad = style.get_content_margin(SIDE_LEFT) + style.get_content_margin(SIDE_RIGHT)
+	if pad <= 0.0:
+		pad = UIStyles.space("md") * 2.0
+	return ceilf(text_w + pad)
+
+## The panel's width for a set of rows: the widest row plus the scrollbar.
+## `rows` is a list of Buttons.
+static func panel_width_for(rows: Array) -> float:
+	var widest: float = 0.0
+	for row in rows:
+		if row is Button:
+			widest = maxf(widest, row_fit_width(row as Button))
+	if widest <= 0.0:
+		return MIN_MENU_W
+	return maxf(MIN_MENU_W, widest + SCROLLBAR_ALLOWANCE)
+
+## The height a list may use: the canvas share, never past the frame's own
+## bottom edge. The old `maxf(300, ...)` floor claimed 300 px under a bar at
+## y 76 on a 360 px canvas, i.e. 16 px off the frame.
+static func menu_cap(viewport_h: float, top: float) -> float:
+	var below: float = maxf(ROW_HEIGHT, viewport_h - top - UIStyles.space("md"))
+	return maxf(ROW_HEIGHT, minf(viewport_h * MENU_CANVAS_SHARE, below))
+
+## A list's height, snapped DOWN to whole rows when it has to scroll. A
+## content shorter than the cap keeps its own height (no invented gap).
+static func list_height(content_h: float, row_h: float, cap: float) -> float:
+	var limit: float = maxf(0.0, cap)
+	if content_h <= limit or row_h <= 0.0:
+		return maxf(0.0, minf(content_h, limit))
+	var rows: int = maxi(1, int(floor(limit / row_h)))
+	return minf(float(rows) * row_h, limit)
+
+## Re-size every built row and the panel from their own labels.
+func _refit_rows() -> void:
+	if _menu_items == null or not is_instance_valid(_menu_items):
+		return
+	var rows: Array = []
+	for child in _menu_items.get_children():
+		if child is Button:
+			var btn: Button = child as Button
+			var fit: float = row_fit_width(btn)
+			btn.custom_minimum_size = Vector2(fit, ROW_HEIGHT)
+			btn.clip_text = false
+			rows.append(btn)
+	var w: float = panel_width_for(rows)
+	if _expanded_panel != null and is_instance_valid(_expanded_panel):
+		_expanded_panel.custom_minimum_size = Vector2(w, _expanded_panel.custom_minimum_size.y)
+	if _expanded_scroll != null and is_instance_valid(_expanded_scroll):
+		_expanded_scroll.custom_minimum_size = Vector2(w - UIStyles.space("xs"), _expanded_scroll.custom_minimum_size.y)
+	_apply_list_cap()
+
+## Re-solve the list's height for the CURRENT frame: a resized window or a
+## larger text rung must not leave the list hanging off the bottom edge.
+func _apply_list_cap() -> void:
+	if _menu_items == null or not is_instance_valid(_menu_items):
+		return
+	if _expanded_scroll == null or not is_instance_valid(_expanded_scroll):
+		return
+	if _expanded_panel == null or not is_instance_valid(_expanded_panel):
+		return
+	if not is_inside_tree():
+		return
+	var content_h: float = 0.0
+	for child in _menu_items.get_children():
+		if child is Control:
+			content_h += child.get_combined_minimum_size().y
+	content_h += maxf(0.0, _menu_items.get_child_count() - 1) * UIStyles.space("xs")
+	var cap: float = menu_cap(get_viewport_rect().size.y, _expanded_panel.offset_top)
+	_expanded_scroll.custom_minimum_size.y = list_height(content_h, ROW_HEIGHT, cap)
 
 func _check_permissions() -> void:
 	if GameManager and GameManager.selected_character_data:
@@ -225,7 +350,9 @@ func _create_expanded_panel() -> void:
 	_expanded_panel.anchors_preset = Control.PRESET_TOP_LEFT
 	_expanded_panel.offset_left = 8
 	_expanded_panel.offset_top = 76
-	_expanded_panel.custom_minimum_size = Vector2(220, 0)
+	# The width is the widest row plus the scrollbar, applied after the rows
+	# exist (see `_refit_rows`); this floor is only what an empty menu needs.
+	_expanded_panel.custom_minimum_size = Vector2(MIN_MENU_W, 0)
 	_expanded_panel.focus_mode = Control.FOCUS_ALL
 	_expanded_panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		_get_color("background_dark", Color(0.08, 0.08, 0.12, 0.98)),
@@ -316,13 +443,22 @@ func _create_expanded_panel() -> void:
 	for child in _menu_items.get_children():
 		if child is Control:
 			item_heights += child.get_combined_minimum_size().y
-	item_heights += maxf(0.0, _menu_items.get_child_count() - 1) * 4.0
-	var max_menu_h := maxf(300.0, get_viewport_rect().size.y * 0.72)
+	item_heights += maxf(0.0, _menu_items.get_child_count() - 1) * UIStyles.space("xs")
+	# The cap takes the canvas share AND the frame's own bottom edge, then
+	# snaps to whole rows: a list that ends on a half row cuts a glyph
+	# (round 77 pixel frame, the row under Bank/Vault).
+	var view_h: float = get_viewport_rect().size.y
+	var max_menu_h: float = menu_cap(view_h, _expanded_panel.offset_top)
 	var scroll_frame: VBoxContainer = ScrollFrame.new()
 	scroll_frame.name = "MenuScroll"
-	scroll_frame.custom_minimum_size = Vector2(208, minf(item_heights, max_menu_h))
+	scroll_frame.custom_minimum_size = Vector2(
+		panel_width_for(_menu_items.get_children()) - UIStyles.space("xs"),
+		list_height(item_heights, ROW_HEIGHT, max_menu_h))
 	scroll_frame.set_content(_menu_items)
 	_expanded_panel.add_child(scroll_frame)
+	_expanded_scroll = scroll_frame
+	# Rows now exist: size each to its own words and the panel to the widest.
+	call_deferred("_refit_rows")
 	add_child(_expanded_panel)
 	# Adopt into MenuManager's layer (round-6 fix for "menu still under
 	# chat z layer"): chat is a child of MenuManager's CanvasLayer 20,
@@ -336,7 +472,9 @@ func _create_expanded_panel() -> void:
 func _create_menu_item(panel_id: String, text: String, hotkey: String, icon: String = "", is_special: bool = false) -> Button:
 	var btn := Button.new()
 	btn.name = "menu_item_%s" % panel_id
-	btn.custom_minimum_size = Vector2(200, 48)  # 48dp minimum height for touch
+	# 48dp minimum height for touch; the WIDTH is the row's own label (the
+	# fit law below), never a guessed 200 px that a longer word overflows.
+	btn.custom_minimum_size = Vector2(0, ROW_HEIGHT)
 	btn.toggle_mode = false
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.flat = false
@@ -361,6 +499,10 @@ func _create_menu_item(panel_id: String, text: String, hotkey: String, icon: Str
 	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	btn.add_theme_color_override("font_color", _get_color("text_primary", UIStyles.COLORS.text_primary))
 	btn.add_theme_color_override("font_focus_color", _get_color("accent_gold", UIStyles.COLORS.accent_gold))
+	# The row is as wide as its own words. clip_text stays off, so a row can
+	# never silently cut a letter; the panel is sized from these widths.
+	btn.clip_text = false
+	btn.custom_minimum_size.x = row_fit_width(btn)
 
 	btn.pressed.connect(func(): _on_menu_item_pressed(panel_id))
 	btn.focus_entered.connect(func(): _on_menu_item_focused(btn))
@@ -509,6 +651,8 @@ func _input(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_THEME_CHANGED:
 		_apply_high_contrast()
+	elif what == NOTIFICATION_RESIZED:
+		_apply_list_cap()
 
 func _apply_high_contrast() -> void:
 	# Check if high contrast mode is enabled via PlayerConfig

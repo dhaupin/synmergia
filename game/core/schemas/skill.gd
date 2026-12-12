@@ -187,24 +187,17 @@ func _init() -> void:
 	if id == "":
 		id = display_name.to_lower().replace(" ", "_")
 
-## Check if entity can cast this skill
-func can_cast(caster: Node) -> bool:
-	if remaining_cooldown > 0:
-		return false
-	if mana_cost > 0 and "current_mana" in caster and caster.current_mana < mana_cost:
-		return false
-	if stamina_cost > 0 and "current_stamina" in caster and caster.current_stamina < stamina_cost:
-		return false
-	if health_cost > 0 and "current_health" in caster and caster.current_health < health_cost:
-		return false
-	if "level" in caster and caster.level < required_level:
-		return false
-	return true
-
 ## NOTE: this schema is DATA ONLY. The runtime combat engine lives in
 ## core/combat/skill.gd (Skill.from_schema -> execute) and is the single
 ## effect vocabulary; the old execute()/_apply_effects() executor that
 ## lived here was a dead, disagreeing second engine and was removed.
+##
+## The cast gate went the same way: this record used to carry its own
+## `can_cast` that judged resources and level but not crowd control, class or
+## role, so a second opinion could answer yes where the runtime answered no.
+## The gate is `Skill.cast_refusal(caster, target)` in core/combat/skill.gd
+## (and `can_cast` is a thin read of it). Build a runtime skill from this
+## record before asking whether a body may cast it.
 
 func get_info() -> Dictionary:
 	return {

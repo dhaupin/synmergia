@@ -35,6 +35,15 @@ enum PvPZoneMode {
 @export var bounds: AABB = AABB(Vector3(-500, 0, -500), Vector3(1000, 100, 1000))
 @export var zone_center: Vector3 = Vector3.ZERO
 @export var zone_radius: float = 500.0  # For circular zones
+## THE GLOBE SEAT: a unit direction on the planet shell that this zone's disc
+## stands around -- the surface twin of the planar `bind_point`. Zero means the
+## zone's authored coordinates ARE its own frame (an instance room, the
+## underworld camp), so a globe body is never measured against it and the
+## planar law below stays in charge. Every main-world zone authors one;
+## `tools/gen_zone_seats.gd` derives the number from the record's own seat
+## (bind_point, else zone_center) through the plaza tangent frame, so it cannot
+## drift from `ZoneSpawner.planar_to_surface`.
+@export var zone_seat_dir: Vector3 = Vector3.ZERO
 
 # Environment
 @export var ambient_light_color: Color = Color(0.5, 0.5, 0.5)
@@ -191,11 +200,41 @@ func get_respawn_position() -> Vector3:
 		return spawn_points[randi() % spawn_points.size()]
 	return zone_center
 
-## Check if a position is within this zone's bounds
+## Check if a position is within this zone's PLANAR bounds.
+##
+## This is the disc law for a zone whose coordinates are its own frame (a
+## room, a subworld camp): metres on a flat plane around `zone_center`. A body
+## standing on a GLOBE must not be judged here -- see `contains_surface`.
 func contains_position(position: Vector3) -> bool:
 	if zone_radius > 0:
 		return position.distance_to(zone_center) <= zone_radius
 	return bounds.has_point(position)
+
+
+## Does this zone hold a body standing on a GLOBE shell?
+##
+## Measured defect (round 75): a globe body was judged by
+## `contains_position`, a Euclidean distance from the PLANET CENTRE. That
+## measures how HIGH a body stands, not where it stands: the elder's seat is
+## 26 m of ground arc from the plaza, but the body's radius carries ~60 m of
+## relief, so it read 20,060 m from the centre and fell outside the 150 m
+## village disc -- while the 250 m gull-island disc (a different place) claimed
+## it. Five shipped town NPCs and the hero's own boot re-assert were re-homed
+## that way.
+##
+## A globe disc is an ARC: the angle between the body's own direction and the
+## zone's seat direction, times the planet radius. `planet_radius` is the
+## caller's statement that this position is on a globe (the shell it stands
+## on); 0 keeps the planar law, and a zone with no seat direction keeps it too.
+func contains_surface(position: Vector3, planet_radius: float) -> bool:
+	if planet_radius <= 0.0 or zone_seat_dir.length_squared() < 0.25:
+		return contains_position(position)
+	if zone_radius <= 0.0:
+		return bounds.has_point(position)
+	if position.length_squared() < 0.000001:
+		return false
+	var arc_m: float = position.normalized().angle_to(zone_seat_dir.normalized()) * planet_radius
+	return arc_m <= zone_radius
 
 ## Get zone difficulty for scaling
 func get_difficulty() -> int:

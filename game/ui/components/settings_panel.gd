@@ -668,6 +668,29 @@ func _apply_current_settings() -> void:
 	_apply_text_scale()
 	_apply_reduce_motion()
 	_apply_high_contrast()
+	if _player_config():
+		apply_nameplates(get_tree(), bool(_player_config().get_account_setting("player_nameplates", true)))
+
+## Make the nameplate toggle take effect on the plates that already exist.
+##
+## Measured defect (round 76): `FloatingName.ensure()` read the account setting
+## only when it STAMPED a plate, and nothing listened to `setting_changed`, so a
+## plate drawn before the toggle stayed visible after "Show Name Plates" went
+## off -- the write reached the record and no reader acted on it until each
+## host restamped. One pass over the live plates closes it; `FloatingName` still
+## owns what a plate IS (its text, tint, size and lift), so this is an APPLY, not
+## a second law. Static and tree-passed so a gate can measure it with no panel.
+static func apply_nameplates(tree: SceneTree, enabled: bool) -> int:
+	if tree == null or tree.root == null:
+		return 0
+	var touched := 0
+	for node in tree.root.find_children("NameLabel", "Label3D", true, false):
+		var label := node as Label3D
+		if label == null:
+			continue
+		label.visible = enabled
+		touched += 1
+	return touched
 
 func _on_slider_changed(value: float, key: String) -> void:
 	if _player_config():
@@ -696,6 +719,8 @@ func _on_toggle_changed(value: bool, key: String) -> void:
 		# Live-apply: show/hide the touch HUD immediately.
 		if _input_manager():
 			_input_manager().set_touch_ui_visible(value)
+	elif key == "player_nameplates":
+		apply_nameplates(get_tree(), value)
 
 func _on_dropdown_changed(index: int, key: String) -> void:
 	if _player_config():

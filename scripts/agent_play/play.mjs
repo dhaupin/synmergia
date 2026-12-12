@@ -12,11 +12,19 @@
 //   play act "Username" --verb set_value --value hunter2
 //   play click "Choose Human"                    a REAL pointer press at its centre
 //   play fps [--seconds N]                        frames the PAGE drew, per second
-//   play move forward | play halt                hold / release movement
+//   play move forward|back|left|right            hold a movement input
+//   play halt | play move halt|stop|stand|wait    release it (ONE halt law)
 //   play wait in_world | scene:LOBBY | label:"Create New" | moving
 //   play events [--since N]                      live-region announcements
 //   play shot [--out file.png]                   screenshot (for eyes)
-//   play status | play quit
+//   play status | play quit                       session info / stop the session
+//
+// `play move stop` is the same command as `play halt`. `play stop` (no `move`)
+// is the session alias of `quit` and existed first, so the two words differ
+// ONLY by position: `move <word>` is movement, the bare word is the session.
+//
+// Any command accepts `--plan`: it prints the wire payload it would send and
+// exits without booting a session. A typo is then a message, not a 60 s wait.
 //
 // Labels are what a screen reader announces, so the same command line works
 // for a human with NVDA and for an agent with no eyes.
@@ -43,6 +51,54 @@ const JSON_OUT = has('json');
 const positional = rest.filter((a, i) => !a.startsWith('--') && !(i > 0 && rest[i - 1].startsWith('--')));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- the verb table -------------------------------------------------------
+// ONE place lists the words this CLI accepts. A stopping word said after
+// `move` folds onto the ONE halt law (the session's `halt`, i.e. the door's
+// `stop` verb): `play move halt` used to send `move {halt: 1}` and the door
+// answered "unknown move key 'halt'", which reads like the game refused to
+// stop. A direction that is not in the table is refused BY NAME here, before
+// a session boots.
+const HALT_WORDS = ['halt', 'stop', 'stand', 'wait'];
+const DIR_WORDS = {
+	forward: 'forward', fwd: 'forward',
+	back: 'back', backward: 'back', reverse: 'back',
+	left: 'left', strafe_left: 'left',
+	right: 'right', strafe_right: 'right',
+};
+const COMMANDS = ['start', 'look', 'observe', 'read', 'status', 'events', 'wait', 'act',
+	'click', 'fps', 'move', 'halt', 'shot', 'quit', 'stop', 'help'];
+
+// The stopping words first: that is the command a caller gets wrong.
+const MOVE_HELP = HALT_WORDS.concat(Object.keys(DIR_WORDS)).join(', ');
+
+// Resolve a CLI word to the payload the session takes. No I/O, no session:
+// this is the law a `--plan` run prints and the same law a live run sends.
+function planFor(name, pos) {
+	if (name === 'look' || name === 'observe') return { payload: { cmd: 'observe' } };
+	if (name === 'read') return { payload: { cmd: 'read' } };
+	if (name === 'status') return { payload: { cmd: 'status' } };
+	if (name === 'events') return { payload: { cmd: 'events', since: flag('since', -1) } };
+	if (name === 'wait') return { payload: { cmd: 'wait', spec: pos[0], timeout_ms: parseInt(flag('timeout', '60'), 10) * 1000 } };
+	if (name === 'act') return { payload: { cmd: 'act', label: pos[0], id: flag('id', null), verb: flag('verb', null), value: flag('value', null) } };
+	if (name === 'click') return { payload: { cmd: 'click', label: pos[0], id: flag('id', null) } };
+	if (name === 'fps') return { payload: { cmd: 'fps', seconds: parseInt(flag('seconds', '5'), 10) } };
+	if (name === 'shot') return { payload: { cmd: 'shot', out: flag('out', null), label: flag('label', null) } };
+	// The session verbs. `stop` (no `move`) has quit the session since before
+	// the halt words existed, so it keeps that meaning; `move stop` is movement.
+	if (name === 'quit' || name === 'stop') return { payload: { cmd: 'quit' } };
+	if (name === 'start') return { payload: { cmd: 'status' }, boot: true };
+	if (name === 'halt') return { payload: { cmd: 'halt' } };
+	if (name === 'move') {
+		const word = (pos[0] || 'forward').toLowerCase();
+		if (HALT_WORDS.includes(word)) return { payload: { cmd: 'halt' }, alias: 'move ' + word + ' is halt' };
+		if (!Object.prototype.hasOwnProperty.call(DIR_WORDS, word)) {
+			return { refusal: `unknown move word '${word}' (use: ${MOVE_HELP})` };
+		}
+		return { payload: { cmd: 'move', dir: DIR_WORDS[word] } };
+	}
+	return { refusal: `unknown command '${name}' (use: ${COMMANDS.join(', ')})` };
+}
 
 function readState() {
 	try { return JSON.parse(fs.readFileSync(STATE_PATH, 'utf8')); } catch { return null; }
@@ -153,49 +209,51 @@ function printLook(s) {
 		console.log(help.join('\n'));
 		return;
 	}
+
+	// Resolve the word FIRST: a typo must name itself, not cost a boot.
+	const plan = planFor(cmd, positional);
+	if (plan.refusal) {
+		console.error('no: ' + plan.refusal);
+		process.exitCode = 2;
+		return;
+	}
+	if (has('plan')) {
+		console.log(JSON.stringify(plan.boot ? { boot: 'session', then: plan.payload } : plan.payload));
+		return;
+	}
+	if (plan.alias) process.stderr.write('[play] ' + plan.alias + '\n');
+	// What the answer is ABOUT: `move stop` answers as a halt.
+	const shown = plan.payload.cmd === 'halt' && cmd !== 'halt' ? 'halt' : cmd;
+
 	if (cmd === 'quit' || cmd === 'stop') {
 		const port = await livePort();
 		if (!port) { console.log('no session running'); return; }
 		console.log(JSON.stringify(await post(port, { cmd: 'quit' })));
 		return;
 	}
+
+	const port = await ensure();
 	if (cmd === 'start') {
-		const port = await ensure();
 		console.log(JSON.stringify(await post(port, { cmd: 'status' }), null, 2));
 		return;
 	}
 
-	const port = await ensure();
-	let payload = null;
-	if (cmd === 'look' || cmd === 'observe') payload = { cmd: 'observe' };
-	else if (cmd === 'read') payload = { cmd: 'read' };
-	else if (cmd === 'status') payload = { cmd: 'status' };
-	else if (cmd === 'events') payload = { cmd: 'events', since: flag('since', -1) };
-	else if (cmd === 'wait') payload = { cmd: 'wait', spec: positional[0], timeout_ms: parseInt(flag('timeout', '60'), 10) * 1000 };
-	else if (cmd === 'act') payload = { cmd: 'act', label: positional[0], id: flag('id', null), verb: flag('verb', null), value: flag('value', null) };
-	else if (cmd === 'click') payload = { cmd: 'click', label: positional[0], id: flag('id', null) };
-	else if (cmd === 'fps') payload = { cmd: 'fps', seconds: parseInt(flag('seconds', '5'), 10) };
-	else if (cmd === 'move') payload = { cmd: 'move', dir: positional[0] || 'forward' };
-	else if (cmd === 'halt') payload = { cmd: 'halt' };
-	else if (cmd === 'shot') payload = { cmd: 'shot', out: flag('out', null), label: flag('label', null) };
-	else { console.error('unknown command: ' + cmd + ' (try `play help`)'); process.exit(2); }
+	const res = await post(port, plan.payload);
 
-	const res = await post(port, payload);
-
-	if (cmd === 'look' || cmd === 'observe') {
+	if (shown === 'look' || shown === 'observe') {
 		if (JSON_OUT || res.ok === false) print(res); else printLook(res);
 		return;
 	}
-	if (cmd === 'read') {
+	if (shown === 'read') {
 		if (JSON_OUT || res.ok === false) { print(res); return; }
 		console.log(`${res.scene}${res.in_world ? ' (in world)' : ''}`);
 		for (const line of res.lines || []) console.log('  ' + line);
 		return;
 	}
-	if (cmd === 'wait' && res.ok && res.snap) { if (JSON_OUT) print(res); else console.log('yes: ' + payload.spec); return; }
-	if (cmd === 'act' && res.ok && !JSON_OUT) { console.log('yes: ' + (res.label || res.handle || payload.label)); return; }
-	if (cmd === 'click' && res.ok && !JSON_OUT) { console.log(`yes: clicked ${res.x},${res.y} (${res.label || res.id})`); return; }
-	if (cmd === 'move' && res.ok && !JSON_OUT) { console.log('yes: holding ' + res.dir); return; }
-	if (cmd === 'halt' && res.ok && !JSON_OUT) { console.log('yes: stopped'); return; }
+	if (shown === 'wait' && res.ok && res.snap) { if (JSON_OUT) print(res); else console.log('yes: ' + plan.payload.spec); return; }
+	if (shown === 'act' && res.ok && !JSON_OUT) { console.log('yes: ' + (res.label || res.handle || plan.payload.label)); return; }
+	if (shown === 'click' && res.ok && !JSON_OUT) { console.log(`yes: clicked ${res.x},${res.y} (${res.label || res.id})`); return; }
+	if (shown === 'move' && res.ok && !JSON_OUT) { console.log('yes: holding ' + res.dir); return; }
+	if (shown === 'halt' && res.ok && !JSON_OUT) { console.log('yes: stopped'); return; }
 	print(res);
 })().catch((e) => { console.error('play: ' + (e && e.message ? e.message : e)); process.exit(1); });

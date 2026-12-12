@@ -201,7 +201,16 @@ gameplay records; the web side never scrapes GLB paths.
 | `enemy_thistle_boar` | `data/models/enemies/enemy_thistle_boar.glb` | `EnemyData thistle_boar` |
 | `enemy_training_dummy` | `data/models/enemies/enemy_training_dummy.glb` | `EnemyData training_dummy` |
 | `npc_blacksmith_village` | `data/models/npcs/npc_blacksmith_village.glb` | `NPCData npc_blacksmith_village` scene |
+| `marker_ancient_door` | `data/models/markers/marker_ancient_door.glb` | `AncientDoor.model_id` |
+| `marker_moon_gate` | `data/models/markers/marker_moon_gate.glb` | `MoonGate.model_id` |
+| `marker_concord_stone` | `data/models/markers/marker_concord_stone.glb` | `ConcordStone.model_id` |
 | `block_ref_cube` | `data/models/blocks/block_ref_cube.glb` | Calibration block |
+
+The three marker records are GENERATED boxes, not sculpted art:
+`game/tools/gen_marker_models.gd` writes each mesh at the size the marker used
+to build by hand, so the world layout did not move. They exist so a marker has
+a registry record and a mount law (`core/world/marker_body.gd`); the art gap is
+still open and this table must gain a real row when it closes.
 
 ## 8. FOSS provenance
 

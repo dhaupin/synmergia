@@ -166,12 +166,13 @@ func _stage_dialogue_quest(inst: Node, player, inv, pid: String) -> void:
 	_ok("talking to the elder completes The Awakening objective", awake_done,
 		"(%s)" % str(awake_obj))
 
-## Stage 14: accept a quest from the JOURNAL (not an NPC). Opens the real
-## QuestUI through MenuManager, lists the AVAILABLE tab, selects a quest the
-## player has not accepted, and presses its Accept button. Proves the journal
-## accept path works on live node state -- before the round-2 fix the AVAILABLE
-## detail read get_quest_progress ({} for an unaccepted quest) and showed no
-## Accept button, so the journal could not accept a quest at all.
+## Stage 14: the JOURNAL cannot bypass the quest giver. Round 75 made a quest
+## with an authored giver be taken AT that body (the dialogue door refuses
+## anyone else), so the AVAILABLE detail names the giver and has no Accept
+## button. This stage proves the whole law on live node state: the offer row is
+## the record's own words, the button is gone, a stand-in body is refused by
+## name, and the authored giver still accepts. (Before round 75 this stage
+## pressed the journal's Accept button; that path is now the giverless one.)
 func _stage_journal_accept(player, pid: String) -> void:
 	var mm := get_tree().root.get_node_or_null("MenuManager")
 	if mm == null and get_tree().current_scene != null:
@@ -196,9 +197,22 @@ func _stage_journal_accept(player, pid: String) -> void:
 			"(id=%s, %d listed)" % [pick_id, avail.size()])
 	if pick_id.is_empty():
 		return
+	var dsvc_data := get_tree().root.get_node_or_null("DataService")
+	var qdata: QuestData = dsvc_data.get_quest(pick_id) if dsvc_data != null else null
+	var giver_id := str(qdata.giver_npc_id) if qdata != null else ""
+	var giver_name := ""
+	if dsvc_data != null and giver_id != "":
+		var giver = dsvc_data.get_npc(giver_id)
+		if giver != null:
+			giver_name = str(giver.display_name)
+	# The law applies only to a givered quest; say so instead of failing silently.
+	_ok("the journal's next available quest carries an authored giver",
+		giver_id != "", "(id=%s giver=%s)" % [pick_id, giver_id])
+
 	panel._show_quest_detail(pick_id)
 	await get_tree().process_frame
 	var accept: Button = null
+	var giver_row: Label = null
 	var stack: Array = [panel._quest_detail]
 	while not stack.is_empty():
 		var n = stack.pop_back()
@@ -206,17 +220,45 @@ func _stage_journal_accept(player, pid: String) -> void:
 			stack.append(c)
 			if c is Button and str(c.text) == "Accept Quest":
 				accept = c
-	_ok("the available quest detail shows an Accept button", accept != null)
-	if accept == null:
-		return
-	accept.pressed.emit()
-	await get_tree().process_frame
+			if c is Label and str(c.name) == "QuestGiverRow":
+				giver_row = c
+	_ok("a givered quest offers NO Accept button in the journal", accept == null,
+		"(button=%s)" % (str(accept.text) if accept != null else "<none>"))
+	_ok("the journal says WHO offers the quest, in the record's own name",
+		giver_row != null and giver_name != "" and str(giver_row.text).contains(giver_name)
+			and str(giver_row.text).begins_with("Offered by ")
+			and str(giver_row.text).ends_with("Talk to them to accept."),
+		"(name=%s row='%s')" % [giver_name, str(giver_row.text) if giver_row != null else "<no row>"])
+	# One law: the row the panel drew is what `journal_action` answers.
+	var action := QuestUI.journal_action(qdata, 1)  # QuestState.AVAILABLE == 1
+	_ok("the offer row comes from the one journal law",
+		action == "giver:%s" % giver_name, "(action=%s)" % action)
+	# The giverless branch still keeps its button, so the journal is not dead for
+	# the world-granted quests. Synthetic record: no shipped quest is giverless.
+	var free_quest := QuestData.new()
+	free_quest.id = "quest_playthrough_giverless"
+	_ok("a giverless quest keeps the journal's Accept branch",
+		QuestUI.journal_action(free_quest, 1) == "accept",
+		"(action=%s)" % QuestUI.journal_action(free_quest, 1))
+
+	# A stand-in body is refused BY NAME and leaves no progress row.
+	await _settle(1.2)
+	var wrong: bool = qsvc.accept_quest(pid, pick_id, "npc_not_the_giver")
+	_ok("a stand-in body cannot take the quest",
+		wrong == false and str(qsvc.last_refusal) == "This quest is not offered here.",
+		"(refusal='%s')" % str(qsvc.last_refusal))
+	_ok("the refused accept created no progress row",
+		qsvc.get_quest_progress(pid, pick_id).is_empty(),
+		"(progress=%s)" % str(qsvc.get_quest_progress(pid, pick_id)))
+	# The authored giver still accepts (the dialogue door passes this same id).
+	await _settle(1.2)
+	var right: bool = qsvc.accept_quest(pid, pick_id, giver_id)
 	var prog: Dictionary = qsvc.get_quest_progress(pid, pick_id)
 	# QuestState.IN_PROGRESS == 2 (the runner uses literals, no QuestData import).
-	_ok("pressing Accept accepted the quest from the journal",
-			not prog.is_empty() and int(prog.get("state", -1)) == 2,
-			"(state=%s)" % str(prog.get("state")))
-	await _shot("playthrough_12_journal_accept")
+	_ok("the authored giver accepts the quest",
+		right == true and not prog.is_empty() and int(prog.get("state", -1)) == 2,
+		"(accepted=%s state=%s refusal='%s')" % [str(right), str(prog.get("state")), str(qsvc.last_refusal)])
+	await _shot("playthrough_12_journal_giver")
 	if panel.has_method("close"):
 		panel.close()
 

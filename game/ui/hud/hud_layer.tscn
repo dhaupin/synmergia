@@ -1,4 +1,4 @@
-[gd_scene load_steps=24 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://ui/hud/hud_layer.gd" id="1_hud_root"]
 [ext_resource type="Script" path="res://ui/components/follow_manager.gd" id="23_follow"]
@@ -14,7 +14,6 @@
 [ext_resource type="Script" path="res://ui/components/boss_health_bar.gd" id="10_boss"]
 [ext_resource type="Script" path="res://ui/components/minimap.gd" id="11_mini"]
 [ext_resource type="Script" path="res://ui/components/world_map.gd" id="12_world"]
-[ext_resource type="Script" path="res://ui/components/dialog_ui.gd" id="13_dialog"]
 [ext_resource type="Script" path="res://ui/components/settings_panel.gd" id="14_settings"]
 [ext_resource type="Script" path="res://ui/admin/admin_toolbar.gd" id="15_admin"]
 [ext_resource type="Script" path="res://ui/components/loading_ui.gd" id="16_loading"]
@@ -131,20 +130,6 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("12_world")
-
-[node name="DialogUI" type="Control" parent="."]
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -400.0
-offset_top = 100.0
-offset_right = 400.0
-offset_bottom = 360.0
-grow_horizontal = 2
-grow_vertical = 2
-script = ExtResource("13_dialog")
 
 [node name="SettingsPanel" type="Control" parent="."]
 anchors_preset = 15

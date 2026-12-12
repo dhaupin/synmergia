@@ -28,6 +28,7 @@ func _init() -> void:
 	_test_factories_read_the_tokens()
 	_test_token_lookup_does_not_allocate()
 	_test_spacing_ladder()
+	_test_bar_trough_law()
 	_test_colour_literals()
 
 	# --- inside the tree ------------------------------------------------
@@ -699,6 +700,78 @@ func _test_spacing_ladder() -> void:
 			if n > 0:
 				offenders.append("%s (%d)" % [path.get_file(), n])
 	_check("no gap in the UI is a pixel literal", offenders.is_empty(), str(offenders))
+
+
+## The pool-bar trough law. It started on the self frame and the target frame
+## made it a second caller, so it moved to the palette owner; a boss bar, a
+## party frame and the loader now call it too. The floors are the ones the
+## self-frame gate measured: 2.0 against the panel, 1.8 against the fill, 0.10
+## of chroma. The grey this replaced measured 1.40:1 and 0.04.
+const TROUGH_MIN_CONTRAST := 2.0
+const TROUGH_MIN_STEP := 1.8
+const TROUGH_MIN_CHROMA := 0.10
+
+func _test_bar_trough_law() -> void:
+	var panel: Color = UIStyles.COLORS.background_dark
+	var pools := ["error", "info", "accent_gold", "success", "accent_green", "caution"]
+	for key in pools:
+		var fill: Color = UIStyles.COLORS[key]
+		var trough: Color = UIStyles.bar_trough(fill, panel)
+		_check("%s trough is a visible slot on the panel" % key,
+			_contrast(trough, panel) >= TROUGH_MIN_CONTRAST, "%.2f:1" % _contrast(trough, panel))
+		_check("%s trough keeps the pool's hue" % key,
+			_chroma(trough) >= TROUGH_MIN_CHROMA, "%.2f" % _chroma(trough))
+		_check("%s fill still reads against its own trough" % key,
+			_contrast(fill, trough) >= TROUGH_MIN_STEP, "%.2f:1" % _contrast(fill, trough))
+		_check("%s bar is legible empty" % key, _trough_is_legible(trough, fill, panel))
+	_check("the law defaults to the HUD surface",
+		UIStyles.bar_trough(UIStyles.COLORS.info).is_equal_approx(
+			UIStyles.bar_trough(UIStyles.COLORS.info, panel)))
+	_check("a different panel moves the trough with it",
+		not UIStyles.bar_trough(UIStyles.COLORS.info, UIStyles.COLORS.background).is_equal_approx(
+			UIStyles.bar_trough(UIStyles.COLORS.info, panel)))
+	# Round 77: a slot that kept most of the fill's chroma read as a FILLED bar
+	# (the 0 / 1000 Experience row), so the authored share rose to 0.62 and the
+	# slot's chroma is tempered. The numbers are the law, not a preference.
+	_check("the mix is the authored share", UIStyles.BAR_TROUGH_PANEL_MIX == 0.62,
+		str(UIStyles.BAR_TROUGH_PANEL_MIX))
+	_check("the slot's chroma is tempered", UIStyles.BAR_TROUGH_TEMPER == 0.30,
+		str(UIStyles.BAR_TROUGH_TEMPER))
+
+	# Negative controls: the shapes this law replaced must FAIL it, or the legs
+	# above would pass on any dark box.
+	var gold: Color = UIStyles.COLORS.accent_gold
+	var old_grey: Color = UIStyles.COLORS.border.darkened(0.55)
+	_check("the old grey trough fails this law", not _trough_is_legible(old_grey, gold, panel),
+		"%s, chroma %.2f, %.2f:1" % [str(old_grey), _chroma(old_grey), _contrast(old_grey, panel)])
+	_check("a trough equal to the panel fails", not _trough_is_legible(panel, gold, panel))
+	_check("a trough equal to its fill fails", not _trough_is_legible(gold, gold, panel))
+	_check("a near-black trough fails on contrast",
+		not _trough_is_legible(gold.darkened(0.92), gold, panel),
+		"%.2f:1" % _contrast(gold.darkened(0.92), panel))
+
+	# One copy of the law. The self frame's copy was moved, not aliased, so no
+	# other file in `ui/` may define it -- and every pool bar must call it.
+	var definers: Array[String] = []
+	var callers := 0
+	for path in _walk("res://ui", ".gd"):
+		var text := _read(path)
+		if text.contains("func bar_trough("):
+			definers.append(path.get_file())
+		if text.contains("UIStyles.apply_pool_bar("):
+			callers += 1
+	_check("exactly one bar_trough law exists", definers == ["ui_styles.gd"], str(definers))
+	_check("no file still names the retired self-frame copy",
+		not _read("res://ui/hud/self_frame.gd").contains("trough_for_fill("))
+	_check("more than one pool bar calls the law", callers >= 4, "%d callers" % callers)
+
+func _trough_is_legible(trough: Color, fill: Color, panel: Color) -> bool:
+	return _chroma(trough) >= TROUGH_MIN_CHROMA \
+		and _contrast(trough, panel) >= TROUGH_MIN_CONTRAST \
+		and _contrast(fill, trough) >= TROUGH_MIN_STEP
+
+func _chroma(c: Color) -> float:
+	return maxf(maxf(c.r, c.g), c.b) - minf(minf(c.r, c.g), c.b)
 
 
 ## A `separation`/`margin_*` theme constant set to a pixel literal. ANY literal

@@ -14,10 +14,36 @@
 ## The slots are annotated Buttons, so `A11yService.surface_rows()` publishes
 ## them as "Cast <skill>" rows: the agent surface and a screen reader reach the
 ## hotbar through the same walk, with no second list to keep in sync.
+##
+## Round 69: a pressed skill showed nothing about its cooldown. The truth was
+## already on the body -- `Skill.remaining_cooldown`, ticked by CombatSystem and
+## read through `get_cooldown_remaining()` -- so each slot now carries a veil
+## plus the seconds left, and the row's description says which of the three
+## states it is in: ready, cooling, or refused by `can_cast`. No cooldown state
+## is kept here; the bar reads the skill's own clock every tick.
+##
+## Round 71: the refusal said only "You cannot cast this now", so a player who
+## pressed a skill with no mana learned nothing. The sentence now comes from the
+## skill itself -- `Skill.cast_refusal(caster)`, the SAME law both cast doors
+## answer with -- so the slot, its tooltip and the row read the real reason
+## ("Not enough mana (10 needed)."). A skill that has no `cast_refusal` keeps
+## the generic sentence: the bar never invents a reason.
 extends Control
 class_name HudSkillBar
 
 const REFRESH_SEC: float = 0.5
+## While any slot is cooling the bar reads the clock 10x faster, so a 1 s
+## cooldown is not invisible between two half-second polls. The structure
+## refresh (a slot rebuild) still happens only when the skill list changes.
+const COOLING_SEC: float = 0.1
+## The veil at full cooldown. The colour is the panel's own dark, so the veil
+## dims the chip instead of painting a second palette on it.
+const VEIL_ALPHA: float = 0.65
+## A slot whose skill `can_cast` refuses reads as unavailable, not as absent.
+const BLOCKED_ALPHA: float = 0.55
+## The sentence a skill that predates `cast_refusal` still gets. Silence is not
+## a refusal, and an invented reason is worse than a general one.
+const GENERIC_REFUSAL: String = "You cannot cast this now."
 const SLOT_W: float = 64.0
 const SLOT_H: float = 56.0
 const GAP: float = 4.0
@@ -30,6 +56,7 @@ var _body: Node = null
 var _slots_box: HBoxContainer = null
 var _slots: Array = []
 var _skill_ids: Array = []
+var _skills: Array = []
 var _timer: Timer = null
 
 
@@ -107,6 +134,7 @@ func _local_body() -> Node:
 
 ## Rebuild only when the body's skill list changed identity or size: the
 ## timer polls, and rebuilding a row of Buttons every 0.5 s would fight focus.
+## The READOUTS are repainted every tick, because a cooldown is a clock.
 func _refresh() -> void:
 	var body := _local_body()
 	if body == null:
@@ -121,10 +149,10 @@ func _refresh() -> void:
 	var ids: Array = []
 	for i in range(mini(skills.size(), MAX_SLOTS)):
 		ids.append(_skill_id(skills[i]))
-	if ids == _skill_ids:
-		return
-	_skill_ids = ids
-	_rebuild(skills)
+	if ids != _skill_ids:
+		_skill_ids = ids
+		_rebuild(skills)
+	_update_readouts(body)
 
 
 func _skill_id(skill: Variant) -> String:
@@ -148,11 +176,13 @@ func _rebuild(skills: Array) -> void:
 	for child in _slots_box.get_children():
 		child.queue_free()
 	_slots.clear()
+	_skills.clear()
 	var count: int = mini(skills.size(), MAX_SLOTS)
 	for i in range(count):
 		var slot: Button = _build_slot(i, skills[i])
 		_slots_box.add_child(slot)
 		_slots.append(slot)
+		_skills.append(skills[i])
 	_slots_box.custom_minimum_size = Vector2(
 		float(count) * SLOT_W + float(maxi(0, count - 1)) * GAP, SLOT_H)
 	_fit_rect(count)
@@ -176,6 +206,30 @@ func _build_slot(index: int, skill: Variant) -> Button:
 	key.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(key)
 
+	# The cooldown readout: a veil over the chip and the seconds left. Both are
+	# built once and only shown or hidden per tick, so a per-frame cooldown
+	# never adds a node or re-resolves a theme.
+	var veil := Panel.new()
+	veil.name = "CooldownVeil"
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.add_theme_stylebox_override("panel", UIStyles.create_solid_style(
+		UIStyles.COLORS.background_dark, "sm"))
+	veil.visible = false
+	btn.add_child(veil)
+
+	var time_label := Label.new()
+	time_label.name = "CooldownTime"
+	time_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	time_label.offset_top = 14.0
+	time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	time_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	time_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	time_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
+	time_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	time_label.visible = false
+	btn.add_child(time_label)
+
 	var name_label := Label.new()
 	name_label.name = "SkillName"
 	name_label.text = _skill_name(skill)
@@ -193,9 +247,147 @@ func _build_slot(index: int, skill: Variant) -> Button:
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(name_label)
 
+	# Draw order: the veil and its number sit ON TOP of the name, so the readout
+	# is never hidden by the label it dims.
+	btn.move_child(veil, btn.get_child_count() - 1)
+	btn.move_child(time_label, btn.get_child_count() - 1)
+
 	UIStyles.apply_accessibility(btn, "Cast %s" % _skill_name(skill), _skill_detail(skill))
 	btn.pressed.connect(_on_slot_pressed.bind(index))
 	return btn
+
+
+## The three states a slot can be in, read from the skill itself every tick.
+## COOLING owns the veil and the seconds; REFUSED (a `can_cast` false with no
+## cooldown running) dims the chip and says so; READY paints neither. A skill
+## with no authored cooldown is always READY -- `get_cooldown_remaining()` is 0
+## for it, so there is no "ready" flag to keep in sync.
+const STATE_READY := "ready"
+const STATE_COOLING := "cooling"
+const STATE_REFUSED := "refused"
+
+
+func _update_readouts(body: Node) -> void:
+	var cooling: int = 0
+	for i in range(_slots.size()):
+		var btn: Button = _slots[i]
+		if not is_instance_valid(btn):
+			continue
+		var skill: Variant = _skills[i] if i < _skills.size() else null
+		var remaining: float = _remaining_of(skill)
+		var refusal: String = ""
+		var state := STATE_READY
+		if remaining > 0.0:
+			state = STATE_COOLING
+			cooling += 1
+		else:
+			refusal = _refusal_words(skill, body)
+			if refusal != "":
+				state = STATE_REFUSED
+		_paint_slot(btn, skill, state, remaining, refusal)
+	var want_rate: float = COOLING_SEC if cooling > 0 else REFRESH_SEC
+	if is_instance_valid(_timer) and not is_equal_approx(_timer.wait_time, want_rate):
+		_timer.wait_time = want_rate
+
+
+func _paint_slot(btn: Button, skill: Variant, state: String, remaining: float,
+		refusal: String = "") -> void:
+	var veil := btn.get_node_or_null("CooldownVeil") as Control
+	var time_label := btn.get_node_or_null("CooldownTime") as Label
+	if veil != null:
+		veil.visible = state == STATE_COOLING
+		if veil.visible:
+			var veil_tint := veil.modulate
+			veil_tint.a = clampf(VEIL_ALPHA * _cooling_fraction(skill, remaining), 0.05, VEIL_ALPHA)
+			veil.modulate = veil_tint
+	if time_label != null:
+		time_label.visible = state == STATE_COOLING
+		if time_label.visible:
+			time_label.text = _seconds_words(remaining)
+	var tint := btn.modulate
+	tint.a = BLOCKED_ALPHA if state == STATE_REFUSED else 1.0
+	btn.modulate = tint
+	# A description is read aloud: one period between the detail and the state,
+	# never the stutter a detail that already ends in one would make. The
+	# refusal is the skill's own sentence, so the row and the cast door cannot
+	# disagree about why a press did nothing.
+	var detail := _skill_detail(skill)
+	if detail.ends_with("."):
+		detail = detail.substr(0, detail.length() - 1)
+	_set_description(btn, "%s. %s" % [detail, _state_words(state, remaining, refusal)])
+	# The tooltip is the same sentence for a pointer: a refused slot must say the
+	# reason on hover too, not only to a screen reader.
+	var tip := detail
+	if refusal != "":
+		tip = "%s. %s" % [detail, _trim_period(refusal)]
+	_set_tooltip(btn, tip)
+
+
+## The veil shrinks with the clock, so a nearly-ready skill is nearly clear.
+func _cooling_fraction(skill: Variant, remaining: float) -> float:
+	var total: float = remaining
+	if skill != null and skill is Object:
+		var v: Variant = skill.get("cooldown")
+		if v != null:
+			total = maxf(float(v), remaining)
+	return clampf(remaining / maxf(total, 0.001), 0.0, 1.0)
+
+
+func _remaining_of(skill: Variant) -> float:
+	if skill == null or not (skill is Object):
+		return 0.0
+	if not skill.has_method("get_cooldown_remaining"):
+		return 0.0
+	return maxf(0.0, float(skill.call("get_cooldown_remaining")))
+
+
+## Why a slot refuses, in the skill's OWN words. `cast_refusal` is the one law
+## (round 70), duck-typed with `call` so a skill, a fake or an older record that
+## has only `can_cast` still works -- it gets the generic sentence. A body-less
+## probe, or a skill with neither method, is not refused: silence is not a
+## refusal, so the slot stays READY rather than inventing a state.
+func _refusal_words(skill: Variant, body: Node) -> String:
+	if skill == null or not (skill is Object) or body == null:
+		return ""
+	if skill.has_method("cast_refusal"):
+		return str(skill.call("cast_refusal", body))
+	if skill.has_method("can_cast") and not bool(skill.call("can_cast", body)):
+		return GENERIC_REFUSAL
+	return ""
+
+
+func _trim_period(text: String) -> String:
+	return text.substr(0, text.length() - 1) if text.ends_with(".") else text
+
+
+## Rounded UP to the next tenth: a cooling slot must never read "0.0" while it
+## still refuses a cast, and the number is what the player acts on.
+func _seconds_words(remaining: float) -> String:
+	if remaining >= 10.0:
+		return "%d" % int(ceil(remaining))
+	return "%.1f" % (ceil(maxf(remaining, 0.0) * 10.0) / 10.0)
+
+
+func _state_words(state: String, remaining: float, refusal: String = "") -> String:
+	if state == STATE_COOLING:
+		return "Cooling, %s seconds left" % _seconds_words(remaining)
+	if state == STATE_REFUSED:
+		return _trim_period(refusal) if refusal != "" else _trim_period(GENERIC_REFUSAL)
+	return "Ready"
+
+
+## The description is the one live surface a screen reader and an agent row read;
+## the name stays the stable "Cast <skill>" the a11y walk published already.
+func _set_description(btn: Control, text: String) -> void:
+	if "accessibility_description" in btn:
+		btn.set("accessibility_description", text)
+
+
+## Assigned only when it changed: a running cooldown ticks ten times a second
+## and a tooltip write is a control property change.
+func _set_tooltip(btn: Button, text: String) -> void:
+	if btn.tooltip_text != text:
+		btn.tooltip_text = text
 
 
 func _skill_detail(skill: Variant) -> String:

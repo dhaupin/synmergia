@@ -17,6 +17,7 @@ respawn_timer = 5.0
 bounds = null
 zone_center = Vector3(0, 0, 0)
 zone_radius = 500.0
+zone_seat_dir = Vector3(0.999997854, 0.001999996, -0.000499999)
 ambient_light_color = Color(0.6, 0.7, 0.8, 1)
 ambient_light_energy = 1.0
 environment_path = "res://environments/day_01.tres"

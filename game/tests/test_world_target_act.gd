@@ -26,6 +26,10 @@ const ZONE := "zone_arena_coliseum"
 const STONE_ID := "arena_stone_" + ZONE
 const PLAYER_A := "player_target_act_a"
 const PLAYER_B := "player_target_act_b"
+# The queue is rate limited (0.33/s per body), so each leg that really
+# queues asks as a body of its own; a second queue from one body is
+# refused "Already queued", which is honest but is not what a leg tests.
+const PLAYER_C := "player_target_act_c"
 
 ## The stone reads `entity_id` and `level` off whatever stands in it; a bare
 ## Node3D has neither, so the receipt carries a body with the same surface a
@@ -35,6 +39,9 @@ class BodyStub extends Node3D:
 	var entity_id: String = ""
 	var level: int = 1
 	var display_name: String = "Fighter"
+	# EntityService reads `entity_type` when it registers a body; a stub
+	# without it raises inside register_entity and the id never lands.
+	var entity_type: int = 1
 
 var _pass := 0
 var _fail := 0
@@ -43,6 +50,7 @@ var _world: Node3D = null
 var _stone: Area3D = null
 var _body_a: Node3D = null
 var _body_b: Node3D = null
+var _body_c: Node3D = null
 var _a11y: Node = null
 var _driver: Node = null
 var _tm: Node = null
@@ -81,6 +89,11 @@ func _build() -> void:
 	_body_b.entity_id = PLAYER_B
 	_body_b.global_position = Vector3(0, 0, 4)
 	_world.add_child(_body_b)
+	_body_c = BodyStub.new()
+	_body_c.name = "BodyC"
+	_body_c.entity_id = PLAYER_C
+	_body_c.global_position = Vector3(0, 0, 5)
+	_world.add_child(_body_c)
 
 	# The SHIPPED stone script, so registration, the schema lookup and the
 	# queue surface are the ones the game uses.
@@ -90,6 +103,14 @@ func _build() -> void:
 	_stone.zone_id = ZONE
 	_stone.queue_mode = true
 	_world.add_child(_stone)
+
+	# Both bodies register with EntityService, so the queue verb resolves the
+	# body that ASKED (the agent path) and not only the local seat.
+	var es = root.get_node_or_null("EntityService")
+	if es != null and es.has_method("register_entity"):
+		es.register_entity(_body_a, null, PLAYER_A)
+		es.register_entity(_body_b, null, PLAYER_B)
+		es.register_entity(_body_c, null, PLAYER_C)
 
 	_pm.local_player = _body_a
 	_driver.set_enabled(true)
@@ -122,6 +143,52 @@ func _run() -> void:
 	# The cause of the refusal, printed as a fact: the old lane resolved this
 	# path as a CONTROL path, and no Control can carry a `world/` path.
 	_check(_a11y._resolve(path) == null, "no Control resolves a world path (the lane the old code asked)")
+
+	# --- The published verb is the verb the stone DOES ---------------------
+	# Round 68: the stone carried the GATEWAY schema, so its row read
+	# "Enter <stone>" while every act queued the body. The verb is a schema
+	# fact: a queue stone publishes the queue, a gateway publishes the enter.
+	_check(String(row.get("schema_id", "")) == "bout_stone",
+		"the stone's row carries the bout_stone schema", String(row.get("schema_id", "")))
+	_check(String(row.get("target_action", "")) == "queue_bout",
+		"the row's action id is the queue verb", String(row.get("target_action", "")))
+	var row_action := String(row.get("action", ""))
+	_check(row_action.begins_with("Queue for "),
+		"the row reads 'Queue for <stone>' in words", row_action)
+	_check(not row_action.to_lower().contains("enter"),
+		"the row does not promise an entry the stone cannot make", row_action)
+	var stone_schema = _tm.get_schema("bout_stone")
+	var gate_schema = _tm.get_schema("gateway")
+	_check(stone_schema != null and stone_schema.available_actions.has("queue_bout")
+		and not stone_schema.available_actions.has("enter"),
+		"the bout_stone schema offers the queue and not the enter")
+	_check(gate_schema != null and gate_schema.available_actions.has("enter")
+		and not gate_schema.available_actions.has("queue_bout"),
+		"a gateway schema still offers enter and not the queue")
+	# Both schemas are TELEPORT (32). The type map answers the same id
+	# whatever order the schema files load in.
+	var by_type = _tm.get_schema_for_entity_type(32)
+	_check(by_type != null and String(by_type.id) == "gateway",
+		"the TELEPORT type default is still the gateway schema",
+		"" if by_type == null else String(by_type.id))
+	var acts: Array = _tm.get_available_actions_for(STONE_ID)
+	_check(acts.size() == 1 and String(acts[0]) == "queue_bout",
+		"the action table offers exactly the queue for the stone", str(acts))
+
+	# The table path (what the context menu and a screen reader call), with
+	# the local seat set to the OTHER body: the asking body queues, not the
+	# seat -- `enter` already followed that law, the queue did not.
+	_pm.local_player = _body_b
+	var queued: Dictionary = _tm.execute_action_on("queue_bout", STONE_ID, PLAYER_C)
+	print("  queue_bout(%s) as %s -> %s" % [STONE_ID, PLAYER_C, str(queued)])
+	_check(bool(queued.get("success", false)) and String(queued.get("action", "")) == "queue_bout",
+		"execute_action_on(queue_bout) answers the queue", str(queued))
+	_check(_lobby.queue_for(PLAYER_C) == ZONE,
+		"the table path queued the ASKING body", _lobby.queue_for(PLAYER_C))
+	_check(_lobby.queue_for(PLAYER_B) != ZONE,
+		"the local seat was not queued in its place", _lobby.queue_for(PLAYER_B))
+	_lobby.leave_queue(PLAYER_C)
+	_pm.local_player = _body_a
 
 	var wrong: Dictionary = _driver.act(String(row.get("id", "")), {"verb": "set_value"})
 	_check(not bool(wrong.get("ok", true)) and String(wrong.get("reason", "")).contains("unknown verb"),

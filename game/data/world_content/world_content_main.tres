@@ -301,9 +301,12 @@ biomes = [{
 #
 # The guard rows were authored as REACH IN METRES (11 m for the plaza watch,
 # 15 m for the east gate). That is a length on ONE body, so the record keeps the
-# angle the scene actually places with: 11/20000 = 0.00055 rad, and 15/20000 =
-# 0.00075 rad on Synmergia's 20 km radius. The scene's metre rows divide by the
-# radius at their call site; these do not have to.
+# angle the scene actually places with: 11/20000 gives 0.00055 rad, and 15/20000
+# gives 0.00075 rad on Synmergia's 20 km radius. The scene's metre rows divide by
+# the radius at their call site; these do not have to. (No comment line here may
+# end with an equals sign: Godot 4.7.2 reads such a line as an unfinished
+# assignment and prints 'Invalid color code: #' -- test_resource_scan_colour
+# fails it by name.)
 #
 # The four enemy rows below were `GLOBE_ENEMY_BATCH` in scenes/worlds/globe_world.gd
 # until #192: wolves and a boar on the village outskirts, a training dummy on

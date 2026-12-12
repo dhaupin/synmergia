@@ -124,6 +124,11 @@ func _build() -> void:
 var _last_row_text: Label = null
 
 
+## A trough is a TINT OF ITS OWN ROW, never a grey -- one law for every pool
+## bar in the game, authored in `UIStyles.bar_trough` (moved there when the
+## target frame became its second caller). Its measured numbers live beside it.
+
+
 ## One labelled bar row: a caption, the bar (named for its meaning) and a
 ## "current / max" readout.
 func _add_row(box: VBoxContainer, label: String, bar_name: String, fill: Color) -> ProgressBar:
@@ -149,12 +154,14 @@ func _add_row(box: VBoxContainer, label: String, bar_name: String, fill: Color) 
 	bar.custom_minimum_size.y = 10.0
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	# A trough the panel cannot swallow. The theme's ProgressBar background is
-	# `surface.darkened(0.2)`, which measured (22,22,26) against this panel's
-	# (20,20,25): an EMPTY bar was invisible, so a level-1 hero's experience row
-	# read as a caption with nothing beside it. A darkened border is a slot the
-	# eye can see at 0 value, and it stays a token, not a literal.
-	UIStyles.apply_bar_styles(bar, fill, UIStyles.COLORS.border.darkened(0.55))
+	# A trough the panel cannot swallow, and a trough that keeps a whisper of the
+	# row's hue: `UIStyles.apply_pool_bar` states both. A grey trough made an
+	# empty row read as disabled (round 67's 0 / 1000 experience row); a trough
+	# that kept most of the fill's chroma made the same empty row read as a
+	# FILLED bar of muted gold (round 77's rendered frame). The slot law lives in
+	# `UIStyles.bar_trough` and the panel colour is read from the palette, so this
+	# frame cannot drift from either.
+	UIStyles.apply_pool_bar(bar, fill)
 	UIStyles.apply_accessibility(bar, label, "Your current %s" % label.to_lower(), Control.FOCUS_NONE)
 	row.add_child(bar)
 

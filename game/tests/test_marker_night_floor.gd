@@ -26,6 +26,15 @@ const MARKER_SCRIPTS: Array = [
 	"res://entities/concord_stone.gd",
 ]
 
+## script -> the model record its body mounts through (prd-models 2.2).
+const MARKER_MODELS: Array = [
+	["res://entities/ancient_door.gd", "marker_ancient_door"],
+	["res://entities/moon_gate.gd", "marker_moon_gate"],
+	["res://entities/concord_stone.gd", "marker_concord_stone"],
+]
+
+const MarkerBody = preload("res://core/world/marker_body.gd")
+
 var _fails: int = 0
 
 
@@ -46,6 +55,7 @@ func _run() -> void:
 	_material_leg()
 	_energy_leg()
 	_clock_leg()
+	_model_leg()
 	_wiring_leg()
 	print("test_marker_night_floor: %s" % ("PASS" if _fails == 0 else "FAIL (%d)" % _fails))
 	quit(0 if _fails == 0 else 1)
@@ -118,17 +128,84 @@ func _clock_leg() -> void:
 		print("  skip  C2 SignService is absent (no epoch to compare)")
 
 
-## Every marker prop builds its body through the floor and pushes it per
-## frame, and the atmosphere reads the same clock function.
+## The registry: every marker names a record, the record resolves, and the
+## body mounts from that record. A typo id is a NAMED refusal, and the marker
+## still draws a fallback body -- measured, not assumed.
+func _model_leg() -> void:
+	var ds: Node = root.get_node_or_null("DataService")
+	if ds == null:
+		print("  skip  D0 DataService is absent (no registry to read)")
+		return
+	for pair in MARKER_MODELS:
+		var mid: String = str(pair[1])
+		var label: String = str(pair[0]).get_file()
+		var rec: ModelData = ds.get_model(mid)
+		_ok("D1 %s resolves %s" % [label, mid], rec != null)
+		if rec == null:
+			continue
+		_ok("D2 %s record id matches its file" % mid, rec.id == mid, rec.id)
+		_ok("D3 %s asset lives in the registry tree" % mid,
+			rec.asset_path.begins_with("res://data/models/"), rec.asset_path)
+		_ok("D4 %s asset exists" % mid, ResourceLoader.exists(rec.asset_path), rec.asset_path)
+		_ok("D5 %s is a PROP with provenance" % mid,
+			rec.kind == ModelData.Kind.PROP and not rec.license.strip_edges().is_empty()
+			and not rec.generator.strip_edges().is_empty(),
+			"kind %d license %s" % [rec.kind, rec.license])
+		var errs: PackedStringArray = rec.validate()
+		_ok("D6 %s validates" % mid, errs.is_empty(), ", ".join(errs))
+		_ok("D7 %s loads as a scene" % mid, load(rec.asset_path) is PackedScene)
+
+	# NEG controls: a typo record is refused by name, and the marker keeps a
+	# body that still carries the floor (a body that vanishes is worse than a
+	# box).
+	var bad_holder := Node3D.new()
+	root.add_child(bad_holder)
+	var bad := MarkerBody.mount(bad_holder, "marker_not_a_real_id", {
+		"albedo": Color(0.3, 0.3, 0.3, 1), "size": Vector3.ONE, "seat": Vector3(0, 0.5, 0),
+	})
+	_ok("D8 NEG a typo id mounts the fallback body",
+		str(bad["source"]) == "fallback" and bad["mesh"] != null, str(bad["source"]))
+	_ok("D9 NEG the refusal names the id",
+		str(bad["refusal"]).contains("marker_not_a_real_id"), str(bad["refusal"]))
+	_ok("D10 NEG the fallback still carries the night floor",
+		MarkerMaterial.has_night_floor(bad["material"]))
+	bad_holder.queue_free()
+
+	# The real mount: a resolved record draws its own mesh, seated, with the
+	# one body law on it.
+	var good_holder := Node3D.new()
+	root.add_child(good_holder)
+	var good := MarkerBody.mount(good_holder, str(MARKER_MODELS[0][1]), {
+		"albedo": Color(0.42, 0.44, 0.5, 1), "size": Vector3.ONE, "seat": Vector3(0, 1, 0),
+	})
+	_ok("D11 a resolved record mounts its own mesh",
+		str(good["source"]) == "model" and good["mesh"] != null, str(good["refusal"]))
+	var gm: MeshInstance3D = good["mesh"]
+	_ok("D12 the mounted body carries the marker floor",
+		gm != null and gm.material_override == good["material"])
+	_ok("D13 the mounted body is seated",
+		gm != null and gm.position.is_equal_approx(Vector3(0, 1, 0)), str(gm.position) if gm != null else "null")
+	_ok("D14 the mount created a named ModelRoot", good_holder.get_node_or_null("ModelRoot") != null)
+	good_holder.queue_free()
+
+
+## Every marker prop mounts its body through MarkerBody, names its record, and
+## pushes the floor per frame; the atmosphere reads the same clock function.
 func _wiring_leg() -> void:
-	for path in MARKER_SCRIPTS:
+	for pair in MARKER_MODELS:
+		var path: String = str(pair[0])
+		var mid: String = str(pair[1])
 		var text: String = _read(path)
-		_ok("W1 %s builds its body through MarkerMaterial.build" % path.get_file(),
-			text.contains("MarkerMaterial.build("))
+		_ok("W1 %s mounts its body through MarkerBody" % path.get_file(),
+			text.contains("MarkerBody.mount("))
+		_ok("W1b %s names %s" % [path.get_file(), mid],
+			text.contains("model_id: String = \"%s\"" % mid))
 		_ok("W2 %s pushes the floor every frame" % path.get_file(),
 			text.contains("MarkerMaterial.push_night("))
 		_ok("W3 %s no longer hand-builds its body material" % path.get_file(),
 			not text.contains("slab_mat") and not text.contains("mono_mat"))
+		_ok("W3b %s carries no GLB path" % path.get_file(),
+			not text.contains(".glb"))
 	var globe: String = _read("res://scenes/worlds/globe_world.gd")
 	_ok("W4 the atmosphere reads the SAME phase function",
 		globe.contains("MarkerMaterial.sky_phase("))

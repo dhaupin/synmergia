@@ -344,43 +344,99 @@ func _init() -> void:
 	if skill_id == "":
 		skill_id = skill_name.to_lower().replace(" ", "_")
 
-func can_cast(caster: Node) -> bool:
-	# Check cooldown
-	if remaining_cooldown > 0:
-		return false
+## THE cast gate, in words. An empty answer means the cast is allowed; every
+## other answer is the sentence the player must read. `can_cast` is a thin
+## read of this law, so a slot, a tooltip and a combat door can never disagree
+## about WHETHER a cast is allowed -- only about how it is said.
+##
+## `target` is optional. A caller with a body in hand also gets the range and
+## self-only answers; a caller with none (a skillbar's idle poll, an AI pick)
+## asks exactly the rules `can_cast(caster)` has always applied, so adopting
+## the target argument never changes who may cast.
+func cast_refusal(caster, target = null) -> String:
+	if caster == null:
+		return "You have no body."
+
+	# Death, first: a corpse is refused for every shipped skill, so the answer
+	# never reads "Cooling down" for a body that cannot act at all. The cast
+	# door owns the test (`CombatSystem.dead_refusal`); this asks it instead of
+	# copying its duck-typing, so a slot, a tooltip, the AI and both doors
+	# speak ONE answer.
+	var dead_words: String = _door_dead_refusal(caster)
+	if dead_words != "":
+		return dead_words
+
+	# Cooldown. Rounded UP, so the words never say 0.0 while the cast is refused.
+	if remaining_cooldown > 0.0:
+		return "Cooling down (%.1f s)" % (ceilf(remaining_cooldown * 10.0) / 10.0)
 
 	# Crowd control: a stunned/silenced caster cannot cast (status effects
 	# carry can_cast == false). Duck-typed on the body's status_effects.
 	if "status_effects" in caster:
 		for effect in caster.status_effects:
-			if effect.has_method("allows_casting") and not effect.allows_casting():
-				return false
+			if effect != null and effect.has_method("allows_casting") and not effect.allows_casting():
+				return "You cannot cast right now."
 
-	# Check resources
-	if "current_mana" in caster and caster.current_mana < mana_cost:
-		return false
-	if "current_stamina" in caster and caster.current_stamina < stamina_cost:
-		return false
-	if "current_health" in caster and caster.current_health < health_cost:
-		return false
+	# Costs. A cost of 0 is never a refusal, and a body that does not carry the
+	# pool is not judged on it (the old law's duck-typing).
+	if mana_cost > 0 and "current_mana" in caster and caster.current_mana < mana_cost:
+		return "Not enough mana (%d needed)." % mana_cost
+	if stamina_cost > 0.0 and "current_stamina" in caster and caster.current_stamina < stamina_cost:
+		return "Not enough stamina (%d needed)." % int(stamina_cost)
+	if health_cost > 0 and "current_health" in caster and caster.current_health < health_cost:
+		return "Not enough health (%d needed)." % health_cost
 
-	# Check level
+	# Level
 	if "level" in caster and caster.level < required_level:
-		return false
+		return "Needs level %d." % required_level
 
-	# Check class
-	if required_class != "" and caster.get("character_class") != required_class:
-		return false
+	# Class
+	if required_class != "" and str(caster.get("character_class")) != required_class:
+		return "Not for your class."
 
-	# Check role (class FAMILY). Teleport is Bender-only, so a skill can gate
-	# on Role.BENDER rather than naming one class -- all three family classes
+	# Role (class FAMILY). Teleport is Bender-only, so a skill can gate on
+	# Role.BENDER rather than naming one class -- all three family classes
 	# (Seer/Temporalist/Overclocker) share the role and qualify.
 	if required_role >= 0:
 		var cid := str(caster.get("character_class"))
 		if not CharacterData.class_has_role(cid, required_role):
-			return false
+			return "Not for your class family."
 
-	return true
+	# Target-shaped answers, only when a body is in hand.
+	if target != null and target != caster:
+		if target_type == TargetType.SELF:
+			return "This skill is for you only."
+		var reach: float = self.range
+		if is_ground_targeted and ground_target_range > reach:
+			reach = ground_target_range
+		if reach > 0.0 and caster is Node3D and target is Node3D:
+			var a := caster as Node3D
+			var b := target as Node3D
+			if a.is_inside_tree() and b.is_inside_tree():
+				var d := a.global_position.distance_to(b.global_position)
+				if d > reach:
+					return "Out of range (%.1f m)." % d
+
+	return ""
+
+## Cast gate. One read of `cast_refusal`, never a second opinion.
+func can_cast(caster, target = null) -> bool:
+	return cast_refusal(caster, target) == ""
+
+## The cast door's death law, ASKED rather than copied. "" means either the
+## caster may act or there is no door in this tree (a bare probe body stays
+## castable, which every existing test body relies on).
+func _door_dead_refusal(caster) -> String:
+	var ml: Variant = Engine.get_main_loop()
+	if not (ml is SceneTree):
+		return ""
+	var tree := ml as SceneTree
+	if tree.root == null:
+		return ""
+	var door: Node = tree.root.get_node_or_null("CombatSystem")
+	if door == null or not door.has_method("dead_refusal"):
+		return ""
+	return str(door.call("dead_refusal", caster))
 
 ## Heal threat: push threat onto the tables of in-combat enemies near
 ## the healed target. Silent no-op when EntityService is unavailable

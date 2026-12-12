@@ -24,6 +24,19 @@
 ## loops/timers are created lazily on first use.
 extends Node
 
+## The core-loop cue table a gate reads: loop event -> the cue it must make.
+## One row per event, so a lane that adds an event adds its cue here and not in
+## a second place. `game/tests/test_loop_audio_cues.gd` walks it.
+const LOOP_CUES := {
+	"hit": "hit_land",
+	"crit": "hit_crit",
+	"kill": "kill_land",
+	"level_up": "level_up",
+	"loot_pickup": "loot_pickup",
+	"quest_complete": "quest_complete",
+	"cast_refused": "ui_refuse",
+}
+
 ## One-shot name (in game/audio/) -> stream. Preloaded once;
 ## AudioStreamWAV resources are shareable across players.
 const SOUNDS := {
@@ -34,6 +47,14 @@ const SOUNDS := {
 	# play_at() them at the body that took the hit, never at the camera.
 	"hit_land": "res://audio/hit_land.wav",
 	"hit_crit": "res://audio/hit_crit.wav",
+	# The four core-loop cues the MVP was missing (scripts/gen_loop_audio.py):
+	# a body dying, a level, a pickup, a closed chapter -- plus the sound of a
+	# refused press, because a button that answers nothing feels broken.
+	"kill_land": "res://audio/kill_land.wav",
+	"level_up": "res://audio/level_up.wav",
+	"loot_pickup": "res://audio/loot_pickup.wav",
+	"quest_complete": "res://audio/quest_complete.wav",
+	"ui_refuse": "res://audio/ui_refuse.wav",
 }
 
 ## Ambience loop name -> stream path. Played on LOOP players (their
@@ -147,6 +168,11 @@ const SOUND_CATEGORY := {
 	"ui_click": "ui",
 	"hit_land": "sfx",
 	"hit_crit": "sfx",
+	"kill_land": "sfx",
+	"level_up": "sfx",
+	"loot_pickup": "sfx",
+	"quest_complete": "sfx",
+	"ui_refuse": "ui",
 	"thunder": "ambience",
 	"whistler": "ambience",
 }
@@ -268,6 +294,8 @@ func play(sound_name: String, volume_db: float = 0.0, category: String = "") -> 
 	var cat: String = _category_for(sound_name, category)
 	if cat == "":
 		return
+	if not _audible(cat):
+		return
 	if _pool.is_empty():
 		return
 	var player: AudioStreamPlayer = _pool[_next]
@@ -293,6 +321,15 @@ func _category_for(sound_name: String, category: String = "") -> String:
 			sound_name, cat, ", ".join(BUS_BY_CATEGORY.keys())])
 		return ""
 	return cat
+
+
+## Is this category audible at all? A mix that has been taken to zero (the
+## master slider, an sfx slider, the UI toggle) is SILENT NOW: the cue is
+## refused before a pool player is claimed and before the play log records it.
+## A bus mute alone still ran the sample and still logged the play, so "muted"
+## and "not played" were two different states and only the mixer knew which.
+func _audible(category: String) -> bool:
+	return _master_volume > 0.0 and _category_gain(category) > 0.0
 
 
 ## Convenience wrappers (call sites read as intent, not volumes).
@@ -563,6 +600,8 @@ func play_at(sound_name: String, position: Vector3, volume_db: float = 0.0) -> v
 	var stream = _streams.get(sound_name, _accent_streams.get(sound_name))
 	if stream == null:
 		GameLog.warn("AudioService: unknown positional sound '%s'" % sound_name)
+		return
+	if not _audible("sfx"):
 		return
 	if _positional_pool.is_empty():
 		return

@@ -328,6 +328,21 @@ func _connect_eventbus() -> void:
 
 const ResourceScan = preload("res://core/frame/srv/resource_scan.gd")
 
+## The DEFAULT schema for each entity type, by name. The type map answers
+## "what is an unregistered body of this type", so it must not depend on file
+## order: two schemas may share a type (a bout stone and a gateway are both
+## TELEPORT), and a scan-order winner would make `get_schema_for_entity_type`
+## answer whatever loaded last. A schema claims a type only if it is listed
+## here; every other schema is reached by its own id.
+const TYPE_DEFAULT := {
+	1: "player",
+	2: "enemy",
+	4: "npc",
+	8: "dwelling",
+	32: "gateway",
+	64: "loot",
+}
+
 func _load_schemas() -> void:
 	var schema_dir := "res://data/targets/"
 	# Export-safe scan: the pack stores .tres as .res + .tres.remap.
@@ -341,7 +356,8 @@ func _load_schemas() -> void:
 		var schema: TargetSchema = load(p)
 		if schema and schema.id != "":
 			_schema_cache[schema.id] = schema
-			_entity_type_to_schema[schema.entity_type] = schema.id
+			if String(TYPE_DEFAULT.get(schema.entity_type, "")) == schema.id:
+				_entity_type_to_schema[schema.entity_type] = schema.id
 			var _glt := _glog()
 			if _glt:
 				_glt.debug("TargetingManager: Loaded schema: " + schema.id)
@@ -723,17 +739,17 @@ func _entry_actor(source_id: String) -> Node:
 
 ## Bout stones (S11): enqueue at the stone through its public queue
 ## surface. The stone toasts the lobby moment itself (queued / already
-## queued) so the result only needs success + echo.
-func _action_queue_bout(_source_id: String, target_id: String) -> Dictionary:
+## queued) so the result only needs success + echo. The body that queues is
+## the one that ASKED (`_entry_actor`), not always the local seat: an agent
+## acting as its own body must queue that body, the same law `enter` follows.
+func _action_queue_bout(source_id: String, target_id: String) -> Dictionary:
 	var node := get_entity_by_id(target_id)
 	if node == null or not is_instance_valid(node):
 		return {"success": false, "message": "Queue stone not found"}
 	if node.has_method("attempt_queue"):
-		var player: Node = null
-		if _pm() != null and _pm().has_method("get_local_player"):
+		var player: Node = _entry_actor(source_id)
+		if player == null and _pm() != null and _pm().has_method("get_local_player"):
 			player = _pm().get_local_player()
-		if player == null:
-			player = get_entity_by_id(_source_id)
 		var result: Dictionary = node.call("attempt_queue", player)
 		result["action"] = "queue_bout"
 		return result

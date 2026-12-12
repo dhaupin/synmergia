@@ -23,6 +23,9 @@ const FragmenterScript = preload("res://core/frame/geometry/fragmenter.gd")
 # T3 state tree for persistence.
 const T3Script = preload("res://core/frame/kv/t3.gd")
 const DefinitionTreeScript = preload("res://core/frame/kv/definition_tree.gd")
+# The one source of the play radius (`synmergia/world/planet_radius`), so the
+# globe containment law never carries its own copy of 20000 (round 75).
+const ZoneShell = preload("res://core/world/zone_spawner.gd")
 
 # Spatial quantization: world units collapsed into a single address cell.
 # A quantum of 500 means coordinates within the same 500-unit cube share
@@ -1101,7 +1104,7 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 	if entity is Node3D and not entity.is_inside_tree():
 		return null
 	var entity_pos: Vector3 = entity.global_position
-	if current_zone.contains_position(entity_pos):
+	if _zone_holds(current_zone, entity_pos, entity):
 		# A region holds the body again: any fallback decision is stale.
 		_seam_gap_reports.erase(entity.entity_id)
 		_seam_gap_log_keys.erase(entity.entity_id)
@@ -1118,7 +1121,7 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 	for zone in claimants:
 		if zone.id == current_zone_id:
 			continue
-		if not zone.contains_position(entity_pos):
+		if not _zone_holds(zone, entity_pos, entity):
 			continue
 		if best_zone == null or _zone_claims_better(zone, best_zone):
 			best_zone = zone
@@ -1184,10 +1187,59 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 					var zone_addr: int = get_zone_spatial_address(zone_id)
 					if zone_addr != 0 and _spatial_fragmenter.is_ancestor(zone_addr, entity_addr):
 						var zone = _zones.get(zone_id)
-						if zone and zone.contains_position(pos):
+						if zone and _zone_holds(zone, pos, entity):
 							return zone
 
 	return null
+
+## The shell a body stands on, for the GLOBE containment law (round 75).
+##
+## A globe body is a point on a shell: its |position| is the planet radius plus
+## the terrain under it, so `ZoneData.contains_position` (a distance from the
+## PLANET CENTRE) measures how HIGH a body stands, not where it stands. A zone
+## disc on a globe is an ARC around its seat, and `contains_surface` needs the
+## radius to turn an angle into ground metres.
+##
+## The body states its shell by WHERE IT STANDS, not by a field: a probe body
+## carries a default `planet_radius` (100 m) and a test may position it with
+## planar coordinates, so trusting the field would judge a flat 5,500 m point
+## as if it stood on a 100 m planet (measured: it made `test_zone_seam`'s gap
+## point "inside" Haven).
+##
+## A globe body sits ON the shell: its |position| is the world radius plus the
+## terrain under it, so it lies within a band of it. `SHELL_BAND_MIN_M` covers
+## the 100 m bench (relief ~60 m), and 5% covers a 20 km world's towers and
+## sea troughs. A planar position sits at hundreds or thousands of metres from
+## the origin, which is nowhere near a 20 km shell.
+## 0 means "judge this position with the planar disc law": a room, a subworld
+## camp and every probe with synthetic planar coordinates get it.
+const SHELL_BAND_MIN_M: float = 200.0
+const SHELL_BAND_FRACTION: float = 0.05
+
+
+func _body_shell_radius(pos: Vector3) -> float:
+	var radius: float = ZoneShell.world_radius()
+	var band: float = maxf(SHELL_BAND_MIN_M, radius * SHELL_BAND_FRACTION)
+	if absf(pos.length() - radius) <= band:
+		return radius
+	return 0.0
+
+
+## Does `zone` hold this body? The ONE containment question every claim path
+## asks, so the globe law cannot be right in one caller and stale in another.
+##
+## PUBLIC read for a caller outside the manager (the gateway landing warning in
+## `WorldService`): it resolves the shell from the POSITION, so the caller never
+## needs to know a radius and never carries a second copy of the band law.
+func holds_position(zone: ZoneData, pos: Vector3) -> bool:
+	return _zone_holds(zone, pos, null)
+
+
+func _zone_holds(zone: ZoneData, pos: Vector3, _entity) -> bool:
+	if zone == null:
+		return false
+	return zone.contains_surface(pos, _body_shell_radius(pos))
+
 
 ## The point a zone's fallback authority radiates from: its BIND POINT (the
 ## seat round 9 derived for every zone), else the mean of its spawn points,
@@ -1401,7 +1453,7 @@ func reassert_zone(entity, zone_id: String, announce := false) -> bool:
 		return false
 	if not (entity is Node3D) or not (entity as Node3D).is_inside_tree():
 		return false
-	if not zone.contains_position((entity as Node3D).global_position):
+	if not _zone_holds(zone, (entity as Node3D).global_position, entity):
 		return false
 	return perform_seamless_transition(entity, zone, announce)
 
@@ -1526,7 +1578,7 @@ func _detect_zone_entries_spatial(entities: Array) -> void:
 
 			if entity_addr != 0 and _spatial_fragmenter.is_ancestor(zone_addr, entity_addr):
 				var zone = _zones.get(probe[0])
-				if zone and zone.contains_position(pos) and _zone_is_planar(zone):
+				if zone and _zone_is_planar(zone) and _zone_holds(zone, pos, entity):
 					found_zone = zone
 					break
 
@@ -1568,7 +1620,7 @@ func _detect_zone_entries_fallback(entities: Array) -> void:
 				continue
 			if not _zone_is_planar(zone):
 				continue
-			if zone.contains_position(pos):
+			if _zone_holds(zone, pos, entity):
 				if best_zone == null or _zone_claims_better(zone, best_zone):
 					best_zone = zone
 

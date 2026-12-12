@@ -45,16 +45,50 @@ func stages() -> void:
 	var seat_rec: Dictionary = Pins.zone_stand_point(hero_zone)
 	var seat: Vector3 = seat_rec.get("position", Vector3.ZERO)
 	var hero_pos: Vector3 = _player.global_position
-	var inside: bool = hero_zone != null and hero_zone.contains_position(hero_pos)
+	# Round 75: a globe body is judged by the one shell law (the ARC around the
+	# zone's seat), never by a straight line from the planet CENTRE -- a
+	# relief-raised seat read 20,060 m out and fell outside a 150 m disc.
+	var inside: bool = _zm.holds_position(hero_zone, hero_pos)
 	_check("first hour -- a fresh hero boots into the boot zone and stays there",
 		hero_zone_id == "zone_village_center" and inside,
-		"zone=%s inside_disc=%s hero=%s (seat %s, %.1f m away)" % [
+		"zone=%s inside_zone=%s hero=%s (seat %s, %.1f m away)" % [
 			hero_zone_id, str(inside), str(hero_pos), str(seat),
 			hero_pos.distance_to(seat)])
 	_check("first hour -- the hero's zone resolves a non-zero stand point",
 		hero_zone != null and not seat.is_zero_approx()
 			and str(seat_rec.get("refusal", "")) == "",
 		"seat=%s refusal='%s'" % [str(seat), str(seat_rec.get("refusal", ""))])
+
+	# --- 1b. SHELL -------------------------------------------------------
+	# The relief leg is the negative control for the arc law: the OLD centre
+	# distance must say NO exactly where the one law says YES.
+	_enter("shell")
+	var planet_radius := maxf(float(ProjectSettings.get_setting(
+		"synmergia/world/planet_radius", 20000.0)), 1.0)
+	var seat_dir: Vector3 = hero_zone.zone_seat_dir if hero_zone != null else Vector3.ZERO
+	var relief_point: Vector3 = seat_dir.normalized() * (planet_radius + 60.0) \
+		if seat_dir.length_squared() > 0.25 else Vector3.ZERO
+	var arc_says: bool = hero_zone != null and bool(hero_zone.contains_surface(relief_point, planet_radius))
+	var centre_says: bool = hero_zone != null and bool(hero_zone.contains_position(relief_point))
+	_check("first hour -- the hero's zone holds a relief-raised seat by the arc law",
+		hero_zone != null and not relief_point.is_zero_approx() and arc_says and not centre_says,
+		"seat_dir=%s relief=%s arc_law=%s old_centre_law=%s" % [
+			str(seat_dir), str(relief_point), str(arc_says), str(centre_says)])
+	var room_zone = null
+	for z in _zm.get_all_zones():
+		if z == null:
+			continue
+		var wid := str(z.world_id)
+		if bool(z.is_instanced) or (not wid.is_empty() and wid != "main"):
+			room_zone = z
+			break
+	var planar_probe: Vector3 = room_zone.zone_center + Vector3(1.0, 0.0, 0.0) \
+		if room_zone != null else Vector3.ZERO
+	_check("first hour -- a room zone keeps the planar disc law",
+		room_zone != null and bool(room_zone.contains_surface(planar_probe, planet_radius))
+			and bool(_zm.holds_position(room_zone, planar_probe)),
+		"room=%s planar_probe=%s" % [
+			str(room_zone.id) if room_zone != null else "<none>", str(planar_probe)])
 
 	# --- 2. ORIGIN -------------------------------------------------------
 	_enter("origin")

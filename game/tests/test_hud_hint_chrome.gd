@@ -23,9 +23,16 @@
 extends SceneTree
 
 const HUD_SCENE := "res://ui/hud/hud_layer.tscn"
+const UIStyles := preload("res://ui/components/ui_styles.gd")
 const BAR_SCRIPT := "res://ui/components/main_menu_bar.gd"
 const COMPASS_SCRIPT := "res://ui/components/compass.gd"
 const WARRIOR_ICON := "res://ui/icons/classes/human_warrior.png"
+## Runtime loads, never preloads: a preload compiles the widget at test parse
+## time, and in `--script` mode an autoload identifier in that widget (e.g.
+## `PlayerManager`) is then undeclared -- the round-78 lesson.
+const DEBUG_SCRIPT_PATH := "res://ui/components/debug_overlay.gd"
+const BUFF_SCRIPT_PATH := "res://ui/components/buff_bar.gd"
+const MINIMAP_SCRIPT_PATH := "res://ui/components/minimap.gd"
 
 const SIZES: Array = [Vector2(800, 450), Vector2(1280, 720), Vector2(1920, 1080)]
 ## A keycap and nothing else: "[C]", "[E]", "[F5]". That shape is what the
@@ -42,6 +49,9 @@ func _initialize() -> void:
 	await _leg_compass_chips()
 	await _leg_hud_wiring()
 	await _leg_no_collision()
+	await _leg_debug_chrome_off()
+	await _leg_empty_buff_chrome()
+	await _leg_minimap_chip_marks()
 	print("HUD_HINT_CHROME: %d passed, %d failed" % [_pass, _fail])
 	if _pass == 0:
 		print("FAIL: no assertions ran (script did not load or every check was skipped)")
@@ -311,4 +321,156 @@ func _leg_no_collision() -> void:
 	_check(bar_hits == 0, "no bearing chip meets a menu-bar chip (%d hits)" % bar_hits)
 	_check(found >= 3, "the three HUD surfaces the chips must avoid are present (%d/3)" % found)
 	hud.queue_free()
+	await process_frame
+
+
+## Relative luminance, the same weighting the contrast gates use.
+static func _lum(c: Color) -> float:
+	return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+
+
+## The two inks the ON law may choose from. Anything else is a hue the player
+## cannot name, so it cannot be a mark on a filled chip.
+static func _is_palette_ink(c: Color) -> bool:
+	return c.is_equal_approx(UIStyles.COLORS.background_dark) \
+		or c.is_equal_approx(UIStyles.COLORS.text_primary)
+
+
+## DEV CHROME IS OFF IN A SHIPPED FRAME (round 78). A 640x360 engine frame of
+## a normal session carried `mesh fl=6 x1/10240 vis5 | ALT 29.5 ... | dev`
+## across the top of the play frame (artifacts/play/round77/01_hud.png). That
+## line is the world's spawn-truth label, and it follows the DebugOverlay's
+## CanvasLayer -- which used to START VISIBLE. One switch (F11) must both show
+## and hide it, and the default must be hidden.
+func _leg_debug_chrome_off() -> void:
+	var dbg := root.get_node_or_null("DebugOverlay")
+	_check(dbg != null, "the debug overlay autoload exists")
+	if dbg == null:
+		return
+	_check(not (dbg as CanvasLayer).visible,
+		"the debug overlay starts HIDDEN, so a shipped frame carries no dev readout")
+	_check(not bool(dbg.call("is_open")), "the one switch says the overlay is off")
+	(dbg as CanvasLayer).visible = true
+	_check(bool(dbg.call("is_open")), "the same switch reports the overlay on")
+	(dbg as CanvasLayer).visible = false
+	_check(not bool(dbg.call("is_open")), "and off again")
+	# The world's label reads THIS node; a second flag would be a second door.
+	var src := FileAccess.get_file_as_string("res://scenes/worlds/globe_world.gd")
+	_check(src.contains("/root/DebugOverlay"),
+		"the spawn-truth line asks the one overlay node for its state")
+	_check(src.contains("_truth_label.visible = debug_on"),
+		"the spawn-truth line is drawn only while the overlay is up")
+	_check(src.contains("label.visible = false"),
+		"the spawn-truth label is built hidden")
+
+
+## AN EMPTY EFFECT LIST DRAWS NOTHING (round 78). A fresh hero saw a green
+## "Buffs:" and a red "Debuffs:" with no icon under either, plus two filter
+## chips ("Mine", "All") explaining an empty list: measured at canvas
+## x 272..320, y 34..48 in round 77's frame.
+func _leg_empty_buff_chrome() -> void:
+	var stage := _stage(Vector2(1280, 720))
+	var buff_script: Script = load(BUFF_SCRIPT_PATH)
+	_check(buff_script != null, "the effects widget script loads")
+	if buff_script == null:
+		stage.queue_free()
+		return
+	var bar: Control = buff_script.new()
+	bar.size = Vector2(360, 80)
+	stage.add_child(bar)
+	await process_frame
+	await process_frame
+	var buffs_row := bar.find_child("Buffs Row", true, false) as Control
+	var debuffs_row := bar.find_child("Debuffs Row", true, false) as Control
+	var filter_bar := bar.find_child("Filter Bar", true, false) as Control
+	_check(buffs_row != null and debuffs_row != null and filter_bar != null,
+		"the effects widget has its two rows and its filter bar")
+	if buffs_row == null or debuffs_row == null or filter_bar == null:
+		stage.queue_free()
+		await process_frame
+		return
+	_check(not buffs_row.visible, "an empty buffs list draws no 'Buffs:' header")
+	_check(not debuffs_row.visible, "an empty debuffs list draws no 'Debuffs:' header")
+	_check(not filter_bar.visible, "an empty list draws no 'Mine' / 'All' filter chips")
+
+	bar.add_buff("buff_test", null, 30.0)
+	await process_frame
+	_check(buffs_row.visible, "one buff shows its row")
+	_check(not debuffs_row.visible, "and the debuffs row stays hidden")
+	_check(filter_bar.visible, "the filter chips appear once there is something to filter")
+	bar.remove_buff("buff_test")
+	await process_frame
+	_check(not buffs_row.visible and not filter_bar.visible,
+		"the last buff removes the chrome again")
+	stage.queue_free()
+	await process_frame
+
+
+## A CHIP'S ON STATE MUST SHOW ITS MARK (round 78). ON fills the chip with the
+## layer's own hue (`accent.darkened(0.35)`), so a glyph tinted the same hue
+## vanished into the fill: the 640x360 frame showed thirteen plain coloured
+## squares. Every layer chip must also carry a spoken name and a tooltip word.
+func _leg_minimap_chip_marks() -> void:
+	var stage := _stage(Vector2(1280, 720))
+	var map_script: Script = load(MINIMAP_SCRIPT_PATH)
+	_check(map_script != null, "the minimap script loads")
+	if map_script == null:
+		stage.queue_free()
+		return
+	var map: Control = map_script.new()
+	map.size = Vector2(190, 276)
+	stage.add_child(map)
+	await process_frame
+	await process_frame
+	var toggles := map.find_child("LayerToggles", true, false)
+	_check(toggles != null, "the minimap has its layer strip")
+	if toggles == null:
+		stage.queue_free()
+		await process_frame
+		return
+	var chips := 0
+	var named := 0
+	var hinted := 0
+	var legible := 0
+	var weakest := 9.0
+	var weakest_name := ""
+	for child in toggles.get_children():
+		if not (child is Button) or not (child as Button).toggle_mode:
+			continue
+		var btn := child as Button
+		chips += 1
+		if str(btn.get("accessibility_name")) != "":
+			named += 1
+		if str(btn.tooltip_text) != "":
+			hinted += 1
+		var pressed_box: StyleBox = btn.get_theme_stylebox("pressed")
+		if not (pressed_box is StyleBoxFlat):
+			continue
+		var fill: Color = (pressed_box as StyleBoxFlat).bg_color
+		var ink: Color = btn.get_theme_color("icon_pressed_color")
+		var gap: float = absf(_lum(fill) - _lum(ink))
+		# A mark must be a PALETTE ink AND clear of its own fill. A same-hue
+		# mark can have a fair luminance gap and still read as a tinted square.
+		if _is_palette_ink(ink) and gap >= 0.2:
+			legible += 1
+		if gap < weakest:
+			weakest = gap
+			weakest_name = btn.name
+	_check(chips >= 12, "the strip carries a chip per layer (%d)" % chips)
+	_check(named == chips, "every chip speaks its layer name (%d/%d)" % [named, chips])
+	_check(hinted == chips, "every chip has a tooltip word (%d/%d)" % [hinted, chips])
+	_check(legible == chips,
+		"every chip's ON mark contrasts with its own fill (%d/%d, weakest %s at %.2f)"
+			% [legible, chips, weakest_name, weakest])
+	# Negative control: the OLD law (the layer's own hue for the ON glyph) fails
+	# the same predicate, so a green leg above means something.
+	var sample := UIStyles.COLORS.accent_gold
+	_check(not _is_palette_ink(sample),
+		"the old same-hue ON mark is not a palette ink (negative control)")
+	_check(not _is_palette_ink(Color(0.8, 1.0, 0.4)),
+		"a layer's private hue is not a palette ink either (negative control)")
+	_check(_is_palette_ink(UIStyles.COLORS.background_dark) \
+			and _is_palette_ink(UIStyles.COLORS.text_primary),
+		"both palette inks the law may pick are recognised")
+	stage.queue_free()
 	await process_frame

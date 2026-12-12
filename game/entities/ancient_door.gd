@@ -38,6 +38,9 @@ const NotifKind = preload("res://core/notifications/notification_kind.gd").Notif
 ## code completed.
 @export var for_day_offset: int = 1
 @export var display_name: String = "Ancient Door"
+## The body is a REGISTRY mesh (labs/prd-models.md): one ModelData record
+## names the asset, and MarkerBody mounts it. No GLB path lives here.
+@export var model_id: String = "marker_ancient_door"
 
 signal door_opened(day_index: int)
 signal interact_failed(reason: String)
@@ -61,11 +64,17 @@ var _pulse_time: float = 0.0
 ## so the same day cannot re-open it after dawn.
 var _last_unlock_day: int = -1
 var _slab_home: Vector3 = Vector3(0, 1.4, 0)
+## The way-shape. Round 74: the slab sank 2.4 m on open but the collider
+## never moved, so an OPEN door still stopped the body -- the door said the
+## way was open and then blocked it. The open/re-seal law now owns this
+## shape: sealed = solid, open = passable.
+var _way_shape: CollisionShape3D = null
 
 
 func _ready() -> void:
 	add_to_group("ancient_doors")
 	_build_visuals()
+	_set_way_open(_is_open)
 	_refresh_state()
 
 
@@ -119,6 +128,7 @@ func _refresh_state() -> void:
 func _open(day: int) -> void:
 	_is_open = true
 	_last_unlock_day = day
+	_set_way_open(true)
 	_play_open_animation()
 	_play_payoff_effects()
 	if NotificationService:
@@ -211,6 +221,7 @@ func _play_payoff_effects() -> void:
 ## The dawn moment: the slab rises again (inverse of _play_open_animation).
 func _reseal() -> void:
 	_record_world_delta(true, _last_unlock_day)
+	_set_way_open(false)
 	if _slab != null:
 		_slab.position = _slab_home
 	var mat: StandardMaterial3D = null
@@ -246,6 +257,15 @@ func try_interact(player) -> Dictionary:
 	return {"ok": false, "reason": "sealed", "message": msg}
 
 
+## The one way-shape law: an open door is passable, a sealed one is solid.
+## `disabled` is written directly (not deferred), so a caller that opens the
+## door and reads the shape in the SAME frame sees the truth.
+func _set_way_open(way_open: bool) -> void:
+	if _way_shape == null:
+		return
+	_way_shape.disabled = way_open
+
+
 ## Prompt shown by proximity UI / context menus.
 func get_interaction_prompt() -> String:
 	if _is_open:
@@ -265,16 +285,19 @@ func _build_visuals() -> void:
 		if _slab != null:
 			_slab_home = _slab.position
 			_body_mat = MarkerMaterial.adopt(_slab)
+		_way_shape = _find_way_shape()
 		return
-	var slab_mesh := BoxMesh.new()
-	slab_mesh.size = Vector3(1.6, 2.8, 0.5)
-	_body_mat = MarkerMaterial.build(Color(0.28, 0.3, 0.34, 1), 0.85, 0.2)
-	slab_mesh.material = _body_mat
-	_slab = MeshInstance3D.new()
-	_slab.name = "Slab"
-	_slab.mesh = slab_mesh
-	_slab.position = _slab_home
-	add_child(_slab)
+	var mount := MarkerBody.mount(self, model_id, {
+		"albedo": Color(0.28, 0.3, 0.34, 1),
+		"roughness": 0.85,
+		"metallic": 0.2,
+		"size": Vector3(1.6, 2.8, 0.5),
+		"seat": _slab_home,
+	})
+	if not str(mount.get("refusal", "")).is_empty():
+		GameLog.warn("AncientDoor: " + str(mount["refusal"]))
+	_body_mat = mount["material"]
+	_slab = mount["mesh"]
 
 	var glow_mesh := BoxMesh.new()
 	glow_mesh.size = Vector3(1.0, 0.12, 0.56)
@@ -300,6 +323,21 @@ func _build_visuals() -> void:
 	shape.position = Vector3(0, 1.4, 0)
 	body.add_child(shape)
 	add_child(body)
+	_way_shape = shape
+
+
+## The scene-authored collider, found by CLASS (its node carries no name),
+## so a door placed in a .tscn owns the same way-shape law as a built one.
+func _find_way_shape() -> CollisionShape3D:
+	var body := find_child("StaticBody3D", true, false) as StaticBody3D
+	if body != null:
+		for c in body.get_children():
+			if c is CollisionShape3D:
+				return c
+	for c in get_children():
+		if c is CollisionShape3D:
+			return c
+	return null
 
 
 ## S16.5: open/re-seal become world deltas under gates/<door>. The

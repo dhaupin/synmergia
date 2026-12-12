@@ -40,10 +40,82 @@ class FakeSkill:
 		skill_name = display
 
 
+## The shape the bar reads: the runtime Skill's own clock, plus an authored
+## cooldown and the shared can_cast entry point.
+class FakeCooldownSkill:
+	extends RefCounted
+	var skill_id := ""
+	var skill_name := ""
+	var cooldown := 0.0
+	var remaining := 0.0
+
+	func _init(id: String, display: String, authored: float, left: float) -> void:
+		skill_id = id
+		skill_name = display
+		cooldown = authored
+		remaining = left
+
+	func get_cooldown_remaining() -> float:
+		return remaining
+
+	func can_cast(_caster) -> bool:
+		return remaining <= 0.0
+
+
+## A skill the body cannot cast right now (no mana, stunned, wrong level).
+## Declared with its own fields so the test never leans on inner-class
+## inheritance, which the parser resolves differently from a file-level type.
+class FakeRefusedSkill:
+	extends RefCounted
+	var skill_id := "skill_delta"
+	var skill_name := "Delta"
+	var cooldown := 0.0
+	var remaining := 0.0
+
+	func _init(id: String, display: String, authored: float, left: float) -> void:
+		skill_id = id
+		skill_name = display
+		cooldown = authored
+		remaining = left
+
+	func get_cooldown_remaining() -> float:
+		return remaining
+
+	func can_cast(_caster) -> bool:
+		return false
+
+
+## Round 71: the runtime Skill answers WHY in words (`cast_refusal`), and the
+## slot must show that sentence rather than a generic one. The skill carries
+## both methods, the way the real one does.
+class FakeWordsSkill:
+	extends RefCounted
+	var skill_id := "skill_zeta"
+	var skill_name := "Zeta"
+	var cooldown := 0.0
+	var remaining := 0.0
+	var words := "Not enough mana (10 needed)."
+
+	func _init(id: String, display: String, refusal: String) -> void:
+		skill_id = id
+		skill_name = display
+		words = refusal
+
+	func get_cooldown_remaining() -> float:
+		return remaining
+
+	func can_cast(_caster) -> bool:
+		return words == ""
+
+	func cast_refusal(_caster, _target = null) -> String:
+		return words
+
+
 func _init() -> void:
 	await _test_self_frame_rows_align()
 	await _test_skill_bar_is_centred(CANVAS, "1280x720 canvas")
 	await _test_skill_bar_is_centred(NARROW, "800x450 canvas")
+	await _test_skill_cooldown_readout()
 	print("test_hud_self_skill_layout: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -135,6 +207,152 @@ func _test_self_frame_rows_align() -> void:
 	_check("the frame does not leave the canvas", frect.end.x <= CANVAS.x and frect.position.x >= 0.0,
 		"x %.1f..%.1f" % [frect.position.x, frect.end.x])
 	stage.queue_free()
+
+
+## Round 69: a pressed skill showed nothing about its cooldown. The state lives
+## on the skill (`get_cooldown_remaining`), so the bar must read it every tick
+## and say which of the three states the slot is in -- ready, cooling, refused.
+func _test_skill_cooldown_readout() -> void:
+	var stage := _stage(CANVAS)
+	var body := Node.new()
+	body.name = "FakeBody"
+	body.add_to_group("players")
+	stage.add_child(body)
+	var script: Script = load("res://ui/hud/skill_bar.gd")
+	_check("skill_bar.gd loads for the cooldown legs", script != null)
+	if script == null:
+		return
+	var bar: Control = script.new()
+	bar.name = "SkillBar"
+	stage.add_child(bar)
+	await process_frame
+
+	var cooling := FakeCooldownSkill.new("skill_alpha", "Alpha", 5.0, 3.0)
+	var ready := FakeCooldownSkill.new("skill_beta", "Beta", 5.0, 0.0)
+	var instant := FakeCooldownSkill.new("skill_gamma", "Gamma", 0.0, 0.0)
+	var refused := FakeRefusedSkill.new("skill_delta", "Delta", 4.0, 0.0)
+	var bare := FakeSkill.new("skill_epsilon", "Epsilon")
+	var worded := FakeWordsSkill.new("skill_zeta", "Zeta", "Not enough mana (10 needed).")
+	bar._rebuild([cooling, ready, instant, refused, bare, worded])
+	await process_frame
+	bar._update_readouts(body)
+	await process_frame
+
+	var slot_cool := bar.find_child("SkillSlot_0", true, false) as Control
+	var slot_ready := bar.find_child("SkillSlot_1", true, false) as Control
+	var slot_instant := bar.find_child("SkillSlot_2", true, false) as Control
+	var slot_refused := bar.find_child("SkillSlot_3", true, false) as Control
+	var slot_bare := bar.find_child("SkillSlot_4", true, false) as Control
+	var slot_worded := bar.find_child("SkillSlot_5", true, false) as Control
+	_check("six slots are laid out for the cooldown legs", slot_cool != null
+		and slot_ready != null and slot_instant != null and slot_refused != null
+		and slot_bare != null and slot_worded != null)
+	if slot_cool == null or slot_ready == null or slot_instant == null \
+			or slot_refused == null or slot_bare == null or slot_worded == null:
+		stage.queue_free()
+		return
+
+	# COOLING: a veil plus the seconds left.
+	var veil := slot_cool.find_child("CooldownVeil", false, false) as Control
+	var clock := slot_cool.find_child("CooldownTime", false, false) as Label
+	_check("a cooling slot shows a veil", veil != null and veil.visible)
+	_check("a cooling slot shows the seconds left", clock != null and clock.visible
+		and clock.text == "3.0", "null" if clock == null else "text=%s" % clock.text)
+	if veil != null:
+		var alpha: float = veil.modulate.a
+		_check("the veil is a partial dim, not a black box", alpha > 0.05 and alpha <= 0.65,
+			"alpha %.2f" % alpha)
+		var style := veil.get_theme_stylebox("panel") as StyleBoxFlat
+		_check("the veil paints the palette's own dark", style != null
+			and style.bg_color.is_equal_approx(UIStyles.COLORS.background_dark),
+			"null" if style == null else str(style.bg_color))
+		_check("the veil stays inside the slot", veil.get_global_rect().size.x
+			<= slot_cool.get_global_rect().size.x + 0.5,
+			"veil %.1f slot %.1f" % [veil.get_global_rect().size.x, slot_cool.get_global_rect().size.x])
+	_check("the cooling description names the state", _desc(slot_cool).contains("Cooling"),
+		_desc(slot_cool))
+	_check("the description reads as sentences, not a stutter",
+		not _desc(slot_cool).contains(".."), _desc(slot_cool))
+
+	# READY: no veil, no clock, full brightness, and the words say so. A skill
+	# with NO authored cooldown is ready too -- there is no ready flag to keep.
+	for pair in [[slot_ready, "a ready skill"], [slot_instant, "a skill with no cooldown"],
+			[slot_bare, "a skill with no cooldown clock at all"]]:
+		var slot: Control = pair[0]
+		var what: String = pair[1]
+		var v := slot.find_child("CooldownVeil", false, false) as Control
+		var t := slot.find_child("CooldownTime", false, false) as Control
+		_check("%s shows no veil" % what, v != null and not v.visible)
+		_check("%s shows no seconds" % what, t != null and not t.visible)
+		_check("%s is not dimmed" % what, is_equal_approx(slot.modulate.a, 1.0),
+			"alpha %.2f" % slot.modulate.a)
+		_check("%s says Ready" % what, _desc(slot).contains("Ready"), _desc(slot))
+
+	# REFUSED: no cooldown running, and can_cast says no. The chip dims and the
+	# description says why it reads as unavailable -- not a second cooldown.
+	_check("a refused slot is dimmed", slot_refused.modulate.a < 1.0,
+		"alpha %.2f" % slot_refused.modulate.a)
+	var refused_clock := slot_refused.find_child("CooldownTime", false, false) as Control
+	_check("a refused slot shows no seconds", refused_clock != null and not refused_clock.visible)
+	_check("the refusal is stated in words", _desc(slot_refused).contains("cannot cast"),
+		_desc(slot_refused))
+
+	# Round 71: a skill that answers WHY must be shown its own sentence, in the
+	# row and in the tooltip, and the generic line must not appear beside it.
+	_check("a refused slot shows the skill's own reason",
+		_desc(slot_worded).contains("Not enough mana (10 needed)"), _desc(slot_worded))
+	_check("the generic refusal is replaced, not appended",
+		not _desc(slot_worded).contains("cannot cast"), _desc(slot_worded))
+	_check("the tooltip carries the same reason",
+		str(slot_worded.tooltip_text).contains("Not enough mana (10 needed)"),
+		str(slot_worded.tooltip_text))
+	_check("a ready slot's tooltip carries no refusal",
+		not str(slot_ready.tooltip_text).contains("Not enough"), str(slot_ready.tooltip_text))
+	# A skill whose words become empty is castable again: the bar must follow the
+	# law, not remember the previous sentence.
+	worded.words = ""
+	bar._update_readouts(body)
+	await process_frame
+	_check("a skill that can cast again reads Ready", _desc(slot_worded).contains("Ready"),
+		_desc(slot_worded))
+	_check("its tooltip drops the old reason",
+		not str(slot_worded.tooltip_text).contains("Not enough"), str(slot_worded.tooltip_text))
+	worded.words = "Not enough mana (10 needed)."
+	bar._update_readouts(body)
+
+	# The clock is rounded UP, so a cooling slot never reads 0.0 while it still
+	# refuses the cast, and the veil shrinks as it nears ready.
+	cooling.remaining = 0.04
+	bar._update_readouts(body)
+	await process_frame
+	var near_clock := slot_cool.find_child("CooldownTime", false, false) as Label
+	_check("a nearly-done cooldown never reads 0.0", near_clock != null and near_clock.text != "0.0"
+		and near_clock.text != "", "null" if near_clock == null else "text=%s" % near_clock.text)
+	cooling.remaining = 1.0
+	bar._update_readouts(body)
+	var near_alpha: float = (slot_cool.find_child("CooldownVeil", false, false) as Control).modulate.a
+	cooling.remaining = 4.0
+	bar._update_readouts(body)
+	var far_alpha: float = (slot_cool.find_child("CooldownVeil", false, false) as Control).modulate.a
+	_check("the veil thins as the cooldown runs out", far_alpha > near_alpha,
+		"1.0 s %.2f vs 4.0 s %.2f" % [near_alpha, far_alpha])
+
+	# The poll speeds up ONLY while something is cooling: a 1 s cooldown must not
+	# fall between two half-second polls, and an idle bar must not tick at 10 Hz.
+	var timer := bar.get_node_or_null("SkillBarTimer") as Timer
+	_check("the bar reads a cooling clock 10x faster", timer != null
+		and is_equal_approx(timer.wait_time, 0.1), "null" if timer == null else "%.2f" % timer.wait_time)
+	cooling.remaining = 0.0
+	bar._update_readouts(body)
+	_check("an idle bar returns to the half-second poll", timer != null
+		and is_equal_approx(timer.wait_time, 0.5), "null" if timer == null else "%.2f" % timer.wait_time)
+	stage.queue_free()
+
+
+func _desc(slot: Control) -> String:
+	if "accessibility_description" in slot:
+		return str(slot.get("accessibility_description"))
+	return ""
 
 
 func _test_skill_bar_is_centred(size: Vector2, label: String) -> void:

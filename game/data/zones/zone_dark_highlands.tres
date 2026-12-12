@@ -18,6 +18,7 @@ respawn_timer = 8.0
 bounds = null
 zone_center = Vector3(0, 0, 0)
 zone_radius = 400.0
+zone_seat_dir = Vector3(0.999996781, 0.002499992, -0.000499998)
 ambient_light_color = Color(0.35, 0.33, 0.42, 1)
 ambient_light_energy = 0.8
 environment_path = ""

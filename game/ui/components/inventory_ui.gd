@@ -14,7 +14,17 @@ const COLS: int = 5
 const ROWS: int = 6
 const SLOT_SIZE: int = 50
 
+## THE DOCK: the bag is a right-docked sheet with a stated width and a height
+## that is clamped to the frame, so its action row is always on screen.
+const BAG_W: float = 440.0
+const BAG_H: float = 520.0
+const DOCK_MARGIN: float = 12.0
+
 var _grid: GridContainer
+## The grid rides a scroll box: on a short frame the cells scroll instead of
+## pushing the action row past the panel's bottom edge.
+var _scroll: ScrollContainer
+var _docked_size := Vector2(BAG_W, BAG_H)
 var _slots: Array = []
 var _selected_slot: int = -1
 var _slot_drag: Dictionary = {}
@@ -25,6 +35,14 @@ var _drag_preview: Control = null
 var _info_label: Label
 var _gold_label: Label
 var _ledger_label: Label
+var _status_label: Label
+var _empty_label: Label
+## The authored type size per label, captured ONCE at build. The settings pass
+## multiplies these, never the current size (2x twice used to be 4x).
+var _base_fonts: Dictionary = {}
+## The component this panel is listening to, so a re-open never double-binds.
+var _bound_comp = null
+var _refreshing: bool = false
 
 signal item_selected(slot_index: int, item_id: String)
 signal item_used(slot_index: int, item_id: String)
@@ -41,6 +59,19 @@ func _setup_accessibility() -> void:
 	# Apply default accessibility settings via the settings updater.
 	update_accessibility_settings(false, 1.0, false)
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
+	# Every label this panel OWNS scales from its authored rung, so a second
+	# pass lands on the same size instead of squaring the first (the old law
+	# multiplied the current size and ignored `text_scale` entirely). The
+	# labels it used to look for -- ItemName / StackCount / Equipped -- were
+	# never built by this panel.
+	var scale: float = text_scale if text_scale > 0.0 else 1.0
+	var owned := {"ItemInfo": _info_label, "BagStatus": _status_label, "EmptyState": _empty_label}
+	for key in owned:
+		var label: Label = owned[key]
+		if label == null or not is_instance_valid(label) or not _base_fonts.has(key):
+			continue
+		label.add_theme_font_size_override("font_size", maxi(1, int(round(float(_base_fonts[key]) * scale))))
+
 	# Update focus styles for grid slots
 	if _grid:
 		for child in _grid.get_children():
@@ -48,21 +79,17 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 				child.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 				var style: StyleBoxFlat = child.get_theme_stylebox("panel")
 				if style:
-					if high_contrast:
-						style.bg_color = UIStyles.HIGH_CONTRAST_COLORS.background
-						style.border_color = UIStyles.HIGH_CONTRAST_COLORS.border
-					else:
-						style.bg_color = UIStyles.COLORS.background_dark
-						style.border_color = UIStyles.COLORS.border
+					style.bg_color = cell_fill(high_contrast)
+					# The border is the item's rarity when a cell holds one; a high
+					# contrast pass must not erase that. An empty cell keeps the
+					# plain border.
+					var index: int = _grid.get_children().find(child)
+					style.border_color = _slot_border(index, false, high_contrast)
 
-				# Update text sizes
-				var scale = UIStyles.get_text_scale()
-				for label_name in ["ItemName", "StackCount", "Equipped"]:
-					var label: Label = child.get_node_or_null(label_name)
-					if label:
-						var current_size := label.get_theme_font_size("font_size")
-						if current_size > 0:
-							label.add_theme_font_size_override("font_size", int(current_size * scale))
+				# The count badge scales with the rest of the panel.
+				var count: Label = child.get_node_or_null("Count")
+				if count and _base_fonts.has("Count"):
+					count.add_theme_font_size_override("font_size", maxi(1, int(round(float(_base_fonts["Count"]) * scale))))
 
 ## Runtime autoload lookup (script-mode-safe; the bare identifier
 ## fails compile when autoloads are absent).
@@ -89,25 +116,74 @@ func _on_inventory_changed(_from_id: String = "", _to_id: String = "", _item = n
 
 func _setup_panel() -> void:
 	set_title("Inventory")
-	set_panel_size(Vector2(440, 520))
+	set_panel_size(Vector2(BAG_W, BAG_H))
 
-## The bag docks to the right edge; the base box is the default sheet, so only
-## the anchor is re-applied.
 func _setup_base_panel() -> PanelContainer:
 	var panel := super()
-	panel.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	panel.offset_left = -470
+	# The sheet is the DARK panel, so a raised cell has something to rise from.
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 2, "lg", "lg"))
+	_dock_panel(panel)
 	return panel
+
+## THE DOCK LAW. A Control under a CanvasLayer has no parent rect, so the old
+## `set_anchors_preset(PRESET_CENTER_RIGHT)` plus one `offset_left` computed the
+## box from a stale size: at 1280x720 the bag landed at y -949 with a 1669 px
+## body, so the grid rows drew ABOVE the screen and a player saw an empty plate
+## (round-78 pixel receipt). All four anchors and all four offsets are stated
+## here, and the height is clamped to the frame so the action row stays inside.
+func _dock_panel(panel: PanelContainer) -> void:
+	if panel == null:
+		return
+	var frame := _frame_size()
+	var width: float = minf(BAG_W, maxf(280.0, frame.x - DOCK_MARGIN * 2.0))
+	var height: float = minf(BAG_H, maxf(240.0, frame.y - DOCK_MARGIN * 2.0))
+	_docked_size = Vector2(width, height)
+	# TOP-LEFT anchors and an explicit rect: the parent is a CanvasLayer, which
+	# hands a Control no parent rect, so a right/bottom anchor resolves against
+	# zero. A CanvasLayer's transform is the identity, so a parent-space
+	# position IS a frame position.
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		panel.set_anchor(side, 0.0)
+	panel.custom_minimum_size = _docked_size
+	panel.size = _docked_size
+	panel.position = Vector2(frame.x - width - DOCK_MARGIN, DOCK_MARGIN)
+
+## The frame the HUD draws in. A Control under a CanvasLayer anchors against
+## the viewport; before the first layout the answer is zero, and the authored
+## canvas is the honest fallback.
+func _frame_size() -> Vector2:
+	var frame := get_viewport_rect().size
+	if frame.x <= 0.0 or frame.y <= 0.0:
+		return Vector2(1280, 720)
+	return frame
+
+## The fill of a cell: one law for the build pass and the high-contrast pass,
+## so a settings change can never paint a second colour here.
+static func cell_fill(high_contrast: bool = false) -> Color:
+	if high_contrast:
+		return UIStyles.HIGH_CONTRAST_COLORS.background
+	return UIStyles.COLORS.surface_raised
 
 func _setup_content() -> void:
 	var main := add_content_to_panel(get_panel())
+
+	_scroll = ScrollContainer.new()
+	_scroll.name = "GridScroll"
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# A scroll floor, not the grid's own height: on a short frame the cells
+	# scroll instead of forcing the panel past its own bottom edge.
+	_scroll.custom_minimum_size.y = 120.0
+	main.add_child(_scroll)
 
 	_grid = GridContainer.new()
 	_grid.name = "Grid"
 	_grid.columns = COLS
 	_grid.custom_minimum_size.y = SLOT_SIZE * ROWS
+	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	main.add_child(_grid)
+	_scroll.add_child(_grid)
 
 	for i in range(COLS * ROWS):
 		var slot := _create_slot(i)
@@ -122,7 +198,37 @@ func _setup_content() -> void:
 	_info_label.name = "ItemInfo"
 	_info_label.text = "Select an item"
 	_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_info_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_info_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	info_panel.add_child(_info_label)
+	_base_fonts["ItemInfo"] = UIStyles.font_rung("body")
+
+	# How full the bag is. Without this line a player cannot see that one
+	# more drop will be refused.
+	_status_label = Label.new()
+	_status_label.name = "BagStatus"
+	_status_label.text = ""
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_status_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+	_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	main.add_child(_status_label)
+	_base_fonts["BagStatus"] = UIStyles.font_rung("small")
+
+	# An empty bag says so: a bare grid reads as a broken panel. ONE line and
+	# no auto-wrap: an auto-wrapping label in a VBox reports a minimum HEIGHT
+	# computed at a 1 px width, and that exploded the panel to 1469 px tall
+	# (round-78 probe: `EmptyState min (1, 917)`).
+	_empty_label = Label.new()
+	_empty_label.name = "EmptyState"
+	_empty_label.text = "Your bag is empty."
+	_empty_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_empty_label.custom_minimum_size.y = 20.0
+	_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_empty_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	_empty_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	main.add_child(_empty_label)
+	_base_fonts["EmptyState"] = UIStyles.font_rung("body")
 
 	var btn_row := HBoxContainer.new()
 	main.add_child(btn_row)
@@ -179,6 +285,9 @@ func _setup_standard_header() -> void:
 	header.move_child(header.get_node("CloseButton"), -1)
 
 func _on_open() -> void:
+	# Re-dock every open: an orientation flip or a window resize while the bag
+	# was closed must not leave it at a size the frame cannot show.
+	_dock_panel(get_panel())
 	_bind_service_signals()
 	_refresh_inventory()
 
@@ -194,7 +303,11 @@ func refresh_inventory() -> void:
 ## showed slot 2's item but Use drank slot 1), and reading only
 ## get_inventory_count() slots -- an item count -- hid the trailing items.
 func _refresh_inventory() -> void:
+	if _refreshing:
+		return
+	_refreshing = true
 	var comp: InventoryComponent = _get_inventory_component()
+	_bind_bag_signals(comp)
 	var slot_count: int = comp.get_total_slots() if comp else 0
 	_ensure_grid_slots(slot_count)
 
@@ -221,7 +334,30 @@ func _refresh_inventory() -> void:
 		if comp:
 			gold = comp.get_gold()
 		_gold_label.text = "Gold: %d" % gold
+
+	# The fill line and the empty state read the SAME component the grid does.
+	var used: int = comp.get_inventory_count() if comp else 0
+	if _status_label:
+		_status_label.text = "%d / %d slots" % [used, slot_count]
+	if _empty_label:
+		_empty_label.visible = used == 0
 	_refresh_ledger_line()
+	_refreshing = false
+
+## A bag that changes while the panel is open must repaint: the panel used to
+## listen only to `item_transferred`/`gold_transferred`, so a loot pickup (an
+## `item_added` on the component) left the open grid stale.
+func _bind_bag_signals(comp) -> void:
+	if comp == null or not is_instance_valid(comp):
+		return
+	if _bound_comp != comp:
+		_bound_comp = comp
+		for sig_name in ["item_added", "item_removed", "item_swapped"]:
+			if comp.has_signal(sig_name) and not comp.is_connected(sig_name, _on_bag_changed):
+				comp.connect(sig_name, _on_bag_changed)
+
+func _on_bag_changed(_a = null, _b = null) -> void:
+	_refresh_inventory()
 
 ## A bag larger than the default grid grows the grid, so no slot is hidden.
 func _ensure_grid_slots(count: int) -> void:
@@ -276,9 +412,14 @@ func _create_slot(index: int) -> PanelContainer:
 	slot.custom_minimum_size = Vector2(SLOT_SIZE, SLOT_SIZE)
 	slot.focus_mode = Control.FOCUS_ALL
 	slot.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
+	# A cell is a RAISED surface: painted with the panel's own background a
+	# cell was invisible, so an empty grid read as one flat plate.
+	# TWO pixels, not one: the client draws the 1280x720 canvas into a smaller
+	# window at about 0.5, and a 1 px border rounds away there (the round-78
+	# frame measured a cell edge at (27,28,40), i.e. no border at all).
+	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(cell_fill(),
 		UIStyles.COLORS.border,
-		1,
+		2,
 		"sm",
 		"xs"))
 
@@ -302,6 +443,7 @@ func _create_slot(index: int) -> PanelContainer:
 	count.name = "Count"
 	count.visible = false
 	slot.add_child(count)
+	_base_fonts["Count"] = UIStyles.font_rung("small")
 
 	slot.gui_input.connect(func(e: InputEvent) -> void: _on_slot_input(index, e))
 	return slot
@@ -313,6 +455,13 @@ func _clear_slot(slot: PanelContainer) -> void:
 	var count: Label = slot.get_node_or_null("Count")
 	if count:
 		count.visible = false
+	# An empty cell is unnamed and carries the plain border, whatever the
+	# last item in it was.
+	if "accessibility_name" in slot:
+		slot.set("accessibility_name", "")
+	var clear_style := slot.get_theme_stylebox("panel")
+	if clear_style is StyleBoxFlat:
+		(clear_style as StyleBoxFlat).border_color = UIStyles.COLORS.border
 	# An empty slot has nothing to inspect: drop the provider, or the previous
 	# item's tooltip would still answer the gesture.
 	slot.remove_meta(TooltipManager.META_PROVIDER)
@@ -334,6 +483,18 @@ func _set_slot_item(index: int, item: Item) -> void:
 		count.text = str(stack_size)
 		count.visible = true
 
+	# RARITY: the panel owned a rarity colour and never read it, so every
+	# cell looked the same. The border now states the item's tier, and the
+	# spoken name states the item, its tier and its count -- the cell used to
+	# carry no name at all, so a screen reader heard unnamed controls.
+	var style := slot.get_theme_stylebox("panel")
+	if style is StyleBoxFlat:
+		(style as StyleBoxFlat).border_color = _rarity_border(item)
+	var spoken := "%s, %s" % [item.display_name, GameTier.name_of(item.rarity)]
+	if stack_size > 1:
+		spoken += " x%d" % stack_size
+	UIStyles.apply_accessibility(slot, spoken, "Use, equip or drop this item")
+
 	# Inspect: hover on a pointer, long-press on a finger -- one attach, both
 	# modes (TooltipManager.attach). The native tooltip_text string it replaces
 	# was hover-only, so on touch an item's stats were unreachable.
@@ -347,6 +508,20 @@ func _rarity_name(rarity: int) -> String:
 
 func _get_rarity_color(rarity: int) -> Color:
 	return GameTier.color_of(rarity)
+
+## The border colour a cell states: the item's tier, or the plain border when
+## the cell is empty. Selection paints over it, and unselecting restores it.
+func _rarity_border(item) -> Color:
+	if item == null:
+		return UIStyles.COLORS.border
+	return _get_rarity_color(item.rarity)
+
+func _slot_border(index: int, selected: bool, high_contrast: bool = false) -> Color:
+	if selected:
+		return UIStyles.COLORS.accent_gold
+	if high_contrast:
+		return UIStyles.HIGH_CONTRAST_COLORS.border
+	return _rarity_border(_bag_item(index))
 
 func _get_item_icon(item: Item) -> Texture2D:
 	return IconResolver.get_item_icon(item)
@@ -457,8 +632,8 @@ func _set_slot_selected(index: int, selected: bool) -> void:
 		return
 	var slot: PanelContainer = _slots[index]
 	var style := slot.get_theme_stylebox("panel")
-	if style:
-		style.border_color = UIStyles.COLORS.accent_gold if selected else UIStyles.COLORS.border
+	if style is StyleBoxFlat:
+		(style as StyleBoxFlat).border_color = _slot_border(index, selected, _high_contrast)
 
 func _use_item(slot_index: int) -> void:
 	var comp: InventoryComponent = _get_inventory_component()

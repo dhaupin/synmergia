@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModelData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/model_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "marker_concord_stone"
+display_name = "Concord Stone"
+description = "The standing monolith a Concord Stone is read at. Terrain-generated box body, 0.7 x 2.2 x 0.7 m, pivot at the base centre."
+kind = 1
+asset_path = "res://data/models/markers/marker_concord_stone.glb"
+scale = 1.0
+source_path = "game/tools/gen_marker_models.gd"
+generator = "game/tools/gen_marker_models.gd"
+license = "MIT"

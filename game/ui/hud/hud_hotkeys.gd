@@ -15,8 +15,12 @@
 ## P party, G guild, F friends, J quests, B bank, K skill academy, H blacksmith,
 ## M world map, N faction, O settings, Y achievements, X transfer, R trade,
 ## T titles, V sky almanac, L lobby, U stable (or dismount when mounted),
-## F4 session, F5 room board, F7 chronicle, F8 combat log, F9 vote board,
-## TAB the panel ring / targeting.
+## F3 waypoints, F4 session, F5 room board, F7 chronicle, F8 combat log,
+## F9 vote board, TAB the panel ring / targeting.
+##
+## Every HUD stop in KeybindLaw needs a case HERE, or the key resolves and
+## then does nothing. `test_panel_openers` walks the law and fails a special
+## with no case by name.
 ##
 ## The phase matters: this runs in `_unhandled_input`, so a focused text field
 ## eats the key first and typing "q" in chat cannot open the quest log. TAB is
@@ -218,6 +222,9 @@ func _dispatch(action: String) -> void:
 		"combat_log":
 			_toggle_combat_log()
 			return
+		"waypoints":
+			_toggle_waypoints()
+			return
 	if action == "open_mounts":
 		_mount_or_stable()
 		return
@@ -251,6 +258,11 @@ func _handle_tab_cycling(shift: bool) -> void:
 
 
 func _handle_escape() -> void:
+	# The waypoint list is a HUD CHILD, not a MenuManager panel, so the back
+	# stack cannot see it. ESC closes the topmost thing the player is looking
+	# at: a visible waypoint list goes first, then the stack runs.
+	if _close_waypoints():
+		return
 	if not _mm:
 		return
 	# Round 8: ESC runs the FULL back stack (panel -> menu bar -> exit
@@ -325,6 +337,38 @@ func _toggle_combat_log() -> void:
 	var log := _hud.get_node_or_null("CombatLog")
 	if log != null and log.has_method("toggle_open"):
 		log.toggle_open()
+
+
+## F3: the waypoint list. `WaypointUI` shipped with `toggle_panel()` and no
+## caller, so a player could never open it (round 75). The node is resolved by
+## name wherever the HUD holds it; a missing node is logged once, not silently
+## swallowed.
+func _toggle_waypoints() -> void:
+	var ui := _waypoint_ui()
+	if ui == null:
+		_refuse_once("F3 is the waypoint list, but this HUD holds no WaypointUI")
+		return
+	if ui.has_method("toggle_panel"):
+		ui.toggle_panel()
+	elif "visible" in ui:
+		ui.visible = not ui.visible
+
+## Close the waypoint list if it is showing. True when this call closed it, so
+## the back gesture stops there.
+func _close_waypoints() -> bool:
+	var ui := _waypoint_ui()
+	if ui == null or not ("visible" in ui) or not ui.visible:
+		return false
+	if ui.has_method("hide_panel"):
+		ui.hide_panel()
+	else:
+		ui.visible = false
+	return true
+
+func _waypoint_ui() -> Node:
+	if _hud == null or not is_instance_valid(_hud):
+		return null
+	return _hud.get_node_or_null(NodePath("WaypointUI"))
 
 
 func _toggle_settings() -> void:

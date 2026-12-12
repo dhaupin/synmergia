@@ -21,6 +21,18 @@
 ##     the band used to re-solve to `max_visible = 0`, i.e. the notice was
 ##     swallowed into the queue with no visible row at all.
 ##
+##  4. the HUD SIBLING keep-out (round 68). Legs 1-3 host a bare face, so no
+##     leg ever exercised `_keep_out_rects()` against a real HUD panel -- the
+##     open round-66 item was "no frame shows a toast beside the minimap". A
+##     real 640x360 wasm frame now shows two cards through the real pipeline
+##     (`artifacts/play/round68/after_gate.png`): card 1 at frame x 433..533,
+##     the minimap at frame x 540..635, a 7 px gap and no overlap; the band was
+##     cut to the minimap's LEFT edge (canvas 861..1072 of a 1280 canvas).
+##     This leg pins that answer with the minimap's MEASURED in-world rect
+##     (canvas 1080, 12, 190, 276), and a negative control: hide the panel and
+##     the band must move back to the full 345 px column, so the leg cannot
+##     pass while the keep-out is dead.
+##
 ## Run: bash scripts/godot_test_runner.sh test_toast_band
 ## Exit 0 = every leg passed; any FAIL exits 1; zero checks exits 2.
 extends SceneTree
@@ -37,6 +49,15 @@ const HERO_CARD_H: float = 64.0
 ## A message far longer than any toast card: what a refusal, a quest reward or
 ## a loot line with a long item name can hand the toast pipeline.
 const LONG_CHARS: int = 900
+## The Minimap's rect as the live in-world HUD publishes it to the a11y stream
+## (canvas space, measured 2026-12-12 on the wasm client: `ui:GlobeWorld/
+## HudLayer/Minimap` = {x 1080, y 12, w 190, h 276}). The toast hand's law keeps
+## its column left of this rect.
+const MINIMAP_CANVAS_RECT := Rect2(1080.0, 12.0, 190.0, 276.0)
+## The real message the wasm frame carried: one long id token plus two zones.
+## A word it cannot break would widen the card past its band and over the map,
+## which is the exact defect this leg answers.
+const ID_TOKEN_TEXT := "gateway_zone_forest_meadow_to_zone_dungeon_forest_depths is in 'zone_forest_meadow'; you are in 'zone_village_center'"
 
 var _pass := 0
 var _fail := 0
@@ -57,6 +78,7 @@ func _initialize() -> void:
 	await _test_authored_band()
 	await _test_real_pipeline()
 	await _test_long_message()
+	await _test_hud_keep_out()
 	print("TOAST_BAND: %d passed, %d failed" % [_pass, _fail])
 	if _pass == 0:
 		print("FAIL: no assertions ran (script did not load or every check was skipped)")
@@ -292,5 +314,78 @@ func _test_long_message() -> void:
 	_check(outside == 0, "the long message's card is inside the window (%d off, cards %s)"
 		% [outside, cards.map(func(c): return c.get_global_rect())])
 	_check(full_text_kept >= 1, "the full sentence survives in the card's tooltip (%d)" % full_text_kept)
+	world.queue_free()
+	await process_frame
+
+
+## Leg 4: a REAL HUD panel is the keep-out. The face is hosted beside a Control
+## named `Minimap` at the rect the live HUD publishes, and a long id token is
+## fired through the pipeline. The band and every card must stay left of the
+## map; hiding the map must move the band back to the full column, so a dead
+## keep-out fails this leg instead of passing it.
+func _test_hud_keep_out() -> void:
+	var world: Node = await _install_hud()
+	if world == null:
+		_check(false, "the headless HudLayer installs for the keep-out leg")
+		return
+	var hud: Node = world.get_node("HudLayer")
+	var face: Node = hud.get_node_or_null("NotificationToast")
+	if face == null:
+		_check(false, "the keep-out leg found the toast face")
+		return
+	var map := Control.new()
+	map.name = "Minimap"
+	map.position = MINIMAP_CANVAS_RECT.position
+	map.size = MINIMAP_CANVAS_RECT.size
+	hud.add_child(map)
+	await process_frame
+	_clear(face)
+	(face as Control).size = WIDE
+	face.apply_viewport_size(WIDE)
+	await process_frame
+	var keep_out: Array = face.call("_keep_out_rects")
+	var saw_map := false
+	for k in keep_out:
+		if k is Rect2 and (k as Rect2).is_equal_approx(MINIMAP_CANVAS_RECT):
+			saw_map = true
+	_check(saw_map, "the face reads the Minimap sibling as a keep-out (%s)" % [keep_out])
+	_fire(face, ID_TOKEN_TEXT, "keepout:0")
+	await process_frame
+	await process_frame
+	await create_timer(0.6).timeout
+	var band := _stack_rect(face)
+	_check(not band.intersects(MINIMAP_CANVAS_RECT),
+		"the band keeps out of the minimap (%s vs map %s)" % [band, MINIMAP_CANVAS_RECT])
+	var cards := _cards(face)
+	_check(cards.size() >= 1, "the id-token message built a card (%d)" % cards.size())
+	var over_map := 0
+	var over_band := 0
+	var gap := INF
+	for card in cards:
+		var rect: Rect2 = card.get_global_rect()
+		if rect.intersects(MINIMAP_CANVAS_RECT):
+			over_map += 1
+		if rect.size.x > band.size.x + 0.5:
+			over_band += 1
+		gap = minf(gap, MINIMAP_CANVAS_RECT.position.x - rect.end.x)
+	_check(cards.size() >= 1 and over_map == 0,
+		"no card hangs over the minimap (%d of %d do, gap %.1f px)"
+			% [over_map, cards.size(), gap if gap != INF else -1.0])
+	_check(cards.size() >= 1 and over_band == 0,
+		"no card is wider than its band (%d of %d are, cards %s band %.1f)"
+			% [over_band, cards.size(), cards.map(func(c): return c.get_global_rect()), band.size.x])
+	# Negative control: hide the map and the SAME face must widen back to the
+	# authored 345 px column. A keep-out that never reached the law leaves the
+	# band here unchanged and fails this check.
+	_clear(face)
+	map.visible = false
+	face.call("_reflow")
+	await process_frame
+	var wide_band := _stack_rect(face)
+	_check(wide_band.size.x > band.size.x + 1.0,
+		"hiding the minimap widens the band back (%.1f -> %.1f)" % [band.size.x, wide_band.size.x])
+	_check(is_equal_approx(wide_band.position.x, WIDE.x - NotificationToast.STACK_EDGE - NotificationToast.STACK_WIDTH),
+		"with no map the band is the authored column (x %.1f)" % wide_band.position.x)
+	map.visible = true
 	world.queue_free()
 	await process_frame

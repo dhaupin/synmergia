@@ -490,6 +490,10 @@ func _announce_class_overflow() -> void:
 
 	hint.visible = not hidden_names.is_empty()
 	if not hint.visible:
+		# A strip that fits leaves NO text behind: a hidden label that still
+		# says "5 classes below the fold" is a stale claim one visibility
+		# flip away from being drawn (round 73).
+		hint.text = ""
 		return
 	var named: Array = hidden_names.slice(0, 3)
 	var suffix := "" if hidden_names.size() <= 3 else " and %d more" % (hidden_names.size() - 3)

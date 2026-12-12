@@ -24,8 +24,52 @@ var _panel: PanelContainer
 var _content: VBoxContainer
 
 ## Positioning
-var _offset: Vector2 = Vector2(10, 10)
+var _offset: Vector2 = Vector2(EDGE_GAP, EDGE_GAP)
 var _follow_mouse: bool = true
+
+## ============================================================================
+## THE PLACEMENT LAW (round 73)
+## ============================================================================
+## A tooltip is the only way to read an item's stats and an ability's cost, so
+## it has to be ON THE FRAME. The old body read the canvas, flipped at the
+## right and bottom edge, and then wrote the flipped position with no clamp --
+## a flipped panel could leave the frame by its whole width -- and nothing
+## bounded the size: a long description made a panel wider and taller than the
+## screen, because a wrapping Label only reports one word of minimum width and
+## the height was summed from those unwrapped minimums.
+##
+## Two sizes, two jobs (the same law `notification_toast.gd` learned in round
+## 36): `canvas` is where Control offsets live (the 1280x720 stretch canvas);
+## `drawn` is the window the player actually sees, and it alone decides
+## COMPACT, because a 1280x720 canvas drawn into a 640x360 frame is a small
+## screen whatever the canvas says.
+const EDGE_GAP: float = 10.0
+## The panel never touches the frame's edge.
+const SCREEN_EDGE: float = 8.0
+## The most of the frame a tooltip may take: wide window / compact window.
+const WIDTH_SHARE: float = 0.45
+const HEIGHT_SHARE: float = 0.72
+const WIDTH_SHARE_COMPACT: float = 0.34
+const HEIGHT_SHARE_COMPACT: float = 0.55
+## A window narrower or shorter than this is compact. One predicate, so the
+## law and its gate cannot disagree about what "compact" is.
+const COMPACT_BELOW_W: float = 1000.0
+const COMPACT_BELOW_H: float = 600.0
+## The narrowest a tooltip gets, whatever the frame (and the least it may
+## shrink to on a frame too small for that).
+const MIN_WIDTH: float = 200.0
+const MIN_WIDTH_FLOOR: float = 80.0
+## A font's line height, with the label's own breathing room.
+const LINE_FACTOR: float = 1.35
+
+## A headless gate cannot resize a window, so it hands the two sizes in.
+## Zero in every real build.
+var _canvas_override: Vector2 = Vector2.ZERO
+var _drawn_override: Vector2 = Vector2.ZERO
+## The size the last `_update_size` solved. Placement uses THIS, not
+## `get_combined_minimum_size()`: a Container reports its new minimum only
+## after it sorts, so the old body placed the panel with the PREVIOUS size.
+var _panel_size: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -54,8 +98,57 @@ func _setup_ui() -> void:
 
 
 func _process(_delta: float) -> void:
-	if visible and _follow_mouse:
+	# An owner can move under the panel (a scrolling list, a dragged window),
+	# so the position is re-solved while the panel is up, not only while the
+	# pointer is followed.
+	if visible:
 		_update_position()
+
+
+## Is a frame this COMPACT? Same rule as the toast face.
+static func is_compact_frame(drawn: Vector2) -> bool:
+	return drawn.x < COMPACT_BELOW_W or drawn.y < COMPACT_BELOW_H
+
+
+## The panel's size, for a content width and the two sizes of the frame.
+## Returns {"ok", "reason", "width", "max_height", "compact"}. A frame with
+## no size is REFUSED BY NAME; the caller keeps the narrow default.
+static func solve_size(content_min: Vector2, canvas: Vector2,
+		drawn: Vector2 = Vector2.ZERO) -> Dictionary:
+	if canvas.x < 1.0 or canvas.y < 1.0:
+		return {"ok": false, "compact": false, "width": MIN_WIDTH, "max_height": 0.0,
+			"reason": "no frame size (%.0fx%.0f): the tooltip cannot be measured" % [canvas.x, canvas.y]}
+	var seen: Vector2 = drawn if drawn.x >= 1.0 and drawn.y >= 1.0 else canvas
+	var compact: bool = is_compact_frame(seen)
+	var share_w: float = WIDTH_SHARE_COMPACT if compact else WIDTH_SHARE
+	var share_h: float = HEIGHT_SHARE_COMPACT if compact else HEIGHT_SHARE
+	var floor_w: float = minf(MIN_WIDTH, maxf(MIN_WIDTH_FLOOR, canvas.x - 2.0 * SCREEN_EDGE))
+	var ceiling: float = canvas.x * share_w
+	var width: float = clampf(content_min.x, floor_w, maxf(floor_w, ceiling))
+	return {"ok": true, "reason": "", "width": width,
+		"max_height": canvas.y * share_h, "compact": compact}
+
+
+## Where the panel goes. The owner first -- above it when that fits, else
+## below -- and the pointer second (right/below, flipped at the right and
+## bottom edge). EVERY answer is clamped into `bounds`, so a flip can never
+## take the panel off the frame.
+static func place(panel: Vector2, owner_rect: Rect2, pointer: Vector2,
+		bounds: Rect2, gap: float = EDGE_GAP) -> Vector2:
+	var pos := Vector2.ZERO
+	if owner_rect.size.x > 0.0 or owner_rect.size.y > 0.0:
+		pos = Vector2(owner_rect.position.x, owner_rect.position.y - panel.y - gap)
+		if pos.y < bounds.position.y:
+			pos.y = owner_rect.end.y + gap
+	else:
+		pos = pointer + Vector2(gap, gap)
+		if pos.x + panel.x > bounds.end.x:
+			pos.x = pointer.x - panel.x - gap
+		if pos.y + panel.y > bounds.end.y:
+			pos.y = pointer.y - panel.y - gap
+	pos.x = clampf(pos.x, bounds.position.x, maxf(bounds.position.x, bounds.end.x - panel.x))
+	pos.y = clampf(pos.y, bounds.position.y, maxf(bounds.position.y, bounds.end.y - panel.y))
+	return pos
 
 
 ## Place the panel next to the control that OWNS it when there is one. The old
@@ -66,26 +159,53 @@ func _process(_delta: float) -> void:
 func _update_position() -> void:
 	if not _panel:
 		return
-	var screen_size := get_viewport().get_visible_rect().size
-	var size := _panel.get_combined_minimum_size()
-	var pos: Vector2
-
+	var canvas := _canvas_size()
+	var size := _panel_size
+	if size.x < 1.0 or size.y < 1.0:
+		size = _panel.get_combined_minimum_size()
+	var bounds := Rect2(SCREEN_EDGE, SCREEN_EDGE,
+		maxf(1.0, canvas.x - 2.0 * SCREEN_EDGE), maxf(1.0, canvas.y - 2.0 * SCREEN_EDGE))
+	var owner_rect := Rect2()
 	if _owner != null and is_instance_valid(_owner) and _owner.is_inside_tree():
-		var r := _owner.get_global_rect()
-		pos = Vector2(r.position.x, r.position.y - size.y - _offset.y)
-		if pos.y < 0.0:
-			pos.y = r.end.y + _offset.y
-		pos.x = clampf(pos.x, 0.0, maxf(0.0, screen_size.x - size.x))
-		pos.y = clampf(pos.y, 0.0, maxf(0.0, screen_size.y - size.y))
-	else:
-		var mouse_pos := get_viewport().get_mouse_position()
-		pos = mouse_pos + _offset
-		if pos.x + size.x > screen_size.x:
-			pos.x = mouse_pos.x - size.x - _offset.x
-		if pos.y + size.y > screen_size.y:
-			pos.y = mouse_pos.y - size.y - _offset.y
+		owner_rect = _owner.get_global_rect()
+	var pointer := Vector2.ZERO
+	var vp := get_viewport()
+	if vp != null:
+		pointer = vp.get_mouse_position()
+	_panel.size = size
+	_panel.global_position = place(size, owner_rect, pointer, bounds, _offset.x)
 
-	_panel.global_position = pos
+
+## The size the law measures for GEOMETRY: the canvas the Control offsets
+## live in, or the explicit one a resize (or a gate) handed in.
+func _canvas_size() -> Vector2:
+	if _canvas_override.x >= 1.0 and _canvas_override.y >= 1.0:
+		return _canvas_override
+	var vp := get_viewport()
+	if vp != null:
+		return vp.get_visible_rect().size
+	return size
+
+
+## The size the player SEES: the window, not the stretch canvas. It is the
+## only input to compact vs wide.
+func _drawn_size() -> Vector2:
+	if _drawn_override.x >= 1.0 and _drawn_override.y >= 1.0:
+		return _drawn_override
+	if _canvas_override.x >= 1.0 and _canvas_override.y >= 1.0:
+		return _canvas_override
+	var w := get_window()
+	if w != null and w.size.x >= 1.0 and w.size.y >= 1.0:
+		return Vector2(w.size)
+	return _canvas_size()
+
+
+## The one door a gate (or a resize) uses to state the two sizes.
+func apply_frame_size(canvas: Vector2, drawn: Vector2 = Vector2.ZERO) -> void:
+	_canvas_override = canvas
+	_drawn_override = drawn
+	_update_size()
+	_update_position()
 
 
 ## ============================================================================
@@ -660,12 +780,114 @@ func _populate_quest_tooltip() -> void:
 		_add_line(desc, UIStyles.COLORS.text_secondary)
 
 
+## The width the content WANTS: a wrapping label's own unwrapped text width,
+## not its one-word minimum. Without this every tooltip would be as narrow as
+## its longest word.
+func _natural_width() -> float:
+	var w := MIN_WIDTH
+	if not _content:
+		return w
+	for child in _content.get_children():
+		if child.is_queued_for_deletion():
+			continue
+		if child is Label and (child as Label).autowrap_mode != TextServer.AUTOWRAP_OFF:
+			var lbl := child as Label
+			var font: Font = lbl.get_theme_font("font")
+			var fs: int = lbl.get_theme_font_size("font_size")
+			if font != null and fs > 0:
+				w = maxf(w, font.get_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+		elif child is Control:
+			w = maxf(w, (child as Control).get_combined_minimum_size().x)
+	return w
+
+
+## One line of a label, including its own leading.
+func _line_height(lbl: Label) -> float:
+	var font: Font = lbl.get_theme_font("font")
+	var fs: int = lbl.get_theme_font_size("font_size")
+	if font == null or fs <= 0:
+		return float(UIStyles.font_rung("body")) * LINE_FACTOR
+	return font.get_height(fs) * LINE_FACTOR
+
+
+## How many lines this label takes at this width.
+func _label_lines(lbl: Label, width: float) -> int:
+	var font: Font = lbl.get_theme_font("font")
+	var fs: int = lbl.get_theme_font_size("font_size")
+	if font == null or fs <= 0:
+		return 1
+	var measured := font.get_multiline_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT,
+		maxf(1.0, width), fs)
+	return maxi(1, int(ceil(measured.y / maxf(1.0, _line_height(lbl)))))
+
+
+## The panel's stylebox padding, so the text is measured at its real width.
+func _panel_padding() -> Vector2:
+	var sb := _panel.get_theme_stylebox("panel")
+	if sb == null:
+		return Vector2.ZERO
+	return Vector2(sb.get_margin(SIDE_LEFT) + sb.get_margin(SIDE_RIGHT),
+		sb.get_margin(SIDE_TOP) + sb.get_margin(SIDE_BOTTOM))
+
+
+## The content's height at a given text width, honouring each label's own
+## `max_lines_visible` (the clamp the height law applies).
+func _content_height(inner_w: float) -> float:
+	if not _content:
+		return 0.0
+	var total := 0.0
+	var rows := 0
+	for child in _content.get_children():
+		if child.is_queued_for_deletion():
+			continue
+		if child is Label and (child as Label).autowrap_mode != TextServer.AUTOWRAP_OFF:
+			var lbl := child as Label
+			var lines := _label_lines(lbl, inner_w)
+			if lbl.max_lines_visible > 0:
+				lines = mini(lines, lbl.max_lines_visible)
+			total += float(lines) * _line_height(lbl)
+		elif child is Control:
+			total += (child as Control).get_combined_minimum_size().y
+		rows += 1
+	if rows > 1:
+		total += float(rows - 1) * float(_content.get_theme_constant("separation"))
+	return total
+
+
 func _update_size() -> void:
-	# Auto-size based on content
+	# The size IS a law, not a sum of unwrapped minimums: a long description
+	# wraps to the frame's width share, and the last long line gives up its
+	# tail instead of growing the panel off the bottom of the screen. The full
+	# text is still spoken -- `_announce` reads the data, not the label.
 	if not _content or not _panel:
 		return
-	var height := 0.0
+	var canvas := _canvas_size()
+	var plan := solve_size(Vector2(_natural_width(), 0.0), canvas, _drawn_size())
+	var width: float = float(plan.get("width", MIN_WIDTH))
+	var max_h: float = float(plan.get("max_height", canvas.y))
+	var pad := _panel_padding()
+	var inner_w: float = maxf(1.0, width - pad.x)
+	_panel.custom_minimum_size.x = width
+	_content.custom_minimum_size.x = inner_w
 	for child in _content.get_children():
-		if child is Control:
-			height += (child as Control).get_combined_minimum_size().y
-	_panel.custom_minimum_size.y = maxi(60, height + 20)
+		if child is Label and (child as Label).autowrap_mode != TextServer.AUTOWRAP_OFF:
+			(child as Label).custom_minimum_size.x = inner_w
+			(child as Label).max_lines_visible = -1
+	var height := _content_height(inner_w) + pad.y
+	if height > max_h:
+		var trim: Label = null
+		for i in range(_content.get_child_count() - 1, -1, -1):
+			var c := _content.get_child(i)
+			if c is Label and (c as Label).autowrap_mode != TextServer.AUTOWRAP_OFF:
+				trim = c
+				break
+		while trim != null and height > max_h:
+			var lines := _label_lines(trim, inner_w)
+			var shown: int = lines if trim.max_lines_visible < 1 else trim.max_lines_visible
+			if shown <= 1:
+				break
+			trim.max_lines_visible = shown - 1
+			height = _content_height(inner_w) + pad.y
+	height = maxf(60.0, minf(height, maxf(max_h, 60.0)))
+	_panel.custom_minimum_size.y = height
+	_panel_size = Vector2(width, height)

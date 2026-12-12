@@ -26,6 +26,17 @@ func _load_quest_data(quest_id: String):
 	var ds = tree.root.get_node_or_null(NodePath("DataService")) if tree and tree.root else null
 	return ds.get_quest(quest_id) if ds and ds.has_method("get_quest") else null
 
+## An item's own name, for the reward row. The id is the fallback, never a
+## crash: a reward that names an item the catalog does not carry still reads.
+func _item_name(item_id: String) -> String:
+	var tree := Engine.get_main_loop() as SceneTree
+	var ds = tree.root.get_node_or_null(NodePath("DataService")) if tree and tree.root else null
+	if ds != null and ds.has_method("get_item"):
+		var item = ds.get_item(item_id)
+		if item != null and "display_name" in item and not str(item.display_name).is_empty():
+			return str(item.display_name)
+	return item_id
+
 ## QuestUI - Quest journal panel
 ## Shows active quests, objectives, and quest log
 
@@ -393,25 +404,21 @@ func _on_open() -> void:
 	refresh_quest_list()
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
-	# Update tab buttons
+	# The ARGUMENT is the setting (the old pass read the global instead and
+	# ignored its own parameter). A zero or negative scale is no scale.
+	var scale: float = text_scale if text_scale > 0.0 else 1.0
 	if _tab_buttons:
 		for btn in _tab_buttons:
 			if btn and is_instance_valid(btn):
 				btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-				var scale = UIStyles.get_text_scale()
-				var current_size: int = btn.get_theme_font_size("font_size")
-				if current_size > 0:
-					btn.add_theme_font_size_override("font_size", int(current_size * scale))
+				_apply_text_scale(btn, scale)
 
 	# Update quest list items
 	if _quest_list:
 		for child in _quest_list.get_children():
 			if child is Button:
 				child.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-				var scale = UIStyles.get_text_scale()
-				var current_size: int = child.get_theme_font_size("font_size")
-				if current_size > 0:
-					child.add_theme_font_size_override("font_size", int(current_size * scale))
+				_apply_text_scale(child, scale)
 			elif child is PanelContainer:
 				child.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 				var style: StyleBoxFlat = child.get_theme_stylebox("panel")
@@ -422,6 +429,20 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 					else:
 						style.bg_color = UIStyles.COLORS.background_dark
 						style.border_color = UIStyles.COLORS.border
+
+## Text scale applies to a BASE size captured once, never to the size the node
+## carries now. The old pass read `get_theme_font_size()` and multiplied it, so
+## two settings passes at 2x compounded to 4x.
+func _apply_text_scale(node: Control, scale: float) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	var base: int = int(node.get_meta("base_font_size", 0))
+	if base <= 0:
+		base = node.get_theme_font_size("font_size")
+		if base <= 0:
+			return
+		node.set_meta("base_font_size", base)
+	node.add_theme_font_size_override("font_size", maxi(1, int(round(float(base) * scale))))
 
 func _setup_content() -> void:
 	if mode == Mode.TRACKER:
@@ -485,6 +506,17 @@ func _connect_signals() -> void:
 		_questservice().quest_updated.connect(_on_quest_updated)
 		_questservice().quest_completed.connect(_on_quest_completed)
 		_questservice().quest_rewarded.connect(_on_quest_rewarded)
+		# A quest can also LEAVE the journal without being rewarded: a repeatable
+		# whose cadence elapses is erased (quest_reset), and a half-done one
+		# EXPIRES by name (quest_failed). Neither had a journal listener, so the
+		# list kept a row for a quest the service no longer held until the panel
+		# was reopened -- the tracker kept its "+1 more" line for it too.
+		if _questservice().has_signal("quest_reset") and not _questservice().quest_reset.is_connected(_on_quest_reset):
+			_questservice().quest_reset.connect(_on_quest_reset)
+		if _questservice().has_signal("quest_failed") and not _questservice().quest_failed.is_connected(_on_quest_failed):
+			_questservice().quest_failed.connect(_on_quest_failed)
+		if _questservice().has_signal("quest_unlocked") and not _questservice().quest_unlocked.is_connected(_on_quest_unlocked):
+			_questservice().quest_unlocked.connect(_on_quest_unlocked)
 
 	if mode == Mode.TRACKER:
 		_refresh_tracker()
@@ -507,13 +539,22 @@ func _on_tab_clicked(tab_id: int) -> void:
 
 	refresh_quest_list()
 
+## Clear a box NOW, not at the end of the frame. `queue_free()` on its own
+## leaves the old rows inside the container until the frame ends, so one
+## repaint drew the old rows AND the new ones stacked -- a scroll jump and a
+## momentary double list on every objective tick.
+func _clear_children(container: Node) -> void:
+	if container == null:
+		return
+	for child in container.get_children():
+		container.remove_child(child)
+		child.queue_free()
+
 func refresh_quest_list() -> void:
 	# _ready can reach here via _connect_signals before the list is built.
 	if _quest_list == null:
 		return
-	# Clear list
-	for child in _quest_list.get_children():
-		child.queue_free()
+	_clear_children(_quest_list)
 
 	var pmq := _pm()
 	var local_id: String = str(pmq.local_player.entity_id) if pmq and pmq.local_player else ""
@@ -593,7 +634,9 @@ func _quest_tooltip_data(quest_id: String, data: QuestData) -> Dictionary:
 	}
 
 func _get_quest_name(quest_id: String) -> String:
-	var progress: Dictionary = _questservice().get_quest_progress("", quest_id)
+	# The LIVE hero's progress, not "": progress is keyed by player, so an empty
+	# id always missed and the whole first branch was dead work.
+	var progress: Dictionary = _questservice().get_quest_progress(_local_entity_id(), quest_id)
 	if not progress.is_empty():
 		var data: QuestData = progress.get("data")
 		if data:
@@ -611,9 +654,7 @@ func _on_quest_selected(quest_id: String) -> void:
 	_show_quest_detail(quest_id)
 
 func _show_quest_detail(quest_id: String) -> void:
-	# Clear detail
-	for child in _quest_detail.get_children():
-		child.queue_free()
+	_clear_children(_quest_detail)
 
 	var pmq := _pm()
 	var local_id: String = str(pmq.local_player.entity_id) if pmq and pmq.local_player else ""
@@ -630,9 +671,12 @@ func _show_quest_detail(quest_id: String) -> void:
 			return
 		state = QuestData.QuestState.AVAILABLE
 
-	# Quest title
+	# Quest title. Wrapped: an authored name is data, and a long one used to
+	# push its minimum width past the panel's rect and draw outside the column.
 	var title := Label.new()
+	title.name = "QuestTitle"
 	title.text = data.display_name if data else quest_id
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD
 	title.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	_quest_detail.add_child(title)
 
@@ -664,7 +708,6 @@ func _show_quest_detail(quest_id: String) -> void:
 	_quest_detail.add_child(obj_header)
 
 	# Objectives list
-	var objectives: Array = progress.get("objectives", [])
 	for obj_text in _questservice().get_quest_objectives_text(local_id, quest_id):
 		var obj_label := RichTextLabel.new()
 		obj_label.bbcode_enabled = true
@@ -677,41 +720,178 @@ func _show_quest_detail(quest_id: String) -> void:
 		obj_label.custom_minimum_size.y = 20
 		_quest_detail.add_child(obj_label)
 
+	# What the quest PAYS. A player deciding whether to accept must see it, and
+	# the panel's own description already promised it.
+	var reward_text := ", ".join(reward_lines(data))
+	if not reward_text.is_empty():
+		var rewards_row := Label.new()
+		rewards_row.name = "QuestRewards"
+		rewards_row.theme_type_variation = "MutedLabel"
+		rewards_row.autowrap_mode = TextServer.AUTOWRAP_WORD
+		rewards_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rewards_row.text = "Reward: %s" % reward_text
+		UIStyles.apply_accessibility(rewards_row, "Reward", reward_text, Control.FOCUS_NONE)
+		_quest_detail.add_child(rewards_row)
+
 	# State-specific actions
 	var action_container := HBoxContainer.new()
 	action_container.custom_minimum_size.y = 40
 	_quest_detail.add_child(action_container)
 
-	match state:
-		QuestData.QuestState.AVAILABLE:
-			var accept_btn := Button.new()
-			accept_btn.text = "Accept Quest"
-			accept_btn.focus_mode = Control.FOCUS_ALL
-			accept_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-			accept_btn.pressed.connect(_on_accept_quest.bind(quest_id))
-			action_container.add_child(accept_btn)
+	# What the journal may do, from ONE law (journal_action): a quest with an
+	# authored giver or turn-in body is taken and paid at that body, because the
+	# dialogue door refuses anyone else (round 75). A giverless quest is
+	# granted by the world, so the journal keeps its button.
+	var action := journal_action(data, state)
+	if action == "accept":
+		var accept_btn := Button.new()
+		accept_btn.text = "Accept Quest"
+		accept_btn.focus_mode = Control.FOCUS_ALL
+		accept_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+		accept_btn.pressed.connect(_on_accept_quest.bind(quest_id))
+		action_container.add_child(accept_btn)
+	elif action.begins_with("giver:"):
+		var giver_row := Label.new()
+		giver_row.name = "QuestGiverRow"
+		giver_row.theme_type_variation = "MutedLabel"
+		giver_row.autowrap_mode = TextServer.AUTOWRAP_WORD
+		giver_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		giver_row.text = "Offered by %s. Talk to them to accept." % action.trim_prefix("giver:")
+		UIStyles.apply_accessibility(giver_row, "Quest giver", giver_row.text, Control.FOCUS_NONE)
+		action_container.add_child(giver_row)
+	elif action == "turn_in":
+		var turn_in_btn := Button.new()
+		turn_in_btn.text = "Turn In"
+		turn_in_btn.add_theme_color_override("font_color", UIStyles.COLORS.success)
+		turn_in_btn.focus_mode = Control.FOCUS_ALL
+		turn_in_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+		turn_in_btn.pressed.connect(_on_turn_in_quest.bind(quest_id))
+		action_container.add_child(turn_in_btn)
+	elif action.begins_with("turn_in:"):
+		var where_row := Label.new()
+		where_row.name = "QuestTurnInRow"
+		where_row.theme_type_variation = "MutedLabel"
+		where_row.autowrap_mode = TextServer.AUTOWRAP_WORD
+		where_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		where_row.text = "Ready to hand in to %s." % action.trim_prefix("turn_in:")
+		UIStyles.apply_accessibility(where_row, "Turn in to", where_row.text, Control.FOCUS_NONE)
+		action_container.add_child(where_row)
+	elif state == QuestData.QuestState.IN_PROGRESS:
+		var abandon_btn := Button.new()
+		abandon_btn.text = "Abandon"
+		abandon_btn.theme_type_variation = "DangerButton"
+		abandon_btn.focus_mode = Control.FOCUS_ALL
+		abandon_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+		abandon_btn.pressed.connect(_on_abandon_quest.bind(quest_id))
+		action_container.add_child(abandon_btn)
 
-		QuestData.QuestState.COMPLETE:
-			var turn_in_btn := Button.new()
-			turn_in_btn.text = "Turn In"
-			turn_in_btn.add_theme_color_override("font_color", UIStyles.COLORS.success)
-			turn_in_btn.focus_mode = Control.FOCUS_ALL
-			turn_in_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-			turn_in_btn.pressed.connect(_on_turn_in_quest.bind(quest_id))
-			action_container.add_child(turn_in_btn)
+## The reward row states what the TURN-IN PAYS.
+## `QuestService._apply_rewards` folds the structured `rewards` array first and
+## reads the scalar xp/gold/faction/title exports ONLY as a fallback, because
+## the catalog authors both forms for the same numbers (Wolf Hunt carries
+## `rewards` gold 100 + experience 150 AND `gold_reward` 100 / `xp_reward` 150).
+## `QuestData.get_reward_summary()` is a SECOND fold that does not know that
+## precedence -- it counts both forms, so it would read "150 XP, 150 XP" for the
+## starter quest. The panel therefore folds with the payment's precedence here,
+## and `test_quest_ui_readout` compares this text against the summary the service
+## really pays on turn-in.
+## PATCH FOR THE SERVICE OWNER: move this fold to `QuestData.reward_preview()`
+## and have `_apply_rewards` read it, so one fold serves the payment and the
+## journal; this function then returns `data.reward_preview()`.
+## What the journal may offer for this quest, as DATA so a receipt can ask it
+## without mounting a panel: "accept" / "giver:<name>" for an available quest,
+## "turn_in" / "turn_in:<name>" for a finished one, "" for none, and
+## "abandon" for a quest in progress. Named bodies are resolved to words here,
+## once, so the panel and any future caller cannot disagree.
+static func journal_action(quest: QuestData, state: int) -> String:
+	if quest == null:
+		return ""
+	if state == QuestData.QuestState.AVAILABLE:
+		var giver := str(quest.giver_npc_id)
+		if giver.is_empty():
+			return "accept"
+		return "giver:%s" % _npc_display(giver)
+	if state == QuestData.QuestState.COMPLETE:
+		var by := str(quest.turn_in_npc_id)
+		if by.is_empty():
+			return "turn_in"
+		return "turn_in:%s" % _npc_display(by)
+	if state == QuestData.QuestState.IN_PROGRESS:
+		return "abandon"
+	return ""
 
-		QuestData.QuestState.IN_PROGRESS:
-			var abandon_btn := Button.new()
-			abandon_btn.text = "Abandon"
-			abandon_btn.theme_type_variation = "DangerButton"
-			abandon_btn.focus_mode = Control.FOCUS_ALL
-			abandon_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-			abandon_btn.pressed.connect(_on_abandon_quest.bind(quest_id))
-			action_container.add_child(abandon_btn)
+## The spoken name of an NPC id, falling back to a readable id. Static so the
+## pure journal law above can name a body without a panel or a scene tree.
+static func _npc_display(npc_id: String) -> String:
+	if npc_id.is_empty():
+		return "the quest giver"
+	# A static function cannot name an autoload identifier (the parser refuses
+	# it: "Identifier not found: DataService"), so the catalog is reached
+	# through the main loop. Without a tree the id is humanised instead.
+	var loop := Engine.get_main_loop()
+	if loop is SceneTree:
+		var ds = (loop as SceneTree).root.get_node_or_null("DataService")
+		if ds != null and ds.has_method("get_npc"):
+			var npc = ds.get_npc(npc_id)
+			if npc != null and str(npc.get("display_name")) != "":
+				return str(npc.get("display_name"))
+	return npc_id.replace("_", " ").capitalize()
+
+func reward_lines(data: QuestData) -> Array[String]:
+	var lines: Array[String] = []
+	if data == null:
+		return lines
+	var xp: int = 0
+	var gold: int = 0
+	var has_xp: bool = false
+	var has_gold: bool = false
+	var items: Array = []
+	var reputation: Dictionary = {}
+	var titles: Array = []
+	for reward in data.rewards:
+		if not reward is Dictionary:
+			continue
+		var rtype: String = str(reward.get("type", ""))
+		var rid: String = str(reward.get("id", ""))
+		var amount: int = int(reward.get("quantity", 0))
+		match rtype:
+			"experience", "xp":
+				has_xp = true
+				xp += amount
+			"gold":
+				has_gold = true
+				gold += amount
+			"item":
+				items.append([rid, int(reward.get("quantity", 1))])
+			"reputation", "faction":
+				reputation[rid] = int(reputation.get(rid, 0)) + amount
+			"title":
+				titles.append(rid)
+	if not has_xp:
+		xp += int(data.xp_reward)
+	if not has_gold:
+		gold += int(data.gold_reward)
+	if not data.faction_reward.is_empty() and int(data.faction_amount) != 0:
+		reputation[data.faction_reward] = int(reputation.get(data.faction_reward, 0)) + int(data.faction_amount)
+	if not data.title_reward.is_empty():
+		titles.append(data.title_reward)
+	if xp > 0:
+		lines.append("%d XP" % xp)
+	if gold > 0:
+		lines.append("%d Gold" % gold)
+	for entry in items:
+		lines.append("Item: %s x%d" % [_item_name(str(entry[0])), int(entry[1])])
+	for faction in reputation.keys():
+		var rep: int = int(reputation[faction])
+		lines.append("Reputation: %s %s" % [("+%d" % rep) if rep > 0 else str(rep), str(faction)])
+	for title_id in titles:
+		if str(title_id).is_empty():
+			continue
+		lines.append("Title: %s" % str(title_id))
+	return lines
 
 func _show_empty_detail() -> void:
-	for child in _quest_detail.get_children():
-		child.queue_free()
+	_clear_children(_quest_detail)
 
 	var empty := Label.new()
 	empty.text = "Select a quest to view details"
@@ -786,6 +966,31 @@ func _on_quest_completed(player_id: String, quest_id: String) -> void:
 		return
 	if player_id == _local_entity_id():
 		refresh_quest_list()
+
+## A quest the service no longer holds (cadence elapsed) must leave both
+## surfaces. The tracker is redrawn wholesale, so one refresh is enough there.
+func _on_quest_reset(player_id: String, _quest_id: String) -> void:
+	_after_service_change(player_id)
+
+func _on_quest_failed(player_id: String, _quest_id: String, _reason: String) -> void:
+	_after_service_change(player_id)
+
+## A turn-in can offer the next step of a chain: the Available tab changed.
+func _on_quest_unlocked(player_id: String, _quest_id: String) -> void:
+	_after_service_change(player_id)
+
+func _after_service_change(player_id: String) -> void:
+	if player_id != _local_entity_id():
+		return
+	if mode == Mode.TRACKER:
+		_refresh_tracker()
+		return
+	if _quest_list == null:
+		return
+	refresh_quest_list()
+	# The open detail may be the quest that just left the service.
+	if _selected_quest != "":
+		_show_quest_detail(_selected_quest)
 
 
 func _on_quest_rewarded(player_id: String, quest_id: String, rewards: Dictionary) -> void:

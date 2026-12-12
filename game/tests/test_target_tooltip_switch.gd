@@ -15,6 +15,7 @@ extends SceneTree
 ## Run: godot --headless --path . --script res://tests/test_target_tooltip_switch.gd
 
 const Entity = preload("res://core/entities/entity.gd")
+const ResourceScan = preload("res://core/frame/srv/resource_scan.gd")
 
 var _pass := 0
 var _fail := 0
@@ -78,6 +79,29 @@ func _run() -> void:
 	tm.clear_target()
 	await _past_hide_timer()
 	_check(not tip.visible, "clearing the target hides the tooltip")
+
+	# --- the action vocabulary is one table, and it names every schema verb ---
+	# A schema action with no words used to render as a capitalised id (a bout
+	# stone's chip read "Queue_bout"). Round 73 put the words in ONE table that
+	# the context menu reads too; a new action with no row must fail here.
+	var wordless: Array = []
+	var schemas_seen: int = 0
+	for path in ResourceScan.list_resources("res://data/targets"):
+		var schema: Resource = load(path)
+		if schema == null:
+			continue
+		schemas_seen += 1
+		for action_id in schema.available_actions:
+			if String(tip.call("_get_action_name", str(action_id))) == "":
+				wordless.append("%s:%s" % [schema.id, action_id])
+	_check(schemas_seen > 0, "the target records were walked (%d)" % schemas_seen)
+	_check(wordless.is_empty(), "every schema action has words (wordless=%s)" % str(wordless))
+	_check(String(tip.call("_get_action_name", "queue_bout")) == "Queue for Bout",
+		"the bout verb's words (%s)" % String(tip.call("_get_action_name", "queue_bout")))
+	_check(String(tip.call("_get_action_name", "bogus_verb")) == "",
+		"an action with no row is refused, not capitalised (%s)" % String(tip.call("_get_action_name", "bogus_verb")))
+	_check(String(tip.call("_get_action_name", "enter")) == "Enter",
+		"a gateway verb keeps its one word (%s)" % String(tip.call("_get_action_name", "enter")))
 
 	tip.queue_free()
 	a.queue_free()

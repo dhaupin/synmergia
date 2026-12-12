@@ -21,6 +21,9 @@ extends Node3D
 const INTERACT_RANGE: float = 4.0
 
 @export var display_name: String = "Concord Stone"
+## The monolith is a REGISTRY mesh (labs/prd-models.md): one ModelData
+## record names the asset, and MarkerBody mounts it. No GLB path lives here.
+@export var model_id: String = "marker_concord_stone"
 
 var _crystal: MeshInstance3D = null
 var _pulse_time: float = 0.0
@@ -96,15 +99,18 @@ func _build_visuals() -> void:
 		_crystal = get_node_or_null("Crystal") as MeshInstance3D
 		_body_mat = MarkerMaterial.adopt(get_node_or_null("Monolith") as MeshInstance3D)
 		return
-	var mono_mesh := BoxMesh.new()
-	mono_mesh.size = Vector3(0.7, 2.2, 0.7)
-	_body_mat = MarkerMaterial.build(Color(0.22, 0.26, 0.3, 1), 0.9)
-	mono_mesh.material = _body_mat
-	var mono := MeshInstance3D.new()
-	mono.name = "Monolith"
-	mono.mesh = mono_mesh
-	mono.position = Vector3(0, 1.1, 0)
-	add_child(mono)
+	var mount := MarkerBody.mount(self, model_id, {
+		"albedo": Color(0.22, 0.26, 0.3, 1),
+		"roughness": 0.9,
+		"size": Vector3(0.7, 2.2, 0.7),
+		"seat": Vector3(0, 1.1, 0),
+	})
+	if not str(mount.get("refusal", "")).is_empty():
+		GameLog.warn("ConcordStone: " + str(mount["refusal"]))
+	_body_mat = mount["material"]
+	var mono: MeshInstance3D = mount["mesh"]
+	if mono != null:
+		mono.name = "Monolith"
 
 	var cry_mesh := BoxMesh.new()
 	cry_mesh.size = Vector3(0.4, 0.4, 0.4)

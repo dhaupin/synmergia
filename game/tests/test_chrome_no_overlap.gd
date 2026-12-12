@@ -238,5 +238,65 @@ func _measure_size(size: Vector2) -> void:
 			_check(not _collides(card, tracker.get_global_rect()),
 				"%s: the card does not cover the quest tracker (card %s, tracker %s)"
 					% [str(size), card, tracker.get_global_rect()])
+
+	# --- the effects chrome (round 78) ----------------------------------
+	# A fresh hero saw a green "Buffs:" and a red "Debuffs:" with no icon under
+	# either, plus two filter chips explaining an empty list
+	# (artifacts/play/round77/01_hud.png). Nothing to show draws nothing.
+	var buffs := hud.get_node_or_null("BuffBar") as Control
+	_check(buffs != null, "%s: the effects widget is mounted" % str(size))
+	if buffs != null:
+		var drawn := 0
+		for row_name in ["Buffs Row", "Debuffs Row", "Filter Bar"]:
+			var row := buffs.find_child(row_name, true, false) as Control
+			if row != null and row.visible:
+				drawn += 1
+		_check(drawn == 0,
+			"%s: an empty effect list draws no header and no filter chip (%d drawn)"
+				% [str(size), drawn])
+
+	# --- the layer strip stays in its plaque (round 78) -----------------
+	# Thirteen chips in a 34 px plaque: a third row used to paint BELOW the
+	# plaque, outside the minimap's own rect.
+	var toggles := minimap.find_child("LayerToggles", true, false) as Control
+	_check(toggles != null, "%s: the minimap carries its layer strip" % str(size))
+	if toggles != null:
+		var map_rect: Rect2 = minimap.get_global_rect()
+		var strip: Rect2 = toggles.get_global_rect()
+		var chips := 0
+		var inside := 0
+		var spill := ""
+		var rows: Array[float] = []
+		for child in toggles.get_children():
+			if not (child is Control) or not (child as Control).visible:
+				continue
+			chips += 1
+			var chip_rect: Rect2 = (child as Control).get_global_rect()
+			if map_rect.encloses(chip_rect):
+				inside += 1
+			elif spill == "":
+				spill = "%s at %s" % [(child as Control).name, chip_rect]
+			if not rows.has(chip_rect.position.y):
+				rows.append(chip_rect.position.y)
+		_check(chips == 12, "%s: the strip holds exactly the 12 layer chips (%d)" % [str(size), chips])
+		_check(inside == chips,
+			"%s: every layer chip paints inside the minimap (%d/%d, first spill %s)"
+				% [str(size), inside, chips, spill])
+		_check(rows.size() <= 2,
+			"%s: the 12 chips fit in the plaque's two rows (%d rows at y %s)"
+				% [str(size), rows.size(), str(rows)])
+		_check(map_rect.encloses(strip),
+			"%s: the strip itself is inside the minimap (strip %s, map %s)"
+				% [str(size), strip, map_rect])
+		# The map chip is a different action; it sits by the slider, never in
+		# the layer strip (as the 13th chip it spilled onto a third row).
+		var map_btn := minimap.find_child("MapButton", true, false) as Control
+		_check(map_btn != null and map_btn.visible, "%s: the world-map chip exists" % str(size))
+		if map_btn != null:
+			_check(map_rect.encloses(map_btn.get_global_rect()),
+				"%s: the map chip paints inside the minimap (%s)" % [str(size), map_btn.get_global_rect()])
+			_check(not _collides(map_btn.get_global_rect(), strip),
+				"%s: the map chip does not sit in the layer strip (%s vs %s)"
+					% [str(size), map_btn.get_global_rect(), strip])
 	vp.queue_free()
 	await process_frame

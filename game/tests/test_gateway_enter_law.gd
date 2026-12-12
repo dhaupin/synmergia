@@ -184,6 +184,17 @@ func _run() -> void:
 	var stone_id := "arena_stone_" + STONE_ZONE
 	_check(not _tm.get_targetable(stone_id).is_empty(),
 		"the shipped stone registers as a targetable (%s)" % stone_id)
+	# Round 68: a queue stone publishes the QUEUE, a gate publishes ENTER.
+	# The label on its row is read off this list, so an `enter` here was a lie.
+	var stone_schema := String(_tm.get_targetable(stone_id).get("schema_id", ""))
+	_check(stone_schema == "bout_stone",
+		"a queue stone registers with the bout_stone schema", stone_schema)
+	var stone_acts: Array = _tm.get_available_actions_for(stone_id)
+	_check(stone_acts.size() == 1 and String(stone_acts[0]) == "queue_bout",
+		"the stone publishes the queue verb", str(stone_acts))
+	var gate_acts: Array = _tm.get_available_actions_for(door)
+	_check(gate_acts.has("enter") and not gate_acts.has("queue_bout"),
+		"a real gate still publishes enter and not the queue", str(gate_acts))
 	var entered: Dictionary = _tm.execute_action_on("enter", stone_id, STONE_BODY_ID)
 	print("  enter(%s) -> %s" % [stone_id, str(entered)])
 	_check(bool(entered.get("success", false)),

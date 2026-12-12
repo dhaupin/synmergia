@@ -18,6 +18,10 @@ func _init() -> void:
 	_test_fade_is_modulate()
 	_test_crit_size_is_cached()
 	_test_finished_number_is_retired()
+	_test_plain_spawn_resets_crit_size()
+	_test_crit_shadow_fades_with_the_number()
+	_test_no_camera_draws_nothing()
+	_test_active_cap_retires_the_oldest()
 	print("test_damage_numbers_fade: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -86,6 +90,89 @@ func _test_finished_number_is_retired() -> void:
 	dn.call("_process", 0.0)
 	_check("the finished number is hidden", not label.visible)
 	_check("the finished number leaves the list", (dn.get("_active_numbers") as Array).is_empty())
+	dn.queue_free()
+
+
+## The pool is REUSED, so a crit used to leave its 1.5x size on the label: the
+## next plain hit drew at the crit rung until the pool cycled. Measured before
+## the fix: a plain spawn on a label last styled as a crit kept 48 px on a 32 px
+## record. The one spawn-style law resets it every time.
+func _test_plain_spawn_resets_crit_size() -> void:
+	var dn: CanvasLayer = DamageNumbersScript.new()
+	dn.set("_font_size", 32)
+	var label := Label.new()
+	dn.add_child(label)
+	dn.call("_apply_spawn_style", label, true)
+	var crit_size: int = label.get_theme_font_size("font_size")
+	_check("a crit spawn styles the label at the crit rung", crit_size > 32, "%d px" % crit_size)
+
+	dn.call("_apply_spawn_style", label, false)
+	_check("the next plain spawn resets the size to the authored rung",
+		label.get_theme_font_size("font_size") == 32,
+		"%d px (was %d)" % [label.get_theme_font_size("font_size"), crit_size])
+	_check("the plain spawn resets the fade", is_equal_approx(label.modulate.a, 1.0),
+		"modulate.a = %f" % label.modulate.a)
+	dn.queue_free()
+
+
+## A crit draws a black shadow. It was added as a plain label and never faded,
+## so the number turned into an opaque black glyph in its last frames.
+func _test_crit_shadow_fades_with_the_number() -> void:
+	var dn: CanvasLayer = DamageNumbersScript.new()
+	dn.set("_font_size", 32)
+	var label := Label.new()
+	dn.add_child(label)
+	var shadow := Label.new()
+	dn.add_child(shadow)
+	var anim := _anim(label, 0.75, true)
+	anim["outline"] = shadow
+	dn.get("_active_numbers").append(anim)
+	dn.call("_process", 0.0)
+	_check("the crit shadow fades with its number",
+		absf(shadow.modulate.a - label.modulate.a) < 0.02,
+		"shadow %f vs number %f" % [shadow.modulate.a, label.modulate.a])
+
+	anim["start_time"] = Time.get_ticks_msec() / 1000.0 - 2.0
+	dn.call("_process", 0.0)
+	_check("a retired crit takes its shadow with it", not shadow.visible)
+	dn.queue_free()
+
+
+## A blow with no camera has no screen point. It used to dereference a null
+## camera on every hit -- one engine error per blow. It now draws nothing.
+func _test_no_camera_draws_nothing() -> void:
+	var dn: CanvasLayer = DamageNumbersScript.new()
+	dn.set("_font_size", 32)
+	var target := Node3D.new()
+	dn.add_child(target)
+	dn.call("show_damage", target, 7, false, "physical")
+	_check("a blow with no camera draws no number",
+		(dn.get("_active_numbers") as Array).is_empty(),
+		"%d numbers" % (dn.get("_active_numbers") as Array).size())
+	dn.queue_free()
+
+
+## The pool is 50 labels and the old code grew it without a bound: a raid AoE
+## could allocate hundreds of labels that never come back. The cap retires the
+## OLDEST number so a busy frame never runs away.
+func _test_active_cap_retires_the_oldest() -> void:
+	var dn: CanvasLayer = DamageNumbersScript.new()
+	dn.set("_font_size", 32)
+	var oldest := Label.new()
+	dn.add_child(oldest)
+	oldest.visible = true
+	var anims: Array = dn.get("_active_numbers")
+	var cap: int = int(DamageNumbersScript.POOL_SIZE)
+	for i in range(cap):
+		var label := oldest if i == 0 else Label.new()
+		if i != 0:
+			dn.add_child(label)
+		anims.append(_anim(label, 0.1, false))
+	dn.call("_cap_active")
+	_check("the cap makes room before the next spawn", anims.size() == cap - 1, "%d" % anims.size())
+	_check("the oldest number is the one retired", not oldest.visible)
+	anims.append(_anim(Label.new(), 0.05, false))
+	_check("the new number fits the pool again", anims.size() == cap, "%d" % anims.size())
 	dn.queue_free()
 
 

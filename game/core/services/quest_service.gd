@@ -43,6 +43,10 @@ var _reset_handles: Dictionary = {}
 var _queued_resets: Dictionary = {}
 ## The last cadence refusal this service gave, in words a caller can print.
 var last_reset_refusal: String = ""
+## The last accept/turn-in refusal this service gave, in words a caller can
+## print. A door that answered only `false` left the player with nothing to
+## read: the dialogue action logged "choice FAILED" and no reason (round 74).
+var last_refusal: String = ""
 
 ## Signals
 signal quest_accepted(player_id: String, quest_id: String)
@@ -806,23 +810,29 @@ func _load_quest_data(quest_id: String) -> QuestData:
 ## QUEST ACCEPTANCE
 ## ============================================================================
 
-func accept_quest(player_id: String, quest_id: String) -> bool:
-	# QoS: Rate limit quest accepts
-	if QoSService and not QoSService.rate_limit(player_id, "quest_accept"):
-		return false
-
+## Why this player cannot accept this quest, in words. An empty answer means
+## allowed. ONE law: `accept_quest` is a thin read of it, so the caller that
+## asks first and the door that acts can never disagree.
+func accept_refusal(player_id: String, quest_id: String, from_npc_id: String = "") -> String:
 	# Security: Validate quest_id format
 	if not _is_valid_quest_id(quest_id):
-		return false
+		return "That is not a quest id."
+	var quest := _load_quest_data(quest_id)
+	if quest == null:
+		return "No such quest: %s" % quest_id
 
 	var availability := check_quest_availability(player_id, quest_id)
 	if not availability.available:
-		GameLog.warn("QuestService: Cannot accept quest - %s" % availability.reason)
-		return false
+		return str(availability.reason)
 
-	var quest := _load_quest_data(quest_id)
-	if not quest:
-		return false
+	# The giver is checked ONLY when the caller knows who is speaking. A quest
+	# offered by one authored body is not offered by every NPC in the village.
+	if from_npc_id != "" and str(quest.giver_npc_id) != "" and from_npc_id != str(quest.giver_npc_id):
+		return "This quest is not offered here."
+
+	# The authored active cap was declared and read by nothing.
+	if _count_live_quests(player_id) >= MAX_ACTIVE_QUESTS:
+		return "You carry too many quests (%d)." % MAX_ACTIVE_QUESTS
 
 	# A repeatable quest with no authored cadence is refused by NAME: a daily
 	# that cannot come back is a data bug, and a made-up 24 h default would hide
@@ -831,8 +841,71 @@ func accept_quest(player_id: String, quest_id: String) -> bool:
 		var data_refusal := cadence_refusal(quest_id, quest)
 		if data_refusal != "":
 			last_reset_refusal = data_refusal
-			GameLog.warn("QuestService refuses to accept: %s" % data_refusal)
-			return false
+			return data_refusal
+	return ""
+
+## Why this player cannot turn this quest in, in words. An empty answer means
+## allowed; `turn_in_quest` is a thin read of it (same ONE-law shape).
+func turn_in_refusal(player_id: String, quest_id: String, by_npc_id: String = "") -> String:
+	var data: Dictionary = _player_quests.get(player_id, {})
+	if not data.has(quest_id):
+		return "You do not have this quest."
+	var state: int = int(data[quest_id].get("state", QuestData.QuestState.LOCKED))
+	if state == QuestData.QuestState.REWARDED:
+		return "This quest is already paid."
+	if state != QuestData.QuestState.COMPLETE:
+		return "This quest is not finished yet."
+	var quest: QuestData = data[quest_id].get("data")
+	if quest == null:
+		return "The record for this quest is missing."
+	# Same rule as the giver: checked only when the caller knows the body.
+	if by_npc_id != "" and str(quest.turn_in_npc_id) != "" and by_npc_id != str(quest.turn_in_npc_id):
+		return "Take this back to %s." % _npc_display(str(quest.turn_in_npc_id))
+	return ""
+
+## Quests that still hold a slot: accepted and unfinished. A REWARDED quest
+## does not count (it is history), a COMPLETE one waiting for its giver does.
+func _count_live_quests(player_id: String) -> int:
+	var count := 0
+	var data: Dictionary = _player_quests.get(player_id, {})
+	for quest_id in data:
+		var state: int = int(data[quest_id].get("state", QuestData.QuestState.LOCKED))
+		if state == QuestData.QuestState.IN_PROGRESS or state == QuestData.QuestState.COMPLETE:
+			count += 1
+	return count
+
+## The spoken name of an NPC id, falling back to a readable id.
+func _npc_display(npc_id: String) -> String:
+	if npc_id == "":
+		return "the quest giver"
+	if DataService != null:
+		var npc := DataService.get_npc(npc_id)
+		if npc != null and String(npc.display_name) != "":
+			return String(npc.display_name)
+	return npc_id.replace("_", " ").capitalize()
+
+## One refusal door: words for the caller, a warning for the log. It does NOT
+## emit quest_failed -- a refusal is not a failure, and the journal listens to
+## quest_failed to drop a row it no longer holds.
+func _refuse(player_id: String, quest_id: String, why: String) -> void:
+	last_refusal = why
+	GameLog.warn("QuestService: refused %s for %s - %s" % [quest_id, player_id, why])
+
+func accept_quest(player_id: String, quest_id: String, from_npc_id: String = "") -> bool:
+	# QoS: Rate limit quest accepts
+	if QoSService and not QoSService.rate_limit(player_id, "quest_accept"):
+		_refuse(player_id, quest_id, "Too many quests at once. Try again in a moment.")
+		return false
+
+	var why := accept_refusal(player_id, quest_id, from_npc_id)
+	if why != "":
+		_refuse(player_id, quest_id, why)
+		return false
+
+	var quest := _load_quest_data(quest_id)
+	if not quest:
+		_refuse(player_id, quest_id, "No such quest: %s" % quest_id)
+		return false
 
 	# Initialize quest state
 	if not _player_quests.has(player_id):
@@ -985,17 +1058,16 @@ func _are_all_objectives_complete(objectives: Array) -> bool:
 ## QUEST COMPLETION
 ## ============================================================================
 
-func turn_in_quest(player_id: String, quest_id: String) -> bool:
-	var player_data: Dictionary = _player_quests.get(player_id, {})
-	if not player_data.has(quest_id):
+func turn_in_quest(player_id: String, quest_id: String, by_npc_id: String = "") -> bool:
+	var why := turn_in_refusal(player_id, quest_id, by_npc_id)
+	if why != "":
+		_refuse(player_id, quest_id, why)
 		return false
 
-	var quest_state: Dictionary = player_data[quest_id]
-	if quest_state.get("state") != QuestData.QuestState.COMPLETE:
-		return false
-
+	var quest_state: Dictionary = _player_quests[player_id][quest_id]
 	var quest: QuestData = quest_state.get("data")
 	if not quest:
+		_refuse(player_id, quest_id, "The record for this quest is missing.")
 		return false
 
 	# Apply rewards

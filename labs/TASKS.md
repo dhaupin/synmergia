@@ -18,6 +18,125 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12a -- rounds 68-78: eleven rounds of parallel lanes on the MVP loop
+
+Eleven rounds of parallel lanes on `cairn`, each on disjoint files, each with a
+measured defect and a gate that fails without the fix. 47 new or extended gates
+ran together here: **47 passed, 0 failed**, and `--lint-sets` is OK (647 names
+declared, 681 runnable, 34 pinned). The pattern that earned the most: a lane
+that MEASURED first often falsified its own premise, and that is recorded as a
+result, not hidden.
+
+**68 -- the receipts the law lanes could not give.** A toast WAS seen beside the
+minimap: the gateway act 11 m from spawn fires two real notifications, and a
+640x360 engine frame measured the band cut to the map's left edge minus 8 px
+(gap 3 px, overlap 0). The empty Experience row read as disabled, not empty:
+the trough was `(48,48,57)` on a `(20,20,25)` panel (1.40:1, chroma 0.04) and
+now follows the fill's own hue. `play move halt` was refused; one verb table in
+`play.mjs` folds halt/stop/stand/wait onto the one halt law and refuses an
+unknown word by name. The bout stone published `enter` while it queued: new
+schema `bout_stone` with `queue_bout`, and the row now reads "Queue for Bout
+Stone". Markers were placeholder boxes with no registry record: three
+`ModelData` rows, three generated GLBs, one mount law (`core/world/marker_body.gd`).
+
+**69 -- combat readout.** A pooled damage number kept a crit's 48 px on a 32 px
+record, its shadow never faded (alpha 1.000 while the number was 0.500) and the
+pool grew without bound (49 -> 50 cap). The target frame's fill law was dead
+(`add_theme_color_override("fill", ...)` writes a Colour where a ProgressBar
+reads a StyleBox), it drew `Lv.1` on six records that say `show_level = false`,
+and `update_target()` did not exist, so HudIntegrator's call was a no-op. The
+combat log's scroll body was 0 px tall and the newest line never showed. Nothing
+read a SKILL's cooldown at all -- the only cooldown UI listened to the social
+rate ladder. And three of the four log writers had no 'is this the local player'
+check, so two distant NPCs' fight filled the hero's log.
+
+**70 -- the fight is true.** A learned Skill Academy upgrade was INERT: the walk
+looked for `upgradable`/`get_upgrade_deltas` on a runtime Skill that has
+neither, so it returned the same instance and a level-2 toss cooled 7.600 s
+instead of 6.498 s. Charges threw `Invalid access to property 'effects'` on
+every charged cast. `can_cast` answered only true/false, so a refusal had no
+words: one `cast_refusal(caster, target)` law now answers all nine cases, agrees
+with `can_cast` over 259 skills x 3 caster shapes (0 disagreements), and both
+doors return the same words. A wolf stood still (a 1% chance per FRAME wander)
+and its chase speed was a dead write; measured after: acquire 0.02 s, close
+6.03 m in 1.15 s, first blow 0.75 s, one reward per kill. The trough law moved
+from the self frame into `UIStyles` (second caller is the signal) and five pool
+bars now state a trough. The HUD painted the target frame twice per update.
+
+**71 -- the corpse could cast.** Both cast doors skipped `is_dead()`, so a body
+at 0 health returned `success: true`; one dead gate now answers first. The boot
+error on EVERY start (`Invalid color code: #`) was a `.tres` comment line ending
+in `=`: Godot reads it as an unfinished assignment and can return null for the
+whole record. The skill slot now speaks the skill's own refusal.
+
+**72 -- death, loot, gear, sound.** "Respawn Now" had no pressed handler and the
+HUD built a SECOND death screen beside the autoload (2 screens -> 1). A named
+pickup called a method that did not exist and took the nearest drop instead.
+The character panel's slot ids were a private enum, so a sword showed in the ROW
+LABELLED "Ring", and `item.name` on a Resource threw. The loop had sound for two
+moments only (a blow, a door) and a mute still claimed a pool player.
+
+**73 -- what a player reads.** A stale `playthrough_progress` premise (round 63
+made the class strip fit) was re-based on the law. The bag showed ids and no
+counts, and never repainted on a pickup. `action_menu` read a node trait instead
+of the schema (`queue_mode`) and the tooltip called a manager method that does
+not exist. A `drop_` id could not be acted on by name. A tooltip placed itself
+with its PREVIOUS content's size and flipped with no clamp.
+
+**74 -- the first hour.** Talk opened TWO dialog panels, Escape raised "Leave the
+world?" over the dialog, an unknown dialogue id fabricated a tree, and
+`dialogue_ended` never fired (a TALK objective got no credit). A quest refusal
+returned `false` with no words: `accept_refusal`/`turn_in_refusal` now answer
+nine cases, including the giver and the authored 20-quest cap. There is NO fast
+travel in this tree (`GatewayData.WAYPOINT` has no consumer) -- the waypoint lane
+said so and fixed the tracking path instead. 17 NPC seats are exact (0.000 m
+seat error, +0.40 m above the drawn surface). An OPEN ancient door still blocked
+the body.
+
+**75 -- the wicket the tests missed.** `ZoneData.contains_position` measured a
+straight line from the PLANET CENTRE, so five town NPCs booked into
+`zone_gull_island`; `contains_surface(position, planet_radius)` measures the arc
+and every one of the eight is now in the village disc. The compass pin was
+correct and its TEST was stale (the tape is capped at 640 px, edge 280, not
+600). `WaypointUI` had no opener at all: F3 now opens it, and one table names
+every panel. The giver law became live: the dialogue door passes the speaking
+npc id, and the journal no longer offers an Accept button for a givered quest.
+
+**76 -- the surfaces a player touches.** MenuManager built a `shop` panel that
+nothing named (both read VendorService; the unreachable one is deleted). The
+character snapshot was written into the LIVE file after truncating it, so a
+crash mid-write lost the hero: now `.tmp` -> `.bak` -> live, and a torn file
+recovers by name. 84 setting keys were censused: zero dead keys, one dead LIVE
+path (`player_nameplates` stayed drawn until each plate restamped). The web
+shell got a no-browser gate of its own (7 page files present and tracked, R2
+files untracked, `window.Engine` defined, python list cannot drift).
+
+**77 -- pixels, at last.** A re-export and six 640x360 engine frames found 11
+defects the law lanes missed, and the worst were structural: the bag was docked
+at `(0, -949)` because a Control under a CanvasLayer has no parent rect, so every
+cell drew above the screen; the DebugOverlay started VISIBLE and drew across the
+shipped HUD; the empty XP trough painted across the whole track; two context
+menus could be open at once; the menu list's vertical cut landed mid-glyph
+because its height ignored the frame's bottom edge.
+
+**78 -- the pixel fixes.** The bag is docked at `(828, 12) 440x572`, cells are
+drawn (outlined, 3.52:1) and the action row is inside the panel. The debug
+readout starts hidden. An empty effects list draws no `Buffs:`/`Debuffs:` chrome
+and all 12 minimap chips carry a word and a tooltip. The trough temper drops the
+slot's chroma 0.43 -> 0.20 and raises the fill's step to 4.11:1. One context menu
+at a time, placed at the pointer, and its close words name the target in words.
+The menu list snaps down to whole rows. Frames: `artifacts/play/round77/`,
+`artifacts/play/round78/` (`hud_after.png`, `bag_after.png`).
+
+Still open, plainly: the capitol's 9 NPCs stand ~940-1005 m of arc from every
+globe seat, so `zone_nexus_central` (250 m) contains none of them (a data gap,
+pinned by the gate); the marker bodies are generated boxes, not art; a beast's
+bite authors 16 and adds a body roll of 11-17, so one bite reads 24-33 through
+mitigation (one hit, not two -- measured); a damage number has no pixel receipt
+in a live fight; `test_mission_*` none; the `shop` menu id now answers nothing
+by design; and the slice harness prints its verdict even when a stage dies
+(`game/tests/support/slice_harness.gd` should fail on a script error).
+
 ## 2026-12-11g -- rounds 63-67: five rounds on the round-62 open list
 
 Five rounds of parallel lanes on `cairn`, each on disjoint files, each with a

@@ -254,6 +254,53 @@ static func apply_bar_styles(bar: Range, fill_color: Color = COLORS.accent_green
 		trough.set_corner_radius_all(radius)
 		bar.add_theme_stylebox_override("background", trough)
 
+## A pool bar's trough is a TINT OF ITS OWN FILL mixed into the surface the bar
+## is drawn on -- never a grey.
+##
+## Round 67's rendered frame measured the Experience row at 0 / 1000 as a flat
+## grey slab: trough (48, 48, 57) over the (20, 20, 25) panel, i.e. 1.40:1 of
+## luminance contrast and 0.04 of chroma, beside a red and a blue bar. An empty
+## row therefore read as a DISABLED widget, not as a pool with nothing in it
+## yet, and the three rows had no identity of their own.
+##
+## Round 77's rendered frame found the SECOND half of the same defect: the slot
+## carried nearly the fill's own chroma (0.43 against the gold's 0.80) across
+## the whole track, so a 0 / 1000 Experience row read as a FILLED bar of muted
+## gold rather than as an empty slot. A slot is not a dim fill: it keeps the
+## panel's weight and a whisper of the pool's hue, and the FILL is the one
+## saturated thing on the row.
+##
+## The law is therefore two authored numbers: how much of the panel the slot
+## keeps, and how far its chroma is tempered toward its own brightest channel.
+## Measured over the six pool fills (error / info / accent_gold / success /
+## accent_green / caution), slot-on-panel contrast 2.11 / 2.35 / 2.95 / 2.32 /
+## 2.35 / 2.75, fill-on-slot 2.64 / 2.71 / 4.11 / 3.71 / 3.72 / 3.71, chroma
+## 0.19 / 0.19 / 0.20 / 0.16 / 0.11 / 0.20. Every empty bar is a slot the eye
+## can see, the fill stands at least 2.6:1 clear of it, and a part-filled bar
+## still shows where its fill ends.
+##
+## This law started on the self frame and target_frame made it a second caller;
+## that is the reuse signal, so it lives here and every pool bar calls it. A
+## fourth trough of its own anywhere in `ui/` is drift.
+const BAR_TROUGH_PANEL_MIX := 0.62
+## How far the slot's chroma is tempered toward its own brightest channel. 0
+## keeps the old "dim fill" look; 1 is a grey slab. 0.30 reads as a slot.
+const BAR_TROUGH_TEMPER := 0.30
+
+## `panel` is the colour the bar is DRAWN ON, read from the palette, not a
+## literal. The default is the HUD's own surface.
+static func bar_trough(fill: Color, panel: Color = COLORS.background_dark) -> Color:
+	var slot := fill.lerp(panel, BAR_TROUGH_PANEL_MIX)
+	var peak := maxf(maxf(slot.r, slot.g), slot.b)
+	slot = slot.lerp(Color(peak, peak, peak, slot.a), BAR_TROUGH_TEMPER)
+	return slot
+
+## A pool bar in one call: the fill states what the bar MEANS, the trough is
+## `bar_trough`. A site that passes a grey, or nothing, is the defect this closes.
+static func apply_pool_bar(bar: Range, fill_color: Color,
+		panel: Color = COLORS.background_dark, radius_step: String = "sm") -> void:
+	apply_bar_styles(bar, fill_color, bar_trough(fill_color, panel), radius_step)
+
 ## A panel heading is the `TitleLabel` variation, which owns its size and
 ## colour. Clearing the overrides is the point: a panel that paints its own
 ## title is a second source for one heading.

@@ -13,6 +13,10 @@ var _options: Array[Dictionary] = []
 var _selected_index: int = 0
 var _timer: float = 0.0
 var _is_visible: bool = false
+## A delayed show must not land after its reason is gone (a healer's revive,
+## a quick return, a second death). Each request takes a token; the awaited
+## show returns early when the token moved.
+var _show_token: int = 0
 
 @onready var _panel: PanelContainer = $PanelContainer
 @onready var _title_label: Label = $PanelContainer/VBox/Title
@@ -23,16 +27,26 @@ var _is_visible: bool = false
 func _ready() -> void:
 	visible = false
 	_is_visible = false
-	# A11y: the skip action names itself for readers and agents (the
-	# button text is minimal by design).
+	# "Respawn Now" had NO pressed handler: a player clicked it and nothing
+	# happened -- only ESC or the auto-timer could reach _on_skip_pressed.
+	if _skip_button and not _skip_button.pressed.is_connected(_on_skip_pressed):
+		_skip_button.pressed.connect(_on_skip_pressed)
+	# A11y: the action says what it does. The old words promised a wait
+	# ("Skip timer and wait it out") while the button returns you now.
 	var A11yStyles = load("res://ui/components/ui_styles.gd")
 	if A11yStyles and _skip_button:
-		A11yStyles.apply_accessibility(_skip_button, "Skip timer and wait it out", "Closes this screen; the zone's timed respawn completes on its own")
+		A11yStyles.apply_accessibility(_skip_button, "Respawn now", "Returns you to the world through the zone's default respawn")
 
 	# Connect signals
 	respawn_skipped.connect(_on_respawn_skipped)
 
+## Drop any delayed show that has not landed yet.
+func cancel_pending_show() -> void:
+	_show_token += 1
+
 func show_respawn_options(options: Array[Dictionary]) -> void:
+	_show_token += 1
+	var token: int = _show_token
 	_options = options
 	_selected_index = 0
 	_timer = auto_respawn_timeout
@@ -52,17 +66,23 @@ func show_respawn_options(options: Array[Dictionary]) -> void:
 		_skip_button.visible = false
 		_timer_label.visible = false
 
-	# Delay show if configured
+	# Delay show if configured. Cancelable: a screen that appears after the
+	# player already respawned is worse than a screen that never appears.
 	if auto_show_delay > 0:
 		await get_tree().create_timer(auto_show_delay).timeout
+		if token != _show_token:
+			return
 
 	visible = true
 	_is_visible = true
 	_update_selection()
 
 func _populate_options() -> void:
-	# Clear existing options
+	# Clear existing options. remove_child BEFORE queue_free: a queued child
+	# is still a child until the frame ends, so the new rows stood beside
+	# the old ones and the selection marker landed on the wrong row.
 	for child in _options_container.get_children():
+		_options_container.remove_child(child)
 		child.queue_free()
 
 	# Add option buttons
@@ -140,6 +160,10 @@ func _get_default_respawn_option() -> Dictionary:
 func _process(delta: float) -> void:
 	if not _is_visible:
 		return
+	# A screen with no option cannot be navigated: wrapi(x, 0, 0) is an
+	# engine error, and Enter would select nothing anyway.
+	if _options.is_empty():
+		return
 
 	# Handle keyboard navigation
 	if Input.is_action_just_pressed("ui_up"):
@@ -162,17 +186,26 @@ func _process(delta: float) -> void:
 			_on_skip_pressed()
 
 func _update_selection() -> void:
+	# The palette, not a named engine constant: one source for every colour.
+	var styles = load("res://ui/components/ui_styles.gd")
+	if styles == null:
+		return
+	var chosen: Color = styles.COLORS.accent_gold
+	var plain: Color = styles.COLORS.text_primary
 	for i in range(_options_container.get_child_count()):
 		var button: Button = _options_container.get_child(i)
 		if button:
 			if i == _selected_index:
-				button.add_theme_color_override("font_color", Color.YELLOW)
-				button.text = "> " + button.text
+				button.add_theme_color_override("font_color", chosen)
+				if not button.text.begins_with("> "):
+					button.text = "> " + button.text
 			else:
-				button.add_theme_color_override("font_color", Color.WHITE)
+				button.add_theme_color_override("font_color", plain)
 				if button.text.begins_with("> "):
 					button.text = button.text.substr(2)
 
 func _hide() -> void:
+	# A hide also cancels a delayed show: the reason is gone.
+	_show_token += 1
 	visible = false
 	_is_visible = false

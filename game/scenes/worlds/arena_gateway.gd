@@ -109,7 +109,13 @@ func _register_targetable() -> void:
 	if stone_name == "":
 		stone_name = "Bout Stone" if queue_mode else "Arena Gate"
 	_stamped_at = global_position
-	tm.call("register_targetable", "arena_stone_%s" % zone_id, "gateway", self,
+	# The verb this stone publishes must be the verb it DOES. A queue stone
+	# queues (`attempt_queue`), so it registers with the `bout_stone` schema
+	# (`available_actions = ["queue_bout"]`); only a real arena GATE, which
+	# travels, publishes `enter`. Until this line the stone carried the
+	# gateway schema, so its row read "Enter <stone>" while it queued.
+	var schema_id := "bout_stone" if queue_mode else "gateway"
+	tm.call("register_targetable", "arena_stone_%s" % zone_id, schema_id, self,
 		stone_name, global_position, Entity.EntityType.TELEPORT)
 
 func _process(_delta: float) -> void:

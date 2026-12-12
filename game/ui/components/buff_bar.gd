@@ -35,6 +35,8 @@ var _filter_category: int = EffectCategory.ALL
 var _buff_container: HBoxContainer
 var _debuff_container: HBoxContainer
 var _filter_bar: HBoxContainer
+var _buffs_row: HBoxContainer
+var _debuffs_row: HBoxContainer
 
 signal buff_added(buff_id: String)
 signal buff_removed(buff_id: String)
@@ -122,6 +124,7 @@ func _setup_ui() -> void:
 
 	# Filter bar
 	_filter_bar = HBoxContainer.new()
+	_filter_bar.name = "Filter Bar"
 	_filter_bar.alignment = BoxContainer.ALIGNMENT_END
 	vbox.add_child(_filter_bar)
 
@@ -166,7 +169,9 @@ func _setup_ui() -> void:
 
 	# Buffs row (green border)
 	var buffs_row := HBoxContainer.new()
+	buffs_row.name = "Buffs Row"
 	vbox.add_child(buffs_row)
+	_buffs_row = buffs_row
 
 	var buffs_label := Label.new()
 	buffs_label.text = "Buffs:"
@@ -185,7 +190,9 @@ func _setup_ui() -> void:
 
 	# Debuffs row (red border)
 	var debuffs_row := HBoxContainer.new()
+	debuffs_row.name = "Debuffs Row"
 	vbox.add_child(debuffs_row)
+	_debuffs_row = debuffs_row
 
 	var debuffs_label := Label.new()
 	debuffs_label.text = "Debuffs:"
@@ -199,6 +206,35 @@ func _setup_ui() -> void:
 
 	_debuff_container.add_theme_stylebox_override("background", UIStyles.create_panel_style(
 		Color.TRANSPARENT, UIStyles.COLORS.error, 1, "sm", "xs"))
+	_apply_empty_law()
+
+## NOTHING TO SHOW DRAWS NOTHING (round 78). The filter chips and the
+## "Buffs:"/"Debuffs:" headers were built once and left visible forever, so a
+## fresh hero saw a green "Buffs:" and a red "Debuffs:" with no icon under
+## either, and two filter chips ("Mine", "All") explaining a list that was
+## empty -- measured in artifacts/play/round77/01_hud.png at x 272..320,
+## y 34..48. Each row now follows its own count, and the filter bar follows
+## the pair: a filter for effects you do not have is noise, not a control.
+func _apply_empty_law() -> void:
+	var shown := _shown_counts()
+	if _buffs_row != null and is_instance_valid(_buffs_row):
+		_buffs_row.visible = int(shown.x) > 0
+	if _debuffs_row != null and is_instance_valid(_debuffs_row):
+		_debuffs_row.visible = int(shown.y) > 0
+	if _filter_bar != null and is_instance_valid(_filter_bar):
+		_filter_bar.visible = int(shown.x) + int(shown.y) > 0
+
+## The counts the filter actually shows, as one read (x = buffs, y = debuffs).
+func _shown_counts() -> Vector2i:
+	var buffs := 0
+	for b in _buffs:
+		if _should_show_effect(b):
+			buffs += 1
+	var debuffs := 0
+	for d in _debuffs:
+		if _should_show_effect(d):
+			debuffs += 1
+	return Vector2i(buffs, debuffs)
 
 func _create_timer() -> void:
 	_timer = Timer.new()
@@ -210,6 +246,7 @@ func _create_timer() -> void:
 func _on_timer_tick() -> void:
 	_update_buffs()
 	_update_debuffs()
+	_apply_empty_law()
 
 func _on_player_only_toggled(pressed: bool) -> void:
 	_show_only_player_cast = pressed
@@ -243,6 +280,7 @@ func _should_show_effect(effect: Dictionary) -> bool:
 func _refresh_display() -> void:
 	_clear_effects(_buff_container)
 	_clear_effects(_debuff_container)
+	_apply_empty_law()
 
 	for buff in _buffs:
 		if _should_show_effect(buff):
@@ -277,6 +315,7 @@ func add_buff(buff_id: String, icon: Texture2D, duration: float, stack_count: in
 		var container := _debuff_container if is_debuff else _buff_container
 		_add_effect_icon(container, effect, is_debuff)
 
+	_apply_empty_law()
 	_speak_state()
 	buff_added.emit(buff_id)
 

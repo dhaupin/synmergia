@@ -100,6 +100,7 @@ func _run() -> void:
 
 	await _leg_health()
 	await _leg_observe()
+	await _leg_move_words()
 	await _leg_act_refusal()
 	await _leg_wait_for_timeout()
 	await _leg_events_cursor()
@@ -145,6 +146,30 @@ func _leg_observe() -> void:
 	_assert(names_ok, "every interactive node has a non-empty id + name (N6)")
 	_assert(verbs_ok, "every interactive node declares at least one action (N8)")
 	print("    [observe] actions=%d nodes=%d in_world=%s" % [acts.size(), nodes.size(), str(obs.get("in_world", false))])
+
+
+## 2b. The stopping words: the wire knows ONE stopping verb (`stop`) and REFUSES
+## a stopping word sent as a move key. `play move halt` used to send exactly
+## `move {"halt": 1}`, so a player who asked to stop was handed "unknown move
+## key 'halt'" and read it as the game refusing to stop. The CLI now folds
+## halt/stop/stand/wait onto `stop` (one law, no second implementation); this leg
+## pins the wire half -- the law the CLI sends, the word folding the driver DOES
+## do (`back` -> forward -1), and the by-name refusal of anything else.
+func _leg_move_words() -> void:
+	var stop: Dictionary = await _http("POST", "/act", JSON.stringify({"id": "stop", "value": {}}))
+	_assert(bool(stop.get("ok", false)), "POST /act stop is the halt law the CLI sends for 'move halt'")
+	var back: Dictionary = await _http("POST", "/act", JSON.stringify({"id": "move", "value": {"back": 1}}))
+	_assert(bool(back.get("ok", false)), "POST /act move {back:1} is accepted")
+	_assert(is_equal_approx(float(back.get("forward", 99.0)), -1.0), "move {back:1} folds onto forward -1 (a word, not a silent success)")
+	var wrong: Dictionary = await _http("POST", "/act", JSON.stringify({"id": "move", "value": {"halt": 1}}))
+	_assert(not bool(wrong.get("ok", true)), "move {halt:1} is refused, never a silent success")
+	var why: String = String(wrong.get("reason", ""))
+	_assert(why.contains("halt"), "the refusal names the word it did not know (%s)" % why)
+	_assert(why.contains("forward"), "the refusal names the move words it accepts, so a caller can retry")
+	# Leave the body stopped: a leg that presses and never releases would walk
+	# into the next leg.
+	await _http("POST", "/act", JSON.stringify({"id": "stop", "value": {}}))
+	print("    [move] stop=%s back_forward=%.2f refused=%s" % [str(stop.get("ok", false)), float(back.get("forward", 0.0)), why])
 
 
 ## 3. A refusal is a value, never a throw: an unknown handle and an unknown
