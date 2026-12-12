@@ -18,6 +18,73 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12l -- round 89: the shipped client's own hit table, printed, rules itself out
+
+Round 88 was re-exported, checked (12/0), committed `1310a7d9` and pushed to
+`cairn` (`8fd82c50..1310a7d9`). Then one rig lane added a temporary `[HITTABLE]`
+block to `CombatMath.calculate_hit`, exported the pack, walked the wasm client to
+the training dummy and cast Strike ten times.
+
+1. **The table the shipped client actually computes, ten swings, ten DIFFERENT
+   rolls:**
+
+   ```
+   atk=offline_191220 L1  def=entity_40 L1
+   hit=0.9725 miss=0.0275 dodge=0.0170 parry=0.0057 block=0.0000 crit=0.1500
+   hit_rating=0.00 dodge_rating=0.00
+   roll=0.204947 HIT     roll=0.415820 HIT     roll=0.036285 DODGE
+   roll=0.044774 PARRY   roll=0.608946 HIT     roll=0.530511 HIT
+   roll=0.301644 HIT     roll=0.433779 HIT     roll=0.738414 HIT
+   roll=0.625688 HIT
+   ```
+
+   `hit` 0.9725 is `hit_base` 0.95 plus **0.0225** of the Warrior's own
+   attack-speed bonus. The two whiffs are a DODGE (0.036285 sits in
+   0.0275..0.0445) and a PARRY (0.044774 sits in ..0.0502) -- and a dodge's
+   label is `Dodge`, never `Miss`. **No MISS at all.** At 2.75 % miss, twelve in
+   a row is 3.4e-19.
+2. **So the hit table is RULED OUT as round 85's cause, not merely unproven.**
+   The word `Miss` can only come from `HitResult.MISS` (`hit_label` is
+   per-outcome, so a dodge says `Dodge`), and the shipped table cannot make one
+   twelve times. The only routes to a near-certain MISS are on record and none
+   is live: a hit chance pinned at the 0.05 `hit_floor`, which needs a
+   `hit_rating` of about **-6** at level 1 (nothing authors one; the level penalty
+   caps at 0.30, so levels alone bottom out at **0.65**), or a roll that never
+   changes (these change). The round-85 build carried the same balance record and
+   the same `combat_math.gd`, so the table did not differ then either. What the
+   round-85 lane READ as twelve per-swing `Miss` lines is therefore not twelve
+   MISS outcomes -- the remaining candidate is a single row read over and over
+   (the toast text was the bare label for both sides until round 88, so it could
+   not even name whose swing it was). Naming that needs the round-85 rig script,
+   and it is gone.
+3. **The rig is now cheaper than round 87 measured.** An adaptive walker closed
+   the gap monotonically **13.38 -> 11.01 -> 7.83 -> 6.29 -> 4.74 -> 3.21 -> 0 m**
+   in six holds of 25/12/12/7/7/4 s, where round 87's `closer.mjs` wandered
+   (21.4 -> 11.8 -> 32.2 -> 13.4 m). Strike's 3 s cooldown drained in about
+   **12 s of wall time** here, not round 87's 75 s, so **43 presses gave 10
+   swings**.
+
+The temporary block is out of `game/core/services/combat_math.gd` (`git diff`
+empty), the pack is re-exported from the clean tree (sha256 `501c196a...`, the
+round-88 hash), and `git status` shows no tracked change. `web/game.pck` is
+GITIGNORED (`.gitignore:29`) and streamed from R2, so a re-export never enters a
+commit. The raw lines and one frame are in `artifacts/play/round89/`
+(`hittable.log`, `reach.png`).
+
+Two new defects, both from the run, neither fixed: the `Training Dummy` world
+handle answered `resolved to 'Attack Training Dummy' but the verb did nothing`
+while it DID set the target (a verb that reports doing nothing while doing
+something); and the target is not set at spawn, so a swing before targeting is
+accepted at 21 m and resolves nothing -- two different silent shapes behind the
+same `ok`.
+
+Open, in order: the `ok`-without-an-effect shapes above (the same family as
+round 88's cast-door defect, one layer up in the world verbs);
+`PlayerBase.use_skill` returning nothing, so a number key on a refused slot is
+silent;
+`Enemy.take_damage` returning the requested amount, not the applied one;
+`npc_body_lib.box()` halving its size argument on all nine NPC bodies.
+
 ## 2026-12-12k -- round 88: the Miss words name the side, the bar stops offering a lock, four lanes
 
 Four lanes in parallel: two on round 87's Miss thread, two on round 86's open
