@@ -19,7 +19,7 @@ enemy_batches = [{
 "reach_rad": 0.02,
 "template_id": "thistle_boar"
 }, {
-"bearing_deg": 260.0,
+"bearing_deg": 250.0,
 "reach_rad": 0.001,
 "template_id": "training_dummy"
 }]

@@ -127,9 +127,14 @@ static func apply(intent: Dictionary, session = null) -> Dictionary:
 		# non-application, not a refusal: `applied` is 0, which settles a joined
 		# prediction back to nothing, and the reason is reported, not fabricated
 		# into a new refusal code the wire never defined.
+		# The shared door answers `{reason: CODE, refusal: WORDS}`, so reading
+		# `reason` alone reported a non-application as the bare code
+		# (`cannot_cast`) and threw away the sentence a caller needs -- round 84
+		# measured it: an out-of-reach cast echoed `detail: 'cannot_cast'` where
+		# the door had said "Out of range (114.3 m).".
 		return {"ok": true, "kind": kind, "applied": 0.0, "executed": false,
 			"targets_hit": 0, "skill_id": skill_id, "code": "",
-			"detail": str(result.get("reason", "")),
+			"detail": str(result.get("refusal", result.get("reason", ""))),
 			"mana": _caster_mana(actor), "cooldown": _skill_cooldown(skill)}
 	var applied: float = 0.0
 	var hits: int = 0

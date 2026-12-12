@@ -34,6 +34,8 @@ const ZONE_C := "zone_enter_law_c"
 const STONE_ZONE := "zone_arena_coliseum"
 const BODY_ID := "enter_law_body"
 const STONE_BODY_ID := "enter_law_stone_body"
+## The ONE planar->surface law a globe landing must use (round 84).
+const ZoneSpawner = preload("res://core/world/zone_spawner.gd")
 
 class BodyStub extends Node3D:
 	var entity_id: String = ""
@@ -255,6 +257,82 @@ func _run() -> void:
 		doors += 1
 	_check(doors >= 5, "the shipped gateway catalog is reachable (%d doors)" % doors)
 	_check(travelled >= 2, "at least two shipped doors really carried the body (%d)" % travelled)
+
+	# --- 6. A globe door lands INSIDE its destination disc -------------------
+	# Round 84: `destination_position` is authored in metres of the destination
+	# zone's own tangent plane, and this door used to assign them to
+	# `global_position` as WORLD metres -- so a waypoint to the capitol landed at
+	# (0,0,8), 31,415.9 m of arc away (pi x R, the antipode). A GLOBE zone (one
+	# that authors `zone_seat_dir`) now converts through the same law every data
+	# spawn uses; an INSTANCED room keeps its planar answer.
+	var globe_doors := 0
+	var globe_landed := 0
+	var planar_rooms := 0
+	var arcs: Array = []
+	for id in _all_world_doors():
+		var name := str(id)
+		var rec = _ws.call("get_gateway", name)
+		if rec == null or bool(rec.is_anchor):
+			continue
+		var src := str(rec.from_zone_id)
+		var dst := str(rec.to_zone_id)
+		var dest_zone = _zm.get_zone(dst)
+		if dest_zone == null:
+			continue
+		if src != "" and _zm.get_zone(src) != null:
+			_zm.entity_enter_zone(_body, _zm.get_zone(src))
+			_body.global_position = _zm.zone_seat(_zm.get_zone(src))
+		var before: Vector3 = _body.global_position
+		var answer: Dictionary = _ws.call("use_gateway", name, _body)
+		if bool(answer.get("refused", false)):
+			print("  NOTE: door '%s' refused by name: %s" % [name, str(answer.get("reason", ""))])
+			continue
+		var landed: Vector3 = _body.global_position
+		var seat_dir: Vector3 = dest_zone.zone_seat_dir
+		if seat_dir.length_squared() < 0.25:
+			# A dungeon floor: its metres are real metres.
+			planar_rooms += 1
+			_check(landed.distance_to(Vector3(dest_zone.bind_point)) < 0.01,
+				"'%s' keeps its planar landing at the room's bind point" % name,
+				"%s vs %s" % [str(landed), str(dest_zone.bind_point)])
+			continue
+		globe_doors += 1
+		var radius: float = ZoneSpawner.world_radius()
+		var arc: float = landed.normalized().angle_to(seat_dir.normalized()) * radius
+		arcs.append("%s=%.1f" % [name, arc])
+		# The ARC is the measure, not `holds_position`: that door reads the shell
+		# from the POSITION, and a body at the planet's core reads as a planar
+		# body, so it answered true for a 31,415.9 m miss (measured this round).
+		_check(arc <= float(dest_zone.zone_radius),
+			"'%s' lands INSIDE '%s' (arc %.1f m of %.0f m)" % [name, dst, arc, float(dest_zone.zone_radius)],
+			str(landed))
+		_check(not landed.is_equal_approx(before), "'%s' really moved the body" % name, str(landed))
+		globe_landed += 1
+	_check(globe_doors >= 3, "the catalog carries globe doors to judge (%d)" % globe_doors, str(arcs))
+	_check(globe_landed == globe_doors,
+		"every globe door landed a body inside its disc (%d of %d)" % [globe_landed, globe_doors], str(arcs))
+	if planar_rooms > 0:
+		print("  NOTE: %d instanced room doors keep their planar landing" % planar_rooms)
+
+	# --- 7. A door that names no zone refuses, and strands nobody ------------
+	var nowhere_id: String = _ws.register_gateway({
+		"display_name": "Door To Elsewhere",
+		"position": Vector3(700, 0, 700),
+		"from_zone": ZONE_A,
+		"to_zone": "zone_that_never_was",
+		"to_position": Vector3(0, 0, 0),
+		"radius": 5.0,
+		"activation_radius": 6.0,
+	})
+	_zm.entity_enter_zone(_body, _zm.get_zone(ZONE_A))
+	_body.global_position = Vector3(700, 0, 700)
+	var nowhere: Dictionary = _ws.call("use_gateway", nowhere_id, _body)
+	_check(bool(nowhere.get("refused", false)) and str(nowhere.get("reason", "")).contains(nowhere_id),
+		"a door that names no zone refuses by name", str(nowhere))
+	_check(str(_zm.get_entity_zone_id(_body)) == ZONE_A
+			and _body.global_position.is_equal_approx(Vector3(700, 0, 700)),
+		"the unnamed-zone refusal moves nobody and strands nobody",
+		"%s at %s" % [str(_zm.get_entity_zone_id(_body)), str(_body.global_position)])
 
 	_finish()
 

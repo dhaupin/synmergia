@@ -20,6 +20,15 @@
 ##     respawn re-seats the NEW body (a different node) and the next cast lands
 ##     on it, and a departed peer takes its seat with it.
 ##
+## One fixture law this test learned the hard way (round 84): the shared cast
+## door measures REACH between the REAL caster and the REAL target
+## (`Skill.cast_refusal`, round 70's one law). The judge only reads the claim in
+## the packet, so a target parked at the world origin while the seated body
+## spawns on the globe surface is accepted by the judge and then honestly
+## declined by the door -- `applied: 0`, "Out of range". That is the door
+## working, not the seat failing, so this fixture puts the wolf at the seated
+## body's feet and pins the out-of-reach case as its own leg.
+##
 ## The harness is the live globe (the real player body + walk law) plus two
 ## sessions in ONE process on loopback. What this does NOT hold: two machines,
 ## or a world that replaces a body without going through AgentBodyService.
@@ -180,6 +189,33 @@ func _run() -> void:
 	_assert(int(seat_info.get("peer_id", 0)) == _guest_peer,
 		"the seat names the peer that claimed the body (%d)" % int(seat_info.get("peer_id", 0)))
 
+	# --- C2. the door judges REACH on the body the host really holds --------
+	# The judge accepts a CLAIM; the door lands it. A target far from the seated
+	# body is therefore a named non-application, and the fixture below moves the
+	# wolf to the body's feet so the seat itself is what the next legs prove.
+	var far_built: Dictionary = NetAuthority.intent_for_skill(skill, GUEST, WOLF, 1.0, _next_tick())
+	# The resolver's own answer, because the session's verdict carries only what
+	# the wire echoes (`applied`, `mana`, `cooldown`); the door's words are what
+	# says WHY nothing landed.
+	var far_app: Dictionary = HostIntentResolver.apply(NetAuthority.declare_band(far_built.intent), _host)
+	_assert(bool(far_app.get("ok", false)),
+		"the host resolves the far intent (%s)" % str(far_app.get("code", "")))
+	_assert(not bool(far_app.get("executed", true)) and is_zero_approx(float(far_app.get("applied", -1.0))),
+		"the host's door declines a target out of the seated body's reach (applied %s)" % str(far_app.get("applied", "?")))
+	_assert(str(far_app.get("detail", "")).contains("Out of range"),
+		"the door's own words name the range ('%s')" % str(far_app.get("detail", "")))
+	_assert(_wolf.health == HEALTH,
+		"an out-of-reach cast leaves the target untouched (%d)" % _wolf.health)
+	# The judge still accepts the CLAIM, and the echo carries the door's 0 -- a
+	# claim that is refused only by reach is a non-application, not a refusal.
+	var far_verdict: Dictionary = _host.submit_intent(_guest_peer, far_built.intent)
+	_assert(bool(far_verdict.get("ok", false)),
+		"the judge accepts the claim (the DOOR judges reach)")
+	_assert(is_zero_approx(float(far_verdict.get("applied", -1.0))),
+		"the accepted claim echoes the door's 0 (%s)" % str(far_verdict.get("applied", "?")))
+	_wolf.global_position = body.global_position + Vector3(0.0, 0.0, 1.0)
+	await process_frame
+
 	# --- D. a joined cast resolves its caster through the seat -------------
 	var built: Dictionary = NetAuthority.intent_for_skill(skill, GUEST, WOLF, 1.0, _next_tick())
 	_assert(bool(built.get("ok", false)),
@@ -188,7 +224,7 @@ func _run() -> void:
 	_assert(bool(verdict.get("ok", false)),
 		"the host accepts the joined cast (%s)" % str(verdict.get("reason", "")))
 	_assert(_wolf.health < HEALTH,
-		"the host's wolf lost health to the seated caster (%d of %d)" % [_wolf.health, HEALTH])
+		"the host's wolf lost health to the seated caster (%d of %d; verdict %s)" % [_wolf.health, HEALTH, str(verdict)])
 
 	# --- D2. the SEAT alone resolves a caster the registry does not hold ----
 	# Every other leg could be satisfied by EntityService's registry lookup;
@@ -229,11 +265,16 @@ func _run() -> void:
 	_assert(_host.seat_body_for_agent(GUEST) == new_body,
 		"the respawn re-seated the new body (not the freed one)")
 	var before: int = _wolf.health
+	# The respawned body is a new node at its own seat: a target left where the
+	# OLD body stood would be out of reach, which is a fixture fact, not a seat
+	# fact. Place it against the new body before the cast.
+	_wolf.global_position = new_body.global_position + Vector3(0.0, 0.0, 1.0)
+	await process_frame
 	var again: Dictionary = NetAuthority.intent_for_skill(skill, GUEST, WOLF, 1.0, _next_tick())
 	var again_verdict: Dictionary = _host.submit_intent(_guest_peer, again.intent)
 	_assert(bool(again_verdict.get("ok", false)), "the cast after respawn is accepted")
 	_assert(_wolf.health < before,
-		"the cast after respawn landed (%d -> %d)" % [before, _wolf.health])
+		"the cast after respawn landed (%d -> %d; verdict %s)" % [before, _wolf.health, str(again_verdict)])
 
 	# --- G. the seat follows the body it holds, not a copied position ------
 	var seat_before = _host.seat_body_for_agent(GUEST)

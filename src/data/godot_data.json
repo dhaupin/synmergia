@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-12T08:32:18.548Z",
+  "lastSyncedAt": "2026-12-12T08:54:05.613Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -28,7 +28,7 @@
     "items": 29,
     "landmarks": 9,
     "loot_tables": 23,
-    "models": 68,
+    "models": 72,
     "mounts": 11,
     "movement_profiles": 14,
     "mysteries": 5,
@@ -15357,6 +15357,42 @@
       "_sourceFile": "game/data/models/npcs/npc_banker_capital.tres",
       "_scriptClass": "ModelData"
     },
+    "npc_banker_village": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_banker_village",
+      "display_name": "Village Banker",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_banker_village.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_trade_npc_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_banker_village.tres",
+      "_scriptClass": "ModelData"
+    },
+    "npc_black_market_fixer": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_black_market_fixer",
+      "display_name": "Underdeck Fixer",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_black_market_fixer.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_trade_npc_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_black_market_fixer.tres",
+      "_scriptClass": "ModelData"
+    },
     "npc_blacksmith_village": {
       "script": {
         "_extResource": "1"
@@ -15483,6 +15519,24 @@
       "_sourceFile": "game/data/models/npcs/npc_herbalist_village.tres",
       "_scriptClass": "ModelData"
     },
+    "npc_jeweler_haven": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_jeweler_haven",
+      "display_name": "Haven Jeweler",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_jeweler_haven.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_trade_npc_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_jeweler_haven.tres",
+      "_scriptClass": "ModelData"
+    },
     "npc_merchant_capital": {
       "script": {
         "_extResource": "1"
@@ -15517,6 +15571,24 @@
       "generator": "scripts/gen_merchant_model.py",
       "license": "MIT",
       "_sourceFile": "game/data/models/npcs/npc_merchant_general.tres",
+      "_scriptClass": "ModelData"
+    },
+    "npc_salvor_wreck": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "npc_salvor_wreck",
+      "display_name": "Mag the Salvor",
+      "kind": 0,
+      "asset_path": "res://data/models/npcs/npc_salvor_wreck.glb",
+      "scale": 1,
+      "animation_clips": {
+        "idle": "idle",
+        "walk": "walk"
+      },
+      "generator": "scripts/gen_trade_npc_models.py",
+      "license": "MIT",
+      "_sourceFile": "game/data/models/npcs/npc_salvor_wreck.tres",
       "_scriptClass": "ModelData"
     },
     "npc_tidewright_fenwick": {
@@ -17233,7 +17305,7 @@
         "_extResource": "1"
       },
       "id": "npc_banker_village",
-      "model_id": "player_synthetic_male",
+      "model_id": "npc_banker_village",
       "display_name": "Village Banker",
       "description": "The keep's vault keeper. Deposits, withdrawals, and the safe-keeping of coin that adventurers lose to the sea.",
       "level": 1,
@@ -17265,7 +17337,7 @@
         "_extResource": "1"
       },
       "id": "npc_black_market_fixer",
-      "model_id": "player_akkan_male",
+      "model_id": "npc_black_market_fixer",
       "display_name": "Underdeck Fixer",
       "description": "The underdeck's quietest stall keeps no face and takes no coin it cannot trace. Scrap in, scrip out -- and for the sigils nobody mints, the deep vault ledger signs for itself.",
       "level": 1,
@@ -17631,7 +17703,7 @@
         "_extResource": "1"
       },
       "id": "npc_jeweler_haven",
-      "model_id": "player_human_female",
+      "model_id": "npc_jeweler_haven",
       "display_name": "Haven Jeweler",
       "description": "Marsh Piper, the shore's pearl-cutting jeweler. She braids kelp, cuts abyss pearls, and prices the Concord's debt steel off her own bench.",
       "level": 1,
@@ -17768,7 +17840,7 @@
         "_extResource": "1"
       },
       "id": "npc_salvor_wreck",
-      "model_id": "player_human_female",
+      "model_id": "npc_salvor_wreck",
       "display_name": "Mag the Salvor",
       "description": "She charts the wreck shoal by memory and claims the barque's hold is still full. Nobody has paid her diving fee to find out.",
       "level": 1,
@@ -37721,7 +37793,7 @@
           "template_id": "thistle_boar"
         },
         {
-          "bearing_deg": 260,
+          "bearing_deg": 250,
           "reach_rad": 0.001,
           "template_id": "training_dummy"
         }

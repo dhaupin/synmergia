@@ -47,6 +47,7 @@ scenes/worlds/globe_world.gd	_spawn_globe_enemy	"zone_village_center"	zone-only	
 scenes/worlds/globe_world.gd	_register_player	"zone_village_center"	zone-only	a literal zone id
 ui/hud/hud_integrator.gd	_get_current_zone	z	display-only	a TRACKED zone id, read for its display name
 ui/menus/character_select.gd	_boot_zone	id	zone-only	the catalog check that follows ZoneManager.boot_zone_id
+ui/menus/lobby.gd	_zone_name	zone_id	display-only	the lobby row's TRACKED zone id, read only for its display name and falling back to the id itself
 core/services/instance_service.gd	join_refusal_for	zone_id	zone-only	guarded by is_instanced_zone(zone_id) one line above; a room id is refused there before the lookup
 core/services/instance_service.gd	list_rooms	id	zone-only	is_room_id(id) is checked immediately above and a room id is skipped, so the lookup only ever sees a base zone
 core/services/instance_service.gd	view_for_peer	base_id	zone-only	a live room record's stored base_zone_id field; the room id is `own` and never this lookup

@@ -18,6 +18,78 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12g -- round 84: travel lands, the hero never sank, the seat was fine, four bodies close the cast
+
+Four lanes. Two premises were false and the lanes proved it with numbers; both
+false premises had been recorded in this file as defects, so the file is
+corrected here.
+
+1. **A world waypoint now lands in its zone.** Lane A measured every door on the
+   real service: all five world waypoints landed at the planet's core
+   (31,415.9 m of arc for nexus, 40,349.4 island dock, 54,124.4 sun pans).
+   `WorldService._landing_point()` now places a world landing with
+   `ZoneSpawner.planar_to_surface` -- the ONE conversion every data spawn
+   already uses -- anchored on the destination zone's own authored
+   `zone_seat_dir`; an INSTANCED room authors no seat dir and keeps its planar
+   answer, an authored origin means "the zone's seat" and takes the same
+   conversion, and a door naming no live zone now refuses by name
+   (`door '<id>' names no zone that exists`) instead of delivering to the
+   origin. After: nexus 8.0 m of 250, village central 5.0 of 150, shipwreck 5.0
+   of 150, sun pans 21.2 of 300, island dock 27.4 of 250. Trap recorded:
+   `ZoneManager.holds_position` answered TRUE for a 31 km miss, because it reads
+   the shell from the position and a body at the core reads as a planar body --
+   so the gate judges the ARC directly.
+2. **The hero never sank; it was wedged on a gate.** Lane B measured the walk
+   surface along the whole spawn -> dummy line on the 20 km globe: one flat
+   bench at **28.00 m at every metre**, worst step 0.00, the collision pad at
+   28.52 m = walk + `TILE_LIFT` (exactly what the clipmap draws), and a body
+   released 2 m up settles at radial error **-0.00 m** with `on_floor true`. The
+   round-83 reading "sank to y -13.54" was an AXIS: the walk runs along -Y on a
+   sphere. The real blocker was the **Ascent gate**, a 2.2 x 4.4 x 0.6 m box at
+   bearing 268 degrees, 10 m out: the dummy's 260 degree line passed 1.4 m
+   across it and a straight walk wedged 8.8 m from spawn. The bearing census
+   says 240, 250 and 280 are clear to 25 m. New gate `test_walk_ground` (14
+   checks). The dummy row moved 260 -> **250** degrees (`world_content_main.tres`
+   plus `test_world_placement`'s EXPECTED row), so a hero can now walk to the
+   only body that never fights back.
+3. **The seat binding was right; the swing was out of reach.** Lane C measured
+   `test_seat_binding`'s three red legs: the seat resolved the correct body, the
+   judge accepted the cast, and the shared door declined it -- round 70's reach
+   law saw a 2.2 m bite against a mark parked at the world ORIGIN while the real
+   seated body stands at `(112.49, 3.796, -19.57)`, i.e. 114.3 m away, and the
+   verdict read `ok: true, applied: 0.0` while the test watched only health. The
+   fixture now puts the wolf at the seated body's feet (and again after the
+   respawn), and a new leg turns the old failure into a receipt: the judge
+   accepts, the door declines, and the door's words name the range. **39 passed,
+   0 failed**. One real defect fixed on the way: `host_intent_resolver` read
+   `result["reason"]` (the code) instead of `result["refusal"]` (the words), so
+   every non-application said `cannot_cast`.
+4. **The cast is complete.** Lane D took the last four NPCs on a player body
+   (`npc_black_market_fixer`, `npc_banker_village`, `npc_jeweler_haven`,
+   `npc_salvor_wreck`) with one `scripts/gen_trade_npc_models.py` PROFILES table.
+   Measured: outside ink **0.000**, import-vs-file **0.000**, shifted-bind control
+   refused, `RESULT PASS failures=0` on all four; ink islands 14 / 15 / 16 / 12,
+   so they are blocks, not sculpted figures. `test_model_lod` 68 -> 72 with the
+   move named; the web mirror reads 72 models.
+
+Also closed: `test_zone_call_sites` had been red on a frozen-list drift --
+`ui/menus/lobby.gd:165 _zone_name(zone_id)` is now judged `display-only` (a
+tracked zone id read for its display name, falling back to the id).
+
+Checks run together: `test_world_placement`, `test_wildlife_near`,
+`test_walk_ground`, `test_village_reach`, `test_seat_frame`,
+`test_gateway_enter_law`, `test_seat_binding`, `test_cast_authority`,
+`test_net_loot_authority`, `test_zone_stand_points`, `probe_npc_bodies_bounds`,
+`test_model_lod`, then `test_zone_call_sites` and the three lints -- **16
+passed, 0 failed**; `--lint-sets` OK (654 declared, 688 runnable, 34 pinned);
+the web mirror was regenerated.
+
+Open: a damage number still has no pixel receipt (the dummy is now walkable, so
+this is a rig run away); a host judges a cast's reach from the CLIENT'S CLAIMED
+distance, so a peer can claim 1 m from 100 m away and the intent is accepted
+(with `applied: 0`); drop ids are not replicated, so a joined client has no drop
+to press; the bodies are blocks (12-18 ink islands each).
+
 ## 2026-12-12f -- round 83: the rig learns to aim, loot becomes the host's, a waypoint proves the frame is broken
 
 Four lanes on `cairn`. Two landed their ask; two falsified the premise they were

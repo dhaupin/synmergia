@@ -86,8 +86,11 @@ func _run() -> void:
 	# this leg had been red for that whole stretch. 63 -> 68 with the five
 	# capitol bodies round 83 authored (armory keeper, banker, Concord herald,
 	# capitol elder, capitol merchant), all from one PROFILES table in
-	# scripts/gen_capital_npc_models.py.
-	_assert(records.size() == 68, "registry holds the 68 shipped records (got %d)" % records.size())
+	# scripts/gen_capital_npc_models.py. 68 -> 72 with the last four bodies
+	# round 84 authored (underdeck fixer, village banker, haven jeweler, the
+	# salvor), again one PROFILES table: scripts/gen_trade_npc_models.py. No
+	# NPC record wears a player species body any more.
+	_assert(records.size() == 72, "registry holds the 72 shipped records (got %d)" % records.size())
 	var bad := 0
 	for m in records:
 		var errs: PackedStringArray = m.validate()

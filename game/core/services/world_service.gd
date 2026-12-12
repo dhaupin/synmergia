@@ -3,6 +3,10 @@
 extends Node
 
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
+## The ONE planar->surface conversion (round 84): the travel door places a body
+## with the same law every data spawn uses, so a door cannot land where a spawn
+## from the same record would not.
+const ZoneSpawnerRef = preload("res://core/world/zone_spawner.gd")
 const WorldRegistryScript = preload("res://core/frame/srv/world_registry.gd")
 ## A refusal is player feedback: the reason the LAW authored is what the
 ## player is told, so it rides the one notification pipeline (never a second
@@ -519,16 +523,15 @@ func use_gateway(gateway_id: String, entity) -> Dictionary:
 		_announce_refusal(gateway_id, entity, standing, refusal)
 		return {"refused": true, "reason": refusal}
 
-	# Exit current zone (the place law above already resolved the manager)
-	if zone_manager:
-		zone_manager.entity_exit_zone(entity)
-
 	# Enter destination zone. Lazy-load zone defs when the destination
 	# is unknown (direct scene runs and headless boots skip
 	# initialize_world, same on-demand pattern as world_playable).
 	# Without this the player teleports but stays zone-less -- and the
 	# seamless detector can re-claim them into an overlapping source
 	# zone, bouncing them right back out of the dungeon.
+	#
+	# The LANDING is resolved BEFORE the body leaves: a door that cannot place
+	# the body must refuse from where the body stands, not strand it zoneless.
 	var destination = gateway.get_destination()
 	var dest_zone = zone_manager.get_zone(destination.zone_id)
 	if dest_zone == null and zone_manager.has_method("load_zones"):
@@ -540,27 +543,74 @@ func use_gateway(gateway_id: String, entity) -> Dictionary:
 	# origin, so the hero landed wherever the claim rule pointed (measured: a
 	# waypoint to zone_gull_island tracked the hero as zone_village_center
 	# 0.2 s later). A door that NAMES a zone lands at that zone's seat.
-	var landed: Vector3 = destination.position
+	var seat_fallback := Vector3.ZERO
 	if dest_zone != null:
-		if landed.is_zero_approx():
-			landed = zone_manager.zone_seat(dest_zone)
-		elif not zone_manager.holds_position(dest_zone, landed):
-			# The ONE containment door: a globe landing is judged by ground ARC,
-			# not by its height above the planet centre (round 75).
-			GameLog.warn("WorldService: gateway %s lands at %s, outside its destination zone '%s'; the door still names that zone" % [
-				gateway_id, str(landed), destination.zone_id])
+		seat_fallback = zone_manager.zone_seat(dest_zone)
+	var landing: Dictionary = _landing_point(dest_zone, Vector3(destination.position), seat_fallback, gateway_id)
+	var place_text := str(landing.get("refusal", ""))
+	if place_text != "":
+		gateway_refused.emit(gateway_id, entity, place_text)
+		GameLog.warn("WorldService: %s" % place_text)
+		_announce_refusal(gateway_id, entity, standing, place_text)
+		return {"refused": true, "reason": place_text}
+	var landed: Vector3 = landing.get("position", Vector3.ZERO)
+
+	# Exit current zone (the place law above already resolved the manager)
+	if zone_manager:
+		zone_manager.entity_exit_zone(entity)
+
 	entity.global_position = landed
 
 	if dest_zone:
 		zone_manager.entity_enter_zone(entity, dest_zone)
-	else:
-		GameLog.warn("WorldService: gateway destination zone unknown: %s" % destination.zone_id)
+		# The ONE containment door: a globe landing is judged by ground ARC,
+		# not by its height above the planet centre (round 75).
+		if not zone_manager.holds_position(dest_zone, landed):
+			GameLog.warn("WorldService: gateway %s lands at %s, outside its destination zone '%s'; the door still names that zone" % [
+				gateway_id, str(landed), destination.zone_id])
 
 	gateway_activated.emit(gateway_id, entity)
-	EventHub.entity_teleported.emit(entity, gateway.position, destination.position)
+	EventHub.entity_teleported.emit(entity, gateway.position, landed)
 
 	GameLog.debug("WorldService: %s used gateway %s to %s" % [entity.display_name, gateway_id, destination.zone_id])
-	return destination
+	return {"zone_id": destination.zone_id, "position": landed}
+
+
+## PLANAR -> GLOBE for a door's destination (round 84).
+##
+## `destination_position` is authored in METRES of the destination zone's own
+## tangent plane. This door used to assign those metres to `global_position` as
+## WORLD metres, so every waypoint landed near the planet's core: a door to the
+## capitol landed at (0,0,8), 31,415.9 m of arc from the capitol's own seat dir
+## (pi x R, the antipode).
+##
+## A GLOBE zone is one that authors `zone_seat_dir` -- the same discriminator
+## `ZoneData.contains_surface` uses -- and its landing goes through the SAME law
+## every data spawn uses, `ZoneSpawner.planar_to_surface`, so a door lands where
+## a body spawned from the same record stands. An INSTANCED room authors no
+## seat dir and keeps its planar answer: its geometry is a flat room, not a
+## shell. An authored origin means "the zone's seat", and that seat is itself
+## planar, so it takes the same conversion.
+##
+## Returns {position: Vector3}, or {refusal: String}: a door that cannot place a
+## body refuses by name and never falls back to the frame origin.
+func _landing_point(dest_zone, planar: Vector3, seat_fallback: Vector3, gateway_id: String) -> Dictionary:
+	if dest_zone == null:
+		return {"refusal": "door '%s' names no zone that exists" % gateway_id}
+	var seat_dir: Vector3 = dest_zone.zone_seat_dir
+	var flat: Vector3 = planar
+	if flat.is_zero_approx():
+		flat = seat_fallback
+	if seat_dir.length_squared() < 0.25:
+		# A planar room (a dungeon floor, a bout room): metres are metres.
+		if flat.is_zero_approx():
+			return {"refusal": "door '%s' has no place to stand in '%s'" % [gateway_id, str(dest_zone.id)]}
+		return {"position": flat}
+	var radius: float = ZoneSpawnerRef.world_radius()
+	var landed: Vector3 = ZoneSpawnerRef.planar_to_surface(flat, seat_dir.normalized() * radius, radius)
+	if landed.is_zero_approx():
+		return {"refusal": "door '%s' cannot place a body in '%s'" % [gateway_id, str(dest_zone.id)]}
+	return {"position": landed}
 
 ## Lock/unlock gateway
 func set_gateway_locked(gateway_id: String, locked: bool) -> void:
