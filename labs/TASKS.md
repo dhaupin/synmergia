@@ -18,6 +18,69 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12h -- round 85: reach judged by the host, drops replicated, bodies sealed -- and a fight that misses
+
+Four lanes. Three landed their ask; the fourth could not take the damage-number
+frame because the fight itself is broken, and said so instead of inventing a
+gate.
+
+1. **The host judges reach from its own bodies.** Lane C found the wire carries
+   NO distance field, so "claims 1 m from 40 m" was not even expressible: the
+   judge accepted the cast and the shared door declined it on range, echoing
+   `ok: true, executed: false, applied: 0` with empty words -- a client could not
+   tell a lie from a bug. `Skill.reach_refusal(caster, target)` is now the ONE
+   reach formula (`cast_refusal` calls it), and `HostIntentResolver.apply` asks
+   it against the bodies the host holds BEFORE it executes: a disagreement
+   refuses `reach-mismatch` with the measured distance in the words. After: an
+   honest 2 m cast lands 75 and settles; a 40 m pair is refused by name and the
+   client's 75-point prediction rolls back. New gate `test_host_reach` (34),
+   `test_seat_binding` 42 (its C2 legs asserted the old contract and now assert
+   the named refusal; its fixture's mark at the body's FEET was behind a bite's
+   cone, so the cooldown was spent for `applied: 0` -- it now stands 1.2 m along
+   the body's forward).
+2. **A joined client now knows the host's drops.** Lane B measured: host 1 drop,
+   client mirror **0** -- the state message carried agents only. The host
+   publishes its ground drops with the state it already sends (within 60 m of a
+   body it seats, capped at 64 rows), and the client REBUILDS a read-only mirror
+   from each state, so a row missing from the packet is gone and no removal
+   message exists. The pickup still asks the host. After: mirror 1 of 1, position
+   exact to **0.000 m**, the lifted drop leaves the mirror, `clear_all` clears it.
+   `test_net_drop_replication` 24. The state key is optional, so
+   `PROTOCOL_VERSION` stays 3. Still missing: a client has no DRAWN pile.
+3. **The bodies are sealed at the joints.** Lane D measured the air: **55 mm**
+   between each arm and the chest, **50 mm** under the pelvis, **5 mm** above the
+   neck, and two faces that only MEET (hand/forearm, boot/leg). One library law,
+   `npc_body_lib.seal_joints`, adds two shoulder roots bound to the CHEST, a
+   pelvis bridge, a neck gorget, wrist cuffs and ankle collars. It also proved
+   the tempting shortcut fails: one three-bone shoulder yoke follows the average
+   of the arm poses and left the masses separate (18 -> 17 only). Islands before
+   -> after: armory 18 -> 15, jeweler 16 -> 12, elder 9 -> 8, merchant 11 -> 9,
+   herald 11 -> 10, village banker 15 -> 14, salvor 12 -> 9, fixer 12 -> 11;
+   capitol banker 14 -> 14 (its islands are its props) and that body was kept
+   because the parts it added earn their place. Binds unchanged: outside 0.000,
+   drift 0.000 on all nine, shifted-bind control refused (0.851 / 1.400).
+4. **The damage-number frame failed again, and the reason is a fight that cannot
+   connect.** Lane A got a body to 2 m of the training dummy in 10 short steps
+   and cast `human_strike` **more than a dozen times**: the door answers
+   `{"ok": true, "reach_m": 2.8}`, the slot cools down, the achievement fires,
+   the event feed says **`Miss`** every time, and the target frame stays
+   `HP 5000/5000` -- a level-1 hero cannot damage a level-1 dummy at 2 m from any
+   of 180 degrees. In the same frames the dummy draws **NO BODY**: its nameplate
+   and health pill hang over the grass with nothing under them, in seven frames
+   from five headings, though its record names `enemy_training_dummy`, its
+   hitbox profile, scale 1.0, and the GLB exists. No gate was added, because a
+   pixel gate needs a frame with a number in it.
+
+Checks run together: `test_host_reach`, `test_seat_binding`, `test_cast_authority`,
+`test_net_loot_authority`, `test_net_drop_replication`, `test_net_two_clients`,
+`test_net_movement_settle`, `probe_npc_bodies_bounds`, `test_model_bone_hygiene`,
+`test_model_lod` -- **10 passed, 0 failed**; `--lint-sets` OK (656 declared, 690
+runnable, 34 pinned); the three lints pass.
+
+Open, in order of what stops a player: a strike that always misses at 2 m;
+a dummy with no drawn body; a joined client with no drawn drop; seven older NPC
+bodies not regenerated with `seal_joints`.
+
 ## 2026-12-12g -- round 84: travel lands, the hero never sank, the seat was fine, four bodies close the cast
 
 Four lanes. Two premises were false and the lanes proved it with numbers; both

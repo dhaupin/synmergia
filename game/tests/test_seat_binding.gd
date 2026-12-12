@@ -189,32 +189,43 @@ func _run() -> void:
 	_assert(int(seat_info.get("peer_id", 0)) == _guest_peer,
 		"the seat names the peer that claimed the body (%d)" % int(seat_info.get("peer_id", 0)))
 
-	# --- C2. the door judges REACH on the body the host really holds --------
-	# The judge accepts a CLAIM; the door lands it. A target far from the seated
-	# body is therefore a named non-application, and the fixture below moves the
-	# wolf to the body's feet so the seat itself is what the next legs prove.
+	# --- C2. the HOST judges REACH on the body it really holds ---------------
+	# Round 84 measured the door declining a far cast while the judge said yes,
+	# and the echo carried `applied 0`: a client could not tell a lie from a bug.
+	# Round 85 makes the host ask the SAME reach law its door asks before it
+	# executes, so a target out of the seated body's reach is a NAMED refusal.
+	# The fixture then moves the wolf to the body's feet, so the seat itself is
+	# what the next legs prove.
 	var far_built: Dictionary = NetAuthority.intent_for_skill(skill, GUEST, WOLF, 1.0, _next_tick())
-	# The resolver's own answer, because the session's verdict carries only what
-	# the wire echoes (`applied`, `mana`, `cooldown`); the door's words are what
-	# says WHY nothing landed.
 	var far_app: Dictionary = HostIntentResolver.apply(NetAuthority.declare_band(far_built.intent), _host)
-	_assert(bool(far_app.get("ok", false)),
-		"the host resolves the far intent (%s)" % str(far_app.get("code", "")))
-	_assert(not bool(far_app.get("executed", true)) and is_zero_approx(float(far_app.get("applied", -1.0))),
-		"the host's door declines a target out of the seated body's reach (applied %s)" % str(far_app.get("applied", "?")))
+	_assert(not bool(far_app.get("ok", true)),
+		"the host REFUSES the far intent (%s)" % str(far_app.get("code", "")))
+	_assert(str(far_app.get("code", "")) == HostIntentResolver.REFUSE_REACH_MISMATCH,
+		"the far intent is refused reach-mismatch ('%s')" % str(far_app.get("code", "")))
 	_assert(str(far_app.get("detail", "")).contains("Out of range"),
-		"the door's own words name the range ('%s')" % str(far_app.get("detail", "")))
+		"the refusal names the measured range ('%s')" % str(far_app.get("detail", "")))
+	_assert(is_zero_approx(float(far_app.get("applied", -1.0))),
+		"a refused intent applied nothing (applied %s)" % str(far_app.get("applied", "?")))
 	_assert(_wolf.health == HEALTH,
 		"an out-of-reach cast leaves the target untouched (%d)" % _wolf.health)
-	# The judge still accepts the CLAIM, and the echo carries the door's 0 -- a
-	# claim that is refused only by reach is a non-application, not a refusal.
+	# The session AGREES: the same intent is a named refusal on the wire now, not
+	# an accepted claim whose echo happens to be 0.
 	var far_verdict: Dictionary = _host.submit_intent(_guest_peer, far_built.intent)
-	_assert(bool(far_verdict.get("ok", false)),
-		"the judge accepts the claim (the DOOR judges reach)")
-	_assert(is_zero_approx(float(far_verdict.get("applied", -1.0))),
-		"the accepted claim echoes the door's 0 (%s)" % str(far_verdict.get("applied", "?")))
-	_wolf.global_position = body.global_position + Vector3(0.0, 0.0, 1.0)
+	_assert(not bool(far_verdict.get("ok", true)),
+		"the judge refuses the far claim by name (%s)" % str(far_verdict.get("code", "")))
+	_assert(str(far_verdict.get("code", "")) == HostIntentResolver.REFUSE_REACH_MISMATCH,
+		"the session's refusal carries the host's code ('%s') -- not an accepted `applied 0`" % str(far_verdict.get("code", "")))
+	# The spawned body FALLS to its seat over a frame or two, so a mark placed
+	# from its position before that keeps the old gap: round 85 measured 4.1 m
+	# against a 2.2 m bite and read it as a seat defect. Place after the settle,
+	# then assert the fixture gap with the bite's own law.
 	await process_frame
+	_mark_at_feet(body)
+	await process_frame
+	_mark_at_feet(body)
+	await process_frame
+	_assert(str(skill.reach_refusal(body, _wolf)) == "",
+		"the fixture's mark stands inside the bite's reach (%s)" % str(skill.reach_refusal(body, _wolf)))
 
 	# --- D. a joined cast resolves its caster through the seat -------------
 	var built: Dictionary = NetAuthority.intent_for_skill(skill, GUEST, WOLF, 1.0, _next_tick())
@@ -268,8 +279,13 @@ func _run() -> void:
 	# The respawned body is a new node at its own seat: a target left where the
 	# OLD body stood would be out of reach, which is a fixture fact, not a seat
 	# fact. Place it against the new body before the cast.
-	_wolf.global_position = new_body.global_position + Vector3(0.0, 0.0, 1.0)
 	await process_frame
+	_mark_at_feet(new_body)
+	await process_frame
+	_mark_at_feet(new_body)
+	await process_frame
+	_assert(str(skill.reach_refusal(new_body, _wolf)) == "",
+		"the fixture's mark stands inside the bite's reach after the respawn (%s)" % str(skill.reach_refusal(new_body, _wolf)))
 	var again: Dictionary = NetAuthority.intent_for_skill(skill, GUEST, WOLF, 1.0, _next_tick())
 	var again_verdict: Dictionary = _host.submit_intent(_guest_peer, again.intent)
 	_assert(bool(again_verdict.get("ok", false)), "the cast after respawn is accepted")
@@ -297,6 +313,21 @@ func _run() -> void:
 
 
 # --- driving helpers -------------------------------------------------------
+
+## Put the mark INSIDE the body's swing, after the body has settled (see the
+## note in C2). Two writes, because one against a body that is still falling
+## leaves the old gap. The mark goes in front along the body's OWN forward
+## axis: a bite sweeps a cone, so a mark at the body's feet but behind it is in
+## reach and still takes no hit (round 85 measured exactly that: the cast was
+## accepted, the cooldown was spent, and `applied` was 0).
+func _mark_at_feet(body) -> void:
+	if body == null or _wolf == null or not is_instance_valid(_wolf):
+		return
+	var node := body as Node3D
+	var forward: Vector3 = -node.global_transform.basis.z
+	if forward.length_squared() < 0.000001:
+		forward = Vector3(0.0, 0.0, -1.0)
+	_wolf.global_position = node.global_position + forward.normalized() * 1.2
 
 func _next_tick() -> int:
 	_tick += 1

@@ -406,17 +406,37 @@ func cast_refusal(caster, target = null) -> String:
 	if target != null and target != caster:
 		if target_type == TargetType.SELF:
 			return "This skill is for you only."
-		var reach: float = self.range
-		if is_ground_targeted and ground_target_range > reach:
-			reach = ground_target_range
-		if reach > 0.0 and caster is Node3D and target is Node3D:
-			var a := caster as Node3D
-			var b := target as Node3D
-			if a.is_inside_tree() and b.is_inside_tree():
-				var d := a.global_position.distance_to(b.global_position)
-				if d > reach:
-					return "Out of range (%.1f m)." % d
+		var reach_words: String = reach_refusal(caster, target)
+		if reach_words != "":
+			return reach_words
 
+	return ""
+
+## THE reach law, in words: an empty answer means the target is inside this
+## skill's reach. `cast_refusal` calls it, so a slot, a tooltip, the HOST's
+## judge and the shared combat door read ONE formula. Round 85 extracted it
+## from `cast_refusal` because the host has to refuse an out-of-reach cast BY
+## NAME before it executes, and a second copy of the distance check would let
+## the host and its own door disagree about what is in reach.
+## A skill that authors no reach (0 m) never refuses here, and a target that IS
+## the caster is not a reach question.
+func reach_refusal(caster, target = null) -> String:
+	if caster == null or target == null or target == caster:
+		return ""
+	var reach: float = self.range
+	if is_ground_targeted and ground_target_range > reach:
+		reach = ground_target_range
+	if reach <= 0.0:
+		return ""
+	if not (caster is Node3D and target is Node3D):
+		return ""
+	var a := caster as Node3D
+	var b := target as Node3D
+	if not (a.is_inside_tree() and b.is_inside_tree()):
+		return ""
+	var d := a.global_position.distance_to(b.global_position)
+	if d > reach:
+		return "Out of range (%.1f m)." % d
 	return ""
 
 ## Cast gate. One read of `cast_refusal`, never a second opinion.

@@ -127,6 +127,9 @@ def base_body(b, spec):
 	if spec.get("apron"):
 		b.add(nbl.box("apron", (0.30, 0.03, 0.52), (0, -0.14, 0.60), m["leather"]), ["hips", "spine"])
 		b.add(nbl.box("apron_bib", (0.24, 0.02, 0.18), (0, -0.13, 0.92), m["leather"]), ["chest"])
+	# The three gaps every block biped leaves open (one law, shared): 55 mm of
+	# air at each shoulder, 50 mm under the pelvis, 5 mm above the neck.
+	nbl.seal_joints(b.add, m)
 
 
 # --- role props -------------------------------------------------------------

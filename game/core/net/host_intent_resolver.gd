@@ -17,9 +17,19 @@
 ##
 ## Named refusals, never a silent no-op: an intent whose skill is not authored
 ## (`no-skill-record`), whose actor the host does not hold (`actor-not-live`),
-## whose target it does not hold or cannot damage (`target-not-live`), or a host
-## with no combat door (`no-combat`). A host that cannot resolve an intent says
-## so and applies nothing.
+## whose target it does not hold or cannot damage (`target-not-live`), a cast
+## the host's OWN bodies put out of reach (`reach-mismatch`, round 85), or a
+## host with no combat door (`no-combat`). A host that cannot resolve an intent
+## says so and applies nothing.
+##
+## The wire carries NO distance: an intent names the skill it cast, not how far
+## apart the bodies were, so the judge can only compare the claimed reach
+## against its band's ceiling. Until round 85 that made a lie invisible -- the
+## host answered `accepted` for a cast it was about to decline on its own
+## geometry, the echo carried `applied 0`, and the client could not tell a lie
+## from a bug. The host now asks the SAME reach law its door asks
+## (`Skill.reach_refusal`, the one `cast_refusal` calls) against the bodies it
+## holds, BEFORE it executes, and refuses by name when they disagree.
 ##
 ## Bodies resolve in three steps, most specific first:
 ##   1. the SESSION's seat bodies -- the host-side body it holds for a joined
@@ -51,6 +61,12 @@
 extends RefCounted
 
 const SkillScript = preload("res://core/combat/skill.gd")
+
+## The claim passed the band's ceiling, but the host's OWN bodies say the cast
+## could not have touched its target. Distinct from `NetAuthority`'s
+## `out-of-reach` (a claim past its band) because this one is measured, not
+## claimed.
+const REFUSE_REACH_MISMATCH: String = "reach-mismatch"
 
 
 ## Test seam: an id -> body table used ahead of `EntityService`. Empty in
@@ -120,6 +136,15 @@ static func apply(intent: Dictionary, session = null) -> Dictionary:
 		return _refusal(NetAuthority.REFUSE_NO_COMBAT,
 			"this host has no CombatSystem to resolve the intent")
 	var skill: Skill = SkillScript.from_schema(schema)
+	# THE HOST'S OWN REACH, before anything executes. The shared door would
+	# decline this cast on the same law (it calls `cast_refusal`, which calls
+	# `reach_refusal`), but a decline is not an answer: it echoes `applied 0`
+	# and the peer reads a silent whiff. Asking the law here turns that into a
+	# named refusal whose words carry the measured distance.
+	var reach_words: String = skill.reach_refusal(actor, target)
+	if reach_words != "":
+		return _refusal(REFUSE_REACH_MISMATCH,
+			"the host's own bodies disagree with the claim: %s" % reach_words)
 	var result: Dictionary = combat.apply_authoritative(actor, skill, target)
 	if not bool(result.get("success", false)):
 		# The intent was LEGAL (the judge said so); the host's own door declined

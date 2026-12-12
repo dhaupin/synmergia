@@ -131,6 +131,62 @@ def build_biped(rig_name):
 	return arm
 
 
+def seal_joints(add, m):
+	"""Bridge the three joints a block biped leaves open, as geometry.
+
+	WHY (round 85, measured): a body built from the part helpers below is a
+	sound bind that still DRAWS as detached blocks, because the parts leave
+	air between them. Measured on the two worst capitol bodies, in metres:
+	  * a shoulder box spans x -0.355..-0.225 while the torso ends at -0.17,
+	    so 55 mm of air stands between each arm and the chest;
+	  * a leg box tops out at z 0.56 while the hips start at 0.61, so 50 mm
+	    of air stands under the pelvis.
+	That air is what a silhouette counts: connected ink islands read armory 18
+	and jeweler 16 before this law, and the parts were the reason.
+
+	Four pieces close it, each bound to the bone that must not move away:
+	  * `shoulder_root_l` / `shoulder_root_r` -- a mantle over each shoulder
+	    that reaches from the chest into the shoulder and upper-arm boxes;
+	  * `pelvis_bridge` -- fills the gap over both thigh tops;
+	  * `neck_gorget` -- seals the head to the neck (5 mm of air sat there).
+
+	It is called AFTER a body's own parts are built, so a role prop may still
+	float on purpose (a staff in a hand): ink islands are REPORTED by
+	scripts/check_glb_render_frame.py, never failed on, and this law lowers
+	them without touching the bind.
+
+	`add` is the generator's `Body.add`, `m` its material dict.
+	"""
+	# Two roots, one per side, bound to the CHEST so they stay put while the
+	# shoulder box (bound to the arm) swings inside them. A single yoke bound
+	# to chest + both arms was tried first and measured: it added a part and
+	# left each arm its own island (armory 18 -> 17, the arm masses 1466 and
+	# 1069 px still separate), because a vertex group spread over three bones
+	# follows the AVERAGE of their poses and the arm root is what has to stay
+	# in the chest. Each root spans x 0.12..0.32, i.e. 50 mm over the torso
+	# edge and 95 mm under the shoulder box.
+	add(box("shoulder_root_l", (0.20, 0.17, 0.13), (-0.22, 0, 1.185), m["cloth"]),
+	    ["chest"])
+	add(box("shoulder_root_r", (0.20, 0.17, 0.13), (0.22, 0, 1.185), m["cloth"]),
+	    ["chest"])
+	add(box("pelvis_bridge", (0.36, 0.20, 0.12), (0, 0, 0.585), m["cloth_dark"]),
+	    ["hips", "thigh_l", "thigh_r"])
+	add(box("neck_gorget", (0.15, 0.15, 0.05), (0, 0, 1.375), m["cloth_dark"]),
+	    ["neck", "head"])
+	# A hand and a boot are placed so their top face MEETS the arm and the leg
+	# (both at the same coordinate), and two faces that only meet leave a
+	# one-pixel seam in a silhouette. These four fillers overlap both sides by
+	# 50 mm: a cuff over each wrist and a shoe-collar over each ankle.
+	add(box("wrist_cuff_l", (0.10, 0.11, 0.09), (-0.31, 0, 0.695), m["cloth_dark"]),
+	    ["forearm_l"])
+	add(box("wrist_cuff_r", (0.10, 0.11, 0.09), (0.31, 0, 0.695), m["cloth_dark"]),
+	    ["forearm_r"])
+	add(box("ankle_ring_l", (0.15, 0.23, 0.09), (-0.12, 0.015, 0.135), m["cloth_dark"]),
+	    ["shin_l"])
+	add(box("ankle_ring_r", (0.15, 0.23, 0.09), (0.12, 0.015, 0.135), m["cloth_dark"]),
+	    ["shin_r"])
+
+
 def attach(parts, arm, groups):
 	"""Edge-split every part, weight it by NAME to explicit bone groups, and
 	bind it to the armature.
