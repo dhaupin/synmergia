@@ -181,17 +181,25 @@ func _run() -> void:
 				"claimed=%s" % ("none" if best == null else str(best.get("id"))))
 		else:
 			capitol_rows += 1
-			var claimed := false
+			# ROUND 81 flipped this leg. It used to read "a capitol seat is
+			# outside every globe disc": the capitol strand stands 979 m of arc
+			# from the plaza, and the nexus record's seat direction was the
+			# PLAZA's (derived from its planar bind point), so all nine capitol
+			# seats fell outside their own 250 m disc and only the seat fallback
+			# kept them. The record now states the capitol strand as its seat,
+			# so the arc law contains every capitol seat in its authored zone.
+			_check(authored.contains_surface(pos, PLANET_R),
+				"the arc law CONTAINS the capitol seat in its authored zone: %s" % npc_id,
+				"arc=%.1f m vs radius %.0f m" % [pos.normalized().angle_to(authored.get("zone_seat_dir").normalized()) * PLANET_R,
+					float(authored.get("zone_radius"))])
+			var best = null
 			for z in globe:
 				if z.contains_surface(pos, PLANET_R):
-					claimed = true
-					break
-			# Honest remainder: the capitol plaza stands ~1 km from every globe
-			# seat, so no disc contains it and the seat fallback keeps the
-			# authored zone. Pinned so a future zone-seat round must update it.
-			_check(not claimed,
-				"a capitol seat is outside every globe disc (kept by the seat fallback): %s" % npc_id,
-				"%s" % authored_id)
+					if best == null or _claims_better(z, best):
+						best = z
+			_check(best != null and str(best.get("id")) == authored_id,
+				"the claim rule lands the capitol seat in its authored zone: %s" % npc_id,
+				"claimed=%s" % ("none" if best == null else str(best.get("id"))))
 	_check(village_rows == 8, "the village roster holds 8 seats", "%d" % village_rows)
 	_check(capitol_rows == 9, "the capitol roster holds 9 seats", "%d" % capitol_rows)
 

@@ -47,7 +47,7 @@ const EXPECTED := [
 	["wolf", 250.0, 0.0055],
 	["wolf", 285.0, 0.0065],
 	["thistle_boar", 70.0, 0.020],
-	["training_dummy", 320.0, 0.010],
+	["training_dummy", 260.0, 0.001],
 ]
 
 ## SLICE 2: the town rosters, in authored order -- (npc_id, bearing, reach,

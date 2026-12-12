@@ -34,6 +34,9 @@ extends "res://tests/support/slice_harness.gd"
 const GIVER_ID := "npc_village_elder"
 const INTERACT_REACH := 12.0  # UIPanel.DEFAULT_MAX_INTERACT_DISTANCE
 const SEAT_TOLERANCE_M := 1.0
+## The shipped planet radius the zone discs and the roster seats are authored
+## against. The slice may boot a 100 m bench; a disc is still a 20 km number.
+const PLANET_REF_M := 20000.0
 const ZoneSpawner = preload("res://core/world/zone_spawner.gd")
 const TerrainGenRef = preload("res://scenes/worlds/terrain_gen.gd")
 
@@ -139,6 +142,93 @@ func stages() -> void:
 		anchor_unit.length_squared() > 0.0 and far_pt.distance_to(anchor_unit * r_m) > near_pt.distance_to(anchor_unit * r_m),
 		"near=%.2f m far=%.2f m from the anchor" % [
 			near_pt.distance_to(anchor_unit * r_m), far_pt.distance_to(anchor_unit * r_m)])
+
+	# --- 7. CAPITOL SEATS --------------------------------------------------
+	# The nine capitol seats stand in the CAPITOL's own terrain frame (the cove
+	# strand), 979 m of arc from the plaza. Until round 81 the nexus record
+	# stated the PLAZA as its seat direction, because that field was derived
+	# from a planar bind point at (0, 0, 8): every capitol seat fell outside
+	# its own 250 m disc (measured 937.4 - 1005.1 m) and only the seat fallback
+	# kept it in the authored zone. The record now states the strand, and this
+	# stage holds both halves together -- the zone's seat IS the terrain law's
+	# capitol direction, and every capitol seat falls inside the disc through
+	# the arc law that decides a claim.
+	# The discs are authored at the SHIPPED 20 km radius, so this stage judges
+	# the arcs there and not at the slice's bench radius: on a 100 m bench the
+	# whole ground is inside a 250 m disc, and every leg below would pass for
+	# the wrong reason.
+	_enter("capitol seats")
+	var nexus = _ds.get_zone("zone_nexus_central") if _ds != null and _ds.has_method("get_zone") else null
+	var cap_up: Vector3 = TerrainGenRef.capitol_plaza_dir()
+	var seat_gap_m: float = -1.0
+	if nexus != null:
+		seat_gap_m = (nexus.get("zone_seat_dir") as Vector3).normalized().angle_to(cap_up) * PLANET_REF_M
+	_check("seat frame -- the capitol zone's seat is the terrain law's own capitol strand",
+		nexus != null and seat_gap_m <= SEAT_TOLERANCE_M,
+		"seat_dir=%s capitol_dir=%s (%.2f m of arc apart at %.0f m radius)" % [
+			"-" if nexus == null else str(nexus.get("zone_seat_dir")), str(cap_up), seat_gap_m, PLANET_REF_M])
+	var cap_inside := 0
+	var cap_rows: Array = []
+	for crow in _roster_plan():
+		if str(crow.get("frame", "")) != "capitol":
+			continue
+		var cd: Vector3 = _frame_dir(crow, cap_up)
+		var arc: float = cd.angle_to((nexus.get("zone_seat_dir") as Vector3).normalized()) * PLANET_REF_M if nexus != null else -1.0
+		if nexus != null and nexus.contains_surface(cd * (PLANET_REF_M + 60.0), PLANET_REF_M):
+			cap_inside += 1
+		cap_rows.append("%s %.0f m" % [str(crow.get("npc_id", "")), arc])
+	_check("seat frame -- every capitol seat falls inside the capitol's own disc",
+		cap_rows.size() == 9 and cap_inside == 9,
+		"%d of %d seats inside; arcs %s" % [cap_inside, cap_rows.size(), ", ".join(cap_rows)])
+	# Control: a seat 1.2x the disc radius along the strand must be REFUSED, so
+	# an arc law that answers yes to every direction cannot green the leg above.
+	# The angle is derived from the record's own radius, so the control holds at
+	# any planet scale.
+	var east_cap: Vector3 = Vector3(0, 1, 0).cross(cap_up).normalized()
+	var far_ang: float = 1.2 * float(nexus.get("zone_radius")) / PLANET_REF_M if nexus != null else 0.0
+	var far_dir: Vector3 = cap_up.rotated(east_cap, far_ang).normalized()
+	_check("seat frame -- control: a seat 1.2x the radius along the strand is outside the disc",
+		nexus != null and not nexus.contains_surface(far_dir * (PLANET_REF_M + 60.0), PLANET_REF_M),
+		"arc=%.1f m vs radius %.0f m" % [far_dir.angle_to(cap_up) * PLANET_REF_M,
+			-1.0 if nexus == null else float(nexus.get("zone_radius"))])
+	# And the village roster still sits in its own discs: round 81 moved one
+	# zone's seat direction, not the containment law.
+	var vil_inside := 0
+	var vil_rows := 0
+	for vrow in _roster_plan():
+		if str(vrow.get("frame", "")) != "spawn":
+			continue
+		vil_rows += 1
+		var vd: Vector3 = _frame_dir(vrow, TerrainGenRef.SPAWN_CENTER)
+		var vnpc = _ds.get_npc(str(vrow.get("npc_id", ""))) if _ds != null and _ds.has_method("get_npc") else null
+		var vz = _ds.get_zone(str(vnpc.zone_id)) if vnpc != null and _ds.has_method("get_zone") else null
+		if vz != null and vz.contains_surface(vd * (PLANET_REF_M + 60.0), PLANET_REF_M):
+			vil_inside += 1
+	_check("seat frame -- the village roster still sits inside its own discs",
+		vil_rows == 8 and vil_inside == 8,
+		"%d of %d village seats inside" % [vil_inside, vil_rows])
+
+
+## A roster row's direction on its own frame (the spawn plaza or the capitol
+## strand): that frame's up, its local east/north, the authored bearing and the
+## authored reach -- the same expression _spawn_town_npc walks.
+func _frame_dir(row: Dictionary, up: Vector3) -> Vector3:
+	var u: Vector3 = up.normalized()
+	var east: Vector3 = Vector3(0, 1, 0).cross(u).normalized()
+	var north: Vector3 = u.cross(east).normalized()
+	var reach: float = float(row.get("reach_rad", 0.0))
+	var rad: float = deg_to_rad(float(row.get("bearing_deg", 0.0)))
+	return (u + east * (reach * cos(rad)) + north * (reach * sin(rad))).normalized()
+
+
+## The world content record's whole town roster ([] when it is not readable).
+func _roster_plan() -> Array:
+	if _ds == null or not _ds.has_method("get_world_content"):
+		return []
+	var content = _ds.get_world_content("main")
+	if content == null or not content.has_method("town_npc_plan"):
+		return []
+	return content.town_npc_plan()
 
 
 ## The walk height the whole world shares (clipmap law, terrain law when the

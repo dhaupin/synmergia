@@ -11,8 +11,11 @@ extends SceneTree
 ##   2. The runtime class gate actually lets ANY class cast them: the combat
 ##      Skill.can_cast passes a general skill for a caster of a foreign
 ##      class, and still refuses a class-owned skill for the wrong class.
-##   3. _setup_starting_skills loads the general skills FIRST, so they lead
-##      the skillbar ahead of the class kit.
+##   3. _setup_starting_skills loads the CLASS KIT first and the general pool
+##      after it. Round 81 reversed this: a pool that led the bar pushed a
+##      warrior's own kit to slots 11-12, past the eight keys, so a level-1
+##      hero could not attack with a class skill. The kit leads; the shared
+##      verbs stay in the same bar behind it (see test_skillbar_reach).
 ##
 ## Run: godot --headless --path . --script res://tests/test_general_skills.gd
 
@@ -151,13 +154,13 @@ func _run() -> void:
                         else:
                                 _fail("akkan_attacker was refused its own class skill")
 
-        # The skillbar leads with the shared verbs: source contract on the
-        # loader (the full body boot is covered by test_player_base).
+        # The kit leads and the shared verbs follow: source contract on the
+        # loader (the full body boot is covered by test_skillbar_reach).
         var pb_script: GDScript = load("res://entities/player/player_base.gd")
         if pb_script == null:
                 _fail("player_base.gd did not load")
         elif pb_script.source_code.contains("get_general_skills()"):
-                _ok("_setup_starting_skills pulls the general skills into the skillbar")
+                _ok("_setup_starting_skills still pulls the general skills into the skillbar")
         else:
                 _fail("_setup_starting_skills never reads get_general_skills()")
 

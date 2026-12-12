@@ -18,6 +18,66 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12d -- round 81: the hero can attack, the newest panel is on top, the capitol has a seat
+
+Four parallel lanes on `cairn`, disjoint files. The round-80 blocker is closed,
+and two lanes moved a premise instead of accepting one.
+
+1. **A new hero's own kit sat past the bar and past the keys.** Lane A measured
+   the real order: ten general verbs first, then `human_shield_bash` and
+   `human_strike` at slots **11 and 12**, while keys 1-8 cast `skillbar[0..7]`.
+   Worse, `ability_7` and `ability_8` exist with **no key event at all**, so the
+   bar printed "7" and "8" on slots a press could never reach. The class kit
+   now leads the body's list (the body's array IS the key order -- one source,
+   no second mapping), and every skill past the eighth rides a drawn second row
+   named **"More Skills"**: clickable, read by the a11y walk, printing no
+   number. The printed number follows the real BINDING
+   (`HudSkillBar.slot_has_key`), so a slot never promises a press that does
+   nothing. After: `human_shield_bash`, `human_strike`, then the ten general
+   verbs; 12 of 12 drawn, 8 keyed + 4 on More Skills. New gate
+   `test_skillbar_reach` (41 checks), proven to fail on the old order.
+2. **The newest panel drew UNDER the older one.** Lane B found that two panels
+   are a designed stack (`test_menu_back_stack` pins it), but every panel is a
+   centred modal at z 500, so which one you saw was decided by build-time child
+   order: opening the journal (child 9) then the character panel (child 6) drew
+   the character panel below, and ESC closed a panel nobody could see.
+   `MenuManager._restack_panels()` sets `z_index = 500 + depth in _open_panels`
+   (capped below the admin dashboards at 600) on open, on close and on a panel's
+   own X. Probe after: `z=501` on the newest panel in all three open orders.
+   `test_panel_bounds` 61 checks, 9 new stack legs.
+3. **The capitol's nine seats were 937-1005 m from the disc they were in.**
+   Lane C confirmed the arcs and found the cause: `zone_nexus_central`
+   `zone_seat_dir` was the PLAZA, derived from its planar `bind_point (0,0,8)`,
+   while the capitol strand (`TerrainGen.capitol_plaza_dir()`) is 979.2 m away.
+   One data line now states the terrain law's own direction; every capitol seat
+   is **34.0 m** of arc from the disc centre, 9 of 9 inside, at a 250 m radius
+   unchanged. `test_seat_frame` stage 7 judges it at a new `PLANET_REF_M` of
+   20000 m, because on the 100 m bench a 250 m disc contains everything and the
+   leg would pass for the wrong reason. `test_zone_containment_arc` had pinned
+   the defect and is flipped, as its own comment asked.
+4. **The 110 m walk was a rendering artefact, not a distance.** Lane D measured
+   the wolves at 110.0 m and 130.0 m and the body at 6.0 m/s: **18.3 s**, inside
+   the 130 m wilderness budget `test_village_reach` already states. The real
+   defect was the training dummy -- the one body authored never to fight back,
+   the only target a fresh hero can hit safely -- standing at **200 m**, past
+   the whole village ring, though its own roster comment says "on the plaza".
+   It now stands at **20.0 m** (3.3 s), 22.3 m from the elder, outside the 12 m
+   spawn sanctuary. New gate `test_wildlife_near` (14 checks, three negative
+   controls), `test_world_placement` row updated.
+
+Checks run together: the three lints, then `test_skillbar_reach`,
+`test_general_skills`, `test_hud_self_skill_layout`, `test_panel_bounds`,
+`test_action_menu_verbs`, `test_chrome_no_overlap`, `test_menu_back_stack`,
+`test_seat_frame`, `test_zone_containment_arc`, `test_wildlife_near`,
+`test_world_placement`, `test_village_reach` -- **15 passed, 0 failed**.
+
+Open from this round: keys 7 and 8 have no entry in the input map, so two of
+the eight keyed slots are pointer-only; the capitol's PLANAR seat still names
+the village (`bind_point (0,0,8)`), so `waypoint_capitol_pier`'s derived stand
+point and `waypoint_nexus_central`'s destination still land 972 m from it;
+`thistle_boar` stands 399.9 m out (printed as a NOTE, not a red); and the Back
+chip sits at z 0 in the manager, where a panel plate can cover it.
+
 ## 2026-12-12c -- round 80: the dock that read the map, the offering that opened, two panels on the canvas
 
 Four parallel lanes on `cairn`, disjoint files. Three defects closed; the fourth

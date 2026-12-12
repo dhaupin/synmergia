@@ -940,20 +940,23 @@ func _setup_starting_skills() -> void:
 		character_class = str(class_data.id)
 	# The class crit identity rides the same resolved class data.
 	_apply_class_crit_identity(class_data)
-	# General skills first: the class-agnostic verbs (Bind, Recover) every
-	# walker of the Concord owns, ahead of the class kit. They load even when
-	# a class has no starting_skills of its own.
+	# Round 81: the CLASS KIT leads the bar. The keys ability_1..ability_8 cast
+	# skillbar[0..7] in order, so a pool that led with the ten general verbs
+	# pushed a warrior's own kit to slots 10 and 11 -- past the keys and past the
+	# drawn row, so a level-1 hero could not attack with a class skill at all.
+	# A hero's identity verb belongs on slot 1.
+	if class_data != null and ("starting_skills" in class_data):
+		for skill_id: String in class_data.starting_skills:
+			if is_instance_valid(_ds()) and _ds().has_method("get_skill"):
+				var schema = _ds().get_skill(skill_id)
+				if schema != null:
+					skillbar.append(Skill.from_schema(schema))
+	# Then the class-agnostic verbs (Bind, Recover) every walker of the Concord
+	# owns. They load even when a class has no starting_skills of its own, so a
+	# kit-less class still has a bar.
 	if is_instance_valid(_ds()) and _ds().has_method("get_general_skills"):
 		for gschema in _ds().get_general_skills():
 			skillbar.append(Skill.from_schema(gschema))
-	if class_data == null or not ("starting_skills" in class_data) \
-			or class_data.starting_skills.is_empty():
-		return
-	for skill_id: String in class_data.starting_skills:
-		if is_instance_valid(_ds()) and _ds().has_method("get_skill"):
-			var schema = _ds().get_skill(skill_id)
-			if schema != null:
-				skillbar.append(Skill.from_schema(schema))
 	if not skillbar.is_empty():
 		var gl := _glog()
 		if gl:

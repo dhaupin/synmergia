@@ -55,12 +55,91 @@ func _initialize() -> void:
 	for size in SIZES:
 		await _measure_size(size)
 	_test_negative_control()
+	await _test_stack_order()
 	print("PANEL_BOUNDS: %d passed, %d failed" % [_pass, _fail])
 	if _pass == 0:
 		print("FAIL: no assertions ran (script did not load or every check was skipped)")
 		quit(2)
 		return
 	quit(0 if _fail == 0 else 1)
+
+
+## LAW 3 (round 81): TWO OPEN PANELS DRAW IN STACK ORDER.
+##
+## Two panels at once is a designed stack -- `test_menu_back_stack` pins the
+## Back chip one level down and ESC peeling the topmost only. But every panel
+## is a centred modal at z 500, so which one a player SEES was decided by
+## CHILD order, which is fixed at build time. Measured at 1280x720 before the
+## fix: opening the journal (child 9) then the character panel (child 6) drew
+## the character panel UNDER the journal, so the stack called character the
+## newest while the screen showed the journal, and ESC closed a panel nobody
+## could see. `MenuManager._restack_panels()` now sets z by stack depth.
+##
+## Both open orders are measured, because only one of them used to fail: the
+## journal and the bag sit on opposite sides of the character panel in the
+## build order.
+func _test_stack_order() -> void:
+	var size := Vector2(1280, 720)
+	var vp: Node = await _hud_at(size)
+	await _wait_frames(SETTLE_FRAMES)
+	var hud: Node = vp.get_node("HudLayer")
+	var mgr := hud.get_node_or_null("MenuManager")
+	_check(mgr != null, "stack: the HUD carries the MenuManager registry")
+	if mgr == null:
+		vp.queue_free()
+		return
+	# Pair 1: the journal FIRST, the character panel second. The character
+	# panel is the OLDER child of the two, so a z law that ignores the stack
+	# hides the newest panel behind the older one.
+	await _open_panel(mgr, "quests")
+	await _open_panel(mgr, "character")
+	var older: Control = mgr.call("_get_panel", "quests")
+	var newest: Control = mgr.call("_get_panel", "character")
+	_check(mgr.get("_open_panels") == ["quests", "character"],
+		"stack: both panels stay on the stack, newest last (%s)" % str(mgr.get("_open_panels")))
+	_check(older != null and newest != null and older.visible and newest.visible,
+		"stack: both panels are visible")
+	_check(_draws_above(newest, older),
+		"stack: the newest panel draws above the older one (z %d vs %d, child %d vs %d)"
+			% [newest.z_index, older.z_index, newest.get_index(), older.get_index()])
+	# The predicate can fail: this is the pre-fix answer, and it must read false.
+	_check(not _draws_above(older, newest),
+		"stack: the predicate refuses the wrong order (negative control)")
+	# The plate the player sees IS the newest one: the older plate is covered.
+	_check(_plate_rect(newest).intersects(_plate_rect(older)),
+		"stack: the two plates really overlap, so the order decides what is seen")
+	# One back gesture peels the panel the player is looking at.
+	mgr.call("request_back_internal")
+	await _wait_frames(2)
+	_check(not newest.visible and older.visible,
+		"stack: the back gesture closes the panel the player sees, not the hidden one")
+	await _close_panel(mgr, "quests")
+	# Pair 2: the bag FIRST, the character panel second. The bag is the EARLIER
+	# child, so this order used to pass -- it is here so the law is pinned in
+	# both directions rather than in the one that happened to be broken.
+	await _open_panel(mgr, "inventory")
+	await _open_panel(mgr, "character")
+	var bag: Control = mgr.call("_get_panel", "inventory")
+	var stats: Control = mgr.call("_get_panel", "character")
+	_check(_draws_above(stats, bag),
+		"stack: the newest panel draws above the bag (z %d vs %d)"
+			% [stats.z_index, bag.z_index])
+	await _close_panel(mgr, "character")
+	await _close_panel(mgr, "inventory")
+	_check(Array(mgr.get("_open_panels")).is_empty(),
+		"stack: closing both leaves the stack empty (%s)" % str(mgr.get("_open_panels")))
+	vp.queue_free()
+	await process_frame
+
+
+## Which of two Controls draws on top: the z index first, then the child order
+## for a tie (that tie IS the defect this leg pins).
+static func _draws_above(top: Control, under: Control) -> bool:
+	if top == null or under == null:
+		return false
+	if top.z_index != under.z_index:
+		return top.z_index > under.z_index
+	return top.get_index() > under.get_index()
 
 
 ## The one collision predicate every pair leg uses, with a negative control

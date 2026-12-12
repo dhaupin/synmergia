@@ -477,6 +477,7 @@ func _initialize_panels() -> void:
 func _on_panel_closed(panel_name: String) -> void:
 	if _open_panels.has(panel_name):
 		_open_panels.erase(panel_name)
+	_restack_panels()
 	# Play-day feedback #7: the panel's own close (X) button routes
 	# through panel_closed -- not _close_panel -- so without this the
 	# touch HUD stayed disarmed (dead buttons) after closing a panel
@@ -740,6 +741,7 @@ func _open_menu_internal(menu_name: String, npc_pos: Vector3 = Vector3.ZERO) -> 
 	if "open" in panel:
 		panel.open(_local_player_id())
 	panel.visible = true
+	_restack_panels()
 	menu_toggled.emit(menu_name, true)
 	_update_back_button()
 
@@ -753,6 +755,7 @@ func _close_menu_internal(menu_name: String) -> void:
 func _close_panel(menu_name: String, panel: Control) -> void:
 	if _open_panels.has(menu_name):
 		_open_panels.erase(menu_name)
+	_restack_panels()
 	if _open_panels.is_empty():
 		_is_menu_open = false
 	# The close door is the panel's, exactly as the open door is. The base
@@ -811,6 +814,7 @@ func _open_panel(menu_name: String, panel: Control) -> void:
 		if comp:
 			panel.set_inventory(comp)
 	panel.visible = true
+	_restack_panels()
 	menu_toggled.emit(menu_name, true)
 	_update_back_button()
 
@@ -916,6 +920,31 @@ func _npc_offering_near(player, offering_type: String) -> bool:
 				and npc.npc_data.has_offering(offering_type):
 			return true
 	return false
+## ---------- THE STACK DRAWS IN STACK ORDER (round 81) ----------
+## Two panels at once is a DESIGNED stack: `_back_target_exists` shows the Back
+## chip one level down and ESC peels the topmost only (`test_menu_back_stack`
+## pins both). But every panel is a centred modal at z 500, so which one the
+## player SEES was decided by child order -- fixed at build time, not by the
+## stack. Measured at 1280x720: opening the journal (child 9) and then the
+## character panel (child 6) drew the character panel UNDER the journal, so the
+## stack called character the newest while the screen showed the journal, and
+## ESC closed a panel the player could not see. One law now states the order
+## the stack already means: depth in `_open_panels` is depth in the z order.
+const PANEL_Z: int = 500
+## The admin and debug dashboards are authored above every panel (z 600) and
+## are not part of the stack order; the cap also keeps a deep stack below them.
+const PANEL_Z_STEPS: int = 8
+
+func _restack_panels() -> void:
+	for i in range(_open_panels.size()):
+		var panel: Control = _get_panel(String(_open_panels[i]))
+		if panel == null:
+			continue
+		if panel.z_index > PANEL_Z + PANEL_Z_STEPS:
+			continue
+		panel.z_index = PANEL_Z + mini(i, PANEL_Z_STEPS)
+
+
 func _close_top_menu_internal() -> void:
 	if _open_panels.is_empty():
 		return

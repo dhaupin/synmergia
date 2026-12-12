@@ -170,14 +170,20 @@ func _run() -> void:
 	# z 350, so the rows under it were dead. The law is a pure answer, so it is
 	# proven here without a HUD.
 	var canvas := Vector2(1280, 720)
-	var bag := Rect2(Vector2(828, 12), Vector2(440, 572))
+	# A STAND-IN panel box, not the bag's docking. This leg proves the keep-out
+	# LAW, so its input must not track any panel's layout: the bag's old literal
+	# `(828,12) 440x572` went stale the moment round 80 docked it at
+	# `(12,12) 440x520`, and a copied rect reads as a measurement while matching
+	# nothing on screen. The box is deliberately off the pointer and inside the
+	# frame, which is all the law needs.
+	var stand_in_panel := Rect2(Vector2(828, 12), Vector2(440, 572))
 	var menu_size := Vector2(200, 300)
-	var placed: Vector2 = MenuLib.place_beside(Vector2(900, 40), menu_size, canvas, [bag])
-	_check(not Rect2(placed, menu_size).intersects(bag),
-		"a menu pointed at the open bag moves off it (%s)" % str(placed))
+	var placed: Vector2 = MenuLib.place_beside(Vector2(900, 40), menu_size, canvas, [stand_in_panel])
+	_check(not Rect2(placed, menu_size).intersects(stand_in_panel),
+		"a menu pointed at an open panel moves off it (%s)" % str(placed))
 	_check(Rect2(Vector2.ZERO, canvas).encloses(Rect2(placed, menu_size)),
 		"and stays inside the frame (%s)" % str(placed))
-	var free_at: Vector2 = MenuLib.place_beside(Vector2(120, 90), menu_size, canvas, [bag])
+	var free_at: Vector2 = MenuLib.place_beside(Vector2(120, 90), menu_size, canvas, [stand_in_panel])
 	_check(free_at.distance_to(Vector2(120, 90)) < 1.0,
 		"with no panel in the way the pointer wins (%s)" % str(free_at))
 	# A keep-out covering the whole frame leaves nowhere to stand: the pointer

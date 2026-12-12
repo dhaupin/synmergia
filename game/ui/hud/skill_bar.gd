@@ -8,8 +8,17 @@
 ## not a hotbar, and it was hidden during play.
 ##
 ## This bar has ONE source: `body.skillbar`, the same Array `use_skill(slot)`
-## casts from (the body assembled it from its class data at spawn, general
-## skills first). No skill id is authored here and no `.tres` is re-read.
+## casts from (the body assembled it from its class data at spawn, its class
+## kit first and the shared general verbs after). No skill id is authored here
+## and no `.tres` is re-read.
+##
+## Round 81: eight keyed slots is a LAYOUT limit (the bar must stay clear of
+## the self frame), so a 12-skill body used to draw eight and silently hide
+## four -- and the order that put the ten general verbs first hid the hero's
+## own attack kit. The order is fixed on the body (`PlayerBase`), and every
+## skill past the eighth now rides a second row named "More Skills": drawn,
+## clickable, and read by the a11y walk, with no key label because no key
+## casts it. Reachable is drawn, never assumed.
 ##
 ## The slots are annotated Buttons, so `A11yService.surface_rows()` publishes
 ## them as "Cast <skill>" rows: the agent surface and a screen reader reach the
@@ -47,12 +56,18 @@ const GENERIC_REFUSAL: String = "You cannot cast this now."
 const SLOT_W: float = 64.0
 const SLOT_H: float = 56.0
 const GAP: float = 4.0
-## ability_1 .. ability_8 are the keys a hotbar shows; the body's own list
-## may be longer, and the remaining skills stay castable through it. Eight is
-## also the width that keeps the bar clear of the self frame at 1280 wide.
+## ability_1 .. ability_8 are the keys a hotbar shows: slot i is cast by key
+## i+1, and the body indexes `skillbar` with the same number. Eight is also the
+## width that keeps the bar clear of the self frame at 1280 wide.
 const MAX_SLOTS: int = 8
+## Two rows of eight is every starting skill any class can carry (the warrior's
+## 12 is the widest today). Past this the bar would need a page, and a page
+## must move the keys too -- that is a body-order change, not a drawn one.
+const MAX_DRAWN: int = MAX_SLOTS * 2
 
 var _body: Node = null
+var _stack: VBoxContainer = null
+var _overflow_box: HBoxContainer = null
 var _slots_box: HBoxContainer = null
 var _slots: Array = []
 var _skill_ids: Array = []
@@ -87,10 +102,12 @@ func _ready() -> void:
 ## every width. The panel's own content margin is added on both sides: the
 ## PanelContainer is full-rect, so a rect that ignored the margin would clip
 ## the first and last slot by one pad step.
-func _fit_rect(count: int) -> void:
+func _fit_rect(count: int, overflow_count: int = 0) -> void:
 	var pad: float = float(UIStyles.space("xs"))
-	var bar_w: float = float(count) * SLOT_W + float(maxi(0, count - 1)) * GAP
-	var total := Vector2(bar_w + pad * 2.0, SLOT_H + pad * 2.0)
+	var widest: int = maxi(count, overflow_count)
+	var bar_w: float = float(widest) * SLOT_W + float(maxi(0, widest - 1)) * GAP
+	var rows: float = SLOT_H + (float(SLOT_H + GAP) if overflow_count > 0 else 0.0)
+	var total := Vector2(bar_w + pad * 2.0, rows + pad * 2.0)
 	custom_minimum_size = total
 	offset_left = -total.x * 0.5
 	offset_right = total.x * 0.5
@@ -106,12 +123,42 @@ func _build() -> void:
 	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "sm", "xs"))
 	add_child(panel)
+	# Two rows, the overflow one on top and only drawn when the body carries
+	# more skills than the eight keys can cast.
+	_stack = VBoxContainer.new()
+	_stack.name = "Stack"
+	_stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	_stack.add_theme_constant_override("separation", int(GAP))
+	panel.add_child(_stack)
+	_overflow_box = HBoxContainer.new()
+	_overflow_box.name = "MoreSkills"
+	_overflow_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_overflow_box.add_theme_constant_override("separation", int(GAP))
+	_overflow_box.visible = false
+	_stack.add_child(_overflow_box)
 	_slots_box = HBoxContainer.new()
 	_slots_box.name = "Slots"
 	_slots_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_slots_box.add_theme_constant_override("separation", int(GAP))
-	panel.add_child(_slots_box)
+	_stack.add_child(_slots_box)
 	UIStyles.apply_accessibility(self, "Skill bar", "Your skills. Click a slot or press its number key.", Control.FOCUS_NONE)
+
+
+## A slot is keyed only when its action EXISTS and carries a key event. Two of
+## the eight actions ship with no binding (`ability_7`, `ability_8`), so the bar
+## printed a "7" and an "8" that no press could reach (measured round 81:
+## physical keycodes 49..54 for 1..6, none for 7 and 8). A number that casts
+## nothing is a lie, so the label follows the BINDING, not the row.
+static func slot_has_key(index: int, slots: int = MAX_SLOTS) -> bool:
+	if index < 0 or index >= slots:
+		return false
+	var action := "ability_%d" % (index + 1)
+	if not InputMap.has_action(action):
+		return false
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventKey:
+			return true
+	return false
 
 
 func _local_body() -> Node:
@@ -147,7 +194,7 @@ func _refresh() -> void:
 		return
 	visible = true
 	var ids: Array = []
-	for i in range(mini(skills.size(), MAX_SLOTS)):
+	for i in range(mini(skills.size(), MAX_DRAWN)):
 		ids.append(_skill_id(skills[i]))
 	if ids != _skill_ids:
 		_skill_ids = ids
@@ -175,20 +222,30 @@ func _skill_name(skill: Variant) -> String:
 func _rebuild(skills: Array) -> void:
 	for child in _slots_box.get_children():
 		child.queue_free()
+	for child in _overflow_box.get_children():
+		child.queue_free()
 	_slots.clear()
 	_skills.clear()
-	var count: int = mini(skills.size(), MAX_SLOTS)
-	for i in range(count):
-		var slot: Button = _build_slot(i, skills[i])
-		_slots_box.add_child(slot)
+	var total: int = mini(skills.size(), MAX_DRAWN)
+	var keyed: int = mini(total, MAX_SLOTS)
+	for i in range(total):
+		var slot: Button = _build_slot(i, skills[i], slot_has_key(i))
+		if i < MAX_SLOTS:
+			_slots_box.add_child(slot)
+		else:
+			_overflow_box.add_child(slot)
 		_slots.append(slot)
 		_skills.append(skills[i])
+	var over: int = total - keyed
+	_overflow_box.visible = over > 0
 	_slots_box.custom_minimum_size = Vector2(
-		float(count) * SLOT_W + float(maxi(0, count - 1)) * GAP, SLOT_H)
-	_fit_rect(count)
+		float(keyed) * SLOT_W + float(maxi(0, keyed - 1)) * GAP, SLOT_H)
+	_overflow_box.custom_minimum_size = Vector2(
+		float(over) * SLOT_W + float(maxi(0, over - 1)) * GAP, SLOT_H) if over > 0 else Vector2.ZERO
+	_fit_rect(keyed, over)
 
 
-func _build_slot(index: int, skill: Variant) -> Button:
+func _build_slot(index: int, skill: Variant, keyed: bool = true) -> Button:
 	var btn := Button.new()
 	btn.name = "SkillSlot_%d" % index
 	btn.custom_minimum_size = Vector2(SLOT_W, SLOT_H)
@@ -199,7 +256,9 @@ func _build_slot(index: int, skill: Variant) -> Button:
 
 	var key := Label.new()
 	key.name = "Key"
-	key.text = str(index + 1)
+	# A slot past the eighth key has no key to print. An empty label, not a
+	# number, so the bar never promises a press that casts nothing.
+	key.text = str(index + 1) if keyed else ""
 	key.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	key.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
 	key.position = Vector2(4, 1)
@@ -284,14 +343,14 @@ func _update_readouts(body: Node) -> void:
 			refusal = _refusal_words(skill, body)
 			if refusal != "":
 				state = STATE_REFUSED
-		_paint_slot(btn, skill, state, remaining, refusal)
+		_paint_slot(btn, skill, state, remaining, refusal, slot_has_key(i))
 	var want_rate: float = COOLING_SEC if cooling > 0 else REFRESH_SEC
 	if is_instance_valid(_timer) and not is_equal_approx(_timer.wait_time, want_rate):
 		_timer.wait_time = want_rate
 
 
 func _paint_slot(btn: Button, skill: Variant, state: String, remaining: float,
-		refusal: String = "") -> void:
+		refusal: String = "", keyed: bool = true) -> void:
 	var veil := btn.get_node_or_null("CooldownVeil") as Control
 	var time_label := btn.get_node_or_null("CooldownTime") as Label
 	if veil != null:
@@ -314,6 +373,10 @@ func _paint_slot(btn: Button, skill: Variant, state: String, remaining: float,
 	var detail := _skill_detail(skill)
 	if detail.ends_with("."):
 		detail = detail.substr(0, detail.length() - 1)
+	# A slot past the keyed row is clickable but has no key. Say which one it is
+	# instead of letting a reader look for a number that is not there.
+	if not keyed:
+		detail = "%s. No key: click the slot" % detail
 	_set_description(btn, "%s. %s" % [detail, _state_words(state, remaining, refusal)])
 	# The tooltip is the same sentence for a pointer: a refused slot must say the
 	# reason on hover too, not only to a screen reader.
@@ -411,5 +474,12 @@ func _skill_detail(skill: Variant) -> String:
 ## key makes -- so the bar is a surface, not a second combat path.
 func _on_slot_pressed(index: int) -> void:
 	var body := _local_body()
-	if body != null and body.has_method("use_skill"):
-		body.use_skill(index)
+	if body == null or not body.has_method("use_skill"):
+		return
+	# The bar never asks the body for a slot it does not hold: a stale slot
+	# index (a skill list that shrank between two polls) is dropped here rather
+	# than cast as some other skill's number.
+	var live: Variant = body.get("skillbar") if "skillbar" in body else null
+	if live is Array and index >= (live as Array).size():
+		return
+	body.use_skill(index)
