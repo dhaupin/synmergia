@@ -146,6 +146,10 @@ MAT_ASH = nbl.mat("m_w_ash", COL_ASH, rough=0.9)
 MAT_TEAL = nbl.mat("m_w_teal", COL_TEAL, rough=0.2, emit=1.2)
 
 parts = build_body()
+# Round 86: the library's joint seal, by value. Measured before: 4 islands.
+SEAL = nbl.seal_parts(MAT_MOSS, MAT_CLOAK)
+for _seal_part, _seal_bones in SEAL:
+	parts.append(_seal_part)
 arm = nbl.build_biped(RIG)
 # His stance: squared, chin down, the lantern arm held away from the cloak so
 # the light is not smothered. A keeper does not lean on anything.
@@ -153,7 +157,10 @@ nbl.pose(arm, (("spine", (0.03, 0, 0)), ("chest", (-0.02, 0, 0)),
                ("head", (0.06, 0, 0)),
                ("arm_l", (0.18, -0.26, 0)), ("forearm_l", (0.22, 0, 0)),
                ("arm_r", (0.04, 0.18, 0))))
-nbl.attach(parts, arm, groups())
+_seal_groups = groups()
+for _seal_part, _seal_bones in SEAL:
+	_seal_groups[_seal_part.name] = _seal_bones
+nbl.attach(parts, arm, _seal_groups)
 nbl.animate(arm, swing=0.30, prop_bone="arm_l", prop_rest=(0.18, -0.26, 0))
 nbl.export(RIG, OUT)
 

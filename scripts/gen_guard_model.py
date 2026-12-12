@@ -30,6 +30,7 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Shared export pipeline (export-once-per-clip + merge + NLA slots).
 sys.path.insert(0, os.path.join(_REPO_ROOT, "scripts"))
 import model_export_lib
+import npc_body_lib as nbl
 
 OUT = os.path.join(_REPO_ROOT, "game", "data", "models", "npcs", "npc_guard_village.glb")
 RIG = "rig_guard"
@@ -241,6 +242,9 @@ def assign_weights(parts, arm):
         "spear_butt": ["forearm_r"],
         "shield_disc": ["chest"], "shield_rim": ["chest"], "shield_boss": ["chest"],
     }
+    # Round 86: the seal parts, weighted to the bones that must not move away.
+    for _seal_part, _seal_bones in SEAL:
+        groups[_seal_part.name] = _seal_bones
     for p in parts:
         for gname in groups.get(p.name, ["root"]):
             g = p.vertex_groups.new(name=gname)
@@ -346,6 +350,12 @@ MAT_WOOD = mat("m_g_wood", COL_WOOD, rough=0.95)
 MAT_TEAL = mat("m_g_teal", COL_TEAL, rough=0.25)
 
 parts = build_body()
+# Round 86: the library's joint seal (shoulders, pelvis, neck, wrists, ankles),
+# BY VALUE, so this older body closes the same gaps the newer ones do. Measured
+# before: 9 connected ink islands; the count after is in the round-86 note.
+SEAL = nbl.seal_parts(MAT_TABARD, MAT_LEATHER)
+for _seal_part, _seal_bones in SEAL:
+    parts.append(_seal_part)
 arm = build_rig()
 pose_arm(arm)
 assign_weights(parts, arm)

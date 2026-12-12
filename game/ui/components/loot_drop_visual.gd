@@ -80,6 +80,15 @@ func setup(drop: Dictionary) -> void:
 		(_beam.material_override as StandardMaterial3D).emission = Color(tint.r, tint.g, tint.b, 0.25)
 
 
+## A JOINED CLIENT knows how many item ROWS a host drop holds, not their names:
+## the published row carries a count (`NetSession._drop_rows`). Say exactly
+## that, and do not tint a count by a rarity the client cannot know.
+func show_item_count(item_rows: int) -> void:
+	if _label == null:
+		return
+	_label.text = "%d item(s)" % maxi(item_rows, 0)
+
+
 func _build_coin() -> void:
 	_coin = MeshInstance3D.new()
 	_coin.name = "Coin"

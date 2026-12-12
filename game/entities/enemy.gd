@@ -80,6 +80,9 @@ var _model_data_cache: ModelData = null
 var _model_lod_roots: Dictionary = {}
 var _model_lod_level: int = 0
 
+## The stand-at-rest law has run for this body (enemy.gd `_stand_at_rest`).
+var _stood_once: bool = false
+
 ## Hitbox Profile System: cached profile (resolved lazily; null until
 ## first _apply_hitbox_profile after boot).
 var _hitbox_profile_cache: HitboxProfile = null
@@ -261,6 +264,9 @@ func _resolve_health() -> void:
 func _physics_process(delta: float) -> void:
 	if health_component and health_component._is_dead:
 		return
+	# First frame in the tree: stand on the surface once, even if this body
+	# never gets a steer (a training dummy never does).
+	_stand_at_rest()
 	_apply_model_lod()
 
 	# EnemyAI (when attached) steers via move_direction; also apply
@@ -286,15 +292,7 @@ func _physics_process(delta: float) -> void:
 func _face_travel(dir: Vector3) -> void:
 	if dir.length_squared() < 0.000001:
 		return
-	var up := Vector3.UP
-	var pm: Node = get_node_or_null("/root/PlayerManager")
-	var local: Node = pm.local_player if pm != null and is_instance_valid(pm) else null
-	var planet_center: Variant = (local.planet_center if local != null and "planet_center" in local else Vector3.ZERO)
-	var pc: Vector3 = planet_center if planet_center is Vector3 else Vector3.ZERO
-	if pc != Vector3.ZERO:
-		var rel: Vector3 = global_position - pc
-		if rel.length() > 0.001:
-			up = rel.normalized()
+	var up := _surface_up()
 	var fwd: Vector3 = dir - up * dir.dot(up)
 	if fwd.length_squared() < 0.000001:
 		return  # straight up/down wish: no heading to face
@@ -303,6 +301,48 @@ func _face_travel(dir: Vector3) -> void:
 	# keeps the authored forward on -Z too.
 	global_transform.basis = Basis.looking_at(-fwd, up)
 	_update_model_anim(true)
+
+
+## The body's up: the local planet radial when a planet frame exists (spherical
+## world), else classic Y. One law, because the stand at rest and every steer
+## must agree or a body would tip the moment it starts walking.
+func _surface_up() -> Vector3:
+	var pm: Node = get_node_or_null("/root/PlayerManager")
+	var local: Node = pm.local_player if pm != null and is_instance_valid(pm) else null
+	var planet_center: Variant = (local.planet_center if local != null and "planet_center" in local else Vector3.ZERO)
+	var pc: Vector3 = planet_center if planet_center is Vector3 else Vector3.ZERO
+	if pc != Vector3.ZERO:
+		var rel: Vector3 = global_position - pc
+		if rel.length() > 0.001:
+			return rel.normalized()
+	return Vector3.UP
+
+
+## THE STAND AT REST (round 86). `_face_travel` stands a body every time it
+## steers, so a wandering wolf is upright -- but a body that NEVER steers kept
+## its identity basis, and on the globe that means lying on its side. Measured
+## at boot in the real world: every wildlife body's up was 89-90 deg off the
+## local radial. The training dummy is the one body with no brain, so it lay
+## half under the grass for the whole session, and a player looking at its
+## label saw an empty field. Every body is now stood once, on its first physics
+## frame in the tree, because the spawn door sets `global_position` AFTER
+## `add_child`, so `_ready` is too early. Its authored facing is kept: the
+## forward is projected onto the new horizon instead of being reset.
+func _stand_at_rest() -> void:
+	if _stood_once:
+		return
+	_stood_once = true
+	var up := _surface_up()
+	if up.is_equal_approx(Vector3.UP):
+		return
+	var fwd: Vector3 = -global_transform.basis.z
+	fwd = fwd - up * fwd.dot(up)
+	if fwd.length_squared() < 0.000001:
+		fwd = Vector3.FORWARD - up * Vector3.FORWARD.dot(up)
+		if fwd.length_squared() < 0.000001:
+			return
+	fwd = fwd.normalized()
+	global_transform.basis = Basis.looking_at(-fwd, up)
 
 
 ## Resolve this enemy's model record. No path fallback: an enemy without

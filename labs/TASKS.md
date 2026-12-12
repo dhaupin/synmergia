@@ -18,6 +18,64 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12i -- round 86: bodies stand up, a client draws its drops, older bodies seal
+
+Four lanes; one was cut by a runner restart and its gate was withdrawn rather
+than faked (item 4).
+
+1. **The dummy did not draw because it was LYING DOWN.** Lane B measured in the
+   real globe: the mount was never broken (the dummy mounts 1 visible mesh,
+   1.05 x 1.72 x 0.84 m, seated at 28.92 m = walk 28.00 + `TILE_LIFT` 0.52 +
+   seat 0.40), and the thing hanging over the grass in round 85's frames was the
+   target-frame HUD widget at a fixed canvas spot. The defect was orientation:
+   `Enemy._face_travel` was the only code that stood a body, and it runs only
+   while the body steers, so at boot every wildlife body was **88.9-90.4 degrees
+   off the local radial** -- a wolf stands up the first time it walks, and the
+   dummy has no brain, so a 1.72 m body lay on its side as 0.5 m of straw in
+   0.3 m grass. One law, `_surface_up()`, plus `_stand_at_rest()` (once, on the
+   first physics frame in the tree, keeping the authored facing): tilt **0.0
+   degrees** on all four starter bodies. New gate `test_enemy_body_mount` (9
+   checks), proven to fail on the old state.
+2. **A joined client draws its drops.** Lane C measured 0 drawn markers against
+   a mirror that named 1. New `NetDropView` (`game/ui/components/net_drop_view.gd`)
+   draws one marker per mirrored row with the OFFLINE look (`LootDropVisual`,
+   named `LootDrop_<id>`, lifted 0.05 m), drops a marker when its row leaves the
+   mirror, and mounts from `net_lobby_ui` on host/join. A host view draws
+   nothing and the view cannot create, lift or credit a drop. New gate
+   `test_client_drop_view` (36 checks). A row carries an item COUNT, not names,
+   so the marker says `1 item(s)` and invents no rarity.
+3. **The older bodies seal too.** Lane D lifted `seal_parts` out of
+   `seal_joints` and gave each older generator the same eight fillers. Islands
+   before -> after: guard 9 -> 7, herbalist 12 -> 10, tidewright 13 -> 12,
+   warden 4 -> 2, blacksmith 13 -> 12, trainer 15 -> 11, merchant 11 -> 7. The
+   elder (1) and the ferryman (3) were **reverted** because the seal lowered no
+   island on them; their bodies are back at HEAD. Binds unchanged: outside
+   0.000, drift 0.000 on every body.
+4. **The first-hit gate was withdrawn, and the defect it chased is still open.**
+   The cut lane left `test_first_hit.gd`, and running it showed the measurement,
+   not the game, was wrong twice: reading health two frames after each swing
+   counts the damage QUEUE, so the same code read **12 of 20** landed, then
+   **1 of 200**, then cast nothing at all (`outcomes { "-1": 200 }`, bash
+   refusal "You cannot cast right now."). What the table itself measures is
+   healthy: `calculate_hit_chance(1,1)` = **0.95** (the attack-speed bonus is
+   folded in), `(1,10)` = 0.86, and a capped-dodge mark dodges **35 %** against
+   a plain mark's 2 % -- `test_combat_balance` and `test_hit_table` already pin
+   those. So the round-85 live reading of twelve straight `Miss` lines is NOT
+   explained by the hit table and is still owed a rig measurement. The gate was
+   deleted rather than pinned red or softened; the numbers above are the
+   handoff.
+
+Checks run together: `test_enemy_body_mount`, `test_client_drop_view`,
+`test_globe_wildlife`, `test_walk_ground`, `test_net_drop_replication`,
+`test_net_loot_authority`, `probe_npc_bodies_bounds`, `test_model_lod`,
+`test_combat_balance`, `test_hit_table` -- **10 passed, 0 failed**; `--lint-sets`
+OK (658 declared, 692 runnable, 34 pinned); the three lints pass.
+
+Open, in order: why the shipped client reports `Miss` on every swing (a rig
+measurement, now that a dummy stands at 250 degrees and a body can be walked to
+it); a damage number still has no pixel receipt; the elder and ferryman bodies
+were not improved; a client's drop marker knows a count, not names.
+
 ## 2026-12-12h -- round 85: reach judged by the host, drops replicated, bodies sealed -- and a fight that misses
 
 Four lanes. Three landed their ask; the fourth could not take the damage-number

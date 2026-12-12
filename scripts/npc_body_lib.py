@@ -157,34 +157,50 @@ def seal_joints(add, m):
 
 	`add` is the generator's `Body.add`, `m` its material dict.
 	"""
-	# Two roots, one per side, bound to the CHEST so they stay put while the
-	# shoulder box (bound to the arm) swings inside them. A single yoke bound
-	# to chest + both arms was tried first and measured: it added a part and
-	# left each arm its own island (armory 18 -> 17, the arm masses 1466 and
-	# 1069 px still separate), because a vertex group spread over three bones
-	# follows the AVERAGE of their poses and the arm root is what has to stay
-	# in the chest. Each root spans x 0.12..0.32, i.e. 50 mm over the torso
-	# edge and 95 mm under the shoulder box.
-	add(box("shoulder_root_l", (0.20, 0.17, 0.13), (-0.22, 0, 1.185), m["cloth"]),
-	    ["chest"])
-	add(box("shoulder_root_r", (0.20, 0.17, 0.13), (0.22, 0, 1.185), m["cloth"]),
-	    ["chest"])
-	add(box("pelvis_bridge", (0.36, 0.20, 0.12), (0, 0, 0.585), m["cloth_dark"]),
-	    ["hips", "thigh_l", "thigh_r"])
-	add(box("neck_gorget", (0.15, 0.15, 0.05), (0, 0, 1.375), m["cloth_dark"]),
-	    ["neck", "head"])
-	# A hand and a boot are placed so their top face MEETS the arm and the leg
-	# (both at the same coordinate), and two faces that only meet leave a
-	# one-pixel seam in a silhouette. These four fillers overlap both sides by
-	# 50 mm: a cuff over each wrist and a shoe-collar over each ankle.
-	add(box("wrist_cuff_l", (0.10, 0.11, 0.09), (-0.31, 0, 0.695), m["cloth_dark"]),
-	    ["forearm_l"])
-	add(box("wrist_cuff_r", (0.10, 0.11, 0.09), (0.31, 0, 0.695), m["cloth_dark"]),
-	    ["forearm_r"])
-	add(box("ankle_ring_l", (0.15, 0.23, 0.09), (-0.12, 0.015, 0.135), m["cloth_dark"]),
-	    ["shin_l"])
-	add(box("ankle_ring_r", (0.15, 0.23, 0.09), (0.12, 0.015, 0.135), m["cloth_dark"]),
-	    ["shin_r"])
+	for part, bones in seal_parts(m["cloth"], m["cloth_dark"]):
+		add(part, bones)
+
+
+def seal_parts(m_cloth, m_dark):
+	"""The same pieces, BY VALUE, as (part, bone groups) pairs.
+
+	WHY (round 86): the nine older bodies (rounds 43-49) build their own
+	`parts` list and their own weight table instead of calling a Body builder,
+	so they cannot hand `seal_joints` an `add` callback without a rewrite. They
+	can append these parts and register each part's bones under its name:
+
+	    for part, bones in nbl.seal_parts(cloth, dark):
+	        parts.append(part)
+	        EXTRA[part.name] = bones
+
+	The geometry is the library's, unchanged, so every body that shares the
+	14-bone chain gets the same seal. A body whose own parts already close a
+	joint is measured, not assumed: island counts come from
+	scripts/check_glb_render_frame.py, and a body whose count RISES keeps its
+	old build (the rule round 86 shipped under).
+
+	Two tuning facts are measurements, not taste:
+	  * Two roots, one per side, bound to the CHEST, so they stay put while a
+	    shoulder box (bound to the arm) swings inside them. A single yoke bound
+	    to chest + both arms was measured and rejected: it added a part and
+	    left each arm its own island (armory 18 -> 17, the two arm masses 1466
+	    and 1069 px still separate), because a vertex group spread over three
+	    bones follows the AVERAGE of their poses. Each root spans x 0.12..0.32,
+	    i.e. 50 mm over the torso edge and 95 mm under the shoulder box.
+	  * A hand and a boot are placed so their top face MEETS the arm and the
+	    leg (both at the same coordinate), and two faces that only meet leave
+	    a one-pixel seam. The four fillers overlap both sides by 50 mm.
+	"""
+	return [
+		(box("shoulder_root_l", (0.20, 0.17, 0.13), (-0.22, 0, 1.185), m_cloth), ["chest"]),
+		(box("shoulder_root_r", (0.20, 0.17, 0.13), (0.22, 0, 1.185), m_cloth), ["chest"]),
+		(box("pelvis_bridge", (0.36, 0.20, 0.12), (0, 0, 0.585), m_dark), ["hips", "thigh_l", "thigh_r"]),
+		(box("neck_gorget", (0.15, 0.15, 0.05), (0, 0, 1.375), m_dark), ["neck", "head"]),
+		(box("wrist_cuff_l", (0.10, 0.11, 0.09), (-0.31, 0, 0.695), m_dark), ["forearm_l"]),
+		(box("wrist_cuff_r", (0.10, 0.11, 0.09), (0.31, 0, 0.695), m_dark), ["forearm_r"]),
+		(box("ankle_ring_l", (0.15, 0.23, 0.09), (-0.12, 0.015, 0.135), m_dark), ["shin_l"]),
+		(box("ankle_ring_r", (0.15, 0.23, 0.09), (0.12, 0.015, 0.135), m_dark), ["shin_r"]),
+	]
 
 
 def attach(parts, arm, groups):

@@ -194,6 +194,7 @@ func _on_session_refused(reason: String) -> void:
 
 func _exit_tree() -> void:
 	SkillIntentGate.clear()
+	NetDropView.unmount()
 	if _session != null and _session.is_live():
 		_session.close("lobby closed")
 
@@ -218,6 +219,9 @@ func press_host() -> void:
 		refresh()
 		return
 	SkillIntentGate.install(_session)
+	# The DRAWN half of the drop mirror: a host draws its own ground and this
+	# view stays empty for it, so the call is safe on both doors.
+	NetDropView.mount(_session)
 	_notice = ""
 	refresh()
 
@@ -245,6 +249,7 @@ func press_join() -> void:
 		refresh()
 		return
 	SkillIntentGate.install(_session)
+	NetDropView.mount(_session)
 	_notice = ""
 	refresh()
 
@@ -262,6 +267,7 @@ func press_leave() -> void:
 		return
 	_session.close("left the lobby")
 	SkillIntentGate.clear()
+	NetDropView.unmount()
 	_notice = ""
 	refresh()
 
