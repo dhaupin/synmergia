@@ -9,6 +9,8 @@ const WaypointIcon = preload("res://ui/components/waypoint_icon.gd")
 ## active waypoint, so the tape can follow a quest giver, a sky road, a
 ## boss -- not only a waypoint.
 const TrackedDestination = preload("res://core/world/tracked_destination.gd")
+## The tape's pure law (cardinal words, degree readout, band rect).
+const CompassTape = preload("res://ui/components/compass_tape.gd")
 # NOTE: WaypointService is an autoload; reference it directly.
 
 
@@ -34,6 +36,25 @@ const TAPE_MAX_WIDTH: float = 640.0
 ## The chip/letter row's top, inside the 40 px strip the scene authored.
 const TAPE_ROW_TOP: float = 16.0
 const TAPE_CHIP_SIZE: Vector2 = Vector2(44.0, 20.0)
+## THE BAND. A row of floating chips reads as stray glyphs on a dark sky: the
+## round-95 frame (800x450, night) shows `W` and `NW` as two detached plates
+## with a bare tick between them and nothing behind either letter. One
+## continuous strip behind the marks makes the row read as an instrument.
+##
+## It does NOT live in the HUD's own layer. The target frame is centre-anchored
+## over the same top band (keys y 40..120 in `hud_layer.tscn`), and the Compass
+## is a LATER sibling of TargetFrame, so a band drawn as a HUD child paints
+## OVER the frame's name and health rows -- the reason the chip-per-bearing
+## shape existed at all. The band rides its own CanvasLayer just UNDER the HUD
+## layer, so the frame still wins its middle while every bearing letter (a HUD
+## child) still reads on top.
+const TAPE_BAND_LAYER: int = 9
+const TAPE_BAND_PAD: float = 0.0
+## The degree readout sits LEFT of the band, inside the strip and clear of the
+## centre-anchored target frame, so it is never covered and never moves a
+## bearing letter off its chip.
+const HEADING_LABEL_WIDTH: float = 92.0
+const HEADING_FONT_STEP: String = "caption"
 ## A bearing's tick mark: short, above its letter.
 const TICK_SIZE: Vector2 = Vector2(2.0, 6.0)
 ## The waypoint pin: a chip the height of the tape labels, sitting on the
@@ -67,6 +88,11 @@ var _direction_bearings: Array[float] = []
 # UI Elements
 var _chips: Control = null
 var _chip_marks: Array[Control] = []
+## The band (one Panel, one stylebox) and the degree readout.
+var _band_layer: CanvasLayer = null
+var _band: Panel = null
+var _heading: Label = null
+var _heading_text: String = ""
 var _ticks: Control = null
 var _tick_marks: Array[Control] = []
 @onready var center_marker: Control = get_node_or_null("CenterMarker")
@@ -91,7 +117,25 @@ func _ready() -> void:
 		WaypointService.waypoint_deactivated.connect(_on_waypoint_deactivated)
 
 func _setup_ui() -> void:
-	# The bearing chips first, so they draw BEHIND the letters they label.
+	# THE BAND first, so it exists before anything asks for its rect. It is a
+	# single Panel in its own layer (see TAPE_BAND_LAYER): one stylebox, one
+	# strip, under every HUD child including the target frame.
+	_band_layer = CanvasLayer.new()
+	_band_layer.name = "TapeBandLayer"
+	_band_layer.layer = TAPE_BAND_LAYER
+	add_child(_band_layer)
+	_band = Panel.new()
+	_band.name = "TapeBand"
+	_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_band.focus_mode = Control.FOCUS_NONE
+	_band.add_theme_stylebox_override("panel",
+		UIStyles.create_solid_style(UIStyles.scrim(0.5), "sm"))
+	_band_layer.add_child(_band)
+
+	# The bearing chips next, so they draw BEHIND the letters they label.
+	# They stay: while the band is the tape's surface, a chip is what keeps one
+	# letter legible where the band is not (the band sits under the HUD layer,
+	# so the target frame paints over it at the centre).
 	_chips = Control.new()
 	_chips.name = "TapeChips"
 	_chips.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -149,6 +193,20 @@ func _setup_ui() -> void:
 
 	add_child(direction_labels)
 
+	# THE DEGREE READOUT. The frame showed no number at all: a heading tape a
+	# player reads as `W ... | ... NW` never said where they were pointing.
+	# It reads `312 NW`, left of the band and clear of the target frame.
+	_heading = Label.new()
+	_heading.name = "HeadingLabel"
+	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_heading.custom_minimum_size = Vector2(HEADING_LABEL_WIDTH, TAPE_CHIP_SIZE.y)
+	_heading.size = Vector2(HEADING_LABEL_WIDTH, TAPE_CHIP_SIZE.y)
+	_heading.add_theme_font_size_override("font_size", UIStyles.font_rung(HEADING_FONT_STEP))
+	_heading.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_heading.focus_mode = Control.FOCUS_NONE
+	add_child(_heading)
+
 	# One tick per bearing, placed with its letter every frame. They live in
 	# their own container: `_update_tape` walks `direction_labels` BY INDEX
 	# against `_direction_bearings`, so a tick added there would be read as a
@@ -184,6 +242,9 @@ func _tape_width() -> float:
 	return minf(size.x, TAPE_MAX_WIDTH)
 
 func _process(_delta: float) -> void:
+	# The band rides another layer, so hiding the compass must hide it too.
+	if _band_layer != null:
+		_band_layer.visible = visible and _is_visible
 	if not visible or not _is_visible:
 		return
 
@@ -416,6 +477,8 @@ func _update_tape() -> void:
 	var half_w: float = _tape_width() * 0.5
 	if half_w <= 1.0:
 		return
+	_layout_band()
+	_update_heading()
 	# The container spans the WHOLE strip while the tape is the narrower band
 	# inside it, so every position is an offset from the container's centre.
 	var centre: float = direction_labels.size.x * 0.5
@@ -445,6 +508,38 @@ func _update_tape() -> void:
 		if tick != null:
 			tick.visible = true
 			tick.position = Vector2(x - TICK_SIZE.x * 0.5, TAPE_ROW_TOP - TICK_SIZE.y - 2.0)
+
+## Place the band and the readout from the strip's own rect. Both are derived
+## from `_tape_width()` and this control's global origin, so a window class
+## change moves them together instead of needing a second set of offsets.
+func _layout_band() -> void:
+	var tape_w: float = _tape_width()
+	if _band != null:
+		var rect: Rect2 = CompassTape.band_rect(tape_w, TAPE_ROW_TOP)
+		_band.size = rect.size
+		# Both layers carry the identity transform (like the HUD's), so the
+		# control's global origin plus a LOCAL rect is the band's position.
+		_band.position = Vector2(global_position.x + size.x * 0.5 + rect.position.x,
+			global_position.y + rect.position.y)
+	if _heading != null:
+		var left: float = (size.x - tape_w) * 0.5 - HEADING_LABEL_WIDTH - 6.0
+		_heading.position = Vector2(left, TAPE_ROW_TOP - 2.0)
+
+
+## The readout and its accessibility name. A name is written only when the
+## words CHANGE: a per-frame property write would be the same churn the theme
+## rules forbid on a per-frame theme override.
+func _update_heading() -> void:
+	var words: String = CompassTape.heading_text(rad_to_deg(_facing_bearing()))
+	if _heading != null and _heading.text != words:
+		_heading.text = words
+	if words == _heading_text:
+		return
+	_heading_text = words
+	UIStyles.apply_accessibility(self, "Heading %s" % words, "", Control.FOCUS_NONE)
+	if _heading != null:
+		UIStyles.apply_accessibility(_heading, "Heading %s" % words, "", Control.FOCUS_NONE)
+
 
 func _on_waypoint_activated(player_id: String, waypoint_id: String) -> void:
 	if PlayerManager and str(PlayerManager.get_local_player_id()) == player_id:

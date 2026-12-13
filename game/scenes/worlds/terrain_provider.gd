@@ -8,6 +8,9 @@ extends "res://core/world/ground_provider.gd"
 
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const Faces = preload("res://core/frame/math/icosahedral_faces.gd")
+## The prop belt's own authored seats (the structure clearance reads them, so
+## the law cannot drift from where a prop really stands).
+const VillageProps = preload("res://entities/village_props.gd")
 
 ## The canon planet radius (rock walk-over caps scale by it).
 const PLANET_RADIUS: float = 20000.0
@@ -398,11 +401,45 @@ const SETTLEMENT_RESERVE_M: float = 75.0
 const SNOW_BURIED: Array = ["grass", "detail"]
 
 
+## THE STRUCTURE CLEARANCE (round 97): the authored prop belt stands OUTSIDE
+## the settlement reserve -- the ankh is 240 m out, the moon gate 320 m -- so the
+## reserve cannot keep their ground clear. Measured: a scatter stone landed
+## 3.4 m from VillageMoonGate, inside the space a player needs to stand at it
+## and inside the gate's own arch. Every authored structure keeps the same
+## 6 m of clear ground here, in METRES (the reserve's own convention), so a
+## bench-scale planet gets the same clearance a 20 km one does.
+##
+## The seats are NOT re-authored here: `VillageProps.structure_seats()` returns
+## the directions its own builders walk, so a moved beat moves its clearance.
+const STRUCTURE_CLEAR_M: float = 6.0
+var _structure_seats: Array = []
+
+
+## Every authored structure's own direction (built once).
+func structure_seats() -> Array:
+	if _structure_seats.is_empty():
+		_structure_seats = VillageProps.structure_seats(PLANET_RADIUS)
+	return _structure_seats
+
+
+## Is `dir` inside an authored structure's clearance (the ground a player needs
+## to stand at it)? `STRUCTURE_CLEAR_M` is an arc in metres, converted here the
+## same way `in_settlement_reserve` converts its own.
+func in_structure_clearance(dir: Vector3) -> bool:
+	var unit: Vector3 = dir.normalized()
+	for seat in structure_seats():
+		if unit.angle_to(seat) * PLANET_RADIUS <= STRUCTURE_CLEAR_M:
+			return true
+	return false
+
+
 func scatter_refusal(dir: Vector3, family: String) -> String:
 	if TerrainGen.on_road_ribbon(dir, _seed):
 		return "road"
 	if SETTLEMENT_BLOCKERS.has(family) and in_settlement_reserve(dir):
 		return "spawn"
+	if SETTLEMENT_BLOCKERS.has(family) and in_structure_clearance(dir):
+		return "structure"
 	if SNOW_BURIED.has(family) and snow_cover(dir) >= TerrainGen.SNOW_COVER_MAX:
 		return "snow"
 	return ""

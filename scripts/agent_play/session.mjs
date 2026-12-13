@@ -232,6 +232,31 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // inside `reach`, and it refuses by name when the refusal is about something
 // else (a wrong slot, a cooldown, no mana) -- a walk that cannot start must
 // not look like a walk that is slow.
+//
+// ROUND 97: it STEERS. A hold of `forward` only closes a gap that is dead
+// ahead; measured on the live client, 14 bursts of `forward` toward a target
+// 45 deg off the facing moved the gap 24.3 m -> 24.3 m, because the old loop
+// only reversed after the gap GREW twice and a perpendicular walk neither
+// grows nor closes. The door now answers `player.facing_deg` and
+// `target.bearing_deg` (the body's own `facing_yaw`), so one subtraction is the
+// whole homing law. The pure form below is exported so a rig self-test can pin
+// it without a browser.
+function wrapDeg(d) {
+	let x = Number(d) % 360;
+	if (x > 180) x -= 360;
+	if (x <= -180) x += 360;
+	return x;
+}
+
+// The `look` argument that turns the body onto its target, in MILLIRADIANS
+// (the wire's unit), or null when the wire does not answer a bearing.
+export function steerYawMilli(facingDeg, bearingDeg) {
+	const f = Number(facingDeg);
+	const b = Number(bearingDeg);
+	if (!Number.isFinite(f) || !Number.isFinite(b)) return null;
+	return wrapDeg(b - f) * Math.PI / 180 * 1000;
+}
+
 async function approach(cmd) {
 	// The door's attack verb takes a ZERO-BASED skillbar slot (`use_skill(slot)`,
 	// and `_skill_reach` indexes `skillbar[slot]`). The band's first slot is the
@@ -271,6 +296,7 @@ async function approach(cmd) {
 		if (!target) return { ok: false, reason: `nothing was selected by ${id}` };
 	}
 	const trail = [];
+	const turns = [];
 	let dist = null;
 	let prev = null;
 	let grew = 0;
@@ -308,7 +334,7 @@ async function approach(cmd) {
 		trail.push(+dist.toFixed(2));
 		if (dist <= reach) {
 			if (holding) await act('stop');
-			return { ok: true, in_reach: true, landed: false, distance: +dist.toFixed(2), trail, bursts, target, cast };
+			return { ok: true, in_reach: true, landed: false, distance: +dist.toFixed(2), trail, turns, bursts, target, cast };
 		}
 		grew = prev !== null && dist > prev + 0.25 ? grew + 1 : 0;
 		if (grew >= 2 && flips < 2) {
@@ -318,12 +344,24 @@ async function approach(cmd) {
 			grew = 0;
 		}
 		prev = dist;
+		// Face the target, then hold. A fresh observation is what carries the
+		// two angles (the refusal carries only the distance), and it costs one
+		// door call per 1.5 s burst. When the wire answers no bearing (an older
+		// build) the old reversal law still runs, so the loop degrades instead
+		// of walking blind.
+		const nav = await observe();
+		const turn = steerYawMilli(nav && nav.player ? nav.player.facing_deg : null,
+			nav && nav.target ? nav.target.bearing_deg : null);
+		if (turn !== null) {
+			if (Math.abs(turn) > 5) await act('look', { yaw: turn, pitch: 0 });
+			turns.push(Math.round(turn / 1000 * 180 / Math.PI * 10) / 10);
+		}
 		if (!holding) { await act('move', { forward: 1 }); holding = true; }
 		await sleep(1500);
 		bursts += 1;
 	}
 	if (holding) await act('stop');
-	return { ok: false, reason: `timed out walking into reach (last ${dist} m)`, trail, target };
+	return { ok: false, reason: `timed out walking into reach (last ${dist} m)`, trail, turns, target };
 }
 
 // Declarative waits: a predicate on the observation, never a wall-clock

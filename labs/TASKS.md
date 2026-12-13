@@ -18,6 +18,82 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12t -- round 97: clear ground at every structure, a walk that aims, a hero that is armed
+
+Round 96 was committed `ad3af8d2` and pushed to `cairn` (`995bdcb1..ad3af8d2`).
+The Cloud runner restarted a second time inside this round; four lanes resumed
+and finished.
+
+1. **The moon gate stood in a scatter stone.** `probe_spawn_dressing` was red on
+   HEAD (`nearest stone at 3.4 m`) and no round had owned it: the scatter law
+   refuses blockers inside the settlement RESERVE (75 m) but the authored belt
+   stands 240-320 m out. `VillageProps.structure_seats()` now returns the
+   directions its own builders walk (one `_reach_floor` for both), so a moved
+   beat moves its clearance, and `TerrainProvider` keeps `STRUCTURE_CLEAR_M` 6 m
+   (metres, not the reserve's own convention) at every seat it does not already
+   own. Measured: the moon gate's nearest stone **3.4 -> 9.0 m**; 3 m in refused
+   **9 of 9**, 8 m out allowed **9 of 9**, the boundary exact at 5.9 in / 6.1
+   out. Honest note: FOUR of the nine seats belong to earlier laws (the Concord
+   pair is inside the reserve, two capitol seats stand on the cartway), so the
+   new clearance owns five -- the first draft of the gate demanded all nine and
+   red-flagged working ground. The gate now asserts each seat is owned by ONE
+   named law, and that the clearance owns more than zero.
+2. **A walk could not aim, so it never arrived.** The agent door published no
+   facing, so a rig held FORWARD and hoped: a straight hold plateaued at 24.3 m
+   over 14 bursts. `_player_block` now publishes `facing_deg` (the body's own
+   `look_yaw`) and `_target_block(player)` publishes `position`, `distance_m`
+   and `bearing_deg` from the body's own static `facing_yaw` -- no second copy
+   of the tangent law at the wire. Measured on the real globe body: facing 0.00
+   deg = `look_yaw` 0.00, bearing 90.00 = `facing_yaw` 90.00, distance 6.00 =
+   measured 6.00; a steered hold closes **6 m -> 2.38 m in 300 frames**, inside
+   Strike's 2.8 m, while the control that never re-aims OPENS 12.2 -> 31.1 m. So
+   the plateau was AIM, not input. A second, world-side stall remains and is
+   named: the straight line stops at 11.2 m and again at ~4.0 m (a blocker), so
+   the next lane needs a navigator that steps around a stall.
+3. **The compass is one band.** It drew as three detached chips with no
+   degree readout. `CompassTape` (a new pure module) holds `band_rect`,
+   `heading_text`, `point_for` and `normalise`; the band is one Panel in its own
+   CanvasLayer (layer 9, so the centre-anchored target frame still wins the
+   middle), painted by `UIStyles.create_solid_style(UIStyles.scrim(0.5), "sm")`,
+   and the readout only rewrites when its words change (`0 N`, `90 E`). 19
+   checks: band `320..960` against the tape strip `320..960`, every visible mark
+   inside it, the readout moving with the facing, its size the `caption` rung.
+   The LOOK is unverified -- no frame was re-read after this change.
+4. **A fresh hero carried its only weapon in the bag.** The kit was never
+   missing: a live journey logged `Granted 2 items to offline_31363 (role=2,
+   class=human_warrior)` and `Gave 150 gold`. The body looked bare because
+   `_give_starter_item` auto-equipped only the TABLET, so the arming sword sat
+   in slot 1 with an empty hand. It now equips a granted item into an EMPTY slot
+   (never over a worn item, never twice), and the tablet keeps its own door.
+   Found beside it: `character_panel.gd`'s `EQUIP_SLOTS` has NO ROW for
+   `Item.EquipSlot.TABLET`, so the one item every hero has equipped is invisible
+   on the Equipment tab -- ten rows read `[Empty]`. That list is the sheet's own
+   data and is the next UI lane.
+
+Gates: `test_structure_clearance` (new) red on HEAD (`3.4 m`, `4 of 9`),
+`test_walk_reach` (new) 14 checks, **3 red** with the two wire fields removed,
+`test_compass_band` (new) 19 checks (red proof is structural: HEAD's
+`compass.gd` has 0 references to `TapeBandLayer`), `test_starter_kit_live`
+(new) 14 checks, **2 red** on the HEAD service. Regression:
+`test_structure_clearance probe_spawn_dressing probe_prop_layer
+test_prop_ground_agreement test_village_frames test_bench_boot_law
+test_grass_carpet_settles` -- **7 passed, 0 failed**; `test_walk_reach
+test_walk_ground test_agent_verbs test_agent_door_honesty test_host_reach
+test_seat_frame test_agent_wire_verbs` + three lints -- **10 passed, 0 failed**;
+`test_compass_band test_compass_always_on test_compass_heading_law
+test_compass_waypoint_pin test_ui_theme test_ui_buttons test_panel_a11y
+test_hud_layout test_hud_edges` -- **10 passed, 0 failed**;
+`test_starter_kit_live test_character_fresh_kit test_starter_readiness
+test_offline_persistence test_gear_equip_path test_inventory_stack_weight
+test_equipment_capacity test_gear_visible_law` -- **8 passed, 0 failed**.
+
+Open from this round, in order: `character_panel.gd` `EQUIP_SLOTS` has no TABLET
+row, so the guaranteed tablet is unshown; the walker needs a stall-escape (the
+straight line stops at 11.2 m and 4.0 m against a blocker); `steerYawMilli` in
+`session.mjs` has no self-test pinning the degree-to-milliradian unit (a wrong
+unit there is a silent 17x turn); the compass band, the gold guard plate and
+the night grass have NOT been read in a frame since they changed.
+
 ## 2026-12-12s -- round 96: the frame's own eyes, and the three things they caught
 
 Round 95 was committed `995bdcb1` and pushed (see below). Round 96 took the

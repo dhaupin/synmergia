@@ -271,7 +271,7 @@ func observe(principal: String = "") -> Dictionary:
 		"ready": _world_ready(),
 		"principal": principal,
 		"player": _player_block(player),
-		"target": _target_block(),
+		"target": _target_block(player),
 		"party": _party_block(player),
 		"focus": focus,
 		"summary": {"nodes": actions.size(), "actionable": actionable, "live": _live_count(), "focus": focus},
@@ -342,6 +342,15 @@ func _player_block(player: Node) -> Variant:
 		block["moving"] = tangential.length() > 0.1
 	if player.has_method("is_on_floor"):
 		block["on_ground"] = bool(player.is_on_floor())
+	# WHICH WAY THE BODY FACES, in the same unit `look` speaks (degrees on the
+	# body's own tangent frame), so a navigator can subtract it from the
+	# target's `bearing_deg` and turn by the difference. Without it a client
+	# could only walk `forward` and hope: measured round 97, a rig with no
+	# steering held forward for 14 bursts and closed nothing (24.3 m, flat).
+	# `look_yaw` is the globe body's own facing scalar; a body with no look law
+	# (a probe) simply has no facing.
+	if "look_yaw" in player:
+		block["facing_deg"] = snappedf(rad_to_deg(float(player.get("look_yaw"))), 0.01)
 	if "level" in player:
 		block["level"] = int(player.level)
 	if "current_mana" in player:
@@ -367,17 +376,41 @@ func _player_block(player: Node) -> Variant:
 			block["species"] = str(cd.species_id)
 	return block
 
-func _target_block() -> Variant:
+## The target block. `position`, `distance_m` and `bearing_deg` are what a
+## NAVIGATOR needs: how far, and which way to face. `bearing_deg` is the yaw
+## that makes the body face the target, computed by the BODY's own
+## `facing_yaw` (the pure static `globe_player.facing_yaw`), never by a second
+## copy of the tangent-plane formula at the wire or in a rig. A client turns
+## `look {yaw: (bearing_deg - facing_deg) in milliradians}` and walks forward;
+## that is the whole homing loop, and it is what a screen-reader user does with
+## a keyboard.
+func _target_block(player: Node = null) -> Variant:
 	var tm := get_node_or_null("/root/TargetingManager")
 	if tm == null or not tm.has_method("get_current_target"):
 		return null
 	var info = tm.get_current_target()
 	if info == null:
 		return null
-	return {
+	var block: Dictionary = {
 		"id": String(info.id) if "id" in info else "",
 		"name": String(info.display_name) if "display_name" in info else "",
 	}
+	var pos: Vector3 = Vector3.ZERO
+	if "world_position" in info:
+		pos = info.world_position
+	elif "node" in info and info.node is Node3D and is_instance_valid(info.node):
+		pos = (info.node as Node3D).global_position
+	block["position"] = {"x": snappedf(pos.x, 0.01), "y": snappedf(pos.y, 0.01), "z": snappedf(pos.z, 0.01)}
+	if player != null and is_instance_valid(player):
+		var here: Vector3 = player.global_position
+		block["distance_m"] = snappedf(here.distance_to(pos), 0.01)
+		# The body owns the facing formula; a body without one still gets a
+		# distance, and the absence of `bearing_deg` is the honest answer.
+		if player.has_method("facing_yaw"):
+			var up: Vector3 = player.up_direction if "up_direction" in player else Vector3.UP
+			var yaw: float = float(player.facing_yaw(up, pos - here))
+			block["bearing_deg"] = snappedf(rad_to_deg(yaw), 0.01)
+	return block
 
 func _party_block(player: Node) -> Variant:
 	if player == null or not "entity_id" in player:
