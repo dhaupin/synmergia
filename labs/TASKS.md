@@ -18,6 +18,60 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-13i -- round 108: the floor is measured on the glass, and six panes
+
+Committed `d360d636`, pushed to `cairn`.
+
+1. **The tap-floor trap is fixed at its SOURCE, not at its two readers.** Round
+   107 taught the bar and the stick to take `PointerLaw.glass_sizes()`; the law
+   they were avoiding (`UIStyles.tap_floor()` -> `_live_sizes()`) still read
+   `DisplayServer.window_get_size()`, i.e. the SCREEN -- 29.3 units on an
+   800x450 rig -- so the NEXT pane to ask would repeat the 30 px bug.
+   `_live_sizes()` now answers `[glass, canvas]` from the renderer, so
+   `tap_floor()`, `tap_slop()` and `safe_insets()` are the glass by
+   construction. `test_touch_targets` leg H grades the SOURCE (no
+   `window_get_size` left in `ui_styles.gd`) plus the live number, and the
+   panel close chip against the floor.
+2. **Six fresh 800x450 frames** (`artifacts/look/round108-a..d/`, local) read
+   Settings, Inventory, Guild, Quests, Bank and Vendor. Four lanes fixed what
+   the pixels proved:
+   - close X **22 px** in every pane -> `UIPanel.create_close_button()` takes
+     `max(CLOSE_MIN 36, tap_floor())`; now **45x44 px**.
+   - Guild board flush at **(0,0)** -> `seat_board(450x550)` via
+     `_seat_in_canvas()`; now x **260..540**, y **55..395**, and its scrim is back
+     (world pixel (60,300) 34,47,25 -> 13,18,10). Its 12 px stock
+     `TabContainer` is now the one `create_tab_row` (45 px stops, lit `Members`).
+   - Quest rows **29 px**, tabs **23 px**, detail ink at x 399 on a border at
+     397, a horizontal grabber over WRAPPED text, a 2 px vertical grabber ->
+     rows 45 px box / 47 px pitch, tabs 45 px, an 8 px rung gutter (ink x 403),
+     `SCROLL_MODE_DISABLED` on the detail column.
+   - Inventory cells **30 px**, 30 cells drawn against a `0 / 24 slots` label ->
+     `cell_size()` = `max(50, tap_floor())` = **44 px on a 46 px pitch**, 24 cells.
+   - Settings board bottom on the glass edge, footer **24 px**, dropdowns
+     **28 px** -> `seat_board(700x550)`, x **181..618**, y **55..394**, footer and
+     dropdowns **45 px**.
+   - A **5 px** scroll hairline in Settings, the bag and every `DragScroll` body
+     -> one `UIStyles.dress_scrollbar()` (14 units, palette boxes) worn by
+     `character_panel`, `inventory_ui` and `drag_scroll`.
+3. **Retraction (lane C):** Settings' "first row cut in half at scroll end" is
+   ordinary clipping -- at `at_end` the partial row is at the TOP. Nothing was
+   changed for it.
+4. **Bank and Vendor were NOT seen.** `Bank/Vault` answers a toast (`Find a
+   banker...`): `MenuManager._banker_gate` needs a banker within 14 m and the
+   body stands 21-25 m away, with no walk verb in the door. `ShopUI` opens only
+   from a vendor's dialog and its range law closed it before a frame caught it.
+   Both stay unframed until the door gets a move verb.
+5. **Still open:** the bag's viewport can end a pixel past a row edge (a
+   whole-row snap is a shared law, not a pane's); the Guild tab keeps a gold
+   FOCUS ring after a section change while the chosen tab is the lit one (two
+   stops look chosen -- the owner is the shared `TabButton` focus release);
+   Guild's empty state is one line over 270 px of board with no create/join
+   door.
+
+Checks: `test_touch_targets test_equip_pane_rows test_ui_theme test_ui_buttons
+ test_panel_contract test_inventory_readout test_quest_tracker
+test_panel_open_law test_parse_check` -> **9 passed, 0 failed**.
+
 ## 2026-12-13h -- round 107: the frames found a theme that never crossed a layer
 
 Round 106 was committed `85c0b9c2` and pushed to `cairn`. A fresh 800x450 pass
