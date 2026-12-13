@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_salt_line"
+display_name = "The Salt Line"
+description = "Past the pans the wretches haul scale plate off the flats and stack it in lines. Break the lines, keep the plate, and the merchant will have something to sell that is not sand."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_merchant_general"
+turn_in_npc_id = "npc_merchant_general"
+min_level = 8
+max_level = 100
+required_quests = ["quest_pan_glass"]
+objectives = [{"id": "break_the_lines", "type": 0, "target": "Salt Wretch", "count": 6}, {"id": "haul_the_plate", "type": 1, "target": "Scale Plate", "count": 5}]
+rewards = [{"type": "gold", "id": "", "quantity": 260}, {"type": "experience", "id": "", "quantity": 620}]
+gold_reward = 260
+xp_reward = 620
+next_quest_id = ""
+previous_quest_id = "quest_pan_glass"
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "collect"

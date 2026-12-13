@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_pan_glass"
+display_name = "Glass From the Pans"
+description = "The salt pans crack into sheets the merchant calls glass. Walk the pans, put down the hounds that hunt along the edge, and tell him what the ground does in the heat."
+quest_type = 1
+difficulty = 2
+giver_npc_id = "npc_merchant_general"
+turn_in_npc_id = "npc_merchant_general"
+min_level = 8
+max_level = 100
+objectives = [{"id": "walk_the_pans", "type": 4, "target": "zone_sun_pans", "count": 1}, {"id": "down_the_hounds", "type": 0, "target": "Mirage Hound", "count": 4}]
+rewards = [{"type": "gold", "id": "", "quantity": 220}, {"type": "experience", "id": "", "quantity": 500}]
+gold_reward = 220
+xp_reward = 500
+next_quest_id = "quest_salt_line"
+icon_path = "res://icons/quests/tideline.png"
+map_marker = "explore"

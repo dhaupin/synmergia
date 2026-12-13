@@ -18,6 +18,7 @@ const GateRuleData = preload("res://core/schemas/gate_rule_data.gd")
 const AcademyBalanceData = preload("res://core/schemas/academy_balance_data.gd")
 const HousingBalanceData = preload("res://core/schemas/housing_balance_data.gd")
 const BoutRewardsData = preload("res://core/schemas/bout_rewards_data.gd")
+const BoutRatingData = preload("res://core/schemas/bout_rating_data.gd")
 const CombatBalanceData = preload("res://core/schemas/combat_balance_data.gd")
 const BlessingBalanceData = preload("res://core/schemas/blessing_balance_data.gd")
 const AgentSlotBalanceData = preload("res://core/schemas/agent_slot_balance_data.gd")
@@ -674,6 +675,16 @@ func get_bout_rewards() -> BoutRewardsData:
 	if record is BoutRewardsData:
 		return record
 	GameLog.warn("DataService: Bout rewards record not found")
+	return null
+
+## The ranked ladder's numbers (data/balance/bout_ratings.tres). A missing or
+## malformed record means the bout host REFUSES to rate -- there is no second
+## ladder in code.
+func get_bout_ratings() -> BoutRatingData:
+	var record = _balance.get(BoutRatingData.DATA_ID)
+	if record is BoutRatingData and record.is_valid():
+		return record
+	GameLog.warn("DataService: Bout ratings record not found or invalid")
 	return null
 
 ## The hit-table and baseline regen tuning.

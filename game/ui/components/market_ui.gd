@@ -1,0 +1,340 @@
+## MarketUI - the player market board (the panel MarketService was missing).
+##
+## A vendor sells what the DESIGNER priced; a trade window needs both players
+## standing together. This is the third door: a player lists a spare item at
+## their own price, a stranger anywhere buys it, and the seller collects the
+## gold the next time they open the board.
+##
+## Nothing here invents a number or a word: every row is `MarketService`'s own
+## read (`search`, `my_posts`, `bag_list`, `proceeds_for`) and every press calls
+## the service's own verb, whose refusal is what the status line shows.
+##
+## Opening: the `market` panel id (the menu bar's row, or the key KeybindLaw
+## binds to `open_market`), which lands in `open()` -> `_on_open()` -> refresh.
+extends "res://ui/components/ui_panel.gd"
+
+class_name MarketUI
+
+## Runtime lookups only: a bare autoload identifier does not compile in a
+## `--script` run (the house rule every panel here follows).
+func _market() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("MarketService")) if tree and tree.root else null
+
+
+func _ready() -> void:
+	super._ready()
+	set_title("Market")
+	set_panel_size(Vector2(580, 470))
+
+
+var _search_edit: LineEdit
+var _results: VBoxContainer
+var _status: Label
+var _bag_pick: OptionButton
+var _qty: SpinBox
+var _price: SpinBox
+var _bag_rows: Array = []
+var _my_posts: VBoxContainer
+var _proceeds: Label
+
+
+func _setup_content() -> void:
+	var panel := get_panel()
+	if panel == null:
+		return
+	var main: VBoxContainer = panel.get_node_or_null("Main")
+	if main == null:
+		return
+
+	var hint := Label.new()
+	hint.name = "MarketHint"
+	hint.text = "Sell a spare to anyone, at your own price. The gold is held until you collect it."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	main.add_child(hint)
+
+	# --- search -----------------------------------------------------------
+	var search_row := HBoxContainer.new()
+	search_row.name = "SearchRow"
+	search_row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	main.add_child(search_row)
+	_search_edit = LineEdit.new()
+	_search_edit.name = "SearchEdit"
+	_search_edit.placeholder_text = "Search by item name"
+	_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIStyles.apply_accessibility(_search_edit, "Search items",
+		"Type part of an item name, then press Search.")
+	_search_edit.text_submitted.connect(_on_search_submitted)
+	search_row.add_child(_search_edit)
+	var search_btn := create_accessible_button("Search", "List every market listing that matches")
+	search_btn.name = "SearchButton"
+	search_btn.pressed.connect(refresh)
+	search_row.add_child(search_btn)
+
+	var scroll := preload("res://ui/components/drag_scroll.gd").new()
+	scroll.name = "ResultScroll"
+	scroll.custom_minimum_size = Vector2(0, 150)
+	main.add_child(scroll)
+	_results = VBoxContainer.new()
+	_results.name = "Results"
+	_results.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_results)
+
+	_status = Label.new()
+	_status.name = "MarketStatus"
+	_status.text = "Choose something to buy, or list a spare."
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	main.add_child(_status)
+
+	main.add_child(HSeparator.new())
+
+	# --- sell -------------------------------------------------------------
+	var sell_head := Label.new()
+	sell_head.name = "SellHead"
+	sell_head.text = "Sell from your bag"
+	sell_head.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	main.add_child(sell_head)
+
+	var sell_row := HBoxContainer.new()
+	sell_row.name = "SellRow"
+	sell_row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	main.add_child(sell_row)
+	_bag_pick = OptionButton.new()
+	_bag_pick.name = "BagPick"
+	_bag_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIStyles.apply_accessibility(_bag_pick, "Item to sell",
+		"The bag item you are offering at your price.")
+	sell_row.add_child(_bag_pick)
+	_qty = _spin(1, 999, 1, "Quantity")
+	sell_row.add_child(_qty)
+	_price = _spin(1, 1000000, 25, "Price in gold")
+	sell_row.add_child(_price)
+	var list_btn := create_accessible_button("List it", "Offer the chosen item at this price")
+	list_btn.name = "ListButton"
+	list_btn.pressed.connect(_on_list_pressed)
+	sell_row.add_child(list_btn)
+
+	# --- your listings ----------------------------------------------------
+	var mine_head := Label.new()
+	mine_head.name = "MineHead"
+	mine_head.text = "Your listings"
+	main.add_child(mine_head)
+	_my_posts = VBoxContainer.new()
+	_my_posts.name = "MyPosts"
+	_my_posts.add_theme_constant_override("separation", UIStyles.space("xs"))
+	main.add_child(_my_posts)
+
+	var proceeds_row := HBoxContainer.new()
+	proceeds_row.name = "ProceedsRow"
+	proceeds_row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	main.add_child(proceeds_row)
+	_proceeds = Label.new()
+	_proceeds.name = "Proceeds"
+	_proceeds.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	proceeds_row.add_child(_proceeds)
+	var collect_btn := create_accessible_button("Collect", "Take the gold your sales have earned")
+	collect_btn.name = "CollectButton"
+	collect_btn.pressed.connect(_on_collect_pressed)
+	proceeds_row.add_child(collect_btn)
+
+
+func _spin(low: int, high: int, value: int, what: String) -> SpinBox:
+	var box := SpinBox.new()
+	box.min_value = low
+	box.max_value = high
+	box.value = value
+	box.custom_minimum_size = Vector2(72, 0)
+	UIStyles.apply_accessibility(box, what, what)
+	return box
+
+
+## UIPanel's open funnel lands here; the board is live, so it re-reads.
+func _on_open() -> void:
+	refresh()
+
+
+func open_market(player_id: String) -> void:
+	if not _is_open:
+		open(player_id)
+	else:
+		_player_id = player_id
+		refresh()
+
+
+## One read of the service, one row per listing. `row_count()` is the test's
+## read path -- it is the same list the panel renders, not a copy.
+func refresh() -> void:
+	var svc := _market()
+	if svc == null or _results == null:
+		if _status != null:
+			_status.text = "No market service is running."
+		return
+	_clear(_results)
+	_clear(_my_posts)
+	var query := _search_edit.text if _search_edit != null else ""
+	var rows: Array = svc.search(query)
+	if rows.is_empty():
+		_results.add_child(_muted("Nothing is listed for that search."))
+	for row in rows:
+		_results.add_child(_listing_row(row))
+	var mine: Array = svc.my_posts(_player_id)
+	if mine.is_empty():
+		_my_posts.add_child(_muted("You have nothing up for sale."))
+	for row in mine:
+		_my_posts.add_child(_mine_row(row))
+	if _proceeds != null:
+		var owed: int = int(svc.proceeds_for(_player_id))
+		if owed > 0:
+			_proceeds.text = "Market proceeds waiting: %d gold." % owed
+		else:
+			_proceeds.text = "No market proceeds waiting."
+	_refresh_bag(svc)
+
+
+func _refresh_bag(svc: Node) -> void:
+	if _bag_pick == null:
+		return
+	_bag_pick.clear()
+	_bag_rows = svc.bag_list(_player_id)
+	if _bag_rows.is_empty():
+		_bag_pick.add_item("Your bag is empty")
+		_bag_pick.set_item_disabled(0, true)
+		return
+	for row in _bag_rows:
+		var label_text := "%s x%d" % [str(row["name"]), int(row["held"])]
+		_bag_pick.add_item(label_text)
+		if bool(row["bound"]):
+			_bag_pick.set_item_disabled(_bag_pick.item_count - 1, true)
+
+
+## One BUY row: name, quantity, price, seller, and a button that buys.
+func _listing_row(row: Dictionary) -> Control:
+	var line := HBoxContainer.new()
+	line.name = "Listing_%s" % str(row["id"])
+	line.add_theme_constant_override("separation", UIStyles.space("sm"))
+
+	var label := Label.new()
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.text = "%s x%d" % [str(row["item_name"]), int(row["qty"])]
+	line.add_child(label)
+
+	var price := Label.new()
+	price.text = "%d g" % int(row["price"])
+	price.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	line.add_child(price)
+
+	var seller := Label.new()
+	seller.text = str(row["seller_name"])
+	seller.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	line.add_child(seller)
+
+	var buy_btn := create_accessible_button("Buy", "Buy %s for %d gold" % [str(row["item_name"]), int(row["price"])])
+	buy_btn.name = "Buy_%s" % str(row["id"])
+	buy_btn.pressed.connect(_on_buy_pressed.bind(str(row["id"])))
+	line.add_child(buy_btn)
+	return line
+
+
+## One CANCEL row for a listing of your own.
+func _mine_row(row: Dictionary) -> Control:
+	var line := HBoxContainer.new()
+	line.name = "Mine_%s" % str(row["id"])
+	line.add_theme_constant_override("separation", UIStyles.space("sm"))
+
+	var label := Label.new()
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.text = "%s x%d" % [str(row["item_name"]), int(row["qty"])]
+	line.add_child(label)
+
+	var price := Label.new()
+	price.text = "%d g" % int(row["price"])
+	price.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	line.add_child(price)
+
+	var cancel_btn := create_accessible_button("Take down", "Return %s to your bag" % str(row["item_name"]))
+	cancel_btn.name = "Cancel_%s" % str(row["id"])
+	cancel_btn.pressed.connect(_on_cancel_pressed.bind(str(row["id"])))
+	line.add_child(cancel_btn)
+	return line
+
+
+func _muted(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	return label
+
+
+func _clear(box: Node) -> void:
+	if box == null:
+		return
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
+
+
+## ---------- presses -------------------------------------------------------
+
+func _on_search_submitted(_text: String) -> void:
+	refresh()
+
+
+func _on_buy_pressed(post_id: String) -> void:
+	var svc := _market()
+	if svc == null:
+		return
+	_show(svc.buy(_player_id, post_id))
+	refresh()
+
+
+func _on_cancel_pressed(post_id: String) -> void:
+	var svc := _market()
+	if svc == null:
+		return
+	_show(svc.cancel(_player_id, post_id))
+	refresh()
+
+
+func _on_list_pressed() -> void:
+	var svc := _market()
+	if svc == null:
+		return
+	var index: int = _bag_pick.selected if _bag_pick != null else -1
+	if index < 0 or index >= _bag_rows.size():
+		_show({"ok": false, "message": "Choose an item from your bag first."})
+		return
+	var row: Dictionary = _bag_rows[index]
+	var units: int = int(_qty.value) if _qty != null else 1
+	var price: int = int(_price.value) if _price != null else 1
+	_show(svc.post(_player_id, str(row["item_id"]), units, price))
+	refresh()
+
+
+func _on_collect_pressed() -> void:
+	var svc := _market()
+	if svc == null:
+		return
+	_show(svc.collect_proceeds(_player_id))
+	refresh()
+
+
+func _show(answer: Dictionary) -> void:
+	if _status == null:
+		return
+	_status.text = str(answer.get("message", ""))
+	var ok := bool(answer.get("ok", false))
+	_status.add_theme_color_override("font_color",
+		UIStyles.COLORS.success if ok else UIStyles.COLORS.error)
+
+
+## The test's read path: the row count the panel currently shows.
+func row_count() -> int:
+	return _results.get_child_count() if _results != null else -1
+
+
+func my_row_count() -> int:
+	return _my_posts.get_child_count() if _my_posts != null else -1
+
+
+func status_line() -> String:
+	return _status.text if _status != null else ""

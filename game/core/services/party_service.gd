@@ -92,6 +92,11 @@ func create_party(leader_id: String, is_raid: bool = false) -> String:
 		# (LootRulesService.party_share_plan). FREE_FOR_ALL is still a real choice
 		# (/lootrule ffa) and still means one open bag.
 		"loot_rule": LootRule.ROUND_ROBIN,
+	# WHERE the rule came from: "default" (nothing chosen yet), "party" (the
+	# leader chose it through /lootrule or the party panel) or "dungeon_join"
+	# (a room entry named the default out loud). A dungeon entry never
+	# overwrites a choice; `apply_dungeon_loot_rule` reads this field.
+	"loot_rule_source": "default",
 	"xp_share_enabled": true,
 	"created_at": Time.get_unix_time_from_system()
 	}
@@ -457,11 +462,91 @@ func set_loot_rule(leader_id: String, rule: LootRule) -> bool:
 		return false
 
 	party["loot_rule"] = rule
+	# An explicit choice is the party's own from now on: a later dungeon join
+	# must keep it, not replace it with the room's default.
+	party["loot_rule_source"] = "party"
 	_persist_party(party_id)
 	loot_rule_changed.emit(party_id, rule)
 	GameLog.info("PartyService: Loot rule changed to %s for party %s" % [LootRule.keys()[rule], party_id])
 
 	return true
+
+## The ONE name for a rule, in the words a player reads. Every surface that
+## announces a rule (the /lootrule command's answer, the dungeon join) asks
+## here, so a rule can never be "round robin" in one place and "rotating" in
+## another. Index-safe: an unknown rule answers the enum's own word.
+static func loot_rule_label(rule: int) -> String:
+	var names := ["free for all", "round robin", "leader", "master looter"]
+	if rule < 0 or rule >= names.size():
+		return "unset"
+	return names[rule]
+
+
+## The DUNGEON JOIN's loot law: a party of TWO OR MORE that enters a room
+## leaves with a stated rule, and every member can read it.
+##
+## Why here and not in the room: the rule belongs to the PARTY (the split
+## reads `party["loot_rule"]` through LootRulesService), so the room asks the
+## owner of the rule instead of keeping a second copy. A party that already
+## CHOSE a rule keeps it -- a room entry must never overwrite a decision. A
+## party that never chose gets ROUND_ROBIN, which is the same default
+## `create_party` writes and the same one `test_party_loot` proves splits the
+## bag; naming it at the door is what turns a silent default into a rule the
+## player was told.
+##
+## A solo run sets nothing and says nothing: one hand has nothing to split.
+##
+## Returns {applied, party_id, rule, source, members, reason}. `source` is
+## "party" when a choice was kept and "dungeon_join" when the door named one.
+func apply_dungeon_loot_rule(member_id: String, zone_id: String) -> Dictionary:
+	var out := {
+		"applied": false, "party_id": "", "rule": -1, "source": "",
+		"members": [], "reason": "",
+	}
+	var party_id: String = _player_parties.get(member_id, "")
+	if party_id == "":
+		out["reason"] = "solo -- one hand has nothing to split"
+		return out
+	out["party_id"] = party_id
+	var party: Dictionary = _parties.get(party_id, {})
+	if party.is_empty():
+		out["reason"] = "party '%s' is not loaded" % party_id
+		return out
+	var members: Array = party.get("members", [])
+	out["members"] = members
+	if members.size() < 2:
+		out["reason"] = "one member has nothing to split"
+		return out
+	var rule: int = int(party.get("loot_rule", LootRule.ROUND_ROBIN))
+	if str(party.get("loot_rule_source", "default")) == "party":
+		out["applied"] = true
+		out["rule"] = rule
+		out["source"] = "party"
+		return out
+	party["loot_rule"] = LootRule.ROUND_ROBIN
+	party["loot_rule_source"] = "dungeon_join"
+	party["loot_rule_set_in"] = zone_id
+	_parties[party_id] = party
+	_persist_party(party_id)
+	# The party panel and every other listener see the change the same way a
+	# /lootrule press announces it -- one door, one signal.
+	loot_rule_changed.emit(party_id, LootRule.ROUND_ROBIN)
+	GameLog.info("PartyService: dungeon '%s' named %s for party %s" % [
+		zone_id, loot_rule_label(LootRule.ROUND_ROBIN), party_id])
+	out["applied"] = true
+	out["rule"] = LootRule.ROUND_ROBIN
+	out["source"] = "dungeon_join"
+	return out
+
+
+## The party's stated rule, or -1 when it has no party. Read by a surface
+## that must show what a shared drop will do (the room's own row).
+func get_loot_rule(member_id: String) -> int:
+	var party_id: String = _player_parties.get(member_id, "")
+	if party_id == "":
+		return -1
+	return int(_parties.get(party_id, {}).get("loot_rule", -1))
+
 
 ## Promote member to leader
 func promote_to_leader(current_leader_id: String, new_leader_id: String) -> bool:

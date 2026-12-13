@@ -32,6 +32,15 @@ signal join_refused(entity_id: String, zone_id: String, reason: String)
 ## S12 item 3: dungeon session lifecycle (the shared front door).
 signal dungeon_session_opened(zone_id: String, instance_id: String, members: Array)
 signal dungeon_return_requested(return_map: Dictionary)
+## A party of two or more entered a dungeon and its LOOT RULE is settled (the
+## party's own choice kept, or the room's default named). Emitted once per
+## join, beside the one toast every member reads, so a surface that wants to
+## show the rule needs no polling. `source` is "party" or "dungeon_join".
+signal dungeon_loot_rule(zone_id: String, instance_id: String, party_id: String,
+	rule: int, source: String)
+## How many dungeon joins this service admitted. A gate reads it to prove the
+## room board's own press came THROUGH the front door rather than around it.
+var dungeon_joins: int = 0
 
 ## zone_id -> true for zones with a live instance pair
 ## (base + live instance). Rebuilt from ZoneManager truth, and PULLED
@@ -631,12 +640,123 @@ func join_dungeon(entity, zone_id: String, party_ids: Array[String] = []) -> Dic
 	if zone_kind(zone_id) != "dungeon":
 		return _refuse_join(entity, zone_id, "'%s' (%s) is not a dungeon" % [
 			zone_id, zone_kind(zone_id)])
-	var result: Dictionary = join_party_instance(entity, zone_id, party_ids) \
-		if not party_ids.is_empty() else join_instance(entity, zone_id)
+	# WHO IS COMING. A caller that names no ids is NOT a solo player by
+	# definition: the room board, the gateway and the agent door all call this
+	# with no ids, and a body in a party of two that presses Join expects the
+	# pair in one room. The roster is read from PartyService -- the one owner of
+	# who is in what -- rather than taken from the caller's word, and the party
+	# path is the SAME `join_party_instance` an explicit request takes (so the
+	# membership law, the capacity law and the leader-of-record are identical).
+	# A body in no party resolves to an empty roster and takes the solo path.
+	var roster: Array[String] = []
+	if not party_ids.is_empty():
+		for named in party_ids:
+			roster.append(str(named))
+	else:
+		roster = _party_roster_for(entity)
+	var result: Dictionary = join_party_instance(entity, zone_id, roster) \
+		if not roster.is_empty() else join_instance(entity, zone_id)
 	if not bool(result.get("capacity_ok")):
 		return result
-	_open_dungeon_session(zone_id, str(result.get("instance_id", "")), entity, party_ids)
+	dungeon_joins += 1
+	var instance_id: String = str(result.get("instance_id", ""))
+	_open_dungeon_session(zone_id, instance_id, entity, roster)
+	_state_dungeon_loot_rule(zone_id, instance_id, entity, roster)
 	return result
+
+
+## The caller's OTHER party members, read from PartyService. Empty when the
+## body has no party (or a party of one, which is a solo run with a label).
+func _party_roster_for(entity) -> Array[String]:
+	var out: Array[String] = []
+	var caller: String = _entity_id_of(entity)
+	if caller == "":
+		return out
+	var ps = get_node_or_null("/root/PartyService")
+	if ps == null or not ps.has_method("get_player_party"):
+		return out
+	var party: Dictionary = ps.get_player_party(caller)
+	if party.is_empty():
+		return out
+	var party_id: String = str(party.get("id", ""))
+	if party_id == "" or not ps.has_method("get_party_members"):
+		return out
+	for pid in ps.get_party_members(party_id):
+		if str(pid) != caller:
+			out.append(str(pid))
+	return out
+
+
+## A party of two or more leaves the join with a STATED loot rule, on the
+## party's own surface (PartyService owns it; LootRulesService's split reads
+## it), recorded in the room's session book and told to every member in the
+## same words. A solo join sets nothing and says nothing -- one hand has
+## nothing to split, and a prompt nobody can act on is noise.
+func _state_dungeon_loot_rule(zone_id: String, instance_id: String, entity,
+		_roster: Array[String]) -> void:
+	var session: Dictionary = _dungeon_sessions.get(instance_id, {})
+	if session.is_empty():
+		return
+	var ps = get_node_or_null("/root/PartyService")
+	if ps == null or not ps.has_method("apply_dungeon_loot_rule"):
+		session["loot_rule"] = -1
+		session["loot_rule_source"] = "no_party_service"
+		_dungeon_sessions[instance_id] = session
+		return
+	var verdict: Dictionary = ps.apply_dungeon_loot_rule(_entity_id_of(entity), zone_id)
+	var applied: bool = bool(verdict.get("applied", false))
+	var rule: int = int(verdict.get("rule", -1))
+	var source: String = str(verdict.get("source", ""))
+	var party_id: String = str(verdict.get("party_id", ""))
+	session["loot_rule"] = rule if applied else -1
+	session["loot_rule_source"] = source if applied else "solo"
+	session["party_id"] = party_id
+	_dungeon_sessions[instance_id] = session
+	if not applied:
+		return
+	dungeon_loot_rule.emit(zone_id, instance_id, party_id, rule, source)
+	_announce_dungeon_loot_rule(session, rule)
+
+
+## One sentence, one recipient at a time, from the party service's own label.
+func _announce_dungeon_loot_rule(session: Dictionary, rule: int) -> void:
+	var ps = get_node_or_null("/root/PartyService")
+	var words: String = "round robin"
+	if ps != null and ps.has_method("loot_rule_label"):
+		words = str(ps.loot_rule_label(rule))
+	var sentence: String = "Dungeon loot: %s. The party leader can change it with /lootrule." % words
+	for sid in session.get("members", []):
+		var member: String = str(sid)
+		if member == "":
+			continue
+		NotificationService.notify(
+			NotifKind.CUSTOM, sentence, "InstanceService",
+			"dungeon_loot:%s:%s" % [str(session.get("zone_id", "")), member],
+			{"zone_id": str(session.get("zone_id", "")), "loot_rule": rule},
+			member)
+
+
+## What a room's shared drop will do, for a surface that must show it.
+## {rule, source, party_id, members}; rule -1 means nothing was settled.
+func dungeon_loot_rule_for(instance_id: String) -> Dictionary:
+	var session: Dictionary = _dungeon_sessions.get(instance_id, {})
+	if session.is_empty():
+		return {"rule": -1, "source": "", "party_id": "", "members": []}
+	return {
+		"rule": int(session.get("loot_rule", -1)),
+		"source": str(session.get("loot_rule_source", "")),
+		"party_id": str(session.get("party_id", "")),
+		"members": session.get("members", []),
+	}
+
+
+## The id a body answers to, or "" for a body with no id surface.
+func _entity_id_of(entity) -> String:
+	if entity == null:
+		return ""
+	if "entity_id" in entity:
+		return str(entity.entity_id)
+	return ""
 
 
 ## The backstops (owner point: dungeon boss rooms must not become

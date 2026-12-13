@@ -30,6 +30,15 @@ var _self_members: VBoxContainer
 var _leave_btn: Button
 var _room_ids: Array = []
 var _room_header: String = ""
+## The BOUT ladder, as one read of BoutHostService.standings(). A rating is
+## what makes a bout more than a payout, and the board is where a player looks
+## for a fight.
+var _standings: Label
+
+
+func _bout_service() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("BoutHostService")) if tree and tree.root else null
 
 
 ## Runtime autoload lookups (script-mode-safe: a bare identifier fails to
@@ -85,6 +94,14 @@ func _setup_content() -> void:
 	hint.text = "A room is opened for whoever walks in. Cleared rooms do not re-arm."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	main.add_child(hint)
+
+	# The ladder row sits with the hint, above the rooms: the service owns the
+	# numbers, this row only words them.
+	_standings = Label.new()
+	_standings.name = "BoutStandings"
+	_standings.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_standings.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	main.add_child(_standings)
 
 	# The room the local peer stands in. Above the list because it is about
 	# THIS body, and it reads one peer's view -- never another room's roster.
@@ -154,6 +171,7 @@ func refresh() -> void:
 		child.queue_free()
 		_list.remove_child(child)
 	_rows = []
+	_refresh_standings()
 	var svc := _svc()
 	_refresh_self_room(svc)
 	if svc == null or not svc.has_method("list_rooms"):
@@ -169,6 +187,28 @@ func refresh() -> void:
 		var r: Dictionary = row
 		_rows.append(r)
 		_list.add_child(_build_row(r))
+
+
+## The ladder line: one read of the service, the five highest ratings.
+func _refresh_standings() -> void:
+	if _standings == null:
+		return
+	var svc := _bout_service()
+	if svc == null or not svc.has_method("standings"):
+		_standings.text = "Bout ratings: no bout host, so no ladder."
+		return
+	var rows: Array = svc.standings(5)
+	if rows.is_empty():
+		_standings.text = "Bout ratings: no rated bout yet."
+		return
+	var parts: Array = []
+	for row in rows:
+		parts.append("%s %d" % [str(row.get("player_id", "")), int(row.get("rating", 0))])
+	_standings.text = "Bout ratings: " + ", ".join(parts) + "."
+
+
+func standings_line() -> String:
+	return _standings.text if _standings != null else ""
 
 
 func _show_empty(text: String) -> void:

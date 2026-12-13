@@ -396,6 +396,9 @@ func _create_expanded_panel() -> void:
 		# The instance room board was keyboard-only (F5): the bar is the touch
 		# path, so a dungeon a player can see must also be one they can tap.
 		{"id": "rooms", "text": "Rooms"},
+		# The player market: a touch or web player has no key, and until this row
+		# existed the board was reachable only from the keyboard.
+		{"id": "market", "text": "Market"},
 		{"id": "friends", "text": "Friends"},
 		{"id": "quests", "text": "Quests"},
 		{"id": "bank", "text": "Bank/Vault"},

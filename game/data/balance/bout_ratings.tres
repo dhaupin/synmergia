@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="BoutRatingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/bout_rating_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "bout_ratings"
+starting_rating = 1200
+even_gain = 16
+scale = 400.0
+min_gain = 4
+ceiling = 3000
+floor_rating = 0

@@ -66,6 +66,7 @@ var _sky_almanac_panel: Control
 var _chronicle_panel: Control
 var _lobby_panel: Control
 var _rooms_panel: Control
+var _market_panel: Control
 ## The session lobby (F4): the surface NetSession never had, so a player can
 ## host or join without writing code. It owns its own session, serviced while
 ## it lives.
@@ -426,6 +427,16 @@ func _initialize_panels() -> void:
 	_rooms_panel.z_index = 500
 	add_child(_rooms_panel)
 	_rooms_panel.panel_closed.connect(_on_panel_closed.bind("rooms"))
+
+	# Player market (the PRD's "players set prices"): the vendor prices what a
+	# designer chose and a trade window needs both bodies standing together;
+	# the board is the door between them. It reads MarketService and buys /
+	# lists / cancels through that service's own verbs.
+	_market_panel = load("res://ui/components/market_ui.gd").new()
+	_market_panel.name = "MarketUI"
+	_market_panel.z_index = 500
+	add_child(_market_panel)
+	_market_panel.panel_closed.connect(_on_panel_closed.bind("market"))
 
 	# Session lobby (F4): hosting and joining were a class nobody could reach.
 	# The panel drives NetSession and services the wire while a session is live.
@@ -1271,6 +1282,7 @@ func _get_panel(menu_name: String) -> Control:
 		"report": return _report_panel
 		"lobby": return _lobby_panel
 		"rooms": return _rooms_panel
+		"market": return _market_panel
 		"session": return _session_panel
 		"dialog": return _dialog_panel
 		"admin": return _admin_panel

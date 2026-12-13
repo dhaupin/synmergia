@@ -64,6 +64,10 @@ const PANELS := [
 	# they landed -- and the gate had been red since (they were never added).
 	"res://ui/components/room_board_ui.gd",
 	"res://ui/components/net_lobby_ui.gd",
+	# The player market (round 102): a UIPanel subclass, so the coverage leg
+	# names it the day it lands. Its rows are Buttons, its search is a
+	# LineEdit and its numbers are SpinBoxes, so it is surveyed like the rest.
+	"res://ui/components/market_ui.gd",
 	"res://ui/components/skill_academy_ui.gd",
 	"res://ui/components/ferry_dock_ui.gd",
 	"res://ui/components/channel_settings_ui.gd",

@@ -140,6 +140,11 @@ const OTHER_BINDINGS: Dictionary = {
 	# was REGISTERED in MenuManager with no door at all (no key, no row, no
 	# caller), so a pane that exists could never be opened; `report` is a player
 	# verb whose only opener was a chip in the targeting menu.
+	# The market board takes the apostrophe: every LETTER, every digit 1-9, `/`
+	# (the tests keep it free) and F1-F11 are already a verb, a panel or a
+	# modifier, and F12 belongs to the admin toolbar. The row is a panel stop,
+	# so tapping the menu bar's Market row opens the same pane on a phone.
+	"open_market": {"key": KEY_APOSTROPHE, "panel": "market"},
 	"open_agents": {"key": KEY_F10, "panel": "agents"},
 	"open_report": {"key": KEY_F11, "panel": "report"},
 	"close_ui": {"key": KEY_ESCAPE, "panel": ""},

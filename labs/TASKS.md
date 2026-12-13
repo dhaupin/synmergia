@@ -18,6 +18,74 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-13c -- round 102: the market exists, a party enters as a party, a bout leaves a standing
+
+Round 101 was committed `5f050834` and pushed to `cairn`
+(`4ae2f9ae..5f050834`). Four lanes took the product audit's largest gaps.
+
+1. **The player market is a service, a panel and a gate.** `MarketService`
+   (autoload) rides the rails that already exist: the stock is the item's own
+   `to_dict()` held by the post (removed from the bag, never duplicated), gold
+   moves through `InventoryService.modify_gold` (the one purse), and the board
+   persists under ONE `DictStore` key. A sale debits the buyer at once and holds
+   the seller's share as PENDING; `collect_proceeds` pays it exactly once.
+   Fifteen refusals, each a code plus a sentence (`You need N gold (you have
+   M).`, `That is your own listing; take it down instead.`, `...is bound to you
+   and cannot be sold.`). `MarketUI` has a search row, results with Buy, a sell
+   form, your listings with take-down, and the proceeds line. Registered as a
+   pane, a menu-bar row (the touch door) and a key -- the law refused every
+   letter, digit and `/`, so it is the apostrophe, and the bar is the reliable
+   door on a non-US layout.
+2. **A party entered a dungeon as two solo players.** `join_dungeon` DID route
+   through `InstanceService` already (the PRD's ALIGN item is done), but the room
+   board pressed Join with NO party ids, so the pair could land in different
+   rooms and no loot rule was ever settled. `join_dungeon` reads the roster from
+   `PartyService` when no ids are named and takes the same `join_party_instance`
+   an explicit request takes. A party of 2+ now leaves the join with a stated
+   rule on the party's own surface (`dungeon_join` source, which `/lootrule`
+   still overrides), every member is told (`Dungeon loot: round robin.`), and a
+   SOLO join sets and says nothing. Measured: no-ids join `dungeon_joins 0 -> 1`,
+   roster `players=2`, one rule, one signal, a drop plan that splits `[A, B]`.
+3. **A bout now leaves a standing behind.** `BoutHostService._on_bout_ended`
+   rates after the payout, on authored data (`bout_rating_data.gd` +
+   `data/balance/bout_ratings.tres`: start 1200, `even_gain` 16, scale 400,
+   floor gain 4, ceiling 3000). Measured: even 1200 v 1200 -> **+16 / -16**, 1200
+   beating 1400 -> **+24**, 1200 beating 1000 -> **+8**, 1200 LOSING to 1000 ->
+   **-24**, a draw 0/0. A trial bout, a never-started bout and a one-fighter room
+   rate nobody and say why. Both fighters read `Bout rated. A 1216 (+16), B 1184
+   (-16).`, the rating persists through `DictStore`, and the room board shows
+   `standings(5)` -- no new pane.
+4. **Two zones that had no work of their own now have a chain.** Gull Island:
+   `quest_gull_landing` (kill 6 Coast Pecker) -> `quest_nestmaw_shell` (kill
+   Nestmaw + 2 Shoal Pearl), from the ferryman. Sun Pans: `quest_pan_glass`
+   (explore + kill 4 Mirage Hound) -> `quest_salt_line` (kill 6 Salt Wretch + 5
+   Scale Plate), from the general merchant. Quest records **33 -> 37**; every
+   objective target resolves in its catalog and every icon exists.
+
+Gates: `test_market_ui` (new) 27 checks (red proof: 2 FAIL with the law row
+removed), `test_instance_join` (new) 22 checks (**8 red** with HEAD semantics),
+`test_ranked_ladder` (new) 20 checks, `test_data_naming_lint` (the new record
+was named a phantom field -- see below). Green together:
+`test_market_ui test_instance_join test_ranked_ladder test_room_board
+test_panel_a11y test_menu_keys test_parse_check` -- **7 passed**;
+`test_instance_join test_instance_contract test_party_instance test_party_loot
+test_room_board test_dungeon_second_beat probe_dungeon_front_door
+play_dungeon_run` -- **9 passed, 0 failed**; `--set data` **52 passed, 0 failed**.
+
+**The one red this round produced, and its cause.** `bout_ratings.tres`
+authored `id` while `BoutRatingData` had only a `DATA_ID` const, so the value was
+dropped on load and `test_data_naming_lint` called it a phantom field. The schema
+declares `@export var id` now, the same way `combat_balance_data.gd` does.
+
+Open from this round, in order: the market has no mail/COD, no bid, no expiry
+and no category browse; the room board's status line does not yet SHOW the loot
+rule (the service can answer it); `InstanceService.join_refusal_for(zone_id,
+null)` errors `Invalid operands 'String' and 'Nil'` at `zone_data.gd:140` for a
+board opened with no local body (pre-existing, named by a lane); `forest_meadow`
+and `dark_highlands` still have no offer of their own, and the six unwired quest
+bridges (ESCORT/DEFEND/DELIVER/USE_ITEM/REACH_LEVEL/ACHIEVE_STEP) are still a
+code lane; housing has no plot catalog, no persistence and no panel.
+
 ## 2026-12-13b -- round 101: the ring was CULLED, attack had no key, and a phone gets 44 px
 
 Round 100 was committed `4ae2f9ae` and pushed to `cairn` (`7f10c628..4ae2f9ae`).
