@@ -96,8 +96,79 @@ func _run() -> void:
 	_test_font_is_a_rung()
 	await _test_repaint_on_show()
 	await _test_last_row_is_reachable()
+	await _test_scroll_affordance()
+	await _test_no_bracketed_placeholder()
 	_test_one_dialog()
 	_finish()
+
+
+## K. THE OVERFLOW IS VISIBLE (round 104). A frame proved the player could not
+##    TELL that the Equipment body had more rows: the tab's scroll bar was 8 px
+##    wide (5 physical px at 800x450) and wore the stock theme's grey on a dark
+##    panel, so it read as nothing at all. The scroll WORKED -- leg I proves the
+##    last row is reachable -- but a scroll nobody can see is a scroll nobody
+##    uses. The bar now has an authored width and palette colours.
+func _test_scroll_affordance() -> void:
+	var panel: Node = await _build_panel()
+	panel.visible = true
+	panel.size = Vector2(420, 440)
+	panel._show_tab(PanelScript.Tab.EQUIP)
+	await process_frame
+	await process_frame
+	var container: ScrollContainer = panel.get("_tab_contents").get(PanelScript.Tab.EQUIP)
+	var bar: VScrollBar = container.get_v_scroll_bar() if container != null else null
+	_check("the Equipment body keeps its scroll bar", bar != null)
+	if bar == null:
+		panel.queue_free()
+		return
+	_check("the scroll bar is DRAWN (visible on an overflowing body)",
+		bar.visible and bar.max_value > container.size.y,
+		"visible=%s max=%.0f body=%.0f" % [str(bar.visible), bar.max_value, container.size.y])
+	_check("the scroll bar is wide enough to see and to hit",
+		bar.custom_minimum_size.x >= float(PanelScript.SCROLLBAR_WIDTH),
+		"width=%.0f authored=%d" % [bar.custom_minimum_size.x, PanelScript.SCROLLBAR_WIDTH])
+	var grabber := bar.get_theme_stylebox("grabber")
+	_check("the grabber is painted with a palette colour, not the stock grey",
+		grabber is StyleBoxFlat and (grabber as StyleBoxFlat).bg_color == UIStyles.COLORS.border,
+		"grabber=%s" % str(grabber))
+	var before: int = container.scroll_vertical
+	container.scroll_vertical = int(bar.max_value)
+	await process_frame
+	_check("the bar's VALUE moves when the body scrolls (it is a real affordance)",
+		container.scroll_vertical > before,
+		"scroll %d -> %d" % [before, container.scroll_vertical])
+	panel.queue_free()
+	await process_frame
+
+
+## L. NO BRACKETED PLACEHOLDER A PLAYER CAN READ (round 104). The bottom of the
+##    sheet read `[Character Preview]` in a 200x300 hole: a promise nobody kept.
+##    `[Empty]` is the authored empty state and is the ONE bracketed string a
+##    player may meet in this panel.
+func _test_no_bracketed_placeholder() -> void:
+	var panel: Node = await _build_panel()
+	panel.visible = true
+	panel.size = Vector2(420, 440)
+	var found: Array = []
+	_walk_text(panel, found)
+	var bad: Array = []
+	for text in found:
+		var clean: String = str(text).strip_edges()
+		if clean.begins_with("[") and clean != EMPTY_TEXT:
+			bad.append(clean.replace("\n", " "))
+	_check("no bracketed placeholder is left in the character sheet", bad.is_empty(),
+		"found=%s (scanned %d texts)" % [str(bad), found.size()])
+	panel.queue_free()
+	await process_frame
+
+
+func _walk_text(node: Node, out: Array) -> void:
+	if node is Label:
+		out.append((node as Label).text)
+	elif node is Button:
+		out.append((node as Button).text)
+	for child in node.get_children():
+		_walk_text(child, out)
 
 
 ## A. Every enum value that is not NONE and not a named capacity lane has a row.

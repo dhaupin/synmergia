@@ -94,6 +94,8 @@ const DOCK_MARGIN: int = 8
 static func bottom_inset() -> int:
 	return DOCK_MARGIN + DOCK_HEIGHT
 const PREVIEW_CHARS: int = 44
+## Room kept for the bar's own padding and the trim marker, in pixels.
+const MARKER_ROOM_PX: float = 14.0
 
 var _dock_state: int = Dock.COLLAPSED
 var _dock_bar: Button
@@ -491,12 +493,71 @@ func _update_dock_preview(sender_name: String, message: String) -> void:
 	var preview: String = message
 	if sender_name != "" and sender_name != "System":
 		preview = "%s: %s" % [sender_name, message]
-	if preview.length() > PREVIEW_CHARS:
-		preview = preview.substr(0, PREVIEW_CHARS - 3) + "..."
+	preview = trim_preview(preview)
 	_latest_preview = preview
 	if _dock_state == Dock.COLLAPSED:
 		_unread += 1
 	_refresh_dock_bar()
+
+## THE DOCK'S ONE LINE, trimmed at a WORD with a marker. A 800x450 frame read
+## `Chat | Chat loaded. Press Enter to` -- the sentence stopped mid-clause and
+## the old cut's own three dots were the first thing the bar's width trimmed
+## away, so the reader met a cut word and no marker at all. A marker only marks
+## if it SURVIVES the bar, so the cut leaves room for it and never splits a word.
+## ASCII only (the codebase refuses a UTF-8 ellipsis in source).
+static func trim_preview(text: String, limit: int = PREVIEW_CHARS) -> String:
+	if limit <= 4 or text.length() <= limit:
+		return text
+	var marker: String = "..."
+	var room: int = maxi(1, limit - marker.length())
+	var cut: String = text.substr(0, room)
+	var space: int = cut.rfind(" ")
+	if space > 0:
+		cut = cut.substr(0, space)
+	cut = cut.rstrip(" ,.;:!?-")
+	if cut.is_empty():
+		cut = text.substr(0, room)
+	return cut + marker
+
+
+## THE PIXEL LAW for the dock's one line. `trim_preview` bounds the WORDS; this
+## bounds the DRAWN width, which is what a player meets. Measured in a 800x450
+## frame: `Chat | Chat loaded. Press Enter to` -- a 45-character line that the
+## 44-char budget let through untouched, then the bar's own width cut it, and
+## the marker (the last three glyphs) was the first thing to fall off the end.
+## So the marker is reserved BEFORE the width is filled, and the trim lands on a
+## word. A bar with no width yet (a panel built before layout) falls back to the
+## character budget.
+static func fit_dock_line(head: String, preview: String, bar: Control) -> String:
+	var full: String = "%s  |  %s" % [head, preview]
+	if bar == null:
+		return full
+	var marker: String = "..."
+	var budget: float = bar.size.x - MARKER_ROOM_PX
+	if budget <= 0.0:
+		return full
+	var font: Font = bar.get_theme_font("font")
+	var rung: int = bar.get_theme_font_size("font_size")
+	if font == null or rung <= 0:
+		return full
+	if _text_width(font, full, rung) <= budget:
+		return full
+	var body: String = preview
+	while body.length() > 1 and _text_width(font, "%s  |  %s%s" % [head, body, marker], rung) > budget:
+		body = body.substr(0, body.length() - 1)
+	var space: int = body.rfind(" ")
+	if space > 0:
+		body = body.substr(0, space)
+	body = body.rstrip(" ,.;:!?-")
+	if body.is_empty():
+		body = marker
+		return head + body
+	return "%s  |  %s%s" % [head, body, marker]
+
+
+static func _text_width(font: Font, text: String, rung: int) -> float:
+	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, rung).x
+
 
 func _refresh_dock_bar() -> void:
 	if _dock_bar == null:
@@ -505,7 +566,7 @@ func _refresh_dock_bar() -> void:
 	if _unread > 0:
 		head = "Chat (%d)" % _unread
 	if _latest_preview != "":
-		_dock_bar.text = "%s  |  %s" % [head, _latest_preview]
+		_dock_bar.text = fit_dock_line(head, _latest_preview, _dock_bar)
 	else:
 		_dock_bar.text = head
 	var description: String = "Open the chat panel."

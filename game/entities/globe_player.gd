@@ -1998,6 +1998,7 @@ func _find_and_set_nearest_target() -> void:
 			best_d = d
 			nearest = e
 	if nearest == null:
+		_refuse_target_press()
 		return
 	_push_target_history()
 	tm.set_target(
@@ -2008,6 +2009,28 @@ func _find_and_set_nearest_target() -> void:
 		nearest,
 		Entity.EntityType.ENEMY)
 	is_targeting = true
+
+## Nothing to target: SAY so, instead of returning silently. Every door that
+## cycles -- Tab, Shift+Tab (whose ring empties), F2 and the touch TARGET button
+## -- lands here, so a press with an empty field answered nothing at all while
+## the targeting seat already owned the words. They are ASKED, never copied:
+## `TargetingManager.execute_action` owns the sentence (an empty seat answers
+## before it looks at the action id), so Tab, F2 and the touch button speak
+## alike and no round can drift the wording. One toast key coalesces a burst of
+## presses into one line.
+func _refuse_target_press() -> void:
+	var tm := _tm()
+	if tm == null or tm.has_target():
+		return
+	var refusal: Dictionary = tm.execute_action("")
+	var words: String = str(refusal.get("message", ""))
+	if words == "":
+		return
+	var notify := _notify_svc()
+	if notify != null and notify.has_method("notify"):
+		notify.notify(NotifKind.CUSTOM, words, "Targeting",
+			"no_target:%s" % str(entity_id), {"reason": "no_target"})
+
 
 ## Push the current target onto the local history ring (cap 8).
 func _push_target_history() -> void:

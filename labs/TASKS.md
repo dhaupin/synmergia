@@ -18,6 +18,77 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-13e -- round 104: three panes under an eye, two mobile doors, one false claim retracted
+
+Round 103 was committed `b453e0a1` and pushed to `cairn`
+(`db4c4b98..b453e0a1`). A look lane read the market, housing and equipment panes
+at 800x450, three fix lanes closed what the frames proved, and two mobile
+leftovers were built.
+
+1. **Both new panes hid their own lower content, and the cause was ONE line.**
+   `DragScroll._ready` sets `SIZE_EXPAND_FILL`, so inside a panel's VBox the
+   scroll grew to 2675 px, the `PanelContainer` followed to **3021 px** (4.2
+   screens tall), and the sell form, `Your listings` and the proceeds row were
+   painted at y 2823-3005 on a 720 canvas -- "a 330 px void" in the frame. The
+   housing pane was 560x**2955** with its deed at y **2969**. Each pane is one
+   bounded body scroll now: market panel **580x470 inside the canvas**, every
+   section ending by y 420; housing 560x520 with the deed at y 263 and the status
+   at y 290.
+2. **A false claim, retracted.** The look lane ranked "the HUD draws over the
+   open pane" third, from 322 gold-border pixels inside the panel's x-range. It
+   is not real: `MenuManager` is canvas layer **20** with `PANEL_Z` **500**, the
+   HUD is layer **10** z **100**, and a pane cannot be under it. The pixels were
+   the pane's own gold accent over the world. The order was NOT changed; a leg
+   pins it so a future round cannot "fix" a correct stack.
+3. **Housing showed raw ids and a nameless 50000-gold plot.** Rows read
+   `zone_starter_plains`, `zone_sun_pans`... -- the pane now uses `ZoneLabelLaw`
+   and the authored names (`Meadowhaven`, `Sun Pans`, `Dark Highlands`). The
+   nameless row was a WORLD plot: `world_content_main.tres` authors a `plot`
+   structure that `globe_world.gd:1339` registers through
+   `HousingService.register_plot`, which took the 50000 default and had no
+   display name. The board lists `authored_plots()` now and says
+   `1 world plot is sold at its own ring, not from this board.`
+4. **Equipment showed 9 of 16 rows with an 8 px unpainted scrollbar, and a
+   `[Character Preview]` placeholder.** The bar is 14 px, painted from the
+   palette (`border` -> `text_secondary` -> `accent_green`), and `scroll_vertical`
+   moves 0 -> 346. The placeholder is REMOVED, not faked: a preview needs a
+   second body and a second gear mount -- two sources of truth for what the hero
+   wears -- so the column carries the Equipment Stats block instead. The empty
+   state is one word (`[Empty]`) in four sites.
+5. **The chat dock cut a word with no marker.** The 44-char budget let a 45-char
+   line through untouched and the bar's width cut it, taking the marker with it.
+   `trim_preview` trims at a word boundary and reserves the marker;
+   `fit_dock_line(head, preview, bar)` measures with the real font at the real
+   width.
+6. **Two mobile doors closed.** The touch cluster has a TARGET button (action
+   `target_next`, the same action Tab presses, a DRAWN 64x64 crosshair with
+   23.9 % ink -- no `target.png` exists and this file has already rejected typed
+   abbreviations -- spoken `Target next enemy`), and with nothing in reach Tab,
+   F2 and the button now all say the targeting seat's own `No target selected`.
+   The menu bar's rows meet **44 physical px** (70.4 canvas units at 800x360,
+   where 48 units was **30.0 px**) and the bar insets by the safe area (a 40 px
+   notch moves it 64 units); the last of 24 rows is reachable at the scroll end.
+
+Gates, each red before its fix: `test_market_ui` 31 checks (**3 red** on HEAD),
+`test_housing_plot` 32 checks (**4 red** proved by mutation), `test_equip_pane_rows`
+42 checks (red by not compiling), `test_chat_dock` 33 checks, `test_touch_targets`
+30 checks, `test_menu_bar_fit` 70 checks (**2 red** on HEAD). Two VACUOUS legs
+were found and closed: a PanelContainer's minimum size is a floor, so every
+child is "inside" a blown-out panel (the leg grades the CANVAS now), and a
+missing static call ended a test coroutine while the engine still exited 0 (that
+file printed no footer; it prints one and has a `MIN_CHECKS` floor now).
+Regression: `test_market_ui test_housing_plot test_equip_pane_rows test_chat_dock
+test_ui_buttons test_ui_theme test_panel_a11y test_menu_bar_fit
+test_touch_targets test_hud_icons test_parse_check` -- **11 passed, 0 failed**.
+
+A confirmation frame (`artifacts/look/round104b/`) then read the same three
+panes again and found four things the fixes did not close: the market panel is
+flush to the frame corner, the housing third row's detail line is clipped and
+the panel is a full-height slab with ~250 px of dead space, the equipment 10th
+row is cut at the panel's bottom edge (and the door has no scroll verb), and an
+unaffordable Buy is disabled, so a TOUCH player gets no words at all. Round 105
+takes those four.
+
 ## 2026-12-13d -- round 103: a deed that survives a restart, three live quest bridges, a stated loot rule
 
 Round 102 was committed `db4c4b98` and pushed to `cairn`

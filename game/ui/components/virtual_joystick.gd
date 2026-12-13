@@ -68,6 +68,13 @@ const DEFAULT_BUTTONS: Array = [
 	{"action": "ability_2", "text": "2", "pos": Vector2(0.635, 0.565), "size": Vector2(56, 56), "repeat": false},
 	{"action": "ability_3", "text": "3", "pos": Vector2(0.725, 0.475), "size": Vector2(56, 56), "repeat": false},
 	{"action": "ability_4", "text": "4", "pos": Vector2(0.825, 0.395), "size": Vector2(56, 56), "repeat": false},
+	# TARGET (round 104): a phone had no door for `target_next`, the action Tab
+	# and the right mouse button both press. It sits at the near end of the
+	# ability arc, inside the safe area and the tap floor by the same clamp the
+	# rest of the cluster uses. It carries a DRAWN crosshair, not a word: the
+	# cluster's doctrine is one glyph per verb (a 44 px circle has no room for
+	# "TGT", and an abbreviation a player has not memorised is a puzzle).
+	{"action": "target_next", "glyph": "crosshair", "pos": Vector2(0.475, 0.535), "size": Vector2(72, 72), "repeat": false},
 ]
 
 ## The spoken verb for every touch action. A const, not a local: the naming
@@ -76,6 +83,7 @@ const DEFAULT_BUTTONS: Array = [
 const ACTION_VERBS := {
 	"attack": "Attack", "jump": "Jump", "crouch": "Crouch",
 	"dodge": "Dodge", "dismount": "Mounts", "interact": "Interact",
+	"target_next": "Target next enemy",
 	"ability_1": "Use ability 1", "ability_2": "Use ability 2",
 	"ability_3": "Use ability 3", "ability_4": "Use ability 4",
 }
@@ -176,11 +184,7 @@ func _create_buttons() -> void:
 		# The six verbs are icons, not abbreviations: a 64 px circle has no room
 		# for a word, and "CRH" means nothing to a player who has not memorised
 		# the cluster. The spoken name is unaffected -- it is accessibility_name.
-		var icon_path: String = str(cfg.get("icon", ""))
-		# One loader for the whole HUD: the resolver memoises the texture and owns
-		# the placeholder, so a strip and a panel cannot disagree about how art
-		# is fetched or what "missing" looks like.
-		var tex: Texture2D = IconResolver.try_icon(icon_path) if not icon_path.is_empty() else null
+		var tex: Texture2D = _icon_for(cfg)
 		if tex != null:
 			btn.icon = tex
 			btn.expand_icon = true
@@ -228,6 +232,48 @@ func _create_buttons() -> void:
 			"size": cfg.size,
 			"repeat": bool(cfg.get("repeat", false)),
 		}
+
+## The art for one cluster button. A PNG goes through the one resolver (it
+## memoises the texture and owns the placeholder, so a strip and a panel cannot
+## disagree about how art is fetched or what "missing" looks like). A GLYPH is
+## DRAWN here instead of shipping a word: the target verb has no PNG in
+## `ui/textures/touch`, and "TGT" on a 44 px circle is the abbreviation this
+## file already rejected for CRH/ACT/JMP.
+func _icon_for(cfg: Dictionary) -> Texture2D:
+	if str(cfg.get("glyph", "")) == "crosshair":
+		return _crosshair_texture()
+	var icon_path: String = str(cfg.get("icon", ""))
+	return IconResolver.try_icon(icon_path) if not icon_path.is_empty() else null
+
+## A reticle: a ring, a centre dot and four ticks. White, so the palette tints
+## it through `icon_normal_color` exactly like a PNG (the one-palette law), and
+## built once because a layout reset rebuilds every button.
+var _crosshair_cache: Texture2D = null
+func _crosshair_texture() -> Texture2D:
+	if _crosshair_cache != null:
+		return _crosshair_cache
+	var px: int = 64
+	var img := Image.create(px, px, false, Image.FORMAT_RGBA8)
+	img.fill(Color.TRANSPARENT)
+	var c := Vector2(px * 0.5, px * 0.5)
+	var ring: float = px * 0.27
+	var thick: float = maxf(1.0, px * 0.055)
+	var tick_len: float = px * 0.13
+	for x in range(px):
+		for y in range(px):
+			var p := Vector2(x + 0.5, y + 0.5)
+			var d: float = p.distance_to(c)
+			var dx: float = absf(p.x - c.x)
+			var dy: float = absf(p.y - c.y)
+			var ink: bool = absf(d - ring) <= thick or d <= thick * 0.8
+			if not ink:
+				# Four ticks: outward along each axis, clear of the ring.
+				var far: bool = d >= ring + thick and d <= ring + thick + tick_len
+				ink = far and (dx <= thick * 0.8 or dy <= thick * 0.8)
+			if ink:
+				img.set_pixel(x, y, Color(1, 1, 1, 1))
+	_crosshair_cache = ImageTexture.create_from_image(img)
+	return _crosshair_cache
 
 ## A touch target, not a button: a circle that follows the thumb. The shape
 ## is still the shared factory's -- "round" is a radius shape, not a literal.

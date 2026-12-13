@@ -20,6 +20,15 @@
 ##      DictStore key (a restart in miniature).
 ##   H. THE PANEL.  The built pane lists the listing after a search, its Buy
 ##      button buys through the service, and the status line says so.
+##   I. THE FIT.  On a 1280x720 canvas the pane stays inside the canvas and
+##      EVERY section (hint, search, results, status, sell, listings,
+##      proceeds) is inside the pane -- the round-104 frame found the sell form
+##      and the proceeds row painted below the frame, because the results
+##      scroll grew from its 150 px minimum to 2675 px and dragged the panel to
+##      3021 px (4.2 screens).  With a long board the one body scroll reaches
+##      the last section.
+##   J. THE STACK.  A pane is drawn above the HUD: the panel z (500) is over the
+##      HUD root's (100), and the manager's canvas layer is over the HUD's.
 ##
 ## Run:
 ##   godot --headless --path game --script res://tests/test_market_ui.gd
@@ -252,7 +261,111 @@ func _run() -> void:
 
 	if _panel != null:
 		_panel.queue_free()
+		await process_frame
+
+	# --- I. the fit -------------------------------------------------------
+	# A `--script` root Window has no size, so the pane is measured inside a
+	# host Control that is the real canvas. Without this the containers lay
+	# out against 0x0 and every rect leg would pass for the wrong reason.
+	var host := Control.new()
+	host.name = "MarketFitHost"
+	host.size = Vector2(1280, 720)
+	root.add_child(host)
+	await process_frame
+	var fit = PanelScript.new()
+	fit.name = "MarketUIFit"
+	host.add_child(fit)
+	await process_frame
+	await process_frame
+	fit.open_market("seller")
+	await process_frame
+	await process_frame
+	await process_frame
+	var fit_panel: Control = fit.get_panel()
+	var canvas := Rect2(Vector2.ZERO, host.size)
+	_check(fit_panel != null and canvas.encloses(fit_panel.get_global_rect()),
+		"fit -- the pane is inside the 1280x720 canvas",
+		"panel=%s canvas=%s" % [str(fit_panel.get_global_rect()) if fit_panel else "<null>", str(canvas.size)])
+	var section_names: Array = ["MarketHint", "SearchRow", "ResultsHead", "Results",
+		"MarketStatus", "SellHead", "SellRow", "MineHead", "MyPosts", "ProceedsRow"]
+	var missing: Array = []
+	var outside: Array = []
+	for wanted in section_names:
+		var node: Control = fit.find_child(str(wanted), true, false) as Control
+		if node == null:
+			missing.append(str(wanted))
+			continue
+		if fit_panel != null and not fit_panel.get_global_rect().encloses(node.get_global_rect()):
+			outside.append("%s@%s" % [str(wanted), str(node.get_global_rect())])
+	_check(missing.is_empty() and outside.is_empty() and fit_panel.get_global_rect().size.y < 663.0,
+		"fit -- every section is inside the pane, and the pane fits the canvas",
+		"missing=%s outside=%s panel_h=%.0f" % [str(missing), str(outside),
+			fit_panel.get_global_rect().size.y if fit_panel else -1.0])
+	# A long board must SCROLL inside the pane, not push it off the canvas.
+	for i in range(12):
+		_market.post("seller", "item_brass_fitting", 1, 10 + i)
+	fit.refresh()
+	await process_frame
+	await process_frame
+	var body: Control = fit.find_child("MarketBody", true, false) as Control
+	var proceeds: Control = fit.find_child("ProceedsRow", true, false) as Control
+	var scrolled := false
+	if body != null and proceeds != null:
+		body.set("scroll_vertical", 100000)
+		await process_frame
+		await process_frame
+		scrolled = body.get_global_rect().encloses(proceeds.get_global_rect())
+	_check(scrolled and canvas.encloses(fit_panel.get_global_rect()),
+		"fit -- a long board scrolls inside the pane and the last section is reachable",
+		"body=%s proceeds=%s panel=%s" % [str(body.get_global_rect()) if body else "<null>",
+			str(proceeds.get_global_rect()) if proceeds else "<null>",
+			str(fit_panel.get_global_rect()) if fit_panel else "<null>"])
+	fit.queue_free()
+	host.queue_free()
+	await process_frame
+
+	# --- J. the stack -----------------------------------------------------
+	# The frame's "the HUD draws over the pane" reading was NOT supported: the
+	# yellow pixels it counted (161,131,40) are the pane's own accent border
+	# blended over the world, and the layering below puts a pane over the HUD.
+	# The law is pinned so a later change cannot quietly invert it.
+	var manager_script = load("res://ui/components/menu_manager.gd")
+	var panel_z: int = int(manager_script.PANEL_Z)
+	var scene := FileAccess.get_file_as_string("res://ui/hud/hud_layer.tscn")
+	var hud_root_z := _scene_int(scene, "HudLayer", "z_index")
+	var hud_layer_num := _scene_int(scene, "HudLayer", "layer")
+	var menu_layer_num := _scene_int(scene, "MenuManager", "layer")
+	_check(panel_z > hud_root_z and menu_layer_num > hud_layer_num,
+		"stack -- a pane (z %d, layer %d) is drawn above the HUD (z %d, layer %d)" % [
+			panel_z, menu_layer_num, hud_root_z, hud_layer_num],
+		"PANEL_Z=%d hud_z=%d hud_layer=%d menu_layer=%d" % [panel_z, hud_root_z,
+			hud_layer_num, menu_layer_num])
+
 	_finish()
+
+
+## Read an integer property of a node out of a `.tscn` text block. Source law:
+## a `--script` run cannot instantiate HudLayer (it names the PlayerConfig
+## autoload), so the scene's own numbers are the readable truth.
+func _scene_int(text: String, node_name: String, key: String) -> int:
+	var header := "[node name=\"%s\"" % node_name
+	var at := text.find(header)
+	if at < 0:
+		return -1
+	var block := text.substr(at, 400)
+	var line_at := block.find(key + " = ")
+	if line_at < 0:
+		# z_index is absent from the scene when it is the default (0).
+		return 0 if key == "z_index" else -1
+	var rest := block.substr(line_at + key.length() + 3, 12)
+	var digits := ""
+	for i in range(rest.length()):
+		var ch := rest[i]
+		if ch >= "0" and ch <= "9":
+			digits += ch
+		else:
+			break
+	return int(digits) if digits != "" else -1
 
 
 func _find_button(node: Node, wanted: String) -> Button:

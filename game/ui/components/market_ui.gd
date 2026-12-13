@@ -47,17 +47,44 @@ func _setup_content() -> void:
 	if main == null:
 		return
 
+	# ONE scrolling body, bounded by the panel.
+	#
+	# Measured on the 800x450 frame (round 104): the market drew its hint, its
+	# search row and the empty-results line, then a 330 px void -- the SELL
+	# form, "Your listings" and the proceeds row were painted below the frame.
+	# The cause was an unbounded body: the results `DragScroll` set
+	# SIZE_EXPAND_FILL in its own `_ready`, and inside this VBox it grew from
+	# its 150 px minimum to **2675 px**, so the PanelContainer followed it to
+	# **3021 px** -- 4.2 screens tall, with every section after the list outside
+	# the 720 px canvas.
+	#
+	# The fix is the shape the other menus already use: the panel keeps its
+	# authored height and ONE `DragScroll` owns the body, so a long list scrolls
+	# inside the pane instead of pushing the pane off the screen. `page` holds
+	# every section in reading order, which also means a section can never be
+	# "below" the panel: it is either visible or one drag away.
+	var body := preload("res://ui/components/drag_scroll.gd").new()
+	body.name = "MarketBody"
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.custom_minimum_size = Vector2(0, 300)
+	main.add_child(body)
+	var page := VBoxContainer.new()
+	page.name = "MarketPage"
+	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	page.add_theme_constant_override("separation", UIStyles.space("sm"))
+	body.add_child(page)
+
 	var hint := Label.new()
 	hint.name = "MarketHint"
 	hint.text = "Sell a spare to anyone, at your own price. The gold is held until you collect it."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	main.add_child(hint)
+	page.add_child(hint)
 
 	# --- search -----------------------------------------------------------
 	var search_row := HBoxContainer.new()
 	search_row.name = "SearchRow"
 	search_row.add_theme_constant_override("separation", UIStyles.space("sm"))
-	main.add_child(search_row)
+	page.add_child(search_row)
 	_search_edit = LineEdit.new()
 	_search_edit.name = "SearchEdit"
 	_search_edit.placeholder_text = "Search by item name"
@@ -71,34 +98,38 @@ func _setup_content() -> void:
 	search_btn.pressed.connect(refresh)
 	search_row.add_child(search_btn)
 
-	var scroll := preload("res://ui/components/drag_scroll.gd").new()
-	scroll.name = "ResultScroll"
-	scroll.custom_minimum_size = Vector2(0, 150)
-	main.add_child(scroll)
+	# The results list is a plain column INSIDE the one body scroll. It used to
+	# be a second scroll of its own, which is both the blowout above and a drag
+	# that fights the outer one on a phone.
+	var results_head := Label.new()
+	results_head.name = "ResultsHead"
+	results_head.text = "For sale"
+	page.add_child(results_head)
 	_results = VBoxContainer.new()
 	_results.name = "Results"
 	_results.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_results)
+	_results.add_theme_constant_override("separation", UIStyles.space("xs"))
+	page.add_child(_results)
 
 	_status = Label.new()
 	_status.name = "MarketStatus"
 	_status.text = "Choose something to buy, or list a spare."
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	main.add_child(_status)
+	page.add_child(_status)
 
-	main.add_child(HSeparator.new())
+	page.add_child(HSeparator.new())
 
 	# --- sell -------------------------------------------------------------
 	var sell_head := Label.new()
 	sell_head.name = "SellHead"
 	sell_head.text = "Sell from your bag"
 	sell_head.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	main.add_child(sell_head)
+	page.add_child(sell_head)
 
 	var sell_row := HBoxContainer.new()
 	sell_row.name = "SellRow"
 	sell_row.add_theme_constant_override("separation", UIStyles.space("sm"))
-	main.add_child(sell_row)
+	page.add_child(sell_row)
 	_bag_pick = OptionButton.new()
 	_bag_pick.name = "BagPick"
 	_bag_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -118,16 +149,16 @@ func _setup_content() -> void:
 	var mine_head := Label.new()
 	mine_head.name = "MineHead"
 	mine_head.text = "Your listings"
-	main.add_child(mine_head)
+	page.add_child(mine_head)
 	_my_posts = VBoxContainer.new()
 	_my_posts.name = "MyPosts"
 	_my_posts.add_theme_constant_override("separation", UIStyles.space("xs"))
-	main.add_child(_my_posts)
+	page.add_child(_my_posts)
 
 	var proceeds_row := HBoxContainer.new()
 	proceeds_row.name = "ProceedsRow"
 	proceeds_row.add_theme_constant_override("separation", UIStyles.space("sm"))
-	main.add_child(proceeds_row)
+	page.add_child(proceeds_row)
 	_proceeds = Label.new()
 	_proceeds.name = "Proceeds"
 	_proceeds.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -17,10 +17,25 @@
 ## its class ICON (never a keycap glyph), and a bigger text rung re-sizes the
 ## rows instead of clipping them (and does not compound on a second pass).
 ##
+## Round 104 adds two laws this file did not have:
+##
+##   3 a row is a 44 PHYSICAL px target. The bar's own 48 is CANVAS units, and
+##     the canvas is stretched into the window, so the same row is 48 px at
+##     1280x720 and 24 px at 800x360. `row_height_for`/`chip_size_for` take the
+##     window explicitly, so a phone is measured without owning one;
+##   4 the bar is inset by the display's safe area (a notch, a home bar), and a
+##     zero inset answers EXACTLY the strip and panel seat the bar shipped with,
+##     so a desktop run cannot move.
+##
 ## Run: bash scripts/godot_test_runner.sh test_menu_bar_fit
 extends SceneTree
 
 const BAR_SCRIPT := "res://ui/components/main_menu_bar.gd"
+const UIStyles = preload("res://ui/components/ui_styles.gd")
+## The authored canvas the project stretches into every window.
+const CANVAS := Vector2(1280, 720)
+## The floor a finger needs, in physical pixels (the project's own law).
+const TAP_FLOOR_PX: float = 44.0
 const WARRIOR_ICON := "res://ui/icons/classes/human_warrior.png"
 ## The four frame sizes a player really has (canvas units).
 const SIZES: Array = [Vector2(1920, 1080), Vector2(1280, 720), Vector2(1024, 600), Vector2(800, 450)]
@@ -28,6 +43,13 @@ const SIZES: Array = [Vector2(1920, 1080), Vector2(1280, 720), Vector2(1024, 600
 ## negative control: the row must grow past it, not clip.
 const OLD_ROW_W: float = 200.0
 const KEYCAP := "^\\[[A-Za-z][A-Za-z0-9]?\\]$"
+
+## The gate's own floor. A `--script` test can die on a nonexistent function
+## and STILL exit 0 (the repo's oldest trap: `Cannot find member` aborts the leg,
+## not the run), which is exactly what happened when this file's four round-104
+## legs were first run against the old bar: they errored, printed no FAIL, and
+## the run said `46 passed, 0 failed`. The floor makes that silence a failure.
+const MIN_CHECKS: int = 66
 
 var _pass := 0
 var _fail := 0
@@ -44,9 +66,18 @@ func _initialize() -> void:
 	await _leg_text_scale()
 	await _leg_avatar_icon()
 	await _leg_visible_rect()
+	await _leg_tap_floor()
+	await _leg_safe_area()
+	await _leg_live_rows()
+	await _leg_last_row_reachable()
 	print("MENU_BAR_FIT: %d passed, %d failed" % [_pass, _fail])
 	if _pass == 0:
 		print("FAIL: no assertions ran (script did not load or every check was skipped)")
+		quit(2)
+		return
+	if _pass < MIN_CHECKS and _fail == 0:
+		print("FAIL: only %d checks ran, the gate needs at least %d (a leg died silently)"
+			% [_pass, MIN_CHECKS])
 		quit(2)
 		return
 	quit(0 if _fail == 0 else 1)
@@ -279,3 +310,157 @@ func _leg_visible_rect() -> void:
 			inside += 1
 	_check(inside == rows.size() or rows.is_empty(),
 		"every row sits inside the panel's width (%d of %d)" % [inside, rows.size()])
+
+
+## 8. THE TAP FLOOR. A row is 44 PHYSICAL px on a phone, and the authored
+##    canvas does not grow at all (a desktop sees today's bar).
+func _leg_tap_floor() -> void:
+	var script: Script = load(BAR_SCRIPT)
+	if script == null:
+		return
+	var probe: Control = script.new()
+	var has_law: bool = probe != null and probe.has_method("row_height")
+	if probe != null:
+		probe.free()
+	_check(has_law, "the bar publishes the tap-floor law (row_height / row_height_for)")
+	if not has_law:
+		return
+	for size in [Vector2(800, 360), Vector2(1024, 600), Vector2(1280, 720), Vector2(1920, 1080)]:
+		var win: Vector2 = size
+		var row_h: float = script.row_height_for(win, CANVAS)
+		var chip: float = script.chip_size_for(win, CANVAS)
+		var scale: float = win.x / CANVAS.x
+		var row_px: float = row_h * scale
+		var chip_px: float = chip * scale
+		print("measured: %dx%d -> row %.1f units = %.1f physical px, chip %.1f units = %.1f px"
+			% [int(win.x), int(win.y), row_h, row_px, chip, chip_px])
+		_check(row_px >= TAP_FLOOR_PX - 0.01,
+			"a row is at least %.0f physical px at %dx%d (%.1f px)"
+				% [TAP_FLOOR_PX, int(win.x), int(win.y), row_px])
+		_check(chip_px >= TAP_FLOOR_PX - 0.01,
+			"a bar chip is at least %.0f physical px at %dx%d (%.1f px)"
+				% [TAP_FLOOR_PX, int(win.x), int(win.y), chip_px])
+	# A desktop must not grow: at the authored canvas the law answers the bar's
+	# own authored numbers, which is what keeps today's look.
+	_check(is_equal_approx(script.row_height_for(CANVAS, CANVAS), 48.0),
+		"at the authored 1280x720 canvas a row keeps its 48 units")
+	_check(is_equal_approx(script.chip_size_for(CANVAS, CANVAS), 48.0),
+		"at the authored canvas a chip keeps its 48 units")
+	# The phone really does grow it: the negative control for a law that never
+	# fires (a 48-unit row is only 24 px there).
+	var phone_row: float = script.row_height_for(Vector2(800, 360), CANVAS)
+	_check(phone_row > 48.0 and absf(phone_row - 70.4) < 0.1,
+		"an 800x360 window raises a row to 70.4 units (%.1f)" % phone_row)
+	_check(48.0 * (800.0 / 1280.0) < TAP_FLOOR_PX,
+		"the old 48-unit row really was under the floor on that window (30.0 px)")
+
+
+## 9. THE SAFE AREA. A notch moves the bar by exactly its inset; a zero inset
+##    is today's bar, and a BOTTOM inset alone moves nothing up top.
+func _leg_safe_area() -> void:
+	var script: Script = load(BAR_SCRIPT)
+	if script == null:
+		return
+	var probe: Control = script.new()
+	var has_law: bool = probe != null and probe.has_method("chip_size")
+	if probe != null:
+		probe.free()
+	_check(has_law, "the bar publishes the safe-area seat law (bar_offsets / panel_seat)")
+	if not has_law:
+		return
+	var zero := Vector4.ZERO
+	var off: Vector4 = script.bar_offsets(zero, 48.0)
+	_check(is_equal_approx(off.x, 0.0) and is_equal_approx(off.y, 8.0)
+			and is_equal_approx(off.z, 0.0) and is_equal_approx(off.w, 68.0),
+		"a zero inset keeps today's strip offsets (0, 8, 0, 68)")
+	var seat: Vector2 = script.panel_seat(zero, 48.0)
+	_check(is_equal_approx(seat.x, 8.0) and is_equal_approx(seat.y, 76.0),
+		"a zero inset keeps today's panel seat (8, 76)")
+	# A 40 px notch on a 800x360 window is 64 CANVAS units (40 / 0.625).
+	var notch: Vector4 = UIStyles.safe_insets_px(
+		Rect2(0.0, 40.0, 800.0, 320.0), Vector2(800, 360), CANVAS)
+	print("measured: a 40 px notch inset = L%.1f T%.1f R%.1f B%.1f canvas units"
+		% [notch.x, notch.y, notch.z, notch.w])
+	_check(absf(notch.y - 64.0) < 0.01, "the notch answers 64 canvas units on the top (%.1f)" % notch.y)
+	var moved: Vector4 = script.bar_offsets(notch, 70.4)
+	_check(absf((moved.y - 8.0) - notch.y) < 0.01,
+		"the strip moves down by exactly the top inset (%.1f)" % (moved.y - 8.0))
+	_check(absf((moved.w - moved.y) - (70.4 + 12.0)) < 0.01,
+		"the strip keeps one chip plus its air after the move (%.1f)" % (moved.w - moved.y))
+	_check(is_equal_approx(moved.x, notch.x) and is_equal_approx(moved.z, -notch.z),
+		"the strip takes the side insets (left %.1f, right %.1f)" % [moved.x, -moved.z])
+	var bottom_only := Vector4(0.0, 0.0, 0.0, 20.0)
+	var b_off: Vector4 = script.bar_offsets(bottom_only, 48.0)
+	_check(is_equal_approx(b_off.y, 8.0) and is_equal_approx(b_off.w, 68.0),
+		"a bottom-only inset does not move the strip's top edge")
+	var phone_seat: Vector2 = script.panel_seat(notch, 70.4)
+	_check(absf(phone_seat.x - (8.0 + notch.x)) < 0.01
+			and absf(phone_seat.y - (moved.w + 8.0)) < 0.01,
+		"the panel sits under the moved strip, inset on the left (%.1f, %.1f)"
+			% [phone_seat.x, phone_seat.y])
+
+
+## 10. THE MOUNTED BAR uses the live law: every row is the live height, and the
+##     live height is the floor for the window this run really has.
+func _leg_live_rows() -> void:
+	await _mount()
+	if _bar == null:
+		return
+	var script: Script = load(BAR_SCRIPT)
+	var rows: Array = _rows()
+	_check(rows.size() >= 20, "the bar built its rows (%d)" % rows.size())
+	var want: float = _bar.row_height()
+	var view: Vector2 = _bar.get_viewport_rect().size
+	var law: float = script.row_height_for(view, UIStyles.BASE_CANVAS)
+	print("measured: live row %.1f units, law for a %dx%d window %.1f units"
+		% [want, int(view.x), int(view.y), law])
+	_check(absf(want - law) < 0.01, "the live row height is the law's answer (%.1f)" % want)
+	var wrong := 0
+	for row in rows:
+		if absf(row.custom_minimum_size.y - want) > 0.5:
+			wrong += 1
+			print("FAIL detail: %s is %.1f units, want %.1f" % [row.name, row.custom_minimum_size.y, want])
+	_check(wrong == 0, "every built row is the live row height (%d wrong)" % wrong)
+	# The chips follow the same law, so a phone cannot get a 24 px hamburger.
+	var menu_btn := _bar.find_child("menu_button", true, false) as Button
+	_check(menu_btn != null, "the hamburger chip exists")
+	if menu_btn != null:
+		_check(absf(menu_btn.custom_minimum_size.y - _bar.chip_size()) < 0.5,
+			"the hamburger is the live chip size (%.1f)" % menu_btn.custom_minimum_size.y)
+
+
+## 11. THE LAST ROW IS REACHABLE at the end of the scroll, at a window where
+##     the 24-row list really overflows (the floor makes it taller, not shorter).
+func _leg_last_row_reachable() -> void:
+	await _mount()
+	if _bar == null:
+		return
+	_bar.show_expanded()
+	await process_frame
+	await process_frame
+	var rows: Array = _rows()
+	var frame: Control = _bar.get("_expanded_scroll")
+	_check(frame != null, "the scroll frame exists")
+	if frame == null or rows.is_empty():
+		return
+	var scroll := frame.find_child("Scroll", true, false) as ScrollContainer
+	_check(scroll != null, "the scroll body exists")
+	if scroll == null:
+		return
+	var content_h: float = 0.0
+	for row in rows:
+		content_h += row.custom_minimum_size.y + UIStyles.space("xs")
+	print("measured: %d rows need %.1f units, the visible list is %.1f"
+		% [rows.size(), content_h, scroll.size.y])
+	_check(content_h > scroll.size.y, "the 24-row list overflows the visible list (it scrolls)")
+	var last: Control = rows[rows.size() - 1]
+	scroll.scroll_vertical = 1000000
+	await process_frame
+	await process_frame
+	var view_rect := Rect2(scroll.global_position, scroll.size)
+	var row_rect := Rect2(last.global_position, last.size)
+	print("measured: scroll rect %s, last row %s" % [str(view_rect), str(row_rect)])
+	_check(row_rect.position.y >= view_rect.position.y - 1.0
+			and row_rect.end.y <= view_rect.end.y + 1.0,
+		"the last row is reachable inside the scroll at the end")
+	scroll.scroll_vertical = 0

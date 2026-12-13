@@ -16,6 +16,19 @@
 ##      sentence.
 ##   F. THE DOOR.     KeybindLaw routes `open_housing` to the `housing` panel on
 ##      a key nothing else claims.
+##   G. THE FRAME.    A live 800x450 frame (round 104) found four things the
+##      other sections could not see: the zone column printed raw ids
+##      (`zone_starter_plains`); a SCENE's ring appeared in the list as
+##      `plot_haven_1` at a 50000-gold default; a Buy on an unaffordable plot
+##      looked live and said nothing; and the deed and status lines drew NO
+##      pixels because the scroll claimed the whole body (the labels landed at
+##      y ~2969 on a 720-tall canvas). Each leg below fails without its fix.
+##      The layout leg grades the CANVAS, not the panel: a PanelContainer's
+##      minimum size is a floor, so a blown-out panel grows to fit its children
+##      and every child is "inside" it -- the first draft of this leg passed on
+##      the broken layout for exactly that reason. (In a `--script` run there is no DataService, so the
+##      zone words are `ZoneLabelLaw`'s id-made-readable answer; a running game
+##      prefers the record's own display name through the same law.)
 ##
 ## Run:
 ##   godot --headless --path game --script res://tests/test_housing_plot.gd
@@ -29,7 +42,8 @@ const PANEL_PATH := "res://ui/components/housing_ui.gd"
 const CATALOG_PATH := "res://data/balance/housing_catalog.tres"
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const KeybindLaw = preload("res://core/input/keybind_law.gd")
-const MIN_CHECKS: int = 18
+const ZoneLabelLaw = preload("res://core/world/zone_label_law.gd")
+const MIN_CHECKS: int = 26
 
 var _pass: int = 0
 var _fail: int = 0
@@ -212,6 +226,10 @@ func _run() -> void:
 		root.add_child(panel)
 		await process_frame
 		await process_frame
+		# The seam: a `--script` run cannot name this node "HousingService" (the
+		# autoload owns that name and Godot renames the newcomer), so the panel is
+		# told which service to read.
+		panel.set_housing_service(_svc)
 		panel.set_player_body(bob)
 		panel.open("housing_bob")
 		await process_frame
@@ -229,6 +247,126 @@ func _run() -> void:
 			"panel -- the owned line names the plot the body now holds",
 			"line='%s'" % panel.owned_line())
 		panel.queue_free()
+
+	# --- G. what the frame proved -----------------------------------------
+	# A SCENE's own ring: no authored name, a default price. The board lists the
+	# catalog, so this must not appear as a nameless 50000-gold row.
+	var world_plot: Dictionary = _svc.register_plot("plot_haven_1", "zone_village_center",
+		Vector3(0.0, 20000.0, 0.0), 10.0, 50000)
+	_check(not world_plot.is_empty(), "frame -- a scene may still register its own ring",
+		"plot=%s" % str(world_plot.get("id", "")))
+	_check(_svc.authored_plots().size() == 3 and _svc.world_plot_count() == 1,
+		"frame -- the catalog's plots and a scene ring are told apart",
+		"authored=%d world=%d" % [_svc.authored_plots().size(), _svc.world_plot_count()])
+
+	var frame_panel = Panel.new() if Panel != null else null
+	if frame_panel != null:
+		root.add_child(frame_panel)
+		await process_frame
+		await process_frame
+		var poor_body := _body("housing_frame_poor", 10)
+		frame_panel.set_housing_service(_svc)
+		frame_panel.set_player_body(poor_body)
+		frame_panel.open("housing_frame_poor")
+		await process_frame
+		frame_panel.refresh()
+		await process_frame
+		await process_frame
+
+		# G1/G2: names and zones a player can read.
+		var raw_ids := 0
+		var raw_zone_ids := 0
+		var wrong_zones: Array = []
+		for row in record.plots:
+			var pid := str(row.get("id", ""))
+			var title_text: String = frame_panel.row_title_text(pid)
+			var sub_text: String = frame_panel.row_sub_text(pid)
+			# The expected words are the RECORD's when it resolves (the law's own
+			# rule: authored data wins), else the id made readable. Read the record
+			# here, independently of the pane.
+			var wanted: String = ZoneLabelLaw.text(str(row.get("zone_id", "")))
+			var zone_path := "res://data/zones/%s.tres" % str(row.get("zone_id", ""))
+			if ResourceLoader.exists(zone_path):
+				var zrec = load(zone_path)
+				if zrec != null and "display_name" in zrec and str(zrec.display_name) != "":
+					wanted = str(zrec.display_name)
+			if title_text == pid or title_text.contains("plot_"):
+				raw_ids += 1
+			if sub_text.contains("zone_"):
+				raw_zone_ids += 1
+			if not sub_text.contains(wanted):
+				wrong_zones.append("%s='%s' wanted '%s'" % [pid, sub_text, wanted])
+		_check(raw_ids == 0, "frame -- no row is named by its raw plot id",
+			"rows_named_by_id=%d first_title='%s'" % [raw_ids,
+				frame_panel.row_title_text(first_id)])
+		_check(raw_zone_ids == 0 and wrong_zones.is_empty(),
+			"frame -- every zone reads ZoneLabelLaw's words, never 'zone_...'",
+			"raw=%d wrong=%s" % [raw_zone_ids, str(wrong_zones)])
+
+		# G3: the price is the catalog's own.
+		var price_ok := true
+		var price_detail := ""
+		for row in record.plots:
+			var pid := str(row.get("id", ""))
+			var shown: String = frame_panel.row_price_text(pid)
+			var want := "%d g" % int(row.get("price", 0))
+			if shown != want:
+				price_ok = false
+				price_detail += " %s='%s' wanted '%s'" % [pid, shown, want]
+		_check(price_ok, "frame -- each row shows the catalog's price",
+			price_detail if price_detail != "" else "prices match the record")
+
+		# G4: a known-short purse LOCKS the button and carries the sentence,
+		# and a press still answers with the service's own words. The THIRD plot:
+		# the first two were sold by earlier sections, so they carry no Buy.
+		var third_id := str(record.plots[2].get("id", ""))
+		var poor_buy = frame_panel.buy_button(third_id)
+		var wanted_refusal: String = _svc.refusal_words("insufficient_gold")
+		_check(poor_buy != null and poor_buy.disabled
+				and poor_buy.tooltip_text.contains(wanted_refusal),
+			"frame -- an unaffordable Buy is disabled and names the refusal",
+			"disabled=%s tooltip='%s'" % [str(poor_buy.disabled if poor_buy != null else true),
+				str(poor_buy.tooltip_text if poor_buy != null else "")])
+		frame_panel._on_buy_pressed(third_id)
+		await process_frame
+		_check(frame_panel.status_line().contains(wanted_refusal),
+			"frame -- a refused Buy writes the sentence on the status line",
+			"status='%s'" % frame_panel.status_line())
+
+		# G5: the deed and status lines draw inside the CANVAS the frame shows.
+		# The 800x450 window draws this 1280x720 canvas, so a line below the canvas
+		# is a line no player sees -- which is exactly what the frame showed when
+		# the scroll claimed the body (the two labels landed at y ~2969). The panel
+		# rect alone cannot carry this leg: a PanelContainer's minimum size is a
+		# FLOOR, so a content-blown panel grows to fit its own children and every
+		# child is trivially "inside" it.
+		root.size = Vector2i(1280, 720)
+		await process_frame
+		await process_frame
+		var canvas: Rect2 = root.get_visible_rect()
+		var box: Rect2 = frame_panel.panel_rect()
+		var deed_rect: Rect2 = frame_panel.owned_rect()
+		var status_rect: Rect2 = frame_panel.status_rect()
+		var inside := box.size.x > 0.0 and box.size.y > 0.0 \
+			and deed_rect.size.y > 0.0 and status_rect.size.y > 0.0 \
+			and box.encloses(deed_rect) and box.encloses(status_rect) \
+			and canvas.encloses(deed_rect) and canvas.encloses(status_rect)
+		_check(inside, "frame -- the deed and status lines draw inside the canvas",
+			"canvas=%s panel=%s deed=%s status=%s" % [str(canvas), str(box),
+				str(deed_rect), str(status_rect)])
+
+		# G6: the scene ring is NOT a row, and the board says where it is sold.
+		_check(frame_panel.row_count() == 3,
+			"frame -- a scene ring is not listed as a catalog row",
+			"rows=%d" % frame_panel.row_count())
+		_check(frame_panel.note_line().contains("world plot")
+				and frame_panel.row_title_text("plot_haven_1") == "",
+			"frame -- the board says a world plot is sold at its own ring",
+			"note='%s' node=%s vis=%s world=%d authored=%d plots=%d" % [frame_panel.note_line(),
+				str(frame_panel._note),
+				str(frame_panel._note.visible) if frame_panel._note != null else "n/a",
+				_svc.world_plot_count(), _svc.authored_plots().size(), _svc.get_plots().size()])
+		frame_panel.queue_free()
 
 	# --- F. the door -------------------------------------------------------
 	_check(KeybindLaw.panel_for("open_housing") == "housing",

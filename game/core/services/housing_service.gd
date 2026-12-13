@@ -144,7 +144,15 @@ func clear_test_state() -> void:
 
 ## Register a purchasable plot. Call from scene/world builders.
 ## access is a PlacementAccess (defaults to personal-on-purchase).
-func register_plot(plot_id: String, zone_id: String, center: Vector3, radius: float = 12.0, price: int = -1) -> Dictionary:
+##
+## A plot registered by a SCENE (`authored: false`) is a ring sold at the ring
+## itself -- `/buyplot` standing on it. It carries no authored display name and
+## no authored price, so the browser pane (`housing_ui.gd`) lists only the
+## CATALOG plots: round 104, a live 800x450 frame showed the pane's first row as
+## `plot_haven_1` in a 50000-gold default beside three named and priced plots,
+## which reads as a bug to a player. The flag is what lets the pane tell the two
+## kinds apart without guessing from the id.
+func register_plot(plot_id: String, zone_id: String, center: Vector3, radius: float = 12.0, price: int = -1, display_name: String = "") -> Dictionary:
 	var resolved_price := price
 	if resolved_price < 0:
 		resolved_price = get_default_plot_price()
@@ -160,6 +168,9 @@ func register_plot(plot_id: String, zone_id: String, center: Vector3, radius: fl
 		"owner_id": "",
 		"guard_id": "",
 		"ankh_id": "",
+		"authored": false,
+		"display_name": display_name,
+		"upkeep_gold": 0,
 	}
 	_plots[plot_id] = plot
 	return plot
@@ -177,6 +188,25 @@ func get_plot(plot_id: String) -> Dictionary:
 func get_plots() -> Dictionary:
 	_ensure_catalog()
 	return _plots
+
+## The plots the DATA authored. The pane's list is this read, so a scene's own
+## ring can never appear beside them as a nameless default-priced row.
+func authored_plots() -> Dictionary:
+	_ensure_catalog()
+	var out: Dictionary = {}
+	for plot_id in _plots:
+		if bool(_plots[plot_id].get("authored", false)):
+			out[plot_id] = _plots[plot_id]
+	return out
+
+func world_plot_count() -> int:
+	_ensure_catalog()
+	return _plots.size() - authored_plots().size()
+
+## The words for one refused deed, so a panel can state a refusal BEFORE a press
+## (a Buy button that looks live on a purse that cannot pay is a lie).
+func refusal_words(code: String) -> String:
+	return str(PURCHASE_WORDS.get(code, "The deed cannot be sold."))
 
 func get_plots_for_player(player_id: String) -> Array:
 	_ensure_catalog()
@@ -600,6 +630,7 @@ func _register_catalog_plot(row: Dictionary) -> void:
 	var plot := {
 		"id": plot_id,
 		"zone_id": str(row.get("zone_id", "")),
+		"authored": true,
 		"center": seat * SEAT_PLANET_RADIUS,
 		"seat_dir": seat,
 		"radius": PLOT_RADIUS_M,

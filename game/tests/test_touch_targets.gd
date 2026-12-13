@@ -29,6 +29,12 @@
 ##      source law ON PURPOSE: `virtual_joystick.gd` names the `PlayerConfig`
 ##      autoload, so a `--script` test cannot load it (the same trap
 ##      `probe_starter_village.gd:41` documents for minimap.gd).
+##   F. THE TARGET BUTTON (round 104): a phone had no door for `target_next`,
+##      the action Tab and the right mouse button press. The cluster carries it
+##      now, as the SAME action id (not a second cycle), drawn as a glyph rather
+##      than a typed abbreviation, seated by the same floor and clamp, and a
+##      press with nothing in reach says the targeting seat's OWN words -- the
+##      body ASKS them, it does not keep a copy.
 ##
 ## Run: godot --headless --path game --script res://tests/test_touch_targets.gd
 extends SceneTree
@@ -167,6 +173,60 @@ func _run() -> void:
 		and not src.contains("MOUSE_FILTER_STOP if active"))
 	_check("E it commits a press after a hold window, not on touch-down",
 		src.contains("TAP_COMMIT_MS") and src.contains("_commit_tap()"))
+
+	# ---- F: the TARGET button --------------------------------------------
+	# The SAME action the Tab key and the right mouse button press. A second
+	# cycle written in the HUD would be the copy AGENTS.md forbids, so the
+	# button names the action id and nothing else.
+	_check("F the cluster carries the TARGET button, as the shared action id",
+		src.contains("\"action\": \"target_next\""))
+	var law_src := ""
+	if FileAccess.file_exists("res://core/input/keybind_law.gd"):
+		law_src = FileAccess.get_file_as_string("res://core/input/keybind_law.gd")
+	_check("F that action is the law's own (it names Tab for target_next)",
+		law_src.contains("\"target_next\": {\"key\": KEY_TAB"))
+	_check("F it has a spoken verb, so the naming gate can read it",
+		src.contains("\"target_next\": \"Target next enemy\""))
+	_check("F its glyph is DRAWN, not a typed abbreviation",
+		src.contains("\"glyph\": \"crosshair\"") and src.contains("func _crosshair_texture")
+		and not src.contains("\"text\": \"TGT\""))
+
+	# The press must be SEATED like every other control: floor then clamp.
+	var target_pos := Vector2(0.475, 0.535)
+	var target_size := Vector2(maxf(72.0, floor_phone), maxf(72.0, floor_phone))
+	var target_center: Vector2 = UIStyles.clamp_center_inside(
+		Vector2(target_pos.x * PHONE.x, target_pos.y * PHONE.y), target_size, PHONE, Vector4.ZERO)
+	var target_rect := Rect2(target_center - target_size * 0.5, target_size)
+	_check("F it meets the tap floor (%.1f >= %.1f)" % [target_size.x, floor_phone],
+		target_size.x >= floor_phone - 0.001)
+	_check("F and it sits fully inside the phone canvas (%s)" % str(target_rect),
+		target_rect.position.x >= -0.001 and target_rect.position.y >= -0.001
+		and target_rect.end.x <= PHONE.x + 0.001 and target_rect.end.y <= PHONE.y + 0.001)
+	var target_notched: Vector2 = UIStyles.clamp_center_inside(
+		Vector2(target_pos.x * PHONE.x, target_pos.y * PHONE.y), target_size, PHONE, notch_inset_d)
+	_check("F and it stays under a 40 px notch",
+		(target_notched - target_size * 0.5).y >= notch_inset_d.y - 0.001)
+
+	# The no-target words live at ONE owner. The body asks the seat; it keeps
+	# no copy of the sentence (the agent door already copies it once, which is
+	# why this leg counts the literal in these two files only).
+	var body_src := ""
+	if FileAccess.file_exists("res://entities/globe_player.gd"):
+		body_src = FileAccess.get_file_as_string("res://entities/globe_player.gd")
+	# Two occurrences: the function and the CALL from the empty search. A
+	# definition nobody calls would pass a bare `contains`.
+	var refuse_calls: int = body_src.count("_refuse_target_press()")
+	_check("F a cycle with nothing in reach asks the seat's own words (call sites %d)"
+		% refuse_calls, refuse_calls >= 2 and body_src.contains("execute_action(\"\")"))
+	_check("F and the body keeps no second copy of the sentence",
+		body_src.length() > 1000 and not body_src.contains("No target selected"))
+	var tm_script = load("res://core/targeting/targeting_manager.gd")
+	var empty_seat = tm_script.new() if tm_script != null else null
+	var seat_words := ""
+	if empty_seat != null and empty_seat.has_method("execute_action"):
+		seat_words = str((empty_seat.execute_action("") as Dictionary).get("message", ""))
+	_check("F the seat answers 'No target selected' with no target (%s)" % seat_words,
+		seat_words == "No target selected")
 
 	_finish()
 

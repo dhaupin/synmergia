@@ -43,9 +43,29 @@ var _last_focused_item: Control = null
 ## (the same defect the combat log had).
 var _base_chip_font: int = 0
 var _base_row_font: int = 0
+## Guards `_apply_frame_law` against the RESIZED notification it causes itself.
+var _applying_frame: bool = false
 
 ## A row is one 48 px touch target (the same floor the bar's chips use).
+##
+## Round 104: 48 is CANVAS units, and the project stretches a 1280x720 canvas
+## into the window, so at an 800x360 window a 48-unit row draws 24 PHYSICAL px --
+## under the 44 px a finger needs. The authored 48 stays the FLOOR; the live
+## tap floor (`UIStyles.tap_floor`) raises it, and every seat below reads the
+## live number instead of this constant. At 1280x720 the floor answers 44 canvas
+## units, so nothing grows: a desktop sees exactly today's bar.
 const ROW_HEIGHT: float = 48.0
+## A bar chip's authored square, raised by the same live floor.
+const CHIP_MIN: float = 48.0
+## The bar strip's own top edge today (zero safe inset).
+const BAR_TOP: float = 8.0
+## Air above and below the chip row inside the strip (8 + 48 + 12 = 68, today's
+## bottom edge).
+const BAR_UPSHIFT: float = 12.0
+## The expanded panel's left seat today (zero safe inset).
+const PANEL_INSET: float = 8.0
+## The gap between the bar's bottom edge and the panel's top edge (68 + 8 = 76).
+const PANEL_GAP: float = 8.0
 ## The narrowest a menu panel may be, in canvas units.
 const MIN_MENU_W: float = 220.0
 ## Room the vertical scrollbar takes inside the list; a row as wide as the
@@ -63,9 +83,79 @@ func _ready() -> void:
 	_check_permissions()
 	_refresh_admin_debug_visibility()
 	hide_expanded()
+	# The safe inset and the tap floor are LIVE numbers (a phone's notch, a
+	# small window), so the bar seats itself after its children exist.
+	_apply_frame_law()
 
 func _setup_touch() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
+
+
+## ============================================================================
+## THE TAP-FLOOR LAW (round 104). One law for "a finger can hit this row".
+##
+## A size in canvas units is not a size a finger feels: the canvas is stretched
+## into the window, so the SAME 48-unit row is 48 px at 1280x720 and 24 px at
+## 800x360. The two statics below take the window and the canvas explicitly so a
+## gate can ask about a phone without owning one, and the two instance methods
+## read the live window so the bar's own seats cannot drift from the law.
+## ============================================================================
+
+## The row height a window of `window_px` (drawing a `canvas_px` canvas) needs.
+static func row_height_for(window_px: Vector2, canvas_px: Vector2) -> float:
+	return maxf(ROW_HEIGHT, UIStyles.tap_floor_canvas(window_px, canvas_px))
+
+## The live row height. A host with no window answers the authored floor.
+func row_height() -> float:
+	return maxf(ROW_HEIGHT, UIStyles.tap_floor())
+
+## The bar chip size a window of `window_px` needs.
+static func chip_size_for(window_px: Vector2, canvas_px: Vector2) -> float:
+	return maxf(CHIP_MIN, UIStyles.tap_floor_canvas(window_px, canvas_px))
+
+## The live chip size.
+func chip_size() -> float:
+	return maxf(CHIP_MIN, UIStyles.tap_floor())
+
+## The bar strip's four offsets for a safe inset and a chip size, in the order
+## the Control wants them: (left, top, right-negative, bottom). A zero inset
+## answers exactly the numbers the bar shipped with: (0, 8, 0, 68).
+static func bar_offsets(inset: Vector4, chip: float) -> Vector4:
+	var top: float = BAR_TOP + inset.y
+	return Vector4(inset.x, top, -inset.z, top + chip + BAR_UPSHIFT)
+
+## The expanded panel's seat: the bar's bottom edge plus the gap, inset on the
+## left. A zero inset answers today's (8, 76).
+static func panel_seat(inset: Vector4, chip: float) -> Vector2:
+	var offsets: Vector4 = bar_offsets(inset, chip)
+	return Vector2(PANEL_INSET + inset.x, offsets.w + PANEL_GAP)
+
+## Apply the two laws to this bar: the safe inset on every side and the tap
+## floor on every chip and row. Idempotent, and a no-op before the tree.
+func _apply_frame_law() -> void:
+	if not is_inside_tree() or _applying_frame:
+		return
+	_applying_frame = true
+	var inset: Vector4 = UIStyles.safe_insets()
+	var chip: float = chip_size()
+	var offsets: Vector4 = bar_offsets(inset, chip)
+	set_anchors_preset(Control.PRESET_TOP_WIDE)
+	offset_left = offsets.x
+	offset_top = offsets.y
+	offset_right = offsets.z
+	offset_bottom = offsets.w
+	if _menu_button != null and is_instance_valid(_menu_button):
+		_menu_button.custom_minimum_size = Vector2(chip, chip)
+	if _settings_button != null and is_instance_valid(_settings_button):
+		_settings_button.custom_minimum_size = Vector2(chip, chip)
+	if _avatar_button != null and is_instance_valid(_avatar_button):
+		_avatar_button.custom_minimum_size = Vector2(maxf(160.0, chip), chip)
+	if _expanded_panel != null and is_instance_valid(_expanded_panel):
+		var seat: Vector2 = panel_seat(inset, chip)
+		_expanded_panel.offset_left = seat.x
+		_expanded_panel.offset_top = seat.y
+		_refit_rows()
+	_applying_frame = false
 
 func _setup_accessibility() -> void:
 	# Enable focus for keyboard navigation
@@ -149,9 +239,12 @@ static func panel_width_for(rows: Array) -> float:
 ## The height a list may use: the canvas share, never past the frame's own
 ## bottom edge. The old `maxf(300, ...)` floor claimed 300 px under a bar at
 ## y 76 on a 360 px canvas, i.e. 16 px off the frame.
-static func menu_cap(viewport_h: float, top: float) -> float:
-	var below: float = maxf(ROW_HEIGHT, viewport_h - top - UIStyles.space("md"))
-	return maxf(ROW_HEIGHT, minf(viewport_h * MENU_CANVAS_SHARE, below))
+## `row_h` is the LIVE row height (the tap floor may raise it above 48); the
+## floor of the cap is one row, so a floored row always has a seat.
+static func menu_cap(viewport_h: float, top: float, row_h: float = ROW_HEIGHT) -> float:
+	var one_row: float = maxf(row_h, 1.0)
+	var below: float = maxf(one_row, viewport_h - top - UIStyles.space("md"))
+	return maxf(one_row, minf(viewport_h * MENU_CANVAS_SHARE, below))
 
 ## A list's height, snapped DOWN to whole rows when it has to scroll. A
 ## content shorter than the cap keeps its own height (no invented gap).
@@ -167,11 +260,12 @@ func _refit_rows() -> void:
 	if _menu_items == null or not is_instance_valid(_menu_items):
 		return
 	var rows: Array = []
+	var height: float = row_height()
 	for child in _menu_items.get_children():
 		if child is Button:
 			var btn: Button = child as Button
 			var fit: float = row_fit_width(btn)
-			btn.custom_minimum_size = Vector2(fit, ROW_HEIGHT)
+			btn.custom_minimum_size = Vector2(fit, height)
 			btn.clip_text = false
 			rows.append(btn)
 	var w: float = panel_width_for(rows)
@@ -192,13 +286,14 @@ func _apply_list_cap() -> void:
 		return
 	if not is_inside_tree():
 		return
+	var height: float = row_height()
 	var content_h: float = 0.0
 	for child in _menu_items.get_children():
 		if child is Control:
 			content_h += child.get_combined_minimum_size().y
 	content_h += maxf(0.0, _menu_items.get_child_count() - 1) * UIStyles.space("xs")
-	var cap: float = menu_cap(get_viewport_rect().size.y, _expanded_panel.offset_top)
-	_expanded_scroll.custom_minimum_size.y = list_height(content_h, ROW_HEIGHT, cap)
+	var cap: float = menu_cap(get_viewport_rect().size.y, _expanded_panel.offset_top, height)
+	_expanded_scroll.custom_minimum_size.y = list_height(content_h, height, cap)
 
 func _check_permissions() -> void:
 	if GameManager and GameManager.selected_character_data:
@@ -261,16 +356,22 @@ func _setup_ui() -> void:
 	# Expanded menu panel (initially hidden)
 	_create_expanded_panel()
 
+	# The strip's own seat (anchors, safe inset, chip height). `_ready` also
+	# applies it, after the rows exist; this call keeps a builder test honest
+	# before the tree.
 	set_anchors_preset(Control.PRESET_TOP_WIDE)
-	offset_top = 8
-	offset_bottom = 68
+	offset_top = BAR_TOP
+	offset_bottom = BAR_TOP + CHIP_MIN + BAR_UPSHIFT
 
 func _create_icon_button(text: String, name: String, tooltip: String) -> Button:
 	var btn := Button.new()
 	btn.name = name
 	btn.text = text
 	UIStyles.apply_accessibility(btn, tooltip, "", Control.FOCUS_ALL)
-	btn.custom_minimum_size = Vector2(48, 48)  # 48dp minimum touch target
+	# The authored 48-unit chip, raised to the live tap floor (a phone needs
+	# 70.4 canvas units at 800x360 for the same 44 physical px).
+	var chip: float = chip_size()
+	btn.custom_minimum_size = Vector2(chip, chip)
 	btn.toggle_mode = false
 	btn.focus_mode = Control.FOCUS_ALL
 
@@ -287,7 +388,8 @@ func _create_avatar_button() -> Button:
 	var btn := Button.new()
 	btn.name = "avatar_button"
 	UIStyles.apply_accessibility(btn, "Character sheet", "Opens your character sheet", Control.FOCUS_ALL)
-	btn.custom_minimum_size = Vector2(160, 48)
+	var chip: float = chip_size()
+	btn.custom_minimum_size = Vector2(maxf(160.0, chip), chip)
 	btn.toggle_mode = false
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.clip_contents = true
@@ -493,12 +595,13 @@ func _create_expanded_panel() -> void:
 	# snaps to whole rows: a list that ends on a half row cuts a glyph
 	# (round 77 pixel frame, the row under Bank/Vault).
 	var view_h: float = get_viewport_rect().size.y
-	var max_menu_h: float = menu_cap(view_h, _expanded_panel.offset_top)
+	var row_h: float = row_height()
+	var max_menu_h: float = menu_cap(view_h, _expanded_panel.offset_top, row_h)
 	var scroll_frame: VBoxContainer = ScrollFrame.new()
 	scroll_frame.name = "MenuScroll"
 	scroll_frame.custom_minimum_size = Vector2(
 		panel_width_for(_menu_items.get_children()) - UIStyles.space("xs"),
-		list_height(item_heights, ROW_HEIGHT, max_menu_h))
+		list_height(item_heights, row_h, max_menu_h))
 	scroll_frame.set_content(_menu_items)
 	_expanded_panel.add_child(scroll_frame)
 	_expanded_scroll = scroll_frame
@@ -811,6 +914,12 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_THEME_CHANGED:
 		_apply_high_contrast()
 	elif what == NOTIFICATION_RESIZED:
+		# A resized window can cross the tap floor (a phone rotated, a browser
+		# window dragged) and can gain or lose a safe inset, so the bar re-solves
+		# its own seat AND its list cap rather than keeping its boot numbers.
+		# `_apply_frame_law` re-fits the rows, which re-caps the list; the
+		# `_applying_frame` guard stops the offsets it writes from re-entering.
+		_apply_frame_law()
 		_apply_list_cap()
 
 func _apply_high_contrast() -> void:

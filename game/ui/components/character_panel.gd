@@ -282,6 +282,16 @@ func _show_tab(tab_id: int) -> void:
 ## with three wrapped lines spilling into the row below. The rung is `small`
 ## (the readable floor), the box is the font's own measure of the widest WORD
 ## (a wrapped name breaks at a space, never mid-word) and two lines of height.
+## The panel's ONE word for an empty state. `[Empty]` was already the slot
+## button's text; the Titles tab said `[None]` for a title part, so the same
+## sheet used two words for one idea (round 104 named it: the sheet must not
+## read a bracketed word that is not its empty state).
+const EMPTY_TEXT: String = "[Empty]"
+
+## The equipment body's scroll bar, in canvas units. 8 px is what Godot gives a
+## bar with no authored width; at an 800x450 window that is 5 physical px, under
+## any tap floor, and a frame read it as "no bar at all".
+const SCROLLBAR_WIDTH: int = 14
 const SLOT_NAME_RUNG: String = "small"
 const SLOT_NAME_LINES: int = 2
 const SLOT_PAD: int = 8
@@ -415,31 +425,25 @@ func _setup_equip_tab() -> void:
 	# Equipment slots (left side)
 	var equip_area := VBoxContainer.new()
 	equip_area.name = "EquipArea"
+	equip_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(equip_area)
 
 	for slot_data in EQUIP_SLOTS:
 		var row := _create_equip_slot_row(slot_data)
 		equip_area.add_child(row)
 
-	# Character preview (right side)
-	var preview := PanelContainer.new()
-	preview.name = "CharPreview"
-	preview.custom_minimum_size = Vector2(200, 300)
-	hbox.add_child(preview)
-
-	preview.add_theme_stylebox_override("panel",
-		UIStyles.create_solid_style(UIStyles.COLORS.background_dark, "none"))
-
-	var preview_label := Label.new()
-	preview_label.text = "[Character\nPreview]"
-	preview_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	preview_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	preview_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	preview.add_child(preview_label)
-
-	# Stats summary (bottom)
+	# THE PREVIEW PLACEHOLDER IS GONE (round 104). A 800x450 frame read
+	# `[Character\nPreview]` as a bracketed hole in the middle of the sheet: a
+	# placeholder a player READS is worse than no row, and this one named nothing
+	# it could become. A real preview is a second body: `PlayerBodyModel` mounts
+	# the hero's GLB and its gear MESHES onto the LIVE world body, so a copy in a
+	# 2D panel would need a second skeleton and a second gear mount -- two
+	# sources of truth for what the hero wears, which is the drift AGENTS.md
+	# warns about. The column it held now carries the equipment STATS, which are
+	# real numbers read off the same `equipped` ledger the rows above show.
 	var stats_area := VBoxContainer.new()
 	stats_area.name = "EquipStats"
+	stats_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(stats_area)
 
 	var stats_title := Label.new()
@@ -463,6 +467,39 @@ func _setup_equip_tab() -> void:
 		val_lbl.add_theme_color_override("font_color", UIStyles.COLORS.success)
 		row.add_child(val_lbl)
 		stats_list.add_child(row)
+
+	# SIXTEEN ROWS ARE TALLER THAN THE TAB BODY, and a frame proved the player
+	# could not TELL (an 8 px grabber at the panel's edge, dark on dark, read as
+	# nothing). The scroll was sound -- the accessibility was not.
+	_dress_scroll_affordance(container)
+
+
+## The whole law for "there is more below": one styled, wrist-width bar on the
+## body's own right edge. Measured before (round 104): visible, 8 px wide,
+## `COLORS.border` is never applied, so it painted the stock theme's grey on a
+## dark panel. A bar a player can SEE and DRAG is the affordance; the wheel and
+## a finger keep working.
+##
+## Every stylebox comes from `UIStyles.create_solid_style` (a factory), never a
+## hand-built box, so `test_ui_buttons` stays green.
+func _dress_scroll_affordance(container: ScrollContainer) -> void:
+	if container == null:
+		return
+	container.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	var bar: VScrollBar = container.get_v_scroll_bar()
+	if bar == null:
+		return
+	# A finger needs a target; 8 px of canvas is 5 px on an 800x450 window.
+	bar.custom_minimum_size.x = SCROLLBAR_WIDTH
+	bar.add_theme_stylebox_override("scroll",
+		UIStyles.create_solid_style(UIStyles.COLORS.background_dark, "round"))
+	bar.add_theme_stylebox_override("grabber",
+		UIStyles.create_solid_style(UIStyles.COLORS.border, "round"))
+	bar.add_theme_stylebox_override("grabber_highlight",
+		UIStyles.create_solid_style(UIStyles.COLORS.text_secondary, "round"))
+	bar.add_theme_stylebox_override("grabber_pressed",
+		UIStyles.create_solid_style(UIStyles.COLORS.accent_green, "round"))
+	bar.visible = true
 
 func _create_equip_slot_row(slot_data: Dictionary) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -1284,7 +1321,7 @@ func _setup_titles_tab() -> void:
 	prefix_box.add_child(prefix_lbl)
 	var prefix_val := Label.new()
 	prefix_val.name = "PrefixValue"
-	prefix_val.text = "[None]"
+	prefix_val.text = EMPTY_TEXT
 	prefix_box.add_child(prefix_val)
 	var prefix_btn := Button.new()
 	prefix_btn.text = "Change"
@@ -1306,7 +1343,7 @@ func _setup_titles_tab() -> void:
 	suffix_box.add_child(suffix_lbl)
 	var suffix_val := Label.new()
 	suffix_val.name = "SuffixValue"
-	suffix_val.text = "[None]"
+	suffix_val.text = EMPTY_TEXT
 	suffix_box.add_child(suffix_val)
 	var suffix_btn := Button.new()
 	suffix_btn.text = "Change"
@@ -1448,14 +1485,14 @@ func refresh_titles() -> void:
 			var prefix_val: Label = prefix_box.get_node_or_null("PrefixValue")
 			if prefix_val:
 				var prefix: TitleData = title_service.get_equipped_prefix(player_id)
-				prefix_val.text = "[%s]" % prefix.prefix_form if prefix else "[None]"
+				prefix_val.text = "[%s]" % prefix.prefix_form if prefix else EMPTY_TEXT
 
 		var suffix_box: VBoxContainer = equipped_box.get_node_or_null("SuffixBox")
 		if suffix_box:
 			var suffix_val: Label = suffix_box.get_node_or_null("SuffixValue")
 			if suffix_val:
 				var suffix: TitleData = title_service.get_equipped_suffix(player_id)
-				suffix_val.text = suffix.suffix_form if suffix else "[None]"
+				suffix_val.text = suffix.suffix_form if suffix else EMPTY_TEXT
 
 	# Update titles list
 	var titles_list: ItemList = container.get_node_or_null("TitlesList")
