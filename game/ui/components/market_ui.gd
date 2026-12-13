@@ -22,11 +22,43 @@ func _market() -> Node:
 	return tree.root.get_node_or_null(NodePath("MarketService")) if tree and tree.root else null
 
 
+## The board's authored box. Named, because the SEAT below is graded against it.
+const PANEL_W: float = 580.0
+const PANEL_H: float = 470.0
+
+
 func _ready() -> void:
 	super._ready()
 	set_title("Market")
-	set_panel_size(Vector2(580, 470))
+	set_panel_size(Vector2(PANEL_W, PANEL_H))
+	_seat_in_canvas()
+	_inherit_window_theme()
 
+
+## THE SEAT: the pane's own root must BE the canvas.
+##
+## Measured cause (probe, round 106): every panel is mounted on `MenuManager`, a
+## `CanvasLayer`, and a plain `Control` child of a CanvasLayer has NO box -- it
+## measured `rect 0x0`. Two things followed from that one box:
+##   * the `Panel` inside it is anchored CENTER, so it centred on a 0x0 parent
+##     (offset -290,-235) and `UIPanel._clamp_panel_to_viewport` shifted the
+##     escaped rect back inside -- to exactly (0,0). The 800x450 frame showed the
+##     board's border AS the frame's first pixel, with housing at x 225 and the
+##     character panel at x 213.
+##   * the `Overlay` scrim is a PRESET_FULL_RECT child of the same 0x0 root, so it
+##     drew nothing: no panel behind the board was dimmed.
+## Anchoring the root to the full rect gives both a real canvas to centre in, and
+## the centring itself is `UIPanel.seat_board()` -- the one implementation of the
+## board seat housing already follows. Anchors maintain the box on a resize.
+func _seat_in_canvas() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	seat_board(Vector2(PANEL_W, PANEL_H))
+
+
+## The theme crossing is the BASE's: `UIPanel._inherit_window_theme()` takes the
+## window's theme OBJECT onto every pane, because the one theme does not cross a
+## CanvasLayer (round 107). A second copy in this file was drift -- one owner per
+## law.
 
 var _search_edit: LineEdit
 var _results: VBoxContainer
@@ -194,7 +226,15 @@ func _spin(low: int, high: int, value: int, what: String) -> SpinBox:
 
 ## UIPanel's open funnel lands here; the board is live, so it re-reads.
 func _on_open() -> void:
+	# The HUD applies the window theme in its own `_ready`; a pane built before
+	# that (or a second boot) picks it up here, so no frame opens with the stock
+	# theme's boxless controls.
+	_inherit_window_theme()
+	_seat_in_canvas()
 	refresh()
+	# The refreshed rows decide the body's minimum height, so the board is re-seated
+	# once the content exists (a deferred seat, the shape the list panes use).
+	seat_board.call_deferred(Vector2(PANEL_W, PANEL_H))
 
 
 func open_market(player_id: String) -> void:

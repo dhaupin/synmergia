@@ -497,7 +497,13 @@ func _initialize_panels() -> void:
 	_dialog_panel.panel_closed.connect(_on_panel_closed.bind("dialog"))
 
 func _on_panel_closed(panel_name: String) -> void:
-	if _open_panels.has(panel_name):
+	# ONE CLOSE, ONE ANNOUNCEMENT (round 106). `_close_panel` erases the name and
+	# THEN calls the panel's own `close()`, which emits `panel_closed` and lands
+	# here again -- so every X press and every ESC told a listener `false` TWICE
+	# for one close. Only the path that really takes the panel off the stack
+	# announces it.
+	var was_open: bool = _open_panels.has(panel_name)
+	if was_open:
 		_open_panels.erase(panel_name)
 	_restack_panels()
 	# Play-day feedback #7: the panel's own close (X) button routes
@@ -510,7 +516,8 @@ func _on_panel_closed(panel_name: String) -> void:
 			var im = get_node_or_null("/root/InputManager")
 			if im != null and im.has_method("set_touch_hud_panels_open"):
 				im.set_touch_hud_panels_open(false)
-	menu_toggled.emit(panel_name, false)
+	if was_open:
+		menu_toggled.emit(panel_name, false)
 	# Same as _close_panel: a Back button left up over an empty stack sent
 	# its next tap straight to "Leave the world?".
 	_update_back_button()

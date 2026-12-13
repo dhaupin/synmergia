@@ -48,6 +48,7 @@ func _init() -> void:
 	await process_frame
 
 	_test_inheritance(label, button, caption, panel)
+	await _test_theme_crosses_a_canvas_layer(button)
 	_test_ensure_theme()
 	_test_reduce_motion()
 	_test_scrim()
@@ -56,6 +57,37 @@ func _init() -> void:
 
 	print("test_ui_theme: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
+
+## A CanvasLayer is a THEME BOUNDARY, and every panel lives behind one.
+##
+## Measured (round 106/107): a Button in a pane mounted on a CanvasLayer resolved
+## Godot's STOCK box (bg 0.1 at alpha 0.6, border 0.8 at 0 px) while the same
+## Button under the window resolved this theme's (bg 0.145, border 0.42, 1 px).
+## That is why the 800x450 market frame showed a bare underline where a Search
+## field should be, and loose text where its buttons should be. `UIPanel` takes
+## the window's theme now, so the pane's controls draw what the HUD's do.
+func _test_theme_crosses_a_canvas_layer(window_button: Button) -> void:
+	get_root().theme = UITheme.build()
+	var layer := CanvasLayer.new()
+	get_root().add_child(layer)
+	var pane: Control = load("res://ui/components/ui_panel.gd").new()
+	layer.add_child(pane)
+	var probe := Button.new()
+	pane.add_child(probe)
+	await process_frame
+	_check("a panel under a CanvasLayer takes the window's theme",
+		pane.theme == get_root().theme, str(pane.theme))
+	var want := window_button.get_theme_stylebox("normal") as StyleBoxFlat
+	var got := probe.get_theme_stylebox("normal") as StyleBoxFlat
+	var same_box: bool = want != null and got != null \
+		and got.bg_color.is_equal_approx(want.bg_color) \
+		and is_equal_approx(got.border_width_top, want.border_width_top)
+	_check("... and its Button draws the same box as one under the window", same_box,
+		"%s/%s vs %s/%s" % [got.bg_color if got else "?",
+			got.border_width_top if got else "?",
+			want.bg_color if want else "?", want.border_width_top if want else "?"])
+	layer.queue_free()
+
 
 func _check(name: String, ok: bool, detail: String = "") -> void:
 	if ok:

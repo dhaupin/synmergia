@@ -30,6 +30,20 @@
 ##      zone words are `ZoneLabelLaw`'s id-made-readable answer; a running game
 ##      prefers the record's own display name through the same law.)
 ##
+##   I. THE THIRD FRAME (round 105). Three defects in the pane's SKIN:
+##      (a) the hint broke a word -- line 1 ended `... on it with /` and line 2
+##      began `buildhouse.`, because a WORD_SMART wrap may split at punctuation;
+##      (b) a locked Buy drew as bare grey text with no box, so only the red
+##      reason line said it could not be pressed; (c) a point inside the pane
+##      read `(26,26,38)..(28,28,40)` with another pane open and `(25,25,37)`
+##      alone. The wrap is WORDS now (the command is one token and stays whole),
+##      every wrapping label in the board is measured token by token with the
+##      real font, the locked button carries a border plate from the dim rung,
+##      and the fill is graded against the theme's ONE surface constant. That
+##      constant is alpha 0.98 -- the frame's 1-4 levels of ghost text were a
+##      SECOND PANE drawn behind this one (a stacking defect in the menu
+##      manager, not a fill this pane chose); a 1.0 here would be a second law.
+##
 ##   H. THE SECOND FRAME (round 104b). Three defects survived the first fix and
 ##      are graded here: the pane stood 2955 units tall (a wrapped Label was
 ##      measured at width 0, its one-pixel-column height became the panel's), the
@@ -52,7 +66,7 @@ const CATALOG_PATH := "res://data/balance/housing_catalog.tres"
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const KeybindLaw = preload("res://core/input/keybind_law.gd")
 const ZoneLabelLaw = preload("res://core/world/zone_label_law.gd")
-const MIN_CHECKS: int = 30
+const MIN_CHECKS: int = 40
 
 var _pass: int = 0
 var _fail: int = 0
@@ -88,6 +102,28 @@ func _check(cond: bool, label: String, detail: String = "") -> void:
 	else:
 		_fail += 1
 		printerr("FAIL  ", label, "" if detail == "" else " -- " + detail)
+
+
+## Every whitespace token of a wrapping label that is WIDER than the width the
+## label was given, measured with the label's own font and size. A token that
+## does not fit is a word the box has to break or shear.
+func _wide_tokens(label: Label) -> Array:
+	var worst: Array = []
+	var font: Font = label.get_theme_font("font")
+	var size: int = label.get_theme_font_size("font_size")
+	if font == null or size <= 0:
+		return worst
+	var allotted: float = maxf(label.size.x, label.custom_minimum_size.x)
+	if allotted <= 0.0:
+		allotted = label.get_combined_minimum_size().x
+	for raw in label.text.split(" "):
+		var token := String(raw).strip_edges()
+		if token == "":
+			continue
+		var w: float = font.get_string_size(token, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		if w > allotted + 0.5:
+			worst.append("%s=%.0f>%.0f" % [token, w, allotted])
+	return worst
 
 
 func _finish() -> void:
@@ -430,6 +466,65 @@ func _run() -> void:
 				str(rich_buy.get_parent() if rich_buy != null else null),
 				str(rich_buy.disabled if rich_buy != null else true),
 				frame_panel.locked_reason_text(third_id)])
+		# --- I. the third frame (round 105): the pane's skin ------------------
+		# Back to the short purse: the locked branch is what this section grades.
+		frame_panel.set_player_body(poor_body)
+		frame_panel.refresh()
+		await process_frame
+		await process_frame
+
+		# I1: the hint carries the command as ONE token, whichever way it wraps.
+		var hint: Label = frame_panel.hint_label()
+		var hint_text: String = hint.text if hint != null else ""
+		_check(hint != null and hint.autowrap_mode == TextServer.AUTOWRAP_WORD \
+				and hint_text.split(" ").has("/buildhouse"),
+			"skin -- the hint wraps at WORDS and keeps /buildhouse in one piece",
+			"hint='%s' mode=%s (WORD=%d, WORD_SMART=%d)" % [hint_text,
+				str(hint.autowrap_mode if hint != null else -1),
+				TextServer.AUTOWRAP_WORD, TextServer.AUTOWRAP_WORD_SMART])
+
+		# I2/I3: EVERY wrapping label in the pane, not only the hint -- a smart
+		# wrap anywhere is the same defect, and a token wider than its label is a
+		# word that would be sheared or pushed out of the box.
+		var labels: Array = frame_panel.wrapped_labels()
+		var smart: Array = []
+		var sheared: Array = []
+		for label in labels:
+			if label.autowrap_mode != TextServer.AUTOWRAP_WORD:
+				smart.append("%s=%d" % [str(label.name), label.autowrap_mode])
+			for bad in _wide_tokens(label):
+				sheared.append("%s:%s" % [str(label.name), bad])
+		_check(smart.is_empty() and not labels.is_empty(),
+			"skin -- no label in the board wraps inside a word (all WORD)",
+			"labels=%d smart=%s" % [labels.size(), str(smart)])
+		_check(sheared.is_empty(),
+			"skin -- every token fits the width its label was given",
+			"sheared=%s" % str(sheared))
+
+		# I4: a locked Buy is a CONTROL, not a word: an explicit disabled plate
+		# from the palette, and the disabled text colour.
+		var locked_buy = frame_panel.buy_button(third_id)
+		var plate = locked_buy.get_theme_stylebox("disabled") if locked_buy != null else null
+		var plate_ok: bool = plate is StyleBoxFlat \
+			and (plate as StyleBoxFlat).border_width_top >= 1 \
+			and (plate as StyleBoxFlat).bg_color == UIStyles.COLORS.background_dark
+		var ink: Color = locked_buy.get_theme_color("font_disabled_color") if locked_buy != null else Color.TRANSPARENT
+		_check(locked_buy != null and locked_buy.disabled and plate_ok \
+				and ink == UIStyles.COLORS.text_disabled,
+			"skin -- a locked Buy is drawn as a disabled control, not as text",
+			"disabled=%s plate=%s bg=%s border=%d ink=%s" % [
+				str(locked_buy.disabled if locked_buy != null else true), str(plate),
+				str((plate as StyleBoxFlat).bg_color if plate is StyleBoxFlat else Color.TRANSPARENT),
+				int((plate as StyleBoxFlat).border_width_top if plate is StyleBoxFlat else -1),
+				str(ink)])
+
+		# I5: the fill is the theme's ONE surface, so this board cannot drift
+		# from every other panel's (the constant is the thing, not a literal).
+		var fill: Color = frame_panel.panel_fill()
+		_check(fill == UIStyles.COLORS.background,
+			"skin -- the pane draws the theme's own panel surface",
+			"fill=%s theme=%s alpha=%.2f" % [str(fill), str(UIStyles.COLORS.background),
+				fill.a])
 		frame_panel.queue_free()
 
 	# --- F. the door -------------------------------------------------------

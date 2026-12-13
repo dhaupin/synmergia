@@ -447,6 +447,41 @@ func _test_whole_rows() -> void:
 	_check("a 1280x720 window keeps the authored row height, above the floor (%.1f units)" % big_row,
 		big_row >= PanelScript.EQUIP_ROW_MIN - 0.01 and big_row <= PanelScript.EQUIP_ROW_MIN + 0.01,
 		"%.2f" % big_row)
+
+	# THE FLOOR IS MEASURED ON THE GLASS (round 106). A live 800x450 rig answered
+	# `DisplayServer.window_get_size()` = (1920, 1080) -- the whole screen -- while
+	# the canvas was 1280x720 and one unit was 0.625 px, so `tap_floor()` said 29.3
+	# units and a 48-unit row drew 30 physical px on the frame. These legs grade
+	# PIXELS at the shipped canvases, not units at one.
+	var glass_450: Vector2 = PanelScript.glass_size_for(UIStyles.BASE_CANVAS, 0.625)
+	_check("an 800x450 glass over a 1280x720 canvas is (800, 450) physical px",
+		glass_450.is_equal_approx(Vector2(800, 450)), str(glass_450))
+	var row_450: float = PanelScript.equip_row_height_for_glass(UIStyles.BASE_CANVAS, 0.625)
+	_check("a row at 800x450 is at least 44 PHYSICAL px (%.1f units x 0.625 = %.1f px)" % [
+			row_450, row_450 * 0.625], row_450 * 0.625 >= UIStyles.TAP_FLOOR_PX - 0.01,
+		"row=%.2f px=%.2f" % [row_450, row_450 * 0.625])
+	# 800x360 with `stretch/aspect=expand` gives a WIDER canvas (1600x720), so the
+	# floor there is 88 units -- not the 70.4 an x-only ratio answers, and not the
+	# 48 this row used to keep.
+	var row_360: float = PanelScript.equip_row_height_for_glass(Vector2(1600, 720), 0.5)
+	_check("a row at 800x360 (1600x720 canvas under expand) is at least 44 physical px (%.1f units x 0.5 = %.1f px)" % [
+			row_360, row_360 * 0.5], row_360 * 0.5 >= UIStyles.TAP_FLOOR_PX - 0.01,
+		"row=%.2f px=%.2f" % [row_360, row_360 * 0.5])
+	# The live pair must come from the RENDERER's transform, never from an OS size
+	# call: the rig's (1920,1080) would answer 29.3 units for a 1280x720 canvas and
+	# the row would keep its 48-unit minimum -- the 30 px frame.
+	var live_sizes: Array = PanelScript.live_glass_sizes()
+	var live_row: float = PanelScript.equip_row_height()
+	var live_scale: float = PanelScript.drawable_scale(root)
+	_check("the live glass is the canvas times the renderer's own scale (%s x %.3f)" % [
+			str(live_sizes[1]), live_scale],
+		live_sizes.size() == 2 and (live_sizes[0] as Vector2).is_equal_approx((live_sizes[1] as Vector2) * live_scale),
+		"live=%s scale=%.3f" % [str(live_sizes), live_scale])
+	_check("the live row is the floor for the live glass and meets 44 px on it (%.1f units, ds=%s)" % [
+			live_row, str(DisplayServer.window_get_size())],
+		absf(live_row - PanelScript.equip_row_height_for(live_sizes[0], live_sizes[1])) <= 0.01
+			and live_row * live_scale >= UIStyles.TAP_FLOOR_PX - 0.01,
+		"row=%.2f scale=%.3f px=%.2f" % [live_row, live_scale, live_row * live_scale])
 	# The snap law on its own: 434 px of body over a 48 px pitch is nine rows, and
 	# 434 px of body that ends on nine rows is 432 px.
 	var snapped: float = PanelScript.snapped_body_height(434.0, 48.0)
@@ -479,7 +514,9 @@ func _test_whole_rows() -> void:
 		area.get_theme_constant("separation") == 0, "separation=%d" % area.get_theme_constant("separation"))
 	var short_rows: Array = []
 	var weak_buttons: Array = []
-	var floor_live: float = UIStyles.tap_floor()
+	# The panel's own law, not `UIStyles.tap_floor()`: that one reads an OS size
+	# call (see the glass legs above), so a row could pass it and still be 30 px.
+	var floor_live: float = PanelScript.live_tap_floor()
 	for child in area.get_children():
 		var row: Control = child as Control
 		if row == null:
@@ -518,6 +555,17 @@ func _test_whole_rows() -> void:
 		clipped.is_empty(), str(clipped))
 	_check("the leg is not vacuous: several rows are fully visible (%d)" % whole, whole >= 6,
 		"whole=%d body=%.1f pitch=%.1f" % [whole, body.size.y, pitch])
+	# A ROW BUILT ONCE IS RE-MEASURED (round 106): shrink one by hand, ask the
+	# panel to re-apply after a canvas change, and it must come back to the live
+	# pitch (a phone that opens the panel after a resize keeps its own floor).
+	var first_row: Control = area.get_child(0) as Control
+	if first_row != null:
+		first_row.custom_minimum_size.y = 10.0
+		panel.call("_apply_equip_row_height")
+		await process_frame
+		_check("a canvas change re-measures every row (row back to %.1f units)" % pitch,
+			absf(first_row.custom_minimum_size.y - pitch) <= 0.01,
+			"row=%.2f" % first_row.custom_minimum_size.y)
 	panel.queue_free()
 	await process_frame
 

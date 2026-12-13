@@ -29,6 +29,16 @@
 ##      the last section.
 ##   J. THE STACK.  A pane is drawn above the HUD: the panel z (500) is over the
 ##      HUD root's (100), and the manager's canvas layer is over the HUD's.
+##   K. THE SEAT (round 106).  The LIVE mount is a CanvasLayer (MenuManager), not
+##      a Control -- so the pane's root has no box, a CENTER-anchored panel
+##      centres on 0x0 and the viewport guard shifts it to (0,0): the 800x450
+##      frame showed this board's border AS the frame's first pixel, with its
+##      scrim drawing nothing. And the window's theme does not cross a
+##      CanvasLayer, so the search field and the buttons resolved Godot's STOCK
+##      boxes (bg 0.1 at 0.6 alpha, 0 px border) -- loose text, while the HUD's
+##      own chips were boxed. Section K grades the live mount shape: a centred
+##      board with a real margin, a scrim that covers the canvas, and controls
+##      that carry the WINDOW theme's box.
 ##
 ## Run:
 ##   godot --headless --path game --script res://tests/test_market_ui.gd
@@ -383,6 +393,75 @@ func _run() -> void:
 			panel_z, menu_layer_num, hud_root_z, hud_layer_num],
 		"PANEL_Z=%d hud_z=%d hud_layer=%d menu_layer=%d" % [panel_z, hud_root_z,
 			hud_layer_num, menu_layer_num])
+
+	# --- K. the seat (round 106) ------------------------------------------
+	# The live mount shape, not a comfortable one: a CanvasLayer, the window sized
+	# to the project's 1280x720 canvas (a 800x450 frame IS that canvas at 0.625),
+	# and the one theme applied to the window the way HudLayer applies it.
+	var UITheme = load("res://core/ui/ui_theme.gd")
+	var theme_before: Theme = root.theme
+	var size_before: Vector2i = root.size
+	root.theme = UITheme.build(null)
+	root.size = Vector2i(1280, 720)
+	await process_frame
+	var seat_layer := CanvasLayer.new()
+	seat_layer.name = "MarketSeatLayer"
+	root.add_child(seat_layer)
+	await process_frame
+	var seated = PanelScript.new()
+	seated.name = "MarketUISeated"
+	seat_layer.add_child(seated)
+	await process_frame
+	await process_frame
+	seated.open_market("seller")
+	await process_frame
+	await process_frame
+	await process_frame
+	var seat_panel: Control = seated.get_panel()
+	var canvas_rect := Rect2(Vector2.ZERO, root.get_visible_rect().size)
+	var seat_rect: Rect2 = seat_panel.get_global_rect() if seat_panel != null else Rect2()
+	var want_x: float = (canvas_rect.size.x - seat_rect.size.x) * 0.5
+	var want_y: float = (canvas_rect.size.y - seat_rect.size.y) * 0.5
+	_check(seat_rect.position.x > 0.0 and seat_rect.position.y > 0.0
+			and absf(seat_rect.position.x - want_x) <= 1.0
+			and absf(seat_rect.position.y - want_y) <= 1.0
+			and canvas_rect.encloses(seat_rect),
+		"seat -- on a CanvasLayer the board is centred with a real margin on all four sides",
+		"panel=%s canvas=%s want=(%.1f, %.1f)" % [str(seat_rect), str(canvas_rect.size), want_x, want_y])
+	var seat_overlay: Control = seated.get_node_or_null("Overlay")
+	_check(seat_overlay != null and seat_overlay.get_global_rect().size == canvas_rect.size,
+		"seat -- the pane's scrim covers the canvas (a 0x0 scrim dims nothing behind the board)",
+		"overlay=%s canvas=%s" % [str(seat_overlay.get_global_rect()) if seat_overlay else "<null>",
+			str(canvas_rect.size)])
+	# Each control's box must be the WINDOW theme's box FOR ITS OWN TYPE (the
+	# theme gives a Button and a LineEdit different surfaces; equality between the
+	# two is not the law -- equality with the window's own entry is).
+	var win_button: StyleBox = root.theme.get_stylebox("normal", "Button")
+	var win_field: StyleBox = root.theme.get_stylebox("normal", "LineEdit")
+	var seat_search: Control = seated.find_child("SearchButton", true, false)
+	var seat_edit: Control = seated.find_child("SearchEdit", true, false)
+	var seat_box: StyleBox = seat_search.get_theme_stylebox("normal") if seat_search != null else null
+	var edit_box: StyleBox = seat_edit.get_theme_stylebox("normal") if seat_edit != null else null
+	var chrome_ok: bool = seat_box is StyleBoxFlat and edit_box is StyleBoxFlat \
+		and win_button is StyleBoxFlat and win_field is StyleBoxFlat
+	if chrome_ok:
+		chrome_ok = (seat_box as StyleBoxFlat).bg_color == (win_button as StyleBoxFlat).bg_color \
+			and (seat_box as StyleBoxFlat).border_width_left > 0 \
+			and (edit_box as StyleBoxFlat).bg_color == (win_field as StyleBoxFlat).bg_color \
+			and (edit_box as StyleBoxFlat).bg_color != (seat_box as StyleBoxFlat).bg_color
+	_check(chrome_ok,
+		"chrome -- the board's button and field carry the WINDOW theme's box, not the stock theme's",
+		"button_bg=%s field_bg=%s want_button=%s want_field=%s width=%d" % [
+			str((seat_box as StyleBoxFlat).bg_color) if seat_box is StyleBoxFlat else "<null>",
+			str((edit_box as StyleBoxFlat).bg_color) if edit_box is StyleBoxFlat else "<null>",
+			str((win_button as StyleBoxFlat).bg_color) if win_button is StyleBoxFlat else "<null>",
+			str((win_field as StyleBoxFlat).bg_color) if win_field is StyleBoxFlat else "<null>",
+			(seat_box as StyleBoxFlat).border_width_left if seat_box is StyleBoxFlat else -1])
+	seated.queue_free()
+	seat_layer.queue_free()
+	root.theme = theme_before
+	root.size = size_before
+	await process_frame
 
 	_finish()
 

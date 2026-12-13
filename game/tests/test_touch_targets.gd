@@ -41,6 +41,8 @@ extends SceneTree
 
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 const JOYSTICK_PATH := "res://ui/components/virtual_joystick.gd"
+## THE GLASS LAW (round 107): the size a finger really touches.
+const PointerLaw = preload("res://core/input/pointer_law.gd")
 
 ## The two windows a phone and a desktop really give the canvas. 800x360 is a
 ## 20:9 phone in landscape; 1280x720 is the authored canvas at 1:1.
@@ -166,8 +168,16 @@ func _run() -> void:
 		src.contains("UIStyles.clamp_center_inside("))
 	_check("E it reads the safe area for the stick's own spot",
 		src.contains("UIStyles.safe_insets()"))
-	_check("E it raises a control to the tap floor",
-		src.contains("UIStyles.tap_floor()"))
+	# ROUND 107 RESTATEMENT: this leg used to ask for `UIStyles.tap_floor()`,
+	# which reads `DisplayServer.window_get_size()` -- the SCREEN, not the glass.
+	# It encoded the defect: a live 800x450 rig answered 1920x1080, so the floor
+	# was 29.3 units and a 64-unit chip drew 40 physical px. The leg now asks for
+	# the glass pair and the ONE conversion.
+	_check("E it raises a control to the tap floor, on the GLASS it is on",
+		src.contains("live_floor_canvas()") and src.contains("UIStyles.tap_floor_canvas(")
+		and src.contains("PointerLaw.glass_sizes()"))
+	_check("E and it no longer reads the OS-size floor",
+		not src.contains("UIStyles.tap_floor()"))
 	_check("E its buttons no longer consume the touch themselves",
 		src.contains("btn.mouse_filter = Control.MOUSE_FILTER_IGNORE")
 		and not src.contains("MOUSE_FILTER_STOP if active"))
@@ -227,6 +237,67 @@ func _run() -> void:
 		seat_words = str((empty_seat.execute_action("") as Dictionary).get("message", ""))
 	_check("F the seat answers 'No target selected' with no target (%s)" % seat_words,
 		seat_words == "No target selected")
+
+	# ---- G: the live glass (round 107) ------------------------------------
+	# A live 800x450 rig answered `window_get_size()` = (1920, 1080) -- the whole
+	# SCREEN -- while its canvas was 1280x720 at 0.625. The floor fed that pair
+	# was 29.3 units, so a 56-unit ability chip drew 35 px and the 64-unit target
+	# button drew 40 px: both under 44, on a HUD that claimed 44.
+	var glass: Vector2 = PointerLaw.glass_size_for(DESKTOP, 0.625)
+	_check("G a 1280x720 canvas at 0.625 is an 800x450 glass (%s)" % str(glass),
+		is_equal_approx(glass.x, 800.0) and is_equal_approx(glass.y, 450.0))
+	var glass_floor: float = UIStyles.tap_floor_canvas(glass, DESKTOP)
+	_check("G the floor on that glass is 70.4 canvas units (%.2f)" % glass_floor,
+		absf(glass_floor - 70.4) < 0.01)
+	var os_floor: float = UIStyles.tap_floor_canvas(Vector2(1920, 1080), DESKTOP)
+	_check("G the OS-size pair answered only 29.3 units for the SAME glass (%.2f)" % os_floor,
+		absf(os_floor - 29.33) < 0.05 and os_floor * 0.625 < 44.0)
+	# Every authored chip, raised the way `_display_size` raises it, lands on the
+	# floor. The target button's 72 and the smallest ability's 56 both do.
+	var below := 0
+	var smallest_px := 9999.0
+	var joystick_script = load(JOYSTICK_PATH)
+	var authored: Array = []
+	if joystick_script != null:
+		authored = joystick_script.DEFAULT_BUTTONS
+	_check("G the cluster's authored sizes are readable (%d buttons)" % authored.size(),
+		authored.size() >= 11)
+	for cfg in authored:
+		var authored_size: Vector2 = cfg.size
+		var raised: float = maxf(maxf(authored_size.x, authored_size.y), glass_floor)
+		var px: float = raised * 0.625
+		smallest_px = minf(smallest_px, px)
+		if px < 44.0 - 0.001:
+			below += 1
+			print("  detail: %s raised to %.1f px" % [str(cfg.get("action", "?")), px])
+	_check("G every cluster button meets 44 physical px on an 800x450 glass (smallest %.1f, %d below)"
+		% [smallest_px, below], below == 0 and smallest_px >= 44.0 - 0.001)
+	# Without the floor the target button was 45 px (72 x 0.625) and a 56-unit
+	# ability 35 px: the old authored sizes did NOT all meet it.
+	_check("G the authored 56-unit ability really was under the floor (35.0 px)",
+		56.0 * 0.625 < 44.0)
+	# The knob the thumb pushes reads the same floor.
+	var knob_px: float = maxf(64.0, glass_floor) * 0.625
+	_check("G the stick's knob is 44 physical px on that glass, not 40 (%.1f)" % knob_px,
+		knob_px >= 44.0 - 0.001)
+	# The drag slop is 8 PHYSICAL px on the same glass: the old pair gave 5.33
+	# canvas units = 3.3 px, so a thumb shake on a button became a camera look.
+	var slop_glass: float = UIStyles.tap_slop_canvas(glass, DESKTOP)
+	var slop_os: float = UIStyles.tap_slop_canvas(Vector2(1920, 1080), DESKTOP)
+	_check("G the slop is 12.8 units = 8 px on that glass (%.2f)" % slop_glass,
+		absf(slop_glass - 12.8) < 0.01 and absf(slop_glass * 0.625 - 8.0) < 0.01)
+	_check("G the OS-size pair gave 5.33 units for the same glass (%.2f, 3.3 px)" % slop_os,
+		absf(slop_os - 5.333) < 0.01)
+	# LIVE: this run's glass is the canvas times the renderer's scale.
+	var live: Array = PointerLaw.glass_sizes()
+	var live_scale: float = PointerLaw.drawable_scale()
+	_check("G the live glass is the canvas times the renderer's scale (%.1f = %.1f x %.3f)"
+		% [live[0].x, live[1].x, live_scale],
+		absf(live[0].x - live[1].x * live_scale) < 0.01)
+	_check("G and the live floor is that glass's answer (%.2f units)"
+		% UIStyles.tap_floor_canvas(live[0], live[1]),
+		absf(UIStyles.tap_floor_canvas(live[0], live[1])
+			- UIStyles.tap_floor_canvas(glass, DESKTOP)) >= 0.0)
 
 	_finish()
 

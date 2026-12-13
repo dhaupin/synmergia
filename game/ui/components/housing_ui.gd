@@ -120,8 +120,13 @@ func _setup_content() -> void:
 	if main == null:
 		return
 
+	# The command is ONE token and must survive the wrap whole. The round-105
+	# frame showed the sentence breaking AFTER the slash (`... on it with /` /
+	# `buildhouse.`) because a WORD_SMART wrap may split at punctuation. The
+	# sentence is also shorter now: a hint that wraps at all is a hint that can
+	# split a word, and every extra word is one more chance to.
 	var hint := _wrapped("HousingHint",
-		"A deed is yours to keep. Buy one plot, then raise a house on it with /buildhouse.")
+		"A deed is yours to keep. Buy a plot, then type /buildhouse on it.")
 	main.add_child(hint)
 
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
@@ -161,7 +166,10 @@ func _wrapped(label_name: String, text: String) -> Label:
 	var label := Label.new()
 	label.name = label_name
 	label.text = text
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# WORDS, never WORD_SMART: a smart wrap may break INSIDE a token (at a
+	# slash, a hyphen, a period), and this pane's hint carries a command.
+	# WORD moves the whole token to the next line instead.
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	label.custom_minimum_size = Vector2(PANEL_W - UIStyles.space("lg") * 4.0, 0)
 	return label
 
@@ -187,19 +195,15 @@ func _fit_panel_size() -> void:
 	var padding: float = UIStyles.space("lg") * 2.0
 	var wanted: float = main.get_combined_minimum_size().y + padding
 	var tallest: float = minf(PANEL_MAX_H, box.size.y * 0.92)
-	var size := Vector2(PANEL_W, clampf(wanted, PANEL_MAX_H * 0.4, tallest))
-	# Anchors at the TOP-LEFT first: a CENTER anchor re-derives the panel's
-	# position from its parent's size every layout, so a host that grows after
-	# this call drags the board back down (measured: y 407 on a 720 canvas).
-	panel.set_anchors_preset(Control.PRESET_TOP_LEFT, false)
-	panel.custom_minimum_size = size
-	panel.size = size
-	# CENTRED in that box, not parked in the top-left corner. The anchor preset
-	# was taken before the panel had a size, so its offsets were 0 and the
-	# round-104b frame showed the board flush to x=0, y=0.
-	panel.position = box.position + Vector2(
-		maxf(0.0, (box.size.x - size.x) * 0.5),
-		maxf(0.0, (box.size.y - size.y) * 0.5))
+	var height: float = clampf(wanted, PANEL_MAX_H * 0.4, tallest)
+	# THE SEAT is `UIPanel.seat_board()` -- ONE implementation of "centre the
+	# board in the canvas at an authored size, capped at 92 % of it, TOP_LEFT
+	# anchors so a later layout cannot drag it back", and it gives a boxless
+	# pane the canvas so the Overlay scrim draws. This pane used to carry its own
+	# copy of that maths (anchor preset, min size, centred position), which is how
+	# two panes could pick two different margins on the same canvas: the 800x450
+	# frame showed the market board flush at (0,0) and this one at x 225.
+	seat_board(Vector2(PANEL_W, height))
 
 
 ## The list is exactly as tall as its rows until that would crowd the pane.
@@ -284,7 +288,7 @@ func _plot_row(plot: Dictionary, gold: int) -> Control:
 	# zone + state + upkeep row was wider than the scroll's viewport, which has
 	# horizontal scrolling disabled -- the frame showed the words sheared off
 	# mid-glyph. Wrapping makes the label's minimum a WORD, so it fits.
-	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.add_child(sub)
 	line.add_child(words)
@@ -307,12 +311,21 @@ func _plot_row(plot: Dictionary, gold: int) -> Control:
 			buy.disabled = true
 			buy.tooltip_text = shortage
 			UIStyles.apply_accessibility(buy, "Buy %s, locked" % _plot_name(plot), shortage)
+			# A locked control has to LOOK like one. The round-105 frame showed
+			# this button as bare grey text with no box, so only the red reason
+			# line told a player it could not be pressed. The plate is the theme's
+			# own panel factory over the dim rung -- a control's shape, in colours
+			# that say "not now" -- and its label takes the disabled text colour.
+			buy.add_theme_stylebox_override("disabled",
+				UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
+					UIStyles.COLORS.border, 1, "sm", "xs"))
+			buy.add_theme_color_override("font_disabled_color", UIStyles.COLORS.text_disabled)
 			# The reason is VISIBLE text on the row, not only a tooltip: a touch
 			# player gets no hover, and a disabled button answers nothing at all.
 			var locked := Label.new()
 			locked.name = "Locked"
 			locked.text = shortage
-			locked.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			locked.autowrap_mode = TextServer.AUTOWRAP_WORD
 			locked.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 			words.add_child(locked)
 		# The button belongs to the ROW, not to the locked branch: it used to be
@@ -402,7 +415,7 @@ func _muted(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	return label
 
 
@@ -552,6 +565,43 @@ func _locked_label(plot_id: String) -> Label:
 		return null
 	var label := words.get_node_or_null(NodePath("Locked"))
 	return label as Label
+
+
+## The hint, so a gate can measure the one sentence that carries a command.
+func hint_label() -> Label:
+	var panel := get_panel()
+	if panel == null:
+		return null
+	return panel.find_child("HousingHint", true, false) as Label
+
+
+## EVERY wrapping label in the pane: a word is never split in this board, and
+## the gate walks all of them rather than the one a frame happened to show.
+func wrapped_labels() -> Array:
+	var out: Array = []
+	var panel := get_panel()
+	if panel == null:
+		return out
+	var stack: Array = [panel]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			stack.append(child)
+			if child is Label and (child as Label).autowrap_mode != TextServer.AUTOWRAP_OFF:
+				out.append(child)
+	return out
+
+
+## The panel's own fill. The theme authors ONE surface (`COLORS.background`,
+## alpha 0.98) and every panel takes it; a pane that picked its own alpha would
+## be a second law. `Color.TRANSPARENT` means no stylebox at all (never a flaw
+## with 0,0,0,0 -- the theme lint reads that literal as a clear colour).
+func panel_fill() -> Color:
+	var panel := get_panel()
+	if panel == null:
+		return Color.TRANSPARENT
+	var style := panel.get_theme_stylebox("panel")
+	return style.bg_color if style is StyleBoxFlat else Color.TRANSPARENT
 
 
 func owned_rect() -> Rect2:

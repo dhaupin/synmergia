@@ -18,6 +18,87 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-13h -- round 107: the frames found a theme that never crossed a layer
+
+Round 106 was committed `85c0b9c2` and pushed to `cairn`. A fresh 800x450 pass
+(`artifacts/look/round105/`) read the three panes and proved six defects; four
+lanes closed them, and two of the frames' claims were retracted by live
+reproduction.
+
+1. **The market board landed at exactly (0,0) -- and the cause was a box, not a
+   margin.** A plain `Control` child of a `CanvasLayer` has NO rect: the pane
+   root measured 0x0, the `Panel` inside it is CENTER-anchored so it centred on
+   0x0, and the viewport clamp shifted the escaped rect back inside, to (0,0).
+   The same 0x0 root made the `Overlay` scrim draw nothing (no dimming behind a
+   board). Now `UIPanel.seat_board()` owns the seat -- full-rect anchors, then
+   centred in the canvas -- and housing's private copy of that maths is deleted.
+   Board x **219** at 800x450, beside housing 230 and character 213.
+2. **The one theme never crossed a CanvasLayer, and that is why controls had no
+   box.** A `Button` under the root window resolves the project box
+   (`bg 0.145 @ 0.98, border 1 px`); the SAME button under a CanvasLayer resolved
+   Godot's STOCK box (`bg 0.1 @ 0.6, border 0 px`). Every panel is mounted on
+   `MenuManager`'s layer, so every pane drew stock: the market's search field was
+   a bare underline and its sell controls loose text, housing's locked Buy was
+   engine-default grey. One owner now: `UIPanel._inherit_window_theme()` takes
+   the window's theme OBJECT (==, not a copy); the market's private copy is
+   deleted. The frame shows the field, picker, qty, price, `List it` and
+   `Collect` all boxed.
+3. **Housing's hint split a word** because `AUTOWRAP_WORD_SMART` may break at
+   punctuation (it broke after `/`). All 8 wrapping labels are `AUTOWRAP_WORD`
+   now and the hint is shorter: `A deed is yours to keep. Buy a plot, then type
+   /buildhouse on it.` A leg measures every whitespace token with the label's own
+   font, so a token wider than its box fails.
+4. **A locked Buy is a locked CONTROL now.** It carried the engine's default
+   plate (`bg 0.1 @ 0.3, border 0, ink 0.875 @ 0.5`) -- invisible on the dark
+   fill. It takes `UIStyles.create_panel_style(background_dark, border, 1, ...)`
+   and `text_disabled`, and its accessibility state still says locked.
+5. **The pane was NOT translucent, and "the market cannot be closed" was
+   wrong.** The ghost text was the market pane still open BEHIND housing -- the
+   fill is the theme's own `background` (alpha 0.98) that market, character and
+   settings also use, so it was left alone and a leg pins it. A live reproduction
+   of the frame's exact sequence gave stack `["market","housing","character"]`
+   with z 500/501/502, the Back chip above them, and closing each left
+   `["market"]` with a LIVE `Close Market` (ESC peels the top). The stack is by
+   design. The one real defect found: every close announced
+   `menu_toggled(false)` TWICE (`_close_panel` emitted, then the panel's own
+   `close()` fired the same handler).
+6. **An equipment row was 30 physical px, not 44, because the floor measured the
+   SCREEN.** A live 800x450 rig answered `DisplayServer.window_get_size()` =
+   **(1920, 1080)** while the canvas was 1280x720 and the renderer's transform
+   0.625, so `UIStyles.tap_floor()` returned 29.3 units, `max(48, floor)` stayed
+   48 units, and 48 x 0.625 = 30 px. The law is `PointerLaw.drawable_scale()`
+   (the renderer's `get_final_transform()`, 1:1 on headless) feeding the same
+   `tap_floor_canvas`; `character_panel` delegates to it, so there is no second
+   formula. Rows are 70.4 units = **44 px**, **6 whole rows, 0 clipped**, and
+   `scroll` to end reports `max 713, moved 713, at_end true` with the TABLET row
+   whole in the frame.
+7. **The same hole sat under rounds 101 and 104.** The menu bar and the touch
+   cluster called that helper too: a bar row and a chip were 48 units = **30 px**,
+   now 70.4 = **44 px** at 800x450 and 88 units = 44 px at 800x360; drag-vs-tap
+   slop 3.3 px -> **8 px**. Frame: hamburger **44x44**, star chip **44x44**,
+   avatar 99x44.
+
+Gates: `test_panel_contract` 48, `test_ui_theme` 162, `test_menu_bar_fit` 83
+(was 70), `test_touch_targets` 50 (was 30), `test_equip_pane_rows`, 
+`test_market_ui` 36, `test_housing_plot` 44, `test_panel_openers` 36,
+`test_agent_verbs` 43. Regression:
+`test_equip_pane_rows test_menu_bar_fit test_touch_targets test_panel_contract
+test_ui_theme test_market_ui test_housing_plot test_panel_openers test_agent_verbs
+test_parse_check` -- **10 passed, 0 failed**; `--lint-sets` OK.
+
+Frames READ after the fixes: `artifacts/look/round107-theme/` (market, housing,
+character -- board seats, boxes, scrim now dims what is behind),
+`artifacts/look/round105b/` (housing hint, plates), `artifacts/look/round107-touch/`
+(bar 44x44), `artifacts/look/round106-door/` (tablet at the scroll end).
+
+Open and stated: the touch CLUSTER never mounts on the desktop rig (touch mode
+follows hardware), so the target chip's 44 px is a gate answer, not a seen frame;
+the cluster's edit-mode chips (EDIT/DONE/RESET, 30-34 units) are still under the
+floor and are chrome, not combat controls; the panels NOT read by eye are
+settings, inventory, guild, quest and the rest, whose boxes the theme fix also
+changed; `play scroll` was syntax-checked but not driven against a running wasm
+session.
+
 ## 2026-12-13g -- round 106: a rig can scroll any list now
 
 Round 105 was committed `250bc0c2` and pushed to `cairn`. The agent door could

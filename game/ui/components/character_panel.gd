@@ -132,6 +132,7 @@ func _on_open() -> void:
 func _on_canvas_resized() -> void:
 	if visible:
 		QuestUI.place_modal(get_panel(), get_viewport_rect().size)
+		_apply_equip_row_height()
 
 
 func _setup_accessibility() -> void:
@@ -272,6 +273,7 @@ func _show_tab(tab_id: int) -> void:
 		refresh_skills()
 	elif tab_id == Tab.EQUIP:
 		_refresh_equipment_display()
+		_apply_equip_row_height()
 
 ## ============================================================================
 ## INVENTORY TAB
@@ -293,9 +295,10 @@ const EMPTY_TEXT: String = "[Empty]"
 ## any tap floor, and a frame read it as "no bar at all".
 const SCROLLBAR_WIDTH: int = 14
 ## The equipment row's authored height, and the pad a row leaves around its own
-## button. A row IS a button, so it obeys the touch law: at 800x360 a 48-unit row
-## lands on 30 physical px and a finger misses it, so `equip_row_height_for`
-## answers what the live window needs (`max(EQUIP_ROW_MIN, tap_floor)`).
+## button. A row IS a button, so it obeys the touch law: a 48-unit row lands on
+## 30 PHYSICAL px at an 800x450 glass and a finger misses it, so
+## `equip_row_height` answers what the window needs (`max(EQUIP_ROW_MIN,
+## tap_floor)`), measured against the GLASS the finger touches.
 const EQUIP_ROW_MIN: float = 48.0
 const EQUIP_ROW_PAD: float = 8.0
 const SLOT_NAME_RUNG: String = "small"
@@ -343,9 +346,53 @@ static func equip_row_height_for(window_px: Vector2, canvas_px: Vector2) -> floa
 	return maxf(EQUIP_ROW_MIN, UIStyles.tap_floor_canvas(window_px, canvas_px))
 
 
+## THE GLASS SIZE: how many physical px a canvas of `canvas_px` covers when the
+## renderer scales it by `scale`. `DisplayServer.window_get_size()` is NOT that
+## answer -- a live 800x450 rig answered (1920, 1080), the whole screen, while the
+## canvas was 1280x720 and one unit was 0.625 px, so the floor came out 29.3
+## units and a 48-unit row drew 30 physical px. The renderer's own
+## `get_final_transform()` is the factor a finger feels; multiply by it.
+static func glass_size_for(canvas_px: Vector2, scale: float) -> Vector2:
+	return PointerLaw.glass_size_for(canvas_px, scale)
+
+
+## The row's height when the canvas is scaled by `scale`: the same tap-floor law,
+## fed the size the finger sees instead of the size an OS call reports.
+static func equip_row_height_for_glass(canvas_px: Vector2, scale: float) -> float:
+	return equip_row_height_for(glass_size_for(canvas_px, scale), canvas_px)
+
+
+## The canvas -> glass factor the renderer is using for `win`. 1.0 when a host
+## has no glass at all (a headless run: one canvas unit IS one px, the 1:1
+## fallback `UIStyles.canvas_scale_for` documents), so the floor never collapses
+## to nothing and never balloons (a headless root's transform answered 0.05,
+## which made a 48-unit row 880).
+static func drawable_scale(win: Window) -> float:
+	return PointerLaw.drawable_scale(win)
+
+
+## [glass_px, canvas_px] for the window this game is running in: the canvas the
+## layout draws in, and the physical px that canvas covers.
+static func live_glass_sizes() -> Array:
+	var sizes: Array = PointerLaw.glass_sizes()
+	if (sizes[0] as Vector2) == Vector2.ZERO:
+		var base: Vector2 = UIStyles.BASE_CANVAS
+		return [base, base]
+	return sizes
+
+
+## The tap floor in canvas units for the GLASS this game is on: the same pair
+## `equip_row_height` reads, so a row and its button can never disagree about
+## what a finger needs.
+static func live_tap_floor() -> float:
+	var sizes: Array = live_glass_sizes()
+	return UIStyles.tap_floor_canvas(sizes[0], sizes[1])
+
+
 ## The same law for the window this game is running in.
 static func equip_row_height() -> float:
-	return maxf(EQUIP_ROW_MIN, UIStyles.tap_floor())
+	var sizes: Array = live_glass_sizes()
+	return equip_row_height_for(sizes[0], sizes[1])
 
 
 ## THE WHOLE-ROW CUT: how tall the list body may be so it ends on a row edge.
@@ -554,6 +601,30 @@ func _on_equip_body_resized() -> void:
 	_snap_equip_body(container)
 
 
+## A WINDOW CAN CHANGE under a row that is built once: the row height is a
+## PHYSICAL law, so the rows are re-measured when the glass changes (the canvas
+## resize the panel already listens to, and every tab switch). Without this a
+## panel built on a phone kept laptop rows, and vice versa.
+func _apply_equip_row_height() -> void:
+	var container: ScrollContainer = _tab_contents.get(Tab.EQUIP)
+	if container == null:
+		return
+	var area: Node = container.find_child("EquipArea", true, false)
+	if area == null:
+		return
+	var pitch: float = equip_row_height()
+	var floor_units: float = live_tap_floor()
+	for child in area.get_children():
+		var row: Control = child as Control
+		if row == null:
+			continue
+		row.custom_minimum_size.y = pitch
+		var btn: Button = row.get_node_or_null("SlotButton") as Button
+		if btn != null:
+			btn.custom_minimum_size.y = maxf(floor_units, pitch - EQUIP_ROW_PAD)
+	_snap_equip_body(container)
+
+
 func _snap_equip_body(container: ScrollContainer) -> void:
 	if container == null or _snapping_equip:
 		return
@@ -594,7 +665,7 @@ func _create_equip_slot_row(slot_data: Dictionary) -> HBoxContainer:
 	slot_btn.name = "SlotButton"
 	slot_btn.text = "[Empty]"
 	# The button keeps the tap floor too: the row's pad may not eat its target.
-	slot_btn.custom_minimum_size = Vector2(120, maxf(UIStyles.tap_floor(), row_h - EQUIP_ROW_PAD))
+	slot_btn.custom_minimum_size = Vector2(120, maxf(live_tap_floor(), row_h - EQUIP_ROW_PAD))
 	slot_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	slot_btn.accessibility_name = "%s: Empty" % str(slot_data.name)
 	slot_btn.pressed.connect(_on_equip_slot_clicked.bind(slot_data.id))

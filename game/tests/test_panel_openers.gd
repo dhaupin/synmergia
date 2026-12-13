@@ -48,6 +48,7 @@ func _initialize() -> void:
 	_test_specials()
 	_test_one_dialog()
 	await _test_waypoints()
+	await _test_stack()
 	_finish()
 
 
@@ -299,6 +300,99 @@ func _test_waypoints() -> void:
 		_ok("the waypoint list is not a second MenuManager panel",
 			Array(mm.get_open_panels()).is_empty(), str(mm.get_open_panels()))
 		hotkeys._close_waypoints()
+
+
+## --- 7. the stack the round-105 frame misread -------------------------------
+## A look lane read a frame where the MARKET pane stood under the housing and
+## character panes, then said the market "could not be got rid of". MenuManager
+## states the opposite law (see _restack_panels): "Two panels at once is a
+## DESIGNED stack ... depth in `_open_panels` is depth in the z order", and
+## ESC peels the topmost only. The claim was retracted by a live receipt; these
+## legs pin the truth so a later round cannot "fix" the stack into exclusivity,
+## and pin the two things a player needs: the pane a player opened earlier is
+## STILL CLOSABLE, and one close is ONE announcement.
+func _test_stack() -> void:
+	print("--- the panel stack: opened earlier, closed last ---")
+	var mm: Node = _hud.get_node_or_null("MenuManager") if _hud != null else null
+	_ok("the mounted HUD holds the MenuManager", mm != null)
+	if mm == null:
+		return
+	if mm.has_method("close_all_menus"):
+		mm.close_all_menus()
+	await _frames(2)
+	var closes: Array = []
+	if mm.has_signal("menu_toggled"):
+		mm.menu_toggled.connect(func(name: String, open: bool):
+			if not open:
+				closes.append(name))
+
+	# The frame's exact sequence: market, then housing, then character.
+	for id in ["market", "housing", "character"]:
+		mm.call("_open_menu_internal", id, Vector3.ZERO)
+		await _frames(1)
+	var stack: Array = mm.get_open_panels()
+	_ok("three panes opened in sequence are three stack levels (the designed stack)",
+		stack == ["market", "housing", "character"], str(stack))
+	var z_market: int = _z(mm, "market")
+	var z_housing: int = _z(mm, "housing")
+	var z_character: int = _z(mm, "character")
+	_ok("the stack's depth is the z order (0.500 by depth)",
+		z_market < z_housing and z_housing < z_character, "%d < %d < %d" % [z_market, z_housing, z_character])
+	_ok("every stacked pane draws above the HUD (z 100)",
+		z_market > 100 and z_character > 100, "(%d..%d)" % [z_market, z_character])
+	_ok("the newest pane is the one the player sees", _visible(mm, "character"))
+	var chip: Control = mm.get_node_or_null("BackButton")
+	_ok("a nested stack shows the Back chip", chip != null and chip.visible,
+		"(BackButton %s)" % ("missing" if chip == null else str(chip.visible)))
+	_ok("the Back chip draws above the top pane",
+		chip != null and chip.z_index > z_character,
+		"" if chip == null else "(chip %d > pane %d)" % [chip.z_index, z_character])
+
+	# Closing from the top leaves the panes opened before, and the LAST one
+	# (the market) is still a live, closable pane -- the frame said otherwise.
+	for step in ["character", "housing"]:
+		mm.call("_close_top_menu_internal")
+		await _frames(1)
+		_ok("closing the top of the stack takes '%s' off it" % step,
+			not (mm.get_open_panels() as Array).has(step), str(mm.get_open_panels()))
+	_ok("the pane opened first is still open after the two above it close",
+		mm.get_open_panels() == ["market"] and _visible(mm, "market"),
+		"%s (visible=%s)" % [str(mm.get_open_panels()), str(_visible(mm, "market"))])
+	_ok("with one pane open the Back chip hides (its own X is the door)",
+		chip != null and not chip.visible)
+	mm.call("_close_top_menu_internal")
+	await _frames(1)
+	_ok("the last pane closes the same way, leaving an empty stack",
+		(mm.get_open_panels() as Array).is_empty() and not _visible(mm, "market"),
+		str(mm.get_open_panels()))
+	_ok("an empty stack re-arms the Back predicate", not bool(mm.call("any_ui_open")))
+
+	# The market must NOT come back on its own when a later pane opens.
+	mm.call("_open_menu_internal", "housing", Vector3.ZERO)
+	await _frames(1)
+	_ok("a pane closed earlier does not return when another opens",
+		mm.get_open_panels() == ["housing"] and not _visible(mm, "market"),
+		"%s (market visible=%s)" % [str(mm.get_open_panels()), str(_visible(mm, "market"))])
+
+	# ONE CLOSE, ONE ANNOUNCEMENT. Every X press used to announce `false` twice
+	# (the manager's own emit, then the panel's panel_closed landing in the same
+	# function); a listener counting closes read two for one.
+	closes.clear()
+	mm.call("_close_top_menu_internal")
+	await _frames(2)
+	_ok("one close is ONE menu_toggled(false), never two", closes.size() == 1, str(closes))
+	mm.close_all_menus()
+	await _frames(1)
+
+
+func _z(mm: Node, id: String) -> int:
+	var panel: Control = mm.call("_get_panel", id)
+	return panel.z_index if panel != null else -1
+
+
+func _visible(mm: Node, id: String) -> bool:
+	var panel: Control = mm.call("_get_panel", id)
+	return panel != null and panel.visible
 
 
 func _frames(n: int) -> void:

@@ -24,6 +24,7 @@ signal panel_closed()
 
 func _ready() -> void:
 	visible = false
+	_inherit_window_theme()
 	_load_accessibility_settings()
 	_setup_overlay()
 	_setup_panel()
@@ -58,6 +59,29 @@ func _ready() -> void:
 	# clamped. call_deferred also re-clamps panels whose Main is built
 	# later in the subclass chain.
 	call_deferred("_clamp_panel_to_viewport")
+
+## THE ONE THEME DOES NOT CROSS A CANVASLAYER.
+##
+## Measured (round 106): a Button under the root window resolves the project
+## theme's box (bg 0.145, border 0.42, 1 px); the SAME Button under a
+## CanvasLayer resolves Godot's STOCK box (bg 0.1 at alpha 0.6, border 0.8 at
+## 0 px). `HudLayer` and `main_menu` apply `UITheme.apply_root()` to the WINDOW,
+## and every panel is mounted on `MenuManager`'s CanvasLayer -- so every pane
+## drew its unstyled controls in the stock theme. The 800x450 frame showed the
+## market's Search field as a bare underline and its sell controls as loose
+## text, and housing's locked Buy as engine-default grey.
+##
+## ONE line, and no pane-local copy: a pane takes the window's theme OBJECT
+## (==, not a duplicate), so a later theme change reaches every pane. Called at
+## boot and again on open, because an opener can run before the HUD has applied
+## the theme to the window.
+func _inherit_window_theme() -> void:
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		return
+	var root_theme: Theme = tree.root.theme
+	if root_theme != null and theme != root_theme:
+		theme = root_theme
 
 ## Play-day feedback #2 + #6: EVERY panel gets a title row with a close
 ## (X) button, and the content box expands to fill the panel (the old
@@ -607,6 +631,7 @@ func open(player_id: String) -> void:
 	_player_id = player_id
 	_is_open = true
 	visible = true
+	_inherit_window_theme()
 	# Touch-HUD yield (play-day pass 2: the joystick drew OVER the
 	# settings/char panels). Every opener path must feed the same
 	# funnel. UIpanel-derived panels open through open()/close(), so
@@ -815,6 +840,51 @@ func _clamp_panel_to_viewport() -> void:
 		shift.y = vp.y - rect.end.y
 	if shift != Vector2.ZERO:
 		panel.position += shift
+
+## SEAT A BOARD: centre the panel in the canvas at an authored size, capped at
+## a fraction of it, with TOP_LEFT anchors so a later layout cannot drag it back.
+##
+## Measured cause (round 106, the market pane under an 800x450 frame): panels are
+## mounted on `MenuManager`, a CanvasLayer, and a plain Control child of a
+## CanvasLayer has NO box. A CENTER-anchored `Panel` inside a 0x0 parent centres
+## at a NEGATIVE offset, `_clamp_panel_to_viewport` shifts the escaped rect back
+## inside, and the board lands at exactly (0,0) -- its border became the frame's
+## first pixel, while a board that seats itself (housing) sat centred at x 225.
+## One implementation of that seat, so a second pane cannot pick its own margin:
+## the box is the ROOT window's visible rect (not `get_viewport_rect()`, which can
+## answer a host's oversized window), the size is the authored box, and the
+## position is centred in that box.
+func seat_board(authored: Vector2, cap: float = 0.92) -> void:
+	var panel := get_panel()
+	if panel == null or authored.x <= 0.0 or authored.y <= 0.0:
+		return
+	# The pane's OWN box when it has one (a full-rect pane root inside a real
+	# parent). A pane mounted with no box of its own (a bare Control under a
+	# CanvasLayer before it is anchored) falls back to the root window's visible
+	# rect -- never a literal canvas size, which would be a second layout law.
+	var box := Rect2(Vector2.ZERO, size)
+	if (box.size.x <= 0.0 or box.size.y <= 0.0) and get_parent() is CanvasLayer:
+		# A bare Control child of a CanvasLayer has NO box. Give the pane the
+		# canvas: its `Overlay` scrim is a FULL_RECT child and drew NOTHING
+		# (nothing behind the board was dimmed), and the seat below needs a box
+		# to centre in. A pane laid out by a parent Control keeps its own box.
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		box = Rect2(Vector2.ZERO, size)
+	if box.size.x <= 0.0 or box.size.y <= 0.0:
+		var tree := get_tree()
+		if tree != null and tree.root != null:
+			box = tree.root.get_visible_rect()
+	if box.size.x <= 0.0 or box.size.y <= 0.0:
+		return
+	var board := Vector2(minf(authored.x, box.size.x * cap), minf(authored.y, box.size.y * cap))
+	# TOP_LEFT first: a CENTER anchor re-derives the position from the parent's
+	# size on every layout, so a parent that grows after this call drags it back.
+	panel.set_anchors_preset(Control.PRESET_TOP_LEFT, false)
+	panel.custom_minimum_size = board
+	panel.size = board
+	panel.position = box.position + Vector2(
+		maxf(0.0, (box.size.x - board.x) * 0.5),
+		maxf(0.0, (box.size.y - board.y) * 0.5))
 
 func _get_focusable_recursive(node: Node, out: Array[Control]) -> void:
 	if node is Control and node.focus_mode != FOCUS_NONE:

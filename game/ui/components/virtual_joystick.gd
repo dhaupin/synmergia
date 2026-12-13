@@ -15,6 +15,11 @@ class_name TouchHud
 
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 const IconResolver = preload("res://core/utils/icon_resolver.gd")
+## THE GLASS LAW (round 107): the size a finger really touches. The floor used
+## `DisplayServer.window_get_size()`, which on a live 800x450 rig answered the
+## whole SCREEN (1920x1080) while the canvas was 1280x720 at 0.625 -- so a
+## 64-unit chip drew 40 physical px against a claimed 44.
+const PointerLaw = preload("res://core/input/pointer_law.gd")
 
 const LAYOUT_SETTING := "touch_hud_layout"
 const AUTO_SPRINT_ENGAGE := 0.92     # stick magnitude to start auto-sprint
@@ -107,6 +112,10 @@ var _edit_drag_offset: Vector2 = Vector2.ZERO
 var _base: TextureRect = null
 var _thumb: TextureRect = null
 var _hint_base: TextureRect = null
+## The knob's current drawn size and colour, so a resized glass rebuilds its
+## circle only when the floor actually changed.
+var _knob_px: float = 0.0
+var _knob_color: Color = Color(0.9, 0.75, 0.3, 0.9)
 
 var _enabled: bool = true
 var _panels_open: bool = false      # a panel/menu is up: yield to it
@@ -148,9 +157,11 @@ func _create_stick_visuals() -> void:
 	# The knob is a thing a thumb pushes, so it is at least one finger wide in
 	# PHYSICAL pixels -- the same floor the cluster's buttons use (a 64-unit
 	# knob is 40 physical px on an 800x360 window).
-	var knob: float = maxf(64.0, UIStyles.tap_floor())
+	var knob: float = maxf(64.0, live_floor_canvas())
+	_knob_px = knob
+	_knob_color = colors.get("accent", Color(0.9, 0.75, 0.3, 0.9))
 	_base = _make_circle_rect(Vector2(140, 140), colors.get("background_dark", Color(0.1, 0.1, 0.14, 0.6)))
-	_thumb = _make_circle_rect(Vector2(knob, knob), colors.get("accent", Color(0.9, 0.75, 0.3, 0.9)))
+	_thumb = _make_circle_rect(Vector2(knob, knob), _knob_color)
 	_hint_base = _make_circle_rect(Vector2(140, 140), Color(1, 1, 1, 0.06))
 	_hint_base.modulate.a = HINT_ALPHA
 	add_child(_hint_base)
@@ -421,6 +432,14 @@ func _apply_layout() -> void:
 	# read it before round 100. A host with no notch answers zero, so a desktop
 	# run does not move.
 	var inset: Vector4 = UIStyles.safe_insets()
+	# The knob is a thing a thumb pushes, so a resized glass can raise its own
+	# floor. Rebuilt only when the floor moved: a circle is a per-pixel image.
+	var knob: float = maxf(64.0, live_floor_canvas())
+	if _thumb != null and absf(knob - _knob_px) > 0.5:
+		_knob_px = knob
+		_thumb.custom_minimum_size = Vector2(knob, knob)
+		_thumb.size = Vector2(knob, knob)
+		_thumb.texture = _create_circle_texture(int(round(knob * 0.5)), _knob_color)
 	for action in _buttons:
 		var entry: Dictionary = _buttons[action]
 		var btn: Button = entry.button
@@ -437,8 +456,24 @@ func _apply_layout() -> void:
 ## PHYSICAL 44 px, so the SAME line grows on a small window and stays put on a
 ## big one.
 func _display_size(authored: Vector2) -> Vector2:
-	var floor_px: float = UIStyles.tap_floor()
+	var floor_px: float = live_floor_canvas()
 	return Vector2(maxf(authored.x, floor_px), maxf(authored.y, floor_px))
+
+
+## The tap floor in canvas units for the GLASS this phone has (round 107): the
+## conversion stays `UIStyles.tap_floor_canvas`; only the size it is fed is the
+## renderer's, never an OS call.
+static func live_floor_canvas() -> float:
+	var sizes: Array = PointerLaw.glass_sizes()
+	return UIStyles.tap_floor_canvas(sizes[0], sizes[1])
+
+
+## The drag-vs-tap slop in canvas units for the same glass: 8 physical px. It
+## read the same wrong pair, so at 800x450 the slop was 5.3 units (3.3 px) and a
+## thumb shake on a button became a camera look.
+static func live_slop_canvas() -> float:
+	var sizes: Array = PointerLaw.glass_sizes()
+	return UIStyles.tap_slop_canvas(sizes[0], sizes[1])
 
 func _default_stick_spot() -> Vector2:
 	var vp_size := get_viewport().get_visible_rect().size
@@ -606,7 +641,7 @@ func _on_pointer_up(pos: Vector2, index: int) -> void:
 		# A tap is a press and a release in one place. A hold already
 		# committed in `_process`, so only the release is left for it.
 		if not _tap_committed \
-				and not UIStyles.touch_is_drag(_tap_start, pos, UIStyles.tap_slop()):
+				and not UIStyles.touch_is_drag(_tap_start, pos, live_slop_canvas()):
 			_commit_tap()
 		_release_tap()
 		return
@@ -629,7 +664,7 @@ func _on_pointer_up(pos: Vector2, index: int) -> void:
 ## ignores the drag (the player is holding, not swinging the camera).
 func _on_pointer_move(pos: Vector2, index: int) -> void:
 	if index == _tap_index and _tap_index != -1:
-		if not _tap_committed and UIStyles.touch_is_drag(_tap_start, pos, UIStyles.tap_slop()):
+		if not _tap_committed and UIStyles.touch_is_drag(_tap_start, pos, live_slop_canvas()):
 			var start := _tap_start
 			_clear_tap()
 			_camera_touch_id = index

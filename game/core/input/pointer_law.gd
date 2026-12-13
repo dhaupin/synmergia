@@ -67,3 +67,56 @@ static func last_is_finger() -> bool:
 ## Test seam: a headless run never sees a real device.
 static func reset() -> void:
 	_last = Device.UNKNOWN
+
+
+## ============================================================================
+## THE GLASS LAW (round 107): how many PHYSICAL px one canvas unit draws on.
+##
+## A tap floor is a measurement of the glass, so the pair it is fed must be the
+## glass. `DisplayServer.window_get_size()` is NOT that pair: a live 800x450
+## rig answered (1920, 1080) -- the whole screen -- while its canvas was
+## 1280x720 and one canvas unit was 0.625 px. The floor then came out 29.3
+## units, a `max(48, floor)` row stayed 48 units, and 48 x 0.625 = 30 physical
+## px: the frame read "an equipment row is 30 px" on a HUD that claimed 44.
+## The renderer's own `get_final_transform()` is the factor a finger feels.
+## ============================================================================
+
+## The canvas -> glass factor the renderer applies to `win` (null = the root
+## window). 1.0 when there is no glass at all -- a headless run, where one
+## canvas unit IS one px -- or when the transform is nonsense, so a floor never
+## collapses to nothing and never balloons (a headless root's transform once
+## answered 0.05 and made a 48-unit row 880 units).
+static func drawable_scale(win: Window = null) -> float:
+	var w: Window = win
+	if w == null:
+		var ml := Engine.get_main_loop()
+		if ml is SceneTree:
+			w = (ml as SceneTree).root
+	if w == null:
+		return 1.0
+	if DisplayServer.get_name() == "headless":
+		return 1.0
+	var t: Transform2D = w.get_final_transform()
+	var s: float = minf(absf(t.x.x), absf(t.y.y))
+	return s if s > 0.0 else 1.0
+
+
+## The glass a canvas of `canvas_px` covers, at `scale` px per canvas unit.
+## Pure, so a gate can ask about a phone of any size without owning one.
+static func glass_size_for(canvas_px: Vector2, scale: float) -> Vector2:
+	var s: float = scale if scale > 0.0 else 1.0
+	return canvas_px * s
+
+
+## [glass_px, canvas_px] for the window this game is running in. A host with no
+## viewport answers zeros, which `UIStyles.canvas_scale_for` reads as 1:1 (the
+## 44-unit fallback), never as a divide by zero.
+static func glass_sizes() -> Array:
+	var ml := Engine.get_main_loop()
+	if ml is SceneTree:
+		var win: Window = (ml as SceneTree).root
+		if win != null:
+			var canvas: Vector2 = win.get_visible_rect().size
+			if canvas.x > 0.0 and canvas.y > 0.0:
+				return [glass_size_for(canvas, drawable_scale(win)), canvas]
+	return [Vector2.ZERO, Vector2.ZERO]

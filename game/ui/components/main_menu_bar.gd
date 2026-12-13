@@ -11,6 +11,11 @@ const ScrollFrame = preload("res://ui/components/scroll_frame.gd")
 ## THE key table. A row never writes its own key: it asks this law, so a rebind
 ## cannot leave the bar printing a key that no longer opens the pane.
 const KeybindLaw = preload("res://core/input/keybind_law.gd")
+## THE GLASS LAW (round 107): the size a finger really touches. A tap floor fed
+## `DisplayServer.window_get_size()` measured the SCREEN (1920x1080 on a
+## 800x450 rig) instead of the canvas the renderer draws (1280x720 at 0.625), so
+## the floor answered 29.3 units and a 48-unit row drew 30 physical px.
+const PointerLaw = preload("res://core/input/pointer_law.gd")
 
 ## Two row ids are NOT the law's panel id. `MenuManager` holds the same two as
 ## ROUTING aliases ("skills" -> skill_academy, "achievements" -> achievement);
@@ -86,6 +91,10 @@ func _ready() -> void:
 	# The safe inset and the tap floor are LIVE numbers (a phone's notch, a
 	# small window), so the bar seats itself after its children exist.
 	_apply_frame_law()
+	# A resized window changes BOTH numbers (round 107: the scale is the
+	# renderer's, and it changes with the glass), so the bar re-seats on the
+	# same notification every other responsive widget listens to.
+	get_viewport().size_changed.connect(_apply_frame_law)
 
 func _setup_touch() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
@@ -105,17 +114,33 @@ func _setup_touch() -> void:
 static func row_height_for(window_px: Vector2, canvas_px: Vector2) -> float:
 	return maxf(ROW_HEIGHT, UIStyles.tap_floor_canvas(window_px, canvas_px))
 
-## The live row height. A host with no window answers the authored floor.
+## The live row height, measured against the GLASS this game is on (round 107).
 func row_height() -> float:
-	return maxf(ROW_HEIGHT, UIStyles.tap_floor())
+	return maxf(ROW_HEIGHT, live_floor_canvas())
+
+
+## The tap floor in canvas units for the live glass: the SAME conversion
+## (`UIStyles.tap_floor_canvas`), fed the renderer's own scale instead of an OS
+## call. One expression, no second formula.
+static func live_floor_canvas() -> float:
+	var sizes: Array = PointerLaw.glass_sizes()
+	return UIStyles.tap_floor_canvas(sizes[0], sizes[1])
+
+
+## The row height for a canvas of `canvas_px` the renderer scales by `scale`.
+## Pure, so a gate can ask about a phone without owning one, and so the wrong
+## pair (a screen size, not the glass) can be compared against it.
+static func row_height_for_glass(canvas_px: Vector2, scale: float) -> float:
+	return maxf(ROW_HEIGHT, UIStyles.tap_floor_canvas(
+		PointerLaw.glass_size_for(canvas_px, scale), canvas_px))
 
 ## The bar chip size a window of `window_px` needs.
 static func chip_size_for(window_px: Vector2, canvas_px: Vector2) -> float:
 	return maxf(CHIP_MIN, UIStyles.tap_floor_canvas(window_px, canvas_px))
 
-## The live chip size.
+## The live chip size, against the same live glass.
 func chip_size() -> float:
-	return maxf(CHIP_MIN, UIStyles.tap_floor())
+	return maxf(CHIP_MIN, live_floor_canvas())
 
 ## The bar strip's four offsets for a safe inset and a chip size, in the order
 ## the Control wants them: (left, top, right-negative, bottom). A zero inset

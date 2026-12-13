@@ -32,6 +32,9 @@ extends SceneTree
 
 const BAR_SCRIPT := "res://ui/components/main_menu_bar.gd"
 const UIStyles = preload("res://ui/components/ui_styles.gd")
+## THE GLASS LAW (round 107). The floor must be fed the size the renderer
+## draws, not the size an OS call reports.
+const PointerLaw = preload("res://core/input/pointer_law.gd")
 ## The authored canvas the project stretches into every window.
 const CANVAS := Vector2(1280, 720)
 ## The floor a finger needs, in physical pixels (the project's own law).
@@ -49,7 +52,7 @@ const KEYCAP := "^\\[[A-Za-z][A-Za-z0-9]?\\]$"
 ## not the run), which is exactly what happened when this file's four round-104
 ## legs were first run against the old bar: they errored, printed no FAIL, and
 ## the run said `46 passed, 0 failed`. The floor makes that silence a failure.
-const MIN_CHECKS: int = 66
+const MIN_CHECKS: int = 80
 
 var _pass := 0
 var _fail := 0
@@ -70,6 +73,7 @@ func _initialize() -> void:
 	await _leg_safe_area()
 	await _leg_live_rows()
 	await _leg_last_row_reachable()
+	await _leg_live_glass()
 	print("MENU_BAR_FIT: %d passed, %d failed" % [_pass, _fail])
 	if _pass == 0:
 		print("FAIL: no assertions ran (script did not load or every check was skipped)")
@@ -409,12 +413,17 @@ func _leg_live_rows() -> void:
 	var script: Script = load(BAR_SCRIPT)
 	var rows: Array = _rows()
 	_check(rows.size() >= 20, "the bar built its rows (%d)" % rows.size())
+	# ROUND 107 RESTATEMENT: this leg used to compare the live row against
+	# `row_height_for(viewport, BASE_CANVAS)`, which ENCODED the defect -- the
+	# viewport rect is a CANVAS, not a window, so on a real 800x450 rig the
+	# answer was 29.3 units while the finger's true floor was 70.4. The live
+	# law is now fed the glass pair, so the comparison is against that pair.
 	var want: float = _bar.row_height()
-	var view: Vector2 = _bar.get_viewport_rect().size
-	var law: float = script.row_height_for(view, UIStyles.BASE_CANVAS)
-	print("measured: live row %.1f units, law for a %dx%d window %.1f units"
-		% [want, int(view.x), int(view.y), law])
-	_check(absf(want - law) < 0.01, "the live row height is the law's answer (%.1f)" % want)
+	var glass: Array = PointerLaw.glass_sizes()
+	var law: float = script.row_height_for(glass[0], glass[1])
+	print("measured: live row %.1f units, law for a %dx%d glass on a %dx%d canvas %.1f units"
+		% [want, int(glass[0].x), int(glass[0].y), int(glass[1].x), int(glass[1].y), law])
+	_check(absf(want - law) < 0.01, "the live row height is the glass law's answer (%.1f)" % want)
 	var wrong := 0
 	for row in rows:
 		if absf(row.custom_minimum_size.y - want) > 0.5:
@@ -431,6 +440,60 @@ func _leg_live_rows() -> void:
 
 ## 11. THE LAST ROW IS REACHABLE at the end of the scroll, at a window where
 ##     the 24-row list really overflows (the floor makes it taller, not shorter).
+## 12. THE GLASS. The floor is measured on what the renderer draws, and the
+##     OS-size pair that shipped it is refused by name.
+func _leg_live_glass() -> void:
+	var script: Script = load(BAR_SCRIPT)
+	if script == null:
+		return
+	# A 1280x720 canvas drawn at 0.625 IS an 800x450 glass; the floor there is
+	# 44 / 0.625 = 70.4 units, and 70.4 x 0.625 is exactly 44 physical px.
+	var phone: Vector2 = PointerLaw.glass_size_for(CANVAS, 0.625)
+	_check(is_equal_approx(phone.x, 800.0) and is_equal_approx(phone.y, 450.0),
+		"a 1280x720 canvas at 0.625 is an 800x450 glass (%s)" % str(phone))
+	var row_phone: float = script.row_height_for_glass(CANVAS, 0.625)
+	_check(absf(row_phone - 70.4) < 0.05,
+		"an 800x450 glass raises a row to 70.4 units (%.2f)" % row_phone)
+	_check(row_phone * 0.625 >= TAP_FLOOR_PX - 0.01,
+		"and that row is 44 PHYSICAL px (%.2f)" % (row_phone * 0.625))
+	# The same law at a 800x360 phone: `aspect=expand` gives a 1600x720 canvas
+	# at 0.5, so the honest floor is 88 units.
+	var row_tall: float = script.row_height_for_glass(Vector2(1600, 720), 0.5)
+	_check(absf(row_tall - 88.0) < 0.05,
+		"an 800x360 phone raises a row to 88 units (%.2f)" % row_tall)
+	_check(row_tall * 0.5 >= TAP_FLOOR_PX - 0.01,
+		"and that row is 44 PHYSICAL px too (%.2f)" % (row_tall * 0.5))
+	# THE RED PROOF: the pair the bar used to be fed -- the OS screen size
+	# (1920x1080) against the canvas -- answers a 29.3-unit floor for the SAME
+	# glass, so `max(48, floor)` stayed 48 units and drew 30 px.
+	var os_pair: float = script.row_height_for(Vector2(1920, 1080), CANVAS)
+	print("measured: the OS-size pair (1920x1080 / 1280x720) answers %.2f units; the glass pair answers %.2f"
+		% [os_pair, row_phone])
+	_check(os_pair * 0.625 < TAP_FLOOR_PX,
+		"the OS-size pair really was under the floor on the same glass (%.1f px)" % (os_pair * 0.625))
+	_check(row_phone > os_pair + 20.0,
+		"the glass law grows the row where the OS pair did not (%.1f > %.1f)" % [row_phone, os_pair])
+	# LIVE: the pair this run is on is canvas x the renderer's own scale, and the
+	# bar's live row is that pair's answer.
+	var glass: Array = PointerLaw.glass_sizes()
+	var scale: float = PointerLaw.drawable_scale()
+	_check(absf(glass[0].x - glass[1].x * scale) < 0.01,
+		"the live glass is the canvas times the renderer's scale (%.1f = %.1f x %.3f)"
+			% [glass[0].x, glass[1].x, scale])
+	var bar: Control = script.new()
+	if bar != null:
+		_check(absf(bar.row_height() - maxf(48.0, script.row_height_for(glass[0], glass[1]))) < 0.01,
+			"the live row height is the live glass's answer (%.2f)" % bar.row_height())
+		bar.free()
+	# The law must not go back to the screen: a source leg, because a headless
+	# run reports no screen and would agree by accident.
+	var src: String = FileAccess.get_file_as_string(BAR_SCRIPT)
+	_check(not src.contains("UIStyles.tap_floor()"),
+		"the bar does not read the OS-size tap floor any more")
+	_check(src.contains("PointerLaw.glass_sizes()"),
+		"it reads the glass pair from the one law")
+
+
 func _leg_last_row_reachable() -> void:
 	await _mount()
 	if _bar == null:
