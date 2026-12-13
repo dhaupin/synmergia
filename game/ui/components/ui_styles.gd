@@ -474,6 +474,20 @@ static func tap_slop() -> float:
 ## three panes each dressed their own bar before this. One width, one dress.
 const SCROLLBAR_WIDTH: int = 14
 
+## THE WHOLE-ROW CUT (round 109): how tall a scrolling body may be so it ends on
+## a row edge. A body 434 px tall over a 48 px pitch draws nine rows and a 2 px
+## sliver of the tenth (the character body's 800x450 frame). This lived on
+## `CharacterPanel` only, so the NEXT scroll body repeated it -- the bag's scroll
+## end showed its own sliver in round 108. One source now, so a body that
+## scrolls asks THIS. Never returns more than it was given.
+static func snap_body_height(available: float, pitch: float) -> float:
+	if available <= 0.0 or pitch <= 0.0:
+		return 0.0
+	var rows: float = floorf((available + 0.5) / pitch)
+	if rows < 1.0:
+		rows = 1.0
+	return minf(rows * pitch, available)
+
 ## Dress a scroll body's bar so a player can SEE it and DRAG it: the authored
 ## width, and the palette's own boxes (a stock grey bar on a dark panel reads as
 ## nothing). Every body that scrolls calls this -- the character body, the bag,
@@ -662,10 +676,22 @@ static func create_tab_row(tabs: Array, on_select: Callable = Callable()) -> HBo
 		btn.name = "Tab%d" % i
 		btn.button_group = group
 		btn.button_pressed = i == 0
-		if on_select.is_valid():
-			btn.pressed.connect(on_select.bind(tab.get("id", i)))
+		btn.pressed.connect(_on_tab_stop_pressed.bind(btn, on_select, tab.get("id", i)))
 		row.add_child(btn)
 	return row
+
+## THE ROW OWNS WHICH STOP IS CHOSEN. A tab is a TOGGLE, and a press arrives two
+## ways: a pointer click (which toggles the button itself) and an emitted
+## `pressed` (the door's a11y activate, a script). On the second way the section
+## changed while the lit stop stayed on the old tab, so a round-108 800x450
+## frame showed a gold FOCUS ring on the pressed tab BESIDE the lit old one --
+## two stops read as chosen. Setting `button_pressed` here makes the chosen state
+## follow the press on every path (the ButtonGroup unpresses the rest), so the
+## ring and the lit box are never two different stops.
+static func _on_tab_stop_pressed(btn: Button, on_select: Callable, tab_id: Variant) -> void:
+	btn.button_pressed = true
+	if on_select.is_valid():
+		on_select.call(tab_id)
 
 static func create_list_item(text: String, subtext: String = "", icon: String = "") -> String:
 	var display := text

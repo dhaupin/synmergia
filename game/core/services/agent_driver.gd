@@ -810,6 +810,8 @@ func _act_verb(verb: String, args: Dictionary, principal: String = "") -> Dictio
 			return _verb_party_leave(player)
 		"interact":
 			return _verb_interact(player)
+		"walk_to":
+			return _verb_walk_to(args, player)
 		"see":
 			return _verb_see(args)
 	if args.has("verb"):
@@ -881,6 +883,264 @@ func _verb_stop(body: Node) -> Dictionary:
 		return {"ok": true}
 	_release_moves()
 	return {"ok": true}
+
+
+# -- walk_to ---------------------------------------------------------------
+
+## WALK-TO: one bounded, steered walk the door owns.
+##
+## A rig had only `move` (hold a stick) and `look` (turn by a delta), so to
+## reach a banker 21-25 m away it had to close the control loop itself over
+## HTTP -- and the two panes that need a body NEARBY (the vault behind the
+## banker gate, the vendor behind its range law) were never framed. This verb
+## is that loop, once, on the authority side: aim with the BODY's own
+## `facing_yaw` (the same static the wire publishes as `bearing_deg`), hold the
+## body's own virtual stick, watch the gap on a sample clock, and answer on
+## ARRIVAL -- never on "I set a stick".
+##
+## It is parked like `wait_for` (a walk outlives one frame), so it answers when
+## there is something to answer. Three honest endings: arrived, timed out, and
+## stalled (the gap stopped closing for WALK_STALL_SAMPLES samples and the
+## bounded side-step did not clear it). Every ending RELEASES the stick and
+## puts the body back the way it was found: a human body that was reading the
+## keyboard reads it again (a plain `stop` left it on virtual input, which is a
+## silent dead keyboard).
+const WALK_STAND_M: float = 2.0
+const WALK_TIMEOUT_MS: int = 20000
+## The door's own transport budget is 30 s; a walk that outlives it answers 504
+## and leaves a body walking, so the walk's ceiling stays under it.
+const WALK_MAX_MS: int = 25000
+const WALK_SAMPLE_MS: int = 150
+const WALK_FLAT_M: float = 0.05
+const WALK_STALL_SAMPLES: int = 6
+const WALK_DETOUR_DEG: float = 55.0
+const WALK_DETOUR_MS: int = 600
+const WALK_MAX_DETOURS: int = 6
+
+var _walks: Array = []
+## The request a running act answers to. walk_to answers frames later, and it
+## must not smuggle the id through the payload: `move` REFUSES any key it does
+## not know, so an injected `__request_id` made every move answer "unknown move
+## key" (test_agent_body_door_spec caught it). One field, main thread only.
+var _pending_request_id: int = -1
+
+## Park a walk. The answer is the ARRIVAL (or the refusal), so the caller gets
+## one sentence it can trust instead of an `ok:true` over a body that moved
+## 0.00 m.
+func _verb_walk_to(args: Dictionary, body: Node) -> Dictionary:
+	# The answer lands frames later, so it needs the request to answer TO. A
+	# fire-and-forget caller has nowhere to report the arrival; say so instead
+	# of starting a walk nobody can hear about.
+	var request_id: int = _pending_request_id
+	if request_id < 0:
+		return {"ok": false, "reason": "walk_to answers over the door's request channel; send it to /act so the arrival has somewhere to go"}
+	if body == null or not is_instance_valid(body) or not (body is Node3D):
+		return {"ok": false, "reason": "walk_to needs a live body (none in this seat)"}
+	if not body.has_method("set_virtual_input"):
+		return {"ok": false, "reason": "this body has no walk law (no set_virtual_input): walk_to cannot steer it"}
+	if not body.has_method("facing_yaw") or not ("look_yaw" in body):
+		return {"ok": false, "reason": "this body has no facing law (look_yaw / facing_yaw): walk_to cannot aim it"}
+	var found: Dictionary = _walk_point(args, body)
+	if not bool(found.get("ok", false)):
+		return found
+	var point: Vector3 = found["point"]
+	var stand: float = maxf(0.5, float(args.get("stand", WALK_STAND_M)))
+	var job: Dictionary = {
+		"id": request_id,
+		"body": body,
+		"was_virtual": bool(body.has_virtual_input()) if body.has_method("has_virtual_input") else false,
+		"point": point,
+		"label": String(found.get("label", "the point")),
+		"stand": stand,
+		"sprint": bool(args.get("sprint", false)),
+		"deadline": Time.get_ticks_msec() + clampi(int(args.get("timeout_ms", WALK_TIMEOUT_MS)), 1000, WALK_MAX_MS),
+		"start_gap": (body as Node3D).global_position.distance_to(point),
+		"last_ms": 0,
+		"last_gap": -1.0,
+		"flat": 0,
+		"samples": 0,
+		"detours": 0,
+		"detour_until": 0,
+		"detour_yaw": 0.0,
+	}
+	_walks.append(job)
+	return {"__parked": true}
+
+## Where to walk, from one of three named things -- never a guess. `npc` is an
+## NPCData id (the same id a quest targets); `handle` is a `world:` handle; `at`
+## is a point. An unknown id is a REFUSAL by name, because a walk to nothing
+## would time out and blame the world.
+func _walk_point(args: Dictionary, body: Node) -> Dictionary:
+	if args.has("at"):
+		var raw = args["at"]
+		if raw is Vector3:
+			return {"ok": true, "point": raw, "label": "the point %.1f, %.1f, %.1f" % [raw.x, raw.y, raw.z]}
+		if raw is Dictionary and raw.has("x") and raw.has("y") and raw.has("z"):
+			var p := Vector3(float(raw["x"]), float(raw["y"]), float(raw["z"]))
+			return {"ok": true, "point": p, "label": "the point %.1f, %.1f, %.1f" % [p.x, p.y, p.z]}
+		return {"ok": false, "reason": "'at' must be {x, y, z} (or a Vector3): got %s" % str(raw)}
+	var want: String = ""
+	var by_npc: bool = false
+	if args.has("npc"):
+		want = String(args["npc"]).strip_edges()
+		by_npc = true
+	elif args.has("handle"):
+		want = String(args["handle"]).strip_edges().trim_prefix("world:")
+	if want == "":
+		return {"ok": false, "reason": "walk_to needs one of 'npc' (an NPCData id), 'handle' (a world: handle) or 'at' ({x, y, z})"}
+	var es := get_node_or_null("/root/EntityService")
+	if es == null:
+		return {"ok": false, "reason": "no EntityService: there are no bodies to walk to"}
+	var here: Vector3 = (body as Node3D).global_position
+	var best: Node3D = null
+	var best_d: float = INF
+	if not by_npc:
+		var one = es.get_entity(want) if es.has_method("get_entity") else null
+		if one is Node3D:
+			best = one as Node3D
+	else:
+		var roster: Array = es.get_all_npcs() if es.has_method("get_all_npcs") else []
+		for e in roster:
+			if not (e is Node3D) or not is_instance_valid(e):
+				continue
+			if not _is_npc_id(e, want):
+				continue
+			var d: float = (e as Node3D).global_position.distance_to(here)
+			if d < best_d:
+				best_d = d
+				best = e as Node3D
+	if best == null:
+		var what: String = "NPC '%s'" % want if by_npc else "world handle '%s'" % want
+		return {"ok": false, "reason": "no live body answers %s, so walk_to has nothing to aim at" % what}
+	return {"ok": true, "point": best.global_position, "label": want}
+
+## An NPC body answers to its NPCData id, its entity id and its display name --
+## the three ids the rest of the game calls it by. One place, so the walk and
+## the wire never disagree about who a body is.
+func _is_npc_id(npc: Node, want: String) -> bool:
+	if "entity_id" in npc and String(npc.entity_id) == want:
+		return true
+	if "npc_id" in npc and String(npc.npc_id) == want:
+		return true
+	if "npc_data" in npc and npc.npc_data != null:
+		var data = npc.npc_data
+		if "id" in data and String(data.id) == want:
+			return true
+		if "display_name" in data and String(data.display_name).to_lower() == want.to_lower():
+			return true
+	return false
+
+## A held walk, ticked on the render clock like `wait_for`. One step is: aim
+## (the body's own bearing, or the bounded side-step while a detour is armed),
+## then hold the stick. The gap is sampled on a clock, not every frame, so a
+## stall is a measurement and not a guess.
+func _tick_walks() -> void:
+	if _walks.is_empty():
+		return
+	var now: int = Time.get_ticks_msec()
+	var keep: Array = []
+	for job in _walks:
+		var body = job["body"]
+		var request_id: int = int(job["id"])
+		if body == null or not is_instance_valid(body) or not (body is Node3D):
+			_respond(request_id, {"ok": false, "arrived": false, "reason": "the body walking to '%s' went away" % job["label"]})
+			continue
+		var point: Vector3 = job["point"]
+		var stand: float = float(job["stand"])
+		var gap: float = (body as Node3D).global_position.distance_to(point)
+		if gap <= stand:
+			_walk_end(job)
+			_respond(request_id, {
+				"ok": true, "reason": "", "arrived": true,
+				"target": job["label"], "distance_m": snappedf(gap, 0.01),
+				"stand_m": stand, "started_m": snappedf(float(job["start_gap"]), 0.01),
+				"samples": int(job["samples"]), "detours": int(job["detours"]),
+			})
+			continue
+		if now >= int(job["deadline"]):
+			_walk_end(job)
+			_respond(request_id, {
+				"ok": false, "arrived": false, "target": job["label"],
+				"distance_m": snappedf(gap, 0.01), "stand_m": stand,
+				"reason": "timed out walking to '%s': still %.1f m away (closed %.1f m of %.1f m)" % [
+					job["label"], gap, float(job["start_gap"]) - gap, float(job["start_gap"])],
+			})
+			continue
+		# AIM ONCE, THEN HOLD (the shape the walk gate proved). Writing the
+		# bearing every frame re-aims inside one physics step and the body
+		# stutters in place; the bearing is re-taken when a side-step ends.
+		if not bool(job.get("aimed", false)):
+			job["aimed"] = true
+			_walk_aim(job)
+		elif bool(job.get("detouring", false)) and now >= int(job["detour_until"]):
+			job["detouring"] = false
+			_walk_aim(job)
+		if now - int(job["last_ms"]) >= WALK_SAMPLE_MS:
+			job["last_ms"] = now
+			job["samples"] = int(job["samples"]) + 1
+			var last: float = float(job["last_gap"])
+			if last >= 0.0 and absf(gap - last) < WALK_FLAT_M:
+				job["flat"] = int(job["flat"]) + 1
+			else:
+				job["flat"] = 0
+			job["last_gap"] = gap
+			if int(job["flat"]) >= WALK_STALL_SAMPLES:
+				if int(job["detours"]) >= WALK_MAX_DETOURS:
+					_walk_end(job)
+					_respond(request_id, {
+						"ok": false, "arrived": false, "target": job["label"],
+						"distance_m": snappedf(gap, 0.01), "stand_m": stand,
+						"reason": "stalled walking to '%s': the gap stopped closing at %.1f m after %d side-steps (something is in the way, or the way is not walkable)" % [
+							job["label"], gap, int(job["detours"])],
+					})
+					continue
+				job["detours"] = int(job["detours"]) + 1
+				job["flat"] = 0
+				job["detouring"] = true
+				job["detour_until"] = now + WALK_DETOUR_MS
+				var side: float = 1.0 if int(job["detours"]) % 2 == 1 else -1.0
+				job["detour_yaw"] = _walk_bearing(body, point) + deg_to_rad(WALK_DETOUR_DEG) * side
+				_walk_aim(job)
+		_walk_hold(job)
+		keep.append(job)
+	_walks = keep
+
+## Aim the body at its target (or at the armed side-step). The body sets its
+## own `look_yaw` -- what `apply_spawn_facing` and the walk gate both do -- so
+## the camera's per-frame re-derivation agrees with it.
+func _walk_aim(job: Dictionary) -> void:
+	var body = job["body"]
+	var yaw: float = float(job["detour_yaw"]) if bool(job.get("detouring", false)) else _walk_bearing(body, job["point"])
+	body.set("look_yaw", yaw)
+
+## Hold the stick. Called every tick, and it writes the SAME vector, so it is
+## an idempotent hold and not a re-aim.
+func _walk_hold(job: Dictionary) -> void:
+	var body = job["body"]
+	if body != null and is_instance_valid(body) and body.has_method("set_virtual_input"):
+		body.set_virtual_input(Vector2(0.0, 1.0), bool(job["sprint"]))
+
+## The yaw that faces a point, from the BODY's own tangent frame and its own
+## `facing_yaw`. One formula, the body's.
+func _walk_bearing(body: Node, point: Vector3) -> float:
+	var up: Vector3 = Vector3.UP
+	if body.has_method("planet_up"):
+		up = body.planet_up()
+	elif "up_direction" in body:
+		up = body.up_direction
+	return float(body.facing_yaw(up, point - (body as Node3D).global_position))
+
+## Stop the stick and RESTORE the input source. `stop` only zeroes the stick,
+## which leaves a human body on virtual input -- the keyboard goes dead and the
+## player has to relog to move.
+func _walk_end(job: Dictionary) -> void:
+	var body = job["body"]
+	if body == null or not is_instance_valid(body):
+		return
+	if body.has_method("set_virtual_input"):
+		body.set_virtual_input(Vector2.ZERO, false)
+	if not bool(job.get("was_virtual", false)) and body.has_method("clear_virtual_input"):
+		body.clear_virtual_input()
 
 ## One-shot actions (jump / crouch / dodge / dismount). An agent body owns
 ## its own queue, so its jump cannot leak into the human body through the
@@ -1603,6 +1863,7 @@ func _process(_delta: float) -> void:
 	_drain_queue(paused_now)
 	if not paused_now:
 		_tick_waits()
+		_tick_walks()
 
 func _drain_queue(paused_now: bool = false) -> void:
 	_mutex.lock()
@@ -1622,7 +1883,15 @@ func _drain_queue(paused_now: bool = false) -> void:
 			"observe":
 				_respond(int(req["id"]), observe(String(args.get("principal", ""))))
 			"act":
-				_respond(int(req["id"]), act(String(args.get("id", "")), args.get("args", {})))
+				# The request id rides WITH the act so a verb that answers frames
+				# later (walk_to) has somewhere to answer. A verb that parks says
+				# so with `__parked`, and this drain leaves the response to it.
+				var act_args: Dictionary = args.get("args", {}) if args.get("args", {}) is Dictionary else {}
+				_pending_request_id = int(req["id"])
+				var answer: Dictionary = act(String(args.get("id", "")), act_args)
+				_pending_request_id = -1
+				if not bool(answer.get("__parked", false)):
+					_respond(int(req["id"]), answer)
 			"events":
 				_respond(int(req["id"]), events_reply(int(args.get("since", -1))))
 			"wait_for":

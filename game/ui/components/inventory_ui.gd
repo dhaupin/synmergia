@@ -22,6 +22,12 @@ const SLOT_MIN: float = 50.0
 static func cell_size() -> float:
 	return maxf(SLOT_MIN, UIStyles.tap_floor())
 
+## THE ROW PITCH: one cell plus the grid's own gap, as ONE number. The gap is the
+## `xs` rung (the theme's default GridContainer separation was a literal 4 that
+## no rule owned), so the drawn gap and the whole-row cut can never disagree.
+static func row_pitch() -> float:
+	return cell_size() + float(UIStyles.space("xs"))
+
 ## THE DOCK: the bag is a right-docked sheet with a stated width and a height
 ## that is clamped to the frame, so its action row is always on screen.
 const BAG_W: float = 440.0
@@ -30,6 +36,9 @@ const DOCK_MARGIN: float = 12.0
 ## The smallest sheet worth showing on a narrow or short frame.
 const BAG_MIN_W: float = 280.0
 const BAG_MIN_H: float = 240.0
+## The grid body's floor before the whole-row cut: three rows are reachable on
+## the shortest frame the sheet fits in.
+const SCROLL_FLOOR: float = 60.0
 
 var _grid: GridContainer
 ## The grid rides a scroll box: on a short frame the cells scroll instead of
@@ -199,6 +208,34 @@ func _dock_panel(panel: PanelContainer) -> void:
 	# action row left the screen. The scroll box takes the difference, which is
 	# what it is for.
 	panel.set_deferred("size", _docked_size)
+	# The grid body is cut to whole rows after the box has laid out.
+	_snap_grid_body()
+
+## THE WHOLE-ROW CUT, applied to the bag (round 109): the scroll body is a whole
+## number of cell rows, so the scroll END never shows a sliver of the next row.
+## The law is `UIStyles.snap_body_height` -- the same one the character body
+## uses. A body snapped for a smaller glass regrows here first, so the snap is a
+## function of the glass and never a ratchet.
+func _snap_grid_body() -> void:
+	if _scroll == null or not is_instance_valid(_scroll) or not is_inside_tree():
+		return
+	var pitch: float = row_pitch()
+	if pitch <= 0.0:
+		return
+	# Regrow: the floor and the expand flag are reset, then the box lays out.
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.custom_minimum_size.y = SCROLL_FLOOR
+	await get_tree().process_frame
+	if _scroll == null or not is_instance_valid(_scroll):
+		return
+	var available: float = _scroll.size.y
+	var snapped: float = UIStyles.snap_body_height(available, pitch)
+	if snapped <= 0.0 or snapped >= available - 0.5:
+		return
+	_scroll.custom_minimum_size.y = snapped
+	# Fill, never expand: an expanding body is stretched back to the sliver the
+	# snap just removed (the character body's own lesson).
+	_scroll.size_flags_vertical = Control.SIZE_FILL
 
 ## The minimap's DRAWN rect, or an empty rect when there is no map at all.
 ## The disk is a HUD child (not a service). Its RECT is the keep-out, not its
@@ -266,13 +303,17 @@ func _setup_content() -> void:
 	# than its content, so a 120 px floor put the sheet's minimum at 336 px and
 	# a 450 px frame had 298 px to give (measured: the bag covered the self
 	# frame). 60 px keeps three rows reachable and lets the sheet fit.
-	_scroll.custom_minimum_size.y = 60.0
+	_scroll.custom_minimum_size.y = SCROLL_FLOOR
 	main.add_child(_scroll)
 
 	_grid = GridContainer.new()
 	_grid.name = "Grid"
 	_grid.columns = COLS
 	_grid.custom_minimum_size.y = cell_size() * ROWS
+	# The gap is the `xs` rung, the same one `row_pitch()` adds: the cells and
+	# the pitch are one law, not a theme default plus a guess.
+	_grid.add_theme_constant_override("h_separation", int(UIStyles.space("xs")))
+	_grid.add_theme_constant_override("v_separation", int(UIStyles.space("xs")))
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	# THE BAR A FINGER CAN FIND (round 108): the bag's own bar drew a 5 px

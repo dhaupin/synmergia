@@ -149,12 +149,14 @@ func _setup_content() -> void:
 ## One page at a time: the row says which, the pages only follow. The first
 ## tab is already pressed by the row's own law, so this runs once at build too.
 ##
-## KNOWN, OPEN (round 108): after a section change, `Members` keeps a gold
-## FOCUS ring while the chosen stop is the lit one, so two stops look chosen in
-## the 800x450 frame. `grab_focus()` on the chosen tab, immediate and deferred,
-## did NOT move it (two frames read), so the ring is not this handler's to move --
-## the owner is the page-hide focus release in the shared TabButton law, which is
-## `ui_styles.gd`'s file, not this one. Recorded rather than papered over.
+## CLOSED (round 109). The round-108 frame showed a gold FOCUS ring on a tab
+## beside the LIT old one -- two stops looked chosen. The owner was NOT this
+## handler and not the page-hide focus release: a tab is a TOGGLE, and a press
+## that arrives as an emitted `pressed` (the door's a11y activate, a script)
+## changed the section while `button_pressed` stayed on the old tab. The shared
+## tab row now owns the chosen state (`UIStyles.create_tab_row` sets
+## `button_pressed` on the pressed stop), so the lit box and the focus ring are
+## never two different stops. `test_tab_focus_law` is the gate.
 func _on_section_selected(index: int) -> void:
 	for i in range(_page_boxes.size()):
 		var page: Control = _page_boxes[i]

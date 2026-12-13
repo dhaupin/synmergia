@@ -117,6 +117,16 @@ changes is only WHO TAKES THE PICTURE. Choose a mode by whether you need pixels.
 | **dev container (noVNC)** | a person clicking in a browser tab | the X display | PrintScreen writes `game/captures/screenshots/` |
 | **browser / wasm** | the shipped client | in-page engine, or eyestruct from outside | `mode: "image"`, `provider: "engine"` / `"eyestruct"` / `"session"` |
 
+**A rig walks with `walk_to`.** Closing a 20-50 m gap used to be the client's
+job: `move` holds a stick and `look` turns, and a rig had to run the homing loop
+itself over HTTP. The door now owns that loop once: `act {"id": "walk_to",
+"value": {"npc": "npc_banker_village", "stand": 2.5}}` (or `handle`/`at`). It
+aims with the BODY's own `facing_yaw`, holds the body's own stick, and ANSWERS
+ON ARRIVAL -- `arrived`, `distance_m`, `stand_m` -- or by name (`stalled`,
+`timed out`), inside a bounded budget with bounded side-steps. Every ending
+releases the stick AND restores the input source, so a human body reads its
+keyboard again. `test_agent_walk_to` is the gate.
+
 **1. Headless -- fast, honest, blind.**
 
 ```bash

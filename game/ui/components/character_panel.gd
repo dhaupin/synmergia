@@ -398,16 +398,12 @@ static func equip_row_height() -> float:
 
 
 ## THE WHOLE-ROW CUT: how tall the list body may be so it ends on a row edge.
-## A body 434 px tall over a 48 px pitch draws nine rows and a 2 px sliver of the
-## tenth, which a 800x450 frame read as a broken list; 432 px draws nine rows and
-## nothing else. Never returns more than it was given.
+## The law is `UIStyles.snap_body_height` -- ONE source for every scroll body
+## (round 109 moved it off this pane, because the bag kept the same sliver).
+## Kept as a named delegate so a caller that reads the panel's own law still
+## reads the same number.
 static func snapped_body_height(available: float, pitch: float) -> float:
-	if available <= 0.0 or pitch <= 0.0:
-		return 0.0
-	var rows: float = floorf((available + 0.5) / pitch)
-	if rows < 1.0:
-		rows = 1.0
-	return minf(rows * pitch, available)
+	return UIStyles.snap_body_height(available, pitch)
 
 func _setup_inventory_tab() -> void:
 	var container: ScrollContainer = _tab_contents.get(Tab.INVENTORY)

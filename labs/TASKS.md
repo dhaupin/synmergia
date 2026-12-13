@@ -18,6 +18,63 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-13j -- round 109: the door walks, and the two panes nobody had framed
+
+Committed `95e1089f`, pushed to `cairn`.
+
+1. **THE DOOR OWNS ONE WALK: `walk_to`.** The bank and the vendor were never
+   framed because a body stood 21-56 m from the NPC they need, and the wire had
+   only `move` (hold a stick) and `look` (turn): the homing loop belonged to the
+   client, and no rig ran it. `walk_to {npc|handle|at, stand, timeout_ms}` aims
+   with the BODY's own `facing_yaw` (the static `_target_block` already
+   publishes as `bearing_deg`), holds the body's own virtual stick, samples the
+   gap on a clock and answers ON ARRIVAL -- or `stalled`/`timed out` by name,
+   inside a 25 s ceiling and at most 6 bounded 55 deg side-steps. It is parked
+   like `wait_for`, so the answer lands frames later on the request's own id.
+   Two traps fixed on the way: the id must NOT be injected into the act args
+   (`move` REFUSES an unknown key, so `move` broke the moment it was -- caught by
+   `test_agent_body_door_spec`), and every ending must `clear_virtual_input`,
+   because a plain `stop` leaves a HUMAN body on virtual input -- a dead
+   keyboard. `test_agent_walk_to` (13 legs) walks 7 m to a mark, refuses an
+   unknown npc and a targetless walk by name, refuses a direct `act` (no request
+   to answer to), and proves a 40 m wall ends the walk by name with the stick
+   released. Measured live on the 800x450 rig: closed 45.7 m of 56.2 m in 24 s,
+   then 10.3 m of 10.27 m to 2.5 m -- `arrived`.
+2. **THE TWO LEFTOVERS FROM ROUND 108.** (a) The whole-row cut is now ONE law,
+   `UIStyles.snap_body_height` (`CharacterPanel.snapped_body_height` delegates
+   to it) and the bag wears it: measured 270.0 units = 5.000 rows of a 54.0
+   pitch; with the call reverted the same leg reads 283.0 = 5.241 and fails -- a
+   reproduced red. (b) The Guild tab ring was NOT the pane's handler. Clicking
+   with a pointer was already sound; a tab pressed through the a11y activate
+   path (`focus` then `pressed.emit()`) changed the section while
+   `button_pressed` stayed on the OLD tab, so the ring and the lit stop were two
+   different stops. `create_tab_row` now sets `button_pressed` on the pressed
+   stop before calling `on_select`: the row owns which stop is chosen on every
+   path. `test_tab_focus_law` (10 legs) builds the real GuildUI and walks the
+   click, the no-pointer press and the keyboard.
+3. **BANK AND VENDOR, FRAMED FOR THE FIRST TIME** (`artifacts/look/round109-a/`,
+   before; `-b/`, after; untracked). What the BEFORE frames proved, measured on
+   the 800x450 PNG: the bank board's border sat ON row 0 and column 0 (fill from
+   2,2) and the shop's was worse -- its own subtitle drew as `TARTER PLAINS`,
+   its prices as `749`, and the first item column was sliced, because the shop
+   had no rect of its own and hung off the canvas. Cells 30 px and 35 px against
+   a 44 px floor; tab rows 25 px; action/footer rows 25 px; the last row of both
+   grids sliced; and the bank drew 50 cells against its own `0/100` stamp.
+   AFTER: both boards seated at 250..549 x 44..405 (a margin on all four sides),
+   cells on the floor, tab and action rows on the floor, the grid body a whole
+   number of rows (the bank's last visible row 11..15 ends clean above Deposit),
+   and the bank's grid draws its vault's own size.
+4. **GATES:** `test_agent_walk_to test_agent_verbs test_agent_body_door_spec
+   test_bank_pane test_shop_pane test_equip_pane_rows test_tab_focus_law
+   test_ui_theme test_ui_buttons test_panel_contract test_touch_targets
+   test_parse_check` -> 12 passed, 0 failed (105 s). The new tests are registered
+   in `scripts/testsets.conf` (`[ui]`: bank, shop, tab focus; `[agent]`: walk_to).
+5. **STILL OPEN.** The shop's `Qty:` field is a stock `SpinBox`: its ^/v
+   steppers draw OUTSIDE the field as 8 px arrows with no announced name (the
+   same gap the a11y note recorded for unannotated SpinBoxes). Framed, not
+   fixed. A window resize while the bank or the shop is already open does not
+   re-seat it (the Guild law, unchanged).
+
 ## 2026-12-13i -- round 108: the floor is measured on the glass, and six panes
 
 Committed `d360d636`, pushed to `cairn`.

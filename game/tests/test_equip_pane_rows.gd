@@ -35,6 +35,10 @@
 #      800x450 confirmation frame read the 10th row cut mid-row at the body's
 #      bottom edge. The body's height is snapped to a whole number of rows, and
 #      a row is raised to the tap floor, so both laws agree about the pitch.
+#   N  THE WHOLE-ROW CUT IS ONE LAW (round 109). It lives on `UIStyles`, the
+#      character body delegates to it, and a real InventoryUI's scroll body is
+#      a whole number of cell rows -- the bag was the second body with the
+#      same sliver at its scroll end.
 #
 # Run:
 #   godot --headless --path game --script res://tests/test_equip_pane_rows.gd
@@ -569,6 +573,57 @@ func _test_whole_rows() -> void:
 			absf(first_row.custom_minimum_size.y - pitch) <= 0.01,
 			"row=%.2f" % first_row.custom_minimum_size.y)
 	panel.queue_free()
+	await process_frame
+
+	# THE LAW IS ONE SOURCE (round 109). Moving it off this pane is what stops
+	# the NEXT scroll body repeating the sliver, and the bag is that body. A
+	# second copy in the panel would pass every number above, so this grades the
+	# SOURCE, not the answer.
+	var panel_src: String = FileAccess.get_file_as_string("res://ui/components/character_panel.gd")
+	_check("the whole-row cut lives on UIStyles, not in this pane",
+		panel_src.contains("UIStyles.snap_body_height(")
+			and not panel_src.contains("floorf((available + 0.5) / pitch)"),
+		"delegates=%s" % str(panel_src.contains("UIStyles.snap_body_height(")))
+	_check("the shared law answers the pane's own number (434 over 48 is 432)",
+		absf(UIStyles.snap_body_height(434.0, 48.0)
+			- PanelScript.snapped_body_height(434.0, 48.0)) <= 0.01)
+	# The 800x450 glass as NUMBERS: a bag cell is the tap floor there (70.4
+	# units) and the pitch adds the `xs` gap, so a 450-unit body is six rows
+	# (446.4) instead of five rows and a 6-unit sliver of the sixth.
+	var bag_cell_450: float = maxf(50.0,
+		UIStyles.tap_floor_canvas(Vector2(800, 450), UIStyles.BASE_CANVAS))
+	var bag_pitch_450: float = bag_cell_450 + float(UIStyles.space("xs"))
+	var bag_snap_450: float = UIStyles.snap_body_height(450.0, bag_pitch_450)
+	_check("a 450-unit body at 800x450 cuts to six whole rows (%.1f units of a %.1f pitch)" % [
+		bag_snap_450, bag_pitch_450],
+		absf(bag_cell_450 - 70.4) <= 0.1
+			and absf(bag_snap_450 - 6.0 * bag_pitch_450) <= 0.01
+			and bag_snap_450 <= 450.0,
+		"cell=%.2f pitch=%.2f snap=%.2f" % [bag_cell_450, bag_pitch_450, bag_snap_450])
+
+	# THE BAG WEARS IT (round 109): a real InventoryUI's scroll body is a whole
+	# number of cell rows, so the scroll END never shows a sliver of the next row.
+	var bag_script: Script = load("res://ui/components/inventory_ui.gd")
+	var bag = bag_script.new()
+	root.add_child(bag)
+	await process_frame
+	bag.open("bag_row_probe")
+	for _i in range(6):
+		await process_frame
+	var bag_pitch: float = bag_script.row_pitch()
+	var scroll: ScrollContainer = bag.get("_scroll")
+	_check("the bag builds a scroll body and one row pitch (%.2f units)" % bag_pitch,
+		scroll != null and bag_pitch > 0.0, "pitch=%.2f" % bag_pitch)
+	if scroll != null and bag_pitch > 0.0:
+		var bag_body: float = scroll.size.y
+		var bag_rows: float = bag_body / bag_pitch
+		_check("the bag's body ends on a row edge (%.3f rows, body %.1f, pitch %.1f)" % [
+			bag_rows, bag_body, bag_pitch],
+			absf(bag_rows - roundf(bag_rows)) <= 0.02 or bag_body < bag_pitch,
+			"rows=%.3f body=%.2f" % [bag_rows, bag_body])
+		_check("the bag leg is not vacuous: the body is at least one row tall",
+			bag_body >= bag_pitch - 0.5, "body=%.2f pitch=%.2f" % [bag_body, bag_pitch])
+	bag.queue_free()
 	await process_frame
 
 

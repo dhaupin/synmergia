@@ -52,6 +52,9 @@ var _sell_btn: Button
 var _qty_spin: SpinBox
 var _qty_label: Label
 
+## The whole-row cut's own guard (never re-enter while writing the body).
+var _snapping: bool = false
+
 ## Selection state
 var _catalog: Array[Dictionary] = []
 var _sellable: Array[Dictionary] = []
@@ -59,7 +62,21 @@ var _selected_index: int = -1
 var _selected_type: Tab = Tab.BUY
 
 const COLS: int = 4
-const SLOT_SIZE: int = 56
+## THE AUTHORED MINIMUMS, and where the real number comes from. A cell, a tab
+## stop and the footer row are TAP TARGETS: the number that decides is
+## `UIStyles.tap_floor()` (the one physical law, measured on the GLASS this
+## game is in -- 44 screen px), and these constants are only the pane's own
+## floor under it. A literal here was the round-109 frame: 56-unit cells drew
+## 35 px and 40-unit tabs drew 25 px beside the Guild pane's 45.
+const SLOT_MIN: float = 56.0
+const TAB_MIN: float = 36.0
+const FOOTER_MIN: float = 44.0
+## The scroll body's floor while it is MEASURED: three rows stay reachable
+## even before the whole-row cut lands.
+const SCROLL_FLOOR: float = 60.0
+## The authored board, named ONCE: `set_panel_size` and the seat both read it.
+const PANEL_W: float = 480.0
+const PANEL_H: float = 580.0
 
 ## ============================================================================
 ## STATIC OPEN / CLOSE
@@ -68,12 +85,22 @@ const SLOT_SIZE: int = 56
 static func open_for_offering(player_id: String, offering, npc_data, npc_pos: Vector3) -> void:
 	if _instance == null:
 		_instance = load("res://ui/components/shop_ui.gd").new()
+		# A NAMED child: the panel stack is a tree other code walks by name
+		# (`BankUI`, `GuildUI`, ...), so the shop is not an anonymous `@ShopUI@12`.
+		_instance.name = "ShopUI"
 		# add_child triggers _ready() in-tree, which builds the panel UI.
 		# The previous manual _instance._ready() call ran BEFORE the node
 		# was in the tree, so every get_node/absolute-path lookup inside
 		# the panel build returned null (dead grid, no footer, no tabs).
-		var root: Window = Engine.get_main_loop().root
-		root.add_child(_instance)
+		# THE HOST (round 109). The shop used to mount on the root Window, OUTSIDE
+		# MenuManager's CanvasLayer, so the HUD (the character pane) drew OVER it:
+		# the 800x450 frame read the vendor board underneath the Hero frame and its
+		# own header. Mount it in the panel stack when that stack exists, so the
+		# one z-law (HUD 100 < chat 300 < menus 350 < panels 500) holds here too.
+		var host: Node = _panel_host()
+		if host == null:
+			return
+		host.add_child(_instance)
 
 	_instance._offering = offering
 	_instance._npc_data = npc_data
@@ -105,13 +132,26 @@ static func close_shop() -> void:
 ## LIFECYCLE
 ## ============================================================================
 
+## The node the board hangs under: the panel stack when there is one (so the
+## HUD cannot draw over the shop), else the root window (script mode, a probe).
+## STATIC: the open path is a static facade, and it is the only caller.
+static func _panel_host() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	var mm := tree.root.find_child("MenuManager", true, false)
+	if mm is Node:
+		return mm
+	return tree.root
+
 func _ready() -> void:
 	super._ready()
-	set_panel_size(Vector2(480, 580))
+	set_panel_size(Vector2(PANEL_W, PANEL_H))
 	set_title("Shop")
 	_setup_tabs()
 	_setup_grid()
 	_setup_footer()
+	_reset_scroll_body()
 
 
 ## Build the base "Panel" node. UIPanel's default _setup_panel() is a
@@ -121,7 +161,19 @@ func _ready() -> void:
 ## crashed on Nil (shop grid dead, no buy/sell possible).
 func _setup_panel() -> void:
 	set_title("Shop")
-	set_panel_size(Vector2(480, 580))
+	set_panel_size(Vector2(PANEL_W, PANEL_H))
+
+## THE ONE SEAT (round 109). The board had no rect of its own: mounted as a
+## bare Control, its 480x580 Panel centred on 0x0, so the 800x450 frame read
+## the content CLIPPED at the left edge -- the subtitle drew as `TARTER
+## PLAINS` (the S off-screen), prices as `749` for `1,749`, and the first item
+## column sliced in half. `seat_board` is the base's ONE implementation (the
+## Guild pane's seat); this pane only names its authored size. It also anchors
+## the pane when its host is a CanvasLayer, which is what gives the `Overlay`
+## scrim a rect (the frame showed the world undimmed behind the shop).
+func _seat_in_canvas() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	seat_board(Vector2(PANEL_W, PANEL_H))
 
 ## ============================================================================
 ## SETUP
@@ -137,7 +189,7 @@ func _setup_tabs() -> void:
 		{"id": Tab.BUY, "name": "Buy"},
 		{"id": Tab.SELL, "name": "Sell"}
 	])
-	tab_bar.custom_minimum_size.y = 40
+	tab_bar.custom_minimum_size.y = maxf(TAB_MIN, UIStyles.tap_floor())
 	main.add_child(tab_bar)
 	_tab_buy = tab_bar.get_node("Tab0") as Button
 	_tab_sell = tab_bar.get_node("Tab1") as Button
@@ -170,6 +222,9 @@ func _setup_tabs() -> void:
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main.add_child(_scroll)
+	# The whole-row cut rides the body's own resize: every layout that gives
+	# the body a new height re-cuts it, so a row is never sliced in half.
+	_scroll.resized.connect(_snap_scroll_body)
 
 	var scroll_content := HBoxContainer.new()
 	_scroll.add_child(scroll_content)
@@ -177,6 +232,11 @@ func _setup_tabs() -> void:
 	_item_grid = GridContainer.new()
 	_item_grid.name = "ItemGrid"
 	_item_grid.columns = COLS
+	# The grid's gap is STATED, not the theme default: the row pitch the
+	# whole-row cut reads is the cell plus THIS gap, so the two can never
+	# disagree about where a row ends.
+	_item_grid.add_theme_constant_override("h_separation", UIStyles.space("xs"))
+	_item_grid.add_theme_constant_override("v_separation", UIStyles.space("xs"))
 	scroll_content.add_child(_item_grid)
 
 	# Info label
@@ -189,7 +249,7 @@ func _setup_tabs() -> void:
 	# Footer
 	var footer := HBoxContainer.new()
 	footer.name = "Footer"
-	footer.custom_minimum_size.y = 44
+	footer.custom_minimum_size.y = maxf(FOOTER_MIN, UIStyles.tap_floor())
 	main.add_child(footer)
 
 	var qty_lbl := Label.new()
@@ -202,7 +262,7 @@ func _setup_tabs() -> void:
 	_qty_spin.min_value = 1
 	_qty_spin.max_value = 999
 	_qty_spin.value = 1
-	_qty_spin.custom_minimum_size.x = 70
+	_qty_spin.custom_minimum_size = Vector2(70, UIStyles.tap_floor())
 	_qty_spin.value_changed.connect(_on_qty_changed)
 	footer.add_child(_qty_spin)
 
@@ -212,19 +272,19 @@ func _setup_tabs() -> void:
 
 	_buy_btn = Button.new()
 	_buy_btn.text = "Buy"
-	_buy_btn.custom_minimum_size.x = 90
+	_buy_btn.custom_minimum_size = Vector2(90, UIStyles.tap_floor())
 	_buy_btn.pressed.connect(_on_buy_pressed)
 	footer.add_child(_buy_btn)
 
 	_sell_btn = Button.new()
 	_sell_btn.text = "Sell"
-	_sell_btn.custom_minimum_size.x = 90
+	_sell_btn.custom_minimum_size = Vector2(90, UIStyles.tap_floor())
 	_sell_btn.pressed.connect(_on_sell_pressed)
 	footer.add_child(_sell_btn)
 
 	var leave_btn := Button.new()
 	leave_btn.text = "Leave"
-	leave_btn.custom_minimum_size.x = 90
+	leave_btn.custom_minimum_size = Vector2(90, UIStyles.tap_floor())
 	leave_btn.pressed.connect(_on_leave_pressed)
 	footer.add_child(leave_btn)
 
@@ -381,6 +441,9 @@ func _refresh_grid() -> void:
 		slot.gui_input.connect(_on_slot_input.bind(slot_idx, _current_tab))
 		slot_idx += 1
 	_apply_buy_state(_selected_entry())
+	# The grid just changed shape (the shelf grew a row): cut the body again
+	# after this frame's layout, not against the old one.
+	call_deferred("_snap_scroll_body")
 
 ## The entry the cursor is on ({} when nothing is selected or the tab moved
 ## past the end -- a stale index must not read another row's verdict).
@@ -495,10 +558,53 @@ func _currency_label(cid: String) -> String:
 ## SLOT FACTORY
 ## ============================================================================
 
+## A cell is a tap target: the floor decides, the authored minimum is only the
+## pane's own lower bound. ONE answer, read by the cell, the icon and the row
+## pitch the whole-row cut measures.
+func _slot_size() -> float:
+	return maxf(SLOT_MIN, UIStyles.tap_floor())
+
+## The distance from one row's top to the next: the cell plus the grid's own
+## stated gap. The grid's `v_separation` is set from the same rung in
+## `_setup_tabs`, so a row edge is one number.
+func _row_pitch() -> float:
+	return _slot_size() + float(UIStyles.space("xs"))
+
+## Put the body back to a measured floor before a cut. A body left at the last
+## cut is never re-measured, so a bigger glass would keep the small pane's rows
+## (the character pane's shrink-loop lesson, same shape).
+func _reset_scroll_body() -> void:
+	if _scroll == null:
+		return
+	_scroll.custom_minimum_size.y = SCROLL_FLOOR
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+## THE WHOLE-ROW CUT: the 800x450 frame read the last item row as a slice
+## under `Select an item`, because the body took whatever height was left. The
+## bag wears the SAME law (`UIStyles.snap_body_height`); the pitch is this
+## pane's own (one number above), never a literal.
+func _snap_scroll_body() -> void:
+	if _scroll == null or _snapping:
+		return
+	var available: float = _scroll.size.y
+	var pitch: float = _row_pitch()
+	if available <= 0.0 or pitch <= 0.0:
+		return
+	var snapped: float = UIStyles.snap_body_height(available, pitch)
+	if snapped <= 0.0 or snapped >= available - 0.5:
+		return
+	_snapping = true
+	_scroll.custom_minimum_size.y = snapped
+	# Fill, never expand: an expanding body is stretched back to the half row
+	# the cut just removed, and the next resize cuts it again -- a loop.
+	_scroll.size_flags_vertical = Control.SIZE_FILL
+	_snapping = false
+
 func _make_slot(index: int) -> PanelContainer:
 	var slot := PanelContainer.new()
 	slot.name = "Slot_%d" % index
-	slot.custom_minimum_size = Vector2(SLOT_SIZE, SLOT_SIZE)
+	var cell: float = _slot_size()
+	slot.custom_minimum_size = Vector2(cell, cell)
 
 	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "sm", "xs"))
@@ -507,7 +613,7 @@ func _make_slot(index: int) -> PanelContainer:
 	icon.name = "Icon"
 	icon.visible = false
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.custom_minimum_size = Vector2(SLOT_SIZE - 8, SLOT_SIZE - 8)
+	icon.custom_minimum_size = Vector2(cell - float(UIStyles.space("xs")) * 2.0, cell - float(UIStyles.space("xs")) * 2.0)
 	slot.add_child(icon)
 
 	var qty_lbl := Label.new()
@@ -666,6 +772,8 @@ func _on_qty_changed(value: float) -> void:
 ## ============================================================================
 
 func _on_open() -> void:
+	_seat_in_canvas()
+	_reset_scroll_body()
 	_load_catalog()
 	_load_sellable()
 	_refresh_gold()
