@@ -92,6 +92,9 @@ var _focus_label: Label
 var _time_label: Label
 ## True once the plaque has read the live world clock (see `_seed_clock`).
 var _clock_seeded: bool = false
+## The words the plaque is showing. A minute tick compares against THIS and
+## rewrites only when the time moved, so the readout is not rebuilt per frame.
+var _clock_words: String = ""
 var _layer_toggle_container: HFlowContainer
 var _high_contrast: bool = false
 var _context_menu: PopupMenu
@@ -975,7 +978,32 @@ func _apply_zone_backdrop(zone_data) -> void:
 func _on_time_changed(_time_of_day, hour) -> void:
 	if _time_label == null:
 		return
-	_time_label.text = ClockReadout.words(int(hour), _world_minute())
+	write_clock(int(hour), _world_minute())
+
+
+## THE MINUTE TICK (round 100). `time_changed` fires only when the PHASE flips
+## (dawn / day / dusk / night), so a plaque that listened to it alone could read
+## 03:00 at 03:59 -- measured: up to one hour of lag inside a single phase. The
+## 2 Hz readout tick re-reads the world's OWN minute and passes it here; this
+## writer is the one place the plaque's words change, and it does nothing when
+## the time has not moved (no per-frame string rebuild).
+func write_clock(hour: int, minute: int) -> void:
+	if _time_label == null:
+		return
+	var words: String = ClockReadout.words(hour, minute)
+	if words == _clock_words and _time_label.text == words:
+		return
+	_clock_words = words
+	_time_label.text = words
+
+
+## Read the world clock once and hand it to `write_clock`. A body with no clock
+## keeps the UNSET placeholder rather than a fabricated 00:00.
+func _tick_clock() -> void:
+	var ws := _world_service()
+	if ws == null or not ws.has_method("get_current_hour"):
+		return
+	write_clock(int(ws.get_current_hour()), _world_minute())
 
 
 ## The world's own minute. `time_changed` carries the hour only (the phase is
@@ -998,7 +1026,7 @@ func _seed_clock() -> void:
 	var ws := _world_service()
 	if ws == null or not ws.has_method("get_current_hour"):
 		return
-	_time_label.text = ClockReadout.words(int(ws.get_current_hour()),
+	write_clock(int(ws.get_current_hour()),
 		(int(ws.get("world_time_minutes")) if "world_time_minutes" in ws else 0) % 60)
 	_clock_seeded = ClockReadout.is_time(_time_label.text)
 
@@ -1057,11 +1085,13 @@ func _process(delta: float) -> void:
 		_seed_clock()
 	_update_player_marker()
 	_update_marker_positions()
-	# The readout is a 2 Hz label, not a per-frame string rebuild.
+	# The readout is a 2 Hz label, not a per-frame string rebuild. The clock
+	# rides the same tick: a phase signal is not a minute hand.
 	_focus_accum += delta
 	if _focus_accum >= 0.5:
 		_focus_accum = 0.0
 		_update_focus_label()
+		_tick_clock()
 
 func _update_player_marker() -> void:
 	if not _player_marker:

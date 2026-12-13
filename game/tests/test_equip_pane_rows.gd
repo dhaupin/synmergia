@@ -24,9 +24,21 @@
 #   G  The row's type size is a THEME RUNG (text scale, not a literal).
 #   H  THE EQUIP TAB REPAINTS WHEN SHOWN, through the live service path -- the
 #      leg that was red on HEAD (the tab painted only on a bag signal).
+#   I  THE LAST ROW IS REACHABLE: sixteen rows are taller than the tab body, so
+#      the tab scrolls, and after scrolling to the end the LAST row is inside
+#      the PANEL BOX. (A round-98 frame showed the last row cut at the panel's
+#      bottom edge; the measurement says the scroll was already sound and the
+#      cut row was mid-scroll. The leg exists so a real clip cannot come back.)
+#   J  ONE DIALOG: the HUD scene ships no `DialogUI` node -- the panel lives in
+#      `MenuManager`'s registry -- and no other scene may add a second copy.
 #
 # Run:
 #   godot --headless --path game --script res://tests/test_equip_pane_rows.gd
+#
+# Two measured traps in leg I, both of which made it read EMPTY geometry: a
+# root-less Control lays out at ZERO, and `UIPanel._ready` sets `visible = false`,
+# so a HIDDEN panel never lays its children out at all. The probe opens the
+# panel and sizes it before it measures a rect.
 #
 # Exit 0 = every leg passed. Any FAIL exits 1; zero checks exits 2.
 extends SceneTree
@@ -38,6 +50,8 @@ const UIStyles := preload("res://ui/components/ui_styles.gd")
 
 const TABLET_PATH := "res://data/accessories/acc_tablet_wayfarer.tres"
 const DATA_ROOT := "res://data"
+const HUD_SCENE_PATH := "res://ui/hud/hud_layer.tscn"
+const MENU_MANAGER_PATH := "res://ui/components/menu_manager.gd"
 const EMPTY_TEXT := "[Empty]"
 
 var _checks: int = 0
@@ -81,6 +95,8 @@ func _run() -> void:
 	await _test_empty_reads_empty()
 	_test_font_is_a_rung()
 	await _test_repaint_on_show()
+	await _test_last_row_is_reachable()
+	_test_one_dialog()
 	_finish()
 
 
@@ -278,6 +294,110 @@ func _test_repaint_on_show() -> void:
 	panel.queue_free()
 	body.queue_free()
 	await process_frame
+
+
+## I. The last of sixteen rows is reachable by the tab's own scroll.
+func _test_last_row_is_reachable() -> void:
+	print("-- I the last row is reachable")
+	var panel = await _build_panel()
+	if panel == null:
+		_check("the panel builds its Equipment tab for the scroll leg", false)
+		return
+	# TWO measured traps, both of which made this section read empty geometry:
+	# a root-less Control lays out at ZERO (body 548x0, panel 0x0, rows at 0,0),
+	# and `UIPanel._ready` sets `visible = false`, so a HIDDEN panel never lays
+	# its children out at all. The panel has to be OPEN, which is the state the
+	# player reads it in.
+	panel.size = Vector2(620.0, 550.0)
+	panel.position = Vector2.ZERO
+	panel.visible = true
+	panel.call("_show_tab", PanelScript.Tab.EQUIP)
+	await process_frame
+	await process_frame
+	await process_frame
+	var container: ScrollContainer = panel.get("_tab_contents").get(PanelScript.Tab.EQUIP)
+	var area: Node = _equip_area(panel)
+	_check("the Equipment tab body is a ScrollContainer", container != null)
+	if container == null or area == null or area.get_child_count() < 2:
+		_check("the Equipment tab has rows to scroll through", false)
+		panel.queue_free()
+		return
+	var first: Control = area.get_child(0)
+	var last: Control = area.get_child(area.get_child_count() - 1)
+	var body: Rect2 = container.get_global_rect()
+	var frame: Rect2 = panel.get_global_rect()
+	# Where a row may be READ: the tab body AND the panel both have to hold it.
+	var first_top_in: bool = body.encloses(first.get_global_rect())
+	var last_top_in: bool = body.encloses(last.get_global_rect())
+	var bar: VScrollBar = container.get_v_scroll_bar()
+	_check("sixteen rows are taller than the tab body, so the tab SCROLLS (%d rows, body %.0f px, content %.0f px)" % [
+			area.get_child_count(), body.size.y, bar.max_value],
+		bar.max_value > body.size.y,
+		"max=%.1f body=%.1f" % [bar.max_value, body.size.y])
+	_check("at the top the FIRST row is inside the tab body", first_top_in,
+		"first=%s body=%s" % [str(first.get_global_rect()), str(body)])
+	_check("at the top the LAST row is NOT yet visible (the leg can fail)", not last_top_in,
+		"last=%s body=%s" % [str(last.get_global_rect()), str(body)])
+	container.scroll_vertical = int(ceil(bar.max_value))
+	await process_frame
+	await process_frame
+	var last_end: Rect2 = last.get_global_rect()
+	_check("after scrolling to the end the LAST row (%s) is inside the tab body" % str(last.name),
+		container.get_global_rect().encloses(last_end), "last=%s body=%s" % [str(last_end),
+			str(container.get_global_rect())])
+	# The rect a player sees is the PANEL BOX (the centered PanelContainer), not
+	# the modal Control that holds it: the Control covers the window.
+	var box: Control = panel.get_panel()
+	var box_rect: Rect2 = box.get_global_rect()
+	_check("the LAST row is also inside the PANEL BOX (not cut by its edge)",
+		box_rect.encloses(last_end), "last=%s body=%s box=%s control=%s" % [str(last_end),
+			str(container.get_global_rect()), str(box_rect), str(frame)])
+	panel.queue_free()
+	await process_frame
+
+
+## J. One dialog pane, owned by the registry -- never by the scene.
+func _test_one_dialog() -> void:
+	print("-- J one dialog")
+	var scene := FileAccess.get_file_as_string(HUD_SCENE_PATH)
+	_check("the HUD scene loads as text (%d chars)" % scene.length(), scene.length() > 1000)
+	_check("the HUD scene ships no DialogUI node", scene.find("name=\"DialogUI\"") < 0,
+		"(MenuManager owns the one panel)")
+	# No OTHER scene may ship one either: a second copy is a second panel.
+	var others: Array = []
+	_walk_scenes("res://ui", others)
+	_walk_scenes("res://scenes", others)
+	_check("no other scene ships a DialogUI node (%d scenes read)" % others.size(),
+		others.is_empty(), str(others))
+	var mgr := FileAccess.get_file_as_string(MENU_MANAGER_PATH)
+	_check("MenuManager builds exactly one dialog pane",
+		mgr.count("ui/components/dialog_ui.gd") == 1,
+		"%d registrations" % mgr.count("ui/components/dialog_ui.gd"))
+	_check("MenuManager's registry resolves the \"dialog\" id to that pane",
+		mgr.find("\"dialog\": return _dialog_panel") >= 0)
+
+
+## Every .tscn under `dir_path` that names a DialogUI node.
+func _walk_scenes(dir_path: String, out: Array) -> void:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while entry != "":
+		if entry.begins_with("."):
+			entry = dir.get_next()
+			continue
+		var path := dir_path.path_join(entry)
+		if dir.current_is_dir():
+			_walk_scenes(path, out)
+		elif entry.ends_with(".tscn"):
+			# The scan keeps only the scenes that really ship one.
+			if path != HUD_SCENE_PATH \
+					and FileAccess.get_file_as_string(path).find("name=\"DialogUI\"") >= 0:
+				out.append(path)
+		entry = dir.get_next()
+	dir.list_dir_end()
 
 
 func _finish() -> void:

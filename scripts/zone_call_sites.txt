@@ -45,7 +45,7 @@ scenes/worlds/globe_underworld.gd	_build_camp_zone	ZONE_ID	zone-only	a compiled-
 scenes/worlds/globe_underworld.gd	_credit_arrival	ZONE_ID	zone-only	a compiled-in zone constant
 scenes/worlds/globe_world.gd	_spawn_globe_enemy	"zone_village_center"	zone-only	a literal zone id
 scenes/worlds/globe_world.gd	_register_player	"zone_village_center"	zone-only	a literal zone id
-ui/hud/hud_integrator.gd	_get_current_zone	z	display-only	a TRACKED zone id, read for its display name
+ui/components/minimap.gd	set_zone_id	clean	display-only	the plaque resolves a TRACKED zone id for its words; an unknown or room id answers a label, never a seat
 ui/menus/character_select.gd	_boot_zone	id	zone-only	the catalog check that follows ZoneManager.boot_zone_id
 ui/menus/lobby.gd	_zone_name	zone_id	display-only	the lobby row's TRACKED zone id, read only for its display name and falling back to the id itself
 core/services/instance_service.gd	join_refusal_for	zone_id	zone-only	guarded by is_instanced_zone(zone_id) one line above; a room id is refused there before the lookup

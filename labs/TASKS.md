@@ -18,6 +18,91 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-13a -- round 100: the five unrun sets, two mobile audits, and both blobs named
+
+Round 99 was committed `7f10c628` and pushed to `cairn` (`afa2b1d4..7f10c628`).
+The user asked for the five sets no round had run, an audit of mobile and of
+keyboard/mouse, and a look lane for the two unknown ground objects.
+
+1. **Five sets, 250 tests, two reds -- both at a real cause.** `--set data` 52,
+   `--set economy` 45, `--set frame` 57, `--set net` 43 -- all 0 failed;
+   `--set instances` 51 of 53, two reds, both fixed. Red 1: `test_zone_call_sites`
+   still judged `hud_integrator._get_current_zone`, a function round 96 DELETED,
+   and had no row for the new `minimap.set_zone_id` -- the frozen list was
+   updated, not the gate loosened. Red 2 was a live bug plus two stale legs:
+   `hud_services._on_player_entered_zone` read `zone.zone_id`, and no `ZoneData`
+   has that property (its id is `id`), so the zone door handed the minimap `""`
+   on EVERY zone change and the plaque read `No zone` until the per-frame tick
+   corrected it; the same door could toast the schema placeholder `Entered:
+   Unknown Zone`. It reads `zone.id` and takes its words from `ZoneLabelLaw` now,
+   and a new leg with a negative control pins it. The two legs graded the one
+   visible toast slot, which is height-limited at 800x450, so a fresh refusal can
+   wait in the face's own book behind a zone hello -- they use the file's own
+   `_toast_reason_seen` door now.
+2. **A phone can reach every pane; the defects are size and hardware.** The
+   audit's rank 1: **NO safe-area read anywhere** (`get_display_safe_area` has 0
+   matches in the tree), while the stick sits at 0.14/0.72 and the cluster
+   reaches x 0.955. Rank 2: tap targets are CANVAS units, so a 48-unit chip is
+   **24 physical px** at an 800x360 window (the only touch compensation scales
+   fonts, not boxes). Then: no touch door for `target_next`, the cluster covers
+   skills 1-4 only, `_setup_touch()` sets one mouse filter and nothing else, the
+   touch mode is AND-gated (touchscreen AND web/mobile) and never re-decided, a
+   look drag that starts on a button PRESSES it, and chat has no send button.
+   Pane reach itself is sound: every `UIPanel` has a close X.
+3. **Keyboard gaps, ranked.** Rank 1 is not a speed gap but a lock-out: **basic
+   attack has NO key at all** (`key_attack` is `NO_KEY`, the InputMap action's
+   `events` is `[]`, and only the LMB edge in `input_manager.gd` presses it), so a
+   keyboard-only player can cast 1-8 but cannot swing. Then: bag slots are
+   pointer-only (a focused slot has no `ui_accept`), the Admin and Debug rows
+   print literal `[A]`/`[D]` (A and D are move), `take_screenshot` (F12) is
+   bound to an action nothing polls, ESC is two bindings in two sources that
+   `SHARED_KEYS` does not name, and the `agents` pane is registered with NO
+   door. Proven keyboard-only: move, sprint, crouch, dodge, jump, target, cast,
+   quest accept/turn-in, buy/sell, craft, rooms, respawn, close anything.
+4. **Both blobs are ONE object: the dungeon portal's placeholder visual.**
+   `_build_portal_visuals()` (`globe_world.gd:1294-1317`) builds a `TorusMesh`
+   (3.0 m across) with a green emissive material 1.6 m up plus an `OmniLight3D`
+   (0.30, 0.85, 0.45; energy 1.6; range 8 m), seated by `world_content_main.tres`
+   at bearing 175 deg, 12 m out. The mint blob is the torus (parallax 20 px at
+   spawn, 93 px at ~10 m, 285 px at ~3.4 m -- two distances resolve it at 3.0-3.3
+   m, not a 5.2 m canopy); the green glow is the same portal's light pool; the
+   dark ring under it is the torus's own SHADOW. **And a caveat that reopens
+   round 99:** the portal stands 12 m from spawn in the dummy's direction, so the
+   round-99 "ring" receipt (32,177,95 at 4.2x) was very likely the PORTAL. In a
+   clean test the dummy at 9.4 m showed NO ring under its feet, and the ring's
+   own ink is red at 0.29 alpha, which over green grass is a muddy brown. The
+   ring is now the next round's first job, and its gate's pixel receipt must be
+   taken with the portal hidden or far away.
+5. **Two pane claims were measured, and one was false.** The equipment tab's 16
+   rows ALREADY scroll (content 720 px in a 434 px body) and the last row is
+   reachable -- round 98's "clipped row" was a row cut MID-SCROLL, not a clipped
+   box; the gate now proves which. The HUD scene ships NO `DialogUI` (the panel
+   is `MenuManager`'s only), so the "duplicate" was a stale comment, not a node;
+   a guard keeps it that way. The clock did lag the world: `minimap.gd` seeded
+   the words once and listened only to a PHASE signal. It has `write_clock(hour,
+   minute)` on the existing 2 Hz readout tick now, so the plaque moves every
+   minute (14 checks, 03:30 -> 03:31 with zero phase events).
+
+Gates: `test_refusal_surface` (+1 leg with a negative control),
+`test_zone_call_sites` (frozen-list rows), `test_equip_pane_rows` (+2 sections),
+`test_minimap_clock_tick` (new) 14 checks, **3 red** with the tick removed.
+Regression: `test_equip_pane_rows test_clock_readout test_compass_band
+test_panel_openers test_interaction_pipeline test_ui_alive test_panel_a11y
+test_character_panel_tab_nav test_character_panel_readability
+test_dialog_flow_live test_ui_theme` -- **11 passed, 0 failed**;
+`test_refusal_surface test_zone_call_sites test_zone_announce test_hud_edges
+test_hud_signal_wiring test_menu_keys test_ui_service_calls` -- all green.
+
+Open from this round, in order: the target ring does not read (and its gate's
+pixel receipt measured the portal -- fix the receipt, not the claim); basic
+attack has no key; no safe-area insets; tap targets are canvas units; no touch
+door for `target_next`; the admin/debug rows print `[A]`/`[D]`; the `agents`
+pane has no door; a look drag presses the button under it; chat has no send
+button on touch. Two design calls for the user: the dungeon portal is a
+PLACEHOLDER visual (a torus and a lamp) standing 12 m from where a hero boots,
+and the toast face shows the oldest queued line first, so a refusal the player
+just caused can wait behind an older hello.
+
 ## 2026-12-12v -- round 99: you cannot moderate yourself, the ring reads at night, the clock is the world's
 
 Round 98 was committed `afa2b1d4` and pushed to `cairn` (`a4bdf0ea..afa2b1d4`).
