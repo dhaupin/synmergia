@@ -8,8 +8,10 @@
 ## asks it, so the widget and its gate share ONE law instead of the gate
 ## copying a formula out of the widget.
 ##
-## The words are ASCII on purpose (the project bans non-ASCII in source), so a
-## degree sign is never printed: the readout is `312 NW`.
+## The SOURCE is ASCII on purpose (the project bans non-ASCII in source), so a
+## degree sign is never typed into this file: it is produced at RUNTIME from
+## `char(176)`, and the readout reads `312` + the sign + ` NW`. The round-98
+## frame showed the old `312 NW` with no sign at all and read as two words.
 extends RefCounted
 
 ## The eight cardinal points, in bearing order (0 = north, positive = east).
@@ -44,17 +46,23 @@ static func point_for(bearing_deg: float) -> String:
 	return POINTS[index]
 
 
-## The one degree readout: `312 NW`.
+## The one degree readout: `312` + the degree sign + ` NW`.
 static func heading_text(bearing_deg: float) -> String:
 	var a: float = normalise(bearing_deg)
-	return "%d %s" % [int(round(a)) % 360, point_for(a)]
+	return "%d%s %s" % [int(round(a)) % 360, char(176), point_for(a)]
 
 
 ## The band's rect in the compass control's LOCAL frame: centred on the strip
 ## and reaching BAND_TOP_OVERLAP above the chip row so the ticks stand on it.
 ## The caller adds the control's own global origin, so the band follows the
 ## strip at every window class instead of a second hand-written offset.
+## `lead` is the readout cell the band carries on its LEFT end: the degree
+## number stands ON the band instead of floating beside it (round-98 frame:
+## the readout sat outside the strip, small, dim and sign-less). The lead is
+## part of the same continuous box, so the number reads as part of the
+## instrument and the marks keep their own span.
 static func band_rect(tape_width: float, row_top: float,
-		height: float = BAND_HEIGHT) -> Rect2:
+		height: float = BAND_HEIGHT, lead: float = 0.0) -> Rect2:
 	var w: float = maxf(tape_width, 1.0)
-	return Rect2(-w * 0.5, row_top - BAND_TOP_OVERLAP, w, height)
+	var l: float = maxf(lead, 0.0)
+	return Rect2(-w * 0.5 - l, row_top - BAND_TOP_OVERLAP, w + l, height)

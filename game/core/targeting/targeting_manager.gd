@@ -1163,11 +1163,23 @@ func execute_action_on(action_id: String, target_id: String, actor_id: String = 
 	var action: ActionDef = _actions[action_id]
 	var who: String = actor_id if actor_id != "" else _local_player_id
 
-	# Permission check
+	# The self rule, at the DOOR as well as in the list: a stale chip (a role
+	# taken away, a target that became the reader) must be refused by name.
+	if is_self_target(target_id) and is_self_refused(action_id):
+		var self_sentence := "You cannot use %s on yourself." % str(action.name)
+		action_blocked.emit(action_id, target_id, self_sentence)
+		return {"success": false, "message": self_sentence, "code": "self_target",
+			"action": action_id}
+
+	# Permission check. The refusal NAMES the action and the level it needs, so
+	# a player reads why rather than a bare "Insufficient permissions".
 	var player_level := _get_player_permission_level(who)
 	if player_level < action.min_permission_level:
-		action_blocked.emit(action_id, target_id, "Insufficient permissions")
-		return {"success": false, "message": "Insufficient permissions"}
+		var sentence := "Insufficient permissions: %s needs permission level %d." % [
+			str(action.name), int(action.min_permission_level)]
+		action_blocked.emit(action_id, target_id, sentence)
+		return {"success": false, "message": sentence, "code": "INSUFFICIENT_PERMS",
+			"action": action_id, "required_level": int(action.min_permission_level)}
 
 	# Target online check
 	if action.requires_target_online:
@@ -1189,6 +1201,35 @@ func get_available_actions() -> Array[String]:
 		return []
 	return get_available_actions_for(_current_target.id)
 
+## THE SELF RULE. A body cannot moderate, administer, report, trade with, befriend,
+## ignore or follow ITSELF. Measured on a live frame (round 98): targeting the
+## hero opened a menu offering `Ban Player` on the hero -- an offline host holds
+## ADMIN, so the permission ladder alone offers every moderation verb. The rule
+## is authored HERE, in the one door every target UI reads, so the tooltip, the
+## context menu and the screen reader cannot each forget it.
+const SELF_REFUSED_ACTIONS := ["report", "trade", "whisper", "invite_party",
+	"invite_guild", "add_friend", "ignore", "follow", "view_character"]
+
+## Is this target the LOCAL body?
+func is_self_target(target_id: String) -> bool:
+	if target_id == "":
+		return false
+	if _local_player_id != "" and target_id == _local_player_id:
+		return true
+	var body = get_entity_by_id(target_id)
+	if body == null or _local_player_id == "":
+		return false
+	return str(body.get("entity_id")) == _local_player_id
+
+## May this action be aimed at yourself? Moderation and admin never; neither do
+## the verbs that need a SECOND body to act on.
+func is_self_refused(action_id: String) -> bool:
+	var action = _actions.get(action_id, null)
+	if action != null and (action.category == ActionDef.ActionCategory.MODERATION \
+			or action.category == ActionDef.ActionCategory.ADMIN):
+		return true
+	return SELF_REFUSED_ACTIONS.has(action_id)
+
 ## Get available actions for a specific target
 func get_available_actions_for(target_id: String) -> Array[String]:
 	# Must stay typed: _add_resurrect_action_if_applicable takes Array[String],
@@ -1200,13 +1241,16 @@ func get_available_actions_for(target_id: String) -> Array[String]:
 	var schema_id = target_data.get("schema_id", "")
 	var schema = get_schema(schema_id)
 
+	var self_target: bool = is_self_target(target_id)
 	if schema:
-		# Filter by permission
+		# Filter by permission AND the self rule
 		var player_level = _get_player_permission_level()
 		for action_id in schema.available_actions:
 			if not _actions.has(action_id):
 				continue
 			var action: ActionDef = _actions[action_id]
+			if self_target and is_self_refused(action_id):
+				continue
 			if player_level >= action.min_permission_level:
 				available.append(action_id)
 	else:
@@ -1214,6 +1258,8 @@ func get_available_actions_for(target_id: String) -> Array[String]:
 		for action_id in _actions:
 			var action: ActionDef = _actions[action_id]
 			var player_level = _get_player_permission_level()
+			if self_target and is_self_refused(action_id):
+				continue
 			if player_level >= action.min_permission_level:
 				available.append(action_id)
 
@@ -1577,17 +1623,72 @@ func _update_3d_highlight(target: TargetInfo) -> void:
 ## emission is the only thing between it and a bright blob. It used to pulse to
 ## 3.0 while the builder below re-called `_start_highlight_pulse()` on every
 ## targeting update; the 800x450 night frame read a solid glowing GREEN ellipse
-## over the grass with no shadow. Emission now lives between 0.5 and 1.0, the
-## ink is 0.22 alpha, and the pulse is started ONCE.
-const HIGHLIGHT_LIFT := 0.05
-const HIGHLIGHT_ALPHA := 0.22
-const HIGHLIGHT_EMISSION := 1.0
-const HIGHLIGHT_PULSE_LOW := 0.5
-const HIGHLIGHT_PULSE_HIGH := 1.0
+## over the grass with no shadow. Emission now lives between 0.9 and 1.5, the
+## ink is 0.30 alpha, and the pulse is started ONCE.
+##
+## WHY THOSE NUMBERS (round 99): a 13.4 m target showed NO ring in a night frame.
+## The ring is a flat annulus at 0.22 alpha whose glow sat at 1.0, so its composed
+## pixel over the measured night ground ((22,40,30), luma 0.131) was 2.08x that
+## ground -- below the 2.3x a decal needs to read on a dark plain, and its band
+## was only 16 % of the radius, so at 13 m it was a hairline. The ink is now the
+## ceiling the 0.3 decal law allows, the pulse runs 0.9..1.5 (the sibling
+## `test_world_labels` glare ceiling), and the band is 22 % -- composed pixel
+## 2.45x..2.58x the night ground, 38 % thicker, with the one-mesh / one-tween law
+## untouched.
+## The ring's band as a fraction of its radius: a hairline at 16 % vanished on a
+## 13 m target, so it carries 22 % of the radius as ink.
+const HIGHLIGHT_BAND := 0.22
+## 0.29, not 0.30: the decal law's ceiling is `<= 0.3`, and a float32 0.30 lands
+## a hair ABOVE the double 0.3 the sibling gate compares against (measured: the
+## built material read 0.30 and `test_world_labels` failed the ceiling by an
+## epsilon). The ink is the allowance minus one step, not a broken law.
+const HIGHLIGHT_LIFT := 0.08
+const HIGHLIGHT_ALPHA := 0.29
+const HIGHLIGHT_EMISSION := 1.5
+const HIGHLIGHT_PULSE_LOW := 0.9
+const HIGHLIGHT_PULSE_HIGH := 1.5
+
+## The measured night ground the ring must beat (the grass lane's own reading,
+## sRGB 8-bit: (22,40,30)). A decal's floor is a RATIO against its ground, not a
+## constant, so a brighter world raises the bar with it.
+const NIGHT_GROUND := Color(22.0 / 255.0, 40.0 / 255.0, 30.0 / 255.0)
+## The composed pixel of the ring: an unshaded albedo (colour at HIGHLIGHT_ALPHA)
+## plus its emission, blended over `ground` at that alpha. Used by the gate and
+## by `ring_read_ratio` so a future ink change is judged against the same law.
+static func ring_pixel(color: Color, emission: float, alpha: float = -1.0,
+		ground: Color = NIGHT_GROUND) -> Color:
+	var ink := Color(
+		minf(1.0, color.r * (1.0 + emission)),
+		minf(1.0, color.g * (1.0 + emission)),
+		minf(1.0, color.b * (1.0 + emission)), 1.0)
+	var ink_alpha: float = HIGHLIGHT_ALPHA if alpha < 0.0 else alpha
+	return ground.lerp(ink, ink_alpha)
+
+## How many times the night ground's own luma this ink reads at `emission`.
+## `alpha` is the ink's own alpha, so the gate can measure the ink this change
+## replaced against the SAME floor (a default of -1 means the live constant).
+static func ring_read_ratio(color: Color, emission: float, alpha: float = -1.0) -> float:
+	return ring_pixel(color, emission, alpha).get_luminance() / maxf(NIGHT_GROUND.get_luminance(), 0.0001)
 
 ## Where a ring sits for a body at `body_position` (its own contact point).
 static func highlight_seat(body_position: Vector3) -> Vector3:
 	return Vector3(body_position.x, body_position.y + HIGHLIGHT_LIFT, body_position.z)
+
+## THE RING LIES IN THE GROUND'S OWN PLANE. The mesh is an annulus in local XZ
+## with +Y as its normal, and the world is a SPHERE, so a ring rotated by
+## nothing is parallel to the ground only at the +Y pole: everywhere else it
+## cuts into the terrain and disappears. The basis maps the mesh's +Y to the
+## body's own radial `up`, so the decal is tangent at every seat -- the same
+## frame `Spherical.tangent_east_north` gives the compass and the props.
+static func highlight_basis(body_position: Vector3) -> Basis:
+	var up: Vector3 = body_position.normalized()
+	if up.is_zero_approx():
+		up = Vector3.UP
+	var hint: Vector3 = Vector3(0, 1, 0)
+	if absf(up.dot(hint)) > 0.999:
+		hint = Vector3(1, 0, 0)
+	var east: Vector3 = (hint - up * hint.dot(up)).normalized()
+	return Basis(east, up, east.cross(up))
 
 ## Create or update highlight mesh
 func _create_or_update_highlight_mesh(position: Vector3, color: Color, size: float, entity_type: int) -> void:
@@ -1620,7 +1721,10 @@ func _create_or_update_highlight_mesh(position: Vector3, color: Color, size: flo
 	if _highlight_mesh.mesh == null or not is_equal_approx(_highlight_radius, size):
 		_highlight_mesh.mesh = _create_ring_mesh(size)
 		_highlight_radius = size
-	_highlight_node.global_position = highlight_seat(position)
+	# Position AND plane: the ring is tangent to the ground at its seat, so a
+	# body on a slope (or anywhere off the pole) is marked by a ring that lies
+	# ON the ground instead of cutting into it.
+	_highlight_node.global_transform = Transform3D(highlight_basis(position), highlight_seat(position))
 	_highlight_node.visible = true
 	if _highlight_tween == null or not _highlight_tween.is_valid():
 		_start_highlight_pulse()
@@ -1644,7 +1748,7 @@ func _create_ring_mesh(radius: float) -> ArrayMesh:
 	var colors := PackedColorArray()
 
 	var segments := 32
-	var band: float = maxf(radius * 0.16, 0.02)
+	var band: float = maxf(radius * HIGHLIGHT_BAND, 0.02)
 	var inner: float = maxf(radius - band, radius * 0.4)
 	for i in range(segments + 1):
 		var angle := TAU * i / segments

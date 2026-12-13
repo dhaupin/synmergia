@@ -18,6 +18,79 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12v -- round 99: you cannot moderate yourself, the ring reads at night, the clock is the world's
+
+Round 98 was committed `afa2b1d4` and pushed to `cairn` (`a4bdf0ea..afa2b1d4`).
+Four lanes took the frame's rank-1 to rank-4 defects.
+
+1. **A self-target offered `Ban Player`.** Three faults, not one: the tooltip
+   built its chips from `schema.available_actions` and so SKIPPED the permission
+   filter `TargetingManager.get_available_actions_for()` already owns; nothing
+   refused a moderation verb aimed at the reader's own body (an offline host
+   holds ADMIN 100); and `target_tooltip.gd:472` carried
+   `if _requires_permission(action_id) and false:` -- a gate that never ran --
+   whose `_requires_permission` listed ids that do not exist (`kick`, `ban`).
+   The manager now owns `SELF_REFUSED_ACTIONS` / `is_self_target()` /
+   `is_self_refused()`, and `execute_action_on` refuses with `You cannot use Ban
+   Player on yourself.` (code `self_target`) or `Insufficient permissions: Ban
+   Player needs permission level 100.` (`INSUFFICIENT_PERMS`). On HEAD the frame
+   leak was measured: `leaked=[report, mod_mute, mod_kick, mod_lookup, admin_ban,
+   admin_restrict]`. The frame's "full-screen black slab" was the panel sizing
+   to content: 12 chips in one HBox are ~1080 px wide. They are a 2-column grid
+   inside the authored 310 px panel now.
+2. **The red HP was the target frame, not the plate.** `floating_name.gd` draws
+   no health line; `target_frame.gd:229` pinned the readout to
+   `UIStyles.COLORS.error` at build time while the bar beside it painted
+   `success`. One ramp, `health_ink_key(hp, max_hp)`, now feeds BOTH the bar fill
+   and the readout ink (`success` > half, `warning` > a quarter, `error` below):
+   60/60 drew `(1.0, 0.3, 0.3)` and draws `(0.2, 0.8, 0.3)`. The unreadable blue
+   block beside the name was `FactionIcon`: all three authored textures are the
+   same blue-violet mark on the same dark plate (friendly (103,126,246), hostile
+   (110,127,233), neutral (116,120,212)), so it named no relation -- removed. The
+   NAME ink already carries the relation from the palette.
+3. **The target ring had three causes, and now one frame proves it.** The ink
+   composited to 2.11x the night ground's luma (a decal needs 2.30x), the band
+   was 16 % of the radius (a hairline), and the mesh is an annulus in local XZ,
+   so on a sphere it is parallel to the ground ONLY at the +Y pole. Now alpha
+   0.29, pulse 0.9..1.5, band 0.22, lift 0.08, and a new `highlight_basis` maps
+   the mesh's +Y to the body's own radial up (a body 45 deg off the pole: dot
+   1.0000). A live 800x450 frame was re-read: the ring is a clear green ellipse
+   under the dummy at 21.39 m, brightest pixel **(32,177,95)** = luma 124 against
+   ground **(19,35,29)** = luma 29.5, **4.2x**. The pale mint blob was narrowed
+   by projection to canopy size (19 px at 100 m; a 5.2 m crown is 15.2 px, a
+   bush 1.8 px) and is still UNIDENTIFIED -- open, not closed.
+4. **The clock said `12:00` at midnight.** The label was a literal, and
+   `WorldService.time_changed` fires only when the PHASE flips, never hourly. The
+   words are a pure law now (`clock_readout.gd`, 24-hour, `--:--` is not a time),
+   seeded from `get_current_hour()` + `world_time_minutes`: midnight `00:30` and
+   afternoon `13:30` are two different strings where HEAD printed `12:00 AM` and
+   `01:00 PM`. The compass heading is `312` + degree sign + ` NW`, moved from the
+   `caption` rung to `small` (12 px), and the band gained a lead cell so the
+   readout's rect lies INSIDE it instead of floating beside it.
+
+Gates, each red on HEAD: `test_self_target_menu` (new) 26 checks, **7 red**;
+`test_target_ring` (new) 15 checks (red by NOT COMPILING); `test_clock_readout`
+(new) 16 checks; `test_compass_band` 23 checks (three legs restated because they
+encoded the old shape); `test_target_frame_readout` 47 checks (**4 red** on the
+HEAD frame); `test_world_labels` 45 checks. Regression together:
+`test_self_target_menu test_target_ring test_clock_readout test_world_labels
+test_compass_band test_target_frame_readout test_ui_theme test_panel_a11y
+test_walk_reach test_starter_kit_live` -- **10 passed, 0 failed** (46 s).
+
+Two lanes wrote `targeting_manager.gd` in the same round (the self rule and the
+ring). Both survived, and the measured collision is recorded: the ring lane
+raised `HIGHLIGHT_ALPHA` to 0.30 first, which failed `test_world_labels` by one
+float32 epsilon (`0.30000001 > 0.3`); it settled on 0.29. That is the cost of
+parallel lanes on one file and the reason the next round should give that file
+one owner.
+
+Open from this round, in order: the pale mint ground blob (canopy-sized, owner
+unproven); a soft green ground glow below the ring, seen in the same frame and
+not identified; the equipment tab's 16-row layout has never been read by eye;
+the compass band, the clock and the plate/ring colours were measured, not seen
+(only the ring got a frame); the plaque clock can lag the world by up to an hour
+within one phase because nothing ticks it.
+
 ## 2026-12-12u -- round 98: the pane shows what is worn, the walker goes round, four sets are run
 
 Round 97 was committed `a4bdf0ea` and pushed to `cairn` (`ad3af8d2..a4bdf0ea`).

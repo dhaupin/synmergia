@@ -47,7 +47,11 @@ var _current_entity_type: int = 0
 
 var _header_label: Label
 var _info_label: Label
-var _actions_container: HBoxContainer
+## A GRID, not a row. Twelve chips in one HBox are ~1080 px wide and a
+## PanelContainer sizes to its content, so the tooltip grew into a full-width
+## slab over the world (round 98 frame: a "full-screen black panel"). Two
+## columns keep every verb inside the authored 310 px panel.
+var _actions_container: GridContainer
 var _status_label: Label
 var _level_label: Label
 var _pin_btn: Button
@@ -232,7 +236,8 @@ func _setup_ui() -> void:
 	_vbox.add_child(sep)
 
 	# Actions container
-	_actions_container = HBoxContainer.new()
+	_actions_container = GridContainer.new()
+	_actions_container.columns = 2
 	_actions_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_vbox.add_child(_actions_container)
 
@@ -335,8 +340,25 @@ func _update_action_buttons_from_schema(schema_id: String) -> void:
 	if _interaction_layer:
 		button_size = _interaction_layer.get_button_size()
 
+	# THE ONE DOOR: the manager answers what this body may do to this target --
+	# the permission ladder AND the self rule. Reading `schema.available_actions`
+	# here skipped both, so a hero's own menu offered `Ban Player` (round 98).
+	# The schema's own list stays only as the answer for a target nobody
+	# registered, where the manager has no permission record to judge.
+	var published: Array = []
+	var tm = _targetingmanager()
+	if tm == null:
+		return
+	var registered: bool = false
+	if _current_target_id != "" and tm.has_method("get_targetable"):
+		registered = not (tm.get_targetable(_current_target_id) as Dictionary).is_empty()
+	if registered and tm.has_method("get_available_actions_for"):
+		published = Array(tm.get_available_actions_for(_current_target_id))
+	elif schema != null:
+		published = Array(schema.available_actions)
+
 	var seen: Array = []
-	for action_id in schema.available_actions:
+	for action_id in published:
 		# The label table is the ONE vocabulary (round 73). An action the UI
 		# cannot name is refused by name here, never shown as a capitalised id.
 		if action_label(action_id) == "":
@@ -467,12 +489,12 @@ func _on_action_button_pressed(action_id: String, target_id: String) -> void:
 		_flash_rate_limit_warning()
 		return
 
-	# Permission check for sensitive actions (scaffold: wire to _perm_svc()
-	# once player-id propagation is in place). For now, let all actions through.
-	if _requires_permission(action_id) and false:
-		if not _perm_svc() or not _perm_svc().has_permission(action_id, _perm_svc().Level.PLAYER):
-			_show_permission_denied(action_id)
-			return
+	# NO permission check here any more. The old one was `and false` -- a gate
+	# that never ran -- and it named ids that do not exist (`kick`, `ban`) while
+	# passing a permission LEVEL where an ACTION ID belongs. The real check is at
+	# the door: `get_available_actions_for` publishes only what this body may do
+	# (permission + the self rule), and `execute_action_on` refuses by name with
+	# the level the action needs. One owner, not three.
 
 	# Execute action through _targetingmanager()
 	var result: Dictionary = _targetingmanager().execute_action_on(action_id, target_id)
@@ -491,9 +513,6 @@ func _on_action_button_pressed(action_id: String, target_id: String) -> void:
 			)
 	else:
 		_show_action_failed(action_id)
-
-func _requires_permission(action_id: String) -> bool:
-	return action_id in ["report", "kick", "ban", "teleport", "freeze", "invisible", "spawn", "resurrect", "revive"]
 
 func _flash_rate_limit_warning() -> void:
 	var original_color: Color = _panel.get_theme_stylebox("panel").bg_color
@@ -610,6 +629,7 @@ func open_sticky() -> void:
 	sep.custom_minimum_size.y = 8
 	_vbox.add_child(sep)
 
-	_actions_container = HBoxContainer.new()
+	_actions_container = GridContainer.new()
+	_actions_container.columns = 2
 	_actions_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_vbox.add_child(_actions_container)

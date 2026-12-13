@@ -117,9 +117,14 @@ func _run() -> void:
 		band_rect = Rect2(band.position.x, band.position.y, band.size.x, band.size.y)
 		var strip_left: float = origin_x + (strip_w - tape_w) * 0.5
 		var strip_right: float = origin_x + (strip_w + tape_w) * 0.5
-		_check("A2 the band spans the tape's strip (%.0f..%.0f against %.0f..%.0f)"
-			% [band_rect.position.x, band_rect.end.x, strip_left, strip_right],
-			absf(band_rect.position.x - strip_left) <= 1.0
+		# RESTATED (round 99): the band now CARRIES the readout cell on its
+		# left end, so its left edge sits one lead LEFT of the strip and its
+		# right edge still ends where the strip does. The old leg demanded an
+		# exact strip span, which is the shape that left the number outside.
+		var lead: float = float(compass.get("HEADING_LEAD"))
+		_check("A2 the band spans the tape's strip plus its readout cell (%.0f..%.0f against %.0f..%.0f)"
+			% [band_rect.position.x, band_rect.end.x, strip_left - lead, strip_right],
+			absf(band_rect.position.x - (strip_left - lead)) <= 1.0
 			and absf(band_rect.end.x - strip_right) <= 1.0)
 	var outside: int = 0
 	if labels != null and band != null:
@@ -151,7 +156,8 @@ func _run() -> void:
 	var north_words: String = heading.text if heading != null else ""
 	_check("A4 facing north reads its own words ('%s' against the law's '%s')"
 		% [north_words, CompassTape.heading_text(0.0)],
-		north_words == CompassTape.heading_text(0.0) and north_words.begins_with("0 "))
+		north_words == CompassTape.heading_text(0.0)
+		and north_words.begins_with("0%s" % char(176)))
 	compass.set_player_look(basis[0])
 	await process_frame
 	compass.call("_update_tape")
@@ -171,8 +177,13 @@ func _run() -> void:
 	_check("A5 the readout's size %d is a type rung (snap %d)"
 		% [heading_size, UIStyles.snap_font(heading_size)],
 		heading_size > 0 and UIStyles.snap_font(heading_size) == heading_size)
-	_check("A5 the readout uses the authored caption rung (%d)"
-		% UIStyles.font_rung("caption"), heading_size == UIStyles.font_rung("caption"))
+	# RESTATED (round 99): the frame showed the readout was hard to read at
+	# 800x450, so it moved from `caption` (10) to `small` (12). The law the leg
+	# always meant is "a rung, and not smaller than the caption floor".
+	_check("A5 the readout uses the authored rung (%d) and never below caption (%d)"
+		% [heading_size, UIStyles.font_rung("caption")],
+		heading_size == UIStyles.font_rung("small")
+		and heading_size >= UIStyles.font_rung("caption"))
 	var bad_marks: int = 0
 	if labels != null:
 		for i in range(labels.get_child_count()):
@@ -182,6 +193,31 @@ func _run() -> void:
 				bad_marks += 1
 	_check("A5 every bearing letter's size is a rung (%d off-scale)" % bad_marks,
 		bad_marks == 0)
+
+	# ---- A4b: the number stands ON the band, and it carries the sign ------
+	if heading != null and band != null:
+		# ONE frame: `band.position` is already global (see `_layout_band`), so
+		# the readout's global rect is the compass origin plus its local box.
+		var head_global_left: float = compass.global_position.x + heading.position.x
+		var head_global_right: float = head_global_left + maxf(heading.size.x, heading.get_combined_minimum_size().x)
+		var band_left: float = band.position.x
+		var band_right: float = band.position.x + band.size.x
+		_check("A4b the readout's rect lies INSIDE the band (%.0f..%.0f in %.0f..%.0f)"
+			% [head_global_left, head_global_right, band_left, band_right],
+			head_global_left >= band_left - 0.5 and head_global_right <= band_right + 0.5)
+		_check("A4b the readout prints a degree sign ('%s')" % heading.text,
+			heading.text.contains(char(176)))
+		_check("A4b the readout's box has room for its own words (%.0f px)"
+			% heading.size.x, heading.size.x >= heading.get_combined_minimum_size().x - 0.5)
+		# The heading is LEFT of the marks, so it can never cover a letter.
+		var first_mark_x: float = 1e9
+		if labels != null:
+			for i in range(labels.get_child_count()):
+				var m2: Label = labels.get_child(i)
+				if m2.visible:
+					first_mark_x = minf(first_mark_x, m2.position.x)
+		_check("A4b the readout sits left of every visible mark (%.0f against %.0f)"
+			% [heading.position.x, first_mark_x], heading.position.x < first_mark_x)
 
 	# ---- A6: the speaker hears the heading ------------------------------
 	compass.set_player_look(basis[1])

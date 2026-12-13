@@ -26,6 +26,7 @@ extends SceneTree
 
 const FloatingName = preload("res://entities/floating_name.gd")
 const TargetScript = preload("res://core/targeting/targeting_manager.gd")
+const TargetFrameScript = preload("res://ui/components/target_frame.gd")
 
 ## Entity.EntityType / Relation values the law reads (a body that says it is an
 ## NPC, or says it is friendly, is not a hostile plate).
@@ -153,6 +154,29 @@ func _run() -> void:
 	npc_body.queue_free()
 	hostile.queue_free()
 	await process_frame
+
+	# --- E. A READOUT'S INK GRADES WITH THE RATIO -------------------------
+	# The 800x450 frame showed a guard at FULL health reading `HP: 300 / 300`
+	# in the danger red. The plate itself draws no HP (it is name + level), so
+	# the law lives where the number is drawn -- `TargetFrame.health_ink_key` --
+	# and both the bar's fill and the readout's ink read it. Three rungs, three
+	# palette keys, no second ramp.
+	for row in [[100, 100, "success"], [60, 100, "success"], [30, 100, "warning"],
+			[25, 100, "error"], [5, 100, "error"]]:
+		var key: String = TargetFrameScript.health_ink_key(int(row[0]), int(row[1]))
+		_check(key == String(row[2]),
+			"%d of %d health answers the '%s' band (got '%s')" % [
+				int(row[0]), int(row[1]), str(row[2]), key])
+		_check(UIStyles.COLORS.has(key),
+			"the '%s' band is a real palette key (%s)" % [key, str(UIStyles.COLORS.get(key, Color.BLACK))])
+	_check(TargetFrameScript.health_ink_key(0, 0) == "success",
+		"a body with no maximum cannot read as dying (the law floors at healthy)")
+	var bands: Array = []
+	for ratio in [1.0, 0.4, 0.1]:
+		var k: String = TargetFrameScript.health_ink_key(int(round(ratio * 100.0)), 100)
+		if not bands.has(k):
+			bands.append(k)
+	_check(bands.size() == 3, "the three ratios answer three distinct bands (%s)" % str(bands))
 
 	# --- D. THE TARGET RING IS SEATED, AND ITS GLOW IS BOUNDED ------------
 	var seat: Vector3 = TargetScript.highlight_seat(Vector3(3.0, 7.5, -2.0))

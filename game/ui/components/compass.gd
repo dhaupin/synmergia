@@ -50,11 +50,18 @@ const TAPE_CHIP_SIZE: Vector2 = Vector2(44.0, 20.0)
 ## child) still reads on top.
 const TAPE_BAND_LAYER: int = 9
 const TAPE_BAND_PAD: float = 0.0
-## The degree readout sits LEFT of the band, inside the strip and clear of the
-## centre-anchored target frame, so it is never covered and never moves a
-## bearing letter off its chip.
+## The degree readout stands ON the band, in a cell the band itself carries on
+## its LEFT end. The round-98 frame showed it OUTSIDE the strip (x 222 on a
+## 1280 canvas), small and dim, with no degree sign: a number floating beside an
+## instrument reads as unrelated text. The cell is LEFT of the centre-anchored
+## target frame, so the frame still covers nothing it needs, and the marks keep
+## their own span because the cell is added to the band, not to the tape.
 const HEADING_LABEL_WIDTH: float = 92.0
-const HEADING_FONT_STEP: String = "caption"
+## The cell's own width plus the gap that keeps it off the first mark.
+const HEADING_LEAD: float = HEADING_LABEL_WIDTH + 8.0
+## `small` (12 px), not `caption` (10): the frame showed the number was hard to
+## read at 800x450. Both are authored rungs of the one type scale.
+const HEADING_FONT_STEP: String = "small"
 ## A bearing's tick mark: short, above its letter.
 const TICK_SIZE: Vector2 = Vector2(2.0, 6.0)
 ## The waypoint pin: a chip the height of the tape labels, sitting on the
@@ -198,7 +205,7 @@ func _setup_ui() -> void:
 	# It reads `312 NW`, left of the band and clear of the target frame.
 	_heading = Label.new()
 	_heading.name = "HeadingLabel"
-	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_heading.custom_minimum_size = Vector2(HEADING_LABEL_WIDTH, TAPE_CHIP_SIZE.y)
 	_heading.size = Vector2(HEADING_LABEL_WIDTH, TAPE_CHIP_SIZE.y)
 	_heading.add_theme_font_size_override("font_size", UIStyles.font_rung(HEADING_FONT_STEP))
@@ -514,15 +521,17 @@ func _update_tape() -> void:
 ## change moves them together instead of needing a second set of offsets.
 func _layout_band() -> void:
 	var tape_w: float = _tape_width()
+	var rect: Rect2 = CompassTape.band_rect(tape_w, TAPE_ROW_TOP, CompassTape.BAND_HEIGHT, HEADING_LEAD)
 	if _band != null:
-		var rect: Rect2 = CompassTape.band_rect(tape_w, TAPE_ROW_TOP)
 		_band.size = rect.size
 		# Both layers carry the identity transform (like the HUD's), so the
 		# control's global origin plus a LOCAL rect is the band's position.
 		_band.position = Vector2(global_position.x + size.x * 0.5 + rect.position.x,
 			global_position.y + rect.position.y)
 	if _heading != null:
-		var left: float = (size.x - tape_w) * 0.5 - HEADING_LABEL_WIDTH - 6.0
+		# INSIDE the band's own lead cell, in this control's local frame: the
+		# band's local left is `(size.x - tape_w) * 0.5 - HEADING_LEAD`.
+		var left: float = (size.x - tape_w) * 0.5 - HEADING_LEAD + 6.0
 		_heading.position = Vector2(left, TAPE_ROW_TOP - 2.0)
 
 

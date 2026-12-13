@@ -140,6 +140,49 @@ func _run() -> void:
 		"the old colour override is inert: 'fill' is read as a STYLEBOX (%s)" % str(probe_fill))
 	probe.queue_free()
 
+	# == 2b. The READOUT grades with the same band ========================
+	# Measured on a live 800x450 frame: a guard at FULL health drew
+	# `HP: 300 / 300` in the danger red, because the label's ink was pinned to
+	# `error` at build time while its own bar was green. The number and the bar
+	# must speak one band.
+	frame.set_target({"id": "ink", "schema_id": "enemy", "name": "Boar",
+		"health": 60, "max_health": 60})
+	await process_frame
+	var ink_full: Color = frame._hp_label.get_theme_color("font_color")
+	_assert(ink_full.is_equal_approx(UIStyles.COLORS.success),
+		"60 of 60 draws the readout in the HEALTHY ink (%s), not the danger red" % str(ink_full))
+	frame.update_health(30, 60)
+	await process_frame
+	var ink_half: Color = frame._hp_label.get_theme_color("font_color")
+	_assert(ink_half.is_equal_approx(UIStyles.COLORS.warning),
+		"30 of 60 draws the readout in the WARNING ink (%s)" % str(ink_half))
+	frame.update_health(3, 60)
+	await process_frame
+	var ink_low: Color = frame._hp_label.get_theme_color("font_color")
+	_assert(ink_low.is_equal_approx(UIStyles.COLORS.error),
+		"3 of 60 draws the readout in the DANGER ink (%s)" % str(ink_low))
+	_assert(not ink_full.is_equal_approx(ink_half) and not ink_half.is_equal_approx(ink_low)
+			and not ink_full.is_equal_approx(ink_low),
+		"the three bands are three different inks")
+	_assert(ink_low.is_equal_approx(_style_colour(frame._hp_bar, "fill")),
+		"the readout's ink is the bar's own fill at the same ratio (%s vs %s)" % [
+			str(ink_low), str(_style_colour(frame._hp_bar, "fill"))])
+
+	# == 2c. No faction block, and the name IS the relation ===============
+	# The frame drew a blue-violet 22 px block beside the name. The three shipped
+	# relation PNGs are the same mark on the same plate, so it named no relation.
+	_assert(frame.find_child("FactionIcon", true, false) == null,
+		"the name row carries no faction icon (the block that named no relation)")
+	for row in [["hostile", UIStyles.COLORS.error], ["friendly", UIStyles.COLORS.success],
+			["neutral", UIStyles.COLORS.text_primary]]:
+		frame.set_target({"id": "rel_" + str(row[0]), "schema_id": "enemy",
+			"name": "Body", "health": 10, "max_health": 10, "relation": str(row[0])})
+		await process_frame
+		var name_ink: Color = frame._name_label.get_theme_color("font_color")
+		_assert(name_ink.is_equal_approx(row[1]),
+			"a %s body's name is written in the palette's own relation ink (%s)" % [
+				str(row[0]), str(name_ink)])
+
 	# == 3. The trough is a slot, not nothing =============================
 	var fill_now: Color = _style_colour(frame._hp_bar, "fill")
 	var trough: Color = _style_colour(frame._hp_bar, "background")

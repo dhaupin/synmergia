@@ -23,7 +23,13 @@ var _debuffs_row: HBoxContainer
 var _class_label: Label
 var _guild_label: Label
 var _class_icon: TextureRect
-var _faction_icon: TextureRect
+## The relation's ink is the NAME's tone (`_apply_faction_color`); there is no
+## faction icon any more. Measured on a live 800x450 frame: the three shipped
+## relation PNGs are the same blue-violet mark on the same dark plate
+## (friendly (103,126,246) / hostile (110,127,233) / neutral (116,120,212) over
+## the identical (20,22,26) backing), so at 22 px on a dark HUD a friendly guard
+## and a hostile wolf both read as one blue block -- it named no relation and
+## was louder than the name it sat beside.
 var _cast_bar: ProgressBar
 var _cast_label: Label
 var _cast_container: Control
@@ -57,6 +63,22 @@ var _show_mana: bool = false
 const BAND_SUCCESS := "success"
 const BAND_WARNING := "warning"
 const BAND_ERROR := "error"
+
+
+## THE HEALTH BAND LAW, one owner for the bar's fill AND the readout's ink.
+## Three rungs, each a palette key: above half is healthy, above a quarter is the
+## warning, and the rest is the danger. The readout used to be pinned to
+## `error` at build time, so a target at FULL health announced itself in the
+## danger ink while its own bar was green.
+static func health_ink_key(hp: int, max_hp: int) -> String:
+	if max_hp <= 0:
+		return BAND_SUCCESS
+	var ratio: float = float(hp) / float(max_hp)
+	if ratio <= 0.25:
+		return BAND_ERROR
+	if ratio <= 0.5:
+		return BAND_WARNING
+	return BAND_SUCCESS
 var _hp_band: String = ""
 ## The dict _update_display() last rendered -- the inspect provider reads this
 ## rather than rebuilding a second description of the same target.
@@ -150,14 +172,6 @@ func _setup_ui() -> void:
 	var name_row := HBoxContainer.new()
 	vbox.add_child(name_row)
 
-	# Faction relation icon
-	_faction_icon = TextureRect.new()
-	_faction_icon.name = "FactionIcon"
-	_faction_icon.custom_minimum_size = Vector2(22, 22)
-	_faction_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_faction_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	name_row.add_child(_faction_icon)
-
 	# Class icon
 	_class_icon = TextureRect.new()
 	_class_icon.name = "ClassIcon"
@@ -226,7 +240,11 @@ func _setup_ui() -> void:
 	var hp_label := Label.new()
 	hp_label.name = "HPLabel"
 	hp_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
-	hp_label.add_theme_color_override("font_color", UIStyles.COLORS.error)
+	# The readout's ink is the health BAND, set on every update -- never a
+	# standing red. A full-health target used to read `HP: 300 / 300` in the
+	# danger ink because this line pinned `error` at build time.
+	hp_label.add_theme_color_override("font_color",
+		UIStyles.COLORS.get(health_ink_key(1, 1), UIStyles.COLORS.success))
 	hp_row.add_child(hp_label)
 	_hp_label = hp_label
 
@@ -702,14 +720,7 @@ func _update_bars() -> void:
 		_hp_bar.value = _current_hp
 
 		# The bar's COLOUR is a band, and the band is painted as a stylebox.
-		var hp_percent: float = 0.0
-		if _max_hp > 0:
-			hp_percent = float(_current_hp) / float(_max_hp)
-		var band := BAND_SUCCESS
-		if hp_percent <= 0.25:
-			band = BAND_ERROR
-		elif hp_percent <= 0.5:
-			band = BAND_WARNING
+		var band: String = health_ink_key(_current_hp, _max_hp)
 		if band != _hp_band:
 			_hp_band = band
 			_paint_health_bar()
@@ -726,6 +737,10 @@ func _update_bars() -> void:
 	if _hp_label:
 		_hp_label.text = "HP: %d / %d" % [_current_hp, _max_hp]
 		_hp_label.visible = _show_health
+		# The number and the bar speak the same band, so a full bar can never
+		# stand beside a danger-red readout.
+		_hp_label.add_theme_color_override("font_color",
+			UIStyles.COLORS.get(health_ink_key(_current_hp, _max_hp), UIStyles.COLORS.success))
 	if _mp_label:
 		_mp_label.visible = _show_mana
 		_mp_label.text = ("  MP: %d / %d" % [_current_mp, _max_mp]) if _show_mana else ""
@@ -778,19 +793,15 @@ func _apply_faction_color(data: Dictionary) -> void:
 	match relation:
 		"hostile", "enemy":
 			color = UIStyles.COLORS.error
-			_faction_icon.texture = IconResolver.get_faction_icon("hostile")
 		"friendly", "ally":
 			color = UIStyles.COLORS.success
-			_faction_icon.texture = IconResolver.get_faction_icon("friendly")
 		"neutral":
 			color = UIStyles.COLORS.text_primary
-			_faction_icon.texture = IconResolver.get_faction_icon("neutral")
 		_:
 			if data.has("color") and data["color"] is Color:
 				color = data["color"]
 			else:
 				color = UIStyles.COLORS.text_primary
-			_faction_icon.texture = null
 	_name_label.add_theme_color_override("font_color", color)
 
 

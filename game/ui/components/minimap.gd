@@ -21,6 +21,9 @@ const CurrentPins = preload("res://core/world/current_pins.gd")
 const RegionPins = preload("res://core/world/region_pins.gd")
 ## The ONE resolver for the plaque's zone words (see zone_label_law.gd).
 const ZoneLabels = preload("res://core/world/zone_label_law.gd")
+## The ONE law for the plaque's clock words (see clock_readout.gd): 24-hour,
+## unambiguous, and never a fabricated default.
+const ClockReadout = preload("res://ui/components/clock_readout.gd")
 
 ## Discrete zoom levels
 const ZOOM_LEVELS: Array[float] = [0.5, 1.0, 2.0, 4.0]
@@ -87,6 +90,8 @@ var _mask_texture: TextureRect
 var _zone_label: Label
 var _focus_label: Label
 var _time_label: Label
+## True once the plaque has read the live world clock (see `_seed_clock`).
+var _clock_seeded: bool = false
 var _layer_toggle_container: HFlowContainer
 var _high_contrast: bool = false
 var _context_menu: PopupMenu
@@ -387,7 +392,11 @@ func _setup_ui() -> void:
 	# Time of day indicator (plaque row 2, right)
 	_time_label = Label.new()
 	_time_label.name = "TimeLabel"
-	_time_label.text = "12:00"
+	# NOT a time. The old literal `12:00` was read as the clock on a midnight
+	# boot: `WorldService.time_changed` fires only on a PHASE flip, so a fresh
+	# plaque kept its authored words for hours. `_seed_clock()` fills this from
+	# the world's own clock as soon as the feed is connected.
+	_time_label.text = ClockReadout.UNSET
 	_time_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_time_label.offset_left = -62
 	_time_label.offset_right = -6
@@ -815,6 +824,9 @@ func _connect_signals() -> void:
 	if world_service and world_service.has_signal("time_changed"):
 		if not world_service.time_changed.is_connected(_on_time_changed):
 			world_service.time_changed.connect(_on_time_changed)
+	# A phase signal is not a clock: seed the words from the live hour now, so
+	# the plaque is never the UNSET placeholder while the world has a time.
+	_seed_clock()
 
 	var entity_service := _tree.root.get_node_or_null(NodePath("EntityService")) if _tree and _tree.root else null
 	if entity_service and entity_service.has_signal("entity_spawned"):
@@ -960,14 +972,43 @@ func _apply_zone_backdrop(zone_data) -> void:
 ## the local set_time_of_day(hour, minute) path reuses this slot. Both
 ## args arrive as Variant here and are coerced, so one slot serves both
 ## callers without the String->int conversion error seen in full boot.
-func _on_time_changed(time_of_day, hour) -> void:
-	if _time_label:
-		var h := int(hour)
-		var am_pm := "AM" if h < 12 else "PM"
-		var display_hour := h % 12
-		if display_hour == 0:
-			display_hour = 12
-		_time_label.text = "%02d:00 %s" % [display_hour, am_pm]
+func _on_time_changed(_time_of_day, hour) -> void:
+	if _time_label == null:
+		return
+	_time_label.text = ClockReadout.words(int(hour), _world_minute())
+
+
+## The world's own minute. `time_changed` carries the hour only (the phase is
+## the signal's granularity), so the minutes come from the ONE clock owner
+## (`WorldService.world_time_minutes`) instead of a second UI timer that would
+## drift from the sky.
+func _world_minute() -> int:
+	var ws := _world_service()
+	if ws == null or not ("world_time_minutes" in ws):
+		return 0
+	return int(ws.get("world_time_minutes")) % 60
+
+
+## Seed the plaque from the live clock. Called when the feed connects and again
+## on the first `_process`, so a HUD built before the world clock exists still
+## reads the right hour once (and never shows the UNSET placeholder after).
+func _seed_clock() -> void:
+	if _time_label == null:
+		return
+	var ws := _world_service()
+	if ws == null or not ws.has_method("get_current_hour"):
+		return
+	_time_label.text = ClockReadout.words(int(ws.get_current_hour()),
+		(int(ws.get("world_time_minutes")) if "world_time_minutes" in ws else 0) % 60)
+	_clock_seeded = ClockReadout.is_time(_time_label.text)
+
+
+## The service, resolved the way the connect block does (no autoload name).
+func _world_service() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	return tree.root.get_node_or_null(NodePath("WorldService"))
 
 func _on_entity_spawned(entity, _metadata) -> void:
 	if not is_instance_valid(entity):
@@ -1010,6 +1051,10 @@ func _on_entity_despawned(entity, _metadata = null) -> void:
 	remove_marker(entity.entity_id)
 
 func _process(delta: float) -> void:
+	# A clock built before the world clock existed keeps the UNSET placeholder
+	# until the feed lands; one flag stops the per-frame retry once it has.
+	if not _clock_seeded:
+		_seed_clock()
 	_update_player_marker()
 	_update_marker_positions()
 	# The readout is a 2 Hz label, not a per-frame string rebuild.
