@@ -18,6 +18,76 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-13k -- round 110: one quantity control, and ONE walk law
+
+1. **THE SHOP'S `Qty` SPINBOX IS GONE.** The round-109 vendor frame showed the
+   last stock control in a themed pane: a `SpinBox` whose up/down steppers the
+   engine draws at about 8 px OUTSIDE the field at this width, and which
+   answers no name on the a11y surface (an unannotated range is a `Range` whose
+   `LineEdit` the service never returns). It is replaced by ONE owner,
+   `ui/components/quantity_stepper.gd` (`class_name QuantityStepper`): a `-`
+   stop, the value, a `+` stop, built from the laws -- every part at
+   `UIStyles.tap_floor()`, every gap from `UIStyles.space()`, the stops named
+   with `UIStyles.apply_accessibility` (`Fewer`, `More`) and the value
+   announced as `Quantity: N`. The setter clamps to `min_value`/`max_value`
+   (the selected row's stock) and `value_changed` fires only when the number
+   moves, so the info line's total follows a press. The control sits on its own
+   `QtyRow` above the footer (a stepper plus Buy/Sell/Leave did not fit a
+   480-unit board); the footer keeps its three stops.
+2. **A FRESH 800x450 FRAME OF THE VENDOR** (`artifacts/look/round110/`,
+   untracked; `01_vendor_qty_stepper.png` + a 3x crop). Taken on the native rig
+   after a real journey (Start -> Continue offline -> row 0 -> Play) and a real
+   walk: `walk_to npc_merchant_general` answered `arrived` at **2.79 m from
+   35.03 m, 40 samples, 0 detours**; `interact` then the menu's `Trade` opened
+   the pane. What the frame reads: the board keeps its seat inside the frame
+   (a margin on all four sides), the three stepper stops are 44 px and packed
+   left after `Qty`, the number sits between them, and `Buy`/`Leave` are on the
+   floor in the footer. No arrow draws outside anything, and no control is cut.
+   `test_shop_pane` (18 legs) now also proves, on the built panel: no `SpinBox`
+   in the pane, every stepper stop on the floor and inside its own rect and the
+   board, every stop named, the value announced, and `+`/`-` clamped to the
+   row's stock with the info line following.
+3. **THE WALK LAW HAD THREE OWNERS; IT HAS ONE.** Confirmed: (a) the door's
+   `walk_to` block in `core/services/agent_driver.gd`; (b) `test_walk_stall`'s
+   own `_steered_walk` (FLAT_M 0.05, STALL_SAMPLES 3, DETOUR_DEG 55,
+   DETOUR_FRAMES 40, MAX_ATTEMPTS 6); (c) `session.mjs`'s `approach`
+   (STALL_FLAT_M 0.05, STALL_SAMPLES 2, DETOUR_MS 700, MAX_ATTEMPTS 6,
+   `stallSide`, `steerYawMilli`). They had already DRIFTED: the flat-sample
+   count was 6, 3 and 2. Both copies are deleted. The gate now drives the door
+   through `submit`/`poll` (the same two calls the TCP door makes) and keeps its
+   four leg families -- the negative control, the wire's own `moving`/`speed`,
+   the door's arrival round the same wall, and a wall too wide failing BY NAME --
+   and it reads the attempt bound from the door instead of declaring one.
+   `approach` selects its target as before, then asks the door for a
+   `walk_to` with that target's handle and reads `arrived`/`distance_m`/
+   `detours`/`reason` before it casts; `turn` keeps its degrees->milliradians
+   wire conversion.
+4. **THREE DEFECTS THE COPIES WERE HIDING** (all fixed in the owner):
+   (a) a stall was "the gap did not change", but a body pressed into a wall
+   BOUNCES (0 -> 2.87 -> 0 -> 1.4 m/s), so no stall was ever seen and the walk
+   pushed the wall for its whole budget and answered `timed out`. A stall is now
+   "no new ground for `WALK_STALL_MS` 900", where new ground means beating the
+   best gap by `WALK_PROGRESS_M` 0.05. (b) The side-step ended on a 600 ms
+   clock, which at 12 fps was 0.7 m of travel; it now ends on `WALK_DETOUR_M`
+   2.5 m of MOVEMENT (3 s cap). (c) The side ALTERNATED each attempt, so the body
+   walked out and back to the same stall; it is now committed once per walk
+   (`job["detour_side"]`), and the bound is `WALK_MAX_DETOURS` 10.
+   `web_input_bridge.gd` gained `SynmergiaAgent.submit`/`poll`/`drop` so the
+   browser client reaches the same verb instead of growing a fourth loop.
+5. **GATES:** `test_walk_stall` PASS (64 s), `test_agent_walk_to` PASS (38 s),
+   `test_agent_verbs`, `test_parse_check`, `test_shop_pane` (18 legs, all named
+   in the log), `test_panel_a11y`, `test_ui_theme`, `test_ui_buttons`,
+   `test_touch_targets`, `test_ui_type_scale` -> all PASS. `node --check` passes
+   on `session.mjs`.
+6. **STILL OPEN / NOT VERIFIED.** The browser path is syntax-checked only: no
+   web export was run, so `submit`/`poll`/`drop` are unproven on wasm. The
+   folded gate arrived with 10 of 10 allowed side-steps in its first run (thin
+   headroom on a slow host). A 12 m wall measured through the door did not clear
+   inside the bound; the gate stages a 3 m wall and 6 m of ground for that
+   reason, and the by-name `stalled` answer is what a real 12 m wall produces. A
+   window resize while the bank or the shop is already open still does not
+   re-seat it (the Guild law, unchanged).
+
 ## 2026-12-13j -- round 109: the door walks, and the two panes nobody had framed
 
 Committed `0a5e257e`, pushed to `cairn`.
@@ -72,8 +142,8 @@ Committed `0a5e257e`, pushed to `cairn`.
 5. **STILL OPEN.** The shop's `Qty:` field is a stock `SpinBox`: its ^/v
    steppers draw OUTSIDE the field as 8 px arrows with no announced name (the
    same gap the a11y note recorded for unannotated SpinBoxes). Framed, not
-   fixed. A window resize while the bank or the shop is already open does not
-   re-seat it (the Guild law, unchanged).
+   fixed. FIXED IN ROUND 110 (`2026-12-13k`). A window resize while the bank or
+   the shop is already open does not re-seat it (the Guild law, unchanged).
 
 ## 2026-12-13i -- round 108: the floor is measured on the glass, and six panes
 

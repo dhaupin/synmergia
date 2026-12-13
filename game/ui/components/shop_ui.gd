@@ -13,6 +13,10 @@ func _notify_svc() -> Node:
 const NPCOffering = preload("res://core/schemas/npc_offering.gd")
 const IconResolver = preload("res://core/utils/icon_resolver.gd")
 const VendorService = preload("res://core/services/vendor_service.gd")
+## The quantity control. A stock `SpinBox` was the round-109 vendor frame's
+## last defect: engine-drawn ~8 px arrows outside the field, and no name on the
+## a11y surface. One owner builds the stepper; this pane only reads its value.
+const QuantityStepper = preload("res://ui/components/quantity_stepper.gd")
 
 
 ## Static instance -- one shop at a time
@@ -49,8 +53,7 @@ var _scroll: ScrollContainer
 var _info_label: Label
 var _buy_btn: Button
 var _sell_btn: Button
-var _qty_spin: SpinBox
-var _qty_label: Label
+var _qty_stepper: QuantityStepper
 
 ## The whole-row cut's own guard (never re-enter while writing the body).
 var _snapping: bool = false
@@ -246,25 +249,36 @@ func _setup_tabs() -> void:
 	_info_label.text = "Select an item"
 	main.add_child(_info_label)
 
+	# The quantity row is its OWN row. The footer's three stops (Buy/Sell/Leave)
+	# plus a stepper do not fit a 480-unit board beside a 4-column shelf, and a
+	# squeezed stepper is exactly the stock control's defect: the round-109 frame
+	# read its arrows outside the field. One row at the tap floor keeps every
+	# part whole; the scroll body re-cuts itself to whole rows after the layout.
+	var qty_row := HBoxContainer.new()
+	qty_row.name = "QtyRow"
+	qty_row.custom_minimum_size.y = maxf(FOOTER_MIN, UIStyles.tap_floor())
+	qty_row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	main.add_child(qty_row)
+
+	var qty_lbl := Label.new()
+	qty_lbl.text = "Qty"
+	qty_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	qty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	qty_row.add_child(qty_lbl)
+
+	_qty_stepper = QuantityStepper.new()
+	_qty_stepper.name = "QtyStepper"
+	_qty_stepper.min_value = 1
+	_qty_stepper.max_value = 999
+	_qty_stepper.value = 1
+	_qty_stepper.value_changed.connect(_on_qty_changed)
+	qty_row.add_child(_qty_stepper)
+
 	# Footer
 	var footer := HBoxContainer.new()
 	footer.name = "Footer"
 	footer.custom_minimum_size.y = maxf(FOOTER_MIN, UIStyles.tap_floor())
 	main.add_child(footer)
-
-	var qty_lbl := Label.new()
-	qty_lbl.text = "Qty:"
-	qty_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	footer.add_child(qty_lbl)
-
-	_qty_spin = SpinBox.new()
-	_qty_spin.name = "QtySpin"
-	_qty_spin.min_value = 1
-	_qty_spin.max_value = 999
-	_qty_spin.value = 1
-	_qty_spin.custom_minimum_size = Vector2(70, UIStyles.tap_floor())
-	_qty_spin.value_changed.connect(_on_qty_changed)
-	footer.add_child(_qty_spin)
 
 	var expand := Control.new()
 	expand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -491,7 +505,7 @@ func _refresh_info() -> void:
 	if name == "":
 		name = "Unknown"
 	var price: int = int(entry.get("price", 0)) if entry.has("price") else 0
-	var qty: int = int(_qty_spin.value) if _qty_spin else 1
+	var qty: int = _qty_stepper.value if _qty_stepper else 1
 	var total: int = price * qty
 
 	if _selected_type == Tab.BUY:
@@ -685,12 +699,13 @@ func _select_slot(index: int, tab: Tab) -> void:
 		if style:
 			style.border_color = UIStyles.COLORS.accent
 
-	# Update qty spin max
+	# The row's stock is the stepper's ceiling. The stepper clamps on both ends
+	# itself, so a stale maximum cannot put the number past the shelf.
 	var entry: Dictionary = items[index]
 	var max_qty: int = entry.get("quantity") if entry.has("quantity") else (entry.get("stock") if entry.has("stock") else 1)
-	if _qty_spin:
-		_qty_spin.max_value = max_qty
-		_qty_spin.value = mini(_qty_spin.value, max_qty)
+	if _qty_stepper:
+		_qty_stepper.max_value = max_qty
+		_qty_stepper.value = mini(_qty_stepper.value, max_qty)
 
 	_refresh_info()
 
@@ -719,7 +734,7 @@ func _on_buy_pressed() -> void:
 		show_notification(str(entry.get("refusal", "That ware cannot be bought")), false)
 		return
 
-	var qty: int = int(_qty_spin.value) if _qty_spin else 1
+	var qty: int = _qty_stepper.value if _qty_stepper else 1
 	var result: Dictionary = svc.buy_item(_player_id, _offering, _npc_data, item.id, qty)
 	if result.get("success"):
 		show_notification(result.get("message") if result.has("message") else "Purchased!")
@@ -747,7 +762,7 @@ func _on_sell_pressed() -> void:
 	if item == null:
 		return
 
-	var qty: int = int(_qty_spin.value) if _qty_spin else 1
+	var qty: int = _qty_stepper.value if _qty_stepper else 1
 	var slot: int = entry.get("slot") if entry.has("slot") else 0
 	var result: Dictionary = svc.sell_item(_player_id, _offering, _npc_data, item.id, slot, qty)
 	if result.get("success"):
@@ -763,7 +778,7 @@ func _on_leave_pressed() -> void:
 	close()
 
 
-func _on_qty_changed(value: float) -> void:
+func _on_qty_changed(_value: int) -> void:
 	_refresh_info()
 
 

@@ -14,15 +14,30 @@
 ##      item row as a slice under `Select an item`; the body now wears the one
 ##      whole-row law (`UIStyles.snap_body_height`) on this pane's own pitch.
 ##
+## Round 109b added the quantity control's own facts, because the 800x450 frame
+## showed the stock `SpinBox`'s up/down arrows drawn OUTSIDE its field at ~8 px
+## and answering no name:
+##
+##   D. NO STOCK SPINBOX: the pane holds none (its arrows are engine-drawn and
+##      cannot be sized from the theme).
+##   E. EVERY PART IS WHOLE: each stop of the stepper takes the tap floor and
+##      lies inside the stepper's own rect and inside the board.
+##   F. EVERY PART IS NAMED: the two stops and the value answer
+##      `accessibility_name`, the field the a11y service reads.
+##   G. THE VALUE MOVES AND CLAMPS: `+` raises, `-` lowers, neither leaves
+##      min/max, the pane's own handler runs on each press, and the info line
+##      follows.
+##
 ## Run: sh ./scripts/godot_test_runner.sh test_shop_pane
 ## Exit 0 = every leg passed.
 extends SceneTree
 
 const ShopScript = preload("res://ui/components/shop_ui.gd")
 const UIStyles = preload("res://ui/components/ui_styles.gd")
+const QuantityStepper = preload("res://ui/components/quantity_stepper.gd")
 
 ## A short run must not pass as a green one.
-const MIN_LEGS: int = 7
+const MIN_LEGS: int = 16
 
 var _pass: int = 0
 var _fail: int = 0
@@ -106,6 +121,82 @@ func _run() -> void:
 		scroll != null and pitch > 0.0 and body_h > 0.0 and absf(rows - roundf(rows)) < 0.02,
 		"body=%.1f pitch=%.1f rows=%.3f" % [body_h, pitch, rows])
 
+	# --- D. the pane holds no stock SpinBox ------------------------------
+	var spins: Array = []
+	_collect_of_class(panel, "SpinBox", spins)
+	_check("D the pane holds no stock SpinBox (its 8 px arrows drew outside the field)",
+		spins.is_empty(), "found: %s" % str(spins))
+
+	# --- E. every part of the quantity control is whole -------------------
+	var stepper: QuantityStepper = _ui.get("_qty_stepper") as QuantityStepper
+	_check("E the quantity control is a stepper with its three parts",
+		stepper != null and stepper.get_child_count() >= 3, "children=%s" % str(stepper.get_child_count() if stepper != null else -1))
+	if stepper == null:
+		await process_frame
+		_ui.queue_free()
+		await process_frame
+		_finish()
+		return
+	var stepper_rect: Rect2 = stepper.get_global_rect().grow(1.0)
+	var small: Array = []
+	var outside_stepper: Array = []
+	var outside_board: Array = []
+	for child in stepper.get_children():
+		var part: Control = child as Control
+		if part == null or not part.visible:
+			continue
+		var rect: Rect2 = part.get_global_rect()
+		if not stepper_rect.encloses(rect):
+			outside_stepper.append("%s %s" % [part.name, str(rect)])
+		if not board.grow(1.0).encloses(rect):
+			outside_board.append("%s %s" % [part.name, str(rect)])
+		if part is BaseButton and (part.size.x < floor_units - 0.5 or part.size.y < floor_units - 0.5):
+			small.append("%s %s" % [part.name, str(part.size)])
+	_check("E every stepper stop takes the tap floor", small.is_empty(),
+		"under floor %.1f: %s" % [floor_units, str(small)])
+	_check("E every part lies inside the stepper's own rect and the board",
+		outside_stepper.is_empty() and outside_board.is_empty(),
+		"outside stepper: %s | outside board: %s" % [str(outside_stepper), str(outside_board)])
+
+
+	# --- F. every part is named for a reader -----------------------------
+	var unnamed: Array = []
+	for child in stepper.get_children():
+		var part: Control = child as Control
+		if part is BaseButton and str(part.get("accessibility_name")).strip_edges() == "":
+			unnamed.append(String(part.name))
+	_check("F every stepper stop answers a spoken name", unnamed.is_empty(),
+		"unnamed: %s" % str(unnamed))
+	var value_label: Label = stepper.get_node_or_null("Quantity") as Label
+	_check("F the value announces itself as a quantity",
+		value_label != null and str(value_label.get("accessibility_name")) == "Quantity: 1"
+		and value_label.text == "1",
+		"name='%s' text='%s'" % [str(value_label.get("accessibility_name")) if value_label != null else "",
+			value_label.text if value_label != null else ""])
+
+	# --- G. the value moves and clamps -----------------------------------
+	var seen: Array = []
+	stepper.value_changed.connect(func(v: int) -> void: seen.append(v))
+	var info: Label = _ui.get("_info_label") as Label
+	stepper.min_value = 1
+	stepper.max_value = 3
+	stepper.value = 1
+	info.text = "sentinel"
+	var more: Button = stepper.get_node_or_null("MoreStop") as Button
+	var fewer: Button = stepper.get_node_or_null("FewerStop") as Button
+	for i in range(3):
+		more.pressed.emit()
+	_check("G `+` raises the value and stops at the row's maximum",
+		stepper.value == 3 and seen == [2, 3],
+		"value=%d seen=%s" % [stepper.value, str(seen)])
+	_check("G a press reaches the pane's own handler (the info line follows)",
+		info.text != "sentinel", "info='%s'" % info.text)
+	for i in range(4):
+		fewer.pressed.emit()
+	_check("G `-` lowers the value and stops at the minimum",
+		stepper.value == 1 and str(value_label.get("accessibility_name")) == "Quantity: 1",
+		"value=%d name='%s'" % [stepper.value, str(value_label.get("accessibility_name"))])
+
 	await process_frame
 	_ui.queue_free()
 	await process_frame
@@ -113,6 +204,14 @@ func _run() -> void:
 
 
 # --- helpers ---------------------------------------------------------------
+
+## Every node of `class_name` under `node` (a SpinBox is not a BaseButton, so a
+## scan for stops would never see the stock control this pane must not hold).
+func _collect_of_class(node: Node, class_name_want: String, out: Array) -> void:
+	if node.is_class(class_name_want):
+		out.append(String(node.name))
+	for child in node.get_children():
+		_collect_of_class(child, class_name_want, out)
 
 func _check(label: String, cond: bool, detail: String = "") -> void:
 	if cond:

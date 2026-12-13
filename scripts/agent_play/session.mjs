@@ -221,58 +221,47 @@ async function shot(opts = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Walk a body into reach of its target WITHOUT inventing a sensor: the game
-// already answers the distance in its own refusal (`target 'X' is 48.4 m away
-// (reach 3.0 m)`), so the rig reads that number instead of guessing from the
-// frame rate. Each burst holds one direction, halts, and asks again; a burst
-// that does not close reverses the direction once, because `forward` is
-// relative to the body's facing and round 82 measured it walking away.
+// Walk a body into reach of its target, and let the DOOR do the walking.
 //
-// It stops the moment the cast is ACCEPTED (a hit landed) or the distance is
-// inside `reach`, and it refuses by name when the refusal is about something
-// else (a wrong slot, a cooldown, no mana) -- a walk that cannot start must
-// not look like a walk that is slow.
+// Round 97-98 taught this rig to steer (`look` + `move`) and to side-step a
+// blocker. That law then lived in THREE places: the door's `walk_to`, the
+// `test_walk_stall` gate and this file -- with three different flat-sample
+// counts (6, 3, 2). Three copies of one law disagree by construction, so the
+// copies are gone. `approach` asks the door to walk, reads the door's own
+// answer (`arrived`, `distance_m`, `reason`, `detours`) and only then casts.
 //
-// ROUND 97: it STEERS. A hold of `forward` only closes a gap that is dead
-// ahead; measured on the live client, 14 bursts of `forward` toward a target
-// 45 deg off the facing moved the gap 24.3 m -> 24.3 m, because the old loop
-// only reversed after the gap GREW twice and a perpendicular walk neither
-// grows nor closes. The door now answers `player.facing_deg` and
-// `target.bearing_deg` (the body's own `facing_yaw`), so one subtraction is the
-// whole homing law. The pure form below is exported so a rig self-test can pin
-// it without a browser.
-function wrapDeg(d) {
-	let x = Number(d) % 360;
-	if (x > 180) x -= 360;
-	if (x <= -180) x += 360;
-	return x;
-}
+// The page cannot await across the wasm boundary, so the walk is SUBMITTED and
+// POLLED: the same two calls the TCP door makes (`submit` -> `poll`), and the
+// same one law either way.
+//
+// A slow page is not a second law. `walk_to` is bounded in wall-clock time, so
+// a host that draws a few frames a second can end `timed out` with the gap
+// closed and the body closer. The loop asks again while the gap keeps falling
+// and the caller's own deadline holds. A `stalled` answer is the door saying
+// something is in the way: it is reported exactly as the door wrote it.
+const WALK_POLL_MS = 250
+// The door's ceiling is 25 s, so the page waits a little longer than that
+// before it decides the answer is never coming.
+const WALK_WAIT_MS = 30000
 
-// The `look` argument that turns the body onto its target, in MILLIRADIANS
-// (the wire's unit), or null when the wire does not answer a bearing.
-export function steerYawMilli(facingDeg, bearingDeg) {
-	const f = Number(facingDeg);
-	const b = Number(bearingDeg);
-	if (!Number.isFinite(f) || !Number.isFinite(b)) return null;
-	return wrapDeg(b - f) * Math.PI / 180 * 1000;
-}
-
-// The rig's STALL LAW, as pure numbers so the next reader can check it:
-//   a sample is FLAT when the gap moved less than STALL_FLAT_M since the last
-//   one; this many flat samples in a row is a STALL; a stall turns the body by
-//   STALL_DETOUR_DEG to one side (alternating), holds for STALL_DETOUR_MS, then
-//   the loop re-aims and walks again -- at most STALL_MAX_ATTEMPTS times.
-// Round 98 measured why it is needed: a steered hold into a 12 m wall stops dead
-// (12 m -> 7.25 m, then 20 flat samples) and only a side-step goes round it.
-export const STALL_FLAT_M = 0.05;
-export const STALL_SAMPLES = 2;
-export const STALL_DETOUR_DEG = 55;
-export const STALL_DETOUR_MS = 700;
-export const STALL_MAX_ATTEMPTS = 6;
-
-// Which way to step on attempt N (1-based): one side, then the other.
-export function stallSide(attempt) {
-	return Number(attempt) % 2 === 1 ? 1 : -1;
+async function walkTo(args) {
+	const sub = asObj(await page.evaluate((a) => window.SynmergiaAgent.submit('act', { id: 'walk_to', args: a }), args));
+	const rid = Number(sub.id);
+	if (!sub.ok || !Number.isFinite(rid)) {
+		return { ok: false, arrived: false, reason: 'the page refused the walk: ' + String(sub.reason || 'no request id') };
+	}
+	const end = Date.now() + WALK_WAIT_MS;
+	while (Date.now() < end) {
+		const got = asObj(await page.evaluate((r) => window.SynmergiaAgent.poll(r), rid));
+		const reply = got && got.reply && typeof got.reply === 'object' ? got.reply : null;
+		// `pending` is the answer's own word for "not yet": an empty reply is
+		// never read as an arrival.
+		if (reply && Object.keys(reply).length) return reply;
+		await sleep(WALK_POLL_MS);
+	}
+	// Nothing came back: drop the id so a late answer has nowhere to sit.
+	try { await page.evaluate((r) => window.SynmergiaAgent.drop(r), rid); } catch { /* page gone */ }
+	return { ok: false, arrived: false, reason: 'the page never answered the walk within ' + Math.round(WALK_WAIT_MS / 1000) + ' s' };
 }
 
 async function approach(cmd) {
@@ -313,99 +302,63 @@ async function approach(cmd) {
 		}
 		if (!target) return { ok: false, reason: `nothing was selected by ${id}` };
 	}
+	const walks = [];
+	// The gaps the door reported, in order: the same `trail` the old loop
+	// printed, now the DOOR's numbers instead of the rig's.
 	const trail = [];
-	const turns = [];
-	let dist = null;
-	let prev = null;
-	let grew = 0;
-	let flips = 0;
-	let bursts = 0;
-	let holding = false;
-	// The stall law's own state (see the constants above).
-	let flat = 0;
-	let stalls = 0;
-	let lastSample = null;
-	// HOLD the key between samples. Measured 2026-12-12 on the wasm client:
-	// the page draws 0.3-0.5 frames per second, and Godot clamps one physics
-	// delta, so a 500 ms burst is ONE frame and moves ~0.3 m while the body
-	// reports `moving`. The old loop halted every 750 ms, so the gap closed
-	// ~0.15 m per probe and the "did not close" test fired on that noise,
-	// turning a walk that was working into a walk that looked lost. A hold of
-	// 1.5 s, and a flip only when the gap opens twice in a row, is the same
-	// law at the frame rate this client actually delivers.
+	let lastGap = null;
 	while (Date.now() < end) {
-		const cast = await act('attack', { skill: slot });
-		if (cast.ok === true) {
-			// Accepted by the SAME reach the cast asks, so this is a cast that
-			// happened, not a swing logged at 100 m (round 59's defect).
-			if (holding) await act('stop');
-			return { ok: true, landed: true, distance: dist === null ? null : +dist.toFixed(2), trail, turns, bursts, stalls, target, cast };
-		}
-		const reason = String(cast.reason || '');
-		// The refusal carries the number (`distance_m`), so read the field and
-		// only fall back to the words for a refusal that predates it.
-		const from_field = Number(cast.distance_m);
-		const m = reason.match(/([\d.]+)\s*m away/);
-		if (!Number.isFinite(from_field) && !m) {
-			// A cooldown is not a distance refusal: wait it out, do not walk.
-			if (/cool|cooldown/i.test(reason)) { await sleep(700); continue; }
-			if (holding) await act('stop');
-			return { ok: false, reason: 'the attack refused for another reason: ' + reason, trail, target };
-		}
-		dist = Number.isFinite(from_field) ? from_field : parseFloat(m[1]);
-		trail.push(+dist.toFixed(2));
-		if (dist <= reach) {
-			if (holding) await act('stop');
-			return { ok: true, in_reach: true, landed: false, distance: +dist.toFixed(2), trail, turns, bursts, stalls, target, cast };
-		}
-		// --- the stall detector -------------------------------------------
-		flat = lastSample !== null && Math.abs(dist - lastSample) < STALL_FLAT_M ? flat + 1 : 0;
-		lastSample = dist;
-		if (flat >= STALL_SAMPLES && stalls < STALL_MAX_ATTEMPTS) {
-			// A held forward key that is not closing is a blocker. Step round it:
-			// one bounded turn, one short hold, then the loop re-aims at the mark.
-			stalls += 1;
-			flat = 0;
-			const navStall = await observe();
-			const bearingStall = navStall && navStall.target ? Number(navStall.target.bearing_deg) : null;
-			if (Number.isFinite(bearingStall)) {
-				const detour = (bearingStall + STALL_DETOUR_DEG * stallSide(stalls)) * Math.PI / 180 * 1000;
-				if (holding) { await act('stop'); holding = false; }
-				await act('look', { yaw: detour, pitch: 0 });
-				await act('move', { forward: 1 });
-				holding = true;
-				await sleep(STALL_DETOUR_MS);
-				turns.push({ stall: stalls, side: stallSide(stalls), detour_deg: STALL_DETOUR_DEG });
-				bursts += 1;
-				continue;
-			}
-		}
-		grew = prev !== null && dist > prev + 0.25 ? grew + 1 : 0;
-		if (grew >= 2 && flips < 2) {
-			if (holding) { await act('stop'); holding = false; }
-			await act('look', { yaw: 180 * Math.PI / 180 * 1000, pitch: 0 });
-			flips += 1;
-			grew = 0;
-		}
-		prev = dist;
-		// Face the target, then hold. A fresh observation is what carries the
-		// two angles (the refusal carries only the distance), and it costs one
-		// door call per 1.5 s burst. When the wire answers no bearing (an older
-		// build) the old reversal law still runs, so the loop degrades instead
-		// of walking blind.
+		// A fresh observation is where the walk comes from: the door takes a
+		// handle (the body) or a point, and both ride this one snapshot.
 		const nav = await observe();
-		const turn = steerYawMilli(nav && nav.player ? nav.player.facing_deg : null,
-			nav && nav.target ? nav.target.bearing_deg : null);
-		if (turn !== null) {
-			if (Math.abs(turn) > 5) await act('look', { yaw: turn, pitch: 0 });
-			turns.push(Math.round(turn / 1000 * 180 / Math.PI * 10) / 10);
+		if (!nav.target) {
+			return { ok: false, reason: `the target ${target} went away before the walk reached it`, walks, trail, bursts: walks.length, target };
 		}
-		if (!holding) { await act('move', { forward: 1 }); holding = true; }
-		await sleep(1500);
-		bursts += 1;
+		const t = nav.target;
+		const aim = t.id ? { handle: String(t.id), stand: reach }
+			: (t.position ? { at: t.position, stand: reach } : null);
+		if (!aim) {
+			return { ok: false, reason: 'the wire answers no way to reach the target (no handle, no point)', walks, trail, bursts: walks.length, target };
+		}
+		const walk = await walkTo(aim);
+		walks.push({
+			arrived: walk.arrived === true,
+			distance_m: walk.distance_m,
+			detours: walk.detours,
+			reason: String(walk.reason || ''),
+		});
+		const gap = Number(walk.distance_m);
+		if (Number.isFinite(gap)) trail.push(+gap.toFixed(2));
+		const brief = { walks, trail, bursts: walks.length, target };
+		if (walk.arrived === true) {
+			// The door says the body STANDS in reach; the cast is the proof the
+			// body is close enough to act, and its refusal carries the distance.
+			const cast = await act('attack', { skill: slot });
+			if (cast.ok === true) {
+				return { ok: true, landed: true, distance: Number.isFinite(gap) ? +gap.toFixed(2) : null, cast, ...brief };
+			}
+			const refusal = String(cast.reason || '');
+			// A cooldown is not a distance refusal: wait it out, do not walk.
+			if (/cool|cooldown/i.test(refusal)) { await sleep(700); continue; }
+			// The mark moved out of reach while we walked: the door walks again.
+			if (/m away/.test(refusal)) continue;
+			return { ok: false, reason: 'the attack refused for another reason: ' + refusal, ...brief };
+		}
+		// The door's own sentence, verbatim. Only a TIMEOUT with progress is
+		// retried (a slow host draws too few frames for one bounded walk); a
+		// stall is the door reporting a blocker, and that is its answer.
+		const why = String(walk.reason || 'the walk did not arrive');
+		const fell = Number.isFinite(gap) && (lastGap === null || gap < lastGap - 0.05);
+		if (Number.isFinite(gap)) lastGap = gap;
+		if (why.startsWith('timed out') && fell && Date.now() < end) continue;
+		return { ok: false, reason: why, ...brief };
 	}
-	if (holding) await act('stop');
-	return { ok: false, reason: `timed out walking into reach (last ${dist} m)`, trail, turns, bursts, stalls, target };
+	return {
+		ok: false,
+		reason: walks.length ? String(walks[walks.length - 1].reason || 'the walk did not arrive')
+			: `no walk was asked within ${Math.round((Number(cmd.timeout_ms) || 90000) / 1000)} s`,
+		walks, trail, bursts: walks.length, target,
+	};
 }
 
 // Declarative waits: a predicate on the observation, never a wall-clock

@@ -900,22 +900,37 @@ func _verb_stop(body: Node) -> Dictionary:
 ##
 ## It is parked like `wait_for` (a walk outlives one frame), so it answers when
 ## there is something to answer. Three honest endings: arrived, timed out, and
-## stalled (the gap stopped closing for WALK_STALL_SAMPLES samples and the
-## bounded side-step did not clear it). Every ending RELEASES the stick and
-## puts the body back the way it was found: a human body that was reading the
-## keyboard reads it again (a plain `stop` left it on virtual input, which is a
-## silent dead keyboard).
+## stalled (no new ground for WALK_STALL_MS and the bounded side-step did not
+## clear it). Every ending RELEASES the stick and puts the body back the way it
+## was found: a human body that was reading the keyboard reads it again (a plain
+## `stop` left it on virtual input, which is a silent dead keyboard).
 const WALK_STAND_M: float = 2.0
 const WALK_TIMEOUT_MS: int = 20000
 ## The door's own transport budget is 30 s; a walk that outlives it answers 504
 ## and leaves a body walking, so the walk's ceiling stays under it.
 const WALK_MAX_MS: int = 25000
 const WALK_SAMPLE_MS: int = 150
-const WALK_FLAT_M: float = 0.05
-const WALK_STALL_SAMPLES: int = 6
+## A sample counts as NEW GROUND when it beats the best gap so far by this much.
+## A stall is the absence of new ground, not a small change: measured on the
+## bench, a body pressed into a wall BOUNCES (0 -> 2.87 -> 0 -> 1.4 m/s), so the
+## gap jitters by more than a flat threshold every sample and a "did the gap
+## move" test never sees a stall at all -- the walk then pushes a wall for its
+## whole budget and answers "timed out" instead of going round.
+const WALK_PROGRESS_M: float = 0.05
+## How long the walk may go without new ground before a bounded side-step.
+const WALK_STALL_MS: int = 900
+## The side-step's angle off the mark's bearing, and the most attempts a walk may
+## spend going round: past this the walk ends `stalled` and names the gap, which
+## is how a wrong guess is reported instead of walked forever.
 const WALK_DETOUR_DEG: float = 55.0
-const WALK_DETOUR_MS: int = 600
-const WALK_MAX_DETOURS: int = 6
+## A side-step ends when the body has MOVED this far, not when a clock says so:
+## measured on a 12 fps bench, a 600 ms hold was 0.7 m of travel, so a
+## time-based detour cannot get round anything. The walk gate proved the
+## committed side arrives inside the stand radius; the millisecond value is only
+## the cap for a body that is stuck against the wall for real.
+const WALK_DETOUR_M: float = 2.5
+const WALK_DETOUR_MAX_MS: int = 3000
+const WALK_MAX_DETOURS: int = 10
 
 var _walks: Array = []
 ## The request a running act answers to. walk_to answers frames later, and it
@@ -956,11 +971,12 @@ func _verb_walk_to(args: Dictionary, body: Node) -> Dictionary:
 		"deadline": Time.get_ticks_msec() + clampi(int(args.get("timeout_ms", WALK_TIMEOUT_MS)), 1000, WALK_MAX_MS),
 		"start_gap": (body as Node3D).global_position.distance_to(point),
 		"last_ms": 0,
-		"last_gap": -1.0,
-		"flat": 0,
+		"best_gap": (body as Node3D).global_position.distance_to(point),
+		"gain_ms": Time.get_ticks_msec(),
 		"samples": 0,
 		"detours": 0,
 		"detour_until": 0,
+		"detour_from": Vector3.ZERO,
 		"detour_yaw": 0.0,
 	}
 	_walks.append(job)
@@ -1072,19 +1088,17 @@ func _tick_walks() -> void:
 		if not bool(job.get("aimed", false)):
 			job["aimed"] = true
 			_walk_aim(job)
-		elif bool(job.get("detouring", false)) and now >= int(job["detour_until"]):
-			job["detouring"] = false
-			_walk_aim(job)
+		elif bool(job.get("detouring", false)):
+			_walk_detour_step(job, body, point, now)
 		if now - int(job["last_ms"]) >= WALK_SAMPLE_MS:
 			job["last_ms"] = now
 			job["samples"] = int(job["samples"]) + 1
-			var last: float = float(job["last_gap"])
-			if last >= 0.0 and absf(gap - last) < WALK_FLAT_M:
-				job["flat"] = int(job["flat"]) + 1
-			else:
-				job["flat"] = 0
-			job["last_gap"] = gap
-			if int(job["flat"]) >= WALK_STALL_SAMPLES:
+			# NEW GROUND resets the stall clock. A bounce off a wall, or a
+			# slow drift that never gets closer than it already was, does not.
+			if gap < float(job["best_gap"]) - WALK_PROGRESS_M:
+				job["best_gap"] = gap
+				job["gain_ms"] = now
+			if now - int(job["gain_ms"]) >= WALK_STALL_MS:
 				if int(job["detours"]) >= WALK_MAX_DETOURS:
 					_walk_end(job)
 					_respond(request_id, {
@@ -1095,11 +1109,18 @@ func _tick_walks() -> void:
 					})
 					continue
 				job["detours"] = int(job["detours"]) + 1
-				job["flat"] = 0
+				job["gain_ms"] = now
 				job["detouring"] = true
-				job["detour_until"] = now + WALK_DETOUR_MS
-				var side: float = 1.0 if int(job["detours"]) % 2 == 1 else -1.0
-				job["detour_yaw"] = _walk_bearing(body, point) + deg_to_rad(WALK_DETOUR_DEG) * side
+				job["detour_from"] = (body as Node3D).global_position
+				job["detour_until"] = now + WALK_DETOUR_MAX_MS
+				# THE SIDE IS KEPT, not alternated. Alternate +55 deg and -55 deg and
+				# the body walks out and back to where it stalled: going round a
+				# wall needs consistent sideways travel, and the door is blind to
+				# which end is nearer. It commits to one side for the whole walk, and
+				# the by-name `stalled` answer is how a wrong side is reported.
+				if not job.has("detour_side"):
+					job["detour_side"] = 1.0
+				job["detour_yaw"] = _walk_bearing(body, point) + deg_to_rad(WALK_DETOUR_DEG) * float(job["detour_side"])
 				_walk_aim(job)
 		_walk_hold(job)
 		keep.append(job)
@@ -1119,6 +1140,19 @@ func _walk_hold(job: Dictionary) -> void:
 	var body = job["body"]
 	if body != null and is_instance_valid(body) and body.has_method("set_virtual_input"):
 		body.set_virtual_input(Vector2(0.0, 1.0), bool(job["sprint"]))
+
+## One step of a side-step. The leg ends when the body has moved WALK_DETOUR_M
+## or on the time cap, then the walk re-aims at the mark. Ending on a CLOCK was
+## the old law's hole: at 12 fps a 600 ms hold moved 0.7 m, and re-aiming after
+## that put the body straight back on the wall. A wall longer than one leg gets
+## ANOTHER leg on the same committed side; the attempt count is the bound.
+func _walk_detour_step(job: Dictionary, body: Node, point: Vector3, now: int) -> void:
+	var moved: float = (body as Node3D).global_position.distance_to(job["detour_from"])
+	if moved < WALK_DETOUR_M and now < int(job["detour_until"]):
+		return
+	job["detouring"] = false
+	_walk_aim(job)
+
 
 ## The yaw that faces a point, from the BODY's own tangent frame and its own
 ## `facing_yaw`. One formula, the body's.

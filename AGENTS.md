@@ -117,15 +117,36 @@ changes is only WHO TAKES THE PICTURE. Choose a mode by whether you need pixels.
 | **dev container (noVNC)** | a person clicking in a browser tab | the X display | PrintScreen writes `game/captures/screenshots/` |
 | **browser / wasm** | the shipped client | in-page engine, or eyestruct from outside | `mode: "image"`, `provider: "engine"` / `"eyestruct"` / `"session"` |
 
-**A rig walks with `walk_to`.** Closing a 20-50 m gap used to be the client's
-job: `move` holds a stick and `look` turns, and a rig had to run the homing loop
-itself over HTTP. The door now owns that loop once: `act {"id": "walk_to",
-"value": {"npc": "npc_banker_village", "stand": 2.5}}` (or `handle`/`at`). It
-aims with the BODY's own `facing_yaw`, holds the body's own stick, and ANSWERS
-ON ARRIVAL -- `arrived`, `distance_m`, `stand_m` -- or by name (`stalled`,
-`timed out`), inside a bounded budget with bounded side-steps. Every ending
-releases the stick AND restores the input source, so a human body reads its
-keyboard again. `test_agent_walk_to` is the gate.
+**A rig walks with `walk_to` -- and that is the ONLY copy of the walk law.**
+Closing a 20-50 m gap used to be the client's job: `move` holds a stick and
+`look` turns, and a rig had to run the homing loop itself. The door now owns
+that loop once: `act {"id": "walk_to", "value": {"npc":
+"npc_banker_village", "stand": 2.5}}` (or `handle`/`at`). It aims with the
+BODY's own `facing_yaw`, holds the body's own stick, and ANSWERS ON ARRIVAL --
+`arrived`, `distance_m`, `stand_m` -- or by name (`stalled`, `timed out`),
+inside a bounded budget. Every ending releases the stick AND restores the input
+source, so a human body reads its keyboard again.
+
+Round 110 found THREE copies of that law -- the door, `test_walk_stall`'s own
+`_steered_walk`, and `session.mjs`'s `approach` -- and they had already drifted
+(the flat-sample count was 6, 3 and 2). Both copies are gone: the gate drives
+the door through `submit`/`poll`, and `approach` asks the door for a walk
+(`walk_to` with the target's handle) before it casts. Three things the fold
+measured in the owner, so keep them:
+
+- **A stall is the ABSENCE OF NEW GROUND, not a small change of gap.** A body
+  pressed into a wall bounces (0 -> 2.87 -> 0 -> 1.4 m/s), so the gap jitters
+  past a flat threshold and no stall is ever seen. `WALK_PROGRESS_M` (0.05)
+  must be BEATEN within `WALK_STALL_MS` (900) or a side-step starts.
+- **A side-step ends on DISTANCE, not a clock** (`WALK_DETOUR_M` 2.5): at 12 fps
+a 600 ms hold was 0.7 m of travel, which cannot clear anything.
+- **The side is COMMITTED once per walk** (`job["detour_side"]`). Alternating
+  +/-55 deg walks out and back to the same stall.
+
+`test_agent_walk_to` (the verb's own legs) and `test_walk_stall` (the negative
+control plus arrival round a staged wall) are the gates. The browser client
+reaches the same verb through `SynmergiaAgent.submit`/`poll`/`drop`, so it grows
+no homing loop of its own.
 
 **1. Headless -- fast, honest, blind.**
 
