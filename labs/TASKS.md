@@ -18,6 +18,62 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-13f -- round 105: the four things the second frame still found
+
+Round 104 was committed `06f71b55` and pushed to `cairn`
+(`b453e0a1..06f71b55`). Three lanes closed the four defects the confirmation
+frame proved.
+
+1. **The market panel was flush to the frame corner because a ROW outgrew it.**
+   The sell row was an `HBoxContainer`, whose minimum width is the SUM of its
+   children, and the bag picker's width follows the LONGEST item name a hero
+   carries. With a real bag the row's minimum passed the pane's authored 580 and
+   the centred panel outgrew its own box: measured **776 px** wide against 580,
+   which is the frame's (0,0) corner. The rows are `HFlowContainer`s now (with
+   their own rung separations -- a flow row does not read the one `separation`
+   key), so a row's minimum is its WIDEST child and the pane keeps its box at any
+   item name.
+2. **Housing was a 2955-unit slab and cut its third row mid-glyph.** The
+   wrapping hint was measured at width 0 during setup, so its wrapped minimum
+   height came out ~2900, the `PanelContainer` grew to fit and never shrank; the
+   list's viewport was 240 units against 247 of rows. Now: every wrapping label
+   has an authored minimum width, the panel is sized by its CONTENT (measured
+   **560x466**, centred) and capped at 92 % of the canvas, the list is exactly as
+   tall as its rows up to 260, and the row's sub-label wraps. A locked row shows
+   a `Locked` line carrying the SERVICE's sentence, because the button is
+   disabled and a touch player gets no tooltip at all. Found on the way:
+   `line.add_child(buy)` sat INSIDE the locked branch, so an AFFORDABLE plot drew
+   a price and no Buy button.
+3. **Equipment cut its 10th row.** A row now asks the touch law for its height
+   (`max(48, tap_floor)`), the list has zero separation so the PITCH is the row
+   height, and the body snaps to a whole number of rows on show and on resize:
+   measured **9 whole rows, 0 clipped**, 48 px at 1280x720 and 70.4 canvas units
+   (**44 physical px**) at 800x360.
+4. **The chat dock's stray space** is a content-margin budget in `fit_dock_line`,
+   not a new trim law. The leg that proves it is a BOUND, not a reproduced red:
+   a headless test cannot draw Godot's own overrun trim, so it asserts our fitted
+   line fits the content box at every width from 120 to 320 px.
+5. **A gate bug the lane's own work exposed.** `test_ui_theme`'s gap scanner
+   flagged `add_theme_constant_override("separation", 0)`, although AGENTS.md
+   says `0` is not a gap and is not gated. It matches positive literals only now,
+   with a self-test that pins "the scanner accepts a zero separation".
+
+Gates: `test_market_ui` 33 checks (red proof: `panel=(776.0, 470.0)` against an
+authored 580), `test_housing_plot` 39 checks (red by not compiling -- the read
+paths are new -- with the old numbers recorded: panel 2955, rows 247 in a 240
+viewport, no `Locked` label), `test_equip_pane_rows` 55 checks (red proof:
+`separation=4`, `8 whole, 1 clipped -- ["Equip_13=..."]`), `test_chat_dock` 37
+checks, `test_ui_theme` 160 checks. Regression:
+`test_housing_plot test_market_ui test_equip_pane_rows test_chat_dock
+test_ui_theme test_panel_a11y test_parse_check test_ui_alive test_panel_openers`
+-- **9 passed, 0 failed**.
+
+Open: the three panes' look AFTER this round is measured by rects, not by eye
+(the next frame is the receipt); `title_ui.gd` still reads `[None]` where the
+sheet reads `[Empty]`; the equipment list still has no scroll verb for an agent
+door, so a tablet row is reachable by a mouse/touch player and not by the rig;
+`session.mjs`'s wasm rig has no target button.
+
 ## 2026-12-13e -- round 104: three panes under an eye, two mobile doors, one false claim retracted
 
 Round 103 was committed `b453e0a1` and pushed to `cairn`

@@ -292,6 +292,12 @@ const EMPTY_TEXT: String = "[Empty]"
 ## bar with no authored width; at an 800x450 window that is 5 physical px, under
 ## any tap floor, and a frame read it as "no bar at all".
 const SCROLLBAR_WIDTH: int = 14
+## The equipment row's authored height, and the pad a row leaves around its own
+## button. A row IS a button, so it obeys the touch law: at 800x360 a 48-unit row
+## lands on 30 physical px and a finger misses it, so `equip_row_height_for`
+## answers what the live window needs (`max(EQUIP_ROW_MIN, tap_floor)`).
+const EQUIP_ROW_MIN: float = 48.0
+const EQUIP_ROW_PAD: float = 8.0
 const SLOT_NAME_RUNG: String = "small"
 const SLOT_NAME_LINES: int = 2
 const SLOT_PAD: int = 8
@@ -329,6 +335,30 @@ static func columns_for(width: float, cell_w: float, separation: float) -> int:
 		return 1
 	var fit: int = int(floor((width + separation) / (cell_w + separation)))
 	return clampi(fit, 1, 5)
+
+## The equipment row's height for a GIVEN window: the authored minimum, or the
+## tap floor in canvas units when the window is small enough to need it. Static so
+## the gate can hold the law at 800x360 without building a panel.
+static func equip_row_height_for(window_px: Vector2, canvas_px: Vector2) -> float:
+	return maxf(EQUIP_ROW_MIN, UIStyles.tap_floor_canvas(window_px, canvas_px))
+
+
+## The same law for the window this game is running in.
+static func equip_row_height() -> float:
+	return maxf(EQUIP_ROW_MIN, UIStyles.tap_floor())
+
+
+## THE WHOLE-ROW CUT: how tall the list body may be so it ends on a row edge.
+## A body 434 px tall over a 48 px pitch draws nine rows and a 2 px sliver of the
+## tenth, which a 800x450 frame read as a broken list; 432 px draws nine rows and
+## nothing else. Never returns more than it was given.
+static func snapped_body_height(available: float, pitch: float) -> float:
+	if available <= 0.0 or pitch <= 0.0:
+		return 0.0
+	var rows: float = floorf((available + 0.5) / pitch)
+	if rows < 1.0:
+		rows = 1.0
+	return minf(rows * pitch, available)
 
 func _setup_inventory_tab() -> void:
 	var container: ScrollContainer = _tab_contents.get(Tab.INVENTORY)
@@ -473,6 +503,15 @@ func _setup_equip_tab() -> void:
 	# nothing). The scroll was sound -- the accessibility was not.
 	_dress_scroll_affordance(container)
 
+	# A ROW IS NEVER HALF DRAWN (round 104). The next confirmation frame read the
+	# 10th row cut mid-row at the body's bottom edge. Zero separation makes the
+	# pitch exactly the row height, and the body is snapped to a whole number of
+	# rows so the list can only end on a row edge.
+	equip_area.add_theme_constant_override("separation", 0)
+	_snap_equip_body(container)
+	if not container.resized.is_connected(_on_equip_body_resized):
+		container.resized.connect(_on_equip_body_resized)
+
 
 ## The whole law for "there is more below": one styled, wrist-width bar on the
 ## body's own right edge. Measured before (round 104): visible, 8 px wide,
@@ -501,10 +540,43 @@ func _dress_scroll_affordance(container: ScrollContainer) -> void:
 		UIStyles.create_solid_style(UIStyles.COLORS.accent_green, "round"))
 	bar.visible = true
 
+
+## THE SNAP IS IDEMPOTENT: a body already ending on a row edge is left alone, so
+## the `resized` signal cannot feed itself into a shrinking loop (the guard and
+## the `SIZE_FILL` below are both part of that).
+var _snapping_equip: bool = false
+
+
+func _on_equip_body_resized() -> void:
+	var container: ScrollContainer = _tab_contents.get(Tab.EQUIP)
+	if container == null:
+		return
+	_snap_equip_body(container)
+
+
+func _snap_equip_body(container: ScrollContainer) -> void:
+	if container == null or _snapping_equip:
+		return
+	var pitch: float = equip_row_height()
+	var available: float = container.size.y
+	if available <= 0.0 or pitch <= 0.0:
+		return
+	var snapped: float = snapped_body_height(available, pitch)
+	if snapped <= 0.0 or snapped >= available - 0.5:
+		return
+	_snapping_equip = true
+	container.custom_minimum_size.y = snapped
+	# Fill, never expand: an expanding body is stretched back to the half row the
+	# snap just removed, and the next resize snaps it again -- a shrink loop.
+	container.size_flags_vertical = Control.SIZE_FILL
+	_snapping_equip = false
+
+
 func _create_equip_slot_row(slot_data: Dictionary) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.name = "Equip_%d" % int(slot_data.id)
-	row.custom_minimum_size.y = 45
+	var row_h: float = equip_row_height()
+	row.custom_minimum_size.y = row_h
 
 	# Slot name
 	var name_lbl := Label.new()
@@ -521,7 +593,8 @@ func _create_equip_slot_row(slot_data: Dictionary) -> HBoxContainer:
 	var slot_btn := Button.new()
 	slot_btn.name = "SlotButton"
 	slot_btn.text = "[Empty]"
-	slot_btn.custom_minimum_size = Vector2(120, 40)
+	# The button keeps the tap floor too: the row's pad may not eat its target.
+	slot_btn.custom_minimum_size = Vector2(120, maxf(UIStyles.tap_floor(), row_h - EQUIP_ROW_PAD))
 	slot_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	slot_btn.accessibility_name = "%s: Empty" % str(slot_data.name)
 	slot_btn.pressed.connect(_on_equip_slot_clicked.bind(slot_data.id))

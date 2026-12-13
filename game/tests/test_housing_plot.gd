@@ -30,6 +30,15 @@
 ##      zone words are `ZoneLabelLaw`'s id-made-readable answer; a running game
 ##      prefers the record's own display name through the same law.)
 ##
+##   H. THE SECOND FRAME (round 104b). Three defects survived the first fix and
+##      are graded here: the pane stood 2955 units tall (a wrapped Label was
+##      measured at width 0, its one-pixel-column height became the panel's), the
+##      list's viewport was SHORTER than its rows so the third plot's zone and
+##      upkeep were cut mid-glyph, and a locked Buy answered only through a
+##      tooltip -- a touch player got no words at all. The panel is now sized by
+##      its content and centred, the list is as tall as its rows up to a cap, and
+##      a locked row carries the reason as VISIBLE text.
+##
 ## Run:
 ##   godot --headless --path game --script res://tests/test_housing_plot.gd
 ##
@@ -43,7 +52,7 @@ const CATALOG_PATH := "res://data/balance/housing_catalog.tres"
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 const KeybindLaw = preload("res://core/input/keybind_law.gd")
 const ZoneLabelLaw = preload("res://core/world/zone_label_law.gd")
-const MIN_CHECKS: int = 26
+const MIN_CHECKS: int = 30
 
 var _pass: int = 0
 var _fail: int = 0
@@ -366,6 +375,61 @@ func _run() -> void:
 				str(frame_panel._note),
 				str(frame_panel._note.visible) if frame_panel._note != null else "n/a",
 				_svc.world_plot_count(), _svc.authored_plots().size(), _svc.get_plots().size()])
+
+		# --- H. the second frame (round 104b) ------------------------------
+		# H1: no row is cut. The list's viewport is as tall as its rows (to a cap),
+		# and a wrapped sub line cannot be sheared off at the right edge.
+		var view: Rect2 = frame_panel.scroll_rect().grow(1.0)
+		var cut := 0
+		var cut_detail := ""
+		for row in record.plots:
+			var pid_h := str(row.get("id", ""))
+			var row_h: Rect2 = frame_panel.row_rect(pid_h)
+			var sub_h: Rect2 = frame_panel.row_sub_rect(pid_h)
+			if row_h.size.x <= 0.0 or sub_h.size.x <= 0.0 \
+					or not view.encloses(row_h) or not view.encloses(sub_h):
+				cut += 1
+				cut_detail += " %s row=%s sub=%s view=%s" % [pid_h, str(row_h),
+					str(sub_h), str(view)]
+		_check(cut == 0, "frame -- no plot row is cut by the list's viewport",
+			cut_detail if cut_detail != "" else "%d rows inside %s" % [record.plots.size(),
+				str(frame_panel.scroll_rect())])
+
+		# H2: the pane is sized by its CONTENT, not stretched to the canvas.
+		var body_min: float = frame_panel.get_content().get_combined_minimum_size().y
+		var pad: float = UIStyles.space("lg") * 2.0
+		var box_h: float = frame_panel.panel_rect().size.y
+		_check(box_h > 0.0 and box_h <= body_min + pad + 1.0
+				and box_h < canvas.size.y * 0.75,
+			"frame -- the panel is content-sized, not a canvas-height slab",
+			"panel_h=%.1f content_min=%.1f pad=%.1f canvas_h=%.1f" % [box_h, body_min,
+				pad, canvas.size.y])
+
+		# H3: a locked Buy says WHY on the row, visibly, in the service's words.
+		var lock_words: String = frame_panel.locked_reason_text(third_id)
+		var lock_rect: Rect2 = frame_panel.locked_reason_rect(third_id)
+		_check(lock_words.contains(wanted_refusal) and lock_rect.size.y > 0.0 \
+				and frame_panel.panel_rect().grow(1.0).encloses(lock_rect),
+			"frame -- a locked row carries the reason as VISIBLE text",
+			"words='%s' wanted='%s' rect=%s panel=%s" % [lock_words, wanted_refusal,
+				str(lock_rect), str(frame_panel.panel_rect())])
+
+		# H4: a plot the purse CAN pay draws its Buy IN THE ROW. The button used
+		# to be added only inside the locked branch, so an affordable plot showed
+		# a price and no way to buy it.
+		var rich := _body("housing_frame_rich", int(record.plots[2].get("price", 0)) + 500)
+		frame_panel.set_player_body(rich)
+		frame_panel.refresh()
+		await process_frame
+		await process_frame
+		var rich_buy = frame_panel.buy_button(third_id)
+		_check(rich_buy != null and rich_buy.get_parent() != null and not rich_buy.disabled \
+				and frame_panel.locked_reason_text(third_id) == "",
+			"frame -- an affordable plot draws a live Buy in its row",
+			"buy=%s parent=%s disabled=%s locked='%s'" % [str(rich_buy),
+				str(rich_buy.get_parent() if rich_buy != null else null),
+				str(rich_buy.disabled if rich_buy != null else true),
+				frame_panel.locked_reason_text(third_id)])
 		frame_panel.queue_free()
 
 	# --- F. the door -------------------------------------------------------

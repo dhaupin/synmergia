@@ -33,6 +33,17 @@ class_name HousingUI
 
 const ZoneLabelLaw = preload("res://core/world/zone_label_law.gd")
 
+## The board's authored width, and the list's height band: the list is exactly
+## as tall as its rows until it would crowd the pane, then it scrolls. A list
+## SHORTER than its rows cuts the last row mid-glyph -- the round-104b frame
+## showed the third plot's zone and upkeep unreadable for exactly that reason.
+const PANEL_W: float = 560.0
+const LIST_MIN_H: float = 120.0
+const LIST_MAX_H: float = 260.0
+## The tallest the pane may stand. A panel sized by its CONTENT is a board; a
+## panel stretched to the canvas is a slab with 250 px of dead space under it.
+const PANEL_MAX_H: float = 620.0
+
 
 ## The service this pane reads. Injected by a gate (`set_housing_service`), else
 ## resolved at runtime: a bare autoload identifier does not compile in a
@@ -59,16 +70,34 @@ func _data_service() -> Node:
 	return tree.root.get_node_or_null(NodePath("DataService")) if tree and tree.root else null
 
 
+## The authored size, set BEFORE the base builds the panel. `_setup_panel()`
+## runs first in the base's `_ready`, so the panel exists with a real width by
+## the time the wrapping labels are measured -- measured cause: the hint was
+## measured at width 0, its wrapped minimum height came out ~2900 units, the
+## PanelContainer grew to 2955 and never shrank (the round-104b frame's slab).
+func _setup_panel() -> void:
+	set_panel_size(Vector2(PANEL_W, PANEL_MAX_H))
+
+
 func _ready() -> void:
 	super._ready()
 	set_title("Housing")
-	# 560x520 in canvas units (the canvas is stretched to the window, so this is
-	# the same box at 800x450 and 1280x720): a hint line, a bounded plot list,
-	# the deed and the status. The old 430 left no room once the scroll expanded.
-	set_panel_size(Vector2(560, 520))
+	set_panel_size(Vector2(PANEL_W, PANEL_MAX_H))
+	_fit_panel_size.call_deferred()
+	# A canvas that changes size (a rotated phone, a resized browser, a test that
+	# sets the window) must re-centre and re-cap the board; otherwise it keeps a
+	# position computed for the old box and can sit half below the canvas.
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_canvas_resized):
+		vp.size_changed.connect(_on_canvas_resized)
+
+
+func _on_canvas_resized() -> void:
+	_fit_panel_size.call_deferred()
 
 
 var _rows: VBoxContainer
+var _scroll: ScrollContainer
 var _status: Label
 var _owned_line: Label
 var _note: Label
@@ -91,16 +120,15 @@ func _setup_content() -> void:
 	if main == null:
 		return
 
-	var hint := Label.new()
-	hint.name = "HousingHint"
-	hint.text = "A deed is yours to keep. Buy one plot, then raise a house on it with /buildhouse."
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var hint := _wrapped("HousingHint",
+		"A deed is yours to keep. Buy one plot, then raise a house on it with /buildhouse.")
 	main.add_child(hint)
 
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
 	scroll.name = "PlotScroll"
-	scroll.custom_minimum_size = Vector2(0, 150)
+	scroll.custom_minimum_size = Vector2(0, LIST_MIN_H)
 	main.add_child(scroll)
+	_scroll = scroll
 	# DragScroll's OWN `_ready` sets SIZE_EXPAND_FILL, so this line must come
 	# AFTER the add: an expanding scroll hands the VBox an unbounded height, the
 	# PanelContainer grows past the frame to fit it (measured 2955 px for a 520
@@ -114,24 +142,73 @@ func _setup_content() -> void:
 	_rows.add_theme_constant_override("separation", UIStyles.space("sm"))
 	scroll.add_child(_rows)
 
-	_note = Label.new()
-	_note.name = "WorldPlotNote"
+	_note = _wrapped("WorldPlotNote", "")
 	_note.visible = false
-	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_note.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	main.add_child(_note)
 
-	_owned_line = Label.new()
-	_owned_line.name = "OwnedLine"
-	_owned_line.text = "You hold no deed."
-	_owned_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_owned_line = _wrapped("OwnedLine", "You hold no deed.")
 	main.add_child(_owned_line)
 
-	_status = Label.new()
-	_status.name = "HousingStatus"
-	_status.text = "Choose a plot and press Buy."
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status = _wrapped("HousingStatus", "Choose a plot and press Buy.")
 	main.add_child(_status)
+
+
+## A wrapping label with an AUTHORED minimum width. A wrapped Label measured at
+## width 0 reports the height of a one-pixel column, which is how a 300-unit
+## sentence became a 2900-unit panel.
+func _wrapped(label_name: String, text: String) -> Label:
+	var label := Label.new()
+	label.name = label_name
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size = Vector2(PANEL_W - UIStyles.space("lg") * 4.0, 0)
+	return label
+
+
+## The pane is as tall as its CONTENT (bounded), never the canvas. Runs after
+## the content exists and after every refresh, because the rows decide it.
+func _fit_panel_size() -> void:
+	var panel := get_panel()
+	if panel == null:
+		return
+	var main: Control = panel.get_node_or_null("Main")
+	if main == null:
+		return
+	# THE BOX A PLAYER SEES: the ROOT's canvas (the project stretches a
+	# 1280x720 canvas into the window, so this is the box the frame shows).
+	# Not the host's own rect -- a full-rect host measured 1280x1280 in a
+	# `--script` run and parked the board at y 407 on a 720-tall canvas -- and not
+	# `get_viewport_rect()`, which answers the same oversized window.
+	var tree := get_tree()
+	var box := Rect2(Vector2.ZERO, get_viewport_rect().size)
+	if tree != null and tree.root != null:
+		box = tree.root.get_visible_rect()
+	var padding: float = UIStyles.space("lg") * 2.0
+	var wanted: float = main.get_combined_minimum_size().y + padding
+	var tallest: float = minf(PANEL_MAX_H, box.size.y * 0.92)
+	var size := Vector2(PANEL_W, clampf(wanted, PANEL_MAX_H * 0.4, tallest))
+	# Anchors at the TOP-LEFT first: a CENTER anchor re-derives the panel's
+	# position from its parent's size every layout, so a host that grows after
+	# this call drags the board back down (measured: y 407 on a 720 canvas).
+	panel.set_anchors_preset(Control.PRESET_TOP_LEFT, false)
+	panel.custom_minimum_size = size
+	panel.size = size
+	# CENTRED in that box, not parked in the top-left corner. The anchor preset
+	# was taken before the panel had a size, so its offsets were 0 and the
+	# round-104b frame showed the board flush to x=0, y=0.
+	panel.position = box.position + Vector2(
+		maxf(0.0, (box.size.x - size.x) * 0.5),
+		maxf(0.0, (box.size.y - size.y) * 0.5))
+
+
+## The list is exactly as tall as its rows until that would crowd the pane.
+## A viewport shorter than the rows cuts the last one mid-glyph.
+func _fit_list_height() -> void:
+	if _scroll == null or _rows == null:
+		return
+	var need: float = _rows.get_combined_minimum_size().y
+	_scroll.custom_minimum_size = Vector2(0, clampf(need, LIST_MIN_H, LIST_MAX_H))
 
 
 ## UIPanel's open funnel lands here; the catalog is data, so it re-reads.
@@ -158,6 +235,7 @@ func refresh() -> void:
 		_rows.add_child(_plot_row(plots[plot_id], gold))
 	if ids.is_empty():
 		_rows.add_child(_muted("No plot is for sale."))
+	_fit_list_height()
 	if _note != null:
 		var world_plots := int(svc.world_plot_count()) if svc.has_method("world_plot_count") else 0
 		_note.visible = world_plots > 0
@@ -174,6 +252,7 @@ func refresh() -> void:
 			str(plot.get("display_name", deed.get("plot_id", ""))),
 			_zone_words(str(plot.get("zone_id", deed.get("zone_id", "")))),
 			int(plot.get("upkeep_gold", 0))]
+	_fit_panel_size.call_deferred()
 
 
 ## One catalog row: the name, the zone, the price, the state, and a Buy button.
@@ -201,6 +280,12 @@ func _plot_row(plot: Dictionary, gold: int) -> Control:
 	sub.text = "%s | %s | upkeep %d gold" % [_zone_words(str(plot.get("zone_id", ""))), state,
 		int(plot.get("upkeep_gold", 0))]
 	sub.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	# WRAP: an unwrapped Label's minimum width is its whole line, so a long
+	# zone + state + upkeep row was wider than the scroll's viewport, which has
+	# horizontal scrolling disabled -- the frame showed the words sheared off
+	# mid-glyph. Wrapping makes the label's minimum a WORD, so it fits.
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.add_child(sub)
 	line.add_child(words)
 
@@ -222,6 +307,17 @@ func _plot_row(plot: Dictionary, gold: int) -> Control:
 			buy.disabled = true
 			buy.tooltip_text = shortage
 			UIStyles.apply_accessibility(buy, "Buy %s, locked" % _plot_name(plot), shortage)
+			# The reason is VISIBLE text on the row, not only a tooltip: a touch
+			# player gets no hover, and a disabled button answers nothing at all.
+			var locked := Label.new()
+			locked.name = "Locked"
+			locked.text = shortage
+			locked.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			locked.add_theme_color_override("font_color", UIStyles.COLORS.warning)
+			words.add_child(locked)
+		# The button belongs to the ROW, not to the locked branch: it used to be
+		# added only inside `if price > gold`, so an AFFORDABLE plot drew a price
+		# and no Buy at all (the pane's whole point, missing).
 		line.add_child(buy)
 		_buy_buttons[plot_id] = buy
 	return line
@@ -410,6 +506,52 @@ func panel_rect() -> Rect2:
 	if panel == null:
 		return Rect2()
 	return panel.get_global_rect()
+
+
+## The list's own viewport. A row is cut when its rect leaves this one.
+func scroll_rect() -> Rect2:
+	return _scroll.get_global_rect() if _scroll != null else Rect2()
+
+
+func row_rect(plot_id: String) -> Rect2:
+	var row := _row_node(plot_id)
+	return row.get_global_rect() if row != null else Rect2()
+
+
+func row_sub_rect(plot_id: String) -> Rect2:
+	var row := _row_node(plot_id)
+	if row == null:
+		return Rect2()
+	var label := _first_label(row, "Sub")
+	return label.get_global_rect() if label != null else Rect2()
+
+
+## The VISIBLE reason a locked Buy cannot be pressed, or "" when the row is
+## buyable. A tooltip alone is no answer on a touch screen.
+func locked_reason_text(plot_id: String) -> String:
+	var label := _locked_label(plot_id)
+	return label.text if label != null and label.visible else ""
+
+
+func locked_reason_rect(plot_id: String) -> Rect2:
+	var label := _locked_label(plot_id)
+	return label.get_global_rect() if label != null and label.visible else Rect2()
+
+
+func _locked_label(plot_id: String) -> Label:
+	var row := _row_node(plot_id)
+	if row == null:
+		return null
+	var words := row.get_node_or_null(NodePath("VBoxContainer")) as Control
+	if words == null:
+		for child in row.get_children():
+			if child is VBoxContainer:
+				words = child
+				break
+	if words == null:
+		return null
+	var label := words.get_node_or_null(NodePath("Locked"))
+	return label as Label
 
 
 func owned_rect() -> Rect2:

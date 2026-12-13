@@ -533,7 +533,16 @@ static func fit_dock_line(head: String, preview: String, bar: Control) -> String
 	if bar == null:
 		return full
 	var marker: String = "..."
-	var budget: float = bar.size.x - MARKER_ROOM_PX
+	# THE BUTTON'S OWN INSETS ARE PART OF THE WIDTH. A line fitted to the raw rect
+	# still overflows the button's content box, so the widget trims it AGAIN -- on
+	# its own word boundary and with its own marker -- which is where a 800x450
+	# frame met `... click ...` (a space before the marker). Fitting inside the
+	# content box means the widget never re-trims a line this law produced.
+	var inset: float = 0.0
+	var style: StyleBox = bar.get_theme_stylebox("normal")
+	if style != null:
+		inset = maxf(0.0, style.get_margin(SIDE_LEFT)) + maxf(0.0, style.get_margin(SIDE_RIGHT))
+	var budget: float = bar.size.x - MARKER_ROOM_PX - inset
 	if budget <= 0.0:
 		return full
 	var font: Font = bar.get_theme_font("font")
@@ -549,9 +558,9 @@ static func fit_dock_line(head: String, preview: String, bar: Control) -> String
 	if space > 0:
 		body = body.substr(0, space)
 	body = body.rstrip(" ,.;:!?-")
+	body = body.strip_edges()
 	if body.is_empty():
-		body = marker
-		return head + body
+		return "%s  |  %s" % [head, marker]
 	return "%s  |  %s%s" % [head, body, marker]
 
 

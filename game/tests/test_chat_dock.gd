@@ -140,6 +140,31 @@ func _run() -> void:
 		var font: Font = bar.get_theme_font("font")
 		var drawn: float = font.get_string_size(fitted, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 		_check(drawn <= bar.size.x, "the drawn line fits the bar (%.0f <= %.0f px)" % [drawn, bar.size.x])
+		# A SPACE BEFORE THE MARKER IS THE WIDGET RE-TRIMMING (round 104 frame:
+		# `... click ...`). A line fitted to the raw rect still overflows the
+		# button's content box, so Godot trims it again on its own word boundary.
+		# The fit now leaves the button's own insets out of the budget.
+		_check(not fitted.contains(" ..."), "the fitted line has no space before its marker (%s)" % fitted)
+		_check(fitted.strip_edges() == fitted, "the fitted line carries no stray edge space")
+		var box: StyleBox = bar.get_theme_stylebox("normal")
+		var inset: float = 0.0
+		if box != null:
+			inset = maxf(0.0, box.get_margin(SIDE_LEFT)) + maxf(0.0, box.get_margin(SIDE_RIGHT))
+		_check(drawn + inset <= bar.size.x,
+			"the line plus the button's own insets fits the bar (%.0f + %.0f <= %.0f)" % [drawn, inset, bar.size.x])
+		# A SWEEP, because ONE width can pass by luck: at every width the fitted
+		# line plus the button's insets must fit, or the widget re-trims it and the
+		# marker loses its place (the round-104 `... click ...` frame).
+		var overflow: Array = []
+		for w in [120, 140, 160, 180, 200, 240, 280, 320]:
+			bar.size = Vector2(float(w), bar.size.y)
+			await process_frame
+			var line: String = ChatScript.fit_dock_line("Chat", long_sentence, bar)
+			var line_w: float = font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			if line_w + inset > float(w) + 0.5:
+				overflow.append("%dpx fits %.0f" % [w, line_w + inset])
+		_check(overflow.is_empty(),
+			"the fitted line plus insets fits at EVERY bar width (%s)" % str(overflow))
 
 	# 6. The bar is announceable.
 	var name: String = String(bar.get("accessibility_name"))

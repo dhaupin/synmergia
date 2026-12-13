@@ -275,6 +275,13 @@ func _run() -> void:
 	var fit = PanelScript.new()
 	fit.name = "MarketUIFit"
 	host.add_child(fit)
+	# The pane's PARENT must be the canvas, not a 0x0 Control: `UIPanel` centres
+	# itself inside its parent, so a zero-sized parent centres it at a negative
+	# offset and the viewport guard then shifts the rect back to (0,0) -- the
+	# corner the round-104b frame showed. With a real parent the legs below grade
+	# the seat a player sees (a positive margin) instead of the fixture's own
+	# corner.
+	fit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	await process_frame
 	await process_frame
 	fit.open_market("seller")
@@ -320,6 +327,42 @@ func _run() -> void:
 		"body=%s proceeds=%s panel=%s" % [str(body.get_global_rect()) if body else "<null>",
 			str(proceeds.get_global_rect()) if proceeds else "<null>",
 			str(fit_panel.get_global_rect()) if fit_panel else "<null>"])
+	# --- I2. a LONG bag name does not blow the pane's frame ---------------
+	# The 800x450 frame (round 104b) showed the pane's border at x=0, y=0 -- flush
+	# into the canvas corner -- with a real bag. The sell row was an HBox, whose
+	# minimum width is the SUM of its children, and the bag picker's width follows
+	# the longest item name; once the sum passed the pane's authored 580, a
+	# centred panel wider than the canvas pinned to the corner. The row is a flow
+	# container now, so its minimum is the WIDEST child and the pane keeps its box.
+	#
+	# The fixture fills the picker directly: the picker is the same control the
+	# service-backed `_refresh_bag` fills, and the width law is what this leg
+	# grades, not the bag read (section A owns that).
+	var pick: OptionButton = fit.find_child("BagPick", true, false) as OptionButton
+	var sell_row: Control = fit.find_child("SellRow", true, false) as Control
+	var page_node: Control = fit.find_child("MarketPage", true, false) as Control
+	var long_name := "Verdant Wayfarers Blade of the Second Dawn, Recruit Issue"
+	if pick != null:
+		pick.clear()
+		pick.add_item(long_name)
+	await process_frame
+	await process_frame
+	var row_min: float = sell_row.get_combined_minimum_size().x if sell_row != null else -1.0
+	var page_w: float = page_node.size.x if page_node != null else -1.0
+	_check(pick != null and sell_row != null and page_w > 0.0 and row_min <= page_w,
+		"margin -- a long bag name does not widen the sell row past the pane",
+		"pick=%s row_min=%.1f page_w=%.1f" % [str(pick != null), row_min, page_w])
+	var long_rect: Rect2 = fit_panel.get_global_rect() if fit_panel != null else Rect2()
+	var authored_w: float = fit_panel.custom_minimum_size.x if fit_panel != null else -1.0
+	# The pane must keep the box it ASKED for: a panel that grows past its
+	# authored width is the defect, even when the grown box still fits the canvas
+	# (a centred panel that outgrows the canvas pins to the corner, which is the
+	# frame's x=0; a panel that outgrows its own size but not the canvas is the
+	# same bug one step earlier).
+	_check(fit_panel != null and long_rect.position.x > 0.0 and long_rect.position.y > 0.0
+			and canvas.encloses(long_rect) and long_rect.size.x <= authored_w + 1.0,
+		"margin -- the pane keeps its authored width and a positive margin, with a real bag",
+		"panel=%s authored_w=%.1f canvas=%s" % [str(long_rect), authored_w, str(canvas.size)])
 	fit.queue_free()
 	host.queue_free()
 	await process_frame

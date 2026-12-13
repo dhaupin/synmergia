@@ -126,9 +126,19 @@ func _setup_content() -> void:
 	sell_head.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	page.add_child(sell_head)
 
-	var sell_row := HBoxContainer.new()
+	# A FLOW row, not a plain HBox: the bag picker's width follows the LONGEST
+	# item name a hero carries, so four children on one line can demand more
+	# width than the pane has. Measured on the 800x450 frame (round 104b): with a
+	# real bag the pane's border sat at x=0, y=0 -- flush into the canvas corner,
+	# because the row's minimum width had grown past the pane's authored 580 and a
+	# centred panel that is wider than the canvas pins to the corner. A flow row
+	# wraps instead, so the pane keeps its authored box at any item name (the
+	# same law `combat_log.gd` uses for its filter bar). HFlowContainer reads
+	# `h_separation`/`v_separation`, never the one `separation` key.
+	var sell_row := HFlowContainer.new()
 	sell_row.name = "SellRow"
-	sell_row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	sell_row.add_theme_constant_override("h_separation", UIStyles.space("sm"))
+	sell_row.add_theme_constant_override("v_separation", UIStyles.space("xs"))
 	page.add_child(sell_row)
 	_bag_pick = OptionButton.new()
 	_bag_pick.name = "BagPick"
@@ -155,9 +165,12 @@ func _setup_content() -> void:
 	_my_posts.add_theme_constant_override("separation", UIStyles.space("xs"))
 	page.add_child(_my_posts)
 
-	var proceeds_row := HBoxContainer.new()
+	# Same flow law: "Market proceeds waiting: N gold." plus a Collect button can
+	# exceed the pane at a narrow canvas.
+	var proceeds_row := HFlowContainer.new()
 	proceeds_row.name = "ProceedsRow"
-	proceeds_row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	proceeds_row.add_theme_constant_override("h_separation", UIStyles.space("sm"))
+	proceeds_row.add_theme_constant_override("v_separation", UIStyles.space("xs"))
 	page.add_child(proceeds_row)
 	_proceeds = Label.new()
 	_proceeds.name = "Proceeds"

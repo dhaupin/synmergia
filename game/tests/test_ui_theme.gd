@@ -689,7 +689,11 @@ func _test_spacing_ladder() -> void:
 	_check("the gap scanner ignores a comment",
 			_gap_literals("# a separation of 10 was the old way\n") == 0)
 	_check("the gap scanner rejects a rung-valued literal too",
-			_gap_literals("box.add_theme_constant_override(\"separation\", 8)\n") == 1)
+		_gap_literals("box.add_theme_constant_override(\"separation\", 8)\n") == 1)
+	# AGENTS.md: "`0` and `custom_minimum_size` are not gaps and are not gated."
+	# A flush grid needs zero separation, so the scanner must not flag it.
+	_check("the gap scanner accepts a zero separation (no gap at all)",
+		_gap_literals("box.add_theme_constant_override(\"separation\", 0)\n") == 0)
 	_check("the gap scanner sees both axis separations",
 			_gap_literals("box.add_theme_constant_override(\"h_separation\", 2)\n") == 1)
 
@@ -782,7 +786,11 @@ func _chroma(c: Color) -> float:
 ## layout gap, and is not on this ladder.
 func _gap_literals(text: String) -> int:
 	var rx := RegEx.new()
-	rx.compile("add_theme_constant_override\\(\"(?:separation|[hv]_separation|margin_[a-z]+)\",\\s*(\\d+)\\)")
+	# A gap of 0 is NOT a gap: AGENTS.md says `0` and `custom_minimum_size` are
+	# not gated, and a flush cell grid legitimately asks for zero separation
+	# (`character_panel.gd`'s equipment area does). The literal that matters is a
+	# POSITIVE pixel count off the token ladder, so the pattern takes 1 and up.
+	rx.compile("add_theme_constant_override\\(\"(?:separation|[hv]_separation|margin_[a-z]+)\",\\s*([1-9]\\d*)\\)")
 	var n := 0
 	for m in rx.search_all(text):
 		var line_start := text.rfind("\n", m.get_start()) + 1

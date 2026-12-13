@@ -31,6 +31,10 @@
 #      cut row was mid-scroll. The leg exists so a real clip cannot come back.)
 #   J  ONE DIALOG: the HUD scene ships no `DialogUI` node -- the panel lives in
 #      `MenuManager`'s registry -- and no other scene may add a second copy.
+#   M  A ROW IS NEVER HALF DRAWN, and a row is a TAP TARGET (round 104). A
+#      800x450 confirmation frame read the 10th row cut mid-row at the body's
+#      bottom edge. The body's height is snapped to a whole number of rows, and
+#      a row is raised to the tap floor, so both laws agree about the pitch.
 #
 # Run:
 #   godot --headless --path game --script res://tests/test_equip_pane_rows.gd
@@ -96,6 +100,7 @@ func _run() -> void:
 	_test_font_is_a_rung()
 	await _test_repaint_on_show()
 	await _test_last_row_is_reachable()
+	await _test_whole_rows()
 	await _test_scroll_affordance()
 	await _test_no_bracketed_placeholder()
 	_test_one_dialog()
@@ -423,6 +428,96 @@ func _test_last_row_is_reachable() -> void:
 	_check("the LAST row is also inside the PANEL BOX (not cut by its edge)",
 		box_rect.encloses(last_end), "last=%s body=%s box=%s control=%s" % [str(last_end),
 			str(container.get_global_rect()), str(box_rect), str(frame)])
+	panel.queue_free()
+	await process_frame
+
+
+## M. A row that a finger can hit, and a list that ends on a row edge.
+func _test_whole_rows() -> void:
+	print("-- M whole rows, tap floor")
+	# The law first, with no panel: a 800x360 window turns 48 canvas units into 30
+	# physical px, so the row must ASK the tap floor rather than use a literal.
+	var floor_canvas: float = UIStyles.tap_floor_canvas(Vector2(800, 360), UIStyles.BASE_CANVAS)
+	_check("the tap floor at 800x360 is 44 physical px in canvas units (%.1f units)" % floor_canvas,
+		absf(floor_canvas - 70.4) <= 0.1, "%.3f" % floor_canvas)
+	var small_row: float = PanelScript.equip_row_height_for(Vector2(800, 360), UIStyles.BASE_CANVAS)
+	_check("a row asks the tap floor of a SMALL window, not a literal (%.1f units)" % small_row,
+		small_row >= floor_canvas - 0.01, "%.2f" % small_row)
+	var big_row: float = PanelScript.equip_row_height_for(Vector2(1280, 720), UIStyles.BASE_CANVAS)
+	_check("a 1280x720 window keeps the authored row height, above the floor (%.1f units)" % big_row,
+		big_row >= PanelScript.EQUIP_ROW_MIN - 0.01 and big_row <= PanelScript.EQUIP_ROW_MIN + 0.01,
+		"%.2f" % big_row)
+	# The snap law on its own: 434 px of body over a 48 px pitch is nine rows, and
+	# 434 px of body that ends on nine rows is 432 px.
+	var snapped: float = PanelScript.snapped_body_height(434.0, 48.0)
+	_check("a 434 px body over a 48 px pitch snaps to nine whole rows (%.0f px)" % snapped,
+		absf(snapped - 432.0) <= 0.01, "%.2f" % snapped)
+	_check("a body already on a row edge is not shortened",
+		absf(PanelScript.snapped_body_height(432.0, 48.0) - 432.0) <= 0.01)
+	_check("the snap never returns more than it was given",
+		PanelScript.snapped_body_height(100.0, 48.0) <= 100.0)
+
+	var panel = await _build_panel()
+	if panel == null:
+		_check("the panel builds its Equipment tab for the whole-row leg", false)
+		return
+	panel.size = Vector2(620.0, 550.0)
+	panel.position = Vector2.ZERO
+	panel.visible = true
+	panel.call("_show_tab", PanelScript.Tab.EQUIP)
+	await process_frame
+	await process_frame
+	await process_frame
+	var container: ScrollContainer = panel.get("_tab_contents").get(PanelScript.Tab.EQUIP)
+	var area: Node = _equip_area(panel)
+	if container == null or area == null or area.get_child_count() < 2:
+		_check("the Equipment tab has rows to measure", false)
+		panel.queue_free()
+		return
+	var pitch: float = PanelScript.equip_row_height()
+	_check("the list has zero separation, so the pitch IS the row height",
+		area.get_theme_constant("separation") == 0, "separation=%d" % area.get_theme_constant("separation"))
+	var short_rows: Array = []
+	var weak_buttons: Array = []
+	var floor_live: float = UIStyles.tap_floor()
+	for child in area.get_children():
+		var row: Control = child as Control
+		if row == null:
+			continue
+		if row.custom_minimum_size.y < floor_live - 0.01:
+			short_rows.append("%s=%.1f" % [str(row.name), row.custom_minimum_size.y])
+		var btn: Button = row.get_node_or_null("SlotButton") as Button
+		if btn != null and btn.custom_minimum_size.y < floor_live - 0.01:
+			weak_buttons.append("%s=%.1f" % [str(btn.get_parent().name), btn.custom_minimum_size.y])
+	_check("every row is at least the live tap floor (%.1f units)" % floor_live,
+		short_rows.is_empty(), str(short_rows))
+	_check("every slot button is at least the live tap floor",
+		weak_buttons.is_empty(), str(weak_buttons))
+	_check("the live pitch is the authored row height or the floor, whichever is bigger",
+		absf(pitch - PanelScript.equip_row_height()) <= 0.01 and pitch >= PanelScript.EQUIP_ROW_MIN - 0.01,
+		"pitch=%.2f" % pitch)
+
+	var body: Rect2 = container.get_global_rect()
+	var rows_fit: float = body.size.y / pitch
+	_check("the body ends on a row edge (%.1f rows fit, body %.1f px, pitch %.1f px)" % [
+			rows_fit, body.size.y, pitch],
+		absf(rows_fit - roundf(rows_fit)) <= 0.02 or body.size.y < pitch,
+		"rows_fit=%.3f body=%.2f" % [rows_fit, body.size.y])
+	var clipped: Array = []
+	var whole := 0
+	for child in area.get_children():
+		var row: Control = child as Control
+		if row == null:
+			continue
+		var r: Rect2 = row.get_global_rect()
+		if body.encloses(r):
+			whole += 1
+		elif body.intersects(r):
+			clipped.append("%s=%s" % [str(row.name), str(r)])
+	_check("no row is cut by the body's bottom edge (%d whole, %d clipped)" % [whole, clipped.size()],
+		clipped.is_empty(), str(clipped))
+	_check("the leg is not vacuous: several rows are fully visible (%d)" % whole, whole >= 6,
+		"whole=%d body=%.1f pitch=%.1f" % [whole, body.size.y, pitch])
 	panel.queue_free()
 	await process_frame
 
