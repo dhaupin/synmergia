@@ -514,8 +514,10 @@ func _test_whole_rows() -> void:
 		area.get_theme_constant("separation") == 0, "separation=%d" % area.get_theme_constant("separation"))
 	var short_rows: Array = []
 	var weak_buttons: Array = []
-	# The panel's own law, not `UIStyles.tap_floor()`: that one reads an OS size
-	# call (see the glass legs above), so a row could pass it and still be 30 px.
+	# The panel's law, read off the panel: it takes the glass pair itself, so a
+	# row can never pass a floor measured on a different screen (round 108 made
+	# `UIStyles.tap_floor()` take the same glass, and this leg stays on the
+	# panel's own number because that is what the rows are built with).
 	var floor_live: float = PanelScript.live_tap_floor()
 	for child in area.get_children():
 		var row: Control = child as Control

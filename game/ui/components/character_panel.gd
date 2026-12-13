@@ -293,7 +293,9 @@ const EMPTY_TEXT: String = "[Empty]"
 ## The equipment body's scroll bar, in canvas units. 8 px is what Godot gives a
 ## bar with no authored width; at an 800x450 window that is 5 physical px, under
 ## any tap floor, and a frame read it as "no bar at all".
-const SCROLLBAR_WIDTH: int = 14
+## The bar's width is the ONE law's now (`UIStyles.dress_scrollbar`); this alias
+## exists so a caller that already names the panel's label keeps compiling.
+const SCROLLBAR_WIDTH: int = UIStyles.SCROLLBAR_WIDTH
 ## The equipment row's authored height, and the pad a row leaves around its own
 ## button. A row IS a button, so it obeys the touch law: a 48-unit row lands on
 ## 30 PHYSICAL px at an 800x450 glass and a finger misses it, so
@@ -569,23 +571,9 @@ func _setup_equip_tab() -> void:
 ## Every stylebox comes from `UIStyles.create_solid_style` (a factory), never a
 ## hand-built box, so `test_ui_buttons` stays green.
 func _dress_scroll_affordance(container: ScrollContainer) -> void:
-	if container == null:
-		return
-	container.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	var bar: VScrollBar = container.get_v_scroll_bar()
-	if bar == null:
-		return
-	# A finger needs a target; 8 px of canvas is 5 px on an 800x450 window.
-	bar.custom_minimum_size.x = SCROLLBAR_WIDTH
-	bar.add_theme_stylebox_override("scroll",
-		UIStyles.create_solid_style(UIStyles.COLORS.background_dark, "round"))
-	bar.add_theme_stylebox_override("grabber",
-		UIStyles.create_solid_style(UIStyles.COLORS.border, "round"))
-	bar.add_theme_stylebox_override("grabber_highlight",
-		UIStyles.create_solid_style(UIStyles.COLORS.text_secondary, "round"))
-	bar.add_theme_stylebox_override("grabber_pressed",
-		UIStyles.create_solid_style(UIStyles.COLORS.accent_green, "round"))
-	bar.visible = true
+	# ONE dress (round 108): the width and the boxes live in `UIStyles`, so the
+	# bag and every menu body cannot drift from this bar.
+	UIStyles.dress_scrollbar(container)
 
 
 ## THE SNAP IS IDEMPOTENT: a body already ending on a row edge is left alone, so

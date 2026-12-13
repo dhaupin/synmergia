@@ -4,6 +4,11 @@ class_name UIPanel
 
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 
+## The close (X) chip's authored floor in canvas units. A finger needs 44
+## PHYSICAL px, so the drawn size is `max(CLOSE_MIN, UIStyles.tap_floor())` --
+## a canvas literal alone is 22 px on an 800x450 glass (round 108 frames).
+const CLOSE_MIN: float = 36.0
+
 ## Panel state
 var _is_open: bool = false
 var _player_id: String = ""
@@ -399,7 +404,12 @@ func _close_label() -> String:
 func create_close_button() -> Button:
 	var btn := Button.new()
 	btn.text = "X"
-	btn.custom_minimum_size = Vector2(36, 36)
+	# THE TAP FLOOR (round 108): a 36-unit X drew 22 px on an 800x450 glass, and
+	# three fresh frames (Settings, Inventory, Guild) each read it. The X is the
+	# way out of every pane, so it takes the floor a row takes, measured on the
+	# glass by the one law -- never a canvas literal.
+	var side: float = maxf(CLOSE_MIN, UIStyles.tap_floor())
+	btn.custom_minimum_size = Vector2(side, side)
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.tooltip_text = "Close (ESC)"
 	UIStyles.apply_accessibility(btn, _close_label(), "Closes this panel. Escape does the same.")

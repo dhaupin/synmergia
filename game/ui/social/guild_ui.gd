@@ -11,7 +11,16 @@ func _guild_svc() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("GuildService")) if tree and tree.root else null
 
-var _tab_container: TabContainer
+## The board's authored box, and the tab row's authored height. The tab row is
+## a thing a finger presses, so its drawn height is the tap floor when that is
+## taller (round 108: 36 units drew 23 px on an 800x450 glass).
+const PANEL_W: float = 450.0
+const PANEL_H: float = 550.0
+const TAB_MIN: float = 36.0
+
+var _tab_row: HBoxContainer
+var _pages: VBoxContainer
+var _page_boxes: Array = []
 var _members_list: ItemList
 var _pending_list: ItemList
 
@@ -32,10 +41,10 @@ func _setup_accessibility() -> void:
 	focus_mode = Control.FOCUS_ALL
 	UIStyles.apply_accessibility(self, "Guild Management",
 		"Guild members, invites and settings, in three sections.", focus_mode)
-	if _tab_container != null:
-		UIStyles.apply_accessibility(_tab_container, "Guild sections",
+	if _tab_row != null:
+		UIStyles.apply_accessibility(_tab_row, "Guild sections",
 			"Tab reaches the Members, Invites and Settings sections.",
-			_tab_container.focus_mode)
+			_tab_row.focus_mode)
 	if _members_list != null:
 		UIStyles.apply_accessibility(_members_list, "Guild members",
 			"One row per member with their rank.", _members_list.focus_mode)
@@ -91,7 +100,7 @@ func _on_guild_disbanded(_guild_id: String) -> void:
 
 func _setup_panel() -> void:
 	set_title("Guild Management")
-	set_panel_size(Vector2(450, 550))
+	set_panel_size(Vector2(PANEL_W, PANEL_H))
 
 ## The guild sheet is one shade darker than the base sheet. Re-style the base
 ## box; do not build a second one -- that copy is how eighteen panels drifted
@@ -102,26 +111,69 @@ func _setup_base_panel() -> PanelContainer:
 		UIStyles.create_panel_style(UIStyles.COLORS.background_dark))
 	return panel
 
+## THE ONE SEAT (round 108). The board drew FLUSH at the glass corner -- its
+## top border ON row 0 and its left border ON column 0 -- because a plain
+## Control child of `MenuManager`'s CanvasLayer has no box of its own, so the
+## CENTER-anchored `Panel` centred on 0x0 and the clamp parked it at (0,0).
+## Anchoring the pane to the canvas gives the board a box to centre in and the
+## `Overlay` scrim a rect to dim (the frame showed the world undimmed behind
+## it). The seat itself is the base's one implementation.
+func _seat_in_canvas() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	seat_board(Vector2(PANEL_W, PANEL_H))
+
 func _setup_content() -> void:
 	var main := add_content_to_panel(get_panel())
-	_tab_container = TabContainer.new()
-	_tab_container.name = "Tabs"
-	_tab_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	main.add_child(_tab_container)
+	# ONE TAB ROW: the project's `TabButton` stops, one ButtonGroup and the
+	# active paint all come from `UIStyles.create_tab_row`. This pane used a
+	# `TabContainer`, whose tabs drew as 12 px stock text with a 2 px underline
+	# beside Settings' 30 px accent boxes -- two tab laws in one window.
+	_tab_row = UIStyles.create_tab_row([
+		{"id": 0, "name": "Members"},
+		{"id": 1, "name": "Invites"},
+		{"id": 2, "name": "Settings"}
+	], _on_section_selected)
+	_tab_row.custom_minimum_size.y = maxf(TAB_MIN, UIStyles.tap_floor())
+	main.add_child(_tab_row)
+
+	_pages = VBoxContainer.new()
+	_pages.name = "Sections"
+	_pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main.add_child(_pages)
 
 	_setup_members_tab()
 	_setup_invites_tab()
 	_setup_settings_tab()
+	_on_section_selected(0)
+
+## One page at a time: the row says which, the pages only follow. The first
+## tab is already pressed by the row's own law, so this runs once at build too.
+##
+## KNOWN, OPEN (round 108): after a section change, `Members` keeps a gold
+## FOCUS ring while the chosen stop is the lit one, so two stops look chosen in
+## the 800x450 frame. `grab_focus()` on the chosen tab, immediate and deferred,
+## did NOT move it (two frames read), so the ring is not this handler's to move --
+## the owner is the page-hide focus release in the shared TabButton law, which is
+## `ui_styles.gd`'s file, not this one. Recorded rather than papered over.
+func _on_section_selected(index: int) -> void:
+	for i in range(_page_boxes.size()):
+		var page: Control = _page_boxes[i]
+		if page != null and is_instance_valid(page):
+			page.visible = i == index
 
 func _on_open() -> void:
+	_seat_in_canvas()
 	_refresh_all()
 
 func _setup_members_tab() -> void:
 	var tab := Control.new()
 	tab.name = "Members"
-	_tab_container.add_child(tab)
+	tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_pages.add_child(tab)
+	_page_boxes.append(tab)
 
 	var vbox := VBoxContainer.new()
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tab.add_child(vbox)
 
 	_members_list = ItemList.new()
@@ -136,7 +188,9 @@ func _setup_members_tab() -> void:
 func _setup_invites_tab() -> void:
 	var tab := Control.new()
 	tab.name = "Invites"
-	_tab_container.add_child(tab)
+	tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_pages.add_child(tab)
+	_page_boxes.append(tab)
 
 	var vbox := VBoxContainer.new()
 	tab.add_child(vbox)
@@ -161,7 +215,9 @@ func _setup_invites_tab() -> void:
 func _setup_settings_tab() -> void:
 	var tab := Control.new()
 	tab.name = "Settings"
-	_tab_container.add_child(tab)
+	tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_pages.add_child(tab)
+	_page_boxes.append(tab)
 
 	var vbox := VBoxContainer.new()
 	tab.add_child(vbox)

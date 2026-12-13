@@ -35,12 +35,23 @@
 ##      than a typed abbreviation, seated by the same floor and clamp, and a
 ##      press with nothing in reach says the targeting seat's OWN words -- the
 ##      body ASKS them, it does not keep a copy.
+##   G. THE LIVE GLASS (round 107): the floor is measured on the pixels a
+##      finger touches, so 800x450 over a 1280x720 canvas is 70.4 units and the
+##      OS-size pair (1920x1080) answered 29.3 for the SAME glass.
+##   H. THE ONE LIVE FLOOR, AT ITS SOURCE (round 108): `tap_floor()`,
+##      `tap_slop()` and `safe_insets()` read one pair from `_live_sizes()`, and
+##      that pair was `DisplayServer.window_get_size()` -- the SCREEN. The two
+##      readers that escaped (bar, stick) did it by not calling the law, so the
+##      law stayed wrong for the next caller. The pair is the renderer's glass
+##      now, and this leg fails if the OS call returns.
 ##
 ## Run: godot --headless --path game --script res://tests/test_touch_targets.gd
 extends SceneTree
 
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 const JOYSTICK_PATH := "res://ui/components/virtual_joystick.gd"
+## The one tap-floor law, graded at its SOURCE in leg H.
+const STYLES_PATH := "res://ui/components/ui_styles.gd"
 ## THE GLASS LAW (round 107): the size a finger really touches.
 const PointerLaw = preload("res://core/input/pointer_law.gd")
 
@@ -298,6 +309,60 @@ func _run() -> void:
 		% UIStyles.tap_floor_canvas(live[0], live[1]),
 		absf(UIStyles.tap_floor_canvas(live[0], live[1])
 			- UIStyles.tap_floor_canvas(glass, DESKTOP)) >= 0.0)
+
+	# ---- H: the ONE live floor, at its source (round 108) -----------------
+	# `UIStyles.tap_floor()` / `tap_slop()` / `safe_insets()` all read the pair
+	# `_live_sizes()` answers, and that pair came from
+	# `DisplayServer.window_get_size()` -- the whole SCREEN. The two callers that
+	# escaped it (the bar, the stick) did so by NOT calling it, which left the
+	# law itself wrong: the next pane to ask for a floor inherited the 30 px bug.
+	# So the leg grades the SOURCE of the one law, not only its two readers.
+	var styles_src: String = FileAccess.get_file_as_string(STYLES_PATH)
+	_check("H ui_styles is readable (%d bytes)" % styles_src.length(),
+		styles_src.length() > 1000)
+	_check("H the live pair comes from the glass law",
+		styles_src.contains("PointerLaw.glass_sizes()"))
+	_check("H and the live pair no longer comes from the OS screen size",
+		not styles_src.contains("window_get_size()"))
+	# Both live statics answer the live glass's number, not a size the screen
+	# happened to report. On a `--script` host the glass is 1:1, so the two
+	# agree by construction -- the SOURCE leg above is what fails on a rig.
+	var live_pair: Array = PointerLaw.glass_sizes()
+	var floor_pair: float = UIStyles.tap_floor_canvas(live_pair[0], live_pair[1])
+	var slop_pair: float = UIStyles.tap_slop_canvas(live_pair[0], live_pair[1])
+	_check("H tap_floor() is that pair's answer (%.2f units)" % UIStyles.tap_floor(),
+		absf(UIStyles.tap_floor() - floor_pair) < 0.01)
+	_check("H tap_slop() is that pair's answer (%.2f units)" % UIStyles.tap_slop(),
+		absf(UIStyles.tap_slop() - slop_pair) < 0.01)
+	# The floor can never land under 44 PHYSICAL px: the whole point of the
+	# law. It is read as units, so the scale it is worth is what is graded.
+	var live_scale_h: float = PointerLaw.drawable_scale()
+	_check("H the live floor lands on at least 44 physical px (%.1f x %.3f = %.1f)"
+		% [UIStyles.tap_floor(), live_scale_h, UIStyles.tap_floor() * live_scale_h],
+		UIStyles.tap_floor() * live_scale_h >= UIStyles.TAP_FLOOR_PX - 0.01)
+	# The panel close (X) is the way out of EVERY pane, so it takes the same
+	# floor. Three round-108 frames (Settings, Inventory, Guild) read a 22 px X.
+	var panel_script = load("res://ui/components/ui_panel.gd")
+	var probe_panel = panel_script.new() if panel_script != null else null
+	var close_side: float = -1.0
+	if probe_panel != null:
+		var close_btn = probe_panel.create_close_button()
+		if close_btn != null:
+			close_side = close_btn.custom_minimum_size.x
+			close_btn.free()
+		probe_panel.free()
+	_check("H the panel close chip meets the live floor (%.1f >= %.1f units)"
+		% [close_side, UIStyles.tap_floor()], close_side >= UIStyles.tap_floor() - 0.01)
+	_check("H and that is at least 44 physical px on this glass (%.1f)"
+		% (close_side * live_scale_h), close_side * live_scale_h >= UIStyles.TAP_FLOOR_PX - 0.01)
+	# A scroll bar is a DRAG target too: a 5 px hairline reads as no bar (round
+	# 108 read the bag's and the Settings bodies'). One dress, two readers.
+	_check("H the one scrollbar dress is wide enough to see and hit (%.0f units)"
+		% UIStyles.SCROLLBAR_WIDTH, UIStyles.SCROLLBAR_WIDTH >= 14.0)
+	for bar_path in ["res://ui/components/inventory_ui.gd", "res://ui/components/drag_scroll.gd"]:
+		var bar_src: String = FileAccess.get_file_as_string(bar_path)
+		_check("H %s wears the one bar" % bar_path.get_file(),
+			bar_src.contains("UIStyles.dress_scrollbar("))
 
 	_finish()
 

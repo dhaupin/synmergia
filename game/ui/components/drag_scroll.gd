@@ -25,6 +25,7 @@
 extends ScrollContainer
 
 const PointerLaw = preload("res://core/input/pointer_law.gd")
+const UIStyles = preload("res://ui/components/ui_styles.gd")
 
 var _mouse_dragging: bool = false
 var _drag_start: Vector2 = Vector2.ZERO
@@ -39,6 +40,9 @@ func _ready() -> void:
 	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Every pointer-drag body wears the one visible bar (round 108): the six
+	# Settings tabs are DragScrolls, and their bar was a 5 px hairline.
+	UIStyles.dress_scrollbar(self)
 	mouse_exited.connect(_exit_drag)
 
 

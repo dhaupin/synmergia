@@ -458,7 +458,8 @@ static func tap_floor_canvas(window_px: Vector2, canvas_px: Vector2) -> float:
 static func tap_slop_canvas(window_px: Vector2, canvas_px: Vector2) -> float:
 	return TAP_SLOP_PX / canvas_scale_for(window_px, canvas_px)
 
-## The LIVE tap floor for the window this game is running in.
+## The LIVE tap floor for the GLASS this game is drawing on (see
+## `_live_sizes`; it is the renderer's answer, not an OS screen size).
 static func tap_floor() -> float:
 	var sizes := _live_sizes()
 	return tap_floor_canvas(sizes[0], sizes[1])
@@ -467,6 +468,33 @@ static func tap_floor() -> float:
 static func tap_slop() -> float:
 	var sizes := _live_sizes()
 	return tap_slop_canvas(sizes[0], sizes[1])
+
+## The width of a scroll body's bar, in canvas units. 8 px of canvas is 5 px on
+## an 800x450 glass -- a round-108 frame read the bag's bar as a hairline, and
+## three panes each dressed their own bar before this. One width, one dress.
+const SCROLLBAR_WIDTH: int = 14
+
+## Dress a scroll body's bar so a player can SEE it and DRAG it: the authored
+## width, and the palette's own boxes (a stock grey bar on a dark panel reads as
+## nothing). Every body that scrolls calls this -- the character body, the bag,
+## and every `DragScroll` menu body -- so a pane never builds its own bar.
+static func dress_scrollbar(container: ScrollContainer) -> void:
+	if container == null:
+		return
+	container.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	var bar: VScrollBar = container.get_v_scroll_bar()
+	if bar == null:
+		return
+	bar.custom_minimum_size.x = SCROLLBAR_WIDTH
+	bar.add_theme_stylebox_override("scroll",
+		create_solid_style(COLORS.background_dark, "round"))
+	bar.add_theme_stylebox_override("grabber",
+		create_solid_style(COLORS.border, "round"))
+	bar.add_theme_stylebox_override("grabber_highlight",
+		create_solid_style(COLORS.text_secondary, "round"))
+	bar.add_theme_stylebox_override("grabber_pressed",
+		create_solid_style(COLORS.accent_green, "round"))
+	bar.visible = true
 
 ## Is this touch a DRAG? One law, so the cluster and the stick cannot disagree
 ## about what a look is.
@@ -491,7 +519,9 @@ static func safe_insets_px(safe_rect: Rect2, window_px: Vector2, canvas_px: Vect
 
 ## The LIVE safe-area insets in canvas units.
 ## `get_display_safe_area` is the one source; a host with no notch answers the
-## whole window, and then this is zero by construction.
+## whole window, and then this is zero by construction. It is fed the same
+## glass `_live_sizes()` answers, so a notch and a tap floor never disagree
+## about which screen they are on.
 static func safe_insets() -> Vector4:
 	var sizes := _live_sizes()
 	var window_px: Vector2 = sizes[0]
@@ -516,21 +546,26 @@ static func clamp_center_inside(center: Vector2, size: Vector2, canvas_px: Vecto
 	var y: float = center.y if max_y < min_y else clampf(center.y, min_y, max_y)
 	return Vector2(x, y)
 
-## [window_px, canvas_px] for the live run. A `--script` host has no window,
-## so the canvas is the authored base and the window is unknown (zero), which
-## makes every conversion fall back to 1:1.
+## [glass_px, canvas_px] for the live run: the canvas the layout draws in, and
+## the PHYSICAL px that canvas covers.
+##
+## The glass is the RENDERER's own answer (`PointerLaw.glass_sizes()`: the
+## canvas times `get_final_transform()`), never an OS window-size call.
+## A live 800x450 rig answered the SCREEN (1920x1080) while its canvas was
+## 1280x720 at 0.625, so that pair made the floor 29.3 units and every caller
+## that trusted it (a 48-unit row, a 64-unit chip) drew 30-40 px under a 44 px
+## law. The floor lives here, so the wrong pair is fixed HERE and no future
+## caller can inherit it.
+## A `--script` host has no viewport, so the canvas is the authored base and the
+## glass is unknown (zero), which makes every conversion fall back to 1:1.
 static func _live_sizes() -> Array:
-	var canvas_px: Vector2 = BASE_CANVAS
-	var ml := Engine.get_main_loop()
-	if ml is SceneTree:
-		var win: Window = (ml as SceneTree).root
-		if win != null:
-			var rect: Rect2 = win.get_visible_rect()
-			if rect.size.x > 0.0 and rect.size.y > 0.0:
-				canvas_px = rect.size
-	var window_px := Vector2.ZERO
-	if DisplayServer.get_name() != "headless":
-		window_px = Vector2(DisplayServer.window_get_size())
+	var glass: Array = PointerLaw.glass_sizes()
+	var canvas_px: Vector2 = glass[1]
+	if canvas_px.x <= 0.0 or canvas_px.y <= 0.0:
+		canvas_px = BASE_CANVAS
+	var window_px: Vector2 = glass[0]
+	if window_px.x <= 0.0 or window_px.y <= 0.0:
+		window_px = Vector2.ZERO
 	return [window_px, canvas_px]
 
 static func apply_font_rung(control: Control, step: String) -> void:

@@ -13,6 +13,19 @@ enum Category {
 	ACCESSIBILITY = 4,
 	SOCIAL = 5
 }
+
+## THE TAP FLOOR (round 108). A setting row IS the box a finger presses, and
+## the footer, the tabs and a keybind chip are boxes too: at 800x450 the pane
+## drew 36-unit rows and a 40-unit footer, i.e. 22 and 25 PHYSICAL px, while
+## the law asks 44. The authored minimum is the smallest the pane is allowed to
+## look; the floor wins where the glass is small.
+const SETTING_ROW_MIN: float = 36.0
+const FOOTER_ROW_MIN: float = 40.0
+const KEYBIND_MIN_Y: float = 28.0
+
+## One row height for every pressed box in this pane, measured on the glass.
+static func setting_row_height() -> float:
+	return maxf(SETTING_ROW_MIN, UIStyles.tap_floor())
 ## Runtime autoload lookups (script-mode-safe; the bare identifiers
 ## fail compile when autoloads are absent -- script mode has no autoloads).
 func _player_config() -> Node:
@@ -76,14 +89,18 @@ var _keybind_actions: Dictionary = {}
 var _remapping_action: String = ""
 var _remap_button: Button = null
 
+## The pane's authored board. One constant, because the seat and the size were
+## the same two numbers written three times.
+const PANEL_BOX := Vector2(700, 550)
+
 func _setup_panel() -> void:
 	set_title("Settings")
-	set_panel_size(Vector2(700, 550))
+	set_panel_size(PANEL_BOX)
 
 func _ready() -> void:
 	super._ready()
 	set_title("Settings")
-	set_panel_size(Vector2(700, 550))
+	set_panel_size(PANEL_BOX)
 	if _player_config():
 		_load_from_config()
 	_apply_current_settings()
@@ -111,6 +128,7 @@ func _adopt_into_menu_manager() -> void:
 	if mm == null or not is_instance_valid(mm):
 		return
 	if get_parent() == mm:
+		seat_board(PANEL_BOX)
 		return
 	get_parent().remove_child(self)
 	mm.add_child(self)
@@ -122,6 +140,13 @@ func _adopt_into_menu_manager() -> void:
 	# still up (the "weird exit button on settings open" report).
 	if mm.has_method("register_settings_panel"):
 		mm.call("register_settings_panel", self)
+	# THE SEAT (round 108): this pane is a bare Control mounted on a
+	# CanvasLayer, so its CENTER-anchored board resolved against a 0x0 parent
+	# and the keep-in-view shift parked it at the glass's bottom edge -- a
+	# 700x550 board in a 1280x720 canvas drew y 104..449 with 0 px below it.
+	# `seat_board` is the one seat the market and housing already use, so this
+	# pane centres with even margins instead of picking its own.
+	seat_board(PANEL_BOX)
 
 func _setup_content() -> void:
 	var panel := get_panel()
@@ -138,7 +163,7 @@ func _setup_content() -> void:
 	## Tab bar
 	var tab_bar := HBoxContainer.new()
 	tab_bar.name = "TabBar"
-	tab_bar.custom_minimum_size.y = 40
+	tab_bar.custom_minimum_size.y = setting_row_height()
 	tab_bar.add_theme_constant_override("separation", UIStyles.space("xs"))
 	main.add_child(tab_bar)
 
@@ -161,7 +186,7 @@ func _setup_content() -> void:
 	var row := UIStyles.create_tab_row(categories, _on_category_clicked)
 	for child in row.get_children():
 		if child is Button:
-			child.custom_minimum_size.x = 90
+			child.custom_minimum_size = Vector2(90, setting_row_height())
 	tab_bar.add_child(row)
 
 	## Content stack (one container per category). Wrapped in a
@@ -193,7 +218,7 @@ func _setup_content() -> void:
 
 	## Button row
 	var btn_row := HBoxContainer.new()
-	btn_row.custom_minimum_size.y = 40
+	btn_row.custom_minimum_size.y = maxf(FOOTER_ROW_MIN, UIStyles.tap_floor())
 	btn_row.add_theme_constant_override("separation", UIStyles.space("sm"))
 	main.add_child(btn_row)
 
@@ -203,19 +228,19 @@ func _setup_content() -> void:
 
 	var defaults_btn := Button.new()
 	defaults_btn.text = "Defaults"
-	defaults_btn.custom_minimum_size.x = 100
+	defaults_btn.custom_minimum_size = Vector2(100, maxf(FOOTER_ROW_MIN, UIStyles.tap_floor()))
 	defaults_btn.pressed.connect(_on_defaults)
 	btn_row.add_child(defaults_btn)
 
 	var cancel_btn := Button.new()
 	cancel_btn.text = "Cancel"
-	cancel_btn.custom_minimum_size.x = 100
+	cancel_btn.custom_minimum_size = Vector2(100, maxf(FOOTER_ROW_MIN, UIStyles.tap_floor()))
 	cancel_btn.pressed.connect(_on_cancel)
 	btn_row.add_child(cancel_btn)
 
 	var save_btn := Button.new()
 	save_btn.text = "Save"
-	save_btn.custom_minimum_size.x = 100
+	save_btn.custom_minimum_size = Vector2(100, maxf(FOOTER_ROW_MIN, UIStyles.tap_floor()))
 	save_btn.pressed.connect(_on_save)
 	btn_row.add_child(save_btn)
 
@@ -226,7 +251,7 @@ func _on_category_clicked(cat_id: int) -> void:
 
 func _create_setting_row(label_text: String, tooltip: String = "") -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.custom_minimum_size.y = 36
+	row.custom_minimum_size.y = setting_row_height()
 	var lbl := Label.new()
 	lbl.text = label_text
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -365,7 +390,7 @@ func _create_dropdown_row(setting_key: String, label_text: String, options: Arra
 	var saved: Variant = _player_config().get_account_setting(setting_key, default_idx) if _player_config() else default_idx
 	var sel := int(saved) if saved != null else default_idx
 	dropdown.selected = clampi(sel, 0, maxi(options.size() - 1, 0))
-	dropdown.custom_minimum_size.x = 200
+	dropdown.custom_minimum_size = Vector2(200, setting_row_height())
 	dropdown.item_selected.connect(_on_dropdown_changed.bind(setting_key))
 	_name_setting_control(dropdown, label_text, tooltip)
 	row.add_child(dropdown)
@@ -378,8 +403,7 @@ func _create_keybind_row(setting_key: String, label_text: String, default_key: i
 	var btn := Button.new()
 	btn.name = "Keybind_%s" % setting_key
 	btn.text = _keycode_to_string(default_key)
-	btn.custom_minimum_size.x = 120
-	btn.custom_minimum_size.y = 28
+	btn.custom_minimum_size = Vector2(120, maxf(KEYBIND_MIN_Y, UIStyles.tap_floor()))
 	btn.toggle_mode = true
 	btn.focus_mode = Control.FOCUS_ALL
 	_name_keybind(btn, action_name, _keycode_to_string(default_key))

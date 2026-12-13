@@ -12,7 +12,15 @@ const IconResolver = preload("res://core/utils/icon_resolver.gd")
 
 const COLS: int = 5
 const ROWS: int = 6
-const SLOT_SIZE: int = 50
+## THE TAP FLOOR (round 108). A cell is a pressed box, and at 800x450 an
+## authored 50-unit cell drew 31 PHYSICAL px while the law asks 44; the frame
+## measured 30. The authored size is the smallest the cell may look and the
+## floor wins on a small glass -- never a canvas literal alone.
+const SLOT_MIN: float = 50.0
+
+## The drawn cell size, measured on the glass this bag is on.
+static func cell_size() -> float:
+	return maxf(SLOT_MIN, UIStyles.tap_floor())
 
 ## THE DOCK: the bag is a right-docked sheet with a stated width and a height
 ## that is clamped to the frame, so its action row is always on screen.
@@ -264,9 +272,12 @@ func _setup_content() -> void:
 	_grid = GridContainer.new()
 	_grid.name = "Grid"
 	_grid.columns = COLS
-	_grid.custom_minimum_size.y = SLOT_SIZE * ROWS
+	_grid.custom_minimum_size.y = cell_size() * ROWS
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# THE BAR A FINGER CAN FIND (round 108): the bag's own bar drew a 5 px
+	# hairline on an 800x450 glass. The width and boxes are the one law's.
+	UIStyles.dress_scrollbar(_scroll)
 	_scroll.add_child(_grid)
 
 	for i in range(COLS * ROWS):
@@ -315,10 +326,14 @@ func _setup_content() -> void:
 	_base_fonts["EmptyState"] = UIStyles.font_rung("body")
 
 	var btn_row := HBoxContainer.new()
+	# The action row is the sheet's biggest target and it drew 29 PHYSICAL px
+	# on an 800x450 glass (round-108 frame); a finger is owed 44.
+	btn_row.custom_minimum_size.y = UIStyles.tap_floor()
 	main.add_child(btn_row)
 
 	var use_btn := Button.new()
 	use_btn.text = "Use"
+	use_btn.custom_minimum_size.y = UIStyles.tap_floor()
 	use_btn.focus_mode = Control.FOCUS_ALL
 	use_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	use_btn.pressed.connect(_on_use_item)
@@ -326,6 +341,7 @@ func _setup_content() -> void:
 
 	var equip_btn := Button.new()
 	equip_btn.text = "Equip"
+	equip_btn.custom_minimum_size.y = UIStyles.tap_floor()
 	equip_btn.focus_mode = Control.FOCUS_ALL
 	equip_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	equip_btn.pressed.connect(_on_equip_item)
@@ -333,6 +349,7 @@ func _setup_content() -> void:
 
 	var drop_btn := Button.new()
 	drop_btn.text = "Drop"
+	drop_btn.custom_minimum_size.y = UIStyles.tap_floor()
 	drop_btn.theme_type_variation = "DangerButton"
 	drop_btn.focus_mode = Control.FOCUS_ALL
 	drop_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
@@ -394,6 +411,13 @@ func _refresh_inventory() -> void:
 	_bind_bag_signals(comp)
 	var slot_count: int = comp.get_total_slots() if comp else 0
 	_ensure_grid_slots(slot_count)
+	# The grid draws EXACTLY the bag's slots. It used to draw COLS*ROWS (30)
+	# cells for a 24-slot bag, so six cells that a tap could never fill sat on
+	# the sheet while its own status line said "0 / 24 slots" (round-108 frame).
+	for i in range(_slots.size()):
+		var cell: Control = _slots[i]
+		if cell != null:
+			cell.visible = i < slot_count
 
 	# Live gold: an open bag follows the wallet. Before this bind the
 	# Gold label only refreshed on slots/gold_transferred, so vendor
@@ -493,7 +517,7 @@ func _get_inventory_component() -> InventoryComponent:
 
 func _create_slot(index: int) -> PanelContainer:
 	var slot := PanelContainer.new()
-	slot.custom_minimum_size = Vector2(SLOT_SIZE, SLOT_SIZE)
+	slot.custom_minimum_size = Vector2(cell_size(), cell_size())
 	slot.focus_mode = Control.FOCUS_ALL
 	slot.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	# A cell is a RAISED surface: painted with the panel's own background a
@@ -687,11 +711,11 @@ func _start_drag(index: int, at: Vector2) -> void:
 	_drag_source_index = index
 	_drag_preview = PanelContainer.new()
 	_drag_preview.name = "DragPreview"
-	_drag_preview.custom_minimum_size = Vector2(SLOT_SIZE, SLOT_SIZE)
+	_drag_preview.custom_minimum_size = Vector2(cell_size(), cell_size())
 	_drag_preview.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background_dark, UIStyles.COLORS.accent_gold, 2, "md", "xs"))
 	var icon := TextureRect.new()
-	icon.custom_minimum_size = Vector2(SLOT_SIZE - 12, SLOT_SIZE - 12)
+	icon.custom_minimum_size = Vector2(cell_size() - 12, cell_size() - 12)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.texture = _get_item_icon(item)
@@ -699,13 +723,13 @@ func _start_drag(index: int, at: Vector2) -> void:
 	get_viewport().gui_add_child(_drag_preview)
 	_drag_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_drag_preview.z_index = 1000
-	_drag_preview.global_position = at - Vector2(SLOT_SIZE, SLOT_SIZE) * 0.5
+	_drag_preview.global_position = at - Vector2(cell_size(), cell_size()) * 0.5
 	slot.modulate = UIStyles.COLORS.dim
 
 
 func _update_drag_preview(at: Vector2) -> void:
 	if _drag_preview and is_instance_valid(_drag_preview):
-		_drag_preview.global_position = at - Vector2(SLOT_SIZE, SLOT_SIZE) * 0.5
+		_drag_preview.global_position = at - Vector2(cell_size(), cell_size()) * 0.5
 
 
 func _clear_drag_preview() -> void:

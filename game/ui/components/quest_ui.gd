@@ -4,6 +4,12 @@ class_name QuestUI
 
 const UIPanel = preload("res://ui/components/ui_panel.gd")
 const QuestData = preload("res://core/schemas/quest_data.gd")
+
+## Authored floors in canvas units. The DRAWN size of either is
+## `max(authored, UIStyles.tap_floor())`: a canvas number alone is 25-29 px on
+## an 800x450 glass, under the 44 px a finger needs (round 108 frames).
+const TAB_MIN: float = 36.0
+const QUEST_ROW_MIN: float = 40.0
 func _pm() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("PlayerManager")) if tree and tree.root else null
@@ -519,20 +525,27 @@ func _setup_content() -> void:
 	]
 
 	_tab_bar = UIStyles.create_tab_row(tabs, _on_tab_clicked)
-	_tab_bar.custom_minimum_size.y = 36
+	# A tab is a thing a finger presses: 36 units drew 23 px on an 800x450 glass
+	# (round 108 frame), so the row takes the one live floor when that is
+	# taller. `UIStyles.tap_floor()` is measured on the glass the finger touches.
+	_tab_bar.custom_minimum_size.y = maxf(TAB_MIN, UIStyles.tap_floor())
 	main.add_child(_tab_bar)
 	for child in _tab_bar.get_children():
 		if child is Button:
 			_tab_buttons.append(child)
 
-	# Content area (split view)
+	# Content area (split view). The gutter is a spacing RUNG: the detail title
+	# used to start on the very next pixel after the list's border (round 108
+	# frame: list border x 397..398, title x 399), which reads as one column.
 	var content := HBoxContainer.new()
 	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", UIStyles.space("sm"))
 	main.add_child(content)
 
 	# Quest list (left)
 	var list_scroll := preload("res://ui/components/drag_scroll.gd").new()
 	list_scroll.custom_minimum_size.x = 180
+	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	list_scroll.focus_mode = Control.FOCUS_ALL
 	list_scroll.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	content.add_child(list_scroll)
@@ -541,8 +554,10 @@ func _setup_content() -> void:
 	_quest_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list_scroll.add_child(_quest_list)
 
-	# Quest detail (right)
+	# Quest detail (right). The body WRAPS, so a horizontal bar has nothing to
+	# scroll: it drew a 59 px grabber under wrapped text (round 108 frame).
 	var detail_scroll := preload("res://ui/components/drag_scroll.gd").new()
+	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	detail_scroll.focus_mode = Control.FOCUS_ALL
 	detail_scroll.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	content.add_child(detail_scroll)
@@ -658,7 +673,10 @@ func _get_completed_quests(player_id: String) -> Array:
 
 func _create_quest_button(quest_id: String) -> Button:
 	var btn := Button.new()
-	btn.custom_minimum_size.y = 40
+	# A row is a button, so it takes the same live floor the equipment rows do:
+	# 40 units drew 25 px on an 800x450 glass (round 108 frame read 29 px with
+	# its border), under the 44 px law.
+	btn.custom_minimum_size.y = maxf(QUEST_ROW_MIN, UIStyles.tap_floor())
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	btn.focus_mode = Control.FOCUS_ALL
