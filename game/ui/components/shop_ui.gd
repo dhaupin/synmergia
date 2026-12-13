@@ -51,6 +51,10 @@ var _gold_label: Label
 var _item_grid: GridContainer
 var _scroll: ScrollContainer
 var _info_label: Label
+## The till's own sentence when it refuses a ware. Its own line, told apart from
+## the price by the caption rung, so a refusal can never push a price off the
+## board (round 111: a wrapped refusal grew the pane past its seat).
+var _note_label: Label
 var _buy_btn: Button
 var _sell_btn: Button
 var _qty_stepper: QuantityStepper
@@ -249,6 +253,19 @@ func _setup_tabs() -> void:
 	_info_label.text = "Select an item"
 	main.add_child(_info_label)
 
+	# THE TILL'S OWN SENTENCE, ON ITS OWN LINE. It used to REPLACE the price, so
+	# a level-1 hero could not read a price anywhere in the shop. The price and
+	# total own the info line now, and the refusal follows here: one line each,
+	# one caption tall, ellipsised if it is long -- the height is fixed, so a
+	# refusal can never grow the board past its seat or clip the price.
+	_note_label = Label.new()
+	_note_label.name = "RefusalLabel"
+	_note_label.theme_type_variation = "CaptionLabel"
+	_note_label.visible = false
+	_note_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_note_label.custom_minimum_size.y = UIStyles.font_rung("caption")
+	main.add_child(_note_label)
+
 	# The quantity row is its OWN row. The footer's three stops (Buy/Sell/Leave)
 	# plus a stepper do not fit a 480-unit board beside a 4-column shelf, and a
 	# squeezed stepper is exactly the stock control's defect: the round-109 frame
@@ -269,7 +286,9 @@ func _setup_tabs() -> void:
 	_qty_stepper = QuantityStepper.new()
 	_qty_stepper.name = "QtyStepper"
 	_qty_stepper.min_value = 1
-	_qty_stepper.max_value = 999
+	# No ware is chosen yet, so the number has nowhere to climb: the ceiling
+	# becomes the selected row's (`trade_ceiling`) on the click.
+	_qty_stepper.max_value = 1
 	_qty_stepper.value = 1
 	_qty_stepper.value_changed.connect(_on_qty_changed)
 	qty_row.add_child(_qty_stepper)
@@ -483,22 +502,49 @@ func can_buy(entry: Dictionary) -> bool:
 	return not entry.is_empty() and str(entry.get("refusal", "")) == ""
 
 
+## THE MOST ONE TRADE MAY MOVE: the shelf's stock, capped by the ware's own
+## `stack_size` -- the unit a purchase can actually land in (InventoryComponent
+## adds at most one stack per slot). The stock alone was the round-111 frame's
+## defect: an unlimited vendor stocks 9999, a ceiling no hand can reach and no
+## stack can hold. Never below 1, so the number between the stops is always
+## reachable; a row that is sold out is refused by the till anyway.
+func trade_ceiling(entry: Dictionary) -> int:
+	if entry.is_empty():
+		return 1
+	var stock: int = int(entry.get("quantity", 1)) if entry.has("quantity") else int(entry.get("stock", 1))
+	var item: Resource = entry.get("item")
+	var stack: int = 1
+	if item != null and "stack_size" in item:
+		stack = int(item.stack_size)
+	return clampi(mini(stock, stack), 1, 9999)
+
+
 func _apply_buy_state(entry: Dictionary) -> void:
 	if _buy_btn == null:
 		return
 	_buy_btn.disabled = (_current_tab == Tab.BUY) and not can_buy(entry)
 
 
+## The refusal line: the till's sentence, or nothing.
+func _set_note(text: String) -> void:
+	if _note_label == null:
+		return
+	_note_label.text = text
+	_note_label.visible = text != ""
+
+
 func _refresh_info() -> void:
 	_refresh_gold()
 	if _selected_index < 0:
 		_info_label.text = "Select an item"
+		_set_note("")
 		_apply_buy_state({})
 		return
 
 	var items: Array = (_catalog if _selected_type == Tab.BUY else _sellable)
 	if _selected_index >= items.size():
 		_info_label.text = "Select an item"
+		_set_note("")
 		_apply_buy_state({})
 		return
 
@@ -518,26 +564,34 @@ func _refresh_info() -> void:
 	var total: int = price * qty
 
 	if _selected_type == Tab.BUY:
-		# A refusal outranks the price: the number is not the answer when the
-		# ware cannot be bought. The sentence is the till's own.
-		var reason := str(entry.get("refusal", ""))
-		if reason != "":
-			_info_label.text = "%s -- %s" % [name, reason]
+		# THE PRICE AND THE TOTAL COME FIRST, ALWAYS. A refusal used to REPLACE
+		# the price, so a level-1 hero read "requires level 7" and no number at
+		# all -- but the one thing a shop must say is what the ware costs and
+		# what N of them cost. The refusal is still the till's own sentence,
+		# kept whole AFTER the price, because it says why the number cannot be
+		# paid today, not what the number is.
+		var line := ""
+		# Non-gold catalog entries (the ledger wares: junker scrip, concord
+		# sigils) price BY the entry's own currency and quote the purse spend
+		# through the unified ledger's get_currency_amount.
+		var cid := str(entry.get("currency", ""))
+		if cid.is_empty() or cid == "currency_gold":
+			line = "%s -- %d gold each (total: %d)" % [name, price, total]
 		else:
-			# Non-gold catalog entries (the ledger wares: junker scrip,
-			# concord sigils) price BY the entry's own currency and quote the
-			# purse spend through the unified ledger's get_currency_amount.
-			var cid := str(entry.get("currency", ""))
-			if cid.is_empty() or cid == "currency_gold":
-				_info_label.text = "%s -- %d gold each (total: %d)" % [name, price, total]
-			else:
-				var label := _currency_label(cid)
-				var have := _wallet_balance(cid)
-				_info_label.text = "%s -- %d %s each (you have %d, total: %d)" % [name, price, label, have, total]
+			var label := _currency_label(cid)
+			var have := _wallet_balance(cid)
+			line = "%s -- %d %s each (you have %d, total: %d)" % [name, price, label, have, total]
+		_info_label.text = line
+		_set_note(str(entry.get("refusal", "")))
 	else:
 		var owned: int = int(entry.get("quantity", 1)) if entry.has("quantity") else 1
 		_info_label.text = "%s -- %d gold each (you have %d, total: %d)" % [name, price, owned, total]
+		_set_note("")
 	_apply_buy_state(entry if _selected_type == Tab.BUY else {})
+	# The line and the note just changed the body's height, so the whole-row cut
+	# runs again AFTER this frame's layout -- a cut measured before the note
+	# appeared leaves the body a note taller than a whole number of rows.
+	call_deferred("_snap_scroll_body")
 
 
 func _refresh_gold() -> void:
@@ -708,10 +762,11 @@ func _select_slot(index: int, tab: Tab) -> void:
 		if style:
 			style.border_color = UIStyles.COLORS.accent
 
-	# The row's stock is the stepper's ceiling. The stepper clamps on both ends
-	# itself, so a stale maximum cannot put the number past the shelf.
+	# The row's stock AND the ware's own stack are the stepper's ceiling. The
+	# stepper clamps on both ends itself, so a stale maximum cannot put the
+	# number past the shelf or past one stack.
 	var entry: Dictionary = items[index]
-	var max_qty: int = entry.get("quantity") if entry.has("quantity") else (entry.get("stock") if entry.has("stock") else 1)
+	var max_qty: int = trade_ceiling(entry) if tab == Tab.BUY else int(entry.get("quantity", 1) if entry.has("quantity") else 1)
 	if _qty_stepper:
 		_qty_stepper.max_value = max_qty
 		_qty_stepper.value = mini(_qty_stepper.value, max_qty)

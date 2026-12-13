@@ -18,6 +18,50 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-13m -- round 112: the price survives a refusal, and one stack is the ceiling
+
+1. **THE INFO LINE ALWAYS SAYS THE PRICE AND THE TOTAL.** A refusal used to
+   REPLACE the price ("Gloamward Elixir requires level 7, hero is 1"), so a
+   level-1 hero could not read a price anywhere in the shop -- and the 800x450
+   frame could not show a `total:` at all. The info line now reads
+   `Small Health Potion -- 20 gold each (total: 200)` and the till's own sentence
+   follows on its own caption line (`RefusalLabel`, one line, ellipsis, fixed
+   height). A first try wrapped ONE label; that grew the pane past its seat on
+   the rig (the board lost its top margin), so the two facts got two lines, and
+   `_refresh_info` re-cuts the scroll body after the layout.
+2. **A TRADE'S CEILING IS ONE STACK.** `ShopUI.trade_ceiling()` = the smaller of
+   the shelf's stock and the ware's OWN `stack_size` (the unit an inventory slot
+   takes), never below 1. The General Store is `unlimited_stock`, so its rows
+   stocked 9999 and the stepper's ceiling was a number no hand could reach. Small
+   Health Potion (stack 10) is now reachable: presses stop at 10 and five more
+   change nothing.
+3. **THE 800x450 FRAMES** (`artifacts/look/round111/`, untracked):
+   `03_ware_at_ceiling.png` -- Small Health Potion selected (the cell keeps its
+   accent border), `Qty 10` at the ceiling, info `20 gold each (total: 200)`,
+   note `Not enough gold (need 20, have 0)`, `Buy` greyed, board seated with a
+   margin on all four sides. `04_ware_qty_lowered.png` -- the same ware at 5,
+   total 100. Both with a 3x crop of the info + Qty rows.
+4. **GATES:** `test_shop_pane` 29 legs (new I/J: a refused row still prints its
+   price and total, the refusal stays on its own line and out of the price line,
+   and the ceiling is one stack for stock 40/stack 20, stock 7, and stock 9999),
+   `test_agent_web_hooks` (now gates `__synAgentSubmit`/`Poll`/`Drop` -- they had
+   no source gate at all), `test_panel_a11y`, `test_ui_buttons`, `test_ui_theme`,
+   `test_ui_type_scale`, `test_touch_targets`, `test_parse_check` -> all PASS.
+5. **PARALLEL ROUND (other agents, same turn).** (a) `labs/mvp-status.md` gained
+   rows for rounds 102-111 plus an open list. (b) `UIPanel.seat_board()` now
+   remembers its seat and one root `size_changed` hook re-seats an open pane, so
+   a resize no longer leaves a board off the frame; new gate `test_panel_reseat`
+   (9 legs: box, resize, new seat, the negative control that leaves the old seat
+   when the hook is disconnected, re-connect, a closed pane, one connection).
+   (c) The wasm path is STILL unproven: no Chromium and no 4.7.2 export
+   templates on this host, and `web/game.pck` predates the hooks; the recipe is
+   in `artifacts/notes/round111-wasm-agent.md` (untracked).
+6. **STILL OPEN.** The door's `_synthesize_click` still pushes a canvas point
+   into a stretched viewport, so it cannot select a ware cell (the frame used a
+   real X pointer, `artifacts/look/round111/xclick.py`). A resize while a pane is
+   open is re-seated in headless only; a live window resize and the Interface
+   Scale zoom are unproven.
+
 ## 2026-12-13l -- round 111: the walk gate gets its headroom, and the pane's bounds framed
 
 1. **THE FOLDED WALK GATE NO LONGER SPENDS ITS CEILING.** Round 110's gate

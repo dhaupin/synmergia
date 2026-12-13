@@ -64,6 +64,7 @@ func _ready() -> void:
 	# clamped. call_deferred also re-clamps panels whose Main is built
 	# later in the subclass chain.
 	call_deferred("_clamp_panel_to_viewport")
+	_hook_window_resize()
 
 ## THE ONE THEME DOES NOT CROSS A CANVASLAYER.
 ##
@@ -864,10 +865,52 @@ func _clamp_panel_to_viewport() -> void:
 ## the box is the ROOT window's visible rect (not `get_viewport_rect()`, which can
 ## answer a host's oversized window), the size is the authored box, and the
 ## position is centred in that box.
+## THE ONE RE-SEAT (round 112). A board is seated ONCE, in the canvas box that
+## existed at that moment; a later resize (phone rotation, a dragged frame, the
+## look rig's 800x450) leaves an open pane seated for the old box, so its board
+## can end up off the frame or clipped. The base remembers the seat a pane
+## applied and applies the SAME one again when the root window reports a new
+## size -- one implementation here, so a pane cannot grow its own resize law.
+##
+## Only a pane that SEATED itself is re-seated: a hand-placed panel keeps its
+## authored layout (`seat_board` was never its law). The re-seat is deferred and
+## coalesced, because one resize drag raises the signal every frame and the seat
+## only needs the final box.
+var _seated: bool = false
+var _seat_authored: Vector2 = Vector2.ZERO
+var _seat_cap: float = 0.92
+var _reseat_queued: bool = false
+var _resize_hooked: bool = false
+
+func _hook_window_resize() -> void:
+	if _resize_hooked:
+		return
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		return
+	_resize_hooked = true
+	tree.root.size_changed.connect(_on_root_resized)
+
+func _on_root_resized() -> void:
+	if not _is_open or not _seated or _reseat_queued:
+		return
+	_reseat_queued = true
+	call_deferred("_apply_reseat")
+
+func _apply_reseat() -> void:
+	_reseat_queued = false
+	if not is_inside_tree() or not _is_open or not _seated:
+		return
+	seat_board(_seat_authored, _seat_cap)
+
 func seat_board(authored: Vector2, cap: float = 0.92) -> void:
 	var panel := get_panel()
 	if panel == null or authored.x <= 0.0 or authored.y <= 0.0:
 		return
+	# Remember the law this pane applied, so a resize repeats EXACTLY it.
+	_seated = true
+	_seat_authored = authored
+	_seat_cap = cap
 	# The pane's OWN box when it has one (a full-rect pane root inside a real
 	# parent). A pane mounted with no box of its own (a bare Control under a
 	# CanvasLayer before it is anchored) falls back to the root window's visible

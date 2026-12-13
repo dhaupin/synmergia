@@ -1,11 +1,13 @@
 # Vertical-slice status: what a stranger can play today
 
-**Last measured:** 2026-12-12, after round 93. Every claim below names the test
-that carries it. These are test claims, not screenshot claims: the native client
-CAN be rendered on the dev machine and real frames have been read (rounds 33 and
-46-47 for the look, rounds 77-78 for the HUD and the bag, round 88 for a damage
-float), but no table row below is proven by a frame, and no sound has ever been
-listened to. Blender 4.3.2 is installed since round 43, so the 3D pipeline runs
+**Last measured:** 2026-12-12 after round 93 for the measured numbers, and
+2026-12-13 after round 111 for the carried rows in
+[Measured on 2026-12-13](#measured-on-2026-12-13-rounds-102-111). Every claim
+below names the test that carries it. These are test claims, not screenshot
+claims: the native client CAN be rendered on the dev machine and real frames
+have been read (rounds 33 and 46-47 for the look, rounds 77-78 for the HUD and
+the bag, round 88 for a damage float), but no table row below is proven by a
+frame, and no sound has ever been listened to. Blender 4.3.2 is installed since round 43, so the 3D pipeline runs
 here.
 
 Setup (Godot 4.7.2, the one test runner) is in
@@ -135,6 +137,57 @@ Open, with no claim attached:
 - **Two machines, a listening test and a frame rate** are still unproven. A
   host and a guest are proven as **two OS processes** on one kernel, which is
   the rung below two machines.
+
+## Measured on 2026-12-13 (rounds 102-111)
+
+This section carries the ten rounds that ran after the round-93 snapshot. Every
+row is **(carried)**: it names the gate that owns the claim in
+[`TASKS.md`](./TASKS.md) (sections `2026-12-13c` through `2026-12-13l`), and the
+lane that wrote this section did not re-run or re-read those gates. Where a
+round names a look receipt, the row says so; the PNGs are untracked and were not
+read again here.
+
+| What changed | Why it was wrong | Proof |
+|---|---|---|
+| **Round 102.** A player market (service, pane, gate, key); a party enters a dungeon as a party; a bout leaves a standing; Gull Island and Sun Pans get their own quest chains | There was no player market at all; the room board pressed Join with no party ids, so a pair could land in different rooms and no loot rule was settled; a bout paid out and rated nobody; two zones had no work of their own | `test_market_ui` 27 checks (2 FAIL with the law row removed), `test_instance_join` 22 (8 red with HEAD semantics), `test_ranked_ladder` 20, `test_data_naming_lint` (carried) |
+| **Round 103.** Housing is a plot catalog, a deed that survives a restart and a pane; three dead quest objective types are live; the room board states its loot rule; a null body gets a sentence | Housing had no plot record, no persistence and no panel; six objective types could be offered but never counted; `ZoneData.entry_refusal(null)` raised an engine error once per room row | `test_housing_plot` 23 (cannot compile on HEAD), `test_quest_milestone_bridges` 20, `test_quest_bridge_coverage` (both ways), `test_instance_join` 28 (carried) |
+| **Round 104.** Three panes bounded to one body scroll; a false "the HUD draws over the pane" claim retracted and pinned; housing shows authored zone names and the world plot; equipment scrolls with a painted bar; the chat dock trims at a word; two mobile doors (a 64 px target button, 44 px bar rows) | `DragScroll` set `SIZE_EXPAND_FILL`, so a panel grew to 3021 px and its lower content was painted off the canvas; the HUD-over-pane ranking came from gold pixels that were the pane's own accent; rows were 30 px on a 360 px glass | `test_market_ui` 31 (3 red on HEAD), `test_housing_plot` 32 (4 red by mutation), `test_equip_pane_rows` 42, `test_chat_dock` 33, `test_touch_targets` 30, `test_menu_bar_fit` 70 (2 red) (carried) |
+| **Round 105.** Market rows are flow rows; housing is sized by its content with authored wrap widths and a `Locked` line; equipment rows take the touch floor and snap to whole rows; the chat dock fits its content box; the gap scanner accepts a zero separation | An `HBoxContainer` row's minimum is the SUM of its children, so a long item name pushed the pane to 776 px and it landed at the frame's (0,0); the housing hint was measured at width 0, so its minimum height was 2955; equipment cut its 10th row | `test_market_ui` 33 (`panel=(776.0, 470.0)` against an authored 580), `test_housing_plot` 39, `test_equip_pane_rows` 55, `test_chat_dock` 37, `test_ui_theme` 160 (carried) |
+| **Round 106.** The agent door can scroll any list: `act {verb:"scroll"}` with `notches`/`to`/`fraction`, writing the one `scroll_vertical`, and replying `{ok, max, at_end, moved, step}` | A rig could press controls but not scroll, so the equipment tab showed 9 of 16 rows and the tablet was unreachable; the same was true of the bank, a vendor and the market board | `test_agent_verbs` 43 checks (9 red with the publish removed) plus five agent tests; live native receipt on port 3792 (`{to:"end"}` -> 336, `at_end true`, a second call `moved 0`) (carried) |
+| **Round 107.** One seat (`UIPanel.seat_board`); the window theme crosses a CanvasLayer; housing wraps and a locked Buy is a locked control; the tap floor reads the renderer, not the screen | A plain `Control` child of a `CanvasLayer` has no rect, so a board centred on 0x0 and landed at (0,0); the same `Button` under a layer resolved Godot's stock theme; `tap_floor()` read `window_get_size()` (1920x1080) on an 800x450 glass, so a row drawn 48 units was 30 px | `test_panel_contract` 48, `test_ui_theme` 162, `test_menu_bar_fit` 83, `test_touch_targets` 50, plus a live reproduction of the exact frame sequence (carried) |
+| **Round 108.** The tap floor is the glass by construction; six panes fixed from fresh frames (close chip 22 -> 45x44 px, Guild seat and tab row, quest rows and tabs, bag cells 30 -> 44 px, settings seat, one 14-unit scrollbar) | The floor's source was the SCREEN, so the next pane to ask repeated the 30 px bug; a close chip was a 22 px glyph; a board sat flush to the glass | `test_touch_targets` leg H grades the SOURCE (no `window_get_size` in `ui_styles.gd`) and the live number, plus the six panes' own gates (carried) |
+| **Round 109.** The door owns one walk, `walk_to` (aim with the body's own `facing_yaw`, answer on arrival, `stalled`/`timed out` by name); `snap_body_height` is the one whole-row law and the bag wears it; a tab press sets `button_pressed` before `on_select`; the bank and vendor panes framed for the first time | The wire had only `move` (hold a stick) and `look` (turn), so the homing loop was the client's and no rig ever framed those two panes; the Guild ring and the lit stop were two different stops | `test_agent_walk_to` 13 legs, `test_tab_focus_law` 10, 12 test files green; a live 800x450 walk closed 56.2 m to 2.5 m and answered `arrived` (carried) |
+| **Round 110.** The vendor's `Qty` SpinBox is one `QuantityStepper` (44 px stops, names `Fewer`/`More`, value `Quantity: N`, clamped); the walk law lost its two copies; three defects the copies hid are fixed in the owner; the browser client reaches the verb through `submit`/`poll`/`drop` | The stock SpinBox drew its arrows 8 px outside the field and answered no name; the door, `test_walk_stall` and `session.mjs` each kept the walk law and had drifted (flat-sample count 6, 3 and 2); a bouncing body never showed a stall, a 600 ms side-step moved 0.7 m, and the side alternated | `test_walk_stall` 21 legs, `test_agent_walk_to`, `test_shop_pane` 18 legs (each PASS line read), 10 test files green; `node --check` on `session.mjs` (carried) |
+| **Round 111.** The stall clock pauses while a side-step is armed, so a leg runs its 2.5 m, and the gate asserts the reserve (`DETOUR_HEADROOM`); a ware cell answers the ware's name | A side-step was counted as a stall, so each leg was restarted every 900 ms and the gate spent 10 of its 10 allowed side-steps on one 12 m wall; a shop cell was an unannotated `PanelContainer`, so it was not on the a11y surface at all and no reader or rig could pick a ware | `test_walk_stall` 22 legs (the same wall now takes 3 detours of 10), `test_shop_pane` 22 legs (leg H proves the cell's name and that an emptied cell is silent) (carried) |
+
+Open, with no claim attached (rounds 102-111):
+
+- **A window resize while the bank or the shop is already open does not re-seat
+  it** (the Guild law; named in rounds 109 and 110).
+- **The browser client is not proven.** `SynmergiaAgent.submit`/`poll`/`drop`
+  passed `node --check` only; no web export was run (round 110).
+- **A 12 m wall does not clear inside the door's `WALK_MAX_DETOURS` 10.** The
+  gate stages a 3 m wall for that reason, and the by-name `stalled` answer is
+  what a real 12 m wall produces (round 111).
+- **The vendor pane's info line and stepper bounds were not proven by eye.**
+  Every ware shows the till's refusal instead of a price (the hero is level 1
+  with 0 gold) and the General Store's ceiling is its own 9999 stock, so the
+  round-111 frames prove the control and its floor, not the total or the ceiling
+  (round 111).
+- **The door cannot click a shop cell.** `A11yService._synthesize_click` pushes
+  a canvas-space point into a stretched viewport, so the click lands off the
+  control; the round-111 frame needed a real X pointer instead, and the
+  attempted fix was reverted rather than shipped unproven (round 111).
+- **Three quest objective types stay unwired.** ESCORT, DEFEND and DELIVER have
+  no event in the tree to count, so a quest with one cannot be offered (round
+  103).
+- **The market and housing are thin.** No mail, COD, bid, expiry or category
+  browse; a plot has no door, no furnishings, no upkeep charge and no visitor
+  list (rounds 102 and 103).
+- **Small panes still disagree on one word.** `title_ui.gd` reads `[None]` where
+  the sheet reads `[Empty]` (round 105).
+- **The touch cluster never mounts on the desktop rig**, so its 44 px is a gate
+  answer and not a seen frame (round 107).
 
 ## What a player can do, in order
 

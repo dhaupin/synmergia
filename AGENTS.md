@@ -504,6 +504,15 @@ next to a styled one. The audit and the migration ladder live in
   look). `virtual_joystick`'s circular drag handles are the one exemption,
   marked `# ui-button-exempt: <reason>`. High contrast is a PALETTE: re-run
   the factory with `high_contrast = true`, never rebuild the styleboxes.
+- **A shop says the PRICE, even when it refuses.** The vendor's info line used
+  to swap the price for the till's refusal ("requires level 7"), so a level-1
+  hero could read no price anywhere in the shop. The price and the total now
+  own the info line and the refusal follows on its own caption line
+  (`RefusalLabel`), one line each and ellipsised, so a sentence can never push
+  a price off the board. And a trade's CEILING is one STACK: the stepper's
+  maximum is `min(shelf stock, ware stack_size)` (`ShopUI.trade_ceiling`),
+  because an unlimited vendor stocks 9999 -- a number no hand reaches and no
+  stack holds. `test_shop_pane` legs I/J gate both.
 - **Every box comes from `ui_styles.gd`.** No `StyleBoxFlat.new()` exists in
   `ui/` outside that file -- a panel is `create_panel_style`, a dot / tinted
   row / bar trough drawn as a Panel is `create_solid_style`, and radius takes a

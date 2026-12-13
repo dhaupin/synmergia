@@ -32,6 +32,15 @@
 ##      PanelContainer is not actionable) -- the handle a rig or a reader uses
 ##      to pick the ware whose stock is the stepper's ceiling. An emptied cell
 ##      answers nothing, so a stale name can never select the wrong ware.
+##   I. THE PRICE SURVIVES A REFUSAL: a row the till refuses still prints what
+##      the ware costs and what N of them cost, and the refusal sits on its own
+##      line whole. The refusal used to REPLACE the price, so a level-1 hero
+##      could not read a price anywhere in the shop.
+##   J. THE CEILING IS REACHABLE: one trade moves at most ONE STACK, so the
+##      stepper's maximum is the smaller of the shelf's stock and the ware's
+##      `stack_size`. The shelf alone was the round-111 frame's defect: an
+##      unlimited vendor stocks 9999, a number no hand reaches and no stack
+##      holds.
 ##
 ## Run: sh ./scripts/godot_test_runner.sh test_shop_pane
 ## Exit 0 = every leg passed.
@@ -42,7 +51,7 @@ const UIStyles = preload("res://ui/components/ui_styles.gd")
 const QuantityStepper = preload("res://ui/components/quantity_stepper.gd")
 
 ## A short run must not pass as a green one.
-const MIN_LEGS: int = 21
+const MIN_LEGS: int = 29
 
 var _pass: int = 0
 var _fail: int = 0
@@ -230,6 +239,49 @@ func _run() -> void:
 		_check("H an emptied cell answers nothing (no stale ware name)",
 			str(filled.get("accessibility_name")) == "",
 			"name='%s'" % str(filled.get("accessibility_name")))
+
+	# --- I. the price survives a refusal --------------------------------
+	# A duplicate: a test must not edit the shared item resource, or a later
+	# leg reads this one's stack size.
+	var ware2 = load("res://data/items/item_gear_boots_canon.tres").duplicate()
+	ware2.stack_size = 20
+	var refused_shelf: Array[Dictionary] = [{"item": ware2, "price": 12, "quantity": 40,
+		"refusal": "Not enough gold (need 12, have 0)"}]
+	_ui.set("_catalog", refused_shelf)
+	_ui.call("_refresh_grid")
+	_ui.call("_select_slot", 0, ShopScript.Tab.BUY)
+	await process_frame
+	var info2: Label = _ui.get("_info_label") as Label
+	var note2: Label = _ui.get("_note_label") as Label
+	_check("I a refused row still prints its price and its total",
+		info2 != null and info2.text.contains("12 gold each") and info2.text.contains("total: 12"),
+		"info='%s'" % (info2.text if info2 != null else ""))
+	_check("I the refusal sits on its own line, whole (the till's own sentence)",
+		note2 != null and note2.visible and note2.text.contains("Not enough gold (need 12, have 0)"),
+		"note='%s' visible=%s" % [note2.text if note2 != null else "", str(note2.visible if note2 != null else false)])
+	_check("I a refusal never lands inside the price line",
+		info2 != null and not info2.text.contains("Not enough gold"),
+		"info='%s'" % (info2.text if info2 != null else ""))
+	stepper.value = 3
+	_check("I the total follows the quantity on a refused row",
+		info2 != null and info2.text.contains("total: 36"),
+		"info='%s'" % (info2.text if info2 != null else ""))
+
+	# --- J. the ceiling is a number a hand can reach ---------------------
+	_check("J the ceiling is one stack (shelf 40, stack 20 -> 20)",
+		stepper.max_value == 20, "max=%d" % stepper.max_value)
+	var scant_shelf: Array[Dictionary] = [{"item": ware2, "price": 12, "quantity": 7, "refusal": ""}]
+	_ui.set("_catalog", scant_shelf)
+	_ui.call("_refresh_grid")
+	_ui.call("_select_slot", 0, ShopScript.Tab.BUY)
+	_check("J a scarcer shelf lowers the ceiling to its own stock (7)",
+		stepper.max_value == 7, "max=%d" % stepper.max_value)
+	var endless_shelf: Array[Dictionary] = [{"item": ware2, "price": 12, "quantity": 9999, "refusal": ""}]
+	_ui.set("_catalog", endless_shelf)
+	_ui.call("_refresh_grid")
+	_ui.call("_select_slot", 0, ShopScript.Tab.BUY)
+	_check("J an unlimited vendor's stock (9999) cannot make the ceiling one stack",
+		stepper.max_value == 20, "max=%d" % stepper.max_value)
 
 	await process_frame
 	_ui.queue_free()

@@ -1,0 +1,216 @@
+## test_panel_reseat.gd - an OPEN pane follows the canvas when the window
+## changes size.
+##
+## The gap (rounds 110/111, labs/TASKS.md): a board is seated once, on open, in
+## the canvas box that existed then. A window resize changes that box (the
+## project stretches a 1280x720 canvas with `aspect = expand`, so a taller
+## window gives a taller canvas, and the Interface Scale zoom shrinks it), and
+## an open pane kept its old seat -- off-centre at best, off the frame when the
+## canvas shrinks. The one fix lives in `UIPanel`: it remembers the seat a pane
+## applied and applies the SAME seat again when the root window reports a new
+## size. This gate stages a real pane, resizes the real root window, and grades
+## the board against the canvas each time.
+##
+##   A. THE PANE SEATS on open, inside the canvas with a margin.
+##   B. THE RESIZE IS REAL: the canvas rect changes (the stage grades something).
+##   C. THE BOARD IS RE-SEATED for the NEW canvas: centred in it, inside it.
+##   D. THE NEGATIVE CONTROL: with the one hook disconnected the same resize
+##      leaves the board at its OLD seat -- so leg C measures the re-seat and
+##      not layout gravity.
+##   E. RE-CONNECTED, the next resize seats it again (the hook is the fix).
+##   F. A CLOSED pane is not seated by a resize (the law is for open panes).
+##   G. ONE HOOK PER PANE: the root window carries a single connection from it.
+##
+## Run: sh ./scripts/godot_test_runner.sh test_panel_reseat
+## Exit 0 = every leg passed.
+extends SceneTree
+
+const PANEL_W: float = 480.0
+const PANEL_H: float = 580.0
+## The seat's own cap, repeated here only to compute the expected board: the
+## board is min(authored, canvas * cap). A copy of the number would be a second
+## law, so the test reads it from the pane's remembered seat instead.
+const MIN_LEGS: int = 7
+## A pixel of slack for layout rounding.
+const TOL: float = 1.5
+
+var _pass: int = 0
+var _fail: int = 0
+var _old_size: Vector2i = Vector2i.ZERO
+var _host: CanvasLayer = null
+var _pane: Control = null
+
+
+## A pane that seats itself on open, the way the bank, the market and the shop
+## do. Nothing here is the law under test: the seat and the re-seat are the
+## base's.
+class SeatPane:
+	extends "res://ui/components/ui_panel.gd"
+
+	func _setup_panel() -> void:
+		set_panel_size(Vector2(480, 580))
+
+	func _on_open() -> void:
+		seat_board(Vector2(480, 580))
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	await process_frame
+	print("=== PANEL RESEAT ===")
+	_old_size = root.size
+	print("  boot: window=%s canvas=%s" % [str(root.size), str(root.get_visible_rect())])
+	_host = CanvasLayer.new()
+	_host.name = "ReseatHost"
+	root.add_child(_host)
+	_pane = SeatPane.new()
+	_pane.name = "ReseatPane"
+	_host.add_child(_pane)
+	await process_frame
+	await process_frame
+	await process_frame
+	_pane.open("")
+	await process_frame
+	await process_frame
+
+	var frame0: Rect2 = root.get_visible_rect()
+	_check("A the canvas has a box to seat in", frame0.size.x > 0.0 and frame0.size.y > 0.0,
+		"canvas=%s" % str(frame0))
+	var board0: Rect2 = _board()
+	_check("A the open pane seats inside the canvas with a margin",
+		_inside(board0, frame0), "board=%s canvas=%s" % [str(board0), str(frame0)])
+	var seat0: Vector2 = board0.position
+
+	# --- B/C. a real resize re-seats the open board ----------------------
+	# 900x700 is taller than the base aspect, so the canvas grows taller (995)
+	# and a board left where it was would sit high in it.
+	root.size = Vector2i(900, 700)
+	await _settle()
+	var frame1: Rect2 = root.get_visible_rect()
+	_check("B the resize changes the canvas rect (the stage is real)",
+		not _near(frame1.size, frame0.size),
+		"was %s now %s" % [str(frame0.size), str(frame1.size)])
+	var board1: Rect2 = _board()
+	var expect1: Vector2 = _expected_seat(frame1)
+	print("  stage 1: canvas=%s board=%s expected pos=%s" % [str(frame1.size), str(board1), str(expect1)])
+	_check("C the open board is SEATED for the new canvas (centred and inside it)",
+		_near(board1.position, expect1) and _inside(board1, frame1),
+		"board pos=%s expected=%s canvas=%s" % [str(board1.position), str(expect1), str(frame1)])
+
+	# --- D. the negative control -----------------------------------------
+	# Disconnect the ONE hook the base installed. The same kind of resize must
+	# now leave the board at its old seat: if it moves anyway, leg C is grading
+	# layout, not the fix.
+	var hook := Callable(_pane, "_on_root_resized")
+	var had_hook: bool = root.size_changed.is_connected(hook)
+	_check("D the base installed exactly one resize hook on this pane",
+		had_hook, "connected=%s" % str(had_hook))
+	if had_hook:
+		root.size_changed.disconnect(hook)
+	root.size = Vector2i(1100, 800)
+	await _settle()
+	var frame2: Rect2 = root.get_visible_rect()
+	var board2: Rect2 = _board()
+	var expect2: Vector2 = _expected_seat(frame2)
+	print("  control: canvas=%s board=%s old seat=%s new seat would be %s" % [
+		str(frame2.size), str(board2), str(board1.position), str(expect2)])
+	_check("D WITHOUT the hook the board keeps its OLD seat (the control fails by name)",
+		_near(board2.position, board1.position) and not _near(board2.position, expect2),
+		"board pos=%s old=%s new=%s" % [str(board2.position), str(board1.position), str(expect2)])
+
+	# --- E. the hook is the fix ------------------------------------------
+	if had_hook:
+		root.size_changed.connect(hook)
+	root.size = Vector2i(1200, 750)
+	await _settle()
+	var frame3: Rect2 = root.get_visible_rect()
+	var board3: Rect2 = _board()
+	var expect3: Vector2 = _expected_seat(frame3)
+	_check("E WITH the hook the next resize seats the board again",
+		_near(board3.position, expect3) and _inside(board3, frame3),
+		"board pos=%s expected=%s canvas=%s" % [str(board3.position), str(expect3), str(frame3)])
+
+	# --- F. a closed pane is not re-seated -------------------------------
+	_pane.close()
+	await process_frame
+	var closed_at: Vector2 = _board().position
+	root.size = Vector2i(1000, 650)
+	await _settle()
+	_check("F a CLOSED pane is not re-seated by a resize",
+		_near(_board().position, closed_at),
+		"closed seat=%s after resize=%s" % [str(closed_at), str(_board().position)])
+
+	# --- G. one hook, not a pile -----------------------------------------
+	var count: int = 0
+	for c in root.size_changed.get_connections():
+		if c.get("callable") == hook:
+			count += 1
+	_check("G the pane holds ONE connection to the window's resize", count <= 1,
+		"connections=%d" % count)
+
+	root.size = _old_size
+	await _settle()
+	_host.queue_free()
+	_pane = null
+	_host = null
+	_finish()
+
+
+## Let the resize, the deferred re-seat and the container layout land.
+func _settle() -> void:
+	await process_frame
+	await process_frame
+	await process_frame
+
+
+func _board() -> Rect2:
+	if _pane == null:
+		return Rect2()
+	var panel: Control = _pane.call("get_panel") as Control
+	return Rect2() if panel == null else panel.get_global_rect()
+
+
+## Where `seat_board` puts a board of the authored size in this canvas: the
+## size is min(authored, canvas * cap) and the position centres it, never
+## negative. The cap is read from the pane's remembered seat, not restated.
+func _expected_seat(frame: Rect2) -> Vector2:
+	var cap: float = float(_pane.get("_seat_cap")) if _pane != null else 0.92
+	var board := Vector2(minf(PANEL_W, frame.size.x * cap), minf(PANEL_H, frame.size.y * cap))
+	return frame.position + Vector2(
+		maxf(0.0, (frame.size.x - board.x) * 0.5),
+		maxf(0.0, (frame.size.y - board.y) * 0.5))
+
+
+func _inside(board: Rect2, frame: Rect2) -> bool:
+	return board.size.x > 0.0 and board.size.y > 0.0 \
+		and board.position.x >= frame.position.x + 1.0 \
+		and board.position.y >= frame.position.y + 1.0 \
+		and board.end.x <= frame.end.x - 1.0 \
+		and board.end.y <= frame.end.y - 1.0
+
+
+func _near(a: Vector2, b: Vector2) -> bool:
+	return absf(a.x - b.x) <= TOL and absf(a.y - b.y) <= TOL
+
+
+# --- helpers ---------------------------------------------------------------
+
+func _check(label: String, cond: bool, detail: String = "") -> void:
+	if cond:
+		_pass += 1
+		print("PASS: %s%s" % [label, ("  [%s]" % detail) if detail != "" else ""])
+	else:
+		_fail += 1
+		print("FAIL: %s%s" % [label, ("  [%s]" % detail) if detail != "" else ""])
+
+
+func _finish() -> void:
+	var ran: int = _pass + _fail
+	if ran < MIN_LEGS:
+		_fail += 1
+		print("FAIL: the suite ran %d of at least %d legs" % [ran, MIN_LEGS])
+	print("PANEL_RESEAT: %d passed, %d failed" % [_pass, _fail])
+	quit(0 if _fail == 0 and _pass > 0 else 1)
