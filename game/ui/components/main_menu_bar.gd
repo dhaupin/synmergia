@@ -417,6 +417,12 @@ func _create_expanded_panel() -> void:
 		{"id": "combat_log", "text": "Combat Log"},
 		{"id": "trade", "text": "Trade"},
 		{"id": "transfer", "text": "Transfer"},
+		# Two panes that existed with NO door. `agents` was registered in
+		# MenuManager and nothing opened it; `report` was reachable only from a
+		# chip in the targeting menu. Both took the last free function keys
+		# (F10, F11), and the law stamps the row.
+		{"id": "agents", "text": "Agents"},
+		{"id": "report", "text": "Report"},
 	]
 
 	var im := _input_manager()
@@ -431,15 +437,19 @@ func _create_expanded_panel() -> void:
 	sep.focus_mode = Control.FOCUS_NONE
 	_menu_items.add_child(sep)
 
-	# Admin panel (only visible to MOD+)
-	var admin_btn := _create_menu_item("admin", "Admin Panel", "", "[A]", true)
+	# Admin panel (only visible to MOD+). The key is the LAW's, like every other
+	# row: this passed a literal "[A]" beside an empty key, so the row printed
+	# A -- which is `move_left` -- and D for Debug, which is `move_right`. The
+	# law has no key for either pane, so the honest stamp is none, and a test
+	# asserts the row equals the law instead of a literal.
+	var admin_btn := _create_menu_item("admin", "Admin Panel", key_label_for_panel("admin", im))
 	admin_btn.name = "menu_item_admin_panel"
 	admin_btn.visible = _is_admin_or_mod
 	admin_btn.tooltip_text = "Admin Panel (requires Moderator+)"
 	_menu_items.add_child(admin_btn)
 
 	# Debug panel (only visible to ADMIN+ or dev mode)
-	var debug_btn := _create_menu_item("debug", "Debug Panel", "", "[D]", true)
+	var debug_btn := _create_menu_item("debug", "Debug Panel", key_label_for_panel("debug", im))
 	debug_btn.name = "menu_item_debug_panel"
 	debug_btn.visible = _is_dev_mode
 	debug_btn.tooltip_text = "Debug Panel (requires Admin/Dev Mode)"

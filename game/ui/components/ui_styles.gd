@@ -416,6 +416,123 @@ static func scrim(weight: float = 1.0) -> Color:
 		alpha *= SCRIM_HIGH_CONTRAST_GAIN
 	return Color(0, 0, 0, clampf(alpha, 0.0, 1.0))
 
+## ============================================================================
+## TOUCH LAW: a finger is a PHYSICAL size, not a canvas size
+## ============================================================================
+
+## The smallest a finger target may be, in PHYSICAL pixels (px on the glass).
+## Apple's HIG asks 44 pt, Android asks 48 dp; the project takes the smaller
+## number as its floor and `tap_floor_canvas()` converts it.
+##
+## Why this exists: the project stretches a 1280x720 canvas into the window
+## (`window/stretch/mode="canvas_items"`), so a 48-CANVAS-unit chip is 24
+## physical px at an 800x360 window -- half the floor. The only touch
+## compensation that existed scaled FONTS (`get_text_scale()` 1.3), not boxes.
+const TAP_FLOOR_PX := 44.0
+
+## A press that moves further than this on the glass is a DRAG (a look), not a
+## tap. Below it, the finger is still shaking in place and the press stands.
+const TAP_SLOP_PX := 8.0
+
+## The authored canvas the project stretches into the window. Only a fallback
+## for a host that answers no viewport (a `--script` run).
+const BASE_CANVAS := Vector2(1280, 720)
+
+## How many canvas units one physical pixel is worth: window / canvas.
+## Returns 1.0 for a nonsense window (headless, no viewport) so a caller never
+## divides by zero and a floor never collapses to nothing.
+static func canvas_scale_for(window_px: Vector2, canvas_px: Vector2) -> float:
+	if window_px.x <= 0.0 or window_px.y <= 0.0:
+		return 1.0
+	if canvas_px.x <= 0.0 or canvas_px.y <= 0.0:
+		return 1.0
+	return window_px.x / canvas_px.x
+
+## The tap floor in CANVAS units for a given window and canvas: the size a
+## control must be so that it lands on at least `TAP_FLOOR_PX` physical px.
+## A smaller window gives a LARGER canvas number, which is the point.
+static func tap_floor_canvas(window_px: Vector2, canvas_px: Vector2) -> float:
+	return TAP_FLOOR_PX / canvas_scale_for(window_px, canvas_px)
+
+## The drag-vs-tap slop in CANVAS units, the same way `tap_floor_canvas` works.
+static func tap_slop_canvas(window_px: Vector2, canvas_px: Vector2) -> float:
+	return TAP_SLOP_PX / canvas_scale_for(window_px, canvas_px)
+
+## The LIVE tap floor for the window this game is running in.
+static func tap_floor() -> float:
+	var sizes := _live_sizes()
+	return tap_floor_canvas(sizes[0], sizes[1])
+
+## The LIVE drag slop for the window this game is running in.
+static func tap_slop() -> float:
+	var sizes := _live_sizes()
+	return tap_slop_canvas(sizes[0], sizes[1])
+
+## Is this touch a DRAG? One law, so the cluster and the stick cannot disagree
+## about what a look is.
+static func touch_is_drag(start: Vector2, current: Vector2, slop: float) -> bool:
+	return start.distance_to(current) > maxf(slop, 0.0)
+
+## The safe-area insets in CANVAS units, as (left, top, right, bottom).
+## A phone notch or a home bar eats part of the glass; the touch HUD must keep
+## its controls out of it. A host whose safe rect is the whole window answers
+## zero, so a desktop run does not move.
+static func safe_insets_px(safe_rect: Rect2, window_px: Vector2, canvas_px: Vector2) -> Vector4:
+	if window_px.x <= 0.0 or window_px.y <= 0.0:
+		return Vector4.ZERO
+	if safe_rect.size.x <= 0.0 or safe_rect.size.y <= 0.0:
+		return Vector4.ZERO
+	var scale: float = canvas_scale_for(window_px, canvas_px)
+	var left: float = maxf(safe_rect.position.x, 0.0) / scale
+	var top: float = maxf(safe_rect.position.y, 0.0) / scale
+	var right: float = maxf(window_px.x - (safe_rect.position.x + safe_rect.size.x), 0.0) / scale
+	var bottom: float = maxf(window_px.y - (safe_rect.position.y + safe_rect.size.y), 0.0) / scale
+	return Vector4(left, top, right, bottom)
+
+## The LIVE safe-area insets in canvas units.
+## `get_display_safe_area` is the one source; a host with no notch answers the
+## whole window, and then this is zero by construction.
+static func safe_insets() -> Vector4:
+	var sizes := _live_sizes()
+	var window_px: Vector2 = sizes[0]
+	if window_px.x <= 0.0 or window_px.y <= 0.0:
+		return Vector4.ZERO
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	return safe_insets_px(Rect2(safe), window_px, sizes[1])
+
+## Keep a control's CENTRE inside the safe rect. Every touch site seats a
+## button this way, so a floored button can never hang off the glass and a
+## notch can never cover one.
+static func clamp_center_inside(center: Vector2, size: Vector2, canvas_px: Vector2,
+		inset: Vector4) -> Vector2:
+	var half: Vector2 = size * 0.5
+	var min_x: float = inset.x + half.x
+	var min_y: float = inset.y + half.y
+	var max_x: float = canvas_px.x - inset.z - half.x
+	var max_y: float = canvas_px.y - inset.w - half.y
+	# A canvas narrower than one button has no good answer; centre it rather
+	# than invert the range.
+	var x: float = center.x if max_x < min_x else clampf(center.x, min_x, max_x)
+	var y: float = center.y if max_y < min_y else clampf(center.y, min_y, max_y)
+	return Vector2(x, y)
+
+## [window_px, canvas_px] for the live run. A `--script` host has no window,
+## so the canvas is the authored base and the window is unknown (zero), which
+## makes every conversion fall back to 1:1.
+static func _live_sizes() -> Array:
+	var canvas_px: Vector2 = BASE_CANVAS
+	var ml := Engine.get_main_loop()
+	if ml is SceneTree:
+		var win: Window = (ml as SceneTree).root
+		if win != null:
+			var rect: Rect2 = win.get_visible_rect()
+			if rect.size.x > 0.0 and rect.size.y > 0.0:
+				canvas_px = rect.size
+	var window_px := Vector2.ZERO
+	if DisplayServer.get_name() != "headless":
+		window_px = Vector2(DisplayServer.window_get_size())
+	return [window_px, canvas_px]
+
 static func apply_font_rung(control: Control, step: String) -> void:
 	if control == null:
 		return

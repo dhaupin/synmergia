@@ -195,13 +195,31 @@ func _on_gameplay_state_changed(_state: int = 0) -> void:
 		_virtual_joystick.hide_joystick()
 
 
-## Does this device want a touch HUD? The capability answer is the one
-## UIStyles.get_text_scale() and TooltipManager.pointer_is_mouse() already ask
-## (a touchscreen AND a web/mobile OS). A desktop with no touchscreen draws no
-## touch controls; a phone or a tablet browser draws them.
+## Does this device want a touch HUD? The capability answer is the hardware:
+## a device that reports a touchscreen can use the touch controls, whatever OS
+## it runs. It used to be `touchscreen AND (web OR mobile)`, and that AND was
+## the defect: a Windows or Linux 2-in-1 has a real touchscreen and was classed
+## incapable, so the stick and the buttons never mounted and the Settings
+## toggle was the only way in. A desktop WITHOUT a touchscreen still draws no
+## touch controls.
+##
+## The answer is also read by UIStyles.get_text_scale() and
+## TooltipManager.pointer_is_mouse(), so one question keeps one answer.
 func touch_hud_capable() -> bool:
-	return DisplayServer.is_touchscreen_available() \
-		and (OS.has_feature("web") or OS.has_feature("mobile"))
+	return _has_touchscreen()
+
+## Test seam: a headless `--script` run has no touchscreen, so the OS probe
+## cannot answer in a gate. -1 reads the OS; 0 and 1 name the answer. This is
+## the same kind of seam `PointerLaw.reset()` gives the pointer law.
+static var _touchscreen_probe: int = -1
+
+static func set_touchscreen_probe_for_test(answer: int) -> void:
+	_touchscreen_probe = clampi(answer, -1, 1)
+
+func _has_touchscreen() -> bool:
+	if _touchscreen_probe >= 0:
+		return _touchscreen_probe == 1
+	return DisplayServer.is_touchscreen_available()
 
 ## Parse the override: 1 mounts, 0 refuses, -1 means "not set" (the capability
 ## answer rules), -2 means "set to something that is not 1|0" -- refused BY NAME
@@ -248,7 +266,7 @@ func touch_hud_gate() -> Dictionary:
 	elif override == -2:
 		reason = "%s is not 1|0 (refused by name); no touchscreen" % TOUCH_HUD_ENV
 	elif not touch_hud_capable():
-		reason = "no touchscreen on a desktop OS; set %s=1 or toggle it in Settings" % TOUCH_HUD_ENV
+		reason = "no touchscreen reported on this device; set %s=1 or toggle it in Settings" % TOUCH_HUD_ENV
 	return {
 		"capable": touch_hud_capable(),
 		"override": override,
@@ -278,7 +296,7 @@ func _detect_platform() -> void:
 	# buttons -- the world rendered but had no controls at all. The
 	# PlayerConfig "touch_controls" setting still overrides in either
 	# direction.
-	if _is_web and DisplayServer.is_touchscreen_available():
+	if _is_web and _has_touchscreen():
 		_is_mobile = true
 	_is_desktop = (
 		DisplayServer.get_name() == "Windows" or
@@ -446,14 +464,17 @@ func _detect_input_type(event: InputEvent) -> void:
 	elif event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		new_type = "controller"
 
-	# Emulated mouse from touch must never fight the touch mode: every
-	# parsed ScreenTouch/Drag also synthesizes a mouse event on desktop,
-	# and honoring it downgraded TOUCH -> KEYBOARD_MOUSE while a finger
-	# was still down (stick and camera-look died instantly). Ignore
-	# synthesized mouse until all fingers lift.
-	if (new_type == "mouse"
-			and _input_mode == InputMode.TOUCH
-			and Input.get_mouse_mode() == Input.MOUSE_MODE_VISIBLE):
+	# GHOSTS NEVER NAME THE DEVICE. `emulate_mouse_from_touch` forges a mouse
+	# event for every finger and `emulate_touch_from_mouse` forges a touch for
+	# every click; both carry device == DEVICE_ID_EMULATION, which is exactly
+	# what PointerLaw answers. The old rule here was "a mouse event never counts
+	# while the mode is TOUCH", which did stop the ghost (it used to downgrade
+	# TOUCH mid-drag and kill the stick) but also swallowed a REAL mouse: a
+	# desktop that had once seen a finger could never go back to the keyboard,
+	# and a 2-in-1 with a touchscreen and a mouse stayed on touch controls.
+	# Only a real event names the hardware now, and `_last_input_type` keeps it
+	# to one change per switch.
+	if (new_type == "mouse" or new_type == "touch") and PointerLaw.is_ghost(event):
 		return
 
 	if new_type != _last_input_type and new_type != "":

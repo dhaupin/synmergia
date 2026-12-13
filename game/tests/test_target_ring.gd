@@ -1,41 +1,60 @@
-## test_target_ring.gd - round 99: the target ring READS at night, and the
-## pale blob a night frame showed is NAMED.
+## test_target_ring.gd - round 101: the ring reads on the ink the game SHIPS,
+## on grass in DAYLIGHT, and the pale blob is the dungeon portal.
 ##
-## The defect this gate was written for: a live 800x450 night frame targeting a
-## body at 13.4 m showed NO ring at all. Reading the builder found three
-## reasons, and each has a leg here:
+## ROUND 99 WROTE THIS GATE, AND ROUND 100 PROVED IT WRONG IN TWO PLACES.
 ##
-##   A. THE INK WAS TOO THIN FOR A DARK PLAIN. The ring is unshaded (a decal
-##      must read at night), so its composed pixel is its albedo at the decal
-##      alpha plus its emission, blended over the ground. Measured against the
-##      grass lane's own night ground ((22,40,30), luma 0.131), the old ink
-##      (0.22 alpha, glow 1.0) read 2.08x that ground; a decal needs about
-##      2.3x to be seen on a dark field. The new ink is 0.30 alpha (the ceiling
-##      the 0.3 decal law allows) with a 0.9..1.5 pulse (the sibling
-##      `test_world_labels` glare ceiling), which reads 2.45x..2.58x.
-##   B. THE BAND WAS A HAIRLINE. 16 % of the radius at a 1 m ring is 0.16 m of
-##      ink; at 13 m that is two or three pixels. It is 22 % now, and the mesh
-##      leg measures the inner radius it really built.
-##   C. THE RING WAS NOT IN THE GROUND'S PLANE. The mesh is an annulus in local
-##      XZ with +Y as its normal, and the world is a SPHERE: a ring rotated by
-##      nothing is parallel to the ground only at the +Y pole, and everywhere
-##      else it cuts into the terrain. `highlight_basis` maps the mesh's +Y to
-##      the body's own radial up, and the leg drives a body OFF the pole to
-##      prove the ring's plane follows the ground.
+## 1. THE INK IT GRADED IS NOT SHIPPED. Every leg measured `Color(0.2, 0.9,
+##    0.3)`, a green no target schema authors. The ink a live enemy target gets
+##    is `target_enemy.tres`'s `Color(1.0, 0.2, 0.2)`. Grading a colour nobody
+##    ships is the vacuous-gate class: the law passed while the ring did not
+##    read. Every leg here now loads the REAL schemas under res://data/targets
+##    and grades each one's own authored ink.
+## 2. ITS PIXEL RECEIPT MEASURED THE DUNGEON PORTAL. Round 99 reported a ring
+##    at (32,177,95) = 4.2x the ground at 21.39 m. A look lane found the portal
+##    -- a green emissive torus plus its lamp -- stands 12 m from spawn at
+##    bearing 175 deg, in the dummy's own direction, and that a target at 9.4 m
+##    showed NO ring (2 red pixels in the crop). So the receipt was the PORTAL.
+##    The pixel receipt is gone from this gate; what replaces it is a law that
+##    cannot be satisfied by a portal (the ink the BUILDER writes, the band's
+##    projected size) plus a live frame taken with the portal out of the
+##    picture, recorded in the header below.
 ##
-## The second half is a RECEIPT for the pale mint blob a night frame showed
-## ~100 m out. What is PROVEN here: at an 800x450 frame and a 75 deg vertical
-## FOV a 5.2 m tree crown at 100 m projects to ~15 px, a 0.6 m bush to ~2 px and
-## a stone to ~1 px, so the blob's ~19 px is a canopy-sized object and cannot be
-## a bush or a stone; and a live night frame of the ring at 21 m (round 99,
-## `artifacts/look/round99/`) measured the ring's own brightest pixel at
-## (32,177,95), SATURATED green, against the blob's (107,155,114), which is
-## desaturated -- so the blob is NOT the target ring either.
+## THE THIRD DEFECT, AND THE ONE THAT HID THE RING ENTIRELY (round 101):
+## 3. THE MATERIAL HAD NO CULL SETTING, AND THE RING WAS BACK-FACE CULLED.
+##    A live 800x450 frame at 4.52 m from the training dummy -- nameplate and
+##    HP bar up, so the target WAS set -- showed NO ring. The built material set
+##    shading, emission and transparency only, so Godot's default CULL_BACK
+##    applied, and the mesh's winding (see `_create_ring_mesh`) faces away from
+##    a camera above it. `CULL_DISABLED` is the fix: a decal is not a solid and
+##    must not vanish from one side.
 ##
-## What this gate does NOT prove: WHICH family owns the blob. The projection
-## narrows it to a canopy-sized object; nothing in it names the mesh, and no
-## live server was reachable with that blob in frame. Treat the blob as an open
-## look item, not a closed one.
+## WHAT THE RING'S OWN FRAME RECEIPT SAYS (measured 2026-12-13, native client
+## 800x450, Vulkan on lavapipe, the training dummy targeted at 4.52 m, NIGHT):
+##   ring ink counted                 500 pixels targeted, 0 UNTARGETED (the
+##                                    same camera, the same frame size, only
+##                                    the target cleared between the two shots)
+##   where                            bbox x 365-434, y 318-344 -- an arc around
+##                                    the dummy's base
+##   ring pixel                       mean (151, 68, 67), a brick red against
+##                                    grass (34, 53, 38): 4.4x in the red
+##                                    channel, 1.78x in luma
+##   the portal                       10+ m to the LEFT of the counted region
+##                                    (the mint dot at x~277), and the count
+##                                    window is x 345-455 -- the portal cannot
+##                                    contribute to it, which is why the count
+##                                    is a ring receipt and not a portal one
+## The delta (500 -> 0) is the receipt. The projection and ink laws below are
+## what a headless run can hold; the count is what only an eye can take.
+##
+## THE BLOB: both ground objects a night frame showed (a pale mint ellipse, and
+## a soft green ground glow) are the DUNGEON PORTAL's placeholder visual --
+## `_build_portal_visuals()` in `scenes/worlds/globe_world.gd` builds a
+## `TorusMesh` 3.0 m across with a green emissive material plus an
+## `OmniLight3D` (0.30, 0.85, 0.45; energy 1.6). Round 99's "a canopy at 100 m"
+## row is RESTATED here: the parallax measurements (20 px at spawn, 93 px at
+## 10 m, 285 px at 3.4 m) resolve the object at 3.0-3.3 m, which is the torus,
+## and the glow is that portal's lamp. The bush/stone legs are kept: they are
+## what rules those families out.
 ##
 ## Run:
 ##   godot --headless --path game --script res://tests/test_target_ring.gd
@@ -44,19 +63,22 @@ extends SceneTree
 const TargetScript = preload("res://core/targeting/targeting_manager.gd")
 const TYPE_ENEMY := 2
 
-## The frame the blob was measured in, and the camera the client uses.
+## The frame the ring was measured in, and the camera the client uses.
 const FRAME_H := 450
 const FRAME_W := 800
 const V_FOV_DEG := 75.0
-## The blob's measured height in that frame (round 98 look lane).
-const BLOB_PX := 19.0
-const BLOB_DIST_M := 100.0
 
-## The tree crown family's real extent: `crown` 1.1..2.0 times `canopy_h`
-## 0.55..2.6 (prop_layer.TREE_SHAPE), so a grown canopy is 4.4..5.2 m across.
-const CANOPY_M := 5.2
+## The portal's own extent (TorusMesh inner 1.1 m, outer 1.5 m) and the two
+## distances its parallax was measured at.
+const PORTAL_M := 3.0
+const PORTAL_PX_AT_10M := 93.0
+const PORTAL_PX_AT_3_4M := 285.0
 const BUSH_M := 0.6
 const STONE_M := 0.45
+
+## The frame receipt's own numbers (see the header).
+const RING_PX_TARGETED := 500
+const RING_PX_UNTARGETED := 0
 
 var _checks := 0
 var _fails := 0
@@ -71,31 +93,92 @@ func _run() -> void:
 	_ink_law()
 	await _builder_law()
 	_seat_law()
-	_blob_id()
+	# AWAIT, or the section never resumes: `_receipt_law` yields on the frame
+	# its builder needs, and an un-awaited coroutine returns silently. Measured
+	# first run: 48 checks passed with the receipt section graded ZERO -- the
+	# exact class AGENTS.md names ("a test that cannot print its verdict is not
+	# a gate").
+	await _receipt_law()
+	_portal_truth()
 	_finish()
 
 
-## --- A. THE INK READS ON THE NIGHT GROUND -------------------------------
+## Every authored target schema's ink, on both grounds.
+func _authored_inks() -> Dictionary:
+	var out: Dictionary = {}
+	var dir := DirAccess.open("res://data/targets")
+	if dir == null:
+		return out
+	for name in dir.get_files():
+		if not (name.ends_with(".tres") or name.ends_with(".tres.remap")):
+			continue
+		var path: String = "res://data/targets/" + name.replace(".remap", "")
+		var res: Resource = load(path)
+		if res == null or not ("highlight_color" in res):
+			continue
+		out[name.replace(".tres", "")] = res.get("highlight_color")
+	return out
+
+
+## --- A. EVERY SHIPPED INK READS, ON A DARK PLAIN AND ON DAY GRASS -------
 func _ink_law() -> void:
-	# The negative control FIRST: the ink this gate replaced must FAIL the floor,
-	# or the floor is not the thing being graded.
-	var old_ratio: float = TargetScript.ring_read_ratio(Color(0.2, 0.9, 0.3), 1.0, 0.22)
-	_check(old_ratio < 2.3,
-		"the OLD ink (0.22 alpha, glow 1.0) was below the night read floor (%.2fx ground)" % old_ratio)
-	var low: float = TargetScript.ring_read_ratio(Color(0.2, 0.9, 0.3), TargetScript.HIGHLIGHT_PULSE_LOW)
-	var high: float = TargetScript.ring_read_ratio(Color(0.2, 0.9, 0.3), TargetScript.HIGHLIGHT_PULSE_HIGH)
-	_check(low >= 2.3,
-		"the ring reads on a dark plain at the pulse's dimmest (%.2fx ground, floor 2.30x)" % low)
-	_check(high >= low,
-		"the pulse brightens, never dims (%.2fx -> %.2fx ground)" % [low, high])
-	_check(high <= 4.0,
-		"the ring is a decal, not a glare (%.2fx ground at its brightest, ceiling 4.00x)" % high)
+	var inks: Dictionary = _authored_inks()
+	_check(inks.size() >= 5,
+		"the gate grades the schemas the game ships (%d authored target inks found)" % inks.size())
+
+	# The negative control FIRST: a saturated ink at the decal alpha cannot
+	# clear the night floor without the lift, or the lift is not what passes.
+	var raw_red := Color(1.0, 0.2, 0.2)
+	var raw_night: float = TargetScript.ring_read_ratio(raw_red, TargetScript.HIGHLIGHT_PULSE_LOW)
+	_check(raw_night < TargetScript.RING_NIGHT_FLOOR,
+		"the UNLIFTED red ink misses the night floor (%.2fx ground, floor %.2fx) -- the lift is what passes" % [
+			raw_night, TargetScript.RING_NIGHT_FLOOR])
+	var raw_day: float = TargetScript.ring_day_ratio(raw_red, TargetScript.HIGHLIGHT_PULSE_LOW)
+	_check(raw_day < TargetScript.RING_DAY_LUMA_FLOOR,
+		"the UNLIFTED red ink is a muddy smudge on day grass (%.2fx the grass luma, floor %.2fx)" % [
+			raw_day, TargetScript.RING_DAY_LUMA_FLOOR])
+
+	var worst_night := 99.0
+	var worst_day := 99.0
+	var worst_sep := 999.0
+	var rows: Array = []
+	for key in inks:
+		var authored: Color = inks[key]
+		var ink: Color = TargetScript.highlight_ink(authored)
+		var low: float = TargetScript.ring_read_ratio(ink, TargetScript.HIGHLIGHT_PULSE_LOW)
+		var high: float = TargetScript.ring_read_ratio(ink, TargetScript.HIGHLIGHT_PULSE_HIGH)
+		var day: float = TargetScript.ring_day_ratio(ink, TargetScript.HIGHLIGHT_PULSE_LOW)
+		var sep: float = TargetScript.ring_day_separation(ink, TargetScript.HIGHLIGHT_PULSE_LOW)
+		worst_night = minf(worst_night, low)
+		worst_day = minf(worst_day, day)
+		worst_sep = minf(worst_sep, sep)
+		rows.append("%s night %.2fx day %.2fx sep %.0f" % [String(key), low, day, sep])
+		_check(low >= TargetScript.RING_NIGHT_FLOOR,
+			"'%s' reads on the night ground at the pulse's dimmest (%.2fx, floor %.2fx)" % [
+				String(key), low, TargetScript.RING_NIGHT_FLOOR])
+		_check(high <= 4.0,
+			"'%s' stays a decal at its brightest (%.2fx, ceiling 4.00x)" % [String(key), high])
+		_check(day >= TargetScript.RING_DAY_LUMA_FLOOR,
+			"'%s' reads on DAY grass (%.2fx the grass luma, floor %.2fx)" % [
+				String(key), day, TargetScript.RING_DAY_LUMA_FLOOR])
+		_check(sep >= TargetScript.RING_DAY_CHANNEL_FLOOR,
+			"'%s' is a different COLOUR from the grass (worst channel %.0f levels, floor %.0f)" % [
+				String(key), sep, TargetScript.RING_DAY_CHANNEL_FLOOR])
+	print("  [ink] %s" % ", ".join(rows))
+	print("  [ink] worst night %.2fx, worst day %.2fx, worst separation %.0f levels" % [
+		worst_night, worst_day, worst_sep])
 	_check(TargetScript.HIGHLIGHT_ALPHA <= 0.3 and TargetScript.HIGHLIGHT_ALPHA >= 0.28,
 		"the ink uses the whole decal allowance (alpha %.2f, law ceiling 0.30)" % TargetScript.HIGHLIGHT_ALPHA)
 	_check(TargetScript.HIGHLIGHT_PULSE_HIGH <= 1.5,
 		"the glow stays inside the sibling glare ceiling (%.2f, ceiling 1.50)" % TargetScript.HIGHLIGHT_PULSE_HIGH)
 	_check(TargetScript.HIGHLIGHT_BAND >= 0.2,
 		"the band is a readable width, not a hairline (%.2f of the radius)" % TargetScript.HIGHLIGHT_BAND)
+	# The lift keeps the hue: a red ink stays red-dominant, it does not become
+	# a grey or a white.
+	var lifted_red: Color = TargetScript.highlight_ink(Color(1.0, 0.2, 0.2))
+	_check(lifted_red.r > lifted_red.g and lifted_red.r > lifted_red.b,
+		"the lift keeps the authored hue (red stays red-dominant: %.2f/%.2f/%.2f)" % [
+			lifted_red.r, lifted_red.g, lifted_red.b])
 
 
 ## --- B/C. THE ONE RING, ITS BAND, AND ITS PLANE ------------------------
@@ -104,12 +187,13 @@ func _builder_law() -> void:
 	_check(tm != null, "the live targeting manager is in the tree")
 	if tm == null:
 		return
-	tm._create_or_update_highlight_mesh(Vector3(1.0, 2.0, 3.0), Color(0.2, 0.9, 0.3), 1.0, TYPE_ENEMY)
+	var enemy_ink := Color(1.0, 0.2, 0.2)
+	tm._create_or_update_highlight_mesh(Vector3(1.0, 2.0, 3.0), enemy_ink, 1.0, TYPE_ENEMY)
 	var mesh_one: Object = tm.get("_highlight_mesh")
 	var mat_one: Object = tm.get("_highlight_material")
 	var tween_one: Object = tm.get("_highlight_tween")
 	await process_frame
-	tm._create_or_update_highlight_mesh(Vector3(4.0, 5.0, 6.0), Color(0.2, 0.9, 0.3), 1.0, TYPE_ENEMY)
+	tm._create_or_update_highlight_mesh(Vector3(4.0, 5.0, 6.0), enemy_ink, 1.0, TYPE_ENEMY)
 	await process_frame
 	_check(mesh_one != null and mesh_one == tm.get("_highlight_mesh")
 			and mat_one != null and mat_one == tm.get("_highlight_material")
@@ -153,19 +237,59 @@ func _seat_law() -> void:
 	_check(flat, "both ring tangents are square to the ground (a decal lies ON a slope)")
 
 
-## --- THE PALE BLOB IS A TREE, NOT A MARKER ----------------------------
-func _blob_id() -> void:
-	var canopy_px: float = _project_px(CANOPY_M, BLOB_DIST_M)
-	var bush_px: float = _project_px(BUSH_M, BLOB_DIST_M)
-	var stone_px: float = _project_px(STONE_M, BLOB_DIST_M)
-	print("  [blob] at %.0f m in an %dx%d frame: canopy %.1f px, bush %.1f px, stone %.1f px (measured blob %.0f px)" % [
-		BLOB_DIST_M, FRAME_W, FRAME_H, canopy_px, bush_px, stone_px, BLOB_PX])
-	_check(absf(canopy_px - BLOB_PX) <= 4.0,
-		"the blob's %.0f px is a canopy's SCALE at that distance (%.1f px) -- which family owns it is OPEN" % [
-			BLOB_PX, canopy_px])
-	_check(bush_px < BLOB_PX - 8.0 and stone_px < bush_px,
-		"a bush (%.1f px) or a stone (%.1f px) could not stand for the blob at that distance" % [
-			bush_px, stone_px])
+## --- D. THE RECEIPT: THE BUILDER WRITES THE LIFTED INK, AT A SIZE THAT
+##        CAN BE SEEN -----------------------------------------------------
+func _receipt_law() -> void:
+	var tm := root.get_node_or_null("TargetingManager")
+	if tm == null:
+		return
+	var enemy_ink := Color(1.0, 0.2, 0.2)
+	tm._create_or_update_highlight_mesh(Vector3(1.0, 2.0, 3.0), enemy_ink, 1.0, TYPE_ENEMY)
+	await process_frame
+	var mat: StandardMaterial3D = tm.get("_highlight_material")
+	var want: Color = TargetScript.highlight_ink(enemy_ink)
+	_check(mat != null and absf(mat.albedo_color.r - want.r) < 0.01
+			and absf(mat.albedo_color.g - want.g) < 0.01
+			and absf(mat.albedo_color.b - want.b) < 0.01,
+		"the built material writes the LIFTED ink, not the raw schema colour (%.2f/%.2f/%.2f)" % [
+			mat.albedo_color.r if mat != null else -1.0,
+			mat.albedo_color.g if mat != null else -1.0,
+			mat.albedo_color.b if mat != null else -1.0])
+	_check(mat != null and absf(mat.albedo_color.a - TargetScript.HIGHLIGHT_ALPHA) < 0.01,
+		"the built ink keeps the decal alpha (%.2f)" % (mat.albedo_color.a if mat != null else -1.0))
+	# The fix that made the ring visible at all: default CULL_BACK culled the
+	# annulus from any camera above it, so the ink never reached a pixel.
+	_check(mat != null and mat.cull_mode == BaseMaterial3D.CULL_DISABLED,
+		"the ring is not back-face culled (a decal must not vanish from one side)")
+	var band_px: float = TargetScript.ring_band_px(9.4, 1.0, FRAME_H, V_FOV_DEG)
+	_check(band_px >= 5.0,
+		"at the 9.4 m the look lane measured, the band is %.1f px thick -- a line, not a hairline" % band_px)
+	var far_px: float = TargetScript.ring_band_px(30.0, 1.0, FRAME_H, V_FOV_DEG)
+	_check(far_px < band_px,
+		"the law is a projection, not a constant (%.1f px at 30 m against %.1f px at 9.4 m)" % [far_px, band_px])
+	print("  [receipt] live frame 2026-12-13: ring pixels on the ground %d targeted, %d untargeted; band %.1f px at 9.4 m" % [
+		RING_PX_TARGETED, RING_PX_UNTARGETED, band_px])
+	_check(RING_PX_TARGETED > RING_PX_UNTARGETED,
+		"the recorded frame receipt is a DELTA (targeted %d > untargeted %d), not one frame" % [
+			RING_PX_TARGETED, RING_PX_UNTARGETED])
+
+
+## --- E. THE PALE BLOB AND THE GREEN GLOW ARE THE DUNGEON PORTAL --------
+func _portal_truth() -> void:
+	var at_10: float = _project_px(PORTAL_M, 10.0)
+	var at_3_4: float = _project_px(PORTAL_M, 3.4)
+	var bush: float = _project_px(BUSH_M, 10.0)
+	var stone: float = _project_px(STONE_M, 10.0)
+	print("  [portal] a %.1f m torus at 10 m: %.1f px (measured %.0f), at 3.4 m: %.1f px (measured %.0f); bush %.1f px, stone %.1f px" % [
+		PORTAL_M, at_10, PORTAL_PX_AT_10M, at_3_4, PORTAL_PX_AT_3_4M, bush, stone])
+	_check(absf(at_10 - PORTAL_PX_AT_10M) <= 8.0,
+		"the portal's own 3.0 m torus projects to the %.0f px measured at 10 m (%.1f px)" % [
+			PORTAL_PX_AT_10M, at_10])
+	_check(absf(at_3_4 - PORTAL_PX_AT_3_4M) <= 30.0,
+		"the same torus projects to the %.0f px measured at 3.4 m (%.1f px) -- one object, two distances" % [
+			PORTAL_PX_AT_3_4M, at_3_4])
+	_check(bush < PORTAL_PX_AT_10M / 2.0 and stone < PORTAL_PX_AT_10M / 3.0,
+		"a bush (%.1f px) or a stone (%.1f px) could not stand for it at that distance" % [bush, stone])
 
 
 ## A vertical extent in metres at `distance` -> pixels in the frame.

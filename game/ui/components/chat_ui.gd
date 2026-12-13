@@ -49,6 +49,12 @@ static func _esc(text: String) -> String:
 var _chat_history: RichTextLabel
 var _chat_input: LineEdit
 var _channel_selector: OptionButton
+## The send chip. The keyboard's Enter used to be the ONLY way to send a line,
+## and a touch player has no Enter: the dock opened, the line was typed, and
+## nothing could send it. The chip calls the SAME door Enter does
+## (`_on_message_submitted`), so the words, the channel and the fold cannot
+## drift apart.
+var _send_chip: Button
 
 ## State
 var _current_channel: int = ChatSvcScript.Channel.SAY
@@ -367,6 +373,22 @@ func _setup_ui() -> void:
 	_chat_input.gui_input.connect(_on_chat_input_gui_input)
 	input_container.add_child(_chat_input)
 
+	# The send chip rides the input row, so it is where the finger already is
+	# when the dock is open. It is a chip (the HUD-over-world factory), a
+	# caption-rung label and a focus stop, so Enter, a tap and a screen reader
+	# all reach the same door.
+	_send_chip = Button.new()
+	_send_chip.name = "ChatSend"
+	_send_chip.text = "Send"
+	_send_chip.custom_minimum_size.x = 56
+	_send_chip.focus_mode = Control.FOCUS_ALL
+	_send_chip.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	UIStyles.apply_accessibility(_send_chip, "Send message",
+		"Send the typed line to the current channel", Control.FOCUS_ALL)
+	UIStyles.apply_overlay_button(_send_chip, UIStyles.COLORS.border, 1, "sm", "xs")
+	_send_chip.pressed.connect(_on_send_pressed)
+	input_container.add_child(_send_chip)
+
 	# Set initial channel
 	_set_active_channel(ChatSvcScript.Channel.SAY)
 
@@ -615,6 +637,14 @@ func _on_message_submitted(text: String) -> void:
 		# Enter sends and folds the panel: chat is a tool, not a wall.
 		collapse_dock()
 	# Rate limited or blocked: stay open so the line can be retried.
+
+## The send chip's door: the LineEdit's own submit, with the LineEdit's own
+## text. A blank line is refused by `_on_message_submitted` itself, so the
+## empty-line rule stays one copy.
+func _on_send_pressed() -> void:
+	if _chat_input == null:
+		return
+	_on_message_submitted(_chat_input.text)
 
 ## Escape folds the panel from the input; the bar keeps the keyboard.
 func _on_chat_input_gui_input(event: InputEvent) -> void:

@@ -101,14 +101,17 @@ func _test_defaults() -> void:
 
 func _test_rebind() -> void:
 	print("--- a saved rebind moves the stop ---")
-	# Z is free in the authored table (the old `sit` row was removed because
-	# nothing polled it), so this leg proves a MOVE, not a collision.
-	_write("key_quest_log", KEY_Z)
+	# RESTATED (round 101): this leg rebound the quest log onto Z because Z was
+	# free. Z is the BASIC ATTACK's key now, so rebinding onto it would be a
+	# collision -- which is exactly what the HUD refuses, not what this leg is
+	# about. `/` is the free key (the old `emote` row was removed for having no
+	# consumer), so the claim -- a rebind MOVES a stop -- is unchanged.
+	_write("key_quest_log", KEY_SLASH)
 	_im.apply_keybind("key_quest_log")
-	var z := _claims(KEY_Z)
-	_ok("Z opens the quest log after the rebind", z["hud"] == ["open_quests"],
+	var z := _claims(KEY_SLASH)
+	_ok("the rebind opens the quest log", z["hud"] == ["open_quests"],
 		str(z["hud"]))
-	_ok("and Z is taken with no refusal", _refusal(KEY_Z) == "", _refusal(KEY_Z))
+	_ok("and the rebind is taken with no refusal", _refusal(KEY_SLASH) == "", _refusal(KEY_SLASH))
 	var j := _claims(KEY_J)
 	_ok("J no longer opens it", j["hud"].is_empty(), str(j["hud"]))
 	_write("key_quest_log", KEY_J)
@@ -165,12 +168,21 @@ func _test_two_stops() -> void:
 
 func _test_unbound() -> void:
 	print("--- a key nothing claims is left alone ---")
-	var f10 := _claims(KEY_F10)
-	_ok("F10 means nothing", f10["hud"].is_empty() and f10["gameplay"].is_empty(),
-		"hud=%s gameplay=%s" % [str(f10["hud"]), str(f10["gameplay"])])
-	_ok("and is not refused", _refusal(KEY_F10) == "", _refusal(KEY_F10))
-	# The attack row ships unbound on purpose (mouse only): no key, no claim.
-	_ok("the attack row authors no key", KeybindLaw.default_for("key_attack") == KeybindLaw.NO_KEY,
+	# RESTATED (round 101): this leg used F10 as "a key nothing claims". F10 is
+	# now the agent roster's key, so the leg's own premise moved. `/` is the
+	# genuinely unclaimed key (the deleted `emote` row last held it) and the
+	# claim it makes is unchanged: an unbound key is left alone, not refused.
+	var free_key := _claims(KEY_SLASH)
+	_ok("a key nothing claims means nothing",
+		free_key["hud"].is_empty() and free_key["gameplay"].is_empty(),
+		"hud=%s gameplay=%s" % [str(free_key["hud"]), str(free_key["gameplay"])])
+	_ok("and is not refused", _refusal(KEY_SLASH) == "", _refusal(KEY_SLASH))
+	# RESTATED (round 101): the attack row used to ship unbound (mouse only), so
+	# this leg asserted NO_KEY. That WAS the defect: a keyboard player could not
+	# swing. The row authors a real key now, and the claim inverts with it.
+	_ok("the attack row authors a real key (a keyboard player can swing)",
+		KeybindLaw.default_for("key_attack") > 0
+		and KeybindLaw.default_for("key_attack") != KeybindLaw.NO_KEY,
 		str(KeybindLaw.default_for("key_attack")))
 
 

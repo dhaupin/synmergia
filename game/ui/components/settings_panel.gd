@@ -942,7 +942,11 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	combat_section.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 	content.add_child(combat_section)
 
-	content.add_child(_create_keybind_row("key_attack", "Basic Attack", -1, "attack"))  # -1: mouse-bound
+	# The default comes from the LAW, not a literal: this row passed -1 ("mouse
+	# bound") and printed no key while a keyboard player had no way to swing.
+	# Z is the law's attack key now, so the row reads it like every other row.
+	content.add_child(_create_keybind_row("key_attack", "Basic Attack",
+		KeybindLaw.default_for("key_attack"), "attack"))
 	content.add_child(_create_keybind_row("key_interact", "Interact", KEY_E, "interact"))
 	content.add_child(_create_keybind_row("key_ability_1", "Ability 1", KEY_1, "ability_1"))
 	content.add_child(_create_keybind_row("key_ability_2", "Ability 2", KEY_2, "ability_2"))

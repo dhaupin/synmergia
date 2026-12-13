@@ -166,9 +166,15 @@ func _leg_slot_index() -> void:
 
 ## Leg 5: a key no row claims casts nothing. Without this the legs above could
 ## pass on a table that answers an ability for every key.
+##
+## RESTATED (round 101): this leg used F10 as the unclaimed key. F10 opens the
+## agent roster now, so the leg's own premise moved -- `/` is the key the table
+## really leaves free (the deleted `emote` row last held it). The claim is
+## unchanged: a free key resolves to NO action, so the legs above cannot pass on
+## a table that answers for every key.
 func _leg_unclaimed() -> void:
 	var ev := InputEventKey.new()
-	ev.physical_keycode = KEY_F10
+	ev.physical_keycode = KEY_SLASH
 	ev.pressed = true
 	var got := str(_im.call("_get_keyboard_action", ev))
 	_check(got == "", "an unclaimed key resolves to no action ('%s')" % got)

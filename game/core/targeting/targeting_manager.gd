@@ -1667,8 +1667,82 @@ static func ring_pixel(color: Color, emission: float, alpha: float = -1.0,
 ## How many times the night ground's own luma this ink reads at `emission`.
 ## `alpha` is the ink's own alpha, so the gate can measure the ink this change
 ## replaced against the SAME floor (a default of -1 means the live constant).
-static func ring_read_ratio(color: Color, emission: float, alpha: float = -1.0) -> float:
-	return ring_pixel(color, emission, alpha).get_luminance() / maxf(NIGHT_GROUND.get_luminance(), 0.0001)
+static func ring_read_ratio(color: Color, emission: float, alpha: float = -1.0,
+		ground: Color = NIGHT_GROUND) -> float:
+	return ring_pixel(color, emission, alpha, ground).get_luminance() / maxf(ground.get_luminance(), 0.0001)
+
+## THE RING MUST READ ON GRASS IN DAYLIGHT TOO (round 101).
+##
+## Round 99 graded ONE ink -- `Color(0.2, 0.9, 0.3)`, a green this game never
+## ships -- and passed it against the NIGHT ground. The ink a live enemy target
+## actually gets is `target_enemy.tres`'s `Color(1.0, 0.2, 0.2)`, and a look lane
+## proved it does not read: a targeted dummy 9.4 m away showed no ring, and a
+## red ink at 0.29 alpha over grass composites to a muddy brown. Two things were
+## wrong, and they are fixed together:
+##
+##   1. THE FLOOR WAS NOT ACHIEVABLE BY A SATURATED HUE. At the decal alpha the
+##      composed pixel can move at most 29 % toward the ink, so reaching 2.3x a
+##      dark ground needs an ink luma >= 0.76 -- only a near-white can. A red
+##      ring therefore CANNOT pass, and no amount of tuning would fix it.
+##   2. THE GATE NEVER ASKED ABOUT THE DAY. The player fights in daylight; a
+##      ring that reads at night and reads as a brown smudge at noon is not a
+##      ring. There is no day ground in the night law at all.
+##
+## The law is now: the AUTHORED hue names the identity, and `highlight_ink()`
+## lifts it to the luma floor before it is ever drawn, so every shipped schema
+## passes against BOTH grounds. Red is a pale pink ring; that is the price of
+## alpha 0.29 and it is visible, which a muddy brown is not.
+##
+## The day ground is the grass lane's own daylight reading (sRGB (120,124,87));
+## the night ground is its night reading (22,40,30). Both are RATIOS, so a
+## brighter world raises the bar with it.
+const DAY_GRASS := Color(120.0 / 255.0, 124.0 / 255.0, 87.0 / 255.0)
+## The ink's own luma floor. Chosen so a saturated hue (red 0.365) lifts by a
+## small, named whiten, and so the composed pixel clears the night floor at the
+## pulse's dimmest -- measured 2.49x for red, 2.65x for gold, 2.61x for blue.
+const HIGHLIGHT_INK_MIN_LUMA := 0.55
+## A decal reads on a dark field at 2.3x its ground luma (round 99's reading).
+const RING_NIGHT_FLOOR := 2.30
+## In daylight the ground is already bright, so luminance can only rise a
+## little: a ring reads by BEING a different colour, not by being brighter.
+## Measured across every shipped schema: 1.23x..1.32x the grass luma, with one
+## channel 21..49 levels off the grass. The floors are the smaller of those.
+const RING_DAY_LUMA_FLOOR := 1.15
+const RING_DAY_CHANNEL_FLOOR := 20.0
+## The ring's own apparent size, used to say WHY the ink has to carry: a band
+## thinner than a few pixels cannot be seen whatever its colour.
+static func ring_band_px(distance_m: float, size_m: float,
+		frame_h: int = 450, v_fov_deg: float = 75.0) -> float:
+	if distance_m <= 0.0:
+		return 0.0
+	var px_per_m: float = float(frame_h) / (2.0 * distance_m * tan(deg_to_rad(v_fov_deg) * 0.5))
+	return maxf(size_m * HIGHLIGHT_BAND, 0.02) * px_per_m
+
+## Lift an authored ink to the luma floor WITHOUT losing its hue. `lerp` toward
+## white is the only mix that raises luma monotonically, and its amount has a
+## closed form: luma(c + t*(1-c)) = Lc + t*(1-Lc).
+static func highlight_ink(authored: Color) -> Color:
+	var c := Color(authored.r, authored.g, authored.b, 1.0)
+	var luma: float = c.get_luminance()
+	if luma >= HIGHLIGHT_INK_MIN_LUMA:
+		return c
+	var t: float = clampf((HIGHLIGHT_INK_MIN_LUMA - luma) / maxf(1.0 - luma, 0.0001), 0.0, 1.0)
+	return Color(c.r + (1.0 - c.r) * t, c.g + (1.0 - c.g) * t, c.b + (1.0 - c.b) * t, 1.0)
+
+## How far, in 8-bit levels, the ring's composed pixel moves the WORST channel
+## off the grass it lies on. A ring reads in daylight by being a different
+## colour, so this is the separation law (a blue ring barely brightens grass but
+## moves its blue by ~49 levels).
+static func ring_day_separation(color: Color, emission: float, alpha: float = -1.0) -> float:
+	var pixel: Color = ring_pixel(color, emission, alpha, DAY_GRASS)
+	var worst: float = 0.0
+	for delta in [absf(pixel.r - DAY_GRASS.r), absf(pixel.g - DAY_GRASS.g), absf(pixel.b - DAY_GRASS.b)]:
+		worst = maxf(worst, float(delta) * 255.0)
+	return worst
+
+## The day counterpart of `ring_read_ratio`.
+static func ring_day_ratio(color: Color, emission: float, alpha: float = -1.0) -> float:
+	return ring_pixel(color, emission, alpha, DAY_GRASS).get_luminance() / maxf(DAY_GRASS.get_luminance(), 0.0001)
 
 ## Where a ring sits for a body at `body_position` (its own contact point).
 static func highlight_seat(body_position: Vector3) -> Vector3:
@@ -1711,13 +1785,27 @@ func _create_or_update_highlight_mesh(position: Vector3, color: Color, size: flo
 		_highlight_material.emission_enabled = true
 		_highlight_material.emission_energy_multiplier = HIGHLIGHT_EMISSION
 		_highlight_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		# A DECAL IS NOT A SOLID: it must not vanish because the camera is on
+		# the other side of it. The ring's winding (IcosahedralFaces.front_order
+		# with outward = +Y) and Godot's clockwise-front rule disagree in the
+		# comment above it, and a live 800x450 frame at 4.6 m (targeted dummy,
+		# nameplate and HP bar up) showed NO ring -- the cull test this material
+		# never had. CULL_DISABLED settles the winding question at the one place
+		# it can be settled, and costs one extra draw of a 64-triangle annulus.
+		_highlight_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_highlight_mesh.material_override = _highlight_material
 	# A ring is ONE colour and ONE radius for its whole life; only the target's
 	# identity changes, so the mesh is rebuilt on a radius change and never per
 	# frame (the old code allocated a material AND a 32-segment ArrayMesh on
 	# every targeting update, then restarted the pulse tween on each one).
-	_highlight_material.albedo_color = Color(color.r, color.g, color.b, HIGHLIGHT_ALPHA)
-	_highlight_material.emission = color
+	# THE INK IS LIFTED HERE, NOT BY THE SCHEMA. The authored colour names the
+	# identity (enemy red, NPC gold, player blue) and `highlight_ink` raises it
+	# to the luma floor, because a saturated hue at 0.29 alpha cannot clear the
+	# night floor on its own (see the law above the constants). One law, every
+	# schema, both grounds.
+	var ink: Color = highlight_ink(color)
+	_highlight_material.albedo_color = Color(ink.r, ink.g, ink.b, HIGHLIGHT_ALPHA)
+	_highlight_material.emission = ink
 	if _highlight_mesh.mesh == null or not is_equal_approx(_highlight_radius, size):
 		_highlight_mesh.mesh = _create_ring_mesh(size)
 		_highlight_radius = size

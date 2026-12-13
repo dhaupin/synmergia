@@ -18,6 +18,96 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-13b -- round 101: the ring was CULLED, attack had no key, and a phone gets 44 px
+
+Round 100 was committed `4ae2f9ae` and pushed to `cairn` (`7f10c628..4ae2f9ae`).
+Five lanes took the two audits and the ring caveat.
+
+1. **The target ring was not faint. It was CULLED.** The built material set
+   shading, emission and transparency and nothing else, so Godot's default
+   `CULL_BACK` applied and the annulus's winding faced AWAY from any camera above
+   it: the ink never reached a pixel. `cull_mode = CULL_DISABLED` and the same
+   4.52 m shot draws a clear arc. The colour was a second, smaller defect: round
+   99's gate graded `Color(0.2, 0.9, 0.3)`, a green NO schema ships, while the
+   enemy ink is `target_enemy.tres`'s red, which at 0.29 alpha cannot clear a
+   2.3x night floor (measured 1.78x) and is 1.02x the day grass. `highlight_ink()`
+   now lifts an authored hue to a luma floor 0.55, graded across all EIGHT shipped
+   schemas: worst night 2.49x, worst day 1.23x, 39 levels of colour separation,
+   hue preserved. Receipt: **500 ring-ink pixels targeted, 0 untargeted**, bbox
+   x 365-434, mean (151,68,67) on grass (34,53,38) = 4.4x, with the portal at
+   x~277 OUTSIDE the x 345-455 window -- the number is the ring's this time.
+   Found on the way: a VACUOUS section in the gate itself (`_receipt_law()` was
+   called without `await`, so its coroutine died at the first frame and 48 checks
+   graded that section zero); it is 54 checks, all green.
+2. **Attack had NO key, and the law was inert.** `key_attack` was `NO_KEY`,
+   `project.godot`'s `attack` action had `events: []`, and only the LMB edge
+   pressed it -- and the value the boot actually reads
+   (`account_settings_defaults.tres`) held a SECOND copy at `-1`. Attack is **Z**
+   (the last free letter, the one the deleted `sit` row held) and the record says
+   90. Also: `open_agents` **F10** and `open_report` **F11** (two panes with no
+   door), ESC in `SHARED_KEYS` with the existing tie-break, the dead
+   `take_screenshot` action (F12, nothing polled it, and F12 is the admin
+   toolbar) DELETED, the Admin/Debug rows read the law instead of a literal
+   `[A]`/`[D]`, and a focused bag cell answers `ui_accept` and steps the 5-column
+   grid with the arrows. A booted hero also arrives DEAD-LATCHED in the bench
+   boot (`HealthComponent._is_dead`) -- the gate revives it, but that is worth a
+   look.
+3. **A phone can now hit its buttons.** The safe area was read ZERO times in the
+   tree; it is one helper now (`safe_insets()` from
+   `get_display_safe_area()` + the stretch scale) and the stick's home and every
+   cluster button are seated inside it. Tap targets: `tap_floor()` is 44 PHYSICAL
+   px in canvas units -- **70.4 units at 800x360** (where the authored 56-unit
+   chip was 35 px) and 44.0 at 1280x720, so the floor never shrinks. A 40 px
+   notch inset moves the stick 64 canvas units in; 0 of 361 sampled spots fall
+   outside the canvas after the clamp. The drag-vs-tap law is the stick's own:
+   buttons are `MOUSE_FILTER_IGNORE`, a down ARMS a press, a move past 8 physical
+   px turns it into a look, a release inside the slop taps, and a hold commits
+   after 60 ms so hold-to-repeat survives.
+4. **Touch mode followed the OS, not the hardware.** `touch_hud_capable()` was
+   `touchscreen AND (web|mobile)`, so a Windows or Linux 2-in-1 with a real
+   touchscreen never mounted the stick; and the mode was set once at boot. It is
+   the hardware now, GHOST presses are ignored through `PointerLaw.is_ghost`, a
+   real finger switches to TOUCH and a real mouse press switches back, exactly
+   once per change. Chat has a `ChatSend` chip in the dock's input row that
+   calls the SAME door Enter does. 24 legs; the gate's own trap is recorded: an
+   invalid call still exits 0, so it now requires a minimum leg count.
+5. **The product audit, against the PRD.** 13 pillars: combat, social, PvP,
+   dungeons, world, UI, moderation and accessibility EXIST; progression, quests,
+   economy, mobile and persistence are PARTIAL; and the ten gaps that most block
+   a solid product, in player-impact order: **no player market** (0 auction or
+   marketplace code), **no housing a player can reach** (runtime-only, no plot
+   catalog, no persistence, no panel), **content depth** (33 quests, 32 enemies,
+   14 zones on a 20 km planet), **a group enters a dungeon with NO loot rule**,
+   **dungeon joins bypass `InstanceService`**, **no ranked or season layer**,
+   **host authority proven for casts and movement only**, plus the keyboard and
+   phone gaps this round closed. Six quest objective types have no bridge
+   (ESCORT/DEFEND/DELIVER/USE_ITEM/REACH_LEVEL/ACHIEVE_STEP) and 6 of 32 enemies
+   author no resists.
+
+Gates, each red before its fix: `test_target_ring` 54 checks (the cull leg
+cannot pass on HEAD -- no pixel at all), `test_keyboard_loop` (new) 32 checks,
+**9 red**; `test_touch_targets` (new) 28 checks (hard red: `tap_floor_canvas`
+not found); `test_touch_mode` (new) 24 legs (red by an invalid call, and the
+gate now refuses a short run). Regression: `test_target_ring test_world_labels
+test_target_frame_readout test_targeting_history test_grass_night
+test_panel_a11y`; `test_keyboard_loop test_keybinds test_hud_hotkeys
+test_account_settings_record test_input_law test_menu_keys test_ability_keys
+test_ultimate_slot test_settings_take_effect test_panel_tab_ring
+test_inventory_readout test_ui_alive test_panel_openers` -- **13 passed,
+0 failed**; `test_touch_targets test_touch_live test_splash_to_play
+test_ui_theme test_ui_buttons test_web_input_bridge` -- **6 passed, 0 failed**;
+`test_touch_mode test_touch_hud_gate test_touch_live test_chat_dock
+test_input_law test_splash_to_play` -- **6 passed, 0 failed**; `--set smoke`
+**19 passed, 0 failed**.
+
+Open from this round, in order: the tap floor is applied to the touch cluster
+and the knob only -- the menu bar's 24 rows still size in canvas units (one
+`UIStyles.tap_floor()` call would cover them); `highlight_seat` lifts along world
+Y, not the body's radial (+0.08 m error, and `test_world_labels` asserts the
+world-Y form, so both must change together); the touch HUD does not hide when a
+mouse takes over; no day frame of the ring was read (the sky clock sat at night);
+the new Agents/Report rows and the bag's number row are unmeasured by eye.
+
 ## 2026-12-13a -- round 100: the five unrun sets, two mobile audits, and both blobs named
 
 Round 99 was committed `7f10c628` and pushed to `cairn` (`afa2b1d4..7f10c628`).

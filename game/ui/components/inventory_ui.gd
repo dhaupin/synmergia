@@ -611,6 +611,30 @@ func _get_item_icon(item: Item) -> Texture2D:
 	return IconResolver.get_item_icon(item)
 
 func _on_slot_input(slot_index: int, event: InputEvent) -> void:
+	# KEYBOARD: a focused cell must be usable without a pointer. Before this a
+	# finger or a mouse could select, but Tab reached Use/Equip/Drop while they
+	# all acted on a `_selected_slot` a keyboard could not move -- so a keyboard
+	# player could focus the bag and do nothing with it. Accept selects (the
+	# same act a press performs) and the arrows step the grid.
+	var key := event as InputEventKey
+	if key != null and key.pressed and not key.echo:
+		if key.is_action_pressed("ui_accept"):
+			_select_slot(slot_index)
+			get_viewport().set_input_as_handled()
+			return
+		var step := 0
+		if key.is_action_pressed("ui_left"):
+			step = -1
+		elif key.is_action_pressed("ui_right"):
+			step = 1
+		elif key.is_action_pressed("ui_up"):
+			step = -COLS
+		elif key.is_action_pressed("ui_down"):
+			step = COLS
+		if step != 0:
+			_step_slot_focus(slot_index, step)
+			get_viewport().set_input_as_handled()
+			return
 	# Selection is the PRESS, and the drag law needs that same press to learn
 	# where a drag began -- so select first, then let the law consume it.
 	if SlotDrag.is_press(event):
@@ -710,6 +734,23 @@ func _select_slot(index: int) -> void:
 	if not _info_label:
 		return
 	_info_label.text = sel_item.display_name if sel_item else "Empty slot"
+
+## Keyboard stepping: move focus AND the selection by `step` cells, clamped to
+## the bag, and keep the cell in view. Focus and selection move together because
+## every verb button below the grid acts on the SELECTION -- a focus ring on one
+## cell and a Use button for another is a trap.
+func _step_slot_focus(from_index: int, step: int) -> void:
+	if _slots.is_empty():
+		return
+	var next_index: int = clampi(from_index + step, 0, _slots.size() - 1)
+	var slot: Control = _slots[next_index] if _slots[next_index] is Control else null
+	if slot == null or not is_instance_valid(slot):
+		return
+	slot.grab_focus()
+	_select_slot(next_index)
+	if _scroll != null and _scroll.has_method("ensure_control_visible"):
+		_scroll.ensure_control_visible(slot)
+
 
 func _set_slot_selected(index: int, selected: bool) -> void:
 	if index >= _slots.size():
