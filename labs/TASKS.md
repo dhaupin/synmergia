@@ -20,7 +20,7 @@ recent sessions stay here. Git history remains the durable record.
 
 ## 2026-12-13j -- round 109: the door walks, and the two panes nobody had framed
 
-Committed `95e1089f`, pushed to `cairn`.
+Committed `0a5e257e`, pushed to `cairn`.
 
 1. **THE DOOR OWNS ONE WALK: `walk_to`.** The bank and the vendor were never
    framed because a body stood 21-56 m from the NPC they need, and the wire had
