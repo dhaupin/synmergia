@@ -257,6 +257,24 @@ export function steerYawMilli(facingDeg, bearingDeg) {
 	return wrapDeg(b - f) * Math.PI / 180 * 1000;
 }
 
+// The rig's STALL LAW, as pure numbers so the next reader can check it:
+//   a sample is FLAT when the gap moved less than STALL_FLAT_M since the last
+//   one; this many flat samples in a row is a STALL; a stall turns the body by
+//   STALL_DETOUR_DEG to one side (alternating), holds for STALL_DETOUR_MS, then
+//   the loop re-aims and walks again -- at most STALL_MAX_ATTEMPTS times.
+// Round 98 measured why it is needed: a steered hold into a 12 m wall stops dead
+// (12 m -> 7.25 m, then 20 flat samples) and only a side-step goes round it.
+export const STALL_FLAT_M = 0.05;
+export const STALL_SAMPLES = 2;
+export const STALL_DETOUR_DEG = 55;
+export const STALL_DETOUR_MS = 700;
+export const STALL_MAX_ATTEMPTS = 6;
+
+// Which way to step on attempt N (1-based): one side, then the other.
+export function stallSide(attempt) {
+	return Number(attempt) % 2 === 1 ? 1 : -1;
+}
+
 async function approach(cmd) {
 	// The door's attack verb takes a ZERO-BASED skillbar slot (`use_skill(slot)`,
 	// and `_skill_reach` indexes `skillbar[slot]`). The band's first slot is the
@@ -303,6 +321,10 @@ async function approach(cmd) {
 	let flips = 0;
 	let bursts = 0;
 	let holding = false;
+	// The stall law's own state (see the constants above).
+	let flat = 0;
+	let stalls = 0;
+	let lastSample = null;
 	// HOLD the key between samples. Measured 2026-12-12 on the wasm client:
 	// the page draws 0.3-0.5 frames per second, and Godot clamps one physics
 	// delta, so a 500 ms burst is ONE frame and moves ~0.3 m while the body
@@ -317,7 +339,7 @@ async function approach(cmd) {
 			// Accepted by the SAME reach the cast asks, so this is a cast that
 			// happened, not a swing logged at 100 m (round 59's defect).
 			if (holding) await act('stop');
-			return { ok: true, landed: true, distance: dist === null ? null : +dist.toFixed(2), trail, bursts, target, cast };
+			return { ok: true, landed: true, distance: dist === null ? null : +dist.toFixed(2), trail, turns, bursts, stalls, target, cast };
 		}
 		const reason = String(cast.reason || '');
 		// The refusal carries the number (`distance_m`), so read the field and
@@ -334,7 +356,29 @@ async function approach(cmd) {
 		trail.push(+dist.toFixed(2));
 		if (dist <= reach) {
 			if (holding) await act('stop');
-			return { ok: true, in_reach: true, landed: false, distance: +dist.toFixed(2), trail, turns, bursts, target, cast };
+			return { ok: true, in_reach: true, landed: false, distance: +dist.toFixed(2), trail, turns, bursts, stalls, target, cast };
+		}
+		// --- the stall detector -------------------------------------------
+		flat = lastSample !== null && Math.abs(dist - lastSample) < STALL_FLAT_M ? flat + 1 : 0;
+		lastSample = dist;
+		if (flat >= STALL_SAMPLES && stalls < STALL_MAX_ATTEMPTS) {
+			// A held forward key that is not closing is a blocker. Step round it:
+			// one bounded turn, one short hold, then the loop re-aims at the mark.
+			stalls += 1;
+			flat = 0;
+			const navStall = await observe();
+			const bearingStall = navStall && navStall.target ? Number(navStall.target.bearing_deg) : null;
+			if (Number.isFinite(bearingStall)) {
+				const detour = (bearingStall + STALL_DETOUR_DEG * stallSide(stalls)) * Math.PI / 180 * 1000;
+				if (holding) { await act('stop'); holding = false; }
+				await act('look', { yaw: detour, pitch: 0 });
+				await act('move', { forward: 1 });
+				holding = true;
+				await sleep(STALL_DETOUR_MS);
+				turns.push({ stall: stalls, side: stallSide(stalls), detour_deg: STALL_DETOUR_DEG });
+				bursts += 1;
+				continue;
+			}
 		}
 		grew = prev !== null && dist > prev + 0.25 ? grew + 1 : 0;
 		if (grew >= 2 && flips < 2) {
@@ -361,7 +405,7 @@ async function approach(cmd) {
 		bursts += 1;
 	}
 	if (holding) await act('stop');
-	return { ok: false, reason: `timed out walking into reach (last ${dist} m)`, trail, turns, target };
+	return { ok: false, reason: `timed out walking into reach (last ${dist} m)`, trail, turns, bursts, stalls, target };
 }
 
 // Declarative waits: a predicate on the observation, never a wall-clock

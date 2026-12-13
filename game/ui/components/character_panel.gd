@@ -20,17 +20,48 @@ var _current_tab: Tab = Tab.INVENTORY
 ## different slot than its own label: the sword showed under "Ring", the
 ## weapon row showed GLOVES, and the Head row asked slot 0 (NONE) and could
 ## never fill. The name is presentation; the id is identity (round 72).
+## The list is one row per CANONICAL slot the data can fill: authored items use
+## slots 0..16 today, so every one of them has a row. It used to hold ten rows
+## and five of the data's own slots had none -- SHOULDERS, ARMS, CLOAK, BELT and
+## BREATHER were equipped and INVISIBLE, and the guaranteed TABLET (the one item
+## every hero wears) had no row at all, so a hero carrying a world ward read
+## `[Empty]` on all ten rows beside it (round 98).
+##
+## The order is presentation; the id is identity. `_find_equip_row` matches a
+## slot by its position in THIS list, so the list and the built rows can never
+## disagree.
 const EQUIP_SLOTS: Array = [
 	{"id": Item.EquipSlot.HEAD, "name": "Head", "icon": "helmet"},
+	{"id": Item.EquipSlot.SHOULDERS, "name": "Shoulders", "icon": "armor"},
 	{"id": Item.EquipSlot.CHEST, "name": "Chest", "icon": "armor"},
+	{"id": Item.EquipSlot.ARMS, "name": "Bracers", "icon": "gloves"},
 	{"id": Item.EquipSlot.GLOVES, "name": "Hands", "icon": "gloves"},
 	{"id": Item.EquipSlot.LEGS, "name": "Legs", "icon": "boots"},
 	{"id": Item.EquipSlot.FEET, "name": "Feet", "icon": "boots"},
+	{"id": Item.EquipSlot.CLOAK, "name": "Cloak", "icon": "cloak"},
+	{"id": Item.EquipSlot.BELT, "name": "Belt", "icon": "belt"},
 	{"id": Item.EquipSlot.MAIN_HAND, "name": "Main Hand", "icon": "weapon"},
 	{"id": Item.EquipSlot.OFF_HAND, "name": "Off Hand", "icon": "shield"},
 	{"id": Item.EquipSlot.RING_1, "name": "Ring", "icon": "ring"},
 	{"id": Item.EquipSlot.RING_2, "name": "Ring", "icon": "ring"},
-	{"id": Item.EquipSlot.NECKLACE, "name": "Amulet", "icon": "amulet"}
+	{"id": Item.EquipSlot.NECKLACE, "name": "Amulet", "icon": "amulet"},
+	{"id": Item.EquipSlot.TABLET, "name": "Tablet", "icon": "accessory"},
+	{"id": Item.EquipSlot.BREATHER, "name": "Breather", "icon": "accessory"}
+]
+
+## The appended CAPACITY lanes of `Item.EquipSlot` (ring 3..10, necklace 2/3,
+## belt 2/3, cloak 2/3). They are real enum values, and NO authored item claims
+## one today -- measured, `game/data/**` uses equip_slot 0..16 only -- so the
+## panel draws no row for a lane nothing can fill. `test_equip_pane_rows` proves
+## both halves: every value here IS an `EquipSlot`, and no record names one. The
+## day an item does, that test fails and the row arrives with it.
+const CAPACITY_LANES: Array = [
+	Item.EquipSlot.RING_3, Item.EquipSlot.RING_4, Item.EquipSlot.RING_5,
+	Item.EquipSlot.RING_6, Item.EquipSlot.RING_7, Item.EquipSlot.RING_8,
+	Item.EquipSlot.RING_9, Item.EquipSlot.RING_10,
+	Item.EquipSlot.NECKLACE_2, Item.EquipSlot.NECKLACE_3,
+	Item.EquipSlot.BELT_2, Item.EquipSlot.BELT_3,
+	Item.EquipSlot.CLOAK_2, Item.EquipSlot.CLOAK_3
 ]
 
 ## Components
@@ -231,10 +262,16 @@ func _show_tab(tab_id: int) -> void:
 	# Live re-render: the panel can stay open through equip/unequip and
 	# level-ups, so the stats/skills bodies re-read their books every
 	# time they come back on screen (issue #21's stale-truth law).
+	# The EQUIP tab is on that list too: it is the one body whose rows are
+	# read as truth by a player deciding what to wear, and it used to paint
+	# only on a bag signal -- so a panel opened after creation showed the
+	# hero's worn tablet as `[Empty]` until something else equipped.
 	if tab_id == Tab.STATS:
 		refresh_stats()
 	elif tab_id == Tab.SKILLS:
 		refresh_skills()
+	elif tab_id == Tab.EQUIP:
+		_refresh_equipment_display()
 
 ## ============================================================================
 ## INVENTORY TAB
@@ -429,20 +466,27 @@ func _setup_equip_tab() -> void:
 
 func _create_equip_slot_row(slot_data: Dictionary) -> HBoxContainer:
 	var row := HBoxContainer.new()
+	row.name = "Equip_%d" % int(slot_data.id)
 	row.custom_minimum_size.y = 45
 
 	# Slot name
 	var name_lbl := Label.new()
+	name_lbl.name = "SlotName"
 	name_lbl.text = slot_data.name
 	name_lbl.custom_minimum_size.x = 80
+	name_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	name_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	row.add_child(name_lbl)
 
-	# Slot button
+	# Slot button. The announced name is written at every paint (see
+	# `_paint_equip_rows`): a screen reader hears the SLOT and what fills it, so
+	# a row never reads as a bare "[Empty]" button with no owner.
 	var slot_btn := Button.new()
 	slot_btn.name = "SlotButton"
 	slot_btn.text = "[Empty]"
 	slot_btn.custom_minimum_size = Vector2(120, 40)
+	slot_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	slot_btn.accessibility_name = "%s: Empty" % str(slot_data.name)
 	slot_btn.pressed.connect(_on_equip_slot_clicked.bind(slot_data.id))
 	row.add_child(slot_btn)
 
@@ -1141,6 +1185,18 @@ func _refresh_equipment_display() -> void:
 	var equipped: Dictionary = {}
 	if inv != null:
 		equipped = inv.get_all_equipment()
+	_paint_equip_rows(equipped)
+
+
+## Paint the rows from a slot -> Item map. Split out of the refresh so the
+## panel's own words can be read without a live service (the gate paints a real
+## tablet this way), and so ONE loop writes both the button text and the
+## announced name -- a row whose text said "Wayfarer's Tablet" while its
+## accessibility name still said "Empty" is exactly the drift this avoids.
+func _paint_equip_rows(equipped: Dictionary) -> void:
+	var container: ScrollContainer = _tab_contents.get(Tab.EQUIP)
+	if not container:
+		return
 	for slot_data in EQUIP_SLOTS:
 		var row := _find_equip_row(container, slot_data.id)
 		if row == null:
@@ -1149,7 +1205,10 @@ func _refresh_equipment_display() -> void:
 		if btn == null:
 			continue
 		var item: Item = equipped.get(slot_data.id)
-		btn.text = item.display_name if item != null else "[Empty]"
+		var filled: bool = item != null and str(item.display_name) != ""
+		btn.text = str(item.display_name) if filled else "[Empty]"
+		btn.accessibility_name = "%s: %s" % [str(slot_data.name),
+			(str(item.display_name) if filled else "Empty")]
 
 ## The equip rows were never named, but they were appended in
 ## EQUIP_SLOTS order -- match by position and cache (tab layout is

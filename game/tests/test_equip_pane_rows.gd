@@ -1,0 +1,356 @@
+# test_equip_pane_rows.gd - the Equipment tab draws a row for every slot the
+# DATA can fill, and a worn item is READABLE (name, words, rung).
+#
+# The defect (measured 2026-12-13 on a live door run, then read in a frame):
+# `character_panel.gd`'s `EQUIP_SLOTS` held TEN rows while `Item.EquipSlot` has
+# 30 values and the authored records use 0..16. Five real slots had no row at
+# all (SHOULDERS, ARMS, CLOAK, BELT, BREATHER) and the TABLET -- the one item
+# EVERY hero wears, granted and equipped by `StarterKitService` -- had none, so
+# the sheet read `[Empty]` on all ten rows beside a hero carrying a world ward.
+# The rows also painted only on a bag SIGNAL, so a panel opened after creation
+# showed `[Empty]` until something else equipped.
+#
+# What is pinned here:
+#   A  EVERY SLOT THE ENUM HAS, that data can fill, has a row -- enumerated from
+#      `Item.EquipSlot` itself, never from a list in this file.
+#   B  THE CAPACITY LANES ARE NAMED, NOT FORGOTTEN: every value in
+#      `CAPACITY_LANES` IS an `EquipSlot`, and NO authored record claims one (so
+#      the exclusion is measured, and the day a record does, this fails).
+#   C  NO RECORD IS ORPHANED: every distinct `equip_slot` the data authors has a
+#      row.
+#   D  THE PANEL BUILDS ONE ROW PER SLOT, named for its slot, with no duplicate.
+#   E  A WORN TABLET READS ITS NAME, and its announced name names the slot.
+#   F  AN EMPTY SLOT STILL SAYS EMPTY, in the panel's own words.
+#   G  The row's type size is a THEME RUNG (text scale, not a literal).
+#   H  THE EQUIP TAB REPAINTS WHEN SHOWN, through the live service path -- the
+#      leg that was red on HEAD (the tab painted only on a bag signal).
+#
+# Run:
+#   godot --headless --path game --script res://tests/test_equip_pane_rows.gd
+#
+# Exit 0 = every leg passed. Any FAIL exits 1; zero checks exits 2.
+extends SceneTree
+
+const PanelScript := preload("res://ui/components/character_panel.gd")
+const ItemScript := preload("res://core/schemas/item.gd")
+const InvScript := preload("res://core/components/inventory_component.gd")
+const UIStyles := preload("res://ui/components/ui_styles.gd")
+
+const TABLET_PATH := "res://data/accessories/acc_tablet_wayfarer.tres"
+const DATA_ROOT := "res://data"
+const EMPTY_TEXT := "[Empty]"
+
+var _checks: int = 0
+var _fails: int = 0
+
+
+## A body a screen reader / a panel can read by id. PlayerManager answers the
+## local player id from `local_player.entity_id`, and the panel's inventory
+## resolver asks it first, so the gate drives the SAME door the HUD does.
+class ProbeBody extends Node:
+	var entity_id: String = ""
+
+
+func _initialize() -> void:
+	# Autoload lag law: the autoload set is live on the first idle frame.
+	_run.call_deferred()
+
+
+func _check(label: String, cond: bool, detail: String = "") -> void:
+	_checks += 1
+	if cond:
+		print("  PASS " + label)
+	else:
+		_fails += 1
+		print("  FAIL " + label + ((" -- " + detail) if detail != "" else ""))
+
+
+func _row_ids() -> Array:
+	var out: Array = []
+	for slot_data in PanelScript.EQUIP_SLOTS:
+		out.append(int(slot_data.id))
+	return out
+
+
+func _run() -> void:
+	_test_enum_coverage()
+	_test_capacity_lanes_are_named()
+	_test_no_record_is_orphaned()
+	await _test_rows_build()
+	await _test_worn_tablet_reads()
+	await _test_empty_reads_empty()
+	_test_font_is_a_rung()
+	await _test_repaint_on_show()
+	_finish()
+
+
+## A. Every enum value that is not NONE and not a named capacity lane has a row.
+func _test_enum_coverage() -> void:
+	print("-- A enum coverage")
+	var ids := _row_ids()
+	var lanes: Array = PanelScript.CAPACITY_LANES
+	var missing: Array = []
+	var covered := 0
+	var lane_seen := 0
+	for name in ItemScript.EquipSlot:
+		var value: int = int(ItemScript.EquipSlot[name])
+		if value == int(ItemScript.EquipSlot.NONE):
+			continue
+		if lanes.has(value):
+			lane_seen += 1
+			continue
+		if ids.has(value):
+			covered += 1
+		else:
+			missing.append(name)
+	_check("every fillable EquipSlot has a row (%d rows, %d enum values covered, %d capacity lanes)" % [
+			ids.size(), covered, lane_seen], missing.is_empty(), "missing=" + str(missing))
+	_check("the row list covers more than half the enum, so the leg is not vacuous",
+		covered >= 15, "covered=%d" % covered)
+	_check("the row list has no duplicate slot", _unique_count(ids) == ids.size(),
+		"%d rows, %d unique" % [ids.size(), _unique_count(ids)])
+
+
+## B. The capacity lanes are real enum values, and nothing authors one.
+func _test_capacity_lanes_are_named() -> void:
+	print("-- B capacity lanes")
+	var enum_values: Array = []
+	for name in ItemScript.EquipSlot:
+		enum_values.append(int(ItemScript.EquipSlot[name]))
+	var lanes: Array = PanelScript.CAPACITY_LANES
+	var bad: Array = []
+	for lane in lanes:
+		if not enum_values.has(int(lane)):
+			bad.append(int(lane))
+	_check("every CAPACITY_LANES value is a real EquipSlot (%d lanes)" % lanes.size(),
+		bad.is_empty(), "not a slot=" + str(bad))
+	_check("the capacity lane list is not empty, so the exclusion names something",
+		lanes.size() >= 10, "%d lanes" % lanes.size())
+	var used := _authored_slots()
+	var claimed: Array = []
+	for value in used:
+		if lanes.has(int(value)):
+			claimed.append(int(value))
+	_check("no authored record claims a capacity lane (%d distinct authored slots: %s)" % [
+			used.size(), str(used)], claimed.is_empty(), "claimed=" + str(claimed))
+
+
+## C. Every distinct slot the data authors has a row.
+func _test_no_record_is_orphaned() -> void:
+	print("-- C no record is orphaned")
+	var used := _authored_slots()
+	var ids := _row_ids()
+	var orphans: Array = []
+	for value in used:
+		if int(value) == int(ItemScript.EquipSlot.NONE):
+			continue
+		if not ids.has(int(value)):
+			orphans.append(int(value))
+	_check("the scan read real records (%d distinct equip_slot values authored)" % used.size(),
+		used.size() >= 10, str(used))
+	_check("every authored equip_slot has a row", orphans.is_empty(),
+		"orphans=" + str(orphans))
+
+
+## D. The panel builds one row per slot, named for its slot.
+func _test_rows_build() -> void:
+	print("-- D the rows")
+	var panel = await _build_panel()
+	if panel == null:
+		_check("the panel builds its Equipment tab", false, "panel could not be built")
+		return
+	var area: Node = _equip_area(panel)
+	_check("the Equipment tab builds an EquipArea", area != null)
+	if area == null:
+		return
+	var slots: Array = PanelScript.EQUIP_SLOTS
+	_check("one row per slot (%d rows for %d slots)" % [area.get_child_count(), slots.size()],
+		area.get_child_count() == slots.size())
+	var unnamed: Array = []
+	var buttons := 0
+	for i in range(mini(area.get_child_count(), slots.size())):
+		var row: Node = area.get_child(i)
+		var expected := "Equip_%d" % int(slots[i].id)
+		if str(row.name) != expected:
+			unnamed.append("%s != %s" % [str(row.name), expected])
+		if row.get_node_or_null("SlotButton") != null:
+			buttons += 1
+	_check("every row is named for its slot", unnamed.is_empty(), str(unnamed))
+	_check("every row owns one SlotButton", buttons == slots.size(),
+		"%d of %d" % [buttons, slots.size()])
+
+
+## E. A worn tablet reads its own name, and the slot is in the announced words.
+func _test_worn_tablet_reads() -> void:
+	print("-- E a worn tablet")
+	var tablet: Resource = load(TABLET_PATH)
+	_check("the starter tablet record loads", tablet != null, TABLET_PATH)
+	if tablet == null:
+		return
+	var panel = await _build_panel()
+	if panel == null:
+		return
+	var tablet_slot: int = int(ItemScript.EquipSlot.TABLET)
+	panel.call("_paint_equip_rows", {tablet_slot: tablet})
+	var btn: Button = _row_button(panel, tablet_slot)
+	_check("the TABLET row exists", btn != null, "slot=%d" % tablet_slot)
+	if btn == null:
+		return
+	var item_name := str(tablet.get("display_name"))
+	_check("the worn tablet reads its name on its row (%s)" % item_name, btn.text == item_name,
+		"text='%s' expected='%s'" % [btn.text, item_name])
+	var spoken := str(btn.get("accessibility_name"))
+	_check("the announced name names the SLOT and the item ('%s')" % spoken,
+		spoken.contains("Tablet") and spoken.contains(item_name), spoken)
+	_check("the row is not left saying %s" % EMPTY_TEXT, btn.text != EMPTY_TEXT, btn.text)
+	panel.queue_free()
+
+
+## F. An empty slot still says empty, in the panel's own words.
+func _test_empty_reads_empty() -> void:
+	print("-- F an empty slot")
+	var panel = await _build_panel()
+	if panel == null:
+		return
+	panel.call("_paint_equip_rows", {})
+	var head_btn: Button = _row_button(panel, int(ItemScript.EquipSlot.HEAD))
+	var tablet_btn: Button = _row_button(panel, int(ItemScript.EquipSlot.TABLET))
+	var head_text := str(head_btn.text) if head_btn != null else "<no row>"
+	_check("an empty row keeps the panel's own empty word (%s)" % EMPTY_TEXT,
+		head_btn != null and head_text == EMPTY_TEXT, head_text)
+	_check("an empty row's announced name says the slot and Empty ('%s')" % (
+			str(tablet_btn.get("accessibility_name")) if tablet_btn != null else ""),
+		tablet_btn != null and str(tablet_btn.get("accessibility_name")).contains("Tablet")
+			and str(tablet_btn.get("accessibility_name")).contains("Empty"))
+	panel.queue_free()
+
+
+## G. The row's type size is a theme rung, not a literal.
+func _test_font_is_a_rung() -> void:
+	print("-- G the rung")
+	# The rung is read without the tree: UIStyles.font_rung answers from the
+	# authored record (or the documented default) with no node involved.
+	var want: int = UIStyles.font_rung("body")
+	_check("the row rung resolves above the caption floor", want >= 12, "%d px" % want)
+	_check("the rung is on the type scale (snap_font is stable)", UIStyles.snap_font(want) == want,
+		"snap(%d)=%d" % [want, UIStyles.snap_font(want)])
+
+
+## H. SHOWN is painted: the live service path, through the same door the HUD uses.
+func _test_repaint_on_show() -> void:
+	print("-- H the tab repaints when shown")
+	var invs: Node = root.get_node_or_null(NodePath("InventoryService"))
+	var pm: Node = root.get_node_or_null(NodePath("PlayerManager"))
+	_check("the real InventoryService and PlayerManager are present",
+		invs != null and pm != null)
+	if invs == null or pm == null:
+		return
+	var tablet: Resource = load(TABLET_PATH)
+	if tablet == null:
+		return
+	var pid := "equip_pane_probe"
+	var bag = InvScript.new()
+	root.add_child(bag)
+	invs.call("register_inventory", pid, bag)
+	var body := ProbeBody.new()
+	body.entity_id = pid
+	root.add_child(body)
+	var previous = pm.get("local_player")
+	pm.set("local_player", body)
+	var tablet_slot: int = int(ItemScript.EquipSlot.TABLET)
+	var worn: bool = bool(bag.equip_direct(tablet, tablet_slot))
+	_check("the probe bag wears the tablet", worn and bag.get_equipped(tablet_slot) != null)
+	var panel = PanelScript.new()
+	panel.name = "EquipPaneProbe"
+	root.add_child(panel)
+	await process_frame
+	await process_frame
+	var btn: Button = _row_button(panel, tablet_slot)
+	var before := str(btn.text) if btn != null else ""
+	panel.call("_show_tab", PanelScript.Tab.EQUIP)
+	await process_frame
+	var after := str(btn.text) if btn != null else ""
+	var item_name := str(tablet.get("display_name"))
+	_check("the row was %s before the tab was shown" % before, before == EMPTY_TEXT, before)
+	_check("showing the Equipment tab paints the worn tablet (%s)" % after, after == item_name,
+		"after='%s' expected='%s'" % [after, item_name])
+	pm.set("local_player", previous)
+	panel.queue_free()
+	body.queue_free()
+	await process_frame
+
+
+func _finish() -> void:
+	print("=== EQUIP PANE ROWS: %d passed, %d failed ===" % [_checks - _fails, _fails])
+	if _checks == 0:
+		quit(2)
+		return
+	quit(0 if _fails == 0 else 1)
+
+
+## --- helpers -------------------------------------------------------------
+
+func _unique_count(values: Array) -> int:
+	var seen: Dictionary = {}
+	for value in values:
+		seen[int(value)] = true
+	return seen.size()
+
+
+## Every distinct `equip_slot` an authored record names, read from the files.
+## The scan is text-level on purpose: a schema change cannot make it silently
+## pass, and a new record with an unshown slot is exactly what this catches.
+func _authored_slots() -> Array:
+	var out: Dictionary = {}
+	_walk(DATA_ROOT, out)
+	var values: Array = out.keys()
+	values.sort()
+	return values
+
+
+func _walk(dir_path: String, out: Dictionary) -> void:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while entry != "":
+		if entry.begins_with("."):
+			entry = dir.get_next()
+			continue
+		var path := dir_path.path_join(entry)
+		if dir.current_is_dir():
+			_walk(path, out)
+		elif entry.ends_with(".tres"):
+			for line in FileAccess.get_file_as_string(path).split("\n"):
+				var clean := line.strip_edges()
+				if clean.begins_with("equip_slot = "):
+					var value := clean.trim_prefix("equip_slot = ").strip_edges()
+					if value.is_valid_int():
+						out[int(value)] = true
+		entry = dir.get_next()
+	dir.list_dir_end()
+
+
+func _build_panel() -> Node:
+	var panel = PanelScript.new()
+	panel.name = "EquipPaneProbe"
+	root.add_child(panel)
+	await process_frame
+	await process_frame
+	return panel
+
+
+func _equip_area(panel: Node) -> Node:
+	var contents: Dictionary = panel.get("_tab_contents")
+	var container: Node = contents.get(PanelScript.Tab.EQUIP)
+	if container == null:
+		return null
+	return container.find_child("EquipArea", true, false)
+
+
+func _row_button(panel: Node, slot_id: int) -> Button:
+	var row: Node = panel.find_child("Equip_%d" % slot_id, true, false)
+	if row == null:
+		return null
+	return row.get_node_or_null("SlotButton") as Button

@@ -18,6 +18,66 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-12u -- round 98: the pane shows what is worn, the walker goes round, four sets are run
+
+Round 97 was committed `a4bdf0ea` and pushed to `cairn` (`ad3af8d2..a4bdf0ea`).
+
+1. **The equipment pane hid six wearable slots.** `Item.EquipSlot` has 31
+   values (16 fillable + 14 capacity lanes + NONE) and `character_panel.gd`
+   listed 10. Missing: **SHOULDERS, ARMS, CLOAK, BELT, TABLET, BREATHER**. Authored
+   records use `0..9, 11..16`, so every one of those could be worn and none could
+   be seen: ten rows read `[Empty]` on a hero wearing the guaranteed tablet. It
+   is 16 rows now, each named `Equip_<slotId>`, painted by ONE loop that writes
+   the text and the announced name together, and `_show_tab` repaints the tab
+   (a panel opened after creation used to stay blank). The tablet row reads
+   `Wayfarer's Tablet`, announced `Tablet: Wayfarer's Tablet`.
+2. **The rig walked into things.** Round 97's steered hold stalled at 11.2 m and
+   ~4.0 m. Reproduced with a 12 m wall 6 m ahead: **20 flat samples at 7.25 m**
+   over 300 frames, and the wire said `moving=false speed=0.000`. `session.mjs`
+   now owns a bounded detour -- 55 deg to one side (alternating), 700 ms, at most
+   6 attempts -- driven by the wire's own distance and bearing, never a timer.
+   Measured: escape from the stalled state reaches **2.71 m after 2 detours and
+   170 frames** (inside Strike's 2.8 m), with **zero samples inside the wall's
+   box**; an unreachable target ends at 7.39 m after 6 detours and returns
+   `timed out walking into reach (last 7.39 m)`, not a hang. A 3.2 m wall was
+   tried first and the body slid round it by itself, so the gate records why the
+   wall is 12 m.
+3. **Four area sets were run for the first time since round 90.** `--set ui` 164
+   tests (**1 red, fixed**), `--set combat` 57, `--set agent` 10, `--set world`
+   167 -- **all 0 failed** afterwards. The one red was a source scan tripping on
+   a COMMENT that named a real file (`minimap.gd:1244` mentions
+   `hud_services.gd`), the same trap `test_ui_service_calls` documents: the scan
+   now strips comments and fails only on a real read form, with all three defect
+   forms still matching.
+4. **Five more frames were read, and they found eight defects.** The grass fix
+   HOLDS by eye (brightest grass pixel (120,124,87) at 1.5x the ground, against
+   round 95's (202,204,166) at 6.7x) and the compass IS one band. The frame's
+   worst finding is not a look: **targeting YOURSELF opens a full-screen black
+   panel offering `Report / Mute / Kick / Look Up / Ban / Restrict Player` over
+   the world.** Then: full-health HP text is RED (`floating_name.gd` does not
+   grade the ink by ratio); the plate's left marker is an unreadable blue block;
+   no target ring is visible on a body at 13.4 m (alpha 0.22 at night); the
+   compass readout is small, dim, sits OUTSIDE the band and has no degree sign;
+   the minimap clock reads `12:00` at midnight with no AM/PM; and a pale-mint
+   ground ellipse ~100 m out is still unidentified.
+
+Gates: `test_equip_pane_rows` (new) 25 checks -- red on HEAD by NOT COMPILING
+(`Cannot find member "CAPACITY_LANES"`); `test_walk_stall` (new) 17 checks
+(150 s, mostly the bench boot). Regression: `test_equip_pane_rows
+test_gear_visible_law test_inventory_readout test_panel_a11y test_ui_theme
+test_ui_buttons test_starter_kit_live test_character_panel_tab_nav
+test_character_panel_readability` -- **9 passed, 0 failed**; `test_walk_reach
+test_walk_ground test_agent_verbs test_agent_door_honesty test_host_reach
+test_seat_frame` -- **6 passed, 0 failed**.
+
+Open from this round, in order: a self-target opens a pane with admin verbs
+(the frame's worst defect -- it is a permission gate, not a look); full-health
+HP ink is red; no target ring reads at night; the compass readout is outside its
+band and degree-less; the clock says `12:00` at midnight; the equipment tab's
+last row was clipped in the pre-fix frame and the 16-row layout has NOT been
+read by eye; the JS detour has no self-test pinning `stallSide` or the
+milliradian conversion, and it has not run in a real browser.
+
 ## 2026-12-12t -- round 97: clear ground at every structure, a walk that aims, a hero that is armed
 
 Round 96 was committed `ad3af8d2` and pushed to `cairn` (`995bdcb1..ad3af8d2`).

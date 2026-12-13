@@ -16,6 +16,28 @@ const NpcEntityScript := "res://core/entities/npc_entity.gd"
 func _init() -> void:
 	call_deferred("_run")
 
+## One line without its comment, so a source scan judges CODE. A `#` inside a
+## quoted string is part of the string, not the start of a comment.
+func _without_comment(line: String) -> String:
+	var quote := ""
+	var out := ""
+	for i in range(line.length()):
+		var ch: String = line[i]
+		if quote != "":
+			out += ch
+			if ch == quote:
+				quote = ""
+			continue
+		if ch == "\"" or ch == "'":
+			quote = ch
+			out += ch
+			continue
+		if ch == "#":
+			break
+		out += ch
+	return out
+
+
 func _npc(path: String):
 	var e = load(NpcEntityScript).new()
 	e.npc_data = load(path)
@@ -65,8 +87,24 @@ func _run() -> void:
 		ok = false
 
 	# 7. The phantom read is gone from the source.
-	if src.contains("services"):
-		push_error("FAIL: minimap still references the phantom 'services' field")
+	#
+	# The read was a FIELD access, so the scan looks at CODE, not at every byte.
+	# Round 96 added a comment that names the real file `hud_services.gd`, and
+	# the old bare `src.contains("services")` failed on that word while no field
+	# was read -- the same lesson `test_ui_service_calls` already carries (strip
+	# comments before a source scan). A phantom read is one of the three forms
+	# the defect took: a property (`.services`), the quoted dictionary key
+	# (`"services"`), or a literal key (`services:`). A WORD such as
+	# `hud_services.gd` is not a read, so it is not graded.
+	var phantom := ""
+	for raw in src.split("\n"):
+		var code := _without_comment(raw)
+		if code.contains(".services") or code.contains("\"services\"") \
+				or code.contains("services:"):
+			phantom = code.strip_edges()
+			break
+	if phantom != "":
+		push_error("FAIL: minimap still references the phantom 'services' field: " + phantom)
 		ok = false
 
 	print("--- MINIMAP VENDOR MARKER: ", "ALL PASS" if ok else "FAILED", " ---")
