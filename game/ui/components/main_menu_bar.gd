@@ -399,6 +399,9 @@ func _create_expanded_panel() -> void:
 		# The player market: a touch or web player has no key, and until this row
 		# existed the board was reachable only from the keyboard.
 		{"id": "market", "text": "Market"},
+		# Housing: the plot board is data now (`data/balance/housing_catalog.tres`),
+		# and a touch or web player needs a row for it (the key is not a letter).
+		{"id": "housing", "text": "Housing"},
 		{"id": "friends", "text": "Friends"},
 		{"id": "quests", "text": "Quests"},
 		{"id": "bank", "text": "Bank/Vault"},

@@ -68,6 +68,10 @@ const PANELS := [
 	# names it the day it lands. Its rows are Buttons, its search is a
 	# LineEdit and its numbers are SpinBoxes, so it is surveyed like the rest.
 	"res://ui/components/market_ui.gd",
+	# The housing board (round 103): the plot catalog as a pane. Its rows are
+	# Buttons built through `create_accessible_button`, so it is surveyed like
+	# the rest; the coverage leg names it the day it lands.
+	"res://ui/components/housing_ui.gd",
 	"res://ui/components/skill_academy_ui.gd",
 	"res://ui/components/ferry_dock_ui.gd",
 	"res://ui/components/channel_settings_ui.gd",

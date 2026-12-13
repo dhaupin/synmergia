@@ -67,6 +67,7 @@ var _chronicle_panel: Control
 var _lobby_panel: Control
 var _rooms_panel: Control
 var _market_panel: Control
+var _housing_panel: Control
 ## The session lobby (F4): the surface NetSession never had, so a player can
 ## host or join without writing code. It owns its own session, serviced while
 ## it lives.
@@ -437,6 +438,15 @@ func _initialize_panels() -> void:
 	_market_panel.z_index = 500
 	add_child(_market_panel)
 	_market_panel.panel_closed.connect(_on_panel_closed.bind("market"))
+
+	# Housing (the plot board): the catalog is the authored record
+	# `data/balance/housing_catalog.tres`, and until this pane existed a deed
+	# could be bought only by typing a chat verb on a ring a scene had made.
+	_housing_panel = load("res://ui/components/housing_ui.gd").new()
+	_housing_panel.name = "HousingUI"
+	_housing_panel.z_index = 500
+	add_child(_housing_panel)
+	_housing_panel.panel_closed.connect(_on_panel_closed.bind("housing"))
 
 	# Session lobby (F4): hosting and joining were a class nobody could reach.
 	# The panel drives NetSession and services the wire while a session is live.
@@ -1283,6 +1293,7 @@ func _get_panel(menu_name: String) -> Control:
 		"lobby": return _lobby_panel
 		"rooms": return _rooms_panel
 		"market": return _market_panel
+		"housing": return _housing_panel
 		"session": return _session_panel
 		"dialog": return _dialog_panel
 		"admin": return _admin_panel

@@ -669,6 +669,16 @@ func get_housing_balance() -> HousingBalanceData:
 	GameLog.warn("DataService: Housing balance record not found")
 	return null
 
+## The housing plot catalog (data/balance/housing_catalog.tres).
+## A missing or malformed record means NO plot is for sale: HousingService
+## refuses by name rather than inventing a plot in code.
+func get_housing_catalog() -> HousingCatalogData:
+	var record = _balance.get(HousingCatalogData.DATA_ID)
+	if record is HousingCatalogData and record.is_valid():
+		return record
+	GameLog.warn("DataService: Housing catalog record not found or invalid")
+	return null
+
 ## The bout/trial/royale payout table.
 func get_bout_rewards() -> BoutRewardsData:
 	var record = _balance.get("bout_rewards")

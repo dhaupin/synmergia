@@ -24,6 +24,22 @@
 ## Fails-first: delete the roster read (pass `party_ids` straight through) and
 ## the pair enters apart; delete `_state_dungeon_loot_rule` and the room has no
 ## rule and no sentence.
+##
+## Round 103 added the two legs this gate was missing:
+##
+##   * A JOIN VERDICT ASKED WITH NO BODY IN HAND used to be an ENGINE ERROR --
+##     `ZoneData.entry_refusal(null)` ran `"level" in null`, which answered
+##     `Invalid operands 'String' and 'Nil'` once per row of a board built
+##     before a hero binds. The second half of that leg (a body that fits
+##     answers "") is the negative control: the guard must name the absent
+##     caller, not refuse every caller. The ENGINE half of the receipt is the
+##     runner's own stderr: this file prints no `Invalid operands` line now, and
+##     that string appeared on every run before the guard.
+##   * THE BOARD DID NOT SHOW THE RULE it settled. The service could answer it
+##     since round 102; the panel is what a player reads. The board's self-room
+##     section now carries `Loot: <PartyService's own label>.`, and a solo room
+##     carries no line at all (a "(none)" would read as a missing rule rather
+##     than one that never needed to exist).
 extends SceneTree
 
 const ZONE: String = "zone_dungeon_forest_depths"
@@ -89,6 +105,15 @@ func _loot_toasts_for(pid: String) -> Array:
 	return out
 
 
+## The body this id registered, from the one list this file keeps.
+func _body_by_id(pid: String) -> Node:
+	for body in _bodies:
+		if body != null and is_instance_valid(body) and "entity_id" in body \
+				and str(body.entity_id) == pid:
+			return body
+	return null
+
+
 ## One hero body, registered and standing in the home zone. The depth's own
 ## entry law is a real gate, so every body is authored at level 60.
 func _hero(pid: String, level: int) -> Node:
@@ -143,6 +168,16 @@ func _run() -> void:
 		for body in _bodies:
 			zm.entity_enter_zone(body, home)
 	await process_frame
+
+	# --- B. a verdict asked with NO body in hand ----------------------------
+	var no_body: String = svc.join_refusal_for(ZONE, null)
+	_check(no_body != "" and no_body.contains("none was offered"),
+		"a join verdict asked with no body answers a sentence, not an engine error",
+		"refusal='%s'" % no_body)
+	var with_body: String = svc.join_refusal_for(ZONE, a)
+	_check(with_body == "",
+		"and a body that fits still gets an empty verdict (the guard is not a blanket)",
+		"refusal='%s'" % with_body)
 
 	# --- 0. a party of two, through the real invite doors --------------------
 	var party_ab: String = ps.create_party(A)
@@ -248,6 +283,29 @@ func _run() -> void:
 			and str(settled_cd.get("source", "")) == "party",
 		"and the room states the party's own choice", str(settled_cd))
 
+	# --- 4b. the BOARD shows the rule the room settled ----------------------
+	# The service could answer it since round 102; a player reads the panel.
+	var BoardScript = load("res://ui/components/room_board_ui.gd")
+	var board = BoardScript.new() if BoardScript != null else null
+	var pm = root.get_node_or_null("PlayerManager")
+	_check(board != null, "the room board script loads", "board=%s" % str(board))
+	if board != null:
+		root.add_child(board)
+		await process_frame
+		if pm != null and pm.has_method("set_local_player"):
+			pm.set_local_player(a)
+		board.open_board(A)
+		await process_frame
+		await process_frame
+		var room_name: String = str(svc.view_for_peer(A).get("zone_name", ""))
+		_check(board.room_line().contains(room_name),
+			"the board opens on the room the party stands in",
+			"line='%s' room='%s'" % [board.room_line(), room_name])
+		var expected_rule: String = "Loot: %s." % str(ps.loot_rule_label(rule_ab))
+		_check(board.loot_line() == expected_rule,
+			"the board states the room's rule in PartyService's own words",
+			"line='%s' expected='%s'" % [board.loot_line(), expected_rule])
+
 	# --- 5. a solo run sets nothing and says nothing -------------------------
 	var solo_room: String = str(zm.create_instance(ZONE, "join_solo_owner"))
 	svc._force_instance(ZONE, solo_room)
@@ -263,6 +321,14 @@ func _run() -> void:
 		"toasts=%d" % _loot_toasts_for(S).size())
 	_check(int(ps.get_loot_rule(S)) == -1,
 		"a solo body gains no party rule")
+	if board != null and pm != null and pm.has_method("set_local_player"):
+		pm.set_local_player(s)
+		board.open_board(S)
+		await process_frame
+		await process_frame
+		_check(board.loot_line() == "",
+			"and a solo room's board carries no loot line at all",
+			"line='%s'" % board.loot_line())
 
 	# --- 6. the front door's party law still holds ---------------------------
 	var stranger_room_before: int = zm._instances.size()
@@ -279,6 +345,9 @@ func _run() -> void:
 
 
 func _finish() -> void:
+	var pm = root.get_node_or_null("PlayerManager")
+	if pm != null and pm.has_method("set_local_player"):
+		pm.set_local_player(null)
 	for body in _bodies:
 		if is_instance_valid(body):
 			body.queue_free()

@@ -238,11 +238,24 @@ func _law_offer_surface() -> void:
 	# The real giver's record names BOTH kinds at once: her quest-offering first
 	# and four older inline quests behind a vendor offering. The union is six,
 	# which is the count the old scan could never answer (it stopped at two).
+	#
+	# RESTATED (round 103), with the reason: this leg froze the union at EXACTLY
+	# six, so the herbalist could never take a seventh quest without reddening a
+	# gate that is not about her roster size. The claim it always meant is "the
+	# union of both include kinds is complete and every id it names resolves",
+	# so it now asserts the offering's two steps and the inline quests are all
+	# present, that the union is at least six, and that NO id is a phantom --
+	# which is strictly more than the old count checked.
 	var giver_res: Resource = load("res://data/npc/%s.tres" % GIVER)
 	var giver_ids: Array = GlobeWorldPlayer.quest_ids_from_includes(giver_res.includes) if giver_res != null else []
-	_check("the giver's real includes resolve to six quests, not two",
-		giver_ids.size() == 6 and giver_ids.has(STEP1) and giver_ids.has(STEP2)
-		and giver_ids.has("quest_herb_gathering"), str(giver_ids))
+	var phantom_ids: Array = []
+	for gid in giver_ids:
+		if not ResourceLoader.exists("res://data/quests/%s.tres" % str(gid)):
+			phantom_ids.append(str(gid))
+	_check("the giver's real includes resolve to the union of both kinds, with no phantom id",
+		giver_ids.size() >= 6 and giver_ids.has(STEP1) and giver_ids.has(STEP2)
+		and giver_ids.has("quest_herb_gathering") and phantom_ids.is_empty(),
+		"%s phantoms=%s" % [str(giver_ids), str(phantom_ids)])
 
 
 ## Law 5: the conversation that hands the chain over is data, and it names both

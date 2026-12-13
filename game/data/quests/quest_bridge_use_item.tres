@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_bridge_use_item"
+display_name = "Drink and Stand"
+description = "The herbalist presses a warm flask into your hand. 'Out there you will bleed. Drink this once, so you know what it feels like when it works.' Use a Health Potion once."
+quest_type = 0
+difficulty = 0
+giver_npc_id = "npc_herbalist_village"
+turn_in_npc_id = "npc_herbalist_village"
+min_level = 1
+max_level = 100
+objectives = [{"id": "use_health_potion", "type": 7, "target": "Health Potion", "count": 1}]
+rewards = [{"type": "gold", "id": "", "quantity": 35}, {"type": "experience", "id": "", "quantity": 50}]
+gold_reward = 35
+xp_reward = 50
+icon_path = "res://icons/quests/arena_trial.png"
+map_marker = "kill"

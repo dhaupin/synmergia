@@ -18,6 +18,70 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-13d -- round 103: a deed that survives a restart, three live quest bridges, a stated loot rule
+
+Round 102 was committed `db4c4b98` and pushed to `cairn`
+(`5f050834..db4c4b98`). Three lanes took the next three product gaps.
+
+1. **Housing is a plot catalog, a deed and a pane.** `HousingCatalogData`
+   (new schema) + `data/balance/housing_catalog.tres` author three plots:
+   Hearthstone Meadow (starter plains, 2500 g, upkeep 25), Saltwind Shelf (Sun
+   Pans, 4000 / 40), Pinewatch Terrace (Dark Highlands, 6000 / 60), each with a
+   bearing and a reach on the boot frame (`seat_dir_for`, one owner).
+   `HousingService.buy_plot` is the ONE purchase door (the panel and the chat
+   verb both call it), gold moves through the existing `_spend_gold`, and the
+   deed book lives in `DictStore` under `housing:owned` -- the same store
+   Inventory, Trade, Titles and the market ride. A persisted deed is stamped onto
+   its plot at registration. `HousingUI` lists the catalog, buys, and shows your
+   deed line; it is a pane, a menu-bar row and key **0**. Measured: a 3000-gold
+   body buys the 2500 plot and holds exactly 500, a second service instance
+   reading the same store knows the owner, and the refusals answer by code
+   (`already_yours`, `already_owns_plot`, `already_owned`, `insufficient_gold`,
+   `unknown_plot`).
+2. **Three of the six dead quest objective types are live.** REACH_LEVEL reads
+   `PlayerManager.level_up`, USE_ITEM reads `InventoryService.item_used`, and
+   ACHIEVE_STEP reads `AchievementService.achievement_unlocked` -- deliberately
+   NOT `achievement_progressed`, because a counter that ticks on a toast bucket
+   is a counter a player can pass without doing anything. ESCORT, DEFEND and
+   DELIVER stay unwired because nothing in the tree emits an escort start, a
+   defended-objective tick or an item handed to an NPC, and a bridge over a
+   guessed event is a counter that lies. ONE law now owns it:
+   `BRIDGED_OBJECTIVE_TYPES` (11 types) + `objective_type_refusal()`, which the
+   accept door calls, so a dead objective cannot be offered -- `This quest has an
+   objective this build cannot count (ESCORT).` The coverage gate now compares
+   the service's declared list with a structural scan BOTH ways, so a bridge
+   without a row is red. One leg was RESTATED: `test_village_chain` froze the
+   herbalist's includes at exactly six, so she could never take a seventh quest.
+3. **The room board states the rule, and a null body is a sentence.**
+   `ZoneData.entry_refusal(null)` ran `"level" in null`, an ENGINE error in
+   4.7.2, once per room row for a board opened with no local body; it answers
+   `'zone_dungeon_forest_depths' was asked to admit a body, and none was offered`
+   now, and a body that fits still gets `""` (the guard is not a blanket). The
+   board's self-room section reads `Loot: round robin.` from
+   `InstanceService.dungeon_loot_rule_for` worded by `PartyService.loot_rule_label`
+   -- no local copy -- and a solo room shows no line.
+
+Gates, each red before its fix: `test_housing_plot` (new) 23 checks (cannot
+compile on HEAD), `test_quest_milestone_bridges` (new) 20 legs, `test_quest_bridge_coverage`
+(the both-ways leg), `test_instance_join` 22 -> 28 checks (**2 red** with the two
+HEAD edits restored, plus `SCRIPT ERROR: Invalid operands 'String' and 'Nil'`,
+now `grep -c` 0). Green together:
+`test_data_naming_lint test_quest_milestone_bridges test_housing_plot
+test_instance_join test_room_board test_menu_keys test_panel_a11y
+test_parse_check test_quest_bridge_coverage` -- **9 passed, 0 failed**;
+`test_village_offers test_quest_chain test_village_chain test_level_curve
+test_inventory_readout test_data_naming_lint` -- green;
+`test_housing_plot test_panel_a11y test_menu_keys test_panel_openers
+test_ui_service_calls test_menu_bar_fit test_ui_alive` -- green.
+
+Open from this round, in order: a housing plot has no door to walk through, no
+furnishings in the pane, no upkeep charge and no visitor list; ESCORT/DEFEND/
+DELIVER need a real event before they can be counted; the board's loot rule is in
+the self-room section, not on a ROW; the housing pane has not been read in a
+frame; `forest_meadow` and `dark_highlands` still have no offer of their own (the
+Dark Highlands has a plot now, not a quest); the market has no mail, COD, bid or
+expiry.
+
 ## 2026-12-13c -- round 102: the market exists, a party enters as a party, a bout leaves a standing
 
 Round 101 was committed `5f050834` and pushed to `cairn`

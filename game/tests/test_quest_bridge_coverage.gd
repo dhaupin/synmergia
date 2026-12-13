@@ -119,6 +119,35 @@ func _run() -> void:
 	wired_names.sort()
 	_ok("QuestService bridges %d objective types: %s" % [wired_names.size(), ", ".join(wired_names)])
 
+	# THE DECLARED LIST AND THE WIRING MUST AGREE, both ways. Round 103 added
+	# BRIDGED_OBJECTIVE_TYPES (the one list the accept door reads to refuse a
+	# dead objective), so a bridge added without a row there -- or a row with no
+	# bridge behind it -- is a drift a player would meet as a quest that cannot
+	# tick. This compares the live service's own list with the scan above.
+	var qs = get_root().get_node_or_null("QuestService")
+	if qs == null:
+		_fail("QuestService autoload missing, so the declared bridged list cannot be read")
+	else:
+		var declared: Array = []
+		for t in qs.BRIDGED_OBJECTIVE_TYPES:
+			declared.append(qs.objective_type_name(int(t)))
+		declared.sort()
+		var scanned: Array = wired_names.duplicate()
+		scanned.sort()
+		if declared == scanned:
+			_ok("the declared bridged list matches the wiring (%d types)" % declared.size())
+		else:
+			var only_declared: Array = []
+			var only_wired: Array = []
+			for name in declared:
+				if not scanned.has(name):
+					only_declared.append(name)
+			for name in scanned:
+				if not declared.has(name):
+					only_wired.append(name)
+			_fail("declared vs wired disagree -- declared but not wired: [%s], wired but not declared: [%s]" % [
+				", ".join(only_declared), ", ".join(only_wired)])
+
 	# Floor: the heuristic must have seen the real wiring. If the cut marker
 	# ever moves, `wiring` could match nothing and the coverage leg below
 	# would pass vacuously -- this makes that failure loud instead.

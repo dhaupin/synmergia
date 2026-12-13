@@ -147,6 +147,10 @@ const OTHER_BINDINGS: Dictionary = {
 	"open_market": {"key": KEY_APOSTROPHE, "panel": "market"},
 	"open_agents": {"key": KEY_F10, "panel": "agents"},
 	"open_report": {"key": KEY_F11, "panel": "report"},
+	# The housing board: 0 is the last free number (1-8 are the skill slots, and
+	# every letter, `/` and F1-F11 are already a verb, a panel or a modifier). It
+	# sits beside Z (attack) as a home key; the bar's Housing row is the touch door.
+	"open_housing": {"key": KEY_0, "panel": "housing"},
 	"close_ui": {"key": KEY_ESCAPE, "panel": ""},
 	"open_chat": {"key": KEY_ENTER, "panel": ""},
 	# `sit` (Z) and `emote` (/) lived here and NOTHING read either one: the

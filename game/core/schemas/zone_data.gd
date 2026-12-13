@@ -136,6 +136,14 @@ func _init() -> void:
 ## rules in a second place. "A named refusal beats a silent default" -- a
 ## bare `false` is exactly the silent default this replaces.
 func entry_refusal(entity) -> String:
+	# NO BODY IS A REAL CALLER, not a bug in the caller. A room board can be
+	# built before a hero binds to it (the board is a read of the law, and the
+	# law is asked with nobody in hand), and `"level" in null` is an ENGINE
+	# ERROR in 4.7.2 -- measured: `Invalid operands 'String' and 'Nil'` on every
+	# row of a board opened with no local body. A named sentence is the same
+	# answer every other refusal gives, and it says exactly what was asked.
+	if entity == null:
+		return "'%s' was asked to admit a body, and none was offered" % id
 	# Level check (stubs without level always pass)
 	if not "level" in entity:
 		return "entry to '%s' needs a body with a level, and this one has none" % id

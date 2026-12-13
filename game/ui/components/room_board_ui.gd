@@ -26,6 +26,11 @@ var _rows: Array = []
 ## sees a roster it is not in.
 var _self_box: VBoxContainer
 var _self_head: Label
+## The room's LOOT RULE, spoken with PartyService's own label. A rule is a
+## property of the room a player stands in, so it lives in the self-room
+## section beside the roster -- not in a toast that scrolls away.
+var _self_loot: Label
+var _loot_line: String = ""
 var _self_members: VBoxContainer
 var _leave_btn: Button
 var _room_ids: Array = []
@@ -118,6 +123,12 @@ func _setup_content() -> void:
 	_self_members.name = "SelfRoomMembers"
 	_self_members.add_theme_constant_override("separation", UIStyles.space("xs"))
 	_self_box.add_child(_self_members)
+	_self_loot = Label.new()
+	_self_loot.name = "SelfRoomLoot"
+	_self_loot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_self_loot.visible = false
+	_self_loot.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_self_box.add_child(_self_loot)
 	_leave_btn = create_accessible_button("Leave room", "Leave the room you are standing in")
 	_leave_btn.name = "LeaveRoomButton"
 	_leave_btn.pressed.connect(_on_leave_room)
@@ -285,6 +296,9 @@ func _refresh_self_room(svc) -> void:
 			child.queue_free()
 	_room_ids = []
 	_room_header = ""
+	_loot_line = ""
+	if _self_loot != null:
+		_self_loot.visible = false
 	if _self_box == null or _self_head == null:
 		return
 	var pid := _self_peer_id()
@@ -323,8 +337,34 @@ func _refresh_self_room(svc) -> void:
 		row.add_theme_color_override("font_color",
 			UIStyles.COLORS.text_primary if who == pid else UIStyles.COLORS.text_secondary)
 		_self_members.add_child(row)
+	# The rule the room SETTLED at join, in the party's own words. A solo
+	# room has no rule to state, so the line stays hidden -- a blanket
+	# "(none)" would read as a missing rule rather than one that never
+	# needed to exist.
+	_refresh_self_loot(svc, str(view.get("room_id", "")))
 	_leave_btn.visible = true
 	_self_box.visible = true
+
+
+## Read the room's rule from the service and word it with PartyService's own
+## label. Nothing here re-derives the rule or its words.
+func _refresh_self_loot(svc, room_id: String) -> void:
+	if _self_loot == null:
+		return
+	_loot_line = ""
+	_self_loot.visible = false
+	if svc == null or not svc.has_method("dungeon_loot_rule_for") or room_id == "":
+		return
+	var settled: Dictionary = svc.dungeon_loot_rule_for(room_id)
+	var rule: int = int(settled.get("rule", -1))
+	if rule < 0:
+		return
+	var ps = get_node_or_null("/root/PartyService")
+	if ps == null or not ps.has_method("loot_rule_label"):
+		return
+	_loot_line = "Loot: %s." % str(ps.loot_rule_label(rule))
+	_self_loot.text = _loot_line
+	_self_loot.visible = true
 
 
 ## The ONE exit door for the view: leave the room this peer stands in, then
@@ -399,6 +439,12 @@ func room_member_ids() -> Array:
 
 func room_line() -> String:
 	return _room_header
+
+
+## The room's stated loot rule, as the panel renders it ("" when the room
+## settled none -- a solo run).
+func loot_line() -> String:
+	return _loot_line
 
 
 func room_section_visible() -> bool:
