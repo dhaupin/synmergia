@@ -18,6 +18,53 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-13l -- round 111: the walk gate gets its headroom, and the pane's bounds framed
+
+1. **THE FOLDED WALK GATE NO LONGER SPENDS ITS CEILING.** Round 110's gate
+   arrived on 10 of the door's 10 allowed side-steps, which a slower host would
+   have crossed. The cause was in the OWNER: the stall clock kept counting while
+   a side-step was armed, and a side-step does not close the gap on purpose, so
+   every `WALK_STALL_MS` (900) a NEW leg was armed from wherever the body had
+   got to -- the leg never finished its 2.5 m. Now the stall clock is paused
+   while `detouring`, and a finished leg restarts it. The same 3 m wall / 6 m
+   mark is now cleared in **3 detours of 10** (was 10 of 10), with `inside=0`
+   and the body handed back to the keyboard.
+2. **THE GATE ASSERTS THE HEADROOM.** New leg: `C the arrival keeps 4 side-steps
+   in reserve (a slower host must not meet the ceiling)`, `DETOUR_HEADROOM` 4
+   against the bound read from the door. `test_walk_stall` -> **22 legs, 0
+   failed** (66 s).
+3. **A WARE CELL IS A NAMED CONTROL.** Selecting a ware is what sets the
+   stepper's ceiling (the row's stock) and the info line's price, but a shop
+   cell was an UNANNOTATED PanelContainer: not actionable, so it was not on the
+   a11y surface at all and neither a screen reader nor a rig could pick a ware.
+   `_refresh_grid` now names each filled cell with the ware's own name (and
+   clears an emptied one). `test_shop_pane` leg H proves the name, that the
+   surface calls the cell actionable, and that an emptied cell is silent ->
+   **22 legs, 0 failed** (MIN_LEGS 21).
+4. **THE 800x450 FRAMES** (`artifacts/look/round111/`, untracked). The rig is
+   reachable only by a REAL pointer: the door's `_synthesize_click` path did not
+   select a cell (a 409/close instead -- see item 5), so `xclick.py` moves the
+   pointer and presses button 1 through XTest on the rig's own display, which is
+   exactly what a hand does. `01_ware_selected_qty_floor.png`: a ware selected,
+   the number pressed down to **1**, and five more `-` presses leave it at 1.
+   `02_ware_selected_qty_changed.png`: the same ware at **8**, the highlighted
+   cell and the info line naming it. Both 800x450, plus a 3x crop of the info
+   line and the Qty row.
+5. **WHAT THE FRAME COULD NOT PROVE, AND WHY (open).** (a) THE INFO TOTAL: with
+   a level-1 hero holding 0 gold every ware's info line is the till's REFUSAL
+   (`requires level N` or `Not enough gold`), and the pane's law puts a refusal
+   in front of the price, so no Buy row can show `total:` on this rig; the Sell
+   tab was empty (no sellable item in this profile). (b) THE CEILING BY EYE: the
+   General Store is `unlimited_stock`, so every row's stock -- and therefore the
+   stepper's ceiling -- is **9999**, and the door's press costs 0.5 s, i.e. 83
+   minutes of presses to reach it. The clamp itself is proven by
+   `test_shop_pane` leg G (max 3 stops at 3) and by the floor frame above. (c)
+   THE DOOR'S CLICK ON A NON-BUTTON CELL: `A11yService._synthesize_click`
+   pushes a CANVAS-space point into a STRETCHED viewport (0.625 on this rig),
+   so the click lands away from the control; an attempted `get_screen_transform`
+   map was not verified (it closed the pane instead of selecting) and was
+   reverted rather than shipped unproven.
+
 ## 2026-12-13k -- round 110: one quantity control, and ONE walk law
 
 1. **THE SHOP'S `Qty` SPINBOX IS GONE.** The round-109 vendor frame showed the

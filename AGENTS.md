@@ -142,6 +142,13 @@ measured in the owner, so keep them:
 a 600 ms hold was 0.7 m of travel, which cannot clear anything.
 - **The side is COMMITTED once per walk** (`job["detour_side"]`). Alternating
   +/-55 deg walks out and back to the same stall.
+- **The stall clock is PAUSED while a side-step is armed.** A side-step does not
+  close the gap on purpose, so counting it as a stall RESTARTED the leg every
+  `WALK_STALL_MS` from wherever the body had got to: the folded gate spent 10 of
+  its 10 allowed side-steps on one 12 m wall. A leg now runs to its own 2.5 m
+  and the stall clock restarts when the walk re-aims -- the same wall takes 3.
+  `test_walk_stall` asserts the HEADROOM (`DETOUR_HEADROOM`), so a walk that is
+  back on the ceiling fails the gate instead of flaking on a slower host.
 
 `test_agent_walk_to` (the verb's own legs) and `test_walk_stall` (the negative
 control plus arrival round a staged wall) are the gates. The browser client

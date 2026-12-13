@@ -27,6 +27,11 @@
 ##   G. THE VALUE MOVES AND CLAMPS: `+` raises, `-` lowers, neither leaves
 ##      min/max, the pane's own handler runs on each press, and the info line
 ##      follows.
+##   H. A WARE CELL IS A NAMED CONTROL: a filled cell answers the ware's own
+##      name, and that name makes it a row on the a11y surface (an unannotated
+##      PanelContainer is not actionable) -- the handle a rig or a reader uses
+##      to pick the ware whose stock is the stepper's ceiling. An emptied cell
+##      answers nothing, so a stale name can never select the wrong ware.
 ##
 ## Run: sh ./scripts/godot_test_runner.sh test_shop_pane
 ## Exit 0 = every leg passed.
@@ -37,7 +42,7 @@ const UIStyles = preload("res://ui/components/ui_styles.gd")
 const QuantityStepper = preload("res://ui/components/quantity_stepper.gd")
 
 ## A short run must not pass as a green one.
-const MIN_LEGS: int = 16
+const MIN_LEGS: int = 21
 
 var _pass: int = 0
 var _fail: int = 0
@@ -196,6 +201,35 @@ func _run() -> void:
 	_check("G `-` lowers the value and stops at the minimum",
 		stepper.value == 1 and str(value_label.get("accessibility_name")) == "Quantity: 1",
 		"value=%d name='%s'" % [stepper.value, str(value_label.get("accessibility_name"))])
+
+	# --- H. a ware cell is a named control --------------------------------
+	var ware = load("res://data/items/item_gear_boots_canon.tres")
+	_check("H an item record loads for the shelf", ware != null)
+	if ware != null:
+		# A TYPED array: `_catalog` is `Array[Dictionary]`, and `set()` with an
+		# untyped literal is refused, which leaves the shelf empty and the leg
+		# grading nothing.
+		var shelf: Array[Dictionary] = [{"item": ware, "price": 12, "quantity": 5, "refusal": ""}]
+		_ui.set("_catalog", shelf)
+		_ui.set("_selected_type", ShopScript.Tab.BUY)
+		_ui.call("_refresh_grid")
+		await process_frame
+		var a11y := root.get_node_or_null(NodePath("A11yService"))
+		var filled: Control = grid.get_child(0) as Control
+		var ware_name := str(ware.get("display_name"))
+		_check("H a filled cell answers the ware's own name",
+			filled != null and str(filled.get("accessibility_name")) == ware_name,
+			"name='%s' ware='%s'" % [str(filled.get("accessibility_name")) if filled != null else "", ware_name])
+		_check("H the named cell is a row the a11y surface (and the door) offers",
+			a11y != null and filled != null and bool(a11y.call("_is_actionable", filled)),
+			"actionable=%s" % str(a11y != null and filled != null and bool(a11y.call("_is_actionable", filled))))
+		var empty_shelf: Array[Dictionary] = []
+		_ui.set("_catalog", empty_shelf)
+		_ui.call("_refresh_grid")
+		await process_frame
+		_check("H an emptied cell answers nothing (no stale ware name)",
+			str(filled.get("accessibility_name")) == "",
+			"name='%s'" % str(filled.get("accessibility_name")))
 
 	await process_frame
 	_ui.queue_free()

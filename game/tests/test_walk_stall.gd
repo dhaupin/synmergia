@@ -70,8 +70,15 @@ const FLAT_M: float = 0.05
 ## The door's own ceiling: `walk_to` clamps `timeout_ms` to 25 s.
 const WALK_MS: int = 25000
 const WALK_BUDGET_MS: int = 28000
+## A successful walk must keep this many of the door's side-steps UNSPENT. The
+## first folded run spent 10 of 10 -- the ceiling, on a bench that is not slow
+## -- because a side-step restarted itself every stall window; a host half this
+## speed would have crossed it and failed a law that was working. The measured
+## run after that fix spent 3, so four legs of headroom is a bound a slower host
+## still meets, while a walk that is back on the ceiling fails here by name.
+const DETOUR_HEADROOM: int = 4
 ## A short run must not pass as a green one.
-const MIN_LEGS: int = 10
+const MIN_LEGS: int = 12
 
 var _pass: int = 0
 var _fail: int = 0
@@ -203,6 +210,10 @@ func _run() -> void:
 		% door_bound,
 		detours >= 1 and detours <= door_bound,
 		"detours=%d bound=%d" % [detours, door_bound])
+	_check("C the arrival keeps %d side-steps in reserve (a slower host must not meet the ceiling)"
+		% DETOUR_HEADROOM,
+		detours <= door_bound - DETOUR_HEADROOM,
+		"detours=%d bound=%d reserve=%d" % [detours, door_bound, door_bound - detours])
 	_check("C the door's walk never passed THROUGH the wall",
 		int(escape.get("inside", 0)) == 0,
 		"samples inside=%d of %d" % [int(escape.get("inside", 0)), int(escape.get("wall_samples", 0))])

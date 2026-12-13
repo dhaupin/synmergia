@@ -1098,7 +1098,13 @@ func _tick_walks() -> void:
 			if gap < float(job["best_gap"]) - WALK_PROGRESS_M:
 				job["best_gap"] = gap
 				job["gain_ms"] = now
-			if now - int(job["gain_ms"]) >= WALK_STALL_MS:
+			# The stall clock is PAUSED while a side-step is armed: a side-step
+			# does not close the gap on purpose, so counting it as a stall
+			# RESTARTED the leg every WALK_STALL_MS from wherever the body had
+			# got to, and spent the whole side-step budget on one wall (the walk
+			# gate measured 10 of 10 allowed). A leg now runs to its own 2.5 m,
+			# and the stall clock starts again when the walk re-aims.
+			if not bool(job.get("detouring", false)) and now - int(job["gain_ms"]) >= WALK_STALL_MS:
 				if int(job["detours"]) >= WALK_MAX_DETOURS:
 					_walk_end(job)
 					_respond(request_id, {
@@ -1151,6 +1157,9 @@ func _walk_detour_step(job: Dictionary, body: Node, point: Vector3, now: int) ->
 	if moved < WALK_DETOUR_M and now < int(job["detour_until"]):
 		return
 	job["detouring"] = false
+	# The leg is done, so the walk is closing again: give it a FULL stall window
+	# from the moment it re-aims, not the tail of the one the leg interrupted.
+	job["gain_ms"] = now
 	_walk_aim(job)
 
 

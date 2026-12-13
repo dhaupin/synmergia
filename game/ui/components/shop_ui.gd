@@ -416,6 +416,10 @@ func _refresh_grid() -> void:
 		if chip:
 			chip.visible = false
 		slot.tooltip_text = ""
+		# An empty cell must not keep the ware it held a refresh ago: a name
+		# read off the wrong row is worse than no row at all.
+		if "accessibility_name" in slot:
+			slot.set("accessibility_name", "")
 
 	var items: Array = (_catalog if _current_tab == Tab.BUY else _sellable)
 	_ensure_slot_count(items.size())
@@ -433,6 +437,11 @@ func _refresh_grid() -> void:
 		var qty: Label = slot.get_node_or_null("Qty")
 		var sel: TextureRect = slot.get_node_or_null("Selected")
 		var chip: Label = slot.get_node_or_null("Lock")
+		# A cell is a control a finger picks, so it answers a NAME: the ware's
+		# own. Without one the slot was not on the a11y surface at all (an
+		# unannotated PanelContainer is not actionable), so a screen reader --
+		# and a rig, which acts by the same handle -- could not pick a ware.
+		UIStyles.apply_accessibility(slot, str(item.get("display_name")), "Select this ware", Control.FOCUS_NONE)
 
 		if icon:
 			icon.texture = _load_item_icon(item)
