@@ -75,6 +75,24 @@ A button, a toggle, a list row or a world entity declares `["activate"]`; a
 text field or a range declares `["set_value"]`. A client reads the list
 instead of guessing a verb from `kind`.
 
+A control inside a scrollable body ALSO declares `scroll`, and that verb moves
+the body the wheel and a finger drag move (one variable, `scroll_vertical`;
+`A11yService.scroll_control` is the only implementation). It exists because
+touch and mouse players scroll and a rig has neither: the equipment tab draws
+9 of 16 rows, and with no scroll verb the TABLET -- the one item every hero
+wears -- was unreadable on the wire. Arguments:
+
+- `{"notches": 3}` moves three row pitches (the handle's own height); a
+  negative number scrolls up.
+- `{"to": "end"}` / `{"to": "start"}` go to the ends.
+- `{"fraction": 0.5}` goes half way down the travel.
+
+The answer carries `{scroll_vertical, max, at_end, moved}`, so a client can
+tell "it moved" from "it was already at the end" -- a second `{to:"end"}` is
+`ok:true, moved:0, at_end:true`, never a silent no-op. `scroll` on a handle
+with no scrollable body is refused by name like any other unknown verb.
+The rig command is `play scroll "<row label>" --by 3` (or `--to end`).
+
 `act()` validates against it. A NAMED verb the handle cannot satisfy is
 refused by name -- `{ok:false, reason:"unknown verb 'nonsense' on
 'ui:Login/...' (verbs: set_value)"}` -- and is never folded into activation,

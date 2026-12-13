@@ -18,6 +18,57 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-13g -- round 106: a rig can scroll any list now
+
+Round 105 was committed `250bc0c2` and pushed to `cairn`. The agent door could
+PRESS controls but not SCROLL, so a rig that opened the equipment tab saw 9 of
+16 rows and could not reach the TABLET -- and the same was true of the bank, a
+vendor and the market board.
+
+1. **The verb.** A control inside a scrollable body publishes
+   `["activate", "scroll"]` (a settable control gets `["set_value", "scroll"]`);
+   a control with no scroll body keeps `["activate"]`, so `scroll` on it is
+   refused by name ("unknown verb 'scroll' on '...' (verbs: activate)").
+2. **The grammar.** `act(row, {verb:"scroll", value:{...}})`: `{"notches": N}`
+   (negative scrolls up), `{"to": "end"}`, `{"to": "start"}`,
+   `{"fraction": 0.5}`. The reply carries `{ok, scroll_vertical, max, at_end,
+   moved, step}` so a rig can tell a move from "already at the end" -- a silent
+   no-op is the failure this project keeps paying for.
+3. **One variable.** The move writes `scroll_vertical` in `a11y_service`, which
+   is the variable the mouse wheel writes; no private offset.
+4. **CLI and docs.** `play scroll "<row label>" --by 3 | --to end |
+   --fraction 0.5`, plus the argument list and the WHY (touch and mouse players
+   scroll; a rig could not) in `docs/access/agent-coverage.md` and
+   `labs/prd-agent-play.md`.
+
+Two defects the lanes hit on the way, both fixed: `fold_act_body` spreads a
+dictionary `value` into `args`, so `_act_handle` never received a `value` dict
+and the first live scroll said "nothing moved" while the wire looked right (a
+unit leg that calls `driver.act` does not exercise the fold); and `notches`
+moved a fifth of the VIEWPORT (86 px against a 48 px row), so two notches moved
+a row and a half. The step now prefers the sibling pitch, then the row height,
+then the viewport fifth.
+
+Gates: `test_agent_verbs` 43 checks (was 25; **9 red** with the publish removed),
+plus `test_agent_door_spec test_agent_door_honesty test_agent_wire_verbs
+test_agent_driver test_agent_web_hooks` -- **6 passed, 0 failed**; the rig
+script 7/7 and `node --check` on both CLI files. LIVE receipt (native, 800x450,
+port 3792): row handle
+`ui:.../EquipArea/Equip_1/SlotButton`, `max` 336, `{to:"end"}` -> `scroll_vertical`
+336 `at_end` true, a second `{to:"end"}` -> `moved 0, at_end true`, `{notches:2}`
+-> 96 with `step` 48; the frame shows `Tablet  Wayfarer's Tablet` and the last
+row whole.
+
+A fresh 800x450 frame pass (`artifacts/look/round105/`) then read the three
+re-laid-out panes and found six things, which round 107 takes: the market panel
+is FLUSH at pixel (0,0) although round 105's leg said positive margin (that leg
+ran on a 1280x720 parent, not at the claimed size); its search field is a bare
+underline and its sell-row controls have no box; the housing hint breaks at
+"with / buildhouse."; a locked Buy is plain grey text with no box and no dim;
+opening Housing then Character left MARKET open underneath and closing did not
+close it; the housing fill is translucent (a pane behind bleeds through); and an
+equipment row is **30 physical px** at 800x450 where round 105 claimed 44.
+
 ## 2026-12-13f -- round 105: the four things the second frame still found
 
 Round 104 was committed `06f71b55` and pushed to `cairn`

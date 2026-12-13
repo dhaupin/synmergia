@@ -18,6 +18,11 @@ extends SceneTree
 ##      tell from a no-op. The answer now carries the applied angle in degrees
 ##      and names the unit.
 ##
+## Round 106 adds the SCROLL leg: a row inside a scrollable body publishes
+## `scroll`, the verb moves the same `scroll_vertical` the wheel moves, and the
+## answer says where it landed -- so a rig reaches the equipment tab's TABLET
+## row (below the fold) and any long list. Red on the old tree: 9 legs.
+##
 ## Plus the world-handle leg: `world:<id>` is the world lane's id, so a world
 ## act must reach the world lane. The old reader searched the control tab order
 ## only and called every world handle "gone or disabled"; the refusal now names
@@ -71,6 +76,7 @@ func _run() -> void:
 	_leg_move_words(driver)
 	_leg_look_answer(driver)
 	_leg_world_handle(driver)
+	await _leg_scroll(driver)
 
 	driver.queue_free()
 	print("=== %d passed, %d failed ===" % [_pass, _fail])
@@ -167,6 +173,136 @@ func _leg_world_handle(driver) -> void:
 	_check(not bool(wrong.get("ok", true)), "an unknown verb on a world handle is refused", str(wrong))
 	_check(String(wrong.get("reason", "")).contains("explode"),
 		"the unknown-verb refusal names the verb", String(wrong.get("reason", "")))
+
+
+## 5. A row inside a scroll body can be SCROLLED by the wire.
+##
+## The frame that found this: the equipment tab draws 9 of 16 rows, the TABLET
+## is the one item every hero wears, and a rig had no wheel and no finger -- so
+## the row was unreachable on the wire while a mouse player reached it in one
+## gesture. The verb publishes on the row and moves the SAME `scroll_vertical`
+## the wheel moves, and the answer says where it landed (a silent no-op is the
+## failure this project keeps paying for).
+func _leg_scroll(driver) -> void:
+	var a11y = root.get_node_or_null("A11yService")
+	if a11y == null:
+		print("  VACUOUS: no A11yService in this run, the scroll leg is not judged")
+		return
+	driver.set_enabled(true)
+	# A real body: a 200-tall viewport over 16 rows of 48 (768 of content).
+	var box := ScrollContainer.new()
+	box.name = "ScrollProbe"
+	box.size = Vector2(300, 200)
+	box.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(box)
+	var col := VBoxContainer.new()
+	col.name = "ProbeColumn"
+	# Zero separation, so the PITCH is the row height and a leg can assert it.
+	col.add_theme_constant_override("separation", 0)
+	box.add_child(col)
+	for i in range(16):
+		var b := Button.new()
+		b.name = "ProbeRow%d" % i
+		b.text = "Probe row %d" % i
+		b.custom_minimum_size = Vector2(280, 48)
+		col.add_child(b)
+	var outside := Button.new()
+	outside.name = "ProbeOutside"
+	outside.text = "Probe outside"
+	root.add_child(outside)
+	await process_frame
+	await process_frame
+
+	var row_id: String = _handle_of(a11y, "Probe row 0")
+	var out_id: String = _handle_of(a11y, "Probe outside")
+	_check(row_id != "", "a row inside a scroll body has a handle", row_id)
+	_check(_verbs_of(a11y, "Probe row 0").has("scroll"),
+		"the row publishes the scroll verb", str(_verbs_of(a11y, "Probe row 0")))
+	_check(not _verbs_of(a11y, "Probe outside").has("scroll"),
+		"a control outside a scroll body does NOT publish scroll", str(_verbs_of(a11y, "Probe outside")))
+	var max_at: int = a11y.scroll_max(box)
+	_check(max_at >= 500, "the probe body has travel to scroll (768 content in a 200 viewport)", str(max_at))
+
+	var first: Dictionary = driver.act(row_id, {"verb": "scroll", "value": {"notches": 3}})
+	_check(bool(first.get("ok", false)), "act scroll {notches:3} is accepted", str(first))
+	_check(int(first.get("step", 0)) == 48, "one notch is the row pitch (48 px, not the viewport's fifth)", str(first))
+	_check(int(first.get("moved", 0)) == 144, "three notches move three 48 px rows", str(first))
+	_check(box.scroll_vertical == 144, "the BODY moved (the wheel's own variable, not a private offset)", str(box.scroll_vertical))
+	_check(int(first.get("max", -1)) == max_at, "the answer reports the body's own travel", str(first))
+
+	var end: Dictionary = driver.act(row_id, {"verb": "scroll", "value": {"to": "end"}})
+	_check(int(end.get("scroll_vertical", -1)) == int(end.get("max", -2)) and bool(end.get("at_end", false)),
+		"to:end reaches the end and says so", str(end))
+	var again: Dictionary = driver.act(row_id, {"verb": "scroll", "value": {"to": "end"}})
+	_check(bool(again.get("ok", false)) and int(again.get("moved", -1)) == 0 and bool(again.get("at_end", false)),
+		"a second to:end is an honest already-at-the-end (ok, moved 0)", str(again))
+	var start: Dictionary = driver.act(row_id, {"verb": "scroll", "value": {"to": "start"}})
+	_check(int(start.get("scroll_vertical", -1)) == 0 and int(start.get("moved", 0)) < 0,
+		"to:start returns to the top", str(start))
+
+	var bad: Dictionary = driver.act(row_id, {"verb": "scroll", "value": {"to": "sideways"}})
+	_check(not bool(bad.get("ok", true)) and String(bad.get("reason", "")).contains("sideways"),
+		"an unknown scroll word is refused and named", str(bad))
+	var empty: Dictionary = driver.act(row_id, {"verb": "scroll", "value": {}})
+	_check(not bool(empty.get("ok", true)), "scroll with no distance is refused, not a silent success", str(empty))
+	# THE DOOR'S OWN SHAPE: fold_act_body SPREADS a dictionary value into args,
+	# so the live wire never hands `_act_handle` a `value` dict -- it was the
+	# path a unit call could not see, and the first live scroll answered
+	# "nothing moved" while the wire looked right. Same body a rig sends.
+	var wire: Dictionary = driver.act(row_id, {"verb": "scroll", "value": {"to": "start"}})
+	_check(int(wire.get("scroll_vertical", -1)) == 0, "the wire shape reaches the top", str(wire))
+	var wire_driver = load("res://core/services/agent_driver.gd")
+	var folded: Dictionary = wire_driver.fold_act_body({"id": row_id, "verb": "scroll", "value": {"notches": 2}})
+	var via_door: Dictionary = driver.act(String(folded.get("id", "")), folded.get("args", {}))
+	_check(bool(via_door.get("ok", false)) and int(via_door.get("moved", 0)) == 96,
+		"fold_act_body + act (the door's exact path) moves two rows", str(via_door))
+	var nowhere: Dictionary = driver.act(out_id, {"verb": "scroll", "value": {"notches": 1}})
+	_check(not bool(nowhere.get("ok", true)), "scroll on a control with no body is refused", str(nowhere))
+	_check(String(nowhere.get("reason", "")).contains("verbs: activate"),
+		"the refusal names the verbs that handle does have", String(nowhere.get("reason", "")))
+	# A TALLER viewport: a fifth of it (80) is bigger than the row (48), which
+	# is the case the live equipment list hit -- the fallback won and two
+	# notches moved a row and a half. The row pitch must win.
+	var tall := ScrollContainer.new()
+	tall.name = "ScrollProbeTall"
+	tall.size = Vector2(300, 400)
+	tall.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(tall)
+	var tall_col := VBoxContainer.new()
+	tall_col.name = "ProbeTallColumn"
+	tall_col.add_theme_constant_override("separation", 0)
+	tall.add_child(tall_col)
+	for i in range(16):
+		var t := Button.new()
+		t.name = "ProbeTallRow%d" % i
+		t.text = "Probe tall row %d" % i
+		t.custom_minimum_size = Vector2(280, 48)
+		tall_col.add_child(t)
+	await process_frame
+	await process_frame
+	var tall_id: String = _handle_of(a11y, "Probe tall row 0")
+	var tall_scroll: Dictionary = driver.act(tall_id, {"verb": "scroll", "value": {"notches": 2}})
+	_check(int(tall_scroll.get("step", 0)) == 48,
+		"a tall viewport does not turn one notch into a fifth of it (row pitch wins over 80)", str(tall_scroll))
+	_check(int(tall_scroll.get("moved", 0)) == 96, "two notches are two rows here", str(tall_scroll))
+	tall.free()
+	box.free()
+	outside.free()
+
+
+## The handle a11y published for a label, and the verbs on it. One walk each.
+func _handle_of(a11y, label: String) -> String:
+	for e in a11y.snapshot():
+		if String(e.get("action", "")) == label:
+			return String(e.get("id", ""))
+	return ""
+
+
+func _verbs_of(a11y, label: String) -> Array:
+	for e in a11y.snapshot():
+		if String(e.get("action", "")) == label:
+			return e.get("verbs", [])
+	return []
 
 
 func _check(ok: bool, what: String, detail: String = "") -> void:

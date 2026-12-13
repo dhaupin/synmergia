@@ -1040,11 +1040,127 @@ func _actionable_role(ctrl: Control) -> String:
 
 ## The verbs the door serves for one actionable control: a value write for the
 ## classes set_control_value() writes AND that take one from a user (not a
-## display bar or a scroll bar), activation for the rest.
+## display bar or a scroll bar), activation for the rest, and `scroll` for any
+## control that lives inside a scrollable body.
+##
+## WHY a row carries `scroll`: a mouse player turns the wheel and a touch player
+## drags, and BOTH move the same ScrollContainer. A rig has neither, so a list
+## taller than its viewport was a wall: the equipment tab showed 9 of 16 rows
+## and the TABLET was unreadable on the wire. The verb is published rather than
+## assumed, so the driver can refuse it by name on a control that has no
+## scrollable body around it.
 func _control_verbs(ctrl: Control) -> Array:
+	var verbs: Array = ["activate"]
 	if ctrl is LineEdit or ctrl is TextEdit or ctrl is Slider or ctrl is SpinBox:
-		return ["set_value"]
-	return ["activate"]
+		verbs = ["set_value"]
+	if scroll_box_for(ctrl) != null:
+		verbs.append("scroll")
+	return verbs
+
+
+## The scrollable body around a control (itself included), or null. ONE read of
+## the ancestry: `_control_verbs` publishes from it and `scroll_control` moves
+## through it, so a control can never advertise a scroll the driver cannot find.
+func scroll_box_for(ctrl: Control) -> ScrollContainer:
+	var node: Node = ctrl
+	while node != null:
+		if node is ScrollContainer:
+			return node as ScrollContainer
+		node = node.get_parent()
+	return null
+
+
+## Where a scroll body can go: the largest value `scroll_vertical` accepts. The
+## SETTER owns the clamp, so ask it instead of deriving content.size - view.size
+## (a second opinion about layout, and the one that drifted when a panel
+## changed). Restored to the caller's position, so a read is not a move.
+func scroll_max(box: ScrollContainer) -> int:
+	var at: int = box.scroll_vertical
+	box.scroll_vertical = 1 << 30
+	var top: int = box.scroll_vertical
+	box.scroll_vertical = at
+	return top
+
+
+## Move one scroll body the way the wheel and the drag do, by a control's
+## root-relative path. `value` is the caller's words:
+##   {"notches": 3}   -> three of the control's own heights (a row pitch)
+##   {"to": "end"}    -> the end; {"to": "start"} -> the top
+##   {"fraction": 0.5} -> half way down the travel
+## The reply CARRIES where it landed (scroll_vertical, max, at_end, moved),
+## because "it was already at the end" and "the verb did nothing" are different
+## answers and a silent no-op is the failure this project keeps paying for.
+func scroll_control(rel_path: String, value) -> Dictionary:
+	var node := _resolve(rel_path)
+	if node == null:
+		return {"ok": false, "reason": "no control at '%s'" % rel_path}
+	if not (node is Control):
+		return {"ok": false, "reason": "'%s' is not a control" % rel_path}
+	var ctrl := node as Control
+	var box := scroll_box_for(ctrl)
+	if box == null:
+		return {"ok": false, "reason": "'%s' has no scrollable body around it" % rel_path}
+	var arg: Dictionary = value if value is Dictionary else {}
+	var before: int = box.scroll_vertical
+	var max_at: int = scroll_max(box)
+	var step: int = scroll_step(ctrl, box)
+	if arg.has("to"):
+		var where: String = String(arg["to"]).to_lower()
+		if where == "end":
+			box.scroll_vertical = max_at
+		elif where == "start" or where == "top":
+			box.scroll_vertical = 0
+		else:
+			return {"ok": false, "reason": "unknown scroll word 'to:%s' (use: end, start)" % where}
+	elif arg.has("fraction"):
+		var frac: float = clampf(float(arg["fraction"]), 0.0, 1.0)
+		box.scroll_vertical = int(round(max_at * frac))
+	elif arg.has("notches"):
+		var notches: int = int(arg["notches"])
+		if notches == 0:
+			return {"ok": false, "reason": "scroll needs a non-zero 'notches' (0 would move nothing)"}
+		box.scroll_vertical = before + notches * step
+	else:
+		return {"ok": false, "reason": "scroll needs 'notches', 'to' or 'fraction' (nothing moved)"}
+	var after: int = box.scroll_vertical
+	return {
+		"ok": true,
+		"reason": "",
+		"scroll_vertical": after,
+		"max": max_at,
+		"at_end": after >= max_at,
+		"moved": after - before,
+		# What ONE notch means HERE, so a rig can say "moved two rows" from
+		# the answer instead of assuming a pitch it cannot see.
+		"step": step,
+	}
+
+
+## What one `notches` unit means, in pixels, for a control in a body:
+##   1. the pitch its siblings are drawn at (a VBox row, a grid row);
+##   2. else the control's own height;
+##   3. else a fifth of the viewport (what one Godot wheel notch moves).
+## The order matters: the viewport fraction was tried FIRST and won on the
+## live equipment list (86 px against a 48 px row), so two notches moved a
+## row and a half -- a number the wire reported but a rig could not predict.
+func scroll_step(ctrl: Control, box: ScrollContainer) -> int:
+	var parent: Node = ctrl.get_parent()
+	if parent != null:
+		var kids: Array = parent.get_children()
+		if kids.size() >= 2 and kids[0] is Control:
+			var first := kids[0] as Control
+			var best: float = 0.0
+			for i in range(1, mini(kids.size(), 6)):
+				if not (kids[i] is Control):
+					continue
+				var dy: float = (kids[i] as Control).position.y - first.position.y
+				if dy > 1.0 and (best == 0.0 or dy < best):
+					best = dy
+			if best >= 1.0:
+				return int(round(best))
+	if ctrl.size.y > 1.0:
+		return int(round(ctrl.size.y))
+	return int(round(box.size.y * 0.2))
 
 
 func _actionable_row(ctrl: Control, rel: String) -> Dictionary:

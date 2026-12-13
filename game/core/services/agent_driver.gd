@@ -554,7 +554,7 @@ func act(action_id: String, args: Dictionary = {}) -> Dictionary:
 		return gate
 	var out: Dictionary
 	if is_handle:
-		out = _act_handle(action_id, String(args.get("verb", "")), args.get("value", null), body)
+		out = _act_handle(action_id, String(args.get("verb", "")), args.get("value", null), body, args)
 	else:
 		out = _act_verb(action_id, args, principal)
 	# Close the approval the token bought, so the queue records what happened
@@ -606,7 +606,7 @@ func _coordinator() -> Node:
 ## silent success. A bare act(id) -- no verb -- is the in-page client shape and
 ## stays activation. Two classes the live play-test caught: set_value on a
 ## non-settable control, and an unknown verb folded into activation.
-func _act_handle(action_id: String, verb: String, value, body: Node = null) -> Dictionary:
+func _act_handle(action_id: String, verb: String, value, body: Node = null, folded: Dictionary = {}) -> Dictionary:
 	var a11y := get_node_or_null("/root/A11yService")
 	if a11y == null:
 		return {"ok": false, "reason": "a11y service missing"}
@@ -643,6 +643,23 @@ func _act_handle(action_id: String, verb: String, value, body: Node = null) -> D
 		verb = "activate"
 	if not verbs.has(verb):
 		return {"ok": false, "reason": "unknown verb '%s' on '%s' (verbs: %s)" % [verb, action_id, ", ".join(verbs)]}
+	# SCROLL: the wheel and a finger drag both move a body a rig cannot reach.
+	# One implementation in A11yService (it resolves the control and finds the
+	# body), so this transport, the in-page hook and any future one move the
+	# SAME variable the wheel moves -- never a private offset. The reply says
+	# where it landed, so "already at the end" is not read as a broken verb.
+	if verb == "scroll":
+		if not a11y.has_method("scroll_control"):
+			return {"ok": false, "reason": "a11y service cannot scroll"}
+		# fold_act_body SPREADS a dictionary value into args (the shape
+		# set_value has always used), so the payload arrives as `folded`; a
+		# legacy caller may still send {"value": {...}} whole. Read both, or
+		# every scroll answers "nothing moved" while the wire looked right.
+		var payload = value if value is Dictionary else folded
+		var scrolled: Dictionary = a11y.scroll_control(String(snap[idx].get("path", "")), payload)
+		scrolled["handle"] = action_id
+		scrolled["verb"] = "scroll"
+		return scrolled
 	if verb == "set_value":
 		if not a11y.has_method("set_control_value"):
 			return {"ok": false, "reason": "a11y service cannot set values"}

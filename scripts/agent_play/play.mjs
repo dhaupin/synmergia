@@ -21,6 +21,12 @@
 //   play turn <deg>                              turn the view by N degrees
 //                                                (the door's `look`, whose unit
 //                                                is milliradians)
+//   play scroll <label> [--by N] [--to end|start] [--fraction 0.5]
+//                                                move a scrollable list (a long
+//                                                panel, the equipment rows). The
+//                                                answer says where it landed, so
+//                                                "already at the end" is not a
+//                                                silent no-op.
 //   play approach <label> [--slot N] [--reach M]  walk until skill N is in reach,
 //                                                reading the game's own refusal
 //                                                for the distance. N is the
@@ -79,7 +85,7 @@ const DIR_WORDS = {
 	right: 'right', strafe_right: 'right',
 };
 const COMMANDS = ['start', 'look', 'observe', 'read', 'status', 'events', 'wait', 'act',
-	'click', 'fps', 'move', 'halt', 'turn', 'approach', 'shot', 'quit', 'stop', 'help'];
+	'click', 'scroll', 'fps', 'move', 'halt', 'turn', 'approach', 'shot', 'quit', 'stop', 'help'];
 
 // The stopping words first: that is the command a caller gets wrong.
 const MOVE_HELP = HALT_WORDS.concat(Object.keys(DIR_WORDS)).join(', ');
@@ -94,6 +100,23 @@ function planFor(name, pos) {
 	if (name === 'wait') return { payload: { cmd: 'wait', spec: pos[0], timeout_ms: parseInt(flag('timeout', '60'), 10) * 1000 } };
 	if (name === 'act') return { payload: { cmd: 'act', label: pos[0], id: flag('id', null), verb: flag('verb', null), value: flag('value', null), skill: flag('skill', null) } };
 	if (name === 'click') return { payload: { cmd: 'click', label: pos[0], id: flag('id', null), button: flag('button', 'left') } };
+	if (name === 'scroll') {
+		// ONE word for the distance, like `move`'s directions: a rig says how
+		// far in the same breath as what to scroll.
+		const to = flag('to', null);
+		if (to !== null && to !== 'end' && to !== 'start') {
+			return { refusal: `unknown scroll word 'to:${to}' (use: end, start)` };
+		}
+		const by = flag('by', null);
+		if (to === null && by !== null && (!Number.isFinite(Number(by)) || Number(by) === 0)) {
+			return { refusal: `scroll --by needs a non-zero number of rows (got '${by}')` };
+		}
+		return { payload: {
+			cmd: 'scroll', label: pos[0], id: flag('id', null),
+			to, notches: by === null ? 3 : Number(by),
+			fraction: flag('fraction', undefined) === undefined ? undefined : Number(flag('fraction')),
+		} };
+	}
 	if (name === 'fps') return { payload: { cmd: 'fps', seconds: parseInt(flag('seconds', '5'), 10) } };
 	if (name === 'shot') return { payload: { cmd: 'shot', out: flag('out', null), label: flag('label', null) } };
 	// The session verbs. `stop` (no `move`) has quit the session since before
@@ -282,6 +305,10 @@ function printLook(s) {
 	if (shown === 'wait' && res.ok && res.snap) { if (JSON_OUT) print(res); else console.log('yes: ' + plan.payload.spec); return; }
 	if (shown === 'act' && res.ok && !JSON_OUT) { console.log('yes: ' + (res.label || res.handle || plan.payload.label)); return; }
 	if (shown === 'click' && res.ok && !JSON_OUT) { console.log(`yes: clicked ${res.x},${res.y} (${res.label || res.id})`); return; }
+	if (shown === 'scroll' && res.ok && !JSON_OUT) {
+		console.log(`yes: scrolled to ${res.scroll_vertical} of ${res.max}${res.at_end ? ' (at the end)' : ''} (moved ${res.moved})`);
+		return;
+	}
 	if (shown === 'move' && res.ok && !JSON_OUT) { console.log('yes: holding ' + res.dir); return; }
 	if (shown === 'halt' && res.ok && !JSON_OUT) { console.log('yes: stopped'); return; }
 	if (shown === 'turn' && res.ok && !JSON_OUT) {

@@ -469,6 +469,27 @@ async function command(cmd) {
 		const res = await act(id, args);
 		return { ...res, label, id };
 	}
+	if (t === 'scroll') {
+		// The wheel and a finger drag both move a body; a rig has neither, so
+		// a list taller than its viewport was unreachable (the equipment tab
+		// drew 9 of 16 rows and the TABLET was below the cut). The verb moves
+		// the SAME scroll_vertical the wheel moves and answers where it
+		// landed, so "already at the end" is a value and not a silent no-op.
+		const s = await observe();
+		let id = cmd.id;
+		let label = cmd.label;
+		if (!id) {
+			const r = resolve(s, cmd.label);
+			if (r.ambiguous) return { ok: false, reason: `ambiguous label "${cmd.label}"`, candidates: r.ambiguous.map((a) => a.action) };
+			if (r.missing) return { ok: false, reason: `no action labelled "${cmd.label}"` };
+			id = r.hit.id;
+			label = r.hit.action;
+		}
+		const value = cmd.to ? { to: cmd.to }
+			: (cmd.fraction !== undefined ? { fraction: Number(cmd.fraction) } : { notches: Number(cmd.notches) || 3 });
+		const res = await act(id, { verb: 'scroll', value });
+		return { ...res, label, id };
+	}
 	if (t === 'fps') {
 		// How many frames did the PAGE draw? A client that answers observe()
 		// in 150 ms but processes a click 16 s later is not hung -- it is
