@@ -8874,3 +8874,71 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
 
 - **Zone geometry is a flat-world placeholder.** Every `data/zones/*.tres` has `zone_center = (0,0,0)` and a 300-500 m radius, so `TerrainProvider.zone_for_dir` cannot resolve a globe direction and falls back to a hardcoded nine-biome match. Measured cost: **6 of 36 harvestable land sites (17%) get no zone and never register with HarvestService** -- ore in the badlands (biome 4) and the alpine (biome 16) is drawn but cannot be mined. The fix is authored globe geometry per zone (a `globe_center`/`globe_radius` pair on `ZoneData`), then `zone_for_dir` reads the catalog instead of the biome match.
 - **`spawn_sundered_sea`'s three creatures stand 7-12 m below the sea line by design** (a diver, a drowned custodian, a tidebound ancient). No `aquatic` flag exists on `SpawnTableData`, so a future land table authored into the sea would not be refused. Left alone rather than guessed.
+
+## 2026-12-14c -- round 118: a model is authored on its feet, and a mount only turns it
+
+1. **A REPORTED "SIDEWAYS" BODY IS TWO DIFFERENT DEFECTS.** A .glb exported with
+   another up axis and a mount that adds a tilt look the same on screen, so the
+   new gate `test_model_orientation` measures both separately. O1: all **72**
+   ModelData records resolve, their asset lives under `res://data/models/`, loads
+   as a `PackedScene`, and has a real extent on all three axes. O2: every ACTOR
+   body's union box starts within 0.15 m of its origin (`test_enemy_body_mount`'s
+   own seated-body tolerance), or the record is NAMED in one allowance table with
+   its reason. O3: the three actor mounts (`NPCEntity._mount_model`,
+   `Enemy._mount_base_model`, `PlayerBodyModel.mount_record`) are read as TEXT and
+   fail on any `rotation.x`/`rotation.z`/`rotation_degrees`/`rotate_*` -- a mount
+   states a `rotation.y` and nothing else. O4: in the real globe world every
+   starter body's up is the local radial (measured 0.0 deg off for both wolves,
+   the boar and the dummy), and the dummy draws its body.
+2. **THE TALL-AXIS RULE WAS WRONG, AND IS NOT USED.** A scratch probe judged an
+   actor by "Y must be the longest axis" and flagged 13 correct bodies: a wolf is
+   1.03 m tall and 1.06 m long, a boar 0.99 m tall and 1.55 m long, and the four
+   `winged` enemies are wider than they are tall. Feet height and mount rotation
+   are the only two things that can be wrong here, so those are the legs.
+3. **THREE FAMILIES ARE NAMED, NOT SKIPPED.** The four `winged` bodies start
+   0.50 m above their origin (their geometry hangs from a 0.70 m body bone), the
+   ferryman's oar reaches 0.19 m below his boots, and the six player rigs' bind
+   pose starts the boot soles 0.20-0.23 m above the armature origin -- the hero
+   is seated by its collision capsule, which `test_hero_body_mount` owns. A
+   stale allowance fails the gate, so the table shrinks when a record is fixed.
+4. **THE WHOLE BIPED FAMILY AUTHORS A 0.15 m FOOT GAP.** `HUMAN_PARTS` and
+   `TROLL_PARTS` end their shins at exactly 0.15 m (no foot part), so the six
+   troll-plan bodies measured 0.15000001 and failed a `<= 0.15` test that their
+   humanoid siblings passed at 0.14999. The comparison carries a 1 mm
+   measurement epsilon, and the tolerance stays the value the repo already uses.
+5. **THE NINE CAPITOL BODIES REALLY WERE SIDEWAYS, AND THE FACING LAW WAS DEAD.**
+   `NPCEntity` now stands each body on its own radial on its first physics frame,
+   keeping the yaw it was given (`game/tests/test_npc_stand.gd`, 12 checks). Red
+   before the law: `W2 ... ["npc_armory_capital 87.1 deg", ..., "npc_concord_herald
+   87.3 deg"]`. Green after, measured on all 17 live bodies: **tilt 0.00 deg**
+   and **face 0.0 deg off inward**. The second half was a dead predicate:
+   `_face_npc` asked for `(-dir).slide(up)` with `up == dir`, exactly the zero
+   vector, so the guard always fired and no NPC was ever turned (measured before
+   the fix: 89.9-90.9 deg off inward). The inward vector is now the plaza centre
+   projected onto the horizon (`center.slide(up)`), and the new leg W5 grades each
+   body against the tangent of ITS OWN family frame -- village rows ride
+   `SPAWN_CENTER`, capitol rows ride `capitol_plaza_dir()`.
+6. **THE TRAINING DUMMY WAS NEVER SIDEWAYS -- THE FRAME WAS.** The asset measures
+   1.05 x 1.72 x 0.84 m with its lowest point at 0.00, the mount adds only the
+   half turn, the globe seats it at 0.0 deg off the radial, and
+   `probe_enemy_world_frame` draws it standing. The round-117 school-ink frames
+   showed it lying because `probe_hud_pixels` spawns the two bodies at the WORLD
+   ORIGIN (~28 m under the plaza) and then moved the camera onto a dummy that has
+   no look law. The probe now stages both bodies 3.5/8.8 m in front of the
+   DRAWING camera (offset sideways so they no longer draw as one body), keeps the
+   live hero's camera, and leg **5.3e** fails unless the body is 0.2-4 m above and
+   2-12 m from it: measured camera (2.20, 3.94, -4.56), body (0.20, 1.00, 3.44),
+   2.9 m above, 8.8 m away. `probe_hud_pixels` re-run at 800x450: **45 checks, 0
+   failed**; the three school inks re-measured on the honest staging (physical 54
+   warm / mean green 0.330, fire 48 / 0.400, frost 84 cold / blue-red 0.232).
+   Frame receipts: `artifacts/look/round118/01..03_*_800x450.png` (local only).
+7. **A KELP STRAND WAS MIRRORED.** `PropLayer._build_deep_bed` built
+   `Basis(east, d_k, north)` with east/north taken from the BED's radial and
+   `north` spelled `up.cross(east)`: determinant **-1** (inside out) and an x
+   column not square to `d_k` (a sheared cylinder). Every strand rides the one
+   owner, `_tangent_basis(d_k, yaw)`. `test_prop_ground_agreement` gained A7-A9,
+   including the negative control that the old shape was mirrored.
+8. **THE PROBE PINS COST A NAME.** Two rendered receipts (`probe_enemy_orientation`,
+   `probe_enemy_world_frame`) join the pinned list with their reason, and the two
+   scratch probes of this round (`probe_model_up_axis`, `probe_dummy_seat`) are
+   gone. `--lint-sets`: 708 names, 744 runnable, 36 pinned, OK.

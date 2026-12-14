@@ -658,6 +658,34 @@ next to a styled one. The audit and the migration ladder live in
   the PNG is the receipt. Any future pixel gate that samples a rect has to say
   which space that rect is in.
 
+- **A body derives its own up from its SEAT, and a receipt is staged where a
+  PLAYER stands.** Two orientation bugs in the same round had one shape: a law
+  applied at placement instead of on the body. `GlobeWorld._align_radial` wrote
+  a LOCAL basis, so the nine capitol NPCs reparented under
+  `capitol_monolith` (whose own node basis is a tangent frame) composed the
+  monolith's rotation and stood **87.1-87.3 deg off their own radial** while the
+  eight village bodies measured 0.0 deg; `NPCEntity` now stands each body on its
+  own radial on its first physics frame (`stand_on_radial`), the same one-frame
+  stand `Enemy._stand_at_rest` does, so parenting cannot tilt a body.
+  The other shape: the round-117 receipt frames showed the training dummy on its
+  side, and the DUMMY WAS FINE -- `probe_hud_pixels` spawned it at the WORLD
+  ORIGIN, ~28 m under the spawn plaza, then moved the camera onto a dummy that
+  has no look law. A pixel receipt must be staged on the ground a player walks,
+  from a camera at a player's eye, or it proves a view nobody plays; the probe
+  now seats the body 3.5 m in front of the DRAWING camera (not the body's own
+  -Z, which is not the camera's forward once the pivot carries an orbit yaw) and
+  leg 5.3e fails unless the body is 0.2-4 m above and 2-12 m from that camera.
+
+- **`(-dir).slide(dir)` is ZERO, and a zero vector is a silent refusal.**
+  `_face_npc` turned a body "toward the plaza" with `(−dir).slide(up)` where
+  `up == dir`, so the length guard always fired and no town NPC was ever turned:
+  all 17 stood 89.9-90.9 deg off inward, side-on to a player walking in. The
+  plaza centre is a DIRECTION on the sphere; its tangent part is what points
+  inward (`center.slide(up)`). `test_npc_stand` W5 now measures every live body's
+  face against the tangent of ITS OWN family frame (village rows ride
+  `SPAWN_CENTER`, capitol rows ride `capitol_plaza_dir()`), because reading only
+  one centre called eight correct bodies wrong.
+
 - **Do not satisfy a law by deleting the thing it guards.** The bandit's
   `wep_iron_wristguard` asked level 6 on a level-5 body, and the fix swapped the
   item for arm guards: the wear law went quiet, but the bandit stopped carrying

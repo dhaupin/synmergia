@@ -2044,18 +2044,25 @@ func _spawn_town_npc(npc_id: String, center: Vector3, bearing_deg: float,
 	# _align_radial. NPCData.spawn_rotation is a yaw around local up:
 	# default 0 faces the plaza (inward), any authored value rotates it.
 	_align_radial(entity, dir)
-	_face_npc(entity, dir, npc_data)
+	_face_npc(entity, dir, center, npc_data)
 
 
 ## Face a placed NPC: yaw around its own local up. Default (spawn_rotation 0)
 ## looks back toward the plaza center -- inward -- so a plaza ring reads as
 ## facing the player who walks in. An authored spawn_rotation (radians) is an
 ## offset from that inward facing.
-func _face_npc(entity: Node3D, dir: Vector3, npc_data) -> void:
+func _face_npc(entity: Node3D, dir: Vector3, center: Vector3, npc_data) -> void:
 	var up: Vector3 = dir
-	var to_center: Vector3 = (-dir).slide(up)
-	if to_center.length() < 0.001:
+	# THE INWARD TANGENT (measured 2026-12-14): the old line was
+	# `(-dir).slide(up)` with `up == dir`, which is exactly the zero vector, so
+	# the guard ALWAYS fired and no town NPC was ever turned -- all 17 kept their
+	# spawn yaw and stood 89.9-90.9 deg off inward, side-on to a player walking
+	# into the plaza. The plaza centre is a DIRECTION on the sphere, so the part
+	# of it that points inward is that direction projected onto the horizon.
+	var to_center: Vector3 = center.slide(up)
+	if to_center.length_squared() < 0.000000001:
 		return
+	to_center = to_center.normalized()
 	var yaw: float = float(npc_data.get("spawn_rotation")) if "spawn_rotation" in npc_data else 0.0
 	var fwd: Vector3 = to_center.rotated(up, yaw).normalized()
 	entity.global_transform.basis = Basis.looking_at(fwd, up)

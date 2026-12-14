@@ -27,6 +27,8 @@ var npc_data: NPCData = null
 ## Hitbox Profile System: cached profile (null until _ready resolves).
 var _hitbox_profile_cache: HitboxProfile = null
 var _model_anim: AnimationPlayer = null
+## THE STAND LAW has run for this body (see stand_on_radial).
+var _stood_once: bool = false
 
 func _ready() -> void:
 	entity_type = EntityType.NPC
@@ -38,6 +40,52 @@ func _ready() -> void:
 	_apply_hitbox_profile()
 	_mount_model()
 	_play_model_idle()
+
+
+## THE STAND LAW (the sideways capitol, measured in the real world): a body's
+## up is the LOCAL RADIAL, never world +Y. The roster places a capitol NPC
+## under `capitol_monolith`, whose own node basis is a tangent frame, and
+## `GlobeWorld._align_radial` writes a LOCAL basis -- so the monolith's
+## rotation composed with it and all nine capitol bodies stood 87.1-87.3 deg
+## off their own radial while the eight village bodies measured 0.0 deg.
+## A body that derives its own up from its seat cannot be wrong by parenting,
+## and it is the same one-frame stand `Enemy._stand_at_rest` does (the spawn
+## door sets `global_position` AFTER `add_child`, so `_ready` is too early).
+func _physics_process(_delta: float) -> void:
+	if _stood_once:
+		return
+	_stood_once = true
+	stand_on_radial(surface_up())
+
+
+## Stand this body on `up`, KEEPING the yaw it was authored with. The face is
+## the body's -Z (the model's +Z after the mount's half turn), so the body's
+## own -Z is projected onto the new horizon and kept: an NPC the world turned
+## is never spun by being stood up.
+func stand_on_radial(up: Vector3) -> void:
+	if up.length_squared() < 0.000001:
+		return
+	up = up.normalized()
+	var face: Vector3 = -global_transform.basis.z
+	face = face - up * face.dot(up)
+	if face.length_squared() < 0.000001:
+		return
+	global_transform.basis = Basis.looking_at(face.normalized(), up)
+
+
+## The body's up: the local planet radial when a planet frame exists (spherical
+## world), else classic Y -- the same law `Enemy._surface_up` reads, resolved
+## through the local player because an NPC carries no planet_center of its own.
+func surface_up() -> Vector3:
+	var pm: Node = get_node_or_null("/root/PlayerManager")
+	var local: Node = pm.local_player if pm != null and is_instance_valid(pm) else null
+	var planet_center: Variant = (local.planet_center if local != null and "planet_center" in local else Vector3.ZERO)
+	var pc: Vector3 = planet_center if planet_center is Vector3 else Vector3.ZERO
+	if pc != Vector3.ZERO:
+		var rel: Vector3 = global_position - pc
+		if rel.length() > 0.001:
+			return rel.normalized()
+	return Vector3.UP
 
 
 ## Hitbox Profile System: apply npc_data.hitbox_profile_id (default

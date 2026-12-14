@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "marker_moon_gate"
 display_name = "Moon Gate"
-description = "The between-worlds monolith slab of a Moon Gate. Terrain-generated box body, 2.2 x 4.4 x 0.6 m, pivot at the base centre."
+description = "The between-worlds monolith slab of a Moon Gate. Terrain-generated box body, 2.2 x 4.4 x 0.6 m, pivot at the body centre (the marker's seat lifts it half its height, so the base lands on the marker's origin)."
 kind = 1
 asset_path = "res://data/models/markers/marker_moon_gate.glb"
 scale = 1.0

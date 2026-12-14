@@ -1967,7 +1967,13 @@ func _build_deep_bed(inst: Dictionary, node: Node3D, near: bool) -> void:
 			stalk.mesh = _shared_cyl(0.09, 0.17, h)
 			stalk.material_override = _kelp_material()
 			stalk.position = d_k * (sea_r - DEEP_KELP_M + h * 0.5)
-			stalk.basis = Basis(east, d_k, north).rotated(d_k, rng.randf_range(0.0, TAU))
+			# The strand rides the SAME tangent frame as every other oriented prop
+			# (`_tangent_basis`), built at the strand's OWN radial `d_k`. It used to
+			# be `Basis(east, d_k, north)` with east/north taken from the bed's
+			# `dir` and north spelled `up.cross(east)`: that basis has determinant
+			# -1 (a mirrored body) and its x column is not square to d_k (a
+			# sheared cylinder), so a kelp strand was drawn inside out.
+			stalk.basis = _tangent_basis(d_k, rng.randf_range(0.0, TAU))
 			stalk.set_meta("plant_k", _claim_plant(plant_dirs, d_k, covered))
 			grove.add_child(stalk)
 		for k in range(4):

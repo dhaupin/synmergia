@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "marker_concord_stone"
 display_name = "Concord Stone"
-description = "The standing monolith a Concord Stone is read at. Terrain-generated box body, 0.7 x 2.2 x 0.7 m, pivot at the base centre."
+description = "The standing monolith a Concord Stone is read at. Terrain-generated box body, 0.7 x 2.2 x 0.7 m, pivot at the body centre (the marker's seat lifts it half its height, so the base lands on the marker's origin)."
 kind = 1
 asset_path = "res://data/models/markers/marker_concord_stone.glb"
 scale = 1.0

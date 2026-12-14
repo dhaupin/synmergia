@@ -472,6 +472,7 @@ test_minimap_vendor_marker	8
 test_minimap_waypoints	8
 test_model_bone_hygiene	7
 test_model_lod	8
+test_model_orientation	23
 test_movement_profiles	7
 test_multi_iso_vertex	7
 test_mysteries	7
@@ -494,6 +495,7 @@ test_notification_settings	6
 test_notification_toast	7
 test_npc_anim_roots	7
 test_npc_box_size	9
+test_npc_stand	30
 test_npc_data_dir	6
 test_npc_menu_legs	9
 test_npc_panel_walkaway	8

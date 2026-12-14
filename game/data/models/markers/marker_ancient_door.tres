@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = "marker_ancient_door"
 display_name = "Ancient Door"
-description = "The sealed monolith slab of an Ancient Door. Terrain-generated box body, 1.6 x 2.8 x 0.5 m, pivot at the base centre."
+description = "The sealed monolith slab of an Ancient Door. Terrain-generated box body, 1.6 x 2.8 x 0.5 m, pivot at the body centre (the marker's seat lifts it half its height, so the base lands on the marker's origin)."
 kind = 1
 asset_path = "res://data/models/markers/marker_ancient_door.glb"
 scale = 1.0
