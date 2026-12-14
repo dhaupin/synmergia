@@ -269,11 +269,18 @@ func _build_row(r: Dictionary) -> Control:
 	if in_room:
 		btn.text = "You are here"
 		btn.disabled = true
+		UIStyles.apply_accessibility(btn, "You are here: %s" % str(r.get("name", zone_id)),
+			"You are standing in this room", Control.FOCUS_ALL)
 	elif refusal != "":
 		# A locked row shows no working button: pressing it could only fail,
-		# and the law's own words are on screen instead.
+		# and the law's own words are on screen instead. THE SPOKEN NAME MUST
+		# SAY THE SAME WORD: the button was born "Enter", so a screen-reader
+		# user heard "Enter, disabled" while the row said "Locked" (measured
+		# in a live session). The room name and the refusal go with it.
 		btn.text = "Locked"
 		btn.disabled = true
+		UIStyles.apply_accessibility(btn, "Locked: %s" % str(r.get("name", zone_id)),
+			refusal, Control.FOCUS_ALL)
 	else:
 		btn.pressed.connect(_on_join.bind(zone_id))
 	head.add_child(btn)
