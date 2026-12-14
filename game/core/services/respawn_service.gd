@@ -1032,6 +1032,22 @@ func _get_ankh_by_id(ankh_id: String) -> Ankh:
 
 ## Internal: Get default respawn position
 func _get_default_respawn_position(player) -> Vector3:
+	# A ROOM IS CHECKED BEFORE THE GLOBE. A dungeon hero keeps the globe player
+	# script, so `planet_up()` exists and the branch below answered the globe
+	# shell: a death in a room respawned on the meadow ABOVE it. The room's own
+	# answer is the floor every other door stands a body on, stepped one mark
+	# clear of the boss that holds the seat (the join door's own landing law).
+	if player != null and ZoneManager != null:
+		var room_id: String = str(ZoneManager.get_entity_zone_id(player))
+		if room_id != "":
+			var room: Dictionary = ZoneManager.resolve_zone_or_room(room_id)
+			if str(room.get("kind", "")) == "room" and str(room.get("refusal", "")) == "":
+				var ins = get_node_or_null("/root/InstanceService")
+				if ins != null and ins.has_method("dungeon_landing_point"):
+					var landing: Vector3 = ins.dungeon_landing_point(room_id)
+					if not landing.is_zero_approx():
+						return landing
+				return room.get("seat", Vector3.ZERO)
 	# GLOBE (play-test round 7, item 4): planar zone coords are
 	# meaningless on a spherical world -- a Vector3 from a zone .tres
 	# decodes to a point that is almost never ON the shell (arbitrary

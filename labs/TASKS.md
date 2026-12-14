@@ -9099,3 +9099,502 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
    fold, all PASS: `test_moon_seat`, `test_body_seat_law`, `test_world_orientation`,
    `test_npc_stand`, `test_enemy_patrol_globe`, `test_spawn_facing`,
    `test_enemy_body_mount`, `test_globe_look_direction_wiring` (8 tests, 0 failed).
+
+## 2026-12-14g -- round 122: every world family is measured, and a room body stops wearing the planet's radial
+
+1. **THE UNDERWORLD HAS ITS OWN GATE (`test_underworld_seat`, 17 checks, 0
+   failed, 11 s).** It boots `res://scenes/worlds/globe_underworld.tscn` at its
+   authored **2000 m** (centre `(0,0,0)`), measures that the frame is owned by
+   `GlobeUnderworld` (not a body's copy), and seats FOUR real wildlife templates
+   off the pole at `dir = (1,0,0)` (**90.0 deg** off world +Y), where a body that
+   forgot its radial would lie down: all **0.00 deg**, faces on the horizon,
+   faces `|face . radial|` **0.000**, models **4 of 4** mounted at **0.00 deg**,
+   negative control **90.0 deg**. The camp is exactly ON the pole (its radial is
+   **0.0 deg** off world +Y), so the gate names that in leg U3b: the camp alone
+   could never prove the law. The Deep Warden's own `surface_up()` equals
+   `SeatLaw.planet_up` exactly and the body stands **0.00 deg**. The drawn wilds
+   (19 crags/trunks, 14 stalagmites) grow on their own radials: worst
+   `DeepCrag_0` **3.27 deg** (authored lean), `Stalagmite_1` **1.82 deg**; the
+   prop seats themselves are at most **1.37 deg** off world +Y, so the leg
+   records the place rather than proving the radial, and says so.
+2. **THE PLANAR ROOMS HAVE A GATE (`test_instance_seat`, 53 checks, 0 failed,
+   10 s).** Three rooms are built from their OWN authored zone records and every
+   body is judged against world +Y (the instance contract's frame):
+   `zone_arena_coliseum` (half 60 m), `zone_arena_sandpit` (half 110 m) and
+   `zone_royale_valley` (half 200 m). Per room: the room root **0.000 deg**,
+   floor and three collision nodes **0.00 deg**, four walls **0.00**, eight cover
+   rocks **0.00** (the valley authors none, by design), 100/192/358 decoration
+   groups **0.00**, two fighters each **0.00** with `up_direction (0,1,0)` and
+   gravity 20.0. Negative control **90.0 deg** in every room. ROYALE's armed
+   glider throw put both bodies at **y 160.0 m**, still **0.00 deg** in the air,
+   and a staged 5 m landing reached the floor in **89 physics frames (1.48 s)**
+   standing **0.00 deg**.
+3. **A REAL DEFECT FOUND, FIXED, AND MEASURED (`test_dungeon_seat`, 25 checks,
+   0 failed, 25 s).** A dungeon is a PLANAR room whose points are ROOM metres
+   (no landmark anchors either dungeon, so `RegionPins.zone_globe_position`
+   answers null for both). Both rooms open through `ZoneManager.create_instance`
+   (`instance_0`, `instance_1`); the bosses stand through
+   `SpawnService.spawn_instance_boss` at their authored floors -- forest depths
+   **(6.26, 0.00, -24.26)** (25.06 m out), vault **(3.16, 0.00, -0.29)**
+   (3.18 m out) -- and 9 shelf bodies spawn through the direct door, all
+   **0.00 deg** off +Y with **9 of 9** models mounted on the same floor. But the
+   spawn doors parent under `current_scene`, and the live scene is the globe: a
+   dungeon boss hosted there inherited the PLANET frame and stood **90.0 deg off
+   its own room floor**. The room now declares its frame ONCE
+   (`Entity.planar_seat`, set by `SpawnService._declare_room_frame` for a zone
+   that is `is_instanced` with a planar contract, and by `ArenaInstance`'s own
+   root), and `SeatLaw.planet_owner` stops its walk at that declaration. Measured
+   after the fix: the same body under `GlobeWorld` owns **no** planet frame and
+   stands **0.00 deg** on the room floor, while the same body WITHOUT the
+   declaration still measures **90.0 deg** (leg D12b, fails-first).
+4. **REGISTERED.** `test_underworld_seat`, `test_instance_seat` and
+   `test_dungeon_seat` join `testsets.conf` after `test_moon_seat` with one
+   reason block; `scripts/test_timings.txt` carries **30** for each (measured
+   11 / 10 / 25 s warm). `--lint-sets` OK: **714 names declared, 750 runnable,
+   36 pinned [untriaged]**. Gates run after the fix, all PASS: the three new
+   ones plus `test_world_orientation`, `test_moon_seat`, `test_body_seat_law`,
+   `test_instance_floor_point`, `test_second_dungeon`, `test_instance_contract`
+   (9 tests, 0 failed, 34 s at `-j 4`).
+5. **NOT MEASURED.** No pixels were taken this round (the gates are numbers
+   only), and no live/manual journey was run through a dungeon or an arena. The
+   dungeon room still has NO host geometry: its floor is a contract point, not a
+   drawn slab, so a player entering one has nothing to stand on yet -- that is a
+   world-building gap, not an orientation one, and it stays open.
+
+## 2026-12-14h -- round 123: the player body is seated in a room, and a room's gravity pulls DOWN
+
+1. **THE PLAYER IS THE ONE BODY A ROOM NEVER SPAWNS, so it needed its own leg.**
+   A joined hero keeps rendering as a child of the GLOBE scene (the
+   floating-origin anchor) and a dungeon has no room node, so nothing above the
+   body said "room" and `SeatLaw` handed it the globe's radial. New legs, on a
+   real `globe_player` in a real globe scene at the shipped 20 km radius:
+   `test_dungeon_seat` **P1-P7** and `test_instance_seat` **S10a-S10f** (one
+   room, six checks, each of the three arena rooms).
+   - Dungeon: before seating the hero stands **90.0 deg** off the room floor;
+     after the seating door (position on the floor + `planar_seat`) it stands
+     **0.00 deg**, the seat law answers **no planet frame**, and its movement
+     law takes the room branch (`up_direction (0,1,0)`). After `entity_exit_zone`
+     it stands **90.2 deg** again, so the declaration is not sticky.
+   - Arena: under the globe the hero stands **89.9 deg** off the room floor; the
+     bout door (`ScopeService.enter_room_scope`) moves it into the room and it
+     stands **0.00 deg** and LANDS on the floor slab (`is_on_floor true`, y 0.00).
+2. **THE SEAT DOOR IS `ZoneManager.seat_in_instance`, and a JOIN ALONE IS
+   BOOKKEEPING.** The first cut declared the frame in `add_to_instance`, and the
+   eyes caught what that does in play: the Rooms board's join only writes a
+   roster, so the hero -- still standing over the globe -- was declared a room
+   body, stood on +Y and **fell out of the world** (y -167 ... -564, on_ground
+   false, no death, no rescue). `seat_in_instance` (join, move to the point,
+   declare) is the door that MOVES the body, so it is the door that declares the
+   frame; leg **P2b** pins the other direction (a join alone leaves the radial:
+   `planar_seat=false`, **90.0 deg**). Re-checked live after the change: the
+   board's Enter now leaves the hero at `(0.00, -1.000, -0.25)` with
+   `on_ground true` for 45 s, and one press is one join (`1/12 here`).
+3. **A ROOM'S GRAVITY PULLED UP.** The planar branch of `globe_player` subtracted
+   `Vector3.DOWN * gravity_force * delta`, which ACCELERATES a body up at the
+   shipped `gravity_force` 20 -- the globe's surface snap hid it on a grounded
+   body. Measured by the new leg: a hero moved into the Coliseum left the floor
+   at y 2 m and climbed to **y 64.92 in 150 frames**, never landing. It now
+   pulls along `-up` (the radial branch's own shape) and the same leg lands at
+   **y 0.00, `is_on_floor true`, 0.00 deg**, in all three rooms.
+4. **A FREED LOCAL BODY IS NOT A FRAME.** `SeatLaw.planet_owner` assigned
+   `PlayerManager.local_player` straight into a typed `Node`; after a booted
+   globe was handed back, that pointer was a freed instance and every body threw
+   `Trying to assign invalid previously freed instance` **98 times a second**
+   (nine dungeon enemies), so the gate's own log could not be read. The read is
+   untyped, validated with `is_instance_valid`, then used. The gate is now
+   silent (0 such errors).
+5. **MEASURED, ALL PASS.** `test_dungeon_seat` **33 checks**, `test_instance_seat`
+   **71 checks**, 0 failed; 8 gates at `-j 4` (both above plus
+   `test_world_orientation`, `test_moon_seat`, `test_underworld_seat`,
+   `test_body_seat_law`, `test_bout_return_zone`, `probe_scene_swap`): **8 passed,
+   0 failed, 54 s**. Timings moved `test_dungeon_seat`/`test_instance_seat`
+   30 -> **90** (measured 54 s / 52 s at `-j 4`, 42 s single).
+6. **FIVE NATIVE CLIENTS WITH EYES, AND WHAT THEY FOUND.**
+   `scripts/play_native.sh` on five door ports (3790-3795), each with its own
+   Xvfb; every `see` answered `mode: "image"`, `provider: "engine"` at 800x450.
+   Seen: the hero, the guards and the elder stand upright with feet on the drawn
+   grass, grass tufts meet the ground, the horizon is level. Found and NOT fixed
+   this round (open, with frames): the dungeon portal refuses every body on its
+   authored source zone ("you are in 'zone_village_center'" -- the discs are
+   concentric around the origin, so the portal's 12 m seat can never satisfy
+   `zone_forest_meadow`); the Rooms board is narrow enough to cut its own
+   `Locked` buttons and overlap its refusal lines; a dungeon room still draws no
+   floor, so the eyes could not confirm a dungeon interior at all; the "moon" is
+   a **square**; the hero and the plaza structures are untextured boxes; the
+   sky at 00:00 is flat black.    `walk_to` with `value.handle` is refused as an unknown principal unless
+   `principal: "local"` is passed first, and `look` takes milliradians, not
+   degrees.
+
+## 2026-12-14i -- round 124: the dungeon's own door seats the player, and the room gets a floor
+
+1. **THE SEAT DOOR NOW HAS A LIVE CALLER, and it is the dungeon's real front
+   door.** `ZoneManager.seat_in_instance` had only tests calling it. `InstanceService.join_dungeon`
+   -- the door the Rooms board's Join presses -- now seats every body on the
+   room's roster at the room's own derived seat (a 1.6 m landing ring for a
+   party). Measured: `probe_dungeon_front_door`, "the front door lands every
+   member on the room floor -- seat (6.260705, 0.0, -24.26322), worst gap 1.60 m,
+   planar_seat=true"; and `test_dungeon_seat` P3/P4/P8 on a real player body:
+   seat at (3.16409, 0.0, -0.292646), up **0.00 deg**, `is_on_floor true` for
+   120 frames at y -0.00.
+2. **A ROOM HAD NO FLOOR, and P8 proved it before the fix.** The first cut of
+   the landing leg read `y -4.56 -> -71.56 over 120 frames, is_on_floor=false`:
+   a dungeon is a zone record with no scene, so a body put on the floor line had
+   nothing under it. `ZoneManager.create_instance` now builds the room's own
+   floor slab (top face on the contract's floor line, sized 2 x zone_radius,
+   freed with the room). The SAME law built one for ARENA rooms in the first
+   cut, and a pixel round caught the coliseum's 240 m plate lying invisibly 2 m
+   over the spawn village -- an arena room is a SCENE with its own `ArenaFloor`,
+   so the slab is now built only for a DUNGEON room (a zone that authors
+   `horde_config_id`). P2c/P2d pin both halves.
+3. **THREE EDGES THE ADVERSARIAL ROUND BROKE, AND THE FIXES.** (a) A body that
+   hopped from room A to room B stayed on **both** rosters: one body burned two
+   seats (measured 1 + 1). The door now joins the new room FIRST and then erases
+   the old row, so a refusal cannot strip the seat the body still holds; P9 pins
+   one seat. (b) A plain `Node3D` handed to the door answered `false` by ENGINE
+   ERROR ("Invalid access to property 'entity_id'"); it is now refused by name;
+   P10. (c) A room with no honest seat still got a frame declared on a body the
+   caller had placed at its own point; `seat_in_instance` now resolves a zero
+   point from the room itself and refuses by the room's own refusal, so a frame
+   can never be declared over a floor no room names; P10b. The same round fixed
+   the AFK/dwell RETURN: `_return_members` released the seat but left the body
+   tracked in the room with the room frame on, i.e. the round-123 fall shape one
+   door over. It now exits the room, and the probe checks `planar_seat=false`
+   for each returned member.
+4. **THE DUNGEON PORTAL OPENS.** Both dungeon gateway records authored a zone
+   nobody stands in (`zone_forest_meadow`, `zone_starter_plains`) while every
+   shipped disc is concentric on the origin, so a hero at the portal's own
+   authored point was tracked as `zone_village_center` and the place law refused
+   every press. Measured at the live node: portal at `(-0.60, 1.05, 11.97)`, 12 m
+   off the plaza centre, claimed `zone_village_center`. The DATA was wrong, not
+   the law: `dungeon_forest_depths_entrance` now authors
+   `source_zone_id = zone_village_center` and that point; `dungeon_sunken_vault_entrance`
+   authors the same zone. A new leg in `test_dungeon_portal` stands a real body
+   at each record's own point, claims the zone and requires the door to accept
+   it (fails-first with the old value). Live: the door answers
+   `{zone_dungeon_forest_depths, (6.26, 0.00, -24.26)}`.
+5. **THE ROOMS BOARD FITS.** A row's name label could not shrink, so a long name
+   pushed the `Locked` tag under the button and the refusal ran past the panel.
+   The name now ellipsises, the state is its own caption line (`CLOSED -- 0/12
+   here`), the button sits at the right edge and the refusal is a wrapped line
+   under the row. 5 UI gates green; a pixel frame shows all five rows and every
+   `Locked` word whole.
+6. **MEASURED, ALL PASS.** 22 gates at `-j 4`: **22 passed, 0 failed, 98 s**
+   (seat, instance, portal, gateway, data, UI and the three world-family sets).
+   `test_dungeon_seat` now
+   **39 checks, 0 failed** (P2c, P2d, P9, P10, P10b new), timing 90 -> **100**;
+   `probe_dungeon_front_door` **26 checks**, 0 failed.
+7. **OPEN, WITH FRAMES.** A level-1 offline hero cannot enter a dungeon by any
+   path (authored gates: 10 and 20), so NO pixel frame of a seated dungeon player
+   exists yet -- the seating is proven headless only. A BOUT join still only
+   books: pressing Join on the Haven Coliseum answers ok, the board reads
+   `IN THIS ROOM`, and the world, scene and position do not change (only
+   `join_dungeon` was seated this round). Also open: the dungeon room draws no
+   walls or floor mesh above the world ground (its slab is a collider), the
+   buildings are bare slabs, plants float above the hero, the sky is flat black
+   at 00:00, an orphan `x` chip sits top-left, and `walk_to` still times out on
+   long open-ground legs. `src/data/godot_data.json` is STALE for the two
+   gateway records: `node_modules` is not installed here, so
+   `npx tsx scripts/sync_godot_data.ts` must run where the deps exist.
+
+
+## 2026-12-14j -- round 125: a look-lane seam into a gated room, and the arena Join moves the fighter
+
+1. **THE GATE IS NOT LOWERED; THE HERO IS RAISED.** A pixel client boots a
+   level-1 offline hero and the dungeon gates are AUTHORED at 10 and 20, so no
+   receipt frame could ever stand in a dungeon. `AgentDriver` now serves one
+   more verb, `level_to` (`{"level": 10}`), which walks the body's OWN
+   experience door (`add_experience`, the call a kill and a quest pay through)
+   until the requested level is reached. Measured live: `level_before 1`,
+   `level_after 10`, `steps 9`, and the hero's health bar moved 100 -> 190 with
+   it. The authored gate still refuses: at level 9 the record answers "Level 10
+   required", at 10 it passes. `test_agent_driver` leg 11 gains 11 checks
+   (115 passed, 0 failed). The seam does NOT survive a client restart: the
+   offline lobby still lists Lv 1 heroes (the durable snapshot does not save a
+   level).
+2. **THE ARENA JOIN MOVES THE FIGHTER.** A bout row only booked a roster: the
+   board said "IN THIS ROOM" while the hero stood on the meadow. The row now
+   presses `join_bout`, which hosts the room and hands every body to the ONE
+   seat law at the arena's authored seat. Measured live: the hero was at
+   (-4.41, -231.11, 207.38) after a respawn, and at (0.0, 1.0, -37.5) after the
+   press, `planar_seat` on, the arena scene live, and the frame shows it under
+   the "Haven Coliseum" minimap name.
+3. **A DUNGEON ROOM WAS A DARK BOX OVER THE VILLAGE, AND THEN IT KILLED YOU.**
+   The shell built its walls at the ZONE radius (160-200 m) with a 20 m lid, so
+   the first frame wrapped the whole village in a black box; the shell and slab
+   now take the smaller of the zone radius and a stated `ROOM_HALL_M` (20 m)
+   with an 8 m lid. The first seated frame then showed the hero on the MEADOW at
+   y 4.96 inside the hall: the room's floor line is y 0 and the village terrain
+   is 5 m above it, so the physics pushed the body out onto the grass (the room
+   is drawn in the space the village occupies -- a data placement, not a seat
+   bug). The SAME run died: a level-10 hero took ONE 984-damage hit from The
+   Clockwork Saint, which stands on the landing point.
+4. **THE ENTRY SHIELD HAD NO CALLER, AND THAT WAS THE REAL BUG.**
+   `DeathFeatures.should_block_damage` had ZERO callers in the tree: a granted
+   shield read `is_invincible` true while the hit still landed. The seat door
+   now grants a 10 s `instance_entry` shield (the game's own law, and the
+   reason is named in the shield's own `match`), and the predicate is read at
+   BOTH damage doors -- `Entity.take_damage` and `HealthComponent.take_damage`
+   (a player body's real door) -- through one function,
+   `Entity.service_shield_blocks`. `test_dungeon_seat` P6b/P6b-2/P6b-3 (45
+   checks, 0 failed) prove the shield is up (8.99 s), names a blocking reason,
+   and stops a real 500-damage hit. Live: the hero lands at (6.26, 4.96,
+   -24.26) with 190/190 health and the frame shows a dark green hall.
+5. **TWO DEFECTS THE PIXEL ROUND NAMED, FIXED.** The horde bar hung half off
+   the left edge (`position = Vector2(-180, 120)` on a CENTER_TOP preset, so a
+   frame read "ISTANCE_0 / 95% / 1 / 3") and it titled itself with the raw
+   record id; it is now centred by anchors and reads the zone's `display_name`.
+   The character card read "Level 1" beside a self frame reading "Lv 10",
+   because it was pushed once from the SAVED record; it now reads the LIVE
+   body's level and follows `leveled_up` (verified in a frame: "Hero / Level
+   10"). Gates: `test_horde_events` (bar inside the canvas), `test_hud_hint_chrome`,
+   `test_room_board`, `test_instance_join`, `test_dungeon_seat`: 5 passed,
+   0 failed.
+6. **`test_menu_bar_fit` FAILS WITHOUT THIS ROUND'S CHANGES** ("2 of 33 rows"
+   inside the panel width; stashed and re-run to prove it). Left as an open
+   defect. The room's floor still stands 5 m under the village meadow: the
+   dungeon's authored seat shares the village's space, so a proper fix is a
+   room space of its own, not a taller slab.
+
+## 2026-12-14k -- round 126: a dungeon room stands in its own space, and the room's shield leaves with the room
+
+1. **THE ROOM WAS DRAWN WHERE THE VILLAGE IS.** Round 125 left one known hole:
+   the dungeon's slab stood on the world floor line (y 0) at the x/z the base
+   zone derived, and the village meadow there is about 5 m above it, so the
+   physics pushed a seated hero out of the hall onto the grass while the room's
+   floor stayed under the terrain. The fix is a room space of its own, not a
+   taller slab. `ZoneManager.ROOM_FLOOR_DEPTH_M` (120 m) plus
+   `ROOM_STOREY_GAP_M` (40 m per further room) place a dungeon room one storey
+   under the point it derived: `room_space_point()` keeps the x/z (so the map
+   still finds it) and moves the y. The storey is the room's own record field
+   (`room_storey`), taken at `create_instance`, so two live rooms never share a
+   slab and a long session does not sink a room. The slab's TOP FACE and the
+   shell both stand on that line, and `resolve_zone_or_room` answers the same
+   point, so feet, boss and slab can never be measured against two sheets.
+   An ARENA room keeps its own scene seat: `_room_seat` drops only a room with
+   the dungeon discriminator (`_room_is_dungeon`), because an arena's authored
+   spawn point IS its floor.
+2. **THE BOSS STANDS ON THE ROOM'S FLOOR, NOT THE WORLD'S.**
+   `SpawnService.spawn_instance_boss` used to place the boss from
+   `instance_boss_position(base_zone)` -- the base zone's own space. It now asks
+   `resolve_zone_or_room(instance_id)` first, so the boss the room arms stands
+   on the room's own floor. `test_instanced_boss_singleton` pins it (shelf y
+   0.00 -> room y -120.00; the boss at the room seat exactly).
+3. **A ROOM-TRACKED BODY IS NOT A WORLD REGION CASE.**
+   `check_seamless_transition` ran its gap fallback on a seated hero: at y -160
+   the zone discs no longer covered the body, the nearest-seat rule adopted
+   gull island, and the enter door dropped the room frame
+   (`test_dungeon_seat` P7: `planar_seat=true` after the exit, and the log shows
+   "exited zone zone_gull_island"). A body whose tracked zone is a ROOM now
+   leaves the seam law untouched; the room has its own exit door.
+4. **THE PARTY LANDS CLEAR OF THE BOSS.** The dungeon door put a solo body on
+   the room seat, where the boss stands, so the two shared one point. The
+   landing is now one 3 m step (`DUNGEON_MARK_M`) on the room's floor plus the
+   existing 1.6 m ring; `test_instance_join` E2 measures 3.00 m clear and
+   0.00 m over the floor line.
+5. **THE ENTRY SHIELD BELONGS TO A DUNGEON, AND LEAVES WITH IT.** The seat door
+   serves both room kinds, so a bout body was granted the 10 s full block and a
+   duel lost its first ten seconds. `grant_room_entry_shield(entity,
+   zone_or_room)` now resolves the id and grants only for a dungeon (the horde
+   discriminator, one read). `revoke_room_entry_shield` drops the room's reason
+   on the way out (from `entity_exit_zone`), and `DeathFeatures.
+   invincibility_reason` is the one read it uses -- a respawn shield that
+   outlives the visit keeps its own reason and its own rule. Measured in
+   `test_instance_join` E1-E5: dungeon join 10.00 s and a PvE hit blocked;
+   leaving 10.00 s -> 0.00 s; a respawn shield 5.00 s -> 5.00 s with PvE still
+   landing and PvP still blocked; a bout body carries none.
+6. **BOTH DAMAGE DOORS, MEASURED.** `test_shield_doors` (new, [combat]) reads
+   the wiring on real bodies: no shield -> a 40-point request lands 33 through
+   `Entity.take_damage` and 32 through `HealthComponent.take_damage`;
+   `instance_entry` -> both doors answer 0; after removal a hit lands again;
+   `respawn` -> a player's blow is blocked and a boss's blow lands (the Config
+   flags are read, never copied). `Entity.service_shield_blocks` stays the one
+   predicate. One door it cannot reach was FOUND and is left for a later round:
+   `entities/enemy.gd:628 take_damage` overrides the base door without `super`,
+   so an ENEMY body reads neither this shield nor a status immunity. No dungeon
+   path shields an enemy today, so nothing in this round is inert because of it.
+7. **MEASURED.** `test_dungeon_seat` 51 checks, 0 failed (P2h meadow floor
+   (3.16, 0.0, -0.29) -> room floor (3.16, -160.0, -0.29); P8b hero, boss and
+   party all at y -160.00, gaps 0.00, both bodies `is_on_floor`); `test_instance_join`
+   green; `test_horde_events` 39, 0 (ring centre = room seat, floor 120 m under
+   the zone point); `test_shield_doors` 11, 0; `test_room_id_law`,
+   `test_room_board`, `test_zone_seam`, `test_instance_floor_point`,
+   `test_instance_release`, `test_boss_drop_path`, `test_instanced_boss_singleton`
+   green. Smoke: 18 passed, 1 failed (`test_road_surface`, the same 0.68x ratio
+   as round 125, and no road or terrain file in this round). Timings rows
+   updated; `test_shield_doors` 6 s is new.
+8. **OPEN.** (1) `test_road_surface` and `test_menu_bar_fit` (2 of 33 rows) are
+   still red from earlier rounds. (2) The enemy damage door above. (3) No live
+   pixel frame this round: the floor claim is measured in the gates, not seen.
+
+## 2026-12-14l -- round 127: a room's depth is its record's, and the enemy door reads the shield
+
+1. **THE SAME DUNGEON MOVED ON EVERY VISIT.** Round 126 took the room's depth
+   from the global instance counter (`room_storey` = `_next_instance_id`), so
+   the SAME dungeon stood at 120 m, then 160 m, then 200 m as rooms were
+   minted. The depth is now DATA: `ZoneData.instance_room_depth` (authored
+   120.0 in both dungeon records), read once through `ZoneManager._room_depth_of`
+   and subtracted by `room_space_point(point, depth_m)`. `ROOM_FLOOR_DEPTH_M`,
+   `ROOM_STOREY_GAP_M` and `room_storey` are deleted; `_next_instance_id` only
+   names ids. A record that authors no depth (an arena scene) keeps the seat it
+   derived, and a DUNGEON that forgets the field is refused a floor by name
+   instead of laying the hall over the village meadow. `test_room_id_law` now
+   proves the record's depth and that a second visit answers the same floor
+   line, and that the first room keeps its floor when the second leaves.
+2. **ONE FLOOR LINE, ONE SET OF GEOMETRY.** Two live rooms of one dungeon now
+   answer one line, so building a slab and a shell per room would stack two
+   collision plates and z-fight the walls. `_room_lines` keys each line by the
+   point, the hall span and the ink; the slab (`_make_room_slab`) and the shell
+   (`_build_room_shell`, now answering the node) are built ONCE and shared, and
+   `_free_room_line` frees them only when the last room on the line leaves.
+   `_room_floors`/`_room_shells` are pointers into that table.
+3. **THE ENEMY DAMAGE DOOR NOW READS THE SERVICE SHIELD.** The round-126
+   finding is fixed: `Enemy.take_damage` writes the health component directly,
+   so the base door's read never ran. It now calls the same static
+   `Entity.service_shield_blocks` after the corpse guard. `test_shield_doors`
+   leg J stages the REAL `res://entities/enemy.gd` body: 40-landing fails-first,
+   `instance_entry` -> 0 with unchanged health, after removal 40 lands again.
+4. **A DEATH IN A ROOM RESPAWNS ON THE ROOM'S FLOOR.** `RespawnService`
+   checked the globe branch first; a dungeon hero keeps the globe player
+   script, so `planet_up()` answered the shell and a room death came back on the
+   meadow ABOVE the room. The tracked room is now read before the globe, and the
+   answer is `InstanceService.dungeon_landing_point` -- the SAME 3 m-clear mark
+   the join door uses, so a body never wakes inside the boss. `test_dungeon_seat`
+   P8c reads the respawn point and the join landing as one point on the floor.
+5. **MEASURED.** 12 gates green, 0 failed: `test_room_id_law` 24 checks,
+   `test_shield_doors` 16 (leg J is new), `test_instanced_boss_singleton` 19,
+   `test_horde_events` 39, `test_dungeon_seat` 52 (P8c is new), and
+   `test_instance_join`, `test_room_board`, `test_zone_seam`,
+   `test_instance_release`, `test_instance_floor_point`, `test_boss_drop_path`,
+   `test_instance_seat` green. No pixel frame was taken, so the floor claim is
+   measured, not seen.
+6. **CONSEQUENCE, NAMED.** Two live rooms of the SAME dungeon share one height
+   and one floor line, so their bosses stand at the same point and a body in one
+   room can strike the other room's boss. No damage path filters by room. This is
+   the cost of a stable height (the map, a save and a respawn all need one). A
+   per-room damage filter or a third separation axis is a later round's work,
+   not a storey counted on every visit.
+7. **OPEN.** `test_road_surface` (0.68x ratio) and `test_menu_bar_fit` (2 of 33
+   rows) are still red from earlier rounds, with no road, terrain or menu-bar
+   file in this round.
+
+## 2026-12-14m -- round 128: one floor line, separate rooms, and the frame that shows it
+
+1. **HEIGHT FROM THE RECORD, APART ON THE FLOOR.** Round 127 took the height
+   from the zone record (`instance_room_depth`), so two live rooms of one dungeon
+   answered one point. Each live room now takes a free LATERAL slot among the
+   live rooms of its base zone (`room_slot`; 5 m steps, a 60 degree ring, a
+   wider ring past six). Slot 0 is the authored seat, and the y never moves.
+   `resolve_zone_or_room` answers `slot` and `boss_seat`, and
+   `SpawnService._room_floor_for` places the boss on it. Measured in
+   `test_instanced_boss_singleton` (20 checks): the two warden bosses stand at
+   (6.26, -120.00, -24.26) and (11.26, -120.00, -24.26) -- 5 m apart, same floor.
+2. **A BLOW MAY NOT CROSS A ROOM'S DOOR.** `ZoneManager.same_space` is the one
+   answer to "do these bodies share a space"; `damage_refusal` names the reason.
+   `Entity.room_damage_blocks` is the one static read, taken at the same three
+   doors as the service shield (`Entity`, `Enemy`, `HealthComponent`). The AoE
+   sweep (`combat_system.get_entities_in_hitbox`), a cast's target
+   (`skill.execute`) and a projectile's hostile/explosion sweep skip a body in
+   another room, so a refused blow is never reported as a hit. An UNTRACKED body
+   is not a place claim: it shares the space it stands in, which keeps scripted
+   stubs, a trap source and a not-yet-registered body working.
+3. **THE BRAIN READS THE SAME LAW.** `EnemyAI._is_valid_target` asks
+   `ZoneManager.same_space`, so a boss never chases a hero through a door it
+   cannot hit. `test_room_targeting` (12 checks, new) stages two rooms with real
+   bodies and their bosses: own-room accepted, other-room refused, open-world
+   refused, and the same body accepted again once moved into the room.
+4. **THE FRAME.** `probe_room_floor_frame.gd` (a pinned pixel receipt) boots the
+   real globe, seats a hero and a party member through the seat door, lets the
+   vault's boss stand, and photographs through the HERO'S OWN pivot camera:
+   `game/captures/agent/room_floor.png` (1280x720, gitignored). Measured in that
+   run: seat (3.16409, -120.0, -0.292646); hero (6.16409, -120.0, -0.292646)
+   `is_on_floor=true`; party (6.16409, -120.0, 2.707354) `is_on_floor=true`; boss
+   (3.21409, -120.0, -0.292646). The frame shows the dark green hall, the blue
+   floor slab, both player bodies and the Vault Warden with its nameplate, all on
+   one floor line. The probe extends the SAME 10 s entry shield to 600 s because
+   software rendering settles for longer than the grace (a boss killed the hero
+   in an earlier attempt and the frame showed a corpse).
+5. **MEASURED.** 20 gates green, 0 failed: `test_room_isolation` 12 (new),
+   `test_room_targeting` 12 (new), `test_instanced_boss_singleton` 20,
+   `test_room_id_law` 24, `test_shield_doors` 16, `test_dungeon_seat` 52,
+   `test_horde_events` 39, plus `test_instance_join`, `test_room_board`,
+   `test_zone_seam`, `test_instance_release`, `test_instance_floor_point`,
+   `test_boss_drop_path`, `test_instance_seat`, `test_hit_table`,
+   `test_combat_pipeline`, `test_damage_ranges`, `test_aggro_system`,
+   `test_enemy_attack_loop`, `test_horde_rewards`. `--lint-sets` green: both new
+   gates are in a set and the probe is pinned with its reason.
+6. **OPEN.** (1) `GuardAI._is_valid_target` overrides the target law and does not
+   read the room; a town guard is never in a dungeon today. (2) An ALREADY-held
+   target is not re-checked every frame if the body changes room. (3)
+   `test_road_surface` and `test_menu_bar_fit` stay red from earlier rounds. (4)
+   The frame is software-rendered and dark: a look receipt, never a performance
+   lane.
+
+## 2026-12-14n -- round 129: a boss drops the body that leaves, and two rooms in one frame
+
+1. **A HELD TARGET IS RE-CHECKED EVERY STEP.** The acquisition filter stops a
+   boss from PICKING a body in another room, but a body that left AFTER the boss
+   took it was still chased through the door. `EnemyAI._drop_target_out_of_room`
+   reads the one `ZoneManager.same_space` at the top of `_update_chase` and
+   `_update_combat`; a target that left is cleared and the brain returns to its
+   post. `test_room_targeting` H/H-2: a held hero hops to the other room, one
+   chase step drops it and the state is RETURN (14 checks).
+2. **THE TWO-ROOM FRAME.** `probe_two_rooms_frame.gd` (a pinned pixel receipt)
+   opens TWO rooms of the sunken vault, seats a hero in each, lets both bosses
+   stand, and shoots through the first hero's own pivot camera:
+   `game/captures/agent/two_rooms.png` (1280x720, gitignored). Measured:
+   hero_a y -120.00 and hero_b y -120.00 (both `is_on_floor`); boss_a
+   (4.774771, -120.0, 4.861542) and boss_b (9.774755, -120.0, 4.861542) -- 5.00 m
+   apart, same floor. The frame shows both "The Vault Warden" nameplates over
+   the two robed bodies, with Room A Hero and Room B Hero in front, all on one
+   floor.
+3. **THREE PARALLEL TASKS LANDED.** (a) `test_road_surface` is GREEN: the gate
+   compared two different slices of ground (on 5.28 vs off 7.73 m/s, grade and
+   gravity dominating); it now measures the same node and heading at 1.15x and
+   1.00x and reads 3.86 vs 3.35 = 1.15x exactly. (b) `test_menu_bar_fit` is
+   GREEN: every drawn row ended at x 228 while the gate's rect ended at 224 (the
+   panel's local offset mixed with the scroll's minimum width); `panel_pad()`
+   and `scroll_width_for()` state the width once, and the gate reads
+   `get_global_rect()` (83 checks). (c) `GuardAI` reads the room law: a target in
+   another room is refused, and a held target that leaves is dropped
+   (`_drop_target_out_of_room`), pinned in `test_guard_system` (40 checks).
+4. **MEASURED.** 10 gates green, 0 failed: `test_room_targeting` 14,
+   `test_room_isolation` 12, `test_guard_system` 40, `test_road_surface`,
+   `test_menu_bar_fit`, `test_aggro_system`, `test_enemy_attack_loop`,
+   `test_horde_rewards`, `test_instance_join`, `test_hud_layout`. `--lint-sets`
+   green: 755 runnable tests on disk, 38 pinned.
+5. **OPEN.** `GuardAI._is_valid_target` reads `target.health_component` without a
+   duck-typed guard (pre-existing; the room check runs before it). Both receipts
+   are software-rendered and dark: a look lane, never a performance lane.
+
+## 2026-12-14o -- round 130: the slot ring is guarded, and the room change is trimmed
+
+1. **THE RING NEVER LEAVES THE FLOOR.** A slab's half-span is `ROOM_HALL_M`
+   (20 m); the old ring reached 25 m by its fifth ring, so a 19th live room
+   would have minted a boss standing 5 m past the slab. `ROOM_SLOT_MAX_M`
+   (17.5 m) caps the reach, `room_slot_point` wraps a stored slot into the safe
+   rings, and `max_room_slots()` answers 18. `create_instance` asks
+   `_next_room_slot` BEFORE it mints an id, and refuses a full ring by name.
+   `test_room_isolation` F/F-2/F-3 (15 checks): 18 live rooms, every boss_seat
+   within 17.5 m of its seat and its own point, the 19th refused.
+2. **THE THREAT SWITCH KEEPS THE ROOM LAW.** `_update_combat` re-targeted
+   `threat_target` for a PLAYER without the room read, so a taunt could turn the
+   boss to a body behind the door for a tick. It now reads `_in_same_space`,
+   the one helper `_drop_target_out_of_room` also uses.
+3. **CUTS FROM THE FRESH-EYES REVIEW.** Deleted `probe_room_floor_frame.gd`
+   (superseded by `probe_two_rooms_frame.gd`, which shows the same floor and
+   more) and its pin (38 -> 37 pinned). `damage_refusal` answers the name
+   `cross_room`; the formatted sentence and `_body_label` had no reader.
+   `resolve_zone_or_room` reads the seat and radius from the room's own
+   `zone_data`, the record the slab is built from.
+4. **MEASURED.** 21 gates green, 0 failed: `test_room_isolation` 15,
+   `test_room_targeting` 14, `test_guard_system` 40, `test_road_surface`,
+   `test_menu_bar_fit` and the 16 room/combat/instance gates. `--lint-sets`:
+   754 runnable tests, 37 pinned. `git diff --check` clean.
+5. **NOT CUT, ON PURPOSE.** The two room gates still build their own rooms (~80
+   shared lines): one helper would tie two green gates to one fixture, and the
+   pair are its only readers. `_room_is_dungeon` (horde id) and the depth check
+   stay two reads -- the first says "dungeon", the second says "authors a
+   floor", and the second warns when the first is true and it is not. The
+   entry-reason literal in `death_features.gd` stays; it names the same contract
+   value `ROOM_ENTRY_REASON` holds, and a preload for one match arm is not a
+   cut.

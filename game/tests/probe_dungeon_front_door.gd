@@ -89,6 +89,24 @@ func _run() -> void:
 	_check("party members live in the instance roster", \
 		zm.get_instance(iid).get("players", []).size() == 3)
 
+	# -- the party LANDS on the room floor -------------------------------
+	# A join used to be a roster row: the hero stayed where it stood while the
+	# room believed it was inside. The front door now seats each admitted body
+	# through the ONE seat door (ZoneManager.seat_in_instance), so a player
+	# really stands on the room's own floor point and carries the room frame.
+	var room_seat: Dictionary = zm.resolve_zone_or_room(iid)
+	var seat: Vector3 = room_seat.get("seat", Vector3.ZERO)
+	var on_seat := true
+	var worst_gap := 0.0
+	var framed := true
+	for pid in ["dungeon_leader", "dungeon_buddy", "dungeon_idler"]:
+		var gap: float = (ents[pid].global_position as Vector3).distance_to(seat)
+		worst_gap = maxf(worst_gap, gap)
+		on_seat = on_seat and gap <= 2.0
+		framed = framed and bool(ents[pid].get("planar_seat"))
+	_check("the front door lands every member on the room floor (%s, worst gap %.2f m, planar_seat=%s)" % [
+		str(seat), worst_gap, str(framed)], on_seat and framed)
+
 	# ---- C. AFK backstop -------------------------------------------------
 	var returns: Array = []
 	isvc.dungeon_return_requested.connect(func(rmap): returns.append(rmap))
@@ -99,6 +117,12 @@ func _run() -> void:
 	for pid in ["dungeon_leader", "dungeon_buddy", "dungeon_idler"]:
 		_check("%s walked home to the dungeon bind" % pid, \
 			(ents[pid].global_position as Vector3).distance_to(dungeon.bind_point) < 0.01)
+		# Walking home is LEAVING the room: the room frame must go with the seat,
+		# or the body keeps the room's +Y for the rest of the session (the
+		# round-123 fall shape, one door over).
+		_check("%s left the room frame at the bind" % pid,
+			not bool(ents[pid].get("planar_seat")) \
+				and str(zm.get_entity_zone_id(ents[pid])) != iid)
 	_check("empty session closed", not isvc._dungeon_sessions.has(iid))
 
 	# ---- E. Activity keeps fighters in (test E before re-joining) -------

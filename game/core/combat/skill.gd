@@ -517,6 +517,12 @@ func execute(caster, target = null, ground_position: Vector3 = Vector3.ZERO, def
 	remaining_cooldown = cooldown * (1.0 - _cooldown_reduction_of(caster))
 	_track_cooldown()
 
+	# A ROOM IS THE WHOLE OF THE FIGHT: a cast aimed at a body in ANOTHER room on
+	# the same floor line hits nothing. The damage door refuses the blow; this
+	# keeps `targets_hit` and the on-hit payloads from claiming it landed.
+	if target != null and caster != null and Entity.room_damage_blocks(target, caster):
+		target = null
+
 	# Calculate damage
 	if get_damage_range().y > 0:
 		var actual_damage := calculate_damage(caster, target)

@@ -206,6 +206,11 @@ func _trigger_trap(trigger_entity: Entity) -> void:
 func _is_hostile(target: Entity) -> bool:
 	if source == null:
 		return true
+	# A ROOM IS THE WHOLE OF THE FIGHT: a shot never turns onto, chains to or
+	# splashes a body in ANOTHER room on the same floor line. The damage door
+	# refuses it anyway; this keeps the bounce and its hit event honest.
+	if Entity.room_damage_blocks(target, source):
+		return false
 
 	if _source_is_player:
 		return target.entity_type == Entity.EntityType.ENEMY
@@ -312,6 +317,8 @@ func _explode(position: Vector3) -> void:
 
 	for entity in nearby:
 		if entity == source:
+			continue
+		if source != null and Entity.room_damage_blocks(entity, source):
 			continue
 
 		var distance: float = position.distance_to(entity.global_position)

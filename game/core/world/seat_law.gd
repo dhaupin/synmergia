@@ -50,7 +50,8 @@ static func tilt_deg(node: Node3D, up: Vector3) -> float:
 ##      agent body, a unit fixture) and no ancestor carries one;
 ##   3. the session's local body.
 ## Null when nothing declares one -- a planar room or a bare fixture, where
-## world +Y is the truth.
+## world +Y is the truth. A node (or ancestor) declaring `planar_seat` is such
+## a room and stops the walk: its floor is world +Y, never a radial.
 ##
 ## PRESENCE answers "is there a frame", never the VALUE. A small globe (the
 ## 1200 m moon, the 100 m bench) sits on the world ORIGIN, so its centre is
@@ -62,9 +63,15 @@ static func planet_owner(node: Node) -> Node:
 	# The WORLD first. A body that carries its own copy of the centre (the hero,
 	# an agent body) reads a copy, and a copy must never overrule the scene that
 	# owns the frame: after a rebase the two would answer different centres.
-	var n: Node = node.get_parent()
+	var n: Node = node
 	while n != null:
-		if "planet_center" in n:
+		# A PLANAR room is a frame declaration too, and the nearest declaration
+		# wins: a dungeon boss parented under globe_world used to inherit the
+		# globe's radial and stand 90.0 deg off its own room floor. Measured
+		# in `test_dungeon_seat`.
+		if "planar_seat" in n and bool(n.planar_seat):
+			return null
+		if n != node and "planet_center" in n:
 			return n
 		n = n.get_parent()
 	# No world above the body: a copy it carries is the only frame it has.
@@ -75,8 +82,14 @@ static func planet_owner(node: Node) -> Node:
 	# session's frame: the local body the player walks in.
 	var tree: SceneTree = node.get_tree()
 	var pm: Node = tree.root.get_node_or_null("PlayerManager") if tree != null and tree.root != null else null
-	var local: Node = pm.local_player if pm != null and is_instance_valid(pm) else null
-	if local != null and "planet_center" in local:
+	# A FREED local body is not a frame. `PlayerManager.local_player` keeps
+	# pointing at a freed node after its owner is torn down (a booted globe
+	# handed back, a character screen), and assigning a freed instance to a
+	# typed Node is an ENGINE ERROR on every body's physics frame -- measured:
+	# 98 errors a second from nine dungeon enemies after a globe teardown, so
+	# the test's own log could not be read. Read it untyped, validate, THEN use.
+	var local = pm.get("local_player") if pm != null and is_instance_valid(pm) else null
+	if local != null and is_instance_valid(local) and "planet_center" in local:
 		return local
 	return null
 

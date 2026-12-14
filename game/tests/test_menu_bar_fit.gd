@@ -308,10 +308,22 @@ func _leg_visible_rect() -> void:
 	_check(right <= view.x, "the panel ends inside the frame (%.1f <= %.1f)" % [right, view.x])
 	var rows: Array = _rows()
 	var inside := 0
+	# THE PANEL'S OWN RECT, in ONE space: its global box is what a player sees.
+	# The old rect mixed the panel's LOCAL offset with the scroll's MINIMUM width,
+	# so it started 4 px early and ended 4 px short while every row really sat
+	# inside the drawn panel.
+	var r: Rect2 = panel.get_global_rect()
+	print("measured: panel %s, scroll %s, scroll min %s" % [
+		str(r), str(scroll.get_global_rect()), str(scroll.custom_minimum_size)])
 	for row in rows:
-		var r: Rect2 = Rect2(Vector2(panel.offset_left, panel.offset_top), scroll.custom_minimum_size)
-		if r.position.x <= row.global_position.x and row.global_position.x + row.size.x <= r.position.x + r.size.x + 0.5:
+		var fits: bool = r.position.x <= row.global_position.x \
+			and row.global_position.x + row.size.x <= r.position.x + r.size.x + 0.5
+		if fits:
 			inside += 1
+		else:
+			print("FAIL detail: row %s at x %.1f w %.1f, right %.1f > panel right %.1f" % [
+				row.name, row.global_position.x, row.size.x,
+				row.global_position.x + row.size.x, r.position.x + r.size.x])
 	_check(inside == rows.size() or rows.is_empty(),
 		"every row sits inside the panel's width (%d of %d)" % [inside, rows.size()])
 

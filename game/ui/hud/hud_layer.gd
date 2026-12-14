@@ -549,7 +549,30 @@ func _push_character_to_main_menu() -> void:
 			class_icon = str(cls.icon_path)
 			class_display = str(cls.display_name)
 
-	_main_menu_bar.update_character_info(data.display_name, data.level, class_icon, class_display)
+	# A LEVEL IS A LIVE FACT, NOT A SAVED ONE. The card was pushed once from the
+	# character RECORD, so a body that gained a level (through play, or through
+	# the agent door's `level_to` seam) left the card reading "Level 1" beside a
+	# self frame reading "Lv 10". Read the live body's level and follow it.
+	var live: Node = _live_hero()
+	var level: int = int(data.level)
+	if live != null and ("level" in live):
+		level = int(live.level)
+		if live.has_signal("leveled_up") and not live.leveled_up.is_connected(_on_live_hero_leveled):
+			live.leveled_up.connect(_on_live_hero_leveled)
+	_main_menu_bar.update_character_info(data.display_name, level, class_icon, class_display)
+
+
+## The body the local seat drives, when the world scene has one.
+func _live_hero() -> Node:
+	var tree := get_tree()
+	if tree == null or tree.current_scene == null:
+		return null
+	var body = tree.current_scene.get("player")
+	return body if body is Node and is_instance_valid(body) else null
+
+
+func _on_live_hero_leveled(_new_level: int) -> void:
+	_push_character_to_main_menu()
 
 
 func _toggle_world_map() -> void:

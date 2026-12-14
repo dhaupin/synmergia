@@ -650,6 +650,17 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	# answer with the request. Nothing happens, so nothing is reported.
 	if is_dead or (health_component != null and health_component._is_dead):
 		return 0
+	# THE SERVICE SHIELD IS EVERY BODY'S DOOR. This override writes the health
+	# component directly, so `Entity.take_damage`'s read never ran here: a room's
+	# entry grace or a respawn shield was granted, `is_invincible` answered true,
+	# and the hit still landed on an enemy body. One static read, the same one
+	# the base door takes.
+	if Entity.service_shield_blocks(self, source):
+		return 0
+	# A ROOM IS THE WHOLE OF THE FIGHT, and this override is the door a boss and
+	# a room mob really take a hit at.
+	if Entity.room_damage_blocks(self, source):
+		return 0
 	# GENERAL POWER SCALING: the world level law lands before armor (and
 	# before shields below), at the terminal receiver. This is what makes a
 	# level-5 attacker's hit on a level-50 bear genuinely smaller, even with

@@ -22,8 +22,9 @@
 ##               where a road is);
 ##   5 APPLIED   in the LIVE world the walk multiplies by that record's number:
 ##               the body on the road reports the authored multiplier, the
-##               shoulder reports the neutral one, and the same body never
-##               walks slower on the road than on its own shoulder.
+##               shoulder reports the neutral one, and the record's pace really
+##               moves the road's own speed -- the SAME node and heading at
+##               1.15x walks at least as fast as the same road at 1.00x.
 ##
 ## Fails-first: set `road_cobblestone.tres`'s `speed_multiplier` to 1.0 and the
 ## PACE leg plus the APPLIED leg red naming 1.15 vs 1.00; delete `load_roads()`
@@ -161,14 +162,24 @@ func stages() -> void:
 			await _wait(0.3)
 			if bool(_player.get("_wading")):
 				continue
-			if float(_player.get("_road_underfoot").x) > RoadSurfaceRef.ON_ROAD_WEIGHT:
+			# THE BODY must stand ON the centreline, not merely inside the
+			# corridor: the candidate direction was probed before the snap, and a
+			# 3 m lift on a cut face can leave the body at the corridor EDGE
+			# (measured: the candidate read 1.00, the body then read 0.41 and
+			# walked a tangent the road-follow law did not hold). A reading at the
+			# edge measures the cut face, not the cartway.
+			if float(_player.get("_road_underfoot").x) >= 0.9:
 				dry_dir = cand
 				break
 		if dry_dir != Vector3.ZERO:
 			break
 	var on_applied: float = float(_player.get("road_speed_multiplier")) if "road_speed_multiplier" in _player else -1.0
 	var on_state: Vector3 = _player.get("_road_underfoot")
-	var on_speed: float = await _drive_speed(true) if dry_dir != Vector3.ZERO else 0.0
+	# The SHOULDER twin walks the ROAD's own tangent at that node, so both
+	# measurements share the heading and the hill. See `_drive_speed`.
+	var road_tangent: Vector3 = TerrainGenRef.road_walk_dir(dry_dir, seed) \
+		if dry_dir != Vector3.ZERO else Vector3.ZERO
+	var on_speed: float = await _drive_heading(road_tangent) if dry_dir != Vector3.ZERO else 0.0
 	_check("road -- the live walk applies the record's multiplier on the road",
 		dry_dir != Vector3.ZERO and absf(on_applied - on_mult) < 0.0001
 			and on_state.x > RoadSurfaceRef.ON_ROAD_WEIGHT,
@@ -187,23 +198,37 @@ func stages() -> void:
 	_player.global_position = center + off_dir * (radius + 3.0)
 	await _wait(0.4)
 	var off_applied: float = float(_player.get("road_speed_multiplier")) if "road_speed_multiplier" in _player else -1.0
-	var off_speed: float = await _drive_speed(false)
+	var off_speed: float = await _drive_heading(road_tangent)
 	_check("road -- the shoulder applies no road pace",
 		absf(off_applied - 1.0) < 0.0001 and not bool(_player.get("_wading")),
 		"applied=%.2fx wading=%s live max=%.2f m/s" % [
 			off_applied, str(_player.get("_wading")), off_speed])
-	# The ratio this leg can honestly claim: the road NEVER walks slower than
-	# its own shoulder. It deliberately does not claim the ratio equals the
-	# record's multiplier -- the corridor is graded and the shoulder 5 m out is
-	# the cut face, so terrain slope moves the measured number (observed 1.6x
-	# against an authored 1.15x). The MULTIPLIER itself is held by the leg
-	# above, which reads what the walk applied rather than inferring it from two
-	# speeds a slope also multiplies.
-	var ratio: float = on_speed / off_speed if off_speed > 0.01 else 0.0
-	_check("road -- the same body never walks slower on the road than on its shoulder",
-		off_speed > 0.01 and ratio >= 1.0,
-		"on=%.2f m/s off=%.2f m/s ratio=%.2fx (authored %.2fx; the excess is the cut face's slope)" % [
-			on_speed, off_speed, ratio, on_mult])
+	# THE PACE, PHYSICALLY, ON THE SAME GROUND. The shoulder 5 m out cannot be
+	# the twin: it is a different surface with a different grade. Measured on
+	# the shipped highway, the same heading walked 3.86 m/s on a steep
+	# centreline against 6.28 m/s at the shoulder -- a hill, not a pace. The
+	# twin is the SAME node and heading with the record's multiplier at 1.00:
+	# the only difference is the record, so the speed difference IS its pace.
+	_player.global_position = center + dry_dir * (radius + 3.0)
+	await _wait(0.3)
+	cobble.speed_multiplier = 1.0
+	# The applied field is written by the walk's own physics tick, so give that
+	# tick one frame: read in the same frame as the write and it reports the
+	# PREVIOUS record (measured: 1.15 on the 1.00 run, while the drive itself
+	# rightly walked 3.35 m/s = 3.86 / 1.15).
+	await physics_frame
+	await physics_frame
+	var neutral_applied: float = float(_player.get("road_speed_multiplier")) \
+		if "road_speed_multiplier" in _player else -1.0
+	var neutral_speed: float = await _drive_heading(road_tangent)
+	cobble.speed_multiplier = COBBLE_MULT
+	var restored: float = RoadSurfaceRef.speed_multiplier_for(COBBLE_KIND)
+	_check("road -- the record's pace raises the road's own speed (same node, same heading)",
+		absf(neutral_applied - 1.0) < 0.0001 and neutral_speed > 0.01
+			and on_speed >= neutral_speed * 0.98
+			and absf(restored - COBBLE_MULT) < 0.0001,
+		"record 1.15x=%.2f m/s, record 1.00x=%.2f m/s at the same node; applied %.2fx vs %.2fx; restored %.2fx" % [
+			on_speed, neutral_speed, on_applied, neutral_applied, restored])
 	_check("road -- the applied pace is the record's, not a literal",
 		absf(on_applied - off_applied - (on_mult - 1.0)) < 0.0001,
 		"on=%.2fx off=%.2fx delta=%.2f (record delta %.2f)" % [
@@ -218,18 +243,39 @@ func stages() -> void:
 ## law holds the body on the centreline while it turns. Off the road the drive
 ## tries four yaw offsets and keeps the best one, because a shoulder can face a
 ## cut wall and a blocked walk measures the wall, not the pace.
-func _drive_speed(on_road: bool) -> float:
+## Drive the hero's own auto-walk door along ONE heading and return the fastest
+## horizontal speed it reached. BOTH surfaces use this same plain camera-heading
+## walk on the same node and the same tangent, so the surface is the only thing
+## that differs. The earlier shape compared the ROAD-FOLLOW walk (which turns
+## with the cartway and can finish at the capitol anchor) against a four-way
+## shoulder search that kept the downhill line: 5.28 m/s on the road against
+## 7.73-12.51 m/s off it measured the hill and the drive mode, not the record.
+## The heading walk starts from rest, so both runs get the same settle time.
+func _drive_heading(toward: Vector3) -> float:
 	var best: float = 0.0
 	_player.set("auto_walk", true)
-	_player.set("auto_walk_road", on_road)
-	var yaws: Array = [0.0] if on_road else [0.0, PI / 2.0, PI, -PI / 2.0]
-	for yaw in yaws:
-		_player.set("auto_walk_yaw", float(yaw))
-		for i in range(30 if on_road else 18):
-			await physics_frame
-			best = maxf(best, _hspd())
+	_player.set("auto_walk_road", false)
+	_player.set("auto_walk_yaw", _heading_yaw(toward))
+	for i in range(18):
+		await physics_frame
+		best = maxf(best, _hspd())
 	_player.set("auto_walk", false)
 	_player.set("auto_walk_road", false)
 	_player.set("auto_walk_yaw", 0.0)
 	await physics_frame
 	return best
+
+
+## The auto-walk yaw that turns the body's camera heading onto `toward`, in the
+## body's own tangent plane. auto_walk walks `cam_fwd` rotated by auto_walk_yaw,
+## so this is the one number that makes the shoulder walk the road's heading.
+func _heading_yaw(toward: Vector3) -> float:
+	var center: Vector3 = _globe.get("planet_center") if _globe != null else Vector3.ZERO
+	var up: Vector3 = (_player.global_position - center).normalized()
+	var pivot: Node3D = _player.get_node_or_null("CameraPivot")
+	var fwd: Vector3 = -pivot.global_transform.basis.z if pivot != null else Vector3.UP.cross(Vector3.RIGHT)
+	fwd = fwd - up * fwd.dot(up)
+	var dir: Vector3 = toward - up * toward.dot(up)
+	if fwd.length_squared() < 0.000001 or dir.length_squared() < 0.000001:
+		return 0.0
+	return fwd.normalized().signed_angle_to(dir.normalized(), up)

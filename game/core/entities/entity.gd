@@ -54,6 +54,14 @@ enum ControllerType {
 @export var entity_type: EntityType = EntityType.NPC
 @export var relation: Relation = Relation.NEUTRAL
 
+# A body stands in the frame of the PLACE it is in. A PLANAR room (an arena, a
+# dungeon, the royale valley -- the instance contract's frame) is not a patch
+# of the planet, so a body spawned for one must not inherit a radial from a
+# globe scene ancestor. The door that knows the zone declares this ONCE
+# (SpawnService._declare_room_frame) and SeatLaw reads it; a body that keeps
+# the default rides its world's planet frame.
+var planar_seat: bool = false
+
 # AI steering contract: the EnemyAI child writes the desired movement
 # vector each frame; concrete entities (Enemy) apply it in their
 # _physics_process. Zero vector = stand still.
@@ -235,6 +243,19 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	# the data's shield/immune fields are inert.
 	if _is_invincible():
 		return 0
+	# THE SERVICE SHIELD. `DeathFeatures` owns TIMED invincibility (a respawn, a
+	# safe zone, a room's entry grace) and its `should_block_damage` had NO
+	# caller: a granted shield read `is_invincible` true while the hit still
+	# landed (measured live: a 984-damage boss hit killed a hero one second
+	# after its room's entry shield was granted). Read here, at the one door a
+	# status-effect immunity is read at.
+	if service_shield_blocks(self, source):
+		return 0
+	# THE ROOM IS THE WHOLE OF THE FIGHT. Two live rooms of one dungeon share a
+	# floor line, so a sword reached the other room's boss; the tracked room is
+	# the one answer, read through the same static shape as the shield above.
+	if room_damage_blocks(self, source):
+		return 0
 	# GENERAL POWER SCALING: applied before shields so the pool absorbs the
 	# level-adjusted hit, and at the terminal receiver so every damage lane
 	# (hit table, projectile, DoT, trap) obeys the same world law.
@@ -289,6 +310,43 @@ func _apply_damage_reflect(source, damage: int) -> void:
 		return
 	if source.has_method("take_damage"):
 		source.take_damage(back, self, StatId.REFLECT_SCHOOL)
+
+## The TIMED shield a service grants (DeathFeatures). ONE predicate, TWO doors:
+## this body's own `take_damage` and `HealthComponent.take_damage` (the door a
+## player body really takes damage at). Kept separate from `_is_invincible`
+## because that one is a status-effect read, while this one asks the service
+## that owns the timer. Silent when the service is absent (a script bench).
+static func service_shield_blocks(body, source) -> bool:
+	if body == null or not is_instance_valid(body) or not ("entity_id" in body):
+		return false
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return false
+	var df = tree.root.get_node_or_null(NodePath("DeathFeatures"))
+	if df == null or not df.has_method("should_block_damage"):
+		return false
+	# PVP means another PLAYER's blow, which is the distinction the respawn
+	# shield's own law turns on. A boss is PvE, so a respawn shield that blocks
+	# only PvP must not stop it.
+	var pvp: bool = source != null and is_instance_valid(source) \
+		and ("entity_type" in source) and int(source.entity_type) == EntityType.PLAYER
+	return bool(df.should_block_damage(str(body.entity_id), source, pvp))
+
+
+## THE ROOM DAMAGE DOOR: a blow may not cross a room's door. ONE predicate, the
+## same static shape as `service_shield_blocks`, read at every damage door. A
+## script bench with no ZoneManager has no rooms, so nothing is blocked.
+static func room_damage_blocks(body, source) -> bool:
+	if body == null or not is_instance_valid(body) or source == null:
+		return false
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return false
+	var zm = tree.root.get_node_or_null(NodePath("ZoneManager"))
+	if zm == null or not zm.has_method("damage_refusal"):
+		return false
+	return str(zm.damage_refusal(source, body)) != ""
+
 
 ## True when any active status effect carries is_invincible.
 func _is_invincible() -> bool:

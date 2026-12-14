@@ -181,14 +181,20 @@ func _rating_data() -> BoutRatingData:
 	return _ratings_cache
 
 
-## Host a bout: room + linked seats + start timer.
-func _on_bout_assembled(zone_id: String, instance_id: String, team_a: Array, team_b: Array, stones: Dictionary = {}) -> void:
+## Host a bout: room + linked seats + start timer. This is the ONE door that
+## builds an ArenaInstance. `_on_bout_assembled` is the lobby's call; a DIRECT
+## join (the Rooms board's Join) has no assembly, and a room that is never
+## hosted is a room nobody can stand in. The `_hosted` guard answers true for an
+## instance that already has a room, so a second caller joins the live room
+## instead of building a second one over the same floor.
+func host_room(zone_id: String, instance_id: String, team_a: Array, team_b: Array,
+		stones: Dictionary = {}) -> bool:
 	if _hosted.has(instance_id):
-		return
+		return true
 	var zone = _zone(zone_id)
 	if zone == null:
 		GameLog.warn("BoutHostService: unknown zone %s; assembly dropped" % zone_id)
-		return
+		return false
 	var room = ArenaScene.new()
 	room.zone_data = zone
 	room.instance_id = instance_id
@@ -225,6 +231,29 @@ func _on_bout_assembled(zone_id: String, instance_id: String, team_a: Array, tea
 		deadline = minf(deadline, float(room.start_deadline_override))
 	var timer := get_tree().create_timer(deadline)
 	timer.timeout.connect(func(): _start_if_live(instance_id))
+	return true
+
+
+## The lobby's assembly call: the same door, nothing added.
+func _on_bout_assembled(zone_id: String, instance_id: String, team_a: Array,
+		team_b: Array, stones: Dictionary = {}) -> void:
+	host_room(zone_id, instance_id, team_a, team_b, stones)
+
+
+## Close a hosted room early: the last body left before the bout began. The
+## room NODE is freed so no floor and walls are left standing over the world,
+## and the book is dropped so a later assembly hosts a fresh room. A closed or
+## unknown bout answers false (nothing was open to close).
+func close_room(instance_id: String) -> bool:
+	var book: Dictionary = _hosted.get(instance_id, {})
+	if book.is_empty():
+		return false
+	_hosted.erase(instance_id)
+	var room = book.get("room")
+	if room != null and is_instance_valid(room):
+		room.queue_free()
+	GameLog.info("BoutHostService: bout %s closed with no fighters left" % instance_id)
+	return true
 
 
 ## Seat one linked fighter. Owner clarifier: the seat IS the player --

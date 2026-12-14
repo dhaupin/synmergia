@@ -230,27 +230,40 @@ func _show_empty(text: String) -> void:
 		_status.text = text
 
 
+## One row, and it FITS THE BOARD. A Label's minimum width is its whole text,
+## so a name line carrying name + state + action asked for more width than the
+## panel has: the box overflowed its seat, the state word was drawn under the
+## button and the button's own word ("Locked", "You are here") was cut in two
+## at the panel's edge. The fix is a division of who may shrink:
+##   - the NAME ellipsises and expands (it is the one part with spare letters),
+##   - the STATE gets its own caption line (three items never shared one line),
+##   - the BUTTON keeps its natural width and sits at the right edge,
+##   - the REFUSAL wraps on its own line under both, so it can never lie over a
+##     row or run past the panel.
 func _build_row(r: Dictionary) -> Control:
 	var zone_id: String = str(r.get("zone_id", ""))
 	var box := VBoxContainer.new()
 	box.name = "RoomRow_%s" % zone_id
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", UIStyles.space("xs"))
 	var head := HBoxContainer.new()
 	head.name = "RoomHead"
+	head.add_theme_constant_override("separation", UIStyles.space("sm"))
 	box.add_child(head)
 
 	var name_label := Label.new()
 	name_label.name = "RoomName"
 	name_label.text = "%s (L%d)" % [str(r.get("name", zone_id)), int(r.get("level_requirement", 1))]
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# clip_text makes the label's minimum width zero, so a long zone name can
+	# never push the button out; the ellipsis says the name was shortened.
+	name_label.clip_text = true
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	head.add_child(name_label)
-
-	var state := Label.new()
-	state.name = "RoomState"
-	state.text = "%s%s" % [str(r.get("state", "CLOSED")), " / cleared" if bool(r.get("cleared", false)) else ""]
-	head.add_child(state)
 
 	var btn := create_accessible_button("Enter", "Join %s" % str(r.get("name", zone_id)))
 	btn.name = "JoinButton"
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var refusal: String = str(r.get("refusal", ""))
 	var in_room: bool = bool(r.get("in_room", false))
 	if in_room:
@@ -261,14 +274,34 @@ func _build_row(r: Dictionary) -> Control:
 		# and the law's own words are on screen instead.
 		btn.text = "Locked"
 		btn.disabled = true
-		var why := Label.new()
-		why.name = "RoomRefusal"
-		why.text = refusal
-		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		box.add_child(why)
 	else:
 		btn.pressed.connect(_on_join.bind(zone_id))
 	head.add_child(btn)
+
+	# The room's own state, on its own caption line: the state and the seat
+	# count are what a player weighs before pressing, so they are read here
+	# instead of competing with the name for one line's width.
+	var state := Label.new()
+	state.name = "RoomState"
+	state.theme_type_variation = "CaptionLabel"
+	state.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var state_text: String = str(r.get("state", "CLOSED"))
+	if bool(r.get("cleared", false)):
+		state_text += " / cleared"
+	var capacity: int = int(r.get("capacity", 0))
+	if capacity > 0:
+		state_text += " -- %d/%d here" % [int(r.get("occupied", 0)), capacity]
+	state.text = state_text
+	box.add_child(state)
+
+	if refusal != "" and not in_room:
+		var why := Label.new()
+		why.name = "RoomRefusal"
+		why.text = refusal
+		why.theme_type_variation = "CaptionLabel"
+		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		why.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_child(why)
 	return box
 
 
@@ -401,6 +434,11 @@ func _on_join(zone_id: String) -> void:
 	var result: Dictionary = {}
 	if kind == "dungeon":
 		result = svc.join_dungeon(body, zone_id)
+	elif kind == "bout" and svc.has_method("join_bout"):
+		# A bout is a SCENE. `join_instance` only books a roster row, so the
+		# board read "in this room" while the hero still stood on the globe.
+		# This door hosts the room and MOVES the body onto the arena's seat.
+		result = svc.join_bout(body, zone_id)
 	else:
 		result = svc.join_instance(body, zone_id)
 	if bool(result.get("capacity_ok", false)):

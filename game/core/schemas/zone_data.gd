@@ -96,6 +96,13 @@ enum PvPZoneMode {
 # Zone is instanced (dungeons)
 @export var is_instanced: bool = false
 @export var instance_capacity: int = 0  # 0 = unlimited
+# THE ROOM'S OWN FLOOR: metres this zone's room stands under the seat it
+# derives. A dungeon is a zone RECORD with no scene, so the room, its boss and
+# its party would stand on the base zone's ground; the seat door drops them by
+# this depth so they share one floor line of their own. Authored DATA, so the
+# same dungeon sits at the same height on every visit. 0 = no room space of its
+# own (an arena's scene builds its floor).
+@export var instance_room_depth: float = 0.0
 # S9 lobby contract: seconds this zone's lobby waits for a full
 # party before auto-launching short-handed. 0 = the shared default
 # (InstanceContract.DEFAULT_ENTRY_DEADLINE; InstanceService reads it

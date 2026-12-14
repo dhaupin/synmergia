@@ -97,18 +97,43 @@ func _run() -> void:
 	_check(str(room_answer.get("kind", "")) == "room", "the room id resolves as a room")
 	var base_zone = ds.get_zone(ZONE)
 	var expected_seat: Dictionary = svc.instance_boss_position(base_zone)
-	var expected_pos: Vector3 = expected_seat.get("position", Vector3.ZERO)
+	# A room stands in its OWN space: the shelf floor dropped by the depth the
+	# zone record authors (`instance_room_depth`). The number is DATA, so the
+	# same dungeon answers the same floor line on every visit.
+	var depth: float = float(base_zone.instance_room_depth)
+	var expected_pos: Vector3 = zm.room_space_point(
+		expected_seat.get("position", Vector3.ZERO), depth)
+	_check(depth > 0.0 and expected_pos.y <= expected_seat.get("position", Vector3.ZERO).y - 100.0,
+		"the dungeon record authors its own room floor depth (%.1f m)" % depth)
 	_check(str(room_answer.get("base_zone_id", "")) == ZONE,
 		"and answers its BASE zone ('%s')" % str(room_answer.get("base_zone_id", "")))
 	_check(room_answer.get("zone", null) == base_zone,
 		"with the base zone record, not null")
 	_check((room_answer.get("seat", Vector3.ZERO) as Vector3).is_equal_approx(expected_pos)
 			and not expected_pos.is_zero_approx(),
-		"its seat is the shelf-derived floor (room=%s boss=%s)" % [
+		"its seat is the shelf floor in the room's own space (room=%s boss=%s)" % [
 			str(room_answer.get("seat", Vector3.ZERO)), str(expected_pos)])
 	_check(float(room_answer.get("radius", 0.0)) == float(base_zone.zone_radius),
 		"its radius is the base zone's (%.1f)" % float(room_answer.get("radius", 0.0)))
 	_check(zm.is_room_id(room), "and it IS a room")
+	# A ROOM'S HEIGHT IS THE RECORD'S, NOT A COUNT. The room used to stand one
+	# storey per live instance (the global id counter), so the same dungeon moved
+	# on every visit. A second visit must answer the very same floor line.
+	var revisit: String = str(zm.create_instance(ZONE, OWNER + "_revisit"))
+	var revisit_seat: Vector3 = Vector3.ZERO
+	if revisit != "":
+		revisit_seat = zm.resolve_zone_or_room(revisit).get("seat", Vector3.ZERO)
+	_check(revisit != "" and revisit_seat.is_equal_approx(expected_pos),
+		"a second visit to the same dungeon stands on the SAME floor (%s vs %s)" % [
+			str(revisit_seat), str(expected_pos)])
+	if revisit != "":
+		zm.destroy_instance(revisit)
+	# One floor line serves both rooms, so the geometry is shared: the room that
+	# leaves must not take the floor from the room still standing on it.
+	var kept_slab = zm._room_floors.get(room)
+	_check(kept_slab != null and is_instance_valid(kept_slab) \
+			and not (kept_slab as Node).is_queued_for_deletion(),
+		"the first room keeps its floor after the second visit leaves")
 
 	# --- 3. the horde asks the door, and rings the room's own seat -----------
 	var horde = root.get_node_or_null("HordeEventService")

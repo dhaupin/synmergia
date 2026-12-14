@@ -200,6 +200,52 @@ func _run() -> void:
 	_assert(alive_after == 0, "stop_horde swept every living mob")
 	_assert(horde.active_horde_in_zone("unzoned") == "", "swept horde is gone from the zone map")
 
+	# --- 7. A DUNGEON ROOM RINGS IN ITS OWN SPACE ------------------------
+	# A room is a zone RECORD, not a patch of the planet, and it stands a stated
+	# depth below the floor it derives from. The horde's ring must use the ROOM's
+	# own seat (`ZoneManager.resolve_zone_or_room`) and carry that seat's y, or a
+	# wave lands on terrain the room does not own.
+	var zm = root.get_node_or_null("ZoneManager")
+	var spawn = root.get_node_or_null("SpawnService")
+	if zm == null or spawn == null:
+		_assert(false, "ZoneManager and SpawnService are up, so the room ring was measured")
+	else:
+		var room_zone := "zone_dungeon_forest_depths"
+		var zone_res = load("res://data/zones/%s.tres" % room_zone)
+		if zone_res != null and zm.get_zone(room_zone) == null:
+			zm.register_zone(zone_res)
+		var room: String = str(zm.create_instance(room_zone))
+		var frame: Dictionary = zm.resolve_zone_or_room(room)
+		var seat: Vector3 = frame.get("seat", Vector3.ZERO)
+		var framed: bool = room != "" and str(frame.get("refusal", "")) == "" and not seat.is_zero_approx()
+		var ring: Array = horde._zone_center_radius(room)
+		var ring_center: Vector3 = ring[0] if ring.size() > 0 else Vector3.ZERO
+		_assert(framed and ring.size() == 2 and ring_center.is_equal_approx(seat),
+			"a room's horde ring stands on the room's OWN seat (ring %s, seat %s)" % [
+				str(ring_center), str(seat)])
+		var seed: Dictionary = spawn.instance_boss_position(zm.get_zone(room_zone))
+		var zone_floor: Vector3 = seed.get("position", Vector3.ZERO)
+		# The drop is the ZONE record's own depth (`instance_room_depth`), not a
+		# count of live rooms, so the same dungeon sits at the same height on
+		# every visit. Read duck-typed from the record the room was opened from.
+		var authored: float = 0.0
+		if zone_res != null and "instance_room_depth" in zone_res:
+			authored = float(zone_res.instance_room_depth)
+		_assert(framed and authored > 0.0 and absf((zone_floor.y - seat.y) - authored) < 0.01,
+			"the room is its own space: floor y %.1f is %.1f m below the zone's own point y %.1f (record %.1f m)" % [
+				seat.y, zone_floor.y - seat.y, zone_floor.y, authored])
+		var slot: Vector3 = horde._ring_slot(room, 0, 1, 5.0, seat, 0.0)
+		_assert(framed and absf(slot.y - seat.y) < 0.001,
+			"a ring slot carries the room floor's y (slot y %.2f, seat y %.2f)" % [slot.y, seat.y])
+		var slab = zm._room_floors.get(room)
+		var slab_y: float = -999.0
+		if slab != null and is_instance_valid(slab):
+			slab_y = (slab as Node3D).global_position.y
+		_assert(framed and absf(slab_y - seat.y) < 0.01,
+			"the room slab stands on that same floor line (slab y %.2f, seat y %.2f)" % [slab_y, seat.y])
+		if room != "":
+			zm.destroy_instance(room)
+
 	# --- 6. HordeBar widget --------------------------------------------------
 	var BarScript = load("res://ui/components/horde_bar.gd")
 	var bar: Control = BarScript.new()
@@ -209,6 +255,12 @@ func _run() -> void:
 
 	bar.show_horde_started("h1", "unzoned", 3)
 	_assert(bar.visible, "HordeBar shows on horde start")
+	# The bar is CENTRED by its anchors: `position = Vector2(-180, 120)` hung half
+	# of the player's one encounter widget off the left edge (a pixel frame read
+	# "ISTANCE_0 / 95% / 1 / 3").
+	var placed: Rect2 = bar.get_rect()
+	_assert(placed.position.x >= 0.0 and placed.size.x >= 300.0,
+		"the bar sits inside the canvas (x %.0f, width %.0f)" % [placed.position.x, placed.size.x])
 	bar.show_wave_started(2, 3)
 	_assert(bar.active_horde_id() == "h1", "bar tracks its horde id")
 	bar.show_wave_progress(7)

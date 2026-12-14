@@ -508,6 +508,16 @@ func planet_distance() -> float:
 ## instances never change the globe's radial ground).
 var planar_mode: bool = false
 
+## THE SEAT DECLARATION (the round-122 law, player half). A body that stands
+## in a PLANAR room carries this flag, set ONCE by the door that knows the
+## zone: `ZoneManager.add_to_instance` for a dungeon join, the room root for
+## an arena. A dungeon has no room NODE -- the joined hero keeps rendering as
+## a child of the globe scene -- so the body itself must say what place it is
+## in. Without the flag `SeatLaw.planet_up` hands it the globe's radial and
+## the hero stands 90 deg off the room floor, and the surface snap pulls it
+## back out to the planet. Measured in `test_dungeon_seat` P legs.
+var planar_seat: bool = false
+
 ## S12 glider: the state machine lives in the frame primitive; this
 ## body feeds it altitude + up and applies its vertical speed. The
 ## deployment setting is fed by PlayerConfig ("auto"/"manual").
@@ -919,7 +929,13 @@ func _physics_process(delta: float) -> void:
 	# because movement is a held action; a cheap length check per frame.
 	if is_local_player and Input.get_vector("move_left", "move_right", "move_forward", "move_back").length_squared() > 0.0001:
 		_touch_activity()
-	if planar_mode:
+	# THE SEAT DECIDES THE MOVEMENT LAW. `planar_mode` is the explicit swap
+	# flag (ScopeService owns it); the ONE seat law is the other door into the
+	# same branch, so a body that owns no planet frame stands in a room even
+	# when nothing flipped the flag. This is not only a tilt: the radial path
+	# also SNAPS the body to the planet surface, so a hero that joined a
+	# dungeon was pulled back out to the globe as well as laid on its side.
+	if planar_mode or not SeatLaw.has_planet_frame(self):
 		# Planar contract: -Y at InstanceContract.GRAVITY_FORCE, world up.
 		up_direction = Vector3.UP
 		# THE SEAT IS THE ROOM'S OWN FLOOR, and the view belongs to it. This
@@ -942,7 +958,14 @@ func _physics_process(delta: float) -> void:
 			horizontal = horizontal.move_toward(wish * walk_speed, walk_speed * 8.0 * delta)
 		else:
 			horizontal = horizontal.move_toward(Vector3.ZERO, walk_speed * 10.0 * delta)
-		vertical -= Vector3.DOWN * gravity_force * delta
+		# GRAVITY PULLS DOWN FROM THE ROOM FLOOR, the same shape the radial
+		# branch has (`vertical -= up * gravity_force * delta`, and the room's
+		# up IS world +Y). This line said `-= Vector3.DOWN * ...`, which
+		# ACCELERATED the body up at gravity_force: measured, a hero moved into
+		# an arena left the floor at y 2 m and climbed to y 64.9 in 150 frames.
+		# The sitting body hid it (the globe's surface snap pins a grounded
+		# body), an airborne one in a room does not.
+		vertical -= Vector3.UP * gravity_force * delta
 		velocity = horizontal + vertical
 		move_and_slide()
 		return

@@ -215,7 +215,7 @@ test_agent_body_lifecycle	28
 test_agent_coordinator	59
 test_agent_door_honesty	9
 test_agent_door_spec	32
-test_agent_driver	44
+test_agent_driver	60
 test_agent_party_bridge	9
 test_agent_roster	24
 test_agent_roster_panel	27
@@ -328,6 +328,7 @@ test_door_beat_loop	7
 test_dual_wield	6
 test_duel_service	7
 test_dungeon_portal	6
+test_dungeon_seat	42
 test_dungeon_second_beat	19
 test_e2e_flow	7
 test_economy_vault_refusal	5
@@ -423,9 +424,10 @@ test_instance_boss	6
 test_instance_completion	9
 test_instance_contract	7
 test_instance_floor_point	7
-test_instance_join	7
+test_instance_join	26
 test_instance_registry_order	6
 test_instance_release	6
+test_instance_seat	90
 test_instanced_boss_singleton	6
 test_intent_band	7
 test_interaction_modal	7
@@ -497,12 +499,12 @@ test_notification_settings	6
 test_notification_toast	7
 test_npc_anim_roots	7
 test_npc_box_size	9
-test_npc_stand	30
 test_npc_data_dir	6
 test_npc_menu_legs	9
 test_npc_panel_walkaway	8
 test_npc_press_one_door	9
 test_npc_seats	25
+test_npc_stand	30
 test_number_key_refusal	7
 test_offering_doors	9
 test_offline_persistence	8
@@ -572,10 +574,12 @@ test_reward_stream	9
 test_rig_animator	11
 test_rigstruct	8
 test_river_water_features	8
-test_road_surface	40
+test_road_surface	45
 test_rock_field	10
 test_room_board	8
-test_room_id_law	7
+test_room_id_law	6
+test_room_isolation	12
+test_room_targeting	7
 test_roster_and_dispatch	7
 test_scene_enemy_respawn	29
 test_scope_bands	7
@@ -597,6 +601,7 @@ test_shard_mesh_identity	7
 test_shard_mesh_topology	6
 test_shard_tuning	7
 test_shard_tuning_admin	6
+test_shield_doors	6
 test_shop_door	9
 test_shop_pane	8
 test_shop_panel_lifecycle	7
@@ -669,6 +674,7 @@ test_ui_signal_arity	13
 test_ui_theme	7
 test_ui_type_scale	7
 test_ultimate_slot	7
+test_underworld_seat	30
 test_vacuous_guard	6
 test_vault_balance	7
 test_vendor_balance	7

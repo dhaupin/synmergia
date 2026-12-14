@@ -101,6 +101,14 @@ func _on_health_depleted() -> void:
 func take_damage(amount: int, source = null, damage_type: String = "physical", is_crit: bool = false) -> int:
 	if _is_dead:
 		return 0
+	# THE TIMED SHIELD A SERVICE GRANTS (a respawn, a safe zone, a room's entry
+	# grace). A player body's real door is THIS component, not Entity.
+	# take_damage, so the read is here as well; the predicate is ONE function.
+	if Entity.service_shield_blocks(get_parent(), source):
+		return 0
+	# A ROOM IS THE WHOLE OF THE FIGHT (the same static read the body door takes).
+	if Entity.room_damage_blocks(get_parent(), source):
+		return 0
 
 	# GENERAL POWER SCALING: the world's level law lands at the terminal
 	# receiver, so every path (hit table, projectile, DoT, trap) scales

@@ -394,6 +394,19 @@ func _check_for_targets():
 	return null
 
 func _is_valid_target(target) -> bool:
+	# A ROOM IS THE WHOLE OF THE FIGHT. Two live rooms of one dungeon stand on
+	# one floor line (the zone record owns the height), so a boss in one room
+	# sits inside the other room's hall and well within aggro range; without
+	# this read it chases a hero through a door it cannot hit. ONE law answers
+	# "do these bodies share a space" (ZoneManager.same_space), asked here so
+	# the brain and the damage door cannot disagree. A script bench with no
+	# ZoneManager keeps the old open-world behaviour, and an untracked body is
+	# not a place claim (same_space says so).
+	var room_law = get_node_or_null("/root/ZoneManager")
+	if room_law != null and room_law.has_method("same_space") \
+			and not room_law.same_space(get_parent(), target):
+		return false
+
 	# Check if dead. Duck-typed: not every damager or candidate is a body
 	# (an environment source, a script stub, a bare Entity), so the property
 	# is asked for rather than assumed -- reading it blind aborted the whole
@@ -573,10 +586,38 @@ func _set_new_patrol_target() -> void:
 	var dist: float = randf() * 10.0 + 5.0
 	_patrol_target = _spawn_position + (axis_a * cos(angle) + axis_b * sin(angle)) * dist
 
+## Do this body and `other` share a space? The one room read
+## (`ZoneManager.same_space`), duck-typed so a brain in a bare test still runs.
+## A missing law shares: an absent service must not freeze every brain.
+func _in_same_space(other) -> bool:
+	if other == null or not is_instance_valid(other):
+		return false
+	var room_law = get_node_or_null("/root/ZoneManager")
+	if room_law == null or not room_law.has_method("same_space"):
+		return true
+	return room_law.same_space(get_parent(), other)
+
+
+## A HELD TARGET IS RE-CHECKED EVERY STEP. `_is_valid_target` guards
+## ACQUISITION only, so a body that LEFT the room after the boss took it was
+## still chased through a door the room law refuses. A target that left is
+## dropped before any movement or swing.
+func _drop_target_out_of_room() -> bool:
+	if _target == null or not is_instance_valid(_target):
+		return false
+	if _in_same_space(_target):
+		return false
+	_clear_target()
+	return true
+
+
 ## CHASE: Move toward target
 func _update_chase(delta: float) -> void:
 	var entity: Entity = get_parent()
 	if not entity or not _target:
+		set_state(AIState.RETURN)
+		return
+	if _drop_target_out_of_room():
 		set_state(AIState.RETURN)
 		return
 
@@ -617,6 +658,9 @@ func _update_combat(delta: float) -> void:
 	if not entity or not _target:
 		set_state(AIState.RETURN)
 		return
+	if _drop_target_out_of_room():
+		set_state(AIState.RETURN)
+		return
 
 	# Check if target is dead or invalid (test the TARGET's health, not
 	# ours; health_component is duck-typed -- bare Entity targets carry
@@ -634,7 +678,8 @@ func _update_combat(delta: float) -> void:
 	if entity.aggro_component:
 		var threat_target = entity.aggro_component.get_highest_threat_target()
 		if threat_target != null and threat_target != _target and is_instance_valid(threat_target):
-			if threat_target.entity_type == Entity.EntityType.PLAYER or _is_valid_target(threat_target):
+			if (threat_target.entity_type == Entity.EntityType.PLAYER \
+					or _is_valid_target(threat_target)) and _in_same_space(threat_target):
 				_set_target(threat_target)
 
 	var dist: float = entity.global_position.distance_to(_target.global_position)

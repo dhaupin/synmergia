@@ -383,6 +383,11 @@ func _process_hitboxes(_delta: float) -> void:
 
 func get_entities_in_hitbox(hitbox: HitboxData) -> Array:
 	var entities_in_range: Array = []
+	# A ROOM IS THE WHOLE OF THE FIGHT: a sweep must not select a body standing
+	# in ANOTHER room on the same floor line. The damage door would refuse the
+	# blow, but selecting it first would report a landed hit for a hit that
+	# never lands. The one static read, not a second copy of the room law.
+	var caster = get_entity(str(hitbox.owner_id)) if hitbox.owner_id != "" else null
 
 	for entity_id in registered_entities:
 		var entity = registered_entities[entity_id]
@@ -394,6 +399,8 @@ func get_entities_in_hitbox(hitbox: HitboxData) -> Array:
 		if entity is Node3D and not entity.is_inside_tree():
 			continue
 
+		if caster != null and Entity.room_damage_blocks(entity, caster):
+			continue
 		if entity.global_position.distance_to(hitbox.position) <= hitbox.size:
 			entities_in_range.append(entity)
 

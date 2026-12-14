@@ -43,6 +43,18 @@
 extends SceneTree
 
 const ZONE: String = "zone_dungeon_forest_depths"
+## The bout half of this gate: the arena a board Join can press.
+const ARENA: String = "zone_arena_coliseum"
+const ARENA_HERO: String = "arena_join_hero"
+## The world zone the hero stands in before it enters the bout.
+const HOME_ZONE: String = "zone_starter_plains"
+## The live world radius the shipped globe boots at.
+const OPEN_WORLD_M: float = 20000.0
+## A body's up matches world +Y within this on a room floor. A body on the
+## globe's radial measures ~90 deg away.
+const ROOM_TOL_DEG: float = 3.0
+## Two and a half seconds of the room's own gravity.
+const SETTLE_FRAMES: int = 150
 const A: String = "join_party_a"
 const B: String = "join_party_b"
 const C: String = "join_choice_c"
@@ -129,6 +141,32 @@ func _hero(pid: String, level: int) -> Node:
 		es.register_entity(body, null, pid)
 	_bodies.append(body)
 	return body
+
+
+## The up of a body's own frame against world +Y, in degrees. -1 = unreadable.
+func _up_deg(node: Node3D) -> float:
+	if node == null or not is_instance_valid(node):
+		return -1.0
+	var up: Vector3 = node.global_transform.basis.y
+	if up.length_squared() < 0.000001:
+		return -1.0
+	return rad_to_deg(up.normalized().angle_to(Vector3.UP))
+
+
+## The row's own press button, found the way a hand finds it (the room board's
+## node path, same as test_room_board reads).
+func _row_button(panel, zone_id: String) -> Button:
+	if panel == null:
+		return null
+	var box: Node = panel.get_node_or_null("Panel/Main/RoomScroll/RoomList/RoomRow_%s" % zone_id)
+	if box == null:
+		return null
+	for child in box.get_children():
+		if child is HBoxContainer:
+			for sub in child.get_children():
+				if sub is Button:
+					return sub
+	return null
 
 
 func _run() -> void:
@@ -341,7 +379,229 @@ func _run() -> void:
 	_check(zm._instances.size() == stranger_room_before,
 		"and the refused attempt minted no room")
 
+	# --- 7. the ARENA join moves the fighter -----------------------------
+	await _leg_bout_join(zm, svc, ds, board, pm)
+
+	# --- 8. the entry shield belongs to a DUNGEON ------------------------
+	await _leg_entry_shield(zm, svc, ds)
+
 	_finish()
+
+
+## Label-first spelling for the legs below (this file's `_check` takes the
+## verdict first; a label-first gate reads better in a long leg).
+func _gate(label: String, ok: bool, detail: String = "") -> void:
+	_check(ok, label, detail)
+
+
+## A BOUT IS A SCENE, and a booking never put a body inside one: pressing the
+## board's Join on the Coliseum booked a roster row, the row read "in this
+## room", and the hero still stood on the globe. These legs press the board's
+## own button and measure the body: it moves to the arena's authored seat, it
+## stands on the room floor (0 deg off +Y, not the globe's radial), it lands,
+## and leaving drops the frame and puts it back in its own zone.
+##
+## The control is the SAME body before the join (a real globe_player under the
+## globe scene): it stands ~90 deg off the room floor, so the after-leg cannot
+## pass by measuring nothing.
+func _leg_bout_join(zm, svc, ds, board, pm) -> void:
+	var es = root.get_node_or_null("EntityService")
+	var boot = load("res://tests/support/globe_boot.gd")
+	var GP: GDScript = load("res://entities/globe_player.gd")
+	var zone = ds.get_zone(ARENA) if ds != null else null
+	var ready_ok: bool = boot != null and GP != null and es != null and zone != null \
+		and board != null and pm != null
+	_gate("A0 the globe boot, a player body, the arena record and the board are up", ready_ok,
+		"boot=%s player=%s entities=%s arena=%s board=%s" % [str(boot != null),
+			str(GP != null), str(es != null), str(zone != null), str(board != null)])
+	if not ready_ok:
+		return
+	zm.register_zone(load("res://data/zones/%s.tres" % ARENA))
+	var globe: Node = await boot.boot(self, OPEN_WORLD_M)
+	if globe == null:
+		_gate("A0b the globe boots (the bout body was NOT measured)", false,
+			"res://scenes/worlds/globe_world.tscn at %.0f m" % OPEN_WORLD_M)
+		return
+	var hero: Node3D = GP.new()
+	hero.name = "ArenaJoinHero"
+	hero.entity_id = ARENA_HERO
+	hero.display_name = "ArenaJoinHero"
+	hero.level = 60
+	globe.add_child(hero)
+	await process_frame
+	es.register_entity(hero, null, ARENA_HERO)
+	var home_zone = zm.get_zone(HOME_ZONE)
+	if home_zone != null:
+		zm.entity_enter_zone(hero, home_zone)
+	var spawns: Array = zone.spawn_points
+	var seat: Vector3 = spawns[0] if not spawns.is_empty() else zone.bind_point
+	hero.global_position = seat + Vector3(18.0, 0.0, 18.0)
+	for _i in range(SETTLE_FRAMES):
+		await physics_frame
+	var before_deg: float = _up_deg(hero)
+	var before_pos: Vector3 = hero.global_position
+	var before_zone: String = str(zm.get_entity_zone_id(hero))
+	_gate("A1 fails-first: under the globe the hero stands on the globe's radial, not the room floor",
+		before_deg > 60.0, "%.1f deg off world +Y at %s" % [before_deg, str(before_pos)])
+
+	pm.set_local_player(hero)
+	board.open_board(ARENA_HERO)
+	await process_frame
+	var btn: Button = _row_button(board, ARENA)
+	_gate("A2 the board lists the arena with a button to press",
+		btn != null and not btn.disabled, "status='%s'" % board.status_line())
+	if btn == null:
+		es.unregister_entity(hero)
+		hero.queue_free()
+		await boot.teardown(globe, self)
+		return
+	btn.pressed.emit()
+	await process_frame
+	await process_frame
+	var room_id: String = str(zm.get_entity_zone_id(hero))
+	_gate("A3 pressing Join puts the body in a real room of the arena",
+		room_id != "" and zm.is_room_id(room_id)
+			and str(zm.get_instance(room_id).get("base_zone_id", "")) == ARENA,
+		"zone=%s status='%s'" % [room_id, board.status_line()])
+	var ars = root.get_node_or_null("ArenaRoomService")
+	var room = ars.room_by_id(room_id) if ars != null and room_id != "" else null
+	_gate("A4 the room is a HOSTED scene (a floor to stand on, not only a book)",
+		room != null and is_instance_valid(room), "room node=%s" % str(room))
+	var moved: float = hero.global_position.distance_to(seat)
+	_gate("A5 the body MOVED to the arena's own seat, not the spot it stood on",
+		moved > 0.5 and moved < 5.0 and before_pos.distance_to(seat) > 5.0,
+		"at %s, seat %s, gap %.2f m (was %s), parent '%s'" % [str(hero.global_position),
+			str(seat), moved, str(before_pos), str(hero.get_parent().name)])
+	_gate("A6 the body carries the room frame", bool(hero.get("planar_seat")),
+		"planar_seat=%s" % str(hero.get("planar_seat")))
+	for _i in range(SETTLE_FRAMES):
+		await physics_frame
+	var after_deg: float = _up_deg(hero)
+	_gate("A7 after the join the hero stands on the room floor",
+		after_deg >= 0.0 and after_deg < ROOM_TOL_DEG,
+		"%.2f deg off world +Y (was %.1f deg before the join)" % [after_deg, before_deg])
+	_gate("A8 the hero LANDED on the room's floor slab",
+		hero.is_on_floor() and absf(hero.global_position.y) < 2.0,
+		"is_on_floor=%s at y %.2f" % [str(hero.is_on_floor()), hero.global_position.y])
+
+	# -- the exit door ----------------------------------------------------
+	svc.leave_room(ARENA_HERO)
+	for _i in range(maxi(SETTLE_FRAMES / 4, 1)):
+		await physics_frame
+	var left_deg: float = _up_deg(hero)
+	_gate("A9 leaving drops the room frame (the globe's radial returns)",
+		not bool(hero.get("planar_seat")) and left_deg > 60.0,
+		"planar_seat=%s, %.1f deg off world +Y" % [str(hero.get("planar_seat")), left_deg])
+	# The zone NAME may be re-derived by the world's own zone scan for the
+	# restored seat (the boot village re-claims a body standing in it); what the
+	# door owes is that the body is out of the room and in a real world zone.
+	var left_zone: String = str(zm.get_entity_zone_id(hero))
+	_gate("A10 and puts the body back in a world zone (the room no longer owns it)",
+		left_zone != "" and not zm.is_room_id(left_zone),
+		"zone=%s (the zone it stood in before the join: %s)" % [left_zone, before_zone])
+	_gate("A11 the empty bout room is closed (no orphan scene left behind)",
+		not zm.is_room_id(room_id) and (room == null or not is_instance_valid(room)),
+		"room %s alive=%s" % [room_id, str(room != null and is_instance_valid(room))])
+	es.unregister_entity(hero)
+	hero.queue_free()
+	await boot.teardown(globe, self)
+
+
+## THE ENTRY SHIELD IS A DUNGEON'S, AND THE REVIEW THE USER ASKED FOR.
+##
+## The shield exists because a dungeon's boss stands on the landing point and
+## hit a hero about a second after a live join. Two things a grant can get
+## wrong, and both are measured here on real bodies through the real doors:
+##
+##   E1 a dungeon join leaves the shield UP (it blocks a PvE hit)
+##   E2 the body lands CLEAR of the room seat, so it is not inside the boss
+##   E3 leaving the room drops the room's own shield
+##   E4 the exit does NOT touch a shield it does not own: a respawn shield
+##      survives the exit, and it still blocks only what a respawn blocks
+##      (PvP yes, PvE no -- the room's shield blocks both, which is the point)
+##   E5 a BOUT gets no entry shield at all: an arena is PvP and has its own
+##      countdown, so a ten-second shield there would swallow the first blows
+##
+## E5 is the fails-first leg for the scope: pass no id to the grant and the
+## arena body comes up invincible.
+func _leg_entry_shield(zm, svc, ds) -> void:
+	var df = root.get_node_or_null("DeathFeatures")
+	_gate("E0 DeathFeatures is up (the entry shield was NOT measured)", df != null,
+		"DeathFeatures=%s" % str(df != null))
+	if df == null or zm == null or svc == null or ds == null:
+		return
+	var e = await _hero("join_shield_e", 60)
+	var f = await _hero("join_shield_f", 60)
+	var g = await _hero("join_shield_g", 60)
+	var home = zm.get_zone("zone_starter_plains")
+	for body in [e, f, g]:
+		body.global_position = Vector3(400, 0, 400)
+		if home != null:
+			zm.entity_enter_zone(body, home)
+	await process_frame
+
+	var room: String = str(zm.create_instance(ZONE, "join_shield_owner"))
+	_gate("E1a a third dungeon room opens for the shield legs", room != "",
+		"create_instance(%s) -> '%s'" % [ZONE, room])
+	if room == "":
+		return
+	svc._force_instance(ZONE, room)
+	var joined: Dictionary = svc.join_dungeon(e, ZONE)
+	var eid: String = str(e.entity_id)
+	var room_frame: Dictionary = zm.resolve_zone_or_room(room)
+	var seat: Vector3 = room_frame.get("seat", Vector3.ZERO)
+	_gate("E1 a dungeon join leaves the body with the entry shield up",
+		bool(joined.get("capacity_ok")) and df.is_invincible(eid)
+			and df.get_invincibility_remaining(eid) > 5.0
+			and df.should_block_damage(eid, null, false),
+		"joined=%s invincible=%s remaining=%.2fs blocks a PvE hit=%s" % [
+			str(bool(joined.get("capacity_ok"))), str(df.is_invincible(eid)),
+			df.get_invincibility_remaining(eid), str(df.should_block_damage(eid, null, false))])
+	var gap: float = e.global_position.distance_to(seat)
+	_gate("E2 a solo dungeon body lands clear of the room seat (the boss stands there)",
+		gap >= 2.0 and gap <= 6.0 and absf(e.global_position.y - seat.y) <= 2.0,
+		"landed %s, seat %s, gap %.2f m, height over the room floor %.2f m" % [
+			str(e.global_position), str(seat), gap, e.global_position.y - seat.y])
+
+	var remaining_before: float = df.get_invincibility_remaining(eid)
+	svc.leave_room(eid)
+	_gate("E3 leaving the dungeon drops the room's own shield",
+		not df.is_invincible(eid),
+		"remaining before %.2fs, after %.2fs, still tracked in the room: %s" % [
+			remaining_before, df.get_invincibility_remaining(eid),
+			str(str(zm.get_entity_zone_id(e)) == room)])
+
+	# The control the user asked for: a shield the room does NOT own.
+	var fid: String = str(f.entity_id)
+	var booked: bool = zm.add_to_instance(f, room)
+	df.grant_invincibility(fid, 5.0, "respawn")
+	var respawn_before: float = df.get_invincibility_remaining(fid)
+	svc.leave_room(fid)
+	_gate("E4 the room exit does not touch a shield it does not own (respawn survives)",
+		booked and df.is_invincible(fid)
+			and not df.should_block_damage(fid, null, false)
+			and df.should_block_damage(fid, null, true)
+			and df.get_invincibility_remaining(fid) > 0.0,
+		"respawn %.2fs -> %.2fs; blocks PvE=%s, blocks PvP=%s" % [respawn_before,
+			df.get_invincibility_remaining(fid), str(df.should_block_damage(fid, null, false)),
+			str(df.should_block_damage(fid, null, true))])
+
+	# A bout is PvP: the seat door must grant nothing there.
+	var bout_room: String = str(zm.create_instance(ARENA, "join_shield_bout_owner"))
+	var arena_zone = ds.get_zone(ARENA)
+	var bout_seat := Vector3.ZERO
+	if arena_zone != null and "spawn_points" in arena_zone and arena_zone.spawn_points.size() > 0:
+		bout_seat = arena_zone.spawn_points[0]
+	var bout_ok: bool = bout_room != "" and zm.seat_in_instance(g, bout_room, bout_seat)
+	var gid: String = str(g.entity_id)
+	_gate("E5 a bout join grants NO entry shield (the arena keeps its own grace rule)",
+		bout_ok and not df.is_invincible(gid),
+		"seated=%s invincible=%s blocks a PvE hit=%s at %s" % [str(bout_ok),
+			str(df.is_invincible(gid)), str(df.should_block_damage(gid, null, false)),
+			str(g.global_position)])
+	if bout_room != "":
+		zm.destroy_instance(bout_room)
+	zm.destroy_instance(room)
 
 
 func _finish() -> void:

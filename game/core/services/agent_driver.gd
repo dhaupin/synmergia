@@ -812,6 +812,8 @@ func _act_verb(verb: String, args: Dictionary, principal: String = "") -> Dictio
 			return _verb_interact(player)
 		"walk_to":
 			return _verb_walk_to(args, player)
+		"level_to":
+			return _verb_level_to(args, player)
 		"see":
 			return _verb_see(args)
 	if args.has("verb"):
@@ -873,6 +875,45 @@ func _verb_move(args: Dictionary, body: Node) -> Dictionary:
 ## the caller unable to tell a clean walk from a dropped input.
 func _move_answer(fwd: float, strafe: float, sprint: bool) -> Dictionary:
 	return {"ok": true, "reason": "", "forward": fwd, "strafe": strafe, "sprint": sprint}
+
+
+## level_to -- the LOOK LANE's seam into authored content. A pixel client boots
+## a fresh hero at level 1, and the dungeon gate is AUTHORED at 10 and 20, so a
+## receipt frame could never stand in a dungeon. The seam does NOT lower a gate:
+## it raises the HERO through its own experience door (`add_experience`, the same
+## call a kill and a quest pay through, so the level curve, the stat growth and
+## the HUD all move together). The gate is then met, not bypassed.
+##
+## Args: {level: 10} (or {to: 10}). Refused BY NAME below level 1, above the
+## curve's own cap, and on a body that cannot earn experience. It answers the
+## level before and after, so a caller reads a real change, never an ok:true.
+const LEVEL_TO_MAX_STEPS := 120
+
+func _verb_level_to(args: Dictionary, body: Node) -> Dictionary:
+	var target: int = int(args.get("level", args.get("to", 0)))
+	if target <= 0:
+		return {"ok": false, "reason": "level_to needs a target level ('{\"level\": 10}')"}
+	if body == null:
+		return {"ok": false, "reason": "level_to needs a live body"}
+	if not body.has_method("add_experience") or not ("experience_to_next_level" in body):
+		return {"ok": false, "reason": "body cannot earn experience (no add_experience / experience_to_next_level)"}
+	if not ("level" in body):
+		return {"ok": false, "reason": "body cannot earn experience (no level field)"}
+	var cap: int = LevelCurve.max_level()
+	if target > cap:
+		return {"ok": false, "reason": "level %d is above the curve's cap (%d)" % [target, cap]}
+	var before: int = int(body.level)
+	var steps: int = 0
+	while int(body.level) < target and steps < LEVEL_TO_MAX_STEPS:
+		var need: int = int(body.experience_to_next_level)
+		if need <= 0:
+			return {"ok": false, "reason": "level %d carries no next-level cost" % int(body.level), "level_before": before, "level_after": int(body.level)}
+		body.add_experience(need)
+		steps += 1
+	var after: int = int(body.level)
+	if after < target:
+		return {"ok": false, "reason": "the experience door stopped at level %d after %d step(s)" % [after, steps], "level_before": before, "level_after": after}
+	return {"ok": true, "reason": "", "level_before": before, "level_after": after, "steps": steps}
 
 
 ## stop(): an agent body zeroes its virtual stick; the human's body releases

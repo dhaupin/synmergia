@@ -713,7 +713,50 @@ next to a styled one. The audit and the migration ladder live in
   **0.00 deg** off their radial with a **90.0 deg** negative control. The hero's pivot has one builder too
   (`_place_camera_pivot`), called by the spherical AND the planar branch: the
   planar branch used to return before the stand and the pivot rebuild, so a room
-  kept the globe seat's tilt.
+  kept the globe seat's tilt. Round 122 added the OTHER half of the same law: a
+  PLANAR room has no planet frame at all. `Entity.planar_seat` is the one
+  declaration (set by `SpawnService._declare_room_frame` -- which asks
+  `ZoneManager.is_room_zone` and calls `ZoneManager.declare_room_frame`, ONE
+  owner for both the spawn door and the seat door -- and by `ArenaInstance`'s
+  own root), and `SeatLaw.planet_owner` stops its ancestor walk there. The defect it fixes was
+  measured: the spawn doors parent under `current_scene`, so a dungeon boss
+  hosted in the globe scene inherited the globe's radial and stood **90.0 deg**
+  off its own room floor; with the declaration it stands **0.00 deg**, and the
+  same body WITHOUT it still measures **90.0 deg** (fails-first). The family
+  gates are `test_underworld_seat` (wildlife off the pole, **0.00 deg**, control
+  **90.0**), `test_instance_seat` (three rooms, every body **0.00 deg** off +Y)
+  and `test_dungeon_seat` (two rooms, nine bodies **0.00 deg**), beside
+  `test_world_orientation` and `test_moon_seat`.
+  Round 123 finished the law for the PLAYER, the one body a room never spawns.
+  A joined hero keeps rendering as a child of the globe scene (the
+  floating-origin anchor) and a dungeon has no room NODE, so the door that
+  seats the body declares the frame ON the body
+  (`ZoneManager.seat_in_instance` -> `_declare_room_frame`) and `entity_exit_zone`
+  drops it. Measured on ONE real player body in a real globe scene, before and
+  after the seat: **90.0 deg** off the room floor, then **0.00 deg**, then
+  **90.2 deg** again after the exit. A JOIN ALONE must declare NOTHING: the
+  Rooms board's join only books a roster, and the round-123 eyes caught that
+  shape as a live fall (a hero declared to be in a room it was not in stood on
+  +Y over the globe and fell out of the world). The same round fixed the room's
+  GRAVITY SIGN: the planar branch subtracted `Vector3.DOWN * gravity_force`,
+  i.e. it ACCELERATED a moved-in hero upward (measured: y 2 -> 64.9 m in 150
+  frames, never landing); it now pulls along `-up`, the same shape the radial
+  branch has. `test_dungeon_seat` P legs and `test_instance_seat` S10 legs pin
+  both halves (fails-first included) on real bodies in a real globe scene.
+  Round 124 gave that door its LIVE caller and found the rest of the law around
+  it. `InstanceService.join_dungeon` (the Rooms board's Join) seats every body it
+  admits at the room's derived seat, so a player really lands on the floor. A
+  ROOM NEEDS A FLOOR: a dungeon is a zone record with no scene, so the body put
+  on the floor line fell out of the world (measured y -4.6 -> -71.6, `is_on_floor`
+  false) -- `ZoneManager.create_instance` now builds the room's own slab, and
+  ONLY for a dungeon room, because an arena room is a scene with its own floor
+  and the first cut of that law laid a 240 m invisible plate 2 m over the spawn
+  village. `seat_in_instance` is now the whole door: it refuses a body with no
+  id by name (a plain `Node3D` used to raise an engine error), resolves a zero
+  point from the room and refuses a seatless room by its own refusal, and keeps
+  ONE body in ONE room (a hop used to burn a seat in both). The RETURN is an
+  exit too: `_return_members` released the seat but left the body tracked in the
+  room with the frame on -- the same fall shape one door over.
 
 - **`(-dir).slide(dir)` is ZERO, and a zero vector is a silent refusal.**
   `_face_npc` turned a body "toward the plaza" with `(−dir).slide(up)` where

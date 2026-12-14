@@ -250,8 +250,14 @@ static func row_fit_width(btn: Button) -> float:
 		pad = UIStyles.space("md") * 2.0
 	return ceilf(text_w + pad)
 
-## The panel's width for a set of rows: the widest row plus the scrollbar.
-## `rows` is a list of Buttons.
+## The panel's own content padding on ONE side: the same rung its stylebox is
+## built with (`create_panel_style(..., "xs")`), so the declared width and the
+## drawn width are one number, never 4 px apart.
+static func panel_pad() -> float:
+	return UIStyles.space("xs")
+
+## The panel's width for a set of rows: the widest row plus the scrollbar plus
+## the panel's own padding on both sides. `rows` is a list of Buttons.
 static func panel_width_for(rows: Array) -> float:
 	var widest: float = 0.0
 	for row in rows:
@@ -259,7 +265,13 @@ static func panel_width_for(rows: Array) -> float:
 			widest = maxf(widest, row_fit_width(row as Button))
 	if widest <= 0.0:
 		return MIN_MENU_W
-	return maxf(MIN_MENU_W, widest + SCROLLBAR_ALLOWANCE)
+	return maxf(MIN_MENU_W, widest + SCROLLBAR_ALLOWANCE + panel_pad() * 2.0)
+
+## The scroll frame's width: the panel's width less its padding on both sides.
+## The ONLY place that subtraction lives, so the panel and the box inside it
+## cannot disagree by a padding again.
+static func scroll_width_for(rows: Array) -> float:
+	return maxf(0.0, panel_width_for(rows) - panel_pad() * 2.0)
 
 ## The height a list may use: the canvas share, never past the frame's own
 ## bottom edge. The old `maxf(300, ...)` floor claimed 300 px under a bar at
@@ -297,7 +309,7 @@ func _refit_rows() -> void:
 	if _expanded_panel != null and is_instance_valid(_expanded_panel):
 		_expanded_panel.custom_minimum_size = Vector2(w, _expanded_panel.custom_minimum_size.y)
 	if _expanded_scroll != null and is_instance_valid(_expanded_scroll):
-		_expanded_scroll.custom_minimum_size = Vector2(w - UIStyles.space("xs"), _expanded_scroll.custom_minimum_size.y)
+		_expanded_scroll.custom_minimum_size = Vector2(scroll_width_for(rows), _expanded_scroll.custom_minimum_size.y)
 	_apply_list_cap()
 
 ## Re-solve the list's height for the CURRENT frame: a resized window or a
@@ -625,7 +637,7 @@ func _create_expanded_panel() -> void:
 	var scroll_frame: VBoxContainer = ScrollFrame.new()
 	scroll_frame.name = "MenuScroll"
 	scroll_frame.custom_minimum_size = Vector2(
-		panel_width_for(_menu_items.get_children()) - UIStyles.space("xs"),
+		scroll_width_for(_menu_items.get_children()),
 		list_height(item_heights, row_h, max_menu_h))
 	scroll_frame.set_content(_menu_items)
 	_expanded_panel.add_child(scroll_frame)
