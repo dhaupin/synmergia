@@ -161,8 +161,14 @@ func _leg_press() -> void:
 	_check(npc_script != null, "the NPC entity script loads")
 	if npc_script == null:
 		return
-	for pair in [[FORGE_NPC, 1], [BENCH_NPC, 2]]:
-		var ndata = load(str(pair[0]))
+	# ONE PRESS, ONE DOOR (round 117). `NPCEntity.primary_include()` is the one
+	# owner of "which include the key opens": the prompt and the press read the
+	# SAME entry, where `on_interact` used to dispatch every include and the
+	# smithy opened shop + smithy + forge bench in one frame. Both bench hosts
+	# list a VENDOR first, so a press here opens the shop and must NOT also open
+	# a bench -- the bench is the Craft row's door.
+	for npc_path in [FORGE_NPC, BENCH_NPC]:
+		var ndata = load(str(npc_path))
 		var body := StubBody.new()
 		body.name = "GateOfferingBody"
 		root.add_child(body)
@@ -174,11 +180,29 @@ func _leg_press() -> void:
 		await process_frame
 		npc.call("on_interact", body)
 		await process_frame
-		_check(body.opened_station == int(pair[1]),
-			"a press on %s opens the bench at station %d (asked for %d)"
-				% [str(pair[0]).get_file(), int(pair[1]), body.opened_station])
+		_check(body.opened_station == -99,
+			"one press on %s opens ONE door (its first include is a shop, so no bench was asked: %d)"
+				% [str(npc_path).get_file(), body.opened_station])
 		npc.queue_free()
 		body.queue_free()
+		await process_frame
+	# The record's own station still reaches the body's ONE station door -- the
+	# Craft row's door, driven with the station the record authors.
+	for pair in [[FORGE, 1], [BENCH, 2]]:
+		var record = load(str(pair[0]))
+		var params: Dictionary = record.get("service_params") if record != null else {}
+		var station := int(params.get("station", -1))
+		_check(record != null and station == int(pair[1]),
+			"%s authors station %d (read %d)" % [str(pair[0]).get_file(), int(pair[1]), station])
+		var body2 := StubBody.new()
+		body2.name = "GateStationBody"
+		root.add_child(body2)
+		await process_frame
+		body2.call("open_crafting_station", station)
+		_check(body2.opened_station == int(pair[1]),
+			"the record's station %d reaches the body's one door (got %d)"
+				% [int(pair[1]), body2.opened_station])
+		body2.queue_free()
 		await process_frame
 
 

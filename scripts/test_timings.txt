@@ -311,7 +311,7 @@ test_daily_reset	6
 test_damage_numbers_fade	6
 test_damage_ranges	7
 test_damage_return	7
-test_damage_school_ink	9
+test_damage_school_ink	8
 test_data_family_parity	6
 test_data_naming_lint	9
 test_dead_cannot_cast	7
@@ -497,6 +497,7 @@ test_npc_box_size	9
 test_npc_data_dir	6
 test_npc_menu_legs	9
 test_npc_panel_walkaway	8
+test_npc_press_one_door	9
 test_npc_seats	25
 test_number_key_refusal	7
 test_offering_doors	9
@@ -563,6 +564,7 @@ test_respawn_clock	9
 test_respawn_live	90
 test_respawn_zone_config	7
 test_revive_cast_law	7
+test_reward_stream	9
 test_rig_animator	11
 test_rigstruct	8
 test_river_water_features	8

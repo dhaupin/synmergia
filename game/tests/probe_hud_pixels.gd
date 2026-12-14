@@ -101,6 +101,17 @@ func _shot(name: String) -> Image:
 		_fails += 1
 		_checks += 1
 		return img
+	# MEASURE IN CANVAS SPACE. The project stretches a 1280x720 canvas into the
+	# window, so at an 800x450 glass the capture is 800x450 pixels while every
+	# rect a leg authors is in canvas units. The first 800x450 run measured a
+	# band around a body at canvas (640, 206) at frame pixel (640, 206) -- empty
+	# sky -- and read 0 ink for a float that really drew. The saved PNG keeps the
+	# FRAME's own size (it is the receipt); the copy every leg measures is scaled
+	# back to the canvas so the rects keep their meaning. NEAREST, never a blend:
+	# the ink legs compare a glyph's core against an authored colour.
+	var canvas := Vector2i(root.get_visible_rect().size)
+	if img.get_width() != canvas.x or img.get_height() != canvas.y:
+		img.resize(canvas.x, canvas.y, Image.INTERPOLATE_NEAREST)
 	var st := _frame_stats(img)
 	print("  wrote %s  (%dx%d, ink=%.2f, colours=%d)" % [
 		path, st["w"], st["h"], st["ink"], st["colours"]])
@@ -623,8 +634,134 @@ func _leg_damage_float() -> bool:
 			"floats=%d red pixels %d (baseline %d)" % [
 				_damage_floats(dn).size(), back_hits, base_hits]) and ok
 
+	ok = await _leg_school_ink(dn, target, hero, band) and ok
+
 	if added_camera:
 		cam.queue_free()
 	hud.queue_free()
+	await _wait_frames(1)
+	return ok
+
+
+## THE SCHOOL INK, IN PIXELS (round 117). The school ink was proven by a label's
+## `font_color` only, and the file that drew it used to paint every school in the
+## physical red. Here one FIRE blow and one FROST blow go through the shipping
+## path (`take_damage` -> `EventHub.damage_dealt` -> the bridge -> the float) and
+## the rendered frame is counted for each school's own authored ink:
+##   - the fire blow adds FIRE ink and no frost ink
+##   - the frost blow adds FROST ink and no fire ink
+##   - neither adds the PHYSICAL red, which is the defect this closes
+## A GLYPH pixel is a pixel the blow CHANGED. The float fades (modulate.a), so a
+## core pixel is never the exact authored colour and an exact-colour count reads
+## zero; the changed set is the glyph plus its antialiased fringe.
+const GLYPH_DELTA := 0.06
+
+
+## The pixels inside `rect` that the blow changed, split by the family the ink
+## belongs to: WARM (red over green over blue -- physical and fire) and COLD
+## (blue over red -- frost).
+func _glyph_pixels(before: Image, after: Image, rect: Rect2) -> Dictionary:
+	var warm: Array = []
+	var cold: Array = []
+	if before == null or after == null:
+		return {"warm": warm, "cold": cold}
+	var x0 := int(maxf(rect.position.x, 0.0))
+	var y0 := int(maxf(rect.position.y, 0.0))
+	var x1 := int(minf(rect.end.x, float(minf(after.get_width(), before.get_width()) - 1)))
+	var y1 := int(minf(rect.end.y, float(minf(after.get_height(), before.get_height()) - 1)))
+	var y := y0
+	while y <= y1:
+		var x := x0
+		while x <= x1:
+			var a := after.get_pixel(x, y)
+			var b := before.get_pixel(x, y)
+			var moved: float = maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b)))
+			if moved > GLYPH_DELTA:
+				if a.r - a.b >= 0.25 and a.r - a.g >= 0.08:
+					warm.append(a)
+				elif a.b - a.r >= 0.15:
+					cold.append(a)
+			x += 1
+		y += 1
+	return {"warm": warm, "cold": cold}
+
+
+## The mean GREEN of the warm glyph pixels. This is the number that separates
+## fire from physical: both are red-dominant, but fire's ink is (1.0, 0.55,
+## 0.12) and physical's is (1.0, 0.28, 0.25), so a fire glyph reads a far higher
+## green than a sword's.
+func _mean_green(colours: Array) -> float:
+	if colours.is_empty():
+		return -1.0
+	var total := 0.0
+	for c in colours:
+		total += (c as Color).g
+	return total / float(colours.size())
+
+
+func _leg_school_ink(dn: Node, target: Node, hero: Node, band: Rect2) -> bool:
+	var ok := true
+	var styles = load("res://ui/components/ui_styles.gd")
+	var fire: Color = styles.school_color("fire")
+	var frost: Color = styles.school_color("frost")
+	var physical: Color = styles.school_color("physical")
+	ok = _check("5.12 the three school inks are distinct",
+		fire != frost and fire != physical and frost != physical,
+		"fire=%s frost=%s physical=%s" % [fire.to_html(false), frost.to_html(false),
+			physical.to_html(false)]) and ok
+
+	# 1. The sword's colour, measured: a physical blow.
+	var before := _shot("12_school_before")
+	target.take_damage(20, hero, "physical")
+	await _wait_frames(1)
+	var phys_img := _shot("13_school_physical_drawn")
+	var phys_glyph := _glyph_pixels(before, phys_img, band)
+	var phys_green := _mean_green(phys_glyph["warm"])
+	print("  physical blow: %d warm glyph pixels, mean green %.3f, %d cold pixels" % [
+		(phys_glyph["warm"] as Array).size(), phys_green, (phys_glyph["cold"] as Array).size()])
+	ok = _check("5.13 a PHYSICAL blow draws red-dominant glyph pixels in the band",
+		(phys_glyph["warm"] as Array).size() >= 30,
+		"%d warm pixels, mean green %.3f" % [(phys_glyph["warm"] as Array).size(), phys_green]) and ok
+
+	await create_timer(2.0).timeout
+	# 2. The fireball's colour: same blow, fire school.
+	var fire_before := _shot("14_school_fire_before")
+	target.take_damage(20, hero, "fire")
+	await _wait_frames(1)
+	var fire_img := _shot("15_school_fire_drawn")
+	var fire_glyph := _glyph_pixels(fire_before, fire_img, band)
+	var fire_green := _mean_green(fire_glyph["warm"])
+	print("  fire blow: %d warm glyph pixels, mean green %.3f, %d cold pixels (physical was %.3f)" % [
+		(fire_glyph["warm"] as Array).size(), fire_green,
+		(fire_glyph["cold"] as Array).size(), phys_green])
+	ok = _check("5.14 the FIRE blow draws glyph pixels in the band",
+		(fire_glyph["warm"] as Array).size() >= 30,
+		"%d warm pixels" % (fire_glyph["warm"] as Array).size()) and ok
+	# The ABSOLUTE green is a blend (the glyph fades and its fringe meets the
+	# scene), so the law is the GAP between the two blows, measured in the same
+	# frame geometry. Measured at 800x450/llvmpipe: physical 0.189, fire 0.318.
+	ok = _check("5.15 the fire glyph is WARMER than the physical one (the defect was a match)",
+		fire_green > phys_green and fire_green - phys_green >= 0.08,
+		"fire green %.3f vs physical %.3f (authored %.2f vs %.2f, a %.2f gap)" % [
+			fire_green, phys_green, fire.g, physical.g, fire.g - physical.g]) and ok
+	ok = _check("5.16 the fire blow draws no cold glyph pixels",
+		(fire_glyph["cold"] as Array).size() <= 2,
+		"%d cold pixels" % (fire_glyph["cold"] as Array).size()) and ok
+
+	await create_timer(2.0).timeout
+	# 3. The frost nova's colour: blue-dominant, a family the other two never draw.
+	var frost_before := _shot("16_school_frost_before")
+	target.take_damage(20, hero, "frost")
+	await _wait_frames(1)
+	var frost_img := _shot("17_school_frost_drawn")
+	var frost_glyph := _glyph_pixels(frost_before, frost_img, band)
+	print("  frost blow: %d cold glyph pixels, %d warm" % [
+		(frost_glyph["cold"] as Array).size(), (frost_glyph["warm"] as Array).size()])
+	ok = _check("5.17 the FROST blow draws COLD glyph pixels in the band",
+		(frost_glyph["cold"] as Array).size() >= 20,
+		"%d cold pixels (fire drew %d, physical drew %d)" % [
+			(frost_glyph["cold"] as Array).size(),
+			(fire_glyph["cold"] as Array).size(), (phys_glyph["cold"] as Array).size()]) and ok
+	dn.call("clear_all")
 	await _wait_frames(1)
 	return ok

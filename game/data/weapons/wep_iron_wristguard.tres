@@ -20,7 +20,7 @@ stack_size = 1
 sell_price = 40
 buy_price = 160
 item_level = 6
-required_level = 6
+required_level = 5
 required_strength = 4
 stats = {
 "strength": 1

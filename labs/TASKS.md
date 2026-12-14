@@ -18,6 +18,83 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-14b -- round 117: the school ink is a PIXEL, and the float measures in the right space
+
+1. **THE SCHOOL INK IS PROVEN BY PIXELS NOW.** Round 116 proved it with a label's
+   `font_color`. `probe_hud_pixels` leg 5.12-5.17 deals three blows through the
+   SHIPPING path (`take_damage` -> `EventHub.damage_dealt` -> the bridge -> the
+   float) at **800x450** and counts the glyph pixels each one draws inside the
+   struck body's band:
+   - a PHYSICAL blow drew 76 warm glyph pixels, mean green **0.233**;
+   - a FIRE blow drew 86 warm glyph pixels, mean green **0.378** (**+0.145** on
+     the sword's own colour: the two used to be the same red);
+   - a FROST blow drew 61 COLD glyph pixels, where fire and physical drew 0.
+   The absolute greens are BLENDS (the float fades and its fringe meets the
+   scene), so the law is the GAP between two blows measured in the same frame,
+   not the authored value. Frames: `artifacts/look/round117/` (untracked):
+   `01_physical_float_800x450.png` (a red `14`), `02_fire_float_800x450.png`
+   (an orange `15`), `03_frost_float_800x450.png` (a blue `16`) plus 3x crops.
+   Probe verdict at 800x450: **43 checks, 0 failed**.
+2. **THE PROBE WAS MEASURING THE WRONG SPACE.** The first 800x450 run read 0 red
+   pixels for a float that had drawn: the project stretches a 1280x720 canvas
+   into the window, so the capture is 800x450 pixels while every rect a leg
+   authors is in CANVAS units -- the band around a body at canvas (640, 206)
+   sampled frame pixel (640, 206), empty sky. `_shot` now scales the copy every
+   leg MEASURES back to the canvas (NEAREST: the ink legs compare a glyph's core
+   with an authored colour) and leaves the saved PNG at the frame's own size,
+   which is the receipt. `probe_hud_pixels.sh` takes `WIDTH`/`HEIGHT` (default
+   1280x720) so a look receipt can be taken at the game's own glass.
+3. **FIRE AND FROST DID NOT EXIST AS DAMAGE.** The ink could not be drawn by any
+   cast: `human_sorcerer_fireball` and `human_sorcerer_frost_nova` both authored
+   `damage_type = "magical"` while their own descriptions promise flame and
+   frost. They are `fire` and `frost` now, and `test_damage_school_ink` gained a
+   leg that reads both records, so the ink has a shipped source.
+4. **THE SHOP LEG WAS GRADING A HOST THAT MOVED.** `test_interaction_pipeline`'s
+   vendor leg scanned the root Window's DIRECT children for `shop_ui.gd`; round
+   109 moved the shop into the MenuManager panel stack (the HUD drew over the
+   board otherwise), so a shop that really opened read `found=false`. The leg
+   finds `ShopUI` by NAME anywhere under root now and pins the host: it must
+   ride the MenuManager stack, not the bare Window. `test_interaction_pipeline`
+   PASS.
+5. **ROUND 115 SOLVED A LAW BY DELETING WHAT IT GUARDED.** The bandit's
+   `wep_iron_wristguard` asked level 6 on a level-5 body, and the fix REPLACED
+   the wrist shield with arm guards -- so the bandit stopped carrying the one
+   thing the lesser block lane exists for, and `test_damage_ranges` ("bandit
+   carries the wrist shield", "a wrist shield opens only the lesser block lane")
+   went red on the branch. The wristguard is back in the bandit's kit and the
+   ITEM's floor is 5 (the wear law still refuses a level-1 hero);
+   `test_damage_ranges` PASS.
+6. **PARALLEL LANES (other agents, same turn).** (a) Every combat-RESULT ink is
+   a palette entry now (`result_block`, `result_parry`, `result_dodge`,
+   `result_resist`, `crit`, `crit_heal`) with one reader `UIStyles.result_color`,
+   so `DamageNumbers.miss_color()` holds no literal; `test_damage_school_ink`
+   20 -> 29 checks. (b) The slice's purse is DETERMINISTIC: a kill's gold and a
+   loot table's drop drew from unseeded globals, so two runs paid 1173 and 1425
+   gold. `LootService` owns one seeded `CosmicRng` reward chain
+   (`use_deterministic_rewards`), the slice seeds it, and two runs printed
+   `[purse] gold=1880 reward_rolls=40` -- same number twice. `test_reward_stream`
+   (new, 13 checks). (c) ONE PRESS, ONE DOOR: `on_interact` dispatched EVERY
+   include, so the smithy opened shop + smithy + forge bench in one frame while
+   the prompt named only the first. `NPCEntity.primary_include()` answers both;
+   `test_npc_press_one_door` (new, 19 checks), and `test_offering_doors` leg 4
+   now grades the press as one door (its bench claim moved to the Craft row's
+   door, which still receives the record's own station 1/2).
+7. **CHECKS.** At 800x450: `probe_hud_pixels` 43/0. Headless:
+   `test_interaction_pipeline`, `test_damage_ranges`, `test_offering_doors`,
+   `test_npc_press_one_door`, `test_reward_stream`, `test_damage_school_ink`,
+   `test_damage_ranges`, `test_scope_bands`, `test_enemy_kits`,
+   `test_gear_equip_path`, `test_data_naming_lint`, `test_content_ref_integrity`,
+   `test_combat_feedback_bridge`, `test_damage_numbers_fade`, `test_ui_theme`,
+   `test_ui_buttons`, `test_parse_check` -> 17 passed, 0 failed.
+   `src/data/godot_data.json` regenerated (the two spells, the bandit kit and the
+   wristguard floor).
+8. **OPEN.** The fire/frost frames come from the pixels PROBE, not from the
+   agent-door rig: the rig has no fire or frost source a level-1 body can cast
+   (both spells are level-10 unlocks of `human_sorcerer`), so a live-fight frame
+   of a school float still needs either a levelled body or an elemental enemy
+   kit. `show_absorb` still has no pixel receipt. The wasm leg still has no
+   Chromium and no 4.7.2 export templates.
+
 ## 2026-12-14a -- round 116: a school has its own ink, and a class does not own the wear law
 
 1. **THE DEAD PREDICATE IS DELETED.** `CharacterClass.can_equip_item()` had no

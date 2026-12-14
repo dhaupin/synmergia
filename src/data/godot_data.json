@@ -1,5 +1,5 @@
 {
-  "lastSyncedAt": "2026-12-14T03:16:09.843Z",
+  "lastSyncedAt": "2026-12-14T04:07:36.457Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
@@ -9594,7 +9594,7 @@
       "equipment_ids": [
         "wep_iron_axe",
         "arm_leather_chest",
-        "arm_iron_armguards"
+        "wep_iron_wristguard"
       ],
       "hitbox_profile_id": "hitbox_humanoid",
       "model_id": "enemy_bandit",
@@ -26766,7 +26766,7 @@
       "script": {
         "_extResource": "1"
       },
-      "damage_type": "magical",
+      "damage_type": "fire",
       "id": "human_sorcerer_fireball",
       "display_name": "Fireball",
       "description": "A roiling sphere of flame that bursts and clings.",
@@ -26803,7 +26803,7 @@
       "script": {
         "_extResource": "1"
       },
-      "damage_type": "magical",
+      "damage_type": "frost",
       "id": "human_sorcerer_frost_nova",
       "display_name": "Frost Nova",
       "description": "A bloom of frost that roots every foe in place.",
@@ -35098,7 +35098,7 @@
       "sell_price": 40,
       "buy_price": 160,
       "item_level": 6,
-      "required_level": 6,
+      "required_level": 5,
       "required_strength": 4,
       "stats": {
         "strength": 1

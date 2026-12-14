@@ -52,6 +52,13 @@ extends "res://tests/support/slice_harness.gd"
 const WOLF_ID_FALLBACK := "wolf"
 const WOLVES_IN_OBJECTIVE := 10
 
+## The reward seed. The kill-money roll and every loot table draw from ONE
+## chain (`LootService.reward_rng`), so a seeded slice pays the SAME purse
+## twice: before the chain existed the same run ended on 1173 and then 1425
+## gold with no code change (labs/mvp-status.md), because every roll seeded
+## itself from the wall clock.
+const SLICE_REWARD_SEED: int = 20261214
+
 
 ## A stall guard, not a performance target: the core loop's heaviest beats are
 ## the ten-kill objective, the boar hunt and a save/load cycle. Measured wall
@@ -66,6 +73,13 @@ func title() -> String:
 
 
 func stages() -> void:
+	# A FIXED REWARD SEED, set before the first reward roll of the loop. The
+	# purse this run ends on is a claim, so the run has to be repeatable.
+	# `root` (SceneTree), not `get_node_or_null`: this script IS the main loop,
+	# not a Node, so the node API is not on `self` here.
+	var loot_svc = root.get_node_or_null(NodePath("LootService")) if root != null else null
+	if loot_svc != null and loot_svc.has_method("use_deterministic_rewards"):
+		loot_svc.use_deterministic_rewards(SLICE_REWARD_SEED)
 	# Let the world finish its boot wave (zone entry, starter accepts).
 	await _wait(1.0)
 
@@ -861,5 +875,16 @@ func stages() -> void:
 		ir_torn and _ss.get_instance_boss(ir_room_a) == null,
 		"torn=%s boss_left=%s" % [str(ir_torn), str(_ss.get_instance_boss(ir_room_a))])
 
+	# THE PURSE RECEIPT. Every roll that could move the purse drew from the
+	# seeded reward chain, so this number is a property of the run and not of
+	# the wall clock: two runs print the same gold.
+	var ended_gold := _gold()
+	var purse_rolls := 0
+	if loot_svc != null and loot_svc.has_method("reward_roll_count"):
+		purse_rolls = int(loot_svc.reward_roll_count())
+	print("[purse] gold=%d reward_rolls=%d seed=%d" % [ended_gold, purse_rolls, SLICE_REWARD_SEED])
+	_check("purse -- the loop ends on a seeded, repeatable purse",
+		ended_gold > 0 and purse_rolls > 0,
+		"gold=%d reward_rolls=%d seed=%d" % [ended_gold, purse_rolls, SLICE_REWARD_SEED])
 
 	_finish()

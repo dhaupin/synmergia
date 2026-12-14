@@ -23,6 +23,9 @@
 ##      asks the palette.
 ##   5. MOUNTED    -- the real layer, with a camera: a fire hit DRAWS fire ink, a
 ##      physical hit draws physical ink, and a crit still overrides both.
+##   6. RESULT INK -- the miss/block/parry/dodge/immune/resist words, the crit
+##      and the crit heal are palette entries too (they were the float's last raw
+##      literals), each word has its own entry, and no two share an ink.
 ##
 ##   bash scripts/godot_test_runner.sh test_damage_school_ink
 ##
@@ -34,7 +37,7 @@ const StatId = preload("res://core/schemas/stat_id.gd")
 const DamageNumbersScript = preload("res://ui/components/damage_numbers.gd")
 const DAMAGE_NUMBERS := "res://ui/components/damage_numbers.gd"
 const DATA_ROOT := "res://data"
-const MIN_CHECKS: int = 12
+const MIN_CHECKS: int = 20
 
 var _pass := 0
 var _fail := 0
@@ -46,6 +49,7 @@ func _initialize() -> void:
 	_leg_distinct()
 	_leg_reader()
 	_leg_source()
+	_leg_result_inks()
 	await _leg_mounted()
 	_finish()
 
@@ -100,6 +104,17 @@ func _leg_vocabulary() -> void:
 			continue
 		if not UIStyles.COLORS.has(str(UIStyles.SCHOOL_COLOR_KEYS[key])):
 			dead_palette.append("%s -> %s" % [school, str(UIStyles.SCHOOL_COLOR_KEYS[key])])
+	# The ink is only worth a pixel if a shipped skill really DEALS that school.
+	# Both spells said `magical` while their own words promise a school ("A
+	# roiling sphere of flame", "A bloom of frost"), so fire and frost ink could
+	# not be drawn by any cast in the game.
+	for pair in [["res://data/skills/mage/human_sorcerer_fireball.tres", "fire"],
+			["res://data/skills/mage/human_sorcerer_frost_nova.tres", "frost"]]:
+		var rec = load(str(pair[0]))
+		_check(rec != null and str(rec.get("damage_type")) == str(pair[1]),
+			"%s deals %s damage (read '%s')"
+				% [str(pair[0]).get_file(), str(pair[1]),
+					str(rec.get("damage_type")) if rec != null else "no record"])
 	_check(missing.is_empty(), "every authored school resolves to an ink (missing: %s)" % str(missing))
 	_check(dead_palette.is_empty(),
 		"every ink key names a real palette entry (dead: %s)" % str(dead_palette))
@@ -195,7 +210,7 @@ func _leg_mounted() -> void:
 	dn.call("show_damage", target, 12, true, "fire")
 	var crit_label := _last_label(dn)
 	if crit_label != null:
-		_check(crit_label.get_theme_color("font_color") == DamageNumbersScript.CRIT_COLOR,
+		_check(crit_label.get_theme_color("font_color") == DamageNumbersScript.crit_color(),
 			"a crit still overrides the school ink (%s)"
 				% crit_label.get_theme_color("font_color").to_html(false))
 	dn.call("clear_all")
@@ -203,6 +218,67 @@ func _leg_mounted() -> void:
 	target.queue_free()
 	camera.queue_free()
 	await process_frame
+
+
+## 6. The RESULT inks. Round 116 moved the school inks into the palette; the
+## six miss words, the crit hue and the crit-heal white were the float's last raw
+## literals, so they are palette entries now and `miss_color()` is a delegate.
+func _leg_result_inks() -> void:
+	_check(UIStyles.RESULT_COLOR_KEYS.size() >= 6,
+		"the result map names %d words" % UIStyles.RESULT_COLOR_KEYS.size())
+	var words: Array = ["Miss", "Block", "Parry", "Dodge", "Immune", "Resist"]
+	var missing: Array = []
+	var doubled: Array = []
+	var seen: Dictionary = {}
+	for word in words:
+		var lower := str(word).to_lower()
+		if not UIStyles.RESULT_COLOR_KEYS.has(lower):
+			missing.append(word)
+			continue
+		var key: String = str(UIStyles.RESULT_COLOR_KEYS[lower])
+		if not UIStyles.COLORS.has(key):
+			missing.append("%s -> %s" % [word, key])
+			continue
+		var ink := UIStyles.result_color(str(word))
+		if seen.has(ink):
+			doubled.append("%s == %s" % [word, str(seen[ink])])
+		else:
+			seen[ink] = str(word)
+	_check(missing.is_empty(),
+		"every miss word has its own palette entry (missing: %s)" % str(missing))
+	_check(doubled.is_empty(),
+		"no two miss words share an ink (doubled: %s)" % str(doubled))
+	_check(DamageNumbersScript.miss_color("Block") == UIStyles.result_color("block")
+			and DamageNumbersScript.miss_color("block") == UIStyles.result_color("BLOCK"),
+		"the float's miss reader IS the palette's map, whatever the case")
+	_check(UIStyles.result_color("Block") != UIStyles.school_color("physical"),
+		"a block is not drawn in the physical red (%s)"
+			% UIStyles.result_color("Block").to_html(false))
+	_check(UIStyles.COLORS.has("crit") and UIStyles.COLORS.has("crit_heal")
+			and DamageNumbersScript.crit_color() == UIStyles.COLORS["crit"]
+			and UIStyles.result_color("heal_crit") != UIStyles.COLORS.success,
+		"the crit and the crit heal are palette entries, not literals")
+	var src := FileAccess.get_file_as_string(DAMAGE_NUMBERS)
+	var miss_body := _function_body(src, "func miss_color")
+	_check(miss_body != "" and miss_body.find("Color(") == -1,
+		"miss_color() holds no raw Color() literal")
+	_check(src.find("const CRIT_COLOR") == -1,
+		"the crit hue is not a frozen literal in the float (crit_color() reads the palette)")
+	_check(src.find("Color(1.0, 1.0, 0.5)") == -1,
+		"the crit-heal white is gone from the float")
+
+
+## The body of one function: its signature up to the next top-level `func`.
+func _function_body(src: String, signature: String) -> String:
+	var start := src.find(signature)
+	if start == -1:
+		return ""
+	var after := start + signature.length()
+	var next := src.find("\nfunc ", after)
+	var next_static := src.find("\nstatic func ", after)
+	if next == -1 or (next_static != -1 and next_static < next):
+		next = next_static
+	return src.substr(start, (next - start) if next != -1 else src.length() - start)
 
 
 ## The label of the newest active float.

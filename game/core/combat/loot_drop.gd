@@ -83,7 +83,15 @@ static func roll_and_drop(body, credit_id: String = "") -> Dictionary:
 	var events = _svc("EventService")
 	if events != null and events.has_method("drop_multiplier"):
 		drop_mult = float(events.drop_multiplier(int(body.level) if "level" in body else 0))
-	var result: Dictionary = table.roll_drop(null, drop_mult)
+	# THE reward stream (LootService owns the chain): a loot roll that seeds
+	# itself (`roll_drop(null)`) is why the same slice paid two different
+	# purses. One stream per drop, shared by the primary and the secondary
+	# table so the pair replays exactly.
+	var loot_svc = _svc("LootService")
+	var reward_rng = null
+	if loot_svc != null and loot_svc.has_method("reward_rng"):
+		reward_rng = loot_svc.reward_rng("loot_drop/%s" % table_id)
+	var result: Dictionary = table.roll_drop(reward_rng, drop_mult)
 	var rolled_items: Array = result.get("items", [])
 	var rolled_currency: Dictionary = result.get("currency", {})
 	# THE SECONDARY SEAM. Elite and boss templates author a second table
@@ -102,7 +110,7 @@ static func roll_and_drop(body, credit_id: String = "") -> Dictionary:
 		if seam == null:
 			out["reason"] = "secondary loot table '%s' does not resolve" % secondary_id
 			return out
-		var seam_roll: Dictionary = seam.roll_drop(null, drop_mult)
+		var seam_roll: Dictionary = seam.roll_drop(reward_rng, drop_mult)
 		for it in seam_roll.get("items", []):
 			rolled_items.append(it)
 		var seam_currency: Dictionary = seam_roll.get("currency", {})

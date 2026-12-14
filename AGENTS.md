@@ -646,6 +646,27 @@ next to a styled one. The audit and the migration ladder live in
   (`npx tsx scripts/sync_godot_data.ts`), or the web mirror keeps a record the
   game deleted.
 
+- **A CanvasLayer Control draws in CANVAS space; a camera unprojects in
+  VIEWPORT space -- and a frame is WINDOW pixels.** The project stretches a
+  1280x720 canvas into the window, so at an 800x450 glass the capture is 800x450
+  pixels while every rect a leg authors is in canvas units. `probe_hud_pixels`
+  measured a band around a body at canvas (640, 206) at frame pixel (640, 206),
+  read 0 ink for a float that had really drawn, and looked like a drawing bug.
+  The fix is in the MEASUREMENT: `_shot` scales the copy the legs grade back to
+  the canvas (NEAREST, because the ink legs compare a glyph core with an
+  authored colour) and leaves the saved PNG at the frame's own size, because
+  the PNG is the receipt. Any future pixel gate that samples a rect has to say
+  which space that rect is in.
+
+- **Do not satisfy a law by deleting the thing it guards.** The bandit's
+  `wep_iron_wristguard` asked level 6 on a level-5 body, and the fix swapped the
+  item for arm guards: the wear law went quiet, but the bandit stopped carrying
+  the one thing the lesser block lane exists for, and two legs of
+  `test_damage_ranges` went red on the branch. The floors moved (the ITEM is
+  level 5) and the kit stayed whole. When a law refuses authored data, ask which
+  of the two is wrong -- and if the law is right, change the number, not the
+  content it exists to protect.
+
 - **A plate is stamped by the BODY, and restamped on the signal.**
   `FloatingName.player_text` existed with NO caller, so the world never drew a
   player nameplate at all -- a title and its colour could only live in a pane.

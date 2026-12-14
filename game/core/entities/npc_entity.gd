@@ -176,11 +176,30 @@ func _play_model_idle() -> void:
 	ap.play("idle")
 
 
-## Build interaction prompt from the first offering in includes[].
-func get_interaction_prompt() -> String:
+## THE ONE INCLUDE A PRESS OPENS: `includes[0]`, the entry the prompt names.
+##
+## `on_interact` used to dispatch EVERY include in turn, so one press on the
+## village smithy opened the shop, the smithy panel, the forge bench, a
+## dialogue and the quest log -- five panels stacked behind one key, each one
+## covering the last. The prompt had already picked ONE door (`includes[0]`),
+## so the key and the prompt disagreed about what the press does. They read the
+## same entry now: what the prompt says is what the key does.
+##
+## The other offerings are not lost. They are the target's context-menu rows
+## (`ActionMenu._filter_npc_actions` publishes Trade / Craft / Talk / Quests for
+## the offerings the body authors), which is where a player picks a door on
+## purpose instead of getting all of them at once.
+func primary_include() -> Dictionary:
 	if npc_data == null or npc_data.includes.is_empty():
+		return {}
+	return npc_data.includes[0]
+
+
+## Build interaction prompt from the ONE include a press opens.
+func get_interaction_prompt() -> String:
+	var first := primary_include()
+	if first.is_empty():
 		return "[E] Talk"
-	var first: Dictionary = npc_data.includes[0]
 	match first.get("type", ""):
 		"offering":
 			var offering := _load_offering(first.get("ref_id", ""))
@@ -254,19 +273,31 @@ func _prompt_for_offering(offering: Resource) -> String:
 ## argument class" -- the act answered "the verb did nothing" and no agent or
 ## screen reader could talk to an NPC (round 59's mission-critical quest). The
 ## body is duck-typed on `entity_id`, which is what every call site reads.
+## ONE PRESS, ONE DOOR. See `primary_include()` for the law and for why the
+## other offerings live in the context menu.
 func on_interact(player: Node) -> void:
 	if npc_data == null:
 		push_warning("NPCEntity: No NPC data on entity %s" % entity_id)
 		return
+	var inc := primary_include()
+	if inc.is_empty():
+		push_warning("NPCEntity: %s has no offering to open" % entity_id)
+		return
+	_dispatch_include(inc, player)
 
-	for inc: Dictionary in npc_data.includes:
-		var type: String = inc.get("type", "")
-		if type == "offering":
-			var offering := _load_offering(inc.get("ref_id", ""))
-			if offering:
-				_dispatch_offering(offering, player)
+
+## Route ONE include (a ref-based offering or an inline include) to its door.
+func _dispatch_include(inc: Dictionary, player: Node) -> void:
+	var type: String = inc.get("type", "")
+	if type == "offering":
+		var ref_id := str(inc.get("ref_id", ""))
+		var offering := _load_offering(ref_id)
+		if offering:
+			_dispatch_offering(offering, player)
 		else:
-			_dispatch_inline_offering(inc, player)
+			push_warning("NPCEntity: offering '%s' does not load on NPC %s" % [ref_id, entity_id])
+		return
+	_dispatch_inline_offering(inc, player)
 
 
 ## Wrap an inline include dictionary into an NPCOffering resource so it

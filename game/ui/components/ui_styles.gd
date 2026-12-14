@@ -81,6 +81,16 @@ const COLORS := {
 	# the absorb lane gave `show_absorb()` its first caller, so the ink it draws
 	# in is a palette entry like every other combat result.
 	"absorb": Color(0.5, 0.8, 1.0),
+	# Combat RESULT ink: a block, a parry, a dodge, a resist, a crit and a crit
+	# heal. These five were the last raw `Color()` literals in
+	# `damage_numbers.gd` (`miss_color`'s private table plus the crit hue and the
+	# crit-heal white), the same drift the school inks had.
+	"result_block": Color(0.5, 0.7, 1.0),
+	"result_parry": Color(1.0, 0.8, 0.3),
+	"result_dodge": Color(0.3, 1.0, 0.5),
+	"result_resist": Color(0.7, 0.5, 1.0),
+	"crit": Color(1.0, 0.62, 0.1),
+	"crit_heal": Color(1.0, 1.0, 0.5),
 }
 
 ## High Contrast Mode colors (WCAG 4.5:1 compliant)
@@ -274,6 +284,29 @@ static func school_color(school: String) -> Color:
 		key = SCHOOL_DEFAULT
 	var palette_key: String = str(SCHOOL_COLOR_KEYS.get(key, SCHOOL_COLOR_UNKNOWN))
 	return COLORS.get(palette_key, COLORS[SCHOOL_COLOR_UNKNOWN])
+
+## One palette entry per combat RESULT word -- the third lane of the float's
+## ink, beside the damage schools and the ground/panel palette. `Miss` and an
+## unknown word read the muted ink; `Immune` is the error red; a crit overrides
+## whatever school or result it belongs to, because a crit must pop in a sea of
+## numbers that all look alike.
+const RESULT_COLOR_KEYS: Dictionary = {
+	"miss": "text_secondary",
+	"block": "result_block",
+	"parry": "result_parry",
+	"dodge": "result_dodge",
+	"immune": "error",
+	"resist": "result_resist",
+	"absorb": "absorb",
+	"crit": "crit",
+	"heal_crit": "crit_heal",
+}
+
+## The ONE reader of a combat result's ink. An unknown word falls back to the
+## muted ink, never to a result it is not (the school reader's rule).
+static func result_color(word: String) -> Color:
+	var key: String = str(RESULT_COLOR_KEYS.get(word.to_lower().strip_edges(), "text_secondary"))
+	return COLORS.get(key, COLORS["text_secondary"])
 
 ## ============================================================================
 ## STYLE FACTORIES

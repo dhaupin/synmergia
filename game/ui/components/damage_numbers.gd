@@ -152,9 +152,15 @@ func _retire(anim: Dictionary) -> void:
 ## raw literals, so every school the table did not name -- fire, frost,
 ## lightning, poison, arcane, holy, shadow -- drew the physical red.
 ## Crits override with hot orange so a crit pops even inside a sea of
-## same-school numbers.
-const CRIT_COLOR := Color(1.0, 0.62, 0.1)
+## same-school numbers. The hue is the palette's `crit` entry: the number and the
+## screen tint it raises are written from one value.
 const CRIT_PREFIX := "CRIT! "
+
+
+## The crit ink. A function, not a const, so the palette stays the owner (a
+## const would freeze a copy of a colour the theme may retune).
+static func crit_color() -> Color:
+	return UIStyles.result_color("crit")
 
 func show_damage(target: Node3D, amount: int, is_crit: bool = false, damage_type: String = "physical") -> void:
 	if not _show_damage or not is_instance_valid(target):
@@ -164,7 +170,7 @@ func show_damage(target: Node3D, amount: int, is_crit: bool = false, damage_type
 
 	var color: Color = UIStyles.school_color(damage_type)
 	if is_crit:
-		color = CRIT_COLOR
+		color = crit_color()
 
 	var text := "%s%d" % [CRIT_PREFIX if is_crit else "", amount]
 	_spawn_number(target, text, color, is_crit, damage_type)
@@ -175,7 +181,7 @@ func show_heal(target: Node3D, amount: int, is_crit: bool = false) -> void:
 
 	var color := UIStyles.COLORS.success
 	if is_crit:
-		color = Color(1.0, 1.0, 0.5)
+		color = UIStyles.result_color("heal_crit")
 
 	var text := "+%d" % amount
 	_spawn_number(target, text, color, is_crit, "Heal")
@@ -201,24 +207,18 @@ static func miss_text(label: String, amount: int = 0) -> String:
 
 
 ## The palette entry for a miss label, keyed by the LABEL -- never by the drawn
-## text, or a numbered block would fall through to the grey fallback.
+## text, or a numbered block would fall through to the grey fallback. The words
+## and their inks live in ONE map (`UIStyles.RESULT_COLOR_KEYS`); this file kept
+## its own five raw literals, the same drift the school inks had.
 static func miss_color(label: String) -> Color:
-	var colors := {
-		"Miss": UIStyles.COLORS.text_secondary,
-		"Block": Color(0.5, 0.7, 1.0),
-		"Parry": Color(1.0, 0.8, 0.3),
-		"Dodge": Color(0.3, 1.0, 0.5),
-		"Immune": UIStyles.COLORS.error,
-		"Resist": Color(0.7, 0.5, 1.0)
-	}
-	return colors.get(label, UIStyles.COLORS.text_secondary)
+	return UIStyles.result_color(label)
 
 ## A blow a ward ate. The ink is the palette's `absorb` entry, not a literal:
 ## an absorb is a combat result like a school is, so it has one owner.
 func show_absorb(target: Node3D, amount: int) -> void:
 	if not is_instance_valid(target) or amount <= 0:
 		return
-	_spawn_number(target, "Absorb %d" % amount, UIStyles.COLORS["absorb"], false, "Absorb")
+	_spawn_number(target, "Absorb %d" % amount, UIStyles.result_color("absorb"), false, "Absorb")
 
 ## Floating reward/text notice over a target (XP gains, level-ups,
 ## reputation, "+5 Gold", etc). Reuses the damage-number pool and float
@@ -406,7 +406,8 @@ func _should_flash() -> bool:
 func _apply_flash_alpha(alpha: float) -> void:
 	if _flash_rect == null or not is_instance_valid(_flash_rect):
 		return
-	_flash_rect.color = Color(CRIT_COLOR.r, CRIT_COLOR.g, CRIT_COLOR.b, clampf(alpha, 0.0, 1.0))
+	var ink := crit_color()
+	_flash_rect.color = Color(ink.r, ink.g, ink.b, clampf(alpha, 0.0, 1.0))
 
 
 ## The flash pass, or null when it has never been built (flash effects off).
@@ -425,7 +426,8 @@ func _get_flash_rect() -> ColorRect:
 	# clicks would break the HUD under it.
 	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_flash_rect.color = Color(CRIT_COLOR.r, CRIT_COLOR.g, CRIT_COLOR.b, 0.0)
+	var ink := crit_color()
+	_flash_rect.color = Color(ink.r, ink.g, ink.b, 0.0)
 	_flash_rect.visible = false
 	add_child(_flash_rect)
 	return _flash_rect
