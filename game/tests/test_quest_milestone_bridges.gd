@@ -199,7 +199,59 @@ func _run() -> void:
 		else:
 			_fail("ACHIEVE_STEP over-counted: current=%d" % ach_steady)
 
+	# --- The journal says what a bridged type ASKS ------------------------
+	# A bridge is only half the promise: the row a player reads is
+	# `objective_text`, and the three types round 103 wired fell through to its
+	# generic fallback. The catalog row for the elder's own "A Steadier Hand"
+	# read "2: 0/1" -- a bare number where the verb belongs -- and a screen
+	# reader (which reads the same function with spoken=true) said "2: 0 of 1".
+	# These rows are read off the LIVE .tres records, not a hand-built fixture.
+	var text_rows := {
+		"quest_bridge_reach_level": "Reach level 2",
+		"quest_bridge_use_item": "Use Health Potion: 0/1",
+		"quest_bridge_achieve_step": "Unlock First Blood: 0/1",
+	}
+	for quest_id in text_rows:
+		var want: String = str(text_rows[quest_id])
+		var got: String = _first_objective_row(qs, "text_probe_" + quest_id, str(quest_id))
+		if got == want:
+			_ok("%s row reads \"%s\"" % [quest_id, got])
+		else:
+			_fail("%s row reads \"%s\", expected \"%s\"" % [quest_id, got, want])
+	# The spoken form of the same row (the a11y announcer's read) names the
+	# verb too, and a count reads as words.
+	var spoken_use: String = qs.objective_text(qs.QuestData.ObjectiveType.USE_ITEM, "Health Potion", 0, 1, true)
+	if spoken_use == "Use Health Potion: 0 of 1":
+		_ok("the spoken USE_ITEM row reads \"%s\"" % spoken_use)
+	else:
+		_fail("the spoken USE_ITEM row reads \"%s\"" % spoken_use)
+	var spoken_reach: String = qs.objective_text(qs.QuestData.ObjectiveType.REACH_LEVEL, "2", 0, 1, true)
+	if spoken_reach == "Reach level 2":
+		_ok("the spoken REACH_LEVEL row reads \"%s\"" % spoken_reach)
+	else:
+		_fail("the spoken REACH_LEVEL row reads \"%s\"" % spoken_reach)
+	# Negative control: the OLD fallback shape must never be the reach-level
+	# row again -- a target that is a decimal is not a name.
+	if not spoken_reach.begins_with("2"):
+		_ok("a REACH_LEVEL row never opens on the bare level number")
+	else:
+		_fail("a REACH_LEVEL row still opens on the bare level number: \"%s\"" % spoken_reach)
+
 	# Leave no test state behind in the durable store.
 	for pid in [rpid, ipid, apid]:
 		qs._player_quests.erase(pid)
 	_finish()
+
+
+## The first journal row of a quest the player does NOT hold: the catalog path
+## (`get_quest_objectives_text` formats the authored objectives), with the
+## colour tag the journal paints stripped off so the sentence can be read.
+func _first_objective_row(qs, player_id: String, quest_id: String) -> String:
+	var rows: Array = qs.get_quest_objectives_text(player_id, quest_id)
+	if rows.is_empty():
+		return ""
+	var raw := str(rows[0])
+	var close: int = raw.find("]")
+	if raw.begins_with("[color=") and close >= 0:
+		raw = raw.substr(close + 1)
+	return raw.trim_suffix("[/color]")

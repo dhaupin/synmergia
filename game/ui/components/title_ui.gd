@@ -80,7 +80,7 @@ func _create_preview_section() -> VBoxContainer:
 
 	_preview_label = Label.new()
 	_preview_label.name = "PreviewLabel"
-	_preview_label.text = "YourName"
+	_preview_label.text = UIStyles.PREVIEW_BASE_NAME
 	_preview_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_preview_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	section.add_child(_preview_label)
@@ -101,7 +101,7 @@ func _create_equipped_section() -> HBoxContainer:
 
 	_equipped_prefix_label = Label.new()
 	_equipped_prefix_label.name = "PrefixLabel"
-	_equipped_prefix_label.text = "[None]"
+	_equipped_prefix_label.text = UIStyles.EMPTY_TEXT
 	_equipped_prefix_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
 	prefix_box.add_child(_equipped_prefix_label)
 
@@ -132,7 +132,7 @@ func _create_equipped_section() -> HBoxContainer:
 
 	_equipped_suffix_label = Label.new()
 	_equipped_suffix_label.name = "SuffixLabel"
-	_equipped_suffix_label.text = "[None]"
+	_equipped_suffix_label.text = UIStyles.EMPTY_TEXT
 	_equipped_suffix_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
 	suffix_box.add_child(_equipped_suffix_label)
 
@@ -218,14 +218,14 @@ func _update_equipped_display() -> void:
 		_equipped_prefix_label.text = "[%s]" % prefix.prefix_form
 		_equipped_prefix_label.add_theme_color_override("font_color", _selected_color)
 	else:
-		_equipped_prefix_label.text = "[None]"
+		_equipped_prefix_label.text = UIStyles.EMPTY_TEXT
 		_equipped_prefix_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
 
 	if suffix != null:
 		_equipped_suffix_label.text = suffix.suffix_form
 		_equipped_suffix_label.add_theme_color_override("font_color", _selected_color)
 	else:
-		_equipped_suffix_label.text = "[None]"
+		_equipped_suffix_label.text = UIStyles.EMPTY_TEXT
 		_equipped_suffix_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
 
 func _update_titles_list() -> void:
@@ -240,7 +240,7 @@ func _update_titles_list() -> void:
 		_titles_list.add_item(display)
 
 func _update_preview() -> void:
-	var base_name := "PlayerName"
+	var base_name := UIStyles.PREVIEW_BASE_NAME
 	var prefix: TitleData = _titleservice().get_equipped_prefix(_player_id)
 	var suffix: TitleData = _titleservice().get_equipped_suffix(_player_id)
 

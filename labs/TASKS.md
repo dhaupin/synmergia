@@ -18,6 +18,56 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-13o -- round 114: the rig says 1.00x again, and a MOUSE pushes the touch stick
+
+1. **THE RIG'S INTERFACE SCALE IS BACK TO 1.0.** Round 111 left the saved
+   account setting at 1.3 and never put it back, so every later frame was a
+   zoomed frame. The settings slider (`.../Category_Graphics/@ScrollContainer/
+   @VBoxContainer/@HBoxContainer/@HSlider` under `Category_Graphics`) took
+   `{"verb":"set_value","value":1.0}`, its own value label read `1.00x`, and the
+   announcer spoke `Interface Scale:: 1.0`. The vendor frame was then retaken at
+   800x450: `artifacts/look/round114/01_vendor_scale_1_0_ware_selected.png` --
+   the shop board at its 1.0 seat, Ironblood Elixir selected BY HANDLE (the door
+   click from round 113, no pointer), info `Ironblood Elixir -- 90 gold each
+   (total: 90)`, refusal on its own line `requires level 4, hero is 1`.
+2. **A REAL MOUSE DRAG ON THE TOUCH STICK MOVES THE BODY.** The rig booted with
+   `SYN_TOUCH_HUD=1` on an 800x450 display. `InputManager` mounted the cluster
+   (8 rows: Attack, Jump, Crouch, Dodge, Mounts, Interact, Use ability 1, Target
+   next enemy), which is the gate's opt-in working on a host with no touchscreen.
+   Then `artifacts/look/round114/xdrag.py` (XTest, a NEW file: press, four
+   motions, hold) pushed the floating stick at window (300,150) to the left ring
+   edge, and the body answered: speed 0.0 -> **6.12 m/s**, `moving: true`, z
+   -1.42 -> -13.52 -> -35.04 m while held, then **0.0** and `moving: false`
+   within 1.5 s of the release. Frame `02_touch_stick_drag_held.png` shows the
+   base and the displaced thumb under the finger.
+3. **THE THREE ORPHAN GATES ARE REGISTERED.** `--lint-sets` was RED because
+   round 113's new gates (`test_a11y_click_point`, `test_panel_reseat`,
+   `test_touch_cluster_mount`) belonged to no set. They now sit in `[ui]` with a
+   comment naming why each exists. Lint: 701 names, 735 runnable, 34 pinned.
+4. **PARALLEL LANES (other agents, same turn).** (a) One state, one word: the
+   character sheet's Titles tab said `[Empty]` where the Titles pane said
+   `[None]`, and the two previewed different base names. `UIStyles` now owns
+   `EMPTY_TEXT` / `PREVIEW_BASE_NAME`; new gate `test_pane_empty_word`
+   (22 checks, and it fails 8 with one pane reverted). (b) A quest row's SENTENCE:
+   USE_ITEM / ACHIEVE_STEP / REACH_LEVEL fell through to `"%s: %s"`, so the
+   catalog read `2: 0/1` and a screen reader said `2: 0 of 1`.
+   `QuestService.objective_text` now reads `Reach level 2`, `Use Health Potion:
+   0/1`, `Unlock First Blood: 0/1`; `test_quest_milestone_bridges` gained six
+   legs (20 -> 26). (c) `item_sky_crate_daily` was INERT (no effect, no opener)
+   and its `loot_sky_crate_daily` table was rolled by nothing: the item schema
+   gained `opens_loot_table_id`, `InventoryService` opens a crate before the
+   inert refusal, and the first run of that path found the table's guaranteed
+   GOLD was dropped.
+5. **CHECKS RUN:** `test_parse_check`, `test_a11y_click_point`,
+   `test_panel_reseat`, `test_touch_cluster_mount`, `test_pane_empty_word`,
+   `test_quest_milestone_bridges`, `test_data_naming_lint`, `test_item_catalog`,
+   `test_item_use` -> **9 passed, 0 failed**. `--lint-sets` OK.
+6. **STILL OPEN.** The touch proof is still a MOUSE on a mounted cluster, not a
+   finger on a phone (`test_touch_live` drives synthetic touch events; no host
+   here has a touchscreen). The wasm leg has no Chromium and no 4.7.2 export
+   templates. The title colour picker still lies (it repaints the pane, is lost
+   on reopen, and the world never shows it).
+
 ## 2026-12-13m -- round 112: the price survives a refusal, and one stack is the ceiling
 
 1. **THE INFO LINE ALWAYS SAYS THE PRICE AND THE TOTAL.** A refusal used to

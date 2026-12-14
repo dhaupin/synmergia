@@ -291,6 +291,15 @@ only for a quest item. Stack law: weapons and armors stack 1; resources
 and consumables stack 2 or more; misc is free. Requirements stay inside
 the item: `required_level <= item_level`.
 
+The live-reward law: **a consumable must be usable.** The use door refuses
+an empty `buff_effects` book by name ("inert"), so a consumable authors
+exactly one of four doors: a buff book, a `use_skill_id`, an
+`opens_loot_table_id`, or `is_self_rez_item` (spent by the death flow, not
+the bag). A crate is the third kind: its contents are a loot table, and
+that table must resolve. `item_sky_crate_daily` is the live case -- the
+daily sky quest pays it, and before the crate door it refused itself while
+its authored table was rolled by nothing.
+
 ### The material ladder
 
 Resources climb a fixed ladder. Reuse these ids rather than inventing new
@@ -344,7 +353,11 @@ byproducts = [{"item_id": "res_slag", "qty": 1}]
 
 - **Loot table** (`loot_table.gd`): every `entries[].item_id` must
   resolve. Skill-book ids of the form `book_<skill_id>_<tier>` are legal
-  even though no file exists: `GroundLootService` expands them at runtime.
+  even though no file exists: `GroundLootService` expands them at runtime,
+  but the `<skill_id>` must name a real skill. A table must also be
+  REACHABLE: some data record or code site names its id, or no player can
+  ever roll it (a crate names its table through the item's
+  `opens_loot_table_id`).
 
 - **Quest** (`quest_data.gd`): `giver_npc_id` and `turn_in_npc_id` must
   name a real `data/npc/` id. `next_quest_id`, `previous_quest_id`, and
@@ -387,14 +400,15 @@ cd game
 godot --headless --path . --script res://tests/test_data_naming_lint.gd
 ```
 
-It must print `DATA NAMING LINT: 30 passed, 0 failed` and exit 0. The
+It must print `DATA NAMING LINT: 79 passed, 0 failed` and exit 0. The
 lint covers prefix + filename==id for the prefixed families, enemy id
 style, NPC `zone_id` refs, quest chain + giver/turn_in refs, quest
 objective catalogs, offering `quest_ids`, dialogue `npc_id` refs, zone
 NPC rosters, gateway refs, currency/mount/vehicle/pack prefixes,
 mount/vehicle currency+faction+route refs, quest-item `quest_id` refs,
 misc `item_` prefix, `model_id`/`scene_path` refs, hitbox profile refs
-and species fairness, sky signs, acts, mysteries, and class skill refs.
+and species fairness, sky signs, acts, mysteries, class skill refs, and
+loot rows + orphan loot tables.
 
 The second gate is the item catalog:
 
@@ -402,10 +416,11 @@ The second gate is the item catalog:
 godot --headless --path . --script res://tests/test_item_catalog.gd
 ```
 
-It must print `ITEM CATALOG: 10 passed, 0 failed`. It covers the five item
+It must print `ITEM CATALOG: 13 passed, 0 failed`. It covers the five item
 families' identity + prefix law, the authored-words law (every item has a
 `display_name` and `description`), icon convention (`res://icons/...`),
-the purse law, the stack law, and the recipe bill.
+the purse law, the stack law, the live-reward law for consumables, and the
+recipe bill.
 
 Run the ONE parallel runner for a full sweep: `sh scripts/godot_test_runner.sh`
 (add `-j N` for a job count). It is live and consolidated (see 2026-11-08).
@@ -438,5 +453,5 @@ entry.
 5. Every cross-reference resolves (recipe items, loot entries, quest
    giver/turn_in/objectives, offering quest_ids).
 6. Copy is in the no-technology voice.
-7. `test_data_naming_lint.gd` is 30 / 0 and `test_item_catalog.gd` is
-   10 / 0.
+7. `test_data_naming_lint.gd` is 79 / 0, `test_item_catalog.gd` is
+   13 / 0, and `test_item_use.gd` is 43 / 0.

@@ -331,6 +331,12 @@ enum GearFit {
 
 # Consumable effects (also used for self-rez)
 @export var buff_effects: Array[Dictionary] = []  # Buffs granted by consumable
+## A crate's CONTENTS, by loot table id. The use door refuses a consumable with
+## an empty effect book as "inert", so a crate names the table it rolls instead
+## of pretending to be a potion (the daily sky crate is the live case: a quest
+## paid it and the crate could not be opened). Resolved through
+## `LootTableResolver`, rolled by `LootTable.roll_drop`, paid into the one bag.
+@export var opens_loot_table_id: String = ""
 
 # Self-rez specific
 @export var is_self_rez_item: bool = false  # This item can self-resurrect
@@ -685,6 +691,7 @@ func to_dict() -> Dictionary:
 		"event_expires": event_expires,
 		"event_end_date": event_end_date,
 		"buff_effects": buff_effects,
+		"opens_loot_table_id": opens_loot_table_id,
 		"is_self_rez_item": is_self_rez_item,
 		"self_rez_health_percent": self_rez_health_percent,
 		"self_rez_mana_percent": self_rez_mana_percent,
@@ -813,6 +820,7 @@ static func from_dict(data: Dictionary) -> Item:
 		if buff is Dictionary:
 			buffs.append(buff)
 	item.buff_effects = buffs
+	item.opens_loot_table_id = str(data.get("opens_loot_table_id", ""))
 	item.is_self_rez_item = data.get("is_self_rez_item", false)
 	item.self_rez_health_percent = float(data.get("self_rez_health_percent", 0.5))
 	item.self_rez_mana_percent = float(data.get("self_rez_mana_percent", 0.5))

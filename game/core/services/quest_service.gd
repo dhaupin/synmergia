@@ -1462,6 +1462,20 @@ func objective_text(obj_type: int, target: String, current: int, required: int, 
 			return "Glide: %s m" % count
 		QuestData.ObjectiveType.RECORD_INSIGHT:
 			return "Watch the sky: %s" % count
+		# The three types round 103 wired fell through to the generic
+		# fallback, so the row a player read for the elder's own "A Steadier
+		# Hand" was "2: 0/1" -- a bare number where the verb belongs, and the
+		# announcer said "2: 0 of 1". Every bridged type now has a sentence.
+		QuestData.ObjectiveType.USE_ITEM:
+			return "Use %s: %s" % [name, count]
+		QuestData.ObjectiveType.ACHIEVE_STEP:
+			return "Unlock %s: %s" % [name, count]
+		QuestData.ObjectiveType.REACH_LEVEL:
+			# The target IS the level, and a milestone is reached once: TALK's
+			# shape (no count), not a "0/1" that means nothing.
+			return "Reach level %s" % name
+	# A CRAFT row is its recipe's own name ("Forge Copper Ingot: 0/1"): the
+	# recipe's display_name already carries the verb, so no case is added here.
 	return "%s: %s" % [name, count]
 
 
@@ -1489,6 +1503,13 @@ func _target_display(obj_type: int, target: String) -> String:
 				var recipe = DataService.get_recipe(target)
 				if recipe != null and "display_name" in recipe and String(recipe.display_name) != "":
 					return String(recipe.display_name)
+		QuestData.ObjectiveType.ACHIEVE_STEP:
+			# The target is an achievement id ("first_blood"); resolve its
+			# authored name through the one catalog instead of prettifying it.
+			if DataService != null:
+				var achievement = DataService.get_achievement(target)
+				if achievement != null and "display_name" in achievement and String(achievement.display_name) != "":
+					return String(achievement.display_name)
 	return target.replace("_", " ").capitalize()
 
 ## ============================================================================

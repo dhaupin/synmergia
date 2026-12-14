@@ -288,7 +288,7 @@ func _show_tab(tab_id: int) -> void:
 ## button's text; the Titles tab said `[None]` for a title part, so the same
 ## sheet used two words for one idea (round 104 named it: the sheet must not
 ## read a bracketed word that is not its empty state).
-const EMPTY_TEXT: String = "[Empty]"
+const EMPTY_TEXT: String = UIStyles.EMPTY_TEXT
 
 ## The equipment body's scroll bar, in canvas units. 8 px is what Godot gives a
 ## bar with no authored width; at an 800x450 window that is 5 physical px, under
@@ -647,7 +647,7 @@ func _create_equip_slot_row(slot_data: Dictionary) -> HBoxContainer:
 	# a row never reads as a bare "[Empty]" button with no owner.
 	var slot_btn := Button.new()
 	slot_btn.name = "SlotButton"
-	slot_btn.text = "[Empty]"
+	slot_btn.text = EMPTY_TEXT
 	# The button keeps the tap floor too: the row's pad may not eat its target.
 	slot_btn.custom_minimum_size = Vector2(120, maxf(live_tap_floor(), row_h - EQUIP_ROW_PAD))
 	slot_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
@@ -1371,7 +1371,7 @@ func _paint_equip_rows(equipped: Dictionary) -> void:
 			continue
 		var item: Item = equipped.get(slot_data.id)
 		var filled: bool = item != null and str(item.display_name) != ""
-		btn.text = str(item.display_name) if filled else "[Empty]"
+		btn.text = str(item.display_name) if filled else EMPTY_TEXT
 		btn.accessibility_name = "%s: %s" % [str(slot_data.name),
 			(str(item.display_name) if filled else "Empty")]
 
@@ -1430,7 +1430,7 @@ func _setup_titles_tab() -> void:
 
 	var preview_label := Label.new()
 	preview_label.name = "PreviewLabel"
-	preview_label.text = "YourName"
+	preview_label.text = UIStyles.PREVIEW_BASE_NAME
 	preview_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	preview_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	preview_box.add_child(preview_label)
@@ -1601,7 +1601,7 @@ func refresh_titles() -> void:
 	if preview_box:
 		var preview_lbl: Label = preview_box.get_node_or_null("PreviewLabel")
 		if preview_lbl:
-			var base_name := "PlayerName"
+			var base_name := UIStyles.PREVIEW_BASE_NAME
 			var full_name: String = title_service.get_display_name(player_id, base_name)
 			preview_lbl.text = full_name
 

@@ -90,6 +90,23 @@ const GameTier = preload("res://core/schemas/game_tier.gd")
 const RARITY_COLORS := GameTier.COLORS
 
 ## Text/label colors (reusable across UI)
+
+## ============================================================================
+## UI VOCABULARY -- the words a pane shows, authored once
+## ============================================================================
+
+## THE EMPTY WORD. One pane's word for "this slot holds nothing" is every
+## pane's word: the character sheet's Titles tab said `[Empty]` while the
+## standalone Titles pane said `[None]` for the same absence, so a player had
+## to learn two words for one state. Every pane reads this const now -- a
+## literal `"[None]"` or `"[Empty]"` in a pane is the defect this closes.
+const EMPTY_TEXT: String = "[Empty]"
+
+## The name a title preview is composed onto. Both title surfaces preview the
+## SAME composition (prefix + name + suffix) and used to pass different bases:
+## `"YourName"` in the standalone Titles pane, `"PlayerName"` in the sheet.
+const PREVIEW_BASE_NAME: String = "PlayerName"
+
 ## ============================================================================
 ## STYLE FACTORIES
 ## ============================================================================

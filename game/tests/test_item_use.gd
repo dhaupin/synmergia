@@ -326,4 +326,40 @@ func _run() -> void:
 	_check("the mana drink lands (10 -> 50)", r.ok == true \
 		&& int(body.current_mana) == 50)
 
+	# --- G: THE CRATE DOOR -------------------------------------------
+	# A crate is a consumable whose contents are a LOOT TABLE, not a buff book.
+	# The daily sky quest pays item_sky_crate_daily; before the crate door the
+	# door answered "inert" and the authored table was rolled by nothing. This
+	# leg drinks one and holds the payout, then proves a phantom table refuses
+	# WITHOUT spending the crate.
+	var crate_src = _ds.get_item("item_sky_crate_daily")
+	_check("the daily crate resolves in the catalog", crate_src != null)
+	if crate_src != null:
+		var crate: Item = crate_src.duplicate() if crate_src.has_method("duplicate") else crate_src
+		inv.add_item(crate, 1)
+		var gold_before := int(inv.get_gold())
+		var crates_before := _count("item_sky_crate_daily", inv)
+		r = _inv_svc.use_item(stranger, _slot_of(inv, "item_sky_crate_daily"))
+		_check("the crate opens (not 'inert')", r.get("ok", false) == true)
+		_check("the crate paid something", (r.get("applied", []) as Array).size() > 0)
+		_check("the crate's charge left the bag",
+			_count("item_sky_crate_daily", inv) == crates_before - 1)
+		# The table's gold row is is_guaranteed, so the purse must move.
+		_check("the crate's gold landed in the purse", int(inv.get_gold()) > gold_before)
+
+		var fake: Item = Item.new()
+		fake.id = "crate_test_phantom"
+		fake.display_name = "Phantom Crate"
+		fake.description = "A crate whose table does not exist."
+		fake.icon_path = "res://icons/items/crate_sky.png"
+		fake.item_category = Item.ItemCategory.CONSUMABLE
+		fake.opens_loot_table_id = "loot_no_such_table"
+		inv.add_item(fake, 1)
+		var phantoms_before := _count("crate_test_phantom", inv)
+		r = _inv_svc.use_item(stranger, _slot_of(inv, "crate_test_phantom"))
+		_check("a crate with a phantom table refuses by name",
+			r.get("ok", true) == false and str(r.get("reason", "")).contains("loot_no_such_table"))
+		_check("the refused crate is not consumed",
+			_count("crate_test_phantom", inv) == phantoms_before)
+
 	_finish()
