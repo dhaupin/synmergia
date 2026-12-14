@@ -61,16 +61,10 @@ func _physics_process(_delta: float) -> void:
 ## Stand this body on `up`, KEEPING the yaw it was authored with. The face is
 ## the body's -Z (the model's +Z after the mount's half turn), so the body's
 ## own -Z is projected onto the new horizon and kept: an NPC the world turned
-## is never spun by being stood up.
+## is never spun by being stood up. The basis math lives in `SeatLaw`, the one
+## owner -- the hero body stands with the same call.
 func stand_on_radial(up: Vector3) -> void:
-	if up.length_squared() < 0.000001:
-		return
-	up = up.normalized()
-	var face: Vector3 = -global_transform.basis.z
-	face = face - up * face.dot(up)
-	if face.length_squared() < 0.000001:
-		return
-	global_transform.basis = Basis.looking_at(face.normalized(), up)
+	SeatLaw.stand(self, up)
 
 
 ## The body's up: the local planet radial when a planet frame exists (spherical

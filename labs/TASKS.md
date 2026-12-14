@@ -8942,3 +8942,37 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
    `probe_enemy_world_frame`) join the pinned list with their reason, and the two
    scratch probes of this round (`probe_model_up_axis`, `probe_dummy_seat`) are
    gone. `--lint-sets`: 708 names, 744 runnable, 36 pinned, OK.
+
+## 2026-12-14d -- round 119: the body on the ground was the HERO, and the seat law has one owner
+
+1. **THE USER'S "NPC OR GUARD ON THE GROUND" WAS THE PLAYER'S OWN BODY.** Every
+   receipt frame of the last three rounds carried a blue-and-grey heap at the
+   bottom edge, behind the hotbar. It is the hero: its body and its mounted model
+   stood **88.2 deg off its own radial** and **88.2 deg off world +Y** at the boot
+   seat, because `GlobePlayer._physics_process` set `up_direction` to the radial
+   and never re-derived the body's BASIS. The camera pivot is rebuilt from the
+   seat every physics frame, so the view stayed level and the sprawled body under
+   it read as an NPC lying on the ground.
+2. **THE NPC LAW WAS THE RIGHT LAW, AND IT NOW HAS ONE OWNER.** `SeatLaw`
+   (`core/world/seat_law.gd`, `class_name SeatLaw`) owns the basis math:
+   `SeatLaw.stand(node, up)` projects the body's own face onto the new horizon
+   (`Basis.looking_at`) and `SeatLaw.tilt_deg(node, up)` is the measurement.
+   `NPCEntity.stand_on_radial` delegates to it, and the hero calls it in its
+   physics frame right after `up_direction = up`. Standing keeps the face, so the
+   hero is never spun and the camera is untouched.
+3. **NEW GATE `test_body_seat_law` (12 checks, 0 failed).** It boots the globe at
+   radius 100 m on purpose -- on a small globe a seat's up is far from world +Y,
+   so a body that forgot its seat is measured instead of excused by the pole.
+   `S2` negative control: a world-+Y body at that seat measures **88.2 deg** off
+   the radial. `S3` after the law: **0.000 deg**. `S4`: the face moves 0.000 deg.
+   `S5`: a zero up is refused. Live world: `W2` hero body **0.00 deg** off its
+   radial, `W3` mounted model **0.00 deg**, `W4b` **23** visible meshes, `W5`
+   face on the horizon.
+4. **FRAME RECEIPTS (local only).** The same scratch camera at the same seat,
+   before and after: the body at the bottom edge lay flat (`/tmp/heroview`, run 1)
+   and stands upright with its `Player` plate (run 2). The live rig at 800x450
+   also shows the hero standing in the middle of the frame next to the tower
+   guard, where it used to be a heap at the bottom edge.
+5. **REGISTERED.** `test_body_seat_law` joins `testsets.conf` beside
+   `test_npc_stand` with its reason, and `scripts/test_timings.txt` carries its
+   measured **24 s**.

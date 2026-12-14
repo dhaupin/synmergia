@@ -667,6 +667,14 @@ next to a styled one. The audit and the migration ladder live in
   eight village bodies measured 0.0 deg; `NPCEntity` now stands each body on its
   own radial on its first physics frame (`stand_on_radial`), the same one-frame
   stand `Enemy._stand_at_rest` does, so parenting cannot tilt a body.
+  Round 119 found the LAST body with no up of its own: the HERO's, measured
+  **88.2 deg off its radial** at a boot seat, because the globe player set
+  `up_direction` to the radial and never a basis -- a body lying on its side
+  under a level camera, which reads as an NPC on the ground in every frame. The
+  basis math is now one owner, `SeatLaw.stand` / `SeatLaw.tilt_deg`
+  (`core/world/seat_law.gd`): `NPCEntity.stand_on_radial` and
+  `GlobePlayer._physics_process` both call it, and `test_body_seat_law`
+  measures the hero at 0.00 deg (its negative control at 88.2).
   The other shape: the round-117 receipt frames showed the training dummy on its
   side, and the DUMMY WAS FINE -- `probe_hud_pixels` spawned it at the WORLD
   ORIGIN, ~28 m under the spawn plaza, then moved the camera onto a dummy that

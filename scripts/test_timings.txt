@@ -246,6 +246,7 @@ test_black_market_gamble	7
 test_blacksmith_repair_panel	7
 test_blessed_mark	7
 test_body_presentations	7
+test_body_seat_law	24
 test_boss_body	8
 test_boss_commands	25
 test_boss_drop_path	7

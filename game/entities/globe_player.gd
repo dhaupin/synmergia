@@ -938,6 +938,13 @@ func _physics_process(delta: float) -> void:
 	var up: Vector3 = planet_up()
 	_surface_normal = up
 	up_direction = up
+	# THE STAND LAW (round 119): the hero body kept world +Y up while it walks
+	# the radial -- measured at a boot seat: its body (and its mounted model)
+	# stood 88.2 deg off its own radial, a body lying on its side. Every NPC and
+	# enemy body already derives its up from its seat; the player body is the
+	# same law, not a special case. The face is kept, so standing never spins
+	# the hero and the camera pivot (rebuilt below) is untouched.
+	SeatLaw.stand(self, up)
 	# Baseline stamina regeneration belongs to TickService now (the same
 	# rest/combat record as health and mana); this body only spends it.
 
