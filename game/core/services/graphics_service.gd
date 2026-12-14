@@ -27,6 +27,12 @@
 ## asserted for real.
 extends Node
 
+## The canvas changed because the Interface Scale moved. A pane's seat is a
+## function of the CANVAS box, and a zoom changes that box without changing the
+## window's pixel size, so the root window's own `size_changed` never fires for
+## it: a seated pane must hear this one too.
+signal canvas_scale_applied(scale: float)
+
 const PRESETS_SCRIPT_PATH := "res://core/schemas/graphics_presets_data.gd"
 
 ## The Graphics tab's ENGINE-BACKED keys. `show_fps_counter` and
@@ -347,7 +353,10 @@ func _apply_ui_scale() -> void:
 	# content_scale_factor is the ONE UI-zoom lever under the canvas_items
 	# stretch mode: scaling each CanvasLayer's .scale instead flew center-anchored
 	# panels off-screen and broke every anchor.
+	var changed: bool = not is_equal_approx(viewport.content_scale_factor, _ui_scale)
 	viewport.content_scale_factor = _ui_scale
+	if changed:
+		canvas_scale_applied.emit(_ui_scale)
 
 
 ## --- resolution helpers ---

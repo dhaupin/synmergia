@@ -25,6 +25,13 @@
 ##   D. UNREACHABLE FAILS BY NAME: behind a wall wide enough that the bounded
 ##      side-step cannot go round it, the walk ends inside its budget, says
 ##      `stalled` or `timed out`, releases the stick, and never claims arrival.
+##   E. THE 12 m WALL IS MEASURED, not assumed: on C's own flat line, with one
+##      number changed (12 m wide instead of 3), the walk ends inside its budget
+##      and either arrives or refuses WITH A NAME, spends no more side-steps than
+##      the door declares, and never walks through the wall. Round 113 measured
+##      ~1.1 m of lateral travel per side-step here, so the 25 s ceiling carries
+##      ~5.5 m -- just short of this wall's 6 m half-width -- and the leg pins
+##      that shape rather than a verdict, so a better law may clear it.
 ##
 ## The body is the REAL globe player in a booted bench world; the only
 ## synthesised things are the stick (leg A's control), the aim and the wall.
@@ -50,9 +57,17 @@ const WALL_M: float = 3.0
 const WALL_WIDTH_M: float = 12.0
 const WALL_HEIGHT_M: float = 2.4
 const WALL_THICK_M: float = 0.5
-## The control wall: far wider than the bounded side-steps can travel round
-## (six legs of WALK_DETOUR_M still fall short of its half-width).
-const WIDE_WALL_M: float = 180.0
+## The control wall: ten side-steps of WALK_DETOUR_M cannot travel round its
+## half-width (20 m). Measured before round 113 it was a 180 m box, but a 180 m
+## CHORD on a 100 m globe does not lie on the curved ground: the body could pass
+## beside it, so the leg graded the terrain. 40 m is still far too wide to round
+## and stands on the ground it blocks.
+const WIDE_WALL_M: float = 40.0
+## The MEASURED wall: the width round-110's probe could not clear inside the
+## door's budget, on the SAME flat line and the same 6 m of ground as C (so the
+## two stages differ only by the wall). Its half-width (6 m) is ~5.5 side-steps
+## at the measured ~1.1 m of lateral travel per cycle.
+const LONG_WALL_M: float = 12.0
 ## Leg A's control: how many physics frames a plain held stick is ALLOWED, and
 ## how many flat samples of proven stall make it stop (a person stops pushing a
 ## wall too). The trail is the measurement, so the numbers are not a law.
@@ -78,7 +93,7 @@ const WALK_BUDGET_MS: int = 28000
 ## still meets, while a walk that is back on the ceiling fails here by name.
 const DETOUR_HEADROOM: int = 4
 ## A short run must not pass as a green one.
-const MIN_LEGS: int = 12
+const MIN_LEGS: int = 26
 
 var _pass: int = 0
 var _fail: int = 0
@@ -225,12 +240,84 @@ func _run() -> void:
 		not _player.has_virtual_input(),
 		"has_virtual_input=%s" % str(_player.has_virtual_input()))
 
+	# --- E. the 12 m wall (MEASURED) --------------------------------------
+	# Round 110's probe could not clear a 12 m wall inside `WALK_MAX_DETOURS`, so
+	# the gate staged a 3 m wall only. This stage is the SAME stage as C -- the
+	# same flat line, the same seat, the same 6 m of ground -- with one number
+	# changed: the wall is 12 m wide instead of 3, so it is an A/B of the wall
+	# and not of the terrain. C's furniture is cleared first: a wall left
+	# standing behind the body makes the next stage a test of THAT wall
+	# (measured once: the body crept 1.1 m in 25 s and never reached its own).
+	wall.queue_free()
+	mark.queue_free()
+	wall = null
+	mark = null
+	await process_frame
+	var up3: Vector3 = _player.planet_up()
+	var tangent3: Vector3 = tangent
+	var seat3: Vector3 = _player.global_position
+	var lat3: Vector3 = up3.cross(tangent3).normalized()
+	var long_mark := Node3D.new()
+	long_mark.name = "LongMark"
+	root.add_child(long_mark)
+	long_mark.global_position = seat3 + tangent3 * TARGET_M
+	var long_wall := _build_wall(seat3 + tangent3 * WALL_M, up3, tangent3, LONG_WALL_M)
+	await process_frame
+	_tm.set_target("long_mark", "enemy", "Long Mark", long_mark.global_position, long_mark,
+		_target_type())
+	await process_frame
+	var long_start := Time.get_ticks_msec()
+	var long_walk: Dictionary = await _walk(
+		{"at": _point(long_mark.global_position), "stand": REACH_M, "timeout_ms": WALK_MS},
+		WALK_BUDGET_MS, long_wall)
+	var long_took: int = Time.get_ticks_msec() - long_start
+	var lateral3: Vector3 = up3.cross(tangent3).normalized()
+	var side3: float = absf((_player.global_position - seat3).dot(lateral3))
+	var long_detours: int = int(long_walk.get("detours", -1))
+	var long_reason := str(long_walk.get("reason", ""))
+	var long_arrived: bool = bool(long_walk.get("arrived", false))
+	print("  E 12 m wall: took=%d ms detours=%d inside=%d gap=%.2f m lateral=%.2f m" % [
+		long_took, long_detours, int(long_walk.get("inside", -1)),
+		_player.global_position.distance_to(long_mark.global_position), side3])
+	# WHAT THE 12 m WALL MEASURES, named rather than guessed. On this bench the
+	# law spends the whole 25 s ceiling: ~5 side-steps of 2.5 m at 55 deg buy
+	# about 1.1 m of lateral travel each, so the budget carries roughly 5.5 m of
+	# lateral room against this wall's 6 m half-width. The leg therefore pins the
+	# SHAPE of the answer, not a verdict on the wall (a better law would clear
+	# it, and must not fail here): it ends inside its budget, by name, it spends
+	# bounded side-steps, and it never walks through the wall.
+	_check("E the 12 m walk ends inside the door's budget (arrived, or by name)",
+		long_arrived or long_reason != "",
+		"arrived=%s reason='%s' took=%d ms" % [str(long_arrived), long_reason, long_took])
+	_check("E a 12 m wall that is NOT reached is refused BY NAME, not by silence",
+		long_arrived or long_reason.contains("stalled") or long_reason.contains("timed out"),
+		"reason='%s'" % long_reason)
+	_check("E the 12 m walk spends bounded side-steps (%d allowed by the door)" % door_bound,
+		long_detours >= 0 and long_detours <= door_bound,
+		"detours=%d bound=%d" % [long_detours, door_bound])
+	_check("E the 12 m walk never passed THROUGH its wall",
+		int(long_walk.get("inside", 0)) == 0,
+		"samples inside=%d of %d" % [int(long_walk.get("inside", 0)), int(long_walk.get("wall_samples", 0))])
+	print("  E answer=%s" % str(long_walk))
+	print("  E path (x,z): %s" % str(long_walk.get("path", [])))
+	print("  E gaps (m): %s" % str(long_walk.get("gaps", [])))
+	print("  E marks: %s" % str(long_walk.get("marks", [])))
+	# D's stage needs open ground too, and a line of its own: free this wall and
+	# take the perpendicular tangent.
+	long_wall.queue_free()
+	long_mark.queue_free()
+	await process_frame
+
 	# --- D. unreachable fails BY NAME -----------------------------------
 	# A wall 40 m wide cannot be gone round by the door's bounded detours, so the
 	# walk must end inside its budget with a sentence -- not hang, and not claim
 	# it arrived.
 	var up2: Vector3 = _player.planet_up()
-	var tangent2: Vector3 = _tangent_of(up2, Vector3(0, 0, 1))
+	# The SAME line E measured: a wall on the body's own bearing is what the body
+	# can actually meet (a fresh tangent could point at ground it cannot walk and
+	# grade the bench instead of the law).
+	var tangent2: Vector3 = tangent
+
 	var far_mark := Node3D.new()
 	far_mark.name = "FarMark"
 	root.add_child(far_mark)
@@ -265,10 +352,9 @@ func _run() -> void:
 		"samples inside=%d of %d" % [int(stuck.get("inside", 0)), int(stuck.get("wall_samples", 0))])
 
 	_player.set_virtual_input(Vector2.ZERO, false)
-	wall.queue_free()
-	wide.queue_free()
-	mark.queue_free()
-	far_mark.queue_free()
+	for node in [wall, wide, mark, far_mark]:
+		if node != null and is_instance_valid(node):
+			node.queue_free()
 	await GlobeBoot.teardown(_globe, self)
 	_finish()
 
@@ -336,7 +422,10 @@ func _walk(args: Dictionary, budget_ms: int, wall: Node3D) -> Dictionary:
 	# a second is a walk that stopped ticking.
 	var speeds: Array = []
 	var path: Array = []
+	var gaps: Array = []
+	var marks: Array = []
 	var virtual_frames: int = 0
+	var target_point: Vector3 = Vector3(args.get("at", {}).get("x", 0.0), args.get("at", {}).get("y", 0.0), args.get("at", {}).get("z", 0.0))
 	while Time.get_ticks_msec() < deadline:
 		var resp: Dictionary = _drv.poll(rid)
 		if not resp.is_empty():
@@ -344,6 +433,8 @@ func _walk(args: Dictionary, budget_ms: int, wall: Node3D) -> Dictionary:
 			resp["wall_samples"] = wall_samples
 			resp["speeds"] = speeds
 			resp["path"] = path
+			resp["gaps"] = gaps
+			resp["marks"] = marks
 			resp["virtual_frames"] = virtual_frames
 			return resp
 		await physics_frame
@@ -353,6 +444,11 @@ func _walk(args: Dictionary, budget_ms: int, wall: Node3D) -> Dictionary:
 		if frame % 30 == 0:
 			speeds.append(snappedf(_player.velocity.length(), 0.01))
 			path.append(Vector2(snappedf(_player.global_position.x, 0.01), snappedf(_player.global_position.z, 0.01)))
+			gaps.append(snappedf(_player.global_position.distance_to(target_point), 0.01))
+			# What the walk is AIMING at, and how much of its travel was along
+			# and across the stage's own line: the two numbers that separate
+			# "the law aimed wrong" from "the ground would not carry it".
+			marks.append("yaw=%.0f v=%.1f" % [rad_to_deg(float(_player.get("look_yaw"))), _player.velocity.length()])
 		if frame % SAMPLE_FRAMES != 0:
 			continue
 		wall_samples += 1

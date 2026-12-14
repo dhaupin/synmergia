@@ -1075,9 +1075,14 @@ func _tick_walks() -> void:
 			continue
 		if now >= int(job["deadline"]):
 			_walk_end(job)
+			# The side-steps and the samples ride the timeout answer too: a walk
+			# that ran out of clock is judged by how far its law got, and a
+			# timeout with no attempt count cannot say whether the law stalled
+			# once or spent its whole budget.
 			_respond(request_id, {
 				"ok": false, "arrived": false, "target": job["label"],
 				"distance_m": snappedf(gap, 0.01), "stand_m": stand,
+				"samples": int(job["samples"]), "detours": int(job["detours"]),
 				"reason": "timed out walking to '%s': still %.1f m away (closed %.1f m of %.1f m)" % [
 					job["label"], gap, float(job["start_gap"]) - gap, float(job["start_gap"])],
 			})

@@ -2047,13 +2047,24 @@ func _synthesize_click(ctrl: Control) -> void:
 	var vp := ctrl.get_viewport()
 	if vp == null:
 		return
+	# THE HIT TEST IS AT THE POINT, NOT AT THE POINTER. The guard below reads the
+	# viewport's HOVERED control, which is the control under the human's mouse --
+	# not under this click. A rig therefore selected the cell the pointer happened
+	# to sit on and nothing else (measured on the vendor: the first cell selected,
+	# every other cell was refused in silence). A motion at the point moves the
+	# hover there first, which is what a real pointer does before it clicks, so
+	# the guard still judges THIS point.
+	var motion := InputEventMouseMotion.new()
+	motion.position = center
+	motion.global_position = center
+	vp.push_input(motion, true)
 	# Hit-test guard: whatever the viewport's pointer path would pick at
 	# that point must be (or be inside) the target. An invisible overlay
 	# (e.g. a button in a hidden-but-hit-testable CanvasLayer, or a slot
 	# whose texture is gone) would otherwise win the pointer pick and
 	# the click would vanish -- found by the R36 suite when a hidden
 	# BootLoadingLayer button ate a probe click.
-	var winner := ctrl.get_viewport().gui_get_hovered_control()
+	var winner := vp.gui_get_hovered_control()
 	if winner != null and winner != ctrl and not _is_at_or_above(winner, ctrl, center) and not ctrl.is_ancestor_of(winner):
 		return
 	var down := InputEventMouseButton.new()

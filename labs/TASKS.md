@@ -549,6 +549,62 @@ row is cut at the panel's bottom edge (and the door has no scroll verb), and an
 unaffordable Buy is disabled, so a TOUCH player gets no words at all. Round 105
 takes those four.
 
+## 2026-12-13n -- round 113: a click that lands where it points, and a pane that re-seats for a zoom
+
+Round 112 was committed `31f3364d` and pushed to `cairn`
+(`6dd7e44c..31f3364d`). This round closed the two proofs the vendor pane could
+not give, then ran three lanes in parallel.
+
+1. **The door's click was hit-testing the POINTER, not the point.**
+   `A11yService._synthesize_click` pushed the press at the control's centre but
+   read `gui_get_hovered_control()` for its guard -- the control under the
+   human's mouse. So a rig selected the cell the pointer happened to sit on and
+   refused every other cell in silence (round 111: the first cell selected, the
+   rest did nothing). The fix pushes an `InputEventMouseMotion` at the point
+   first, which is what a real pointer does before it clicks, so the guard judges
+   the click's own point. `test_a11y_click_point` (new, 5 legs) pins both halves:
+   with the pointer resting on cell A, activating cell B runs B's handler and not
+   A's, and a full-rect STOP overlay over a cell still swallows the click (the
+   R36 law the guard exists for).
+2. **The Interface Scale zoom is a second kind of new box.** `content_scale_factor`
+   changes the CANVAS without changing the window's pixel size, so the root's
+   `size_changed` never fires for a zoom and a seated pane kept its old seat.
+   `GraphicsService` now emits `canvas_scale_applied(scale)` from the one place
+   that applies the zoom, and `UIPanel` queues the same deferred re-seat for it
+   (`_queue_reseat` is the one path for both causes). `test_panel_reseat` grew a
+   zoom leg: 11 legs, the board must sit at the seat the ZOOMED canvas asks for.
+3. **Proven on the native rig, with no pointer for the click.** `xresize.py`
+   (ctypes `XResizeWindow`) resizes the real X window; the door sets the
+   Interface Scale slider by handle. Frames in `artifacts/look/round111/`:
+   `05_door_click_select.png` (three cells selected by handle alone, each info
+   line and refusal line changing), `06_live_resize.png` (800x450 -> 1000x600,
+   pane centred and inside), `08_zoom_shop.png` (scale 1.3, pane larger, centred,
+   inside the 1000x600 canvas, the selected cell and its info line kept). The
+   door's `/act` needs the verb for a slider: `{"id":..., "verb":"set_value",
+   "value":1.3}`; a bare `value` answers 409. The rig's saved scale is 1.3 now --
+   set it back to 1.0 with the same handle on the next boot.
+4. **Three lanes in parallel.** The status board gained rounds 94-101
+   (`labs/mvp-status.md`, every row carried from its `TASKS.md` section). The
+   12 m wall is now MEASURED and bounded by name: 4-5 side-steps of 10, ~25 s of
+   the 25 s clock, gap 6.0 -> 4.4 m, `timed out`; `test_walk_stall`'s E stage
+   pins the shape of that answer (26 legs) and `AGENTS.md` names the bound. The
+   touch cluster's absence on the rig is a deliberate gate
+   (`DisplayServer.is_touchscreen_available()`), and the defect it hid is fixed:
+   a mouse press spawned the stick and every drag was dropped because the motion
+   branch only accepted the armed tap's finger (`virtual_joystick.gd`, one
+   `_move_stick_to` for both pointers). `test_touch_cluster_mount` (new, 15 legs).
+
+Gates: `test_a11y_click_point` 5, `test_panel_reseat` 11, `test_a11y_service`,
+`test_graphics_service`, `test_parse_check`, `test_walk_stall` 26,
+`test_agent_walk_to`, `test_touch_cluster_mount` 15, `test_touch_targets`,
+`test_ui_buttons`, `test_panel_a11y`, `test_touch_live`, `test_touch_mode`,
+`test_touch_hud_gate` -- all PASS.
+
+Open: the 12 m wall still ends `timed out` (the budget cannot carry a 6 m
+half-width at ~1.1 m of lateral travel per side-step); the touch path is proven
+with emulated mouse events, not a finger; the wasm leg still has no Chromium or
+export templates on this host.
+
 ## 2026-12-13d -- round 103: a deed that survives a restart, three live quest bridges, a stated loot rule
 
 Round 102 was committed `db4c4b98` and pushed to `cairn`

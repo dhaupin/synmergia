@@ -149,6 +149,22 @@ a 600 ms hold was 0.7 m of travel, which cannot clear anything.
   and the stall clock restarts when the walk re-aims -- the same wall takes 3.
   `test_walk_stall` asserts the HEADROOM (`DETOUR_HEADROOM`), so a walk that is
   back on the ceiling fails the gate instead of flaking on a slower host.
+- **Past about two legs of clear ground the bound is the CLOCK, not the count.**
+  Round 113 measured the 12 m wall on the gate's own flat line (same seat, same
+  6 m of ground, only the width changed), twice: 4-5 side-steps of the 10
+  allowed, ~25 s of the 25 s ceiling, the gap 6.0 -> 4.4 m and ~1.1 m of lateral
+  travel per side-step, ending `timed out`. The numbers move a little per host;
+  the SHAPE does not. The 3 m wall on the same line takes 3 side-steps and
+  arrives. Two
+  experiments failed and were reverted: a FIXED heading (the side-step becomes a
+  straight line and the body leaves the mark -- the 3 m wall stopped arriving)
+  and 90 deg (full slide, no inward pressure: the gap only grew). So the honest
+  bound is "a wall whose half-width is ~2 side-steps of clear ground"; wider
+  ends by name. A `timed out` answer now carries `samples`/`detours` -- without
+  them a timeout cannot say whether the law stalled once or spent its budget.
+  `test_walk_stall`'s E stage stages the 12 m wall and pins the SHAPE of that
+  answer (in budget, by name, within the bound, never through the wall), not a
+  verdict, so a law that clears it still passes.
 
 `test_agent_walk_to` (the verb's own legs) and `test_walk_stall` (the negative
 control plus arrival round a staged wall) are the gates. The browser client
@@ -562,6 +578,26 @@ next to a styled one. The audit and the migration ladder live in
   in-page `wait_for` calls every 25 ms. Any future prune must be provable the
   same way -- a cheap heuristic here silently drops rows a screen reader
   needed. `test_a11y_surface_rows` is the gate.
+
+- **A synthesized click hit-tests at its POINT, not at the pointer.** The guard
+  in `A11yService._synthesize_click` reads `gui_get_hovered_control()`, which is
+  the control under the human's mouse. Pushing the press at the target's centre
+  without moving the hover first refused every target but the one the pointer
+  happened to sit on (round 111: the vendor's first cell selected and the rest
+  did nothing). The click now pushes an `InputEventMouseMotion` at the point
+  first -- what a real pointer does before it clicks -- so the guard still
+  refuses a click an overlay would eat, and no longer refuses a click that is
+  merely elsewhere on the screen. `test_a11y_click_point` is the gate, and it
+  pins both halves: the far cell's handler runs, the overlay still swallows.
+
+- **A pane's seat has TWO producers: the window's size and the Interface Scale.**
+  `content_scale_factor` changes the canvas without changing the window's pixel
+  size, so `root.size_changed` never fires for a zoom. `GraphicsService` emits
+  `canvas_scale_applied(scale)` from the one place that applies it, and `UIPanel`
+  queues the same deferred re-seat for both causes (`_queue_reseat`). A new cause
+  of a new box must join that path, not add a second one. `test_panel_reseat` is
+  the gate: one resize leg and one zoom leg, each asserting the seat the NEW
+  canvas asks for.
 
 ## READ FIRST
 

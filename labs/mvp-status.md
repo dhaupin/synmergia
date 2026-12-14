@@ -138,6 +138,51 @@ Open, with no claim attached:
   host and a guest are proven as **two OS processes** on one kernel, which is
   the rung below two machines.
 
+## Measured on 2026-12-13 (rounds 94-101)
+
+This section carries the eight rounds between the round-93 snapshot and the
+[rounds 102-111](#measured-on-2026-12-13-rounds-102-111) section. Every row is
+**(carried)**: it names the gate that owns the claim in
+[`TASKS.md`](./TASKS.md) (sections `2026-12-12q` through `2026-12-13b`), and the
+lane that wrote this section did not re-run or re-read those gates. The frames a
+round names are untracked and were not read again here.
+
+| What changed | Why it was wrong | Proof |
+|---|---|---|
+| **Round 94.** The three headless loops pass for the right reason; the cast door's refusal is public (`refused`); one `box()` primitive replaces the halved copy in five enemy generators | The slice was red because the TEST read a dead hero as a lost kill, and beat 17 had no `else`, so a panel that failed to load deleted the claim and the run stayed green; `CombatSystem._refused` was private; box parts on 31 creature bodies drew at half size | `play_vertical_slice` 42 checks 0 failed, `play_world_loop` 10/10, `play_dungeon_run` 12/12; `test_enemy_box_size` 28 checks (wolf chest 0.210 -> 0.420 m, 31 bodies regenerated); `test_player_base` (3 legs red when the refusal sentence is blanked); 8 and 10 regression files green (carried) |
+| **Round 95.** One blow writes ONE threat entry (the victim's own `take_damage` is the law); a pane with no service says so instead of inventing dialogue; the timing table gained 71 rows; seven 800x450 frames read by eye | The AI mirrored the same damage onto the same table, so a delta 18 read 36; `dialog_ui` painted `Hello, traveler!` and two fabricated replies with no dialogue service running; the planner named 72 unweighed tests | `test_threat_applied` 30 checks (prey 532 -> 514, wolf table 18, prey table 18; 2 FAIL with the guard removed); `test_pane_fallbacks` 20 checks (3 red before); `play_vertical_slice` PASS; 6 and 8 regression files green; 7 frames and 6 crops read (carried) |
+| **Round 96.** The grass carries a normal, so it is lit; two HUD surfaces name a zone through one law (`ZoneLabelLaw.text`); a nameplate reads the type rungs and the palette; the target ring is one material, one mesh, one tween | `PropLayer` set VERTEX and COLOR and no NORMAL on a LIT material, so the blades were never shaded and read near-white; the minimap plaque said `Dark Highlands` while the tracker said `STARTER PLAINS`; `floating_name` carried a hand-typed size ladder and private colours, and the ring allocated a material, a mesh and a looping tween on every update | `test_grass_night` 13 checks, 5 red on HEAD (0 of 15 normals; blade 0.0000 lit against ground 0.9749; brightest blade (202,204,166) -> (88,110,103)); `test_hud_edges` 23 checks, 4 red; `test_world_labels` 31 checks, red on HEAD by NOT COMPILING; 6, 7 and 7 regression files green (carried) |
+| **Round 97.** Clear ground at every structure seat (one `_reach_floor`, `STRUCTURE_CLEAR_M` 6 m); the wire publishes the body's `facing_deg` and the target's `position`/`distance_m`/`bearing_deg`, so a walk can aim; the compass is one band; a fresh hero is armed | The moon gate stood in a scatter stone at 3.4 m because the clearance law knew only the settlement reserve; a straight hold plateaued at 24.3 m because the door published no facing; the compass drew three detached chips with no degree readout; the starter sword sat in the bag with an empty hand | `test_structure_clearance` (`nearest stone at 3.4 m` on HEAD, 3.4 -> 9.0 m after; 3 m in refused 9 of 9, 8 m out allowed 9 of 9); `test_walk_reach` 14 checks, 3 red with the two wire fields removed (6 m -> 2.38 m in 300 frames, the control opens 12.2 -> 31.1 m); `test_compass_band` 19; `test_starter_kit_live` 14, 2 red on HEAD; 7, 10, 10 and 8 regression files green (carried) |
+| **Round 98.** The equipment pane lists all 16 wearable slots and paints them from one loop; the rig gets a bounded detour in `session.mjs`; four area sets are run; five more frames are read and find eight defects | `character_panel` listed 10 of the 16 fillable slots, so a worn tablet, cloak, belt, shoulders, arms or breather drew no row; the steered hold stalled at 11.2 m and again at ~4.0 m; `ui`, `combat`, `agent` and `world` had not run since round 90; the frames found a self-target panel offering admin verbs, full-health HP ink in red, and no ring at night | `test_equip_pane_rows` 25 checks, red on HEAD by NOT COMPILING; `test_walk_stall` 17 checks (150 s; escape 2.71 m after 2 detours and 170 frames, 0 samples inside the wall, an unreachable mark ends `timed out`); `--set ui` 164 (1 red, fixed), `--set combat` 57, `--set agent` 10, `--set world` 167; 9 and 6 regression files green (carried) |
+| **Round 99.** A self-target can no longer offer `Ban Player`; one health ramp feeds the target bar and its readout ink; the ring's ink, band, lift and basis are one law; the clock is a pure readout law and the compass one band | The tooltip built its chips from `available_actions` and skipped the permission filter, nothing refused a moderation verb aimed at the reader, and a gate read `if _requires_permission(action_id) and false:`; the readout pinned `error` ink at build while the bar painted `success`; the ring's decal sat under the night luma floor and its annulus is parallel to the ground only at the +Y pole; the clock was a literal and fired only on a phase flip | `test_self_target_menu` 26 checks, 7 red (leaked `[report, mod_mute, mod_kick, mod_lookup, admin_ban, admin_restrict]` on HEAD); `test_target_ring` 15 checks, red by NOT COMPILING; `test_clock_readout` 16; `test_compass_band` 23; `test_target_frame_readout` 47, 4 red (60/60 drew (1.0,0.3,0.3), now (0.2,0.8,0.3)); `test_world_labels` 45; 10 regression files green in 46 s; a live frame measured the brightest pixel (32,177,95) at 4.2x the ground, which round 100 found was very likely the dungeon portal 12 m from spawn, not the dummy's ring (carried) |
+| **Round 100.** Five sets no round had run are run; mobile and keyboard/mouse are audited; both unknown ground blobs are named as ONE object (the dungeon portal's placeholder visual); the minimap clock ticks every minute | `hud_services._on_player_entered_zone` read `zone.zone_id`, which no `ZoneData` has, so the zone door handed the minimap `""` on every zone change; the ring's pixel receipt had measured the portal 12 m from spawn, not the dummy; no safe-area read existed and tap targets were canvas units; basic attack had no key | `--set data` 52, `--set economy` 45, `--set frame` 57, `--set net` 43, `--set instances` 51 of 53 (two reds, both fixed at cause); `test_minimap_clock_tick` (new) 14 checks, 3 red (03:30 -> 03:31 with zero phase events); `test_equip_pane_rows` +2 sections (its 16 rows already scrolled); 11 and 7 regression files green (carried) |
+| **Round 101.** The target ring was CULLED, not faint (one ink law lifts any authored hue to a luma floor 0.55 across all 8 shipped schemas); attack is `Z`, with F10/F11 doors and the dead F12 action deleted; a phone can hit its buttons (safe insets, the tap floor in physical px); touch mode follows the hardware | The built material set only shading, emission and transparency, so the default `CULL_BACK` faced the annulus away from every camera above it and no ink reached a pixel; `key_attack` was `NO_KEY` and the `attack` action carried no events, so a keyboard-only player could not swing; the safe area was read zero times and a 48-unit chip drew 24 px at 800x360 | `test_target_ring` 54 checks (the cull leg cannot pass on HEAD -- no pixel at all); receipt 500 ring-ink pixels targeted, 0 untargeted, bbox x 365-434, mean (151,68,67) on grass 4.4x, portal outside the window; `test_keyboard_loop` 32 checks, 9 red; `test_touch_targets` 28; `test_touch_mode` 24; `--set smoke` 19 passed; 13, 6 and 6 regression files green (carried) |
+
+Open, with no claim attached (rounds 94-101):
+
+- **The target's threat table was written twice per AI hit** until round 95 made the
+  mirror a state comparison (round 94).
+- **The slice's purse is not deterministic** (1173 vs 1425 gold before one beat),
+  because the loot rolls are live (round 94).
+- **72 tests had no timing row**; round 95 added 71 and left 2 named (round 95).
+- **The client is first person**, so no frame can judge the hero's body or gear
+  (round 95).
+- **A deferred kit cast still writes nothing on the ATTACKER's own threat table**
+  for that call (round 95).
+- **Two correct `def box(` copies remain** (`gen_gear_models.py:53`,
+  `gen_player_models.py:213`) and should be aliased to `model_primitives`
+  (round 94).
+- **`character_panel`'s `EQUIP_SLOTS` had no TABLET row** until round 98 (round 97).
+- **The pale mint ground blob is the dungeon portal's placeholder visual**, a
+  torus and a lamp 12 m from spawn; it is a design decision, not a bug (round 100).
+- **The menu bar's 24 rows still size in canvas units**; one
+  `UIStyles.tap_floor()` call would cover them (round 101).
+- **`highlight_seat` lifts along world Y, not the body's radial** (+0.08 m),
+  and `test_world_labels` asserts the world-Y form, so both must change together
+  (round 101).
+- **No day frame of the target ring was read**, and the touch HUD does not hide
+  when a mouse takes over (round 101).
+
 ## Measured on 2026-12-13 (rounds 102-111)
 
 This section carries the ten rounds that ran after the round-93 snapshot. Every

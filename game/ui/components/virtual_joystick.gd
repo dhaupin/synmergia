@@ -503,7 +503,15 @@ func _input(event: InputEvent) -> void:
 			_on_pointer_down(event.position, MOUSE_TAP_INDEX)
 		else:
 			_on_pointer_up(event.position, MOUSE_TAP_INDEX)
-	elif event is InputEventMouseMotion and _tap_index == MOUSE_TAP_INDEX:
+	elif event is InputEventMouseMotion and (
+			_tap_index == MOUSE_TAP_INDEX
+			or _joystick_touch_id == MOUSE_TAP_INDEX
+			or _camera_touch_id == MOUSE_TAP_INDEX):
+		# WHATEVER OWNS THE MOUSE OWNS ITS MOTION. This read `_tap_index` only,
+		# the ARMED TAP's finger -- so a mouse that spawned the floating stick
+		# (id -2) had its drags dropped: the stick appeared and the body never
+		# moved. A desktop that opts the touch HUD on (Settings, or SYN_TOUCH_HUD=1
+		# on the look rig) is exactly that case.
 		_on_pointer_move(event.position, MOUSE_TAP_INDEX)
 
 func _touch_over_control(pos: Vector2) -> bool:
@@ -614,12 +622,7 @@ func _on_touch_drag(event: InputEventScreenDrag) -> void:
 		return
 
 	if event.index == _joystick_touch_id:
-		var offset: Vector2 = event.position - _joystick_center
-		if offset.length() > STICK_RADIUS:
-			offset = offset.normalized() * STICK_RADIUS
-		_stick_offset = offset
-		_thumb.position = _joystick_center + offset - _thumb.size * 0.5
-		joystick_moved.emit(offset, offset / STICK_RADIUS)
+		_move_stick_to(event.position)
 	elif event.index == _camera_touch_id:
 		camera_look.emit(event.position - _camera_last_pos)
 		_camera_last_pos = event.position
@@ -671,9 +674,24 @@ func _on_pointer_move(pos: Vector2, index: int) -> void:
 			_camera_last_pos = start
 			camera_look.emit(pos - start)
 		return
+	if index == _joystick_touch_id:
+		_move_stick_to(pos)
+		return
 	if index == _camera_touch_id:
 		camera_look.emit(pos - _camera_last_pos)
 		_camera_last_pos = pos
+
+
+## The stick's ONE move law, whatever the pointer is (a touch drag, or a mouse
+## drag on a device that mounted the HUD). The offset clamps to the ring, the
+## thumb follows it, and the body hears the same normalized vector either way.
+func _move_stick_to(pos: Vector2) -> void:
+	var offset: Vector2 = pos - _joystick_center
+	if offset.length() > STICK_RADIUS:
+		offset = offset.normalized() * STICK_RADIUS
+	_stick_offset = offset
+	_thumb.position = _joystick_center + offset - _thumb.size * 0.5
+	joystick_moved.emit(offset, offset / STICK_RADIUS)
 
 func _arm_tap(action: String, pos: Vector2, index: int) -> void:
 	_tap_action = action

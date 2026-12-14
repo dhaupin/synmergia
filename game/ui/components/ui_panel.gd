@@ -890,8 +890,22 @@ func _hook_window_resize() -> void:
 		return
 	_resize_hooked = true
 	tree.root.size_changed.connect(_on_root_resized)
+	# THE SECOND PRODUCER OF A NEW BOX: the Interface Scale zoom writes the root's
+	# `content_scale_factor`, which changes the CANVAS without changing the
+	# window, so `size_changed` never fires for it. GraphicsService emits from the
+	# one place that applies the zoom.
+	var gs := tree.root.get_node_or_null(NodePath("GraphicsService"))
+	if gs != null and gs.has_signal("canvas_scale_applied"):
+		gs.canvas_scale_applied.connect(_on_canvas_scale)
 
 func _on_root_resized() -> void:
+	_queue_reseat()
+
+func _on_canvas_scale(_scale: float) -> void:
+	_queue_reseat()
+
+## One queued re-seat for every cause: a window resize and an interface zoom.
+func _queue_reseat() -> void:
 	if not _is_open or not _seated or _reseat_queued:
 		return
 	_reseat_queued = true

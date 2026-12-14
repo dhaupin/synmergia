@@ -151,6 +151,31 @@ func _run() -> void:
 	_check("G the pane holds ONE connection to the window's resize", count <= 1,
 		"connections=%d" % count)
 
+	# --- H. the Interface Scale zoom is a SECOND kind of new box ---------
+	# `content_scale_factor` changes the CANVAS without changing the window's
+	# pixel size, so the window's own `size_changed` never fires for a zoom.
+	# GraphicsService emits `canvas_scale_applied` from the one place that
+	# applies it, and the pane must re-seat for the zoomed box.
+	_pane.open("")
+	await _settle()
+	var gs = root.get_node_or_null("GraphicsService")
+	_check("H the service that applies the Interface Scale is live", gs != null)
+	if gs != null:
+		var before_scale: float = root.content_scale_factor
+		gs.call("apply_graphics_settings", {"ui_scale": 1.3})
+		await _settle()
+		var zoom_frame: Rect2 = root.get_visible_rect()
+		var zoom_board: Rect2 = _board()
+		var zoom_expect: Vector2 = _expected_seat(zoom_frame)
+		print("  zoom: canvas=%s board=%s expected pos=%s" % [str(zoom_frame.size), str(zoom_board), str(zoom_expect)])
+		_check("H the zoom re-seats the open board for the zoomed canvas",
+			absf(root.content_scale_factor - 1.3) < 0.001 and _near(zoom_board.position, zoom_expect)
+			and _inside(zoom_board, zoom_frame),
+			"scale=%.2f canvas=%s board pos=%s expected=%s" % [
+				root.content_scale_factor, str(zoom_frame), str(zoom_board.position), str(zoom_expect)])
+		gs.call("apply_graphics_settings", {"ui_scale": before_scale})
+		await _settle()
+
 	root.size = _old_size
 	await _settle()
 	_host.queue_free()
