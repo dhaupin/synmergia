@@ -706,6 +706,7 @@ test_world_manifest_hash	6
 test_world_map	8
 test_world_map_chart	8
 test_world_map_globe_controls	9
+test_world_orientation	24
 test_world_placement	6
 test_world_shape	7
 test_world_state_projection	8

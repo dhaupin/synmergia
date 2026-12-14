@@ -298,24 +298,22 @@ func _face_travel(dir: Vector3) -> void:
 		return  # straight up/down wish: no heading to face
 	fwd = fwd.normalized()
 	# Every other entity class faces -Z; the model root's own PI yaw
-	# keeps the authored forward on -Z too.
-	global_transform.basis = Basis.looking_at(-fwd, up)
+	# keeps the authored forward on -Z too. The basis math is the ONE seat
+	# law (`SeatLaw.face`), not a third copy of it.
+	SeatLaw.face(self, -fwd, up)
 	_update_model_anim(true)
 
 
 ## The body's up: the local planet radial when a planet frame exists (spherical
 ## world), else classic Y. One law, because the stand at rest and every steer
-## must agree or a body would tip the moment it starts walking.
+## must agree or a body would tip the moment it starts walking. The frame is
+## resolved by `SeatLaw` (the world that owns it), never by a second copy here.
 func _surface_up() -> Vector3:
-	var pm: Node = get_node_or_null("/root/PlayerManager")
-	var local: Node = pm.local_player if pm != null and is_instance_valid(pm) else null
-	var planet_center: Variant = (local.planet_center if local != null and "planet_center" in local else Vector3.ZERO)
-	var pc: Vector3 = planet_center if planet_center is Vector3 else Vector3.ZERO
-	if pc != Vector3.ZERO:
-		var rel: Vector3 = global_position - pc
-		if rel.length() > 0.001:
-			return rel.normalized()
-	return Vector3.UP
+	# ONE owner (`SeatLaw.planet_up`): the frame is answered by the world that
+	# owns it, and a centre at (0,0,0) is a legal centre -- reading zero as
+	# "no frame" stood every body on world +Y on the small globes, where the
+	# centre really is the origin.
+	return SeatLaw.planet_up(self)
 
 
 ## THE STAND AT REST (round 86). `_face_travel` stands a body every time it
@@ -331,18 +329,20 @@ func _surface_up() -> Vector3:
 func _stand_at_rest() -> void:
 	if _stood_once:
 		return
-	_stood_once = true
-	var up := _surface_up()
-	if up.is_equal_approx(Vector3.UP):
+	# A body with NO planet frame is already level on world +Y: there is nothing
+	# to stand, and latching is correct. A body WITH a frame is stood even when
+	# the frame's up happens to be +Y (a pole seat), so a tilted basis is never
+	# excused by the pole. The old law latched BEFORE that test, so a body that
+	# spawned ahead of its frame never tried again.
+	if not SeatLaw.has_planet_frame(self):
+		_stood_once = true
 		return
-	var fwd: Vector3 = -global_transform.basis.z
-	fwd = fwd - up * fwd.dot(up)
-	if fwd.length_squared() < 0.000001:
-		fwd = Vector3.FORWARD - up * Vector3.FORWARD.dot(up)
-		if fwd.length_squared() < 0.000001:
-			return
-	fwd = fwd.normalized()
-	global_transform.basis = Basis.looking_at(-fwd, up)
+	var up := _surface_up()
+	# The enemy MODEL ROOT carries its own PI yaw, so this node's +Z is the
+	# visual forward: putting the node's -Z on its old +Z stands the body and
+	# leaves the model facing where it faced (the math this law had inline).
+	SeatLaw.face(self, global_transform.basis.z, up)
+	_stood_once = true
 
 
 ## Resolve this enemy's model record. No path fallback: an enemy without

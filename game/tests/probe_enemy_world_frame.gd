@@ -15,6 +15,8 @@ extends SceneTree
 const WORLD := "res://scenes/worlds/globe_world.tscn"
 const OUT := "/tmp/orient"
 const WANTED: Array[String] = ["training_dummy", "wolf", "thistle_boar"]
+## The one seat/view law: a receipt camera stands on the seat like a body does.
+const SeatLawScript = preload("res://core/world/seat_law.gd")
 
 
 func _initialize() -> void:
@@ -51,10 +53,14 @@ func _run() -> void:
 		fwd = (fwd - up * fwd.dot(up)).normalized()
 		var cam := Camera3D.new()
 		cam.fov = 50.0
-		cam.look_at_from_position(body.global_position + fwd * 3.2 + up * 1.3,
-			body.global_position + up * 0.9, up)
-		cam.current = true
+		# A RECEIPT CAMERA IS A BODY AT THIS SEAT: its up is the body's radial,
+		# never world +Y. An aim with a world-up hint here shows the body in a
+		# rolled view, and a level world on its side reads as a world defect.
+		cam.position = body.global_position + fwd * 3.2 + up * 1.3
 		root.add_child(cam)
+		if not bool(SeatLawScript.aim(cam, body.global_position + up * 0.9, up)):
+			print("WORLD %-16s CAMERA AIM REFUSED (up %s)" % [id, str(up)])
+		cam.current = true
 		var meshes: Array = []
 		_collect_meshes(body, meshes)
 		var draw := AABB()
@@ -67,12 +73,16 @@ func _run() -> void:
 			draw = part if not have else draw.merge(part)
 			have = true
 		await process_frame
+		# The globe re-makes its own pivot camera current every physics frame, so a
+		# one-shot `current` is not enough: re-assert it on the frame that draws.
+		cam.current = true
+		var roll: float = float(SeatLawScript.roll_deg(cam, up))
 		await RenderingServer.frame_post_draw
 		var img := root.get_texture().get_image()
 		if img != null:
 			img.save_png("%s/world_%s_%d.png" % [OUT, id, int(seen[id])])
-		print("WORLD %-16s #%d drawn_box=%s up=%.2f,%.2f,%.2f" % [
-			id, int(seen[id]), str(draw), up.x, up.y, up.z])
+		print("WORLD %-16s #%d drawn_box=%s up=%.2f,%.2f,%.2f roll=%.2f deg" % [
+			id, int(seen[id]), str(draw), up.x, up.y, up.z, roll])
 		cam.queue_free()
 		await process_frame
 	for id in WANTED:

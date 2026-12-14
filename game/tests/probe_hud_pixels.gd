@@ -21,6 +21,8 @@ extends SceneTree
 
 const OUT_DIR := "/tmp/px"
 const BAND_COUNT := 3
+## The one seat/view law (a receipt camera stands on the seat like a body does).
+const SeatLawScript = preload("res://core/world/seat_law.gd")
 
 var _checks := 0
 var _fails := 0
@@ -78,6 +80,41 @@ func _frame_stats(img: Image) -> Dictionary:
 		"colours": seen.size(),
 		"ink": float(inked) / float(maxi(1, total)),
 	}
+
+
+## The planet center a globe stage stands around, read from the world that
+## provides it. Zero on a planar stage (no planet: world +Y is the truth there).
+func _planet_center() -> Vector3:
+	var pm = root.get_node_or_null("PlayerManager")
+	var local: Node = pm.local_player if pm != null and is_instance_valid(pm.local_player) else null
+	if local is Node3D and "planet_center" in local:
+		var pc: Variant = local.planet_center
+		if pc is Vector3 and (pc as Vector3) != Vector3.ZERO:
+			return pc
+	for c in root.get_children():
+		if "planet_center" in c:
+			var pc2: Vector3 = c.planet_center
+			if pc2 != Vector3.ZERO:
+				return pc2
+	return Vector3.ZERO
+
+
+## The up a receipt must stand on: the SEAT's radial, read from the world that
+## provides it. A stage with no planet (a planar shelf) answers world +Y, which
+## is then the truth of that stage, not a guess.
+func _seat_up(at: Vector3) -> Vector3:
+	var pc: Vector3 = _planet_center()
+	if pc != Vector3.ZERO:
+		var rel: Vector3 = at - pc
+		if rel.length() > 0.001:
+			return rel.normalized()
+	var pm = root.get_node_or_null("PlayerManager")
+	var local: Node = pm.local_player if pm != null and is_instance_valid(pm.local_player) else null
+	if local is Node3D and "up_direction" in local:
+		var ud: Vector3 = local.up_direction
+		if ud.length() > 0.001:
+			return ud.normalized()
+	return Vector3.UP
 
 
 func _grab() -> Image:
@@ -498,13 +535,33 @@ func _leg_damage_float() -> bool:
 	var vp := root.get_viewport()
 	var cam: Camera3D = vp.get_camera_3d()
 	var added_camera := false
+	var probe_cam: Camera3D = null
 	if cam == null:
+		# A bare boot has no world camera. The one added here is a PLAYER's
+		# camera, not a free-flying one: it stands on the local body's seat, so
+		# its up is the seat's radial (never world +Y) and it looks at the body's
+		# chest from a player's eye. A world-up aim on a globe seat is a ROLLED
+		# view -- the receipt shows the ground on its side, which reads as a world
+		# defect that is not one (the round-119 frames exactly).
+		var stander: Node3D = pm.local_player if is_instance_valid(pm.local_player) else null
+		var at_stand: Vector3 = stander.global_position if stander != null else Vector3.ZERO
+		var up_seat: Vector3 = _seat_up(at_stand)
+		var back: Vector3 = up_seat.cross(Vector3.FORWARD)
+		if back.length_squared() < 0.01:
+			back = up_seat.cross(Vector3.RIGHT)
+		back = back.normalized()
 		cam = Camera3D.new()
 		cam.name = "ProbeCamera"
-		cam.current = true
 		root.add_child(cam)
-		cam.look_at_from_position(Vector3(3.0, 8.0, 12.0), Vector3(4.0, 1.0, 0.0), Vector3.UP)
+		cam.global_position = at_stand + up_seat * 2.2 + back * 4.5
+		if not bool(SeatLawScript.aim(cam, at_stand + up_seat * 1.0, up_seat)):
+			print("  note: the probe camera could not aim at its own seat (up %s)" % str(up_seat))
+		cam.fov = 70.0
+		# The globe re-makes its pivot camera current every physics frame, so a
+		# one-shot `current` is not enough: it is re-asserted before every draw.
+		cam.current = true
 		added_camera = true
+		probe_cam = cam
 	ok = _check("5.3b the drawing camera is resolved (a probe camera only when absent)",
 		cam != null, "added=%s" % str(added_camera)) and ok
 
@@ -531,16 +588,30 @@ func _leg_damage_float() -> bool:
 	# from where a player stands, on the ground the player walks.
 	var live: Node3D = pm.local_player if pm != null and is_instance_valid(pm.local_player) else null
 	var seat: Vector3 = live.global_position if live != null else Vector3.ZERO
+	# IN THE SEAT FRAME, NEVER WORLD +Y. On a globe seat world +Y is not the
+	# ground normal: flattening the stage against it put the receipt body ~4 m
+	# off the camera's horizon here and projected it into the frame's left edge
+	# (measured on the first run of the round-120 pass). The seat's radial is
+	# the up every body on it stands on.
+	var up_here: Vector3 = _seat_up(seat)
+	var pc: Vector3 = _planet_center()
 	# In front of the DRAWING CAMERA, not in front of the body: the hero's own -Z
 	# is not the camera's forward once the pivot carries an orbit yaw (measured:
 	# a body 2.5 m along the body's -Z projected 740 px off the left edge).
-	var face: Vector3 = -cam.global_transform.basis.z if cam != null else Vector3(0.0, 0.0, -1.0)
-	face = face.normalized()
-	face.y = 0.0
-	face = face.normalized() if face.length_squared() > 0.000001 else Vector3(0.0, 0.0, -1.0)
+	var face: Vector3 = -cam.global_transform.basis.z if cam != null else -up_here.cross(Vector3.RIGHT)
+	face = face - up_here * face.dot(up_here)
+	face = face.normalized() if face.length_squared() > 0.000001 \
+		else (-up_here.cross(Vector3.RIGHT)).normalized()
+	var right: Vector3 = face.cross(up_here).normalized()
 	if cam != null:
 		seat = cam.global_position + face * 3.5
-		seat.y = (live.global_position.y if live != null else seat.y)
+		# Back onto the shell the live body walks: a tangent step is a chord, and
+		# a receipt body belongs on the player's ground, not on a plane below it.
+		if pc != Vector3.ZERO and live != null:
+			var live_r: float = (live.global_position - pc).length()
+			var rel: Vector3 = seat - pc
+			if live_r > 0.001 and rel.length() > 0.001:
+				seat = pc + rel.normalized() * live_r
 	# Training dummies: a wolf swings back, and its retaliation is a second
 	# number in a leg that grades ONE blow.
 	var hero = svc.spawn_enemy_direct("training_dummy", seat + face * 2.5,
@@ -548,8 +619,6 @@ func _leg_damage_float() -> bool:
 	# The struck body is OFFSET to the side. On one ray the two dummies drew as one
 	# body behind the other -- the "stacked" read of the round-117 frame -- and the
 	# struck one has to be the body the eye can tell apart from its neighbour.
-	var right: Vector3 = face.cross(Vector3.UP)
-	right = right.normalized() if right.length_squared() > 0.000001 else Vector3.RIGHT
 	var target = svc.spawn_enemy_direct("training_dummy", seat + face * 4.5 + right * 2.0,
 		"zone_starter_plains", 1, -1, false)
 	ok = _check("5.3 a hero and a struck body are spawned", hero != null and target != null) and ok
@@ -561,9 +630,18 @@ func _leg_damage_float() -> bool:
 		pm.set_local_player(hero)
 	await _wait_frames(4)
 
+	# The view can change hands while the legs run: the globe re-makes its pivot
+	# camera current every physics frame. Re-read the camera that DRAWS before
+	# any measurement, or the projection is taken against a camera nobody sees.
+	var drawing: Camera3D = vp.get_camera_3d()
+	ok = _check("5.3c the camera measured is the camera that draws", drawing != null,
+		"at start=%s now=%s" % [str(cam), str(drawing)]) and ok
+	if drawing != null:
+		cam = drawing
+
 	var screen: Vector2 = vp.get_visible_rect().size
 	if cam == null:
-		ok = _check("5.3c a camera draws the frame", false) and ok
+		ok = _check("5.3c2 a camera draws the frame", false) and ok
 		return ok
 	ok = _check("5.3c the struck body is in front of the drawing camera",
 		not cam.is_position_behind((target as Node3D).global_position)) and ok
@@ -572,13 +650,24 @@ func _leg_damage_float() -> bool:
 		Rect2(Vector2.ZERO, screen).has_point(at), "at=%s screen=%s" % [str(at), str(screen)]) and ok
 	# THE STAGING LAW the round-117 frames broke: a body is judged from a player's
 	# eye -- a metre or two above its own seat and a few metres away -- never from
-	# under the terrain or from straight above.
-	var eye_up: float = cam.global_position.y - (target as Node3D).global_position.y
+	# under the terrain or from straight above. Above is measured along the SEAT's
+	# radial, the same up the body stands on (world Y is not that up on a globe).
+	var seat_up: Vector3 = _seat_up((target as Node3D).global_position)
+	var eye_up: float = (cam.global_position - (target as Node3D).global_position).dot(seat_up)
 	var eye_range: float = cam.global_position.distance_to((target as Node3D).global_position)
 	ok = _check("5.3e the struck body is drawn from a player's eye (0.2-4 m above, 2-12 m away)",
 		eye_up > 0.2 and eye_up < 4.0 and eye_range > 2.0 and eye_range < 12.0,
-		"camera %s, body %s: %.1f m above, %.1f m away" % [
+		"camera %s, body %s: %.1f m above along the seat, %.1f m away" % [
 			str(cam.global_position), str((target as Node3D).global_position), eye_up, eye_range]) and ok
+	# ROLL IS PART OF THE STAGING LAW. "Is the body upright" is asked of a frame,
+	# so the frame's camera must stand on the seat: a rolled view shows a level
+	# world on its side, and a reader rightly calls that a broken world. Measured
+	# against the SEAT's radial, because world +Y is not the seat on a globe.
+	var roll: float = float(SeatLawScript.roll_deg(cam, seat_up))
+	ok = _check("5.3f the drawing camera is level at its seat (roll < 1 deg)",
+		absf(roll) < 1.0,
+		"roll %.2f deg, seat up %s (%.1f deg off world +Y)" % [
+			roll, str(seat_up), rad_to_deg(seat_up.angle_to(Vector3.UP))]) and ok
 	# The float spawns at the body's screen point (a random +-30 x / +-20 y) and
 	# rises `_float_distance` (80 px), so the band that must carry ink is that.
 	var band := Rect2(at.x - 70.0, at.y - 120.0, 140.0, 160.0).intersection(
@@ -586,8 +675,12 @@ func _leg_damage_float() -> bool:
 	# Control: a band of the SAME size, on the same row, far from the body. The
 	# mirror of a centre band is the band itself (measured: the first draft placed
 	# the control on top of the body and compared it with itself), so the control
-	# is an offset band that cannot hold this float.
-	var control := Rect2(24.0, band.position.y, band.size.x, band.size.y)
+	# is an offset band that cannot hold this float -- on the OTHER side of the
+	# screen from the body, because a body staged in front of the camera can
+	# project anywhere on the row (measured: at the left edge, where a fixed
+	# left-hand control overlapped it and the leg measured the same band twice).
+	var control_x: float = 24.0 if band.position.x >= screen.x * 0.5 else screen.x - band.size.x - 24.0
+	var control := Rect2(control_x, band.position.y, band.size.x, band.size.y)
 	ok = _check("5.0 the control band does not overlap the body's band",
 		not control.intersects(band), "band=%s control=%s" % [str(band), str(control)]) and ok
 
@@ -672,8 +765,9 @@ func _leg_damage_float() -> bool:
 
 	ok = await _leg_school_ink(dn, target, hero, band) and ok
 
-	if added_camera:
-		cam.queue_free()
+	# Only the camera this probe added is freed: `cam` may now be the world's own.
+	if probe_cam != null and is_instance_valid(probe_cam):
+		probe_cam.queue_free()
 	hud.queue_free()
 	await _wait_frames(1)
 	return ok

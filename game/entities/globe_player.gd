@@ -917,6 +917,12 @@ func _physics_process(delta: float) -> void:
 	if planar_mode:
 		# Planar contract: -Y at InstanceContract.GRAVITY_FORCE, world up.
 		up_direction = Vector3.UP
+		# THE SEAT IS THE ROOM'S OWN FLOOR, and the view belongs to it. This
+		# branch used to RETURN before both the stand and the pivot rebuild, so a
+		# room kept the globe seat's tilt: the hero stood at the seat it walked
+		# in from and the camera carried that seat's roll. One law both ways.
+		SeatLaw.stand(self, Vector3.UP)
+		_place_camera_pivot(Vector3.UP, Vector3.FORWARD, Vector3.RIGHT)
 		var horizontal: Vector3 = velocity - Vector3.UP * velocity.dot(Vector3.UP)
 		var vertical: Vector3 = velocity - horizontal
 		var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -1450,16 +1456,31 @@ func _physics_process(delta: float) -> void:
 	# when the pivot still carries the walk rig's code-built camera --
 	# a world scene that placed its own camera keeps it. No lerp: the
 	# pivot is teleported to the body every frame anyway.
-	if pivot != null and is_mounted():
+	_place_camera_pivot(up, north, east)
+
+
+## Put the camera pivot on a seat frame, then apply the look orbit: yaw around
+## the seat's up, pitch around the pivot's own right axis. Both rotations keep
+## the right axis in the horizon, so a view made here can never roll -- which is
+## why a frame shot through this camera is a receipt a reader can trust. One
+## owner for the spherical frame and the planar room frame; they differ only in
+## the three vectors (planar: east +X, up +Y, north -Z == identity).
+func _place_camera_pivot(up: Vector3, north: Vector3, east: Vector3) -> void:
+	var pivot: Node3D = get_node_or_null("CameraPivot")
+	if pivot == null:
+		return
+	# The mounted camera pulls back so the beast fits the frame (R46). Exact
+	# seat, only when the pivot still carries the walk rig's code-built camera --
+	# a world scene that placed its own camera keeps it.
+	if is_mounted():
 		var seat: Camera3D = pivot.get_node_or_null("Camera3D")
 		if seat != null and seat.position == CAMERA_SEAT:
 			seat.position = MOUNT_CAMERA_SEAT
-	if pivot:
-		var xform: Transform3D = pivot.global_transform
-		xform.basis = Basis(east, up, -north)
-		xform.basis = xform.basis.rotated(up, look_yaw)
-		xform.basis = xform.basis.rotated(xform.basis.x, look_pitch)
-		pivot.global_transform = xform
+	var xform: Transform3D = pivot.global_transform
+	xform.basis = Basis(east, up, -north)
+	xform.basis = xform.basis.rotated(up, look_yaw)
+	xform.basis = xform.basis.rotated(xform.basis.x, look_pitch)
+	pivot.global_transform = xform
 
 
 ## -- Climb internals ---------------------------------------------------

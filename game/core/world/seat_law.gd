@@ -40,3 +40,103 @@ static func tilt_deg(node: Node3D, up: Vector3) -> float:
 	if body_up.length_squared() < 0.000001:
 		return -1.0
 	return rad_to_deg(body_up.normalized().angle_to(up.normalized()))
+
+
+## The world node that owns this body's planet frame: the nearest ancestor (or
+## the body itself) that declares a `planet_center` property. The globe scene
+## owns it and keeps it in sync with the floating-origin rebase, so every body
+## under the world reads ONE centre. Null when nothing declares one -- a planar
+## room or a bare fixture, where world +Y is the truth.
+##
+## PRESENCE answers "is there a frame", never the VALUE. A small globe (the
+## 1200 m moon, the 100 m bench) sits on the world ORIGIN, so its centre is
+## (0,0,0) -- a legal centre. The older laws read zero as "no planet frame" and
+## stood every wildlife body on world +Y, which is a lying body on those globes.
+static func planet_owner(node: Node) -> Node:
+	var n: Node = node
+	while n != null:
+		if "planet_center" in n:
+			return n
+		n = n.get_parent()
+	# A body spawned beside the world instead of under it (a fixture body in a
+	# test, a body the spawn door parents to the tree root) still rides the
+	# session's frame: the local body the player walks in.
+	var tree: SceneTree = node.get_tree() if node != null else null
+	var pm: Node = tree.root.get_node_or_null("PlayerManager") if tree != null and tree.root != null else null
+	var local: Node = pm.local_player if pm != null and is_instance_valid(pm) else null
+	if local != null and "planet_center" in local:
+		return local
+	return null
+
+
+## Does this body stand in a planet frame at all?
+static func has_planet_frame(node: Node) -> bool:
+	return planet_owner(node) != null
+
+
+## The up this body stands on: the radial from its planet frame's centre, or
+## world +Y when no ancestor owns a frame. A body exactly AT the centre has no
+## radial and keeps world +Y.
+static func planet_up(body: Node3D) -> Vector3:
+	if body == null:
+		return Vector3.UP
+	var owner: Node = planet_owner(body)
+	if owner == null:
+		return Vector3.UP
+	var center: Vector3 = owner.get("planet_center")
+	var rel: Vector3 = body.global_position - center
+	if rel.length() < 0.001:
+		return Vector3.UP
+	return rel.normalized()
+
+
+## Stand a body on `up` with its -Z on `face`. `stand` keeps the face a body
+## already has; this one puts it where the caller asks (a walk heading, a rest
+## facing), with the same horizon projection and the same refusal rules. A face
+## parallel to the up falls back to a horizontal hint, because "face the sky" is
+## not a heading a body can stand on.
+static func face(node: Node3D, face_dir: Vector3, up: Vector3) -> bool:
+	if node == null or up.length_squared() < 0.000001:
+		return false
+	var u: Vector3 = up.normalized()
+	var f: Vector3 = face_dir - u * face_dir.dot(u)
+	if f.length_squared() < 0.000001:
+		f = Vector3.FORWARD - u * Vector3.FORWARD.dot(u)
+	if f.length_squared() < 0.000001:
+		f = Vector3.RIGHT - u * Vector3.RIGHT.dot(u)
+	if f.length_squared() < 0.000001:
+		return false
+	node.global_transform.basis = Basis.looking_at(f.normalized(), u)
+	return true
+
+
+## Aim `node`'s face (-Z) at `target` while its up stands on the seat's horizon:
+## the VIEW half of the same law a body obeys. A receipt camera is a body at a
+## seat, so its up is the radial, never world +Y: an aim with a world-up hint on
+## a globe seat shows a level world on its side, and a reader rightly calls that
+## a broken world. `Basis.looking_at` puts the up hint on the node's own Y, so
+## the view carries NO roll around the line of sight. False when the seat up is
+## empty, or when the target sits on the seat's own pole (there is no horizon to
+## stand the view on).
+static func aim(node: Node3D, target: Vector3, up: Vector3) -> bool:
+	if node == null or up.length_squared() < 0.000001:
+		return false
+	var u: Vector3 = up.normalized()
+	var to_target: Vector3 = target - node.global_position
+	var dir: Vector3 = to_target - u * to_target.dot(u)
+	if dir.length_squared() < 0.000001:
+		return false
+	node.global_transform.basis = Basis.looking_at(dir.normalized(), u)
+	return true
+
+
+## A view's ROLL against its seat, in signed degrees: 0 is level, 90 shows the
+## world on its side, 180 is upside down. Read as atan2(right . up, view_up . up)
+## so the view's own up answers the pole too -- `abs(right . up)` alone calls an
+## upside-down camera level.
+static func roll_deg(node: Node3D, up: Vector3) -> float:
+	if node == null or up.length_squared() < 0.000001:
+		return -1.0
+	var u: Vector3 = up.normalized()
+	var b: Basis = node.global_transform.basis
+	return rad_to_deg(atan2(b.x.dot(u), b.y.dot(u)))

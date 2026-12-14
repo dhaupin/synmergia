@@ -26,16 +26,11 @@ const MAX_MEMORY_ENTRIES := 16
 ## no planet_center of their own, so the player's reference is the
 ## shared planet frame (all bodies ride one planet).
 static func _entity_up(entity: Node3D) -> Vector3:
-	var tree := entity.get_tree() if is_instance_valid(entity) else null
-	var pm: Node = tree.root.get_node_or_null("PlayerManager") if tree else null
-	var local: Node = pm.local_player if pm != null and is_instance_valid(pm) else null
-	var planet_center: Variant = (local.planet_center if local != null and "planet_center" in local and (local as Node3D).is_inside_tree() else Vector3.ZERO)
-	var pc: Vector3 = planet_center if planet_center is Vector3 else Vector3.ZERO
-	if pc != Vector3.ZERO:
-		var rel: Vector3 = (entity as Node3D).global_position - pc
-		if rel.length() > 0.001:
-			return rel.normalized()
-	return Vector3.UP
+	# ONE owner (`SeatLaw.planet_up`). This was the second copy of the stand
+	# law, and both copies read a planet centre of (0,0,0) as "no frame" -- so
+	# on a small globe (the moon, the bench) every body got world +Y up and lay
+	# on its side. Presence of the world answers the frame, not the value.
+	return SeatLaw.planet_up(entity)
 
 
 ## Project a wished world direction onto the body's local tangent

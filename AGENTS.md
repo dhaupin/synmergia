@@ -683,6 +683,32 @@ next to a styled one. The audit and the migration ladder live in
   now seats the body 3.5 m in front of the DRAWING camera (not the body's own
   -Z, which is not the camera's forward once the pivot carries an orbit yaw) and
   leg 5.3e fails unless the body is 0.2-4 m above and 2-12 m from that camera.
+  Round 120 added the CAMERA half of the same law. The round-119 proof frames
+  were shot by a throwaway probe camera, and they read as "the whole world is on
+  its side": a camera a probe builds has no level law, so its roll is free. The
+  player's camera is the pivot (`Basis(east, up, -north)`, yawed around `up`,
+  pitched around its own x -- it cannot roll), measured at **0.000 deg** at rest,
+  after a 90 deg yaw and after a 34.4 deg pitch. A frame is a receipt only of the
+  camera it was shot from: photograph through
+  `get_viewport().get_camera_3d()` (the body's own pivot camera), never a camera
+  the receipt adds. `test_world_orientation` is the gate: camera roll in three
+  orbit states, the hero and its model, all 17 live NPCs, the wildlife and the
+  drawn props, each against its own radial, with a 90 deg negative control.
+  A small-globe boot (100 m) is a fine stage for the HERO but NOT for content
+  bodies: the town roster is authored in metres on the 20 km sphere, so on a
+  100 m globe it lands ~600 m out and measures 82-140 deg off a radial it does
+  not stand on. Stage a body where the world really seats it.
+  Round 120 also settled WHERE a planet frame comes from: presence, never value.
+  The old laws treated `planet_center == Vector3.ZERO` as "no planet frame", so
+  on a globe whose centre IS the origin (the 1200 m moon, the 100 m bench) every
+  wildlife body stood on world +Y and lay down. `SeatLaw.planet_owner` answers
+  the frame (nearest ancestor declaring `planet_center`, then the session's
+  local body), and `SeatLaw.planet_up` is the ONE up every body reads --
+  `enemy._surface_up`, `_face_travel`, `_stand_at_rest` and `EnemyAI._entity_up`
+  all delegate to it now. The hero's pivot has one builder too
+  (`_place_camera_pivot`), called by the spherical AND the planar branch: the
+  planar branch used to return before the stand and the pivot rebuild, so a room
+  kept the globe seat's tilt.
 
 - **`(-dir).slide(dir)` is ZERO, and a zero vector is a silent refusal.**
   `_face_npc` turned a body "toward the plaza" with `(−dir).slide(up)` where

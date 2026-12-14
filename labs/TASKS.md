@@ -8976,3 +8976,76 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
 5. **REGISTERED.** `test_body_seat_law` joins `testsets.conf` beside
    `test_npc_stand` with its reason, and `scripts/test_timings.txt` carries its
    measured **24 s**.
+
+## 2026-12-14e -- round 120: the WHOLE view is level, measured, and the receipt camera is the player's
+
+1. **THE USER READ THE ROUND-119 FRAMES AS "THE WHOLE WORLD IS ON ITS SIDE", AND
+   THE FRAMES WERE THE FAULT.** Those receipt frames were taken by a throwaway
+   probe camera that built its own transform; such a camera has no level law, so
+   a frame taken from it judges nothing about how a player sees the world. The
+   game's own camera is the pivot: `Basis(east, up, -north)`, yawed around `up`
+   and pitched around its own x, which cannot roll. Measured live: **0.000 deg**
+   at rest, **0.000 deg** after a 90 deg yaw, **0.000 deg** after a 34.4 deg
+   pitch, camera up . seat up **1.0000**.
+2. **A 100 m BOOT IS REFUSED AS A STAGE FOR CONTENT BODIES.** The orientation
+   gate was first written on the small globe (the seat-law gate's radius). It
+   measured all 17 NPCs and every wildlife body **82-140 deg off the radial** --
+   and that number was an artifact: the content is authored in metres on the
+   20 km sphere, so the town roster lands ~600 m out, off a 100 m globe. A body
+   that is not on the sphere has no seat to stand on. The gate now boots the
+   real radius, where the spawn seat is already **90.0 deg off world +Y**, so a
+   body that forgot its seat still cannot hide at the pole. The RADIUS also
+   decides how a frame READS: `06_player_view_open_world_800x450.png` (20 km) has
+   a level horizon, and `05_level_camera_on_100m_globe_800x450.png` (100 m, the
+   same camera, roll printed **0.000**) shows the ground curving into a bowl --
+   a level camera on a small globe still looks like a tipped world. A frame of
+   the world is only honest at the radius a player boots.
+3. **NEW GATE `test_world_orientation` (19 checks, 0 failed).** Camera roll at
+   three orbit states; the camera's up against the seat; the hero body and its
+   mounted model (**0.00 deg** each); all **17** live NPCs (worst `VillageElder`
+   **0.00 deg**); all **4** live enemies (**0.00 deg**); **14** drawn props, near
+   nodes and batched instances read through the transform that draws them
+   (worst `Tree1` **0.00 deg**); negative control: a world-up body at this seat
+   measures **90.0 deg**. `O13` fails when a measured set never reports, because
+   a leg that dies on a wrong type used to leave a passing gate with a dead leg
+   (the first draft did exactly that: a Node read as a Dictionary).
+4. **FRAME RECEIPTS (local only, `artifacts/look/round120/`).** The same three
+   camera states, photographed through `get_viewport().get_camera_3d()` -- the
+   player's own pivot camera, path `GlobePlayer/CameraPivot/Camera3D`, roll
+   printed **0.000** for each. The horizon is level in all three.
+5. **REGISTERED.** `test_world_orientation` joins `testsets.conf` beside
+   `test_body_seat_law` with its reason; `scripts/test_timings.txt` carries its
+   measured **24 s**.
+6. **THE RECEIPT CAMERA IS A SEAT, NOT A LOOSE TRANSFORM.** `SeatLaw.aim` and
+   `SeatLaw.roll_deg` are the view half of the stand law: aim from a seat up and
+   the view carries no roll. `probe_hud_pixels`'s fallback camera (world +Y aim
+   -> a rolled frame on a globe seat) and the stage it flattened against world
+   +Y both used that law now; leg **5.3f** measures the DRAWING camera's roll and
+   fails at 1 deg (measured **0.01 deg** at a seat 90.0 deg off world +Y), and
+   the stage now land the bodies on the camera's own horizon (**47 checks, 0
+   failed**). `probe_enemy_world_frame` uses the same law and re-asserts
+   `current` on the drawing frame; roll **-0.00 / 0.00 deg** on every body.
+7. **TWO REAL LYING-BODY PATHS FOUND BY THE AUDIT AND FIXED.**
+   (a) The planet frame was read as "a NON-ZERO `planet_center`", so on a globe
+   whose centre IS the origin -- the moon (1200 m), the bench (100 m) -- every
+   wildlife body got world +Y up and lay on its side. The frame is now answered
+   by PRESENCE (`SeatLaw.planet_owner`: nearest ancestor that declares
+   `planet_center`, then the session's local body), and `_stand_at_rest` no
+   longer latches before its early return. (b) A planar instance room RETURNED
+   before both the stand and the pivot rebuild, so it kept the globe seat's tilt:
+   the hero stood at the seat it walked in from and the camera carried its roll.
+   The pivot is now built by one owner, `GlobeWorldPlayer._place_camera_pivot`,
+   called by the spherical branch AND the planar branch (planar: east +X, up +Y,
+   north -Z == identity). `test_world_orientation` legs **O14** (a centre at the
+   origin still seats the body) and **O15** (an enemy's up IS `SeatLaw.planet_up`)
+   pin both.
+8. **THE STAND LAW HAS ONE OWNER NOW.** `enemy._face_travel`,
+   `enemy._stand_at_rest` and `EnemyAI._entity_up` built their own basis and
+   their own planet-frame test; all three call `SeatLaw.face` /
+   `SeatLaw.planet_up` now, like `NPCEntity` and `GlobeWorldPlayer` already did.
+   Not fixed, recorded as risks: five structure builders divide
+   `Vector3(0,1,0).cross(dir)` with no pole guard (`globe_world.gd:1110`,
+   `starter_village.gd`, `village_props.gd`, `pans_monolith.gd`,
+   `capitol_monolith.gd`), and `_align_radial` writes a LOCAL basis for gates and
+   portals -- an NPC survives by re-standing, a gate under a rotated parent
+   would not.
