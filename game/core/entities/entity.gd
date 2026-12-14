@@ -245,7 +245,9 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	# environmental hazards read this ward. A broken/absent tablet -> 0.
 	if WorldHazard.is_hazard(damage_type):
 		amount = WorldHazard.mitigate(self, amount, damage_type)
+	var before_shields: int = amount
 	amount = _absorb_with_shields(amount)
+	_announce_absorb(before_shields - amount, source, damage_type)
 	if amount <= 0:
 		return 0
 
@@ -305,6 +307,16 @@ func _absorb_with_shields(amount: int) -> int:
 		if effect.has_method("absorb_damage"):
 			remaining = effect.absorb_damage(remaining)
 	return remaining
+
+## Tell the HUD a pool took `absorbed`. The number is MEASURED (what the
+## pools really ate) so a 150-point barrier that only had 5 left reports 5,
+## and a fully soaked blow -- which emits no damage_dealt -- is not silent.
+func _announce_absorb(absorbed: int, source, damage_type: String) -> void:
+	if absorbed <= 0:
+		return
+	var hub := _hub()
+	if hub and hub.has_signal("damage_absorbed"):
+		hub.emit_signal("damage_absorbed", source, self, absorbed, damage_type)
 
 func heal(amount: int) -> void:
 	if is_dead:

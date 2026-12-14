@@ -232,6 +232,7 @@ func _prompt_for_offering(offering: Resource) -> String:
 			"PremiumShopService":    return "[E] Open Sigil Vault"
 			"BankService":           return "[E] Access Bank"
 			"TavernService":         return "[E] Enter Tavern"
+			"CraftingService":       return "[E] Use the Bench"
 			"ReforgeService":        return "[E] Open Reforge"
 			"EnchantService":        return "[E] Open Enchant"
 			_:                      return "[E] Use Service"
@@ -425,6 +426,23 @@ func _dispatch_service(offering: Resource, player: Node) -> void:
 
 		"TavernService":
 			_open_service_door("TavernService")
+
+		"CraftingService":
+			# A forge or a workbench is a STATION, not a verb: the record authors
+			# `service_params.station` and the body opens its bench AT that
+			# station (one door: `open_crafting_station`). Before this leg the id
+			# fell through to the "Unknown service_id" warning, so the two shipped
+			# bench records had no door at all: only a test loaded them.
+			var bench_params: Dictionary = offering.get("service_params")
+			var bench_station: int = int(bench_params.get("station", -1))
+			if bench_station < 0:
+				push_warning("NPCEntity: CraftingService offering '%s' authors no station"
+					% str(offering.get("id")))
+			elif player != null and player.has_method("open_crafting_station"):
+				player.call("open_crafting_station", bench_station)
+			else:
+				push_warning("NPCEntity: body cannot open a crafting station on NPC %s"
+					% entity_id)
 
 		"FerryService":
 			# The dock gets its own door (S16.10): the dock panel reads

@@ -1,11 +1,11 @@
 {
-  "lastSyncedAt": "2026-12-12T10:42:57.246Z",
+  "lastSyncedAt": "2026-12-14T03:16:09.843Z",
   "counts": {
     "accessories": 51,
     "achievements": 40,
     "acts": 3,
     "armors": 79,
-    "balance": 31,
+    "balance": 33,
     "biomes": 5,
     "calibration": 5,
     "classes": 39,
@@ -37,7 +37,7 @@
     "oceans": 5,
     "physics_layers": 1,
     "quality": 3,
-    "quests": 33,
+    "quests": 40,
     "recipes": 40,
     "resources": 29,
     "roads": 2,
@@ -5485,7 +5485,7 @@
         "key_move_right": 68,
         "key_jump": 32,
         "key_dodge": 81,
-        "key_attack": -1,
+        "key_attack": 90,
         "key_interact": 69,
         "key_ability_1": 49,
         "key_ability_2": 50,
@@ -5559,6 +5559,20 @@
       "level_bonus": 5,
       "_sourceFile": "game/data/balance/blessing_balance.tres",
       "_scriptClass": "BlessingBalanceData"
+    },
+    "bout_ratings": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "bout_ratings",
+      "starting_rating": 1200,
+      "even_gain": 16,
+      "scale": 400,
+      "min_gain": 4,
+      "ceiling": 3000,
+      "floor_rating": 0,
+      "_sourceFile": "game/data/balance/bout_ratings.tres",
+      "_scriptClass": "BoutRatingData"
     },
     "bout_rewards": {
       "script": {
@@ -5766,6 +5780,15 @@
       "default_house_id": "house_cottage",
       "_sourceFile": "game/data/balance/housing_balance.tres",
       "_scriptClass": "HousingBalanceData"
+    },
+    "housing_catalog": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "housing_catalog",
+      "plots": "Array[Dictionary]([{",
+      "_sourceFile": "game/data/balance/housing_catalog.tres",
+      "_scriptClass": "HousingCatalogData"
     },
     "intent_bounds": {
       "script": {
@@ -8895,6 +8918,7 @@
       "cooldown": 0,
       "duration": 0,
       "buff_effects": [],
+      "opens_loot_table_id": "loot_sky_crate_daily",
       "_sourceFile": "game/data/consumables/item_sky_crate_daily.tres",
       "_scriptClass": "Item"
     },
@@ -9570,7 +9594,7 @@
       "equipment_ids": [
         "wep_iron_axe",
         "arm_leather_chest",
-        "wep_iron_wristguard"
+        "arm_iron_armguards"
       ],
       "hitbox_profile_id": "hitbox_humanoid",
       "model_id": "enemy_bandit",
@@ -16618,6 +16642,7 @@
       "gate_chapter_index": 2,
       "answer_kind": 1,
       "answer_day": -1,
+      "answer_catalog": "signs",
       "hint": "Not the sky's rotation -- the ledger itself. How many signs does the almanac know?",
       "reward_title_id": "wardens_word",
       "reward_xp": 60,
@@ -16816,14 +16841,24 @@
       "display_name": "General Store",
       "stock_mode": "by_category",
       "sell_categories": [
-        7,
-        4,
+        0,
+        1,
         2,
-        3
+        3,
+        4,
+        5,
+        6,
+        7
       ],
       "buy_categories": [
-        7,
-        4
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
       ],
       "price_multiplier": 1,
       "unlimited_stock": true,
@@ -16831,6 +16866,20 @@
       "restock_trigger": "close",
       "restock_amount": -1,
       "_sourceFile": "game/data/npc_offerings/general_store.tres",
+      "_scriptClass": "NPCOffering"
+    },
+    "gull_island_quests": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "gull_island_quests",
+      "type": "quest",
+      "display_name": "The Gull Island Crossing",
+      "quest_ids": [
+        "quest_gull_landing",
+        "quest_nestmaw_shell"
+      ],
+      "_sourceFile": "game/data/npc_offerings/gull_island_quests.tres",
       "_scriptClass": "NPCOffering"
     },
     "herbalist_mooncap_quests": {
@@ -16939,6 +16988,20 @@
       "_sourceFile": "game/data/npc_offerings/skill_academy.tres",
       "_scriptClass": "NPCOffering"
     },
+    "sun_pans_quests": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "sun_pans_quests",
+      "type": "quest",
+      "display_name": "Work Out of the Pans",
+      "quest_ids": [
+        "quest_pan_glass",
+        "quest_salt_line"
+      ],
+      "_sourceFile": "game/data/npc_offerings/sun_pans_quests.tres",
+      "_scriptClass": "NPCOffering"
+    },
     "vendor_craft_shelf": {
       "script": {
         "_extResource": "1"
@@ -17032,40 +17095,6 @@
       "restock_trigger": "daily",
       "restock_amount": -1,
       "_sourceFile": "game/data/npc_offerings/vendor_fenwick_planks.tres",
-      "_scriptClass": "NPCOffering"
-    },
-    "vendor_general": {
-      "script": {
-        "_extResource": "1"
-      },
-      "id": "vendor_general",
-      "type": "vendor",
-      "display_name": "General Store",
-      "stock_mode": "by_category",
-      "sell_categories": [
-        0,
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7
-      ],
-      "buy_categories": [
-        0,
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7
-      ],
-      "price_multiplier": 1,
-      "unlimited_stock": true,
-      "stock_qty": 99,
-      "_sourceFile": "game/data/npc_offerings/vendor_general.tres",
       "_scriptClass": "NPCOffering"
     },
     "vendor_haven_jewelry": {
@@ -17197,17 +17226,6 @@
       "restock_trigger": "daily",
       "restock_amount": -1,
       "_sourceFile": "game/data/npc_offerings/vendor_smithy_iron.tres",
-      "_scriptClass": "NPCOffering"
-    },
-    "village_elder_dialogue": {
-      "script": {
-        "_extResource": "1"
-      },
-      "id": "village_elder_dialogue",
-      "type": "dialogue",
-      "display_name": "Village Elder Dialogue",
-      "dialogue_id": "village_elder_greeting",
-      "_sourceFile": "game/data/npc_offerings/village_elder_dialogue.tres",
       "_scriptClass": "NPCOffering"
     },
     "workbench_service": {
@@ -17449,6 +17467,10 @@
           "ref_id": "blacksmith_service"
         },
         {
+          "type": "offering",
+          "ref_id": "forge_service"
+        },
+        {
           "type": "dialogue",
           "dialogue_id": "blacksmith_village_intro"
         },
@@ -17608,6 +17630,10 @@
         {
           "type": "offering",
           "ref_id": "shoal_freight_quests"
+        },
+        {
+          "type": "offering",
+          "ref_id": "gull_island_quests"
         }
       ],
       "_sourceFile": "game/data/npc/npc_ferryman_sundered.tres",
@@ -17691,7 +17717,8 @@
             "quest_study_the_bloom",
             "quest_the_runoff_line",
             "quest_gloam_harvest",
-            "quest_herb_gathering"
+            "quest_herb_gathering",
+            "quest_bridge_use_item"
           ]
         }
       ],
@@ -17830,6 +17857,10 @@
           "quest_ids": [
             "quest_market_ledger"
           ]
+        },
+        {
+          "type": "offering",
+          "ref_id": "sun_pans_quests"
         }
       ],
       "_sourceFile": "game/data/npc/npc_merchant_general.tres",
@@ -17985,6 +18016,10 @@
           "ref_id": "vendor_fenwick_planks"
         },
         {
+          "type": "offering",
+          "ref_id": "workbench_service"
+        },
+        {
           "type": "dialogue",
           "dialogue_id": "tidewright_fenwick_intro"
         },
@@ -18038,7 +18073,9 @@
             "quest_arena_trial",
             "quest_boar_tusks",
             "quest_wings_over_haven",
-            "quest_watch_the_sky"
+            "quest_watch_the_sky",
+            "quest_bridge_reach_level",
+            "quest_bridge_achieve_step"
           ]
         }
       ],
@@ -18497,6 +18534,126 @@
       "_sourceFile": "game/data/quests/quest_break_the_shell.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_bridge_achieve_step": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_bridge_achieve_step",
+      "display_name": "Marked by the Concord",
+      "description": "The elder taps the tablet at your belt. 'The Concord keeps a ledger of firsts. Earn one, and the ledger will remember you.' Complete the First Blood achievement.",
+      "quest_type": 0,
+      "difficulty": 0,
+      "giver_npc_id": "npc_village_elder",
+      "turn_in_npc_id": "npc_village_elder",
+      "min_level": 1,
+      "max_level": 100,
+      "objectives": [
+        {
+          "id": "achieve_first_blood",
+          "type": 10,
+          "target": "first_blood",
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 50
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 70
+        }
+      ],
+      "gold_reward": 50,
+      "xp_reward": 70,
+      "icon_path": "res://icons/quests/arena_trial.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_bridge_achieve_step.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_bridge_reach_level": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_bridge_reach_level",
+      "display_name": "A Steadier Hand",
+      "description": "Elder Sela watches you carry the weight of the day. 'Grow a little,' she says. 'Come back at the second rank and I will teach you the rest.' Reach level 2.",
+      "quest_type": 0,
+      "difficulty": 0,
+      "giver_npc_id": "npc_village_elder",
+      "turn_in_npc_id": "npc_village_elder",
+      "min_level": 1,
+      "max_level": 100,
+      "objectives": [
+        {
+          "id": "reach_level_2",
+          "type": 9,
+          "target": "2",
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 40
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 60
+        }
+      ],
+      "gold_reward": 40,
+      "xp_reward": 60,
+      "icon_path": "res://icons/quests/arena_trial.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_bridge_reach_level.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_bridge_use_item": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_bridge_use_item",
+      "display_name": "Drink and Stand",
+      "description": "The herbalist presses a warm flask into your hand. 'Out there you will bleed. Drink this once, so you know what it feels like when it works.' Use a Health Potion once.",
+      "quest_type": 0,
+      "difficulty": 0,
+      "giver_npc_id": "npc_herbalist_village",
+      "turn_in_npc_id": "npc_herbalist_village",
+      "min_level": 1,
+      "max_level": 100,
+      "objectives": [
+        {
+          "id": "use_health_potion",
+          "type": 7,
+          "target": "Health Potion",
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 35
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 50
+        }
+      ],
+      "gold_reward": 35,
+      "xp_reward": 50,
+      "icon_path": "res://icons/quests/arena_trial.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_bridge_use_item.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_copper_seam": {
       "script": {
         "_extResource": "1"
@@ -18861,6 +19018,47 @@
       "_sourceFile": "game/data/quests/quest_gloamwood_ledger.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_gull_landing": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_gull_landing",
+      "display_name": "The Gull Landing",
+      "description": "The ferry puts you down on the shingle and the peckers are already at the crates. Clear the landing so the next crossing has a place to stand.",
+      "quest_type": 1,
+      "difficulty": 1,
+      "giver_npc_id": "npc_ferryman_sundered",
+      "turn_in_npc_id": "npc_ferryman_sundered",
+      "min_level": 4,
+      "max_level": 100,
+      "objectives": [
+        {
+          "id": "clear_the_landing",
+          "type": 0,
+          "target": "Coast Pecker",
+          "count": 6
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 90
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 140
+        }
+      ],
+      "gold_reward": 90,
+      "xp_reward": 140,
+      "next_quest_id": "quest_nestmaw_shell",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_gull_landing.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_herb_gathering": {
       "script": {
         "_extResource": "1"
@@ -19206,6 +19404,104 @@
       "_sourceFile": "game/data/quests/quest_mooncap_beds.tres",
       "_scriptClass": "QuestData"
     },
+    "quest_nestmaw_shell": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_nestmaw_shell",
+      "display_name": "The Nestmaw's Shell",
+      "description": "Something on the high nest has been eating the peckers and the gulls alike. Bring the shell it carries, and two pearls the shoal gave up, and the crossing is paid for.",
+      "quest_type": 1,
+      "difficulty": 3,
+      "giver_npc_id": "npc_ferryman_sundered",
+      "turn_in_npc_id": "npc_ferryman_sundered",
+      "min_level": 4,
+      "max_level": 100,
+      "required_quests": [
+        "quest_gull_landing"
+      ],
+      "objectives": [
+        {
+          "id": "down_the_nestmaw",
+          "type": 0,
+          "target": "Nestmaw of Gull Island",
+          "count": 1
+        },
+        {
+          "id": "bring_the_pearls",
+          "type": 1,
+          "target": "Shoal Pearl",
+          "count": 2
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 320
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 900
+        }
+      ],
+      "gold_reward": 320,
+      "xp_reward": 900,
+      "next_quest_id": "",
+      "previous_quest_id": "quest_gull_landing",
+      "icon_path": "res://icons/quests/pearl_dive.png",
+      "map_marker": "kill",
+      "_sourceFile": "game/data/quests/quest_nestmaw_shell.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_pan_glass": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_pan_glass",
+      "display_name": "Glass From the Pans",
+      "description": "The salt pans crack into sheets the merchant calls glass. Walk the pans, put down the hounds that hunt along the edge, and tell him what the ground does in the heat.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_merchant_general",
+      "turn_in_npc_id": "npc_merchant_general",
+      "min_level": 8,
+      "max_level": 100,
+      "objectives": [
+        {
+          "id": "walk_the_pans",
+          "type": 4,
+          "target": "zone_sun_pans",
+          "count": 1
+        },
+        {
+          "id": "down_the_hounds",
+          "type": 0,
+          "target": "Mirage Hound",
+          "count": 4
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 220
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 500
+        }
+      ],
+      "gold_reward": 220,
+      "xp_reward": 500,
+      "next_quest_id": "quest_salt_line",
+      "icon_path": "res://icons/quests/tideline.png",
+      "map_marker": "explore",
+      "_sourceFile": "game/data/quests/quest_pan_glass.tres",
+      "_scriptClass": "QuestData"
+    },
     "quest_pearl_dive": {
       "script": {
         "_extResource": "1"
@@ -19313,6 +19609,57 @@
       "icon_path": "res://icons/quests/wolf_hunt.png",
       "map_marker": "kill",
       "_sourceFile": "game/data/quests/quest_rooted_beds.tres",
+      "_scriptClass": "QuestData"
+    },
+    "quest_salt_line": {
+      "script": {
+        "_extResource": "1"
+      },
+      "id": "quest_salt_line",
+      "display_name": "The Salt Line",
+      "description": "Past the pans the wretches haul scale plate off the flats and stack it in lines. Break the lines, keep the plate, and the merchant will have something to sell that is not sand.",
+      "quest_type": 1,
+      "difficulty": 2,
+      "giver_npc_id": "npc_merchant_general",
+      "turn_in_npc_id": "npc_merchant_general",
+      "min_level": 8,
+      "max_level": 100,
+      "required_quests": [
+        "quest_pan_glass"
+      ],
+      "objectives": [
+        {
+          "id": "break_the_lines",
+          "type": 0,
+          "target": "Salt Wretch",
+          "count": 6
+        },
+        {
+          "id": "haul_the_plate",
+          "type": 1,
+          "target": "Scale Plate",
+          "count": 5
+        }
+      ],
+      "rewards": [
+        {
+          "type": "gold",
+          "id": "",
+          "quantity": 260
+        },
+        {
+          "type": "experience",
+          "id": "",
+          "quantity": 620
+        }
+      ],
+      "gold_reward": 260,
+      "xp_reward": 620,
+      "next_quest_id": "",
+      "previous_quest_id": "quest_pan_glass",
+      "icon_path": "res://icons/quests/tide_salvage.png",
+      "map_marker": "collect",
+      "_sourceFile": "game/data/quests/quest_salt_line.tres",
       "_scriptClass": "QuestData"
     },
     "quest_salvage_run": {
@@ -38732,6 +39079,7 @@
         "z": 0
       },
       "zone_radius": 400,
+      "biome_ids": "Array[int]([3, 4])",
       "zone_seat_dir": {
         "x": 0.999996781,
         "y": 0.002499992,
@@ -39258,6 +39606,7 @@
         "z": 0
       },
       "zone_radius": 500,
+      "biome_ids": "Array[int]([6, 7, 8, 9, 10, 12, 13, 14, 15])",
       "zone_seat_dir": {
         "x": 0.999997854,
         "y": 0.001999996,
@@ -39324,6 +39673,7 @@
         "z": 0
       },
       "zone_radius": 300,
+      "biome_ids": "Array[int]([5, 16])",
       "zone_seat_dir": {
         "x": 0.999999404,
         "y": -0.000448254,

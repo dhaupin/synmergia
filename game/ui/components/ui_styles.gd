@@ -61,6 +61,26 @@ const COLORS := {
 	"points_available": Color(0.3, 1.0, 0.5),
 	"stat_focal": Color(0.8, 0.8, 1.0),
 	"tier_label": Color(0.6, 0.6, 0.6),
+	# Combat ink: one entry per damage school, read through `school_color()`.
+	# `DamageNumbers` kept its own four-key table of raw literals, so every
+	# school but physical/magical/true fell through to the physical red -- a
+	# fireball, a frost nova and a poison tick drew the sword's colour.
+	"school_physical": Color(1.0, 0.28, 0.25),
+	"school_magical": Color(0.72, 0.5, 1.0),
+	"school_fire": Color(1.0, 0.55, 0.12),
+	"school_frost": Color(0.55, 0.85, 1.0),
+	"school_lightning": Color(1.0, 0.92, 0.3),
+	"school_poison": Color(0.55, 0.9, 0.25),
+	"school_arcane": Color(1.0, 0.45, 0.9),
+	"school_holy": Color(1.0, 0.97, 0.75),
+	"school_shadow": Color(0.62, 0.55, 0.75),
+	"school_true": Color(1, 1, 1),
+	"school_nature": Color(0.45, 0.85, 0.55),
+	"school_reflected": Color(0.85, 0.85, 0.85),
+	# A blow a ward ate. The float carried a private literal until round 116;
+	# the absorb lane gave `show_absorb()` its first caller, so the ink it draws
+	# in is a palette entry like every other combat result.
+	"absorb": Color(0.5, 0.8, 1.0),
 }
 
 ## High Contrast Mode colors (WCAG 4.5:1 compliant)
@@ -85,6 +105,7 @@ const HIGH_CONTRAST_COLORS := {
 }
 
 const GameTier = preload("res://core/schemas/game_tier.gd")
+const StatId = preload("res://core/schemas/stat_id.gd")
 
 ## Tier colours are THE canonical GameTier palette, keyed by rung name.
 const RARITY_COLORS := GameTier.COLORS
@@ -205,6 +226,54 @@ static func mark_swatch_row(row: Container, key: String) -> void:
 		swatch.add_theme_stylebox_override("hover", chip)
 		swatch.add_theme_stylebox_override("pressed", chip)
 		swatch.add_theme_stylebox_override("focus", chip)
+
+## ============================================================================
+## DAMAGE SCHOOL INK -- one palette entry per school, and ONE reader
+## ============================================================================
+
+## The school a damage float is written in. `DamageNumbers` carried a private
+## table (`SCHOOL_COLORS`) of raw `Color()` literals with four keys, so the
+## other seven schools drew the physical red.
+##
+## The keys cover every spelling the content authors, not only the nine
+## canonical `StatId.DAMAGE_SCHOOLS`: `true` (unresisted), `nature` (the DoT
+## family's spelling) and `reflected` (`StatId.REFLECT_SCHOOL`, a blow sent
+## back). `test_damage_school_ink` scans `res://data` for both spellings, so a
+## new school in a `.tres` fails the gate instead of drawing an unknown ink.
+const SCHOOL_COLOR_KEYS: Dictionary = {
+	"physical": "school_physical",
+	"magical": "school_magical",
+	"fire": "school_fire",
+	"frost": "school_frost",
+	"lightning": "school_lightning",
+	"poison": "school_poison",
+	"arcane": "school_arcane",
+	"holy": "school_holy",
+	"shadow": "school_shadow",
+	"true": "school_true",
+	"nature": "school_nature",
+	"reflected": "school_reflected",
+}
+
+## What a school with no ink draws. It is the muted ink, NOT the physical red:
+## an unknown school must not claim a school it is not.
+const SCHOOL_COLOR_UNKNOWN: String = "text_secondary"
+
+## A hit with no authored school is a weapon hit. Every weapon's damage type
+## defaults to physical (`Item.WeaponDamageType.PHYSICAL`).
+const SCHOOL_DEFAULT: String = "physical"
+
+## The ONE reader of a damage school's ink. An authored alias (`magic`,
+## `phys`) resolves through `StatId.canonical_school` first, so the display and
+## the resistance lane agree about which school a hit is.
+static func school_color(school: String) -> Color:
+	var key := StatId.canonical_school(school)
+	if key == "":
+		key = school.to_lower().strip_edges()
+	if key == "":
+		key = SCHOOL_DEFAULT
+	var palette_key: String = str(SCHOOL_COLOR_KEYS.get(key, SCHOOL_COLOR_UNKNOWN))
+	return COLORS.get(palette_key, COLORS[SCHOOL_COLOR_UNKNOWN])
 
 ## ============================================================================
 ## STYLE FACTORIES

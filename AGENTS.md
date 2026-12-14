@@ -613,6 +613,39 @@ next to a styled one. The audit and the migration ladder live in
   also leads with a DEFAULT stop (`""`), because a choice with no way back is a
   trap. `test_title_color_law` is the gate.
 
+- **A damage school's ink is a PALETTE entry, resolved through ONE reader.**
+  `DamageNumbers` carried a private four-key table of raw `Color()` literals, so
+  fire, frost, lightning, poison, arcane, holy and shadow all drew the physical
+  red -- a fireball was indistinguishable from a sword. `UIStyles.school_color
+  (school)` is the only reader: it resolves the authored spelling through
+  `StatId.canonical_school` (so `magic` is magical), then `SCHOOL_COLOR_KEYS`,
+  then falls back to the muted `text_secondary` -- NOT to a school's red, because
+  an unknown school must not claim a school it is not. The key map covers the
+  nine canonical schools plus every extra spelling the content authors (`true`,
+  `nature`, `reflected`); `test_damage_school_ink` scans `res://data` for both
+  `school =` and `damage_type =` so a new spelling in a `.tres` fails the gate
+  instead of drawing an unknown ink. A hit with no authored school is physical.
+
+- **A dead predicate is DELETED, and a law has ONE owner.**
+  `CharacterClass.can_equip_item()` had no caller AND compared `equip_slot` (an
+  int enum) to the slot NAME strings, so every branch fell through and it
+  answered `true` for everything -- a second copy of the wear law that could only
+  ever lie. The wear law is `Item.wear_refusal(body)`; the class declares no
+  equip predicate, and `test_gear_equip_path` fails if one grows back. Same test
+  for a helper: no caller plus no truth is a deletion, not a TODO.
+
+- **An offering record is worth the door behind it.** Four
+  `data/npc_offerings` records named an id that nothing opened: a second General
+  Store no NPC referenced (the level gate graded the dead copy), two bench
+  services with no `CraftingService` leg and no host NPC, and a dialogue wrapper
+  whose id the elder inlines. The rule: a service offering must reach a door that
+  reads the record's OWN fields -- the bench now opens at the record's
+  `service_params.station` instead of station 0, where a forge recipe never
+  lists. `test_offering_doors` opens each record through its real door. And a
+  `.tres` change moves the generated `src/data/godot_data.json` with it
+  (`npx tsx scripts/sync_godot_data.ts`), or the web mirror keeps a record the
+  game deleted.
+
 - **A plate is stamped by the BODY, and restamped on the signal.**
   `FloatingName.player_text` existed with NO caller, so the world never drew a
   player nameplate at all -- a title and its colour could only live in a pane.

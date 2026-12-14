@@ -142,6 +142,8 @@ func _connect_all() -> void:
 			hub.hit_resolved.connect(_on_hit_resolved)
 		if not hub.heal_dealt.is_connected(_on_combat_heal):
 			hub.heal_dealt.connect(_on_combat_heal)
+		if hub.has_signal("damage_absorbed") and not hub.damage_absorbed.is_connected(_on_combat_absorbed):
+			hub.damage_absorbed.connect(_on_combat_absorbed)
 		if not hub.kill_rewarded.is_connected(_on_kill_rewarded):
 			hub.kill_rewarded.connect(_on_kill_rewarded)
 		if not hub.ground_loot_picked_up.is_connected(_on_ground_loot_picked_up):
@@ -255,6 +257,19 @@ func _maybe_play_hit(position: Vector3, is_crit: bool) -> void:
 	if audio == null or not audio.has_method("play_at"):
 		return
 	audio.play_at("hit_crit" if is_crit else "hit_land", position, -2.0)
+
+
+## A barrier took part of a blow. `DamageNumbers.show_absorb()` existed with
+## NO caller, so a soaked blow drew nothing -- and a FULLY absorbed hit is
+## exactly the case where `damage_dealt` never fires (`amount <= 0` returns
+## above). The float carries the amount the pools really ate (the event is
+## emitted with the measured soak), so a 150-point barrier that had 5 left
+## says `Absorb 5`, never `Absorb 150`.
+func _on_combat_absorbed(_source, target, amount: int, _damage_type: String) -> void:
+	if amount <= 0:
+		return
+	if _damage_numbers and target is Node3D:
+		_damage_numbers.show_absorb(target, amount)
 
 
 ## Heal floats + combat-log line. Local-player filter for the log keeps

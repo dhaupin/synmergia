@@ -479,4 +479,24 @@ func _run() -> void:
 			_check(xbag.equip_item(axe_slot2),
 				"the same body with the strength the axe asks for wears it")
 
+	# --- 16. THE CLASS LEFT THE WEAR LAW, AND IT MUST NOT COME BACK ---
+	# `CharacterClass.can_equip_item()` was dead (no caller) AND wrong: it
+	# compared `item.equip_slot` (an int enum) to the slot NAME strings, so every
+	# branch fell through and the method answered `true` for everything. A
+	# second copy of a law that already has an owner is the drift this gate
+	# forbids, so the class must declare no equip predicate at all.
+	var class_script: Script = load("res://core/schemas/character_class.gd")
+	_check(class_script != null, "the class schema loads")
+	if class_script != null:
+		var probe = class_script.new()
+		_check(not probe.has_method("can_equip_item"),
+			"the class declares no equip predicate (the item owns the wear law)")
+		probe = null
+	var class_src := FileAccess.get_file_as_string("res://core/schemas/character_class.gd")
+	_check(class_src.find("func can_equip_item") == -1,
+		"no `can_equip_item` function is left in the class schema")
+	var item_src := FileAccess.get_file_as_string("res://core/schemas/item.gd")
+	_check(item_src.find("func wear_refusal") != -1,
+		"the item schema still owns `wear_refusal`")
+
 	_finish()

@@ -212,31 +212,11 @@ func get_skills_for_level(level: int) -> Array[String]:
 
 	return skills
 
-## Check if class can equip item
-func can_equip_item(item) -> bool:
-	if not item.can_equip():
-		return true  # Non-equippable items are fine
-
-	# Weapon check
-	if item.equip_slot == "main_hand" or item.equip_slot == "off_hand":
-		if item.item_category == "weapon":
-			match item.equip_slot:
-				"main_hand":
-					var weapon_type = item.get("weapon_type", "sword")
-					if weapon_type == "staff" and not can_use_staves:
-						return false
-					if not can_use_melee_weapons and weapon_type in ["sword", "axe", "mace"]:
-						return false
-					if not can_use_ranged_weapons and weapon_type in ["bow", "crossbow", "gun"]:
-						return false
-
-	# Armor check
-	if item.equip_slot in ["head", "chest", "legs", "feet", "gloves", "shoulders"]:
-		var armor_type = item.get("armor_type", "leather")
-		if not can_use_armor.get(armor_type, false):
-			return false
-
-	return true
+## NOTE: the wear law is `Item.wear_refusal(body)`, not a class method. The
+## old `can_equip_item()` here was dead (no caller) and wrong (it compared
+## `item.equip_slot`, an int enum, against slot NAME strings, so every branch
+## fell through to `return true`). It was deleted in round 116; the gate
+## `test_gear_equip_path` fails if a class grows an equip predicate again.
 
 ## Get display info for UI
 func get_info() -> Dictionary:

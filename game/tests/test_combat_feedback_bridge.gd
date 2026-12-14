@@ -26,6 +26,11 @@
 ##      calls it once per install; a second call must not double every row, and
 ##      a bridge whose CombatLog is absent must still draw its numbers.
 ##
+##   4. A SOAKED BLOW IS DRAWN. `DamageNumbers.show_absorb()` had no caller, so
+##      a blow a shield pool swallowed drew nothing -- and a FULLY absorbed
+##      hit is the one case where `damage_dealt` never fires. The absorb event
+##      carries the MEASURED soak, so the float names what the pool lost.
+##
 ## The CombatLog is a RECORDING STUB here on purpose: the row the bridge writes
 ## is the thing graded, and the real log's own rendering is `test_chat_dock` /
 ## `test_combat_log_*` territory. The floating numbers are the REAL
@@ -33,6 +38,7 @@
 extends SceneTree
 
 const BridgeScript = preload("res://ui/hud/combat_feedback_bridge.gd")
+const ShieldFactory = preload("res://core/combat/status_effect_factory.gd")
 const ZONE: String = "zone_starter_plains"
 
 
@@ -205,6 +211,32 @@ func _numbers() -> Array:
 
 func _clear_numbers() -> void:
 	_dn.get("_active_numbers").clear()
+
+
+## The text of every active float of one animation `type` ("Absorb", "Heal",
+## a damage school). The hero's regeneration stream draws heal floats in the
+## same frames, so a leg names the family it is grading instead of counting.
+func _floats_of_type(kind: String) -> Array[String]:
+	var out: Array[String] = []
+	for n in _numbers():
+		if str(n.get("type", "")) != kind:
+			continue
+		var lbl = n.get("label", null)
+		out.append(str(lbl.text) if lbl != null else "?")
+	return out
+
+
+## The text of every active float that is neither a soak nor a heal -- the
+## damage float family, whatever school it was written in.
+func _damage_floats() -> Array[String]:
+	var out: Array[String] = []
+	for n in _numbers():
+		var kind := str(n.get("type", ""))
+		if kind == "Absorb" or kind == "Heal":
+			continue
+		var lbl = n.get("label", null)
+		out.append(str(lbl.text) if lbl != null else "?")
+	return out
 
 
 ## A fresh HUD with (or without) a CombatLog, a Minimap and a bridge, the way
@@ -691,6 +723,64 @@ func _run() -> void:
 	_check(_row_count() == 0 and stray.is_empty(),
 		"a zero-amount event writes no row and no number",
 		"rows=%d numbers=%d stray=%s" % [_row_count(), _numbers().size(), str(stray)])
+
+	# -- 11. a barrier's soak is DRAWN, with the number it really ate ----------
+	# `DamageNumbers.show_absorb()` existed with NO caller. A blow a shield pool
+	# swallowed drew nothing, and a FULLY absorbed hit is exactly the case where
+	# `damage_dealt` never fires (the bridge returns on amount <= 0). The event
+	# carries the MEASURED soak, so the float names what the pool lost -- never
+	# the pool's rated size (the round-115 lesson about a rated versus applied
+	# number). Driven through the real body, the real shield record and the real
+	# layer, not a stub.
+	_check(_hub.has_signal("damage_absorbed"), "the hub carries the absorb event")
+	_check(_hub.damage_absorbed.is_connected(_bridge._on_combat_absorbed),
+		"the bridge connected the absorb float")
+	var shield_data = load("res://data/status_effects/buff_mana_shield.tres")
+	var fx = ShieldFactory.from_data(shield_data)
+	if _check(fx != null and int(fx.shield_amount) > 0,
+			"the authored mana shield carries a pool (%d)"
+				% (int(fx.shield_amount) if fx != null else -1)):
+		_npc_b.apply_status_effect(fx)
+		var pool: int = int(fx.get("_shield_remaining"))
+		_check(pool == int(fx.shield_amount),
+			"applying the record fills the pool (%d)" % pool)
+		var hp_before: int = _npc_b.health_component.current_health
+		_clear_numbers()
+		_log.rows.clear()
+		_npc_b.take_damage(10, _hero)
+		await process_frame
+		var eaten: int = pool - int(fx.get("_shield_remaining"))
+		_check(eaten > 0 and eaten <= 10, "the pool ate the whole small blow (%d)" % eaten)
+		_check(_npc_b.health_component.current_health == hp_before,
+			"a fully soaked blow takes no health (%d)"
+				% _npc_b.health_component.current_health)
+		_check(_floats_of_type("Absorb") == ["Absorb %d" % eaten],
+			"the float names the MEASURED soak, not the rated pool (%s)"
+				% str(_floats_of_type("Absorb")))
+		_check(_count_prefix("damage ") == 0, "a fully soaked blow writes no damage row",
+			"rows=%d %s" % [_row_count(), str(_rows())])
+
+		# The chip that gets past the barrier still draws its own number, and the
+		# floats must agree with what the body really lost.
+		var left: int = int(fx.get("_shield_remaining"))
+		var hp_mid: int = _npc_b.health_component.current_health
+		_clear_numbers()
+		_npc_b.take_damage(400, _hero)
+		await process_frame
+		var drained: int = left - int(fx.get("_shield_remaining"))
+		_check(drained > 0 and drained <= left,
+			"the next blow drains what the pool had left (%d of %d)" % [drained, left])
+		_check(_floats_of_type("Absorb").has("Absorb %d" % drained),
+			"the drained pool reports what it really ate (%s)"
+				% str(_floats_of_type("Absorb")))
+		var lost: int = hp_mid - _npc_b.health_component.current_health
+		var chips := _damage_floats()
+		_check((lost > 0 and chips.size() == 1) or (lost == 0 and chips.is_empty()),
+			"the damage float matches what the body lost (%d hp, floats %s)"
+				% [lost, str(chips)])
+		if fx.is_active:
+			fx.remove(_npc_b)
+		_npc_b.status_effects.erase(fx)
 
 	_finish()
 

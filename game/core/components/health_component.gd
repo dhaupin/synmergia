@@ -117,11 +117,13 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 		for effect in owner_body.status_effects:
 			if "is_invincible" in effect and effect.is_invincible:
 				return 0
+		var before_shields: int = amount
 		for effect in owner_body.status_effects:
 			if amount <= 0:
 				break
 			if effect.has_method("absorb_damage"):
 				amount = effect.absorb_damage(amount)
+		_announce_absorb(before_shields - amount, source, damage_type)
 		if amount <= 0:
 			return 0
 
@@ -201,6 +203,15 @@ func _apply_damage_reflect(entity, source, damage: int) -> void:
 		return
 	if source.has_method("take_damage"):
 		source.take_damage(back, entity, StatId.REFLECT_SCHOOL)
+
+## Tell the HUD a shield pool took `absorbed` (see Entity._announce_absorb).
+## The player body is not an Entity, so the component speaks for itself.
+func _announce_absorb(absorbed: int, source, damage_type: String) -> void:
+	if absorbed <= 0:
+		return
+	var hub := _hub()
+	if hub and hub.has_signal("damage_absorbed"):
+		hub.emit_signal("damage_absorbed", source, get_parent(), absorbed, damage_type)
 
 ## Heal
 func heal(amount: int, source: Entity = null) -> int:

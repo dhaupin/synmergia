@@ -2185,7 +2185,11 @@ func _on_context_action(action_id: String, target_id: String) -> void:
 		"character_stats":
 			_open_character_stats_ui()
 		"craft":
-			_open_workbench_ui()
+			# The row is only OFFERED for an NPC that authors a station
+			# (`npc_data.get_crafting_station() >= 0`), so the door must open the
+			# bench AT that station. It always opened station 0, where a forge
+			# recipe never lists: a player at a forge saw an empty bench.
+			open_crafting_station(_crafting_station_of(target_id))
 		"loot":
 			_pickup_loot_target(target_id)
 		"pass":
@@ -2381,13 +2385,33 @@ func _open_blacksmith_ui() -> void:
 	_blacksmith_ui.set_inventory(inventory_component)
 	_blacksmith_ui.open_for_player(entity_id if entity_id != "" else str(name))
 
-func _open_workbench_ui() -> void:
+## THE ONE crafting-station door. The context menu's Craft row and an NPC's
+## forge/workbench offering both come through here, at the STATION the record
+## authors (`NPCOffering.service_params.station`; 1 = forge, 2 = workbench).
+## The bench is one cached node, so a second press re-opens it at the station
+## the new press names instead of stacking a second panel.
+func open_crafting_station(station: int) -> void:
 	if _workbench_ui == null:
 		var WorkbenchUI = load("res://ui/components/workbench_ui.gd")
 		_workbench_ui = WorkbenchUI.new()
 		add_child(_workbench_ui)
 	_workbench_ui.set_inventory(inventory_component)
-	_workbench_ui.open_for_player(entity_id if entity_id != "" else str(name), 0)
+	_workbench_ui.open_for_player(entity_id if entity_id != "" else str(name), maxi(station, 0))
+
+## The station the context menu's TARGET authors (RecipeData.Station; -1 when
+## it hosts none). The menu reads the same record to decide whether to offer the
+## Craft row at all, so the door and the row can never disagree.
+func _crafting_station_of(target_id: String) -> int:
+	var info = _current_target_info()
+	if info == null or info.id != target_id or info.entity_type != Entity.EntityType.NPC:
+		return -1
+	var nd = info.npc_data if "npc_data" in info else null
+	if nd == null or not nd.has_method("get_crafting_station"):
+		return -1
+	return int(nd.get_crafting_station())
+
+func _open_workbench_ui() -> void:
+	open_crafting_station(0)
 
 ## The skill academy panel (the NPC menu's Skill Academy leg). Opens with the
 ## player's character data + inventory skill books, mirroring the planar

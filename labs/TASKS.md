@@ -18,6 +18,80 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-14a -- round 116: a school has its own ink, and a class does not own the wear law
+
+1. **THE DEAD PREDICATE IS DELETED.** `CharacterClass.can_equip_item()` had no
+   caller AND could not work: it compared `item.equip_slot` (an int enum) to the
+   slot NAME strings, so every branch fell through and it answered `true` for
+   everything. The wear law has one owner (`Item.wear_refusal(body)`, round
+   115), so the class method is gone. `test_gear_equip_path` leg 16 pins it: the
+   class declares no equip predicate, no `func can_equip_item` is left in the
+   schema, and `item.gd` still owns `wear_refusal`.
+2. **A DAMAGE SCHOOL HAS ITS OWN INK.** `DamageNumbers` kept a private
+   `SCHOOL_COLORS` table of four raw `Color()` literals (`physical`, `magical`,
+   `magic`, `true`), so fire, frost, lightning, poison, arcane, holy and shadow
+   all drew the physical red. The ink is a PALETTE now: twelve entries
+   (`school_physical` .. `school_reflected`) plus the palette's `absorb`, read
+   through ONE function, `UIStyles.school_color(school)`, which resolves the
+   authored spelling through `StatId.canonical_school` (so `magic` draws the
+   magical ink) and falls back to the muted `text_secondary` for an unknown
+   school -- never to red, because an unknown school must not claim a school it
+   is not. A hit with no authored school draws the physical ink (every weapon's
+   damage type defaults to physical).
+3. **THE GATE FOR THE INK SCANS THE DATA.** `test_damage_school_ink` (20 checks,
+   in `[ui]`): the nine canonical schools, `StatId.REFLECT_SCHOOL` and every
+   `school = "..."` / `damage_type = "..."` spelling found under `res://data`
+   resolve to a real palette entry; no school draws the physical red and no two
+   schools share an ink; alias, shouted spelling, empty and unknown all answer
+   by the one law; `damage_numbers.gd` keeps no table and no `Color(1.0, 0.28,
+   0.25)`; and the MOUNTED layer, with a real camera, draws fire ink for a fire
+   hit, physical ink beside it, and still overrides both on a crit. The data
+   scan is the part that keeps this honest: a new school in a `.tres` fails here
+   instead of drawing an unknown ink.
+4. **PARALLEL LANES (other agents, same turn).** (a) ABSORB: `show_absorb()`
+   had no caller, so a fully absorbed blow drew nothing (`_on_combat_damage`
+   returns on `amount <= 0`). `EventHub.damage_absorbed(source, target, amount,
+   damage_type)` is emitted with the MEASURED soak right after the shield loop in
+   all three damage doors (`Entity.take_damage`, `HealthComponent.take_damage`,
+   `Enemy.take_damage`), and the bridge calls `show_absorb` with it -- the
+   function's first caller. Its ink moved to the palette entry `absorb`.
+   `test_combat_feedback_bridge` 75 -> 86 checks (a 10-point blow fully soaked by
+   `buff_mana_shield` floats `Absorb 7`; a 400-point blow floats `Absorb 143`
+   and exactly one damage float for the remainder). (b) OFFERINGS: four records
+   (`vendor_general`, `forge_service`, `workbench_service`,
+   `village_elder_dialogue`) named an id that NOTHING opened -- a dead second
+   General Store, two bench services with no `CraftingService` leg in
+   `NPCEntity._dispatch_service` and no NPC hosting them, and a dialogue wrapper
+   whose id the elder inlines. The bench leg now opens the bench at the record's
+   OWN `service_params.station` (the Craft row carried the station and the door
+   threw it away), `general_store.tres` merged the dead copy's shelf, the two
+   dead records are deleted, and `test_offering_doors` (18 checks, in `[ui]`)
+   opens each through its real door. `test_vendor_levels` now names the live
+   shelf. (c) TIMINGS: 33 tests had no row in `scripts/test_timings.txt`, so
+   `test_groups_plan.py` billed each as 6 s; all 33 were measured and added
+   (681 -> 714 rows), and the planner's balance and SERIAL_SET checks pass.
+5. **THE GENERATED SNAPSHOT MOVED WITH THE DATA.** `src/data/godot_data.json`
+   is generated (`npm run sync:data`); regenerating it picked up the two deleted
+   offering records and 33 entries that were already stale (quest bridges, the
+   housing catalog, the gull and sun pans quest files), so the web mirror and
+   the `.tres` tree agree again.
+6. **CHECKS.** `test_damage_school_ink` 20, `test_offering_doors` 18,
+   `test_combat_feedback_bridge` 86, `test_gear_equip_path`, `test_parse_check`
+   (1294 compiled, 0 BROKEN), `test_ui_theme`, `test_ui_buttons`, `test_hit_table`,
+   `test_damage_return`, `test_threat_applied`, `test_village_chain`,
+   `test_village_offers`, `test_action_menu_verbs`, `test_vendor_levels`,
+   `test_craft_flow`, `test_gear_obtainable`, `test_data_naming_lint`,
+   `test_content_ref_integrity`, `test_title_color_law`,
+   `test_damage_numbers_fade`, `test_character_save_load`, `test_equip_pane_rows`,
+   `test_shop_pane`, `test_panel_a11y`, `test_menu_back_stack` -> 24 passed.
+   `--lint-sets` OK (704 names, 738 runnable, 34 pinned).
+7. **OPEN, MEASURED THIS ROUND.** `test_interaction_pipeline` fails one leg
+   (`ShopUI opened via NPC trade action`) with EVERY tracked change stashed, so
+   it is red on the branch, not from this round -- the next round should name
+   it. No frame was taken of a fire/frost float yet: the ink is proven by the
+   mounted layer's label colour, not by pixels. `show_absorb`'s float has a text
+   receipt only. The wasm leg still has no Chromium and no 4.7.2 templates.
+
 ## 2026-12-13p -- round 115: the title colour is SAVED, and the world wears it
 
 1. **THE COLOUR WAS A PANE'S VARIABLE, NOT A PLAYER'S SETTING.** Three defects

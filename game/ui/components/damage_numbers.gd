@@ -147,15 +147,12 @@ func _retire(anim: Dictionary) -> void:
 ## PUBLIC API
 ## ============================================================================
 
-## School palette: red reads as "hurt me" for physical, violet reads as
-## arcane/magic, true damage is stark white. Crits override with hot
-## orange so a crit pops even inside a sea of same-school numbers.
-const SCHOOL_COLORS := {
-	"physical": Color(1.0, 0.28, 0.25),
-	"magical": Color(0.72, 0.5, 1.0),
-	"magic": Color(0.72, 0.5, 1.0),
-	"true": UIStyles.COLORS.text_primary,
-}
+## School ink lives in the ONE palette (`UIStyles.SCHOOL_COLOR_KEYS`, read
+## through `UIStyles.school_color`). This file kept its own four-key table of
+## raw literals, so every school the table did not name -- fire, frost,
+## lightning, poison, arcane, holy, shadow -- drew the physical red.
+## Crits override with hot orange so a crit pops even inside a sea of
+## same-school numbers.
 const CRIT_COLOR := Color(1.0, 0.62, 0.1)
 const CRIT_PREFIX := "CRIT! "
 
@@ -165,8 +162,7 @@ func show_damage(target: Node3D, amount: int, is_crit: bool = false, damage_type
 	if is_crit and not _show_crit:
 		return
 
-	var school := damage_type.to_lower()
-	var color: Color = SCHOOL_COLORS.get(school, UIStyles.COLORS.error)
+	var color: Color = UIStyles.school_color(damage_type)
 	if is_crit:
 		color = CRIT_COLOR
 
@@ -217,10 +213,12 @@ static func miss_color(label: String) -> Color:
 	}
 	return colors.get(label, UIStyles.COLORS.text_secondary)
 
+## A blow a ward ate. The ink is the palette's `absorb` entry, not a literal:
+## an absorb is a combat result like a school is, so it has one owner.
 func show_absorb(target: Node3D, amount: int) -> void:
-	if not is_instance_valid(target):
+	if not is_instance_valid(target) or amount <= 0:
 		return
-	_spawn_number(target, "Absorb %d" % amount, Color(0.5, 0.8, 1.0), false, "Absorb")
+	_spawn_number(target, "Absorb %d" % amount, UIStyles.COLORS["absorb"], false, "Absorb")
 
 ## Floating reward/text notice over a target (XP gains, level-ups,
 ## reputation, "+5 Gold", etc). Reuses the damage-number pool and float

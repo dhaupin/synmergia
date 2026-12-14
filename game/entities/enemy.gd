@@ -694,17 +694,22 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	# shield pool soaks first, then a flat authored damage_reduction trims
 	# what remains. Clamped so a stacked barrier can never reach immunity.
 	if "status_effects" in self:
+		var before_shields: int = applied
 		for effect in status_effects:
 			if applied <= 0:
 				break
 			if effect.has_method("absorb_damage"):
 				applied = effect.absorb_damage(applied)
+		# What the pools really ate. The HUD draws it as "Absorb N"; a blow a
+		# pool swallowed ENTIRELY reports nothing else, so without this line that
+		# hit drew no float at all (the defect round 115 named).
+		_announce_absorb(before_shields - applied, source, damage_type)
 		if applied <= 0:
-			# A barrier took the whole blow: the body lost nothing, so nothing
-			# is reported, no float is drawn and no death runs -- but the blow
-			# WAS struck, so the fight starts and the table records ZERO threat
-			# (round 93). The landed path below applies the same component law
-			# to a hit that took something; this branch returns before it.
+			# A barrier took the whole blow: the body lost nothing, so no damage
+			# is reported and no death runs -- but the blow WAS struck, so the
+			# fight starts and the table records ZERO threat (round 93). The
+			# landed path below applies the same component law to a hit that took
+			# something; this branch returns before it.
 			if aggro_component and _is_combatant_source(source):
 				aggro_component.add_damage_threat(source, 0)
 			return 0

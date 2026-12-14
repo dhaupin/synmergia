@@ -19,7 +19,10 @@ const Item = preload("res://core/schemas/item.gd")
 const InventoryComponent = preload("res://core/components/inventory_component.gd")
 const GEAR_DIR := "res://data/items"
 const SMITHY := "res://data/npc_offerings/vendor_smithy_iron.tres"
-const GENERAL := "res://data/npc_offerings/vendor_general.tres"
+## The record the shipped merchants really load. This leg used to grade
+## `vendor_general.tres`, a second General Store that NO NPC referenced: the
+## gate was green against a shelf no player could open (round 116).
+const GENERAL := "res://data/npc_offerings/general_store.tres"
 const SMITH_NPC := "res://data/npc/npc_blacksmith_village.tres"
 const AXE := "item_gear_axe_canon"
 const BREASTPLATE := "item_gear_breastplate_canon"
