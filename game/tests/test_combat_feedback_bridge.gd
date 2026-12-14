@@ -153,11 +153,16 @@ func _whiff(attacker, defender, outcome: int) -> Dictionary:
 ## the pipeline sent. `stopped` is the soak the hit table puts on the record
 ## (`blocked_damage`), `through` is the chip the swing still dealt. An empty
 ## string means nothing was said, which is a measurement, not a pass.
-func _block(attacker, defender, stopped: int, through: int) -> Dictionary:
+## `applied` is `blocked_applied` -- the damage the block really MOVED, which
+## the hit table stamps when it resolves the blow. -1 means the record predates
+## that field, so the readout falls back to the rated soak.
+func _block(attacker, defender, stopped: int, through: int, applied: int = -1) -> Dictionary:
 	var spoken_before: int = _spoken.size()
 	var toasts_before: int = _toasts.size()
-	_hub.hit_resolved.emit(attacker, defender,
-		{"hit_result": CombatMath.HitResult.BLOCK, "blocked_damage": stopped}, null, through)
+	var outcome := {"hit_result": CombatMath.HitResult.BLOCK, "blocked_damage": stopped}
+	if applied >= 0:
+		outcome["blocked_applied"] = applied
+	_hub.hit_resolved.emit(attacker, defender, outcome, null, through)
 	var waited := 0.0
 	while _spoken.size() <= spoken_before and waited < 1.0:
 		await create_timer(0.02).timeout
@@ -437,6 +442,15 @@ func _run() -> void:
 		"the two sides of one block read differently ('%s' vs '%s')" % [str(b.said), str(b2.said)])
 	_check(str(b2.toast) == str(b2.said),
 		"the attacker's block toast repeats its own sentence ('%s')" % str(b2.toast))
+	# The reported number is the damage the block MOVED, not the shield's rated
+	# value. MEASURED BEFORE THE FIX: a 30-value shield behind an 8-damage blow
+	# spoke "You block 30 damage (1 got through)" -- 31 damage claimed out of 8.
+	var b_moved := await _block(_npc_a, _hero, 30, 1, 7)
+	_check(str(b_moved.said).contains("7") and not str(b_moved.said).contains("30"),
+		"a block reports the 7 it moved, never the 30 it is rated at ('%s')" % str(b_moved.said))
+	var b_attacker := await _block(_hero, _npc_a, 30, 1, 7)
+	_check(str(b_attacker.said).contains("7") and not str(b_attacker.said).contains("30"),
+		"the attacker's side reads the same moved number ('%s')" % str(b_attacker.said))
 	# A record with no soak field still names the chip that got through rather
 	# than falling back to a word.
 	var b3 := await _block(_npc_a, _hero, 0, 4)
@@ -493,6 +507,20 @@ func _run() -> void:
 		"drawn=%s" % str(float_seen))
 	_check(float_seen.has("Block 9") and float_color == block_blue,
 		"the numbered block float keeps the block colour (%s)" % str(float_color))
+	_clear_numbers()
+	# The float over the body carries the same moved number the words use.
+	_clear_numbers()
+	_hub.hit_resolved.emit(_npc_a, _hero,
+		{"hit_result": CombatMath.HitResult.BLOCK, "blocked_damage": 30, "blocked_applied": 7}, null, 1)
+	await process_frame
+	await process_frame
+	var moved_seen: Array[String] = []
+	for n in _numbers():
+		var mlbl = n.get("label", null)
+		if mlbl != null:
+			moved_seen.append(str(mlbl.text))
+	_check(moved_seen.has("Block 7"),
+		"a block float draws the moved number ('Block 7', drawn=%s)" % str(moved_seen))
 	_clear_numbers()
 	# A record with no soak field floats the chip that got through, never a bare
 	# word: the same law `_block_words` follows.

@@ -299,11 +299,13 @@ func _on_hit_resolved(attacker, defender, outcome: Dictionary, _skill, amount: i
 		if CombatMath.is_whiff(outcome_id):
 			_damage_numbers.show_miss(defender, label)
 		elif outcome_id == CombatMath.HitResult.BLOCK:
-			# The float carries the number the block really MOVED: the soak the hit
-			# table computed, or the chip that got through when a record has none.
-			# `show_miss` keeps the palette keyed by the bare label, so "Block 9"
-			# stays block-blue instead of falling through to the grey fallback.
-			var soak: int = int(outcome.get("blocked_damage", 0))
+			# The float carries the number the block really MOVED: the damage the
+			# blow lost to the shield, or the chip that got through when a record
+			# has none. It reads the same field the words do, so the float and the
+			# sentence cannot disagree. `show_miss` keeps the palette keyed by the
+			# bare label, so "Block 7" stays block-blue instead of falling through
+			# to the grey fallback.
+			var soak: int = _block_stopped(outcome)
 			var float_amount: int = soak if soak > 0 else amount
 			_damage_numbers.show_miss(defender, label, float_amount)
 
@@ -366,13 +368,19 @@ func _on_hit_resolved(attacker, defender, outcome: Dictionary, _skill, amount: i
 
 
 ## The words for one BLOCK, per SIDE, carrying the number the block really
-## moved. `outcome["blocked_damage"]` is the soak the hit table computed
-## (`CombatMath.calculate_hit`), and `amount` is the damage that got through
-## (`calculate_damage` subtracts the soak). A record with no soak field still
-## names the side and the chip: a bare "Blocked!" told a player nothing about
-## whether their shield did anything.
+## moved. `outcome["blocked_applied"]` is that number: the damage the blow lost
+## to the shield (`CombatMath.calculate_damage` stamps it). `blocked_damage` is
+## the shield's RATED soak, which a big shield can exceed the whole blow with --
+## reading it claimed "You block 30 damage (1 got through)" out of an 8-damage
+## hit. The rating is the fallback for a record that predates the field. A
+## record with neither still names the side and the chip: a bare "Blocked!"
+## told a player nothing about whether their shield did anything.
+static func _block_stopped(outcome: Dictionary) -> int:
+	return int(outcome.get("blocked_applied", outcome.get("blocked_damage", 0)))
+
+
 static func _block_words(outcome: Dictionary, amount: int, is_defender: bool) -> String:
-	var stopped: int = int(outcome.get("blocked_damage", 0))
+	var stopped: int = _block_stopped(outcome)
 	var through: int = maxi(0, amount)
 	if stopped <= 0:
 		if is_defender:

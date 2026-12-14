@@ -115,8 +115,7 @@ static func ensure(host: Node3D, text: String, kind: String = "npc", cfg: Dictio
 		host.add_child(label)
 	var kind_id: String = plate_kind_for(host, kind)
 	var rung: String = String(KIND_RUNG.get(kind_id, KIND_RUNG["npc"]))
-	var ink_key: String = String(KIND_INK.get(kind_id, KIND_INK["npc"]))
-	var color: Color = cfg.get("tint", UIStyles.COLORS.get(ink_key, UIStyles.COLORS.text_primary))
+	var color: Color = tint_for(host, kind_id, cfg)
 	var scale_big := 2 if bool(cfg.get("big", false)) else 1
 	var size: int = UIStyles.font_rung(rung) * scale_big
 	label.text = text
@@ -129,6 +128,51 @@ static func ensure(host: Node3D, text: String, kind: String = "npc", cfg: Dictio
 	# higher so a boss-level font does not clip into the body.
 	label.position = Vector3(0, float(KIND_LIFT.get(kind_id, 2.4)) + (0.6 if scale_big == 2 else 0.0), 0)
 	return label
+
+
+## REFRESH A PLAYER'S PLATE: the called-once composition (title prefix, name,
+## title suffix) AND its colour, so a plate can never show the text of one
+## state and the ink of another. Round 115's cause: nothing in the world ever
+## stamped a player plate at all -- `player_text` had no caller -- so an
+## equipped title and a chosen colour were visible only inside two panes.
+static func ensure_player(host: Node3D) -> Label3D:
+	if host == null or not is_instance_valid(host):
+		return null
+	return ensure(host, player_text(host), "player")
+
+
+## THE PLATE'S INK. An explicit `cfg.tint` always wins (an authored face).
+## A player plate reads the TitleService COLOUR KEY and resolves it through the
+## palette, so one saved key paints the pane, the sheet and the world. Any
+## other family reads its kind's palette ink.
+static func tint_for(host, kind_id: String, cfg: Dictionary) -> Color:
+	var explicit: Variant = cfg.get("tint", null)
+	if explicit is Color:
+		return explicit as Color
+	if kind_id == "player":
+		return UIStyles.title_color(player_color_key(host))
+	var ink_key: String = String(KIND_INK.get(kind_id, KIND_INK["npc"]))
+	return UIStyles.COLORS.get(ink_key, UIStyles.COLORS.text_primary)
+
+
+## The saved colour key of the body's owner ("" when the service or the id is
+## missing -- a body in a probe or a script-mode run has no TitleService).
+static func player_color_key(host) -> String:
+	if host == null or not (host is Object) or not is_instance_valid(host):
+		return ""
+	if not ("entity_id" in host):
+		return ""
+	var svc := _title_service()
+	if svc == null or not svc.has_method("get_title_color_key"):
+		return ""
+	return str(svc.call("get_title_color_key", str(host.get("entity_id"))))
+
+
+static func _title_service() -> Node:
+	var ml := Engine.get_main_loop()
+	if ml is SceneTree:
+		return (ml as SceneTree).root.get_node_or_null("TitleService")
+	return null
 
 
 ## Refresh a player's plate text from TitleService: prefix before the

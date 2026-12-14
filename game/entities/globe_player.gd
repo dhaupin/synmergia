@@ -78,6 +78,8 @@ func _ground_loot() -> Node:
 ## The toast kinds the Concord-loop interact legs use (mirrors the
 ## planar controller's NotifKind preload).
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
+## The world nameplate law (compose + tint + the one "NameLabel" node).
+const FloatingName = preload("res://entities/floating_name.gd")
 
 const GRAVITY_DEFAULT: float = 20.0
 const WALK_SPEED_DEFAULT: float = 6.0
@@ -724,6 +726,10 @@ func _ready() -> void:
 	if is_local_player and pm != null and pm.has_method("set_local_player"):
 		pm.set_local_player(self)
 	_adopt_local_seat.call_deferred()
+	# THE PLAYER'S OWN NAMEPLATE (round 115): text and title colour, restamped
+	# when either changes. Deferred because the entity id and the TitleService
+	# are both read, and neither is guaranteed at this line.
+	_setup_title_plate.call_deferred()
 	# THE CONCORD-LOOP INTERACT (planar-retirement Step 1): listen to the
 	# shared InputManager's "interact" action so E / gamepad A / touch ACT
 	# reaches the world's interactables (ancient doors, concord stones).
@@ -2708,4 +2714,33 @@ func _nearest_in_group(group: String) -> Node3D:
 	if best == null or best_dist > CONCORD_INTERACT_RANGE:
 		return null
 	return best
+
+
+## THE PLAYER'S OWN NAMEPLATE, IN THE WORLD. Before round 115 no player plate
+## was stamped at all: `FloatingName.player_text` had no caller, so an equipped
+## title and the chosen title colour were visible only inside two panes, and a
+## player had no name over their head in the world.
+##
+## `ensure_player` is IDEMPOTENT (one "NameLabel" child), so the three title
+## signals restamp the same plate instead of stacking a second one. Every
+## connection is guarded by `is_connected`: a body that re-enters the tree must
+## not add a second handler.
+func _setup_title_plate() -> void:
+	if not is_inside_tree():
+		return
+	FloatingName.ensure_player(self)
+	var tree := Engine.get_main_loop() as SceneTree
+	var ts: Node = tree.root.get_node_or_null(NodePath("TitleService")) if tree != null and tree.root else null
+	if ts == null:
+		return
+	for sig_name in ["title_equipped", "title_unequipped", "title_color_changed"]:
+		if ts.has_signal(sig_name) and not ts.is_connected(sig_name, _on_title_plate_changed):
+			ts.connect(sig_name, _on_title_plate_changed)
+
+
+## The three title signals carry two or three args; the plate only needs to
+## know that something changed, so both shapes land here.
+func _on_title_plate_changed(_a: Variant = null, _b: Variant = null, _c: Variant = null) -> void:
+	if is_inside_tree():
+		FloatingName.ensure_player(self)
 

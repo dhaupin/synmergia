@@ -52,6 +52,11 @@ const DurableStore = preload("res://adapters/persistence/durable_store.gd")
 const DURABLE_STORES := [
 	"accounts", "characters", "inventories", "equipment", "vaults",
 	"player_settings", "sessions", "durable_mounts",
+	# Round 115: a picked title colour is a player setting by any other name.
+	# It was saved through the "default" store, which is plain memory on a
+	# memory backend -- so the colour was gone on the next launch (measured: the
+	# pane read its default ink after a restart of the same offline character).
+	"player_titles",
 ]
 
 # Store name -> which service consumes it. Just a comment map for now;

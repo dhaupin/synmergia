@@ -13,21 +13,22 @@ func _titleservice() -> Node:
 ## TitleUI - Title management panel
 ## Allows players to view unlocked titles and equip/unequip prefix/suffix titles
 
-## Title color options (excluding gold - reserved for GM)
-const TITLE_COLORS: Array[Color] = [
-	Color(0.65, 0.65, 0.65),   # gray (common)
-	Color(0.75, 0.60, 0.40),   # bronze
-	Color(0.65, 0.70, 0.80),   # silver (rare)
-	Color(0.60, 0.50, 0.75),   # purple (epic)
-	Color(0.45, 0.65, 0.70),   # teal (legendary)
-	Color(1.0, 0.8, 0.8),      # light pink
-	Color(0.8, 1.0, 0.8),      # light green
-	Color(0.8, 0.8, 1.0),      # light blue
-]
-
 ## State (inherits _player_id from UIPanel)
 var _unlocked_titles: Array[TitleData] = []
-var _selected_color: Color = TITLE_COLORS[0]
+
+## THE COLOUR IS NOT THIS PANE'S TO KEEP (round 115). It lived in
+## `_selected_color`, a pane-local variable seeded from a private table of raw
+## colours: picking a swatch repainted this pane, closing and reopening it read
+## the seed again, and nothing was ever stored or shown in the world. The key
+## lives in `TitleService` now and the swatches come from the one palette.
+func _color_key() -> String:
+	if _player_id.is_empty(): return ""
+	var svc := _titleservice()
+	if svc == null or not svc.has_method("get_title_color_key"): return ""
+	return str(svc.call("get_title_color_key", _player_id))
+
+func _ink() -> Color:
+	return UIStyles.title_color(_color_key())
 
 ## UI Components
 var _equipped_prefix_label: Label
@@ -216,14 +217,14 @@ func _update_equipped_display() -> void:
 
 	if prefix != null:
 		_equipped_prefix_label.text = "[%s]" % prefix.prefix_form
-		_equipped_prefix_label.add_theme_color_override("font_color", _selected_color)
+		_equipped_prefix_label.add_theme_color_override("font_color", _ink())
 	else:
 		_equipped_prefix_label.text = UIStyles.EMPTY_TEXT
 		_equipped_prefix_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
 
 	if suffix != null:
 		_equipped_suffix_label.text = suffix.suffix_form
-		_equipped_suffix_label.add_theme_color_override("font_color", _selected_color)
+		_equipped_suffix_label.add_theme_color_override("font_color", _ink())
 	else:
 		_equipped_suffix_label.text = UIStyles.EMPTY_TEXT
 		_equipped_suffix_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
@@ -251,7 +252,7 @@ func _update_preview() -> void:
 		full_name = "%s, %s" % [full_name, suffix.suffix_form]
 
 	_preview_label.text = full_name
-	_preview_label.add_theme_color_override("font_color", _selected_color)
+	_preview_label.add_theme_color_override("font_color", _ink())
 
 ## ============================================================================
 ## EVENT HANDLERS
@@ -313,22 +314,30 @@ func _on_suffix_color_clicked() -> void:
 	_show_color_picker("suffix")
 
 
-func _show_color_picker(slot: String) -> void:
-	# A swatch applies the colour live as it is picked, so the dialog needs no
-	# OK: the grid is the whole body and the X closes it.
-	InteractionModal.show_content(self, "Select Color", "",
-		func(content: VBoxContainer, _modal: Control) -> void:
-			var grid := GridContainer.new()
-			grid.columns = 4
-			content.add_child(grid)
-			for color: Color in TITLE_COLORS:
-				var color_btn := ColorPickerButton.new()
-				color_btn.color = color
-				color_btn.custom_minimum_size = Vector2(44, 44)
-				color_btn.color_changed.connect(func(c: Color) -> void:
-					_selected_color = c
-					_update_equipped_display()
-					_update_preview()
-				)
-				grid.add_child(color_btn),
+## One picker for both slots, because the colour is the PLAYER's, not a slot's
+## (the service stores one key). The row is the shared swatch builder, so this
+## pane and the character sheet cannot offer different colours.
+func _show_color_picker(_slot: String) -> void:
+	InteractionModal.show_content(self, "Title Color",
+		"Your title shows in this colour, to every player who can read your nameplate.",
+		func(content: VBoxContainer, modal: Control) -> void:
+			content.add_child(UIStyles.create_swatch_row(_color_key(),
+				func(key: String) -> void:
+					_apply_color_key(key)
+					modal.close_modal()
+			)),
 		"", false)
+
+
+## Store the pick and re-read it: `_refresh` redraws from the service, so this
+## pane is showing what a reopen would show.
+func _apply_color_key(key: String) -> void:
+	var svc := _titleservice()
+	if svc == null or not svc.has_method("set_title_color_key"):
+		show_notification("Could not save the title colour", false)
+		return
+	if not bool(svc.call("set_title_color_key", _player_id, key)):
+		show_notification("Could not save the title colour", false)
+		return
+	show_notification("Title colour saved")
+	_refresh()

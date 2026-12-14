@@ -18,6 +18,96 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-13p -- round 115: the title colour is SAVED, and the world wears it
+
+1. **THE COLOUR WAS A PANE'S VARIABLE, NOT A PLAYER'S SETTING.** Three defects
+   sat on one line of `title_ui.gd`: `_selected_color` was seeded from a private
+   table of eight raw `Color()` literals (`TITLE_COLORS`, a second palette), the
+   character sheet offered a free `ColorPickerButton` instead, and the value
+   lived nowhere. Measured on the rig: a pick repainted the pane, a close and
+   reopen read the seed again, and a RESTART read nothing at all. Now the colour
+   is a PALETTE KEY: `TitleService.title_color_key` (state field, `""` = the
+   default ink), `set_title_color_key()` saves and emits
+   `title_color_changed`, and `UIStyles.title_color(key)` is the ONE reader (an
+   unknown saved key falls back to `text_primary` -- a missing palette key is a
+   runtime error, so nothing indexes `COLORS` with a saved key).
+2. **THE STORE HAD TO BE NAMED.** The service saved through the unnamed
+   `"default"` store, which is plain memory on a memory backend, so even a
+   correct save died with the process (measured: the pane read its default ink
+   after a restart). `TitleService.STORE_NAME = "player_titles"`, and
+   `BackendFactory.DURABLE_STORES` now lists it -- the same law `durable_mounts`
+   rides.
+3. **ONE SWATCH ROW, AND A WAY BACK.** `UIStyles.create_swatch_row()` builds
+   eight palette chips plus a leading DEFAULT (`""`), so both title surfaces
+   offer the same choices in the same order and a player who once picked a
+   colour can return to the shipped ink. `mark_swatch_row()` moves the focus
+   border on a pick, so the row never shows a selection the service dropped.
+   `character_panel.gd`'s `ColorPickerButton` is gone; its Titles tab draws the
+   one row and its preview now takes the saved ink on every refresh. The row is
+   an `HFlowContainer`: nine 44-unit chips ran to canvas 816 inside an 800-wide
+   window, so the last chips were drawn past the pane's edge.
+4b. **THE SHEET'S TITLE READOUT NEVER REFRESHED AT ALL.** `refresh_titles()`
+   looked for `TitlePreview` / `EquippedSection` / `TitlesList` as DIRECT
+   children of the tab's `ScrollContainer`, but `_setup_titles_tab` builds them
+   inside one VBox -- so every lookup answered null and the function silently
+   did nothing: the preview, both equipped slots and the list stayed as built.
+   Found by a gate leg that mounts the real panel and reads the label (a rig
+   frame showed the preview still white after a pick). The lookups are
+   `find_child(name, true, false)` now.
+4. **THE WORLD NOW HAS A PLAYER NAMEPLATE AT ALL.** `FloatingName.player_text`
+   had NO caller -- no player plate was ever stamped -- so a title and its
+   colour could only ever live in a pane. `FloatingName.ensure_player()` composes
+   the text and the tint, `tint_for()` reads the saved key for a player plate,
+   and `globe_player.gd` stamps the plate in `_ready` and restamps it on
+   `title_equipped` / `title_unequipped` / `title_color_changed` (guarded by
+   `is_connected`, and `ensure` reuses the one `NameLabel` node).
+5. **THE 800x450 FRAMES** (`artifacts/look/round115/`, untracked):
+   `01_titles_pane_default_ink.png` (white preview), `02_color_swatches_open.png`
+   (nine chips in the modal), `03_titles_pane_gold_ink.png` (preview gold),
+   `04_titles_pane_reopened_gold.png` (still gold after a close/reopen),
+   `05_look_pitch_down.png` + `05_plate_crop.png` (the WORLD plate reads
+   `Player` in gold over the body),    `06`/`11` (after a RESTART the pane is still
+   gold / still green), `12_plate_crop.png` (the plate is green after the
+   restart), `13_rig_reset_to_default_ink.png` and
+   `14_sheet_preview_takes_saved_ink.png` (the SHEET's preview takes the saved
+   ink, the picked chip carries the focus border, and the nine chips fit inside
+   the pane). The rig is back on the default ink.
+6. **GATES:** `test_title_color_law` (new, **39 checks**): the reader falls back
+   instead of throwing, every offered key is a palette entry, the field is per
+   player and SAVED to the named durable store, a mounted pane draws the saved
+   ink and a re-read draws a new one while keeping no local variable, a plate is
+   stamped / tinted / restamped as ONE node and returns to the default on a
+   cleared key, the mounted CHARACTER SHEET draws the saved ink and its row is a
+   flow, and a source scan proves no `TITLE_COLORS` table and no
+   `ColorPickerButton` is left under `res://ui`. Also PASS: `test_parse_check`,
+   `test_ui_theme`, `test_ui_buttons`, `test_ui_type_scale`, `test_touch_targets`,
+   `test_pane_empty_word`, `test_world_labels`, `test_display_setting_readers`,
+   `test_character_save_load`, `test_panel_a11y`, `test_character_panel_tab_nav`,
+   `test_panel_tab_ring`, `test_equip_pane_rows`, `test_shop_pane`,
+   `test_bank_pane` -> 14 + 7 + 4 + 1 runs, 0 failed. `--lint-sets` OK
+   (702 names, 736 runnable, 34 pinned).
+7. **PARALLEL LANES (other agents, same turn).** (a) The EQUIP door never judged
+   an item's authored requirements: `Item.can_use()` had no caller, so a level-1
+   hero could wear a level-60 helm. New `Item.wear_refusal(body)` is the one
+   predicate (level, class, three stat floors), wired into `equip_item` /
+   `equip_direct` / `can_equip_in_slot`, and it speaks in the info line; the
+   bandit's `wep_iron_wristguard` (level 6 on a level-5 body) was a real data
+   find. `test_gear_equip_path` 50 checks, `test_enemy_kits` 46. (b) A block's
+   report used the shield's RATED soak, not the damage it moved, so the HUD
+   could claim more damage than existed; `calculate_damage` now stamps
+   `blocked_applied` and the sentence and float both read it (`test_hit_table`
+   46, `test_combat_feedback_bridge` 75). (c) A forecast mystery had no answer
+   source in its record, so a new one would read `wrong` forever: `MysteryData`
+   gained `answer_catalog` + `answer_refusal()`, `ActsService` reads the declared
+   catalog through public readers, and an unanswerable record refuses BY NAME
+   (`test_mysteries`).
+8. **STILL OPEN.** The wasm leg has no Chromium and no 4.7.2 export templates.
+   The touch proof is a mouse. `CharacterClass.can_equip_item()` is dead and
+   wrong (it compares an int enum to strings) and should be deleted now that the
+   item owns the law. `DamageNumbers.SCHOOL_COLORS` resolves four of eleven
+   schools, so fire/frost/poison/... all draw physical red. `show_absorb()` has
+   no caller, so a full absorb draws nothing.
+
 ## 2026-12-13o -- round 114: the rig says 1.00x again, and a MOUSE pushes the touch stick
 
 1. **THE RIG'S INTERFACE SCALE IS BACK TO 1.0.** Round 111 left the saved

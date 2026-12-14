@@ -107,6 +107,105 @@ const EMPTY_TEXT: String = "[Empty]"
 ## `"YourName"` in the standalone Titles pane, `"PlayerName"` in the sheet.
 const PREVIEW_BASE_NAME: String = "PlayerName"
 
+## THE TITLE COLOUR IS A PALETTE CHOICE, NOT A PRIVATE TABLE.
+## `title_ui.gd` carried eight `Color()` literals of its own and the character
+## sheet offered a free `ColorPickerButton` instead, so one setting had two
+## rules and neither ever reached the world: the picker repainted the pane,
+## was lost on reopen, and `TitleService` had no field for it. A title colour
+## is a palette KEY now -- one palette answers for the pane, the sheet and the
+## nameplate, and a key that is not in `COLORS` falls back instead of throwing
+## (a missing palette key is a runtime error, so readers never index blindly).
+const TITLE_COLOR_KEYS: Array[String] = [
+	"text_secondary",
+	"text_gold",
+	"caution",
+	"info",
+	"stat_focal",
+	"accent_green",
+	"focus_border",
+	"error",
+]
+## "" (no choice made) and every unknown key read this: the shipped player ink.
+const TITLE_COLOR_DEFAULT: String = "text_primary"
+
+## The one reader of a title colour key. Never index `COLORS` with a key that
+## came from a saved account: use this.
+static func title_color(key: String) -> Color:
+	if key == "":
+		return COLORS[TITLE_COLOR_DEFAULT]
+	return COLORS.get(key, COLORS[TITLE_COLOR_DEFAULT])
+
+## The one swatch row: both title surfaces offer the SAME choices in the SAME
+## order, and a pick writes the key. A swatch is a colour chip, so its box is
+## the shared factory with a rung radius and no padding; the selected key
+## carries the focus border rather than a second stylebox.
+## The row leads with DEFAULT: "" is a legal choice (the shipped player ink), and
+## without a stop for it a player who once picked a colour could never go back.
+## A FLOW, not a box row: at 800x450 nine 44-unit chips plus gaps are wider than
+## the sheet's content column, and an HBox drew the last chips past the pane's
+## edge (measured: the row ran to canvas 816 inside a 800-wide window). A flow
+## wraps to the next line instead.
+static func create_swatch_row(selected_key: String, on_pick: Callable) -> HFlowContainer:
+	var row := HFlowContainer.new()
+	row.name = "ColorSwatches"
+	row.add_theme_constant_override("separation", space("sm"))
+	var keys: Array[String] = [""]
+	keys.append_array(TITLE_COLOR_KEYS)
+	for key in keys:
+		var swatch := Button.new()
+		swatch.name = swatch_name(key)
+		swatch.custom_minimum_size = Vector2(44, 44)
+		swatch.focus_mode = Control.FOCUS_ALL
+		var border: Color = COLORS["focus_border"] if key == selected_key else COLORS["border"]
+		var width: int = 2 if key == selected_key else 1
+		var chip: StyleBoxFlat = create_panel_style(title_color(key), border, width, "sm", "none")
+		# ui-button-exempt: a colour swatch is a filled chip from the shared
+		# factory; its three states are the same chip (a chip does not hover).
+		swatch.add_theme_stylebox_override("normal", chip)
+		swatch.add_theme_stylebox_override("hover", chip)
+		swatch.add_theme_stylebox_override("pressed", chip)
+		swatch.add_theme_stylebox_override("focus", chip)
+		swatch.set_meta("title_color_key", key)
+		var words: String = "default" if key == "" else key.replace("_", " ")
+		apply_accessibility(swatch, "Title colour: %s" % words,
+			"Show your title in this colour", Control.FOCUS_ALL)
+		swatch.tooltip_text = words
+		swatch.pressed.connect(func() -> void:
+			mark_swatch_row(row, key)
+			if on_pick.is_valid():
+				on_pick.call(key)
+		)
+		row.add_child(swatch)
+	return row
+
+
+## The node name of a swatch, so `mark_swatch_row` and the builder agree about
+## the empty (default) key -- "Swatch_" alone would collide with nothing and
+## miss everything.
+static func swatch_name(key: String) -> StringName:
+	return StringName("Swatch_%s" % ("default" if key == "" else key))
+
+
+## A picked swatch must READ as picked without a rebuild: the border moves to
+## the new key, so the row never shows a selection the service no longer holds.
+static func mark_swatch_row(row: Container, key: String) -> void:
+	if row == null:
+		return
+	for child in row.get_children():
+		var swatch := child as Button
+		if swatch == null:
+			continue
+		var picked: bool = swatch.name == swatch_name(key)
+		var ink_key: String = str(swatch.get_meta("title_color_key", ""))
+		var chip: StyleBoxFlat = create_panel_style(title_color(ink_key),
+			COLORS["focus_border"] if picked else COLORS["border"],
+			2 if picked else 1, "sm", "none")
+		# ui-button-exempt: the same shared factory as the row's first paint.
+		swatch.add_theme_stylebox_override("normal", chip)
+		swatch.add_theme_stylebox_override("hover", chip)
+		swatch.add_theme_stylebox_override("pressed", chip)
+		swatch.add_theme_stylebox_override("focus", chip)
+
 ## ============================================================================
 ## STYLE FACTORIES
 ## ============================================================================

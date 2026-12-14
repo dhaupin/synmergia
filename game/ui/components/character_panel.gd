@@ -1479,8 +1479,12 @@ func _setup_titles_tab() -> void:
 	suffix_box.add_child(suffix_btn)
 	equipped_box.add_child(suffix_box)
 
-	# Color section
-	var color_box := HBoxContainer.new()
+	# Color section. Round 115: a free `ColorPickerButton` was a lie in three
+	# ways -- it repainted only this tab, the value was gone on reopen, and no
+	# colour ever reached the world (the service had no field and no reader).
+	# The row is the ONE swatch builder, the same one the Titles pane offers,
+	# and a pick is saved to `TitleService` and shown on the nameplate.
+	var color_box := VBoxContainer.new()
 	color_box.name = "ColorSection"
 	vbox.add_child(color_box)
 
@@ -1488,12 +1492,7 @@ func _setup_titles_tab() -> void:
 	color_lbl.text = "Title Color:"
 	color_box.add_child(color_lbl)
 
-	var color_picker := ColorPickerButton.new()
-	color_picker.name = "ColorPicker"
-	color_picker.color = Color(0.65, 0.65, 0.65)
-	UIStyles.apply_accessibility(color_picker, "Title colour", "Picks the colour your title is shown in")
-	color_picker.color_changed.connect(_on_title_color_changed)
-	color_box.add_child(color_picker)
+	color_box.add_child(UIStyles.create_swatch_row(_title_color_key_now(), _on_title_color_picked))
 
 	# Unlock titles section
 	var unlocked_lbl := Label.new()
@@ -1518,8 +1517,31 @@ func _on_change_prefix_title() -> void:
 func _on_change_suffix_title() -> void:
 	_show_title_selection_popup("suffix")
 
-func _on_title_color_changed(color: Color) -> void:
-	_update_title_preview_color(color)
+## The saved key, read the one way every reader reads it.
+func _title_color_key_now() -> String:
+	var title_service := _title_service()
+	if title_service == null:
+		return ""
+	var player_id: String = title_service.get_local_player_id()
+	if player_id.is_empty():
+		return ""
+	return String(title_service.get_title_color_key(player_id))
+
+
+## Store the pick, then re-read: the preview and both equipped labels are
+## redrawn from the service, so the sheet shows what a reopen would show.
+func _on_title_color_picked(key: String) -> void:
+	var title_service := _title_service()
+	if title_service == null:
+		return
+	var player_id: String = title_service.get_local_player_id()
+	if player_id.is_empty():
+		return
+	if title_service.set_title_color_key(player_id, key):
+		show_notification("Title colour saved")
+	else:
+		show_notification("Could not save the title colour", false)
+	refresh_titles()
 
 func _show_title_selection_popup(slot: String) -> void:
 	var title_service := _title_service()
@@ -1571,19 +1593,6 @@ func _show_title_selection_popup(slot: String) -> void:
 func _on_title_item_selected(index: int) -> void:
 	_show_title_selection_popup("prefix")
 
-func _update_title_preview_color(color: Color) -> void:
-	var container: ScrollContainer = _tab_contents.get(Tab.TITLES)
-	if not container:
-		return
-
-	var preview_box: VBoxContainer = container.get_node_or_null("TitlePreview")
-	if not preview_box:
-		return
-
-	var preview_lbl: Label = preview_box.get_node_or_null("PreviewLabel")
-	if preview_lbl:
-		preview_lbl.add_theme_color_override("font_color", color)
-
 func refresh_titles() -> void:
 	var container: ScrollContainer = _tab_contents.get(Tab.TITLES)
 	if not container:
@@ -1596,34 +1605,43 @@ func refresh_titles() -> void:
 	if player_id.is_empty():
 		return
 
+	# THE READOUT IS A GRANDCHILD. `_setup_titles_tab` adds one VBox to the tab's
+	# ScrollContainer and builds the preview, the equipped row and the list
+	# INSIDE it -- so `container.get_node_or_null("TitlePreview")` answered null
+	# and every refresh silently did nothing: the name, both equipped slots and
+	# the saved COLOUR stayed as built. `find_child(name, true, false)` searches
+	# the tab's own tree, and `false` keeps it out of any nested editable node.
 	# Update preview
-	var preview_box: VBoxContainer = container.get_node_or_null("TitlePreview")
+	var preview_box: VBoxContainer = container.find_child("TitlePreview", true, false) as VBoxContainer
 	if preview_box:
-		var preview_lbl: Label = preview_box.get_node_or_null("PreviewLabel")
+		var preview_lbl: Label = preview_box.find_child("PreviewLabel", true, false) as Label
 		if preview_lbl:
 			var base_name := UIStyles.PREVIEW_BASE_NAME
 			var full_name: String = title_service.get_display_name(player_id, base_name)
 			preview_lbl.text = full_name
+			# The preview shows the SAVED colour: it used to keep the palette's
+			# default ink forever, so the sheet never showed the player's pick.
+			preview_lbl.add_theme_color_override("font_color", UIStyles.title_color(_title_color_key_now()))
 
-	# Update equipped labels
-	var equipped_box: HBoxContainer = container.get_node_or_null("EquippedSection")
+	# Update equipped labels (same grandchild path as the preview)
+	var equipped_box: HBoxContainer = container.find_child("EquippedSection", true, false) as HBoxContainer
 	if equipped_box:
-		var prefix_box: VBoxContainer = equipped_box.get_node_or_null("PrefixBox")
+		var prefix_box: VBoxContainer = equipped_box.find_child("PrefixBox", true, false) as VBoxContainer
 		if prefix_box:
-			var prefix_val: Label = prefix_box.get_node_or_null("PrefixValue")
+			var prefix_val: Label = prefix_box.find_child("PrefixValue", true, false) as Label
 			if prefix_val:
 				var prefix: TitleData = title_service.get_equipped_prefix(player_id)
 				prefix_val.text = "[%s]" % prefix.prefix_form if prefix else EMPTY_TEXT
 
-		var suffix_box: VBoxContainer = equipped_box.get_node_or_null("SuffixBox")
+		var suffix_box: VBoxContainer = equipped_box.find_child("SuffixBox", true, false) as VBoxContainer
 		if suffix_box:
-			var suffix_val: Label = suffix_box.get_node_or_null("SuffixValue")
+			var suffix_val: Label = suffix_box.find_child("SuffixValue", true, false) as Label
 			if suffix_val:
 				var suffix: TitleData = title_service.get_equipped_suffix(player_id)
 				suffix_val.text = suffix.suffix_form if suffix else EMPTY_TEXT
 
 	# Update titles list
-	var titles_list: ItemList = container.get_node_or_null("TitlesList")
+	var titles_list: ItemList = container.find_child("TitlesList", true, false) as ItemList
 	if titles_list:
 		titles_list.clear()
 		var titles: Array = title_service.get_unlocked_titles(player_id)

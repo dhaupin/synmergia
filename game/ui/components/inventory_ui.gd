@@ -858,6 +858,15 @@ func _on_equip_item() -> void:
 	if not comp:
 		return
 	if _is_bag_slot(comp, _selected_slot):
+		# A refusal the player cannot read is a lie of omission: the bag says
+		# WHY the piece will not go on (the item's own requirement sentence),
+		# in the same line the use door's refusal rides.
+		var chosen: Item = comp.get_item(_selected_slot)
+		var why: String = comp.wear_refusal(chosen)
+		if why != "" and chosen != null:
+			if _info_label:
+				_info_label.text = "%s %s" % [chosen.display_name, why]
+			return
 		if comp.equip_item(_selected_slot):
 			_refresh_inventory()
 

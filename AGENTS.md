@@ -599,6 +599,28 @@ next to a styled one. The audit and the migration ladder live in
   the gate: one resize leg and one zoom leg, each asserting the seat the NEW
   canvas asks for.
 
+- **A saved choice is a PALETTE KEY, and it is saved TWICE.** The player's title
+  colour was a pane-local `Color` seeded from a private table of eight literals:
+  it repainted one pane, a reopen read the seed again, and no colour ever
+  reached the world. A choice is now a key into `UIStyles.COLORS` stored by the
+  service that owns it (`TitleService.title_color_key`), read through ONE
+  function (`UIStyles.title_color(key)`, which falls back on an unknown key
+  because a missing palette key is a runtime error). Saving it means two things,
+  and a change must do both: put it in the record (`set_` + `_persist_`) AND
+  write through a NAMED store listed in `BackendFactory.DURABLE_STORES` -- the
+  unnamed `"default"` store is plain memory on a memory backend, so a correct
+  save still died with the process, which is what a restart measured. The row
+  also leads with a DEFAULT stop (`""`), because a choice with no way back is a
+  trap. `test_title_color_law` is the gate.
+
+- **A plate is stamped by the BODY, and restamped on the signal.**
+  `FloatingName.player_text` existed with NO caller, so the world never drew a
+  player nameplate at all -- a title and its colour could only live in a pane.
+  The body calls `FloatingName.ensure_player(self)` (text AND tint from one
+  function, so the two can never disagree) and connects the title signals to the
+  same handler, guarded by `is_connected` and idempotent through `ensure`. A
+  world feature needs a caller on the body, not only a law in a helper.
+
 ## READ FIRST
 
 Four things that have caused repeated agent damage in this

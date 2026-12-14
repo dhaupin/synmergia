@@ -692,6 +692,50 @@ func _run() -> void:
 		"(%d riders: %s; missing: %s)" % [riders.size(), ", ".join(riders),
 			", ".join(rider_missing)])
 
+	# --- 10. THE LOADOUT WEARS WHAT THE BODY CAN WEAR -----------------------
+	# A template authors BOTH its level and the item ids it wears, so the two can
+	# disagree. The equip door now judges an item's own requirement floors against
+	# the body (`Item.wear_refusal`), which turns a mismatch from a silently
+	# dropped piece into a named refusal -- so the data must be legal for EVERY
+	# template, not only the ones a test happens to spawn.
+	var wear_bad: Array = []
+	var geared := 0
+	for data in templates:
+		var ids: Array = data.equipment_ids if "equipment_ids" in data else []
+		if ids.is_empty():
+			continue
+		geared += 1
+		for raw in ids:
+			var it = DS.get_item(str(raw))
+			if it == null:
+				wear_bad.append("%s -> %s (no item record)" % [str(data.id), str(raw)])
+				continue
+			var why: String = it.wear_refusal(data)
+			if why != "":
+				wear_bad.append("%s -> %s (%s)" % [str(data.id), str(raw), why])
+	_ok("every enemy loadout is legal for its own body", wear_bad.is_empty(),
+		"(%d templates wear gear; %d refusals: %s)" % [geared, wear_bad.size(), ", ".join(wear_bad)])
+
+	# The negative control: the SAME law refuses a piece the body cannot meet, so
+	# the leg above is not passing because the predicate always answers "".
+	var weakest = null
+	for data in templates:
+		var w_ids: Array = data.equipment_ids if "equipment_ids" in data else []
+		if w_ids.is_empty():
+			continue
+		if weakest == null or int(data.level) < int(weakest.level):
+			weakest = data
+	var over_helm = DS.get_item("arm_zenithforged_mail_helm")
+	var over_why := ""
+	if weakest != null and over_helm != null:
+		over_why = over_helm.wear_refusal(weakest)
+	_ok("the wear law still refuses an over-level piece on a real template",
+		over_why.contains("requires level"),
+		"(%s at level %d vs the level-%d helm: %s)" % [
+			str(weakest.id) if weakest != null else "no template",
+			int(weakest.level) if weakest != null else -1,
+			int(over_helm.required_level) if over_helm != null else -1, over_why])
+
 	# Guards the vacuous-pass trap: a script error aborts the run with a
 	# small pass count and Godot still exits 0. Every planned leg must show.
 	_ok("all planned legs ran to the end", _pass >= 44, "(%d checks)" % _pass)

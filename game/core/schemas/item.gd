@@ -362,19 +362,52 @@ func _init() -> void:
 			ItemCategory.TABLET:
 				durability_loss_rate = 0.25  # Tablets are carried, not battered
 
-## Check if entity can use this item
+## THE WEAR LAW. The item authors four floors -- level, class and the three
+## stats -- and this is the ONE predicate that judges them against a body. It
+## returns the SENTENCE a refusal speaks ("requires level 60, hero is 1"), so a
+## caller that wants a yes/no (`can_use`) and a caller that wants the reason can
+## never disagree, and the equip door carries no second copy of the rule.
+##
+## A body that declares NO level is not judged: the floors belong to a
+## character, and inventing one for a fixture host or a detached bag would
+## refuse gear by guesswork. Every field is read through `in`, so a body that
+## lacks a stat is skipped instead of raising on the read.
+func wear_refusal(body) -> String:
+	if body == null or not is_instance_valid(body):
+		return ""
+	if "level" in body and int(required_level) > 0:
+		var have_level: int = int(body.get("level"))
+		if have_level < int(required_level):
+			return "requires level %d, hero is %d" % [int(required_level), have_level]
+	if str(required_class) != "" and "character_class" in body:
+		var have_class: String = str(body.get("character_class"))
+		if have_class != "" and have_class != str(required_class):
+			return "requires the %s class, hero is %s" % [str(required_class), have_class]
+	for floor in [["strength", int(required_strength)], ["agility", int(required_agility)],
+			["intelligence", int(required_intelligence)]]:
+		var stat_name: String = str(floor[0])
+		var need: int = int(floor[1])
+		if need <= 0:
+			continue
+		# The live player body carries no `strength` property: its stats ride a
+		# dict behind get_stat (PlayerBase), while an EnemyData record carries
+		# the property. Read the body's own accessor first, the property second,
+		# and skip a body that exposes neither -- a stat floor that reads one
+		# shape only is inert for the other body family.
+		var have: int = 0
+		if body.has_method("get_stat"):
+			have = int(body.call("get_stat", stat_name))
+		elif stat_name in body:
+			have = int(body.get(stat_name))
+		else:
+			continue
+		if have < need:
+			return "requires %s %d, hero has %d" % [stat_name, need, have]
+	return ""
+
+## Check if entity can use this item. One law: the wear sentence above.
 func can_use(entity) -> bool:
-	if entity.level < required_level:
-		return false
-	if required_class != "" and entity.character_class != required_class:
-		return false
-	if required_strength > 0 and entity.strength < required_strength:
-		return false
-	if required_agility > 0 and entity.agility < required_agility:
-		return false
-	if required_intelligence > 0 and entity.intelligence < required_intelligence:
-		return false
-	return true
+	return wear_refusal(entity) == ""
 
 ## Get total stat contribution
 func get_total_stats() -> Dictionary:

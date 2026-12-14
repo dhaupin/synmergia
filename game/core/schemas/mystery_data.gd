@@ -34,6 +34,20 @@ enum AnswerKind {
 ## answer exists in the world, not in this file).
 @export var answer_day: int = -1
 
+## WHICH CATALOG a FORECAST mystery counts (its answer is that catalog's own
+## size, read through the public door that owns it). This was a `match str(id)`
+## ladder in `acts_service.gd` whose only other arm was `_: return false`, so an
+## observation mystery the ladder had never heard of was answerable by nobody:
+## the correct tally read as `wrong` forever and no error said why. An author
+## now names a catalog here and adds no code.
+@export var answer_catalog: String = ""
+
+## The catalogs this record may count. Each is a family the world already keeps
+## and one public door can size, so a row names one and the answer is derived.
+## A name outside this list is a record no reader can answer, and
+## `answer_refusal()` says so by name.
+const ANSWER_CATALOGS := ["signs", "titles"]
+
 ## Hint line the Chronicle shows to observant readers.
 @export var hint: String = ""
 
@@ -54,6 +68,24 @@ func expected_answer(sky_code: String) -> String:
 			return str(sky_code).to_upper().strip_edges()
 		_:
 			return ""
+
+
+## Why this record cannot be answered at all, or "" when it can. A mystery with
+## no derivable answer is a riddle the world will never open, so the attempt
+## door REFUSES it by name instead of comparing against nothing.
+func answer_refusal() -> String:
+	match answer_kind:
+		AnswerKind.SKY_CODE:
+			if answer_day < 0:
+				return "mystery '%s': SKY_CODE answer with no answer_day" % id
+			return ""
+		AnswerKind.FORECAST:
+			if answer_catalog.strip_edges() == "":
+				return "mystery '%s': FORECAST answer with no answer_catalog (known: %s)" % [id, ", ".join(ANSWER_CATALOGS)]
+			if not ANSWER_CATALOGS.has(answer_catalog):
+				return "mystery '%s': unknown answer_catalog '%s' (known: %s)" % [id, answer_catalog, ", ".join(ANSWER_CATALOGS)]
+			return ""
+	return "mystery '%s': unknown answer_kind %d" % [id, int(answer_kind)]
 
 
 func get_riddle_line() -> String:

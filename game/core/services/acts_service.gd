@@ -263,6 +263,13 @@ func attempt_mystery(mystery_id: String, player_id: String, attempt: String) -> 
 		return {"ok": false, "reason": "locked"}
 	if is_mystery_solved(mystery_id, pid):
 		return {"ok": false, "reason": "already"}
+	# A record with no derivable answer refuses BY NAME. The old check compared
+	# against a ladder that answered false for any id it did not carry, so a
+	# mystery with no answer source read as a wrong guess forever.
+	if m.has_method("answer_refusal"):
+		var source_reason: String = m.answer_refusal()
+		if source_reason != "":
+			return {"ok": false, "reason": "no-answer-source", "detail": source_reason}
 	var correct := false
 	match int(m.answer_kind):
 		0:  # MysteryData.AnswerKind.SKY_CODE -- derived from the day.
@@ -284,19 +291,31 @@ func attempt_mystery(mystery_id: String, player_id: String, attempt: String) -> 
 	return {"ok": true, "reason": "", "solved_now": true}
 
 
-## Observation-mystery answers (answer_kind FORECAST): each mystery id
-## maps to a derived-from-data check. The tally counts the sign
-## catalog; future observation mysteries add cases here.
+## Observation-mystery answers (answer_kind FORECAST): the answer is the SIZE
+## of the catalog the record names. No case here names a mystery id: a new
+## observation family is a data row, and the ladder that used to live here (with
+## `_: return false` as its only other arm) made every such row unsolvable.
 func _check_forecast_answer(m, attempt: String) -> bool:
-	var guess := str(attempt).to_upper().strip_edges()
-	match str(m.id):
-		"mystery_the_watcher_tally":
-			var svc = _resolve_service("SignService")
-			if svc == null:
-				return false
-			return guess == str(svc._signs.size())
-		_:
-			return false
+	var size: int = _catalog_size(str(m.answer_catalog))
+	if size < 0:
+		return false
+	return str(attempt).to_upper().strip_edges() == str(size)
+
+
+## The size of one authored catalog, read through the PUBLIC door that owns it,
+## or -1 when this build has no such door. ONE resolver serves every observation
+## mystery: the private reach into `SignService._signs` could never prove a line
+## was gone, and a second catalog would have needed a second ladder.
+func _catalog_size(catalog: String) -> int:
+	var data = _resolve_service("DataService")
+	if data == null:
+		return -1
+	match catalog:
+		"signs":
+			return data.get_signs().size()
+		"titles":
+			return data.get_all_titles().size()
+	return -1
 
 
 ## Rewards: the NAME (title) and a little XP. Duck-typed recipient --

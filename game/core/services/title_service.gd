@@ -9,16 +9,30 @@ const DictStore = preload("res://adapters/persistence/dict_store.gd")
 # (the mark script preloads nothing from services).
 const BlessedMarkScript = preload("res://entities/blessed_mark.gd")
 const _kv_prefix := "title:player:"
+## THE STORE IS NAMED, not "default" (round 115). A title colour is a player
+## setting, so it must survive a restart; the "default" store is plain memory
+## on a memory backend, and the measured result was a pane that read its default
+## ink after the client was closed and opened again. Store names in
+## `BackendFactory.DURABLE_STORES` get the snapshotting store.
+const STORE_NAME := "player_titles"
 
 ## Title definitions loaded from data/titles via DataService
 var _title_defs: Dictionary = {}
 
-## Player title state: player_id -> {unlocked_titles: [], equipped_prefix: "", equipped_suffix: "", title_color: Color(0,0,0)}
+## Player title state: player_id -> {unlocked_titles: [], equipped_prefix: "",
+## equipped_suffix: "", title_color_key: ""}. The colour is a PALETTE KEY
+## ("" = the default ink), never a raw Color: the palette lives in one place
+## (`UIStyles.COLORS`), so a service that stored a Color would be a second
+## one. Round 115 gave it this field -- before, `set_title_color` wrote a key
+## nothing read, into a dict nothing saved, and the world had no field at all.
 var _player_titles: Dictionary = {}
 
 signal title_unlocked(player_id: String, title_id: String)
 signal title_equipped(player_id: String, title_id: String, slot: String)
 signal title_unequipped(player_id: String, title_id: String)
+## Fired after a colour key is stored and persisted, so a nameplate restamps
+## on the same frame the player picked.
+signal title_color_changed(player_id: String, color_key: String)
 
 func _ready() -> void:
 	GameLog.info("TitleService: Initialized")
@@ -132,21 +146,31 @@ static func get_display_name(player_id: String, base_name: String) -> String:
 
 	return result
 
-## Get the player's custom title color (Color(0,0,0) if default)
-static func get_title_color(player_id: String) -> Color:
+## The player's title colour, as a palette KEY. "" means no choice: the
+## reader shows the default ink.
+static func get_title_color_key(player_id: String) -> String:
 	var inst := singleton()
 	if inst == null:
-		return Color(0, 0, 0)
+		return ""
 	var state: Dictionary = inst._ensure_player_state(player_id)
-	return state.get("title_color", Color(0, 0, 0))
+	return String(state.get("title_color_key", ""))
 
-## Set the player's custom title color
-static func set_title_color(player_id: String, color: Color) -> void:
+## Store the player's title colour key AND save it, then tell the world. The
+## save is the part round 113 missed: the old API mutated the in-memory dict
+## only, so a reopen (or a restart) read the colour back as nothing. An empty
+## key is legal -- it means "use the default ink" and clears a choice.
+static func set_title_color_key(player_id: String, key: String) -> bool:
 	var inst := singleton()
 	if inst == null:
-		return
+		return false
+	if player_id == "":
+		return false
 	var state: Dictionary = inst._ensure_player_state(player_id)
-	state["title_color"] = color
+	state["title_color_key"] = key
+	inst._player_titles[player_id] = state
+	inst._persist_player_titles(player_id)
+	inst.title_color_changed.emit(player_id, key)
+	return true
 
 static func singleton() -> Node:
 	var ml: MainLoop = Engine.get_main_loop()
@@ -192,7 +216,7 @@ func _ensure_player_state(player_id: String) -> Dictionary:
 			"unlocked_titles": [],
 			"equipped_prefix": "",
 			"equipped_suffix": "",
-			"title_color": Color(0, 0, 0)  # Black = use default
+			"title_color_key": ""  # "" = the palette's default title ink
 		}
 	return _player_titles[player_id]
 
@@ -290,7 +314,7 @@ func _do_get_equipped_suffix(player_id: String) -> TitleData:
 	return _title_defs[title_id]
 
 func _load_player_titles() -> void:
-	var store := DictStore.new()
+	var store := DictStore.new(STORE_NAME)
 	var keys: Array = store.all_keys()
 	var title_keys: Array = []
 	for key in keys:
@@ -306,7 +330,7 @@ func _load_player_titles() -> void:
 				_player_titles[player_id] = data
 
 func _persist_player_titles(player_id: String) -> void:
-	var store := DictStore.new()
+	var store := DictStore.new(STORE_NAME)
 	var state: Dictionary = _player_titles.get(player_id, {})
 	if state.is_empty():
 		store.erase(_kv_prefix + player_id)
@@ -315,7 +339,7 @@ func _persist_player_titles(player_id: String) -> void:
 
 
 func persist_all_titles() -> void:
-	var store := DictStore.new()
+	var store := DictStore.new(STORE_NAME)
 	var entries: Dictionary = {}
 	for player_id in _player_titles.keys():
 		var state: Dictionary = _player_titles[player_id]
