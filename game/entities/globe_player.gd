@@ -487,8 +487,13 @@ func _validate_movement() -> void:
 	if _wading and not _wade_stamp_live:
 		_wade_stamp_live = true
 
+## The seat's up, read through the ONE law (`SeatLaw.planet_up`): the world the
+## body stands in answers the frame, so the body's own copy of the centre can
+## never disagree with the globe it walks. (The radial POSITION math above still
+## reads `planet_center` directly: a position needs a centre, an up needs a
+## frame, and only the frame has a second source to lose.)
 func planet_up() -> Vector3:
-	return (global_position - planet_center).normalized()
+	return SeatLaw.planet_up(self)
 
 
 ## Distance from the planet center to this body's collision center.

@@ -42,26 +42,38 @@ static func tilt_deg(node: Node3D, up: Vector3) -> float:
 	return rad_to_deg(body_up.normalized().angle_to(up.normalized()))
 
 
-## The world node that owns this body's planet frame: the nearest ancestor (or
-## the body itself) that declares a `planet_center` property. The globe scene
-## owns it and keeps it in sync with the floating-origin rebase, so every body
-## under the world reads ONE centre. Null when nothing declares one -- a planar
-## room or a bare fixture, where world +Y is the truth.
+## The world node that owns this body's planet frame. ONE order, so two copies
+## of a frame can never disagree about which one is true:
+##   1. the nearest ANCESTOR that declares `planet_center` -- the world owns the
+##      frame and keeps it in sync with the floating-origin rebase;
+##   2. the body's own `planet_center`, when it was spawned beside its world (an
+##      agent body, a unit fixture) and no ancestor carries one;
+##   3. the session's local body.
+## Null when nothing declares one -- a planar room or a bare fixture, where
+## world +Y is the truth.
 ##
 ## PRESENCE answers "is there a frame", never the VALUE. A small globe (the
 ## 1200 m moon, the 100 m bench) sits on the world ORIGIN, so its centre is
 ## (0,0,0) -- a legal centre. The older laws read zero as "no planet frame" and
 ## stood every wildlife body on world +Y, which is a lying body on those globes.
 static func planet_owner(node: Node) -> Node:
-	var n: Node = node
+	if node == null:
+		return null
+	# The WORLD first. A body that carries its own copy of the centre (the hero,
+	# an agent body) reads a copy, and a copy must never overrule the scene that
+	# owns the frame: after a rebase the two would answer different centres.
+	var n: Node = node.get_parent()
 	while n != null:
 		if "planet_center" in n:
 			return n
 		n = n.get_parent()
+	# No world above the body: a copy it carries is the only frame it has.
+	if "planet_center" in node:
+		return node
 	# A body spawned beside the world instead of under it (a fixture body in a
 	# test, a body the spawn door parents to the tree root) still rides the
 	# session's frame: the local body the player walks in.
-	var tree: SceneTree = node.get_tree() if node != null else null
+	var tree: SceneTree = node.get_tree()
 	var pm: Node = tree.root.get_node_or_null("PlayerManager") if tree != null and tree.root != null else null
 	var local: Node = pm.local_player if pm != null and is_instance_valid(pm) else null
 	if local != null and "planet_center" in local:

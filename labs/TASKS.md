@@ -9049,3 +9049,53 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
    `capitol_monolith.gd`), and `_align_radial` writes a LOCAL basis for gates and
    portals -- an NPC survives by re-standing, a gate under a rotated parent
    would not.
+## 2026-12-14f -- round 121: the planet frame has ONE owner, proven on the zero-centre moon
+
+1. **A SECOND COPY OF THE PLANET FRAME WAS STILL ALIVE, WITH THE OLD BUG IN IT.**
+   Round 120 gave the frame one answer (`SeatLaw.planet_owner` / `planet_up`) and
+   said `NPCEntity` already obeyed it -- it did not. `NPCEntity.surface_up()` was
+   a whole second copy of the rule, resolved through
+   `PlayerManager.local_player`, and it kept the exact defect the round had just
+   fixed elsewhere: `if pc != Vector3.ZERO`. On a globe whose centre IS the
+   origin (the 1200 m moon, the 100 m bench) that test read "no planet frame" and
+   stood the body on world +Y. `GlobeWorldPlayer.planet_up()` was a third, one
+   line long (`(global_position - planet_center).normalized()`), so the hero
+   answered the frame from its own copy of the centre while every other body
+   asked the world. Both delegate to `SeatLaw.planet_up` now. The radial
+   POSITION math in `globe_player.gd` still reads `planet_center` directly: a
+   position needs a centre, an up needs a frame, and only the frame had a second
+   source to lose.
+2. **THE ORDER OF THE FRAME IS WRITTEN DOWN, AND THE WORLD WINS.** `planet_owner`
+   used to start at the body itself, so a body carrying a copy of the centre
+   could overrule the scene that owns it -- after the floating-origin rebase the
+   two would answer different centres. It now asks (1) the nearest ANCESTOR that
+   declares `planet_center`, (2) the body's own copy, (3) the session's local
+   body. A fixture body spawned beside its world still resolves (its copy is
+   leg 2); a world that moved is never contradicted by a stale copy.
+3. **NEW GATE `test_moon_seat` PROVES IT ON THE GLOBE THAT HAD THE BUG.** The
+   moon is booted from `res://scenes/worlds/globe_moon.tscn` and measured at its
+   authored **1200 m**, centre **(0.0, 0.0, 0.0)** -- M1 asserts the zero centre,
+   so the gate can never quietly test a globe that moved. Three real wildlife
+   records (`enemy_wolf`, `enemy_thistle_boar`, `enemy_field_hopper`) are seated
+   on its surface as bodies under its world root:
+   - M2 the frame is owned by `GlobeMoon` and the up is the radial, **90.0 deg**
+     off world +Y (presence, not value);
+   - M3 all 3 wildlife bodies stand **0.00 deg** off their own radial;
+   - M7 every face is on the horizon (worst `|face . radial|` **0.000**);
+   - M8 all 3 mounted models stand **0.00 deg** off the same radial;
+   - M5 negative control: a world-up body at that seat measures **90.0 deg**;
+   - M6 the resident NPC's own `surface_up()` equals `SeatLaw.planet_up`
+     bit-for-bit and its body stands **0.00 deg**: the folded copy is gone.
+4. **THE FIRST DRAFT OF THE GATE MEASURED THE WRONG SEAT.** It staged the bodies
+   at the moon's landing site, which stands only **27.6 deg** off world +Y
+   (measured): there the retired world-up law is nearly right and the negative
+   control failed at **22.4 deg**. The seats are on the moon's EQUATOR now
+   (**90.0 deg** off world +Y), where a body that forgot its frame visibly lies
+   down. A negative control that cannot fail is not a control -- and the fix was
+   the STAGE, not the threshold.
+5. **REGISTERED.** `test_moon_seat` joins `testsets.conf` beside
+   `test_world_orientation` with its reason; `scripts/test_timings.txt` carries
+   its measured **12 s** warm (the row says 30, a cold-host margin). Gates run after the
+   fold, all PASS: `test_moon_seat`, `test_body_seat_law`, `test_world_orientation`,
+   `test_npc_stand`, `test_enemy_patrol_globe`, `test_spawn_facing`,
+   `test_enemy_body_mount`, `test_globe_look_direction_wiring` (8 tests, 0 failed).

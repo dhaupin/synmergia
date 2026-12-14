@@ -701,11 +701,16 @@ next to a styled one. The audit and the migration ladder live in
   Round 120 also settled WHERE a planet frame comes from: presence, never value.
   The old laws treated `planet_center == Vector3.ZERO` as "no planet frame", so
   on a globe whose centre IS the origin (the 1200 m moon, the 100 m bench) every
-  wildlife body stood on world +Y and lay down. `SeatLaw.planet_owner` answers
-  the frame (nearest ancestor declaring `planet_center`, then the session's
-  local body), and `SeatLaw.planet_up` is the ONE up every body reads --
-  `enemy._surface_up`, `_face_travel`, `_stand_at_rest` and `EnemyAI._entity_up`
-  all delegate to it now. The hero's pivot has one builder too
+  wildlife body stood on world +Y and lay down.   `SeatLaw.planet_owner` answers
+  the frame in ONE order -- the nearest ANCESTOR declaring `planet_center` (the
+  world owns the frame), then a copy the body carries itself, then the session's
+  local body -- and `SeatLaw.planet_up` is the ONE up every body reads. Round 121
+  finished that fold: `NPCEntity.surface_up` was a full SECOND copy of the rule
+  (read through the local player) and it still treated a zero centre as "no
+  frame"; `GlobeWorldPlayer.planet_up` read its own centre too. Both call the law
+  now, and `test_moon_seat` proves it on the zero-centre globe: the 1200 m moon,
+  centre `(0,0,0)`, three real wildlife templates seated on its equator stand
+  **0.00 deg** off their radial with a **90.0 deg** negative control. The hero's pivot has one builder too
   (`_place_camera_pivot`), called by the spherical AND the planar branch: the
   planar branch used to return before the stand and the pivot rebuild, so a room
   kept the globe seat's tilt.

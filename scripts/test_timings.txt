@@ -474,6 +474,7 @@ test_minimap_waypoints	8
 test_model_bone_hygiene	7
 test_model_lod	8
 test_model_orientation	23
+test_moon_seat	30
 test_movement_profiles	7
 test_multi_iso_vertex	7
 test_mysteries	7

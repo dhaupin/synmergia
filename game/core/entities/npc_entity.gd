@@ -68,18 +68,13 @@ func stand_on_radial(up: Vector3) -> void:
 
 
 ## The body's up: the local planet radial when a planet frame exists (spherical
-## world), else classic Y -- the same law `Enemy._surface_up` reads, resolved
-## through the local player because an NPC carries no planet_center of its own.
+## world), else classic Y -- the ONE law (`SeatLaw.planet_up`), the same call
+## `Enemy._surface_up` makes. This was a second copy of the frame, read through
+## the local player, and it kept the zero-centre defect: it treated a centre of
+## (0,0,0) as "no frame", so on a globe whose centre IS the origin (the 1200 m
+## moon, the 100 m bench) every NPC lay on world +Y.
 func surface_up() -> Vector3:
-	var pm: Node = get_node_or_null("/root/PlayerManager")
-	var local: Node = pm.local_player if pm != null and is_instance_valid(pm) else null
-	var planet_center: Variant = (local.planet_center if local != null and "planet_center" in local else Vector3.ZERO)
-	var pc: Vector3 = planet_center if planet_center is Vector3 else Vector3.ZERO
-	if pc != Vector3.ZERO:
-		var rel: Vector3 = global_position - pc
-		if rel.length() > 0.001:
-			return rel.normalized()
-	return Vector3.UP
+	return SeatLaw.planet_up(self)
 
 
 ## Hitbox Profile System: apply npc_data.hitbox_profile_id (default
