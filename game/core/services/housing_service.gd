@@ -20,6 +20,29 @@
 ## through DataService.get_house, so a new tier ships as a .tres.
 extends Node
 
+## THE PLOT CATALOG AND THE DEED (round 103).
+##
+## Before this, a plot existed only if a SCENE called `register_plot`, ownership
+## lived only in `_plots` (a restart forgot every deed), and no surface listed a
+## plot. The catalog is data now (`data/balance/housing_catalog.tres`, read
+## through `DataService.get_housing_catalog()`) and the deed is one persisted
+## record under ONE DictStore key -- the same store InventoryService,
+## TradeService, TitleService and MarketService ride. Gold still moves through
+## `_spend_gold`, the one purse path this service already used; there is no
+## second ledger.
+const DictStore = preload("res://adapters/persistence/dict_store.gd")
+const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
+
+## The one store key: the whole deed book is one record, so a purchase and its
+## owner can never be written on either side of a crash.
+const OWNED_KEY: String = "housing:owned"
+
+## The canon planet radius the seat math needs (the world record's radius; the
+## boot world IS Synmergia at 20 km -- AGENTS.md).
+const SEAT_PLANET_RADIUS: float = 20000.0
+## How close a player must stand to a plot for the chat verbs to see it.
+const PLOT_RADIUS_M: float = 12.0
+
 const GuardDataScript = preload("res://core/schemas/guard_data.gd")
 const PlacementAccessScript = preload("res://core/schemas/placement_access.gd")
 const GuardEntityScript = preload("res://entities/guard.gd")
@@ -74,6 +97,12 @@ func get_default_house_id() -> String:
 
 var _plots: Dictionary = {}        # plot_id -> Dictionary
 var _test_overrides: Dictionary = {}  # service name -> node (test seams)
+## plot_id -> {owner_id, bought_at, price, zone_id}. The persisted deed book;
+## `_plots[plot_id].owner_id` is stamped FROM it, so one read serves both.
+var _owned: Dictionary = {}
+## The catalog was read (or refused) once; a second read cannot change it.
+var _catalog_read: bool = false
+var _catalog_problems: Array = []
 
 ## The function -> RecipeData.Station map (the placed-station arm of
 ## the station law; NPCData.get_crafting_station is the NPC arm).
@@ -84,7 +113,9 @@ const STATION_FUNCTIONS: Dictionary = {
 }
 
 func _ready() -> void:
-	GameLog.info("HousingService ready")
+	_load_owned()
+	_ensure_catalog()
+	GameLog.info("HousingService ready (%d plots, %d owned)" % [_plots.size(), _owned.size()])
 
 ## ------------------------------------------------------------------
 ## SERVICE RESOLUTION (lazy; test seams)
@@ -102,7 +133,10 @@ func set_service_override(service_name: String, node) -> void:
 ## Test seam: wipe all runtime state.
 func clear_test_state() -> void:
 	_plots.clear()
+	_owned.clear()
 	_test_overrides.clear()
+	_catalog_read = false
+	_catalog_problems = []
 
 ## ------------------------------------------------------------------
 ## PLOTS
@@ -110,7 +144,15 @@ func clear_test_state() -> void:
 
 ## Register a purchasable plot. Call from scene/world builders.
 ## access is a PlacementAccess (defaults to personal-on-purchase).
-func register_plot(plot_id: String, zone_id: String, center: Vector3, radius: float = 12.0, price: int = -1) -> Dictionary:
+##
+## A plot registered by a SCENE (`authored: false`) is a ring sold at the ring
+## itself -- `/buyplot` standing on it. It carries no authored display name and
+## no authored price, so the browser pane (`housing_ui.gd`) lists only the
+## CATALOG plots: round 104, a live 800x450 frame showed the pane's first row as
+## `plot_haven_1` in a 50000-gold default beside three named and priced plots,
+## which reads as a bug to a player. The flag is what lets the pane tell the two
+## kinds apart without guessing from the id.
+func register_plot(plot_id: String, zone_id: String, center: Vector3, radius: float = 12.0, price: int = -1, display_name: String = "") -> Dictionary:
 	var resolved_price := price
 	if resolved_price < 0:
 		resolved_price = get_default_plot_price()
@@ -126,6 +168,9 @@ func register_plot(plot_id: String, zone_id: String, center: Vector3, radius: fl
 		"owner_id": "",
 		"guard_id": "",
 		"ankh_id": "",
+		"authored": false,
+		"display_name": display_name,
+		"upkeep_gold": 0,
 	}
 	_plots[plot_id] = plot
 	return plot
@@ -137,12 +182,34 @@ func register_test_plot(plot_id: String, zone_id: String, owner_id: String, cent
 	return plot
 
 func get_plot(plot_id: String) -> Dictionary:
+	_ensure_catalog()
 	return _plots.get(plot_id, {})
 
 func get_plots() -> Dictionary:
+	_ensure_catalog()
 	return _plots
 
+## The plots the DATA authored. The pane's list is this read, so a scene's own
+## ring can never appear beside them as a nameless default-priced row.
+func authored_plots() -> Dictionary:
+	_ensure_catalog()
+	var out: Dictionary = {}
+	for plot_id in _plots:
+		if bool(_plots[plot_id].get("authored", false)):
+			out[plot_id] = _plots[plot_id]
+	return out
+
+func world_plot_count() -> int:
+	_ensure_catalog()
+	return _plots.size() - authored_plots().size()
+
+## The words for one refused deed, so a panel can state a refusal BEFORE a press
+## (a Buy button that looks live on a purse that cannot pay is a lie).
+func refusal_words(code: String) -> String:
+	return str(PURCHASE_WORDS.get(code, "The deed cannot be sold."))
+
 func get_plots_for_player(player_id: String) -> Array:
+	_ensure_catalog()
 	var owned: Array = []
 	for plot_id in _plots:
 		if str(_plots[plot_id]["owner_id"]) == player_id:
@@ -192,6 +259,10 @@ func purchase_plot(player, plot_id: String) -> Dictionary:
 	# any explicit allow list already on the plot's access).
 	if plot.has("access") and plot["access"] != null:
 		plot["access"].owner_id = pid
+	# The DEED is written and persisted here, so a purchase made through any
+	# door (chat verb, panel, a scene's own call) survives a restart.
+	_write_deed(plot_id, pid, price, str(plot.get("zone_id", "")))
+	_save_owned()
 	plot_purchased.emit(pid, plot_id, price)
 	GameLog.info("HousingService: %s purchased plot %s for %d gold" % [pid, plot_id, price])
 	return {"ok": true, "plot": plot}
@@ -511,6 +582,184 @@ func _spend_gold(player, amount: int) -> bool:
 	if "gold_changed" in player and player.gold_changed is Signal:
 		player.gold_changed.emit(player.gold)
 	return true
+
+## ------------------------------------------------------------------
+## THE PLOT CATALOG (data) AND THE DEED (one persisted record)
+## ------------------------------------------------------------------
+
+## The words a player reads for every refused deed. One table, so the panel and
+## the chat verb cannot say two different things (the house shape: a code for
+## machines, a sentence for the player).
+const PURCHASE_WORDS: Dictionary = {
+	"invalid_player": "Only a body standing in the world can hold a deed.",
+	"unknown_plot": "No plot is for sale under that name.",
+	"already_yours": "You already hold this deed.",
+	"already_owned": "This plot already belongs to someone else.",
+	"already_owns_plot": "You already hold a deed. One plot to a name.",
+	"insufficient_gold": "You cannot afford this deed.",
+	"catalog_invalid": "The housing catalog cannot be read, so no deed can be sold.",
+}
+
+
+## Read the catalog ONCE and register every authored plot. A malformed or
+## missing record registers NOTHING and names why: there is no plot in code.
+func _ensure_catalog() -> void:
+	if _catalog_read:
+		return
+	_catalog_read = true
+	var ds = _svc("DataService")
+	var catalog = ds.get_housing_catalog() if ds != null and ds.has_method("get_housing_catalog") else null
+	if catalog == null:
+		_catalog_problems = ["no housing catalog record"]
+		GameLog.warn("HousingService: no plot catalog; nothing is for sale")
+		return
+	_catalog_problems = catalog.problems()
+	if not _catalog_problems.is_empty():
+		for problem in _catalog_problems:
+			GameLog.warn("HousingService: catalog: " + str(problem))
+		return
+	for row in catalog.plots:
+		_register_catalog_plot(row)
+	GameLog.info("HousingService: catalog read, %d plots for sale" % _plots.size())
+
+
+func _register_catalog_plot(row: Dictionary) -> void:
+	var plot_id := str(row.get("id", ""))
+	var seat := seat_dir_for(float(row.get("bearing_deg", 0.0)),
+		float(row.get("reach_rad", 0.0)))
+	var plot := {
+		"id": plot_id,
+		"zone_id": str(row.get("zone_id", "")),
+		"authored": true,
+		"center": seat * SEAT_PLANET_RADIUS,
+		"seat_dir": seat,
+		"radius": PLOT_RADIUS_M,
+		"price": int(row.get("price", -1)),
+		"upkeep_gold": int(row.get("upkeep_gold", 0)),
+		"display_name": str(row.get("display_name", plot_id)),
+		"description": str(row.get("description", "")),
+		"owner_id": "",
+		"guard_id": "",
+		"ankh_id": "",
+	}
+	# A deed bought before this process started is stamped on at registration,
+	# so `get_nearest_plot(pos, "owned")` and the panel read one truth.
+	var deed: Dictionary = _owned.get(plot_id, {})
+	if not deed.is_empty():
+		plot["owner_id"] = str(deed.get("owner_id", ""))
+	_plots[plot_id] = plot
+
+
+## The seat for one authored plot: a direction on the BOOT frame, computed with
+## the same frame the village props use (`TerrainGen.SPAWN_CENTER` is the one
+## owner of the spawn centre; east and north are its cross products -- the same
+## two lines village_props.gd runs, and the alternative was a second centre).
+static func seat_dir_for(bearing_deg: float, reach_rad: float) -> Vector3:
+	var spawn: Vector3 = TerrainGen.SPAWN_CENTER
+	var east: Vector3 = Vector3(0, 1, 0).cross(spawn).normalized()
+	var north: Vector3 = spawn.cross(east).normalized()
+	var bearing: float = deg_to_rad(bearing_deg)
+	return (spawn + east * (reach_rad * cos(bearing)) \
+		+ north * (reach_rad * sin(bearing))).normalized()
+
+
+## Buy an authored plot. THE one purchase door: the panel and the chat verb both
+## come through here, so the gates, the price, the deed and the persistence can
+## never drift apart. Returns {ok, sentence, ...} -- never a bare bool.
+func buy_plot(player, plot_id: String) -> Dictionary:
+	if player == null or not ("entity_id" in player):
+		return _refusal("invalid_player", "")
+	_ensure_catalog()
+	var plot: Dictionary = _plots.get(plot_id, {})
+	if plot.is_empty():
+		return _refusal("unknown_plot", plot_id)
+	var pid := str(player.entity_id)
+	var owner := str(plot.get("owner_id", ""))
+	if owner == pid:
+		return _refusal("already_yours", plot_id)
+	if owner != "":
+		return _refusal("already_owned", plot_id)
+	if not get_plots_for_player(pid).is_empty():
+		return _refusal("already_owns_plot", plot_id)
+	var price := int(plot.get("price", -1))
+	if price < 0:
+		return _refusal("catalog_invalid", plot_id)
+	if not _spend_gold(player, price):
+		return _refusal("insufficient_gold", plot_id)
+	plot["owner_id"] = pid
+	_write_deed(plot_id, pid, price, str(plot.get("zone_id", "")))
+	_save_owned()
+	plot_purchased.emit(pid, plot_id, price)
+	var plot_name := str(plot.get("display_name", plot_id))
+	GameLog.info("HousingService: %s bought %s for %d gold" % [pid, plot_id, price])
+	return {
+		"ok": true,
+		"reason": "",
+		"sentence": "%s is yours for %d gold." % [plot_name, price],
+		"plot_id": plot_id,
+		"price": price,
+		"plot": plot,
+	}
+
+
+func _refusal(code: String, plot_id: String) -> Dictionary:
+	var sentence := str(PURCHASE_WORDS.get(code, "The deed cannot be sold."))
+	if plot_id != "":
+		sentence = "%s (%s)" % [sentence, plot_id]
+	return {"ok": false, "reason": code, "sentence": sentence, "plot_id": plot_id}
+
+
+## The persisted deed for one plot, {} when unowned.
+func owned_record(plot_id: String) -> Dictionary:
+	return _owned.get(plot_id, {}).duplicate(true)
+
+
+## Every deed one player holds (persisted form).
+func owned_by(player_id: String) -> Array:
+	var out: Array = []
+	for plot_id in _owned:
+		var deed: Dictionary = _owned[plot_id]
+		if str(deed.get("owner_id", "")) == player_id:
+			out.append(deed)
+	return out
+
+
+## The faults the catalog had, so a boot log or a gate can print them.
+func catalog_problems() -> Array:
+	_ensure_catalog()
+	return _catalog_problems.duplicate()
+
+
+func _write_deed(plot_id: String, owner_id: String, price: int, zone_id: String) -> void:
+	_owned[plot_id] = {
+		"plot_id": plot_id,
+		"owner_id": owner_id,
+		"price": price,
+		"zone_id": zone_id,
+		"bought_at": int(Time.get_unix_time_from_system()),
+	}
+
+
+## The deed book, through the store every other service rides.
+func _save_owned() -> void:
+	var store := DictStore.new()
+	store.set_kv(OWNED_KEY, _owned)
+
+
+func _load_owned() -> void:
+	_owned.clear()
+	var store := DictStore.new()
+	var raw: Variant = store.get_kv(OWNED_KEY)
+	if not (raw is Dictionary):
+		return
+	for plot_id in (raw as Dictionary):
+		var deed: Variant = (raw as Dictionary)[plot_id]
+		if not (deed is Dictionary):
+			continue
+		if str((deed as Dictionary).get("owner_id", "")) == "":
+			continue
+		_owned[str(plot_id)] = (deed as Dictionary).duplicate(true)
+
 
 ## ------------------------------------------------------------------
 ## CHAT COMMANDS (/buyplot /placeguard /placeankh /plotinfo)

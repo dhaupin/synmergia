@@ -126,7 +126,14 @@ func get_invincibility_remaining(entity_id: String) -> float:
 func grant_invincibility(entity_id: String, duration: float, reason: String = "respawn") -> void:
 	var end_time := Time.get_unix_time_from_system() + duration
 
-	# Extend if already invincible
+	# TWO SHIELDS, ONE DEADLINE, ONE REASON. A held shield keeps its reason
+	# unless the new grant ends LATER: the deadline that protects longest owns
+	# the rule. So a dungeon room's 10 s entry grace (`instance_entry`) can
+	# never be shortened to a respawn's 5 s, and a respawn grant that lands
+	# inside a room's grace cannot flip the rule the longer shield holds. The
+	# cost is that two overlapping shields are one shield -- there is no second
+	# deadline store, and none is needed: both answer `is_invincible` true.
+	# `test_shield_doors` H pins the short-grant half of this law.
 	if _player_invincible.has(entity_id):
 		var current_end = _player_invincible[entity_id]["end_time"]
 		if current_end > end_time:
@@ -142,6 +149,15 @@ func grant_invincibility(entity_id: String, duration: float, reason: String = "r
 		player_became_invincible.emit(entity_id, duration, reason)
 
 	GameLog.debug("DeathFeatures: %s granted %ss invincibility (%s)" % [entity_id, duration, reason])
+
+## The reason the held shield names, or "" when the body holds none. ONE read:
+## `ZoneManager.revoke_room_entry_shield` asks it on the way out of a room, so
+## the room's entry grace can be dropped WITHOUT touching a respawn shield that
+## outlives the visit. Callers must not compare the dictionary directly.
+func invincibility_reason(entity_id: String) -> String:
+	if not is_invincible(entity_id):
+		return ""
+	return str(_player_invincible.get(entity_id, {}).get("reason", ""))
 
 ## Remove invincibility from a player
 func remove_invincibility(entity_id: String, reason: String = "expired") -> void:
@@ -170,6 +186,13 @@ func should_block_damage(entity_id: String, damage_source = null, is_pvp: bool =
 			return true  # Block all damage during griefing protection
 		"safe_zone":
 			return true  # Block all damage in safe zone
+		"instance_entry":
+			# A ROOM's entry shield (`ZoneManager.ROOM_ENTRY_GRACE_S`): the room's
+			# boss stands on the landing point, so a body that has just been
+			# seated is hit before it can move. Measured live: an unknown reason
+			# left `is_invincible` true while the 984-damage hit still landed, so
+			# a shield that does not name itself here blocks nothing.
+			return true
 
 	return false
 

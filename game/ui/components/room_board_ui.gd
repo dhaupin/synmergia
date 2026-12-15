@@ -26,10 +26,24 @@ var _rows: Array = []
 ## sees a roster it is not in.
 var _self_box: VBoxContainer
 var _self_head: Label
+## The room's LOOT RULE, spoken with PartyService's own label. A rule is a
+## property of the room a player stands in, so it lives in the self-room
+## section beside the roster -- not in a toast that scrolls away.
+var _self_loot: Label
+var _loot_line: String = ""
 var _self_members: VBoxContainer
 var _leave_btn: Button
 var _room_ids: Array = []
 var _room_header: String = ""
+## The BOUT ladder, as one read of BoutHostService.standings(). A rating is
+## what makes a bout more than a payout, and the board is where a player looks
+## for a fight.
+var _standings: Label
+
+
+func _bout_service() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("BoutHostService")) if tree and tree.root else null
 
 
 ## Runtime autoload lookups (script-mode-safe: a bare identifier fails to
@@ -86,6 +100,14 @@ func _setup_content() -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	main.add_child(hint)
 
+	# The ladder row sits with the hint, above the rooms: the service owns the
+	# numbers, this row only words them.
+	_standings = Label.new()
+	_standings.name = "BoutStandings"
+	_standings.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_standings.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	main.add_child(_standings)
+
 	# The room the local peer stands in. Above the list because it is about
 	# THIS body, and it reads one peer's view -- never another room's roster.
 	_self_box = VBoxContainer.new()
@@ -101,6 +123,12 @@ func _setup_content() -> void:
 	_self_members.name = "SelfRoomMembers"
 	_self_members.add_theme_constant_override("separation", UIStyles.space("xs"))
 	_self_box.add_child(_self_members)
+	_self_loot = Label.new()
+	_self_loot.name = "SelfRoomLoot"
+	_self_loot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_self_loot.visible = false
+	_self_loot.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_self_box.add_child(_self_loot)
 	_leave_btn = create_accessible_button("Leave room", "Leave the room you are standing in")
 	_leave_btn.name = "LeaveRoomButton"
 	_leave_btn.pressed.connect(_on_leave_room)
@@ -154,6 +182,7 @@ func refresh() -> void:
 		child.queue_free()
 		_list.remove_child(child)
 	_rows = []
+	_refresh_standings()
 	var svc := _svc()
 	_refresh_self_room(svc)
 	if svc == null or not svc.has_method("list_rooms"):
@@ -171,6 +200,28 @@ func refresh() -> void:
 		_list.add_child(_build_row(r))
 
 
+## The ladder line: one read of the service, the five highest ratings.
+func _refresh_standings() -> void:
+	if _standings == null:
+		return
+	var svc := _bout_service()
+	if svc == null or not svc.has_method("standings"):
+		_standings.text = "Bout ratings: no bout host, so no ladder."
+		return
+	var rows: Array = svc.standings(5)
+	if rows.is_empty():
+		_standings.text = "Bout ratings: no rated bout yet."
+		return
+	var parts: Array = []
+	for row in rows:
+		parts.append("%s %d" % [str(row.get("player_id", "")), int(row.get("rating", 0))])
+	_standings.text = "Bout ratings: " + ", ".join(parts) + "."
+
+
+func standings_line() -> String:
+	return _standings.text if _standings != null else ""
+
+
 func _show_empty(text: String) -> void:
 	_rows = []
 	_empty.text = text
@@ -179,45 +230,85 @@ func _show_empty(text: String) -> void:
 		_status.text = text
 
 
+## One row, and it FITS THE BOARD. A Label's minimum width is its whole text,
+## so a name line carrying name + state + action asked for more width than the
+## panel has: the box overflowed its seat, the state word was drawn under the
+## button and the button's own word ("Locked", "You are here") was cut in two
+## at the panel's edge. The fix is a division of who may shrink:
+##   - the NAME ellipsises and expands (it is the one part with spare letters),
+##   - the STATE gets its own caption line (three items never shared one line),
+##   - the BUTTON keeps its natural width and sits at the right edge,
+##   - the REFUSAL wraps on its own line under both, so it can never lie over a
+##     row or run past the panel.
 func _build_row(r: Dictionary) -> Control:
 	var zone_id: String = str(r.get("zone_id", ""))
 	var box := VBoxContainer.new()
 	box.name = "RoomRow_%s" % zone_id
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", UIStyles.space("xs"))
 	var head := HBoxContainer.new()
 	head.name = "RoomHead"
+	head.add_theme_constant_override("separation", UIStyles.space("sm"))
 	box.add_child(head)
 
 	var name_label := Label.new()
 	name_label.name = "RoomName"
 	name_label.text = "%s (L%d)" % [str(r.get("name", zone_id)), int(r.get("level_requirement", 1))]
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# clip_text makes the label's minimum width zero, so a long zone name can
+	# never push the button out; the ellipsis says the name was shortened.
+	name_label.clip_text = true
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	head.add_child(name_label)
-
-	var state := Label.new()
-	state.name = "RoomState"
-	state.text = "%s%s" % [str(r.get("state", "CLOSED")), " / cleared" if bool(r.get("cleared", false)) else ""]
-	head.add_child(state)
 
 	var btn := create_accessible_button("Enter", "Join %s" % str(r.get("name", zone_id)))
 	btn.name = "JoinButton"
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var refusal: String = str(r.get("refusal", ""))
 	var in_room: bool = bool(r.get("in_room", false))
 	if in_room:
 		btn.text = "You are here"
 		btn.disabled = true
+		UIStyles.apply_accessibility(btn, "You are here: %s" % str(r.get("name", zone_id)),
+			"You are standing in this room", Control.FOCUS_ALL)
 	elif refusal != "":
 		# A locked row shows no working button: pressing it could only fail,
-		# and the law's own words are on screen instead.
+		# and the law's own words are on screen instead. THE SPOKEN NAME MUST
+		# SAY THE SAME WORD: the button was born "Enter", so a screen-reader
+		# user heard "Enter, disabled" while the row said "Locked" (measured
+		# in a live session). The room name and the refusal go with it.
 		btn.text = "Locked"
 		btn.disabled = true
-		var why := Label.new()
-		why.name = "RoomRefusal"
-		why.text = refusal
-		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		box.add_child(why)
+		UIStyles.apply_accessibility(btn, "Locked: %s" % str(r.get("name", zone_id)),
+			refusal, Control.FOCUS_ALL)
 	else:
 		btn.pressed.connect(_on_join.bind(zone_id))
 	head.add_child(btn)
+
+	# The room's own state, on its own caption line: the state and the seat
+	# count are what a player weighs before pressing, so they are read here
+	# instead of competing with the name for one line's width.
+	var state := Label.new()
+	state.name = "RoomState"
+	state.theme_type_variation = "CaptionLabel"
+	state.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var state_text: String = str(r.get("state", "CLOSED"))
+	if bool(r.get("cleared", false)):
+		state_text += " / cleared"
+	var capacity: int = int(r.get("capacity", 0))
+	if capacity > 0:
+		state_text += " -- %d/%d here" % [int(r.get("occupied", 0)), capacity]
+	state.text = state_text
+	box.add_child(state)
+
+	if refusal != "" and not in_room:
+		var why := Label.new()
+		why.name = "RoomRefusal"
+		why.text = refusal
+		why.theme_type_variation = "CaptionLabel"
+		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		why.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_child(why)
 	return box
 
 
@@ -245,6 +336,9 @@ func _refresh_self_room(svc) -> void:
 			child.queue_free()
 	_room_ids = []
 	_room_header = ""
+	_loot_line = ""
+	if _self_loot != null:
+		_self_loot.visible = false
 	if _self_box == null or _self_head == null:
 		return
 	var pid := _self_peer_id()
@@ -283,8 +377,34 @@ func _refresh_self_room(svc) -> void:
 		row.add_theme_color_override("font_color",
 			UIStyles.COLORS.text_primary if who == pid else UIStyles.COLORS.text_secondary)
 		_self_members.add_child(row)
+	# The rule the room SETTLED at join, in the party's own words. A solo
+	# room has no rule to state, so the line stays hidden -- a blanket
+	# "(none)" would read as a missing rule rather than one that never
+	# needed to exist.
+	_refresh_self_loot(svc, str(view.get("room_id", "")))
 	_leave_btn.visible = true
 	_self_box.visible = true
+
+
+## Read the room's rule from the service and word it with PartyService's own
+## label. Nothing here re-derives the rule or its words.
+func _refresh_self_loot(svc, room_id: String) -> void:
+	if _self_loot == null:
+		return
+	_loot_line = ""
+	_self_loot.visible = false
+	if svc == null or not svc.has_method("dungeon_loot_rule_for") or room_id == "":
+		return
+	var settled: Dictionary = svc.dungeon_loot_rule_for(room_id)
+	var rule: int = int(settled.get("rule", -1))
+	if rule < 0:
+		return
+	var ps = get_node_or_null("/root/PartyService")
+	if ps == null or not ps.has_method("loot_rule_label"):
+		return
+	_loot_line = "Loot: %s." % str(ps.loot_rule_label(rule))
+	_self_loot.text = _loot_line
+	_self_loot.visible = true
 
 
 ## The ONE exit door for the view: leave the room this peer stands in, then
@@ -321,6 +441,11 @@ func _on_join(zone_id: String) -> void:
 	var result: Dictionary = {}
 	if kind == "dungeon":
 		result = svc.join_dungeon(body, zone_id)
+	elif kind == "bout" and svc.has_method("join_bout"):
+		# A bout is a SCENE. `join_instance` only books a roster row, so the
+		# board read "in this room" while the hero still stood on the globe.
+		# This door hosts the room and MOVES the body onto the arena's seat.
+		result = svc.join_bout(body, zone_id)
 	else:
 		result = svc.join_instance(body, zone_id)
 	if bool(result.get("capacity_ok", false)):
@@ -359,6 +484,12 @@ func room_member_ids() -> Array:
 
 func room_line() -> String:
 	return _room_header
+
+
+## The room's stated loot rule, as the panel renders it ("" when the room
+## settled none -- a solo run).
+func loot_line() -> String:
+	return _loot_line
 
 
 func room_section_visible() -> bool:

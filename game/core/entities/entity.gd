@@ -54,6 +54,14 @@ enum ControllerType {
 @export var entity_type: EntityType = EntityType.NPC
 @export var relation: Relation = Relation.NEUTRAL
 
+# A body stands in the frame of the PLACE it is in. A PLANAR room (an arena, a
+# dungeon, the royale valley -- the instance contract's frame) is not a patch
+# of the planet, so a body spawned for one must not inherit a radial from a
+# globe scene ancestor. The door that knows the zone declares this ONCE
+# (SpawnService._declare_room_frame) and SeatLaw reads it; a body that keeps
+# the default rides its world's planet frame.
+var planar_seat: bool = false
+
 # AI steering contract: the EnemyAI child writes the desired movement
 # vector each frame; concrete entities (Enemy) apply it in their
 # _physics_process. Zero vector = stand still.
@@ -235,6 +243,19 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	# the data's shield/immune fields are inert.
 	if _is_invincible():
 		return 0
+	# THE SERVICE SHIELD. `DeathFeatures` owns TIMED invincibility (a respawn, a
+	# safe zone, a room's entry grace) and its `should_block_damage` had NO
+	# caller: a granted shield read `is_invincible` true while the hit still
+	# landed (measured live: a 984-damage boss hit killed a hero one second
+	# after its room's entry shield was granted). Read here, at the one door a
+	# status-effect immunity is read at.
+	if service_shield_blocks(self, source):
+		return 0
+	# THE ROOM IS THE WHOLE OF THE FIGHT. Two live rooms of one dungeon share a
+	# floor line, so a sword reached the other room's boss; the tracked room is
+	# the one answer, read through the same static shape as the shield above.
+	if room_damage_blocks(self, source):
+		return 0
 	# GENERAL POWER SCALING: applied before shields so the pool absorbs the
 	# level-adjusted hit, and at the terminal receiver so every damage lane
 	# (hit table, projectile, DoT, trap) obeys the same world law.
@@ -245,12 +266,24 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	# environmental hazards read this ward. A broken/absent tablet -> 0.
 	if WorldHazard.is_hazard(damage_type):
 		amount = WorldHazard.mitigate(self, amount, damage_type)
+	var before_shields: int = amount
 	amount = _absorb_with_shields(amount)
+	_announce_absorb(before_shields - amount, source, damage_type)
 	if amount <= 0:
 		return 0
 
 	var damage := _calculate_damage_received(amount, damage_type, source)
+	# WHAT THE BODY ACTUALLY LOST is the answer (round 91). `damage` is what the
+	# mitigation curve produced, and the health bar clamps at zero -- so a blow
+	# that removes 3 HP from a 20-HP body must answer 3, not 5000. Every body
+	# now speaks the one law Enemy.take_damage already speaks (round 90).
+	var health_before: int = current_health
 	current_health = max(0, current_health - damage)
+	var applied: int = health_before - current_health
+	# A LANDED BLOW IS ACTIVITY: the dungeon AFK clock must not return a body
+	# that is fighting (the sweep read a stale ledger while the hero took hits).
+	if applied > 0:
+		note_instance_activity(self)
 	health_changed.emit(current_health, max_health)
 	var hub := _hub()
 	if hub and hub.has_signal("damage_dealt"):
@@ -265,7 +298,7 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	if current_health <= 0:
 		die(source)
 
-	return damage
+	return applied
 
 ## Deal `fraction` of `damage` back to `source`. Silent no-op when the
 ## source is gone, is this same body, or carries no reflect target surface
@@ -281,6 +314,57 @@ func _apply_damage_reflect(source, damage: int) -> void:
 		return
 	if source.has_method("take_damage"):
 		source.take_damage(back, self, StatId.REFLECT_SCHOOL)
+
+## The TIMED shield a service grants (DeathFeatures). ONE predicate, TWO doors:
+## this body's own `take_damage` and `HealthComponent.take_damage` (the door a
+## player body really takes damage at). Kept separate from `_is_invincible`
+## because that one is a status-effect read, while this one asks the service
+## that owns the timer. Silent when the service is absent (a script bench).
+static func service_shield_blocks(body, source) -> bool:
+	if body == null or not is_instance_valid(body) or not ("entity_id" in body):
+		return false
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return false
+	var df = tree.root.get_node_or_null(NodePath("DeathFeatures"))
+	if df == null or not df.has_method("should_block_damage"):
+		return false
+	# PVP means another PLAYER's blow, which is the distinction the respawn
+	# shield's own law turns on. A boss is PvE, so a respawn shield that blocks
+	# only PvP must not stop it.
+	var pvp: bool = source != null and is_instance_valid(source) \
+		and ("entity_type" in source) and int(source.entity_type) == EntityType.PLAYER
+	return bool(df.should_block_damage(str(body.entity_id), source, pvp))
+
+
+## THE ROOM DAMAGE DOOR: a blow may not cross a room's door. ONE predicate, the
+## same static shape as `service_shield_blocks`, read at every damage door. A
+## script bench with no ZoneManager has no rooms, so nothing is blocked.
+static func room_damage_blocks(body, source) -> bool:
+	if body == null or not is_instance_valid(body) or source == null:
+		return false
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return false
+	var zm = tree.root.get_node_or_null(NodePath("ZoneManager"))
+	if zm == null or not zm.has_method("damage_refusal"):
+		return false
+	return str(zm.damage_refusal(source, body)) != ""
+
+
+## Poke the dungeon AFK ledger for a body that moved or took a landed blow.
+## ONE door (InstanceService owns the ledger); silent when the service is
+## absent (a script bench) or the body carries no id.
+static func note_instance_activity(body) -> void:
+	if body == null or not is_instance_valid(body) or not ("entity_id" in body):
+		return
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return
+	var svc = tree.root.get_node_or_null(NodePath("InstanceService"))
+	if svc != null and svc.has_method("note_instance_activity"):
+		svc.note_instance_activity(str(body.entity_id))
+
 
 ## True when any active status effect carries is_invincible.
 func _is_invincible() -> bool:
@@ -299,6 +383,16 @@ func _absorb_with_shields(amount: int) -> int:
 		if effect.has_method("absorb_damage"):
 			remaining = effect.absorb_damage(remaining)
 	return remaining
+
+## Tell the HUD a pool took `absorbed`. The number is MEASURED (what the
+## pools really ate) so a 150-point barrier that only had 5 left reports 5,
+## and a fully soaked blow -- which emits no damage_dealt -- is not silent.
+func _announce_absorb(absorbed: int, source, damage_type: String) -> void:
+	if absorbed <= 0:
+		return
+	var hub := _hub()
+	if hub and hub.has_signal("damage_absorbed"):
+		hub.emit_signal("damage_absorbed", source, self, absorbed, damage_type)
 
 func heal(amount: int) -> void:
 	if is_dead:

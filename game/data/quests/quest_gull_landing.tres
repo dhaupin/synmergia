@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_gull_landing"
+display_name = "The Gull Landing"
+description = "The ferry puts you down on the shingle and the peckers are already at the crates. Clear the landing so the next crossing has a place to stand."
+quest_type = 1
+difficulty = 1
+giver_npc_id = "npc_ferryman_sundered"
+turn_in_npc_id = "npc_ferryman_sundered"
+min_level = 4
+max_level = 100
+objectives = [{"id": "clear_the_landing", "type": 0, "target": "Coast Pecker", "count": 6}]
+rewards = [{"type": "gold", "id": "", "quantity": 90}, {"type": "experience", "id": "", "quantity": 140}]
+gold_reward = 90
+xp_reward = 140
+next_quest_id = "quest_nestmaw_shell"
+icon_path = "res://icons/quests/tide_salvage.png"
+map_marker = "kill"

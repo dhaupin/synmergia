@@ -240,14 +240,23 @@ func _c_vendor_via_context_action() -> void:
 	await process_frame
 	await process_frame
 
-	# ShopUI.open_for_offering parents the instance to the root Window.
-	var shop: Node = null
-	for child in root.get_children():
-		if child.get_script() != null and child.get_script().resource_path.ends_with("shop_ui.gd"):
-			shop = child
-			break
+	# ShopUI mounts inside the PANEL STACK now (round 109): it used to be a
+	# child of the root Window, which put the HUD (the character pane) over the
+	# vendor board. This leg judged the OLD host -- it scanned root's DIRECT
+	# children for the shop script -- so a shop that really opened inside
+	# MenuManager read `found=false`. Judge the shop by its own NAME under
+	# root, and pin the host round 109 chose (it must still ride the panel
+	# stack, not the bare Window).
+	var shop: Node = root.find_child("ShopUI", true, false)
+	var shop_parent: Node = shop.get_parent() if shop != null else null
 	_ok("ShopUI opened via NPC trade action", shop != null and shop.visible,
-		"(found=%s)" % str(shop != null))
+		"(found=%s visible=%s)" % [str(shop != null),
+			str(shop.visible if shop != null else false)])
+	var hud_now := _hud()
+	var stack: Node = hud_now.get_node_or_null("MenuManager") if hud_now else null
+	_ok("the shop rides the panel stack, not the bare Window",
+		shop_parent != null and stack != null and shop_parent == stack,
+		"(parent=%s stack=%s)" % [str(shop_parent), str(stack)])
 	if shop and shop.has_method("close"):
 		shop.close()
 

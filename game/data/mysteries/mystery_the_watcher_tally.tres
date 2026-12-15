@@ -11,6 +11,7 @@ gate_act_id = "act_2_the_unpaid_debt"
 gate_chapter_index = 2
 answer_kind = 1
 answer_day = -1
+answer_catalog = "signs"
 hint = "Not the sky's rotation -- the ledger itself. How many signs does the almanac know?"
 reward_title_id = "wardens_word"
 reward_xp = 60

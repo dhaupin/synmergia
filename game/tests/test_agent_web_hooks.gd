@@ -63,6 +63,21 @@ func _run() -> void:
 		"the JS facade exposes revision()")
 	_check(driver_src.contains("func revision() -> int") and driver_src.contains("return _ring_frame"),
 		"the driver's mark is the ring frame (moves on every event, one int to read)")
+
+	# --- The PARKED verb (round 110): walk_to answers frames later, so a page
+	# needs submit/poll/drop, not only a one-shot act. These three hooks had NO
+	# source gate at all until round 111: the wire could lose one of them and
+	# every browser walk would hang with nothing failing in CI.
+	_check(bridge_src.contains("__synAgentSubmit") and bridge_src.contains("__synAgentPoll")
+		and bridge_src.contains("__synAgentDrop"),
+		"bridge installs the submit/poll/drop hooks (a parked verb answers frames later)")
+	_check(bridge_src.contains('"  submit: function (id, args) {"')
+		and bridge_src.contains('"  poll: function (rid) {"')
+		and bridge_src.contains('"  drop: function (rid) {"'),
+		"the JS facade exposes submit/poll/drop to the page")
+	_check(driver_src.contains("func submit(") and driver_src.contains("func poll(")
+		and driver_src.contains("func drop("),
+		"the driver owns the request channel the three hooks call")
 	_check(bridge_src.contains('"  see: function (opts) {"'),
 		"the JS facade exposes see(opts)")
 	_check(bridge_src.contains('opts["inline"] = true'),

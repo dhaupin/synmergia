@@ -24,6 +24,10 @@ signal fighter_down(fighter_id: String, killer_id: String, team_of_victim: int)
 ## S11: roster churn surface for ArenaRoomService's fighter index.
 signal fighter_spawned(fighter_id: String, team_id: int)
 
+## This room IS a planar frame: its floor is world +Y, never a radial from a
+## planet centre. SeatLaw reads this and stops looking for one, so a room
+## hosted under a globe scene cannot tilt its bodies (test_instance_seat).
+var planar_seat: bool = true
 ## ZoneData for this arena (set before add_child by the join path).
 var zone_data: Resource = null
 ## The ZoneManager instance id this room serves ("" = standalone probe).

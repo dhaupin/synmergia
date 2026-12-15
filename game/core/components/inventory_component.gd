@@ -242,6 +242,8 @@ func _default_equip_slot(item: Item) -> int:
 func can_equip_in_slot(item: Item, target_slot: int = -1) -> bool:
 	if item == null or not item.can_equip():
 		return false
+	if wear_refusal(item) != "":
+		return false
 	var slot := target_slot if target_slot >= 0 else _default_equip_slot(item)
 	if slot == Item.EquipSlot.NONE:
 		return false
@@ -254,6 +256,31 @@ func can_equip_in_slot(item: Item, target_slot: int = -1) -> bool:
 
 ## Report a gate verdict to the local UI and, only for suspicious structural
 ## attempts, into AntiCheatService. Ordinary UI refusals stay quiet.
+## THE WEAR GATE: the item's own requirement law against THIS bag's body.
+## The slot law (`EquipmentLaw`) judges the shape of a post-state; it never
+## judged whether the body may wear the piece, so a level-1 hero could equip a
+## level-60 helm and `required_level` read as decoration. A detached bag has no
+## body yet (a save loads before it is attached), so it is not judged.
+func wear_refusal(item: Item) -> String:
+	if item == null:
+		return ""
+	var body = get_parent()
+	if body == null or not is_instance_valid(body):
+		return ""
+	return item.wear_refusal(body)
+
+## Refuse an item the body does not meet. The verdict carries the SAME keys as
+## an EquipmentGate denial, so a listener reads one shape for every refusal.
+func _refuse_requirement(item: Item, reason: String, action: String) -> void:
+	equip_transition_rejected.emit({
+		"ok": false,
+		"code": "requirement",
+		"reason": "%s %s" % [str(item.display_name), reason],
+		"reason_code": action,
+		"item_id": str(item.id),
+		"suspicious": false,
+	})
+
 func _report_equip_verdict(verdict: Dictionary) -> void:
 	equip_transition_rejected.emit(verdict)
 	if _owner_id.is_empty() or not bool(verdict.get("suspicious", false)):
@@ -598,6 +625,11 @@ func equip_item(inventory_slot: int, target_slot: int = -1) -> bool:
 		return false
 	_ensure_equip_gate()
 
+	var wear := wear_refusal(item)
+	if wear != "":
+		_refuse_requirement(item, wear, "equip")
+		return false
+
 	var equip_slot: int = target_slot if target_slot >= 0 else _default_equip_slot(item)
 	if equip_slot == Item.EquipSlot.NONE:
 		return false
@@ -645,6 +677,12 @@ func equip_item(inventory_slot: int, target_slot: int = -1) -> bool:
 ## a failed swap leaves the old state untouched.
 func equip_direct(item: Item, target_slot: int) -> bool:
 	if item == null or not item.can_equip() or target_slot == Item.EquipSlot.NONE:
+		return false
+	# A grant obeys the body's floors too: a starter or a GM repair must never
+	# be the hole a level-1 hero wears level-60 gear through.
+	var wear := wear_refusal(item)
+	if wear != "":
+		_refuse_requirement(item, wear, "grant")
 		return false
 	_ensure_equip_gate()
 

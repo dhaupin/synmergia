@@ -84,6 +84,7 @@ func _run() -> void:
 	await _leg_door()
 	await _leg_door_budget()
 	await _leg_door_wire()
+	_leg_level_seam()
 
 	_finish()
 
@@ -582,6 +583,39 @@ func _leg_door_wire() -> void:
 	var call: Dictionary = await _http("POST", "/call", "{}")
 	_assert(not bool(call.get("ok", true)), "POST /call is GONE (MCP projection lives in gamestruct)")
 	_door.stop()
+
+
+## 11. THE LOOK LANE'S SEAM, and the gate it must not lower. A pixel client
+## boots a level-1 hero and the dungeon gate is AUTHORED at 10, so no receipt
+## frame could stand in a dungeon. `level_to` raises the HERO through its own
+## experience door; the authored gate still refuses one level below.
+func _leg_level_seam() -> void:
+	var gw = load("res://data/gateways/dungeon_forest_depths_entrance.tres")
+	_assert(gw != null, "the dungeon gateway record loads for the seam leg")
+	if gw == null:
+		return
+	var need: int = int(gw.min_level)
+	var before: int = int(_player.level)
+	var up: Dictionary = _driver.act("level_to", {"level": need})
+	_assert(bool(up.get("ok", false)), "level_to answered ok for the authored level %d" % need)
+	_assert(int(up.get("level_before", -1)) == before, "it answers the level it started from (%d)" % before)
+	_assert(int(up.get("level_after", 0)) == need, "it answers the level it reached (%d)" % need)
+	_assert(int(_player.level) == need, "the BODY's own level moved to %d (not a copy)" % need)
+	var seen: Dictionary = _driver.observe().get("player", {})
+	_assert(int((seen as Dictionary).get("level", 0)) == need, "observe() reads the new level over the same door")
+	# NEGATIVE CONTROL: the authored gate is untouched. One level below still
+	# refuses, and the same body at the level may pass.
+	var below: Dictionary = gw.check_requirements({"level": need - 1})
+	_assert(not bool(below.get("can_use", true)), "the authored gate still refuses a level-%d body" % (need - 1))
+	_assert(String(below.get("reason", "")).contains("Level %d" % need), "the refusal names the authored level (%d)" % need)
+	var at: Dictionary = gw.check_requirements({"level": need})
+	_assert(bool(at.get("can_use", false)), "the same body at level %d may pass the gate" % need)
+	# Refusals by name: no target, above the curve's own cap.
+	var bare: Dictionary = _driver.act("level_to", {})
+	_assert(not bool(bare.get("ok", true)) and String(bare.get("reason", "")).contains("target level"), "level_to without a target is refused by name")
+	var over: Dictionary = _driver.act("level_to", {"level": LevelCurve.max_level() + 1})
+	_assert(not bool(over.get("ok", true)) and String(over.get("reason", "")).contains("cap"), "a level above the curve's cap is refused by name")
+	print("    [level seam] %d -> %d (gate authored at %d)" % [before, int(_player.level), need])
 
 
 func _assert(cond: bool, label: String) -> void:

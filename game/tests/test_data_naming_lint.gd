@@ -2434,6 +2434,69 @@ func _run() -> void:
 	else:
 		_fail("the comment lint cannot tell a mid-file block from a tail block")
 
+	# --- Loot tables: the rows a drop pays, and the tables a door can reach --
+	# The baseline (section 4) says every entries[].item_id must resolve and that
+	# `book_<skill_id>_<tier>` ids are legal with no file. Nothing asserted it, so
+	# a typo in a loot row stayed invisible until a body died: the roll pays
+	# nothing and the kill reads as bad luck. The second half is the orphan
+	# budget this lint already applies to items, quests and dialogues: a table no
+	# door names is content no player can ever roll (found this round:
+	# loot_sky_crate_daily was rolled by a probe and by no runtime path).
+	var loot_ids := _load_ids("data/loot_tables")
+	var loot_item_set := {}
+	for cat_dir2 in ["data/items", "data/resources", "data/consumables",
+			"data/accessories", "data/misc", "data/weapons", "data/armors",
+			"data/containers", "data/furnishings", "data/gliders"]:
+		var cat2 := _load_ids(cat_dir2)
+		for b2 in cat2:
+			loot_item_set[str(cat2[b2])] = true
+	var bad_loot_rows: Array = []
+	for lb in loot_ids:
+		var ltxt := _file_text("data/loot_tables", lb)
+		var at2 := 0
+		while true:
+			at2 = ltxt.find("\"item_id\": \"", at2)
+			if at2 == -1:
+				break
+			var s0 := at2 + "\"item_id\": \"".length()
+			var s1 := ltxt.find("\"", s0)
+			if s1 == -1:
+				break
+			var rid := ltxt.substr(s0, s1 - s0)
+			at2 = s1
+			if rid == "" or loot_item_set.has(rid):
+				continue
+			# A book id is expanded at runtime, so it needs no file -- but its
+			# SKILL must exist, or the row can never become an item.
+			var book_ok := false
+			if rid.begins_with("book_"):
+				var body := rid.substr(5)
+				var cut := body.rfind("_")
+				if cut > 0:
+					book_ok = _skill_text_by_id(body.substr(0, cut)) != ""
+			if not book_ok:
+				bad_loot_rows.append("%s -> %s" % [str(loot_ids[lb]), rid])
+	if bad_loot_rows.is_empty():
+		_ok("Loot rows all resolve (%d tables; book ids checked against data/skills)" % loot_ids.size())
+	else:
+		_fail("Loot rows naming a phantom item or skill: %s" % ", ".join(bad_loot_rows))
+
+	var loot_corpus := ""
+	for rel2 in _tres_paths_under("data"):
+		if not str(rel2).begins_with("data/loot_tables/"):
+			loot_corpus += FileAccess.get_file_as_string("res://" + str(rel2))
+	for root_dir2 in ["core", "entities", "scenes", "ui"]:
+		for p2 in _gd_paths_under(root_dir2):
+			loot_corpus += FileAccess.get_file_as_string("res://" + str(p2))
+	var orphan_loot: Array = []
+	for lb in loot_ids:
+		if loot_corpus.find(str(loot_ids[lb])) == -1:
+			orphan_loot.append(str(loot_ids[lb]))
+	if orphan_loot.is_empty():
+		_ok("No orphan loot tables (every table is named by data or code)")
+	else:
+		_fail("Orphan loot tables (no door names them): %s" % ", ".join(orphan_loot))
+
 	_finish()
 
 

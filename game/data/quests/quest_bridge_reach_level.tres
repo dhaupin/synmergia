@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_bridge_reach_level"
+display_name = "A Steadier Hand"
+description = "Elder Sela watches you carry the weight of the day. 'Grow a little,' she says. 'Come back at the second rank and I will teach you the rest.' Reach level 2."
+quest_type = 0
+difficulty = 0
+giver_npc_id = "npc_village_elder"
+turn_in_npc_id = "npc_village_elder"
+min_level = 1
+max_level = 100
+objectives = [{"id": "reach_level_2", "type": 9, "target": "2", "count": 1}]
+rewards = [{"type": "gold", "id": "", "quantity": 40}, {"type": "experience", "id": "", "quantity": 60}]
+gold_reward = 40
+xp_reward = 60
+icon_path = "res://icons/quests/arena_trial.png"
+map_marker = "kill"

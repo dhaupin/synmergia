@@ -28,13 +28,10 @@ func _setup_panel() -> void:
 	set_panel_size(Vector2(460, 520))
 	set_title("Concord Sigil Vault")
 
-func _setup_content() -> void:
-	# Deliberate no-op: content builds lazily in _ensure_content (the
-	# ContainerUI law: the shell is deferred behind _ready, so a
-	# synchronous open right after add_child would hit a half-built
-	# panel; idempotent one-shot build on first use instead).
-	pass
-
+## Content builds lazily here (the ContainerUI law): the shell is deferred
+## behind _ready, so a synchronous open right after add_child would hit a
+## half-built panel; idempotent one-shot build on first use instead. That is
+## why no hook is overridden with a `pass` body.
 func _ensure_content() -> void:
 	if _rows_box != null:
 		return
@@ -118,9 +115,6 @@ func _refresh() -> void:
 		_add_sku_row(shop, player_id, sku)
 	_refresh_rolls(player_id)
 	_refresh_sinks(player_id)
-
-func _unused(_x) -> void:
-	pass
 
 func _open_order_for(shop, player_id: String) -> Dictionary:
 	if shop == null or not shop.has_method("get_open_order"):

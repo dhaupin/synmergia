@@ -18,6 +18,2861 @@ recent sessions stay here. Git history remains the durable record.
 > import once. `scripts/godot_test_parallel.sh` is a deprecated shim.
 > Timing-sensitive terrain/movement probes are pinned to a serial phase.
 
+## 2026-12-14b -- round 117: the school ink is a PIXEL, and the float measures in the right space
+
+1. **THE SCHOOL INK IS PROVEN BY PIXELS NOW.** Round 116 proved it with a label's
+   `font_color`. `probe_hud_pixels` leg 5.12-5.17 deals three blows through the
+   SHIPPING path (`take_damage` -> `EventHub.damage_dealt` -> the bridge -> the
+   float) at **800x450** and counts the glyph pixels each one draws inside the
+   struck body's band:
+   - a PHYSICAL blow drew 76 warm glyph pixels, mean green **0.233**;
+   - a FIRE blow drew 86 warm glyph pixels, mean green **0.378** (**+0.145** on
+     the sword's own colour: the two used to be the same red);
+   - a FROST blow drew 61 COLD glyph pixels, where fire and physical drew 0.
+   The absolute greens are BLENDS (the float fades and its fringe meets the
+   scene), so the law is the GAP between two blows measured in the same frame,
+   not the authored value. Frames: `artifacts/look/round117/` (untracked):
+   `01_physical_float_800x450.png` (a red `14`), `02_fire_float_800x450.png`
+   (an orange `15`), `03_frost_float_800x450.png` (a blue `16`) plus 3x crops.
+   Probe verdict at 800x450: **43 checks, 0 failed**.
+2. **THE PROBE WAS MEASURING THE WRONG SPACE.** The first 800x450 run read 0 red
+   pixels for a float that had drawn: the project stretches a 1280x720 canvas
+   into the window, so the capture is 800x450 pixels while every rect a leg
+   authors is in CANVAS units -- the band around a body at canvas (640, 206)
+   sampled frame pixel (640, 206), empty sky. `_shot` now scales the copy every
+   leg MEASURES back to the canvas (NEAREST: the ink legs compare a glyph's core
+   with an authored colour) and leaves the saved PNG at the frame's own size,
+   which is the receipt. `probe_hud_pixels.sh` takes `WIDTH`/`HEIGHT` (default
+   1280x720) so a look receipt can be taken at the game's own glass.
+3. **FIRE AND FROST DID NOT EXIST AS DAMAGE.** The ink could not be drawn by any
+   cast: `human_sorcerer_fireball` and `human_sorcerer_frost_nova` both authored
+   `damage_type = "magical"` while their own descriptions promise flame and
+   frost. They are `fire` and `frost` now, and `test_damage_school_ink` gained a
+   leg that reads both records, so the ink has a shipped source.
+4. **THE SHOP LEG WAS GRADING A HOST THAT MOVED.** `test_interaction_pipeline`'s
+   vendor leg scanned the root Window's DIRECT children for `shop_ui.gd`; round
+   109 moved the shop into the MenuManager panel stack (the HUD drew over the
+   board otherwise), so a shop that really opened read `found=false`. The leg
+   finds `ShopUI` by NAME anywhere under root now and pins the host: it must
+   ride the MenuManager stack, not the bare Window. `test_interaction_pipeline`
+   PASS.
+5. **ROUND 115 SOLVED A LAW BY DELETING WHAT IT GUARDED.** The bandit's
+   `wep_iron_wristguard` asked level 6 on a level-5 body, and the fix REPLACED
+   the wrist shield with arm guards -- so the bandit stopped carrying the one
+   thing the lesser block lane exists for, and `test_damage_ranges` ("bandit
+   carries the wrist shield", "a wrist shield opens only the lesser block lane")
+   went red on the branch. The wristguard is back in the bandit's kit and the
+   ITEM's floor is 5 (the wear law still refuses a level-1 hero);
+   `test_damage_ranges` PASS.
+6. **PARALLEL LANES (other agents, same turn).** (a) Every combat-RESULT ink is
+   a palette entry now (`result_block`, `result_parry`, `result_dodge`,
+   `result_resist`, `crit`, `crit_heal`) with one reader `UIStyles.result_color`,
+   so `DamageNumbers.miss_color()` holds no literal; `test_damage_school_ink`
+   20 -> 29 checks. (b) The slice's purse is DETERMINISTIC: a kill's gold and a
+   loot table's drop drew from unseeded globals, so two runs paid 1173 and 1425
+   gold. `LootService` owns one seeded `CosmicRng` reward chain
+   (`use_deterministic_rewards`), the slice seeds it, and two runs printed
+   `[purse] gold=1880 reward_rolls=40` -- same number twice. `test_reward_stream`
+   (new, 13 checks). (c) ONE PRESS, ONE DOOR: `on_interact` dispatched EVERY
+   include, so the smithy opened shop + smithy + forge bench in one frame while
+   the prompt named only the first. `NPCEntity.primary_include()` answers both;
+   `test_npc_press_one_door` (new, 19 checks), and `test_offering_doors` leg 4
+   now grades the press as one door (its bench claim moved to the Craft row's
+   door, which still receives the record's own station 1/2).
+7. **CHECKS.** At 800x450: `probe_hud_pixels` 43/0. Headless:
+   `test_interaction_pipeline`, `test_damage_ranges`, `test_offering_doors`,
+   `test_npc_press_one_door`, `test_reward_stream`, `test_damage_school_ink`,
+   `test_damage_ranges`, `test_scope_bands`, `test_enemy_kits`,
+   `test_gear_equip_path`, `test_data_naming_lint`, `test_content_ref_integrity`,
+   `test_combat_feedback_bridge`, `test_damage_numbers_fade`, `test_ui_theme`,
+   `test_ui_buttons`, `test_parse_check` -> 17 passed, 0 failed.
+   `src/data/godot_data.json` regenerated (the two spells, the bandit kit and the
+   wristguard floor).
+8. **OPEN.** The fire/frost frames come from the pixels PROBE, not from the
+   agent-door rig: the rig has no fire or frost source a level-1 body can cast
+   (both spells are level-10 unlocks of `human_sorcerer`), so a live-fight frame
+   of a school float still needs either a levelled body or an elemental enemy
+   kit. `show_absorb` still has no pixel receipt. The wasm leg still has no
+   Chromium and no 4.7.2 export templates.
+
+## 2026-12-14a -- round 116: a school has its own ink, and a class does not own the wear law
+
+1. **THE DEAD PREDICATE IS DELETED.** `CharacterClass.can_equip_item()` had no
+   caller AND could not work: it compared `item.equip_slot` (an int enum) to the
+   slot NAME strings, so every branch fell through and it answered `true` for
+   everything. The wear law has one owner (`Item.wear_refusal(body)`, round
+   115), so the class method is gone. `test_gear_equip_path` leg 16 pins it: the
+   class declares no equip predicate, no `func can_equip_item` is left in the
+   schema, and `item.gd` still owns `wear_refusal`.
+2. **A DAMAGE SCHOOL HAS ITS OWN INK.** `DamageNumbers` kept a private
+   `SCHOOL_COLORS` table of four raw `Color()` literals (`physical`, `magical`,
+   `magic`, `true`), so fire, frost, lightning, poison, arcane, holy and shadow
+   all drew the physical red. The ink is a PALETTE now: twelve entries
+   (`school_physical` .. `school_reflected`) plus the palette's `absorb`, read
+   through ONE function, `UIStyles.school_color(school)`, which resolves the
+   authored spelling through `StatId.canonical_school` (so `magic` draws the
+   magical ink) and falls back to the muted `text_secondary` for an unknown
+   school -- never to red, because an unknown school must not claim a school it
+   is not. A hit with no authored school draws the physical ink (every weapon's
+   damage type defaults to physical).
+3. **THE GATE FOR THE INK SCANS THE DATA.** `test_damage_school_ink` (20 checks,
+   in `[ui]`): the nine canonical schools, `StatId.REFLECT_SCHOOL` and every
+   `school = "..."` / `damage_type = "..."` spelling found under `res://data`
+   resolve to a real palette entry; no school draws the physical red and no two
+   schools share an ink; alias, shouted spelling, empty and unknown all answer
+   by the one law; `damage_numbers.gd` keeps no table and no `Color(1.0, 0.28,
+   0.25)`; and the MOUNTED layer, with a real camera, draws fire ink for a fire
+   hit, physical ink beside it, and still overrides both on a crit. The data
+   scan is the part that keeps this honest: a new school in a `.tres` fails here
+   instead of drawing an unknown ink.
+4. **PARALLEL LANES (other agents, same turn).** (a) ABSORB: `show_absorb()`
+   had no caller, so a fully absorbed blow drew nothing (`_on_combat_damage`
+   returns on `amount <= 0`). `EventHub.damage_absorbed(source, target, amount,
+   damage_type)` is emitted with the MEASURED soak right after the shield loop in
+   all three damage doors (`Entity.take_damage`, `HealthComponent.take_damage`,
+   `Enemy.take_damage`), and the bridge calls `show_absorb` with it -- the
+   function's first caller. Its ink moved to the palette entry `absorb`.
+   `test_combat_feedback_bridge` 75 -> 86 checks (a 10-point blow fully soaked by
+   `buff_mana_shield` floats `Absorb 7`; a 400-point blow floats `Absorb 143`
+   and exactly one damage float for the remainder). (b) OFFERINGS: four records
+   (`vendor_general`, `forge_service`, `workbench_service`,
+   `village_elder_dialogue`) named an id that NOTHING opened -- a dead second
+   General Store, two bench services with no `CraftingService` leg in
+   `NPCEntity._dispatch_service` and no NPC hosting them, and a dialogue wrapper
+   whose id the elder inlines. The bench leg now opens the bench at the record's
+   OWN `service_params.station` (the Craft row carried the station and the door
+   threw it away), `general_store.tres` merged the dead copy's shelf, the two
+   dead records are deleted, and `test_offering_doors` (18 checks, in `[ui]`)
+   opens each through its real door. `test_vendor_levels` now names the live
+   shelf. (c) TIMINGS: 33 tests had no row in `scripts/test_timings.txt`, so
+   `test_groups_plan.py` billed each as 6 s; all 33 were measured and added
+   (681 -> 714 rows), and the planner's balance and SERIAL_SET checks pass.
+5. **THE GENERATED SNAPSHOT MOVED WITH THE DATA.** `src/data/godot_data.json`
+   is generated (`npm run sync:data`); regenerating it picked up the two deleted
+   offering records and 33 entries that were already stale (quest bridges, the
+   housing catalog, the gull and sun pans quest files), so the web mirror and
+   the `.tres` tree agree again.
+6. **CHECKS.** `test_damage_school_ink` 20, `test_offering_doors` 18,
+   `test_combat_feedback_bridge` 86, `test_gear_equip_path`, `test_parse_check`
+   (1294 compiled, 0 BROKEN), `test_ui_theme`, `test_ui_buttons`, `test_hit_table`,
+   `test_damage_return`, `test_threat_applied`, `test_village_chain`,
+   `test_village_offers`, `test_action_menu_verbs`, `test_vendor_levels`,
+   `test_craft_flow`, `test_gear_obtainable`, `test_data_naming_lint`,
+   `test_content_ref_integrity`, `test_title_color_law`,
+   `test_damage_numbers_fade`, `test_character_save_load`, `test_equip_pane_rows`,
+   `test_shop_pane`, `test_panel_a11y`, `test_menu_back_stack` -> 24 passed.
+   `--lint-sets` OK (704 names, 738 runnable, 34 pinned).
+7. **OPEN, MEASURED THIS ROUND.** `test_interaction_pipeline` fails one leg
+   (`ShopUI opened via NPC trade action`) with EVERY tracked change stashed, so
+   it is red on the branch, not from this round -- the next round should name
+   it. No frame was taken of a fire/frost float yet: the ink is proven by the
+   mounted layer's label colour, not by pixels. `show_absorb`'s float has a text
+   receipt only. The wasm leg still has no Chromium and no 4.7.2 templates.
+
+## 2026-12-13p -- round 115: the title colour is SAVED, and the world wears it
+
+1. **THE COLOUR WAS A PANE'S VARIABLE, NOT A PLAYER'S SETTING.** Three defects
+   sat on one line of `title_ui.gd`: `_selected_color` was seeded from a private
+   table of eight raw `Color()` literals (`TITLE_COLORS`, a second palette), the
+   character sheet offered a free `ColorPickerButton` instead, and the value
+   lived nowhere. Measured on the rig: a pick repainted the pane, a close and
+   reopen read the seed again, and a RESTART read nothing at all. Now the colour
+   is a PALETTE KEY: `TitleService.title_color_key` (state field, `""` = the
+   default ink), `set_title_color_key()` saves and emits
+   `title_color_changed`, and `UIStyles.title_color(key)` is the ONE reader (an
+   unknown saved key falls back to `text_primary` -- a missing palette key is a
+   runtime error, so nothing indexes `COLORS` with a saved key).
+2. **THE STORE HAD TO BE NAMED.** The service saved through the unnamed
+   `"default"` store, which is plain memory on a memory backend, so even a
+   correct save died with the process (measured: the pane read its default ink
+   after a restart). `TitleService.STORE_NAME = "player_titles"`, and
+   `BackendFactory.DURABLE_STORES` now lists it -- the same law `durable_mounts`
+   rides.
+3. **ONE SWATCH ROW, AND A WAY BACK.** `UIStyles.create_swatch_row()` builds
+   eight palette chips plus a leading DEFAULT (`""`), so both title surfaces
+   offer the same choices in the same order and a player who once picked a
+   colour can return to the shipped ink. `mark_swatch_row()` moves the focus
+   border on a pick, so the row never shows a selection the service dropped.
+   `character_panel.gd`'s `ColorPickerButton` is gone; its Titles tab draws the
+   one row and its preview now takes the saved ink on every refresh. The row is
+   an `HFlowContainer`: nine 44-unit chips ran to canvas 816 inside an 800-wide
+   window, so the last chips were drawn past the pane's edge.
+4b. **THE SHEET'S TITLE READOUT NEVER REFRESHED AT ALL.** `refresh_titles()`
+   looked for `TitlePreview` / `EquippedSection` / `TitlesList` as DIRECT
+   children of the tab's `ScrollContainer`, but `_setup_titles_tab` builds them
+   inside one VBox -- so every lookup answered null and the function silently
+   did nothing: the preview, both equipped slots and the list stayed as built.
+   Found by a gate leg that mounts the real panel and reads the label (a rig
+   frame showed the preview still white after a pick). The lookups are
+   `find_child(name, true, false)` now.
+4. **THE WORLD NOW HAS A PLAYER NAMEPLATE AT ALL.** `FloatingName.player_text`
+   had NO caller -- no player plate was ever stamped -- so a title and its
+   colour could only ever live in a pane. `FloatingName.ensure_player()` composes
+   the text and the tint, `tint_for()` reads the saved key for a player plate,
+   and `globe_player.gd` stamps the plate in `_ready` and restamps it on
+   `title_equipped` / `title_unequipped` / `title_color_changed` (guarded by
+   `is_connected`, and `ensure` reuses the one `NameLabel` node).
+5. **THE 800x450 FRAMES** (`artifacts/look/round115/`, untracked):
+   `01_titles_pane_default_ink.png` (white preview), `02_color_swatches_open.png`
+   (nine chips in the modal), `03_titles_pane_gold_ink.png` (preview gold),
+   `04_titles_pane_reopened_gold.png` (still gold after a close/reopen),
+   `05_look_pitch_down.png` + `05_plate_crop.png` (the WORLD plate reads
+   `Player` in gold over the body),    `06`/`11` (after a RESTART the pane is still
+   gold / still green), `12_plate_crop.png` (the plate is green after the
+   restart), `13_rig_reset_to_default_ink.png` and
+   `14_sheet_preview_takes_saved_ink.png` (the SHEET's preview takes the saved
+   ink, the picked chip carries the focus border, and the nine chips fit inside
+   the pane). The rig is back on the default ink.
+6. **GATES:** `test_title_color_law` (new, **39 checks**): the reader falls back
+   instead of throwing, every offered key is a palette entry, the field is per
+   player and SAVED to the named durable store, a mounted pane draws the saved
+   ink and a re-read draws a new one while keeping no local variable, a plate is
+   stamped / tinted / restamped as ONE node and returns to the default on a
+   cleared key, the mounted CHARACTER SHEET draws the saved ink and its row is a
+   flow, and a source scan proves no `TITLE_COLORS` table and no
+   `ColorPickerButton` is left under `res://ui`. Also PASS: `test_parse_check`,
+   `test_ui_theme`, `test_ui_buttons`, `test_ui_type_scale`, `test_touch_targets`,
+   `test_pane_empty_word`, `test_world_labels`, `test_display_setting_readers`,
+   `test_character_save_load`, `test_panel_a11y`, `test_character_panel_tab_nav`,
+   `test_panel_tab_ring`, `test_equip_pane_rows`, `test_shop_pane`,
+   `test_bank_pane` -> 14 + 7 + 4 + 1 runs, 0 failed. `--lint-sets` OK
+   (702 names, 736 runnable, 34 pinned).
+7. **PARALLEL LANES (other agents, same turn).** (a) The EQUIP door never judged
+   an item's authored requirements: `Item.can_use()` had no caller, so a level-1
+   hero could wear a level-60 helm. New `Item.wear_refusal(body)` is the one
+   predicate (level, class, three stat floors), wired into `equip_item` /
+   `equip_direct` / `can_equip_in_slot`, and it speaks in the info line; the
+   bandit's `wep_iron_wristguard` (level 6 on a level-5 body) was a real data
+   find. `test_gear_equip_path` 50 checks, `test_enemy_kits` 46. (b) A block's
+   report used the shield's RATED soak, not the damage it moved, so the HUD
+   could claim more damage than existed; `calculate_damage` now stamps
+   `blocked_applied` and the sentence and float both read it (`test_hit_table`
+   46, `test_combat_feedback_bridge` 75). (c) A forecast mystery had no answer
+   source in its record, so a new one would read `wrong` forever: `MysteryData`
+   gained `answer_catalog` + `answer_refusal()`, `ActsService` reads the declared
+   catalog through public readers, and an unanswerable record refuses BY NAME
+   (`test_mysteries`).
+8. **STILL OPEN.** The wasm leg has no Chromium and no 4.7.2 export templates.
+   The touch proof is a mouse. `CharacterClass.can_equip_item()` is dead and
+   wrong (it compares an int enum to strings) and should be deleted now that the
+   item owns the law. `DamageNumbers.SCHOOL_COLORS` resolves four of eleven
+   schools, so fire/frost/poison/... all draw physical red. `show_absorb()` has
+   no caller, so a full absorb draws nothing.
+
+## 2026-12-13o -- round 114: the rig says 1.00x again, and a MOUSE pushes the touch stick
+
+1. **THE RIG'S INTERFACE SCALE IS BACK TO 1.0.** Round 111 left the saved
+   account setting at 1.3 and never put it back, so every later frame was a
+   zoomed frame. The settings slider (`.../Category_Graphics/@ScrollContainer/
+   @VBoxContainer/@HBoxContainer/@HSlider` under `Category_Graphics`) took
+   `{"verb":"set_value","value":1.0}`, its own value label read `1.00x`, and the
+   announcer spoke `Interface Scale:: 1.0`. The vendor frame was then retaken at
+   800x450: `artifacts/look/round114/01_vendor_scale_1_0_ware_selected.png` --
+   the shop board at its 1.0 seat, Ironblood Elixir selected BY HANDLE (the door
+   click from round 113, no pointer), info `Ironblood Elixir -- 90 gold each
+   (total: 90)`, refusal on its own line `requires level 4, hero is 1`.
+2. **A REAL MOUSE DRAG ON THE TOUCH STICK MOVES THE BODY.** The rig booted with
+   `SYN_TOUCH_HUD=1` on an 800x450 display. `InputManager` mounted the cluster
+   (8 rows: Attack, Jump, Crouch, Dodge, Mounts, Interact, Use ability 1, Target
+   next enemy), which is the gate's opt-in working on a host with no touchscreen.
+   Then `artifacts/look/round114/xdrag.py` (XTest, a NEW file: press, four
+   motions, hold) pushed the floating stick at window (300,150) to the left ring
+   edge, and the body answered: speed 0.0 -> **6.12 m/s**, `moving: true`, z
+   -1.42 -> -13.52 -> -35.04 m while held, then **0.0** and `moving: false`
+   within 1.5 s of the release. Frame `02_touch_stick_drag_held.png` shows the
+   base and the displaced thumb under the finger.
+3. **THE THREE ORPHAN GATES ARE REGISTERED.** `--lint-sets` was RED because
+   round 113's new gates (`test_a11y_click_point`, `test_panel_reseat`,
+   `test_touch_cluster_mount`) belonged to no set. They now sit in `[ui]` with a
+   comment naming why each exists. Lint: 701 names, 735 runnable, 34 pinned.
+4. **PARALLEL LANES (other agents, same turn).** (a) One state, one word: the
+   character sheet's Titles tab said `[Empty]` where the Titles pane said
+   `[None]`, and the two previewed different base names. `UIStyles` now owns
+   `EMPTY_TEXT` / `PREVIEW_BASE_NAME`; new gate `test_pane_empty_word`
+   (22 checks, and it fails 8 with one pane reverted). (b) A quest row's SENTENCE:
+   USE_ITEM / ACHIEVE_STEP / REACH_LEVEL fell through to `"%s: %s"`, so the
+   catalog read `2: 0/1` and a screen reader said `2: 0 of 1`.
+   `QuestService.objective_text` now reads `Reach level 2`, `Use Health Potion:
+   0/1`, `Unlock First Blood: 0/1`; `test_quest_milestone_bridges` gained six
+   legs (20 -> 26). (c) `item_sky_crate_daily` was INERT (no effect, no opener)
+   and its `loot_sky_crate_daily` table was rolled by nothing: the item schema
+   gained `opens_loot_table_id`, `InventoryService` opens a crate before the
+   inert refusal, and the first run of that path found the table's guaranteed
+   GOLD was dropped.
+5. **CHECKS RUN:** `test_parse_check`, `test_a11y_click_point`,
+   `test_panel_reseat`, `test_touch_cluster_mount`, `test_pane_empty_word`,
+   `test_quest_milestone_bridges`, `test_data_naming_lint`, `test_item_catalog`,
+   `test_item_use` -> **9 passed, 0 failed**. `--lint-sets` OK.
+6. **STILL OPEN.** The touch proof is still a MOUSE on a mounted cluster, not a
+   finger on a phone (`test_touch_live` drives synthetic touch events; no host
+   here has a touchscreen). The wasm leg has no Chromium and no 4.7.2 export
+   templates. The title colour picker still lies (it repaints the pane, is lost
+   on reopen, and the world never shows it).
+
+## 2026-12-13m -- round 112: the price survives a refusal, and one stack is the ceiling
+
+1. **THE INFO LINE ALWAYS SAYS THE PRICE AND THE TOTAL.** A refusal used to
+   REPLACE the price ("Gloamward Elixir requires level 7, hero is 1"), so a
+   level-1 hero could not read a price anywhere in the shop -- and the 800x450
+   frame could not show a `total:` at all. The info line now reads
+   `Small Health Potion -- 20 gold each (total: 200)` and the till's own sentence
+   follows on its own caption line (`RefusalLabel`, one line, ellipsis, fixed
+   height). A first try wrapped ONE label; that grew the pane past its seat on
+   the rig (the board lost its top margin), so the two facts got two lines, and
+   `_refresh_info` re-cuts the scroll body after the layout.
+2. **A TRADE'S CEILING IS ONE STACK.** `ShopUI.trade_ceiling()` = the smaller of
+   the shelf's stock and the ware's OWN `stack_size` (the unit an inventory slot
+   takes), never below 1. The General Store is `unlimited_stock`, so its rows
+   stocked 9999 and the stepper's ceiling was a number no hand could reach. Small
+   Health Potion (stack 10) is now reachable: presses stop at 10 and five more
+   change nothing.
+3. **THE 800x450 FRAMES** (`artifacts/look/round111/`, untracked):
+   `03_ware_at_ceiling.png` -- Small Health Potion selected (the cell keeps its
+   accent border), `Qty 10` at the ceiling, info `20 gold each (total: 200)`,
+   note `Not enough gold (need 20, have 0)`, `Buy` greyed, board seated with a
+   margin on all four sides. `04_ware_qty_lowered.png` -- the same ware at 5,
+   total 100. Both with a 3x crop of the info + Qty rows.
+4. **GATES:** `test_shop_pane` 29 legs (new I/J: a refused row still prints its
+   price and total, the refusal stays on its own line and out of the price line,
+   and the ceiling is one stack for stock 40/stack 20, stock 7, and stock 9999),
+   `test_agent_web_hooks` (now gates `__synAgentSubmit`/`Poll`/`Drop` -- they had
+   no source gate at all), `test_panel_a11y`, `test_ui_buttons`, `test_ui_theme`,
+   `test_ui_type_scale`, `test_touch_targets`, `test_parse_check` -> all PASS.
+5. **PARALLEL ROUND (other agents, same turn).** (a) `labs/mvp-status.md` gained
+   rows for rounds 102-111 plus an open list. (b) `UIPanel.seat_board()` now
+   remembers its seat and one root `size_changed` hook re-seats an open pane, so
+   a resize no longer leaves a board off the frame; new gate `test_panel_reseat`
+   (9 legs: box, resize, new seat, the negative control that leaves the old seat
+   when the hook is disconnected, re-connect, a closed pane, one connection).
+   (c) The wasm path is STILL unproven: no Chromium and no 4.7.2 export
+   templates on this host, and `web/game.pck` predates the hooks; the recipe is
+   in `artifacts/notes/round111-wasm-agent.md` (untracked).
+6. **STILL OPEN.** The door's `_synthesize_click` still pushes a canvas point
+   into a stretched viewport, so it cannot select a ware cell (the frame used a
+   real X pointer, `artifacts/look/round111/xclick.py`). A resize while a pane is
+   open is re-seated in headless only; a live window resize and the Interface
+   Scale zoom are unproven.
+
+## 2026-12-13l -- round 111: the walk gate gets its headroom, and the pane's bounds framed
+
+1. **THE FOLDED WALK GATE NO LONGER SPENDS ITS CEILING.** Round 110's gate
+   arrived on 10 of the door's 10 allowed side-steps, which a slower host would
+   have crossed. The cause was in the OWNER: the stall clock kept counting while
+   a side-step was armed, and a side-step does not close the gap on purpose, so
+   every `WALK_STALL_MS` (900) a NEW leg was armed from wherever the body had
+   got to -- the leg never finished its 2.5 m. Now the stall clock is paused
+   while `detouring`, and a finished leg restarts it. The same 3 m wall / 6 m
+   mark is now cleared in **3 detours of 10** (was 10 of 10), with `inside=0`
+   and the body handed back to the keyboard.
+2. **THE GATE ASSERTS THE HEADROOM.** New leg: `C the arrival keeps 4 side-steps
+   in reserve (a slower host must not meet the ceiling)`, `DETOUR_HEADROOM` 4
+   against the bound read from the door. `test_walk_stall` -> **22 legs, 0
+   failed** (66 s).
+3. **A WARE CELL IS A NAMED CONTROL.** Selecting a ware is what sets the
+   stepper's ceiling (the row's stock) and the info line's price, but a shop
+   cell was an UNANNOTATED PanelContainer: not actionable, so it was not on the
+   a11y surface at all and neither a screen reader nor a rig could pick a ware.
+   `_refresh_grid` now names each filled cell with the ware's own name (and
+   clears an emptied one). `test_shop_pane` leg H proves the name, that the
+   surface calls the cell actionable, and that an emptied cell is silent ->
+   **22 legs, 0 failed** (MIN_LEGS 21).
+4. **THE 800x450 FRAMES** (`artifacts/look/round111/`, untracked). The rig is
+   reachable only by a REAL pointer: the door's `_synthesize_click` path did not
+   select a cell (a 409/close instead -- see item 5), so `xclick.py` moves the
+   pointer and presses button 1 through XTest on the rig's own display, which is
+   exactly what a hand does. `01_ware_selected_qty_floor.png`: a ware selected,
+   the number pressed down to **1**, and five more `-` presses leave it at 1.
+   `02_ware_selected_qty_changed.png`: the same ware at **8**, the highlighted
+   cell and the info line naming it. Both 800x450, plus a 3x crop of the info
+   line and the Qty row.
+5. **WHAT THE FRAME COULD NOT PROVE, AND WHY (open).** (a) THE INFO TOTAL: with
+   a level-1 hero holding 0 gold every ware's info line is the till's REFUSAL
+   (`requires level N` or `Not enough gold`), and the pane's law puts a refusal
+   in front of the price, so no Buy row can show `total:` on this rig; the Sell
+   tab was empty (no sellable item in this profile). (b) THE CEILING BY EYE: the
+   General Store is `unlimited_stock`, so every row's stock -- and therefore the
+   stepper's ceiling -- is **9999**, and the door's press costs 0.5 s, i.e. 83
+   minutes of presses to reach it. The clamp itself is proven by
+   `test_shop_pane` leg G (max 3 stops at 3) and by the floor frame above. (c)
+   THE DOOR'S CLICK ON A NON-BUTTON CELL: `A11yService._synthesize_click`
+   pushes a CANVAS-space point into a STRETCHED viewport (0.625 on this rig),
+   so the click lands away from the control; an attempted `get_screen_transform`
+   map was not verified (it closed the pane instead of selecting) and was
+   reverted rather than shipped unproven.
+
+## 2026-12-13k -- round 110: one quantity control, and ONE walk law
+
+1. **THE SHOP'S `Qty` SPINBOX IS GONE.** The round-109 vendor frame showed the
+   last stock control in a themed pane: a `SpinBox` whose up/down steppers the
+   engine draws at about 8 px OUTSIDE the field at this width, and which
+   answers no name on the a11y surface (an unannotated range is a `Range` whose
+   `LineEdit` the service never returns). It is replaced by ONE owner,
+   `ui/components/quantity_stepper.gd` (`class_name QuantityStepper`): a `-`
+   stop, the value, a `+` stop, built from the laws -- every part at
+   `UIStyles.tap_floor()`, every gap from `UIStyles.space()`, the stops named
+   with `UIStyles.apply_accessibility` (`Fewer`, `More`) and the value
+   announced as `Quantity: N`. The setter clamps to `min_value`/`max_value`
+   (the selected row's stock) and `value_changed` fires only when the number
+   moves, so the info line's total follows a press. The control sits on its own
+   `QtyRow` above the footer (a stepper plus Buy/Sell/Leave did not fit a
+   480-unit board); the footer keeps its three stops.
+2. **A FRESH 800x450 FRAME OF THE VENDOR** (`artifacts/look/round110/`,
+   untracked; `01_vendor_qty_stepper.png` + a 3x crop). Taken on the native rig
+   after a real journey (Start -> Continue offline -> row 0 -> Play) and a real
+   walk: `walk_to npc_merchant_general` answered `arrived` at **2.79 m from
+   35.03 m, 40 samples, 0 detours**; `interact` then the menu's `Trade` opened
+   the pane. What the frame reads: the board keeps its seat inside the frame
+   (a margin on all four sides), the three stepper stops are 44 px and packed
+   left after `Qty`, the number sits between them, and `Buy`/`Leave` are on the
+   floor in the footer. No arrow draws outside anything, and no control is cut.
+   `test_shop_pane` (18 legs) now also proves, on the built panel: no `SpinBox`
+   in the pane, every stepper stop on the floor and inside its own rect and the
+   board, every stop named, the value announced, and `+`/`-` clamped to the
+   row's stock with the info line following.
+3. **THE WALK LAW HAD THREE OWNERS; IT HAS ONE.** Confirmed: (a) the door's
+   `walk_to` block in `core/services/agent_driver.gd`; (b) `test_walk_stall`'s
+   own `_steered_walk` (FLAT_M 0.05, STALL_SAMPLES 3, DETOUR_DEG 55,
+   DETOUR_FRAMES 40, MAX_ATTEMPTS 6); (c) `session.mjs`'s `approach`
+   (STALL_FLAT_M 0.05, STALL_SAMPLES 2, DETOUR_MS 700, MAX_ATTEMPTS 6,
+   `stallSide`, `steerYawMilli`). They had already DRIFTED: the flat-sample
+   count was 6, 3 and 2. Both copies are deleted. The gate now drives the door
+   through `submit`/`poll` (the same two calls the TCP door makes) and keeps its
+   four leg families -- the negative control, the wire's own `moving`/`speed`,
+   the door's arrival round the same wall, and a wall too wide failing BY NAME --
+   and it reads the attempt bound from the door instead of declaring one.
+   `approach` selects its target as before, then asks the door for a
+   `walk_to` with that target's handle and reads `arrived`/`distance_m`/
+   `detours`/`reason` before it casts; `turn` keeps its degrees->milliradians
+   wire conversion.
+4. **THREE DEFECTS THE COPIES WERE HIDING** (all fixed in the owner):
+   (a) a stall was "the gap did not change", but a body pressed into a wall
+   BOUNCES (0 -> 2.87 -> 0 -> 1.4 m/s), so no stall was ever seen and the walk
+   pushed the wall for its whole budget and answered `timed out`. A stall is now
+   "no new ground for `WALK_STALL_MS` 900", where new ground means beating the
+   best gap by `WALK_PROGRESS_M` 0.05. (b) The side-step ended on a 600 ms
+   clock, which at 12 fps was 0.7 m of travel; it now ends on `WALK_DETOUR_M`
+   2.5 m of MOVEMENT (3 s cap). (c) The side ALTERNATED each attempt, so the body
+   walked out and back to the same stall; it is now committed once per walk
+   (`job["detour_side"]`), and the bound is `WALK_MAX_DETOURS` 10.
+   `web_input_bridge.gd` gained `SynmergiaAgent.submit`/`poll`/`drop` so the
+   browser client reaches the same verb instead of growing a fourth loop.
+5. **GATES:** `test_walk_stall` PASS (64 s), `test_agent_walk_to` PASS (38 s),
+   `test_agent_verbs`, `test_parse_check`, `test_shop_pane` (18 legs, all named
+   in the log), `test_panel_a11y`, `test_ui_theme`, `test_ui_buttons`,
+   `test_touch_targets`, `test_ui_type_scale` -> all PASS. `node --check` passes
+   on `session.mjs`.
+6. **STILL OPEN / NOT VERIFIED.** The browser path is syntax-checked only: no
+   web export was run, so `submit`/`poll`/`drop` are unproven on wasm. The
+   folded gate arrived with 10 of 10 allowed side-steps in its first run (thin
+   headroom on a slow host). A 12 m wall measured through the door did not clear
+   inside the bound; the gate stages a 3 m wall and 6 m of ground for that
+   reason, and the by-name `stalled` answer is what a real 12 m wall produces. A
+   window resize while the bank or the shop is already open still does not
+   re-seat it (the Guild law, unchanged).
+
+## 2026-12-13j -- round 109: the door walks, and the two panes nobody had framed
+
+Committed `0a5e257e`, pushed to `cairn`.
+
+1. **THE DOOR OWNS ONE WALK: `walk_to`.** The bank and the vendor were never
+   framed because a body stood 21-56 m from the NPC they need, and the wire had
+   only `move` (hold a stick) and `look` (turn): the homing loop belonged to the
+   client, and no rig ran it. `walk_to {npc|handle|at, stand, timeout_ms}` aims
+   with the BODY's own `facing_yaw` (the static `_target_block` already
+   publishes as `bearing_deg`), holds the body's own virtual stick, samples the
+   gap on a clock and answers ON ARRIVAL -- or `stalled`/`timed out` by name,
+   inside a 25 s ceiling and at most 6 bounded 55 deg side-steps. It is parked
+   like `wait_for`, so the answer lands frames later on the request's own id.
+   Two traps fixed on the way: the id must NOT be injected into the act args
+   (`move` REFUSES an unknown key, so `move` broke the moment it was -- caught by
+   `test_agent_body_door_spec`), and every ending must `clear_virtual_input`,
+   because a plain `stop` leaves a HUMAN body on virtual input -- a dead
+   keyboard. `test_agent_walk_to` (13 legs) walks 7 m to a mark, refuses an
+   unknown npc and a targetless walk by name, refuses a direct `act` (no request
+   to answer to), and proves a 40 m wall ends the walk by name with the stick
+   released. Measured live on the 800x450 rig: closed 45.7 m of 56.2 m in 24 s,
+   then 10.3 m of 10.27 m to 2.5 m -- `arrived`.
+2. **THE TWO LEFTOVERS FROM ROUND 108.** (a) The whole-row cut is now ONE law,
+   `UIStyles.snap_body_height` (`CharacterPanel.snapped_body_height` delegates
+   to it) and the bag wears it: measured 270.0 units = 5.000 rows of a 54.0
+   pitch; with the call reverted the same leg reads 283.0 = 5.241 and fails -- a
+   reproduced red. (b) The Guild tab ring was NOT the pane's handler. Clicking
+   with a pointer was already sound; a tab pressed through the a11y activate
+   path (`focus` then `pressed.emit()`) changed the section while
+   `button_pressed` stayed on the OLD tab, so the ring and the lit stop were two
+   different stops. `create_tab_row` now sets `button_pressed` on the pressed
+   stop before calling `on_select`: the row owns which stop is chosen on every
+   path. `test_tab_focus_law` (10 legs) builds the real GuildUI and walks the
+   click, the no-pointer press and the keyboard.
+3. **BANK AND VENDOR, FRAMED FOR THE FIRST TIME** (`artifacts/look/round109-a/`,
+   before; `-b/`, after; untracked). What the BEFORE frames proved, measured on
+   the 800x450 PNG: the bank board's border sat ON row 0 and column 0 (fill from
+   2,2) and the shop's was worse -- its own subtitle drew as `TARTER PLAINS`,
+   its prices as `749`, and the first item column was sliced, because the shop
+   had no rect of its own and hung off the canvas. Cells 30 px and 35 px against
+   a 44 px floor; tab rows 25 px; action/footer rows 25 px; the last row of both
+   grids sliced; and the bank drew 50 cells against its own `0/100` stamp.
+   AFTER: both boards seated at 250..549 x 44..405 (a margin on all four sides),
+   cells on the floor, tab and action rows on the floor, the grid body a whole
+   number of rows (the bank's last visible row 11..15 ends clean above Deposit),
+   and the bank's grid draws its vault's own size.
+4. **GATES:** `test_agent_walk_to test_agent_verbs test_agent_body_door_spec
+   test_bank_pane test_shop_pane test_equip_pane_rows test_tab_focus_law
+   test_ui_theme test_ui_buttons test_panel_contract test_touch_targets
+   test_parse_check` -> 12 passed, 0 failed (105 s). The new tests are registered
+   in `scripts/testsets.conf` (`[ui]`: bank, shop, tab focus; `[agent]`: walk_to).
+5. **STILL OPEN.** The shop's `Qty:` field is a stock `SpinBox`: its ^/v
+   steppers draw OUTSIDE the field as 8 px arrows with no announced name (the
+   same gap the a11y note recorded for unannotated SpinBoxes). Framed, not
+   fixed. FIXED IN ROUND 110 (`2026-12-13k`). A window resize while the bank or
+   the shop is already open does not re-seat it (the Guild law, unchanged).
+
+## 2026-12-13i -- round 108: the floor is measured on the glass, and six panes
+
+Committed `d360d636`, pushed to `cairn`.
+
+1. **The tap-floor trap is fixed at its SOURCE, not at its two readers.** Round
+   107 taught the bar and the stick to take `PointerLaw.glass_sizes()`; the law
+   they were avoiding (`UIStyles.tap_floor()` -> `_live_sizes()`) still read
+   `DisplayServer.window_get_size()`, i.e. the SCREEN -- 29.3 units on an
+   800x450 rig -- so the NEXT pane to ask would repeat the 30 px bug.
+   `_live_sizes()` now answers `[glass, canvas]` from the renderer, so
+   `tap_floor()`, `tap_slop()` and `safe_insets()` are the glass by
+   construction. `test_touch_targets` leg H grades the SOURCE (no
+   `window_get_size` left in `ui_styles.gd`) plus the live number, and the
+   panel close chip against the floor.
+2. **Six fresh 800x450 frames** (`artifacts/look/round108-a..d/`, local) read
+   Settings, Inventory, Guild, Quests, Bank and Vendor. Four lanes fixed what
+   the pixels proved:
+   - close X **22 px** in every pane -> `UIPanel.create_close_button()` takes
+     `max(CLOSE_MIN 36, tap_floor())`; now **45x44 px**.
+   - Guild board flush at **(0,0)** -> `seat_board(450x550)` via
+     `_seat_in_canvas()`; now x **260..540**, y **55..395**, and its scrim is back
+     (world pixel (60,300) 34,47,25 -> 13,18,10). Its 12 px stock
+     `TabContainer` is now the one `create_tab_row` (45 px stops, lit `Members`).
+   - Quest rows **29 px**, tabs **23 px**, detail ink at x 399 on a border at
+     397, a horizontal grabber over WRAPPED text, a 2 px vertical grabber ->
+     rows 45 px box / 47 px pitch, tabs 45 px, an 8 px rung gutter (ink x 403),
+     `SCROLL_MODE_DISABLED` on the detail column.
+   - Inventory cells **30 px**, 30 cells drawn against a `0 / 24 slots` label ->
+     `cell_size()` = `max(50, tap_floor())` = **44 px on a 46 px pitch**, 24 cells.
+   - Settings board bottom on the glass edge, footer **24 px**, dropdowns
+     **28 px** -> `seat_board(700x550)`, x **181..618**, y **55..394**, footer and
+     dropdowns **45 px**.
+   - A **5 px** scroll hairline in Settings, the bag and every `DragScroll` body
+     -> one `UIStyles.dress_scrollbar()` (14 units, palette boxes) worn by
+     `character_panel`, `inventory_ui` and `drag_scroll`.
+3. **Retraction (lane C):** Settings' "first row cut in half at scroll end" is
+   ordinary clipping -- at `at_end` the partial row is at the TOP. Nothing was
+   changed for it.
+4. **Bank and Vendor were NOT seen.** `Bank/Vault` answers a toast (`Find a
+   banker...`): `MenuManager._banker_gate` needs a banker within 14 m and the
+   body stands 21-25 m away, with no walk verb in the door. `ShopUI` opens only
+   from a vendor's dialog and its range law closed it before a frame caught it.
+   Both stay unframed until the door gets a move verb.
+5. **Still open:** the bag's viewport can end a pixel past a row edge (a
+   whole-row snap is a shared law, not a pane's); the Guild tab keeps a gold
+   FOCUS ring after a section change while the chosen tab is the lit one (two
+   stops look chosen -- the owner is the shared `TabButton` focus release);
+   Guild's empty state is one line over 270 px of board with no create/join
+   door.
+
+Checks: `test_touch_targets test_equip_pane_rows test_ui_theme test_ui_buttons
+ test_panel_contract test_inventory_readout test_quest_tracker
+test_panel_open_law test_parse_check` -> **9 passed, 0 failed**.
+
+## 2026-12-13h -- round 107: the frames found a theme that never crossed a layer
+
+Round 106 was committed `85c0b9c2` and pushed to `cairn`. A fresh 800x450 pass
+(`artifacts/look/round105/`) read the three panes and proved six defects; four
+lanes closed them, and two of the frames' claims were retracted by live
+reproduction.
+
+1. **The market board landed at exactly (0,0) -- and the cause was a box, not a
+   margin.** A plain `Control` child of a `CanvasLayer` has NO rect: the pane
+   root measured 0x0, the `Panel` inside it is CENTER-anchored so it centred on
+   0x0, and the viewport clamp shifted the escaped rect back inside, to (0,0).
+   The same 0x0 root made the `Overlay` scrim draw nothing (no dimming behind a
+   board). Now `UIPanel.seat_board()` owns the seat -- full-rect anchors, then
+   centred in the canvas -- and housing's private copy of that maths is deleted.
+   Board x **219** at 800x450, beside housing 230 and character 213.
+2. **The one theme never crossed a CanvasLayer, and that is why controls had no
+   box.** A `Button` under the root window resolves the project box
+   (`bg 0.145 @ 0.98, border 1 px`); the SAME button under a CanvasLayer resolved
+   Godot's STOCK box (`bg 0.1 @ 0.6, border 0 px`). Every panel is mounted on
+   `MenuManager`'s layer, so every pane drew stock: the market's search field was
+   a bare underline and its sell controls loose text, housing's locked Buy was
+   engine-default grey. One owner now: `UIPanel._inherit_window_theme()` takes
+   the window's theme OBJECT (==, not a copy); the market's private copy is
+   deleted. The frame shows the field, picker, qty, price, `List it` and
+   `Collect` all boxed.
+3. **Housing's hint split a word** because `AUTOWRAP_WORD_SMART` may break at
+   punctuation (it broke after `/`). All 8 wrapping labels are `AUTOWRAP_WORD`
+   now and the hint is shorter: `A deed is yours to keep. Buy a plot, then type
+   /buildhouse on it.` A leg measures every whitespace token with the label's own
+   font, so a token wider than its box fails.
+4. **A locked Buy is a locked CONTROL now.** It carried the engine's default
+   plate (`bg 0.1 @ 0.3, border 0, ink 0.875 @ 0.5`) -- invisible on the dark
+   fill. It takes `UIStyles.create_panel_style(background_dark, border, 1, ...)`
+   and `text_disabled`, and its accessibility state still says locked.
+5. **The pane was NOT translucent, and "the market cannot be closed" was
+   wrong.** The ghost text was the market pane still open BEHIND housing -- the
+   fill is the theme's own `background` (alpha 0.98) that market, character and
+   settings also use, so it was left alone and a leg pins it. A live reproduction
+   of the frame's exact sequence gave stack `["market","housing","character"]`
+   with z 500/501/502, the Back chip above them, and closing each left
+   `["market"]` with a LIVE `Close Market` (ESC peels the top). The stack is by
+   design. The one real defect found: every close announced
+   `menu_toggled(false)` TWICE (`_close_panel` emitted, then the panel's own
+   `close()` fired the same handler).
+6. **An equipment row was 30 physical px, not 44, because the floor measured the
+   SCREEN.** A live 800x450 rig answered `DisplayServer.window_get_size()` =
+   **(1920, 1080)** while the canvas was 1280x720 and the renderer's transform
+   0.625, so `UIStyles.tap_floor()` returned 29.3 units, `max(48, floor)` stayed
+   48 units, and 48 x 0.625 = 30 px. The law is `PointerLaw.drawable_scale()`
+   (the renderer's `get_final_transform()`, 1:1 on headless) feeding the same
+   `tap_floor_canvas`; `character_panel` delegates to it, so there is no second
+   formula. Rows are 70.4 units = **44 px**, **6 whole rows, 0 clipped**, and
+   `scroll` to end reports `max 713, moved 713, at_end true` with the TABLET row
+   whole in the frame.
+7. **The same hole sat under rounds 101 and 104.** The menu bar and the touch
+   cluster called that helper too: a bar row and a chip were 48 units = **30 px**,
+   now 70.4 = **44 px** at 800x450 and 88 units = 44 px at 800x360; drag-vs-tap
+   slop 3.3 px -> **8 px**. Frame: hamburger **44x44**, star chip **44x44**,
+   avatar 99x44.
+
+Gates: `test_panel_contract` 48, `test_ui_theme` 162, `test_menu_bar_fit` 83
+(was 70), `test_touch_targets` 50 (was 30), `test_equip_pane_rows`, 
+`test_market_ui` 36, `test_housing_plot` 44, `test_panel_openers` 36,
+`test_agent_verbs` 43. Regression:
+`test_equip_pane_rows test_menu_bar_fit test_touch_targets test_panel_contract
+test_ui_theme test_market_ui test_housing_plot test_panel_openers test_agent_verbs
+test_parse_check` -- **10 passed, 0 failed**; `--lint-sets` OK.
+
+Frames READ after the fixes: `artifacts/look/round107-theme/` (market, housing,
+character -- board seats, boxes, scrim now dims what is behind),
+`artifacts/look/round105b/` (housing hint, plates), `artifacts/look/round107-touch/`
+(bar 44x44), `artifacts/look/round106-door/` (tablet at the scroll end).
+
+Open and stated: the touch CLUSTER never mounts on the desktop rig (touch mode
+follows hardware), so the target chip's 44 px is a gate answer, not a seen frame;
+the cluster's edit-mode chips (EDIT/DONE/RESET, 30-34 units) are still under the
+floor and are chrome, not combat controls; the panels NOT read by eye are
+settings, inventory, guild, quest and the rest, whose boxes the theme fix also
+changed; `play scroll` was syntax-checked but not driven against a running wasm
+session.
+
+## 2026-12-13g -- round 106: a rig can scroll any list now
+
+Round 105 was committed `250bc0c2` and pushed to `cairn`. The agent door could
+PRESS controls but not SCROLL, so a rig that opened the equipment tab saw 9 of
+16 rows and could not reach the TABLET -- and the same was true of the bank, a
+vendor and the market board.
+
+1. **The verb.** A control inside a scrollable body publishes
+   `["activate", "scroll"]` (a settable control gets `["set_value", "scroll"]`);
+   a control with no scroll body keeps `["activate"]`, so `scroll` on it is
+   refused by name ("unknown verb 'scroll' on '...' (verbs: activate)").
+2. **The grammar.** `act(row, {verb:"scroll", value:{...}})`: `{"notches": N}`
+   (negative scrolls up), `{"to": "end"}`, `{"to": "start"}`,
+   `{"fraction": 0.5}`. The reply carries `{ok, scroll_vertical, max, at_end,
+   moved, step}` so a rig can tell a move from "already at the end" -- a silent
+   no-op is the failure this project keeps paying for.
+3. **One variable.** The move writes `scroll_vertical` in `a11y_service`, which
+   is the variable the mouse wheel writes; no private offset.
+4. **CLI and docs.** `play scroll "<row label>" --by 3 | --to end |
+   --fraction 0.5`, plus the argument list and the WHY (touch and mouse players
+   scroll; a rig could not) in `docs/access/agent-coverage.md` and
+   `labs/prd-agent-play.md`.
+
+Two defects the lanes hit on the way, both fixed: `fold_act_body` spreads a
+dictionary `value` into `args`, so `_act_handle` never received a `value` dict
+and the first live scroll said "nothing moved" while the wire looked right (a
+unit leg that calls `driver.act` does not exercise the fold); and `notches`
+moved a fifth of the VIEWPORT (86 px against a 48 px row), so two notches moved
+a row and a half. The step now prefers the sibling pitch, then the row height,
+then the viewport fifth.
+
+Gates: `test_agent_verbs` 43 checks (was 25; **9 red** with the publish removed),
+plus `test_agent_door_spec test_agent_door_honesty test_agent_wire_verbs
+test_agent_driver test_agent_web_hooks` -- **6 passed, 0 failed**; the rig
+script 7/7 and `node --check` on both CLI files. LIVE receipt (native, 800x450,
+port 3792): row handle
+`ui:.../EquipArea/Equip_1/SlotButton`, `max` 336, `{to:"end"}` -> `scroll_vertical`
+336 `at_end` true, a second `{to:"end"}` -> `moved 0, at_end true`, `{notches:2}`
+-> 96 with `step` 48; the frame shows `Tablet  Wayfarer's Tablet` and the last
+row whole.
+
+A fresh 800x450 frame pass (`artifacts/look/round105/`) then read the three
+re-laid-out panes and found six things, which round 107 takes: the market panel
+is FLUSH at pixel (0,0) although round 105's leg said positive margin (that leg
+ran on a 1280x720 parent, not at the claimed size); its search field is a bare
+underline and its sell-row controls have no box; the housing hint breaks at
+"with / buildhouse."; a locked Buy is plain grey text with no box and no dim;
+opening Housing then Character left MARKET open underneath and closing did not
+close it; the housing fill is translucent (a pane behind bleeds through); and an
+equipment row is **30 physical px** at 800x450 where round 105 claimed 44.
+
+## 2026-12-13f -- round 105: the four things the second frame still found
+
+Round 104 was committed `06f71b55` and pushed to `cairn`
+(`b453e0a1..06f71b55`). Three lanes closed the four defects the confirmation
+frame proved.
+
+1. **The market panel was flush to the frame corner because a ROW outgrew it.**
+   The sell row was an `HBoxContainer`, whose minimum width is the SUM of its
+   children, and the bag picker's width follows the LONGEST item name a hero
+   carries. With a real bag the row's minimum passed the pane's authored 580 and
+   the centred panel outgrew its own box: measured **776 px** wide against 580,
+   which is the frame's (0,0) corner. The rows are `HFlowContainer`s now (with
+   their own rung separations -- a flow row does not read the one `separation`
+   key), so a row's minimum is its WIDEST child and the pane keeps its box at any
+   item name.
+2. **Housing was a 2955-unit slab and cut its third row mid-glyph.** The
+   wrapping hint was measured at width 0 during setup, so its wrapped minimum
+   height came out ~2900, the `PanelContainer` grew to fit and never shrank; the
+   list's viewport was 240 units against 247 of rows. Now: every wrapping label
+   has an authored minimum width, the panel is sized by its CONTENT (measured
+   **560x466**, centred) and capped at 92 % of the canvas, the list is exactly as
+   tall as its rows up to 260, and the row's sub-label wraps. A locked row shows
+   a `Locked` line carrying the SERVICE's sentence, because the button is
+   disabled and a touch player gets no tooltip at all. Found on the way:
+   `line.add_child(buy)` sat INSIDE the locked branch, so an AFFORDABLE plot drew
+   a price and no Buy button.
+3. **Equipment cut its 10th row.** A row now asks the touch law for its height
+   (`max(48, tap_floor)`), the list has zero separation so the PITCH is the row
+   height, and the body snaps to a whole number of rows on show and on resize:
+   measured **9 whole rows, 0 clipped**, 48 px at 1280x720 and 70.4 canvas units
+   (**44 physical px**) at 800x360.
+4. **The chat dock's stray space** is a content-margin budget in `fit_dock_line`,
+   not a new trim law. The leg that proves it is a BOUND, not a reproduced red:
+   a headless test cannot draw Godot's own overrun trim, so it asserts our fitted
+   line fits the content box at every width from 120 to 320 px.
+5. **A gate bug the lane's own work exposed.** `test_ui_theme`'s gap scanner
+   flagged `add_theme_constant_override("separation", 0)`, although AGENTS.md
+   says `0` is not a gap and is not gated. It matches positive literals only now,
+   with a self-test that pins "the scanner accepts a zero separation".
+
+Gates: `test_market_ui` 33 checks (red proof: `panel=(776.0, 470.0)` against an
+authored 580), `test_housing_plot` 39 checks (red by not compiling -- the read
+paths are new -- with the old numbers recorded: panel 2955, rows 247 in a 240
+viewport, no `Locked` label), `test_equip_pane_rows` 55 checks (red proof:
+`separation=4`, `8 whole, 1 clipped -- ["Equip_13=..."]`), `test_chat_dock` 37
+checks, `test_ui_theme` 160 checks. Regression:
+`test_housing_plot test_market_ui test_equip_pane_rows test_chat_dock
+test_ui_theme test_panel_a11y test_parse_check test_ui_alive test_panel_openers`
+-- **9 passed, 0 failed**.
+
+Open: the three panes' look AFTER this round is measured by rects, not by eye
+(the next frame is the receipt); `title_ui.gd` still reads `[None]` where the
+sheet reads `[Empty]`; the equipment list still has no scroll verb for an agent
+door, so a tablet row is reachable by a mouse/touch player and not by the rig;
+`session.mjs`'s wasm rig has no target button.
+
+## 2026-12-13e -- round 104: three panes under an eye, two mobile doors, one false claim retracted
+
+Round 103 was committed `b453e0a1` and pushed to `cairn`
+(`db4c4b98..b453e0a1`). A look lane read the market, housing and equipment panes
+at 800x450, three fix lanes closed what the frames proved, and two mobile
+leftovers were built.
+
+1. **Both new panes hid their own lower content, and the cause was ONE line.**
+   `DragScroll._ready` sets `SIZE_EXPAND_FILL`, so inside a panel's VBox the
+   scroll grew to 2675 px, the `PanelContainer` followed to **3021 px** (4.2
+   screens tall), and the sell form, `Your listings` and the proceeds row were
+   painted at y 2823-3005 on a 720 canvas -- "a 330 px void" in the frame. The
+   housing pane was 560x**2955** with its deed at y **2969**. Each pane is one
+   bounded body scroll now: market panel **580x470 inside the canvas**, every
+   section ending by y 420; housing 560x520 with the deed at y 263 and the status
+   at y 290.
+2. **A false claim, retracted.** The look lane ranked "the HUD draws over the
+   open pane" third, from 322 gold-border pixels inside the panel's x-range. It
+   is not real: `MenuManager` is canvas layer **20** with `PANEL_Z` **500**, the
+   HUD is layer **10** z **100**, and a pane cannot be under it. The pixels were
+   the pane's own gold accent over the world. The order was NOT changed; a leg
+   pins it so a future round cannot "fix" a correct stack.
+3. **Housing showed raw ids and a nameless 50000-gold plot.** Rows read
+   `zone_starter_plains`, `zone_sun_pans`... -- the pane now uses `ZoneLabelLaw`
+   and the authored names (`Meadowhaven`, `Sun Pans`, `Dark Highlands`). The
+   nameless row was a WORLD plot: `world_content_main.tres` authors a `plot`
+   structure that `globe_world.gd:1339` registers through
+   `HousingService.register_plot`, which took the 50000 default and had no
+   display name. The board lists `authored_plots()` now and says
+   `1 world plot is sold at its own ring, not from this board.`
+4. **Equipment showed 9 of 16 rows with an 8 px unpainted scrollbar, and a
+   `[Character Preview]` placeholder.** The bar is 14 px, painted from the
+   palette (`border` -> `text_secondary` -> `accent_green`), and `scroll_vertical`
+   moves 0 -> 346. The placeholder is REMOVED, not faked: a preview needs a
+   second body and a second gear mount -- two sources of truth for what the hero
+   wears -- so the column carries the Equipment Stats block instead. The empty
+   state is one word (`[Empty]`) in four sites.
+5. **The chat dock cut a word with no marker.** The 44-char budget let a 45-char
+   line through untouched and the bar's width cut it, taking the marker with it.
+   `trim_preview` trims at a word boundary and reserves the marker;
+   `fit_dock_line(head, preview, bar)` measures with the real font at the real
+   width.
+6. **Two mobile doors closed.** The touch cluster has a TARGET button (action
+   `target_next`, the same action Tab presses, a DRAWN 64x64 crosshair with
+   23.9 % ink -- no `target.png` exists and this file has already rejected typed
+   abbreviations -- spoken `Target next enemy`), and with nothing in reach Tab,
+   F2 and the button now all say the targeting seat's own `No target selected`.
+   The menu bar's rows meet **44 physical px** (70.4 canvas units at 800x360,
+   where 48 units was **30.0 px**) and the bar insets by the safe area (a 40 px
+   notch moves it 64 units); the last of 24 rows is reachable at the scroll end.
+
+Gates, each red before its fix: `test_market_ui` 31 checks (**3 red** on HEAD),
+`test_housing_plot` 32 checks (**4 red** proved by mutation), `test_equip_pane_rows`
+42 checks (red by not compiling), `test_chat_dock` 33 checks, `test_touch_targets`
+30 checks, `test_menu_bar_fit` 70 checks (**2 red** on HEAD). Two VACUOUS legs
+were found and closed: a PanelContainer's minimum size is a floor, so every
+child is "inside" a blown-out panel (the leg grades the CANVAS now), and a
+missing static call ended a test coroutine while the engine still exited 0 (that
+file printed no footer; it prints one and has a `MIN_CHECKS` floor now).
+Regression: `test_market_ui test_housing_plot test_equip_pane_rows test_chat_dock
+test_ui_buttons test_ui_theme test_panel_a11y test_menu_bar_fit
+test_touch_targets test_hud_icons test_parse_check` -- **11 passed, 0 failed**.
+
+A confirmation frame (`artifacts/look/round104b/`) then read the same three
+panes again and found four things the fixes did not close: the market panel is
+flush to the frame corner, the housing third row's detail line is clipped and
+the panel is a full-height slab with ~250 px of dead space, the equipment 10th
+row is cut at the panel's bottom edge (and the door has no scroll verb), and an
+unaffordable Buy is disabled, so a TOUCH player gets no words at all. Round 105
+takes those four.
+
+## 2026-12-13n -- round 113: a click that lands where it points, and a pane that re-seats for a zoom
+
+Round 112 was committed `31f3364d` and pushed to `cairn`
+(`6dd7e44c..31f3364d`). This round closed the two proofs the vendor pane could
+not give, then ran three lanes in parallel.
+
+1. **The door's click was hit-testing the POINTER, not the point.**
+   `A11yService._synthesize_click` pushed the press at the control's centre but
+   read `gui_get_hovered_control()` for its guard -- the control under the
+   human's mouse. So a rig selected the cell the pointer happened to sit on and
+   refused every other cell in silence (round 111: the first cell selected, the
+   rest did nothing). The fix pushes an `InputEventMouseMotion` at the point
+   first, which is what a real pointer does before it clicks, so the guard judges
+   the click's own point. `test_a11y_click_point` (new, 5 legs) pins both halves:
+   with the pointer resting on cell A, activating cell B runs B's handler and not
+   A's, and a full-rect STOP overlay over a cell still swallows the click (the
+   R36 law the guard exists for).
+2. **The Interface Scale zoom is a second kind of new box.** `content_scale_factor`
+   changes the CANVAS without changing the window's pixel size, so the root's
+   `size_changed` never fires for a zoom and a seated pane kept its old seat.
+   `GraphicsService` now emits `canvas_scale_applied(scale)` from the one place
+   that applies the zoom, and `UIPanel` queues the same deferred re-seat for it
+   (`_queue_reseat` is the one path for both causes). `test_panel_reseat` grew a
+   zoom leg: 11 legs, the board must sit at the seat the ZOOMED canvas asks for.
+3. **Proven on the native rig, with no pointer for the click.** `xresize.py`
+   (ctypes `XResizeWindow`) resizes the real X window; the door sets the
+   Interface Scale slider by handle. Frames in `artifacts/look/round111/`:
+   `05_door_click_select.png` (three cells selected by handle alone, each info
+   line and refusal line changing), `06_live_resize.png` (800x450 -> 1000x600,
+   pane centred and inside), `08_zoom_shop.png` (scale 1.3, pane larger, centred,
+   inside the 1000x600 canvas, the selected cell and its info line kept). The
+   door's `/act` needs the verb for a slider: `{"id":..., "verb":"set_value",
+   "value":1.3}`; a bare `value` answers 409. The rig's saved scale is 1.3 now --
+   set it back to 1.0 with the same handle on the next boot.
+4. **Three lanes in parallel.** The status board gained rounds 94-101
+   (`labs/mvp-status.md`, every row carried from its `TASKS.md` section). The
+   12 m wall is now MEASURED and bounded by name: 4-5 side-steps of 10, ~25 s of
+   the 25 s clock, gap 6.0 -> 4.4 m, `timed out`; `test_walk_stall`'s E stage
+   pins the shape of that answer (26 legs) and `AGENTS.md` names the bound. The
+   touch cluster's absence on the rig is a deliberate gate
+   (`DisplayServer.is_touchscreen_available()`), and the defect it hid is fixed:
+   a mouse press spawned the stick and every drag was dropped because the motion
+   branch only accepted the armed tap's finger (`virtual_joystick.gd`, one
+   `_move_stick_to` for both pointers). `test_touch_cluster_mount` (new, 15 legs).
+
+Gates: `test_a11y_click_point` 5, `test_panel_reseat` 11, `test_a11y_service`,
+`test_graphics_service`, `test_parse_check`, `test_walk_stall` 26,
+`test_agent_walk_to`, `test_touch_cluster_mount` 15, `test_touch_targets`,
+`test_ui_buttons`, `test_panel_a11y`, `test_touch_live`, `test_touch_mode`,
+`test_touch_hud_gate` -- all PASS.
+
+Open: the 12 m wall still ends `timed out` (the budget cannot carry a 6 m
+half-width at ~1.1 m of lateral travel per side-step); the touch path is proven
+with emulated mouse events, not a finger; the wasm leg still has no Chromium or
+export templates on this host.
+
+## 2026-12-13d -- round 103: a deed that survives a restart, three live quest bridges, a stated loot rule
+
+Round 102 was committed `db4c4b98` and pushed to `cairn`
+(`5f050834..db4c4b98`). Three lanes took the next three product gaps.
+
+1. **Housing is a plot catalog, a deed and a pane.** `HousingCatalogData`
+   (new schema) + `data/balance/housing_catalog.tres` author three plots:
+   Hearthstone Meadow (starter plains, 2500 g, upkeep 25), Saltwind Shelf (Sun
+   Pans, 4000 / 40), Pinewatch Terrace (Dark Highlands, 6000 / 60), each with a
+   bearing and a reach on the boot frame (`seat_dir_for`, one owner).
+   `HousingService.buy_plot` is the ONE purchase door (the panel and the chat
+   verb both call it), gold moves through the existing `_spend_gold`, and the
+   deed book lives in `DictStore` under `housing:owned` -- the same store
+   Inventory, Trade, Titles and the market ride. A persisted deed is stamped onto
+   its plot at registration. `HousingUI` lists the catalog, buys, and shows your
+   deed line; it is a pane, a menu-bar row and key **0**. Measured: a 3000-gold
+   body buys the 2500 plot and holds exactly 500, a second service instance
+   reading the same store knows the owner, and the refusals answer by code
+   (`already_yours`, `already_owns_plot`, `already_owned`, `insufficient_gold`,
+   `unknown_plot`).
+2. **Three of the six dead quest objective types are live.** REACH_LEVEL reads
+   `PlayerManager.level_up`, USE_ITEM reads `InventoryService.item_used`, and
+   ACHIEVE_STEP reads `AchievementService.achievement_unlocked` -- deliberately
+   NOT `achievement_progressed`, because a counter that ticks on a toast bucket
+   is a counter a player can pass without doing anything. ESCORT, DEFEND and
+   DELIVER stay unwired because nothing in the tree emits an escort start, a
+   defended-objective tick or an item handed to an NPC, and a bridge over a
+   guessed event is a counter that lies. ONE law now owns it:
+   `BRIDGED_OBJECTIVE_TYPES` (11 types) + `objective_type_refusal()`, which the
+   accept door calls, so a dead objective cannot be offered -- `This quest has an
+   objective this build cannot count (ESCORT).` The coverage gate now compares
+   the service's declared list with a structural scan BOTH ways, so a bridge
+   without a row is red. One leg was RESTATED: `test_village_chain` froze the
+   herbalist's includes at exactly six, so she could never take a seventh quest.
+3. **The room board states the rule, and a null body is a sentence.**
+   `ZoneData.entry_refusal(null)` ran `"level" in null`, an ENGINE error in
+   4.7.2, once per room row for a board opened with no local body; it answers
+   `'zone_dungeon_forest_depths' was asked to admit a body, and none was offered`
+   now, and a body that fits still gets `""` (the guard is not a blanket). The
+   board's self-room section reads `Loot: round robin.` from
+   `InstanceService.dungeon_loot_rule_for` worded by `PartyService.loot_rule_label`
+   -- no local copy -- and a solo room shows no line.
+
+Gates, each red before its fix: `test_housing_plot` (new) 23 checks (cannot
+compile on HEAD), `test_quest_milestone_bridges` (new) 20 legs, `test_quest_bridge_coverage`
+(the both-ways leg), `test_instance_join` 22 -> 28 checks (**2 red** with the two
+HEAD edits restored, plus `SCRIPT ERROR: Invalid operands 'String' and 'Nil'`,
+now `grep -c` 0). Green together:
+`test_data_naming_lint test_quest_milestone_bridges test_housing_plot
+test_instance_join test_room_board test_menu_keys test_panel_a11y
+test_parse_check test_quest_bridge_coverage` -- **9 passed, 0 failed**;
+`test_village_offers test_quest_chain test_village_chain test_level_curve
+test_inventory_readout test_data_naming_lint` -- green;
+`test_housing_plot test_panel_a11y test_menu_keys test_panel_openers
+test_ui_service_calls test_menu_bar_fit test_ui_alive` -- green.
+
+Open from this round, in order: a housing plot has no door to walk through, no
+furnishings in the pane, no upkeep charge and no visitor list; ESCORT/DEFEND/
+DELIVER need a real event before they can be counted; the board's loot rule is in
+the self-room section, not on a ROW; the housing pane has not been read in a
+frame; `forest_meadow` and `dark_highlands` still have no offer of their own (the
+Dark Highlands has a plot now, not a quest); the market has no mail, COD, bid or
+expiry.
+
+## 2026-12-13c -- round 102: the market exists, a party enters as a party, a bout leaves a standing
+
+Round 101 was committed `5f050834` and pushed to `cairn`
+(`4ae2f9ae..5f050834`). Four lanes took the product audit's largest gaps.
+
+1. **The player market is a service, a panel and a gate.** `MarketService`
+   (autoload) rides the rails that already exist: the stock is the item's own
+   `to_dict()` held by the post (removed from the bag, never duplicated), gold
+   moves through `InventoryService.modify_gold` (the one purse), and the board
+   persists under ONE `DictStore` key. A sale debits the buyer at once and holds
+   the seller's share as PENDING; `collect_proceeds` pays it exactly once.
+   Fifteen refusals, each a code plus a sentence (`You need N gold (you have
+   M).`, `That is your own listing; take it down instead.`, `...is bound to you
+   and cannot be sold.`). `MarketUI` has a search row, results with Buy, a sell
+   form, your listings with take-down, and the proceeds line. Registered as a
+   pane, a menu-bar row (the touch door) and a key -- the law refused every
+   letter, digit and `/`, so it is the apostrophe, and the bar is the reliable
+   door on a non-US layout.
+2. **A party entered a dungeon as two solo players.** `join_dungeon` DID route
+   through `InstanceService` already (the PRD's ALIGN item is done), but the room
+   board pressed Join with NO party ids, so the pair could land in different
+   rooms and no loot rule was ever settled. `join_dungeon` reads the roster from
+   `PartyService` when no ids are named and takes the same `join_party_instance`
+   an explicit request takes. A party of 2+ now leaves the join with a stated
+   rule on the party's own surface (`dungeon_join` source, which `/lootrule`
+   still overrides), every member is told (`Dungeon loot: round robin.`), and a
+   SOLO join sets and says nothing. Measured: no-ids join `dungeon_joins 0 -> 1`,
+   roster `players=2`, one rule, one signal, a drop plan that splits `[A, B]`.
+3. **A bout now leaves a standing behind.** `BoutHostService._on_bout_ended`
+   rates after the payout, on authored data (`bout_rating_data.gd` +
+   `data/balance/bout_ratings.tres`: start 1200, `even_gain` 16, scale 400,
+   floor gain 4, ceiling 3000). Measured: even 1200 v 1200 -> **+16 / -16**, 1200
+   beating 1400 -> **+24**, 1200 beating 1000 -> **+8**, 1200 LOSING to 1000 ->
+   **-24**, a draw 0/0. A trial bout, a never-started bout and a one-fighter room
+   rate nobody and say why. Both fighters read `Bout rated. A 1216 (+16), B 1184
+   (-16).`, the rating persists through `DictStore`, and the room board shows
+   `standings(5)` -- no new pane.
+4. **Two zones that had no work of their own now have a chain.** Gull Island:
+   `quest_gull_landing` (kill 6 Coast Pecker) -> `quest_nestmaw_shell` (kill
+   Nestmaw + 2 Shoal Pearl), from the ferryman. Sun Pans: `quest_pan_glass`
+   (explore + kill 4 Mirage Hound) -> `quest_salt_line` (kill 6 Salt Wretch + 5
+   Scale Plate), from the general merchant. Quest records **33 -> 37**; every
+   objective target resolves in its catalog and every icon exists.
+
+Gates: `test_market_ui` (new) 27 checks (red proof: 2 FAIL with the law row
+removed), `test_instance_join` (new) 22 checks (**8 red** with HEAD semantics),
+`test_ranked_ladder` (new) 20 checks, `test_data_naming_lint` (the new record
+was named a phantom field -- see below). Green together:
+`test_market_ui test_instance_join test_ranked_ladder test_room_board
+test_panel_a11y test_menu_keys test_parse_check` -- **7 passed**;
+`test_instance_join test_instance_contract test_party_instance test_party_loot
+test_room_board test_dungeon_second_beat probe_dungeon_front_door
+play_dungeon_run` -- **9 passed, 0 failed**; `--set data` **52 passed, 0 failed**.
+
+**The one red this round produced, and its cause.** `bout_ratings.tres`
+authored `id` while `BoutRatingData` had only a `DATA_ID` const, so the value was
+dropped on load and `test_data_naming_lint` called it a phantom field. The schema
+declares `@export var id` now, the same way `combat_balance_data.gd` does.
+
+Open from this round, in order: the market has no mail/COD, no bid, no expiry
+and no category browse; the room board's status line does not yet SHOW the loot
+rule (the service can answer it); `InstanceService.join_refusal_for(zone_id,
+null)` errors `Invalid operands 'String' and 'Nil'` at `zone_data.gd:140` for a
+board opened with no local body (pre-existing, named by a lane); `forest_meadow`
+and `dark_highlands` still have no offer of their own, and the six unwired quest
+bridges (ESCORT/DEFEND/DELIVER/USE_ITEM/REACH_LEVEL/ACHIEVE_STEP) are still a
+code lane; housing has no plot catalog, no persistence and no panel.
+
+## 2026-12-13b -- round 101: the ring was CULLED, attack had no key, and a phone gets 44 px
+
+Round 100 was committed `4ae2f9ae` and pushed to `cairn` (`7f10c628..4ae2f9ae`).
+Five lanes took the two audits and the ring caveat.
+
+1. **The target ring was not faint. It was CULLED.** The built material set
+   shading, emission and transparency and nothing else, so Godot's default
+   `CULL_BACK` applied and the annulus's winding faced AWAY from any camera above
+   it: the ink never reached a pixel. `cull_mode = CULL_DISABLED` and the same
+   4.52 m shot draws a clear arc. The colour was a second, smaller defect: round
+   99's gate graded `Color(0.2, 0.9, 0.3)`, a green NO schema ships, while the
+   enemy ink is `target_enemy.tres`'s red, which at 0.29 alpha cannot clear a
+   2.3x night floor (measured 1.78x) and is 1.02x the day grass. `highlight_ink()`
+   now lifts an authored hue to a luma floor 0.55, graded across all EIGHT shipped
+   schemas: worst night 2.49x, worst day 1.23x, 39 levels of colour separation,
+   hue preserved. Receipt: **500 ring-ink pixels targeted, 0 untargeted**, bbox
+   x 365-434, mean (151,68,67) on grass (34,53,38) = 4.4x, with the portal at
+   x~277 OUTSIDE the x 345-455 window -- the number is the ring's this time.
+   Found on the way: a VACUOUS section in the gate itself (`_receipt_law()` was
+   called without `await`, so its coroutine died at the first frame and 48 checks
+   graded that section zero); it is 54 checks, all green.
+2. **Attack had NO key, and the law was inert.** `key_attack` was `NO_KEY`,
+   `project.godot`'s `attack` action had `events: []`, and only the LMB edge
+   pressed it -- and the value the boot actually reads
+   (`account_settings_defaults.tres`) held a SECOND copy at `-1`. Attack is **Z**
+   (the last free letter, the one the deleted `sit` row held) and the record says
+   90. Also: `open_agents` **F10** and `open_report` **F11** (two panes with no
+   door), ESC in `SHARED_KEYS` with the existing tie-break, the dead
+   `take_screenshot` action (F12, nothing polled it, and F12 is the admin
+   toolbar) DELETED, the Admin/Debug rows read the law instead of a literal
+   `[A]`/`[D]`, and a focused bag cell answers `ui_accept` and steps the 5-column
+   grid with the arrows. A booted hero also arrives DEAD-LATCHED in the bench
+   boot (`HealthComponent._is_dead`) -- the gate revives it, but that is worth a
+   look.
+3. **A phone can now hit its buttons.** The safe area was read ZERO times in the
+   tree; it is one helper now (`safe_insets()` from
+   `get_display_safe_area()` + the stretch scale) and the stick's home and every
+   cluster button are seated inside it. Tap targets: `tap_floor()` is 44 PHYSICAL
+   px in canvas units -- **70.4 units at 800x360** (where the authored 56-unit
+   chip was 35 px) and 44.0 at 1280x720, so the floor never shrinks. A 40 px
+   notch inset moves the stick 64 canvas units in; 0 of 361 sampled spots fall
+   outside the canvas after the clamp. The drag-vs-tap law is the stick's own:
+   buttons are `MOUSE_FILTER_IGNORE`, a down ARMS a press, a move past 8 physical
+   px turns it into a look, a release inside the slop taps, and a hold commits
+   after 60 ms so hold-to-repeat survives.
+4. **Touch mode followed the OS, not the hardware.** `touch_hud_capable()` was
+   `touchscreen AND (web|mobile)`, so a Windows or Linux 2-in-1 with a real
+   touchscreen never mounted the stick; and the mode was set once at boot. It is
+   the hardware now, GHOST presses are ignored through `PointerLaw.is_ghost`, a
+   real finger switches to TOUCH and a real mouse press switches back, exactly
+   once per change. Chat has a `ChatSend` chip in the dock's input row that
+   calls the SAME door Enter does. 24 legs; the gate's own trap is recorded: an
+   invalid call still exits 0, so it now requires a minimum leg count.
+5. **The product audit, against the PRD.** 13 pillars: combat, social, PvP,
+   dungeons, world, UI, moderation and accessibility EXIST; progression, quests,
+   economy, mobile and persistence are PARTIAL; and the ten gaps that most block
+   a solid product, in player-impact order: **no player market** (0 auction or
+   marketplace code), **no housing a player can reach** (runtime-only, no plot
+   catalog, no persistence, no panel), **content depth** (33 quests, 32 enemies,
+   14 zones on a 20 km planet), **a group enters a dungeon with NO loot rule**,
+   **dungeon joins bypass `InstanceService`**, **no ranked or season layer**,
+   **host authority proven for casts and movement only**, plus the keyboard and
+   phone gaps this round closed. Six quest objective types have no bridge
+   (ESCORT/DEFEND/DELIVER/USE_ITEM/REACH_LEVEL/ACHIEVE_STEP) and 6 of 32 enemies
+   author no resists.
+
+Gates, each red before its fix: `test_target_ring` 54 checks (the cull leg
+cannot pass on HEAD -- no pixel at all), `test_keyboard_loop` (new) 32 checks,
+**9 red**; `test_touch_targets` (new) 28 checks (hard red: `tap_floor_canvas`
+not found); `test_touch_mode` (new) 24 legs (red by an invalid call, and the
+gate now refuses a short run). Regression: `test_target_ring test_world_labels
+test_target_frame_readout test_targeting_history test_grass_night
+test_panel_a11y`; `test_keyboard_loop test_keybinds test_hud_hotkeys
+test_account_settings_record test_input_law test_menu_keys test_ability_keys
+test_ultimate_slot test_settings_take_effect test_panel_tab_ring
+test_inventory_readout test_ui_alive test_panel_openers` -- **13 passed,
+0 failed**; `test_touch_targets test_touch_live test_splash_to_play
+test_ui_theme test_ui_buttons test_web_input_bridge` -- **6 passed, 0 failed**;
+`test_touch_mode test_touch_hud_gate test_touch_live test_chat_dock
+test_input_law test_splash_to_play` -- **6 passed, 0 failed**; `--set smoke`
+**19 passed, 0 failed**.
+
+Open from this round, in order: the tap floor is applied to the touch cluster
+and the knob only -- the menu bar's 24 rows still size in canvas units (one
+`UIStyles.tap_floor()` call would cover them); `highlight_seat` lifts along world
+Y, not the body's radial (+0.08 m error, and `test_world_labels` asserts the
+world-Y form, so both must change together); the touch HUD does not hide when a
+mouse takes over; no day frame of the ring was read (the sky clock sat at night);
+the new Agents/Report rows and the bag's number row are unmeasured by eye.
+
+## 2026-12-13a -- round 100: the five unrun sets, two mobile audits, and both blobs named
+
+Round 99 was committed `7f10c628` and pushed to `cairn` (`afa2b1d4..7f10c628`).
+The user asked for the five sets no round had run, an audit of mobile and of
+keyboard/mouse, and a look lane for the two unknown ground objects.
+
+1. **Five sets, 250 tests, two reds -- both at a real cause.** `--set data` 52,
+   `--set economy` 45, `--set frame` 57, `--set net` 43 -- all 0 failed;
+   `--set instances` 51 of 53, two reds, both fixed. Red 1: `test_zone_call_sites`
+   still judged `hud_integrator._get_current_zone`, a function round 96 DELETED,
+   and had no row for the new `minimap.set_zone_id` -- the frozen list was
+   updated, not the gate loosened. Red 2 was a live bug plus two stale legs:
+   `hud_services._on_player_entered_zone` read `zone.zone_id`, and no `ZoneData`
+   has that property (its id is `id`), so the zone door handed the minimap `""`
+   on EVERY zone change and the plaque read `No zone` until the per-frame tick
+   corrected it; the same door could toast the schema placeholder `Entered:
+   Unknown Zone`. It reads `zone.id` and takes its words from `ZoneLabelLaw` now,
+   and a new leg with a negative control pins it. The two legs graded the one
+   visible toast slot, which is height-limited at 800x450, so a fresh refusal can
+   wait in the face's own book behind a zone hello -- they use the file's own
+   `_toast_reason_seen` door now.
+2. **A phone can reach every pane; the defects are size and hardware.** The
+   audit's rank 1: **NO safe-area read anywhere** (`get_display_safe_area` has 0
+   matches in the tree), while the stick sits at 0.14/0.72 and the cluster
+   reaches x 0.955. Rank 2: tap targets are CANVAS units, so a 48-unit chip is
+   **24 physical px** at an 800x360 window (the only touch compensation scales
+   fonts, not boxes). Then: no touch door for `target_next`, the cluster covers
+   skills 1-4 only, `_setup_touch()` sets one mouse filter and nothing else, the
+   touch mode is AND-gated (touchscreen AND web/mobile) and never re-decided, a
+   look drag that starts on a button PRESSES it, and chat has no send button.
+   Pane reach itself is sound: every `UIPanel` has a close X.
+3. **Keyboard gaps, ranked.** Rank 1 is not a speed gap but a lock-out: **basic
+   attack has NO key at all** (`key_attack` is `NO_KEY`, the InputMap action's
+   `events` is `[]`, and only the LMB edge in `input_manager.gd` presses it), so a
+   keyboard-only player can cast 1-8 but cannot swing. Then: bag slots are
+   pointer-only (a focused slot has no `ui_accept`), the Admin and Debug rows
+   print literal `[A]`/`[D]` (A and D are move), `take_screenshot` (F12) is
+   bound to an action nothing polls, ESC is two bindings in two sources that
+   `SHARED_KEYS` does not name, and the `agents` pane is registered with NO
+   door. Proven keyboard-only: move, sprint, crouch, dodge, jump, target, cast,
+   quest accept/turn-in, buy/sell, craft, rooms, respawn, close anything.
+4. **Both blobs are ONE object: the dungeon portal's placeholder visual.**
+   `_build_portal_visuals()` (`globe_world.gd:1294-1317`) builds a `TorusMesh`
+   (3.0 m across) with a green emissive material 1.6 m up plus an `OmniLight3D`
+   (0.30, 0.85, 0.45; energy 1.6; range 8 m), seated by `world_content_main.tres`
+   at bearing 175 deg, 12 m out. The mint blob is the torus (parallax 20 px at
+   spawn, 93 px at ~10 m, 285 px at ~3.4 m -- two distances resolve it at 3.0-3.3
+   m, not a 5.2 m canopy); the green glow is the same portal's light pool; the
+   dark ring under it is the torus's own SHADOW. **And a caveat that reopens
+   round 99:** the portal stands 12 m from spawn in the dummy's direction, so the
+   round-99 "ring" receipt (32,177,95 at 4.2x) was very likely the PORTAL. In a
+   clean test the dummy at 9.4 m showed NO ring under its feet, and the ring's
+   own ink is red at 0.29 alpha, which over green grass is a muddy brown. The
+   ring is now the next round's first job, and its gate's pixel receipt must be
+   taken with the portal hidden or far away.
+5. **Two pane claims were measured, and one was false.** The equipment tab's 16
+   rows ALREADY scroll (content 720 px in a 434 px body) and the last row is
+   reachable -- round 98's "clipped row" was a row cut MID-SCROLL, not a clipped
+   box; the gate now proves which. The HUD scene ships NO `DialogUI` (the panel
+   is `MenuManager`'s only), so the "duplicate" was a stale comment, not a node;
+   a guard keeps it that way. The clock did lag the world: `minimap.gd` seeded
+   the words once and listened only to a PHASE signal. It has `write_clock(hour,
+   minute)` on the existing 2 Hz readout tick now, so the plaque moves every
+   minute (14 checks, 03:30 -> 03:31 with zero phase events).
+
+Gates: `test_refusal_surface` (+1 leg with a negative control),
+`test_zone_call_sites` (frozen-list rows), `test_equip_pane_rows` (+2 sections),
+`test_minimap_clock_tick` (new) 14 checks, **3 red** with the tick removed.
+Regression: `test_equip_pane_rows test_clock_readout test_compass_band
+test_panel_openers test_interaction_pipeline test_ui_alive test_panel_a11y
+test_character_panel_tab_nav test_character_panel_readability
+test_dialog_flow_live test_ui_theme` -- **11 passed, 0 failed**;
+`test_refusal_surface test_zone_call_sites test_zone_announce test_hud_edges
+test_hud_signal_wiring test_menu_keys test_ui_service_calls` -- all green.
+
+Open from this round, in order: the target ring does not read (and its gate's
+pixel receipt measured the portal -- fix the receipt, not the claim); basic
+attack has no key; no safe-area insets; tap targets are canvas units; no touch
+door for `target_next`; the admin/debug rows print `[A]`/`[D]`; the `agents`
+pane has no door; a look drag presses the button under it; chat has no send
+button on touch. Two design calls for the user: the dungeon portal is a
+PLACEHOLDER visual (a torus and a lamp) standing 12 m from where a hero boots,
+and the toast face shows the oldest queued line first, so a refusal the player
+just caused can wait behind an older hello.
+
+## 2026-12-12v -- round 99: you cannot moderate yourself, the ring reads at night, the clock is the world's
+
+Round 98 was committed `afa2b1d4` and pushed to `cairn` (`a4bdf0ea..afa2b1d4`).
+Four lanes took the frame's rank-1 to rank-4 defects.
+
+1. **A self-target offered `Ban Player`.** Three faults, not one: the tooltip
+   built its chips from `schema.available_actions` and so SKIPPED the permission
+   filter `TargetingManager.get_available_actions_for()` already owns; nothing
+   refused a moderation verb aimed at the reader's own body (an offline host
+   holds ADMIN 100); and `target_tooltip.gd:472` carried
+   `if _requires_permission(action_id) and false:` -- a gate that never ran --
+   whose `_requires_permission` listed ids that do not exist (`kick`, `ban`).
+   The manager now owns `SELF_REFUSED_ACTIONS` / `is_self_target()` /
+   `is_self_refused()`, and `execute_action_on` refuses with `You cannot use Ban
+   Player on yourself.` (code `self_target`) or `Insufficient permissions: Ban
+   Player needs permission level 100.` (`INSUFFICIENT_PERMS`). On HEAD the frame
+   leak was measured: `leaked=[report, mod_mute, mod_kick, mod_lookup, admin_ban,
+   admin_restrict]`. The frame's "full-screen black slab" was the panel sizing
+   to content: 12 chips in one HBox are ~1080 px wide. They are a 2-column grid
+   inside the authored 310 px panel now.
+2. **The red HP was the target frame, not the plate.** `floating_name.gd` draws
+   no health line; `target_frame.gd:229` pinned the readout to
+   `UIStyles.COLORS.error` at build time while the bar beside it painted
+   `success`. One ramp, `health_ink_key(hp, max_hp)`, now feeds BOTH the bar fill
+   and the readout ink (`success` > half, `warning` > a quarter, `error` below):
+   60/60 drew `(1.0, 0.3, 0.3)` and draws `(0.2, 0.8, 0.3)`. The unreadable blue
+   block beside the name was `FactionIcon`: all three authored textures are the
+   same blue-violet mark on the same dark plate (friendly (103,126,246), hostile
+   (110,127,233), neutral (116,120,212)), so it named no relation -- removed. The
+   NAME ink already carries the relation from the palette.
+3. **The target ring had three causes, and now one frame proves it.** The ink
+   composited to 2.11x the night ground's luma (a decal needs 2.30x), the band
+   was 16 % of the radius (a hairline), and the mesh is an annulus in local XZ,
+   so on a sphere it is parallel to the ground ONLY at the +Y pole. Now alpha
+   0.29, pulse 0.9..1.5, band 0.22, lift 0.08, and a new `highlight_basis` maps
+   the mesh's +Y to the body's own radial up (a body 45 deg off the pole: dot
+   1.0000). A live 800x450 frame was re-read: the ring is a clear green ellipse
+   under the dummy at 21.39 m, brightest pixel **(32,177,95)** = luma 124 against
+   ground **(19,35,29)** = luma 29.5, **4.2x**. The pale mint blob was narrowed
+   by projection to canopy size (19 px at 100 m; a 5.2 m crown is 15.2 px, a
+   bush 1.8 px) and is still UNIDENTIFIED -- open, not closed.
+4. **The clock said `12:00` at midnight.** The label was a literal, and
+   `WorldService.time_changed` fires only when the PHASE flips, never hourly. The
+   words are a pure law now (`clock_readout.gd`, 24-hour, `--:--` is not a time),
+   seeded from `get_current_hour()` + `world_time_minutes`: midnight `00:30` and
+   afternoon `13:30` are two different strings where HEAD printed `12:00 AM` and
+   `01:00 PM`. The compass heading is `312` + degree sign + ` NW`, moved from the
+   `caption` rung to `small` (12 px), and the band gained a lead cell so the
+   readout's rect lies INSIDE it instead of floating beside it.
+
+Gates, each red on HEAD: `test_self_target_menu` (new) 26 checks, **7 red**;
+`test_target_ring` (new) 15 checks (red by NOT COMPILING); `test_clock_readout`
+(new) 16 checks; `test_compass_band` 23 checks (three legs restated because they
+encoded the old shape); `test_target_frame_readout` 47 checks (**4 red** on the
+HEAD frame); `test_world_labels` 45 checks. Regression together:
+`test_self_target_menu test_target_ring test_clock_readout test_world_labels
+test_compass_band test_target_frame_readout test_ui_theme test_panel_a11y
+test_walk_reach test_starter_kit_live` -- **10 passed, 0 failed** (46 s).
+
+Two lanes wrote `targeting_manager.gd` in the same round (the self rule and the
+ring). Both survived, and the measured collision is recorded: the ring lane
+raised `HIGHLIGHT_ALPHA` to 0.30 first, which failed `test_world_labels` by one
+float32 epsilon (`0.30000001 > 0.3`); it settled on 0.29. That is the cost of
+parallel lanes on one file and the reason the next round should give that file
+one owner.
+
+Open from this round, in order: the pale mint ground blob (canopy-sized, owner
+unproven); a soft green ground glow below the ring, seen in the same frame and
+not identified; the equipment tab's 16-row layout has never been read by eye;
+the compass band, the clock and the plate/ring colours were measured, not seen
+(only the ring got a frame); the plaque clock can lag the world by up to an hour
+within one phase because nothing ticks it.
+
+## 2026-12-12u -- round 98: the pane shows what is worn, the walker goes round, four sets are run
+
+Round 97 was committed `a4bdf0ea` and pushed to `cairn` (`ad3af8d2..a4bdf0ea`).
+
+1. **The equipment pane hid six wearable slots.** `Item.EquipSlot` has 31
+   values (16 fillable + 14 capacity lanes + NONE) and `character_panel.gd`
+   listed 10. Missing: **SHOULDERS, ARMS, CLOAK, BELT, TABLET, BREATHER**. Authored
+   records use `0..9, 11..16`, so every one of those could be worn and none could
+   be seen: ten rows read `[Empty]` on a hero wearing the guaranteed tablet. It
+   is 16 rows now, each named `Equip_<slotId>`, painted by ONE loop that writes
+   the text and the announced name together, and `_show_tab` repaints the tab
+   (a panel opened after creation used to stay blank). The tablet row reads
+   `Wayfarer's Tablet`, announced `Tablet: Wayfarer's Tablet`.
+2. **The rig walked into things.** Round 97's steered hold stalled at 11.2 m and
+   ~4.0 m. Reproduced with a 12 m wall 6 m ahead: **20 flat samples at 7.25 m**
+   over 300 frames, and the wire said `moving=false speed=0.000`. `session.mjs`
+   now owns a bounded detour -- 55 deg to one side (alternating), 700 ms, at most
+   6 attempts -- driven by the wire's own distance and bearing, never a timer.
+   Measured: escape from the stalled state reaches **2.71 m after 2 detours and
+   170 frames** (inside Strike's 2.8 m), with **zero samples inside the wall's
+   box**; an unreachable target ends at 7.39 m after 6 detours and returns
+   `timed out walking into reach (last 7.39 m)`, not a hang. A 3.2 m wall was
+   tried first and the body slid round it by itself, so the gate records why the
+   wall is 12 m.
+3. **Four area sets were run for the first time since round 90.** `--set ui` 164
+   tests (**1 red, fixed**), `--set combat` 57, `--set agent` 10, `--set world`
+   167 -- **all 0 failed** afterwards. The one red was a source scan tripping on
+   a COMMENT that named a real file (`minimap.gd:1244` mentions
+   `hud_services.gd`), the same trap `test_ui_service_calls` documents: the scan
+   now strips comments and fails only on a real read form, with all three defect
+   forms still matching.
+4. **Five more frames were read, and they found eight defects.** The grass fix
+   HOLDS by eye (brightest grass pixel (120,124,87) at 1.5x the ground, against
+   round 95's (202,204,166) at 6.7x) and the compass IS one band. The frame's
+   worst finding is not a look: **targeting YOURSELF opens a full-screen black
+   panel offering `Report / Mute / Kick / Look Up / Ban / Restrict Player` over
+   the world.** Then: full-health HP text is RED (`floating_name.gd` does not
+   grade the ink by ratio); the plate's left marker is an unreadable blue block;
+   no target ring is visible on a body at 13.4 m (alpha 0.22 at night); the
+   compass readout is small, dim, sits OUTSIDE the band and has no degree sign;
+   the minimap clock reads `12:00` at midnight with no AM/PM; and a pale-mint
+   ground ellipse ~100 m out is still unidentified.
+
+Gates: `test_equip_pane_rows` (new) 25 checks -- red on HEAD by NOT COMPILING
+(`Cannot find member "CAPACITY_LANES"`); `test_walk_stall` (new) 17 checks
+(150 s, mostly the bench boot). Regression: `test_equip_pane_rows
+test_gear_visible_law test_inventory_readout test_panel_a11y test_ui_theme
+test_ui_buttons test_starter_kit_live test_character_panel_tab_nav
+test_character_panel_readability` -- **9 passed, 0 failed**; `test_walk_reach
+test_walk_ground test_agent_verbs test_agent_door_honesty test_host_reach
+test_seat_frame` -- **6 passed, 0 failed**.
+
+Open from this round, in order: a self-target opens a pane with admin verbs
+(the frame's worst defect -- it is a permission gate, not a look); full-health
+HP ink is red; no target ring reads at night; the compass readout is outside its
+band and degree-less; the clock says `12:00` at midnight; the equipment tab's
+last row was clipped in the pre-fix frame and the 16-row layout has NOT been
+read by eye; the JS detour has no self-test pinning `stallSide` or the
+milliradian conversion, and it has not run in a real browser.
+
+## 2026-12-12t -- round 97: clear ground at every structure, a walk that aims, a hero that is armed
+
+Round 96 was committed `ad3af8d2` and pushed to `cairn` (`995bdcb1..ad3af8d2`).
+The Cloud runner restarted a second time inside this round; four lanes resumed
+and finished.
+
+1. **The moon gate stood in a scatter stone.** `probe_spawn_dressing` was red on
+   HEAD (`nearest stone at 3.4 m`) and no round had owned it: the scatter law
+   refuses blockers inside the settlement RESERVE (75 m) but the authored belt
+   stands 240-320 m out. `VillageProps.structure_seats()` now returns the
+   directions its own builders walk (one `_reach_floor` for both), so a moved
+   beat moves its clearance, and `TerrainProvider` keeps `STRUCTURE_CLEAR_M` 6 m
+   (metres, not the reserve's own convention) at every seat it does not already
+   own. Measured: the moon gate's nearest stone **3.4 -> 9.0 m**; 3 m in refused
+   **9 of 9**, 8 m out allowed **9 of 9**, the boundary exact at 5.9 in / 6.1
+   out. Honest note: FOUR of the nine seats belong to earlier laws (the Concord
+   pair is inside the reserve, two capitol seats stand on the cartway), so the
+   new clearance owns five -- the first draft of the gate demanded all nine and
+   red-flagged working ground. The gate now asserts each seat is owned by ONE
+   named law, and that the clearance owns more than zero.
+2. **A walk could not aim, so it never arrived.** The agent door published no
+   facing, so a rig held FORWARD and hoped: a straight hold plateaued at 24.3 m
+   over 14 bursts. `_player_block` now publishes `facing_deg` (the body's own
+   `look_yaw`) and `_target_block(player)` publishes `position`, `distance_m`
+   and `bearing_deg` from the body's own static `facing_yaw` -- no second copy
+   of the tangent law at the wire. Measured on the real globe body: facing 0.00
+   deg = `look_yaw` 0.00, bearing 90.00 = `facing_yaw` 90.00, distance 6.00 =
+   measured 6.00; a steered hold closes **6 m -> 2.38 m in 300 frames**, inside
+   Strike's 2.8 m, while the control that never re-aims OPENS 12.2 -> 31.1 m. So
+   the plateau was AIM, not input. A second, world-side stall remains and is
+   named: the straight line stops at 11.2 m and again at ~4.0 m (a blocker), so
+   the next lane needs a navigator that steps around a stall.
+3. **The compass is one band.** It drew as three detached chips with no
+   degree readout. `CompassTape` (a new pure module) holds `band_rect`,
+   `heading_text`, `point_for` and `normalise`; the band is one Panel in its own
+   CanvasLayer (layer 9, so the centre-anchored target frame still wins the
+   middle), painted by `UIStyles.create_solid_style(UIStyles.scrim(0.5), "sm")`,
+   and the readout only rewrites when its words change (`0 N`, `90 E`). 19
+   checks: band `320..960` against the tape strip `320..960`, every visible mark
+   inside it, the readout moving with the facing, its size the `caption` rung.
+   The LOOK is unverified -- no frame was re-read after this change.
+4. **A fresh hero carried its only weapon in the bag.** The kit was never
+   missing: a live journey logged `Granted 2 items to offline_31363 (role=2,
+   class=human_warrior)` and `Gave 150 gold`. The body looked bare because
+   `_give_starter_item` auto-equipped only the TABLET, so the arming sword sat
+   in slot 1 with an empty hand. It now equips a granted item into an EMPTY slot
+   (never over a worn item, never twice), and the tablet keeps its own door.
+   Found beside it: `character_panel.gd`'s `EQUIP_SLOTS` has NO ROW for
+   `Item.EquipSlot.TABLET`, so the one item every hero has equipped is invisible
+   on the Equipment tab -- ten rows read `[Empty]`. That list is the sheet's own
+   data and is the next UI lane.
+
+Gates: `test_structure_clearance` (new) red on HEAD (`3.4 m`, `4 of 9`),
+`test_walk_reach` (new) 14 checks, **3 red** with the two wire fields removed,
+`test_compass_band` (new) 19 checks (red proof is structural: HEAD's
+`compass.gd` has 0 references to `TapeBandLayer`), `test_starter_kit_live`
+(new) 14 checks, **2 red** on the HEAD service. Regression:
+`test_structure_clearance probe_spawn_dressing probe_prop_layer
+test_prop_ground_agreement test_village_frames test_bench_boot_law
+test_grass_carpet_settles` -- **7 passed, 0 failed**; `test_walk_reach
+test_walk_ground test_agent_verbs test_agent_door_honesty test_host_reach
+test_seat_frame test_agent_wire_verbs` + three lints -- **10 passed, 0 failed**;
+`test_compass_band test_compass_always_on test_compass_heading_law
+test_compass_waypoint_pin test_ui_theme test_ui_buttons test_panel_a11y
+test_hud_layout test_hud_edges` -- **10 passed, 0 failed**;
+`test_starter_kit_live test_character_fresh_kit test_starter_readiness
+test_offline_persistence test_gear_equip_path test_inventory_stack_weight
+test_equipment_capacity test_gear_visible_law` -- **8 passed, 0 failed**.
+
+Open from this round, in order: `character_panel.gd` `EQUIP_SLOTS` has no TABLET
+row, so the guaranteed tablet is unshown; the walker needs a stall-escape (the
+straight line stops at 11.2 m and 4.0 m against a blocker); `steerYawMilli` in
+`session.mjs` has no self-test pinning the degree-to-milliradian unit (a wrong
+unit there is a silent 17x turn); the compass band, the gold guard plate and
+the night grass have NOT been read in a frame since they changed.
+
+## 2026-12-12s -- round 96: the frame's own eyes, and the three things they caught
+
+Round 95 was committed `995bdcb1` and pushed (see below). Round 96 took the
+three defects a HUMAN-VISIBLE frame proved (round 95's look lane read seven
+frames at 800x450 on Vulkan/lavapipe) and fixed them at one owner each.
+
+1. **The grass had NO NORMALS.** `PropLayer._shared_grass_mesh()` sets VERTEX
+   and COLOR through a `SurfaceTool` and never sets NORMAL; `_grass_material()`
+   is a LIT `StandardMaterial3D`. A lit surface with no normal has no light
+   term, so the blades were never shaded and read as **near-white sticks** at
+   night. Measured: 0 normals on 15 vertices. Every blade vertex now carries
+   the seat's own radial direction (model +Y IS the surface normal), so the
+   grass and the ground are lit by the same dot product -- no constant. Pixel
+   receipt, read by eye: the brightest blade went from **(202, 204, 166)** cream
+   at 6.7x the ground to **(88, 110, 103)** green at 2.4x.
+2. **Two HUD surfaces named different zones.** The minimap plaque said `Dark
+   Highlands` while the tracker said `STARTER PLAINS` in the same frame, and the
+   plaque's rows were `clip_text`, which loses BOTH ends of a centred label
+   (`TARTER PLAIN`) and cuts a word with no marker (`Quest: General Mea`). New
+   `ZoneLabelLaw.text(zone_id, display)` is the one resolver; the minimap takes
+   a zone ID, the tracker title trims with `OVERRUN_TRIM_ELLIPSIS` (a Label
+   paints its whole text past its box: a 55-char name needed 422 px in a 330 px
+   box), and `HudIntegrator._get_current_zone`, which invented `Meadowhaven`, is
+   deleted. Honest note: the TRACKER is not clipped by the frame edge -- the
+   lane printed its rects (800x450 `[P:(460,296) S:(330,146)]`, 1280x720
+   `[P:(940,296) S:(330,298)]`) and the clipped line in the crop was the minimap
+   plaque, which is what it fixed.
+3. **A nameplate was a private look, and a green ellipse was a strobing ring.**
+   `floating_name.gd` carried a hand-typed size ladder and private colours, so a
+   `Town Guard [1]` plate drew 20 px (not a rung; `snap_font(20)` = 18) in a
+   hostile salmon while the guard's own face was friendly. Each kind now reads an
+   authored rung (`body`/`label`/`display` -> 16/18/24) and a palette ink, and
+   `plate_kind_for(host, requested)` follows the body's own face, so a guard is
+   gold. The bright green ellipse was the TARGET RING: `TargetingManager`
+   allocated a new material, a new 32-segment mesh AND a new looping tween on
+   every targeting update, pulsing emission to 3.0. It is one material, one
+   mesh, one tween, alpha 0.22 / emission 1.0, seated at `body + 0.05` by a named
+   law.
+
+Gates, each red on HEAD: `test_grass_night` (new) 13 checks, **5 red** ("0 of
+15" normals, blade 0.0000 lit vs ground 0.9749); `test_hud_edges` (new) 23
+checks, **4 red**; `test_world_labels` (new) 31 checks -- red on HEAD by NOT
+COMPILING (`Cannot find member "KIND_RUNG"`), which is the strongest red a gate
+can print. Regression: `test_grass_night test_night_visibility
+test_prop_ground_agreement test_village_look test_grass_carpet_settles
+probe_prop_layer` -- **6 passed, 0 failed**; `test_hud_edges test_quest_tracker
+test_toast_viewport test_hud_layout test_panel_a11y test_ui_theme
+test_hud_signal_wiring` -- **7 passed, 0 failed**; `test_world_labels
+test_targeting_history test_a11y_target_despawn test_target_frame_schema
+test_target_frame_readout test_guard_system test_hit_feedback` -- **7 passed,
+0 failed**.
+
+Open from this round, in order: a boss plate is now 24 px where it was 32 (the
+ordering law holds, but this is a look decision that needs a frame); the minimap
+cannot be instantiated in a `--script` run, so its legs are source laws and the
+live plaque text is unproven by any test; the DAY look of the grass was not
+re-read (the sky clock follows real time), so only night is pixel-proven;
+`hud_layer.tscn` and `MenuManager` each build a `DialogUI` (one stands down via a
+flag) and that duplicate is a cleanup.
+
+## 2026-12-12r -- round 95: one blow is one threat entry, the pane stops inventing, and the frame is read
+
+Rounds 93-94 were committed `0d3fea1c` and pushed to `cairn`
+(`1eb10caa..0d3fea1c`). Four lanes:
+
+1. **One blow wrote the threat table twice.** The receiver's own damage door is
+   the law (`Enemy.take_damage` records its attacker weighted by the health it
+   lost, on every path); `enemy_ai`'s mirror onto the SAME table was the second
+   write, so a delta 18 read 36. Both AI paths now compare the victim's table
+   before and after and write only when it did NOT move -- a state comparison,
+   not a flag -- so a body with no threat door is still recorded once, and a
+   zero-damage hit still starts the fight. Measured: prey 532 -> 514, wolf table
+   **18**, prey table **18**. One assertion was RESTATED because it froze the
+   defect: leg 6 asserted `prey_threat == delta * 2`.
+2. **A pane invented dialogue.** With no service, `dialog_ui` painted
+   `Hello, traveler!` and two fabricated replies, so a player read words the NPC
+   never said. It now opens and says `Dialogue is unavailable: no dialogue
+   service is running.` with no choices; the demo reply paths are deleted. The
+   world map's placeholder kept a 4 s timer that hid its own `Charting the
+   world...` label and left a flat fill that reads as sea: a failed bake now
+   keeps the warning (no timer), and a late bake clears it to `Chart ready`. The
+   follow cue is announced (`Leader SE, 12 m away`) and stays out of the Tab
+   ring.
+3. **The timing table was 71 rows short.** `test_groups_plan.py` failed
+   `every test in the plan has a timing row -- 72 unweighed`; 71 real `--record`
+   numbers were added (610 -> 681 rows) and the planner now names **2**
+   unweighed: `probe_spawn_dressing` (RED, below) and `test_threat_applied`
+   (green now, recorded later). Trap found: the runner TRUNCATES the timing file
+   before a `--record` run, so a batch wipes every other row unless the file is
+   backed up and merged.
+4. **The frame was read by eye for the first time since the bodies changed.**
+   Seven frames at 800x450 (night, 284 m out, the character sheet, ±34 deg
+   pitch) plus six 4x crops. What the frames PROVE: the character sheet is
+   complete and clean (tabs, 20 numbered slots, `Gold: 150 Weight: 0/100`); the
+   target frame is legible (`Training Dummy / HP 5000 / 5000`); the bag is EMPTY
+   on a level-1 hero with 150 gold; the client is FIRST PERSON, so no frame can
+   judge the hero's body or gear; the compass draws as detached chips with no
+   degree readout; the village wall is an untextured slab whose base does not
+   meet the ground; and a straight walk plateaus at **24.3 m** from the dummy
+   over 14 holds, so naive homing never got inside the 3.0 m reach. Two of
+   those (grass, zone plaque) are fixed in round 96; the rest are the next
+   look lanes.
+
+Gates: `test_threat_applied` 30 checks (red proof: 2 FAIL with the guard
+removed), `test_pane_fallbacks` (new) 20 checks (**3 red** before). Regression:
+`test_threat_applied test_aggro_system test_enemy_attack_loop test_combat_loop
+test_enemy_kits test_host_reach` -- **6 passed, 0 failed**; `play_vertical_slice`
+PASS; `test_pane_fallbacks test_dialog_flow_live test_dialogue_ui_flow
+test_panel_a11y test_follow_cue test_world_map test_world_map_chart
+test_ui_alive` -- **8 passed, 0 failed**.
+
+Open from this round, in order: **`probe_spawn_dressing` is RED** and was red
+before this round's edits -- `B1 VillageMoonGate keeps its ground (no blocker
+within 6 m)` measured `nearest stone at 3.4 m`, so the scatter law refuses
+blockers inside the settlement reserve (75 m) but not beside an authored
+structure at 320 m; the fix is a structure-seat clearance in the one scatter
+law, not a wider reserve. Then: the client is first person and no frame can
+judge the hero; the compass has no band or degree readout; the village wall is
+untextured with a torn edge; a deferred kit cast still writes nothing on the
+ATTACKER's own table for that call.
+
+## 2026-12-12q -- round 94: the three loops pass, and a creature body is the size it says
+
+Rounds 93 and 94 are one commit: the Cloud runner restarted inside round 93 and
+left four lanes' edits in the tree, so the round was verified and closed
+together with the round that followed it.
+
+1. **The three headless loops pass, and the one red leg was the TEST's fault.**
+   `play_vertical_slice` **42 checks, 0 failed** (83 s), `play_world_loop`
+   **10/10** (33 s), `play_dungeon_run` **12/12** (45 s). The slice was red on
+   `second place -- a kill from the new zone's own roster pays...`: the hero was
+   DEAD when the beat arrived (the journal beat spawns hostile boars 1.5 m from
+   a level-1 hero), and `KillRewards` correctly pays nothing to a dead credit
+   holder. The beat waits on the hero being alive now (bounded 12 s) and polls
+   the reward on state. Three silent holes closed the same round: beat 17 had no
+   `else`, so a panel that failed to load deleted the whole claim and the run
+   stayed GREEN; beat 19 graded beat 12's boss, a body from a different room, so
+   it could pass while room A's boss stood alive; and `slice_harness._finish()`
+   was not latched, so a slice that called it inside `stages()` printed its
+   verdict twice.
+2. **The cast door's refusal shape is public and has no alias.**
+   `CombatSystem._refused` -> `refused`, four internal calls and two doors
+   (`player_base._refuse_press`, `a11y_service._speak_swing_refusal`) updated;
+   `grep -rn '._refused(\|"_refused"' game/` answers nothing. The round-90
+   leftover in `test_player_base.gd:140` (`_check(true, ...)` on an empty bar) now
+   asserts the exact words -- `You have no skill.` for slot 0 and slot 99 -- and
+   that `skill_refused` fires ONCE with code `cannot_cast` and the same sentence.
+3. **The halved `box()` was in five enemy generators, so 31 creature bodies drew
+   box parts at half size.** New `scripts/model_primitives.py` owns the one
+   `box()`; `npc_body_lib.py` re-exports it (the round-93 NPC bodies are
+   untouched and their gate still passes), the wolf, bandit and boar generators
+   alias it, `gen_enemy_models.py` keeps a thin wrapper for its EdgeSplit, and
+   `gen_training_dummy_model.py`'s `box()` was DELETED -- it was never called.
+   Measured on the shipped `.glb` through each ModelData record: wolf `chest`
+   `0.210` before -> `0.420 x 0.440 x 0.420` after; bandit torso 0.44 x 0.50 x
+   0.26; boar 0.52 x 0.42 x 0.46; troll elite 0.56 x 0.40 x 0.40. The training
+   dummy is the untouched control (its whole body, 1.05 x 1.72 x 0.84). Blender
+   receipts: islands 1 each, outside ink 0.000, drift 0.000, shifted control
+   refused.
+4. **The MVP page is true again.** `labs/mvp-status.md` was rewritten from
+   measured commands: `--lint-sets` **670 declared / 704 runnable / 34 pinned**,
+   `--set smoke -j 4` **19 tests, 57 s**, the three loops, and 59 table rows each
+   naming its gate. Rows that a test disproves were corrected (`_open_npc_quests`
+   no longer stops at the first offering include; 535/599/18 were stale counts).
+
+**Trap worth keeping:** the runner's "warm import: skipped (single boot)" does
+NOT refresh an asset cache. With a halved wolf on disk the enemy gate still
+PASSED until `godot --headless --path game --import` was run by hand. Any round
+that regenerates a `.glb` must run that import before trusting a measurement.
+
+Gates: `test_enemy_box_size` (new) 28 checks; `test_player_base` new legs red
+before (3 FAIL when the empty-bar sentence is blanked); the three loops above.
+Regression: `test_enemy_box_size test_enemy_kits test_model_lod
+probe_npc_bodies_bounds test_hitbox_profiles test_enemy_attack_loop
+test_data_naming_lint probe_enemy_models` -- **8 passed, 0 failed**;
+`test_player_base test_cast_door_honesty test_number_key_refusal
+test_agent_door_honesty test_world_act_truth test_ultimate_slot test_ability_keys
+lint/test_lint_syntax test_combat_pipeline test_skillbar_reach` -- **10 passed,
+0 failed**.
+
+Open from this round, in order: the target's threat table is still written twice
+per AI hit (its own `take_damage` records the attacker, `enemy_ai` mirrors the
+same landed number), so the table reads `delta * 2` -- one lane should decide
+whether the mirror stays; the slice's purse is not deterministic (1173 vs 1425
+gold before one beat) because the loot rolls are live, so a future leg must
+measure a delta; 72 tests have no timing row in `scripts/test_timings.txt`;
+`gen_gear_models.py:53` and `gen_player_models.py:213` keep correct copies of
+`box()` that should be aliased to `model_primitives`.
+
+## 2026-12-12p -- round 93: every drawn land site has a zone, and the NPC bodies are the size they say
+
+Round 92 was committed `1eb10caa` and pushed to `cairn` (`4a6a3741..1eb10caa`).
+The Cloud runner restarted in the middle of the round. Four lanes had landed
+their edits before it stopped; two left a red gate, and the fix-up rounds below
+name exactly what was wrong with them (both were the GATE's guess, not the law).
+
+1. **A biome is a fact about a PLACE, so a zone authors it.** `zone_for_dir`
+   answered a harvest site's zone from a nine-biome `match` written in
+   `terrain_provider.gd`; the badlands and the alpine had no branch, answered
+   `""`, and the prop layer never registered their ore (round 42: **6 of 36**
+   land sites unowned -- ore drawn and unmineable). `ZoneData` gains
+   `biome_ids` (data, not a code ladder) and `admits_biome()`; the catalog is the
+   one answer. Authored: starter plains 9 biomes, Sun Pans `[5, 16]` (the
+   badlands and the alpine), Dark Highlands `[3, 4]`. Deep ocean still resolves
+   `""` -- the law is not a blanket.
+2. **`npc_body_lib.box()` halved its size argument** while `cyl()` and `cone()`
+   did not, so every box part on all 18 generated bodies drew at HALF size. The
+   factor is fixed at the one owner and the bodies are regenerated. Receipt from
+   the file bytes: the guard's helm measured `0.115 x 0.1612 x 0.125` and is now
+   `0.23 x 0.22 x 0.25` against an authored `0.23 x 0.25 x 0.22`. Blender's pixel
+   gate: all 18 bodies `ok=True`, outside ink `0.000`, bind drift `0.000`, and
+   **islands 1** each (they were 9 guard / 11 merchant / 13 blacksmith / 15
+   trainer). Both controls still refused.
+3. **Two dead scene copies and nine silent overrides.** `hud_layer.tscn` shipped
+   full `FactionUI`/`AchievementUI` INSTANCES that shadowed the panels
+   `MenuManager` builds; both nodes and their script references are gone.
+   `test_ui_buttons` prints the receipt: 20 empty `func` overrides existed in
+   `ui/`; the ones that dropped a base body are deleted, the legitimate hooks
+   are named. It also scans for an empty close handler and a second header
+   factory.
+4. **Threat now weighs the landed hit at every enemy path.** `enemy_ai`'s
+   `_cast_ready_skill` reads the target's health around `execute_skill` and hands
+   the DELTA to both tables (a cast that lands nothing records 0, not the
+   nominal); `_perform_attack` keeps the `take_damage` return. A
+   barrier-soaked hit on an enemy now starts the fight with zero threat instead
+   of being silently skipped. Measured: prey `532 -> 507`, wolf table 25, and
+   before the fix a `delta 28` recorded 16.
+5. **The three NPC legs with no panel have a door.** `reforge`, `enchant` and
+   `tavern` used to end in `No panel named ...`. A new `npc_menu_doors.gd` holds
+   the table with no autoload name in it (a `--script` test cannot compile
+   `npc_entity.gd`, which names `DataService` -- that was the 240 s red gate), so
+   reforge opens the smithy and the other two speak a named sentence. The
+   smithy's forge legs are real: `answer={ "ok": true, "new_level": 1, "chance":
+   0.75 }`, ore 3 -> 2, sacrifice burned, refusals read
+   `The sacrifice must be stronger than the target.`
+
+Gates, each red before its fix: `test_zone_geometry` (new, 2400-point sample,
+6 red on HEAD); `test_npc_box_size` (new) 39 checks; `test_npc_menu_legs` (new)
+22 checks, 240 s -> 5 s; `test_threat_applied` 22 checks, **3 red**;
+`test_ui_buttons` 41 -> 55 checks. Regression set green:
+`test_zone_geometry test_harvest_nodes test_zone_call_sites test_seat_frame
+test_bench_boot_law test_data_naming_lint test_ui_buttons test_panel_a11y
+test_world_hud_a11y test_hud_signal_wiring probe_npc_bodies_bounds
+test_model_lod test_npc_box_size test_npc_menu_legs test_panel_settings_wire
+test_menu_keys test_crafting_loop test_village_offers` -- **18 passed, 0 failed**.
+
+Open from this round, in order: five ENEMY generators keep their own halved
+`box()` (`gen_bandit_model.py:95`, `gen_enemy_models.py:321`,
+`gen_thistle_boar_model.py:81`, `gen_training_dummy_model.py:47`,
+`gen_wolf_model.py:47`), so those bodies also draw box parts at half size --
+regenerating them changes creature size in the world and needs its own lane; the
+target's threat table is written twice per AI hit (its own `take_damage` records
+the attacker and `enemy_ai` mirrors the same landed number), so the table reads
+`delta * 2`; `pinned` ground and a subworld camp still have no biome claim by
+design (`[]`).
+
+## 2026-12-12o -- round 92: the panes stop lying about keys, colours and status
+
+Round 91 was committed `4a6a3741` and pushed to `cairn` (`dcd63d65..4a6a3741`).
+Five lanes took five of the audit's ranked gaps. The theme of the round: a
+control that exists and does nothing is worse than a control that is missing,
+because the player blames themselves.
+
+1. **Five panels dropped the accessibility body.** `guild_ui`, `party_ui`,
+   `friends_list`, `skill_academy_ui` and `shop_ui` overrode
+   `update_accessibility_settings` with `pass`, which skipped `UIPanel`'s own
+   body (it sets the three flags and calls `_apply_visual_settings`). All five
+   bodies were exactly `pass`, so the overrides were DELETED, not given a
+   `super` with nothing after it. The gate reads the flags and the painted
+   `hc_style` meta back on each built panel.
+2. **The menu bar printed two wrong hotkeys and hid seven panes.** The rows
+   carried literal `[Q]` and `[R]`; `KeybindLaw` binds quests to J and trade to
+   F6 (R is the ultimate). Every row's key now comes from `KeybindLaw` (and
+   `InputManager.get_keybind`, so a saved rebind wins), and `refresh_hotkeys()`
+   re-stamps the bar on open. Seven rows are new -- Waypoints F3, Sky Almanac V,
+   Chronicle F7, Vote Board F9, Lobby L, Session F4, Combat Log F8 -- so a
+   touch or web client can reach panes that were F-key only. 24 panel rows, 22
+   before; the widest row is 194 px in a 220 px bar, so the fit gate needed no
+   change.
+3. **An unregistered menu id was silent, and `_setup_accessibility` applied
+   nothing.** `MenuManager` now refuses by name (`No panel named 'reforge'.`)
+   through the same `NotificationService` funnel the other gates use, keyed so a
+   repeat press is one toast. The dead `_setup_accessibility` (it ran BEFORE
+   `_initialize_panels`, so it could not have reached a panel) is deleted;
+   `broadcast_accessibility` stays the one law, driven after the panels exist.
+4. **A close handler that could not close, and a factory that handed out a dead
+   X.** `hud_layer._on_panel_closed` was `pass` and the layer tracks no open
+   panel, so it and both connections are deleted; `show_faction_ui` /
+   `show_achievement_ui` used to `open()` an unreachable scene copy and now go
+   through `MenuManager`'s registry. `UIStyles.create_header` -- 0 callers, and
+   its X was `connect(func(): pass)` -- is deleted. `test_ui_buttons` gained a
+   dead-door scan and prints a receipt: **20** silent overrides remain in `ui/`
+   outside this round's five.
+5. **The follow panel said `Unknown` and gave no bearing.** It now draws
+   `Direction: SE, 12 m`, computed through `Spherical.tangent_east_north` (the
+   same frame `compass.gd` and the minimap arrow read, not a second formula),
+   names every service rung (`Following` / `Catching up...` / `Not following`)
+   and quotes the service for anything else. Its five inline `Color()` literals
+   are palette keys. Found on the way: `follow_service._get_entity_position`
+   called `is_finite(pos)` on a Vector3, which Godot 4 REFUSES, so the function
+   aborted on every call and the strip's distance was always 0 -- now
+   `pos.is_finite()`.
+6. **A block float drew the bare word `Block`.** It reads `Block 9` (the soak
+   `blocked_damage`) or `Block 4` (the chip) now, with the colour resolved by a
+   `static miss_color(label)` keyed on the bare label so the palette law is
+   unchanged. The pipeline's own rewrite of `DODGE`/`PARRY`/`BLOCK` messages to
+   `Dodged!`/`Parried!`/`Blocked!` is deleted: the bridge was its only caller,
+   `combat_type` has no reader in the tree, and those three branches would have
+   silently overwritten any future sentence.
+
+Gates, each red before its fix: `test_panel_settings_wire` (new) 28 checks,
+**11 red**; `test_menu_keys` (new) 47 checks, **19 red**; `test_follow_cue`
+(new) 20 checks, **9 red**; `test_ui_buttons` 41 checks, **4 red**;
+`test_combat_feedback_bridge` 72 checks, **4 red**. Regression set green:
+`test_panel_settings_wire test_menu_keys test_follow_cue test_ui_buttons
+test_combat_feedback_bridge test_panel_a11y test_ui_theme test_menu_bar_fit
+test_settings_take_effect test_ui_alive test_panel_openers
+test_follow_status_ui test_hit_feedback test_damage_numbers_fade
+test_ui_doors test_hud_signal_wiring` -- **16 passed, 0 failed** (86 s, 4 jobs).
+
+Open from this round, in order: `reforge`, `enchant` and `tavern` are real NPC
+menu legs (`npc_entity.gd:377/381/385`) with NO panel -- they now refuse by name
+where they were silent, and they need panels; `hud_layer.tscn` still ships full
+`FactionUI`/`AchievementUI` instances that shadow the ones `MenuManager` builds;
+`notify_combat` has no production caller for `DODGE`/`PARRY`/`BLOCK` any more;
+`miss_color` still carries raw `Color()` literals; the row ids `skills` /
+`achievements` differ from the law's `skill_academy` / `achievement` and the bar
+carries a two-entry alias table for it.
+
+## 2026-12-12n -- round 91: the number a body really lost, and the words a block speaks
+
+Round 90 was committed `dcd63d65` and pushed to `cairn` (`da1a7bff..dcd63d65`).
+Five lanes ran at once: four fixed the same defect class in a different file
+family (a door answers with a REQUEST when the world applied something else,
+or answers `false` when the world did move), one audited the panes read-only.
+
+1. **Both base damage doors returned the request.** `Entity.take_damage` and
+   `HealthComponent.take_damage` returned the mitigated number, not the health
+   the body lost. Measured on a 20 HP base Entity: a 5000 request returned
+   **4180** while health fell 20; on a 20 HP PlayerBase, **4096**. Both now
+   return `health_before - current_health` (bar clamps at 0), so a killing blow
+   is never a debt. `health_changed`/`damage_dealt` still carry the mitigated
+   number and reflect still uses it. The only production callers that notice are
+   `player_base.gd:539` and `guard.gd:163` (both pass the number up).
+2. **Threat weighed the ask, not the hit.** `AggroComponent.add_damage_threat`
+   now takes the LANDED amount and returns the threat it recorded (after the
+   type modifier and the per-target cap). A hit that took nothing records no
+   threat, flips no target, but still starts the fight. The one call site that
+   had to move is `enemy.gd:769`: `add_damage_threat(source, amount)` ->
+   `add_damage_threat(source, applied_to_health)`, the delta `take_damage`
+   already computed. Geometry: a level ask of 100 landed 89, threat was 100.
+3. **A screen-reader Attack reported nothing after it moved the target.**
+   `A11yService._activate_world` ended with `return player.basic_attack_target(...)`
+   AFTER it had already set the game target, so an out-of-reach press moved the
+   frame, started no swing, and answered `false` with no sentence. The answer is
+   now a state comparison (swung, or target set and not already targeted); a
+   refused swing speaks the SKILL's own `cast_refusal` words through the cast
+   door; a corpse is refused before any frame is set and says so. The agent
+   door's `activate_by_id` keeps its own stricter question (round 90), so the
+   two doors answer two questions and both are documented at the site.
+4. **A block was the one silent outcome.** `NotificationService.notify_combat`
+   REWRITES a `"BLOCK"` message to the bare `Blocked!`, so the bridge could not
+   ship a sentence under that type at all. It now rides `BLOCK_STRUCK` and the
+   line carries the number: defender `You block 9 damage (3 got through).`,
+   attacker `Your attack was blocked: 9 damage stopped (3 got through).`, read
+   from `outcome["blocked_damage"]` (the soak `CombatMath.calculate_hit`
+   computed) and the chip `amount`. Both sides are spoken and toasted, keyed
+   `"block"` so a burst coalesces.
+5. **The pane audit (read-only) found ten gaps, ranked.** The first five, all
+   with a fix one line wide: five panels' `update_accessibility_settings` is a
+   `pass` override that drops the `UIPanel` body (guild, party, friends, skill
+   academy, shop); the menu bar prints the WRONG hotkeys (`Quests [Q]`, `Trade
+   [R]` -- `KeybindLaw` says J and F6); six keyboard-only panes have no menu-bar
+   row (sky almanac, chronicle, voting, lobby, session, combat log); an
+   unregistered panel id in `MenuManager._toggle_menu_internal` returns silently;
+   `MenuManager._setup_accessibility` applies nothing. Then: `hud_layer`'s
+   `_on_panel_closed` is a `pass` under a comment, `UIStyles.create_header`
+   hands out a close button whose handler is `func(): pass` and has no caller,
+   and `follow_manager` has a `pass` movement cue plus a `Status: Unknown`
+   fallback and three inline `Color()` literals.
+
+Gates, each red before its fix: `test_damage_return` 27 checks, **3 red**;
+`test_threat_applied` (new) 13 checks, **3 red** before the call-site line;
+`test_world_act_truth` (new) 25 checks, **6 red** on HEAD;
+`test_combat_feedback_bridge` 60 checks, **5 red** before. Regression set green:
+`test_damage_return test_threat_applied test_world_act_truth
+test_combat_feedback_bridge test_combat_pipeline test_cast_authority
+test_enemy_attack_loop test_player_base test_world_handle_act
+test_loot_verb_handle test_agent_door_honesty test_a11y_surface_rows
+test_hit_feedback test_cast_door_honesty test_aggro_system test_enemy_kits`.
+
+Open from this round, in order: `enemy_ai.gd:199/201/702/704` still hands
+`add_damage_threat` the skill's NOMINAL damage, not the delta (`take_damage`'s
+return is thrown away on `:694`/`:697`); `Enemy.take_damage`'s shield-absorb
+early return skips threat entirely, so the absorbed-hit law is proven only at
+the component; `notification_service.gd` still rewrites `BLOCK`/`DODGE`/`PARRY`
+to bare words (dead branches now -- the bridge is the only caller); the BLOCK
+float over the defender still draws the label `Block` with no number.
+
+## 2026-12-12m -- round 90: four answers that were not true (the ok-without-effect family)
+
+Round 89 was committed `da1a7bff` and pushed to `cairn` (`1310a7d9..da1a7bff`).
+Then three lanes fixed the family round 88 and 89 both surfaced: an answer that
+says `ok` (or `did nothing`) while the world either did nothing or did something
+else.
+
+1. **The world verb said it did nothing while it DID set the target.** On HEAD,
+   acting on the dummy's published handle answered `world handle 'world:...'
+   resolved to 'Attack Training Dummy' but the verb did nothing`, while the
+   game's target WAS the dummy. `agent_driver` now reads the targeting seat's
+   identity before and after the activation: an unchanged target still answers
+   "the verb did nothing" (the negative leg proves the sentence is not just
+   gone), a changed one is named, and the same row answers `ok:true` when the
+   swing really starts.
+2. **A swing with no target was `ok:true` at 21 m and resolved nothing.** Now
+   `{"ok": false, "reason": "No target selected", "skill": 0, "reach_m": 2.8}`
+   and the press never reaches `use_skill`. The words are
+   `TargetingManager.execute_action`'s own, kept word for word. It is a LAW, not
+   a blanket: a ground-targeted skill and a self-buff still answer `ok:true` with
+   no body in hand, because the skill's record decides.
+3. **The number key on a refused slot was silent.** `PlayerBase.use_skill`
+   returned nothing and dropped the press. It now returns the sentence and sends
+   it through the cast door's own shape (`CombatSystem._refused`), so
+   `skill_refused` fires and the round-71 bridge writes the row, plays the buzz
+   and speaks the line -- one feedback path, not a second one. `globe_player.gd`
+   needed NO edit: the key already called the one door, and the door was the
+   defect.
+4. **`Enemy.take_damage` returned the request, not what the body lost.**
+   Measured: a 20-point request returned **20** while health fell **14**; a
+   killing blow on a 3-HP body returned **20**; a blow on a CORPSE returned 20
+   and the HUD drew 14. Now 14, 3, 0, and the corpse reports nothing. No
+   production caller reads the return (skill, combat_system, projectile,
+   enemy_ai, status_effect, net_session, arena_instance, underworld, both reflect
+   paths), so nothing else moved.
+5. **One owner for the press law.** The number-key lane found that round 88's
+   `agent_driver._press_refusal` was a second copy of the new
+   `PlayerBase.press_refusal`; the driver now ASKS the body and keeps its ladder
+   only as a fallback for a body with no such door.
+
+Gates, each red on HEAD: `test_agent_door_honesty` (17 checks, **7 red**),
+`test_number_key_refusal` (12 checks, **6 of 9 red**),
+`test_damage_return` (18 checks, **7 red**). Checks run together: those three
+plus `test_cast_door_honesty`, `test_world_handle_act`, `test_world_target_act`,
+`test_agent_verbs`, `test_agent_wire_verbs`, `test_skillbar_reach`,
+`test_ability_keys`, `test_player_base`, `test_ultimate_slot`,
+`test_combat_feedback_bridge`, `test_hit_feedback`, `test_combat_pipeline` --
+**15 passed, 0 failed** (29 s, 4 jobs); `--lint-sets` OK (662 declared, 696
+runnable, 34 pinned); `play_vertical_slice` PASS through `use_skill(slot)`.
+
+Open, in order: `Entity.take_damage` and `HealthComponent.take_damage` still
+return the pre-clamp damage, so only the enemy body clamps a lethal blow;
+`AggroComponent.add_damage_threat` still weighs the level-scaled REQUEST rather
+than the applied amount; `A11yService._activate_world` still returns `false` for
+a swing that set the target (the door now reports it truthfully instead);
+`CombatSystem._refused` is the door's one refusal shape but is named private;
+`test_player_base.gd:140` asserts `_check(true, ...)` on an empty-bar press, which
+only proves "no crash" where it could now assert `You have no skill.`
+
+## 2026-12-12l -- round 89: the shipped client's own hit table, printed, rules itself out
+
+Round 88 was re-exported, checked (12/0), committed `1310a7d9` and pushed to
+`cairn` (`8fd82c50..1310a7d9`). Then one rig lane added a temporary `[HITTABLE]`
+block to `CombatMath.calculate_hit`, exported the pack, walked the wasm client to
+the training dummy and cast Strike ten times.
+
+1. **The table the shipped client actually computes, ten swings, ten DIFFERENT
+   rolls:**
+
+   ```
+   atk=offline_191220 L1  def=entity_40 L1
+   hit=0.9725 miss=0.0275 dodge=0.0170 parry=0.0057 block=0.0000 crit=0.1500
+   hit_rating=0.00 dodge_rating=0.00
+   roll=0.204947 HIT     roll=0.415820 HIT     roll=0.036285 DODGE
+   roll=0.044774 PARRY   roll=0.608946 HIT     roll=0.530511 HIT
+   roll=0.301644 HIT     roll=0.433779 HIT     roll=0.738414 HIT
+   roll=0.625688 HIT
+   ```
+
+   `hit` 0.9725 is `hit_base` 0.95 plus **0.0225** of the Warrior's own
+   attack-speed bonus. The two whiffs are a DODGE (0.036285 sits in
+   0.0275..0.0445) and a PARRY (0.044774 sits in ..0.0502) -- and a dodge's
+   label is `Dodge`, never `Miss`. **No MISS at all.** At 2.75 % miss, twelve in
+   a row is 3.4e-19.
+2. **So the hit table is RULED OUT as round 85's cause, not merely unproven.**
+   The word `Miss` can only come from `HitResult.MISS` (`hit_label` is
+   per-outcome, so a dodge says `Dodge`), and the shipped table cannot make one
+   twelve times. The only routes to a near-certain MISS are on record and none
+   is live: a hit chance pinned at the 0.05 `hit_floor`, which needs a
+   `hit_rating` of about **-6** at level 1 (nothing authors one; the level penalty
+   caps at 0.30, so levels alone bottom out at **0.65**), or a roll that never
+   changes (these change). The round-85 build carried the same balance record and
+   the same `combat_math.gd`, so the table did not differ then either. What the
+   round-85 lane READ as twelve per-swing `Miss` lines is therefore not twelve
+   MISS outcomes -- the remaining candidate is a single row read over and over
+   (the toast text was the bare label for both sides until round 88, so it could
+   not even name whose swing it was). Naming that needs the round-85 rig script,
+   and it is gone.
+3. **The rig is now cheaper than round 87 measured.** An adaptive walker closed
+   the gap monotonically **13.38 -> 11.01 -> 7.83 -> 6.29 -> 4.74 -> 3.21 -> 0 m**
+   in six holds of 25/12/12/7/7/4 s, where round 87's `closer.mjs` wandered
+   (21.4 -> 11.8 -> 32.2 -> 13.4 m). Strike's 3 s cooldown drained in about
+   **12 s of wall time** here, not round 87's 75 s, so **43 presses gave 10
+   swings**.
+
+The temporary block is out of `game/core/services/combat_math.gd` (`git diff`
+empty), the pack is re-exported from the clean tree (sha256 `501c196a...`, the
+round-88 hash), and `git status` shows no tracked change. `web/game.pck` is
+GITIGNORED (`.gitignore:29`) and streamed from R2, so a re-export never enters a
+commit. The raw lines and one frame are in `artifacts/play/round89/`
+(`hittable.log`, `reach.png`).
+
+Two new defects, both from the run, neither fixed: the `Training Dummy` world
+handle answered `resolved to 'Attack Training Dummy' but the verb did nothing`
+while it DID set the target (a verb that reports doing nothing while doing
+something); and the target is not set at spawn, so a swing before targeting is
+accepted at 21 m and resolves nothing -- two different silent shapes behind the
+same `ok`.
+
+Open, in order: the `ok`-without-an-effect shapes above (the same family as
+round 88's cast-door defect, one layer up in the world verbs);
+`PlayerBase.use_skill` returning nothing, so a number key on a refused slot is
+silent;
+`Enemy.take_damage` returning the requested amount, not the applied one;
+`npc_body_lib.box()` halving its size argument on all nine NPC bodies.
+
+## 2026-12-12k -- round 88: the Miss words name the side, the bar stops offering a lock, four lanes
+
+Four lanes in parallel: two on round 87's Miss thread, two on round 86's open
+items. No gate was added for the Miss itself -- its cause is still unnamed -- but
+the two defects that WERE named now have gates, and one of them explains why the
+feed word could not be attributed at all.
+
+1. **The feed word `Miss` named no side, and the voice named the wrong one.**
+   Measured on HEAD with a recording a11y stub: hero swings and whiffs -> voice
+   `Your attack missed.`, toast `Miss`; enemy swings at the hero and whiffs ->
+   voice **`You miss.`**, toast `Miss`. So round 87's candidate is CONFIRMED for
+   the spoken line: a Miss spoken to the hero can be the hero being missed. The
+   toast was worse -- `notify_combat` has no `MISS` branch, so it sent the bare
+   label for BOTH sides, which is why round 85's feed could not say whose swing
+   it was. Third defect: `_announce` passed no key, and A11yService drops an
+   unkeyed repeat inside 1.5 s, so a real second dodge was never spoken.
+   Fixed with one `_whiff_words(outcome_id, is_defender)` (MISS -> `The attack
+   missed you.` / `Your attack missed.`; EVADE -> `You dodge.` / `Your attack was
+   dodged.`; PARRY -> `You parry.` / `Your attack was parried.`; IMMUNE -> `The
+   attack had no effect on you.` / `Your attack had no effect.`), the toast now
+   speaks the same sentence, and the whiff line is keyed `"whiff"`. Float label
+   and log row unchanged. Gate: 6 new legs in `test_combat_feedback_bridge`
+   (52 passed / 0 failed), 3 of them red on HEAD.
+2. **The hit table cannot produce twelve straight MISSes, so the table is not
+   the cause.** `hit_base` 0.95, `hit_level_penalty_per_level` 0.01 with a
+   **0.30 cap**, `hit_floor` 0.05, and no `.tres` authors `hit_rating`, so the
+   rating term is 0 for both bodies and the attack-speed term is
+   `maxf(0.0, speed - 1.0) * k` (never negative). A level-1 attacker therefore
+   has hit chance 0.95 against a level-1 defender and can never fall below
+   **0.65** from levels alone; the worst possible miss chance is 0.35, and
+   twelve in a row is 2.3e-6. Reaching the 0.05 floor needs a `hit_rating` of
+   about -6 at level 1, which nothing authors. So round 85's twelve `Miss` lines
+   were either a degenerate RNG (the same roll every swing) or not twelve MISS
+   outcomes at all -- and the toast could not tell us which, because it said
+   `Miss` for both sides. The discriminating measurement is now cheap: print
+   `hit_chance`, the roll, and both bodies' ids and levels at each swing in the
+   shipped client. That print is NOT in the tree (round 87 removed it).
+3. **A refused slot was offered as a live press, and the verb answered ok:true
+   for a cast that never started.** Measured on HEAD: the level-locked slot read
+   `disabled=false`, and `_verb_attack` answered `{"ok": true, "reason": "",
+   "skill": 0, "reach_m": 2.8}` for a cooling skill, a level-locked skill, a
+   body that refuses in its own words, and a slot the body does not hold. Now:
+   `{"ok": false, "reason": "Cooling down (3.0 s)."}`, `{"ok": false,
+   "reason": "Needs level 10."}`, `{"ok": false, "reason": "Not enough mana (10
+   needed)."}`, `{"ok": false, "reason": "You have no skill."}`. `skill_bar.gd`
+   disables a REFUSED slot (COOLING stays pressable on purpose -- a wait is not a
+   lock) and still publishes the a11y row with `disabled: true` and the reason;
+   `_on_slot_pressed` asks the same sentence, so a stale press is not silent.
+   `agent_driver._press_refusal` asks `Skill.cast_refusal` first, then the
+   component's `can_use_skill`, so the verb reads the door's own words. New gate
+   `test_cast_door_honesty` (24 checks, 12 red on HEAD); `test_skillbar_reach`
+   leg 4 restated to the new law (every PRESSABLE slot casts its own index, a
+   refused slot forwards nothing, at least one slot is pressable at level 1) --
+   stronger, not weaker.
+4. **A damage float now has a pixel receipt.** `probe_hud_pixels` section 5 (17
+   checks, llvmpipe 1280x720, exit 0): the struck body projects to (640.0,
+   206.5), band (570.0, 86.5, 140x160), red-dominant pixels **0 before -> 88
+   after -> 0 again** after the float's 1.5 s life; a same-size control band
+   0 -> 0; show-damage OFF gives 0 floats and 0 -> 0 pixels; a body behind the
+   drawing camera gives 0 floats and 0 pixels. The float's `start_pos` (652.9,
+   197.3) lies inside the band. Frames in `artifacts/pixels/round88/`.
+5. **The elder and the ferryman close, and the reason the shared fillers did
+   nothing is named.** The eight fillers are authored at the SHARED rig's
+   heights: on the elder the ankle ring lands inside his 0.10 m boot and the
+   shoulder root 155 mm under his shoulder; on the ferryman the ring lands
+   inside his 0.20 m boot. The elder already drew as ONE ink island, so the
+   island count had no room to fall -- for him the honest number is the air.
+   Fixed per body with the project's own generators: elder air 0.010 -> **0.000**
+   (islands stay 1); ferryman islands **3 -> 1**, air 0.023 -> **0.000**, with a
+   neck column (the head stood 132 mm above the coat collar) and the oar brought
+   in 25 mm to cross the grip hand. Binds unchanged: outside 0.000, drift 0.000.
+   `probe_elder_model` / `probe_ferryman_model` gained air and bridge legs, red
+   on HEAD.
+
+Checks run together: `test_combat_feedback_bridge`, `test_hit_feedback`,
+`test_a11y_announcer`, `test_loop_audio_cues`, `test_cast_door_honesty`,
+`test_skillbar_reach`, `test_ability_keys`, `probe_elder_model`,
+`probe_ferryman_model`, `probe_npc_bodies_bounds`, `test_model_lod`,
+`test_npc_anim_roots` -- **12 passed, 0 failed** (25 s, 4 jobs); `--lint-sets` OK
+(659 declared, 693 runnable, 34 pinned); `probe_hud_pixels` exit 0 under
+`xvfb-run` with the rootless Mesa stage.
+
+Open, in order: the shipped client's swing must print `hit_chance`, the roll and
+both bodies' levels (the only measurement that can still name round 85's cause);
+`PlayerBase.use_skill` returns nothing and drops a refused press, so a NUMBER
+KEY on a locked slot is still silent (`globe_player.gd:1907` calls it directly);
+`Enemy.take_damage` ends `return amount` (the REQUESTED value) while the body
+applies `applied` after armor -- a 20 request landed as 14 and returned 20;
+`npc_body_lib.box()` halves its size argument while `cyl()`/`cone()` do not, so
+every box part on the nine NPC bodies draws at half size (the new shoulder
+bridges read as a bar) -- that needs its own measurement pass.
+
+## 2026-12-12j -- round 87: the walk reaches the dummy, and the swing lands (the Miss did not)
+
+One rig lane, asked to reproduce round 85's "every swing says Miss" and to name
+the cause before any gate. It reached the dummy and the swings landed; no gate
+was added, because the Miss was not reproduced.
+
+1. **The walk was blocked by the RIG, not the world.** `play approach` halted
+every 750 ms and flipped its heading when the gap did not close by 0.05 m. At
+this client's frame rate that test fires on noise: the page drew **0.517 fps**
+over 5.8 s, and the door's own frame counter advanced **64 frames in 199 s
+(0.32 fps)**, so a 500 ms burst is one physics frame (~0.3 m) and a 180 turn
+follows a working walk. `approach` now HOLDS the key (1.5 s samples) and flips
+only after the gap opens twice by more than 0.25 m. Measured with it: the dummy
+went **21.39 m -> 2.60 m**, read from the attack refusal's own `distance_m`;
+the last 12.0 m took eight 30 s holds at **6.45 m per hold**.
+2. **At 2.8 m the client LANDS hits.** Twelve accepted casts (`attack` verb):
+the event feed carries `damage_dealt {a: offline_77708, b: entity_40, c: 27,
+d: physical, e: false}` **twice**, and **no** `hit_resolved` whiff and no "Miss"
+line. A level-1 Warrior striking a level-1 dummy is a 95 % hit / 5 % miss table
+(`test_hit_table` pins it), so twelve misses in a row is not an event that table
+can produce. Round 85's reading is not reproduced on this build.
+3. **Most accepted casts did nothing, and the door says ok anyway.** Of those
+twelve, only two executed: Strike's 3 s cooldown runs on SIM time, and at 0.04 s
+of sim per wall second a cooldown is ~75 s of wall clock, while `use_skill`
+returns silently (the door answers `{ok: true, reach_m: 2.8}` for a press that
+never reached the cast). One `attack` call is therefore not one swing.
+4. **Slot 0 is a level-10 skill the bar does not lock.** The kit's first stop is
+Shield Bash (`Needs level 10` in its own a11y detail) and it is not `disabled`;
+for a level-1 hero six casts of it produced no `skill_executed`, no damage and
+no refusal. The usable swing is slot 1 (Strike, reach 2.8 m).
+5. **A full target frame is not "nothing landed".** The target frame and its
+a11y row read `HP 5000 / 5000` / `100 percent health` before AND after the two
+27-point hits, because the dummy regenerates `health_regen_pct_per_sec` 0.01 of
+5000 = **50 HP/s**, twice a swing. Round 85's "HP stays 5000/5000" is explained
+by regeneration, not by a miss.
+6. **A "Miss" line can be about the OTHER body, and the words are wrong.**
+`combat_feedback_bridge._on_hit_resolved` speaks `"You miss."` when the LOCAL
+player is the DEFENDER of a whiffing attacker (`if defender == local:
+_announce("You %s." % label.to_lower())`), and floats the label over the player.
+So a Miss in the feed does not prove the player's own swing missed. This is a
+candidate for round 85's reading, NOT a measurement of it.
+
+The temporary `[HITTABLE]` print used to look for the table was removed after
+the run, and `web/game.pck` was re-exported from the clean tree. No gate is
+added: the cause of round 85's twelve Miss lines is still unnamed. Open, in
+order: reproduce that state (a build that lets twelve Strike casts execute, and
+the feed that produced the word); the level-10 skill that is offered enabled;
+the silent no-op behind `ok: true`.
+
+Rig recipes kept under `artifacts/play/round87/`: `closer.mjs` (30 s holds, turn
+90 when a hold closes < 1.5 m) is what reached the dummy; `aim.mjs`, `route.mjs`,
+`aim2.mjs` and `walk.mjs` are the failed ladder that led to it.
+
+## 2026-12-12i -- round 86: bodies stand up, a client draws its drops, older bodies seal
+
+Four lanes; one was cut by a runner restart and its gate was withdrawn rather
+than faked (item 4).
+
+1. **The dummy did not draw because it was LYING DOWN.** Lane B measured in the
+   real globe: the mount was never broken (the dummy mounts 1 visible mesh,
+   1.05 x 1.72 x 0.84 m, seated at 28.92 m = walk 28.00 + `TILE_LIFT` 0.52 +
+   seat 0.40), and the thing hanging over the grass in round 85's frames was the
+   target-frame HUD widget at a fixed canvas spot. The defect was orientation:
+   `Enemy._face_travel` was the only code that stood a body, and it runs only
+   while the body steers, so at boot every wildlife body was **88.9-90.4 degrees
+   off the local radial** -- a wolf stands up the first time it walks, and the
+   dummy has no brain, so a 1.72 m body lay on its side as 0.5 m of straw in
+   0.3 m grass. One law, `_surface_up()`, plus `_stand_at_rest()` (once, on the
+   first physics frame in the tree, keeping the authored facing): tilt **0.0
+   degrees** on all four starter bodies. New gate `test_enemy_body_mount` (9
+   checks), proven to fail on the old state.
+2. **A joined client draws its drops.** Lane C measured 0 drawn markers against
+   a mirror that named 1. New `NetDropView` (`game/ui/components/net_drop_view.gd`)
+   draws one marker per mirrored row with the OFFLINE look (`LootDropVisual`,
+   named `LootDrop_<id>`, lifted 0.05 m), drops a marker when its row leaves the
+   mirror, and mounts from `net_lobby_ui` on host/join. A host view draws
+   nothing and the view cannot create, lift or credit a drop. New gate
+   `test_client_drop_view` (36 checks). A row carries an item COUNT, not names,
+   so the marker says `1 item(s)` and invents no rarity.
+3. **The older bodies seal too.** Lane D lifted `seal_parts` out of
+   `seal_joints` and gave each older generator the same eight fillers. Islands
+   before -> after: guard 9 -> 7, herbalist 12 -> 10, tidewright 13 -> 12,
+   warden 4 -> 2, blacksmith 13 -> 12, trainer 15 -> 11, merchant 11 -> 7. The
+   elder (1) and the ferryman (3) were **reverted** because the seal lowered no
+   island on them; their bodies are back at HEAD. Binds unchanged: outside
+   0.000, drift 0.000 on every body.
+4. **The first-hit gate was withdrawn, and the defect it chased is still open.**
+   The cut lane left `test_first_hit.gd`, and running it showed the measurement,
+   not the game, was wrong twice: reading health two frames after each swing
+   counts the damage QUEUE, so the same code read **12 of 20** landed, then
+   **1 of 200**, then cast nothing at all (`outcomes { "-1": 200 }`, bash
+   refusal "You cannot cast right now."). What the table itself measures is
+   healthy: `calculate_hit_chance(1,1)` = **0.95** (the attack-speed bonus is
+   folded in), `(1,10)` = 0.86, and a capped-dodge mark dodges **35 %** against
+   a plain mark's 2 % -- `test_combat_balance` and `test_hit_table` already pin
+   those. So the round-85 live reading of twelve straight `Miss` lines is NOT
+   explained by the hit table and is still owed a rig measurement. The gate was
+   deleted rather than pinned red or softened; the numbers above are the
+   handoff.
+
+Checks run together: `test_enemy_body_mount`, `test_client_drop_view`,
+`test_globe_wildlife`, `test_walk_ground`, `test_net_drop_replication`,
+`test_net_loot_authority`, `probe_npc_bodies_bounds`, `test_model_lod`,
+`test_combat_balance`, `test_hit_table` -- **10 passed, 0 failed**; `--lint-sets`
+OK (658 declared, 692 runnable, 34 pinned); the three lints pass.
+
+Open, in order: why the shipped client reports `Miss` on every swing (a rig
+measurement, now that a dummy stands at 250 degrees and a body can be walked to
+it); a damage number still has no pixel receipt; the elder and ferryman bodies
+were not improved; a client's drop marker knows a count, not names.
+
+## 2026-12-12h -- round 85: reach judged by the host, drops replicated, bodies sealed -- and a fight that misses
+
+Four lanes. Three landed their ask; the fourth could not take the damage-number
+frame because the fight itself is broken, and said so instead of inventing a
+gate.
+
+1. **The host judges reach from its own bodies.** Lane C found the wire carries
+   NO distance field, so "claims 1 m from 40 m" was not even expressible: the
+   judge accepted the cast and the shared door declined it on range, echoing
+   `ok: true, executed: false, applied: 0` with empty words -- a client could not
+   tell a lie from a bug. `Skill.reach_refusal(caster, target)` is now the ONE
+   reach formula (`cast_refusal` calls it), and `HostIntentResolver.apply` asks
+   it against the bodies the host holds BEFORE it executes: a disagreement
+   refuses `reach-mismatch` with the measured distance in the words. After: an
+   honest 2 m cast lands 75 and settles; a 40 m pair is refused by name and the
+   client's 75-point prediction rolls back. New gate `test_host_reach` (34),
+   `test_seat_binding` 42 (its C2 legs asserted the old contract and now assert
+   the named refusal; its fixture's mark at the body's FEET was behind a bite's
+   cone, so the cooldown was spent for `applied: 0` -- it now stands 1.2 m along
+   the body's forward).
+2. **A joined client now knows the host's drops.** Lane B measured: host 1 drop,
+   client mirror **0** -- the state message carried agents only. The host
+   publishes its ground drops with the state it already sends (within 60 m of a
+   body it seats, capped at 64 rows), and the client REBUILDS a read-only mirror
+   from each state, so a row missing from the packet is gone and no removal
+   message exists. The pickup still asks the host. After: mirror 1 of 1, position
+   exact to **0.000 m**, the lifted drop leaves the mirror, `clear_all` clears it.
+   `test_net_drop_replication` 24. The state key is optional, so
+   `PROTOCOL_VERSION` stays 3. Still missing: a client has no DRAWN pile.
+3. **The bodies are sealed at the joints.** Lane D measured the air: **55 mm**
+   between each arm and the chest, **50 mm** under the pelvis, **5 mm** above the
+   neck, and two faces that only MEET (hand/forearm, boot/leg). One library law,
+   `npc_body_lib.seal_joints`, adds two shoulder roots bound to the CHEST, a
+   pelvis bridge, a neck gorget, wrist cuffs and ankle collars. It also proved
+   the tempting shortcut fails: one three-bone shoulder yoke follows the average
+   of the arm poses and left the masses separate (18 -> 17 only). Islands before
+   -> after: armory 18 -> 15, jeweler 16 -> 12, elder 9 -> 8, merchant 11 -> 9,
+   herald 11 -> 10, village banker 15 -> 14, salvor 12 -> 9, fixer 12 -> 11;
+   capitol banker 14 -> 14 (its islands are its props) and that body was kept
+   because the parts it added earn their place. Binds unchanged: outside 0.000,
+   drift 0.000 on all nine, shifted-bind control refused (0.851 / 1.400).
+4. **The damage-number frame failed again, and the reason is a fight that cannot
+   connect.** Lane A got a body to 2 m of the training dummy in 10 short steps
+   and cast `human_strike` **more than a dozen times**: the door answers
+   `{"ok": true, "reach_m": 2.8}`, the slot cools down, the achievement fires,
+   the event feed says **`Miss`** every time, and the target frame stays
+   `HP 5000/5000` -- a level-1 hero cannot damage a level-1 dummy at 2 m from any
+   of 180 degrees. In the same frames the dummy draws **NO BODY**: its nameplate
+   and health pill hang over the grass with nothing under them, in seven frames
+   from five headings, though its record names `enemy_training_dummy`, its
+   hitbox profile, scale 1.0, and the GLB exists. No gate was added, because a
+   pixel gate needs a frame with a number in it.
+
+Checks run together: `test_host_reach`, `test_seat_binding`, `test_cast_authority`,
+`test_net_loot_authority`, `test_net_drop_replication`, `test_net_two_clients`,
+`test_net_movement_settle`, `probe_npc_bodies_bounds`, `test_model_bone_hygiene`,
+`test_model_lod` -- **10 passed, 0 failed**; `--lint-sets` OK (656 declared, 690
+runnable, 34 pinned); the three lints pass.
+
+Open, in order of what stops a player: a strike that always misses at 2 m;
+a dummy with no drawn body; a joined client with no drawn drop; seven older NPC
+bodies not regenerated with `seal_joints`.
+
+## 2026-12-12g -- round 84: travel lands, the hero never sank, the seat was fine, four bodies close the cast
+
+Four lanes. Two premises were false and the lanes proved it with numbers; both
+false premises had been recorded in this file as defects, so the file is
+corrected here.
+
+1. **A world waypoint now lands in its zone.** Lane A measured every door on the
+   real service: all five world waypoints landed at the planet's core
+   (31,415.9 m of arc for nexus, 40,349.4 island dock, 54,124.4 sun pans).
+   `WorldService._landing_point()` now places a world landing with
+   `ZoneSpawner.planar_to_surface` -- the ONE conversion every data spawn
+   already uses -- anchored on the destination zone's own authored
+   `zone_seat_dir`; an INSTANCED room authors no seat dir and keeps its planar
+   answer, an authored origin means "the zone's seat" and takes the same
+   conversion, and a door naming no live zone now refuses by name
+   (`door '<id>' names no zone that exists`) instead of delivering to the
+   origin. After: nexus 8.0 m of 250, village central 5.0 of 150, shipwreck 5.0
+   of 150, sun pans 21.2 of 300, island dock 27.4 of 250. Trap recorded:
+   `ZoneManager.holds_position` answered TRUE for a 31 km miss, because it reads
+   the shell from the position and a body at the core reads as a planar body --
+   so the gate judges the ARC directly.
+2. **The hero never sank; it was wedged on a gate.** Lane B measured the walk
+   surface along the whole spawn -> dummy line on the 20 km globe: one flat
+   bench at **28.00 m at every metre**, worst step 0.00, the collision pad at
+   28.52 m = walk + `TILE_LIFT` (exactly what the clipmap draws), and a body
+   released 2 m up settles at radial error **-0.00 m** with `on_floor true`. The
+   round-83 reading "sank to y -13.54" was an AXIS: the walk runs along -Y on a
+   sphere. The real blocker was the **Ascent gate**, a 2.2 x 4.4 x 0.6 m box at
+   bearing 268 degrees, 10 m out: the dummy's 260 degree line passed 1.4 m
+   across it and a straight walk wedged 8.8 m from spawn. The bearing census
+   says 240, 250 and 280 are clear to 25 m. New gate `test_walk_ground` (14
+   checks). The dummy row moved 260 -> **250** degrees (`world_content_main.tres`
+   plus `test_world_placement`'s EXPECTED row), so a hero can now walk to the
+   only body that never fights back.
+3. **The seat binding was right; the swing was out of reach.** Lane C measured
+   `test_seat_binding`'s three red legs: the seat resolved the correct body, the
+   judge accepted the cast, and the shared door declined it -- round 70's reach
+   law saw a 2.2 m bite against a mark parked at the world ORIGIN while the real
+   seated body stands at `(112.49, 3.796, -19.57)`, i.e. 114.3 m away, and the
+   verdict read `ok: true, applied: 0.0` while the test watched only health. The
+   fixture now puts the wolf at the seated body's feet (and again after the
+   respawn), and a new leg turns the old failure into a receipt: the judge
+   accepts, the door declines, and the door's words name the range. **39 passed,
+   0 failed**. One real defect fixed on the way: `host_intent_resolver` read
+   `result["reason"]` (the code) instead of `result["refusal"]` (the words), so
+   every non-application said `cannot_cast`.
+4. **The cast is complete.** Lane D took the last four NPCs on a player body
+   (`npc_black_market_fixer`, `npc_banker_village`, `npc_jeweler_haven`,
+   `npc_salvor_wreck`) with one `scripts/gen_trade_npc_models.py` PROFILES table.
+   Measured: outside ink **0.000**, import-vs-file **0.000**, shifted-bind control
+   refused, `RESULT PASS failures=0` on all four; ink islands 14 / 15 / 16 / 12,
+   so they are blocks, not sculpted figures. `test_model_lod` 68 -> 72 with the
+   move named; the web mirror reads 72 models.
+
+Also closed: `test_zone_call_sites` had been red on a frozen-list drift --
+`ui/menus/lobby.gd:165 _zone_name(zone_id)` is now judged `display-only` (a
+tracked zone id read for its display name, falling back to the id).
+
+Checks run together: `test_world_placement`, `test_wildlife_near`,
+`test_walk_ground`, `test_village_reach`, `test_seat_frame`,
+`test_gateway_enter_law`, `test_seat_binding`, `test_cast_authority`,
+`test_net_loot_authority`, `test_zone_stand_points`, `probe_npc_bodies_bounds`,
+`test_model_lod`, then `test_zone_call_sites` and the three lints -- **16
+passed, 0 failed**; `--lint-sets` OK (654 declared, 688 runnable, 34 pinned);
+the web mirror was regenerated.
+
+Open: a damage number still has no pixel receipt (the dummy is now walkable, so
+this is a rig run away); a host judges a cast's reach from the CLIENT'S CLAIMED
+distance, so a peer can claim 1 m from 100 m away and the intent is accepted
+(with `applied: 0`); drop ids are not replicated, so a joined client has no drop
+to press; the bodies are blocks (12-18 ink islands each).
+
+## 2026-12-12f -- round 83: the rig learns to aim, loot becomes the host's, a waypoint proves the frame is broken
+
+Four lanes on `cairn`. Two landed their ask; two falsified the premise they were
+given and made the real defect bigger and clearer.
+
+1. **The rig can aim now, and it found a body that sinks.** Lane A added two
+   verbs: `play turn <deg>` (the door's `look` takes milliradians, so the first
+   version applied 30 degrees as 1718.87 -- caught on the live client) and
+   `play approach <label> --slot N`, which selects through the handle door (a
+   left press at the published rect selected the GUARD at 9 m), casts, reads the
+   distance from the game's own refusal, walks a burst and halts. Measured trail:
+   `13.53 -> 12.41` m, and after `turn 90`, `12.41 -> 8.73` m. **No hit landed:**
+   the body sank to `y -13.54` with `on_ground true` and stalled 8.7 m from the
+   dummy, so the walk is blocked by ground, not by the rig. The three unclaimed
+   sky glyphs are the compass tape (`N`, `NE` and their ticks, `compass.gd`),
+   round 66's law, no defect. Node gate `test_agent_play_rig.mjs` **7 passed**.
+2. **Loot is the host's, and the gate was never armed.** Lane B found the host
+   resolver and its named refusals already existed and were gated by
+   `test_loot_authority`, but `LootIntentGate.install` had **no production
+   caller**: `role()` answered `offline`, a joined pickup moved 1 item locally,
+   and the host never heard the ask. The gate now reads the ONE live session the
+   lobby already arms for combat (runtime `load`, because a preload closes a
+   documented cycle), and `settle_ack` settles the client's bag to the host's
+   rows **by the gap only**, with a `_settled` ledger so one drop pays once.
+   New gate `test_net_loot_authority` (22 checks), fails-first at 8 passed / 4
+   failed. Still open: drop ids are not replicated, so a real client-side loot
+   choice has no drop to press yet.
+3. **Every world waypoint lands at the planet's centre, and it was never 972 m.**
+   Lane C measured the real travel door on the real service: `use_gateway`
+   assigns the authored PLANAR point to `global_position` as it stands, so
+   `waypoint_nexus_central` lands at `(0,0,8)` -- **31,415.9 m** of arc from the
+   capitol's seat dir (pi x R, the antipode), `island_dock` 40,349.4 m, `sun_pans`
+   54,124.4 m. **No gateway data was changed**, because a globe point in a
+   zone-local field would break every planar room. `gen_zone_seats` now prints
+   the authored seat beside the plaza derivation and names the capitol's FRAME
+   DISAGREEMENT (971.2 m); `test_zone_stand_points` gained law 4 (28 checks).
+   The fix belongs in `WorldService.use_gateway` and is still open.
+4. **Five capitol bodies, and a census that was already wrong.** Lane D took the
+   capitol first because round 81 just put its nine seats in one disc. Five new
+   bodies (`npc_armory_capital`, `npc_banker_capital`, `npc_concord_herald`,
+   `npc_elder_capital`, `npc_merchant_capital`) from ONE `PROFILES` table, plus
+   `npc_herbalist_capital` reusing the village herbalist's body. Measured:
+   outside ink 0.000 and drift 0.000 on all five, shifted-bind control refused
+   (0.918 / 1.400), biggest part gap 0.000 m. `test_model_lod` pinned 60 records
+   and had been red by three since round 68 -- it now reads 68 with both moves
+   named. Four NPCs still wear a species body.
+
+Checks run together: `test_net_loot_authority`, `test_loot_authority`,
+`test_cast_authority`, `test_net_movement_settle`, `test_net_two_clients`,
+`test_zone_stand_points`, `test_gateway_anchors`, `test_seat_frame`,
+`test_zone_containment_arc`, `probe_npc_bodies_bounds`,
+`test_model_bone_hygiene`, `test_npc_data_dir`, `test_data_naming_lint`,
+`test_data_family_parity`, `test_model_lod` -- **15 passed, 0 failed**;
+`--lint-sets` OK (653 declared, 687 runnable, 34 pinned); the web mirror was
+regenerated (`npm run sync:data`, 58 categories, models 68);
+`test_agent_play_rig.mjs` 7 passed.
+
+Open: `test_seat_binding` is RED by three legs (a host's wolf takes no damage
+from a seated caster; re-run with the round's own file reverted, so it is
+pre-existing); `WorldService.use_gateway` still needs the zone-frame conversion;
+the hero sinks 14 m walking from spawn toward the training dummy; drop ids are
+not replicated.
+
+## 2026-12-12e -- round 82: keys that really bind, a chip that really presses, derived data caught up
+
+Five lanes; two were cut by a runner restart and are recorded below, one of
+them reverted rather than trusted.
+
+1. **Two drawn slots that cast had no InputMap event.** Lane A found the cause
+   was two readers disagreeing: `KeybindLaw.OTHER_BINDINGS` names `ability_7`
+   and `ability_8`, and the dispatch table casts them, but only REBINDABLE rows
+   were installed into the InputMap -- so `HudSkillBar.slot_has_key` (which reads
+   the InputMap, the door a player's rebind lands in) said no key. One new step,
+   `InputManager._bind_internal_actions()`, installs every internal row's
+   authored keycode from the same table, skipping `NO_KEY` rows. New gate
+   `test_ability_keys` (13 checks), proven to fail on the old state
+   (`ability_7 key=-1 prints=false`).
+2. **The Back chip was hidden under the plate and deaf to a press.** Lane E
+   measured the chip's rect `(570,570) 140x56` inside the settings plate
+   `(337.5,170) 700x550`, and a press at `(640,598)` left the stack unchanged.
+   Two laws are needed because Godot keeps two orders: DRAWING follows
+   `z_index`, so the chip takes top-of-stack + 1 (never below `BACK_CHIP_Z`);
+   PICKING follows TREE ORDER between siblings, and the chip at z 700 still
+   lost to a panel's inner HBox until `move_child` put it last. Both are stated
+   on every show, so draw and pick agree. Gate `test_back_chip_top` (a real
+   hover and a real press, not a handler call).
+3. **The derived artifacts were stale by two rounds.** Lane C ran the
+   generators: `relations.json` is byte-identical (26,771 bytes -- a zone seat
+   does not move the relation graph), and the web mirror was **5 categories
+   behind** (`models` missing the three marker records, `targets` missing
+   `bout_stone`, all 8 zone rows, `world_content`, and two counts).
+   `scripts/sync_godot_data.ts` now reports `the web mirror is current
+   (58 categories)`; `src/data/godot_data.json` 1,423,064 -> 1,426,898 bytes.
+4. **No damage-number frame, and the rig is why.** Lane D re-exported the pack
+   (31,399,544 bytes, hash restored) and confirmed round 81 IS in the shipped
+   client -- the bar reads `Cast Shield Bash` first ("Needs level 10"), `Cast
+   Strike` second ("Ready"). It then fired Strike at 8-18 m against a 2.8 m
+   reach and hit nothing, and the same move key then walked AWAY (8 -> 18 m).
+   The gap is the rig: `play` has move/halt/click/wait/fps/shot/act and no aim
+   or turn verb, so a body cannot be walked into reach and looked at. No pixel
+   gate was added, because a gate needs a frame with a number in it. It also
+   reported three small glyphs in the black sky near x 237/320/330, y 40-50,
+   present before any cast, that nobody has claimed.
+5. **The capitol gateway lane was cut, and its data moves were reverted.** A
+   sibling lane was cancelled mid-round. Its throwaway probe DID run here and
+   left numbers worth keeping: `zone_nexus_central`'s authored seat dir stands
+   **7.2 m** of arc from the landmark frame it is converted in (so
+   `gen_zone_seats` calls it NO FRAME at a 1 m tolerance); `waypoint_island_dock`
+   lands **10,472 m** outside a 250 m gull-island disc (that arc is gull island's
+   own distance from the plaza -- a frame disagreement, not a destination bug);
+   `waypoint_sun_pans` has no anchor to judge against. Its six gateway edits and
+   its `gen_zone_seats` rewrite were reverted unverified: a destination moved to
+   a point with no measured defect is drift, and the probe shows the real issue
+   is which FRAME a zone's points are converted in.
+
+The Back chip gate's own negative control was wrong on first run and is fixed:
+it pressed at `(20,20)` and read `bag.get_global_rect()` (the panel node's own
+rect is `(0,0,0,0)`), so it checked a point against nothing; that press landed
+on the modal scrim, and closing the modal is what a scrim press is for. It now
+presses INSIDE the top panel's plate, off the chip, and asserts the stack holds.
+
+Checks run together: `test_back_chip_top`, `test_ability_keys`,
+`test_skillbar_reach`, `test_menu_back_stack`, `test_panel_bounds`,
+`test_zone_stand_points`, `test_gateway_anchors`, `test_data_family_parity` --
+**8 passed, 0 failed**; `--lint-sets` OK (652 names declared, 686 runnable, 34
+pinned).
+
+Open: the rig has no aim/turn verb, so a live fight cannot be walked into and a
+damage number still has no pixel receipt; the three sky glyphs are unidentified;
+the capitol's gateway stand points are still 972 m off (frame question, above).
+
+## 2026-12-12d -- round 81: the hero can attack, the newest panel is on top, the capitol has a seat
+
+Four parallel lanes on `cairn`, disjoint files. The round-80 blocker is closed,
+and two lanes moved a premise instead of accepting one.
+
+1. **A new hero's own kit sat past the bar and past the keys.** Lane A measured
+   the real order: ten general verbs first, then `human_shield_bash` and
+   `human_strike` at slots **11 and 12**, while keys 1-8 cast `skillbar[0..7]`.
+   Worse, `ability_7` and `ability_8` exist with **no key event at all**, so the
+   bar printed "7" and "8" on slots a press could never reach. The class kit
+   now leads the body's list (the body's array IS the key order -- one source,
+   no second mapping), and every skill past the eighth rides a drawn second row
+   named **"More Skills"**: clickable, read by the a11y walk, printing no
+   number. The printed number follows the real BINDING
+   (`HudSkillBar.slot_has_key`), so a slot never promises a press that does
+   nothing. After: `human_shield_bash`, `human_strike`, then the ten general
+   verbs; 12 of 12 drawn, 8 keyed + 4 on More Skills. New gate
+   `test_skillbar_reach` (41 checks), proven to fail on the old order.
+2. **The newest panel drew UNDER the older one.** Lane B found that two panels
+   are a designed stack (`test_menu_back_stack` pins it), but every panel is a
+   centred modal at z 500, so which one you saw was decided by build-time child
+   order: opening the journal (child 9) then the character panel (child 6) drew
+   the character panel below, and ESC closed a panel nobody could see.
+   `MenuManager._restack_panels()` sets `z_index = 500 + depth in _open_panels`
+   (capped below the admin dashboards at 600) on open, on close and on a panel's
+   own X. Probe after: `z=501` on the newest panel in all three open orders.
+   `test_panel_bounds` 61 checks, 9 new stack legs.
+3. **The capitol's nine seats were 937-1005 m from the disc they were in.**
+   Lane C confirmed the arcs and found the cause: `zone_nexus_central`
+   `zone_seat_dir` was the PLAZA, derived from its planar `bind_point (0,0,8)`,
+   while the capitol strand (`TerrainGen.capitol_plaza_dir()`) is 979.2 m away.
+   One data line now states the terrain law's own direction; every capitol seat
+   is **34.0 m** of arc from the disc centre, 9 of 9 inside, at a 250 m radius
+   unchanged. `test_seat_frame` stage 7 judges it at a new `PLANET_REF_M` of
+   20000 m, because on the 100 m bench a 250 m disc contains everything and the
+   leg would pass for the wrong reason. `test_zone_containment_arc` had pinned
+   the defect and is flipped, as its own comment asked.
+4. **The 110 m walk was a rendering artefact, not a distance.** Lane D measured
+   the wolves at 110.0 m and 130.0 m and the body at 6.0 m/s: **18.3 s**, inside
+   the 130 m wilderness budget `test_village_reach` already states. The real
+   defect was the training dummy -- the one body authored never to fight back,
+   the only target a fresh hero can hit safely -- standing at **200 m**, past
+   the whole village ring, though its own roster comment says "on the plaza".
+   It now stands at **20.0 m** (3.3 s), 22.3 m from the elder, outside the 12 m
+   spawn sanctuary. New gate `test_wildlife_near` (14 checks, three negative
+   controls), `test_world_placement` row updated.
+
+Checks run together: the three lints, then `test_skillbar_reach`,
+`test_general_skills`, `test_hud_self_skill_layout`, `test_panel_bounds`,
+`test_action_menu_verbs`, `test_chrome_no_overlap`, `test_menu_back_stack`,
+`test_seat_frame`, `test_zone_containment_arc`, `test_wildlife_near`,
+`test_world_placement`, `test_village_reach` -- **15 passed, 0 failed**.
+
+Open from this round: keys 7 and 8 have no entry in the input map, so two of
+the eight keyed slots are pointer-only; the capitol's PLANAR seat still names
+the village (`bind_point (0,0,8)`), so `waypoint_capitol_pier`'s derived stand
+point and `waypoint_nexus_central`'s destination still land 972 m from it;
+`thistle_boar` stands 399.9 m out (printed as a NOTE, not a red); and the Back
+chip sits at z 0 in the manager, where a panel plate can cover it.
+
+## 2026-12-12c -- round 80: the dock that read the map, the offering that opened, two panels on the canvas
+
+Four parallel lanes on `cairn`, disjoint files. Three defects closed; the fourth
+lane falsified its own premise and found a bigger one.
+
+1. **The open bag covered the minimap, and it was four separate bugs.** Lane A
+   measured it first: at 800x450 the bag drew `(348,12) 440x572` over the map's
+   `(600,12) 190x276`. (a) The dock always took the right edge, which is the
+   map's column. (b) The dock ran only at build and on `UIPanel.open()`, but
+   `MenuManager` opens a panel by setting `visible`, so the answer was stale.
+   (c) The map lookup used `is_visible_in_tree()`, false in the HUD fixture
+   while the rect is real. (d) The plate grew to its 572 px content minimum and
+   ignored the dock, so at 450 px the action row left the screen. One pure
+   `dock_rect(frame, wanted, map, bottom_limit)` law now mirrors to the left
+   edge when the map column is not clear and stops above the bottom-left stack;
+   `visibility_changed` re-docks on every open door. After: `(12,12) 440x298`
+   at 800x450, `(12,12) 440x520` at 1280x720 and 1920x1080. `test_chrome_no_overlap`
+   **123 passed, 0 failed**.
+2. **A quest offering behind a vendor offering never opened.** Lane B fixed
+   `_open_npc_quests` (it `break`-ed on ANY offering include) with one pure
+   static, `GlobeWorldPlayer.quest_ids_from_includes`, which unions every inline
+   quest include and every offering whose record is a quest offering, de-dupes,
+   and skips a dangling ref without an engine error. Census over all 20 NPC
+   records: **8 gain reachable quests** -- seven opened no quest list at all
+   before, and the herbalist now names 6 ids instead of 2. The ordering
+   workaround in `test_village_chain` is gone, replaced by four ordering legs;
+   `VILLAGE CHAIN RECEIPT: 76 checks, 0 failed`.
+3. **Both panels drew at the canvas origin.** Lane C measured the journal and
+   the character panel at `(0,0)` on all three sizes, over the menu bar: a
+   Control under a `CanvasLayer` has a zero parent area, so the centre preset
+   resolves against nothing and `_clamp_panel_to_viewport` re-centres while the
+   size is still 0. `QuestUI.place_modal` states the box in viewport space and
+   both panels call it; after, journal `(390,135) 500x450` and character
+   `(340,85) 600x550` at 1280x720, every plate inside the canvas, both clear of
+   the HUD column. New gate `test_panel_bounds` (registered in `[ui]`),
+   **52 passed, 0 failed**. At 800x450 the canvas cannot hold either panel
+   beside a 330 px column, and the gate prints that as a NOTE instead of
+   pretending.
+4. **The damage-number frame was not taken, and the reason is a blocker.**
+   Lane D could not start a fight: the hero's skillbar draws eight slots
+   (`MAX_SLOTS`), and `_setup_starting_skills` puts the ten general verbs FIRST,
+   so the class kit (`human_strike`, `human_shield_bash`) lands on slots 10 and
+   11 -- past the bar and past keys 1-8. The two skills cast (the door's
+   `attack` verb with a slot answered only by distance, `reach 3.0 m` at 48.4 m),
+   so the kit is real and unreachable. The nearest hostile is also ~110 m of arc
+   from spawn (four wildlife placed, nearest wolf 250 deg). The rig learned
+   `play act --id attack --skill <slot>` so a slot the bar does not draw can be
+   named at all. Frame `artifacts/play/round80/hud_nofight.png`: eight utility
+   slots, no attack.
+
+Checks run together: `test_chrome_no_overlap`, `test_village_chain`,
+`test_panel_bounds`, `test_quest_tracker`, `test_ui_theme`,
+`test_action_menu_verbs` -- **6 passed, 0 failed**; `--lint-sets` OK (648
+names declared, 682 runnable, 34 pinned); `test_agent_play_rig.mjs` exit 0.
+
+Open from this round: two menu panels can be open at once and now sit exactly
+on top of each other (a `MenuManager` law, not a panel law);
+`test_action_menu_verbs.gd:173` still uses the pre-round-80 bag literal
+`(828,12) 440x572` as a fake input; and the skillbar defect above is the one
+that stops a live fight.
+
+## 2026-12-12b -- round 79: the last two defects of the bag frame, and a slice that cannot lie
+
+Three asks from the round-78 receipt, all closed on `cairn`:
+
+1. **The stray `Buffs:` / `Debuffs:` headers were the TARGET FRAME, not the
+   effects bar.** Round 78 had given `buff_bar` an empty law, so the headers
+   still in `round78/bag_after.png` came from `target_frame.gd`, which built
+   both rows once and never switched them. The law is now ONE static,
+   `UIStyles.show_effect_rows(buffs_row, debuffs_row, buffs, debuffs,
+   filter_bar)`, and both widgets call it. Two defects fell out of writing the
+   gate: `target_data` (the frame's own render dict, parked in
+   `_target_effects`) was counted as an effect, and a permanent effect (no
+   `remaining` key) was erased on the first processed frame. Both fixed.
+   Gates: `test_hud_hint_chrome` `_leg_target_frame_empty_chrome` (no target,
+   no effects, one buff, one debuff, removal, a permanent buff that survives a
+   frame, a cleared frame).
+2. **A context menu never covers an open panel.** The law is
+   `ActionMenu.place_beside(at, size, canvas, keep_outs)` -- a pure answer, so
+   `test_action_menu_verbs` proves it without a HUD -- and `_place_panel_at`
+   feeds it the pointer, the menu's box and the rects of the open panels from
+   the ONE registry (`MenuManager._open_panels`). Three measured traps, each
+   now pinned: the panel's own `get_global_rect()` is **(0,0,0,0)** (the plate
+   is the `Panel` child -- `ActionMenu.drawn_rect`), the first size estimate is
+   **148 px against a drawn 390 px** (re-place on `resized`, largest box wins),
+   and `position` is PARENT space while the pointer, keep-outs and canvas are
+   canvas space (a target frame's menu drew at frame origin + answer,
+   `(628,298)` landing at `(1068,406)` under the bag -- now `global_position`).
+   `test_chrome_no_overlap` opens the REAL bag in the REAL HUD at 800x450,
+   1280x720 and 1920x1080, points a real menu at its centre, and reads both
+   rects (1280x720: menu `(628, 298) 200x148`, bag `(828, 12) 440x572`).
+3. **A script error inside a slice fails the test.** A slice prints the
+   harness's own footer (`=== PLAYTHROUGH: 12/12 beats passed ===`) AFTER a
+   stage dies, so the verdict helper read it as "asserted, then finished" and
+   the runner said PASS. `scripts/vacuous_check.sh` now takes a third argument,
+   `--strict-errors`, and `scripts/godot_test_runner.sh` passes it to every
+   test whose file extends `slice_harness.gd`. Proven on a throwaway slice that
+   printed one PASS and then called a method on null: the run's own log shows
+   `=== SLICE CRASH PROBE: 1/1 beats passed ===`, and the runner now reports
+   **FAIL (a script error inside the run, line 1530)**. The helper's self-test
+   grew four cases (17 -> 21) and `test_vacuous_guard` pins the wiring.
+
+The rig learned one verb this round so the frame could be taken the way a
+player does it: `play click "<label>" --button right` presses the RIGHT mouse
+button (`session.mjs` passes `{ button }` to `page.mouse.click`), which is the
+only way to open the world's context menu.
+
+Re-exported with `bash scripts/pack_web.sh` (30 MB); `web/game.pck.hash` was
+restored to HEAD. Frames: `artifacts/play/round79/bag_after.png` (bag open, the
+context menu standing clear of it at canvas x 610..830, and no effect headers
+under the target's name) and `artifacts/play/round79/hud_after.png` (the bare
+HUD: no headers, no dev readout).
+
+Checks run together: `test_chrome_no_overlap`, `test_hud_hint_chrome`,
+`test_action_menu_verbs`, `test_vacuous_guard`, `test_seat_frame`,
+`test_quest_tracker` -- **6 passed, 0 failed**; `--lint-sets` OK;
+`scripts/vacuous_check.sh --self-test` 21/21; `test_agent_play_rig.mjs` and
+`test_see_parity.mjs` exit 0.
+
+Open from this round: the bag still covers the minimap while it is open (a
+menu may, but a later lane may dock it lower); no other panel's pixel pass has
+run against the new keep-out law (`quest_ui`, `character_panel`).
+
+## 2026-12-12a -- rounds 68-78: eleven rounds of parallel lanes on the MVP loop
+
+Eleven rounds of parallel lanes on `cairn`, each on disjoint files, each with a
+measured defect and a gate that fails without the fix. 47 new or extended gates
+ran together here: **47 passed, 0 failed**, and `--lint-sets` is OK (647 names
+declared, 681 runnable, 34 pinned). The pattern that earned the most: a lane
+that MEASURED first often falsified its own premise, and that is recorded as a
+result, not hidden.
+
+**68 -- the receipts the law lanes could not give.** A toast WAS seen beside the
+minimap: the gateway act 11 m from spawn fires two real notifications, and a
+640x360 engine frame measured the band cut to the map's left edge minus 8 px
+(gap 3 px, overlap 0). The empty Experience row read as disabled, not empty:
+the trough was `(48,48,57)` on a `(20,20,25)` panel (1.40:1, chroma 0.04) and
+now follows the fill's own hue. `play move halt` was refused; one verb table in
+`play.mjs` folds halt/stop/stand/wait onto the one halt law and refuses an
+unknown word by name. The bout stone published `enter` while it queued: new
+schema `bout_stone` with `queue_bout`, and the row now reads "Queue for Bout
+Stone". Markers were placeholder boxes with no registry record: three
+`ModelData` rows, three generated GLBs, one mount law (`core/world/marker_body.gd`).
+
+**69 -- combat readout.** A pooled damage number kept a crit's 48 px on a 32 px
+record, its shadow never faded (alpha 1.000 while the number was 0.500) and the
+pool grew without bound (49 -> 50 cap). The target frame's fill law was dead
+(`add_theme_color_override("fill", ...)` writes a Colour where a ProgressBar
+reads a StyleBox), it drew `Lv.1` on six records that say `show_level = false`,
+and `update_target()` did not exist, so HudIntegrator's call was a no-op. The
+combat log's scroll body was 0 px tall and the newest line never showed. Nothing
+read a SKILL's cooldown at all -- the only cooldown UI listened to the social
+rate ladder. And three of the four log writers had no 'is this the local player'
+check, so two distant NPCs' fight filled the hero's log.
+
+**70 -- the fight is true.** A learned Skill Academy upgrade was INERT: the walk
+looked for `upgradable`/`get_upgrade_deltas` on a runtime Skill that has
+neither, so it returned the same instance and a level-2 toss cooled 7.600 s
+instead of 6.498 s. Charges threw `Invalid access to property 'effects'` on
+every charged cast. `can_cast` answered only true/false, so a refusal had no
+words: one `cast_refusal(caster, target)` law now answers all nine cases, agrees
+with `can_cast` over 259 skills x 3 caster shapes (0 disagreements), and both
+doors return the same words. A wolf stood still (a 1% chance per FRAME wander)
+and its chase speed was a dead write; measured after: acquire 0.02 s, close
+6.03 m in 1.15 s, first blow 0.75 s, one reward per kill. The trough law moved
+from the self frame into `UIStyles` (second caller is the signal) and five pool
+bars now state a trough. The HUD painted the target frame twice per update.
+
+**71 -- the corpse could cast.** Both cast doors skipped `is_dead()`, so a body
+at 0 health returned `success: true`; one dead gate now answers first. The boot
+error on EVERY start (`Invalid color code: #`) was a `.tres` comment line ending
+in `=`: Godot reads it as an unfinished assignment and can return null for the
+whole record. The skill slot now speaks the skill's own refusal.
+
+**72 -- death, loot, gear, sound.** "Respawn Now" had no pressed handler and the
+HUD built a SECOND death screen beside the autoload (2 screens -> 1). A named
+pickup called a method that did not exist and took the nearest drop instead.
+The character panel's slot ids were a private enum, so a sword showed in the ROW
+LABELLED "Ring", and `item.name` on a Resource threw. The loop had sound for two
+moments only (a blow, a door) and a mute still claimed a pool player.
+
+**73 -- what a player reads.** A stale `playthrough_progress` premise (round 63
+made the class strip fit) was re-based on the law. The bag showed ids and no
+counts, and never repainted on a pickup. `action_menu` read a node trait instead
+of the schema (`queue_mode`) and the tooltip called a manager method that does
+not exist. A `drop_` id could not be acted on by name. A tooltip placed itself
+with its PREVIOUS content's size and flipped with no clamp.
+
+**74 -- the first hour.** Talk opened TWO dialog panels, Escape raised "Leave the
+world?" over the dialog, an unknown dialogue id fabricated a tree, and
+`dialogue_ended` never fired (a TALK objective got no credit). A quest refusal
+returned `false` with no words: `accept_refusal`/`turn_in_refusal` now answer
+nine cases, including the giver and the authored 20-quest cap. There is NO fast
+travel in this tree (`GatewayData.WAYPOINT` has no consumer) -- the waypoint lane
+said so and fixed the tracking path instead. 17 NPC seats are exact (0.000 m
+seat error, +0.40 m above the drawn surface). An OPEN ancient door still blocked
+the body.
+
+**75 -- the wicket the tests missed.** `ZoneData.contains_position` measured a
+straight line from the PLANET CENTRE, so five town NPCs booked into
+`zone_gull_island`; `contains_surface(position, planet_radius)` measures the arc
+and every one of the eight is now in the village disc. The compass pin was
+correct and its TEST was stale (the tape is capped at 640 px, edge 280, not
+600). `WaypointUI` had no opener at all: F3 now opens it, and one table names
+every panel. The giver law became live: the dialogue door passes the speaking
+npc id, and the journal no longer offers an Accept button for a givered quest.
+
+**76 -- the surfaces a player touches.** MenuManager built a `shop` panel that
+nothing named (both read VendorService; the unreachable one is deleted). The
+character snapshot was written into the LIVE file after truncating it, so a
+crash mid-write lost the hero: now `.tmp` -> `.bak` -> live, and a torn file
+recovers by name. 84 setting keys were censused: zero dead keys, one dead LIVE
+path (`player_nameplates` stayed drawn until each plate restamped). The web
+shell got a no-browser gate of its own (7 page files present and tracked, R2
+files untracked, `window.Engine` defined, python list cannot drift).
+
+**77 -- pixels, at last.** A re-export and six 640x360 engine frames found 11
+defects the law lanes missed, and the worst were structural: the bag was docked
+at `(0, -949)` because a Control under a CanvasLayer has no parent rect, so every
+cell drew above the screen; the DebugOverlay started VISIBLE and drew across the
+shipped HUD; the empty XP trough painted across the whole track; two context
+menus could be open at once; the menu list's vertical cut landed mid-glyph
+because its height ignored the frame's bottom edge.
+
+**78 -- the pixel fixes.** The bag is docked at `(828, 12) 440x572`, cells are
+drawn (outlined, 3.52:1) and the action row is inside the panel. The debug
+readout starts hidden. An empty effects list draws no `Buffs:`/`Debuffs:` chrome
+and all 12 minimap chips carry a word and a tooltip. The trough temper drops the
+slot's chroma 0.43 -> 0.20 and raises the fill's step to 4.11:1. One context menu
+at a time, placed at the pointer, and its close words name the target in words.
+The menu list snaps down to whole rows. Frames: `artifacts/play/round77/`,
+`artifacts/play/round78/` (`hud_after.png`, `bag_after.png`).
+
+Still open, plainly: the capitol's 9 NPCs stand ~940-1005 m of arc from every
+globe seat, so `zone_nexus_central` (250 m) contains none of them (a data gap,
+pinned by the gate); the marker bodies are generated boxes, not art; a beast's
+bite authors 16 and adds a body roll of 11-17, so one bite reads 24-33 through
+mitigation (one hit, not two -- measured); a damage number has no pixel receipt
+in a live fight; `test_mission_*` none; the `shop` menu id now answers nothing
+by design; and the slice harness prints its verdict even when a stage dies
+(`game/tests/support/slice_harness.gd` should fail on a script error).
+
+## 2026-12-11g -- rounds 63-67: five rounds on the round-62 open list
+
+Five rounds of parallel lanes on `cairn`, each on disjoint files, each with a
+new gate. The five defects round 62 left open are closed, and the lane that
+looked like a lighting bug turned out to be a metal with nothing to reflect.
+
+**Round 63 -- the first screen and the door's clock.** The last two class cards
+published rects at y 1025/1054 on a 720 page and a real press selected nothing:
+the fit pass awaited frames and re-dressed the two-row strip, so the wrong
+strip stayed painted for seconds on a wasm first visit. `character_select.gd`
+now decides the compact strip from the viewport BEFORE the first draw, and one
+`_natural_fits()` law feeds both passes. Six cards, 201 px each, one row at
+y 203 inside the 484 px viewport; a real press at (1173, 493) selected Human
+Warrior. The toast band's slide never animated home (cards appeared at x 1345
+on a 1280 window) and a 1358-char message made a 24,220 px card that froze the
+frame and hung `test_toast_viewport`; the slide now ends at home, the message
+clamps to the band's lines, and `_reflow` has a re-entry guard. `/health`
+answered `frame` from the EVENT RING cursor, so a quiet world looked frozen
+while the loop ran: `agent_driver.gd` now advances `_frames` only while the
+tree is unpaused, runs `PROCESS_MODE_ALWAYS` so a pause still answers, and the
+payload is `{ok, frame, event_frame, paused, in_world}`. Gates:
+`test_character_select_fit` (13), `test_toast_band` (27), `test_health_frame`
+(16).
+
+**Round 64 -- the stone's handle and the seam's claim.** The coliseum stone
+published `world:arena_stone_<zone>` with `verbs: ["activate"]` and refused it.
+Three causes in the act lane: `_activate_entry` sent only `kind == "entity"`
+rows to the world verb table, `activate_world_id` knew only `EntityService`,
+and the gateway schema's `enter` was an echo stub. The PATH now names the
+lane, `_activate_targetable_by_id` builds the entry the row publishes, and a
+stone asks its own `attempt_queue` first. And the zone after a bout was
+`zone_gull_island` because a fighter renders under the ROOM root, so its
+coordinates matched the concentric gull-island disc: `zone_manager.gd` now
+skips any body in a bout/spectate scope (`_in_room_scope`), so a room cannot
+claim a world zone. Gates: `test_world_target_act` (4 legs),
+`test_bout_return_zone` (8).
+
+**Round 65 -- every gateway enters.** `TargetingManager._action_enter` answered
+`{success: true, "Entering..."}` and moved nobody for every globe portal. One
+law replaced the stub: a targetable with `gateway_entry(actor)` / `attempt_queue`
+owns its entry, else the id goes through `WorldService.use_gateway`, else the
+verb refuses by name. `test_gateway_enter_law` (29 checks) proves 7 of the 11
+shipped gateways really carry the body. The see-parity gate was dead on this
+box (`Cannot find package 'gamestruct'` from the repo root): it now resolves
+the adapter through `createRequire` rooted at `scripts/web_probe/package.json`
+and FAILS on a missing package instead of skipping -- `7 passed`, and the rig
+gate still `5 passed`.
+
+**Round 66 -- the HUD chrome, read in pixels.** The orphan `E` was the compass
+tape's bearing letter with no chrome; every bearing now carries a 44x20 chip
+and a tick, clamped to 640 px. The `[C]` on the self frame was the avatar
+chip's placeholder drawn OVER the chip's border (a Button is not a Container);
+it is now the class's own icon, inset by the content margins. The XP row had
+no value at all: one value law now covers all three rows (`12 / 140`, `12 XP`,
+and `--` when the body has no experience). The chat dock covered the self
+frame's bottom border and the toast covered the minimap: the dock insets below
+the frame and the toast keeps out of the minimap's rect. Gates:
+`test_hud_hint_chrome` (38), `test_self_frame_rows` (13),
+`test_chrome_no_overlap` (60). A cut run's own regression -- a slide tween
+reading `panel.position` before the box sorted -- was caught and fixed before
+this landed.
+
+**Round 67 -- the dark slab was metal, not night.** The round-65 report called a
+tall dark prop left of the village a lighting defect. A census
+(`probe_scene_census`) named three `Slab`+`Glow` markers at 6.7 / 9.4 / 11.2 m
+and a `Monolith` at 5.4 m. The slab kept the SAME fill (23, 44, 88) in a
+deep-night frame and in a daylight frame at the same seat, so it was never
+about light: the moon gate was authored `metallic = 0.35` (the door 0.2), and
+a metal with no reflection probe or SSR renders black in any light. One law,
+`core/world/marker_material.gd` (`MarkerMaterial`), now owns every marker BODY:
+metallic clamps to `MAX_METALLIC` 0.05 (a stone's sheen), the emission floor is
+a TINT OF THE BODY'S OWN ALBEDO driven by `SkyLaw.night_factor` (0 by day,
+0.16 at deep night), and `sky_phase()` is the ONE epoch read -- `globe_world`
+delegates to it. The `_body_mat` is adopted for scene-authored doors too.
+Measured on a re-export at the same seat: slab body **(23, 44, 88) ->
+(104, 127, 162)**. Gate: `test_marker_night_floor` (16 checks, negative
+controls on a plain and a black material, plus a wiring scan of all three
+marker scripts).
+
+Pixel receipt for rounds 63-66 (local wasm, `provider: engine`, 640x360 from a
+1280x720 page): six class cards in one row; `Health 100/100`, `Mana 100/100`,
+`Experience 0/1000`; `E`/`SE`/`S` each on a chip; no `[C]` anywhere; chat dock
+below the frame; `see` descriptors in `artifacts/play/round67/REPORT.md`. The
+toast-vs-minimap leg is STILL a rect receipt -- the achievement toast fired
+before the first capture, so no frame shows it beside the minimap.
+
+Checks: `[agent]` set **8 passed**; round-63/64 gates **5 + 4 passed**;
+round-66 gates **4 passed**; `test_marker_night_floor` **passed**;
+`node scripts/test_see_parity.mjs` **7 passed**; `node
+scripts/test_agent_play_rig.mjs` **5 passed**; `lint/test_lint_charset` and
+`lint/test_lint_indentation` pass. `lint/test_lint_syntax` caught one real
+error in the new `marker_material.gd` -- `class_name` before `extends` -- which
+is fixed, and it now passes too. The local `web/game.pck` was re-exported
+three times and is gitignored; `web/game.pck.hash` is restored to HEAD so the
+shipped cache-buster does not point at a local pack.
+
+Still open: the toast band was still never seen in a frame beside the minimap;
+the Experience trough at 0/1000 is readable but dim (`crop_self.png`);
+`play move halt` is refused (use `play halt`; a README line would say so); the
+stone's row reads "Enter Bout Stone" while it queues (the schema offers only
+`enter`, so a `queue` verb/label is a schema decision); `TargetingManager`'s
+gates now need a real entry or refuse, so any future gateway must declare one;
+and markers still carry placeholder box art (no `ModelData` record exists for
+a door, gate or stone).
+
+## 2026-12-11f -- round 62: three agents on the three open round-61 items
+
+Round 61 left three open items. Three agents worked them in parallel on
+`cairn`, on disjoint files.
+
+**The live freeze was not a freeze, and the rig could not have seen one.**
+`--target live` defaulted to the site root and loaded `/index.html`, the
+marketing page, which has no Godot and never publishes `window.SynmergiaAgent`:
+the rig sat out its whole 180 s boot budget on the wrong page. It now defaults
+to `/game` and boots the shipped client in ~10 s. Measured on the live client at
+1280x720: the whole journey runs (MainMenu -> Login -> Continue offline ->
+Lobby -> Create New -> Choose Human -> Play Warrior -> Enter World ->
+`GlobeWorld`, `in_world: true`, hp 100/100), the page draws at **21-26 fps**,
+and the FIRST visit to Login / Lobby / CharacterSelect costs **10.9 / 15.9 /
+21-26 s** while a repeat visit costs 0.5-1.0 s. A click that does nothing for
+20 s reads as a freeze, but `change_state` is what is late, not the frame loop.
+New rig surface: `play fps --seconds N`, `play click "<label>"` (a REAL pointer
+press at the published rect, refused by name when no rect is known),
+`--console-log FILE` and `--boot-seconds`; `scripts/test_agent_play_rig.mjs`
+pins all of it (**5/5**). One real defect stays open: the last two class cards
+publish rects at y 1000-1029 on a 720 window, so `act` reaches them by handle
+but a person's pointer cannot.
+
+**The coliseum wedge does not reproduce on `cairn`.** The new
+`probe_arena_world_entry` drives a body through the shipped seat's stone, the
+walk-in join, the solo queue, the bout and the return with the loop advancing
+at every leg (20 -> 110 -> 200 -> 471 -> 561 -> 651). The round-61 symptom came
+from the entry the stone move removed. What was still wrong in that path is
+fixed: the stone called the S10 direct join with `queue_mode = false`, and a
+direct booking is a body in an instance zone that NOBODY hosts -- the room is
+born on `bout_assembled` -- so it was the "no room, no bout, no way back" state
+round 61 measured. `arena_gateway.gd` now defaults `queue_mode` to true, and
+`probe_arena_trigger` asks for the legacy branch by name. The stone also
+re-stamps its targetable position after a rebase (the locator said "25m away"
+while the body stood 2.6 m from it). New probe is in `[instances]`.
+
+**The HUD frames were read, and both bars were wrong.** At 800x450 the self
+frame and the 8-slot skill bar ARE installed and drawn, and three defects were
+only visible in pixels: the skill bar was not centred (a plain Control keeps a
+zero-width rect, so the panel began at screen centre and ran to 61 px from the
+edge); the Experience trough measured (22,22,26) on a (20,20,25) panel, i.e. an
+empty bar was invisible; and the Experience row sat 13 px out of line and 70 px
+wider than the two bars above it. Fixed in `skill_bar.gd` and `self_frame.gd`;
+new gate `test_hud_self_skill_layout` (**24 checks**) joins `[ui]`. All three
+bars now measure x 55..121 window px (88..196 canvas).
+
+Checks this round: rig **5/5**; `test_hud_self_skill_layout`, `test_ui_theme`,
+`test_ui_buttons`, `test_ui_type_scale` **4 passed**; `probe_arena_trigger`,
+`probe_arena_instance`, `probe_scene_swap` **3 passed**; `probe_arena_world_entry`
+passes in 38 s.
+
+Still open: the class-card rects below a 720 window; the stone's `world:`
+handle is refused (`no live body for world handle ...`, it is a TargetingManager
+entry, not an entity, so `activate_world_id` cannot reach it); after a bout
+return the body's zone is a seam claim (`zone_gull_island`), not the village;
+`/health`'s `frame` can stick while `TickService` keeps ticking, so a frozen
+`frame` is not proof of a wedge; the toast band was never fired, so its 72 px
+top is a rect comparison only; and the local `web/game.pck` is stale (Dec 3 vs
+a Dec 11 tree), so a local rig run drives an old build until it is re-exported.
+
 ## 2026-12-11e -- mycelium: the receipt is implemented, not just filed
 
 The three findings from 2026-12-11d are now a patch: `artifacts/play/lane-receipt.patch`
@@ -6019,3 +8874,1195 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
 
 - **Zone geometry is a flat-world placeholder.** Every `data/zones/*.tres` has `zone_center = (0,0,0)` and a 300-500 m radius, so `TerrainProvider.zone_for_dir` cannot resolve a globe direction and falls back to a hardcoded nine-biome match. Measured cost: **6 of 36 harvestable land sites (17%) get no zone and never register with HarvestService** -- ore in the badlands (biome 4) and the alpine (biome 16) is drawn but cannot be mined. The fix is authored globe geometry per zone (a `globe_center`/`globe_radius` pair on `ZoneData`), then `zone_for_dir` reads the catalog instead of the biome match.
 - **`spawn_sundered_sea`'s three creatures stand 7-12 m below the sea line by design** (a diver, a drowned custodian, a tidebound ancient). No `aquatic` flag exists on `SpawnTableData`, so a future land table authored into the sea would not be refused. Left alone rather than guessed.
+
+## 2026-12-14c -- round 118: a model is authored on its feet, and a mount only turns it
+
+1. **A REPORTED "SIDEWAYS" BODY IS TWO DIFFERENT DEFECTS.** A .glb exported with
+   another up axis and a mount that adds a tilt look the same on screen, so the
+   new gate `test_model_orientation` measures both separately. O1: all **72**
+   ModelData records resolve, their asset lives under `res://data/models/`, loads
+   as a `PackedScene`, and has a real extent on all three axes. O2: every ACTOR
+   body's union box starts within 0.15 m of its origin (`test_enemy_body_mount`'s
+   own seated-body tolerance), or the record is NAMED in one allowance table with
+   its reason. O3: the three actor mounts (`NPCEntity._mount_model`,
+   `Enemy._mount_base_model`, `PlayerBodyModel.mount_record`) are read as TEXT and
+   fail on any `rotation.x`/`rotation.z`/`rotation_degrees`/`rotate_*` -- a mount
+   states a `rotation.y` and nothing else. O4: in the real globe world every
+   starter body's up is the local radial (measured 0.0 deg off for both wolves,
+   the boar and the dummy), and the dummy draws its body.
+2. **THE TALL-AXIS RULE WAS WRONG, AND IS NOT USED.** A scratch probe judged an
+   actor by "Y must be the longest axis" and flagged 13 correct bodies: a wolf is
+   1.03 m tall and 1.06 m long, a boar 0.99 m tall and 1.55 m long, and the four
+   `winged` enemies are wider than they are tall. Feet height and mount rotation
+   are the only two things that can be wrong here, so those are the legs.
+3. **THREE FAMILIES ARE NAMED, NOT SKIPPED.** The four `winged` bodies start
+   0.50 m above their origin (their geometry hangs from a 0.70 m body bone), the
+   ferryman's oar reaches 0.19 m below his boots, and the six player rigs' bind
+   pose starts the boot soles 0.20-0.23 m above the armature origin -- the hero
+   is seated by its collision capsule, which `test_hero_body_mount` owns. A
+   stale allowance fails the gate, so the table shrinks when a record is fixed.
+4. **THE WHOLE BIPED FAMILY AUTHORS A 0.15 m FOOT GAP.** `HUMAN_PARTS` and
+   `TROLL_PARTS` end their shins at exactly 0.15 m (no foot part), so the six
+   troll-plan bodies measured 0.15000001 and failed a `<= 0.15` test that their
+   humanoid siblings passed at 0.14999. The comparison carries a 1 mm
+   measurement epsilon, and the tolerance stays the value the repo already uses.
+5. **THE NINE CAPITOL BODIES REALLY WERE SIDEWAYS, AND THE FACING LAW WAS DEAD.**
+   `NPCEntity` now stands each body on its own radial on its first physics frame,
+   keeping the yaw it was given (`game/tests/test_npc_stand.gd`, 12 checks). Red
+   before the law: `W2 ... ["npc_armory_capital 87.1 deg", ..., "npc_concord_herald
+   87.3 deg"]`. Green after, measured on all 17 live bodies: **tilt 0.00 deg**
+   and **face 0.0 deg off inward**. The second half was a dead predicate:
+   `_face_npc` asked for `(-dir).slide(up)` with `up == dir`, exactly the zero
+   vector, so the guard always fired and no NPC was ever turned (measured before
+   the fix: 89.9-90.9 deg off inward). The inward vector is now the plaza centre
+   projected onto the horizon (`center.slide(up)`), and the new leg W5 grades each
+   body against the tangent of ITS OWN family frame -- village rows ride
+   `SPAWN_CENTER`, capitol rows ride `capitol_plaza_dir()`.
+6. **THE TRAINING DUMMY WAS NEVER SIDEWAYS -- THE FRAME WAS.** The asset measures
+   1.05 x 1.72 x 0.84 m with its lowest point at 0.00, the mount adds only the
+   half turn, the globe seats it at 0.0 deg off the radial, and
+   `probe_enemy_world_frame` draws it standing. The round-117 school-ink frames
+   showed it lying because `probe_hud_pixels` spawns the two bodies at the WORLD
+   ORIGIN (~28 m under the plaza) and then moved the camera onto a dummy that has
+   no look law. The probe now stages both bodies 3.5/8.8 m in front of the
+   DRAWING camera (offset sideways so they no longer draw as one body), keeps the
+   live hero's camera, and leg **5.3e** fails unless the body is 0.2-4 m above and
+   2-12 m from it: measured camera (2.20, 3.94, -4.56), body (0.20, 1.00, 3.44),
+   2.9 m above, 8.8 m away. `probe_hud_pixels` re-run at 800x450: **45 checks, 0
+   failed**; the three school inks re-measured on the honest staging (physical 54
+   warm / mean green 0.330, fire 48 / 0.400, frost 84 cold / blue-red 0.232).
+   Frame receipts: `artifacts/look/round118/01..03_*_800x450.png` (local only).
+7. **A KELP STRAND WAS MIRRORED.** `PropLayer._build_deep_bed` built
+   `Basis(east, d_k, north)` with east/north taken from the BED's radial and
+   `north` spelled `up.cross(east)`: determinant **-1** (inside out) and an x
+   column not square to `d_k` (a sheared cylinder). Every strand rides the one
+   owner, `_tangent_basis(d_k, yaw)`. `test_prop_ground_agreement` gained A7-A9,
+   including the negative control that the old shape was mirrored.
+8. **THE PROBE PINS COST A NAME.** Two rendered receipts (`probe_enemy_orientation`,
+   `probe_enemy_world_frame`) join the pinned list with their reason, and the two
+   scratch probes of this round (`probe_model_up_axis`, `probe_dummy_seat`) are
+   gone. `--lint-sets`: 708 names, 744 runnable, 36 pinned, OK.
+
+## 2026-12-14d -- round 119: the body on the ground was the HERO, and the seat law has one owner
+
+1. **THE USER'S "NPC OR GUARD ON THE GROUND" WAS THE PLAYER'S OWN BODY.** Every
+   receipt frame of the last three rounds carried a blue-and-grey heap at the
+   bottom edge, behind the hotbar. It is the hero: its body and its mounted model
+   stood **88.2 deg off its own radial** and **88.2 deg off world +Y** at the boot
+   seat, because `GlobePlayer._physics_process` set `up_direction` to the radial
+   and never re-derived the body's BASIS. The camera pivot is rebuilt from the
+   seat every physics frame, so the view stayed level and the sprawled body under
+   it read as an NPC lying on the ground.
+2. **THE NPC LAW WAS THE RIGHT LAW, AND IT NOW HAS ONE OWNER.** `SeatLaw`
+   (`core/world/seat_law.gd`, `class_name SeatLaw`) owns the basis math:
+   `SeatLaw.stand(node, up)` projects the body's own face onto the new horizon
+   (`Basis.looking_at`) and `SeatLaw.tilt_deg(node, up)` is the measurement.
+   `NPCEntity.stand_on_radial` delegates to it, and the hero calls it in its
+   physics frame right after `up_direction = up`. Standing keeps the face, so the
+   hero is never spun and the camera is untouched.
+3. **NEW GATE `test_body_seat_law` (12 checks, 0 failed).** It boots the globe at
+   radius 100 m on purpose -- on a small globe a seat's up is far from world +Y,
+   so a body that forgot its seat is measured instead of excused by the pole.
+   `S2` negative control: a world-+Y body at that seat measures **88.2 deg** off
+   the radial. `S3` after the law: **0.000 deg**. `S4`: the face moves 0.000 deg.
+   `S5`: a zero up is refused. Live world: `W2` hero body **0.00 deg** off its
+   radial, `W3` mounted model **0.00 deg**, `W4b` **23** visible meshes, `W5`
+   face on the horizon.
+4. **FRAME RECEIPTS (local only).** The same scratch camera at the same seat,
+   before and after: the body at the bottom edge lay flat (`/tmp/heroview`, run 1)
+   and stands upright with its `Player` plate (run 2). The live rig at 800x450
+   also shows the hero standing in the middle of the frame next to the tower
+   guard, where it used to be a heap at the bottom edge.
+5. **REGISTERED.** `test_body_seat_law` joins `testsets.conf` beside
+   `test_npc_stand` with its reason, and `scripts/test_timings.txt` carries its
+   measured **24 s**.
+
+## 2026-12-14e -- round 120: the WHOLE view is level, measured, and the receipt camera is the player's
+
+1. **THE USER READ THE ROUND-119 FRAMES AS "THE WHOLE WORLD IS ON ITS SIDE", AND
+   THE FRAMES WERE THE FAULT.** Those receipt frames were taken by a throwaway
+   probe camera that built its own transform; such a camera has no level law, so
+   a frame taken from it judges nothing about how a player sees the world. The
+   game's own camera is the pivot: `Basis(east, up, -north)`, yawed around `up`
+   and pitched around its own x, which cannot roll. Measured live: **0.000 deg**
+   at rest, **0.000 deg** after a 90 deg yaw, **0.000 deg** after a 34.4 deg
+   pitch, camera up . seat up **1.0000**.
+2. **A 100 m BOOT IS REFUSED AS A STAGE FOR CONTENT BODIES.** The orientation
+   gate was first written on the small globe (the seat-law gate's radius). It
+   measured all 17 NPCs and every wildlife body **82-140 deg off the radial** --
+   and that number was an artifact: the content is authored in metres on the
+   20 km sphere, so the town roster lands ~600 m out, off a 100 m globe. A body
+   that is not on the sphere has no seat to stand on. The gate now boots the
+   real radius, where the spawn seat is already **90.0 deg off world +Y**, so a
+   body that forgot its seat still cannot hide at the pole. The RADIUS also
+   decides how a frame READS: `06_player_view_open_world_800x450.png` (20 km) has
+   a level horizon, and `05_level_camera_on_100m_globe_800x450.png` (100 m, the
+   same camera, roll printed **0.000**) shows the ground curving into a bowl --
+   a level camera on a small globe still looks like a tipped world. A frame of
+   the world is only honest at the radius a player boots.
+3. **NEW GATE `test_world_orientation` (19 checks, 0 failed).** Camera roll at
+   three orbit states; the camera's up against the seat; the hero body and its
+   mounted model (**0.00 deg** each); all **17** live NPCs (worst `VillageElder`
+   **0.00 deg**); all **4** live enemies (**0.00 deg**); **14** drawn props, near
+   nodes and batched instances read through the transform that draws them
+   (worst `Tree1` **0.00 deg**); negative control: a world-up body at this seat
+   measures **90.0 deg**. `O13` fails when a measured set never reports, because
+   a leg that dies on a wrong type used to leave a passing gate with a dead leg
+   (the first draft did exactly that: a Node read as a Dictionary).
+4. **FRAME RECEIPTS (local only, `artifacts/look/round120/`).** The same three
+   camera states, photographed through `get_viewport().get_camera_3d()` -- the
+   player's own pivot camera, path `GlobePlayer/CameraPivot/Camera3D`, roll
+   printed **0.000** for each. The horizon is level in all three.
+5. **REGISTERED.** `test_world_orientation` joins `testsets.conf` beside
+   `test_body_seat_law` with its reason; `scripts/test_timings.txt` carries its
+   measured **24 s**.
+6. **THE RECEIPT CAMERA IS A SEAT, NOT A LOOSE TRANSFORM.** `SeatLaw.aim` and
+   `SeatLaw.roll_deg` are the view half of the stand law: aim from a seat up and
+   the view carries no roll. `probe_hud_pixels`'s fallback camera (world +Y aim
+   -> a rolled frame on a globe seat) and the stage it flattened against world
+   +Y both used that law now; leg **5.3f** measures the DRAWING camera's roll and
+   fails at 1 deg (measured **0.01 deg** at a seat 90.0 deg off world +Y), and
+   the stage now land the bodies on the camera's own horizon (**47 checks, 0
+   failed**). `probe_enemy_world_frame` uses the same law and re-asserts
+   `current` on the drawing frame; roll **-0.00 / 0.00 deg** on every body.
+7. **TWO REAL LYING-BODY PATHS FOUND BY THE AUDIT AND FIXED.**
+   (a) The planet frame was read as "a NON-ZERO `planet_center`", so on a globe
+   whose centre IS the origin -- the moon (1200 m), the bench (100 m) -- every
+   wildlife body got world +Y up and lay on its side. The frame is now answered
+   by PRESENCE (`SeatLaw.planet_owner`: nearest ancestor that declares
+   `planet_center`, then the session's local body), and `_stand_at_rest` no
+   longer latches before its early return. (b) A planar instance room RETURNED
+   before both the stand and the pivot rebuild, so it kept the globe seat's tilt:
+   the hero stood at the seat it walked in from and the camera carried its roll.
+   The pivot is now built by one owner, `GlobeWorldPlayer._place_camera_pivot`,
+   called by the spherical branch AND the planar branch (planar: east +X, up +Y,
+   north -Z == identity). `test_world_orientation` legs **O14** (a centre at the
+   origin still seats the body) and **O15** (an enemy's up IS `SeatLaw.planet_up`)
+   pin both.
+8. **THE STAND LAW HAS ONE OWNER NOW.** `enemy._face_travel`,
+   `enemy._stand_at_rest` and `EnemyAI._entity_up` built their own basis and
+   their own planet-frame test; all three call `SeatLaw.face` /
+   `SeatLaw.planet_up` now, like `NPCEntity` and `GlobeWorldPlayer` already did.
+   Not fixed, recorded as risks: five structure builders divide
+   `Vector3(0,1,0).cross(dir)` with no pole guard (`globe_world.gd:1110`,
+   `starter_village.gd`, `village_props.gd`, `pans_monolith.gd`,
+   `capitol_monolith.gd`), and `_align_radial` writes a LOCAL basis for gates and
+   portals -- an NPC survives by re-standing, a gate under a rotated parent
+   would not.
+## 2026-12-14f -- round 121: the planet frame has ONE owner, proven on the zero-centre moon
+
+1. **A SECOND COPY OF THE PLANET FRAME WAS STILL ALIVE, WITH THE OLD BUG IN IT.**
+   Round 120 gave the frame one answer (`SeatLaw.planet_owner` / `planet_up`) and
+   said `NPCEntity` already obeyed it -- it did not. `NPCEntity.surface_up()` was
+   a whole second copy of the rule, resolved through
+   `PlayerManager.local_player`, and it kept the exact defect the round had just
+   fixed elsewhere: `if pc != Vector3.ZERO`. On a globe whose centre IS the
+   origin (the 1200 m moon, the 100 m bench) that test read "no planet frame" and
+   stood the body on world +Y. `GlobeWorldPlayer.planet_up()` was a third, one
+   line long (`(global_position - planet_center).normalized()`), so the hero
+   answered the frame from its own copy of the centre while every other body
+   asked the world. Both delegate to `SeatLaw.planet_up` now. The radial
+   POSITION math in `globe_player.gd` still reads `planet_center` directly: a
+   position needs a centre, an up needs a frame, and only the frame had a second
+   source to lose.
+2. **THE ORDER OF THE FRAME IS WRITTEN DOWN, AND THE WORLD WINS.** `planet_owner`
+   used to start at the body itself, so a body carrying a copy of the centre
+   could overrule the scene that owns it -- after the floating-origin rebase the
+   two would answer different centres. It now asks (1) the nearest ANCESTOR that
+   declares `planet_center`, (2) the body's own copy, (3) the session's local
+   body. A fixture body spawned beside its world still resolves (its copy is
+   leg 2); a world that moved is never contradicted by a stale copy.
+3. **NEW GATE `test_moon_seat` PROVES IT ON THE GLOBE THAT HAD THE BUG.** The
+   moon is booted from `res://scenes/worlds/globe_moon.tscn` and measured at its
+   authored **1200 m**, centre **(0.0, 0.0, 0.0)** -- M1 asserts the zero centre,
+   so the gate can never quietly test a globe that moved. Three real wildlife
+   records (`enemy_wolf`, `enemy_thistle_boar`, `enemy_field_hopper`) are seated
+   on its surface as bodies under its world root:
+   - M2 the frame is owned by `GlobeMoon` and the up is the radial, **90.0 deg**
+     off world +Y (presence, not value);
+   - M3 all 3 wildlife bodies stand **0.00 deg** off their own radial;
+   - M7 every face is on the horizon (worst `|face . radial|` **0.000**);
+   - M8 all 3 mounted models stand **0.00 deg** off the same radial;
+   - M5 negative control: a world-up body at that seat measures **90.0 deg**;
+   - M6 the resident NPC's own `surface_up()` equals `SeatLaw.planet_up`
+     bit-for-bit and its body stands **0.00 deg**: the folded copy is gone.
+4. **THE FIRST DRAFT OF THE GATE MEASURED THE WRONG SEAT.** It staged the bodies
+   at the moon's landing site, which stands only **27.6 deg** off world +Y
+   (measured): there the retired world-up law is nearly right and the negative
+   control failed at **22.4 deg**. The seats are on the moon's EQUATOR now
+   (**90.0 deg** off world +Y), where a body that forgot its frame visibly lies
+   down. A negative control that cannot fail is not a control -- and the fix was
+   the STAGE, not the threshold.
+5. **REGISTERED.** `test_moon_seat` joins `testsets.conf` beside
+   `test_world_orientation` with its reason; `scripts/test_timings.txt` carries
+   its measured **12 s** warm (the row says 30, a cold-host margin). Gates run after the
+   fold, all PASS: `test_moon_seat`, `test_body_seat_law`, `test_world_orientation`,
+   `test_npc_stand`, `test_enemy_patrol_globe`, `test_spawn_facing`,
+   `test_enemy_body_mount`, `test_globe_look_direction_wiring` (8 tests, 0 failed).
+
+## 2026-12-14g -- round 122: every world family is measured, and a room body stops wearing the planet's radial
+
+1. **THE UNDERWORLD HAS ITS OWN GATE (`test_underworld_seat`, 17 checks, 0
+   failed, 11 s).** It boots `res://scenes/worlds/globe_underworld.tscn` at its
+   authored **2000 m** (centre `(0,0,0)`), measures that the frame is owned by
+   `GlobeUnderworld` (not a body's copy), and seats FOUR real wildlife templates
+   off the pole at `dir = (1,0,0)` (**90.0 deg** off world +Y), where a body that
+   forgot its radial would lie down: all **0.00 deg**, faces on the horizon,
+   faces `|face . radial|` **0.000**, models **4 of 4** mounted at **0.00 deg**,
+   negative control **90.0 deg**. The camp is exactly ON the pole (its radial is
+   **0.0 deg** off world +Y), so the gate names that in leg U3b: the camp alone
+   could never prove the law. The Deep Warden's own `surface_up()` equals
+   `SeatLaw.planet_up` exactly and the body stands **0.00 deg**. The drawn wilds
+   (19 crags/trunks, 14 stalagmites) grow on their own radials: worst
+   `DeepCrag_0` **3.27 deg** (authored lean), `Stalagmite_1` **1.82 deg**; the
+   prop seats themselves are at most **1.37 deg** off world +Y, so the leg
+   records the place rather than proving the radial, and says so.
+2. **THE PLANAR ROOMS HAVE A GATE (`test_instance_seat`, 53 checks, 0 failed,
+   10 s).** Three rooms are built from their OWN authored zone records and every
+   body is judged against world +Y (the instance contract's frame):
+   `zone_arena_coliseum` (half 60 m), `zone_arena_sandpit` (half 110 m) and
+   `zone_royale_valley` (half 200 m). Per room: the room root **0.000 deg**,
+   floor and three collision nodes **0.00 deg**, four walls **0.00**, eight cover
+   rocks **0.00** (the valley authors none, by design), 100/192/358 decoration
+   groups **0.00**, two fighters each **0.00** with `up_direction (0,1,0)` and
+   gravity 20.0. Negative control **90.0 deg** in every room. ROYALE's armed
+   glider throw put both bodies at **y 160.0 m**, still **0.00 deg** in the air,
+   and a staged 5 m landing reached the floor in **89 physics frames (1.48 s)**
+   standing **0.00 deg**.
+3. **A REAL DEFECT FOUND, FIXED, AND MEASURED (`test_dungeon_seat`, 25 checks,
+   0 failed, 25 s).** A dungeon is a PLANAR room whose points are ROOM metres
+   (no landmark anchors either dungeon, so `RegionPins.zone_globe_position`
+   answers null for both). Both rooms open through `ZoneManager.create_instance`
+   (`instance_0`, `instance_1`); the bosses stand through
+   `SpawnService.spawn_instance_boss` at their authored floors -- forest depths
+   **(6.26, 0.00, -24.26)** (25.06 m out), vault **(3.16, 0.00, -0.29)**
+   (3.18 m out) -- and 9 shelf bodies spawn through the direct door, all
+   **0.00 deg** off +Y with **9 of 9** models mounted on the same floor. But the
+   spawn doors parent under `current_scene`, and the live scene is the globe: a
+   dungeon boss hosted there inherited the PLANET frame and stood **90.0 deg off
+   its own room floor**. The room now declares its frame ONCE
+   (`Entity.planar_seat`, set by `SpawnService._declare_room_frame` for a zone
+   that is `is_instanced` with a planar contract, and by `ArenaInstance`'s own
+   root), and `SeatLaw.planet_owner` stops its walk at that declaration. Measured
+   after the fix: the same body under `GlobeWorld` owns **no** planet frame and
+   stands **0.00 deg** on the room floor, while the same body WITHOUT the
+   declaration still measures **90.0 deg** (leg D12b, fails-first).
+4. **REGISTERED.** `test_underworld_seat`, `test_instance_seat` and
+   `test_dungeon_seat` join `testsets.conf` after `test_moon_seat` with one
+   reason block; `scripts/test_timings.txt` carries **30** for each (measured
+   11 / 10 / 25 s warm). `--lint-sets` OK: **714 names declared, 750 runnable,
+   36 pinned [untriaged]**. Gates run after the fix, all PASS: the three new
+   ones plus `test_world_orientation`, `test_moon_seat`, `test_body_seat_law`,
+   `test_instance_floor_point`, `test_second_dungeon`, `test_instance_contract`
+   (9 tests, 0 failed, 34 s at `-j 4`).
+5. **NOT MEASURED.** No pixels were taken this round (the gates are numbers
+   only), and no live/manual journey was run through a dungeon or an arena. The
+   dungeon room still has NO host geometry: its floor is a contract point, not a
+   drawn slab, so a player entering one has nothing to stand on yet -- that is a
+   world-building gap, not an orientation one, and it stays open.
+
+## 2026-12-14h -- round 123: the player body is seated in a room, and a room's gravity pulls DOWN
+
+1. **THE PLAYER IS THE ONE BODY A ROOM NEVER SPAWNS, so it needed its own leg.**
+   A joined hero keeps rendering as a child of the GLOBE scene (the
+   floating-origin anchor) and a dungeon has no room node, so nothing above the
+   body said "room" and `SeatLaw` handed it the globe's radial. New legs, on a
+   real `globe_player` in a real globe scene at the shipped 20 km radius:
+   `test_dungeon_seat` **P1-P7** and `test_instance_seat` **S10a-S10f** (one
+   room, six checks, each of the three arena rooms).
+   - Dungeon: before seating the hero stands **90.0 deg** off the room floor;
+     after the seating door (position on the floor + `planar_seat`) it stands
+     **0.00 deg**, the seat law answers **no planet frame**, and its movement
+     law takes the room branch (`up_direction (0,1,0)`). After `entity_exit_zone`
+     it stands **90.2 deg** again, so the declaration is not sticky.
+   - Arena: under the globe the hero stands **89.9 deg** off the room floor; the
+     bout door (`ScopeService.enter_room_scope`) moves it into the room and it
+     stands **0.00 deg** and LANDS on the floor slab (`is_on_floor true`, y 0.00).
+2. **THE SEAT DOOR IS `ZoneManager.seat_in_instance`, and a JOIN ALONE IS
+   BOOKKEEPING.** The first cut declared the frame in `add_to_instance`, and the
+   eyes caught what that does in play: the Rooms board's join only writes a
+   roster, so the hero -- still standing over the globe -- was declared a room
+   body, stood on +Y and **fell out of the world** (y -167 ... -564, on_ground
+   false, no death, no rescue). `seat_in_instance` (join, move to the point,
+   declare) is the door that MOVES the body, so it is the door that declares the
+   frame; leg **P2b** pins the other direction (a join alone leaves the radial:
+   `planar_seat=false`, **90.0 deg**). Re-checked live after the change: the
+   board's Enter now leaves the hero at `(0.00, -1.000, -0.25)` with
+   `on_ground true` for 45 s, and one press is one join (`1/12 here`).
+3. **A ROOM'S GRAVITY PULLED UP.** The planar branch of `globe_player` subtracted
+   `Vector3.DOWN * gravity_force * delta`, which ACCELERATES a body up at the
+   shipped `gravity_force` 20 -- the globe's surface snap hid it on a grounded
+   body. Measured by the new leg: a hero moved into the Coliseum left the floor
+   at y 2 m and climbed to **y 64.92 in 150 frames**, never landing. It now
+   pulls along `-up` (the radial branch's own shape) and the same leg lands at
+   **y 0.00, `is_on_floor true`, 0.00 deg**, in all three rooms.
+4. **A FREED LOCAL BODY IS NOT A FRAME.** `SeatLaw.planet_owner` assigned
+   `PlayerManager.local_player` straight into a typed `Node`; after a booted
+   globe was handed back, that pointer was a freed instance and every body threw
+   `Trying to assign invalid previously freed instance` **98 times a second**
+   (nine dungeon enemies), so the gate's own log could not be read. The read is
+   untyped, validated with `is_instance_valid`, then used. The gate is now
+   silent (0 such errors).
+5. **MEASURED, ALL PASS.** `test_dungeon_seat` **33 checks**, `test_instance_seat`
+   **71 checks**, 0 failed; 8 gates at `-j 4` (both above plus
+   `test_world_orientation`, `test_moon_seat`, `test_underworld_seat`,
+   `test_body_seat_law`, `test_bout_return_zone`, `probe_scene_swap`): **8 passed,
+   0 failed, 54 s**. Timings moved `test_dungeon_seat`/`test_instance_seat`
+   30 -> **90** (measured 54 s / 52 s at `-j 4`, 42 s single).
+6. **FIVE NATIVE CLIENTS WITH EYES, AND WHAT THEY FOUND.**
+   `scripts/play_native.sh` on five door ports (3790-3795), each with its own
+   Xvfb; every `see` answered `mode: "image"`, `provider: "engine"` at 800x450.
+   Seen: the hero, the guards and the elder stand upright with feet on the drawn
+   grass, grass tufts meet the ground, the horizon is level. Found and NOT fixed
+   this round (open, with frames): the dungeon portal refuses every body on its
+   authored source zone ("you are in 'zone_village_center'" -- the discs are
+   concentric around the origin, so the portal's 12 m seat can never satisfy
+   `zone_forest_meadow`); the Rooms board is narrow enough to cut its own
+   `Locked` buttons and overlap its refusal lines; a dungeon room still draws no
+   floor, so the eyes could not confirm a dungeon interior at all; the "moon" is
+   a **square**; the hero and the plaza structures are untextured boxes; the
+   sky at 00:00 is flat black.    `walk_to` with `value.handle` is refused as an unknown principal unless
+   `principal: "local"` is passed first, and `look` takes milliradians, not
+   degrees.
+
+## 2026-12-14i -- round 124: the dungeon's own door seats the player, and the room gets a floor
+
+1. **THE SEAT DOOR NOW HAS A LIVE CALLER, and it is the dungeon's real front
+   door.** `ZoneManager.seat_in_instance` had only tests calling it. `InstanceService.join_dungeon`
+   -- the door the Rooms board's Join presses -- now seats every body on the
+   room's roster at the room's own derived seat (a 1.6 m landing ring for a
+   party). Measured: `probe_dungeon_front_door`, "the front door lands every
+   member on the room floor -- seat (6.260705, 0.0, -24.26322), worst gap 1.60 m,
+   planar_seat=true"; and `test_dungeon_seat` P3/P4/P8 on a real player body:
+   seat at (3.16409, 0.0, -0.292646), up **0.00 deg**, `is_on_floor true` for
+   120 frames at y -0.00.
+2. **A ROOM HAD NO FLOOR, and P8 proved it before the fix.** The first cut of
+   the landing leg read `y -4.56 -> -71.56 over 120 frames, is_on_floor=false`:
+   a dungeon is a zone record with no scene, so a body put on the floor line had
+   nothing under it. `ZoneManager.create_instance` now builds the room's own
+   floor slab (top face on the contract's floor line, sized 2 x zone_radius,
+   freed with the room). The SAME law built one for ARENA rooms in the first
+   cut, and a pixel round caught the coliseum's 240 m plate lying invisibly 2 m
+   over the spawn village -- an arena room is a SCENE with its own `ArenaFloor`,
+   so the slab is now built only for a DUNGEON room (a zone that authors
+   `horde_config_id`). P2c/P2d pin both halves.
+3. **THREE EDGES THE ADVERSARIAL ROUND BROKE, AND THE FIXES.** (a) A body that
+   hopped from room A to room B stayed on **both** rosters: one body burned two
+   seats (measured 1 + 1). The door now joins the new room FIRST and then erases
+   the old row, so a refusal cannot strip the seat the body still holds; P9 pins
+   one seat. (b) A plain `Node3D` handed to the door answered `false` by ENGINE
+   ERROR ("Invalid access to property 'entity_id'"); it is now refused by name;
+   P10. (c) A room with no honest seat still got a frame declared on a body the
+   caller had placed at its own point; `seat_in_instance` now resolves a zero
+   point from the room itself and refuses by the room's own refusal, so a frame
+   can never be declared over a floor no room names; P10b. The same round fixed
+   the AFK/dwell RETURN: `_return_members` released the seat but left the body
+   tracked in the room with the room frame on, i.e. the round-123 fall shape one
+   door over. It now exits the room, and the probe checks `planar_seat=false`
+   for each returned member.
+4. **THE DUNGEON PORTAL OPENS.** Both dungeon gateway records authored a zone
+   nobody stands in (`zone_forest_meadow`, `zone_starter_plains`) while every
+   shipped disc is concentric on the origin, so a hero at the portal's own
+   authored point was tracked as `zone_village_center` and the place law refused
+   every press. Measured at the live node: portal at `(-0.60, 1.05, 11.97)`, 12 m
+   off the plaza centre, claimed `zone_village_center`. The DATA was wrong, not
+   the law: `dungeon_forest_depths_entrance` now authors
+   `source_zone_id = zone_village_center` and that point; `dungeon_sunken_vault_entrance`
+   authors the same zone. A new leg in `test_dungeon_portal` stands a real body
+   at each record's own point, claims the zone and requires the door to accept
+   it (fails-first with the old value). Live: the door answers
+   `{zone_dungeon_forest_depths, (6.26, 0.00, -24.26)}`.
+5. **THE ROOMS BOARD FITS.** A row's name label could not shrink, so a long name
+   pushed the `Locked` tag under the button and the refusal ran past the panel.
+   The name now ellipsises, the state is its own caption line (`CLOSED -- 0/12
+   here`), the button sits at the right edge and the refusal is a wrapped line
+   under the row. 5 UI gates green; a pixel frame shows all five rows and every
+   `Locked` word whole.
+6. **MEASURED, ALL PASS.** 22 gates at `-j 4`: **22 passed, 0 failed, 98 s**
+   (seat, instance, portal, gateway, data, UI and the three world-family sets).
+   `test_dungeon_seat` now
+   **39 checks, 0 failed** (P2c, P2d, P9, P10, P10b new), timing 90 -> **100**;
+   `probe_dungeon_front_door` **26 checks**, 0 failed.
+7. **OPEN, WITH FRAMES.** A level-1 offline hero cannot enter a dungeon by any
+   path (authored gates: 10 and 20), so NO pixel frame of a seated dungeon player
+   exists yet -- the seating is proven headless only. A BOUT join still only
+   books: pressing Join on the Haven Coliseum answers ok, the board reads
+   `IN THIS ROOM`, and the world, scene and position do not change (only
+   `join_dungeon` was seated this round). Also open: the dungeon room draws no
+   walls or floor mesh above the world ground (its slab is a collider), the
+   buildings are bare slabs, plants float above the hero, the sky is flat black
+   at 00:00, an orphan `x` chip sits top-left, and `walk_to` still times out on
+   long open-ground legs. `src/data/godot_data.json` is STALE for the two
+   gateway records: `node_modules` is not installed here, so
+   `npx tsx scripts/sync_godot_data.ts` must run where the deps exist.
+
+
+## 2026-12-14j -- round 125: a look-lane seam into a gated room, and the arena Join moves the fighter
+
+1. **THE GATE IS NOT LOWERED; THE HERO IS RAISED.** A pixel client boots a
+   level-1 offline hero and the dungeon gates are AUTHORED at 10 and 20, so no
+   receipt frame could ever stand in a dungeon. `AgentDriver` now serves one
+   more verb, `level_to` (`{"level": 10}`), which walks the body's OWN
+   experience door (`add_experience`, the call a kill and a quest pay through)
+   until the requested level is reached. Measured live: `level_before 1`,
+   `level_after 10`, `steps 9`, and the hero's health bar moved 100 -> 190 with
+   it. The authored gate still refuses: at level 9 the record answers "Level 10
+   required", at 10 it passes. `test_agent_driver` leg 11 gains 11 checks
+   (115 passed, 0 failed). The seam does NOT survive a client restart: the
+   offline lobby still lists Lv 1 heroes (the durable snapshot does not save a
+   level).
+2. **THE ARENA JOIN MOVES THE FIGHTER.** A bout row only booked a roster: the
+   board said "IN THIS ROOM" while the hero stood on the meadow. The row now
+   presses `join_bout`, which hosts the room and hands every body to the ONE
+   seat law at the arena's authored seat. Measured live: the hero was at
+   (-4.41, -231.11, 207.38) after a respawn, and at (0.0, 1.0, -37.5) after the
+   press, `planar_seat` on, the arena scene live, and the frame shows it under
+   the "Haven Coliseum" minimap name.
+3. **A DUNGEON ROOM WAS A DARK BOX OVER THE VILLAGE, AND THEN IT KILLED YOU.**
+   The shell built its walls at the ZONE radius (160-200 m) with a 20 m lid, so
+   the first frame wrapped the whole village in a black box; the shell and slab
+   now take the smaller of the zone radius and a stated `ROOM_HALL_M` (20 m)
+   with an 8 m lid. The first seated frame then showed the hero on the MEADOW at
+   y 4.96 inside the hall: the room's floor line is y 0 and the village terrain
+   is 5 m above it, so the physics pushed the body out onto the grass (the room
+   is drawn in the space the village occupies -- a data placement, not a seat
+   bug). The SAME run died: a level-10 hero took ONE 984-damage hit from The
+   Clockwork Saint, which stands on the landing point.
+4. **THE ENTRY SHIELD HAD NO CALLER, AND THAT WAS THE REAL BUG.**
+   `DeathFeatures.should_block_damage` had ZERO callers in the tree: a granted
+   shield read `is_invincible` true while the hit still landed. The seat door
+   now grants a 10 s `instance_entry` shield (the game's own law, and the
+   reason is named in the shield's own `match`), and the predicate is read at
+   BOTH damage doors -- `Entity.take_damage` and `HealthComponent.take_damage`
+   (a player body's real door) -- through one function,
+   `Entity.service_shield_blocks`. `test_dungeon_seat` P6b/P6b-2/P6b-3 (45
+   checks, 0 failed) prove the shield is up (8.99 s), names a blocking reason,
+   and stops a real 500-damage hit. Live: the hero lands at (6.26, 4.96,
+   -24.26) with 190/190 health and the frame shows a dark green hall.
+5. **TWO DEFECTS THE PIXEL ROUND NAMED, FIXED.** The horde bar hung half off
+   the left edge (`position = Vector2(-180, 120)` on a CENTER_TOP preset, so a
+   frame read "ISTANCE_0 / 95% / 1 / 3") and it titled itself with the raw
+   record id; it is now centred by anchors and reads the zone's `display_name`.
+   The character card read "Level 1" beside a self frame reading "Lv 10",
+   because it was pushed once from the SAVED record; it now reads the LIVE
+   body's level and follows `leveled_up` (verified in a frame: "Hero / Level
+   10"). Gates: `test_horde_events` (bar inside the canvas), `test_hud_hint_chrome`,
+   `test_room_board`, `test_instance_join`, `test_dungeon_seat`: 5 passed,
+   0 failed.
+6. **`test_menu_bar_fit` FAILS WITHOUT THIS ROUND'S CHANGES** ("2 of 33 rows"
+   inside the panel width; stashed and re-run to prove it). Left as an open
+   defect. The room's floor still stands 5 m under the village meadow: the
+   dungeon's authored seat shares the village's space, so a proper fix is a
+   room space of its own, not a taller slab.
+
+## 2026-12-14k -- round 126: a dungeon room stands in its own space, and the room's shield leaves with the room
+
+1. **THE ROOM WAS DRAWN WHERE THE VILLAGE IS.** Round 125 left one known hole:
+   the dungeon's slab stood on the world floor line (y 0) at the x/z the base
+   zone derived, and the village meadow there is about 5 m above it, so the
+   physics pushed a seated hero out of the hall onto the grass while the room's
+   floor stayed under the terrain. The fix is a room space of its own, not a
+   taller slab. `ZoneManager.ROOM_FLOOR_DEPTH_M` (120 m) plus
+   `ROOM_STOREY_GAP_M` (40 m per further room) place a dungeon room one storey
+   under the point it derived: `room_space_point()` keeps the x/z (so the map
+   still finds it) and moves the y. The storey is the room's own record field
+   (`room_storey`), taken at `create_instance`, so two live rooms never share a
+   slab and a long session does not sink a room. The slab's TOP FACE and the
+   shell both stand on that line, and `resolve_zone_or_room` answers the same
+   point, so feet, boss and slab can never be measured against two sheets.
+   An ARENA room keeps its own scene seat: `_room_seat` drops only a room with
+   the dungeon discriminator (`_room_is_dungeon`), because an arena's authored
+   spawn point IS its floor.
+2. **THE BOSS STANDS ON THE ROOM'S FLOOR, NOT THE WORLD'S.**
+   `SpawnService.spawn_instance_boss` used to place the boss from
+   `instance_boss_position(base_zone)` -- the base zone's own space. It now asks
+   `resolve_zone_or_room(instance_id)` first, so the boss the room arms stands
+   on the room's own floor. `test_instanced_boss_singleton` pins it (shelf y
+   0.00 -> room y -120.00; the boss at the room seat exactly).
+3. **A ROOM-TRACKED BODY IS NOT A WORLD REGION CASE.**
+   `check_seamless_transition` ran its gap fallback on a seated hero: at y -160
+   the zone discs no longer covered the body, the nearest-seat rule adopted
+   gull island, and the enter door dropped the room frame
+   (`test_dungeon_seat` P7: `planar_seat=true` after the exit, and the log shows
+   "exited zone zone_gull_island"). A body whose tracked zone is a ROOM now
+   leaves the seam law untouched; the room has its own exit door.
+4. **THE PARTY LANDS CLEAR OF THE BOSS.** The dungeon door put a solo body on
+   the room seat, where the boss stands, so the two shared one point. The
+   landing is now one 3 m step (`DUNGEON_MARK_M`) on the room's floor plus the
+   existing 1.6 m ring; `test_instance_join` E2 measures 3.00 m clear and
+   0.00 m over the floor line.
+5. **THE ENTRY SHIELD BELONGS TO A DUNGEON, AND LEAVES WITH IT.** The seat door
+   serves both room kinds, so a bout body was granted the 10 s full block and a
+   duel lost its first ten seconds. `grant_room_entry_shield(entity,
+   zone_or_room)` now resolves the id and grants only for a dungeon (the horde
+   discriminator, one read). `revoke_room_entry_shield` drops the room's reason
+   on the way out (from `entity_exit_zone`), and `DeathFeatures.
+   invincibility_reason` is the one read it uses -- a respawn shield that
+   outlives the visit keeps its own reason and its own rule. Measured in
+   `test_instance_join` E1-E5: dungeon join 10.00 s and a PvE hit blocked;
+   leaving 10.00 s -> 0.00 s; a respawn shield 5.00 s -> 5.00 s with PvE still
+   landing and PvP still blocked; a bout body carries none.
+6. **BOTH DAMAGE DOORS, MEASURED.** `test_shield_doors` (new, [combat]) reads
+   the wiring on real bodies: no shield -> a 40-point request lands 33 through
+   `Entity.take_damage` and 32 through `HealthComponent.take_damage`;
+   `instance_entry` -> both doors answer 0; after removal a hit lands again;
+   `respawn` -> a player's blow is blocked and a boss's blow lands (the Config
+   flags are read, never copied). `Entity.service_shield_blocks` stays the one
+   predicate. One door it cannot reach was FOUND and is left for a later round:
+   `entities/enemy.gd:628 take_damage` overrides the base door without `super`,
+   so an ENEMY body reads neither this shield nor a status immunity. No dungeon
+   path shields an enemy today, so nothing in this round is inert because of it.
+7. **MEASURED.** `test_dungeon_seat` 51 checks, 0 failed (P2h meadow floor
+   (3.16, 0.0, -0.29) -> room floor (3.16, -160.0, -0.29); P8b hero, boss and
+   party all at y -160.00, gaps 0.00, both bodies `is_on_floor`); `test_instance_join`
+   green; `test_horde_events` 39, 0 (ring centre = room seat, floor 120 m under
+   the zone point); `test_shield_doors` 11, 0; `test_room_id_law`,
+   `test_room_board`, `test_zone_seam`, `test_instance_floor_point`,
+   `test_instance_release`, `test_boss_drop_path`, `test_instanced_boss_singleton`
+   green. Smoke: 18 passed, 1 failed (`test_road_surface`, the same 0.68x ratio
+   as round 125, and no road or terrain file in this round). Timings rows
+   updated; `test_shield_doors` 6 s is new.
+8. **OPEN.** (1) `test_road_surface` and `test_menu_bar_fit` (2 of 33 rows) are
+   still red from earlier rounds. (2) The enemy damage door above. (3) No live
+   pixel frame this round: the floor claim is measured in the gates, not seen.
+
+## 2026-12-14l -- round 127: a room's depth is its record's, and the enemy door reads the shield
+
+1. **THE SAME DUNGEON MOVED ON EVERY VISIT.** Round 126 took the room's depth
+   from the global instance counter (`room_storey` = `_next_instance_id`), so
+   the SAME dungeon stood at 120 m, then 160 m, then 200 m as rooms were
+   minted. The depth is now DATA: `ZoneData.instance_room_depth` (authored
+   120.0 in both dungeon records), read once through `ZoneManager._room_depth_of`
+   and subtracted by `room_space_point(point, depth_m)`. `ROOM_FLOOR_DEPTH_M`,
+   `ROOM_STOREY_GAP_M` and `room_storey` are deleted; `_next_instance_id` only
+   names ids. A record that authors no depth (an arena scene) keeps the seat it
+   derived, and a DUNGEON that forgets the field is refused a floor by name
+   instead of laying the hall over the village meadow. `test_room_id_law` now
+   proves the record's depth and that a second visit answers the same floor
+   line, and that the first room keeps its floor when the second leaves.
+2. **ONE FLOOR LINE, ONE SET OF GEOMETRY.** Two live rooms of one dungeon now
+   answer one line, so building a slab and a shell per room would stack two
+   collision plates and z-fight the walls. `_room_lines` keys each line by the
+   point, the hall span and the ink; the slab (`_make_room_slab`) and the shell
+   (`_build_room_shell`, now answering the node) are built ONCE and shared, and
+   `_free_room_line` frees them only when the last room on the line leaves.
+   `_room_floors`/`_room_shells` are pointers into that table.
+3. **THE ENEMY DAMAGE DOOR NOW READS THE SERVICE SHIELD.** The round-126
+   finding is fixed: `Enemy.take_damage` writes the health component directly,
+   so the base door's read never ran. It now calls the same static
+   `Entity.service_shield_blocks` after the corpse guard. `test_shield_doors`
+   leg J stages the REAL `res://entities/enemy.gd` body: 40-landing fails-first,
+   `instance_entry` -> 0 with unchanged health, after removal 40 lands again.
+4. **A DEATH IN A ROOM RESPAWNS ON THE ROOM'S FLOOR.** `RespawnService`
+   checked the globe branch first; a dungeon hero keeps the globe player
+   script, so `planet_up()` answered the shell and a room death came back on the
+   meadow ABOVE the room. The tracked room is now read before the globe, and the
+   answer is `InstanceService.dungeon_landing_point` -- the SAME 3 m-clear mark
+   the join door uses, so a body never wakes inside the boss. `test_dungeon_seat`
+   P8c reads the respawn point and the join landing as one point on the floor.
+5. **MEASURED.** 12 gates green, 0 failed: `test_room_id_law` 24 checks,
+   `test_shield_doors` 16 (leg J is new), `test_instanced_boss_singleton` 19,
+   `test_horde_events` 39, `test_dungeon_seat` 52 (P8c is new), and
+   `test_instance_join`, `test_room_board`, `test_zone_seam`,
+   `test_instance_release`, `test_instance_floor_point`, `test_boss_drop_path`,
+   `test_instance_seat` green. No pixel frame was taken, so the floor claim is
+   measured, not seen.
+6. **CONSEQUENCE, NAMED.** Two live rooms of the SAME dungeon share one height
+   and one floor line, so their bosses stand at the same point and a body in one
+   room can strike the other room's boss. No damage path filters by room. This is
+   the cost of a stable height (the map, a save and a respawn all need one). A
+   per-room damage filter or a third separation axis is a later round's work,
+   not a storey counted on every visit.
+7. **OPEN.** `test_road_surface` (0.68x ratio) and `test_menu_bar_fit` (2 of 33
+   rows) are still red from earlier rounds, with no road, terrain or menu-bar
+   file in this round.
+
+## 2026-12-14m -- round 128: one floor line, separate rooms, and the frame that shows it
+
+1. **HEIGHT FROM THE RECORD, APART ON THE FLOOR.** Round 127 took the height
+   from the zone record (`instance_room_depth`), so two live rooms of one dungeon
+   answered one point. Each live room now takes a free LATERAL slot among the
+   live rooms of its base zone (`room_slot`; 5 m steps, a 60 degree ring, a
+   wider ring past six). Slot 0 is the authored seat, and the y never moves.
+   `resolve_zone_or_room` answers `slot` and `boss_seat`, and
+   `SpawnService._room_floor_for` places the boss on it. Measured in
+   `test_instanced_boss_singleton` (20 checks): the two warden bosses stand at
+   (6.26, -120.00, -24.26) and (11.26, -120.00, -24.26) -- 5 m apart, same floor.
+2. **A BLOW MAY NOT CROSS A ROOM'S DOOR.** `ZoneManager.same_space` is the one
+   answer to "do these bodies share a space"; `damage_refusal` names the reason.
+   `Entity.room_damage_blocks` is the one static read, taken at the same three
+   doors as the service shield (`Entity`, `Enemy`, `HealthComponent`). The AoE
+   sweep (`combat_system.get_entities_in_hitbox`), a cast's target
+   (`skill.execute`) and a projectile's hostile/explosion sweep skip a body in
+   another room, so a refused blow is never reported as a hit. An UNTRACKED body
+   is not a place claim: it shares the space it stands in, which keeps scripted
+   stubs, a trap source and a not-yet-registered body working.
+3. **THE BRAIN READS THE SAME LAW.** `EnemyAI._is_valid_target` asks
+   `ZoneManager.same_space`, so a boss never chases a hero through a door it
+   cannot hit. `test_room_targeting` (12 checks, new) stages two rooms with real
+   bodies and their bosses: own-room accepted, other-room refused, open-world
+   refused, and the same body accepted again once moved into the room.
+4. **THE FRAME.** `probe_room_floor_frame.gd` (a pinned pixel receipt) boots the
+   real globe, seats a hero and a party member through the seat door, lets the
+   vault's boss stand, and photographs through the HERO'S OWN pivot camera:
+   `game/captures/agent/room_floor.png` (1280x720, gitignored). Measured in that
+   run: seat (3.16409, -120.0, -0.292646); hero (6.16409, -120.0, -0.292646)
+   `is_on_floor=true`; party (6.16409, -120.0, 2.707354) `is_on_floor=true`; boss
+   (3.21409, -120.0, -0.292646). The frame shows the dark green hall, the blue
+   floor slab, both player bodies and the Vault Warden with its nameplate, all on
+   one floor line. The probe extends the SAME 10 s entry shield to 600 s because
+   software rendering settles for longer than the grace (a boss killed the hero
+   in an earlier attempt and the frame showed a corpse).
+5. **MEASURED.** 20 gates green, 0 failed: `test_room_isolation` 12 (new),
+   `test_room_targeting` 12 (new), `test_instanced_boss_singleton` 20,
+   `test_room_id_law` 24, `test_shield_doors` 16, `test_dungeon_seat` 52,
+   `test_horde_events` 39, plus `test_instance_join`, `test_room_board`,
+   `test_zone_seam`, `test_instance_release`, `test_instance_floor_point`,
+   `test_boss_drop_path`, `test_instance_seat`, `test_hit_table`,
+   `test_combat_pipeline`, `test_damage_ranges`, `test_aggro_system`,
+   `test_enemy_attack_loop`, `test_horde_rewards`. `--lint-sets` green: both new
+   gates are in a set and the probe is pinned with its reason.
+6. **OPEN.** (1) `GuardAI._is_valid_target` overrides the target law and does not
+   read the room; a town guard is never in a dungeon today. (2) An ALREADY-held
+   target is not re-checked every frame if the body changes room. (3)
+   `test_road_surface` and `test_menu_bar_fit` stay red from earlier rounds. (4)
+   The frame is software-rendered and dark: a look receipt, never a performance
+   lane.
+
+## 2026-12-14n -- round 129: a boss drops the body that leaves, and two rooms in one frame
+
+1. **A HELD TARGET IS RE-CHECKED EVERY STEP.** The acquisition filter stops a
+   boss from PICKING a body in another room, but a body that left AFTER the boss
+   took it was still chased through the door. `EnemyAI._drop_target_out_of_room`
+   reads the one `ZoneManager.same_space` at the top of `_update_chase` and
+   `_update_combat`; a target that left is cleared and the brain returns to its
+   post. `test_room_targeting` H/H-2: a held hero hops to the other room, one
+   chase step drops it and the state is RETURN (14 checks).
+2. **THE TWO-ROOM FRAME.** `probe_two_rooms_frame.gd` (a pinned pixel receipt)
+   opens TWO rooms of the sunken vault, seats a hero in each, lets both bosses
+   stand, and shoots through the first hero's own pivot camera:
+   `game/captures/agent/two_rooms.png` (1280x720, gitignored). Measured:
+   hero_a y -120.00 and hero_b y -120.00 (both `is_on_floor`); boss_a
+   (4.774771, -120.0, 4.861542) and boss_b (9.774755, -120.0, 4.861542) -- 5.00 m
+   apart, same floor. The frame shows both "The Vault Warden" nameplates over
+   the two robed bodies, with Room A Hero and Room B Hero in front, all on one
+   floor.
+3. **THREE PARALLEL TASKS LANDED.** (a) `test_road_surface` is GREEN: the gate
+   compared two different slices of ground (on 5.28 vs off 7.73 m/s, grade and
+   gravity dominating); it now measures the same node and heading at 1.15x and
+   1.00x and reads 3.86 vs 3.35 = 1.15x exactly. (b) `test_menu_bar_fit` is
+   GREEN: every drawn row ended at x 228 while the gate's rect ended at 224 (the
+   panel's local offset mixed with the scroll's minimum width); `panel_pad()`
+   and `scroll_width_for()` state the width once, and the gate reads
+   `get_global_rect()` (83 checks). (c) `GuardAI` reads the room law: a target in
+   another room is refused, and a held target that leaves is dropped
+   (`_drop_target_out_of_room`), pinned in `test_guard_system` (40 checks).
+4. **MEASURED.** 10 gates green, 0 failed: `test_room_targeting` 14,
+   `test_room_isolation` 12, `test_guard_system` 40, `test_road_surface`,
+   `test_menu_bar_fit`, `test_aggro_system`, `test_enemy_attack_loop`,
+   `test_horde_rewards`, `test_instance_join`, `test_hud_layout`. `--lint-sets`
+   green: 755 runnable tests on disk, 38 pinned.
+5. **OPEN.** `GuardAI._is_valid_target` reads `target.health_component` without a
+   duck-typed guard (pre-existing; the room check runs before it). Both receipts
+   are software-rendered and dark: a look lane, never a performance lane.
+
+## 2026-12-14o -- round 130: the slot ring is guarded, and the room change is trimmed
+
+1. **THE RING NEVER LEAVES THE FLOOR.** A slab's half-span is `ROOM_HALL_M`
+   (20 m); the old ring reached 25 m by its fifth ring, so a 19th live room
+   would have minted a boss standing 5 m past the slab. `ROOM_SLOT_MAX_M`
+   (17.5 m) caps the reach, `room_slot_point` wraps a stored slot into the safe
+   rings, and `max_room_slots()` answers 18. `create_instance` asks
+   `_next_room_slot` BEFORE it mints an id, and refuses a full ring by name.
+   `test_room_isolation` F/F-2/F-3 (15 checks): 18 live rooms, every boss_seat
+   within 17.5 m of its seat and its own point, the 19th refused.
+2. **THE THREAT SWITCH KEEPS THE ROOM LAW.** `_update_combat` re-targeted
+   `threat_target` for a PLAYER without the room read, so a taunt could turn the
+   boss to a body behind the door for a tick. It now reads `_in_same_space`,
+   the one helper `_drop_target_out_of_room` also uses.
+3. **CUTS FROM THE FRESH-EYES REVIEW.** Deleted `probe_room_floor_frame.gd`
+   (superseded by `probe_two_rooms_frame.gd`, which shows the same floor and
+   more) and its pin (38 -> 37 pinned). `damage_refusal` answers the name
+   `cross_room`; the formatted sentence and `_body_label` had no reader.
+   `resolve_zone_or_room` reads the seat and radius from the room's own
+   `zone_data`, the record the slab is built from.
+4. **MEASURED.** 21 gates green, 0 failed: `test_room_isolation` 15,
+   `test_room_targeting` 14, `test_guard_system` 40, `test_road_surface`,
+   `test_menu_bar_fit` and the 16 room/combat/instance gates. `--lint-sets`:
+   754 runnable tests, 37 pinned. `git diff --check` clean.
+5. **NOT CUT, ON PURPOSE.** The two room gates still build their own rooms (~80
+   shared lines): one helper would tie two green gates to one fixture, and the
+   pair are its only readers. `_room_is_dungeon` (horde id) and the depth check
+   stay two reads -- the first says "dungeon", the second says "authors a
+   floor", and the second warns when the first is true and it is not. The
+   entry-reason literal in `death_features.gd` stays; it names the same contract
+   value `ROOM_ENTRY_REASON` holds, and a preload for one match arm is not a
+   cut.
+
+## 2026-12-14p -- round 131: rounds 122-130 committed, and four rooms in one frame
+
+1. **COMMITTED.** `fef36cd0` (51 files) takes rounds 122-130: the authored room
+   floor, the lateral slot, the room space/damage/target laws, the respawn, the
+   room UI frame and the room gates. `artifacts/` stays untracked; nothing was
+   pushed.
+2. **FOUR ROOMS IN ONE FRAME (a one-off receipt, not a kept probe).** A scratch
+   probe opened FOUR rooms of the sunken vault, seated a hero in each beyond its
+   room's boss, and shot through Room 1 Hero's own pivot camera:
+   `game/captures/agent/four_rooms.png` (1280x720, gitignored). The round-136
+   review cut it: the same law is pinned headlessly, so the committed two-room
+   probe stays and nothing replaced it.
+   Measured: every seat on (3.16409, -120.00, -0.292646); bosses at
+   (3.16409, -120.00, 9.707373), (13.16411, -120.00, -0.292646),
+   (8.164097, -120.00, 8.367604) and (-1.860908, -120.00, 8.410897); y spread
+   0.00 m, minimum pairwise separation 5.18 m; all four heroes y -120.00 with
+   `is_on_floor` true.
+3. **MEASURED.** `--lint-sets` OK: 754 runnable tests, 37 pinned. The frame
+   was a one-off receipt, not a gate, and no probe file was kept.
+
+## 2026-12-14q -- round 132: a full play session through the door
+
+1. **THE SESSION.** `sh scripts/play_native.sh 1280 720` booted the real client
+   with pixels and opened the agent door (health after 14 s). Through the door:
+   Start playing -> Continue offline -> the saved hero -> Play -> in world in
+   4 s -> walk forward 3 s (y -1.00 -> 2.88, still on the ground) -> menu ->
+   Rooms. One audio error in the log (`ALSA ... cannot find card`), which is the
+   box having no sound device, and no `SCRIPT ERROR` at all.
+2. **FOUND AND FIXED: A LOCKED ROW SPOKE "Enter".** The Rooms board draws a
+   locked row's button as "Locked" and disables it, but the button was born
+   "Enter" and its `accessibility_name` never changed. The live door read
+   `action: "Enter", disabled: true` on a row drawn "Locked", so a
+   screen-reader user heard the wrong word. `_build_row` now names the state:
+   "Locked: The Sunken Vault" (with the zone's own refusal as the description)
+   and "You are here: <room>" for the row the body stands in. Verified on the
+   RESTARTED build: the door now reads "Locked: Gloamwood Depths", "Locked: The
+   Sunken Vault", each `disabled: true`, and "Locked" text on screen.
+   `test_room_board` pins both names.
+3. **A LIVE ROOM.** The Haven Coliseum row (L1, the only room a level-1 body
+   may enter) was pressed: the body moved to the arena seat at (0, 1.00, -37.5),
+   the board read "IN THIS ROOM: Haven Coliseum -- 1/12 here" and the row read
+   "You are here" with a "Leave room" door. A dungeon row could not be entered
+   live: every dungeon asks level 10 or 20, and the offline hero is level 1.
+4. **SEEN BUT NOT FIXED.** The offline lobby lists seven saves all named
+   "Hero" (old data, and duplicate names fail gamestruct's N30 duplicate audit);
+   the minimap caption clips ("3 quests: Herbalis..."). Both are for a later
+   round.
+5. **MEASURED.** `test_room_board`, `test_instance_join`, `test_panel_a11y`,
+   `test_a11y_service` green; `git diff --check` clean. Not committed.
+
+## 2026-12-14r -- round 133: the first live dungeon run at its authored level
+
+1. **COMMITTED.** `4c49adf6` -- the room board's spoken names ("Locked: <room>",
+   "You are here: <room>") and the two legs that pin them. `artifacts/` left
+   untracked; no push.
+2. **THE LEVEL GATE IS A DOOR, NOT A WALL.** The driver already owns
+   `level_to`, and it raises the HERO through `add_experience` (the same call a
+   kill pays through). Measured live: `{"id":"level_to","value":{"level":10}}`
+   answered `level_before 1, level_after 10, steps 9`, and the HUD went
+   100 -> 190 max health. The Rooms board then read "Enter" on Gloamwood Depths
+   (L10) and STILL "Locked: The Sunken Vault" with the zone's own words
+   ("'The Sunken Vault' requires level 20, this body is 10"). So round 132's
+   dungeon block is cleared: a level-10 body can enter a level-10 dungeon.
+3. **THE JOIN.** The Gloamwood row seated the hero in `instance_0`; the board
+   read "IN THIS ROOM: Gloamwood Depths -- 1/5 here / offline_122054 (you)", and
+   the log says `1 body(ies) landed on instance_0's floor at
+   (6.260705, -120.0, -24.26322)`. The room is real: its own minimap
+   ("Gloamwood Depths"), its own boss, and the guide's own "Entered: Gloamwood
+   Depths".
+4. **THE FRAME** (`game/captures/agent/see_see_008.png`, 1280x720): the hero
+   (Lv 10, 190/190 health) on the room's dark floor, the boss's red nameplate
+   over him, and the target frame reading "The Clockwork Saint [Boss] L55" with
+   6500/6500 health. **The boss's BODY is not in the frame**: the hero stands at
+   y -119.00 and the boss is at y -120.00, so the boss body sits 1.00 m below
+   the floor the hero stands on. Body-or-floor mismatch -- not fixed.
+5. **THE ROOM KILLS A LEVEL-10 HERO IN ONE HIT.** `damage_dealt` from
+   `entity_45` for **689** physical, and 4 ms later "You have been slain by The
+   Clockwork Saint", on a 190-hp body. The depths room is armed from
+   `world_boss_clockwork_saint` -> `enemy_clockwork_saint`, which is authored
+   `level 55`, 6500 hp, 102-138 attack, `difficulty_modifier 2.5`, in a zone
+   that asks for level 10. A hero that joins is dead in ~10 s (measured: boss
+   spawned t 95099, death t 105146).
+6. **THE SEAT IS ON TOP OF THE BOSS.** The seat the room hands a joiner is
+   (6.26, -120.0, -24.26) and the boss stands at (6.86, -120.0, -24.26) --
+   **0.60 m** apart. The body was pushed out to (9.66, -119.0, -24.26), i.e.
+   2.97 m away, which is INSIDE the template's 3.0 m attack range. Round 131's
+   probe measured 5.18 m as the minimum seat/boss separation, so this is the
+   live door's seat, not the probe's.
+7. **THE HERO COULD NOT MOVE IN THE ROOM.** Four `move` acts (forward 1.5 s,
+   back 1.2 s, back again, and one with the Rooms board closed) left the body at
+   exactly (9.65563678741455, -119.000099182129, -24.263219833374). The cause is
+   NOT established: a body wedged in the boss's collider is the likely one (it
+   sits 2.97 m away, inside attack range), but no measurement separates that
+   from a movement law that ignores the stick in a room.
+8. **THE AFK KICK DROPS THE HERO OUT OF THE SKY.** Both joins were returned to
+   bind 91 s after the join -- `InstanceContract.afk_kick_seconds` (90 s) on a
+   body that stands still, which is correct law. The SEAT it returned the body
+   to is not: the hero reappeared at y -86.29 over the village and fell at
+   -71.8 m/s, and the anti-cheat called the honest fall a
+   `[CRITICAL] speed_hack ... fast_fall` and told the player "Your recent action
+   has been flagged for review." Not fixed.
+9. **FOUND AND FIXED (uncommitted): `walk_to`'s own `handle` was read as a
+   SEAT.** `_principal` scans `principal`/`handle`/`body`, and `walk_to` takes a
+   `handle` (its target), so a live dungeon walk answered
+   `unknown principal 'world:entity_45' (no live agent body)` -- the one walk
+   verb could never aim at a body named by handle. `AgentDriver.VERB_OWNED_ARGS`
+   now lists the args a verb owns (`walk_to: ["handle"]`) and the seat reader
+   skips them. `test_agent_walk_to` gains legs F (a miss names the TARGET, and a
+   live body's handle is walkable), `MIN_LEGS` 14.
+10. **MEASURED.** `test_agent_walk_to` and `test_agent_body_door_spec` pass
+   (`-j 2`, 40 s); `git diff --check` clean. A horde banner for another zone
+   ("HORDE - Meadowhaven") and the open-world "The Awakening" tracker stay on
+   screen inside the room; not touched.
+
+## 2026-12-15a -- round 134: the room's landing clears the boss's reach, on ONE floor line
+
+1. **THE 1.00 m WAS THE DOOR'S OWN READING, NOT THE BOSS.** Round 133 read the
+   hero at y -119.00 against a boss at y -120.00 and called the boss a metre
+   under the floor. The door publishes the PLAYER body's CAPSULE CENTRE: a
+   fresh hero standing on the world's ground at y 0 reports
+   `position.y = -0.9997`, and the seat door really moves the body's ORIGIN to
+   the floor line. Measured headless (`probe_room_gap`, then the new P8d leg):
+   the hero's capsule spans **-120.000..-118.200** and the boss's spans
+   **-120.000..-116.040** -- both FEET on **-120.000**, the room's own floor
+   line, **0.000 m** apart. No body is under the floor.
+2. **THE LANDING STEP WAS EXACTLY THE BOSS'S REACH.** `DUNGEON_MARK_M` was a
+   flat **3.0 m**, and `enemy_clockwork_saint.tres` authors
+   `attack_range = 3.0`: a join landed at the edge of the blow (round 133
+   measured 2.97 m live). The step is now the ROOM'S OWN reach plus a margin --
+   `room_landing_clear()` asks `SpawnService.world_boss_spec_for_zone` ->
+   `DataService.get_enemy` -> `attack_range`, adds `ROOM_LANDING_MARGIN_M` (4 m)
+   and floors at `ROOM_LANDING_MIN_M` (6 m). Measured: landing **7.00 m** from
+   the boss slot, boss reach **3.00 m**.
+3. **THE ANCHOR IS THIS ROOM'S BOSS SLOT.** `_dungeon_landing()` steps from
+   `boss_seat` (the slot this room's boss stands on), not from the room seat:
+   room 1 of a line stands its boss 5 m off the seat, so a step from the seat
+   could land beside a DIFFERENT room's boss. Measured in `test_instance_join`:
+   the anchor was 5 m west of the seat, so the landed body reads 6.24 m from
+   the SEAT but **7.00 m** from the boss slot. The step is also pulled back
+   inside the slab (`ZoneManager.ROOM_HALL_M` - 1.5), so a far slot cannot land
+   a body off the floor.
+4. **ONE OWNER FOR THE STEP.** `test_dungeon_seat` held its own copy
+   (`LANDING_CLEAR_M := 3.0`) and `test_instance_join` capped the gap at 6.0 m,
+   so both gates agreed with a landing inside the blow. Both now READ
+   `InstanceService.room_landing_clear()`.
+5. **THE NEW LEG.** `test_dungeon_seat` P8d pins both halves on real bodies in
+   a real globe scene: `seat_gap >= reach + 1.0` and hero feet and boss feet
+   each within **0.10 m** of the room floor line. `test_instance_join` E2 pins
+   the same two on the join door.
+6. **MEASURED (gates).** `test_dungeon_seat`, `test_instance_join`,
+   `test_room_targeting`, `test_room_isolation`, `test_instanced_boss_singleton`
+   and `test_boss_drop_path` PASS (`-j 2`, 50 s).
+7. **THE LIVE FRAME.** `game/captures/agent/see_see_006.png` (1280x720):
+   Gloamwood Depths, hero Lv 10 at 190/190, the boss BODY (grey, its red
+   "The Clockwork Saint" plate over it) **7.27 m** away, both standing on the
+   room's dark floor with the green-lit wall behind, boss bar 6500/6500.
+   `see_see_005.png` is the same view slightly pitched.
+8. **NOT FIXED (found live, outside this round).**
+   - **The hero climbs the boss.** `walk_to` at the boss drove the body up onto
+     the boss's own collision: the hero ended standing on its capsule top at
+     y -115.05, 105 m above the floor had passed under it. The boss's hitbox is
+     a SOLID `StaticBody3D` capsule (r 0.99, h 3.96 at scale 2.2), and a
+     CharacterBody3D pressed into it walks up.
+   - **A death in the room respawns OUT of the world.** After the boss killed
+     the hero, the respawn put it at (-5.93, -337.98, 207.36), off the floor and
+     falling, 318 m from the room.
+   - **The room still reads one-shot on a level-10 body**: 689 physical on 190
+     hp, and the room's 10 s entry shield is the only thing that keeps a joiner
+     alive.
+9. **RE-RUN AFTER ANY CHANGE:** `test_dungeon_seat`, `test_instance_join`,
+   `test_room_targeting`, `test_room_isolation`, `--lint-sets`.
+
+## 2026-12-15b -- round 135: a death in a dungeon room returns to the room's landing
+
+1. **THE CAUSE WAS THE RESPAWN MODE, NOT THE POSITION.** `RespawnService`
+   already had the room landing as its default point, but the death cycle
+   prefers **ANKH** over TIMED when any ankh exists (it always does, on the
+   globe). Measured live in round 134: `RespawnService: Player initiating
+   respawn in mode ANKH`, `DataService: Zone not found: instance_0`, and the
+   body came back at y -337.98 over the village, falling, 318 m from the room.
+   An ankh is a place on the globe; moving a body to it while its room's planar
+   frame is still on drops it through the world.
+2. **A ROOM OFFERS NO ANKH.** `RespawnService.get_available_respawn_modes`
+   skips the ANKH arm when the body is tracked in a live room, so the priority
+   falls to TIMED and the position is the room's own landing (the join door's
+   law). One helper `_room_of(player)` now answers "is this body in a room" for
+   the landing ask, the ankh refusal and the mode list.
+3. **A ROOM'S SHIELD IS THE ROOM'S.** After the fix the hero came back on the
+   landing and was slain again in the same second: the respawn door granted the
+   generic `respawn_shield`, a reason `DeathFeatures.should_block_damage` does
+   not list, and `respawn` itself blocks only PvP (`INVINCIBILITY_BLOCKS_ALL`
+   is false). A room respawn now asks `ZoneManager.grant_room_entry_shield`
+   -- the same `instance_entry` grace the join door grants.
+4. **THE ROOM'S CONFIG IS ITS BASE ZONE'S.** `_get_zone_config` resolves a room
+   id to its base zone, so the death no longer warns `Zone not found:
+   instance_0` and the authored `respawn_timer` is read.
+5. **THE LEG.** `test_dungeon_seat` P8e and P8e-2 drive the real cycle in a
+   real globe scene: lethal damage to the hero seated in the room, then the
+   service's own mode pick, then the respawn clock's own return. Measured:
+   modes `[0]` (TIMED only, NO ankh), pending mode TIMED, pending position =
+   the landing (10.16409, -120.0, -0.292646); after the clock advance: alive,
+   at the landing (0.00 m flat), floor -120.000, `on_floor` true, zone
+   `instance_2`, shield `instance_entry`.
+6. **MEASURED (gates).** `test_dungeon_seat`, `test_respawn_live`,
+   `test_shield_doors`, `test_soulbind_revival` PASS. `--lint-sets` OK;
+   `git diff --check` clean.
+7. **NOT OBSERVED LIVE.** A new session joined Gloamwood Depths at level 10 and
+   stood at the landing (13.66, -119.0, -24.26, feet on the floor) for 90 s:
+   the boss stayed 7.47 m away and never hit the hero, so no death happened and
+   the live respawn was not seen this round. `walk_to` at the boss still
+   launches the hero (it ended standing on the boss's capsule at y -115.04).
+
+## 2026-12-15c -- round 136: the AFK return goes HOME, and the room diff is cut
+
+1. **THE AFK RETURN DROPPED A GLOBE BODY OUT OF THE SKY.** `_return_members`
+   put every returned member on the zone's authored `bind_point`. A dungeon's
+   bind point is a point of the ROOM's own plane (metres east/north of a shelf
+   that stands 120 m under the world), so a globe body placed there is tens of
+   km off the shell. A bout already remembered its world home; a dungeon did
+   not.
+2. **ONE HOME RECORD FOR EVERY ROOM.** `_bout_homes` -> `_room_homes`,
+   `_restore_bout_home` -> `_restore_room_home` (it answers true when it moved
+   the body). Both front doors (`join_dungeon`, `join_bout`) SNAPSHOT the
+   body's world zone and position with `_world_home` BEFORE the booking --
+   `join_instance`/`join_party_instance` call `add_to_instance`, and from that
+   line the tracker says ROOM, so a home read after it names the room's own
+   plane. The snapshot is committed by `_keep_home` only when the join was
+   ADMITTED, and the first record wins: a refused join (the probe's party-law
+   refusal runs before the bodies are staged) must not send a body to a place
+   it never stood, and a hop must not overwrite the world it came in from.
+3. **THE RETURN ASKS FOR THE HOME.** `_return_members` restores the remembered
+   world zone and position; only a body with no record (a stub seated without
+   ever standing in a world zone) takes the planar bind, the one place its own
+   frame can name. `leave_room` already asked the same door, so the manual exit
+   of a dungeon takes the same fix.
+4. **THE LEG.** `test_dungeon_seat` P8f boots the real globe, stands a hero in a
+   world zone, joins the Sunken Vault through `InstanceService.join_dungeon`,
+   ages the session 200 s past the 90 s window, and runs the real sweep.
+   Measured: joined `instance_2`, stood at (75.13, 0, 67.50) in starter plains,
+   returned at (75.03, 0, 67.61) in the same zone with the room frame gone and
+   the session closed -- 0.15 m from where it stood and 99 m from the planar
+   bind. FAILS-FIRST: the old law left the body ON the bind, so that distance
+   was zero.
+5. **THE PROBE PINS THE SAME DOOR.** `probe_dungeon_front_door` section C now
+   stages its three bodies at three world points in the starter plains before
+   the join, and asserts each returns to its own point (not to the bind) in a
+   world zone. Measured: (400,0,400), (404,0,400), (408,0,400) each came back
+   to itself, 26 checks. Its section B was stale: it still wanted every member
+   within 2 m of the seat, which the landing law stopped doing in round 133; it
+   now asks the door's own `room_landing_clear` step (worst gap 8.60 m of
+   7.00 m, floor +0.00 m).
+6. **CUT (fresh-eyes review of the uncommitted room diff).** The four-room pixel
+   probe (`probe_rooms_frame.gd`) went: it replaced a committed two-room probe,
+   drew a PNG that is gitignored, and pinned no law the headless gates do not
+   already pin. `probe_two_rooms_frame.gd` stays and `scripts/testsets.conf` is
+   unchanged from HEAD. Kept because each one carries a measured defect or a
+   fails-first half: the landing law and its margin (`_dungeon_landing`,
+   `room_landing_clear`), the room respawn (`_room_of`, no ankh in a room, the
+   room's own entry shield, base-zone config), the `walk_to` handle fix, and
+   the legs P8d/P8e/P8e-2/P8f, E2, F.
+7. **OBSERVED LIVE (the user's report, end to end).** `sh scripts/play_native.sh
+   1280 720`, an offline hero raised to level 10 (`level_to` -> `level_after 10`),
+   then Enter on the Rooms board's Gloamwood Depths row: the hero was seated in
+   `instance_0` at (13.66, -119.00, -24.26) on the room floor with 190/190
+   health. No input for 105 s. At 01:24:36 the answer arrived:
+   `Player exited zone instance_0`, `Player entered zone zone_village_center`,
+   and `/observe` answered (0.0, -0.9997, -0.2532) -- the hero's OWN pre-join
+   spot, `on_ground: true`, 190/190, level 10, and 24.8 m from the planar bind
+   (6.260705, 0.0, -24.26322) the old line put it on. The log line that said
+   "returned ... to bind" now says "returned ... home".
+8. **ALSO MEASURED (gates).** `test_dungeon_seat` (56/0), `test_instance_join`,
+   `probe_dungeon_front_door` (26 checks, PASS), `test_agent_walk_to`,
+   `test_room_targeting`, `test_room_isolation`, `test_respawn_live`,
+   `test_shield_doors`, `test_bout_return_zone`, `test_room_board`,
+   `test_peer_instance_view`; `--lint-sets` OK; `git diff --check` clean.
+
+## 2026-12-15d -- round 137: the room's own horde enters, the boss shoulders the hero, and the room hides the world
+
+1. **A ROOM PULLED ITS OWN HERO OUT THREE SECONDS AFTER THE JOIN.** The
+   seamless detector and the zone re-assert ran on a seated body: a hero in a
+   dungeon room was re-homed to `zone_village_center` 3 s after the join. One
+   answer, `ZoneManager.is_body_in_room`, now refuses both laws for a room
+   body. Measured live: the hero stayed in `instance_0` past the 3 s mark.
+2. **THE ROOM DREW THE GREEN GLOBE TERRAIN THROUGH ITS FLOOR.** The room floor
+   is authored in the room's own frame and lies on the village's surface in
+   world coordinates, so the boot globe's terrain crossed the slab. The world
+   root is hidden while the local body stands in a room, the minimap paints the
+   room plate (no terrain bake, no world landmarks, room-only markers), and the
+   horde ring is capped to 16 m (the room hall is 20 m) so a wave lands inside
+   the slab. Gate `test_room_render_scope`; frames `see_rv137_001.png` (dark
+   floor and walls, room grid minimap, no green terrain) and `see_rv137w_003.png`
+   (boss body drawn after the TIMED respawn).
+3. **THE BOSS WALKED INTO A STANDING HERO AND THE HERO MOVED 0.00 m.** In the
+   planar branch the stick read `Input.get_vector` directly (an agent's virtual
+   stick was never seen) and the look frame was the body's own `-Z` (90 deg off
+   the camera). One `_move_input()` reader now serves both branches and the
+   room branch aims by `CameraPivot`. A creature capsule is an obstacle, never
+   floor: `_creature_off` walks a body off a capsule shoulder and
+   `_push_out_of_creatures` shoulders a standing body aside along the floor. The
+   enemy re-engages from RETURN when damaged. Gate `test_room_boss_aggression`
+   (9/0) and `test_room_boss_contact` (5/0): C1 closed 1.61 m of 3.00 m and
+   stopped at 1.39 m (capsule 0.99 + hero 0.40), lift +0.001 m; C2 hero on the
+   capsule came down to the floor line; C3 the boss moved 4.50 m and pushed the
+   hero 4.39 m, final gap 1.35 m, lift +0.001 m. Live port 3792:
+   `walk_to world:entity_41, stand 2.5` answered `arrived:true, distance_m 2.35`,
+   y stayed -119.00, hp 190/190.
+4. **THE C3 LEG MEASURED A DEAD HERO.** First run of the gate failed C3 with
+   `pushed 0.00 m, boss moved 0.00 m, hero dead true`: the level-55 boss killed
+   the level-60 hero during C1/C2 and a dead body moves nothing. The gate now
+   stops the boss brain (the aggression gate owns the brain) and requires a
+   living hero; it passes 5/0.
+5. **A DUNGEON'S OWN HORDE WAS REFUSED BY ITS ROOM.** Joining Gloamwood logged
+   `HordeEventService: auto-started 'vault_seal' from zone instance_0`, then six
+   times `ZoneManager: Slime cannot enter zone instance_0`: the room asked a
+   PLAYER's level (10) of a level-1 slime. `ZoneData.entry_refusal` now refuses
+   only a player guest (the level/faction/species law); a mob a zone's own
+   spawner or horde places is not a visitor, and a level-1 player body is still
+   refused by name. Gate `test_room_horde_entry` 6/0: 6 spawned slimes all
+   tracked in the room (`horde_instance_0_1`, state `fighting`, plus the room's
+   own boss = 7 enemies in the room), worst floor error 0.000 m, worst flat
+   radius 16.00 m of hall 20.0 m; control: `can_enter_zone` false for the level-1
+   player body.
+6. **THE DEATH SCREEN IN A ROOM OFFERED THE VILLAGE ANKH.** Live, Gloamwood's
+   death screen listed `[NEAREST ANKH] Village Ankh`; picking it would have left
+   the room. `respawn_ui_manager._get_respawn_options` drops the ankh rows for a
+   room body (`ZoneManager.is_body_in_room`) and keeps the room's timed row.
+   Leg H in `test_room_hud_state`: room options `["timed"]`, world options
+   `["timed", "nearest_ankh"]` with one real Ankh in the tree; gate 9/0.
+7. **ZONE CALL-SITE LEDGER.** Three unjudged `get_zone(` sites at HEAD
+   (`_seat_bout_party`, `_restore_room_home`, `horde_bar._zone_name`) now carry
+   rows; `test_zone_call_sites` PASS (47 rows).
+8. **ALSO MEASURED.** `test_room_board` 44/44, `test_dungeon_seat`,
+   `test_instance_join`, `test_instance_contract`, `test_horde_events`,
+   `test_zone_seam`, `test_agent_walk_to`, `test_movement_profiles`,
+   `test_hitbox_profiles`, `test_death_respawn_loop` all PASS; `--lint-sets` OK
+   (759 runnable tests, 37 pinned); `git diff --check` clean.
+9. **STILL OPEN, NOT FIXED.** Quest tracker in a room (design call); a level-55
+   boss with `difficulty_modifier 2.5` in a level-10 zone one-shots a level-10
+   hero (data call).
+
+## 2026-12-15e -- round 138: live Gloamwood at level 10, the MVP loops green again, and the ring lifts along its radial
+
+All edits below are UNCOMMITTED on `cairn` (working tree on top of `d859ce0b`);
+`artifacts/` stays untracked.
+
+1. **LIVE GLOAMWOOD JOIN AT LEVEL 10** (`SYN_AGENT_DOOR_PORT=3794 sh
+   scripts/play_native.sh 1280 720`, log `/tmp/play_r138b.log`, frame
+   `game/captures/agent/see_r138_join_001.png`). Offline hero raised to level
+   10, then Enter on the Rooms board's Gloamwood Depths row: the hero seated at
+   (13.66, -119.00, -24.26); the log shows `SpawnService: Spawned BOSS The
+   Clockwork Saint at (6.260705, -120.0, -24.26322)`, `HordeEventService:
+   auto-started 'vault_seal' from zone instance_0 (portal trigger)` at 04:18:16,
+   and six `ZoneManager: Slime entered zone instance_0` lines at 04:18:19 with
+   NO entry refusals. `/observe` lists six `Attack Slime` rows (level 1, 9-23 m)
+   and `Attack The Clockwork Saint` (level 55, 3 m). The frame shows the dark
+   room with walls, the room-grid minimap, `Entered: Gloamwood Depths`, `HORDE
+   - Gloamwood Depths / Wave 1 / 3 / 6 remaining`, two slimes on the floor and
+   the boss body at the left; no green terrain crosses the room.
+2. **LIVE DEATH SCREEN IN THE ROOM (`see_r138_death_001.png`).** At 16.9 s the
+   boss hit the hero for 190 physical (HP 0/190): log `Created corpse at
+   (13.66007, -118.9999, -24.26322)`, `You have been slain by The Clockwork
+   Saint`, `RespawnService: Player initiating respawn in mode TIMED`. The death
+   screen rows read `Respawn: [TIMED] Standard respawn (5s)`, `Respawn: [CORPSE]
+   Near death location`, `Respawn now` -- NO ankh row (the only `Ankhs` hit is
+   `ui:.../Toggle_ankhs` the minimap layer toggle). The frame shows the same
+   three buttons over the room; the log then shows `respawned (TIMED)` at
+   04:18:51 at the room seat with 190/190.
+3. **THE HERO DOES NOT SURVIVE THE BOSS AT LEVEL 10.** The 190-damage hit is
+   lethal from full health, and after the respawn the boss killed the hero
+   again with the same 190 hit 19 s later (04:19:10, respawned 04:19:27). In a
+   first run (port 3793) where the boss pushed the hero away, the light hits
+   were 9, 11 and 10 damage and the hero survived 172-190/190 for ~70 s until
+   the AFK return; the boss contact push moved the hero from (13.66, -24.26)
+   to (19.53, -22.85) with no input. Boss level 55 + `difficulty_modifier 2.5`
+   in a level-10 zone stays the open DATA call; the live numbers are logged
+   here, the value was not changed.
+4. **AFK RETURN + REUSE (new live findings, open).** `_sweep_dungeon_sessions`
+   returned the hero home at ~90-100 s after the join (04:07:56, 04:11:57,
+   04:14:11, 04:19:49) even when the hero had walked and been hit during the
+   visit: activity is not refreshed by movement or damage. The port-3793
+   return frame `game/captures/agent/see_r138_now_003.png` shows the world
+   terrain, grass and NPCs back, but dark room floor/wall boxes still draw
+   over the meadow and `HORDE - Gloamwood Depths Wave 1/3 6 remaining` stays up.
+   Re-joining reuses the live `instance_0` (same boss and slimes); the boss did
+   not attack again until the hero was within 3 m and had set the target, and
+   the next AFK return repeated the same home spot (-0.002, -4.54, -3.44 vs
+   the pre-join (0.0001, -0.4646, 0.2387)). Not fixed this round.
+5. **MVP LOOPS REPAIRED (parallel lanes).** `play_vertical_slice` was 40/3 on
+   HEAD: the three legs were test-side drift (boss floor read from
+   `SpawnService.instance_boss_position` y 0 instead of the room's
+   `ZoneManager.resolve_zone_or_room(iid).boss_seat` at -120; kill/pay and
+   cleared-room legs hit the boss while the hero stood in a world zone, refused
+   by `Entity.room_damage_blocks` `cross_room`). The beats now read the room
+   floor and join through `InstanceService.join_dungeon`: footer `VERTICAL
+   SLICE: 43/43`, runner PASS 106 s. `play_world_loop` was 6/4: the Concord
+   Vanguard set was equipped on a level-1 hero (now levelled through the XP
+   door), and `globe_player.gd` measured speed in world XZ, which near the +X
+   pole is vertical (sprint 9.49 read 7.09 and stayed `walk`); it now measures
+   the body's ground plane (`SeatLaw.planet_up`): footer `WORLD LOOP: 10/10`,
+   runner PASS 96 s; `test_rig_animator` 29/0. `test_dungeon_second_beat` was
+   39/1 (`the cleared room refuses a fresh finale`): its fabricated probe zone
+   at (3000,0,3000) sat inside `gap_claim_reach_m` 5000 so the seam adopted the
+   untracked hero and room damage refused every blow; the probe zone moved to
+   (6000,0,6000): 40/0. `test_dungeon_seat` 56/0.
+6. **TARGET RING SEAT + BOX ALIASES + PANE RESEAT (parallel lanes).**
+   `TargetingManager.highlight_up(body_position)` now returns the body's
+   radial (or +Y at the origin); `highlight_seat` and `highlight_basis` share
+   it, with a world-Y negative control in `test_world_labels` (47/0) and
+   `test_target_ring` (56/0); `test_world_orientation` 21/0.
+   `scripts/gen_gear_models.py` wraps `model_primitives.box` plus its EdgeSplit
+   modifier; `scripts/gen_player_models.py` aliases `box =
+   model_primitives.box`; `py_compile` OK; Blender regeneration NOT run (the
+   staged binary lacks libSM/libICE). `test_panel_reseat` gained Bank and Shop
+   open-pane resize/zoom legs (23/0); `test_ui_theme` 162/0, `test_bank_pane`
+   15/0, `test_shop_pane` 29/0.
+7. **README LINKS.** `README.md` already links `https://synmergia.creadev.org/play`
+   and `https://synmergia.creadev.org/` (lines 12-13) and `https://creadev.org`
+   in the license line; no README edit was needed. `labs/mvp-status.md` was
+   refreshed with the measured 2026-12-15 numbers and this round's closures.
+8. **STILL OPEN.** Quest tracker in a room (design call); the level-55 boss
+   in a level-10 zone (data call); the AFK-return room geometry/horde banner
+   leak and the stale AFK activity ledger (item 4); `leave_room` does not
+   remove the member from `_dungeon_sessions`, so a later AFK sweep can return
+   a body that already left (reported by the slice lane, not changed).
+
+## 2026-12-15c -- round 139: the AFK clock hears movement and blows; an emptied room closes
+
+1. **THE AFK CLOCK HEARS THE FIGHT.** `InstanceService.note_instance_activity`
+   had no production caller, so the sweep returned a hero that had walked and
+   been hit. One static door (`Entity.note_instance_activity`) is now poked by:
+   - `GlobePlayer._physics_process` on real displacement (>= 0.05 m; a body
+     held against a wall does not move and does not reset the clock);
+   - `Entity.take_damage` and `PlayerBase.take_damage` on a LANDED blow
+     (`applied`/`dealt` > 0; the player's real door is PlayerBase).
+2. **AN EMPTIED ROOM CLOSES.** `_return_members` now stops the room's horde
+   (`stop_horde` -> `horde_completed(false)` -> the HUD `HordeBar` hides) and
+   destroys the room (`ZoneManager.destroy_instance` frees the slab/shell and
+   despawns the boss) when the last session member returns. `leave_room` also
+   forgets the member in `_dungeon_sessions`, so a stale sweep cannot return a
+   body that already walked out. A rejoin opens a FRESH room with a fresh
+   horde, not the old walls and banner.
+3. **LEGS.** `test_room_render_scope` now has F0 (session + horde), F1 (walk on
+   real input after a 200 s age -> sweep keeps the hero), F2 (landed 5-damage
+   blow after a 200 s age -> sweep keeps the hero), F3 (idle return: home,
+   world visible, room record gone, slab/shell freed, horde stopped,
+   `horde_completed(false)`, HUD banner hidden, zero floor lines), G (rejoin:
+   new room id, new slab/shell, one floor line, fresh horde, banner back) and
+   H (voluntary exit drops the session member and the seam door still walks).
+   Footer `ROOM RENDER SCOPE: 13 passed, 0 failed` (runner PASS 22 s).
+   `test_dungeon_seat` P9 now opens its own first room when the AFK return has
+   closed the shared one: 56/0. `probe_dungeon_front_door` clears the instance
+   token before its immediate rejoin: 26 checks. Also green:
+   `test_room_horde_entry` 6/0, `test_instance_join` 43/0,
+   `test_peer_instance_view` 31/31, `test_horde_events` 39/0,
+   `test_zone_call_sites` 25/0, `test_dungeon_second_beat` 40/0,
+   `test_room_hud_state` 9/0, `test_room_boss_contact` 5/0,
+   `play_vertical_slice` 43/43, `play_world_loop` 10/10.
+4. **BLENDER DEPS + GENERATOR SMOKE.** `scripts/stage_blender_deps.sh` staged
+   43 packages / 86 libraries into `$HOME/.cache/synmergia/blender-deps`;
+   `blender --version` answers 4.3.2. `gen_gear_models.py` built 12 assets
+   (exit 0) and `gen_player_models.py` built every body (exit 0). The player
+   `.glb` files are byte-identical. The gear `.glb` files differed ONLY in the
+   glTF exporter's `asset.generator` string (v4.2.70 -> v4.3.47); the binary
+   chunks were identical, so the regenerated gear was restored to HEAD and is
+   not part of this commit.
+5. **NOT RE-RUN LIVE.** The AFK return was measured in headless gates only;
+   the live client was not re-run for this fix.

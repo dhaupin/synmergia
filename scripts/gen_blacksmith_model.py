@@ -31,6 +31,7 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Shared export pipeline (export-once-per-clip + merge + NLA slots).
 sys.path.insert(0, os.path.join(_REPO_ROOT, "scripts"))
 import model_export_lib
+import npc_body_lib as nbl
 
 # Final artifact lands IN THE REPO (filename == NPCData id, the model
 # registry per prd-3d-pipeline.md). Intermediates stay in /tmp.
@@ -55,13 +56,10 @@ def mat(name, color, rough=0.85, metal=0.0):
     return m
 
 
-def box(name, size, loc, material):
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
-    o = bpy.context.active_object
-    o.name = name
-    o.scale = (size[0] / 2.0, size[1] / 2.0, size[2] / 2.0)
-    o.data.materials.append(material)
-    return o
+# One owner for the primitive: `npc_body_lib.box` (round 93). The copy that
+# used to sit here divided every size by 2, so every box drew at HALF its
+# authored size; the parts below are authored in metres.
+box = nbl.box
 
 
 def cyl(name, r, depth, loc, rot=(0, 0, 0), verts=10, material=None):
@@ -203,6 +201,9 @@ def assign_weights(parts, arm):
         "band_wrist_l": ["forearm_l"], "band_wrist_r": ["forearm_r"],
         "pauldron_l": ["arm_l"], "pauldron_r": ["arm_r"],
     }
+    # Round 86: the seal parts, weighted to the bones that must not move away.
+    for _seal_part, _seal_bones in SEAL:
+        groups[_seal_part.name] = _seal_bones
     for p in parts:
         for gname in groups.get(p.name, ["root"]):
             g = p.vertex_groups.new(name=gname)
@@ -329,6 +330,11 @@ MAT_COPPER = mat("m_copper", COL_COPPER, rough=0.35, metal=0.9)
 MAT_CLOTH = mat("m_cloth", COL_CLOTH, rough=0.95)
 
 parts = build_body()
+# Round 86: the library's joint seal (shoulders, pelvis, neck, wrists, ankles),
+# BY VALUE. Measured before: 13 connected ink islands.
+SEAL = nbl.seal_parts(MAT_CLOTH, MAT_SOOT)
+for _seal_part, _seal_bones in SEAL:
+    parts.append(_seal_part)
 arm = build_rig()
 pose_arm(arm)
 assign_weights(parts, arm)

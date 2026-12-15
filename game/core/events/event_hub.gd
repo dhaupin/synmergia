@@ -37,6 +37,16 @@ signal revive_completed(entity, success: bool)
 ## without re-rolling; emitters that don't roll crits pass false.
 signal damage_dealt(source, target, amount: int, damage_type: String, is_crit: bool)
 
+## A barrier took part of a blow: `amount` is what the shield pool really
+## swallowed, not the pool's rated size. Emitted by every take_damage door
+## that runs shield pools (`Entity._absorb_with_shields`,
+## `HealthComponent.take_damage`, `Enemy.take_damage`) whenever a pool moved
+## anything. A FULLY absorbed hit emits no damage_dealt at all (the amount is
+## 0 by then), so this is the only event that can tell the HUD a blow was
+## soaked -- without it `DamageNumbers.show_absorb` had no caller and drew
+## nothing. Consumed by the world HUD bridge.
+signal damage_absorbed(source, target, amount: int, damage_type: String)
+
 ## A hit-table roll resolved (combat_math.gd, run by Skill.calculate_damage
 ## and EnemyAI._perform_attack). outcome is the full hit table Dictionary
 ## (hit_result enum, is_crit, blocked_damage, ...), skill may be null for

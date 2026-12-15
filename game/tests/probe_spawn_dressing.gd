@@ -66,6 +66,7 @@ func _run() -> void:
 	print("spawn dressing: %d chunks touch the 500 m seat" % keys.size())
 	_distance_leg(layer, keys)
 	_belt_leg(layer, keys)
+	_clearance_leg(layer)
 	_carpet_leg(layer, keys)
 	print("probe_spawn_dressing: %s" % ("PASS" if _fails == 0 else "FAIL (%d)" % _fails))
 	quit(0 if _fails == 0 else 1)
@@ -259,6 +260,57 @@ func _belt_leg(layer, keys: Array) -> void:
 		print("B1 nearest blocker to %s (%.0f m out): %s at %.1f m%s" % [entry[0], float(entry[2]), best, best_m, clash])
 		_ok("B1 %s keeps its ground (no blocker within 6 m)" % entry[0], best_m >= 6.0,
 			"nearest %s at %.1f m" % [best, best_m])
+
+
+## B2: the DRESSING above is graded at 6 m; this grades the CLEARANCE that
+## produces it, at every authored seat. A stone forced 3 m inside a gate is
+## refused by the law itself, and 8 m out the same family is allowed -- so the
+## green B1 legs are a law and not luck, and the law is a clearance, not a
+## blanket refusal of the whole belt.
+func _clearance_leg(layer) -> void:
+	var seats: Array = layer.provider.structure_seats()
+	var in_refused: int = 0
+	var out_allowed: int = 0
+	var nearest_m: float = 1.0e9
+	var nearest_covered_m: float = 1.0e9
+	var uncovered: int = 0
+	for seat in seats:
+		var near: Vector3 = _offset_from(seat, 3.0)
+		var far: Vector3 = _offset_from(seat, 8.0)
+		if str(layer.provider.scatter_refusal(near, "stone")) != "":
+			in_refused += 1
+		if str(layer.provider.scatter_refusal(far, "stone")) != "structure":
+			out_allowed += 1
+		# WHICH law has to keep this seat's ground? A seat inside the
+		# settlement reserve (the Concord pair, 7 m out) is already covered;
+		# the belt beyond it is what this clearance exists for. Grading the
+		# NEAREST seat against 75 m mixed the two and red-flagged working
+		# ground: measured nearest seat 7.0 m, and that one is the reserve's.
+		var to_spawn: float = (seat as Vector3).angle_to(TerrainGen.SPAWN_CENTER) * RADIUS_M
+		if layer.provider.in_settlement_reserve(seat):
+			nearest_covered_m = minf(nearest_covered_m, to_spawn)
+		else:
+			uncovered += 1
+			nearest_m = minf(nearest_m, to_spawn)
+	print("B2 structure seats: %d authored, 3 m in refused by %d, 8 m out allowed by %d, nearest uncovered seat %.1f m from spawn (nearest reserve-covered %.1f m)" % [
+		seats.size(), in_refused, out_allowed, nearest_m, nearest_covered_m])
+	_ok("B2 an authored structure refuses a blocker inside its 6 m clearance",
+		not seats.is_empty() and in_refused == seats.size(),
+		"%d of %d" % [in_refused, seats.size()])
+	_ok("B2 the clearance is 6 m, not the whole belt (8 m out is legal)",
+		out_allowed == seats.size(), "%d of %d" % [out_allowed, seats.size()])
+	_ok("B2 the seats the reserve cannot cover stand outside it",
+		uncovered > 0 and nearest_m > 75.0,
+		"%d uncovered seats, nearest %.1f m" % [uncovered, nearest_m])
+
+
+## A direction `meters` away from `seat` along the surface (the planet's own
+## arc, so the test asks the same distance the law converts).
+func _offset_from(seat: Vector3, meters: float) -> Vector3:
+	var axis: Vector3 = seat.cross(Vector3.UP)
+	if axis.length() < 0.001:
+		axis = seat.cross(Vector3.RIGHT)
+	return (seat as Vector3).rotated(axis.normalized(), meters / RADIUS_M)
 
 
 func _all_sites(d: Dictionary) -> Array:

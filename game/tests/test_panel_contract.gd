@@ -70,6 +70,8 @@ func _initialize() -> void:
 	await _runtime_notification_leg()
 	await _runtime_authored_size_leg()
 	await _runtime_admin_box_leg()
+	await _runtime_theme_crossing_leg()
+	await _runtime_seat_leg()
 	print("panel_contract: %d passed, %d failed (%d scripts, %d funcs scanned)" \
 		% [_pass, _fail, _scanned, _scanned_funcs])
 	if _pass == 0:
@@ -113,6 +115,96 @@ func _runtime_admin_box_leg() -> void:
 		"the admin dashboard's tabs hang off Main")
 	panel.queue_free()
 	await process_frame
+
+
+## 11: THE THEME DOES NOT CROSS A CANVASLAYER (round 106/107).
+##
+## Measured: a Button under the root window resolves the project theme's box
+## (bg 0.145, border 0.42, 1 px); the SAME Button under a CanvasLayer resolves
+## Godot's STOCK box (bg 0.1 at alpha 0.6, border 0.8 at 0 px). Every panel is
+## mounted on MenuManager's CanvasLayer, so every pane drew its unstyled
+## controls in the stock theme -- the 800x450 frame showed the market's Search
+## field as a bare underline and its sell controls as loose text, and housing's
+## locked Buy as engine-default grey. `UIPanel` takes the window's theme OBJECT
+## now; this leg is the receipt, and it compares against the window's own box
+## rather than a colour literal.
+func _runtime_theme_crossing_leg() -> void:
+	var themed: Theme = UITheme.apply_root(get_root())
+	_check(themed != null, "the test installs the project theme on the window")
+	var direct := Button.new()
+	get_root().add_child(direct)
+	var layer := CanvasLayer.new()
+	get_root().add_child(layer)
+	var pane: Control = load(BASE_PANEL).new()
+	layer.add_child(pane)
+	var inside := Button.new()
+	inside.name = "ThemeProbe"
+	pane.add_child(inside)
+	await process_frame
+	_check(pane.theme == themed,
+		"a panel under a CanvasLayer takes the window's theme OBJECT (not a copy)",
+		str(pane.theme))
+	var want := direct.get_theme_stylebox("normal") as StyleBoxFlat
+	var got := inside.get_theme_stylebox("normal") as StyleBoxFlat
+	_check(want != null and got != null, "both probes resolve a Button box")
+	if want != null and got != null:
+		_check(got.bg_color.is_equal_approx(want.bg_color),
+			"a Button inside a canvas-layer panel draws the window theme's background",
+			"%s vs %s" % [got.bg_color, want.bg_color])
+		_check(is_equal_approx(got.border_width_top, want.border_width_top)
+				and got.border_width_top > 0,
+			"and the window theme's border width (a box, not the stock 0 px)",
+			"%s vs %s" % [got.border_width_top, want.border_width_top])
+	# The base is the one owner: a pane that defines no theme code of its own
+	# (the probe above) crossed. A second definition anywhere is drift.
+	var owners: Array[String] = []
+	for path in _gd_files(UI_ROOT):
+		if _read(path).contains("func _inherit_window_theme"):
+			owners.append(path)
+	_check(owners.has(BASE_PANEL), "the base defines the theme crossing", ", ".join(owners))
+	direct.queue_free()
+	layer.queue_free()
+
+
+## 12: ONE SEAT (round 106/107). The market board landed at exactly (0,0): a
+## Control child of a CanvasLayer has no box, so a CENTER-anchored Panel centred
+## on 0x0, the viewport clamp shifted the escaped rect back inside, and the
+## board's border became the frame's first pixel. `seat_board()` owns that maths
+## -- including giving a boxless pane the canvas, so its Overlay scrim draws and
+## the pane behind it is dimmed.
+func _runtime_seat_leg() -> void:
+	var layer := CanvasLayer.new()
+	get_root().add_child(layer)
+	var pane: Control = load(BASE_PANEL).new()
+	layer.add_child(pane)
+	await process_frame
+	pane.seat_board(Vector2(580, 470))
+	await process_frame
+	var box: Control = pane.get_panel()
+	var canvas: Rect2 = get_root().get_visible_rect()
+	_check(pane.size.x > 0.0 and pane.size.y > 0.0,
+		"seat_board gives a boxless pane the canvas", str(pane.size))
+	if box == null:
+		_check(false, "seat_board has a board to seat")
+		layer.queue_free()
+		return
+	var rect: Rect2 = box.get_global_rect()
+	_check(rect.position.x > 0.0 and rect.position.y > 0.0,
+		"the board has a positive margin (not flush at 0,0)", str(rect.position))
+	_check(rect.end.x <= canvas.end.x + 0.5 and rect.end.y <= canvas.end.y + 0.5,
+		"the board stays inside the canvas", str(rect))
+	_check(absf(rect.get_center().x - canvas.get_center().x) < 2.0,
+		"the board is centred horizontally", "%s vs %s" % [rect.get_center().x, canvas.get_center().x])
+	var overlay: Control = pane.get_node_or_null("Overlay")
+	_check(overlay != null and overlay.size.x >= canvas.size.x - 1.0,
+		"the Overlay scrim covers the canvas (the pane behind is dimmed)",
+		str(overlay.size) if overlay != null else "no Overlay")
+	var housing := _read("res://ui/components/housing_ui.gd")
+	_check(housing.contains("seat_board("),
+		"housing seats through UIPanel.seat_board()")
+	_check(not housing.contains("(box.size.x - size.x)"),
+		"housing carries no private copy of the centring maths")
+	layer.queue_free()
 
 
 func _check(cond: bool, what: String, detail: String = "") -> void:

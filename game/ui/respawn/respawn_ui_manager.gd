@@ -14,6 +14,14 @@ var _current_player = null
 var _pending_respawn: Dictionary = {}
 
 func _ready() -> void:
+	# ONE death screen per player. hud_layer._install_respawn_ui builds its own
+	# display-only copy of this manager beside the autoload, so a death used to
+	# instantiate TWO full-screen respawn panels on top of each other. The first
+	# manager in the tree wins; a later one stands down by name instead of
+	# connecting a second set of handlers.
+	if _another_manager_exists():
+		GameLog.info("RespawnUIManager: standing down -- another manager is already in the tree")
+		return
 	# Listen for player death events specifically
 	if EventHub:
 		EventHub.player_died.connect(_on_player_died)
@@ -26,7 +34,24 @@ func _ready() -> void:
 		RespawnService.revive_completed.connect(_on_respawn_completed)
 	GameLog.info("RespawnUIManager: Initialized")
 
+## True when another node in the tree runs this same script and got here
+## first (the HUD's copy beside the autoload).
+func _another_manager_exists() -> bool:
+	if not is_inside_tree():
+		return false
+	var mine: Script = get_script()
+	var stack: Array[Node] = [get_tree().root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node != self and node.get_script() == mine:
+			return true
+		for child in node.get_children():
+			stack.append(child)
+	return false
+
 func _on_player_died(entity, killer) -> void:
+	if entity == null or not is_instance_valid(entity):
+		return
 	_show_respawn_ui(entity)
 
 func _show_respawn_ui(player) -> void:
@@ -75,7 +100,9 @@ func _get_respawn_options(player) -> Array[Dictionary]:
 		match mode:
 			RespawnService.RespawnMode.ANKH:
 				var ankh_data = RespawnService.get_bound_ankh(player)
-				if not ankh_data.is_empty():
+				var in_room: bool = ZoneManager != null and ZoneManager.has_method("is_body_in_room") \
+					and bool(ZoneManager.is_body_in_room(player))
+				if not in_room and not ankh_data.is_empty():
 					options.append({
 						"mode": "ankh",
 						"name": ankh_data.get("display_name", "Ankh"),
@@ -132,10 +159,17 @@ func _get_respawn_options(player) -> Array[Dictionary]:
 			"position": player.global_position
 		})
 
+	# A ROOM HAS NO ANKH. An ankh stands in the world; the room's respawn is
+	# its own timed cycle. Measured live (round 136): the death screen in
+	# Gloamwood offered `[NEAREST ANKH] Village Ankh`, which would have left
+	# the room. The service's room arm still answers TIMED, so only the ankh
+	# rows go; the world control keeps its nearest-ankh row.
+	var in_room: bool = ZoneManager != null and ZoneManager.has_method("is_body_in_room") \
+		and bool(ZoneManager.is_body_in_room(player))
 	# Nearest-ankh death law: offer the closest ankh whenever one
 	# exists in the world (even with no saved bind). The service
 	# translates this option onto the ANKH arm.
-	if RespawnService.has_method("get_nearest_ankh_info"):
+	if not in_room and RespawnService.has_method("get_nearest_ankh_info"):
 		var near_info: Dictionary = RespawnService.call("get_nearest_ankh_info", player)
 		if not near_info.is_empty():
 			options.append({
@@ -168,10 +202,16 @@ func _on_respawn_selected(mode: String, location_data: Dictionary) -> void:
 		GameLog.warn("RespawnUIManager: rejected invalid respawn mode '%s'" % mode)
 		return
 
-	_pending_respawn = {}
+	# Park the choice BEFORE the call (the service consumes it inside), and
+	# keep the screen when the service refuses: a refused initiate (a revive
+	# already in progress, no mode available) used to leave the player dead
+	# with the death screen gone and no way back.
 	player._pending_respawn_choice = chosen
-
-	RespawnService.initiate_respawn(player)
+	if not bool(RespawnService.initiate_respawn(player)):
+		GameLog.warn("RespawnUIManager: respawn '%s' refused; keeping the death screen up" % mode)
+		_reshow()
+		return
+	_pending_respawn = {}
 
 ## Player closed the death screen without choosing: fall through to the
 ## zone's default respawn cycle (priority Revive > Ankh > Timed).
@@ -179,8 +219,21 @@ func _on_respawn_skip_requested() -> void:
 	if not _pending_respawn.has("player"):
 		return
 	var player = _pending_respawn["player"]
+	if not bool(RespawnService.initiate_respawn(player)):
+		GameLog.warn("RespawnUIManager: skipped respawn refused; keeping the death screen up")
+		_reshow()
+		return
 	_pending_respawn = {}
-	RespawnService.initiate_respawn(player)
+
+## Put the same options back on the screen after a refused return.
+func _reshow() -> void:
+	if _ui == null or not is_instance_valid(_ui):
+		return
+	var opts: Array[Dictionary] = []
+	for option in _pending_respawn.get("options", []):
+		if option is Dictionary:
+			opts.append(option)
+	_ui.show_respawn_options(opts)
 
 func _on_respawn_completed(player, _position) -> void:
 	_pending_respawn = {}
@@ -191,5 +244,8 @@ func _on_respawn_canceled(player, _reason: String) -> void:
 	_hide_ui()
 
 func _hide_ui() -> void:
-	if _ui:
+	if _ui and is_instance_valid(_ui):
+		# A hide also drops a delayed show that has not landed yet.
+		if _ui.has_method("cancel_pending_show"):
+			_ui.call("cancel_pending_show")
 		_ui._hide()

@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1")
-id = "village_elder_dialogue"
-type = "dialogue"
-display_name = "Village Elder Dialogue"
-dialogue_id = "village_elder_greeting"
+id = "gull_island_quests"
+type = "quest"
+display_name = "The Gull Island Crossing"
+quest_ids = ["quest_gull_landing", "quest_nestmaw_shell"]

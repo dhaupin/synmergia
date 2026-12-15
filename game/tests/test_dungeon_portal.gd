@@ -155,6 +155,42 @@ func _run() -> void:
 	_assert(str(proj.get_entity_scope_override("portal_char")) == "",
 			"sweep releases the player pin")
 	await process_frame
+
+	# --- 8. Each dungeon door names the zone the world CLAIMS at its place ---
+	# Measured defect (pixel round, 2026-12-14): every body was refused at the
+	# dungeon portal. The shipped zone discs are CONCENTRIC on the world origin
+	# and the claim law picks the level fit and then the SMALLER region, so a
+	# hero standing at the portal is tracked as `zone_village_center` (measured,
+	# portal at (-0.601562, 1.047381, 11.97162), 12 m off the plaza centre) while
+	# the door authored `zone_forest_meadow`. The place law then refused by name
+	# ("'gateway_...' is in 'zone_forest_meadow'; you are in 'zone_village_center'") and
+	# moved nobody. A door's authored source must be the zone its own point
+	# really claims, or the door is dead data that only a test can open.
+	var stander_script = load("res://entities/player/player_base.gd")
+	for door_id in ["dungeon_forest_depths_entrance", "dungeon_sunken_vault_entrance"]:
+		var record = ws.get_gateway(door_id)
+		_assert(record != null, "the door '%s' is registered with the world" % door_id)
+		if record == null:
+			continue
+		var stander: Node = stander_script.new()
+		stander.entity_id = "place_law_%s" % door_id
+		stander.display_name = str(stander.entity_id)
+		# High enough that a level-gated zone cannot refuse the CLAIM itself.
+		stander.level = 60
+		root.add_child(stander)
+		await process_frame
+		es.register_entity(stander, null, str(stander.entity_id))
+		stander.global_position = record.position
+		zm.call("_detect_zone_entries_fallback", [stander])
+		var claimed: String = str(zm.get_entity_zone_id(stander))
+		var refusal: String = str(record.place_refusal(claimed))
+		_assert(refusal == "" and claimed == str(record.from_zone_id),
+			"'%s' admits a body at its own point (claimed '%s', authored '%s'%s)" % [
+				door_id, claimed, str(record.from_zone_id),
+				"" if refusal == "" else ", refused: " + refusal])
+		es.unregister_entity(stander)
+		stander.queue_free()
+		await process_frame
 	_finish()
 
 func _wait_fighting(horde, horde_id: String, expected_alive: int, timeout_ms: int) -> bool:

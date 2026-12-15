@@ -17,10 +17,19 @@ var _hp_label: Label
 var _mp_label: Label
 var _buff_container: HBoxContainer
 var _debuff_container: HBoxContainer
+## The two effect rows, kept so the empty-chrome law can switch them.
+var _buffs_row: HBoxContainer
+var _debuffs_row: HBoxContainer
 var _class_label: Label
 var _guild_label: Label
 var _class_icon: TextureRect
-var _faction_icon: TextureRect
+## The relation's ink is the NAME's tone (`_apply_faction_color`); there is no
+## faction icon any more. Measured on a live 800x450 frame: the three shipped
+## relation PNGs are the same blue-violet mark on the same dark plate
+## (friendly (103,126,246) / hostile (110,127,233) / neutral (116,120,212) over
+## the identical (20,22,26) backing), so at 22 px on a dark HUD a friendly guard
+## and a hostile wolf both read as one blue block -- it named no relation and
+## was louder than the name it sat beside.
 var _cast_bar: ProgressBar
 var _cast_label: Label
 var _cast_container: Control
@@ -35,6 +44,42 @@ var _target_schema_id: String = "enemy"
 ## schema. Resolved in set_target, honoured by the bar, the HP readout, the
 ## tooltip and the spoken label.
 var _show_health: bool = true
+## The schema's `show_level` switch, read the same way `show_health` is. Six of
+## the eight shipped records author `show_level = false` (an ankh, a loot bag,
+## a dwelling, a gateway, an NPC, the bout stone) and nothing read the field, so
+## the frame drew "Lv.1" over every one of them -- a level no body owns,
+## invented from `data.get("level", 1)`.
+var _show_level: bool = true
+## Whether this target has mana OF ITS OWN. No producer in the tree writes a
+## `mana` key, and the frame defaulted to 50/50, so every enemy showed a blue
+## bar and "MP: 50 / 50" that no body had. A payload (or `update_mana()`) says
+## a target has mana; nothing else does.
+var _show_mana: bool = false
+## The health fill bands. A ProgressBar reads `fill` as a STYLEBOX, so the
+## shipped `add_theme_color_override("fill", ...)` wrote a colour into a slot
+## nothing reads: a target at 5 percent and a target at 100 percent both
+## painted the same green. The band is chosen from the health RATIO and the
+## bar is repainted only when the band changes.
+const BAND_SUCCESS := "success"
+const BAND_WARNING := "warning"
+const BAND_ERROR := "error"
+
+
+## THE HEALTH BAND LAW, one owner for the bar's fill AND the readout's ink.
+## Three rungs, each a palette key: above half is healthy, above a quarter is the
+## warning, and the rest is the danger. The readout used to be pinned to
+## `error` at build time, so a target at FULL health announced itself in the
+## danger ink while its own bar was green.
+static func health_ink_key(hp: int, max_hp: int) -> String:
+	if max_hp <= 0:
+		return BAND_SUCCESS
+	var ratio: float = float(hp) / float(max_hp)
+	if ratio <= 0.25:
+		return BAND_ERROR
+	if ratio <= 0.5:
+		return BAND_WARNING
+	return BAND_SUCCESS
+var _hp_band: String = ""
 ## The dict _update_display() last rendered -- the inspect provider reads this
 ## rather than rebuilding a second description of the same target.
 var _target_data: Dictionary = {}
@@ -127,14 +172,6 @@ func _setup_ui() -> void:
 	var name_row := HBoxContainer.new()
 	vbox.add_child(name_row)
 
-	# Faction relation icon
-	_faction_icon = TextureRect.new()
-	_faction_icon.name = "FactionIcon"
-	_faction_icon.custom_minimum_size = Vector2(22, 22)
-	_faction_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_faction_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	name_row.add_child(_faction_icon)
-
 	# Class icon
 	_class_icon = TextureRect.new()
 	_class_icon.name = "ClassIcon"
@@ -203,7 +240,11 @@ func _setup_ui() -> void:
 	var hp_label := Label.new()
 	hp_label.name = "HPLabel"
 	hp_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
-	hp_label.add_theme_color_override("font_color", UIStyles.COLORS.error)
+	# The readout's ink is the health BAND, set on every update -- never a
+	# standing red. A full-health target used to read `HP: 300 / 300` in the
+	# danger ink because this line pinned `error` at build time.
+	hp_label.add_theme_color_override("font_color",
+		UIStyles.COLORS.get(health_ink_key(1, 1), UIStyles.COLORS.success))
 	hp_row.add_child(hp_label)
 	_hp_label = hp_label
 
@@ -251,15 +292,22 @@ func _setup_ui() -> void:
 	_cast_bar.show_percentage = false
 	cast_vbox.add_child(_cast_bar)
 
-	UIStyles.apply_bar_styles(_hp_bar, UIStyles.COLORS.success)
-	UIStyles.apply_bar_styles(_mp_bar, UIStyles.COLORS.info)
+	# A pool bar carries a trough: an empty or nearly empty target must still
+	# read as a bar. The trough is the one trough law (`UIStyles.bar_trough`),
+	# never a grey -- this frame shipped the theme's default (0.1, 0.1, 0.1, alpha
+	# 0.3), measured at 1.05:1 on the panel.
+	_hp_band = BAND_SUCCESS
+	_paint_health_bar()
+	UIStyles.apply_pool_bar(_mp_bar, UIStyles.COLORS.info)
 
 	# Gold is the cast: it is the one bar that reports a MOMENT, not a pool.
 	UIStyles.apply_bar_styles(_cast_bar, UIStyles.COLORS.accent_gold, UIStyles.COLORS.background_dark)
 
 	# Buffs row
 	var buffs_row := HBoxContainer.new()
+	buffs_row.name = "Buffs Row"
 	vbox.add_child(buffs_row)
+	_buffs_row = buffs_row
 
 	var buffs_label := Label.new()
 	buffs_label.text = "Buffs:"
@@ -272,7 +320,9 @@ func _setup_ui() -> void:
 
 	# Debuffs row
 	var debuffs_row := HBoxContainer.new()
+	debuffs_row.name = "Debuffs Row"
 	vbox.add_child(debuffs_row)
+	_debuffs_row = debuffs_row
 
 	var debuffs_label := Label.new()
 	debuffs_label.text = "Debuffs:"
@@ -283,6 +333,8 @@ func _setup_ui() -> void:
 	_debuff_container = HBoxContainer.new()
 	_debuff_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	debuffs_row.add_child(_debuff_container)
+	# An empty frame draws no headers at all (see _apply_effect_chrome).
+	_apply_effect_chrome(0, 0)
 
 	# Mouse input
 	mouse_filter = Control.MOUSE_FILTER_PASS
@@ -358,6 +410,7 @@ func set_target(target) -> void:
 	var schema_id: String = _schema_id_of(target)
 	_target_schema_id = schema_id
 	_show_health = _schema_show_health(schema_id)
+	_show_level = _schema_show_level(schema_id)
 
 	# Identity comes from TargetInfo.id, a live entity's entity_id, or a dict.
 	# The old read was `target.entity_id` only, so a TargetInfo (what
@@ -417,6 +470,18 @@ func _schema_show_health(schema_id: String) -> bool:
 	return bool(schema.show_health)
 
 
+## The schema's own level switch. An unresolvable schema keeps the TargetSchema
+## default (true), the same last resort `_schema_show_health` takes.
+func _schema_show_level(schema_id: String) -> bool:
+	var tm := get_node_or_null("/root/TargetingManager")
+	if tm == null or not tm.has_method("get_schema"):
+		return true
+	var schema = tm.get_schema(schema_id)
+	if schema == null:
+		return true
+	return bool(schema.show_level)
+
+
 func _on_target_acquired(target) -> void:
 	set_target(target)
 
@@ -427,6 +492,19 @@ func _on_target_updated(target) -> void:
 	if tid == "" or _target_id != tid:
 		return
 	_update_display(_to_display_dict(target))
+
+
+## HudIntegrator's own update path. It called `update_target()` behind a
+## `has_method` guard and the frame never had one, so that call was a silent
+## no-op; the frame only ever updated through its own direct signal. One
+## destination, two callers: this forwards to the same render.
+func update_target(target) -> void:
+	if target == null:
+		return
+	if _target_id == "":
+		set_target(target)
+		return
+	_on_target_updated(target)
 
 ## Identity of a target payload: TargetInfo uses `id`, entities use `entity_id`,
 ## and a pre-built dict may carry either.
@@ -505,11 +583,33 @@ func _refresh_effects() -> void:
 	_clear_effects(_buff_container)
 	_clear_effects(_debuff_container)
 
+	var buffs := 0
+	var debuffs := 0
 	for effect_id in _target_effects:
 		var effect: Dictionary = _target_effects[effect_id]
+		# `target_data` is the target's own render dict, parked in this map so
+		# the action menu can read it (see _update_display). It is NOT an
+		# effect: drawing it put one nameless icon under "Buffs:" on every
+		# target that had no effects at all.
+		if str(effect_id) == "target_data" or not effect.has("id"):
+			continue
 		var is_debuff: bool = effect.get("is_debuff", false)
 		var container := _debuff_container if is_debuff else _buff_container
 		_add_effect_icon(container, effect)
+		if is_debuff:
+			debuffs += 1
+		else:
+			buffs += 1
+	_apply_effect_chrome(buffs, debuffs)
+
+
+## NOTHING TO SHOW DRAWS NOTHING (round 79). Both headers were built once and
+## left visible for every target, so a Town Guard with no effects showed a green
+## "Buffs:" and a red "Debuffs:" with no icon under either -- measured in
+## artifacts/play/round78/bag_after.png at x 272..320. The rule is the ONE law
+## `UIStyles.show_effect_rows`, shared with the player's own effects bar.
+func _apply_effect_chrome(buffs: int, debuffs: int) -> void:
+	UIStyles.show_effect_rows(_buffs_row, _debuffs_row, buffs, debuffs)
 
 func _clear_effects(container: HBoxContainer) -> void:
 	for child in container.get_children():
@@ -554,15 +654,23 @@ func _build_effect_tooltip(effect: Dictionary) -> String:
 func _on_target_cleared(_previous_target) -> void:
 	_target_id = ""
 	_target_effects.clear()
+	_apply_effect_chrome(0, 0)
 	hide()
 
 func _update_display(data: Dictionary) -> void:
 	_name_label.text = data.get("name", "Unknown")
 	_apply_faction_color(data)
 
+	# A level is drawn only when the RECORD wants one and the PAYLOAD has one.
+	# "Lv.1" over a loot bag was the schema field going unread plus a default
+	# standing in for data nobody sent.
 	var level: int = data.get("level", 1)
 	var elite_type: String = data.get("elite_type", "")
-	if elite_type == "BOSS":
+	var has_level: bool = _show_level and data.has("level")
+	_level_label.visible = has_level
+	if not has_level:
+		_level_label.text = ""
+	elif elite_type == "BOSS":
 		_level_label.text = "[Boss] %d" % level
 		_level_label.add_theme_color_override("font_color", UIStyles.COLORS.error)
 	elif elite_type == "ELITE":
@@ -594,8 +702,11 @@ func _update_display(data: Dictionary) -> void:
 	_target_data = data
 	_current_hp = data.get("health", 100)
 	_max_hp = data.get("max_health", 100)
-	_current_mp = data.get("mana", 50)
-	_max_mp = data.get("max_mana", 50)
+	# Mana is present only if the payload says so. The old defaults (50 / 50)
+	# invented a pool for every target in the game.
+	_show_mana = data.has("mana") or data.has("max_mana")
+	_current_mp = int(data.get("mana", 0))
+	_max_mp = int(data.get("max_mana", 0))
 
 	_update_bars()
 
@@ -608,30 +719,40 @@ func _update_bars() -> void:
 		_hp_bar.max_value = _max_hp if _max_hp > 0 else 1
 		_hp_bar.value = _current_hp
 
-		# HP bar color based on percentage
-		var hp_percent: float = 0.0
-		if _max_hp > 0:
-			hp_percent = float(_current_hp) / float(_max_hp)
-		if hp_percent > 0.5:
-			_hp_bar.add_theme_color_override("fill", UIStyles.COLORS.success)
-		elif hp_percent > 0.25:
-			_hp_bar.add_theme_color_override("fill", UIStyles.COLORS.warning)
-		else:
-			_hp_bar.add_theme_color_override("fill", UIStyles.COLORS.error)
+		# The bar's COLOUR is a band, and the band is painted as a stylebox.
+		var band: String = health_ink_key(_current_hp, _max_hp)
+		if band != _hp_band:
+			_hp_band = band
+			_paint_health_bar()
 
-		if _mp_bar:
-			_mp_bar.max_value = _max_mp if _max_mp > 0 else 1
-			_mp_bar.value = _current_mp
+	if _mp_bar:
+		_mp_bar.visible = _show_mana
+		_mp_bar.max_value = _max_mp if _max_mp > 0 else 1
+		_mp_bar.value = _current_mp
 
-			# Update HP/MP labels via the stored refs. The old code walked
-			# get_child(0).get_child(5) -- but index 5 is the cast container
-			# (not the hp row at index 4), so the typed HBoxContainer
-			# assignment threw and aborted the update on every render.
-			if _hp_label:
-				_hp_label.text = "HP: %d / %d" % [_current_hp, _max_hp]
-				_hp_label.visible = _show_health
-			if _mp_label:
-				_mp_label.text = "  MP: %d / %d" % [_current_mp, _max_mp]
+	# Update HP/MP labels via the stored refs. The old code walked
+	# get_child(0).get_child(5) -- but index 5 is the cast container
+	# (not the hp row at index 4), so the typed HBoxContainer
+	# assignment threw and aborted the update on every render.
+	if _hp_label:
+		_hp_label.text = "HP: %d / %d" % [_current_hp, _max_hp]
+		_hp_label.visible = _show_health
+		# The number and the bar speak the same band, so a full bar can never
+		# stand beside a danger-red readout.
+		_hp_label.add_theme_color_override("font_color",
+			UIStyles.COLORS.get(health_ink_key(_current_hp, _max_hp), UIStyles.COLORS.success))
+	if _mp_label:
+		_mp_label.visible = _show_mana
+		_mp_label.text = ("  MP: %d / %d" % [_current_mp, _max_mp]) if _show_mana else ""
+
+
+## Repaint the health bar for `_hp_band`, with the trough law `UIStyles` owns --
+## one law for every pool bar in the game.
+func _paint_health_bar() -> void:
+	if _hp_bar == null:
+		return
+	var fill: Color = UIStyles.COLORS.get(_hp_band, UIStyles.COLORS.success)
+	UIStyles.apply_pool_bar(_hp_bar, fill)
 
 func update_health(current: int, maximum: int) -> void:
 	_current_hp = current
@@ -641,11 +762,17 @@ func update_health(current: int, maximum: int) -> void:
 func update_mana(current: int, maximum: int) -> void:
 	_current_mp = current
 	_max_mp = maximum
+	# A caller that pushes mana is the second way a target says it has mana.
+	_show_mana = true
 	_update_bars()
 
 func clear_target() -> void:
 	_target_id = ""
 	_show_health = true
+	_show_level = true
+	_show_mana = false
+	_target_effects.clear()
+	_apply_effect_chrome(0, 0)
 	hide()
 	_speak_state()
 
@@ -666,19 +793,15 @@ func _apply_faction_color(data: Dictionary) -> void:
 	match relation:
 		"hostile", "enemy":
 			color = UIStyles.COLORS.error
-			_faction_icon.texture = IconResolver.get_faction_icon("hostile")
 		"friendly", "ally":
 			color = UIStyles.COLORS.success
-			_faction_icon.texture = IconResolver.get_faction_icon("friendly")
 		"neutral":
 			color = UIStyles.COLORS.text_primary
-			_faction_icon.texture = IconResolver.get_faction_icon("neutral")
 		_:
 			if data.has("color") and data["color"] is Color:
 				color = data["color"]
 			else:
 				color = UIStyles.COLORS.text_primary
-			_faction_icon.texture = null
 	_name_label.add_theme_color_override("font_color", color)
 
 
@@ -753,6 +876,11 @@ func _update_effect_timers(delta: float) -> void:
 					var tooltip_name: String = str(child.tooltip_text).get_slice("[b]", 1).get_slice("[/b]", 0)
 					for eid in _target_effects:
 						var effect: Dictionary = _target_effects[eid]
+						# An effect with NO authored duration never runs out. The old
+						# read took `remaining` as 0 and erased it on the first frame,
+						# so a permanent effect flashed for one frame and vanished.
+						if not effect.has("remaining"):
+							continue
 						if effect.get("name", "") == tooltip_name:
 							var remaining: float = effect.get("remaining", 0) - delta
 							effect.remaining = remaining

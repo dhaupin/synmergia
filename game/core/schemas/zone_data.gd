@@ -35,6 +35,31 @@ enum PvPZoneMode {
 @export var bounds: AABB = AABB(Vector3(-500, 0, -500), Vector3(1000, 100, 1000))
 @export var zone_center: Vector3 = Vector3.ZERO
 @export var zone_radius: float = 500.0  # For circular zones
+## THE GLOBE SEAT: a unit direction on the planet shell that this zone's disc
+## stands around -- the surface twin of the planar `bind_point`. Zero means the
+## zone's authored coordinates ARE its own frame (an instance room, the
+## underworld camp), so a globe body is never measured against it and the
+## planar law below stays in charge. Every main-world zone authors one;
+## `tools/gen_zone_seats.gd` derives the number from the record's own seat
+## (bind_point, else zone_center) through the plaza tangent frame, so it cannot
+## drift from `ZoneSpawner.planar_to_surface`.
+@export var zone_seat_dir: Vector3 = Vector3.ZERO
+
+## THE HARVEST-ZONE LAW: which biomes this zone's ground IS.
+##
+## `GroundProvider.zone_for_dir` answers a prop site's zone, and it used to
+## answer from a nine-biome `match` in `terrain_provider.gd` -- so the badlands
+## and the alpine matched nothing: their ore was DRAWN and never registered
+## with HarvestService (round 42 measured six of thirty-six land sites with no
+## zone and no gather door). A biome is a fact about a PLACE, so the claim is
+## authored data: the one zone whose record lists the biome owns every harvest
+## site standing on it. An empty list means "this zone claims no ground by
+## biome", which is the honest answer for a room or a subworld camp whose
+## coordinates are its own frame.
+##
+## `test_zone_geometry` fails a biome claimed by two zones, an id that is not a
+## `TerrainGen.BiomeId`, and any land site the world draws that no zone owns.
+@export var biome_ids: Array[int] = []
 
 # Environment
 @export var ambient_light_color: Color = Color(0.5, 0.5, 0.5)
@@ -71,6 +96,13 @@ enum PvPZoneMode {
 # Zone is instanced (dungeons)
 @export var is_instanced: bool = false
 @export var instance_capacity: int = 0  # 0 = unlimited
+# THE ROOM'S OWN FLOOR: metres this zone's room stands under the seat it
+# derives. A dungeon is a zone RECORD with no scene, so the room, its boss and
+# its party would stand on the base zone's ground; the seat door drops them by
+# this depth so they share one floor line of their own. Authored DATA, so the
+# same dungeon sits at the same height on every visit. 0 = no room space of its
+# own (an arena's scene builds its floor).
+@export var instance_room_depth: float = 0.0
 # S9 lobby contract: seconds this zone's lobby waits for a full
 # party before auto-launching short-handed. 0 = the shared default
 # (InstanceContract.DEFAULT_ENTRY_DEADLINE; InstanceService reads it
@@ -111,6 +143,23 @@ func _init() -> void:
 ## rules in a second place. "A named refusal beats a silent default" -- a
 ## bare `false` is exactly the silent default this replaces.
 func entry_refusal(entity) -> String:
+	# NO BODY IS A REAL CALLER, not a bug in the caller. A room board can be
+	# built before a hero binds to it (the board is a read of the law, and the
+	# law is asked with nobody in hand), and `"level" in null` is an ENGINE
+	# ERROR in 4.7.2 -- measured: `Invalid operands 'String' and 'Nil'` on every
+	# row of a board opened with no local body. A named sentence is the same
+	# answer every other refusal gives, and it says exactly what was asked.
+	if entity == null:
+		return "'%s' was asked to admit a body, and none was offered" % id
+	# ONLY A PLAYER IS A GUEST. The level, faction and species gates admit a
+	# PLAYER character; a mob a zone's own spawner or horde places in the zone
+	# is not a visitor. Measured live (round 136): a dungeon's horde slimes are
+	# level 1 in a level-10 room, so `entity_enter_zone` refused every wave
+	# (six `ZoneManager: Slime cannot enter zone instance_0` lines) while the
+	# horde banner counted six mobs that stood in no zone. A player body still
+	# gets the named refusal below.
+	if "entity_type" in entity and int(entity.entity_type) != int(Entity.EntityType.PLAYER):
+		return ""
 	# Level check (stubs without level always pass)
 	if not "level" in entity:
 		return "entry to '%s' needs a body with a level, and this one has none" % id
@@ -191,11 +240,47 @@ func get_respawn_position() -> Vector3:
 		return spawn_points[randi() % spawn_points.size()]
 	return zone_center
 
-## Check if a position is within this zone's bounds
+## Check if a position is within this zone's PLANAR bounds.
+##
+## This is the disc law for a zone whose coordinates are its own frame (a
+## room, a subworld camp): metres on a flat plane around `zone_center`. A body
+## standing on a GLOBE must not be judged here -- see `contains_surface`.
 func contains_position(position: Vector3) -> bool:
 	if zone_radius > 0:
 		return position.distance_to(zone_center) <= zone_radius
 	return bounds.has_point(position)
+
+
+## Does this zone hold a body standing on a GLOBE shell?
+##
+## Measured defect (round 75): a globe body was judged by
+## `contains_position`, a Euclidean distance from the PLANET CENTRE. That
+## measures how HIGH a body stands, not where it stands: the elder's seat is
+## 26 m of ground arc from the plaza, but the body's radius carries ~60 m of
+## relief, so it read 20,060 m from the centre and fell outside the 150 m
+## village disc -- while the 250 m gull-island disc (a different place) claimed
+## it. Five shipped town NPCs and the hero's own boot re-assert were re-homed
+## that way.
+##
+## A globe disc is an ARC: the angle between the body's own direction and the
+## zone's seat direction, times the planet radius. `planet_radius` is the
+## caller's statement that this position is on a globe (the shell it stands
+## on); 0 keeps the planar law, and a zone with no seat direction keeps it too.
+func contains_surface(position: Vector3, planet_radius: float) -> bool:
+	if planet_radius <= 0.0 or zone_seat_dir.length_squared() < 0.25:
+		return contains_position(position)
+	if zone_radius <= 0.0:
+		return bounds.has_point(position)
+	if position.length_squared() < 0.000001:
+		return false
+	var arc_m: float = position.normalized().angle_to(zone_seat_dir.normalized()) * planet_radius
+	return arc_m <= zone_radius
+
+## Does this zone own the ground of `biome_id`? The one read of `biome_ids`,
+## so a caller never compares the array itself.
+func admits_biome(biome_id: int) -> bool:
+	return biome_ids.has(biome_id)
+
 
 ## Get zone difficulty for scaling
 func get_difficulty() -> int:

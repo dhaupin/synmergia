@@ -113,10 +113,12 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var boss = svc.get_instance_boss(iid)
+	var room_frame: Dictionary = zm.resolve_zone_or_room(iid)
+	var boss_seat: Vector3 = room_frame.get("boss_seat", room_frame.get("seat", seat))
 	_check(boss != null, "the Clockwork Saint spawned WITH the instance")
 	if boss != null:
 		_check(str(boss.display_name) == BOSS_NAME, "its name is the authored one")
-		_check(boss.global_position == seat, "it stands on the resolved floor point %s" % str(seat))
+		_check(boss.global_position == boss_seat, "it stands on the room's resolved boss floor point %s" % str(boss_seat))
 		_check(zm.get_entity_zone_id(boss) == iid,
 			"it belongs to the INSTANCE zone, not the base zone")
 		_check(zm.get_enemies_in_zone(iid).has(boss), "the instance lists it as an enemy")

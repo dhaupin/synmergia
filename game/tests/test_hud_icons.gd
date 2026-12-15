@@ -31,6 +31,12 @@ const MINIMAP := "res://ui/components/minimap.gd"
 const ICON_SIZE := 64
 const VERB_ACTIONS := ["attack", "jump", "crouch", "dodge", "dismount", "interact"]
 const DIGIT_ACTIONS := ["ability_1", "ability_2", "ability_3", "ability_4"]
+## Round 104: the TARGET button has a DRAWN glyph (a crosshair built into an
+## ImageTexture) because no PNG exists for it. A drawn glyph is an icon, so it
+## is held to the same law: no visible text, a real bitmap behind it, and a
+## spoken name. It is listed apart from VERB_ACTIONS because the exact-icon
+## count leg counts the authored PNGs.
+const GLYPH_ACTIONS := ["target_next"]
 const MAP_LAYERS := ["party", "npcs", "enemies", "quests", "pois",
         "vendors", "waypoints", "gates", "ankhs", "towns", "home", "sky"]
 
@@ -58,6 +64,19 @@ func _check(cond: bool, what: String) -> void:
 func _run() -> void:
         _check_touch_cluster()
         await _check_minimap_strip()
+
+func _read(path: String) -> String:
+        if not FileAccess.file_exists(path):
+                return ""
+        return FileAccess.get_file_as_string(path)
+
+## The builder a drawn glyph names. "crosshair" is built by
+## `_crosshair_texture()`; a glyph with no builder would draw nothing with a
+## name attached, which is the gap this leg exists to catch.
+func _glyph_builder(glyph: String) -> String:
+        if glyph == "crosshair":
+                return "_crosshair_texture"
+        return "__no_builder_for_" + glyph
 
 ## One icon, held to the same standards wherever it is used: the path resolves,
 ## the texture is the authored size, and it carries ink -- an all-transparent
@@ -115,10 +134,16 @@ func _check_touch_cluster() -> void:
                 # visible label becomes.
                 _check(verbs.has(action), "the action '%s' has a spoken verb" % action)
 
-                if not icon_path.is_empty():
+                if not icon_path.is_empty() or not str(cfg.get("glyph", "")).is_empty():
                         iconed.append(action)
                         _check(text == "", "iconed '%s' carries no visible text" % action)
-                        _check_icon(icon_path)
+                        if not icon_path.is_empty():
+                                _check_icon(icon_path)
+                        else:
+                                # A drawn glyph: the builder must really exist, or
+                                # the button is an empty circle with a name.
+                                _check(_read(VJ).contains("func " + _glyph_builder(str(cfg.get("glyph", "")))),
+                                                "the drawn glyph of '%s' has a builder" % action)
                 else:
                         texted.append(action)
                         _check(not text.is_empty(), "text button '%s' has a label" % action)
@@ -130,12 +155,16 @@ func _check_touch_cluster() -> void:
                 _check(iconed.has(action), "the verb '%s' is iconed" % action)
         for action in DIGIT_ACTIONS:
                 _check(texted.has(action), "the ability '%s' keeps its digit" % action)
-        _check(iconed.size() == VERB_ACTIONS.size(),
-                        "exactly %d verb buttons are iconed (%d)" % [VERB_ACTIONS.size(), iconed.size()])
+        _check(iconed.size() == VERB_ACTIONS.size() + GLYPH_ACTIONS.size(),
+                        "exactly %d verb buttons are iconed (%d)" % [VERB_ACTIONS.size() + GLYPH_ACTIONS.size(), iconed.size()])
+        for action in GLYPH_ACTIONS:
+                _check(iconed.has(action), "the glyph verb '%s' is iconed" % action)
 
-## The layer strip: twelve chips plus the world-map opener, all iconed, all still
-## named. Spawned rather than read from a table, because the layer list lives
-## inside _build_layer_toggles.
+## The layer strip: twelve chips, all iconed, all still named, plus the
+## world-map opener on its own seat in the zoom row. Spawned rather than read
+## from a table, because the layer list lives inside _build_layer_toggles.
+## Round 78 moved the map chip out of the strip: as the 13th chip it wrapped
+## onto a third row the plaque cannot hold.
 func _check_minimap_strip() -> void:
         var script = load(MINIMAP)
         _check(script != null, "minimap.gd loads")
@@ -156,8 +185,14 @@ func _check_minimap_strip() -> void:
         for child in row.get_children():
                 if child is Button:
                         chips.append(child)
-        _check(chips.size() == MAP_LAYERS.size() + 1,
-                        "the strip carries %d chips (%d)" % [MAP_LAYERS.size() + 1, chips.size()])
+        _check(chips.size() == MAP_LAYERS.size(),
+                        "the strip carries %d layer chips (%d)" % [MAP_LAYERS.size(), chips.size()])
+        var map_chip := node.get_node_or_null("Panel/MapContainer/MapButton") as Button
+        _check(map_chip != null, "the world-map opener sits on the plaque, not in the strip")
+        if map_chip != null:
+                _check(map_chip.icon != null, "the world-map opener wears an icon")
+                _check(String(map_chip.get("accessibility_name")).length() >= 2,
+                                "the world-map opener still has a spoken name")
 
         var seen: Array[String] = []
         for chip in chips:

@@ -1,0 +1,190 @@
+## test_character_select_fit - every class card must sit INSIDE the drawn frame.
+##
+## DEFECT (round 62, measured on the live client): the last two class cards
+## published rects at y 1000-1029 on a 720-tall window. `act` reached them by
+## handle, but a person's pointer could not: they were below the drawn frame and
+## nothing said so. The strip now measures its own viewport and steps down to one
+## compact row (`_fit_class_strip`), and the overflow hint names whatever is
+## still below the fold.
+##
+## This gate pins the RESULT, not the mechanism: every card's whole rect lies
+## inside the scroll's visible rect, at 1280x720 and at 800x450, and the card
+## count is the class catalog for the species. It also pins that the measurement
+## can FAIL: dressed at the natural size, the same strip spills the viewport, so
+## a green leg is evidence and not a vacuous one.
+##
+## Run: bash scripts/godot_test_runner.sh test_character_select_fit
+extends SceneTree
+
+# load(), not preload(): a preloaded scene compiles at test parse time, before
+# the autoload singletons its cards name (DataService, GameLog) are registered.
+const SCENE_PATH := "res://ui/menus/character_select.tscn"
+
+var _pass := 0
+var _fail := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(cond: bool, what: String) -> void:
+	if cond:
+		_pass += 1
+		print("PASS: %s" % what)
+	else:
+		_fail += 1
+		print("FAIL: %s" % what)
+
+
+func _finish() -> void:
+	print("character_select_fit: %d passed, %d failed" % [_pass, _fail])
+	quit(0 if _fail == 0 else 1)
+
+
+## The fit pass awaits two frames per attempt (up to three attempts), plus the
+## deferred kick-off and the hint refresh. Twenty frames is a generous settle:
+## a fixed wait, not a guess about a clock.
+func _settle() -> void:
+	for _i in 20:
+		await process_frame
+
+
+func _run() -> void:
+	var scene = load(SCENE_PATH)
+	_check(scene != null, "character_select.tscn loads")
+	if scene == null:
+		return _finish()
+	var screen = scene.instantiate()
+	root.add_child(screen)
+	# The headless root boots bigger than the shipped canvas, so the first leg
+	# must SET the size a player gets or it measures a frame nobody has.
+	root.size = Vector2i(1280, 720)
+	await _settle()
+
+	# The species with the MOST classes is the worst case for a strip.
+	var species := CharacterData.get_all_species()
+	_check(species.size() > 0, "the species catalog is not empty")
+	var worst_id := ""
+	var worst_n := 0
+	for sp in species:
+		var n: int = CharacterData.get_available_classes_for_species(sp.id).size()
+		if n > worst_n:
+			worst_n = n
+			worst_id = sp.id
+	_check(worst_n >= 2, "a species publishes at least two classes (%s: %d)" % [worst_id, worst_n])
+
+	screen._on_species_card_selected(worst_id)
+	await _settle()
+
+	var scroll := screen.get_node_or_null("SpeciesScroll") as ScrollContainer
+	_check(scroll != null, "the class strip lives in SpeciesScroll")
+	if scroll == null:
+		return _finish()
+
+	var cards: Array = screen._class_cards()
+	print("measured strip: %d cards, viewport %s, canvas %s" % [
+		cards.size(), str(scroll.size), str(root.get_visible_rect().size)])
+	# SpeciesScroll is the canvas minus the 128 px header and the 108 px bar: at
+	# 720 that is 484. A different number means the leg is not the shipped frame.
+	_check(absf(scroll.size.y - 484.0) < 1.5,
+		"the 720 canvas gives the shipped 484 px strip viewport (got %.1f)" % scroll.size.y)
+	_check(cards.size() == worst_n,
+		"one card per authored class (%d cards, %d classes)" % [cards.size(), worst_n])
+	_check(cards.size() > 0, "the strip has cards to judge")
+	_report_cards(cards, "1280x720")
+	_assert_inside(cards, scroll, "1280x720 canvas")
+
+	# The FIRST PAINTED frame must already fit. A wasm first visit to this screen
+	# costs seconds per frame, so a fit that needs two frames shows a two-row
+	# strip with the last cards below the frame -- measured on the local build at
+	# 640x360: cards at y 1025 / 1054, and a real pointer press selected nothing.
+	var other_id := ""
+	for sp in species:
+		if String(sp.id) != worst_id:
+			other_id = String(sp.id)
+			break
+	if other_id != "":
+		screen._on_species_card_selected(other_id)
+		# Two frames: one lays out the cards the switch just added, the next is the
+		# frame the client draws. The measured fit pass needs two frames per
+		# ATTEMPT and its first attempt starts only after the deferred call, so a
+		# strip that is correct here is correct on the first painted frame.
+		await process_frame
+		await process_frame
+		var fresh: Array = screen._class_cards()
+		for card in fresh:
+			print("  first-frame %s %s" % [String(card.name), str((card as Control).get_global_rect())])
+		var fresh_view := scroll.get_global_rect().grow(-1.0)
+		var early: Array = []
+		for card in fresh:
+			if card == null or not is_instance_valid(card):
+				continue
+			if not fresh_view.encloses((card as Control).get_global_rect()):
+				early.append(String(card.name))
+		_check(early.is_empty(),
+			"the first painted frame after a species switch already fits (%s)"
+				% ("all in" if early.is_empty() else ", ".join(early)))
+		screen._on_species_card_selected(worst_id)
+		await _settle()
+
+	# A small window: the project stretches a 1280x720 canvas with aspect
+	# `expand`, so a same-aspect 800x450 window keeps the SAME canvas -- this leg
+	# proves that, and that a resize does not push a card out. (A different
+	# aspect would move the canvas; no leg here covers a natural-fit canvas.)
+	root.size = Vector2i(800, 450)
+	await _settle()
+	screen._on_strip_resized()
+	await _settle()
+	cards = screen._class_cards()
+	print("measured strip at 800x450 root: canvas %s, viewport %s"
+		% [str(root.get_visible_rect().size), str(scroll.size)])
+	_report_cards(cards, "800x450 root")
+	_assert_inside(cards, scroll, "800x450 root (same 1280x720 canvas)")
+
+	# The overflow hint must be SILENT when nothing is hidden, and must name the
+	# class when something is: a green strip with a warning is a lie too.
+	var hint := screen.get_node_or_null("ClassOverflowHint") as Label
+	var hint_state := "none"
+	if hint != null and is_instance_valid(hint):
+		hint_state = "visible" if hint.visible else "hidden (last text: %s)" % String(hint.text)
+	_check(hint == null or not hint.visible,
+		"no overflow hint is shown when every card is inside the frame (hint: %s)" % hint_state)
+
+	# NEGATIVE CONTROL: the same strip at the natural size spills the viewport,
+	# so the predicate above is capable of saying no.
+	var before := cards.size()
+	for card in cards:
+		screen._dress_card(card, screen.STRIP_NATURAL_W, false)
+	await _settle()
+	cards = screen._class_cards()
+	var spills: bool = not bool(screen._strip_inside(cards, scroll))
+	_check(cards.size() == before, "the negative control keeps every card")
+	_check(spills, "at the natural size the strip DOES spill the viewport (the gate can fail)")
+	if hint != null and is_instance_valid(hint):
+		print("natural-size hint: visible=%s text=%s" % [str(hint.visible), String(hint.text)])
+
+	_finish()
+
+
+func _report_cards(cards: Array, label: String) -> void:
+	for card in cards:
+		if card == null or not is_instance_valid(card):
+			continue
+		print("  %s %s %s" % [label, String(card.name), str((card as Control).get_global_rect())])
+
+
+func _assert_inside(cards: Array, scroll: ScrollContainer, label: String) -> void:
+	if cards.is_empty():
+		return
+	var view := scroll.get_global_rect().grow(-1.0)
+	var outside: Array = []
+	for card in cards:
+		if card == null or not is_instance_valid(card):
+			continue
+		var rect := (card as Control).get_global_rect()
+		if not view.encloses(rect):
+			outside.append("%s %s" % [String(card.name), str(rect)])
+	_check(outside.is_empty(), "every class card is fully inside the viewport (%s)" % label)
+	for row in outside.slice(0, 6):
+		print("  outside %s: %s" % [label, String(row)])

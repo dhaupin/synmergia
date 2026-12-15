@@ -1,11 +1,11 @@
-[gd_scene load_steps=24 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://ui/hud/hud_layer.gd" id="1_hud_root"]
 [ext_resource type="Script" path="res://ui/components/follow_manager.gd" id="23_follow"]
 [ext_resource type="Script" path="res://ui/components/waypoint_ui.gd" id="24_waypoint"]
 [ext_resource type="Script" path="res://ui/components/compass.gd" id="25_compass"]
 [ext_resource type="Script" path="res://ui/components/menu_manager.gd" id="2_menu"]
-[ext_resource type="Script" path="res://ui/social/faction_ui.gd" id="3_faction"]
+
 [ext_resource type="Script" path="res://ui/components/action_bar.gd" id="5_action"]
 [ext_resource type="Script" path="res://ui/components/quick_access_bar.gd" id="6_quick"]
 [ext_resource type="Script" path="res://ui/components/buff_bar.gd" id="7_buff"]
@@ -14,13 +14,12 @@
 [ext_resource type="Script" path="res://ui/components/boss_health_bar.gd" id="10_boss"]
 [ext_resource type="Script" path="res://ui/components/minimap.gd" id="11_mini"]
 [ext_resource type="Script" path="res://ui/components/world_map.gd" id="12_world"]
-[ext_resource type="Script" path="res://ui/components/dialog_ui.gd" id="13_dialog"]
 [ext_resource type="Script" path="res://ui/components/settings_panel.gd" id="14_settings"]
 [ext_resource type="Script" path="res://ui/admin/admin_toolbar.gd" id="15_admin"]
 [ext_resource type="Script" path="res://ui/components/loading_ui.gd" id="16_loading"]
 [ext_resource type="Script" path="res://ui/components/tooltip_manager.gd" id="17_tooltip"]
 [ext_resource type="Script" path="res://ui/components/action_menu.gd" id="18_action"]
-[ext_resource type="Script" path="res://ui/social/achievement_ui.gd" id="19_achievement"]
+
 [ext_resource type="Script" path="res://ui/components/shop_ui.gd" id="20_shop"]
 [ext_resource type="Script" path="res://ui/components/quest_ui.gd" id="21_quest"]
 [ext_resource type="Script" path="res://ui/components/title_ui.gd" id="22_title"]
@@ -132,20 +131,6 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("12_world")
 
-[node name="DialogUI" type="Control" parent="."]
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -400.0
-offset_top = 100.0
-offset_right = 400.0
-offset_bottom = 360.0
-grow_horizontal = 2
-grow_vertical = 2
-script = ExtResource("13_dialog")
-
 [node name="SettingsPanel" type="Control" parent="."]
 anchors_preset = 15
 anchor_right = 1.0
@@ -189,22 +174,6 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("18_action")
-
-[node name="FactionUI" type="Control" parent="."]
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-script = ExtResource("3_faction")
-
-[node name="AchievementUI" type="Control" parent="."]
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-script = ExtResource("19_achievement")
 
 [node name="ShopUI" type="Control" parent="."]
 anchors_preset = 15

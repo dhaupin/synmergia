@@ -21,6 +21,8 @@ extends SceneTree
 
 const OUT_DIR := "/tmp/px"
 const BAND_COUNT := 3
+## The one seat/view law (a receipt camera stands on the seat like a body does).
+const SeatLawScript = preload("res://core/world/seat_law.gd")
 
 var _checks := 0
 var _fails := 0
@@ -80,6 +82,41 @@ func _frame_stats(img: Image) -> Dictionary:
 	}
 
 
+## The planet center a globe stage stands around, read from the world that
+## provides it. Zero on a planar stage (no planet: world +Y is the truth there).
+func _planet_center() -> Vector3:
+	var pm = root.get_node_or_null("PlayerManager")
+	var local: Node = pm.local_player if pm != null and is_instance_valid(pm.local_player) else null
+	if local is Node3D and "planet_center" in local:
+		var pc: Variant = local.planet_center
+		if pc is Vector3 and (pc as Vector3) != Vector3.ZERO:
+			return pc
+	for c in root.get_children():
+		if "planet_center" in c:
+			var pc2: Vector3 = c.planet_center
+			if pc2 != Vector3.ZERO:
+				return pc2
+	return Vector3.ZERO
+
+
+## The up a receipt must stand on: the SEAT's radial, read from the world that
+## provides it. A stage with no planet (a planar shelf) answers world +Y, which
+## is then the truth of that stage, not a guess.
+func _seat_up(at: Vector3) -> Vector3:
+	var pc: Vector3 = _planet_center()
+	if pc != Vector3.ZERO:
+		var rel: Vector3 = at - pc
+		if rel.length() > 0.001:
+			return rel.normalized()
+	var pm = root.get_node_or_null("PlayerManager")
+	var local: Node = pm.local_player if pm != null and is_instance_valid(pm.local_player) else null
+	if local is Node3D and "up_direction" in local:
+		var ud: Vector3 = local.up_direction
+		if ud.length() > 0.001:
+			return ud.normalized()
+	return Vector3.UP
+
+
 func _grab() -> Image:
 	var vp := root.get_viewport()
 	if vp == null or vp.get_texture() == null:
@@ -101,6 +138,17 @@ func _shot(name: String) -> Image:
 		_fails += 1
 		_checks += 1
 		return img
+	# MEASURE IN CANVAS SPACE. The project stretches a 1280x720 canvas into the
+	# window, so at an 800x450 glass the capture is 800x450 pixels while every
+	# rect a leg authors is in canvas units. The first 800x450 run measured a
+	# band around a body at canvas (640, 206) at frame pixel (640, 206) -- empty
+	# sky -- and read 0 ink for a float that really drew. The saved PNG keeps the
+	# FRAME's own size (it is the receipt); the copy every leg measures is scaled
+	# back to the canvas so the rects keep their meaning. NEAREST, never a blend:
+	# the ink legs compare a glyph's core against an authored colour.
+	var canvas := Vector2i(root.get_visible_rect().size)
+	if img.get_width() != canvas.x or img.get_height() != canvas.y:
+		img.resize(canvas.x, canvas.y, Image.INTERPOLATE_NEAREST)
 	var st := _frame_stats(img)
 	print("  wrote %s  (%dx%d, ink=%.2f, colours=%d)" % [
 		path, st["w"], st["h"], st["ink"], st["colours"]])
@@ -393,6 +441,522 @@ func _run() -> void:
 		hud.queue_free()
 		await _wait_frames(2)
 
+	# --- 5. THE DAMAGE FLOAT HAS PIXELS -------------------------------------
+	ok = await _leg_damage_float() and ok
+
 	print("probe_hud_pixels: %d checks, %d failed, %s" % [
 		_checks, _fails, "PASS" if ok else "FAIL"])
 	quit(0 if ok else 1)
+
+
+## The red of a PHYSICAL damage float: a red-dominant pixel, with a gap to green
+## and blue wide enough that grass, straw and the theme's golds cannot pass. The
+## glyph is antialiased over the scene, so a 50 % blend over grey still counts --
+## the test is the HUE, never the exact authored colour.
+const DMG_HUE_MIN_RED := 0.35
+const DMG_HUE_MIN_GAP := 0.15
+
+
+func _is_damage_hue(c: Color) -> bool:
+	return c.r >= DMG_HUE_MIN_RED and (c.r - c.g) >= DMG_HUE_MIN_GAP \
+		and (c.r - c.b) >= DMG_HUE_MIN_GAP
+
+
+## Count the damage-hue pixels inside `rect`, clamped to the frame.
+func _count_hue(img: Image, rect: Rect2) -> int:
+	if img == null:
+		return 0
+	var x0 := int(maxf(rect.position.x, 0.0))
+	var y0 := int(maxf(rect.position.y, 0.0))
+	var x1 := int(minf(rect.end.x, float(img.get_width() - 1)))
+	var y1 := int(minf(rect.end.y, float(img.get_height() - 1)))
+	var hits := 0
+	var y := y0
+	while y <= y1:
+		var x := x0
+		while x <= x1:
+			if _is_damage_hue(img.get_pixel(x, y)):
+				hits += 1
+			x += 1
+		y += 1
+	return hits
+
+
+## The DAMAGE floats only. A dummy regenerates 50 HP/s and every tick draws a
+## green "+50" through the same layer (test_hit_feedback measured ten of them
+## inside one leg). A heal float reads "+N"; the blow never does.
+func _damage_floats(dn: Node) -> Array:
+	var out: Array = []
+	if dn == null:
+		return out
+	for n in dn.get("_active_numbers"):
+		var label = n.get("label", null)
+		if label == null or not is_instance_valid(label):
+			continue
+		if str(label.text).begins_with("+"):
+			continue
+		out.append(n)
+	return out
+
+
+## THE PIXELS RECEIPT for the floating combat number -- the open item round 86
+## left behind ("a damage number still has no pixel receipt"). `test_hit_feedback`
+## counts DamageNumbers NODES headless, which proves the node exists and never
+## proves it DREW. This leg photographs a real frame and counts the damage hue in
+## the rect the struck body projects to:
+##
+##   baseline -> one real blow -> the rect gains red -> a control rect elsewhere
+##   does not -> the rect falls back after the float's lifetime -> the SAME blow
+##   with the show-damage switch off adds nothing -> a body BEHIND the camera
+##   draws nothing at all.
+##
+## The blow goes through the shipping path (`Enemy.take_damage` resolves the hit
+## and emits `EventHub.damage_dealt`; the real bridge hears it and the real
+## DamageNumbers draws it). The baseline subtraction is what makes this a
+## receipt: a scene element inside the rect is present in BOTH frames.
+func _leg_damage_float() -> bool:
+	print("  -- 5. the damage float, in pixels (llvmpipe: frames land seconds apart)")
+	var ok := true
+	var svc = root.get_node_or_null("SpawnService")
+	var pm = root.get_node_or_null("PlayerManager")
+	var hub = root.get_node_or_null("EventHub")
+	ok = _check("5.1 SpawnService + PlayerManager + EventHub are up",
+		svc != null and pm != null and hub != null) and ok
+	if svc == null or pm == null or hub == null:
+		return ok
+
+	# The camera that DRAWS is the one the float unprojects through. A camera
+	# added here would be a SECOND one: the globe world installs its own and
+	# re-makes it current every physics frame, so the band would be measured
+	# against a projection the float was never placed in (measured: the first
+	# draft's band agreed with the drawn float by luck, on a camera the number
+	# did not use). Read the drawing camera; add one only when a bare boot has
+	# none.
+	var vp := root.get_viewport()
+	var cam: Camera3D = vp.get_camera_3d()
+	var added_camera := false
+	var probe_cam: Camera3D = null
+	if cam == null:
+		# A bare boot has no world camera. The one added here is a PLAYER's
+		# camera, not a free-flying one: it stands on the local body's seat, so
+		# its up is the seat's radial (never world +Y) and it looks at the body's
+		# chest from a player's eye. A world-up aim on a globe seat is a ROLLED
+		# view -- the receipt shows the ground on its side, which reads as a world
+		# defect that is not one (the round-119 frames exactly).
+		var stander: Node3D = pm.local_player if is_instance_valid(pm.local_player) else null
+		var at_stand: Vector3 = stander.global_position if stander != null else Vector3.ZERO
+		var up_seat: Vector3 = _seat_up(at_stand)
+		var back: Vector3 = up_seat.cross(Vector3.FORWARD)
+		if back.length_squared() < 0.01:
+			back = up_seat.cross(Vector3.RIGHT)
+		back = back.normalized()
+		cam = Camera3D.new()
+		cam.name = "ProbeCamera"
+		root.add_child(cam)
+		cam.global_position = at_stand + up_seat * 2.2 + back * 4.5
+		if not bool(SeatLawScript.aim(cam, at_stand + up_seat * 1.0, up_seat)):
+			print("  note: the probe camera could not aim at its own seat (up %s)" % str(up_seat))
+		cam.fov = 70.0
+		# The globe re-makes its pivot camera current every physics frame, so a
+		# one-shot `current` is not enough: it is re-asserted before every draw.
+		cam.current = true
+		added_camera = true
+		probe_cam = cam
+	ok = _check("5.3b the drawing camera is resolved (a probe camera only when absent)",
+		cam != null, "added=%s" % str(added_camera)) and ok
+
+	# The real faces: the bridge installed the way HudLayer installs it, on a
+	# CanvasLayer, so the frame carries the shipping DamageNumbers layer.
+	var hud := CanvasLayer.new()
+	hud.name = "ProbeHud"
+	root.add_child(hud)
+	var bridge = load("res://ui/hud/combat_feedback_bridge.gd").new()
+	bridge.name = "CombatFeedbackBridge"
+	hud.add_child(bridge)
+	bridge.bind(hud)
+	var dn = hud.get_node_or_null("DamageNumbers")
+	ok = _check("5.2 the bridge builds its DamageNumbers on the probe HUD", dn != null) and ok
+	if dn == null:
+		return ok
+
+	# THE STAGE IS THE PLAYER'S OWN GROUND (round 118). These two bodies used to
+	# spawn at (2, 0, 0) and (4, 0, 0) -- the WORLD ORIGIN, which on a 20 km globe
+	# is ~28 m under the spawn plaza -- and then `pm.set_local_player(hero)` moved
+	# the camera onto a dummy with no look law. The receipt frame showed the
+	# underside of the plaza with a body at a strange angle, which reads as "the
+	# dummy is flipped sideways and stacked". A receipt of a body must be taken
+	# from where a player stands, on the ground the player walks.
+	var live: Node3D = pm.local_player if pm != null and is_instance_valid(pm.local_player) else null
+	var seat: Vector3 = live.global_position if live != null else Vector3.ZERO
+	# IN THE SEAT FRAME, NEVER WORLD +Y. On a globe seat world +Y is not the
+	# ground normal: flattening the stage against it put the receipt body ~4 m
+	# off the camera's horizon here and projected it into the frame's left edge
+	# (measured on the first run of the round-120 pass). The seat's radial is
+	# the up every body on it stands on.
+	var up_here: Vector3 = _seat_up(seat)
+	var pc: Vector3 = _planet_center()
+	# In front of the DRAWING CAMERA, not in front of the body: the hero's own -Z
+	# is not the camera's forward once the pivot carries an orbit yaw (measured:
+	# a body 2.5 m along the body's -Z projected 740 px off the left edge).
+	var face: Vector3 = -cam.global_transform.basis.z if cam != null else -up_here.cross(Vector3.RIGHT)
+	face = face - up_here * face.dot(up_here)
+	face = face.normalized() if face.length_squared() > 0.000001 \
+		else (-up_here.cross(Vector3.RIGHT)).normalized()
+	var right: Vector3 = face.cross(up_here).normalized()
+	if cam != null:
+		seat = cam.global_position + face * 3.5
+		# Back onto the shell the live body walks: a tangent step is a chord, and
+		# a receipt body belongs on the player's ground, not on a plane below it.
+		if pc != Vector3.ZERO and live != null:
+			var live_r: float = (live.global_position - pc).length()
+			var rel: Vector3 = seat - pc
+			if live_r > 0.001 and rel.length() > 0.001:
+				seat = pc + rel.normalized() * live_r
+	# Training dummies: a wolf swings back, and its retaliation is a second
+	# number in a leg that grades ONE blow.
+	var hero = svc.spawn_enemy_direct("training_dummy", seat + face * 2.5,
+		"zone_starter_plains", 1, -1, false)
+	# The struck body is OFFSET to the side. On one ray the two dummies drew as one
+	# body behind the other -- the "stacked" read of the round-117 frame -- and the
+	# struck one has to be the body the eye can tell apart from its neighbour.
+	var target = svc.spawn_enemy_direct("training_dummy", seat + face * 4.5 + right * 2.0,
+		"zone_starter_plains", 1, -1, false)
+	ok = _check("5.3 a hero and a struck body are spawned", hero != null and target != null) and ok
+	if hero == null or target == null:
+		return ok
+	# The LIVE hero keeps the camera: the float unprojects through the camera that
+	# DRAWS, so a body staged under a dummy's camera measured a view nobody plays.
+	if live == null:
+		pm.set_local_player(hero)
+	await _wait_frames(4)
+
+	# The view can change hands while the legs run: the globe re-makes its pivot
+	# camera current every physics frame. Re-read the camera that DRAWS before
+	# any measurement, or the projection is taken against a camera nobody sees.
+	var drawing: Camera3D = vp.get_camera_3d()
+	ok = _check("5.3c the camera measured is the camera that draws", drawing != null,
+		"at start=%s now=%s" % [str(cam), str(drawing)]) and ok
+	if drawing != null:
+		cam = drawing
+
+	var screen: Vector2 = vp.get_visible_rect().size
+	if cam == null:
+		ok = _check("5.3c2 a camera draws the frame", false) and ok
+		return ok
+	ok = _check("5.3c the struck body is in front of the drawing camera",
+		not cam.is_position_behind((target as Node3D).global_position)) and ok
+	var at: Vector2 = cam.unproject_position((target as Node3D).global_position)
+	ok = _check("5.3d the struck body projects inside the viewport rect",
+		Rect2(Vector2.ZERO, screen).has_point(at), "at=%s screen=%s" % [str(at), str(screen)]) and ok
+	# THE STAGING LAW the round-117 frames broke: a body is judged from a player's
+	# eye -- a metre or two above its own seat and a few metres away -- never from
+	# under the terrain or from straight above. Above is measured along the SEAT's
+	# radial, the same up the body stands on (world Y is not that up on a globe).
+	var seat_up: Vector3 = _seat_up((target as Node3D).global_position)
+	var eye_up: float = (cam.global_position - (target as Node3D).global_position).dot(seat_up)
+	var eye_range: float = cam.global_position.distance_to((target as Node3D).global_position)
+	ok = _check("5.3e the struck body is drawn from a player's eye (0.2-4 m above, 2-12 m away)",
+		eye_up > 0.2 and eye_up < 4.0 and eye_range > 2.0 and eye_range < 12.0,
+		"camera %s, body %s: %.1f m above along the seat, %.1f m away" % [
+			str(cam.global_position), str((target as Node3D).global_position), eye_up, eye_range]) and ok
+	# ROLL IS PART OF THE STAGING LAW. "Is the body upright" is asked of a frame,
+	# so the frame's camera must stand on the seat: a rolled view shows a level
+	# world on its side, and a reader rightly calls that a broken world. Measured
+	# against the SEAT's radial, because world +Y is not the seat on a globe.
+	var roll: float = float(SeatLawScript.roll_deg(cam, seat_up))
+	ok = _check("5.3f the drawing camera is level at its seat (roll < 1 deg)",
+		absf(roll) < 1.0,
+		"roll %.2f deg, seat up %s (%.1f deg off world +Y)" % [
+			roll, str(seat_up), rad_to_deg(seat_up.angle_to(Vector3.UP))]) and ok
+	# The float spawns at the body's screen point (a random +-30 x / +-20 y) and
+	# rises `_float_distance` (80 px), so the band that must carry ink is that.
+	var band := Rect2(at.x - 70.0, at.y - 120.0, 140.0, 160.0).intersection(
+		Rect2(Vector2.ZERO, screen))
+	# Control: a band of the SAME size, on the same row, far from the body. The
+	# mirror of a centre band is the band itself (measured: the first draft placed
+	# the control on top of the body and compared it with itself), so the control
+	# is an offset band that cannot hold this float -- on the OTHER side of the
+	# screen from the body, because a body staged in front of the camera can
+	# project anywhere on the row (measured: at the left edge, where a fixed
+	# left-hand control overlapped it and the leg measured the same band twice).
+	var control_x: float = 24.0 if band.position.x >= screen.x * 0.5 else screen.x - band.size.x - 24.0
+	var control := Rect2(control_x, band.position.y, band.size.x, band.size.y)
+	ok = _check("5.0 the control band does not overlap the body's band",
+		not control.intersects(band), "band=%s control=%s" % [str(band), str(control)]) and ok
+
+	var before := _shot("06_float_before")
+	var base_hits := _count_hue(before, band)
+	var base_ctrl := _count_hue(before, control)
+	print("  body at screen %s; band %s has %d red pixels, control %s has %d (before the blow)" % [
+		str(at), str(band), base_hits, str(control), base_ctrl])
+
+	# THE BLOW. `take_damage` is the path every swing ends in: the body resolves
+	# the hit, emits `damage_dealt` on the hub, and the bridge draws.
+	var returned: int = int(target.take_damage(20, hero))
+	await _wait_frames(1)
+	var floats := _damage_floats(dn)
+	var drawn_text := ""
+	var start := Vector2.ZERO
+	if floats.size() > 0:
+		start = floats[0].get("start_pos", Vector2.ZERO)
+		var label = floats[0].get("label", null)
+		if label != null:
+			drawn_text = str(label.text)
+	ok = _check("5.4 one real blow draws exactly one damage float", floats.size() == 1,
+		"take_damage(20) returned %d, the float reads '%s', floats=%d" % [
+			returned, drawn_text, floats.size()]) and ok
+	ok = _check("5.5 the float is placed inside the body's projected band",
+		floats.size() > 0 and band.has_point(start),
+		"start=%s band=%s" % [str(start), str(band)]) and ok
+
+	var hit_img := _shot("07_float_drawn")
+	var hit_hits := _count_hue(hit_img, band)
+	var hit_ctrl := _count_hue(hit_img, control)
+	ok = _check("5.6 the blow DRAWS red float pixels in the body's band (baseline + 20)",
+		hit_hits >= base_hits + 20,
+		"red pixels %d -> %d (%+d)" % [base_hits, hit_hits, hit_hits - base_hits]) and ok
+	ok = _check("5.7 the control band elsewhere gained no red pixels",
+		hit_ctrl <= base_ctrl + 2,
+		"control %s red pixels %d -> %d" % [str(control), base_ctrl, hit_ctrl]) and ok
+
+	# The float lives `_float_duration` (1.5 s) of WALL clock. Wait it out and the
+	# band must return to the scene's own colour -- this is what shows the ink
+	# was the float and not something that lives in that rect.
+	await create_timer(2.0).timeout
+	var expired := _shot("08_float_expired")
+	var late_hits := _count_hue(expired, band)
+	ok = _check("5.8 the band falls back to baseline after the float's lifetime",
+		late_hits <= base_hits + 2,
+		"red pixels %d -> %d (baseline %d)" % [hit_hits, late_hits, base_hits]) and ok
+
+	# The negative control a stray HUD element cannot pass: the SAME blow with the
+	# account's show-damage switch OFF must draw nothing and add no ink.
+	dn.set_show_damage(false)
+	await _wait_frames(2)
+	var off_base := _count_hue(_shot("09_switch_off_before"), band)
+	target.take_damage(20, hero)
+	await _wait_frames(2)
+	var off_hits := _count_hue(_shot("10_switch_off_blow"), band)
+	ok = _check("5.9 show-damage OFF draws no float and adds no ink for the same blow",
+		_damage_floats(dn).is_empty() and off_hits <= off_base + 2,
+		"floats=%d red pixels %d -> %d" % [_damage_floats(dn).size(), off_base, off_hits]) and ok
+	dn.set_show_damage(true)
+
+	# The authored skip, proven with the count rather than a comment: a body
+	# BEHIND the camera plane unprojects to a mirrored point, so its number would
+	# float over the world in front of the player. The law draws nothing.
+	# Behind the DRAWING camera by construction, so this leg does not depend on
+	# where the world happened to put its camera.
+	var behind: Vector3 = cam.global_position + cam.global_transform.basis.z * 12.0
+	var back = svc.spawn_enemy_direct("training_dummy", behind,
+		"zone_starter_plains", 1, -1, false)
+	if _check("5.10 a body behind the camera is spawned", back != null):
+		ok = _check("5.10b the spawned body really is behind the drawing camera",
+			cam.is_position_behind((back as Node3D).global_position),
+			"body=%s camera=%s" % [str(behind), str(cam.global_position)]) and ok
+		await _wait_frames(2)
+		back.take_damage(15, hero)
+		await _wait_frames(2)
+		var back_hits := _count_hue(_shot("11_behind_camera_blow"), band)
+		ok = _check("5.11 a body behind the camera draws no float and no ink",
+			_damage_floats(dn).is_empty() and back_hits <= base_hits + 2,
+			"floats=%d red pixels %d (baseline %d)" % [
+				_damage_floats(dn).size(), back_hits, base_hits]) and ok
+
+	ok = await _leg_school_ink(dn, target, hero, band) and ok
+
+	# Only the camera this probe added is freed: `cam` may now be the world's own.
+	if probe_cam != null and is_instance_valid(probe_cam):
+		probe_cam.queue_free()
+	hud.queue_free()
+	await _wait_frames(1)
+	return ok
+
+
+## THE SCHOOL INK, IN PIXELS (round 117). The school ink was proven by a label's
+## `font_color` only, and the file that drew it used to paint every school in the
+## physical red. Here one FIRE blow and one FROST blow go through the shipping
+## path (`take_damage` -> `EventHub.damage_dealt` -> the bridge -> the float) and
+## the rendered frame is counted for each school's own authored ink:
+##   - the fire blow adds FIRE ink and no frost ink
+##   - the frost blow adds FROST ink and no fire ink
+##   - neither adds the PHYSICAL red, which is the defect this closes
+## A GLYPH pixel is a pixel the blow CHANGED. The float fades (modulate.a), so a
+## core pixel is never the exact authored colour and an exact-colour count reads
+## zero; the changed set is the glyph plus its antialiased fringe.
+const GLYPH_DELTA := 0.06
+
+
+## The pixels inside `rect` that the blow changed, split by the family the ink
+## belongs to: WARM (red over green over blue -- physical and fire) and COLD
+## (blue over red -- frost).
+func _glyph_pixels(before: Image, after: Image, rect: Rect2) -> Dictionary:
+	var warm: Array = []
+	var cold: Array = []
+	var changed: Array = []
+	var warm_core: Array = []
+	var cold_core: Array = []
+	if before == null or after == null:
+		return {"warm": warm, "cold": cold, "changed": changed,
+			"warm_core": warm_core, "cold_core": cold_core}
+	var x0 := int(maxf(rect.position.x, 0.0))
+	var y0 := int(maxf(rect.position.y, 0.0))
+	var x1 := int(minf(rect.end.x, float(minf(after.get_width(), before.get_width()) - 1)))
+	var y1 := int(minf(rect.end.y, float(minf(after.get_height(), before.get_height()) - 1)))
+	# Two passes: the changed mask first, then the pixels whose four neighbours
+	# all moved too. That CORE is the body of the stroke, where the ink is drawn
+	# at full strength; the whole set is the stroke plus a fringe that has already
+	# blended with whatever is behind it, and a mean over the fringe is a mean over
+	# the SKY. (Round 118: the whole-set mean green gap between fire and physical
+	# read 0.024, while the authored gap is 0.27.)
+	var mask: Dictionary = {}
+	var y := y0
+	while y <= y1:
+		var x := x0
+		while x <= x1:
+			var a := after.get_pixel(x, y)
+			var b := before.get_pixel(x, y)
+			var moved: float = maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b)))
+			if moved > GLYPH_DELTA:
+				mask[Vector2i(x, y)] = true
+			x += 1
+		y += 1
+	for key in mask.keys():
+		var p: Vector2i = key
+		var colour := after.get_pixel(p.x, p.y)
+		changed.append(colour)
+		var core: bool = mask.has(Vector2i(p.x + 1, p.y)) and mask.has(Vector2i(p.x - 1, p.y)) \
+			and mask.has(Vector2i(p.x, p.y + 1)) and mask.has(Vector2i(p.x, p.y - 1))
+		if colour.r - colour.b >= 0.25 and colour.r - colour.g >= 0.08:
+			warm.append(colour)
+			if core:
+				warm_core.append(colour)
+		elif colour.b - colour.r >= 0.15:
+			cold.append(colour)
+			if core:
+				cold_core.append(colour)
+	return {"warm": warm, "cold": cold, "changed": changed,
+		"warm_core": warm_core, "cold_core": cold_core}
+
+
+## The mean GREEN of the warm glyph pixels. This is the number that separates
+## fire from physical: both are red-dominant, but fire's ink is (1.0, 0.55,
+## 0.12) and physical's is (1.0, 0.28, 0.25), so a fire glyph reads a far higher
+## green than a sword's.
+func _mean_green(colours: Array) -> float:
+	return _mean_channel(colours, "g")
+
+
+## How BLUE over red a set of pixels is, on average. This is the frost family's
+## own axis, measured over every pixel the blow changed rather than only the
+## dense core, so it reads the fade and the fringe instead of the solid glyph.
+func _mean_blue_red(colours: Array) -> float:
+	if colours.is_empty():
+		return -1.0
+	var total := 0.0
+	for c in colours:
+		total += (c as Color).b - (c as Color).r
+	return total / float(colours.size())
+
+
+func _mean_channel(colours: Array, channel: String) -> float:
+	if colours.is_empty():
+		return -1.0
+	var total := 0.0
+	for c in colours:
+		total += (c as Color)[channel]
+	return total / float(colours.size())
+
+
+func _leg_school_ink(dn: Node, target: Node, hero: Node, band: Rect2) -> bool:
+	var ok := true
+	var styles = load("res://ui/components/ui_styles.gd")
+	var fire: Color = styles.school_color("fire")
+	var frost: Color = styles.school_color("frost")
+	var physical: Color = styles.school_color("physical")
+	ok = _check("5.12 the three school inks are distinct",
+		fire != frost and fire != physical and frost != physical,
+		"fire=%s frost=%s physical=%s" % [fire.to_html(false), frost.to_html(false),
+			physical.to_html(false)]) and ok
+
+	# 1. The sword's colour, measured: a physical blow.
+	var before := _shot("12_school_before")
+	target.take_damage(20, hero, "physical")
+	await _wait_frames(1)
+	var phys_img := _shot("13_school_physical_drawn")
+	var phys_glyph := _glyph_pixels(before, phys_img, band)
+	var phys_green := _mean_green(phys_glyph["warm_core"])
+	print("  physical core: %d of %d warm pixels" % [
+		(phys_glyph["warm_core"] as Array).size(), (phys_glyph["warm"] as Array).size()])
+	print("  physical blow: %d warm glyph pixels, mean green %.3f, %d cold pixels" % [
+		(phys_glyph["warm"] as Array).size(), phys_green, (phys_glyph["cold"] as Array).size()])
+	ok = _check("5.13 a PHYSICAL blow draws red-dominant glyph pixels in the band",
+		(phys_glyph["warm"] as Array).size() >= 30,
+		"%d warm pixels, mean green %.3f" % [(phys_glyph["warm"] as Array).size(), phys_green]) and ok
+
+	await create_timer(2.0).timeout
+	# 2. The fireball's colour: same blow, fire school.
+	var fire_before := _shot("14_school_fire_before")
+	target.take_damage(20, hero, "fire")
+	await _wait_frames(1)
+	var fire_img := _shot("15_school_fire_drawn")
+	var fire_glyph := _glyph_pixels(fire_before, fire_img, band)
+	var fire_green := _mean_green(fire_glyph["warm_core"])
+	print("  fire core: %d of %d warm pixels" % [
+		(fire_glyph["warm_core"] as Array).size(), (fire_glyph["warm"] as Array).size()])
+	print("  fire blow: %d warm glyph pixels, mean green %.3f, %d cold pixels (physical was %.3f)" % [
+		(fire_glyph["warm"] as Array).size(), fire_green,
+		(fire_glyph["cold"] as Array).size(), phys_green])
+	ok = _check("5.14 the FIRE blow draws glyph pixels in the band",
+		(fire_glyph["warm"] as Array).size() >= 30,
+		"%d warm pixels" % (fire_glyph["warm"] as Array).size()) and ok
+	# The ABSOLUTE green is a blend (the glyph fades, and its CORE is the part of
+	# the stroke that is two pixels thick), so the law is the GAP between the two
+	# blows, measured in the same frame geometry. Measured on the corrected
+	# staging at 800x450/llvmpipe (round 118): physical 0.274, fire 0.349, a 0.075
+	# gap; round 117 read 0.145 on a frame taken under the terrain. The authored
+	# gap is 0.27 and no capture reaches it, so the floor is 0.05 -- above the
+	# run-to-run spread and well below the measured gap.
+	ok = _check("5.15 the fire glyph is WARMER than the physical one (the defect was a match)",
+		fire_green > phys_green and fire_green - phys_green >= 0.05,
+		"fire green %.3f vs physical %.3f (authored %.2f vs %.2f, a %.2f gap)" % [
+			fire_green, phys_green, fire.g, physical.g, fire.g - physical.g]) and ok
+	ok = _check("5.16 the fire blow draws no cold glyph pixels",
+		(fire_glyph["cold"] as Array).size() <= 2,
+		"%d cold pixels" % (fire_glyph["cold"] as Array).size()) and ok
+
+	await create_timer(2.0).timeout
+	# 3. The frost nova's colour: blue-dominant, a family the other two never draw.
+	var frost_before := _shot("16_school_frost_before")
+	target.take_damage(20, hero, "frost")
+	await _wait_frames(1)
+	var frost_img := _shot("17_school_frost_drawn")
+	var frost_glyph := _glyph_pixels(frost_before, frost_img, band)
+	print("  frost blow: %d cold glyph pixels, %d warm" % [
+		(frost_glyph["cold"] as Array).size(), (frost_glyph["warm"] as Array).size()])
+	# THE NUMBER IS RE-MEASURED ON THE CORRECTED STAGING (round 118). Round 117
+	# read 61 cold pixels with the body spawn under the plaza and the frame taken
+	# from the underside of the terrain -- a dark background, where every
+	# antialiased pixel of the stroke stays blue-dominant. From a player's eye on
+	# bright grass the same stroke keeps only its dense core over b-r 0.15:
+	# measured 11, 11 and 14 on three runs, while fire and physical drew 0, 0, 0.
+	# The count threshold is 8; the FAMILY law below is the strong half.
+	ok = _check("5.17 the FROST blow draws COLD glyph pixels in the band",
+		(frost_glyph["cold"] as Array).size() >= 8,
+		"%d cold pixels (fire drew %d, physical drew %d)" % [
+			(frost_glyph["cold"] as Array).size(),
+			(fire_glyph["cold"] as Array).size(), (phys_glyph["cold"] as Array).size()]) and ok
+	# THE FAMILY LAW, over every pixel the blow changed: frost moves the band
+	# BLUER than fire and physical do. A background cannot satisfy this, and it
+	# does not depend on how much of the stroke survives the fade.
+	var frost_br: float = _mean_blue_red(frost_glyph["cold_core"])
+	var fire_br: float = _mean_blue_red(fire_glyph["warm_core"])
+	var phys_br: float = _mean_blue_red(phys_glyph["warm_core"])
+	print("  frost core: %d of %d cold pixels" % [
+		(frost_glyph["cold_core"] as Array).size(), (frost_glyph["cold"] as Array).size()])
+	ok = _check("5.18 the frost blow moves the band BLUER than fire and physical do",
+		frost_br > fire_br and frost_br > phys_br and frost_br - maxf(fire_br, phys_br) >= 0.10,
+		"mean blue-red: frost %.3f, fire %.3f, physical %.3f" % [frost_br, fire_br, phys_br]) and ok
+	dn.call("clear_all")
+	await _wait_frames(1)
+	return ok

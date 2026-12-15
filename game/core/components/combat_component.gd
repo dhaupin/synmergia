@@ -68,6 +68,11 @@ var channel_time_total: float = 0.0
 var channel_tick_interval: float = 0.0
 var _channel_ticks: int = 0
 
+## The instance the caller holds when a cast runs on a COPY (upgrade deltas,
+## charge scaling). Those copies change PARAMETERS; the cooldown is state and
+## must land back on the caller's instance -- the HUD bar reads that one.
+var cast_source_skill: Skill = null
+
 # Skill queue
 var queued_skill: Skill = null
 var _skill_queue_enabled: bool = true
@@ -118,8 +123,10 @@ func execute_skill(skill: Skill, target = null, ground_pos: Vector3 = Vector3.ZE
 			if anti_cheat:
 				anti_cheat.record_action(entity.entity_id, "combat_skill", entity.global_position if ("global_position" in entity) else Vector3.ZERO)
 
-	# Apply Skill Academy upgrade deltas (returns duplicated schema with bonuses applied)
+	# Apply Skill Academy upgrade deltas (returns a COPY with bonuses applied)
 	var upgraded_skill: Skill = _apply_skill_upgrade_deltas(skill, entity)
+	# The gate below reads the copy's cooldown, so the state must arrive first.
+	_carry_cooldown_in(upgraded_skill, skill)
 
 	if not _can_execute_skill(upgraded_skill):
 		return false
@@ -142,13 +149,14 @@ func execute_skill(skill: Skill, target = null, ground_pos: Vector3 = Vector3.ZE
 			var verdict = combat_system.execute_skill(get_parent(), upgraded_skill, target, ground) if combat_system != null else null
 			if verdict == null or not bool(verdict.get("success", false)):
 				return false
+			_carry_cooldown_back(upgraded_skill, skill)
 			gcd_remaining = gcd_duration
 			skill_finished.emit(upgraded_skill)
 			record_action()
 			return true
 
 		Skill.SkillType.CHANNEL:
-			_start_cast(upgraded_skill, target)
+			_start_cast(upgraded_skill, target, skill)
 			gcd_remaining = gcd_duration
 			record_action()
 			return true
@@ -156,6 +164,7 @@ func execute_skill(skill: Skill, target = null, ground_pos: Vector3 = Vector3.ZE
 		_:
 			# INSTANT/SELF: skill.execute consumes + cooldowns + applies.
 			upgraded_skill.execute(get_parent(), target, ground_pos)
+			_carry_cooldown_back(upgraded_skill, skill)
 			gcd_remaining = gcd_duration
 			skill_finished.emit(upgraded_skill)
 			_emit_skill_used(get_parent(), upgraded_skill, target)
@@ -164,34 +173,30 @@ func execute_skill(skill: Skill, target = null, ground_pos: Vector3 = Vector3.ZE
 
 ## Read CharacterData.skill_upgrades for the entity and apply upgrade deltas
 ## to the skill's runtime parameters. Call before any skill execution.
-## Duplicate the schema and apply upgrade deltas.
-## Returns a copy of the skill with upgrade bonuses applied.
-## The original schema (from .tres / DataService) is never mutated.
+##
+## The upgrade TABLE lives on the RECORD (`upgrade_tiers`, `upgradable` on the
+## SkillSchema .tres in DataService). The live Skill a body holds carries only
+## `skill_id`. The old body looked for `upgradable`/`id` ON THE LIVE SKILL --
+## it has neither -- so this walk returned the SAME instance and every learned
+## Skill Academy upgrade was inert at cast time. (It also typed a
+## `SkillSchema.duplicate()` as a `Skill` and read a `skill.effects` array the
+## runtime class does not have; `from_schema` flattens effects into fields.)
+## The returned COPY carries the upgraded parameters, never the shared .tres;
+## the caller's instance keeps the cooldown (`_carry_cooldown_*`).
 func _apply_skill_upgrade_deltas(schema, _entity) -> Skill:
-	# schema may be a combat Skill built from a schema (Skill.from_schema)
-	# or a SkillSchema itself; only upgrade-capable ones carry the
-	# metadata, so every access below is duck-typed. The old Entity-typed
-	# params threw on every the player body cast.
-	if schema == null or not ("upgradable" in schema) or not schema.upgradable:
+	var record: SkillSchema = _upgrade_record(schema)
+	if record == null or not record.upgradable:
 		return schema
 
-	# Get upgrade level from CharacterData via GameManager
-	var upgrade_level: int = 0
-	var gm_tree := Engine.get_main_loop() as SceneTree
-	var game_manager := gm_tree.root.get_node_or_null(NodePath("GameManager")) if gm_tree and gm_tree.root else null
-	if game_manager and is_instance_valid(game_manager.selected_character_data):
-		var cd = game_manager.selected_character_data
-		if cd != null and "id" in schema and cd.has_method("get_skill_upgrade_level"):
-			upgrade_level = cd.get_skill_upgrade_level(schema.id)
+	var upgrade_level: int = _upgrade_level_for(record)
 	if upgrade_level <= 0:
 		return schema
-	if not schema.has_method("get_upgrade_deltas"):
+
+	var skill: Skill = schema.duplicate() if schema is Skill else Skill.from_schema(record)
+	if skill == null:
 		return schema
 
-	# Duplicate the schema so runtime modifications don't leak into the shared resource
-	var skill: Skill = schema.duplicate()
-
-	var deltas: Dictionary = schema.get_upgrade_deltas(upgrade_level)
+	var deltas: Dictionary = record.get_upgrade_deltas(upgrade_level)
 
 	# Apply multipliers
 	if deltas.has("damage_mult"):
@@ -227,8 +232,8 @@ func _apply_skill_upgrade_deltas(schema, _entity) -> Skill:
 		skill.targeted_aoe_max_targets = int(skill.targeted_aoe_max_targets * deltas["max_targets_mult"])
 
 	# Process unlocks
-	if schema.has_method("get_unlocks_at_level"):
-		var unlocks: Array = schema.get_unlocks_at_level(upgrade_level)
+	if record.has_method("get_unlocks_at_level"):
+		var unlocks: Array = record.get_unlocks_at_level(upgrade_level)
 		if not unlocks.is_empty():
 			skill.upgrade_unlocks = unlocks
 
@@ -240,41 +245,88 @@ func _apply_skill_upgrade_deltas(schema, _entity) -> Skill:
 	if skill.has_method("apply_scope_bands"):
 		skill.apply_scope_bands()
 
-	# Scale effect values in the effects array (schema's execute() reads effects[i].value)
-	for i in range(skill.effects.size()):
-		var eff: Dictionary = skill.effects[i]
-		var eff_type: String = eff.get("type", "")
-		if eff_type == "damage" and deltas.has("damage_mult"):
-			var base_val: int = eff.get("value", 0)
-			skill.effects[i]["value"] = int(base_val * deltas["damage_mult"])
-		elif eff_type == "heal" and deltas.has("heal_mult"):
-			var base_val: int = eff.get("value", 0)
-			skill.effects[i]["value"] = int(base_val * deltas["heal_mult"])
-
 	return skill
 
-## Apply charge scaling: duplicate the skill and scale effects by charge level.
-## charge_time_max defines the max charge window. charge_progress is 0.0-1.0.
-## Tier 1 (0% charge) = 0.5x min, scales linearly to 1.0x at full charge.
-## Returns a new Skill with scaled damage/heal values.
+## The record that owns the upgrade table: the SkillSchema passed in, else the
+## .tres DataService holds under the live skill's own id.
+func _upgrade_record(schema) -> SkillSchema:
+	if schema == null:
+		return null
+	if schema is SkillSchema:
+		return schema
+	if "skill_id" in schema and String(schema.skill_id) != "":
+		var ds := _data_service()
+		if ds != null and ds.has_method("get_skill"):
+			return ds.get_skill(String(schema.skill_id))
+	return null
+
+## The learned level for this record on the selected character (0 = none).
+func _upgrade_level_for(record: SkillSchema) -> int:
+	var tree := Engine.get_main_loop() as SceneTree
+	var gm := tree.root.get_node_or_null(NodePath("GameManager")) if tree and tree.root else null
+	if gm == null:
+		return 0
+	var cd = gm.get("selected_character_data")
+	if cd == null or not is_instance_valid(cd) or not cd.has_method("get_skill_upgrade_level"):
+		return 0
+	return int(cd.get_skill_upgrade_level(record.id))
+
+func _data_service() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("DataService")) if tree and tree.root else null
+
+func _combat_system() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("CombatSystem")) if tree and tree.root else null
+
+## The cooldown is STATE, not a parameter. A cast that runs on a copy must
+## carry it in before its gate (or an upgraded skill passes every gate at 0 s
+## and is free to spam) and back after it fires (or the instance the HUD reads
+## never cools and the slot never shows a veil).
+func _carry_cooldown_in(applied: Skill, source: Skill) -> void:
+	if applied == null or source == null or applied == source:
+		return
+	applied.remaining_cooldown = float(source.remaining_cooldown)
+
+func _carry_cooldown_back(applied: Skill, source: Skill) -> void:
+	if applied == null or source == null or applied == source:
+		return
+	if float(applied.remaining_cooldown) <= 0.0:
+		return
+	source.remaining_cooldown = float(applied.remaining_cooldown)
+	# The copy tracked itself in Skill.execute; the caller's instance is the
+	# one that must tick (CombatSystem ticks every tracked skill).
+	var cs := _combat_system()
+	if cs != null and cs.has_method("track_cooldown"):
+		cs.track_cooldown(source)
+
+## Apply charge scaling: duplicate the skill and scale its DAMAGE/HEAL by
+## charge level. charge_time_max defines the max charge window.
+## charge_progress is 0.0-1.0. Tier 1 (0% charge) = 0.5x min, scales linearly
+## to 1.0x at full charge. Returns a new Skill with scaled values.
+##
+## The walk reads the RUNTIME fields (damage, damage_min/max, heal_amount).
+## It used to walk `skill.effects`, an array the runtime Skill does not have
+## (`from_schema` flattens effects into these fields), so every charged cast
+## threw `Invalid access to property 'effects'` and left the cast state open.
 func _apply_charge_scaling(skill: Skill, charge_level: float) -> Skill:
 	var scaled: Skill = skill.duplicate() if skill else null
 	if not scaled:
 		return skill
 
-	# Scale effect values by charge level
-	for i in range(scaled.effects.size()):
-		var eff: Dictionary = scaled.effects[i]
-		var eff_type: String = eff.get("type", "")
-		if eff_type in ["damage", "heal"]:
-			var base_val: int = eff.get("value", 0)
-			var charge_mult: float = 0.5 + (charge_level * 0.5)
-			var scaled_val: int = int(base_val * charge_mult)
-			scaled.effects[i]["value"] = max(scaled_val, 1)  # minimum 1 on any charge
+	var charge_mult: float = 0.5 + (charge_level * 0.5)
+	if scaled.damage > 0:
+		scaled.damage = maxi(int(scaled.damage * charge_mult), 1)
+	if scaled.damage_min > 0:
+		scaled.damage_min = maxi(int(scaled.damage_min * charge_mult), 1)
+	if scaled.damage_max > 0:
+		scaled.damage_max = maxi(int(scaled.damage_max * charge_mult), 1)
+	if scaled.heal_amount > 0:
+		scaled.heal_amount = maxi(int(scaled.heal_amount * charge_mult), 1)
 
-	# Store charge level on skill for any effect handlers that need it
-	scaled.charge_level = charge_level
-
+	# The runtime Skill carries no `charge_level` field (the component owns
+	# `charge_progress`); writing one here threw `Invalid assignment` and left
+	# the cast state open, so a charged cast never fired.
 	return scaled
 
 func _can_execute_skill(skill: Skill) -> bool:
@@ -301,27 +353,32 @@ func _can_execute_skill(skill: Skill) -> bool:
 	# Check can_cast on skill
 	return skill.can_cast(entity)
 
-func _start_cast(skill: Skill, target = null) -> void:
+func _start_cast(skill: Skill, target = null, source_skill: Skill = null) -> void:
 	is_casting = true
 	cast_skill = skill
+	cast_source_skill = source_skill
 	cast_time_total = skill.cast_time
 	cast_time_remaining = skill.cast_time
 	charge_progress = 0.0
 	cast_started.emit(skill)
 
 func _finish_cast() -> void:
+	var source: Skill = cast_source_skill
 	if cast_skill:
 		# Apply charge scaling to damage/heal effects if charge_time_max > 0
 		var executed_skill: Skill = cast_skill
 		if charge_progress > 0.0 and cast_skill.charge_time_max > 0:
 			executed_skill = _apply_charge_scaling(cast_skill, charge_progress)
+			_carry_cooldown_in(executed_skill, source)
 		executed_skill.execute(get_parent(), null)
+		_carry_cooldown_back(executed_skill, source)
 		cast_finished.emit(executed_skill)
 		skill_finished.emit(executed_skill)
 		_emit_skill_used(get_parent(), executed_skill, null)
 
 	is_casting = false
 	cast_skill = null
+	cast_source_skill = null
 	cast_time_remaining = 0.0
 	charge_progress = 0.0
 
@@ -378,6 +435,7 @@ func _interrupt_cast(reason: String) -> void:
 			entity.current_mana = int(entity.current_mana + skill.mana_cost * 0.5)
 		is_casting = false
 		cast_skill = null
+		cast_source_skill = null
 		cast_time_remaining = 0.0
 	elif is_channeling:
 		skill = channel_skill

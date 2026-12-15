@@ -30,6 +30,9 @@ var _agent_act_cb = null
 var _agent_events_cb = null
 var _agent_see_cb = null
 var _agent_revision_cb = null
+var _agent_submit_cb = null
+var _agent_poll_cb = null
+var _agent_drop_cb = null
 
 func _ready() -> void:
 	# Agent-only hook (prd-accessibility.md sec 8, F13 disposition):
@@ -66,11 +69,17 @@ func _install_agent_hooks() -> void:
 	_agent_events_cb = JavaScriptBridge.create_callback(_js_agent_events)
 	_agent_see_cb = JavaScriptBridge.create_callback(_js_agent_see)
 	_agent_revision_cb = JavaScriptBridge.create_callback(_js_agent_revision)
+	_agent_submit_cb = JavaScriptBridge.create_callback(_js_agent_submit)
+	_agent_poll_cb = JavaScriptBridge.create_callback(_js_agent_poll)
+	_agent_drop_cb = JavaScriptBridge.create_callback(_js_agent_drop)
 	win.__synAgentObserve = _agent_observe_cb
 	win.__synAgentAct = _agent_act_cb
 	win.__synAgentEvents = _agent_events_cb
 	win.__synAgentSee = _agent_see_cb
 	win.__synAgentRevision = _agent_revision_cb
+	win.__synAgentSubmit = _agent_submit_cb
+	win.__synAgentPoll = _agent_poll_cb
+	win.__synAgentDrop = _agent_drop_cb
 	JavaScriptBridge.eval(
 		"window.__synAgentClear = function () { window.__synAgentResult = undefined; };" +
 		"window.SynmergiaAgent = {" +
@@ -79,6 +88,18 @@ func _install_agent_hooks() -> void:
 		"    var payload = (id && typeof id === 'object') ? id : { id: id, args: args || null };" +
 		"    window.__synAgentClear();" +
 		"    window.__synAgentAct(JSON.stringify(payload));" +
+		"    return window.__synAgentResult; }," +
+		"  submit: function (id, args) {" +
+		"    window.__synAgentClear();" +
+		"    window.__synAgentSubmit(JSON.stringify({ id: id, args: args || null }));" +
+		"    return window.__synAgentResult; }," +
+		"  poll: function (rid) {" +
+		"    window.__synAgentClear();" +
+		"    window.__synAgentPoll(JSON.stringify(rid));" +
+		"    return window.__synAgentResult; }," +
+		"  drop: function (rid) {" +
+		"    window.__synAgentClear();" +
+		"    window.__synAgentDrop(JSON.stringify(rid));" +
 		"    return window.__synAgentResult; }," +
 		"  events: function (since) {" +
 		"    window.__synAgentClear();" +
@@ -138,6 +159,57 @@ func _js_agent_act(args: Array) -> void:
 		_publish_agent_result('{"ok":false,"reason":"act needs an action id"}')
 		return
 	_publish_agent_result(JSON.stringify(d.act(action_id, folded.get("args", {}))))
+
+## A verb that answers LATER than one frame (`walk_to`) parks its answer on the
+## driver's request channel, which a synchronous `act` cannot wait for: the page
+## would read `{"__parked": true}` and no arrival. The two calls the TCP door
+## already makes are on the facade instead -- `submit(verb, payload)` answers an
+## id, and `poll(id)` answers `{ok, pending, reply}`. That is how the browser
+## client reaches the SAME one walk law a native rig reaches, instead of growing
+## its own homing loop.
+func _js_agent_submit(args: Array) -> void:
+	var d := _agent_driver()
+	if d == null:
+		_publish_agent_result('{"ok":false,"reason":"driver missing"}')
+		return
+	var payload = _json_arg(args, {})
+	if not (payload is Dictionary):
+		_publish_agent_result('{"ok":false,"reason":"submit needs {id, args}"}')
+		return
+	var verb: String = String(payload.get("id", "act"))
+	var body = payload.get("args", {})
+	if not (body is Dictionary):
+		body = {}
+	var rid: int = d.submit(verb, body)
+	_publish_agent_result(JSON.stringify({"ok": true, "id": rid}))
+
+## One read of a submitted request. `reply` is empty until it lands, so an
+## "arrived" is never confused with "not answered yet".
+func _js_agent_poll(args: Array) -> void:
+	var d := _agent_driver()
+	if d == null:
+		_publish_agent_result('{"ok":false,"reason":"driver missing"}')
+		return
+	var rid: int = int(_json_arg(args, -1))
+	if rid < 0:
+		_publish_agent_result('{"ok":false,"reason":"poll needs a request id"}')
+		return
+	var reply: Dictionary = d.poll(rid)
+	_publish_agent_result(JSON.stringify({"ok": true, "pending": reply.is_empty(), "reply": reply}))
+
+## Abandon a request the page stopped waiting for, so a late answer has nowhere
+## to sit (the same `drop` the HTTP transport calls).
+func _js_agent_drop(args: Array) -> void:
+	var d := _agent_driver()
+	if d == null:
+		_publish_agent_result('{"ok":false,"reason":"driver missing"}')
+		return
+	var rid: int = int(_json_arg(args, -1))
+	if rid < 0:
+		_publish_agent_result('{"ok":false,"reason":"drop needs a request id"}')
+		return
+	d.drop(rid)
+	_publish_agent_result('{"ok":true}')
 
 func _js_agent_events(args: Array) -> void:
 	var d := _agent_driver()

@@ -180,6 +180,13 @@ func _run() -> void:
 	var locked_btn: Button = _row_button(panel, DEPTHS)
 	_check(locked_btn != null and locked_btn.disabled,
 		"a locked row has no working button to press")
+	# THE SPOKEN NAME SAYS THE SAME WORD AS THE ROW. A live session heard
+	# "Enter, disabled" on a row drawn "Locked": the button was born "Enter"
+	# and the a11y name never followed the state word.
+	_check(locked_btn != null and str(locked_btn.accessibility_name).begins_with("Locked")
+			and str(locked_btn.accessibility_name).find(str(depths_zone.display_name)) >= 0,
+		"and it SPEAKS 'Locked' with the room name, not the old 'Enter'",
+		str(locked_btn.accessibility_name) if locked_btn != null else "no button")
 
 	# --- 4. the join ------------------------------------------------------
 	pm.set_local_player(hero)
@@ -197,6 +204,11 @@ func _run() -> void:
 	var here: Dictionary = panel.row(DEPTHS)
 	_check(bool(here.get("in_room", false)),
 		"and the row now reads 'you are here'", "refusal=%s" % str(here.get("refusal", "")))
+	var here_btn: Button = _row_button(panel, DEPTHS)
+	_check(here_btn != null and here_btn.text == "You are here"
+			and str(here_btn.accessibility_name).begins_with("You are here"),
+		"and the spoken name says so too",
+		str(here_btn.accessibility_name) if here_btn != null else "no button")
 	_check(panel.status_line().find(depths_room) >= 0,
 		"the board says which instance it put the hero in", panel.status_line())
 

@@ -48,6 +48,18 @@ var _trial_seq: int = 0
 const DATA_ID := "bout_rewards"
 var _rewards_cache: BoutRewardsData = null
 
+## The ranked ladder (data/balance/bout_ratings.tres). The service owns the
+## gates and the ledger; the record owns the numbers.
+const BoutRatingData = preload("res://core/schemas/bout_rating_data.gd")
+const RATING_KV_PREFIX: String = "bout_rating:"
+var _ratings_cache: BoutRatingData = null
+## player_id -> rating. Read lazily through the store, so a restart keeps the
+## ladder instead of starting everyone over.
+var _ratings: Dictionary = {}
+## The last rated bout's result (the door's own read path: a probe, a test, and
+## the room board's standings refresh read the same shape).
+var _last_rating: Dictionary = {}
+
 ## Resolve the payout record through DataService. The service owns the
 ## gates; the record owns the amounts.
 func _rewards_data() -> BoutRewardsData:
@@ -157,14 +169,32 @@ func _on_trial_fallback_due(zone_id: String, block: Dictionary) -> void:
 		_toast(str(pid), "The marshal nods. A trial bout begins -- show them what you carry.", "trial_start:%s:%s" % [str(pid), instance_id])
 
 
-## Host a bout: room + linked seats + start timer.
-func _on_bout_assembled(zone_id: String, instance_id: String, team_a: Array, team_b: Array, stones: Dictionary = {}) -> void:
+## The rating record through DataService. A missing or malformed record refuses
+## to rate -- there is no second ladder in code.
+func _rating_data() -> BoutRatingData:
+	if _ratings_cache != null and _ratings_cache.is_valid():
+		return _ratings_cache
+	var ds = _data_service()
+	if ds == null or not ds.has_method("get_bout_ratings"):
+		return null
+	_ratings_cache = ds.get_bout_ratings()
+	return _ratings_cache
+
+
+## Host a bout: room + linked seats + start timer. This is the ONE door that
+## builds an ArenaInstance. `_on_bout_assembled` is the lobby's call; a DIRECT
+## join (the Rooms board's Join) has no assembly, and a room that is never
+## hosted is a room nobody can stand in. The `_hosted` guard answers true for an
+## instance that already has a room, so a second caller joins the live room
+## instead of building a second one over the same floor.
+func host_room(zone_id: String, instance_id: String, team_a: Array, team_b: Array,
+		stones: Dictionary = {}) -> bool:
 	if _hosted.has(instance_id):
-		return
+		return true
 	var zone = _zone(zone_id)
 	if zone == null:
 		GameLog.warn("BoutHostService: unknown zone %s; assembly dropped" % zone_id)
-		return
+		return false
 	var room = ArenaScene.new()
 	room.zone_data = zone
 	room.instance_id = instance_id
@@ -201,6 +231,29 @@ func _on_bout_assembled(zone_id: String, instance_id: String, team_a: Array, tea
 		deadline = minf(deadline, float(room.start_deadline_override))
 	var timer := get_tree().create_timer(deadline)
 	timer.timeout.connect(func(): _start_if_live(instance_id))
+	return true
+
+
+## The lobby's assembly call: the same door, nothing added.
+func _on_bout_assembled(zone_id: String, instance_id: String, team_a: Array,
+		team_b: Array, stones: Dictionary = {}) -> void:
+	host_room(zone_id, instance_id, team_a, team_b, stones)
+
+
+## Close a hosted room early: the last body left before the bout began. The
+## room NODE is freed so no floor and walls are left standing over the world,
+## and the book is dropped so a later assembly hosts a fresh room. A closed or
+## unknown bout answers false (nothing was open to close).
+func close_room(instance_id: String) -> bool:
+	var book: Dictionary = _hosted.get(instance_id, {})
+	if book.is_empty():
+		return false
+	_hosted.erase(instance_id)
+	var room = book.get("room")
+	if room != null and is_instance_valid(room):
+		room.queue_free()
+	GameLog.info("BoutHostService: bout %s closed with no fighters left" % instance_id)
+	return true
 
 
 ## Seat one linked fighter. Owner clarifier: the seat IS the player --
@@ -277,6 +330,9 @@ func _on_bout_ended(winner_team: int, stats: Dictionary, instance_id: String) ->
 		_credit_streak_achievements(book)
 	else:
 		_pay_draw(book)
+	# The ladder reads the SAME book the payout just read: one result, one room,
+	# one announcement.
+	_announce_ratings(_rate_bout(winner_team, book))
 	_record_recent(winner_team, book, instance_id)
 	var room = book.get("room")
 	if room != null:
@@ -363,6 +419,207 @@ func _pay_draw(book: Dictionary) -> void:
 		if room._fighters.has(sid):
 			_grant(sid, rewards.consolation_xp, 0)
 			_toast(sid, "The clock ran out. A draw -- the marshal pays the lesson. (+%d XP)" % rewards.consolation_xp, "bout_draw:%s" % sid)
+
+
+## ---- THE RANKED LADDER ---------------------------------------------------
+##
+## A bout paid XP and gold and left no standing behind: a winner could fight
+## all night and wake at the same rating as a stranger. The rating is a
+## per-player Elo number on the authored curve, written through the same
+## DictStore the waypoints use, so it survives a restart.
+##
+## What this section does NOT do, on purpose (each refusal NAMES its reason and
+## writes nothing):
+##   - a TRIAL bout rates nobody (a lesson against the marshal's dummies is not
+##     a contest between players);
+##   - a bout that never STARTED rates nobody (an aborted room is not a result);
+##   - a DRAW moves neither rating (the clock is not evidence of skill);
+##   - one fighter cannot be rated (a contest needs two sides).
+
+
+## A player's live rating. A body with no record starts at the authored value;
+## a stored value is read back once and kept, so the ladder survives a restart.
+func rating_for(player_id: String) -> int:
+	var bal := _rating_data()
+	if player_id == "":
+		return 0 if bal == null else bal.starting_rating
+	if _ratings.has(player_id):
+		return int(_ratings[player_id])
+	var value: int = 1200 if bal == null else bal.starting_rating
+	var stored = _stored_rating(player_id)
+	if stored != null:
+		value = int(stored)
+		if bal != null:
+			value = bal.clamp_rating(value)
+	_ratings[player_id] = value
+	return value
+
+
+## The admin/season seam: set one rating, clamped by the record, and persist it.
+## Refuses a missing record by name (there is no ladder to clamp against).
+func set_rating(player_id: String, value: int) -> bool:
+	if player_id == "":
+		return false
+	var bal := _rating_data()
+	if bal == null:
+		GameLog.warn("BoutHostService: rating write refused for %s - the rating record is missing" % player_id)
+		return false
+	_ratings[player_id] = bal.clamp_rating(value)
+	_store_rating(player_id, int(_ratings[player_id]))
+	return true
+
+
+## Forget one fighter's record (a season reset, and a gate's cleanup).
+func reset_rating(player_id: String) -> void:
+	_ratings.erase(player_id)
+	DictStore.new().erase(RATING_KV_PREFIX + player_id)
+
+
+## The stands, highest first. `limit` <= 0 answers every known fighter.
+func standings(limit: int = 5) -> Array:
+	var rows: Array = []
+	for pid in _ratings.keys():
+		rows.append({"player_id": str(pid), "rating": int(_ratings[pid])})
+	# A stored record nobody has met this session still belongs on the board.
+	var bal := _rating_data()
+	for key in DictStore.new().all_keys():
+		var k: String = str(key)
+		if not k.begins_with(RATING_KV_PREFIX):
+			continue
+		var other: String = k.substr(RATING_KV_PREFIX.length())
+		if _ratings.has(other):
+			continue
+		var stored = _stored_rating(other)
+		if stored == null:
+			continue
+		var value: int = int(stored)
+		if bal != null:
+			value = bal.clamp_rating(value)
+		rows.append({"player_id": other, "rating": value})
+	rows.sort_custom(func(a, b): return int(a["rating"]) > int(b["rating"]))
+	if limit > 0 and rows.size() > limit:
+		return rows.slice(0, limit)
+	return rows
+
+
+## The last rated bout, for a door or a gate to read without polling.
+func last_rating_result() -> Dictionary:
+	return _last_rating.duplicate(true)
+
+
+func _stored_rating(player_id: String) -> Variant:
+	var key: String = RATING_KV_PREFIX + player_id
+	var got: Dictionary = DictStore.new().get_many([key])
+	return got.get(key, null)
+
+
+func _store_rating(player_id: String, value: int) -> void:
+	DictStore.new().set_kv(RATING_KV_PREFIX + player_id, value)
+
+
+## Rate one closed bout. Returns {ok, rated, reason, deltas, ratings, lines}.
+func _rate_bout(winner_team: int, book: Dictionary) -> Dictionary:
+	var out: Dictionary = {"ok": false, "rated": false, "reason": "",
+		"deltas": {}, "ratings": {}, "lines": {}}
+	_last_rating = out
+	var bal := _rating_data()
+	if bal == null:
+		out["reason"] = "the rating record is missing, so the bout rates nobody"
+		GameLog.warn("BoutHostService: " + str(out["reason"]))
+		return out
+	if bool(book.get("trial", false)):
+		out["reason"] = "a trial bout is a lesson, not a rating"
+		return out
+	if not bool(book.get("started", false)):
+		out["reason"] = "the bout never started, so it rates nobody"
+		return out
+	var room = book.get("room")
+	if room == null:
+		out["reason"] = "no room, so there is no result to rate"
+		return out
+	var pids: Array = []
+	for pid in book.get("participants", []):
+		pids.append(str(pid))
+	if pids.size() < 2:
+		out["reason"] = "one fighter cannot be rated"
+		return out
+	var teams: Dictionary = {}
+	for pid in pids:
+		var f = room._fighters.get(pid)
+		if f == null:
+			out["reason"] = "a fighter has no seat, so the result cannot be judged"
+			return out
+		teams[pid] = int(f.team)
+	# SNAPSHOT first: every delta comes from the ratings the bout STARTED at, so
+	# one write cannot feed the next fighter's curve.
+	var before: Dictionary = {}
+	for pid in pids:
+		before[pid] = rating_for(pid)
+	var deltas: Dictionary = {}
+	var after: Dictionary = {}
+	if winner_team < 0:
+		# A DRAW is recorded and moves nothing.
+		for pid in pids:
+			deltas[pid] = 0
+			after[pid] = int(before[pid])
+	else:
+		for pid in pids:
+			var opp_sum: int = 0
+			var opp_n: int = 0
+			for other in pids:
+				if int(teams[other]) != int(teams[pid]):
+					opp_sum += int(before[other])
+					opp_n += 1
+			if opp_n <= 0:
+				out["reason"] = "a fighter has no opponent, so the result cannot be judged"
+				return out
+			var opp_rating: int = int(round(float(opp_sum) / float(opp_n)))
+			var won: bool = int(teams[pid]) == winner_team
+			var moved: int = bal.delta(int(before[pid]), opp_rating, won)
+			deltas[pid] = moved
+			after[pid] = bal.clamp_rating(int(before[pid]) + moved)
+	for pid in pids:
+		_ratings[pid] = int(after[pid])
+		_store_rating(pid, int(after[pid]))
+	out["ok"] = true
+	out["rated"] = true
+	out["deltas"] = deltas
+	out["ratings"] = after
+	out["lines"] = _rating_lines(pids, deltas, after, winner_team < 0)
+	_last_rating = out
+	return out
+
+
+## The words for one bout, per fighter. Every line names EVERY fighter's new
+## rating, so "both players' new ratings" is one sentence a player can read.
+func _rating_lines(pids: Array, deltas: Dictionary, after: Dictionary, is_draw: bool) -> Dictionary:
+	var parts: Array = []
+	for pid in pids:
+		parts.append("%s %d (%s%d)" % [_rating_name(str(pid)), int(after[pid]),
+			"+" if int(deltas[pid]) >= 0 else "", int(deltas[pid])])
+	var head: String = "The clock ran out: no rating moves. " if is_draw else "Bout rated. "
+	var line: String = head + ", ".join(parts) + "."
+	var out: Dictionary = {}
+	for pid in pids:
+		out[str(pid)] = line
+	return out
+
+
+func _rating_name(player_id: String) -> String:
+	var body = _entity(player_id)
+	if body != null and is_instance_valid(body) and "display_name" in body \
+			and str(body.display_name) != "":
+		return str(body.display_name)
+	return player_id
+
+
+func _announce_ratings(result: Dictionary) -> void:
+	if not bool(result.get("rated", false)):
+		return
+	var lines: Dictionary = result.get("lines", {})
+	for pid in lines.keys():
+		var line: String = str(lines[pid])
+		_toast(str(pid), line, "bout_rating:%s:%d" % [str(pid), line.hash()])
 
 
 ## The rival book (owner point 4): every REAL bout (no trial, at

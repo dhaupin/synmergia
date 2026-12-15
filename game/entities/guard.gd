@@ -33,6 +33,11 @@ func _ready() -> void:
 	super._ready()
 	entity_type = EntityType.NPC
 	relation = Relation.FRIENDLY
+	# The plate was stamped by Enemy._ready while this body still claimed the
+	# hostile face, so it wore the enemy ink (salmon) with a level bracket --
+	# louder than the guard's own body in the 800x450 night frame. Restamp now
+	# that the body's face is its own; the kind law re-reads it (floating_name).
+	FloatingName.ensure(self, FloatingName.compose_text(display_name, level), "npc")
 	# A guard with no mounted body is a blue capsule standing in the plaza.
 	# The mount happens in Enemy._ready (through _resolve_model below); a
 	# guard that still has none says WHY, once, instead of looking finished.

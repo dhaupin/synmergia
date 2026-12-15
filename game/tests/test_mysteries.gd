@@ -38,6 +38,7 @@ func _initialize() -> void:
 	ok = _test_unlock_and_wrong_answer() and ok
 	ok = _test_sky_code_solve() and ok
 	ok = _test_tally_mystery() and ok
+	ok = _test_answer_source_declared() and ok
 	ok = _test_solved_persistence() and ok
 
 	print("--- MYSTERIES: ok=%s ---" % str(ok))
@@ -195,6 +196,91 @@ func _test_tally_mystery() -> bool:
 		push_error("FAIL: warden title not unlocked")
 		return false
 	print("[OK] tally mystery: catalog-derived answer accepted, title paid")
+	return true
+
+
+## A FORECAST mystery's answer is a fact about a CATALOG, so it belongs in the
+## record. Round 103's observer family shipped as a `match str(m.id)` ladder in
+## `acts_service.gd` whose only other arm is `_: return false` -- so the next
+## observation mystery a designer authored would be answerable by nobody, and
+## the correct tally would read as `wrong` forever. This leg authors a SECOND
+## tally mystery from the tally's own record shape and proves it can be solved
+## through data (a declared catalog), and grades the SOURCE so the private read
+## of another service's `_signs` cannot come back.
+##
+## The SOURCE leg is the same shape round 108 used for the tap floor: a value
+## that must never be read privately is graded by the text, because no runtime
+## call can prove a line is ABSENT.
+func _test_answer_source_declared() -> bool:
+	_reset_world()
+	# Unlock the tally's gate, the same door opens the earlier leg uses.
+	_svc._unlocked_days[1] = true
+	_acts._on_door_opened(1)
+	_svc._unlocked_days[2] = true
+	_acts._on_door_opened(2)
+	_svc._unlocked_days[3] = true
+	_acts._on_door_opened(3)
+	var tally = _acts.get_mystery("mystery_the_watcher_tally")
+	if tally == null:
+		push_error("FAIL: tally mystery missing")
+		return false
+	# The record must DECLARE which catalog it counts; a riddle that counts
+	# nothing is a riddle with no answer.
+	var declared := str(tally.get("answer_catalog"))
+	if declared == "":
+		push_error("FAIL: mystery_the_watcher_tally declares no answer_catalog (its answer lives in an acts_service match ladder)")
+		return false
+	if not MysteryData.ANSWER_CATALOGS.has(declared):
+		push_error("FAIL: unknown answer_catalog '%s' (known: %s)" % [declared, ", ".join(MysteryData.ANSWER_CATALOGS)])
+		return false
+	# A SECOND observation mystery authored from the same shape is solvable
+	# with no code change: the answer is the catalog it names.
+	var probe = MysteryData.new()
+	probe.id = "mystery_probe_tally"
+	probe.display_name = "Probe Tally"
+	probe.riddle = "Count the signs."
+	probe.gate_act_id = str(tally.gate_act_id)
+	probe.gate_chapter_index = int(tally.gate_chapter_index)
+	probe.answer_kind = MysteryData.AnswerKind.FORECAST
+	probe.answer_catalog = declared
+	probe.reward_title_id = ""
+	probe.reward_xp = 0
+	_acts._mysteries[probe.id] = probe
+	var signs: int = _ds.get_signs().size()
+	var solved: Dictionary = _acts.attempt_mystery(probe.id, "probe_player", str(signs))
+	_acts._mysteries.erase(probe.id)
+	if not bool(solved.get("ok", false)):
+		push_error("FAIL: a FORECAST mystery with the declared catalog ('%s') and the correct tally (%d) answered '%s' -- the answer is a match ladder in acts_service.gd, not a declared record" % [declared, signs, str(solved.get("reason", ""))])
+		return false
+	# A record naming a catalog nobody declared is refused BY NAME, never
+	# silently unsolvable.
+	var broken = MysteryData.new()
+	broken.id = "mystery_broken_tally"
+	broken.display_name = "Broken Tally"
+	broken.gate_act_id = str(tally.gate_act_id)
+	broken.gate_chapter_index = int(tally.gate_chapter_index)
+	broken.answer_kind = MysteryData.AnswerKind.FORECAST
+	broken.answer_catalog = "nope"
+	broken.reward_title_id = ""
+	broken.reward_xp = 0
+	_acts._mysteries[broken.id] = broken
+	var refused: Dictionary = _acts.attempt_mystery(broken.id, "probe_player", "1")
+	_acts._mysteries.erase(broken.id)
+	if str(refused.get("reason", "")) != "no-answer-source":
+		push_error("FAIL: a mystery naming an unknown catalog answered '%s' (expected 'no-answer-source')" % str(refused.get("reason", "")))
+		return false
+	if not str(refused.get("detail", "")).contains("nope"):
+		push_error("FAIL: the no-answer-source refusal does not name the unknown catalog: %s" % str(refused))
+		return false
+	# THE SOURCE LEG: no service reads another service's private catalog.
+	var src := FileAccess.get_file_as_string("res://core/services/acts_service.gd")
+	if src.contains("svc._signs"):
+		push_error("FAIL: acts_service.gd reads SignService's private _signs (one catalog, one public door)")
+		return false
+	if not src.contains("_catalog_size"):
+		push_error("FAIL: acts_service.gd resolves no catalog door (_catalog_size missing)")
+		return false
+	print("[OK] answer sources: declared catalog '%s' (%d signs), a second tally solves, an unknown catalog refuses by name, no private read" % [declared, signs])
 	return true
 
 

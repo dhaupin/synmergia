@@ -21,6 +21,7 @@ spawn_offset = Vector3(-3, 0, 2)
 zone_id = "zone_village_center"
 includes = [
     {"type": "offering", "ref_id": "vendor_fenwick_planks"},
+    {"type": "offering", "ref_id": "workbench_service"},
     {"type": "dialogue", "dialogue_id": "tidewright_fenwick_intro"},
     {"type": "quest", "quest_ids": ["quest_tide_salvage", "quest_sentinel_wake", "quest_gloamwood_ledger", "quest_break_the_shell", "quest_the_silent_stoop", "quest_cull_the_warden"]}
 ]

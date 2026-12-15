@@ -60,9 +60,6 @@ func _setup_accessibility() -> void:
 			"Players you have blocked. Selecting one and choosing Unblock restores them.",
 			_blocked_list.focus_mode)
 
-func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
-	pass
-
 func _bind_service_signals() -> void:
 	if not _friendsservice():
 		return

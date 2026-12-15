@@ -25,9 +25,16 @@
 ##     but they are declared HERE, once, so `InputManager` owns no keycode
 ##     literal and `ui/hud/hud_hotkeys.gd` keeps no second key table.
 ##
-## NO_KEY means "no key": the action stays mouse- or pad-bound only. `attack`
-## ships that way on purpose -- project.godot binds it to the left mouse button,
-## and the InputManager click path re-injects the edge for pointer input.
+## NO_KEY means "no key": the action stays mouse- or pad-bound only. No row
+## uses it today. `attack` USED to, and the comment here was wrong about why:
+## project.godot's `attack` action carried NO event at all (`events: []`), and
+## the only press came from the InputManager's left-click edge
+## (`Input.action_press("attack")` after the PointerLaw ghost filter). So a
+## keyboard player could cast 1-8 and the ultimate but could not SWING. The
+## body polls `Input.is_action_just_pressed("attack")`, and `apply_keybind`
+## installs this row's key into that action, so Z now swings and the click
+## edge still works. Z is the last free letter in the table (`sit` held it
+## before it was deleted for having no consumer).
 ##
 ## ONE KEY, ONE JOB. Before this table the two tables disagreed on four keys:
 ## Q was dodge AND quests, J was quests AND the chronicle, O was settings AND
@@ -52,8 +59,10 @@ const KEYBIND_SETTINGS: Dictionary = {
 	"key_move_right": {"action": "move_right", "default": KEY_D},
 	"key_jump": {"action": "jump", "default": KEY_SPACE},
 	"key_dodge": {"action": "dodge", "default": KEY_Q},
-	# Combat
-	"key_attack": {"action": "attack", "default": NO_KEY},
+	# Combat. Z: the one letter this table leaves free (every other letter and
+	# every digit 1-8 is a verb, a panel or a modifier), so a keyboard player
+	# can swing without a mouse.
+	"key_attack": {"action": "attack", "default": KEY_Z},
 	"key_interact": {"action": "interact", "default": KEY_E},
 	"key_ability_1": {"action": "ability_1", "default": KEY_1},
 	"key_ability_2": {"action": "ability_2", "default": KEY_2},
@@ -117,12 +126,31 @@ const OTHER_BINDINGS: Dictionary = {
 	# the room board because a session is the wider door.
 	"open_session": {"key": KEY_F4, "panel": "session"},
 	"open_mounts": {"key": KEY_U, "panel": "mounts"},
+	# F3 is the waypoint list. It shipped as a HUD child with a `toggle_panel()`
+	# and NO caller at all: a panel a player could never open (round 75). F3 is
+	# the next free function key -- F1/F2 are targeting, F4..F9 are taken.
+	"open_waypoints": {"key": KEY_F3, "panel": ""},
 	"open_voting": {"key": KEY_F9, "panel": "voting"},
 	# Not a MenuManager panel: the HUD children and the back stack. `open_map`
 	# and `open_settings` are NOT listed here -- their key comes from the
 	# rebindable rows (key_map, key_settings), so listing them twice would be
 	# two sources for one binding.
 	"open_combat_log": {"key": KEY_F8, "panel": ""},
+	# F10 and F11 are the last two function keys the table had left. `agents`
+	# was REGISTERED in MenuManager with no door at all (no key, no row, no
+	# caller), so a pane that exists could never be opened; `report` is a player
+	# verb whose only opener was a chip in the targeting menu.
+	# The market board takes the apostrophe: every LETTER, every digit 1-9, `/`
+	# (the tests keep it free) and F1-F11 are already a verb, a panel or a
+	# modifier, and F12 belongs to the admin toolbar. The row is a panel stop,
+	# so tapping the menu bar's Market row opens the same pane on a phone.
+	"open_market": {"key": KEY_APOSTROPHE, "panel": "market"},
+	"open_agents": {"key": KEY_F10, "panel": "agents"},
+	"open_report": {"key": KEY_F11, "panel": "report"},
+	# The housing board: 0 is the last free number (1-8 are the skill slots, and
+	# every letter, `/` and F1-F11 are already a verb, a panel or a modifier). It
+	# sits beside Z (attack) as a home key; the bar's Housing row is the touch door.
+	"open_housing": {"key": KEY_0, "panel": "housing"},
 	"close_ui": {"key": KEY_ESCAPE, "panel": ""},
 	"open_chat": {"key": KEY_ENTER, "panel": ""},
 	# `sit` (Z) and `emote` (/) lived here and NOTHING read either one: the
@@ -144,6 +172,7 @@ const HUD_SPECIAL_ACTIONS: Dictionary = {
 	"open_map": "world_map",
 	"open_settings": "settings",
 	"open_combat_log": "combat_log",
+	"open_waypoints": "waypoints",
 	"close_ui": "back",
 }
 
@@ -153,6 +182,10 @@ const HUD_SPECIAL_ACTIONS: Dictionary = {
 const SHARED_KEYS: Dictionary = {
 	KEY_TAB: "targeting (polled) and the HUD's panel ring (only while a panel is open)",
 	KEY_U: "dismount while mounted (project.godot's `dismount`, polled by the body) and the stable while walking (this table's `open_mounts`)",
+	# ESC was two bindings in two sources with the tie-break written by hand in
+	# game_manager._input and now here as well: while a panel is open ESC closes
+	# the top panel and NO pause happens; with nothing open it pauses the game.
+	KEY_ESCAPE: "the back stack (this table's `close_ui`, dispatched by HudHotkeys) and project.godot's `pause` (GameManager): a panel open means ESC closes it and does not pause",
 }
 
 ## Actions this table binds that no gameplay path polls yet. Named here so

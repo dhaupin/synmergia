@@ -36,6 +36,9 @@ The `.tres` record is the only place a GLB path is named. Actors use
 | players | `player_synthetic_male` | `players/player_synthetic_male.glb` |
 | players | `player_synthetic_female` | `players/player_synthetic_female.glb` |
 | blocks | `block_ref_cube` | `blocks/block_ref_cube.glb` |
+| markers | `marker_ancient_door` | `markers/marker_ancient_door.glb` |
+| markers | `marker_moon_gate` | `markers/marker_moon_gate.glb` |
+| markers | `marker_concord_stone` | `markers/marker_concord_stone.glb` |
 
 `ModelData` owns `asset_path`, `scale`, `animation_clips`, provenance, and
 attachment points. `EnemyData`, `NPCData` and `GuardData` keep gameplay fields

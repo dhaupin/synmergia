@@ -69,7 +69,13 @@ LIBGL_ALWAYS_SOFTWARE=1
 GALLIUM_DRIVER=llvmpipe
 export LIBGL_ALWAYS_SOFTWARE GALLIUM_DRIVER
 
+# The frame size is an argument now: llvmpipe draws ~0.17 fps at 1280x720, so a
+# look receipt at the game's own 800x450 glass costs a fifth of the time.
+#   WIDTH=800 HEIGHT=450 sh scripts/probe_hud_pixels.sh
+WIDTH="${WIDTH:-1280}"
+HEIGHT="${HEIGHT:-720}"
+
 cd "$REPO_ROOT"
-exec xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX +render" \
+exec xvfb-run -a -s "-screen 0 ${WIDTH}x${HEIGHT}x24 +extension GLX +render" \
 	godot --path game --script res://tests/probe_hud_pixels.gd \
-	--rendering-driver opengl3 --resolution 1280x720
+	--rendering-driver opengl3 --resolution "${WIDTH}x${HEIGHT}"

@@ -17,12 +17,12 @@
 extends SceneTree
 
 const VJ := "res://ui/components/virtual_joystick.gd"
-## The cluster's ten actions (attack/jump/crouch/dodge/dismount/interact and the
-## four ability digits), plus the EDIT chip: the eleven buttons the frame showed.
-## DONE and RESET are the other two drawn buttons; they hide until edit mode.
+## The cluster's actions, plus the EDIT chip, plus the two editor stops (DONE,
+## RESET). The counts are READ from the HUD's own `DEFAULT_BUTTONS`, not typed
+## here: these were literals (10/11/13) and round 104's TARGET button made them
+## wrong, so this gate failed on a correct HUD. A count that follows the data
+## cannot rot.
 const CLUSTER_ACTIONS := 10
-const HUD_BUTTONS := 11
-const DRAWN_BUTTONS := 13
 
 var _pass := 0
 var _fail := 0
@@ -156,11 +156,14 @@ func _run() -> void:
 	if hud == null:
 		return
 	var buttons: Dictionary = hud.get("_buttons")
-	_check(buttons.size() == HUD_BUTTONS,
-		"the HUD carries %d buttons: %d cluster + EDIT (%d)" % [HUD_BUTTONS, CLUSTER_ACTIONS, buttons.size()])
+	var authored := int(hud.get_script().get_script_constant_map()["DEFAULT_BUTTONS"].size())
+	_check(authored >= CLUSTER_ACTIONS,
+		"the authored cluster still carries at least %d actions (%d)" % [CLUSTER_ACTIONS, authored])
+	_check(buttons.size() == authored + 1,
+		"the HUD carries %d buttons: %d cluster + EDIT (%d)" % [authored + 1, authored, buttons.size()])
 	var drawn: Array = hud.find_children("*", "Button", true, false)
-	_check(drawn.size() == DRAWN_BUTTONS,
-		"the HUD draws %d buttons: %d + DONE + RESET (%d)" % [DRAWN_BUTTONS, HUD_BUTTONS, drawn.size()])
+	_check(drawn.size() == authored + 3,
+		"the HUD draws %d buttons: %d + DONE + RESET (%d)" % [authored + 3, authored + 1, drawn.size()])
 	var unnamed := 0
 	for b in drawn:
 		var spoken = (b as Button).get("accessibility_name")

@@ -16,6 +16,10 @@ const NPCOffering = preload("res://core/schemas/npc_offering.gd")
 # menu_manager (it loads it lazily at the call site).
 const MenuManager = preload("res://ui/components/menu_manager.gd")
 const ShopUI = preload("res://ui/components/shop_ui.gd")
+## The door table for the service legs (see npc_menu_doors.gd). It is a file
+## of its own with no autoload names, so a --script gate can read it without
+## compiling this script (which names DataService).
+const MenuDoors = preload("res://core/entities/npc_menu_doors.gd")
 
 ## Set by SpawnService when the entity is placed
 var npc_data: NPCData = null
@@ -23,6 +27,8 @@ var npc_data: NPCData = null
 ## Hitbox Profile System: cached profile (null until _ready resolves).
 var _hitbox_profile_cache: HitboxProfile = null
 var _model_anim: AnimationPlayer = null
+## THE STAND LAW has run for this body (see stand_on_radial).
+var _stood_once: bool = false
 
 func _ready() -> void:
 	entity_type = EntityType.NPC
@@ -34,6 +40,41 @@ func _ready() -> void:
 	_apply_hitbox_profile()
 	_mount_model()
 	_play_model_idle()
+
+
+## THE STAND LAW (the sideways capitol, measured in the real world): a body's
+## up is the LOCAL RADIAL, never world +Y. The roster places a capitol NPC
+## under `capitol_monolith`, whose own node basis is a tangent frame, and
+## `GlobeWorld._align_radial` writes a LOCAL basis -- so the monolith's
+## rotation composed with it and all nine capitol bodies stood 87.1-87.3 deg
+## off their own radial while the eight village bodies measured 0.0 deg.
+## A body that derives its own up from its seat cannot be wrong by parenting,
+## and it is the same one-frame stand `Enemy._stand_at_rest` does (the spawn
+## door sets `global_position` AFTER `add_child`, so `_ready` is too early).
+func _physics_process(_delta: float) -> void:
+	if _stood_once:
+		return
+	_stood_once = true
+	stand_on_radial(surface_up())
+
+
+## Stand this body on `up`, KEEPING the yaw it was authored with. The face is
+## the body's -Z (the model's +Z after the mount's half turn), so the body's
+## own -Z is projected onto the new horizon and kept: an NPC the world turned
+## is never spun by being stood up. The basis math lives in `SeatLaw`, the one
+## owner -- the hero body stands with the same call.
+func stand_on_radial(up: Vector3) -> void:
+	SeatLaw.stand(self, up)
+
+
+## The body's up: the local planet radial when a planet frame exists (spherical
+## world), else classic Y -- the ONE law (`SeatLaw.planet_up`), the same call
+## `Enemy._surface_up` makes. This was a second copy of the frame, read through
+## the local player, and it kept the zero-centre defect: it treated a centre of
+## (0,0,0) as "no frame", so on a globe whose centre IS the origin (the 1200 m
+## moon, the 100 m bench) every NPC lay on world +Y.
+func surface_up() -> Vector3:
+	return SeatLaw.planet_up(self)
 
 
 ## Hitbox Profile System: apply npc_data.hitbox_profile_id (default
@@ -172,11 +213,30 @@ func _play_model_idle() -> void:
 	ap.play("idle")
 
 
-## Build interaction prompt from the first offering in includes[].
-func get_interaction_prompt() -> String:
+## THE ONE INCLUDE A PRESS OPENS: `includes[0]`, the entry the prompt names.
+##
+## `on_interact` used to dispatch EVERY include in turn, so one press on the
+## village smithy opened the shop, the smithy panel, the forge bench, a
+## dialogue and the quest log -- five panels stacked behind one key, each one
+## covering the last. The prompt had already picked ONE door (`includes[0]`),
+## so the key and the prompt disagreed about what the press does. They read the
+## same entry now: what the prompt says is what the key does.
+##
+## The other offerings are not lost. They are the target's context-menu rows
+## (`ActionMenu._filter_npc_actions` publishes Trade / Craft / Talk / Quests for
+## the offerings the body authors), which is where a player picks a door on
+## purpose instead of getting all of them at once.
+func primary_include() -> Dictionary:
 	if npc_data == null or npc_data.includes.is_empty():
+		return {}
+	return npc_data.includes[0]
+
+
+## Build interaction prompt from the ONE include a press opens.
+func get_interaction_prompt() -> String:
+	var first := primary_include()
+	if first.is_empty():
 		return "[E] Talk"
-	var first: Dictionary = npc_data.includes[0]
 	match first.get("type", ""):
 		"offering":
 			var offering := _load_offering(first.get("ref_id", ""))
@@ -228,6 +288,7 @@ func _prompt_for_offering(offering: Resource) -> String:
 			"PremiumShopService":    return "[E] Open Sigil Vault"
 			"BankService":           return "[E] Access Bank"
 			"TavernService":         return "[E] Enter Tavern"
+			"CraftingService":       return "[E] Use the Bench"
 			"ReforgeService":        return "[E] Open Reforge"
 			"EnchantService":        return "[E] Open Enchant"
 			_:                      return "[E] Use Service"
@@ -249,19 +310,31 @@ func _prompt_for_offering(offering: Resource) -> String:
 ## argument class" -- the act answered "the verb did nothing" and no agent or
 ## screen reader could talk to an NPC (round 59's mission-critical quest). The
 ## body is duck-typed on `entity_id`, which is what every call site reads.
+## ONE PRESS, ONE DOOR. See `primary_include()` for the law and for why the
+## other offerings live in the context menu.
 func on_interact(player: Node) -> void:
 	if npc_data == null:
 		push_warning("NPCEntity: No NPC data on entity %s" % entity_id)
 		return
+	var inc := primary_include()
+	if inc.is_empty():
+		push_warning("NPCEntity: %s has no offering to open" % entity_id)
+		return
+	_dispatch_include(inc, player)
 
-	for inc: Dictionary in npc_data.includes:
-		var type: String = inc.get("type", "")
-		if type == "offering":
-			var offering := _load_offering(inc.get("ref_id", ""))
-			if offering:
-				_dispatch_offering(offering, player)
+
+## Route ONE include (a ref-based offering or an inline include) to its door.
+func _dispatch_include(inc: Dictionary, player: Node) -> void:
+	var type: String = inc.get("type", "")
+	if type == "offering":
+		var ref_id := str(inc.get("ref_id", ""))
+		var offering := _load_offering(ref_id)
+		if offering:
+			_dispatch_offering(offering, player)
 		else:
-			_dispatch_inline_offering(inc, player)
+			push_warning("NPCEntity: offering '%s' does not load on NPC %s" % [ref_id, entity_id])
+		return
+	_dispatch_inline_offering(inc, player)
 
 
 ## Wrap an inline include dictionary into an NPCOffering resource so it
@@ -347,6 +420,41 @@ func _dispatch_offering(offering: Resource, player: Node) -> void:
 			push_warning("NPCEntity: Unknown offering type: " + str(offering.type))
 
 
+## Open the door the table names for a service id. ONE owner for the answer:
+## the leg either opens a panel the MenuManager registry really builds, or it
+## speaks its own sentence. A leg can never call `open_menu` with an id nobody
+## registered (round 92's silent-then-refusing `reforge`/`enchant`/`tavern`).
+func _open_service_door(service_id: String) -> bool:
+	var door := MenuDoors.door_for(service_id)
+	var panel_id := str(door.get("panel_id", ""))
+	if panel_id != "":
+		if MenuManager:
+			MenuManager.open_menu(panel_id, global_position)
+			return true
+		_speak_unserved(service_id)
+		return false
+	_speak_unserved(service_id)
+	return false
+
+
+## Speak a leg's sentence through the ONE notification funnel, keyed so a
+## repeated press is one toast instead of a stack.
+func _speak_unserved(service_id: String) -> void:
+	var door := MenuDoors.door_for(service_id)
+	var words := str(door.get("words", ""))
+	if words.is_empty():
+		push_warning("NPCEntity: no door and no words for '%s'" % service_id)
+		return
+	var who: String = str(npc_data.display_name) if npc_data != null else "This one"
+	var note = get_node_or_null("/root/NotificationService")
+	if note == null or not note.has_method("notify"):
+		push_warning("NPCEntity: " + words)
+		return
+	var NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
+	note.notify(NotifKind.CUSTOM, "%s: %s" % [who, words], "NPCEntity",
+		"npc_unserved_%s" % service_id, {}, "")
+
+
 ## Route service offerings to the appropriate existing panel.
 func _dispatch_service(offering: Resource, player: Node) -> void:
 	# Explicit String: `player` is duck-typed (Node), so `:=` has no type to read.
@@ -373,16 +481,36 @@ func _dispatch_service(offering: Resource, player: Node) -> void:
 				MenuManager.open_menu("bank")
 
 		"ReforgeService":
-			if MenuManager:
-				MenuManager.open_menu("reforge")
+			# The smithy OWNS the forge verb (`BlacksmithService.attempt_upgrade`)
+			# and carries the target/sacrifice/ore picker, so the leg opens the
+			# panel the door table names (npc_menu_doors.gd). The bare `reforge`
+			# menu id named a panel nobody ever registered.
+			_open_service_door("ReforgeService")
 
 		"EnchantService":
-			if MenuManager:
-				MenuManager.open_menu("enchant")
+			# No enchant service exists in the tree, so this leg cannot open a
+			# panel that does not exist. It says so, in its own words.
+			_open_service_door("EnchantService")
 
 		"TavernService":
-			if MenuManager:
-				MenuManager.open_menu("tavern")
+			_open_service_door("TavernService")
+
+		"CraftingService":
+			# A forge or a workbench is a STATION, not a verb: the record authors
+			# `service_params.station` and the body opens its bench AT that
+			# station (one door: `open_crafting_station`). Before this leg the id
+			# fell through to the "Unknown service_id" warning, so the two shipped
+			# bench records had no door at all: only a test loaded them.
+			var bench_params: Dictionary = offering.get("service_params")
+			var bench_station: int = int(bench_params.get("station", -1))
+			if bench_station < 0:
+				push_warning("NPCEntity: CraftingService offering '%s' authors no station"
+					% str(offering.get("id")))
+			elif player != null and player.has_method("open_crafting_station"):
+				player.call("open_crafting_station", bench_station)
+			else:
+				push_warning("NPCEntity: body cannot open a crafting station on NPC %s"
+					% entity_id)
 
 		"FerryService":
 			# The dock gets its own door (S16.10): the dock panel reads

@@ -135,10 +135,44 @@ func _run() -> void:
 	base._ensure_effect_stack(true)
 	_check(base.combat_component != null, "bare PlayerBase combat component attached")
 
-	# A cast with an empty skillbar is a safe no-op on the globe body
-	# (the ActionBar's exact call path), never a crash.
-	globe.use_skill(0)
-	_check(true, "globe use_skill(0) on empty skillbar is a safe no-op")
+	# A cast with an empty skillbar ANSWERS the sentence a player must read.
+	# This leg used to be `_check(true, ...)`, which only proved "no crash": it
+	# would have stayed green if the door had returned nothing at all, or the
+	# wrong words, which is exactly the defect round 90 fixed. Round 90 made
+	# `use_skill` return the press law's own sentence, so the leg asks for it.
+	var empty_words: String = globe.use_skill(0)
+	_check(empty_words == "You have no skill.",
+			"globe use_skill(0) with an empty bar answers 'You have no skill.' (got '%s')" % empty_words)
+	var far_words: String = globe.use_skill(99)
+	_check(far_words == "You have no skill.",
+			"globe use_skill(99) past the end of the bar answers 'You have no skill.' (got '%s')" % far_words)
+
+	# The sentence reaches the cast door's ONE refusal shape, so a HUD listener
+	# hears it without polling. The body's own lookup is `_cs()` ->
+	# /root/CombatSystem; a booted tree already holds that autoload, so this asks
+	# the LIVE door first and builds one only when the tree has none (a bare
+	# SceneTree probe). Measured: adding a second node named "CombatSystem"
+	# beside the autoload left the body talking to the autoload and this leg
+	# listening to "CombatSystem2" -- 0 heard.
+	var CombatSystemScript: GDScript = load("res://core/combat/combat_system.gd")
+	var door: Node = root.get_node_or_null(NodePath("CombatSystem"))
+	var built_door := false
+	if door == null:
+		door = CombatSystemScript.new()
+		door.name = "CombatSystem"
+		root.add_child(door)
+		built_door = true
+	var heard: Array = []
+	door.skill_refused.connect(func(_caster, _skill, code: String, message: String) -> void:
+		heard.append({"code": code, "message": message}))
+	var spoken: String = globe.use_skill(0)
+	var heard_words: String = str(heard[0].get("message", "")) if not heard.is_empty() else ""
+	var heard_code: String = str(heard[0].get("code", "")) if not heard.is_empty() else ""
+	_check(spoken != "" and heard.size() == 1 and heard_words == spoken and heard_code == "cannot_cast",
+			"the refusal is announced ONCE through skill_refused with the same sentence (spoken='%s', heard=%d, code='%s', words='%s')" % [
+				spoken, heard.size(), heard_code, heard_words])
+	if built_door:
+		door.queue_free()
 
 	base.free()
 	globe.free()

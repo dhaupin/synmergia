@@ -133,7 +133,7 @@ const ADDED_ROWS := {
 	"key_move_right": 68,
 	"key_jump": 32,
 	"key_dodge": 81,
-	"key_attack": -1,
+	"key_attack": 90,
 	"key_interact": 69,
 	"key_ability_1": 49,
 	"key_ability_2": 50,

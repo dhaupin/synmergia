@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="HousingCatalogData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/housing_catalog_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "housing_catalog"
+plots = Array[Dictionary]([{
+"bearing_deg": 40.0,
+"description": "A flat meadow on the road out of the village, close to water and the market.",
+"display_name": "Hearthstone Meadow",
+"id": "plot_hearthstone_meadow",
+"price": 2500,
+"reach_rad": 0.0009,
+"upkeep_gold": 25,
+"zone_id": "zone_starter_plains"
+}, {
+"bearing_deg": 214.0,
+"description": "A wind-scoured shelf above the pans, far from neighbours.",
+"display_name": "Saltwind Shelf",
+"id": "plot_saltwind_shelf",
+"price": 4000,
+"reach_rad": 0.0013,
+"upkeep_gold": 40,
+"zone_id": "zone_sun_pans"
+}, {
+"bearing_deg": 305.0,
+"description": "A dark pine terrace on the highlands road, under a long sky.",
+"display_name": "Pinewatch Terrace",
+"id": "plot_pinewatch_terrace",
+"price": 6000,
+"reach_rad": 0.0016,
+"upkeep_gold": 60,
+"zone_id": "zone_dark_highlands"
+}])

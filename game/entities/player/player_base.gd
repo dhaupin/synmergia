@@ -538,6 +538,9 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 		amount = WorldHazard.mitigate(self, amount, damage_type)
 	var dealt: int = health_component.take_damage(amount, source, damage_type, is_crit)
 	if dealt > 0:
+		# A LANDED BLOW IS ACTIVITY for the dungeon AFK ledger (the player's
+		# real damage door is this one, not Entity.take_damage).
+		Entity.note_instance_activity(self)
 		# Emit the health_component truth, not the stale local field -- the
 		# component owns the damage path (the R37 dual-store lesson).
 		health_changed.emit(health_component.current_health, health_component.max_health, -dealt)
@@ -940,20 +943,23 @@ func _setup_starting_skills() -> void:
 		character_class = str(class_data.id)
 	# The class crit identity rides the same resolved class data.
 	_apply_class_crit_identity(class_data)
-	# General skills first: the class-agnostic verbs (Bind, Recover) every
-	# walker of the Concord owns, ahead of the class kit. They load even when
-	# a class has no starting_skills of its own.
+	# Round 81: the CLASS KIT leads the bar. The keys ability_1..ability_8 cast
+	# skillbar[0..7] in order, so a pool that led with the ten general verbs
+	# pushed a warrior's own kit to slots 10 and 11 -- past the keys and past the
+	# drawn row, so a level-1 hero could not attack with a class skill at all.
+	# A hero's identity verb belongs on slot 1.
+	if class_data != null and ("starting_skills" in class_data):
+		for skill_id: String in class_data.starting_skills:
+			if is_instance_valid(_ds()) and _ds().has_method("get_skill"):
+				var schema = _ds().get_skill(skill_id)
+				if schema != null:
+					skillbar.append(Skill.from_schema(schema))
+	# Then the class-agnostic verbs (Bind, Recover) every walker of the Concord
+	# owns. They load even when a class has no starting_skills of its own, so a
+	# kit-less class still has a bar.
 	if is_instance_valid(_ds()) and _ds().has_method("get_general_skills"):
 		for gschema in _ds().get_general_skills():
 			skillbar.append(Skill.from_schema(gschema))
-	if class_data == null or not ("starting_skills" in class_data) \
-			or class_data.starting_skills.is_empty():
-		return
-	for skill_id: String in class_data.starting_skills:
-		if is_instance_valid(_ds()) and _ds().has_method("get_skill"):
-			var schema = _ds().get_skill(skill_id)
-			if schema != null:
-				skillbar.append(Skill.from_schema(schema))
 	if not skillbar.is_empty():
 		var gl := _glog()
 		if gl:
@@ -1007,26 +1013,80 @@ func clear_all_status_effects() -> void:
 ## Cast the skill bound to a skillbar slot (ActionBar keys 1-8 / touch). The
 ## target resolves from the shared TargetingManager; the component path owns
 ## the GCD/casting/anticheat surface when mounted.
-func use_skill(slot: int) -> void:
-	if slot < 0 or slot >= skillbar.size():
-		return
-	var skill: Skill = skillbar[slot]
-	if skill and skill.can_cast(self):
-		var target: Node = null
-		var target_info: Variant = _tm().get_current_target() if _tm() else null
-		if target_info:
-			target = target_info.node
-		if combat_component:
-			if skill.is_ground_targeted:
-				combat_component.execute_skill(skill, null, _get_ground_target_position(skill.ground_target_range))
-			else:
-				combat_component.execute_skill(skill, target)
-			return
-		# Legacy fallback (no component attached).
+##
+## ANSWERS, never silent: "" means the press started a cast, and the sentence
+## the player must read means it did not. Round 89 measured this door dropping
+## a level-locked press with no words at all -- the bar disables a refused slot
+## (round 88) and the agent's attack verb asks the law before it presses, but
+## `globe_player._on_player_input` calls `use_skill(slot)` straight from a
+## NUMBER KEY, so the third door was the one that stayed mute. The refusal goes
+## out through the cast door's own shape (`CombatSystem.refused`), so the
+## bridge's existing listener writes the log row, plays the buzz and speaks the
+## sentence -- one feedback path, never a second one here.
+func use_skill(slot: int) -> String:
+	var skill: Skill = null
+	if slot >= 0 and slot < skillbar.size():
+		skill = skillbar[slot]
+	var target: Node = null
+	var tm := _tm()
+	var target_info: Variant = tm.get_current_target() if tm else null
+	if target_info:
+		target = target_info.node
+	var refusal: String = press_refusal(slot, target)
+	if refusal != "":
+		_refuse_press(skill, refusal)
+		return refusal
+	if skill == null:
+		return ""
+	if combat_component:
 		if skill.is_ground_targeted:
-			_cs().execute_skill(self, skill, null, _get_ground_target_position(skill.ground_target_range))
+			combat_component.execute_skill(skill, null, _get_ground_target_position(skill.ground_target_range))
 		else:
-			_cs().execute_skill(self, skill, target as Entity)
+			combat_component.execute_skill(skill, target)
+		return ""
+	# Legacy fallback (no component attached).
+	if skill.is_ground_targeted:
+		_cs().execute_skill(self, skill, null, _get_ground_target_position(skill.ground_target_range))
+	else:
+		_cs().execute_skill(self, skill, target as Entity)
+	return ""
+
+
+## THE PRESS LAW, in words: the sentence a press on `slot` must read, or ""
+## when the cast may start. One owner for every door -- a number key, the touch
+## bar, the agent's attack verb -- so they cannot disagree about WHY a press was
+## dropped. The order is the cast door's: the skill's own `cast_refusal` first
+## (death, cooldown, control, costs, level, class, role, reach), then the
+## combat component's GCD/rate gate, which refuses without a sentence. A slot
+## holding no skill names that instead of inventing a reason.
+func press_refusal(slot: int, target = null) -> String:
+	var skill: Skill = null
+	if slot >= 0 and slot < skillbar.size():
+		skill = skillbar[slot]
+	if skill == null:
+		return "You have no skill."
+	if skill.has_method("cast_refusal"):
+		var words: String = str(skill.call("cast_refusal", self, target))
+		if words != "":
+			return words
+	elif skill.has_method("can_cast") and not bool(skill.call("can_cast", self, target)):
+		return "You cannot cast this now."
+	if combat_component != null and combat_component.has_method("can_use_skill"):
+		if not bool(combat_component.call("can_use_skill", skill)):
+			return "You cannot cast right now."
+	return ""
+
+
+## The cast door's refusal shape, ASKED rather than copied: one code, one
+## sentence, one signal (`CombatSystem.refused`). A tree with no combat door (a
+## bare probe body) still ANSWERS its caller with the sentence; it simply has
+## nobody to tell.
+const PRESS_REFUSAL_CODE := "cannot_cast"
+
+func _refuse_press(skill, message: String) -> void:
+	var door := _cs()
+	if door != null and door.has_method("refused"):
+		door.call("refused", self, skill, PRESS_REFUSAL_CODE, message)
 
 ## Swing the body's basic attack at `target` through the same combat entry
 ## point a keypress takes (CombatComponent when attached, else the hitbox

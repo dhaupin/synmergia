@@ -18,6 +18,7 @@ import sys
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(_REPO_ROOT, "scripts"))
 import model_export_lib
+import model_primitives
 
 OUT = os.path.join(_REPO_ROOT, "game", "data", "models", "enemies", "enemy_wolf.glb")
 RIG = "rig_wolf"
@@ -40,13 +41,14 @@ def mat(name, color, rough=0.9, metal=0.0):
     return m
 
 
-def box(name, size, loc, material):
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
-    o = bpy.context.active_object
-    o.name = name
-    o.scale = (size[0] / 2.0, size[1] / 2.0, size[2] / 2.0)
-    o.data.materials.append(material)
-    return o
+# One owner for the primitive: `model_primitives.box`.
+#
+# Round 94: this file used to retype the helper, and the copy kept a `/ 2.0`
+# scale that drew every box part on the wolf at HALF its authored size. The
+# parts below are authored at full metric size (a chest authored 0.42 m is
+# 0.42 m), so the duplicate is deleted, not patched. Rounds 59 and 93 fixed
+# the same line in the hero and NPC generators.
+box = model_primitives.box
 
 
 def sph(name, r, loc, material, segments=10, ring_count=6):

@@ -108,11 +108,31 @@ func add_threat(target, amount: int, damage_type: String = "") -> void:
 	# Update target if needed (respects active taunts)
 	_update_target()
 
-## Record a damaging hit: applies the damage-type modifier to the table.
-## CombatSystem/enemy code should call this instead of add_threat so the
-## damage type drives the modifier lookup.
-func add_damage_threat(attacker, amount: int, damage_type: String = "physical") -> void:
-	add_threat(attacker, amount, damage_type)
+## Record a DAMAGE hit: `amount` is what the body LOST, never what the
+## attacker asked for. Armor, a shield and the world's level law all trim
+## between the two (a level-3 ask of 100 against a level-10 thistle boar lands
+## a fraction of it), so a caller must hand over the health delta -- `Enemy.
+## take_damage` answers exactly that as `applied_to_health`.
+##
+## A hit that took NOTHING (a barrier soaked it) is still a fight: the body was
+## struck, so combat starts and the target may lock, but no threat is recorded
+## and the target cannot flip. That is the one thing a zero-damage hit earns.
+##
+## Returns the threat this hit recorded on `attacker`, after the damage-type
+## modifier and the per-target cap, so a caller or a gate can read the law back.
+func add_damage_threat(attacker, amount: int, damage_type: String = "physical") -> int:
+	if not is_instance_valid(attacker):
+		return 0
+	var landed: int = maxi(0, amount)
+	if landed <= 0:
+		# Struck for nothing: a fight, not a threat.
+		_out_of_combat_timer = 0.0
+		if not _is_in_combat:
+			_enter_combat(attacker)
+		return 0
+	var before: int = get_threat(attacker)
+	add_threat(attacker, landed, damage_type)
+	return maxi(0, get_threat(attacker) - before)
 
 ## Record a heal: nearby enemies gain threat on the healer proportional
 ## to the heal amount (scaled by heal_threat_factor).

@@ -13,6 +13,11 @@ const QoSService = preload("res://core/autoload/qos_service.gd")
 # (NotificationService.notify(...)), which requires the autoload
 # to be registered before this file compiles.
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
+# The typed-Kind toast pipeline (core/notifications/notification_kind.gd). The
+# old `_notify_player` read `NotificationService.NotificationType.INFO`, and no
+# such enum exists on the service: every waypoint create/delete/reach threw
+# "Invalid access to property" and the player was told nothing (round 74).
+const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
 
 # Spherical-world math (prd-spherical-mvp.md S2). Frame primitives
 # preloaded by path; the shape resolver gates which math applies.
@@ -120,6 +125,12 @@ const _kv_prefix := "waypoint:player:"
 
 # Active/target waypoint per player
 var _active_waypoint: Dictionary = {}
+
+# The target each player is ALREADY inside the completion ring for
+# (player_id -> waypoint_id). `check_waypoint_reached` used to emit every
+# physics frame while the player stood inside the ring, so one arrival was
+# fifty arrivals a second on every listener (round 74).
+var _reached: Dictionary = {}
 
 # Config (BEACON_HEIGHT_OFFSET and WAYPOINT_RANGE_COMPLETE are
 # defined here, not in the block above, because that block is the
@@ -448,6 +459,8 @@ func activate_waypoint(player_id: String, waypoint_id: String) -> Dictionary:
 		waypoint_deactivated.emit(player_id, old_id)
 
 	_active_waypoint[player_id] = waypoint_id
+	# A new target is a new arrival to announce, even at the same seat.
+	_reached.erase(player_id)
 	waypoint_activated.emit(player_id, waypoint_id)
 
 	return {"success": true, "waypoint": wp.to_dict()}
@@ -457,6 +470,7 @@ func deactivate_waypoint(player_id: String) -> void:
 	var old_id: String = _active_waypoint.get(player_id, "")
 	if old_id != "":
 		_active_waypoint.erase(player_id)
+		_reached.erase(player_id)
 		waypoint_deactivated.emit(player_id, old_id)
 
 ## Get active waypoint for player
@@ -525,18 +539,35 @@ func get_bearing_to_active(player_id: String) -> float:
 		bearing += 360.0
 	return bearing
 
-## Check if player reached active waypoint
+## The arrival law: does THIS tick's distance mean a NEW arrival?
+##
+## One arrival, one event. The latch holds while the player stays inside the
+## ring, and it re-arms the moment the player leaves, so walking out and back
+## in is a second arrival. A distance below zero means "no body / no target".
+func should_emit_reached(player_id: String, distance: float) -> bool:
+	var waypoint_id := str(_active_waypoint.get(player_id, ""))
+	if waypoint_id == "" or distance < 0.0:
+		return false
+	if distance > WAYPOINT_RANGE_COMPLETE:
+		_reached.erase(player_id)
+		return false
+	if str(_reached.get(player_id, "")) == waypoint_id:
+		return false
+	_reached[player_id] = waypoint_id
+	return true
+
+## Check if player reached active waypoint (one event per arrival)
 func check_waypoint_reached(player_id: String) -> bool:
 	var wp_dict := get_active_waypoint(player_id)
 	if wp_dict.is_empty():
+		_reached.erase(player_id)
 		return false
 
 	var distance := get_distance_to_active(player_id)
-	if distance >= 0 and distance <= WAYPOINT_RANGE_COMPLETE:
-		waypoint_reached.emit(player_id, wp_dict.id)
-		return true
-
-	return false
+	if not should_emit_reached(player_id, distance):
+		return false
+	waypoint_reached.emit(player_id, str(wp_dict.id))
+	return true
 
 ## Process: Check for waypoint proximity
 func _process(delta: float) -> void:
@@ -622,11 +653,11 @@ func load_waypoints(player_id: String, data: Dictionary) -> void:
 		var wp := Waypoint.from_dict(wp_data)
 		_player_waypoints[player_id].append(wp)
 
-## Helper: Notify player
+## Helper: Notify player (the typed-Kind pipeline, never a legacy enum)
 func _notify_player(player_id: String, message: String) -> void:
 	if NotificationService:
 		NotificationService.notify(
-			NotificationService.NotificationType.INFO,
+			NotifKind.CUSTOM,
 			message,
 			"WaypointService",
 			"waypoint:%s:%d" % [player_id, message.hash()],

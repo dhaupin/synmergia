@@ -148,13 +148,22 @@ MAT_CLAY = nbl.mat("m_h_clay", COL_CLAY, rough=0.9)
 MAT_TEAL = nbl.mat("m_h_teal", COL_TEAL, rough=0.3, emit=0.4)
 
 parts = build_body()
+# Round 86: the library's joint seal (shoulders, pelvis, neck, wrists, ankles),
+# BY VALUE, so this older body closes the same gaps the newer ones do.
+# Measured before: 12 connected ink islands.
+SEAL = nbl.seal_parts(MAT_LINEN, MAT_LINEN_DARK)
+for _seal_part, _seal_bones in SEAL:
+	parts.append(_seal_part)
 arm = nbl.build_biped(RIG)
 # Her stance: a small forward lean over the bundle, head tipped to read it.
 nbl.pose(arm, (("spine", (0.08, 0, 0)), ("chest", (0.05, 0, 0)),
                ("head", (-0.14, 0.10, 0)),
                ("arm_l", (0.25, -0.20, 0)), ("forearm_l", (0.45, 0, 0)),
                ("arm_r", (0.05, 0.12, 0))))
-nbl.attach(parts, arm, groups())
+_seal_groups = groups()
+for _seal_part, _seal_bones in SEAL:
+	_seal_groups[_seal_part.name] = _seal_bones
+nbl.attach(parts, arm, _seal_groups)
 nbl.animate(arm, swing=0.40, prop_bone="arm_l", prop_rest=(0.25, -0.20, 0))
 nbl.export(RIG, OUT)
 

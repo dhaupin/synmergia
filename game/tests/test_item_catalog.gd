@@ -447,4 +447,39 @@ func _run() -> void:
 	if not furnbad.is_empty():
 		print("    furnishing defects: " + "; ".join(furnbad.slice(0, 6)))
 
+	# THE LIVE REWARD LAW: a CONSUMABLE must DO something. The use door refuses
+	# an empty effect book by name ("inert"), so a consumable that authors no
+	# buff, no use skill and no opened loot table is an item the bag accepts and
+	# the player cannot spend -- and one of them (`item_sky_crate_daily`) was the
+	# daily sky quest's only item reward. A crate is legal: its contents are a
+	# loot table, and that table must resolve.
+	var livebad: Array = []
+	for c in families.get("consumable", []):
+		var cid2: String = str(c.id)
+		var opens := ""
+		var raw_opens = c.get("opens_loot_table_id")
+		if raw_opens != null:
+			opens = str(raw_opens)
+		# A self-rez gem is spent by the DEATH flow (GameConfig.SELF_REZ_ITEM_ID),
+		# not by the bag's use door, so it is a fourth legal door.
+		if bool(c.is_self_rez_item):
+			continue
+		if c.buff_effects.is_empty() and str(c.use_skill_id).is_empty() and opens.is_empty():
+			livebad.append("%s is inert (no buff, no skill, no loot table)" % cid2)
+			continue
+		if not opens.is_empty():
+			# Resolved the way LootTableResolver does: the convention path first,
+			# then DataService when it holds the table. A row that resolves to
+			# nothing is a crate that refuses when opened.
+			var tpath := "res://data/loot_tables/%s.tres" % opens
+			var found := ResourceLoader.exists(tpath) and load(tpath) != null
+			if not found and ds.has_method("get_loot_table"):
+				found = ds.get_loot_table(opens) != null
+			if not found:
+				livebad.append("%s opens a phantom table %s" % [cid2, opens])
+	_check("every consumable is usable (effect book, skill, table, or self-rez)",
+		livebad.is_empty())
+	if not livebad.is_empty():
+		print("    inert consumables: " + "; ".join(livebad.slice(0, 6)))
+
 	_finish()

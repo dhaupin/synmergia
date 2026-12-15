@@ -82,13 +82,40 @@ func set_npc_proximity(pos: Vector3) -> void:
 
 const GRID_COLS: int = 5
 const GRID_ROWS: int = 10
-const SLOT_SIZE: int = 48
+## The authored slot floor. The TAP floor outranks it (one law): 48 units is
+## 30 px on an 800x450 glass -- under a finger, and half the bag's cell. The
+## cell size and the row pitch are ONE number, so the whole-row cut below and
+## the drawn gap can never disagree.
+const SLOT_MIN: int = 48
+const PANEL_W: float = 480.0
+const PANEL_H: float = 580.0
+const TAB_MIN: float = 36.0
+## The grid body's floor before the whole-row cut: two rows stay reachable on
+## the shortest frame the board fits in.
+const SCROLL_FLOOR: float = 60.0
+
+## One cell, measured on the glass (the bag's law).
+static func cell_size() -> float:
+	return maxf(SLOT_MIN, UIStyles.tap_floor())
+
+## One cell plus the grid's own gap, as ONE number: the gap is the `xs` rung,
+## so the drawn gap and the whole-row cut cannot disagree.
+static func row_pitch() -> float:
+	return cell_size() + float(UIStyles.space("xs"))
 
 func _ready() -> void:
 	super._ready()
 	set_title("Bank")
-	set_panel_size(Vector2(480, 580))
+	set_panel_size(Vector2(PANEL_W, PANEL_H))
 	_connect_signals()
+
+## THE ONE SEAT (round 109). The board drew FLUSH at the glass corner: its
+## left border on column 0 and its top border on row 0, because a plain
+## Control child of `MenuManager`'s CanvasLayer has no box to centre in. The
+## seat itself is the base's one implementation (`seat_board`), as on Guild.
+func _seat_in_canvas() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	seat_board(Vector2(PANEL_W, PANEL_H))
 
 func _setup_content() -> void:
 	var panel := get_panel()
@@ -107,7 +134,9 @@ func _setup_content() -> void:
 	]
 
 	var tab_bar := UIStyles.create_tab_row(tabs, _on_tab_clicked)
-	tab_bar.custom_minimum_size.y = 40
+	# A tab is a TAP TARGET: the authored 40 units drew 25 px on an 800x450
+	# glass. The floor wins, as it does on Guild's row.
+	tab_bar.custom_minimum_size.y = maxf(TAB_MIN, UIStyles.tap_floor())
 	main.add_child(tab_bar)
 	for child in tab_bar.get_children():
 		if child is Button:
@@ -137,27 +166,36 @@ func _setup_content() -> void:
 	_slot_count_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	gold_row.add_child(_slot_count_label)
 
-	# Vault grid
-	var _scroll: ScrollContainer = preload("res://ui/components/drag_scroll.gd").new()
+	# Vault grid, on a scroll body so a full vault scrolls instead of pushing
+	# the action row past the board's own bottom edge. `_scroll` is the MEMBER:
+	# a local `var _scroll` shadowed it, so the body was unreachable and could
+	# never be dressed or cut to whole rows.
+	_scroll = preload("res://ui/components/drag_scroll.gd").new()
+	_scroll.name = "VaultScroll"
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.custom_minimum_size.y = SCROLL_FLOOR
 	main.add_child(_scroll)
 
 	var grid_container := HBoxContainer.new()
+	grid_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(grid_container)
 
 	_vault_grid = GridContainer.new()
 	_vault_grid.name = "VaultGrid"
 	_vault_grid.columns = GRID_COLS
+	# The pitch is cell + THIS gap (one number), so the cut measures what the
+	# grid draws. The gap is the `xs` rung, never a literal.
+	_vault_grid.add_theme_constant_override("h_separation", int(UIStyles.space("xs")))
+	_vault_grid.add_theme_constant_override("v_separation", int(UIStyles.space("xs")))
 	grid_container.add_child(_vault_grid)
 
-	# Create slots
-	for i in range(GRID_COLS * GRID_ROWS):
-		var slot := _create_slot(i)
-		_vault_grid.add_child(slot)
+	# One boardful now; `_ensure_vault_slots` grows it to the vault's own size.
+	_ensure_vault_slots(GRID_COLS * GRID_ROWS)
 
-	# Action buttons
+	# Action buttons. The row is a row of tap targets: the floor wins.
 	var action_row := HBoxContainer.new()
-	action_row.custom_minimum_size.y = 40
+	action_row.name = "Actions"
+	action_row.custom_minimum_size.y = maxf(TAB_MIN, UIStyles.tap_floor())
 	main.add_child(action_row)
 
 	_deposit_btn = Button.new()
@@ -215,6 +253,7 @@ func _can_access_guild_vault() -> bool:
 	return _guild_svc().is_in_guild(player_id)
 
 func _on_open() -> void:
+	_seat_in_canvas()
 	_refresh_vault()
 
 func _refresh_vault() -> void:
@@ -239,6 +278,7 @@ func _refresh_vault() -> void:
 	_update_gold_display()
 	_update_slot_display()
 	_populate_grid()
+	_snap_grid_body()
 
 func _update_gold_display() -> void:
 	var gold: int = _vault_data.get("gold", 0)
@@ -257,6 +297,10 @@ func _update_slot_display() -> void:
 
 func _populate_grid() -> void:
 	var slots: Array = _vault_data.get("slots", [])
+	# THE GRID DRAWS THE VAULT'S OWN SIZE. It drew 50 cells while the stamp
+	# said 0/100, so half the vault was unreachable; the bag fixed the same
+	# class the same way. One number: the record's `size`.
+	_ensure_vault_slots(maxi(int(_vault_data.get("size", 0)), GRID_COLS * GRID_ROWS))
 	_slot_data.clear()
 
 	for i in range(_vault_grid.get_child_count()):
@@ -279,10 +323,49 @@ func _populate_grid() -> void:
 		var style := _get_slot_style(style_name)
 		slot.add_theme_stylebox_override("panel", style)
 
+## Grow the grid to the vault's advertised size (never fewer than one
+## boardful). The bag's `_ensure_grid_slots` is the same shape.
+func _ensure_vault_slots(count: int) -> void:
+	if _vault_grid == null:
+		return
+	var want: int = maxi(count, GRID_COLS * GRID_ROWS)
+	while _vault_grid.get_child_count() < want:
+		var i: int = _vault_grid.get_child_count()
+		_vault_grid.add_child(_create_slot(i))
+
+## THE WHOLE-ROW CUT: the body's visible height is a whole number of slot rows,
+## so the last row is never sliced (the 800x450 frame showed row 31..35 cut by
+## the action row). The law is `UIStyles.snap_body_height` -- the same one the
+## character body and the bag use.
+func _snap_grid_body() -> void:
+	if _scroll == null or not is_instance_valid(_scroll) or not is_inside_tree():
+		return
+	var pitch: float = row_pitch()
+	if pitch <= 0.0:
+		return
+	# Regrow first: the snap is a function of the glass, not a ratchet.
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.custom_minimum_size.y = SCROLL_FLOOR
+	await get_tree().process_frame
+	if _scroll == null or not is_instance_valid(_scroll):
+		return
+	var available: float = _scroll.size.y
+	var snapped: float = UIStyles.snap_body_height(available, pitch)
+	if snapped <= 0.0 or snapped >= available - 0.5:
+		return
+	_scroll.custom_minimum_size.y = snapped
+	# Fill, never expand: an expanding body is stretched back to the sliver the
+	# snap just removed.
+	_scroll.size_flags_vertical = Control.SIZE_FILL
+
 func _create_slot(index: int) -> Control:
 	var slot := PanelContainer.new()
 	slot.name = "Slot_%d" % index
-	slot.custom_minimum_size = Vector2(SLOT_SIZE, SLOT_SIZE)
+	var cell: float = cell_size()
+	slot.custom_minimum_size = Vector2(cell, cell)
+	# A slot is a TAP TARGET: it selects, and Withdraw acts on the selection.
+	slot.mouse_filter = Control.MOUSE_FILTER_STOP
+	slot.gui_input.connect(_on_slot_input.bind(index))
 
 	var style := _get_slot_style("normal")
 	slot.add_theme_stylebox_override("panel", style)
@@ -292,7 +375,7 @@ func _create_slot(index: int) -> Control:
 	icon.name = "ItemIcon"
 	icon.visible = false
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.custom_minimum_size = Vector2(SLOT_SIZE - 8, SLOT_SIZE - 8)
+	icon.custom_minimum_size = Vector2(cell - 8.0, cell - 8.0)
 	slot.add_child(icon)
 
 	# Quantity label
@@ -325,6 +408,14 @@ func _get_slot_style(type: String) -> StyleBoxFlat:
 			bg = Color(0.15, 0.2, 0.3)
 			border = UIStyles.COLORS.accent_gold
 	return UIStyles.create_panel_style(bg, border, 1, "sm", "xs")
+
+## The slot's own tap. Nothing was connected here, so no slot could ever be
+## selected and Withdraw answered "Select a slot to withdraw from" forever.
+func _on_slot_input(event: InputEvent, index: int) -> void:
+	# The slot has MOUSE_FILTER_STOP, so the tap ends here; no accept_event()
+	# from the panel (that would mark it handled one level too high).
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_on_slot_clicked(index)
 
 func _on_slot_clicked(index: int) -> void:
 	_selected_slot = index

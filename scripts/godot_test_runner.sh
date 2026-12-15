@@ -527,6 +527,14 @@ test_full_boot_live) PER_TIMEOUT=600 ;;
 probe_globe_world) PER_TIMEOUT=600 ;;
 esac
 slug="$(printf '%s' "${t}" | tr '/' '_')"
+# A SLICE prints its own footer from tests/support/slice_harness.gd, so a stage
+# that died on a script error still ended with "N/N beats passed" and the helper
+# read that as a finished run. A slice drives the real game, so an engine error
+# in it is a defect, not a control: its log is read in strict mode.
+STRICT_ARGS=""
+if [ -f "${GAME_DIR}/tests/${t}.gd" ] && grep -q "slice_harness\.gd" "${GAME_DIR}/tests/${t}.gd" 2>/dev/null; then
+STRICT_ARGS="--strict-errors"
+fi
 t0=$(date +%s)
 if (cd "${GAME_DIR}" && timeout "${PER_TIMEOUT}" "${GODOT_BIN}" --headless --path . --script "${RES_PATH}" >"/tmp/syn_${slug}.log" 2>&1); then
 dur=$(( $(date +%s) - t0 ))
@@ -535,7 +543,7 @@ dur=$(( $(date +%s) - t0 ))
 # lives in ONE place -- scripts/vacuous_check.sh -- and is proven by
 # test_vacuous_guard, so the runner, the gate and the shared receipt helper
 # cannot drift apart.
-if ! vacuous_out=$(sh "${ROOT_DIR}/scripts/vacuous_check.sh" "/tmp/syn_${slug}.log" "${t}" 2>&1); then
+if ! vacuous_out=$(sh "${ROOT_DIR}/scripts/vacuous_check.sh" "/tmp/syn_${slug}.log" "${t}" ${STRICT_ARGS} 2>&1); then
 echo "[runner]    FAIL ${t} (${dur}s, ${vacuous_out}; log: /tmp/syn_${slug}.log)"
 echo "vacuous" >"${status_dir}/${slug}"
 else

@@ -48,6 +48,19 @@ class GearHost extends Node3D:
 	var body_model: Node3D = null
 	var species_id: String = "human"
 	var body_type: String = "male"
+	## The WEAR law's duck surface (leg 15). The default is a high-level body
+	## because the mount legs below equip authored canon pieces that really do
+	## author level floors (the breastplate 10, the boots 4); the legs that JUDGE
+	## requirements set the level they mean.
+	var level: int = 60
+	var character_class: String = "human_warrior"
+	## PlayerBase's shape: the stats ride a dict behind get_stat, NOT one
+	## property per stat, so the stat floor is judged through the accessor the
+	## live body really exposes.
+	var stats: Dictionary = {}
+
+	func get_stat(stat_name: String) -> int:
+		return int(stats.get(stat_name, 0))
 
 	func resolve_species_id() -> String:
 		return species_id
@@ -377,5 +390,113 @@ func _run() -> void:
 		_check(str(panel.selected_body_type) == "female",
 			"an unauthored presentation is refused and the picker keeps the last choice")
 		panel.queue_free()
+
+	# --- 15. THE WEAR LAW: the item's requirements bite at the EQUIP door ---
+	# `Item.required_level` / `required_class` / the three stat floors were read
+	# by the vendor and by the use door, and by NOTHING on the equip door: a
+	# level-1 body could wear a level-60 helm, and the fields read as decoration.
+	var rookie := GearHost.new()
+	rookie.name = "RookieLevel1"
+	rookie.level = 1
+	rookie.stats = {"strength": 5, "agility": 5, "intelligence": 5}
+	root.add_child(rookie)
+	var rbag := InventoryComponent.new()
+	rookie.add_child(rbag)
+	var veteran := GearHost.new()
+	veteran.name = "VeteranLevel60"
+	veteran.level = 60
+	root.add_child(veteran)
+	var vbag := InventoryComponent.new()
+	veteran.add_child(vbag)
+
+	var helm: Item = load("res://data/armors/arm_zenithforged_mail_helm.tres").duplicate(true)
+	_check(helm != null and int(helm.required_level) > 1,
+		"the helm authors a level floor (required_level %d)" %
+			(int(helm.required_level) if helm != null else -1))
+	if helm != null:
+		var refusals: Array = []
+		rbag.equip_transition_rejected.connect(func(v: Dictionary) -> void: refusals.append(v))
+		rbag.add_item(helm.duplicate(true))
+		var rs := _slot_of(rbag, str(helm.id))
+		var wore: bool = rbag.equip_item(rs)
+		_check(not wore and rbag.get_equipped(Item.EquipSlot.HEAD) == null,
+			"a level-1 body is REFUSED the level-%d helm at the equip door" % int(helm.required_level))
+		_check(rbag.get_item(rs) != null, "the refused helm stays in the bag")
+		_check(not rbag.can_equip_in_slot(rbag.get_item(rs)),
+			"the equip preview agrees with the door (no lit button for an illegal wear)")
+		_check(not refusals.is_empty()
+				and str(refusals[refusals.size() - 1].get("code")) == "requirement"
+				and String(refusals[refusals.size() - 1].get("reason")).contains("level 60"),
+			"the refusal names the requirement (%s)" %
+				(str(refusals[refusals.size() - 1].get("reason")) if not refusals.is_empty() else "no verdict"))
+
+		vbag.add_item(helm.duplicate(true))
+		var vs := _slot_of(vbag, str(helm.id))
+		_check(vbag.equip_item(vs) and vbag.get_equipped(Item.EquipSlot.HEAD) != null,
+			"a level-60 body wears the SAME helm (the law judges the body, not the item)")
+
+		# The class floor is its own sentence: a sorcerer cannot wear the
+		# warrior chest even at the item's own level.
+		var wizard := GearHost.new()
+		wizard.name = "WizardLevel60"
+		wizard.level = 60
+		wizard.character_class = "human_sorcerer"
+		root.add_child(wizard)
+		var wbag := InventoryComponent.new()
+		wizard.add_child(wbag)
+		var chest: Item = load("res://data/armors/arm_warrior_chest.tres").duplicate(true)
+		_check(chest != null and str(chest.required_class) != "",
+			"the warrior chest authors a class floor (%s)" %
+				(str(chest.required_class) if chest != null else "none"))
+		if chest != null:
+			wbag.add_item(chest)
+			var cs := _slot_of(wbag, str(chest.id))
+			_check(not wbag.equip_item(cs),
+				"another class is refused the class armour even at its level")
+
+		# The STAT floor, read through the body's own get_stat (the live player
+		# shape). wep_iron_axe authors strength 5 at level 5, so a level-60 body
+		# with no strength is refused by the STAT, not by the level.
+		var weakling := GearHost.new()
+		weakling.name = "StrongHandNone"
+		weakling.level = 60
+		weakling.stats = {"strength": 0}
+		root.add_child(weakling)
+		var xbag := InventoryComponent.new()
+		weakling.add_child(xbag)
+		var axe: Item = load("res://data/weapons/wep_iron_axe.tres").duplicate(true)
+		_check(axe != null and int(axe.required_strength) > 0,
+			"the axe authors a strength floor (%d)" %
+				(int(axe.required_strength) if axe != null else -1))
+		if axe != null:
+			xbag.add_item(axe.duplicate(true))
+			var axe_slot := _slot_of(xbag, str(axe.id))
+			var stat_why: String = xbag.wear_refusal(xbag.get_item(axe_slot))
+			_check(not xbag.equip_item(axe_slot) and stat_why.contains("requires strength"),
+				"a body below the strength floor is refused by the STAT (%s)" % stat_why)
+			weakling.stats = {"strength": int(axe.required_strength)}
+			var axe_slot2 := _slot_of(xbag, str(axe.id))
+			_check(xbag.equip_item(axe_slot2),
+				"the same body with the strength the axe asks for wears it")
+
+	# --- 16. THE CLASS LEFT THE WEAR LAW, AND IT MUST NOT COME BACK ---
+	# `CharacterClass.can_equip_item()` was dead (no caller) AND wrong: it
+	# compared `item.equip_slot` (an int enum) to the slot NAME strings, so every
+	# branch fell through and the method answered `true` for everything. A
+	# second copy of a law that already has an owner is the drift this gate
+	# forbids, so the class must declare no equip predicate at all.
+	var class_script: Script = load("res://core/schemas/character_class.gd")
+	_check(class_script != null, "the class schema loads")
+	if class_script != null:
+		var probe = class_script.new()
+		_check(not probe.has_method("can_equip_item"),
+			"the class declares no equip predicate (the item owns the wear law)")
+		probe = null
+	var class_src := FileAccess.get_file_as_string("res://core/schemas/character_class.gd")
+	_check(class_src.find("func can_equip_item") == -1,
+		"no `can_equip_item` function is left in the class schema")
+	var item_src := FileAccess.get_file_as_string("res://core/schemas/item.gd")
+	_check(item_src.find("func wear_refusal") != -1,
+		"the item schema still owns `wear_refusal`")
 
 	_finish()

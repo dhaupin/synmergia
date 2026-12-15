@@ -106,6 +106,20 @@ func _initialize() -> void:
 		"the elder stands elder-sized (%.2f m)" % height)
 	_check(absf(lo) < 0.05, "the body stands on the ground plane (lowest %.3f m)" % lo)
 
+	# Round 88: this body's silhouette is ONE ink island already
+	# (scripts/check_glb_render_frame.py: islands 1, biggest share 1.000), so
+	# the island count cannot improve here -- the AIR between the parts is the
+	# number that can. Measured on the previous build: boot_l stood 0.010 m
+	# under the hem trim, because the library's shared ankle ring (z 0.09..0.18)
+	# sits INSIDE this body's 0.10 m boot and its shoulder root 155 mm under
+	# this body's shoulder. That is why lifting the eight shared fillers onto
+	# the elder closed nothing. A per-body ankle collar closes the one gap.
+	var air := _worst_air(meshes)
+	_check(air["gap"] <= 0.005,
+		"no part floats off the body (worst air %.3f m at %s)" % [air["gap"], air["part"]])
+	_check(_bridge_ok(meshes, "ankle_seal_l", "boot_l", "robe_trim_hem"),
+		"the ankle collar spans the boot and the hem trim")
+
 	inst.queue_free()
 	_finish()
 
@@ -149,6 +163,62 @@ func _scan_meshes(node: Node, out: Array) -> void:
 		out.append(node)
 	for c in node.get_children():
 		_scan_meshes(c, out)
+
+
+## Every part's box, in body space. The exported bodies bake their transforms
+## (check_glb_render_frame refuses a mesh node that carries one), so a part's
+## mesh AABB is the box the file stores.
+func _boxes(meshes: Array) -> Dictionary:
+	var out := {}
+	for m in meshes:
+		var mi := m as MeshInstance3D
+		var aabb: AABB = mi.get_aabb()
+		var t: Transform3D = mi.global_transform
+		var p0: Vector3 = t * aabb.position
+		var p1: Vector3 = t * (aabb.position + aabb.size)
+		out[mi.name] = [
+			Vector3(minf(p0.x, p1.x), minf(p0.y, p1.y), minf(p0.z, p1.z)),
+			Vector3(maxf(p0.x, p1.x), maxf(p0.y, p1.y), maxf(p0.z, p1.z))]
+	return out
+
+
+## The largest distance from any part's box to its nearest neighbour's box, in
+## metres. A part that floats -- a boot under a hem, a staff beside a hand --
+## is air here even when the silhouette still reads as one piece.
+func _worst_air(meshes: Array) -> Dictionary:
+	var boxes := _boxes(meshes)
+	var names: Array = boxes.keys()
+	var worst := 0.0
+	var worst_name := "none"
+	for i in names.size():
+		var best := INF
+		for j in names.size():
+			if i == j:
+				continue
+			best = minf(best, _box_gap(boxes[names[i]], boxes[names[j]]))
+		if best > worst:
+			worst = best
+			worst_name = str(names[i])
+	return {"gap": worst, "part": worst_name}
+
+
+func _box_gap(a: Array, b: Array) -> float:
+	var total := 0.0
+	for i in 3:
+		var d: float = maxf(a[0][i] - b[1][i], b[0][i] - a[1][i])
+		if d > 0.0:
+			total += d * d
+	return sqrt(total)
+
+
+## A bridge is real when its own box overlaps BOTH boxes it joins: a filler
+## that merely sits near the seam is the defect this leg exists for.
+func _bridge_ok(meshes: Array, bridge: String, a: String, b: String) -> bool:
+	var boxes := _boxes(meshes)
+	if not boxes.has(bridge) or not boxes.has(a) or not boxes.has(b):
+		return false
+	return _box_gap(boxes[bridge], boxes[a]) <= 0.0 \
+		and _box_gap(boxes[bridge], boxes[b]) <= 0.0
 
 
 func _clip_moves(anim: AnimationPlayer, skel: Skeleton3D, clip: String,

@@ -1,8 +1,26 @@
 ## CombatLog - Floating combat log and notifications
 ## Shows damage, healing, events, achievements
+##
+## Three laws live here, and each one was measured before it was written:
+##
+##   1. A FILTER HIDES A LINE, IT NEVER DROPS ONE. Every log_* call stores its
+##      entry; the filter decides what is DRAWN. The old damage/heal/loot/system
+##      paths returned before _add_entry, so a player who fought with the
+##      Damage filter off had no history to turn back on.
+##   2. ONE ROW COLOUR PER KIND, FROM THE ONE PALETTE. `row_color()` is the only
+##      colour source. Damage TAKEN is red and damage DEALT is white, because
+##      "the wolf hit you for 8" and "you hit the wolf for 8" are the two facts
+##      a fight is read for. They used to be the same red.
+##   3. THE NEWEST LINE IS THE LINE ON SCREEN. The RichTextLabel fits its
+##      content and the ScrollContainer is the ONE scroller, so the follow law
+##      pushes the container -- and only while the player is already at the
+##      bottom, so reading history is never yanked.
 extends Control
 class_name CombatLog
 const UIStyles = preload("res://ui/components/ui_styles.gd")
+
+## The line a log with nothing in it draws. A blank panel reads as broken.
+const PLACEHOLDER_TEXT := "Nothing yet. F8 hides this log."
 
 
 ## Entry types
@@ -14,11 +32,21 @@ static var instance: CombatLog
 ## Components
 var _rich_label: RichTextLabel
 var _scroll: ScrollContainer
-var _filter_bar: HBoxContainer
+var _filter_bar: HFlowContainer
 var _search_box: LineEdit
 var _filter_buttons: Dictionary = {}
 var _max_entries: int = 200
 var _entries: Array = []
+## True while the "nothing yet" line is the only paragraph drawn.
+var _placeholder_drawn: bool = false
+## Base font sizes, captured ONCE per node. Scaling the CURRENT size scaled
+## the previous scale: two settings passes at 1.5x drew 2.25x text, and a
+## settings pass at 1.0x could never walk a 3x log back down.
+var _base_font_sizes: Dictionary = {}
+## Armed while the newest line is still travelling into view.
+var _follow_pending: bool = false
+var _follow_frames: int = 0
+var _follow_last_max: float = -1.0
 
 ## Filter state
 var _show_damage: bool = true
@@ -70,29 +98,38 @@ func _setup_accessibility() -> void:
 	if _rich_label != null:
 		UIStyles.set_live_region(_rich_label, UIStyles.LIVE_ASSERTIVE)
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
+	# The caller's scale is the law when it is a real number; the global setting
+	# is only the fallback. The parameter used to be ignored entirely, so the
+	# size came from a second source and a caller could not say what it wanted.
+	var scale: float = float(text_scale) if float(text_scale) > 0.0 else float(UIStyles.get_text_scale())
 	# Update search box
 	if _search_box:
 		_search_box.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-		var scale = UIStyles.get_text_scale()
-		var current_size: int = _search_box.get_theme_font_size("font_size")
-		if current_size > 0:
-			_search_box.add_theme_font_size_override("font_size", int(current_size * scale))
+		_apply_scaled_font(_search_box, "font_size", scale)
 
 	# Update filter buttons
 	for btn in _filter_buttons.values():
 		if btn and is_instance_valid(btn):
 			btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-			var scale = UIStyles.get_text_scale()
-			var current_size: int = btn.get_theme_font_size("font_size")
-			if current_size > 0:
-				btn.add_theme_font_size_override("font_size", int(current_size * scale))
+			_apply_scaled_font(btn, "font_size", scale)
 
-	# Update rich text label
+	# Update rich text label. Cached lines are the PREVIOUS scale, so they are
+	# re-shaped: a bigger font in an un-invalidated cache draws at the old size.
 	if _rich_label:
-		var scale = UIStyles.get_text_scale()
-		var current_size: int = _rich_label.get_theme_font_size("default_font_size")
-		if current_size > 0:
-			_rich_label.add_theme_font_size_override("default_font_size", int(current_size * scale))
+		_apply_scaled_font(_rich_label, "default_font_size", scale)
+
+
+## Base size x scale, always. The base is captured on the first pass and never
+## re-read from the node: reading the CURRENT size is what made a second 1.5x
+## pass draw 2.25x text.
+func _apply_scaled_font(node: Control, key: String, scale: float) -> void:
+	var id := node.get_instance_id()
+	if not _base_font_sizes.has(id):
+		var base: int = node.get_theme_font_size(key)
+		if base <= 0:
+			return
+		_base_font_sizes[id] = base
+	node.add_theme_font_size_override(key, int(round(float(_base_font_sizes[id]) * scale)))
 
 func _setup_ui() -> void:
 	name = "CombatLog"
@@ -103,11 +140,14 @@ func _setup_ui() -> void:
 	offset_bottom = 350
 	custom_minimum_size = Vector2(440, 340)
 
-	# Container
+	# Container. A plain Control does NOT lay out its children, so this box sat
+	# at its minimum size in the corner: the scroll body measured 0 px tall and
+	# no line could ever be "on screen". Full-rect anchors are what make the
+	# panel's own rect the box's rect.
 	var vbox := VBoxContainer.new()
-	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.name = "Body"
 	add_child(vbox)
+	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	# Header with title and controls
 	var header := HBoxContainer.new()
@@ -137,9 +177,12 @@ func _setup_ui() -> void:
 	clear_btn.pressed.connect(clear)
 	header.add_child(clear_btn)
 
-	# Filter bar
-	_filter_bar = HBoxContainer.new()
+	# Filter bar. Eight chips at a FIXED 80 px asked for 640 px of buttons in a
+	# 440 px panel, so the last three drew outside the log's own rect, over the
+	# HUD. HFlowContainer wraps them: the bar is legal at any width.
+	_filter_bar = HFlowContainer.new()
 	_filter_bar.custom_minimum_size.y = 28
+	_filter_bar.add_theme_constant_override("h_separation", UIStyles.space("sm"))
 	vbox.add_child(_filter_bar)
 
 	var filter_label := Label.new()
@@ -148,14 +191,8 @@ func _setup_ui() -> void:
 	filter_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_filter_bar.add_child(filter_label)
 
-	_create_filter_button("Damage", EntryType.DAMAGE, UIStyles.COLORS.error)
-	_create_filter_button("Healing", EntryType.HEAL, UIStyles.COLORS.success)
-	_create_filter_button("System", EntryType.SYSTEM, UIStyles.COLORS.info)
-	_create_filter_button("Loot", EntryType.LOOT, UIStyles.COLORS.accent_gold)
-	_create_filter_button("Quest", EntryType.QUEST, UIStyles.COLORS.warning)
-	_create_filter_button("Achievement", EntryType.ACHIEVEMENT, UIStyles.RARITY_COLORS.legendary)
-	_create_filter_button("Guild", EntryType.GUILD, UIStyles.COLORS.info)
-	_create_filter_button("Trade", EntryType.TRADE, UIStyles.COLORS.success)
+	for spec in _filter_specs():
+		_create_filter_button(spec.name, int(spec.entry_type), row_color(int(spec.entry_type)))
 
 	# Scroll + RichTextLabel
 	_scroll = preload("res://ui/components/drag_scroll.gd").new()
@@ -167,9 +204,14 @@ func _setup_ui() -> void:
 	_rich_label.bbcode_enabled = true
 	_rich_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rich_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_rich_label.scroll_following = true
+	# ONE scroller: the label grows to its content and the DragScroll moves it.
+	# `scroll_following` follows a label that scrolls ITSELF, so it followed
+	# nothing inside a ScrollContainer and the newest line sat below the fold.
+	_rich_label.fit_content = true
+	_rich_label.scroll_active = false
 	_rich_label.add_theme_color_override("default_color", UIStyles.COLORS.text_primary)
 	_scroll.add_child(_rich_label)
+	_draw_placeholder()
 
 ## Escape BBCode brackets in user-supplied content.
 static func _esc(text: String) -> String:
@@ -178,6 +220,16 @@ static func _esc(text: String) -> String:
 
 ## The SPOKEN form of a log line: BBCode tags removed, text kept. This is the
 ## accessibility_name only -- the RichTextLabel still draws the styled line.
+## The entries the log HOLDS. A gate reads it to prove a filtered type is
+## stored and not lost.
+func get_entry_count_of(entry_type: int) -> int:
+	var count := 0
+	for entry in _entries:
+		if int(entry.get("type", -1)) == entry_type:
+			count += 1
+	return count
+
+
 static func _spoken(text: String) -> String:
 	var out := ""
 	var depth := 0
@@ -192,16 +244,78 @@ static func _spoken(text: String) -> String:
 			out += c
 	return out.strip_edges()
 
-func _create_filter_button(name: String, entry_type: int, color: Color) -> void:
+## The filter vocabulary: the chip word and the row kind it gates. It is the
+## ONE list -- the bar, the filter state and the gate all read it.
+static func _filter_specs() -> Array:
+	return [
+		{"name": "Damage", "entry_type": EntryType.DAMAGE},
+		{"name": "Healing", "entry_type": EntryType.HEAL},
+		{"name": "System", "entry_type": EntryType.SYSTEM},
+		{"name": "Loot", "entry_type": EntryType.LOOT},
+		{"name": "Quest", "entry_type": EntryType.QUEST},
+		{"name": "Achievement", "entry_type": EntryType.ACHIEVEMENT},
+		{"name": "Guild", "entry_type": EntryType.GUILD},
+		{"name": "Trade", "entry_type": EntryType.TRADE},
+	]
+
+## A chip sizes to its word. The parameter is `label_text`, not `name`: `name`
+## is the Node's own property, and shadowing it set the BUTTON's node name to
+## its caption.
+func _create_filter_button(label_text: String, entry_type: int, color: Color) -> void:
 	var btn := Button.new()
-	btn.text = name
+	btn.name = "Filter%s" % label_text
+	btn.text = label_text
 	btn.toggle_mode = true
 	btn.button_pressed = true
-	btn.custom_minimum_size = Vector2(80, 24)
+	btn.custom_minimum_size = Vector2(0, 24)
+	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	btn.add_theme_color_override("font_color", color)
+	# Two "Guild" / two "Trade" controls can be on screen at once (the chat
+	# channel selector owns the same two words), so the chip says what it does.
+	var spoken := "Show %s messages" % label_text.to_lower()
+	btn.tooltip_text = spoken
+	if "accessibility_name" in btn:
+		btn.set("accessibility_name", spoken)
 	btn.toggled.connect(_on_filter_toggled.bind(entry_type))
 	_filter_bar.add_child(btn)
 	_filter_buttons[entry_type] = btn
+
+## ============================================================================
+## ROW COLOUR LAW
+## ============================================================================
+
+## The palette key a row is written in. Two damage directions are two keys;
+## a critical is a third. Every key is checked against the palette by the gate,
+## because a missing Dictionary key is a RUNTIME ERROR, not a null.
+static func row_key(entry_type: int, inbound: bool = false, critical: bool = false) -> String:
+	match entry_type:
+		EntryType.DAMAGE:
+			if critical:
+				return "caution"
+			return "error" if inbound else "text_primary"
+		EntryType.HEAL:
+			return "success"
+		EntryType.SYSTEM:
+			return "info"
+		EntryType.LOOT:
+			return "text_gold"
+		EntryType.QUEST:
+			return "accent_green"
+		EntryType.GUILD:
+			return "accent"
+		EntryType.TRADE:
+			return "points_available"
+	return "text_primary"
+
+
+## The colour a row is drawn in. Achievements read from the tier palette
+## (GameTier via UIStyles.RARITY_COLORS), which is the one owner of a tier
+## colour -- not a hand-picked gold.
+static func row_color(entry_type: int, inbound: bool = false, critical: bool = false) -> Color:
+	if entry_type == EntryType.ACHIEVEMENT:
+		return UIStyles.RARITY_COLORS.legendary
+	return UIStyles.COLORS[row_key(entry_type, inbound, critical)]
+
 
 func _on_filter_toggled(pressed: bool, entry_type: int) -> void:
 	match entry_type:
@@ -226,89 +340,100 @@ func _on_search_changed(text: String) -> void:
 static func singleton() -> CombatLog:
 	return instance
 
-func log_damage(target: String, amount: int, damage_type: String = "Physical", attacker: String = "") -> void:
-	if not _show_damage or not UIStyles:
-		return
-	var color: String = UIStyles.COLORS.error.to_html()
+## A blow that LANDS. `inbound` says which way it went. Left unset, the log
+## resolves the direction from the local player's own name, so a caller that
+## only knows the two names (CombatFeedbackBridge hands over `attacker` and
+## `target`) still gets the right row: a blow the hero TOOK is red and reads
+## "You take", a blow the hero DEALT is white and names the attacker.
+func log_damage(target: String, amount: int, damage_type: String = "Physical",
+		attacker: String = "", inbound: bool = false) -> void:
+	var taken: bool = inbound or _is_local_name(target)
+	var color: String = row_color(EntryType.DAMAGE, taken, false).to_html()
 	var text: String
-	if attacker.is_empty():
+	if taken:
+		var from_text := "" if attacker.is_empty() else " from %s" % _esc(attacker)
+		text = "[color=%s]You take %d %s damage%s[/color]" % [color, amount, _esc(damage_type), from_text]
+	elif attacker.is_empty():
 		text = "[color=%s]%s took %d %s damage[/color]" % [color, _esc(target), amount, _esc(damage_type)]
 	else:
 		text = "[color=%s]%s hits %s for %d %s damage[/color]" % [color, _esc(attacker), _esc(target), amount, _esc(damage_type)]
 	_add_entry(text, EntryType.DAMAGE)
 
+
+## The inbound half, named, for a caller that knows the direction without
+## having a target name at all.
+func log_damage_taken(attacker: String, amount: int, damage_type: String = "Physical") -> void:
+	log_damage("", amount, damage_type, attacker, true)
+
 func log_critical(target: String, amount: int) -> void:
-	if not _show_damage or not UIStyles:
-		return
-	var color: String = UIStyles.COLORS.warning.to_html()
+	var color: String = row_color(EntryType.DAMAGE, false, true).to_html()
 	var text := "[color=%s][CRITICAL] %s took %d damage![/color]" % [color, _esc(target), amount]
 	_add_entry(text, EntryType.DAMAGE)
 
 func log_miss(target: String) -> void:
-	if not _show_damage or not UIStyles:
-		return
 	var color: String = UIStyles.COLORS.text_secondary.to_html()
 	var text := "[color=%s]Attack missed %s[/color]" % [color, _esc(target)]
 	_add_entry(text, EntryType.DAMAGE)
 
 func log_heal(target: String, amount: int, source: String = "") -> void:
-	if not _show_healing or not UIStyles:
-		return
-	var color: String = UIStyles.COLORS.success.to_html()
+	var color: String = row_color(EntryType.HEAL).to_html()
 	var src_text := " from %s" % _esc(source) if not source.is_empty() else ""
 	var text := "[color=%s]%s healed%s for %d[/color]" % [color, _esc(target), src_text, amount]
 	_add_entry(text, EntryType.HEAL)
 
 func log_system(message: String) -> void:
-	if not _show_system:
-		return
-	if not UIStyles:
-		return
-	var color: String = UIStyles.COLORS.info.to_html() if UIStyles else "#CCCCCC"
+	var color: String = row_color(EntryType.SYSTEM).to_html()
 	var text := "[color=%s]%s[/color]" % [color, _esc(message)]
 	_add_entry(text, EntryType.SYSTEM)
 
 func log_loot(item_name: String, quantity: int = 1) -> void:
-	if not _show_loot or not UIStyles:
-		return
-	var color: String = UIStyles.COLORS.accent_gold.to_html()
+	var color: String = row_color(EntryType.LOOT).to_html()
 	var qty_text := " x%d" % quantity if quantity > 1 else ""
 	var text := "[color=%s]Looted: %s%s[/color]" % [color, _esc(item_name), qty_text]
 	_add_entry(text, EntryType.LOOT)
 
 func log_quest(message: String) -> void:
-	if not UIStyles:
-		return
-	var color: String = UIStyles.COLORS.warning.to_html()
+	var color: String = row_color(EntryType.QUEST).to_html()
 	var text := "[color=%s][Quest] %s[/color]" % [color, _esc(message)]
 	_add_entry(text, EntryType.QUEST)
 
 func log_achievement(name: String) -> void:
-	if not UIStyles:
-		return
-	var color: String = UIStyles.RARITY_COLORS.legendary.to_html()
+	var color: String = row_color(EntryType.ACHIEVEMENT).to_html()
 	var text := "[color=%s][Achievement] %s[/color]" % [color, _esc(name)]
 	_add_entry(text, EntryType.ACHIEVEMENT)
 	_show_achievement_popup(name)
 
 func log_guild(message: String) -> void:
-	if not UIStyles:
-		return
-	var color: String = UIStyles.COLORS.info.to_html()
+	var color: String = row_color(EntryType.GUILD).to_html()
 	var text := "[color=%s][Guild] %s[/color]" % [color, _esc(message)]
 	_add_entry(text, EntryType.GUILD)
 
 func log_trade(message: String) -> void:
-	if not UIStyles:
-		return
-	var color: String = UIStyles.COLORS.success.to_html()
+	var color: String = row_color(EntryType.TRADE).to_html()
 	var text := "[color=%s][Trade] %s[/color]" % [color, _esc(message)]
 	_add_entry(text, EntryType.TRADE)
+
+
+## Is this name the local player's own? The ONE owner of that answer is
+## PlayerManager; a bare boot has no such service, and then nothing is local.
+func _is_local_name(candidate: String) -> bool:
+	if candidate.strip_edges().is_empty():
+		return false
+	var pm := get_node_or_null("/root/PlayerManager")
+	if pm == null or not pm.has_method("get_local_player"):
+		return false
+	var local = pm.get_local_player()
+	if local == null or not ("display_name" in local):
+		return false
+	var local_name := str(local.display_name)
+	return not local_name.is_empty() and local_name.to_lower() == candidate.to_lower()
 
 func clear() -> void:
 	_entries.clear()
 	if _rich_label:
 		_rich_label.clear()
+		_placeholder_drawn = false
+		_draw_placeholder()
 		# A cleared log has nothing to say: a stale live name would repeat the
 		# last hit on every focus of the region.
 		if "accessibility_name" in _rich_label:
@@ -318,7 +443,11 @@ func clear() -> void:
 func get_message_count() -> int:
 	return _entries.size()
 
-func add_message(text: String, entry_type: int = 2) -> void:
+
+func has_placeholder() -> bool:
+	return _placeholder_drawn
+
+func add_message(text: String, entry_type: int = EntryType.SYSTEM) -> void:
 	_add_entry(text, entry_type)
 
 
@@ -345,6 +474,10 @@ func _add_entry(text: String, entry_type: int) -> void:
 	"type": entry_type,
 	"time": Time.get_unix_time_from_system()
 	}
+	# Was the player at the newest line BEFORE this one arrived? Read it first:
+	# after the append the bar's max has already moved and every line reads as
+	# "not at the bottom".
+	var follow := _at_bottom()
 	_entries.append(entry)
 
 	# Trim old entries. no_invalidate: the remaining lines keep their shaped
@@ -358,11 +491,24 @@ func _add_entry(text: String, entry_type: int) -> void:
 		elif paras == 1 and not rebuild:
 			_rich_label.remove_paragraph(0, true)
 
+	# The placeholder is one plain paragraph this panel drew for itself, so it
+	# leaves by remove_paragraph -- NOT by a rebuild. A rebuild here would have
+	# broken the incremental contract (one extra _refresh_display on the first
+	# line of every log).
+	if _placeholder_drawn:
+		_rich_label.remove_paragraph(0, true)
+		_placeholder_drawn = false
+
 	# Update display (the rebuild already draws the new entry).
 	if rebuild:
 		_refresh_display()
 	else:
 		_append_display(entry)
+		if _rich_label.get_paragraph_count() == 0:
+			_draw_placeholder()
+
+	if follow:
+		_request_follow()
 
 	# The live region speaks the newest line, not the whole history. Spoken
 	# text is stripped of BBCode: the tags colour the DRAWN line, and round 59's
@@ -372,9 +518,92 @@ func _add_entry(text: String, entry_type: int) -> void:
 
 func _refresh_display() -> void:
 	_rich_label.clear()
-
+	_placeholder_drawn = false
+	var drawn := 0
 	for entry in _entries:
+		if not _entry_shown(entry):
+			# A hidden entry drew no paragraph, so a later trim must not try to
+			# remove one.
+			entry["paras"] = 0
+			continue
 		_append_display(entry)
+		drawn += 1
+	if drawn == 0:
+		_draw_placeholder()
+
+
+## The empty state. It is not an entry: it never enters the history, it never
+## counts in get_message_count(), and a filter cannot hide it.
+func _draw_placeholder() -> void:
+	var color: String = UIStyles.COLORS.text_secondary.to_html()
+	_rich_label.append_text("[color=%s]%s[/color]\n" % [color, PLACEHOLDER_TEXT])
+	_placeholder_drawn = true
+
+
+## Is the viewer already at the newest line? A ScrollContainer whose bar has no
+## range yet (a boot, a test) answers yes: there is nothing to be reading.
+func _at_bottom() -> bool:
+	if _scroll == null or not is_instance_valid(_scroll):
+		return true
+	var bar := _scroll.get_v_scroll_bar()
+	if bar == null:
+		return true
+	var lowest := int(bar.max_value - bar.page)
+	return _scroll.scroll_vertical >= lowest - 2
+
+
+## Layout is one frame behind an append: at the moment a deferred push runs,
+## the bar's range still describes the PREVIOUS content, so a single deferral
+## left the newest line below the fold (measured: 60 lines, scroll 0 of 1380).
+## The request stays armed until the bar has a real range and the container
+## rests on it, with a frame budget so a log that fits its panel stops asking.
+const FOLLOW_FRAME_BUDGET := 12
+
+func _request_follow() -> void:
+	_follow_pending = true
+	_follow_frames = FOLLOW_FRAME_BUDGET
+	_follow_last_max = -1.0
+	set_process(true)
+
+
+## True only when the bar has a measurable range AND the view is on it. The
+## pre-append decision uses `_at_bottom()`, which answers yes when there is no
+## range at all (a boot, a test); this one is the process loop's test.
+func _rests_at_bottom() -> bool:
+	if _scroll == null or not is_instance_valid(_scroll):
+		return true
+	var bar := _scroll.get_v_scroll_bar()
+	if bar == null:
+		return true
+	if bar.max_value <= bar.page:
+		return false
+	return _scroll.scroll_vertical >= int(bar.max_value - bar.page) - 2
+
+
+## Push EVERY pending frame, then stop once the range has stopped growing and
+## the view rests on it. Stopping on the first "rests at bottom" read was one
+## frame early: the new line's height is not in the bar yet, so the loop quit
+## just before the content it was following arrived.
+func _process(_delta: float) -> void:
+	if not _follow_pending:
+		set_process(false)
+		return
+	_follow_frames -= 1
+	var bar := _scroll.get_v_scroll_bar() if _scroll != null and is_instance_valid(_scroll) else null
+	if bar == null:
+		_follow_pending = false
+		set_process(false)
+		return
+	if bar.max_value > bar.page:
+		_scroll.scroll_vertical = int(bar.max_value)
+		if is_equal_approx(bar.max_value, _follow_last_max) and _rests_at_bottom():
+			_follow_pending = false
+			set_process(false)
+			return
+	_follow_last_max = bar.max_value
+	if _follow_frames <= 0:
+		_follow_pending = false
+		set_process(false)
 
 func _entry_shown(entry: Dictionary) -> bool:
 	# Filter by type
@@ -436,11 +665,12 @@ func _init_popup_container() -> void:
 	_popup_container.z_index = 1000
 	get_tree().get_root().add_child(_popup_container)
 
-func _create_popup(name: String) -> PanelContainer:
+func _create_popup(achievement_name: String) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(300, 50)
+	# The plate is the palette's raised surface, not a hand-mixed brown.
 	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
-		Color(0.1, 0.08, 0.05, 0.95), Color(1.0, 0.8, 0.0, 0.8), 2, "md", "sm"))
+		UIStyles.COLORS.surface_raised, row_color(EntryType.ACHIEVEMENT), 2, "md", "sm"))
 
 	var hbox := HBoxContainer.new()
 	panel.add_child(hbox)
@@ -448,12 +678,12 @@ func _create_popup(name: String) -> PanelContainer:
 	var icon := Label.new()
 	icon.text = "[A]"
 	icon.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	icon.add_theme_color_override("font_color", Color(1.0, 0.85, 0.0))
+	icon.add_theme_color_override("font_color", row_color(EntryType.ACHIEVEMENT))
 	hbox.add_child(icon)
 
 	var label := Label.new()
-	label.text = name
-	label.add_theme_color_override("font_color", Color.WHITE)
+	label.text = achievement_name
+	label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(label)
 

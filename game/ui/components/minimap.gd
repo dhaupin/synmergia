@@ -19,6 +19,11 @@ const SkyRoadPins = preload("res://core/world/sky_road_pins.gd")
 ## (territories) never come here -- see RegionPins' two-frames note.
 const CurrentPins = preload("res://core/world/current_pins.gd")
 const RegionPins = preload("res://core/world/region_pins.gd")
+## The ONE resolver for the plaque's zone words (see zone_label_law.gd).
+const ZoneLabels = preload("res://core/world/zone_label_law.gd")
+## The ONE law for the plaque's clock words (see clock_readout.gd): 24-hour,
+## unambiguous, and never a fabricated default.
+const ClockReadout = preload("res://ui/components/clock_readout.gd")
 
 ## Discrete zoom levels
 const ZOOM_LEVELS: Array[float] = [0.5, 1.0, 2.0, 4.0]
@@ -50,11 +55,28 @@ const DISK_SIZE: float = 180.0
 const TOGGLE_ICON_DIR: String = "res://ui/textures/map"
 const WIDGET_WIDTH: float = 190.0
 const PLAQUE_HEIGHT: float = 96.0
+## The layer strip's chip box. 13 chips (12 layers + the map) must fit TWO
+## rows in the plaque, which has `PLAQUE_HEIGHT - 56 - 6` = 34 px for them:
+## at the old 22x16 plus the xs(4) gap a row pair needed 36 px, so the 13th
+## chip wrapped to a THIRD row and painted below the plaque -- the lone gold
+## chip under the strip in artifacts/play/round77/crop_minimap.png. 20x15
+## gives 7 chips a row (7 + 6) and exactly 34 px of height.
+const CHIP_SIZE: Vector2 = Vector2(20, 15)
+const CHIP_ICON_PX: int = 12
 ## The disk's face: the circle the minimap IS. It also doubles as the clip
 ## mask for everything drawn on the disk, because a Control can only clip
 ## to its rect -- the square radar texture and the marker layer used to
 ## show their corners in the world behind the rim.
 const DISK_FACE: Color = Color(0.04, 0.05, 0.07, 1.0)
+## The plaque's honest empty state. The zone row used to be fed a made-up
+## place name when no zone resolved, so a player read a place that does not
+## exist. A row with no zone says so. The words are OWNED by ZoneLabelLaw;
+## this is the minimap's window onto them.
+const NO_ZONE_TEXT: String = ZoneLabels.NO_ZONE_TEXT
+## The full focus line, kept beside the drawn one: a long nearest-place label
+## is trimmed on the plaque (an explicit ellipsis, never a cut word) and the
+## whole string stays readable through `focus_text()`.
+var _focus_full: String = "--"
 
 ## Components
 var _disk: Control
@@ -68,6 +90,11 @@ var _mask_texture: TextureRect
 var _zone_label: Label
 var _focus_label: Label
 var _time_label: Label
+## True once the plaque has read the live world clock (see `_seed_clock`).
+var _clock_seeded: bool = false
+## The words the plaque is showing. A minute tick compares against THIS and
+## rewrites only when the time moved, so the readout is not rebuilt per frame.
+var _clock_words: String = ""
 var _layer_toggle_container: HFlowContainer
 var _high_contrast: bool = false
 var _context_menu: PopupMenu
@@ -330,7 +357,11 @@ func _setup_ui() -> void:
 	_zone_label.offset_top = DISK_SIZE + 6
 	_zone_label.offset_bottom = DISK_SIZE + 20
 	_zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_zone_label.clip_text = true
+	# A CENTERED label with `clip_text` loses BOTH ends of its text (it cuts
+	# from each side toward the middle), which read `TARTER PLAIN` on a
+	# narrow plaque. An explicit ellipsis is the one truncation a reader can
+	# see and understand.
+	_zone_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_zone_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_zone_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	_zone_label.add_theme_constant_override("outline_size", 1)
@@ -352,7 +383,9 @@ func _setup_ui() -> void:
 	_focus_label.offset_right = -64
 	_focus_label.offset_top = DISK_SIZE + 22
 	_focus_label.offset_bottom = DISK_SIZE + 36
-	_focus_label.clip_text = true
+	# `clip_text` cut a long nearest-place name mid-word (`Quest: General Mea`
+	# on a real 800x450 frame). An ellipsis says "there is more" instead.
+	_focus_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_focus_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	_focus_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_focus_label.add_theme_constant_override("outline_size", 1)
@@ -362,7 +395,11 @@ func _setup_ui() -> void:
 	# Time of day indicator (plaque row 2, right)
 	_time_label = Label.new()
 	_time_label.name = "TimeLabel"
-	_time_label.text = "12:00"
+	# NOT a time. The old literal `12:00` was read as the clock on a midnight
+	# boot: `WorldService.time_changed` fires only on a PHASE flip, so a fresh
+	# plaque kept its authored words for hours. `_seed_clock()` fills this from
+	# the world's own clock as soon as the feed is connected.
+	_time_label.text = ClockReadout.UNSET
 	_time_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_time_label.offset_left = -62
 	_time_label.offset_right = -6
@@ -399,20 +436,31 @@ func _setup_ui() -> void:
 
 	# World Map button (round-6, item 9): the full map had NO opener --
 	# hud_layer connected a map_button_pressed signal that never existed
-	# (a silent has_signal no-op). A real button at the end of the toggle
-	# row emits it; hud_layer toggles the WorldMap. Keyboard users have
-	# the M hotkey; this is the visible (touch) path.
+	# (a silent has_signal no-op). A real button emits it; hud_layer toggles
+	# the WorldMap. Keyboard users have the M hotkey; this is the visible
+	# (touch) path.
+	#
+	# It sits in the ZOOM row, not in the layer strip (round 78). As the
+	# strip's 13th chip it wrapped onto a THIRD row that the plaque cannot
+	# hold -- a lone gold chip painted below the plaque in
+	# artifacts/play/round77/crop_minimap.png. The 12 layer chips fill two
+	# rows at the measured strip width; the map is a different action, so it
+	# gets its own seat beside the slider.
 	var map_btn := Button.new()
 	map_btn.name = "MapButton"
-	_apply_toggle_icon(map_btn, "map", UIStyles.COLORS.accent_gold)
 	map_btn.tooltip_text = "Open World Map (M)"
 	UIStyles.apply_accessibility(map_btn, "Open World Map", "Opens the world map (M)")
-	map_btn.custom_minimum_size = Vector2(22, 16)
 	map_btn.focus_mode = Control.FOCUS_ALL
+	map_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	map_btn.offset_left = -CHIP_SIZE.x - 6
+	map_btn.offset_right = -6
+	map_btn.offset_top = DISK_SIZE + 36
+	map_btn.offset_bottom = DISK_SIZE + 36 + CHIP_SIZE.y
 	UIStyles.apply_overlay_button(map_btn, UIStyles.COLORS.accent_gold, 1, "sm", "xs")
+	_apply_toggle_icon(map_btn, "map", UIStyles.COLORS.accent_gold)
 	_compact_chip(map_btn)
 	map_btn.pressed.connect(func(): map_button_pressed.emit())
-	_layer_toggle_container.add_child(map_btn)
+	map_container.add_child(map_btn)
 
 	# Zoom slider
 	_zoom_slider = HSlider.new()
@@ -428,7 +476,9 @@ func _setup_ui() -> void:
 	_zoom_slider.offset_top = DISK_SIZE + 38
 	_zoom_slider.offset_bottom = DISK_SIZE + 50
 	_zoom_slider.offset_left = 22
-	_zoom_slider.offset_right = -22
+	# The map chip sits at this row's right end (round 78), so the slider
+	# stops short of it instead of running under the chip.
+	_zoom_slider.offset_right = -CHIP_SIZE.x - 12
 	_zoom_slider.focus_mode = Control.FOCUS_ALL
 	_zoom_slider.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4, false))
 	_zoom_slider.value_changed.connect(_on_zoom_changed)
@@ -521,16 +571,17 @@ func _build_layer_toggles() -> void:
 	for layer in layers:
 		var btn := Button.new()
 		btn.name = "Toggle_%s" % layer.key
-		_apply_toggle_icon(btn, layer.key, layer.color)
 		UIStyles.apply_accessibility(btn, layer.tooltip, "Minimap layer")
 		btn.toggle_mode = true
 		btn.button_pressed = layer.default
-		btn.custom_minimum_size = Vector2(22, 16)
+		btn.custom_minimum_size = Vector2(CHIP_SIZE.x, CHIP_SIZE.y)
 		btn.tooltip_text = layer.tooltip
 		btn.focus_mode = Control.FOCUS_ALL
 		# A layer toggle wears its layer's colour; the pressed state fills it,
-		# so ON is legible without a second stylebox.
+		# so ON is legible without a second stylebox. The factory runs BEFORE
+		# the icon tint, because the ON mark's ink is picked from that fill.
 		UIStyles.apply_overlay_button(btn, layer.color, 1, "sm", "xs")
+		_apply_toggle_icon(btn, layer.key, layer.color)
 		_compact_chip(btn)
 
 		btn.toggled.connect(_on_layer_toggled.bind(layer.key))
@@ -551,7 +602,7 @@ func _apply_toggle_icon(btn: Button, icon_name: String, layer_color: Color) -> v
 	btn.expand_icon = true
 	# icon_max_width is a THEME CONSTANT on Button, not a property; assigning it
 	# errors and silently skips the tint below.
-	btn.add_theme_constant_override("icon_max_width", 13)
+	btn.add_theme_constant_override("icon_max_width", int(CHIP_ICON_PX))
 	btn.set_meta("layer_color", layer_color)
 	_tint_toggle_icon(btn)
 
@@ -563,8 +614,45 @@ func _tint_toggle_icon(btn: Button) -> void:
 	var tint: Color = layer_color
 	if _high_contrast:
 		tint = UIStyles.get_effective_colors(true).get("text_primary", layer_color)
-	for state in ["normal", "hover", "pressed", "focus"]:
+	# OFF: the layer's hue on the dark chip. ON: the chip FILLS with that same
+	# hue (`apply_overlay_button` paints the pressed state `accent.darkened(
+	# 0.35)`), so a same-hue glyph sinks into its own fill -- a 640x360 frame
+	# showed thirteen chips as plain coloured squares with no readable mark
+	# (round 78). The pressed glyph takes a PALETTE ink, picked as the one
+	# farther from the fill it sits on.
+	for state in ["normal", "hover", "focus"]:
 		btn.add_theme_color_override("icon_%s_color" % state, tint)
+	btn.add_theme_color_override("icon_pressed_color", _on_chip_ink(_chip_fill(btn, layer_color)))
+
+
+## The pressed fill a chip really paints, read off the stylebox the factory
+## gave it -- never a second copy of `accent.darkened(0.35)`.
+func _chip_fill(btn: Button, fallback: Color) -> Color:
+	var box: StyleBox = btn.get_theme_stylebox("pressed")
+	if box is StyleBoxFlat:
+		return (box as StyleBoxFlat).bg_color
+	return fallback
+
+
+## The ON mark's ink: the palette ink farther from the chip's filled surface.
+## A layer hue is mid-tone once darkened, so one palette ink is always clear of
+## it; a same-hue glyph never is.
+func _on_chip_ink(fill: Color) -> Color:
+	var dark: Color = UIStyles.COLORS.background_dark
+	var light: Color = UIStyles.COLORS.text_primary
+	if _high_contrast:
+		var hc: Dictionary = UIStyles.get_effective_colors(true)
+		dark = hc.get("background", dark)
+		light = hc.get("text_primary", light)
+	return dark if _lum_gap(dark, fill) >= _lum_gap(light, fill) else light
+
+
+static func _lum_gap(a: Color, b: Color) -> float:
+	return absf(_luminance(a) - _luminance(b))
+
+
+static func _luminance(c: Color) -> float:
+	return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
 
 ## The overlay chip's default padding is sized for a HUD bar, not for an
 ## eleven-glyph strip: at that padding each chip is ~30 px tall, so two
@@ -739,6 +827,9 @@ func _connect_signals() -> void:
 	if world_service and world_service.has_signal("time_changed"):
 		if not world_service.time_changed.is_connected(_on_time_changed):
 			world_service.time_changed.connect(_on_time_changed)
+	# A phase signal is not a clock: seed the words from the live hour now, so
+	# the plaque is never the UNSET placeholder while the world has a time.
+	_seed_clock()
 
 	var entity_service := _tree.root.get_node_or_null(NodePath("EntityService")) if _tree and _tree.root else null
 	if entity_service and entity_service.has_signal("entity_spawned"):
@@ -863,7 +954,58 @@ func _atlas_landmark_for_zone(zid: String):
 			return lm
 	return null
 
+## A ROOM IS ITS OWN MAP. A dungeon room is not a patch of the globe: its floor
+## line is authored in the room's own frame and lies on the village's surface
+## in world coordinates. The world map painted around the body therefore drew
+## the village meadow inside the room (round-137 pixel receipt), and the
+## world's own landmarks sat on the room's plate. A room gets its own plate --
+## the room's ink, no terrain, no world landmarks -- and the world map comes
+## back when the body leaves.
+func _is_room_record(zone_data) -> bool:
+	if zone_data == null or not ("id" in zone_data):
+		return false
+	var ml := Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree) or (ml as SceneTree).root == null:
+		return false
+	var zm = (ml as SceneTree).root.get_node_or_null(NodePath("ZoneManager"))
+	if zm == null or not zm.has_method("is_room_id"):
+		return false
+	return bool(zm.is_room_id(str(zone_data.id)))
+
+
+## The room's own plate: a dark grid in the room's ink, sized to the disk.
+func _paint_room_plate(zone_data) -> void:
+	if _map_texture == null:
+		return
+	var ink: Color = Color(0.10, 0.12, 0.11)
+	if zone_data != null and "ambient_light_color" in zone_data:
+		ink = (zone_data.ambient_light_color as Color).lightened(0.20).darkened(0.35)
+	var px: int = 64
+	var img := Image.create(px, px, false, Image.FORMAT_RGBA8)
+	for y in range(px):
+		for x in range(px):
+			var c: Color = ink.lightened(0.08) if (x % 16 == 0 or y % 16 == 0) else ink
+			img.set_pixel(x, y, c)
+	var tex := ImageTexture.create_from_image(img)
+	_bake_gen += 1
+	_bake_busy = false
+	_bake_ready = false
+	_zone_texture = tex
+	_map_texture.stretch_mode = TextureRect.STRETCH_SCALE
+	_map_texture.texture = tex
+	_map_texture.position = Vector2.ZERO
+	_map_texture.size = _minimap_size
+
+
 func _apply_zone_backdrop(zone_data) -> void:
+	# A ROOM IS ITS OWN MAP (see _paint_room_plate): no world terrain, no world
+	# landmarks; the room's own plate and the room's own bodies.
+	if _is_room_record(zone_data):
+		_paint_room_plate(zone_data)
+		for lid in _static_landmarks:
+			remove_marker(lid)
+		_static_landmarks.clear()
+		return
 	# A zone that ships a real minimap texture (the planar maps) keeps
 	# it; the globe zones ship none, so the radar paints the terrain
 	# law around the player.
@@ -884,14 +1026,68 @@ func _apply_zone_backdrop(zone_data) -> void:
 ## the local set_time_of_day(hour, minute) path reuses this slot. Both
 ## args arrive as Variant here and are coerced, so one slot serves both
 ## callers without the String->int conversion error seen in full boot.
-func _on_time_changed(time_of_day, hour) -> void:
-	if _time_label:
-		var h := int(hour)
-		var am_pm := "AM" if h < 12 else "PM"
-		var display_hour := h % 12
-		if display_hour == 0:
-			display_hour = 12
-		_time_label.text = "%02d:00 %s" % [display_hour, am_pm]
+func _on_time_changed(_time_of_day, hour) -> void:
+	if _time_label == null:
+		return
+	write_clock(int(hour), _world_minute())
+
+
+## THE MINUTE TICK (round 100). `time_changed` fires only when the PHASE flips
+## (dawn / day / dusk / night), so a plaque that listened to it alone could read
+## 03:00 at 03:59 -- measured: up to one hour of lag inside a single phase. The
+## 2 Hz readout tick re-reads the world's OWN minute and passes it here; this
+## writer is the one place the plaque's words change, and it does nothing when
+## the time has not moved (no per-frame string rebuild).
+func write_clock(hour: int, minute: int) -> void:
+	if _time_label == null:
+		return
+	var words: String = ClockReadout.words(hour, minute)
+	if words == _clock_words and _time_label.text == words:
+		return
+	_clock_words = words
+	_time_label.text = words
+
+
+## Read the world clock once and hand it to `write_clock`. A body with no clock
+## keeps the UNSET placeholder rather than a fabricated 00:00.
+func _tick_clock() -> void:
+	var ws := _world_service()
+	if ws == null or not ws.has_method("get_current_hour"):
+		return
+	write_clock(int(ws.get_current_hour()), _world_minute())
+
+
+## The world's own minute. `time_changed` carries the hour only (the phase is
+## the signal's granularity), so the minutes come from the ONE clock owner
+## (`WorldService.world_time_minutes`) instead of a second UI timer that would
+## drift from the sky.
+func _world_minute() -> int:
+	var ws := _world_service()
+	if ws == null or not ("world_time_minutes" in ws):
+		return 0
+	return int(ws.get("world_time_minutes")) % 60
+
+
+## Seed the plaque from the live clock. Called when the feed connects and again
+## on the first `_process`, so a HUD built before the world clock exists still
+## reads the right hour once (and never shows the UNSET placeholder after).
+func _seed_clock() -> void:
+	if _time_label == null:
+		return
+	var ws := _world_service()
+	if ws == null or not ws.has_method("get_current_hour"):
+		return
+	write_clock(int(ws.get_current_hour()),
+		(int(ws.get("world_time_minutes")) if "world_time_minutes" in ws else 0) % 60)
+	_clock_seeded = ClockReadout.is_time(_time_label.text)
+
+
+## The service, resolved the way the connect block does (no autoload name).
+func _world_service() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	return tree.root.get_node_or_null(NodePath("WorldService"))
 
 func _on_entity_spawned(entity, _metadata) -> void:
 	if not is_instance_valid(entity):
@@ -934,13 +1130,19 @@ func _on_entity_despawned(entity, _metadata = null) -> void:
 	remove_marker(entity.entity_id)
 
 func _process(delta: float) -> void:
+	# A clock built before the world clock existed keeps the UNSET placeholder
+	# until the feed lands; one flag stops the per-frame retry once it has.
+	if not _clock_seeded:
+		_seed_clock()
 	_update_player_marker()
 	_update_marker_positions()
-	# The readout is a 2 Hz label, not a per-frame string rebuild.
+	# The readout is a 2 Hz label, not a per-frame string rebuild. The clock
+	# rides the same tick: a phase signal is not a minute hand.
 	_focus_accum += delta
 	if _focus_accum >= 0.5:
 		_focus_accum = 0.0
 		_update_focus_label()
+		_tick_clock()
 
 func _update_player_marker() -> void:
 	if not _player_marker:
@@ -976,6 +1178,65 @@ func draw_position_to_world(local_pos: Vector2) -> Vector3:
 	var rel := (local_pos - center) / maxf(_disk_scale(), 0.0001)
 	return _player_position + _view_east * rel.x - _view_north * rel.y
 
+## THE ROOM IN WHICH THE LOCAL BODY STANDS, or "" on the globe. ONE read of
+## "is the body in a room" for the minimap's room rules (the plate and the
+## markers), so the two can never disagree.
+func _local_room_zone() -> String:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return ""
+	var zm = tree.root.get_node_or_null(NodePath("ZoneManager"))
+	if zm == null or not zm.has_method("is_room_id") or not zm.has_method("get_entity_zone_id"):
+		return ""
+	var body: Node = PlayerManager.local_player if PlayerManager != null else null
+	if body == null or not is_instance_valid(body) or not ("entity_id" in body):
+		return ""
+	var zid: String = str(zm.get_entity_zone_id(body))
+	if zid == "" or not zm.is_room_id(zid):
+		return ""
+	return zid
+
+
+## A room's map shows the room's own bodies: a marker of an entity tracked
+## somewhere else (the village's NPCs, its ankhs, its gates) is not there.
+func _marker_shown_in_room(entity_id: String, room_id: String) -> bool:
+	if room_id == "":
+		return true
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return true
+	var zm = tree.root.get_node_or_null(NodePath("ZoneManager"))
+	var es = tree.root.get_node_or_null(NodePath("EntityService"))
+	if zm == null or es == null or not es.has_method("get_entity"):
+		return false
+	var ent = es.get_entity(entity_id)
+	if ent == null or not is_instance_valid(ent):
+		return false
+	return str(zm.get_entity_zone_id(ent)) == room_id
+
+
+## Does a layer toggle show this marker kind? ONE rule, read by the toggles
+## and by the room's own filter.
+func _layer_shows(marker_type: int) -> bool:
+	match marker_type:
+		MARKER_PARTY: return _show_party
+		MARKER_NPC: return _show_npcs
+		MARKER_ENEMY: return _show_enemies
+		MARKER_QUEST: return _show_quests
+		MARKER_POI: return _show_pois
+		MARKER_VENDOR: return _show_vendors
+		MARKER_WAYPOINT: return _show_waypoints
+		MARKER_PLAYER: return _show_party
+		MARKER_GATE: return _show_gates
+		MARKER_ANKH: return _show_ankhs
+		MARKER_TOWN: return _show_towns
+		MARKER_HOUSE: return _show_home
+		MARKER_SKY: return _show_sky
+		MARKER_GUILD: return _show_party
+		MARKER_PING: return true
+	return true
+
+
 func _update_marker_positions() -> void:
 	if not _marker_container:
 		return
@@ -983,6 +1244,7 @@ func _update_marker_positions() -> void:
 	var center := _minimap_size / 2.0
 	var map_scale := _disk_scale()
 	var rim := _minimap_size.x / 2.0 - 6.0
+	var room_id: String = _local_room_zone()
 
 	for entity_id in _entity_markers:
 		var data: Dictionary = _entity_markers[entity_id]
@@ -991,6 +1253,9 @@ func _update_marker_positions() -> void:
 
 		if not marker or not is_instance_valid(marker):
 			continue
+		if room_id != "":
+			marker.visible = _layer_shows(int(data.get("type", 0))) \
+				and _marker_shown_in_room(str(entity_id), room_id)
 
 		# PLAYER-RELATIVE on the local tangent plane: the disk is
 		# north-up, so screen y is -north. Body, radar bake and clicks
@@ -1135,11 +1400,13 @@ func _update_focus_label() -> void:
 			best_d = d
 			best_name = label
 	if best_name != "":
-		_focus_label.text = "%s  %d m" % [best_name, int(round(best_d))]
+		_focus_full = "%s  %d m" % [best_name, int(round(best_d))]
+		_focus_label.text = _focus_full
 		return
 	var ll: Vector2 = SphereMath.cartesian_to_spherical(
 		_view_up * SphereMath.PLANET_RADIUS_METERS, SphereMath.PLANET_RADIUS_METERS)
-	_focus_label.text = "lat %.1f  lon %.1f" % [ll.x, ll.y]
+	_focus_full = "lat %.1f  lon %.1f" % [ll.x, ll.y]
+	_focus_label.text = _focus_full
 
 func set_player_position(position: Vector3) -> void:
 	_player_position = position
@@ -1160,6 +1427,38 @@ func set_player_look(look: Vector3) -> void:
 	if look.length_squared() > 0.000001:
 		_player_look = look.normalized()
 
+## ONE OWNER for the plaque's zone row: a caller hands over a zone ID and the
+## minimap resolves the words. Before this, the row was written by two doors
+## with two different rules (`hud_integrator._get_current_zone` built a display
+## name and fell back to a made-up "Meadowhaven"; `hud_services` wrote "?" for
+## a record with no display name), so the minimap could name a different zone
+## from the one the player stood in -- a real 800x450 frame read `Dark
+## Highlands` while the hero was on the starter plains.
+func set_zone_id(zone_id: String) -> void:
+	var clean := zone_id.strip_edges()
+	var display := ""
+	if not clean.is_empty():
+		var tree := Engine.get_main_loop() as SceneTree
+		var zm = tree.root.get_node_or_null(NodePath("ZoneManager")) if tree and tree.root else null
+		if zm != null and zm.has_method("get_zone"):
+			var zone = zm.get_zone(clean)
+			if zone != null and "display_name" in zone:
+				display = str(zone.display_name)
+	set_zone_name(ZoneLabels.text(clean, display))
+
+
+## The words the plaque shows, so a gate reads the same door the label does.
+func zone_text_now() -> String:
+	return "" if _zone_label == null else _zone_label.text
+
+
+func focus_text() -> String:
+	return _focus_full
+
+
+## The settled plaque row. Kept separate from `set_zone_id` so the FULL MAP
+## (which already owns a resolved display name) has one sink and never a
+## second resolver.
 func set_zone_name(name: String) -> void:
 	if _zone_label:
 		_zone_label.text = name

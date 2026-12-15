@@ -23,11 +23,50 @@ const FragmenterScript = preload("res://core/frame/geometry/fragmenter.gd")
 # T3 state tree for persistence.
 const T3Script = preload("res://core/frame/kv/t3.gd")
 const DefinitionTreeScript = preload("res://core/frame/kv/definition_tree.gd")
+# The one source of the play radius (`synmergia/world/planet_radius`), so the
+# globe containment law never carries its own copy of 20000 (round 75).
+const ZoneShell = preload("res://core/world/zone_spawner.gd")
 
 # Spatial quantization: world units collapsed into a single address cell.
 # A quantum of 500 means coordinates within the same 500-unit cube share
 # the same quantized coordinate.
 const SPATIAL_QUANTUM: float = 500.0
+
+# A dungeon room's shell: wall thickness and the lid's height. A zone record
+# authors a radius, never a height, so the height is stated once here (see
+# `_build_room_shell`).
+const ROOM_WALL_M: float = 0.6
+const ROOM_CEILING_M: float = 8.0
+# A ROOM IS A HALL, NOT THE ZONE'S HORDE SCOPE. The zone radius (160-200 m) is
+# the ring the horde roams; a shell that big wrapped the whole spawn village in
+# a dark box (measured in the first pixel round: the hero stood on the village
+# grass inside a lid). The shell and the slab take the smaller of the two.
+const ROOM_HALL_M: float = 20.0
+# A ROOM STANDS IN ITS OWN SPACE. A dungeon is a zone RECORD, so its seat was
+# derived in the base zone's own space: the slab landed on the floor line under
+# the village meadow (measured live: slab y 0, meadow in the same x/z y ~5), and
+# the physics pushed a seated body out of the hall onto grass while the boss
+# stood on ground the room did not own. A room now stands a stated depth BELOW
+# the floor it derived from, where no terrain is drawn and no zone claims the
+# place. THE DEPTH IS THE RECORD'S (`ZoneData.instance_room_depth`): a depth
+# counted at runtime (one storey per live instance id) moved the same dungeon on
+# every visit, so a room now answers the same floor line every time.
+# The room's entry shield, named ONCE: the grant writes this reason and the exit
+# reads it back, so the two doors cannot disagree. DeathFeatures owns the
+# `match` case that makes the reason block a hit.
+const ROOM_ENTRY_REASON: String = "instance_entry"
+# A ROOM'S BOSS STANDS ON ITS OWN SLOT. Two live rooms of the SAME dungeon share
+# one floor line (the record owns the height), so their bosses would stand on
+# one point. Each live room of a base zone takes a free LATERAL slot around the
+# derived seat: slot 0 is the seat itself, and the y never moves.
+const ROOM_SLOT_STEP_M: float = 5.0
+# Slots walk a 60 degree ring; past six they take a wider ring. The room's slab
+# half-span is ROOM_HALL_M, so a ring past ROOM_SLOT_MAX_M would stand a boss in
+# the air: the point law wraps into the safe rings, and the door refuses a room
+# when every safe slot is taken rather than stack two bosses on one point.
+const ROOM_SLOT_RING: int = 6
+const ROOM_SLOT_MAX_M: float = ROOM_HALL_M - 2.5
+
 
 # Zone types
 enum ZoneType {
@@ -50,6 +89,21 @@ var _enemies_in_zone: Dictionary = {}
 # Instances (instance_id -> instance data)
 var _instances: Dictionary = {}
 var _next_instance_id: int = 1
+# Each live room's floor slab (instance_id -> StaticBody3D). Two rooms of the
+# same dungeon share one slab, so this is a POINTER into `_room_lines`, not the
+# owner. Kept out of the instance RECORD because that record is persisted by
+# duplication.
+var _room_floors: Dictionary = {}
+# Each live room's own shell (instance_id -> Node3D). Kept out of the instance
+# RECORD for the same reason the floor is: that record is persisted by
+# duplication, and a node is not data.
+var _room_shells: Dictionary = {}
+# One slab and one shell per FLOOR LINE (line key -> {slab, shell, rooms}). A
+# room's line comes from its record now, so two live rooms of the SAME dungeon
+# stand on one line and share one set of geometry; the two maps above are
+# pointers into this table, not owners of the nodes.
+var _room_lines: Dictionary = {}
+
 
 # Zone transitions for seamless world (zone_id -> [connected_zone_ids])
 var _zone_neighbors: Dictionary = {}
@@ -557,6 +611,18 @@ func entity_exit_zone(entity) -> bool:
 	if zone_id == "":
 		return false
 
+	# Leaving a ROOM gives the body back its world: drop the room frame the
+	# join door declared, or a hero keeps standing on +Y after it walks out of
+	# a dungeon and the globe's radial never returns. A globe zone never had
+	# the declaration, so this stays a no-op outside rooms.
+	if is_room_id(zone_id):
+		if "planar_seat" in entity:
+			entity.planar_seat = false
+		# The entry shield belongs to the ROOM, so it goes with it: a body that
+		# walks straight back out must not carry a dungeon's grace into the
+		# world (or into a bout, where a full block would swallow a duel).
+		revoke_room_entry_shield(entity)
+
 	var zone = _zones.get(zone_id)
 	_entity_zones.erase(entity.entity_id)
 
@@ -623,6 +689,14 @@ func create_instance(base_zone_id: String, owner_id: String = "") -> String:
 		GameLog.warn("ZoneManager: Cannot create instance, base zone %s not found" % base_zone_id)
 		return ""
 
+	# THE ROOM'S OWN SLOT, not a storey: the record owns the height, so two live
+	# rooms of one dungeon need a LATERAL mark to keep their bosses apart. A full
+	# ring refuses the room BY NAME: a boss in the air is worse than a queue.
+	var slot: int = _next_room_slot(base_zone_id)
+	if slot < 0:
+		GameLog.warn("ZoneManager: no floor-safe boss slot is free for '%s' (all %d slots taken)" % [
+			base_zone_id, max_room_slots()])
+		return ""
 	var instance_id = "instance_%d" % _next_instance_id
 	_next_instance_id += 1
 
@@ -633,6 +707,7 @@ func create_instance(base_zone_id: String, owner_id: String = "") -> String:
 		"zone_data": base_zone.duplicate(true),
 		"players": [],
 		"enemies": [],
+		"room_slot": slot,
 		"created_at": Time.get_ticks_msec()
 	}
 
@@ -642,11 +717,219 @@ func create_instance(base_zone_id: String, owner_id: String = "") -> String:
 
 	_instances[instance_id] = instance_data
 	register_zone(instance_data.zone_data)
+	_build_room_floor(instance_id, instance_data.zone_data)
 	_persist_instances()
 
 	instance_created.emit(instance_id, instance_data.zone_data)
 	GameLog.info("ZoneManager: Created instance %s from %s" % [instance_id, base_zone_id])
 	return instance_id
+
+## A DUNGEON ROOM NEEDS A FLOOR OF ITS OWN. A dungeon is a zone record, not a
+## scene: the body the seat door puts at the floor line had nothing under it,
+## so it fell out of the world (measured in `test_dungeon_seat` P8: y -4.6 ->
+## -71.6 in two seconds, `is_on_floor` false). The slab is the room's own data
+## -- its derived seat, its own radius, top face exactly on the contract's
+## floor line -- and it is freed with the last room on that line.
+##
+## The slab's TOP FACE is the room's own floor line: the room space point that
+## `resolve_zone_or_room` answers and the seat door moves bodies to, so feet,
+## boss and slab can never be measured against two different sheets.
+##
+## An ARENA room gets none: it is a scene (`arena_instance.gd`) that builds its
+## own `ArenaFloor`. The first cut of this law built a slab for every room, and
+## a pixel round caught the coliseum's 240 m plate lying invisibly 2 m over the
+## spawn village -- a floor over a place nobody is in.
+func _build_room_floor(instance_id: String, zone_data) -> void:
+	if not _room_is_dungeon(zone_data):
+		return
+	# A DUNGEON MUST AUTHOR ITS DEPTH. The slab used to follow a per-room storey,
+	# so it could never land on the base ground; a record that forgets
+	# `instance_room_depth` would now lay the hall over the village meadow. Name
+	# it instead of drawing a floor over a place nobody is in.
+	if _room_depth_of(zone_data) <= 0.0:
+		GameLog.warn("ZoneManager: dungeon room %s authors no instance_room_depth, so it gets no floor" % instance_id)
+		return
+	var radius := _radius_of(zone_data)
+	var seat := _room_seat(zone_data)
+	if radius <= 0.0 or str(seat.get("refusal", "")) != "":
+		GameLog.warn("ZoneManager: room %s gets no floor: %s" % [instance_id,
+			("radius %.1f" % radius) if radius <= 0.0 else str(seat.get("refusal", ""))])
+		return
+	var point: Vector3 = seat.get("position", Vector3.ZERO)
+	var ink: Color = _room_ink(zone_data)
+	var span: float = minf(radius, ROOM_HALL_M)
+	var line_key := _room_line_key(point, span, ink)
+	var line: Dictionary = _room_lines.get(line_key, {})
+	if line.is_empty():
+		var made := _make_room_slab(instance_id, point, span, ink)
+		if made == null:
+			return
+		line = {
+			"slab": made,
+			"shell": _build_room_shell(instance_id, point, span, ink),
+			"rooms": {},
+		}
+		_room_lines[line_key] = line
+	var rooms: Dictionary = line.get("rooms", {})
+	rooms[instance_id] = true
+	_room_floors[instance_id] = line["slab"]
+	_room_shells[instance_id] = line["shell"]
+
+
+## Build the slab every room on this floor line stands on. Kept apart from the
+## line bookkeeping so a shared line is built ONCE.
+func _make_room_slab(instance_id: String, point: Vector3, span: float, ink: Color) -> StaticBody3D:
+	var tree := get_tree()
+	if tree == null:
+		return null
+	var host: Node = tree.current_scene if tree.current_scene != null else tree.root
+	if host == null:
+		return null
+	var slab := StaticBody3D.new()
+	slab.name = "RoomFloor_%s" % instance_id
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.0 * span, 1.0, 2.0 * span)
+	col.shape = box
+	# The floor line is the TOP face, so the slab hangs under it.
+	col.position = Vector3(0.0, -0.5, 0.0)
+	slab.add_child(col)
+	# A collision plate draws nothing, so the room also gets a floor SURFACE on
+	# the very same line: a frame of a seated body must show the ground it stands
+	# on, not empty space under it.
+	var floor_mesh := MeshInstance3D.new()
+	floor_mesh.name = "RoomFloorMesh"
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(2.0 * span, 2.0 * span)
+	floor_mesh.mesh = plane
+	floor_mesh.material_override = _room_material(ink.darkened(0.25))
+	floor_mesh.position = Vector3(0.0, 0.01, 0.0)
+	slab.add_child(floor_mesh)
+	host.add_child(slab)
+	slab.global_position = point
+	return slab
+
+
+## The key of a room FLOOR LINE: the point to the centimetre, the hall span and
+## the room ink. Two live rooms of one dungeon answer one key, so they share one
+## slab and one shell instead of stacking two collision plates and z-fighting
+## walls on the same line.
+func _room_line_key(point: Vector3, span: float, ink: Color) -> String:
+	return "%d:%d:%d|%.2f|%s" % [roundi(point.x * 100.0), roundi(point.y * 100.0),
+		roundi(point.z * 100.0), span, ink.to_html(false)]
+
+
+## Free a room's line only when the LAST room standing on it leaves. A room that
+## leaves a shared line must not take the floor of the room still standing there.
+func _free_room_line(instance_id: String, slab, shell) -> void:
+	if slab == null and shell == null:
+		return
+	for key in _room_lines.keys():
+		var line: Dictionary = _room_lines[key]
+		if line.get("slab", null) != slab or line.get("shell", null) != shell:
+			continue
+		var rooms: Dictionary = line.get("rooms", {})
+		rooms.erase(instance_id)
+		if not rooms.is_empty():
+			return
+		if slab != null and is_instance_valid(slab):
+			slab.queue_free()
+		if shell != null and is_instance_valid(shell):
+			shell.queue_free()
+		_room_lines.erase(key)
+		return
+
+
+## Is this room a DUNGEON room -- a zone with no scene of its own? The answer
+## is the record's own horde id: a dungeon declares one, an arena never does
+## (ELIMINATION's mode value is 0, the schema default, so instance_mode cannot
+## separate them). ONE read of that discriminator, shared by the floor and the
+## shell, so a future room kind cannot get half of the geometry.
+func _room_is_dungeon(zone_data) -> bool:
+	return zone_data != null and ("horde_config_id" in zone_data) \
+		and str(zone_data.horde_config_id) != ""
+
+
+## A ROOM MUST READ AS A ROOM. The floor alone left a seated body standing on a
+## bare plate in open space (measured in a pixel round: the frame showed the
+## plate, the sky and nothing else). Four walls stand on the slab's own edge so
+## a body cannot walk off it, and one lid closes the top. Cheap on purpose: six
+## boxes, built once, no per-frame work.
+##
+## SIZE: the SMALLER of the room's authored `zone_radius` (200 m for Gloamwood
+## Depths, 160 m for the Sunken Vault -- `bounds` is null in both records) and
+## `ROOM_HALL_M`, because the zone radius is the ring the HORDE roams, not a
+## hall: a shell that big wrapped the spawn village in a dark box. The HEIGHT is
+## not authored anywhere in a zone record, so the lid is one constant here.
+##
+## INK: the room's own `ambient_light_color` (green for the depths, blue for the
+## vault), lifted so the walls read in a room that has no sun. No second
+## palette: the tint is the record's and nothing else.
+func _build_room_shell(instance_id: String, point: Vector3, hall: float, ink: Color) -> Node3D:
+	var tree := get_tree()
+	if tree == null:
+		return null
+	var host: Node = tree.current_scene if tree.current_scene != null else tree.root
+	if host == null:
+		return null
+	var shell := Node3D.new()
+	shell.name = "RoomShell_%s" % instance_id
+	host.add_child(shell)
+	shell.global_position = point
+	var mat := _room_material(ink)
+	var t: float = ROOM_WALL_M
+	var reach: float = hall + t * 0.5
+	var span: float = 2.0 * hall + 2.0 * t
+	var sides := [
+		["Wall_North", Vector3(0.0, ROOM_CEILING_M * 0.5, -reach), Vector3(span, ROOM_CEILING_M, t)],
+		["Wall_South", Vector3(0.0, ROOM_CEILING_M * 0.5, reach), Vector3(span, ROOM_CEILING_M, t)],
+		["Wall_East", Vector3(reach, ROOM_CEILING_M * 0.5, 0.0), Vector3(t, ROOM_CEILING_M, span)],
+		["Wall_West", Vector3(-reach, ROOM_CEILING_M * 0.5, 0.0), Vector3(t, ROOM_CEILING_M, span)],
+	]
+	for side in sides:
+		var wall := StaticBody3D.new()
+		wall.name = str(side[0])
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = side[2]
+		shape.shape = box
+		wall.add_child(shape)
+		var mesh := MeshInstance3D.new()
+		var box_mesh := BoxMesh.new()
+		box_mesh.size = side[2]
+		mesh.mesh = box_mesh
+		mesh.material_override = mat
+		wall.add_child(mesh)
+		shell.add_child(wall)
+		wall.position = side[1]
+	# The lid is drawn only: a body that cannot walk off the slab cannot reach it.
+	var lid := MeshInstance3D.new()
+	lid.name = "Ceiling"
+	var lid_mesh := BoxMesh.new()
+	lid_mesh.size = Vector3(span, t, span)
+	lid.mesh = lid_mesh
+	lid.material_override = mat
+	lid.position = Vector3(0.0, ROOM_CEILING_M + t * 0.5, 0.0)
+	shell.add_child(lid)
+	return shell
+
+
+## The one material a room's geometry wears: the room record's ambient tint,
+## kept rough so it reads as stone and never as a light.
+func _room_material(ink: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = ink
+	mat.roughness = 1.0
+	return mat
+
+
+## The room's ink, from its own record. A record without one gets the neutral
+## grey the contract's ambient default states.
+func _room_ink(zone_data) -> Color:
+	if zone_data != null and "ambient_light_color" in zone_data:
+		return (zone_data.ambient_light_color as Color).lightened(0.35)
+	return Color(0.5, 0.5, 0.5)
+
 
 ## Destroy an instance
 func destroy_instance(instance_id: String) -> bool:
@@ -671,6 +954,14 @@ func destroy_instance(instance_id: String) -> bool:
 	_zones.erase(instance_id)
 	_players_in_zone.erase(instance_id)
 	_enemies_in_zone.erase(instance_id)
+	# A room's slab and shell can be SHARED with another live room of the same
+	# dungeon (one floor line, one set of geometry), so the geometry is freed by
+	# the line, not by this room: the last room to leave it frees it.
+	var slab = _room_floors.get(instance_id)
+	var shell = _room_shells.get(instance_id)
+	_room_floors.erase(instance_id)
+	_room_shells.erase(instance_id)
+	_free_room_line(instance_id, slab, shell)
 	_persist_instances()
 
 	instance_destroyed.emit(instance_id)
@@ -725,6 +1016,9 @@ func is_instance_cleared(instance_id: String) -> bool:
 ##   base_zone_id the zone id the answer is about
 ##   seat        Vector3 -- the room's shelf-derived floor, or the zone's
 ##               authored bind point (falling back to its centre)
+##   slot        int -- a room's lateral slot among the live rooms of its base
+##               zone (0 for a zone, and for the first room on a line)
+##   boss_seat   Vector3 -- where a room's boss stands: `seat` moved to `slot`
 ##   radius      float -- the zone's authored radius, 0.0 when it has none
 ##   refusal     a named reason when the id resolves to nothing honest
 func resolve_zone_or_room(id: String) -> Dictionary:
@@ -733,6 +1027,8 @@ func resolve_zone_or_room(id: String) -> Dictionary:
 		"zone": null,
 		"base_zone_id": "",
 		"seat": Vector3.ZERO,
+		"slot": 0,
+		"boss_seat": Vector3.ZERO,
 		"radius": 0.0,
 		"refusal": "",
 	}
@@ -752,12 +1048,19 @@ func resolve_zone_or_room(id: String) -> Dictionary:
 			answer["refusal"] = "room '%s' names base zone '%s', which is not authored" % [id, base_id]
 			return answer
 		answer["zone"] = base_zone
-		answer["radius"] = _radius_of(base_zone)
-		var seat := _room_seat(base_zone)
+		# THE ROOM'S OWN RECORD IS THE GEOMETRY SOURCE: `_build_room_floor` lays
+		# the slab from the room's `zone_data` duplicate, so the seat and radius
+		# answered here must come from that same record, not the base's copy.
+		var room_zone = room.get("zone_data", base_zone)
+		answer["radius"] = _radius_of(room_zone)
+		var seat := _room_seat(room_zone)
 		if str(seat.get("refusal", "")) != "":
 			answer["refusal"] = "room '%s' has no honest seat: %s" % [id, str(seat["refusal"])]
 			return answer
 		answer["seat"] = seat.get("position", Vector3.ZERO)
+		var slot: int = int(room.get("room_slot", 0))
+		answer["slot"] = slot
+		answer["boss_seat"] = room_slot_point(answer["seat"], slot)
 		return answer
 	var zone = get_zone(id)
 	if zone == null:
@@ -768,12 +1071,34 @@ func resolve_zone_or_room(id: String) -> Dictionary:
 	answer["base_zone_id"] = id
 	answer["radius"] = _radius_of(zone)
 	answer["seat"] = _zone_seat_of(zone)
+	answer["boss_seat"] = answer["seat"]
 	return answer
 
 
 ## Is this id a live room? The question `get_zone()` cannot answer.
 func is_room_id(id: String) -> bool:
 	return not _instances.get(id, {}).is_empty()
+
+
+## Does this BODY stand in a live room? ONE read of "the body is in a room"
+## for the laws that must not treat a room as a world region: the seamless
+## entry check, the zone re-assert, the seamless transition door and the
+## world render (the room is its own space) all ask here.
+func is_body_in_room(entity) -> bool:
+	if entity == null or not is_instance_valid(entity) or not ("entity_id" in entity):
+		return false
+	var zone_id: String = str(_entity_zones.get(entity.entity_id, ""))
+	return zone_id != "" and is_room_id(zone_id)
+
+
+## Is this zone id a ROOM frame (an instanced zone, planar by contract)? The
+## one question the spawn door and the seat door both ask, so neither keeps its
+## own copy of "what an instanced zone means".
+func is_room_zone(zone_id: String) -> bool:
+	var zone = _zones.get(zone_id)
+	if zone == null or not ("is_instanced" in zone):
+		return false
+	return bool(zone.is_instanced)
 
 
 ## The ZONE a character boots into for `id`: a ROOM answers the base zone it was
@@ -791,8 +1116,14 @@ func boot_zone_id(id: String) -> String:
 
 
 ## A room's floor is DERIVED from its base zone's shelf by SpawnService -- the
-## one law that already places an instance boss. A room with nothing to derive
-## from refuses rather than handing back the world origin.
+## one law that already places an instance boss -- and then dropped into the
+## ROOM's own space by the depth the record authors. A room with nothing to
+## derive from refuses rather than handing back the world origin.
+##
+## The drop is the RECORD's, not a count: `instance_room_depth` is authored per
+## zone, so the same dungeon answers the same floor line on every visit. A
+## record that authors no depth (an ARENA, whose scene owns its floor) keeps the
+## seat it derived: zero means "no room space of its own", not an error.
 func _room_seat(base_zone) -> Dictionary:
 	var ss = get_node_or_null("/root/SpawnService")
 	if ss == null or not ss.has_method("instance_boss_position"):
@@ -800,7 +1131,112 @@ func _room_seat(base_zone) -> Dictionary:
 	var placed: Dictionary = ss.instance_boss_position(base_zone)
 	if str(placed.get("refusal", "")) != "":
 		return {"position": Vector3.ZERO, "refusal": str(placed["refusal"])}
-	return {"position": placed.get("position", Vector3.ZERO), "refusal": ""}
+	var point: Vector3 = placed.get("position", Vector3.ZERO)
+	return {"position": room_space_point(point, _room_depth_of(base_zone)), "refusal": ""}
+
+
+## How deep this zone's room stands under the seat it derives: the record's own
+## authored number. ONE read, clamped, so a negative or absent value can never
+## lift a room above its ground.
+func _room_depth_of(zone) -> float:
+	if zone != null and "instance_room_depth" in zone:
+		return maxf(float(zone.instance_room_depth), 0.0)
+	return 0.0
+
+
+## THE ROOM'S OWN SPACE: the point a room derives in its base zone, dropped by
+## the depth that zone's record authors. The x/z stay the dungeon's, so a room is
+## still found where the map says it is; the y is the room's own floor line,
+## where no terrain is drawn. A depth of zero keeps the derived point unchanged.
+func room_space_point(zone_point: Vector3, depth_m: float = 0.0) -> Vector3:
+	return Vector3(zone_point.x, zone_point.y - depth_m, zone_point.z)
+
+
+## The lateral point a live room's boss stands on: slot 0 is the room seat, and
+## each further slot steps 5 m around it (60 degrees apart, a wider ring past
+## six). The height is never touched -- the record owns the floor line, so two
+## rooms on one line keep the same y and never stack their bosses. A stored slot
+## past the safe rings WRAPS into the last one, so no room can answer a point
+## past the slab (the door refuses the room instead of minting such a slot).
+func room_slot_point(seat: Vector3, slot: int) -> Vector3:
+	if slot <= 0:
+		return seat
+	var rings: int = int(floor(ROOM_SLOT_MAX_M / ROOM_SLOT_STEP_M))
+	if rings <= 0:
+		return seat
+	var index: int = mini(slot - 1, ROOM_SLOT_RING * rings - 1)
+	var ring: int = int(index / ROOM_SLOT_RING)
+	var step: int = index % ROOM_SLOT_RING
+	var angle: float = TAU * float(step) / float(ROOM_SLOT_RING)
+	var reach: float = minf(ROOM_SLOT_STEP_M * float(ring + 1), ROOM_SLOT_MAX_M)
+	return seat + Vector3(cos(angle) * reach, 0.0, sin(angle) * reach)
+
+
+## How many live rooms of one dungeon can stand a boss ON the floor: the safe
+## rings times the slots on each. A new room past this is refused by name.
+func max_room_slots() -> int:
+	var rings: int = int(floor(ROOM_SLOT_MAX_M / ROOM_SLOT_STEP_M))
+	return maxi(ROOM_SLOT_RING * rings, 1)
+
+
+## The first free lateral slot among the live rooms of one base zone. A room
+## keeps its slot for life, so a boss never moves under a body already fighting
+## it; a destroyed room's slot is free for the next visit.
+func _next_room_slot(base_zone_id: String) -> int:
+	var used: Dictionary = {}
+	for id in _instances.keys():
+		var other: Dictionary = _instances[id]
+		if str(other.get("base_zone_id", "")) != base_zone_id:
+			continue
+		used[int(other.get("room_slot", 0))] = true
+	var slot: int = 0
+	while used.has(slot):
+		slot += 1
+	if slot >= max_room_slots():
+		return -1
+	return slot
+
+
+## Do these two bodies share a space? A body tracked in a ROOM shares that room
+## and nothing else: two live rooms of one dungeon stand on one floor line, so
+## distance cannot answer it. An UNTRACKED body is not a place claim (a
+## scripted stub, a body not yet registered), so it shares the space it stands
+## in; a body tracked in an open zone does not share a room.
+func same_space(a, b) -> bool:
+	var za: String = _tracked_zone_of(a)
+	var zb: String = _tracked_zone_of(b)
+	var ra: String = za if is_room_id(za) else ""
+	var rb: String = zb if is_room_id(zb) else ""
+	if ra != "" and rb != "":
+		return ra == rb
+	if ra != "" and zb != "":
+		return false
+	if rb != "" and za != "":
+		return false
+	return true
+
+
+## Why a blow from `attacker` may not land on `defender`, or "" when it may.
+## THE ROOM IS THE WHOLE OF THE FIGHT: a hit may not cross a room's door in
+## either direction, and a body in the open world is not part of a room's
+## fight. A null or untracked source is not a place claim, so it never answers
+## here (a trap, an environment hazard, a scripted killer).
+func damage_refusal(attacker, defender) -> String:
+	if attacker == null or defender == null:
+		return ""
+	if not is_instance_valid(attacker) or not is_instance_valid(defender):
+		return ""
+	if same_space(attacker, defender):
+		return ""
+	# A NAME, not a sentence: the one caller only asks whether a refusal exists.
+	return "cross_room"
+
+
+## The zone a body is tracked in, or "" when it is tracked by nobody.
+func _tracked_zone_of(body) -> String:
+	if body == null or not is_instance_valid(body) or not ("entity_id" in body):
+		return ""
+	return str(_entity_zones.get(str(body.entity_id), ""))
 
 
 ## A zone's authored bind point is where a body stands in it; its centre is the
@@ -895,6 +1331,126 @@ func add_to_instance(entity, instance_id: String) -> bool:
 		return false
 	instance_data.players.append(entity)
 	return true
+
+
+## Seat a body INSIDE a room: join its roster, put it on the room floor and
+## declare the room frame. The join ALONE is bookkeeping -- the Rooms board's
+## join leaves a hero where it stands -- so a declaration made there would be
+## a claim about a place the body is not in. Measured live: a hero that only
+## joined stood on +Y while still over the globe and fell out of the world.
+## The door that MOVES the body is the door that knows the frame.
+##
+## A zero `point` means "the room's own seat": the door resolves it, so a room
+## with no honest floor refuses BY NAME instead of declaring a frame over a
+## place it cannot name.
+func seat_in_instance(entity, instance_id: String, point: Vector3 = Vector3.ZERO) -> bool:
+	# A body the roster cannot name is refused here, not by an engine error in
+	# `_entity_zones.get(entity.entity_id)`: a plain Node3D handed to this door
+	# used to raise "Invalid access to property 'entity_id'" and answer false.
+	if entity == null or not is_instance_valid(entity) or not ("entity_id" in entity):
+		GameLog.debug("ZoneManager: no body to seat in '%s'" % instance_id)
+		return false
+	if not is_room_id(instance_id):
+		GameLog.debug("ZoneManager: '%s' is not a live room to seat a body in" % instance_id)
+		return false
+	var place: Vector3 = point
+	if place.is_zero_approx():
+		var room: Dictionary = resolve_zone_or_room(instance_id)
+		if str(room.get("refusal", "")) != "":
+			GameLog.warn("ZoneManager: cannot seat '%s' in '%s': %s" % [
+				str(entity.entity_id), instance_id, str(room["refusal"])])
+			return false
+		place = room.get("seat", Vector3.ZERO)
+	# A body already standing in this room is moved, not joined twice: the
+	# join door calls this after it booked the roster, and a second append
+	# would burn a second seat against capacity.
+	var own: String = str(_entity_zones.get(entity.entity_id, ""))
+	if own != instance_id:
+		if not add_to_instance(entity, instance_id):
+			return false
+		# ONE body, ONE room. A hop from room A to room B used to leave the
+		# body on A's roster too, so one body burned a seat in both rooms
+		# (measured: 1 + 1 = 2 against a 5-seat cap). The join happens FIRST so
+		# a refusal cannot strip the body of the seat it already holds.
+		if is_room_id(own):
+			var previous: Dictionary = _instances.get(own, {})
+			var rows: Array = previous.get("players", [])
+			rows.erase(entity)
+			previous["players"] = rows
+	if entity is Node3D:
+		(entity as Node3D).global_position = place
+	declare_room_frame(entity)
+	# The id is what tells the grant this is a DUNGEON: a bout body carries no
+	# entry shield, because an arena is PvP with its own start countdown.
+	grant_room_entry_shield(entity, instance_id)
+	return true
+
+
+## A ROOM'S BOSS STANDS ON THE LANDING POINT -- its own seat -- so a body the
+## seat door moves in is hit before it can read the room. Measured live: a
+## level-10 hero pressed Join on Gloamwood Depths and died to The Clockwork
+## Saint in ONE 395-damage hit, about a second after the join.
+##
+## The door therefore grants the game's OWN shield (`DeathFeatures.
+## grant_invincibility`, the law a respawn already uses), never a lowered boss
+## and never a second immune flag. The boss still hits the moment the shield
+## ends -- the frame lane measured a 5 s shield ending before a slow client had
+## taken its picture, so the room's entry shield is 10 s (a respawn's is 5).
+const ROOM_ENTRY_GRACE_S: float = 10.0
+
+## The entry shield, public because TWO doors grant it in order: the dungeon
+## front door (`InstanceService.join_dungeon`) BEFORE it books the caller, and
+## the seat door after it moves it. The gap between them is real: a booked body
+## that still stands on the meadow is already on the room's roster, and the
+## room's boss reads that roster -- measured live, a 984-damage hit landed on a
+## hero that had not been moved yet.
+##
+## A BOUT GETS NONE. An arena is PvP with its own start countdown, so an entry
+## shield there would swallow the first ten seconds of a duel -- the seat door
+## serves both kinds of room, so the grant asks the room's OWN record which one
+## it is (the horde discriminator, the same read the floor and the shell use).
+func grant_room_entry_shield(entity, zone_or_room: String = "") -> void:
+	if zone_or_room != "":
+		var resolved: Dictionary = resolve_zone_or_room(zone_or_room)
+		if not _room_is_dungeon(resolved.get("zone")):
+			return
+	var df = get_node_or_null("/root/DeathFeatures")
+	if df == null or not df.has_method("grant_invincibility"):
+		return
+	var id: String = str(entity.get("entity_id"))
+	if id == "":
+		return
+	df.grant_invincibility(id, ROOM_ENTRY_GRACE_S, ROOM_ENTRY_REASON)
+
+
+## Take the ROOM's shield back, and only the room's: a respawn or safe-zone
+## shield that outlives the visit keeps its own reason and its own rule. Silent
+## when DeathFeatures cannot name the reason it holds (an older service).
+func revoke_room_entry_shield(entity) -> void:
+	if entity == null or not is_instance_valid(entity) or not ("entity_id" in entity):
+		return
+	var df = get_node_or_null("/root/DeathFeatures")
+	if df == null or not df.has_method("invincibility_reason") \
+			or not df.has_method("remove_invincibility"):
+		return
+	var id: String = str(entity.entity_id)
+	if id == "" or str(df.invincibility_reason(id)) != ROOM_ENTRY_REASON:
+		return
+	df.remove_invincibility(id, "left_room")
+
+
+## The room frame, declared ONCE on the body. A dungeon has no room NODE: a
+## seated hero keeps rendering as a child of the globe scene (the
+## floating-origin anchor), so nothing above it says "room" and
+## `SeatLaw.planet_owner` hands it the globe's radial. Measured: the hero stood
+## 90 deg off the room floor. Two doors call this -- SpawnService for a body
+## spawned INTO a room, `seat_in_instance` for a body that WALKS in -- so the
+## spawned and the seated cases can never disagree.
+func declare_room_frame(entity) -> void:
+	if entity == null or not is_instance_valid(entity):
+		return
+	if "planar_seat" in entity:
+		entity.planar_seat = true
 
 ## Get nearby zones using spatial proximity (SpatialFragmenter primary, Euclidean fallback)
 func get_nearby_zones(from_zone_id: String, max_distance: float = -1.0) -> Array:
@@ -1074,6 +1630,21 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 	if current_zone == null:
 		return null
 
+	# A ROOM IS NOT A WORLD REGION. A body tracked in a dungeon stands in the
+	# room's own space, which no zone disc covers, so the gap fallback adopted a
+	# seated hero back into a world zone (measured: a hero at y -160 lost the
+	# room frame and was re-homed to gull island in the settle frames). The room
+	# has its own exit door; the seam law never moves a body out of one.
+	if is_body_in_room(entity):
+		return null
+
+	# A body inside a bout/spectate room is in ROOM coordinates. No world
+	# region decision applies to it, and the room's own position must never
+	# become a world claim. It keeps the zone it walked in with; the return
+	# to the globe re-checks it by position.
+	if _in_room_scope(entity):
+		return null
+
 	# Overlap resolution (anti flip-flop storm): shipped zone regions
 	# overlap heavily (concentric discs around the origin), so several
 	# zones claim the same position and the losers used to re-claim the
@@ -1094,7 +1665,7 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 	if entity is Node3D and not entity.is_inside_tree():
 		return null
 	var entity_pos: Vector3 = entity.global_position
-	if current_zone.contains_position(entity_pos):
+	if _zone_holds(current_zone, entity_pos, entity):
 		# A region holds the body again: any fallback decision is stale.
 		_seam_gap_reports.erase(entity.entity_id)
 		_seam_gap_log_keys.erase(entity.entity_id)
@@ -1111,7 +1682,7 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 	for zone in claimants:
 		if zone.id == current_zone_id:
 			continue
-		if not zone.contains_position(entity_pos):
+		if not _zone_holds(zone, entity_pos, entity):
 			continue
 		if best_zone == null or _zone_claims_better(zone, best_zone):
 			best_zone = zone
@@ -1177,10 +1748,59 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 					var zone_addr: int = get_zone_spatial_address(zone_id)
 					if zone_addr != 0 and _spatial_fragmenter.is_ancestor(zone_addr, entity_addr):
 						var zone = _zones.get(zone_id)
-						if zone and zone.contains_position(pos):
+						if zone and _zone_holds(zone, pos, entity):
 							return zone
 
 	return null
+
+## The shell a body stands on, for the GLOBE containment law (round 75).
+##
+## A globe body is a point on a shell: its |position| is the planet radius plus
+## the terrain under it, so `ZoneData.contains_position` (a distance from the
+## PLANET CENTRE) measures how HIGH a body stands, not where it stands. A zone
+## disc on a globe is an ARC around its seat, and `contains_surface` needs the
+## radius to turn an angle into ground metres.
+##
+## The body states its shell by WHERE IT STANDS, not by a field: a probe body
+## carries a default `planet_radius` (100 m) and a test may position it with
+## planar coordinates, so trusting the field would judge a flat 5,500 m point
+## as if it stood on a 100 m planet (measured: it made `test_zone_seam`'s gap
+## point "inside" Haven).
+##
+## A globe body sits ON the shell: its |position| is the world radius plus the
+## terrain under it, so it lies within a band of it. `SHELL_BAND_MIN_M` covers
+## the 100 m bench (relief ~60 m), and 5% covers a 20 km world's towers and
+## sea troughs. A planar position sits at hundreds or thousands of metres from
+## the origin, which is nowhere near a 20 km shell.
+## 0 means "judge this position with the planar disc law": a room, a subworld
+## camp and every probe with synthetic planar coordinates get it.
+const SHELL_BAND_MIN_M: float = 200.0
+const SHELL_BAND_FRACTION: float = 0.05
+
+
+func _body_shell_radius(pos: Vector3) -> float:
+	var radius: float = ZoneShell.world_radius()
+	var band: float = maxf(SHELL_BAND_MIN_M, radius * SHELL_BAND_FRACTION)
+	if absf(pos.length() - radius) <= band:
+		return radius
+	return 0.0
+
+
+## Does `zone` hold this body? The ONE containment question every claim path
+## asks, so the globe law cannot be right in one caller and stale in another.
+##
+## PUBLIC read for a caller outside the manager (the gateway landing warning in
+## `WorldService`): it resolves the shell from the POSITION, so the caller never
+## needs to know a radius and never carries a second copy of the band law.
+func holds_position(zone: ZoneData, pos: Vector3) -> bool:
+	return _zone_holds(zone, pos, null)
+
+
+func _zone_holds(zone: ZoneData, pos: Vector3, _entity) -> bool:
+	if zone == null:
+		return false
+	return zone.contains_surface(pos, _body_shell_radius(pos))
+
 
 ## The point a zone's fallback authority radiates from: its BIND POINT (the
 ## seat round 9 derived for every zone), else the mean of its spawn points,
@@ -1284,6 +1904,44 @@ func _zone_is_planar(zone: ZoneData) -> bool:
 	var wid := str(zone.world_id)
 	return wid.is_empty() or wid == "main"
 
+## The render-scope authority, resolved once. A body inside a bout or
+## spectate room renders under the ROOM's root, so its coordinates are room
+## coordinates, not world ones.
+var _scope_service: Node = null
+
+
+func _room_scope_service() -> Node:
+	if _scope_service != null and is_instance_valid(_scope_service):
+		return _scope_service
+	var ml := Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree):
+		return null
+	_scope_service = (ml as SceneTree).root.get_node_or_null("ScopeService")
+	return _scope_service
+
+
+## Is this body inside a bout or spectate room? Zone discs are WORLD geometry;
+## a room body stands in room geometry, so matching it against a disc invents a
+## world zone it is not in. Measured (round 62): a fighter carried into the
+## coliseum was claimed by zone_gull_island -- the 250 m disc that happened to
+## contain the room -- and kept that claim after the return, so every
+## zone-scoped read answered for the wrong zone. The zone a room body holds is
+## the one it walked in with; the return puts it back there.
+func _in_room_scope(entity) -> bool:
+	if entity == null or not is_instance_valid(entity):
+		return false
+	if not ("entity_id" in entity):
+		return false
+	var scope := _room_scope_service()
+	if scope == null:
+		return false
+	var pid := str(entity.entity_id)
+	if scope.has_method("is_in_bout_scope") and bool(scope.is_in_bout_scope(pid)):
+		return true
+	if scope.has_method("is_spectating") and bool(scope.is_spectating(pid)):
+		return true
+	return false
+
 ## Perform seamless transition
 ## `announce` is false for a CORRECTION (the boot's own re-assert): the roster
 ## moves, the player is not told they walked anywhere. A real walk keeps the
@@ -1300,6 +1958,17 @@ func perform_seamless_transition(entity, to_zone, announce := true) -> bool:
 
 	var from_zone = _zones.get(_entity_zones.get(entity.entity_id, ""))
 	if from_zone == null:
+		return false
+
+	# THE SEAM DOOR NEVER MOVES A ROOM BODY. A room is its own space; its own
+	# doors (leave_room, the AFK/dwell return, destroy_instance) are the only
+	# ways out. Measured live (round 137): the boot zone's re-assert ran after a
+	# join and moved a hero from instance_0 into zone_village_center while it
+	# stood in the room -- the HUD, the minimap and the room's shield fell back
+	# to the open world.
+	if is_body_in_room(entity):
+		GameLog.debug("ZoneManager: %s stands in a room; the seam door does not move it" % \
+			str(entity.get("display_name")))
 		return false
 
 	# SECURITY: Cancel any active locks on teleport
@@ -1354,9 +2023,13 @@ func reassert_zone(entity, zone_id: String, announce := false) -> bool:
 		return false
 	if str(_entity_zones.get(entity.entity_id, "")) == zone_id:
 		return false
+	# A ROOM IS NOT A WORLD REGION: the boot's own re-assert must never pull a
+	# hero out of the room it joined (round-137 live receipt: it did, 3 s in).
+	if is_body_in_room(entity):
+		return false
 	if not (entity is Node3D) or not (entity as Node3D).is_inside_tree():
 		return false
-	if not zone.contains_position((entity as Node3D).global_position):
+	if not _zone_holds(zone, (entity as Node3D).global_position, entity):
 		return false
 	return perform_seamless_transition(entity, zone, announce)
 
@@ -1455,6 +2128,11 @@ func _detect_zone_entries_spatial(entities: Array) -> void:
 		if _entity_zones.has(entity.entity_id):
 			continue
 
+		# A room body has no world position to claim against (see
+		# _in_room_scope): room coordinates are not world coordinates.
+		if _in_room_scope(entity):
+			continue
+
 		# Entities torn out of the tree (scene change, despawn race) still
 		# sit in the registry for a frame or two; global_position on them
 		# throws "!is_inside_tree()" engine errors every physics tick and
@@ -1476,7 +2154,7 @@ func _detect_zone_entries_spatial(entities: Array) -> void:
 
 			if entity_addr != 0 and _spatial_fragmenter.is_ancestor(zone_addr, entity_addr):
 				var zone = _zones.get(probe[0])
-				if zone and zone.contains_position(pos) and _zone_is_planar(zone):
+				if zone and _zone_is_planar(zone) and _zone_holds(zone, pos, entity):
 					found_zone = zone
 					break
 
@@ -1498,6 +2176,11 @@ func _detect_zone_entries_fallback(entities: Array) -> void:
 		if _entity_zones.has(entity.entity_id):
 			continue
 
+		# A room body has no world position to claim against (see
+		# _in_room_scope): room coordinates are not world coordinates.
+		if _in_room_scope(entity):
+			continue
+
 		var pos: Vector3 = entity.global_position
 		var best_zone: ZoneData = null
 
@@ -1513,7 +2196,7 @@ func _detect_zone_entries_fallback(entities: Array) -> void:
 				continue
 			if not _zone_is_planar(zone):
 				continue
-			if zone.contains_position(pos):
+			if _zone_holds(zone, pos, entity):
 				if best_zone == null or _zone_claims_better(zone, best_zone):
 					best_zone = zone
 

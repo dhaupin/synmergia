@@ -167,7 +167,11 @@ func _test_actions() -> void:
 		if bound != want:
 			wrong.append("%s bound %d, wanted %d" % [action, bound, want])
 	_ok("boot applied every saved keycode into InputMap", wrong.is_empty(), ", ".join(wrong))
-	_ok("the mouse-bound row owns no key event", no_key == ["key_attack"],
+	# RESTATED (round 101): `key_attack` was the one mouse-only row, so this
+	# leg asserted `no_key == ["key_attack"]`. That WAS the defect -- a
+	# keyboard player could cast 1-8 but could not swing -- and the row now
+	# authors Z, so the honest claim is that NOTHING is mouse-only any more.
+	_ok("no binding is mouse-only any more (attack takes Z)", no_key.is_empty(),
 		"no-key rows: %s" % ", ".join(no_key))
 	_ok("attack exists as an action anyway", InputMap.has_action("attack"))
 

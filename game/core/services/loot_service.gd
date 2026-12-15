@@ -6,6 +6,19 @@ const QoSService = preload("res://core/autoload/qos_service.gd")
 const DictStore = preload("res://adapters/persistence/dict_store.gd")
 
 const LootTable = preload("res://core/schemas/loot_table.gd")
+
+## THE world's one reward chain. Every roll that can move a player's purse draws
+## a scoped stream from it: the kill-money roll (KillRewards) and every loot
+## table (this service, LootDrop). It is a CosmicRng -- the frame's master
+## entropy chain -- so a SEEDED run replays exactly and a live run stays
+## unpredictable. Measured before this (labs/mvp-status.md): the same slice
+## ended on 1173 and then 1425 gold with no code change, because KillRewards
+## used the global `randi_range` and each `roll_drop(null)` built its own
+## randomized generator.
+const CosmicRngScript = preload("res://core/frame/srv/cosmic_rng.gd")
+var _reward_rng = null
+var _reward_rolls: int = 0
+
 # Active loot rolls (loot_id -> loot data)
 var _active_loot: Dictionary = {}
 
@@ -36,8 +49,39 @@ signal loot_need_before_greed_started(loot_id: String, eligible_players: Array)
 signal loot_distributed(loot_id: String, distributions: Dictionary)
 
 func _ready() -> void:
+	_ensure_reward_rng()
 	_load_player_loot()
 	GameLog.info("LootService: Ready")
+
+
+## The chain, built on first use: a script-mode LootService is never in a tree,
+## so `_ready` may not have run before the first roll.
+func _ensure_reward_rng() -> void:
+	if _reward_rng == null:
+		# A live session keeps real randomness: the chain is stirred at boot.
+		_reward_rng = CosmicRngScript.new()
+
+
+## ONE scoped stream per reward roll. The roll index is part of the scope, so
+## two kills never share a sequence (a fixed scope would pay the same gold ten
+## times) and the Nth roll of a run is the Nth roll of a replay.
+func reward_rng(scope: String = "reward") -> RandomNumberGenerator:
+	_ensure_reward_rng()
+	_reward_rolls += 1
+	return _reward_rng.stream_for("%s/%d" % [scope, _reward_rolls])
+
+
+## Fix the chain. A test or the vertical slice calls this ONCE at boot, and the
+## same seed then pays the same purse twice. A live session never calls it.
+func use_deterministic_rewards(seed_value: int = 1) -> void:
+	_reward_rng = CosmicRngScript.new(true)
+	_reward_rng.stir("reward_seed", seed_value)
+	_reward_rolls = 0
+
+
+## Receipt: how many reward rolls this session has drawn.
+func reward_roll_count() -> int:
+	return _reward_rolls
 
 ## Create loot from enemy death
 ## The ward gate seam (labs/prd-ward-gate.md): embargoed items never
@@ -56,7 +100,7 @@ func _filter_embargoed(items: Array) -> Array:
 func create_loot(source_id: String, loot_table: LootTable, player_level: int = 1, context: Dictionary = {}) -> String:
 	var loot_id := "loot_%s_%d" % [source_id, Time.get_ticks_msec()]
 
-	var result := loot_table.roll_drop()
+	var result := loot_table.roll_drop(reward_rng("loot/%s" % source_id))
 	result["items"] = _filter_embargoed(result["items"])
 	var dropped: bool = bool(result["got_any"]) \
 		and (not result["items"].is_empty() or not result["currency"].is_empty())

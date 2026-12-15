@@ -27,6 +27,11 @@ const QUEST_ID := "quest_wolves_hunt"
 var _fails: Array = []
 var _passes := 0
 var _beat := "boot"
+## A slice's `stages()` may call `_finish()` itself (an early return after a
+## beat that could not be staged), and `_run()` calls it again afterwards.
+## Without this latch the verdict printed TWICE -- "=== VERTICAL SLICE: 19/19
+## beats passed ===" on two consecutive lines, which reads like two runs.
+var _finished := false
 
 var _globe: Node = null
 var _player: Node = null
@@ -189,6 +194,9 @@ func _on_emote_started(_pid: String, _id: String, _clip: String) -> void:
 
 
 func _finish() -> void:
+	if _finished:
+		return
+	_finished = true
 	if _emote_svc != null and _emote_svc.emote_started.is_connected(_on_emote_started):
 		_emote_svc.emote_started.disconnect(_on_emote_started)
 	print("")
@@ -284,9 +292,17 @@ func _kill_one(enemy_id: String, zone_id: String) -> Dictionary:
 	if mob == null or not is_instance_valid(mob):
 		return {"ok": false, "reason": "spawn returned no body"}
 	await _wait_registered(mob)
-	mob.take_damage(999999, _player)
+	# A body that is ALREADY DEAD (or already gone) satisfies "it is not alive"
+	# without ever running the death chain, so a beat that only asks that one
+	# question cannot tell a kill from a cleanup. Report the health the body
+	# held before the blow, so the caller can tell the two apart.
+	var hp_before: int = _body_health(mob) if is_instance_valid(mob) else 0
+	var killed_by_us: bool = is_instance_valid(mob) and mob.is_alive()
+	if killed_by_us:
+		mob.take_damage(999999, _player)
 	await _wait(0.05)
-	return {"ok": (not is_instance_valid(mob)) or (not mob.is_alive())}
+	return {"ok": (not is_instance_valid(mob)) or (not mob.is_alive()),
+		"hp_before": hp_before, "killed_by_us": killed_by_us}
 
 
 ## Create a dungeon room, working around the instance rate limit (a burst of

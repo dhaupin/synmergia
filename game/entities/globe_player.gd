@@ -59,6 +59,24 @@ func _touch_activity() -> void:
 	if acct != "":
 		svc.touch(acct)
 
+## The DUNGEON AFK clock's movement leg (InstanceService's session ledger,
+## not the account ActivityService above): real displacement resets it, so a
+## hero walking in a room is never returned home as idle. A body held against
+## a wall does not move and does not reset the clock -- movement is the claim.
+const ROOM_ACTIVITY_STEP_M: float = 0.05
+var _room_activity_pos: Vector3 = Vector3.ZERO
+var _room_activity_seen: bool = false
+
+func _note_room_activity_from_movement() -> void:
+	if not _room_activity_seen:
+		_room_activity_seen = true
+		_room_activity_pos = global_position
+		return
+	if global_position.distance_to(_room_activity_pos) < ROOM_ACTIVITY_STEP_M:
+		return
+	_room_activity_pos = global_position
+	Entity.note_instance_activity(self)
+
 func _ds() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("DataService")) if tree and tree.root else null
@@ -78,6 +96,8 @@ func _ground_loot() -> Node:
 ## The toast kinds the Concord-loop interact legs use (mirrors the
 ## planar controller's NotifKind preload).
 const NotifKind = preload("res://core/notifications/notification_kind.gd").NotifKind
+## The world nameplate law (compose + tint + the one "NameLabel" node).
+const FloatingName = preload("res://entities/floating_name.gd")
 
 const GRAVITY_DEFAULT: float = 20.0
 const WALK_SPEED_DEFAULT: float = 6.0
@@ -485,8 +505,13 @@ func _validate_movement() -> void:
 	if _wading and not _wade_stamp_live:
 		_wade_stamp_live = true
 
+## The seat's up, read through the ONE law (`SeatLaw.planet_up`): the world the
+## body stands in answers the frame, so the body's own copy of the centre can
+## never disagree with the globe it walks. (The radial POSITION math above still
+## reads `planet_center` directly: a position needs a centre, an up needs a
+## frame, and only the frame has a second source to lose.)
 func planet_up() -> Vector3:
-	return (global_position - planet_center).normalized()
+	return SeatLaw.planet_up(self)
 
 
 ## Distance from the planet center to this body's collision center.
@@ -500,6 +525,16 @@ func planet_distance() -> float:
 ## never touches the globe path when false (locked decision 3 holds:
 ## instances never change the globe's radial ground).
 var planar_mode: bool = false
+
+## THE SEAT DECLARATION (the round-122 law, player half). A body that stands
+## in a PLANAR room carries this flag, set ONCE by the door that knows the
+## zone: `ZoneManager.add_to_instance` for a dungeon join, the room root for
+## an arena. A dungeon has no room NODE -- the joined hero keeps rendering as
+## a child of the globe scene -- so the body itself must say what place it is
+## in. Without the flag `SeatLaw.planet_up` hands it the globe's radial and
+## the hero stands 90 deg off the room floor, and the surface snap pulls it
+## back out to the planet. Measured in `test_dungeon_seat` P legs.
+var planar_seat: bool = false
 
 ## S12 glider: the state machine lives in the frame primitive; this
 ## body feeds it altitude + up and applies its vertical speed. The
@@ -724,6 +759,10 @@ func _ready() -> void:
 	if is_local_player and pm != null and pm.has_method("set_local_player"):
 		pm.set_local_player(self)
 	_adopt_local_seat.call_deferred()
+	# THE PLAYER'S OWN NAMEPLATE (round 115): text and title colour, restamped
+	# when either changes. Deferred because the entity id and the TitleService
+	# are both read, and neither is guaranteed at this line.
+	_setup_title_plate.call_deferred()
 	# THE CONCORD-LOOP INTERACT (planar-retirement Step 1): listen to the
 	# shared InputManager's "interact" action so E / gamepad A / touch ACT
 	# reaches the world's interactables (ancient doors, concord stones).
@@ -801,6 +840,21 @@ func clear_virtual_input() -> void:
 ## Does this body currently read virtual (agent) input rather than Input?
 func has_virtual_input() -> bool:
 	return _virtual_input_on
+
+
+## The body's move input in the Input.get_vector convention (x = strafe right,
+## y = negative forward). A virtual (agent) stick owns the body while it is on;
+## else the InputManager merge (touch/controller/keyboard) reads, and a boot
+## with no manager falls back to the keyboard defaults. ONE reader for both
+## movement branches, so a room body and a globe body can never disagree about
+## whose stick they feel.
+func _move_input() -> Vector2:
+	if _virtual_input_on:
+		return Vector2(_virtual_move.x, -_virtual_move.y)
+	var im := _im()
+	if im != null:
+		return im.get_movement_input()
+	return Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 
 ## Queue a one-shot action for this body. The next input poll consumes it as
 ## a just-pressed edge; queued actions are never read by another body.
@@ -891,13 +945,152 @@ func _call_deferred_stamp() -> void:
 		)
 
 
+## A CREATURE'S SOLID BODY IS AN OBSTACLE, NEVER GROUND.
+##
+## `move_and_slide` calls any contact whose normal is inside the floor cone a
+## floor, and a capsule's shoulder tilts up inside that cone: a body pressed
+## against a room boss, or dropped on it, came to rest ON the capsule --
+## measured: the hero at y -116.04, 3.96 m above the room floor (-120.00), with
+## `on_floor` true. The room's slab is the ground; a creature's hitbox blocks a
+## body and pushes it. Answers the horizontal way OUT (a unit vector) when a
+## creature is what supports this frame, else Vector3.ZERO.
+##
+## The support is read from this frame's up-facing slide contacts, or -- on a
+## floor-snap frame, which Godot applies with NO slide contact -- from a short
+## probe straight down under the feet. Without the probe the shove fired every
+## other frame and a chasing boss kept up with it (measured: the body surfed
+## the boss at the boss's own 3 m/s).
+func _creature_off(up: Vector3) -> Vector3:
+	var support: Node3D = null
+	for i in range(get_slide_collision_count()):
+		var c := get_slide_collision(i)
+		if c.get_normal().dot(up) <= 0.15:
+			# A side contact is an ordinary wall: move_and_slide owns it.
+			continue
+		support = c.get_collider() as Node3D
+		break
+	if support == null and is_on_floor():
+		var space := get_world_3d().direct_space_state
+		if space != null:
+			var q := PhysicsRayQueryParameters3D.create(
+				global_position + up * 0.3, global_position - up * 0.3,
+				collision_mask, [get_rid()])
+			var hit: Dictionary = space.intersect_ray(q)
+			if not hit.is_empty():
+				support = hit.get("collider") as Node3D
+	if not _is_creature_body(support):
+		return Vector3.ZERO
+	# Leave along the line from the creature's own axis.
+	var flat: Vector3 = global_position - support.global_position
+	flat -= up * flat.dot(up)
+	if flat.length_squared() < 0.0001:
+		flat = -global_transform.basis.z
+		flat -= up * flat.dot(up)
+	if flat.length_squared() < 0.0001:
+		flat = global_transform.basis.x
+	return flat.normalized()
+
+
+## Is this collision collider a creature's own solid body? An enemy marks
+## itself with the `enemies` group, and its hitbox StaticBody3D is its child.
+func _is_creature_body(collider) -> bool:
+	if collider == null or not (collider is Node):
+		return false
+	var node: Node = collider
+	if node.is_in_group("enemies"):
+		return true
+	var parent: Node = node.get_parent()
+	return parent != null and parent.is_in_group("enemies")
+
+
+## A CREATURE THAT WALKS INTO A STANDING BODY PUSHES IT.
+##
+## A creature's solid body is a StaticBody3D, and a still CharacterBody3D is not
+## moved by a static shape sliding into it: measured, a room boss crossed
+## 4.5 m into a standing hero and the hero moved 0.00 m. The player's own
+## contact law resolves the overlap sideways, along the line between the two
+## axes -- never up -- so a boss shoulders a body aside instead of standing
+## inside it. Answers the push for this frame (zero when nothing overlaps).
+func _push_out_of_creatures(up: Vector3) -> Vector3:
+	var shape_node := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if shape_node == null or shape_node.shape == null:
+		return Vector3.ZERO
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return Vector3.ZERO
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape_node.shape
+	q.transform = shape_node.global_transform
+	q.collision_mask = collision_mask
+	q.exclude = [get_rid()]
+	var hits: Array = space.intersect_shape(q, 8)
+	var own_r: float = _shape_flat_radius(shape_node.shape)
+	for hit in hits:
+		var other: Node3D = hit.get("collider") as Node3D
+		if not _is_creature_body(other):
+			continue
+		var other_r: float = _creature_flat_radius(other)
+		if other_r <= 0.0:
+			continue
+		var flat: Vector3 = global_position - other.global_position
+		flat -= up * flat.dot(up)
+		var gap: float = flat.length()
+		var need: float = own_r + other_r
+		if gap >= need:
+			continue
+		if gap < 0.0001:
+			flat = -global_transform.basis.z
+			flat -= up * flat.dot(up)
+			if flat.length_squared() < 0.0001:
+				flat = global_transform.basis.x
+		return flat.normalized() * (need - gap + 0.01)
+	return Vector3.ZERO
+
+
+## The flat (x/z) radius of a collision shape a body really carries.
+func _shape_flat_radius(shape: Shape3D) -> float:
+	if shape is CapsuleShape3D:
+		return (shape as CapsuleShape3D).radius
+	if shape is CylinderShape3D:
+		return (shape as CylinderShape3D).radius
+	if shape is SphereShape3D:
+		return (shape as SphereShape3D).radius
+	if shape is BoxShape3D:
+		var box: BoxShape3D = shape
+		return maxf(box.size.x, box.size.z) * 0.5
+	return 0.4
+
+
+## The flat radius of a creature's solid body: the first shaped CollisionShape3D
+## under its hitbox StaticBody3D (or under the creature itself).
+func _creature_flat_radius(body: Node3D) -> float:
+	if body == null:
+		return 0.0
+	for c in body.get_children():
+		if c is CollisionShape3D and (c as CollisionShape3D).shape != null:
+			return _shape_flat_radius((c as CollisionShape3D).shape)
+		if c is Node3D:
+			for cc in c.get_children():
+				if cc is CollisionShape3D and (cc as CollisionShape3D).shape != null:
+					return _shape_flat_radius((cc as CollisionShape3D).shape)
+	return 0.0
+
+
 func _physics_process(delta: float) -> void:
 	_prune_queued_actions()
+	_note_room_activity_from_movement()
 	_tick_spawn_facing(delta)
 	# The species body's clip, selected from THIS body's horizontal speed by
 	# the rigstruct contract (idle / walk / run bands, not a boolean). A no-op
-	# when no model mounted.
-	_update_body_model_anim(Vector3(velocity.x, 0.0, velocity.z).length())
+	# when no model mounted. Horizontal is the body's OWN ground plane: on the
+	# globe the spawn stands at the +X pole, so a world-XZ read (x, 0, z) was
+	# nearly perpendicular to the walk and dropped the real speed by cos(tilt)
+	# -- measured on the slice: sprinting at 9.49 m/s along the surface read
+	# 7.09 m/s (the walk band) and the run clip never played. SeatLaw.planet_up
+	# answers the radial on the globe and world +Y for a planar room seat.
+	var anim_up: Vector3 = SeatLaw.planet_up(self)
+	var anim_vel: Vector3 = velocity - anim_up * velocity.dot(anim_up)
+	_update_body_model_anim(anim_vel.length())
 	# Basic-attack edge (left-click / touch ATK / gamepad): the planar body's
 	# state machine polled this; the globe body has no state machine, so the
 	# same edge drives the shared combat entry point here (both modes).
@@ -908,16 +1101,43 @@ func _physics_process(delta: float) -> void:
 	# because movement is a held action; a cheap length check per frame.
 	if is_local_player and Input.get_vector("move_left", "move_right", "move_forward", "move_back").length_squared() > 0.0001:
 		_touch_activity()
-	if planar_mode:
+	# THE SEAT DECIDES THE MOVEMENT LAW. `planar_mode` is the explicit swap
+	# flag (ScopeService owns it); the ONE seat law is the other door into the
+	# same branch, so a body that owns no planet frame stands in a room even
+	# when nothing flipped the flag. This is not only a tilt: the radial path
+	# also SNAPS the body to the planet surface, so a hero that joined a
+	# dungeon was pulled back out to the globe as well as laid on its side.
+	if planar_mode or not SeatLaw.has_planet_frame(self):
 		# Planar contract: -Y at InstanceContract.GRAVITY_FORCE, world up.
 		up_direction = Vector3.UP
+		# THE SEAT IS THE ROOM'S OWN FLOOR, and the view belongs to it. This
+		# branch used to RETURN before both the stand and the pivot rebuild, so a
+		# room kept the globe seat's tilt: the hero stood at the seat it walked
+		# in from and the camera carried that seat's roll. One law both ways.
+		SeatLaw.stand(self, Vector3.UP)
+		_place_camera_pivot(Vector3.UP, Vector3.FORWARD, Vector3.RIGHT)
 		var horizontal: Vector3 = velocity - Vector3.UP * velocity.dot(Vector3.UP)
 		var vertical: Vector3 = velocity - horizontal
-		var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		# THE STICK AND THE VIEW ARE THE BODY'S OWN. This branch read
+		# `Input.get_vector` directly and took the body's `-Z` as the camera,
+		# so an agent's virtual stick was never seen and a room body walked one
+		# fixed world direction however the camera looked: measured live,
+		# `walk_to` at a room boss closed 0.0 m of 7.47 m and timed out. The
+		# stick comes from the ONE input reader the globe branch uses, and the
+		# look frame from the camera pivot the view really hangs from.
+		var input_vec: Vector2 = _move_input()
 		var cam_dir: Vector3 = -global_transform.basis.z
+		var right: Vector3 = global_transform.basis.x
+		var room_pivot: Node3D = get_node_or_null("CameraPivot")
+		if room_pivot != null:
+			cam_dir = -room_pivot.global_transform.basis.z
+			right = room_pivot.global_transform.basis.x
 		cam_dir.y = 0.0
 		cam_dir = cam_dir.normalized() if cam_dir.length_squared() > 0.0001 else Vector3.FORWARD
-		var right: Vector3 = cam_dir.cross(Vector3.UP).normalized()
+		right.y = 0.0
+		if right.length_squared() < 0.0001:
+			right = cam_dir.cross(Vector3.UP)
+		right = right.normalized()
 		var wish: Vector3 = (cam_dir * -input_vec.y + right * input_vec.x)
 		if wish.length() > 1.0:
 			wish = wish.normalized()
@@ -925,13 +1145,40 @@ func _physics_process(delta: float) -> void:
 			horizontal = horizontal.move_toward(wish * walk_speed, walk_speed * 8.0 * delta)
 		else:
 			horizontal = horizontal.move_toward(Vector3.ZERO, walk_speed * 10.0 * delta)
-		vertical -= Vector3.DOWN * gravity_force * delta
+		# GRAVITY PULLS DOWN FROM THE ROOM FLOOR, the same shape the radial
+		# branch has (`vertical -= up * gravity_force * delta`, and the room's
+		# up IS world +Y). This line said `-= Vector3.DOWN * ...`, which
+		# ACCELERATED the body up at gravity_force: measured, a hero moved into
+		# an arena left the floor at y 2 m and climbed to y 64.9 in 150 frames.
+		# The sitting body hid it (the globe's surface snap pins a grounded
+		# body), an airborne one in a room does not.
+		vertical -= Vector3.UP * gravity_force * delta
 		velocity = horizontal + vertical
 		move_and_slide()
+		# A CREATURE IS NEVER FLOOR (see `_creature_off`): a body's solid capsule
+		# grounds nothing, so a body on a boss's back or shoulder is walked off
+		# it, sideways along the contact, and falls to the room's own floor.
+		var off: Vector3 = _creature_off(Vector3.UP)
+		if off != Vector3.ZERO:
+			# Every frame the contact lasts, so the step keeps up with a boss that
+			# chases the body it carries (a slowed step let the boss follow the
+			# body at the same 3 m/s and the body surfed the boss forever).
+			move_and_collide(off * maxf(walk_speed, 1.0) * delta)
+		else:
+			var push: Vector3 = _push_out_of_creatures(Vector3.UP)
+			if push != Vector3.ZERO:
+				move_and_collide(push)
 		return
 	var up: Vector3 = planet_up()
 	_surface_normal = up
 	up_direction = up
+	# THE STAND LAW (round 119): the hero body kept world +Y up while it walks
+	# the radial -- measured at a boot seat: its body (and its mounted model)
+	# stood 88.2 deg off its own radial, a body lying on its side. Every NPC and
+	# enemy body already derives its up from its seat; the player body is the
+	# same law, not a special case. The face is kept, so standing never spins
+	# the hero and the camera pivot (rebuilt below) is untouched.
+	SeatLaw.stand(self, up)
 	# Baseline stamina regeneration belongs to TickService now (the same
 	# rest/combat record as health and mana); this body only spends it.
 
@@ -992,16 +1239,10 @@ func _physics_process(delta: float) -> void:
 		# you look, so orbiting the view re-aims movement (walking used to
 		# pin to map north/east regardless of where the camera pointed,
 		# which read as "stuck" against invisible walls while circling).
-		var input_vec: Vector2
-		if _virtual_input_on:
-			# _virtual_move is INTUITIVE (x = strafe right, y = forward); the
-			# get_vector convention below is y-negative-forward, so negate y here
-			# and keep the single wish formula.
-			input_vec = Vector2(_virtual_move.x, -_virtual_move.y)
-		else:
-			var im := _im()
-			input_vec = im.get_movement_input() if im \
-			else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		# _virtual_move is INTUITIVE (x = strafe right, y = forward); the single
+		# input reader answers the get_vector convention (y-negative-forward), so
+		# the wish formula below stays the one formula for both branches.
+		var input_vec: Vector2 = _move_input()
 		wish = cam_fwd * (-input_vec.y) + cam_right * input_vec.x
 	if wish.length() > 1.0:
 		wish = wish.normalized()
@@ -1437,16 +1678,31 @@ func _physics_process(delta: float) -> void:
 	# when the pivot still carries the walk rig's code-built camera --
 	# a world scene that placed its own camera keeps it. No lerp: the
 	# pivot is teleported to the body every frame anyway.
-	if pivot != null and is_mounted():
+	_place_camera_pivot(up, north, east)
+
+
+## Put the camera pivot on a seat frame, then apply the look orbit: yaw around
+## the seat's up, pitch around the pivot's own right axis. Both rotations keep
+## the right axis in the horizon, so a view made here can never roll -- which is
+## why a frame shot through this camera is a receipt a reader can trust. One
+## owner for the spherical frame and the planar room frame; they differ only in
+## the three vectors (planar: east +X, up +Y, north -Z == identity).
+func _place_camera_pivot(up: Vector3, north: Vector3, east: Vector3) -> void:
+	var pivot: Node3D = get_node_or_null("CameraPivot")
+	if pivot == null:
+		return
+	# The mounted camera pulls back so the beast fits the frame (R46). Exact
+	# seat, only when the pivot still carries the walk rig's code-built camera --
+	# a world scene that placed its own camera keeps it.
+	if is_mounted():
 		var seat: Camera3D = pivot.get_node_or_null("Camera3D")
 		if seat != null and seat.position == CAMERA_SEAT:
 			seat.position = MOUNT_CAMERA_SEAT
-	if pivot:
-		var xform: Transform3D = pivot.global_transform
-		xform.basis = Basis(east, up, -north)
-		xform.basis = xform.basis.rotated(up, look_yaw)
-		xform.basis = xform.basis.rotated(xform.basis.x, look_pitch)
-		pivot.global_transform = xform
+	var xform: Transform3D = pivot.global_transform
+	xform.basis = Basis(east, up, -north)
+	xform.basis = xform.basis.rotated(up, look_yaw)
+	xform.basis = xform.basis.rotated(xform.basis.x, look_pitch)
+	pivot.global_transform = xform
 
 
 ## -- Climb internals ---------------------------------------------------
@@ -1998,6 +2254,7 @@ func _find_and_set_nearest_target() -> void:
 			best_d = d
 			nearest = e
 	if nearest == null:
+		_refuse_target_press()
 		return
 	_push_target_history()
 	tm.set_target(
@@ -2008,6 +2265,28 @@ func _find_and_set_nearest_target() -> void:
 		nearest,
 		Entity.EntityType.ENEMY)
 	is_targeting = true
+
+## Nothing to target: SAY so, instead of returning silently. Every door that
+## cycles -- Tab, Shift+Tab (whose ring empties), F2 and the touch TARGET button
+## -- lands here, so a press with an empty field answered nothing at all while
+## the targeting seat already owned the words. They are ASKED, never copied:
+## `TargetingManager.execute_action` owns the sentence (an empty seat answers
+## before it looks at the action id), so Tab, F2 and the touch button speak
+## alike and no round can drift the wording. One toast key coalesces a burst of
+## presses into one line.
+func _refuse_target_press() -> void:
+	var tm := _tm()
+	if tm == null or tm.has_target():
+		return
+	var refusal: Dictionary = tm.execute_action("")
+	var words: String = str(refusal.get("message", ""))
+	if words == "":
+		return
+	var notify := _notify_svc()
+	if notify != null and notify.has_method("notify"):
+		notify.notify(NotifKind.CUSTOM, words, "Targeting",
+			"no_target:%s" % str(entity_id), {"reason": "no_target"})
+
 
 ## Push the current target onto the local history ring (cap 8).
 func _push_target_history() -> void:
@@ -2156,7 +2435,11 @@ func _on_context_action(action_id: String, target_id: String) -> void:
 		"character_stats":
 			_open_character_stats_ui()
 		"craft":
-			_open_workbench_ui()
+			# The row is only OFFERED for an NPC that authors a station
+			# (`npc_data.get_crafting_station() >= 0`), so the door must open the
+			# bench AT that station. It always opened station 0, where a forge
+			# recipe never lists: a player at a forge saw an empty bench.
+			open_crafting_station(_crafting_station_of(target_id))
 		"loot":
 			_pickup_loot_target(target_id)
 		"pass":
@@ -2231,30 +2514,62 @@ func _open_npc_dialogue(target_id: String) -> void:
 		if gl:
 			gl.info("GlobeWorldPlayer: dialogue started with %s (%s)" % [target_id, dialogue_id])
 
+## Every quest id an NPC's `includes` name, in offering order and de-duplicated.
+##
+## The law is the union of EVERY include, because the order of an NPC's
+## offerings is not a fact a quest scan may depend on. The scan this replaces
+## broke out at the FIRST offering include whatever its type, so a quest that
+## sat behind a vendor offering never opened: eight shipped records (the
+## village blacksmith, the merchant, the jeweler, the academy trainer, the
+## herbalist's four older quests, the ferryman, the salvor and the tidewright)
+## were unreachable from the NPC menu by exactly that stop.
+##
+## Two shapes name quests: an inline `{"type": "quest", "quest_ids": [...]}`
+## (or a `ref_id` that IS a quest id), and an `{"type": "offering"}` whose
+## record under data/npc_offerings has `type = "quest"`. An offering that
+## cannot resolve names nothing and does not stop the scan.
+static func quest_ids_from_includes(includes: Array) -> Array:
+	var quest_ids: Array = []
+	for inc: Dictionary in includes:
+		var t := str(inc.get("type", ""))
+		if t == "quest":
+			var qids: Variant = inc.get("quest_ids")
+			if qids is Array:
+				for qid: Variant in qids:
+					_add_quest_id(quest_ids, str(qid))
+			else:
+				_add_quest_id(quest_ids, str(inc.get("ref_id", "")))
+		elif t == "offering":
+			var ref := str(inc.get("ref_id", ""))
+			if ref.is_empty():
+				continue
+			var path := "res://data/npc_offerings/%s.tres" % ref
+			# A dangling ref names nothing. Guard it so a data typo does not
+			# raise an engine error inside a live menu press.
+			if not FileAccess.file_exists(path):
+				continue
+			var res: Resource = load(path)
+			if res != null and str(res.get("type")) == "quest":
+				var qids2: Variant = res.get("quest_ids")
+				if qids2 is Array:
+					for qid2: Variant in qids2:
+						_add_quest_id(quest_ids, str(qid2))
+				else:
+					_add_quest_id(quest_ids, ref)
+	return quest_ids
+
+
+static func _add_quest_id(into: Array, qid: String) -> void:
+	if qid.is_empty() or into.has(qid):
+		return
+	into.append(qid)
+
+
 func _open_npc_quests(target_id: String) -> void:
 	var npc_data = _npc_data_for_target(target_id)
 	if npc_data == null:
 		return
-	var quest_ids: Array = []
-	for inc: Dictionary in npc_data.includes:
-		var t := str(inc.get("type", ""))
-		if t == "quest":
-			# Inline shape: quest_ids array. Ref shape: the ref_id IS the
-			# quest id (data/quests/<ref_id>.tres carries it as its own id).
-			var qids: Variant = inc.get("quest_ids")
-			if qids is Array:
-				quest_ids = qids
-			elif str(inc.get("ref_id", "")) != "":
-				quest_ids = [str(inc.get("ref_id"))]
-			if not quest_ids.is_empty():
-				break
-		if t == "offering":
-			var res := load("res://data/npc_offerings/%s.tres" % str(inc.get("ref_id", "")))
-			if res != null and str(res.get("type")) == "quest":
-				var qids2: Variant = res.get("quest_ids")
-				if qids2 is Array:
-					quest_ids = qids2
-				break
+	var quest_ids: Array = quest_ids_from_includes(npc_data.includes)
 	if quest_ids.is_empty():
 		return
 	var mm := _mmgr()
@@ -2320,13 +2635,33 @@ func _open_blacksmith_ui() -> void:
 	_blacksmith_ui.set_inventory(inventory_component)
 	_blacksmith_ui.open_for_player(entity_id if entity_id != "" else str(name))
 
-func _open_workbench_ui() -> void:
+## THE ONE crafting-station door. The context menu's Craft row and an NPC's
+## forge/workbench offering both come through here, at the STATION the record
+## authors (`NPCOffering.service_params.station`; 1 = forge, 2 = workbench).
+## The bench is one cached node, so a second press re-opens it at the station
+## the new press names instead of stacking a second panel.
+func open_crafting_station(station: int) -> void:
 	if _workbench_ui == null:
 		var WorkbenchUI = load("res://ui/components/workbench_ui.gd")
 		_workbench_ui = WorkbenchUI.new()
 		add_child(_workbench_ui)
 	_workbench_ui.set_inventory(inventory_component)
-	_workbench_ui.open_for_player(entity_id if entity_id != "" else str(name), 0)
+	_workbench_ui.open_for_player(entity_id if entity_id != "" else str(name), maxi(station, 0))
+
+## The station the context menu's TARGET authors (RecipeData.Station; -1 when
+## it hosts none). The menu reads the same record to decide whether to offer the
+## Craft row at all, so the door and the row can never disagree.
+func _crafting_station_of(target_id: String) -> int:
+	var info = _current_target_info()
+	if info == null or info.id != target_id or info.entity_type != Entity.EntityType.NPC:
+		return -1
+	var nd = info.npc_data if "npc_data" in info else null
+	if nd == null or not nd.has_method("get_crafting_station"):
+		return -1
+	return int(nd.get_crafting_station())
+
+func _open_workbench_ui() -> void:
+	open_crafting_station(0)
 
 ## The skill academy panel (the NPC menu's Skill Academy leg). Opens with the
 ## player's character data + inventory skill books, mirroring the planar
@@ -2653,4 +2988,33 @@ func _nearest_in_group(group: String) -> Node3D:
 	if best == null or best_dist > CONCORD_INTERACT_RANGE:
 		return null
 	return best
+
+
+## THE PLAYER'S OWN NAMEPLATE, IN THE WORLD. Before round 115 no player plate
+## was stamped at all: `FloatingName.player_text` had no caller, so an equipped
+## title and the chosen title colour were visible only inside two panes, and a
+## player had no name over their head in the world.
+##
+## `ensure_player` is IDEMPOTENT (one "NameLabel" child), so the three title
+## signals restamp the same plate instead of stacking a second one. Every
+## connection is guarded by `is_connected`: a body that re-enters the tree must
+## not add a second handler.
+func _setup_title_plate() -> void:
+	if not is_inside_tree():
+		return
+	FloatingName.ensure_player(self)
+	var tree := Engine.get_main_loop() as SceneTree
+	var ts: Node = tree.root.get_node_or_null(NodePath("TitleService")) if tree != null and tree.root else null
+	if ts == null:
+		return
+	for sig_name in ["title_equipped", "title_unequipped", "title_color_changed"]:
+		if ts.has_signal(sig_name) and not ts.is_connected(sig_name, _on_title_plate_changed):
+			ts.connect(sig_name, _on_title_plate_changed)
+
+
+## The three title signals carry two or three args; the plate only needs to
+## know that something changed, so both shapes land here.
+func _on_title_plate_changed(_a: Variant = null, _b: Variant = null, _c: Variant = null) -> void:
+	if is_inside_tree():
+		FloatingName.ensure_player(self)
 

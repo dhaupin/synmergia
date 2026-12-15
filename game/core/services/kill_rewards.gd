@@ -129,7 +129,15 @@ static func award_kill_detailed(entity, killer) -> Dictionary:
 		xp = int(data.xp_reward)
 		gold = int(data.gold_min) if "gold_min" in data else 0
 		if "gold_max" in data and int(data.gold_max) > int(data.gold_min):
-			gold = randi_range(int(data.gold_min), int(data.gold_max))
+			# THE ONE REWARD STREAM (LootService owns it). The old global
+			# `randi_range` was seeded by nothing, so the same slice paid 1173 and
+			# then 1425 gold with no code change (labs/mvp-status.md).
+			var gold_rng = _reward_stream("kill_gold")
+			if gold_rng != null:
+				gold = gold_rng.randi_range(int(data.gold_min), int(data.gold_max))
+			else:
+				# A bare boot with no LootService still pays, just not replayably.
+				gold = randi_range(int(data.gold_min), int(data.gold_max))
 		# Optional per-enemy gold multiplier if a schema adds one later.
 	elif "level" in entity:
 		# Deterministic fallback so every enemy pays something.
@@ -375,6 +383,16 @@ static func _entity_service() -> Node:
 ## they simply do not exist, and null is the correct, graceful answer.
 ## (Never fall back to the bare identifier here: that is the documented
 ## source of --script-mode runtime noise.)
+## The ONE reward stream. LootService owns the chain (it is the service already
+## on the drop path) and answers a scoped, replayable generator per roll: the
+## same seed pays the same gold twice, which is what a purse claim needs.
+static func _reward_stream(scope: String):
+	var loot = _resolve_autoload("LootService")
+	if loot != null and loot.has_method("reward_rng"):
+		return loot.reward_rng(scope)
+	return null
+
+
 static func _resolve_autoload(autoload_name: String) -> Node:
 	var ml := Engine.get_main_loop()
 	if ml == null or not (ml is SceneTree):

@@ -23,6 +23,7 @@ zone_id = "zone_village_center"
 includes = [
     {"type": "offering", "ref_id": "vendor_smithy_iron"},
     {"type": "offering", "ref_id": "blacksmith_service"},
+    {"type": "offering", "ref_id": "forge_service"},
     {"type": "dialogue", "dialogue_id": "blacksmith_village_intro"},
     {"type": "quest", "quest_ids": ["quest_intro_core_npcs", "quest_copper_seam"]}
 ]

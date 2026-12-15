@@ -94,12 +94,6 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 					if current_size > 0:
 						label.add_theme_font_size_override("font_size", int(current_size * scale))
 
-func _on_open() -> void:
-	pass
-
-func _on_close() -> void:
-	pass
-
 func _build_keybinds() -> void:
 	_keybinds = []
 	for i in range(SLOTS_PER_BAR):

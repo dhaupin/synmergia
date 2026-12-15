@@ -43,6 +43,10 @@ var _reset_handles: Dictionary = {}
 var _queued_resets: Dictionary = {}
 ## The last cadence refusal this service gave, in words a caller can print.
 var last_reset_refusal: String = ""
+## The last accept/turn-in refusal this service gave, in words a caller can
+## print. A door that answered only `false` left the player with nothing to
+## read: the dialogue action logged "choice FAILED" and no reason (round 74).
+var last_refusal: String = ""
 
 ## Signals
 signal quest_accepted(player_id: String, quest_id: String)
@@ -73,6 +77,56 @@ const MAX_QUEST_NAME_LENGTH: int = 64
 ## milestone signal, one step of GLIDE_QUEST_STEP meters per credit.
 const GLIDE_QUEST_TARGET: String = "glide_distance"
 
+## THE BRIDGED OBJECTIVE TYPES -- the ONE list of types a live event can
+## advance. `is_objective_type_bridged()` is its only read, `accept_refusal()`
+## refuses a quest whose objective is NOT in it (BY NAME), and
+## `test_quest_bridge_coverage` asserts this list agrees with the wiring in this
+## file, so a bridge that is added without a row (or a row without a bridge) is
+## red rather than silent.
+##
+## Round 103 wired three more, each onto an event the game ALREADY emits:
+##   REACH_LEVEL  <- PlayerManager.level_up (the local body's own level change)
+##   USE_ITEM     <- InventoryService.item_used (the consume door's own signal)
+##   ACHIEVE_STEP <- AchievementService.achievement_unlocked (a completed step)
+## ESCORT, DEFEND and DELIVER stay OUT: nothing in the world emits an escort
+## start/finish, a defended-objective tick or an item handed to an NPC, and a
+## bridge over a guessed event would be a counter that lies.
+const BRIDGED_OBJECTIVE_TYPES := [
+	QuestData.ObjectiveType.KILL,
+	QuestData.ObjectiveType.COLLECT,
+	QuestData.ObjectiveType.EXPLORE,
+	QuestData.ObjectiveType.TALK,
+	QuestData.ObjectiveType.CRAFT,
+	QuestData.ObjectiveType.RECORD_INSIGHT,
+	QuestData.ObjectiveType.SWIM,
+	QuestData.ObjectiveType.GLIDE,
+	QuestData.ObjectiveType.REACH_LEVEL,
+	QuestData.ObjectiveType.USE_ITEM,
+	QuestData.ObjectiveType.ACHIEVE_STEP,
+]
+
+
+## Is this objective type one a live event can advance?
+static func is_objective_type_bridged(objective_type: int) -> bool:
+	return BRIDGED_OBJECTIVE_TYPES.has(objective_type)
+
+
+## The type's own name, read off the enum (never a second hand-typed list --
+## a GDScript enum is a Dictionary, so the name cannot drift from the value).
+static func objective_type_name(objective_type: int) -> String:
+	var key: Variant = QuestData.ObjectiveType.find_key(int(objective_type))
+	if key == null:
+		return "type %d" % int(objective_type)
+	return str(key)
+
+
+## Why a quest with an objective of this type cannot be tracked, in words;
+## empty when it can. The one read of the bridged list by the accept door.
+static func objective_type_refusal(objective_type: int) -> String:
+	if is_objective_type_bridged(objective_type):
+		return ""
+	return "This quest has an objective this build cannot count (%s)." % objective_type_name(objective_type)
+
 
 func _ready() -> void:
 	instance = self
@@ -88,6 +142,7 @@ func _ready() -> void:
 	call_deferred("_connect_swim_bridge")
 	call_deferred("_connect_glide_bridge")
 	call_deferred("_connect_craft_bridge")
+	call_deferred("_connect_milestone_bridges")
 	# The reset is NOT a poll of a day index any more. Each repeatable quest
 	# carries its own cadence (QuestData.reset_hours) and schedules it on
 	# RespawnClock -- one time line with every other return, drivable by a
@@ -169,6 +224,95 @@ func _on_craft_completed_for_quest(player_id: String, recipe_id: String, _item_i
 	if str(player_id).is_empty() or str(recipe_id).is_empty():
 		return
 	update_quest_progress(str(player_id), QuestData.ObjectiveType.CRAFT, str(recipe_id), 1)
+
+
+## ============================================================================
+## EVENT BRIDGES (milestones -> objectives): REACH_LEVEL, USE_ITEM, ACHIEVE_STEP
+## ============================================================================
+##
+## Three bridges, one per event the game ALREADY emits. Each connect is deferred
+## (PlayerManager/InventoryService/AchievementService is a later autoload than
+## this one), and each is optional through `has_signal`, the same shape as the
+## insight/swim/glide/craft bridges above.
+##
+## DATA CONTRACTS (one id style per type, no candidate fallbacks):
+##   REACH_LEVEL  the objective's target is the level in decimal ("5"). A level
+##                that JUMPS past several targets credits each one it passed.
+##   USE_ITEM     the target is the item's display_name, the same contract
+##                COLLECT uses ("Moonpetal Flower").
+##   ACHIEVE_STEP the target is the achievement id ("achievement_first_blood").
+func _connect_milestone_bridges() -> void:
+	var pm = get_node_or_null("/root/PlayerManager")
+	if pm != null and pm.has_signal("level_up") \
+			and not pm.level_up.is_connected(_on_level_up_for_quest):
+		pm.level_up.connect(_on_level_up_for_quest)
+	var inv = get_node_or_null("/root/InventoryService")
+	if inv != null and inv.has_signal("item_used") \
+			and not inv.item_used.is_connected(_on_item_used_for_quest):
+		inv.item_used.connect(_on_item_used_for_quest)
+	var ach = get_node_or_null("/root/AchievementService")
+	if ach != null and ach.has_signal("achievement_unlocked") \
+			and not ach.achievement_unlocked.is_connected(_on_achievement_unlocked_for_quest):
+		ach.achievement_unlocked.connect(_on_achievement_unlocked_for_quest)
+
+
+## REACH_LEVEL: PlayerManager.level_up fires the LOCAL body's new level, so the
+## event carries no player id. The scan is the attribution -- the same
+## best-effort shape the TALK bridge uses, made exact by update_quest_progress's
+## own target check and by its skip of an already-completed objective (a second
+## level, or a second identical event, credits nothing twice).
+func _on_level_up_for_quest(new_level: int) -> void:
+	for entry in _reach_level_entries(int(new_level)):
+		update_quest_progress(str(entry["player_id"]),
+			QuestData.ObjectiveType.REACH_LEVEL, str(entry["target"]), 1)
+
+
+## (player_id, target) pairs whose REACH_LEVEL objective this level has reached
+## and which are still incomplete.
+func _reach_level_entries(new_level: int) -> Array:
+	var out: Array = []
+	for player_id in _player_quests.keys():
+		var quests: Dictionary = _player_quests.get(player_id, {})
+		if quests.is_empty():
+			continue
+		for quest_id in quests:
+			var quest_state: Dictionary = quests[quest_id]
+			if int(quest_state.get("state", QuestData.QuestState.LOCKED)) != QuestData.QuestState.IN_PROGRESS:
+				continue
+			for obj in quest_state.get("objectives", []):
+				if int(obj.get("type", -1)) != QuestData.ObjectiveType.REACH_LEVEL:
+					continue
+				if bool(obj.get("completed", false)):
+					continue
+				var target := str(obj.get("target", ""))
+				if target.is_empty() or not target.is_valid_int():
+					continue
+				if int(target) > new_level:
+					continue
+				out.append({"player_id": str(player_id), "target": target})
+	return out
+
+
+## USE_ITEM: one use is one credit (the door's own signal fires once per use,
+## after the charge left the bag and the effects landed).
+func _on_item_used_for_quest(player_id: String, item, _applied: Array) -> void:
+	if str(player_id).is_empty() or item == null:
+		return
+	var d_val = item.get("display_name")
+	var target := "" if d_val == null else str(d_val)
+	if target.is_empty():
+		return
+	update_quest_progress(str(player_id), QuestData.ObjectiveType.USE_ITEM, target, 1)
+
+
+## ACHIEVE_STEP: a completed step of achievement progress is ONE credit, keyed
+## by the achievement id. `achievement_progressed` (25/50/75 %) is NOT the
+## credit path -- a counter that ticks on a toast bucket is a counter a player
+## can pass without doing anything.
+func _on_achievement_unlocked_for_quest(player_id: String, achievement_id: String) -> void:
+	if str(player_id).is_empty() or str(achievement_id).is_empty():
+		return
+	update_quest_progress(str(player_id), QuestData.ObjectiveType.ACHIEVE_STEP, str(achievement_id), 1)
 
 
 ## ============================================================================
@@ -806,23 +950,39 @@ func _load_quest_data(quest_id: String) -> QuestData:
 ## QUEST ACCEPTANCE
 ## ============================================================================
 
-func accept_quest(player_id: String, quest_id: String) -> bool:
-	# QoS: Rate limit quest accepts
-	if QoSService and not QoSService.rate_limit(player_id, "quest_accept"):
-		return false
-
+## Why this player cannot accept this quest, in words. An empty answer means
+## allowed. ONE law: `accept_quest` is a thin read of it, so the caller that
+## asks first and the door that acts can never disagree.
+func accept_refusal(player_id: String, quest_id: String, from_npc_id: String = "") -> String:
 	# Security: Validate quest_id format
 	if not _is_valid_quest_id(quest_id):
-		return false
+		return "That is not a quest id."
+	var quest := _load_quest_data(quest_id)
+	if quest == null:
+		return "No such quest: %s" % quest_id
 
 	var availability := check_quest_availability(player_id, quest_id)
 	if not availability.available:
-		GameLog.warn("QuestService: Cannot accept quest - %s" % availability.reason)
-		return false
+		return str(availability.reason)
 
-	var quest := _load_quest_data(quest_id)
-	if not quest:
-		return false
+	# The giver is checked ONLY when the caller knows who is speaking. A quest
+	# offered by one authored body is not offered by every NPC in the village.
+	if from_npc_id != "" and str(quest.giver_npc_id) != "" and from_npc_id != str(quest.giver_npc_id):
+		return "This quest is not offered here."
+
+	# A quest whose objective NO event can advance is a dead counter: refuse it
+	# BY NAME at the one accept door, so a designer cannot ship one and a player
+	# never carries a row that can never tick.
+	for obj in quest.objectives:
+		if not obj is Dictionary:
+			continue
+		var type_refusal := objective_type_refusal(int(obj.get("type", QuestData.ObjectiveType.KILL)))
+		if type_refusal != "":
+			return type_refusal
+
+	# The authored active cap was declared and read by nothing.
+	if _count_live_quests(player_id) >= MAX_ACTIVE_QUESTS:
+		return "You carry too many quests (%d)." % MAX_ACTIVE_QUESTS
 
 	# A repeatable quest with no authored cadence is refused by NAME: a daily
 	# that cannot come back is a data bug, and a made-up 24 h default would hide
@@ -831,8 +991,71 @@ func accept_quest(player_id: String, quest_id: String) -> bool:
 		var data_refusal := cadence_refusal(quest_id, quest)
 		if data_refusal != "":
 			last_reset_refusal = data_refusal
-			GameLog.warn("QuestService refuses to accept: %s" % data_refusal)
-			return false
+			return data_refusal
+	return ""
+
+## Why this player cannot turn this quest in, in words. An empty answer means
+## allowed; `turn_in_quest` is a thin read of it (same ONE-law shape).
+func turn_in_refusal(player_id: String, quest_id: String, by_npc_id: String = "") -> String:
+	var data: Dictionary = _player_quests.get(player_id, {})
+	if not data.has(quest_id):
+		return "You do not have this quest."
+	var state: int = int(data[quest_id].get("state", QuestData.QuestState.LOCKED))
+	if state == QuestData.QuestState.REWARDED:
+		return "This quest is already paid."
+	if state != QuestData.QuestState.COMPLETE:
+		return "This quest is not finished yet."
+	var quest: QuestData = data[quest_id].get("data")
+	if quest == null:
+		return "The record for this quest is missing."
+	# Same rule as the giver: checked only when the caller knows the body.
+	if by_npc_id != "" and str(quest.turn_in_npc_id) != "" and by_npc_id != str(quest.turn_in_npc_id):
+		return "Take this back to %s." % _npc_display(str(quest.turn_in_npc_id))
+	return ""
+
+## Quests that still hold a slot: accepted and unfinished. A REWARDED quest
+## does not count (it is history), a COMPLETE one waiting for its giver does.
+func _count_live_quests(player_id: String) -> int:
+	var count := 0
+	var data: Dictionary = _player_quests.get(player_id, {})
+	for quest_id in data:
+		var state: int = int(data[quest_id].get("state", QuestData.QuestState.LOCKED))
+		if state == QuestData.QuestState.IN_PROGRESS or state == QuestData.QuestState.COMPLETE:
+			count += 1
+	return count
+
+## The spoken name of an NPC id, falling back to a readable id.
+func _npc_display(npc_id: String) -> String:
+	if npc_id == "":
+		return "the quest giver"
+	if DataService != null:
+		var npc := DataService.get_npc(npc_id)
+		if npc != null and String(npc.display_name) != "":
+			return String(npc.display_name)
+	return npc_id.replace("_", " ").capitalize()
+
+## One refusal door: words for the caller, a warning for the log. It does NOT
+## emit quest_failed -- a refusal is not a failure, and the journal listens to
+## quest_failed to drop a row it no longer holds.
+func _refuse(player_id: String, quest_id: String, why: String) -> void:
+	last_refusal = why
+	GameLog.warn("QuestService: refused %s for %s - %s" % [quest_id, player_id, why])
+
+func accept_quest(player_id: String, quest_id: String, from_npc_id: String = "") -> bool:
+	# QoS: Rate limit quest accepts
+	if QoSService and not QoSService.rate_limit(player_id, "quest_accept"):
+		_refuse(player_id, quest_id, "Too many quests at once. Try again in a moment.")
+		return false
+
+	var why := accept_refusal(player_id, quest_id, from_npc_id)
+	if why != "":
+		_refuse(player_id, quest_id, why)
+		return false
+
+	var quest := _load_quest_data(quest_id)
+	if not quest:
+		_refuse(player_id, quest_id, "No such quest: %s" % quest_id)
+		return false
 
 	# Initialize quest state
 	if not _player_quests.has(player_id):
@@ -985,17 +1208,16 @@ func _are_all_objectives_complete(objectives: Array) -> bool:
 ## QUEST COMPLETION
 ## ============================================================================
 
-func turn_in_quest(player_id: String, quest_id: String) -> bool:
-	var player_data: Dictionary = _player_quests.get(player_id, {})
-	if not player_data.has(quest_id):
+func turn_in_quest(player_id: String, quest_id: String, by_npc_id: String = "") -> bool:
+	var why := turn_in_refusal(player_id, quest_id, by_npc_id)
+	if why != "":
+		_refuse(player_id, quest_id, why)
 		return false
 
-	var quest_state: Dictionary = player_data[quest_id]
-	if quest_state.get("state") != QuestData.QuestState.COMPLETE:
-		return false
-
+	var quest_state: Dictionary = _player_quests[player_id][quest_id]
 	var quest: QuestData = quest_state.get("data")
 	if not quest:
+		_refuse(player_id, quest_id, "The record for this quest is missing.")
 		return false
 
 	# Apply rewards
@@ -1240,6 +1462,20 @@ func objective_text(obj_type: int, target: String, current: int, required: int, 
 			return "Glide: %s m" % count
 		QuestData.ObjectiveType.RECORD_INSIGHT:
 			return "Watch the sky: %s" % count
+		# The three types round 103 wired fell through to the generic
+		# fallback, so the row a player read for the elder's own "A Steadier
+		# Hand" was "2: 0/1" -- a bare number where the verb belongs, and the
+		# announcer said "2: 0 of 1". Every bridged type now has a sentence.
+		QuestData.ObjectiveType.USE_ITEM:
+			return "Use %s: %s" % [name, count]
+		QuestData.ObjectiveType.ACHIEVE_STEP:
+			return "Unlock %s: %s" % [name, count]
+		QuestData.ObjectiveType.REACH_LEVEL:
+			# The target IS the level, and a milestone is reached once: TALK's
+			# shape (no count), not a "0/1" that means nothing.
+			return "Reach level %s" % name
+	# A CRAFT row is its recipe's own name ("Forge Copper Ingot: 0/1"): the
+	# recipe's display_name already carries the verb, so no case is added here.
 	return "%s: %s" % [name, count]
 
 
@@ -1267,6 +1503,13 @@ func _target_display(obj_type: int, target: String) -> String:
 				var recipe = DataService.get_recipe(target)
 				if recipe != null and "display_name" in recipe and String(recipe.display_name) != "":
 					return String(recipe.display_name)
+		QuestData.ObjectiveType.ACHIEVE_STEP:
+			# The target is an achievement id ("first_blood"); resolve its
+			# authored name through the one catalog instead of prettifying it.
+			if DataService != null:
+				var achievement = DataService.get_achievement(target)
+				if achievement != null and "display_name" in achievement and String(achievement.display_name) != "":
+					return String(achievement.display_name)
 	return target.replace("_", " ").capitalize()
 
 ## ============================================================================

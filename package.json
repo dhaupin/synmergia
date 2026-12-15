@@ -23,6 +23,7 @@
     "mcp:door": "node node_modules/gamestruct/bin/gamestruct.mjs mcp --door \"${DOOR_URL:-http://127.0.0.1:3789}\" --map-nodes gamestruct/adapters/synmergia",
     "test:audit-rows": "node --test scripts/test_audit_rows.mjs",
     "test:see-parity": "node --test scripts/test_see_parity.mjs",
+    "test:agent-play-rig": "node --test scripts/test_agent_play_rig.mjs",
     "verify:codex": "node scripts/verify_codex.mjs",
     "gen:relations": "node scripts/gen-relations.mjs --write",
     "docs:build": "cd docs && bundle exec jekyll build && cd .. && node node_modules/freestruct/bin/freestruct.mjs --strict",

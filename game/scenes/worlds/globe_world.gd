@@ -690,9 +690,34 @@ func _arm_prop_prefetch() -> void:
 		_prefetch_armed = true
 
 
+## THE ROOM IS ITS OWN SPACE. A dungeon room's floor line is the zone's own
+## planar point dropped by `instance_room_depth`, held in the WORLD's
+## coordinates. On the boot globe the village stands at the +X pole, so that
+## line is 120 m along the SURFACE, and the room box straddles the planet's
+## shell: the clipmap terrain and its grass drew THROUGH the room's slab and
+## walls (round-137 pixel receipt: a green terrain wall in the room). While
+## the local body stands in a room the globe and everything on it are not
+## there to draw; leaving the room puts the world back.
+var _room_hid_world: bool = false
+
+func _update_room_scope_visibility() -> void:
+	if world_root == null:
+		return
+	var in_room: bool = false
+	var zm = get_node_or_null("/root/ZoneManager")
+	if player != null and is_instance_valid(player) and ("entity_id" in player) \
+			and zm != null and zm.has_method("is_body_in_room"):
+		in_room = bool(zm.is_body_in_room(player))
+	if in_room == _room_hid_world:
+		return
+	_room_hid_world = in_room
+	world_root.visible = not in_room
+
+
 func _physics_process(delta: float) -> void:
 	if player == null:
 		return
+	_update_room_scope_visibility()
 	# Pad first: the player's move_and_slide this frame must find
 	# ground at its CURRENT position (this scene node processes before
 	# its player child).
@@ -1374,11 +1399,10 @@ var _night_refusal_logged: String = ""
 
 ## The sky phase the atmosphere is drawn at: the SAME epoch SkySun, SkyMoon
 ## and SignService read. One clock, no second accumulation.
+## The epoch read itself lives in MarkerMaterial.sky_phase (one copy), so a
+## marker prop and the atmosphere can never drift onto two clocks.
 func _sky_phase() -> float:
-	var svc := get_node_or_null("/root/SignService")
-	var epoch: float = svc.sky_epoch_days() if svc != null and svc.has_method("sky_epoch_days") \
-		else float(Time.get_unix_time_from_system()) / 86400.0
-	return fposmod(epoch, 1.0)
+	return MarkerMaterial.sky_phase()
 
 
 func _process(_delta: float) -> void:
@@ -2045,18 +2069,25 @@ func _spawn_town_npc(npc_id: String, center: Vector3, bearing_deg: float,
 	# _align_radial. NPCData.spawn_rotation is a yaw around local up:
 	# default 0 faces the plaza (inward), any authored value rotates it.
 	_align_radial(entity, dir)
-	_face_npc(entity, dir, npc_data)
+	_face_npc(entity, dir, center, npc_data)
 
 
 ## Face a placed NPC: yaw around its own local up. Default (spawn_rotation 0)
 ## looks back toward the plaza center -- inward -- so a plaza ring reads as
 ## facing the player who walks in. An authored spawn_rotation (radians) is an
 ## offset from that inward facing.
-func _face_npc(entity: Node3D, dir: Vector3, npc_data) -> void:
+func _face_npc(entity: Node3D, dir: Vector3, center: Vector3, npc_data) -> void:
 	var up: Vector3 = dir
-	var to_center: Vector3 = (-dir).slide(up)
-	if to_center.length() < 0.001:
+	# THE INWARD TANGENT (measured 2026-12-14): the old line was
+	# `(-dir).slide(up)` with `up == dir`, which is exactly the zero vector, so
+	# the guard ALWAYS fired and no town NPC was ever turned -- all 17 kept their
+	# spawn yaw and stood 89.9-90.9 deg off inward, side-on to a player walking
+	# into the plaza. The plaza centre is a DIRECTION on the sphere, so the part
+	# of it that points inward is that direction projected onto the horizon.
+	var to_center: Vector3 = center.slide(up)
+	if to_center.length_squared() < 0.000000001:
 		return
+	to_center = to_center.normalized()
 	var yaw: float = float(npc_data.get("spawn_rotation")) if "spawn_rotation" in npc_data else 0.0
 	var fwd: Vector3 = to_center.rotated(up, yaw).normalized()
 	entity.global_transform.basis = Basis.looking_at(fwd, up)

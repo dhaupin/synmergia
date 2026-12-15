@@ -19,3 +19,4 @@ use_skill_id = ""
 cooldown = 0.0
 duration = 0.0
 buff_effects = []
+opens_loot_table_id = "loot_sky_crate_daily"

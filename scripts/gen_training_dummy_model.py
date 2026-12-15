@@ -40,13 +40,11 @@ def mat(name, color, rough=0.85, metal=0.0):
     return m
 
 
-def box(name, size, loc, material, rot=(0, 0, 0)):
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc, rotation=rot)
-    o = bpy.context.active_object
-    o.name = name
-    o.scale = (size[0] / 2.0, size[1] / 2.0, size[2] / 2.0)
-    o.data.materials.append(material)
-    return o
+# Round 94: the `box()` helper that used to sit here was never CALLED -- the
+# dummy is a post, a barrel, two rope rings, an arm peg and a head (cyl, torus,
+# sphere), no boxes -- so it was deleted rather than carried as an unused copy
+# of the halving defect. A dummy that grows a box part must use
+# `scripts/model_primitives.py`.
 
 
 def cyl(name, r, depth, loc, rot=(0, 0, 0), verts=10, material=None):

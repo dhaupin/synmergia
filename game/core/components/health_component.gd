@@ -101,6 +101,14 @@ func _on_health_depleted() -> void:
 func take_damage(amount: int, source = null, damage_type: String = "physical", is_crit: bool = false) -> int:
 	if _is_dead:
 		return 0
+	# THE TIMED SHIELD A SERVICE GRANTS (a respawn, a safe zone, a room's entry
+	# grace). A player body's real door is THIS component, not Entity.
+	# take_damage, so the read is here as well; the predicate is ONE function.
+	if Entity.service_shield_blocks(get_parent(), source):
+		return 0
+	# A ROOM IS THE WHOLE OF THE FIGHT (the same static read the body door takes).
+	if Entity.room_damage_blocks(get_parent(), source):
+		return 0
 
 	# GENERAL POWER SCALING: the world's level law lands at the terminal
 	# receiver, so every path (hit table, projectile, DoT, trap) scales
@@ -117,11 +125,13 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 		for effect in owner_body.status_effects:
 			if "is_invincible" in effect and effect.is_invincible:
 				return 0
+		var before_shields: int = amount
 		for effect in owner_body.status_effects:
 			if amount <= 0:
 				break
 			if effect.has_method("absorb_damage"):
 				amount = effect.absorb_damage(amount)
+		_announce_absorb(before_shields - amount, source, damage_type)
 		if amount <= 0:
 			return 0
 
@@ -162,7 +172,13 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 		amount, armor, attacker_level, defender_level,
 		defense_multiplier, armor_multiplier, flat, power_normalized, school_resist)
 
+	# WHAT THE BODY ACTUALLY LOST is the answer (round 91). `actual_damage` is
+	# what the mitigation curve produced and the health bar clamps at zero, so
+	# an overkill must never be reported as a debt. This is the door the player
+	# body and every NPC route through (PlayerBase.take_damage returns it).
+	var health_before: int = current_health
 	current_health = max(0, current_health - actual_damage)
+	var applied_to_health: int = health_before - current_health
 	health_changed.emit(current_health, max_health, -actual_damage)
 
 	# Emit combat events
@@ -177,7 +193,7 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	if current_health <= 0:
 		die(source)
 
-	return actual_damage
+	return applied_to_health
 
 ## Deal `fraction` of `damage` back to `source`. Mirror of
 ## Entity._apply_damage_reflect: the player body is not an Entity, so its
@@ -195,6 +211,15 @@ func _apply_damage_reflect(entity, source, damage: int) -> void:
 		return
 	if source.has_method("take_damage"):
 		source.take_damage(back, entity, StatId.REFLECT_SCHOOL)
+
+## Tell the HUD a shield pool took `absorbed` (see Entity._announce_absorb).
+## The player body is not an Entity, so the component speaks for itself.
+func _announce_absorb(absorbed: int, source, damage_type: String) -> void:
+	if absorbed <= 0:
+		return
+	var hub := _hub()
+	if hub and hub.has_signal("damage_absorbed"):
+		hub.emit_signal("damage_absorbed", source, get_parent(), absorbed, damage_type)
 
 ## Heal
 func heal(amount: int, source: Entity = null) -> int:

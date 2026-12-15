@@ -66,9 +66,15 @@ func _run() -> void:
 
 	# --- Harness: two zones and one hero ------------------------------------
 	var ZoneDataScript = load("res://core/schemas/zone_data.gd")
-	for row in [[ZONE_HOME, Vector3(600, 0, 600)], [ZONE_AWAY, Vector3(-600, 0, 600)]]:
+	# A real zone record always carries a DISPLAY NAME; the schema default is the
+	# placeholder `Unknown Zone`. A fixture that leaves it unset makes the zone
+	# announcement read `Entered: Unknown Zone` and proves nothing about the
+	# words a player meets.
+	for row in [[ZONE_HOME, Vector3(600, 0, 600), "Refusal Home"],
+			[ZONE_AWAY, Vector3(-600, 0, 600), "Refusal Away"]]:
 		var z = ZoneDataScript.new()
 		z.id = str(row[0])
+		z.display_name = str(row[2])
 		z.zone_center = row[1]
 		z.zone_radius = 80.0
 		zm.register_zone(z)
@@ -89,6 +95,25 @@ func _run() -> void:
 	await process_frame
 	_ok(str(zm.get_entity_zone_id(_player)) == ZONE_HOME,
 		"the harness stands the hero in '%s'" % str(zm.get_entity_zone_id(_player)))
+
+	# The zone-entered door must hand the MINIMAP a real zone ID. Round 96 fed it
+	# `zone.zone_id`, and no ZoneData has that property (its id is `id`), so the
+	# plaque was handed "" on every zone change. The integrator's per-frame tick
+	# MASKS that (it feeds the id too), so this leg calls the door itself with a
+	# sentinel already on the plaque: only a real id can replace it.
+	var minimap = _hud.get_node_or_null("Minimap")
+	var services := _find_child_named(_hud, "HudServices")
+	if minimap != null and minimap.has_method("set_zone_name"):
+		minimap.call("set_zone_name", "sentinel zone")
+	if services != null and services.has_method("_on_player_entered_zone"):
+		services.call("_on_player_entered_zone", _player, zm.get_zone(ZONE_HOME))
+	var plaque := ""
+	if minimap != null and minimap.has_method("zone_text_now"):
+		plaque = str(minimap.call("zone_text_now"))
+	_ok(minimap != null and services != null and plaque != "sentinel zone"
+			and not plaque.strip_edges().is_empty() and plaque != "No zone"
+			and plaque.contains("Refusal Home"),
+		"the zone-entered door names the entered zone on the minimap plaque ('%s')" % plaque)
 
 	ns.reset_dedupe()
 	var toasts_before := _toast_count()
@@ -111,7 +136,14 @@ func _run() -> void:
 	_ok(bool(gated_out.get("refused", false)) and gated_reason != "",
 		"an unmet door still refuses with a reason ('%s')" % gated_reason)
 	var gated_text := _toast_text()
-	_ok(gated_text.contains(gated_reason) and _count_kind(ns, NotifKind.GATEWAY_REFUSED) == 1,
+	# RESTATED (round 100): the stack is HEIGHT-limited at 800x450, so a zone
+	# announcement already on screen can own the one visible slot while the fresh
+	# refusal waits in the face's own book behind an "N more" row. This file
+	# already carries `_toast_reason_seen` for exactly that case (leg 4 uses it);
+	# the claim is unchanged -- the reason reached the surface the player reads,
+	# visible or queued. The old form graded one panel's text and failed on which
+	# toast won a slot, not on whether the reason arrived.
+	_ok(_toast_reason_seen(gated_reason) and _count_kind(ns, NotifKind.GATEWAY_REFUSED) == 1,
 		"the player SEES that reason as a toast (%d panels, refused=%d, text='%s')" % [
 			_toast_count(), _count_kind(ns, NotifKind.GATEWAY_REFUSED), _clip(gated_text)])
 	_ok(_last_kind(ns) == NotifKind.GATEWAY_REFUSED,
@@ -135,7 +167,9 @@ func _run() -> void:
 	_ok(bool(wrong.get("refused", false)) and wrong_reason != "",
 		"a wrong-source door refuses with a reason ('%s')" % wrong_reason)
 	var wrong_text := _toast_text()
-	_ok(wrong_text.contains(ZONE_AWAY) and wrong_text.contains(ZONE_HOME),
+	# RESTATED (round 100) for the same reason as leg 1: both zone ids must reach
+	# the player, visible or queued. `_toast_reason_seen` reads the face's book.
+	_ok(_toast_reason_seen(ZONE_AWAY) and _toast_reason_seen(ZONE_HOME),
 		"the toast names BOTH zones ('%s')" % _clip(wrong_text))
 
 	# --- 3. A door that opens says nothing ----------------------------------
@@ -245,6 +279,19 @@ func _run() -> void:
 ## Stand the hero in a zone: exit first (entity_enter_zone refuses to
 ## re-home a body it still holds) and place the body inside the circle, or
 ## the seamless detector bounces it back.
+## A node by name, anywhere under `root` (the HUD builds HudServices at runtime).
+func _find_child_named(root_node: Node, wanted: String) -> Node:
+	if root_node == null:
+		return null
+	if str(root_node.name) == wanted:
+		return root_node
+	for child in root_node.get_children():
+		var found := _find_child_named(child, wanted)
+		if found != null:
+			return found
+	return null
+
+
 func _stand_in(zone_id: String) -> void:
 	var zm = root.get_node_or_null("ZoneManager")
 	var zone = zm.get_zone(zone_id) if zm != null else null

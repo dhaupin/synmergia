@@ -15,6 +15,11 @@ class_name TouchHud
 
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 const IconResolver = preload("res://core/utils/icon_resolver.gd")
+## THE GLASS LAW (round 107): the size a finger really touches. The floor used
+## `DisplayServer.window_get_size()`, which on a live 800x450 rig answered the
+## whole SCREEN (1920x1080) while the canvas was 1280x720 at 0.625 -- so a
+## 64-unit chip drew 40 physical px against a claimed 44.
+const PointerLaw = preload("res://core/input/pointer_law.gd")
 
 const LAYOUT_SETTING := "touch_hud_layout"
 const AUTO_SPRINT_ENGAGE := 0.92     # stick magnitude to start auto-sprint
@@ -23,6 +28,13 @@ const AUTO_SPRINT_DELAY := 0.28      # seconds at full stick before engaging
 const ATTACK_REPEAT_INTERVAL := 0.45 # hold-to-repeat cadence
 const STICK_RADIUS := 70.0
 const HINT_ALPHA := 0.35
+## A press is committed after this long, so a finger that lands on a button
+## and STAYS there still holds it (hold-to-repeat), while a finger that moves
+## has already become a look. One short window, not a tap delay a player feels.
+const TAP_COMMIT_MS := 60
+## The pseudo touch index a desktop mouse wears, so a mounted touch HUD keeps
+## working with a pointer (the buttons no longer consume input themselves).
+const MOUSE_TAP_INDEX := -2
 ## Layering (play-day feedback #3: panels must cover the touch HUD).
 ## MenuManager (which owns every panel) is a CanvasLayer at 20; the
 ## touch HUD sits just BELOW it so open panels always draw over the
@@ -61,6 +73,13 @@ const DEFAULT_BUTTONS: Array = [
 	{"action": "ability_2", "text": "2", "pos": Vector2(0.635, 0.565), "size": Vector2(56, 56), "repeat": false},
 	{"action": "ability_3", "text": "3", "pos": Vector2(0.725, 0.475), "size": Vector2(56, 56), "repeat": false},
 	{"action": "ability_4", "text": "4", "pos": Vector2(0.825, 0.395), "size": Vector2(56, 56), "repeat": false},
+	# TARGET (round 104): a phone had no door for `target_next`, the action Tab
+	# and the right mouse button both press. It sits at the near end of the
+	# ability arc, inside the safe area and the tap floor by the same clamp the
+	# rest of the cluster uses. It carries a DRAWN crosshair, not a word: the
+	# cluster's doctrine is one glyph per verb (a 44 px circle has no room for
+	# "TGT", and an abbreviation a player has not memorised is a puzzle).
+	{"action": "target_next", "glyph": "crosshair", "pos": Vector2(0.475, 0.535), "size": Vector2(72, 72), "repeat": false},
 ]
 
 ## The spoken verb for every touch action. A const, not a local: the naming
@@ -69,6 +88,7 @@ const DEFAULT_BUTTONS: Array = [
 const ACTION_VERBS := {
 	"attack": "Attack", "jump": "Jump", "crouch": "Crouch",
 	"dodge": "Dodge", "dismount": "Mounts", "interact": "Interact",
+	"target_next": "Target next enemy",
 	"ability_1": "Use ability 1", "ability_2": "Use ability 2",
 	"ability_3": "Use ability 3", "ability_4": "Use ability 4",
 }
@@ -92,6 +112,10 @@ var _edit_drag_offset: Vector2 = Vector2.ZERO
 var _base: TextureRect = null
 var _thumb: TextureRect = null
 var _hint_base: TextureRect = null
+## The knob's current drawn size and colour, so a resized glass rebuilds its
+## circle only when the floor actually changed.
+var _knob_px: float = 0.0
+var _knob_color: Color = Color(0.9, 0.75, 0.3, 0.9)
 
 var _enabled: bool = true
 var _panels_open: bool = false      # a panel/menu is up: yield to it
@@ -101,6 +125,13 @@ var _repeat_timer: float = 0.0
 var _repeat_action: String = ""
 var _auto_sprint_on: bool = false
 var _full_stick_time: float = 0.0
+## The armed press: which action, where the finger landed, and whether the
+## press has already fired (committed). A drag clears it; a release taps it.
+var _tap_action: String = ""
+var _tap_index: int = -1
+var _tap_start: Vector2 = Vector2.ZERO
+var _tap_msec: int = 0
+var _tap_committed: bool = false
 
 func _ready() -> void:
 	layer = LAYER_IDLE
@@ -123,8 +154,14 @@ func _setup_high_contrast() -> void:
 
 func _create_stick_visuals() -> void:
 	var colors: Dictionary = UIStyles.get_effective_colors(_high_contrast)
+	# The knob is a thing a thumb pushes, so it is at least one finger wide in
+	# PHYSICAL pixels -- the same floor the cluster's buttons use (a 64-unit
+	# knob is 40 physical px on an 800x360 window).
+	var knob: float = maxf(64.0, live_floor_canvas())
+	_knob_px = knob
+	_knob_color = colors.get("accent", Color(0.9, 0.75, 0.3, 0.9))
 	_base = _make_circle_rect(Vector2(140, 140), colors.get("background_dark", Color(0.1, 0.1, 0.14, 0.6)))
-	_thumb = _make_circle_rect(Vector2(64, 64), colors.get("accent", Color(0.9, 0.75, 0.3, 0.9)))
+	_thumb = _make_circle_rect(Vector2(knob, knob), _knob_color)
 	_hint_base = _make_circle_rect(Vector2(140, 140), Color(1, 1, 1, 0.06))
 	_hint_base.modulate.a = HINT_ALPHA
 	add_child(_hint_base)
@@ -158,11 +195,7 @@ func _create_buttons() -> void:
 		# The six verbs are icons, not abbreviations: a 64 px circle has no room
 		# for a word, and "CRH" means nothing to a player who has not memorised
 		# the cluster. The spoken name is unaffected -- it is accessibility_name.
-		var icon_path: String = str(cfg.get("icon", ""))
-		# One loader for the whole HUD: the resolver memoises the texture and owns
-		# the placeholder, so a strip and a panel cannot disagree about how art
-		# is fetched or what "missing" looks like.
-		var tex: Texture2D = IconResolver.try_icon(icon_path) if not icon_path.is_empty() else null
+		var tex: Texture2D = _icon_for(cfg)
 		if tex != null:
 			btn.icon = tex
 			btn.expand_icon = true
@@ -170,8 +203,14 @@ func _create_buttons() -> void:
 			btn.add_theme_constant_override("icon_max_width", int(minf(cfg.size.x, cfg.size.y) * 0.58))
 		else:
 			btn.text = str(cfg.get("text", ""))
-		btn.size = cfg.size
+		btn.size = _display_size(cfg.size)
 		btn.focus_mode = Control.FOCUS_NONE
+		# THE FINGER LAW: the button paints, the stick decides. A Button that
+		# consumes a touch fires the moment a finger lands on it, which made a
+		# look drag that began on a button PRESS it (audit rank 7). `_input`
+		# arms the press, commits it after `TAP_COMMIT_MS` or on release, and
+		# turns a move past the slop into a camera look instead.
+		btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		btn.add_theme_font_size_override("font_size", UIStyles.font_rung("label") if cfg.size.x >= 72 else UIStyles.font_rung("body"))
 		btn.add_theme_color_override("font_color", colors.get("text_primary", Color.WHITE))
 		btn.add_theme_color_override("font_pressed_color", colors.get("text_primary", Color.WHITE))
@@ -204,6 +243,48 @@ func _create_buttons() -> void:
 			"size": cfg.size,
 			"repeat": bool(cfg.get("repeat", false)),
 		}
+
+## The art for one cluster button. A PNG goes through the one resolver (it
+## memoises the texture and owns the placeholder, so a strip and a panel cannot
+## disagree about how art is fetched or what "missing" looks like). A GLYPH is
+## DRAWN here instead of shipping a word: the target verb has no PNG in
+## `ui/textures/touch`, and "TGT" on a 44 px circle is the abbreviation this
+## file already rejected for CRH/ACT/JMP.
+func _icon_for(cfg: Dictionary) -> Texture2D:
+	if str(cfg.get("glyph", "")) == "crosshair":
+		return _crosshair_texture()
+	var icon_path: String = str(cfg.get("icon", ""))
+	return IconResolver.try_icon(icon_path) if not icon_path.is_empty() else null
+
+## A reticle: a ring, a centre dot and four ticks. White, so the palette tints
+## it through `icon_normal_color` exactly like a PNG (the one-palette law), and
+## built once because a layout reset rebuilds every button.
+var _crosshair_cache: Texture2D = null
+func _crosshair_texture() -> Texture2D:
+	if _crosshair_cache != null:
+		return _crosshair_cache
+	var px: int = 64
+	var img := Image.create(px, px, false, Image.FORMAT_RGBA8)
+	img.fill(Color.TRANSPARENT)
+	var c := Vector2(px * 0.5, px * 0.5)
+	var ring: float = px * 0.27
+	var thick: float = maxf(1.0, px * 0.055)
+	var tick_len: float = px * 0.13
+	for x in range(px):
+		for y in range(px):
+			var p := Vector2(x + 0.5, y + 0.5)
+			var d: float = p.distance_to(c)
+			var dx: float = absf(p.x - c.x)
+			var dy: float = absf(p.y - c.y)
+			var ink: bool = absf(d - ring) <= thick or d <= thick * 0.8
+			if not ink:
+				# Four ticks: outward along each axis, clear of the ring.
+				var far: bool = d >= ring + thick and d <= ring + thick + tick_len
+				ink = far and (dx <= thick * 0.8 or dy <= thick * 0.8)
+			if ink:
+				img.set_pixel(x, y, Color(1, 1, 1, 1))
+	_crosshair_cache = ImageTexture.create_from_image(img)
+	return _crosshair_cache
 
 ## A touch target, not a button: a circle that follows the thumb. The shape
 ## is still the shared factory's -- "round" is a radius shape, not a literal.
@@ -293,8 +374,9 @@ func _set_edit_mode(active: bool) -> void:
 	for action in _buttons:
 		var entry: Dictionary = _buttons[action]
 		var btn: Button = entry.button
-		# In edit mode buttons stop consuming input so raw drags move them.
-		btn.mouse_filter = Control.MOUSE_FILTER_IGNORE if active else Control.MOUSE_FILTER_STOP
+		# The buttons never consume input themselves (the stick's own `_input`
+		# decides a press from a look drag), so edit mode needs no change here.
+		btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		entry.pos.x = clampf(entry.pos.x, 0.04, 0.96)
 		entry.pos.y = clampf(entry.pos.y, 0.04, 0.96)
 	_edit_button.visible = not active
@@ -346,18 +428,58 @@ func _apply_layout() -> void:
 	if not is_inside_tree():
 		return
 	var vp_size := get_viewport().get_visible_rect().size
+	# THE SAFE AREA: a notch or a home bar eats part of the glass, and nothing
+	# read it before round 100. A host with no notch answers zero, so a desktop
+	# run does not move.
+	var inset: Vector4 = UIStyles.safe_insets()
+	# The knob is a thing a thumb pushes, so a resized glass can raise its own
+	# floor. Rebuilt only when the floor moved: a circle is a per-pixel image.
+	var knob: float = maxf(64.0, live_floor_canvas())
+	if _thumb != null and absf(knob - _knob_px) > 0.5:
+		_knob_px = knob
+		_thumb.custom_minimum_size = Vector2(knob, knob)
+		_thumb.size = Vector2(knob, knob)
+		_thumb.texture = _create_circle_texture(int(round(knob * 0.5)), _knob_color)
 	for action in _buttons:
 		var entry: Dictionary = _buttons[action]
 		var btn: Button = entry.button
-		btn.size = entry.size
+		var size: Vector2 = _display_size(entry.size)
+		btn.size = size
 		var center: Vector2 = Vector2(entry.pos.x * vp_size.x, entry.pos.y * vp_size.y)
-		btn.position = center - entry.size * 0.5
+		center = UIStyles.clamp_center_inside(center, size, vp_size, inset)
+		btn.position = center - size * 0.5
 	_hint_base.position = _default_stick_spot() - _hint_base.size * 0.5
 	_hint_base.visible = _enabled and visible and not _stick_visible and not _edit_mode
 
+## The drawn size of a control: its authored size, raised to the tap floor so
+## a phone finger can hit it. The floor is in CANVAS units derived from a
+## PHYSICAL 44 px, so the SAME line grows on a small window and stays put on a
+## big one.
+func _display_size(authored: Vector2) -> Vector2:
+	var floor_px: float = live_floor_canvas()
+	return Vector2(maxf(authored.x, floor_px), maxf(authored.y, floor_px))
+
+
+## The tap floor in canvas units for the GLASS this phone has (round 107): the
+## conversion stays `UIStyles.tap_floor_canvas`; only the size it is fed is the
+## renderer's, never an OS call.
+static func live_floor_canvas() -> float:
+	var sizes: Array = PointerLaw.glass_sizes()
+	return UIStyles.tap_floor_canvas(sizes[0], sizes[1])
+
+
+## The drag-vs-tap slop in canvas units for the same glass: 8 physical px. It
+## read the same wrong pair, so at 800x450 the slop was 5.3 units (3.3 px) and a
+## thumb shake on a button became a camera look.
+static func live_slop_canvas() -> float:
+	var sizes: Array = PointerLaw.glass_sizes()
+	return UIStyles.tap_slop_canvas(sizes[0], sizes[1])
+
 func _default_stick_spot() -> Vector2:
 	var vp_size := get_viewport().get_visible_rect().size
-	return Vector2(vp_size.x * 0.14, vp_size.y * 0.72)
+	var inset: Vector4 = UIStyles.safe_insets()
+	var span := Vector2(vp_size.x - inset.x - inset.z, vp_size.y - inset.y - inset.w)
+	return Vector2(inset.x + span.x * 0.14, inset.y + span.y * 0.72)
 
 ## ---------------------------------------------------------------------------
 ## Raw input: joystick, camera look, edit drags
@@ -374,6 +496,23 @@ func _input(event: InputEvent) -> void:
 			_on_touch_end(event)
 	elif event is InputEventScreenDrag:
 		_on_touch_drag(event)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		# The cluster's buttons no longer consume input themselves (see
+		# `_create_buttons`), so a mounted touch HUD still answers a mouse.
+		if event.pressed:
+			_on_pointer_down(event.position, MOUSE_TAP_INDEX)
+		else:
+			_on_pointer_up(event.position, MOUSE_TAP_INDEX)
+	elif event is InputEventMouseMotion and (
+			_tap_index == MOUSE_TAP_INDEX
+			or _joystick_touch_id == MOUSE_TAP_INDEX
+			or _camera_touch_id == MOUSE_TAP_INDEX):
+		# WHATEVER OWNS THE MOUSE OWNS ITS MOTION. This read `_tap_index` only,
+		# the ARMED TAP's finger -- so a mouse that spawned the floating stick
+		# (id -2) had its drags dropped: the stick appeared and the body never
+		# moved. A desktop that opts the touch HUD on (Settings, or SYN_TOUCH_HUD=1
+		# on the look rig) is exactly that case.
+		_on_pointer_move(event.position, MOUSE_TAP_INDEX)
 
 func _touch_over_control(pos: Vector2) -> bool:
 	for action in _buttons:
@@ -423,26 +562,37 @@ func _dbg(msg: String) -> void:
 		print("[vj-dbg] %s" % msg)
 
 func _on_touch_start(event: InputEventScreenTouch) -> void:
+	_on_pointer_down(event.position, event.index)
+
+func _on_pointer_down(pos: Vector2, index: int) -> void:
 	var vp_size := get_viewport().get_visible_rect().size
 	_dbg("start idx=%d pos=%s edit=%s over_btn=%s" % [
-		event.index, str(event.position), str(_edit_mode), str(_touch_over_control(event.position))])
+		index, str(pos), str(_edit_mode), str(_touch_over_control(pos))])
 
 	if _edit_mode:
-		if _touch_over_control(event.position):
-			var action := _action_at(event.position)
-			if action != "":
-				_edit_drag_action = action
-				_edit_drag_offset = _buttons[action].button.global_position - event.position
-				_dbg("edit drag armed: action=%s offset=%s" % [action, str(_edit_drag_offset)])
+		if _touch_over_control(pos):
+			var edit_action := _action_at(pos)
+			if edit_action != "":
+				_edit_drag_action = edit_action
+				_edit_drag_offset = _buttons[edit_action].button.global_position - pos
+				_dbg("edit drag armed: action=%s offset=%s" % [edit_action, str(_edit_drag_offset)])
 		return
 
-	if _touch_over_control(event.position):
-		return  # the button itself handles the press
+	# THE FINGER LAW: a press and a look drag begin in the same place. Arm the
+	# press and let the finger decide -- a move past the slop is a look, a hold
+	# or a release is a press.
+	var pressed_action := _action_at(pos)
+	if pressed_action != "":
+		_arm_tap(pressed_action, pos, index)
+		return
 
-	if event.position.x < vp_size.x * 0.5:
+	if _touch_over_control(pos):
+		return  # another HUD control owns this tap
+
+	if pos.x < vp_size.x * 0.5:
 		# Left half: floating movement stick (COD dynamic stick).
-		_joystick_touch_id = event.index
-		_joystick_center = event.position
+		_joystick_touch_id = index
+		_joystick_center = pos
 		_stick_offset = Vector2.ZERO
 		_stick_visible = true
 		_base.position = _joystick_center - _base.size * 0.5
@@ -452,8 +602,8 @@ func _on_touch_start(event: InputEventScreenTouch) -> void:
 		_hint_base.visible = false
 	else:
 		# Right half empty area: camera look.
-		_camera_touch_id = event.index
-		_camera_last_pos = event.position
+		_camera_touch_id = index
+		_camera_last_pos = pos
 
 func _on_touch_drag(event: InputEventScreenDrag) -> void:
 	_dbg("drag idx=%d pos=%s edit=%s drag_action='%s'" % [
@@ -467,13 +617,12 @@ func _on_touch_drag(event: InputEventScreenDrag) -> void:
 		_apply_layout()
 		return
 
+	if event.index == _tap_index and _tap_index != -1:
+		_on_pointer_move(event.position, event.index)
+		return
+
 	if event.index == _joystick_touch_id:
-		var offset: Vector2 = event.position - _joystick_center
-		if offset.length() > STICK_RADIUS:
-			offset = offset.normalized() * STICK_RADIUS
-		_stick_offset = offset
-		_thumb.position = _joystick_center + offset - _thumb.size * 0.5
-		joystick_moved.emit(offset, offset / STICK_RADIUS)
+		_move_stick_to(event.position)
 	elif event.index == _camera_touch_id:
 		camera_look.emit(event.position - _camera_last_pos)
 		_camera_last_pos = event.position
@@ -482,13 +631,25 @@ func _on_touch_drag(event: InputEventScreenDrag) -> void:
 			event.index, _joystick_touch_id, _camera_touch_id])
 
 func _on_touch_end(event: InputEventScreenTouch) -> void:
+	_on_pointer_up(event.position, event.index)
+
+func _on_pointer_up(pos: Vector2, index: int) -> void:
 	if _edit_mode:
 		if _edit_drag_action != "":
 			_edit_drag_action = ""
 			_save_layout()
 		return
 
-	if event.index == _joystick_touch_id:
+	if index == _tap_index and _tap_index != -1:
+		# A tap is a press and a release in one place. A hold already
+		# committed in `_process`, so only the release is left for it.
+		if not _tap_committed \
+				and not UIStyles.touch_is_drag(_tap_start, pos, live_slop_canvas()):
+			_commit_tap()
+		_release_tap()
+		return
+
+	if index == _joystick_touch_id:
 		_joystick_touch_id = -1
 		_stick_offset = Vector2.ZERO
 		_stick_visible = false
@@ -498,8 +659,65 @@ func _on_touch_end(event: InputEventScreenTouch) -> void:
 		joystick_released.emit()
 		_cancel_auto_sprint()
 		_hint_base.visible = _enabled and visible
-	elif event.index == _camera_touch_id:
+	elif index == _camera_touch_id:
 		_camera_touch_id = -1
+
+## The move half of `_on_touch_drag`'s finger decision: a drag that began on a
+## button becomes a LOOK from where the finger landed, and a committed hold
+## ignores the drag (the player is holding, not swinging the camera).
+func _on_pointer_move(pos: Vector2, index: int) -> void:
+	if index == _tap_index and _tap_index != -1:
+		if not _tap_committed and UIStyles.touch_is_drag(_tap_start, pos, live_slop_canvas()):
+			var start := _tap_start
+			_clear_tap()
+			_camera_touch_id = index
+			_camera_last_pos = start
+			camera_look.emit(pos - start)
+		return
+	if index == _joystick_touch_id:
+		_move_stick_to(pos)
+		return
+	if index == _camera_touch_id:
+		camera_look.emit(pos - _camera_last_pos)
+		_camera_last_pos = pos
+
+
+## The stick's ONE move law, whatever the pointer is (a touch drag, or a mouse
+## drag on a device that mounted the HUD). The offset clamps to the ring, the
+## thumb follows it, and the body hears the same normalized vector either way.
+func _move_stick_to(pos: Vector2) -> void:
+	var offset: Vector2 = pos - _joystick_center
+	if offset.length() > STICK_RADIUS:
+		offset = offset.normalized() * STICK_RADIUS
+	_stick_offset = offset
+	_thumb.position = _joystick_center + offset - _thumb.size * 0.5
+	joystick_moved.emit(offset, offset / STICK_RADIUS)
+
+func _arm_tap(action: String, pos: Vector2, index: int) -> void:
+	_tap_action = action
+	_tap_start = pos
+	_tap_index = index
+	_tap_msec = Time.get_ticks_msec()
+	_tap_committed = false
+	_dbg("tap armed '%s' at %s idx=%d" % [action, str(pos), index])
+
+func _commit_tap() -> void:
+	if _tap_action == "" or _tap_committed:
+		return
+	_tap_committed = true
+	_press_action(_tap_action)
+
+func _release_tap() -> void:
+	var action := _tap_action
+	var committed := _tap_committed
+	_clear_tap()
+	if committed and action != "":
+		_release_action(action)
+
+func _clear_tap() -> void:
+	_tap_action = ""
+	_tap_index = -1
+	_tap_committed = false
 
 func _action_at(pos: Vector2) -> String:
 	for action in _buttons:
@@ -559,6 +777,13 @@ func _release_action(action: String) -> void:
 		_repeat_action = ""
 
 func _process(delta: float) -> void:
+	# THE HOLD COMMIT: a finger that lands on a button and stays there presses
+	# it, so hold-to-repeat still works. A finger that moved has already been
+	# turned into a look by `_on_pointer_move`.
+	if _tap_action != "" and not _tap_committed and _enabled and not _panels_open:
+		if Time.get_ticks_msec() - _tap_msec >= TAP_COMMIT_MS:
+			_commit_tap()
+
 	# Hold-to-repeat attack.
 	if _repeat_action != "":
 		_repeat_timer += delta
@@ -609,6 +834,7 @@ func hide_joystick() -> void:
 	_enabled = false
 	_joystick_touch_id = -1
 	_camera_touch_id = -1
+	_release_tap()
 	_cancel_auto_sprint()
 	joystick_released.emit()
 
@@ -625,6 +851,7 @@ func set_panels_open(open_now: bool) -> void:
 		_cancel_auto_sprint()
 		_joystick_touch_id = -1
 		_camera_touch_id = -1
+		_release_tap()
 		joystick_released.emit()
 	elif visible:
 		# Re-arm only if we are in a playable context (InputManager

@@ -31,14 +31,6 @@ var _container_key: String = ""
 ## same call (a second Label here was a duplicate title under the real one).
 var _rows_box: VBoxContainer
 
-func _setup_content() -> void:
-	# Deliberate no-op: content builds LAZILY in _ensure_content().
-	# The base's _setup_content call is DEFERRED behind _ready, but
-	# show_container() used to hit a half-built shell when called
-	# synchronously right after add_child (the test receipt caught
-	# it). Idempotent one-shot build on first use, base shell or not.
-	pass
-
 ## Idempotent synchronous content build (on the standard Panel/Main
 ## shell when present). The fallback constructs the base's own
 ## canonical shell synchronously (the deferred _ready second pass is
@@ -51,6 +43,11 @@ func _ready() -> void:
 	super._ready()
 	set_panel_title("Container")
 
+## Content builds LAZILY here: the base's _setup_content call is DEFERRED
+## behind _ready, but show_container() used to hit a half-built shell when
+## called synchronously right after add_child (the test receipt caught it).
+## Idempotent one-shot build on first use, base shell or not -- and that is
+## why no hook is overridden with a `pass` body.
 func _ensure_content() -> void:
 	if _rows_box != null:
 		return

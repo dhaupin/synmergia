@@ -167,7 +167,8 @@ func _engage_criminal(player_id: String) -> void:
 	if es == null or not es.has_method("get_entity"):
 		return
 	var criminal = es.get_entity(player_id)
-	if criminal != null and entity.global_position.distance_to(criminal.global_position) <= chase_range:
+	if criminal != null and entity.global_position.distance_to(criminal.global_position) <= chase_range \
+			and _shares_space(criminal):
 		# Instant full aggro: jump straight into combat.
 		engage_target(criminal)
 
@@ -223,6 +224,17 @@ func _check_for_targets():
 	return null
 
 
+## Does this guard share a space with `target`? ZoneManager owns the law: a
+## body tracked in a ROOM shares that room and nothing else, even when two live
+## rooms of one dungeon stand on one floor line. Duck-typed, so a script bench
+## with no ZoneManager answers "yes" (the old open-world behaviour).
+func _shares_space(target) -> bool:
+	var zm = get_node_or_null("/root/ZoneManager")
+	if zm == null or not zm.has_method("same_space"):
+		return true
+	return bool(zm.same_space(get_parent(), target))
+
+
 ## Is this live target a known criminal of this guard's watch?
 func is_criminal(target) -> bool:
 	if target == null or not is_instance_valid(target):
@@ -258,6 +270,12 @@ func _is_intruder(target) -> bool:
 ## "any player" rule: guards do not attack innocent players.
 func _is_valid_target(target) -> bool:
 	if target == null or not is_instance_valid(target):
+		return false
+	# A ROOM IS THE WHOLE OF THE FIGHT. A body in ANOTHER dungeon room is not a
+	# target, even though two live rooms of one dungeon stand on one floor line
+	# (the zone record owns the height). The base class asks the one law; this
+	# class overrides the target rule, so it asks the same law here.
+	if not _shares_space(target):
 		return false
 	# Owner and explicitly allowed players are never targets (owner may
 	# even be a criminal elsewhere in the world -- home is safe). WORLD
@@ -381,9 +399,25 @@ func _guard_post() -> Vector3:
 	return entity._spawn_position if entity != null and "_spawn_position" in entity else Vector3.ZERO
 
 
+## A HELD target that leaves the guard's room is DROPPED: the guard must not
+## chase a body through a door it cannot hit. Returns true when the fight ended.
+## `same_space` is the same law the target rule reads, so acquisition and the
+## held fight can never disagree.
+func _drop_target_out_of_room() -> bool:
+	if _target == null or not is_instance_valid(_target):
+		return false
+	if _shares_space(_target):
+		return false
+	_clear_target()
+	set_state(AIState.RETURN)
+	return true
+
+
 ## CHASE override: the house-guard fence applies while chasing too --
 ## a lured guard drops the chase at the fence and walks home.
 func _update_chase(delta: float) -> void:
+	if _drop_target_out_of_room():
+		return
 	if _beyond_leash():
 		_clear_target()
 		set_state(AIState.RETURN)
@@ -394,6 +428,8 @@ func _update_chase(delta: float) -> void:
 ## COMBAT override: same fence mid-combat, so a guard being kited
 ## cannot be dragged off its post forever.
 func _update_combat(delta: float) -> void:
+	if _drop_target_out_of_room():
+		return
 	if _beyond_leash():
 		_clear_target()
 		set_state(AIState.RETURN)
