@@ -153,11 +153,16 @@ jobs:
           # commit, the anti-stale-pck check). Local dev packs read
           # "dev".
           CONTENT_HASH=$(git rev-parse --short HEAD)
-          if grep -q '^application/config/build_hash=' game/project.godot; then
-            sed -i "s|^application/config/build_hash=.*|application/config/build_hash=\"$CONTENT_HASH\"|" game/project.godot
+          # The setting belongs under [application] as config/build_hash, so
+          # its full name is application/config/build_hash. Appending the
+          # full key to the end of project.godot put it under the last
+          # section ([synmergia]), so the truth line read "dev".
+          if grep -q '^config/build_hash=' game/project.godot; then
+            sed -i "s|^config/build_hash=.*|config/build_hash=\"$CONTENT_HASH\"|" game/project.godot
           else
-            printf 'application/config/build_hash="%s"\n' "$CONTENT_HASH" >> game/project.godot
+            sed -i "/^\[application\]$/a config/build_hash=\"$CONTENT_HASH\"" game/project.godot
           fi
+          grep -q "^config/build_hash=\"$CONTENT_HASH\"" game/project.godot
           echo "Stamping pck content at $CONTENT_HASH"
           echo "Exporting Web PCK bundle..."
           godot --headless --path game/ --export-pack "Web" "../web/game.pck"
