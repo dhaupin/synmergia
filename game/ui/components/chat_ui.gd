@@ -49,6 +49,12 @@ static func _esc(text: String) -> String:
 var _chat_history: RichTextLabel
 var _chat_input: LineEdit
 var _channel_selector: OptionButton
+## The send chip. The keyboard's Enter used to be the ONLY way to send a line,
+## and a touch player has no Enter: the dock opened, the line was typed, and
+## nothing could send it. The chip calls the SAME door Enter does
+## (`_on_message_submitted`), so the words, the channel and the fold cannot
+## drift apart.
+var _send_chip: Button
 
 ## State
 var _current_channel: int = ChatSvcScript.Channel.SAY
@@ -74,7 +80,22 @@ var _player_info_label: Label
 ## the default: chat is a tool you open, not a wall you play behind.
 enum Dock { COLLAPSED, EXPANDED }
 const DOCK_HEIGHT: int = 28
+## The dock's own bottom margin, and the band it claims above the screen's
+## bottom edge (`bottom_inset`). The self frame sits ABOVE this band and must
+## read the number from here: a private copy (36 = 8 + 28) is a second source,
+## and the bar's paint used to start 4 px above the dock's own rect, so the
+## chat bar covered the frame's bottom border (round 65 frame,
+## `hud_in_world_60s.png`).
+const DOCK_MARGIN: int = 8
+
+
+## The band the dock claims at the bottom-left, margin + bar. The frame above
+## it reads this, so the two can never disagree about where the dock starts.
+static func bottom_inset() -> int:
+	return DOCK_MARGIN + DOCK_HEIGHT
 const PREVIEW_CHARS: int = 44
+## Room kept for the bar's own padding and the trim marker, in pixels.
+const MARKER_ROOM_PX: float = 14.0
 
 var _dock_state: int = Dock.COLLAPSED
 var _dock_bar: Button
@@ -283,8 +304,8 @@ func _setup_ui() -> void:
 	# rendered at the top edge while the input landed mid-screen with a dead
 	# gap between them (the "garbled chat" in feedback #4).
 	set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	offset_left = 8
-	offset_bottom = -8
+	offset_left = DOCK_MARGIN
+	offset_bottom = -DOCK_MARGIN
 
 	# Main container
 	var vbox := VBoxContainer.new()
@@ -354,6 +375,22 @@ func _setup_ui() -> void:
 	_chat_input.gui_input.connect(_on_chat_input_gui_input)
 	input_container.add_child(_chat_input)
 
+	# The send chip rides the input row, so it is where the finger already is
+	# when the dock is open. It is a chip (the HUD-over-world factory), a
+	# caption-rung label and a focus stop, so Enter, a tap and a screen reader
+	# all reach the same door.
+	_send_chip = Button.new()
+	_send_chip.name = "ChatSend"
+	_send_chip.text = "Send"
+	_send_chip.custom_minimum_size.x = 56
+	_send_chip.focus_mode = Control.FOCUS_ALL
+	_send_chip.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	UIStyles.apply_accessibility(_send_chip, "Send message",
+		"Send the typed line to the current channel", Control.FOCUS_ALL)
+	UIStyles.apply_overlay_button(_send_chip, UIStyles.COLORS.border, 1, "sm", "xs")
+	_send_chip.pressed.connect(_on_send_pressed)
+	input_container.add_child(_send_chip)
+
 	# Set initial channel
 	_set_active_channel(ChatSvcScript.Channel.SAY)
 
@@ -378,6 +415,16 @@ func _build_dock_bar(parent: Control) -> void:
 	_dock_bar.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_dock_bar.text = "Chat"
 	UIStyles.apply_accessibility(_dock_bar, "Chat", "Open the chat panel", Control.FOCUS_ALL)
+	# The bar is ONE line in a 28 px slot: the body rung's line height plus the
+	# chip padding made its minimum 31 px. Caption is the rung whose line fits
+	# the slot (a longer message is trimmed, and the full text is on the panel).
+	_dock_bar.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	# A Control cannot paint shorter than its minimum, and the themed Button's
+	# padding made this bar 31 px against the 28 it is authored as. The dock's
+	# band (and the self frame's band above it) is one source with 28, so the
+	# bar takes the HUD-over-world chip factory, whose padding is a rung: it
+	# paints exactly DOCK_HEIGHT, and its pressed state still reads as "open".
+	UIStyles.apply_overlay_button(_dock_bar, UIStyles.COLORS.border, 1, "sm", "xs")
 	_dock_bar.tooltip_text = "Chat (Enter to open)"
 	_dock_bar.pressed.connect(toggle_dock)
 	parent.add_child(_dock_bar)
@@ -386,8 +433,11 @@ func _build_dock_bar(parent: Control) -> void:
 	_dock_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_dock_bar.offset_left = 4
 	_dock_bar.offset_right = -4
-	_dock_bar.offset_top = -DOCK_HEIGHT - 4
-	_dock_bar.offset_bottom = -4
+	# INSIDE the dock's own rect: the bar used to start 4 px above it
+	# (`-DOCK_HEIGHT - 4`), so its paint reached past the dock's top edge and
+	# over the self frame's bottom border. The bar IS the dock's height now.
+	_dock_bar.offset_top = -DOCK_HEIGHT
+	_dock_bar.offset_bottom = 0
 
 ## Collapsed shows only the bar; expanded shows the body above it. The rect is
 ## sized from the state, so a hidden body can never leave a dead gap.
@@ -396,10 +446,10 @@ func _apply_dock_state(animate: bool) -> void:
 	_panel_root.visible = not collapsed
 	var body_height: int = CHAT_HEIGHT + INPUT_HEIGHT + 36
 	var height: int = DOCK_HEIGHT if collapsed else body_height + DOCK_HEIGHT
-	offset_left = 8
-	offset_right = 8 + CHAT_WIDTH
-	offset_bottom = -8
-	offset_top = -8 - height
+	offset_left = DOCK_MARGIN
+	offset_right = DOCK_MARGIN + CHAT_WIDTH
+	offset_bottom = -DOCK_MARGIN
+	offset_top = -DOCK_MARGIN - height
 	if animate and not collapsed:
 		_panel_root.modulate.a = 0.0
 		var tween: Tween = UIStyles.create_accessible_tween(_panel_root, 0.15)
@@ -443,12 +493,80 @@ func _update_dock_preview(sender_name: String, message: String) -> void:
 	var preview: String = message
 	if sender_name != "" and sender_name != "System":
 		preview = "%s: %s" % [sender_name, message]
-	if preview.length() > PREVIEW_CHARS:
-		preview = preview.substr(0, PREVIEW_CHARS - 3) + "..."
+	preview = trim_preview(preview)
 	_latest_preview = preview
 	if _dock_state == Dock.COLLAPSED:
 		_unread += 1
 	_refresh_dock_bar()
+
+## THE DOCK'S ONE LINE, trimmed at a WORD with a marker. A 800x450 frame read
+## `Chat | Chat loaded. Press Enter to` -- the sentence stopped mid-clause and
+## the old cut's own three dots were the first thing the bar's width trimmed
+## away, so the reader met a cut word and no marker at all. A marker only marks
+## if it SURVIVES the bar, so the cut leaves room for it and never splits a word.
+## ASCII only (the codebase refuses a UTF-8 ellipsis in source).
+static func trim_preview(text: String, limit: int = PREVIEW_CHARS) -> String:
+	if limit <= 4 or text.length() <= limit:
+		return text
+	var marker: String = "..."
+	var room: int = maxi(1, limit - marker.length())
+	var cut: String = text.substr(0, room)
+	var space: int = cut.rfind(" ")
+	if space > 0:
+		cut = cut.substr(0, space)
+	cut = cut.rstrip(" ,.;:!?-")
+	if cut.is_empty():
+		cut = text.substr(0, room)
+	return cut + marker
+
+
+## THE PIXEL LAW for the dock's one line. `trim_preview` bounds the WORDS; this
+## bounds the DRAWN width, which is what a player meets. Measured in a 800x450
+## frame: `Chat | Chat loaded. Press Enter to` -- a 45-character line that the
+## 44-char budget let through untouched, then the bar's own width cut it, and
+## the marker (the last three glyphs) was the first thing to fall off the end.
+## So the marker is reserved BEFORE the width is filled, and the trim lands on a
+## word. A bar with no width yet (a panel built before layout) falls back to the
+## character budget.
+static func fit_dock_line(head: String, preview: String, bar: Control) -> String:
+	var full: String = "%s  |  %s" % [head, preview]
+	if bar == null:
+		return full
+	var marker: String = "..."
+	# THE BUTTON'S OWN INSETS ARE PART OF THE WIDTH. A line fitted to the raw rect
+	# still overflows the button's content box, so the widget trims it AGAIN -- on
+	# its own word boundary and with its own marker -- which is where a 800x450
+	# frame met `... click ...` (a space before the marker). Fitting inside the
+	# content box means the widget never re-trims a line this law produced.
+	var inset: float = 0.0
+	var style: StyleBox = bar.get_theme_stylebox("normal")
+	if style != null:
+		inset = maxf(0.0, style.get_margin(SIDE_LEFT)) + maxf(0.0, style.get_margin(SIDE_RIGHT))
+	var budget: float = bar.size.x - MARKER_ROOM_PX - inset
+	if budget <= 0.0:
+		return full
+	var font: Font = bar.get_theme_font("font")
+	var rung: int = bar.get_theme_font_size("font_size")
+	if font == null or rung <= 0:
+		return full
+	if _text_width(font, full, rung) <= budget:
+		return full
+	var body: String = preview
+	while body.length() > 1 and _text_width(font, "%s  |  %s%s" % [head, body, marker], rung) > budget:
+		body = body.substr(0, body.length() - 1)
+	var space: int = body.rfind(" ")
+	if space > 0:
+		body = body.substr(0, space)
+	body = body.rstrip(" ,.;:!?-")
+	body = body.strip_edges()
+	if body.is_empty():
+		return "%s  |  %s" % [head, marker]
+	return "%s  |  %s%s" % [head, body, marker]
+
+
+static func _text_width(font: Font, text: String, rung: int) -> float:
+	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, rung).x
+
 
 func _refresh_dock_bar() -> void:
 	if _dock_bar == null:
@@ -457,7 +575,7 @@ func _refresh_dock_bar() -> void:
 	if _unread > 0:
 		head = "Chat (%d)" % _unread
 	if _latest_preview != "":
-		_dock_bar.text = "%s  |  %s" % [head, _latest_preview]
+		_dock_bar.text = fit_dock_line(head, _latest_preview, _dock_bar)
 	else:
 		_dock_bar.text = head
 	var description: String = "Open the chat panel."
@@ -589,6 +707,14 @@ func _on_message_submitted(text: String) -> void:
 		# Enter sends and folds the panel: chat is a tool, not a wall.
 		collapse_dock()
 	# Rate limited or blocked: stay open so the line can be retried.
+
+## The send chip's door: the LineEdit's own submit, with the LineEdit's own
+## text. A blank line is refused by `_on_message_submitted` itself, so the
+## empty-line rule stays one copy.
+func _on_send_pressed() -> void:
+	if _chat_input == null:
+		return
+	_on_message_submitted(_chat_input.text)
 
 ## Escape folds the panel from the input; the bar keeps the keyboard.
 func _on_chat_input_gui_input(event: InputEvent) -> void:

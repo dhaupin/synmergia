@@ -95,7 +95,17 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var placed: Dictionary = svc.instance_boss_position(zone)
-	var expected: Vector3 = placed.get("position", Vector3.ZERO)
+	var shelf: Vector3 = placed.get("position", Vector3.ZERO)
+	# A room stands in its OWN space now: the record's own depth
+	# (`ZoneData.instance_room_depth`) drops the shelf floor, so the boss the room
+	# arms stands on the room's floor, not on the world's. The depth is DATA, not
+	# a count of live rooms, so the same dungeon answers the same floor line on
+	# every visit. Read duck-typed, so a record without the field answers 0.
+	var room_frame: Dictionary = zm.resolve_zone_or_room(iid) if iid != "" else {}
+	var expected: Vector3 = room_frame.get("boss_seat", room_frame.get("seat", Vector3.ZERO))
+	var authored_depth: float = 0.0
+	if zone != null and "instance_room_depth" in zone:
+		authored_depth = float(zone.instance_room_depth)
 	var boss = svc.get_instance_boss(iid) if iid != "" else null
 	var census: Array = _warden_bodies()
 	print("  census: %d warden bodies at %s" % [census.size(), str(census.map(
@@ -108,10 +118,13 @@ func _run() -> void:
 	var at_origin: Array = census.filter(func(b): return b.global_position.length() < ZERO_TOLERANCE_M)
 	_check(at_origin.is_empty(),
 		"no warden body stands at the world origin (%d do)" % at_origin.size())
+	_check(authored_depth > 0.0 and absf((shelf.y - expected.y) - authored_depth) < 0.01,
+		"the room's own floor is the record's %.1f m below the shelf (shelf y %.2f -> room y %.2f)" % [
+			authored_depth, shelf.y, expected.y])
 	_check(not expected.is_zero_approx() and boss != null
 			and boss.global_position.is_equal_approx(expected),
-		"the one boss stands on the derived shelf floor %s (boss %s)" % [
-			str(expected), str(boss.global_position) if boss != null else "<null>"])
+		"the one boss stands on the room's own floor %s (shelf %s, boss %s)" % [
+			str(expected), str(shelf), str(boss.global_position) if boss != null else "<null>"])
 
 	# --- C. a non-instanced world boss still schedules ----------------------
 	var open_zone = ds.get_zone(OPEN_ZONE)
@@ -133,6 +146,16 @@ func _run() -> void:
 		"each room owns its own boss body")
 	_check(census2.size() == 2,
 		"two rooms, two warden bodies, nothing extra (got %d)" % census2.size())
+	# Two live rooms own ONE floor line (the record's height), so their bosses
+	# must stand on their own LATERAL slots, never on one point.
+	var second_frame: Dictionary = zm.resolve_zone_or_room(second) if second != "" else {}
+	var second_expected: Vector3 = second_frame.get("boss_seat", Vector3.ZERO)
+	_check(second_boss != null and is_instance_valid(second_boss) \
+			and (second_boss as Node3D).global_position.is_equal_approx(second_expected) \
+			and absf(second_expected.y - expected.y) < 0.01 \
+			and Vector2(second_expected.x - expected.x, second_expected.z - expected.z).length() > 4.0,
+		"the second room's boss stands on its OWN slot at the SAME floor height (%s vs %s)" % [
+			str(second_expected), str(expected)])
 
 	# --- B2. a room's horde adopts the room's boss, never a second body -----
 	# This is the measured defect: the horde's wave champion spawned the boss

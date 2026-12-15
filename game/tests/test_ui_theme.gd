@@ -28,6 +28,7 @@ func _init() -> void:
 	_test_factories_read_the_tokens()
 	_test_token_lookup_does_not_allocate()
 	_test_spacing_ladder()
+	_test_bar_trough_law()
 	_test_colour_literals()
 
 	# --- inside the tree ------------------------------------------------
@@ -47,6 +48,7 @@ func _init() -> void:
 	await process_frame
 
 	_test_inheritance(label, button, caption, panel)
+	await _test_theme_crosses_a_canvas_layer(button)
 	_test_ensure_theme()
 	_test_reduce_motion()
 	_test_scrim()
@@ -55,6 +57,37 @@ func _init() -> void:
 
 	print("test_ui_theme: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
+
+## A CanvasLayer is a THEME BOUNDARY, and every panel lives behind one.
+##
+## Measured (round 106/107): a Button in a pane mounted on a CanvasLayer resolved
+## Godot's STOCK box (bg 0.1 at alpha 0.6, border 0.8 at 0 px) while the same
+## Button under the window resolved this theme's (bg 0.145, border 0.42, 1 px).
+## That is why the 800x450 market frame showed a bare underline where a Search
+## field should be, and loose text where its buttons should be. `UIPanel` takes
+## the window's theme now, so the pane's controls draw what the HUD's do.
+func _test_theme_crosses_a_canvas_layer(window_button: Button) -> void:
+	get_root().theme = UITheme.build()
+	var layer := CanvasLayer.new()
+	get_root().add_child(layer)
+	var pane: Control = load("res://ui/components/ui_panel.gd").new()
+	layer.add_child(pane)
+	var probe := Button.new()
+	pane.add_child(probe)
+	await process_frame
+	_check("a panel under a CanvasLayer takes the window's theme",
+		pane.theme == get_root().theme, str(pane.theme))
+	var want := window_button.get_theme_stylebox("normal") as StyleBoxFlat
+	var got := probe.get_theme_stylebox("normal") as StyleBoxFlat
+	var same_box: bool = want != null and got != null \
+		and got.bg_color.is_equal_approx(want.bg_color) \
+		and is_equal_approx(got.border_width_top, want.border_width_top)
+	_check("... and its Button draws the same box as one under the window", same_box,
+		"%s/%s vs %s/%s" % [got.bg_color if got else "?",
+			got.border_width_top if got else "?",
+			want.bg_color if want else "?", want.border_width_top if want else "?"])
+	layer.queue_free()
+
 
 func _check(name: String, ok: bool, detail: String = "") -> void:
 	if ok:
@@ -407,9 +440,15 @@ func _test_panel_surface() -> void:
 		title.theme_type_variation if title else "no title")
 	# The leg used to assert the tooltip and the size and CALL that
 	# accessible: 20 live panels shipped an X whose only label was "X".
+	# ROUND 108 RESTATEMENT: this leg pinned the literal 36x36, and that box drew
+	# 22 PHYSICAL px on an 800x450 glass. The close chip now takes the tap floor
+	# (`max(CLOSE_MIN, UIStyles.tap_floor())`), so the law is "the authored floor
+	# or the glass's, whichever is larger" -- still a real bound, not a looser one.
 	_check("the header close button is the accessible one, not a bare Button",
 		close_btn != null and close_btn.tooltip_text != ""
-			and close_btn.custom_minimum_size == Vector2(36, 36))
+			and close_btn.custom_minimum_size.x >= UIPanel.CLOSE_MIN
+			and close_btn.custom_minimum_size.x >= UIStyles.tap_floor(),
+		str(close_btn.custom_minimum_size) if close_btn else "no close button")
 	_check("the X is NAMED, and names the panel it closes",
 		String(close_btn.get("accessibility_name")) == "Close Guild Management",
 		String(close_btn.get("accessibility_name")) if close_btn else "no close button")
@@ -688,7 +727,11 @@ func _test_spacing_ladder() -> void:
 	_check("the gap scanner ignores a comment",
 			_gap_literals("# a separation of 10 was the old way\n") == 0)
 	_check("the gap scanner rejects a rung-valued literal too",
-			_gap_literals("box.add_theme_constant_override(\"separation\", 8)\n") == 1)
+		_gap_literals("box.add_theme_constant_override(\"separation\", 8)\n") == 1)
+	# AGENTS.md: "`0` and `custom_minimum_size` are not gaps and are not gated."
+	# A flush grid needs zero separation, so the scanner must not flag it.
+	_check("the gap scanner accepts a zero separation (no gap at all)",
+		_gap_literals("box.add_theme_constant_override(\"separation\", 0)\n") == 0)
 	_check("the gap scanner sees both axis separations",
 			_gap_literals("box.add_theme_constant_override(\"h_separation\", 2)\n") == 1)
 
@@ -701,6 +744,78 @@ func _test_spacing_ladder() -> void:
 	_check("no gap in the UI is a pixel literal", offenders.is_empty(), str(offenders))
 
 
+## The pool-bar trough law. It started on the self frame and the target frame
+## made it a second caller, so it moved to the palette owner; a boss bar, a
+## party frame and the loader now call it too. The floors are the ones the
+## self-frame gate measured: 2.0 against the panel, 1.8 against the fill, 0.10
+## of chroma. The grey this replaced measured 1.40:1 and 0.04.
+const TROUGH_MIN_CONTRAST := 2.0
+const TROUGH_MIN_STEP := 1.8
+const TROUGH_MIN_CHROMA := 0.10
+
+func _test_bar_trough_law() -> void:
+	var panel: Color = UIStyles.COLORS.background_dark
+	var pools := ["error", "info", "accent_gold", "success", "accent_green", "caution"]
+	for key in pools:
+		var fill: Color = UIStyles.COLORS[key]
+		var trough: Color = UIStyles.bar_trough(fill, panel)
+		_check("%s trough is a visible slot on the panel" % key,
+			_contrast(trough, panel) >= TROUGH_MIN_CONTRAST, "%.2f:1" % _contrast(trough, panel))
+		_check("%s trough keeps the pool's hue" % key,
+			_chroma(trough) >= TROUGH_MIN_CHROMA, "%.2f" % _chroma(trough))
+		_check("%s fill still reads against its own trough" % key,
+			_contrast(fill, trough) >= TROUGH_MIN_STEP, "%.2f:1" % _contrast(fill, trough))
+		_check("%s bar is legible empty" % key, _trough_is_legible(trough, fill, panel))
+	_check("the law defaults to the HUD surface",
+		UIStyles.bar_trough(UIStyles.COLORS.info).is_equal_approx(
+			UIStyles.bar_trough(UIStyles.COLORS.info, panel)))
+	_check("a different panel moves the trough with it",
+		not UIStyles.bar_trough(UIStyles.COLORS.info, UIStyles.COLORS.background).is_equal_approx(
+			UIStyles.bar_trough(UIStyles.COLORS.info, panel)))
+	# Round 77: a slot that kept most of the fill's chroma read as a FILLED bar
+	# (the 0 / 1000 Experience row), so the authored share rose to 0.62 and the
+	# slot's chroma is tempered. The numbers are the law, not a preference.
+	_check("the mix is the authored share", UIStyles.BAR_TROUGH_PANEL_MIX == 0.62,
+		str(UIStyles.BAR_TROUGH_PANEL_MIX))
+	_check("the slot's chroma is tempered", UIStyles.BAR_TROUGH_TEMPER == 0.30,
+		str(UIStyles.BAR_TROUGH_TEMPER))
+
+	# Negative controls: the shapes this law replaced must FAIL it, or the legs
+	# above would pass on any dark box.
+	var gold: Color = UIStyles.COLORS.accent_gold
+	var old_grey: Color = UIStyles.COLORS.border.darkened(0.55)
+	_check("the old grey trough fails this law", not _trough_is_legible(old_grey, gold, panel),
+		"%s, chroma %.2f, %.2f:1" % [str(old_grey), _chroma(old_grey), _contrast(old_grey, panel)])
+	_check("a trough equal to the panel fails", not _trough_is_legible(panel, gold, panel))
+	_check("a trough equal to its fill fails", not _trough_is_legible(gold, gold, panel))
+	_check("a near-black trough fails on contrast",
+		not _trough_is_legible(gold.darkened(0.92), gold, panel),
+		"%.2f:1" % _contrast(gold.darkened(0.92), panel))
+
+	# One copy of the law. The self frame's copy was moved, not aliased, so no
+	# other file in `ui/` may define it -- and every pool bar must call it.
+	var definers: Array[String] = []
+	var callers := 0
+	for path in _walk("res://ui", ".gd"):
+		var text := _read(path)
+		if text.contains("func bar_trough("):
+			definers.append(path.get_file())
+		if text.contains("UIStyles.apply_pool_bar("):
+			callers += 1
+	_check("exactly one bar_trough law exists", definers == ["ui_styles.gd"], str(definers))
+	_check("no file still names the retired self-frame copy",
+		not _read("res://ui/hud/self_frame.gd").contains("trough_for_fill("))
+	_check("more than one pool bar calls the law", callers >= 4, "%d callers" % callers)
+
+func _trough_is_legible(trough: Color, fill: Color, panel: Color) -> bool:
+	return _chroma(trough) >= TROUGH_MIN_CHROMA \
+		and _contrast(trough, panel) >= TROUGH_MIN_CONTRAST \
+		and _contrast(fill, trough) >= TROUGH_MIN_STEP
+
+func _chroma(c: Color) -> float:
+	return maxf(maxf(c.r, c.g), c.b) - minf(minf(c.r, c.g), c.b)
+
+
 ## A `separation`/`margin_*` theme constant set to a pixel literal. ANY literal
 ## is drift, not just one that is off the ladder: the ladder is DATA
 ## (`UIThemeData`), so a literal that happens to equal a rung today is the same
@@ -709,7 +824,11 @@ func _test_spacing_ladder() -> void:
 ## layout gap, and is not on this ladder.
 func _gap_literals(text: String) -> int:
 	var rx := RegEx.new()
-	rx.compile("add_theme_constant_override\\(\"(?:separation|[hv]_separation|margin_[a-z]+)\",\\s*(\\d+)\\)")
+	# A gap of 0 is NOT a gap: AGENTS.md says `0` and `custom_minimum_size` are
+	# not gated, and a flush cell grid legitimately asks for zero separation
+	# (`character_panel.gd`'s equipment area does). The literal that matters is a
+	# POSITIVE pixel count off the token ladder, so the pattern takes 1 and up.
+	rx.compile("add_theme_constant_override\\(\"(?:separation|[hv]_separation|margin_[a-z]+)\",\\s*([1-9]\\d*)\\)")
 	var n := 0
 	for m in rx.search_all(text):
 		var line_start := text.rfind("\n", m.get_start()) + 1

@@ -648,6 +648,36 @@ func instance_boss_refusal(instance_id: String) -> String:
 	return "instance '%s' is already cleared%s; a cleared room does not re-arm its boss" % [
 		instance_id, "" if hand == "" else " by '%s'" % hand]
 
+## WHERE A ROOM'S BOSS STANDS. `instance_boss_position` derives the floor in the
+## BASE ZONE's space, and a room no longer stands there: `resolve_zone_or_room`
+## drops the base seat by the depth the dungeon record authors
+## (`ZoneData.instance_room_depth`) AND moves it to the room's own lateral slot
+## (`boss_seat`), so two live rooms of one dungeon never stack their bosses on
+## one point. That answer is the ONE place a room's boss floor comes from; a
+## caller that names only a zone gets the zone's own shelf point.
+func _room_floor_for(instance_id: String, base_zone) -> Dictionary:
+	var zm = ZoneManager
+	if instance_id != "" and zm != null and zm.has_method("resolve_zone_or_room"):
+		var resolved: Dictionary = zm.resolve_zone_or_room(instance_id)
+		if str(resolved.get("kind", "")) == "room":
+			if str(resolved.get("refusal", "")) != "":
+				return {"position": Vector3.ZERO, "refusal": str(resolved["refusal"])}
+			return {"position": resolved.get("boss_seat", resolved.get("seat", Vector3.ZERO)), "refusal": ""}
+	return instance_boss_position(base_zone)
+
+
+## A body spawned for a ROOM stands on the room floor, not on a planet radial.
+## The declaration itself is ZoneManager's (one law, two doors: this spawn door
+## and the seat door a walking player passes), so this only asks whether the
+## zone the body was spawned for is a room at all.
+func _declare_room_frame(body, zone_id: String) -> void:
+	if body == null or zone_id == "" or ZoneManager == null:
+		return
+	if not ZoneManager.has_method("is_room_zone") or not ZoneManager.is_room_zone(zone_id):
+		return
+	ZoneManager.declare_room_frame(body)
+
+
 ## Spawn one instance's boss. Idempotent per instance: a second create signal
 ## for the same live instance returns the boss already standing there.
 func spawn_instance_boss(instance_id: String, base_zone, spec: Dictionary) -> Variant:
@@ -660,7 +690,7 @@ func spawn_instance_boss(instance_id: String, base_zone, spec: Dictionary) -> Va
 		return null
 	if _instance_bosses.has(instance_id):
 		_instance_bosses.erase(instance_id)
-	var placed := instance_boss_position(base_zone)
+	var placed := _room_floor_for(instance_id, base_zone)
 	var refusal := str(placed.get("refusal", ""))
 	if refusal != "":
 		GameLog.warn("SpawnService: instance boss for '%s' not spawned: %s" % [instance_id, refusal])
@@ -916,6 +946,7 @@ func spawn_enemy(spawn_point_id: String) -> Variant:
 		var tree := ml as SceneTree
 		var parent_node: Node = tree.current_scene if tree.current_scene else tree.root
 		parent_node.add_child(enemy)
+		_declare_room_frame(enemy, str(spawn_point.zone_id))
 
 	# Add to zone
 	var zone_manager = ZoneManager
@@ -1042,6 +1073,8 @@ func spawn_boss(
 		var parent_node: Node = tree.current_scene if tree.current_scene else tree.root
 		parent_node.add_child(boss)
 	boss.global_position = position
+	# The BOSS stands in its room's frame, not its scene ancestor's planet frame.
+	_declare_room_frame(boss, zone_id)
 
 	# AI from the template, the same surface spawn_enemy/spawn_enemy_direct
 	# use: without a brain the body stands inert and its aggro table is
@@ -1194,6 +1227,8 @@ func spawn_enemy_direct(
 		var parent_node: Node = tree.current_scene if tree.current_scene else tree.root
 		parent_node.add_child(enemy)
 	enemy.global_position = position
+	# A body spawned for a ROOM stands on the room floor, not a radial.
+	_declare_room_frame(enemy, zone_id)
 
 	# Nameplate law: read the kind off the template's enemy class
 	# (the metadata variable declares after this block, so the
@@ -1570,11 +1605,24 @@ func spawn_npc_entity(
 			entity.entity_type
 		)
 
-	# Add to zone
+	# Add to zone. A direct scene run reaches here before any boot path has
+	# loaded the zone table (globe_world._register_player loads it lazily for
+	# the same reason), and a lookup miss used to leave the body UNTRACKED:
+	# the seamless entry detector then claimed it by position, and on a globe
+	# every zone's containment test measures from the planet's centre -- so
+	# the five spawn-village NPCs whose record names zone_village_center were
+	# booked into zone_gull_island (measured by test_npc_seats). Load once,
+	# then book the AUTHORED zone; a zone that still does not resolve is
+	# named in the log, never silently re-homed.
 	if ZoneManager:
 		var zone := ZoneManager.get_zone(zone_id)
+		if zone == null and zone_id != "" and ZoneManager.has_method("load_zones"):
+			ZoneManager.load_zones()
+			zone = ZoneManager.get_zone(zone_id)
 		if zone:
 			ZoneManager.entity_enter_zone(entity, zone)
+		elif zone_id != "":
+			GameLog.warn("SpawnService: NPC '%s' is not booked into zone '%s' (the record does not resolve); the entry detector may claim it by position" % [entity.display_name, zone_id])
 
 	GameLog.info("SpawnService: Spawned NPCEntity '%s' in zone %s" % [entity.display_name, zone_id])
 	return entity

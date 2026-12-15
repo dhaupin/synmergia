@@ -46,7 +46,6 @@ var _faction_panel: Control
 var _achievement_panel: Control
 var _title_panel: Control
 var _dialog_panel: Control
-var _shop_panel: Control
 var _mount_panel: Control
 var _transfer_panel: Control
 var _trade_panel: Control
@@ -67,6 +66,8 @@ var _sky_almanac_panel: Control
 var _chronicle_panel: Control
 var _lobby_panel: Control
 var _rooms_panel: Control
+var _market_panel: Control
+var _housing_panel: Control
 ## The session lobby (F4): the surface NetSession never had, so a player can
 ## host or join without writing code. It owns its own session, serviced while
 ## it lives.
@@ -88,17 +89,18 @@ func _ready() -> void:
 		queue_free()
 		return
 
-	_setup_accessibility()
 	_setup_hud()
 	_initialize_panels()
 	_connect_signals()
 	_install_web_back_bridge()
 
-func _setup_accessibility() -> void:
-	# MenuManager is CanvasLayer, apply accessibility to child containers
-	for child in get_children():
-		if child is Control:
-			pass
+## The manager used to carry a `_setup_accessibility()` whose whole body was a
+## loop over its children with an empty `if child is Control:` block -- it
+## applied nothing, and it ran from `_ready` BEFORE `_initialize_panels()`, so
+## there was not even a panel to tell. Deleted rather than filled: the one
+## broadcast law is `broadcast_accessibility()` below, and it is driven by
+## `_apply_saved_text_scale()` from `_connect_signals()`, which runs AFTER the
+## panels exist.
 ## THE ACCESSIBILITY BROADCAST LAW -- one resolution, one loop, both roots.
 ##
 ## The three signals arrive at the HUD and at this manager, and every widget
@@ -427,6 +429,25 @@ func _initialize_panels() -> void:
 	add_child(_rooms_panel)
 	_rooms_panel.panel_closed.connect(_on_panel_closed.bind("rooms"))
 
+	# Player market (the PRD's "players set prices"): the vendor prices what a
+	# designer chose and a trade window needs both bodies standing together;
+	# the board is the door between them. It reads MarketService and buys /
+	# lists / cancels through that service's own verbs.
+	_market_panel = load("res://ui/components/market_ui.gd").new()
+	_market_panel.name = "MarketUI"
+	_market_panel.z_index = 500
+	add_child(_market_panel)
+	_market_panel.panel_closed.connect(_on_panel_closed.bind("market"))
+
+	# Housing (the plot board): the catalog is the authored record
+	# `data/balance/housing_catalog.tres`, and until this pane existed a deed
+	# could be bought only by typing a chat verb on a ring a scene had made.
+	_housing_panel = load("res://ui/components/housing_ui.gd").new()
+	_housing_panel.name = "HousingUI"
+	_housing_panel.z_index = 500
+	add_child(_housing_panel)
+	_housing_panel.panel_closed.connect(_on_panel_closed.bind("housing"))
+
 	# Session lobby (F4): hosting and joining were a class nobody could reach.
 	# The panel drives NetSession and services the wire while a session is live.
 	_session_panel = load("res://ui/components/net_lobby_ui.gd").new()
@@ -462,22 +483,29 @@ func _initialize_panels() -> void:
 	_dialog_panel.z_index = 500
 	add_child(_dialog_panel)
 
-	# Shop panel
-	_shop_panel = preload("res://ui/components/shop_ui.gd").new()
-	_shop_panel.name = "ShopUI"
-	_shop_panel.z_index = 500
-	add_child(_shop_panel)
-	# These three open through the same registry (T, open_menu), so their
+		# Shop panel: there is NO scene-placed shop here any more (round 76).
+	# Two shop surfaces existed -- this child, which nothing ever opened, and
+	# ShopUI.open_for_offering(), the one the vendor NPCs and DialogService
+	# really use. The reachable one is the on-demand panel, so this arm was
+	# deleted instead of routed: one surface, one owner. A caller that asks
+	# for "shop" now gets nothing, which is the truth.
+	# These two open through the same registry (T, open_menu), so their
 	# own close (X) must leave the stack too -- the same re-arm law as the
 	# panels above. Unwired, a ghost entry kept the Back button up, ate the
 	# next ESC, and left the touch HUD disarmed.
 	_title_panel.panel_closed.connect(_on_panel_closed.bind("titles"))
 	_dialog_panel.panel_closed.connect(_on_panel_closed.bind("dialog"))
-	_shop_panel.panel_closed.connect(_on_panel_closed.bind("shop"))
 
 func _on_panel_closed(panel_name: String) -> void:
-	if _open_panels.has(panel_name):
+	# ONE CLOSE, ONE ANNOUNCEMENT (round 106). `_close_panel` erases the name and
+	# THEN calls the panel's own `close()`, which emits `panel_closed` and lands
+	# here again -- so every X press and every ESC told a listener `false` TWICE
+	# for one close. Only the path that really takes the panel off the stack
+	# announces it.
+	var was_open: bool = _open_panels.has(panel_name)
+	if was_open:
 		_open_panels.erase(panel_name)
+	_restack_panels()
 	# Play-day feedback #7: the panel's own close (X) button routes
 	# through panel_closed -- not _close_panel -- so without this the
 	# touch HUD stayed disarmed (dead buttons) after closing a panel
@@ -488,7 +516,8 @@ func _on_panel_closed(panel_name: String) -> void:
 			var im = get_node_or_null("/root/InputManager")
 			if im != null and im.has_method("set_touch_hud_panels_open"):
 				im.set_touch_hud_panels_open(false)
-	menu_toggled.emit(panel_name, false)
+	if was_open:
+		menu_toggled.emit(panel_name, false)
 	# Same as _close_panel: a Back button left up over an empty stack sent
 	# its next tap straight to "Leave the world?".
 	_update_back_button()
@@ -685,9 +714,30 @@ static func update_xp(current: int, maximum: int) -> void:
 ## INTERNAL
 ## ============================================================================
 
+## A KEY OR A ROW BOUND TO A PANEL THAT IS NOT REGISTERED USED TO DO NOTHING.
+## Three NPC menu legs (`reforge`, `enchant`, `tavern`) name panels this
+## manager never builds, and a mistyped id in a hotkey table has the same
+## shape: `_get_panel` answered null and the press returned, so a player
+## pressed a key or clicked a row and the game said nothing at all. The
+## refusal rides the SAME funnel the banker and service gates use
+## (`NotificationService.notify` with a CUSTOM kind and a coalescing key), so
+## it is one sentence in the one toast stack. A toast IS the screen-reader
+## announcement (#140), so no second speak path is added here.
+func _refuse_menu(menu_name: String) -> void:
+	var label := menu_name.strip_edges()
+	if label == "":
+		label = "<empty>"
+	var ns := _notif_svc()
+	if ns == null:
+		return
+	var NotifKind = load("res://core/notifications/notification_kind.gd").NotifKind
+	ns.notify(NotifKind.CUSTOM, "No panel named '%s'." % label,
+		"MenuManager", "menu_unavail_%s" % label, {}, _local_player_id())
+
 func _toggle_menu_internal(menu_name: String) -> void:
 	var panel := _get_panel(menu_name)
 	if not panel:
+		_refuse_menu(menu_name)
 		return
 
 	if panel.visible:
@@ -698,6 +748,7 @@ func _toggle_menu_internal(menu_name: String) -> void:
 func _open_menu_internal(menu_name: String, npc_pos: Vector3 = Vector3.ZERO) -> void:
 	var panel := _get_panel(menu_name)
 	if not panel:
+		_refuse_menu(menu_name)
 		return
 	# The banker gate: the vault opens ONLY near a banker NPC. Every
 	# bank entry (hotkey, context menu, NPC interact) passes here.
@@ -741,6 +792,7 @@ func _open_menu_internal(menu_name: String, npc_pos: Vector3 = Vector3.ZERO) -> 
 	if "open" in panel:
 		panel.open(_local_player_id())
 	panel.visible = true
+	_restack_panels()
 	menu_toggled.emit(menu_name, true)
 	_update_back_button()
 
@@ -754,6 +806,7 @@ func _close_menu_internal(menu_name: String) -> void:
 func _close_panel(menu_name: String, panel: Control) -> void:
 	if _open_panels.has(menu_name):
 		_open_panels.erase(menu_name)
+	_restack_panels()
 	if _open_panels.is_empty():
 		_is_menu_open = false
 	# The close door is the panel's, exactly as the open door is. The base
@@ -812,6 +865,7 @@ func _open_panel(menu_name: String, panel: Control) -> void:
 		if comp:
 			panel.set_inventory(comp)
 	panel.visible = true
+	_restack_panels()
 	menu_toggled.emit(menu_name, true)
 	_update_back_button()
 
@@ -917,6 +971,47 @@ func _npc_offering_near(player, offering_type: String) -> bool:
 				and npc.npc_data.has_offering(offering_type):
 			return true
 	return false
+## ---------- THE STACK DRAWS IN STACK ORDER (round 81) ----------
+## Two panels at once is a DESIGNED stack: `_back_target_exists` shows the Back
+## chip one level down and ESC peels the topmost only (`test_menu_back_stack`
+## pins both). But every panel is a centred modal at z 500, so which one the
+## player SEES was decided by child order -- fixed at build time, not by the
+## stack. Measured at 1280x720: opening the journal (child 9) and then the
+## character panel (child 6) drew the character panel UNDER the journal, so the
+## stack called character the newest while the screen showed the journal, and
+## ESC closed a panel the player could not see. One law now states the order
+## the stack already means: depth in `_open_panels` is depth in the z order.
+const PANEL_Z: int = 500
+## The admin and debug dashboards are authored above every panel (z 600) and
+## are not part of the stack order; the cap also keeps a deep stack below them.
+const PANEL_Z_STEPS: int = 8
+## THE BACK CHIP IS TOPMOST WHILE IT IS SHOWN (round 82). The chip is the only
+## way out of a nested stack on touch and on web, and it sits at the bottom
+## centre -- inside a centred modal's plate, on purpose. At z 0 the plate covered
+## it whole and ate the press: measured at 1280x720, the chip's rect (570,570)
+## 140x56 lay inside the settings plate (337.5,170) 700x550, and a real press at
+## its centre (640,598) left the stack unchanged. TWO laws are needed, because
+## Godot obeys one for each:
+##   * DRAWING follows z_index, so the chip takes `top of stack + 1` (never
+##     below BACK_CHIP_Z) while it is shown.
+##   * PICKING follows TREE ORDER between siblings of one CanvasLayer, not z:
+##     measured, the chip at z 700 still lost to a panel's inner HBox, and only
+##     `move_to_front()` made it the hovered and pressed Control.
+## Both are stated on every show, so draw and pick always agree -- a chip that
+## draws under a plate while taking the press above it is the same defect class
+## with a friendlier face.
+const BACK_CHIP_Z: int = PANEL_Z + PANEL_Z_STEPS + 1
+
+func _restack_panels() -> void:
+	for i in range(_open_panels.size()):
+		var panel: Control = _get_panel(String(_open_panels[i]))
+		if panel == null:
+			continue
+		if panel.z_index > PANEL_Z + PANEL_Z_STEPS:
+			continue
+		panel.z_index = PANEL_Z + mini(i, PANEL_Z_STEPS)
+
+
 func _close_top_menu_internal() -> void:
 	if _open_panels.is_empty():
 		return
@@ -966,6 +1061,7 @@ func _ensure_back_button() -> void:
 	btn.text = "< Back"
 	UIStyles.apply_accessibility(btn, "Back", "Closes the open panel or dialog", Control.FOCUS_NONE)
 	btn.custom_minimum_size = Vector2(140, 56)
+	btn.z_index = BACK_CHIP_Z
 	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.visible = false
@@ -1018,10 +1114,34 @@ func _prune_stale(stack: Array) -> void:
 	stack.assign(keep)
 
 
+## The Back chip is for NESTED UI (round 78). With ONE panel open its own X is
+## the door, and a lone `< Back` stood in the middle of the world with nothing
+## behind it (seen in the round-77 pixel pass). It shows when the back gesture
+## has something BEHIND the topmost thing -- a second panel on the stack, or any
+## live interaction (a modal or the world map carries no X of its own on touch,
+## so Back is its only door). A single panel keeps its own close button.
+func _back_target_exists() -> bool:
+	_prune_stale(_open_panels)
+	_prune_stale(_interactions)
+	return not _interactions.is_empty() or _open_panels.size() >= 2
+
 func _update_back_button() -> void:
 	if _back_button == null or not is_instance_valid(_back_button):
 		return
-	_back_button.visible = any_ui_open()
+	_back_button.visible = _back_target_exists()
+	if not _back_button.visible:
+		return
+	# Shown: top of the stack, in DRAW order (z, above every panel on it -- the
+	# admin/debug dashboards included, because a chip that draws under the thing
+	# it is drawn for is a lie) and in PICK order (last child, the engine's rule).
+	var top_z: int = PANEL_Z
+	for entry in _open_panels:
+		var panel: Control = _get_panel(String(entry))
+		if panel != null:
+			top_z = maxi(top_z, panel.z_index)
+	_back_button.z_index = maxi(BACK_CHIP_Z, top_z + 1)
+	if _back_button.get_index() != get_child_count() - 1:
+		move_child(_back_button, get_child_count() - 1)
 
 func request_back_internal() -> void:
 	# 0) Topmost interaction modal (Add Friend, exit confirm, ...)
@@ -1179,9 +1299,10 @@ func _get_panel(menu_name: String) -> Control:
 		"report": return _report_panel
 		"lobby": return _lobby_panel
 		"rooms": return _rooms_panel
+		"market": return _market_panel
+		"housing": return _housing_panel
 		"session": return _session_panel
 		"dialog": return _dialog_panel
-		"shop": return _shop_panel
 		"admin": return _admin_panel
 		"debug": return _debug_panel
 		# The settings screen rides the SAME registry so the back stack

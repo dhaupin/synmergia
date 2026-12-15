@@ -23,5 +23,5 @@ includes = [
   {"type": "offering", "ref_id": "herbalist_mooncap_quests"},
   {"type": "dialogue", "dialogue_id": "village_herbalist_intro"},
   {"type": "offering", "ref_id": "potions"},
-  {"type": "quest", "quest_ids": ["quest_study_the_bloom", "quest_the_runoff_line", "quest_gloam_harvest", "quest_herb_gathering"]}
+  {"type": "quest", "quest_ids": ["quest_study_the_bloom", "quest_the_runoff_line", "quest_gloam_harvest", "quest_herb_gathering", "quest_bridge_use_item"]}
 ]

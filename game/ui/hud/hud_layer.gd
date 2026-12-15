@@ -86,12 +86,8 @@ static func ensure_installed(scene_root: Node) -> void:
 @onready var _boss_health_bar: Node = _find("BossHealthBar")
 @onready var _minimap: Node = _find("Minimap")
 @onready var _world_map: Node = _find("WorldMap")
-@onready var _dialog_ui: Node = _find("DialogUI")
 @onready var _settings_panel: Node = _find("SettingsPanel")
 @onready var _admin_toolbar: Node = _find("AdminToolbar")
-@onready var _faction_ui: Node = _find("FactionUI")
-@onready var _achievement_ui: Node = _find("AchievementUI")
-@onready var _shop_ui: Node = _find("ShopUI")
 @onready var _main_menu_bar: Node = _find("MainMenuBar")
 
 
@@ -276,6 +272,7 @@ func _ensure_fps_timer() -> Timer:
 	timer.name = "FpsCounterTimer"
 	timer.wait_time = FPS_REFRESH_SEC
 	timer.one_shot = false
+	# connect-guard-exempt: this Timer is new, so its timeout has no handler yet.
 	timer.timeout.connect(_refresh_fps_readout)
 	add_child(timer)
 	_fps_timer = timer
@@ -301,9 +298,17 @@ func _setup_accessibility() -> void:
 	# Connect to accessibility setting changes from SettingsPanel
 	var hub := _event_hub()
 	if hub:
-		hub.connect("accessibility_text_scale_changed", _on_text_scale_changed)
-		hub.connect("accessibility_reduce_motion_changed", _on_reduce_motion_changed)
-		hub.connect("accessibility_high_contrast_changed", _on_high_contrast_changed)
+		# Every link is guarded: `_setup_accessibility` runs once today, but a
+		# HUD that re-enters the tree would otherwise broadcast twice per change.
+		if hub.has_signal("accessibility_text_scale_changed") \
+				and not hub.is_connected("accessibility_text_scale_changed", _on_text_scale_changed):
+			hub.connect("accessibility_text_scale_changed", _on_text_scale_changed)
+		if hub.has_signal("accessibility_reduce_motion_changed") \
+				and not hub.is_connected("accessibility_reduce_motion_changed", _on_reduce_motion_changed):
+			hub.connect("accessibility_reduce_motion_changed", _on_reduce_motion_changed)
+		if hub.has_signal("accessibility_high_contrast_changed") \
+				and not hub.is_connected("accessibility_high_contrast_changed", _on_high_contrast_changed):
+			hub.connect("accessibility_high_contrast_changed", _on_high_contrast_changed)
 
 ## The three broadcast handlers all route through ONE law, in MenuManager:
 ## the trio is resolved there (through UIStyles, the only reader of the
@@ -455,32 +460,22 @@ func _wire_widgets() -> void:
 		_combat_log.clear()
 	if _settings_panel:
 		_settings_panel.visible = false
-	if _dialog_ui:
-		_dialog_ui.visible = false
-		if _dialog_ui.has_signal("dialog_finished"):
-			_dialog_ui.dialog_finished.connect(func(_id): _dialog_ui.visible = false)
 	if _boss_health_bar:
 		_boss_health_bar.visible = false
 	if _admin_toolbar:
 		_admin_toolbar.visible = _is_admin()
-	if _faction_ui:
-		_faction_ui.visible = false
-		if _faction_ui.has_signal("panel_closed"):
-			_faction_ui.panel_closed.connect(_on_panel_closed)
-	if _achievement_ui:
-		_achievement_ui.visible = false
-		if _achievement_ui.has_signal("panel_closed"):
-			_achievement_ui.panel_closed.connect(_on_panel_closed)
-	if _shop_ui:
-		_shop_ui.visible = false
-		if _shop_ui.has_signal("panel_closed"):
-			_shop_ui.panel_closed.connect(_on_panel_closed)
+	# The scene used to carry a FactionUI and an AchievementUI copy that
+	# shadowed the panels MenuManager builds under the same names. Nothing
+	# opened them, so they were only ever hidden here; round 93 removed both
+	# instances from hud_layer.tscn and the two ext_resource rows with them.
+	# MenuManager is now the ONLY owner of those two panels.
 	if _world_map and _minimap:
-		if _minimap.has_signal("map_button_pressed"):
+		if _minimap.has_signal("map_button_pressed") \
+				and not _minimap.map_button_pressed.is_connected(_toggle_world_map):
 			_minimap.map_button_pressed.connect(_toggle_world_map)
 
 	# Connect to _perm_svc() for admin/debug visibility updates
-	if _perm_svc():
+	if _perm_svc() and not _perm_svc().admin_action.is_connected(_on_admin_action):
 		_perm_svc().admin_action.connect(_on_admin_action)
 
 func _on_admin_action(entry) -> void:
@@ -500,14 +495,11 @@ func _is_moderator_or_admin() -> bool:
 		player_id = _gm().selected_character_data.id
 	return _perm_svc().has_permission(player_id, _perm_svc().Level.MOD)
 
-func _on_panel_closed() -> void:
-	# Handle panel close - could update some state if needed
-	pass
-
 
 func _bind_to_world() -> void:
 	if _gm():
-		_gm().game_state_changed.connect(_on_state_changed)
+		if not _gm().game_state_changed.is_connected(_on_state_changed):
+			_gm().game_state_changed.connect(_on_state_changed)
 		visible = _gm().is_gameplay_active()
 		_push_character_to_widgets()
 
@@ -544,14 +536,43 @@ func _push_character_to_main_menu() -> void:
 	if not (data is CharacterData):
 		return
 
-	# Class icon: a SHORT badge glyph, never a res:// path. The raw
-	# icon_path used to be passed through and rendered as literal text
-	# ("res://ui/icons...") across the HUD's top-left on the web build
-	# (feedback #4). Class .tres icon_path values are filesystem paths,
-	# so they are deliberately not forwarded.
-	var class_icon := "[C]"  # Default fallback
+	# Class badge: the class's OWN icon, resolved from its record. The raw
+	# icon_path used to be pasted into a Label and rendered as literal text
+	# ("res://ui/icons...") on the web build (feedback #4), and the fallback
+	# was the keycap "[C]", which read as "press C". The bar loads the image
+	# and shows no badge when a class has none.
+	var class_icon := ""
+	var class_display := ""
+	if DataService != null and str(data.class_id) != "":
+		var cls = DataService.get_character_class(str(data.class_id))
+		if cls != null:
+			class_icon = str(cls.icon_path)
+			class_display = str(cls.display_name)
 
-	_main_menu_bar.update_character_info(data.display_name, data.level, class_icon)
+	# A LEVEL IS A LIVE FACT, NOT A SAVED ONE. The card was pushed once from the
+	# character RECORD, so a body that gained a level (through play, or through
+	# the agent door's `level_to` seam) left the card reading "Level 1" beside a
+	# self frame reading "Lv 10". Read the live body's level and follow it.
+	var live: Node = _live_hero()
+	var level: int = int(data.level)
+	if live != null and ("level" in live):
+		level = int(live.level)
+		if live.has_signal("leveled_up") and not live.leveled_up.is_connected(_on_live_hero_leveled):
+			live.leveled_up.connect(_on_live_hero_leveled)
+	_main_menu_bar.update_character_info(data.display_name, level, class_icon, class_display)
+
+
+## The body the local seat drives, when the world scene has one.
+func _live_hero() -> Node:
+	var tree := get_tree()
+	if tree == null or tree.current_scene == null:
+		return null
+	var body = tree.current_scene.get("player")
+	return body if body is Node and is_instance_valid(body) else null
+
+
+func _on_live_hero_leveled(_new_level: int) -> void:
+	_push_character_to_main_menu()
 
 
 func _toggle_world_map() -> void:
@@ -628,42 +649,33 @@ func _resolve_settings_panel() -> Node:
 	return null
 
 
-func show_dialog(dialogue_id: String, npc_id: String = "") -> void:
-	if instance and instance.has_node("DialogUI"):
-		var dialog_ui: Node = instance.get_node("DialogUI")
-		if dialog_ui:
-			dialog_ui.visible = true
-			if dialog_ui.has_method("show_dialog"):
-				dialog_ui.show_dialog(npc_id, dialogue_id)
-			elif dialog_ui.has_method("start_dialogue"):
-				dialog_ui.start_dialogue(dialogue_id, npc_id)
-
-
+## The faction and achievement panels have ONE owner: MenuManager registers
+## them (`get_panel_node("faction")`, z 500, the back-stack row, the touch-HUD
+## yield). The HUD layer also carries scene copies under the same names, which
+## no path opens -- so these two verbs used to call `open()` on a duplicate and
+## the player saw nothing. Ask the registry; fall back to the copy only when no
+## MenuManager exists (a bare HUD in a test).
 func show_faction_ui() -> void:
-	if instance and instance.has_node("FactionUI"):
-		var ui: Node = instance.get_node("FactionUI")
-		if ui:
-			if ui.has_method("open"):
-				ui.open()
-			else:
-				ui.visible = true
+	_open_registered_panel("faction")
 
 
 func show_achievement_ui() -> void:
-	if instance and instance.has_node("AchievementUI"):
-		var ui: Node = instance.get_node("AchievementUI")
-		if ui:
-			if ui.has_method("open"):
-				ui.open()
-			else:
-				ui.visible = true
+	_open_registered_panel("achievement")
 
 
-func show_shop_ui() -> void:
-	if instance and instance.has_node("ShopUI"):
-		var ui: Node = instance.get_node("ShopUI")
-		if ui:
-			if ui.has_method("open"):
-				ui.open()
-			else:
-				ui.visible = true
+func _open_registered_panel(panel_id: String) -> void:
+	var mm: Node = _menu_manager
+	if mm == null or not is_instance_valid(mm):
+		var tree := Engine.get_main_loop() as SceneTree
+		mm = tree.root.get_node_or_null(NodePath("MenuManager")) if tree and tree.root else null
+	if mm != null and mm.has_method("open_menu") and mm.has_method("get_panel_node") \
+			and mm.get_panel_node(panel_id) != null:
+		mm.open_menu(panel_id)
+		return
+	# No scene copy exists for these two any more (round 93): MenuManager owns
+	# the only FactionUI/AchievementUI, so a HUD with no registry has nothing to
+	# open and must SAY so. The old scene-copy fallback is gone with the nodes.
+	var log := _glog()
+	if log != null and log.has_method("warn"):
+		log.warn("HudLayer", "No panel registry for '%s' -- MenuManager is absent." % panel_id)
+

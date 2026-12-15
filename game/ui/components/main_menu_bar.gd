@@ -8,11 +8,33 @@ const UIStyles = preload("res://ui/components/ui_styles.gd")
 ## Play-day feedback #5b: the expanded menu must scroll on low-res
 ## devices, with an arrow hint when content overflows.
 const ScrollFrame = preload("res://ui/components/scroll_frame.gd")
+## THE key table. A row never writes its own key: it asks this law, so a rebind
+## cannot leave the bar printing a key that no longer opens the pane.
+const KeybindLaw = preload("res://core/input/keybind_law.gd")
+## THE GLASS LAW (round 107): the size a finger really touches. A tap floor fed
+## `DisplayServer.window_get_size()` measured the SCREEN (1920x1080 on a
+## 800x450 rig) instead of the canvas the renderer draws (1280x720 at 0.625), so
+## the floor answered 29.3 units and a 48-unit row drew 30 physical px.
+const PointerLaw = preload("res://core/input/pointer_law.gd")
+
+## Two row ids are NOT the law's panel id. `MenuManager` holds the same two as
+## ROUTING aliases ("skills" -> skill_academy, "achievements" -> achievement);
+## these rows keep their historic id because `test_ui_alive` presses them by
+## node name. This table exists only so the KEY law can be asked about the id a
+## row actually emits -- it never routes anything.
+const ROW_PANEL_ALIASES: Dictionary = {
+	"skills": "skill_academy",
+	"achievements": "achievement",
+}
 
 var _menu_button: Button
 var _avatar_button: Button
+## The avatar chip's class badge: a REAL class icon, never a keycap glyph.
+var _class_icon: TextureRect = null
 var _settings_button: Button
 var _expanded_panel: PanelContainer
+## The scroll wrapper around the rows: its width follows the widest row.
+var _expanded_scroll: VBoxContainer = null
 var _menu_items: VBoxContainer
 var _is_expanded: bool = false
 var _mm: Node
@@ -21,6 +43,41 @@ var _player_id: String = ""
 var _is_admin_or_mod: bool = false
 var _is_dev_mode: bool = false
 var _last_focused_item: Control = null
+## The authored rung sizes, captured ONCE. The accessibility pass used to
+## multiply the CURRENT size by the scale, so two passes at 2x made a 4x row
+## (the same defect the combat log had).
+var _base_chip_font: int = 0
+var _base_row_font: int = 0
+## Guards `_apply_frame_law` against the RESIZED notification it causes itself.
+var _applying_frame: bool = false
+
+## A row is one 48 px touch target (the same floor the bar's chips use).
+##
+## Round 104: 48 is CANVAS units, and the project stretches a 1280x720 canvas
+## into the window, so at an 800x360 window a 48-unit row draws 24 PHYSICAL px --
+## under the 44 px a finger needs. The authored 48 stays the FLOOR; the live
+## tap floor (`UIStyles.tap_floor`) raises it, and every seat below reads the
+## live number instead of this constant. At 1280x720 the floor answers 44 canvas
+## units, so nothing grows: a desktop sees exactly today's bar.
+const ROW_HEIGHT: float = 48.0
+## A bar chip's authored square, raised by the same live floor.
+const CHIP_MIN: float = 48.0
+## The bar strip's own top edge today (zero safe inset).
+const BAR_TOP: float = 8.0
+## Air above and below the chip row inside the strip (8 + 48 + 12 = 68, today's
+## bottom edge).
+const BAR_UPSHIFT: float = 12.0
+## The expanded panel's left seat today (zero safe inset).
+const PANEL_INSET: float = 8.0
+## The gap between the bar's bottom edge and the panel's top edge (68 + 8 = 76).
+const PANEL_GAP: float = 8.0
+## The narrowest a menu panel may be, in canvas units.
+const MIN_MENU_W: float = 220.0
+## Room the vertical scrollbar takes inside the list; a row as wide as the
+## panel clips its last glyph without it.
+const SCROLLBAR_ALLOWANCE: float = 16.0
+## The share of the canvas the list may use before the whole-row snap.
+const MENU_CANVAS_SHARE: float = 0.72
 
 signal panel_requested(panel_id: String)
 
@@ -31,9 +88,99 @@ func _ready() -> void:
 	_check_permissions()
 	_refresh_admin_debug_visibility()
 	hide_expanded()
+	# The safe inset and the tap floor are LIVE numbers (a phone's notch, a
+	# small window), so the bar seats itself after its children exist.
+	_apply_frame_law()
+	# A resized window changes BOTH numbers (round 107: the scale is the
+	# renderer's, and it changes with the glass), so the bar re-seats on the
+	# same notification every other responsive widget listens to.
+	get_viewport().size_changed.connect(_apply_frame_law)
 
 func _setup_touch() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
+
+
+## ============================================================================
+## THE TAP-FLOOR LAW (round 104). One law for "a finger can hit this row".
+##
+## A size in canvas units is not a size a finger feels: the canvas is stretched
+## into the window, so the SAME 48-unit row is 48 px at 1280x720 and 24 px at
+## 800x360. The two statics below take the window and the canvas explicitly so a
+## gate can ask about a phone without owning one, and the two instance methods
+## read the live window so the bar's own seats cannot drift from the law.
+## ============================================================================
+
+## The row height a window of `window_px` (drawing a `canvas_px` canvas) needs.
+static func row_height_for(window_px: Vector2, canvas_px: Vector2) -> float:
+	return maxf(ROW_HEIGHT, UIStyles.tap_floor_canvas(window_px, canvas_px))
+
+## The live row height, measured against the GLASS this game is on (round 107).
+func row_height() -> float:
+	return maxf(ROW_HEIGHT, live_floor_canvas())
+
+
+## The tap floor in canvas units for the live glass: the SAME conversion
+## (`UIStyles.tap_floor_canvas`), fed the renderer's own scale instead of an OS
+## call. One expression, no second formula.
+static func live_floor_canvas() -> float:
+	var sizes: Array = PointerLaw.glass_sizes()
+	return UIStyles.tap_floor_canvas(sizes[0], sizes[1])
+
+
+## The row height for a canvas of `canvas_px` the renderer scales by `scale`.
+## Pure, so a gate can ask about a phone without owning one, and so the wrong
+## pair (a screen size, not the glass) can be compared against it.
+static func row_height_for_glass(canvas_px: Vector2, scale: float) -> float:
+	return maxf(ROW_HEIGHT, UIStyles.tap_floor_canvas(
+		PointerLaw.glass_size_for(canvas_px, scale), canvas_px))
+
+## The bar chip size a window of `window_px` needs.
+static func chip_size_for(window_px: Vector2, canvas_px: Vector2) -> float:
+	return maxf(CHIP_MIN, UIStyles.tap_floor_canvas(window_px, canvas_px))
+
+## The live chip size, against the same live glass.
+func chip_size() -> float:
+	return maxf(CHIP_MIN, live_floor_canvas())
+
+## The bar strip's four offsets for a safe inset and a chip size, in the order
+## the Control wants them: (left, top, right-negative, bottom). A zero inset
+## answers exactly the numbers the bar shipped with: (0, 8, 0, 68).
+static func bar_offsets(inset: Vector4, chip: float) -> Vector4:
+	var top: float = BAR_TOP + inset.y
+	return Vector4(inset.x, top, -inset.z, top + chip + BAR_UPSHIFT)
+
+## The expanded panel's seat: the bar's bottom edge plus the gap, inset on the
+## left. A zero inset answers today's (8, 76).
+static func panel_seat(inset: Vector4, chip: float) -> Vector2:
+	var offsets: Vector4 = bar_offsets(inset, chip)
+	return Vector2(PANEL_INSET + inset.x, offsets.w + PANEL_GAP)
+
+## Apply the two laws to this bar: the safe inset on every side and the tap
+## floor on every chip and row. Idempotent, and a no-op before the tree.
+func _apply_frame_law() -> void:
+	if not is_inside_tree() or _applying_frame:
+		return
+	_applying_frame = true
+	var inset: Vector4 = UIStyles.safe_insets()
+	var chip: float = chip_size()
+	var offsets: Vector4 = bar_offsets(inset, chip)
+	set_anchors_preset(Control.PRESET_TOP_WIDE)
+	offset_left = offsets.x
+	offset_top = offsets.y
+	offset_right = offsets.z
+	offset_bottom = offsets.w
+	if _menu_button != null and is_instance_valid(_menu_button):
+		_menu_button.custom_minimum_size = Vector2(chip, chip)
+	if _settings_button != null and is_instance_valid(_settings_button):
+		_settings_button.custom_minimum_size = Vector2(chip, chip)
+	if _avatar_button != null and is_instance_valid(_avatar_button):
+		_avatar_button.custom_minimum_size = Vector2(maxf(160.0, chip), chip)
+	if _expanded_panel != null and is_instance_valid(_expanded_panel):
+		var seat: Vector2 = panel_seat(inset, chip)
+		_expanded_panel.offset_left = seat.x
+		_expanded_panel.offset_top = seat.y
+		_refit_rows()
+	_applying_frame = false
 
 func _setup_accessibility() -> void:
 	# Enable focus for keyboard navigation
@@ -41,24 +188,149 @@ func _setup_accessibility() -> void:
 	# High contrast mode will be applied in _apply_high_contrast()
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
+	# ONE base read, then scale from it: a second pass must not compound.
+	var scale: float = UIStyles.get_text_scale()
+	if _base_chip_font <= 0 and _menu_button != null:
+		_base_chip_font = _menu_button.get_theme_font_size("font_size")
+	if _base_row_font <= 0 and _menu_items != null:
+		for child in _menu_items.get_children():
+			if child is Button:
+				_base_row_font = (child as Button).get_theme_font_size("font_size")
+				break
+
 	# Update main buttons
 	for btn in [_menu_button, _avatar_button, _settings_button]:
 		if btn and is_instance_valid(btn):
 			btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-			var scale = UIStyles.get_text_scale()
-			var current_size: int = btn.get_theme_font_size("font_size")
-			if current_size > 0:
-				btn.add_theme_font_size_override("font_size", int(current_size * scale))
+			if _base_chip_font > 0:
+				btn.add_theme_font_size_override("font_size", int(round(_base_chip_font * scale)))
 
 	# Update expanded panel menu items
 	if _menu_items:
 		for child in _menu_items.get_children():
 			if child is Button:
 				child.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-				var scale = UIStyles.get_text_scale()
-				var current_size: int = child.get_theme_font_size("font_size")
-				if current_size > 0:
-					child.add_theme_font_size_override("font_size", int(current_size * scale))
+				if _base_row_font > 0:
+					(child as Button).add_theme_font_size_override(
+						"font_size", int(round(_base_row_font * scale)))
+	# A bigger rung makes a wider label; the rows and the panel must follow it
+	# or the last glyph is clipped (round 77 pixel frame).
+	_refit_rows()
+
+
+## ============================================================================
+## THE ROW FIT LAW. One law for a menu that never clips a glyph.
+##
+## Round 77's engine frame showed the list's bottom edge cutting a row (the
+## label under `Bank/Vault [B]` was half a glyph) and a row whose width was a
+## guessed 200 px. Both are now arithmetic a test can ask with no renderer:
+## a row is AT LEAST as wide as its own label plus the stylebox padding, the
+## panel is the widest row plus the scrollbar, and the list's height is a
+## whole number of rows so the cut lands in a gap, never in a letter.
+## ============================================================================
+
+## The width a row must have to draw its whole label.
+static func row_fit_width(btn: Button) -> float:
+	if btn == null:
+		return 0.0
+	var px: int = btn.get_theme_font_size("font_size")
+	if px <= 0:
+		px = UIStyles.font_rung("body")
+	var font: Font = btn.get_theme_font("font")
+	if font == null:
+		font = ThemeDB.fallback_font
+	var text_w: float = 0.0
+	if font != null:
+		text_w = font.get_string_size(btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var pad: float = 0.0
+	var style: StyleBox = btn.get_theme_stylebox("normal")
+	if style != null:
+		pad = style.get_content_margin(SIDE_LEFT) + style.get_content_margin(SIDE_RIGHT)
+	if pad <= 0.0:
+		pad = UIStyles.space("md") * 2.0
+	return ceilf(text_w + pad)
+
+## The panel's own content padding on ONE side: the same rung its stylebox is
+## built with (`create_panel_style(..., "xs")`), so the declared width and the
+## drawn width are one number, never 4 px apart.
+static func panel_pad() -> float:
+	return UIStyles.space("xs")
+
+## The panel's width for a set of rows: the widest row plus the scrollbar plus
+## the panel's own padding on both sides. `rows` is a list of Buttons.
+static func panel_width_for(rows: Array) -> float:
+	var widest: float = 0.0
+	for row in rows:
+		if row is Button:
+			widest = maxf(widest, row_fit_width(row as Button))
+	if widest <= 0.0:
+		return MIN_MENU_W
+	return maxf(MIN_MENU_W, widest + SCROLLBAR_ALLOWANCE + panel_pad() * 2.0)
+
+## The scroll frame's width: the panel's width less its padding on both sides.
+## The ONLY place that subtraction lives, so the panel and the box inside it
+## cannot disagree by a padding again.
+static func scroll_width_for(rows: Array) -> float:
+	return maxf(0.0, panel_width_for(rows) - panel_pad() * 2.0)
+
+## The height a list may use: the canvas share, never past the frame's own
+## bottom edge. The old `maxf(300, ...)` floor claimed 300 px under a bar at
+## y 76 on a 360 px canvas, i.e. 16 px off the frame.
+## `row_h` is the LIVE row height (the tap floor may raise it above 48); the
+## floor of the cap is one row, so a floored row always has a seat.
+static func menu_cap(viewport_h: float, top: float, row_h: float = ROW_HEIGHT) -> float:
+	var one_row: float = maxf(row_h, 1.0)
+	var below: float = maxf(one_row, viewport_h - top - UIStyles.space("md"))
+	return maxf(one_row, minf(viewport_h * MENU_CANVAS_SHARE, below))
+
+## A list's height, snapped DOWN to whole rows when it has to scroll. A
+## content shorter than the cap keeps its own height (no invented gap).
+static func list_height(content_h: float, row_h: float, cap: float) -> float:
+	var limit: float = maxf(0.0, cap)
+	if content_h <= limit or row_h <= 0.0:
+		return maxf(0.0, minf(content_h, limit))
+	var rows: int = maxi(1, int(floor(limit / row_h)))
+	return minf(float(rows) * row_h, limit)
+
+## Re-size every built row and the panel from their own labels.
+func _refit_rows() -> void:
+	if _menu_items == null or not is_instance_valid(_menu_items):
+		return
+	var rows: Array = []
+	var height: float = row_height()
+	for child in _menu_items.get_children():
+		if child is Button:
+			var btn: Button = child as Button
+			var fit: float = row_fit_width(btn)
+			btn.custom_minimum_size = Vector2(fit, height)
+			btn.clip_text = false
+			rows.append(btn)
+	var w: float = panel_width_for(rows)
+	if _expanded_panel != null and is_instance_valid(_expanded_panel):
+		_expanded_panel.custom_minimum_size = Vector2(w, _expanded_panel.custom_minimum_size.y)
+	if _expanded_scroll != null and is_instance_valid(_expanded_scroll):
+		_expanded_scroll.custom_minimum_size = Vector2(scroll_width_for(rows), _expanded_scroll.custom_minimum_size.y)
+	_apply_list_cap()
+
+## Re-solve the list's height for the CURRENT frame: a resized window or a
+## larger text rung must not leave the list hanging off the bottom edge.
+func _apply_list_cap() -> void:
+	if _menu_items == null or not is_instance_valid(_menu_items):
+		return
+	if _expanded_scroll == null or not is_instance_valid(_expanded_scroll):
+		return
+	if _expanded_panel == null or not is_instance_valid(_expanded_panel):
+		return
+	if not is_inside_tree():
+		return
+	var height: float = row_height()
+	var content_h: float = 0.0
+	for child in _menu_items.get_children():
+		if child is Control:
+			content_h += child.get_combined_minimum_size().y
+	content_h += maxf(0.0, _menu_items.get_child_count() - 1) * UIStyles.space("xs")
+	var cap: float = menu_cap(get_viewport_rect().size.y, _expanded_panel.offset_top, height)
+	_expanded_scroll.custom_minimum_size.y = list_height(content_h, height, cap)
 
 func _check_permissions() -> void:
 	if GameManager and GameManager.selected_character_data:
@@ -121,16 +393,22 @@ func _setup_ui() -> void:
 	# Expanded menu panel (initially hidden)
 	_create_expanded_panel()
 
+	# The strip's own seat (anchors, safe inset, chip height). `_ready` also
+	# applies it, after the rows exist; this call keeps a builder test honest
+	# before the tree.
 	set_anchors_preset(Control.PRESET_TOP_WIDE)
-	offset_top = 8
-	offset_bottom = 68
+	offset_top = BAR_TOP
+	offset_bottom = BAR_TOP + CHIP_MIN + BAR_UPSHIFT
 
 func _create_icon_button(text: String, name: String, tooltip: String) -> Button:
 	var btn := Button.new()
 	btn.name = name
 	btn.text = text
 	UIStyles.apply_accessibility(btn, tooltip, "", Control.FOCUS_ALL)
-	btn.custom_minimum_size = Vector2(48, 48)  # 48dp minimum touch target
+	# The authored 48-unit chip, raised to the live tap floor (a phone needs
+	# 70.4 canvas units at 800x360 for the same 44 physical px).
+	var chip: float = chip_size()
+	btn.custom_minimum_size = Vector2(chip, chip)
 	btn.toggle_mode = false
 	btn.focus_mode = Control.FOCUS_ALL
 
@@ -147,7 +425,8 @@ func _create_avatar_button() -> Button:
 	var btn := Button.new()
 	btn.name = "avatar_button"
 	UIStyles.apply_accessibility(btn, "Character sheet", "Opens your character sheet", Control.FOCUS_ALL)
-	btn.custom_minimum_size = Vector2(160, 48)
+	var chip: float = chip_size()
+	btn.custom_minimum_size = Vector2(maxf(160.0, chip), chip)
 	btn.toggle_mode = false
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.clip_contents = true
@@ -160,16 +439,19 @@ func _create_avatar_button() -> Button:
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.focus_mode = Control.FOCUS_NONE
 
-	# Character class icon placeholder
-	var icon_label := Label.new()
-	icon_label.text = "[C]"
-	icon_label.custom_minimum_size = Vector2(32, 32)
-	icon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	icon_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	icon_label.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
-	icon_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_label.focus_mode = Control.FOCUS_NONE
-	hbox.add_child(icon_label)
+	# Character class badge: the class's OWN icon. The old placeholder was the
+	# literal "[C]", which a player reads as "press C" and which drew OVER the
+	# chip's border (a Button does not lay out its children). A class with no
+	# icon shows no badge: a bare glyph is worse than nothing.
+	_class_icon = TextureRect.new()
+	_class_icon.name = "class_icon"
+	_class_icon.custom_minimum_size = Vector2(32, 32)
+	_class_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_class_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_class_icon.visible = false
+	_class_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_class_icon.focus_mode = Control.FOCUS_NONE
+	hbox.add_child(_class_icon)
 
 	# Name and level
 	var vbox := VBoxContainer.new()
@@ -197,8 +479,22 @@ func _create_avatar_button() -> Button:
 
 	hbox.add_child(vbox)
 	btn.add_child(hbox)
+	_inset_to_padding(btn, hbox)
 
 	return btn
+
+
+## A Button is not a Container: a child Control starts at the button's origin
+## and draws over the stylebox border. The chip's own stylebox knows its
+## content margin, so the content is inset by exactly that padding.
+static func _inset_to_padding(btn: Button, child: Control) -> void:
+	var style: StyleBox = btn.get_theme_stylebox("normal")
+	if style == null:
+		return
+	child.offset_left = style.get_content_margin(SIDE_LEFT)
+	child.offset_top = style.get_content_margin(SIDE_TOP)
+	child.offset_right = -style.get_content_margin(SIDE_RIGHT)
+	child.offset_bottom = -style.get_content_margin(SIDE_BOTTOM)
 
 func _create_expanded_panel() -> void:
 	_expanded_panel = PanelContainer.new()
@@ -206,7 +502,9 @@ func _create_expanded_panel() -> void:
 	_expanded_panel.anchors_preset = Control.PRESET_TOP_LEFT
 	_expanded_panel.offset_left = 8
 	_expanded_panel.offset_top = 76
-	_expanded_panel.custom_minimum_size = Vector2(220, 0)
+	# The width is the widest row plus the scrollbar, applied after the rows
+	# exist (see `_refit_rows`); this floor is only what an empty menu needs.
+	_expanded_panel.custom_minimum_size = Vector2(MIN_MENU_W, 0)
 	_expanded_panel.focus_mode = Control.FOCUS_ALL
 	_expanded_panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		_get_color("background_dark", Color(0.08, 0.08, 0.12, 0.98)),
@@ -224,31 +522,58 @@ func _create_expanded_panel() -> void:
 	# Wrapped in a ScrollFrame below (after the items are built): the
 	# menu is taller than most phone viewports.
 
-	# Add all panel shortcuts
+	# Add all panel shortcuts. The KEY is never written here: a row asks the
+	# law (`key_label_for_panel`), which is how two wrong stamps closed --
+	# Quests printed Q (Q is dodge; the quest log is J) and Trade printed R
+	# (R is the ultimate; the trade window is F6).
 	var panels := [
-		{"id": "inventory", "text": "Inventory", "hotkey": "I", "icon": "[I]"},
-		{"id": "character", "text": "Character", "hotkey": "C", "icon": "[C]"},
-		{"id": "skills", "text": "Skills", "hotkey": "K", "icon": "[K]"},
-		{"id": "guild", "text": "Guild", "hotkey": "G", "icon": "[G]"},
-		{"id": "party", "text": "Party", "hotkey": "P", "icon": "[P]"},
+		{"id": "inventory", "text": "Inventory"},
+		{"id": "character", "text": "Character"},
+		{"id": "skills", "text": "Skills"},
+		{"id": "guild", "text": "Guild"},
+		{"id": "party", "text": "Party"},
 		# The instance room board was keyboard-only (F5): the bar is the touch
 		# path, so a dungeon a player can see must also be one they can tap.
-		{"id": "rooms", "text": "Rooms", "hotkey": "F5", "icon": ""},
-		{"id": "friends", "text": "Friends", "hotkey": "F", "icon": "[F]"},
-		{"id": "quests", "text": "Quests", "hotkey": "Q", "icon": "[Q]"},
-		{"id": "bank", "text": "Bank/Vault", "hotkey": "B", "icon": "[B]"},
-		{"id": "mounts", "text": "Mounts", "hotkey": "U", "icon": "[U]"},
-		{"id": "blacksmith", "text": "Blacksmith", "hotkey": "H", "icon": "[H]"},
-		{"id": "world_map", "text": "World Map", "hotkey": "M", "icon": "[M]"},
-		{"id": "faction", "text": "Faction", "hotkey": "N", "icon": "[N]"},
-		{"id": "achievements", "text": "Achievements", "hotkey": "Y", "icon": "[Y]"},
-		{"id": "titles", "text": "Titles", "hotkey": "T", "icon": "[T]"},
-		{"id": "trade", "text": "Trade", "hotkey": "R", "icon": "[R]"},
-		{"id": "transfer", "text": "Transfer", "hotkey": "X", "icon": "[X]"},
+		{"id": "rooms", "text": "Rooms"},
+		# The player market: a touch or web player has no key, and until this row
+		# existed the board was reachable only from the keyboard.
+		{"id": "market", "text": "Market"},
+		# Housing: the plot board is data now (`data/balance/housing_catalog.tres`),
+		# and a touch or web player needs a row for it (the key is not a letter).
+		{"id": "housing", "text": "Housing"},
+		{"id": "friends", "text": "Friends"},
+		{"id": "quests", "text": "Quests"},
+		{"id": "bank", "text": "Bank/Vault"},
+		{"id": "mounts", "text": "Mounts"},
+		{"id": "blacksmith", "text": "Blacksmith"},
+		{"id": "world_map", "text": "World Map"},
+		# Travel: the waypoint list had a key (F3) and no touch door.
+		{"id": "waypoints", "text": "Waypoints"},
+		{"id": "faction", "text": "Faction"},
+		{"id": "achievements", "text": "Achievements"},
+		{"id": "titles", "text": "Titles"},
+		# The six panes below were keyboard-only, so a web or touch player had
+		# no way to open them at all (they existed as law rows, nothing else).
+		{"id": "sky_almanac", "text": "Sky Almanac"},
+		{"id": "chronicle", "text": "Chronicle"},
+		{"id": "voting", "text": "Vote Board"},
+		{"id": "lobby", "text": "Lobby"},
+		{"id": "session", "text": "Session"},
+		{"id": "combat_log", "text": "Combat Log"},
+		{"id": "trade", "text": "Trade"},
+		{"id": "transfer", "text": "Transfer"},
+		# Two panes that existed with NO door. `agents` was registered in
+		# MenuManager and nothing opened it; `report` was reachable only from a
+		# chip in the targeting menu. Both took the last free function keys
+		# (F10, F11), and the law stamps the row.
+		{"id": "agents", "text": "Agents"},
+		{"id": "report", "text": "Report"},
 	]
 
+	var im := _input_manager()
 	for panel in panels:
-		var btn := _create_menu_item(panel["id"], panel["text"], panel["hotkey"], panel["icon"])
+		var pid := String(panel["id"])
+		var btn := _create_menu_item(pid, String(panel["text"]), key_label_for_panel(pid, im), "")
 		_menu_items.add_child(btn)
 
 	# Separator
@@ -257,22 +582,27 @@ func _create_expanded_panel() -> void:
 	sep.focus_mode = Control.FOCUS_NONE
 	_menu_items.add_child(sep)
 
-	# Admin panel (only visible to MOD+)
-	var admin_btn := _create_menu_item("admin", "Admin Panel", "", "[A]", true)
+	# Admin panel (only visible to MOD+). The key is the LAW's, like every other
+	# row: this passed a literal "[A]" beside an empty key, so the row printed
+	# A -- which is `move_left` -- and D for Debug, which is `move_right`. The
+	# law has no key for either pane, so the honest stamp is none, and a test
+	# asserts the row equals the law instead of a literal.
+	var admin_btn := _create_menu_item("admin", "Admin Panel", key_label_for_panel("admin", im))
 	admin_btn.name = "menu_item_admin_panel"
 	admin_btn.visible = _is_admin_or_mod
 	admin_btn.tooltip_text = "Admin Panel (requires Moderator+)"
 	_menu_items.add_child(admin_btn)
 
 	# Debug panel (only visible to ADMIN+ or dev mode)
-	var debug_btn := _create_menu_item("debug", "Debug Panel", "", "[D]", true)
+	var debug_btn := _create_menu_item("debug", "Debug Panel", key_label_for_panel("debug", im))
 	debug_btn.name = "menu_item_debug_panel"
 	debug_btn.visible = _is_dev_mode
 	debug_btn.tooltip_text = "Debug Panel (requires Admin/Dev Mode)"
 	_menu_items.add_child(debug_btn)
 
-	# Settings item
-	var settings_btn := _create_menu_item("settings", "Settings", "O", "[*]")
+	# Settings item. Its key comes from the law too (O today), so a rebind of
+	# `key_settings` moves the stamp with the binding.
+	var settings_btn := _create_menu_item("settings", "Settings", key_label_for_panel("settings", im), "[*]")
 	_menu_items.add_child(settings_btn)
 
 	# Exit to character select (play-day: "we need a way to exit back
@@ -297,13 +627,23 @@ func _create_expanded_panel() -> void:
 	for child in _menu_items.get_children():
 		if child is Control:
 			item_heights += child.get_combined_minimum_size().y
-	item_heights += maxf(0.0, _menu_items.get_child_count() - 1) * 4.0
-	var max_menu_h := maxf(300.0, get_viewport_rect().size.y * 0.72)
+	item_heights += maxf(0.0, _menu_items.get_child_count() - 1) * UIStyles.space("xs")
+	# The cap takes the canvas share AND the frame's own bottom edge, then
+	# snaps to whole rows: a list that ends on a half row cuts a glyph
+	# (round 77 pixel frame, the row under Bank/Vault).
+	var view_h: float = get_viewport_rect().size.y
+	var row_h: float = row_height()
+	var max_menu_h: float = menu_cap(view_h, _expanded_panel.offset_top, row_h)
 	var scroll_frame: VBoxContainer = ScrollFrame.new()
 	scroll_frame.name = "MenuScroll"
-	scroll_frame.custom_minimum_size = Vector2(208, minf(item_heights, max_menu_h))
+	scroll_frame.custom_minimum_size = Vector2(
+		scroll_width_for(_menu_items.get_children()),
+		list_height(item_heights, row_h, max_menu_h))
 	scroll_frame.set_content(_menu_items)
 	_expanded_panel.add_child(scroll_frame)
+	_expanded_scroll = scroll_frame
+	# Rows now exist: size each to its own words and the panel to the widest.
+	call_deferred("_refit_rows")
 	add_child(_expanded_panel)
 	# Adopt into MenuManager's layer (round-6 fix for "menu still under
 	# chat z layer"): chat is a child of MenuManager's CanvasLayer 20,
@@ -317,7 +657,9 @@ func _create_expanded_panel() -> void:
 func _create_menu_item(panel_id: String, text: String, hotkey: String, icon: String = "", is_special: bool = false) -> Button:
 	var btn := Button.new()
 	btn.name = "menu_item_%s" % panel_id
-	btn.custom_minimum_size = Vector2(200, 48)  # 48dp minimum height for touch
+	# 48dp minimum height for touch; the WIDTH is the row's own label (the
+	# fit law below), never a guessed 200 px that a longer word overflows.
+	btn.custom_minimum_size = Vector2(0, ROW_HEIGHT)
 	btn.toggle_mode = false
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.flat = false
@@ -342,9 +684,18 @@ func _create_menu_item(panel_id: String, text: String, hotkey: String, icon: Str
 	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	btn.add_theme_color_override("font_color", _get_color("text_primary", UIStyles.COLORS.text_primary))
 	btn.add_theme_color_override("font_focus_color", _get_color("accent_gold", UIStyles.COLORS.accent_gold))
+	# The row is as wide as its own words. clip_text stays off, so a row can
+	# never silently cut a letter; the panel is sized from these widths.
+	btn.clip_text = false
+	btn.custom_minimum_size.x = row_fit_width(btn)
 
 	btn.pressed.connect(func(): _on_menu_item_pressed(panel_id))
 	btn.focus_entered.connect(func(): _on_menu_item_focused(btn))
+	# The row remembers what it SAYS and what it OPENS, so a rebind can rewrite
+	# the stamp without rebuilding the menu (see `refresh_hotkeys`).
+	btn.set_meta("panel_id", panel_id)
+	btn.set_meta("row_text", text)
+	btn.set_meta("row_icon", icon)
 
 	return btn
 
@@ -352,6 +703,91 @@ func _get_color(key: String, fallback: Color) -> Color:
 	if UIStyles and UIStyles.COLORS.has(key):
 		return UIStyles.COLORS[key]
 	return fallback
+
+
+## The law action that opens `panel_id`, or "" when no key opens it. Reads the
+## three halves of KeybindLaw in the order that makes a rebindable row win over
+## the same panel named twice.
+static func action_for_panel(panel_id: String) -> String:
+	var pid: String = String(ROW_PANEL_ALIASES.get(panel_id, panel_id))
+	for setting_key in KeybindLaw.setting_keys():
+		var action: String = KeybindLaw.action_for(String(setting_key))
+		if KeybindLaw.panel_for(action) == pid:
+			return action
+	# The HUD children (map, settings, combat log, waypoints) are not panels, so
+	# the law names them in HUD_SPECIAL_ACTIONS instead.
+	for action in KeybindLaw.HUD_SPECIAL_ACTIONS:
+		if String(KeybindLaw.HUD_SPECIAL_ACTIONS[action]) == pid:
+			return String(action)
+	for action in KeybindLaw.other_actions():
+		if KeybindLaw.panel_for(String(action)) == pid:
+			return String(action)
+	return ""
+
+
+## The LIVE keycode for a panel stop: the player's saved rebind when there is
+## one, else the law's authored default. `KeybindLaw.NO_KEY` when no key opens
+## it. `im` is InputManager (passed, never read as a global, so a headless
+## probe with no autoload cannot abort on it).
+static func keycode_for_panel(panel_id: String, im: Node = null) -> int:
+	var action := action_for_panel(panel_id)
+	if action == "":
+		return KeybindLaw.NO_KEY
+	if im != null and is_instance_valid(im) and im.has_method("get_keybind"):
+		var codes: Array = im.get_keybind(action)
+		if codes.size() > 0 and int(codes[0]) > 0:
+			return int(codes[0])
+	var setting_key: String = KeybindLaw.setting_for(action)
+	if setting_key != "":
+		return KeybindLaw.default_for(setting_key)
+	return KeybindLaw.other_key(action)
+
+
+## The stamp a row prints, as a player reads it ("J", "F6"), or "" when the
+## law binds the pane to no key.
+static func key_label_for_panel(panel_id: String, im: Node = null) -> String:
+	var code := keycode_for_panel(panel_id, im)
+	if code <= 0:
+		return ""
+	return OS.get_keycode_string(code)
+
+
+## Re-stamp EVERY row from the live bindings. Called when the menu opens, so a
+## rebind made in Settings is true the next time the player looks.
+func refresh_hotkeys() -> void:
+	if _menu_items == null or not is_instance_valid(_menu_items):
+		return
+	var im := _input_manager()
+	for child in _menu_items.get_children():
+		if not (child is Button):
+			continue
+		var btn: Button = child as Button
+		var pid: String = String(btn.get_meta("panel_id", ""))
+		var base: String = String(btn.get_meta("row_text", ""))
+		if pid == "" or base == "":
+			continue
+		var label := key_label_for_panel(pid, im)
+		var icon: String = String(btn.get_meta("row_icon", ""))
+		var text := base
+		if label != "":
+			text = "%s  [%s]" % [base, label]
+		elif icon != "":
+			text = "%s %s" % [icon, base]
+		if text == btn.text:
+			continue
+		btn.text = text
+		if label != "":
+			btn.tooltip_text = "%s (Hotkey: %s)" % [base, label]
+		else:
+			btn.tooltip_text = base
+	_refit_rows()
+
+
+func _input_manager() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	return tree.root.get_node_or_null(NodePath("InputManager"))
 
 func _on_menu_button_pressed() -> void:
 	if _is_expanded:
@@ -384,15 +820,39 @@ func _on_menu_item_pressed(panel_id: String) -> void:
 	elif panel_id == "debug":
 		panel_requested.emit("debug")
 		hide_expanded()
+	elif _press_hud_child(panel_id):
+		# A HUD child (world map, combat log, waypoints) is not a MenuManager
+		# panel: the bar presses it through the HUD's own dispatcher, the same
+		# door the key takes. MenuManager already calls `_toggle_world_map`
+		# this way; routing all of them here keeps ONE door.
+		hide_expanded()
 	else:
 		panel_requested.emit(panel_id)
 		hide_expanded()
+
+
+## Press a HUD child through the law. False when this id is a MenuManager
+## panel (or no dispatcher is mounted), so the caller can emit instead.
+func _press_hud_child(panel_id: String) -> bool:
+	var action := action_for_panel(panel_id)
+	if action == "" or KeybindLaw.hud_special_for(action) != panel_id:
+		return false
+	if _hud == null or not is_instance_valid(_hud):
+		return false
+	var dispatcher: Node = _hud.get_node_or_null(NodePath("HudHotkeys"))
+	if dispatcher == null or not dispatcher.has_method("_dispatch"):
+		return false
+	dispatcher.call("_dispatch", action)
+	return true
 
 func _on_menu_item_focused(item: Control) -> void:
 	_last_focused_item = item
 
 func show_expanded() -> void:
 	_is_expanded = true
+	# A rebind made since the menu was built must be true the next time the
+	# player looks at it.
+	refresh_hotkeys()
 	_expanded_panel.visible = true
 	_menu_button.text = "X"
 	_menu_button.tooltip_text = "Close Main Menu (M)"
@@ -428,14 +888,21 @@ func hide_expanded() -> void:
 func _return_focus_to_menu_button() -> void:
 	_menu_button.grab_focus()
 
-func update_character_info(name: String, level: int, class_icon: String = "[C]") -> void:
+## `class_icon` is a RES path to the class icon (a .png under ui/icons),
+## never a glyph: the card shows the class's own art. `class_display` is the
+## class name, spoken in the chip's tooltip because the badge is an image.
+func update_character_info(name: String, level: int, class_icon: String = "",
+		class_display: String = "") -> void:
+	if _class_icon != null:
+		var tex: Texture2D = null
+		if class_icon != "" and ResourceLoader.exists(class_icon):
+			tex = load(class_icon) as Texture2D
+		_class_icon.texture = tex
+		_class_icon.visible = tex != null
 	if _avatar_button:
 		var hbox = _avatar_button.get_child(0)
 		if hbox and hbox.get_child_count() >= 2:
-			var icon_label = hbox.get_child(0)
 			var vbox = hbox.get_child(1)
-			if icon_label:
-				icon_label.text = class_icon
 			if vbox and vbox.get_child_count() >= 2:
 				var name_label = vbox.get_child(0)
 				var level_label = vbox.get_child(1)
@@ -443,9 +910,13 @@ func update_character_info(name: String, level: int, class_icon: String = "[C]")
 					name_label.text = name
 				if level_label:
 					level_label.text = "Level %d" % level
+		var spoken := "Character: %s" % name
+		if class_display != "":
+			spoken = "Character: %s - %s" % [name, class_display]
+		spoken += " (Level %d)" % level
+		_avatar_button.tooltip_text = spoken
 
-		# Update accessibility info
-		_avatar_button.tooltip_text = "Character: %s (Level %d)" % [name, level]
+
 
 func bind(hud: Node, menu_manager: Node) -> void:
 	_hud = hud
@@ -479,6 +950,14 @@ func _input(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_THEME_CHANGED:
 		_apply_high_contrast()
+	elif what == NOTIFICATION_RESIZED:
+		# A resized window can cross the tap floor (a phone rotated, a browser
+		# window dragged) and can gain or lose a safe inset, so the bar re-solves
+		# its own seat AND its list cap rather than keeping its boot numbers.
+		# `_apply_frame_law` re-fits the rows, which re-caps the list; the
+		# `_applying_frame` guard stops the offsets it writes from re-entering.
+		_apply_frame_law()
+		_apply_list_cap()
 
 func _apply_high_contrast() -> void:
 	# Check if high contrast mode is enabled via PlayerConfig

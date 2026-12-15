@@ -257,9 +257,13 @@ func initiate_respawn(player, zone_id: String = "") -> bool:
 		_apply_ui_choice(player)
 		return true
 
-	# Prevent respawn if a revive is in progress
+	# Prevent respawn if a revive is in progress. A refused cycle still HOLDS
+	# the body: the previous return left the component's legacy timer at 0.0 s,
+	# so without the hold the hero stood up on the very next frame -- past the
+	# death screen and past the revive that refused the cycle.
 	if _active_revives.has(player.entity_id):
 		GameLog.info("RespawnService: Respawn blocked for %s - revive in progress" % player.display_name)
+		_hold_refused(player, "revive in progress")
 		return false
 
 	# Resolve zone context for the self-driven death path: the death
@@ -278,6 +282,7 @@ func initiate_respawn(player, zone_id: String = "") -> bool:
 
 	if available_modes.is_empty():
 		GameLog.warn("RespawnService: No respawn modes available for %s" % player.display_name)
+		_hold_refused(player, "no respawn mode available")
 		return false
 
 	# UI choice (respawn_ui.gd emits the selected option dictionary;
@@ -375,6 +380,7 @@ func initiate_respawn(player, zone_id: String = "") -> bool:
 				soul_pos = _get_default_respawn_position(player)
 			if not _consume_soulbind(player):
 				GameLog.warn("RespawnService: %s's soulbind consume refused after gates; respawn denied" % player.display_name)
+				_hold_refused(player, "soulbind ticket refused")
 				return false
 			respawn_data = {
 				"respawn_time": SOULBIND_RESPAWN_DELAY,
@@ -402,6 +408,21 @@ func initiate_respawn(player, zone_id: String = "") -> bool:
 	_start_respawn(player, mode, respawn_data)
 	return true
 
+## A refused respawn cycle still keeps the body DOWN. The hold carries no
+## delay: the revive, the death screen or the next choice decides when the
+## hero stands back up. One door, so every refusal behaves the same way.
+func _hold_refused(player, why: String) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	var hc = player.get("health_component")
+	if hc == null or not is_instance_valid(hc) or not hc.has_method("begin_service_respawn"):
+		return
+	if hc.has_method("is_dead") and not bool(hc.call("is_dead")):
+		return
+	hc.call("begin_service_respawn", 0.0)
+	GameLog.info("RespawnService: holding %s dead (%s)" % [str(player.get("display_name")), why])
+
+
 ## Get available respawn modes for a player
 func get_available_respawn_modes(player, zone_id: String = "") -> Array[RespawnMode]:
 	var available: Array[RespawnMode] = []
@@ -418,12 +439,21 @@ func get_available_respawn_modes(player, zone_id: String = "") -> Array[RespawnM
 	# simply means the mode is unavailable. (Previously the flag
 	# INVERTED the check, hiding the ANKH option exactly when the player
 	# HAD bound an ankh.)
-	if "respawn_ankh_id" in player and player.respawn_ankh_id != "":
-		var ankh := _get_ankh_by_id(player.respawn_ankh_id)
-		if ankh != null:
+	#
+	# AN ANKH IS A PLACE ON THE GLOBE. A body that dies in a dungeon room and
+	# takes one is moved off the room's own floor with the room's planar frame
+	# still on: measured live (round 134), the hero came back at y -337.98
+	# over the village and fell, 318 m from the room. A room death therefore
+	# has NO ankh to take. Its floor is the answer (TIMED, the room's own
+	# landing point), so the ankh is not offered and the priority below picks
+	# TIMED.
+	if _room_of(player) == "":
+		if "respawn_ankh_id" in player and player.respawn_ankh_id != "":
+			var ankh := _get_ankh_by_id(player.respawn_ankh_id)
+			if ankh != null:
+				available.append(RespawnMode.ANKH)
+		elif _get_nearest_ankh(player) != null:
 			available.append(RespawnMode.ANKH)
-	elif _get_nearest_ankh(player) != null:
-		available.append(RespawnMode.ANKH)
 
 	# Gateway - if in zone with gateways
 	if not config.gateway_ids.is_empty():
@@ -840,11 +870,22 @@ func _do_respawn_at(player, position: Vector3, mode: RespawnMode) -> void:
 	# Before this read, `invincibility_duration` was authored, displayed and
 	# written into respawn_data and reached no body at all.
 	if mode != RespawnMode.ANKH:
-		var shield := _zone_shield_seconds(player)
-		if shield > 0.0 and is_instance_valid(DeathFeatures) \
-				and DeathFeatures.has_method("grant_invincibility"):
-			DeathFeatures.grant_invincibility(
-				str(player.entity_id), shield, "respawn_shield")
+		var room_id: String = _room_of(player)
+		if room_id != "":
+			# A ROOM'S GRACE IS THE ROOM'S OWN LAW (`instance_entry`, 10 s) -- the
+			# same door the join calls. The generic shield below names
+			# "respawn_shield", a reason `DeathFeatures.should_block_damage` does
+			# not list, so it blocks nothing: measured in test_dungeon_seat P8e-2,
+			# the hero came back on the room's landing and The Vault Warden slew
+			# it again in the same second while both shields reported invincible.
+			if ZoneManager != null and ZoneManager.has_method("grant_room_entry_shield"):
+				ZoneManager.grant_room_entry_shield(player, room_id)
+		else:
+			var shield := _zone_shield_seconds(player)
+			if shield > 0.0 and is_instance_valid(DeathFeatures) \
+					and DeathFeatures.has_method("grant_invincibility"):
+				DeathFeatures.grant_invincibility(
+					str(player.entity_id), shield, "respawn_shield")
 
 	respawn_completed.emit(player, position)
 	# Frame-level toast. Dedupe key includes the mode so a player who cycles
@@ -860,6 +901,14 @@ func _do_respawn_at(player, position: Vector3, mode: RespawnMode) -> void:
 
 ## Internal: Get zone config
 func _get_zone_config(zone_id: String) -> ZoneRespawnConfig:
+	# A ROOM IS ANSWERED BY ITS BASE ZONE'S RECORD. A room id (`instance_0`) is
+	# not a zone record, so `DataService.get_zone` warned "Zone not found" on
+	# every death in a room and the authored `respawn_timer` was never read.
+	if zone_id != "" and ZoneManager != null and ZoneManager.is_room_id(zone_id):
+		var room: Dictionary = ZoneManager.resolve_zone_or_room(zone_id)
+		var base: String = str(room.get("base_zone_id", ""))
+		if base != "":
+			zone_id = base
 	if not _zone_configs.has(zone_id):
 		var config := ZoneRespawnConfig.new()
 		# ZoneData.respawn_timer is authored per zone. Without this read the
@@ -871,6 +920,23 @@ func _get_zone_config(zone_id: String) -> ZoneRespawnConfig:
 				config.timed_respawn_seconds = zone.respawn_timer
 		_zone_configs[zone_id] = config
 	return _zone_configs[zone_id]
+
+
+## THE DUNGEON ROOM a body is tracked in, or "" when it is not in one. ONE read
+## of "is this body in a room": the landing ask, the ankh refusal and the
+## room's own respawn answer all ask here, so the three can never disagree.
+func _room_of(player) -> String:
+	if player == null or not is_instance_valid(player) or ZoneManager == null:
+		return ""
+	if not ("entity_id" in player):
+		return ""
+	var zone_id: String = str(ZoneManager.get_entity_zone_id(player))
+	if zone_id == "" or not ZoneManager.is_room_id(zone_id):
+		return ""
+	var room: Dictionary = ZoneManager.resolve_zone_or_room(zone_id)
+	if str(room.get("kind", "")) != "room" or str(room.get("refusal", "")) != "":
+		return ""
+	return zone_id
 
 ## The zone's authored post-respawn shield, in seconds. The zone config's
 ## 5.0 default is the documented fallback when a zone authors nothing --
@@ -1011,6 +1077,19 @@ func _get_ankh_by_id(ankh_id: String) -> Ankh:
 
 ## Internal: Get default respawn position
 func _get_default_respawn_position(player) -> Vector3:
+	# A ROOM IS CHECKED BEFORE THE GLOBE. A dungeon hero keeps the globe player
+	# script, so `planet_up()` exists and the branch below answered the globe
+	# shell: a death in a room respawned on the meadow ABOVE it. The room's own
+	# answer is the floor every other door stands a body on, stepped one mark
+	# clear of the boss that holds the seat (the join door's own landing law).
+	var room_id: String = _room_of(player)
+	if room_id != "":
+		var ins = get_node_or_null("/root/InstanceService")
+		if ins != null and ins.has_method("dungeon_landing_point"):
+			var landing: Vector3 = ins.dungeon_landing_point(room_id)
+			if not landing.is_zero_approx():
+				return landing
+		return ZoneManager.resolve_zone_or_room(room_id).get("seat", Vector3.ZERO)
 	# GLOBE (play-test round 7, item 4): planar zone coords are
 	# meaningless on a spherical world -- a Vector3 from a zone .tres
 	# decodes to a point that is almost never ON the shell (arbitrary

@@ -65,6 +65,7 @@ func _run() -> void:
 	await _test_table_shape_and_ducktyping()
 	await _test_defender_stats_shift_the_table()
 	await _test_is_whiff_and_calculate_damage()
+	await _test_block_report_names_what_the_block_moved()
 	await _test_hit_label()
 	await _test_pipeline_skill_whiff_no_chip()
 	await _test_pipeline_hit_resolved_signal()
@@ -237,6 +238,53 @@ func _test_is_whiff_and_calculate_damage() -> void:
 
 	var miss_result := {"hit_result": CombatMathScript.HitResult.MISS, "damage_multiplier": 1.0}
 	_check(CombatMathScript.calculate_damage(999, miss_result) == 0, "miss deals 0 damage")
+
+
+## A block's REPORT is the damage it moved, not the shield's rated value.
+## `blocked_damage` is the rated soak the hit table puts on the record, and the
+## HUD words ("You block 30 damage (1 got through)") read it directly -- so a
+## 30-value shield over an 8-damage blow claimed to stop 30 of 8. The table now
+## stamps `blocked_applied`, the part the blow really lost, and the readouts
+## report that.
+func _test_block_report_names_what_the_block_moved() -> void:
+	var big_soak := {
+		"hit_result": CombatMathScript.HitResult.BLOCK,
+		"damage_multiplier": 1.0,
+		"blocked_damage": 30,
+	}
+	var chip := CombatMathScript.calculate_damage(8, big_soak)
+	_check(chip == 1, "an 8-damage blow behind a 30-value shield chips 1 (got %d)" % chip)
+	_check(int(big_soak.get("blocked_applied", -1)) == 7,
+		"the report is the 7 the block moved, not the 30 it is rated at (got %s)" % str(big_soak.get("blocked_applied", "nothing")))
+	_check(int(big_soak.get("blocked_applied", -1)) + chip == 8,
+		"stopped + through is exactly the blow (got %d + %d)" % [int(big_soak.get("blocked_applied", -1)), chip])
+
+	# A soak smaller than the blow moves all of itself.
+	var small_soak := {
+		"hit_result": CombatMathScript.HitResult.BLOCK,
+		"damage_multiplier": 1.0,
+		"blocked_damage": 5,
+	}
+	var through := CombatMathScript.calculate_damage(20, small_soak)
+	_check(through == 15, "a 5-value block over a 20-damage blow leaves 15 (got %d)" % through)
+	_check(int(small_soak.get("blocked_applied", -1)) == 5,
+		"a soak inside the blow reports all 5 (got %s)" % str(small_soak.get("blocked_applied", "nothing")))
+
+	# The floor still chips, and it never reports a negative stop.
+	var floor_soak := {
+		"hit_result": CombatMathScript.HitResult.BLOCK,
+		"damage_multiplier": 1.0,
+		"blocked_damage": 30,
+	}
+	CombatMathScript.calculate_damage(1, floor_soak)
+	_check(int(floor_soak.get("blocked_applied", -1)) == 0,
+		"a blow the floor already holds reports 0 stopped (got %s)" % str(floor_soak.get("blocked_applied", "nothing")))
+
+	# A hit that is not a block writes no block report at all, so a stale field
+	# can never be read as this hit's stop.
+	var plain := {"hit_result": CombatMathScript.HitResult.HIT, "damage_multiplier": 1.0}
+	CombatMathScript.calculate_damage(10, plain)
+	_check(not plain.has("blocked_applied"), "a plain hit stamps no block report")
 
 
 func _test_hit_label() -> void:

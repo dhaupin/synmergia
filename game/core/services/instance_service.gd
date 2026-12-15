@@ -32,6 +32,15 @@ signal join_refused(entity_id: String, zone_id: String, reason: String)
 ## S12 item 3: dungeon session lifecycle (the shared front door).
 signal dungeon_session_opened(zone_id: String, instance_id: String, members: Array)
 signal dungeon_return_requested(return_map: Dictionary)
+## A party of two or more entered a dungeon and its LOOT RULE is settled (the
+## party's own choice kept, or the room's default named). Emitted once per
+## join, beside the one toast every member reads, so a surface that wants to
+## show the rule needs no polling. `source` is "party" or "dungeon_join".
+signal dungeon_loot_rule(zone_id: String, instance_id: String, party_id: String,
+	rule: int, source: String)
+## How many dungeon joins this service admitted. A gate reads it to prove the
+## room board's own press came THROUGH the front door rather than around it.
+var dungeon_joins: int = 0
 
 ## zone_id -> true for zones with a live instance pair
 ## (base + live instance). Rebuilt from ZoneManager truth, and PULLED
@@ -58,6 +67,14 @@ var _forced_instance := {}  # zone_id -> instance_id
 ## dwell sweep uses them for the AFK + time-limit backstops.
 var _dungeon_sessions: Dictionary = {}
 const DUNGEON_SWEEP_SECONDS: float = 5.0
+
+## Room homes: entity_id -> {zone_id, position}. A ROOM (a bout's scene, a
+## dungeon's shelf) stands apart from the world, so the body that enters one
+## was standing in a world zone; the door that lets it out puts it back where
+## it came from. One record per body, written by the door that MOVES it
+## (`_seat_bout_party`, `_seat_dungeon_party`) and read by the doors that let
+## it out (`leave_room`, `_return_members`).
+var _room_homes: Dictionary = {}
 
 
 ## THE ZONE TRIO consumer: ZoneManager's instance_created/destroyed
@@ -601,6 +618,13 @@ func leave_room(peer_id) -> Dictionary:
 		if own != "":
 			ZoneManager.entity_exit_zone(body)
 			_remove_instance_seat(body, own)
+			_exit_room_scope(body)
+			_restore_room_home(body)
+			# A VOLUNTARY EXIT IS A DEPARTURE: drop the member from the dungeon
+			# session book, or a later AFK sweep returns a body that already
+			# walked out (and the stale entry keeps the session alive).
+			_forget_session_member(own, id)
+			_close_empty_bout(own)
 	return view_for_peer(id)
 
 
@@ -628,15 +652,490 @@ func zone_kind(zone_id: String) -> String:
 ## firing on zone entry -- the horde loop sits ON TOP of this door,
 ## not beside it. Returns the same shape as join_instance.
 func join_dungeon(entity, zone_id: String, party_ids: Array[String] = []) -> Dictionary:
+	# ENTRY SHIELD FIRST. The booking below puts the caller on the room's roster
+	# BEFORE the seat door moves it, and the room's boss reads that roster: a
+	# live pixel run measured a 984-damage hit on a hero that was still standing
+	# on the meadow. Both grants are ZoneManager's one shield law, and both name
+	# the id they are for: the id is what tells the grant this is a DUNGEON (a
+	# bout gets none, because an arena is PvP with its own countdown). The base
+	# zone id is the honest id here -- the room is minted after this line.
+	if ZoneManager != null and ZoneManager.has_method("grant_room_entry_shield"):
+		ZoneManager.grant_room_entry_shield(entity, zone_id)
 	if zone_kind(zone_id) != "dungeon":
 		return _refuse_join(entity, zone_id, "'%s' (%s) is not a dungeon" % [
 			zone_id, zone_kind(zone_id)])
-	var result: Dictionary = join_party_instance(entity, zone_id, party_ids) \
-		if not party_ids.is_empty() else join_instance(entity, zone_id)
+	# WHO IS COMING. A caller that names no ids is NOT a solo player by
+	# definition: the room board, the gateway and the agent door all call this
+	# with no ids, and a body in a party of two that presses Join expects the
+	# pair in one room. The roster is read from PartyService -- the one owner of
+	# who is in what -- rather than taken from the caller's word, and the party
+	# path is the SAME `join_party_instance` an explicit request takes (so the
+	# membership law, the capacity law and the leader-of-record are identical).
+	# A body in no party resolves to an empty roster and takes the solo path.
+	var roster: Array[String] = []
+	if not party_ids.is_empty():
+		for named in party_ids:
+			roster.append(str(named))
+	else:
+		roster = _party_roster_for(entity)
+	# WHERE THEY CAME FROM, read BEFORE the booking: the join below puts every
+	# body on the room's roster, and from that moment the tracker says ROOM. A
+	# home read after it would name the room's own plane -- the shape that
+	# dropped an AFK hero out of the sky at the zone's `bind_point`.
+	var homes: Array = _world_homes(entity, roster)
+	var result: Dictionary = join_party_instance(entity, zone_id, roster) \
+		if not roster.is_empty() else join_instance(entity, zone_id)
 	if not bool(result.get("capacity_ok")):
 		return result
-	_open_dungeon_session(zone_id, str(result.get("instance_id", "")), entity, party_ids)
+	for home in homes:
+		_keep_home(home)
+	dungeon_joins += 1
+	var instance_id: String = str(result.get("instance_id", ""))
+	_open_dungeon_session(zone_id, instance_id, entity, roster)
+	_state_dungeon_loot_rule(zone_id, instance_id, entity, roster)
+	_seat_dungeon_party(instance_id)
 	return result
+
+
+## THE ROOM'S FLOOR IS WHERE ITS BODIES LAND. A join alone is a roster row: the
+## hero that pressed Join stayed where it stood on the globe while the room
+## believed it was inside. ONE seat door (`ZoneManager.seat_in_instance`) moves
+## each admitted body onto the room's derived floor point and declares the room
+## frame, so the body stands up on the room floor and the room's gravity pulls
+## it DOWN. The point is the room's own data (its authored seat), never the
+## world origin, which every zone disc contains and no room is.
+func _seat_dungeon_party(instance_id: String) -> void:
+	if instance_id == "" or ZoneManager == null:
+		return
+	var room: Dictionary = ZoneManager.resolve_zone_or_room(instance_id)
+	var refusal: String = str(room.get("refusal", ""))
+	if refusal != "":
+		GameLog.warn("InstanceService: room %s has no floor to land on: %s" % [instance_id, refusal])
+		return
+	var seat: Vector3 = room.get("seat", Vector3.ZERO)
+	var bodies: Array = ZoneManager.get_instance(instance_id).get("players", [])
+	var landed: int = 0
+	for i in range(bodies.size()):
+		# A party lands in a small ring, never on one point: two bodies on the
+		# same seat stand inside each other. And never on the boss either: the
+		# room's boss stands on its own slot, so `_dungeon_landing` steps the
+		# landing clear of it before the ring spreads the party.
+		var point: Vector3 = _dungeon_landing(instance_id, i, bodies.size())
+		if ZoneManager.seat_in_instance(bodies[i], instance_id, point):
+			landed += 1
+	GameLog.info("InstanceService: %d body(ies) landed on %s's floor at %s" % [
+		landed, instance_id, str(seat)])
+
+
+## The ring a party lands on: 1.6 m per member, so a solo body takes the seat
+## and a pair lands side by side instead of inside each other.
+func _landing_ring(index: int, total: int) -> Vector3:
+	if total <= 1:
+		return Vector3.ZERO
+	var angle: float = TAU * float(index) / float(total)
+	return Vector3(cos(angle) * 1.6, 0.0, sin(angle) * 1.6)
+
+
+## A DUNGEON BODY LANDS CLEAR OF THE BOSS. The room's boss stands ON the room
+## seat (the horde places it there), so a solo body put on the seat stands
+## inside the boss's collision; the arena round measured what that does to a
+## body (it rode a proxy's head 1.9 m a frame). The dungeon landing is therefore
+## one step EAST on the room's own floor -- the slab and the walls are
+## world-aligned, so this is a direction the room really owns -- and the party
+## spreads the same ring around that mark.
+##
+## CLEAR OF THE COLLISION IS NOT CLEAR OF THE BLOW. The step used to be a flat
+## 3.0 m, which is exactly The Clockwork Saint's authored `attack_range`: a
+## join landed inside the boss's reach (measured live at 2.97 m) and the hero
+## took a 689-damage hit before it could read the room. The step is the ROOM'S
+## OWN reach plus a margin, asked from the same spec door the boss spawns
+## through, so a room whose boss reaches further never seats a body under it.
+const ROOM_LANDING_MARGIN_M: float = 4.0
+## A room with no armable boss (a cleared room) still seats clear of the seat.
+const ROOM_LANDING_MIN_M: float = 6.0
+
+func _dungeon_mark(instance_id: String, index: int, total: int) -> Vector3:
+	return Vector3(room_landing_clear(instance_id), 0.0, 0.0) + _landing_ring(index, total)
+
+
+## THE DUNGEON LANDING. Two doors ask it -- the join (`_seat_dungeon_party`) and
+## the respawn (`RespawnService`) -- so the step and the anchor live here once.
+##
+## THE ANCHOR IS THE ROOM'S OWN BOSS SLOT, not the room seat. Room 1 of a line
+## stands its boss 5 m off the seat, so a landing stepped from the seat could
+## land beside a DIFFERENT room's boss and be crowded on arrival; stepping from
+## this room's slot keeps the step clear of the body that guards this room.
+##
+## AND THE LANDING STAYS ON THE SLAB. The slab's half span is
+## `ZoneManager.ROOM_HALL_M`, while a boss slot may stand up to
+## `ROOM_SLOT_MAX_M` out, so a step from a far slot is pulled back to the last
+## point still on the room's own floor. The feet stay on the room's floor line
+## either way: only x/z move.
+func _dungeon_landing(instance_id: String, index: int, total: int) -> Vector3:
+	var room: Dictionary = ZoneManager.resolve_zone_or_room(instance_id)
+	var seat: Vector3 = room.get("seat", Vector3.ZERO)
+	var anchor: Vector3 = room.get("boss_seat", seat)
+	var point: Vector3 = anchor + _dungeon_mark(instance_id, index, total)
+	point.y = anchor.y
+	var half_span: float = minf(float(room.get("radius", 0.0)), ZoneManager.ROOM_HALL_M) - 1.5
+	var out := Vector2(point.x - seat.x, point.z - seat.z)
+	if half_span > 0.0 and out.length() > half_span:
+		out = out.normalized() * half_span
+		point = Vector3(seat.x + out.x, anchor.y, seat.z + out.y)
+	return point
+
+
+## How far from the room's seat a body lands: the room boss's own reach plus
+## ROOM_LANDING_MARGIN_M, and never less than ROOM_LANDING_MIN_M. The reach is
+## the template's `attack_range` -- the distance at which the boss lands a
+## melee blow and stops walking -- so a body lands where the boss must still
+## cross ground to reach it.
+func room_landing_clear(instance_id: String) -> float:
+	var reach: float = _room_boss_reach(instance_id)
+	return maxf(reach + ROOM_LANDING_MARGIN_M, ROOM_LANDING_MIN_M)
+
+
+## The reach of the boss this room arms, read from the record the spawn door
+## reads (`world_boss_spec_for_zone` -> the enemy template). No armable boss, or
+## a record with no reach field, answers 0.0 and the landing falls back to
+## ROOM_LANDING_MIN_M.
+func _room_boss_reach(instance_id: String) -> float:
+	if instance_id == "" or ZoneManager == null or SpawnService == null or DataService == null:
+		return 0.0
+	var room: Dictionary = ZoneManager.resolve_zone_or_room(instance_id)
+	var zone_id: String = str(room.get("base_zone_id", ""))
+	if zone_id == "" or not SpawnService.has_method("world_boss_spec_for_zone"):
+		return 0.0
+	var spec: Dictionary = SpawnService.world_boss_spec_for_zone(zone_id)
+	var template_id: String = str(spec.get("boss_template_id", ""))
+	if template_id == "":
+		return 0.0
+	var data = DataService.get_enemy(template_id)
+	if data == null or not ("attack_range" in data):
+		return 0.0
+	return maxf(float(data.attack_range), 0.0)
+
+
+## The point a body LANDS on in a dungeon room: one step clear of the seat and
+## of the room boss's reach, because the boss stands on the seat and walks at
+## what comes in. The join door and the respawn door both ask this, so a body
+## never wakes inside the boss. A body with no honest room answers the origin,
+## and the caller's own guard decides.
+func dungeon_landing_point(instance_id: String, index: int = 0, total: int = 1) -> Vector3:
+	if ZoneManager == null or instance_id == "":
+		return Vector3.ZERO
+	var room: Dictionary = ZoneManager.resolve_zone_or_room(instance_id)
+	if str(room.get("kind", "")) != "room" or str(room.get("refusal", "")) != "":
+		return Vector3.ZERO
+	return _dungeon_landing(instance_id, index, total)
+
+
+## The BOUT front door: a bout is a SCENE (`ArenaInstance`), and a booking
+## alone never puts a body inside it. Measured on the Rooms board: pressing
+## Join on the Coliseum booked a roster row -- the board read "in this room"
+## while the hero still stood on the globe. The door takes the same two steps
+## the lobby's assembly takes: host the room (`BoutHostService.host_room`),
+## then hand every body to the ONE seat law (`ZoneManager.seat_in_instance`) at
+## the arena's OWN spawn seat. The room's scene declares the planar frame; the
+## seat door declares it on the body, so a hero hosted under the globe scene
+## still stands on the room floor.
+func join_bout(entity, zone_id: String, party_ids: Array[String] = []) -> Dictionary:
+	if zone_kind(zone_id) != "bout":
+		return _refuse_join(entity, zone_id, "'%s' (%s) is not a bout" % [
+			zone_id, zone_kind(zone_id)])
+	var roster: Array[String] = []
+	if not party_ids.is_empty():
+		for named in party_ids:
+			roster.append(str(named))
+	else:
+		roster = _party_roster_for(entity)
+	# Read BEFORE the booking, for the same reason the dungeon door does: an
+	# exit has to put the body back in the world it came from.
+	var homes: Array = _world_homes(entity, roster)
+	var result: Dictionary = join_party_instance(entity, zone_id, roster) \
+		if not roster.is_empty() else join_instance(entity, zone_id)
+	if not bool(result.get("capacity_ok")):
+		return result
+	for home in homes:
+		_keep_home(home)
+	var instance_id: String = str(result.get("instance_id", ""))
+	result["seated"] = _seat_bout_party(zone_id, instance_id, entity, roster)
+	return result
+
+
+## Put the admitted bodies INSIDE the bout room. The seat is the arena's own
+## data (its first team spawn), never the world origin, and a party lands in the
+## same 1.6 m ring the dungeon door uses so two bodies never share one point.
+## Returns true when at least one body was really moved.
+func _seat_bout_party(zone_id: String, instance_id: String, entity,
+		roster: Array[String]) -> bool:
+	if instance_id == "" or ZoneManager == null:
+		return false
+	var zone: ZoneData = ZoneManager.get_zone(zone_id)
+	if zone == null:
+		return false
+	var seat: Vector3 = _arena_seat(zone)
+	if seat.is_zero_approx():
+		GameLog.warn("InstanceService: bout '%s' authors no spawn seat, so no body was moved" % zone_id)
+		return false
+	var bodies: Array = []
+	if entity != null:
+		bodies.append(entity)
+	for pid in roster:
+		var member = _entity_by_id(pid)
+		if member != null and not bodies.has(member):
+			bodies.append(member)
+	var ids: Array = []
+	for body in bodies:
+		var pid: String = _entity_id_of(body)
+		if pid != "":
+			ids.append(pid)
+	# The room IS the scene: a body cannot stand in a room nobody hosted.
+	var host = get_node_or_null("/root/BoutHostService")
+	if host != null and host.has_method("host_room"):
+		host.host_room(zone_id, instance_id, ids, [], {})
+	var room = null
+	var rooms = get_node_or_null("/root/ArenaRoomService")
+	if rooms != null and rooms.has_method("room_by_id"):
+		room = rooms.room_by_id(instance_id)
+	var landed: int = 0
+	for i in range(bodies.size()):
+		var body = bodies[i]
+		var point: Vector3 = seat + _bout_mark(seat, i, bodies.size())
+		if not ZoneManager.seat_in_instance(body, instance_id, point):
+			continue
+		_enter_room_scope(body, room, point)
+		landed += 1
+	GameLog.info("InstanceService: %d body(ies) entered bout %s at %s" % [
+		landed, instance_id, str(seat)])
+	return landed > 0
+
+
+## The mark a body lands on. The arena's SEAT is where the room's own fighter
+## proxy stands (the room spawns a fighter at its team spawn), so a body put on
+## the seat itself stood INSIDE that proxy: measured, a hero rode the proxy's
+## head upward 1.9 m a frame for 120 frames. The mark is therefore one short
+## step INWARD from the seat (toward the room centre), and a party spreads the
+## same small ring around it so no two bodies share a point.
+const BOUT_MARK_M: float = 2.5
+
+func _bout_mark(seat: Vector3, index: int, total: int) -> Vector3:
+	var inward := Vector3(-seat.x, 0.0, -seat.z)
+	if inward.length_squared() < 0.0001:
+		inward = Vector3(0.0, 0.0, 1.0)
+	return inward.normalized() * BOUT_MARK_M + _landing_ring(index, total)
+
+
+## The arena's own seat: the first authored team spawn (the point the room
+## scatters team A around), else the zone's bind point. Never the world origin.
+func _arena_seat(zone) -> Vector3:
+	if zone != null:
+		if "spawn_points" in zone:
+			var spawns: Array = zone.spawn_points
+			if not spawns.is_empty() and spawns[0] is Vector3:
+				return spawns[0]
+		if "bind_point" in zone and zone.bind_point is Vector3:
+			return zone.bind_point
+	return Vector3.ZERO
+
+
+## The world a body stands in right now, as a home record. Read BEFORE a join
+## books the body: the booking makes the tracker say ROOM. A body already in a
+## room answers {} -- a room is not a world home.
+func _world_home(body) -> Dictionary:
+	var pid: String = _entity_id_of(body)
+	if pid == "" or ZoneManager == null:
+		return {}
+	var here: String = str(ZoneManager.get_entity_zone_id(body))
+	if here != "" and ZoneManager.is_room_id(here):
+		return {}
+	var at := Vector3.ZERO
+	if body is Node3D:
+		at = (body as Node3D).global_position
+	return {"pid": pid, "zone_id": here, "position": at}
+
+
+## The homes of the caller and every named companion, ready to commit once the
+## room has ADMITTED them.
+func _world_homes(entity, roster: Array) -> Array:
+	var out: Array = [_world_home(entity)]
+	for pid in roster:
+		out.append(_world_home(_entity_by_id(str(pid))))
+	return out.filter(func(home): return not home.is_empty())
+
+
+## Remember a snapshotted world home. The FIRST record wins -- a hop from one
+## room to another does not overwrite the world it came in from -- and only an
+## ADMITTED join commits one: a refused join must not send a body to a place it
+## never stood.
+func _keep_home(home: Dictionary) -> void:
+	var pid: String = str(home.get("pid", ""))
+	if pid == "" or _room_homes.has(pid):
+		return
+	_room_homes[pid] = {
+		"zone_id": str(home.get("zone_id", "")),
+		"position": home.get("position", Vector3.ZERO),
+	}
+
+
+## The render scope half of the seat: a player node reparented under the room
+## root, so the room's own planar declaration is what stands it (SeatLaw stops
+## there and never at the globe's radial). A body the scope cannot resolve still
+## gets its frame from the seat law, so this is the view, not the law.
+func _enter_room_scope(body, room, point: Vector3) -> void:
+	if room == null or not is_instance_valid(room):
+		return
+	var pid: String = _entity_id_of(body)
+	var scope = get_node_or_null("/root/ScopeService")
+	if pid == "" or scope == null or not scope.has_method("enter_room_scope"):
+		return
+	if scope.enter_room_scope(pid, room) and body is Node3D:
+		(body as Node3D).global_position = point
+
+
+## Back out of the render scope (a room that is about to be freed would free a
+## reparented body with it). The remembered parent is the escape hatch.
+func _exit_room_scope(body) -> void:
+	var pid: String = _entity_id_of(body)
+	var scope = get_node_or_null("/root/ScopeService")
+	if pid == "" or scope == null or not scope.has_method("exit_to_globe"):
+		return
+	scope.exit_to_globe(pid, null)
+
+
+## Put the body back in the world zone it entered from, at the place it stood.
+## Answers true when it really moved the body, so a caller with no world home
+## (a stub seated without ever standing in one) can say so and fall back to the
+## answer its own frame can name.
+## The room's entry shield is dropped by the ONE exit door (`entity_exit_zone`,
+## which every leave path here calls first): it removes only the room's own
+## reason, so a respawn shield that outlives the visit keeps its own rule. No
+## second revoke lives here on purpose.
+func _restore_room_home(body) -> bool:
+	var pid: String = _entity_id_of(body)
+	if pid == "" or not _room_homes.has(pid) or ZoneManager == null:
+		return false
+	var home: Dictionary = _room_homes[pid]
+	_room_homes.erase(pid)
+	var zone_id: String = str(home.get("zone_id", ""))
+	var zone: ZoneData = ZoneManager.get_zone(zone_id) if zone_id != "" else null
+	if zone != null:
+		ZoneManager.entity_enter_zone(body, zone)
+	if body is Node3D:
+		(body as Node3D).global_position = home.get("position", Vector3.ZERO)
+	return true
+
+
+## A bout room with no body left in it is closed: the room NODE is freed (a
+## floor and walls left standing over the world is the defect the dungeon slab
+## round caught) and the instance book goes with it. Dungeon rooms keep their
+## own backstops, so this door only closes bouts.
+func _close_empty_bout(instance_id: String) -> void:
+	if instance_id == "" or ZoneManager == null:
+		return
+	if not _standing_in(instance_id).is_empty():
+		return
+	var base_id: String = str(ZoneManager.get_instance(instance_id).get("base_zone_id", ""))
+	if base_id == "" or zone_kind(base_id) != "bout":
+		return
+	var host = get_node_or_null("/root/BoutHostService")
+	if host != null and host.has_method("close_room"):
+		host.close_room(instance_id)
+	ZoneManager.destroy_instance(instance_id)
+
+
+## The caller's OTHER party members, read from PartyService. Empty when the
+## body has no party (or a party of one, which is a solo run with a label).
+func _party_roster_for(entity) -> Array[String]:
+	var out: Array[String] = []
+	var caller: String = _entity_id_of(entity)
+	if caller == "":
+		return out
+	var ps = get_node_or_null("/root/PartyService")
+	if ps == null or not ps.has_method("get_player_party"):
+		return out
+	var party: Dictionary = ps.get_player_party(caller)
+	if party.is_empty():
+		return out
+	var party_id: String = str(party.get("id", ""))
+	if party_id == "" or not ps.has_method("get_party_members"):
+		return out
+	for pid in ps.get_party_members(party_id):
+		if str(pid) != caller:
+			out.append(str(pid))
+	return out
+
+
+## A party of two or more leaves the join with a STATED loot rule, on the
+## party's own surface (PartyService owns it; LootRulesService's split reads
+## it), recorded in the room's session book and told to every member in the
+## same words. A solo join sets nothing and says nothing -- one hand has
+## nothing to split, and a prompt nobody can act on is noise.
+func _state_dungeon_loot_rule(zone_id: String, instance_id: String, entity,
+		_roster: Array[String]) -> void:
+	var session: Dictionary = _dungeon_sessions.get(instance_id, {})
+	if session.is_empty():
+		return
+	var ps = get_node_or_null("/root/PartyService")
+	if ps == null or not ps.has_method("apply_dungeon_loot_rule"):
+		session["loot_rule"] = -1
+		session["loot_rule_source"] = "no_party_service"
+		_dungeon_sessions[instance_id] = session
+		return
+	var verdict: Dictionary = ps.apply_dungeon_loot_rule(_entity_id_of(entity), zone_id)
+	var applied: bool = bool(verdict.get("applied", false))
+	var rule: int = int(verdict.get("rule", -1))
+	var source: String = str(verdict.get("source", ""))
+	var party_id: String = str(verdict.get("party_id", ""))
+	session["loot_rule"] = rule if applied else -1
+	session["loot_rule_source"] = source if applied else "solo"
+	session["party_id"] = party_id
+	_dungeon_sessions[instance_id] = session
+	if not applied:
+		return
+	dungeon_loot_rule.emit(zone_id, instance_id, party_id, rule, source)
+	_announce_dungeon_loot_rule(session, rule)
+
+
+## One sentence, one recipient at a time, from the party service's own label.
+func _announce_dungeon_loot_rule(session: Dictionary, rule: int) -> void:
+	var ps = get_node_or_null("/root/PartyService")
+	var words: String = "round robin"
+	if ps != null and ps.has_method("loot_rule_label"):
+		words = str(ps.loot_rule_label(rule))
+	var sentence: String = "Dungeon loot: %s. The party leader can change it with /lootrule." % words
+	for sid in session.get("members", []):
+		var member: String = str(sid)
+		if member == "":
+			continue
+		NotificationService.notify(
+			NotifKind.CUSTOM, sentence, "InstanceService",
+			"dungeon_loot:%s:%s" % [str(session.get("zone_id", "")), member],
+			{"zone_id": str(session.get("zone_id", "")), "loot_rule": rule},
+			member)
+
+
+## What a room's shared drop will do, for a surface that must show it.
+## {rule, source, party_id, members}; rule -1 means nothing was settled.
+func dungeon_loot_rule_for(instance_id: String) -> Dictionary:
+	var session: Dictionary = _dungeon_sessions.get(instance_id, {})
+	if session.is_empty():
+		return {"rule": -1, "source": "", "party_id": "", "members": []}
+	return {
+		"rule": int(session.get("loot_rule", -1)),
+		"source": str(session.get("loot_rule_source", "")),
+		"party_id": str(session.get("party_id", "")),
+		"members": session.get("members", []),
+	}
+
+
+## The id a body answers to, or "" for a body with no id surface.
+func _entity_id_of(entity) -> String:
+	if entity == null:
+		return ""
+	if "entity_id" in entity:
+		return str(entity.entity_id)
+	return ""
 
 
 ## The backstops (owner point: dungeon boss rooms must not become
@@ -670,7 +1169,17 @@ func _sweep_dungeon_sessions() -> void:
 		_return_members(kicked, zone, instance_id)
 
 
-## Return members to the zone bind point and book the departure.
+## Return members HOME and book the departure.
+##
+## HOME IS WHERE THE BODY STOOD, not the zone's `bind_point`. A dungeon's bind
+## point is a point of the ROOM's own plane (metres east/north of a shelf that
+## stands 120 m under the world), so a globe body put there is tens of km off
+## the shell: the live AFK return dropped a dungeon hero out of the sky at the
+## bind. The door that moved the body in remembered its world home, and this
+## door asks for it. A body with NO remembered home (a stub seated without ever
+## standing in a world zone) keeps the planar bind answer, the only place its
+## own frame can name.
+##
 ## Also frees their seats in the ZoneManager instance roster -- the
 ## session book and the instance roster must agree, or a returned
 ## member's seat stays burned against capacity.
@@ -681,22 +1190,72 @@ func _return_members(member_ids: Array, zone: ZoneData, instance_id: String) -> 
 	var return_map: Dictionary = {}
 	for mid in member_ids:
 		var sid: String = str(mid)
-		return_map[sid] = bind
 		members.erase(sid)
 		var activity: Dictionary = session.get("activity", {})
 		activity.erase(sid)
 		var entity = _entity_by_id(sid)
-		if entity != null and (entity is Node3D):
+		var went_home: bool = _restore_room_home(entity)
+		if not went_home and entity != null and (entity is Node3D):
 			(entity as Node3D).global_position = bind
+		var back: Vector3 = bind
+		if went_home and entity is Node3D:
+			back = (entity as Node3D).global_position
+		return_map[sid] = back
+		# A return is an EXIT from the room, not only a seat release. The body
+		# used to leave the roster while the tracker and the room frame stayed:
+		# it kept the room's +Y as its up while standing at the bind over the
+		# globe, which is the round-123 fall shape. ONE exit door drops both.
+		if ZoneManager != null and entity != null \
+				and str(ZoneManager.get_entity_zone_id(entity)) == instance_id:
+			ZoneManager.entity_exit_zone(entity)
 		_remove_instance_seat(entity, instance_id)
 	if members.is_empty():
 		_dungeon_sessions.erase(instance_id)
+		# THE LAST MEMBER LEFT: the room is done. Stop its horde (the banner
+		# hears horde_completed(false) and hides) and destroy the room, so its
+		# slab and shell leave the tree. A rejoin then opens a FRESH room with
+		# a fresh horde, not the old walls and the old banner.
+		_close_room_instance(instance_id)
 	else:
 		session["members"] = members
 		_dungeon_sessions[instance_id] = session
 	if not return_map.is_empty():
 		dungeon_return_requested.emit(return_map)
-		GameLog.info("InstanceService: dungeon %s returned %d member(s) to bind" % [instance_id, return_map.size()])
+		GameLog.info("InstanceService: dungeon %s returned %d member(s) home" % [instance_id, return_map.size()])
+
+
+## Drop one member from a dungeon session book (a voluntary exit). The stale
+## AFK sweep must never return a body that already walked out.
+func _forget_session_member(instance_id: String, member_id: String) -> void:
+	var session: Dictionary = _dungeon_sessions.get(instance_id, {})
+	if session.is_empty():
+		return
+	var members: Array = session.get("members", [])
+	members.erase(member_id)
+	(session.get("activity", {}) as Dictionary).erase(member_id)
+	if members.is_empty():
+		_dungeon_sessions.erase(instance_id)
+	else:
+		session["members"] = members
+		_dungeon_sessions[instance_id] = session
+
+
+## The last member left (AFK/dwell return): stop the room's horde and destroy
+## the room. The horde stop sweeps its mobs and emits horde_completed(false),
+## which is what hides the HUD banner; the destroy frees the slab and shell
+## and despawns the room's boss. Silent when the room is already gone.
+func _close_room_instance(instance_id: String) -> void:
+	if instance_id == "" or ZoneManager == null:
+		return
+	if ZoneManager.get_instance(instance_id).is_empty():
+		return
+	var horde = get_node_or_null("/root/HordeEventService")
+	if horde != null and horde.has_method("active_horde_in_zone") \
+			and horde.has_method("stop_horde"):
+		var hid: String = str(horde.active_horde_in_zone(instance_id))
+		if hid != "":
+			horde.stop_horde(hid, "room emptied")
+	ZoneManager.destroy_instance(instance_id)
 
 
 ## Free the seat in the ZoneManager instance roster (ZoneManager has

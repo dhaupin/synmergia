@@ -24,15 +24,16 @@ var _rows_box: VBoxContainer
 var _name_input: LineEdit
 var _hint_label: Label
 
-func _setup_content() -> void:
-	pass
-
 ## The panel's identity is not content: it is set at _ready, so an
 ## unopened panel still has a name and a tooltip.
 func _ready() -> void:
 	super._ready()
 	set_panel_title("Ignore Book")
 
+## Content builds LAZILY here, not in _setup_content: the base shell is
+## deferred behind _ready, so a synchronous open right after add_child would
+## hit a half-built panel. The class therefore overrides no hook with a
+## `pass` body.
 func _ensure_content() -> void:
 	if _rows_box != null:
 		return

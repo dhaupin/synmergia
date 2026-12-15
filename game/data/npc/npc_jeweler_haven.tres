@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "npc_jeweler_haven"
-model_id = "player_human_female"
+model_id = "npc_jeweler_haven"
 display_name = "Haven Jeweler"
 description = "Marsh Piper, the shore's pearl-cutting jeweler. She braids kelp, cuts abyss pearls, and prices the Concord's debt steel off her own bench."
 level = 1

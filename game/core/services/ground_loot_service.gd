@@ -371,6 +371,7 @@ func pickup_for(player, drop_id: String = "") -> Dictionary:
 		if total > 0:
 			player.add_gold(total)
 		drop["currency"] = {}
+		_refresh_visual(drop)
 
 	if picked.is_empty():
 		if not failed.is_empty():
@@ -398,6 +399,7 @@ func pickup_for(player, drop_id: String = "") -> Dictionary:
 	var final_drop_id := str(drop["id"])
 	if not failed.is_empty():
 		drop["items"] = failed
+		_refresh_visual(drop)
 	else:
 		_remove_drop(final_drop_id, "picked_up")
 
@@ -420,6 +422,29 @@ static func _serialize_picked(picked: Array) -> Array:
 	for item in picked:
 		out.append({"item_id": str(item.id), "quantity": int(item.current_stack)})
 	return out
+
+
+## The NAMED pickup door the world controller calls when a player chooses a
+## drop on purpose (an action-menu row, an agent's loot verb). The controller
+## already asked for `pickup_target(id, body)`; without this method Godot
+## answered "nonexistent function" and the caller fell back to `try_pickup`,
+## which takes the NEAREST drop -- so choosing one pile took another.
+## Returns the Item instances that landed (empty on any refusal).
+func pickup_target(drop_id: String, player) -> Array:
+	if drop_id == "":
+		return []
+	return pickup_for(player, drop_id).get("picked", [])
+
+
+## Keep the floating world label true after the registry changed: a partial
+## pickup left the taken item's name on the label, so the ground said the pile
+## still held what the bag had just swallowed.
+func _refresh_visual(drop: Dictionary) -> void:
+	var node = drop.get("node", null)
+	if node == null or not is_instance_valid(node):
+		return
+	if node.has_method("setup"):
+		node.setup(drop)
 
 
 ## Attempt pickup of the nearest (or a specific) drop. Returns the
@@ -461,7 +486,45 @@ func _process(_delta: float) -> void:
 		if despawn_at > 0.0 and now > despawn_at:
 			expired.append(drop_id)
 	for drop_id in expired:
+		_announce_expiry(drop_id)
 		_remove_drop(drop_id, "expired")
+
+
+## A drop that vanishes under a player's feet must say so. Only a body close
+## enough to have been picking it up hears it -- a pile expiring across the
+## map is not news, and a toast per drop would be noise.
+func _announce_expiry(drop_id: String) -> void:
+	var drop: Dictionary = _drops.get(drop_id, {})
+	if drop.is_empty():
+		return
+	var pos: Vector3 = drop.get("position", Vector3.ZERO)
+	for body in _bodies_near(pos, PICKUP_RADIUS):
+		var player_id := _player_id_of(body)
+		if player_id == "":
+			continue
+		_notify_player(player_id, NotifKind.ITEM_REMOVED,
+			"The loot on the ground has gone.",
+			"GroundLootService",
+			"loot_expired:%s:%s" % [player_id, drop_id],
+			{"drop_id": drop_id})
+
+
+## Bodies inside `radius` of a world point. The live roster is the "players"
+## group the globe keeps; no group means no one can hear, which is honest.
+func _bodies_near(pos: Vector3, radius: float) -> Array:
+	var out: Array = []
+	var ml := Engine.get_main_loop()
+	if not (ml is SceneTree):
+		return out
+	var tree := ml as SceneTree
+	if tree.root == null:
+		return out
+	for body in tree.get_nodes_in_group("players"):
+		if body == null or not is_instance_valid(body) or not ("global_position" in body):
+			continue
+		if body.global_position.distance_to(pos) <= radius:
+			out.append(body)
+	return out
 
 func get_drop_count() -> int:
 	return _drops.size()

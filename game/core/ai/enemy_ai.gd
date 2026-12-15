@@ -26,16 +26,11 @@ const MAX_MEMORY_ENTRIES := 16
 ## no planet_center of their own, so the player's reference is the
 ## shared planet frame (all bodies ride one planet).
 static func _entity_up(entity: Node3D) -> Vector3:
-	var tree := entity.get_tree() if is_instance_valid(entity) else null
-	var pm: Node = tree.root.get_node_or_null("PlayerManager") if tree else null
-	var local: Node = pm.local_player if pm != null and is_instance_valid(pm) else null
-	var planet_center: Variant = (local.planet_center if local != null and "planet_center" in local and (local as Node3D).is_inside_tree() else Vector3.ZERO)
-	var pc: Vector3 = planet_center if planet_center is Vector3 else Vector3.ZERO
-	if pc != Vector3.ZERO:
-		var rel: Vector3 = (entity as Node3D).global_position - pc
-		if rel.length() > 0.001:
-			return rel.normalized()
-	return Vector3.UP
+	# ONE owner (`SeatLaw.planet_up`). This was the second copy of the stand
+	# law, and both copies read a planet centre of (0,0,0) as "no frame" -- so
+	# on a small globe (the moon, the bench) every body got world +Y up and lay
+	# on its side. Presence of the world answers the frame, not the value.
+	return SeatLaw.planet_up(entity)
 
 
 ## Project a wished world direction onto the body's local tangent
@@ -72,6 +67,19 @@ signal target_lost()
 @export var patrol_speed: float = 2.0
 @export var chase_speed: float = 5.0
 
+## A wander is a STROLL: the record's pace is the chase, and this fraction
+## of it is the look-around gait. Authored here, not per template, because
+## it is the difference between two states of one brain.
+const PATROL_GAIT_RATIO := 0.4
+
+## How long a body stands and looks before it wanders off (seconds). One
+## clock, read in _update_idle; the old law rolled a 1% chance EVERY FRAME,
+## which is frame-rate dependent (a slow host froze a wolf for minutes) and
+## could never be tuned.
+@export var idle_dwell_min: float = 2.0
+@export var idle_dwell_max: float = 5.0
+var _idle_wait: float = -1.0
+
 var _target = null  # untyped: may be the player body (CharacterBody3D)
 var _spawn_position: Vector3 = Vector3.ZERO
 var _patrol_target: Vector3 = Vector3.ZERO
@@ -94,6 +102,13 @@ func configure_from_data(data) -> void:
 	aggro_range = float(data.aggro_range)
 	chase_range = float(data.chase_range)
 	attack_range = float(data.attack_range)
+	# THE PACE: the record's move_speed is the chase gait; the wander is a
+	# stroll off it. Before this the two fields kept their defaults and the
+	# body ignored both, so every state walked at the same pace.
+	var pace := float(data.move_speed)
+	if pace > 0.0:
+		chase_speed = pace
+		patrol_speed = maxf(pace * PATROL_GAIT_RATIO, 0.5)
 	var speed := float(data.attack_speed)
 	# attack_speed is attacks per second; 0 makes the body inert (a dummy).
 	attack_cooldown = 1.0 / speed if speed > 0.0 else 9999.0
@@ -171,14 +186,28 @@ func _cast_ready_skill(entity: Entity, dist: float) -> bool:
 			continue
 		if not skill.can_cast(entity):
 			continue
+		# Threat mirrors the swing path: our table tracks the target, theirs
+		# tracks us. The weight is what the cast REMOVED, never the skill's
+		# authored number: a 40-point grasp against armor 12 does not land 40,
+		# and a table told the ask let a level-scaled cast pull aggro the hit
+		# never earned (round 93). `execute_skill` answers a bool, so read the
+		# target's health around the one call -- the same delta the body's own
+		# `take_damage` reports. A cast that lands nothing yet (a projectile
+		# still in flight, a pure control) records zero, honestly.
+		var hp_before: int = _health_of(_target)
+		var victim_threat_before: int = _threat_of(_target, entity)
 		if entity.combat_component.execute_skill(skill, _target):
-			# Threat mirrors the swing path: our table tracks the target,
-			# theirs tracks us. Nominal weight (the roll happens inside
-			# CombatSystem; relative threat is what drives switching).
-			if entity.aggro_component:
-				entity.aggro_component.add_damage_threat(_target, maxi(1, int(skill.damage)))
-			if "aggro_component" in _target and _target.aggro_component != null:
-				_target.aggro_component.add_damage_threat(entity, maxi(1, int(skill.damage)))
+			var landed: int = maxi(0, hp_before - _health_of(_target))
+			# OUR table weighs the fight by what the cast TOOK. A zero is NOT
+			# recorded: a hitbox or projectile cast resolves its damage after this
+			# call returns, so `landed` is honestly unknown-yet, and writing 0 would
+			# overwrite the weight of the previous swing with a lie. The next swing
+			# writes the real number. (Measured: a wolf's table read 0 on a
+			# deferred kit cast while the victim's table read the 27 the cast
+			# eventually took -- the flake this guard removes.)
+			if entity.aggro_component and landed > 0:
+				entity.aggro_component.add_damage_threat(_target, landed)
+			_record_victim_side(_target, entity, landed, victim_threat_before)
 			return true
 	return false
 
@@ -365,6 +394,19 @@ func _check_for_targets():
 	return null
 
 func _is_valid_target(target) -> bool:
+	# A ROOM IS THE WHOLE OF THE FIGHT. Two live rooms of one dungeon stand on
+	# one floor line (the zone record owns the height), so a boss in one room
+	# sits inside the other room's hall and well within aggro range; without
+	# this read it chases a hero through a door it cannot hit. ONE law answers
+	# "do these bodies share a space" (ZoneManager.same_space), asked here so
+	# the brain and the damage door cannot disagree. A script bench with no
+	# ZoneManager keeps the old open-world behaviour, and an untracked body is
+	# not a place claim (same_space says so).
+	var room_law = get_node_or_null("/root/ZoneManager")
+	if room_law != null and room_law.has_method("same_space") \
+			and not room_law.same_space(get_parent(), target):
+		return false
+
 	# Check if dead. Duck-typed: not every damager or candidate is a body
 	# (an environment source, a script stub, a bare Entity), so the property
 	# is asked for rather than assumed -- reading it blind aborted the whole
@@ -480,7 +522,12 @@ func _update_idle(delta: float) -> void:
 		return
 
 	# Occasionally start patrolling
-	if randf() < 0.01:  # 1% chance per frame... adjust for real use
+	if _idle_wait < 0.0:
+		_idle_wait = randf_range(idle_dwell_min, idle_dwell_max)
+		return
+	_idle_wait -= delta
+	if _idle_wait <= 0.0:
+		_idle_wait = -1.0
 		_start_patrol()
 
 ## PATROL: Wander around spawn point
@@ -539,10 +586,38 @@ func _set_new_patrol_target() -> void:
 	var dist: float = randf() * 10.0 + 5.0
 	_patrol_target = _spawn_position + (axis_a * cos(angle) + axis_b * sin(angle)) * dist
 
+## Do this body and `other` share a space? The one room read
+## (`ZoneManager.same_space`), duck-typed so a brain in a bare test still runs.
+## A missing law shares: an absent service must not freeze every brain.
+func _in_same_space(other) -> bool:
+	if other == null or not is_instance_valid(other):
+		return false
+	var room_law = get_node_or_null("/root/ZoneManager")
+	if room_law == null or not room_law.has_method("same_space"):
+		return true
+	return room_law.same_space(get_parent(), other)
+
+
+## A HELD TARGET IS RE-CHECKED EVERY STEP. `_is_valid_target` guards
+## ACQUISITION only, so a body that LEFT the room after the boss took it was
+## still chased through a door the room law refuses. A target that left is
+## dropped before any movement or swing.
+func _drop_target_out_of_room() -> bool:
+	if _target == null or not is_instance_valid(_target):
+		return false
+	if _in_same_space(_target):
+		return false
+	_clear_target()
+	return true
+
+
 ## CHASE: Move toward target
 func _update_chase(delta: float) -> void:
 	var entity: Entity = get_parent()
 	if not entity or not _target:
+		set_state(AIState.RETURN)
+		return
+	if _drop_target_out_of_room():
 		set_state(AIState.RETURN)
 		return
 
@@ -583,6 +658,9 @@ func _update_combat(delta: float) -> void:
 	if not entity or not _target:
 		set_state(AIState.RETURN)
 		return
+	if _drop_target_out_of_room():
+		set_state(AIState.RETURN)
+		return
 
 	# Check if target is dead or invalid (test the TARGET's health, not
 	# ours; health_component is duck-typed -- bare Entity targets carry
@@ -600,7 +678,8 @@ func _update_combat(delta: float) -> void:
 	if entity.aggro_component:
 		var threat_target = entity.aggro_component.get_highest_threat_target()
 		if threat_target != null and threat_target != _target and is_instance_valid(threat_target):
-			if threat_target.entity_type == Entity.EntityType.PLAYER or _is_valid_target(threat_target):
+			if (threat_target.entity_type == Entity.EntityType.PLAYER \
+					or _is_valid_target(threat_target)) and _in_same_space(threat_target):
 				_set_target(threat_target)
 
 	var dist: float = entity.global_position.distance_to(_target.global_position)
@@ -659,13 +738,19 @@ func _perform_attack() -> void:
 	# Guard) take a 4th is_crit param; the player body and bare
 	# health_component take 3. Calling a 3-param method with 4 args is a
 	# runtime error, so the arity is read off the method list.
+	# What the blow TOOK, read off the receiver's own answer: every body speaks
+	# one law (the health it lost), so the threat table below is told the loss
+	# and never the pre-mitigation `damage` (round 93). A stub body that
+	# answers nothing is 0, not the request.
+	var victim_threat_before: int = _threat_of(_target, entity)
+	var landed: int = 0
 	if _target.has_method("take_damage"):
 		if _take_damage_arity(_target) >= 4:
-			_target.take_damage(damage, entity, "physical", is_crit)
+			landed = _landed_answer(_target.take_damage(damage, entity, "physical", is_crit))
 		else:
-			_target.take_damage(damage, entity, "physical")
+			landed = _landed_answer(_target.take_damage(damage, entity, "physical"))
 	elif _target.health_component != null:
-		_target.health_component.take_damage(damage, entity, "physical")
+		landed = _landed_answer(_target.health_component.take_damage(damage, entity, "physical"))
 
 	# The HUD bridge emits defender toasts + landed-hit floats from this.
 	EventHub.hit_resolved.emit(entity, _target, outcome, null, damage)
@@ -673,10 +758,75 @@ func _perform_attack() -> void:
 	# Damage threat onto OUR OWN table (drives target switching), and the
 	# target's table records damage taken from us (player threat meters).
 	# Whiffs build no threat.
-	if entity.aggro_component:
-		entity.aggro_component.add_damage_threat(_target, int(damage))
-	if "aggro_component" in _target and _target.aggro_component != null:
-		_target.aggro_component.add_damage_threat(entity, int(damage))
+	# A swing lands inside the call, so its number is real; a zero (a body that
+	# answered nothing) is not recorded, for the same reason as the cast path.
+	if entity.aggro_component and landed > 0:
+		entity.aggro_component.add_damage_threat(_target, landed)
+	_record_victim_side(_target, entity, landed, victim_threat_before)
+
+
+## ONE BLOW IS ONE ENTRY ON THE VICTIM'S TABLE.
+##
+## The receiver records its own attacker: `Enemy.take_damage` weighs the health
+## it lost and calls `add_damage_threat`, on every damage path (a swing, a kit
+## cast, a projectile, a damage over time), not only on this AI's swings. The AI
+## used to MIRROR the same landed number onto the victim's table right after, so
+## the table read `delta * 2` (measured round 93/94, logged for this lane).
+##
+## A body that records nothing (a bare `Entity`, a `Guard`, a probe body whose
+## `take_damage` only moves health) still needs the fight recorded, so this is a
+## STATE COMPARISON, not a blanket and not a flag: `before` is the victim's
+## threat for this attacker taken immediately before the blow. If the table
+## moved, the body already spoke and this does nothing. If it did not move,
+## nobody wrote it, so write it once.
+func _record_victim_side(victim, attacker, landed: int, before: int) -> void:
+	if victim == null or not is_instance_valid(victim) or attacker == null:
+		return
+	if before < 0 or landed < 0:
+		# No table at all (nothing to write to). A ZERO is passed through on
+		# purpose: the component's own zero-damage law starts the fight with no
+		# threat, which is exactly what a cast whose damage has not resolved yet
+		# deserves -- the body was struck even though nothing has landed.
+		return
+	if not ("aggro_component" in victim) or victim.aggro_component == null:
+		return
+	if int(victim.aggro_component.get_threat(attacker)) != before:
+		return
+	victim.aggro_component.add_damage_threat(attacker, landed)
+
+
+## The victim's threat for `attacker`, or -1 when the body carries no table --
+## so two reads of a table-less body cancel and a real zero is told apart from
+## "there is nothing to read".
+func _threat_of(victim, attacker) -> int:
+	if victim == null or not is_instance_valid(victim):
+		return -1
+	if not ("aggro_component" in victim) or victim.aggro_component == null:
+		return -1
+	if not victim.aggro_component.has_method("get_threat"):
+		return -1
+	return int(victim.aggro_component.get_threat(attacker))
+
+
+## A body answers the health it LOST; a probe/stub body answers nothing (a
+## void `take_damage`). Only a real int is a landed amount -- `int(null)`
+## would raise, and a void answer is not a zero-damage hit either.
+func _landed_answer(answer: Variant) -> int:
+	return int(answer) if typeof(answer) == TYPE_INT else 0
+
+
+## The health a body has, or -1 when it carries no health surface at all (so
+## two reads of the same body cancel to a 0 delta instead of inventing one).
+## Read-only: this never pokes a component.
+func _health_of(body) -> int:
+	if body == null or not is_instance_valid(body):
+		return -1
+	if "health_component" in body and body.health_component != null:
+		return int(body.health_component.current_health)
+	if "current_health" in body:
+		return int(body.current_health)
+	return -1
+
 
 func _take_damage_arity(node) -> int:
 	for m in node.get_method_list():
@@ -757,7 +907,12 @@ func on_damaged(source) -> void:
 			"action": "attacked",
 			"time": Time.get_unix_time_from_system(),
 		}, 1.0)
-	if state == AIState.IDLE or state == AIState.PATROL:
+	# A RETURNING boss is included: it was walking home after a kill or a leash
+	# and ignored every blow until it stood on its post, so a hero who struck
+	# it from past aggro range was never answered. The grudge was already
+	# recorded above, so `engage_target`'s filter reads the hit as the claim it
+	# is (the sanctuary is exempted for a grudged attacker).
+	if state == AIState.IDLE or state == AIState.PATROL or state == AIState.RETURN:
 		# Become aware
 		engage_target(source)
 

@@ -18,6 +18,15 @@
 ##
 ## Frame primitive rules: pure statics, no autoload, no class_name,
 ## co-located test.
+##
+## A DATA RECORD'S COMMENT LINES: load_dir() only calls load(), so a record
+## that parses badly is the RECORD's fault, not the scanner's. One shape
+## breaks Godot 4.7.2: a comment line ending with an equals sign. The
+## Variant parser reads it as an unfinished assignment, prints
+## `ERROR: Invalid color code: #.`, and can return null for the whole
+## resource (measured: `# a =` fails, `# a = 1` is silent). A comment before
+## the first `[section]` header fails the same way. `test_resource_scan_colour`
+## is the gate; keep notes short and never end a comment line with `=`.
 extends RefCounted
 
 ## All loadable resource paths under `dir_path` (recursive; a trailing

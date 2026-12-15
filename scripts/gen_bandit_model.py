@@ -27,6 +27,7 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Shared export pipeline (export-once-per-clip + merge + NLA slots).
 sys.path.insert(0, os.path.join(_REPO_ROOT, "scripts"))
 import model_export_lib
+import model_primitives
 
 # Final artifact lands IN THE REPO (filename == EnemyData file id, the
 # model registry per prd-3d-pipeline.md). Intermediates stay in /tmp.
@@ -88,13 +89,14 @@ def mat(name, color, rough=0.85, metal=0.0):
     return m
 
 
-def box(name, size, loc, material):
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
-    o = bpy.context.active_object
-    o.name = name
-    o.scale = (size[0] / 2.0, size[1] / 2.0, size[2] / 2.0)
-    o.data.materials.append(material)
-    return o
+# One owner for the primitive: `model_primitives.box`.
+#
+# Round 94: this file used to retype the helper, and the copy kept a `/ 2.0`
+# scale that drew every box part on the bandit at HALF its authored size (a
+# torso authored 0.44 m drew 0.22 m, and the hood floated off a shrunken
+# skull). The parts below are authored at full metric size, so the duplicate
+# is deleted, not patched.
+box = model_primitives.box
 
 
 def cyl(name, r, depth, loc, rot=(0, 0, 0), verts=10, material=None):

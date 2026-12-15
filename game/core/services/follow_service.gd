@@ -307,8 +307,12 @@ func _get_entity_position(entity_id: String) -> Vector3:
 		var entity = EntityService.get_entity(entity_id)
 		if entity and is_instance_valid(entity) and ("global_position" in entity):
 			var pos = entity.global_position
-			# Validate position (prevent NaN/Inf exploits)
-			if is_finite(pos):
+			# Validate position (prevent NaN/Inf exploits). `is_finite` takes a
+			# FLOAT: handed a Vector3 it raises "Invalid type in utility
+			# function", which aborted this function on EVERY call and made a
+			# live follow answer no position at all (the strip's distance read
+			# returned -1 forever). Vector3 owns the same test.
+			if pos.is_finite():
 				return pos
 	return Vector3.INF
 

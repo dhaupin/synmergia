@@ -26,6 +26,7 @@ import bpy
 from mathutils import Euler
 
 import model_export_lib
+import model_primitives
 
 IDLE_START = 0.0
 WALK_START = 1.6
@@ -46,13 +47,13 @@ def mat(name, color, rough=0.9, metal=0.0, emit=0.0):
 	return m
 
 
-def box(name, size, loc, material):
-	bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
-	o = bpy.context.active_object
-	o.name = name
-	o.scale = (size[0] / 2.0, size[1] / 2.0, size[2] / 2.0)
-	o.data.materials.append(material)
-	return o
+# One owner for the box primitive: `scripts/model_primitives.py`.
+#
+# Round 94 moved it there, because the same `/ 2.0` scale had been retyped into
+# ten generators and found three times (the hero in round 59, the nine NPC
+# bodies in round 93, the enemy roster in round 94). This module re-exports it
+# so every NPC generator keeps calling `nbl.box(...)` unchanged.
+box = model_primitives.box
 
 
 def cyl(name, r, depth, loc, rot=(0, 0, 0), verts=10, material=None):
@@ -129,6 +130,78 @@ def build_biped(rig_name):
 
 	bpy.ops.object.mode_set(mode="OBJECT")
 	return arm
+
+
+def seal_joints(add, m):
+	"""Bridge the three joints a block biped leaves open, as geometry.
+
+	WHY (round 85, measured): a body built from the part helpers below is a
+	sound bind that still DRAWS as detached blocks, because the parts leave
+	air between them. Measured on the two worst capitol bodies, in metres:
+	  * a shoulder box spans x -0.355..-0.225 while the torso ends at -0.17,
+	    so 55 mm of air stands between each arm and the chest;
+	  * a leg box tops out at z 0.56 while the hips start at 0.61, so 50 mm
+	    of air stands under the pelvis.
+	That air is what a silhouette counts: connected ink islands read armory 18
+	and jeweler 16 before this law, and the parts were the reason.
+
+	Four pieces close it, each bound to the bone that must not move away:
+	  * `shoulder_root_l` / `shoulder_root_r` -- a mantle over each shoulder
+	    that reaches from the chest into the shoulder and upper-arm boxes;
+	  * `pelvis_bridge` -- fills the gap over both thigh tops;
+	  * `neck_gorget` -- seals the head to the neck (5 mm of air sat there).
+
+	It is called AFTER a body's own parts are built, so a role prop may still
+	float on purpose (a staff in a hand): ink islands are REPORTED by
+	scripts/check_glb_render_frame.py, never failed on, and this law lowers
+	them without touching the bind.
+
+	`add` is the generator's `Body.add`, `m` its material dict.
+	"""
+	for part, bones in seal_parts(m["cloth"], m["cloth_dark"]):
+		add(part, bones)
+
+
+def seal_parts(m_cloth, m_dark):
+	"""The same pieces, BY VALUE, as (part, bone groups) pairs.
+
+	WHY (round 86): the nine older bodies (rounds 43-49) build their own
+	`parts` list and their own weight table instead of calling a Body builder,
+	so they cannot hand `seal_joints` an `add` callback without a rewrite. They
+	can append these parts and register each part's bones under its name:
+
+	    for part, bones in nbl.seal_parts(cloth, dark):
+	        parts.append(part)
+	        EXTRA[part.name] = bones
+
+	The geometry is the library's, unchanged, so every body that shares the
+	14-bone chain gets the same seal. A body whose own parts already close a
+	joint is measured, not assumed: island counts come from
+	scripts/check_glb_render_frame.py, and a body whose count RISES keeps its
+	old build (the rule round 86 shipped under).
+
+	Two tuning facts are measurements, not taste:
+	  * Two roots, one per side, bound to the CHEST, so they stay put while a
+	    shoulder box (bound to the arm) swings inside them. A single yoke bound
+	    to chest + both arms was measured and rejected: it added a part and
+	    left each arm its own island (armory 18 -> 17, the two arm masses 1466
+	    and 1069 px still separate), because a vertex group spread over three
+	    bones follows the AVERAGE of their poses. Each root spans x 0.12..0.32,
+	    i.e. 50 mm over the torso edge and 95 mm under the shoulder box.
+	  * A hand and a boot are placed so their top face MEETS the arm and the
+	    leg (both at the same coordinate), and two faces that only meet leave
+	    a one-pixel seam. The four fillers overlap both sides by 50 mm.
+	"""
+	return [
+		(box("shoulder_root_l", (0.20, 0.17, 0.13), (-0.22, 0, 1.185), m_cloth), ["chest"]),
+		(box("shoulder_root_r", (0.20, 0.17, 0.13), (0.22, 0, 1.185), m_cloth), ["chest"]),
+		(box("pelvis_bridge", (0.36, 0.20, 0.12), (0, 0, 0.585), m_dark), ["hips", "thigh_l", "thigh_r"]),
+		(box("neck_gorget", (0.15, 0.15, 0.05), (0, 0, 1.375), m_dark), ["neck", "head"]),
+		(box("wrist_cuff_l", (0.10, 0.11, 0.09), (-0.31, 0, 0.695), m_dark), ["forearm_l"]),
+		(box("wrist_cuff_r", (0.10, 0.11, 0.09), (0.31, 0, 0.695), m_dark), ["forearm_r"]),
+		(box("ankle_ring_l", (0.15, 0.23, 0.09), (-0.12, 0.015, 0.135), m_dark), ["shin_l"]),
+		(box("ankle_ring_r", (0.15, 0.23, 0.09), (0.12, 0.015, 0.135), m_dark), ["shin_r"]),
+	]
 
 
 def attach(parts, arm, groups):

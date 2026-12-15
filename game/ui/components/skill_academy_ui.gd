@@ -140,10 +140,6 @@ func _setup_accessibility() -> void:
 			"One row per book you are carrying that the academy can teach from.",
 			_books_list.focus_mode)
 
-func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
-	pass
-
-
 func _bind_service_signals() -> void:
 	var svc = _skillacademyservice()
 	if not svc:

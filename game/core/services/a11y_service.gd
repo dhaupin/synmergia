@@ -553,6 +553,13 @@ func _target_action_label(action_id: String) -> String:
 	match action_id:
 		"loot": return "Loot"
 		"enter": return "Enter"
+		# A bout stone's one verb is the queue (schema `bout_stone`). Without
+		# this line the row would read "Queue_bout <stone>" -- the schema id,
+		# not words. The stone used to publish `enter`, so the row said
+		# "Enter Bout Stone" while the act queued the body.
+		"queue_bout": return "Queue for"
+		"leave_bout_queue": return "Leave"
+		"view_gate": return "View gate at"
 		"use": return "Use"
 		"talk": return "Talk"
 		"whisper": return "Whisper"
@@ -642,29 +649,52 @@ func _append_ground_loot(entries: Array, _player: Node, cam: Camera3D, origin: V
 		var eid := String(drop.get("id", ""))
 		if eid == "" or seen.has(eid):
 			continue
-		var pos: Vector3 = drop.get("position", origin)
-		var dist: float = origin.distance_to(pos)
-		var items: Array = drop.get("items", [])
-		var label := "Loot"
-		if items.size() > 0:
-			label = "Loot %d item%s" % [items.size(), "" if items.size() == 1 else "s"]
-		entries.append({
-			"id": "world:%s" % eid,
-			"path": "world/loot:%s" % eid,
-			"kind": "loot",
-			"action": label,
-			"detail": _dist_detail(dist, beyond),
-			"beyond_reach": beyond,
-			"rect": _world_rect(cam, pos, dist),
-			"focused": false,
-			"disabled": beyond,
-			"verbs": ["activate"],
-			"target_action": "loot",
-			"schema_id": "loot",
-			"actions": ["loot"],
-			"_dist": dist,
-		})
+		entries.append(_loot_row(eid, drop, origin, cam, beyond))
 		seen[eid] = true
+
+## ONE loot row: the listing pass and the by-id act must publish the same
+## handle, or a row the snapshot showed answers "gone" when it is pressed.
+## The id is the DROP id -- a ground drop is a GroundLootService record, not an
+## entity and not a targetable, so its pickups live in the id's own namespace.
+func _loot_row(eid: String, drop: Dictionary, origin: Vector3, cam: Camera3D, beyond: bool = false) -> Dictionary:
+	var pos: Vector3 = drop.get("position", origin)
+	var dist: float = origin.distance_to(pos)
+	var items: Array = drop.get("items", [])
+	var label := "Loot"
+	if items.size() > 0:
+		label = "Loot %d item%s" % [items.size(), "" if items.size() == 1 else "s"]
+	return {
+		"id": "world:%s" % eid,
+		"path": "world/loot:%s" % eid,
+		"kind": "loot",
+		"action": label,
+		"detail": _dist_detail(dist, beyond),
+		"beyond_reach": beyond,
+		"rect": _world_rect(cam, pos, dist),
+		"focused": false,
+		"disabled": beyond,
+		"verbs": ["activate"],
+		"target_action": "loot",
+		"schema_id": "loot",
+		"actions": ["loot"],
+		"_dist": dist,
+	}
+
+## The live drop a raw id names, or {} when no such drop is on the ground.
+## The by-id doors ask THIS before they hand an id to `try_pickup`: a wrong id
+## used to reach the pickup with no drop name, and an empty name means "take
+## the nearest drop" -- so a stale handle looted a neighbour and said it
+## worked. A miss is now a miss.
+func _live_loot_drop(eid: String) -> Dictionary:
+	if eid == "":
+		return {}
+	var loot = get_node_or_null("/root/GroundLootService")
+	if loot == null or not loot.has_method("get_drop"):
+		return {}
+	var drop = loot.get_drop(eid)
+	if drop is Dictionary:
+		return drop
+	return {}
 
 ## The point the world lane measures from. The actor is usually a 3D body, but
 ## the driver may hand the seat itself (a HUD Control, a 2D marker); reading
@@ -1010,11 +1040,127 @@ func _actionable_role(ctrl: Control) -> String:
 
 ## The verbs the door serves for one actionable control: a value write for the
 ## classes set_control_value() writes AND that take one from a user (not a
-## display bar or a scroll bar), activation for the rest.
+## display bar or a scroll bar), activation for the rest, and `scroll` for any
+## control that lives inside a scrollable body.
+##
+## WHY a row carries `scroll`: a mouse player turns the wheel and a touch player
+## drags, and BOTH move the same ScrollContainer. A rig has neither, so a list
+## taller than its viewport was a wall: the equipment tab showed 9 of 16 rows
+## and the TABLET was unreadable on the wire. The verb is published rather than
+## assumed, so the driver can refuse it by name on a control that has no
+## scrollable body around it.
 func _control_verbs(ctrl: Control) -> Array:
+	var verbs: Array = ["activate"]
 	if ctrl is LineEdit or ctrl is TextEdit or ctrl is Slider or ctrl is SpinBox:
-		return ["set_value"]
-	return ["activate"]
+		verbs = ["set_value"]
+	if scroll_box_for(ctrl) != null:
+		verbs.append("scroll")
+	return verbs
+
+
+## The scrollable body around a control (itself included), or null. ONE read of
+## the ancestry: `_control_verbs` publishes from it and `scroll_control` moves
+## through it, so a control can never advertise a scroll the driver cannot find.
+func scroll_box_for(ctrl: Control) -> ScrollContainer:
+	var node: Node = ctrl
+	while node != null:
+		if node is ScrollContainer:
+			return node as ScrollContainer
+		node = node.get_parent()
+	return null
+
+
+## Where a scroll body can go: the largest value `scroll_vertical` accepts. The
+## SETTER owns the clamp, so ask it instead of deriving content.size - view.size
+## (a second opinion about layout, and the one that drifted when a panel
+## changed). Restored to the caller's position, so a read is not a move.
+func scroll_max(box: ScrollContainer) -> int:
+	var at: int = box.scroll_vertical
+	box.scroll_vertical = 1 << 30
+	var top: int = box.scroll_vertical
+	box.scroll_vertical = at
+	return top
+
+
+## Move one scroll body the way the wheel and the drag do, by a control's
+## root-relative path. `value` is the caller's words:
+##   {"notches": 3}   -> three of the control's own heights (a row pitch)
+##   {"to": "end"}    -> the end; {"to": "start"} -> the top
+##   {"fraction": 0.5} -> half way down the travel
+## The reply CARRIES where it landed (scroll_vertical, max, at_end, moved),
+## because "it was already at the end" and "the verb did nothing" are different
+## answers and a silent no-op is the failure this project keeps paying for.
+func scroll_control(rel_path: String, value) -> Dictionary:
+	var node := _resolve(rel_path)
+	if node == null:
+		return {"ok": false, "reason": "no control at '%s'" % rel_path}
+	if not (node is Control):
+		return {"ok": false, "reason": "'%s' is not a control" % rel_path}
+	var ctrl := node as Control
+	var box := scroll_box_for(ctrl)
+	if box == null:
+		return {"ok": false, "reason": "'%s' has no scrollable body around it" % rel_path}
+	var arg: Dictionary = value if value is Dictionary else {}
+	var before: int = box.scroll_vertical
+	var max_at: int = scroll_max(box)
+	var step: int = scroll_step(ctrl, box)
+	if arg.has("to"):
+		var where: String = String(arg["to"]).to_lower()
+		if where == "end":
+			box.scroll_vertical = max_at
+		elif where == "start" or where == "top":
+			box.scroll_vertical = 0
+		else:
+			return {"ok": false, "reason": "unknown scroll word 'to:%s' (use: end, start)" % where}
+	elif arg.has("fraction"):
+		var frac: float = clampf(float(arg["fraction"]), 0.0, 1.0)
+		box.scroll_vertical = int(round(max_at * frac))
+	elif arg.has("notches"):
+		var notches: int = int(arg["notches"])
+		if notches == 0:
+			return {"ok": false, "reason": "scroll needs a non-zero 'notches' (0 would move nothing)"}
+		box.scroll_vertical = before + notches * step
+	else:
+		return {"ok": false, "reason": "scroll needs 'notches', 'to' or 'fraction' (nothing moved)"}
+	var after: int = box.scroll_vertical
+	return {
+		"ok": true,
+		"reason": "",
+		"scroll_vertical": after,
+		"max": max_at,
+		"at_end": after >= max_at,
+		"moved": after - before,
+		# What ONE notch means HERE, so a rig can say "moved two rows" from
+		# the answer instead of assuming a pitch it cannot see.
+		"step": step,
+	}
+
+
+## What one `notches` unit means, in pixels, for a control in a body:
+##   1. the pitch its siblings are drawn at (a VBox row, a grid row);
+##   2. else the control's own height;
+##   3. else a fifth of the viewport (what one Godot wheel notch moves).
+## The order matters: the viewport fraction was tried FIRST and won on the
+## live equipment list (86 px against a 48 px row), so two notches moved a
+## row and a half -- a number the wire reported but a rig could not predict.
+func scroll_step(ctrl: Control, box: ScrollContainer) -> int:
+	var parent: Node = ctrl.get_parent()
+	if parent != null:
+		var kids: Array = parent.get_children()
+		if kids.size() >= 2 and kids[0] is Control:
+			var first := kids[0] as Control
+			var best: float = 0.0
+			for i in range(1, mini(kids.size(), 6)):
+				if not (kids[i] is Control):
+					continue
+				var dy: float = (kids[i] as Control).position.y - first.position.y
+				if dy > 1.0 and (best == 0.0 or dy < best):
+					best = dy
+			if best >= 1.0:
+				return int(round(best))
+	if ctrl.size.y > 1.0:
+		return int(round(ctrl.size.y))
+	return int(round(box.size.y * 0.2))
 
 
 func _actionable_row(ctrl: Control, rel: String) -> Dictionary:
@@ -1564,8 +1710,14 @@ func activate(index: int, actor: Node = null) -> bool:
 func _activate_entry(entry: Dictionary, index: int, actor: Node = null) -> bool:
 	if bool(entry["disabled"]):
 		return false
-	# World entries route through the in-world verbs (R37).
-	if String(entry["kind"]) == "entity":
+	# A `world/` path is a WORLD row, whatever its kind. The test used to be
+	# `kind == "entity"`, so a schema targetable -- the arena stone's
+	# `world:arena_stone_<zone>` row, a ground drop -- fell through to the
+	# CONTROL resolution of a `world/target:...` path, resolved no Control and
+	# answered "the verb did nothing": a handle the snapshot PUBLISHED and no
+	# agent could act on (round 62 refused the stone by name). One law: the
+	# path names the lane, the kind only picks the verb table inside it.
+	if String(entry.get("path", "")).begins_with("world/"):
 		return _activate_world(entry, actor)
 	if String(entry["kind"]) in ["itemlist_item", "option_item", "tree_item", "tab_item", "popup_item"]:
 		return _activate_row(entry)
@@ -1608,12 +1760,58 @@ func activate_world_id(entity_id: String, actor: Node = null) -> bool:
 		return false
 	var entity := _resolve_world_entity(entity_id)
 	if entity == null or not is_instance_valid(entity):
-		return false
+		# A ground drop is neither an entity nor a targetable: it is a record in
+		# GroundLootService, and its handle IS the drop id. Without this leg a
+		# loot handle that streamed out of the snapshot named nothing, and the
+		# act refused a drop that was lying in the grass.
+		var drop := _live_loot_drop(entity_id)
+		if not drop.is_empty():
+			var origin: Vector3 = _actor_origin(actor) if actor != null else Vector3.ZERO
+			return _activate_world(_loot_row(entity_id, drop, origin, _camera(actor), false), actor)
+		# A schema targetable (a bout stone, an ankh, a dwelling) lives in
+		# TargetingManager, not EntityService, yet it publishes a `world:`
+		# handle like any body. An act addressed by that id must reach the same
+		# target verb table the row does; without this leg a stone that
+		# streamed out of the snapshot was a handle nobody could use.
+		return _activate_targetable_by_id(entity_id, actor)
 	var label: String = str(entity.display_name) if "display_name" in entity else entity_id
 	var entry := {
 		"id": "world:%s" % entity_id,
 		"path": "world/entity:%s" % entity_id,
 		"action": "%s %s" % [_entity_verb(entity), label],
+		"disabled": false,
+	}
+	return _activate_world(entry, actor)
+
+## Act on a registered targetable by its raw id, with no snapshot row to read.
+## Builds the SAME entry `_append_targetables` publishes (kind, target_action,
+## schema) and hands it to the one world-activation path, so the registry and
+## the row cannot disagree about what a handle means.
+func _activate_targetable_by_id(eid: String, actor: Node = null) -> bool:
+	var tm = get_node_or_null("/root/TargetingManager")
+	if tm == null or not tm.has_method("get_targetable"):
+		return false
+	var data: Dictionary = tm.get_targetable(eid)
+	if data.is_empty():
+		return false
+	var node = data.get("node", null)
+	if typeof(node) == TYPE_OBJECT and not is_instance_valid(node):
+		return false
+	var actions: Array = tm.get_available_actions_for(eid) if tm.has_method("get_available_actions_for") else []
+	var action_id: String = String(actions[0]) if actions.size() > 0 else "inspect"
+	var schema_id := String(data.get("schema_id", ""))
+	var kind := "target"
+	if schema_id == "loot":
+		kind = "loot"
+	elif node is Node and "entity_type" in node:
+		kind = "entity"
+	var entry := {
+		"id": "world:%s" % eid,
+		"path": "world/%s:%s" % [kind, eid],
+		"kind": kind,
+		"action": "%s %s" % [_target_action_label(action_id), String(data.get("name", eid))],
+		"schema_id": schema_id,
+		"target_action": action_id,
 		"disabled": false,
 	}
 	return _activate_world(entry, actor)
@@ -1625,7 +1823,17 @@ func activate_by_id(action_id: String, actor: Node = null) -> bool:
 	var snap := snapshot(actor)
 	for i in range(snap.size()):
 		if String(snap[i].get("id", "")) == action_id:
-			return _activate_entry(snap[i], i, actor)
+			_last_swing_started = true
+			var ran: bool = _activate_entry(snap[i], i, actor)
+			# TWO ANSWERS, because two doors ask two questions. A screen-reader
+			# row press asks "did the verb change the world" (`_activate_world`,
+			# which counts the target it set). The agent door asks "did the
+			# WHOLE verb run" -- round 90's law -- so an Attack row that only
+			# moved the frame still answers false, and the driver names both
+			# halves in its own words (`AgentDriver._world_act_after`).
+			if String(snap[i].get("action", "")).begins_with("Attack "):
+				return ran and _last_swing_started
+			return ran
 	return false
 
 ## Select one row in an ItemList/OptionButton and fire the consumer signal.
@@ -1839,13 +2047,24 @@ func _synthesize_click(ctrl: Control) -> void:
 	var vp := ctrl.get_viewport()
 	if vp == null:
 		return
+	# THE HIT TEST IS AT THE POINT, NOT AT THE POINTER. The guard below reads the
+	# viewport's HOVERED control, which is the control under the human's mouse --
+	# not under this click. A rig therefore selected the cell the pointer happened
+	# to sit on and nothing else (measured on the vendor: the first cell selected,
+	# every other cell was refused in silence). A motion at the point moves the
+	# hover there first, which is what a real pointer does before it clicks, so
+	# the guard still judges THIS point.
+	var motion := InputEventMouseMotion.new()
+	motion.position = center
+	motion.global_position = center
+	vp.push_input(motion, true)
 	# Hit-test guard: whatever the viewport's pointer path would pick at
 	# that point must be (or be inside) the target. An invisible overlay
 	# (e.g. a button in a hidden-but-hit-testable CanvasLayer, or a slot
 	# whose texture is gone) would otherwise win the pointer pick and
 	# the click would vanish -- found by the R36 suite when a hidden
 	# BootLoadingLayer button ate a probe click.
-	var winner := ctrl.get_viewport().gui_get_hovered_control()
+	var winner := vp.gui_get_hovered_control()
 	if winner != null and winner != ctrl and not _is_at_or_above(winner, ctrl, center) and not ctrl.is_ancestor_of(winner):
 		return
 	var down := InputEventMouseButton.new()
@@ -1927,13 +2146,35 @@ func _activate_world(entry: Dictionary, actor: Node = null) -> bool:
 		# pressed Attack). The world RNG is already seeded once at boot from the
 		# world registry, so combat stays deterministic per world seed and a
 		# test can pin the roll with seed().
-		_set_game_target(entity)
+		#
+		# THE ANSWER IS A STATE COMPARISON, and a refused swing still speaks.
+		# On HEAD this returned `basic_attack_target(...)` alone, so a press on a
+		# live enemy that set the frame and then failed the reach check answered
+		# `false` -- "the verb did nothing" -- with no sentence at all. Round 90
+		# made the agent door name that half; this door now agrees with it: the
+		# target change IS an effect, and the refused swing says why through the
+		# cast door's one refusal shape.
+		if _body_is_dead(entity):
+			_last_swing_started = false
+			announce(SWING_DEAD_REFUSAL, UIStyles.LIVE_ASSERTIVE, SWING_DEAD_KEY)
+			return false
+		var was_targeted: bool = _current_target_node() == entity
+		var target_set: bool = _set_game_target(entity)
+		var swung := false
 		if player.has_method("basic_attack_target"):
-			return player.basic_attack_target(entity)
-		if player.has_method("use_skill"):
-			player.use_skill(0)
-			return true
-		return false
+			swung = bool(player.basic_attack_target(entity))
+			if not swung:
+				_speak_swing_refusal(player, entity)
+		elif player.has_method("use_skill"):
+			# `use_skill` answers the sentence it refused with (round 90) and
+			# sends it through the cast door itself, so it is not repeated here.
+			swung = str(player.use_skill(0)).strip_edges() == ""
+		else:
+			return false
+		# The second half of the answer, for the door that asks for it.
+		_last_swing_started = swung
+		# A swing started, or the frame moved to a body it was not on.
+		return swung or (target_set and not was_targeted)
 	if action.begins_with("Talk "):
 		# The NPC's OWN entry point is `on_interact(player)` (npc_entity.gd).
 		# The old list named `interact` and `_on_interact`, which no body in this
@@ -1956,14 +2197,35 @@ func _activate_world(entry: Dictionary, actor: Node = null) -> bool:
 ## bind), then fall back to TargetingManager's action table.
 func _activate_targetable(entry: Dictionary, eid: String, action: String, player: Node) -> bool:
 	if action == "loot":
+		# The id must NAME a drop. `try_pickup(player, "")` takes the NEAREST
+		# drop, so passing an id from another namespace (an entity or a
+		# targetable) looted whatever was closest and reported success.
+		if _live_loot_drop(eid).is_empty():
+			return false
 		var loot = get_node_or_null("/root/GroundLootService")
 		if loot != null and loot.has_method("try_pickup"):
 			var picked = loot.try_pickup(player, eid)
-			if picked is Array:
-				return (picked as Array).size() > 0
+			if picked is Array and (picked as Array).size() > 0:
+				return true
 		if player.has_method("_pickup_loot_target"):
+			# The body's own door answers nothing, so ask the registry whether
+			# the drop really left instead of claiming a pickup that did not
+			# happen (a full bag, a locked drop, out of reach).
 			player._pickup_loot_target(eid)
-			return true
+			return _live_loot_drop(eid).is_empty()
+		return false
+	# A bout stone has ONE verb, and it is the stone's own `attempt_queue` --
+	# the same public surface the pointer's context menu calls (`queue_bout`).
+	# The gateway schema offers "enter", whose TargetingManager action only
+	# ANSWERS success (an echo stub), so a stone acted through its row queued
+	# nobody while reporting success. Ask the body that owns the behavior.
+	var tm_stone = get_node_or_null("/root/TargetingManager")
+	if tm_stone != null and tm_stone.has_method("get_targetable"):
+		var tdata: Dictionary = tm_stone.get_targetable(eid)
+		var body = tdata.get("node", null)
+		if typeof(body) == TYPE_OBJECT and is_instance_valid(body) and body.has_method("attempt_queue"):
+			var queued: Dictionary = body.call("attempt_queue", player)
+			return bool(queued.get("success", false))
 	if action == "enter" and player.has_method("_activate_gateway_target"):
 		player._activate_gateway_target(eid)
 		return true
@@ -1978,6 +2240,71 @@ func _activate_targetable(entry: Dictionary, eid: String, action: String, player
 	var who: String = String(player.get("entity_id")) if player != null and "entity_id" in player else ""
 	var res: Dictionary = tm.execute_action_on(action, eid, who)
 	return bool(res.get("success", false)) or bool(res.get("ok", false))
+
+## Whether the LAST world activation actually started a swing. `_activate_world`
+## answers "did the world change" (a target it set counts); `activate_by_id`
+## answers "did the whole verb run" and reads this for the second half. It is
+## written and read inside one call -- no await sits between them.
+var _last_swing_started: bool = true
+
+## The words a body that presses Attack on a corpse reads. The world lane never
+## offers a dead body as an actionable row, so this is the screen-reader lane's
+## own answer, and it is keyed: two presses in one second are one sentence.
+const SWING_DEAD_REFUSAL := "That body is dead."
+const SWING_DEAD_KEY := "a11y_swing_dead"
+
+## The skill's own sentence for a refused swing, spoken through the cast door's
+## ONE refusal shape (`CombatSystem.refused` via the body's `_refuse_press`), so
+## the bridge's listener writes the log row, plays the buzz and says the line --
+## never a second feedback path built here. A tree with no door still hears the
+## sentence from `announce`.
+const SWING_REFUSAL_FALLBACK := "You cannot attack right now."
+
+func _speak_swing_refusal(player: Node, target: Node) -> String:
+	var skill = player.get("basic_attack")
+	var words := ""
+	if skill != null and skill.has_method("cast_refusal"):
+		words = str(skill.call("cast_refusal", player, target)).strip_edges()
+	if words == "":
+		# The combat component's GCD/rate gate refuses without a sentence.
+		words = SWING_REFUSAL_FALLBACK
+	if player.has_method("_refuse_press"):
+		player.call("_refuse_press", skill, words)
+		return words
+	var door = get_node_or_null("/root/CombatSystem")
+	if door != null and door.has_method("refused"):
+		door.call("refused", player, skill, "cannot_cast", words)
+	else:
+		announce(words, UIStyles.LIVE_ASSERTIVE)
+	return words
+
+## True when the body refuses life. Absent, `is_alive() == false`,
+## `is_dead() == true` or a dead health component all count; a body with no
+## health surface at all (a probe, an NPC record) is not judged dead.
+func _body_is_dead(entity: Node) -> bool:
+	if entity == null or not is_instance_valid(entity):
+		return true
+	if entity.has_method("is_alive"):
+		return not bool(entity.is_alive())
+	if entity.has_method("is_dead"):
+		return bool(entity.is_dead())
+	var hc = entity.get("health_component")
+	if hc != null and hc.has_method("is_dead"):
+		return bool(hc.is_dead())
+	return false
+
+## The body the frame is on now, or null. The target frame's own record, so a
+## press is judged against what the player is LOOKING at.
+func _current_target_node():
+	var tm = get_node_or_null("/root/TargetingManager")
+	if tm == null or not tm.has_method("get_current_target"):
+		return null
+	var info = tm.get_current_target()
+	if info == null:
+		return null
+	# The frame's record answers `node` whether it is a TargetInfo object or a
+	# plain dictionary (a probe's stub), so one read serves both.
+	return info.get("node")
 
 ## Set TargetingManager's current target to this entity (rid real UI
 ## routing: lights the target frame; use_skill reads it for Attack).

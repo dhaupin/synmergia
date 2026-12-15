@@ -59,8 +59,10 @@
 ## eases between, and snaps past it. The cap is read from the one limit law the
 ## game already has, never from a constant in this file.
 ##
-## What does NOT exist, and must not be claimed: loot authority, or two
-## machines.
+## What does NOT exist, and must not be claimed: two machines, and a drawn drop
+## VISUAL on a client. Loot authority is the host's (round 83), and a client's
+## drop mirror carries the id, the position and the item row count -- not a pile
+## anybody has looked at.
 ## The gate drives two sessions in ONE process on loopback, which is the
 ## honest headless way to prove a transport and a proxy body.
 ##
@@ -106,6 +108,13 @@ const MSG_LOOT_REFUSED: String = "loot_refused"
 ## accepted position becomes the host's `_agents` row, which rides MSG_STATE.
 const MSG_MOVE: String = "move"
 const MSG_MOVE_REFUSED: String = "move_refused"
+## How far from a seat body the host publishes a ground drop. This is the
+## pickup conversation's own scale (a drop 60 m away is not one anyone is about
+## to press), and it keeps one state packet small.
+const DROP_REPLICATE_RADIUS_M: float = 60.0
+## Most drop rows one state packet carries. The cap is named, never guessed: a
+## world with more live drops than this still publishes the nearest ones first.
+const DROP_ROWS_MAX: int = 64
 
 ## The host's authority half: resolve an accepted intent against its world.
 const HostIntentResolver = preload("res://core/net/host_intent_resolver.gd")
@@ -152,6 +161,10 @@ signal loot_applied(peer_id: int, drop_id: String, items: Array)
 signal loot_acknowledged(drop_id: String, items: Array)
 ## The host refused this side's pickup, by name. Nothing moved.
 signal loot_refused(peer_id: int, drop_id: String, code: String, reason: String)
+## The host's ground drops as this side last heard them: id -> {position,
+## items}. A client REBUILDS this from every state, so a lifted drop leaves the
+## mirror with no second message and no stale row to press.
+signal drops_updated(drops: Dictionary, tick: int)
 ## The host accepted a peer's claimed step and stamped it into its own record of
 ## that body. `distance` and `allowed` are the numbers it judged it with.
 signal movement_accepted(peer_id: int, agent: String, distance: float, allowed: float)
@@ -194,6 +207,12 @@ var _prediction: Dictionary = {}
 var last_loot_ack: Dictionary = {}
 ## The last loot refusal this side heard ("" once one is accepted).
 var last_loot_error: String = ""
+## This side's MIRROR of the host's ground drops: drop id -> {position,
+## items}. Empty on the host (it reads its own GroundLootService) and on an
+## offline session. A client's own pickup never writes it; only a state does.
+var _drops: Dictionary = {}
+## The state tick this side last rebuilt its drop mirror from (0 before one).
+var last_drops_tick: int = 0
 ## The last movement refusal this side heard, or the last one the host issued
 ## ("" once a step is accepted).
 var last_move_error: String = ""
@@ -436,6 +455,46 @@ func _send_roster() -> void:
 ## client's last received one.
 func agents() -> Dictionary:
 	return _agents
+
+
+## The host's ground drops as this side last heard them (a joined side's
+## mirror; empty on a host, which reads its own GroundLootService). Keys are the
+## host's drop ids.
+func known_drops() -> Dictionary:
+	return _drops.duplicate(true)
+
+
+## True when this side heard of that drop id in the last state it applied.
+func has_drop(drop_id: String) -> bool:
+	return _drops.has(drop_id)
+
+
+## The published position of one mirrored drop, or Vector3.ZERO when this side
+## never heard of it.
+func drop_position(drop_id: String) -> Vector3:
+	var row: Variant = _drops.get(drop_id, null)
+	if not (row is Dictionary):
+		return Vector3.ZERO
+	return (row as Dictionary).get("position", Vector3.ZERO)
+
+
+## The nearest mirrored drop to `from`, with its distance: {id, position,
+## distance}, or {} when this side heard of no drop. THIS is the row a joined
+## client presses -- the id is the host's, and the ask still goes through the
+## host's door.
+func nearest_drop(from: Vector3) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d: float = 0.0
+	for id in _drops:
+		var row: Variant = _drops[id]
+		if not (row is Dictionary):
+			continue
+		var at: Vector3 = (row as Dictionary).get("position", Vector3.ZERO)
+		var d: float = from.distance_to(at)
+		if best.is_empty() or d < best_d:
+			best = {"id": String(id), "position": at, "distance": d}
+			best_d = d
+	return best
 
 
 func agent_position(entity_id: String) -> Vector3:
@@ -919,6 +978,8 @@ func close(reason: String = "closed by caller") -> void:
 	_peers.clear()
 	_seat_bodies.clear()
 	_last_move.clear()
+	_drops.clear()
+	last_drops_tick = 0
 	_local_body = null
 	last_move_error = ""
 	last_settle = {}
@@ -1083,10 +1144,80 @@ func _reap_peers() -> void:
 			_seat_bodies.erase(int(id))
 
 
+## The drop rows a joined side may see: every drop within
+## DROP_REPLICATE_RADIUS_M of a body this host SEATS, capped at DROP_ROWS_MAX.
+## The host's own ground is its own; a peer needs the drops around the body it
+## plays, which is exactly what a seat body is.
+func _drop_rows() -> Array:
+	var gls = _loot_service()
+	if gls == null or not gls.has_method("get_drops_in_radius"):
+		return []
+	var rows: Array = []
+	var seen: Dictionary = {}
+	for peer_id in _seat_bodies.keys():
+		var body = _seat_bodies[peer_id]
+		if body == null or not is_instance_valid(body) or not (body is Node3D):
+			continue
+		var at: Vector3 = (body as Node3D).global_position
+		for raw in gls.get_drops_in_radius(at, DROP_REPLICATE_RADIUS_M):
+			if not (raw is Dictionary):
+				continue
+			var row: Dictionary = raw
+			var id := str(row.get("id", ""))
+			if id == "" or seen.has(id):
+				continue
+			seen[id] = true
+			var items: Variant = row.get("items", [])
+			rows.append({"id": id, "position": row.get("position", Vector3.ZERO),
+				"items": (items as Array).size() if items is Array else 0})
+			if rows.size() >= DROP_ROWS_MAX:
+				return rows
+	return rows
+
+
+## Rebuild this side's mirror from a state's drop rows. A row missing from the
+## packet is GONE -- lifted, expired, or out of the published radius -- so no
+## removal message has to exist, and a client cannot press a drop the host no
+## longer holds.
+func _apply_drop_rows(rows: Array) -> void:
+	var next: Dictionary = {}
+	for raw in rows:
+		if not (raw is Dictionary):
+			continue
+		var row: Dictionary = raw
+		var id := str(row.get("id", ""))
+		if id == "":
+			continue
+		next[id] = {"position": row.get("position", Vector3.ZERO),
+			"items": int(row.get("items", 0))}
+	_drops = next
+	last_drops_tick = _tick
+	drops_updated.emit(_drops.duplicate(true), _tick)
+
+
+## The ground-loot service on this side, or null (a bare --script test may have
+## none). Read from the tree every time: the service is an autoload, and a
+## NetSession is not in the tree.
+func _loot_service():
+	var ml := Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree):
+		return null
+	var tree := ml as SceneTree
+	if tree.root == null:
+		return null
+	return tree.root.get_node_or_null("GroundLootService")
+
+
 func _broadcast_state() -> void:
 	if _peer == null or _peers.is_empty():
 		return
-	var payload := {"type": MSG_STATE, "tick": _tick, "agents": _agents}
+	# The ground drops ride this message, not a stream of their own: a drop is
+	# world state, it changes rarely, and a peer's mirror should be exactly as
+	# fresh as the transforms beside it. The key is optional on the wire (an
+	# older reader ignores it), so the protocol version stays where it is: the
+	# agent and roster shapes did not move.
+	var payload := {"type": MSG_STATE, "tick": _tick, "agents": _agents,
+		"drops": _drop_rows()}
 	# One packet per accepted peer. The engine's broadcast target is a
 	# SceneMultiplayer convention; on a raw packet peer the id is explicit, and
 	# naming each recipient also keeps a refused peer from ever hearing state.
@@ -1256,6 +1387,13 @@ func _handle_client_message(kind: String, message: Dictionary) -> void:
 		_tick = int(message.get("tick", 0))
 		var incoming: Variant = message.get("agents", {})
 		_agents = incoming.duplicate(true) if incoming is Dictionary else {}
+		# The host's ground drops ride the same state, so a peer's mirror is
+		# exactly as fresh as the transforms it plays with. A state that names
+		# no drop rows is a host with nothing on its ground -- the mirror is
+		# rebuilt, never merged, so nothing stale survives.
+		var drop_rows: Variant = message.get("drops", null)
+		if drop_rows is Array:
+			_apply_drop_rows(drop_rows)
 		agents_updated.emit(_agents, _tick)
 		return
 	if kind == MSG_ROSTER:

@@ -182,7 +182,15 @@ func _run() -> void:
 	var zone_script = load("res://core/schemas/zone_data.gd")
 	var probe = zone_script.new()
 	probe.id = PROBE_ZONE
-	probe.zone_center = Vector3(3000, 0, 3000)
+	# BEYOND THE SEAM FALLBACK REACH (gap_claim_reach_m 5000 m). This probe is a
+	# fabricated non-instanced zone; at (3000, 0, 3000) it sat 4242.6 m from the
+	# untracked test hero at the origin, so the seam fallback adopted the hero
+	# into it. Every later blow from the hero to a room mob was then a cross-room
+	# hit and the room-door law rightly refused it (section 5's slime stayed at
+	# 30 HP and the horde never reached its finale). At (6000, 0, 6000) it is
+	# 8485.3 m away: outside the fallback reach, so the hero stays the untracked
+	# stub sections 2-5 stage it as, and the probe still proves its own claim.
+	probe.zone_center = Vector3(6000, 0, 6000)
 	probe.zone_radius = 60.0
 	zm.register_zone(probe)
 	var purses_before: int = _rewards.size()

@@ -63,6 +63,21 @@ func stages() -> void:
 		dr_bag != null and dr_pieces.size() == 6,
 		"set='%s' pieces=%d %s bag=%s" % [dr_set_name, dr_pieces.size(),
 			str(dr_pieces), str(dr_bag != null)])
+	# The set is AUTHORED WITH LEVEL FLOORS (breastplate 10, pauldrons 8, girdle 6,
+	# helm 5, cloak/boots 4), and Item.wear_refusal rightly refuses every piece on
+	# the level-1 boot hero -- a level-1 body wearing the level-10 breastplate is
+	# the defect the wear gate closed. Stage the hero at the set's OWN highest
+	# floor through the real XP door, then ask whether the six pieces mount.
+	var dr_need_level := 1
+	for dr_id in dr_pieces:
+		var dr_rec_lvl = load("res://data/items/%s.tres" % dr_id)
+		if dr_rec_lvl != null:
+			dr_need_level = maxi(dr_need_level, int(dr_rec_lvl.required_level))
+	var dr_lvl_guard := 0
+	while int(_player.level) < dr_need_level and dr_lvl_guard < 60:
+		_player.add_experience(int(_player.experience_to_next_level))
+		await _wait(0.02)
+		dr_lvl_guard += 1
 	var dr_rig := RigStruct.get_instance()
 	var dr_slot_nodes := {}
 	var dr_slot_bones := {}

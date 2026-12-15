@@ -76,6 +76,7 @@ DuelService="*res://core/services/duel_service.gd"
 HousingService="*res://core/services/housing_service.gd"
 TradeService="*res://core/services/trade_service.gd"
 InventoryService="*res://core/services/inventory_service.gd"
+MarketService="*res://core/services/market_service.gd"
 AccountService="*res://core/services/account_service.gd"
 LoginService="*res://core/services/login_service.gd"
 FriendsService="*res://core/services/friends_service.gd"
@@ -201,11 +202,6 @@ target_next={
 pause={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":4194305,"key_label":0,"unicode":0,"echo":false,"script":null)
-]
-}
-take_screenshot={
-"deadzone": 0.5,
-"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":119,"key_label":0,"unicode":0,"echo":false,"script":null)
 ]
 }
 

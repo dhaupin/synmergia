@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_bridge_achieve_step"
+display_name = "Marked by the Concord"
+description = "The elder taps the tablet at your belt. 'The Concord keeps a ledger of firsts. Earn one, and the ledger will remember you.' Complete the First Blood achievement."
+quest_type = 0
+difficulty = 0
+giver_npc_id = "npc_village_elder"
+turn_in_npc_id = "npc_village_elder"
+min_level = 1
+max_level = 100
+objectives = [{"id": "achieve_first_blood", "type": 10, "target": "first_blood", "count": 1}]
+rewards = [{"type": "gold", "id": "", "quantity": 50}, {"type": "experience", "id": "", "quantity": 70}]
+gold_reward = 50
+xp_reward = 70
+icon_path = "res://icons/quests/arena_trial.png"
+map_marker = "kill"

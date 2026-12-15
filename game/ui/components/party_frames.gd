@@ -230,7 +230,7 @@ func _create_member_frame(index: int) -> Control:
 	hp_bar.add_theme_stylebox_override("focus", UIStyles.create_focus_style(2, false))
 	info_vbox.add_child(hp_bar)
 
-	UIStyles.apply_bar_styles(hp_bar, UIStyles.COLORS.success)
+	UIStyles.apply_pool_bar(hp_bar, UIStyles.COLORS.success)
 
 	# Mana bar
 	var mp_bar := ProgressBar.new()
@@ -240,7 +240,7 @@ func _create_member_frame(index: int) -> Control:
 	mp_bar.value = 100
 	mp_bar.custom_minimum_size = Vector2(150, 6)
 	mp_bar.show_percentage = false
-	UIStyles.apply_bar_styles(mp_bar, UIStyles.COLORS.info)
+	UIStyles.apply_pool_bar(mp_bar, UIStyles.COLORS.info)
 	mp_bar.focus_mode = Control.FOCUS_ALL
 	mp_bar.add_theme_stylebox_override("focus", UIStyles.create_focus_style(2, false))
 	info_vbox.add_child(mp_bar)

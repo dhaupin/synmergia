@@ -50,6 +50,13 @@ var aggro_component: AggroComponent = null
 var inventory_component = null
 var _ai = null  # EnemyAI child, if attached (set via attach_ai)
 
+## The brain's requested gait. EnemyAI writes this on every state change
+## (0 = stand still), and the body's ONE speed source reads it. Without
+## the field the brain's chase_speed/patrol_speed were dead writes: the
+## body walked every state at the template's base pace, so a chase was as
+## slow as a wander and a designer could not tune either.
+var move_speed: float = 0.0
+
 var _wander_target: Vector3 = Vector3.ZERO
 var _wander_timer: float = 0.0
 
@@ -72,6 +79,9 @@ var _model_data_cache: ModelData = null
 ## record authors variants. Level 0 is the ModelRoot mounted by _mount_model.
 var _model_lod_roots: Dictionary = {}
 var _model_lod_level: int = 0
+
+## The stand-at-rest law has run for this body (enemy.gd `_stand_at_rest`).
+var _stood_once: bool = false
 
 ## Hitbox Profile System: cached profile (resolved lazily; null until
 ## first _apply_hitbox_profile after boot).
@@ -254,6 +264,9 @@ func _resolve_health() -> void:
 func _physics_process(delta: float) -> void:
 	if health_component and health_component._is_dead:
 		return
+	# First frame in the tree: stand on the surface once, even if this body
+	# never gets a steer (a training dummy never does).
+	_stand_at_rest()
 	_apply_model_lod()
 
 	# EnemyAI (when attached) steers via move_direction; also apply
@@ -279,23 +292,57 @@ func _physics_process(delta: float) -> void:
 func _face_travel(dir: Vector3) -> void:
 	if dir.length_squared() < 0.000001:
 		return
-	var up := Vector3.UP
-	var pm: Node = get_node_or_null("/root/PlayerManager")
-	var local: Node = pm.local_player if pm != null and is_instance_valid(pm) else null
-	var planet_center: Variant = (local.planet_center if local != null and "planet_center" in local else Vector3.ZERO)
-	var pc: Vector3 = planet_center if planet_center is Vector3 else Vector3.ZERO
-	if pc != Vector3.ZERO:
-		var rel: Vector3 = global_position - pc
-		if rel.length() > 0.001:
-			up = rel.normalized()
+	var up := _surface_up()
 	var fwd: Vector3 = dir - up * dir.dot(up)
 	if fwd.length_squared() < 0.000001:
 		return  # straight up/down wish: no heading to face
 	fwd = fwd.normalized()
 	# Every other entity class faces -Z; the model root's own PI yaw
-	# keeps the authored forward on -Z too.
-	global_transform.basis = Basis.looking_at(-fwd, up)
+	# keeps the authored forward on -Z too. The basis math is the ONE seat
+	# law (`SeatLaw.face`), not a third copy of it.
+	SeatLaw.face(self, -fwd, up)
 	_update_model_anim(true)
+
+
+## The body's up: the local planet radial when a planet frame exists (spherical
+## world), else classic Y. One law, because the stand at rest and every steer
+## must agree or a body would tip the moment it starts walking. The frame is
+## resolved by `SeatLaw` (the world that owns it), never by a second copy here.
+func _surface_up() -> Vector3:
+	# ONE owner (`SeatLaw.planet_up`): the frame is answered by the world that
+	# owns it, and a centre at (0,0,0) is a legal centre -- reading zero as
+	# "no frame" stood every body on world +Y on the small globes, where the
+	# centre really is the origin.
+	return SeatLaw.planet_up(self)
+
+
+## THE STAND AT REST (round 86). `_face_travel` stands a body every time it
+## steers, so a wandering wolf is upright -- but a body that NEVER steers kept
+## its identity basis, and on the globe that means lying on its side. Measured
+## at boot in the real world: every wildlife body's up was 89-90 deg off the
+## local radial. The training dummy is the one body with no brain, so it lay
+## half under the grass for the whole session, and a player looking at its
+## label saw an empty field. Every body is now stood once, on its first physics
+## frame in the tree, because the spawn door sets `global_position` AFTER
+## `add_child`, so `_ready` is too early. Its authored facing is kept: the
+## forward is projected onto the new horizon instead of being reset.
+func _stand_at_rest() -> void:
+	if _stood_once:
+		return
+	# A body with NO planet frame is already level on world +Y: there is nothing
+	# to stand, and latching is correct. A body WITH a frame is stood even when
+	# the frame's up happens to be +Y (a pole seat), so a tilted basis is never
+	# excused by the pole. The old law latched BEFORE that test, so a body that
+	# spawned ahead of its frame never tried again.
+	if not SeatLaw.has_planet_frame(self):
+		_stood_once = true
+		return
+	var up := _surface_up()
+	# The enemy MODEL ROOT carries its own PI yaw, so this node's +Z is the
+	# visual forward: putting the node's -Z on its old +Z stands the body and
+	# leaves the model facing where it faced (the math this law had inline).
+	SeatLaw.face(self, global_transform.basis.z, up)
+	_stood_once = true
 
 
 ## Resolve this enemy's model record. No path fallback: an enemy without
@@ -542,11 +589,13 @@ func _update_model_anim(moving: bool) -> void:
 
 
 func _current_speed() -> float:
-	# EnemyData.move_speed stays the per-enemy override (tuned per mob);
-	# the movement profile multiplies on top so global feel changes
-	# (slide speed, gravity, sprint) land everywhere from one .tres.
+	# The brain's gait wins: CHASE, PATROL and RETURN are different states
+	# and must read as different gaits. A body with no brain (or a state
+	# that stands still) falls back to the template's authored pace.
 	var base: float = 2.0
-	if enemy_data and "move_speed" in enemy_data:
+	if move_speed > 0.0:
+		base = move_speed
+	elif enemy_data and "move_speed" in enemy_data:
 		base = float(enemy_data.move_speed)
 	var profile: MovementProfile = _movement_profile()
 	if profile == null:
@@ -595,6 +644,23 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	elif source != null and is_instance_valid(source) \
 			and ("entity_id" in source or "player_id" in source):
 		_last_damager = source
+	# A corpse is out of play. The death chain has already run, so a blow that
+	# lands on it removes nothing -- yet it used to walk the whole pipeline,
+	# emit `damage_dealt` (the HUD drew a damage float over a dead body) and
+	# answer with the request. Nothing happens, so nothing is reported.
+	if is_dead or (health_component != null and health_component._is_dead):
+		return 0
+	# THE SERVICE SHIELD IS EVERY BODY'S DOOR. This override writes the health
+	# component directly, so `Entity.take_damage`'s read never ran here: a room's
+	# entry grace or a respawn shield was granted, `is_invincible` answered true,
+	# and the hit still landed on an enemy body. One static read, the same one
+	# the base door takes.
+	if Entity.service_shield_blocks(self, source):
+		return 0
+	# A ROOM IS THE WHOLE OF THE FIGHT, and this override is the door a boss and
+	# a room mob really take a hit at.
+	if Entity.room_damage_blocks(self, source):
+		return 0
 	# GENERAL POWER SCALING: the world level law lands before armor (and
 	# before shields below), at the terminal receiver. This is what makes a
 	# level-5 attacker's hit on a level-50 bear genuinely smaller, even with
@@ -639,23 +705,47 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	# shield pool soaks first, then a flat authored damage_reduction trims
 	# what remains. Clamped so a stacked barrier can never reach immunity.
 	if "status_effects" in self:
+		var before_shields: int = applied
 		for effect in status_effects:
 			if applied <= 0:
 				break
 			if effect.has_method("absorb_damage"):
 				applied = effect.absorb_damage(applied)
+		# What the pools really ate. The HUD draws it as "Absorb N"; a blow a
+		# pool swallowed ENTIRELY reports nothing else, so without this line that
+		# hit drew no float at all (the defect round 115 named).
+		_announce_absorb(before_shields - applied, source, damage_type)
 		if applied <= 0:
+			# A barrier took the whole blow: the body lost nothing, so no damage
+			# is reported and no death runs -- but the blow WAS struck, so the
+			# fight starts and the table records ZERO threat (round 93). The
+			# landed path below applies the same component law to a hit that took
+			# something; this branch returns before it.
+			if aggro_component and _is_combatant_source(source):
+				aggro_component.add_damage_threat(source, 0)
 			return 0
 	if flat > 0.0:
 		# The school ward already landed in the first pass; this pass only
 		# stacks the flat reduction after shields.
 		applied = CombatMath.calculate_mitigation(
 			applied, 0.0, attacker_level, level, 1.0, 1.0, flat, power_normalized, 0.0)
+	# WHAT THE BODY ACTUALLY LOST is the answer (round 89). `amount` was already
+	# rewritten by the world level law above and `applied` is what the mitigation
+	# pipeline produced; neither is what the health bar lost. A 20-point request
+	# against the dummy's armor lands 14, and a 20-point blow on a 3-HP body
+	# removes 3 -- not 20. The base Entity answers `damage` and the player body
+	# answers `dealt`, so every body now speaks one law: the number the health
+	# lost. A caller that credits lifesteal, quest progress or a kill must not be
+	# told 20 when 3 happened. Measured before the fix: the dummy applied 14 (the
+	# float and the bar both said 14) and this function returned 20.
+	var applied_to_health: int = 0
 	if health_component:
 		# No _is_dead poke here: health_component.die() owns the dead flag
 		# and early-returns when it is already set -- setting it first used
 		# to make the proper death flow a silent no-op.
+		var hp_before: int = health_component.current_health
 		health_component.current_health = maxi(0, health_component.current_health - applied)
+		applied_to_health = hp_before - health_component.current_health
 		# Mirror onto the base Entity field: CombatSystem damage checks,
 		# HUD binds and a11y/probe reads all use current_health -- the
 		# old unmirrored field reported a full-health enemy after every
@@ -679,7 +769,9 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 			current_health = 0
 			health_component.die(source)
 	else:
+		var hp_before: int = current_health
 		current_health -= applied
+		applied_to_health = hp_before - current_health
 		health_changed.emit(current_health, max_health)
 		if current_health <= 0:
 			# Entity.die sets is_dead, clears status effects, emits died.
@@ -695,9 +787,13 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	# threat table (drives in-combat target switching in EnemyAI).
 	# Duck-typed: the player body (CharacterBody3D, not an Entity subclass)
 	# is the live player, and its attacks must build threat and grudges.
-	var is_combatant: bool = source is Entity or (source is Node and "entity_id" in source)
+	var is_combatant: bool = _is_combatant_source(source)
 	if aggro_component and is_combatant:
-		aggro_component.add_damage_threat(source, amount)
+		# The LOSS, not the ask: `applied_to_health` is what the bar gave up,
+		# while `amount`/`applied` are the request and the pre-clamp hit. A
+		# threat table that weighed the ask let a level-scaled blow pull aggro
+		# the hit never earned (round 91).
+		aggro_component.add_damage_threat(source, applied_to_health)
 
 	# Grudge memory + engagement: let the AI remember and fight back.
 	if _ai and is_combatant:
@@ -709,7 +805,10 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	if damage_type != StatId.REFLECT_SCHOOL and applied > 0:
 		_apply_damage_reflect(source, applied)
 
-	return amount
+	# The health delta, never the request: a lethal blow reports the health it
+	# removed and a dead body reports 0. `damage_dealt` above still carries
+	# `applied` (the size of the hit, which is what the float should show).
+	return applied_to_health
 
 ## Deal a fraction of `damage` back to `source`; silent no-op when the
 ## source is gone, is this same enemy, or carries no reflect surface.
@@ -724,6 +823,13 @@ func _apply_damage_reflect(source, damage: int) -> void:
 		return
 	if source.has_method("take_damage"):
 		source.take_damage(back, self, StatId.REFLECT_SCHOOL)
+
+## The threat/aggro gate: a combatant body, duck-typed so the player body
+## (a CharacterBody3D, not an Entity subclass) qualifies. One owner: the landed
+## threat path and the barrier-soaked path both ask this.
+func _is_combatant_source(node) -> bool:
+	return node is Entity or (node is Node and "entity_id" in node)
+
 
 ## A valid damager: live in-tree Node with a combatant id. Deliberately
 ## duck-typed so the player body (not an Entity subclass) qualifies.

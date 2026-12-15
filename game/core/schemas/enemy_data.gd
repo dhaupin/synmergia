@@ -247,10 +247,14 @@ func apply_stats_to(entity, level_override: int = -1) -> void:
 func is_boss_type() -> bool:
 	return enemy_type == EnemyType.WORLD_BOSS or enemy_type == EnemyType.RAID_BOSS or is_boss
 
-## Get loot drop
-func roll_loot() -> Dictionary:
+## Get loot drop. Pass the caller's reward stream (`LootService.reward_rng`) so
+## a seeded run replays: with no stream the roll keeps its old global draw.
+func roll_loot(rng: RandomNumberGenerator = null) -> Dictionary:
+	var lo: int = mini(gold_min, gold_max)
+	var hi: int = maxi(gold_min, gold_max)
+	var gold_roll: int = rng.randi_range(lo, hi) if rng != null else randi() % (hi - lo + 1) + lo
 	var loot := {
-		"gold": randi() % (gold_max - gold_min + 1) + gold_min,
+		"gold": gold_roll,
 		"xp": xp_reward,
 		"items": []
 	}
@@ -262,7 +266,7 @@ func roll_loot() -> Dictionary:
 	if not loot_table_id.is_empty():
 		var table = LootTableResolver.load_table(loot_table_id)
 		if table != null:
-			var roll_result: Dictionary = table.roll_drop()
+			var roll_result: Dictionary = table.roll_drop(rng)
 			loot["items"] = roll_result.get("items", [])
 			if roll_result.get("currency"):
 				loot["gold"] += roll_result["currency"].get("gold", 0)
@@ -273,7 +277,7 @@ func roll_loot() -> Dictionary:
 	if not secondary_loot_table_id.is_empty():
 		var seam = LootTableResolver.load_table(secondary_loot_table_id)
 		if seam != null:
-			var seam_roll: Dictionary = seam.roll_drop()
+			var seam_roll: Dictionary = seam.roll_drop(rng)
 			for it in seam_roll.get("items", []):
 				loot["items"].append(it)
 			if seam_roll.get("currency"):

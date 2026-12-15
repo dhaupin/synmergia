@@ -82,6 +82,22 @@ const BOTTOM_RESERVE: float = 90.0
 ## The height the law assumes before a toast has been measured.
 const FALLBACK_TOAST_H: float = 64.0
 const MIN_TOAST_H: float = 36.0
+## The card's own furniture, out of the band it was placed in: panel padding
+## (sm = 8 top + 8 bottom), the lifetime bar (4) and the content's three xs
+## separations (12). A message is clamped to what is left of the band after
+## this, so a card can never be taller than the band that holds it.
+const CARD_CHROME_H: float = 44.0
+## The same furniture along the WIDTH: panel padding (sm = 8 + 8), the type
+## icon (24) and the row's md separation (12). A card's minimum width is
+## derived from its band minus this, so a card can never be WIDER than the
+## band that holds it. Measured round 65 at 1920x1080: the quest tracker
+## narrowed the band to 284 px, a flat 280 px minimum built a 332 px card,
+## and that card hung over the minimap (`toast_attempt_slow.png`).
+const CARD_CHROME_W: float = 52.0
+## The most lines a message may ever show, whatever the band. A 1300-character
+## sentence is a page, not a toast; the rest lives in the tooltip and the
+## spoken a11y text.
+const CARD_MAX_LINES: int = 24
 ## The "N more" row's height, reserved out of the band while it shows.
 const MORE_ROW_H: float = 20.0
 const DEFAULT_DURATION: float = 5.0
@@ -95,6 +111,13 @@ var _toast_stack: VBoxContainer
 var _more_row: Label = null
 ## The last law answer, kept so a resize re-solves from the measured height.
 var _plan: Dictionary = {}
+## Re-entry guard. `_reflow` used to call itself through a card's `resized`
+## signal: a card TALLER than the band measured, the law answered
+## `max_visible = 0`, the card was popped back to the queue, and the outer
+## while-loop pulled it straight back in -- the same frame looped forever and
+## the HUD froze (measured 2026-12-11: a 1300-character message made a
+## 24,220 px card). A re-entrant pass now returns; the outer pass finishes.
+var _reflowing: bool = false
 ## The measured height of the last toast (the law's one real input).
 var _last_toast_height: float = FALLBACK_TOAST_H
 ## An explicit size for the law. The viewport's own size_changed signal sets
@@ -636,12 +659,24 @@ static func solve(viewport: Vector2, toast_height: float,
 	if rect.size.x <= 0.0:
 		rect = _top_band(viewport, keep_out, centre, card_h)
 		placed_compact = true
+	var last_resort: bool = false
 	if rect.size.x <= 0.0:
-		# Not one whole card fits clear of the centre: keep the band above the
-		# centre as the waiting row's place and say that nothing can be shown.
+		# Not one whole card fits clear of the centre. On a window this narrow
+		# (a 360 px phone at 300 px tall was measured empty) a notice the player
+		# NEEDS beats a band that shows nothing: narrow the band to the centre's
+		# LEFT edge -- it touches the centre and never crosses it -- and take
+		# one card's height. A window too short even for that keeps the old
+		# "nothing can be shown" answer.
+		last_resort = true
 		var w: float = minf(STACK_WIDTH_COMPACT, maxf(80.0, viewport.x - 2.0 * STACK_EDGE))
 		var gate: float = minf(limit, centre.position.y - KEEP_OUT_GAP)
-		rect = Rect2(STACK_EDGE, STACK_TOP_COMPACT, w, maxf(0.0, gate - STACK_TOP_COMPACT))
+		var above: float = maxf(0.0, gate - STACK_TOP_COMPACT)
+		var card_room: float = minf(limit - STACK_TOP_COMPACT, card_h)
+		if above < card_h and card_room >= MIN_TOAST_H:
+			var narrow_w: float = clampf(centre.position.x - STACK_EDGE - KEEP_OUT_GAP, 60.0, w)
+			rect = Rect2(STACK_EDGE, STACK_TOP_COMPACT, narrow_w, card_room)
+		else:
+			rect = Rect2(STACK_EDGE, STACK_TOP_COMPACT, w, above)
 		placed_compact = true
 
 	var room: float = maxf(0.0, rect.size.y - maxf(0.0, reserved))
@@ -649,7 +684,7 @@ static func solve(viewport: Vector2, toast_height: float,
 	var max_visible: int = mini(cap, by_room)
 	if placed_compact:
 		max_visible = mini(max_visible, COMPACT_VISIBLE_MAX)
-	if rect.size.x < MIN_BAND_W:
+	if rect.size.x < MIN_BAND_W and not last_resort:
 		max_visible = 0
 	return {"ok": true, "reason": "", "compact": placed_compact,
 		"rect": rect, "max_visible": max_visible, "centre": centre}
@@ -685,17 +720,35 @@ func _drawn_size() -> Vector2:
 ## not push announcements down.
 func _keep_out_rects() -> Array:
 	var out: Array = []
-	var parent := get_parent()
-	if parent == null:
-		return out
 	for panel_name in ["Minimap", "QuestTracker", "TargetFrame"]:
-		var panel := parent.get_node_or_null(NodePath(panel_name)) as Control
+		var panel: Control = _find_panel(String(panel_name))
 		if panel == null or not panel.visible:
 			continue
 		if panel.size.x < 1.0 or panel.size.y < 1.0:
 			continue
-		out.append(panel.get_global_rect())
+		var rect: Rect2 = panel.get_global_rect()
+		if not out.has(rect):
+			out.append(rect)
 	return out
+
+
+## Resolve one HUD panel for the keep-out law. The direct sibling is the real
+## HUD (hud_layer.tscn). A face mounted on another layer saw NO panels at all
+## and put its column straight over the minimap (round 65 frame: a wide
+## window with the column at the minimap's own x), so the search climbs the
+## ancestors and only then falls back to the tree. First match wins: the
+## nearest HUD is the one whose pixels the player is looking at.
+func _find_panel(panel_name: String) -> Control:
+	var node := get_parent()
+	while node != null:
+		var found := node.get_node_or_null(NodePath(panel_name)) as Control
+		if found != null:
+			return found
+		node = node.get_parent()
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		return null
+	return tree.root.find_child(panel_name, true, false) as Control
 
 
 ## The one resize door. The viewport's `size_changed` signal calls it with the
@@ -744,6 +797,9 @@ func _update_more_row() -> void:
 func _reflow() -> void:
 	if _toast_stack == null or not is_instance_valid(_toast_stack):
 		return
+	if _reflowing:
+		return
+	_reflowing = true
 	var reserved: float = MORE_ROW_H if not _toast_queue.is_empty() else 0.0
 	var plan: Dictionary = solve(_viewport_size(), _last_toast_height,
 		MAX_VISIBLE_TOASTS, reserved, _keep_out_rects(), _drawn_size())
@@ -754,8 +810,10 @@ func _reflow() -> void:
 			var gl := _glog()
 			if gl != null:
 				gl.warn("NotificationToast: %s" % reason)
+		_reflowing = false
 		return
 	_refusal_logged = ""
+	var prev_rect: Rect2 = _plan.get("rect", Rect2())
 	_plan = plan
 	var rect: Rect2 = plan["rect"]
 	_toast_stack.offset_left = rect.position.x
@@ -763,6 +821,16 @@ func _reflow() -> void:
 	_toast_stack.offset_right = rect.position.x + rect.size.x
 	_toast_stack.custom_minimum_size.x = rect.size.x
 	var limit: int = int(plan["max_visible"])
+	# THE LIMIT IS STICKY UNLESS THE BAND MOVED (round 63). A card's height is
+	# measured by the container, and the same stack can report 60 px for one
+	# card and 220 px for three (a narrow sort pass widens the wrap). The law
+	# then answered 3 -> 1 -> 3 -> 1 every pass: cards were evicted to the queue
+	# and pulled straight back, the frame never finished, and the HUD froze
+	# (measured on a 3-card burst, 2026-12-11). A re-measure may now show MORE
+	# cards but never fewer, unless the band itself changed -- which is what a
+	# resize does, and a resize SHOULD evict.
+	if prev_rect == rect:
+		limit = maxi(limit, _active_toasts.size())
 	while _active_toasts.size() > limit:
 		var panel: Control = _active_toasts.pop_back()
 		var data: Dictionary = panel.get_meta("toast_data", {})
@@ -770,8 +838,15 @@ func _reflow() -> void:
 			_toast_queue.push_front(data)
 		panel.queue_free()
 	while _active_toasts.size() < limit and not _toast_queue.is_empty():
-		_create_and_show_toast(_toast_queue.pop_front())
+		var next: Dictionary = _toast_queue.pop_front()
+		_create_and_show_toast(next)
+		# The card may measure taller than the law predicted; the guard stops
+		# the inner pass from emptying the queue again, and this keeps the
+		# outer pass from re-adding in a loop it cannot leave.
+		if _toast_queue.is_empty():
+			break
 	_update_more_row()
+	_reflowing = false
 
 
 ## Tree-safe logger (script-mode-safe: the bare autoload fails when absent).
@@ -868,7 +943,13 @@ func _create_and_show_toast(data: Dictionary) -> void:
 		msg_lbl.custom_minimum_size = Vector2(0, 0)
 	else:
 		msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		msg_lbl.custom_minimum_size = Vector2(280, 0)
+		# The message wraps to the BAND, never to a flat width: a band the
+		# law narrowed (a panel's edge cuts the right column) is the truth,
+		# and a card wider than its band hangs over whatever is beside it.
+		var band_w: float = _plan.get("rect", Rect2()).size.x
+		if band_w <= 0.0:
+			band_w = STACK_WIDTH
+		msg_lbl.custom_minimum_size = Vector2(maxf(0.0, band_w - CARD_CHROME_W), 0)
 	vbox.add_child(msg_lbl)
 
 	# A toast IS the announcement (#140): its title and message are plain
@@ -882,6 +963,16 @@ func _create_and_show_toast(data: Dictionary) -> void:
 	UIStyles.apply_accessibility(panel, spoken)
 
 	# Progress bar
+	# The card is bounded by the band it was placed in. Before this, a long
+	# message made an unbounded card, the law re-solved to `max_visible = 0`,
+	# and the notice never showed (and the reflow loop above froze the frame).
+	var plan_rect: Rect2 = _plan.get("rect", Rect2())
+	msg_lbl.set_meta("toast_message", true)
+	# The waiting row is reserved even when nothing waits yet: more cards can
+	# queue behind this one, and a card that only fits without the row would
+	# make the measured answer flip between one card and none (round 63).
+	_clamp_message(msg_lbl, maxf(0.0, plan_rect.size.y - MORE_ROW_H))
+
 	var progress := ProgressBar.new()
 	progress.name = "ProgressBar"
 	progress.min_value = 0
@@ -915,12 +1006,24 @@ func _create_and_show_toast(data: Dictionary) -> void:
 
 	# Slide in from the stack's own outer edge: a compact stack hangs on the
 	# LEFT, so a fixed +420 px start would fly in from off screen.
-	var slide_from := Vector2(420.0 if not bool(_plan.get("compact", false)) else 40.0, 0.0)
-	var start_pos = panel.position + slide_from
-	panel.position = start_pos
-
+	#
+	# THE OFFSET IS ANIMATED BACK (round 63): the card used to be PLACED at
+	# `home + 420` with only an alpha tween, so a wide-window card sat 420 px
+	# right of its band -- at 1280 that is x 1345, past the right edge, until a
+	# later container sort happened to move it. Measured on a hosted face: one
+	# fired notification's card rect was (1345, 150, 332, 60) on a 1280 window.
+	# The slide now ends where the band put the card.
+	# The card's slot is assigned by the stack's own sort, one frame AFTER it is
+	# added: reading `panel.position` here answers the container's origin for
+	# every card, so the old tween ended all cards at (0, 0) on top of each
+	# other and no resize ever followed (measured 2026-12-11: five cards all at
+	# the stack's top, `_last_toast_height` stuck at the 64 px fallback, so the
+	# law answered 4 cards where 5 fit). `_slide_in` waits for the sort, then
+	# slides from the stack's outer edge to the REAL slot.
+	var slide_from: float = 420.0 if not bool(_plan.get("compact", false)) else 40.0
 	var tween: Tween = UIStyles.create_accessible_tween(panel, slide_dur)
 	tween.parallel().tween_property(panel, "modulate:a", 1.0, fade_dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_slide_in(panel, slide_from)
 
 	# Progress bar animation
 	var dur = data.get("duration", DEFAULT_DURATION)
@@ -961,6 +1064,81 @@ func _create_and_show_toast(data: Dictionary) -> void:
 	# Click handler
 	panel.gui_input.connect(func(e): _on_toast_click(e, panel))
 
+## Slide one card from the stack's outer edge to the slot the stack gave it.
+## The target is read AFTER a frame, because the VBoxContainer assigns child
+## positions in its own sort: a target captured at creation is always (0, 0).
+func _slide_in(panel: Control, from_x: float) -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	await tree.process_frame
+	if not is_instance_valid(panel):
+		return
+	# The card is fully sized by the time it enters the tree (its message
+	# carries a band-width minimum), so `resized` may never fire and the law
+	# kept measuring the 64 px fallback. Report the real height once here.
+	_on_toast_resized(panel)
+	if not is_instance_valid(panel):
+		return
+	var home: Vector2 = panel.position
+	panel.position = home + Vector2(from_x, 0.0)
+	var dur: float = UIStyles.get_animation_duration(SLIDE_DURATION)
+	var tween: Tween = UIStyles.create_accessible_tween(panel, dur)
+	tween.tween_property(panel, "position", home, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+## Keep the card inside its band: the message wraps up to the lines the band
+## holds, then trims with an ellipsis. The WHOLE sentence stays readable in
+## the tooltip and is what the card SPEAKS (the a11y text is set from the full
+## string below), so a clamped card loses no information -- it stops covering
+## the world and it stops freezing on a tall measure.
+func _clamp_message(label: Label, room: float) -> void:
+	if label == null or not is_instance_valid(label):
+		return
+	var full: String = label.text
+	if full == "":
+		return
+	# Both window classes keep the full sentence on the hover surface.
+	if label.tooltip_text == "":
+		label.tooltip_text = full
+	if room < MIN_TOAST_H:
+		return
+	var font: Font = label.get_theme_font("font")
+	var px: int = label.get_theme_font_size("font_size")
+	if px <= 0:
+		# A face hosted outside the HUD has no theme yet; measure with the
+		# authored rung rather than a 0 px font (which reported a 1 px line
+		# and let a 24-line card measure 240 px in a 208 px band).
+		px = UIStyles.font_rung("small")
+	var line_h: float = font.get_height(px) if font != null else float(px) * 1.4
+	if line_h < 6.0:
+		line_h = 6.0
+	var lines: int = int(floor(maxf(0.0, room - CARD_CHROME_H) / line_h))
+	label.max_lines_visible = clampi(lines, 1, CARD_MAX_LINES)
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+
+
+## Shrink a card that measured taller than its band by one wrapped line. The
+## re-measure that follows re-solves the law; at one line the card is ~36 px,
+## under any band the law can return, so this terminates.
+func _fit_panel_to_band(panel: Control) -> void:
+	if panel == null or not is_instance_valid(panel):
+		return
+	var label: Label = null
+	for child in panel.find_children("*", "Label", true, false):
+		if child.has_meta("toast_message"):
+			label = child as Label
+			break
+	if label == null:
+		return
+	var lines: int = label.max_lines_visible
+	if lines < 0:
+		lines = CARD_MAX_LINES
+	if lines <= 1:
+		return
+	label.max_lines_visible = maxi(1, lines - 1)
+
+
 func _on_toast_click(event: InputEvent, panel: Control) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		var data: Dictionary = panel.get_meta("toast_data", {})
@@ -1000,8 +1178,17 @@ func _on_toast_resized(panel: Control) -> void:
 	var plan: Dictionary = solve(_viewport_size(), _last_toast_height,
 		MAX_VISIBLE_TOASTS, MORE_ROW_H if not _toast_queue.is_empty() else 0.0,
 		_keep_out_rects(), _drawn_size())
-	if bool(plan.get("ok", false)) and int(plan["max_visible"]) != before:
-		_reflow()
+	if not bool(plan.get("ok", false)) or int(plan["max_visible"]) == before:
+		return
+	if int(plan["max_visible"]) == 0 and panel.size.y > MIN_TOAST_H:
+		# The card measured taller than its band. Evicting it here started a
+		# loop: the queue handed it straight back on the next pass, the card
+		# measured tall again, and the pair never settled (a frame that never
+		# finished, measured 2026-12-11). Shrink the card instead: one fewer
+		# line re-measures, and the loop ends at one line, which always fits.
+		_fit_panel_to_band(panel)
+		return
+	_reflow()
 
 ## Convenience methods
 

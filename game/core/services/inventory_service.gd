@@ -7,6 +7,7 @@ const DictStore = preload("res://adapters/persistence/dict_store.gd")
 
 const Item = preload("res://core/schemas/item.gd")
 const InventoryComponent = preload("res://core/components/inventory_component.gd")
+const LootTableResolver = preload("res://core/schemas/loot_table_resolver.gd")
 # Singleton instance
 static var instance: InventoryService
 
@@ -612,6 +613,15 @@ func use_item(player_id: String, slot: int) -> Dictionary:
 			and int(body.level) < int(item.required_level):
 		return _use_refusal(player_id, item.id, "not your level yet")
 
+	# A CRATE is a consumable whose contents are a LOOT TABLE. Its effect book is
+	# empty BY DESIGN, so the inert refusal below used to answer "inert" to the
+	# one item a daily quest pays (item_sky_crate_daily), and the table it was
+	# authored with (loot_sky_crate_daily) was rolled by no runtime path. A crate
+	# opens before the effect book is judged; everything else keeps the refusal.
+	var crate_table := str(item.opens_loot_table_id).strip_edges()
+	if not crate_table.is_empty():
+		return _open_crate(player_id, inv, slot, item, crate_table)
+
 	if item.buff_effects.is_empty() and str(item.use_skill_id).is_empty():
 		return _use_refusal(player_id, item.id, "inert")
 
@@ -659,6 +669,61 @@ func use_item(player_id: String, slot: int) -> Dictionary:
 	_persist_inventory(player_id)
 
 	return {"ok": true, "item_id": item.id, "consumed": 1, "applied": applied}
+
+## Open a crate: roll its authored table and pay the bag. The roll is the
+## table's own law (LootTable.roll_drop, the same call a kill uses), and the
+## whole payout is PRE-FLIGHTED through can_add before the charge leaves, so an
+## open crate never pays half a roll. Gold rides `add_currency`, which folds
+## gold into the one purse; a table or item that does not resolve refuses by
+## name and consumes nothing.
+func _open_crate(player_id: String, inv: InventoryComponent, slot: int, item: Item, table_id: String) -> Dictionary:
+	var table = LootTableResolver.load_table(table_id)
+	if table == null or not table.has_method("roll_drop"):
+		return _use_refusal(player_id, item.id, "its loot table '%s' does not resolve" % table_id)
+	var ds := get_node_or_null("/root/DataService")
+	if ds == null or not ds.has_method("get_item"):
+		return _use_refusal(player_id, item.id, "no data service")
+	var roll: Dictionary = table.roll_drop()
+	var planned: Array = []
+	for entry in roll.get("items", []):
+		var iid := str(entry.get("item_id", ""))
+		var qty := maxi(1, int(entry.get("quantity", 1)))
+		var resolved = ds.get_item(iid)
+		if resolved == null:
+			continue
+		if not inv.can_add(resolved, qty):
+			return _use_refusal(player_id, item.id, "no room for %s" % iid)
+		planned.append({"item_id": iid, "quantity": qty})
+	var removed: Item = inv.remove_item(slot, 1)
+	if removed == null:
+		return _use_refusal(player_id, item.id, "consume failed")
+	var applied: Array = []
+	for p in planned:
+		var paid = ds.get_item(str(p["item_id"]))
+		if paid != null and inv.add_item(paid, int(p["quantity"])):
+			applied.append({"type": "item", "item_id": str(p["item_id"]), "quantity": int(p["quantity"])})
+	# `roll_drop` normalizes gold to the bare key "gold" (the shapes its drop
+	# consumers read), and add_currency only folds the canonical
+	# currency_gold -- so gold must ride add_gold, or a crate's guaranteed coin
+	# silently pays nothing.
+	var currency: Dictionary = roll.get("currency", {})
+	for cid in currency:
+		var amount := int(currency[cid])
+		if amount <= 0:
+			continue
+		if str(cid) == "gold":
+			inv.add_gold(amount)
+			applied.append({"type": "currency", "currency_id": "currency_gold", "amount": amount})
+		elif inv.add_currency(str(cid), amount):
+			applied.append({"type": "currency", "currency_id": str(cid), "amount": amount})
+	if float(item.cooldown) > 0.0:
+		if not _use_cooldowns.has(player_id):
+			_use_cooldowns[player_id] = {}
+		_use_cooldowns[player_id][item.id] = \
+			Time.get_unix_time_from_system() + float(item.cooldown)
+	item_used.emit(player_id, removed, applied)
+	_persist_inventory(player_id)
+	return {"ok": true, "item_id": item.id, "consumed": 1, "applied": applied, "table_id": table_id}
 
 ## Return [] when every buff is known and usable; a list of defect
 ## strings otherwise (honest names, one per bad buff).

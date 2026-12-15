@@ -30,6 +30,7 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Shared export pipeline (export-once-per-clip + merge + NLA slots).
 sys.path.insert(0, os.path.join(_REPO_ROOT, "scripts"))
 import model_export_lib
+import npc_body_lib as nbl
 
 OUT = os.path.join(_REPO_ROOT, "game", "data", "models", "npcs", "npc_guard_village.glb")
 RIG = "rig_guard"
@@ -55,13 +56,14 @@ def mat(name, color, rough=0.85, metal=0.0):
     return m
 
 
-def box(name, size, loc, material):
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
-    o = bpy.context.active_object
-    o.name = name
-    o.scale = (size[0] / 2.0, size[1] / 2.0, size[2] / 2.0)
-    o.data.materials.append(material)
-    return o
+# One owner for the primitive: `npc_body_lib.box`.
+#
+# Round 93: this file used to retype the helper, and the copy kept a `/2.0`
+# scale that drew every box at HALF its authored size. The parts below are
+# authored at full metric size (a 0.23 m helm is a 0.23 m helm), so the
+# duplicate is deleted, not patched. Round 59 fixed the same line in the hero
+# generator, which is why the hero and these bodies now share one scale.
+box = nbl.box
 
 
 def cyl(name, r, depth, loc, rot=(0, 0, 0), verts=10, material=None):
@@ -241,6 +243,9 @@ def assign_weights(parts, arm):
         "spear_butt": ["forearm_r"],
         "shield_disc": ["chest"], "shield_rim": ["chest"], "shield_boss": ["chest"],
     }
+    # Round 86: the seal parts, weighted to the bones that must not move away.
+    for _seal_part, _seal_bones in SEAL:
+        groups[_seal_part.name] = _seal_bones
     for p in parts:
         for gname in groups.get(p.name, ["root"]):
             g = p.vertex_groups.new(name=gname)
@@ -346,6 +351,12 @@ MAT_WOOD = mat("m_g_wood", COL_WOOD, rough=0.95)
 MAT_TEAL = mat("m_g_teal", COL_TEAL, rough=0.25)
 
 parts = build_body()
+# Round 86: the library's joint seal (shoulders, pelvis, neck, wrists, ankles),
+# BY VALUE, so this older body closes the same gaps the newer ones do. Measured
+# before: 9 connected ink islands; the count after is in the round-86 note.
+SEAL = nbl.seal_parts(MAT_TABARD, MAT_LEATHER)
+for _seal_part, _seal_bones in SEAL:
+    parts.append(_seal_part)
 arm = build_rig()
 pose_arm(arm)
 assign_weights(parts, arm)

@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_test_guard_entity_defaults()
 	_test_guard_data_applied_to_entity()
 	_test_guard_body_mounts()
+	_test_room_scope()
 	print("Guard tests: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -204,6 +205,68 @@ func _test_guard_body_mounts() -> void:
 	_assert(not placeholder.visible,
 		"the mounted body hides the placeholder capsule")
 	guard.free()
+
+
+## ROOM SCOPE (round 129). Two live rooms of one dungeon share a floor line,
+## but a guard may not fight across a door. The target rule asks the SAME
+## `ZoneManager.same_space` the boss brain reads, and a held target that leaves
+## the room is dropped instead of chased.
+func _test_room_scope() -> void:
+	var zm = root.get_node_or_null("ZoneManager")
+	if zm == null:
+		_assert(false, "ZoneManager is up for the room scope leg")
+		return
+	zm.register_zone(load("res://data/zones/zone_dungeon_forest_depths.tres"))
+	var room_a: String = str(zm.create_instance("zone_dungeon_forest_depths", "guard_room_a"))
+	var room_b: String = str(zm.create_instance("zone_dungeon_forest_depths", "guard_room_b"))
+	if room_a == "" or room_b == "":
+		_assert(false, "two rooms mint for the room scope leg (%s / %s)" % [room_a, room_b])
+		return
+	var guard = _mk_guard_node("watch_room")
+	guard.level = 60  # the dungeon record admits level 10 and above
+	var ai = guard._guard_ai
+	var here = _mk_room_body("guard_suspect_here")
+	var elsewhere = _mk_room_body("guard_suspect_elsewhere")
+	var seat_a: Vector3 = zm.resolve_zone_or_room(room_a).get("seat", Vector3.ZERO)
+	var seat_b: Vector3 = zm.resolve_zone_or_room(room_b).get("seat", Vector3.ZERO)
+	var seated: bool = zm.seat_in_instance(guard, room_a, seat_a + Vector3(0.0, 0.0, 1.0)) \
+		and zm.seat_in_instance(here, room_a, seat_a + Vector3(0.0, 0.0, 2.0)) \
+		and zm.seat_in_instance(elsewhere, room_b, seat_b + Vector3(0.0, 0.0, 2.0))
+	_assert(seated and str(zm.get_entity_zone_id(guard)) == room_a,
+		"the guard and both bodies are tracked in their own rooms")
+	ai.mark_criminal("guard_suspect_here")
+	ai.mark_criminal("guard_suspect_elsewhere")
+	_assert(ai._is_valid_target(here),
+		"a criminal in the GUARD's own room is a valid target")
+	_assert(not ai._is_valid_target(elsewhere),
+		"a criminal in ANOTHER room is refused as a target")
+	# A held target that hops into the other room is DROPPED, not chased.
+	ai._set_target(here)
+	var held_before: bool = ai._target == here
+	zm.seat_in_instance(here, room_b, seat_b + Vector3(0.0, 0.0, 3.0))
+	ai._update_chase(0.016)
+	_assert(held_before and ai._target == null,
+		"a held target that leaves the room is dropped (the chase never crosses the door)")
+	_assert(int(ai.state) == int(_guard_ai_script.AIState.RETURN),
+		"and the guard walks home instead of through the door")
+	zm.destroy_instance(room_b)
+	zm.destroy_instance(room_a)
+	here.free()
+	elsewhere.free()
+	guard.free()
+
+
+## A real combat body a room door can track. An Enemy carries the
+## health_component the guard's target rule reads (a bare Entity does not).
+func _mk_room_body(id: String) -> Node:
+	var ES: GDScript = load("res://entities/enemy.gd")
+	var body = ES.new()
+	body.entity_id = id
+	body.display_name = id
+	body.level = 60
+	body.entity_type = ES.EntityType.PLAYER
+	root.add_child(body)
+	return body
 
 
 func _assert(cond: bool, msg: String) -> void:

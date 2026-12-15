@@ -172,6 +172,7 @@ func _run() -> void:
 	# could see the quest listed but never accept it from the journal.
 	qui._show_quest_detail(str(low.id))
 	var accept_btn := false
+	var giver_row := ""
 	var detail_has_title := false
 	var stack: Array = [qui._quest_detail]
 	while not stack.is_empty():
@@ -180,12 +181,27 @@ func _run() -> void:
 			stack.append(child)
 			if child is Button and str(child.text) == "Accept Quest":
 				accept_btn = true
+			if child is Label and str(child.name) == "QuestGiverRow":
+				giver_row = str(child.text)
 			if child is Label and str(child.text) == str(low.display_name):
 				detail_has_title = true
-	if accept_btn and detail_has_title:
-		_ok("AVAILABLE quest detail shows the title + Accept button")
+	# Round 75: the journal does not know which body the hero stands in front
+	# of, so a quest with an authored giver is NAMED, never offered as a button
+	# (the dialogue door refuses a body that is not the giver). A giverless
+	# quest keeps its button.
+	var law: String = qui.journal_action(low, QuestDataScript.QuestState.AVAILABLE)
+	if law.begins_with("giver:"):
+		if detail_has_title and giver_row != "" and not accept_btn:
+			_ok("AVAILABLE quest detail shows the title and names the giver")
+		else:
+			_fail("AVAILABLE quest detail wrong for a givered quest (giver_row='%s' accept=%s title=%s)" % [giver_row, str(accept_btn), str(detail_has_title)])
+	elif law == "accept":
+		if accept_btn and detail_has_title:
+			_ok("AVAILABLE quest detail shows the title + Accept button")
+		else:
+			_fail("AVAILABLE quest detail missing (accept=%s title=%s)" % [str(accept_btn), str(detail_has_title)])
 	else:
-		_fail("AVAILABLE quest detail missing (accept=%s title=%s)" % [str(accept_btn), str(detail_has_title)])
+		_fail("AVAILABLE quest detail asks for nothing (law='%s')" % law)
 
 	# Objectives must render as readable text, not literal BBCode. Two bugs
 	# stacked here: (1) the _esc() helpers did

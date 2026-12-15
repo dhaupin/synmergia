@@ -89,7 +89,7 @@ func active_horde_id() -> String:
 func _refresh() -> void:
 	if _title_label == null:
 		return
-	_title_label.text = "HORDE - %s" % (_zone_id.to_upper() if _zone_id != "" else "INCOMING")
+	_title_label.text = "HORDE - %s" % (_zone_name() if _zone_id != "" else "INCOMING")
 	_wave_label.text = "Wave %d / %d" % [_wave_number, _total_waves] if _total_waves > 0 else "Incoming..."
 	if _remaining >= 0:
 		_remaining_bar.visible = true
@@ -101,10 +101,33 @@ func _refresh() -> void:
 		_remaining_bar.visible = false
 		_remaining_label.visible = false
 
+## The zone's own NAME, never the raw id. A live bar read "HORDE - INSTANCE_0"
+## because it upper-cased the record id; a player reads places, not ids. One
+## read of the zone the encounter is in, with the id only as a last resort.
+func _zone_name() -> String:
+	var zm = get_node_or_null("/root/ZoneManager")
+	if zm != null and zm.has_method("get_zone"):
+		var zone = zm.get_zone(_zone_id)
+		if zone != null and "display_name" in zone and str(zone.display_name) != "":
+			return str(zone.display_name)
+	return _zone_id.to_upper()
+
+
 func _setup_ui() -> void:
-	set_anchors_preset(Control.PRESET_CENTER_TOP)
+	# CENTRED BY ITS ANCHORS. `position = Vector2(-180, 120)` on a CENTER_TOP
+	# preset puts the 360 px bar's left edge at -180 in the parent's space, so
+	# half of the player's one live encounter widget hung off the screen edge
+	# (a pixel frame showed "ISTANCE_0 / 95% / 1 / 3"). Anchors + offsets centre
+	# it at any window width.
+	anchor_left = 0.5
+	anchor_right = 0.5
+	anchor_top = 0.0
+	anchor_bottom = 0.0
+	offset_left = -180.0
+	offset_right = 180.0
+	offset_top = 120.0
+	offset_bottom = 184.0
 	custom_minimum_size = Vector2(360, 64)
-	position = Vector2(-180, 120)
 
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)

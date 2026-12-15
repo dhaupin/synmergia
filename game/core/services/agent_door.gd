@@ -6,7 +6,11 @@
 ## enabled (SYN_AGENT=1), so a shipped server never exposes it by default.
 ##
 ## Routes (JSON in, JSON out) -- the gamestruct four-primitive wire:
-##   GET  /health          -> {ok, frame, in_world, enabled}
+##   GET  /health          -> {ok, frame, event_frame, paused, in_world}
+##                            (`frame` is the RENDER clock: it moves every frame
+##                            the world advances, freezes only on a real stop,
+##                            and `paused` says a paused tree is why;
+##                            `event_frame` is the ring cursor /events uses)
 ##   GET  /observe         -> AgentDriver.observe()
 ##   POST /act             -> {"id": "...", "verb": "...", "value": {...}}
 ##                            -> AgentDriver.act(id, args)

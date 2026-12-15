@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="QuestData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/schemas/quest_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "quest_nestmaw_shell"
+display_name = "The Nestmaw's Shell"
+description = "Something on the high nest has been eating the peckers and the gulls alike. Bring the shell it carries, and two pearls the shoal gave up, and the crossing is paid for."
+quest_type = 1
+difficulty = 3
+giver_npc_id = "npc_ferryman_sundered"
+turn_in_npc_id = "npc_ferryman_sundered"
+min_level = 4
+max_level = 100
+required_quests = ["quest_gull_landing"]
+objectives = [{"id": "down_the_nestmaw", "type": 0, "target": "Nestmaw of Gull Island", "count": 1}, {"id": "bring_the_pearls", "type": 1, "target": "Shoal Pearl", "count": 2}]
+rewards = [{"type": "gold", "id": "", "quantity": 320}, {"type": "experience", "id": "", "quantity": 900}]
+gold_reward = 320
+xp_reward = 900
+next_quest_id = ""
+previous_quest_id = "quest_gull_landing"
+icon_path = "res://icons/quests/pearl_dive.png"
+map_marker = "kill"

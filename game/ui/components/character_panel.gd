@@ -14,22 +14,58 @@ const InventoryComponent = preload("res://core/components/inventory_component.gd
 enum Tab { INVENTORY, EQUIP, STATS, SKILLS, TITLES }
 var _current_tab: Tab = Tab.INVENTORY
 
-## Equipment slots
-enum EquipSlot { HEAD, CHEST, HANDS, LEGS, FEET, WEAPON, OFFHAND, RING1, RING2, AMULET }
+## Equipment slots. The ID is the CANONICAL `Item.EquipSlot` value -- this
+## panel used to keep a private enum (HEAD=0, HANDS=2, WEAPON=5, RING1=7,
+## ...) whose numbers are not the bag's, so every row asked about a
+## different slot than its own label: the sword showed under "Ring", the
+## weapon row showed GLOVES, and the Head row asked slot 0 (NONE) and could
+## never fill. The name is presentation; the id is identity (round 72).
+## The list is one row per CANONICAL slot the data can fill: authored items use
+## slots 0..16 today, so every one of them has a row. It used to hold ten rows
+## and five of the data's own slots had none -- SHOULDERS, ARMS, CLOAK, BELT and
+## BREATHER were equipped and INVISIBLE, and the guaranteed TABLET (the one item
+## every hero wears) had no row at all, so a hero carrying a world ward read
+## `[Empty]` on all ten rows beside it (round 98).
+##
+## The order is presentation; the id is identity. `_find_equip_row` matches a
+## slot by its position in THIS list, so the list and the built rows can never
+## disagree.
 const EQUIP_SLOTS: Array = [
-	{"id": EquipSlot.HEAD, "name": "Head", "icon": "helmet"},
-	{"id": EquipSlot.CHEST, "name": "Chest", "icon": "armor"},
-	{"id": EquipSlot.HANDS, "name": "Hands", "icon": "gloves"},
-	{"id": EquipSlot.LEGS, "name": "Legs", "icon": "boots"},
-	{"id": EquipSlot.FEET, "name": "Feet", "icon": "boots"},
-	{"id": EquipSlot.WEAPON, "name": "Weapon", "icon": "weapon"},
-	{"id": EquipSlot.OFFHAND, "name": "Off-Hand", "icon": "shield"},
-	{"id": EquipSlot.RING1, "name": "Ring", "icon": "ring"},
-	{"id": EquipSlot.RING2, "name": "Ring", "icon": "ring"},
-	{"id": EquipSlot.AMULET, "name": "Amulet", "icon": "amulet"}
+	{"id": Item.EquipSlot.HEAD, "name": "Head", "icon": "helmet"},
+	{"id": Item.EquipSlot.SHOULDERS, "name": "Shoulders", "icon": "armor"},
+	{"id": Item.EquipSlot.CHEST, "name": "Chest", "icon": "armor"},
+	{"id": Item.EquipSlot.ARMS, "name": "Bracers", "icon": "gloves"},
+	{"id": Item.EquipSlot.GLOVES, "name": "Hands", "icon": "gloves"},
+	{"id": Item.EquipSlot.LEGS, "name": "Legs", "icon": "boots"},
+	{"id": Item.EquipSlot.FEET, "name": "Feet", "icon": "boots"},
+	{"id": Item.EquipSlot.CLOAK, "name": "Cloak", "icon": "cloak"},
+	{"id": Item.EquipSlot.BELT, "name": "Belt", "icon": "belt"},
+	{"id": Item.EquipSlot.MAIN_HAND, "name": "Main Hand", "icon": "weapon"},
+	{"id": Item.EquipSlot.OFF_HAND, "name": "Off Hand", "icon": "shield"},
+	{"id": Item.EquipSlot.RING_1, "name": "Ring", "icon": "ring"},
+	{"id": Item.EquipSlot.RING_2, "name": "Ring", "icon": "ring"},
+	{"id": Item.EquipSlot.NECKLACE, "name": "Amulet", "icon": "amulet"},
+	{"id": Item.EquipSlot.TABLET, "name": "Tablet", "icon": "accessory"},
+	{"id": Item.EquipSlot.BREATHER, "name": "Breather", "icon": "accessory"}
+]
+
+## The appended CAPACITY lanes of `Item.EquipSlot` (ring 3..10, necklace 2/3,
+## belt 2/3, cloak 2/3). They are real enum values, and NO authored item claims
+## one today -- measured, `game/data/**` uses equip_slot 0..16 only -- so the
+## panel draws no row for a lane nothing can fill. `test_equip_pane_rows` proves
+## both halves: every value here IS an `EquipSlot`, and no record names one. The
+## day an item does, that test fails and the row arrives with it.
+const CAPACITY_LANES: Array = [
+	Item.EquipSlot.RING_3, Item.EquipSlot.RING_4, Item.EquipSlot.RING_5,
+	Item.EquipSlot.RING_6, Item.EquipSlot.RING_7, Item.EquipSlot.RING_8,
+	Item.EquipSlot.RING_9, Item.EquipSlot.RING_10,
+	Item.EquipSlot.NECKLACE_2, Item.EquipSlot.NECKLACE_3,
+	Item.EquipSlot.BELT_2, Item.EquipSlot.BELT_3,
+	Item.EquipSlot.CLOAK_2, Item.EquipSlot.CLOAK_3
 ]
 
 ## Components
+var _bound_bag: Node = null
 var _tab_bar: HBoxContainer
 var _tab_contents: Dictionary = {}
 var _equipped_items: Dictionary = {}  # slot -> item_data
@@ -74,6 +110,14 @@ func _title_service() -> Node:
 	return tree.root.get_node_or_null(NodePath("TitleService")) if tree and tree.root else null
 
 func _on_open() -> void:
+	# The box first: `UIPanel.open()` clamps the size and re-centers through a
+	# zero-area parent (a Control under a CanvasLayer has no parent rect), so
+	# this panel drew at (0,0) at every window size -- `test_panel_bounds`.
+	# Then a window that changes while the panel is open places it again.
+	QuestUI.place_modal(get_panel(), get_viewport_rect().size)
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_canvas_resized):
+		vp.size_changed.connect(_on_canvas_resized)
 	var _tree := Engine.get_main_loop() as SceneTree
 	var game_manager := _tree.root.get_node_or_null(NodePath("GameManager")) if _tree and _tree.root else null
 	if _char_data == null and game_manager and "selected_character_data" in game_manager:
@@ -83,6 +127,12 @@ func _on_open() -> void:
 	refresh_inventory()
 	refresh_stats()
 	refresh_skills()
+
+
+func _on_canvas_resized() -> void:
+	if visible:
+		QuestUI.place_modal(get_panel(), get_viewport_rect().size)
+		_apply_equip_row_height()
 
 
 func _setup_accessibility() -> void:
@@ -213,10 +263,17 @@ func _show_tab(tab_id: int) -> void:
 	# Live re-render: the panel can stay open through equip/unequip and
 	# level-ups, so the stats/skills bodies re-read their books every
 	# time they come back on screen (issue #21's stale-truth law).
+	# The EQUIP tab is on that list too: it is the one body whose rows are
+	# read as truth by a player deciding what to wear, and it used to paint
+	# only on a bag signal -- so a panel opened after creation showed the
+	# hero's worn tablet as `[Empty]` until something else equipped.
 	if tab_id == Tab.STATS:
 		refresh_stats()
 	elif tab_id == Tab.SKILLS:
 		refresh_skills()
+	elif tab_id == Tab.EQUIP:
+		_refresh_equipment_display()
+		_apply_equip_row_height()
 
 ## ============================================================================
 ## INVENTORY TAB
@@ -227,6 +284,25 @@ func _show_tab(tab_id: int) -> void:
 ## with three wrapped lines spilling into the row below. The rung is `small`
 ## (the readable floor), the box is the font's own measure of the widest WORD
 ## (a wrapped name breaks at a space, never mid-word) and two lines of height.
+## The panel's ONE word for an empty state. `[Empty]` was already the slot
+## button's text; the Titles tab said `[None]` for a title part, so the same
+## sheet used two words for one idea (round 104 named it: the sheet must not
+## read a bracketed word that is not its empty state).
+const EMPTY_TEXT: String = UIStyles.EMPTY_TEXT
+
+## The equipment body's scroll bar, in canvas units. 8 px is what Godot gives a
+## bar with no authored width; at an 800x450 window that is 5 physical px, under
+## any tap floor, and a frame read it as "no bar at all".
+## The bar's width is the ONE law's now (`UIStyles.dress_scrollbar`); this alias
+## exists so a caller that already names the panel's label keeps compiling.
+const SCROLLBAR_WIDTH: int = UIStyles.SCROLLBAR_WIDTH
+## The equipment row's authored height, and the pad a row leaves around its own
+## button. A row IS a button, so it obeys the touch law: a 48-unit row lands on
+## 30 PHYSICAL px at an 800x450 glass and a finger misses it, so
+## `equip_row_height` answers what the window needs (`max(EQUIP_ROW_MIN,
+## tap_floor)`), measured against the GLASS the finger touches.
+const EQUIP_ROW_MIN: float = 48.0
+const EQUIP_ROW_PAD: float = 8.0
 const SLOT_NAME_RUNG: String = "small"
 const SLOT_NAME_LINES: int = 2
 const SLOT_PAD: int = 8
@@ -264,6 +340,70 @@ static func columns_for(width: float, cell_w: float, separation: float) -> int:
 		return 1
 	var fit: int = int(floor((width + separation) / (cell_w + separation)))
 	return clampi(fit, 1, 5)
+
+## The equipment row's height for a GIVEN window: the authored minimum, or the
+## tap floor in canvas units when the window is small enough to need it. Static so
+## the gate can hold the law at 800x360 without building a panel.
+static func equip_row_height_for(window_px: Vector2, canvas_px: Vector2) -> float:
+	return maxf(EQUIP_ROW_MIN, UIStyles.tap_floor_canvas(window_px, canvas_px))
+
+
+## THE GLASS SIZE: how many physical px a canvas of `canvas_px` covers when the
+## renderer scales it by `scale`. `DisplayServer.window_get_size()` is NOT that
+## answer -- a live 800x450 rig answered (1920, 1080), the whole screen, while the
+## canvas was 1280x720 and one unit was 0.625 px, so the floor came out 29.3
+## units and a 48-unit row drew 30 physical px. The renderer's own
+## `get_final_transform()` is the factor a finger feels; multiply by it.
+static func glass_size_for(canvas_px: Vector2, scale: float) -> Vector2:
+	return PointerLaw.glass_size_for(canvas_px, scale)
+
+
+## The row's height when the canvas is scaled by `scale`: the same tap-floor law,
+## fed the size the finger sees instead of the size an OS call reports.
+static func equip_row_height_for_glass(canvas_px: Vector2, scale: float) -> float:
+	return equip_row_height_for(glass_size_for(canvas_px, scale), canvas_px)
+
+
+## The canvas -> glass factor the renderer is using for `win`. 1.0 when a host
+## has no glass at all (a headless run: one canvas unit IS one px, the 1:1
+## fallback `UIStyles.canvas_scale_for` documents), so the floor never collapses
+## to nothing and never balloons (a headless root's transform answered 0.05,
+## which made a 48-unit row 880).
+static func drawable_scale(win: Window) -> float:
+	return PointerLaw.drawable_scale(win)
+
+
+## [glass_px, canvas_px] for the window this game is running in: the canvas the
+## layout draws in, and the physical px that canvas covers.
+static func live_glass_sizes() -> Array:
+	var sizes: Array = PointerLaw.glass_sizes()
+	if (sizes[0] as Vector2) == Vector2.ZERO:
+		var base: Vector2 = UIStyles.BASE_CANVAS
+		return [base, base]
+	return sizes
+
+
+## The tap floor in canvas units for the GLASS this game is on: the same pair
+## `equip_row_height` reads, so a row and its button can never disagree about
+## what a finger needs.
+static func live_tap_floor() -> float:
+	var sizes: Array = live_glass_sizes()
+	return UIStyles.tap_floor_canvas(sizes[0], sizes[1])
+
+
+## The same law for the window this game is running in.
+static func equip_row_height() -> float:
+	var sizes: Array = live_glass_sizes()
+	return equip_row_height_for(sizes[0], sizes[1])
+
+
+## THE WHOLE-ROW CUT: how tall the list body may be so it ends on a row edge.
+## The law is `UIStyles.snap_body_height` -- ONE source for every scroll body
+## (round 109 moved it off this pane, because the bag kept the same sliver).
+## Kept as a named delegate so a caller that reads the panel's own law still
+## reads the same number.
+static func snapped_body_height(available: float, pitch: float) -> float:
+	return UIStyles.snap_body_height(available, pitch)
 
 func _setup_inventory_tab() -> void:
 	var container: ScrollContainer = _tab_contents.get(Tab.INVENTORY)
@@ -360,31 +500,25 @@ func _setup_equip_tab() -> void:
 	# Equipment slots (left side)
 	var equip_area := VBoxContainer.new()
 	equip_area.name = "EquipArea"
+	equip_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(equip_area)
 
 	for slot_data in EQUIP_SLOTS:
 		var row := _create_equip_slot_row(slot_data)
 		equip_area.add_child(row)
 
-	# Character preview (right side)
-	var preview := PanelContainer.new()
-	preview.name = "CharPreview"
-	preview.custom_minimum_size = Vector2(200, 300)
-	hbox.add_child(preview)
-
-	preview.add_theme_stylebox_override("panel",
-		UIStyles.create_solid_style(UIStyles.COLORS.background_dark, "none"))
-
-	var preview_label := Label.new()
-	preview_label.text = "[Character\nPreview]"
-	preview_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	preview_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	preview_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	preview.add_child(preview_label)
-
-	# Stats summary (bottom)
+	# THE PREVIEW PLACEHOLDER IS GONE (round 104). A 800x450 frame read
+	# `[Character\nPreview]` as a bracketed hole in the middle of the sheet: a
+	# placeholder a player READS is worse than no row, and this one named nothing
+	# it could become. A real preview is a second body: `PlayerBodyModel` mounts
+	# the hero's GLB and its gear MESHES onto the LIVE world body, so a copy in a
+	# 2D panel would need a second skeleton and a second gear mount -- two
+	# sources of truth for what the hero wears, which is the drift AGENTS.md
+	# warns about. The column it held now carries the equipment STATS, which are
+	# real numbers read off the same `equipped` ledger the rows above show.
 	var stats_area := VBoxContainer.new()
 	stats_area.name = "EquipStats"
+	stats_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(stats_area)
 
 	var stats_title := Label.new()
@@ -409,22 +543,115 @@ func _setup_equip_tab() -> void:
 		row.add_child(val_lbl)
 		stats_list.add_child(row)
 
+	# SIXTEEN ROWS ARE TALLER THAN THE TAB BODY, and a frame proved the player
+	# could not TELL (an 8 px grabber at the panel's edge, dark on dark, read as
+	# nothing). The scroll was sound -- the accessibility was not.
+	_dress_scroll_affordance(container)
+
+	# A ROW IS NEVER HALF DRAWN (round 104). The next confirmation frame read the
+	# 10th row cut mid-row at the body's bottom edge. Zero separation makes the
+	# pitch exactly the row height, and the body is snapped to a whole number of
+	# rows so the list can only end on a row edge.
+	equip_area.add_theme_constant_override("separation", 0)
+	_snap_equip_body(container)
+	if not container.resized.is_connected(_on_equip_body_resized):
+		container.resized.connect(_on_equip_body_resized)
+
+
+## The whole law for "there is more below": one styled, wrist-width bar on the
+## body's own right edge. Measured before (round 104): visible, 8 px wide,
+## `COLORS.border` is never applied, so it painted the stock theme's grey on a
+## dark panel. A bar a player can SEE and DRAG is the affordance; the wheel and
+## a finger keep working.
+##
+## Every stylebox comes from `UIStyles.create_solid_style` (a factory), never a
+## hand-built box, so `test_ui_buttons` stays green.
+func _dress_scroll_affordance(container: ScrollContainer) -> void:
+	# ONE dress (round 108): the width and the boxes live in `UIStyles`, so the
+	# bag and every menu body cannot drift from this bar.
+	UIStyles.dress_scrollbar(container)
+
+
+## THE SNAP IS IDEMPOTENT: a body already ending on a row edge is left alone, so
+## the `resized` signal cannot feed itself into a shrinking loop (the guard and
+## the `SIZE_FILL` below are both part of that).
+var _snapping_equip: bool = false
+
+
+func _on_equip_body_resized() -> void:
+	var container: ScrollContainer = _tab_contents.get(Tab.EQUIP)
+	if container == null:
+		return
+	_snap_equip_body(container)
+
+
+## A WINDOW CAN CHANGE under a row that is built once: the row height is a
+## PHYSICAL law, so the rows are re-measured when the glass changes (the canvas
+## resize the panel already listens to, and every tab switch). Without this a
+## panel built on a phone kept laptop rows, and vice versa.
+func _apply_equip_row_height() -> void:
+	var container: ScrollContainer = _tab_contents.get(Tab.EQUIP)
+	if container == null:
+		return
+	var area: Node = container.find_child("EquipArea", true, false)
+	if area == null:
+		return
+	var pitch: float = equip_row_height()
+	var floor_units: float = live_tap_floor()
+	for child in area.get_children():
+		var row: Control = child as Control
+		if row == null:
+			continue
+		row.custom_minimum_size.y = pitch
+		var btn: Button = row.get_node_or_null("SlotButton") as Button
+		if btn != null:
+			btn.custom_minimum_size.y = maxf(floor_units, pitch - EQUIP_ROW_PAD)
+	_snap_equip_body(container)
+
+
+func _snap_equip_body(container: ScrollContainer) -> void:
+	if container == null or _snapping_equip:
+		return
+	var pitch: float = equip_row_height()
+	var available: float = container.size.y
+	if available <= 0.0 or pitch <= 0.0:
+		return
+	var snapped: float = snapped_body_height(available, pitch)
+	if snapped <= 0.0 or snapped >= available - 0.5:
+		return
+	_snapping_equip = true
+	container.custom_minimum_size.y = snapped
+	# Fill, never expand: an expanding body is stretched back to the half row the
+	# snap just removed, and the next resize snaps it again -- a shrink loop.
+	container.size_flags_vertical = Control.SIZE_FILL
+	_snapping_equip = false
+
+
 func _create_equip_slot_row(slot_data: Dictionary) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.custom_minimum_size.y = 45
+	row.name = "Equip_%d" % int(slot_data.id)
+	var row_h: float = equip_row_height()
+	row.custom_minimum_size.y = row_h
 
 	# Slot name
 	var name_lbl := Label.new()
+	name_lbl.name = "SlotName"
 	name_lbl.text = slot_data.name
 	name_lbl.custom_minimum_size.x = 80
+	name_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	name_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	row.add_child(name_lbl)
 
-	# Slot button
+	# Slot button. The announced name is written at every paint (see
+	# `_paint_equip_rows`): a screen reader hears the SLOT and what fills it, so
+	# a row never reads as a bare "[Empty]" button with no owner.
 	var slot_btn := Button.new()
 	slot_btn.name = "SlotButton"
-	slot_btn.text = "[Empty]"
-	slot_btn.custom_minimum_size = Vector2(120, 40)
+	slot_btn.text = EMPTY_TEXT
+	# The button keeps the tap floor too: the row's pad may not eat its target.
+	slot_btn.custom_minimum_size = Vector2(120, maxf(live_tap_floor(), row_h - EQUIP_ROW_PAD))
+	slot_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	slot_btn.accessibility_name = "%s: Empty" % str(slot_data.name)
 	slot_btn.pressed.connect(_on_equip_slot_clicked.bind(slot_data.id))
 	row.add_child(slot_btn)
 
@@ -455,7 +682,7 @@ func _on_equip_slot_clicked(slot_id: int) -> void:
 		_show_empty_slot_menu(slot_id)
 
 func _show_equipped_item_menu(item: Item, slot_id: int) -> void:
-	InteractionModal.show_content(self, item.name if item.name else "Equipped Item",
+		InteractionModal.show_content(self, _item_label(item),
 		"What would you like to do?",
 		func(content: VBoxContainer, modal: Control) -> void:
 			var unequip_btn := _modal_action("Unequip")
@@ -534,7 +761,7 @@ func _show_equip_item_picker(slot_id: int) -> void:
 				icon.texture = IconResolver.get_item_icon(item)
 				row.add_child(icon)
 				var name_lbl := Label.new()
-				name_lbl.text = item.name if item.name else "Unknown Item"
+				name_lbl.text = _item_label(item)
 				name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				row.add_child(name_lbl)
 				var equip_btn := Button.new()
@@ -547,19 +774,31 @@ func _show_equip_item_picker(slot_id: int) -> void:
 				item_list.add_child(row),
 		"", false)
 
+## An item's spoken/written name, from the ONE field that carries it. A
+## loaded `.tres` has no Resource `name` at all, so `item.name` raised
+## `Invalid access to property 'name'` and the equip menu never painted its
+## title (round 72). `display_name` first, then the id, then a plain
+## placeholder -- never the Resource's file name.
+func _item_label(item: Item) -> String:
+	if item == null:
+		return "Unknown Item"
+	if not str(item.display_name).is_empty():
+		return str(item.display_name)
+	if not str(item.id).is_empty():
+		return str(item.id)
+	return "Unknown Item"
+
+
 func _get_slot_name(slot_id: int) -> String:
-	match slot_id:
-		0: return "Head"
-		1: return "Chest"
-		2: return "Hands"
-		3: return "Legs"
-		4: return "Feet"
-		5: return "Main Hand"
-		6: return "Off Hand"
-		7: return "Ring"
-		8: return "Amulet"
-		9: return "Cape"
-	return "Unknown"
+	for slot_data in EQUIP_SLOTS:
+		if int(slot_data.id) == int(slot_id):
+			return str(slot_data.name)
+	# Any other legal slot (belt, cloak, shoulder, breather, tablet) still
+	# gets a readable name from the canonical vocabulary.
+	var raw := String(Item.EquipSlot.keys()[slot_id]) if slot_id >= 0 and slot_id < Item.EquipSlot.keys().size() else ""
+	if raw.is_empty():
+		return "Unknown"
+	return raw.capitalize().replace("_", " ")
 
 func _equip_item_from_picker(inv: InventoryComponent, item: Item, slot_id: int) -> void:
 	# Find the inventory slot containing this item (index-addressed
@@ -577,23 +816,18 @@ func _equip_item_from_picker(inv: InventoryComponent, item: Item, slot_id: int) 
 
 	# Equip the item
 	if inv.equip_item(inv_slot):
-		show_notification("Equipped %s" % item.name, false)
+		show_notification("Equipped %s" % _item_label(item), false)
 		_refresh_equipment_display()
 		refresh_stats()
 	else:
 		show_notification("Failed to equip item", false)
 
 func _unequip_item(slot_id: int) -> void:
-	var inv_service := _inv_service()
-	if not inv_service:
-		return
-
-	var player_id := str(_pm().get_local_player_id()) if _pm() else ""
-	if player_id.is_empty():
-		return
-
-	var inv: InventoryComponent = inv_service.get_inventory(player_id)
+	# One resolver for both doors: the service lookup alone returned null in a
+	# single-player body context, so "Unequip" did nothing and said nothing.
+	var inv: InventoryComponent = _resolve_inventory()
 	if inv == null:
+		show_notification("Could not load inventory", false)
 		return
 
 	if inv.unequip_item(slot_id):
@@ -798,6 +1032,32 @@ func _create_skill_slot(index: int, category: String) -> PanelContainer:
 ## PUBLIC METHODS
 ## ============================================================================
 
+func _bind_bag_signals() -> void:
+	var inv = _resolve_inventory()
+	if inv != null and inv == _bound_bag:
+		return
+	if _bound_bag != null and is_instance_valid(_bound_bag) and _bound_bag.has_signal("item_equipped"):
+		if _bound_bag.item_equipped.is_connected(_on_bag_equipment_changed):
+			_bound_bag.item_equipped.disconnect(_on_bag_equipment_changed)
+	_bound_bag = inv
+	if inv != null and inv.has_signal("item_equipped"):
+		if not inv.item_equipped.is_connected(_on_bag_equipment_changed):
+			inv.item_equipped.connect(_on_bag_equipment_changed)
+
+
+## The bag's ONE equipment signal covers equip, unequip, a forced strip and a
+## load, so the open panel follows every door -- not only its own buttons.
+func _on_bag_equipment_changed(_item = null, _slot_name: String = "", _equipped: bool = true) -> void:
+	_refresh_equipment_display()
+
+
+func _exit_tree() -> void:
+	if _bound_bag != null and is_instance_valid(_bound_bag) and _bound_bag.has_signal("item_equipped"):
+		if _bound_bag.item_equipped.is_connected(_on_bag_equipment_changed):
+			_bound_bag.item_equipped.disconnect(_on_bag_equipment_changed)
+	_bound_bag = null
+
+
 func refresh_inventory() -> void:
 	# No _char_data gate: the grid and equipment rows read the LIVE bag,
 	# which exists before any character data is pushed (the globe
@@ -806,6 +1066,7 @@ func refresh_inventory() -> void:
 	# Stats/skills keep their gate -- they genuinely need _char_data.
 	_refresh_inventory_grid()
 	_refresh_equipment_display()
+	_bind_bag_signals()
 
 ## Fill the Inventory tab grid from the player's InventoryComponent
 ## (play-test round 6, item 5: all tabs rendered empty -- refresh_inventory
@@ -1089,6 +1350,18 @@ func _refresh_equipment_display() -> void:
 	var equipped: Dictionary = {}
 	if inv != null:
 		equipped = inv.get_all_equipment()
+	_paint_equip_rows(equipped)
+
+
+## Paint the rows from a slot -> Item map. Split out of the refresh so the
+## panel's own words can be read without a live service (the gate paints a real
+## tablet this way), and so ONE loop writes both the button text and the
+## announced name -- a row whose text said "Wayfarer's Tablet" while its
+## accessibility name still said "Empty" is exactly the drift this avoids.
+func _paint_equip_rows(equipped: Dictionary) -> void:
+	var container: ScrollContainer = _tab_contents.get(Tab.EQUIP)
+	if not container:
+		return
 	for slot_data in EQUIP_SLOTS:
 		var row := _find_equip_row(container, slot_data.id)
 		if row == null:
@@ -1097,7 +1370,10 @@ func _refresh_equipment_display() -> void:
 		if btn == null:
 			continue
 		var item: Item = equipped.get(slot_data.id)
-		btn.text = item.display_name if item != null else "[Empty]"
+		var filled: bool = item != null and str(item.display_name) != ""
+		btn.text = str(item.display_name) if filled else EMPTY_TEXT
+		btn.accessibility_name = "%s: %s" % [str(slot_data.name),
+			(str(item.display_name) if filled else "Empty")]
 
 ## The equip rows were never named, but they were appended in
 ## EQUIP_SLOTS order -- match by position and cache (tab layout is
@@ -1154,7 +1430,7 @@ func _setup_titles_tab() -> void:
 
 	var preview_label := Label.new()
 	preview_label.name = "PreviewLabel"
-	preview_label.text = "YourName"
+	preview_label.text = UIStyles.PREVIEW_BASE_NAME
 	preview_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	preview_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	preview_box.add_child(preview_label)
@@ -1173,7 +1449,7 @@ func _setup_titles_tab() -> void:
 	prefix_box.add_child(prefix_lbl)
 	var prefix_val := Label.new()
 	prefix_val.name = "PrefixValue"
-	prefix_val.text = "[None]"
+	prefix_val.text = EMPTY_TEXT
 	prefix_box.add_child(prefix_val)
 	var prefix_btn := Button.new()
 	prefix_btn.text = "Change"
@@ -1195,7 +1471,7 @@ func _setup_titles_tab() -> void:
 	suffix_box.add_child(suffix_lbl)
 	var suffix_val := Label.new()
 	suffix_val.name = "SuffixValue"
-	suffix_val.text = "[None]"
+	suffix_val.text = EMPTY_TEXT
 	suffix_box.add_child(suffix_val)
 	var suffix_btn := Button.new()
 	suffix_btn.text = "Change"
@@ -1203,8 +1479,12 @@ func _setup_titles_tab() -> void:
 	suffix_box.add_child(suffix_btn)
 	equipped_box.add_child(suffix_box)
 
-	# Color section
-	var color_box := HBoxContainer.new()
+	# Color section. Round 115: a free `ColorPickerButton` was a lie in three
+	# ways -- it repainted only this tab, the value was gone on reopen, and no
+	# colour ever reached the world (the service had no field and no reader).
+	# The row is the ONE swatch builder, the same one the Titles pane offers,
+	# and a pick is saved to `TitleService` and shown on the nameplate.
+	var color_box := VBoxContainer.new()
 	color_box.name = "ColorSection"
 	vbox.add_child(color_box)
 
@@ -1212,12 +1492,7 @@ func _setup_titles_tab() -> void:
 	color_lbl.text = "Title Color:"
 	color_box.add_child(color_lbl)
 
-	var color_picker := ColorPickerButton.new()
-	color_picker.name = "ColorPicker"
-	color_picker.color = Color(0.65, 0.65, 0.65)
-	UIStyles.apply_accessibility(color_picker, "Title colour", "Picks the colour your title is shown in")
-	color_picker.color_changed.connect(_on_title_color_changed)
-	color_box.add_child(color_picker)
+	color_box.add_child(UIStyles.create_swatch_row(_title_color_key_now(), _on_title_color_picked))
 
 	# Unlock titles section
 	var unlocked_lbl := Label.new()
@@ -1242,8 +1517,31 @@ func _on_change_prefix_title() -> void:
 func _on_change_suffix_title() -> void:
 	_show_title_selection_popup("suffix")
 
-func _on_title_color_changed(color: Color) -> void:
-	_update_title_preview_color(color)
+## The saved key, read the one way every reader reads it.
+func _title_color_key_now() -> String:
+	var title_service := _title_service()
+	if title_service == null:
+		return ""
+	var player_id: String = title_service.get_local_player_id()
+	if player_id.is_empty():
+		return ""
+	return String(title_service.get_title_color_key(player_id))
+
+
+## Store the pick, then re-read: the preview and both equipped labels are
+## redrawn from the service, so the sheet shows what a reopen would show.
+func _on_title_color_picked(key: String) -> void:
+	var title_service := _title_service()
+	if title_service == null:
+		return
+	var player_id: String = title_service.get_local_player_id()
+	if player_id.is_empty():
+		return
+	if title_service.set_title_color_key(player_id, key):
+		show_notification("Title colour saved")
+	else:
+		show_notification("Could not save the title colour", false)
+	refresh_titles()
 
 func _show_title_selection_popup(slot: String) -> void:
 	var title_service := _title_service()
@@ -1295,19 +1593,6 @@ func _show_title_selection_popup(slot: String) -> void:
 func _on_title_item_selected(index: int) -> void:
 	_show_title_selection_popup("prefix")
 
-func _update_title_preview_color(color: Color) -> void:
-	var container: ScrollContainer = _tab_contents.get(Tab.TITLES)
-	if not container:
-		return
-
-	var preview_box: VBoxContainer = container.get_node_or_null("TitlePreview")
-	if not preview_box:
-		return
-
-	var preview_lbl: Label = preview_box.get_node_or_null("PreviewLabel")
-	if preview_lbl:
-		preview_lbl.add_theme_color_override("font_color", color)
-
 func refresh_titles() -> void:
 	var container: ScrollContainer = _tab_contents.get(Tab.TITLES)
 	if not container:
@@ -1320,34 +1605,43 @@ func refresh_titles() -> void:
 	if player_id.is_empty():
 		return
 
+	# THE READOUT IS A GRANDCHILD. `_setup_titles_tab` adds one VBox to the tab's
+	# ScrollContainer and builds the preview, the equipped row and the list
+	# INSIDE it -- so `container.get_node_or_null("TitlePreview")` answered null
+	# and every refresh silently did nothing: the name, both equipped slots and
+	# the saved COLOUR stayed as built. `find_child(name, true, false)` searches
+	# the tab's own tree, and `false` keeps it out of any nested editable node.
 	# Update preview
-	var preview_box: VBoxContainer = container.get_node_or_null("TitlePreview")
+	var preview_box: VBoxContainer = container.find_child("TitlePreview", true, false) as VBoxContainer
 	if preview_box:
-		var preview_lbl: Label = preview_box.get_node_or_null("PreviewLabel")
+		var preview_lbl: Label = preview_box.find_child("PreviewLabel", true, false) as Label
 		if preview_lbl:
-			var base_name := "PlayerName"
+			var base_name := UIStyles.PREVIEW_BASE_NAME
 			var full_name: String = title_service.get_display_name(player_id, base_name)
 			preview_lbl.text = full_name
+			# The preview shows the SAVED colour: it used to keep the palette's
+			# default ink forever, so the sheet never showed the player's pick.
+			preview_lbl.add_theme_color_override("font_color", UIStyles.title_color(_title_color_key_now()))
 
-	# Update equipped labels
-	var equipped_box: HBoxContainer = container.get_node_or_null("EquippedSection")
+	# Update equipped labels (same grandchild path as the preview)
+	var equipped_box: HBoxContainer = container.find_child("EquippedSection", true, false) as HBoxContainer
 	if equipped_box:
-		var prefix_box: VBoxContainer = equipped_box.get_node_or_null("PrefixBox")
+		var prefix_box: VBoxContainer = equipped_box.find_child("PrefixBox", true, false) as VBoxContainer
 		if prefix_box:
-			var prefix_val: Label = prefix_box.get_node_or_null("PrefixValue")
+			var prefix_val: Label = prefix_box.find_child("PrefixValue", true, false) as Label
 			if prefix_val:
 				var prefix: TitleData = title_service.get_equipped_prefix(player_id)
-				prefix_val.text = "[%s]" % prefix.prefix_form if prefix else "[None]"
+				prefix_val.text = "[%s]" % prefix.prefix_form if prefix else EMPTY_TEXT
 
-		var suffix_box: VBoxContainer = equipped_box.get_node_or_null("SuffixBox")
+		var suffix_box: VBoxContainer = equipped_box.find_child("SuffixBox", true, false) as VBoxContainer
 		if suffix_box:
-			var suffix_val: Label = suffix_box.get_node_or_null("SuffixValue")
+			var suffix_val: Label = suffix_box.find_child("SuffixValue", true, false) as Label
 			if suffix_val:
 				var suffix: TitleData = title_service.get_equipped_suffix(player_id)
-				suffix_val.text = suffix.suffix_form if suffix else "[None]"
+				suffix_val.text = suffix.suffix_form if suffix else EMPTY_TEXT
 
 	# Update titles list
-	var titles_list: ItemList = container.get_node_or_null("TitlesList")
+	var titles_list: ItemList = container.find_child("TitlesList", true, false) as ItemList
 	if titles_list:
 		titles_list.clear()
 		var titles: Array = title_service.get_unlocked_titles(player_id)

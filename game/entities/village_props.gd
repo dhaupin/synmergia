@@ -104,26 +104,76 @@ static func build_capitol(capitol_root: Node3D, planet_radius: float,
 		surface_lift, walk_surface_h)
 
 
+## THE SEAT LAW, in one place: the direction an authored beat stands at. The
+## builders below use it, and `structure_seats()` uses it too, so the ground a
+## prop really stands on and the ground the scatter law must keep clear can
+## never drift apart (two copies of this math is how a stone ends up inside a
+## gate's clearance).
+static func _seat_dir(center: Vector3, east: Vector3, north: Vector3,
+		bearing_deg: float, reach: float, reach_floor: float) -> Vector3:
+	var bearing: float = deg_to_rad(bearing_deg)
+	var span: float = maxf(reach, reach_floor)
+	return (center + east * (span * cos(bearing)) \
+		+ north * (span * sin(bearing))).normalized()
+
+
+## The same law for a METER reach (the interact props): an angular offset of
+## reach_m / planet_radius keeps a fixed short walk at every scale.
+static func _seat_dir_meters(center: Vector3, east: Vector3, north: Vector3,
+		bearing_deg: float, reach_m: float, planet_radius: float) -> Vector3:
+	return _seat_dir(center, east, north, bearing_deg,
+		reach_m / maxf(planet_radius, 1.0), 0.0)
+
+
+## Every authored prop's own world direction, read off the SAME batches the
+## builders walk. The scatter law asks this before it plants a blocker, because
+## the village belt stands 240-320 m out -- outside the settlement reserve, so
+## the reserve cannot protect the ankh, the moon gate or the bout stones.
+## Returns one direction per authored beat (village belt, Concord pair, capitol
+## belt); a world with no prop belt simply gets an empty list.
+## THE BOOT-CLEAR REACH (one owner): the authored reaches are ANGULAR (the
+## planet-scale layout), but the prototype bench radius shrinks them to ~1 m,
+## dropping the ankh / moon gate / bout stones ON the spawn and wedging the
+## player inside their colliders. Pad every reach out to 8 m at bench scale so
+## clearance is scale-free in METERS; the planet keeps the authored layout.
+##
+## `_build_batch` and `structure_seats` BOTH read this, so the ground a prop
+## really stands on and the ground the scatter law keeps clear cannot drift.
+static func _reach_floor(planet_radius: float) -> float:
+	if planet_radius > 1000.0:
+		return 0.0  # the authored planet layout owns the reach
+	return maxf(0.0, 8.0 / maxf(planet_radius, 1.0))
+
+
+static func structure_seats(planet_radius: float) -> Array:
+	var out: Array = []
+	var spawn: Vector3 = TerrainGen.SPAWN_CENTER
+	var east: Vector3 = Vector3(0, 1, 0).cross(spawn).normalized()
+	var north: Vector3 = spawn.cross(east).normalized()
+	var reach_floor: float = _reach_floor(planet_radius)
+	for entry in VILLAGE_BATCH:
+		out.append(_seat_dir(spawn, east, north, float(entry[2]), float(entry[3]), reach_floor))
+	for entry in CONCORD_BATCH:
+		out.append(_seat_dir_meters(spawn, east, north, float(entry[2]), float(entry[3]), planet_radius))
+	var cap: Vector3 = TerrainGen.capitol_plaza_dir()
+	var cap_east: Vector3 = Vector3(0, 1, 0).cross(cap).normalized()
+	var cap_north: Vector3 = cap.cross(cap_east).normalized()
+	for entry in CAPITOL_BATCH:
+		out.append(_seat_dir(cap, cap_east, cap_north, float(entry[2]), float(entry[3]), reach_floor))
+	return out
+
+
 static func _build_batch(root: Node3D, center: Vector3, batch: Array,
 		planet_radius: float, surface_lift: float, walk_surface_h: Callable) -> void:
 	var east: Vector3 = Vector3(0, 1, 0).cross(center).normalized()
 	var north: Vector3 = center.cross(east).normalized()
-	# THE BOOT-CLEAR REACH (mirrors starter_village.build): the authored
-	# reaches are ANGULAR (the planet-scale layout), but the prototype
-	# bench radius shrinks them to ~1 m, dropping the ankh / moon gate /
-	# bout stones ON the spawn and wedging the player inside their
-	# colliders. Pad every reach out to 8 m at bench scale so clearance
-	# is scale-free in METERS; the planet keeps the authored layout.
-	var reach_floor: float = maxf(0.0, 8.0 / maxf(planet_radius, 1.0))
-	if planet_radius > 1000.0:
-		reach_floor = 0.0  # the authored planet layout owns the reach
+	# THE BOOT-CLEAR REACH, read from its one owner (`_reach_floor`), so a seat
+	# the builder walks and the seat the clearance keeps clear cannot drift.
+	var reach_floor: float = _reach_floor(planet_radius)
 	for entry in batch:
 		var kind: String = entry[0]
 		var pname: String = entry[1]
-		var bearing: float = deg_to_rad(float(entry[2]))
-		var reach: float = maxf(float(entry[3]), reach_floor)
-		var dir: Vector3 = (center + east * (reach * cos(bearing)) \
-			+ north * (reach * sin(bearing))).normalized()
+		var dir: Vector3 = _seat_dir(center, east, north, float(entry[2]), float(entry[3]), reach_floor)
 		var pos: Vector3 = dir * (planet_radius + surface_lift \
 			+ float(walk_surface_h.call(dir)))
 		var node: Node3D = _instantiate(kind, pname, pos, dir)
@@ -142,10 +192,7 @@ static func _build_batch_meters(root: Node3D, center: Vector3, batch: Array,
 	for entry in batch:
 		var kind: String = entry[0]
 		var pname: String = entry[1]
-		var bearing: float = deg_to_rad(float(entry[2]))
-		var reach_rad: float = float(entry[3]) / maxf(planet_radius, 1.0)
-		var dir: Vector3 = (center + east * (reach_rad * cos(bearing)) \
-				+ north * (reach_rad * sin(bearing))).normalized()
+		var dir: Vector3 = _seat_dir_meters(center, east, north, float(entry[2]), float(entry[3]), planet_radius)
 		var pos: Vector3 = dir * (planet_radius + surface_lift \
 				+ float(walk_surface_h.call(dir)))
 		var node: Node3D = _instantiate(kind, pname, pos, dir)

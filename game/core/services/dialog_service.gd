@@ -252,19 +252,43 @@ func has_dialogue(dialogue_id: String) -> bool:
 ## Fire a choice's action (before navigation). Non-NONE only; failures
 ## log but never block the tree (prd-dialogue sec. 5: actions are
 ## best-effort mutations the destination conditions then read).
+## The words a service refusal added during one action call, so a failed
+## action names its reason instead of a bare "FAILED" (round 75). Reads the
+## service's own last-refusal field, and only when it CHANGED -- a stale
+## refusal from an earlier action must not be blamed on this one.
+func _fresh_refusal(before: String) -> String:
+	var qs = _quest_svc()
+	if qs == null:
+		return ""
+	var now := ""
+	if "last_refusal" in qs:
+		now = str(qs.last_refusal)
+	if now == "" and "last_reset_refusal" in qs:
+		now = str(qs.last_reset_refusal)
+	return now if now != before else ""
+
+func _quest_refusal_now() -> String:
+	var qs = _quest_svc()
+	if qs == null:
+		return ""
+	if "last_refusal" in qs:
+		return str(qs.last_refusal)
+	return ""
+
 func _execute_choice_action(choice: Dictionary) -> void:
 	var at: int = choice.get("action_type", 0)
 	if at == 0:
 		return
 	var ad: Dictionary = choice.get("action_data", {})
 	var player_id := get_local_player_id()
+	var before := _quest_refusal_now()
 	var ok := execute_action(at, ad, player_id)
 	var _gl := _glog()
 	if _gl:
 		if ok:
 			_gl.info("DialogAction: choice fired type=%d dialogue=%s" % [at, _current_dialogue.id if _current_dialogue else "?"])
 		else:
-			_gl.warn("DialogAction: choice FAILED type=%d dialogue=%s" % [at, _current_dialogue.id if _current_dialogue else "?"])
+			_gl.warn("DialogAction: choice FAILED type=%d dialogue=%s (%s)" % [at, _current_dialogue.id if _current_dialogue else "?", _fresh_refusal(before)])
 
 ## Fire a node's action on advance-out of an auto-advance (choicesless)
 ## node. Closing nodes consolidate rewards this way (prd-dialogue sec. 5).
@@ -274,13 +298,14 @@ func _execute_node_action(node: Dictionary) -> void:
 		return
 	var ad: Dictionary = node.get("action_data", {})
 	var player_id := get_local_player_id()
+	var before := _quest_refusal_now()
 	var ok := execute_action(at, ad, player_id)
 	var _gl := _glog()
 	if _gl:
 		if ok:
 			_gl.info("DialogAction: node fired type=%d dialogue=%s" % [at, _current_dialogue.id if _current_dialogue else "?"])
 		else:
-			_gl.warn("DialogAction: node FAILED type=%d dialogue=%s" % [at, _current_dialogue.id if _current_dialogue else "?"])
+			_gl.warn("DialogAction: node FAILED type=%d dialogue=%s (%s)" % [at, _current_dialogue.id if _current_dialogue else "?", _fresh_refusal(before)])
 
 func execute_action(action_type: int, action_data: Dictionary, player_id: String = "") -> bool:
 	var DialogActionType = DialogueData.DialogActionType
@@ -290,11 +315,14 @@ func execute_action(action_type: int, action_data: Dictionary, player_id: String
 		DialogActionType.GIVE_QUEST:
 			var quest_id: String = action_data.get("quest_id", "")
 			if _quest_svc() and quest_id:
-				return _quest_svc().accept_quest(player_id, quest_id)
+				# The speaking body is the giver check's ONE input (round 75). A
+				# stand-in NPC that reuses this tree is not the authored giver,
+				# and an action fired outside a conversation passes nothing.
+				return _quest_svc().accept_quest(player_id, quest_id, _current_npc_id)
 		DialogActionType.COMPLETE_QUEST:
 			var quest_id: String = action_data.get("quest_id", "")
 			if _quest_svc() and quest_id:
-				return _quest_svc().turn_in_quest(player_id, quest_id)
+				return _quest_svc().turn_in_quest(player_id, quest_id, _current_npc_id)
 		DialogActionType.ABANDON_QUEST:
 			var quest_id: String = action_data.get("quest_id", "")
 			if _quest_svc() and quest_id:

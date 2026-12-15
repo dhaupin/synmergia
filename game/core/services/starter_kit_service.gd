@@ -235,7 +235,23 @@ func _give_starter_item(player_id: String, item_id: String) -> bool:
 				if inv.has_method("equip_direct") and inv.get_equipped_tablet() == null:
 					if inv.equip_direct(new_item, ItemScript.EquipSlot.TABLET):
 						return true
-			return inv.add_item(new_item)
+			var added: bool = inv.add_item(new_item)
+			# ARM THE HERO (round 97): a fresh body used to carry its only weapon
+			# in the BAG while its hand stayed empty -- measured on a live
+			# level-1 Warrior: the bag held `Soldier's Arming Sword (Recruit)` and
+			# every equipment row read `[Empty]`, so the first minute of play was
+			# "open the bag and equip this". The kit arms what it grants, into an
+			# EMPTY slot only: a hero already wearing something keeps their own
+			# choice, never the kit's. The tablet keeps its own door above (it is
+			# the interaction tool and soulbound).
+			if added and new_item.has_method("can_equip") and new_item.can_equip():
+				var wanted_slot: int = int(new_item.equip_slot)
+				if wanted_slot != int(ItemScript.EquipSlot.NONE) \
+						and inv.get_equipped(wanted_slot) == null:
+					var bag_slot: int = inv.find_item(str(new_item.id))
+					if bag_slot >= 0:
+						inv.equip_item(bag_slot, wanted_slot)
+			return added
 		else:
 			push_warning("StarterKitService: Player inventory not found: %s" % player_id)
 			return false

@@ -70,6 +70,14 @@ func _pm() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("PlayerManager")) if tree and tree.root else null
 
+func _entity_svc() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("EntityService")) if tree and tree.root else null
+
+func _world_service() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("WorldService")) if tree and tree.root else null
+
 ## The account store that carries "Auto-target on Attack". Tree-safe like the
 ## other accessors: script mode has no autoloads, and the resolver answers
 ## "off" rather than guessing when the store is absent.
@@ -244,6 +252,11 @@ func get_entity_by_id(entity_id: String) -> Node:
 ## ============================================================================
 
 var _highlight_mesh: MeshInstance3D = null
+## ONE material and ONE ring per manager. The builder used to allocate both on
+## every targeting update, which restarted the pulse tween each time and made
+## the ring strobe. The material's emission is the pulse's only subject now.
+var _highlight_material: StandardMaterial3D = null
+var _highlight_radius: float = -1.0
 var _highlight_tween: Tween = null
 var _highlight_pulse_enabled: bool = true
 var _highlight_layer: int = 0xFFFFFFFF  # Layer for highlights
@@ -320,6 +333,21 @@ func _connect_eventbus() -> void:
 
 const ResourceScan = preload("res://core/frame/srv/resource_scan.gd")
 
+## The DEFAULT schema for each entity type, by name. The type map answers
+## "what is an unregistered body of this type", so it must not depend on file
+## order: two schemas may share a type (a bout stone and a gateway are both
+## TELEPORT), and a scan-order winner would make `get_schema_for_entity_type`
+## answer whatever loaded last. A schema claims a type only if it is listed
+## here; every other schema is reached by its own id.
+const TYPE_DEFAULT := {
+	1: "player",
+	2: "enemy",
+	4: "npc",
+	8: "dwelling",
+	32: "gateway",
+	64: "loot",
+}
+
 func _load_schemas() -> void:
 	var schema_dir := "res://data/targets/"
 	# Export-safe scan: the pack stores .tres as .res + .tres.remap.
@@ -333,7 +361,8 @@ func _load_schemas() -> void:
 		var schema: TargetSchema = load(p)
 		if schema and schema.id != "":
 			_schema_cache[schema.id] = schema
-			_entity_type_to_schema[schema.entity_type] = schema.id
+			if String(TYPE_DEFAULT.get(schema.entity_type, "")) == schema.id:
+				_entity_type_to_schema[schema.entity_type] = schema.id
 			var _glt := _glog()
 			if _glt:
 				_glt.debug("TargetingManager: Loaded schema: " + schema.id)
@@ -486,10 +515,13 @@ func _register_default_actions() -> void:
 		func(src, tgt): return _action_use(src, tgt)
 	))
 
+	# A gateway is a world prop, not a peer: the targeting defaults
+	# (online+alive) refused every door with "Target is offline".
 	register_action(ActionDef.new(
 		"enter", "Enter", "",
 		ActionDef.ActionCategory.INTERACTION,
-		func(src, tgt): return _action_enter(src, tgt)
+		func(src, tgt): return _action_enter(src, tgt),
+		false, false
 	))
 
 	# === BOUT STONES (queue/lobby pass) ===
@@ -660,23 +692,69 @@ func _action_loot(_source_id: String, _target_id: String) -> Dictionary:
 func _action_use(_source_id: String, _target_id: String) -> Dictionary:
 	return {"success": true, "message": "Using...", "action": "use"}
 
-func _action_enter(_source_id: String, _target_id: String) -> Dictionary:
-	return {"success": true, "message": "Entering...", "action": "enter_gateway"}
+## Enter a gateway. The TARGETABLE owns the entry path: a bout stone opens its
+## own queue, and a registered world gateway travels through the one door
+## `WorldService.use_gateway` owns (the same call the player's click reaches).
+## A gateway that names no entry REFUSES by name -- "success with no effect"
+## is the one answer this verb must never give. Until 2026-12-11 this was an
+## echo stub, so every portal in the world answered "Entering..." and moved
+## nobody (`globe_player._activate_gateway_target` routes here).
+func _action_enter(source_id: String, target_id: String) -> Dictionary:
+	var data: Dictionary = get_targetable(target_id)
+	var node: Node = data.get("node", null) if not data.is_empty() else null
+	var actor := _entry_actor(source_id)
+	if node != null and is_instance_valid(node):
+		if node.has_method("gateway_entry"):
+			var own: Dictionary = node.call("gateway_entry", actor)
+			own["action"] = "enter_gateway"
+			return own
+		if node.has_method("attempt_queue"):
+			var queued: Dictionary = node.call("attempt_queue", actor)
+			queued["action"] = "enter_gateway"
+			return queued
+	var ws := _world_service()
+	if ws != null and target_id != "" and ws.has_method("get_gateway") and ws.has_method("use_gateway"):
+		if ws.call("get_gateway", target_id) != null:
+			if actor == null:
+				return {"success": false, "message": "No body to walk through gateway '%s'" % target_id}
+			var travel: Dictionary = ws.call("use_gateway", target_id, actor)
+			if travel.is_empty():
+				return {"success": false, "message": "Gateway '%s' is not a live door" % target_id}
+			var walked: bool = not bool(travel.get("refused", false))
+			travel["success"] = walked
+			travel["message"] = "Entering..." if walked else str(travel.get("reason", "Refused"))
+			travel["action"] = "enter_gateway"
+			return travel
+	return {"success": false,
+		"message": "Gateway '%s' names no entry path (no targetable body, no world door)" % target_id}
+
+## The body that walks: the named principal when the service knows it, else
+## the local player (the human click path passes no actor).
+func _entry_actor(source_id: String) -> Node:
+	var es := _entity_svc()
+	if source_id != "" and es != null and es.has_method("get_entity"):
+		var found = es.call("get_entity", source_id)
+		if found is Node and is_instance_valid(found):
+			return found
+	var pm := _pm()
+	if pm != null and pm.has_method("get_local_player"):
+		return pm.call("get_local_player")
+	return null
 
 
 ## Bout stones (S11): enqueue at the stone through its public queue
 ## surface. The stone toasts the lobby moment itself (queued / already
-## queued) so the result only needs success + echo.
-func _action_queue_bout(_source_id: String, target_id: String) -> Dictionary:
+## queued) so the result only needs success + echo. The body that queues is
+## the one that ASKED (`_entry_actor`), not always the local seat: an agent
+## acting as its own body must queue that body, the same law `enter` follows.
+func _action_queue_bout(source_id: String, target_id: String) -> Dictionary:
 	var node := get_entity_by_id(target_id)
 	if node == null or not is_instance_valid(node):
 		return {"success": false, "message": "Queue stone not found"}
 	if node.has_method("attempt_queue"):
-		var player: Node = null
-		if _pm() != null and _pm().has_method("get_local_player"):
+		var player: Node = _entry_actor(source_id)
+		if player == null and _pm() != null and _pm().has_method("get_local_player"):
 			player = _pm().get_local_player()
-		if player == null:
-			player = get_entity_by_id(_source_id)
 		var result: Dictionary = node.call("attempt_queue", player)
 		result["action"] = "queue_bout"
 		return result
@@ -1085,11 +1163,23 @@ func execute_action_on(action_id: String, target_id: String, actor_id: String = 
 	var action: ActionDef = _actions[action_id]
 	var who: String = actor_id if actor_id != "" else _local_player_id
 
-	# Permission check
+	# The self rule, at the DOOR as well as in the list: a stale chip (a role
+	# taken away, a target that became the reader) must be refused by name.
+	if is_self_target(target_id) and is_self_refused(action_id):
+		var self_sentence := "You cannot use %s on yourself." % str(action.name)
+		action_blocked.emit(action_id, target_id, self_sentence)
+		return {"success": false, "message": self_sentence, "code": "self_target",
+			"action": action_id}
+
+	# Permission check. The refusal NAMES the action and the level it needs, so
+	# a player reads why rather than a bare "Insufficient permissions".
 	var player_level := _get_player_permission_level(who)
 	if player_level < action.min_permission_level:
-		action_blocked.emit(action_id, target_id, "Insufficient permissions")
-		return {"success": false, "message": "Insufficient permissions"}
+		var sentence := "Insufficient permissions: %s needs permission level %d." % [
+			str(action.name), int(action.min_permission_level)]
+		action_blocked.emit(action_id, target_id, sentence)
+		return {"success": false, "message": sentence, "code": "INSUFFICIENT_PERMS",
+			"action": action_id, "required_level": int(action.min_permission_level)}
 
 	# Target online check
 	if action.requires_target_online:
@@ -1111,6 +1201,35 @@ func get_available_actions() -> Array[String]:
 		return []
 	return get_available_actions_for(_current_target.id)
 
+## THE SELF RULE. A body cannot moderate, administer, report, trade with, befriend,
+## ignore or follow ITSELF. Measured on a live frame (round 98): targeting the
+## hero opened a menu offering `Ban Player` on the hero -- an offline host holds
+## ADMIN, so the permission ladder alone offers every moderation verb. The rule
+## is authored HERE, in the one door every target UI reads, so the tooltip, the
+## context menu and the screen reader cannot each forget it.
+const SELF_REFUSED_ACTIONS := ["report", "trade", "whisper", "invite_party",
+	"invite_guild", "add_friend", "ignore", "follow", "view_character"]
+
+## Is this target the LOCAL body?
+func is_self_target(target_id: String) -> bool:
+	if target_id == "":
+		return false
+	if _local_player_id != "" and target_id == _local_player_id:
+		return true
+	var body = get_entity_by_id(target_id)
+	if body == null or _local_player_id == "":
+		return false
+	return str(body.get("entity_id")) == _local_player_id
+
+## May this action be aimed at yourself? Moderation and admin never; neither do
+## the verbs that need a SECOND body to act on.
+func is_self_refused(action_id: String) -> bool:
+	var action = _actions.get(action_id, null)
+	if action != null and (action.category == ActionDef.ActionCategory.MODERATION \
+			or action.category == ActionDef.ActionCategory.ADMIN):
+		return true
+	return SELF_REFUSED_ACTIONS.has(action_id)
+
 ## Get available actions for a specific target
 func get_available_actions_for(target_id: String) -> Array[String]:
 	# Must stay typed: _add_resurrect_action_if_applicable takes Array[String],
@@ -1122,13 +1241,16 @@ func get_available_actions_for(target_id: String) -> Array[String]:
 	var schema_id = target_data.get("schema_id", "")
 	var schema = get_schema(schema_id)
 
+	var self_target: bool = is_self_target(target_id)
 	if schema:
-		# Filter by permission
+		# Filter by permission AND the self rule
 		var player_level = _get_player_permission_level()
 		for action_id in schema.available_actions:
 			if not _actions.has(action_id):
 				continue
 			var action: ActionDef = _actions[action_id]
+			if self_target and is_self_refused(action_id):
+				continue
 			if player_level >= action.min_permission_level:
 				available.append(action_id)
 	else:
@@ -1136,6 +1258,8 @@ func get_available_actions_for(target_id: String) -> Array[String]:
 		for action_id in _actions:
 			var action: ActionDef = _actions[action_id]
 			var player_level = _get_player_permission_level()
+			if self_target and is_self_refused(action_id):
+				continue
 			if player_level >= action.min_permission_level:
 				available.append(action_id)
 
@@ -1488,6 +1612,169 @@ func _update_3d_highlight(target: TargetInfo) -> void:
 
 	_create_or_update_highlight_mesh(target_pos, highlight_color, highlight_size, target.entity_type)
 
+## THE RING'S SEAT AND ITS GLOW ARE NAMED LAW, not numbers in a builder.
+##
+## SEAT: a ring marks the ground a body stands on. A body's own position IS its
+## contact point (rounds 78/86 put every body on the DRAWN surface), so the ring
+## inherits that seat plus one named lift instead of re-deriving a ground height
+## here -- a second derivation is how two surfaces disagree.
+##
+## GLOW: the ring is unshaded on purpose (a decal must read at night), so its
+## emission is the only thing between it and a bright blob. It used to pulse to
+## 3.0 while the builder below re-called `_start_highlight_pulse()` on every
+## targeting update; the 800x450 night frame read a solid glowing GREEN ellipse
+## over the grass with no shadow. Emission now lives between 0.9 and 1.5, the
+## ink is 0.30 alpha, and the pulse is started ONCE.
+##
+## WHY THOSE NUMBERS (round 99): a 13.4 m target showed NO ring in a night frame.
+## The ring is a flat annulus at 0.22 alpha whose glow sat at 1.0, so its composed
+## pixel over the measured night ground ((22,40,30), luma 0.131) was 2.08x that
+## ground -- below the 2.3x a decal needs to read on a dark plain, and its band
+## was only 16 % of the radius, so at 13 m it was a hairline. The ink is now the
+## ceiling the 0.3 decal law allows, the pulse runs 0.9..1.5 (the sibling
+## `test_world_labels` glare ceiling), and the band is 22 % -- composed pixel
+## 2.45x..2.58x the night ground, 38 % thicker, with the one-mesh / one-tween law
+## untouched.
+## The ring's band as a fraction of its radius: a hairline at 16 % vanished on a
+## 13 m target, so it carries 22 % of the radius as ink.
+const HIGHLIGHT_BAND := 0.22
+## 0.29, not 0.30: the decal law's ceiling is `<= 0.3`, and a float32 0.30 lands
+## a hair ABOVE the double 0.3 the sibling gate compares against (measured: the
+## built material read 0.30 and `test_world_labels` failed the ceiling by an
+## epsilon). The ink is the allowance minus one step, not a broken law.
+const HIGHLIGHT_LIFT := 0.08
+const HIGHLIGHT_ALPHA := 0.29
+const HIGHLIGHT_EMISSION := 1.5
+const HIGHLIGHT_PULSE_LOW := 0.9
+const HIGHLIGHT_PULSE_HIGH := 1.5
+
+## The measured night ground the ring must beat (the grass lane's own reading,
+## sRGB 8-bit: (22,40,30)). A decal's floor is a RATIO against its ground, not a
+## constant, so a brighter world raises the bar with it.
+const NIGHT_GROUND := Color(22.0 / 255.0, 40.0 / 255.0, 30.0 / 255.0)
+## The composed pixel of the ring: an unshaded albedo (colour at HIGHLIGHT_ALPHA)
+## plus its emission, blended over `ground` at that alpha. Used by the gate and
+## by `ring_read_ratio` so a future ink change is judged against the same law.
+static func ring_pixel(color: Color, emission: float, alpha: float = -1.0,
+		ground: Color = NIGHT_GROUND) -> Color:
+	var ink := Color(
+		minf(1.0, color.r * (1.0 + emission)),
+		minf(1.0, color.g * (1.0 + emission)),
+		minf(1.0, color.b * (1.0 + emission)), 1.0)
+	var ink_alpha: float = HIGHLIGHT_ALPHA if alpha < 0.0 else alpha
+	return ground.lerp(ink, ink_alpha)
+
+## How many times the night ground's own luma this ink reads at `emission`.
+## `alpha` is the ink's own alpha, so the gate can measure the ink this change
+## replaced against the SAME floor (a default of -1 means the live constant).
+static func ring_read_ratio(color: Color, emission: float, alpha: float = -1.0,
+		ground: Color = NIGHT_GROUND) -> float:
+	return ring_pixel(color, emission, alpha, ground).get_luminance() / maxf(ground.get_luminance(), 0.0001)
+
+## THE RING MUST READ ON GRASS IN DAYLIGHT TOO (round 101).
+##
+## Round 99 graded ONE ink -- `Color(0.2, 0.9, 0.3)`, a green this game never
+## ships -- and passed it against the NIGHT ground. The ink a live enemy target
+## actually gets is `target_enemy.tres`'s `Color(1.0, 0.2, 0.2)`, and a look lane
+## proved it does not read: a targeted dummy 9.4 m away showed no ring, and a
+## red ink at 0.29 alpha over grass composites to a muddy brown. Two things were
+## wrong, and they are fixed together:
+##
+##   1. THE FLOOR WAS NOT ACHIEVABLE BY A SATURATED HUE. At the decal alpha the
+##      composed pixel can move at most 29 % toward the ink, so reaching 2.3x a
+##      dark ground needs an ink luma >= 0.76 -- only a near-white can. A red
+##      ring therefore CANNOT pass, and no amount of tuning would fix it.
+##   2. THE GATE NEVER ASKED ABOUT THE DAY. The player fights in daylight; a
+##      ring that reads at night and reads as a brown smudge at noon is not a
+##      ring. There is no day ground in the night law at all.
+##
+## The law is now: the AUTHORED hue names the identity, and `highlight_ink()`
+## lifts it to the luma floor before it is ever drawn, so every shipped schema
+## passes against BOTH grounds. Red is a pale pink ring; that is the price of
+## alpha 0.29 and it is visible, which a muddy brown is not.
+##
+## The day ground is the grass lane's own daylight reading (sRGB (120,124,87));
+## the night ground is its night reading (22,40,30). Both are RATIOS, so a
+## brighter world raises the bar with it.
+const DAY_GRASS := Color(120.0 / 255.0, 124.0 / 255.0, 87.0 / 255.0)
+## The ink's own luma floor. Chosen so a saturated hue (red 0.365) lifts by a
+## small, named whiten, and so the composed pixel clears the night floor at the
+## pulse's dimmest -- measured 2.49x for red, 2.65x for gold, 2.61x for blue.
+const HIGHLIGHT_INK_MIN_LUMA := 0.55
+## A decal reads on a dark field at 2.3x its ground luma (round 99's reading).
+const RING_NIGHT_FLOOR := 2.30
+## In daylight the ground is already bright, so luminance can only rise a
+## little: a ring reads by BEING a different colour, not by being brighter.
+## Measured across every shipped schema: 1.23x..1.32x the grass luma, with one
+## channel 21..49 levels off the grass. The floors are the smaller of those.
+const RING_DAY_LUMA_FLOOR := 1.15
+const RING_DAY_CHANNEL_FLOOR := 20.0
+## The ring's own apparent size, used to say WHY the ink has to carry: a band
+## thinner than a few pixels cannot be seen whatever its colour.
+static func ring_band_px(distance_m: float, size_m: float,
+		frame_h: int = 450, v_fov_deg: float = 75.0) -> float:
+	if distance_m <= 0.0:
+		return 0.0
+	var px_per_m: float = float(frame_h) / (2.0 * distance_m * tan(deg_to_rad(v_fov_deg) * 0.5))
+	return maxf(size_m * HIGHLIGHT_BAND, 0.02) * px_per_m
+
+## Lift an authored ink to the luma floor WITHOUT losing its hue. `lerp` toward
+## white is the only mix that raises luma monotonically, and its amount has a
+## closed form: luma(c + t*(1-c)) = Lc + t*(1-Lc).
+static func highlight_ink(authored: Color) -> Color:
+	var c := Color(authored.r, authored.g, authored.b, 1.0)
+	var luma: float = c.get_luminance()
+	if luma >= HIGHLIGHT_INK_MIN_LUMA:
+		return c
+	var t: float = clampf((HIGHLIGHT_INK_MIN_LUMA - luma) / maxf(1.0 - luma, 0.0001), 0.0, 1.0)
+	return Color(c.r + (1.0 - c.r) * t, c.g + (1.0 - c.g) * t, c.b + (1.0 - c.b) * t, 1.0)
+
+## How far, in 8-bit levels, the ring's composed pixel moves the WORST channel
+## off the grass it lies on. A ring reads in daylight by being a different
+## colour, so this is the separation law (a blue ring barely brightens grass but
+## moves its blue by ~49 levels).
+static func ring_day_separation(color: Color, emission: float, alpha: float = -1.0) -> float:
+	var pixel: Color = ring_pixel(color, emission, alpha, DAY_GRASS)
+	var worst: float = 0.0
+	for delta in [absf(pixel.r - DAY_GRASS.r), absf(pixel.g - DAY_GRASS.g), absf(pixel.b - DAY_GRASS.b)]:
+		worst = maxf(worst, float(delta) * 255.0)
+	return worst
+
+## The day counterpart of `ring_read_ratio`.
+static func ring_day_ratio(color: Color, emission: float, alpha: float = -1.0) -> float:
+	return ring_pixel(color, emission, alpha, DAY_GRASS).get_luminance() / maxf(DAY_GRASS.get_luminance(), 0.0001)
+
+## The up a ring seats on: the body's own radial (a globe position's own normal),
+## or world +Y when the position has no direction (the origin). ONE reader, so
+## the ring's seat and its plane can never disagree about which way is up.
+static func highlight_up(body_position: Vector3) -> Vector3:
+	if body_position.length_squared() < 0.000001:
+		return Vector3.UP
+	return body_position.normalized()
+
+## Where a ring sits for a body at `body_position` (its own contact point).
+## The lift runs along the body's OWN up -- the radial on the globe -- never
+## world +Y: away from the pole, a world-Y lift slides the decal along the
+## radial's tangent component, so the ring leaves the contact point it marks
+## (measured at 45 deg north, the radial is (0.707, 0.707, 0): a world-Y lift is
+## 0.0566 m along the radial and 0.0566 m sideways, a 45 deg miss).
+static func highlight_seat(body_position: Vector3) -> Vector3:
+	return body_position + highlight_up(body_position) * HIGHLIGHT_LIFT
+
+## THE RING LIES IN THE GROUND'S OWN PLANE. The mesh is an annulus in local XZ
+## with +Y as its normal, and the world is a SPHERE, so a ring rotated by
+## nothing is parallel to the ground only at the +Y pole: everywhere else it
+## cuts into the terrain and disappears. The basis maps the mesh's +Y to the
+## body's own radial `up`, so the decal is tangent at every seat -- the same
+## frame `Spherical.tangent_east_north` gives the compass and the props.
+static func highlight_basis(body_position: Vector3) -> Basis:
+	var up: Vector3 = highlight_up(body_position)
+	var hint: Vector3 = Vector3(0, 1, 0)
+	if absf(up.dot(hint)) > 0.999:
+		hint = Vector3(1, 0, 0)
+	var east: Vector3 = (hint - up * hint.dot(up)).normalized()
+	return Basis(east, up, east.cross(up))
+
 ## Create or update highlight mesh
 func _create_or_update_highlight_mesh(position: Vector3, color: Color, size: float, entity_type: int) -> void:
 	var world_root := _get_world_root()
@@ -1503,21 +1790,43 @@ func _create_or_update_highlight_mesh(position: Vector3, color: Color, size: flo
 		_highlight_mesh = MeshInstance3D.new()
 		_highlight_node.add_child(_highlight_mesh)
 
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = color
-	material.emission_enabled = true
-	material.emission = color
-	material.emission_energy_multiplier = 2.0
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.albedo_color.a = 0.3
-
-	var mesh := _create_ring_mesh(size)
-	_highlight_mesh.mesh = mesh
-	_highlight_mesh.material_override = material
-	_highlight_node.global_position = Vector3(position.x, position.y + 0.05, position.z)
+	if _highlight_material == null or not is_instance_valid(_highlight_material):
+		_highlight_material = StandardMaterial3D.new()
+		_highlight_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_highlight_material.emission_enabled = true
+		_highlight_material.emission_energy_multiplier = HIGHLIGHT_EMISSION
+		_highlight_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		# A DECAL IS NOT A SOLID: it must not vanish because the camera is on
+		# the other side of it. The ring's winding (IcosahedralFaces.front_order
+		# with outward = +Y) and Godot's clockwise-front rule disagree in the
+		# comment above it, and a live 800x450 frame at 4.6 m (targeted dummy,
+		# nameplate and HP bar up) showed NO ring -- the cull test this material
+		# never had. CULL_DISABLED settles the winding question at the one place
+		# it can be settled, and costs one extra draw of a 64-triangle annulus.
+		_highlight_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_highlight_mesh.material_override = _highlight_material
+	# A ring is ONE colour and ONE radius for its whole life; only the target's
+	# identity changes, so the mesh is rebuilt on a radius change and never per
+	# frame (the old code allocated a material AND a 32-segment ArrayMesh on
+	# every targeting update, then restarted the pulse tween on each one).
+	# THE INK IS LIFTED HERE, NOT BY THE SCHEMA. The authored colour names the
+	# identity (enemy red, NPC gold, player blue) and `highlight_ink` raises it
+	# to the luma floor, because a saturated hue at 0.29 alpha cannot clear the
+	# night floor on its own (see the law above the constants). One law, every
+	# schema, both grounds.
+	var ink: Color = highlight_ink(color)
+	_highlight_material.albedo_color = Color(ink.r, ink.g, ink.b, HIGHLIGHT_ALPHA)
+	_highlight_material.emission = ink
+	if _highlight_mesh.mesh == null or not is_equal_approx(_highlight_radius, size):
+		_highlight_mesh.mesh = _create_ring_mesh(size)
+		_highlight_radius = size
+	# Position AND plane: the ring is tangent to the ground at its seat, so a
+	# body on a slope (or anywhere off the pole) is marked by a ring that lies
+	# ON the ground instead of cutting into it.
+	_highlight_node.global_transform = Transform3D(highlight_basis(position), highlight_seat(position))
 	_highlight_node.visible = true
-	_start_highlight_pulse()
+	if _highlight_tween == null or not _highlight_tween.is_valid():
+		_start_highlight_pulse()
 
 ## Create the ring mesh for the target highlight: a flat annulus in the XZ
 ## plane, read from ABOVE. Two rims share one index scheme -- 0..segments is
@@ -1538,7 +1847,7 @@ func _create_ring_mesh(radius: float) -> ArrayMesh:
 	var colors := PackedColorArray()
 
 	var segments := 32
-	var band: float = maxf(radius * 0.16, 0.02)
+	var band: float = maxf(radius * HIGHLIGHT_BAND, 0.02)
 	var inner: float = maxf(radius - band, radius * 0.4)
 	for i in range(segments + 1):
 		var angle := TAU * i / segments
@@ -1572,20 +1881,23 @@ func _create_ring_mesh(radius: float) -> ArrayMesh:
 	return array_mesh
 
 ## Start highlight pulse animation
+## Start the pulse ONCE. A second call while the loop is alive is a no-op: the
+## old code killed and rebuilt the tween on every targeting update, which is a
+## strobe (and a new object) at the frame rate.
 func _start_highlight_pulse() -> void:
 	if not _highlight_pulse_enabled or not _highlight_mesh:
 		return
-
-	if _highlight_tween:
-		_highlight_tween.kill()
-
-	_highlight_tween = create_tween()
-	_highlight_tween.set_loops()
+	if _highlight_tween != null and _highlight_tween.is_valid():
+		return
 
 	var mat := _highlight_mesh.material_override as StandardMaterial3D
-	if mat:
-		_highlight_tween.tween_property(mat, "emission_energy_multiplier", 3.0, 0.5)
-		_highlight_tween.tween_property(mat, "emission_energy_multiplier", 1.5, 0.5)
+	if mat == null:
+		return
+	mat.emission_energy_multiplier = HIGHLIGHT_EMISSION
+	_highlight_tween = create_tween()
+	_highlight_tween.set_loops()
+	_highlight_tween.tween_property(mat, "emission_energy_multiplier", HIGHLIGHT_PULSE_LOW, 0.5)
+	_highlight_tween.tween_property(mat, "emission_energy_multiplier", HIGHLIGHT_PULSE_HIGH, 0.5)
 
 ## Stop highlight pulse
 func _stop_highlight_pulse() -> void:

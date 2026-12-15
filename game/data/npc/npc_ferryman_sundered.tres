@@ -24,5 +24,6 @@ includes = [
   {"type": "dialogue", "dialogue_id": "sundered_ferry_talk"},
   {"type": "offering", "ref_id": "ferry_dock_service"},
   {"type": "offering", "ref_id": "ferry_passage_sundered"},
-  {"type": "offering", "ref_id": "shoal_freight_quests"}
+  {"type": "offering", "ref_id": "shoal_freight_quests"},
+  {"type": "offering", "ref_id": "gull_island_quests"}
 ]

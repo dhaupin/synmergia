@@ -117,6 +117,60 @@ changes is only WHO TAKES THE PICTURE. Choose a mode by whether you need pixels.
 | **dev container (noVNC)** | a person clicking in a browser tab | the X display | PrintScreen writes `game/captures/screenshots/` |
 | **browser / wasm** | the shipped client | in-page engine, or eyestruct from outside | `mode: "image"`, `provider: "engine"` / `"eyestruct"` / `"session"` |
 
+**A rig walks with `walk_to` -- and that is the ONLY copy of the walk law.**
+Closing a 20-50 m gap used to be the client's job: `move` holds a stick and
+`look` turns, and a rig had to run the homing loop itself. The door now owns
+that loop once: `act {"id": "walk_to", "value": {"npc":
+"npc_banker_village", "stand": 2.5}}` (or `handle`/`at`). It aims with the
+BODY's own `facing_yaw`, holds the body's own stick, and ANSWERS ON ARRIVAL --
+`arrived`, `distance_m`, `stand_m` -- or by name (`stalled`, `timed out`),
+inside a bounded budget. Every ending releases the stick AND restores the input
+source, so a human body reads its keyboard again.
+
+Round 110 found THREE copies of that law -- the door, `test_walk_stall`'s own
+`_steered_walk`, and `session.mjs`'s `approach` -- and they had already drifted
+(the flat-sample count was 6, 3 and 2). Both copies are gone: the gate drives
+the door through `submit`/`poll`, and `approach` asks the door for a walk
+(`walk_to` with the target's handle) before it casts. Three things the fold
+measured in the owner, so keep them:
+
+- **A stall is the ABSENCE OF NEW GROUND, not a small change of gap.** A body
+  pressed into a wall bounces (0 -> 2.87 -> 0 -> 1.4 m/s), so the gap jitters
+  past a flat threshold and no stall is ever seen. `WALK_PROGRESS_M` (0.05)
+  must be BEATEN within `WALK_STALL_MS` (900) or a side-step starts.
+- **A side-step ends on DISTANCE, not a clock** (`WALK_DETOUR_M` 2.5): at 12 fps
+a 600 ms hold was 0.7 m of travel, which cannot clear anything.
+- **The side is COMMITTED once per walk** (`job["detour_side"]`). Alternating
+  +/-55 deg walks out and back to the same stall.
+- **The stall clock is PAUSED while a side-step is armed.** A side-step does not
+  close the gap on purpose, so counting it as a stall RESTARTED the leg every
+  `WALK_STALL_MS` from wherever the body had got to: the folded gate spent 10 of
+  its 10 allowed side-steps on one 12 m wall. A leg now runs to its own 2.5 m
+  and the stall clock restarts when the walk re-aims -- the same wall takes 3.
+  `test_walk_stall` asserts the HEADROOM (`DETOUR_HEADROOM`), so a walk that is
+  back on the ceiling fails the gate instead of flaking on a slower host.
+- **Past about two legs of clear ground the bound is the CLOCK, not the count.**
+  Round 113 measured the 12 m wall on the gate's own flat line (same seat, same
+  6 m of ground, only the width changed), twice: 4-5 side-steps of the 10
+  allowed, ~25 s of the 25 s ceiling, the gap 6.0 -> 4.4 m and ~1.1 m of lateral
+  travel per side-step, ending `timed out`. The numbers move a little per host;
+  the SHAPE does not. The 3 m wall on the same line takes 3 side-steps and
+  arrives. Two
+  experiments failed and were reverted: a FIXED heading (the side-step becomes a
+  straight line and the body leaves the mark -- the 3 m wall stopped arriving)
+  and 90 deg (full slide, no inward pressure: the gap only grew). So the honest
+  bound is "a wall whose half-width is ~2 side-steps of clear ground"; wider
+  ends by name. A `timed out` answer now carries `samples`/`detours` -- without
+  them a timeout cannot say whether the law stalled once or spent its budget.
+  `test_walk_stall`'s E stage stages the 12 m wall and pins the SHAPE of that
+  answer (in budget, by name, within the bound, never through the wall), not a
+  verdict, so a law that clears it still passes.
+
+`test_agent_walk_to` (the verb's own legs) and `test_walk_stall` (the negative
+control plus arrival round a staged wall) are the gates. The browser client
+reaches the same verb through `SynmergiaAgent.submit`/`poll`/`drop`, so it grows
+no homing loop of its own.
+
 **1. Headless -- fast, honest, blind.**
 
 ```bash
@@ -466,6 +520,15 @@ next to a styled one. The audit and the migration ladder live in
   look). `virtual_joystick`'s circular drag handles are the one exemption,
   marked `# ui-button-exempt: <reason>`. High contrast is a PALETTE: re-run
   the factory with `high_contrast = true`, never rebuild the styleboxes.
+- **A shop says the PRICE, even when it refuses.** The vendor's info line used
+  to swap the price for the till's refusal ("requires level 7"), so a level-1
+  hero could read no price anywhere in the shop. The price and the total now
+  own the info line and the refusal follows on its own caption line
+  (`RefusalLabel`), one line each and ellipsised, so a sentence can never push
+  a price off the board. And a trade's CEILING is one STACK: the stepper's
+  maximum is `min(shelf stock, ware stack_size)` (`ShopUI.trade_ceiling`),
+  because an unlimited vendor stocks 9999 -- a number no hand reaches and no
+  stack holds. `test_shop_pane` legs I/J gate both.
 - **Every box comes from `ui_styles.gd`.** No `StyleBoxFlat.new()` exists in
   `ui/` outside that file -- a panel is `create_panel_style`, a dot / tinted
   row / bar trough drawn as a Panel is `create_solid_style`, and radius takes a
@@ -515,6 +578,212 @@ next to a styled one. The audit and the migration ladder live in
   in-page `wait_for` calls every 25 ms. Any future prune must be provable the
   same way -- a cheap heuristic here silently drops rows a screen reader
   needed. `test_a11y_surface_rows` is the gate.
+
+- **A synthesized click hit-tests at its POINT, not at the pointer.** The guard
+  in `A11yService._synthesize_click` reads `gui_get_hovered_control()`, which is
+  the control under the human's mouse. Pushing the press at the target's centre
+  without moving the hover first refused every target but the one the pointer
+  happened to sit on (round 111: the vendor's first cell selected and the rest
+  did nothing). The click now pushes an `InputEventMouseMotion` at the point
+  first -- what a real pointer does before it clicks -- so the guard still
+  refuses a click an overlay would eat, and no longer refuses a click that is
+  merely elsewhere on the screen. `test_a11y_click_point` is the gate, and it
+  pins both halves: the far cell's handler runs, the overlay still swallows.
+
+- **A pane's seat has TWO producers: the window's size and the Interface Scale.**
+  `content_scale_factor` changes the canvas without changing the window's pixel
+  size, so `root.size_changed` never fires for a zoom. `GraphicsService` emits
+  `canvas_scale_applied(scale)` from the one place that applies it, and `UIPanel`
+  queues the same deferred re-seat for both causes (`_queue_reseat`). A new cause
+  of a new box must join that path, not add a second one. `test_panel_reseat` is
+  the gate: one resize leg and one zoom leg, each asserting the seat the NEW
+  canvas asks for.
+
+- **A saved choice is a PALETTE KEY, and it is saved TWICE.** The player's title
+  colour was a pane-local `Color` seeded from a private table of eight literals:
+  it repainted one pane, a reopen read the seed again, and no colour ever
+  reached the world. A choice is now a key into `UIStyles.COLORS` stored by the
+  service that owns it (`TitleService.title_color_key`), read through ONE
+  function (`UIStyles.title_color(key)`, which falls back on an unknown key
+  because a missing palette key is a runtime error). Saving it means two things,
+  and a change must do both: put it in the record (`set_` + `_persist_`) AND
+  write through a NAMED store listed in `BackendFactory.DURABLE_STORES` -- the
+  unnamed `"default"` store is plain memory on a memory backend, so a correct
+  save still died with the process, which is what a restart measured. The row
+  also leads with a DEFAULT stop (`""`), because a choice with no way back is a
+  trap. `test_title_color_law` is the gate.
+
+- **A damage school's ink is a PALETTE entry, resolved through ONE reader.**
+  `DamageNumbers` carried a private four-key table of raw `Color()` literals, so
+  fire, frost, lightning, poison, arcane, holy and shadow all drew the physical
+  red -- a fireball was indistinguishable from a sword. `UIStyles.school_color
+  (school)` is the only reader: it resolves the authored spelling through
+  `StatId.canonical_school` (so `magic` is magical), then `SCHOOL_COLOR_KEYS`,
+  then falls back to the muted `text_secondary` -- NOT to a school's red, because
+  an unknown school must not claim a school it is not. The key map covers the
+  nine canonical schools plus every extra spelling the content authors (`true`,
+  `nature`, `reflected`); `test_damage_school_ink` scans `res://data` for both
+  `school =` and `damage_type =` so a new spelling in a `.tres` fails the gate
+  instead of drawing an unknown ink. A hit with no authored school is physical.
+
+- **A dead predicate is DELETED, and a law has ONE owner.**
+  `CharacterClass.can_equip_item()` had no caller AND compared `equip_slot` (an
+  int enum) to the slot NAME strings, so every branch fell through and it
+  answered `true` for everything -- a second copy of the wear law that could only
+  ever lie. The wear law is `Item.wear_refusal(body)`; the class declares no
+  equip predicate, and `test_gear_equip_path` fails if one grows back. Same test
+  for a helper: no caller plus no truth is a deletion, not a TODO.
+
+- **An offering record is worth the door behind it.** Four
+  `data/npc_offerings` records named an id that nothing opened: a second General
+  Store no NPC referenced (the level gate graded the dead copy), two bench
+  services with no `CraftingService` leg and no host NPC, and a dialogue wrapper
+  whose id the elder inlines. The rule: a service offering must reach a door that
+  reads the record's OWN fields -- the bench now opens at the record's
+  `service_params.station` instead of station 0, where a forge recipe never
+  lists. `test_offering_doors` opens each record through its real door. And a
+  `.tres` change moves the generated `src/data/godot_data.json` with it
+  (`npx tsx scripts/sync_godot_data.ts`), or the web mirror keeps a record the
+  game deleted.
+
+- **A CanvasLayer Control draws in CANVAS space; a camera unprojects in
+  VIEWPORT space -- and a frame is WINDOW pixels.** The project stretches a
+  1280x720 canvas into the window, so at an 800x450 glass the capture is 800x450
+  pixels while every rect a leg authors is in canvas units. `probe_hud_pixels`
+  measured a band around a body at canvas (640, 206) at frame pixel (640, 206),
+  read 0 ink for a float that had really drawn, and looked like a drawing bug.
+  The fix is in the MEASUREMENT: `_shot` scales the copy the legs grade back to
+  the canvas (NEAREST, because the ink legs compare a glyph core with an
+  authored colour) and leaves the saved PNG at the frame's own size, because
+  the PNG is the receipt. Any future pixel gate that samples a rect has to say
+  which space that rect is in.
+
+- **A body derives its own up from its SEAT, and a receipt is staged where a
+  PLAYER stands.** Two orientation bugs in the same round had one shape: a law
+  applied at placement instead of on the body. `GlobeWorld._align_radial` wrote
+  a LOCAL basis, so the nine capitol NPCs reparented under
+  `capitol_monolith` (whose own node basis is a tangent frame) composed the
+  monolith's rotation and stood **87.1-87.3 deg off their own radial** while the
+  eight village bodies measured 0.0 deg; `NPCEntity` now stands each body on its
+  own radial on its first physics frame (`stand_on_radial`), the same one-frame
+  stand `Enemy._stand_at_rest` does, so parenting cannot tilt a body.
+  Round 119 found the LAST body with no up of its own: the HERO's, measured
+  **88.2 deg off its radial** at a boot seat, because the globe player set
+  `up_direction` to the radial and never a basis -- a body lying on its side
+  under a level camera, which reads as an NPC on the ground in every frame. The
+  basis math is now one owner, `SeatLaw.stand` / `SeatLaw.tilt_deg`
+  (`core/world/seat_law.gd`): `NPCEntity.stand_on_radial` and
+  `GlobePlayer._physics_process` both call it, and `test_body_seat_law`
+  measures the hero at 0.00 deg (its negative control at 88.2).
+  The other shape: the round-117 receipt frames showed the training dummy on its
+  side, and the DUMMY WAS FINE -- `probe_hud_pixels` spawned it at the WORLD
+  ORIGIN, ~28 m under the spawn plaza, then moved the camera onto a dummy that
+  has no look law. A pixel receipt must be staged on the ground a player walks,
+  from a camera at a player's eye, or it proves a view nobody plays; the probe
+  now seats the body 3.5 m in front of the DRAWING camera (not the body's own
+  -Z, which is not the camera's forward once the pivot carries an orbit yaw) and
+  leg 5.3e fails unless the body is 0.2-4 m above and 2-12 m from that camera.
+  Round 120 added the CAMERA half of the same law. The round-119 proof frames
+  were shot by a throwaway probe camera, and they read as "the whole world is on
+  its side": a camera a probe builds has no level law, so its roll is free. The
+  player's camera is the pivot (`Basis(east, up, -north)`, yawed around `up`,
+  pitched around its own x -- it cannot roll), measured at **0.000 deg** at rest,
+  after a 90 deg yaw and after a 34.4 deg pitch. A frame is a receipt only of the
+  camera it was shot from: photograph through
+  `get_viewport().get_camera_3d()` (the body's own pivot camera), never a camera
+  the receipt adds. `test_world_orientation` is the gate: camera roll in three
+  orbit states, the hero and its model, all 17 live NPCs, the wildlife and the
+  drawn props, each against its own radial, with a 90 deg negative control.
+  A small-globe boot (100 m) is a fine stage for the HERO but NOT for content
+  bodies: the town roster is authored in metres on the 20 km sphere, so on a
+  100 m globe it lands ~600 m out and measures 82-140 deg off a radial it does
+  not stand on. Stage a body where the world really seats it.
+  Round 120 also settled WHERE a planet frame comes from: presence, never value.
+  The old laws treated `planet_center == Vector3.ZERO` as "no planet frame", so
+  on a globe whose centre IS the origin (the 1200 m moon, the 100 m bench) every
+  wildlife body stood on world +Y and lay down.   `SeatLaw.planet_owner` answers
+  the frame in ONE order -- the nearest ANCESTOR declaring `planet_center` (the
+  world owns the frame), then a copy the body carries itself, then the session's
+  local body -- and `SeatLaw.planet_up` is the ONE up every body reads. Round 121
+  finished that fold: `NPCEntity.surface_up` was a full SECOND copy of the rule
+  (read through the local player) and it still treated a zero centre as "no
+  frame"; `GlobeWorldPlayer.planet_up` read its own centre too. Both call the law
+  now, and `test_moon_seat` proves it on the zero-centre globe: the 1200 m moon,
+  centre `(0,0,0)`, three real wildlife templates seated on its equator stand
+  **0.00 deg** off their radial with a **90.0 deg** negative control. The hero's pivot has one builder too
+  (`_place_camera_pivot`), called by the spherical AND the planar branch: the
+  planar branch used to return before the stand and the pivot rebuild, so a room
+  kept the globe seat's tilt. Round 122 added the OTHER half of the same law: a
+  PLANAR room has no planet frame at all. `Entity.planar_seat` is the one
+  declaration (set by `SpawnService._declare_room_frame` -- which asks
+  `ZoneManager.is_room_zone` and calls `ZoneManager.declare_room_frame`, ONE
+  owner for both the spawn door and the seat door -- and by `ArenaInstance`'s
+  own root), and `SeatLaw.planet_owner` stops its ancestor walk there. The defect it fixes was
+  measured: the spawn doors parent under `current_scene`, so a dungeon boss
+  hosted in the globe scene inherited the globe's radial and stood **90.0 deg**
+  off its own room floor; with the declaration it stands **0.00 deg**, and the
+  same body WITHOUT it still measures **90.0 deg** (fails-first). The family
+  gates are `test_underworld_seat` (wildlife off the pole, **0.00 deg**, control
+  **90.0**), `test_instance_seat` (three rooms, every body **0.00 deg** off +Y)
+  and `test_dungeon_seat` (two rooms, nine bodies **0.00 deg**), beside
+  `test_world_orientation` and `test_moon_seat`.
+  Round 123 finished the law for the PLAYER, the one body a room never spawns.
+  A joined hero keeps rendering as a child of the globe scene (the
+  floating-origin anchor) and a dungeon has no room NODE, so the door that
+  seats the body declares the frame ON the body
+  (`ZoneManager.seat_in_instance` -> `_declare_room_frame`) and `entity_exit_zone`
+  drops it. Measured on ONE real player body in a real globe scene, before and
+  after the seat: **90.0 deg** off the room floor, then **0.00 deg**, then
+  **90.2 deg** again after the exit. A JOIN ALONE must declare NOTHING: the
+  Rooms board's join only books a roster, and the round-123 eyes caught that
+  shape as a live fall (a hero declared to be in a room it was not in stood on
+  +Y over the globe and fell out of the world). The same round fixed the room's
+  GRAVITY SIGN: the planar branch subtracted `Vector3.DOWN * gravity_force`,
+  i.e. it ACCELERATED a moved-in hero upward (measured: y 2 -> 64.9 m in 150
+  frames, never landing); it now pulls along `-up`, the same shape the radial
+  branch has. `test_dungeon_seat` P legs and `test_instance_seat` S10 legs pin
+  both halves (fails-first included) on real bodies in a real globe scene.
+  Round 124 gave that door its LIVE caller and found the rest of the law around
+  it. `InstanceService.join_dungeon` (the Rooms board's Join) seats every body it
+  admits at the room's derived seat, so a player really lands on the floor. A
+  ROOM NEEDS A FLOOR: a dungeon is a zone record with no scene, so the body put
+  on the floor line fell out of the world (measured y -4.6 -> -71.6, `is_on_floor`
+  false) -- `ZoneManager.create_instance` now builds the room's own slab, and
+  ONLY for a dungeon room, because an arena room is a scene with its own floor
+  and the first cut of that law laid a 240 m invisible plate 2 m over the spawn
+  village. `seat_in_instance` is now the whole door: it refuses a body with no
+  id by name (a plain `Node3D` used to raise an engine error), resolves a zero
+  point from the room and refuses a seatless room by its own refusal, and keeps
+  ONE body in ONE room (a hop used to burn a seat in both). The RETURN is an
+  exit too: `_return_members` released the seat but left the body tracked in the
+  room with the frame on -- the same fall shape one door over.
+
+- **`(-dir).slide(dir)` is ZERO, and a zero vector is a silent refusal.**
+  `_face_npc` turned a body "toward the plaza" with `(−dir).slide(up)` where
+  `up == dir`, so the length guard always fired and no town NPC was ever turned:
+  all 17 stood 89.9-90.9 deg off inward, side-on to a player walking in. The
+  plaza centre is a DIRECTION on the sphere; its tangent part is what points
+  inward (`center.slide(up)`). `test_npc_stand` W5 now measures every live body's
+  face against the tangent of ITS OWN family frame (village rows ride
+  `SPAWN_CENTER`, capitol rows ride `capitol_plaza_dir()`), because reading only
+  one centre called eight correct bodies wrong.
+
+- **Do not satisfy a law by deleting the thing it guards.** The bandit's
+  `wep_iron_wristguard` asked level 6 on a level-5 body, and the fix swapped the
+  item for arm guards: the wear law went quiet, but the bandit stopped carrying
+  the one thing the lesser block lane exists for, and two legs of
+  `test_damage_ranges` went red on the branch. The floors moved (the ITEM is
+  level 5) and the kit stayed whole. When a law refuses authored data, ask which
+  of the two is wrong -- and if the law is right, change the number, not the
+  content it exists to protect.
+
+- **A plate is stamped by the BODY, and restamped on the signal.**
+  `FloatingName.player_text` existed with NO caller, so the world never drew a
+  player nameplate at all -- a title and its colour could only live in a pane.
+  The body calls `FloatingName.ensure_player(self)` (text AND tint from one
+  function, so the two can never disagree) and connects the title signals to the
+  same handler, guarded by `is_connected` and idempotent through `ensure`. A
+  world feature needs a caller on the body, not only a law in a helper.
 
 ## READ FIRST
 

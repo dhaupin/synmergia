@@ -44,6 +44,9 @@ The transport is gamestruct 1.5.1 (pin `2816773`). The world side is the `A11ySe
 | `attack` | optional `target`, optional `skill` | Real combat path |
 | `chat` | `text`, optional `channel` | ChatService |
 | `wait_for` | `predicate`, `timeout_ms`, optional `principal` | Driver or door |
+| `scroll` | `notches`, or `to` (`end`/`start`), or `fraction` | A handle inside a scrollable body: moves the same `scroll_vertical` the wheel and a finger drag move |
+
+`scroll` answers `{scroll_vertical, max, at_end, moved}`, so "it moved" and "it was already at the end" are different values. It exists because touch and mouse players scroll and a rig cannot: the equipment tab shows 9 of 16 rows, so without it the TABLET row is unreachable on the wire. A handle with no scrollable body refuses it by name.
 
 One-shot actions are queued on the body, not pressed on the global `Input` singleton. An agent's jump therefore cannot become the human's jump. The human path still reads the real action map.
 

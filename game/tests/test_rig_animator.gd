@@ -178,8 +178,11 @@ func _initialize() -> void:
 
 	var globe_src := FileAccess.get_file_as_string("res://entities/globe_player.gd")
 	var base_src := FileAccess.get_file_as_string("res://entities/player/player_base.gd")
-	_check(globe_src.contains("_update_body_model_anim(Vector3(velocity.x"),
-		"the globe body passes its horizontal SPEED into the one selection door")
+	_check(globe_src.contains("var anim_up: Vector3 = SeatLaw.planet_up(self)")
+			and globe_src.contains("velocity - anim_up * velocity.dot(anim_up)")
+			and globe_src.contains("_update_body_model_anim(anim_vel.length())")
+			and not globe_src.contains("_update_body_model_anim(Vector3(velocity.x"),
+		"the globe body passes its own ground-plane SPEED into the one selection door")
 	_check(not globe_src.contains("_update_body_model_anim(velocity.length() > 0.5)"),
 		"the old boolean walk/idle call is gone")
 	_check(not base_src.contains("\"walk\" if moving else \"idle\""),

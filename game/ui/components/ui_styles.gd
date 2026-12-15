@@ -61,6 +61,36 @@ const COLORS := {
 	"points_available": Color(0.3, 1.0, 0.5),
 	"stat_focal": Color(0.8, 0.8, 1.0),
 	"tier_label": Color(0.6, 0.6, 0.6),
+	# Combat ink: one entry per damage school, read through `school_color()`.
+	# `DamageNumbers` kept its own four-key table of raw literals, so every
+	# school but physical/magical/true fell through to the physical red -- a
+	# fireball, a frost nova and a poison tick drew the sword's colour.
+	"school_physical": Color(1.0, 0.28, 0.25),
+	"school_magical": Color(0.72, 0.5, 1.0),
+	"school_fire": Color(1.0, 0.55, 0.12),
+	"school_frost": Color(0.55, 0.85, 1.0),
+	"school_lightning": Color(1.0, 0.92, 0.3),
+	"school_poison": Color(0.55, 0.9, 0.25),
+	"school_arcane": Color(1.0, 0.45, 0.9),
+	"school_holy": Color(1.0, 0.97, 0.75),
+	"school_shadow": Color(0.62, 0.55, 0.75),
+	"school_true": Color(1, 1, 1),
+	"school_nature": Color(0.45, 0.85, 0.55),
+	"school_reflected": Color(0.85, 0.85, 0.85),
+	# A blow a ward ate. The float carried a private literal until round 116;
+	# the absorb lane gave `show_absorb()` its first caller, so the ink it draws
+	# in is a palette entry like every other combat result.
+	"absorb": Color(0.5, 0.8, 1.0),
+	# Combat RESULT ink: a block, a parry, a dodge, a resist, a crit and a crit
+	# heal. These five were the last raw `Color()` literals in
+	# `damage_numbers.gd` (`miss_color`'s private table plus the crit hue and the
+	# crit-heal white), the same drift the school inks had.
+	"result_block": Color(0.5, 0.7, 1.0),
+	"result_parry": Color(1.0, 0.8, 0.3),
+	"result_dodge": Color(0.3, 1.0, 0.5),
+	"result_resist": Color(0.7, 0.5, 1.0),
+	"crit": Color(1.0, 0.62, 0.1),
+	"crit_heal": Color(1.0, 1.0, 0.5),
 }
 
 ## High Contrast Mode colors (WCAG 4.5:1 compliant)
@@ -85,11 +115,199 @@ const HIGH_CONTRAST_COLORS := {
 }
 
 const GameTier = preload("res://core/schemas/game_tier.gd")
+const StatId = preload("res://core/schemas/stat_id.gd")
 
 ## Tier colours are THE canonical GameTier palette, keyed by rung name.
 const RARITY_COLORS := GameTier.COLORS
 
 ## Text/label colors (reusable across UI)
+
+## ============================================================================
+## UI VOCABULARY -- the words a pane shows, authored once
+## ============================================================================
+
+## THE EMPTY WORD. One pane's word for "this slot holds nothing" is every
+## pane's word: the character sheet's Titles tab said `[Empty]` while the
+## standalone Titles pane said `[None]` for the same absence, so a player had
+## to learn two words for one state. Every pane reads this const now -- a
+## literal `"[None]"` or `"[Empty]"` in a pane is the defect this closes.
+const EMPTY_TEXT: String = "[Empty]"
+
+## The name a title preview is composed onto. Both title surfaces preview the
+## SAME composition (prefix + name + suffix) and used to pass different bases:
+## `"YourName"` in the standalone Titles pane, `"PlayerName"` in the sheet.
+const PREVIEW_BASE_NAME: String = "PlayerName"
+
+## THE TITLE COLOUR IS A PALETTE CHOICE, NOT A PRIVATE TABLE.
+## `title_ui.gd` carried eight `Color()` literals of its own and the character
+## sheet offered a free `ColorPickerButton` instead, so one setting had two
+## rules and neither ever reached the world: the picker repainted the pane,
+## was lost on reopen, and `TitleService` had no field for it. A title colour
+## is a palette KEY now -- one palette answers for the pane, the sheet and the
+## nameplate, and a key that is not in `COLORS` falls back instead of throwing
+## (a missing palette key is a runtime error, so readers never index blindly).
+const TITLE_COLOR_KEYS: Array[String] = [
+	"text_secondary",
+	"text_gold",
+	"caution",
+	"info",
+	"stat_focal",
+	"accent_green",
+	"focus_border",
+	"error",
+]
+## "" (no choice made) and every unknown key read this: the shipped player ink.
+const TITLE_COLOR_DEFAULT: String = "text_primary"
+
+## The one reader of a title colour key. Never index `COLORS` with a key that
+## came from a saved account: use this.
+static func title_color(key: String) -> Color:
+	if key == "":
+		return COLORS[TITLE_COLOR_DEFAULT]
+	return COLORS.get(key, COLORS[TITLE_COLOR_DEFAULT])
+
+## The one swatch row: both title surfaces offer the SAME choices in the SAME
+## order, and a pick writes the key. A swatch is a colour chip, so its box is
+## the shared factory with a rung radius and no padding; the selected key
+## carries the focus border rather than a second stylebox.
+## The row leads with DEFAULT: "" is a legal choice (the shipped player ink), and
+## without a stop for it a player who once picked a colour could never go back.
+## A FLOW, not a box row: at 800x450 nine 44-unit chips plus gaps are wider than
+## the sheet's content column, and an HBox drew the last chips past the pane's
+## edge (measured: the row ran to canvas 816 inside a 800-wide window). A flow
+## wraps to the next line instead.
+static func create_swatch_row(selected_key: String, on_pick: Callable) -> HFlowContainer:
+	var row := HFlowContainer.new()
+	row.name = "ColorSwatches"
+	row.add_theme_constant_override("separation", space("sm"))
+	var keys: Array[String] = [""]
+	keys.append_array(TITLE_COLOR_KEYS)
+	for key in keys:
+		var swatch := Button.new()
+		swatch.name = swatch_name(key)
+		swatch.custom_minimum_size = Vector2(44, 44)
+		swatch.focus_mode = Control.FOCUS_ALL
+		var border: Color = COLORS["focus_border"] if key == selected_key else COLORS["border"]
+		var width: int = 2 if key == selected_key else 1
+		var chip: StyleBoxFlat = create_panel_style(title_color(key), border, width, "sm", "none")
+		# ui-button-exempt: a colour swatch is a filled chip from the shared
+		# factory; its three states are the same chip (a chip does not hover).
+		swatch.add_theme_stylebox_override("normal", chip)
+		swatch.add_theme_stylebox_override("hover", chip)
+		swatch.add_theme_stylebox_override("pressed", chip)
+		swatch.add_theme_stylebox_override("focus", chip)
+		swatch.set_meta("title_color_key", key)
+		var words: String = "default" if key == "" else key.replace("_", " ")
+		apply_accessibility(swatch, "Title colour: %s" % words,
+			"Show your title in this colour", Control.FOCUS_ALL)
+		swatch.tooltip_text = words
+		swatch.pressed.connect(func() -> void:
+			mark_swatch_row(row, key)
+			if on_pick.is_valid():
+				on_pick.call(key)
+		)
+		row.add_child(swatch)
+	return row
+
+
+## The node name of a swatch, so `mark_swatch_row` and the builder agree about
+## the empty (default) key -- "Swatch_" alone would collide with nothing and
+## miss everything.
+static func swatch_name(key: String) -> StringName:
+	return StringName("Swatch_%s" % ("default" if key == "" else key))
+
+
+## A picked swatch must READ as picked without a rebuild: the border moves to
+## the new key, so the row never shows a selection the service no longer holds.
+static func mark_swatch_row(row: Container, key: String) -> void:
+	if row == null:
+		return
+	for child in row.get_children():
+		var swatch := child as Button
+		if swatch == null:
+			continue
+		var picked: bool = swatch.name == swatch_name(key)
+		var ink_key: String = str(swatch.get_meta("title_color_key", ""))
+		var chip: StyleBoxFlat = create_panel_style(title_color(ink_key),
+			COLORS["focus_border"] if picked else COLORS["border"],
+			2 if picked else 1, "sm", "none")
+		# ui-button-exempt: the same shared factory as the row's first paint.
+		swatch.add_theme_stylebox_override("normal", chip)
+		swatch.add_theme_stylebox_override("hover", chip)
+		swatch.add_theme_stylebox_override("pressed", chip)
+		swatch.add_theme_stylebox_override("focus", chip)
+
+## ============================================================================
+## DAMAGE SCHOOL INK -- one palette entry per school, and ONE reader
+## ============================================================================
+
+## The school a damage float is written in. `DamageNumbers` carried a private
+## table (`SCHOOL_COLORS`) of raw `Color()` literals with four keys, so the
+## other seven schools drew the physical red.
+##
+## The keys cover every spelling the content authors, not only the nine
+## canonical `StatId.DAMAGE_SCHOOLS`: `true` (unresisted), `nature` (the DoT
+## family's spelling) and `reflected` (`StatId.REFLECT_SCHOOL`, a blow sent
+## back). `test_damage_school_ink` scans `res://data` for both spellings, so a
+## new school in a `.tres` fails the gate instead of drawing an unknown ink.
+const SCHOOL_COLOR_KEYS: Dictionary = {
+	"physical": "school_physical",
+	"magical": "school_magical",
+	"fire": "school_fire",
+	"frost": "school_frost",
+	"lightning": "school_lightning",
+	"poison": "school_poison",
+	"arcane": "school_arcane",
+	"holy": "school_holy",
+	"shadow": "school_shadow",
+	"true": "school_true",
+	"nature": "school_nature",
+	"reflected": "school_reflected",
+}
+
+## What a school with no ink draws. It is the muted ink, NOT the physical red:
+## an unknown school must not claim a school it is not.
+const SCHOOL_COLOR_UNKNOWN: String = "text_secondary"
+
+## A hit with no authored school is a weapon hit. Every weapon's damage type
+## defaults to physical (`Item.WeaponDamageType.PHYSICAL`).
+const SCHOOL_DEFAULT: String = "physical"
+
+## The ONE reader of a damage school's ink. An authored alias (`magic`,
+## `phys`) resolves through `StatId.canonical_school` first, so the display and
+## the resistance lane agree about which school a hit is.
+static func school_color(school: String) -> Color:
+	var key := StatId.canonical_school(school)
+	if key == "":
+		key = school.to_lower().strip_edges()
+	if key == "":
+		key = SCHOOL_DEFAULT
+	var palette_key: String = str(SCHOOL_COLOR_KEYS.get(key, SCHOOL_COLOR_UNKNOWN))
+	return COLORS.get(palette_key, COLORS[SCHOOL_COLOR_UNKNOWN])
+
+## One palette entry per combat RESULT word -- the third lane of the float's
+## ink, beside the damage schools and the ground/panel palette. `Miss` and an
+## unknown word read the muted ink; `Immune` is the error red; a crit overrides
+## whatever school or result it belongs to, because a crit must pop in a sea of
+## numbers that all look alike.
+const RESULT_COLOR_KEYS: Dictionary = {
+	"miss": "text_secondary",
+	"block": "result_block",
+	"parry": "result_parry",
+	"dodge": "result_dodge",
+	"immune": "error",
+	"resist": "result_resist",
+	"absorb": "absorb",
+	"crit": "crit",
+	"heal_crit": "crit_heal",
+}
+
+## The ONE reader of a combat result's ink. An unknown word falls back to the
+## muted ink, never to a result it is not (the school reader's rule).
+static func result_color(word: String) -> Color:
+	var key: String = str(RESULT_COLOR_KEYS.get(word.to_lower().strip_edges(), "text_secondary"))
+	return COLORS.get(key, COLORS["text_secondary"])
+
 ## ============================================================================
 ## STYLE FACTORIES
 ## ============================================================================
@@ -254,6 +472,53 @@ static func apply_bar_styles(bar: Range, fill_color: Color = COLORS.accent_green
 		trough.set_corner_radius_all(radius)
 		bar.add_theme_stylebox_override("background", trough)
 
+## A pool bar's trough is a TINT OF ITS OWN FILL mixed into the surface the bar
+## is drawn on -- never a grey.
+##
+## Round 67's rendered frame measured the Experience row at 0 / 1000 as a flat
+## grey slab: trough (48, 48, 57) over the (20, 20, 25) panel, i.e. 1.40:1 of
+## luminance contrast and 0.04 of chroma, beside a red and a blue bar. An empty
+## row therefore read as a DISABLED widget, not as a pool with nothing in it
+## yet, and the three rows had no identity of their own.
+##
+## Round 77's rendered frame found the SECOND half of the same defect: the slot
+## carried nearly the fill's own chroma (0.43 against the gold's 0.80) across
+## the whole track, so a 0 / 1000 Experience row read as a FILLED bar of muted
+## gold rather than as an empty slot. A slot is not a dim fill: it keeps the
+## panel's weight and a whisper of the pool's hue, and the FILL is the one
+## saturated thing on the row.
+##
+## The law is therefore two authored numbers: how much of the panel the slot
+## keeps, and how far its chroma is tempered toward its own brightest channel.
+## Measured over the six pool fills (error / info / accent_gold / success /
+## accent_green / caution), slot-on-panel contrast 2.11 / 2.35 / 2.95 / 2.32 /
+## 2.35 / 2.75, fill-on-slot 2.64 / 2.71 / 4.11 / 3.71 / 3.72 / 3.71, chroma
+## 0.19 / 0.19 / 0.20 / 0.16 / 0.11 / 0.20. Every empty bar is a slot the eye
+## can see, the fill stands at least 2.6:1 clear of it, and a part-filled bar
+## still shows where its fill ends.
+##
+## This law started on the self frame and target_frame made it a second caller;
+## that is the reuse signal, so it lives here and every pool bar calls it. A
+## fourth trough of its own anywhere in `ui/` is drift.
+const BAR_TROUGH_PANEL_MIX := 0.62
+## How far the slot's chroma is tempered toward its own brightest channel. 0
+## keeps the old "dim fill" look; 1 is a grey slab. 0.30 reads as a slot.
+const BAR_TROUGH_TEMPER := 0.30
+
+## `panel` is the colour the bar is DRAWN ON, read from the palette, not a
+## literal. The default is the HUD's own surface.
+static func bar_trough(fill: Color, panel: Color = COLORS.background_dark) -> Color:
+	var slot := fill.lerp(panel, BAR_TROUGH_PANEL_MIX)
+	var peak := maxf(maxf(slot.r, slot.g), slot.b)
+	slot = slot.lerp(Color(peak, peak, peak, slot.a), BAR_TROUGH_TEMPER)
+	return slot
+
+## A pool bar in one call: the fill states what the bar MEANS, the trough is
+## `bar_trough`. A site that passes a grey, or nothing, is the defect this closes.
+static func apply_pool_bar(bar: Range, fill_color: Color,
+		panel: Color = COLORS.background_dark, radius_step: String = "sm") -> void:
+	apply_bar_styles(bar, fill_color, bar_trough(fill_color, panel), radius_step)
+
 ## A panel heading is the `TitleLabel` variation, which owns its size and
 ## colour. Clearing the overrides is the point: a panel that paints its own
 ## title is a second source for one heading.
@@ -263,6 +528,21 @@ static func apply_panel_title(label: Label) -> void:
 	label.theme_type_variation = "TitleLabel"
 	label.remove_theme_font_size_override("font_size")
 	label.remove_theme_color_override("font_color")
+
+## NOTHING TO SHOW DRAWS NOTHING (the effects chrome law). A row header
+## ("Buffs:", "Debuffs:") and the filter chips explain a LIST. With no icon
+## under them they are stray words over the world: the player's own effects bar
+## drew both headers empty, and then the target frame drew them again over the
+## measured bag frame (artifacts/play/round78/bag_after.png, x 272..320). Two
+## widgets, one rule, so the two can never disagree about when chrome is due.
+static func show_effect_rows(buffs_row: Control, debuffs_row: Control,
+		buffs: int, debuffs: int, filter_bar: Control = null) -> void:
+	if buffs_row != null and is_instance_valid(buffs_row):
+		buffs_row.visible = buffs > 0
+	if debuffs_row != null and is_instance_valid(debuffs_row):
+		debuffs_row.visible = debuffs > 0
+	if filter_bar != null and is_instance_valid(filter_bar):
+		filter_bar.visible = buffs + debuffs > 0
 
 ## The authored token record (radius/space/type scale). Resolved through
 ## DataService and cached for the process.
@@ -354,6 +634,172 @@ static func scrim(weight: float = 1.0) -> Color:
 		alpha *= SCRIM_HIGH_CONTRAST_GAIN
 	return Color(0, 0, 0, clampf(alpha, 0.0, 1.0))
 
+## ============================================================================
+## TOUCH LAW: a finger is a PHYSICAL size, not a canvas size
+## ============================================================================
+
+## The smallest a finger target may be, in PHYSICAL pixels (px on the glass).
+## Apple's HIG asks 44 pt, Android asks 48 dp; the project takes the smaller
+## number as its floor and `tap_floor_canvas()` converts it.
+##
+## Why this exists: the project stretches a 1280x720 canvas into the window
+## (`window/stretch/mode="canvas_items"`), so a 48-CANVAS-unit chip is 24
+## physical px at an 800x360 window -- half the floor. The only touch
+## compensation that existed scaled FONTS (`get_text_scale()` 1.3), not boxes.
+const TAP_FLOOR_PX := 44.0
+
+## A press that moves further than this on the glass is a DRAG (a look), not a
+## tap. Below it, the finger is still shaking in place and the press stands.
+const TAP_SLOP_PX := 8.0
+
+## The authored canvas the project stretches into the window. Only a fallback
+## for a host that answers no viewport (a `--script` run).
+const BASE_CANVAS := Vector2(1280, 720)
+
+## How many canvas units one physical pixel is worth: window / canvas.
+## Returns 1.0 for a nonsense window (headless, no viewport) so a caller never
+## divides by zero and a floor never collapses to nothing.
+static func canvas_scale_for(window_px: Vector2, canvas_px: Vector2) -> float:
+	if window_px.x <= 0.0 or window_px.y <= 0.0:
+		return 1.0
+	if canvas_px.x <= 0.0 or canvas_px.y <= 0.0:
+		return 1.0
+	return window_px.x / canvas_px.x
+
+## The tap floor in CANVAS units for a given window and canvas: the size a
+## control must be so that it lands on at least `TAP_FLOOR_PX` physical px.
+## A smaller window gives a LARGER canvas number, which is the point.
+static func tap_floor_canvas(window_px: Vector2, canvas_px: Vector2) -> float:
+	return TAP_FLOOR_PX / canvas_scale_for(window_px, canvas_px)
+
+## The drag-vs-tap slop in CANVAS units, the same way `tap_floor_canvas` works.
+static func tap_slop_canvas(window_px: Vector2, canvas_px: Vector2) -> float:
+	return TAP_SLOP_PX / canvas_scale_for(window_px, canvas_px)
+
+## The LIVE tap floor for the GLASS this game is drawing on (see
+## `_live_sizes`; it is the renderer's answer, not an OS screen size).
+static func tap_floor() -> float:
+	var sizes := _live_sizes()
+	return tap_floor_canvas(sizes[0], sizes[1])
+
+## The LIVE drag slop for the window this game is running in.
+static func tap_slop() -> float:
+	var sizes := _live_sizes()
+	return tap_slop_canvas(sizes[0], sizes[1])
+
+## The width of a scroll body's bar, in canvas units. 8 px of canvas is 5 px on
+## an 800x450 glass -- a round-108 frame read the bag's bar as a hairline, and
+## three panes each dressed their own bar before this. One width, one dress.
+const SCROLLBAR_WIDTH: int = 14
+
+## THE WHOLE-ROW CUT (round 109): how tall a scrolling body may be so it ends on
+## a row edge. A body 434 px tall over a 48 px pitch draws nine rows and a 2 px
+## sliver of the tenth (the character body's 800x450 frame). This lived on
+## `CharacterPanel` only, so the NEXT scroll body repeated it -- the bag's scroll
+## end showed its own sliver in round 108. One source now, so a body that
+## scrolls asks THIS. Never returns more than it was given.
+static func snap_body_height(available: float, pitch: float) -> float:
+	if available <= 0.0 or pitch <= 0.0:
+		return 0.0
+	var rows: float = floorf((available + 0.5) / pitch)
+	if rows < 1.0:
+		rows = 1.0
+	return minf(rows * pitch, available)
+
+## Dress a scroll body's bar so a player can SEE it and DRAG it: the authored
+## width, and the palette's own boxes (a stock grey bar on a dark panel reads as
+## nothing). Every body that scrolls calls this -- the character body, the bag,
+## and every `DragScroll` menu body -- so a pane never builds its own bar.
+static func dress_scrollbar(container: ScrollContainer) -> void:
+	if container == null:
+		return
+	container.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	var bar: VScrollBar = container.get_v_scroll_bar()
+	if bar == null:
+		return
+	bar.custom_minimum_size.x = SCROLLBAR_WIDTH
+	bar.add_theme_stylebox_override("scroll",
+		create_solid_style(COLORS.background_dark, "round"))
+	bar.add_theme_stylebox_override("grabber",
+		create_solid_style(COLORS.border, "round"))
+	bar.add_theme_stylebox_override("grabber_highlight",
+		create_solid_style(COLORS.text_secondary, "round"))
+	bar.add_theme_stylebox_override("grabber_pressed",
+		create_solid_style(COLORS.accent_green, "round"))
+	bar.visible = true
+
+## Is this touch a DRAG? One law, so the cluster and the stick cannot disagree
+## about what a look is.
+static func touch_is_drag(start: Vector2, current: Vector2, slop: float) -> bool:
+	return start.distance_to(current) > maxf(slop, 0.0)
+
+## The safe-area insets in CANVAS units, as (left, top, right, bottom).
+## A phone notch or a home bar eats part of the glass; the touch HUD must keep
+## its controls out of it. A host whose safe rect is the whole window answers
+## zero, so a desktop run does not move.
+static func safe_insets_px(safe_rect: Rect2, window_px: Vector2, canvas_px: Vector2) -> Vector4:
+	if window_px.x <= 0.0 or window_px.y <= 0.0:
+		return Vector4.ZERO
+	if safe_rect.size.x <= 0.0 or safe_rect.size.y <= 0.0:
+		return Vector4.ZERO
+	var scale: float = canvas_scale_for(window_px, canvas_px)
+	var left: float = maxf(safe_rect.position.x, 0.0) / scale
+	var top: float = maxf(safe_rect.position.y, 0.0) / scale
+	var right: float = maxf(window_px.x - (safe_rect.position.x + safe_rect.size.x), 0.0) / scale
+	var bottom: float = maxf(window_px.y - (safe_rect.position.y + safe_rect.size.y), 0.0) / scale
+	return Vector4(left, top, right, bottom)
+
+## The LIVE safe-area insets in canvas units.
+## `get_display_safe_area` is the one source; a host with no notch answers the
+## whole window, and then this is zero by construction. It is fed the same
+## glass `_live_sizes()` answers, so a notch and a tap floor never disagree
+## about which screen they are on.
+static func safe_insets() -> Vector4:
+	var sizes := _live_sizes()
+	var window_px: Vector2 = sizes[0]
+	if window_px.x <= 0.0 or window_px.y <= 0.0:
+		return Vector4.ZERO
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	return safe_insets_px(Rect2(safe), window_px, sizes[1])
+
+## Keep a control's CENTRE inside the safe rect. Every touch site seats a
+## button this way, so a floored button can never hang off the glass and a
+## notch can never cover one.
+static func clamp_center_inside(center: Vector2, size: Vector2, canvas_px: Vector2,
+		inset: Vector4) -> Vector2:
+	var half: Vector2 = size * 0.5
+	var min_x: float = inset.x + half.x
+	var min_y: float = inset.y + half.y
+	var max_x: float = canvas_px.x - inset.z - half.x
+	var max_y: float = canvas_px.y - inset.w - half.y
+	# A canvas narrower than one button has no good answer; centre it rather
+	# than invert the range.
+	var x: float = center.x if max_x < min_x else clampf(center.x, min_x, max_x)
+	var y: float = center.y if max_y < min_y else clampf(center.y, min_y, max_y)
+	return Vector2(x, y)
+
+## [glass_px, canvas_px] for the live run: the canvas the layout draws in, and
+## the PHYSICAL px that canvas covers.
+##
+## The glass is the RENDERER's own answer (`PointerLaw.glass_sizes()`: the
+## canvas times `get_final_transform()`), never an OS window-size call.
+## A live 800x450 rig answered the SCREEN (1920x1080) while its canvas was
+## 1280x720 at 0.625, so that pair made the floor 29.3 units and every caller
+## that trusted it (a 48-unit row, a 64-unit chip) drew 30-40 px under a 44 px
+## law. The floor lives here, so the wrong pair is fixed HERE and no future
+## caller can inherit it.
+## A `--script` host has no viewport, so the canvas is the authored base and the
+## glass is unknown (zero), which makes every conversion fall back to 1:1.
+static func _live_sizes() -> Array:
+	var glass: Array = PointerLaw.glass_sizes()
+	var canvas_px: Vector2 = glass[1]
+	if canvas_px.x <= 0.0 or canvas_px.y <= 0.0:
+		canvas_px = BASE_CANVAS
+	var window_px: Vector2 = glass[0]
+	if window_px.x <= 0.0 or window_px.y <= 0.0:
+		window_px = Vector2.ZERO
+	return [window_px, canvas_px]
+
 static func apply_font_rung(control: Control, step: String) -> void:
 	if control == null:
 		return
@@ -409,30 +855,11 @@ static func apply_cta_button(btn: Button, step: String = "display") -> void:
 ## WIDGET FACTORIES
 ## ============================================================================
 
-static func create_header(title: String, show_close: bool = true, close_callback: Callable = Callable()) -> HBoxContainer:
-	var header := HBoxContainer.new()
-
-	var label := Label.new()
-	label.text = title
-	label.add_theme_font_size_override("font_size", font_rung("title"))
-	label.add_theme_color_override("font_color", COLORS.text_primary)
-	header.add_child(label)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(spacer)
-
-	if show_close:
-		var close_btn := Button.new()
-		close_btn.text = "X"
-		close_btn.add_theme_color_override("font_color", COLORS.text_secondary)
-		if close_callback.is_valid():
-			close_btn.pressed.connect(close_callback)
-		else:
-			close_btn.pressed.connect(func(): pass)  # Placeholder
-		header.add_child(close_btn)
-
-	return header
+## There is no `create_header` here: it built a title row and, when no close
+## callback was passed, wired the X to `func(): pass` -- a close button that
+## could not close. It also had no caller in `game/` at all. A panel's title row
+## is `UIPanel.create_header_row(title)`, whose X is `create_close_button()` and
+## whose heading is the `TitleLabel` variation.
 
 ## A tab: the theme's `TabButton` variation (flat when off, accent when on),
 ## a toggle, and no colour overrides -- the variation already paints the
@@ -467,10 +894,22 @@ static func create_tab_row(tabs: Array, on_select: Callable = Callable()) -> HBo
 		btn.name = "Tab%d" % i
 		btn.button_group = group
 		btn.button_pressed = i == 0
-		if on_select.is_valid():
-			btn.pressed.connect(on_select.bind(tab.get("id", i)))
+		btn.pressed.connect(_on_tab_stop_pressed.bind(btn, on_select, tab.get("id", i)))
 		row.add_child(btn)
 	return row
+
+## THE ROW OWNS WHICH STOP IS CHOSEN. A tab is a TOGGLE, and a press arrives two
+## ways: a pointer click (which toggles the button itself) and an emitted
+## `pressed` (the door's a11y activate, a script). On the second way the section
+## changed while the lit stop stayed on the old tab, so a round-108 800x450
+## frame showed a gold FOCUS ring on the pressed tab BESIDE the lit old one --
+## two stops read as chosen. Setting `button_pressed` here makes the chosen state
+## follow the press on every path (the ButtonGroup unpresses the rest), so the
+## ring and the lit box are never two different stops.
+static func _on_tab_stop_pressed(btn: Button, on_select: Callable, tab_id: Variant) -> void:
+	btn.button_pressed = true
+	if on_select.is_valid():
+		on_select.call(tab_id)
 
 static func create_list_item(text: String, subtext: String = "", icon: String = "") -> String:
 	var display := text

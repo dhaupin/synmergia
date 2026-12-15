@@ -115,6 +115,41 @@ func _run() -> void:
 	_check("A5 a standing-water sheet refuses trees", wet_trees == 0)
 	_check("A6 negative control: the same sites are legal dry", dry_trees > 0)
 
+	# A7/A8: THE FRAME LAW for an oriented prop. Every instance the layer
+	# orients (tree, stone, kelp strand) rides `_tangent_basis`: its second
+	# axis IS the seat's own radial (so the body stands up) and the basis is
+	# RIGHT-handed (determinant +1). A deep-sea kelp strand used to be built
+	# as `Basis(east, d_k, north)` with east/north taken from the BED's dir
+	# and north spelled `up.cross(east)` -- determinant -1, a mirrored body,
+	# and an x column that was not square to d_k.
+	var frame_layer = _make_layer(provider)
+	var frame_basis: Basis = frame_layer._tangent_basis(dir, 0.7)
+	var stands_up: bool = frame_basis.y.normalized().dot(dir.normalized()) > 0.9999
+	var square: bool = absf(frame_basis.x.length() - 1.0) < 0.0001 \
+		and absf(frame_basis.z.length() - 1.0) < 0.0001 \
+		and absf(frame_basis.x.dot(frame_basis.y)) < 0.0001
+	_check("A7 _tangent_basis stands on the radial and is right-handed",
+		stands_up and square and absf(frame_basis.determinant() - 1.0) < 0.0001)
+	var hint := Vector3(0, 1, 0)
+	var flat_east: Vector3 = (hint - dir * hint.dot(dir)).normalized()
+	var mirrored := Basis(flat_east, dir, dir.cross(flat_east))
+	_check("A8 negative control: the old kelp shape really was mirrored",
+		mirrored.determinant() < -0.9999)
+
+	# A9: the deep bed builds every strand through that ONE frame. A raw
+	# `Basis(...)` at the strand site is the defect this leg exists for.
+	var layer_src: String = FileAccess.get_file_as_string("res://core/world/prop_layer.gd")
+	# Code lines only: a comment may spell the old shape to explain the fix.
+	var raw_strand: bool = false
+	for line in layer_src.split("\n"):
+		var code_line: String = str(line).strip_edges()
+		if code_line.begins_with("#"):
+			continue
+		if code_line.begins_with("stalk.basis = Basis("):
+			raw_strand = true
+	_check("A9 the deep-bed strand rides _tangent_basis (no raw basis at the seat)",
+		layer_src.contains("stalk.basis = _tangent_basis(") and not raw_strand)
+
 	print("[test_prop_ground_agreement] %s (%d fails)" % ["ALL PASS" if _fails == 0 else "FAILURES", _fails])
 	quit(0 if _fails == 0 else 1)
 

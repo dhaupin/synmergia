@@ -164,7 +164,7 @@ func _setup_ui() -> void:
 	_progress_bar.value = 0
 	_progress_bar.custom_minimum_size = Vector2(260, 8)
 	_progress_bar.show_percentage = false
-	UIStyles.apply_bar_styles(_progress_bar, UIStyles.COLORS.accent_green)
+	UIStyles.apply_pool_bar(_progress_bar, UIStyles.COLORS.accent_green)
 	_progress_bar.visible = false
 	_progress_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	stack.add_child(_progress_bar)
@@ -204,12 +204,6 @@ func _on_retry_pressed() -> void:
 	hide_loading()
 	if retry.is_valid():
 		retry.call()
-
-func _on_open() -> void:
-	pass
-
-func _on_close() -> void:
-	pass
 
 func _create_spinner() -> void:
 	_spinner = Control.new()

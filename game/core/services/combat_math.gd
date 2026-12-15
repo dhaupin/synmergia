@@ -424,9 +424,18 @@ static func calculate_damage(base_damage: int, hit_result: Dictionary) -> int:
 	if outcome == HitResult.RESIST:
 		damage *= (1.0 - float(hit_result.get("resist_percent", 0.0)))
 
-	# Apply block reduction (blocks still deal partial damage)
+	# Apply block reduction (blocks still deal partial damage).
 	if outcome == HitResult.BLOCK:
+		# THE REPORT IS WHAT THE BLOCK MOVED, not what the shield is rated at.
+		# `blocked_damage` is the shield's soak, and a 30-value shield behind an
+		# 8-damage blow cannot stop 30: the HUD words read the rating directly and
+		# claimed "You block 30 damage (1 got through)" -- 31 damage out of 8.
+		# The stop is the difference this line really makes, so the two numbers
+		# the player reads always add up to the blow. Stamped on the hit_result
+		# the callers already pass to `hit_resolved`, so a readout cannot miss it.
+		var before_block: int = maxi(1, int(damage))
 		damage = maxf(1.0, damage - float(hit_result.get("blocked_damage", 0)))
+		hit_result["blocked_applied"] = maxi(0, before_block - maxi(1, int(damage)))
 
 	return maxi(1, int(damage))
 

@@ -84,7 +84,7 @@ func _self_test(root: String) -> void:
 	_check("the verdict helper is shipped and executable",
 		FileAccess.file_exists(helper), helper)
 	var code := _run_shell(helper, ["--self-test"])
-	_check("the helper's own seventeen cases agree with the rule", code == 0, "exit=%d" % code)
+	_check("the helper's own twenty-one cases agree with the rule", code == 0, "exit=%d" % code)
 
 
 ## The runner must route every zero exit through the helper, or the gate is
@@ -105,6 +105,12 @@ func _runner_applies_it(root: String) -> void:
 	_check("a zero exit is not treated as a verdict",
 		not src.contains('then\ndur=$(( $(date +%s) - t0 ))\necho "[runner]    PASS'),
 		"the PASS line sits behind the helper")
+	# A slice prints the harness's own footer, so the helper must read a slice's
+	# log in strict mode or a stage that died on a script error still looks like
+	# "asserted, then finished" (measured defect, round 79).
+	_check("the runner reads a slice's log in strict mode",
+		src.contains("slice_harness") and src.contains("--strict-errors"),
+		"strict flag wired for slices")
 
 
 ## Every registered test either prints a receipt or is an explicitly exempt

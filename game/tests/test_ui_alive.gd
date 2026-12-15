@@ -324,7 +324,15 @@ func _c_dialog_pipeline() -> void:
 	# wires DialogService via DialogUI; verify DialogUI node exists and
 	# has the canonical open API.
 	var hud := _hud()
-	var dialog: Node = hud.get_node_or_null("DialogUI") if hud else null
+	# ONE DialogUI, and its home is MenuManager (z-stack law): the HUD scene
+	# shipped a SECOND copy until round 75 deleted it. Resolve through the same
+	# two doors every other panel uses, so a move cannot break this leg.
+	var dialog: Node = null
+	var mm_d: Node = hud.get_node_or_null("MenuManager") if hud else null
+	if mm_d:
+		dialog = mm_d.get_node_or_null("DialogUI")
+	if dialog == null and hud:
+		dialog = hud.get_node_or_null("DialogUI")
 	_ok("DialogUI present in HUD", dialog != null)
 	if dialog and dialog.has_method("show_dialog"):
 		_ok("DialogUI exposes show_dialog", true)

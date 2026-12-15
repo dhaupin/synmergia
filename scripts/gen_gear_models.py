@@ -31,6 +31,7 @@ import bpy
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(_REPO_ROOT, "scripts"))
 import model_export_lib  # noqa: F401  (kept: the one exporter lives there)
+import model_primitives
 
 OUT_DIR = os.path.join(_REPO_ROOT, "game", "data", "models", "gear")
 RECORD = os.path.join(OUT_DIR, "gear_parts.json")
@@ -50,16 +51,13 @@ def mat(name, color):
     return m
 
 
+# One owner for the primitive (`model_primitives.box`), plus gear's own
+# EdgeSplit rule. Gear's copy never halved the size (it is authored in metres,
+# so a 0.40 m breastplate measures 0.40 m), so there was no defect here -- but
+# it was still a second copy of the primitive, and the duplicate is deleted,
+# not patched (same fold as rounds 94's enemy generators).
 def box(name, size, loc, material):
-    # `size` is the cube's EDGE, so the object scale IS the authored dimension.
-    # (The older generators halve it, on the assumption that the primitive is a
-    # 2 m cube; a 0.40 m breastplate then measures 0.20 and every number in the
-    # record is a lie. Gear is authored in metres and must measure metres.)
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
-    o = bpy.context.active_object
-    o.name = name
-    o.scale = (size[0], size[1], size[2])
-    o.data.materials.append(material)
+    o = model_primitives.box(name, size, loc, material)
     o.modifiers.new("EdgeSplit", "EDGE_SPLIT").split_angle = 0.5
     return o
 

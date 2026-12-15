@@ -13,6 +13,10 @@ func _notify_svc() -> Node:
 const NPCOffering = preload("res://core/schemas/npc_offering.gd")
 const IconResolver = preload("res://core/utils/icon_resolver.gd")
 const VendorService = preload("res://core/services/vendor_service.gd")
+## The quantity control. A stock `SpinBox` was the round-109 vendor frame's
+## last defect: engine-drawn ~8 px arrows outside the field, and no name on the
+## a11y surface. One owner builds the stepper; this pane only reads its value.
+const QuantityStepper = preload("res://ui/components/quantity_stepper.gd")
 
 
 ## Static instance -- one shop at a time
@@ -47,10 +51,16 @@ var _gold_label: Label
 var _item_grid: GridContainer
 var _scroll: ScrollContainer
 var _info_label: Label
+## The till's own sentence when it refuses a ware. Its own line, told apart from
+## the price by the caption rung, so a refusal can never push a price off the
+## board (round 111: a wrapped refusal grew the pane past its seat).
+var _note_label: Label
 var _buy_btn: Button
 var _sell_btn: Button
-var _qty_spin: SpinBox
-var _qty_label: Label
+var _qty_stepper: QuantityStepper
+
+## The whole-row cut's own guard (never re-enter while writing the body).
+var _snapping: bool = false
 
 ## Selection state
 var _catalog: Array[Dictionary] = []
@@ -59,7 +69,21 @@ var _selected_index: int = -1
 var _selected_type: Tab = Tab.BUY
 
 const COLS: int = 4
-const SLOT_SIZE: int = 56
+## THE AUTHORED MINIMUMS, and where the real number comes from. A cell, a tab
+## stop and the footer row are TAP TARGETS: the number that decides is
+## `UIStyles.tap_floor()` (the one physical law, measured on the GLASS this
+## game is in -- 44 screen px), and these constants are only the pane's own
+## floor under it. A literal here was the round-109 frame: 56-unit cells drew
+## 35 px and 40-unit tabs drew 25 px beside the Guild pane's 45.
+const SLOT_MIN: float = 56.0
+const TAB_MIN: float = 36.0
+const FOOTER_MIN: float = 44.0
+## The scroll body's floor while it is MEASURED: three rows stay reachable
+## even before the whole-row cut lands.
+const SCROLL_FLOOR: float = 60.0
+## The authored board, named ONCE: `set_panel_size` and the seat both read it.
+const PANEL_W: float = 480.0
+const PANEL_H: float = 580.0
 
 ## ============================================================================
 ## STATIC OPEN / CLOSE
@@ -68,12 +92,22 @@ const SLOT_SIZE: int = 56
 static func open_for_offering(player_id: String, offering, npc_data, npc_pos: Vector3) -> void:
 	if _instance == null:
 		_instance = load("res://ui/components/shop_ui.gd").new()
+		# A NAMED child: the panel stack is a tree other code walks by name
+		# (`BankUI`, `GuildUI`, ...), so the shop is not an anonymous `@ShopUI@12`.
+		_instance.name = "ShopUI"
 		# add_child triggers _ready() in-tree, which builds the panel UI.
 		# The previous manual _instance._ready() call ran BEFORE the node
 		# was in the tree, so every get_node/absolute-path lookup inside
 		# the panel build returned null (dead grid, no footer, no tabs).
-		var root: Window = Engine.get_main_loop().root
-		root.add_child(_instance)
+		# THE HOST (round 109). The shop used to mount on the root Window, OUTSIDE
+		# MenuManager's CanvasLayer, so the HUD (the character pane) drew OVER it:
+		# the 800x450 frame read the vendor board underneath the Hero frame and its
+		# own header. Mount it in the panel stack when that stack exists, so the
+		# one z-law (HUD 100 < chat 300 < menus 350 < panels 500) holds here too.
+		var host: Node = _panel_host()
+		if host == null:
+			return
+		host.add_child(_instance)
 
 	_instance._offering = offering
 	_instance._npc_data = npc_data
@@ -105,13 +139,26 @@ static func close_shop() -> void:
 ## LIFECYCLE
 ## ============================================================================
 
+## The node the board hangs under: the panel stack when there is one (so the
+## HUD cannot draw over the shop), else the root window (script mode, a probe).
+## STATIC: the open path is a static facade, and it is the only caller.
+static func _panel_host() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	var mm := tree.root.find_child("MenuManager", true, false)
+	if mm is Node:
+		return mm
+	return tree.root
+
 func _ready() -> void:
 	super._ready()
-	set_panel_size(Vector2(480, 580))
+	set_panel_size(Vector2(PANEL_W, PANEL_H))
 	set_title("Shop")
 	_setup_tabs()
 	_setup_grid()
 	_setup_footer()
+	_reset_scroll_body()
 
 
 ## Build the base "Panel" node. UIPanel's default _setup_panel() is a
@@ -121,10 +168,19 @@ func _ready() -> void:
 ## crashed on Nil (shop grid dead, no buy/sell possible).
 func _setup_panel() -> void:
 	set_title("Shop")
-	set_panel_size(Vector2(480, 580))
+	set_panel_size(Vector2(PANEL_W, PANEL_H))
 
-func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
-	pass
+## THE ONE SEAT (round 109). The board had no rect of its own: mounted as a
+## bare Control, its 480x580 Panel centred on 0x0, so the 800x450 frame read
+## the content CLIPPED at the left edge -- the subtitle drew as `TARTER
+## PLAINS` (the S off-screen), prices as `749` for `1,749`, and the first item
+## column sliced in half. `seat_board` is the base's ONE implementation (the
+## Guild pane's seat); this pane only names its authored size. It also anchors
+## the pane when its host is a CanvasLayer, which is what gives the `Overlay`
+## scrim a rect (the frame showed the world undimmed behind the shop).
+func _seat_in_canvas() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	seat_board(Vector2(PANEL_W, PANEL_H))
 
 ## ============================================================================
 ## SETUP
@@ -140,7 +196,7 @@ func _setup_tabs() -> void:
 		{"id": Tab.BUY, "name": "Buy"},
 		{"id": Tab.SELL, "name": "Sell"}
 	])
-	tab_bar.custom_minimum_size.y = 40
+	tab_bar.custom_minimum_size.y = maxf(TAB_MIN, UIStyles.tap_floor())
 	main.add_child(tab_bar)
 	_tab_buy = tab_bar.get_node("Tab0") as Button
 	_tab_sell = tab_bar.get_node("Tab1") as Button
@@ -173,6 +229,9 @@ func _setup_tabs() -> void:
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main.add_child(_scroll)
+	# The whole-row cut rides the body's own resize: every layout that gives
+	# the body a new height re-cuts it, so a row is never sliced in half.
+	_scroll.resized.connect(_snap_scroll_body)
 
 	var scroll_content := HBoxContainer.new()
 	_scroll.add_child(scroll_content)
@@ -180,6 +239,11 @@ func _setup_tabs() -> void:
 	_item_grid = GridContainer.new()
 	_item_grid.name = "ItemGrid"
 	_item_grid.columns = COLS
+	# The grid's gap is STATED, not the theme default: the row pitch the
+	# whole-row cut reads is the cell plus THIS gap, so the two can never
+	# disagree about where a row ends.
+	_item_grid.add_theme_constant_override("h_separation", UIStyles.space("xs"))
+	_item_grid.add_theme_constant_override("v_separation", UIStyles.space("xs"))
 	scroll_content.add_child(_item_grid)
 
 	# Info label
@@ -189,25 +253,51 @@ func _setup_tabs() -> void:
 	_info_label.text = "Select an item"
 	main.add_child(_info_label)
 
+	# THE TILL'S OWN SENTENCE, ON ITS OWN LINE. It used to REPLACE the price, so
+	# a level-1 hero could not read a price anywhere in the shop. The price and
+	# total own the info line now, and the refusal follows here: one line each,
+	# one caption tall, ellipsised if it is long -- the height is fixed, so a
+	# refusal can never grow the board past its seat or clip the price.
+	_note_label = Label.new()
+	_note_label.name = "RefusalLabel"
+	_note_label.theme_type_variation = "CaptionLabel"
+	_note_label.visible = false
+	_note_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_note_label.custom_minimum_size.y = UIStyles.font_rung("caption")
+	main.add_child(_note_label)
+
+	# The quantity row is its OWN row. The footer's three stops (Buy/Sell/Leave)
+	# plus a stepper do not fit a 480-unit board beside a 4-column shelf, and a
+	# squeezed stepper is exactly the stock control's defect: the round-109 frame
+	# read its arrows outside the field. One row at the tap floor keeps every
+	# part whole; the scroll body re-cuts itself to whole rows after the layout.
+	var qty_row := HBoxContainer.new()
+	qty_row.name = "QtyRow"
+	qty_row.custom_minimum_size.y = maxf(FOOTER_MIN, UIStyles.tap_floor())
+	qty_row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	main.add_child(qty_row)
+
+	var qty_lbl := Label.new()
+	qty_lbl.text = "Qty"
+	qty_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	qty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	qty_row.add_child(qty_lbl)
+
+	_qty_stepper = QuantityStepper.new()
+	_qty_stepper.name = "QtyStepper"
+	_qty_stepper.min_value = 1
+	# No ware is chosen yet, so the number has nowhere to climb: the ceiling
+	# becomes the selected row's (`trade_ceiling`) on the click.
+	_qty_stepper.max_value = 1
+	_qty_stepper.value = 1
+	_qty_stepper.value_changed.connect(_on_qty_changed)
+	qty_row.add_child(_qty_stepper)
+
 	# Footer
 	var footer := HBoxContainer.new()
 	footer.name = "Footer"
-	footer.custom_minimum_size.y = 44
+	footer.custom_minimum_size.y = maxf(FOOTER_MIN, UIStyles.tap_floor())
 	main.add_child(footer)
-
-	var qty_lbl := Label.new()
-	qty_lbl.text = "Qty:"
-	qty_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	footer.add_child(qty_lbl)
-
-	_qty_spin = SpinBox.new()
-	_qty_spin.name = "QtySpin"
-	_qty_spin.min_value = 1
-	_qty_spin.max_value = 999
-	_qty_spin.value = 1
-	_qty_spin.custom_minimum_size.x = 70
-	_qty_spin.value_changed.connect(_on_qty_changed)
-	footer.add_child(_qty_spin)
 
 	var expand := Control.new()
 	expand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -215,19 +305,19 @@ func _setup_tabs() -> void:
 
 	_buy_btn = Button.new()
 	_buy_btn.text = "Buy"
-	_buy_btn.custom_minimum_size.x = 90
+	_buy_btn.custom_minimum_size = Vector2(90, UIStyles.tap_floor())
 	_buy_btn.pressed.connect(_on_buy_pressed)
 	footer.add_child(_buy_btn)
 
 	_sell_btn = Button.new()
 	_sell_btn.text = "Sell"
-	_sell_btn.custom_minimum_size.x = 90
+	_sell_btn.custom_minimum_size = Vector2(90, UIStyles.tap_floor())
 	_sell_btn.pressed.connect(_on_sell_pressed)
 	footer.add_child(_sell_btn)
 
 	var leave_btn := Button.new()
 	leave_btn.text = "Leave"
-	leave_btn.custom_minimum_size.x = 90
+	leave_btn.custom_minimum_size = Vector2(90, UIStyles.tap_floor())
 	leave_btn.pressed.connect(_on_leave_pressed)
 	footer.add_child(leave_btn)
 
@@ -345,6 +435,10 @@ func _refresh_grid() -> void:
 		if chip:
 			chip.visible = false
 		slot.tooltip_text = ""
+		# An empty cell must not keep the ware it held a refresh ago: a name
+		# read off the wrong row is worse than no row at all.
+		if "accessibility_name" in slot:
+			slot.set("accessibility_name", "")
 
 	var items: Array = (_catalog if _current_tab == Tab.BUY else _sellable)
 	_ensure_slot_count(items.size())
@@ -362,6 +456,11 @@ func _refresh_grid() -> void:
 		var qty: Label = slot.get_node_or_null("Qty")
 		var sel: TextureRect = slot.get_node_or_null("Selected")
 		var chip: Label = slot.get_node_or_null("Lock")
+		# A cell is a control a finger picks, so it answers a NAME: the ware's
+		# own. Without one the slot was not on the a11y surface at all (an
+		# unannotated PanelContainer is not actionable), so a screen reader --
+		# and a rig, which acts by the same handle -- could not pick a ware.
+		UIStyles.apply_accessibility(slot, str(item.get("display_name")), "Select this ware", Control.FOCUS_NONE)
 
 		if icon:
 			icon.texture = _load_item_icon(item)
@@ -384,6 +483,9 @@ func _refresh_grid() -> void:
 		slot.gui_input.connect(_on_slot_input.bind(slot_idx, _current_tab))
 		slot_idx += 1
 	_apply_buy_state(_selected_entry())
+	# The grid just changed shape (the shelf grew a row): cut the body again
+	# after this frame's layout, not against the old one.
+	call_deferred("_snap_scroll_body")
 
 ## The entry the cursor is on ({} when nothing is selected or the tab moved
 ## past the end -- a stale index must not read another row's verdict).
@@ -400,22 +502,49 @@ func can_buy(entry: Dictionary) -> bool:
 	return not entry.is_empty() and str(entry.get("refusal", "")) == ""
 
 
+## THE MOST ONE TRADE MAY MOVE: the shelf's stock, capped by the ware's own
+## `stack_size` -- the unit a purchase can actually land in (InventoryComponent
+## adds at most one stack per slot). The stock alone was the round-111 frame's
+## defect: an unlimited vendor stocks 9999, a ceiling no hand can reach and no
+## stack can hold. Never below 1, so the number between the stops is always
+## reachable; a row that is sold out is refused by the till anyway.
+func trade_ceiling(entry: Dictionary) -> int:
+	if entry.is_empty():
+		return 1
+	var stock: int = int(entry.get("quantity", 1)) if entry.has("quantity") else int(entry.get("stock", 1))
+	var item: Resource = entry.get("item")
+	var stack: int = 1
+	if item != null and "stack_size" in item:
+		stack = int(item.stack_size)
+	return clampi(mini(stock, stack), 1, 9999)
+
+
 func _apply_buy_state(entry: Dictionary) -> void:
 	if _buy_btn == null:
 		return
 	_buy_btn.disabled = (_current_tab == Tab.BUY) and not can_buy(entry)
 
 
+## The refusal line: the till's sentence, or nothing.
+func _set_note(text: String) -> void:
+	if _note_label == null:
+		return
+	_note_label.text = text
+	_note_label.visible = text != ""
+
+
 func _refresh_info() -> void:
 	_refresh_gold()
 	if _selected_index < 0:
 		_info_label.text = "Select an item"
+		_set_note("")
 		_apply_buy_state({})
 		return
 
 	var items: Array = (_catalog if _selected_type == Tab.BUY else _sellable)
 	if _selected_index >= items.size():
 		_info_label.text = "Select an item"
+		_set_note("")
 		_apply_buy_state({})
 		return
 
@@ -431,30 +560,38 @@ func _refresh_info() -> void:
 	if name == "":
 		name = "Unknown"
 	var price: int = int(entry.get("price", 0)) if entry.has("price") else 0
-	var qty: int = int(_qty_spin.value) if _qty_spin else 1
+	var qty: int = _qty_stepper.value if _qty_stepper else 1
 	var total: int = price * qty
 
 	if _selected_type == Tab.BUY:
-		# A refusal outranks the price: the number is not the answer when the
-		# ware cannot be bought. The sentence is the till's own.
-		var reason := str(entry.get("refusal", ""))
-		if reason != "":
-			_info_label.text = "%s -- %s" % [name, reason]
+		# THE PRICE AND THE TOTAL COME FIRST, ALWAYS. A refusal used to REPLACE
+		# the price, so a level-1 hero read "requires level 7" and no number at
+		# all -- but the one thing a shop must say is what the ware costs and
+		# what N of them cost. The refusal is still the till's own sentence,
+		# kept whole AFTER the price, because it says why the number cannot be
+		# paid today, not what the number is.
+		var line := ""
+		# Non-gold catalog entries (the ledger wares: junker scrip, concord
+		# sigils) price BY the entry's own currency and quote the purse spend
+		# through the unified ledger's get_currency_amount.
+		var cid := str(entry.get("currency", ""))
+		if cid.is_empty() or cid == "currency_gold":
+			line = "%s -- %d gold each (total: %d)" % [name, price, total]
 		else:
-			# Non-gold catalog entries (the ledger wares: junker scrip,
-			# concord sigils) price BY the entry's own currency and quote the
-			# purse spend through the unified ledger's get_currency_amount.
-			var cid := str(entry.get("currency", ""))
-			if cid.is_empty() or cid == "currency_gold":
-				_info_label.text = "%s -- %d gold each (total: %d)" % [name, price, total]
-			else:
-				var label := _currency_label(cid)
-				var have := _wallet_balance(cid)
-				_info_label.text = "%s -- %d %s each (you have %d, total: %d)" % [name, price, label, have, total]
+			var label := _currency_label(cid)
+			var have := _wallet_balance(cid)
+			line = "%s -- %d %s each (you have %d, total: %d)" % [name, price, label, have, total]
+		_info_label.text = line
+		_set_note(str(entry.get("refusal", "")))
 	else:
 		var owned: int = int(entry.get("quantity", 1)) if entry.has("quantity") else 1
 		_info_label.text = "%s -- %d gold each (you have %d, total: %d)" % [name, price, owned, total]
+		_set_note("")
 	_apply_buy_state(entry if _selected_type == Tab.BUY else {})
+	# The line and the note just changed the body's height, so the whole-row cut
+	# runs again AFTER this frame's layout -- a cut measured before the note
+	# appeared leaves the body a note taller than a whole number of rows.
+	call_deferred("_snap_scroll_body")
 
 
 func _refresh_gold() -> void:
@@ -498,10 +635,53 @@ func _currency_label(cid: String) -> String:
 ## SLOT FACTORY
 ## ============================================================================
 
+## A cell is a tap target: the floor decides, the authored minimum is only the
+## pane's own lower bound. ONE answer, read by the cell, the icon and the row
+## pitch the whole-row cut measures.
+func _slot_size() -> float:
+	return maxf(SLOT_MIN, UIStyles.tap_floor())
+
+## The distance from one row's top to the next: the cell plus the grid's own
+## stated gap. The grid's `v_separation` is set from the same rung in
+## `_setup_tabs`, so a row edge is one number.
+func _row_pitch() -> float:
+	return _slot_size() + float(UIStyles.space("xs"))
+
+## Put the body back to a measured floor before a cut. A body left at the last
+## cut is never re-measured, so a bigger glass would keep the small pane's rows
+## (the character pane's shrink-loop lesson, same shape).
+func _reset_scroll_body() -> void:
+	if _scroll == null:
+		return
+	_scroll.custom_minimum_size.y = SCROLL_FLOOR
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+## THE WHOLE-ROW CUT: the 800x450 frame read the last item row as a slice
+## under `Select an item`, because the body took whatever height was left. The
+## bag wears the SAME law (`UIStyles.snap_body_height`); the pitch is this
+## pane's own (one number above), never a literal.
+func _snap_scroll_body() -> void:
+	if _scroll == null or _snapping:
+		return
+	var available: float = _scroll.size.y
+	var pitch: float = _row_pitch()
+	if available <= 0.0 or pitch <= 0.0:
+		return
+	var snapped: float = UIStyles.snap_body_height(available, pitch)
+	if snapped <= 0.0 or snapped >= available - 0.5:
+		return
+	_snapping = true
+	_scroll.custom_minimum_size.y = snapped
+	# Fill, never expand: an expanding body is stretched back to the half row
+	# the cut just removed, and the next resize cuts it again -- a loop.
+	_scroll.size_flags_vertical = Control.SIZE_FILL
+	_snapping = false
+
 func _make_slot(index: int) -> PanelContainer:
 	var slot := PanelContainer.new()
 	slot.name = "Slot_%d" % index
-	slot.custom_minimum_size = Vector2(SLOT_SIZE, SLOT_SIZE)
+	var cell: float = _slot_size()
+	slot.custom_minimum_size = Vector2(cell, cell)
 
 	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "sm", "xs"))
@@ -510,7 +690,7 @@ func _make_slot(index: int) -> PanelContainer:
 	icon.name = "Icon"
 	icon.visible = false
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.custom_minimum_size = Vector2(SLOT_SIZE - 8, SLOT_SIZE - 8)
+	icon.custom_minimum_size = Vector2(cell - float(UIStyles.space("xs")) * 2.0, cell - float(UIStyles.space("xs")) * 2.0)
 	slot.add_child(icon)
 
 	var qty_lbl := Label.new()
@@ -582,12 +762,14 @@ func _select_slot(index: int, tab: Tab) -> void:
 		if style:
 			style.border_color = UIStyles.COLORS.accent
 
-	# Update qty spin max
+	# The row's stock AND the ware's own stack are the stepper's ceiling. The
+	# stepper clamps on both ends itself, so a stale maximum cannot put the
+	# number past the shelf or past one stack.
 	var entry: Dictionary = items[index]
-	var max_qty: int = entry.get("quantity") if entry.has("quantity") else (entry.get("stock") if entry.has("stock") else 1)
-	if _qty_spin:
-		_qty_spin.max_value = max_qty
-		_qty_spin.value = mini(_qty_spin.value, max_qty)
+	var max_qty: int = trade_ceiling(entry) if tab == Tab.BUY else int(entry.get("quantity", 1) if entry.has("quantity") else 1)
+	if _qty_stepper:
+		_qty_stepper.max_value = max_qty
+		_qty_stepper.value = mini(_qty_stepper.value, max_qty)
 
 	_refresh_info()
 
@@ -616,7 +798,7 @@ func _on_buy_pressed() -> void:
 		show_notification(str(entry.get("refusal", "That ware cannot be bought")), false)
 		return
 
-	var qty: int = int(_qty_spin.value) if _qty_spin else 1
+	var qty: int = _qty_stepper.value if _qty_stepper else 1
 	var result: Dictionary = svc.buy_item(_player_id, _offering, _npc_data, item.id, qty)
 	if result.get("success"):
 		show_notification(result.get("message") if result.has("message") else "Purchased!")
@@ -644,7 +826,7 @@ func _on_sell_pressed() -> void:
 	if item == null:
 		return
 
-	var qty: int = int(_qty_spin.value) if _qty_spin else 1
+	var qty: int = _qty_stepper.value if _qty_stepper else 1
 	var slot: int = entry.get("slot") if entry.has("slot") else 0
 	var result: Dictionary = svc.sell_item(_player_id, _offering, _npc_data, item.id, slot, qty)
 	if result.get("success"):
@@ -660,7 +842,7 @@ func _on_leave_pressed() -> void:
 	close()
 
 
-func _on_qty_changed(value: float) -> void:
+func _on_qty_changed(_value: int) -> void:
 	_refresh_info()
 
 
@@ -669,6 +851,8 @@ func _on_qty_changed(value: float) -> void:
 ## ============================================================================
 
 func _on_open() -> void:
+	_seat_in_canvas()
+	_reset_scroll_body()
 	_load_catalog()
 	_load_sellable()
 	_refresh_gold()

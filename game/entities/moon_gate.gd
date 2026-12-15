@@ -34,6 +34,9 @@ const WorldRegistry = preload("res://core/frame/srv/world_registry.gd")
 ## The world this gate leads to (data/worlds/<world_<id>>.tres id).
 @export var target_world: String = "moon"
 @export var display_name: String = "Moon Gate"
+## The slab is a REGISTRY mesh (labs/prd-models.md): one ModelData record
+## names the asset, and MarkerBody mounts it. No GLB path lives here.
+@export var model_id: String = "marker_moon_gate"
 
 ## The destination globe scene conjured at transit time. Empty = the
 ## convention path (res://scenes/worlds/globe_<target_world>.tscn --
@@ -65,6 +68,9 @@ signal interact_failed(reason: String)
 
 var _glow: MeshInstance3D = null
 var _slab: MeshInstance3D = null
+## The slab's body material: it carries the shared night floor so the 4.4 m
+## gate reads as moonlit stone instead of a black slab after dark.
+var _body_mat: StandardMaterial3D = null
 var _pulse_time: float = 0.0
 var _registry: Object = null
 
@@ -76,6 +82,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_pulse_time += delta
+	MarkerMaterial.push_night(_body_mat, MarkerMaterial.sky_phase())
 	var mat := _glow_mat()
 	if mat == null:
 		return
@@ -358,19 +365,19 @@ func _build_visuals() -> void:
 	if get_node_or_null("Slab") != null:
 		_slab = get_node_or_null("Slab") as MeshInstance3D
 		_glow = get_node_or_null("Glow") as MeshInstance3D
+		_body_mat = MarkerMaterial.adopt(_slab)
 		return
-	var slab_mesh := BoxMesh.new()
-	slab_mesh.size = Vector3(2.2, 4.4, 0.6)
-	var slab_mat := StandardMaterial3D.new()
-	slab_mat.albedo_color = Color(0.42, 0.44, 0.5, 1)
-	slab_mat.roughness = 0.7
-	slab_mat.metallic = 0.35
-	slab_mesh.material = slab_mat
-	_slab = MeshInstance3D.new()
-	_slab.name = "Slab"
-	_slab.mesh = slab_mesh
-	_slab.position = Vector3(0, 2.2, 0)
-	add_child(_slab)
+	var mount := MarkerBody.mount(self, model_id, {
+		"albedo": Color(0.42, 0.44, 0.5, 1),
+		"roughness": 0.7,
+		"metallic": 0.35,
+		"size": Vector3(2.2, 4.4, 0.6),
+		"seat": Vector3(0, 2.2, 0),
+	})
+	if not str(mount.get("refusal", "")).is_empty():
+		GameLog.warn("MoonGate: " + str(mount["refusal"]))
+	_body_mat = mount["material"]
+	_slab = mount["mesh"]
 
 	var glow_mesh := BoxMesh.new()
 	glow_mesh.size = Vector3(1.2, 0.16, 0.66)

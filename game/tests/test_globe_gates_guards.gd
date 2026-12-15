@@ -156,10 +156,12 @@ func _leg_portal() -> void:
 	if ws == null:
 		_fail("no WorldService for the portal leg")
 		return
-	# The zone the door stands in is the RECORD's own `source_zone_id`; it used
-	# to be read from "zone_village_center", which stopped being true when the
-	# door moved to the forest meadow, so the leg went red for a door that is
-	# registered and reachable. Asking the record cannot go stale.
+	# The zone the door stands in is the RECORD's own `source_zone_id`, so this
+	# leg cannot go stale: it was hardcoded to "zone_village_center" before, and
+	# that went red the moment the record named another zone. The record now
+	# names `zone_village_center` again -- measured, not assumed: the portal
+	# node stands 12 m off the plaza centre and the claim law tracks a body
+	# there as `zone_village_center` (test_dungeon_portal leg 8).
 	var door = load("res://data/gateways/dungeon_forest_depths_entrance.tres")
 	if door == null:
 		_fail("the dungeon door record loads")

@@ -134,6 +134,10 @@ MAT_IRON = nbl.mat("m_t_iron", COL_IRON, rough=0.5, metal=0.8)
 MAT_TEAL = nbl.mat("m_t_teal", COL_TEAL, rough=0.3, emit=0.4)
 
 parts = build_body()
+# Round 86: the library's joint seal, by value. Measured before: 13 islands.
+SEAL = nbl.seal_parts(MAT_CANVAS, MAT_CANVAS_DARK)
+for _seal_part, _seal_bones in SEAL:
+	parts.append(_seal_part)
 arm = nbl.build_biped(RIG)
 # His stance: both shoulders carry, so the spine is square and the head is
 # turned to the work, not to the visitor.
@@ -141,7 +145,10 @@ nbl.pose(arm, (("spine", (0.04, 0, 0)), ("chest", (0.02, 0.02, 0)),
                ("head", (-0.04, -0.16, 0)),
                ("arm_l", (0.12, -0.22, 0)), ("forearm_l", (0.30, 0, 0)),
                ("arm_r", (0.30, 0.26, 0)), ("forearm_r", (0.35, 0, 0))))
-nbl.attach(parts, arm, groups())
+_seal_groups = groups()
+for _seal_part, _seal_bones in SEAL:
+	_seal_groups[_seal_part.name] = _seal_bones
+nbl.attach(parts, arm, _seal_groups)
 nbl.animate(arm, swing=0.40, prop_bone="arm_r", prop_rest=(0.30, 0.26, 0))
 nbl.export(RIG, OUT)
 

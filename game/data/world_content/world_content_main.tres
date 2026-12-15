@@ -19,8 +19,8 @@ enemy_batches = [{
 "reach_rad": 0.02,
 "template_id": "thistle_boar"
 }, {
-"bearing_deg": 320.0,
-"reach_rad": 0.01,
+"bearing_deg": 250.0,
+"reach_rad": 0.001,
 "template_id": "training_dummy"
 }]
 town_npcs = [{
@@ -301,15 +301,26 @@ biomes = [{
 #
 # The guard rows were authored as REACH IN METRES (11 m for the plaza watch,
 # 15 m for the east gate). That is a length on ONE body, so the record keeps the
-# angle the scene actually places with: 11/20000 = 0.00055 rad, and 15/20000 =
-# 0.00075 rad on Synmergia's 20 km radius. The scene's metre rows divide by the
-# radius at their call site; these do not have to.
+# angle the scene actually places with: 11/20000 gives 0.00055 rad, and 15/20000
+# gives 0.00075 rad on Synmergia's 20 km radius. The scene's metre rows divide by
+# the radius at their call site; these do not have to. (No comment line here may
+# end with an equals sign: Godot 4.7.2 reads such a line as an unfinished
+# assignment and prints 'Invalid color code: #' -- test_resource_scan_colour
+# fails it by name.)
 #
 # The four enemy rows below were `GLOBE_ENEMY_BATCH` in scenes/worlds/globe_world.gd
 # until #192: wolves and a boar on the village outskirts, a training dummy on
 # the plaza. Keys are alphabetical because that is how Godot writes a
 # Dictionary in a .tres; the roster order is the array order, and that order is
 # what the scene places.
+#
+# ROUND 81: the dummy row moved from 320 deg / 0.010 rad (200 m) to 260 deg /
+# 0.001 rad (20 m). It is the only body authored `is_dummy` + `aggro_range 0` --
+# the safe target a brand-new hero can hit without dying -- so it belongs on the
+# plaza the sentence above claims, not past the whole 60 m village ring. 260 deg
+# is 22.3 m from the elder, clear of every seat, guard post and prop, and clears
+# the cartway 1.00. `test_wildlife_near` states the budgets (40 m to the safe
+# first fight, 130 m to the nearest hostile, 12 m sanctuary, 12 m spacing).
 #
 # SLICE 3 adds `structures`: the two transit gates, the dungeon portal and the
 # demo housing plot, which were four constants in the scene until #192. They

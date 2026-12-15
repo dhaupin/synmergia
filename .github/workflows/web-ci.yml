@@ -9,6 +9,7 @@ on:
       - 'scripts/web_probe/**'
       - 'scripts/serve_web.py'
       - 'scripts/check_web_shell.py'
+      - 'scripts/test_web_shell_runtime.mjs'
       # A shell change IS a deploy change: the site build copies web/ from the
       # checkout, so this lane must run the shell gate on it. The bot's
       # hash-only commit is excluded, or every pack refresh would re-trigger.
@@ -23,6 +24,7 @@ on:
       - 'scripts/web_probe/**'
       - 'scripts/serve_web.py'
       - 'scripts/check_web_shell.py'
+      - 'scripts/test_web_shell_runtime.mjs'
       # A shell change IS a deploy change: the site build copies web/ from the
       # checkout, so this lane must run the shell gate on it. The bot's
       # hash-only commit is excluded, or every pack refresh would re-trigger.
@@ -83,6 +85,12 @@ jobs:
       # needs no Godot, so it runs before the export.
       - name: Web shell files are tracked
         run: python3 scripts/check_web_shell.py
+
+      # The python gate holds a hand-written list. This gate PARSES the page
+      # and the config, so a new <script> tag cannot reach the live site while
+      # the list still names the old set, and fails when the two disagree.
+      - name: Web shell runtime law (page, config, hash, gitignore)
+        run: node scripts/test_web_shell_runtime.mjs
 
       - name: Cache Godot Headless Binary
         id: cache-godot

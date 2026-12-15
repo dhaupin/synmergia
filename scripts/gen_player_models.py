@@ -41,6 +41,7 @@ import bpy
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(_REPO_ROOT, "scripts"))
 import model_export_lib
+import model_primitives
 
 OUT_DIR = os.path.join(_REPO_ROOT, "game", "data", "models", "players")
 PROFILES_PATH = os.path.join(_REPO_ROOT, "game", "data", "body", "profiles.json")
@@ -210,18 +211,14 @@ def mat(name, color, rough=0.9, metal=0.0):
     return m
 
 
-def box(name, size, loc, material):
-    # `primitive_cube_add(size=1.0)` is ALREADY a 1 m cube, so the authored
-    # size IS the scale. Dividing by 2 here halved every part (round 59: the
-    # hero drew as ~8 disconnected cuboids because each box shrank toward its
-    # own centre while the bones kept their authored spacing). The `/2.0`
-    # belongs only to the engine's default size=2.0 cube.
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
-    o = bpy.context.active_object
-    o.name = name
-    o.scale = (size[0], size[1], size[2])
-    o.data.materials.append(material)
-    return o
+# One owner for the primitive: `model_primitives.box`.
+#
+# Round 59 fixed the `/ 2.0` scale in this file's copy (it halved every part:
+# the hero drew as ~8 disconnected cuboids while the bones kept their authored
+# spacing). This fold deletes the correct copy too, because a second copy is
+# how the defect came back. `primitive_cube_add(size=1.0)` is already a 1 m
+# cube, so the authored size IS the scale.
+box = model_primitives.box
 
 
 def parent_keep(ob, par):

@@ -45,6 +45,34 @@ def build_body():
 	parts.append(nbl.box("boot_r", (0.16, 0.24, 0.20), (0.12, 0.03, 0.10), MAT_LEATHER))
 	parts.append(nbl.box("leg_l", (0.13, 0.13, 0.32), (-0.12, 0, 0.34), MAT_WOOL))
 	parts.append(nbl.box("leg_r", (0.13, 0.13, 0.32), (0.12, 0, 0.34), MAT_WOOL))
+	# Round 88: HIS joints, measured. The library's shared fillers sit at the
+	# shared rig's heights, not his, so lifting them here closed nothing (the
+	# shoulder root landed at z 1.185, 5 mm under his shoulder box's bottom,
+	# and the ankle ring at z 0.09..0.18, inside his 0.20 m boot). Two gaps
+	# were left, both measured on the drawn body:
+	#   * a boot tops out at z 0.20 while the coat trim starts at z 0.245,
+	#     so 23 mm of air stood between them -- one collar per foot;
+	#   * baking the stance (arm_l 0.10, -0.10) swings the upper arm 19 mm out
+	#     of its shoulder box, because the two rotate about different centres
+	#     -- one chest-bound mantle per side, so a swinging arm stays inside.
+	parts.append(nbl.box("ankle_seal_l", (0.18, 0.26, 0.26), (-0.12, 0.03, 0.21), MAT_LEATHER))
+	parts.append(nbl.box("ankle_seal_r", (0.18, 0.26, 0.26), (0.12, 0.03, 0.21), MAT_LEATHER))
+	parts.append(nbl.box("shoulder_seal_l", (0.18, 0.15, 0.20), (-0.29, 0, 1.13), MAT_TAR))
+	parts.append(nbl.box("shoulder_seal_r", (0.18, 0.15, 0.20), (0.29, 0, 1.13), MAT_TAR))
+	# Round 88, measured on the DRAWN silhouette: the oar aside, the picture
+	# split into three ink islands -- the body, the head, and the left
+	# shoulder. Two real gaps, both this body's own:
+	#   * the torso's drawn box ends at x 0.090 while the shoulder box starts
+	#     at 0.265, so each shoulder stood 175 mm off the chest with nothing
+	#     under it -- one bridge per side, chest-bound, overlapping the torso
+	#     edge and reaching into the shoulder box;
+	#   * the coat collar tops out at z 1.285 and the skull starts at 1.417,
+	#     and the neck box between them is 23 mm wide, so the head drew as a
+	#     separate piece above the coat -- a neck column wide enough to meet
+	#     both faces.
+	parts.append(nbl.box("arm_seal_l", (0.42, 0.13, 0.18), (-0.19, 0, 1.15), MAT_WOOL))
+	parts.append(nbl.box("arm_seal_r", (0.42, 0.13, 0.18), (0.19, 0, 1.15), MAT_WOOL))
+	parts.append(nbl.box("neck_seal", (0.16, 0.16, 0.34), (0, 0, 1.335), MAT_SKIN))
 
 	# The coat: a wide hem cone, a skirt split at the front, and a collar.
 	parts.append(nbl.cone("coat_hem", 0.33, 0.24, 0.62, (0, 0, 0.56), material=MAT_TAR))
@@ -87,20 +115,29 @@ def build_body():
 	parts.append(nbl.cyl("hat_band", 0.14, 0.04, (0, 0, 1.60), verts=12, material=MAT_ROPE))
 
 	# The oar: shaft, collar and blade, planted and carried upright.
-	parts.append(nbl.cyl("oar_shaft", 0.025, 2.10, (0.37, -0.02, 0.86),
+	# Round 88: the shaft stood at x 0.37 while the grip hand's own drawn box
+	# ends at x 0.343, so with the stance baked the oar drew as a SEPARATE
+	# stick beside him (measured: 3 ink islands, the oar bar and its collar
+	# apart from a 1-island body). Brought in 25 mm, the shaft crosses the
+	# hand, which is what holding an oar looks like.
+	parts.append(nbl.cyl("oar_shaft", 0.025, 2.10, (0.345, -0.02, 0.86),
 	                     rot=(0, 0.03, 0), verts=8, material=MAT_OAR))
-	parts.append(nbl.cyl("oar_collar", 0.033, 0.06, (0.37, -0.02, 1.72),
+	parts.append(nbl.cyl("oar_collar", 0.033, 0.06, (0.345, -0.02, 1.72),
 	                     verts=8, material=MAT_LEATHER))
-	parts.append(nbl.box("oar_blade", (0.05, 0.16, 0.34), (0.38, -0.02, 2.00), MAT_OAR))
-	parts.append(nbl.cyl("oar_grip", 0.030, 0.18, (0.37, -0.02, 0.70),
+	parts.append(nbl.box("oar_blade", (0.05, 0.16, 0.34), (0.355, -0.02, 2.00), MAT_OAR))
+	parts.append(nbl.cyl("oar_grip", 0.030, 0.18, (0.345, -0.02, 0.70),
 	                     verts=8, material=MAT_ROPE))
-	parts.append(nbl.box("oar_glow", (0.03, 0.03, 0.05), (0.36, -0.06, 0.80), MAT_TEAL))
+	parts.append(nbl.box("oar_glow", (0.03, 0.03, 0.05), (0.335, -0.06, 0.80), MAT_TEAL))
 	return parts
 
 
 def groups():
 	return {
 		"boot_l": ["shin_l"], "boot_r": ["shin_r"],
+		"ankle_seal_l": ["shin_l"], "ankle_seal_r": ["shin_r"],
+		"shoulder_seal_l": ["chest"], "shoulder_seal_r": ["chest"],
+		"arm_seal_l": ["chest"], "arm_seal_r": ["chest"],
+		"neck_seal": ["neck", "chest"],
 		"leg_l": ["thigh_l", "shin_l"], "leg_r": ["thigh_r", "shin_r"],
 		"coat_hem": ["hips", "thigh_l", "thigh_r"], "coat_trim": ["hips"],
 		"coat_split_l": ["hips", "thigh_l"], "coat_split_r": ["hips", "thigh_r"],

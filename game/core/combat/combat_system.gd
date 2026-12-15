@@ -22,6 +22,10 @@ const SkillIntentGate = preload("res://core/net/skill_intent_gate.gd")
 signal skill_executed(caster: Entity, skill: Skill, targets: Array)
 signal skill_hit(caster: Entity, target: Entity, skill: Skill, damage: int)
 signal skill_missed(caster: Entity, skill: Skill)
+## A cast the law refused, carrying the sentence a player must read. Untyped
+## caster on purpose: the player body is a CharacterBody3D, not an Entity.
+## Emitted by both cast doors, so one HUD listener can speak a refusal once.
+signal skill_refused(caster, skill: Skill, code: String, message: String)
 signal damage_dealt(damager: Entity, target: Entity, amount: int, skill: Skill)
 signal entity_died(victim: Entity, killer: Entity)
 
@@ -128,9 +132,50 @@ func _on_entity_died(killer, victim) -> void:
 
 ## SKILL EXECUTION
 
+## The ONE shape of a refused cast: a stable code for machines, the sentence
+## for the player, and the signal so a listener needs no polling.
+##
+## PUBLIC on purpose: round 90 logged this as an open defect because the player
+## body and the screen-reader service both reached into it by its private name.
+## A door every other door routes through is part of the contract, so it is
+## named like one. There is no alias: a second name would be a second copy.
+func refused(caster, skill, code: String, message: String) -> Dictionary:
+	skill_refused.emit(caster, skill, code, message)
+	return {"success": false, "reason": code, "refusal": message}
+
+## A CORPSE MAY NOT CAST. `CombatComponent._can_execute_skill` already knew
+## this, but neither cast door asked -- so a body at 0 health could swing on
+## this side AND have the swing confirmed by the host. One law, both doors.
+## Duck-typed on the body's own health surface (`is_dead()` on the player body,
+## `is_alive()` on an entity, `health_component.is_dead()` as a fallback), so a
+## probe body with NO health surface is not silently banned from casting.
+const DEAD_CODE := "dead"
+const DEAD_REFUSAL := "You cannot cast right now."
+
+func dead_refusal(caster) -> String:
+	if caster == null:
+		return ""
+	if caster.has_method("is_dead"):
+		return DEAD_REFUSAL if bool(caster.is_dead()) else ""
+	if caster.has_method("is_alive"):
+		return "" if bool(caster.is_alive()) else DEAD_REFUSAL
+	var hc = caster.get("health_component")
+	if hc != null and hc.has_method("is_dead") and bool(hc.is_dead()):
+		return DEAD_REFUSAL
+	return ""
+
 func execute_skill(caster: Node, skill: Skill, target: Node = null, ground_position: Vector3 = Vector3.ZERO) -> Dictionary:
-	if not skill.can_cast(caster):
-		return {"success": false, "reason": "cannot_cast"}
+	# Death first: a corpse is not on cooldown and has no mana problem, so any
+	# later answer would be a lie about WHY the cast did not happen.
+	var dead: String = dead_refusal(caster)
+	if dead != "" and skill != null:
+		return refused(caster, skill, DEAD_CODE, dead)
+
+	# ONE gate, in words: the refusal the player would read is the answer the
+	# cast door gives, so a silent `false` can no longer hide a reason.
+	var refusal: String = skill.cast_refusal(caster, target) if skill != null else "You have no skill."
+	if refusal != "":
+		return refused(caster, skill, "cannot_cast", refusal)
 
 	# A shot with a wall between the bodies is refused HERE, before the net
 	# gate and before the host resolves it: one geometry law for every
@@ -234,8 +279,20 @@ func shot_blocked(caster: Node, skill: Skill, target: Node) -> bool:
 func apply_authoritative(caster: Node, skill: Skill, target: Node = null) -> Dictionary:
 	if skill == null:
 		return {"success": false, "reason": "no-skill", "damage_dealt": 0, "targets_hit": []}
-	if not skill.can_cast(caster):
-		return {"success": false, "reason": "cannot_cast", "damage_dealt": 0, "targets_hit": []}
+	# The host asks the SAME dead question the local door asks, so a peer can
+	# never be confirmed swinging from the grave.
+	var dead: String = dead_refusal(caster)
+	if dead != "":
+		var corpse := refused(caster, skill, DEAD_CODE, dead)
+		corpse["damage_dealt"] = 0
+		corpse["targets_hit"] = []
+		return corpse
+	var refusal: String = skill.cast_refusal(caster, target)
+	if refusal != "":
+		var refused_result := refused(caster, skill, "cannot_cast", refusal)
+		refused_result["damage_dealt"] = 0
+		refused_result["targets_hit"] = []
+		return refused_result
 	if shot_blocked(caster, skill, target):
 		return {"success": false, "reason": LOS_REFUSAL, "damage_dealt": 0, "targets_hit": []}
 	# Deferral exists so a DAMAGE cast's CC/DoT lands only on a hit that actually
@@ -326,6 +383,11 @@ func _process_hitboxes(_delta: float) -> void:
 
 func get_entities_in_hitbox(hitbox: HitboxData) -> Array:
 	var entities_in_range: Array = []
+	# A ROOM IS THE WHOLE OF THE FIGHT: a sweep must not select a body standing
+	# in ANOTHER room on the same floor line. The damage door would refuse the
+	# blow, but selecting it first would report a landed hit for a hit that
+	# never lands. The one static read, not a second copy of the room law.
+	var caster = get_entity(str(hitbox.owner_id)) if hitbox.owner_id != "" else null
 
 	for entity_id in registered_entities:
 		var entity = registered_entities[entity_id]
@@ -337,6 +399,8 @@ func get_entities_in_hitbox(hitbox: HitboxData) -> Array:
 		if entity is Node3D and not entity.is_inside_tree():
 			continue
 
+		if caster != null and Entity.room_damage_blocks(entity, caster):
+			continue
 		if entity.global_position.distance_to(hitbox.position) <= hitbox.size:
 			entities_in_range.append(entity)
 

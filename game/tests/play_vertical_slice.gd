@@ -52,6 +52,13 @@ extends "res://tests/support/slice_harness.gd"
 const WOLF_ID_FALLBACK := "wolf"
 const WOLVES_IN_OBJECTIVE := 10
 
+## The reward seed. The kill-money roll and every loot table draw from ONE
+## chain (`LootService.reward_rng`), so a seeded slice pays the SAME purse
+## twice: before the chain existed the same run ended on 1173 and then 1425
+## gold with no code change (labs/mvp-status.md), because every roll seeded
+## itself from the wall clock.
+const SLICE_REWARD_SEED: int = 20261214
+
 
 ## A stall guard, not a performance target: the core loop's heaviest beats are
 ## the ten-kill objective, the boar hunt and a save/load cycle. Measured wall
@@ -66,6 +73,13 @@ func title() -> String:
 
 
 func stages() -> void:
+	# A FIXED REWARD SEED, set before the first reward roll of the loop. The
+	# purse this run ends on is a claim, so the run has to be repeatable.
+	# `root` (SceneTree), not `get_node_or_null`: this script IS the main loop,
+	# not a Node, so the node API is not on `self` here.
+	var loot_svc = root.get_node_or_null(NodePath("LootService")) if root != null else null
+	if loot_svc != null and loot_svc.has_method("use_deterministic_rewards"):
+		loot_svc.use_deterministic_rewards(SLICE_REWARD_SEED)
 	# Let the world finish its boot wave (zone entry, starter accepts).
 	await _wait(1.0)
 
@@ -361,7 +375,16 @@ func stages() -> void:
 	# inside the loop and tear the room down: the reward must land, and the
 	# body must go with the instance.
 	_enter("instance")
-	var iid := str(_zm.create_instance("zone_dungeon_forest_depths", pid))
+	# THE HERO JOINS THE ROOM THROUGH THE PLAYER'S OWN DOOR. A blow may not
+	# cross a room's door: ZoneManager.same_space / Entity.room_damage_blocks
+	# refuse a hit between a body in the world and a body in a room (round
+	# 128). A bare create_instance mints the room with the hero still standing
+	# outside it, so the boss's kill was refused and paid nothing. `_join_lobby`
+	# is the same lobby door play_dungeon_run uses: it opens the room, seats
+	# the hero on its floor and puts hero and boss in one space.
+	var depths_zone = _ds.get_zone("zone_dungeon_forest_depths")
+	var instance_lobby: Dictionary = await _join_lobby("zone_dungeon_forest_depths")
+	var iid := str(instance_lobby.get("room", ""))
 	await _wait(0.3)
 	var boss = _ss.get_instance_boss(iid) if iid != "" else null
 	var boss_template := ""
@@ -376,21 +399,26 @@ func stages() -> void:
 	_check("instance -- the room's boss stands in that instance",
 		iid != "" and boss != null and boss_template != "" and boss_zone == iid,
 		"instance=%s boss='%s' zone='%s' pos=%s" % [iid, boss_template, boss_zone, str(boss_pos)])
-	# The floor point is DERIVED from the zone's own shelf (the zone authors
-	# only the floating origin), so the beat holds the law, not a number: the
-	# body must stand where SpawnService says the room's floor is, and that is
-	# not the origin.
-	var depths_zone = _ds.get_zone("zone_dungeon_forest_depths")
-	var floor_rec: Dictionary = _ss.instance_boss_position(depths_zone)
-	var floor_pos: Vector3 = floor_rec.get("position", Vector3.ZERO)
+	# The floor point is the ROOM's own derived floor (`resolve_zone_or_room`
+	# answers `boss_seat`): SpawnService drops the base zone's shelf point by
+	# the record's authored `instance_room_depth` and moves it to the room's
+	# lateral slot. The old leg asked `instance_boss_position(zone)` -- the
+	# BASE zone's shelf point, 120 m above a Gloamwood room -- so a correct
+	# boss read as 120 m off its own floor. The beat still holds the law, not
+	# a number: the depth is the record's own field.
+	var floor_rec: Dictionary = _zm.resolve_zone_or_room(iid) if iid != "" else {}
+	var floor_pos: Vector3 = floor_rec.get("boss_seat", floor_rec.get("seat", Vector3.ZERO))
+	var floor_depth: float = float(depths_zone.instance_room_depth) if depths_zone != null and "instance_room_depth" in depths_zone else 0.0
 	# A boss holds its post until aggro (test_boss_body gates that), then it may
 	# close on the hero -- so this leg asks the question it means: the body is on
 	# the room's floor rather than at the origin, and any drift came from a real
 	# target. Exact equality reddened under -j 2 whenever the hero sat in reach.
 	_check("instance -- the boss stands on the zone's derived floor, not the origin",
-		not floor_pos.is_zero_approx() and boss_pos.distance_to(floor_pos) <= 1.5,
-		"floor=%s boss=%s gap=%.2f m refusal='%s'" % [str(floor_pos), str(boss_pos),
-			boss_pos.distance_to(floor_pos), str(floor_rec.get("refusal", ""))])
+		not floor_pos.is_zero_approx() and str(floor_rec.get("refusal", "")) == ""
+			and floor_depth > 0.0 and is_equal_approx(floor_pos.y, -floor_depth)
+			and boss_pos.distance_to(floor_pos) <= 1.5,
+		"floor=%s boss=%s gap=%.2f m depth=%.1f refusal='%s'" % [str(floor_pos), str(boss_pos),
+			boss_pos.distance_to(floor_pos), floor_depth, str(floor_rec.get("refusal", ""))])
 	var boss_xp_pre := int(_player.experience)
 	var boss_gold_pre := _gold()
 	var boss_dead := false
@@ -402,6 +430,11 @@ func stages() -> void:
 		boss_dead and (int(_player.experience) > boss_xp_pre or _gold() > boss_gold_pre),
 		"dead=%s xp %d->%d gold %d->%d" % [str(boss_dead), boss_xp_pre,
 			int(_player.experience), boss_gold_pre, _gold()])
+	# Leave through the room's own exit door first: it restores the world zone
+	# and the hero's pre-join spot, so the death beat below stands in a zone.
+	var room_svc = root.get_node_or_null("InstanceService")
+	if room_svc != null and room_svc.has_method("leave_room"):
+		room_svc.leave_room(pid)
 	var torn_down: bool = _zm.destroy_instance(iid)
 	await _wait(0.2)
 	_check("instance -- tearing the room down takes the boss with it",
@@ -720,6 +753,14 @@ func stages() -> void:
 			"detail='%s' state=%d" % [jp_done_text.strip_edges(), jp_boar_state])
 		jp_ui.queue_free()
 		await process_frame
+	else:
+		# A beat staged inside an `if` with no `else` is a beat that VANISHES
+		# when the staging fails: the slice then prints every other PASS and no
+		# line for the journal at all, and the run is green with one fewer
+		# claim. Name the staging failure instead of skipping it.
+		_check("journal -- the finished hunt reads its own 10/10 in the panel and lists under Complete",
+			false, "could not stage the panel: PlayerManager=%s quest_ui=%s" % [
+				str(jp_pm != null), str(jp_script != null)])
 	# --- 18. SECOND PLACE --------------------------------------------------
 	# A second place to go, and it has its own inhabitants. The door is the
 	# authored waypoint; the bestiary is the zone's authored spawn table, read
@@ -764,18 +805,40 @@ func stages() -> void:
 	var sp_rec = _ds.get_enemy(sp_target) if sp_target != "" else null
 	var sp_xp_pre := int(_player.experience)
 	var sp_gold_pre := _gold()
+	# A DEAD HAND EARNS NO KILL: `KillRewards._is_valid_combatant` refuses a dead
+	# credit holder, so a blow landed by a dead hero takes the body and pays
+	# nothing -- and this beat then blames the zone. The hero can be dead here
+	# (the boar loop spawns six hostile bodies 1.5 m away), so wait for the
+	# respawn cycle the way a player does before grading the reward.
+	var sp_hero_was_dead: bool = _player.has_method("is_dead") and bool(_player.is_dead())
+	var sp_revive_start := Time.get_ticks_msec()
+	while _player.has_method("is_dead") and bool(_player.is_dead()) \
+			and Time.get_ticks_msec() - sp_revive_start < 12000:
+		await process_frame
 	var sp_kill: Dictionary = await _kill_one(sp_target, sp_dest) if sp_target != "" else {}
-	await _wait(0.15)
+	# WAIT ON STATE, NOT ON A CLOCK. A fixed 0.15 s was enough on an idle box and
+	# not on a loaded one: the reward arrives through EventHub on a later frame,
+	# and a beat that read the purse too early called a paying kill unpaid (seen
+	# once in a run where the coast pecker paid 490 XP and the beat read 0).
+	var sp_wait_start := Time.get_ticks_msec()
+	var sp_events_pre: int = int(_kill_events[0])
+	var sp_credited_pre: int = int(_kill_credited[0])
+	while Time.get_ticks_msec() - sp_wait_start < 1500 \
+			and int(_player.experience) == sp_xp_pre and _gold() == sp_gold_pre:
+		await process_frame
 	var sp_xp_post := int(_player.experience)
 	var sp_gold_post := _gold()
 	_check("second place -- a kill from the new zone's own roster pays through the same services",
 		bool(sp_kill.get("ok", false)) and sp_rec != null
 			and (sp_xp_post > sp_xp_pre or sp_gold_post > sp_gold_pre),
-		"%s ('%s', L%d) kill=%s xp %d->%d gold %d->%d zone=%s" % [
+		"%s ('%s', L%d) kill=%s hp_before=%d ours=%s hero_was_dead=%s alive=%s xp %d->%d gold %d->%d reward_events %d->%d credited %d->%d zone=%s waited=%d ms" % [
 			sp_target, (str(sp_rec.display_name) if sp_rec != null else "<null>"),
 			(int(sp_rec.level) if sp_rec != null else -1), str(sp_kill.get("ok", false)),
+			int(sp_kill.get("hp_before", -1)), str(sp_kill.get("killed_by_us", false)),
+			str(sp_hero_was_dead), str(not _player.is_dead()),
 			sp_xp_pre, sp_xp_post, sp_gold_pre, sp_gold_post,
-			str(_zm.get_entity_zone_id(_player))])
+			sp_events_pre, _kill_events[0], sp_credited_pre, _kill_credited[0],
+			str(_zm.get_entity_zone_id(_player)), Time.get_ticks_msec() - sp_wait_start])
 	# The source check has to be a property of the DOOR, not of where this beat
 	# happens to start: open a waypoint authored in a different zone, from here.
 	var sp_other_door := "waypoint_sun_pans"
@@ -799,32 +862,56 @@ func stages() -> void:
 	# so the questions here are whether the room knows it is finished and whether
 	# the same base zone can be run again for a second payment.
 	_enter("instance_resolve")
-	var ir_room_a := await _create_room(pid)
+	# The hero joins this room through the same lobby door: a kill is refused
+	# across a room's door (ZoneManager.same_space), so the clearer must stand
+	# in the room it clears.
+	var ir_lobby: Dictionary = await _join_lobby("zone_dungeon_forest_depths")
+	var ir_room_a := str(ir_lobby.get("room", ""))
+	await _wait(0.3)
 	var ir_boss_a = _ss.get_instance_boss(ir_room_a) if ir_room_a != "" else null
 	var ir_paid_a := 0
+	# The leg below grades ROOM A's boss, so it must grade ROOM A's body. It
+	# read `boss_dead`, the beat-12 body from a different room, which is why
+	# this beat could pass while room A's boss stood there alive.
+	var ir_dead_a := false
 	if ir_boss_a != null and is_instance_valid(ir_boss_a):
 		var ir_xp_a := int(_player.experience)
 		ir_boss_a.take_damage(999999999, _player)
 		await _wait(0.4)
 		ir_paid_a = int(_player.experience) - ir_xp_a
+		ir_dead_a = (not is_instance_valid(ir_boss_a)) or (not ir_boss_a.is_alive())
 	var ir_rec_a: Dictionary = _zm.get_instance(ir_room_a) if ir_room_a != "" else {}
 	# The room knows it is finished, remembers the hand, and will not re-arm.
 	var ir_cleared: bool = bool(_zm.is_instance_cleared(ir_room_a)) if ir_room_a != "" else false
 	var ir_hand := str(ir_rec_a.get("cleared_by", ""))
 	var ir_arm_refusal := str(_ss.instance_boss_refusal(ir_room_a)) if ir_room_a != "" else ""
 	_check("instance resolve -- a cleared room says so and remembers the hand that cleared it",
-		boss_dead and ir_paid_a > 0 and ir_cleared and ir_hand == pid
+		ir_dead_a and ir_paid_a > 0 and ir_cleared and ir_hand == pid
 			and ir_arm_refusal.contains("cleared"),
 		"room=%s boss_dead=%s paid=%d xp cleared=%s by='%s' rearm='%s'" % [
-			ir_room_a, str(boss_dead), ir_paid_a, str(ir_cleared), ir_hand, ir_arm_refusal])
+			ir_room_a, str(ir_dead_a), ir_paid_a, str(ir_cleared), ir_hand, ir_arm_refusal])
 	var ir_second: String = str(_zm.create_instance("zone_dungeon_forest_depths", pid))
 	_check("instance resolve -- a second live room of the same dungeon refuses by name",
 		ir_second == "",
 		"second_room='%s' (a live room of this dungeon is already open)" % ir_second)
+	var ir_svc = root.get_node_or_null("InstanceService")
+	if ir_svc != null and ir_svc.has_method("leave_room"):
+		ir_svc.leave_room(pid)
 	var ir_torn: bool = _zm.destroy_instance(ir_room_a) if ir_room_a != "" else false
 	_check("instance resolve -- the resolved room tears down cleanly",
 		ir_torn and _ss.get_instance_boss(ir_room_a) == null,
 		"torn=%s boss_left=%s" % [str(ir_torn), str(_ss.get_instance_boss(ir_room_a))])
 
+	# THE PURSE RECEIPT. Every roll that could move the purse drew from the
+	# seeded reward chain, so this number is a property of the run and not of
+	# the wall clock: two runs print the same gold.
+	var ended_gold := _gold()
+	var purse_rolls := 0
+	if loot_svc != null and loot_svc.has_method("reward_roll_count"):
+		purse_rolls = int(loot_svc.reward_roll_count())
+	print("[purse] gold=%d reward_rolls=%d seed=%d" % [ended_gold, purse_rolls, SLICE_REWARD_SEED])
+	_check("purse -- the loop ends on a seeded, repeatable purse",
+		ended_gold > 0 and purse_rolls > 0,
+		"gold=%d reward_rolls=%d seed=%d" % [ended_gold, purse_rolls, SLICE_REWARD_SEED])
 
 	_finish()
