@@ -472,10 +472,12 @@ func _play() -> void:
 			gid = str(gateways[0].id)
 		var dest: Dictionary = _ws.use_gateway(gid, _player)
 		dest_zone = str(dest.get("zone_id", dest_zone))
-		print("  The portal '%s' swallows the hero -> zone '%s'." % [gid, dest_zone])
+		var room_id: String = str(dest.get("instance_id", ""))
+		print("  The portal '%s' swallows the hero -> zone '%s' (room '%s')." % [gid, dest_zone, room_id])
 		await _wait(1.0)
 		await _shot("dungeon_entrance")
-		var dhid: String = _horde.active_horde_in_zone("zone_dungeon_forest_depths")
+		# The doorway opens the real room; its horde is keyed to that room.
+		var dhid: String = _horde.active_horde_in_zone(room_id) if room_id != "" else ""
 		if dhid == "":
 			print("  The dungeon is quiet (no auto-horde). A peaceful tourist visit.")
 		else:
