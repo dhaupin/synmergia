@@ -7,9 +7,10 @@
 ##   1. Authored gateway .tres loads (data/gateways/, guard-cache lesson).
 ##   2. Dungeon zone carries horde_config_id="vault_seal" (ZoneData).
 ##   3. DataService.get_horde catalog + resolver agree.
-##   4. use_gateway through the REAL WorldService path teleports the
-##      player into the dungeon zone.
-##   5. Zone entry auto-starts the vault_seal horde (instance-scoped).
+##   4. use_gateway through the REAL WorldService path opens the dungeon's
+##      real instanced room (the same door the Rooms panel presses), and
+##      seats the player inside it.
+##   5. Room entry auto-starts the vault_seal horde (instance-scoped).
 ##   6. Horde mobs + the entering player pin to /world/instances/dungeon.
 ##   7. Re-entry does not double-start; plain zones never auto-start.
 ##
@@ -113,15 +114,21 @@ func _run() -> void:
 		"the harness stands the hero in the portal's own zone")
 
 	var dest: Dictionary = ws.use_gateway(gateway_id, player)
-	_assert(not dest.is_empty(), "use_gateway teleports the player")
+	_assert(not dest.is_empty(), "use_gateway opens the dungeon room")
 	_assert(str(dest.get("zone_id", "")) == "zone_dungeon_forest_depths",
 			"destination zone is the dungeon")
+	var room: String = str(dest.get("instance_id", ""))
+	var room_data: Dictionary = zm.get_instance(room) if room != "" else {}
+	_assert(room != "" and str(room_data.get("base_zone_id", "")) == "zone_dungeon_forest_depths",
+			"the doorway opens a real room instance of the dungeon (instance '%s')" % room)
+	_assert(str(zm.get_entity_zone_id(player)) == room,
+			"the hero is seated inside the room (zone '%s')" % str(zm.get_entity_zone_id(player)))
 	await process_frame
 	await process_frame
 
-	# --- 5. Zone entry auto-started the horde ---------------------------------
-	var horde_id: String = horde.active_horde_in_zone("zone_dungeon_forest_depths")
-	_assert(horde_id != "", "dungeon entry auto-started the vault_seal horde")
+	# --- 5. Room entry auto-started the horde ---------------------------------
+	var horde_id: String = horde.active_horde_in_zone(room)
+	_assert(horde_id != "", "room entry auto-started the vault_seal horde")
 	if horde_id == "":
 		return _finish()
 	_assert(str(horde._hordes[horde_id]["instance_scope"]) == "dungeon",
@@ -145,9 +152,11 @@ func _run() -> void:
 	_assert(not snap.is_empty(), "instance snapshot reads the dungeon subtree")
 
 	# --- 7. Re-entry safety ----------------------------------------------------
-	zm.entity_enter_zone(player, dungeon)
+	# Entering the room again must not start a second horde in it. The old
+	# bare-zone path used the zone record; the room is the live entry now.
+	zm.entity_enter_zone(player, zm.get_zone(room))
 	await process_frame
-	_assert(horde.active_horde_in_zone("zone_dungeon_forest_depths") == horde_id,
+	_assert(horde.active_horde_in_zone(room) == horde_id,
 			"re-entry does not double-start")
 
 	horde.stop_horde(horde_id, "portal test done")

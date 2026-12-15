@@ -538,6 +538,14 @@ func use_gateway(gateway_id: String, entity) -> Dictionary:
 		zone_manager.load_zones()
 		dest_zone = zone_manager.get_zone(destination.zone_id)
 
+	# A DOOR INTO AN INSTANCED ROOM OPENS THE ROOM, not the bare zone. Entering
+	# the zone record alone left the hero on the globe: the village still drew
+	# and the room's floor, boss and horde never opened. The Rooms panel presses
+	# InstanceService.join_dungeon (or join_bout); the doorway uses that same
+	# front door. The place and requirement verdicts above stay the gateway's.
+	if dest_zone != null and "is_instanced" in dest_zone and bool(dest_zone.is_instanced):
+		return _use_instanced_gateway(gateway_id, gateway, entity, dest_zone, standing)
+
 	# Move to destination. An authored destination of the world ORIGIN is not a
 	# point in the destination zone: every shipped zone disc contains the
 	# origin, so the hero landed wherever the claim rule pointed (measured: a
@@ -574,6 +582,52 @@ func use_gateway(gateway_id: String, entity) -> Dictionary:
 
 	GameLog.debug("WorldService: %s used gateway %s to %s" % [entity.display_name, gateway_id, destination.zone_id])
 	return {"zone_id": destination.zone_id, "position": landed}
+
+
+## Open the room behind an instanced destination through InstanceService, the
+## same door the Rooms panel presses. InstanceService still owns the zone's
+## entry verdict, the room capacity and the seat. Returns the same refusal and
+## travel shapes as use_gateway, plus the room's instance_id on success.
+func _use_instanced_gateway(gateway_id: String, gateway, entity, dest_zone, standing: String) -> Dictionary:
+	var zone_id: String = str(dest_zone.id)
+	var ins = get_node_or_null("/root/InstanceService")
+	if ins == null:
+		return _refuse_instanced_gateway(gateway_id, entity, standing,
+			"no instance service to open '%s'" % zone_id)
+	var kind: String = str(ins.zone_kind(zone_id)) if ins.has_method("zone_kind") else ""
+	var verdict: String = ""
+	if ins.has_method("join_refusal_for"):
+		verdict = str(ins.join_refusal_for(zone_id, entity))
+	var joined: Dictionary = {}
+	if verdict == "":
+		if kind == "dungeon":
+			joined = ins.join_dungeon(entity, zone_id)
+		elif kind == "bout" and ins.has_method("join_bout"):
+			joined = ins.join_bout(entity, zone_id)
+		else:
+			verdict = "'%s' cannot be entered through this doorway" % str(dest_zone.display_name)
+	if verdict == "" and joined.is_empty():
+		verdict = "'%s' took no one" % str(dest_zone.display_name)
+	if verdict == "" and not bool(joined.get("capacity_ok", false)):
+		verdict = str(joined.get("reason", ""))
+		if verdict == "":
+			verdict = "'%s' has no seat free" % str(dest_zone.display_name)
+	if verdict != "":
+		return _refuse_instanced_gateway(gateway_id, entity, standing, verdict)
+	var landed: Vector3 = entity.global_position if entity is Node3D else Vector3.ZERO
+	gateway_activated.emit(gateway_id, entity)
+	EventHub.entity_teleported.emit(entity, gateway.position, landed)
+	var instance_id: String = str(joined.get("instance_id", ""))
+	GameLog.debug("WorldService: %s used gateway %s to %s (instance %s)" % [
+		entity.display_name, gateway_id, zone_id, instance_id])
+	return {"zone_id": zone_id, "position": landed, "instance_id": instance_id}
+
+
+func _refuse_instanced_gateway(gateway_id: String, entity, standing: String, reason: String) -> Dictionary:
+	gateway_refused.emit(gateway_id, entity, reason)
+	GameLog.info("WorldService: %s refused gateway %s: %s" % [entity.display_name, gateway_id, reason])
+	_announce_refusal(gateway_id, entity, standing, reason)
+	return {"refused": true, "reason": reason}
 
 
 ## PLANAR -> GLOBE for a door's destination (round 84).
