@@ -80,7 +80,9 @@ func _stage_vendor_trade(player, inv, ds, pid: String) -> void:
 		return
 
 	# Fund the purse so affordability never masks the transaction under test.
-	inv.add_gold(500)
+	# The shelf can list round-trip wares far above the old 500 gold stake
+	# (measured: the first buyback ware costs 700).
+	inv.add_gold(100_000)
 	var gold_before: int = inv.get_gold()
 
 	ShopUI.open_for_offering(pid, offering, merchant, player.global_position + _forward(player) * 2.0)
@@ -99,14 +101,16 @@ func _stage_vendor_trade(player, inv, ds, pid: String) -> void:
 		return
 
 	# Pick a stock entry the vendor will also buy back (its category is in the
-	# offering's buy_categories) so the counter can round-trip honestly.
+	# offering's buy_categories) AND that this hero is allowed to buy: the
+	# highest-tier wares are level/class locked and cannot round-trip.
 	var buy_index := -1
 	for i in range(catalog.size()):
 		var it: Resource = catalog[i].get("item")
-		if it != null and offering.buy_categories.has(it.item_category):
+		if it != null and offering.buy_categories.has(it.item_category) \
+				and str(catalog[i].get("refusal", "")) == "":
 			buy_index = i
 			break
-	_ok("the store stocks something it also buys", buy_index >= 0)
+	_ok("the store stocks something it also buys and the hero can buy", buy_index >= 0)
 	if buy_index < 0:
 		ShopUI.close_shop()
 		return

@@ -123,6 +123,13 @@ func _run() -> void:
 	if _player == null:
 		_finish()
 		return
+	# The 100 m bench boots main-world wildlife whose rings land on the spawn;
+	# a chasing body shoves the walker off the line this gate measures. The
+	# walk law is the subject, not combat: clear hostile bodies before staging.
+	for e in get_nodes_in_group("enemies"):
+		if is_instance_valid(e):
+			e.queue_free()
+	await process_frame
 	var pm := root.get_node_or_null("PlayerManager")
 	if pm != null:
 		pm.local_player = _player
