@@ -20,6 +20,10 @@
 ##   E. BLOCKED IS BOUNDED: a wall wide enough that the bounded side-step
 ##      cannot clear it ends the walk by NAME inside its budget, releases the
 ##      stick, and the body is NOT in reach.
+##   F. A HANDLE IS A TARGET: `walk_to {handle: ...}` aims at that body. The
+##      seat reader used to claim the same `handle` arg, so a live dungeon
+##      walk answered "unknown principal 'world:entity_45'". A miss now names
+##      the TARGET, and a live body's handle is walkable.
 ##
 ## Run: sh ./scripts/godot_test_runner.sh test_agent_walk_to
 ## Exit 0 = every leg passed.
@@ -39,7 +43,7 @@ const WIDE_WALL_M: float = 40.0
 const WALL_HEIGHT_M: float = 2.4
 const WALL_THICK_M: float = 0.5
 ## A short run must not pass as a green one.
-const MIN_LEGS: int = 10
+const MIN_LEGS: int = 14
 
 var _pass: int = 0
 var _fail: int = 0
@@ -149,6 +153,18 @@ func _run() -> void:
 	_check("E the blocked walk released the stick and the body coasted to a stop",
 		not _player.has_virtual_input() and _player.velocity.length() < 1.0,
 		"has_virtual_input=%s speed=%.2f after %d frames" % [str(_player.has_virtual_input()), _player.velocity.length(), coast])
+
+	# --- F. a handle is a TARGET, not a seat -----------------------------
+	var f: Dictionary = await _walk({"handle": "world:no_such_body"})
+	_check("F a handle target is read as a TARGET, not as a principal seat",
+		not bool(f.get("ok", true))
+		and String(f.get("reason", "")).contains("world handle 'no_such_body'")
+		and not String(f.get("reason", "")).contains("principal"),
+		"reason='%s'" % String(f.get("reason", "")))
+	var f2: Dictionary = await _walk({"handle": "world:" + str(_player.entity_id), "stand": 3.0, "timeout_ms": 6000})
+	_check("F and a live body's handle is walkable (never 'unknown principal')",
+		not String(f2.get("reason", "")).contains("principal"),
+		"answer=%s" % str(f2))
 
 	wall.queue_free()
 	mark.queue_free()

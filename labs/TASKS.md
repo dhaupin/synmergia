@@ -9598,3 +9598,279 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
    entry-reason literal in `death_features.gd` stays; it names the same contract
    value `ROOM_ENTRY_REASON` holds, and a preload for one match arm is not a
    cut.
+
+## 2026-12-14p -- round 131: rounds 122-130 committed, and four rooms in one frame
+
+1. **COMMITTED.** `fef36cd0` (51 files) takes rounds 122-130: the authored room
+   floor, the lateral slot, the room space/damage/target laws, the respawn, the
+   room UI frame and the room gates. `artifacts/` stays untracked; nothing was
+   pushed.
+2. **FOUR ROOMS IN ONE FRAME (a one-off receipt, not a kept probe).** A scratch
+   probe opened FOUR rooms of the sunken vault, seated a hero in each beyond its
+   room's boss, and shot through Room 1 Hero's own pivot camera:
+   `game/captures/agent/four_rooms.png` (1280x720, gitignored). The round-136
+   review cut it: the same law is pinned headlessly, so the committed two-room
+   probe stays and nothing replaced it.
+   Measured: every seat on (3.16409, -120.00, -0.292646); bosses at
+   (3.16409, -120.00, 9.707373), (13.16411, -120.00, -0.292646),
+   (8.164097, -120.00, 8.367604) and (-1.860908, -120.00, 8.410897); y spread
+   0.00 m, minimum pairwise separation 5.18 m; all four heroes y -120.00 with
+   `is_on_floor` true.
+3. **MEASURED.** `--lint-sets` OK: 754 runnable tests, 37 pinned. The frame
+   was a one-off receipt, not a gate, and no probe file was kept.
+
+## 2026-12-14q -- round 132: a full play session through the door
+
+1. **THE SESSION.** `sh scripts/play_native.sh 1280 720` booted the real client
+   with pixels and opened the agent door (health after 14 s). Through the door:
+   Start playing -> Continue offline -> the saved hero -> Play -> in world in
+   4 s -> walk forward 3 s (y -1.00 -> 2.88, still on the ground) -> menu ->
+   Rooms. One audio error in the log (`ALSA ... cannot find card`), which is the
+   box having no sound device, and no `SCRIPT ERROR` at all.
+2. **FOUND AND FIXED: A LOCKED ROW SPOKE "Enter".** The Rooms board draws a
+   locked row's button as "Locked" and disables it, but the button was born
+   "Enter" and its `accessibility_name` never changed. The live door read
+   `action: "Enter", disabled: true` on a row drawn "Locked", so a
+   screen-reader user heard the wrong word. `_build_row` now names the state:
+   "Locked: The Sunken Vault" (with the zone's own refusal as the description)
+   and "You are here: <room>" for the row the body stands in. Verified on the
+   RESTARTED build: the door now reads "Locked: Gloamwood Depths", "Locked: The
+   Sunken Vault", each `disabled: true`, and "Locked" text on screen.
+   `test_room_board` pins both names.
+3. **A LIVE ROOM.** The Haven Coliseum row (L1, the only room a level-1 body
+   may enter) was pressed: the body moved to the arena seat at (0, 1.00, -37.5),
+   the board read "IN THIS ROOM: Haven Coliseum -- 1/12 here" and the row read
+   "You are here" with a "Leave room" door. A dungeon row could not be entered
+   live: every dungeon asks level 10 or 20, and the offline hero is level 1.
+4. **SEEN BUT NOT FIXED.** The offline lobby lists seven saves all named
+   "Hero" (old data, and duplicate names fail gamestruct's N30 duplicate audit);
+   the minimap caption clips ("3 quests: Herbalis..."). Both are for a later
+   round.
+5. **MEASURED.** `test_room_board`, `test_instance_join`, `test_panel_a11y`,
+   `test_a11y_service` green; `git diff --check` clean. Not committed.
+
+## 2026-12-14r -- round 133: the first live dungeon run at its authored level
+
+1. **COMMITTED.** `4c49adf6` -- the room board's spoken names ("Locked: <room>",
+   "You are here: <room>") and the two legs that pin them. `artifacts/` left
+   untracked; no push.
+2. **THE LEVEL GATE IS A DOOR, NOT A WALL.** The driver already owns
+   `level_to`, and it raises the HERO through `add_experience` (the same call a
+   kill pays through). Measured live: `{"id":"level_to","value":{"level":10}}`
+   answered `level_before 1, level_after 10, steps 9`, and the HUD went
+   100 -> 190 max health. The Rooms board then read "Enter" on Gloamwood Depths
+   (L10) and STILL "Locked: The Sunken Vault" with the zone's own words
+   ("'The Sunken Vault' requires level 20, this body is 10"). So round 132's
+   dungeon block is cleared: a level-10 body can enter a level-10 dungeon.
+3. **THE JOIN.** The Gloamwood row seated the hero in `instance_0`; the board
+   read "IN THIS ROOM: Gloamwood Depths -- 1/5 here / offline_122054 (you)", and
+   the log says `1 body(ies) landed on instance_0's floor at
+   (6.260705, -120.0, -24.26322)`. The room is real: its own minimap
+   ("Gloamwood Depths"), its own boss, and the guide's own "Entered: Gloamwood
+   Depths".
+4. **THE FRAME** (`game/captures/agent/see_see_008.png`, 1280x720): the hero
+   (Lv 10, 190/190 health) on the room's dark floor, the boss's red nameplate
+   over him, and the target frame reading "The Clockwork Saint [Boss] L55" with
+   6500/6500 health. **The boss's BODY is not in the frame**: the hero stands at
+   y -119.00 and the boss is at y -120.00, so the boss body sits 1.00 m below
+   the floor the hero stands on. Body-or-floor mismatch -- not fixed.
+5. **THE ROOM KILLS A LEVEL-10 HERO IN ONE HIT.** `damage_dealt` from
+   `entity_45` for **689** physical, and 4 ms later "You have been slain by The
+   Clockwork Saint", on a 190-hp body. The depths room is armed from
+   `world_boss_clockwork_saint` -> `enemy_clockwork_saint`, which is authored
+   `level 55`, 6500 hp, 102-138 attack, `difficulty_modifier 2.5`, in a zone
+   that asks for level 10. A hero that joins is dead in ~10 s (measured: boss
+   spawned t 95099, death t 105146).
+6. **THE SEAT IS ON TOP OF THE BOSS.** The seat the room hands a joiner is
+   (6.26, -120.0, -24.26) and the boss stands at (6.86, -120.0, -24.26) --
+   **0.60 m** apart. The body was pushed out to (9.66, -119.0, -24.26), i.e.
+   2.97 m away, which is INSIDE the template's 3.0 m attack range. Round 131's
+   probe measured 5.18 m as the minimum seat/boss separation, so this is the
+   live door's seat, not the probe's.
+7. **THE HERO COULD NOT MOVE IN THE ROOM.** Four `move` acts (forward 1.5 s,
+   back 1.2 s, back again, and one with the Rooms board closed) left the body at
+   exactly (9.65563678741455, -119.000099182129, -24.263219833374). The cause is
+   NOT established: a body wedged in the boss's collider is the likely one (it
+   sits 2.97 m away, inside attack range), but no measurement separates that
+   from a movement law that ignores the stick in a room.
+8. **THE AFK KICK DROPS THE HERO OUT OF THE SKY.** Both joins were returned to
+   bind 91 s after the join -- `InstanceContract.afk_kick_seconds` (90 s) on a
+   body that stands still, which is correct law. The SEAT it returned the body
+   to is not: the hero reappeared at y -86.29 over the village and fell at
+   -71.8 m/s, and the anti-cheat called the honest fall a
+   `[CRITICAL] speed_hack ... fast_fall` and told the player "Your recent action
+   has been flagged for review." Not fixed.
+9. **FOUND AND FIXED (uncommitted): `walk_to`'s own `handle` was read as a
+   SEAT.** `_principal` scans `principal`/`handle`/`body`, and `walk_to` takes a
+   `handle` (its target), so a live dungeon walk answered
+   `unknown principal 'world:entity_45' (no live agent body)` -- the one walk
+   verb could never aim at a body named by handle. `AgentDriver.VERB_OWNED_ARGS`
+   now lists the args a verb owns (`walk_to: ["handle"]`) and the seat reader
+   skips them. `test_agent_walk_to` gains legs F (a miss names the TARGET, and a
+   live body's handle is walkable), `MIN_LEGS` 14.
+10. **MEASURED.** `test_agent_walk_to` and `test_agent_body_door_spec` pass
+   (`-j 2`, 40 s); `git diff --check` clean. A horde banner for another zone
+   ("HORDE - Meadowhaven") and the open-world "The Awakening" tracker stay on
+   screen inside the room; not touched.
+
+## 2026-12-15a -- round 134: the room's landing clears the boss's reach, on ONE floor line
+
+1. **THE 1.00 m WAS THE DOOR'S OWN READING, NOT THE BOSS.** Round 133 read the
+   hero at y -119.00 against a boss at y -120.00 and called the boss a metre
+   under the floor. The door publishes the PLAYER body's CAPSULE CENTRE: a
+   fresh hero standing on the world's ground at y 0 reports
+   `position.y = -0.9997`, and the seat door really moves the body's ORIGIN to
+   the floor line. Measured headless (`probe_room_gap`, then the new P8d leg):
+   the hero's capsule spans **-120.000..-118.200** and the boss's spans
+   **-120.000..-116.040** -- both FEET on **-120.000**, the room's own floor
+   line, **0.000 m** apart. No body is under the floor.
+2. **THE LANDING STEP WAS EXACTLY THE BOSS'S REACH.** `DUNGEON_MARK_M` was a
+   flat **3.0 m**, and `enemy_clockwork_saint.tres` authors
+   `attack_range = 3.0`: a join landed at the edge of the blow (round 133
+   measured 2.97 m live). The step is now the ROOM'S OWN reach plus a margin --
+   `room_landing_clear()` asks `SpawnService.world_boss_spec_for_zone` ->
+   `DataService.get_enemy` -> `attack_range`, adds `ROOM_LANDING_MARGIN_M` (4 m)
+   and floors at `ROOM_LANDING_MIN_M` (6 m). Measured: landing **7.00 m** from
+   the boss slot, boss reach **3.00 m**.
+3. **THE ANCHOR IS THIS ROOM'S BOSS SLOT.** `_dungeon_landing()` steps from
+   `boss_seat` (the slot this room's boss stands on), not from the room seat:
+   room 1 of a line stands its boss 5 m off the seat, so a step from the seat
+   could land beside a DIFFERENT room's boss. Measured in `test_instance_join`:
+   the anchor was 5 m west of the seat, so the landed body reads 6.24 m from
+   the SEAT but **7.00 m** from the boss slot. The step is also pulled back
+   inside the slab (`ZoneManager.ROOM_HALL_M` - 1.5), so a far slot cannot land
+   a body off the floor.
+4. **ONE OWNER FOR THE STEP.** `test_dungeon_seat` held its own copy
+   (`LANDING_CLEAR_M := 3.0`) and `test_instance_join` capped the gap at 6.0 m,
+   so both gates agreed with a landing inside the blow. Both now READ
+   `InstanceService.room_landing_clear()`.
+5. **THE NEW LEG.** `test_dungeon_seat` P8d pins both halves on real bodies in
+   a real globe scene: `seat_gap >= reach + 1.0` and hero feet and boss feet
+   each within **0.10 m** of the room floor line. `test_instance_join` E2 pins
+   the same two on the join door.
+6. **MEASURED (gates).** `test_dungeon_seat`, `test_instance_join`,
+   `test_room_targeting`, `test_room_isolation`, `test_instanced_boss_singleton`
+   and `test_boss_drop_path` PASS (`-j 2`, 50 s).
+7. **THE LIVE FRAME.** `game/captures/agent/see_see_006.png` (1280x720):
+   Gloamwood Depths, hero Lv 10 at 190/190, the boss BODY (grey, its red
+   "The Clockwork Saint" plate over it) **7.27 m** away, both standing on the
+   room's dark floor with the green-lit wall behind, boss bar 6500/6500.
+   `see_see_005.png` is the same view slightly pitched.
+8. **NOT FIXED (found live, outside this round).**
+   - **The hero climbs the boss.** `walk_to` at the boss drove the body up onto
+     the boss's own collision: the hero ended standing on its capsule top at
+     y -115.05, 105 m above the floor had passed under it. The boss's hitbox is
+     a SOLID `StaticBody3D` capsule (r 0.99, h 3.96 at scale 2.2), and a
+     CharacterBody3D pressed into it walks up.
+   - **A death in the room respawns OUT of the world.** After the boss killed
+     the hero, the respawn put it at (-5.93, -337.98, 207.36), off the floor and
+     falling, 318 m from the room.
+   - **The room still reads one-shot on a level-10 body**: 689 physical on 190
+     hp, and the room's 10 s entry shield is the only thing that keeps a joiner
+     alive.
+9. **RE-RUN AFTER ANY CHANGE:** `test_dungeon_seat`, `test_instance_join`,
+   `test_room_targeting`, `test_room_isolation`, `--lint-sets`.
+
+## 2026-12-15b -- round 135: a death in a dungeon room returns to the room's landing
+
+1. **THE CAUSE WAS THE RESPAWN MODE, NOT THE POSITION.** `RespawnService`
+   already had the room landing as its default point, but the death cycle
+   prefers **ANKH** over TIMED when any ankh exists (it always does, on the
+   globe). Measured live in round 134: `RespawnService: Player initiating
+   respawn in mode ANKH`, `DataService: Zone not found: instance_0`, and the
+   body came back at y -337.98 over the village, falling, 318 m from the room.
+   An ankh is a place on the globe; moving a body to it while its room's planar
+   frame is still on drops it through the world.
+2. **A ROOM OFFERS NO ANKH.** `RespawnService.get_available_respawn_modes`
+   skips the ANKH arm when the body is tracked in a live room, so the priority
+   falls to TIMED and the position is the room's own landing (the join door's
+   law). One helper `_room_of(player)` now answers "is this body in a room" for
+   the landing ask, the ankh refusal and the mode list.
+3. **A ROOM'S SHIELD IS THE ROOM'S.** After the fix the hero came back on the
+   landing and was slain again in the same second: the respawn door granted the
+   generic `respawn_shield`, a reason `DeathFeatures.should_block_damage` does
+   not list, and `respawn` itself blocks only PvP (`INVINCIBILITY_BLOCKS_ALL`
+   is false). A room respawn now asks `ZoneManager.grant_room_entry_shield`
+   -- the same `instance_entry` grace the join door grants.
+4. **THE ROOM'S CONFIG IS ITS BASE ZONE'S.** `_get_zone_config` resolves a room
+   id to its base zone, so the death no longer warns `Zone not found:
+   instance_0` and the authored `respawn_timer` is read.
+5. **THE LEG.** `test_dungeon_seat` P8e and P8e-2 drive the real cycle in a
+   real globe scene: lethal damage to the hero seated in the room, then the
+   service's own mode pick, then the respawn clock's own return. Measured:
+   modes `[0]` (TIMED only, NO ankh), pending mode TIMED, pending position =
+   the landing (10.16409, -120.0, -0.292646); after the clock advance: alive,
+   at the landing (0.00 m flat), floor -120.000, `on_floor` true, zone
+   `instance_2`, shield `instance_entry`.
+6. **MEASURED (gates).** `test_dungeon_seat`, `test_respawn_live`,
+   `test_shield_doors`, `test_soulbind_revival` PASS. `--lint-sets` OK;
+   `git diff --check` clean.
+7. **NOT OBSERVED LIVE.** A new session joined Gloamwood Depths at level 10 and
+   stood at the landing (13.66, -119.0, -24.26, feet on the floor) for 90 s:
+   the boss stayed 7.47 m away and never hit the hero, so no death happened and
+   the live respawn was not seen this round. `walk_to` at the boss still
+   launches the hero (it ended standing on the boss's capsule at y -115.04).
+
+## 2026-12-15c -- round 136: the AFK return goes HOME, and the room diff is cut
+
+1. **THE AFK RETURN DROPPED A GLOBE BODY OUT OF THE SKY.** `_return_members`
+   put every returned member on the zone's authored `bind_point`. A dungeon's
+   bind point is a point of the ROOM's own plane (metres east/north of a shelf
+   that stands 120 m under the world), so a globe body placed there is tens of
+   km off the shell. A bout already remembered its world home; a dungeon did
+   not.
+2. **ONE HOME RECORD FOR EVERY ROOM.** `_bout_homes` -> `_room_homes`,
+   `_restore_bout_home` -> `_restore_room_home` (it answers true when it moved
+   the body). Both front doors (`join_dungeon`, `join_bout`) SNAPSHOT the
+   body's world zone and position with `_world_home` BEFORE the booking --
+   `join_instance`/`join_party_instance` call `add_to_instance`, and from that
+   line the tracker says ROOM, so a home read after it names the room's own
+   plane. The snapshot is committed by `_keep_home` only when the join was
+   ADMITTED, and the first record wins: a refused join (the probe's party-law
+   refusal runs before the bodies are staged) must not send a body to a place
+   it never stood, and a hop must not overwrite the world it came in from.
+3. **THE RETURN ASKS FOR THE HOME.** `_return_members` restores the remembered
+   world zone and position; only a body with no record (a stub seated without
+   ever standing in a world zone) takes the planar bind, the one place its own
+   frame can name. `leave_room` already asked the same door, so the manual exit
+   of a dungeon takes the same fix.
+4. **THE LEG.** `test_dungeon_seat` P8f boots the real globe, stands a hero in a
+   world zone, joins the Sunken Vault through `InstanceService.join_dungeon`,
+   ages the session 200 s past the 90 s window, and runs the real sweep.
+   Measured: joined `instance_2`, stood at (75.13, 0, 67.50) in starter plains,
+   returned at (75.03, 0, 67.61) in the same zone with the room frame gone and
+   the session closed -- 0.15 m from where it stood and 99 m from the planar
+   bind. FAILS-FIRST: the old law left the body ON the bind, so that distance
+   was zero.
+5. **THE PROBE PINS THE SAME DOOR.** `probe_dungeon_front_door` section C now
+   stages its three bodies at three world points in the starter plains before
+   the join, and asserts each returns to its own point (not to the bind) in a
+   world zone. Measured: (400,0,400), (404,0,400), (408,0,400) each came back
+   to itself, 26 checks. Its section B was stale: it still wanted every member
+   within 2 m of the seat, which the landing law stopped doing in round 133; it
+   now asks the door's own `room_landing_clear` step (worst gap 8.60 m of
+   7.00 m, floor +0.00 m).
+6. **CUT (fresh-eyes review of the uncommitted room diff).** The four-room pixel
+   probe (`probe_rooms_frame.gd`) went: it replaced a committed two-room probe,
+   drew a PNG that is gitignored, and pinned no law the headless gates do not
+   already pin. `probe_two_rooms_frame.gd` stays and `scripts/testsets.conf` is
+   unchanged from HEAD. Kept because each one carries a measured defect or a
+   fails-first half: the landing law and its margin (`_dungeon_landing`,
+   `room_landing_clear`), the room respawn (`_room_of`, no ankh in a room, the
+   room's own entry shield, base-zone config), the `walk_to` handle fix, and
+   the legs P8d/P8e/P8e-2/P8f, E2, F.
+7. **OBSERVED LIVE (the user's report, end to end).** `sh scripts/play_native.sh
+   1280 720`, an offline hero raised to level 10 (`level_to` -> `level_after 10`),
+   then Enter on the Rooms board's Gloamwood Depths row: the hero was seated in
+   `instance_0` at (13.66, -119.00, -24.26) on the room floor with 190/190
+   health. No input for 105 s. At 01:24:36 the answer arrived:
+   `Player exited zone instance_0`, `Player entered zone zone_village_center`,
+   and `/observe` answered (0.0, -0.9997, -0.2532) -- the hero's OWN pre-join
+   spot, `on_ground: true`, 190/190, level 10, and 24.8 m from the planar bind
+   (6.260705, 0.0, -24.26322) the old line put it on. The log line that said
+   "returned ... to bind" now says "returned ... home".
+8. **ALSO MEASURED (gates).** `test_dungeon_seat` (56/0), `test_instance_join`,
+   `probe_dungeon_front_door` (26 checks, PASS), `test_agent_walk_to`,
+   `test_room_targeting`, `test_room_isolation`, `test_respawn_live`,
+   `test_shield_doors`, `test_bout_return_zone`, `test_room_board`,
+   `test_peer_instance_view`; `--lint-sets` OK; `git diff --check` clean.

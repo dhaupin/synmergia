@@ -80,6 +80,21 @@ func _run() -> void:
 	_check("both friends accept and the roster holds 3", \
 		accepted_all and ps.get_party_size(party_id) == 3)
 
+	# THE WORLD THEY CAME FROM. A dungeon's `bind_point` is a point of the ROOM's
+	# own plane, so returning a globe body to it drops the body off the shell
+	# (measured live: an AFK hero appeared out of the sky). The front door
+	# remembers where each body stood, so the return door can put it back there.
+	var home_zone: Resource = zm.get_zone("zone_starter_plains")
+	var stood: Dictionary = {
+		"dungeon_leader": Vector3(400.0, 0.0, 400.0),
+		"dungeon_buddy": Vector3(404.0, 0.0, 400.0),
+		"dungeon_idler": Vector3(408.0, 0.0, 400.0),
+	}
+	for pid in stood.keys():
+		ents[pid].global_position = stood[pid]
+		if home_zone != null:
+			zm.entity_enter_zone(ents[pid], home_zone)
+
 	var result: Dictionary = isvc.join_dungeon(ents["dungeon_leader"], "zone_dungeon_forest_depths", party_ids)
 	_check("front door admits the party", bool(result.get("capacity_ok")))
 	var iid: String = str(result.get("instance_id", ""))
@@ -96,16 +111,26 @@ func _run() -> void:
 	# really stands on the room's own floor point and carries the room frame.
 	var room_seat: Dictionary = zm.resolve_zone_or_room(iid)
 	var seat: Vector3 = room_seat.get("seat", Vector3.ZERO)
+	var boss_seat: Vector3 = room_seat.get("boss_seat", seat)
+	var ins = root.get_node_or_null("InstanceService")
+	var clear: float = float(ins.room_landing_clear(iid)) \
+		if ins != null and ins.has_method("room_landing_clear") else 0.0
 	var on_seat := true
 	var worst_gap := 0.0
+	var worst_floor := 0.0
 	var framed := true
 	for pid in ["dungeon_leader", "dungeon_buddy", "dungeon_idler"]:
-		var gap: float = (ents[pid].global_position as Vector3).distance_to(seat)
+		var at: Vector3 = ents[pid].global_position as Vector3
+		var gap: float = Vector2(at.x - boss_seat.x, at.z - boss_seat.z).length()
 		worst_gap = maxf(worst_gap, gap)
-		on_seat = on_seat and gap <= 2.0
+		worst_floor = maxf(worst_floor, absf(at.y - seat.y))
+		# The party lands on one mark in a 1.6 m ring, so a member's gap to the
+		# boss slot is the clear step give or take that ring.
+		on_seat = on_seat and gap >= clear - 1.7
 		framed = framed and bool(ents[pid].get("planar_seat"))
-	_check("the front door lands every member on the room floor (%s, worst gap %.2f m, planar_seat=%s)" % [
-		str(seat), worst_gap, str(framed)], on_seat and framed)
+	_check("the front door lands every member on the room floor, clear of its boss (%s, worst gap %.2f m of %.2f m, floor +%.2f m, planar_seat=%s)" % [
+		str(seat), worst_gap, clear, worst_floor, str(framed)],
+		on_seat and framed and clear > 0.0 and worst_floor <= 0.10)
 
 	# ---- C. AFK backstop -------------------------------------------------
 	var returns: Array = []
@@ -115,14 +140,17 @@ func _run() -> void:
 	_check("idle members returned to bind", returns.size() == 1 \
 		and (returns[0] as Dictionary).size() == 3)
 	for pid in ["dungeon_leader", "dungeon_buddy", "dungeon_idler"]:
-		_check("%s walked home to the dungeon bind" % pid, \
-			(ents[pid].global_position as Vector3).distance_to(dungeon.bind_point) < 0.01)
+		var back: Vector3 = ents[pid].global_position as Vector3
+		_check("%s walked home to the spot it stood on, not the room's planar bind (%s vs %s) -- back %s" % [
+			pid, str(stood[pid]), str(dungeon.bind_point), str(back)],
+			back.distance_to(stood[pid]) < 0.01 and back.distance_to(dungeon.bind_point) > 1.0)
 		# Walking home is LEAVING the room: the room frame must go with the seat,
 		# or the body keeps the room's +Y for the rest of the session (the
 		# round-123 fall shape, one door over).
-		_check("%s left the room frame at the bind" % pid,
+		_check("%s left the room frame and stands in a world zone" % pid,
 			not bool(ents[pid].get("planar_seat")) \
-				and str(zm.get_entity_zone_id(ents[pid])) != iid)
+				and str(zm.get_entity_zone_id(ents[pid])) != iid \
+				and not zm.is_room_id(str(zm.get_entity_zone_id(ents[pid]))))
 	_check("empty session closed", not isvc._dungeon_sessions.has(iid))
 
 	# ---- E. Activity keeps fighters in (test E before re-joining) -------

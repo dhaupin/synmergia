@@ -539,7 +539,7 @@ static func fold_act_body(body: Dictionary) -> Dictionary:
 func act(action_id: String, args: Dictionary = {}) -> Dictionary:
 	if not _enabled:
 		return {"ok": false, "reason": "agent driver disabled"}
-	var principal := _principal(args)
+	var principal := _principal(args, action_id)
 	var body := _body_for(principal)
 	if principal != "" and principal != "local" and principal != "human" and body == null:
 		return {"ok": false, "reason": "unknown principal '%s' (no live agent body)" % principal}
@@ -752,11 +752,22 @@ func _target_identity() -> Array:
 	return [eid, display]
 
 
+## An arg name a VERB owns for its own payload, so the seat reader must not
+## claim it. `walk_to` takes a `handle` (the body it walks TO); reading that
+## arg as a seat refused the documented shape BY NAME -- measured live in a
+## dungeon: `walk_to {handle: "world:entity_45"}` answered "unknown principal
+## 'world:entity_45' (no live agent body)", so the one walk verb could never
+## aim at a body the caller named by handle.
+const VERB_OWNED_ARGS := {"walk_to": ["handle"]}
+
 ## The principal a call is for: an explicit `principal`/`handle`/`body` arg,
 ## else "". "" means the LOCAL seat -- the human's own body -- which is what
 ## a single-agent caller (the human's door, the 2D surface) always wants.
-func _principal(args: Dictionary) -> String:
+func _principal(args: Dictionary, action_id: String = "") -> String:
+	var owned: Array = VERB_OWNED_ARGS.get(action_id, [])
 	for key in ["principal", "handle", "body"]:
+		if owned.has(key):
+			continue
 		if args.has(key):
 			var v: String = String(args.get(key, "")).strip_edges()
 			if v != "":

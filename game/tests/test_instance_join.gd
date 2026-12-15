@@ -557,11 +557,28 @@ func _leg_entry_shield(zm, svc, ds) -> void:
 		"joined=%s invincible=%s remaining=%.2fs blocks a PvE hit=%s" % [
 			str(bool(joined.get("capacity_ok"))), str(df.is_invincible(eid)),
 			df.get_invincibility_remaining(eid), str(df.should_block_damage(eid, null, false))])
-	var gap: float = e.global_position.distance_to(seat)
-	_gate("E2 a solo dungeon body lands clear of the room seat (the boss stands there)",
-		gap >= 2.0 and gap <= 6.0 and absf(e.global_position.y - seat.y) <= 2.0,
-		"landed %s, seat %s, gap %.2f m, height over the room floor %.2f m" % [
-			str(e.global_position), str(seat), gap, e.global_position.y - seat.y])
+	# THE LANDING IS CLEAR OF THE BOSS'S REACH, measured against the slot the
+	# room's boss stands on. A flat 3.0 m step was exactly the Clockwork Saint's
+	# `attack_range`, so a join stood inside the boss's blow (2.97 m live). The
+	# step is the door's own answer now, so this leg asks the door.
+	var boss_seat: Vector3 = room_frame.get("boss_seat", seat)
+	var ins = root.get_node_or_null("InstanceService")
+	var clear: float = float(ins.room_landing_clear(room)) \
+		if ins != null and ins.has_method("room_landing_clear") else 0.0
+	var reach: float = 0.0
+	var spec: Dictionary = svc.world_boss_spec_for_zone(ZONE)
+	var template: String = str(spec.get("boss_template_id", ""))
+	var data = ds.get_enemy(template) if template != "" else null
+	if data != null and "attack_range" in data:
+		reach = float(data.attack_range)
+	var gap: float = Vector2(e.global_position.x - boss_seat.x,
+		e.global_position.z - boss_seat.z).length()
+	_gate("E2 a solo dungeon body lands OUTSIDE the boss's reach, on the room floor",
+		clear > 0.0 and reach > 0.0 and gap > reach and gap >= clear - 0.1
+			and absf(e.global_position.y - boss_seat.y) <= 0.10,
+		"landed %s, boss slot %s, gap %.2f m (door clear %.2f m, boss reach %.2f m), height over the floor %.2f m" % [
+			str(e.global_position), str(boss_seat), gap, clear, reach,
+			e.global_position.y - boss_seat.y])
 
 	var remaining_before: float = df.get_invincibility_remaining(eid)
 	svc.leave_room(eid)

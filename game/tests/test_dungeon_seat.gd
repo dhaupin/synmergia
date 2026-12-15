@@ -52,8 +52,13 @@ const FLOOR_TOL_M := 2.0
 ## A room's own space is a stated depth under the floor it derived from, so a
 ## seat that is only a few metres lower is still on the world's ground.
 const ROOM_DEPTH_MIN_M := 100.0
-## A body lands clear of the room seat, because the room's boss stands ON it.
-const LANDING_CLEAR_M := 3.0
+## The landing step is the SERVICE's own answer (`room_landing_clear`): the
+## room boss's reach plus a margin. A copy of the number here measured 3.0 m,
+## which was exactly the Clockwork Saint's reach, so the gate agreed with a
+## landing that stood inside the boss's blow.
+## Feet, boss and room floor share ONE line. A metre of error is the defect
+## this pins (a boss sunk into the slab), so the tolerance is tight.
+const FLOOR_LINE_TOL_M := 0.10
 ## A body exactly on the floating origin has no seat: the old defect.
 const ORIGIN_CLEAR_M := 1.0
 ## The model lane lands asynchronously (the content boot is slow on this host).
@@ -92,6 +97,16 @@ func _run() -> void:
 		"%d bodies measured" % _measured)
 	print("DUNGEON SEAT: %d passed, %d failed" % [_pass, _fail])
 	quit(0 if _fail == 0 and _pass > 0 else 1)
+
+
+## How far the door lands a body clear of the room seat. The SERVICE owns this
+## number (its boss's reach plus a margin), so the gate reads it instead of
+## holding a second copy.
+func _landing_clear(instance_id: String) -> float:
+	var ins = root.get_node_or_null("InstanceService")
+	if ins == null or not ins.has_method("room_landing_clear"):
+		return 0.0
+	return float(ins.room_landing_clear(instance_id))
 
 
 func _leg_dungeons() -> void:
@@ -554,7 +569,7 @@ func _leg_player_seated() -> void:
 			str(book.get("planar_seat")), book_deg])
 
 	# Clear of the room's boss, which stands ON the seat.
-	var hero_point: Vector3 = room_seat + Vector3(LANDING_CLEAR_M, 0.0, 0.0)
+	var hero_point: Vector3 = room_seat + Vector3(_landing_clear(room), 0.0, 0.0)
 	var seated: bool = zm.seat_in_instance(hero, room, hero_point)
 	_check("P3 the seating door puts the hero on the room floor and declares the frame",
 		seated and bool(hero.get("planar_seat")),
@@ -625,7 +640,7 @@ func _leg_player_seated() -> void:
 	globe.add_child(party)
 	await process_frame
 	es.register_entity(party, null, str(party.entity_id))
-	var party_point: Vector3 = room_seat + Vector3(0.0, 0.0, LANDING_CLEAR_M)
+	var party_point: Vector3 = room_seat + Vector3(0.0, 0.0, _landing_clear(room))
 	var party_seated: bool = zm.seat_in_instance(party, room, party_point)
 	var boss = svc.get_instance_boss(room)
 	if boss == null:
@@ -666,6 +681,131 @@ func _leg_player_seated() -> void:
 		"respawn %s, join landing %s, room floor %s" % [
 			str(respawn_point), str(landed), str(room_seat)])
 
+	# -- P8d the landing is OUTSIDE the room's reach, on ONE floor line ------
+	# Two measured defects in one place. The landing step was a flat 3.0 m and
+	# the Clockwork Saint authors exactly 3.0 m of `attack_range`, so a join
+	# landed inside the boss's reach (2.97 m live) and took a 689-damage hit
+	# before it could read the room. And a room whose boss stands a metre under
+	# the hero's floor is a room whose boss is inside the slab. The door now
+	# steps the room's OWN reach plus a margin, and both bodies' feet sit on the
+	# one floor line the room answers.
+	var boss_body: Node3D = boss if boss_ok else null
+	var reach: float = float(boss_body.enemy_data.attack_range) if boss_body != null else -1.0
+	var seat_gap: float = Vector2(landed.x - room_seat.x, landed.z - room_seat.z).length()
+	var boss_feet: float = boss_body.global_position.y if boss_body != null else 0.0
+	var hero_feet: float = hero.global_position.y
+	_check("P8d a join lands OUTSIDE the boss's reach, and both bodies stand on ONE floor line",
+		boss_body != null and reach > 0.0 and seat_gap >= reach + 1.0
+			and absf(hero_feet - room_seat.y) <= FLOOR_LINE_TOL_M
+			and absf(boss_feet - room_seat.y) <= FLOOR_LINE_TOL_M,
+		"reach %.2f m, landing %.2f m from the seat; feet hero %.3f, boss %.3f, room floor %.3f" % [
+			reach, seat_gap, hero_feet, boss_feet, room_seat.y])
+
+	# -- P8e a death IN the room takes the room's floor, not an ankh --------
+	# Measured live (round 134): a level-10 hero died to The Clockwork Saint in
+	# Gloamwood Depths and came back at y -337.98 over the village, falling,
+	# 318 m from the room. The cause: the death cycle preferred the ANKH mode,
+	# and an ankh is a place on the globe -- the body was moved off the room's
+	# plane while its room frame was still on. This leg drives the REAL cycle:
+	# lethal damage, the service's own mode pick, the clock's own return, then
+	# the body's seat.
+	var clock = root.get_node_or_null("RespawnClock")
+	if clock != null and clock.has_method("take_control"):
+		clock.take_control()
+	if df != null:
+		df.remove_invincibility(hero_id, "test_death")
+	var modes: Array = []
+	if rs != null and rs.has_method("get_available_respawn_modes"):
+		modes = rs.get_available_respawn_modes(hero, room)
+	var ankh_offered: bool = false
+	if rs != null:
+		ankh_offered = modes.has(rs.RespawnMode.ANKH)
+	var lethal: int = int(hero.take_damage(99999, boss_body, "physical"))
+	var hc_hero = hero.get("health_component")
+	var dead_now: bool = hc_hero != null and hc_hero.is_dead()
+	var pending_raw = hero.get("_pending_respawn_mode_int")
+	var mode_pending: int = int(pending_raw) if pending_raw != null else -1
+	var pending_pos = hero.get("_pending_respawn_position")
+	var pending_ok: bool = pending_pos is Vector3 \
+		and (pending_pos as Vector3).distance_to(landed) <= 0.01
+	_check("P8e a death in the room offers NO ankh and picks the room's own landing (TIMED)",
+		rs != null and not ankh_offered and rs.call("_room_of", hero) == room
+			and lethal > 0 and dead_now and mode_pending == int(rs.RespawnMode.TIMED)
+			and pending_ok,
+		"modes %s, pending mode %d, pending pos %s, landing %s, lethal %d, dead %s" % [
+			str(modes), mode_pending, str(pending_pos), str(landed), lethal, str(dead_now)])
+	var fired: int = int(clock.advance(300.0)) if clock != null and clock.has_method("advance") else 0
+	for _i in range(LANDING_FRAMES):
+		await physics_frame
+	var alive: bool = hc_hero != null and not hc_hero.is_dead()
+	var back_gap: float = Vector2(hero.global_position.x - landed.x,
+		hero.global_position.z - landed.z).length()
+	var grace: String = str(df.invincibility_reason(hero_id)) if df != null \
+		and df.has_method("invincibility_reason") else ""
+	_check("P8e-2 the room's return puts the body ON its landing and still in the room",
+		alive and fired >= 1 and back_gap <= 0.5
+			and absf(hero.global_position.y - room_seat.y) <= FLOOR_LINE_TOL_M
+			and hero.is_on_floor() and str(zm.get_entity_zone_id(hero)) == room
+			and grace == str(zm.ROOM_ENTRY_REASON),
+		"fired %d, alive %s, at %s, landing %s (%.2f m flat), floor %.3f, on_floor %s, zone '%s', shield '%s'" % [
+			fired, str(alive), str(hero.global_position), str(landed), back_gap,
+			room_seat.y, str(hero.is_on_floor()), str(zm.get_entity_zone_id(hero)), grace])
+
+	# -- P8f the AFK return puts the hero back on the WORLD ------------------
+	# Measured live (round 135): the AFK backstop returned a dungeon hero to the
+	# zone's authored `bind_point` -- a point of the ROOM's own plane, 120 m
+	# under the world -- and the body appeared out of the sky, tens of km off
+	# the globe's shell. The door that moves a body into a room remembers where
+	# it stood now, and the return door puts it back there. FAILS-FIRST: the old
+	# law left the body ON that bind, so the distance check below is zero.
+	var afk: Node3D = _player_body(GP, "DungeonAfkHero", 60)
+	globe.add_child(afk)
+	await process_frame
+	es.register_entity(afk, null, str(afk.entity_id))
+	var home_zone = ds.get_zone("zone_starter_plains")
+	afk.global_position = floor_pt + Vector3(30.0, 0.0, 30.0)
+	if home_zone != null:
+		zm.entity_enter_zone(afk, home_zone)
+	for _i in range(SETTLE_FRAMES):
+		await physics_frame
+	var stood_at: Vector3 = afk.global_position
+	var joined_ok: bool = false
+	var joined_room: String = ""
+	if ins != null and ins.has_method("join_dungeon"):
+		var afk_join: Dictionary = ins.call("join_dungeon", afk, DUNGEONS[1])
+		joined_ok = bool(afk_join.get("capacity_ok"))
+		joined_room = str(afk_join.get("instance_id", ""))
+	# The control the return leg would pass without: the body really was IN the
+	# room (tracked there, carrying the room frame) when the sweep reached it.
+	var in_room: bool = joined_room != "" \
+		and str(zm.get_entity_zone_id(afk)) == joined_room \
+		and bool(afk.get("planar_seat"))
+	if joined_room != "":
+		ins.call("_age_dungeon_session", joined_room, 0.0, 200.0)
+		ins.call("_sweep_dungeon_sessions")
+	for _i in range(SETTLE_FRAMES):
+		await physics_frame
+	var back: Vector3 = afk.global_position
+	var back_zone: String = str(zm.get_entity_zone_id(afk))
+	var bind_point: Vector3 = zone.bind_point
+	_check("P8f the AFK return puts the hero back where it stood, not on the room's planar bind",
+		joined_ok and in_room and back.distance_to(stood_at) <= 0.5
+			and back.distance_to(bind_point) > 10.0
+			and not bool(afk.get("planar_seat")) and back_zone != ""
+			and not zm.is_room_id(back_zone)
+			and not ins._dungeon_sessions.has(joined_room),
+		"joined=%s room '%s' (in room %s), stood at %s (%.0f m from the bind %s); back at %s in zone '%s', planar_seat=%s" % [
+			str(joined_ok), joined_room, str(in_room), str(stood_at),
+			stood_at.distance_to(bind_point), str(bind_point), str(back),
+			back_zone, str(afk.get("planar_seat"))])
+	# The shared room stays: this leg may have been routed into the P leg's own
+	# instance, and P9 needs it. Only a room this leg opened is closed here.
+	if joined_room != "" and joined_room != room and zm.is_room_id(joined_room):
+		zm.entity_exit_zone(afk)
+		zm.destroy_instance(joined_room)
+	es.unregister_entity(afk)
+	afk.queue_free()
+
 	# -- P9 ONE body, ONE room -------------------------------------------
 	# A hop from room A to room B used to leave the body on A's roster as well,
 	# so one body burned a seat in both rooms. The body that hops here is the
@@ -675,7 +815,7 @@ func _leg_player_seated() -> void:
 		_check("P9 a second room opens for the hop test", false, DUNGEONS[0])
 	else:
 		var seated_book: bool = zm.seat_in_instance(book, room,
-			room_seat + Vector3(LANDING_CLEAR_M, 0.0, LANDING_CLEAR_M))
+			room_seat + Vector3(_landing_clear(room), 0.0, _landing_clear(room)))
 		var hopped: bool = zm.seat_in_instance(book, second, Vector3.ZERO)
 		var first_rows: Array = zm.get_instance(room).get("players", [])
 		var second_rows: Array = zm.get_instance(second).get("players", [])

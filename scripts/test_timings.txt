@@ -83,7 +83,7 @@ probe_crafting_ui	7
 probe_deck_walk_v71	7
 probe_deep_garden	8
 probe_dialog_actions	7
-probe_dungeon_front_door	7
+probe_dungeon_front_door	9
 probe_elder_model	7
 probe_emulated_device	8
 probe_enemy_models	7
@@ -328,7 +328,7 @@ test_door_beat_loop	7
 test_dual_wield	6
 test_duel_service	7
 test_dungeon_portal	6
-test_dungeon_seat	42
+test_dungeon_seat	48
 test_dungeon_second_beat	19
 test_e2e_flow	7
 test_economy_vault_refusal	5
@@ -424,7 +424,7 @@ test_instance_boss	6
 test_instance_completion	9
 test_instance_contract	7
 test_instance_floor_point	7
-test_instance_join	26
+test_instance_join	30
 test_instance_registry_order	6
 test_instance_release	6
 test_instance_seat	90
