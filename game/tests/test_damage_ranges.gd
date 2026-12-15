@@ -176,7 +176,7 @@ func _run() -> void:
 			"the Clockwork Saint carries a two-handed maul")
 		_assert(saint_off != null and saint_off.is_wrist_shield(),
 			"the two-handed Saint keeps the wrist shield legal")
-		_assert(_range_hits(_rolls_for(Callable(saint, "get_attack_power")), 122, 172),
-			"the Saint's body band plus two-handed weapon stays in contract")
+		_assert(_range_hits(_rolls_for(Callable(saint, "get_attack_power")), 30, 54),
+			"the Saint's level-10 body band plus two-handed weapon stays in contract")
 
 	enemy.queue_free()

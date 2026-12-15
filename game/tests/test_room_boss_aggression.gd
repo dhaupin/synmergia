@@ -25,7 +25,7 @@ extends SceneTree
 const ZONE: String = "zone_dungeon_forest_depths"
 const HOME_ZONE: String = "zone_starter_plains"
 const OPEN_WORLD_M: float = 20000.0
-const HERO_LEVEL: int = 60
+const HERO_LEVEL: int = 10
 const SETTLE_FRAMES: int = 40
 ## Two seconds of the room's own physics (60 Hz): the brain gets a full IDLE
 ## pass and, at 3.0 m/s, enough time to show it is closing.
