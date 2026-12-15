@@ -27,8 +27,8 @@ concurrency:
 
 jobs:
   docs:
-    # Pinned to the lane SHA, never a moving branch. This is the v1.4.1 cut.
-    uses: dhaupin/freestruct/.github/workflows/docs-lane.yml@cd2536b45a88c7342c50147d2f4fcf02ae2467e2
+    # Pinned to the lane SHA, never a moving branch. This is the v1.5.0 cut.
+    uses: dhaupin/freestruct/.github/workflows/docs-lane.yml@733c0fede5cf4aaf3ba7d75629ff3b1ee6ab82a9
     with:
       docs-path: docs
       output-dir: docs/_site
