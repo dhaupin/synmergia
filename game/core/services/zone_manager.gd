@@ -1080,6 +1080,17 @@ func is_room_id(id: String) -> bool:
 	return not _instances.get(id, {}).is_empty()
 
 
+## Does this BODY stand in a live room? ONE read of "the body is in a room"
+## for the laws that must not treat a room as a world region: the seamless
+## entry check, the zone re-assert, the seamless transition door and the
+## world render (the room is its own space) all ask here.
+func is_body_in_room(entity) -> bool:
+	if entity == null or not is_instance_valid(entity) or not ("entity_id" in entity):
+		return false
+	var zone_id: String = str(_entity_zones.get(entity.entity_id, ""))
+	return zone_id != "" and is_room_id(zone_id)
+
+
 ## Is this zone id a ROOM frame (an instanced zone, planar by contract)? The
 ## one question the spawn door and the seat door both ask, so neither keeps its
 ## own copy of "what an instanced zone means".
@@ -1624,7 +1635,7 @@ func check_seamless_transition(entity, sweep = null) -> ZoneData:
 	# seated hero back into a world zone (measured: a hero at y -160 lost the
 	# room frame and was re-homed to gull island in the settle frames). The room
 	# has its own exit door; the seam law never moves a body out of one.
-	if is_room_id(current_zone_id):
+	if is_body_in_room(entity):
 		return null
 
 	# A body inside a bout/spectate room is in ROOM coordinates. No world
@@ -1949,6 +1960,17 @@ func perform_seamless_transition(entity, to_zone, announce := true) -> bool:
 	if from_zone == null:
 		return false
 
+	# THE SEAM DOOR NEVER MOVES A ROOM BODY. A room is its own space; its own
+	# doors (leave_room, the AFK/dwell return, destroy_instance) are the only
+	# ways out. Measured live (round 137): the boot zone's re-assert ran after a
+	# join and moved a hero from instance_0 into zone_village_center while it
+	# stood in the room -- the HUD, the minimap and the room's shield fell back
+	# to the open world.
+	if is_body_in_room(entity):
+		GameLog.debug("ZoneManager: %s stands in a room; the seam door does not move it" % \
+			str(entity.get("display_name")))
+		return false
+
 	# SECURITY: Cancel any active locks on teleport
 	if entity.entity_id and PlayerLockService:
 		PlayerLockService.cancel_on_teleport(entity.entity_id)
@@ -2000,6 +2022,10 @@ func reassert_zone(entity, zone_id: String, announce := false) -> bool:
 	if zone == null:
 		return false
 	if str(_entity_zones.get(entity.entity_id, "")) == zone_id:
+		return false
+	# A ROOM IS NOT A WORLD REGION: the boot's own re-assert must never pull a
+	# hero out of the room it joined (round-137 live receipt: it did, 3 s in).
+	if is_body_in_room(entity):
 		return false
 	if not (entity is Node3D) or not (entity as Node3D).is_inside_tree():
 		return false

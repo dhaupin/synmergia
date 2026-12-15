@@ -577,8 +577,13 @@ test_river_water_features	8
 test_road_surface	45
 test_rock_field	10
 test_room_board	8
+test_room_boss_aggression	46
+test_room_boss_contact	50
+test_room_horde_entry	39
+test_room_hud_state	13
 test_room_id_law	6
 test_room_isolation	12
+test_room_render_scope	43
 test_room_targeting	7
 test_roster_and_dispatch	7
 test_scene_enemy_respawn	29

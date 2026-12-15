@@ -578,6 +578,15 @@ func _ring_radius(zone_id: String) -> float:
 	var authored: float = float(_zone_center_radius(zone_id)[1])
 	if authored > 10.0:
 		radius = minf(authored * 0.6, 60.0)
+	# A ROOM HAS A HALL, NOT A COUNTRYSIDE. Its authored radius is the base
+	# zone's disc (160-200 m) while its slab is only `ROOM_HALL_M` (20 m) out,
+	# so the same 60 m ring stood a wave 40 m past the room's floor, in the
+	# void under the world (measured: slot 60.00 m from the seat on a 20 m
+	# hall). The ring is capped to the last point still on the room's own
+	# floor.
+	var zm := get_node_or_null("/root/ZoneManager")
+	if zm != null and zm.has_method("is_room_zone") and zm.is_room_zone(zone_id):
+		radius = minf(radius, float(zm.ROOM_HALL_M) - 4.0)
 	return radius
 
 

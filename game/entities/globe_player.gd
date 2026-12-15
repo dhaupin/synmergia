@@ -823,6 +823,21 @@ func clear_virtual_input() -> void:
 func has_virtual_input() -> bool:
 	return _virtual_input_on
 
+
+## The body's move input in the Input.get_vector convention (x = strafe right,
+## y = negative forward). A virtual (agent) stick owns the body while it is on;
+## else the InputManager merge (touch/controller/keyboard) reads, and a boot
+## with no manager falls back to the keyboard defaults. ONE reader for both
+## movement branches, so a room body and a globe body can never disagree about
+## whose stick they feel.
+func _move_input() -> Vector2:
+	if _virtual_input_on:
+		return Vector2(_virtual_move.x, -_virtual_move.y)
+	var im := _im()
+	if im != null:
+		return im.get_movement_input()
+	return Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+
 ## Queue a one-shot action for this body. The next input poll consumes it as
 ## a just-pressed edge; queued actions are never read by another body.
 func queue_action(action: String) -> void:
@@ -912,6 +927,137 @@ func _call_deferred_stamp() -> void:
 		)
 
 
+## A CREATURE'S SOLID BODY IS AN OBSTACLE, NEVER GROUND.
+##
+## `move_and_slide` calls any contact whose normal is inside the floor cone a
+## floor, and a capsule's shoulder tilts up inside that cone: a body pressed
+## against a room boss, or dropped on it, came to rest ON the capsule --
+## measured: the hero at y -116.04, 3.96 m above the room floor (-120.00), with
+## `on_floor` true. The room's slab is the ground; a creature's hitbox blocks a
+## body and pushes it. Answers the horizontal way OUT (a unit vector) when a
+## creature is what supports this frame, else Vector3.ZERO.
+##
+## The support is read from this frame's up-facing slide contacts, or -- on a
+## floor-snap frame, which Godot applies with NO slide contact -- from a short
+## probe straight down under the feet. Without the probe the shove fired every
+## other frame and a chasing boss kept up with it (measured: the body surfed
+## the boss at the boss's own 3 m/s).
+func _creature_off(up: Vector3) -> Vector3:
+	var support: Node3D = null
+	for i in range(get_slide_collision_count()):
+		var c := get_slide_collision(i)
+		if c.get_normal().dot(up) <= 0.15:
+			# A side contact is an ordinary wall: move_and_slide owns it.
+			continue
+		support = c.get_collider() as Node3D
+		break
+	if support == null and is_on_floor():
+		var space := get_world_3d().direct_space_state
+		if space != null:
+			var q := PhysicsRayQueryParameters3D.create(
+				global_position + up * 0.3, global_position - up * 0.3,
+				collision_mask, [get_rid()])
+			var hit: Dictionary = space.intersect_ray(q)
+			if not hit.is_empty():
+				support = hit.get("collider") as Node3D
+	if not _is_creature_body(support):
+		return Vector3.ZERO
+	# Leave along the line from the creature's own axis.
+	var flat: Vector3 = global_position - support.global_position
+	flat -= up * flat.dot(up)
+	if flat.length_squared() < 0.0001:
+		flat = -global_transform.basis.z
+		flat -= up * flat.dot(up)
+	if flat.length_squared() < 0.0001:
+		flat = global_transform.basis.x
+	return flat.normalized()
+
+
+## Is this collision collider a creature's own solid body? An enemy marks
+## itself with the `enemies` group, and its hitbox StaticBody3D is its child.
+func _is_creature_body(collider) -> bool:
+	if collider == null or not (collider is Node):
+		return false
+	var node: Node = collider
+	if node.is_in_group("enemies"):
+		return true
+	var parent: Node = node.get_parent()
+	return parent != null and parent.is_in_group("enemies")
+
+
+## A CREATURE THAT WALKS INTO A STANDING BODY PUSHES IT.
+##
+## A creature's solid body is a StaticBody3D, and a still CharacterBody3D is not
+## moved by a static shape sliding into it: measured, a room boss crossed
+## 4.5 m into a standing hero and the hero moved 0.00 m. The player's own
+## contact law resolves the overlap sideways, along the line between the two
+## axes -- never up -- so a boss shoulders a body aside instead of standing
+## inside it. Answers the push for this frame (zero when nothing overlaps).
+func _push_out_of_creatures(up: Vector3) -> Vector3:
+	var shape_node := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if shape_node == null or shape_node.shape == null:
+		return Vector3.ZERO
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return Vector3.ZERO
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape_node.shape
+	q.transform = shape_node.global_transform
+	q.collision_mask = collision_mask
+	q.exclude = [get_rid()]
+	var hits: Array = space.intersect_shape(q, 8)
+	var own_r: float = _shape_flat_radius(shape_node.shape)
+	for hit in hits:
+		var other: Node3D = hit.get("collider") as Node3D
+		if not _is_creature_body(other):
+			continue
+		var other_r: float = _creature_flat_radius(other)
+		if other_r <= 0.0:
+			continue
+		var flat: Vector3 = global_position - other.global_position
+		flat -= up * flat.dot(up)
+		var gap: float = flat.length()
+		var need: float = own_r + other_r
+		if gap >= need:
+			continue
+		if gap < 0.0001:
+			flat = -global_transform.basis.z
+			flat -= up * flat.dot(up)
+			if flat.length_squared() < 0.0001:
+				flat = global_transform.basis.x
+		return flat.normalized() * (need - gap + 0.01)
+	return Vector3.ZERO
+
+
+## The flat (x/z) radius of a collision shape a body really carries.
+func _shape_flat_radius(shape: Shape3D) -> float:
+	if shape is CapsuleShape3D:
+		return (shape as CapsuleShape3D).radius
+	if shape is CylinderShape3D:
+		return (shape as CylinderShape3D).radius
+	if shape is SphereShape3D:
+		return (shape as SphereShape3D).radius
+	if shape is BoxShape3D:
+		var box: BoxShape3D = shape
+		return maxf(box.size.x, box.size.z) * 0.5
+	return 0.4
+
+
+## The flat radius of a creature's solid body: the first shaped CollisionShape3D
+## under its hitbox StaticBody3D (or under the creature itself).
+func _creature_flat_radius(body: Node3D) -> float:
+	if body == null:
+		return 0.0
+	for c in body.get_children():
+		if c is CollisionShape3D and (c as CollisionShape3D).shape != null:
+			return _shape_flat_radius((c as CollisionShape3D).shape)
+		if c is Node3D:
+			for cc in c.get_children():
+				if cc is CollisionShape3D and (cc as CollisionShape3D).shape != null:
+					return _shape_flat_radius((cc as CollisionShape3D).shape)
+	return 0.0
+
+
 func _physics_process(delta: float) -> void:
 	_prune_queued_actions()
 	_tick_spawn_facing(delta)
@@ -946,11 +1092,26 @@ func _physics_process(delta: float) -> void:
 		_place_camera_pivot(Vector3.UP, Vector3.FORWARD, Vector3.RIGHT)
 		var horizontal: Vector3 = velocity - Vector3.UP * velocity.dot(Vector3.UP)
 		var vertical: Vector3 = velocity - horizontal
-		var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		# THE STICK AND THE VIEW ARE THE BODY'S OWN. This branch read
+		# `Input.get_vector` directly and took the body's `-Z` as the camera,
+		# so an agent's virtual stick was never seen and a room body walked one
+		# fixed world direction however the camera looked: measured live,
+		# `walk_to` at a room boss closed 0.0 m of 7.47 m and timed out. The
+		# stick comes from the ONE input reader the globe branch uses, and the
+		# look frame from the camera pivot the view really hangs from.
+		var input_vec: Vector2 = _move_input()
 		var cam_dir: Vector3 = -global_transform.basis.z
+		var right: Vector3 = global_transform.basis.x
+		var room_pivot: Node3D = get_node_or_null("CameraPivot")
+		if room_pivot != null:
+			cam_dir = -room_pivot.global_transform.basis.z
+			right = room_pivot.global_transform.basis.x
 		cam_dir.y = 0.0
 		cam_dir = cam_dir.normalized() if cam_dir.length_squared() > 0.0001 else Vector3.FORWARD
-		var right: Vector3 = cam_dir.cross(Vector3.UP).normalized()
+		right.y = 0.0
+		if right.length_squared() < 0.0001:
+			right = cam_dir.cross(Vector3.UP)
+		right = right.normalized()
 		var wish: Vector3 = (cam_dir * -input_vec.y + right * input_vec.x)
 		if wish.length() > 1.0:
 			wish = wish.normalized()
@@ -968,6 +1129,19 @@ func _physics_process(delta: float) -> void:
 		vertical -= Vector3.UP * gravity_force * delta
 		velocity = horizontal + vertical
 		move_and_slide()
+		# A CREATURE IS NEVER FLOOR (see `_creature_off`): a body's solid capsule
+		# grounds nothing, so a body on a boss's back or shoulder is walked off
+		# it, sideways along the contact, and falls to the room's own floor.
+		var off: Vector3 = _creature_off(Vector3.UP)
+		if off != Vector3.ZERO:
+			# Every frame the contact lasts, so the step keeps up with a boss that
+			# chases the body it carries (a slowed step let the boss follow the
+			# body at the same 3 m/s and the body surfed the boss forever).
+			move_and_collide(off * maxf(walk_speed, 1.0) * delta)
+		else:
+			var push: Vector3 = _push_out_of_creatures(Vector3.UP)
+			if push != Vector3.ZERO:
+				move_and_collide(push)
 		return
 	var up: Vector3 = planet_up()
 	_surface_normal = up
@@ -1039,16 +1213,10 @@ func _physics_process(delta: float) -> void:
 		# you look, so orbiting the view re-aims movement (walking used to
 		# pin to map north/east regardless of where the camera pointed,
 		# which read as "stuck" against invisible walls while circling).
-		var input_vec: Vector2
-		if _virtual_input_on:
-			# _virtual_move is INTUITIVE (x = strafe right, y = forward); the
-			# get_vector convention below is y-negative-forward, so negate y here
-			# and keep the single wish formula.
-			input_vec = Vector2(_virtual_move.x, -_virtual_move.y)
-		else:
-			var im := _im()
-			input_vec = im.get_movement_input() if im \
-			else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		# _virtual_move is INTUITIVE (x = strafe right, y = forward); the single
+		# input reader answers the get_vector convention (y-negative-forward), so
+		# the wish formula below stays the one formula for both branches.
+		var input_vec: Vector2 = _move_input()
 		wish = cam_fwd * (-input_vec.y) + cam_right * input_vec.x
 	if wish.length() > 1.0:
 		wish = wish.normalized()

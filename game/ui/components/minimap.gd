@@ -954,7 +954,58 @@ func _atlas_landmark_for_zone(zid: String):
 			return lm
 	return null
 
+## A ROOM IS ITS OWN MAP. A dungeon room is not a patch of the globe: its floor
+## line is authored in the room's own frame and lies on the village's surface
+## in world coordinates. The world map painted around the body therefore drew
+## the village meadow inside the room (round-137 pixel receipt), and the
+## world's own landmarks sat on the room's plate. A room gets its own plate --
+## the room's ink, no terrain, no world landmarks -- and the world map comes
+## back when the body leaves.
+func _is_room_record(zone_data) -> bool:
+	if zone_data == null or not ("id" in zone_data):
+		return false
+	var ml := Engine.get_main_loop()
+	if ml == null or not (ml is SceneTree) or (ml as SceneTree).root == null:
+		return false
+	var zm = (ml as SceneTree).root.get_node_or_null(NodePath("ZoneManager"))
+	if zm == null or not zm.has_method("is_room_id"):
+		return false
+	return bool(zm.is_room_id(str(zone_data.id)))
+
+
+## The room's own plate: a dark grid in the room's ink, sized to the disk.
+func _paint_room_plate(zone_data) -> void:
+	if _map_texture == null:
+		return
+	var ink: Color = Color(0.10, 0.12, 0.11)
+	if zone_data != null and "ambient_light_color" in zone_data:
+		ink = (zone_data.ambient_light_color as Color).lightened(0.20).darkened(0.35)
+	var px: int = 64
+	var img := Image.create(px, px, false, Image.FORMAT_RGBA8)
+	for y in range(px):
+		for x in range(px):
+			var c: Color = ink.lightened(0.08) if (x % 16 == 0 or y % 16 == 0) else ink
+			img.set_pixel(x, y, c)
+	var tex := ImageTexture.create_from_image(img)
+	_bake_gen += 1
+	_bake_busy = false
+	_bake_ready = false
+	_zone_texture = tex
+	_map_texture.stretch_mode = TextureRect.STRETCH_SCALE
+	_map_texture.texture = tex
+	_map_texture.position = Vector2.ZERO
+	_map_texture.size = _minimap_size
+
+
 func _apply_zone_backdrop(zone_data) -> void:
+	# A ROOM IS ITS OWN MAP (see _paint_room_plate): no world terrain, no world
+	# landmarks; the room's own plate and the room's own bodies.
+	if _is_room_record(zone_data):
+		_paint_room_plate(zone_data)
+		for lid in _static_landmarks:
+			remove_marker(lid)
+		_static_landmarks.clear()
+		return
 	# A zone that ships a real minimap texture (the planar maps) keeps
 	# it; the globe zones ship none, so the radar paints the terrain
 	# law around the player.
@@ -1127,6 +1178,65 @@ func draw_position_to_world(local_pos: Vector2) -> Vector3:
 	var rel := (local_pos - center) / maxf(_disk_scale(), 0.0001)
 	return _player_position + _view_east * rel.x - _view_north * rel.y
 
+## THE ROOM IN WHICH THE LOCAL BODY STANDS, or "" on the globe. ONE read of
+## "is the body in a room" for the minimap's room rules (the plate and the
+## markers), so the two can never disagree.
+func _local_room_zone() -> String:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return ""
+	var zm = tree.root.get_node_or_null(NodePath("ZoneManager"))
+	if zm == null or not zm.has_method("is_room_id") or not zm.has_method("get_entity_zone_id"):
+		return ""
+	var body: Node = PlayerManager.local_player if PlayerManager != null else null
+	if body == null or not is_instance_valid(body) or not ("entity_id" in body):
+		return ""
+	var zid: String = str(zm.get_entity_zone_id(body))
+	if zid == "" or not zm.is_room_id(zid):
+		return ""
+	return zid
+
+
+## A room's map shows the room's own bodies: a marker of an entity tracked
+## somewhere else (the village's NPCs, its ankhs, its gates) is not there.
+func _marker_shown_in_room(entity_id: String, room_id: String) -> bool:
+	if room_id == "":
+		return true
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return true
+	var zm = tree.root.get_node_or_null(NodePath("ZoneManager"))
+	var es = tree.root.get_node_or_null(NodePath("EntityService"))
+	if zm == null or es == null or not es.has_method("get_entity"):
+		return false
+	var ent = es.get_entity(entity_id)
+	if ent == null or not is_instance_valid(ent):
+		return false
+	return str(zm.get_entity_zone_id(ent)) == room_id
+
+
+## Does a layer toggle show this marker kind? ONE rule, read by the toggles
+## and by the room's own filter.
+func _layer_shows(marker_type: int) -> bool:
+	match marker_type:
+		MARKER_PARTY: return _show_party
+		MARKER_NPC: return _show_npcs
+		MARKER_ENEMY: return _show_enemies
+		MARKER_QUEST: return _show_quests
+		MARKER_POI: return _show_pois
+		MARKER_VENDOR: return _show_vendors
+		MARKER_WAYPOINT: return _show_waypoints
+		MARKER_PLAYER: return _show_party
+		MARKER_GATE: return _show_gates
+		MARKER_ANKH: return _show_ankhs
+		MARKER_TOWN: return _show_towns
+		MARKER_HOUSE: return _show_home
+		MARKER_SKY: return _show_sky
+		MARKER_GUILD: return _show_party
+		MARKER_PING: return true
+	return true
+
+
 func _update_marker_positions() -> void:
 	if not _marker_container:
 		return
@@ -1134,6 +1244,7 @@ func _update_marker_positions() -> void:
 	var center := _minimap_size / 2.0
 	var map_scale := _disk_scale()
 	var rim := _minimap_size.x / 2.0 - 6.0
+	var room_id: String = _local_room_zone()
 
 	for entity_id in _entity_markers:
 		var data: Dictionary = _entity_markers[entity_id]
@@ -1142,6 +1253,9 @@ func _update_marker_positions() -> void:
 
 		if not marker or not is_instance_valid(marker):
 			continue
+		if room_id != "":
+			marker.visible = _layer_shows(int(data.get("type", 0))) \
+				and _marker_shown_in_room(str(entity_id), room_id)
 
 		# PLAYER-RELATIVE on the local tangent plane: the disk is
 		# north-up, so screen y is -north. Body, radar bake and clicks

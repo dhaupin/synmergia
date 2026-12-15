@@ -690,9 +690,34 @@ func _arm_prop_prefetch() -> void:
 		_prefetch_armed = true
 
 
+## THE ROOM IS ITS OWN SPACE. A dungeon room's floor line is the zone's own
+## planar point dropped by `instance_room_depth`, held in the WORLD's
+## coordinates. On the boot globe the village stands at the +X pole, so that
+## line is 120 m along the SURFACE, and the room box straddles the planet's
+## shell: the clipmap terrain and its grass drew THROUGH the room's slab and
+## walls (round-137 pixel receipt: a green terrain wall in the room). While
+## the local body stands in a room the globe and everything on it are not
+## there to draw; leaving the room puts the world back.
+var _room_hid_world: bool = false
+
+func _update_room_scope_visibility() -> void:
+	if world_root == null:
+		return
+	var in_room: bool = false
+	var zm = get_node_or_null("/root/ZoneManager")
+	if player != null and is_instance_valid(player) and ("entity_id" in player) \
+			and zm != null and zm.has_method("is_body_in_room"):
+		in_room = bool(zm.is_body_in_room(player))
+	if in_room == _room_hid_world:
+		return
+	_room_hid_world = in_room
+	world_root.visible = not in_room
+
+
 func _physics_process(delta: float) -> void:
 	if player == null:
 		return
+	_update_room_scope_visibility()
 	# Pad first: the player's move_and_slide this frame must find
 	# ground at its CURRENT position (this scene node processes before
 	# its player child).

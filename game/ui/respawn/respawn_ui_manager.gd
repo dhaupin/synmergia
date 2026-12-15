@@ -100,7 +100,9 @@ func _get_respawn_options(player) -> Array[Dictionary]:
 		match mode:
 			RespawnService.RespawnMode.ANKH:
 				var ankh_data = RespawnService.get_bound_ankh(player)
-				if not ankh_data.is_empty():
+				var in_room: bool = ZoneManager != null and ZoneManager.has_method("is_body_in_room") \
+					and bool(ZoneManager.is_body_in_room(player))
+				if not in_room and not ankh_data.is_empty():
 					options.append({
 						"mode": "ankh",
 						"name": ankh_data.get("display_name", "Ankh"),
@@ -157,10 +159,17 @@ func _get_respawn_options(player) -> Array[Dictionary]:
 			"position": player.global_position
 		})
 
+	# A ROOM HAS NO ANKH. An ankh stands in the world; the room's respawn is
+	# its own timed cycle. Measured live (round 136): the death screen in
+	# Gloamwood offered `[NEAREST ANKH] Village Ankh`, which would have left
+	# the room. The service's room arm still answers TIMED, so only the ankh
+	# rows go; the world control keeps its nearest-ankh row.
+	var in_room: bool = ZoneManager != null and ZoneManager.has_method("is_body_in_room") \
+		and bool(ZoneManager.is_body_in_room(player))
 	# Nearest-ankh death law: offer the closest ankh whenever one
 	# exists in the world (even with no saved bind). The service
 	# translates this option onto the ANKH arm.
-	if RespawnService.has_method("get_nearest_ankh_info"):
+	if not in_room and RespawnService.has_method("get_nearest_ankh_info"):
 		var near_info: Dictionary = RespawnService.call("get_nearest_ankh_info", player)
 		if not near_info.is_empty():
 			options.append({

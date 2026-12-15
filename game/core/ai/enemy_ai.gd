@@ -907,7 +907,12 @@ func on_damaged(source) -> void:
 			"action": "attacked",
 			"time": Time.get_unix_time_from_system(),
 		}, 1.0)
-	if state == AIState.IDLE or state == AIState.PATROL:
+	# A RETURNING boss is included: it was walking home after a kill or a leash
+	# and ignored every blow until it stood on its post, so a hero who struck
+	# it from past aggro range was never answered. The grudge was already
+	# recorded above, so `engage_target`'s filter reads the hit as the claim it
+	# is (the sanctuary is exempted for a grudged attacker).
+	if state == AIState.IDLE or state == AIState.PATROL or state == AIState.RETURN:
 		# Become aware
 		engage_target(source)
 

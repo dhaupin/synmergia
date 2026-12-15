@@ -9874,3 +9874,67 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
    `test_room_targeting`, `test_room_isolation`, `test_respawn_live`,
    `test_shield_doors`, `test_bout_return_zone`, `test_room_board`,
    `test_peer_instance_view`; `--lint-sets` OK; `git diff --check` clean.
+
+## 2026-12-15d -- round 137: the room's own horde enters, the boss shoulders the hero, and the room hides the world
+
+1. **A ROOM PULLED ITS OWN HERO OUT THREE SECONDS AFTER THE JOIN.** The
+   seamless detector and the zone re-assert ran on a seated body: a hero in a
+   dungeon room was re-homed to `zone_village_center` 3 s after the join. One
+   answer, `ZoneManager.is_body_in_room`, now refuses both laws for a room
+   body. Measured live: the hero stayed in `instance_0` past the 3 s mark.
+2. **THE ROOM DREW THE GREEN GLOBE TERRAIN THROUGH ITS FLOOR.** The room floor
+   is authored in the room's own frame and lies on the village's surface in
+   world coordinates, so the boot globe's terrain crossed the slab. The world
+   root is hidden while the local body stands in a room, the minimap paints the
+   room plate (no terrain bake, no world landmarks, room-only markers), and the
+   horde ring is capped to 16 m (the room hall is 20 m) so a wave lands inside
+   the slab. Gate `test_room_render_scope`; frames `see_rv137_001.png` (dark
+   floor and walls, room grid minimap, no green terrain) and `see_rv137w_003.png`
+   (boss body drawn after the TIMED respawn).
+3. **THE BOSS WALKED INTO A STANDING HERO AND THE HERO MOVED 0.00 m.** In the
+   planar branch the stick read `Input.get_vector` directly (an agent's virtual
+   stick was never seen) and the look frame was the body's own `-Z` (90 deg off
+   the camera). One `_move_input()` reader now serves both branches and the
+   room branch aims by `CameraPivot`. A creature capsule is an obstacle, never
+   floor: `_creature_off` walks a body off a capsule shoulder and
+   `_push_out_of_creatures` shoulders a standing body aside along the floor. The
+   enemy re-engages from RETURN when damaged. Gate `test_room_boss_aggression`
+   (9/0) and `test_room_boss_contact` (5/0): C1 closed 1.61 m of 3.00 m and
+   stopped at 1.39 m (capsule 0.99 + hero 0.40), lift +0.001 m; C2 hero on the
+   capsule came down to the floor line; C3 the boss moved 4.50 m and pushed the
+   hero 4.39 m, final gap 1.35 m, lift +0.001 m. Live port 3792:
+   `walk_to world:entity_41, stand 2.5` answered `arrived:true, distance_m 2.35`,
+   y stayed -119.00, hp 190/190.
+4. **THE C3 LEG MEASURED A DEAD HERO.** First run of the gate failed C3 with
+   `pushed 0.00 m, boss moved 0.00 m, hero dead true`: the level-55 boss killed
+   the level-60 hero during C1/C2 and a dead body moves nothing. The gate now
+   stops the boss brain (the aggression gate owns the brain) and requires a
+   living hero; it passes 5/0.
+5. **A DUNGEON'S OWN HORDE WAS REFUSED BY ITS ROOM.** Joining Gloamwood logged
+   `HordeEventService: auto-started 'vault_seal' from zone instance_0`, then six
+   times `ZoneManager: Slime cannot enter zone instance_0`: the room asked a
+   PLAYER's level (10) of a level-1 slime. `ZoneData.entry_refusal` now refuses
+   only a player guest (the level/faction/species law); a mob a zone's own
+   spawner or horde places is not a visitor, and a level-1 player body is still
+   refused by name. Gate `test_room_horde_entry` 6/0: 6 spawned slimes all
+   tracked in the room (`horde_instance_0_1`, state `fighting`, plus the room's
+   own boss = 7 enemies in the room), worst floor error 0.000 m, worst flat
+   radius 16.00 m of hall 20.0 m; control: `can_enter_zone` false for the level-1
+   player body.
+6. **THE DEATH SCREEN IN A ROOM OFFERED THE VILLAGE ANKH.** Live, Gloamwood's
+   death screen listed `[NEAREST ANKH] Village Ankh`; picking it would have left
+   the room. `respawn_ui_manager._get_respawn_options` drops the ankh rows for a
+   room body (`ZoneManager.is_body_in_room`) and keeps the room's timed row.
+   Leg H in `test_room_hud_state`: room options `["timed"]`, world options
+   `["timed", "nearest_ankh"]` with one real Ankh in the tree; gate 9/0.
+7. **ZONE CALL-SITE LEDGER.** Three unjudged `get_zone(` sites at HEAD
+   (`_seat_bout_party`, `_restore_room_home`, `horde_bar._zone_name`) now carry
+   rows; `test_zone_call_sites` PASS (47 rows).
+8. **ALSO MEASURED.** `test_room_board` 44/44, `test_dungeon_seat`,
+   `test_instance_join`, `test_instance_contract`, `test_horde_events`,
+   `test_zone_seam`, `test_agent_walk_to`, `test_movement_profiles`,
+   `test_hitbox_profiles`, `test_death_respawn_loop` all PASS; `--lint-sets` OK
+   (759 runnable tests, 37 pinned); `git diff --check` clean.
+9. **STILL OPEN, NOT FIXED.** Quest tracker in a room (design call); a level-55
+   boss with `difficulty_modifier 2.5` in a level-10 zone one-shots a level-10
+   hero (data call).

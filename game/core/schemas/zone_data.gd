@@ -151,6 +151,15 @@ func entry_refusal(entity) -> String:
 	# answer every other refusal gives, and it says exactly what was asked.
 	if entity == null:
 		return "'%s' was asked to admit a body, and none was offered" % id
+	# ONLY A PLAYER IS A GUEST. The level, faction and species gates admit a
+	# PLAYER character; a mob a zone's own spawner or horde places in the zone
+	# is not a visitor. Measured live (round 136): a dungeon's horde slimes are
+	# level 1 in a level-10 room, so `entity_enter_zone` refused every wave
+	# (six `ZoneManager: Slime cannot enter zone instance_0` lines) while the
+	# horde banner counted six mobs that stood in no zone. A player body still
+	# gets the named refusal below.
+	if "entity_type" in entity and int(entity.entity_type) != int(Entity.EntityType.PLAYER):
+		return ""
 	# Level check (stubs without level always pass)
 	if not "level" in entity:
 		return "entry to '%s' needs a body with a level, and this one has none" % id

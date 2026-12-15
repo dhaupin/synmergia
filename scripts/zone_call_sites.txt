@@ -53,3 +53,6 @@ core/services/instance_service.gd	join_refusal_for	zone_id	zone-only	guarded by 
 core/services/instance_service.gd	list_rooms	id	zone-only	is_room_id(id) is checked immediately above and a room id is skipped, so the lookup only ever sees a base zone
 core/services/instance_service.gd	view_for_peer	base_id	zone-only	a live room record's stored base_zone_id field; the room id is `own` and never this lookup
 core/services/instance_service.gd	view_for_peer	zone_id	zone-only	is_room_id(zone_id) is checked immediately above and a room id is skipped, so the summary lookup only ever sees a base zone (same argument as list_rooms)
+core/services/instance_service.gd	_seat_bout_party	zone_id	zone-only	the BOUT door's authored base zone (join_bout resolved it before routing); a room id never reaches here
+core/services/instance_service.gd	_restore_room_home	zone_id	zone-only	a body's remembered WORLD home zone: `_world_home` refuses a room, so a home record never names one
+ui/components/horde_bar.gd	_zone_name	_zone_id	display-only	the horde banner's label; a room id answers its own duplicate record's display name, and the id is the last resort
