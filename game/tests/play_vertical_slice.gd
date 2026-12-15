@@ -375,7 +375,16 @@ func stages() -> void:
 	# inside the loop and tear the room down: the reward must land, and the
 	# body must go with the instance.
 	_enter("instance")
-	var iid := str(_zm.create_instance("zone_dungeon_forest_depths", pid))
+	# THE HERO JOINS THE ROOM THROUGH THE PLAYER'S OWN DOOR. A blow may not
+	# cross a room's door: ZoneManager.same_space / Entity.room_damage_blocks
+	# refuse a hit between a body in the world and a body in a room (round
+	# 128). A bare create_instance mints the room with the hero still standing
+	# outside it, so the boss's kill was refused and paid nothing. `_join_lobby`
+	# is the same lobby door play_dungeon_run uses: it opens the room, seats
+	# the hero on its floor and puts hero and boss in one space.
+	var depths_zone = _ds.get_zone("zone_dungeon_forest_depths")
+	var instance_lobby: Dictionary = await _join_lobby("zone_dungeon_forest_depths")
+	var iid := str(instance_lobby.get("room", ""))
 	await _wait(0.3)
 	var boss = _ss.get_instance_boss(iid) if iid != "" else null
 	var boss_template := ""
@@ -390,21 +399,26 @@ func stages() -> void:
 	_check("instance -- the room's boss stands in that instance",
 		iid != "" and boss != null and boss_template != "" and boss_zone == iid,
 		"instance=%s boss='%s' zone='%s' pos=%s" % [iid, boss_template, boss_zone, str(boss_pos)])
-	# The floor point is DERIVED from the zone's own shelf (the zone authors
-	# only the floating origin), so the beat holds the law, not a number: the
-	# body must stand where SpawnService says the room's floor is, and that is
-	# not the origin.
-	var depths_zone = _ds.get_zone("zone_dungeon_forest_depths")
-	var floor_rec: Dictionary = _ss.instance_boss_position(depths_zone)
-	var floor_pos: Vector3 = floor_rec.get("position", Vector3.ZERO)
+	# The floor point is the ROOM's own derived floor (`resolve_zone_or_room`
+	# answers `boss_seat`): SpawnService drops the base zone's shelf point by
+	# the record's authored `instance_room_depth` and moves it to the room's
+	# lateral slot. The old leg asked `instance_boss_position(zone)` -- the
+	# BASE zone's shelf point, 120 m above a Gloamwood room -- so a correct
+	# boss read as 120 m off its own floor. The beat still holds the law, not
+	# a number: the depth is the record's own field.
+	var floor_rec: Dictionary = _zm.resolve_zone_or_room(iid) if iid != "" else {}
+	var floor_pos: Vector3 = floor_rec.get("boss_seat", floor_rec.get("seat", Vector3.ZERO))
+	var floor_depth: float = float(depths_zone.instance_room_depth) if depths_zone != null and "instance_room_depth" in depths_zone else 0.0
 	# A boss holds its post until aggro (test_boss_body gates that), then it may
 	# close on the hero -- so this leg asks the question it means: the body is on
 	# the room's floor rather than at the origin, and any drift came from a real
 	# target. Exact equality reddened under -j 2 whenever the hero sat in reach.
 	_check("instance -- the boss stands on the zone's derived floor, not the origin",
-		not floor_pos.is_zero_approx() and boss_pos.distance_to(floor_pos) <= 1.5,
-		"floor=%s boss=%s gap=%.2f m refusal='%s'" % [str(floor_pos), str(boss_pos),
-			boss_pos.distance_to(floor_pos), str(floor_rec.get("refusal", ""))])
+		not floor_pos.is_zero_approx() and str(floor_rec.get("refusal", "")) == ""
+			and floor_depth > 0.0 and is_equal_approx(floor_pos.y, -floor_depth)
+			and boss_pos.distance_to(floor_pos) <= 1.5,
+		"floor=%s boss=%s gap=%.2f m depth=%.1f refusal='%s'" % [str(floor_pos), str(boss_pos),
+			boss_pos.distance_to(floor_pos), floor_depth, str(floor_rec.get("refusal", ""))])
 	var boss_xp_pre := int(_player.experience)
 	var boss_gold_pre := _gold()
 	var boss_dead := false
@@ -416,6 +430,11 @@ func stages() -> void:
 		boss_dead and (int(_player.experience) > boss_xp_pre or _gold() > boss_gold_pre),
 		"dead=%s xp %d->%d gold %d->%d" % [str(boss_dead), boss_xp_pre,
 			int(_player.experience), boss_gold_pre, _gold()])
+	# Leave through the room's own exit door first: it restores the world zone
+	# and the hero's pre-join spot, so the death beat below stands in a zone.
+	var room_svc = root.get_node_or_null("InstanceService")
+	if room_svc != null and room_svc.has_method("leave_room"):
+		room_svc.leave_room(pid)
 	var torn_down: bool = _zm.destroy_instance(iid)
 	await _wait(0.2)
 	_check("instance -- tearing the room down takes the boss with it",
@@ -843,7 +862,12 @@ func stages() -> void:
 	# so the questions here are whether the room knows it is finished and whether
 	# the same base zone can be run again for a second payment.
 	_enter("instance_resolve")
-	var ir_room_a := await _create_room(pid)
+	# The hero joins this room through the same lobby door: a kill is refused
+	# across a room's door (ZoneManager.same_space), so the clearer must stand
+	# in the room it clears.
+	var ir_lobby: Dictionary = await _join_lobby("zone_dungeon_forest_depths")
+	var ir_room_a := str(ir_lobby.get("room", ""))
+	await _wait(0.3)
 	var ir_boss_a = _ss.get_instance_boss(ir_room_a) if ir_room_a != "" else null
 	var ir_paid_a := 0
 	# The leg below grades ROOM A's boss, so it must grade ROOM A's body. It
@@ -870,6 +894,9 @@ func stages() -> void:
 	_check("instance resolve -- a second live room of the same dungeon refuses by name",
 		ir_second == "",
 		"second_room='%s' (a live room of this dungeon is already open)" % ir_second)
+	var ir_svc = root.get_node_or_null("InstanceService")
+	if ir_svc != null and ir_svc.has_method("leave_room"):
+		ir_svc.leave_room(pid)
 	var ir_torn: bool = _zm.destroy_instance(ir_room_a) if ir_room_a != "" else false
 	_check("instance resolve -- the resolved room tears down cleanly",
 		ir_torn and _ss.get_instance_boss(ir_room_a) == null,

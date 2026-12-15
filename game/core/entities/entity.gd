@@ -280,6 +280,10 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 	var health_before: int = current_health
 	current_health = max(0, current_health - damage)
 	var applied: int = health_before - current_health
+	# A LANDED BLOW IS ACTIVITY: the dungeon AFK clock must not return a body
+	# that is fighting (the sweep read a stale ledger while the hero took hits).
+	if applied > 0:
+		note_instance_activity(self)
 	health_changed.emit(current_health, max_health)
 	var hub := _hub()
 	if hub and hub.has_signal("damage_dealt"):
@@ -346,6 +350,20 @@ static func room_damage_blocks(body, source) -> bool:
 	if zm == null or not zm.has_method("damage_refusal"):
 		return false
 	return str(zm.damage_refusal(source, body)) != ""
+
+
+## Poke the dungeon AFK ledger for a body that moved or took a landed blow.
+## ONE door (InstanceService owns the ledger); silent when the service is
+## absent (a script bench) or the body carries no id.
+static func note_instance_activity(body) -> void:
+	if body == null or not is_instance_valid(body) or not ("entity_id" in body):
+		return
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return
+	var svc = tree.root.get_node_or_null(NodePath("InstanceService"))
+	if svc != null and svc.has_method("note_instance_activity"):
+		svc.note_instance_activity(str(body.entity_id))
 
 
 ## True when any active status effect carries is_invincible.

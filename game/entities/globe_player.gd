@@ -59,6 +59,24 @@ func _touch_activity() -> void:
 	if acct != "":
 		svc.touch(acct)
 
+## The DUNGEON AFK clock's movement leg (InstanceService's session ledger,
+## not the account ActivityService above): real displacement resets it, so a
+## hero walking in a room is never returned home as idle. A body held against
+## a wall does not move and does not reset the clock -- movement is the claim.
+const ROOM_ACTIVITY_STEP_M: float = 0.05
+var _room_activity_pos: Vector3 = Vector3.ZERO
+var _room_activity_seen: bool = false
+
+func _note_room_activity_from_movement() -> void:
+	if not _room_activity_seen:
+		_room_activity_seen = true
+		_room_activity_pos = global_position
+		return
+	if global_position.distance_to(_room_activity_pos) < ROOM_ACTIVITY_STEP_M:
+		return
+	_room_activity_pos = global_position
+	Entity.note_instance_activity(self)
+
 func _ds() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("DataService")) if tree and tree.root else null
@@ -1060,11 +1078,19 @@ func _creature_flat_radius(body: Node3D) -> float:
 
 func _physics_process(delta: float) -> void:
 	_prune_queued_actions()
+	_note_room_activity_from_movement()
 	_tick_spawn_facing(delta)
 	# The species body's clip, selected from THIS body's horizontal speed by
 	# the rigstruct contract (idle / walk / run bands, not a boolean). A no-op
-	# when no model mounted.
-	_update_body_model_anim(Vector3(velocity.x, 0.0, velocity.z).length())
+	# when no model mounted. Horizontal is the body's OWN ground plane: on the
+	# globe the spawn stands at the +X pole, so a world-XZ read (x, 0, z) was
+	# nearly perpendicular to the walk and dropped the real speed by cos(tilt)
+	# -- measured on the slice: sprinting at 9.49 m/s along the surface read
+	# 7.09 m/s (the walk band) and the run clip never played. SeatLaw.planet_up
+	# answers the radial on the globe and world +Y for a planar room seat.
+	var anim_up: Vector3 = SeatLaw.planet_up(self)
+	var anim_vel: Vector3 = velocity - anim_up * velocity.dot(anim_up)
+	_update_body_model_anim(anim_vel.length())
 	# Basic-attack edge (left-click / touch ATK / gamepad): the planar body's
 	# state machine polled this; the globe body has no state machine, so the
 	# same edge drives the shared combat entry point here (both modes).

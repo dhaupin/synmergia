@@ -179,10 +179,21 @@ func _run() -> void:
 	_check(bands.size() == 3, "the three ratios answer three distinct bands (%s)" % str(bands))
 
 	# --- D. THE TARGET RING IS SEATED, AND ITS GLOW IS BOUNDED ------------
-	var seat: Vector3 = TargetScript.highlight_seat(Vector3(3.0, 7.5, -2.0))
-	_check(seat.is_equal_approx(Vector3(3.0, 7.5 + TargetScript.HIGHLIGHT_LIFT, -2.0)),
-		"the ring sits at the body's own contact point + %.2f m (%s)" % [
+	# The lift runs along the body's OWN up (the radial on the globe), not world
+	# +Y: this seat is ~25.4 deg north of the pole, so the two lifts differ.
+	var ring_body := Vector3(3.0, 7.5, -2.0)
+	var ring_radial: Vector3 = ring_body.normalized()
+	var seat: Vector3 = TargetScript.highlight_seat(ring_body)
+	var seat_off: Vector3 = seat - ring_body
+	_check(absf(seat_off.length() - TargetScript.HIGHLIGHT_LIFT) <= 0.0001
+			and seat_off.normalized().dot(ring_radial) > 0.999,
+		"the ring sits at the body's own contact point + %.2f m along its radial (%s)" % [
 			TargetScript.HIGHLIGHT_LIFT, str(seat)])
+	var world_y_seat := Vector3(ring_body.x, ring_body.y + TargetScript.HIGHLIGHT_LIFT, ring_body.z)
+	var world_y_off: Vector3 = world_y_seat - ring_body
+	_check(world_y_off.angle_to(seat_off) > 0.02,
+		"a world-Y lift would be %.1f deg and %.3f m off the radial seat -- the negative control" % [
+			rad_to_deg(world_y_off.angle_to(seat_off)), (world_y_seat - seat).length()])
 	_check(TargetScript.HIGHLIGHT_ALPHA <= 0.3,
 		"the ring's ink is a decal alpha (%.2f)" % TargetScript.HIGHLIGHT_ALPHA)
 	_check(TargetScript.HIGHLIGHT_PULSE_HIGH <= 1.5,
@@ -209,9 +220,11 @@ func _run() -> void:
 		_check(tween_one != null and tween_one == tm.get("_highlight_tween"),
 			"a repeated targeting update does not restart the pulse (no strobe)")
 		var node: Node3D = tm.get("_highlight_node")
+		var ring_at := Vector3(4.0, 5.0, 6.0)
+		var want_seat: Vector3 = ring_at + ring_at.normalized() * TargetScript.HIGHLIGHT_LIFT
 		_check(node != null and node.is_inside_tree()
-				and is_equal_approx(node.global_position.y, 5.0 + TargetScript.HIGHLIGHT_LIFT),
-			"the ring follows the target's own seat (%s)" % str(
+				and node.global_position.is_equal_approx(want_seat),
+			"the ring follows the target's own seat, lifted along its radial (%s)" % str(
 				node.global_position if node != null else Vector3.ZERO))
 		var mat: StandardMaterial3D = tm.get("_highlight_material")
 		_check(mat != null and mat.albedo_color.a <= 0.3,

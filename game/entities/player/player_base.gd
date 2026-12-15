@@ -538,6 +538,9 @@ func take_damage(amount: int, source = null, damage_type: String = "physical", i
 		amount = WorldHazard.mitigate(self, amount, damage_type)
 	var dealt: int = health_component.take_damage(amount, source, damage_type, is_crit)
 	if dealt > 0:
+		# A LANDED BLOW IS ACTIVITY for the dungeon AFK ledger (the player's
+		# real damage door is this one, not Entity.take_damage).
+		Entity.note_instance_activity(self)
 		# Emit the health_component truth, not the stale local field -- the
 		# component owns the damage path (the R37 dual-store lesson).
 		health_changed.emit(health_component.current_health, health_component.max_health, -dealt)

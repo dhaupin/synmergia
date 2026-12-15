@@ -1744,9 +1744,22 @@ static func ring_day_separation(color: Color, emission: float, alpha: float = -1
 static func ring_day_ratio(color: Color, emission: float, alpha: float = -1.0) -> float:
 	return ring_pixel(color, emission, alpha, DAY_GRASS).get_luminance() / maxf(DAY_GRASS.get_luminance(), 0.0001)
 
+## The up a ring seats on: the body's own radial (a globe position's own normal),
+## or world +Y when the position has no direction (the origin). ONE reader, so
+## the ring's seat and its plane can never disagree about which way is up.
+static func highlight_up(body_position: Vector3) -> Vector3:
+	if body_position.length_squared() < 0.000001:
+		return Vector3.UP
+	return body_position.normalized()
+
 ## Where a ring sits for a body at `body_position` (its own contact point).
+## The lift runs along the body's OWN up -- the radial on the globe -- never
+## world +Y: away from the pole, a world-Y lift slides the decal along the
+## radial's tangent component, so the ring leaves the contact point it marks
+## (measured at 45 deg north, the radial is (0.707, 0.707, 0): a world-Y lift is
+## 0.0566 m along the radial and 0.0566 m sideways, a 45 deg miss).
 static func highlight_seat(body_position: Vector3) -> Vector3:
-	return Vector3(body_position.x, body_position.y + HIGHLIGHT_LIFT, body_position.z)
+	return body_position + highlight_up(body_position) * HIGHLIGHT_LIFT
 
 ## THE RING LIES IN THE GROUND'S OWN PLANE. The mesh is an annulus in local XZ
 ## with +Y as its normal, and the world is a SPHERE, so a ring rotated by
@@ -1755,9 +1768,7 @@ static func highlight_seat(body_position: Vector3) -> Vector3:
 ## body's own radial `up`, so the decal is tangent at every seat -- the same
 ## frame `Spherical.tangent_east_north` gives the compass and the props.
 static func highlight_basis(body_position: Vector3) -> Basis:
-	var up: Vector3 = body_position.normalized()
-	if up.is_zero_approx():
-		up = Vector3.UP
+	var up: Vector3 = highlight_up(body_position)
 	var hint: Vector3 = Vector3(0, 1, 0)
 	if absf(up.dot(hint)) > 0.999:
 		hint = Vector3(1, 0, 0)

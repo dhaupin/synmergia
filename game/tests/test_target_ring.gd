@@ -226,8 +226,25 @@ func _seat_law() -> void:
 	_check(up.dot(body.normalized()) > 0.999,
 		"the ring's normal is the body's own radial up (dot %.4f)" % up.dot(body.normalized()))
 	var seat: Vector3 = TargetScript.highlight_seat(body)
-	_check(seat.is_equal_approx(Vector3(body.x, body.y + TargetScript.HIGHLIGHT_LIFT, body.z)),
-		"the ring sits at the body's contact point + %.2f m" % TargetScript.HIGHLIGHT_LIFT)
+	var radial: Vector3 = body.normalized()
+	var offset: Vector3 = seat - body
+	# A 20 km seat is a float32 position, so a 0.08 m offset recovers to ~0.1 mm
+	# (measured 0.080102 m); grade the law at 1 mm, not at the machine epsilon.
+	_check(absf(offset.length() - TargetScript.HIGHLIGHT_LIFT) <= 0.001
+			and offset.normalized().dot(radial) > 0.999,
+		"the ring sits at the body's contact point + %.2f m along its own radial (%s)" % [
+			TargetScript.HIGHLIGHT_LIFT, str(offset)])
+	# Negative control: a world-Y lift slides off the radial away from the pole.
+	# At 45 deg north it is 45 deg off the radial and 0.061 m from the seat.
+	var world_y_seat := Vector3(body.x, body.y + TargetScript.HIGHLIGHT_LIFT, body.z)
+	var world_y_off: Vector3 = world_y_seat - body
+	_check(world_y_off.angle_to(radial) > 0.5 and (world_y_seat - seat).length() > 0.01,
+		"a world-Y lift would be %.1f deg off the radial and %.3f m from the seat -- the negative control" % [
+			rad_to_deg(world_y_off.angle_to(radial)), (world_y_seat - seat).length()])
+	# Zero-vector fallback: at the origin there is no radial, so +Y is the up.
+	var origin_seat: Vector3 = TargetScript.highlight_seat(Vector3.ZERO)
+	_check(origin_seat.is_equal_approx(Vector3(0.0, TargetScript.HIGHLIGHT_LIFT, 0.0)),
+		"at the origin (no radial) the ring lifts along world +Y (%s)" % str(origin_seat))
 	# The plane check: the ring is perpendicular to the radial, i.e. tangent.
 	var tangents: Array = [basis.x.normalized(), basis.z.normalized()]
 	var flat := true

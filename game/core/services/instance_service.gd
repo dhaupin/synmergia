@@ -620,6 +620,10 @@ func leave_room(peer_id) -> Dictionary:
 			_remove_instance_seat(body, own)
 			_exit_room_scope(body)
 			_restore_room_home(body)
+			# A VOLUNTARY EXIT IS A DEPARTURE: drop the member from the dungeon
+			# session book, or a later AFK sweep returns a body that already
+			# walked out (and the stale entry keeps the session alive).
+			_forget_session_member(own, id)
 			_close_empty_bout(own)
 	return view_for_peer(id)
 
@@ -1207,12 +1211,51 @@ func _return_members(member_ids: Array, zone: ZoneData, instance_id: String) -> 
 		_remove_instance_seat(entity, instance_id)
 	if members.is_empty():
 		_dungeon_sessions.erase(instance_id)
+		# THE LAST MEMBER LEFT: the room is done. Stop its horde (the banner
+		# hears horde_completed(false) and hides) and destroy the room, so its
+		# slab and shell leave the tree. A rejoin then opens a FRESH room with
+		# a fresh horde, not the old walls and the old banner.
+		_close_room_instance(instance_id)
 	else:
 		session["members"] = members
 		_dungeon_sessions[instance_id] = session
 	if not return_map.is_empty():
 		dungeon_return_requested.emit(return_map)
 		GameLog.info("InstanceService: dungeon %s returned %d member(s) home" % [instance_id, return_map.size()])
+
+
+## Drop one member from a dungeon session book (a voluntary exit). The stale
+## AFK sweep must never return a body that already walked out.
+func _forget_session_member(instance_id: String, member_id: String) -> void:
+	var session: Dictionary = _dungeon_sessions.get(instance_id, {})
+	if session.is_empty():
+		return
+	var members: Array = session.get("members", [])
+	members.erase(member_id)
+	(session.get("activity", {}) as Dictionary).erase(member_id)
+	if members.is_empty():
+		_dungeon_sessions.erase(instance_id)
+	else:
+		session["members"] = members
+		_dungeon_sessions[instance_id] = session
+
+
+## The last member left (AFK/dwell return): stop the room's horde and destroy
+## the room. The horde stop sweeps its mobs and emits horde_completed(false),
+## which is what hides the HUD banner; the destroy frees the slab and shell
+## and despawns the room's boss. Silent when the room is already gone.
+func _close_room_instance(instance_id: String) -> void:
+	if instance_id == "" or ZoneManager == null:
+		return
+	if ZoneManager.get_instance(instance_id).is_empty():
+		return
+	var horde = get_node_or_null("/root/HordeEventService")
+	if horde != null and horde.has_method("active_horde_in_zone") \
+			and horde.has_method("stop_horde"):
+		var hid: String = str(horde.active_horde_in_zone(instance_id))
+		if hid != "":
+			horde.stop_horde(hid, "room emptied")
+	ZoneManager.destroy_instance(instance_id)
 
 
 ## Free the seat in the ZoneManager instance roster (ZoneManager has

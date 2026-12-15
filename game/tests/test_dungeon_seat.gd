@@ -798,8 +798,9 @@ func _leg_player_seated() -> void:
 			str(joined_ok), joined_room, str(in_room), str(stood_at),
 			stood_at.distance_to(bind_point), str(bind_point), str(back),
 			back_zone, str(afk.get("planar_seat"))])
-	# The shared room stays: this leg may have been routed into the P leg's own
-	# instance, and P9 needs it. Only a room this leg opened is closed here.
+	# THE RETURN CLOSES THE ROOM IT EMPTIED (the new law): if this leg was
+	# routed into the P leg's own instance, that room is gone now. P9 opens its
+	# own first room below, so it never depends on the shared room surviving.
 	if joined_room != "" and joined_room != room and zm.is_room_id(joined_room):
 		zm.entity_exit_zone(afk)
 		zm.destroy_instance(joined_room)
@@ -809,22 +810,30 @@ func _leg_player_seated() -> void:
 	# -- P9 ONE body, ONE room -------------------------------------------
 	# A hop from room A to room B used to leave the body on A's roster as well,
 	# so one body burned a seat in both rooms. The body that hops here is the
-	# join-only control, so the hero's own seat stays untouched for P7.
+	# join-only control, so the hero's own seat stays untouched for P7. The AFK
+	# return above may have closed the shared room, so the hop opens its OWN
+	# first room when that room is gone (a live return closes what it empties).
+	var first: String = room if zm.is_room_id(room) else str(zm.create_instance(DUNGEONS[0]))
 	var second: String = str(zm.create_instance(DUNGEONS[0]))
-	if second == "":
-		_check("P9 a second room opens for the hop test", false, DUNGEONS[0])
+	if first == "" or second == "":
+		_check("P9 two rooms open for the hop test", false,
+			"first='%s' second='%s'" % [first, second])
 	else:
-		var seated_book: bool = zm.seat_in_instance(book, room,
-			room_seat + Vector3(_landing_clear(room), 0.0, _landing_clear(room)))
+		var first_frame: Dictionary = zm.resolve_zone_or_room(first)
+		var first_seat: Vector3 = first_frame.get("seat", Vector3.ZERO)
+		var seated_book: bool = zm.seat_in_instance(book, first,
+			first_seat + Vector3(_landing_clear(first), 0.0, _landing_clear(first)))
 		var hopped: bool = zm.seat_in_instance(book, second, Vector3.ZERO)
-		var first_rows: Array = zm.get_instance(room).get("players", [])
+		var first_rows: Array = zm.get_instance(first).get("players", [])
 		var second_rows: Array = zm.get_instance(second).get("players", [])
 		_check("P9 a body that hops rooms holds ONE seat, not two",
 			seated_book and hopped and not first_rows.has(book) and second_rows.has(book),
-			"seat->%s hop->%s; first room rows %d, second room rows %d" % [str(seated_book),
-				str(hopped), first_rows.size(), second_rows.size()])
+			"seat->%s hop->%s; first room '%s' rows %d, second room '%s' rows %d" % [str(seated_book),
+				str(hopped), first, first_rows.size(), second, second_rows.size()])
 		zm.entity_exit_zone(book)
 		zm.destroy_instance(second)
+		if first != room:
+			zm.destroy_instance(first)
 
 	# -- P10 the door refuses by name, never by crash ---------------------
 	var prop := Node3D.new()

@@ -20,6 +20,12 @@
 ##   E. RE-CONNECTED, the next resize seats it again (the hook is the fix).
 ##   F. A CLOSED pane is not seated by a resize (the law is for open panes).
 ##   G. ONE HOOK PER PANE: the root window carries a single connection from it.
+##   H. THE ZOOM IS A SECOND KIND OF NEW BOX: GraphicsService's Interface
+##      Scale re-seats the open board too.
+##   I. THE REAL BANK PANE follows the resize, and the same resize without the
+##      hook leaves its OLD seat (the negative control).
+##   J. THE REAL SHOP PANE follows the resize and the zoom, with the same
+##      negative control.
 ##
 ## Run: sh ./scripts/godot_test_runner.sh test_panel_reseat
 ## Exit 0 = every leg passed.
@@ -30,7 +36,7 @@ const PANEL_H: float = 580.0
 ## The seat's own cap, repeated here only to compute the expected board: the
 ## board is min(authored, canvas * cap). A copy of the number would be a second
 ## law, so the test reads it from the pane's remembered seat instead.
-const MIN_LEGS: int = 7
+const MIN_LEGS: int = 20
 ## A pixel of slack for layout rounding.
 const TOL: float = 1.5
 
@@ -176,12 +182,97 @@ func _run() -> void:
 		gs.call("apply_graphics_settings", {"ui_scale": before_scale})
 		await _settle()
 
+	# --- I/J. THE REAL PANES: mounted on a CanvasLayer as MenuManager does,
+	# opened through their own open(). The base already installs the one
+	# re-seat hook on every UIPanel, so the Bank and the Shop must follow the
+	# same law Guild does -- and each fails its control without the hook.
+	await _grade_real_pane("I", "Bank pane", "res://ui/components/bank_ui.gd",
+		Vector2(480.0, 580.0))
+	await _grade_real_pane("J", "Shop pane", "res://ui/components/shop_ui.gd",
+		Vector2(480.0, 580.0))
+
 	root.size = _old_size
 	await _settle()
 	_host.queue_free()
 	_pane = null
 	_host = null
 	_finish()
+
+
+## A REAL pane mounted the way MenuManager mounts it (a CanvasLayer child) and
+## opened through its own `open()` must re-seat on a window resize and on an
+## Interface Scale zoom. The negative control disconnects the base's ONE
+## resize hook and asserts the same resize leaves the OLD seat, so the leg
+## measures the re-seat law and not layout gravity.
+func _grade_real_pane(tag: String, label: String, script_path: String, authored: Vector2) -> void:
+	var scr: Script = load(script_path)
+	_check("%s %s loads" % [tag, label], scr != null)
+	if scr == null:
+		return
+	var pane: Control = scr.new()
+	pane.name = "%sPane" % tag
+	_host.add_child(pane)
+	await _settle()
+	pane.open("")
+	await _settle()
+	var board: Rect2 = _panel_rect(pane)
+	var frame: Rect2 = root.get_visible_rect()
+	var seat0: Vector2 = _expected_for(pane, frame, authored)
+	_check("%s the open %s seats inside the canvas with a margin" % [tag, label],
+		_inside(board, frame) and _near(board.position, seat0),
+		"board=%s expected=%s canvas=%s" % [str(board), str(seat0), str(frame)])
+	var hook := Callable(pane, "_on_root_resized")
+	var hooked: bool = root.size_changed.is_connected(hook)
+	_check("%s the base installed the resize hook on the %s" % [tag, label], hooked,
+		"connected=%s" % str(hooked))
+	# A real resize: the open board must move to the NEW seat.
+	root.size = Vector2i(900, 700)
+	await _settle()
+	frame = root.get_visible_rect()
+	board = _panel_rect(pane)
+	var expect: Vector2 = _expected_for(pane, frame, authored)
+	var old_seat: Vector2 = board.position
+	print("  %s %s resize: canvas=%s board=%s expected=%s" % [
+		tag, label, str(frame.size), str(board), str(expect)])
+	_check("%s the %s is RE-SEATED for the new canvas after a resize" % [tag, label],
+		_near(board.position, expect) and _inside(board, frame),
+		"board pos=%s expected=%s canvas=%s" % [str(board.position), str(expect), str(frame)])
+	# Negative control: without the ONE hook the same resize leaves the old seat.
+	if hooked:
+		root.size_changed.disconnect(hook)
+	root.size = Vector2i(1100, 800)
+	await _settle()
+	frame = root.get_visible_rect()
+	board = _panel_rect(pane)
+	expect = _expected_for(pane, frame, authored)
+	_check("%s WITHOUT the hook the %s keeps its OLD seat (the control fails by name)" % [tag, label],
+		_near(board.position, old_seat) and not _near(board.position, expect),
+		"board pos=%s old=%s new=%s" % [str(board.position), str(old_seat), str(expect)])
+	if hooked:
+		root.size_changed.connect(hook)
+	# The zoom is the second kind of new box: the canvas changes without a
+	# window resize, and GraphicsService's signal must re-seat this pane too.
+	var gs = root.get_node_or_null("GraphicsService")
+	if gs == null:
+		_check("%s the Interface Scale service is live for the %s" % [tag, label], false)
+	else:
+		var before_scale: float = root.content_scale_factor
+		gs.call("apply_graphics_settings", {"ui_scale": 1.3})
+		await _settle()
+		frame = root.get_visible_rect()
+		board = _panel_rect(pane)
+		expect = _expected_for(pane, frame, authored)
+		_check("%s the zoom re-seats the open %s for the zoomed canvas" % [tag, label],
+			absf(root.content_scale_factor - 1.3) < 0.001 and _near(board.position, expect)
+			and _inside(board, frame),
+			"scale=%.2f canvas=%s board pos=%s expected=%s" % [
+				root.content_scale_factor, str(frame), str(board.position), str(expect)])
+		gs.call("apply_graphics_settings", {"ui_scale": before_scale})
+		await _settle()
+	pane.close()
+	await process_frame
+	pane.queue_free()
+	await process_frame
 
 
 ## Let the resize, the deferred re-seat and the container layout land.
@@ -192,9 +283,13 @@ func _settle() -> void:
 
 
 func _board() -> Rect2:
-	if _pane == null:
+	return _panel_rect(_pane)
+
+
+func _panel_rect(pane: Control) -> Rect2:
+	if pane == null:
 		return Rect2()
-	var panel: Control = _pane.call("get_panel") as Control
+	var panel: Control = pane.call("get_panel") as Control
 	return Rect2() if panel == null else panel.get_global_rect()
 
 
@@ -202,8 +297,12 @@ func _board() -> Rect2:
 ## size is min(authored, canvas * cap) and the position centres it, never
 ## negative. The cap is read from the pane's remembered seat, not restated.
 func _expected_seat(frame: Rect2) -> Vector2:
-	var cap: float = float(_pane.get("_seat_cap")) if _pane != null else 0.92
-	var board := Vector2(minf(PANEL_W, frame.size.x * cap), minf(PANEL_H, frame.size.y * cap))
+	return _expected_for(_pane, frame, Vector2(PANEL_W, PANEL_H))
+
+
+func _expected_for(pane: Control, frame: Rect2, authored: Vector2) -> Vector2:
+	var cap: float = float(pane.get("_seat_cap")) if pane != null else 0.92
+	var board := Vector2(minf(authored.x, frame.size.x * cap), minf(authored.y, frame.size.y * cap))
 	return frame.position + Vector2(
 		maxf(0.0, (frame.size.x - board.x) * 0.5),
 		maxf(0.0, (frame.size.y - board.y) * 0.5))

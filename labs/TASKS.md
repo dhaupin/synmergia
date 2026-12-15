@@ -9938,3 +9938,131 @@ Those standing blocks were partly stale; they are being rewritten by the docs ro
 9. **STILL OPEN, NOT FIXED.** Quest tracker in a room (design call); a level-55
    boss with `difficulty_modifier 2.5` in a level-10 zone one-shots a level-10
    hero (data call).
+
+## 2026-12-15e -- round 138: live Gloamwood at level 10, the MVP loops green again, and the ring lifts along its radial
+
+All edits below are UNCOMMITTED on `cairn` (working tree on top of `d859ce0b`);
+`artifacts/` stays untracked.
+
+1. **LIVE GLOAMWOOD JOIN AT LEVEL 10** (`SYN_AGENT_DOOR_PORT=3794 sh
+   scripts/play_native.sh 1280 720`, log `/tmp/play_r138b.log`, frame
+   `game/captures/agent/see_r138_join_001.png`). Offline hero raised to level
+   10, then Enter on the Rooms board's Gloamwood Depths row: the hero seated at
+   (13.66, -119.00, -24.26); the log shows `SpawnService: Spawned BOSS The
+   Clockwork Saint at (6.260705, -120.0, -24.26322)`, `HordeEventService:
+   auto-started 'vault_seal' from zone instance_0 (portal trigger)` at 04:18:16,
+   and six `ZoneManager: Slime entered zone instance_0` lines at 04:18:19 with
+   NO entry refusals. `/observe` lists six `Attack Slime` rows (level 1, 9-23 m)
+   and `Attack The Clockwork Saint` (level 55, 3 m). The frame shows the dark
+   room with walls, the room-grid minimap, `Entered: Gloamwood Depths`, `HORDE
+   - Gloamwood Depths / Wave 1 / 3 / 6 remaining`, two slimes on the floor and
+   the boss body at the left; no green terrain crosses the room.
+2. **LIVE DEATH SCREEN IN THE ROOM (`see_r138_death_001.png`).** At 16.9 s the
+   boss hit the hero for 190 physical (HP 0/190): log `Created corpse at
+   (13.66007, -118.9999, -24.26322)`, `You have been slain by The Clockwork
+   Saint`, `RespawnService: Player initiating respawn in mode TIMED`. The death
+   screen rows read `Respawn: [TIMED] Standard respawn (5s)`, `Respawn: [CORPSE]
+   Near death location`, `Respawn now` -- NO ankh row (the only `Ankhs` hit is
+   `ui:.../Toggle_ankhs` the minimap layer toggle). The frame shows the same
+   three buttons over the room; the log then shows `respawned (TIMED)` at
+   04:18:51 at the room seat with 190/190.
+3. **THE HERO DOES NOT SURVIVE THE BOSS AT LEVEL 10.** The 190-damage hit is
+   lethal from full health, and after the respawn the boss killed the hero
+   again with the same 190 hit 19 s later (04:19:10, respawned 04:19:27). In a
+   first run (port 3793) where the boss pushed the hero away, the light hits
+   were 9, 11 and 10 damage and the hero survived 172-190/190 for ~70 s until
+   the AFK return; the boss contact push moved the hero from (13.66, -24.26)
+   to (19.53, -22.85) with no input. Boss level 55 + `difficulty_modifier 2.5`
+   in a level-10 zone stays the open DATA call; the live numbers are logged
+   here, the value was not changed.
+4. **AFK RETURN + REUSE (new live findings, open).** `_sweep_dungeon_sessions`
+   returned the hero home at ~90-100 s after the join (04:07:56, 04:11:57,
+   04:14:11, 04:19:49) even when the hero had walked and been hit during the
+   visit: activity is not refreshed by movement or damage. The port-3793
+   return frame `game/captures/agent/see_r138_now_003.png` shows the world
+   terrain, grass and NPCs back, but dark room floor/wall boxes still draw
+   over the meadow and `HORDE - Gloamwood Depths Wave 1/3 6 remaining` stays up.
+   Re-joining reuses the live `instance_0` (same boss and slimes); the boss did
+   not attack again until the hero was within 3 m and had set the target, and
+   the next AFK return repeated the same home spot (-0.002, -4.54, -3.44 vs
+   the pre-join (0.0001, -0.4646, 0.2387)). Not fixed this round.
+5. **MVP LOOPS REPAIRED (parallel lanes).** `play_vertical_slice` was 40/3 on
+   HEAD: the three legs were test-side drift (boss floor read from
+   `SpawnService.instance_boss_position` y 0 instead of the room's
+   `ZoneManager.resolve_zone_or_room(iid).boss_seat` at -120; kill/pay and
+   cleared-room legs hit the boss while the hero stood in a world zone, refused
+   by `Entity.room_damage_blocks` `cross_room`). The beats now read the room
+   floor and join through `InstanceService.join_dungeon`: footer `VERTICAL
+   SLICE: 43/43`, runner PASS 106 s. `play_world_loop` was 6/4: the Concord
+   Vanguard set was equipped on a level-1 hero (now levelled through the XP
+   door), and `globe_player.gd` measured speed in world XZ, which near the +X
+   pole is vertical (sprint 9.49 read 7.09 and stayed `walk`); it now measures
+   the body's ground plane (`SeatLaw.planet_up`): footer `WORLD LOOP: 10/10`,
+   runner PASS 96 s; `test_rig_animator` 29/0. `test_dungeon_second_beat` was
+   39/1 (`the cleared room refuses a fresh finale`): its fabricated probe zone
+   at (3000,0,3000) sat inside `gap_claim_reach_m` 5000 so the seam adopted the
+   untracked hero and room damage refused every blow; the probe zone moved to
+   (6000,0,6000): 40/0. `test_dungeon_seat` 56/0.
+6. **TARGET RING SEAT + BOX ALIASES + PANE RESEAT (parallel lanes).**
+   `TargetingManager.highlight_up(body_position)` now returns the body's
+   radial (or +Y at the origin); `highlight_seat` and `highlight_basis` share
+   it, with a world-Y negative control in `test_world_labels` (47/0) and
+   `test_target_ring` (56/0); `test_world_orientation` 21/0.
+   `scripts/gen_gear_models.py` wraps `model_primitives.box` plus its EdgeSplit
+   modifier; `scripts/gen_player_models.py` aliases `box =
+   model_primitives.box`; `py_compile` OK; Blender regeneration NOT run (the
+   staged binary lacks libSM/libICE). `test_panel_reseat` gained Bank and Shop
+   open-pane resize/zoom legs (23/0); `test_ui_theme` 162/0, `test_bank_pane`
+   15/0, `test_shop_pane` 29/0.
+7. **README LINKS.** `README.md` already links `https://synmergia.creadev.org/play`
+   and `https://synmergia.creadev.org/` (lines 12-13) and `https://creadev.org`
+   in the license line; no README edit was needed. `labs/mvp-status.md` was
+   refreshed with the measured 2026-12-15 numbers and this round's closures.
+8. **STILL OPEN.** Quest tracker in a room (design call); the level-55 boss
+   in a level-10 zone (data call); the AFK-return room geometry/horde banner
+   leak and the stale AFK activity ledger (item 4); `leave_room` does not
+   remove the member from `_dungeon_sessions`, so a later AFK sweep can return
+   a body that already left (reported by the slice lane, not changed).
+
+## 2026-12-15c -- round 139: the AFK clock hears movement and blows; an emptied room closes
+
+1. **THE AFK CLOCK HEARS THE FIGHT.** `InstanceService.note_instance_activity`
+   had no production caller, so the sweep returned a hero that had walked and
+   been hit. One static door (`Entity.note_instance_activity`) is now poked by:
+   - `GlobePlayer._physics_process` on real displacement (>= 0.05 m; a body
+     held against a wall does not move and does not reset the clock);
+   - `Entity.take_damage` and `PlayerBase.take_damage` on a LANDED blow
+     (`applied`/`dealt` > 0; the player's real door is PlayerBase).
+2. **AN EMPTIED ROOM CLOSES.** `_return_members` now stops the room's horde
+   (`stop_horde` -> `horde_completed(false)` -> the HUD `HordeBar` hides) and
+   destroys the room (`ZoneManager.destroy_instance` frees the slab/shell and
+   despawns the boss) when the last session member returns. `leave_room` also
+   forgets the member in `_dungeon_sessions`, so a stale sweep cannot return a
+   body that already walked out. A rejoin opens a FRESH room with a fresh
+   horde, not the old walls and banner.
+3. **LEGS.** `test_room_render_scope` now has F0 (session + horde), F1 (walk on
+   real input after a 200 s age -> sweep keeps the hero), F2 (landed 5-damage
+   blow after a 200 s age -> sweep keeps the hero), F3 (idle return: home,
+   world visible, room record gone, slab/shell freed, horde stopped,
+   `horde_completed(false)`, HUD banner hidden, zero floor lines), G (rejoin:
+   new room id, new slab/shell, one floor line, fresh horde, banner back) and
+   H (voluntary exit drops the session member and the seam door still walks).
+   Footer `ROOM RENDER SCOPE: 13 passed, 0 failed` (runner PASS 22 s).
+   `test_dungeon_seat` P9 now opens its own first room when the AFK return has
+   closed the shared one: 56/0. `probe_dungeon_front_door` clears the instance
+   token before its immediate rejoin: 26 checks. Also green:
+   `test_room_horde_entry` 6/0, `test_instance_join` 43/0,
+   `test_peer_instance_view` 31/31, `test_horde_events` 39/0,
+   `test_zone_call_sites` 25/0, `test_dungeon_second_beat` 40/0,
+   `test_room_hud_state` 9/0, `test_room_boss_contact` 5/0,
+   `play_vertical_slice` 43/43, `play_world_loop` 10/10.
+4. **BLENDER DEPS + GENERATOR SMOKE.** `scripts/stage_blender_deps.sh` staged
+   43 packages / 86 libraries into `$HOME/.cache/synmergia/blender-deps`;
+   `blender --version` answers 4.3.2. `gen_gear_models.py` built 12 assets
+   (exit 0) and `gen_player_models.py` built every body (exit 0). The player
+   `.glb` files are byte-identical. The gear `.glb` files differed ONLY in the
+   glTF exporter's `asset.generator` string (v4.2.70 -> v4.3.47); the binary
+   chunks were identical, so the regenerated gear was restored to HEAD and is
+   not part of this commit.
+5. **NOT RE-RUN LIVE.** The AFK return was measured in headless gates only;
+   the live client was not re-run for this fix.

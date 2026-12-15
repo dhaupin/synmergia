@@ -1,57 +1,76 @@
 # Vertical-slice status: what a stranger can play today
 
-**Last measured:** 2026-12-12 after round 93 for the measured numbers, and
-2026-12-13 after round 111 for the carried rows in
-[Measured on 2026-12-13](#measured-on-2026-12-13-rounds-102-111). Every claim
+**Last measured:** 2026-12-15 on the `cairn` working tree at `d859ce0b` (round
+137; sibling lanes had uncommitted edits in flight at measurement time). The
+numbers this revision ran itself are in
+[Where the MVP stands](#where-the-mvp-stands-measured-2026-12-15) and
+[Measured on 2026-12-15](#measured-on-2026-12-15-rounds-112-137); older
+snapshots below are kept as written, with closures marked in place. Every claim
 below names the test that carries it. These are test claims, not screenshot
 claims: the native client CAN be rendered on the dev machine and real frames
 have been read (rounds 33 and 46-47 for the look, rounds 77-78 for the HUD and
-the bag, round 88 for a damage float), but no table row below is proven by a
-frame, and no sound has ever been listened to. Blender 4.3.2 is installed since round 43, so the 3D pipeline runs
-here.
+the bag, round 88 for a damage float, round 117 for the school ink), but most
+table rows below are not proven by a frame, and no sound has ever been listened
+to. Blender 4.3.2 is installed since round 43, so the 3D pipeline runs here.
 
 Setup (Godot 4.7.2, the one test runner) is in
 [`CONTRIBUTING.md`](../CONTRIBUTING.md). This page is a status snapshot, not a
 replacement for it.
 
-Rows marked **(verified here)** were re-read and re-run by the lane that wrote
-this revision. Rows marked **(carried)** name the test that owns the claim; the
-test is green in the suite, but its assertion text was not re-read in this
-revision, so treat the wording as inherited rather than freshly confirmed.
+Rows marked **(verified here)** were re-read and re-run in this revision. Rows
+marked **(carried)** name the test that owns the claim; they were not re-run in
+this revision, so treat the wording as inherited rather than freshly confirmed.
 
-## Where the MVP stands (measured 2026-12-12)
+## Where the MVP stands (measured 2026-12-15)
 
-Four numbers, each from a command run in this lane's worktree:
+Each number came from a command run in this worktree on 2026-12-15 at HEAD
+`d859ce0b` on `cairn`.
 
 - **The suite:** `bash scripts/godot_test_runner.sh --lint-sets` --
-  **670 names declared, 704 runnable tests on disk, 34 pinned** as untriaged.
-  Every runnable test is in a set. **(verified here)**
-- **The smoke gate:** `bash scripts/godot_test_runner.sh --set smoke -j 4` --
-  **19 tests, 19 passed, 0 failed, 57 s wall**. **(verified here)**
-- **The core loop:** `play_vertical_slice` -- **42 checks, 0 failed** in 83 s.
-  It was red for one leg earlier the same day: `second place -- a kill from the
-  new zone's own roster pays through the same services`. The cause was NAMED,
-  not patched -- the hero was DEAD when the beat arrived (the journal beat
-  spawns hostile boars 1.5 m from the hero), and `KillRewards` correctly pays
-  nothing to a dead credit holder. The beat now waits on the hero being alive
-  (bounded 12 s) and polls the reward on state. A dead hand earning no kill is
-  the right law; the test was the thing that was wrong. **(verified here)**
-- **The body loop:** `play_world_loop` **10 checks**, `play_dungeon_run`
-  **12 checks**, both 0 failed (33 s and 45 s). **(verified here)**
-- **The suite plan:** `python3 scripts/test_groups_plan.py` -- 4 balanced
-  groups, and **1 check FAILS**: 72 tests have no timing row, so the planner
-  bills each as 6 s. The grouping is not what is wrong; the timing table is
-  incomplete. **(verified here)**
+  **722 names declared, 759 runnable tests on disk, 37 pinned** as untriaged.
+  Every runnable test is in a set or pinned. **(verified here)**
+- **The smoke gate:** `bash scripts/godot_test_runner.sh --set smoke -j 2` --
+  **19 tests, 19 passed, 0 failed, 143 s wall**. **(verified here)**
+- **The suite plan:** `python3 scripts/test_groups_plan.py` -- **PASS: plan
+  pinned (722 tests, 4 groups, ests [594, 594, 591, 590])**; every test in the
+  plan has a timing row. The 72-missing-row warning is closed. **(verified here)**
+- **The core loop:** `play_vertical_slice` -- **PASS after the round-138
+  fixes: `=== VERTICAL SLICE: 43/43 beats passed ===`** (runner PASS, 106 s;
+  the earlier HEAD `d859ce0b` run was 40 passed, 3 failed in 113 s). The three
+  red legs were test-side drift: the boss-floor leg read
+  `SpawnService.instance_boss_position` (y 0) instead of the room's own floor
+  (`ZoneManager.resolve_zone_or_room(iid).boss_seat`, y -120 =
+  -`instance_room_depth`); the kill/pay and cleared-room legs hit the boss
+  with `take_damage` while the hero stood in a world zone, which
+  `Entity.room_damage_blocks` correctly refuses (`cross_room`). The beats now
+  read the room floor and join through `InstanceService.join_dungeon`.
+  **(verified here 2026-12-15, round 138)**
+- **The body loops:** `play_world_loop play_dungeon_run -j 2`:
+  - `play_dungeon_run` **12/12 beats passed** (66 s, earlier run). **(verified here)**
+  - `play_world_loop` -- **PASS after the round-138 fixes: `WORLD LOOP: 10/10
+    beats passed`** (runner PASS, 96 s; the earlier HEAD run was 6 passed, 4
+    failed, 74 s). Causes: the six-piece Concord Vanguard set was equipped on a
+    level-1 hero (the wear law rightly refused it; the beat now levels through
+    the real XP door to the set's own `required_level`), and the run/flinch
+    legs measured speed in world XZ, which near the +X pole is almost vertical
+    -- sprint 9.49 m/s read 7.09 and never left the walk band; `globe_player.gd`
+    now measures speed in the body's ground plane (`SeatLaw.planet_up`).
+    **(verified here 2026-12-15, round 138)**
+- **The crew probe:** `probe_npc_registry` -- **5 passed, 0 failed** (26
+  entities, 21 NPCs, scene `GlobeWorld`). **(verified here)**
 
 What works: a level-1 hero boots into a live globe zone, is given the starter
 quest, accepts it through the real offer door, kills ten wolves through the
 shared combat path, is paid, levels, buys and sells through a vendor, crafts,
 is refused at a locked door by name, opens a dungeon room and clears its boss,
 dies to an ankh and respawns, casts a class skill on a live body, emotes on the
-live rig, and keeps a bag across a save and reload. All three headless loops
-pass. What is not proven: a frame of a real fight read by eye (only a HUD pixel
-receipt, round 88), any sound (no audio device exists here), and two machines
-(the closest proof is two OS processes on one kernel).
+live rig, and keeps a bag across a save and reload. All three headless loops are green
+after the round-138 fixes (vertical slice 43/43, world loop 10/10, dungeon run
+12/12); the red legs the earlier HEAD run measured were test-side drift fixed
+in the gates and one core speed measurement (below). What is not
+proven: a frame of a real fight read by eye (only HUD pixel probes, rounds 88
+and 117), any sound (no audio device exists here), and two machines (the
+closest proof is two OS processes on one kernel).
 
 ## Measured on 2026-12-12 (round 93)
 
@@ -106,20 +125,23 @@ Each row names the gate that carries it. The frames named in
 | A touch HUD that is mounted is read | the stick and the drag were read only in TOUCH mode | `test_splash_to_play` (18), `test_touch_live` (17) |
 | A player death never aborts its own respawn flow | `_get_nearby_potential_healers` read `controller_type` on a `PlayerBody` with no such property | `test_horde_configs` (17 s, 0 failed) |
 
-Open, with no claim attached:
+Open, with no claim attached (closures re-checked 2026-12-15 against
+[`TASKS.md`](./TASKS.md)):
 
-- **The slice's own purse is not deterministic** (1173 vs 1425 gold before a
-  given beat, two runs the same day), because the loot rolls are live. No leg
-  depends on the absolute number -- each measures a delta -- but a future leg
-  must not start.
-- **72 tests have no timing row.** `test_groups_plan.py` bills each as 6 s, so
-  a shard that owns a 60 s test is planned as if the test cost nothing. The
-  gate says so every run; the table in `scripts/test_timings.txt` needs them.
-- **Two correct `def box(` copies remain** (`gen_gear_models.py:53`,
-  `gen_player_models.py:213`). They do not halve, so there is no defect; they are
-  copies of the primitive that `scripts/model_primitives.py` now owns, and they
-  should be aliased in a lane that can regenerate gear and player bodies.
-- **72 tests still have no timing row** (`scripts/test_timings.txt`).
+- **CLOSED -- the slice's purse is deterministic (round 117).** `LootService`
+  owns one seeded `CosmicRng` reward chain (`use_deterministic_rewards`); the
+  slice seeds it, two runs printed `[purse] gold=1880 reward_rolls=40`, and
+  `test_reward_stream` (13 checks) owns the law. The 2026-12-15 slice run
+  printed `purse -- the loop ends on a seeded, repeatable purse -- gold=659
+  reward_rolls=36 seed=20261214` (PASS).
+- **CLOSED -- timing rows (measured 2026-12-15).** `python3
+  scripts/test_groups_plan.py` prints `PASS: plan pinned (722 tests, 4 groups,
+  ests [594, 594, 591, 590])`; every test in the plan has a timing row.
+- **CLOSED -- the two `def box(` copies are aliased (round 138).**
+  `gen_gear_models.py` now wraps `model_primitives.box` and adds its EdgeSplit
+  modifier; `gen_player_models.py` aliases `box = model_primitives.box`.
+  `py_compile` OK; asset regeneration was NOT run (the staged Blender binary
+  lacks `libSM`/`libICE` on this host).
 - **The rest of the cast still reuses player bodies.** Nine bespoke NPC bodies
   exist (guard, elder, merchant, trainer, blacksmith, herbalist, ferryman,
   tidewright, Deep Warden); the other NPC records still mount a species body,
@@ -127,12 +149,16 @@ Open, with no claim attached:
 - **A body still draws as many detached blocks, and that is now a number.**
   Connected ink islands in a 400x480 preview silhouette: all nine NPC bodies
   read 1 island after round 93's box fix; the trade NPCs read 12-16.
-- **A block float keeps its palette by a raw `Color()` table** (`miss_color`),
-  and `notify_combat` has no production caller for `DODGE`/`PARRY`/`BLOCK`
-  any more, because the bridge now sends `BLOCK_STRUCK`.
+- **CLOSED -- `miss_color` holds no raw `Color()` literal (round 117).** Every
+  combat-result ink is a palette entry (`result_block`, `result_parry`,
+  `result_dodge`, `result_resist`, `crit`, `crit_heal`) with one reader
+  `UIStyles.result_color`; `test_damage_school_ink` grew 20 -> 29 checks and
+  asserts the function body holds no literal. The second half is still true:
+  `notify_combat` has no production caller for `DODGE`/`PARRY`/`BLOCK` any more,
+  because the bridge sends `BLOCK_STRUCK`.
 - **The preview cannot judge a bind.** Blender rebuilds a skinned mesh from the
-  inverse bind, so a wrong bind draws exactly like a sound one; the preview is
-  a look receipt that says so (`BIND_NOT_SHOWN`), and the bind receipt is
+  inverse bind, so a wrong bind draws exactly like a sound one; the preview is a
+  look receipt that says so (`BIND_NOT_SHOWN`), and the bind receipt is
   `probe_npc_bodies_bounds` plus `scripts/check_glb_render_frame.py`.
 - **Two machines, a listening test and a frame rate** are still unproven. A
   host and a guest are proven as **two OS processes** on one kernel, which is
@@ -158,30 +184,35 @@ round names are untracked and were not read again here.
 | **Round 100.** Five sets no round had run are run; mobile and keyboard/mouse are audited; both unknown ground blobs are named as ONE object (the dungeon portal's placeholder visual); the minimap clock ticks every minute | `hud_services._on_player_entered_zone` read `zone.zone_id`, which no `ZoneData` has, so the zone door handed the minimap `""` on every zone change; the ring's pixel receipt had measured the portal 12 m from spawn, not the dummy; no safe-area read existed and tap targets were canvas units; basic attack had no key | `--set data` 52, `--set economy` 45, `--set frame` 57, `--set net` 43, `--set instances` 51 of 53 (two reds, both fixed at cause); `test_minimap_clock_tick` (new) 14 checks, 3 red (03:30 -> 03:31 with zero phase events); `test_equip_pane_rows` +2 sections (its 16 rows already scrolled); 11 and 7 regression files green (carried) |
 | **Round 101.** The target ring was CULLED, not faint (one ink law lifts any authored hue to a luma floor 0.55 across all 8 shipped schemas); attack is `Z`, with F10/F11 doors and the dead F12 action deleted; a phone can hit its buttons (safe insets, the tap floor in physical px); touch mode follows the hardware | The built material set only shading, emission and transparency, so the default `CULL_BACK` faced the annulus away from every camera above it and no ink reached a pixel; `key_attack` was `NO_KEY` and the `attack` action carried no events, so a keyboard-only player could not swing; the safe area was read zero times and a 48-unit chip drew 24 px at 800x360 | `test_target_ring` 54 checks (the cull leg cannot pass on HEAD -- no pixel at all); receipt 500 ring-ink pixels targeted, 0 untargeted, bbox x 365-434, mean (151,68,67) on grass 4.4x, portal outside the window; `test_keyboard_loop` 32 checks, 9 red; `test_touch_targets` 28; `test_touch_mode` 24; `--set smoke` 19 passed; 13, 6 and 6 regression files green (carried) |
 
-Open, with no claim attached (rounds 94-101):
+Open, with no claim attached (rounds 94-101; closures re-checked 2026-12-15):
 
-- **The target's threat table was written twice per AI hit** until round 95 made the
-  mirror a state comparison (round 94).
-- **The slice's purse is not deterministic** (1173 vs 1425 gold before one beat),
-  because the loot rolls are live (round 94).
-- **72 tests had no timing row**; round 95 added 71 and left 2 named (round 95).
+- **CLOSED -- the target's threat table was written twice per AI hit (round
+  95).** The mirror is a state comparison now (round 94 defect fixed round 95).
+- **CLOSED -- the slice's purse is deterministic (round 117).** See the round-93
+  section above.
+- **CLOSED -- timing rows (measured 2026-12-15).** `test_groups_plan.py` PASSES
+  (722 tests, all rows).
 - **The client is first person**, so no frame can judge the hero's body or gear
-  (round 95).
+  (round 95). Still open.
 - **A deferred kit cast still writes nothing on the ATTACKER's own threat table**
-  for that call (round 95).
-- **Two correct `def box(` copies remain** (`gen_gear_models.py:53`,
-  `gen_player_models.py:213`) and should be aliased to `model_primitives`
-  (round 94).
-- **`character_panel`'s `EQUIP_SLOTS` had no TABLET row** until round 98 (round 97).
+  for that call (round 95). Still open.
+- **CLOSED -- the two `def box(` copies are aliased to `model_primitives`
+  (round 138).**
+- **CLOSED -- `character_panel`'s `EQUIP_SLOTS` TABLET row (round 98).**
 - **The pale mint ground blob is the dungeon portal's placeholder visual**, a
   torus and a lamp 12 m from spawn; it is a design decision, not a bug (round 100).
-- **The menu bar's 24 rows still size in canvas units**; one
-  `UIStyles.tap_floor()` call would cover them (round 101).
-- **`highlight_seat` lifts along world Y, not the body's radial** (+0.08 m),
-  and `test_world_labels` asserts the world-Y form, so both must change together
-  (round 101).
+- **CLOSED -- the menu bar's rows meet 44 physical px (round 104).**
+  `main_menu_bar.gd` reads the live floor (`row_height_for`/`row_height`,
+  `chip_size_for`/`chip_size`, 70.4 canvas units at 800x360 where 48 units was
+  30.0 px) and insets by the safe area; `test_menu_bar_fit` 70 checks.
+- **CLOSED -- `highlight_seat` lifts along the body's radial (round 138).**
+  `TargetingManager.highlight_up(body_position)` returns the radial (or +Y at
+  the origin), and `highlight_seat`/`highlight_basis` share it; `test_world_labels`
+  47/0, `test_target_ring` 56/0 and `test_world_orientation` 21/0 keep a
+  world-Y negative control. Still position-only: a planar room body at negative
+  Y would get a downward up (same assumption the old `highlight_basis` had).
 - **No day frame of the target ring was read**, and the touch HUD does not hide
-  when a mouse takes over (round 101).
+  when a mouse takes over (round 101). Still open.
 
 ## Measured on 2026-12-13 (rounds 102-111)
 
@@ -205,34 +236,115 @@ read again here.
 | **Round 110.** The vendor's `Qty` SpinBox is one `QuantityStepper` (44 px stops, names `Fewer`/`More`, value `Quantity: N`, clamped); the walk law lost its two copies; three defects the copies hid are fixed in the owner; the browser client reaches the verb through `submit`/`poll`/`drop` | The stock SpinBox drew its arrows 8 px outside the field and answered no name; the door, `test_walk_stall` and `session.mjs` each kept the walk law and had drifted (flat-sample count 6, 3 and 2); a bouncing body never showed a stall, a 600 ms side-step moved 0.7 m, and the side alternated | `test_walk_stall` 21 legs, `test_agent_walk_to`, `test_shop_pane` 18 legs (each PASS line read), 10 test files green; `node --check` on `session.mjs` (carried) |
 | **Round 111.** The stall clock pauses while a side-step is armed, so a leg runs its 2.5 m, and the gate asserts the reserve (`DETOUR_HEADROOM`); a ware cell answers the ware's name | A side-step was counted as a stall, so each leg was restarted every 900 ms and the gate spent 10 of its 10 allowed side-steps on one 12 m wall; a shop cell was an unannotated `PanelContainer`, so it was not on the a11y surface at all and no reader or rig could pick a ware | `test_walk_stall` 22 legs (the same wall now takes 3 detours of 10), `test_shop_pane` 22 legs (leg H proves the cell's name and that an emptied cell is silent) (carried) |
 
-Open, with no claim attached (rounds 102-111):
+Open, with no claim attached (rounds 102-111; closures re-checked 2026-12-15):
 
-- **A window resize while the bank or the shop is already open does not re-seat
-  it** (the Guild law; named in rounds 109 and 110).
+- **CLOSED -- a window resize re-seats an open pane (rounds 112-113).**
+  `UIPanel.seat_board()` remembers its seat and one root `size_changed` hook
+  re-seats the open pane; `GraphicsService.canvas_scale_applied(scale)` adds the
+  Interface Scale zoom cause, and `test_panel_reseat` has 11 legs (box, resize,
+  zoom). Proven on the native rig: 800x450 -> 1000x600 resize and a 1.3 zoom
+  kept the pane centred and inside (`artifacts/look/round111/06_live_resize.png`,
+  `08_zoom_shop.png`; untracked).
 - **The browser client is not proven.** `SynmergiaAgent.submit`/`poll`/`drop`
-  passed `node --check` only; no web export was run (round 110).
-- **A 12 m wall does not clear inside the door's `WALK_MAX_DETOURS` 10.** The
-  gate stages a 3 m wall for that reason, and the by-name `stalled` answer is
-  what a real 12 m wall produces (round 111).
-- **The vendor pane's info line and stepper bounds were not proven by eye.**
-  Every ware shows the till's refusal instead of a price (the hero is level 1
-  with 0 gold) and the General Store's ceiling is its own 9999 stock, so the
-  round-111 frames prove the control and its floor, not the total or the ceiling
-  (round 111).
-- **The door cannot click a shop cell.** `A11yService._synthesize_click` pushes
-  a canvas-space point into a stretched viewport, so the click lands off the
-  control; the round-111 frame needed a real X pointer instead, and the
-  attempted fix was reverted rather than shipped unproven (round 111).
+  passed `node --check` only; round 112 added `test_agent_web_hooks` to gate
+  `__synAgentSubmit`/`__synAgentPoll`/`__synAgentDrop` in source, but no web
+  export was run: this host has no Chromium and no 4.7.2 export templates
+  (rounds 112, 114, 116). Still open.
+- **A 12 m wall does not clear inside the door's `WALK_MAX_DETOURS` 10.** Now
+  MEASURED and bounded by name: 4-5 side-steps of 10, ~25 s of the 25 s clock,
+  gap 6.0 -> 4.4 m, ends `timed out`; `test_walk_stall`'s E stage pins that
+  shape (26 legs) and `AGENTS.md` names the bound (round 113). Still open.
+- **CLOSED -- the vendor pane prices, totals and ceiling were proven (rounds
+  112-114).** The info line reads `Small Health Potion -- 20 gold each (total:
+  200)` with the refusal on its own `RefusalLabel`; `trade_ceiling()` is
+  `min(shelf stock, ware stack_size)`; `test_shop_pane` 29 legs; the retaken
+  1.0x vendor frame selects a ware by handle (`round114/01_...`).
+- **CLOSED -- the door clicks a shop cell at its POINT (round 113).**
+  `A11yService._synthesize_click` pushes an `InputEventMouseMotion` at the point
+  first; `test_a11y_click_point` 5 legs; three cells were selected by handle
+  alone in `artifacts/look/round111/05_door_click_select.png`.
 - **Three quest objective types stay unwired.** ESCORT, DEFEND and DELIVER have
   no event in the tree to count, so a quest with one cannot be offered (round
-  103).
+  103). Still open (USE_ITEM / REACH_LEVEL / ACHIEVE_STEP now read sentences,
+  round 114).
 - **The market and housing are thin.** No mail, COD, bid, expiry or category
   browse; a plot has no door, no furnishings, no upkeep charge and no visitor
-  list (rounds 102 and 103).
-- **Small panes still disagree on one word.** `title_ui.gd` reads `[None]` where
-  the sheet reads `[Empty]` (round 105).
-- **The touch cluster never mounts on the desktop rig**, so its 44 px is a gate
-  answer and not a seen frame (round 107).
+  list (rounds 102 and 103). Still open.
+- **CLOSED -- one empty word (round 114).** `UIStyles.EMPTY_TEXT` /
+  `PREVIEW_BASE_NAME` own the words; `test_pane_empty_word` 22 checks (8 red if
+  one pane is reverted).
+- **UPDATED -- the touch cluster is a deliberate gate.** Its absence on a
+  desktop is `DisplayServer.is_touchscreen_available()`; `SYN_TOUCH_HUD=1`
+  mounts 8 rows on the rig, and a real XTest mouse drag on the stick moved the
+  body 0.0 -> 6.12 m/s and back to 0.0 on release (round 114;
+  `test_touch_cluster_mount` 15 legs). Still not a finger on a phone.
+
+## Measured on 2026-12-15 (rounds 112-137)
+
+All rows in this section are **(carried)**: they come from the sections
+`2026-12-13m` through `2026-12-15d` of [`TASKS.md`](./TASKS.md) and were not
+re-run here. The commands this revision ran itself are in the first section.
+
+| What changed | Why it was wrong | Proof |
+|---|---|---|
+| **Round 112.** A price survives a refusal and a trade ceiling is one stack | a refusal replaced the price, so a level-1 hero could read no price; unlimited stock stocked 9999 | `test_shop_pane` 29 legs; frames `round111/03`, `04`; `test_agent_web_hooks` gates `__synAgentSubmit`/`Poll`/`Drop` |
+| **Round 113.** The door clicks at the POINT; the pane re-seats for a zoom; the 12 m wall is measured | `_synthesize_click` hit-tested the pointer; zoom changed the canvas with no resize event | `test_a11y_click_point` 5, `test_panel_reseat` 11, `test_walk_stall` 26; frames `round111/05`, `06`, `08` |
+| **Round 114.** One empty word; quest sentence; the touch cluster mounts with `SYN_TOUCH_HUD=1` and a mouse drag moves the body | sheet `[Empty]` vs pane `[None]`; objective rows read `2: 0/1` | `test_pane_empty_word` 22, `test_quest_milestone_bridges` 26, `test_touch_cluster_mount` 15; stick drag 0 -> 6.12 -> 0 m/s |
+| **Round 115.** The title colour is saved and worn | it was a pane variable with a private table | `test_title_color_law`; `player_titles` durable store; swatch row with a default stop |
+| **Rounds 116-117.** A damage school has its own ink; every result ink is a palette entry; the purse is deterministic | four raw school colours drew every hit red; `miss_color` held literals; unseeded rolls paid 1173 vs 1425 | `test_damage_school_ink` 29, `probe_hud_pixels` 43/0 at 800x450 (76 warm physical pixels mean green 0.233; 86 fire 0.378; 61 frost cold), `test_reward_stream` 13 |
+| **Rounds 118-123.** One seat law and one planet frame | the hero stood 88.2 deg off its radial; `NPCEntity.surface_up` kept the zero-centre bug | `test_model_orientation`, `test_body_seat_law`, `test_world_orientation` (camera roll 0.000 deg), `test_moon_seat`, `test_underworld_seat` 17, `test_instance_seat`, `test_dungeon_seat` |
+| **Rounds 124-133.** A dungeon room gets its own floor and door; the board speaks its state; live level-10 room entry | a room body fell through the world; a locked row spoke "Enter" | `test_dungeon_seat` 56/0, `test_instance_join`, `test_room_board` 44/44; live Gloamwood join at level 10 (round 133) |
+| **Rounds 134-137.** The room landing clears the boss; a room respawn offers no ankh; AFK returns home; a room's own horde enters; the boss shoulders the hero; the world hides under a room | the landing sat at the boss's reach; respawn went to the village ankh and dropped the body at y -337.98; slimes were refused by the player level gate | `test_dungeon_seat` P8d/P8e; `test_room_horde_entry` 6/0 (6 slimes + boss = 7 enemies, floor error 0.000 m, flat 16.00 of 20.0 m); `test_room_boss_contact` 5/0; `test_room_render_scope`; `test_room_hud_state` 9/0 |
+
+Open after round 137 (carried): a quest tracker in a room (design call); a
+level-55 boss with `difficulty_modifier 2.5` in a level-10 zone one-shots a
+level-10 hero (data call); the room frames `see_rv137_001.png` and
+`see_rv137w_003.png` predate the horde-entry and ankh-row edits.
+
+## Measured on 2026-12-15 (round 138 -- live Gloamwood and the loop fixes)
+
+- **Live Gloamwood join at level 10 (port 3794, 1280x720, frame
+  `game/captures/agent/see_r138_join_001.png`):** the hero seated at (13.66,
+  -119.00, -24.26); the horde auto-started `vault_seal` in `instance_0`; six
+  Slime bodies entered `instance_0` at 04:18:19 with no refusal lines;
+  `/observe` listed six level-1 Slimes (9-23 m) and the level-55 boss at 3 m;
+  the frame shows the dark room, the room-grid minimap, `HORDE - Gloamwood
+  Depths Wave 1/3 -- 6 remaining`, two slimes and the boss.
+  **(verified here, live log + frame)**
+- **Live death screen in the room (`see_r138_death_001.png`):** at 16.9 s the
+  boss hit for 190 of 190 (slain, corpse, TIMED). The death screen offers
+  `[TIMED] Standard respawn (5s)`, `[CORPSE] Near death location`, `Respawn
+  now` -- **no ankh row** (the only `Ankhs` row is the minimap layer toggle).
+  The room respawn put the hero back at the seat with 190/190. **(verified
+  here, live observe + frame)**
+- **The hero does NOT survive the boss at level 10.** One 190-damage hit kills
+  a full-health level-10 hero; after the TIMED respawn the same hit killed it
+  again 19 s later (04:19:10) while standing in reach. In a first run where
+  the boss pushed the hero away, the light hits were 9-11 damage and the hero
+  survived at 172-190/190 for ~70 s until the AFK return
+  (`_sweep_dungeon_sessions`) sent it home 99 s after the join. The level-55
+  boss with `difficulty_modifier 2.5` in a level-10 zone is the open data
+  call.
+- **AFK return and reuse (live findings).** The AFK sweep returned the hero
+  home even though it had walked and been hit during the visit (activity was
+  not refreshed), at ~90-100 s after the join. In the return frame
+  `see_r138_now_003.png` the world terrain, grass and NPCs are back, but dark
+  room floor/wall boxes still draw over the meadow and the `HORDE - Gloamwood
+  Depths` banner stays up. A re-join reuses the live `instance_0` (same boss
+  and slimes); the boss then did not attack until the hero was within 3 m and
+  had set the target, and the next return repeated the same home spot. These
+  are open defects (room geometry/horde teardown on return; AFK activity
+  ledger).
+- **Gate repairs (round 138, uncommitted):** `play_vertical_slice` 43/43;
+  `play_world_loop` 10/10; `test_rig_animator` 29/0; `test_world_labels` 47/0;
+  `test_target_ring` 56/0; `test_world_orientation` 21/0; `test_panel_reseat`
+  23/0; `test_dungeon_seat` 56/0; `test_dungeon_second_beat` 40/0 (its probe
+  zone moved outside the 5000 m seam fallback so the untracked hero is not
+  adopted by it); `scripts/gen_gear_models.py` and `gen_player_models.py` now
+  alias `model_primitives.box` (py_compile OK; Blender regeneration NOT run --
+  the staged binary lacks libSM/libICE); the target ring's `highlight_seat`
+  now lifts along the body's radial (`highlight_up`), with the world-Y form as
+  a negative control.
 
 ## What a player can do, in order
 
@@ -249,7 +361,7 @@ Open, with no claim attached (rounds 102-111):
 | Emote | `/me` plays a clip on the live body, `wave at <name>` names the target within 20 m, `dance` loops until you move, `list` reads the registry | `test_emote_socials` (carried) |
 | Doors | A door you are not standing at refuses by name **and suggests a door that works from here**; a cleared room refuses to re-arm | `test_refusal_surface`, `test_refusal_next_step` (carried) |
 | Rooms | The room board lists every joinable dungeon with the zone record's own name and level, shows the SERVICE's refusal verbatim on a locked row, joins through `join_dungeon`, keeps a cleared room listed and refusing by name, and opens from F5 and from the menu bar's clickable Rooms stop | `test_room_board` (carried) |
-| Dungeon | Both dungeon entrances open instanced rooms, seat a party of two, arm one boss at a derived floor, pay once, deposit one drop, and refuse re-entry. The Depths run is three beats | `play_world_loop`, `test_party_instance`, `test_instance_completion`, `test_dungeon_second_beat` (carried) |
+| Dungeon | Both dungeon entrances open instanced rooms, seat a party of two, arm one boss at a derived floor, pay once, deposit one drop, and refuse re-entry. The Depths run is three beats (the slice's three instance legs were test-side drift fixed in round 138) | `play_world_loop`, `test_party_instance`, `test_instance_completion`, `test_dungeon_second_beat` (carried) |
 | Gather | Copper seams and salvage yards are authored nodes; a harvest pays the guaranteed yield plus a rolled table, depletes, refuses a second harvest by name, and gives the node back on the clock hand | `test_harvest_nodes` **(verified here)** |
 | Fight a monster with a kit | An enemy casts its authored kit through the shared `CombatSystem` path, melee and ranged, and a wall blocks a bolt (`no-line-of-sight`) | `test_enemy_kits` **(verified here)** |
 | Panes | 24 menu-bar rows reach a real panel, each stamped with the key the law binds; a pane the manager does not know refuses by name instead of doing nothing | `test_menu_keys`, `test_panel_settings_wire` **(verified here)** |
@@ -330,10 +442,14 @@ cannot guarantee a drop **(verified here from the test's own header)**.
 
 ## Known gaps, with evidence
 
-- **The vertical slice is 41/1.** The red leg and its numbers are in the first
-  section. Do not read this page as "the loop is green" until that leg is green.
-- **The plan gate fails on timing rows.** 72 tests are billed at 6 s because
-  `scripts/test_timings.txt` has no row for them.
+- **CLOSED -- the vertical slice and world loop pass after the round-138
+  fixes.** `play_vertical_slice` 43/43 (runner PASS, 106 s) and
+  `play_world_loop` 10/10 (runner PASS, 96 s) on the 2026-12-15 working tree;
+  the three + four red legs they had at HEAD `d859ce0b` and their causes are in
+  the first section. `play_dungeon_run` is 12/12. Read each test's own footer.
+- **CLOSED -- the plan gate passes (measured 2026-12-15).** `python3
+  scripts/test_groups_plan.py` prints `PASS: plan pinned (722 tests, 4 groups,
+  ests [594, 594, 591, 590])`; every test in the plan has a timing row.
 - **A registered gate was red for two rounds** because the round loop never ran
   the `[ui]` set: `test_panel_a11y` surveyed 26 panels and did not list
   `room_board_ui` or `net_lobby_ui`. It is green now. A gate that only runs in a
@@ -348,7 +464,7 @@ cannot guarantee a drop **(verified here from the test's own header)**.
 - **`test_lint_general` is a lint, not a test.** The unprefixed name is
   unresolvable in the runner; the lint is `lint/test_lint_general`.
 - **Every `get_zone(` call site is judged, not swept.** `test_zone_call_sites`
-  freezes 43 sites in `scripts/zone_call_sites.txt` (path, function, argument,
+  freezes 47 sites in `scripts/zone_call_sites.txt` (path, function, argument,
   class, why) and fails a new site, a removed site, a changed argument, an
   unknown class, or an `instance-aware` site that does not route through a
   room-aware door.
@@ -357,9 +473,10 @@ cannot guarantee a drop **(verified here from the test's own header)**.
   by two zones, an id that is not a `TerrainGen.BiomeId`, and any land site the
   world draws that no zone owns. The provider's biome `match` survives only as
   a NAMED fallback for a direction no zone claims (deep ocean).
-- **`probe_npc_registry` measures a headless menu journey that ends on Login
-  with zero entities**, so a registry-count assertion there would freeze a
-  broken flow as the expectation (carried).
+- **CLOSED -- `probe_npc_registry` asserts entities > 0 (verified here
+  2026-12-15).** The offline-door journey lands in `GlobeWorld`, and the probe
+  prints **5 passed, 0 failed** (26 entities, 21 NPCs); it exits through
+  `Receipts.finish` instead of quitting 0.
 - **This page itself was stale, twice.** It once claimed 535 tests, 18 smoke
   tests at 58 s, a missing mixer and a missing room lobby; and until this
   revision it claimed `_open_npc_quests()` was still broken at the first
@@ -368,20 +485,23 @@ cannot guarantee a drop **(verified here from the test's own header)**.
 
 ## Five minutes for a contributor
 
-```sh
-# the fast signal: 19 tests, 57 s at -j 4 (measured 2026-12-12; includes the
-# syntax and charset lints and the smoke set's own games)
-sh ./scripts/godot_test_runner.sh --set smoke -j 4
+Measured 2026-12-15 on `cairn` at `d859ce0b`; read the loop footers, not just
+the runner line.
 
-# the core player loop (82 s measured 2026-12-12; headless, no GPU needed)
+```sh
+# the fast signal: 19 tests, 19 passed, 0 failed in 143 s at -j 2 (includes the
+# syntax and charset lints and the smoke set's own games)
+sh ./scripts/godot_test_runner.sh --set smoke -j 2
+
+# the core player loop: PASS 43/43 beats after round-138 fixes (106 s, measured
+# 2026-12-15; the earlier HEAD run was 40/3 -- causes in the first section)
 sh ./scripts/godot_test_runner.sh play_vertical_slice
 
-# the 3D body loop: dress, move, and clear both dungeons (43 s / 61 s, from
-# scripts/test_timings.txt)
+# the 3D body loops: play_world_loop PASS 10/10 (96 s) and play_dungeon_run
+# 12/12 beats (66 s), 2 jobs
 sh ./scripts/godot_test_runner.sh play_world_loop play_dungeon_run -j 2
 
-# the suite plan (704 runnable tests in four balanced groups; one check fails
-# on missing timing rows)
+# the suite plan: PASS (722 tests, 4 groups, ests [594, 594, 591, 590])
 python3 scripts/test_groups_plan.py
 ```
 
@@ -394,9 +514,9 @@ fails `test_vacuous_guard`, which sweeps every registered name
 Each number above came from a command run in this lane's worktree:
 
 - suite size, pinned names and set coverage: `bash scripts/godot_test_runner.sh --lint-sets`
-- smoke count and wall time: `--set smoke -j 4` (read its footer)
+- smoke count and wall time: `--set smoke -j 2` (read its footer)
 - the core loop: `play_vertical_slice`, and the failure it prints
-- grouping and its failing check: `python3 scripts/test_groups_plan.py`
+- grouping and its timing-row check: `python3 scripts/test_groups_plan.py`
 - per-test wall seconds: `scripts/test_timings.txt` (written by `--record`)
 - every behavioural claim: the named test's own header and assertions
 

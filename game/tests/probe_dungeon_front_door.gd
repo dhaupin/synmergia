@@ -161,6 +161,12 @@ func _run() -> void:
 	# throttle buckets; the subject here is re-admission.
 	for pid in ["dungeon_leader", "dungeon_buddy", "dungeon_idler"]:
 		zm._entry_denied_at.erase(pid)
+	# The AFK return closed the room it emptied (the new law), so this rejoin
+	# opens a FRESH room and spends the instance token again. A live return is
+	# 90 s later; this probe rejoins at once, so clear the bucket.
+	var qos = root.get_node_or_null("QoSService")
+	if qos != null and "_rate_limit_buckets" in qos:
+		(qos._rate_limit_buckets as Dictionary).erase("dungeon_leader")
 	var result2: Dictionary = isvc.join_dungeon(ents["dungeon_leader"], "zone_dungeon_forest_depths", party_ids)
 	_check("front door re-admits (session re-opened)", bool(result2.get("capacity_ok")))
 	var iid2: String = str(result2.get("instance_id", ""))
