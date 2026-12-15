@@ -246,8 +246,16 @@ func _run() -> void:
 			_check(not bool(moved.get("success", true)),
 				"anchor '%s' refuses a walk-through" % name, str(moved))
 		elif bool(moved.get("success", false)):
-			# A door that says yes MUST land the body where it says.
-			_check(str(_zm.get_entity_zone_id(_body)) == dst,
+			# A door that says yes MUST land the body where it says: in the
+			# destination zone, or inside a live room of that zone when the
+			# destination is instanced (the doorway opens the room).
+			var arrived: String = str(_zm.get_entity_zone_id(_body))
+			var arrived_room: String = str(moved.get("instance_id", ""))
+			var in_dest: bool = arrived == dst
+			if not in_dest and arrived_room != "" and arrived == arrived_room:
+				var room_data: Dictionary = _zm.get_instance(arrived_room)
+				in_dest = str(room_data.get("base_zone_id", "")) == dst
+			_check(in_dest,
 				"shipped door '%s' lands in %s" % [name, dst], str(moved))
 			travelled += 1
 		else:
@@ -264,7 +272,8 @@ func _run() -> void:
 	# `global_position` as WORLD metres -- so a waypoint to the capitol landed at
 	# (0,0,8), 31,415.9 m of arc away (pi x R, the antipode). A GLOBE zone (one
 	# that authors `zone_seat_dir`) now converts through the same law every data
-	# spawn uses; an INSTANCED room keeps its planar answer.
+	# spawn uses; an INSTANCED destination opens its real room instance and
+	# lands the body on that room's floor line.
 	var globe_doors := 0
 	var globe_landed := 0
 	var planar_rooms := 0
@@ -290,11 +299,19 @@ func _run() -> void:
 		var landed: Vector3 = _body.global_position
 		var seat_dir: Vector3 = dest_zone.zone_seat_dir
 		if seat_dir.length_squared() < 0.25:
-			# A dungeon floor: its metres are real metres.
+			# An INSTANCED destination opens its real room: the body stands in
+			# the room instance on the room's floor line, not at the bare zone's
+			# planar bind point.
 			planar_rooms += 1
-			_check(landed.distance_to(Vector3(dest_zone.bind_point)) < 0.01,
-				"'%s' keeps its planar landing at the room's bind point" % name,
-				"%s vs %s" % [str(landed), str(dest_zone.bind_point)])
+			var room: String = str(answer.get("instance_id", ""))
+			var room_zone: String = str(_zm.get_entity_zone_id(_body))
+			var frame: Dictionary = _zm.resolve_zone_or_room(room) if room != "" else {}
+			var floor_y: float = frame.get("seat", Vector3.ZERO).y
+			_check(room != "" and room_zone == room
+					and str(frame.get("base_zone_id", "")) == dst
+					and absf(landed.y - floor_y) <= 0.05,
+				"'%s' opens %s's room instance and lands on its floor" % [name, dst],
+				"room '%s', zone '%s', landed %s, floor y %.2f" % [room, room_zone, str(landed), floor_y])
 			continue
 		globe_doors += 1
 		var radius: float = ZoneSpawner.world_radius()

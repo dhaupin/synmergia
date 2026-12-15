@@ -17,9 +17,9 @@
 ##      on the interval (death -> downtime -> live again).
 ##   6. Open-world horde: haven_siege with the alert toggle, swept to
 ##      completion, horde_completed(success=true).
-##   7. Dungeon portal: gateway use through the real WorldService path,
-##      auto-horde starts, player pinned to the instance scope, swept
-##      to completion.
+##   7. Dungeon portal: gateway use through the real WorldService path opens
+##      the real dungeon room instance, auto-horde starts, player pinned to
+##      the instance scope, swept to completion.
 ##
 ## Run under xvfb (NOT headless -- the point is the real boot):
 ##
@@ -510,12 +510,18 @@ func _run() -> void:
 	if portal == null:
 		return _finish()
 	var gid: String = str(portal.id)
-	# The PLACE law first: this door's authored source is another zone, so a
-	# body standing in the village is refused BY NAME (it used to be walkable
-	# from anywhere, and `source_zone_id` was read by nobody).
-	var off_place: Dictionary = _ws.use_gateway(gid, player)
+	# The PLACE law first: a body tracked in another zone is refused BY NAME
+	# (the door used to be walkable from anywhere, and `source_zone_id` was
+	# read by nobody). The door authors the zone its own portal point really
+	# claims, so the body enters that zone for the travel leg after this one.
+	var off_zone = _zm.get_zone("zone_starter_plains")
+	var off_place: Dictionary = {}
+	if off_zone != null:
+		_zm.entity_enter_zone(player, off_zone)
+		off_place = _ws.use_gateway(gid, player)
 	_ok("a door outside its own zone is refused by name",
-		bool(off_place.get("refused", false)) and str(off_place.get("reason", "")) != "",
+		off_zone != null and bool(off_place.get("refused", false))
+			and str(off_place.get("reason", "")) != "",
 		"(%s)" % str(off_place.get("reason", "")))
 	# Stand where the door's own record puts it (the hero would have walked
 	# there), then use it. Seated directly because a boot test has no walk
@@ -528,9 +534,13 @@ func _run() -> void:
 	var dest: Dictionary = _ws.use_gateway(gid, player)
 	_ok("gateway teleported the player", str(dest.get("zone_id", "")) == "zone_dungeon_forest_depths",
 		"(zone %s)" % str(dest.get("zone_id", "")))
+	var room_id: String = str(dest.get("instance_id", ""))
+	_ok("the dungeon doorway opened a real room instance and seated the player",
+		room_id != "" and str(_zm.get_entity_zone_id(player)) == room_id,
+		"(instance %s, zone %s)" % [room_id, str(_zm.get_entity_zone_id(player))])
 	await process_frame
-	var dhid: String = _horde.active_horde_in_zone("zone_dungeon_forest_depths")
-	_ok("dungeon entry auto-started the horde", dhid != "")
+	var dhid: String = _horde.active_horde_in_zone(room_id) if room_id != "" else ""
+	_ok("dungeon room entry auto-started the horde", dhid != "")
 	var dfighting := await _wait_until(func():
 		var s: Dictionary = _horde.get_horde_status(dhid)
 		return str(s.get("state", "")) == "fighting", 20.0)
