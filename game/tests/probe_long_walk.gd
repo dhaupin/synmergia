@@ -60,7 +60,12 @@ func _run() -> void:
 	while s < TARGET_M:
 		tangent = tangent.rotated(axis, STEP_M / RADIUS).normalized()
 		player.global_position += tangent * STEP_M
+		# physics_frame fires BEFORE the nodes' _physics_process: the globe
+		# updates the pad inside that callback. Read on the process frame
+		# AFTER it, not on the signal that precedes it (a one-step-stale pad
+		# read measured the terrain 8 m away and failed the law by 1.5 m).
 		await root.get_tree().physics_frame
+		await root.get_tree().process_frame
 		center = _globe.get("planet_center")
 		s += STEP_M
 		var pd: Vector3 = (player.global_position - center).normalized()

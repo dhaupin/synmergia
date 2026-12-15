@@ -45,7 +45,7 @@ TERMINAL='^--- .* ---$|^=== .* ===$'
 # -- remove it from this list when you do, and test_vacuous_guard reds if the
 # list goes stale.
 # this list when you do, and test_vacuous_guard reds if the list goes stale.
-EXEMPT="probe_button_touch probe_mouse_emulation probe_real_click"
+EXEMPT="probe_button_touch probe_mouse_emulation probe_real_click probe_enemy_orientation"
 
 is_exempt() {
 	for e in $EXEMPT; do

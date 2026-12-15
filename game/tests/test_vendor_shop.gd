@@ -14,7 +14,8 @@
 #   C. an ungated, affordable ware carries no reason and is not locked.
 #   D. the panel: a locked row shows the lock chip and carries the reason as
 #      its tooltip, the Buy button is disabled on that row and enabled on a
-#      buyable one, and the info line names the reason.
+#      buyable one, the price line keeps the price and total, and the refusal
+#      line names the reason.
 extends SceneTree
 
 const InventoryComponent = preload("res://core/components/inventory_component.gd")
@@ -177,8 +178,12 @@ func _run() -> void:
 		shop._select_slot(axe_index, ShopUI.Tab.BUY)
 		_check("the Buy button is disabled on a locked row", shop._buy_btn.disabled,
 			"disabled=%s" % str(shop._buy_btn.disabled))
-		_check("the info line names the reason, not just the price",
-			shop._info_label.text.contains("requires level"), "'%s'" % shop._info_label.text)
+		_check("the info line still names the price and the total",
+			shop._info_label.text.contains("198") and shop._info_label.text.contains("total"),
+			"'%s'" % shop._info_label.text)
+		_check("the refusal line names the reason and is visible",
+			shop._note_label.text.contains("requires level") and shop._note_label.visible,
+			"note='%s' visible=%s" % [shop._note_label.text, str(shop._note_label.visible)])
 	var mat_index := -1
 	for i in range(shop._catalog.size()):
 		var it = shop._catalog[i].get("item")

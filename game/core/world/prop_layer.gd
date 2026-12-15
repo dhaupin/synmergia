@@ -657,6 +657,8 @@ func _derive_stones(key: int, count: int, out: Dictionary, blockers: Array) -> v
 		var h: float = provider.ground_height(dir)
 		if h < sea - 0.4:
 			continue
+		if _in_standing_water(dir, h):
+			continue
 		if _scatter_refused(dir, "stone") != "":
 			continue
 		if _blocked_by_rock(dir, blockers, STONE_CLEAR_M):
