@@ -723,8 +723,14 @@ func _refresh_skills_tab() -> void:
 		if is_instance_valid(btn):
 			btn.queue_free()
 	_skill_buttons.clear()
+	# Clear the old rows too: freeing only the buttons left the rows behind, so
+	# every refresh stacked a second copy of the list.
+	if _skill_list != null and is_instance_valid(_skill_list):
+		for child in _skill_list.get_children():
+			child.queue_free()
 
 	if not is_instance_valid(_skill_data):
+		_add_skills_empty_state()
 		return
 
 	var catalog_ids: Array = _skillacademyservice().get_catalog_skill_ids()
@@ -767,6 +773,32 @@ func _refresh_skills_tab() -> void:
 		_skill_buttons.append(select_btn)
 
 		_skill_list.add_child(row)
+	if _skill_list.get_child_count() == 0:
+		_add_skills_empty_state()
+
+## The Skills tab used to show the column headers over a blank body when there
+## was nothing to train (no skill data or an empty catalog). Say so in the same
+## card language the other panels use.
+func _add_skills_empty_state() -> void:
+	if _skill_list == null or not is_instance_valid(_skill_list):
+		return
+	var card := PanelContainer.new()
+	card.name = "SkillsEmpty"
+	card.theme_type_variation = "CardPanel"
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.custom_minimum_size.y = 120.0
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lbl := Label.new()
+	lbl.name = "SkillsEmptyLabel"
+	lbl.text = "No skills to train yet"
+	lbl.theme_type_variation = "CaptionLabel"
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(lbl)
+	_skill_list.add_child(card)
 
 func _refresh_books_tab() -> void:
 	for child in _books_list.get_children():
