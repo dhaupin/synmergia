@@ -145,13 +145,25 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 							style.bg_color = UIStyles.COLORS.background_dark
 							style.border_color = UIStyles.COLORS.border
 
-	# Update text sizes
-	var scale = UIStyles.get_text_scale()
-	for label in [_name_label, _level_label, _class_label, _guild_label, _cast_label]:
-		if label and is_instance_valid(label):
-			var current_size: int = label.get_theme_font_size("font_size")
-			if current_size > 0:
-				label.add_theme_font_size_override("font_size", int(current_size * scale))
+	# Update text sizes from the BASE rung, never the current size: a second
+	# settings pass used to compound the scale (1.3x twice drew 1.69x and the
+	# name row spilled out of the 400 px frame).
+	var scale: float = float(text_scale) if float(text_scale) > 0.0 else float(UIStyles.get_text_scale())
+	for label in [_name_label, _level_label, _class_label, _guild_label, _cast_label, _hp_label, _mp_label]:
+		_apply_scaled_font(label, "font_size", scale)
+
+
+## Base size x scale, captured once on the node so a second pass cannot grow it.
+func _apply_scaled_font(node: Control, key: String, scale: float) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	var base: int = int(node.get_meta("base_font_size", 0))
+	if base <= 0:
+		base = node.get_theme_font_size(key)
+		if base > 0:
+			node.set_meta("base_font_size", base)
+	if base > 0:
+		node.add_theme_font_size_override(key, int(round(float(base) * scale)))
 
 func _setup_ui() -> void:
 	name = "TargetFrame"

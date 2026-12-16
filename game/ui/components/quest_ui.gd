@@ -86,6 +86,10 @@ var _quest_list: VBoxContainer
 var _quest_detail: VBoxContainer
 var _selected_quest: String = ""
 var _tab_buttons: Array = []
+## One group for the journal rows, so the row a player picked stays lit.
+## Before this a click filled the detail column but every row looked the
+## same -- the list gave no sign of which quest was on the right.
+var _quest_group: ButtonGroup = null
 
 func _ready() -> void:
 	if mode == Mode.TRACKER:
@@ -562,6 +566,7 @@ func _setup_content() -> void:
 		int(UIStyles.SCROLLBAR_WIDTH) + int(UIStyles.space("xs")))
 	list_scroll.add_child(list_gutter)
 
+	_quest_group = ButtonGroup.new()
 	_quest_list = VBoxContainer.new()
 	_quest_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_quest_list.add_theme_constant_override("separation", UIStyles.space("xs"))
@@ -714,6 +719,7 @@ func refresh_quest_list() -> void:
 			continue
 		var quest_btn := _create_quest_button(quest_id)
 		_quest_list.add_child(quest_btn)
+		quest_btn.set_pressed_no_signal(quest_id == _selected_quest)
 
 func _get_completed_quests(player_id: String) -> Array:
 	var completed := []
@@ -734,7 +740,17 @@ func _create_quest_button(quest_id: String) -> Button:
 	# 40 units drew 25 px on an 800x450 glass (round 108 frame read 29 px with
 	# its border), under the 44 px law.
 	btn.custom_minimum_size.y = maxf(QUEST_ROW_MIN, UIStyles.tap_floor())
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	# A row is a toggle in one group: the pressed variation marks the quest
+	# whose detail is on the right. The text is clipped with an ellipsis:
+	# a long authored quest name used to widen the whole list column from
+	# 190 px to 315 px at 1280x720 and squeeze the detail pane to 127 px.
+	btn.toggle_mode = true
+	btn.button_group = _quest_group
+	btn.clip_text = true
+	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	btn.set_meta("quest_id", quest_id)
 	btn.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
@@ -780,7 +796,18 @@ func _get_quest_name(quest_id: String) -> String:
 
 func _on_quest_selected(quest_id: String) -> void:
 	_selected_quest = quest_id
+	_mark_selected_row()
 	_show_quest_detail(quest_id)
+
+
+## Light the row of the selected quest (a programmatic selection such as a
+## test or a future keyboard path has no button press of its own).
+func _mark_selected_row() -> void:
+	if _quest_list == null:
+		return
+	for child in _quest_list.get_children():
+		if child is Button:
+			(child as Button).set_pressed_no_signal(str(child.get_meta("quest_id", "")) == _selected_quest)
 
 func _show_quest_detail(quest_id: String) -> void:
 	_clear_children(_quest_detail)
@@ -892,7 +919,12 @@ func _show_quest_detail(quest_id: String) -> void:
 		var giver_row := Label.new()
 		giver_row.name = "QuestGiverRow"
 		giver_row.theme_type_variation = "MutedLabel"
-		giver_row.autowrap_mode = TextServer.AUTOWRAP_WORD
+		giver_row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		# A wrapping Label inside an HBox takes its minimum width (the longest
+		# word) unless it expands: measured at 1280x720 the row was 1 px wide
+		# and 231 px tall, every word on its own line. EXPAND_FILL gives the
+		# sentence the detail column's width.
+		giver_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		giver_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		giver_row.text = "Offered by %s. Talk to them to accept." % action.trim_prefix("giver:")
 		UIStyles.apply_accessibility(giver_row, "Quest giver", giver_row.text, Control.FOCUS_NONE)
@@ -909,7 +941,8 @@ func _show_quest_detail(quest_id: String) -> void:
 		var where_row := Label.new()
 		where_row.name = "QuestTurnInRow"
 		where_row.theme_type_variation = "MutedLabel"
-		where_row.autowrap_mode = TextServer.AUTOWRAP_WORD
+		where_row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		where_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		where_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		where_row.text = "Ready to hand in to %s." % action.trim_prefix("turn_in:")
 		UIStyles.apply_accessibility(where_row, "Turn in to", where_row.text, Control.FOCUS_NONE)

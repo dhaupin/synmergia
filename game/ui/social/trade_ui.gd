@@ -129,11 +129,13 @@ func _bind_service_signals() -> void:
 func _on_trade_started(trade_id: String, player1: String, player2: String) -> void:
 	# Sync trade state when trade actually begins (both players accepted).
 	_trade_id = trade_id
+	_initiator_id = player1
+	_target_id = player2
 	_trade_state = TradeState.ACCEPTED
 	_my_confirmed = false
 	_their_confirmed = false
 	_update_confirm_button()
-	_update_status("Trade started with %s" % _target_id)
+	_update_status("Trade started with %s" % _partner_id())
 
 func _on_item_added_to_trade(trade_id: String, player_id: String, item_id: String, quantity: int) -> void:
 	if _trade_id == trade_id and is_open():
@@ -175,7 +177,7 @@ func _on_trade_confirmed(trade_id: String, player_id: String) -> void:
 			_update_confirm_button()
 		else:
 			_their_confirmed = true
-		_update_status("Trade confirmed by %s" % player_id if player_id != my_id else "You confirmed. Waiting...")
+		_update_status("Your partner confirmed. Waiting..." if player_id != my_id else "You confirmed. Waiting...")
 		_update_confirm_visual()
 
 func _on_trade_unconfirmed(trade_id: String, player_id: String) -> void:
@@ -186,7 +188,7 @@ func _on_trade_unconfirmed(trade_id: String, player_id: String) -> void:
 			_update_confirm_button()
 		else:
 			_their_confirmed = false
-		_update_status("Trade unconfirmed by %s" % player_id if player_id != my_id else "Waiting for both to confirm...")
+		_update_status("Your partner unconfirmed." if player_id != my_id else "Waiting for both to confirm...")
 		_update_confirm_visual()
 
 func _on_countdown_tick(trade_id: String, seconds_remaining: float) -> void:
@@ -294,6 +296,12 @@ func _setup_content() -> void:
 	left_vbox.add_child(_gold_label)
 
 	var left_btns := HBoxContainer.new()
+	# Same height as the button row, so the right column can reserve the
+	# same strip: both offer lists then end on one line and the two Gold
+	# labels stay level (before, the right list and its Gold line ran 50 px
+	# lower than the left column's).
+	var action_h: float = maxf(36.0, UIStyles.tap_floor())
+	left_btns.custom_minimum_size.y = action_h
 	left_vbox.add_child(left_btns)
 
 	var add_item_btn := Button.new()
@@ -308,7 +316,7 @@ func _setup_content() -> void:
 
 	var center := VBoxContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center.size_flags_stretch_ratio = 0.7
+	center.size_flags_stretch_ratio = 0.9
 	center.name = "Center"
 	main.add_child(center)
 
@@ -320,6 +328,11 @@ func _setup_content() -> void:
 	_status_value = Label.new()
 	_status_value.text = "Waiting..."
 	_status_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Word wrap inside the centre column: a single line like "Trade in
+	# progress with offline_419509" is wider than the column and used to draw
+	# across the Your Offer list and into Their Offer.
+	_status_value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status_value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_value.name = "StatusValue"
 	center.add_child(_status_value)
 
@@ -360,6 +373,12 @@ func _setup_content() -> void:
 	_their_gold_label.text = "Gold: -"
 	_their_gold_label.name = "TheirGoldLabel"
 	right_vbox.add_child(_their_gold_label)
+
+	var right_spacer := Control.new()
+	right_spacer.name = "RightSpacer"
+	right_spacer.custom_minimum_size.y = action_h
+	right_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right_vbox.add_child(right_spacer)
 
 func _on_open() -> void:
 	# Re-seat at open time: the canvas may have changed since ready.
@@ -560,7 +579,7 @@ func _on_accept() -> void:
 			if ok:
 				_my_confirmed = true
 				_update_confirm_button()
-				_update_status("Trade confirmed! Waiting for %s..." % _target_id)
+				_update_status("Trade confirmed! Waiting for %s..." % _partner_id())
 			else:
 				show_notification("Failed to confirm trade", false)
 	elif _trade_state == TradeState.CONFIRMING:
@@ -583,7 +602,7 @@ func _on_toggle_confirm() -> void:
 			if ok:
 				_my_confirmed = true
 				_update_confirm_button()
-				_update_status("Trade confirmed! Waiting for %s..." % _target_id)
+				_update_status("Trade confirmed! Waiting for %s..." % _partner_id())
 
 func _on_cancel() -> void:
 	_trade_state = TradeState.CANCELED

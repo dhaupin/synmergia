@@ -18,6 +18,7 @@ extends "res://ui/components/ui_panel.gd"
 class_name RoomBoardUI
 
 var _list: VBoxContainer
+var _scroll: ScrollContainer
 var _status: Label
 var _empty: Label
 var _rows: Array = []
@@ -39,6 +40,17 @@ var _room_header: String = ""
 ## what makes a bout more than a payout, and the board is where a player looks
 ## for a fight.
 var _standings: Label
+
+## The board is `set_panel_size(Vector2(520, 420))`, so its content column is
+## 488 px (16 px padding each side). A wrapped label
+## measured at width 0 reports one word per line as its minimum height, so the
+## unwrapped top-level labels (hint, standings, self-room head/loot, status)
+## used to pin the board to 1961 px tall the first time it opened at 1280x720:
+## the seat law then centred that giant box and the top left the frame (panel
+## rect measured at P(380, -1241) S(520, 1961), only the last status line on
+## screen). Pin their text column to the content width, leaving room for the
+## scrollbar, so the minimum height is the real wrapped height.
+const WRAP_FLOOR: float = 460.0
 
 
 func _bout_service() -> Node:
@@ -98,6 +110,7 @@ func _setup_content() -> void:
 	hint.name = "BoardHint"
 	hint.text = "A room is opened for whoever walks in. Cleared rooms do not re-arm."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size.x = WRAP_FLOOR
 	main.add_child(hint)
 
 	# The ladder row sits with the hint, above the rooms: the service owns the
@@ -105,6 +118,7 @@ func _setup_content() -> void:
 	_standings = Label.new()
 	_standings.name = "BoutStandings"
 	_standings.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_standings.custom_minimum_size.x = WRAP_FLOOR
 	_standings.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	main.add_child(_standings)
 
@@ -117,6 +131,7 @@ func _setup_content() -> void:
 	_self_head = Label.new()
 	_self_head.name = "SelfRoomHead"
 	_self_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_self_head.custom_minimum_size.x = WRAP_FLOOR
 	_self_head.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	_self_box.add_child(_self_head)
 	_self_members = VBoxContainer.new()
@@ -126,6 +141,7 @@ func _setup_content() -> void:
 	_self_loot = Label.new()
 	_self_loot.name = "SelfRoomLoot"
 	_self_loot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_self_loot.custom_minimum_size.x = WRAP_FLOOR
 	_self_loot.visible = false
 	_self_loot.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_self_box.add_child(_self_loot)
@@ -138,23 +154,27 @@ func _setup_content() -> void:
 	_empty = Label.new()
 	_empty.name = "EmptyRow"
 	_empty.text = "No instanced zone is authored in this world."
+	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_empty.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_empty.visible = false
 	main.add_child(_empty)
 
-	var scroll := ScrollContainer.new()
-	scroll.name = "RoomScroll"
-	scroll.custom_minimum_size = Vector2(0, 260)
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	main.add_child(scroll)
+	_scroll = ScrollContainer.new()
+	_scroll.name = "RoomScroll"
+	_scroll.custom_minimum_size = Vector2(0, 260)
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main.add_child(_scroll)
 	_list = VBoxContainer.new()
 	_list.name = "RoomList"
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_list)
+	_scroll.add_child(_list)
 
 	_status = Label.new()
 	_status.name = "StatusRow"
 	_status.text = "Choose a room."
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.custom_minimum_size.x = WRAP_FLOOR
 	main.add_child(_status)
 
 
@@ -194,6 +214,8 @@ func refresh() -> void:
 		_show_empty("No instanced zone is authored in this world.")
 		return
 	_empty.visible = false
+	if _scroll != null:
+		_scroll.visible = true
 	for row in rows:
 		var r: Dictionary = row
 		_rows.append(r)
@@ -222,12 +244,18 @@ func standings_line() -> String:
 	return _standings.text if _standings != null else ""
 
 
+## An empty board says its piece ONCE. It used to print the same sentence in the
+## empty row and again in the status row, with a 260 px blank scroll plate
+## between them reading as a broken list. The empty row owns the message; the
+## scroll plate and the status row make room for it.
 func _show_empty(text: String) -> void:
 	_rows = []
 	_empty.text = text
 	_empty.visible = true
+	if _scroll != null:
+		_scroll.visible = false
 	if _status != null:
-		_status.text = text
+		_status.text = ""
 
 
 ## One row, and it FITS THE BOARD. A Label's minimum width is its whole text,
@@ -291,6 +319,9 @@ func _build_row(r: Dictionary) -> Control:
 	var state := Label.new()
 	state.name = "RoomState"
 	state.theme_type_variation = "CaptionLabel"
+	# clip_text gives the label a zero minimum width; without it a long state
+	# line widened the scroll body past the board instead of ellipsising.
+	state.clip_text = true
 	state.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var state_text: String = str(r.get("state", "CLOSED"))
 	if bool(r.get("cleared", false)):

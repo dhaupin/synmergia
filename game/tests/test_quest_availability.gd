@@ -203,6 +203,25 @@ func _run() -> void:
 	else:
 		_fail("AVAILABLE quest detail asks for nothing (law='%s')" % law)
 
+	# A wrapped giver/turn-in line in the action row must EXPAND to the detail
+	# column: without SIZE_EXPAND_FILL it measured 1 px wide and 231 px tall at
+	# 1280x720 (every word on its own line).
+	await process_frame
+	var action_line_found := false
+	var action_line_expands := true
+	for child in qui._quest_detail.get_children():
+		if child is HBoxContainer:
+			for sub in child.get_children():
+				if sub is Label and str(sub.name) in ["QuestGiverRow", "QuestTurnInRow"]:
+					action_line_found = true
+					if ((sub as Control).size_flags_horizontal & Control.SIZE_EXPAND_FILL) != Control.SIZE_EXPAND_FILL:
+						action_line_expands = false
+	if action_line_found:
+		if action_line_expands:
+			_ok("the wrapped giver/turn-in line expands to the detail column")
+		else:
+			_fail("the wrapped giver/turn-in line does not expand (a wrapping Label in an HBox collapses to 1 px)")
+
 	# Objectives must render as readable text, not literal BBCode. Two bugs
 	# stacked here: (1) the _esc() helpers did
 	#     text.replace("[","[lb]").replace("]","[rb]")
