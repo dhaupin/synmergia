@@ -44,6 +44,10 @@ var _grid: GridContainer
 ## The grid rides a scroll box: on a short frame the cells scroll instead of
 ## pushing the action row past the panel's bottom edge.
 var _scroll: ScrollContainer
+## How many cells the bag currently draws. The grid's minimum height reads
+## whole rows from THIS count: a 24-slot bag (5 rows) kept a 6-row floor, so
+## the scroll box could scroll into one blank row below the last item row.
+var _shown_slots: int = COLS * ROWS
 var _docked_size := Vector2(BAG_W, BAG_H)
 var _slots: Array = []
 var _selected_slot: int = -1
@@ -104,7 +108,7 @@ func _refresh_cell_sizes() -> void:
 		if slot != null and is_instance_valid(slot):
 			slot.custom_minimum_size = Vector2(cell, cell)
 	if _grid != null and is_instance_valid(_grid):
-		_grid.custom_minimum_size.y = cell * ROWS
+		_grid.custom_minimum_size.y = _grid_floor_height()
 	var floor_y: float = UIStyles.tap_floor()
 	if _btn_row != null and is_instance_valid(_btn_row):
 		_btn_row.custom_minimum_size.y = floor_y
@@ -113,6 +117,11 @@ func _refresh_cell_sizes() -> void:
 			btn.custom_minimum_size.y = floor_y
 	if visible:
 		_dock_panel(get_panel())
+
+## The grid's height floor: whole rows of the cells the bag actually draws.
+func _grid_floor_height() -> float:
+	var rows: int = maxi(1, ceili(float(maxi(_shown_slots, 1)) / float(COLS)))
+	return float(rows) * cell_size()
 
 func _setup_accessibility() -> void:
 	focus_mode = Control.FOCUS_ALL
@@ -491,10 +500,13 @@ func _refresh_inventory() -> void:
 	var comp: InventoryComponent = _get_inventory_component()
 	_bind_bag_signals(comp)
 	var slot_count: int = comp.get_total_slots() if comp else 0
+	_shown_slots = maxi(slot_count, 1)
 	_ensure_grid_slots(slot_count)
 	# The grid draws EXACTLY the bag's slots. It used to draw COLS*ROWS (30)
 	# cells for a 24-slot bag, so six cells that a tap could never fill sat on
 	# the sheet while its own status line said "0 / 24 slots" (round-108 frame).
+	if _grid != null and is_instance_valid(_grid):
+		_grid.custom_minimum_size.y = _grid_floor_height()
 	for i in range(_slots.size()):
 		var cell: Control = _slots[i]
 		if cell != null:

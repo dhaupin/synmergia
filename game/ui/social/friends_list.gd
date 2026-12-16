@@ -183,11 +183,16 @@ func _on_viewport_resized() -> void:
 	_refresh_floor_sizes()
 
 ## A list with no rows says so: an empty dark box reads as a broken panel.
+## The message takes the list's place (the list is hidden while empty), so it
+## centres in the page and the action row stays at the bottom.
 func _empty_state(text: String) -> Label:
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	lbl.visible = false
@@ -273,14 +278,12 @@ func _refresh_friends() -> void:
 	if not _friends_list:
 		return
 	_friends_list.clear()
-	if _friends_empty != null:
-		_friends_empty.visible = true
-	if not _friendsservice():
-		return
-
-	var friends: Array = _friendsservice().get_friends(_player_id)
+	var friends: Array = []
+	if _friendsservice():
+		friends = _friendsservice().get_friends(_player_id)
 	if _friends_empty != null:
 		_friends_empty.visible = friends.is_empty()
+	_friends_list.visible = not friends.is_empty()
 	for friend in friends:
 		var friend_data: Dictionary = friend
 		var friend_name: String = friend_data.get("player_name", "Unknown")
@@ -306,14 +309,12 @@ func _refresh_requests() -> void:
 	if not _requests_list:
 		return
 	_requests_list.clear()
-	if _requests_empty != null:
-		_requests_empty.visible = true
-	if not _friendsservice():
-		return
-
-	var requests: Array = _friendsservice().get_pending_requests_received(_player_id)
+	var requests: Array = []
+	if _friendsservice():
+		requests = _friendsservice().get_pending_requests_received(_player_id)
 	if _requests_empty != null:
 		_requests_empty.visible = requests.is_empty()
+	_requests_list.visible = not requests.is_empty()
 	for req in requests:
 		var req_data: Dictionary = req
 		var from_name: String = req_data.get("from_player_name", "Unknown")
@@ -323,14 +324,12 @@ func _refresh_blocked() -> void:
 	if not _blocked_list:
 		return
 	_blocked_list.clear()
-	if _blocked_empty != null:
-		_blocked_empty.visible = true
-	if not _friendsservice():
-		return
-
-	var blocked: Array = _friendsservice().get_blocked_players(_player_id)
+	var blocked: Array = []
+	if _friendsservice():
+		blocked = _friendsservice().get_blocked_players(_player_id)
 	if _blocked_empty != null:
 		_blocked_empty.visible = blocked.is_empty()
+	_blocked_list.visible = not blocked.is_empty()
 	for player_id in blocked:
 		_blocked_list.add_item(str(player_id))
 

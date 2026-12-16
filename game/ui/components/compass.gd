@@ -394,8 +394,10 @@ func _show_waypoint_indicator(angle: float, distance: float, wp_data: Dictionary
 	icon.position = (PIN_SIZE - Vector2(WaypointIcon.ICON_SIZE, WaypointIcon.ICON_SIZE)) * 0.5
 	pin.add_child(icon)
 
-	# The distance rides above the chip, centred on it, so a pin at either
-	# window edge keeps its caption inside the strip.
+	# The distance rides BELOW the chip on the band, centred on it. Above the
+	# chip it was drawn at compass-local y -14..0 (global 46..60), which put
+	# the caption on top of the avatar chip in the menu bar; the band is the
+	# strip's own dark surface and stays inside the compass rect (60..100).
 	var dist_label := Label.new()
 	dist_label.name = "Distance"
 	dist_label.text = _format_distance(distance)
@@ -403,7 +405,7 @@ func _show_waypoint_indicator(angle: float, distance: float, wp_data: Dictionary
 	dist_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	dist_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	dist_label.size = Vector2(56.0, 14.0)
-	dist_label.position = Vector2(PIN_SIZE.x * 0.5 - 28.0, -14.0)
+	dist_label.position = Vector2(PIN_SIZE.x * 0.5 - 28.0, PIN_SIZE.y)
 	pin.add_child(dist_label)
 
 ## Where a bearing sits on the tape, in pixels from the strip's centre.

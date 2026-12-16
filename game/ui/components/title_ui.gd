@@ -35,6 +35,10 @@ var _equipped_prefix_label: Label
 var _equipped_suffix_label: Label
 var _prefix_color_btn: Button
 var _suffix_color_btn: Button
+## Unequip is a real action only while that slot wears a title; with nothing
+## equipped the button used to stay enabled and toast "Prefix title unequipped".
+var _prefix_unequip_btn: Button
+var _suffix_unequip_btn: Button
 var _titles_list: ItemList
 var _titles_scroll: Control
 var _titles_empty: CenterContainer
@@ -85,6 +89,10 @@ func _create_preview_section() -> VBoxContainer:
 	_preview_label.name = "PreviewLabel"
 	_preview_label.text = UIStyles.PREVIEW_BASE_NAME
 	_preview_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# A long prefix+suffix name wraps inside the pane instead of running past
+	# the board's right edge.
+	_preview_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_preview_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_preview_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	section.add_child(_preview_label)
 
@@ -113,10 +121,11 @@ func _create_equipped_section() -> HBoxContainer:
 	_prefix_color_btn.pressed.connect(_on_prefix_color_clicked)
 	prefix_box.add_child(_prefix_color_btn)
 
-	var prefix_unequip := Button.new()
-	prefix_unequip.text = "Unequip"
-	prefix_unequip.pressed.connect(_on_unequip_prefix)
-	prefix_box.add_child(prefix_unequip)
+	_prefix_unequip_btn = Button.new()
+	_prefix_unequip_btn.text = "Unequip"
+	_prefix_unequip_btn.disabled = true
+	_prefix_unequip_btn.pressed.connect(_on_unequip_prefix)
+	prefix_box.add_child(_prefix_unequip_btn)
 
 	section.add_child(prefix_box)
 
@@ -144,10 +153,11 @@ func _create_equipped_section() -> HBoxContainer:
 	_suffix_color_btn.pressed.connect(_on_suffix_color_clicked)
 	suffix_box.add_child(_suffix_color_btn)
 
-	var suffix_unequip := Button.new()
-	suffix_unequip.text = "Unequip"
-	suffix_unequip.pressed.connect(_on_unequip_suffix)
-	suffix_box.add_child(suffix_unequip)
+	_suffix_unequip_btn = Button.new()
+	_suffix_unequip_btn.text = "Unequip"
+	_suffix_unequip_btn.disabled = true
+	_suffix_unequip_btn.pressed.connect(_on_unequip_suffix)
+	suffix_box.add_child(_suffix_unequip_btn)
 
 	section.add_child(suffix_box)
 
@@ -252,6 +262,11 @@ func _update_equipped_display() -> void:
 		_equipped_suffix_label.text = UIStyles.EMPTY_TEXT
 		_equipped_suffix_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
 
+	if _prefix_unequip_btn != null and is_instance_valid(_prefix_unequip_btn):
+		_prefix_unequip_btn.disabled = prefix == null
+	if _suffix_unequip_btn != null and is_instance_valid(_suffix_unequip_btn):
+		_suffix_unequip_btn.disabled = suffix == null
+
 func _update_titles_list() -> void:
 	_titles_list.clear()
 
@@ -327,11 +342,17 @@ func _equip_title(title_id: String, slot: String) -> void:
 		show_notification("Failed to equip title", false)
 
 func _on_unequip_prefix() -> void:
+	# Only a slot that wears a title can clear it; the button is disabled while
+	# empty and this guard covers a stale press too.
+	if _titleservice().get_equipped_prefix(_player_id) == null:
+		return
 	_titleservice().unequip(_player_id, "prefix")
 	show_notification("Prefix title unequipped")
 	_refresh()
 
 func _on_unequip_suffix() -> void:
+	if _titleservice().get_equipped_suffix(_player_id) == null:
+		return
 	_titleservice().unequip(_player_id, "suffix")
 	show_notification("Suffix title unequipped")
 	_refresh()

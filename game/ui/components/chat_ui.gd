@@ -276,15 +276,15 @@ func _setup_accessibility() -> void:
 			_chat_input.focus_mode)
 
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
+	# ONE scale source: the caller's number when it is real, the saved setting
+	# otherwise.
+	var scale: float = float(text_scale) if float(text_scale) > 0.0 else float(UIStyles.get_text_scale())
 	# Update channel tabs
 	if _tabs:
 		for child in _tabs.get_children():
 			if child is Button:
 				child.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-				var scale = UIStyles.get_text_scale()
-				var current_size: int = child.get_theme_font_size("font_size")
-				if current_size > 0:
-					child.add_theme_font_size_override("font_size", int(current_size * scale))
+				_apply_scaled_font(child as Control, "font_size", scale)
 
 	# Update chat history. The font size re-derives from the ACCOUNT VALUE
 	# times the one scale (never from the theme's current size, which would
@@ -296,17 +296,25 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 	# Update chat input
 	if _chat_input:
 		_chat_input.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-		var scale = UIStyles.get_text_scale()
-		var current_size: int = _chat_input.get_theme_font_size("font_size")
-		if current_size > 0:
-			_chat_input.add_theme_font_size_override("font_size", int(current_size * scale))
+		_apply_scaled_font(_chat_input, "font_size", scale)
 
 	# Update the dock bar
 	if _dock_bar:
-		var bar_scale := UIStyles.get_text_scale()
-		var bar_size: int = _dock_bar.get_theme_font_size("font_size")
-		if bar_size > 0:
-			_dock_bar.add_theme_font_size_override("font_size", int(bar_size * bar_scale))
+		_apply_scaled_font(_dock_bar, "font_size", scale)
+
+
+## Base size x scale, never the current size x scale: a second settings pass
+## used to compound the tabs, the input and the dock bar (1.3x twice = 1.69x).
+func _apply_scaled_font(node: Control, key: String, scale: float) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	var base: int = int(node.get_meta("base_font_size", 0))
+	if base <= 0:
+		base = node.get_theme_font_size(key)
+		if base > 0:
+			node.set_meta("base_font_size", base)
+	if base > 0:
+		node.add_theme_font_size_override(key, int(round(float(base) * scale)))
 
 func _setup_ui() -> void:
 	# Bottom-left dock. The control's own rect is the whole dock; the body

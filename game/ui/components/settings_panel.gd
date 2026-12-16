@@ -531,7 +531,11 @@ func _create_keybind_row(setting_key: String, label_text: String, default_key: i
 
 	var conflict_label := Label.new()
 	conflict_label.text = ""
-	conflict_label.custom_minimum_size.x = 100
+	# "Page Down is already open friends" is a whole sentence: a fixed 100 px
+	# clip cut it mid-word, so the refusal wraps in its own right-hand column.
+	conflict_label.custom_minimum_size.x = 190
+	conflict_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	conflict_label.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	conflict_label.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 	conflict_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	conflict_label.visible = false
@@ -648,7 +652,6 @@ func _keycode_to_string(keycode: int) -> String:
 		KEY_KP_SUBTRACT: return "Numpad -"
 		KEY_KP_ADD: return "Numpad +"
 		KEY_KP_ENTER: return "Numpad Enter"
-		KEY_KP_MULTIPLY: return "Numpad ="
 		_: return "Key(%d)" % keycode
 
 ## A keybind button's spoken name carries the ACTION and the current key: a
@@ -932,14 +935,28 @@ func _make_category_content(parent: VBoxContainer) -> VBoxContainer:
 	parent.add_child(content)
 	return content
 
-func _populate_graphics_settings(parent: VBoxContainer) -> void:
-	var content := _make_category_content(parent)
-
+## One section heading for every tab: the same gold and the same body rung.
+## The Controls tab used to paint "Touch Controls" and "Keybinds" in `info`
+## blue, so one pane carried two heading colours.
+func _add_section_heading(content: VBoxContainer, text: String) -> void:
 	var section := Label.new()
-	section.text = "Display"
+	section.text = text
 	section.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	section.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	content.add_child(section)
+
+## A sub-heading inside a long tab (Movement, Combat, UI & Menus).
+func _add_sub_heading(content: VBoxContainer, text: String) -> void:
+	var section := Label.new()
+	section.text = text
+	section.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	section.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+	content.add_child(section)
+
+func _populate_graphics_settings(parent: VBoxContainer) -> void:
+	var content := _make_category_content(parent)
+
+	_add_section_heading(content, "Display")
 
 	# Every option list below is the ONE graphics preset record's, not a private
 	# literal: the index a dropdown saves is only meaningful to the service that
@@ -951,11 +968,7 @@ func _populate_graphics_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_slider_row("max_fps", "Max FPS:", 30, 240, 60, 30, "%d"))
 	content.add_child(_create_toggle_row("show_fps_counter", "Show FPS Counter", false))
 
-	var section2 := Label.new()
-	section2.text = "Effects"
-	section2.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section2.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	content.add_child(section2)
+	_add_section_heading(content, "Effects")
 
 	content.add_child(_create_toggle_row("bloom_effects", "Bloom Effects", true))
 	content.add_child(_create_toggle_row("particle_effects", "Particle Effects", true))
@@ -963,11 +976,7 @@ func _populate_graphics_settings(parent: VBoxContainer) -> void:
 	_add_preset_dropdown(content, "shadow_tiers", "shadow_quality", "Shadow Quality:", 2)
 	_add_preset_dropdown(content, "aa_modes", "antialiasing", "Anti-aliasing:", 1)
 
-	var section3 := Label.new()
-	section3.text = "UI"
-	section3.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section3.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	content.add_child(section3)
+	_add_section_heading(content, "UI")
 
 	# TWO different concepts, and they must not share a name: `ui_scale` scales
 	# the WHOLE interface (layout and text together, the root window's
@@ -984,11 +993,7 @@ func _populate_graphics_settings(parent: VBoxContainer) -> void:
 func _populate_audio_settings(parent: VBoxContainer) -> void:
 	var content := _make_category_content(parent)
 
-	var section := Label.new()
-	section.text = "Volume"
-	section.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	content.add_child(section)
+	_add_section_heading(content, "Volume")
 
 	content.add_child(_create_slider_row("master_volume", "Master Volume:", 0.0, 1.0, 0.8, 0.05, "%.0f%%", "Overall volume"))
 	content.add_child(_create_slider_row("music_volume", "Music Volume:", 0.0, 1.0, 0.7, 0.05, "%.0f%%"))
@@ -998,11 +1003,7 @@ func _populate_audio_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_unavailable_row("Voice Volume:", "no voice path in this build"))
 	content.add_child(_create_slider_row("ambient_volume", "Ambient Volume:", 0.0, 1.0, 0.7, 0.05, "%.0f%%"))
 
-	var section2 := Label.new()
-	section2.text = "Options"
-	section2.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section2.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	content.add_child(section2)
+	_add_section_heading(content, "Options")
 
 	content.add_child(_create_toggle_row("enable_music", "Enable Music", true))
 	content.add_child(_create_toggle_row("ui_sounds", "UI Sounds", true))
@@ -1012,11 +1013,7 @@ func _populate_audio_settings(parent: VBoxContainer) -> void:
 func _populate_controls_settings(parent: VBoxContainer) -> void:
 	var content := _make_category_content(parent)
 
-	var section := Label.new()
-	section.text = "Mouse & Camera"
-	section.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	content.add_child(section)
+	_add_section_heading(content, "Mouse & Camera")
 
 	content.add_child(_create_slider_row("mouse_sensitivity", "Mouse Sensitivity:", 0.1, 3.0, 1.0, 0.1, "%.1f"))
 	content.add_child(_create_toggle_row("invert_y_axis", "Invert Y Axis", false))
@@ -1024,11 +1021,7 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_dropdown_row("camera_mode", "Camera Mode:", ["Follow", "Action", "Fixed"], 0))
 	content.add_child(_create_slider_row("camera_distance", "Camera Distance:", 5.0, 30.0, 10.0, 1.0, "%.1f"))
 
-	var section2 := Label.new()
-	section2.text = "Touch Controls"
-	section2.add_theme_color_override("font_color", UIStyles.COLORS.info)
-	section2.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	content.add_child(section2)
+	_add_section_heading(content, "Touch Controls")
 
 	content.add_child(_create_toggle_row("touch_controls", "On-screen Controls (touch HUD)", _input_manager().is_mobile() if _input_manager() else false))
 
@@ -1040,11 +1033,7 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	touch_hint.custom_minimum_size = Vector2(0, 30)
 	content.add_child(touch_hint)
 
-	var section3 := Label.new()
-	section3.text = "Keybinds"
-	section3.add_theme_color_override("font_color", UIStyles.COLORS.info)
-	section3.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	content.add_child(section3)
+	_add_section_heading(content, "Keybinds")
 
 	var keybind_info := Label.new()
 	keybind_info.text = "Click a button and press a new key. A key another action already uses is refused."
@@ -1054,11 +1043,7 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	content.add_child(keybind_info)
 
 	## Movement
-	var move_section := Label.new()
-	move_section.text = "Movement"
-	move_section.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	move_section.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
-	content.add_child(move_section)
+	_add_sub_heading(content, "Movement")
 
 	content.add_child(_create_keybind_row("key_move_forward", "Move Forward", KEY_W, "move_forward"))
 	content.add_child(_create_keybind_row("key_move_backward", "Move Backward", KEY_S, "move_backward"))
@@ -1068,11 +1053,7 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_keybind_row("key_dodge", "Dodge/Roll", KEY_Q, "dodge"))
 
 	## Combat
-	var combat_section := Label.new()
-	combat_section.text = "Combat"
-	combat_section.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	combat_section.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
-	content.add_child(combat_section)
+	_add_sub_heading(content, "Combat")
 
 	# The default comes from the LAW, not a literal: this row passed -1 ("mouse
 	# bound") and printed no key while a keyboard player had no way to swing.
@@ -1089,11 +1070,7 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_keybind_row("key_ultimate", "Ultimate", KEY_R, "ultimate"))
 
 	## UI
-	var ui_section := Label.new()
-	ui_section.text = "UI & Menus"
-	ui_section.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	ui_section.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
-	content.add_child(ui_section)
+	_add_sub_heading(content, "UI & Menus")
 
 	content.add_child(_create_keybind_row("key_inventory", "Inventory", KEY_I, "inventory"))
 	content.add_child(_create_keybind_row("key_character", "Character", KEY_C, "character"))
@@ -1106,11 +1083,7 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 func _populate_gameplay_settings(parent: VBoxContainer) -> void:
 	var content := _make_category_content(parent)
 
-	var section := Label.new()
-	section.text = "Gameplay"
-	section.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	content.add_child(section)
+	_add_section_heading(content, "Gameplay")
 
 	# Refused, not silently inert: auto-collect has to respect the need/greed
 	# roll (a loot-table `auto_loot` field is a different concept and was the
@@ -1128,21 +1101,13 @@ func _populate_gameplay_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_toggle_row("block_trade_requests", "Block Trade Requests", false))
 	content.add_child(_create_unavailable_row("Add Friend on Whisper", "no friendship path is wired to a whisper yet"))
 
-	var section2 := Label.new()
-	section2.text = "Camera"
-	section2.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section2.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	content.add_child(section2)
+	_add_section_heading(content, "Camera")
 
 	content.add_child(_create_slider_row("camera_rotation_speed", "Camera Rotation Speed:", 0.5, 3.0, 1.0, 0.1, "%.1f"))
 	content.add_child(_create_toggle_row("camera_smoothing", "Camera Smoothing", true))
 	content.add_child(_create_slider_row("camera_fov", "Field of View:", 60, 110, 90, 5, "%d"))
 
-	var section3 := Label.new()
-	section3.text = "Chat"
-	section3.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section3.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	content.add_child(section3)
+	_add_section_heading(content, "Chat")
 
 	content.add_child(_create_slider_row("chat_font_size", "Chat Font Size:", 10, 24, 14, 1, "%d"))
 	content.add_child(_create_slider_row("chat_opacity", "Chat Opacity:", 0.3, 1.0, 0.9, 0.1, "%.0f%%"))
@@ -1153,33 +1118,21 @@ func _populate_gameplay_settings(parent: VBoxContainer) -> void:
 func _populate_accessibility_settings(parent: VBoxContainer) -> void:
 	var content := _make_category_content(parent)
 
-	var section := Label.new()
-	section.text = "Visual"
-	section.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	content.add_child(section)
+	_add_section_heading(content, "Visual")
 
 	content.add_child(_create_toggle_row("colorblind_mode", "Colorblind Mode", false, "Applies color correction shader"))
 	content.add_child(_create_dropdown_row("colorblind_type", "Colorblind Type:", ["Deuteranopia (Green-blind)", "Protanopia (Red-blind)", "Tritanopia (Blue-blind)"], 0))
 	content.add_child(_create_toggle_row("high_contrast", "High Contrast Mode", false, "Increases contrast for readability (WCAG 4.5:1 compliant)"))
 	content.add_child(_create_slider_row("ui_text_scale", "UI Text Scale:", 0.8, 1.5, 1.0, 0.05, "%.2fx", "Scales all UI text (0.8x - 1.5x)"))
 
-	var section2 := Label.new()
-	section2.text = "Motion & Effects"
-	section2.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section2.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	content.add_child(section2)
+	_add_section_heading(content, "Motion & Effects")
 
 	content.add_child(_create_toggle_row("reduce_motion", "Reduce Motion", false, "Disables UI transitions, animations, and particle effects"))
 	content.add_child(_create_toggle_row("screen_shake", "Screen Shake", true, "Enable camera shake effects"))
 	content.add_child(_create_toggle_row("flash_effects", "Flash Effects", true, "Enable screen flash on crit/damage"))
 	content.add_child(_create_toggle_row("damage_number_scale", "Scale Damage Numbers", true))
 
-	var section3 := Label.new()
-	section3.text = "Audio & Text"
-	section3.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section3.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	content.add_child(section3)
+	_add_section_heading(content, "Audio & Text")
 
 	content.add_child(_create_unavailable_row("Subtitles", "this build has no subtitle track"))
 	content.add_child(_create_toggle_row("screen_reader", "Screen Reader Support", true))
@@ -1188,11 +1141,7 @@ func _populate_accessibility_settings(parent: VBoxContainer) -> void:
 func _populate_social_settings(parent: VBoxContainer) -> void:
 	var content := _make_category_content(parent)
 
-	var section := Label.new()
-	section.text = "Privacy"
-	section.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	content.add_child(section)
+	_add_section_heading(content, "Privacy")
 
 	content.add_child(_create_toggle_row("show_online_status", "Show Online Status", true))
 	content.add_child(_create_toggle_row("allow_friend_requests", "Allow Friend Requests", true))
@@ -1202,21 +1151,13 @@ func _populate_social_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_toggle_row("show_location_to_friends", "Show Location to Friends", true))
 	content.add_child(_create_unavailable_row("Profile Visibility:", "no profile read path exists in this build"))
 
-	var section2 := Label.new()
-	section2.text = "Chat Channels"
-	section2.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section2.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	content.add_child(section2)
+	_add_section_heading(content, "Chat Channels")
 
 	var channels := ["global", "zone", "party", "guild", "whisper", "trade", "system"]
 	for ch in channels:
 		content.add_child(_create_channel_toggle_row(ch, "Show %s Channel" % ch.capitalize(), true))
 
-	var section3 := Label.new()
-	section3.text = "Notifications"
-	section3.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	section3.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	content.add_child(section3)
+	_add_section_heading(content, "Notifications")
 
 	content.add_child(_create_toggle_row("notify_friend_online", "Friend Online Alerts", true))
 	content.add_child(_create_toggle_row("notify_guild_online", "Guild Member Online Alerts", true))
@@ -1228,12 +1169,17 @@ func _populate_social_settings(parent: VBoxContainer) -> void:
 func _on_save() -> void:
 	if _player_config():
 		_player_config().save_account_settings()
-		_glog().info("SettingsPanel: Settings saved to PlayerConfig")
+		if _glog() != null:
+			_glog().info("SettingsPanel: Settings saved to PlayerConfig")
 	show_notification("Settings saved")
 	close()
 
 func _on_cancel() -> void:
 	_load_from_config()
+	# The channel rows are not in _setting_keys, so the standard reload never
+	# touched them: Cancel used to leave a channel toggle flipped on screen and
+	# in the live session setting.
+	_load_channel_toggles()
 	_apply_current_settings()
 	close()
 

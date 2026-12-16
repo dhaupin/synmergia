@@ -268,7 +268,9 @@ func _setup_invites_tab() -> void:
 	_pending_empty = Label.new()
 	_pending_empty.text = "No pending invites."
 	_pending_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pending_empty.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
+	# text_secondary, not text_disabled: this is an empty-state sentence to read,
+	# not a disabled control (the dim disabled ink read as a broken row).
+	_pending_empty.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	vbox.add_child(_pending_empty)
 
 	var btn_row := HBoxContainer.new()
