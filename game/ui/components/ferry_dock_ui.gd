@@ -34,6 +34,31 @@ func _glog() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
 	return tree.root.get_node_or_null(NodePath("GameLog")) if tree and tree.root else null
 
+func _data_svc() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(NodePath("DataService")) if tree and tree.root else null
+
+## A PORT'S HUMAN NAME for the route line and the wake warp. The gateway
+## record owns the name ("Village Center Waypoint"); the trailing "Waypoint"
+## is dropped because the dock already says where the player stands. With no
+## record the id is read the way the almanac's sailing page reads it
+## ("waypoint_village_center" -> "Village Center"), so a route never prints a
+## raw data id.
+func _port_name(gateway_id: String) -> String:
+	var raw: String = gateway_id.strip_edges()
+	if raw.is_empty():
+		return "?"
+	var ds = _data_svc()
+	if ds != null and ds.has_method("get_gateway"):
+		var g = ds.get_gateway(raw)
+		if g != null:
+			var named: String = str(g.display_name).strip_edges()
+			if named.to_lower().ends_with(" waypoint"):
+				named = named.substr(0, named.length() - 9).strip_edges()
+			if not named.is_empty():
+				return named
+	return raw.trim_prefix("waypoint_").replace("_", " ").capitalize()
+
 func _local_player_id() -> String:
 	var ml := Engine.get_main_loop()
 	if ml is SceneTree:
@@ -73,7 +98,11 @@ func _ready() -> void:
 		_ferry_service = (ml as SceneTree).root.get_node_or_null("FerryService")
 	super._ready()
 	set_title("Ferry Dock")
-	set_panel_size(Vector2(PANEL_W, 330))
+	# The board hugs its content: the old 330 left ~90 px of blank plate under
+	# the last button when no other line calls here. A state with more buttons
+	# (boarding, a second caller, a known wake) grows the seat through the
+	# panel's own `_reseat_to_content`, capped at 92% of the viewport.
+	set_panel_size(Vector2(PANEL_W, 250))
 
 func open_for_player(player_id: String) -> void:
 	if not _is_open:
@@ -225,9 +254,11 @@ func refresh() -> void:
 		else:
 			_cycle_btn.visible = false
 	var v = ferries[vid]
-	_route_row.text = "%s: %s -> %s (%d cast-offs a day)" % [
-		str(v.display_name), str(v.route_gateways[0]), str(v.route_gateways[1]),
-		int(v.ferries_per_day)]
+	var legs: Array = []
+	for gid in v.route_gateways:
+		legs.append(_port_name(str(gid)))
+	_route_row.text = "%s: %s (%d cast-offs a day)" % [
+		str(v.display_name), " -> ".join(legs), int(v.ferries_per_day)]
 	var st: Dictionary = _ferry_service.route_status(vid)
 	var wake: int = _ferry_service.rides_recorded(player_id, vid) if _ferry_service.has_method("rides_recorded") else 0
 	if _wake_row != null:
@@ -255,6 +286,9 @@ func refresh() -> void:
 		_skiff_btn.visible = true
 		_skiff_btn.text = "Charter the Skiff (ticket, else %d gold)" % int(_ferry_service.DEFAULT_SKIFF_TICKET)
 	_refresh_warp_row(player_id, vid, v)
+	# A later refresh can show or hide a button (the boarding window opens, a
+	# caller appears), so the seat is re-read after the rows settle.
+	_reseat_to_content.call_deferred()
 
 func _on_board_pressed() -> void:
 	_ferry_service = _ferry_svc()
@@ -324,7 +358,7 @@ func _refresh_warp_row(player_id: String, vid: String, v) -> void:
 	if bool(_ferry_service.wake_is_known(player_id, vid)):
 		_warp_btn.visible = true
 		_warp_btn.disabled = false
-		_warp_btn.text = "Wake Warp to %s (the sea keeps count)" % target
+		_warp_btn.text = "Wake Warp to %s (the sea keeps count)" % _port_name(target)
 	else:
 		var rides_n: int = _ferry_service.rides_recorded(player_id, vid)
 		_warp_btn.visible = true
