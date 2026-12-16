@@ -208,7 +208,16 @@ func _refresh() -> void:
 		visible = false
 		return
 	visible = true
-	_name_label.text = str(body.get("display_name")) if "display_name" in body else "Hero"
+	var shown_name: String = str(body.get("character_name")) if "character_name" in body else ""
+	if shown_name.is_empty() and "display_name" in body:
+		shown_name = str(body.get("display_name"))
+	if shown_name.is_empty() or shown_name.to_lower() == "player":
+		var gm := get_node_or_null("/root/GameManager")
+		if gm != null and "selected_character_data" in gm:
+			var cd = gm.get("selected_character_data")
+			if cd != null and "character_name" in cd and str(cd.character_name) != "":
+				shown_name = str(cd.character_name)
+	_name_label.text = shown_name if shown_name != "" else "Hero"
 	var lv: int = int(body.get("level")) if "level" in body else 0
 	_level_label.text = "Lv %d" % lv if lv > 0 else ""
 	var hp: int = 0

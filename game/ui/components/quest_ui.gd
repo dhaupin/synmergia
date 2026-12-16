@@ -542,17 +542,26 @@ func _setup_content() -> void:
 	content.add_theme_constant_override("separation", UIStyles.space("sm"))
 	main.add_child(content)
 
-	# Quest list (left)
+	# Quest list (left). The right gutter keeps rows and the empty card clear
+	# of the shared scrollbar lane.
 	var list_scroll := preload("res://ui/components/drag_scroll.gd").new()
-	list_scroll.custom_minimum_size.x = 180
+	list_scroll.custom_minimum_size.x = 190
 	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	list_scroll.focus_mode = Control.FOCUS_ALL
 	list_scroll.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	content.add_child(list_scroll)
 
+	var list_gutter := MarginContainer.new()
+	list_gutter.name = "ListGutter"
+	list_gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_gutter.add_theme_constant_override("margin_right",
+		int(UIStyles.SCROLLBAR_WIDTH) + int(UIStyles.space("xs")))
+	list_scroll.add_child(list_gutter)
+
 	_quest_list = VBoxContainer.new()
 	_quest_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list_scroll.add_child(_quest_list)
+	_quest_list.add_theme_constant_override("separation", UIStyles.space("xs"))
+	list_gutter.add_child(_quest_list)
 
 	# Quest detail (right). The body WRAPS, so a horizontal bar has nothing to
 	# scroll: it drew a 59 px grabber under wrapped text (round 108 frame).
@@ -562,12 +571,51 @@ func _setup_content() -> void:
 	detail_scroll.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	content.add_child(detail_scroll)
 
+	var detail_gutter := MarginContainer.new()
+	detail_gutter.name = "DetailGutter"
+	detail_gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail_gutter.add_theme_constant_override("margin_right",
+		int(UIStyles.SCROLLBAR_WIDTH) + int(UIStyles.space("xs")))
+	detail_scroll.add_child(detail_gutter)
+
 	_quest_detail = VBoxContainer.new()
 	_quest_detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	detail_scroll.add_child(_quest_detail)
+	_quest_detail.add_theme_constant_override("separation", UIStyles.space("xs"))
+	detail_gutter.add_child(_quest_detail)
 
 	# Initialize with empty state
 	_show_empty_detail()
+
+## A centered empty card instead of a lone line at the top of a blank list.
+func _make_empty_state(title_text: String, hint_text: String,
+		min_height: float = 0.0, min_width: float = 160.0) -> CenterContainer:
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.custom_minimum_size.y = min_height
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card := PanelContainer.new()
+	card.theme_type_variation = "CardPanel"
+	card.custom_minimum_size.x = min_width
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	card.add_child(box)
+	var title := Label.new()
+	title.text = title_text
+	UIStyles.apply_panel_title(title)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(title)
+	var hint := Label.new()
+	hint.text = hint_text
+	hint.theme_type_variation = "CaptionLabel"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	box.add_child(hint)
+	return center
 
 func _connect_signals() -> void:
 	if _questservice():
@@ -628,6 +676,8 @@ func refresh_quest_list() -> void:
 	var pmq := _pm()
 	var local_id: String = str(pmq.local_player.entity_id) if pmq and pmq.local_player else ""
 	if local_id.is_empty():
+		_quest_list.add_child(_make_empty_state("No hero loaded",
+			"Enter the world to see your quest journal.", 260.0))
 		return
 
 	var quests: Array = []
@@ -640,10 +690,13 @@ func refresh_quest_list() -> void:
 			quests = _questservice().get_available_quests(local_id)
 
 	if quests.is_empty():
-		var empty := Label.new()
-		empty.text = "(No quests)"
-		empty.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-		_quest_list.add_child(empty)
+		var hint := "Accept a quest from a quest giver to start one."
+		match _current_tab:
+			Tab.COMPLETE:
+				hint = "Finish a quest and turn it in. Completed quests appear here."
+			Tab.AVAILABLE:
+				hint = "No new quests are open yet. Check back after you finish one."
+		_quest_list.add_child(_make_empty_state("No quests", hint, 260.0))
 		return
 
 	# The three tabs yield different element shapes: ACTIVE/COMPLETE are
@@ -748,7 +801,8 @@ func _show_quest_detail(quest_id: String) -> void:
 	var title := Label.new()
 	title.name = "QuestTitle"
 	title.text = data.display_name if data else quest_id
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	_quest_detail.add_child(title)
 
@@ -769,7 +823,8 @@ func _show_quest_detail(quest_id: String) -> void:
 	# Description
 	var desc := Label.new()
 	desc.text = data.description if data else "No description"
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	desc.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_quest_detail.add_child(desc)
 
@@ -789,7 +844,12 @@ func _show_quest_detail(quest_id: String) -> void:
 		# is not a valid Godot tag -- prefix a plain ASCII dash instead.
 		obj_label.text = "- %s" % str(obj_text)
 		obj_label.add_theme_color_override("default_color", UIStyles.COLORS.text_primary)
-		obj_label.custom_minimum_size.y = 20
+		# Fit the rich label to its wrapped text: a fixed 20 px box clipped
+		# objectives that wrapped onto a second line.
+		obj_label.fit_content = true
+		obj_label.scroll_active = false
+		obj_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		obj_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_quest_detail.add_child(obj_label)
 
 	# What the quest PAYS. A player deciding whether to accept must see it, and
@@ -799,7 +859,8 @@ func _show_quest_detail(quest_id: String) -> void:
 		var rewards_row := Label.new()
 		rewards_row.name = "QuestRewards"
 		rewards_row.theme_type_variation = "MutedLabel"
-		rewards_row.autowrap_mode = TextServer.AUTOWRAP_WORD
+		rewards_row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rewards_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rewards_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rewards_row.text = "Reward: %s" % reward_text
 		UIStyles.apply_accessibility(rewards_row, "Reward", reward_text, Control.FOCUS_NONE)
@@ -966,11 +1027,9 @@ func reward_lines(data: QuestData) -> Array[String]:
 func _show_empty_detail() -> void:
 	_clear_children(_quest_detail)
 
-	var empty := Label.new()
-	empty.text = "Select a quest to view details"
-	empty.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_quest_detail.add_child(empty)
+	_quest_detail.add_child(_make_empty_state("Select a quest",
+		"Pick a quest on the left to see its objectives, rewards and actions.",
+		280.0, 220.0))
 
 func _get_quest_type_color(state: int) -> Color:
 	match state:

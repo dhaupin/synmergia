@@ -138,6 +138,7 @@ func _on_open() -> void:
 	# this panel drew at (0,0) at every window size -- `test_panel_bounds`.
 	# Then a window that changes while the panel is open places it again.
 	QuestUI.place_modal(get_panel(), get_viewport_rect().size)
+	_refresh_tab_floor()
 	var vp := get_viewport()
 	if vp != null and not vp.size_changed.is_connected(_on_canvas_resized):
 		vp.size_changed.connect(_on_canvas_resized)
@@ -150,12 +151,18 @@ func _on_open() -> void:
 	refresh_inventory()
 	refresh_stats()
 	refresh_skills()
+	_apply_equip_row_height()
 
 
 func _on_canvas_resized() -> void:
+	_refresh_tab_floor()
 	if visible:
 		QuestUI.place_modal(get_panel(), get_viewport_rect().size)
 		_apply_equip_row_height()
+
+func _refresh_tab_floor() -> void:
+	if _tab_bar != null and is_instance_valid(_tab_bar):
+		_tab_bar.custom_minimum_size.y = maxf(40.0, UIStyles.tap_floor())
 
 
 func _setup_accessibility() -> void:
@@ -224,7 +231,9 @@ func _setup_tabs() -> void:
 	# The row owns the exclusive group and the TabButton variation; the panel
 	# only tracks the buttons for shortcut switching.
 	_tab_bar = UIStyles.create_tab_row(tabs, _on_tab_clicked)
-	_tab_bar.custom_minimum_size.y = 40
+	# Same tab height as Settings at the 1280x720 canvas (and never under the
+	# live tap floor on a smaller glass).
+	_tab_bar.custom_minimum_size.y = maxf(40.0, UIStyles.tap_floor())
 	main.add_child(_tab_bar)
 	for child in _tab_bar.get_children():
 		if child is Button:
@@ -581,6 +590,8 @@ func _setup_equip_tab() -> void:
 		row.add_child(name_lbl)
 		var val_lbl := Label.new()
 		val_lbl.text = "+0"
+		val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		val_lbl.add_theme_color_override("font_color", UIStyles.COLORS.success)
 		row.add_child(val_lbl)
 		stats_list.add_child(row)
@@ -692,6 +703,9 @@ func _create_equip_slot_row(slot_data: Dictionary) -> HBoxContainer:
 	slot_btn.text = EMPTY_TEXT
 	# The button keeps the tap floor too: the row's pad may not eat its target.
 	slot_btn.custom_minimum_size = Vector2(120, maxf(live_tap_floor(), row_h - EQUIP_ROW_PAD))
+	# The button fills the rest of the row instead of ending at 120 px and
+	# leaving a dead gap before the Equipment Stats column.
+	slot_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slot_btn.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	slot_btn.accessibility_name = "%s: Empty" % str(slot_data.name)
 	slot_btn.pressed.connect(_on_equip_slot_clicked.bind(slot_data.id))
@@ -918,6 +932,8 @@ func _setup_stats_tab() -> void:
 	var char_name := Label.new()
 	char_name.name = "CharName"
 	char_name.text = "Level 1 Character"
+	char_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	char_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	char_name.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	char_header.add_child(char_name)
 
@@ -973,6 +989,7 @@ func _setup_stats_tab() -> void:
 
 		var stat_name := Label.new()
 		stat_name.text = stat.name
+		stat_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		stat_name.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 		row.add_child(stat_name)
 
@@ -981,6 +998,7 @@ func _setup_stats_tab() -> void:
 		val.text = stat.value
 		val.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		val.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(val)
 
 		vbox.add_child(row)
@@ -1049,7 +1067,10 @@ func _setup_skills_tab() -> void:
 
 		var skill_grid := GridContainer.new()
 		skill_grid.columns = 4
-		skill_grid.custom_minimum_size.y = 100
+		skill_grid.custom_minimum_size.y = 64
+		skill_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		skill_grid.add_theme_constant_override("h_separation", UIStyles.space("sm"))
+		skill_grid.add_theme_constant_override("v_separation", UIStyles.space("sm"))
 		vbox.add_child(skill_grid)
 
 		# Add placeholder skill slots
@@ -1066,7 +1087,9 @@ func _setup_skills_tab() -> void:
 
 func _create_skill_slot(index: int, category: String) -> PanelContainer:
 	var slot := PanelContainer.new()
-	slot.custom_minimum_size = Vector2(50, 50)
+	slot.custom_minimum_size = Vector2(50, 64)
+	# Four cells share the sheet width instead of hugging the left edge.
+	slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 0, "sm", "xs"))
@@ -1095,12 +1118,22 @@ func _bind_bag_signals() -> void:
 	if inv != null and inv.has_signal("item_equipped"):
 		if not inv.item_equipped.is_connected(_on_bag_equipment_changed):
 			inv.item_equipped.connect(_on_bag_equipment_changed)
+	for sig_name in ["item_added", "item_removed", "gold_changed", "weight_changed"]:
+		if inv != null and inv.has_signal(sig_name):
+			if not inv.is_connected(sig_name, _on_bag_inventory_changed):
+				inv.connect(sig_name, _on_bag_inventory_changed)
 
 
 ## The bag's ONE equipment signal covers equip, unequip, a forced strip and a
 ## load, so the open panel follows every door -- not only its own buttons.
 func _on_bag_equipment_changed(_item = null, _slot_name: String = "", _equipped: bool = true) -> void:
 	_refresh_equipment_display()
+
+
+func _on_bag_inventory_changed(_a = null, _b = null, _c = null) -> void:
+	if visible:
+		refresh_inventory()
+		refresh_stats()
 
 
 func _exit_tree() -> void:
@@ -1144,8 +1177,10 @@ func _refresh_inventory_grid() -> void:
 	# are index-addressed; get_all_items() skips nulls and would
 	# misalign the grid).
 	var items: Array = []
-	if inv != null and "_inventory" in inv:
-		items = inv.get("_inventory")
+	if inv != null:
+		var raw = inv.get("_inventory")
+		if raw is Array:
+			items = raw
 	var gold := 0
 	var weight := 0.0
 	var max_weight := 100.0
@@ -1176,7 +1211,8 @@ func _refresh_inventory_grid() -> void:
 		if lbl == null:
 			lbl = Label.new()
 			lbl.name = "ItemLabel"
-			lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
@@ -1204,17 +1240,27 @@ func _refresh_inventory_grid() -> void:
 	var weight_lbl: Label = container.find_child("WeightLabel", true, false) as Label
 	if weight_lbl:
 		weight_lbl.text = "Weight: %d/%d" % [int(weight), int(max_weight)]
-	if shown == 0 and inv == null:
+	# A live bag can be empty too. The hint follows "no items on screen", not
+	# "no inventory object", so a fresh hero sees why the grid has no names.
+	if shown == 0:
 		var hint: Label = container.find_child("EmptyHint", true, false) as Label
 		if hint == null:
 			hint = Label.new()
 			hint.name = "EmptyHint"
 			hint.text = "Inventory is empty. Items you pick up appear here."
+			hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			hint.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 			hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 			for child in container.get_children():
 				if child is VBoxContainer:
-					(child as VBoxContainer).add_child(hint)
+					var vbox := child as VBoxContainer
+					vbox.add_child(hint)
+					# Keep the hint under the grid, where the empty cells are, not
+					# after the Sort/Organize actions at the bottom of the sheet.
+					var grid_node := vbox.get_node_or_null("InventoryGrid")
+					if grid_node != null:
+						vbox.move_child(hint, grid_node.get_index() + 1)
 					break
 	else:
 		# The hint is sticky: an open that ran before the bag registered
@@ -1480,6 +1526,7 @@ func _setup_titles_tab() -> void:
 	var vbox := VBoxContainer.new()
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", UIStyles.space("sm"))
 	container.add_child(vbox)
 
 	# Preview section
@@ -1566,16 +1613,16 @@ func _setup_titles_tab() -> void:
 	unlocked_lbl.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	vbox.add_child(unlocked_lbl)
 
-	var titles_scroll := preload("res://ui/components/drag_scroll.gd").new()
-	titles_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_child(titles_scroll)
-
+	# The tab body is already a ScrollContainer. A second drag-scroll around
+	# the list nested two scrollers and stole the wheel from the page; let the
+	# list own its own scrollbar beside the page.
 	var titles_list := ItemList.new()
 	titles_list.name = "TitlesList"
+	titles_list.custom_minimum_size.y = 160
 	titles_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	titles_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	titles_list.item_selected.connect(_on_title_item_selected)
-	titles_scroll.add_child(titles_list)
+	vbox.add_child(titles_list)
 
 func _on_change_prefix_title() -> void:
 	_show_title_selection_popup("prefix")

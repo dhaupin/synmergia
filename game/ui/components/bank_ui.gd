@@ -256,7 +256,43 @@ func _can_access_guild_vault() -> bool:
 
 func _on_open() -> void:
 	_seat_in_canvas()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.connect(_on_viewport_resized)
+	_refresh_floor_sizes()
 	_refresh_vault()
+
+## The pane is built while the world boots, often before the window has its
+## final size, so the tap floor baked into tabs, action buttons and vault cells
+## can be larger than the glass needs. Re-read it on every open and resize.
+func _refresh_floor_sizes() -> void:
+	var panel := get_panel()
+	if panel == null:
+		return
+	var row_h: float = maxf(TAB_MIN, UIStyles.tap_floor())
+	var tab_bar := panel.find_child("TabBar", true, false) as HBoxContainer
+	if tab_bar != null:
+		tab_bar.custom_minimum_size.y = row_h
+	for btn in _tab_buttons:
+		if btn is Button:
+			btn.custom_minimum_size = Vector2(84.0, row_h)
+	var actions := panel.find_child("Actions", true, false) as HBoxContainer
+	if actions != null:
+		actions.custom_minimum_size.y = row_h
+	if _vault_grid != null:
+		var cell: float = cell_size()
+		for slot in _vault_grid.get_children():
+			if slot is Control:
+				slot.custom_minimum_size = Vector2(cell, cell)
+				var icon := slot.get_node_or_null("ItemIcon") as TextureRect
+				if icon != null:
+					icon.custom_minimum_size = Vector2(cell - 8.0, cell - 8.0)
+
+func _on_viewport_resized() -> void:
+	if not visible:
+		return
+	_refresh_floor_sizes()
+	_snap_grid_body()
 
 func _refresh_vault() -> void:
 	var player_id := str(_pm().get_local_player_id()) if _pm() else ""
@@ -464,7 +500,10 @@ func _show_deposit_dialog(items: Array) -> void:
 				if item == null:
 					continue
 				var btn := Button.new()
-				btn.text = item.name if item.name else "Item #%d" % i
+				var shown_name: String = str(item.get("display_name")) if item.has("display_name") else ""
+				if shown_name.is_empty():
+					shown_name = str(item.get("name")) if item.get("name") != null and str(item.get("name")) != "" else "Item #%d" % i
+				btn.text = shown_name
 				btn.custom_minimum_size.y = 44
 				btn.pressed.connect(func() -> void:
 					modal.close_modal()
@@ -504,7 +543,7 @@ func _deposit_item(item: Item) -> void:
 	if not success:
 		show_notification("Failed to deposit item", false)
 	else:
-		var item_name: String = item.name if item.name else "item"
+		var item_name: String = str(item.get("display_name")) if item.has("display_name") and str(item.get("display_name")) != "" else (str(item.name) if item.name else "item")
 		show_notification("Deposited: %s" % item_name)
 		_refresh_vault()
 

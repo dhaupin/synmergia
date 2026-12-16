@@ -825,6 +825,8 @@ func _act_verb(verb: String, args: Dictionary, principal: String = "") -> Dictio
 			return _verb_walk_to(args, player)
 		"level_to":
 			return _verb_level_to(args, player)
+		"grant":
+			return _verb_grant(args, player)
 		"see":
 			return _verb_see(args)
 	if args.has("verb"):
@@ -925,6 +927,51 @@ func _verb_level_to(args: Dictionary, body: Node) -> Dictionary:
 	if after < target:
 		return {"ok": false, "reason": "the experience door stopped at level %d after %d step(s)" % [after, steps], "level_before": before, "level_after": after}
 	return {"ok": true, "reason": "", "level_before": before, "level_after": after, "steps": steps}
+
+
+## grant -- the agent/test seam for purses and bags. Raises the hero through
+## the same add_gold/add_item doors gameplay uses, so a live preview can test
+## bank, shop, guild and party rows without a separate save editor.
+## Args: {gold: 1000} or {item: "potion_health_small", qty: 3}. Both may be
+## given together. Refuses unknown item ids and non-positive quantities.
+func _verb_grant(args: Dictionary, body: Node) -> Dictionary:
+	if body == null:
+		return {"ok": false, "reason": "grant needs a live body"}
+	var gold_added: int = 0
+	var items_added: Array = []
+	if args.has("gold"):
+		var amount: int = int(args.get("gold", 0))
+		if amount <= 0:
+			return {"ok": false, "reason": "grant gold must be positive"}
+		if not body.has_method("add_gold"):
+			return {"ok": false, "reason": "body has no add_gold door"}
+		body.add_gold(amount)
+		gold_added = amount
+	if args.has("item"):
+		var inv = body.get("inventory_component") if "inventory_component" in body else null
+		if inv == null or not is_instance_valid(inv) or not inv.has_method("add_item"):
+			return {"ok": false, "reason": "body has no inventory bag"}
+		var data := get_node_or_null("/root/DataService")
+		if data == null or not data.has_method("get_item"):
+			return {"ok": false, "reason": "item catalog missing"}
+		var ids: Array = args.get("item") if args.get("item") is Array else [args.get("item")]
+		var qty: int = int(args.get("qty", 1))
+		if qty <= 0:
+			return {"ok": false, "reason": "grant qty must be positive"}
+		for raw_id in ids:
+			var item_id: String = str(raw_id)
+			var proto = data.get_item(item_id)
+			if proto == null:
+				return {"ok": false, "reason": "unknown item '%s'" % item_id}
+			var inst = proto.duplicate()
+			if not inv.add_item(inst, qty):
+				return {"ok": false, "reason": "inventory refused item '%s' x%d" % [item_id, qty]}
+			items_added.append({"id": item_id, "qty": qty})
+	if not args.has("gold") and not args.has("item"):
+		return {"ok": false, "reason": "grant needs gold and/or item"}
+	var inv_now = body.get("inventory_component") if "inventory_component" in body else null
+	var purse: int = int(inv_now.get_gold()) if inv_now != null and inv_now.has_method("get_gold") else int(body.get("gold"))
+	return {"ok": true, "reason": "", "gold_added": gold_added, "gold": purse, "items": items_added}
 
 
 ## stop(): an agent body zeroes its virtual stick; the human's body releases

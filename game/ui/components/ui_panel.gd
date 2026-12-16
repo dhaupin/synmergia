@@ -411,6 +411,7 @@ func create_close_button() -> Button:
 	# glass by the one law -- never a canvas literal.
 	var side: float = maxf(CLOSE_MIN, UIStyles.tap_floor())
 	btn.custom_minimum_size = Vector2(side, side)
+	btn.set_meta("tap_floor_chip", true)
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.tooltip_text = "Close (ESC)"
 	UIStyles.apply_accessibility(btn, _close_label(), "Closes this panel. Escape does the same.")
@@ -651,6 +652,10 @@ func open(player_id: String) -> void:
 	var im = Engine.get_main_loop().root.get_node_or_null("/root/InputManager") if Engine.get_main_loop() is SceneTree else null
 	if im != null and im.has_method("set_touch_hud_panels_open"):
 		im.set_touch_hud_panels_open(true)
+	# Re-measure the floored chips at open time too: a panel built while the
+	# window was phone-sized must shrink its X back to the desktop floor when
+	# the board opens on a 1280x720 canvas.
+	refresh_floor_chip_sizes()
 	# Re-clamp at open time: the viewport may have changed since ready
 	# (phone rotation, resize) and the guard must hold then too.
 	_clamp_panel_to_viewport()
@@ -899,10 +904,22 @@ func _hook_window_resize() -> void:
 		gs.canvas_scale_applied.connect(_on_canvas_scale)
 
 func _on_root_resized() -> void:
+	refresh_floor_chip_sizes()
 	_queue_reseat()
 
 func _on_canvas_scale(_scale: float) -> void:
+	refresh_floor_chip_sizes()
 	_queue_reseat()
+
+## Every close chip carries the tap-floor mark. Recompute it from the current
+## glass so a panel built on a small window (where the floor is >44 canvas
+## units) does not keep a giant X after the window grows back to 1280x720.
+func refresh_floor_chip_sizes() -> void:
+	var side: float = maxf(CLOSE_MIN, UIStyles.tap_floor())
+	for child in find_children("*", "Button", true, false):
+		var btn := child as Button
+		if btn != null and btn.has_meta("tap_floor_chip"):
+			btn.custom_minimum_size = Vector2(side, side)
 
 ## One queued re-seat for every cause: a window resize and an interface zoom.
 func _queue_reseat() -> void:

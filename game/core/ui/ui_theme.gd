@@ -45,18 +45,21 @@ static func build(data: UIThemeData = null) -> Theme:
 	var text: Color = colors.text_primary
 	var muted: Color = colors.text_secondary
 	var radius := data.radius("md")
-	var pad := data.space("md")
 
+	# Desktop density: horizontal breathing room from the lg/md ladder, but
+	# only the sm rung vertically. Twelve pixels on every side made a 16 px
+	# label a 44 px slab in every panel; 12 horizontal / 8 vertical reads as
+	# a 36-38 px control while keeping the text comfortably inset.
 	var normal := _flat(surface.lightened(0.06), border.lightened(0.06), 1, radius)
-	normal.set_content_margin_all(pad)
+	_pad_button(normal, data)
 	_lift(normal, 0.32, 4, 2)
 	var hover := _flat(surface.lightened(0.13), colors.border_highlight, 1, radius)
-	hover.set_content_margin_all(pad)
+	_pad_button(hover, data)
 	_lift(hover, 0.42, 7, 3)
 	var pressed := _flat(surface.darkened(0.16), border, 1, radius)
-	pressed.set_content_margin_all(pad)
+	_pad_button(pressed, data)
 	var disabled := _flat(surface.darkened(0.05), border.darkened(0.3), 1, radius)
-	disabled.set_content_margin_all(pad)
+	_pad_button(disabled, data)
 	theme.set_stylebox("normal", "Button", normal)
 	theme.set_stylebox("hover", "Button", hover)
 	theme.set_stylebox("pressed", "Button", pressed)
@@ -93,11 +96,11 @@ static func build(data: UIThemeData = null) -> Theme:
 	# Ghost: secondary actions that must not compete with the CTA.
 	theme.set_type_variation("GhostButton", "Button")
 	var ghost := _flat(Color(0, 0, 0, 0), border, 1, radius)
-	ghost.set_content_margin_all(pad)
+	_pad_button(ghost, data)
 	var ghost_hover := _flat(surface.lightened(0.12), colors.border_highlight, 1, radius)
-	ghost_hover.set_content_margin_all(pad)
+	_pad_button(ghost_hover, data)
 	var ghost_pressed := _flat(surface.darkened(0.12), border, 1, radius)
-	ghost_pressed.set_content_margin_all(pad)
+	_pad_button(ghost_pressed, data)
 	theme.set_stylebox("normal", "GhostButton", ghost)
 	theme.set_stylebox("hover", "GhostButton", ghost_hover)
 	theme.set_stylebox("pressed", "GhostButton", ghost_pressed)
@@ -112,10 +115,12 @@ static func build(data: UIThemeData = null) -> Theme:
 	# Tab: a bar of text stops, the selected one carries the accent.
 	theme.set_type_variation("TabButton", "Button")
 	var tab_off := _flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, radius)
-	tab_off.set_content_margin_all(data.space("sm"))
+	_pad_button(tab_off, data)
 	var tab_on := _flat(surface.lightened(0.08), colors.accent_gold, 1, radius)
 	tab_on.border_width_bottom = 2
-	tab_on.set_content_margin_all(data.space("sm"))
+	_pad_button(tab_on, data)
+	# Hover uses the shared `hover` box above, so it carries the same padding;
+	# a hovered tab no longer jumps a few pixels sideways.
 	theme.set_stylebox("normal", "TabButton", tab_off)
 	theme.set_stylebox("hover", "TabButton", hover)
 	theme.set_stylebox("pressed", "TabButton", tab_on)
@@ -311,15 +316,14 @@ static func _install_button_variation(theme: Theme, type_name: String, bg: Color
 		disabled_box: StyleBoxFlat, disabled_font: Color) -> void:
 	theme.set_type_variation(type_name, "Button")
 	var radius := data.radius("md")
-	var pad := data.space("md")
 	var box := _flat(bg, bg.lightened(0.22), 1, radius)
-	box.set_content_margin_all(pad)
+	_pad_button(box, data)
 	_lift(box, 0.45, 7, 3)
 	var hover := _flat(hover_bg, bg.lightened(0.38), 1, radius)
-	hover.set_content_margin_all(pad)
+	_pad_button(hover, data)
 	_lift(hover, 0.5, 10, 4)
 	var down := _flat(pressed_bg, bg.darkened(0.25), 1, radius)
-	down.set_content_margin_all(pad)
+	_pad_button(down, data)
 	_lift(down, 0.35, 2, 1)
 	theme.set_stylebox("normal", type_name, box)
 	theme.set_stylebox("hover", type_name, hover)
@@ -336,6 +340,19 @@ static func _install_label_variation(theme: Theme, type_name: String, size: int,
 	theme.set_type_variation(type_name, "Label")
 	theme.set_font_size("font_size", type_name, size)
 	theme.set_color("font_color", type_name, color)
+
+## One button padding law for every kind and every state: horizontal from the
+## md rung, vertical from the sm rung. Keeping it here means hover/pressed /
+## disabled can never disagree with normal and make a label twitch on press.
+static func _pad_button(box: StyleBoxFlat, data: UIThemeData) -> void:
+	if box == null:
+		return
+	var px := float(data.space("md"))
+	var py := float(data.space("sm"))
+	box.set_content_margin(SIDE_LEFT, px)
+	box.set_content_margin(SIDE_RIGHT, px)
+	box.set_content_margin(SIDE_TOP, py)
+	box.set_content_margin(SIDE_BOTTOM, py)
 
 static func _flat(bg: Color, border: Color, border_width: int, radius: int) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
