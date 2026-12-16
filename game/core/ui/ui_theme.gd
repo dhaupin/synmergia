@@ -127,6 +127,25 @@ static func build(data: UIThemeData = null) -> Theme:
 	theme.set_font_size("font_size", "TooltipLabel", data.font_size("small"))
 	theme.set_color("font_color", "TooltipLabel", text)
 
+	# --- Lists --------------------------------------------------------------
+	# A character list is a surface, not a stock grey box. The lobby's ItemList
+	# was the last control that still fell back to Godot's default theme: a
+	# flat grey selection bar beside themed panels. One list surface, one
+	# selected row, both read from the same tokens as every other box.
+	var list_bg := _flat(surface.darkened(0.12), border, 1, radius)
+	list_bg.set_content_margin_all(data.space("sm"))
+	var list_selected := _flat(surface.lightened(0.08), colors.accent_gold, 1, radius)
+	list_selected.set_content_margin_all(data.space("sm"))
+	theme.set_stylebox("panel", "ItemList", list_bg)
+	theme.set_stylebox("selected", "ItemList", list_selected)
+	theme.set_stylebox("selected_focus", "ItemList", list_selected)
+	theme.set_stylebox("cursor", "ItemList", list_selected)
+	theme.set_stylebox("cursor_unfocused", "ItemList", list_selected)
+	theme.set_color("font_color", "ItemList", text)
+	theme.set_color("font_selected_color", "ItemList", colors.accent_gold)
+	theme.set_font_size("font_size", "ItemList", data.font_size("body"))
+	theme.set_constant("v_separation", "ItemList", data.space("sm"))
+
 	# --- Text --------------------------------------------------------------
 	theme.set_font_size("font_size", "Label", data.font_size("body"))
 	theme.set_color("font_color", "Label", text)

@@ -184,13 +184,15 @@ func _show_class_selection() -> void:
 		_class_header.queue_free()
 
 	var label := Label.new()
-	label.text = "CLASSES -- " + selected_species.display_name.to_upper()
+	label.text = "CHOOSE A CLASS -- " + selected_species.display_name.to_upper()
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
-	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	_class_header = label
 	list_container.add_child(label)
-	list_container.move_child(label, 0)
+	# The list starts with a flexible spacer, so the header and cards sit
+	# after it and the whole group stays centred when it fits.
+	list_container.move_child(label, 1)
 	_build_presentation_row()
 
 	var all_classes := CharacterData.get_available_classes_for_species(selected_species_id)
@@ -439,7 +441,7 @@ func _build_presentation_row() -> void:
 				"wear the %s %s body" % [ptype, selected_species.display_name if selected_species else selected_species_id])
 		btn.button_pressed = ptype == selected_body_type and not btn.disabled
 	list_container.add_child(wrap)
-	list_container.move_child(wrap, 1)
+	list_container.move_child(wrap, 2)
 	_presentation_row = wrap
 
 
@@ -549,7 +551,9 @@ func _on_class_selected(class_id: String) -> void:
 		if cls == null or btn == null or not (btn is Button):
 			continue
 		var chosen: bool = String(cls.id) == class_id
-		(btn as Button).text = "Selected" if chosen else "Select"
+		var button := btn as Button
+		button.text = "Selected" if chosen else "Select"
+		button.theme_type_variation = "PrimaryButton" if chosen else "GhostButton"
 	_refresh_selection_summary()
 
 
@@ -690,6 +694,7 @@ func _apply_button_styles() -> void:
 	UIStyles.apply_cta_button(play_button)
 	back_button.custom_minimum_size = Vector2(180, 64)
 	UIStyles.ensure_theme(back_button)
+	back_button.theme_type_variation = "GhostButton"
 	back_button.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
 
 func _on_back_pressed() -> void:

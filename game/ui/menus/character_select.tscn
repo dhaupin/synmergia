@@ -25,9 +25,9 @@ anchor_right = 1.0
 offset_top = 24.0
 offset_bottom = 72.0
 grow_horizontal = 2
-theme_override_colors/font_color = Color(0.95, 0.9, 0.8, 1)
+theme_type_variation = "DisplayLabel"
 theme_override_font_sizes/font_size = 24
-text = "Choose Your Path"
+text = "Create Your Hero"
 horizontal_alignment = 1
 
 [node name="SpeciesLabel" type="Label" parent="."]
@@ -37,9 +37,9 @@ anchor_right = 1.0
 offset_top = 88.0
 offset_bottom = 116.0
 grow_horizontal = 2
-theme_override_colors/font_color = Color(0.7, 0.65, 0.6, 1)
-theme_override_font_sizes/font_size = 24
-text = "SPECIES"
+theme_type_variation = "MutedLabel"
+theme_override_font_sizes/font_size = 16
+text = "CHOOSE A SPECIES"
 horizontal_alignment = 1
 
 [node name="SpeciesScroll" type="ScrollContainer" parent="."]
@@ -59,6 +59,11 @@ vertical_scroll_mode = 1
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="TopSpacer" type="Control" parent="SpeciesScroll/List"]
+layout_mode = 2
+size_flags_vertical = 3
 
 [node name="SpeciesContainer" type="HFlowContainer" parent="SpeciesScroll/List"]
 layout_mode = 2
@@ -66,6 +71,10 @@ size_flags_horizontal = 3
 alignment = 1
 theme_override_constants/h_separation = 24
 theme_override_constants/v_separation = 16
+
+[node name="BottomSpacer" type="Control" parent="SpeciesScroll/List"]
+layout_mode = 2
+size_flags_vertical = 3
 
 [node name="BackButton" type="Button" parent="."]
 layout_mode = 1
@@ -79,6 +88,7 @@ offset_top = -76.0
 offset_right = 204.0
 offset_bottom = -12.0
 grow_vertical = 0
+theme_type_variation = "GhostButton"
 text = "Back"
 
 [node name="PlayButton" type="Button" parent="."]
@@ -94,4 +104,5 @@ offset_right = -24.0
 offset_bottom = -12.0
 grow_horizontal = 0
 grow_vertical = 0
+theme_type_variation = "PrimaryButton"
 text = "Enter World"
