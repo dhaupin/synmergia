@@ -5,7 +5,7 @@
 [node name="ClassCard" type="PanelContainer"]
 custom_minimum_size = Vector2(260, 380)
 size_flags_horizontal = 4
-size_flags_vertical = 4
+size_flags_vertical = 0
 theme_type_variation = "CardPanel"
 script = ExtResource("1")
 
@@ -39,17 +39,24 @@ layout_mode = 2
 [node name="ResourceLabel" type="Label" parent="Margin/VBox"]
 layout_mode = 2
 theme_type_variation = "CaptionLabel"
+theme_override_font_sizes/font_size = 12
 text = "Resource: STAMINA"
 
 [node name="ArmorLabel" type="Label" parent="Margin/VBox"]
 layout_mode = 2
 theme_type_variation = "CaptionLabel"
+theme_override_font_sizes/font_size = 12
 text = "Armor: Mail / Plate"
 
 [node name="SkillsLabel" type="Label" parent="Margin/VBox"]
 layout_mode = 2
 theme_type_variation = "CaptionLabel"
+theme_override_font_sizes/font_size = 12
 text = "Skills: 6 unlocked"
+
+[node name="Push" type="Control" parent="Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
 
 [node name="SelectBtn" type="Button" parent="Margin/VBox"]
 custom_minimum_size = Vector2(0, 44)

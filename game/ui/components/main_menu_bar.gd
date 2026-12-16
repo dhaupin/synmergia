@@ -174,7 +174,7 @@ func _apply_frame_law() -> void:
 	if _settings_button != null and is_instance_valid(_settings_button):
 		_settings_button.custom_minimum_size = Vector2(chip, chip)
 	if _avatar_button != null and is_instance_valid(_avatar_button):
-		_avatar_button.custom_minimum_size = Vector2(maxf(180.0, chip), chip)
+		_avatar_button.custom_minimum_size = Vector2(maxf(150.0, chip), chip)
 	if _expanded_panel != null and is_instance_valid(_expanded_panel):
 		var seat: Vector2 = panel_seat(inset, chip)
 		_expanded_panel.offset_left = seat.x
@@ -413,7 +413,7 @@ func _create_icon_button(text: String, name: String, tooltip: String) -> Button:
 	btn.focus_mode = Control.FOCUS_ALL
 
 	# A menu-bar stop is a HUD chip over the world: one factory, one alpha.
-	UIStyles.apply_overlay_button(btn, UIStyles.COLORS.border_highlight, 2, "sm", "xs")
+	UIStyles.apply_overlay_button(btn, UIStyles.COLORS.border, 1, "sm", "xs")
 	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	btn.clip_text = true
 	btn.add_theme_color_override("font_color", _get_color("text_primary", UIStyles.COLORS.text_primary))
@@ -427,12 +427,12 @@ func _create_avatar_button() -> Button:
 	btn.name = "avatar_button"
 	UIStyles.apply_accessibility(btn, "Character sheet", "Opens your character sheet", Control.FOCUS_ALL)
 	var chip: float = chip_size()
-	btn.custom_minimum_size = Vector2(maxf(180.0, chip), chip)
+	btn.custom_minimum_size = Vector2(maxf(150.0, chip), chip)
 	btn.toggle_mode = false
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.clip_contents = true
 	# The gold-bordered chip: the avatar is the identity stop of the same bar.
-	UIStyles.apply_overlay_button(btn, UIStyles.COLORS.accent_gold, 2, "sm", "xs")
+	UIStyles.apply_overlay_button(btn, UIStyles.COLORS.accent_gold, 1, "sm", "xs")
 
 	# Avatar content: icon + name + level
 	var hbox := HBoxContainer.new()

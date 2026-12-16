@@ -443,12 +443,19 @@ func _setup_inventory_tab() -> void:
 	grid.name = "InventoryGrid"
 	grid.columns = 5
 	grid.custom_minimum_size.y = 300
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", UIStyles.space("sm"))
+	grid.add_theme_constant_override("v_separation", UIStyles.space("sm"))
 	vbox.add_child(grid)
 
 	# Create 20 inventory slots
 	for i in range(20):
 		var slot := _create_inventory_slot(i)
 		grid.add_child(slot)
+
+	# The bag summary sits on its own rule, like the derived-stats block.
+	var rule := HSeparator.new()
+	vbox.add_child(rule)
 
 	# Gold display
 	var gold_row := HBoxContainer.new()
@@ -458,14 +465,23 @@ func _setup_inventory_tab() -> void:
 	var gold_label := Label.new()
 	gold_label.text = "Gold: 0"
 	gold_label.name = "GoldLabel"
+	gold_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gold_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	gold_row.add_child(gold_label)
 
-	# Stats summary
+	# Stats summary, aligned to the far edge so the row reads as two columns.
 	var stats_label := Label.new()
 	stats_label.text = "Weight: 0/100"
 	stats_label.name = "WeightLabel"
+	stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	stats_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	gold_row.add_child(stats_label)
+
+	# The actions anchor to the foot of the sheet so the lower half of the bag
+	# tab does not end in a dead block of panel.
+	var push := Control.new()
+	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(push)
 
 	# Quick actions
 	var actions := HBoxContainer.new()
@@ -485,6 +501,7 @@ func _setup_inventory_tab() -> void:
 func _create_inventory_slot(index: int) -> PanelContainer:
 	var slot := PanelContainer.new()
 	slot.custom_minimum_size = Vector2(SLOT_MIN_SIZE, SLOT_MIN_SIZE)
+	slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slot.name = "Slot_%d" % index
 
 	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
@@ -901,11 +918,15 @@ func _setup_stats_tab() -> void:
 	char_name.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	char_header.add_child(char_name)
 
-	# Stats grid (2 columns)
+	# Stats grid (3 columns x 2 rows): six cards fill the sheet's width instead
+	# of leaving the right half of the board empty.
 	var stats_grid := GridContainer.new()
 	stats_grid.name = "GridContainer"
-	stats_grid.columns = 2
-	stats_grid.custom_minimum_size.y = 250
+	stats_grid.columns = 3
+	stats_grid.custom_minimum_size.y = 132
+	stats_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats_grid.add_theme_constant_override("h_separation", UIStyles.space("sm"))
+	stats_grid.add_theme_constant_override("v_separation", UIStyles.space("sm"))
 	vbox.add_child(stats_grid)
 
 	var stats := [
@@ -923,8 +944,10 @@ func _setup_stats_tab() -> void:
 		stats_grid.add_child(stat_card)
 
 	# Derived stats
+	vbox.add_child(HSeparator.new())
 	var derived_label := Label.new()
 	derived_label.text = "Derived Stats"
+	derived_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	derived_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	vbox.add_child(derived_label)
 
@@ -939,7 +962,7 @@ func _setup_stats_tab() -> void:
 
 	for stat in derived:
 		var row := HBoxContainer.new()
-		row.custom_minimum_size.y = 25
+		row.custom_minimum_size.y = 30
 		# The refresh pass finds these rows by name (Derived_<key> + a
 		# child Label named "Value") -- without the names the loop never
 		# matched and every derived stat stayed at "--" forever.
@@ -947,11 +970,13 @@ func _setup_stats_tab() -> void:
 
 		var stat_name := Label.new()
 		stat_name.text = stat.name
+		stat_name.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 		row.add_child(stat_name)
 
 		var val := Label.new()
 		val.name = "Value"
 		val.text = stat.value
+		val.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(val)
 
@@ -960,6 +985,7 @@ func _setup_stats_tab() -> void:
 func _create_stat_card(stat: Dictionary) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(150, 60)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var style := UIStyles.create_panel_style(UIStyles.COLORS.background_dark,
 		UIStyles.COLORS.border,
