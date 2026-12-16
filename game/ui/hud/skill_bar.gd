@@ -251,8 +251,10 @@ func _build_slot(index: int, skill: Variant, keyed: bool = true) -> Button:
 	btn.custom_minimum_size = Vector2(SLOT_W, SLOT_H)
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.tooltip_text = _skill_detail(skill)
-	# A control drawn ON the 3D world is a chip, never a private stylebox.
-	UIStyles.apply_overlay_button(btn, UIStyles.COLORS.accent_gold, 1, "sm", "xs")
+	# A control drawn ON the 3D world is a chip, never a private stylebox. The
+	# plate is slate glass, not gold: twelve gold frames made the bar louder
+	# than the world. Gold stays on the key glyph and the focus/pressed ring.
+	UIStyles.apply_overlay_button(btn, UIStyles.COLORS.border, 1, "sm", "xs")
 
 	var key := Label.new()
 	key.name = "Key"
@@ -260,7 +262,7 @@ func _build_slot(index: int, skill: Variant, keyed: bool = true) -> Button:
 	# number, so the bar never promises a press that casts nothing.
 	key.text = str(index + 1) if keyed else ""
 	key.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
-	key.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
+	key.add_theme_color_override("font_color", UIStyles.COLORS.text_gold)
 	key.position = Vector2(4, 1)
 	key.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(key)

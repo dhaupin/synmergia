@@ -200,11 +200,13 @@ func _setup_content() -> void:
 
 	_deposit_btn = Button.new()
 	_deposit_btn.text = "Deposit"
+	_deposit_btn.theme_type_variation = "PrimaryButton"
 	_deposit_btn.pressed.connect(_on_deposit)
 	action_row.add_child(_deposit_btn)
 
 	_withdraw_btn = Button.new()
 	_withdraw_btn.text = "Withdraw"
+	_withdraw_btn.theme_type_variation = "GoldButton"
 	_withdraw_btn.pressed.connect(_on_withdraw)
 	action_row.add_child(_withdraw_btn)
 

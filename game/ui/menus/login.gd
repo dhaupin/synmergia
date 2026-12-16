@@ -54,10 +54,10 @@ func _apply_styles() -> void:
 	UIStyles.ensure_theme(_login_btn)
 	UIStyles.ensure_theme(_register_btn)
 	UIStyles.ensure_theme(_offline_btn)
-	# One clear hierarchy: sign in is the primary action; creating an account
-	# and the local profile are secondary doors.
+	# One clear hierarchy: sign in is the green primary; creating an account is
+	# the gold alternate door; the local profile is a quiet ghost door.
 	_login_btn.theme_type_variation = "PrimaryButton"
-	_register_btn.theme_type_variation = "GhostButton"
+	_register_btn.theme_type_variation = "GoldButton"
 	_offline_btn.theme_type_variation = "GhostButton"
 	if _error_label != null:
 		_error_label.add_theme_color_override("font_color", UIStyles.COLORS.error)

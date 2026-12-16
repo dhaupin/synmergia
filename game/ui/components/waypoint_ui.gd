@@ -109,7 +109,7 @@ func _setup_ui() -> void:
 	add_child(panel)
 
 	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
-		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 0, "lg", "md"))
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "lg", "md"))
 
 	# Main VBox
 	var main_vbox := VBoxContainer.new()
@@ -141,11 +141,16 @@ func _setup_ui() -> void:
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
 	scroll.name = "Scroll"
 	scroll.custom_minimum_size.y = 400
+	# The empty-state sentence wraps inside the 320 px board. A horizontal
+	# scrollbar would let the list keep its unwrapped width, so the board
+	# stayed narrow and the label wrapped one letter per line.
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main_vbox.add_child(scroll)
 
 	waypoint_list = VBoxContainer.new()
 	waypoint_list.name = "WaypointList"
 	waypoint_list.custom_minimum_size.y = 380
+	waypoint_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(waypoint_list)
 
 	# Buttons
@@ -153,10 +158,12 @@ func _setup_ui() -> void:
 	btn_hbox.name = "ButtonHBox"
 	create_btn = Button.new()
 	create_btn.text = "+ New Waypoint"
+	create_btn.theme_type_variation = "GoldButton"
 	create_btn.pressed.connect(_on_create_pressed)
 	btn_hbox.add_child(create_btn)
 	clear_btn = Button.new()
 	clear_btn.text = "Clear All"
+	clear_btn.theme_type_variation = "DangerButton"
 	clear_btn.pressed.connect(_on_clear_pressed)
 	btn_hbox.add_child(clear_btn)
 	main_vbox.add_child(btn_hbox)
@@ -204,10 +211,12 @@ func _setup_edit_panel() -> void:
 	var edit_btn_hbox := HBoxContainer.new()
 	save_btn = Button.new()
 	save_btn.text = "Save"
+	save_btn.theme_type_variation = "PrimaryButton"
 	save_btn.pressed.connect(_on_save_pressed)
 	edit_btn_hbox.add_child(save_btn)
 	cancel_btn = Button.new()
 	cancel_btn.text = "Cancel"
+	cancel_btn.theme_type_variation = "GhostButton"
 	cancel_btn.pressed.connect(_on_cancel_edit)
 	edit_btn_hbox.add_child(cancel_btn)
 	edit_vbox.add_child(edit_btn_hbox)
@@ -250,10 +259,12 @@ func _setup_create_panel() -> void:
 	var create_btn_hbox := HBoxContainer.new()
 	create_save_btn = Button.new()
 	create_save_btn.text = "Create"
+	create_save_btn.theme_type_variation = "PrimaryButton"
 	create_save_btn.pressed.connect(_on_create_save_pressed)
 	create_btn_hbox.add_child(create_save_btn)
 	create_cancel_btn = Button.new()
 	create_cancel_btn.text = "Cancel"
+	create_cancel_btn.theme_type_variation = "GhostButton"
 	create_cancel_btn.pressed.connect(_on_cancel_create)
 	create_btn_hbox.add_child(create_cancel_btn)
 	create_vbox.add_child(create_btn_hbox)
@@ -305,6 +316,11 @@ func _refresh_waypoint_list() -> void:
 		var empty := Label.new()
 		empty.text = "No waypoints.\nClick 'New Waypoint' to create one at your current location."
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		# The sentence is wider than the 320 px board. Without wrapping its
+		# minimum width grew the PanelContainer past the right edge of a
+		# 1280x720 frame (the empty state was cut off mid-sentence).
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		waypoint_list.add_child(empty)
 		return
 

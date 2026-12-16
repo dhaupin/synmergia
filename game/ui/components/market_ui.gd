@@ -195,6 +195,7 @@ func _setup_content() -> void:
 	sell_row.add_child(_price)
 	var list_btn := create_accessible_button("List it", "Offer the chosen item at this price")
 	list_btn.name = "ListButton"
+	list_btn.theme_type_variation = "GoldButton"
 	list_btn.pressed.connect(_on_list_pressed)
 	sell_row.add_child(list_btn)
 
@@ -221,6 +222,7 @@ func _setup_content() -> void:
 	proceeds_row.add_child(_proceeds)
 	var collect_btn := create_accessible_button("Collect", "Take the gold your sales have earned")
 	collect_btn.name = "CollectButton"
+	collect_btn.theme_type_variation = "GoldButton"
 	collect_btn.pressed.connect(_on_collect_pressed)
 	proceeds_row.add_child(collect_btn)
 
@@ -330,6 +332,7 @@ func _listing_row(row: Dictionary) -> Control:
 
 	var buy_btn := create_accessible_button("Buy", "Buy %s for %d gold" % [str(row["item_name"]), int(row["price"])])
 	buy_btn.name = "Buy_%s" % str(row["id"])
+	buy_btn.theme_type_variation = "PrimaryButton"
 	buy_btn.pressed.connect(_on_buy_pressed.bind(str(row["id"])))
 	line.add_child(buy_btn)
 	return line
@@ -355,6 +358,7 @@ func _mine_row(row: Dictionary) -> Control:
 
 	var cancel_btn := create_accessible_button("Take down", "Return %s to your bag" % str(row["item_name"]))
 	cancel_btn.name = "Cancel_%s" % str(row["id"])
+	cancel_btn.theme_type_variation = "GhostButton"
 	cancel_btn.pressed.connect(_on_cancel_pressed.bind(str(row["id"])))
 	line.add_child(cancel_btn)
 	return line

@@ -15,6 +15,12 @@ func _partyservice() -> Node:
 
 var _members_list: ItemList
 var _pending_list: ItemList
+var _members_label: Label
+var _pending_label: Label
+var _party_empty: CenterContainer
+var _invite_btn: Button
+var _leave_btn: Button
+var _disband_btn: Button
 
 signal closed()  # Alias of panel_closed for back-compat.
 
@@ -86,74 +92,124 @@ func _setup_base_panel() -> PanelContainer:
 		UIStyles.create_panel_style(UIStyles.COLORS.background_dark))
 	return panel
 
+## Centre the board in the canvas. Without this the pane sat flush in the
+## top-left corner over the HUD.
+func _seat_in_canvas() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	seat_board(Vector2(350, 450))
+
+## A centered empty card instead of a lone line at the top of a blank list.
+func _make_empty_state(title_text: String, hint_text: String) -> CenterContainer:
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card := PanelContainer.new()
+	card.theme_type_variation = "CardPanel"
+	card.custom_minimum_size.x = 260.0
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	card.add_child(box)
+	var title := Label.new()
+	title.text = title_text
+	UIStyles.apply_panel_title(title)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var hint := Label.new()
+	hint.text = hint_text
+	hint.theme_type_variation = "CaptionLabel"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	box.add_child(hint)
+	return center
+
 func _setup_content() -> void:
 	var main := add_content_to_panel(get_panel())
 
-	var members_label := Label.new()
-	members_label.text = "Members"
-	members_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	main.add_child(members_label)
+	_members_label = Label.new()
+	_members_label.text = "Members"
+	_members_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	main.add_child(_members_label)
 
 	_members_list = ItemList.new()
 	_members_list.custom_minimum_size.y = 200
 	main.add_child(_members_list)
 
-	var pending_label := Label.new()
-	pending_label.text = "Pending Invites"
-	pending_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	main.add_child(pending_label)
+	_pending_label = Label.new()
+	_pending_label.text = "Pending Invites"
+	_pending_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	main.add_child(_pending_label)
 
 	_pending_list = ItemList.new()
 	_pending_list.custom_minimum_size.y = 100
 	main.add_child(_pending_list)
 
+	_party_empty = _make_empty_state("No party yet",
+		"Invite a player to start a party.")
+	_party_empty.visible = false
+	main.add_child(_party_empty)
+
 	var btn_row := HBoxContainer.new()
 	main.add_child(btn_row)
 
-	var invite_btn := Button.new()
-	invite_btn.text = "Invite"
-	invite_btn.pressed.connect(_on_invite)
-	btn_row.add_child(invite_btn)
+	_invite_btn = Button.new()
+	_invite_btn.text = "Invite"
+	_invite_btn.theme_type_variation = "GoldButton"
+	_invite_btn.pressed.connect(_on_invite)
+	btn_row.add_child(_invite_btn)
 
-	var leave_btn := Button.new()
-	leave_btn.text = "Leave"
-	leave_btn.theme_type_variation = "DangerButton"
-	leave_btn.pressed.connect(_on_leave)
-	btn_row.add_child(leave_btn)
+	_leave_btn = Button.new()
+	_leave_btn.text = "Leave"
+	_leave_btn.theme_type_variation = "DangerButton"
+	_leave_btn.pressed.connect(_on_leave)
+	btn_row.add_child(_leave_btn)
 
-	var disband_btn := Button.new()
-	disband_btn.text = "Disband"
-	disband_btn.theme_type_variation = "DangerButton"
-	disband_btn.pressed.connect(_on_disband)
-	btn_row.add_child(disband_btn)
+	_disband_btn = Button.new()
+	_disband_btn.text = "Disband"
+	_disband_btn.theme_type_variation = "DangerButton"
+	_disband_btn.pressed.connect(_on_disband)
+	btn_row.add_child(_disband_btn)
 
 func _on_open() -> void:
+	_seat_in_canvas()
 	_refresh_all()
 
 func refresh() -> void:
 	_refresh_all()
 
+func _in_party() -> bool:
+	if not _partyservice():
+		return false
+	var party_data: Dictionary = _partyservice().get_player_party(_player_id)
+	return not party_data.is_empty() and str(party_data.get("id", "")) != ""
+
 func _refresh_all() -> void:
+	var in_party: bool = _in_party()
+	_members_label.visible = in_party
+	_members_list.visible = in_party
+	_pending_label.visible = in_party
+	_pending_list.visible = in_party
+	_party_empty.visible = not in_party
 	_refresh_members()
 	_refresh_pending()
+	_leave_btn.disabled = not in_party
+	_disband_btn.disabled = not in_party
+	var no_party_hint := "" if in_party else "Join or start a party first."
+	_leave_btn.tooltip_text = no_party_hint
+	_disband_btn.tooltip_text = no_party_hint
 
 func _refresh_members() -> void:
 	if not _members_list:
 		return
 	_members_list.clear()
-	if not _partyservice():
+	if not _in_party():
 		return
 
 	var party_data: Dictionary = _partyservice().get_player_party(_player_id)
-	if party_data.is_empty():
-		_members_list.add_item("Not in a party")
-		return
-
-	var party_id: String = party_data.get("id", "")
-	if party_id == "":
-		_members_list.add_item("Not in a party")
-		return
-
+	var party_id: String = str(party_data.get("id", ""))
 	var members: Array = _partyservice().get_party_member_details(party_id)
 	for member in members:
 		var member_data: Dictionary = member
@@ -169,17 +225,11 @@ func _refresh_pending() -> void:
 	if not _pending_list:
 		return
 	_pending_list.clear()
-	if not _partyservice():
+	if not _in_party():
 		return
 
 	var party_data: Dictionary = _partyservice().get_player_party(_player_id)
-	if party_data.is_empty():
-		return
-
-	var party_id: String = party_data.get("id", "")
-	if party_id == "":
-		return
-
+	var party_id: String = str(party_data.get("id", ""))
 	var pending: Array = _partyservice().get_pending_invites(party_id)
 	for p in pending:
 		var pending_data: Dictionary = p

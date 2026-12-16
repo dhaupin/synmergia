@@ -81,7 +81,7 @@ func _setup_content() -> void:
 	var row := UIStyles.create_tab_row(categories, _on_category_selected)
 	for child in row.get_children():
 		if child is Button:
-			child.custom_minimum_size.x = 70
+			child.custom_minimum_size.x = 60
 	filter_hbox.add_child(row)
 
 	# Scroll area

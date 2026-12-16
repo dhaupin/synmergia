@@ -374,6 +374,7 @@ func _setup_content() -> void:
 
 	var use_btn := Button.new()
 	use_btn.text = "Use"
+	use_btn.theme_type_variation = "PrimaryButton"
 	use_btn.custom_minimum_size.y = UIStyles.tap_floor()
 	use_btn.focus_mode = Control.FOCUS_ALL
 	use_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
@@ -382,6 +383,7 @@ func _setup_content() -> void:
 
 	var equip_btn := Button.new()
 	equip_btn.text = "Equip"
+	equip_btn.theme_type_variation = "GoldButton"
 	equip_btn.custom_minimum_size.y = UIStyles.tap_floor()
 	equip_btn.focus_mode = Control.FOCUS_ALL
 	equip_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())

@@ -95,7 +95,11 @@ func _probe_main_menu() -> void:
 	list.add_item("Row two")
 	var box: Node = menu.get_node("MenuButtons")
 	box.add_child(list)
-	box.move_child(list, 1)
+	# Put the probe between Start and Quit in the TREE. A fixed index 1 assumed
+	# Start was the first child, but the title screen now carries a tagline and
+	# runtime logo banner above it; index 1 sat BEFORE Start and the ring (which
+	# follows tree order) rightly moved Start -> Quit.
+	box.move_child(list, start.get_index() + 1)
 	await _frames(2)
 	start.grab_focus()
 	await _press_tab()

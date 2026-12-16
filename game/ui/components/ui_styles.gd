@@ -25,11 +25,13 @@ const COLORS := {
 	"text_disabled": Color(0.55, 0.55, 0.55),
 	"accent": Color(0.6, 0.4, 0.2),
 	"accent_gold": Color(1, 0.8, 0.2),
-	# Synmergia brand green (the logo banner mint, play-test round 8):
-	# the primary CTA color across the flow screens (Start, Enter World).
-	"accent_green": Color(0.36, 0.78, 0.58),
-	"accent_green_dark": Color(0.24, 0.58, 0.42),
-	"accent_green_deep": Color(0.14, 0.36, 0.26),
+	# Synmergia emerald: the primary CTA fill across the flow screens (Start,
+	# Login, Play, Enter World). Deeper and less pastel than the old mint, so
+	# a green CTA sits beside gold and red as a family instead of reading as
+	# a default template button.
+	"accent_green": Color(0.22, 0.69, 0.48),
+	"accent_green_dark": Color(0.15, 0.50, 0.35),
+	"accent_green_deep": Color(0.09, 0.30, 0.21),
 	"success": Color(0.2, 0.8, 0.3),
 	"error": Color(1, 0.3, 0.3),
 	"warning": Color(1, 0.8, 0.2),
