@@ -742,6 +742,9 @@ func _ensure_chart() -> void:
 
 func _run_chart_bake() -> void:
 	var img := Image.create(_bake_size, _bake_size, false, Image.FORMAT_RGB8)
+	# RGB8 zeroes are OPAQUE BLACK. Start from the placeholder's deep ocean so
+	# an un-baked row can never read as a black hole in the map.
+	img.fill(Color(0.07, 0.20, 0.30))
 	_canvas_image = img
 	await WorldChart.build(get_tree(), _seed_bytes, _bake_size, _on_chart_chunk, img)
 	_generating = false
@@ -991,6 +994,11 @@ func _flat_uv_from_screen(screen_pos: Vector2) -> Vector2:
 func _request_globe_fold(full: bool) -> void:
 	if not _globe_mode or _canvas_image == null or _map_texture == null:
 		return
+	# A runtime chart bake fills an RGB8 image row by row. Folding it before
+	# the last row lands samples the un-baked rows, which RGB8 zeroes render
+	# as opaque BLACK. Wait for _install_chart to request the finished fold.
+	if _generating or _placeholder_active:
+		return
 	if _globe_generating:
 		_globe_dirty = true
 		_globe_dirty_full = _globe_dirty_full or full
@@ -1002,38 +1010,82 @@ func _request_globe_fold(full: bool) -> void:
 	_fold_globe(full, _globe_gen, _globe_lat, _globe_lon, _globe_zoom)
 
 
-func _fold_globe(full: bool, gen: int, c_lat: float, c_lon: float, zoom: float) -> void:
-	var px: int = GLOBE_FULL if full else GLOBE_PREVIEW
+## Paint rows [row_start, row_end) of the orthographic cap into `img`.
+## Shared by the synchronous preview and the chunked full-resolution fold so
+## both run the ONE projection/palette law.
+func _fold_globe_rows(img: Image, px: int, row_start: int, row_end: int,
+		c_lat: float, c_lon: float, zoom: float) -> void:
 	var basis := _basis_for(c_lat, c_lon)
 	var n: Vector3 = basis[0]
 	var e: Vector3 = basis[1]
 	var up: Vector3 = basis[2]
 	var sin_max: float = sin(_theta_max(zoom))
-	var img := Image.create(px, px, false, Image.FORMAT_RGBA8)
 	var half: float = float(px) * 0.5
+	for py in range(row_start, row_end):
+		var dy: float = (half - (float(py) + 0.5)) / half
+		for pxi in range(px):
+			var dx: float = ((float(pxi) + 0.5) - half) / half
+			var r2: float = dx * dx + dy * dy
+			if r2 > 1.0:
+				img.set_pixel(pxi, py, Color.TRANSPARENT)
+				continue
+			var r: float = sqrt(r2)
+			var sin_t: float = r * sin_max
+			var cos_t: float = sqrt(maxf(0.0, 1.0 - sin_t * sin_t))
+			var d: Vector3 = n
+			if r > 0.0001:
+				d = (n * cos_t + (e * dx + up * dy) * (sin_t / r)).normalized()
+			var lat: float = rad_to_deg(asin(clampf(d.y, -1.0, 1.0)))
+			var lon: float = rad_to_deg(atan2(d.z, d.x))
+			var col: Color = WorldChart.sample(_canvas_image, (lon + 180.0) / 360.0, (90.0 - lat) / 180.0)
+			# Limb shading reads the disk as a sphere, not a sticker.
+			var shade: float = 0.55 + 0.45 * cos_t
+			img.set_pixel(pxi, py, Color(col.r * shade, col.g * shade, col.b * shade, 1.0))
+
+
+## A complete, cheap disk built in one call. It is committed as one texture so
+## the map never shows a half-painted (transparent or black) disk while the
+## full-resolution fold walks its rows across frames.
+func _render_globe_image(px: int, c_lat: float, c_lon: float, zoom: float) -> Image:
+	var img := Image.create(px, px, false, Image.FORMAT_RGBA8)
+	_fold_globe_rows(img, px, 0, px, c_lat, c_lon, zoom)
+	return img
+
+
+func _commit_globe_image(img: Image) -> void:
+	_globe_image = img
+	_globe_texture = ImageTexture.create_from_image(img)
+	_map_texture.texture = _globe_texture
+	_position_player_marker()
+	_position_entity_markers()
+
+
+func _fold_globe(full: bool, gen: int, c_lat: float, c_lon: float, zoom: float) -> void:
+	if not full:
+		# Preview folds are synchronous: one complete 160 px disk paints at
+		# once, so spinning zooms stay readable on a slow (software WebGL) host.
+		_commit_globe_image(_render_globe_image(GLOBE_PREVIEW, c_lat, c_lon, zoom))
+		_globe_generating = false
+		_globe_folded = Vector3(c_lat, c_lon, zoom)
+		if _globe_dirty or absf(c_lat - _globe_lat) > 0.001 or absf(c_lon - _globe_lon) > 0.001 \
+				or absf(zoom - _globe_zoom) > 0.001:
+			_request_globe_fold(_globe_dirty_full)
+		return
+	# Full fold: show a complete preview first, then build the 512 px disk into
+	# a private image and swap it in ONLY once every row is painted.
+	var current := Vector3(c_lat, c_lon, zoom)
+	if _globe_texture == null or _globe_folded.distance_to(current) > 0.001:
+		var preview := _render_globe_image(GLOBE_PREVIEW, c_lat, c_lon, zoom)
+		if gen != _globe_gen or not is_inside_tree():
+			_globe_generating = false
+			return
+		_commit_globe_image(preview)
+	var px: int = GLOBE_FULL
+	var img := Image.create(px, px, false, Image.FORMAT_RGBA8)
 	var row: int = 0
 	while row < px:
 		var last: int = mini(row + GLOBE_ROWS_PER_CHUNK, px)
-		for py in range(row, last):
-			var dy: float = (half - (float(py) + 0.5)) / half
-			for pxi in range(px):
-				var dx: float = ((float(pxi) + 0.5) - half) / half
-				var r2: float = dx * dx + dy * dy
-				if r2 > 1.0:
-					img.set_pixel(pxi, py, Color.TRANSPARENT)
-					continue
-				var r: float = sqrt(r2)
-				var sin_t: float = r * sin_max
-				var cos_t: float = sqrt(maxf(0.0, 1.0 - sin_t * sin_t))
-				var d: Vector3 = n
-				if r > 0.0001:
-					d = (n * cos_t + (e * dx + up * dy) * (sin_t / r)).normalized()
-				var lat: float = rad_to_deg(asin(clampf(d.y, -1.0, 1.0)))
-				var lon: float = rad_to_deg(atan2(d.z, d.x))
-				var col: Color = WorldChart.sample(_canvas_image, (lon + 180.0) / 360.0, (90.0 - lat) / 180.0)
-				# Limb shading reads the disk as a sphere, not a sticker.
-				var shade: float = 0.55 + 0.45 * cos_t
-				img.set_pixel(pxi, py, Color(col.r * shade, col.g * shade, col.b * shade, 1.0))
+		_fold_globe_rows(img, px, row, last, c_lat, c_lon, zoom)
 		row = last
 		if gen != _globe_gen or not is_inside_tree():
 			_globe_generating = false
@@ -1041,12 +1093,8 @@ func _fold_globe(full: bool, gen: int, c_lat: float, c_lon: float, zoom: float) 
 		if _minimap_mode or not _globe_mode:
 			_globe_generating = false
 			return
-		_globe_image = img
-		_globe_texture = ImageTexture.create_from_image(img)
-		_map_texture.texture = _globe_texture
-		_position_player_marker()
-		_position_entity_markers()
 		await get_tree().process_frame
+	_commit_globe_image(img)
 	_globe_generating = false
 	_globe_folded = Vector3(c_lat, c_lon, zoom)
 	# The camera moved while this fold ran: coalesce exactly one more pass.

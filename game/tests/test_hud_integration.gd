@@ -9,19 +9,15 @@ func _initialize() -> void:
 	print("--- HUD INTEGRATION TEST ---")
 	# Wait one frame so all autoloads finish _ready.
 	await process_frame
-	# Switch to character select so the menu loads.
 	var gm: Node = root.get_node_or_null("GameManager")
 	if not gm:
 		_fail("GameManager autoload missing")
 		return
-	gm.change_state(gm.GameState.CHARACTER_SELECT)
-	await process_frame
-	await process_frame
-	gm.change_state(gm.GameState.PLAYING)
-	# change_scene_to_file defers the swap to a subsequent idle frame,
-	# so wait two frames to let the world scene actually attach.
-	await process_frame
-	await process_frame
+	# Do NOT drive GameManager through CHARACTER_SELECT/PLAYING here: those
+	# handlers start an async threaded load of globe_world.tscn, and this
+	# headless test quits before that load completes, so Godot prints a
+	# shutdown Parse Error for the in-flight scene. The HUD is exercised
+	# directly through the headless fallback below.
 	_world = root.get_node_or_null("WorldPlayable")
 	if not _world:
 		# Headless mode: manually set up HUD

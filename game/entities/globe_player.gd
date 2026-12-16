@@ -1698,11 +1698,19 @@ func _place_camera_pivot(up: Vector3, north: Vector3, east: Vector3) -> void:
 		var seat: Camera3D = pivot.get_node_or_null("Camera3D")
 		if seat != null and seat.position == CAMERA_SEAT:
 			seat.position = MOUNT_CAMERA_SEAT
+	var seat_basis: Basis = Basis(east, up, -north)
+	var heading_basis: Basis = seat_basis.rotated(up, look_yaw)
 	var xform: Transform3D = pivot.global_transform
-	xform.basis = Basis(east, up, -north)
-	xform.basis = xform.basis.rotated(up, look_yaw)
+	xform.basis = heading_basis
 	xform.basis = xform.basis.rotated(xform.basis.x, look_pitch)
 	pivot.global_transform = xform
+	# HERO FACING: the body shares the camera's horizontal heading, so the
+	# hero faces away from the camera and faces the village at spawn. The
+	# body root used to keep its first seat orientation (world -Z projected
+	# onto the tangent), which on the equator spawn is 90 deg off local
+	# north -- the mounted model read as sideways whenever the camera looked
+	# north. One heading basis for the pivot and the body, no roll, no tilt.
+	global_transform.basis = heading_basis
 
 
 ## -- Climb internals ---------------------------------------------------
@@ -3002,7 +3010,7 @@ func _nearest_in_group(group: String) -> Node3D:
 func _setup_title_plate() -> void:
 	if not is_inside_tree():
 		return
-	FloatingName.ensure_player(self)
+	_stamp_title_plate()
 	var tree := Engine.get_main_loop() as SceneTree
 	var ts: Node = tree.root.get_node_or_null(NodePath("TitleService")) if tree != null and tree.root else null
 	if ts == null:
@@ -3016,5 +3024,44 @@ func _setup_title_plate() -> void:
 ## know that something changed, so both shapes land here.
 func _on_title_plate_changed(_a: Variant = null, _b: Variant = null, _c: Variant = null) -> void:
 	if is_inside_tree():
-		FloatingName.ensure_player(self)
+		_stamp_title_plate()
+
+
+## Stamp the player's nameplate and drop it by SKIN so it keeps its authored
+## lift above the GROUND (the body origin sits SKIN above the walk surface).
+func _stamp_title_plate() -> void:
+	FloatingName.ensure_player(self)
+	var plate := get_node_or_null("NameLabel") as Label3D
+	if plate != null:
+		plate.position.y -= SKIN
+
+
+## Drop the mounted species model so its boot soles sit on the walk surface.
+## The globe body's origin is its SKIN-radius collision sphere centre, SKIN
+## above the ground, and the player rigs' bind pose starts the soles ~0.2 m
+## above the armature origin (test_model_orientation records that allowance).
+## Measure the model's own lowest local point and place it at local y = -SKIN.
+## Height only -- the seat's radial basis and the model's yaw stay untouched.
+func _seat_species_model(root: Node3D) -> void:
+	if root == null:
+		return
+	root.position = Vector3.ZERO
+	var lowest: float = INF
+	var to_self: Transform3D = global_transform.affine_inverse()
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is MeshInstance3D and (n as MeshInstance3D).is_visible_in_tree():
+			var mi := n as MeshInstance3D
+			var ab: AABB = mi.get_aabb()
+			var xform: Transform3D = to_self * mi.global_transform
+			for xi in [ab.position.x, ab.end.x]:
+				for yi in [ab.position.y, ab.end.y]:
+					for zi in [ab.position.z, ab.end.z]:
+						var p: Vector3 = xform * Vector3(xi, yi, zi)
+						lowest = minf(lowest, p.y)
+	if lowest != INF:
+		root.position = Vector3(0.0, -SKIN - lowest, 0.0)
 

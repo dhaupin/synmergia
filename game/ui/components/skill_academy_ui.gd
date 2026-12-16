@@ -98,6 +98,10 @@ var _respec_cost_label: Label
 
 var _skill_data: CharacterData = null
 var _inventory_books: Array = []
+## True only for the open() that follows open_with_context(): the caller
+## already handed us the live sheet and books, so _on_open must not replace
+## them with a second lookup.
+var _context_from_caller: bool = false
 
 var _npc_position: Vector3 = Vector3.ZERO
 var _proximity_enabled: bool = false
@@ -1058,6 +1062,7 @@ func _refresh_all() -> void:
 	_refresh_books_tab()
 	_refresh_upgrade_tab()
 	_refresh_signature_tab()
+	_refresh_stats_tab()
 	_refresh_respec_tab()
 	_refresh_footer()
 
@@ -1101,7 +1106,34 @@ func _get_local_player() -> Node:
 
 
 func _on_open() -> void:
+	# MenuManager opens panels through open(player_id) and does NOT call
+	# load_player_context(); the globe body's own door calls
+	# open_with_context(). Resolve the live sheet on the menu door too, or
+	# every tab opens empty because _skill_data stays null.
+	var from_caller: bool = _context_from_caller
+	_context_from_caller = false
+	if not from_caller or not is_instance_valid(_skill_data):
+		var pid: String = _resolve_context_player_id()
+		load_player_context(pid)
 	_refresh_all()
+
+
+func _resolve_context_player_id() -> String:
+	if _player_id != "":
+		return _player_id
+	if _pm() != null and _pm().has_method("get_local_player_id"):
+		_player_id = str(_pm().get_local_player_id())
+	if _player_id == "" and _pm() != null and _pm().has_method("get_local_player"):
+		var local = _pm().get_local_player()
+		if local != null and "entity_id" in local:
+			_player_id = str(local.entity_id)
+	if _player_id == "" and _r_gm() != null:
+		var gm = _r_gm()
+		if "selected_character_data" in gm and gm.selected_character_data != null:
+			var cd = gm.selected_character_data
+			if "character_id" in cd:
+				_player_id = str(cd.character_id)
+	return _player_id
 
 
 func set_npc_proximity(pos: Vector3) -> void:
@@ -1113,6 +1145,7 @@ func open_with_context(player_id: String, skill_data: CharacterData, inventory_b
 	_skill_data = skill_data
 	_inventory_books = inventory_books
 	_selected_skill_id = ""
+	_context_from_caller = true
 	open(player_id)
 
 
@@ -1123,20 +1156,32 @@ func load_player_context(player_id: String) -> void:
 	_skill_data = null
 	_inventory_books = []
 
-	if not _r_gm():
-		return
-
-	var player_entity = _entity_svc().get_entity(player_id)
+	var es = _entity_svc()
+	var player_entity = es.get_entity(player_id) if es != null and es.has_method("get_entity") else null
+	if player_entity == null and _pm() != null and _pm().has_method("get_local_player"):
+		player_entity = _pm().get_local_player()
 	# NOTE: Node has no .has(); use the `in` operator (4.7.2).
-	if player_entity != null and "character_data" in player_entity:
+	if player_entity != null and "character_data" in player_entity and player_entity.character_data != null:
 		_skill_data = player_entity.character_data
+	# A PlayerBase body has no character_data field; the selected sheet is
+	# the same one its door in globe_player reads.
+	if not is_instance_valid(_skill_data):
+		var gm = _r_gm()
+		if gm != null and "selected_character_data" in gm and gm.selected_character_data != null:
+			_skill_data = gm.selected_character_data
 
-	if _inv_svc():
-		# get_player_items() never existed; the registered
-		# InventoryComponent is the authoritative item store.
-		var inv: InventoryComponent = _inv_svc().get_inventory(player_id)
-		if inv != null:
-			var inv_items: Array = inv.get_all_items()
-			for item in inv_items:
-				if item is SkillBook:
-					_inventory_books.append(item)
+	# get_player_items() never existed; the registered InventoryComponent is
+	# the authoritative item store. Fall back to the live body's bag when the
+	# service has no entry for the id yet.
+	var inv = null
+	if _inv_svc() != null and _inv_svc().has_method("get_inventory"):
+		inv = _inv_svc().get_inventory(player_id)
+	if inv == null and player_entity != null and "inventory_component" in player_entity:
+		var comp = player_entity.inventory_component
+		if comp != null and comp.has_method("get_all_items"):
+			inv = comp
+	if inv != null and inv.has_method("get_all_items"):
+		var inv_items: Array = inv.get_all_items()
+		for item in inv_items:
+			if item is SkillBook:
+				_inventory_books.append(item)

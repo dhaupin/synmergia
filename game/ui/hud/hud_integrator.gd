@@ -172,10 +172,9 @@ func _connect_all() -> void:
 				and not EventHub.entity_died.is_connected(_on_entity_died):
 			EventHub.entity_died.connect(_on_entity_died)
 
-	# Chat messages -> ChatUI.
-	if ChatService and ChatService.has_signal("message_received") \
-			and not ChatService.message_received.is_connected(_on_chat_received):
-		ChatService.message_received.connect(_on_chat_received)
+	# Chat messages are displayed by ChatUI's own ChatService listener. This
+	# integrator used to call add_message a second time for every line, so one
+	# system message (an achievement unlock) printed twice in the transcript.
 
 	# Notifications -> CombatLog system messages.
 	if NotificationService:

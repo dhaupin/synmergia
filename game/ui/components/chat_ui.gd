@@ -70,6 +70,8 @@ var _tab_buttons: Dictionary = {}
 const CHAT_WIDTH: int = 400
 const CHAT_HEIGHT: int = 250
 const INPUT_HEIGHT: int = 30
+const TABS_HEIGHT: int = 28
+const VBOX_GAP: int = 4
 
 ## Local player info
 var _player_info_label: Label
@@ -100,6 +102,12 @@ const MARKER_ROOM_PX: float = 14.0
 var _dock_state: int = Dock.COLLAPSED
 var _dock_bar: Button
 var _panel_root: VBoxContainer
+## The expanded body's own backing, so the HUD self frame behind the dock does
+## not show through the tabs and input row. Its alpha follows chat_opacity.
+var _body_backdrop: Panel = null
+## True while this panel is on MenuManager's interaction stack, so the back
+## gesture (ESC / Android back / web back) folds the chat instead of pausing.
+var _dock_interaction: bool = false
 var _latest_preview: String = ""
 var _unread: int = 0
 
@@ -187,7 +195,12 @@ func _apply_transcript_style() -> void:
 	_chat_history.add_theme_font_size_override("default_font_size", size)
 	var bg: Color = UIStyles.COLORS.background_dark
 	bg.a = clampf(_chat_opacity, 0.0, 1.0)
-	_chat_history.add_theme_stylebox_override("normal", UIStyles.create_solid_style(bg))
+	# Inner padding (pad_step "sm", zero border) keeps glyphs off the rounded
+	# edge and clear of the text scrollbar; without it a wrapped line touched
+	# the right edge.
+	_chat_history.add_theme_stylebox_override("normal", UIStyles.create_panel_style(bg, bg, 0, "sm", "sm"))
+	if _body_backdrop != null:
+		_body_backdrop.add_theme_stylebox_override("panel", UIStyles.create_solid_style(bg))
 
 ## 0 = off, 1 = 12-hour, 2 = 24-hour. Returned as the line's plain prefix (it
 ## sits OUTSIDE the channel's BBCode colour span, so it cannot break a tag).
@@ -307,9 +320,22 @@ func _setup_ui() -> void:
 	offset_left = DOCK_MARGIN
 	offset_bottom = -DOCK_MARGIN
 
+	# The expanded body's backing panel (drawn before the body, hidden when
+	# collapsed). Offsets match the body so the dock bar stays uncovered.
+	_body_backdrop = Panel.new()
+	_body_backdrop.name = "ChatBackdrop"
+	_body_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_body_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_body_backdrop.offset_left = 4
+	_body_backdrop.offset_top = 4
+	_body_backdrop.offset_right = -4
+	_body_backdrop.offset_bottom = -(DOCK_HEIGHT + 4)
+	add_child(_body_backdrop)
+
 	# Main container
 	var vbox := VBoxContainer.new()
 	vbox.name = "ChatBody"
+	vbox.add_theme_constant_override("separation", VBOX_GAP)
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vbox.offset_left = 4
 	vbox.offset_top = 4
@@ -322,7 +348,7 @@ func _setup_ui() -> void:
 
 	# Channel tabs
 	_tabs = HBoxContainer.new()
-	_tabs.custom_minimum_size.y = 28
+	_tabs.custom_minimum_size.y = TABS_HEIGHT
 	_tabs.focus_mode = Control.FOCUS_ALL
 	_tabs.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	vbox.add_child(_tabs)
@@ -444,8 +470,16 @@ func _build_dock_bar(parent: Control) -> void:
 func _apply_dock_state(animate: bool) -> void:
 	var collapsed: bool = _dock_state == Dock.COLLAPSED
 	_panel_root.visible = not collapsed
-	var body_height: int = CHAT_HEIGHT + INPUT_HEIGHT + 36
-	var height: int = DOCK_HEIGHT if collapsed else body_height + DOCK_HEIGHT
+	if _body_backdrop != null:
+		_body_backdrop.visible = not collapsed
+	# The expanded rect must contain the body's OWN minimum height (tabs,
+	# transcript, input row and the VBox gaps), or the input row spills into the
+	# dock bar and its lower edge is clipped. Four pixels of body padding sit
+	# above and below the VBox (top offset 4, bottom -(DOCK_HEIGHT + 4)).
+	var body_height: int = int(ceil(_panel_root.get_combined_minimum_size().y))
+	if body_height <= 0:
+		body_height = CHAT_HEIGHT + INPUT_HEIGHT + TABS_HEIGHT + 2 * VBOX_GAP
+	var height: int = DOCK_HEIGHT if collapsed else body_height + DOCK_HEIGHT + 8
 	offset_left = DOCK_MARGIN
 	offset_right = DOCK_MARGIN + CHAT_WIDTH
 	offset_bottom = -DOCK_MARGIN
@@ -457,6 +491,41 @@ func _apply_dock_state(animate: bool) -> void:
 
 func is_collapsed() -> bool:
 	return _dock_state == Dock.COLLAPSED
+
+## The back gesture's close door (MenuManager.request_back_internal).
+func close_modal() -> void:
+	collapse_dock()
+
+## The live MenuManager singleton, or null in a bare probe / script run.
+func _menu_manager() -> Node:
+	var script = load("res://ui/components/menu_manager.gd")
+	if script == null or not ("instance" in script):
+		return null
+	var mm = script.instance
+	if mm != null and is_instance_valid(mm):
+		return mm
+	return null
+
+## Register the expanded dock as a dismissible interaction so ESC / Android
+## back / web back folds it instead of pausing the world. Safe without a
+## MenuManager (the static instance is null and no stack is touched).
+func _set_dock_interaction(active: bool) -> void:
+	if active == _dock_interaction:
+		return
+	var mm := _menu_manager()
+	if mm == null:
+		if not active:
+			_dock_interaction = false
+		return
+	if active and mm.has_method("push_interaction"):
+		mm.call("push_interaction", self)
+		_dock_interaction = true
+	elif not active and mm.has_method("pop_interaction"):
+		mm.call("pop_interaction", self)
+		_dock_interaction = false
+
+func _exit_tree() -> void:
+	_set_dock_interaction(false)
 
 func toggle_dock() -> void:
 	if _dock_state == Dock.COLLAPSED:
@@ -471,6 +540,7 @@ func expand_dock() -> void:
 	_unread = 0
 	_apply_dock_state(true)
 	_refresh_dock_bar()
+	_set_dock_interaction(true)
 	# The bar is the DOOR, the input is the ROOM. Once the bar draws (it used to
 	# be hidden inside the body, so it could never take focus), Enter on it
 	# expanded the dock and left the caret on the door -- a keyboard player had
@@ -480,8 +550,10 @@ func expand_dock() -> void:
 
 func collapse_dock() -> void:
 	if _dock_state == Dock.COLLAPSED:
+		_set_dock_interaction(false)
 		return
 	_dock_state = Dock.COLLAPSED
+	_set_dock_interaction(false)
 	_apply_dock_state(false)
 	_refresh_dock_bar()
 	if _dock_bar:

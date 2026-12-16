@@ -635,11 +635,8 @@ func _create_progress_bar(color: Color) -> PanelContainer:
 	return bar
 
 func _connect_signals() -> void:
-	# ChatService messages
-	var sig_tree := Engine.get_main_loop() as SceneTree
-	var chat_service := sig_tree.root.get_node_or_null(NodePath("ChatService")) if sig_tree and sig_tree.root else null
-	if chat_service:
-		chat_service.message_received.connect(_on_chat_message_received)
+	# ChatService messages are displayed by ChatUI's own listener. A second
+	# listener here added the same line twice to the same transcript.
 	# Text-scale broadcast (round 9): the settings panel emits this and
 	# the HUD widgets refresh live. It was emitted with zero listeners
 	# before -- the broadcast went nowhere.
@@ -1160,6 +1157,14 @@ func request_back_internal() -> void:
 	if not _open_panels.is_empty():
 		_close_top_menu_internal()
 		return
+	# 1b) The expanded chat dock is a HUD overlay, not a panel. It may not be on
+	# the interaction stack yet (or at all in a bare HUD), so the back gesture
+	# folds it here instead of dropping through to the exit question.
+	var chat := _expanded_chat()
+	if chat != null:
+		if chat.has_method("collapse_dock"):
+			chat.call("collapse_dock")
+		return
 	# 2) The expanded menu bar collapses before the exit question.
 	var bar := _find_menu_bar()
 	if bar != null and bar.get("_is_expanded") == true:
@@ -1174,6 +1179,19 @@ func _find_menu_bar() -> Node:
 	if bar != null:
 		return bar
 	return find_child("MainMenuBar", true, false)
+
+## The expanded chat dock, or null when chat is collapsed or absent. ChatUI lives
+## under this manager in the HUD layer but can be mounted elsewhere in a probe
+## (hud_layer.tscn vs a world scene), so fall back to a tree search.
+func _expanded_chat() -> Node:
+	var chat := find_child("ChatUI", true, false)
+	if chat == null:
+		var tree := get_tree()
+		if tree != null and tree.root != null:
+			chat = tree.root.find_child("ChatUI", true, false)
+	if chat == null or not is_instance_valid(chat) or not chat.has_method("is_collapsed"):
+		return null
+	return chat if not bool(chat.is_collapsed()) else null
 
 func _show_exit_confirm() -> void:
 	# The exit question used to be a hand-built copy of the modal (its own dim,
@@ -1355,10 +1373,6 @@ func _update_bar(bar_name: String, current: int, maximum: int, color: Color) -> 
 	var style := fill.get_theme_stylebox("panel")
 	if style:
 		style.bg_color = color
-
-func _on_chat_message_received(sender_id: String, channel: int, message: String, targets: Array) -> void:
-	if _chat_panel and _chat_panel.has_method("add_message"):
-		_chat_panel.add_message(sender_id, channel, message)
 
 func _on_main_menu_panel_requested(panel_id: String) -> void:
 	# Map main menu panel IDs to internal panel names

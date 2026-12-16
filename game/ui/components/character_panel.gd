@@ -1306,6 +1306,18 @@ func _refresh_stats_display() -> void:
 		var gear_bonus2: int = int(gear.get(stat_key, 0))
 		merged[stat_key] = int(totals.get(stat_key, 10)) + gear_bonus2
 	var derived_keys := _char_data.get_derived_stats(merged)
+	# The pools the body really fights with are the LIVE body's, not a
+	# creation-time estimate: the HUD (SelfFrame) reads the same fields, so
+	# the sheet and the HUD cannot disagree (Max Health 200 vs 100/100).
+	# A probe body without these fields keeps the estimate above.
+	if player != null:
+		var comp = player.get("health_component") if "health_component" in player else null
+		if comp != null and is_instance_valid(comp) and "max_health" in comp:
+			derived_keys["max_health"] = int(comp.get("max_health"))
+		elif "max_health" in player:
+			derived_keys["max_health"] = int(player.get("max_health"))
+		if "max_mana" in player:
+			derived_keys["max_mana"] = int(player.get("max_mana"))
 
 	for child in vbox.get_children():
 		if child is HBoxContainer and child.name.begins_with("Derived_"):

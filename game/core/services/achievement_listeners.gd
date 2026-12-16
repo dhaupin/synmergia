@@ -40,54 +40,66 @@ func _ready() -> void:
 ## ============================================================================
 
 func _connect_all() -> void:
+	# Idempotent: _connect_all can be called again by probes or a re-entered
+	# tree, and a second connect would make every event fire twice.
 	var hub := get_node_or_null("/root/EventHub")
 	if hub != null:
-		if hub.has_signal("kill_rewarded"):
+		if hub.has_signal("kill_rewarded") and not hub.kill_rewarded.is_connected(_on_kill_rewarded):
 			hub.kill_rewarded.connect(_on_kill_rewarded)
-		if hub.has_signal("entity_killed"):
+		if hub.has_signal("entity_killed") and not hub.entity_killed.is_connected(_on_entity_killed):
 			hub.entity_killed.connect(_on_entity_killed)
-		if hub.has_signal("ground_loot_picked_up"):
+		if hub.has_signal("ground_loot_picked_up") and not hub.ground_loot_picked_up.is_connected(_on_ground_loot):
 			hub.ground_loot_picked_up.connect(_on_ground_loot)
 
 	var ach := get_node_or_null("/root/AchievementService")
-	if ach != null and ach.has_signal("achievement_unlocked"):
+	if ach != null and ach.has_signal("achievement_unlocked") \
+			and not ach.achievement_unlocked.is_connected(_on_achievement_unlocked):
 		ach.achievement_unlocked.connect(_on_achievement_unlocked)
 
 	var combat := get_node_or_null("/root/CombatSystem")
-	if combat != null and combat.has_signal("skill_executed"):
+	if combat != null and combat.has_signal("skill_executed") \
+			and not combat.skill_executed.is_connected(_on_skill_executed):
 		combat.skill_executed.connect(_on_skill_executed)
 
 	var gm := get_node_or_null("/root/GameManager")
-	if gm != null and gm.has_signal("player_entered_world"):
+	if gm != null and gm.has_signal("player_entered_world") \
+			and not gm.player_entered_world.is_connected(_on_player_entered_world):
 		gm.player_entered_world.connect(_on_player_entered_world)
 
 	var zone := get_node_or_null("/root/ZoneManager")
-	if zone != null and zone.has_signal("player_entered_zone"):
+	if zone != null and zone.has_signal("player_entered_zone") \
+			and not zone.player_entered_zone.is_connected(_on_player_entered_zone):
 		zone.player_entered_zone.connect(_on_player_entered_zone)
 
 	var quest := get_node_or_null("/root/QuestService")
-	if quest != null and quest.has_signal("quest_completed"):
+	if quest != null and quest.has_signal("quest_completed") \
+			and not quest.quest_completed.is_connected(_on_quest_completed):
 		quest.quest_completed.connect(_on_quest_completed)
 
 	var party := get_node_or_null("/root/PartyService")
-	if party != null and party.has_signal("player_joined_party"):
+	if party != null and party.has_signal("player_joined_party") \
+			and not party.player_joined_party.is_connected(_on_party_joined):
 		party.player_joined_party.connect(_on_party_joined)
 
 	var guild := get_node_or_null("/root/GuildService")
-	if guild != null and guild.has_signal("player_joined_guild"):
+	if guild != null and guild.has_signal("player_joined_guild") \
+			and not guild.player_joined_guild.is_connected(_on_guild_joined):
 		guild.player_joined_guild.connect(_on_guild_joined)
 
 	var trade := get_node_or_null("/root/TradeService")
-	if trade != null and trade.has_signal("trade_completed"):
+	if trade != null and trade.has_signal("trade_completed") \
+			and not trade.trade_completed.is_connected(_on_trade_completed):
 		trade.trade_completed.connect(_on_trade_completed)
 
 	var chat := get_node_or_null("/root/ChatService")
-	if chat != null and chat.has_signal("message_received"):
+	if chat != null and chat.has_signal("message_received") \
+			and not chat.message_received.is_connected(_on_chat_message):
 		chat.message_received.connect(_on_chat_message)
 
 	# Woken roads: WaypointService precedes this autoload, so direct connect is safe.
 	var waypoint := get_node_or_null("/root/WaypointService")
-	if waypoint != null and waypoint.has_signal("waypoint_reached"):
+	if waypoint != null and waypoint.has_signal("waypoint_reached") \
+			and not waypoint.waypoint_reached.is_connected(_on_waypoint_reached):
 		waypoint.waypoint_reached.connect(_on_waypoint_reached)
 
 ## ============================================================================
@@ -249,9 +261,9 @@ func _connect_insight_bridge() -> void:
 	sign_svc.insight_recorded.connect(_on_insight_recorded)
 
 ## AchievementService.achievement_unlocked(player_id, achievement_id)
-## Re-toast with the display name; hud_services also fires its own toast,
-## dedupe collapses them. Listeners own presentation strings so the
-## service stays presentation-free.
+## The ONE unlock toast: it resolves the display name here, so the service
+## stays presentation-free. hud_services no longer sends a second toast with
+## a different dedupe key (the old pair was not collapsed by dedupe).
 func _on_achievement_unlocked(player_id: String, achievement_id: String) -> void:
 	var notif := get_node_or_null("/root/NotificationService")
 	if notif == null or not notif.has_method("notify"):

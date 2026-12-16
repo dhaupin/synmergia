@@ -26,6 +26,10 @@ class_name NetLobbyUI
 const DEFAULT_ADDRESS: String = "127.0.0.1"
 const MIN_PORT: int = 1
 const MAX_PORT: int = 65535
+## Authored board size. Seated in the canvas so the panel does not stretch to
+## the canvas height under a CanvasLayer parent (measured 460x2243 in a probe).
+const PANEL_W: float = 460.0
+const PANEL_H: float = 460.0
 
 ## The one door a local cast asks about its intent band. The lobby owns the
 ## only live session in the game, so it arms the gate on host/join and
@@ -62,7 +66,12 @@ func _init() -> void:
 func _ready() -> void:
 	super._ready()
 	set_title("Session")
-	set_panel_size(Vector2(460, 400))
+	set_panel_size(Vector2(PANEL_W, PANEL_H))
+	_seat_in_canvas()
+
+func _seat_in_canvas() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	seat_board(Vector2(PANEL_W, PANEL_H))
 
 
 func _setup_content() -> void:
@@ -77,6 +86,11 @@ func _setup_content() -> void:
 	hint.name = "LobbyHint"
 	hint.text = "Host a session or join one on this machine. Offline play needs neither."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# A wrapping Label's own minimum width is 1 px, so a PanelContainer's first
+	# min-size pass wrapped this hint into a 1500 px column and stretched the
+	# board to 2193 px tall. A real floor keeps the first pass sane; the Label
+	# still fills the panel's width once laid out.
+	hint.custom_minimum_size.x = 240
 	main.add_child(hint)
 
 	var port_row := HBoxContainer.new()
@@ -136,8 +150,9 @@ func _setup_content() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.name = "SeatScroll"
-	scroll.custom_minimum_size = Vector2(0, 130)
+	scroll.custom_minimum_size = Vector2(0, 80)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main.add_child(scroll)
 	_seat_list = VBoxContainer.new()
 	_seat_list.name = "SeatList"
@@ -153,6 +168,7 @@ func _setup_content() -> void:
 	_status.name = "StatusRow"
 	_status.text = "Session offline."
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.custom_minimum_size.x = 240
 	main.add_child(_status)
 
 
@@ -174,6 +190,7 @@ func pump(delta: float) -> void:
 
 
 func _on_open() -> void:
+	_seat_in_canvas()
 	refresh()
 
 
@@ -348,6 +365,10 @@ func refresh() -> void:
 func _seat_label(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.tooltip_text = text
 	return label
 
 

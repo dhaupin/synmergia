@@ -188,13 +188,21 @@ func _get_npc_position(npc_id: String) -> Vector3:
 			return npc.global_position
 	return Vector3.ZERO
 
+## The dialogue sits above the bottom HUD band (action bar, self frame, chat
+## dock, Back chip). It used to end at -20, so at 500 px it covered the chat
+## dock and clipped the lower reply rows; 290 px holds the portrait, text and
+## all three authored replies without clipping.
+const DIALOG_SIDE_MARGIN: float = 50.0
+const DIALOG_HEIGHT: float = 320.0
+const DIALOG_BOTTOM_GAP: float = 160.0
+
 func _setup_panel() -> void:
 	# Bottom-anchored positioning (unlike center UIPanel default)
 	set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	offset_left = 50
-	offset_top = -200
-	offset_right = -50
-	offset_bottom = -20
+	offset_left = DIALOG_SIDE_MARGIN
+	offset_top = -(DIALOG_BOTTOM_GAP + DIALOG_HEIGHT)
+	offset_right = -DIALOG_SIDE_MARGIN
+	offset_bottom = -DIALOG_BOTTOM_GAP
 
 	# Background panel
 	var panel := PanelContainer.new()
@@ -234,7 +242,7 @@ func _setup_panel() -> void:
 	_text_rich_label = RichTextLabel.new()
 	_text_rich_label.name = "DialogText"
 	_text_rich_label.bbcode_enabled = true
-	_text_rich_label.custom_minimum_size.y = 60
+	_text_rich_label.custom_minimum_size.y = 48
 	_text_rich_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_text_rich_label.add_theme_color_override("default_color", UIStyles.COLORS.text_primary)
 	vbox.add_child(_text_rich_label)
@@ -332,6 +340,8 @@ func _show_node_data(node: Dictionary) -> void:
 			var choice: Dictionary = choices[i]
 			var btn := Button.new()
 			btn.text = str(choice.get("text", ""))
+			btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			# A screen reader hears the REPLY, not "Button 2".
 			var A11yStyles = load("res://ui/components/ui_styles.gd")
 			if A11yStyles:

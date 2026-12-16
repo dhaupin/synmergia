@@ -125,6 +125,9 @@ static func build(tree: SceneTree, seed_bytes: PackedByteArray, size: int = SIZE
 	var img: Image = into
 	if img == null:
 		img = Image.create(size, size, false, Image.FORMAT_RGB8)
+		# RGB8 zeroes are opaque black: start from deep ocean so a partial
+		# runtime bake can never show a black region.
+		img.fill(Color(0.07, 0.20, 0.30))
 	var sea: float = TerrainGen.sea_level(seed_bytes)
 	var row: int = 0
 	while row < size:
