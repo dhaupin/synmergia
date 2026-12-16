@@ -487,7 +487,7 @@ func _refresh_grid() -> void:
 	# Clear existing items (keep slot containers)
 	for i in range(_item_grid.get_child_count()):
 		var slot: PanelContainer = _item_grid.get_child(i)
-		var icon: TextureRect = slot.get_node_or_null("Icon")
+		var icon: TextureRect = _slot_icon(slot)
 		var qty: Label = slot.get_node_or_null("Qty")
 		var sel: TextureRect = slot.get_node_or_null("Selected")
 		var chip: Label = slot.get_node_or_null("Lock")
@@ -523,7 +523,7 @@ func _refresh_grid() -> void:
 			continue
 
 		var slot: PanelContainer = _item_grid.get_child(slot_idx)
-		var icon: TextureRect = slot.get_node_or_null("Icon")
+		var icon: TextureRect = _slot_icon(slot)
 		var qty: Label = slot.get_node_or_null("Qty")
 		var sel: TextureRect = slot.get_node_or_null("Selected")
 		var chip: Label = slot.get_node_or_null("Lock")
@@ -747,15 +747,12 @@ func refresh_floor_chip_sizes() -> void:
 			btn.custom_minimum_size = Vector2(90.0, _footer_height())
 	if _item_grid != null and is_instance_valid(_item_grid):
 		var cell: float = _slot_size()
-		var icon_side: float = cell - float(UIStyles.space("xs")) * 2.0
 		for child in _item_grid.get_children():
 			var slot := child as Control
 			if slot == null:
 				continue
 			slot.custom_minimum_size = Vector2(cell, cell)
-			var icon := slot.get_node_or_null("Icon") as TextureRect
-			if icon != null:
-				icon.custom_minimum_size = Vector2(icon_side, icon_side)
+			_layout_slot(slot)
 	if _scroll != null and is_instance_valid(_scroll) and _scroll.visible:
 		_reset_scroll_body()
 		_snap_scroll_body.call_deferred()
@@ -847,12 +844,23 @@ func _make_slot(index: int) -> PanelContainer:
 	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "sm", "xs"))
 
+	# The icon lives in its own margin box so it can be centred in the space the
+	# lock chip and the stock number leave free. A PanelContainer lays every
+	# direct child at full rect, so a direct icon was always centred in the
+	# whole cell and the top-left chip sat on its corner. The box's margins are
+	# set by `_layout_slot` from the slot's real size and again on every resize.
+	var icon_box := MarginContainer.new()
+	icon_box.name = "IconBox"
+	icon_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_child(icon_box)
+
 	var icon := TextureRect.new()
 	icon.name = "Icon"
 	icon.visible = false
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.custom_minimum_size = Vector2(cell - float(UIStyles.space("xs")) * 2.0, cell - float(UIStyles.space("xs")) * 2.0)
-	slot.add_child(icon)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_box.add_child(icon)
 
 	var qty_lbl := Label.new()
 	qty_lbl.name = "Qty"
@@ -862,15 +870,19 @@ func _make_slot(index: int) -> PanelContainer:
 	# stock number draws over the icon's top-left corner.
 	qty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	qty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	# Fill the cell's inner rect: a Label's default vertical flag is
+	# SHRINK_CENTER, which centred the 14 px text line in the cell instead of
+	# putting it in the bottom-right corner.
+	qty_lbl.size_flags_vertical = Control.SIZE_FILL
 	qty_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	qty_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	qty_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	slot.add_child(qty_lbl)
 
-	# The lock chip: a small top-left badge, not loose text over the icon. The
-	# Label stays the named visible control the shop and its readers read; a
-	# Panel behind it (`show_behind_parent`) paints the compact chip. Keeping it
-	# at the top leaves the stock number at the bottom-right clear.
+	# The lock chip: a compact top-left badge sized to its own text, not a bar
+	# across the cell. The Label stays the named visible control the shop and
+	# its readers read; a Panel behind it (`show_behind_parent`) paints the
+	# chip. `_layout_slot` sizes the badge from the caption font.
 	var lock_chip := Label.new()
 	lock_chip.name = "Lock"
 	lock_chip.visible = false
@@ -878,6 +890,10 @@ func _make_slot(index: int) -> PanelContainer:
 	lock_chip.theme_type_variation = "CaptionLabel"
 	lock_chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	lock_chip.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	# Fill the cell's inner rect so the chip sits in the top-left CORNER (the
+	# Label's default vertical flag is SHRINK_CENTER, which floated it in the
+	# middle of the cell).
+	lock_chip.size_flags_vertical = Control.SIZE_FILL
 	lock_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# A transparent padded box gives the text its inset inside the chip below.
 	lock_chip.add_theme_stylebox_override("normal", UIStyles.create_panel_style(
@@ -888,14 +904,6 @@ func _make_slot(index: int) -> PanelContainer:
 	lock_badge.name = "LockBadge"
 	lock_badge.show_behind_parent = true
 	lock_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lock_badge.anchor_left = 0.0
-	lock_badge.anchor_top = 0.0
-	lock_badge.anchor_right = 1.0
-	lock_badge.anchor_bottom = 0.0
-	lock_badge.offset_left = 0.0
-	lock_badge.offset_top = 0.0
-	lock_badge.offset_right = -float(UIStyles.space("xs"))
-	lock_badge.offset_bottom = float(UIStyles.font_rung("small") + UIStyles.space("sm"))
 	lock_badge.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background_dark, UIStyles.COLORS.border_highlight, 1, "sm", "xs"))
 	lock_chip.add_child(lock_badge)
@@ -906,7 +914,66 @@ func _make_slot(index: int) -> PanelContainer:
 	sel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	slot.add_child(sel)
 
+	slot.resized.connect(_layout_slot.bind(slot))
+	_layout_slot(slot)
 	return slot
+
+
+## The icon of a shelf cell. It lives under `IconBox` (a margin box), not
+## directly under the slot, so every reader goes through this one lookup.
+func _slot_icon(slot: Control) -> TextureRect:
+	if slot == null or not is_instance_valid(slot):
+		return null
+	return slot.find_child("Icon", true, false) as TextureRect
+
+
+## Lay a shelf cell out from its real size: the lock chip is sized to its own
+## text in the top-left corner, the stock number keeps the bottom-right
+## corner, and the icon is centred in the space those two leave free -- right
+## of the chip and left of the stock number, or below the chip and left of the
+## stock number, whichever gives the larger icon. Runs on every slot resize,
+## so a window change or a flex column width re-reads the same law.
+func _layout_slot(slot: Control) -> void:
+	if slot == null or not is_instance_valid(slot):
+		return
+	var chip := slot.get_node_or_null("Lock") as Label
+	var badge := chip.get_node_or_null("LockBadge") as Control if chip != null else null
+	var box := slot.get_node_or_null("IconBox") as MarginContainer
+	if chip == null or badge == null or box == null:
+		return
+	var pad: float = float(UIStyles.space("xs"))
+	var chip_font: Font = chip.get_theme_font("font")
+	var chip_size: int = chip.get_theme_font_size("font_size")
+	var text_w: float = chip_font.get_string_size(chip.text, HORIZONTAL_ALIGNMENT_LEFT, -1, chip_size).x if chip_font != null else 0.0
+	var chip_w: float = ceilf(text_w) + pad * 2.0
+	var chip_h: float = float(UIStyles.font_rung("small") + UIStyles.space("sm"))
+	badge.position = Vector2.ZERO
+	badge.size = Vector2(chip_w, chip_h)
+	var qty := slot.get_node_or_null("Qty") as Label
+	var qty_font: Font = qty.get_theme_font("font") if qty != null else null
+	var qty_size: int = qty.get_theme_font_size("font_size") if qty != null else UIStyles.font_rung("caption")
+	var qty_w: float = qty_font.get_string_size("000", HORIZONTAL_ALIGNMENT_LEFT, -1, qty_size).x if qty_font != null else float(qty_size) * 2.0
+	var qty_reserve: float = ceilf(qty_w) + pad
+	var inner_w: float = slot.size.x - pad * 2.0
+	var inner_h: float = slot.size.y - pad * 2.0
+	if inner_w <= 0.0 or inner_h <= 0.0:
+		box.add_theme_constant_override("margin_left", 0)
+		box.add_theme_constant_override("margin_top", 0)
+		box.add_theme_constant_override("margin_right", 0)
+		box.add_theme_constant_override("margin_bottom", 0)
+		return
+	var side_free: float = inner_w - chip_w - qty_reserve
+	var under_free: float = minf(inner_w - qty_reserve, inner_h - chip_h)
+	if side_free >= under_free:
+		box.add_theme_constant_override("margin_left", int(ceilf(chip_w)))
+		box.add_theme_constant_override("margin_top", 0)
+		box.add_theme_constant_override("margin_right", int(ceilf(qty_reserve)))
+		box.add_theme_constant_override("margin_bottom", 0)
+	else:
+		box.add_theme_constant_override("margin_left", 0)
+		box.add_theme_constant_override("margin_top", int(ceilf(chip_h)))
+		box.add_theme_constant_override("margin_right", int(ceilf(qty_reserve)))
+		box.add_theme_constant_override("margin_bottom", 0)
 
 
 ## ============================================================================
