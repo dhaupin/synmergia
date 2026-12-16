@@ -1720,7 +1720,7 @@ func _build_rock_batch(rocks: Array, node: Node3D) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = _shared_sphere(1.0, 2.0)
+	mm.mesh = _rock_mesh(1.0, 2.0, 3)
 	mm.instance_count = total
 	var i: int = 0
 	var rocks_n: int = 0
@@ -1754,8 +1754,84 @@ func _build_rock_batch(rocks: Array, node: Node3D) -> void:
 	node.add_child(mmi)
 
 
+## A seamless procedural rock grain. The boulders and the rock field used a
+## flat albedo on a smooth sphere, so at spawn they read as white untextured
+## blobs. One FastNoiseLite tile gives the stone a mottled grain and a bumpy
+## normal without shipping a texture; triplanar mapping keeps the grain the
+## same size on every face and every instance scale.
+func _rock_noise_texture(seed_val: int, freq: float, as_normal: bool) -> NoiseTexture2D:
+	var key: String = "rock_noise:%d:%d:%s" % [seed_val, int(round(freq * 1000.0)), str(as_normal)]
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var nt := NoiseTexture2D.new()
+	nt.width = 128
+	nt.height = 128
+	nt.seamless = true
+	nt.as_normal_map = as_normal
+	nt.bump_strength = 7.0
+	var fn := FastNoiseLite.new()
+	fn.seed = seed_val
+	fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	fn.frequency = freq
+	fn.fractal_type = FastNoiseLite.FRACTAL_FBM
+	fn.fractal_octaves = 4
+	nt.noise = fn
+	_mesh_registry[key] = nt
+	return nt
+
+
+## A lumpy rock mesh: the shared sphere with its vertices pushed in and out by
+## a smooth lump field, then re-normalled so the facets catch the light. Cached
+## per (radius, aspect, seed) like the plain sphere was.
+func _rock_mesh(r: float, aspect: float, seed_val: int) -> ArrayMesh:
+	var key: String = "rockmesh@%d@%d@%d" % [int(round(r * 64.0)), int(round(aspect * 64.0)), seed_val]
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0 * aspect
+	sm.radial_segments = 12
+	sm.rings = 6
+	var arrays: Array = sm.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var ph: float = float(seed_val) * 1.37
+	for i in range(verts.size()):
+		var v: Vector3 = verts[i]
+		var d: Vector3 = v.normalized()
+		var lump: float = 0.14 * sin(d.x * 3.1 + ph) * cos(d.z * 2.7 + ph * 0.7) \
+			+ 0.09 * sin(d.y * 4.3 + ph * 1.3) + 0.05 * sin(d.x * 7.1 + d.z * 5.3 + ph)
+		verts[i] = v * (1.0 + lump)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	var st := SurfaceTool.new()
+	st.create_from_arrays(arrays, Mesh.PRIMITIVE_TRIANGLES)
+	st.generate_normals()
+	var mesh: ArrayMesh = st.commit()
+	_mesh_registry[key] = mesh
+	return mesh
+
+
+## The boulder material: warm grey stone with the procedural grain and normal.
+func _boulder_material() -> StandardMaterial3D:
+	var key: String = "boulder_mat"
+	if _mesh_registry.has(key):
+		return _mesh_registry[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.42, 0.39, 0.36)
+	mat.albedo_texture = _rock_noise_texture(7, 0.035, false)
+	mat.normal_enabled = true
+	mat.normal_texture = _rock_noise_texture(11, 0.05, true)
+	mat.normal_scale = 0.9
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(0.22, 0.22, 0.22)
+	mat.roughness = 0.95
+	_mesh_registry[key] = mat
+	return mat
+
+
 ## The rock batch's material: albedo comes from the per-instance colour (the
-## tint the per-rock material used to carry), so one material serves a field.
+## tint the per-rock material used to carry) times the shared rock grain, so
+## one material serves a field.
 func _rock_batch_material() -> StandardMaterial3D:
 	var key: String = "rock_batch_mat"
 	if _mesh_registry.has(key):
@@ -1763,7 +1839,14 @@ func _rock_batch_material() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color.WHITE
 	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 1.0
+	mat.albedo_texture = _rock_noise_texture(7, 0.035, false)
+	mat.normal_enabled = true
+	mat.normal_texture = _rock_noise_texture(11, 0.05, true)
+	mat.normal_scale = 0.9
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(0.22, 0.22, 0.22)
+	mat.roughness = 0.95
 	_mesh_registry[key] = mat
 	return mat
 
@@ -1774,10 +1857,8 @@ func _build_boulder(inst: Dictionary, node: Node3D) -> void:
 	var bmi := MeshInstance3D.new()
 	bmi.name = "Boulder%d" % node.get_child_count()
 	var br: float = float(inst["radius"])
-	bmi.mesh = _shared_sphere(br, 1.7)
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color(0.40, 0.38, 0.37)
-	bmat.roughness = 1.0
+	bmi.mesh = _rock_mesh(br, 1.7, 3 + int(absf(dir.x + dir.z) * 17.0) % 5)
+	var bmat := _boulder_material()
 	bmi.material_override = bmat
 	bmi.position = dir * (radius_m + ground_lift + float(inst["h"]) + br * 0.28)
 	var up: Vector3 = dir
@@ -1794,7 +1875,7 @@ func _build_boulder(inst: Dictionary, node: Node3D) -> void:
 		var rdir: Vector3 = rim["dir"]
 		var crmi := MeshInstance3D.new()
 		crmi.name = "Collar%d" % node.get_child_count()
-		crmi.mesh = _shared_sphere(TerrainGen.ROCK_RADIUS, 2.0)
+		crmi.mesh = _rock_mesh(TerrainGen.ROCK_RADIUS, 2.0, 5)
 		crmi.material_override = bmat
 		crmi.position = rdir * (radius_m + ground_lift + float(inst["h"]) + TerrainGen.ROCK_EMBED)
 		node.add_child(crmi)

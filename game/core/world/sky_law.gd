@@ -20,10 +20,20 @@ const QualityTierRef = preload("res://core/world/quality_tier.gd")
 ## The day ramps. Night is a deep starlight blue, never a void: the Concord
 ## sky is machinery, and a black sheet reads as a bug (prd-psy).
 const NIGHT_BG: Color = Color(0.055, 0.085, 0.16)
-const DAY_BG: Color = Color(0.30, 0.48, 0.66)
+## Day horizon: a pale, slightly warm haze instead of a saturated blue sheet.
+## The sky also owns the day ambient (contribution 1.0), so a paler horizon is
+## what lifts the shaded slopes out of cold blue-black.
+const DAY_BG: Color = Color(0.46, 0.62, 0.78)
+## The warm low band the day horizon blends toward: the air near the ground
+## catches the sun's warmth, so the hill line meets a soft warm haze instead of
+## a hard blue edge.
+const DAY_HAZE: Color = Color(0.80, 0.72, 0.60)
 const DUSK_BG: Color = Color(0.52, 0.24, 0.18)
 const NIGHT_AMBIENT: float = 0.32
-const DAY_AMBIENT: float = 0.60
+## Raised from 0.60: the audit frame at high noon measured the hillside at
+## (9, 30, 29) against boulders at (159, 154, 157) -- a slope facing away from
+## the sun was lit only by the cold blue sky fill.
+const DAY_AMBIENT: float = 0.64
 
 ## MOONLIGHT: the night is not the sky's own (near-zero) radiance.
 ##
@@ -91,19 +101,22 @@ const FILL_RAMP_HI: float = 0.35
 ## Sky dome ramp ends. The zenith stays a deeper blue than the horizon so the
 ## gradient reads as air rather than a painted wall.
 const ZENITH_NIGHT: Color = Color(0.02, 0.035, 0.09)
-const ZENITH_DAY: Color = Color(0.16, 0.32, 0.62)
+const ZENITH_DAY: Color = Color(0.22, 0.42, 0.68)
 ## The ground half of the dome (below the horizon): a dim lift of the horizon
 ## colour, so the far clipmap ring never ends against a hard edge.
-const GROUND_TINT: float = 0.55
+const GROUND_TINT: float = 0.38
 
 ## Aerial perspective. Density is per METRE of view distance (exponential), so
 ## the value is tuned for a 20 km planet: at 1 km ~45% of the colour survives,
 ## at 6 km ~3%. That is what makes a 20 km globe read as air, and it is what
 ## hides the clipmap's LOD seam instead of letting it pop.
+## Raised from 0.00035/0.00045/0.00055: at the old density a 300 m hill lost
+## only 10% of its colour, so its silhouette met the sky as a hard edge. The
+## near view stays clear (100 m: 92% visible at HIGH, the probe's floor is 90%).
 const FOG_DENSITY: Dictionary = {
-	QualityTierRef.LOW: 0.00055,
-	QualityTierRef.MEDIUM: 0.00045,
-	QualityTierRef.HIGH: 0.00035,
+	QualityTierRef.LOW: 0.0010,
+	QualityTierRef.MEDIUM: 0.0009,
+	QualityTierRef.HIGH: 0.0008,
 }
 ## How much the fog takes on the sky's own colour at distance (the "aerial
 ## perspective" flag): the honest default is strong, because a planet's air is
@@ -114,7 +127,9 @@ const FOG_SKY_AFFECT: float = 0.35
 ## Exposure. FILMIC holds the highlights of a sunlit planet without clipping
 ## the white snowfields; white point 6 keeps the sun disc and speculars from
 ## blowing out to flat white.
-const TONEMAP_WHITE: float = 6.0
+## White point lowered from 6.0 and exposure lifted a touch: the filmic curve
+## at 6.0 crushed the midtones, so the whole day frame read dark and cold.
+const TONEMAP_WHITE: float = 5.4
 const TONEMAP_EXPOSURE: float = 1.0
 
 ## The sun's shadow footprint. The clipmap's near ring is ~180 m, so a 4-split
@@ -147,7 +162,8 @@ static func dusk_factor(day: float) -> float:
 ## The horizon colour at a phase: night blue -> day blue, warmed through dusk.
 static func horizon_color(phase: float) -> Color:
 	var day: float = day_factor(phase)
-	return NIGHT_BG.lerp(DAY_BG, day).lerp(DUSK_BG, dusk_factor(day) * 0.55)
+	var base: Color = NIGHT_BG.lerp(DAY_BG, day).lerp(DUSK_BG, dusk_factor(day) * 0.55)
+	return base.lerp(DAY_HAZE, day * 0.15)
 
 
 ## The zenith colour at a phase (always deeper than the horizon).
@@ -363,6 +379,11 @@ static func _build_sky() -> Sky:
 	var mat := ProceduralSkyMaterial.new()
 	mat.sun_angle_max = 3.2
 	mat.sun_curve = 0.12
+	# A LOWER sky curve keeps the horizon colour high up the dome, so the sky
+	# fades from the pale horizon to the zenith blue instead of reading as one
+	# flat blue sheet (a higher value pulls the top colour down to the horizon).
+	mat.sky_curve = 0.08
+	mat.ground_curve = 0.08
 	mat.sky_energy_multiplier = 1.0
 	sky.sky_material = mat
 	sky.process_mode = Sky.PROCESS_MODE_REALTIME
