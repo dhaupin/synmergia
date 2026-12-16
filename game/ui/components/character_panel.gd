@@ -75,14 +75,37 @@ var _selected_equip_slot: int = -1
 var _tab_buttons: Array = []
 var _char_data: CharacterData = null
 
+## The sheet's authored board. On a tall canvas (the 500-wide web preview) a
+## fixed 600x550 board scales down to a postage stamp and pushes Max Mana
+## below the fold, so the board grows to fill most of a tall view while a
+## landscape window keeps the authored width and only takes spare height.
+const PANEL_BOX := Vector2(600, 550)
+const TALL_ASPECT_MAX: float = 0.80
+const TALL_VIEW_FRAC: float = 0.86
+const PANEL_HEIGHT_MAX: float = 640.0
+
+func _fitted_panel_size() -> Vector2:
+	var vp := Vector2.ZERO
+	if is_inside_tree():
+		vp = get_viewport_rect().size
+	if vp.x <= 0.0 or vp.y <= 0.0:
+		return PANEL_BOX
+	if vp.x / vp.y < TALL_ASPECT_MAX:
+		return Vector2(minf(vp.x * TALL_VIEW_FRAC, 1180.0), minf(vp.y * TALL_VIEW_FRAC, 1500.0))
+	return Vector2(minf(PANEL_BOX.x, vp.x * 0.92), minf(maxf(PANEL_BOX.y, vp.y * TALL_VIEW_FRAC), PANEL_HEIGHT_MAX))
+
 func _ready() -> void:
 	super._ready()
 	set_title("Character")
-	set_panel_size(Vector2(600, 550))
+	set_panel_size(_fitted_panel_size())
 	_setup_accessibility()
 
 	_setup_tabs()
 	_show_tab(Tab.INVENTORY)
+
+func open(player_id: String) -> void:
+	set_panel_size(_fitted_panel_size())
+	super.open(player_id)
 
 
 ## Populate on open (play-test round 6, item 5: every tab rendered
