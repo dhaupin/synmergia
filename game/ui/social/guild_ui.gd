@@ -23,6 +23,11 @@ var _pages: VBoxContainer
 var _page_boxes: Array = []
 var _members_list: ItemList
 var _pending_list: ItemList
+var _members_empty: CenterContainer
+var _members_info: Label
+var _pending_empty: Label
+var _invite_btn: Button
+var _leave_btn: Button
 
 signal closed()  # Alias of panel_closed for back-compat.
 
@@ -167,6 +172,34 @@ func _on_open() -> void:
 	_seat_in_canvas()
 	_refresh_all()
 
+## A centered empty card instead of a lone line at the top of a blank list.
+func _make_empty_state(title_text: String, hint_text: String) -> CenterContainer:
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card := PanelContainer.new()
+	card.theme_type_variation = "CardPanel"
+	card.custom_minimum_size.x = 280.0
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	card.add_child(box)
+	var title := Label.new()
+	title.text = title_text
+	UIStyles.apply_panel_title(title)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var hint := Label.new()
+	hint.text = hint_text
+	hint.theme_type_variation = "CaptionLabel"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	box.add_child(hint)
+	return center
+
 func _setup_members_tab() -> void:
 	var tab := Control.new()
 	tab.name = "Members"
@@ -177,15 +210,22 @@ func _setup_members_tab() -> void:
 	var vbox := VBoxContainer.new()
 	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tab.add_child(vbox)
+	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_members_list = ItemList.new()
 	_members_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(_members_list)
 
-	var info_label := Label.new()
-	info_label.text = "Guild members will appear here"
-	info_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
-	vbox.add_child(info_label)
+	_members_empty = _make_empty_state("No guild yet",
+		"Ask a guild leader for an invite to join a guild.")
+	_members_empty.visible = false
+	vbox.add_child(_members_empty)
+
+	_members_info = Label.new()
+	_members_info.text = ""
+	_members_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_members_info.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	vbox.add_child(_members_info)
 
 func _setup_invites_tab() -> void:
 	var tab := Control.new()
@@ -196,6 +236,7 @@ func _setup_invites_tab() -> void:
 
 	var vbox := VBoxContainer.new()
 	tab.add_child(vbox)
+	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var label := Label.new()
 	label.text = "Pending Invites"
@@ -206,14 +247,20 @@ func _setup_invites_tab() -> void:
 	_pending_list.custom_minimum_size.y = 150
 	vbox.add_child(_pending_list)
 
+	_pending_empty = Label.new()
+	_pending_empty.text = "No pending invites."
+	_pending_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pending_empty.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
+	vbox.add_child(_pending_empty)
+
 	var btn_row := HBoxContainer.new()
 	vbox.add_child(btn_row)
 
-	var invite_btn := Button.new()
-	invite_btn.text = "Invite Player"
-	invite_btn.theme_type_variation = "PrimaryButton"
-	invite_btn.pressed.connect(_on_invite_player)
-	btn_row.add_child(invite_btn)
+	_invite_btn = Button.new()
+	_invite_btn.text = "Invite Player"
+	_invite_btn.theme_type_variation = "PrimaryButton"
+	_invite_btn.pressed.connect(_on_invite_player)
+	btn_row.add_child(_invite_btn)
 
 func _setup_settings_tab() -> void:
 	var tab := Control.new()
@@ -224,66 +271,80 @@ func _setup_settings_tab() -> void:
 
 	var vbox := VBoxContainer.new()
 	tab.add_child(vbox)
+	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var label := Label.new()
 	label.text = "Guild settings"
 	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	vbox.add_child(label)
 
-	var leave_btn := Button.new()
-	leave_btn.text = "Leave Guild"
-	leave_btn.theme_type_variation = "DangerButton"
-	leave_btn.pressed.connect(_on_leave_guild)
-	vbox.add_child(leave_btn)
+	_leave_btn = Button.new()
+	_leave_btn.text = "Leave Guild"
+	_leave_btn.theme_type_variation = "DangerButton"
+	_leave_btn.pressed.connect(_on_leave_guild)
+	vbox.add_child(_leave_btn)
+
+func _in_guild() -> bool:
+	if not _guild_svc():
+		return false
+	var guild_data: Dictionary = _guild_svc().get_player_guild(_player_id)
+	return not guild_data.is_empty() and str(guild_data.get("id", "")) != ""
 
 func _refresh_all() -> void:
 	_refresh_members()
 	_refresh_invites()
+	var in_guild: bool = _in_guild()
+	if _invite_btn:
+		_invite_btn.disabled = not in_guild
+		_invite_btn.tooltip_text = "" if in_guild else "Join a guild first."
+	if _leave_btn:
+		_leave_btn.disabled = not in_guild
+		_leave_btn.tooltip_text = "" if in_guild else "You are not in a guild."
+
+func _show_members_empty() -> void:
+	_members_list.visible = false
+	_members_empty.visible = true
+	_members_info.visible = false
 
 func _refresh_members() -> void:
 	if not _members_list:
 		return
 	_members_list.clear()
-	if not _guild_svc():
+	if not _in_guild():
+		_show_members_empty()
 		return
 
+	_members_list.visible = true
+	_members_empty.visible = false
+	_members_info.visible = true
 	var guild_data: Dictionary = _guild_svc().get_player_guild(_player_id)
-	if guild_data.is_empty():
-		_members_list.add_item("Not in a guild")
-		return
-
-	var guild_id: String = guild_data.get("id", "")
-	if guild_id == "":
-		_members_list.add_item("Not in a guild")
-		return
-
+	var guild_id: String = str(guild_data.get("id", ""))
 	var members: Array = _guild_svc().get_guild_members(guild_id)
 	for member in members:
 		var member_data: Dictionary = member
 		var member_name: String = member_data.get("name", "?")
 		var rank: String = member_data.get("rank", "?")
 		_members_list.add_item("%s [%s]" % [member_name, rank])
+	_members_info.text = "%d member%s" % [members.size(), "" if members.size() == 1 else "s"]
 
 func _refresh_invites() -> void:
 	if not _pending_list:
 		return
 	_pending_list.clear()
-	if not _guild_svc():
+	if not _in_guild():
+		_pending_list.visible = false
+		_pending_empty.visible = true
 		return
 
 	var guild_data: Dictionary = _guild_svc().get_player_guild(_player_id)
-	if guild_data.is_empty():
-		return
-
-	var guild_id: String = guild_data.get("id", "")
-	if guild_id == "":
-		return
-
+	var guild_id: String = str(guild_data.get("id", ""))
 	var invites: Array = _guild_svc().get_pending_invites(guild_id)
 	for invite in invites:
 		var invite_data: Dictionary = invite
 		var player_name: String = invite_data.get("player_name", "?")
 		_pending_list.add_item("Invite: %s" % player_name)
+	_pending_list.visible = not invites.is_empty()
+	_pending_empty.visible = invites.is_empty()
 
 func _on_invite_player() -> void:
 	InteractionModal.show_modal(self, "Invite to Guild", "Enter player name:",

@@ -2419,6 +2419,10 @@ func _on_context_action(action_id: String, target_id: String) -> void:
 		"quest":
 			_open_npc_quests(target_id)
 		"trade":
+			# The shop opens above the world; the action menu behind it must
+			# dismiss in the same step, or its close X and panel show through.
+			if _action_menu != null and is_instance_valid(_action_menu):
+				_action_menu.close()
 			var info = _current_target_info()
 			if info != null and info.id == target_id and info.entity_type == Entity.EntityType.NPC:
 				_open_npc_vendor(target_id, info)

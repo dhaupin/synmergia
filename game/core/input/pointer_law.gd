@@ -96,6 +96,15 @@ static func drawable_scale(win: Window = null) -> float:
 		return 1.0
 	if DisplayServer.get_name() == "headless":
 		return 1.0
+	# The window box over the canvas box is the same factor the renderer
+	# applies, and it is the pair the player's glass really has. The final
+	# transform answered 0.44 in the web build for a 1280x720 canvas drawn at
+	# 1280x720, which made `tap_floor()` 100 units: Bank and Shop cells, tabs
+	# and close X doubled in size. Prefer the box ratio when it is valid; keep
+	# the renderer transform as the fallback for hosts with no window box.
+	var canvas: Vector2 = w.get_visible_rect().size
+	if canvas.x > 0.0 and canvas.y > 0.0 and w.size.x > 0 and w.size.y > 0:
+		return float(w.size.x) / canvas.x
 	var t: Transform2D = w.get_final_transform()
 	var s: float = minf(absf(t.x.x), absf(t.y.y))
 	return s if s > 0.0 else 1.0

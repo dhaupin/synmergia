@@ -478,8 +478,11 @@ func _refresh_grid() -> void:
 				chip.visible = bool(entry.get("locked", false))
 		if qty:
 			var stack: int = entry.get("quantity") if entry.has("quantity") else (entry.get("stock") if entry.has("stock") else 1)
-			qty.text = str(stack) if stack > 1 else ""
-			qty.visible = (stack > 1)
+			# 9999 is the unlimited-vendor sentinel, not a real count: printing
+			# it on every card was noise over the icon. A finite stack still shows.
+			var finite_stack: bool = stack > 1 and stack < 9999
+			qty.text = str(stack) if finite_stack else ""
+			qty.visible = finite_stack
 
 		if slot.gui_input.is_connected(_on_slot_input):
 			slot.gui_input.disconnect(_on_slot_input)
@@ -699,7 +702,12 @@ func _make_slot(index: int) -> PanelContainer:
 	var qty_lbl := Label.new()
 	qty_lbl.name = "Qty"
 	qty_lbl.visible = false
-	qty_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	# The slot is a PanelContainer: it lays every child out at full rect, so
+	# anchors are ignored. Align the text inside that rect instead, or the
+	# stock number draws over the icon's top-left corner.
+	qty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	qty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	qty_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	qty_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	qty_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	slot.add_child(qty_lbl)
@@ -712,7 +720,9 @@ func _make_slot(index: int) -> PanelContainer:
 	lock_chip.visible = false
 	lock_chip.text = "Locked"
 	lock_chip.theme_type_variation = "CaptionLabel"
-	lock_chip.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	lock_chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	lock_chip.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	lock_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	slot.add_child(lock_chip)
 
 	var sel := TextureRect.new()
