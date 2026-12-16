@@ -278,9 +278,18 @@ func _build_books_tab() -> Control:
 	sc.name = "BooksTab"
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
+	# Reserve the scrollbar's lane, the same gutter the skills tab uses, so a
+	# long book list never draws a row under the bar.
+	var gutter := MarginContainer.new()
+	gutter.name = "Gutter"
+	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gutter.add_theme_constant_override("margin_right", int(UIStyles.SCROLLBAR_WIDTH) + int(UIStyles.space("xs")))
+	sc.add_child(gutter)
+
 	var wrapper := VBoxContainer.new()
 	wrapper.name = "Wrapper"
-	sc.add_child(wrapper)
+	wrapper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gutter.add_child(wrapper)
 
 	var info := Label.new()
 	info.name = "Info"
@@ -426,9 +435,17 @@ func _build_stats_tab() -> Control:
 	stats_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(stats_scroll)
 
+	# Reserve the bar's lane so the +/- buttons stay clear of it.
+	var stats_gutter := MarginContainer.new()
+	stats_gutter.name = "Gutter"
+	stats_gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats_gutter.add_theme_constant_override("margin_right", int(UIStyles.SCROLLBAR_WIDTH) + int(UIStyles.space("xs")))
+	stats_scroll.add_child(stats_gutter)
+
 	var stats_list := VBoxContainer.new()
 	stats_list.name = "StatsList"
-	stats_scroll.add_child(stats_list)
+	stats_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats_gutter.add_child(stats_list)
 
 	var stats := ["strength", "agility", "intelligence", "vitality", "endurance", "wisdom"]
 	for stat in stats:

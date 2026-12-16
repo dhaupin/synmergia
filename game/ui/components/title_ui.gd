@@ -36,6 +36,8 @@ var _equipped_suffix_label: Label
 var _prefix_color_btn: Button
 var _suffix_color_btn: Button
 var _titles_list: ItemList
+var _titles_scroll: Control
+var _titles_empty: CenterContainer
 var _preview_label: Label
 
 func _ready() -> void:
@@ -164,6 +166,7 @@ func _create_titles_list_section() -> VBoxContainer:
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	section.add_child(scroll)
+	_titles_scroll = scroll
 
 	_titles_list = ItemList.new()
 	_titles_list.name = "TitlesList"
@@ -171,6 +174,26 @@ func _create_titles_list_section() -> VBoxContainer:
 	_titles_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_titles_list.item_selected.connect(_on_title_selected)
 	scroll.add_child(_titles_list)
+
+	# An empty roster says so instead of leaving a blank dark list; the hint
+	# tells a new hero how titles are earned.
+	_titles_empty = CenterContainer.new()
+	_titles_empty.name = "TitlesEmpty"
+	_titles_empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_titles_empty.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_titles_empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var empty_lbl := Label.new()
+	empty_lbl.text = "No titles unlocked yet. Earn titles through deeds and achievements."
+	empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# A wrapped label with width 0 collapses to one glyph per line inside a
+	# CenterContainer; give it the section's real text width.
+	empty_lbl.custom_minimum_size.x = 360.0
+	empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	empty_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	empty_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_titles_empty.add_child(empty_lbl)
+	_titles_empty.visible = false
+	section.add_child(_titles_empty)
 
 	return section
 
@@ -239,6 +262,12 @@ func _update_titles_list() -> void:
 		if title.has_suffix():
 			display += " (Suffix)"
 		_titles_list.add_item(display)
+
+	var has_titles: bool = not _unlocked_titles.is_empty()
+	if _titles_empty != null and is_instance_valid(_titles_empty):
+		_titles_empty.visible = not has_titles
+	if _titles_scroll != null and is_instance_valid(_titles_scroll):
+		_titles_scroll.visible = has_titles
 
 func _update_preview() -> void:
 	var base_name := UIStyles.PREVIEW_BASE_NAME

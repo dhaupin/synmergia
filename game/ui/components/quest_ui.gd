@@ -440,13 +440,29 @@ func _place_modal() -> void:
 
 func _on_canvas_resized() -> void:
 	if visible:
+		_refresh_floor_sizes()
 		_place_modal()
+
+
+## The journal is built once at boot, so a tab row and quest rows sized on a
+## smaller glass keep its larger floor after the window grows. Re-read the
+## live floor on every open and resize (the bank's law).
+func _refresh_floor_sizes() -> void:
+	var floor_y: float = UIStyles.tap_floor()
+	if _tab_bar != null and is_instance_valid(_tab_bar):
+		_tab_bar.custom_minimum_size.y = maxf(TAB_MIN, floor_y)
+	if _quest_list != null and is_instance_valid(_quest_list):
+		var row_h: float = maxf(QUEST_ROW_MIN, floor_y)
+		for child in _quest_list.get_children():
+			if child is Button and is_instance_valid(child):
+				(child as Button).custom_minimum_size.y = row_h
 
 
 func _on_open() -> void:
 	# Re-read the journal at open time: quests accepted while the panel
 	# was closed (or in a previous session) only appear on refresh.
 	refresh_quest_list()
+	_refresh_floor_sizes()
 	# The box is placed AFTER the base's clamp, which runs inside open(): the
 	# clamp's own center preset is the zero-area one this law exists to retire.
 	_place_modal()

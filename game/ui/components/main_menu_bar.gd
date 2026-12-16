@@ -76,8 +76,12 @@ const MIN_MENU_W: float = 220.0
 ## Room the vertical scrollbar takes inside the list; a row as wide as the
 ## panel clips its last glyph without it.
 const SCROLLBAR_ALLOWANCE: float = 16.0
-## The share of the canvas the list may use before the whole-row snap.
-const MENU_CANVAS_SHARE: float = 0.72
+## The share of the canvas the list may use before the whole-row snap. At
+## 1280x720 this is 626 px: thirteen whole rows, which puts Bank/Vault inside
+## the first view instead of below the fold (the ScrollFrame arrows take 26 px
+## each, so twelve rows still read at the top). The frame's own bottom edge
+## still bounds the cap on shorter canvases.
+const MENU_CANVAS_SHARE: float = 0.87
 
 signal panel_requested(panel_id: String)
 
@@ -366,6 +370,10 @@ func _setup_ui() -> void:
 	bar.offset_bottom = 68
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_theme_constant_override("separation", UIStyles.space("sm"))
+	# The strip is a layout box, not a surface: clicks that miss a chip (the
+	# map's close X sits at y 64..106 under the strip's foot, a minimap tap at
+	# the top-right) fall through to the world and the full map below it.
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	# Left: menu button
 	_menu_button = _create_icon_button("Menu", "menu_button", "Open Main Menu (M)")
@@ -376,6 +384,7 @@ func _setup_ui() -> void:
 	# Center spacer (pushes avatar to center-ish, settings to right)
 	var left_spacer := Control.new()
 	left_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(left_spacer)
 
 	# Center: User avatar button (shows character name/level)
@@ -387,6 +396,7 @@ func _setup_ui() -> void:
 	# Right spacer
 	var right_spacer := Control.new()
 	right_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(right_spacer)
 
 	# Right: Settings button
@@ -628,9 +638,10 @@ func _create_expanded_panel() -> void:
 	var close_btn := _create_menu_item("close", "Close Menu", "", "X")
 	_menu_items.add_child(close_btn)
 
-	# Scroll wrapper: cap the menu at ~72% of the viewport so it always
-	# fits under the bar; the frame's arrows appear only when the items
-	# actually overflow (short menus stay clean).
+	# Scroll wrapper: cap the menu at MENU_CANVAS_SHARE of the viewport (and
+	# the frame's own bottom edge) so it always fits under the bar; the frame's
+	# arrows appear only when the items actually overflow (short menus stay
+	# clean).
 	var item_heights := 0.0
 	for child in _menu_items.get_children():
 		if child is Control:
@@ -855,6 +866,27 @@ func _press_hud_child(panel_id: String) -> bool:
 
 func _on_menu_item_focused(item: Control) -> void:
 	_last_focused_item = item
+	# Keyboard focus walks the whole list, including rows below the fold: keep
+	# the focused row inside the visible window so arrow/Tab navigation never
+	# moves to a row the player cannot see.
+	_scroll_row_into_view(item)
+
+## The ScrollContainer inside the expanded menu's ScrollFrame, or null before
+## the rows exist.
+func _menu_scroll() -> ScrollContainer:
+	if _expanded_scroll == null or not is_instance_valid(_expanded_scroll):
+		return null
+	return _expanded_scroll.find_child("Scroll", true, false) as ScrollContainer
+
+func _scroll_row_into_view(row: Control) -> void:
+	if row == null or not is_instance_valid(row):
+		return
+	var scroll := _menu_scroll()
+	if scroll == null:
+		return
+	if not _is_expanded or not _expanded_panel.visible:
+		return
+	scroll.ensure_control_visible(row)
 
 func show_expanded() -> void:
 	_is_expanded = true
@@ -873,8 +905,13 @@ func show_expanded() -> void:
 	tween.tween_property(_expanded_panel, "offset_top", 76, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _focus_first_menu_item() -> void:
-	if not _menu_items:
+	if not _menu_items or not _is_expanded:
 		return
+	# A reopened menu starts at its first row: the list remembers the last
+	# scroll, which used to leave the focused row off-screen.
+	var scroll := _menu_scroll()
+	if scroll != null:
+		scroll.scroll_vertical = 0
 	for child in _menu_items.get_children():
 		if child.visible and child is Button and child.focus_mode != Control.FOCUS_NONE:
 			child.grab_focus()

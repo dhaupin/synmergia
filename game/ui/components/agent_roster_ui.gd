@@ -68,10 +68,15 @@ func _build_ui(shell: VBoxContainer) -> void:
 	_status_label = Label.new()
 	_status_label.name = "Status"
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Pin the text column: a wrapped label measured at width 0 reports one
+	# word per line of minimum height, which stretched this 440x500 panel
+	# past the bottom of the frame.
+	_status_label.custom_minimum_size.x = 380.0
 	shell.add_child(_status_label)
 
 	_rows_box = VBoxContainer.new()
 	_rows_box.name = "AgentRows"
+	_rows_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	shell.add_child(_rows_box)
 
 	var all_row := HBoxContainer.new()
@@ -87,6 +92,7 @@ func _build_ui(shell: VBoxContainer) -> void:
 	_hint_label.name = "Hint"
 	_hint_label.text = "Agents do not respawn on their own. Re-enable one to send its body back into the world."
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint_label.custom_minimum_size.x = 380.0
 	shell.add_child(_hint_label)
 
 ## Refresh rides the roster's own state signals (no private polling re-read).
@@ -138,10 +144,38 @@ func _refresh() -> void:
 			int(board.get("available_slots", 0)),
 		]
 	if agents.is_empty():
+		# A centered empty card, the same shape Guild and Party use, instead
+		# of a lone line at the top of a blank panel.
+		var center := CenterContainer.new()
+		center.name = "EmptyLabel"
+		center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_rows_box.add_child(center)
+		var card := PanelContainer.new()
+		card.theme_type_variation = "CardPanel"
+		card.custom_minimum_size.x = 280.0
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		center.add_child(card)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+		card.add_child(box)
 		var empty := Label.new()
-		empty.name = "EmptyLabel"
-		empty.text = "(no agents attached to this account)"
-		_rows_box.add_child(empty)
+		empty.name = "EmptyTitle"
+		empty.text = "No agents attached"
+		UIStyles.apply_panel_title(empty)
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(empty)
+		var hint := Label.new()
+		hint.name = "EmptyHint"
+		# Two authored lines, not autowrap: a wrapped label measures one word
+		# per line at width 0 and that minimum size grew the 440x500 panel past
+		# the frame before its first layout pass.
+		hint.text = "Attach an agent to this account\nto bring its body into the world."
+		hint.theme_type_variation = "CaptionLabel"
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+		box.add_child(hint)
 		roster_shown.emit(0)
 		return
 	for handle in agents:
