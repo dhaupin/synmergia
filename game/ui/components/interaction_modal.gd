@@ -154,7 +154,7 @@ func _build(title_text: String, body_text: String, confirm_text: String,
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
-	title.add_theme_color_override("font_color", Color(0.95, 0.9, 0.8))
+	title.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	var x_btn := Button.new()
 	x_btn.name = "CloseButton"
 	x_btn.text = "X"

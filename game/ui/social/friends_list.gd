@@ -20,7 +20,12 @@ func _friendsservice() -> Node:
 ## FriendsListUI - In-game friends management panel
 ## Migrated onto UIPanel base class.
 
-var _tab_container: TabContainer
+## The section tabs are tap targets: the authored floor or the live tap floor,
+## whichever is taller (the bank/guild tab law).
+const TAB_MIN: float = 44.0
+
+var _tab_row: HBoxContainer
+var _page_boxes: Array = []
 var _friends_list: ItemList
 var _requests_list: ItemList
 var _blocked_list: ItemList
@@ -46,10 +51,10 @@ func _setup_accessibility() -> void:
 	UIStyles.apply_accessibility(self, "Friends",
 		"Friends, incoming requests and blocked players, in three sections.",
 		focus_mode)
-	if _tab_container != null:
-		UIStyles.apply_accessibility(_tab_container, "Friend sections",
+	if _tab_row != null:
+		UIStyles.apply_accessibility(_tab_row, "Friend sections",
 			"Tab reaches the Friends, Requests and Blocked sections.",
-			_tab_container.focus_mode)
+			_tab_row.focus_mode)
 	if _friends_list != null:
 		UIStyles.apply_accessibility(_friends_list, "Friends list",
 			"One row per friend. Online friends show the zone they are in; offline rows are dimmed.",
@@ -113,28 +118,69 @@ func _setup_base_panel() -> PanelContainer:
 func _setup_content() -> void:
 	var main := add_content_to_panel(get_panel())
 
-	_tab_container = TabContainer.new()
-	_tab_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	main.add_child(_tab_container)
+	# One tab row: the shared TabButton stops and ButtonGroup, like every other
+	# pane. This section strip was a stock TabContainer, so its tabs drew as
+	# small stock labels beside the gold tab law the rest of the game wears.
+	_tab_row = UIStyles.create_tab_row([
+		{"id": 0, "name": "Friends"},
+		{"id": 1, "name": "Requests"},
+		{"id": 2, "name": "Blocked"}
+	], _on_section_selected)
+	_tab_row.custom_minimum_size.y = maxf(TAB_MIN, UIStyles.tap_floor())
+	main.add_child(_tab_row)
 
-	var friends_tab := Control.new()
-	friends_tab.name = "Friends"
-	_tab_container.add_child(friends_tab)
+	var pages := VBoxContainer.new()
+	pages.name = "Sections"
+	pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main.add_child(pages)
+
+	var friends_tab := _make_page("Friends")
+	pages.add_child(friends_tab)
 	_setup_friends_tab(friends_tab)
 
-	var requests_tab := Control.new()
-	requests_tab.name = "Requests"
-	_tab_container.add_child(requests_tab)
+	var requests_tab := _make_page("Requests")
+	pages.add_child(requests_tab)
 	_setup_requests_tab(requests_tab)
 
-	var blocked_tab := Control.new()
-	blocked_tab.name = "Blocked"
-	_tab_container.add_child(blocked_tab)
+	var blocked_tab := _make_page("Blocked")
+	pages.add_child(blocked_tab)
 	_setup_blocked_tab(blocked_tab)
+
+	_on_section_selected(0)
+
+func _make_page(page_name: String) -> Control:
+	var page := Control.new()
+	page.name = page_name
+	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_page_boxes.append(page)
+	return page
+
+func _on_section_selected(index: int) -> void:
+	for i in range(_page_boxes.size()):
+		var page: Control = _page_boxes[i]
+		if page != null and is_instance_valid(page):
+			page.visible = i == index
 
 func _on_open() -> void:
 	seat_board(Vector2(360, 500))
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.connect(_on_viewport_resized)
+	_refresh_floor_sizes()
 	_refresh_all()
+
+## Re-read the live tap floor: a pane built while the window was phone-sized
+## keeps a giant tab row after the window grows back to 1280x720.
+func _refresh_floor_sizes() -> void:
+	if _tab_row == null or not is_instance_valid(_tab_row):
+		return
+	_tab_row.custom_minimum_size.y = maxf(TAB_MIN, UIStyles.tap_floor())
+
+func _on_viewport_resized() -> void:
+	if not visible:
+		return
+	_refresh_floor_sizes()
 
 ## A list with no rows says so: an empty dark box reads as a broken panel.
 func _empty_state(text: String) -> Label:

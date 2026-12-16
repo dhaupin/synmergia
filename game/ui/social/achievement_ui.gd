@@ -4,8 +4,13 @@ class_name AchievementUI
 
 const AchievementData = preload("res://core/schemas/achievement_data.gd")
 
+## The category stops are tap targets: the authored floor or the live tap
+## floor, whichever is taller (the bank/guild tab law).
+const TAB_MIN: float = 44.0
+
 var _achievement_defs = {}  # Array of AchievementData (untyped: service may return Array)
 var _current_category: int = -1  # -1 = all categories
+var _tab_row: HBoxContainer
 
 func _ready() -> void:
 	super._ready()
@@ -16,6 +21,9 @@ func _ready() -> void:
 	# whole filter row reached a screen reader with no name at all.
 	_setup_accessibility()
 	_bind_signals()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.connect(_on_viewport_resized)
 
 ## The panel's own accessibility pass, run after its controls exist. A hook
 ## that returns `pass` is a claim the surface has been handled; this one names
@@ -78,11 +86,12 @@ func _setup_content() -> void:
 
 	# One tab row. This bar used to leave every pressed tab lit: the handler
 	# only refreshed the list and nothing un-pressed the previous category.
-	var row := UIStyles.create_tab_row(categories, _on_category_selected)
-	for child in row.get_children():
+	_tab_row = UIStyles.create_tab_row(categories, _on_category_selected)
+	for child in _tab_row.get_children():
 		if child is Button:
 			child.custom_minimum_size.x = 60
-	filter_hbox.add_child(row)
+	filter_hbox.add_child(_tab_row)
+	_refresh_floor_sizes()
 
 	# Scroll area
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
@@ -95,6 +104,7 @@ func _setup_content() -> void:
 	var list := VBoxContainer.new()
 	list.name = "AchievementList"
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
 
 func _on_category_selected(category: int) -> void:
@@ -122,8 +132,21 @@ func _on_achievement_progressed(player_id: String, achievement_id: String, progr
 	_refresh_achievements()
 
 func _on_open() -> void:
+	_refresh_floor_sizes()
 	_load_achievement_definitions()
 	_refresh_achievements()
+
+## Re-read the live tap floor: a pane built while the window was phone-sized
+## keeps an oversized tab row after the window grows back to 1280x720.
+func _refresh_floor_sizes() -> void:
+	if _tab_row == null or not is_instance_valid(_tab_row):
+		return
+	_tab_row.custom_minimum_size.y = maxf(TAB_MIN, UIStyles.tap_floor())
+
+func _on_viewport_resized() -> void:
+	if not visible:
+		return
+	_refresh_floor_sizes()
 
 func _load_achievement_definitions() -> void:
 	var root := get_tree().root if get_tree() else null
@@ -222,12 +245,17 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 	# Name
 	var name_lbl := Label.new()
 	name_lbl.text = ach.display_name
+	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_primary if is_unlocked else UIStyles.COLORS.text_secondary)
 	info_vbox.add_child(name_lbl)
 
-	# Description
+	# Description: wrap inside the info column so a long line never runs
+	# under the rewards column or past the panel border.
 	var desc_lbl := Label.new()
 	desc_lbl.text = _describe(ach, is_unlocked)
+	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	desc_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	desc_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	info_vbox.add_child(desc_lbl)
@@ -240,17 +268,15 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 		progress_bar.max_value = 100
 		progress_bar.step = 1
 		progress_bar.show_percentage = false
-		UIStyles.apply_bar_styles(progress_bar, UIStyles.COLORS.accent_gold)
+		# The bar's fill is a STYLEBOX, not a colour: the old "fill" colour
+		# override was a dead write and every bar stayed gold. Give the one
+		# factory the completion colour instead.
+		UIStyles.apply_bar_styles(progress_bar,
+			UIStyles.COLORS.success if is_unlocked else UIStyles.COLORS.info)
 
 		var progress_val: float = progress.get("progress", 0.0)
 		var percentage: float = ach.get_progress_percentage(int(progress_val))
 		progress_bar.value = percentage * 100
-
-		# Color based on completion
-		if is_unlocked:
-			progress_bar.add_theme_color_override("fill", UIStyles.COLORS.success)
-		else:
-			progress_bar.add_theme_color_override("fill", UIStyles.COLORS.info)
 
 		progress_bar.custom_minimum_size.y = 8
 		info_vbox.add_child(progress_bar)
@@ -258,7 +284,9 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 	# Rewards section (right side)
 	var rewards_vbox := VBoxContainer.new()
 	rewards_vbox.name = "Rewards"
-	rewards_vbox.custom_minimum_size.x = 80
+	# Wide enough for "Title: <name>" so the row never grows wider than the
+	# scroll body and gets clipped by its right edge.
+	rewards_vbox.custom_minimum_size.x = 128
 	hbox.add_child(rewards_vbox)
 
 	if ach.gold_reward > 0:
@@ -270,13 +298,16 @@ func _create_achievement_row(ach: AchievementData, progress: Dictionary) -> Cont
 
 	if ach.xp_reward > 0:
 		var xp_lbl := Label.new()
-		xp_lbl.text = " %d XP" % ach.xp_reward
+		xp_lbl.text = "%d XP" % ach.xp_reward
 		xp_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 		rewards_vbox.add_child(xp_lbl)
 
 	if ach.title_reward != "":
 		var title_lbl := Label.new()
 		title_lbl.text = "Title: %s" % ach.title_reward
+		title_lbl.custom_minimum_size.x = 128
+		title_lbl.clip_text = true
+		title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		title_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 		title_lbl.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 		rewards_vbox.add_child(title_lbl)

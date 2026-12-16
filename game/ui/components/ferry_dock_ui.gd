@@ -18,6 +18,12 @@ extends "res://ui/components/ui_panel.gd"
 
 class_name FerryDockUI
 
+## The dock's authored width. A wrapped Label needs an authored minimum width
+## too: measured at width 0, a wrapping sentence reports a one-pixel-column
+## height (~3131 px here), and the PanelContainer grows to fit it. That is
+## the same trap HousingUI's `_wrapped` documents.
+const PANEL_W: float = 440.0
+
 ## Runtime autoload lookups (script-mode-safe; the bare identifier
 ## fails compile when autoloads are absent -- script mode has no autoloads).
 func _ferry_svc() -> Node:
@@ -67,7 +73,7 @@ func _ready() -> void:
 		_ferry_service = (ml as SceneTree).root.get_node_or_null("FerryService")
 	super._ready()
 	set_title("Ferry Dock")
-	set_panel_size(Vector2(440, 330))
+	set_panel_size(Vector2(PANEL_W, 330))
 
 func open_for_player(player_id: String) -> void:
 	if not _is_open:
@@ -127,6 +133,18 @@ func _on_cycle_pressed() -> void:
 		_picked_caller = (_picked_caller + 1) % callers.size()
 		refresh()
 
+## A dock sentence that wraps inside the authored board. Unwrapped, the route
+## line and the long boarding button pushed the panel to 648 px (measured at
+## 1280x720) instead of its authored width.
+func _dock_label(node_name: String, text: String) -> Label:
+	var label := Label.new()
+	label.name = node_name
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.custom_minimum_size.x = PANEL_W - UIStyles.space("lg") * 4.0
+	return label
+
 func _setup_content() -> void:
 	var panel := get_panel()
 	if panel == null:
@@ -134,17 +152,11 @@ func _setup_content() -> void:
 	var main: VBoxContainer = panel.get_node_or_null("Main")
 	if main == null:
 		return
-	_route_row = Label.new()
-	_route_row.name = "RouteRow"
-	_route_row.text = "The tide table is blank."
+	_route_row = _dock_label("RouteRow", "The tide table is blank.")
 	main.add_child(_route_row)
-	_clock_row = Label.new()
-	_clock_row.name = "ClockRow"
-	_clock_row.text = "The dock is dark."
+	_clock_row = _dock_label("ClockRow", "The dock is dark.")
 	main.add_child(_clock_row)
-	_wake_row = Label.new()
-	_wake_row.name = "WakeRow"
-	_wake_row.text = "The sea keeps count of your crossings."
+	_wake_row = _dock_label("WakeRow", "The sea keeps count of your crossings.")
 	main.add_child(_wake_row)
 	_board_btn = Button.new()
 	_board_btn.name = "BoardButton"
@@ -166,9 +178,7 @@ func _setup_content() -> void:
 	_warp_btn.text = "Wake Warp"
 	_warp_btn.pressed.connect(_on_warp_pressed)
 	main.add_child(_warp_btn)
-	_status_label = Label.new()
-	_status_label.name = "StatusRow"
-	_status_label.text = ""
+	_status_label = _dock_label("StatusRow", "")
 	main.add_child(_status_label)
 	refresh()
 

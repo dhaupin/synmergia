@@ -58,7 +58,7 @@ const STRIP_COMPACT_DESC_LINES := 3
 ## One height for every compact card. Natural height follows each card's wrapped
 ## text, which left the row of six with uneven tops and bottoms; a shared
 ## board height lines every name and every Select button up.
-const STRIP_COMPACT_H := 320.0
+const STRIP_COMPACT_H := 340.0
 
 
 func _ready() -> void:
@@ -397,6 +397,19 @@ func _dress_card(card: Control, width: float, compact: bool) -> void:
 			continue
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if compact else TextServer.AUTOWRAP_OFF
 		label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	# Compact: hold the armor row at two lines so a card whose armor list
+	# wraps (Cloth / Leather / Mail) is as tall as one that fits on one line
+	# (Leather / Mail / Plate). The Push spacer spends the spare height, so
+	# every card has one height and every Select button sits on its foot.
+	var armor := card.get_node_or_null("Margin/VBox/ArmorLabel") as Label
+	if armor != null:
+		if compact:
+			var font: Font = armor.get_theme_font("font")
+			var fs: int = armor.get_theme_font_size("font_size")
+			armor.custom_minimum_size.y = font.get_multiline_string_size(
+				"Ag\nAg", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).y if font != null else float(fs * 3)
+		else:
+			armor.custom_minimum_size.y = 0.0
 
 
 ## True when every card's whole rect is inside the scroll's visible rect.

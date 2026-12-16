@@ -36,15 +36,14 @@ func _setup_content() -> void:
 	var list := VBoxContainer.new()
 	list.name = "FactionList"
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", UIStyles.space("xs"))
 	scroll.add_child(list)
 
 func _on_open() -> void:
 	_refresh_factions()
 
 func _refresh_factions() -> void:
-	if not _factionmanager():
-		return
-
 	var list: VBoxContainer = get_node_or_null("Panel/Main/FactionScroll/FactionList")
 	if not list:
 		return
@@ -53,18 +52,44 @@ func _refresh_factions() -> void:
 	for child in list.get_children():
 		child.queue_free()
 
+	if not _factionmanager():
+		list.add_child(_empty_state("Faction records are not available."))
+		return
+
 	# Load all factions
 	_factions = _factionmanager().get_all_factions()
+
+	if _factions.is_empty():
+		list.add_child(_empty_state("No factions recorded yet."))
+		return
 
 	for faction in _factions:
 		var row := _create_faction_row(faction)
 		list.add_child(row)
 
+## An empty roster says so instead of leaving a blank dark body.
+func _empty_state(text: String) -> Control:
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	center.add_child(lbl)
+	return center
+
 func _create_faction_row(faction) -> Control:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size.y = 50
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "sm", "xs"))
 
 	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", UIStyles.space("sm"))
 	panel.add_child(hbox)
 
 	# Faction name. The Faction schema field is display_name (reading

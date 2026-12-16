@@ -459,6 +459,12 @@ const LABEL_BASE: Vector2 = Vector2(12, -6)
 const LABEL_STEP_PX: float = 13.0
 ## Screen cells this wide are treated as "the same place" for the fan.
 const LABEL_CELL_PX: float = 14.0
+## The bottom control bar owns the band from 88 px above the foot (48 px
+## tall). A pin label stays above that band and clear of the chat dock, so
+## it never draws under the bar.
+const BAR_FOOT_OFFSET: float = 88.0
+const LABEL_BAR_GAP: float = 6.0
+const LABEL_FRAME_PAD: float = 4.0
 
 
 ## A dot/label that actually DRAWS: the old marker was a bare Control
@@ -1258,9 +1264,10 @@ func _declutter_labels() -> void:
 			sz = Vector2(maxf(sz.x, measured.x), maxf(sz.y, measured.y + 4.0))
 		if sz.x <= 0.0 or sz.y <= 0.0:
 			sz = lbl.size
-		var base_x: float = clampf(marker.position.x + lbl.position.x, 4.0, maxf(4.0, vp.x - sz.x - 4.0))
-		var floor_y: float = maxf(4.0, vp.y - sz.y - 4.0)
-		var start_y: float = clampf(marker.position.y + lbl.position.y, 4.0, floor_y)
+		var base_x: float = clampf(marker.position.x + lbl.position.x, LABEL_FRAME_PAD, maxf(LABEL_FRAME_PAD, vp.x - sz.x - LABEL_FRAME_PAD))
+		# Keep the label above the bottom control bar, not behind it.
+		var floor_y: float = maxf(LABEL_FRAME_PAD, vp.y - BAR_FOOT_OFFSET - LABEL_BAR_GAP - sz.y)
+		var start_y: float = clampf(marker.position.y + lbl.position.y, LABEL_FRAME_PAD, floor_y)
 		# One pitch per label: step by the label's own height, not 13 px, so
 		# two stacked labels never overlap by a few pixels.
 		var pitch: float = maxf(LABEL_STEP_PX, sz.y + 2.0)
@@ -1272,7 +1279,7 @@ func _declutter_labels() -> void:
 				cands = [start_y + pitch * float(k), start_y - pitch * float(k)]
 			for cand_y in cands:
 				var cy: float = float(cand_y)
-				if cy < 4.0 or cy > floor_y:
+				if cy < LABEL_FRAME_PAD or cy > floor_y:
 					continue
 				var rect := Rect2(Vector2(base_x, cy), sz)
 				var hit := false

@@ -91,21 +91,12 @@ func _setup_ui() -> void:
 	_menu_panel = PanelContainer.new()
 	_menu_panel.custom_minimum_size = Vector2(180, 0)
 
+	# One box from the factory: the palette and the radius rung own the look.
 	var style := UIStyles.create_panel_style(UIStyles.COLORS.background,
 			UIStyles.COLORS.border_highlight,
 			2,
 			"md",
 			"sm")
-	style.bg_color = Color(0.12, 0.12, 0.18, 0.98)
-	style.border_color = Color(0.4, 0.35, 0.3)
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
 	_menu_panel.add_theme_stylebox_override("panel", style)
 	_menu_panel.z_index = 2000
 	main.add_child(_menu_panel)
