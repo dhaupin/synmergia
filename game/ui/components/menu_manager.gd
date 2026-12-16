@@ -1122,10 +1122,22 @@ func _back_target_exists() -> bool:
 	_prune_stale(_interactions)
 	return not _interactions.is_empty() or _open_panels.size() >= 2
 
+## The full-screen world map carries its own X close stop and its own bottom
+## bar; the Back chip is a MenuManager layer-20 control that would draw over
+## the map (layer 10) and cover the globe. Hide it while the map is open.
+func _world_map_fullscreen() -> bool:
+	var host := get_parent()
+	var wm: Node = host.get_node_or_null("WorldMap") if host != null else null
+	# No `visible` test: expand_to_fullscreen() registers with the menu stack
+	# BEFORE show(), so the registration-refresh saw a hidden map and left the
+	# Back chip on top of it. `is_minimap() == false` is the full-screen state.
+	return wm != null and wm is CanvasItem and wm.has_method("is_minimap") \
+		and not bool(wm.call("is_minimap"))
+
 func _update_back_button() -> void:
 	if _back_button == null or not is_instance_valid(_back_button):
 		return
-	_back_button.visible = _back_target_exists()
+	_back_button.visible = _back_target_exists() and not _world_map_fullscreen()
 	if not _back_button.visible:
 		return
 	# Shown: top of the stack, in DRAW order (z, above every panel on it -- the

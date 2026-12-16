@@ -660,6 +660,7 @@ func open(player_id: String) -> void:
 	# (phone rotation, resize) and the guard must hold then too.
 	_clamp_panel_to_viewport()
 	_on_open()
+	_reseat_to_content.call_deferred()
 	panel_opened.emit()
 	# Focus first focusable element
 	call_deferred("_focus_first_element")
@@ -834,7 +835,18 @@ func _clamp_panel_to_viewport() -> void:
 		and absf(panel.anchor_top - 0.5) < 0.01 \
 		and absf(panel.anchor_bottom - 0.5) < 0.01
 	if is_centered:
-		panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		if get_parent() is CanvasLayer:
+			# A Control under a CanvasLayer has no parent rect: a CENTER
+			# preset resolves against a zero box and the panel lands at
+			# (0,0). Seat it in the viewport through the one seat law.
+			var need: Vector2 = panel.get_combined_minimum_size()
+			var want: Vector2 = Vector2(
+				maxf(panel.custom_minimum_size.x, need.x),
+				maxf(panel.custom_minimum_size.y, need.y))
+			want = Vector2(minf(want.x, max_size.x), minf(want.y, max_size.y))
+			seat_board(want)
+		else:
+			panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	# Keep the WHOLE rect on screen (play-test round 8, item 12):
 	# recentering fixes center-anchored panels, but hand-placed panels
 	# (the character panel) could still sit half off-screen -- its close
@@ -856,6 +868,29 @@ func _clamp_panel_to_viewport() -> void:
 		shift.y = vp.y - rect.end.y
 	if shift != Vector2.ZERO:
 		panel.position += shift
+
+## THE MODAL BOX LAW (moved here from QuestUI): a Control under a CanvasLayer
+## has no parent rect, so an anchor-relative preset resolves against a zero
+## box and a centred panel lands at (0,0). The box is stated in VIEWPORT
+## space: four zero anchors and a position the canvas answers. One source for
+## every panel that seats itself through the base.
+static func place_modal(panel: Control, canvas: Vector2) -> Rect2:
+	if panel == null or canvas.x <= 0.0 or canvas.y <= 0.0:
+		return Rect2()
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		panel.set_anchor(side, 0.0)
+	var box: Vector2 = panel.custom_minimum_size
+	var need: Vector2 = panel.get_combined_minimum_size()
+	box = Vector2(maxf(box.x, need.x), maxf(box.y, need.y))
+	if box.x <= 0.0 or box.y <= 0.0:
+		box = need
+	# The canvas is the ceiling: a box bigger than the window starts at the
+	# origin (its own close button stays reachable) instead of half off an edge.
+	box = Vector2(minf(box.x, canvas.x), minf(box.y, canvas.y))
+	panel.custom_minimum_size = box
+	panel.size = box
+	panel.position = ((canvas - box) * 0.5).floor()
+	return Rect2(panel.position, box)
 
 ## SEAT A BOARD: centre the panel in the canvas at an authored size, capped at
 ## a fraction of it, with TOP_LEFT anchors so a later layout cannot drag it back.
@@ -884,6 +919,7 @@ func _clamp_panel_to_viewport() -> void:
 var _seated: bool = false
 var _seat_authored: Vector2 = Vector2.ZERO
 var _seat_cap: float = 0.92
+var _seat_position: Vector2 = Vector2.ZERO
 var _reseat_queued: bool = false
 var _resize_hooked: bool = false
 
@@ -969,6 +1005,24 @@ func seat_board(authored: Vector2, cap: float = 0.92) -> void:
 	panel.position = box.position + Vector2(
 		maxf(0.0, (box.size.x - board.x) * 0.5),
 		maxf(0.0, (box.size.y - board.y) * 0.5))
+	_seat_position = panel.position
+
+## A panel's content can grow after the first seat (rows built in _on_open).
+## Grow the seat to the content's own minimum, capped by the seat law, so a
+## board never draws its last row past its own plate. A panel that moved
+## itself (a context menu at the pointer) is left where it is.
+func _reseat_to_content() -> void:
+	if not _seated or not is_inside_tree():
+		return
+	var panel := get_panel()
+	if panel == null:
+		return
+	if panel.position.distance_to(_seat_position) > 1.0:
+		return
+	var need: Vector2 = panel.get_combined_minimum_size()
+	var want: Vector2 = Vector2(maxf(_seat_authored.x, need.x), maxf(_seat_authored.y, need.y))
+	if want.x > _seat_authored.x + 0.5 or want.y > _seat_authored.y + 0.5:
+		seat_board(want, _seat_cap)
 
 func _get_focusable_recursive(node: Node, out: Array[Control]) -> void:
 	if node is Control and node.focus_mode != FOCUS_NONE:

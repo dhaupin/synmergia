@@ -24,6 +24,9 @@ var _tab_container: TabContainer
 var _friends_list: ItemList
 var _requests_list: ItemList
 var _blocked_list: ItemList
+var _friends_empty: Label
+var _requests_empty: Label
+var _blocked_empty: Label
 
 signal closed()  # Alias of panel_closed for back-compat.
 
@@ -95,16 +98,16 @@ func _on_status_changed(_player_id: String, _online: bool) -> void:
 
 func _setup_panel() -> void:
 	set_title("Friends")
-	set_panel_size(Vector2(320, 500))
+	set_panel_size(Vector2(360, 500))
 
-## Right-docked and one shade darker: re-style and re-anchor the base
-## box rather than building a second one.
+## One shade darker: re-style the base box rather than building a second one.
+## The seat is the base's (a Control under a CanvasLayer has no parent rect,
+## so a CENTER_RIGHT preset resolved against zero and parked the board at
+## (0,0) over the menu bar).
 func _setup_base_panel() -> PanelContainer:
 	var panel := super()
 	panel.add_theme_stylebox_override("panel",
 		UIStyles.create_panel_style(UIStyles.COLORS.background_dark))
-	panel.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	panel.offset_right = -50
 	return panel
 
 func _setup_content() -> void:
@@ -130,12 +133,27 @@ func _setup_content() -> void:
 	_setup_blocked_tab(blocked_tab)
 
 func _on_open() -> void:
+	seat_board(Vector2(360, 500))
 	_refresh_all()
+
+## A list with no rows says so: an empty dark box reads as a broken panel.
+func _empty_state(text: String) -> Label:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	lbl.visible = false
+	return lbl
 
 func _setup_friends_tab(tab: Control) -> void:
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	tab.add_child(vbox)
+
+	_friends_empty = _empty_state("No friends yet. Use + Add Friend to add someone.")
+	vbox.add_child(_friends_empty)
 
 	_friends_list = ItemList.new()
 	_friends_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -160,6 +178,9 @@ func _setup_requests_tab(tab: Control) -> void:
 	received_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	vbox.add_child(received_label)
 
+	_requests_empty = _empty_state("No pending requests.")
+	vbox.add_child(_requests_empty)
+
 	_requests_list = ItemList.new()
 	_requests_list.custom_minimum_size.y = 150
 	vbox.add_child(_requests_list)
@@ -182,6 +203,9 @@ func _setup_blocked_tab(tab: Control) -> void:
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	tab.add_child(vbox)
 
+	_blocked_empty = _empty_state("No blocked players.")
+	vbox.add_child(_blocked_empty)
+
 	_blocked_list = ItemList.new()
 	_blocked_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(_blocked_list)
@@ -203,10 +227,14 @@ func _refresh_friends() -> void:
 	if not _friends_list:
 		return
 	_friends_list.clear()
+	if _friends_empty != null:
+		_friends_empty.visible = true
 	if not _friendsservice():
 		return
 
 	var friends: Array = _friendsservice().get_friends(_player_id)
+	if _friends_empty != null:
+		_friends_empty.visible = friends.is_empty()
 	for friend in friends:
 		var friend_data: Dictionary = friend
 		var friend_name: String = friend_data.get("player_name", "Unknown")
@@ -232,10 +260,14 @@ func _refresh_requests() -> void:
 	if not _requests_list:
 		return
 	_requests_list.clear()
+	if _requests_empty != null:
+		_requests_empty.visible = true
 	if not _friendsservice():
 		return
 
 	var requests: Array = _friendsservice().get_pending_requests_received(_player_id)
+	if _requests_empty != null:
+		_requests_empty.visible = requests.is_empty()
 	for req in requests:
 		var req_data: Dictionary = req
 		var from_name: String = req_data.get("from_player_name", "Unknown")
@@ -245,10 +277,14 @@ func _refresh_blocked() -> void:
 	if not _blocked_list:
 		return
 	_blocked_list.clear()
+	if _blocked_empty != null:
+		_blocked_empty.visible = true
 	if not _friendsservice():
 		return
 
 	var blocked: Array = _friendsservice().get_blocked_players(_player_id)
+	if _blocked_empty != null:
+		_blocked_empty.visible = blocked.is_empty()
 	for player_id in blocked:
 		_blocked_list.add_item(str(player_id))
 

@@ -297,12 +297,17 @@ func _plot_row(plot: Dictionary, gold: int) -> Control:
 	price_label.name = "Price"
 	price_label.text = "%d g" % price
 	price_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	price_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(price_label)
 
 	if owner == "":
 		var buy := create_accessible_button("Buy",
 			"Buy %s for %d gold" % [_plot_name(plot), price])
 		buy.name = "Buy_%s" % plot_id
+		# A compact button centred on the row: stretching it to the three-line
+		# row height drew a tall narrow slab beside the price.
+		buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		buy.custom_minimum_size.x = 72.0
 		buy.pressed.connect(_on_buy_pressed.bind(plot_id))
 		# Known-short purse: the button says so before a press, in the service's
 		# own words (no second copy of the sentence).

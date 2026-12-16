@@ -60,35 +60,56 @@ func _setup_content() -> void:
 	if not main:
 		return
 
+	# The almanac is a long page (four windows, lore, moon, sailing, acts,
+	# three actions). One scroll body keeps the 520x620 board inside the
+	# 1280x720 frame instead of growing past its bottom edge.
+	var page := ScrollContainer.new()
+	page.name = "AlmanacScroll"
+	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	UIStyles.dress_scrollbar(page)
+	main.add_child(page)
+	# Reserve the scrollbar's lane so long rows do not clip under the bar.
+	var gutter := MarginContainer.new()
+	gutter.name = "AlmanacGutter"
+	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gutter.add_theme_constant_override("margin_right", int(UIStyles.SCROLLBAR_WIDTH) + int(UIStyles.space("xs")))
+	page.add_child(gutter)
+	var body := VBoxContainer.new()
+	body.name = "AlmanacBody"
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", UIStyles.space("sm"))
+	gutter.add_child(body)
+
 	_day_label = Label.new()
 	_day_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	main.add_child(_day_label)
+	body.add_child(_day_label)
 
-	main.add_child(HSeparator.new())
+	body.add_child(HSeparator.new())
 
 	_rows = VBoxContainer.new()
 	_rows.add_theme_constant_override("separation", UIStyles.space("sm"))
-	main.add_child(_rows)
+	body.add_child(_rows)
 
-	main.add_child(HSeparator.new())
+	body.add_child(HSeparator.new())
 
 	_lore_label = Label.new()
 	_lore_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lore_label.custom_minimum_size.y = 84
 	_lore_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	main.add_child(_lore_label)
+	body.add_child(_lore_label)
 
-	main.add_child(HSeparator.new())
+	body.add_child(HSeparator.new())
 
 	_door_label = Label.new()
 	_door_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	main.add_child(_door_label)
+	body.add_child(_door_label)
 
 	_blessed_label = Label.new()
 	_blessed_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	main.add_child(_blessed_label)
+	body.add_child(_blessed_label)
 
-	main.add_child(HSeparator.new())
+	body.add_child(HSeparator.new())
 
 	# The moon page (prd-multiworld sec 4): "the almanac gets a moon
 	# page that has been blank since forever". It reads the lattice
@@ -97,13 +118,13 @@ func _setup_content() -> void:
 	_moon_title = Label.new()
 	_moon_title.text = "-- The Moon Page --"
 	_moon_title.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	main.add_child(_moon_title)
+	body.add_child(_moon_title)
 
 	_moon_rows = VBoxContainer.new()
 	_moon_rows.add_theme_constant_override("separation", UIStyles.space("xs"))
-	main.add_child(_moon_rows)
+	body.add_child(_moon_rows)
 
-	main.add_child(HSeparator.new())
+	body.add_child(HSeparator.new())
 
 	# The sailing page (prd-ocean-depths sec 9: "the almanac gets a
 	# sailing page"): the ferry's own declaration, read live -- when
@@ -112,13 +133,13 @@ func _setup_content() -> void:
 	var sail_title := Label.new()
 	sail_title.text = "-- The Sailing Page --"
 	sail_title.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	main.add_child(sail_title)
+	body.add_child(sail_title)
 
 	_sail_rows = VBoxContainer.new()
 	_sail_rows.add_theme_constant_override("separation", UIStyles.space("xs"))
-	main.add_child(_sail_rows)
+	body.add_child(_sail_rows)
 
-	main.add_child(HSeparator.new())
+	body.add_child(HSeparator.new())
 
 	# Concord Chronicle (labs/prd-psy.md section 5): the acts and
 	# chapters the tribe has recorded. Scrollable so long acts do not
@@ -126,18 +147,18 @@ func _setup_content() -> void:
 	var acts_label := Label.new()
 	acts_label.text = "-- The Concord Chronicle --"
 	acts_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
-	main.add_child(acts_label)
+	body.add_child(acts_label)
 
 	var acts_scroll := preload("res://ui/components/drag_scroll.gd").new()
 	acts_scroll.custom_minimum_size = Vector2(0, 118)
 	acts_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	main.add_child(acts_scroll)
+	body.add_child(acts_scroll)
 	_acts_rows = VBoxContainer.new()
 	_acts_rows.add_theme_constant_override("separation", UIStyles.space("xs"))
 	_acts_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	acts_scroll.add_child(_acts_rows)
 
-	main.add_child(HSeparator.new())
+	body.add_child(HSeparator.new())
 
 	# "Watch the sky": records THIS player's insight for the current
 	# window from anywhere (the almanac is your far-gaze). This is the
@@ -147,18 +168,18 @@ func _setup_content() -> void:
 	_watch_btn.text = "Watch the sky"
 	_watch_btn.tooltip_text = "Record your observation of the current window (works wherever the almanac opens)"
 	_watch_btn.pressed.connect(_on_watch_pressed)
-	main.add_child(_watch_btn)
+	body.add_child(_watch_btn)
 
 	_chronicle_btn = Button.new()
 	_chronicle_btn.text = "Open the Chronicle"
 	_chronicle_btn.tooltip_text = "Read the acts and chapters the tribe has recorded (J)"
 	_chronicle_btn.pressed.connect(_on_chronicle_pressed)
-	main.add_child(_chronicle_btn)
+	body.add_child(_chronicle_btn)
 
 	_refresh_btn = Button.new()
 	_refresh_btn.text = "Watch the sky again"
 	_refresh_btn.pressed.connect(refresh)
-	main.add_child(_refresh_btn)
+	body.add_child(_refresh_btn)
 
 
 ## Hand off to the dedicated Chronicle reader (J): the almanac block
