@@ -90,6 +90,15 @@ static func ensure_installed(scene_root: Node) -> void:
 @onready var _admin_toolbar: Node = _find("AdminToolbar")
 @onready var _main_menu_bar: Node = _find("MainMenuBar")
 
+## The gameplay hotbar is HUD furniture, not a modal. While a panel/modal or the
+## full World Map owns the screen it yields: otherwise a tall panel covers only
+## the top row of a two-row SkillBar (leaving the second row peeking below the
+## plate) and the full-screen map lets the hotbar draw over its bottom controls.
+## Restored through SkillBar's own refresh (`_refresh`) so visibility stays the
+## widget's law and is never forced on without a body.
+var _skill_bar_yielded: bool = false
+var _skill_bar_saved_mode: int = Node.PROCESS_MODE_INHERIT
+
 
 func _ready() -> void:
 	# The one theme every Control inherits (menus, HUD, dialogs). Applied
@@ -127,6 +136,45 @@ func _ready() -> void:
 	var vp := get_viewport()
 	if vp != null and not vp.size_changed.is_connected(_apply_hud_layout):
 		vp.size_changed.connect(_apply_hud_layout)
+	_sync_hotbar_yield()
+
+
+func _process(_delta: float) -> void:
+	_sync_hotbar_yield()
+
+
+## True while a dismissible surface (MenuManager panel, interaction modal,
+## dialog or full-screen World Map) owns the screen. Uses MenuManager's ONE
+## predicate (`any_ui_open`) so this yields exactly when the Back gesture has
+## something to close; the World Map check is the fallback for a bare HUD
+## with no MenuManager instance.
+func _overlay_owns_screen() -> bool:
+	var mm: Node = _menu_manager if _menu_manager != null and is_instance_valid(_menu_manager) else _find("MenuManager")
+	if mm != null and mm.has_method("any_ui_open") and bool(mm.call("any_ui_open")):
+		return true
+	var wm: Node = _find("WorldMap")
+	if wm != null and is_instance_valid(wm) and wm is CanvasItem and (wm as CanvasItem).visible:
+		if wm.has_method("is_minimap") and not bool(wm.call("is_minimap")):
+			return true
+	return false
+
+
+func _sync_hotbar_yield() -> void:
+	var bar := _find("SkillBar") as Control
+	if bar == null or not is_instance_valid(bar):
+		return
+	var yield_now := _overlay_owns_screen()
+	if yield_now == _skill_bar_yielded:
+		return
+	_skill_bar_yielded = yield_now
+	if yield_now:
+		_skill_bar_saved_mode = bar.process_mode
+		bar.process_mode = Node.PROCESS_MODE_DISABLED
+		bar.visible = false
+	else:
+		bar.process_mode = _skill_bar_saved_mode
+		if bar.has_method("_refresh"):
+			bar.call("_refresh")
 
 
 ## The top-right column is ONE law (HudLayout), applied at ready and again on

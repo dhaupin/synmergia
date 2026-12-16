@@ -52,18 +52,43 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
 		if current_state == GameState.PLAYING:
-			# ESC is also the "close top panel" key. _input runs BEFORE
-			# the unhandled-input phase where HudHotkeys lives, so an
-			# immediate pause here froze the game with panels open (they
-			# could never receive ESC). Defer one frame: if a panel closes
-			# on ESC this frame, the pause is skipped; if nothing is open,
-			# the game pauses (Esc-to-pause preserved).
-			var open: Array = MenuManager.get_open_panels() if MenuManager.instance != null else []
-			if not open.is_empty():
-				return  # HudHotkeys closes the top panel via unhandled input
+			# ESC is also the "close top overlay" key. _input runs BEFORE
+			# the GUI and unhandled-input phases where ChatUI and HudHotkeys
+			# close panels, modals, the world map and the chat dock. If any
+			# of those is open, leave the press for its close path; only a
+			# bare world pauses (Esc-to-pause preserved).
+			if _has_open_overlay():
+				return  # HudHotkeys / ChatUI closes the top overlay
 			pause_game()
+			_consume_pause_event()
 		elif current_state == GameState.PAUSED:
 			resume_game()
+			_consume_pause_event()
+
+## A pause/resume transition owns this press: swallow it so the same ESC does
+## not also reach the back stack and open the exit question (or, right after
+## resuming, ask to leave the world).
+func _consume_pause_event() -> void:
+	var tree := get_tree()
+	if tree != null and tree.root != null:
+		tree.root.set_input_as_handled()
+
+## True when a panel, interaction modal, the world map, or the expanded chat
+## dock is open. ONE predicate for the ESC tie-break: a panel stack alone missed
+## the world map (an interaction, not a panel) and the expanded chat dock, so
+## ESC paused the world with the overlay still up.
+func _has_open_overlay() -> bool:
+	var mm = MenuManager.instance
+	if mm != null and is_instance_valid(mm):
+		if mm.has_method("any_ui_open") and bool(mm.any_ui_open()):
+			return true
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		return false
+	var chat := tree.root.find_child("ChatUI", true, false)
+	if chat != null and is_instance_valid(chat) and chat.has_method("is_collapsed"):
+		return not bool(chat.is_collapsed())
+	return false
 
 func change_state(new_state: GameState) -> void:
 	if new_state == current_state:

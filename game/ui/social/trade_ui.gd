@@ -84,10 +84,22 @@ signal trade_completed(initiator_id: String, target_id: String)
 signal trade_canceled()
 signal closed()  # Alias of panel_closed for back-compat.
 
+## The trade sheet's authored box. Seated in the canvas like the market pane so
+## a CanvasLayer parent (MenuManager) cannot leave it at the 0x0 corner.
+const PANEL_W: float = 600.0
+const PANEL_H: float = 400.0
+
 func _ready() -> void:
 	super._ready()
+	set_title("Trade")
+	set_panel_size(Vector2(PANEL_W, PANEL_H))
+	_seat_in_canvas()
 	panel_closed.connect(func() -> void: closed.emit())
 	_bind_service_signals()
+
+func _seat_in_canvas() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	seat_board(Vector2(PANEL_W, PANEL_H))
 
 
 func _bind_service_signals() -> void:
@@ -246,7 +258,7 @@ func _on_trade_expired(_trade_id: String) -> void:
 
 func _setup_panel() -> void:
 	set_title("Trade")
-	set_panel_size(Vector2(600, 400))
+	set_panel_size(Vector2(PANEL_W, PANEL_H))
 
 ## The sheet is one shade darker than the base; re-style the base box
 ## rather than building a second one.
@@ -263,7 +275,7 @@ func _setup_content() -> void:
 	add_content_to_panel(get_panel()).add_child(main)
 
 	var left_vbox := VBoxContainer.new()
-	left_vbox.custom_minimum_size.x = 250
+	left_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_vbox.name = "YourOffer"
 	main.add_child(left_vbox)
 
@@ -273,7 +285,9 @@ func _setup_content() -> void:
 	left_vbox.add_child(your_label)
 
 	_initiator_items = ItemList.new()
-	_initiator_items.custom_minimum_size.y = 250
+	_initiator_items.custom_minimum_size.y = 180
+	_initiator_items.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_initiator_items.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_vbox.add_child(_initiator_items)
 
 	_gold_label = Label.new()
@@ -296,6 +310,7 @@ func _setup_content() -> void:
 
 	var center := VBoxContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_stretch_ratio = 0.7
 	center.name = "Center"
 	main.add_child(center)
 
@@ -328,7 +343,7 @@ func _setup_content() -> void:
 	_cancel_btn = cancel_btn
 
 	var right_vbox := VBoxContainer.new()
-	right_vbox.custom_minimum_size.x = 250
+	right_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_vbox.name = "TheirOffer"
 	main.add_child(right_vbox)
 
@@ -338,7 +353,9 @@ func _setup_content() -> void:
 	right_vbox.add_child(their_label)
 
 	_target_items = ItemList.new()
-	_target_items.custom_minimum_size.y = 250
+	_target_items.custom_minimum_size.y = 180
+	_target_items.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_target_items.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_vbox.add_child(_target_items)
 
 	_their_gold_label = Label.new()
@@ -347,6 +364,8 @@ func _setup_content() -> void:
 	right_vbox.add_child(_their_gold_label)
 
 func _on_open() -> void:
+	# Re-seat at open time: the canvas may have changed since ready.
+	_seat_in_canvas()
 	# Resuming an active trade. The id the panel was OPENED for wins over
 	# PlayerManager's idea of "local" (a server-side or pre-ready client has
 	# none), and the record's key is "id" -- reading "trade_id" left _trade_id

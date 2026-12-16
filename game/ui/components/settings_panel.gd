@@ -92,15 +92,51 @@ var _remap_button: Button = null
 ## The pane's authored board. One constant, because the seat and the size were
 ## the same two numbers written three times.
 const PANEL_BOX := Vector2(700, 550)
+## A tall/narrow canvas (the 500-wide web preview is 1280 x 1654) keeps the
+## fixed 700x550 board small while the touch floor makes every row tall, so
+## the list showed one row at a time. On such a canvas the board grows to
+## most of the view, which gives the scrolling list room for many rows.
+const TALL_ASPECT_MAX: float = 1.25
+const TALL_VIEW_FRAC: float = 0.86
+const PANEL_HEIGHT_MAX: float = 640.0
+
+## The board size that fits the CURRENT canvas. Landscape keeps the authored
+## width and grows only as tall as the canvas allows; a tall canvas fills
+## most of the height and width. Never exceeds 86-92% of the viewport.
+func _fitted_panel_size() -> Vector2:
+	var vp := Vector2.ZERO
+	if is_inside_tree():
+		vp = get_viewport_rect().size
+	if vp.x <= 0.0 or vp.y <= 0.0:
+		return PANEL_BOX
+	if vp.x / vp.y < TALL_ASPECT_MAX:
+		return Vector2(minf(vp.x * TALL_VIEW_FRAC, 1180.0), minf(vp.y * TALL_VIEW_FRAC, 1500.0))
+	return Vector2(minf(PANEL_BOX.x, vp.x * 0.92), minf(maxf(PANEL_BOX.y, vp.y * TALL_VIEW_FRAC), PANEL_HEIGHT_MAX))
 
 func _setup_panel() -> void:
 	set_title("Settings")
-	set_panel_size(PANEL_BOX)
+	set_panel_size(_fitted_panel_size())
+
+func open(player_id: String) -> void:
+	var board := _fitted_panel_size()
+	set_panel_size(board)
+	seat_board(board)
+	super.open(player_id)
+
+## Resize / zoom re-seat: the base repeats the authored size, so this panel
+## recomputes the fitted size first (it changes when the aspect flips).
+func _apply_reseat() -> void:
+	_reseat_queued = false
+	if not is_inside_tree() or not _is_open or not _seated:
+		return
+	var board := _fitted_panel_size()
+	set_panel_size(board)
+	seat_board(board, _seat_cap)
 
 func _ready() -> void:
 	super._ready()
 	set_title("Settings")
-	set_panel_size(PANEL_BOX)
+	set_panel_size(_fitted_panel_size())
 	if _player_config():
 		_load_from_config()
 	_apply_current_settings()
@@ -128,7 +164,9 @@ func _adopt_into_menu_manager() -> void:
 	if mm == null or not is_instance_valid(mm):
 		return
 	if get_parent() == mm:
-		seat_board(PANEL_BOX)
+		var board := _fitted_panel_size()
+		set_panel_size(board)
+		seat_board(board)
 		return
 	get_parent().remove_child(self)
 	mm.add_child(self)
@@ -146,7 +184,9 @@ func _adopt_into_menu_manager() -> void:
 	# 700x550 board in a 1280x720 canvas drew y 104..449 with 0 px below it.
 	# `seat_board` is the one seat the market and housing already use, so this
 	# pane centres with even margins instead of picking its own.
-	seat_board(PANEL_BOX)
+	var adopted_board := _fitted_panel_size()
+	set_panel_size(adopted_board)
+	seat_board(adopted_board)
 
 func _setup_content() -> void:
 	var panel := get_panel()
@@ -195,9 +235,12 @@ func _setup_content() -> void:
 	var ScrollFrame = preload("res://ui/components/scroll_frame.gd")
 	var scroll_frame: VBoxContainer = ScrollFrame.new()
 	scroll_frame.name = "CategoryScroll"
+	scroll_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main.add_child(scroll_frame)
 	var stack := VBoxContainer.new()
 	stack.name = "CategoryStack"
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll_frame.set_content(stack)
 
@@ -268,6 +311,15 @@ func _name_setting_control(control: Control, label_text: String, tooltip: String
 	UIStyles.apply_accessibility(control, label_text, tooltip)
 
 
+## A percent slider stores 0.0..1.0 (AudioService and ChatUI read those units)
+## but must READ as a percentage: 0.8 is 80%, not `1%` (which the old direct
+## `"%.0f%%" % 0.8` printed). One formatter for build, load and live drag so
+## the three can never disagree.
+static func format_slider_value(format: String, value: float) -> String:
+	if format.contains("%%"):
+		return format % (value * 100.0)
+	return format % value
+
 func _create_slider_row(setting_key: String, label_text: String, min_val: float, max_val: float, default_val: float, step: float = 0.01, format: String = "%.2f", tooltip: String = "") -> HBoxContainer:
 	var row := _create_setting_row(label_text, tooltip)
 	var slider := HSlider.new()
@@ -284,8 +336,8 @@ func _create_slider_row(setting_key: String, label_text: String, min_val: float,
 	row.add_child(slider)
 
 	var value_label := Label.new()
-	value_label.text = format % slider.value
-	value_label.custom_minimum_size.x = 50
+	value_label.text = format_slider_value(format, slider.value)
+	value_label.custom_minimum_size.x = 64
 	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(value_label)
 
@@ -327,6 +379,11 @@ func _create_unavailable_row(label_text: String, reason: String) -> HBoxContaine
 	note.text = "unavailable: %s" % reason
 	note.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 	note.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	# Long refusals used to run off the right edge and get cut mid-word. The
+	# note takes the free width and wraps; the row grows to fit it.
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	note.custom_minimum_size.x = 0
 	row.add_child(note)
 	return row
 
@@ -375,6 +432,9 @@ func _create_preset_refusal_row(label_text: String, list_name: String) -> HBoxCo
 	note.text = "unavailable: the graphics preset record has no '%s' list" % list_name
 	note.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 	note.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	note.custom_minimum_size.x = 0
 	row.add_child(note)
 	return row
 
@@ -657,7 +717,7 @@ func _load_from_config() -> void:
 					var fmt: String = info.get("format", "%.2f")
 					var lbl: Variant = info.get("label")
 					if lbl is Label:
-						lbl.text = fmt % val
+						lbl.text = format_slider_value(fmt, float(val))
 			"toggle":
 				if ctrl is CheckButton:
 					ctrl.button_pressed = val
@@ -723,7 +783,7 @@ func _on_slider_changed(value: float, key: String) -> void:
 	var lbl = info.get("label")
 	var fmt: String = info.get("format", "%.2f")
 	if lbl is Label:
-		lbl.text = fmt % value
+		lbl.text = format_slider_value(fmt, value)
 
 	if key == "ui_text_scale":
 		_apply_text_scale()

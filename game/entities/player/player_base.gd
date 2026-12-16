@@ -356,6 +356,7 @@ func _apply_species_model(refresh: bool = false) -> void:
 		_arm_identity_retry()
 	rig_animator = null
 	if body_model != null:
+		_seat_species_model(body_model)
 		rig_animator = RigAnimator.new(body_model, body_model_anim, _body_model)
 	if body_model != null:
 		_hide_placeholder_meshes()
@@ -366,6 +367,14 @@ func _apply_species_model(refresh: bool = false) -> void:
 		if inventory_component != null and inventory_component.has_method("refresh_gear_visuals"):
 			inventory_component.refresh_gear_visuals()
 		_update_body_model_anim(0.0)
+
+
+## Seat the mounted visual on the body's ground line. The planar body's origin
+## is already at its feet, so the base does nothing; a subclass whose origin
+## sits above the ground (the globe body is its SKIN-radius sphere centre)
+## overrides this to put the model's soles on the walk surface.
+func _seat_species_model(_root: Node3D) -> void:
+	pass
 
 
 ## Why the species body is a primitive right now, BY NAME; "" once mounted.

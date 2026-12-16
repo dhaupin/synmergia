@@ -228,12 +228,14 @@ func _connect_services() -> void:
 		if _loot_svc.has_signal("loot_rolled"):
 			_loot_svc.loot_rolled.connect(_on_loot_rolled)
 
-	# Achievement events -> toast player (AchievementService is not autoloaded).
+	# Achievement progress -> toast player (AchievementService is not autoloaded).
+	# The UNLOCK toast has one owner: AchievementListeners._on_achievement_unlocked
+	# resolves the display name. Connecting a second unlock toast here (raw id,
+	# different dedupe key) produced two notifications for every unlock.
 	if _ach.has_method("singleton"):
 		var ach_inst = _ach.singleton()
-		if ach_inst and ach_inst.has_signal("achievement_unlocked"):
-			ach_inst.achievement_unlocked.connect(_on_achievement_unlocked)
-		if ach_inst and ach_inst.has_signal("achievement_progressed"):
+		if ach_inst and ach_inst.has_signal("achievement_progressed") \
+				and not ach_inst.achievement_progressed.is_connected(_on_achievement_progressed):
 			ach_inst.achievement_progressed.connect(_on_achievement_progressed)
 
 	# Faction events -> toast player.
@@ -610,17 +612,6 @@ func _on_loot_rolled(loot_id: String, player_id: String, roll_type, roll_value: 
 	)
 
 # == Achievement ========================================================
-
-func _on_achievement_unlocked(player_id: String, achievement_id: String) -> void:
-	if is_instance_valid(_notif):
-		_notif.notify(
-			_notif.NotifKind.ACHIEVEMENT_UNLOCKED,
-			"Achievement unlocked: %s" % achievement_id,
-			"AchievementService",
-			"achieve:%s:%s" % [player_id, achievement_id],
-			{"achievement_id": achievement_id},
-			player_id
-		)
 
 func _on_achievement_progressed(player_id: String, achievement_id: String, progress: float) -> void:
 	if is_instance_valid(_notif):
