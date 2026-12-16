@@ -45,10 +45,25 @@ var _editing_waypoint_id: String = ""
 var _is_visible: bool = false
 
 func _ready() -> void:
+	_inherit_window_theme()
 	_setup_ui()
 	_connect_signals()
 	visible = false
 	resized.connect(_fit_panel)
+
+
+## THE ONE THEME DOES NOT CROSS A CANVASLAYER. WaypointUI is a bare Control
+## under HudLayer's CanvasLayer (not a UIPanel), so its buttons resolved
+## Godot's stock theme: "+ New Waypoint" and "Clear All" drew as loose text
+## with no plate. Take the window's theme OBJECT (not a copy), the same law
+## UIPanel._inherit_window_theme uses, at boot and again when shown.
+func _inherit_window_theme() -> void:
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		return
+	var root_theme: Theme = tree.root.theme
+	if root_theme != null and theme != root_theme:
+		theme = root_theme
 
 
 ## The panel's rect for a canvas and a window. TWO sizes, because the project
@@ -281,6 +296,7 @@ func _connect_signals() -> void:
 		WaypointService.waypoints_cleared.connect(_on_waypoints_cleared)
 
 func show_panel() -> void:
+	_inherit_window_theme()
 	visible = true
 	_is_visible = true
 	edit_panel.visible = false
