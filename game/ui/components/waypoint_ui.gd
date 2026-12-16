@@ -66,9 +66,13 @@ static func fit_rect(canvas: Vector2, window: Vector2) -> Rect2:
 	var k := clampf(minf(w.x / c.x, w.y / c.y), 0.05, 1.0)
 	var seen: Vector2 = c * k
 	var width: float = clampf(seen.x - 40.0, 220.0, 320.0)
-	var top: float = clampf(seen.y * 0.07, 8.0, 50.0)
-	var height: float = clampf(seen.y - top - 20.0, 140.0, 550.0)
-	return Rect2(seen.x - width - 20.0, top, width, height)
+	# Start below the compass bar (it sits at ~10-14% of the height).
+	var top: float = clampf(seen.y * 0.145, 56.0, 105.0)
+	# Dock on the LEFT, above the bottom-left HUD stack (self frame + chat):
+	# the old right dock covered the minimap column at 1280x720.
+	var bottom_limit: float = seen.y * 0.70
+	var height: float = clampf(bottom_limit - top - 8.0, 140.0, 500.0)
+	return Rect2(20.0, top, width, height)
 
 
 func _fit_panel() -> void:
@@ -140,7 +144,7 @@ func _setup_ui() -> void:
 	# Waypoint list scroll
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
 	scroll.name = "Scroll"
-	scroll.custom_minimum_size.y = 400
+	scroll.custom_minimum_size.y = 120
 	# The empty-state sentence wraps inside the 320 px board. A horizontal
 	# scrollbar would let the list keep its unwrapped width, so the board
 	# stayed narrow and the label wrapped one letter per line.
@@ -149,7 +153,7 @@ func _setup_ui() -> void:
 
 	waypoint_list = VBoxContainer.new()
 	waypoint_list.name = "WaypointList"
-	waypoint_list.custom_minimum_size.y = 380
+	waypoint_list.custom_minimum_size.y = 0
 	waypoint_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(waypoint_list)
 

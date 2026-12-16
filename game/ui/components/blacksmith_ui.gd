@@ -177,13 +177,16 @@ func _setup_content() -> void:
 	discount_badge.add_theme_color_override("font_color", UIStyles.COLORS.success)
 	gold_row.add_child(discount_badge)
 
+	# The repair list is bounded, not a 340 px hole: an empty list (every item
+	# repaired) used to leave a third of the board blank and push the Forge
+	# button past the 720 px frame.
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
-	scroll.custom_minimum_size.y = 340
+	scroll.custom_minimum_size.y = 160
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main.add_child(scroll)
 
 	_item_list = VBoxContainer.new()
-	_item_list.custom_minimum_size.y = 300
+	_item_list.custom_minimum_size.y = 140
 	scroll.add_child(_item_list)
 
 	var summary_row := HBoxContainer.new()

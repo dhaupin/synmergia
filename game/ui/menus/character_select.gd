@@ -54,7 +54,7 @@ signal character_confirmed(data: CharacterData)
 const STRIP_NATURAL_W := 260.0
 const STRIP_NATURAL_H := 380.0
 const STRIP_COMPACT_MIN_W := 150.0
-const STRIP_COMPACT_DESC_LINES := 2
+const STRIP_COMPACT_DESC_LINES := 3
 ## One height for every compact card. Natural height follows each card's wrapped
 ## text, which left the row of six with uneven tops and bottoms; a shared
 ## board height lines every name and every Select button up.
@@ -387,7 +387,7 @@ func _dress_card(card: Control, width: float, compact: bool) -> void:
 		# starts on the same baseline. The spare height goes to the Push spacer
 		# under the stats, which keeps every Select button on the card's foot.
 		desc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if compact else Control.SIZE_EXPAND_FILL
-		desc.custom_minimum_size.y = 40.0 if compact else 0.0
+		desc.custom_minimum_size.y = 60.0 if compact else 0.0
 	var push := card.get_node_or_null("Margin/VBox/Push") as Control
 	if push != null:
 		push.visible = compact

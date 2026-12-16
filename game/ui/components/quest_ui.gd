@@ -422,20 +422,8 @@ func _setup_accessibility() -> void:
 ## file was not this round's, so the box law lives here and the character
 ## panel asks it. Move it to UIPanel when that file is next open.
 static func place_modal(panel: Control, canvas: Vector2) -> Rect2:
-	if panel == null or canvas.x <= 0.0 or canvas.y <= 0.0:
-		return Rect2()
-	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-		panel.set_anchor(side, 0.0)
-	var box: Vector2 = panel.custom_minimum_size
-	if box.x <= 0.0 or box.y <= 0.0:
-		box = panel.get_combined_minimum_size()
-	# The canvas is the ceiling: a box bigger than the window starts at the
-	# origin (its own close button stays reachable) instead of half off an edge.
-	box = Vector2(minf(box.x, canvas.x), minf(box.y, canvas.y))
-	panel.custom_minimum_size = box
-	panel.size = box
-	panel.position = ((canvas - box) * 0.5).floor()
-	return Rect2(panel.position, box)
+	# ONE modal law: the base owns the box maths now (UIPanel.place_modal).
+	return UIPanel.place_modal(panel, canvas)
 
 
 ## The journal's own seat, and the live-resize door: a window that changes

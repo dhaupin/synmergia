@@ -244,16 +244,26 @@ func _build_skills_tab() -> Control:
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
+	# Reserve the scrollbar's lane: the bar draws at the scroll's right edge,
+	# so full-width rows had their Select buttons clipped under it.
+	var gutter := MarginContainer.new()
+	gutter.name = "Gutter"
+	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gutter.add_theme_constant_override("margin_right", int(UIStyles.SCROLLBAR_WIDTH) + int(UIStyles.space("xs")))
+	sc.add_child(gutter)
+
 	var wrapper := VBoxContainer.new()
 	wrapper.name = "Wrapper"
 	wrapper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.add_child(wrapper)
+	gutter.add_child(wrapper)
 
 	var header_row := HBoxContainer.new()
 	header_row.custom_minimum_size.y = 30
 	var name_h := Label.new(); name_h.text = "Skill"; name_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL; header_row.add_child(name_h)
 	var level_h := Label.new(); level_h.text = "Level"; level_h.custom_minimum_size.x = 80; header_row.add_child(level_h)
 	var tier_h := Label.new(); tier_h.text = "Next Tier"; tier_h.custom_minimum_size.x = 100; header_row.add_child(tier_h)
+	# The action column keeps the header on the same grid as the rows.
+	var pick_h := Label.new(); pick_h.text = ""; pick_h.custom_minimum_size.x = 84; header_row.add_child(pick_h)
 	wrapper.add_child(header_row)
 
 	_skill_list = VBoxContainer.new()
@@ -428,7 +438,7 @@ func _build_stats_tab() -> Control:
 	# Warnings section
 	_stat_warnings_label = Label.new()
 	_stat_warnings_label.name = "Warnings"
-	_stat_warnings_label.add_theme_color_override("font_color", Color(1.0, 0.5, 0.2))
+	_stat_warnings_label.add_theme_color_override("font_color", UIStyles.COLORS.caution)
 	_stat_warnings_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	root.add_child(_stat_warnings_label)
 
@@ -622,7 +632,7 @@ func _build_respec_tab() -> Control:
 
 	var warning := Label.new()
 	warning.name = "Warning"
-	warning.add_theme_color_override("font_color", Color(1.0, 0.5, 0.2))
+	warning.add_theme_color_override("font_color", UIStyles.COLORS.caution)
 	warning.text = "WARNING: Respeccing will RESET ALL skill upgrades.\nYour consumed books will NOT be returned.\nYou will get all spent skill points back."
 	warning.autowrap_mode = TextServer.AUTOWRAP_WORD
 	root.add_child(warning)
@@ -726,7 +736,7 @@ func _refresh_skills_tab() -> void:
 		var tier_lbl := Label.new()
 		if maxed:
 			tier_lbl.text = "MAX"
-			tier_lbl.add_theme_color_override("font_color", Color(1.0, 0.8, 0.0))
+			tier_lbl.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 		else:
 			tier_lbl.text = next_tier.capitalize()
 		tier_lbl.custom_minimum_size.x = 100
@@ -734,6 +744,7 @@ func _refresh_skills_tab() -> void:
 
 		var select_btn := Button.new()
 		select_btn.text = "Select"
+		select_btn.custom_minimum_size.x = 84
 		select_btn.pressed.connect(func(): _select_skill_for_upgrade(skill_id))
 		row.add_child(select_btn)
 		_skill_buttons.append(select_btn)

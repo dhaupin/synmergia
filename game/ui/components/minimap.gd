@@ -1148,7 +1148,9 @@ func _update_player_marker() -> void:
 	if not _player_marker:
 		return
 	var center := _minimap_size / 2.0
-	_player_marker.position = center - Vector2(8, 8)
+	var next_pos := center - Vector2(8, 8)
+	if _player_marker.position != next_pos:
+		_player_marker.position = next_pos
 	# NORTH-UP law: the disk never rotates, the arrow does. The HUD feeds the
 	# body's look as a VECTOR; project it onto the LOCAL tangent plane and read
 	# the bearing there. The old law took a scalar atan2(look.x, look.z) and
@@ -1161,7 +1163,9 @@ func _update_player_marker() -> void:
 	var east_m := flat.dot(_view_east)
 	var north_m := flat.dot(_view_north)
 	if absf(east_m) + absf(north_m) > 0.0001:
-		_player_marker.rotation = atan2(east_m, north_m)
+		var next_rot: float = atan2(east_m, north_m)
+		if not is_equal_approx(_player_marker.rotation, next_rot):
+			_player_marker.rotation = next_rot
 	_layout_radar_texture()
 
 ## The disk's world-to-pixel scale (player-centered view law).
@@ -1375,8 +1379,14 @@ func _layout_radar_texture() -> void:
 	var side := _bake_span * scale
 	var delta := _player_position - _bake_origin
 	var rel := Vector2(delta.dot(_bake_east), delta.dot(_bake_north))
-	_map_texture.size = Vector2(side, side)
-	_map_texture.position = _minimap_size / 2.0 + Vector2(rel.x, -rel.y) * scale - Vector2(side, side) / 2.0
+	var next_size := Vector2(side, side)
+	var next_pos := _minimap_size / 2.0 + Vector2(rel.x, -rel.y) * scale - next_size / 2.0
+	# A Control write marks the canvas dirty; with the player standing still
+	# the radar is already where it belongs.
+	if _map_texture.size != next_size:
+		_map_texture.size = next_size
+	if _map_texture.position != next_pos:
+		_map_texture.position = next_pos
 
 ## The plaque readout: the nearest NAMED place inside the disk and its
 ## range, else the body's lat/lon. One line replaces the per-marker

@@ -42,7 +42,7 @@ func _ready() -> void:
 			_ride_service.mount_dismounted.connect(_on_ride_changed)
 	super._ready()
 	set_title("Mounts")
-	set_panel_size(Vector2(420, 380))
+	set_panel_size(Vector2(460, 400))
 
 
 ## The stable rides the same wire the body does: a summon or a dismiss
@@ -120,12 +120,16 @@ func refresh() -> void:
 func _make_row(player_id: String, mount_id: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.name = "Row_" + mount_id
+	row.add_theme_constant_override("separation", UIStyles.space("sm"))
 	var mount = _mount_data(mount_id)
 	var label := Label.new()
 	label.text = str(mount.display_name) if mount != null else mount_id
 	label.name = "Mount_" + mount_id
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(label)
 	var btn := Button.new()
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	btn.custom_minimum_size.x = 160.0
 	# The verb IS the button: unique labels read one meaning to eyes,
 	# screen readers, and agents alike (R47; the Summon_/Dismiss_ node
 	# names keep the headless probe's wire contract).
@@ -175,13 +179,17 @@ func _shop_rows(player_id: String) -> Array:
 			cur_name = str(_data_svc().get_currency(currency).display_name)
 		var row := HBoxContainer.new()
 		row.name = "ShopRow_" + mount_id
+		row.add_theme_constant_override("separation", UIStyles.space("sm"))
 		var label := Label.new()
 		label.text = "%s -- %d %s" % [display, int(entry.get("price", 0)), cur_name]
 		label.name = "ShopLabel_" + mount_id
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(label)
 		var btn := Button.new()
 		btn.text = "Buy %s" % display
 		btn.name = "Buy_" + mount_id
+		btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+		btn.custom_minimum_size.x = 160.0
 		btn.pressed.connect(_on_buy_pressed.bind(player_id, mount_id))
 		row.add_child(btn)
 		rows.append(row)
