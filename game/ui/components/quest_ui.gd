@@ -818,6 +818,7 @@ func _show_quest_detail(quest_id: String) -> void:
 	if action == "accept":
 		var accept_btn := Button.new()
 		accept_btn.text = "Accept Quest"
+		accept_btn.theme_type_variation = "PrimaryButton"
 		accept_btn.focus_mode = Control.FOCUS_ALL
 		accept_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 		accept_btn.pressed.connect(_on_accept_quest.bind(quest_id))
@@ -834,7 +835,7 @@ func _show_quest_detail(quest_id: String) -> void:
 	elif action == "turn_in":
 		var turn_in_btn := Button.new()
 		turn_in_btn.text = "Turn In"
-		turn_in_btn.add_theme_color_override("font_color", UIStyles.COLORS.success)
+		turn_in_btn.theme_type_variation = "GoldButton"
 		turn_in_btn.focus_mode = Control.FOCUS_ALL
 		turn_in_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 		turn_in_btn.pressed.connect(_on_turn_in_quest.bind(quest_id))

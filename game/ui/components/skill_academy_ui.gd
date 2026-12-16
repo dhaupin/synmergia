@@ -211,7 +211,10 @@ func _build_tab_bar() -> Control:
 	bar.custom_minimum_size.y = TAB_BAR_HEIGHT
 	for child in bar.get_children():
 		if child is Button:
-			child.custom_minimum_size.y = TAB_BAR_HEIGHT
+			# Six 100 px stops made a 620 px row: 12 px wider than the 640 px
+			# panel's 608 px content box at 1280/800, and 63 px wider at 640.
+			# 84 px keeps "Signature" readable and the row at 524 px.
+			child.custom_minimum_size = Vector2(84, TAB_BAR_HEIGHT)
 			_tab_buttons.append(child)
 	return bar
 

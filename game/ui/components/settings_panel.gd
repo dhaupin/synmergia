@@ -226,7 +226,7 @@ func _setup_content() -> void:
 	var row := UIStyles.create_tab_row(categories, _on_category_clicked)
 	for child in row.get_children():
 		if child is Button:
-			child.custom_minimum_size = Vector2(90, setting_row_height())
+			child.custom_minimum_size = Vector2(84, setting_row_height())
 	tab_bar.add_child(row)
 
 	## Content stack (one container per category). Wrapped in a
@@ -277,12 +277,14 @@ func _setup_content() -> void:
 
 	var cancel_btn := Button.new()
 	cancel_btn.text = "Cancel"
+	cancel_btn.theme_type_variation = "GhostButton"
 	cancel_btn.custom_minimum_size = Vector2(100, maxf(FOOTER_ROW_MIN, UIStyles.tap_floor()))
 	cancel_btn.pressed.connect(_on_cancel)
 	btn_row.add_child(cancel_btn)
 
 	var save_btn := Button.new()
 	save_btn.text = "Save"
+	save_btn.theme_type_variation = "PrimaryButton"
 	save_btn.custom_minimum_size = Vector2(100, maxf(FOOTER_ROW_MIN, UIStyles.tap_floor()))
 	save_btn.pressed.connect(_on_save)
 	btn_row.add_child(save_btn)

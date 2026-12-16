@@ -305,18 +305,21 @@ func _setup_tabs() -> void:
 
 	_buy_btn = Button.new()
 	_buy_btn.text = "Buy"
+	_buy_btn.theme_type_variation = "PrimaryButton"
 	_buy_btn.custom_minimum_size = Vector2(90, UIStyles.tap_floor())
 	_buy_btn.pressed.connect(_on_buy_pressed)
 	footer.add_child(_buy_btn)
 
 	_sell_btn = Button.new()
 	_sell_btn.text = "Sell"
+	_sell_btn.theme_type_variation = "GoldButton"
 	_sell_btn.custom_minimum_size = Vector2(90, UIStyles.tap_floor())
 	_sell_btn.pressed.connect(_on_sell_pressed)
 	footer.add_child(_sell_btn)
 
 	var leave_btn := Button.new()
 	leave_btn.text = "Leave"
+	leave_btn.theme_type_variation = "GhostButton"
 	leave_btn.custom_minimum_size = Vector2(90, UIStyles.tap_floor())
 	leave_btn.pressed.connect(_on_leave_pressed)
 	footer.add_child(leave_btn)

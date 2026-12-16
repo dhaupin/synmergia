@@ -211,6 +211,7 @@ func _setup_invites_tab() -> void:
 
 	var invite_btn := Button.new()
 	invite_btn.text = "Invite Player"
+	invite_btn.theme_type_variation = "PrimaryButton"
 	invite_btn.pressed.connect(_on_invite_player)
 	btn_row.add_child(invite_btn)
 

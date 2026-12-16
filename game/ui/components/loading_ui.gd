@@ -1,8 +1,13 @@
-## LoadingUI - the unified loading overlay (round-5 redesign).
-## A CENTERED SPINNER on a dimmed full-screen backdrop -- not a small
-## panel (play-day: "should be like a centered spinner"). The whole
-## overlay covers the viewport, so whatever scene is dying underneath
-## never shows through.
+## LoadingUI - the unified loading overlay.
+##
+## A full-screen atmosphere with one centered brand lockup: the star emblem
+## inside a fine gold ring, a quiet kicker, the status line, and a slim
+## indeterminate shimmer (or the real progress bar when a caller reports
+## progress). The old screen was a flat dark rectangle with four coloured
+## cards spinning in the middle; it read as a prototype, not the first frame
+## of the game. Every colour still comes from `UIStyles.COLORS`, the backdrop
+## is the same painted atmosphere as the menus, and reduce-motion keeps every
+## loop still.
 ##
 ## Two owners:
 ##  - BootLoadingLayer (GameManager's root CanvasLayer 100): survives
@@ -10,10 +15,12 @@
 ##  - hud_layer.tscn embeds a second LoadingUI for in-game states; the
 ##    static `instance` clobber risk is handled by _exit_tree.
 ##
-## The UI is built in _setup_ui() over UIPanel's Panel path for
-## compatibility, but the visible surface is the full-rect backdrop.
+## The overlay is built over UIPanel's Panel path for compatibility, but the
+## visible surface is the full-rect backdrop and its centered stack.
 extends "res://ui/components/ui_panel.gd"
 class_name LoadingUI
+
+const MenuBackdropScript = preload("res://ui/menus/menu_backdrop.gd")
 
 
 ## Loading states
@@ -30,15 +37,20 @@ var _sub_text: String = ""
 
 ## Components
 var _backdrop: ColorRect
+var _atmosphere: Control
 var _panel: PanelContainer
 var _icon_container: Control
 var _spinner: Control
 var _progress_bar: ProgressBar
+var _shimmer: Control
 var _status_label: Label
 var _sub_label: Label
+var _kicker: Label
+var _footer: Label
 
 ## Animation
 var _spinner_rotation: float = 0.0
+var _shimmer_phase: float = 0.0
 
 ## Failure: a load that could not complete says so and offers the way out.
 var _retry_box: HBoxContainer
@@ -65,27 +77,19 @@ func _exit_tree() -> void:
 
 
 func _setup_ui() -> void:
-	# STRAY PANEL KILL (play-test round 6, item 1): the boot overlay is
-	# built with LUI.new() straight on the CanvasLayer, so no scene
-	# provides a "Panel" -- UIPanel._ready's safety net auto-built its
-	# standard centered 400x500 PanelContainer on top of the backdrop,
-	# which read as "the loading screen is contained in a panel". The
-	# overlay is ONLY the full-rect backdrop + spinner stack; any auto
-	# panel dies here (both the boot instance and the hud_layer.tscn
-	# embed run this path).
+	# STRAY PANEL KILL: the boot overlay is built with LUI.new() straight on
+	# the CanvasLayer, so no scene provides a "Panel" -- UIPanel._ready's
+	# safety net auto-built its standard centered 400x500 PanelContainer on
+	# top of the backdrop. The overlay is ONLY the full-rect atmosphere +
+	# centered stack; any auto panel dies here.
 	var stray := get_node_or_null("Panel")
 	if stray != null:
 		stray.queue_free()
 
-	# FULL-SCREEN BACKDROP (round 7, item 1 -- measured, not guessed):
-	# this overlay is a ROOT control (a CanvasLayer child, no parent
-	# Control). set_anchors_preset(PRESET_FULL_RECT) PRESERVES the
-	# node's current rect when applied, and on the boot path that rect
-	# is 0x0 -- the preset froze offsets at minus-viewport and the whole
-	# overlay collapsed to 0x0, leaving the spinner at its content size
-	# (169x222) in the top-left corner ("loading small in upper left").
-	# Assign anchors AND zero offsets explicitly; grow both so viewport
-	# changes (orientation flip) keep tracking.
+	# Full-rect root: assign anchors AND zero offsets explicitly. On the boot
+	# path the node has no Control parent and its rect is 0x0; a bare preset
+	# would freeze minus-viewport offsets and collapse the overlay to the
+	# top-left corner. grow both so viewport changes track.
 	anchor_left = 0.0
 	anchor_top = 0.0
 	anchor_right = 1.0
@@ -97,74 +101,220 @@ func _setup_ui() -> void:
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
 	mouse_filter = Control.MOUSE_FILTER_STOP
+
+	# The same painted atmosphere as the title, login, lobby and creation
+	# screens: vertical wash, gold/green pools, survey grid, edge vignette.
+	_atmosphere = MenuBackdropScript.new()
+	_atmosphere.name = "Atmosphere"
+	_atmosphere.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_atmosphere)
+	_atmosphere.anchor_left = 0.0
+	_atmosphere.anchor_top = 0.0
+	_atmosphere.anchor_right = 1.0
+	_atmosphere.anchor_bottom = 1.0
+	_atmosphere.offset_left = 0.0
+	_atmosphere.offset_top = 0.0
+	_atmosphere.offset_right = 0.0
+	_atmosphere.offset_bottom = 0.0
+
+	# A quiet navy veil over the atmosphere so the lockup owns the middle.
+	# The probe looks up `Backdrop` as a ColorRect, so it stays a ColorRect.
 	_backdrop = ColorRect.new()
 	_backdrop.name = "Backdrop"
-	_backdrop.color = Color(0.03, 0.04, 0.07, 0.94)
-	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_backdrop.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_backdrop.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var veil: Color = UIStyles.COLORS.background_dark
+	veil.a = 0.38
+	_backdrop.color = veil
+	_size_backdrop()
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_backdrop)
 
-	# The centered spinner stack: emblem, spinner, status, substatus.
+	# Soft warm halo behind the emblem; no second bright source, just focus.
+	var halo := TextureRect.new()
+	halo.name = "Halo"
+	halo.texture = _make_halo(UIStyles.COLORS.accent_gold, 0.10)
+	halo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	halo.stretch_mode = TextureRect.STRETCH_SCALE
+	halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	halo.anchor_left = 0.5
+	halo.anchor_top = 0.5
+	halo.anchor_right = 0.5
+	halo.anchor_bottom = 0.5
+	halo.offset_left = -360.0
+	halo.offset_top = -360.0
+	halo.offset_right = 360.0
+	halo.offset_bottom = 360.0
+	add_child(halo)
+
+	# Centered stack: emblem/ring, kicker, status, sub, track, retry.
 	var center := CenterContainer.new()
 	center.name = "Center"
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_backdrop.add_child(center)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
 
 	var stack := VBoxContainer.new()
+	stack.name = "Stack"
 	stack.alignment = BoxContainer.ALIGNMENT_CENTER
-	stack.add_theme_constant_override("separation", UIStyles.space("lg"))
+	stack.add_theme_constant_override("separation", UIStyles.space("sm"))
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(stack)
 
-	# Emblem above the spinner when the logo pack is present.
+	_build_emblem(stack)
+	_build_status(stack)
+	_build_track(stack)
+	_build_footer()
+
+
+func _size_backdrop() -> void:
+	if _backdrop == null:
+		return
+	_backdrop.anchor_left = 0.0
+	_backdrop.anchor_top = 0.0
+	_backdrop.anchor_right = 1.0
+	_backdrop.anchor_bottom = 1.0
+	_backdrop.offset_left = 0.0
+	_backdrop.offset_top = 0.0
+	_backdrop.offset_right = 0.0
+	_backdrop.offset_bottom = 0.0
+	_backdrop.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_backdrop.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+
+## The star emblem sits inside a fine ring. The ring is drawn by `_spinner`,
+## which is the node `_process` rotates; the emblem itself stays upright.
+func _build_emblem(stack: VBoxContainer) -> void:
+	_icon_container = Control.new()
+	_icon_container.name = "Icon"
+	_icon_container.custom_minimum_size = Vector2(124, 124)
+	_icon_container.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_icon_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(_icon_container)
+
+	_spinner = Control.new()
+	_spinner.name = "Spinner"
+	_spinner.custom_minimum_size = Vector2(124, 124)
+	_spinner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_spinner.anchor_left = 0.0
+	_spinner.anchor_top = 0.0
+	_spinner.anchor_right = 1.0
+	_spinner.anchor_bottom = 1.0
+	_spinner.offset_left = 0.0
+	_spinner.offset_top = 0.0
+	_spinner.offset_right = 0.0
+	_spinner.offset_bottom = 0.0
+	_spinner.draw.connect(_paint_spinner)
+	_spinner.resized.connect(_on_spinner_resized)
+	_icon_container.add_child(_spinner)
+	_on_spinner_resized()
+
 	var BrandScript = load("res://core/utils/branding.gd")
-	var emblem: Texture2D = BrandScript.emblem_small() if BrandScript else null
+	var emblem: Texture2D = null
+	if BrandScript != null:
+		emblem = BrandScript.emblem()
+		if emblem == null:
+			emblem = BrandScript.emblem_small()
 	if emblem != null:
 		var emblem_rect := TextureRect.new()
 		emblem_rect.name = "Emblem"
 		emblem_rect.texture = emblem
 		emblem_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		emblem_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		emblem_rect.custom_minimum_size = Vector2(72, 72)
-		emblem_rect.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		stack.add_child(emblem_rect)
+		emblem_rect.anchor_left = 0.5
+		emblem_rect.anchor_top = 0.5
+		emblem_rect.anchor_right = 0.5
+		emblem_rect.anchor_bottom = 0.5
+		emblem_rect.offset_left = -39.0
+		emblem_rect.offset_top = -39.0
+		emblem_rect.offset_right = 39.0
+		emblem_rect.offset_bottom = 39.0
+		emblem_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_icon_container.add_child(emblem_rect)
+	else:
+		# Partial brand pack: a quiet initial keeps the lockup intact.
+		var fallback := Label.new()
+		fallback.name = "EmblemFallback"
+		fallback.text = "S"
+		fallback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		fallback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		fallback.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
+		fallback.add_theme_color_override("font_color", UIStyles.COLORS.text_gold)
+		fallback.anchor_left = 0.0
+		fallback.anchor_top = 0.0
+		fallback.anchor_right = 1.0
+		fallback.anchor_bottom = 1.0
+		fallback.offset_left = 0.0
+		fallback.offset_top = 0.0
+		fallback.offset_right = 0.0
+		fallback.offset_bottom = 0.0
+		fallback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_icon_container.add_child(fallback)
 
-	_icon_container = Control.new()
-	_icon_container.custom_minimum_size = Vector2(64, 64)
-	_icon_container.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	stack.add_child(_icon_container)
 
-	_create_spinner()
+func _on_spinner_resized() -> void:
+	if _spinner == null:
+		return
+	_spinner.pivot_offset = _spinner.size * 0.5
+	_spinner.queue_redraw()
+
+
+func _build_status(stack: VBoxContainer) -> void:
+	_kicker = Label.new()
+	_kicker.name = "Kicker"
+	_kicker.text = "S Y N M E R G I A"
+	_kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_kicker.custom_minimum_size.x = 440.0
+	_kicker.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_kicker.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	_kicker.add_theme_color_override("font_color", UIStyles.COLORS.text_gold)
+	_kicker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(_kicker)
 
 	_status_label = Label.new()
 	_status_label.name = "Status"
 	_status_label.text = "Loading..."
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# The loading screen has no header row by design, so its status line is the
-	# one title-rung label outside the `TitleLabel` variation.
-	_status_label.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
-	if UIStyles:
-		_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status_label.custom_minimum_size.x = 440.0
+	_status_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_status_label.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
+	_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(_status_label)
 
 	_sub_label = Label.new()
 	_sub_label.name = "SubStatus"
 	_sub_label.text = ""
 	_sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_sub_label.custom_minimum_size.x = 440.0
+	_sub_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_sub_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	if UIStyles:
-		_sub_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_sub_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_sub_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(_sub_label)
+
+
+func _build_track(stack: VBoxContainer) -> void:
+	# Indeterminate shimmer: the loading screen is alive even when no caller
+	# reports real progress. It is a line, not a spinner row; reduce-motion
+	# leaves the highlight parked in the middle.
+	_shimmer = Control.new()
+	_shimmer.name = "Shimmer"
+	_shimmer.custom_minimum_size = Vector2(320, 8)
+	_shimmer.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_shimmer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shimmer.draw.connect(_paint_shimmer)
+	_shimmer.visible = false
+	stack.add_child(_shimmer)
 
 	_progress_bar = ProgressBar.new()
 	_progress_bar.name = "ProgressBar"
 	_progress_bar.min_value = 0
 	_progress_bar.max_value = 100
 	_progress_bar.value = 0
-	_progress_bar.custom_minimum_size = Vector2(260, 8)
+	_progress_bar.custom_minimum_size = Vector2(320, 10)
 	_progress_bar.show_percentage = false
-	UIStyles.apply_pool_bar(_progress_bar, UIStyles.COLORS.accent_green)
+	UIStyles.apply_pool_bar(_progress_bar, UIStyles.COLORS.accent_gold)
 	_progress_bar.visible = false
 	_progress_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	stack.add_child(_progress_bar)
@@ -181,10 +331,130 @@ func _setup_ui() -> void:
 	_retry_button.name = "Retry"
 	_retry_button.text = "Try again"
 	_retry_button.theme_type_variation = "PrimaryButton"
-	_retry_button.custom_minimum_size = Vector2(160, 0)
+	_retry_button.custom_minimum_size = Vector2(180, 48)
 	UIStyles.apply_accessibility(_retry_button, "Try loading again")
 	_retry_button.pressed.connect(_on_retry_pressed)
 	_retry_box.add_child(_retry_button)
+
+
+func _build_footer() -> void:
+	_footer = Label.new()
+	_footer.name = "Footer"
+	_footer.text = "PLEASE WAIT"
+	_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_footer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_footer.anchor_left = 0.5
+	_footer.anchor_right = 0.5
+	_footer.anchor_top = 1.0
+	_footer.anchor_bottom = 1.0
+	_footer.offset_left = -220.0
+	_footer.offset_right = 220.0
+	_footer.offset_top = -40.0
+	_footer.offset_bottom = -18.0
+	_footer.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	_footer.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_footer)
+
+
+## A soft radial wash built from one palette tint; no asset and no shader.
+func _make_halo(tint: Color, alpha: float) -> GradientTexture2D:
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
+	ramp.colors = PackedColorArray([
+		Color(tint.r, tint.g, tint.b, alpha),
+		Color(tint.r, tint.g, tint.b, alpha * 0.36),
+		Color(tint.r, tint.g, tint.b, 0.0),
+	])
+	var tex := GradientTexture2D.new()
+	tex.gradient = ramp
+	tex.width = 256
+	tex.height = 256
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	return tex
+
+
+## The ring around the emblem. The node itself is rotated by `_process`; this
+## paints a quiet track, a bright crescent and a head dot. Error/success tint
+## the ring to match the status line and stop the rotation.
+func _paint_spinner() -> void:
+	if _spinner == null:
+		return
+	var s: Vector2 = _spinner.size
+	if s.x <= 0.0 or s.y <= 0.0:
+		s = _spinner.custom_minimum_size
+	var c: Vector2 = s * 0.5
+	var rad: float = minf(s.x, s.y) * 0.5 - 8.0
+	var colors: Dictionary = UIStyles.COLORS
+	var ring_col: Color = colors.accent_gold
+	var sweep: float = PI * 1.15
+	if _current_state == LoadingState.ERROR:
+		ring_col = colors.error
+		sweep = PI * 0.72
+	elif _current_state == LoadingState.SUCCESS:
+		ring_col = colors.success
+		sweep = TAU - 0.02
+
+	# Dark plate under the star so the emblem has its own ground.
+	var plate: Color = colors.background
+	plate.a = 0.62
+	_spinner.draw_circle(c, rad - 13.0, plate)
+
+	var track: Color = colors.border
+	track.a = 0.34
+	_spinner.draw_arc(c, rad, 0.0, TAU, 64, track, 2.0, true)
+	var inner: Color = colors.border
+	inner.a = 0.14
+	_spinner.draw_arc(c, rad - 9.0, 0.0, TAU, 48, inner, 1.0, true)
+
+	var start: float = -PI * 0.5
+	_spinner.draw_arc(c, rad, start, start + sweep, 48, ring_col, 3.0, true)
+	var head: Color = ring_col.lightened(0.38)
+	head.a = 0.92
+	_spinner.draw_arc(c, rad, start + sweep * 0.62, start + sweep, 24, head, 3.0, true)
+	if _current_state != LoadingState.SUCCESS:
+		var tip: Vector2 = c + Vector2(cos(start), sin(start)) * rad
+		_spinner.draw_circle(tip, 3.4, ring_col)
+
+	# Four quiet ticks outside the track give the orbit a measured scale.
+	var tick: Color = colors.border
+	tick.a = 0.55
+	for i in range(4):
+		var a: float = TAU * float(i) / 4.0
+		var d := Vector2(cos(a), sin(a))
+		_spinner.draw_line(c + d * (rad + 5.0), c + d * (rad + 9.0), tick, 1.5, true)
+
+
+func _paint_shimmer() -> void:
+	if _shimmer == null:
+		return
+	var w: float = _shimmer.size.x
+	if w <= 0.0:
+		w = _shimmer.custom_minimum_size.x
+	var y: float = _shimmer.size.y * 0.5
+	if y <= 0.0:
+		y = _shimmer.custom_minimum_size.y * 0.5
+	var colors: Dictionary = UIStyles.COLORS
+	var track: Color = colors.border
+	track.a = 0.30
+	_shimmer.draw_line(Vector2(0.0, y), Vector2(w, y), track, 3.0, true)
+	var seg: float = w * 0.30
+	var x: float = 0.0
+	if _current_state == LoadingState.LOADING or _current_state == LoadingState.PROGRESS:
+		if not UIStyles.is_reduce_motion_enabled():
+			x = fposmod(_shimmer_phase, 1.0) * (w + seg) - seg
+		else:
+			x = (w - seg) * 0.5
+	else:
+		x = -seg
+	var a: float = clampf(x, 0.0, w)
+	var b: float = clampf(x + seg, 0.0, w)
+	if b > a:
+		_shimmer.draw_line(Vector2(a, y), Vector2(b, y), colors.accent_gold, 3.0, true)
+		_shimmer.draw_circle(Vector2(a, y), 1.5, colors.accent_gold)
+		_shimmer.draw_circle(Vector2(b, y), 1.5, colors.accent_gold)
 
 
 ## Speak a state change. The overlay is modal and full-screen: a reader does
@@ -205,42 +475,23 @@ func _on_retry_pressed() -> void:
 	if retry.is_valid():
 		retry.call()
 
-func _create_spinner() -> void:
-	_spinner = Control.new()
-	_spinner.name = "Spinner"
-	_spinner.custom_minimum_size = Vector2(56, 56)
-	# A visible arc ring: four rotating cards around a hub. Simple
-	# _process rotation drives it (no AnimationPlayer in overlays).
-	var ring := Control.new()
-	ring.name = "Ring"
-	ring.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_spinner.add_child(ring)
-	for i in range(4):
-		var card := ColorRect.new()
-		card.name = "Card%d" % i
-		card.color = Color(0.95, 0.82, 0.45) if i % 2 == 0 else Color(0.45, 0.62, 0.85)
-		card.custom_minimum_size = Vector2(10, 22)
-		card.set_anchors_preset(Control.PRESET_CENTER_TOP)
-		card.position = Vector2(-5, 0)
-		# Fan the four cards around the hub; the ring rotates the fan.
-		card.pivot_offset = Vector2(5, 28)
-		card.rotation = TAU * float(i) / 4.0
-		ring.add_child(card)
-	_icon_container.add_child(_spinner)
-
 
 func _process(delta: float) -> void:
 	if not visible:
 		return
 
 	# A spin is a LOOP, so the reduce-motion contract cannot "skip" it -- it
-	# must never start. The bar and the status line carry the state instead
-	# (they are text, which is what a reader and a motion-sensitive player both
-	# get). The static ring still marks "work in progress".
-	if _current_state == LoadingState.LOADING and not UIStyles.is_reduce_motion_enabled():
+	# must never start. The ring, the bar and the status line carry the state
+	# instead (they are shapes and text, which is what a reader and a
+	# motion-sensitive player both get). The static ring still marks work.
+	var reduce_motion: bool = UIStyles.is_reduce_motion_enabled()
+	if (_current_state == LoadingState.LOADING or _current_state == LoadingState.PROGRESS) and not reduce_motion:
 		_spinner_rotation += 220.0 * delta
 		if _spinner:
 			_spinner.rotation = deg_to_rad(_spinner_rotation)
+		_shimmer_phase += delta * 0.55
+		if _shimmer:
+			_shimmer.queue_redraw()
 
 	_update_display()
 
@@ -261,6 +512,19 @@ func _update_display() -> void:
 	if _sub_label:
 		_sub_label.text = _sub_text
 
+	if _footer:
+		if _current_state == LoadingState.ERROR:
+			_footer.text = "LOAD FAILED"
+		elif _current_state == LoadingState.SUCCESS:
+			_footer.text = "READY"
+		else:
+			_footer.text = "PLEASE WAIT"
+
+	if _spinner:
+		_spinner.queue_redraw()
+	if _shimmer:
+		_shimmer.queue_redraw()
+
 
 static func singleton() -> LoadingUI:
 	return instance
@@ -271,6 +535,7 @@ func show_loading(message: String = "Loading...", sub_message: String = "") -> v
 	_status_text = message
 	_sub_text = sub_message
 	_progress = 0.0
+	_shimmer_phase = 0.0
 	# Restore modal pointer blocking while genuinely visible (the
 	# hide_loading counterpart of this is MOUSE_FILTER_IGNORE).
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -279,6 +544,9 @@ func show_loading(message: String = "Loading...", sub_message: String = "") -> v
 
 	if _progress_bar:
 		_progress_bar.visible = false
+	if _shimmer:
+		_shimmer.visible = true
+		_shimmer.queue_redraw()
 	if _spinner:
 		_spinner.visible = true
 	if _retry_box:
@@ -298,6 +566,8 @@ func show_progress(progress: float, message: String = "", sub_message: String = 
 
 	if _progress_bar:
 		_progress_bar.visible = true
+	if _shimmer:
+		_shimmer.visible = false
 	if _spinner:
 		_spinner.visible = true
 	if _retry_box:
@@ -315,6 +585,12 @@ func show_success(message: String = "Complete!", sub_message: String = "") -> vo
 	_current_state = LoadingState.SUCCESS
 	_status_text = message
 	_sub_text = sub_message
+	if _progress_bar:
+		_progress_bar.visible = false
+	if _shimmer:
+		_shimmer.visible = false
+	if _spinner:
+		_spinner.visible = true
 	if _retry_box:
 		_retry_box.visible = false
 	_retry_callable = Callable()
@@ -337,8 +613,10 @@ func show_error(message: String = "Something went wrong.", retry: Callable = Cal
 		_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	if _progress_bar:
 		_progress_bar.visible = false
+	if _shimmer:
+		_shimmer.visible = false
 	if _spinner:
-		_spinner.visible = false
+		_spinner.visible = true
 	if _retry_box:
 		_retry_box.visible = retry.is_valid()
 	show()
@@ -357,8 +635,7 @@ func hide_loading() -> void:
 	# Also stop blocking the pointer: the full-rect backdrop is built
 	# MOUSE_FILTER_STOP for genuine loading modal duty, but a hidden
 	# control must never win pointer hit-tests -- a stale pick from an
-	# invisible backdrop silently ate agent clicks aimed at HUD slots
-	# (R36 probe: skill-slot clicks vanished during the burst handoff).
+	# invisible backdrop silently ate agent clicks aimed at HUD slots.
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if _backdrop:
 		_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE

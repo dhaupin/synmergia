@@ -112,6 +112,7 @@ func _setup_content() -> void:
 
 	var invite_btn := Button.new()
 	invite_btn.text = "Invite"
+	invite_btn.theme_type_variation = "GoldButton"
 	invite_btn.pressed.connect(_on_invite)
 	btn_row.add_child(invite_btn)
 

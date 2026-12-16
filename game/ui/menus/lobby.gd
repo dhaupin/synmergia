@@ -71,10 +71,10 @@ func _apply_styles() -> void:
 		return
 	for b in [_play_btn, _create_btn, _delete_btn, _logout_btn]:
 		UIStyles.ensure_theme(b)
-	# Play is the forward action; Create and Logout are secondary; Delete is
-	# the one destructive action.
+	# Play is the green forward action; Create New is the gold alternate door;
+	# Logout is quiet; Delete is the one destructive action.
 	UIStyles.apply_cta_button(_play_btn)
-	_create_btn.theme_type_variation = "GhostButton"
+	_create_btn.theme_type_variation = "GoldButton"
 	_delete_btn.theme_type_variation = "DangerButton"
 	_logout_btn.theme_type_variation = "GhostButton"
 	# Accessibility & Agent-Action layer annotations (prd-accessibility.md):

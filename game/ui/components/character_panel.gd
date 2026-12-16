@@ -490,11 +490,13 @@ func _setup_inventory_tab() -> void:
 
 	var sort_btn := Button.new()
 	sort_btn.text = "Sort"
+	sort_btn.theme_type_variation = "GhostButton"
 	sort_btn.pressed.connect(_on_sort_inventory)
 	actions.add_child(sort_btn)
 
 	var organize_btn := Button.new()
 	organize_btn.text = "Organize"
+	organize_btn.theme_type_variation = "GhostButton"
 	organize_btn.pressed.connect(_on_organize_inventory)
 	actions.add_child(organize_btn)
 
@@ -806,6 +808,7 @@ func _show_equip_item_picker(slot_id: int) -> void:
 				row.add_child(name_lbl)
 				var equip_btn := Button.new()
 				equip_btn.text = "Equip"
+				equip_btn.theme_type_variation = "PrimaryButton"
 				equip_btn.pressed.connect(func() -> void:
 					modal.close_modal()
 					_equip_item_from_picker(inv, item, slot_id)
@@ -1514,6 +1517,7 @@ func _setup_titles_tab() -> void:
 	prefix_box.add_child(prefix_val)
 	var prefix_btn := Button.new()
 	prefix_btn.text = "Change"
+	prefix_btn.theme_type_variation = "GhostButton"
 	prefix_btn.pressed.connect(_on_change_prefix_title)
 	prefix_box.add_child(prefix_btn)
 	equipped_box.add_child(prefix_box)
@@ -1536,6 +1540,7 @@ func _setup_titles_tab() -> void:
 	suffix_box.add_child(suffix_val)
 	var suffix_btn := Button.new()
 	suffix_btn.text = "Change"
+	suffix_btn.theme_type_variation = "GhostButton"
 	suffix_btn.pressed.connect(_on_change_suffix_title)
 	suffix_box.add_child(suffix_btn)
 	equipped_box.add_child(suffix_box)

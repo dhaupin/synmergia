@@ -11,16 +11,16 @@
 ## dialogs alike. `UIStyles` keeps the palette and the factories; this turns
 ## the palette + the `UIThemeData` scale into states a Control can inherit.
 ##
-## Vocabulary: buttons come in five kinds (default, PrimaryButton, DangerButton,
-## GhostButton, TabButton), panels in two (default, CardPanel) and labels in
-## four (CaptionLabel, TitleLabel, DisplayLabel, MutedLabel). Anything else is
-## drift.
+## Vocabulary: buttons come in six kinds (default, PrimaryButton, GoldButton,
+## DangerButton, GhostButton, TabButton), panels in two (default, CardPanel) and
+## labels in four (CaptionLabel, TitleLabel, DisplayLabel, MutedLabel). Anything
+## else is drift.
 extends RefCounted
 class_name UITheme
 
 const UIStyles = preload("res://ui/components/ui_styles.gd")
 
-const BUTTON_VARIATIONS := ["PrimaryButton", "DangerButton", "GhostButton", "TabButton"]
+const BUTTON_VARIATIONS := ["PrimaryButton", "GoldButton", "DangerButton", "GhostButton", "TabButton"]
 const LABEL_VARIATIONS := ["CaptionLabel", "TitleLabel", "DisplayLabel", "MutedLabel"]
 const PANEL_VARIATIONS := ["CardPanel"]
 
@@ -69,15 +69,22 @@ static func build(data: UIThemeData = null) -> Theme:
 	theme.set_color("font_disabled_color", "Button", colors.text_disabled)
 	theme.set_constant("h_separation", "Button", data.space("sm"))
 
-	# Primary: the one CTA per screen (brand green, dark text for contrast).
-	# A DISABLED button is one look for every variation -- the neutral surface,
-	# not a darker version of the accent. Round 59's frame showed the disabled
-	# "Enter World" CTA still painting green (bg.darkened(0.35)), so the primary
-	# read as ENABLED while `observe` said disabled:true. Passing the same
+	# Primary: forward and confirm. Emerald fill with near-black text for
+	# contrast. A DISABLED button is one look for every variation -- the neutral
+	# surface, not a darker version of the accent. Round 59's frame showed the
+	# disabled "Enter World" CTA still painting green (bg.darkened(0.35)), so the
+	# primary read as ENABLED while `observe` said disabled:true. Passing the same
 	# neutral box the default Button uses makes "disabled" a state, not a shade.
 	_install_button_variation(theme, "PrimaryButton", colors.accent_green,
-		colors.accent_green.darkened(0.12), colors.accent_green_dark,
-		Color(0.05, 0.1, 0.08), data, disabled, colors.text_disabled)
+		colors.accent_green.lightened(0.1), colors.accent_green.darkened(0.16),
+		Color(0.05, 0.12, 0.09), data, disabled, colors.text_disabled)
+	# Gold: the alternate forward door beside the green primary -- Create
+	# Account, Create New, Sell, Withdraw, Turn In. Antique gold, not the bright
+	# warning yellow, with dark ink so the label stays clean at every size.
+	var gold_plate: Color = colors.accent_gold.darkened(0.18)
+	_install_button_variation(theme, "GoldButton", gold_plate,
+		gold_plate.lightened(0.12), gold_plate.darkened(0.2),
+		Color(0.1, 0.07, 0.02), data, disabled, colors.text_disabled)
 	# Danger: destructive actions only. A deep red plate with light text reads as
 	# a serious verb; the old full-brightness red filled half the lobby row.
 	_install_button_variation(theme, "DangerButton", colors.error.darkened(0.42),

@@ -153,10 +153,12 @@ func _setup_ui() -> void:
 	btn_hbox.name = "ButtonHBox"
 	create_btn = Button.new()
 	create_btn.text = "+ New Waypoint"
+	create_btn.theme_type_variation = "GoldButton"
 	create_btn.pressed.connect(_on_create_pressed)
 	btn_hbox.add_child(create_btn)
 	clear_btn = Button.new()
 	clear_btn.text = "Clear All"
+	clear_btn.theme_type_variation = "DangerButton"
 	clear_btn.pressed.connect(_on_clear_pressed)
 	btn_hbox.add_child(clear_btn)
 	main_vbox.add_child(btn_hbox)
@@ -204,10 +206,12 @@ func _setup_edit_panel() -> void:
 	var edit_btn_hbox := HBoxContainer.new()
 	save_btn = Button.new()
 	save_btn.text = "Save"
+	save_btn.theme_type_variation = "PrimaryButton"
 	save_btn.pressed.connect(_on_save_pressed)
 	edit_btn_hbox.add_child(save_btn)
 	cancel_btn = Button.new()
 	cancel_btn.text = "Cancel"
+	cancel_btn.theme_type_variation = "GhostButton"
 	cancel_btn.pressed.connect(_on_cancel_edit)
 	edit_btn_hbox.add_child(cancel_btn)
 	edit_vbox.add_child(edit_btn_hbox)
@@ -250,10 +254,12 @@ func _setup_create_panel() -> void:
 	var create_btn_hbox := HBoxContainer.new()
 	create_save_btn = Button.new()
 	create_save_btn.text = "Create"
+	create_save_btn.theme_type_variation = "PrimaryButton"
 	create_save_btn.pressed.connect(_on_create_save_pressed)
 	create_btn_hbox.add_child(create_save_btn)
 	create_cancel_btn = Button.new()
 	create_cancel_btn.text = "Cancel"
+	create_cancel_btn.theme_type_variation = "GhostButton"
 	create_cancel_btn.pressed.connect(_on_cancel_create)
 	create_btn_hbox.add_child(create_cancel_btn)
 	create_vbox.add_child(create_btn_hbox)
