@@ -342,6 +342,7 @@ func _create_waypoint_row(wp_data: Dictionary) -> Control:
 	var hbox := HBoxContainer.new()
 	hbox.name = "Row"
 	hbox.custom_minimum_size.y = 40
+	hbox.add_theme_constant_override("separation", UIStyles.space("xs"))
 	row.add_child(hbox)
 
 	var color := WaypointService.get_color_value(wp_data.get("color", 4))
@@ -352,9 +353,16 @@ func _create_waypoint_row(wp_data: Dictionary) -> Control:
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hbox.add_child(icon)
 
-	var 	name_label := Label.new()
+	var name_label := Label.new()
 	name_label.text = _esc(str(wp_data.get("name", "Waypoint")))
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# A 32-character name must not force the left-docked board wider than its
+	# authored 320 px (measured: one long row asked for 468 px and pushed the
+	# panel to 492). Clipping with an ellipsis keeps the label's minimum at
+	# zero, so the three row verbs stay whole inside the row.
+	name_label.clip_text = true
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.custom_minimum_size.x = 0
 	hbox.add_child(name_label)
 
 	# Lock indicator

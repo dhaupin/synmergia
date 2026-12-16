@@ -171,7 +171,24 @@ func _on_section_selected(index: int) -> void:
 
 func _on_open() -> void:
 	_seat_in_canvas()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.connect(_on_viewport_resized)
+	_refresh_floor_sizes()
 	_refresh_all()
+
+## The pane is built while the world boots, often before the window has its
+## final size, so the tap floor baked into the tab row can be larger than the
+## glass needs. Re-read it on every open and resize (the bank's law).
+func _refresh_floor_sizes() -> void:
+	if _tab_row == null or not is_instance_valid(_tab_row):
+		return
+	_tab_row.custom_minimum_size.y = maxf(TAB_MIN, UIStyles.tap_floor())
+
+func _on_viewport_resized() -> void:
+	if not visible:
+		return
+	_refresh_floor_sizes()
 
 ## A centered empty card instead of a lone line at the top of a blank list.
 func _make_empty_state(title_text: String, hint_text: String) -> CenterContainer:

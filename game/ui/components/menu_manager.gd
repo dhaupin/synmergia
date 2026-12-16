@@ -186,12 +186,16 @@ func _setup_hud() -> void:
 	add_child(_quick_access_bar)
 
 	# Buff bar (top right)
+	# Inert placeholder: the real BuffBar lives in hud_layer.tscn. This empty
+	# row sits over the map's close chip and the minimap's top edge, so it
+	# must not swallow a pointer press (it covered the chip's upper half).
 	_buff_bar = HBoxContainer.new()
 	_buff_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_buff_bar.offset_left = -200
 	_buff_bar.offset_top = 50
 	_buff_bar.custom_minimum_size.y = 40
 	_buff_bar.z_index = 100
+	_buff_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_buff_bar.focus_mode = Control.FOCUS_ALL
 	_buff_bar.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	add_child(_buff_bar)

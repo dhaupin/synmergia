@@ -47,6 +47,10 @@ var _current_tab: Tab = Tab.BUY
 ## UI refs
 var _tab_buy: Button
 var _tab_sell: Button
+var _tab_bar: HBoxContainer
+var _qty_row: HBoxContainer
+var _footer: HBoxContainer
+var _leave_btn: Button
 var _gold_label: Label
 var _item_grid: GridContainer
 var _scroll: ScrollContainer
@@ -193,20 +197,20 @@ func _setup_tabs() -> void:
 		return
 
 	var main := add_content_to_panel(panel)
-	var tab_bar := UIStyles.create_tab_row([
+	_tab_bar = UIStyles.create_tab_row([
 		{"id": Tab.BUY, "name": "Buy"},
 		{"id": Tab.SELL, "name": "Sell"}
 	])
-	tab_bar.custom_minimum_size.y = maxf(TAB_MIN, UIStyles.tap_floor())
-	main.add_child(tab_bar)
-	_tab_buy = tab_bar.get_node("Tab0") as Button
-	_tab_sell = tab_bar.get_node("Tab1") as Button
+	_tab_bar.custom_minimum_size.y = _tab_height()
+	main.add_child(_tab_bar)
+	_tab_buy = _tab_bar.get_node("Tab0") as Button
+	_tab_sell = _tab_bar.get_node("Tab1") as Button
 	_tab_buy.pressed.connect(_on_tab_buy_pressed)
 	_tab_sell.pressed.connect(_on_tab_sell_pressed)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tab_bar.add_child(spacer)
+	_tab_bar.add_child(spacer)
 
 	# Gold row
 	var gold_row := HBoxContainer.new()
@@ -279,17 +283,17 @@ func _setup_tabs() -> void:
 	# squeezed stepper is exactly the stock control's defect: the round-109 frame
 	# read its arrows outside the field. One row at the tap floor keeps every
 	# part whole; the scroll body re-cuts itself to whole rows after the layout.
-	var qty_row := HBoxContainer.new()
-	qty_row.name = "QtyRow"
-	qty_row.custom_minimum_size.y = maxf(FOOTER_MIN, UIStyles.tap_floor())
-	qty_row.add_theme_constant_override("separation", UIStyles.space("sm"))
-	main.add_child(qty_row)
+	_qty_row = HBoxContainer.new()
+	_qty_row.name = "QtyRow"
+	_qty_row.custom_minimum_size.y = _footer_height()
+	_qty_row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	main.add_child(_qty_row)
 
 	var qty_lbl := Label.new()
 	qty_lbl.text = "Qty"
 	qty_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	qty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	qty_row.add_child(qty_lbl)
+	_qty_row.add_child(qty_lbl)
 
 	_qty_stepper = QuantityStepper.new()
 	_qty_stepper.name = "QtyStepper"
@@ -299,38 +303,38 @@ func _setup_tabs() -> void:
 	_qty_stepper.max_value = 1
 	_qty_stepper.value = 1
 	_qty_stepper.value_changed.connect(_on_qty_changed)
-	qty_row.add_child(_qty_stepper)
+	_qty_row.add_child(_qty_stepper)
 
 	# Footer
-	var footer := HBoxContainer.new()
-	footer.name = "Footer"
-	footer.custom_minimum_size.y = maxf(FOOTER_MIN, UIStyles.tap_floor())
-	main.add_child(footer)
+	_footer = HBoxContainer.new()
+	_footer.name = "Footer"
+	_footer.custom_minimum_size.y = _footer_height()
+	main.add_child(_footer)
 
 	var expand := Control.new()
 	expand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer.add_child(expand)
+	_footer.add_child(expand)
 
 	_buy_btn = Button.new()
 	_buy_btn.text = "Buy"
 	_buy_btn.theme_type_variation = "PrimaryButton"
-	_buy_btn.custom_minimum_size = Vector2(90, UIStyles.tap_floor())
+	_buy_btn.custom_minimum_size = Vector2(90, _footer_height())
 	_buy_btn.pressed.connect(_on_buy_pressed)
-	footer.add_child(_buy_btn)
+	_footer.add_child(_buy_btn)
 
 	_sell_btn = Button.new()
 	_sell_btn.text = "Sell"
 	_sell_btn.theme_type_variation = "GoldButton"
-	_sell_btn.custom_minimum_size = Vector2(90, UIStyles.tap_floor())
+	_sell_btn.custom_minimum_size = Vector2(90, _footer_height())
 	_sell_btn.pressed.connect(_on_sell_pressed)
-	footer.add_child(_sell_btn)
+	_footer.add_child(_sell_btn)
 
-	var leave_btn := Button.new()
-	leave_btn.text = "Leave"
-	leave_btn.theme_type_variation = "GhostButton"
-	leave_btn.custom_minimum_size = Vector2(90, UIStyles.tap_floor())
-	leave_btn.pressed.connect(_on_leave_pressed)
-	footer.add_child(leave_btn)
+	_leave_btn = Button.new()
+	_leave_btn.text = "Leave"
+	_leave_btn.theme_type_variation = "GhostButton"
+	_leave_btn.custom_minimum_size = Vector2(90, _footer_height())
+	_leave_btn.pressed.connect(_on_leave_pressed)
+	_footer.add_child(_leave_btn)
 
 
 func _setup_grid() -> void:
@@ -705,6 +709,46 @@ func _currency_label(cid: String) -> String:
 func _slot_size() -> float:
 	return maxf(SLOT_MIN, UIStyles.tap_floor())
 
+## The measured row heights: the authored floor or the live glass floor,
+## whichever is taller. Read fresh everywhere a stop is sized.
+func _tab_height() -> float:
+	return maxf(TAB_MIN, UIStyles.tap_floor())
+
+func _footer_height() -> float:
+	return maxf(FOOTER_MIN, UIStyles.tap_floor())
+
+## UIPanel calls this at open() and on every root resize / interface zoom.
+## The tabs, footer, buttons and shelf cells used to be sized from
+## tap_floor() once at boot: a window that changed after boot kept the old
+## floor (a phone-sized boot froze oversized stops on the desktop canvas, and
+## a shrunk window kept cells under the finger floor). Re-read the floor,
+## resize every stop and re-cut the scroll body to the new row pitch.
+func refresh_floor_chip_sizes() -> void:
+	super.refresh_floor_chip_sizes()
+	if _tab_bar != null and is_instance_valid(_tab_bar):
+		_tab_bar.custom_minimum_size.y = _tab_height()
+	if _qty_row != null and is_instance_valid(_qty_row):
+		_qty_row.custom_minimum_size.y = _footer_height()
+	if _footer != null and is_instance_valid(_footer):
+		_footer.custom_minimum_size.y = _footer_height()
+	for btn in [_buy_btn, _sell_btn, _leave_btn]:
+		if btn != null and is_instance_valid(btn):
+			btn.custom_minimum_size = Vector2(90.0, _footer_height())
+	if _item_grid != null and is_instance_valid(_item_grid):
+		var cell: float = _slot_size()
+		var icon_side: float = cell - float(UIStyles.space("xs")) * 2.0
+		for child in _item_grid.get_children():
+			var slot := child as Control
+			if slot == null:
+				continue
+			slot.custom_minimum_size = Vector2(cell, cell)
+			var icon := slot.get_node_or_null("Icon") as TextureRect
+			if icon != null:
+				icon.custom_minimum_size = Vector2(icon_side, icon_side)
+	if _scroll != null and is_instance_valid(_scroll) and _scroll.visible:
+		_reset_scroll_body()
+		_snap_scroll_body.call_deferred()
+
 ## The distance from one row's top to the next: the cell plus the grid's own
 ## stated gap. The grid's `v_separation` is set from the same rung in
 ## `_setup_tabs`, so a row edge is one number.
@@ -845,10 +889,19 @@ func _select_slot(index: int, tab: Tab) -> void:
 		var sel: TextureRect = slot.get_node_or_null("Selected")
 		if sel:
 			sel.visible = true
-			var overlay := ColorRect.new()
-			overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-			overlay.color = Color(0.3, 0.6, 1.0, 0.3)
-			sel.add_child(overlay)
+			# ONE overlay child per cell: the old code added a fresh ColorRect
+			# on every selection (the chosen cell stacked translucent copies)
+			# and the rect took pointer input, so a selected cell could not be
+			# picked again. The tint is the palette's own info blue at 0.3.
+			var overlay := sel.get_node_or_null("SelOverlay") as ColorRect
+			if overlay == null:
+				overlay = ColorRect.new()
+				overlay.name = "SelOverlay"
+				overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+				sel.add_child(overlay)
+			var info: Color = UIStyles.COLORS.info
+			overlay.color = Color(info.r, info.g, info.b, 0.3)
 		var style: StyleBoxFlat = slot.get_theme_stylebox("panel")
 		if style:
 			style.border_color = UIStyles.COLORS.accent

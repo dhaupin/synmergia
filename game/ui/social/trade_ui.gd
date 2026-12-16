@@ -197,17 +197,15 @@ func _update_confirm_button() -> void:
 	if not _confirm_btn:
 		return
 	var state := _my_confirmed
-	_confirm_btn.text = " Confirmed" if state else "Confirm Trade"
+	_confirm_btn.text = "Confirmed" if state else "Confirm Trade"
 	_confirm_btn.disabled = state
-
-	# Visual feedback for my confirmation
-	if _confirm_btn.has_theme_stylebox_override("normal"):
-		var style = _confirm_btn.get_theme_stylebox("normal") as StyleBoxFlat
-		if style:
-			if state:
-				style.bg_color = UIStyles.COLORS.success * 0.5
-			else:
-				style.bg_color = UIStyles.COLORS.background_dark
+	# The confirmed state is a button VARIATION, never an in-place edit of the
+	# theme box: `get_theme_stylebox("normal")` returns the shared theme box, so
+	# mutating it would restyle every default Button in the game.
+	if state:
+		_confirm_btn.theme_type_variation = "PrimaryButton"
+	else:
+		_confirm_btn.theme_type_variation = ""
 
 func _unconfirm_if_needed(player_id: String) -> void:
 	# If the OTHER party changes their offer, unconfirm them
@@ -372,15 +370,23 @@ func _on_open() -> void:
 	# empty, so every action on a resumed trade silently did nothing.
 	_my_id = _my_id_of()
 	if _tradeservice() == null or _my_id == "":
+		_update_status("No trade in progress")
+		_refresh_items()
 		return
 	var active: Dictionary = _tradeservice().get_player_trade(_my_id)
 	if active.is_empty():
 		_update_status("No trade in progress")
+		# Placeholders rather than two blank dark boxes (the old frame showed
+		# empty list plates with no rows at all).
+		_refresh_items()
 		return
 	_trade_id = str(active.get("id", ""))
 	_initiator_id = str(active.get("player1", ""))
 	_target_id = str(active.get("player2", ""))
 	_trade_state = TradeState.ACCEPTED
+	_my_confirmed = false
+	_their_confirmed = false
+	_update_confirm_button()
 	_update_status("Trade in progress with %s" % _partner_id())
 	_refresh_items()
 	_refresh_gold()
@@ -397,6 +403,9 @@ func _on_close() -> void:
 	_trade_state = TradeState.IDLE
 	_initiator_id = ""
 	_target_id = ""
+	_trade_id = ""
+	_my_confirmed = false
+	_their_confirmed = false
 
 func _update_status(message: String) -> void:
 	if _status_value:

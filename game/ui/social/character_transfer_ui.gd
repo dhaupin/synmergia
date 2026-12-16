@@ -76,6 +76,10 @@ func _setup_content() -> void:
 
 	var desc := Label.new()
 	desc.text = "Quick transfer items/gold to your other characters"
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Width 0 on a wrapped label measures one line per word; pin the text
+	# column so the 350x400 panel keeps its box.
+	desc.custom_minimum_size.x = 290.0
 	desc.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	main.add_child(desc)
 
@@ -106,16 +110,21 @@ func _setup_content() -> void:
 
 	_cooldown_label = Label.new()
 	_cooldown_label.text = ""
+	_cooldown_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cooldown_label.custom_minimum_size.x = 290.0
 	_cooldown_label.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 	main.add_child(_cooldown_label)
 
 	_transfer_btn = Button.new()
 	_transfer_btn.text = "Transfer"
+	_transfer_btn.theme_type_variation = "PrimaryButton"
 	_transfer_btn.pressed.connect(_on_transfer)
 	main.add_child(_transfer_btn)
 
 	_limits_label = Label.new()
 	_limits_label.name = "LimitsLabel"
+	_limits_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_limits_label.custom_minimum_size.x = 290.0
 	_limits_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
 	main.add_child(_limits_label)
 
