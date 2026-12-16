@@ -57,6 +57,10 @@ var _gold_label: Label
 var _ledger_label: Label
 var _status_label: Label
 var _empty_label: Label
+var _btn_row: HBoxContainer
+var _use_btn: Button
+var _equip_btn: Button
+var _drop_btn: Button
 ## The authored type size per label, captured ONCE at build. The settings pass
 ## multiplies these, never the current size (2x twice used to be 4x).
 var _base_fonts: Dictionary = {}
@@ -81,6 +85,32 @@ func _ready() -> void:
 	visibility_changed.connect(_on_visibility_changed)
 
 func _on_visibility_changed() -> void:
+	if visible:
+		_refresh_cell_sizes()
+		_dock_panel(get_panel())
+
+## THE TAP FLOOR IS LIVE, NOT BAKED. The cells and the action row were sized
+## once at build time from `UIStyles.tap_floor()`; a bag built while the window
+## was phone-sized kept 108 px cells and 108 px buttons after the window grew
+## to 1280x720, so the 5-column grid overflowed its 440 px sheet. The base
+## calls this on every root resize, canvas zoom and open.
+func refresh_floor_chip_sizes() -> void:
+	super.refresh_floor_chip_sizes()
+	_refresh_cell_sizes()
+
+func _refresh_cell_sizes() -> void:
+	var cell: float = cell_size()
+	for slot in _slots:
+		if slot != null and is_instance_valid(slot):
+			slot.custom_minimum_size = Vector2(cell, cell)
+	if _grid != null and is_instance_valid(_grid):
+		_grid.custom_minimum_size.y = cell * ROWS
+	var floor_y: float = UIStyles.tap_floor()
+	if _btn_row != null and is_instance_valid(_btn_row):
+		_btn_row.custom_minimum_size.y = floor_y
+	for btn in [_use_btn, _equip_btn, _drop_btn]:
+		if btn != null and is_instance_valid(btn):
+			btn.custom_minimum_size.y = floor_y
 	if visible:
 		_dock_panel(get_panel())
 
@@ -370,34 +400,42 @@ func _setup_content() -> void:
 	# The action row is the sheet's biggest target and it drew 29 PHYSICAL px
 	# on an 800x450 glass (round-108 frame); a finger is owed 44.
 	btn_row.custom_minimum_size.y = UIStyles.tap_floor()
+	btn_row.add_theme_constant_override("separation", UIStyles.space("sm"))
 	main.add_child(btn_row)
+	_btn_row = btn_row
 
 	var use_btn := Button.new()
 	use_btn.text = "Use"
 	use_btn.theme_type_variation = "PrimaryButton"
 	use_btn.custom_minimum_size.y = UIStyles.tap_floor()
+	use_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	use_btn.focus_mode = Control.FOCUS_ALL
 	use_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	use_btn.pressed.connect(_on_use_item)
 	btn_row.add_child(use_btn)
+	_use_btn = use_btn
 
 	var equip_btn := Button.new()
 	equip_btn.text = "Equip"
 	equip_btn.theme_type_variation = "GoldButton"
 	equip_btn.custom_minimum_size.y = UIStyles.tap_floor()
+	equip_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	equip_btn.focus_mode = Control.FOCUS_ALL
 	equip_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	equip_btn.pressed.connect(_on_equip_item)
 	btn_row.add_child(equip_btn)
+	_equip_btn = equip_btn
 
 	var drop_btn := Button.new()
 	drop_btn.text = "Drop"
 	drop_btn.custom_minimum_size.y = UIStyles.tap_floor()
 	drop_btn.theme_type_variation = "DangerButton"
+	drop_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	drop_btn.focus_mode = Control.FOCUS_ALL
 	drop_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
 	drop_btn.pressed.connect(_on_drop_item)
 	btn_row.add_child(drop_btn)
+	_drop_btn = drop_btn
 
 ## The purse rides the standard header row: the base builds it (title, spacer,
 ## close X) and this appends the gold and ledger labels, keeping the X last.

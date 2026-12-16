@@ -93,22 +93,22 @@ func _create_faction_row(faction) -> Control:
 	if _factionmanager() and _factionmanager().get_faction_wars(_field(faction, "id", "")).size() > 0:
 		var war_lbl := Label.new()
 		war_lbl.text = " [AT WAR]"
-		war_lbl.add_theme_color_override("font_color", Color.RED)
+		war_lbl.add_theme_color_override("font_color", UIStyles.COLORS.error)
 		hbox.add_child(war_lbl)
 
 	return panel
 
 func _get_rep_color(rep: int) -> Color:
 	if rep >= 10000:
-		return Color.GOLD
+		return UIStyles.COLORS.accent_gold
 	elif rep >= 5000:
-		return Color.GREEN
+		return UIStyles.COLORS.success
 	elif rep >= 1000:
-		return Color.CYAN
+		return UIStyles.COLORS.info
 	elif rep >= 0:
-		return Color.WHITE
+		return UIStyles.COLORS.text_primary
 	else:
-		return Color.ORANGE
+		return UIStyles.COLORS.warning
 
 func set_player_id(player_id: String) -> void:
 	_player_id = player_id

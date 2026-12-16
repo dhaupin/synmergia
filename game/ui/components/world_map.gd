@@ -270,7 +270,8 @@ func _setup_ui() -> void:
 	_zone_label.name = "ZoneName"
 	_zone_label.text = "Zone"
 	_zone_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_zone_label.offset_bottom = -20
+	# Above the bottom control bar (the bar owns 88 px at the foot of the frame).
+	_zone_label.offset_bottom = -100
 	_zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_zone_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	_zone_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
@@ -328,8 +329,11 @@ func _setup_map_bar() -> void:
 	# an HBox that outgrows its rect silently widens off-centre instead.
 	bar.offset_left = -270
 	bar.offset_right = 270
-	bar.offset_top = -56
-	bar.offset_bottom = -32
+	# 48 px tall: the chips are a finger's 44 px floor, so a 24 px bar let
+	# them overflow past the frame's bottom edge. Lifted 16 px so the chat
+	# dock (layer 20) does not cover the left end of the bar.
+	bar.offset_top = -88
+	bar.offset_bottom = -40
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_theme_constant_override("separation", UIStyles.space("sm"))
 	_controls.add_child(bar)
@@ -410,8 +414,8 @@ func _setup_waypoint_panel() -> void:
 	_waypoint_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_waypoint_panel.offset_left = 16
 	_waypoint_panel.offset_top = 96
-	_waypoint_panel.offset_right = 292
-	_waypoint_panel.offset_bottom = 560
+	_waypoint_panel.offset_right = 272
+	_waypoint_panel.offset_bottom = 340
 	_waypoint_panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "md", "md"))
 	_controls.add_child(_waypoint_panel)
@@ -474,6 +478,7 @@ func _create_marker(marker_name: String, color: Color) -> Panel:
 
 func _set_minimap_mode() -> void:
 	_minimap_mode = true
+	z_index = 0
 	custom_minimum_size = MINIMAP_SIZE
 	set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	offset_left = -160
@@ -488,6 +493,9 @@ func _set_minimap_mode() -> void:
 
 func _set_fullmap_mode() -> void:
 	_minimap_mode = false
+	# Above every HUD sibling (menu bar, compass, self frame, chat, minimap):
+	# the full map is a full-screen surface, not a plate under the HUD.
+	z_index = 600
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	offset_left = 0
 	offset_top = 0
@@ -1223,6 +1231,66 @@ func _declutter_labels() -> void:
 		for i in range(rows.size()):
 			var lbl: Label = rows[i]["label"]
 			lbl.position = Vector2(LABEL_BASE.x, LABEL_BASE.y + LABEL_STEP_PX * float(i))
+	# Second pass: pins near the frame edge used to pile their labels on the
+	# same row and clip off the top/bottom. Keep every label inside the frame
+	# and push it down one step when it intersects an already placed label.
+	var vp: Vector2 = get_viewport_rect().size
+	if vp.x <= 0.0 or vp.y <= 0.0:
+		return
+	var placed: Array = []
+	var ids: Array = _entity_markers.keys()
+	ids.sort_custom(func(a, b): return str(a) < str(b))
+	for entity_id in ids:
+		var data: Dictionary = _entity_markers[entity_id]
+		var marker: Panel = data.get("marker")
+		if marker == null or not is_instance_valid(marker) or not marker.visible:
+			continue
+		var lbl: Label = marker.get_node_or_null("MarkerLabel") as Label
+		if lbl == null or not lbl.visible:
+			continue
+		var sz: Vector2 = lbl.get_minimum_size()
+		# A freshly built label can report a zero minimum before its first
+		# layout pass; measure the text itself so clamp and overlap work.
+		var font: Font = lbl.get_theme_font("font")
+		if font != null:
+			var fs: int = lbl.get_theme_font_size("font_size")
+			var measured: Vector2 = font.get_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			sz = Vector2(maxf(sz.x, measured.x), maxf(sz.y, measured.y + 4.0))
+		if sz.x <= 0.0 or sz.y <= 0.0:
+			sz = lbl.size
+		var base_x: float = clampf(marker.position.x + lbl.position.x, 4.0, maxf(4.0, vp.x - sz.x - 4.0))
+		var floor_y: float = maxf(4.0, vp.y - sz.y - 4.0)
+		var start_y: float = clampf(marker.position.y + lbl.position.y, 4.0, floor_y)
+		# One pitch per label: step by the label's own height, not 13 px, so
+		# two stacked labels never overlap by a few pixels.
+		var pitch: float = maxf(LABEL_STEP_PX, sz.y + 2.0)
+		var chosen_y: float = start_y
+		var found := false
+		for k in range(16):
+			var cands: Array = [start_y]
+			if k > 0:
+				cands = [start_y + pitch * float(k), start_y - pitch * float(k)]
+			for cand_y in cands:
+				var cy: float = float(cand_y)
+				if cy < 4.0 or cy > floor_y:
+					continue
+				var rect := Rect2(Vector2(base_x, cy), sz)
+				var hit := false
+				for other in placed:
+					var other_rect: Rect2 = other
+					if rect.intersects(other_rect):
+						hit = true
+						break
+				if not hit:
+					chosen_y = cy
+					placed.append(rect)
+					found = true
+					break
+			if found:
+				break
+		if not found:
+			placed.append(Rect2(Vector2(base_x, start_y), sz))
+		lbl.position = Vector2(base_x, chosen_y) - marker.position
 
 
 ## One focusable proxy per VISIBLE pin (never the player dot): the drawn
