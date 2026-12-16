@@ -1127,7 +1127,7 @@ func _globe_angle_surface(center: Vector3, bearing_deg: float, reach_rad: float)
 	var dir: Vector3 = (center + east * (reach_rad * cos(rad)) \
 		+ north * (reach_rad * sin(rad))).normalized()
 	return dir * (planet_radius + TILE_LIFT \
-		+ float(clipmap.walk_surface_h(dir)) + 0.4)
+		+ float(clipmap.walk_surface_h(dir)))
 
 
 ## Radial-align a prop to the planet surface at `dir` (the village_props

@@ -100,11 +100,19 @@ func _setup_content() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.custom_minimum_size = Vector2(0, 300)
 	main.add_child(body)
+	# Reserve the vertical scrollbar's lane: the bar is drawn at the body's right
+	# edge, so content that fills the full width had its rightmost buttons and
+	# text clipped under the bar on a narrow canvas (measured at 500 px).
+	var gutter := MarginContainer.new()
+	gutter.name = "MarketGutter"
+	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gutter.add_theme_constant_override("margin_right", int(UIStyles.SCROLLBAR_WIDTH) + int(UIStyles.space("xs")))
+	body.add_child(gutter)
 	var page := VBoxContainer.new()
 	page.name = "MarketPage"
 	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page.add_theme_constant_override("separation", UIStyles.space("sm"))
-	body.add_child(page)
+	gutter.add_child(page)
 
 	var hint := Label.new()
 	hint.name = "MarketHint"
@@ -120,6 +128,7 @@ func _setup_content() -> void:
 	_search_edit = LineEdit.new()
 	_search_edit.name = "SearchEdit"
 	_search_edit.placeholder_text = "Search by item name"
+	_search_edit.custom_minimum_size.x = 120
 	_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UIStyles.apply_accessibility(_search_edit, "Search items",
 		"Type part of an item name, then press Search.")
@@ -174,6 +183,8 @@ func _setup_content() -> void:
 	page.add_child(sell_row)
 	_bag_pick = OptionButton.new()
 	_bag_pick.name = "BagPick"
+	_bag_pick.fit_to_longest_item = false
+	_bag_pick.clip_text = true
 	_bag_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UIStyles.apply_accessibility(_bag_pick, "Item to sell",
 		"The bag item you are offering at your price.")
@@ -299,6 +310,8 @@ func _listing_row(row: Dictionary) -> Control:
 
 	var label := Label.new()
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.text = "%s x%d" % [str(row["item_name"]), int(row["qty"])]
 	line.add_child(label)
 
@@ -309,6 +322,9 @@ func _listing_row(row: Dictionary) -> Control:
 
 	var seller := Label.new()
 	seller.text = str(row["seller_name"])
+	seller.clip_text = true
+	seller.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	seller.custom_minimum_size.x = 48
 	seller.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	line.add_child(seller)
 
@@ -327,6 +343,8 @@ func _mine_row(row: Dictionary) -> Control:
 
 	var label := Label.new()
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.text = "%s x%d" % [str(row["item_name"]), int(row["qty"])]
 	line.add_child(label)
 
