@@ -166,6 +166,13 @@ func _setup_content() -> void:
 	_slot_count_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	gold_row.add_child(_slot_count_label)
 
+	# Expand sits in the gold row: the bottom action row is split left/right so
+	# the permanent Back chip (bottom centre) no longer covers a button.
+	var expand_btn := Button.new()
+	expand_btn.text = "Expand"
+	expand_btn.pressed.connect(_on_expand)
+	gold_row.add_child(expand_btn)
+
 	# Vault grid, on a scroll body so a full vault scrolls instead of pushing
 	# the action row past the board's own bottom edge. `_scroll` is the MEMBER:
 	# a local `var _scroll` shadowed it, so the body was unreachable and could
@@ -204,16 +211,15 @@ func _setup_content() -> void:
 	_deposit_btn.pressed.connect(_on_deposit)
 	action_row.add_child(_deposit_btn)
 
+	var action_gap := Control.new()
+	action_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	action_row.add_child(action_gap)
+
 	_withdraw_btn = Button.new()
 	_withdraw_btn.text = "Withdraw"
 	_withdraw_btn.theme_type_variation = "GoldButton"
 	_withdraw_btn.pressed.connect(_on_withdraw)
 	action_row.add_child(_withdraw_btn)
-
-	var expand_btn := Button.new()
-	expand_btn.text = "Expand"
-	expand_btn.pressed.connect(_on_expand)
-	action_row.add_child(expand_btn)
 
 	# Set initial tab
 	_update_tabs(0)
@@ -256,7 +262,43 @@ func _can_access_guild_vault() -> bool:
 
 func _on_open() -> void:
 	_seat_in_canvas()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.connect(_on_viewport_resized)
+	_refresh_floor_sizes()
 	_refresh_vault()
+
+## The pane is built while the world boots, often before the window has its
+## final size, so the tap floor baked into tabs, action buttons and vault cells
+## can be larger than the glass needs. Re-read it on every open and resize.
+func _refresh_floor_sizes() -> void:
+	var panel := get_panel()
+	if panel == null:
+		return
+	var row_h: float = maxf(TAB_MIN, UIStyles.tap_floor())
+	var tab_bar := panel.find_child("TabBar", true, false) as HBoxContainer
+	if tab_bar != null:
+		tab_bar.custom_minimum_size.y = row_h
+	for btn in _tab_buttons:
+		if btn is Button:
+			btn.custom_minimum_size = Vector2(84.0, row_h)
+	var actions := panel.find_child("Actions", true, false) as HBoxContainer
+	if actions != null:
+		actions.custom_minimum_size.y = row_h
+	if _vault_grid != null:
+		var cell: float = cell_size()
+		for slot in _vault_grid.get_children():
+			if slot is Control:
+				slot.custom_minimum_size = Vector2(cell, cell)
+				var icon := slot.get_node_or_null("ItemIcon") as TextureRect
+				if icon != null:
+					icon.custom_minimum_size = Vector2(cell - 8.0, cell - 8.0)
+
+func _on_viewport_resized() -> void:
+	if not visible:
+		return
+	_refresh_floor_sizes()
+	_snap_grid_body()
 
 func _refresh_vault() -> void:
 	var player_id := str(_pm().get_local_player_id()) if _pm() else ""
@@ -454,7 +496,10 @@ func _show_deposit_dialog(items: Array) -> void:
 	InteractionModal.show_content(self, "Deposit Item", "",
 		func(content: VBoxContainer, modal: Control) -> void:
 			var scroll := preload("res://ui/components/drag_scroll.gd").new()
-			scroll.custom_minimum_size = Vector2(300, 240)
+			# Fit the rows: a two-item bag drew a 550 px tall dialog full of
+			# empty space. The list still scrolls once it passes 240 px.
+			var scroll_h: float = clampf(float(items.size()) * 52.0, 88.0, 240.0)
+			scroll.custom_minimum_size = Vector2(300, scroll_h)
 			content.add_child(scroll)
 			var vbox := VBoxContainer.new()
 			vbox.custom_minimum_size.x = 280
@@ -464,7 +509,15 @@ func _show_deposit_dialog(items: Array) -> void:
 				if item == null:
 					continue
 				var btn := Button.new()
-				btn.text = item.name if item.name else "Item #%d" % i
+				# Item is a typed Resource: read the fields directly. Object.has()
+				# reported false for the script's own exports, so every row fell
+				# back to "Item #0", "Item #1".
+				var shown_name: String = str(item.display_name).strip_edges()
+				if shown_name.is_empty():
+					shown_name = str(item.id).strip_edges()
+				if shown_name.is_empty():
+					shown_name = "Item #%d" % i
+				btn.text = shown_name
 				btn.custom_minimum_size.y = 44
 				btn.pressed.connect(func() -> void:
 					modal.close_modal()
@@ -494,17 +547,17 @@ func _deposit_item(item: Item) -> void:
 			return
 
 	var item_dict: Dictionary = {
-		"id": str(item.get("id") if item.has("id") else ""),
-		"name": str(item.get("display_name") if item.has("display_name") else (item.name if item.has("name") else "")),
-		"icon_path": str(item.get("icon_path") if item.has("icon_path") else ""),
-		"rarity": int(item.get("rarity") if item.has("rarity") else 0),
-		"stack_size": int(item.get("stack_size") if item.has("stack_size") else 1),
+		"id": str(item.id),
+		"name": str(item.display_name) if str(item.display_name) != "" else str(item.id),
+		"icon_path": str(item.icon_path),
+		"rarity": int(item.rarity),
+		"stack_size": int(item.stack_size),
 	}
 	var success: bool = _vault_svc().deposit_item(player_id, vault_type, item_dict)
 	if not success:
 		show_notification("Failed to deposit item", false)
 	else:
-		var item_name: String = item.name if item.name else "item"
+		var item_name: String = str(item.display_name) if str(item.display_name) != "" else (str(item.id) if str(item.id) != "" else "item")
 		show_notification("Deposited: %s" % item_name)
 		_refresh_vault()
 
@@ -535,7 +588,14 @@ func _on_withdraw() -> void:
 	if result.is_empty():
 		show_notification("Failed to withdraw item", false)
 	else:
-		var item_name: String = result.get("item_name") if "item_name" in result else "item"
+		var item_name: String = "item"
+		var data = result.get("data")
+		if data is Dictionary and str(data.get("name", "")) != "":
+			item_name = str(data.get("name", ""))
+		elif result.has("item_name") and str(result.get("item_name", "")) != "":
+			item_name = str(result.get("item_name", ""))
+		elif str(result.get("id", "")) != "":
+			item_name = str(result.get("id", ""))
 		show_notification("Withdrew: %s" % item_name)
 		_refresh_vault()
 

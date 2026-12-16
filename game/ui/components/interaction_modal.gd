@@ -103,6 +103,18 @@ func _build(title_text: String, body_text: String, confirm_text: String,
 		with_cancel: bool = true, destructive: bool = false) -> void:
 	_title_text = title_text
 	_body_text = body_text
+	# Panels in the MenuManager layer sit at z 500+ (stacked panels push each
+	# other up), so a modal at z 0 drew and took input UNDER the panel that
+	# opened it (the Bank deposit picker was invisible behind the vault). The
+	# modal stays above every panel and below toasts (z 1000).
+	z_index = 900
+	# A CanvasLayer does not carry the window theme down. Without this the
+	# modal rendered on Godot's stock theme: the dialog plate was transparent
+	# and its controls were unstyled. Take the one root theme OBJECT, as every
+	# UIPanel does.
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.root != null and tree.root.theme != null:
+		theme = tree.root.theme
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH

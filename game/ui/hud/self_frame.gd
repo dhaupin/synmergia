@@ -208,9 +208,24 @@ func _refresh() -> void:
 		visible = false
 		return
 	visible = true
-	_name_label.text = str(body.get("display_name")) if "display_name" in body else "Hero"
+	var shown_name: String = str(body.get("character_name")) if "character_name" in body else ""
+	if shown_name.is_empty() and "display_name" in body:
+		shown_name = str(body.get("display_name"))
+	if shown_name.is_empty() or shown_name.to_lower() == "player":
+		var gm := get_node_or_null("/root/GameManager")
+		if gm != null and "selected_character_data" in gm:
+			var cd = gm.get("selected_character_data")
+			if cd != null:
+				var chosen := ""
+				if "display_name" in cd and str(cd.display_name) != "":
+					chosen = str(cd.display_name)
+				elif "character_name" in cd and str(cd.character_name) != "":
+					chosen = str(cd.character_name)
+				if chosen != "":
+					shown_name = chosen
+	_set_text(_name_label, shown_name if shown_name != "" else "Hero")
 	var lv: int = int(body.get("level")) if "level" in body else 0
-	_level_label.text = "Lv %d" % lv if lv > 0 else ""
+	_set_text(_level_label, "Lv %d" % lv if lv > 0 else "")
 	var hp: int = 0
 	var hp_max: int = int(body.get("max_health")) if "max_health" in body else 100
 	var comp = body.get("health_component") if "health_component" in body else null
@@ -221,12 +236,12 @@ func _refresh() -> void:
 		hp = int(body.get("current_health"))
 	_hp_bar.max_value = maxf(1.0, float(hp_max))
 	_hp_bar.value = float(hp)
-	_hp_text.text = "%d / %d" % [hp, hp_max]
+	_set_text(_hp_text, "%d / %d" % [hp, hp_max])
 	var mp: int = int(body.get("current_mana")) if "current_mana" in body else 0
 	var mp_max: int = int(body.get("max_mana")) if "max_mana" in body else 1
 	_mp_bar.max_value = maxf(1.0, float(mp_max))
 	_mp_bar.value = float(mp)
-	_mp_text.text = "%d / %d" % [mp, mp_max]
+	_set_text(_mp_text, "%d / %d" % [mp, mp_max])
 	# One value law for the three rows: a readout is never blank. A body that
 	# reports no next-level threshold still has a total to show (`N XP`), and a
 	# body that reports no experience at all shows a defined placeholder, so a
@@ -236,8 +251,15 @@ func _refresh() -> void:
 		var xp_max: int = int(body.get("experience_to_next_level")) if "experience_to_next_level" in body else 0
 		_xp_bar.max_value = maxf(1.0, float(xp_max))
 		_xp_bar.value = float(xp)
-		_xp_text.text = "%d / %d" % [xp, xp_max] if xp_max > 0 else "%d XP" % xp
+		_set_text(_xp_text, "%d / %d" % [xp, xp_max] if xp_max > 0 else "%d XP" % xp)
 	else:
 		_xp_bar.max_value = 1.0
 		_xp_bar.value = 0.0
-		_xp_text.text = XP_NO_DATA
+		_set_text(_xp_text, XP_NO_DATA)
+
+
+## A readout only relayouts when its words change: the 4 Hz refresh used to
+## reassign every label each tick even when nothing moved.
+func _set_text(label: Label, value: String) -> void:
+	if label != null and label.text != value:
+		label.text = value

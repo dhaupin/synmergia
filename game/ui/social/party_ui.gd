@@ -197,6 +197,10 @@ func _refresh_all() -> void:
 	_refresh_pending()
 	_leave_btn.disabled = not in_party
 	_disband_btn.disabled = not in_party
+	# Invite is the way to START a party from this panel: it stays enabled
+	# without a party and names that job in its tooltip.
+	_invite_btn.disabled = false
+	_invite_btn.tooltip_text = "" if in_party else "Invite a player to start a party."
 	var no_party_hint := "" if in_party else "Join or start a party first."
 	_leave_btn.tooltip_text = no_party_hint
 	_disband_btn.tooltip_text = no_party_hint
@@ -241,9 +245,21 @@ func _on_invite() -> void:
 
 
 func _invite_named(target_name: String) -> void:
-	if target_name != "" and _partyservice():
-		var ok: bool = _partyservice().invite_player(_player_id, target_name)
-		show_notification("Invite sent." if ok else "Failed to send invite.", ok)
+	if target_name == "" or not _partyservice():
+		return
+	var ps := _partyservice()
+	# No party yet: the first invite creates one with you as leader. Before
+	# this, Invite opened a dialog and invite_player always refused with
+	# "not in a party", while the panel offered no way to start one.
+	if not _in_party():
+		var started: String = str(ps.create_party(_player_id))
+		if started == "":
+			show_notification("Could not start a party.", false)
+			_refresh_all()
+			return
+	var ok: bool = ps.invite_player(_player_id, target_name)
+	show_notification("Invite sent." if ok else "Failed to send invite.", ok)
+	_refresh_all()
 
 func _on_leave() -> void:
 	if _partyservice():

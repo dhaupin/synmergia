@@ -75,6 +75,13 @@ static func _preset_labels(list_name: String) -> PackedStringArray:
 
 var _current_category: Category = Category.GRAPHICS
 var _category_containers: Dictionary = {}
+## The one page scroller (CategoryScroll/Scroll) and the stack it carries.
+var _category_scroll: ScrollContainer = null
+var _category_stack: VBoxContainer = null
+var _floor_tab_bar: HBoxContainer = null
+var _floor_tab_buttons: Array = []
+var _floor_footer_row: HBoxContainer = null
+var _floor_footer_buttons: Array = []
 
 var _setting_controls: Dictionary = {}
 var _setting_keys: Array = []
@@ -121,7 +128,33 @@ func open(player_id: String) -> void:
 	var board := _fitted_panel_size()
 	set_panel_size(board)
 	seat_board(board)
+	_refresh_floor_sizes()
 	super.open(player_id)
+
+## Re-measure every floored row, tab and footer button on the current glass.
+## Panels are built once at boot; when the window changes size the floor
+## changes with it, and controls frozen at the old value read oversized.
+func _refresh_floor_sizes() -> void:
+	var row_h: float = setting_row_height()
+	var footer_h: float = maxf(FOOTER_ROW_MIN, UIStyles.tap_floor())
+	if _floor_tab_bar != null and is_instance_valid(_floor_tab_bar):
+		_floor_tab_bar.custom_minimum_size.y = row_h
+	for btn in _floor_tab_buttons:
+		if btn is Button and is_instance_valid(btn):
+			btn.custom_minimum_size.y = row_h
+	if _floor_footer_row != null and is_instance_valid(_floor_footer_row):
+		_floor_footer_row.custom_minimum_size.y = footer_h
+	for btn in _floor_footer_buttons:
+		if btn is Button and is_instance_valid(btn):
+			btn.custom_minimum_size.y = footer_h
+	for node in find_children("*", "Control", true, false):
+		var ctrl := node as Control
+		if ctrl == null or not ctrl.has_meta("settings_floor_row"):
+			continue
+		match str(ctrl.get_meta("settings_floor_row")):
+			"row": ctrl.custom_minimum_size.y = row_h
+			"option": ctrl.custom_minimum_size.y = row_h
+			"keybind": ctrl.custom_minimum_size.y = maxf(KEYBIND_MIN_Y, UIStyles.tap_floor())
 
 ## Resize / zoom re-seat: the base repeats the authored size, so this panel
 ## recomputes the fitted size first (it changes when the aspect flips).
@@ -129,6 +162,7 @@ func _apply_reseat() -> void:
 	_reseat_queued = false
 	if not is_inside_tree() or not _is_open or not _seated:
 		return
+	_refresh_floor_sizes()
 	var board := _fitted_panel_size()
 	set_panel_size(board)
 	seat_board(board, _seat_cap)
@@ -206,6 +240,7 @@ func _setup_content() -> void:
 	tab_bar.custom_minimum_size.y = setting_row_height()
 	tab_bar.add_theme_constant_override("separation", UIStyles.space("xs"))
 	main.add_child(tab_bar)
+	_floor_tab_bar = tab_bar
 
 	# One row per category: the tab label AND the function that fills it. The
 	# tab bar, the containers and the population all read this table, so a new
@@ -227,6 +262,7 @@ func _setup_content() -> void:
 	for child in row.get_children():
 		if child is Button:
 			child.custom_minimum_size = Vector2(84, setting_row_height())
+			_floor_tab_buttons.append(child)
 	tab_bar.add_child(row)
 
 	## Content stack (one container per category). Wrapped in a
@@ -238,11 +274,18 @@ func _setup_content() -> void:
 	scroll_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main.add_child(scroll_frame)
+	var gutter := MarginContainer.new()
+	gutter.name = "CategoryGutter"
+	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gutter.add_theme_constant_override("margin_right", int(UIStyles.SCROLLBAR_WIDTH) + int(UIStyles.space("xs")))
+	scroll_frame.set_content(gutter)
 	var stack := VBoxContainer.new()
 	stack.name = "CategoryStack"
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll_frame.set_content(stack)
+	gutter.add_child(stack)
+	_category_stack = stack
+	_category_scroll = scroll_frame.get_node_or_null("Scroll") as ScrollContainer
 
 	for cat in categories:
 		var container := VBoxContainer.new()
@@ -264,6 +307,7 @@ func _setup_content() -> void:
 	btn_row.custom_minimum_size.y = maxf(FOOTER_ROW_MIN, UIStyles.tap_floor())
 	btn_row.add_theme_constant_override("separation", UIStyles.space("sm"))
 	main.add_child(btn_row)
+	_floor_footer_row = btn_row
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -274,6 +318,7 @@ func _setup_content() -> void:
 	defaults_btn.custom_minimum_size = Vector2(100, maxf(FOOTER_ROW_MIN, UIStyles.tap_floor()))
 	defaults_btn.pressed.connect(_on_defaults)
 	btn_row.add_child(defaults_btn)
+	_floor_footer_buttons.append(defaults_btn)
 
 	var cancel_btn := Button.new()
 	cancel_btn.text = "Cancel"
@@ -281,6 +326,7 @@ func _setup_content() -> void:
 	cancel_btn.custom_minimum_size = Vector2(100, maxf(FOOTER_ROW_MIN, UIStyles.tap_floor()))
 	cancel_btn.pressed.connect(_on_cancel)
 	btn_row.add_child(cancel_btn)
+	_floor_footer_buttons.append(cancel_btn)
 
 	var save_btn := Button.new()
 	save_btn.text = "Save"
@@ -288,15 +334,23 @@ func _setup_content() -> void:
 	save_btn.custom_minimum_size = Vector2(100, maxf(FOOTER_ROW_MIN, UIStyles.tap_floor()))
 	save_btn.pressed.connect(_on_save)
 	btn_row.add_child(save_btn)
+	_floor_footer_buttons.append(save_btn)
 
 func _on_category_clicked(cat_id: int) -> void:
 	_current_category = cat_id
 	for cat_id_key in _category_containers:
 		_category_containers[cat_id_key].visible = (cat_id_key == cat_id)
+	# Every tab starts at its heading. Without this, switching from a long tab
+	# (Controls) to a short one left the shared page scrolled past its content.
+	if _category_scroll != null and is_instance_valid(_category_scroll):
+		_category_scroll.scroll_vertical = 0
+		if _category_stack != null and is_instance_valid(_category_stack):
+			_category_stack.queue_sort()
 
 func _create_setting_row(label_text: String, tooltip: String = "") -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.custom_minimum_size.y = setting_row_height()
+	row.set_meta("settings_floor_row", "row")
 	var lbl := Label.new()
 	lbl.text = label_text
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -453,6 +507,7 @@ func _create_dropdown_row(setting_key: String, label_text: String, options: Arra
 	var sel := int(saved) if saved != null else default_idx
 	dropdown.selected = clampi(sel, 0, maxi(options.size() - 1, 0))
 	dropdown.custom_minimum_size = Vector2(200, setting_row_height())
+	dropdown.set_meta("settings_floor_row", "option")
 	dropdown.item_selected.connect(_on_dropdown_changed.bind(setting_key))
 	_name_setting_control(dropdown, label_text, tooltip)
 	row.add_child(dropdown)
@@ -466,6 +521,7 @@ func _create_keybind_row(setting_key: String, label_text: String, default_key: i
 	btn.name = "Keybind_%s" % setting_key
 	btn.text = _keycode_to_string(default_key)
 	btn.custom_minimum_size = Vector2(120, maxf(KEYBIND_MIN_Y, UIStyles.tap_floor()))
+	btn.set_meta("settings_floor_row", "keybind")
 	btn.toggle_mode = true
 	btn.focus_mode = Control.FOCUS_ALL
 	_name_keybind(btn, action_name, _keycode_to_string(default_key))
@@ -865,15 +921,19 @@ func _apply_screen_shake() -> void:
 	var enabled: bool = _player_config().get_account_setting("screen_shake", true)
 	_glog().info("Screen shake: %s" % ("Enabled" if enabled else "Disabled"))
 
-func _populate_graphics_settings(parent: VBoxContainer) -> void:
-	var scroll := preload("res://ui/components/drag_scroll.gd").new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	parent.add_child(scroll)
-
+## The ONE page body for a category. CategoryScroll is the only scroll frame;
+## adding a second DragScroll inside each category nested two scrollers, hid the
+## page's overflow arrows, and made the wheel fight whichever box caught it.
+func _make_category_content(parent: VBoxContainer) -> VBoxContainer:
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", UIStyles.space("sm"))
-	scroll.add_child(content)
+	parent.add_child(content)
+	return content
+
+func _populate_graphics_settings(parent: VBoxContainer) -> void:
+	var content := _make_category_content(parent)
 
 	var section := Label.new()
 	section.text = "Display"
@@ -922,14 +982,7 @@ func _populate_graphics_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_toggle_row("show_health_bars", "Show Health Bars", true))
 
 func _populate_audio_settings(parent: VBoxContainer) -> void:
-	var scroll := preload("res://ui/components/drag_scroll.gd").new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	parent.add_child(scroll)
-
-	var content := VBoxContainer.new()
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", UIStyles.space("sm"))
-	scroll.add_child(content)
+	var content := _make_category_content(parent)
 
 	var section := Label.new()
 	section.text = "Volume"
@@ -957,14 +1010,7 @@ func _populate_audio_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_unavailable_row("Enable Voice Chat", "no voice path in this build"))
 
 func _populate_controls_settings(parent: VBoxContainer) -> void:
-	var scroll := preload("res://ui/components/drag_scroll.gd").new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	parent.add_child(scroll)
-
-	var content := VBoxContainer.new()
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", UIStyles.space("sm"))
-	scroll.add_child(content)
+	var content := _make_category_content(parent)
 
 	var section := Label.new()
 	section.text = "Mouse & Camera"
@@ -1058,14 +1104,7 @@ func _populate_controls_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_keybind_row("key_settings", "Settings", KEY_O, "open_settings"))
 
 func _populate_gameplay_settings(parent: VBoxContainer) -> void:
-	var scroll := preload("res://ui/components/drag_scroll.gd").new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	parent.add_child(scroll)
-
-	var content := VBoxContainer.new()
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", UIStyles.space("sm"))
-	scroll.add_child(content)
+	var content := _make_category_content(parent)
 
 	var section := Label.new()
 	section.text = "Gameplay"
@@ -1112,14 +1151,7 @@ func _populate_gameplay_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_toggle_row("profanity_filter", "Profanity Filter", true))
 
 func _populate_accessibility_settings(parent: VBoxContainer) -> void:
-	var scroll := preload("res://ui/components/drag_scroll.gd").new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	parent.add_child(scroll)
-
-	var content := VBoxContainer.new()
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", UIStyles.space("sm"))
-	scroll.add_child(content)
+	var content := _make_category_content(parent)
 
 	var section := Label.new()
 	section.text = "Visual"
@@ -1154,14 +1186,7 @@ func _populate_accessibility_settings(parent: VBoxContainer) -> void:
 	content.add_child(_create_unavailable_row("Language:", "this build ships one language (en)"))
 
 func _populate_social_settings(parent: VBoxContainer) -> void:
-	var scroll := preload("res://ui/components/drag_scroll.gd").new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	parent.add_child(scroll)
-
-	var content := VBoxContainer.new()
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", UIStyles.space("sm"))
-	scroll.add_child(content)
+	var content := _make_category_content(parent)
 
 	var section := Label.new()
 	section.text = "Privacy"

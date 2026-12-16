@@ -296,6 +296,7 @@ func set_hitbox_stance(stance: String) -> void:
 ## ONE home, and a bare PlayerBase (probes, fixture tests) gets the same
 ## surface without a scene.
 func _ready() -> void:
+	_adopt_selected_character_name()
 	_ensure_health_component()
 	_refresh_max_stamina()
 	current_stamina = max_stamina
@@ -313,6 +314,27 @@ func _ready() -> void:
 	# The species body (#194): deferred, because mounting adds a child and
 	# _ready-time tree setup can reject a sync add.
 	_apply_species_model.call_deferred()
+
+
+## Carry the chosen hero's display name onto the body before the nameplate
+## and PlayerManager read it. The default "Player" is only a fallback for
+## probes with no selected character.
+func _adopt_selected_character_name() -> void:
+	if not is_inside_tree():
+		return
+	var gm := get_node_or_null("/root/GameManager")
+	if gm == null or not ("selected_character_data" in gm):
+		return
+	var cd = gm.get("selected_character_data")
+	if cd == null:
+		return
+	var chosen := ""
+	if "display_name" in cd and str(cd.display_name) != "":
+		chosen = str(cd.display_name)
+	elif "character_name" in cd and str(cd.character_name) != "":
+		chosen = str(cd.character_name)
+	if chosen != "":
+		display_name = chosen
 
 
 ## Mount the species body from its ModelData record (#194). Stores the

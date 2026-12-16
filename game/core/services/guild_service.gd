@@ -129,13 +129,16 @@ func create_guild(name: String, tag: String, leader_id: String) -> String:
 		GameLog.warn("GuildService: Player %s already in a guild" % leader_id)
 		return ""
 
-		# Security: Validate guild name
-	var name_validation := SecurityService.validate_channel_name(name)
-	if not name_validation.valid:
-		GameLog.warn("GuildService: Invalid guild name '%s': %s" % [name, name_validation.reason])
-		return ""
+			# Security: validate the guild name. Guild names allow spaces ("Cairn Watch")
+	# unlike channel names, which the generic channel validator refused as an
+	# "Invalid character" with no hint to the player.
+	var name_allowed := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_- "
+	for ch in name:
+		if ch not in name_allowed:
+			GameLog.warn("GuildService: Invalid guild name '%s': invalid character" % name)
+			return ""
 
-		# Validate name and tag
+	# Validate name and tag
 	if name.length() > MAX_GUILD_NAME_LENGTH or name.length() < 3:
 		GameLog.warn("GuildService: Invalid guild name length")
 		return ""
@@ -894,6 +897,27 @@ func is_in_guild(player_id: String) -> bool:
 func get_guild_roster(guild_id: String) -> Array:
 	var guild : Dictionary = _guilds.get(guild_id, {})
 	return guild.get("members", [])
+
+## The roster rows the Guild panel renders: one dictionary per member with a
+## resolved display name and a readable rank. GuildUI called this method for a
+## whole build, but only get_guild_roster() existed, so every roster drew
+## "0 members" in an otherwise healthy guild.
+func get_guild_members(guild_id: String) -> Array:
+	var rows: Array = []
+	for member in get_guild_roster(guild_id):
+		if not (member is Dictionary):
+			continue
+		var mid: String = str(member.get("id", ""))
+		var rank_name := "Member"
+		match int(member.get("rank", GuildRank.MEMBER)):
+			GuildRank.GUILDMASTER:
+				rank_name = "Guildmaster"
+			GuildRank.OFFICER:
+				rank_name = "Officer"
+			GuildRank.RECRUIT:
+				rank_name = "Recruit"
+		rows.append({"id": mid, "name": _member_display_name(mid), "rank": rank_name})
+	return rows
 
 ## Set guild info
 func set_guild_info(leader_id: String, description: String) -> bool:

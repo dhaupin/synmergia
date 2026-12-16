@@ -50,6 +50,7 @@ var _tab_sell: Button
 var _gold_label: Label
 var _item_grid: GridContainer
 var _scroll: ScrollContainer
+var _sell_empty: CenterContainer
 var _info_label: Label
 ## The till's own sentence when it refuses a ware. Its own line, told apart from
 ## the price by the caption rung, so a refusal can never push a price off the
@@ -229,6 +230,13 @@ func _setup_tabs() -> void:
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main.add_child(_scroll)
+
+	# An empty Sell tab is a message, not a blank shelf with scroll chrome.
+	# The card swaps with the scroll body, so no empty box shows behind it.
+	_sell_empty = _make_empty_state("Nothing to sell yet",
+		"Items in your bag that this merchant buys will appear here.")
+	_sell_empty.visible = false
+	main.add_child(_sell_empty)
 	# The whole-row cut rides the body's own resize: every layout that gives
 	# the body a new height re-cuts it, so a row is never sliced in half.
 	_scroll.resized.connect(_snap_scroll_body)
@@ -361,15 +369,55 @@ func _setup_footer() -> void:
 
 func _on_tab_buy_pressed() -> void:
 	_current_tab = Tab.BUY
+	_selected_index = -1
+	_selected_type = Tab.BUY
+	if _qty_stepper != null:
+		_qty_stepper.max_value = 1
+		_qty_stepper.value = 1
 	_refresh_tabs()
 	_refresh_grid()
 	_refresh_info()
 
 func _on_tab_sell_pressed() -> void:
 	_current_tab = Tab.SELL
+	_selected_index = -1
+	_selected_type = Tab.SELL
+	if _qty_stepper != null:
+		_qty_stepper.max_value = 1
+		_qty_stepper.value = 1
 	_refresh_tabs()
 	_refresh_grid()
 	_refresh_info()
+
+## A centered empty card instead of a lone placeholder at the top of a blank
+## shelf. The shop swaps this in for the scroll body on an empty Sell tab.
+func _make_empty_state(title_text: String, hint_text: String) -> CenterContainer:
+	var center := CenterContainer.new()
+	center.name = "SellEmpty"
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card := PanelContainer.new()
+	card.theme_type_variation = "CardPanel"
+	card.custom_minimum_size.x = 280.0
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	card.add_child(box)
+	var title := Label.new()
+	title.text = title_text
+	UIStyles.apply_panel_title(title)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var hint := Label.new()
+	hint.text = hint_text
+	hint.theme_type_variation = "CaptionLabel"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	box.add_child(hint)
+	return center
 
 
 ## ============================================================================
@@ -444,6 +492,11 @@ func _refresh_grid() -> void:
 			slot.set("accessibility_name", "")
 
 	var items: Array = (_catalog if _current_tab == Tab.BUY else _sellable)
+	var sell_empty: bool = _current_tab == Tab.SELL and items.is_empty()
+	if _sell_empty != null:
+		_sell_empty.visible = sell_empty
+	if _scroll != null:
+		_scroll.visible = not sell_empty
 	_ensure_slot_count(items.size())
 	var slot_idx := 0
 	for i in range(items.size()):
@@ -529,6 +582,8 @@ func _apply_buy_state(entry: Dictionary) -> void:
 	if _buy_btn == null:
 		return
 	_buy_btn.disabled = (_current_tab == Tab.BUY) and not can_buy(entry)
+	if _sell_btn != null:
+		_sell_btn.disabled = (_current_tab == Tab.SELL) and _sellable.is_empty()
 
 
 ## The refusal line: the till's sentence, or nothing.
@@ -542,7 +597,10 @@ func _set_note(text: String) -> void:
 func _refresh_info() -> void:
 	_refresh_gold()
 	if _selected_index < 0:
-		_info_label.text = "Select an item"
+		if _current_tab == Tab.SELL and _sellable.is_empty():
+			_info_label.text = "Nothing to sell yet"
+		else:
+			_info_label.text = "Select an item"
 		_set_note("")
 		_apply_buy_state({})
 		return
@@ -712,18 +770,38 @@ func _make_slot(index: int) -> PanelContainer:
 	qty_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	slot.add_child(qty_lbl)
 
-	# The lock chip: a gated ware used to draw exactly like a buyable one, so
-	# the shelf hid its own gate. The variation owns the size and the muted
-	# colour (a CaptionLabel), and the row's reason rides the slot tooltip.
+	# The lock chip: a small top-left badge, not loose text over the icon. The
+	# Label stays the named visible control the shop and its readers read; a
+	# Panel behind it (`show_behind_parent`) paints the compact chip. Keeping it
+	# at the top leaves the stock number at the bottom-right clear.
 	var lock_chip := Label.new()
 	lock_chip.name = "Lock"
 	lock_chip.visible = false
 	lock_chip.text = "Locked"
 	lock_chip.theme_type_variation = "CaptionLabel"
 	lock_chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	lock_chip.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	lock_chip.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	lock_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# A transparent padded box gives the text its inset inside the chip below.
+	lock_chip.add_theme_stylebox_override("normal", UIStyles.create_panel_style(
+		Color.TRANSPARENT, Color.TRANSPARENT, 0, "none", "xs"))
 	slot.add_child(lock_chip)
+
+	var lock_badge := Panel.new()
+	lock_badge.name = "LockBadge"
+	lock_badge.show_behind_parent = true
+	lock_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lock_badge.anchor_left = 0.0
+	lock_badge.anchor_top = 0.0
+	lock_badge.anchor_right = 1.0
+	lock_badge.anchor_bottom = 0.0
+	lock_badge.offset_left = 0.0
+	lock_badge.offset_top = 0.0
+	lock_badge.offset_right = -float(UIStyles.space("xs"))
+	lock_badge.offset_bottom = float(UIStyles.font_rung("small") + UIStyles.space("sm"))
+	lock_badge.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
+		UIStyles.COLORS.background_dark, UIStyles.COLORS.border_highlight, 1, "sm", "xs"))
+	lock_chip.add_child(lock_badge)
 
 	var sel := TextureRect.new()
 	sel.name = "Selected"
@@ -817,7 +895,7 @@ func _on_buy_pressed() -> void:
 		show_notification(result.get("message") if result.has("message") else "Purchased!")
 		_load_catalog()
 		_refresh_grid()
-		_refresh_gold()
+		_refresh_info()
 	else:
 		show_notification(result.get("message") if result.has("message") else "Purchase failed", false)
 
@@ -845,8 +923,10 @@ func _on_sell_pressed() -> void:
 	if result.get("success"):
 		show_notification(result.get("message") if result.has("message") else "Sold!")
 		_load_sellable()
+		if _selected_index >= _sellable.size():
+			_selected_index = -1
 		_refresh_grid()
-		_refresh_gold()
+		_refresh_info()
 	else:
 		show_notification(result.get("message") if result.has("message") else "Sale failed", false)
 
