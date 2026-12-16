@@ -452,10 +452,7 @@ func _refresh_items() -> void:
 	var preview := _repair_preview()
 	var items: Array = preview.get("items", [])
 	if items.is_empty():
-		var empty_lbl := Label.new()
-		empty_lbl.text = "All items are fully repaired"
-		empty_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-		_item_list.add_child(empty_lbl)
+		_item_list.add_child(_make_empty_repair_card())
 		_total_label.text = "0"
 		return
 	for entry in items:
@@ -475,6 +472,28 @@ func _refresh_items() -> void:
 		cost_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 		row.add_child(cost_label)
 	_total_label.text = "%d g" % int(preview.get("total_cost", 0))
+
+## An empty repair list reads as a card in the same card language as the other
+## panels, centered in the list's 140 px box, so the space above "Total" is a
+## stated state and not a blank hole between two lines of text.
+func _make_empty_repair_card() -> PanelContainer:
+	var card := PanelContainer.new()
+	card.name = "RepairEmpty"
+	card.theme_type_variation = "CardPanel"
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.custom_minimum_size.y = 140.0
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lbl := Label.new()
+	lbl.name = "RepairEmptyLabel"
+	lbl.text = "All items are fully repaired"
+	lbl.theme_type_variation = "CaptionLabel"
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(lbl)
+	return card
 
 func _on_repair_completed(_p: String, _i: int, _c: int) -> void:
 	_refresh_items()

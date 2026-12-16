@@ -246,6 +246,11 @@ func _setup_tabs() -> void:
 	_scroll.resized.connect(_snap_scroll_body)
 
 	var scroll_content := HBoxContainer.new()
+	# The shelf spans the board: the row box and the grid take the scroll's
+	# full width, and every cell expands sideways. Fixed 56 px square cells left
+	# half the board blank and squeezed the lock chip over the item icon and the
+	# stock number.
+	scroll_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(scroll_content)
 
 	_item_grid = GridContainer.new()
@@ -256,6 +261,7 @@ func _setup_tabs() -> void:
 	# disagree about where a row ends.
 	_item_grid.add_theme_constant_override("h_separation", UIStyles.space("xs"))
 	_item_grid.add_theme_constant_override("v_separation", UIStyles.space("xs"))
+	_item_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll_content.add_child(_item_grid)
 
 	# Info label
@@ -417,6 +423,11 @@ func _make_empty_state(title_text: String, hint_text: String) -> CenterContainer
 	var hint := Label.new()
 	hint.text = hint_text
 	hint.theme_type_variation = "CaptionLabel"
+	# A wrapped Label with no authored width reports one character per line
+	# as its minimum height (measured: 909 px on this card), so the hidden
+	# empty state alone forced the 580-unit shop board past the frame. Pin the
+	# wrap width to the card's inner width (280 minus the lg padding).
+	hint.custom_minimum_size.x = 280.0 - float(UIStyles.space("lg")) * 2.0
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
@@ -748,7 +759,6 @@ func refresh_floor_chip_sizes() -> void:
 	if _scroll != null and is_instance_valid(_scroll) and _scroll.visible:
 		_reset_scroll_body()
 		_snap_scroll_body.call_deferred()
-
 ## The distance from one row's top to the next: the cell plus the grid's own
 ## stated gap. The grid's `v_separation` is set from the same rung in
 ## `_setup_tabs`, so a row edge is one number.
@@ -769,15 +779,56 @@ func _reset_scroll_body() -> void:
 ## bag wears the SAME law (`UIStyles.snap_body_height`); the pitch is this
 ## pane's own (one number above), never a literal.
 func _snap_scroll_body() -> void:
-	if _scroll == null or _snapping:
+	if _scroll == null or _snapping or not _scroll.visible:
 		return
-	var available: float = _scroll.size.y
 	var pitch: float = _row_pitch()
-	if available <= 0.0 or pitch <= 0.0:
+	if pitch <= 0.0:
 		return
-	var snapped: float = UIStyles.snap_body_height(available, pitch)
-	if snapped <= 0.0 or snapped >= available - 0.5:
+	var panel := get_panel()
+	if panel == null:
 		return
+	# THE ROOM IS READ FROM THE SEAT AND THE MINIMA, NEVER FROM THE LIVE BODY
+	# HEIGHT. The body's size is a transient during a viewport change: the shop
+	# is open while the glass rotates, the panel still carries the portrait
+	# height for a frame, and latching THAT number (the old code read
+	# `_scroll.size.y`) either grew the scroll's minimum until the board was
+	# stuck ~640 tall with the footer cut off, or collapsed it to one row on a
+	# brief dip, filling FILL and leaving the rest of the board blank. Both were
+	# stable broken states. Here the height the board takes at this glass is
+	# computed the way `seat_board` computes it (authored seat, capped), and the
+	# chrome is the panel's own minimum minus the shelf's minimum -- numbers that
+	# do not depend on any frame order.
+	var box_h: float = size.y
+	if box_h <= 0.0:
+		box_h = get_viewport_rect().size.y
+	if box_h <= 0.0:
+		return
+	var board_h: float = minf(_seat_authored.y, box_h * _seat_cap)
+	# Chrome = everything on the board that is not the shelf: the panel's own
+	# stylebox margins plus the content box's minimum minus the shelf's. The
+	# panel's combined minimum is NOT usable here: `seat_board` pins the panel's
+	# `custom_minimum_size` to the whole board, so it says 580 even when the
+	# content only needs 340.
+	var main_box := panel.get_node_or_null("Main") as Control
+	if main_box == null:
+		return
+	var margins: float = 0.0
+	var sheet: StyleBox = panel.get_theme_stylebox("panel")
+	if sheet != null:
+		margins = sheet.get_content_margin(SIDE_TOP) + sheet.get_content_margin(SIDE_BOTTOM)
+	var chrome: float = margins + main_box.get_combined_minimum_size().y - _scroll.get_combined_minimum_size().y
+	var room: float = board_h - chrome
+	var snapped: float = UIStyles.snap_body_height(room, pitch)
+	if snapped < pitch or snapped >= room - 0.5:
+		# A whole number of rows fits exactly (or not one row fits): keep the
+		# body EXPAND at its floor and let the VBox give it the room.
+		_snapping = true
+		_scroll.custom_minimum_size.y = SCROLL_FLOOR
+		_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_snapping = false
+		return
+	# A PARTIAL ROW: cut to whole rows and lock the body there, so the footer
+	# sits right under the last whole row instead of under a sliced one.
 	_snapping = true
 	_scroll.custom_minimum_size.y = snapped
 	# Fill, never expand: an expanding body is stretched back to the half row
@@ -790,6 +841,8 @@ func _make_slot(index: int) -> PanelContainer:
 	slot.name = "Slot_%d" % index
 	var cell: float = _slot_size()
 	slot.custom_minimum_size = Vector2(cell, cell)
+	# Grow sideways to fill the shelf (height stays the square cell).
+	slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "sm", "xs"))

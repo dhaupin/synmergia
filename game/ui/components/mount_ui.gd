@@ -177,6 +177,11 @@ func _shop_rows(player_id: String) -> Array:
 		var cur_name := "gold"
 		if currency != "" and _data_svc().get_currency(currency) != null:
 			cur_name = str(_data_svc().get_currency(currency).display_name)
+		# One casing for the coin: the currency sheet spells it "Gold" while
+		# entries without a currency sheet fall back to "gold", so one list read
+		# "150 gold" beside "120 Gold". The buy buttons all say "gold".
+		if cur_name.to_lower() == "gold":
+			cur_name = "gold"
 		var row := HBoxContainer.new()
 		row.name = "ShopRow_" + mount_id
 		row.add_theme_constant_override("separation", UIStyles.space("sm"))
