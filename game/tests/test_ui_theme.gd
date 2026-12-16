@@ -133,6 +133,24 @@ func _test_button_states() -> void:
 		str(normal.corner_radius_top_left))
 	_check("Button text is the label rung",
 		theme.get_font_size("font_size", "Button") == data.font_size("label"))
+	# Desktop density: a 16 px label padded 12 px on every side became a 44 px
+	# slab. Vertical padding is the sm rung; horizontal stays md. Every state
+	# and every button kind must carry the SAME padding, or the label twitches.
+	_check("Button vertical padding is the sm rung",
+		int(normal.content_margin_top) == data.space_sm
+			and int(normal.content_margin_bottom) == data.space_sm,
+		"%d/%d" % [int(normal.content_margin_top), int(normal.content_margin_bottom)])
+	_check("Button horizontal padding is the md rung",
+		int(normal.content_margin_left) == data.space_md
+			and int(normal.content_margin_right) == data.space_md,
+		"%d/%d" % [int(normal.content_margin_left), int(normal.content_margin_right)])
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		for type_name in ["Button", "GhostButton", "PrimaryButton", "GoldButton", "DangerButton", "TabButton"]:
+			var box := theme.get_stylebox(state, type_name) as StyleBoxFlat
+			_check("%s.%s keeps the shared button padding" % [type_name, state],
+				box != null and int(box.content_margin_left) == data.space_md
+					and int(box.content_margin_top) == data.space_sm,
+				"%s" % (str([int(box.content_margin_left), int(box.content_margin_top)]) if box != null else "null"))
 
 ## A CheckButton is the most-seen control in Settings > Accessibility, and it
 ## was the one that read as a bare grey dot in its OFF state: Godot draws the

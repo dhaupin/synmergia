@@ -283,6 +283,49 @@ func _run() -> void:
 	_check("J an unlimited vendor's stock (9999) cannot make the ceiling one stack",
 		stepper.max_value == 20, "max=%d" % stepper.max_value)
 
+	# --- K. the empty Sell tab is a card, not a blank box ---------------
+	var empty_sell: Array[Dictionary] = []
+	_ui.set("_sellable", empty_sell)
+	_ui.set("_current_tab", ShopScript.Tab.SELL)
+	_ui.set("_selected_type", ShopScript.Tab.SELL)
+	_ui.set("_selected_index", -1)
+	_ui.call("_refresh_grid")
+	_ui.call("_refresh_info")
+	await process_frame
+	var sell_empty: Control = _ui.get("_sell_empty") as Control
+	_check("K an empty Sell tab shows its empty card",
+		sell_empty != null and sell_empty.visible,
+		"sell_empty=%s visible=%s" % [str(sell_empty != null), str(sell_empty.visible if sell_empty != null else false)])
+	_check("K the empty Sell tab hides the scroll body behind it",
+		scroll != null and not scroll.visible,
+		"scroll_visible=%s" % str(scroll.visible if scroll != null else false))
+	_check("K the empty Sell tab disables Sell and says why",
+		_ui.get("_sell_btn") != null and (_ui.get("_sell_btn") as Button).disabled
+			and info.text == "Nothing to sell yet",
+		"disabled=%s info='%s'" % [str((_ui.get("_sell_btn") as Button).disabled if _ui.get("_sell_btn") != null else "?"), info.text])
+
+	# --- L. the lock chip is a compact corner badge ----------------------
+	var locked_shelf: Array[Dictionary] = [{"item": ware2, "price": 12, "quantity": 3,
+		"refusal": "Requires level 3", "locked": true}]
+	_ui.set("_catalog", locked_shelf)
+	_ui.set("_current_tab", ShopScript.Tab.BUY)
+	_ui.call("_refresh_grid")
+	await process_frame
+	var locked_slot: PanelContainer = grid.get_child(0) as PanelContainer
+	var lock_chip: Label = locked_slot.get_node_or_null("Lock") as Label
+	var lock_badge: Panel = lock_chip.get_node_or_null("LockBadge") as Panel if lock_chip != null else null
+	_check("L a locked slot shows its Lock label and badge",
+		lock_chip != null and lock_chip.visible and lock_badge != null,
+		"chip=%s badge=%s" % [str(lock_chip != null), str(lock_badge != null)])
+	_check("L the lock badge is compact and stays in the top-left corner",
+		lock_badge != null and lock_badge.size.x < locked_slot.size.x
+			and lock_badge.size.y < locked_slot.size.y * 0.5 and lock_badge.position.y < 1.0,
+		"badge=%s slot=%s" % [str(lock_badge.size) if lock_badge != null else "none", str(locked_slot.size)])
+	_check("L a finite stack still sits at the bottom-right away from the badge",
+		locked_slot.get_node_or_null("Qty") != null
+			and (locked_slot.get_node("Qty") as Label).vertical_alignment == VERTICAL_ALIGNMENT_BOTTOM
+			and (locked_slot.get_node("Qty") as Label).horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT)
+
 	await process_frame
 	_ui.queue_free()
 	await process_frame

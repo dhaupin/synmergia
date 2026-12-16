@@ -23,8 +23,8 @@ func _market() -> Node:
 
 
 ## The board's authored box. Named, because the SEAT below is graded against it.
-const PANEL_W: float = 580.0
-const PANEL_H: float = 470.0
+const PANEL_W: float = 620.0
+const PANEL_H: float = 540.0
 
 
 func _ready() -> void:
@@ -68,7 +68,10 @@ var _qty: SpinBox
 var _price: SpinBox
 var _bag_rows: Array = []
 var _my_posts: VBoxContainer
+var _results_head: Label
+var _mine_head: Label
 var _proceeds: Label
+var _collect_btn: Button
 
 
 func _setup_content() -> void:
@@ -116,6 +119,7 @@ func _setup_content() -> void:
 
 	var hint := Label.new()
 	hint.name = "MarketHint"
+	hint.theme_type_variation = "CaptionLabel"
 	hint.text = "Sell a spare to anyone, at your own price. The gold is held until you collect it."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page.add_child(hint)
@@ -142,10 +146,11 @@ func _setup_content() -> void:
 	# The results list is a plain column INSIDE the one body scroll. It used to
 	# be a second scroll of its own, which is both the blowout above and a drag
 	# that fights the outer one on a phone.
-	var results_head := Label.new()
-	results_head.name = "ResultsHead"
-	results_head.text = "For sale"
-	page.add_child(results_head)
+	_results_head = Label.new()
+	_results_head.name = "ResultsHead"
+	_results_head.text = "For sale"
+	_style_section_heading(_results_head)
+	page.add_child(_results_head)
 	_results = VBoxContainer.new()
 	_results.name = "Results"
 	_results.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -156,6 +161,7 @@ func _setup_content() -> void:
 	_status.name = "MarketStatus"
 	_status.text = "Choose something to buy, or list a spare."
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	page.add_child(_status)
 
 	page.add_child(HSeparator.new())
@@ -164,7 +170,7 @@ func _setup_content() -> void:
 	var sell_head := Label.new()
 	sell_head.name = "SellHead"
 	sell_head.text = "Sell from your bag"
-	sell_head.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	_style_section_heading(sell_head)
 	page.add_child(sell_head)
 
 	# A FLOW row, not a plain HBox: the bag picker's width follows the LONGEST
@@ -190,9 +196,9 @@ func _setup_content() -> void:
 		"The bag item you are offering at your price.")
 	sell_row.add_child(_bag_pick)
 	_qty = _spin(1, 999, 1, "Quantity")
-	sell_row.add_child(_qty)
+	sell_row.add_child(_labeled_spin("Qty", _qty))
 	_price = _spin(1, 1000000, 25, "Price in gold")
-	sell_row.add_child(_price)
+	sell_row.add_child(_labeled_spin("Price (g)", _price))
 	var list_btn := create_accessible_button("List it", "Offer the chosen item at this price")
 	list_btn.name = "ListButton"
 	list_btn.theme_type_variation = "GoldButton"
@@ -200,10 +206,11 @@ func _setup_content() -> void:
 	sell_row.add_child(list_btn)
 
 	# --- your listings ----------------------------------------------------
-	var mine_head := Label.new()
-	mine_head.name = "MineHead"
-	mine_head.text = "Your listings"
-	page.add_child(mine_head)
+	_mine_head = Label.new()
+	_mine_head.name = "MineHead"
+	_mine_head.text = "Your listings"
+	_style_section_heading(_mine_head)
+	page.add_child(_mine_head)
 	_my_posts = VBoxContainer.new()
 	_my_posts.name = "MyPosts"
 	_my_posts.add_theme_constant_override("separation", UIStyles.space("xs"))
@@ -219,12 +226,61 @@ func _setup_content() -> void:
 	_proceeds = Label.new()
 	_proceeds.name = "Proceeds"
 	_proceeds.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_proceeds.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	proceeds_row.add_child(_proceeds)
-	var collect_btn := create_accessible_button("Collect", "Take the gold your sales have earned")
-	collect_btn.name = "CollectButton"
-	collect_btn.theme_type_variation = "GoldButton"
-	collect_btn.pressed.connect(_on_collect_pressed)
-	proceeds_row.add_child(collect_btn)
+	_collect_btn = create_accessible_button("Collect", "Take the gold your sales have earned")
+	_collect_btn.name = "CollectButton"
+	_collect_btn.theme_type_variation = "GoldButton"
+	_collect_btn.pressed.connect(_on_collect_pressed)
+	proceeds_row.add_child(_collect_btn)
+
+
+## One heading style for the three markets sections, so they read as a family.
+func _style_section_heading(label: Label) -> void:
+	label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
+	label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+
+
+## A compact centered card for an empty list. The title names the state and
+## the hint gives the next step, the same shape Guild and Party use.
+func _make_empty_card(title_text: String, hint_text: String) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.name = "EmptyState"
+	card.theme_type_variation = "CardPanel"
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	card.add_child(box)
+	var title := Label.new()
+	title.text = title_text
+	UIStyles.apply_panel_title(title)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(title)
+	var hint := Label.new()
+	hint.text = hint_text
+	hint.theme_type_variation = "CaptionLabel"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	box.add_child(hint)
+	return card
+
+
+## A spin box with a visible caption. Without one the player sees two bare
+## numbers and cannot tell quantity from price.
+func _labeled_spin(text: String, box: SpinBox) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "%sField" % text.replace(" ", "").replace("(", "").replace(")", "")
+	row.add_theme_constant_override("separation", UIStyles.space("xs"))
+	var label := Label.new()
+	label.text = text
+	label.theme_type_variation = "CaptionLabel"
+	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	row.add_child(label)
+	row.add_child(box)
+	return row
 
 
 func _spin(low: int, high: int, value: int, what: String) -> SpinBox:
@@ -270,21 +326,42 @@ func refresh() -> void:
 	_clear(_my_posts)
 	var query := _search_edit.text if _search_edit != null else ""
 	var rows: Array = svc.search(query)
+	if _results_head != null:
+		if rows.is_empty():
+			_results_head.text = "For sale"
+		else:
+			_results_head.text = "For sale (%d)" % rows.size()
 	if rows.is_empty():
-		_results.add_child(_muted("Nothing is listed for that search."))
+		var search_text := query.strip_edges()
+		if search_text.is_empty():
+			_results.add_child(_make_empty_card("No listings yet",
+				"List a spare item below to open the market."))
+		else:
+			_results.add_child(_make_empty_card("No matches",
+				"Nothing for sale matches \"%s\". Try another name." % search_text))
 	for row in rows:
 		_results.add_child(_listing_row(row))
 	var mine: Array = svc.my_posts(_player_id)
+	if _mine_head != null:
+		if mine.is_empty():
+			_mine_head.text = "Your listings"
+		else:
+			_mine_head.text = "Your listings (%d)" % mine.size()
 	if mine.is_empty():
-		_my_posts.add_child(_muted("You have nothing up for sale."))
+		_my_posts.add_child(_make_empty_card("No listings yet",
+			"Use the sell form above to offer a spare item for sale."))
 	for row in mine:
 		_my_posts.add_child(_mine_row(row))
+	var owed: int = int(svc.proceeds_for(_player_id))
 	if _proceeds != null:
-		var owed: int = int(svc.proceeds_for(_player_id))
 		if owed > 0:
 			_proceeds.text = "Market proceeds waiting: %d gold." % owed
+			_proceeds.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 		else:
 			_proceeds.text = "No market proceeds waiting."
+			_proceeds.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	if _collect_btn != null:
+		_collect_btn.disabled = owed <= 0
 	_refresh_bag(svc)
 
 
@@ -314,11 +391,15 @@ func _listing_row(row: Dictionary) -> Control:
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.clip_text = true
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.text = "%s x%d" % [str(row["item_name"]), int(row["qty"])]
 	line.add_child(label)
 
 	var price := Label.new()
 	price.text = "%d g" % int(row["price"])
+	price.custom_minimum_size.x = 56.0
+	price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	price.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	price.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	line.add_child(price)
 
@@ -326,7 +407,8 @@ func _listing_row(row: Dictionary) -> Control:
 	seller.text = str(row["seller_name"])
 	seller.clip_text = true
 	seller.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	seller.custom_minimum_size.x = 48
+	seller.custom_minimum_size.x = 72.0
+	seller.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	seller.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	line.add_child(seller)
 
@@ -348,11 +430,15 @@ func _mine_row(row: Dictionary) -> Control:
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.clip_text = true
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.text = "%s x%d" % [str(row["item_name"]), int(row["qty"])]
 	line.add_child(label)
 
 	var price := Label.new()
 	price.text = "%d g" % int(row["price"])
+	price.custom_minimum_size.x = 56.0
+	price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	price.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	price.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	line.add_child(price)
 

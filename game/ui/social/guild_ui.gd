@@ -27,6 +27,7 @@ var _members_empty: CenterContainer
 var _members_info: Label
 var _pending_empty: Label
 var _invite_btn: Button
+var _create_btn: Button
 var _leave_btn: Button
 
 signal closed()  # Alias of panel_closed for back-compat.
@@ -217,7 +218,7 @@ func _setup_members_tab() -> void:
 	vbox.add_child(_members_list)
 
 	_members_empty = _make_empty_state("No guild yet",
-		"Ask a guild leader for an invite to join a guild.")
+		"Create a guild in Settings, or ask a leader for an invite.")
 	_members_empty.visible = false
 	vbox.add_child(_members_empty)
 
@@ -278,6 +279,12 @@ func _setup_settings_tab() -> void:
 	label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	vbox.add_child(label)
 
+	_create_btn = Button.new()
+	_create_btn.text = "Create Guild"
+	_create_btn.theme_type_variation = "PrimaryButton"
+	_create_btn.pressed.connect(_on_create_guild)
+	vbox.add_child(_create_btn)
+
 	_leave_btn = Button.new()
 	_leave_btn.text = "Leave Guild"
 	_leave_btn.theme_type_variation = "DangerButton"
@@ -294,6 +301,9 @@ func _refresh_all() -> void:
 	_refresh_members()
 	_refresh_invites()
 	var in_guild: bool = _in_guild()
+	if _create_btn:
+		_create_btn.disabled = in_guild
+		_create_btn.tooltip_text = "You are already in a guild." if in_guild else "Start a new guild as its guildmaster."
 	if _invite_btn:
 		_invite_btn.disabled = not in_guild
 		_invite_btn.tooltip_text = "" if in_guild else "Join a guild first."
@@ -345,6 +355,41 @@ func _refresh_invites() -> void:
 		_pending_list.add_item("Invite: %s" % player_name)
 	_pending_list.visible = not invites.is_empty()
 	_pending_empty.visible = invites.is_empty()
+
+## Name and tag in one modal: the panel had no way to start a guild at all,
+## so a new player saw a locked Invite button and an empty roster.
+func _on_create_guild() -> void:
+	var fields := {"name": null, "tag": null}
+	var builder := func(content: VBoxContainer, _modal) -> void:
+		for spec in [["name", "Guild name", "3 or more characters", 32], ["tag", "Tag", "2 to 5 letters", 5]]:
+			var key: String = spec[0]
+			var label := Label.new()
+			label.text = str(spec[1])
+			content.add_child(label)
+			var edit := LineEdit.new()
+			edit.placeholder_text = str(spec[2])
+			edit.max_length = int(spec[3])
+			edit.custom_minimum_size = Vector2(0, 52)
+			edit.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
+			UIStyles.apply_accessibility(edit, str(spec[1]), str(spec[2]))
+			content.add_child(edit)
+			fields[key] = edit
+	var on_confirm := func(_text: String) -> void:
+		var name_edit = fields.get("name")
+		var tag_edit = fields.get("tag")
+		var gname: String = name_edit.text.strip_edges() if name_edit != null and is_instance_valid(name_edit) else ""
+		var gtag: String = tag_edit.text.strip_edges() if tag_edit != null and is_instance_valid(tag_edit) else ""
+		if not _guild_svc():
+			return
+		var gid: String = str(_guild_svc().create_guild(gname, gtag, _player_id))
+		if gid != "":
+			show_notification("Guild created.")
+		else:
+			show_notification("Could not create guild. Use 3 or more letters or numbers, and a tag of 2 to 5 letters.", false)
+		_refresh_all()
+	InteractionModal.show_content(self, "Create Guild", "Choose a name and a tag for your new guild.",
+		builder, "Create", true, false, on_confirm, false)
+
 
 func _on_invite_player() -> void:
 	InteractionModal.show_modal(self, "Invite to Guild", "Enter player name:",

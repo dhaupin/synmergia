@@ -180,6 +180,13 @@ func _apply_frame_law() -> void:
 		_expanded_panel.offset_left = seat.x
 		_expanded_panel.offset_top = seat.y
 		_refit_rows()
+	# The inner row must span the bar, or the two expanding spacers collapse:
+	# the avatar sits next to Menu and Setup stops at the left cluster instead
+	# of reaching the right edge. Seating it here keeps it true on every resize.
+	var row_node: Control = get_node_or_null("MainMenuBar") as Control
+	if row_node != null:
+		row_node.position = Vector2(8.0, 0.0)
+		row_node.size = Vector2(maxf(280.0, get_viewport_rect().size.x - inset.x + inset.z - 16.0), chip)
 	_applying_frame = false
 
 func _setup_accessibility() -> void:
