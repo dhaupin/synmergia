@@ -16,7 +16,9 @@ const CharacterData := preload("res://core/schemas/character_data.gd")
 @onready var _create_btn: Button = $Center/Panel/VBox/Buttons/CreateButton
 @onready var _delete_btn: Button = $Center/Panel/VBox/Buttons/DeleteButton
 @onready var _logout_btn: Button = $Center/Panel/VBox/Buttons/LogoutButton
-@onready var _empty_label: Label = $Center/Panel/VBox/EmptyLabel
+@onready var _empty_state: VBoxContainer = $Center/Panel/VBox/EmptyState
+@onready var _empty_title: Label = $Center/Panel/VBox/EmptyState/EmptyTitle
+@onready var _empty_hint: Label = $Center/Panel/VBox/EmptyState/EmptyHint
 @onready var _info_label: Label = $Center/Panel/VBox/InfoLabel
 
 var _characters: Array = []   # Array of CharacterData
@@ -69,6 +71,12 @@ func _apply_styles() -> void:
 		return
 	for b in [_play_btn, _create_btn, _delete_btn, _logout_btn]:
 		UIStyles.ensure_theme(b)
+	# Play is the forward action; Create and Logout are secondary; Delete is
+	# the one destructive action.
+	UIStyles.apply_cta_button(_play_btn)
+	_create_btn.theme_type_variation = "GhostButton"
+	_delete_btn.theme_type_variation = "DangerButton"
+	_logout_btn.theme_type_variation = "GhostButton"
 	# Accessibility & Agent-Action layer annotations (prd-accessibility.md):
 	# action = what the user wants; detail = the consequence.
 	UIStyles.apply_accessibility(_play_btn, "Play selected character", "Enters the world with the highlighted character")
@@ -91,8 +99,10 @@ func _refresh_character_list() -> void:
 	_info_label.text = ""
 
 	if not LoginService:
-		_empty_label.text = "LoginService unavailable"
-		_empty_label.visible = true
+		_char_list.visible = false
+		_empty_state.visible = true
+		_empty_title.text = "Lobby unavailable"
+		_empty_hint.text = "LoginService is not available."
 		return
 
 	var acc_id := LoginService.get_current_account_id()
@@ -112,14 +122,18 @@ func _refresh_character_list() -> void:
 			_char_list.add_item(label)
 
 	if _characters.is_empty():
-		_empty_label.visible = true
+		_char_list.visible = false
+		_empty_state.visible = true
 		if _load_refusal != "":
-			_empty_label.text = "Saved characters could not be read: %s" % _load_refusal
+			_empty_title.text = "Characters could not be read"
+			_empty_hint.text = "Saved characters could not be read: %s" % _load_refusal
 			_info_label.text = _load_refusal
 		else:
-			_empty_label.text = "No characters yet. Click \"Create New\" to begin."
+			_empty_title.text = "No heroes yet"
+			_empty_hint.text = "Create your first character to enter the world."
 	else:
-		_empty_label.visible = false
+		_empty_state.visible = false
+		_char_list.visible = true
 		_char_list.select(0)
 		_on_item_selected(0)
 

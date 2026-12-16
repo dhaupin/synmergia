@@ -25,7 +25,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 
 [node name="Panel" type="PanelContainer" parent="Center"]
-custom_minimum_size = Vector2(880, 640)
+custom_minimum_size = Vector2(960, 680)
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="Center/Panel"]
@@ -38,33 +38,50 @@ theme_override_constants/separation = 12
 
 [node name="Title" type="Label" parent="Center/Panel/VBox/Header"]
 layout_mode = 2
-text = "CHARACTER LOBBY"
+theme_type_variation = "DisplayLabel"
 theme_override_font_sizes/font_size = 24
+text = "Character Lobby"
 
 [node name="AccountLabel" type="Label" parent="Center/Panel/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Account: —"
+theme_type_variation = "MutedLabel"
+theme_override_font_sizes/font_size = 14
+text = "Account: --"
 horizontal_alignment = 2
-theme_override_colors/font_color = Color(0.75, 0.7, 0.85, 1)
 
 [node name="CharList" type="ItemList" parent="Center/Panel/VBox"]
 custom_minimum_size = Vector2(0, 320)
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="EmptyLabel" type="Label" parent="Center/Panel/VBox"]
+[node name="EmptyState" type="VBoxContainer" parent="Center/Panel/VBox"]
 layout_mode = 2
-text = "No characters yet. Click \"Create New\" to begin."
+size_flags_vertical = 3
+alignment = 1
+theme_override_constants/separation = 8
+
+[node name="EmptyTitle" type="Label" parent="Center/Panel/VBox/EmptyState"]
+layout_mode = 2
+theme_type_variation = "DisplayLabel"
+theme_override_font_sizes/font_size = 24
+text = "No heroes yet"
 horizontal_alignment = 1
-theme_override_colors/font_color = Color(0.65, 0.6, 0.55, 1)
+
+[node name="EmptyHint" type="Label" parent="Center/Panel/VBox/EmptyState"]
+layout_mode = 2
+theme_type_variation = "MutedLabel"
+theme_override_font_sizes/font_size = 14
+text = "Create your first character to enter the world."
+horizontal_alignment = 1
+autowrap_mode = 2
 
 [node name="InfoLabel" type="Label" parent="Center/Panel/VBox"]
 layout_mode = 2
+theme_type_variation = "CaptionLabel"
+theme_override_font_sizes/font_size = 16
 text = ""
 horizontal_alignment = 1
-theme_override_font_sizes/font_size = 16
-theme_override_colors/font_color = Color(0.8, 0.8, 0.7, 1)
 
 [node name="Buttons" type="HBoxContainer" parent="Center/Panel/VBox"]
 layout_mode = 2
@@ -74,23 +91,27 @@ theme_override_constants/separation = 12
 [node name="PlayButton" type="Button" parent="Center/Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(180, 52)
 layout_mode = 2
+theme_type_variation = "PrimaryButton"
 theme_override_font_sizes/font_size = 18
 text = "Play"
 
 [node name="CreateButton" type="Button" parent="Center/Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(180, 52)
 layout_mode = 2
+theme_type_variation = "GhostButton"
 theme_override_font_sizes/font_size = 18
 text = "Create New"
 
 [node name="DeleteButton" type="Button" parent="Center/Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(180, 52)
 layout_mode = 2
+theme_type_variation = "DangerButton"
 theme_override_font_sizes/font_size = 18
 text = "Delete"
 
 [node name="LogoutButton" type="Button" parent="Center/Panel/VBox/Buttons"]
 custom_minimum_size = Vector2(180, 52)
 layout_mode = 2
+theme_type_variation = "GhostButton"
 theme_override_font_sizes/font_size = 18
 text = "Logout"

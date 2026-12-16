@@ -45,28 +45,43 @@ vertical_alignment = 1
 
 [node name="MenuButtons" type="VBoxContainer" parent="."]
 layout_mode = 1
-anchors_preset = 7
+anchors_preset = 8
 anchor_left = 0.5
-anchor_top = 1.0
+anchor_top = 0.5
 anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -100.0
-offset_top = -350.0
-offset_right = 100.0
+anchor_bottom = 0.5
+offset_left = -400.0
+offset_top = -260.0
+offset_right = 400.0
+offset_bottom = 260.0
 grow_horizontal = 2
-grow_vertical = 0
-theme_override_constants/separation = 20
+grow_vertical = 2
+theme_override_constants/separation = 24
+alignment = 1
+
+[node name="Tagline" type="Label" parent="MenuButtons"]
+layout_mode = 2
+theme_type_variation = "MutedLabel"
+theme_override_font_sizes/font_size = 16
+text = "An Open World MMORPG"
+horizontal_alignment = 1
 
 [node name="StartButton" type="Button" parent="MenuButtons"]
 layout_mode = 2
+custom_minimum_size = Vector2(380, 76)
+size_flags_horizontal = 4
 focus_mode = 2
+theme_override_font_sizes/font_size = 24
 text = "Start"
 accessibility_name = "Start playing"
 accessibility_description = "Press Enter or click to log in or create an account"
 
 [node name="QuitButton" type="Button" parent="MenuButtons"]
 layout_mode = 2
+custom_minimum_size = Vector2(380, 52)
+size_flags_horizontal = 4
 focus_mode = 2
+theme_override_font_sizes/font_size = 16
 text = "Quit"
 accessibility_name = "Exit the game"
 accessibility_description = "Press Enter or click to quit the game"
