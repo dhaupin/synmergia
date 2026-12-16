@@ -834,7 +834,23 @@ func _clamp_panel_to_viewport() -> void:
 		and absf(panel.anchor_right - 0.5) < 0.01 \
 		and absf(panel.anchor_top - 0.5) < 0.01 \
 		and absf(panel.anchor_bottom - 0.5) < 0.01
-	if is_centered:
+	if _seated:
+		# A SEATED PANE IS SEATED AGAIN IN THE CURRENT BOX, NOT SHIFTED. A board
+		# seated on another glass (or at boot) kept that seat's position while
+		# the content grew to its own minimum; the shift below then only moved
+		# the oversized rect so its bottom edge sat ON the frame edge (measured
+		# at 1280x720: Blacksmith 640 tall at y=80, Mounts 453 tall at y=314
+		# with its bottom cut at 767, Sky Almanac at y=100). The shift also
+		# moved the panel off `_seat_position`, so `_reseat_to_content` refused
+		# to touch it. Re-seating through the one law centres it at the grown
+		# content, capped, and keeps `_seat_position` true.
+		var need: Vector2 = panel.get_combined_minimum_size()
+		var want: Vector2 = Vector2(
+			maxf(_seat_authored.x, need.x),
+			maxf(_seat_authored.y, need.y))
+		want = Vector2(minf(want.x, max_size.x), minf(want.y, max_size.y))
+		seat_board(want, _seat_cap)
+	elif is_centered:
 		if get_parent() is CanvasLayer:
 			# A Control under a CanvasLayer has no parent rect: a CENTER
 			# preset resolves against a zero box and the panel lands at
