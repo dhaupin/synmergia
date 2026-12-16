@@ -115,7 +115,7 @@ func _refresh_character_list() -> void:
 			# A player reads NAMES, never ids: round 59's fold heard
 			# "Hero Lv 1 human human_warrior". Every name resolves from the
 			# hydrated record's own display_name, never a prefix trim.
-			var label := "%s  *  Lv %d  %s %s" % [
+			var label := "%s   ·   Lv %d   ·   %s %s" % [
 				cd.display_name, cd.level,
 				_species_name(cd), _class_name(cd)
 			]
@@ -147,7 +147,7 @@ func _on_item_selected(idx: int) -> void:
 	_update_button_states()
 	if idx >= 0 and idx < _characters.size():
 		var cd: CharacterData = _characters[idx]
-		_info_label.text = "%s * %s %s * Zone: %s" % [
+		_info_label.text = "%s   ·   %s %s   ·   Zone: %s" % [
 			cd.display_name, _species_name(cd), _class_name(cd), _zone_name(cd.zone_id)
 		]
 

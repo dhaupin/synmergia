@@ -47,11 +47,13 @@ static func build(data: UIThemeData = null) -> Theme:
 	var radius := data.radius("md")
 	var pad := data.space("md")
 
-	var normal := _flat(surface.lightened(0.05), border, 1, radius)
+	var normal := _flat(surface.lightened(0.06), border.lightened(0.06), 1, radius)
 	normal.set_content_margin_all(pad)
-	var hover := _flat(surface.lightened(0.12), colors.border_highlight, 1, radius)
+	_lift(normal, 0.32, 4, 2)
+	var hover := _flat(surface.lightened(0.13), colors.border_highlight, 1, radius)
 	hover.set_content_margin_all(pad)
-	var pressed := _flat(surface.darkened(0.15), border, 1, radius)
+	_lift(hover, 0.42, 7, 3)
+	var pressed := _flat(surface.darkened(0.16), border, 1, radius)
 	pressed.set_content_margin_all(pad)
 	var disabled := _flat(surface.darkened(0.05), border.darkened(0.3), 1, radius)
 	disabled.set_content_margin_all(pad)
@@ -76,17 +78,22 @@ static func build(data: UIThemeData = null) -> Theme:
 	_install_button_variation(theme, "PrimaryButton", colors.accent_green,
 		colors.accent_green.darkened(0.12), colors.accent_green_dark,
 		Color(0.05, 0.1, 0.08), data, disabled, colors.text_disabled)
-	# Danger: destructive actions only.
-	_install_button_variation(theme, "DangerButton", colors.error,
-		colors.error.darkened(0.12), colors.error.darkened(0.3),
-		Color(0.12, 0.02, 0.02), data, disabled, colors.text_disabled)
+	# Danger: destructive actions only. A deep red plate with light text reads as
+	# a serious verb; the old full-brightness red filled half the lobby row.
+	_install_button_variation(theme, "DangerButton", colors.error.darkened(0.42),
+		colors.error.darkened(0.28), colors.error.darkened(0.58),
+		colors.text_primary, data, disabled, colors.text_disabled)
 	# Ghost: secondary actions that must not compete with the CTA.
 	theme.set_type_variation("GhostButton", "Button")
 	var ghost := _flat(Color(0, 0, 0, 0), border, 1, radius)
 	ghost.set_content_margin_all(pad)
+	var ghost_hover := _flat(surface.lightened(0.12), colors.border_highlight, 1, radius)
+	ghost_hover.set_content_margin_all(pad)
+	var ghost_pressed := _flat(surface.darkened(0.12), border, 1, radius)
+	ghost_pressed.set_content_margin_all(pad)
 	theme.set_stylebox("normal", "GhostButton", ghost)
-	theme.set_stylebox("hover", "GhostButton", hover)
-	theme.set_stylebox("pressed", "GhostButton", pressed)
+	theme.set_stylebox("hover", "GhostButton", ghost_hover)
+	theme.set_stylebox("pressed", "GhostButton", ghost_pressed)
 	theme.set_stylebox("disabled", "GhostButton", disabled)
 	theme.set_stylebox("focus", "GhostButton", UIStyles.create_focus_style(radius))
 	theme.set_font_size("font_size", "GhostButton", data.font_size("label"))
@@ -107,7 +114,7 @@ static func build(data: UIThemeData = null) -> Theme:
 	theme.set_stylebox("pressed", "TabButton", tab_on)
 	theme.set_stylebox("disabled", "TabButton", disabled)
 	theme.set_stylebox("focus", "TabButton", UIStyles.create_focus_style(radius))
-	theme.set_font_size("font_size", "TabButton", data.font_size("small"))
+	theme.set_font_size("font_size", "TabButton", data.font_size("body"))
 	theme.set_color("font_color", "TabButton", muted)
 	theme.set_color("font_hover_color", "TabButton", text)
 	theme.set_color("font_pressed_color", "TabButton", colors.accent_gold)
@@ -115,17 +122,28 @@ static func build(data: UIThemeData = null) -> Theme:
 
 	# --- Panels ------------------------------------------------------------
 	theme.set_type_variation("CardPanel", "PanelContainer")
-	var card := _flat(surface, border, 1, data.radius("lg"))
+	var card := _flat(surface.lightened(0.015), border.lightened(0.05), 1, data.radius("lg"))
 	card.set_content_margin_all(data.space("lg"))
+	_lift(card, 0.55, 18, 8)
 	theme.set_stylebox("panel", "PanelContainer", card)
 	theme.set_stylebox("panel", "CardPanel", card)
 	theme.set_stylebox("panel", "Panel", card)
 	theme.set_stylebox("panel", "PopupPanel", card)
 	var tooltip := _flat(UIStyles.COLORS.surface_raised, border, 1, data.radius("sm"))
 	tooltip.set_content_margin_all(data.space("sm"))
+	_lift(tooltip, 0.4, 8, 4)
 	theme.set_stylebox("panel", "TooltipPanel", tooltip)
 	theme.set_font_size("font_size", "TooltipLabel", data.font_size("small"))
 	theme.set_color("font_color", "TooltipLabel", text)
+
+	# --- Separators ---------------------------------------------------------
+	# A card's rule was Godot's default hairline, which is a different grey on
+	# every surface. One line from the palette keeps cards and forms aligned.
+	var rule := StyleBoxLine.new()
+	rule.color = border.darkened(0.12)
+	rule.thickness = 1
+	theme.set_stylebox("separator", "HSeparator", rule)
+	theme.set_stylebox("separator", "VSeparator", rule)
 
 	# --- Lists --------------------------------------------------------------
 	# A character list is a surface, not a stock grey box. The lobby's ItemList
@@ -143,8 +161,8 @@ static func build(data: UIThemeData = null) -> Theme:
 	theme.set_stylebox("cursor_unfocused", "ItemList", list_selected)
 	theme.set_color("font_color", "ItemList", text)
 	theme.set_color("font_selected_color", "ItemList", colors.accent_gold)
-	theme.set_font_size("font_size", "ItemList", data.font_size("body"))
-	theme.set_constant("v_separation", "ItemList", data.space("sm"))
+	theme.set_font_size("font_size", "ItemList", data.font_size("label"))
+	theme.set_constant("v_separation", "ItemList", data.space("md"))
 
 	# --- Text --------------------------------------------------------------
 	theme.set_font_size("font_size", "Label", data.font_size("body"))
@@ -181,10 +199,11 @@ static func build(data: UIThemeData = null) -> Theme:
 	_install_toggle(theme, data)
 
 	# --- Input -------------------------------------------------------------
-	var field := _flat(surface.darkened(0.2), border, 1, radius)
+	var field := _flat(surface.darkened(0.24), border.darkened(0.08), 1, radius)
 	field.set_content_margin_all(data.space("sm"))
-	var field_focus := _flat(surface.darkened(0.2), colors.accent_gold, 1, radius)
+	var field_focus := _flat(surface.darkened(0.22), colors.accent_gold, 1, radius)
 	field_focus.set_content_margin_all(data.space("sm"))
+	_lift(field_focus, 0.3, 5, 0)
 	var field_read_only := _flat(surface.darkened(0.1), border.darkened(0.3), 1, radius)
 	field_read_only.set_content_margin_all(data.space("sm"))
 	theme.set_stylebox("normal", "LineEdit", field)
@@ -286,12 +305,15 @@ static func _install_button_variation(theme: Theme, type_name: String, bg: Color
 	theme.set_type_variation(type_name, "Button")
 	var radius := data.radius("md")
 	var pad := data.space("md")
-	var box := _flat(bg, bg.lightened(0.15), 1, radius)
+	var box := _flat(bg, bg.lightened(0.22), 1, radius)
 	box.set_content_margin_all(pad)
-	var hover := _flat(hover_bg, bg.lightened(0.3), 1, radius)
+	_lift(box, 0.45, 7, 3)
+	var hover := _flat(hover_bg, bg.lightened(0.38), 1, radius)
 	hover.set_content_margin_all(pad)
-	var down := _flat(pressed_bg, bg.darkened(0.2), 1, radius)
+	_lift(hover, 0.5, 10, 4)
+	var down := _flat(pressed_bg, bg.darkened(0.25), 1, radius)
 	down.set_content_margin_all(pad)
+	_lift(down, 0.35, 2, 1)
 	theme.set_stylebox("normal", type_name, box)
 	theme.set_stylebox("hover", type_name, hover)
 	theme.set_stylebox("pressed", type_name, down)
@@ -314,4 +336,17 @@ static func _flat(bg: Color, border: Color, border_width: int, radius: int) -> S
 	box.border_color = border
 	box.set_border_width_all(border_width)
 	box.set_corner_radius_all(radius)
+	box.anti_aliasing = true
+	box.corner_detail = 8
 	return box
+
+## The soft drop shadow the palette owns. A button or card that floats over
+## the world gets one lift value from here, never a private black literal.
+static func _lift(box: StyleBoxFlat, alpha: float, size: int, offset_y: int) -> void:
+	if box == null:
+		return
+	var ink: Color = UIStyles.COLORS.shadow
+	ink.a = alpha
+	box.shadow_color = ink
+	box.shadow_size = size
+	box.shadow_offset = Vector2(0.0, float(offset_y))

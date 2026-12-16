@@ -39,6 +39,7 @@ layout_mode = 2
 [node name="StatsLabel" type="Label" parent="Margin/VBox"]
 layout_mode = 2
 theme_type_variation = "CaptionLabel"
+theme_override_font_sizes/font_size = 12
 text = "STR  VIT  AGI  INT  WIS  END"
 
 [node name="SelectBtn" type="Button" parent="Margin/VBox"]

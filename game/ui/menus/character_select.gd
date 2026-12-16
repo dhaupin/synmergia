@@ -55,6 +55,10 @@ const STRIP_NATURAL_W := 260.0
 const STRIP_NATURAL_H := 380.0
 const STRIP_COMPACT_MIN_W := 150.0
 const STRIP_COMPACT_DESC_LINES := 2
+## One height for every compact card. Natural height follows each card's wrapped
+## text, which left the row of six with uneven tops and bottoms; a shared
+## board height lines every name and every Select button up.
+const STRIP_COMPACT_H := 320.0
 
 
 func _ready() -> void:
@@ -184,9 +188,9 @@ func _show_class_selection() -> void:
 		_class_header.queue_free()
 
 	var label := Label.new()
-	label.text = "CHOOSE A CLASS -- " + selected_species.display_name.to_upper()
+	label.text = "CHOOSE A CLASS  ·  " + selected_species.display_name.to_upper()
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
+	label.add_theme_font_size_override("font_size", UIStyles.font_rung("title"))
 	label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	_class_header = label
 	list_container.add_child(label)
@@ -247,7 +251,7 @@ func _prefit_class_strip() -> void:
 	# One rung of slack too: the flow container's own available width is a few
 	# pixels under the scroll's (the row is centred 4 px left of the exact
 	# middle), and a row sized to the very edge wrapped its sixth card.
-	var usable: float = view.x - float(UIStyles.space("md")) - (bar.size.x if bar.visible else 0.0)
+	var usable: float = view.x - float(UIStyles.space("xl")) - float(UIStyles.space("md")) - (bar.size.x if bar.visible else 0.0)
 	var width: float = floorf((usable - float(gap) * float(n - 1)) / float(n))
 	width = clampf(width, STRIP_COMPACT_MIN_W, STRIP_NATURAL_W)
 	species_container.add_theme_constant_override("h_separation", gap)
@@ -348,7 +352,7 @@ func _fit_class_strip_passes(gen: int) -> void:
 	# The same one-rung slack the prefit uses: a row sized to the very edge
 	# wraps its last card onto a second row (measured: 203 px cards, sixth card
 	# at y 550 inside a 484 px viewport).
-	var usable: float = view.x - float(UIStyles.space("md")) - (bar.size.x if bar.visible else 0.0)
+	var usable: float = view.x - float(UIStyles.space("xl")) - float(UIStyles.space("md")) - (bar.size.x if bar.visible else 0.0)
 	for _attempt in 3:
 		var width: float = floorf((usable - float(gap) * float(n - 1)) / float(n))
 		width = clampf(width, STRIP_COMPACT_MIN_W, STRIP_NATURAL_W)
@@ -373,12 +377,20 @@ func _fit_class_strip_passes(gen: int) -> void:
 func _dress_card(card: Control, width: float, compact: bool) -> void:
 	if card == null or not is_instance_valid(card):
 		return
-	card.custom_minimum_size = Vector2(width, 0.0 if compact else STRIP_NATURAL_H)
+	card.custom_minimum_size = Vector2(width, STRIP_COMPACT_H if compact else STRIP_NATURAL_H)
 	var desc := card.get_node_or_null("Margin/VBox/Desc") as Label
 	if desc != null:
 		desc.max_lines_visible = STRIP_COMPACT_DESC_LINES if compact else -1
 		# A capped description ends in an ellipsis, so the cut reads as a cut.
 		desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if compact else TextServer.OVERRUN_NO_TRIMMING
+		# Compact: hold the description at two lines so every card's stat block
+		# starts on the same baseline. The spare height goes to the Push spacer
+		# under the stats, which keeps every Select button on the card's foot.
+		desc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if compact else Control.SIZE_EXPAND_FILL
+		desc.custom_minimum_size.y = 40.0 if compact else 0.0
+	var push := card.get_node_or_null("Margin/VBox/Push") as Control
+	if push != null:
+		push.visible = compact
 	for leaf in ["ResourceLabel", "ArmorLabel", "SkillsLabel"]:
 		var label := card.get_node_or_null("Margin/VBox/%s" % leaf) as Label
 		if label == null:
@@ -695,7 +707,7 @@ func _apply_button_styles() -> void:
 	back_button.custom_minimum_size = Vector2(180, 64)
 	UIStyles.ensure_theme(back_button)
 	back_button.theme_type_variation = "GhostButton"
-	back_button.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
+	back_button.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 
 func _on_back_pressed() -> void:
 	# If we were routed here from the lobby "Create New" flow, return

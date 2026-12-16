@@ -1,6 +1,7 @@
 [gd_scene load_steps=2 format=3 uid="uid://dl1login1abc1"]
 
 [ext_resource type="Script" path="res://ui/menus/login.gd" id="1_login"]
+[ext_resource type="Script" path="res://ui/menus/menu_backdrop.gd" id="2_backdrop"]
 
 [node name="Login" type="Control"]
 layout_mode = 3
@@ -18,6 +19,16 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 color = Color(0.08, 0.07, 0.1, 1)
 
+[node name="Backdrop" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_backdrop")
+
 [node name="Center" type="CenterContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
@@ -25,12 +36,12 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 
 [node name="Panel" type="PanelContainer" parent="Center"]
-custom_minimum_size = Vector2(640, 700)
+custom_minimum_size = Vector2(620, 680)
 layout_mode = 2
 
 [node name="Form" type="VBoxContainer" parent="Center/Panel"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 
 [node name="Title" type="Label" parent="Center/Panel/Form"]
 layout_mode = 2
@@ -45,6 +56,9 @@ theme_type_variation = "MutedLabel"
 theme_override_font_sizes/font_size = 16
 text = "Sign in to continue"
 horizontal_alignment = 1
+
+[node name="Rule" type="HSeparator" parent="Center/Panel/Form"]
+layout_mode = 2
 
 [node name="Spacer1" type="Control" parent="Center/Panel/Form"]
 custom_minimum_size = Vector2(0, 8)

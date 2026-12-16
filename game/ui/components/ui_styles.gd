@@ -337,7 +337,21 @@ static func create_panel_style(bg_color: Color = COLORS.background,
 	style.set_border_width_all(border_width)
 	style.set_corner_radius_all(_radius_px(radius_step))
 	style.set_content_margin_all(_tokens().space(pad_step))
+	style.anti_aliasing = true
+	style.corner_detail = 8
+	# A floating panel reads as a solid object over the world, not a flat
+	# rectangle. Radius `none` is a row tint / chip, which stays flush.
+	if radius_step != "none":
+		style.shadow_color = _shadow_ink(0.36)
+		style.shadow_size = 6
+		style.shadow_offset = Vector2(0.0, 2.0)
 	return style
+
+## A soft drop shadow from the one palette entry (`shadow`), at a chosen alpha.
+static func _shadow_ink(alpha: float) -> Color:
+	var ink: Color = COLORS.shadow
+	ink.a = alpha
+	return ink
 
 ## A filled block: no border, no padding. A map marker, a compass tick, a row
 ## tint, a bar trough drawn as a Panel rather than a ProgressBar. A panel is
@@ -346,6 +360,7 @@ static func create_solid_style(color: Color, radius_step: String = "sm") -> Styl
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
 	style.set_corner_radius_all(_radius_px(radius_step))
+	style.anti_aliasing = true
 	return style
 
 ## A HUD chip drawn ON TOP of the 3D world (a minimap toggle, a menu-bar stop,
@@ -366,6 +381,11 @@ static func create_overlay_button_style(accent: Color = COLORS.accent_gold,
 	style.set_border_width_all(border_width)
 	style.set_corner_radius_all(_radius_px(radius_step))
 	style.set_content_margin_all(_tokens().space(pad_step))
+	style.anti_aliasing = true
+	style.corner_detail = 8
+	style.shadow_color = _shadow_ink(0.4)
+	style.shadow_size = 4
+	style.shadow_offset = Vector2(0.0, 2.0)
 	return style
 
 ## Install the four states of an overlay chip in one call. `pressed_fill` is
@@ -447,9 +467,16 @@ static func apply_overlay_button(btn: Button, accent: Color = COLORS.accent_gold
 	var pressed := normal.duplicate() as StyleBoxFlat
 	pressed.bg_color = accent.darkened(0.35)
 	pressed.border_color = accent
+	# A disabled chip must still read as a chip. Falling through to the stock
+	# Button disabled box erased the border on a refused skill slot (its text
+	# floated loose in the bar). Keep the same plate with a dimmed border.
+	var disabled := normal.duplicate() as StyleBoxFlat
+	disabled.border_color = get_effective_colors(high_contrast).border
+	disabled.shadow_size = 0
 	btn.add_theme_stylebox_override("normal", normal)
 	btn.add_theme_stylebox_override("hover", hover)
 	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_stylebox_override("disabled", disabled)
 	btn.add_theme_stylebox_override("focus", create_focus_style(_tokens().radius(radius_step), high_contrast))
 
 ## A bar's shape lives in the theme (`ProgressBar` background/fill), so an
@@ -1000,7 +1027,11 @@ static func get_effective_colors(high_contrast: bool = false) -> Dictionary:
 static func create_focus_style(corner_radius: int = 6, high_contrast: bool = false) -> StyleBoxFlat:
 	var colors := get_effective_colors(high_contrast)
 	var style := StyleBoxFlat.new()
-	style.bg_color = colors.focus_bg
+	# Focus is a RING, not a repaint. The old focus_bg fill covered the button's
+	# own variation, so a focused PrimaryButton turned dark and a selected class
+	# stopped reading as selected the moment it took focus. Keep the palette's
+	# focus_bg for contrast tokens; the ring itself is transparent inside.
+	style.bg_color = Color(0, 0, 0, 0)
 	style.border_color = colors.focus_border
 	style.border_width_left = 3
 	style.border_width_right = 3
