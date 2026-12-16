@@ -68,20 +68,30 @@ func _apply_branding() -> void:
 	banner.texture = logo
 	banner.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	banner.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	banner.anchors_preset = Control.PRESET_TOP_WIDE
-	banner.anchor_right = 1.0
-	banner.offset_top = 90.0
-	banner.offset_bottom = 330.0
-	add_child(banner)
-	move_child(banner, 1)  # just above Background
+	banner.custom_minimum_size = Vector2(0, 220)
+	banner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# The logo, tagline and Start button are ONE centred column. The old
+	# banner was pinned to the top of the screen, which left a large empty
+	# gap between the wordmark and the only action.
+	var menu := $MenuButtons as VBoxContainer
+	if menu != null:
+		menu.add_child(banner)
+		menu.move_child(banner, 0)
 
 func _apply_styles() -> void:
 	# Start is THE primary action (play-test round 8, item 2): it used
 	# to render as a ~200x30 default-theme button under a huge logo --
 	# invisible CTA. Big green fill, generous font, dark text.
+	var background := $Background as ColorRect
+	if background != null:
+		background.color = UIStyles.COLORS.background_dark
 	start_button.custom_minimum_size = Vector2(380, 76)
+	start_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	UIStyles.apply_cta_button(start_button)
+	quit_button.custom_minimum_size = Vector2(380, 52)
+	quit_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	UIStyles.ensure_theme(quit_button)
+	quit_button.theme_type_variation = "GhostButton"
 
 	var title: Label = $Title
 	if title:

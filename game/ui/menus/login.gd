@@ -53,6 +53,14 @@ func _apply_styles() -> void:
 		return
 	UIStyles.ensure_theme(_login_btn)
 	UIStyles.ensure_theme(_register_btn)
+	UIStyles.ensure_theme(_offline_btn)
+	# One clear hierarchy: sign in is the primary action; creating an account
+	# and the local profile are secondary doors.
+	_login_btn.theme_type_variation = "PrimaryButton"
+	_register_btn.theme_type_variation = "GhostButton"
+	_offline_btn.theme_type_variation = "GhostButton"
+	if _error_label != null:
+		_error_label.add_theme_color_override("font_color", UIStyles.COLORS.error)
 
 func _set_mode(mode: int) -> void:
 	_mode = mode
