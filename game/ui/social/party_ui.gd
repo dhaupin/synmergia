@@ -155,21 +155,26 @@ func _setup_content() -> void:
 	var btn_row := HBoxContainer.new()
 	main.add_child(btn_row)
 
+	# Three equal stops across the board: left as natural widths they bunched
+	# at the left and left a third of the row empty.
 	_invite_btn = Button.new()
 	_invite_btn.text = "Invite"
 	_invite_btn.theme_type_variation = "GoldButton"
+	_invite_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_invite_btn.pressed.connect(_on_invite)
 	btn_row.add_child(_invite_btn)
 
 	_leave_btn = Button.new()
 	_leave_btn.text = "Leave"
 	_leave_btn.theme_type_variation = "DangerButton"
+	_leave_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_leave_btn.pressed.connect(_on_leave)
 	btn_row.add_child(_leave_btn)
 
 	_disband_btn = Button.new()
 	_disband_btn.text = "Disband"
 	_disband_btn.theme_type_variation = "DangerButton"
+	_disband_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_disband_btn.pressed.connect(_on_disband)
 	btn_row.add_child(_disband_btn)
 
@@ -265,7 +270,9 @@ func _on_leave() -> void:
 	if _partyservice():
 		var ok: bool = _partyservice().leave_party(_player_id)
 		show_notification("Left the party." if ok else "Failed to leave the party.", ok)
-		_refresh_members()
+		# Full refresh, not just the roster rows: leaving swaps the whole body
+		# to the "No party yet" card even if no signal arrives.
+		_refresh_all()
 
 func _on_disband() -> void:
 	if not _partyservice():

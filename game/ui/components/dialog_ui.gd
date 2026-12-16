@@ -229,14 +229,27 @@ func _setup_panel() -> void:
 	portrait_row.add_child(_portrait)
 
 	var portrait_spacer := Control.new()
-	portrait_spacer.custom_minimum_size.x = 10
+	portrait_spacer.custom_minimum_size.x = UIStyles.space("sm")
 	portrait_row.add_child(portrait_spacer)
 
 	_speaker_label = Label.new()
 	_speaker_label.name = "Speaker"
 	_speaker_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	_speaker_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
+	# A long speaker name takes the free width and trims with an ellipsis so it
+	# can never push the close button off the row.
+	_speaker_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_speaker_label.clip_text = true
+	_speaker_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	portrait_row.add_child(_speaker_label)
+
+	# The way out with the mouse: every other panel carries the themed X, and
+	# this one closes on Escape or a reply only. It sits on the header row so
+	# the conversation keeps its whole 320 px height.
+	var close_btn := create_close_button()
+	close_btn.name = "CloseButton"
+	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	portrait_row.add_child(close_btn)
 
 	# Dialog text
 	_text_rich_label = RichTextLabel.new()
@@ -256,6 +269,7 @@ func _setup_panel() -> void:
 	_continue_btn = Button.new()
 	_continue_btn.name = "Continue"
 	_continue_btn.text = "Continue..."
+	_continue_btn.theme_type_variation = "PrimaryButton"
 	_continue_btn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_continue_btn.pressed.connect(_on_continue_pressed)
 	# A11y: reader hears the verb and its consequence, not just text.

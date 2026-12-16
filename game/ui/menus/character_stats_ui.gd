@@ -31,6 +31,17 @@ func _entity_service() -> Node:
 ## a panel nobody could see, and nothing could close it. The only thing this
 ## panel adds is WHO it is showing.
 func _on_open() -> void:
+	# Opened from an NPC: the globe body parents this panel to a 3D node, so it
+	# has no Control or CanvasLayer host and its anchors resolved against a
+	# zero-size box -- the board sat in the screen's top-left corner and the
+	# scrim never dimmed the world. Give the root the viewport and re-seat the
+	# box centred in it, like every other panel.
+	if get_parent() != null and not (get_parent() is Control):
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Seat through the one seat law (the box centred in the viewport), not a
+	# bare CENTER anchor: the anchor resolves against a parent rect that may
+	# still be stale on open, which left the board low and cut at the bottom.
+	seat_board(Vector2(380, 600))
 	_open_impl(_player_id)
 
 func _on_close() -> void:
@@ -101,7 +112,9 @@ static func get_stat_tier(stat_value: int) -> Dictionary:
 
 func _setup_panel() -> void:
 	set_title("Character Stats")
-	set_panel_size(Vector2(360, 420))
+	# Tall enough that the derived rows and the tier legend are on the board at
+	# 1280x720 without scrolling (the old 420 cut the page at "Derived Stats").
+	set_panel_size(Vector2(380, 600))
 
 func _setup_content() -> void:
 	var main := add_content_to_panel(get_panel())
@@ -157,7 +170,7 @@ func _setup_content() -> void:
 	# Derived stats section
 	var derived_header := Label.new()
 	derived_header.text = "Derived Stats"
-	derived_header.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	derived_header.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	content.add_child(derived_header)
 
 	var derived := ["max_health", "max_mana", "max_stamina"]
@@ -177,7 +190,7 @@ func _setup_content() -> void:
 	var hint_lbl := Label.new()
 	hint_lbl.name = "AcademyHint"
 	hint_lbl.text = "Visit the Skill Academy to respec stats"
-	hint_lbl.add_theme_color_override("font_color", Color(0.5, 0.5, 0.5))
+	hint_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	hint_lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	academy_box.add_child(hint_lbl)
 	content.add_child(academy_box)
@@ -285,7 +298,7 @@ func _build_derived_row(stat_name: String) -> HBoxContainer:
 	value_lbl.text = "--"
 	value_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	value_lbl.custom_minimum_size.x = 60
-	value_lbl.add_theme_color_override("font_color", Color(0.9, 0.9, 0.9))
+	value_lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	row.add_child(value_lbl)
 
 	_stat_rows[stat_name] = {"value_lbl": value_lbl}
@@ -414,9 +427,25 @@ func _open_impl(player_id: String) -> void:
 	_player_id = player_id
 	_character_data = null
 
-	var entity: Node3D = _get_entity()
-	if entity and entity.character_data:
-		_character_data = entity.character_data
+	# Read the sheet without assuming the entity HAS a `character_data` field:
+	# the globe body (GlobeWorldPlayer) carries none, so `entity.character_data`
+	# raised "Invalid access to property or key 'character_data'" and the live
+	# panel opened empty ("Available Points: --", every stat "-"). The sheet
+	# lives on GameManager's selected character; the body's own accessor and a
+	# plain entity field (the test bodies) are read too.
+	var entity = _get_entity()
+	if entity != null:
+		if "character_data" in entity and entity.character_data != null:
+			_character_data = entity.character_data
+		elif entity.has_method("_get_character_data"):
+			var sheet = entity.call("_get_character_data")
+			if sheet != null:
+				_character_data = sheet
+	if _character_data == null:
+		var tree := Engine.get_main_loop() as SceneTree
+		var gm = tree.root.get_node_or_null(NodePath("GameManager")) if tree and tree.root else null
+		if gm != null and "selected_character_data" in gm and is_instance_valid(gm.selected_character_data):
+			_character_data = gm.selected_character_data
 
 	_refresh()
 

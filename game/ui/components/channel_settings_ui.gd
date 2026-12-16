@@ -21,6 +21,20 @@ signal settings_changed()
 ## Build-once content refs (inside the base Panel/Main shell).
 var _rows_box: VBoxContainer
 var _hint_label: Label
+## One verb column: every Mute/Unmute button shares this width.
+const _TOGGLE_MIN_X: float = 88.0
+const _STATE_MIN_X: float = 72.0
+
+## The row's state word: same column, right-aligned, in the secondary ink so
+## "shown"/"hidden" never competes with the channel name.
+func _row_state(text: String) -> Label:
+	var state := Label.new()
+	state.name = "RowState"
+	state.text = text
+	state.custom_minimum_size.x = _STATE_MIN_X
+	state.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	state.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	return state
 
 ## Guard against double-connections (the shell can re-_ready the
 ## same instance when the funnel re-opens it).
@@ -52,11 +66,19 @@ func _ensure_content() -> void:
 func _build_ui(shell: VBoxContainer) -> void:
 	_rows_box = VBoxContainer.new()
 	_rows_box.name = "ChannelRows"
+	_rows_box.add_theme_constant_override("separation", UIStyles.space("xs"))
 	shell.add_child(_rows_box)
 
 	_hint_label = Label.new()
 	_hint_label.name = "Hint"
 	_hint_label.text = "Muting hides a channel's incoming lines in your view only. /mute <channel> works in chat too."
+	# The hint is longer than the board: it takes the free width and wraps, in
+	# the secondary ink every other panel's hint uses.
+	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint_label.custom_minimum_size.x = 0
+	_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hint_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	UIStyles.apply_font_rung(_hint_label, "caption")
 	shell.add_child(_hint_label)
 
 func _bind_service_signals() -> void:
@@ -96,12 +118,25 @@ func _refresh() -> void:
 	if _rows_box == null:
 		return
 	for child in _rows_box.get_children():
+		# Leave the box NOW, then free: queue_free alone left the old rows in
+		# the tree for a frame, so the fresh twin was renamed Row_Trade2 and
+		# the accessibility tree saw every channel twice.
+		_rows_box.remove_child(child)
 		child.queue_free()
 
-	# IMPORTANT: queue_free is deferred; freed-on-dequeue children
-	# linger for this frame, so new rows pair with a fresh wrapper
-	# (the receipt reads truth through rows, not child counts).
-	for channel in _channel_catalog():
+	var catalog := _channel_catalog()
+	if catalog.is_empty():
+		# No chat service, no rows: name the refusal instead of an empty pane.
+		var empty := Label.new()
+		empty.name = "EmptyState"
+		empty.text = "Channels are unavailable: no chat service is running."
+		empty.add_theme_color_override("font_color", UIStyles.COLORS.warning)
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.custom_minimum_size.x = 0
+		empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_rows_box.add_child(empty)
+		return
+	for channel in catalog:
 		_add_row(channel)
 
 ## The channels this panel offers one row each: every current chat
@@ -131,27 +166,36 @@ func _add_row(entry: Dictionary) -> void:
 	var name_label := Label.new()
 	name_label.name = "RowName"
 	name_label.text = label
+	# Name left, state and verb right: the old rows packed all three against
+	# the left edge, so the buttons did not line up down the column.
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.clip_text = true
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	row.add_child(name_label)
 
 	var svc := _chat_svc()
 	if svc == null or not svc.has_method("is_channel_muted"):
 		return
 	if channel == svc.Channel.SYSTEM:
-		var state := Label.new()
-		state.name = "RowState"
-		state.text = "protected"
+		var state := _row_state("protected")
 		row.add_child(state)
+		# Keep the verb column the same width as every other row's button.
+		var pad := Control.new()
+		pad.custom_minimum_size.x = _TOGGLE_MIN_X
+		row.add_child(pad)
 		return
 
 	var muted: bool = svc.is_channel_muted(_local_player_id(), channel)
-	var state := Label.new()
-	state.name = "RowState"
-	state.text = "hidden" if muted else "shown"
+	var state := _row_state("hidden" if muted else "shown")
 	row.add_child(state)
 
 	var toggle_btn := Button.new()
 	toggle_btn.name = "RowButton"
 	toggle_btn.text = "Unmute" if muted else "Mute"
+	toggle_btn.custom_minimum_size.x = _TOGGLE_MIN_X
+	if muted:
+		# A quiet verb: the ghost variation, like every secondary door.
+		toggle_btn.theme_type_variation = "GhostButton"
 	toggle_btn.pressed.connect(_on_toggle_pressed.bind(channel, not muted))
 	row.add_child(toggle_btn)
 

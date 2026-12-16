@@ -55,21 +55,29 @@ func _initialize() -> void:
 	# The type is passed, not discarded: it is what puts the container's
 	# own mark in the header (and used to be `_unused`).
 	panel.show_container(key, 1)
-	var rows: Control = panel.get_node_or_null("Panel/Main/Rows")
-	if rows == null:
-		push_error("FAIL: ContainerUI did not build its standard content shell")
+	# The rows now ride a drag-scroll body (a full vault overflows a 500 px
+	# panel), so the box is found through the shell instead of one fixed path;
+	# the assertion is unchanged: the store's item is rendered as a label.
+	var rows: Control = panel.find_child("Rows", true, false) as Control
+	if rows == null or rows.get_parent() is ScrollContainer == false:
+		push_error("FAIL: ContainerUI did not build its standard content shell on a scroll body")
 		panel.queue_free()
 		quit(1)
 		return
 	var saw_item := false
-	for child in rows.get_children():
+	for child in rows.find_children("*", "Label", true, false):
 		if child is Label and str(child.text).contains("Iron Sword"):
 			saw_item = true
 	if not saw_item:
 		push_error("FAIL: container panel did not render the store's item")
 		quit(1)
 		return
-	print("[OK] ContainerUI renders the store (item row visible headless)")
+	var summary: Label = panel.find_child("Summary", true, false) as Label
+	if summary == null or not str(summary.text).contains("/ 100 slots used"):
+		push_error("FAIL: container panel does not state how full the store is (%s)" % (str(summary.text) if summary != null else "no Summary label"))
+		quit(1)
+		return
+	print("[OK] ContainerUI renders the store on a scroll body with a fill count")
 
 	# 2b. The header says WHICH container: one title, and the container's
 	#     own mark beside it. Both were missing: the panel added a second

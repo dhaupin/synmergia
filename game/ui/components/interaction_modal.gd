@@ -45,6 +45,8 @@ var _body_text: String = ""
 var _focus_return: Control = null
 ## A content dialog focuses its first row, not its OK: the rows ARE the dialog.
 var _has_content := false
+## close_modal can be reached twice (OK then a queued back gesture); one door.
+var _closing := false
 
 
 ## Show a modal. host = the node whose CanvasLayer the modal joins
@@ -153,6 +155,9 @@ func _build(title_text: String, body_text: String, confirm_text: String,
 	title.text = title_text
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# A long title wraps inside its column instead of squeezing the X off.
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.custom_minimum_size.x = 0
 	title.add_theme_font_size_override("font_size", UIStyles.font_rung("display"))
 	title.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
 	var x_btn := Button.new()
@@ -196,6 +201,9 @@ func _build(title_text: String, body_text: String, confirm_text: String,
 		# A placeholder is a hint, not a label: it disappears on the first
 		# keystroke, so the field carries its own name.
 		UIStyles.apply_accessibility(_input_field, "Player name")
+		# Enter performs the modal's own action: a single-field dialog that
+		# ignored Return made the player reach for the mouse.
+		_input_field.text_submitted.connect(func(_text: String) -> void: _confirm())
 		v.add_child(_input_field)
 
 	var buttons := HBoxContainer.new()
@@ -294,6 +302,9 @@ func _menu_manager() -> Node:
 
 
 func close_modal() -> void:
+	if _closing:
+		return
+	_closing = true
 	if _registered_with != null and is_instance_valid(_registered_with):
 		if _registered_with.has_method("pop_interaction"):
 			_registered_with.pop_interaction(self)

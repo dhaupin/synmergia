@@ -8,6 +8,7 @@ const CharacterData = preload("res://core/schemas/character_data.gd")
 const IconResolver = preload("res://core/utils/icon_resolver.gd")
 const Item = preload("res://core/schemas/item.gd")
 const InventoryComponent = preload("res://core/components/inventory_component.gd")
+const StatId = preload("res://core/schemas/stat_id.gd")
 
 
 ## Tab definitions
@@ -151,6 +152,7 @@ func _on_open() -> void:
 	refresh_inventory()
 	refresh_stats()
 	refresh_skills()
+	refresh_titles()
 	_apply_equip_row_height()
 
 
@@ -306,6 +308,8 @@ func _show_tab(tab_id: int) -> void:
 	elif tab_id == Tab.EQUIP:
 		_refresh_equipment_display()
 		_apply_equip_row_height()
+	elif tab_id == Tab.TITLES:
+		refresh_titles()
 
 ## ============================================================================
 ## INVENTORY TAB
@@ -445,7 +449,16 @@ func _setup_inventory_tab() -> void:
 	var vbox := VBoxContainer.new()
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	container.add_child(vbox)
+	# The scroll bar draws over the body's right strip; reserve its width so
+	# the last grid column and the right-aligned Weight readout are never cut
+	# behind the bar.
+	var body := MarginContainer.new()
+	body.name = "InvBody"
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("margin_right", SCROLLBAR_WIDTH + int(UIStyles.space("xs")))
+	container.add_child(body)
+	body.add_child(vbox)
 
 	# Inventory grid
 	var grid := GridContainer.new()
@@ -456,6 +469,12 @@ func _setup_inventory_tab() -> void:
 	grid.add_theme_constant_override("h_separation", UIStyles.space("sm"))
 	grid.add_theme_constant_override("v_separation", UIStyles.space("sm"))
 	vbox.add_child(grid)
+	# The column count is measured from the grid's real width. On first open the
+	# panel is still hidden (width 0), so the grid measured from a 380 px
+	# fallback and came up as three oversized columns until a bag signal
+	# refreshed it. Re-measure whenever the grid's own width changes instead.
+	if not grid.resized.is_connected(_on_inventory_grid_resized):
+		grid.resized.connect(_on_inventory_grid_resized)
 
 	# Create 20 inventory slots
 	for i in range(20):
@@ -528,11 +547,59 @@ func _create_inventory_slot(index: int) -> PanelContainer:
 
 	return slot
 
+## Sort / Organize used to be dead buttons that only toasted "sorted" while
+## the bag stayed in the same order. Both now reorder the REAL bag through the
+## bag's own slot swap: Sort is alphabetical by name, Organize groups by item
+## category first. Occupied slots are compacted to the front in both.
+func _on_inventory_grid_resized() -> void:
+	if not is_visible_in_tree():
+		return
+	_refresh_inventory_grid()
+
+
 func _on_sort_inventory() -> void:
-	show_notification("Inventory sorted")
+	if _apply_bag_order(false):
+		show_notification("Inventory sorted")
+	else:
+		show_notification("Inventory is already in order")
 
 func _on_organize_inventory() -> void:
-	show_notification("Inventory organized")
+	if _apply_bag_order(true):
+		show_notification("Inventory organized")
+	else:
+		show_notification("Inventory is already organized")
+
+func _apply_bag_order(by_category: bool) -> bool:
+	var inv = _resolve_inventory()
+	if inv == null or not inv.has_method("swap_bag_slots"):
+		return false
+	var raw = inv.get("_inventory")
+	if not (raw is Array):
+		return false
+	var items: Array = []
+	for slot in range(raw.size()):
+		if raw[slot] != null:
+			items.append(raw[slot])
+	items.sort_custom(func(a, b) -> bool:
+		if by_category and int(a.item_category) != int(b.item_category):
+			return int(a.item_category) < int(b.item_category)
+		var na: String = _item_label(a).to_lower()
+		var nb: String = _item_label(b).to_lower()
+		if na != nb:
+			return na < nb
+		return a.get_instance_id() < b.get_instance_id())
+	var moved := false
+	for i in range(items.size()):
+		if raw[i] == items[i]:
+			continue
+		var j: int = -1
+		for k in range(i + 1, raw.size()):
+			if raw[k] == items[i]:
+				j = k
+				break
+		if j >= 0 and inv.swap_bag_slots(i, j):
+			moved = true
+	return moved
 
 ## ============================================================================
 ## EQUIPMENT TAB
@@ -567,6 +634,14 @@ func _setup_equip_tab() -> void:
 	# sources of truth for what the hero wears, which is the drift AGENTS.md
 	# warns about. The column it held now carries the equipment STATS, which are
 	# real numbers read off the same `equipped` ledger the rows above show.
+	# A gutter between the worn-slot rows and the stats column: without it the
+	# longest stat name ("Intelligence:") almost touched the slot buttons.
+	var gutter := Control.new()
+	gutter.name = "StatsGutter"
+	gutter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gutter.custom_minimum_size.x = float(UIStyles.space("sm"))
+	hbox.add_child(gutter)
+
 	var stats_area := VBoxContainer.new()
 	stats_area.name = "EquipStats"
 	stats_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -579,22 +654,27 @@ func _setup_equip_tab() -> void:
 
 	var stats_list := VBoxContainer.new()
 	stats_list.name = "StatsList"
+	stats_list.add_theme_constant_override("separation", UIStyles.space("xs"))
 	stats_area.add_child(stats_list)
+	_equip_stat_list = stats_list
+	_equip_stat_rows.clear()
 
-	# Default equip stats
-	var stat_names := ["Attack", "Defense", "Health", "Mana", "Crit", "Speed"]
-	for stat in stat_names:
-		var row := HBoxContainer.new()
-		var name_lbl := Label.new()
-		name_lbl.text = stat + ":"
-		row.add_child(name_lbl)
-		var val_lbl := Label.new()
-		val_lbl.text = "+0"
-		val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		val_lbl.add_theme_color_override("font_color", UIStyles.COLORS.success)
-		row.add_child(val_lbl)
+	# The worn gear's REAL bonuses: one row per canonical primary (plus any
+	# other stat a record grants, added on refresh). These used to be six static
+	# "+0" rows that no refresh ever touched, so the column lied about every
+	# equipped item -- and their right-aligned values were clipped behind the
+	# scroll bar.
+	for key in StatId.PRIMARY:
+		var row := _create_equip_stat_row(str(key))
 		stats_list.add_child(row)
+
+	# The vertical scroll bar draws over the content's right strip; reserve its
+	# width so the right-aligned Equipment Stats values are never under it.
+	var bar_pad := Control.new()
+	bar_pad.name = "ScrollBarPad"
+	bar_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar_pad.custom_minimum_size.x = float(SCROLLBAR_WIDTH) + float(UIStyles.space("xs"))
+	hbox.add_child(bar_pad)
 
 	# SIXTEEN ROWS ARE TALLER THAN THE TAB BODY, and a frame proved the player
 	# could not TELL (an 8 px grabber at the panel's edge, dark on dark, read as
@@ -712,6 +792,62 @@ func _create_equip_slot_row(slot_data: Dictionary) -> HBoxContainer:
 	row.add_child(slot_btn)
 
 	return row
+
+## One row of the Equipment tab's stats column, named by its canonical stat
+## key so the refresh can find it. The name label expands, the value hugs the
+## column's right edge.
+func _create_equip_stat_row(key: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "EquipStat_" + key
+	row.custom_minimum_size.y = 30
+	var name_lbl := Label.new()
+	name_lbl.name = "Name"
+	name_lbl.text = key.replace("_", " ").capitalize() + ":"
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name_lbl)
+	var val_lbl := Label.new()
+	val_lbl.name = "Value"
+	val_lbl.text = "+0"
+	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	val_lbl.add_theme_color_override("font_color", UIStyles.COLORS.success)
+	row.add_child(val_lbl)
+	_equip_stat_rows[key] = {"row": row, "value": val_lbl}
+	return row
+
+
+static func _format_stat_bonus(v: float) -> String:
+	if is_equal_approx(v, roundf(v)):
+		return "+%d" % int(roundf(v))
+	return "+%.2f" % v
+
+
+## Paint the Equipment tab's stats column from the live gear totals: the same
+## `get_equipment_stats()` the Stats tab adds onto each primary. The primaries
+## always show (+0 when bare); any other stat gets a row only while non-zero.
+func _refresh_equip_stats(inv) -> void:
+	if _equip_stat_list == null or not is_instance_valid(_equip_stat_list):
+		return
+	var gear: Dictionary = {}
+	if inv != null and inv.has_method("get_equipment_stats"):
+		gear = inv.get_equipment_stats()
+	for key in _equip_stat_rows:
+		var entry: Dictionary = _equip_stat_rows[key]
+		var row: Control = entry["row"]
+		var val_lbl: Label = entry["value"]
+		if row == null or not is_instance_valid(row):
+			continue
+		var v: float = float(gear.get(key, 0.0))
+		val_lbl.text = _format_stat_bonus(v)
+		if not StatId.PRIMARY.has(key):
+			row.visible = not is_zero_approx(v)
+	for raw_key in gear:
+		var key: String = str(raw_key)
+		if _equip_stat_rows.has(key):
+			continue
+		var row := _create_equip_stat_row(key)
+		_equip_stat_list.add_child(row)
+		_equip_stat_rows[key]["value"].text = _format_stat_bonus(float(gear[raw_key]))
+
 
 func _on_equip_slot_clicked(slot_id: int) -> void:
 	_selected_equip_slot = slot_id
@@ -873,7 +1009,7 @@ func _equip_item_from_picker(inv: InventoryComponent, item: Item, slot_id: int) 
 
 	# Equip the item
 	if inv.equip_item(inv_slot):
-		show_notification("Equipped %s" % _item_label(item), false)
+		show_notification("Equipped %s" % _item_label(item))
 		_refresh_equipment_display()
 		refresh_stats()
 	else:
@@ -1252,16 +1388,12 @@ func _refresh_inventory_grid() -> void:
 			hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			hint.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
 			hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-			for child in container.get_children():
-				if child is VBoxContainer:
-					var vbox := child as VBoxContainer
-					vbox.add_child(hint)
-					# Keep the hint under the grid, where the empty cells are, not
-					# after the Sort/Organize actions at the bottom of the sheet.
-					var grid_node := vbox.get_node_or_null("InventoryGrid")
-					if grid_node != null:
-						vbox.move_child(hint, grid_node.get_index() + 1)
-					break
+			var vbox := grid.get_parent() as VBoxContainer
+			if vbox != null:
+				vbox.add_child(hint)
+				# Keep the hint under the grid, where the empty cells are, not
+				# after the Sort/Organize actions at the bottom of the sheet.
+				vbox.move_child(hint, grid.get_index() + 1)
 	else:
 		# The hint is sticky: an open that ran before the bag registered
 		# leaves it behind even after a live bag hydrates (round 11). A
@@ -1461,6 +1593,7 @@ func _refresh_equipment_display() -> void:
 	if inv != null:
 		equipped = inv.get_all_equipment()
 	_paint_equip_rows(equipped)
+	_refresh_equip_stats(inv)
 
 
 ## Paint the rows from a slot -> Item map. Split out of the refresh so the
@@ -1489,6 +1622,10 @@ func _paint_equip_rows(equipped: Dictionary) -> void:
 ## EQUIP_SLOTS order -- match by position and cache (tab layout is
 ## static after setup).
 var _equip_row_cache: Dictionary = {}
+## The Equipment tab's stats column: the list box and one entry per stat key
+## ({"row": HBoxContainer, "value": Label}).
+var _equip_stat_list: VBoxContainer = null
+var _equip_stat_rows: Dictionary = {}
 
 func _find_equip_row(container: ScrollContainer, slot_id: int) -> HBoxContainer:
 	if _equip_row_cache.has(slot_id) and is_instance_valid(_equip_row_cache[slot_id]):
@@ -1543,6 +1680,11 @@ func _setup_titles_tab() -> void:
 	preview_label.name = "PreviewLabel"
 	preview_label.text = UIStyles.PREVIEW_BASE_NAME
 	preview_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# A long prefix+suffix name wraps inside the page instead of running off
+	# the board's right edge (the page scrolls vertically only, so an over-wide
+	# label was simply clipped).
+	preview_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	preview_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	preview_box.add_child(preview_label)
 
@@ -1624,6 +1766,18 @@ func _setup_titles_tab() -> void:
 	titles_list.item_selected.connect(_on_title_item_selected)
 	vbox.add_child(titles_list)
 
+	# A new hero owns no titles: say so instead of drawing an empty dark list
+	# (the same words the standalone Titles pane uses).
+	var titles_empty := Label.new()
+	titles_empty.name = "TitlesEmpty"
+	titles_empty.text = "No titles unlocked yet. Earn titles through deeds and achievements."
+	titles_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	titles_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	titles_empty.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	titles_empty.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	titles_empty.visible = false
+	vbox.add_child(titles_empty)
+
 func _on_change_prefix_title() -> void:
 	_show_title_selection_popup("prefix")
 
@@ -1703,8 +1857,56 @@ func _show_title_selection_popup(slot: String) -> void:
 			content.add_child(unequip_btn),
 		"", false)
 
+## A click on a row of the Unlocked Titles list equips THAT title. It used to
+## open the prefix picker for every row, so clicking a suffix-only title offered
+## "No titles available for prefix slot". A title that fits both slots asks
+## which one to use; a single-slot title equips straight away.
 func _on_title_item_selected(index: int) -> void:
-	_show_title_selection_popup("prefix")
+	var title_service := _title_service()
+	if title_service == null:
+		return
+	var player_id: String = title_service.get_local_player_id()
+	if player_id.is_empty():
+		return
+	var titles: Array = title_service.get_unlocked_titles(player_id)
+	if index < 0 or index >= titles.size():
+		return
+	var title = titles[index]
+	var can_prefix: bool = title.has_prefix()
+	var can_suffix: bool = title.has_suffix()
+	if not can_prefix and not can_suffix:
+		show_notification("This title cannot be equipped", false)
+		return
+	if can_prefix and can_suffix:
+		_show_title_equip_dialog(title, player_id, title_service)
+		return
+	_equip_title_from_sheet(title, player_id, title_service, "prefix" if can_prefix else "suffix")
+
+func _equip_title_from_sheet(title, player_id: String, title_service: Node, slot: String) -> void:
+	if title_service.equip(player_id, title.id, slot):
+		refresh_titles()
+		show_notification("Title equipped!")
+	else:
+		show_notification("Failed to equip title", false)
+
+func _show_title_equip_dialog(title, player_id: String, title_service: Node) -> void:
+	InteractionModal.show_content(self, str(title.display_name), str(title.description),
+		func(content: VBoxContainer, modal: Control) -> void:
+			if title.has_prefix():
+				var prefix_btn := _modal_action("Equip as Prefix")
+				prefix_btn.pressed.connect(func() -> void:
+					modal.close_modal()
+					_equip_title_from_sheet(title, player_id, title_service, "prefix")
+				)
+				content.add_child(prefix_btn)
+			if title.has_suffix():
+				var suffix_btn := _modal_action("Equip as Suffix")
+				suffix_btn.pressed.connect(func() -> void:
+					modal.close_modal()
+					_equip_title_from_sheet(title, player_id, title_service, "suffix")
+				)
+				content.add_child(suffix_btn),
+		"", false)
 
 func refresh_titles() -> void:
 	var container: ScrollContainer = _tab_contents.get(Tab.TITLES)
@@ -1736,7 +1938,10 @@ func refresh_titles() -> void:
 			# default ink forever, so the sheet never showed the player's pick.
 			preview_lbl.add_theme_color_override("font_color", UIStyles.title_color(_title_color_key_now()))
 
-	# Update equipped labels (same grandchild path as the preview)
+	# Update equipped labels (same grandchild path as the preview). The equipped
+	# parts wear the saved title ink and an empty part reads disabled, the same
+	# way the standalone Titles pane paints them.
+	var shown_ink: Color = UIStyles.title_color(_title_color_key_now())
 	var equipped_box: HBoxContainer = container.find_child("EquippedSection", true, false) as HBoxContainer
 	if equipped_box:
 		var prefix_box: VBoxContainer = equipped_box.find_child("PrefixBox", true, false) as VBoxContainer
@@ -1745,6 +1950,7 @@ func refresh_titles() -> void:
 			if prefix_val:
 				var prefix: TitleData = title_service.get_equipped_prefix(player_id)
 				prefix_val.text = "[%s]" % prefix.prefix_form if prefix else EMPTY_TEXT
+				prefix_val.add_theme_color_override("font_color", shown_ink if prefix else UIStyles.COLORS.text_disabled)
 
 		var suffix_box: VBoxContainer = equipped_box.find_child("SuffixBox", true, false) as VBoxContainer
 		if suffix_box:
@@ -1752,6 +1958,7 @@ func refresh_titles() -> void:
 			if suffix_val:
 				var suffix: TitleData = title_service.get_equipped_suffix(player_id)
 				suffix_val.text = suffix.suffix_form if suffix else EMPTY_TEXT
+				suffix_val.add_theme_color_override("font_color", shown_ink if suffix else UIStyles.COLORS.text_disabled)
 
 	# Update titles list
 	var titles_list: ItemList = container.find_child("TitlesList", true, false) as ItemList
@@ -1765,3 +1972,7 @@ func refresh_titles() -> void:
 			if title.has_suffix():
 				display += " (Suffix)"
 			titles_list.add_item(display)
+		titles_list.visible = not titles.is_empty()
+		var titles_empty: Label = container.find_child("TitlesEmpty", true, false) as Label
+		if titles_empty != null:
+			titles_empty.visible = titles.is_empty()

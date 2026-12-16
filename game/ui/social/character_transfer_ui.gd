@@ -106,6 +106,9 @@ func _setup_content() -> void:
 	_gold_input.max_value = 999999999
 	_gold_input.step = 100
 	_gold_input.value = 0
+	# Fill the rest of the row: at its natural width the field showed about
+	# four digits of a nine-digit allowance.
+	_gold_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gold_row.add_child(_gold_input)
 
 	_cooldown_label = Label.new()
@@ -125,7 +128,8 @@ func _setup_content() -> void:
 	_limits_label.name = "LimitsLabel"
 	_limits_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_limits_label.custom_minimum_size.x = 290.0
-	_limits_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
+	# Readable ink: the remaining allowance is information, not a disabled control.
+	_limits_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	main.add_child(_limits_label)
 
 func _on_open() -> void:

@@ -471,10 +471,14 @@ func _create_avatar_button() -> Button:
 	_class_icon.focus_mode = Control.FOCUS_NONE
 	hbox.add_child(_class_icon)
 
-	# Name and level
+	# Name and level: no gap between the two rows. The chip's inner box is
+	# 40 px tall (48 minus the xs padding), and the body + small rungs with a
+	# gap need 41: the vbox overflowed the padding by one pixel and carried
+	# the 32 px badge with it. Stacked flush, both rows and the badge fit.
 	var vbox := VBoxContainer.new()
 	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.focus_mode = Control.FOCUS_NONE
+	vbox.add_theme_constant_override("separation", 0)
 	var name_label := Label.new()
 	name_label.name = "name_label"
 	name_label.text = "Player"

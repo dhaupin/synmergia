@@ -142,9 +142,12 @@ func _setup_content() -> void:
 		if child is Button:
 			_tab_buttons.append(child)
 
-	# Gold display
+	# Gold display. The row carries the Expand button, so its height is a tap
+	# target like every other button row on the board.
+	var row_h: float = maxf(30.0, UIStyles.tap_floor())
 	var gold_row := HBoxContainer.new()
-	gold_row.custom_minimum_size.y = 30
+	gold_row.name = "GoldRow"
+	gold_row.custom_minimum_size.y = row_h
 	main.add_child(gold_row)
 
 	var gold_title := Label.new()
@@ -170,6 +173,7 @@ func _setup_content() -> void:
 	# the permanent Back chip (bottom centre) no longer covers a button.
 	var expand_btn := Button.new()
 	expand_btn.text = "Expand"
+	expand_btn.custom_minimum_size.y = UIStyles.tap_floor()
 	expand_btn.pressed.connect(_on_expand)
 	gold_row.add_child(expand_btn)
 
@@ -285,6 +289,9 @@ func _refresh_floor_sizes() -> void:
 	var actions := panel.find_child("Actions", true, false) as HBoxContainer
 	if actions != null:
 		actions.custom_minimum_size.y = row_h
+	var gold_row := panel.find_child("GoldRow", true, false) as HBoxContainer
+	if gold_row != null:
+		gold_row.custom_minimum_size.y = maxf(30.0, UIStyles.tap_floor())
 	if _vault_grid != null:
 		var cell: float = cell_size()
 		for slot in _vault_grid.get_children():
@@ -358,9 +365,27 @@ func _populate_grid() -> void:
 				icon.visible = true
 				icon.modulate = Color.WHITE
 				icon.texture = _get_slot_icon(slot_info)
+				# THE COUNT: the slot carried a Quantity label that nothing ever
+				# wrote, so a stack of 20 read exactly like one item. It follows
+				# the bag's law: a stack shows its count, a single item says
+				# nothing, and no cell ever says 0.
+				var qty: int = int(slot_info.get("quantity", 1))
+				var qty_label := slot.get_node_or_null("Quantity") as Label
+				if qty_label != null:
+					qty_label.visible = qty > 1
+					qty_label.text = "x%d" % qty if qty > 1 else ""
+				UIStyles.apply_accessibility(slot,
+					"%s x%d, vault slot %d" % [_slot_item_name(slot_info), maxi(qty, 1), i + 1],
+					"Select this slot, then choose Withdraw")
 			else:
 				icon.visible = false
 				icon.texture = null
+				var clear_qty := slot.get_node_or_null("Quantity") as Label
+				if clear_qty != null:
+					clear_qty.visible = false
+					clear_qty.text = ""
+				UIStyles.apply_accessibility(slot, "Empty vault slot %d" % (i + 1),
+					"Select this slot, then choose Withdraw")
 
 		# Update selection highlight
 		var style_name := "selected" if i == _selected_slot else "normal"
@@ -429,6 +454,11 @@ func _create_slot(index: int) -> Control:
 	qty.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	qty.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	qty.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	# A PanelContainer fits every child to its content box, so the anchors above
+	# do not place this label: its ALIGNMENT does. Without these two lines the
+	# count drew top-left on top of the slot number.
+	qty.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	qty.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	slot.add_child(qty)
 
 	# Slot number
@@ -439,19 +469,39 @@ func _create_slot(index: int) -> Control:
 	num.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	slot.add_child(num)
 
+	# Keyboard reach: a slot was mouse-only (a PanelContainer is not focusable
+	# by default), so a keyboard player could not choose a slot to withdraw.
+	slot.focus_mode = Control.FOCUS_ALL
+	slot.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
+	UIStyles.apply_accessibility(slot, "Empty vault slot %d" % (index + 1),
+		"Select this slot, then choose Withdraw")
+
 	return slot
 
+## The spoken/display name of a stored item, from the vault's slot record
+## ({"id", "quantity", "data": {"name", ...}}).
+func _slot_item_name(slot_info: Dictionary) -> String:
+	var nested = slot_info.get("data", {})
+	if nested is Dictionary:
+		var nested_name: String = str(nested.get("name", "")).strip_edges()
+		if nested_name != "":
+			return nested_name
+	var direct: String = str(slot_info.get("name", "")).strip_edges()
+	if direct != "":
+		return direct
+	return str(slot_info.get("id", "")).strip_edges()
+
 func _get_slot_style(type: String) -> StyleBoxFlat:
-	var bg := UIStyles.COLORS.background_dark
-	var border := UIStyles.COLORS.border
+	var bg: Color = UIStyles.COLORS.background_dark
+	var border: Color = UIStyles.COLORS.border
 	match type:
 		"hover":
-			bg = Color(0.2, 0.2, 0.25)
+			bg = UIStyles.COLORS.surface_raised
 			border = UIStyles.COLORS.border_highlight
 		"selected":
-			bg = Color(0.15, 0.2, 0.3)
+			bg = UIStyles.COLORS.surface_raised
 			border = UIStyles.COLORS.accent_gold
-	return UIStyles.create_panel_style(bg, border, 1, "sm", "xs")
+	return UIStyles.create_panel_style(bg, border, 2, "sm", "xs")
 
 ## The slot's own tap. Nothing was connected here, so no slot could ever be
 ## selected and Withdraw answered "Select a slot to withdraw from" forever.
@@ -460,6 +510,43 @@ func _on_slot_input(event: InputEvent, index: int) -> void:
 	# from the panel (that would mark it handled one level too high).
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_on_slot_clicked(index)
+		return
+	# Keyboard: Enter/Space selects the focused slot, arrows walk the grid and
+	# move the focus with the selection (the bag's law), so Withdraw answers
+	# the slot the player can see highlighted.
+	var key := event as InputEventKey
+	if key != null and key.pressed and not key.echo:
+		if key.is_action_pressed("ui_accept"):
+			_on_slot_clicked(index)
+			get_viewport().set_input_as_handled()
+			return
+		var step := 0
+		if key.is_action_pressed("ui_left"):
+			step = -1
+		elif key.is_action_pressed("ui_right"):
+			step = 1
+		elif key.is_action_pressed("ui_up"):
+			step = -GRID_COLS
+		elif key.is_action_pressed("ui_down"):
+			step = GRID_COLS
+		if step != 0:
+			_step_slot_focus(index, step)
+			get_viewport().set_input_as_handled()
+
+func _step_slot_focus(from_index: int, step: int) -> void:
+	if _vault_grid == null:
+		return
+	var count: int = _vault_grid.get_child_count()
+	if count <= 0:
+		return
+	var next_index: int = clampi(from_index + step, 0, count - 1)
+	var slot: Control = _vault_grid.get_child(next_index) as Control
+	if slot == null or not is_instance_valid(slot):
+		return
+	slot.grab_focus()
+	_on_slot_clicked(next_index)
+	if _scroll != null and _scroll.has_method("ensure_control_visible"):
+		_scroll.ensure_control_visible(slot)
 
 func _on_slot_clicked(index: int) -> void:
 	_selected_slot = index
@@ -498,7 +585,7 @@ func _show_deposit_dialog(items: Array) -> void:
 			var scroll := preload("res://ui/components/drag_scroll.gd").new()
 			# Fit the rows: a two-item bag drew a 550 px tall dialog full of
 			# empty space. The list still scrolls once it passes 240 px.
-			var scroll_h: float = clampf(float(items.size()) * 52.0, 88.0, 240.0)
+			var scroll_h: float = clampf(float(items.size()) * (UIStyles.tap_floor() + float(UIStyles.space("sm"))), 88.0, 240.0)
 			scroll.custom_minimum_size = Vector2(300, scroll_h)
 			content.add_child(scroll)
 			var vbox := VBoxContainer.new()
@@ -518,7 +605,7 @@ func _show_deposit_dialog(items: Array) -> void:
 				if shown_name.is_empty():
 					shown_name = "Item #%d" % i
 				btn.text = shown_name
-				btn.custom_minimum_size.y = 44
+				btn.custom_minimum_size.y = UIStyles.tap_floor()
 				btn.pressed.connect(func() -> void:
 					modal.close_modal()
 					_deposit_item(item)
