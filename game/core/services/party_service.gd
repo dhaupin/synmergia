@@ -409,6 +409,16 @@ func get_party_members(party_id: String) -> Array:
 	var party: Dictionary = _parties.get(party_id, {})
 	return party.get("members", [])
 
+## A readable class label for the roster: "human_warrior" -> "Human Warrior".
+static func _class_label(class_id: String) -> String:
+	var cleaned := class_id.strip_edges()
+	if cleaned == "" or cleaned == "?":
+		return "Adventurer"
+	var parts := cleaned.split("_")
+	for i in parts.size():
+		parts[i] = parts[i].capitalize()
+	return " ".join(parts)
+
 ## Get enriched party member data with names, classes, and GM status
 func get_party_member_details(party_id: String) -> Array[Dictionary]:
 	var party: Dictionary = _parties.get(party_id, {})
@@ -416,23 +426,35 @@ func get_party_member_details(party_id: String) -> Array[Dictionary]:
 	var details: Array[Dictionary] = []
 
 	for member_id in member_ids:
-		var detail: Dictionary = {"id": member_id, "name": "?", "class": "?", "is_gm": false, "is_leader": false}
+		var detail: Dictionary = {"id": member_id, "name": str(member_id), "class": "Adventurer", "is_gm": false, "is_leader": false}
 
-		# Get player entity data
+		# Get player entity data. Server bodies expose character_data as a
+		# property, but the live globe body owns it behind _get_character_data()
+		# (and carries character_class as a string): reading only the property
+		# left every member as "Hero [?]".
 		var entity = EntityService.get_entity(member_id) if EntityService else null
 		if entity:
-			var char_data = entity.get("character_data") if entity else null
-			if char_data:
-				detail["name"] = char_data.get("display_name", member_id)
-				detail["class"] = char_data.get("class_id", "?")
-				if char_data.has("is_gm"):
-					detail["is_gm"] = char_data.is_gm()
-				elif char_data.has("class_id"):
-					detail["is_gm"] = CharacterData.is_gm_class(char_data.get("class_id"))
-			else:
-				detail["name"] = entity.get("display_name", member_id)
-		else:
-			detail["name"] = member_id
+			var char_data = null
+			if entity.has_method("_get_character_data"):
+				char_data = entity.call("_get_character_data")
+			if char_data == null and "character_data" in entity:
+				char_data = entity.get("character_data")
+			var class_raw := ""
+			if char_data != null:
+				if "display_name" in char_data and str(char_data.display_name) != "":
+					detail["name"] = str(char_data.display_name)
+				if "class_id" in char_data:
+					class_raw = str(char_data.class_id)
+				if "is_gm" in char_data and char_data.has_method("is_gm"):
+					detail["is_gm"] = bool(char_data.is_gm())
+			if class_raw == "" and "character_class" in entity:
+				class_raw = str(entity.get("character_class"))
+			if class_raw != "":
+				detail["class"] = _class_label(class_raw)
+				if char_data == null:
+					detail["is_gm"] = CharacterData.is_gm_class(class_raw)
+			if "display_name" in entity and str(entity.get("display_name")) != "":
+				detail["name"] = str(entity.get("display_name"))
 
 		# Check if leader
 		if party.get("leader_id", "") == member_id:
@@ -441,6 +463,26 @@ func get_party_member_details(party_id: String) -> Array[Dictionary]:
 		details.append(detail)
 
 	return details
+
+## Pending invites addressed to members of this party, in the row shape the
+## Party panel reads. The panel called this method, but PartyService never
+## defined it, so the pending list stayed empty after a successful invite.
+func get_pending_invites(party_id: String) -> Array:
+	var rows: Array = []
+	for invite_id in _pending_invites:
+		var inv = _pending_invites[invite_id]
+		if not (inv is Dictionary):
+			continue
+		if str(inv.get("party_id", "")) != party_id:
+			continue
+		var to_id := str(inv.get("to", ""))
+		rows.append({
+			"id": str(invite_id),
+			"to_id": to_id,
+			"from_id": str(inv.get("from", "")),
+			"player_name": to_id,
+		})
+	return rows
 
 ## Check if player is in a party
 func is_in_party(player_id: String) -> bool:
