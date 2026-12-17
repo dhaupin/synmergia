@@ -46,10 +46,11 @@
 ## authored row. A ring wider than the paving is a hillside, not a plaza. The
 ## harbor is not a row and still rides its own anchor law.
 ##
-## HarborDock (the strait's ferry terminal) is NOT a row: it rides its own
-## anchor law (`TerrainGen.village_harbor_dir`) on the apron's outer ring,
-## because the REAL co-located seam the ferry + road + npc_merchant_general
-## .tres all point at is the harbor, not a plaza bearing.
+## HarborDock is NOT a row: it rides its own anchor law (`harbor_frame()`)
+## down the authored cove bearing, on the dry strand of the cove shelf
+## (TerrainGen's COVE_* law), and its pier walks seaward across the real
+## waterline. (`TerrainGen.village_harbor_dir` is a different place: the
+## mainland ferry landing on the strait the cart road crosses to.)
 ##
 ## Placement is the gateway's own frame: tangent bearings around SPAWN_CENTER,
 ## each dir lifted to planet_radius + tile lift + walk_surface_h (the plaza's
@@ -283,19 +284,22 @@ static func _arc_m(a: Vector3, b: Vector3, radius: float) -> float:
 
 ## THE HARBOR DOCK: the village landing on the authored cove bearing
 ## (TerrainGen.COVE_BEARING_DEG -- the starter coast the plaza overlooks),
-## at HARBOR_REACH_RAD: the cove-facing edge of the village apron, well
-## outside the authored ring and still on the dry flat (the cove sea lies
-## down the same bearing, ~950 m further). The old law mixed two tangent
-## frames, which put the dock 3.6 km away on the wrong side of the plaza
-## with its pier pointing along the shore instead of at the sea; the cove
-## shelf at 0.06 rad is a cliff lip under the coarse terrain mesh, so the
-## landing stands on the apron flat facing it. HARBOR_SIDE_DEG steps it
-## ~10 m to the side of the capitol pier head (PansRunner's berth) so the
-## shed and pier stand beside the ferry pier, never on top of it. The dock
+## at HARBOR_REACH_RAD: on the dry cove strand (sea + COVE_STRAND_LIFT),
+## outside the plaza flat and the capitol bench. The pier walks seaward
+## from the shed across the real waterline (TerrainGen.cove_waterline_ang)
+## to a head over the shallow bay. HARBOR_SIDE_DEG steps the landing ~45 m
+## to the side of the capitol pier (TerrainGen.pier_head_dir) so the shed
+## and its pier stand beside the ferry pier, never on top of it. The dock
 ## is NOT a frame row: it rides the coast law, and it survives a refused
 ## plaza frame.
-const HARBOR_REACH_RAD: float = 0.013
+const HARBOR_REACH_RAD: float = 0.0586
 const HARBOR_SIDE_DEG: float = 2.2
+
+
+## The harbor pier's length in metres from the shed root to its head (the
+## gate reads this with `harbor_frame()` to prove the waterline is inside it).
+static func harbor_pier_end_z() -> float:
+	return 35.1
 
 ## The authored harbor seat, as data a gate can read: bearing on the cove
 ## and reach from spawn. One owner for the builder and the tests.
@@ -309,11 +313,11 @@ static func _build_harbor(village: Node3D, planet_radius: float,
 	var frame: Dictionary = harbor_frame()
 	var bearing: float = float(frame["bearing_deg"])
 	var reach: float = float(frame["reach_rad"])
+	var harbor_dir: Vector3 = TerrainGen.cove_bearing_dir(bearing, reach)
+	# The seaward tangent: the great-circle step away from spawn along the
+	# harbor bearing, so the pier points down the shelf into the water.
 	var east: Vector3 = Vector3(0, 1, 0).cross(spawn).normalized()
 	var north: Vector3 = spawn.cross(east).normalized()
-	var harbor_dir: Vector3 = _dir_for(spawn, east, north, bearing, reach)
-	# The seaward tangent: the great-circle step away from spawn along the
-	# cove bearing, so the pier points into the water (not along the shore).
 	var rad: float = deg_to_rad(bearing)
 	var bearing_tangent: Vector3 = (east * cos(rad) + north * sin(rad)).normalized()
 	var seaward: Vector3 = (-spawn * sin(reach) + bearing_tangent * cos(reach)).normalized()
@@ -617,17 +621,15 @@ static func _build_store(root: Node3D) -> void:
 	_barrel(root, Vector3(-2.2, 0.4, 1.9), 0.3, 0.8)
 
 
-## The ferry terminal: a timber pier walking into the water band (foot on dry
-## land, deck reaching past the sea line), a goods shed with a stone plinth,
-## overhanging roof and door, mooring posts, bollards and a lantern post with
-## a warm lamp. The pier is a slope-safe read of the authored strait; the moat
-## law does not touch this ring.
+## The harbor dock: a goods shed on the dry strand and a timber pier walking
+## seaward across the real waterline to a head over the bay, with mooring
+## posts, bollards and lanterns at the wharf and the head.
 static func _build_harbor_dock(root: Node3D) -> void:
 	# The wharf deck and pier first (local +z is the seaward tangent).
 	_pier(root)
-	# Goods shed on the narrow terrace shelf just behind the deck: a low
-	# stone base, timber plank walls, corner quoins, a gabled terracotta
-	# roof, a plank door and a warm window.
+	# Goods shed on the dry strand just behind the deck: a low stone base,
+	# timber plank walls, corner quoins, a gabled terracotta roof, a plank
+	# door and a warm window.
 	var sz0: float = 1.05
 	_box(root, Vector3(0, -0.15, sz0), Vector3(3.4, 0.9, 2.8), _STONE)
 	_box(root, Vector3(0, 1.7, sz0), Vector3(3.2, 2.8, 2.6), _TIMBER)
@@ -671,6 +673,23 @@ static func _build_harbor_dock(root: Node3D) -> void:
 	_crate(root, Vector3(-0.8, 1.25, 2.92))
 	_barrel(root, Vector3(0.82, 0.66, 3.98), 0.3, 0.72)
 	_barrel(root, Vector3(1.0, 0.6, 4.95), 0.26, 0.62)
+	# The pier head: bollards for the mooring lines and a second lantern so
+	# the landing reads from the water at dusk.
+	_bollard(root, Vector3(-1.25, 0.62, 34.4))
+	_bollard(root, Vector3(1.25, 0.62, 34.4))
+	_pole_at(root, Vector3(1.2, 1.25, 36.2))
+	_box(root, Vector3(1.2, 2.22, 36.2), Vector3(0.44, 0.06, 0.06), _TIMBER)
+	_box(root, Vector3(1.0, 2.09, 36.2), Vector3(0.18, 0.24, 0.18), _LAMP)
+	_box(root, Vector3(1.0, 2.23, 36.2), Vector3(0.26, 0.05, 0.26), _IRON)
+	var head_lamp := OmniLight3D.new()
+	head_lamp.name = "HarborHeadLamp"
+	head_lamp.light_color = Color(1.0, 0.82, 0.54)
+	head_lamp.light_energy = 0.7
+	head_lamp.omni_range = 8.0
+	head_lamp.omni_attenuation = 1.5
+	head_lamp.shadow_enabled = false
+	head_lamp.position = Vector3(1.0, 2.0, 36.2)
+	root.add_child(head_lamp)
 
 
 static func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
@@ -798,26 +817,39 @@ static func _bollard(parent: Node3D, pos: Vector3) -> void:
 	parent.add_child(mi)
 
 
+## The pier: the wharf landing at the shed floor (deck top y = 0.30, flush
+## with the plinth), then planks walking seaward (local +z) across the
+## strand, over the waterline and out to a head over the bay. The root
+## stands on the strand (sea + 0.9 m), so the deck rides ~1.2 m above the
+## sea line at the head; the posts reach the seabed through the water.
 static func _pier(parent: Node3D) -> void:
-	# The wharf deck runs at the shed floor (top y = 0.30) and walks seaward
-	# (local +z) across the terrace shelf and out over the water on posts
-	# that sink below the waterline.
 	_box(parent, Vector3(0, 0.24, 2.95), Vector3(2.6, 0.12, 1.3), _TIMBER)
 	for sx in [-1.0, 1.0]:
 		_box(parent, Vector3(sx * 1.24, 0.06, 2.95), Vector3(0.14, 0.5, 1.2), _TIMBER)
 	_box(parent, Vector3(0, 0.06, 3.55), Vector3(2.6, 0.5, 0.14), _TIMBER)
 	var z: int = 7
-	while z <= 17:
+	while z <= 64:
 		_box(parent, Vector3(0, 0.24, float(z) * 0.54), Vector3(1.7, 0.14, 0.42), _TIMBER)
 		z += 1
 	for sx in [-1.0, 1.0]:
-		_box(parent, Vector3(sx * 0.76, 0.1, 6.45), Vector3(0.12, 0.18, 5.9), _TIMBER)
-	# Pier posts sink into the water every second plank.
+		_box(parent, Vector3(sx * 0.76, 0.1, 19.2), Vector3(0.12, 0.18, 31.2), _TIMBER)
+		_box(parent, Vector3(sx * 1.05, 0.55, 3.6), Vector3(0.12, 0.9, 0.12), _TIMBER)
+	# Head landing over the bay (3.2 m square) on four corner posts.
+	_box(parent, Vector3(0, 0.24, 35.1), Vector3(3.2, 0.16, 3.0), _TIMBER)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(parent, Vector3(sx * 1.35, 0.6, 35.1 + sz * 1.25), Vector3(0.16, 0.7, 0.16), _TIMBER)
+	# Pier posts sink into the water every fourth plank, down to the seabed.
 	z = 8
-	while z <= 16:
-		_box(parent, Vector3(-0.62, -1.05, float(z) * 0.54), Vector3(0.16, 3.2, 0.16), _TIMBER)
-		_box(parent, Vector3(0.62, -1.05, float(z) * 0.54), Vector3(0.16, 3.2, 0.16), _TIMBER)
-		z += 2
+	while z <= 64:
+		_box(parent, Vector3(-0.62, -1.2, float(z) * 0.54), Vector3(0.16, 3.6, 0.16), _TIMBER)
+		_box(parent, Vector3(0.62, -1.2, float(z) * 0.54), Vector3(0.16, 3.6, 0.16), _TIMBER)
+		z += 4
+	# Head posts: driven from the deck to below the seabed (~2.0 m below
+	# the root at the head) so the landing never floats.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(parent, Vector3(sx * 1.4, -1.25, 35.1 + sz * 1.3), Vector3(0.18, 3.4, 0.18), _TIMBER)
 
 
 static func _log(parent: Node3D, pos: Vector3, radius: float, length: float) -> void:

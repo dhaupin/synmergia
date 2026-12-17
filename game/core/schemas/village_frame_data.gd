@@ -12,9 +12,10 @@
 ## 20 km planet and on a 100 m bench.
 ##
 ## HarborDock is NOT a row. It rides its own anchor law
-## (`TerrainGen.village_harbor_dir`) on the apron's outer ring, because the real
-## harbor seam the ferry, the cart road and `npc_merchant_general` all point at
-## is not a plaza bearing.
+## (`StarterVillage.harbor_frame`) on the authored cove strand outside the
+## plaza flat, because the harbor is a shoreline feature, not a plaza bearing.
+## (`TerrainGen.village_harbor_dir` is a different place: the mainland ferry
+## landing on the strait the cart road crosses to.)
 ##
 ## Consumed by `StarterVillage.build()`, which refuses a row by NAME when the
 ## record is absent, when a prop has no row, or when a row's distance is past

@@ -90,16 +90,18 @@ uniform float u_detail_fade_m : hint_range(20.0, 400.0) = 120.0;
 // means the same thing in every direction.
 uniform vec3 u_frame_east = vec3(0.0, 0.0, 1.0);
 uniform vec3 u_frame_north = vec3(0.0, 1.0, 0.0);
+// THE PLANET CENTRE (world space): the clipmap's vertices are planet-relative
+// (scaled by the planet radius), but the floating-origin shift moves the
+// whole world root, so the radial up and every projection must read the
+// position relative to the planet centre -- not the shifted world origin.
+// The clipmap's mesh root is a child of the world root, so MODEL_MATRIX
+// already includes the shift; subtracting the centre restores the sphere.
+uniform vec3 u_planet_center = vec3(0.0, 0.0, 0.0);
 
 varying vec3 v_world_pos;
-// Model-space up-ness (1.0 - normal.y), kept as the authored model-up
-// varying. The clipmap's vertex normal is radial, so this is latitude, not
-// slope; the fragment stage's `slope` below is the real tilt law.
-varying float v_steep;
 
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	v_steep = clamp(1.0 - NORMAL.y, 0.0, 1.0);
 }
 
 // A cheap value-noise field for the slow fields: smooth, no extra fetches.
@@ -124,20 +126,36 @@ float _macro_tone(vec2 p) {
 // wide tile. u_macro_mix is the break weight, and a slow noise field varies
 // it across the ground so the two phases trade dominance in irregular
 // patches -- the 6 m lattice never lines up into a visible grid.
-vec4 _layer(sampler2D tex, vec2 uv) {
+vec4 _layer(sampler2D tex, vec2 uv, float phase) {
 	vec4 base = texture(tex, uv);
 	vec4 wide = texture(tex, vec2(-uv.y, uv.x) / u_macro_scale + vec2(0.31, 0.17));
-	float phase = _macro_tone(uv * 0.29 + vec2(4.3, 1.9));
 	float wmix = clamp(u_macro_mix * (0.4 + 0.9 * phase), 0.0, 0.85);
 	return mix(base, wide, wmix);
+}
+
+
+float _layer_phase(vec2 uv) {
+	return _macro_tone(uv * 0.29 + vec2(4.3, 1.9));
+}
+
+
+// ONE WALL LAW: a soft layer blends its top plane into the facet's wall
+// plane by the same wall-mix the rock uses (two wall planes blended by
+// wall_mix), so grass, dirt, sand and rock never switch projection at
+// different thresholds. `pg`/`pw` are the precomputed macro phases of the
+// ground and wall UVs.
+vec4 _soft(sampler2D tex, vec2 ground_uv, vec2 wall_a, vec2 wall_b, float wall_mix, float cliff, float pg, float pw) {
+	vec4 top = _layer(tex, ground_uv, pg);
+	vec4 wall = mix(_layer(tex, wall_a / u_tile_meters, pw), _layer(tex, wall_b / u_tile_meters, pw), clamp(wall_mix, 0.0, 1.0));
+	return mix(top, wall, clamp(cliff, 0.0, 1.0));
 }
 
 
 // Rock triplanar: top rides the frame ground plane, walls ride the two
 // vertical planes of the tangent frame (tn/un and bn/un), blended by the
 // facet's own wall direction. No world axis is ever degenerate.
-vec4 _tri(sampler2D tex, vec2 ground, vec2 wall_a, vec2 wall_b, float wall_mix, float oxy) {
-	vec4 top = _layer(tex, ground / u_tile_meters);
+vec4 _tri(sampler2D tex, vec2 ground, vec2 wall_a, vec2 wall_b, float wall_mix, float oxy, float pg) {
+	vec4 top = _layer(tex, ground / u_tile_meters, pg);
 	vec4 wall = mix(texture(tex, wall_a / u_tile_meters), texture(tex, wall_b / u_tile_meters), clamp(wall_mix, 0.0, 1.0));
 	return mix(top, wall, clamp(oxy, 0.0, 1.0));
 }
@@ -149,15 +167,16 @@ void fragment() {
 	float wsum = max(w.r + w.g + w.b + w.a, 0.001);
 	w /= wsum;
 	vec3 pos = v_world_pos;
+	vec3 ppos = pos - u_planet_center;
 	vec3 vpos = (VIEW_MATRIX * vec4(pos, 1.0)).xyz;
 	// THE GROUND PLANE: the boot seat's tangent frame, in metres. Every top
 	// projection below reads `ground` instead of pos.xz, so neither axis is
 	// degenerate at the spawn (the spawn IS the frame's boolean origin).
-	vec2 ground = vec2(dot(pos, u_frame_east), dot(pos, u_frame_north));
+	vec2 ground = vec2(dot(ppos, u_frame_east), dot(ppos, u_frame_north));
 	// THE TANGENT FRAME: radial up plus the ground plane's east/north
 	// projected onto the horizon (orthonormal, so the wall projections vary
 	// on both axes wherever the face is).
-	vec3 wup = normalize(pos);
+	vec3 wup = normalize(ppos);
 	vec3 wt = u_frame_east - wup * dot(u_frame_east, wup);
 	if (dot(wt, wt) < 0.000001) {
 		wt = u_frame_north - wup * dot(u_frame_north, wup);
@@ -179,17 +198,20 @@ void fragment() {
 	float wall_y = abs(dot(n_view, wb_view));
 	float wall_mix = wall_y / max(wall_x + wall_y, 0.0001);
 	// Wall-plane coordinates in metres (tn = side, un = up along the radial).
-	vec2 wall_a = vec2(dot(pos, wt), dot(pos, wup));
-	vec2 wall_b = vec2(dot(pos, wb), dot(pos, wup));
-	vec2 wall_uv = mix(wall_a, wall_b, step(0.5, wall_mix));
+	vec2 wall_a = vec2(dot(ppos, wt), dot(ppos, wup));
+	vec2 wall_b = vec2(dot(ppos, wb), dot(ppos, wup));
 	// Steep faces read the side projection (cliff ambience); the rest
 	// samples the top plane so grass mowing stripes stay lawful.
 	float cliff = slope * u_cliff_mix;
-	vec4 grass = mix(_layer(tex_grass, ground / u_tile_meters), _layer(tex_grass, wall_uv / u_tile_meters), cliff);
-	vec4 dirt = mix(_layer(tex_dirt, ground / u_tile_meters), _layer(tex_dirt, wall_uv / u_tile_meters), cliff);
-	vec4 sand = mix(_layer(tex_sand, ground / u_tile_meters), _layer(tex_sand, wall_uv / u_tile_meters), cliff);
-	vec4 snow = _layer(tex_snow, ground / (u_tile_meters * 2.0));
-	vec4 rock = _tri(tex_rock, ground, wall_a, wall_b, wall_mix, cliff);
+	// The macro phases are computed once per UV set, not once per layer.
+	float pg = _layer_phase(ground / u_tile_meters);
+	float pw = _layer_phase(wall_a / u_tile_meters);
+	float ps = _layer_phase(ground / (u_tile_meters * 2.0));
+	vec4 grass = _soft(tex_grass, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, pg, pw);
+	vec4 dirt = _soft(tex_dirt, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, pg, pw);
+	vec4 sand = _soft(tex_sand, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, pg, pw);
+	vec4 snow = _layer(tex_snow, ground / (u_tile_meters * 2.0), ps);
+	vec4 rock = _tri(tex_rock, ground, wall_a, wall_b, wall_mix, cliff, pg);
 	vec4 albedo = w.r * grass + w.g * dirt + w.b * rock + w.a * sand;
 	// THE SNOW LAW RIDES: UV2.x is the vertex's snowline weight, same
 	// factor the color law lerps toward the snow palette.

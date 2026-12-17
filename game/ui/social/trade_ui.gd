@@ -79,6 +79,11 @@ var _gold_label: Label
 var _their_gold_label: Label
 var _confirm_btn: Button
 var _cancel_btn: Button
+## The offer stops (+ Item, + Gold) and the hint caption under the status
+## line. All of them are gated by `_apply_trade_gate()`.
+var _add_item_btn: Button
+var _add_gold_btn: Button
+var _hint_label: Label
 var _lock_btn: Button
 var _my_confirmed: bool = false
 var _their_confirmed: bool = false
@@ -91,6 +96,17 @@ signal closed()  # Alias of panel_closed for back-compat.
 ## a CanvasLayer parent (MenuManager) cannot leave it at the 0x0 corner.
 const PANEL_W: float = 600.0
 const PANEL_H: float = 400.0
+
+## The gate: what the sheet says and does when no trade is in progress.
+## An opened sheet with no partner is the common case (the main menu's Trade
+## row, the F6 key), and before this every control on it answered a click
+## with nothing or with a red error toast.
+const NO_TRADE_STATUS: String = "No trade in progress"
+const NO_TRADE_HINT: String = "Ask another player to trade with you."
+const PROPOSING_HINT: String = "Send the trade request to open the trade."
+const PROPOSING_NO_TARGET_HINT: String = "No trade target."
+const WAIT_ACCEPT_HINT: String = "Waiting for the other player to accept the trade request."
+const GATE_REASON: String = "Available while a trade is in progress."
 
 func _ready() -> void:
 	super._ready()
@@ -201,15 +217,89 @@ func _on_countdown_tick(trade_id: String, seconds_remaining: float) -> void:
 func _update_confirm_button() -> void:
 	if not _confirm_btn:
 		return
-	var state := _my_confirmed
-	_confirm_btn.text = "Confirmed" if state else "Confirm Trade"
-	_confirm_btn.disabled = state
+	# The forward stop says what it will DO in the state the sheet is in:
+	# a sheet opened to propose a trade sends the request, a live trade
+	# confirms, and a sheet with no trade at all reads "Accept Trade" and is
+	# disabled by the gate.
+	var label: String = "Confirm Trade"
+	if _my_confirmed:
+		label = "Confirmed"
+	elif not _has_live_trade():
+		if _trade_state == TradeState.PROPOSING and _target_id != "":
+			label = "Send Trade Request"
+		elif _trade_state == TradeState.COUNTER_OFFER:
+			label = "Request Sent"
+		else:
+			label = "Accept Trade"
+	_confirm_btn.text = label
 	# The confirmed state is a button VARIATION, never an in-place edit of the
 	# theme box: `get_theme_stylebox("normal")` returns the shared theme box, so
 	# mutating it would restyle every default Button in the game.
 	# The forward verb keeps PrimaryButton in both states: a disabled primary
 	# already paints the neutral box, so "Confirmed" reads as spent, not gone.
 	_confirm_btn.theme_type_variation = "PrimaryButton"
+	_apply_trade_gate()
+
+
+## True when a live trade holds offers. `_trade_id` is set by _on_open (resume)
+## or by trade_started; a sheet opened with no partner has none.
+func _has_live_trade() -> bool:
+	return _trade_id != ""
+
+
+## True when the forward stop may act: a proposing sheet sends its request, a
+## live trade confirms while this side has not confirmed yet.
+func _can_accept() -> bool:
+	if _my_confirmed:
+		return false
+	if not _has_live_trade():
+		return _trade_state == TradeState.PROPOSING and _target_id != ""
+	return _trade_state == TradeState.ACCEPTED or _trade_state == TradeState.CONFIRMING
+
+
+## The sentence that tells the player why the offer or forward stops are off.
+func _gate_reason() -> String:
+	if _my_confirmed:
+		return "You confirmed. Waiting for the other player."
+	if not _has_live_trade():
+		if _trade_state == TradeState.PROPOSING:
+			return "" if _target_id != "" else PROPOSING_NO_TARGET_HINT
+		if _trade_state == TradeState.COUNTER_OFFER:
+			return WAIT_ACCEPT_HINT
+		return "No trade in progress."
+	return ""
+
+
+## The caption under the status line: one plain reason in the states where a
+## stop is off, nothing while a live trade is open (the status line speaks).
+func _hint_for_state() -> String:
+	if _has_live_trade():
+		return ""
+	if _trade_state == TradeState.PROPOSING:
+		return PROPOSING_HINT if _target_id != "" else PROPOSING_NO_TARGET_HINT
+	if _trade_state == TradeState.COUNTER_OFFER:
+		return WAIT_ACCEPT_HINT
+	return NO_TRADE_HINT
+
+
+## ONE gate pass over every stop that needs a live trade. A disabled stop
+## carries its reason as a tooltip, the caption repeats it in plain text, and
+## Cancel stays live (with no trade it just closes the sheet).
+func _apply_trade_gate() -> void:
+	var live: bool = _has_live_trade()
+	if _add_item_btn != null:
+		_add_item_btn.disabled = not live
+		_add_item_btn.tooltip_text = "" if live else GATE_REASON
+	if _add_gold_btn != null:
+		_add_gold_btn.disabled = not live
+		_add_gold_btn.tooltip_text = "" if live else GATE_REASON
+	if _confirm_btn != null:
+		_confirm_btn.disabled = not _can_accept()
+		_confirm_btn.tooltip_text = _gate_reason()
+	if _hint_label != null:
+		var hint: String = _hint_for_state()
+		_hint_label.text = hint
+		_hint_label.visible = hint != ""
 
 func _unconfirm_if_needed(player_id: String) -> void:
 	# If the OTHER party changes their offer, unconfirm them
@@ -317,6 +407,7 @@ func _setup_content() -> void:
 	add_item_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_item_btn.pressed.connect(_on_add_item)
 	left_btns.add_child(add_item_btn)
+	_add_item_btn = add_item_btn
 
 	var add_gold_btn := Button.new()
 	add_gold_btn.text = "+ Gold"
@@ -324,6 +415,7 @@ func _setup_content() -> void:
 	add_gold_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_gold_btn.pressed.connect(_on_add_gold)
 	left_btns.add_child(add_gold_btn)
+	_add_gold_btn = add_gold_btn
 
 	var center := VBoxContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -338,7 +430,7 @@ func _setup_content() -> void:
 	center.add_child(status_label)
 
 	_status_value = Label.new()
-	_status_value.text = "Waiting..."
+	_status_value.text = NO_TRADE_STATUS
 	_status_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Word wrap inside the centre column: a single line like "Trade in
 	# progress with offline_419509" is wider than the column and used to draw
@@ -347,6 +439,15 @@ func _setup_content() -> void:
 	_status_value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_value.name = "StatusValue"
 	center.add_child(_status_value)
+
+	_hint_label = Label.new()
+	_hint_label.name = "HintLabel"
+	_hint_label.theme_type_variation = "CaptionLabel"
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hint_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	center.add_child(_hint_label)
 
 	var center_spacer := Control.new()
 	center_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -397,6 +498,8 @@ func _setup_content() -> void:
 	right_spacer.custom_minimum_size.y = action_h
 	right_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right_vbox.add_child(right_spacer)
+	# The sheet is born with no trade: gate its stops before the first open.
+	_apply_trade_gate()
 
 ## A compact centered card for an offer column with no rows, the same shape
 ## Market, Container and Party use. It takes the list's place while empty.
@@ -449,15 +552,22 @@ func _on_open() -> void:
 	# empty, so every action on a resumed trade silently did nothing.
 	_my_id = _my_id_of()
 	if _tradeservice() == null or _my_id == "":
-		_update_status("No trade in progress")
-		_refresh_items()
+		_enter_no_trade()
 		return
 	var active: Dictionary = _tradeservice().get_player_trade(_my_id)
 	if active.is_empty():
-		_update_status("No trade in progress")
-		# Placeholders rather than two blank dark boxes (the old frame showed
-		# empty list plates with no rows at all).
-		_refresh_items()
+		# open_trade() opened this sheet to SEND a request (no trade exists
+		# yet): keep its state so the forward stop reads "Send Trade
+		# Request". Any other open with no active trade has nothing to offer.
+		if _trade_state == TradeState.PROPOSING and _target_id != "":
+			_trade_id = ""
+			_my_confirmed = false
+			_their_confirmed = false
+			_reset_offers()
+			_update_status("Trade request ready for %s" % _target_id)
+			_update_confirm_button()
+			return
+		_enter_no_trade()
 		return
 	_trade_id = str(active.get("id", ""))
 	_initiator_id = str(active.get("player1", ""))
@@ -470,11 +580,37 @@ func _on_open() -> void:
 	_refresh_items()
 	_refresh_gold()
 
+## The sheet opened with nothing to trade: no partner, no live trade. The
+## status says so, the gold counters read zero, and the gate locks the offer
+## and forward stops so none of them answers a click with a red error toast.
+func _enter_no_trade() -> void:
+	_trade_id = ""
+	_trade_state = TradeState.IDLE
+	_my_confirmed = false
+	_their_confirmed = false
+	_reset_offers()
+	_update_status(NO_TRADE_STATUS)
+	_update_confirm_button()
+
+## Both offer columns back to the empty card and both gold rows to zero. A
+## reopened sheet must not keep the previous trade's gold on its labels.
+func _reset_offers() -> void:
+	_initiator_gold = 0
+	_target_gold = 0
+	_update_gold_labels()
+	# Placeholders rather than two blank dark boxes (the old frame showed
+	# empty list plates with no rows at all).
+	_refresh_items()
+
 func open_trade(initiator_id: String, target_id: String) -> void:
 	_initiator_id = initiator_id
 	_target_id = target_id
 	_trade_state = TradeState.PROPOSING
-	_update_status("Waiting for %s to add items..." % target_id)
+	_trade_id = ""
+	if target_id == "":
+		_update_status("No trade target")
+	else:
+		_update_status("Trade request ready for %s" % target_id)
 	# Use UIPanel's open with initiator_id; that sets _player_id and shows us.
 	open(initiator_id)
 
@@ -485,10 +621,19 @@ func _on_close() -> void:
 	_trade_id = ""
 	_my_confirmed = false
 	_their_confirmed = false
+	_initiator_gold = 0
+	_target_gold = 0
+	_update_gold_labels()
 
 func _update_status(message: String) -> void:
-	if _status_value:
-		_status_value.text = message
+	if _status_value == null:
+		return
+	_status_value.text = message
+	# A live or pending trade speaks in the primary ink; an empty sheet is
+	# muted so "No trade in progress" reads as an idle state, not an alarm.
+	var active: bool = _has_live_trade() or _trade_state == TradeState.PROPOSING or _trade_state == TradeState.COUNTER_OFFER
+	_status_value.add_theme_color_override("font_color",
+		UIStyles.COLORS.text_primary if active else UIStyles.COLORS.text_secondary)
 
 func _refresh_items() -> void:
 	_initiator_items.clear()
@@ -530,8 +675,13 @@ func _on_add_item() -> void:
 	if _my_confirmed:
 		show_notification("Trade is locked. Unconfirm first.", false)
 		return
+	# The gate disables this stop until a live trade holds offers; a direct
+	# call says the same thing without a red error toast.
+	if not _has_live_trade():
+		_apply_trade_gate()
+		return
 
-	if _inv_svc() and _trade_id:
+	if _inv_svc():
 		var inv = _inv_svc().get_inventory(_my_id)
 		if inv:
 			var available := _get_available_items(inv)
@@ -539,8 +689,8 @@ func _on_add_item() -> void:
 				show_notification("No items to trade", false)
 				return
 			_show_item_selection_dialog(available)
-	else:
-		show_notification("Cannot add items right now", false)
+			return
+	show_notification("Cannot add items right now", false)
 
 func _get_available_items(inv) -> Array:
 	# Get non-equipped, tradeable items from inventory
@@ -606,17 +756,25 @@ func _on_add_gold() -> void:
 	if _my_confirmed:
 		show_notification("Trade is locked. Unconfirm first.", false)
 		return
+	# The gate disables this stop until a live trade holds offers.
+	if not _has_live_trade():
+		_apply_trade_gate()
+		return
 
 	InteractionModal.show_modal(self, "Add Gold", "Enter gold amount",
 		"Add", true, _set_gold_from_text)
 
 
 func _set_gold_from_text(gold_text: String) -> void:
+	# No trade holds the gold: never paint "Gold: 25" on an empty sheet.
+	if not _has_live_trade():
+		_apply_trade_gate()
+		return
 	if gold_text.is_valid_int():
 		_initiator_gold = gold_text.to_int()
 		_update_gold_labels()
 		# Also update _tradeservice()
-		if _tradeservice() and _trade_id:
+		if _tradeservice():
 			_tradeservice().add_gold(_trade_id, _my_id, _initiator_gold)
 	else:
 		show_notification("Invalid gold amount", false)
@@ -628,6 +786,12 @@ func _update_gold_labels() -> void:
 		_their_gold_label.text = "Gold: %d" % _target_gold
 
 func _on_accept() -> void:
+	# The gate disables this stop in every state it cannot act in (no trade,
+	# request already sent, this side already confirmed). A direct call is a
+	# quiet no-op, never a silent success.
+	if not _can_accept():
+		_apply_trade_gate()
+		return
 	if _trade_state == TradeState.PROPOSING:
 		# Send the trade request
 		if _tradeservice():
@@ -637,12 +801,13 @@ func _on_accept() -> void:
 				return
 		_trade_state = TradeState.COUNTER_OFFER
 		_update_status("Waiting for %s to accept..." % _target_id)
+		_update_confirm_button()
 		show_notification("Trade offer sent!")
 	elif _trade_state == TradeState.ACCEPTED:
 		# Confirm/lock the trade
 		if _tradeservice() and _trade_id:
-			var ok: bool = await _tradeservice().confirm_trade(_trade_id, _my_id)
-			if ok:
+			var ok2: bool = await _tradeservice().confirm_trade(_trade_id, _my_id)
+			if ok2:
 				_my_confirmed = true
 				_update_confirm_button()
 				_update_status("Trade confirmed! Waiting for %s..." % _partner_id())
@@ -650,9 +815,14 @@ func _on_accept() -> void:
 				show_notification("Failed to confirm trade", false)
 	elif _trade_state == TradeState.CONFIRMING:
 		# Already confirming, just toggle
-		_on_toggle_confirm()
+		await _on_toggle_confirm()
 
 func _on_toggle_confirm() -> void:
+	# Confirm/unconfirm only exists inside a live trade. A direct call on an
+	# empty sheet does nothing.
+	if not _has_live_trade():
+		_apply_trade_gate()
+		return
 	# Toggle confirmation state
 	if _my_confirmed:
 		# Unconfirm
@@ -671,7 +841,16 @@ func _on_toggle_confirm() -> void:
 				_update_status("Trade confirmed! Waiting for %s..." % _partner_id())
 
 func _on_cancel() -> void:
+	# Cancel is always live. With nothing open (no trade and no request sent)
+	# it is just a close: no signal, no toast. With a live trade or a sent
+	# request it ends that and says so once, as an ordinary notice.
+	var has_trade: bool = _has_live_trade()
+	var pending: bool = _trade_state == TradeState.PROPOSING or _trade_state == TradeState.COUNTER_OFFER
+	if not has_trade and not pending:
+		close()
+		return
 	_trade_state = TradeState.CANCELED
 	trade_canceled.emit()
-	show_notification("Trade canceled", false)
+	if has_trade:
+		show_notification("Trade canceled")
 	close()

@@ -105,16 +105,21 @@ func _run() -> void:
 		print("PANS-BUILD-MISS the Pans Runner is unboardable at the pier")
 		quit(1)
 		return
-	# 5) THE BERTH-CLEARANCE TUNE (the numeric clip receipt): the
-	#    berthed keel bottoms at the berth origin - 0.55 (the 1.1 m
-	#    belly box); the pier head's deck top rides at walk + 1.125
-	#    (head origin 0.85 + plate at +0.15 + half-plate 0.125). The
-	#    clearance is a LIVE-MODEL number: the constants must leave
-	#    at least 0.2 m of air over the boards.
+	# 5) THE BERTH-CLEARANCE LAW (the numeric clip receipt): the ferry
+	#    now ties up ALONGSIDE the pier head over open water (TerrainGen's
+	#    pier law: pier_berth_dir is one lateral step off pier_head_dir)
+	#    and floats on the same sea line as the rest of her lane. The
+	#    receipt reads the live constants: the lateral gap between the
+	#    head's edge (half-width 1.7 m) and the hull (half-width 1.6 m),
+	#    and the deck step from the head boards (sea + PIER_DECK_CLEAR)
+	#    to the ship's deck top (sea + PIER_BERTH_LIFT + 0.94).
 	var FV = load("res://entities/ferry_vessel.gd")
-	var keel_clear: float = float(FV.PIER_BERTH_LIFT) - 0.55 - 1.125
-	print("PANS-BUILD keel clearance over pier boards=%.2f m" % keel_clear)
-	if keel_clear < 0.2:
+	var TG = load("res://scenes/worlds/terrain_gen.gd")
+	var berth_side: float = float(TG.PIER_BERTH_SIDE_ANG) * 20000.0
+	var hull_gap: float = berth_side - 1.7 - 1.6
+	var deck_step: float = float(FV.PIER_BERTH_LIFT) + 0.94 - float(TG.PIER_DECK_CLEAR)
+	print("PANS-BUILD berth alongside: lateral gap=%.2f m, deck step=%.2f m" % [hull_gap, deck_step])
+	if hull_gap < 0.5 or absf(deck_step) > 0.6:
 		print("PANS-BUILD-MISS the berthed hull clips the pier head")
 		quit(1)
 		return

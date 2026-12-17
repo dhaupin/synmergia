@@ -168,6 +168,7 @@ func _build_terrain() -> void:
 	_provider = MoonProviderScript.new()
 	_clipmap = ClipmapScript.new()
 	_clipmap.configure(planet_radius, 7.0, world_root, _provider)
+	_clipmap.set_planet_center(planet_center)
 	_clipmap.terrain_on = true
 	_clipmap.build_all()
 	_pad = SurfacePadScript.new()

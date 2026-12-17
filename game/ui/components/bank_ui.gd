@@ -36,6 +36,7 @@ var _current_tab: VaultTab = VaultTab.PERSONAL
 var _vault_grid: GridContainer
 var _gold_label: Label
 var _slot_count_label: Label
+var _status_label: Label
 var _tab_buttons: Array = []
 var _deposit_btn: Button
 var _withdraw_btn: Button
@@ -43,6 +44,7 @@ var _withdraw_btn: Button
 ## State
 var _vault_data: Dictionary = {}
 var _selected_slot: int = -1
+var _hovered_slot: int = -1
 var _slot_data: Dictionary = {}  # slot_index -> {id, quantity, icon_path}
 
 ## The NPC-attach law (matches BlacksmithUI / SkillAcademyUI): when the
@@ -151,7 +153,7 @@ func _setup_content() -> void:
 	main.add_child(gold_row)
 
 	var gold_title := Label.new()
-	gold_title.text = "Gold: "
+	gold_title.text = "Vault gold: "
 	gold_title.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	gold_row.add_child(gold_title)
 
@@ -165,7 +167,7 @@ func _setup_content() -> void:
 	gold_row.add_child(spacer)
 
 	_slot_count_label = Label.new()
-	_slot_count_label.text = "0/0"
+	_slot_count_label.text = "0 / 0 slots"
 	_slot_count_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	gold_row.add_child(_slot_count_label)
 
@@ -200,6 +202,9 @@ func _setup_content() -> void:
 
 	var grid_container := HBoxContainer.new()
 	grid_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# The grid is 256 px wide in a 436 px body: hugging the left edge left a
+	# ragged hole beside it. Centre it, as the bag centres its own grid.
+	grid_container.alignment = BoxContainer.ALIGNMENT_CENTER
 	_scroll.add_child(grid_container)
 
 	_vault_grid = GridContainer.new()
@@ -213,6 +218,21 @@ func _setup_content() -> void:
 
 	# One boardful now; `_ensure_vault_slots` grows it to the vault's own size.
 	_ensure_vault_slots(GRID_COLS * GRID_ROWS)
+
+	# The status line: the bag's empty-state law for a slot grid. A wall of
+	# numbered empty boxes read as a broken panel, and a picked slot never
+	# said which item Withdraw would move. One line under the grid says the
+	# empty state, the hint, or the selection.
+	_status_label = Label.new()
+	_status_label.name = "VaultStatus"
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_status_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_status_label.custom_minimum_size.y = 20.0
+	main.add_child(_status_label)
 
 	# Action buttons. The row is a row of tap targets: the floor wins.
 	var action_row := HBoxContainer.new()
@@ -250,6 +270,9 @@ func _connect_signals() -> void:
 		_vault_svc().gold_withdrawn.connect(_on_gold_changed)
 
 func _on_tab_clicked(tab_id: int) -> void:
+	# A slot index belongs to the tab that drew it: kept across a tab switch,
+	# Withdraw would act on a guild or account slot the player never looked at.
+	_clear_selection()
 	_update_tabs(tab_id)
 	_refresh_vault()
 
@@ -263,7 +286,8 @@ func _update_tabs(active_index: int) -> void:
 
 	# Update buttons based on vault type
 	var can_access_guild := _can_access_guild_vault()
-	_tab_buttons[VaultTab.GUILD].disabled = not can_access_guild
+	if _tab_buttons.size() > VaultTab.GUILD:
+		_tab_buttons[VaultTab.GUILD].disabled = not can_access_guild
 
 func _can_access_guild_vault() -> bool:
 	var player_id := str(_pm().get_local_player_id()) if _pm() else ""
@@ -276,6 +300,8 @@ func _can_access_guild_vault() -> bool:
 	return _guild_svc().is_in_guild(player_id)
 
 func _on_open() -> void:
+	# A fresh visit starts with nothing selected.
+	_clear_selection()
 	_seat_in_canvas()
 	var vp := get_viewport()
 	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
@@ -334,6 +360,13 @@ func _refresh_vault() -> void:
 		_:
 			return
 
+	if _vault_svc() == null:
+		_vault_data = {}
+		_update_gold_display()
+		_update_slot_display()
+		_populate_grid()
+		return
+
 	_vault_data = _vault_svc().open_vault(player_id, vault_type)
 
 	# Update UI
@@ -355,7 +388,7 @@ func _update_slot_display() -> void:
 	for slot in _vault_data.get("slots", []):
 		if not slot.is_empty():
 			used += 1
-	_slot_count_label.text = "%d/%d" % [used, size]
+	_slot_count_label.text = "%d / %d slots" % [used, size]
 
 func _populate_grid() -> void:
 	var slots: Array = _vault_data.get("slots", [])
@@ -398,10 +431,81 @@ func _populate_grid() -> void:
 				UIStyles.apply_accessibility(slot, "Empty vault slot %d" % (i + 1),
 					"Select this slot, then choose Withdraw")
 
-		# Update selection highlight
-		var style_name := "selected" if i == _selected_slot else "normal"
-		var style := _get_slot_style(style_name)
-		slot.add_theme_stylebox_override("panel", style)
+	# One highlight pass, then the one status line and the button state.
+	_repaint_slot_styles()
+	_update_status()
+	_update_actions()
+
+## Clear the slot choice, the highlight and the hover. Called on open, on a
+## tab switch and after a withdraw.
+func _clear_selection() -> void:
+	_selected_slot = -1
+	_hovered_slot = -1
+
+## One highlight pass: the selected slot wins over the hovered one. The hover
+## box `_get_slot_style` already authors is used here (it was dead before).
+func _repaint_slot_styles() -> void:
+	if _vault_grid == null:
+		return
+	for i in range(_vault_grid.get_child_count()):
+		var slot: Control = _vault_grid.get_child(i) as Control
+		if slot == null:
+			continue
+		var state := "normal"
+		if i == _selected_slot:
+			state = "selected"
+		elif i == _hovered_slot:
+			state = "hover"
+		slot.add_theme_stylebox_override("panel", _get_slot_style(state))
+
+## Pointer hover on a cell, so the slot under the cursor reads as clickable.
+func _on_slot_hover(index: int, entered: bool) -> void:
+	if entered:
+		_hovered_slot = index
+	elif _hovered_slot == index:
+		_hovered_slot = -1
+	else:
+		return
+	_repaint_slot_styles()
+
+## The one line under the grid: the empty state, the selection, the empty
+## slot the player just tapped, or the hint.
+func _update_status() -> void:
+	if _status_label == null:
+		return
+	var text := ""
+	if _vault_data.is_empty():
+		text = "No vault is open on this tab."
+	elif _slot_data.is_empty():
+		text = _empty_vault_text()
+	elif _selected_slot >= 0:
+		if _slot_data.has(_selected_slot):
+			var info: Dictionary = _slot_data[_selected_slot]
+			var qty: int = maxi(int(info.get("quantity", 1)), 1)
+			text = "Selected: %s x%d (slot %d)" % [_slot_item_name(info), qty, _selected_slot + 1]
+		else:
+			text = "Slot %d is empty." % (_selected_slot + 1)
+	else:
+		text = "Select a slot, then choose Withdraw."
+	_status_label.text = text
+	_status_label.tooltip_text = text
+
+## The empty state names the tab it is looking at.
+func _empty_vault_text() -> String:
+	match _current_tab:
+		VaultTab.GUILD:
+			return "The guild vault is empty."
+		VaultTab.ACCOUNT:
+			return "The account vault is empty."
+		_:
+			return "Your vault is empty. Use Deposit to store items from your bag."
+
+## Withdraw needs a slot that holds something: a disabled button says so before
+## the click, and the status line says what to do instead.
+func _update_actions() -> void:
+	if _withdraw_btn == null:
+		return
+	_withdraw_btn.disabled = _selected_slot < 0 or not _slot_data.has(_selected_slot)
 
 ## Grow the grid to the vault's advertised size (never fewer than one
 ## boardful). The bag's `_ensure_grid_slots` is the same shape.
@@ -446,6 +550,8 @@ func _create_slot(index: int) -> Control:
 	# A slot is a TAP TARGET: it selects, and Withdraw acts on the selection.
 	slot.mouse_filter = Control.MOUSE_FILTER_STOP
 	slot.gui_input.connect(_on_slot_input.bind(index))
+	slot.mouse_entered.connect(_on_slot_hover.bind(index, true))
+	slot.mouse_exited.connect(_on_slot_hover.bind(index, false))
 
 	var style := _get_slot_style("normal")
 	slot.add_theme_stylebox_override("panel", style)
@@ -663,6 +769,10 @@ func _on_withdraw() -> void:
 	if _selected_slot < 0:
 		show_notification("Select a slot to withdraw from", false)
 		return
+	if not _slot_data.has(_selected_slot):
+		# A selected slot can be empty: say THAT, not "select a slot".
+		show_notification("That slot is empty", false)
+		return
 	if not _vault_svc():
 		show_notification("VaultService unavailable", false)
 		return
@@ -695,11 +805,15 @@ func _on_withdraw() -> void:
 		elif str(result.get("id", "")) != "":
 			item_name = str(result.get("id", ""))
 		show_notification("Withdrew: %s" % item_name)
+		_clear_selection()
 		_refresh_vault()
 
 func _on_expand() -> void:
 	if not _vault_svc():
 		show_notification("VaultService unavailable", false)
+		return
+	if _vault_data.is_empty():
+		show_notification("No vault is open", false)
 		return
 
 	var size: int = _vault_data.get("size") if "size" in _vault_data else 0
@@ -715,6 +829,15 @@ func _on_expand() -> void:
 			vt = VaultSvcScript.VaultType.PERSONAL
 	var cost: Dictionary = _vault_svc().get_expansion_cost(vt, size)
 	var gold_cost: int = cost.get("gold", 0) if cost is Dictionary else 0
+	var next_size: int = int(cost.get("next_size", size)) if cost is Dictionary else size
+	# No modal for an expansion that cannot happen: the old code asked
+	# "Expand for 0 gold?" on a maxed vault and then blamed the player's gold.
+	if bool(cost.get("refused", false)) or gold_cost < 0:
+		show_notification("This vault cannot be expanded", false)
+		return
+	if next_size <= size:
+		show_notification("This vault is at its largest size", false)
+		return
 
 	InteractionModal.show_modal(self, "Expand Vault",
 		"Expand vault by 10 slots for %d gold?" % gold_cost, "Expand", false,
@@ -741,7 +864,7 @@ func _on_expand_confirmed(gold_cost: int) -> void:
 		show_notification("Vault expanded by 10 slots!")
 		_refresh_vault()
 	else:
-		show_notification("Failed to expand vault - not enough gold?", false)
+		show_notification("Could not expand the vault. Check your gold.", false)
 
 func _on_item_changed(player_id: String, vault_type: int, item_id: String, quantity: int) -> void:
 	_refresh_vault()
@@ -751,7 +874,7 @@ func _on_gold_changed(player_id: String, vault_type: int, amount: int) -> void:
 
 func close() -> void:
 	var player_id := str(_pm().get_local_player_id()) if _pm() else ""
-	if not player_id.is_empty():
+	if not player_id.is_empty() and _vault_svc() != null:
 		var vault_type: int
 		match _current_tab:
 			VaultTab.PERSONAL:

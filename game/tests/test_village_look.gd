@@ -174,6 +174,11 @@ func _run() -> void:
 	_check(wall_mat != null, "the hall's wall is the authored stucco colour")
 	_check(wall_mat != null and absf(float(wall_mat.roughness) - 0.9) < 0.0001,
 		"the authored roughness is the one applied (%.2f)" % (wall_mat.roughness if wall_mat else -1.0))
+	_check(wall_mat != null and wall_mat.albedo_texture != null and wall_mat.normal_enabled
+		and wall_mat.normal_texture != null,
+		"the stucco wall carries its grain tile and normal map (textures bound)")
+	_check(wall_mat != null and wall_mat.uv1_triplanar and wall_mat.uv1_scale.x > 0.0,
+		"the wall grain is triplanar-mapped in local metres (uv1_scale %.2f)" % (wall_mat.uv1_scale.x if wall_mat else -1.0))
 	# 4b ARCHITECTURE: the structures carry warm-lit openings and the store's
 	# striped awning, so a pass that flattens them back to plain boxes fails.
 	var glow: int = 0
