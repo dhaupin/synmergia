@@ -1021,6 +1021,12 @@ func apply_status_effect(effect) -> void:
 	# StatusEffect._apply_tick_effect (duck-typed take_damage/heal) -- no
 	# local tick_occurred connect, which would DOUBLE-apply damage.
 	effect.effect_expired.connect(_on_status_effect_expired.bind(effect))
+	# Mirror into the aura tracker, as Entity.apply_status_effect does: the
+	# HUD's BuffBar listens to AuraComponent.buff_added/debuff_added. Without
+	# this line a self-buff (Amplify, Regen, Shield) landed in status_effects
+	# but the buff bar stayed empty for the whole fight.
+	if aura_component:
+		aura_component.track_effect(effect)
 
 func _on_status_effect_expired(effect) -> void:
 	status_effects.erase(effect)
