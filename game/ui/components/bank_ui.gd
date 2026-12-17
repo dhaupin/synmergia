@@ -169,10 +169,21 @@ func _setup_content() -> void:
 	_slot_count_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	gold_row.add_child(_slot_count_label)
 
+	# One rung of air between the count and the Expand chip: at 1280 the two
+	# ran together as "0/100 Expand" and read as one label.
+	var expand_gap := Control.new()
+	expand_gap.name = "ExpandGap"
+	expand_gap.custom_minimum_size.x = float(UIStyles.space("sm"))
+	expand_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gold_row.add_child(expand_gap)
+
 	# Expand sits in the gold row: the bottom action row is split left/right so
-	# the permanent Back chip (bottom centre) no longer covers a button.
+	# the permanent Back chip (bottom centre) no longer covers a button. It is a
+	# ghost chip, not a second filled button: the vault's forward verbs are the
+	# green Deposit and the gold Withdraw at the foot of the board.
 	var expand_btn := Button.new()
 	expand_btn.text = "Expand"
+	expand_btn.theme_type_variation = "GhostButton"
 	expand_btn.custom_minimum_size.y = UIStyles.tap_floor()
 	expand_btn.pressed.connect(_on_expand)
 	gold_row.add_child(expand_btn)

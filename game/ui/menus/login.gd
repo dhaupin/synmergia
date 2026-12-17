@@ -19,6 +19,7 @@ const UIStyles = preload("res://ui/components/ui_styles.gd")
 @onready var _display_name: LineEdit = $Center/Panel/Form/DisplayNameField
 @onready var _email: LineEdit = $Center/Panel/Form/EmailField
 @onready var _error_label: Label = $Center/Panel/Form/ErrorLabel
+@onready var _subtitle: Label = $Center/Panel/Form/Subtitle
 @onready var _login_btn: Button = $Center/Panel/Form/Buttons/LoginButton
 @onready var _register_btn: Button = $Center/Panel/Form/Buttons/RegisterButton
 @onready var _offline_btn: Button = $Center/Panel/Form/Buttons/OfflineButton
@@ -74,11 +75,17 @@ func _set_mode(mode: int) -> void:
 	_email_label.visible = registering
 	match mode:
 		Mode.LOGIN:
+			_subtitle.text = "Sign in to continue"
 			_login_btn.text = "Login"
 			_register_btn.text = "Create Account"
+			# The alternate forward door is the gold CTA only in sign-in mode.
+			_register_btn.theme_type_variation = "GoldButton"
 			UIStyles.apply_accessibility(_login_btn, "Login", "Sign in to your account")
 			UIStyles.apply_accessibility(_register_btn, "Create Account", "Create a new account")
 		Mode.REGISTER:
+			_subtitle.text = "Create your account"
+			# "Back to sign in" is a way out, not a second call to action.
+			_register_btn.theme_type_variation = "GhostButton"
 			# Label in Name (WCAG 2.5.3): the accessible name IS the visible text,
 			# because a voice user says what they see -- and the PRD's canonical
 			# action name is imperative English ("Create account and enter"), so

@@ -750,13 +750,24 @@ func add_content_to_panel(panel: PanelContainer) -> VBoxContainer:
 	return main
 
 func show_notification(message: String, success: bool = true) -> void:
+	# A HUD toast face takes the message when one is mounted: a bare Label at
+	# screen (100, 100) sat on top of the top-left HUD instead of in the toast
+	# stack. Headless hosts and tests with no face keep the Label fallback.
+	var tree := get_tree()
+	if tree != null:
+		var face := tree.root.find_child("NotificationToast", true, false)
+		if face != null and face.has_method("show_toast"):
+			face.call("show_toast", message,
+				NotificationToast.ToastType.SUCCESS if success else NotificationToast.ToastType.ERROR,
+				"", 3.0)
+			return
 	var notif := Label.new()
 	notif.text = message
 	notif.add_theme_color_override("font_color", UIStyles.COLORS.success if success else UIStyles.COLORS.error)
 	notif.z_index = 1000
 	notif.global_position = Vector2(100, 100)
-	get_tree().root.add_child(notif)
-	await get_tree().create_timer(3.0).timeout
+	tree.root.add_child(notif)
+	await tree.create_timer(3.0).timeout
 	notif.queue_free()
 
 func set_title(text: String) -> void:

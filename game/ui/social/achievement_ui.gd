@@ -16,6 +16,7 @@ func _ready() -> void:
 	super._ready()
 	set_title("Achievements")
 	set_panel_size(Vector2(500, 450))
+	_seat_in_canvas()
 	# Build FIRST, then name. The hook used to run before the build, so it had
 	# no controls to name and its `pass` body never showed: the panel and its
 	# whole filter row reached a screen reader with no name at all.
@@ -131,7 +132,14 @@ func _on_achievement_progressed(player_id: String, achievement_id: String, progr
 		return
 	_refresh_achievements()
 
+## Centre the board in the canvas through the base's one seat. Without this
+## the pane sat flush in the top-left corner over the HUD.
+func _seat_in_canvas() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	seat_board(Vector2(500, 450))
+
 func _on_open() -> void:
+	_seat_in_canvas()
 	_refresh_floor_sizes()
 	_load_achievement_definitions()
 	_refresh_achievements()

@@ -115,26 +115,38 @@ def make_grass():
 	rng = random.Random(1101)
 	mean = (83.0, 123.0, 63.0)
 	macro = fbm(rng, [(4, 1.0), (9, 0.8)])
+	# Tuft clumps: a mid-scale field so the sward reads as clumped growth
+	# (shaded bases between tufts, lit crowns on top) instead of one mottle.
+	tuft = fbm(rng, [(13, 1.0), (27, 0.6)])
 	fine = fbm(rng, [(28, 1.0), (64, 0.7)])
 	px = []
 	for i in range(N):
-		t = 1.0 + (macro[i] - 0.5) * 0.34 + (fine[i] - 0.5) * 0.24
-		warm = (macro[i] - 0.5) * 0.5
+		clump = tuft[i] - 0.5
+		t = 1.0 + (macro[i] - 0.5) * 0.32 + clump * 0.30 + (fine[i] - 0.5) * 0.24
+		warm = (macro[i] - 0.5) * 0.5 + clump * 0.25
 		px.append((mean[0] * t * (1.0 + warm * 0.5), mean[1] * t * (1.0 + warm * 0.15),
 				mean[2] * t * (1.0 - warm * 0.4)))
-	blades = [(60, 94, 46), (68, 106, 52), (72, 114, 56), (98, 140, 68), (116, 154, 76), (138, 150, 80)]
-	for _ in range(5200):
+	# Blade dabs: deep green shadows first, then sunlit tips -- stacked in
+	# passes so clumps get shadowed bases and bright crowns.
+	blades = [(54, 86, 42), (60, 94, 46), (68, 106, 52), (72, 114, 56), (98, 140, 68), (116, 154, 76), (138, 150, 80)]
+	for _ in range(7200):
 		x = rng.uniform(0.0, SIZE)
 		y = rng.uniform(0.0, SIZE)
 		ang = rng.uniform(0.0, math.tau)
-		length = rng.randint(2, 6)
-		col = rng.choice(blades)
-		alpha = rng.uniform(0.35, 0.75)
+		length = rng.randint(2, 7)
+		depth = int(x) % SIZE
+		shade = tuft[depth + (int(y) % SIZE) * SIZE]
+		col = rng.choice(blades[:4]) if shade < 0.5 else rng.choice(blades[3:])
+		alpha = rng.uniform(0.35, 0.8)
 		dx = math.cos(ang)
 		dy = math.sin(ang)
 		for s in range(length):
 			blend(px, int(round(x + dx * s)), int(round(y + dy * s)), col, alpha * (1.0 - 0.12 * s))
-	speckle(px, rng, 200, [(158, 160, 92), (170, 168, 108)], 0.35, 0.7)
+	speckle(px, rng, 260, [(158, 160, 92), (170, 168, 108)], 0.35, 0.7)
+	# Tiny seed heads and dry straw flecks catch the light at close range.
+	for _ in range(180):
+		blob(px, rng.uniform(0.0, SIZE), rng.uniform(0.0, SIZE), rng.uniform(0.7, 1.2),
+				rng.choice([(186, 178, 112), (168, 170, 104)]), 0.55)
 	return px
 
 
@@ -147,18 +159,21 @@ def make_dirt():
 	for i in range(N):
 		t = 1.0 + (mid[i] - 0.5) * 0.28 + (fine[i] - 0.5) * 0.16
 		px.append((mean[0] * t, mean[1] * t * 0.99, mean[2] * t * 0.97))
-	for _ in range(12):
+	for _ in range(16):
 		walk(px, rng, rng.uniform(0.0, SIZE), rng.uniform(0.0, SIZE), rng.uniform(0.0, math.tau),
-				rng.randint(18, 46), (70, 55, 41), 0.42, 0.5, 1.0)
-	for _ in range(150):
+				rng.randint(18, 52), (62, 48, 36), 0.55, 0.5, 1.0, (146, 124, 96))
+	# Pebbles: a cast shadow below-right plus a lit crown, so they read as
+	# small stones on the surface instead of pale dots.
+	for _ in range(190):
 		cx = rng.uniform(0.0, SIZE)
 		cy = rng.uniform(0.0, SIZE)
-		r = rng.uniform(1.0, 3.6)
-		tone = rng.uniform(0.82, 1.32)
-		col = (min(255.0, mean[0] * tone + 8.0), min(255.0, mean[1] * tone + 6.0), min(255.0, mean[2] * tone + 4.0))
-		blend(px, int(cx) + 1, int(cy) + 1, (mean[0] * 0.6, mean[1] * 0.6, mean[2] * 0.62), 0.3)
-		blob(px, cx, cy, r, col, 0.9)
-	speckle(px, rng, 1600, [(150, 130, 104), (80, 64, 48), (128, 110, 88)], 0.25, 0.55)
+		r = rng.uniform(1.0, 3.8)
+		tone = rng.uniform(0.80, 1.38)
+		col = (min(255.0, mean[0] * tone + 10.0), min(255.0, mean[1] * tone + 8.0), min(255.0, mean[2] * tone + 6.0))
+		blob(px, cx + r * 0.45, cy + r * 0.55, r * 1.15, (mean[0] * 0.5, mean[1] * 0.48, mean[2] * 0.5), 0.42)
+		blob(px, cx, cy, r, col, 0.92)
+		blob(px, cx - r * 0.25, cy - r * 0.25, r * 0.4, (min(255.0, col[0] + 14.0), min(255.0, col[1] + 12.0), min(255.0, col[2] + 10.0)), 0.55)
+	speckle(px, rng, 1800, [(150, 130, 104), (80, 64, 48), (128, 110, 88)], 0.25, 0.55)
 	return px
 
 
@@ -173,16 +188,21 @@ def make_rock():
 			i = y * SIZE + x
 			band = math.sin((y * 4.0 + x * 1.0) * math.tau / SIZE + warp[i] * math.tau * 1.6)
 			band2 = math.sin((y * 9.0 - x * 2.0) * math.tau / SIZE - warp[(i + 37) % N] * math.tau * 0.8)
-			t = 1.0 + band * 0.075 + band2 * 0.035 + (body[i] - 0.5) * 0.24
-			w = (warp[i] - 0.5) * 0.10
+			t = 1.0 + band * 0.115 + band2 * 0.055 + (body[i] - 0.5) * 0.26
+			w = (warp[i] - 0.5) * 0.12
 			px.append((mean[0] * t * (1.0 + w), mean[1] * t, mean[2] * t * (1.0 - w)))
-	for _ in range(16):
+	# Bedding fractures: long cracks with a lit edge, then short chisel
+	# splits crossing them so the stone reads as blocks, not soft mottle.
+	for _ in range(20):
+		walk(px, rng, rng.uniform(0.0, SIZE), rng.uniform(0.0, SIZE), rng.uniform(-0.5, 0.5) + math.pi * 0.5 * rng.randint(0, 1),
+				rng.randint(18, 56), (58, 52, 48), 0.56, 0.55, 1.1, (164, 158, 146))
+	for _ in range(34):
 		walk(px, rng, rng.uniform(0.0, SIZE), rng.uniform(0.0, SIZE), rng.uniform(0.0, math.tau),
-				rng.randint(16, 52), (64, 58, 53), 0.5, 0.7, 1.1, (156, 150, 140))
-	for _ in range(26):
+				rng.randint(5, 14), (86, 80, 74), 0.5, 0.45, 1.0, (152, 146, 136))
+	for _ in range(30):
 		blob(px, rng.uniform(0.0, SIZE), rng.uniform(0.0, SIZE), rng.uniform(2.0, 6.0),
-				rng.choice([(140, 146, 122), (150, 152, 132), (128, 138, 124)]), 0.26)
-	speckle(px, rng, 1800, [(160, 152, 140), (84, 78, 72), (140, 132, 120)], 0.2, 0.45)
+				rng.choice([(140, 146, 122), (150, 152, 132), (128, 138, 124)]), 0.3)
+	speckle(px, rng, 2200, [(160, 152, 140), (84, 78, 72), (140, 132, 120)], 0.2, 0.45)
 	return px
 
 

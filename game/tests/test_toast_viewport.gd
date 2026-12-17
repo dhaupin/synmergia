@@ -52,6 +52,8 @@ func _initialize() -> void:
 	await _test_long_line()
 	await _test_room_for_five()
 	await _test_hud_siblings()
+	await _test_lifetime_bar()
+	await _test_compass_keep_out()
 	_test_centre_band()
 	await _test_centre_on_face()
 	_test_wiring()
@@ -361,6 +363,83 @@ func _test_hud_siblings() -> void:
 	toast.apply_viewport_size(SMALL)
 	await process_frame
 	_check(toast.visible_count() >= 1, "a hidden panel does not empty the stack")
+	host.queue_free()
+	await process_frame
+
+
+## The lifetime bar is an unlabelled readout. Godot draws a percentage inside
+## a ProgressBar by default, so every card printed "58%" over its own timer
+## (artifacts/uiq/native_hud_buffs.png). Also pins the live-size path: the
+## face must not store the viewport as its drawn size before a gate overrides
+## it, or a small window on a stretched canvas reads as wide.
+func _test_lifetime_bar() -> void:
+	var toast: Node = await _spawn()
+	if toast == null:
+		return
+	_check(toast.get("_size_override") == Vector2.ZERO,
+		"the face reads live viewport and window sizes until a gate overrides them")
+	toast.apply_viewport_size(WIDE)
+	toast.show_toast("Lifetime bar check", 0, "", 30.0)
+	await process_frame
+	await process_frame
+	var bars := 0
+	var labeled := 0
+	for card in _cards(toast):
+		for node in card.find_children("*", "ProgressBar", true, false):
+			bars += 1
+			if (node as ProgressBar).show_percentage:
+				labeled += 1
+	_check(bars > 0, "a toast card carries its lifetime bar (%d)" % bars)
+	_check(labeled == 0, "the lifetime bar prints no percentage label (%d do)" % labeled)
+	toast.queue_free()
+	await process_frame
+
+
+## The compass strip is a full-width band at the top (hud_layer.tscn:
+## y 60..100). With the right column blocked by the minimap and tracker, the
+## stack falls back to the left band -- which used to start at y 72 and paint
+## the cards over the compass. The compass is a keep-out now, so the band
+## drops below it.
+func _test_compass_keep_out() -> void:
+	var host := Control.new()
+	host.name = "HudHostCompass"
+	host.size = WIDE
+	root.add_child(host)
+	var solved: Array = _hud_keep_out(WIDE)
+	var names := ["Minimap", "QuestTracker", "TargetFrame"]
+	for i in names.size():
+		var panel := Control.new()
+		panel.name = names[i]
+		panel.position = (solved[i] as Rect2).position
+		panel.size = (solved[i] as Rect2).size
+		host.add_child(panel)
+	var buffs := Control.new()
+	buffs.name = "BuffBar"
+	buffs.position = Vector2(WIDE.x - 380.0, 108.0)
+	buffs.size = Vector2(180.0, 128.0)
+	host.add_child(buffs)
+	var compass_rect := Rect2(0.0, 60.0, WIDE.x, 40.0)
+	var compass := Control.new()
+	compass.name = "Compass"
+	compass.position = compass_rect.position
+	compass.size = compass_rect.size
+	host.add_child(compass)
+	var script: GDScript = load(TOAST_SCRIPT)
+	var toast: Node = script.new()
+	host.add_child(toast)
+	await process_frame
+	await process_frame
+	toast.apply_viewport_size(WIDE)
+	toast.show_toast("Entered: Haven", 0, "", 30.0)
+	await process_frame
+	await process_frame
+	await create_timer(0.4).timeout
+	var covering := 0
+	for card in _cards(toast):
+		if (card as Control).get_global_rect().intersects(compass_rect):
+			covering += 1
+	_check(covering == 0, "no toast card covers the compass strip (%d do)" % covering)
+	_check(toast.visible_count() >= 1, "the stack still shows the card (%d)" % toast.visible_count())
 	host.queue_free()
 	await process_frame
 

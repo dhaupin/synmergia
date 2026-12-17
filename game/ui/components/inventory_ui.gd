@@ -57,6 +57,12 @@ var _dragging: bool = false
 var _drag_source_index: int = -1
 var _drag_preview: Control = null
 var _info_label: Label
+var _info_panel: HBoxContainer
+## The menu-bar dock edge is re-derived after the bar's own layout settles:
+## the Menu chip changes width with the tap floor, and the bar's HBox sorts
+## it a frame later, so reading its rect in the resize frame reads the OLD
+## chip (a bag left at x 136 on a 1280 glass after a small-window resize).
+var _dock_queued: bool = false
 var _gold_label: Label
 var _ledger_label: Label
 var _status_label: Label
@@ -101,6 +107,9 @@ func _on_visibility_changed() -> void:
 func refresh_floor_chip_sizes() -> void:
 	super.refresh_floor_chip_sizes()
 	_refresh_cell_sizes()
+	# The resize frame can run before the MenuBar has applied its own frame
+	# law: ask for one deferred dock so the settled chip is the one read.
+	_on_menu_bar_geometry_changed()
 
 func _refresh_cell_sizes() -> void:
 	var cell: float = cell_size()
@@ -108,7 +117,7 @@ func _refresh_cell_sizes() -> void:
 		if slot != null and is_instance_valid(slot):
 			slot.custom_minimum_size = Vector2(cell, cell)
 	if _grid != null and is_instance_valid(_grid):
-		_grid.custom_minimum_size.y = _grid_floor_height()
+		_grid.custom_minimum_size = Vector2(_grid_floor_width(), _grid_floor_height())
 	var floor_y: float = UIStyles.tap_floor()
 	if _btn_row != null and is_instance_valid(_btn_row):
 		_btn_row.custom_minimum_size.y = floor_y
@@ -122,6 +131,13 @@ func _refresh_cell_sizes() -> void:
 func _grid_floor_height() -> float:
 	var rows: int = maxi(1, ceili(float(maxi(_shown_slots, 1)) / float(COLS)))
 	return float(rows) * cell_size()
+
+## The grid's width floor: one full row of cells and their gaps. The scroll
+## body shrinks to the grid and centres it in the sheet, so a bag with no
+## visible cells yet (no component bound) must still ask for the full row or
+## the grid collapses to zero width.
+func _grid_floor_width() -> float:
+	return float(COLS) * cell_size() + float(COLS - 1) * float(UIStyles.space("xs"))
 
 func _setup_accessibility() -> void:
 	focus_mode = Control.FOCUS_ALL
@@ -236,6 +252,7 @@ static func dock_rect(frame: Vector2, wanted: Vector2, map: Rect2, bottom_limit:
 func _dock_panel(panel: PanelContainer) -> void:
 	if panel == null:
 		return
+	_bind_menu_bar()
 	var rect: Rect2 = dock_rect(_frame_size(), Vector2(BAG_W, BAG_H), _map_rect(), _bottom_limit(), _menu_button_edge())
 	_docked_size = rect.size
 	# TOP-LEFT anchors and an explicit rect: the parent is a CanvasLayer, which
@@ -310,6 +327,13 @@ func _bottom_limit() -> float:
 
 ## The right edge of the Menu button plus one margin, or 0 when the bar is
 ## absent. A left-mirrored sheet starts there so the button stays reachable.
+##
+## The width is the chip the bar ASKS for (`custom_minimum_size` and the
+## button's own text minimum), not the laid-out rect size. The MenuBar's HBox
+## sorts its children a frame after it applies a new tap floor, so the rect
+## still answers the previous window's chip (116 units at 485 px wide, 48 at
+## 1280) during the resize frame. Reading the asked width docks the bag at
+## x 68 at 1280 and x 136 on the small glass, exactly where the button is.
 func _menu_button_edge() -> float:
 	var bar := _hud_control("MainMenuBar")
 	if bar == null:
@@ -318,9 +342,40 @@ func _menu_button_edge() -> float:
 	if btn == null:
 		return 0.0
 	var rect: Rect2 = btn.get_global_rect()
-	if rect.size.x <= 0.0:
+	var asked: float = maxf(btn.custom_minimum_size.x, btn.get_minimum_size().x)
+	var width: float = asked if asked > 0.0 else rect.size.x
+	if width <= 0.0:
 		return 0.0
-	return rect.position.x + rect.size.x + DOCK_MARGIN
+	return rect.position.x + width + DOCK_MARGIN
+
+## Follow the Menu chip: a chip resize or a changed minimum (text "Menu"
+## becomes "X", the tap floor changes) re-docks a visible bag once the frame
+## settles. Idempotent and cheap; the bar is a HUD sibling that outlives us.
+func _bind_menu_bar() -> void:
+	var bar := _hud_control("MainMenuBar")
+	if bar == null:
+		return
+	if not bar.resized.is_connected(_on_menu_bar_geometry_changed):
+		bar.resized.connect(_on_menu_bar_geometry_changed)
+	var btn := bar.find_child("menu_button", true, false) as Control
+	if btn == null:
+		return
+	if not btn.resized.is_connected(_on_menu_bar_geometry_changed):
+		btn.resized.connect(_on_menu_bar_geometry_changed)
+	if not btn.minimum_size_changed.is_connected(_on_menu_bar_geometry_changed):
+		btn.minimum_size_changed.connect(_on_menu_bar_geometry_changed)
+
+func _on_menu_bar_geometry_changed() -> void:
+	if not visible or not is_inside_tree() or _dock_queued:
+		return
+	_dock_queued = true
+	_apply_queued_dock.call_deferred()
+
+func _apply_queued_dock() -> void:
+	_dock_queued = false
+	if not visible or not is_inside_tree():
+		return
+	_dock_panel(get_panel())
 
 ## A HUD panel by node name. The HUD is a sibling of this panel (a Control
 ## under a CanvasLayer), not a service, so it is found by name.
@@ -356,6 +411,11 @@ func _setup_content() -> void:
 	_scroll.name = "GridScroll"
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# The sheet is 440 px wide and the grid is five whole cells wide, so the
+	# scroll body shrinks to the grid and the sheet's own VBox centres it.
+	# Cells keep their measured size (stretching them turns squares into
+	# rectangles); the old left-aligned grid left a dead column on the right.
+	_scroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	# A scroll floor, not the grid's own height: on a short frame the cells
 	# scroll instead of forcing the panel past its own bottom edge. The floor
 	# is the panel's own shrink room -- a PanelContainer can never be shorter
@@ -368,7 +428,7 @@ func _setup_content() -> void:
 	_grid = GridContainer.new()
 	_grid.name = "Grid"
 	_grid.columns = COLS
-	_grid.custom_minimum_size.y = cell_size() * ROWS
+	_grid.custom_minimum_size = Vector2(_grid_floor_width(), _grid_floor_height())
 	# The gap is the `xs` rung, the same one `row_pitch()` adds: the cells and
 	# the pitch are one law, not a theme default plus a guess.
 	_grid.add_theme_constant_override("h_separation", int(UIStyles.space("xs")))
@@ -385,30 +445,26 @@ func _setup_content() -> void:
 		_grid.add_child(slot)
 		_slots.append(slot)
 
+	# ONE fixed-height line under the grid: it carries the selection readout
+	# (hint, item name, refusal) when the bag holds something, and the empty
+	# message when it does not. Both labels share the row and only one shows,
+	# so the sheet never changes height when the first item arrives.
 	var info_panel := HBoxContainer.new()
+	info_panel.name = "ItemInfoRow"
 	info_panel.custom_minimum_size.y = 60
 	main.add_child(info_panel)
+	_info_panel = info_panel
 
 	_info_label = Label.new()
 	_info_label.name = "ItemInfo"
 	_info_label.text = "Select an item"
 	_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_info_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_info_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_info_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	info_panel.add_child(_info_label)
 	_base_fonts["ItemInfo"] = UIStyles.font_rung("body")
-
-	# How full the bag is. Without this line a player cannot see that one
-	# more drop will be refused.
-	_status_label = Label.new()
-	_status_label.name = "BagStatus"
-	_status_label.text = ""
-	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_status_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
-	_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	main.add_child(_status_label)
-	_base_fonts["BagStatus"] = UIStyles.font_rung("small")
 
 	# An empty bag says so: a bare grid reads as a broken panel. ONE line and
 	# no auto-wrap: an auto-wrapping label in a VBox reports a minimum HEIGHT
@@ -420,10 +476,24 @@ func _setup_content() -> void:
 	_empty_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_empty_label.custom_minimum_size.y = 20.0
 	_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_empty_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_empty_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	_empty_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	main.add_child(_empty_label)
+	info_panel.add_child(_empty_label)
 	_base_fonts["EmptyState"] = UIStyles.font_rung("body")
+
+	# How full the bag is. Without this line a player cannot see that one
+	# more drop will be refused. Centred under the state line, so the count
+	# belongs to the bag instead of floating at the sheet's right edge.
+	_status_label = Label.new()
+	_status_label.name = "BagStatus"
+	_status_label.text = ""
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+	_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	main.add_child(_status_label)
+	_base_fonts["BagStatus"] = UIStyles.font_rung("small")
 
 	var btn_row := HBoxContainer.new()
 	# The action row is the sheet's biggest target and it drew 29 PHYSICAL px
@@ -560,8 +630,16 @@ func _refresh_inventory() -> void:
 	var used: int = comp.get_inventory_count() if comp else 0
 	if _status_label:
 		_status_label.text = "%d / %d slots" % [used, slot_count]
+	var idle_empty: bool = used == 0 and _selected_slot < 0
 	if _empty_label:
-		_empty_label.visible = used == 0
+		_empty_label.visible = idle_empty
+	if _info_label:
+		# The row shows ONE of the two: the empty message on an empty bag,
+		# the selection readout on a carried one (or on a selected cell). A
+		# stale item name or refusal must not survive the bag going empty.
+		if idle_empty:
+			_info_label.text = "Select an item"
+		_info_label.visible = not idle_empty
 	_refresh_ledger_line()
 	_refreshing = false
 

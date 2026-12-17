@@ -310,6 +310,9 @@ func _run() -> void:
 			filled_in_dock += 1
 	_check(filled_in_dock >= 2,
 		"a carried item is drawn in a docked cell", "filled=%d" % filled_in_dock)
+	_check(absf(grid_rect.get_center().x - bag_rect.get_center().x) <= 1.5,
+		"the grid is centred in the sheet, not left-aligned with a dead column",
+		"grid_cx=%.1f bag_cx=%.1f" % [grid_rect.get_center().x, bag_rect.get_center().x])
 
 	# --- 9: a cell is a RAISED surface with a visible outline ------------
 	var cell_bg: Color = dock_bag.cell_fill(false)
@@ -326,6 +329,68 @@ func _run() -> void:
 		"width=%d" % (cell_style.border_width_left if cell_style != null else -1))
 	dock_bag.queue_free()
 	vp.queue_free()
+
+	# --- 10: THE DOCK FOLLOWS THE MENU CHIP'S ASKED WIDTH ----------------
+	# A small window raises the Menu chip to the tap floor (116 canvas units
+	# at ~485 px wide). When the window grows back, the MenuBar asks for the
+	# 48 px chip in the same resize frame, but its HBox sorts the button a
+	# frame later. Reading the laid-out rect in that frame docked the bag at
+	# 8 + 116 + 12 = 136 on a 1280 glass and left it there. The dock reads the
+	# ASKED width and re-docks when the chip settles.
+	var hud_bar := Control.new()
+	hud_bar.name = "MainMenuBar"
+	hud_bar.position = Vector2(0, 8)
+	hud_bar.size = Vector2(1280, 60)
+	root.add_child(hud_bar)
+	var chip_row := HBoxContainer.new()
+	chip_row.position = Vector2(8, 0)
+	hud_bar.add_child(chip_row)
+	var chip := Button.new()
+	chip.name = "menu_button"
+	chip.text = "Menu"
+	chip.custom_minimum_size = Vector2(48, 48)
+	chip_row.add_child(chip)
+	var staged_map := Control.new()
+	staged_map.name = "Minimap"
+	staged_map.position = Vector2(1080, 12)
+	staged_map.size = Vector2(190, 276)
+	root.add_child(staged_map)
+	var chip_bag = load("res://ui/components/inventory_ui.gd").new()
+	root.add_child(chip_bag)
+	await _frames(3)
+	chip_bag.open(PLAYER)
+	await _frames(4)
+	var chip_panel: Control = chip_bag.get_panel()
+	var chip_asked: float = maxf(chip.custom_minimum_size.x, chip.get_minimum_size().x)
+	var chip_x: float = chip.get_global_rect().position.x
+	var want_desktop: float = chip_x + chip_asked + chip_bag.DOCK_MARGIN
+	_check(absf(chip_panel.position.x - want_desktop) <= 0.5,
+		"the bag docks right of the Menu chip at its asked width",
+		"x=%.1f want=%.1f" % [chip_panel.position.x, want_desktop])
+	# Small glass: the chip really is 116 units wide and the bag follows it.
+	chip.custom_minimum_size = Vector2(116, 116)
+	await _frames(4)
+	_check(absf(chip_panel.position.x - (chip_x + 116.0 + chip_bag.DOCK_MARGIN)) <= 0.5,
+		"the bag follows a grown Menu chip instead of covering it",
+		"x=%.1f chip=%s" % [chip_panel.position.x, str(chip.get_global_rect())])
+	# Grow back: the resize frame asks for the small chip BEFORE the HBox
+	# sorts the button. The dock must read the asked width, not the stale rect.
+	chip.custom_minimum_size = Vector2(48, 48)
+	chip_bag._dock_panel(chip_panel)
+	_check(absf(chip_panel.position.x - want_desktop) <= 0.5,
+		"a same-frame re-dock after the window grows back lands at the desktop edge",
+		"x=%.1f want=%.1f (stale chip rect=%s)" % [chip_panel.position.x, want_desktop, str(chip.get_global_rect())])
+	await _frames(4)
+	_check(absf(chip_panel.position.x - want_desktop) <= 0.5,
+		"the bag stays at the desktop edge after the MenuBar's HBox sorts",
+		"x=%.1f want=%.1f" % [chip_panel.position.x, want_desktop])
+	_check(chip_panel.position.x >= chip.get_global_rect().end.x + chip_bag.DOCK_MARGIN - 0.5,
+		"the bag never overlaps the Menu chip",
+		"bag_x=%.1f chip_end=%.1f" % [chip_panel.position.x, chip.get_global_rect().end.x])
+	chip_bag.queue_free()
+	hud_bar.queue_free()
+	staged_map.queue_free()
+	await _frames(2)
 
 	# --- negative controls ----------------------------------------------
 	var ghost := Item.new()
