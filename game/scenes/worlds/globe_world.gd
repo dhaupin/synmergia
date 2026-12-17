@@ -1317,14 +1317,16 @@ func _build_globe_portal() -> void:
 	_log_backend("info", "GlobeWorld: %d dungeon portal(s) active" % placed)
 
 
-## Placeholder portal geometry (a dark green ring + a warm core light);
-## a skinned model would drive the same gateway registration.
+## Placeholder portal geometry (a dark teal ring + a soft Concord-teal core
+## light); a skinned model would drive the same gateway registration. The lamp
+## used to be a saturated green pool (0.30, 0.85, 0.45; energy 1.6) that read
+## as a garish stain on the grass; the palette's teal is dormant tech.
 func _build_portal_visuals(portal: Node3D) -> void:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.12, 0.35, 0.22)
+	mat.albedo_color = Color(0.10, 0.26, 0.28)
 	mat.emission_enabled = true
-	mat.emission = Color(0.10, 0.55, 0.28)
-	mat.emission_energy_multiplier = 1.4
+	mat.emission = Color(0.20, 0.62, 0.60)
+	mat.emission_energy_multiplier = 1.0
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
 	torus.inner_radius = 1.1
@@ -1334,9 +1336,9 @@ func _build_portal_visuals(portal: Node3D) -> void:
 	ring.position = Vector3(0, 1.6, 0)
 	portal.add_child(ring)
 	var light := OmniLight3D.new()
-	light.light_color = Color(0.30, 0.85, 0.45)
-	light.light_energy = 1.6
-	light.omni_range = 8.0
+	light.light_color = Color(0.58, 0.78, 0.76)
+	light.light_energy = 0.4
+	light.omni_range = 5.5
 	light.position = Vector3(0, 1.6, 0)
 	portal.add_child(light)
 
@@ -1374,6 +1376,15 @@ func _build_sun() -> void:
 	# dims to the night floor on the clock (globe sun build, round 5).
 	# This node owns the SKY SHADE: background + ambient, driven per
 	# frame by the same day curve the bodies ride.
+	#
+	# THE CHARACTER FILL: a shadowless key that lights only the body layer
+	# (`SkyLaw.configure_body_fill`), riding the camera's own frame so the
+	# camera-facing side of the hero and every NPC is lit from any angle.
+	# SkyLaw drives its energy, colour and basis per frame.
+	var fill := DirectionalLight3D.new()
+	SkyLaw.configure_body_fill(fill)
+	add_child(fill)
+	_body_fill = fill
 	var env := WorldEnvironment.new()
 	var e: Environment = SkyLaw.build_environment()
 	add_child(env)
@@ -1389,6 +1400,9 @@ func _build_sun() -> void:
 # that used to live here is how the background drifted from the sun light).
 
 var _env: Environment = null
+## The body-layer fill light built in `_build_sun()`, driven per frame from the
+## active camera's frame (`_push_body_fill`).
+var _body_fill: DirectionalLight3D = null
 ## The night fill's practical light: ONE lamp, hung on the live body. The sky
 ## law owns when it burns (SkyLaw.lamp_energy), so the day path never sees it.
 var _night_lamp: OmniLight3D = null
@@ -1408,10 +1422,23 @@ func _sky_phase() -> float:
 func _process(_delta: float) -> void:
 	var phase: float = _sky_phase()
 	_push_village_fill(phase)
+	_push_body_fill(phase)
 	if _env == null:
 		return
 	SkyLaw.apply(_env, phase)
 	_push_night_lamp(phase)
+
+
+## Feed the character fill light the active camera's frame and the sky phase.
+## No camera yet means no push -- the light keeps its last pose instead of
+## guessing a direction.
+func _push_body_fill(phase: float) -> void:
+	if _body_fill == null or not is_instance_valid(_body_fill):
+		return
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null:
+		return
+	SkyLaw.push_body_fill(_body_fill, cam.global_transform.basis, phase)
 
 
 ## The village fill is a DAYLIGHT bounce (StarterVillage.fill_energy), so it

@@ -288,9 +288,9 @@ func _build_visuals() -> void:
 		_way_shape = _find_way_shape()
 		return
 	var mount := MarkerBody.mount(self, model_id, {
-		"albedo": Color(0.28, 0.3, 0.34, 1),
-		"roughness": 0.85,
-		"metallic": 0.2,
+		"albedo": Color(0.60, 0.57, 0.52, 1),
+		"roughness": 0.88,
+		"metallic": 0.0,
 		"size": Vector3(1.6, 2.8, 0.5),
 		"seat": _slab_home,
 	})

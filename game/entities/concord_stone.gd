@@ -44,7 +44,9 @@ func _process(delta: float) -> void:
 	# Slow breathing pulse: brighter when the current window is already
 	# shared knowledge (the tribe has spoken), dim while it waits.
 	_pulse_time += delta
-	var mat := _crystal.get_surface_override_material(0) as StandardMaterial3D
+	var mat := _crystal.material_override as StandardMaterial3D
+	if mat == null:
+		mat = _crystal.get_surface_override_material(0) as StandardMaterial3D
 	if mat == null:
 		return
 	var w: Dictionary = SignService.get_current_window() if SignService else {}
@@ -100,7 +102,7 @@ func _build_visuals() -> void:
 		_body_mat = MarkerMaterial.adopt(get_node_or_null("Monolith") as MeshInstance3D)
 		return
 	var mount := MarkerBody.mount(self, model_id, {
-		"albedo": Color(0.22, 0.26, 0.3, 1),
+		"albedo": Color(0.56, 0.58, 0.62, 1),
 		"roughness": 0.9,
 		"size": Vector3(0.7, 2.2, 0.7),
 		"seat": Vector3(0, 1.1, 0),
@@ -112,17 +114,15 @@ func _build_visuals() -> void:
 	if mono != null:
 		mono.name = "Monolith"
 
-	var cry_mesh := BoxMesh.new()
-	cry_mesh.size = Vector3(0.4, 0.4, 0.4)
 	var cry_mat := StandardMaterial3D.new()
-	cry_mat.albedo_color = Color(0.4, 0.9, 0.85, 1)
+	cry_mat.albedo_color = Color(0.45, 0.92, 0.88, 1)
 	cry_mat.emission_enabled = true
 	cry_mat.emission = Color(0.35, 0.85, 0.8, 1)
 	cry_mat.emission_energy_multiplier = 0.35
-	cry_mesh.material = cry_mat
 	_crystal = MeshInstance3D.new()
 	_crystal.name = "Crystal"
-	_crystal.mesh = cry_mesh
+	_crystal.mesh = _crystal_mesh()
+	_crystal.material_override = cry_mat
 	_crystal.position = Vector3(0, 2.5, 0)
 	add_child(_crystal)
 
@@ -136,3 +136,32 @@ func _build_visuals() -> void:
 	shape.position = Vector3(0, 1.3, 0)
 	body.add_child(shape)
 	add_child(body)
+
+
+## The crystal cap: a faceted bipyramid (a cut gem, not a cube). Flat
+## normals so each facet catches the light on its own.
+static func _crystal_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var top := Vector3(0, 0.36, 0)
+	var bot := Vector3(0, -0.36, 0)
+	var ring: Array = [
+		Vector3(0.21, 0.02, 0),
+		Vector3(0, 0.02, 0.21),
+		Vector3(-0.21, 0.02, 0),
+		Vector3(0, 0.02, -0.21),
+	]
+	for i in 4:
+		var a: Vector3 = ring[i]
+		var b: Vector3 = ring[(i + 1) % 4]
+		_tri(st, top, a, b)
+		_tri(st, bot, b, a)
+	st.index()
+	return st.commit()
+
+
+static func _tri(st: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vector3) -> void:
+	var n: Vector3 = (p2 - p0).cross(p1 - p0).normalized()
+	for p in [p0, p1, p2]:
+		st.set_normal(n)
+		st.add_vertex(p)

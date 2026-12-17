@@ -16,6 +16,8 @@
 extends RefCounted
 
 const QualityTierRef = preload("res://core/world/quality_tier.gd")
+const BodyFinishRef = preload("res://core/world/body_finish.gd")
+const SKY_SHADER = preload("res://data/shaders/sky_dome.gdshader")
 
 ## The day ramps. Night is a deep starlight blue, never a void: the Concord
 ## sky is machinery, and a black sheet reads as a bug (prd-psy).
@@ -88,6 +90,23 @@ const MOON_FILL_COLOR: Color = Color(0.62, 0.70, 0.88)
 ## The fill ramps in with the night weight. At high day it is exactly 0.0.
 const FILL_RAMP_HI: float = 0.35
 
+## CHARACTER FILL: the third-person camera sits behind its body, so at noon it
+## looks at the side the sun key does not reach -- the hero and every guard read
+## as black boxes in front of a bright sky. The fill is a shadowless
+## DirectionalLight3D whose whole light_cull_mask is the body layer
+## (`BodyFinish.BODY_LAYER`), so it never touches terrain, sky or props. Its
+## frame is the CAMERA's own, tilted BODY_FILL_PITCH_DEG downward: it shines
+## where the camera looks, so the camera-facing side of every body gets a soft
+## key from any orbit angle and a body turned away from the camera gets none.
+## Energy follows the one sky clock (smoothstep on the day factor, with a small
+## night floor so a body stays readable at every hour); the colour is cool
+## sky-bounce by day and warms as the dusk band fires.
+const BODY_FILL_PITCH_DEG: float = 16.0
+const BODY_FILL_DAY: float = 0.72
+const BODY_FILL_NIGHT: float = 0.22
+const BODY_FILL_COLOR: Color = Color(0.86, 0.92, 1.0)
+const BODY_FILL_DUSK_COLOR: Color = Color(1.0, 0.84, 0.74)
+
 ## Sky dome ramp ends. The zenith stays a deeper blue than the horizon so the
 ## gradient reads as air rather than a painted wall.
 const ZENITH_NIGHT: Color = Color(0.02, 0.035, 0.09)
@@ -96,14 +115,29 @@ const ZENITH_DAY: Color = Color(0.16, 0.32, 0.62)
 ## colour, so the far clipmap ring never ends against a hard edge.
 const GROUND_TINT: float = 0.55
 
+## The clouds: one shader-drawn layer in the sky dome, coverage by tier (LOW
+## pays nothing for it). Day clouds are white with a cool underside; dusk warms
+## them amber; night drops them to a dim starlit slate.
+const CLOUD_COVERAGE: Dictionary = {
+	QualityTierRef.LOW: 0.0,
+	QualityTierRef.MEDIUM: 0.46,
+	QualityTierRef.HIGH: 0.62,
+}
+const CLOUD_DAY: Color = Color(0.96, 0.97, 1.0)
+const CLOUD_DUSK: Color = Color(1.0, 0.66, 0.44)
+const CLOUD_NIGHT: Color = Color(0.13, 0.17, 0.26)
+const CLOUD_SHADE_DAY: Color = Color(0.60, 0.67, 0.79)
+const CLOUD_SHADE_NIGHT: Color = Color(0.05, 0.07, 0.12)
+
 ## Aerial perspective. Density is per METRE of view distance (exponential), so
-## the value is tuned for a 20 km planet: at 1 km ~45% of the colour survives,
-## at 6 km ~3%. That is what makes a 20 km globe read as air, and it is what
-## hides the clipmap's LOD seam instead of letting it pop.
+## the value is tuned for a 20 km planet: at 1 km ~76% of the colour survives,
+## at 5 km ~25%. That is what makes a 20 km globe read as air, and it is what
+## hides the clipmap's LOD seam instead of letting it pop, without washing the
+## near ground to grey.
 const FOG_DENSITY: Dictionary = {
-	QualityTierRef.LOW: 0.00055,
-	QualityTierRef.MEDIUM: 0.00045,
-	QualityTierRef.HIGH: 0.00035,
+	QualityTierRef.LOW: 0.00046,
+	QualityTierRef.MEDIUM: 0.00036,
+	QualityTierRef.HIGH: 0.00028,
 }
 ## How much the fog takes on the sky's own colour at distance (the "aerial
 ## perspective" flag): the honest default is strong, because a planet's air is
@@ -193,6 +227,48 @@ static func moon_fill_energy(phase: float, lit_fraction: float) -> float:
 	var lit: float = clampf(lit_fraction, 0.0, 1.0)
 	var shape: float = MOON_FILL_FLOOR + (1.0 - MOON_FILL_FLOOR) * lit
 	return MOON_FILL_MAX * shape * smoothstep(0.0, FILL_RAMP_HI, night)
+
+
+## The character fill light's basis for a camera frame: the camera's own
+## orientation tilted BODY_FILL_PITCH_DEG downward, so the light shines where
+## the camera looks (local -Z of a DirectionalLight3D) from slightly above.
+static func body_fill_basis(cam_basis: Basis) -> Basis:
+	return cam_basis.orthonormalized() * Basis(Vector3.RIGHT, -deg_to_rad(BODY_FILL_PITCH_DEG))
+
+
+## The character fill's energy at a phase: day strength, a small floor at night
+## (the moon fill and the lamp own the dark), smooth through dusk so it never
+## pops. Never 0.0: a body must stay readable at every hour.
+static func body_fill_energy(phase: float) -> float:
+	var day: float = day_factor(phase)
+	return BODY_FILL_NIGHT + (BODY_FILL_DAY - BODY_FILL_NIGHT) * smoothstep(0.0, 0.4, day)
+
+
+## The character fill's colour at a phase: cool sky bounce by day, warmer as
+## the dusk band fires.
+static func body_fill_color(phase: float) -> Color:
+	return BODY_FILL_COLOR.lerp(BODY_FILL_DUSK_COLOR, dusk_factor(day_factor(phase)))
+
+
+## Configure a body fill light: the body layer only, no shadows, no second
+## shadow pass. Built once by the world that owns the bodies.
+static func configure_body_fill(light: DirectionalLight3D) -> void:
+	if light == null:
+		return
+	light.name = "BodyFillLight"
+	light.light_cull_mask = BodyFinishRef.BODY_LAYER
+	light.shadow_enabled = false
+	light.light_specular = 0.35
+
+
+## Drive the body fill for a camera frame and a sky phase. Cheap and
+## idempotent: energy, colour and basis only, safe per frame.
+static func push_body_fill(light: DirectionalLight3D, cam_basis: Basis, phase: float) -> void:
+	if light == null:
+		return
+	light.light_energy = body_fill_energy(phase)
+	light.light_color = body_fill_color(phase)
+	light.basis = body_fill_basis(cam_basis)
 
 
 ## The direction a lamp must TRAVEL to look like moonlight: from the moon in
@@ -295,7 +371,7 @@ static func build_environment(tier: String = "") -> Environment:
 	var t: String = tier if not tier.is_empty() else QualityTierRef.id()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_SKY
-	e.sky = _build_sky()
+	e.sky = _build_sky(t)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	# The colour the sky-contribution blend falls back to at night; high day
 	# keeps contribution 1.0, so this is the moon fill, not a day tint.
@@ -345,28 +421,53 @@ static func apply(e: Environment, phase: float) -> void:
 	if e.sky == null or e.sky.sky_material == null:
 		return
 	var mat = e.sky.sky_material
-	if mat is ProceduralSkyMaterial:
-		mat.sky_top_color = zenith_color(phase)
-		mat.sky_horizon_color = horizon
+	if mat is ShaderMaterial:
+		mat.set_shader_parameter("u_top_color", zenith_color(phase))
+		mat.set_shader_parameter("u_horizon_color", horizon)
 		# The below-horizon half of the dome: a dim lift of the horizon colour so
 		# the ground disc never reads as a second, darker sky.
+		mat.set_shader_parameter("u_ground_horizon_color", horizon.darkened(0.25))
+		mat.set_shader_parameter("u_ground_bottom_color", horizon.darkened(GROUND_TINT))
+		mat.set_shader_parameter("u_day", day_factor(phase))
+		mat.set_shader_parameter("u_night", night_factor(phase))
+		mat.set_shader_parameter("u_cloud_color", cloud_color(phase))
+		mat.set_shader_parameter("u_cloud_shade", cloud_shade_color(phase))
+	elif mat is ProceduralSkyMaterial:
+		mat.sky_top_color = zenith_color(phase)
+		mat.sky_horizon_color = horizon
 		mat.ground_horizon_color = horizon.darkened(0.25)
 		mat.ground_bottom_color = horizon.darkened(GROUND_TINT)
 
 
-## The sky dome: a procedural gradient plus a sun/moon glow that follows the
-## scene's first DirectionalLight (Godot draws that automatically). The disc's
-## angular size is matched to SkySun's mesh disc (14 m at 260 m ~ 3.1 deg), so
-## the halo frames the authored disc instead of doubling it.
-static func _build_sky() -> Sky:
+## Cloud paint at a phase: day white, dusk amber, night slate. The amber pass
+## goes LAST and holds the night weight off, so a sunset cloud stays lit.
+static func cloud_color(phase: float) -> Color:
+	var day: float = day_factor(phase)
+	var dusk: float = dusk_factor(day)
+	var night: float = night_factor(phase) * (1.0 - dusk)
+	return CLOUD_DAY.lerp(CLOUD_NIGHT, night * 0.92).lerp(CLOUD_DUSK, dusk * 0.85)
+
+
+## Cloud underside at a phase.
+static func cloud_shade_color(phase: float) -> Color:
+	var day: float = day_factor(phase)
+	var dusk: float = dusk_factor(day)
+	return CLOUD_SHADE_DAY.lerp(CLOUD_SHADE_NIGHT, night_factor(phase) * (1.0 - dusk))
+
+
+## The sky dome: SkyLaw's own shader (gradient, sun disc + halo, drifting
+## clouds, stars). The tier decides whether clouds exist at all; radiance is
+## 256 because Godot's realtime sky path only supports that size.
+static func _build_sky(tier: String = "") -> Sky:
+	var t: String = tier if not tier.is_empty() else QualityTierRef.id()
 	var sky := Sky.new()
-	var mat := ProceduralSkyMaterial.new()
-	mat.sun_angle_max = 3.2
-	mat.sun_curve = 0.12
-	mat.sky_energy_multiplier = 1.0
+	var mat := ShaderMaterial.new()
+	mat.shader = SKY_SHADER
+	mat.set_shader_parameter("u_clouds", float(CLOUD_COVERAGE.get(t, CLOUD_COVERAGE[QualityTierRef.HIGH])))
+	mat.set_shader_parameter("u_sun_color", Color(1.0, 0.94, 0.80))
 	sky.sky_material = mat
 	sky.process_mode = Sky.PROCESS_MODE_REALTIME
-	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	return sky
 
 

@@ -16,6 +16,7 @@ extends RefCounted
 class_name MarkerBody
 
 const MarkerMaterial = preload("res://core/world/marker_material.gd")
+const BodyFinish = preload("res://core/world/body_finish.gd")
 
 ## Every marker model lives in the registry tree (prd-models 2.4).
 const MODEL_ROOT := "res://data/models/"
@@ -93,6 +94,12 @@ static func mount(parent: Node3D, model_id: String, look: Dictionary) -> Diction
 	mesh.material_override = mat
 	mesh.position = seat
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# THE CAMERA-FRAME FILL (round 90): a marker stands in the world like a
+	# character and is read from the camera side, so its body rides the same
+	# body light layer the hero and NPCs use. The sun still lights it (its
+	# cull mask covers every layer); the shadowless camera fill lifts the
+	# camera-facing side out of the ambient-only navy it used to sit in.
+	mesh.layers = BodyFinish.BODY_LAYER
 	out["mesh"] = mesh
 	out["source"] = "model"
 	return out
@@ -110,6 +117,7 @@ static func _fallback(parent: Node3D, size: Vector3, seat: Vector3, mat: Standar
 	mesh.mesh = box
 	mesh.material_override = mat
 	mesh.position = seat
+	mesh.layers = BodyFinish.BODY_LAYER
 	parent.add_child(mesh)
 	return mesh
 

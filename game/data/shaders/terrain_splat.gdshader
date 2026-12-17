@@ -42,6 +42,16 @@ uniform float u_macro_tone : hint_range(0.0, 0.5) = 0.14;
 // albedo's own gradient (a screen-space bump: no tangent basis, no extra
 // texture fetch, two derivatives).
 uniform float u_detail_bump : hint_range(0.0, 2.0) = 0.6;
+// NEAR-FIELD GRAIN: a fine procedural field (~0.6 m cells) broken in only
+// close to the camera, so the ground between blade clumps carries visible
+// grain instead of reading as one flat green sheet under the grass carpet.
+uniform float u_grain : hint_range(0.0, 0.5) = 0.16;
+// Warm/cool near-field patches: sun-bleached yellow-green against deep
+// cool green at the same fine scale.
+uniform float u_warm_patch : hint_range(0.0, 1.0) = 0.5;
+// Skin saturation: the tiles are low-contrast stand-ins; a small lift makes
+// the grass read as grass rather than as pale lime plaster.
+uniform float u_skin_saturation : hint_range(0.5, 2.0) = 1.12;
 // The relief fades with distance: a bump derived from a mip-flattened texture
 // is noise once a texel is bigger than a pixel, and the far ring must stay
 // calm and cheap.
@@ -103,6 +113,7 @@ void fragment() {
 	float wsum = max(w.r + w.g + w.b + w.a, 0.001);
 	w /= wsum;
 	vec3 pos = v_world_pos;
+	vec3 vpos = (VIEW_MATRIX * vec4(pos, 1.0)).xyz;
 	// THE GROUND PLANE: the boot seat's tangent frame, in metres. Every top
 	// projection below reads `ground` instead of pos.xz, so neither axis is
 	// degenerate at the spawn (the spawn IS the frame's boolean origin).
@@ -128,14 +139,25 @@ void fragment() {
 	// differ instead of reading as one flat sheet.
 	float tone = _macro_tone(ground / (u_tile_meters * 15.0));
 	albedo.rgb *= 1.0 - u_macro_tone + u_macro_tone * 2.0 * tone;
-	ALBEDO = albedo.rgb;
+	// THE SKIN SATURATION: lift the low-contrast stand-in tiles so grass,
+	// dirt and rock separate by hue instead of reading as one pale wash.
+	float luma = dot(albedo.rgb, vec3(0.299, 0.587, 0.114));
+	albedo.rgb = mix(vec3(luma), albedo.rgb, u_skin_saturation);
+	// THE NEAR GRAIN: two fine noise octaves, faded out with distance so the
+	// far ring stays calm and never shimmers.
+	float near_fade = 1.0 - smoothstep(u_detail_fade_m * 0.2, u_detail_fade_m * 0.8, length(vpos));
+	float grain_a = _macro_tone(ground * 1.7);
+	float grain_b = _macro_tone(ground * 5.3 + vec2(7.1, 3.4));
+	float grain = grain_a * 0.55 + grain_b * 0.45;
+	albedo.rgb *= 1.0 + (grain - 0.5) * u_grain * near_fade;
+	albedo.rgb *= mix(vec3(1.0), vec3(1.10, 1.04, 0.78), max(grain_a - 0.5, 0.0) * u_warm_patch * near_fade);
+	ALBEDO = clamp(albedo.rgb, 0.0, 1.0);
 	// THE DETAIL RELIEF: bump the view-space normal by the screen-space gradient
 	// of the blended albedo, faded by distance. Standard screen-space bump: the
 	// derivatives of the view-space position give the surface frame, the
 	// albedo's luminance gradient gives the slope, and NORMAL is view-space
 	// already, so no tangent basis is needed.
 	if (u_detail_bump > 0.001) {
-		vec3 vpos = (VIEW_MATRIX * vec4(pos, 1.0)).xyz;
 		vec3 dpx = dFdx(vpos);
 		vec3 dpy = dFdy(vpos);
 		float lum = dot(albedo.rgb, vec3(0.299, 0.587, 0.114));

@@ -514,17 +514,31 @@ func _skin_material() -> ShaderMaterial:
 		if ResourceLoader.exists(path):
 			var tex: Texture2D = load(path)
 			if tex != null:
+				# The shader samples filter_linear_mipmap; without mip levels the
+				# 6 m tile aliases into hatch lines at grazing angles. The import
+				# cache is not tracked, so the mip chain is minted here when the
+				# shipped texture has none (5 tiles of 256 px, negligible cost).
+				var img: Image = tex.get_image()
+				if img != null and not img.has_mipmaps():
+					img.generate_mipmaps()
+					tex = ImageTexture.create_from_image(img)
 				_skin_mat.set_shader_parameter("tex_%s" % slot, tex)
 	# THE DETAIL RELIEF strength rides the quality tier: the ground's surface
 	# bump costs two derivatives per fragment, so LOW turns it off and the
 	# higher tiers buy real light response on every pebble and tuft.
 	var tier: String = QualityTierRef.id()
 	var bump: float = 0.0
+	var grain: float = 0.08
 	if tier == QualityTierRef.HIGH:
-		bump = 0.7
+		bump = 0.60
+		grain = 0.20
 	elif tier == QualityTierRef.MEDIUM:
-		bump = 0.45
+		bump = 0.36
+		grain = 0.16
 	_skin_mat.set_shader_parameter("u_detail_bump", bump)
+	# The near-field grain rides the same tier: three noise lookups, so LOW
+	# keeps only a hint of it and the far ring never pays at all (faded).
+	_skin_mat.set_shader_parameter("u_grain", grain)
 	# THE GROUND PLANE (round 61): the shader's top projection used pos.xz,
 	# and the boot seat is the planet's +X axis, so one UV axis was constant
 	# across the whole near field -- the skins smeared into radial striations
