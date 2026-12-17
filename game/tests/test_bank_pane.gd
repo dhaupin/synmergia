@@ -134,12 +134,146 @@ func _run() -> void:
 		_bank._vault_grid.get_child_count() == VAULT_SIZE,
 		"cells=%d size=%d" % [_bank._vault_grid.get_child_count(), VAULT_SIZE])
 	_check("the stamp and the grid read the same number",
-		_bank._slot_count_label.text == "0/%d" % VAULT_SIZE,
+		_bank._slot_count_label.text == "0 / %d slots" % VAULT_SIZE,
 		"stamp='%s'" % _bank._slot_count_label.text)
 
+	await _test_states()
 	_bank.close()
 	_bank.queue_free()
 	await process_frame
+
+
+## The states the empty vault never showed: what the numbers mean, the empty
+## line, a picked slot, the hover box, Withdraw's disabled state, and the
+## honest refusals (empty slot, no vault, a vault already at its ceiling).
+func _test_states() -> void:
+	# --- THE GOLD ROW SAYS WHAT IT COUNTS ------------------------------
+	var gold_title: Label = null
+	var gold_row := _find_child(_bank.get_content(), "GoldRow")
+	if gold_row != null:
+		for c in gold_row.get_children():
+			if c is Label and String((c as Label).text).begins_with("Vault gold"):
+				gold_title = c as Label
+	_check("the gold row names the vault's purse, not the player's ('Vault gold: ')",
+		gold_title != null, "title=%s" % (str(gold_title.text) if gold_title != null else "missing"))
+
+	# --- THE EMPTY STATE -------------------------------------------------
+	var status: Label = _bank._status_label
+	_check("the pane carries one status line under the grid", status != null)
+	if status == null:
+		return
+	_check("an empty Personal vault says so instead of a bare wall of boxes",
+		status.text == "Your vault is empty. Use Deposit to store items from your bag.",
+		"status='%s'" % status.text)
+	_check("Withdraw is disabled while no slot with an item is selected",
+		_bank._withdraw_btn.disabled, "disabled=%s" % str(_bank._withdraw_btn.disabled))
+	_check("Deposit stays enabled on an empty vault", not _bank._deposit_btn.disabled)
+
+	# --- THE GRID IS CENTRED IN THE BODY ---------------------------------
+	await process_frame
+	var body: ScrollContainer = _bank._scroll
+	if body != null:
+		var grid_rect: Rect2 = _bank._vault_grid.get_global_rect()
+		var body_rect: Rect2 = body.get_global_rect()
+		var grid_mid: float = grid_rect.position.x + grid_rect.size.x * 0.5
+		var body_mid: float = body_rect.position.x + body_rect.size.x * 0.5
+		var bar: VScrollBar = body.get_v_scroll_bar()
+		var bar_w: float = bar.custom_minimum_size.x if bar != null else 0.0
+		_check("the vault grid is centred in the scroll body (it hugged the left edge)",
+			absf(grid_mid - body_mid) <= 1.5 and grid_rect.end.x <= body_rect.end.x - bar_w,
+			"grid mid=%.1f body mid=%.1f (grid %.1f..%.1f body %.1f..%.1f bar=%.1f)"
+				% [grid_mid, body_mid, grid_rect.position.x, grid_rect.end.x,
+					body_rect.position.x, body_rect.end.x, bar_w])
+
+	# --- A STORED STACK: STATUS, SELECTION, HOVER, BUTTON STATE ---------
+	_bank._vault_data = {"size": VAULT_SIZE, "gold": 25, "slots": [
+		{},
+		{"id": "item_probe_sword", "quantity": 2, "data": {"name": "Iron Sword"}},
+	]}
+	_bank._populate_grid()
+	_bank._update_gold_display()
+	_bank._update_slot_display()
+	_check("a vault with items shows the hint before a pick",
+		status.text == "Select a slot, then choose Withdraw.", "status='%s'" % status.text)
+	_check("the count stamp follows the stored item",
+		_bank._slot_count_label.text == "1 / %d slots" % VAULT_SIZE,
+		"count='%s'" % _bank._slot_count_label.text)
+	_check("the gold read-out shows the vault's own gold", _bank._gold_label.text == "25",
+		"gold='%s'" % _bank._gold_label.text)
+	_bank._on_slot_clicked(1)
+	_check("picking a filled slot lights Withdraw", not _bank._withdraw_btn.disabled)
+	_check("the status line names the picked item, its count and its slot",
+		status.text == "Selected: Iron Sword x2 (slot 2)", "status='%s'" % status.text)
+	_bank._on_slot_clicked(0)
+	_check("picking an EMPTY slot disables Withdraw again", _bank._withdraw_btn.disabled)
+	_check("the status line says the picked slot is empty, not 'select a slot'",
+		status.text == "Slot 1 is empty.", "status='%s'" % status.text)
+
+	# Hover: the authored hover box is drawn, and selection wins over hover.
+	var slot0: Control = _bank._vault_grid.get_child(0) as Control
+	var slot1: Control = _bank._vault_grid.get_child(1) as Control
+	var selected_style: StyleBoxFlat = _bank._get_slot_style("selected")
+	var hover_style: StyleBoxFlat = _bank._get_slot_style("hover")
+	_bank._on_slot_hover(1, true)
+	var s1_box := slot1.get_theme_stylebox("panel") as StyleBoxFlat
+	_check("hover paints the pointer slot with the authored hover box",
+		s1_box != null and s1_box.border_color == hover_style.border_color,
+		"slot1 border=%s hover=%s" % [str(s1_box.border_color) if s1_box != null else "none", str(hover_style.border_color)])
+	_bank._on_slot_hover(1, false)
+	var s1_back := slot1.get_theme_stylebox("panel") as StyleBoxFlat
+	_check("leaving a slot restores its plain box",
+		s1_back != null and s1_back.border_color == _bank._get_slot_style("normal").border_color)
+	_bank._on_slot_hover(0, true)
+	var s0_box := slot0.get_theme_stylebox("panel") as StyleBoxFlat
+	_check("the selected slot keeps its selected box while hovered",
+		s0_box != null and s0_box.border_color == selected_style.border_color,
+		"slot0 border=%s selected=%s" % [str(s0_box.border_color) if s0_box != null else "none", str(selected_style.border_color)])
+	_bank._on_slot_hover(0, false)
+
+	# --- A SLOT INDEX NEVER LEAVES ITS TAB -------------------------------
+	_bank._selected_slot = 1
+	_bank._on_tab_clicked(BankUI.VaultTab.ACCOUNT)
+	_check("switching tabs drops the slot picked on the old tab",
+		_bank._selected_slot == -1 and _bank._hovered_slot == -1,
+		"selected=%d hovered=%d" % [_bank._selected_slot, _bank._hovered_slot])
+
+	# --- HONEST REFUSALS, THROUGH THE ONE NOTIFICATION DOOR --------------
+	var spy := ToastSpy.new()
+	spy.name = "NotificationToast"
+	root.add_child(spy)
+	_bank._selected_slot = 0
+	_bank._on_withdraw()
+	_check("Withdraw on an empty picked slot says the slot is empty",
+		spy.messages.has("That slot is empty"), "messages=%s" % str(spy.messages))
+	spy.messages.clear()
+	_bank._selected_slot = -1
+	_bank._on_withdraw()
+	_check("Withdraw with nothing picked asks for a slot",
+		spy.messages.has("Select a slot to withdraw from"), "messages=%s" % str(spy.messages))
+	spy.messages.clear()
+	_bank._current_tab = BankUI.VaultTab.PERSONAL
+	_bank._vault_data = {}
+	_bank._on_expand()
+	_check("Expand with no vault open says so instead of opening a modal",
+		spy.messages.has("No vault is open"), "messages=%s" % str(spy.messages))
+	spy.messages.clear()
+	_bank._vault_data = {"size": 200, "slots": []}
+	_bank._on_expand()
+	_check("Expand on a vault at its ceiling refuses by name instead of a '0 gold?' modal",
+		spy.messages.has("This vault is at its largest size"), "messages=%s" % str(spy.messages))
+	spy.messages.clear()
+	spy.queue_free()
+	await process_frame
+
+
+## A stand-in toast face: UIPanel.show_notification routes to a HUD
+## NotificationToast when one is mounted, so the gate mounts this stub under
+## that name and reads the messages the pane really sent.
+class ToastSpy extends Node:
+	var messages: Array = []
+
+	func show_toast(message: String, _type: int = 0, _title: String = "", _duration: float = 0.0, _action: String = "", _action_data: Dictionary = {}) -> void:
+		messages.append(message)
 
 
 func _find_child(box: Node, child_name: String) -> Control:

@@ -124,6 +124,9 @@ var terrain_render: String = "clipmap"
 ## only -- the floor is the displaced terrain itself (the ocean depth
 ## law: the sea floor IS the ground law, no second collision truth).
 const WATER_ON: bool = true
+## The sea shell's tessellation (see _build_water: chord sag 1.5 m at 20 km).
+const SEA_SHELL_SEGMENTS: int = 384
+const SEA_SHELL_RINGS: int = 192
 var water_body: MeshInstance3D = null
 
 ## The active ground renderer (GlobeClipmap); untyped -- preload-by-path
@@ -479,6 +482,8 @@ func _maybe_shift_world() -> void:
 	# the world origin...
 	world_root.position -= offset
 	planet_center = world_root.position
+	if clipmap != null and clipmap.has_method("set_planet_center"):
+		clipmap.set_planet_center(planet_center)
 	# ...and move the player body by the SAME delta. The body's own
 	# transform is exactly what floating origin fixes (measured: at
 	# |r| ~20 km the body's float32 integration stalls locomotion even
@@ -576,6 +581,8 @@ func _setup_clipmap() -> void:
 	clipmap = load("res://scenes/worlds/globe_clipmap.gd").new()
 	clipmap.configure(planet_radius, 7.0, world_root)
 	clipmap.terrain_on = true
+	if clipmap.has_method("set_planet_center"):
+		clipmap.set_planet_center(planet_center)
 	clipmap.update(_spawn_dir() * planet_radius)
 	clipmap.build_all()
 	# SPAWN MESH GATE (round 10): the boot must be able to SEE its own
@@ -982,13 +989,26 @@ func _build_water() -> void:
 	if svc != null and svc.has_method("get_volume"):
 		vol = svc.get_volume(SEA_VOLUME_ID)
 	var sea_radius: float = planet_radius + TILE_LIFT + sea
+	# THE SHELL RESOLUTION (cove shelf pass): the sphere's triangle chords sag
+	# by r*(1 - cos(pi/N)) -- at 96 segments that is 10.7 m on the 20 km
+	# planet, BELOW the cove's -8 m bay floor, so the sea vanished from the
+	# cove. 256x128 keeps the sag at ~1.5 m (well above the floor); the
+	# clipmap's detail patch carries the exact local waterline on top.
+	var shell_style: Dictionary = {"name": "WaterShell",
+		"radial_segments": SEA_SHELL_SEGMENTS, "rings": SEA_SHELL_RINGS}
 	if vol != null:
-		water_body = wk.build_sea_shell(world_root, sea_radius, vol, {"name": "WaterShell"})
+		water_body = wk.build_sea_shell(world_root, sea_radius, vol, shell_style)
 	else:
 		# No declaration reachable: build the shell from a bare volume so the
 		# sea still paints (schema defaults carry the shipped look).
 		var OceanVolumeScript = load("res://core/schemas/ocean_volume.gd")
-		water_body = wk.build_sea_shell(world_root, sea_radius, OceanVolumeScript.new(), {"name": "WaterShell"})
+		water_body = wk.build_sea_shell(world_root, sea_radius, OceanVolumeScript.new(), shell_style)
+	if water_body != null and clipmap != null and clipmap.has_method("set_sea_look"):
+		var sea_mat: Material = water_body.mesh.surface_get_material(0)
+		if sea_mat == null:
+			sea_mat = water_body.material_override
+		if sea_mat != null:
+			clipmap.set_sea_look(sea_mat)
 
 
 ## Play-day feedback #8: the visible sun on the globe too (the clock
@@ -2009,14 +2029,18 @@ func _wake_landing(gateway_id: String) -> Vector3:
 	var dir: Vector3
 	var stand_extra: float
 	if gateway_id == _wake_pier_gateway:
-		dir = lane[0]
-		stand_extra = 1.125 + 0.95  # the pier head deck top + body center
+		# THE PIER HEAD DECK TOP (TerrainGen's pier law): land on the head
+		# itself, over the water, at max(walk + 0.14, sea + PIER_DECK_CLEAR).
+		dir = TerrainGenRef.pier_head_dir()
+		stand_extra = float(TerrainGenRef.PIER_DECK_CLEAR) + 0.95
 	elif gateway_id == _wake_pans_gateway:
 		dir = lane[1]
 		stand_extra = 0.6 + 0.95    # the moor bank + body center
 	else:
 		return Vector3.INF
 	var walk: float = float(clipmap.walk_surface_h(dir.normalized())) if clipmap else 0.0
+	if gateway_id == _wake_pier_gateway and clipmap != null:
+		walk = maxf(walk, TerrainGenRef.sea_level(clipmap.world_seed))
 	return dir.normalized() * (planet_radius + walk + stand_extra)
 
 

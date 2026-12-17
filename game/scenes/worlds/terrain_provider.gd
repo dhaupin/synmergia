@@ -162,6 +162,12 @@ func sea_level() -> float:
 	return _sea
 
 
+## THE COVE SHELF DETAIL ANCHOR (see GroundProvider.detail_anchors): the
+## main world's authored harbor shelf is drawn at 6 m cells by the clipmap.
+func detail_anchors() -> Array:
+	return TerrainGen.detail_anchors()
+
+
 func water_surface(dir: Vector3) -> float:
 	return TerrainGen.hydro_water_surface(dir, _seed)
 

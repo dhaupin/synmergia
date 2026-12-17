@@ -102,23 +102,25 @@ static func build(parent: Node3D, planet_radius: float, surface_lift: float,
 		q_built.append(qname)
 	capitol.set_meta("capitol_quarters", {"built": q_built, "refused": q_refused})
 	## THE CAPITOL PIER (the ferry system's city end): a timber pier
-	## extending from the city's seaward rim over the cove water --
-	## the dock where the urban ferry calls. Rotating cap_dir around
-	## the south axis by +steps lands the planks OUT toward the bay
-	## (away from spawn); each plank rides its own dir's walk lift +
-	## a deck raise, so the boards run level over the water band.
-	var sea_axis_k: Vector3 = south_axis
-	var pier_tip: Vector3 = cap_dir
-	for step in range(6):
-		var step_ang: float = CAPITOL_FLAT_OUT_STEP * float(step + 1)
-		var pdir: Vector3 = cap_dir.rotated(sea_axis_k, step_ang).normalized()
-		pier_tip = pdir
-		var plift: float = surface_lift + float(walk_surface_h.call(pdir))
-		var plank_world: Vector3 = pdir * (planet_radius + plift + 0.95)
+	## walking seaward from the dry cove strand across the waterline to
+	## its landing head (TerrainGen's pier law -- one owner for the
+	## planks, the head, the ferry berth and the pier beacon). Planks
+	## stay level over the bay at PIER_DECK_CLEAR above the sea line and
+	## clamp up to 0.14 m over ground where the strand is higher.
+	var cap_dir2: Vector3 = TerrainGen.capitol_plaza_dir()
+	var sea: float = TerrainGen.sea_level(TerrainGen.world_seed_bytes())
+	var plank_dirs: Array = TerrainGen.pier_plank_dirs()
+	for step in range(plank_dirs.size()):
+		var pdir: Vector3 = plank_dirs[step]
+		var pwalk: float = float(walk_surface_h.call(pdir))
+		var plift: float = surface_lift + maxf(pwalk + 0.14, sea + TerrainGen.PIER_DECK_CLEAR - 0.09)
+		var plank_world: Vector3 = pdir * (planet_radius + plift)
 		_pier_plank(capitol, capitol_local_from_world(plank_world, planet_radius,
-			cap_dir, lift), pdir, step)
+			cap_dir2, lift), pdir, step)
+	var pier_tip: Vector3 = TerrainGen.pier_head_dir()
+	var head_walk: float = float(walk_surface_h.call(pier_tip))
 	var head_world: Vector3 = pier_tip * (planet_radius + surface_lift \
-		+ float(walk_surface_h.call(pier_tip)) + 0.85)
+		+ maxf(head_walk + 0.14, sea + TerrainGen.PIER_DECK_CLEAR - 0.275))
 	_pier_head(capitol, capitol_local_from_world(head_world, planet_radius,
 		cap_dir, lift), pier_tip)
 
@@ -402,7 +404,8 @@ static func _pier_plank(capitol: Node3D, anchor: Vector3, dir: Vector3,
 	var plank := MeshInstance3D.new()
 	plank.name = "CapitolPierPlank%d" % index
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(2.2, 0.18, 3.6)
+	var plen: float = TerrainGen.PIER_PLANK_LEN_M
+	mesh.size = Vector3(2.2, 0.18, plen)
 	plank.mesh = mesh
 	plank.material_override = _TIMBER
 	plank.layers = BodyFinish.BODY_LAYER
@@ -419,23 +422,24 @@ static func _pier_plank(capitol: Node3D, anchor: Vector3, dir: Vector3,
 	# Board dress (children of the plank, so the planks keep their count
 	# directly under the capitol root): edge stringers, caulk seams and
 	# iron nail plates.
-	_box(plank, Vector3(-1.04, 0.0, 0), Vector3(0.12, 0.19, 3.62), _DARK)
-	_box(plank, Vector3(1.04, 0.0, 0), Vector3(0.12, 0.19, 3.62), _DARK)
-	for z in [-0.9, 0.0, 0.9]:
+	_box(plank, Vector3(-1.04, 0.0, 0), Vector3(0.12, 0.19, plen + 0.02), _DARK)
+	_box(plank, Vector3(1.04, 0.0, 0), Vector3(0.12, 0.19, plen + 0.02), _DARK)
+	for z in [-plen * 0.36, -plen * 0.12, plen * 0.12, plen * 0.36]:
 		_box(plank, Vector3(0, 0.092, z), Vector3(2.16, 0.02, 0.035), _DARK)
 	for sx in [-1.0, 1.0]:
-		for sz in [-1.4, 1.4]:
+		for sz in [-plen * 0.42, plen * 0.42]:
 			_box(plank, Vector3(sx * 0.96, 0.092, sz), Vector3(0.14, 0.025, 0.14), _IRON)
-	# Bracing: two legs tick down into the water band (local offsets).
+	# Bracing: two legs tick down through the water band into the seabed
+	# (local offsets; 3.8 m clears the ~1.8 m depth at the pier head).
 	for side in [-1.0, 1.0]:
 		var leg := MeshInstance3D.new()
 		var leg_mesh := BoxMesh.new()
-		leg_mesh.size = Vector3(0.18, 2.4, 0.18)
+		leg_mesh.size = Vector3(0.18, 3.8, 0.18)
 		leg.mesh = leg_mesh
 		leg.material_override = _TIMBER
 		leg.layers = BodyFinish.BODY_LAYER
 		# Legs hang DOWN-radial from the deck.
-		leg.position = plank.position + local_basis * Vector3(side, -1.45, 0)
+		leg.position = plank.position + local_basis * Vector3(side, -1.81, 0)
 		leg.basis = local_basis
 		capitol.add_child(leg)
 
@@ -451,6 +455,10 @@ static func _pier_head(capitol: Node3D, anchor: Vector3, dir: Vector3) -> void:
 	var z_axis: Vector3 = east.cross(up).normalized()
 	head.basis = capitol.basis.inverse() * Basis(east, up, z_axis)
 	_box(head, Vector3(0, 0.15, 0), Vector3(3.4, 0.25, 4.2), _TIMBER)
+	# Seabed piles: the landing stands on four driven piles, not air.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(head, Vector3(sx * 1.35, -1.3, sz * 1.7), Vector3(0.26, 2.9, 0.26), _DARK)
 	# Deck dress: caulk seams, edge beams and corner bollards.
 	for z in [-1.4, -0.7, 0.0, 0.7, 1.4]:
 		_box(head, Vector3(0.22, 0.281, z), Vector3(2.9, 0.02, 0.035), _DARK)
@@ -548,8 +556,6 @@ static func _monolith_detail(plinth: Node3D, shaft: Node3D, capstone: Node3D) ->
 ## face, bronze banding and tile roof (the Concord's marker metal -- the
 ## same tint family the signs read). Stone and timber carry the village
 ## grain tiles triplanar in local metres.
-## The city beat constants: the pier steps ~120 m each seaward.
-const CAPITOL_FLAT_OUT_STEP: float = 0.006
 static var _STONE: StandardMaterial3D = _make_mat(Color(0.58, 0.56, 0.52), "stone", 2.4)
 static var _MONO: StandardMaterial3D = _make_mat(Color(0.34, 0.35, 0.38), "stone", 2.8)
 static var _BRONZE: StandardMaterial3D = _make_mat(Color(0.60, 0.42, 0.22))

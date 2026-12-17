@@ -22,23 +22,17 @@
 ##     every carried body carries the "deck_rides" anchor meta (the
 ##     player's snap law honors it; the roster clears it on step-off).
 ##
-## The pier-end dir mirrors entities/capitol_monolith.gd's pier law
-## (the capitol bearing walked seaward around the same south axis) so
-## the visible berth IS the pier the route declares. RefCounted
+## The pier-end dir is TerrainGen's pier law (pier_berth_dir: alongside
+## the pier head) so the visible berth IS the pier the route declares. RefCounted
 ## builder (static build()), no autoload, no class_name.
 extends RefCounted
 
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
-const CapitolMonolith = preload("res://entities/capitol_monolith.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
 const BodyFinish = preload("res://core/world/body_finish.gd")
 
 # Seamless grain tiles (scripts/gen_village_textures.py); read-only here.
 const TEX_DIR: String = "res://data/textures/village/"
-
-# The pier walk mirrors CapitolMonolith's pier law (six seaward steps
-# land the pier head; the boat berths its water face).
-const CAPITOL_PIER_STEPS: int = 6
 
 # The pans-side berthing flank: the PansMonolith's own moor step
 # (the same south-axis beat keeps the two laws one dialect).
@@ -47,13 +41,11 @@ const PAN_MOOR_STEP: float = 0.004
 # The hull draft: the float height ABOVE the water line.
 const FLOAT_LIFT: float = 0.45
 
-# The pier berth (the clip tune, v12): the hull's keel bottoms at the
-# berth origin MINUS 0.55 (the 1.1 m belly box), and the pier head's
-# deck top rides at walk + 1.125 (the head origin lift 0.85 + its
-# plate at +0.15 with half-thickness 0.125) -- so the lift must stay
-# at or past 1.675 + a walking margin (the old 1.7 left 2.5 cm: the
-# berthed hull clipped the boards at every wave of the walk law).
-const PIER_BERTH_LIFT: float = 2.0
+# The pier berth: the ferry now ties up ALONGSIDE the pier head over open
+# water (TerrainGen.pier_berth_dir), so she floats on the same sea line as
+# the rest of her lane -- no lift above the water. Her deck top sits
+# ~0.27 m above the head boards (a step up at the gangway).
+const PIER_BERTH_LIFT: float = FLOAT_LIFT
 
 # The pans moor (the far end's berth, v12): the runner ties off at
 # the mooring flank in the shallows -- beached lightly, keel just at
@@ -78,12 +70,8 @@ const RIDER_ANCHOR: String = "deck_rides"
 
 ## Route dirs (precomputed once): [pier_dir, pans_moor_dir].
 static func lane_dirs() -> Array:
-	var cap_dir: Vector3 = TerrainGen.capitol_plaza_dir()
+	var pier_dir: Vector3 = TerrainGen.pier_berth_dir()
 	var spawn_dir: Vector3 = TerrainGen.SPAWN_CENTER
-	var south_axis: Vector3 = cap_dir.cross(spawn_dir).normalized()
-	var pier_dir: Vector3 = cap_dir
-	for _s in range(CAPITOL_PIER_STEPS):
-		pier_dir = pier_dir.rotated(south_axis, CapitolMonolith.CAPITOL_FLAT_OUT_STEP).normalized()
 	var pans_dir: Vector3 = TerrainGen.sun_pans_dir().normalized()
 	var pans_south: Vector3 = spawn_dir.cross(pans_dir).normalized()
 	var pans_moor: Vector3 = pans_dir.rotated(pans_south, PAN_MOOR_STEP).normalized()
@@ -476,7 +464,7 @@ static func _hull_detail(vessel: Node3D) -> void:
 			_box(g, Vector3(sx * 1.44, 0.95, z), Vector3(0.07, 0.4, 0.07), _MAST)
 		_box(g, Vector3(sx * 1.44, 1.12, 0), Vector3(0.035, 0.035, 8.6), _ROPE)
 	# Rudder blade and tiller at the stern.
-	_box(g, Vector3(0.0, -0.15, -6.42), Vector3(0.14, 1.5, 0.62), _DARK)
+	_box(g, Vector3(0.0, 0.08, -6.42), Vector3(0.14, 1.1, 0.62), _DARK)
 	_box(g, Vector3(0.0, 1.05, -5.85), Vector3(0.08, 0.08, 1.1), _MAST)
 
 

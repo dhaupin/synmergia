@@ -52,7 +52,7 @@ const KEYCAP := "^\\[[A-Za-z][A-Za-z0-9]?\\]$"
 ## not the run), which is exactly what happened when this file's four round-104
 ## legs were first run against the old bar: they errored, printed no FAIL, and
 ## the run said `46 passed, 0 failed`. The floor makes that silence a failure.
-const MIN_CHECKS: int = 80
+const MIN_CHECKS: int = 120
 
 var _pass := 0
 var _fail := 0
@@ -68,9 +68,13 @@ func _initialize() -> void:
 	await _leg_mounted_rows()
 	await _leg_text_scale()
 	await _leg_avatar_icon()
+	await _leg_quiet_closed_start()
 	await _leg_visible_rect()
 	await _leg_tap_floor()
 	await _leg_safe_area()
+	await _leg_row_seat()
+	await _leg_seat_animation()
+	await _leg_hidden_rows()
 	await _leg_live_rows()
 	await _leg_last_row_reachable()
 	await _leg_live_glass()
@@ -121,6 +125,29 @@ func _rows() -> Array:
 		if child is Button:
 			out.append(child)
 	return out
+
+
+## The heights of the children the list really draws, in order.
+func _visible_heights(items: Node) -> Array:
+	var out: Array = []
+	for child in items.get_children():
+		if child is Control and (child as Control).visible:
+			out.append((child as Control).get_combined_minimum_size().y)
+	return out
+
+
+## The index of the child a cut at `cut` slices through, or -1 when the cut
+## lands in a gap or on a child's own edge.
+func _cut_child(heights: Array, gap: float, cut: float) -> int:
+	var y := 0.0
+	for i in heights.size():
+		if i > 0:
+			y += gap
+		var bottom: float = y + float(heights[i])
+		if cut > y + 0.001 and cut < bottom - 0.001:
+			return i
+		y = bottom
+	return -1
 
 
 ## 1. A row's own width floor is its label plus padding, never a constant.
@@ -180,21 +207,37 @@ func _leg_panel_width() -> void:
 
 
 ## 3. The list's height: the cap never leaves the frame, and a scrolling list
-##    ends on a whole row.
+##    ends on the bottom edge of a whole child -- never inside a row, even with
+##    the rows' xs separation and a separator in the list.
 func _leg_list_height() -> void:
 	var script: Script = load(BAR_SCRIPT)
 	if script == null:
 		return
+	var gap: float = UIStyles.space("xs")
+	var heights: Array = []
+	for i in 40:
+		heights.append(48.0)
 	for size in SIZES:
 		var top := 76.0
 		var cap: float = script.menu_cap(size.y, top)
-		var h: float = script.list_height(1000.0, 48.0, cap)
+		var h: float = script.list_height_for(heights, gap, cap)
 		var bottom: float = top + h
 		print("measured: %dx%d -> cap %.1f px, list %.1f px, bottom edge %.1f"
 			% [int(size.x), int(size.y), cap, h, bottom])
 		_check(bottom <= size.y, "the list fits inside %dx%d (bottom %.1f <= %.1f)"
 			% [int(size.x), int(size.y), bottom, size.y])
-		_check(fmod(h, 48.0) < 0.01, "the scrolling list ends on a whole row (%.1f px)" % h)
+		_check(h <= cap + 0.01, "%dx%d: the list never exceeds the cap (%.1f <= %.1f)"
+			% [int(size.x), int(size.y), h, cap])
+		_check(_cut_child(heights, gap, h) == -1,
+			"%dx%d: the cut lands in a gap or on a child's edge (cut %.1f, sliced child %d)"
+				% [int(size.x), int(size.y), h, _cut_child(heights, gap, h)])
+	# THE RED PROOF: the old whole-48 snap ignored the 4 px separation. On the
+	# 1024x600 cap of 512 it answered 480, which cuts 12 px into row 9 (rows
+	# start every 52 px: row 9 spans 468..516).
+	var old_h: float = minf(float(int(floor(512.0 / 48.0))) * 48.0, 512.0)
+	_check(old_h == 480.0, "the old whole-48 snap answered 480 px on a 512 px cap (%.1f)" % old_h)
+	_check(_cut_child(heights, gap, old_h) == 9,
+		"the old snap sliced row 9 (sliced child %d)" % _cut_child(heights, gap, old_h))
 	# The old floor: maxf(300, ...) claimed 300 px under a bar at 76 on a 360 px
 	# canvas, i.e. 16 px off the frame. The law must refuse that.
 	var short_cap: float = script.menu_cap(360.0, 76.0)
@@ -202,8 +245,17 @@ func _leg_list_height() -> void:
 		% [short_cap, 360.0 - 76.0])
 	_check(short_cap < 300.0, "the old 300 px floor is refused on a 360 px canvas (%.1f < 300)" % short_cap)
 	# A list shorter than the cap keeps its own height: no invented gap.
-	_check(is_equal_approx(script.list_height(120.0, 48.0, 518.0), 120.0), "a short list keeps its own height")
-	_check(is_equal_approx(script.list_height(1000.0, 0.0, 518.0), 518.0), "a zero row height falls back to the cap")
+	_check(is_equal_approx(script.list_height_for([48.0, 48.0, 48.0], gap, 518.0), 152.0),
+		"a short list keeps its own height (152 px)")
+	# A separator is a child too: the walk uses its real height.
+	var with_sep: Array = [48.0, 48.0, 8.0, 48.0]
+	var sep_h: float = script.list_height_for(with_sep, gap, 100.0)
+	_check(is_equal_approx(sep_h, 100.0), "a separator under the cap is shown whole (%.1f)" % sep_h)
+	_check(_cut_child(with_sep, gap, sep_h) == -1, "the cut beside the separator lands in a gap")
+	# A first child taller than the cap is clipped to the cap, never zero.
+	_check(is_equal_approx(script.list_height_for([700.0], gap, 518.0), 518.0),
+		"a first child taller than the cap is clipped to it (518 px)")
+	_check(is_equal_approx(script.list_height_for([], gap, 518.0), 0.0), "an empty list answers zero")
 
 
 ## 4. The mounted bar: every built row really fits its own label.
@@ -283,6 +335,30 @@ func _leg_avatar_icon() -> void:
 				keycaps += 1
 				print("FAIL detail: bare keycap text %s on %s" % [text, child.name])
 	_check(keycaps == 0, "the bar publishes no bare keycap (%d)" % keycaps)
+
+
+## 14. BOOT IS QUIET. The panel is born closed and transparent, and a closed
+##     menu ignores a second close: no 0.1 s flash of the whole list and no
+##     deferred focus grab on the menu button at world entry.
+func _leg_quiet_closed_start() -> void:
+	await _mount()
+	if _bar == null:
+		return
+	var panel: Control = _bar.get("_expanded_panel")
+	_check(panel != null, "the expanded panel exists at boot")
+	if panel == null:
+		return
+	_check(not panel.visible, "the expanded panel starts hidden")
+	_check(is_equal_approx(panel.modulate.a, 0.0),
+		"the expanded panel starts transparent (alpha %.2f)" % panel.modulate.a)
+	_check(not bool(_bar.get("_is_expanded")), "the menu starts closed")
+	var menu_btn := _bar.find_child("menu_button", true, false) as Button
+	_check(menu_btn != null and menu_btn.text == "Menu", "the menu chip starts reading 'Menu'")
+	_bar.hide_expanded()
+	await process_frame
+	_check(not panel.visible and is_equal_approx(panel.modulate.a, 0.0),
+		"closing an already closed menu changes nothing (alpha %.2f)" % panel.modulate.a)
+	_check(menu_btn != null and menu_btn.text == "Menu", "the chip still reads 'Menu'")
 
 
 ## 7. The built panel is inside the visible frame, and its rows are inside the
@@ -414,6 +490,177 @@ func _leg_safe_area() -> void:
 			and absf(phone_seat.y - (moved.w + 8.0)) < 0.01,
 		"the panel sits under the moved strip, inset on the left (%.1f, %.1f)"
 			% [phone_seat.x, phone_seat.y])
+
+
+## 13. THE ROW SEAT. The inner row is inset on BOTH sides by the safe area; the
+##     old width expression added the right inset and pushed Setup past the
+##     safe edge on a landscape notch.
+func _leg_row_seat() -> void:
+	var script: Script = load(BAR_SCRIPT)
+	if script == null:
+		return
+	var zero: Rect2 = script.row_seat(Vector4.ZERO, CANVAS.x, 48.0)
+	_check(is_equal_approx(zero.position.x, 8.0) and is_equal_approx(zero.size.x, CANVAS.x - 16.0),
+		"a zero inset keeps the row's old seat (x %.1f, w %.1f)" % [zero.position.x, zero.size.x])
+	var side := Vector4(10.0, 0.0, 10.0, 0.0)
+	var box: Rect2 = script.row_seat(side, 800.0, 70.4)
+	print("measured: 10 px side insets on an 800 px canvas -> row %s, right edge %.1f" % [str(box), box.end.x])
+	_check(is_equal_approx(box.position.x, 8.0 + 10.0), "the row starts at the inset (x %.1f)" % box.position.x)
+	_check(box.end.x <= 800.0 - 10.0 - 8.0 + 0.01,
+		"the row stops inside the right safe edge (%.1f <= 782.0)" % box.end.x)
+	var old_right: float = 8.0 + (800.0 - 10.0 + 10.0 - 16.0)
+	_check(old_right > 800.0 - 10.0 - 8.0,
+		"the old row seat really crossed the safe edge (%.1f > 782.0)" % old_right)
+	var src: String = FileAccess.get_file_as_string(BAR_SCRIPT)
+	_check(src.contains("row_seat(") and not src.contains("- inset.x + inset.z"),
+		"the bar seats its row through the law, not the crossed-side expression")
+
+
+## 15. THE SEAT TWEEN. Open and close slide to the SEAT law's y, not the old
+##     hard-coded 76/68 (which pulled a notched panel up over the notch). At
+##     the headless zero inset the numbers still answer 76 and 68.
+func _leg_seat_animation() -> void:
+	await _mount()
+	if _bar == null:
+		return
+	var script: Script = load(BAR_SCRIPT)
+	var panel: Control = _bar.get("_expanded_panel")
+	if panel == null:
+		return
+	var want_seat: float = script.panel_seat(UIStyles.safe_insets(), _bar.chip_size()).y
+	_check(is_equal_approx(float(_bar.call("_panel_seat_y")), want_seat),
+		"the bar's cap top is the seat law's y (%.1f == %.1f)" % [float(_bar.call("_panel_seat_y")), want_seat])
+	_bar.hide_expanded()
+	await create_timer(0.4).timeout
+	_check(not panel.visible, "the menu closes")
+	_check(is_equal_approx(panel.offset_top, want_seat - 8.0),
+		"the closed panel rests one gap above its seat (%.1f == %.1f)" % [panel.offset_top, want_seat - 8.0])
+	_bar.show_expanded()
+	await create_timer(0.45).timeout
+	_check(panel.visible and is_equal_approx(panel.modulate.a, 1.0),
+		"the menu opens fully visible (alpha %.2f)" % panel.modulate.a)
+	_check(is_equal_approx(panel.offset_top, want_seat),
+		"the opened panel rests on the seat law's y (%.1f == %.1f)" % [panel.offset_top, want_seat])
+	_bar.hide_expanded()
+	await create_timer(0.45).timeout
+	_check(not panel.visible and is_equal_approx(panel.modulate.a, 0.0)
+			and is_equal_approx(panel.offset_top, want_seat - 8.0),
+		"closing returns the panel to the closed seat (%.1f)" % panel.offset_top)
+	# A close inside the 0.15 s open animation: the stale open tween must not
+	# keep writing offset_top after the close.
+	_bar.show_expanded()
+	await process_frame
+	_bar.hide_expanded()
+	await create_timer(0.45).timeout
+	_check(not panel.visible and is_equal_approx(panel.offset_top, want_seat - 8.0),
+		"closing mid-open still lands on the closed seat (%.1f)" % panel.offset_top)
+	var src: String = FileAccess.get_file_as_string(BAR_SCRIPT)
+	_check(src.contains("_panel_seat_y()") and not src.contains("\"offset_top\", 76")
+			and not src.contains("\"offset_top\", 68"),
+		"the open/close tweens slide to the seat law, not a literal 76/68")
+	_check(not src.contains("menu_cap(get_viewport_rect().size.y, _expanded_panel.offset_top"),
+		"the list cap no longer reads the animated offset_top")
+	# The notched case the literal broke: a 40 px notch on an 800x360 window is
+	# 64 canvas units; the seat moves to 162.4 and the cap follows it.
+	var notch: Vector4 = UIStyles.safe_insets_px(Rect2(0.0, 40.0, 800.0, 320.0), Vector2(800, 360), CANVAS)
+	var notched_seat: float = script.panel_seat(notch, 70.4).y
+	_check(absf(notched_seat - 162.4) < 0.05, "a 64-unit top notch seats the panel at 162.4 (%.1f)" % notched_seat)
+	_check(notched_seat > 76.0 + 64.0, "the old literal 76 put the panel under the notch (seated at %.1f)" % notched_seat)
+	var notched_cap: float = script.menu_cap(720.0, notched_seat, 70.4)
+	var heights: Array = []
+	for i in 20:
+		heights.append(70.4)
+	var list_h: float = script.list_height_for(heights, UIStyles.space("xs"), notched_cap)
+	_check(notched_seat + list_h <= 720.0,
+		"the notched list still ends inside the frame (%.1f <= 720)" % (notched_seat + list_h))
+	_check(notched_cap < script.menu_cap(720.0, 76.0, 70.4),
+		"the seat lowers the cap (%.1f < %.1f)" % [notched_cap, script.menu_cap(720.0, 76.0, 70.4)])
+
+
+## 16. HIDDEN ROWS ARE NOT LISTED. Admin/Debug are hidden for a normal player:
+##     a hidden row is not laid out by the container, so it must not count in
+##     the list height, must not widen the panel, and showing it again must
+##     re-fit both.
+func _leg_hidden_rows() -> void:
+	await _mount()
+	if _bar == null:
+		return
+	var script: Script = load(BAR_SCRIPT)
+	var items: Node = _bar.get("_menu_items")
+	var frame: Control = _bar.get("_expanded_scroll")
+	var panel: Control = _bar.get("_expanded_panel")
+	_check(items != null and frame != null and panel != null, "the mounted menu exposes its list, frame and panel")
+	if items == null or frame == null or panel == null:
+		return
+	_bar.update_admin_debug_visibility(false, false)
+	await process_frame
+	var gap: float = UIStyles.space("xs")
+	var admin: Button = items.get_node_or_null("menu_item_admin_panel") as Button
+	var debug: Button = items.get_node_or_null("menu_item_debug_panel") as Button
+	_check(admin != null and debug != null, "the Admin and Debug rows exist")
+	if admin == null or debug == null:
+		return
+	_check(not admin.visible and not debug.visible, "a normal player sees neither Admin nor Debug")
+	var visible_sum := 0.0
+	var visible_count := 0
+	var all_sum := 0.0
+	var all_count := 0
+	for child in items.get_children():
+		if not (child is Control):
+			continue
+		var h: float = (child as Control).get_combined_minimum_size().y
+		all_sum += h
+		all_count += 1
+		if (child as Control).visible:
+			visible_sum += h
+			visible_count += 1
+	var want_content: float = visible_sum + maxf(0.0, visible_count - 1) * gap
+	var all_content: float = all_sum + maxf(0.0, all_count - 1) * gap
+	var got_content: float = float(_bar.call("_list_content_height"))
+	print("measured: visible content %.1f px (%d children), with hidden rows %.1f px"
+		% [got_content, visible_count, all_content])
+	_check(is_equal_approx(got_content, want_content),
+		"the list height counts only the drawn children (%.1f == %.1f)" % [got_content, want_content])
+	_check(got_content < all_content,
+		"the hidden rows are really excluded (%.1f < %.1f)" % [got_content, all_content])
+	var cap: float = script.menu_cap(_bar.get_viewport_rect().size.y, _bar.call("_panel_seat_y"), _bar.row_height())
+	var want_list: float = script.list_height_for(_visible_heights(items), gap, cap)
+	_check(is_equal_approx(frame.custom_minimum_size.y, want_list),
+		"the scroll frame follows the visible list (%.1f == %.1f)" % [frame.custom_minimum_size.y, want_list])
+	var before: float = frame.custom_minimum_size.y
+	var before_w: float = panel.custom_minimum_size.x
+	_bar.update_admin_debug_visibility(true, true)
+	await process_frame
+	_check(admin.visible and debug.visible, "a moderator sees the Admin and Debug rows")
+	var grown: float = float(_bar.call("_list_content_height")) - got_content
+	var want_grow: float = 2.0 * (48.0 + gap)
+	_check(absf(grown - want_grow) < 0.5,
+		"showing both rows grows the content by two rows and two gaps (%.1f == %.1f)" % [grown, want_grow])
+	var cap2: float = script.menu_cap(_bar.get_viewport_rect().size.y, _bar.call("_panel_seat_y"), _bar.row_height())
+	_check(is_equal_approx(frame.custom_minimum_size.y, script.list_height_for(_visible_heights(items), gap, cap2)),
+		"the scroll frame re-solves after the rows appear (%.1f)" % frame.custom_minimum_size.y)
+	# A hidden row must not widen the panel either; the same row shown does.
+	_bar.update_admin_debug_visibility(false, false)
+	await process_frame
+	admin.text = "Admin Panel With A Very Long Label That Nobody Should See"
+	_bar.call("_refit_rows")
+	_check(not admin.visible and is_equal_approx(panel.custom_minimum_size.x, before_w),
+		"a long HIDDEN row does not widen the panel (%.1f == %.1f)" % [panel.custom_minimum_size.x, before_w])
+	_bar.update_admin_debug_visibility(true, false)
+	await process_frame
+	var wide_w: float = panel.custom_minimum_size.x
+	_check(wide_w > before_w, "the same row shown widens the panel (%.1f > %.1f)" % [wide_w, before_w])
+	_check(wide_w >= script.row_fit_width(admin),
+		"the widened panel holds the long row (%.1f >= %.1f)" % [wide_w, script.row_fit_width(admin)])
+	# Restore the authored row and the normal-player visibility.
+	admin.text = "Admin Panel"
+	_bar.update_admin_debug_visibility(false, false)
+	await process_frame
+	_check(not admin.visible and not debug.visible, "the rows hide again")
+	_check(is_equal_approx(panel.custom_minimum_size.x, before_w),
+		"the panel returns to its normal width (%.1f == %.1f)" % [panel.custom_minimum_size.x, before_w])
+	_check(is_equal_approx(frame.custom_minimum_size.y, before),
+		"the list returns to its normal height (%.1f == %.1f)" % [frame.custom_minimum_size.y, before])
 
 
 ## 10. THE MOUNTED BAR uses the live law: every row is the live height, and the
