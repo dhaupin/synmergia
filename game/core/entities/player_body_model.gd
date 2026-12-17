@@ -16,6 +16,8 @@
 extends RefCounted
 class_name PlayerBodyModel
 
+const BodyFinish = preload("res://core/world/body_finish.gd")
+
 ## Every model asset lives in this tree (prd-models sec 2.4); a path
 ## outside it is drift, and the registry refuses it by name.
 const MODEL_ROOT: String = "res://data/models/"
@@ -108,6 +110,9 @@ static func mount_record(parent: Node3D, model: ModelData) -> Dictionary:
 	parent.add_child(root)
 	inst.name = model.id
 	root.add_child(inst)
+	# THE BODY FINISH: albedo lift + fresnel rim + the body light layer, so the
+	# camera-facing (shadow) side reads as a figure, not a black box.
+	BodyFinish.finish(inst)
 	# The model's own forward is -Z once mounted (every entity in this
 	# game faces -Z), so the body does not arrive running backwards.
 	root.rotation.y = PI

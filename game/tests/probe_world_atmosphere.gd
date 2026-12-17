@@ -6,7 +6,7 @@
 ## GPU -- an Environment is a data object and SkyLaw is a pure function of the
 ## sky phase, so every claim is checkable headlessly.
 ##
-##   S1  the dome      a Sky with a ProceduralSkyMaterial, sky-lit ambient and
+##   S1  the dome      a Sky with SkyLaw's own sky shader, sky-lit ambient and
 ##                     sky reflections (a flat BG_COLOR background is the bug).
 ##   S2  the haze      exponential fog, tuned so the near view stays clear and
 ##                     the horizon reads as air (numeric, not vibes).
@@ -44,13 +44,17 @@ func _run() -> void:
 	var mat = sky.sky_material if sky != null else null
 	_check("S1 background is the SKY (not a flat colour)",
 			e.background_mode == Environment.BG_SKY)
-	_check("S1 the dome carries a procedural sky material",
-			mat is ProceduralSkyMaterial)
+	_check("S1 the dome carries SkyLaw's sky shader",
+			mat is ShaderMaterial and mat.shader == SkyLaw.SKY_SHADER)
 	_check("S1 ambient + reflections are sky-lit",
 			e.ambient_light_source == Environment.AMBIENT_SOURCE_SKY \
 			and e.reflected_light_source == Environment.REFLECTION_SOURCE_SKY)
-	_check("S1 the sky sun is sized to the authored disc (3.2 deg)",
-			mat is ProceduralSkyMaterial and absf(mat.sun_angle_max - 3.2) < 0.01)
+	var high_clouds: Variant = mat.get_shader_parameter("u_clouds") if mat is ShaderMaterial else null
+	var low_mat: ShaderMaterial = SkyLaw.build_environment(QualityTier.LOW).sky.sky_material
+	_check("S1 HIGH paints clouds, LOW pays nothing for them (%.2f vs %.2f)" % [
+			float(high_clouds) if high_clouds != null else -1.0, float(low_mat.get_shader_parameter("u_clouds"))],
+			high_clouds != null and float(high_clouds) > 0.2 \
+			and float(low_mat.get_shader_parameter("u_clouds")) == 0.0)
 
 	# S2: the haze, as numbers. Transmittance = exp(-density * metres).
 	var d: float = e.fog_density
@@ -76,15 +80,25 @@ func _run() -> void:
 			noon.ambient_light_energy, night.ambient_light_energy],
 			noon.ambient_light_energy > night.ambient_light_energy + 0.2)
 	_check("S3 the zenith follows the same ramp",
-			noon_mat.sky_top_color.get_luminance() > night_mat.sky_top_color.get_luminance() + 0.1)
-	_check("S3 dusk is warmer than noon (r-b %.2f vs %.2f)" % [
-			dusk.sky.sky_material.sky_horizon_color.r - dusk.sky.sky_material.sky_horizon_color.b,
-			noon_mat.sky_horizon_color.r - noon_mat.sky_horizon_color.b],
-			(dusk.sky.sky_material.sky_horizon_color.r - dusk.sky.sky_material.sky_horizon_color.b) \
-			> (noon_mat.sky_horizon_color.r - noon_mat.sky_horizon_color.b))
+			(noon_mat.get_shader_parameter("u_top_color") as Color).get_luminance() \
+			> (night_mat.get_shader_parameter("u_top_color") as Color).get_luminance() + 0.1)
+	var dusk_h: Color = dusk.sky.sky_material.get_shader_parameter("u_horizon_color")
+	var noon_h: Color = noon_mat.get_shader_parameter("u_horizon_color")
+	_check("S3 dusk is warmer than noon (r-b %.2f vs %.2f)" % [dusk_h.r - dusk_h.b, noon_h.r - noon_h.b],
+			(dusk_h.r - dusk_h.b) > (noon_h.r - noon_h.b))
+	# The clock's sunset band peaks where dusk_factor does (~0.47), between high
+	# day and the night: a sunset cloud keeps its amber, deep night goes slate.
+	var sunset: Environment = SkyLaw.build_environment(QualityTier.HIGH)
+	SkyLaw.apply(sunset, 0.47)
+	var sunset_cloud: Color = sunset.sky.sky_material.get_shader_parameter("u_cloud_color")
+	var night_cloud: Color = night.sky.sky_material.get_shader_parameter("u_cloud_color")
+	_check("S3 cloud paint follows the same ramp (sunset amber %.2f > blue %.2f, night slate %.2f)" % [
+			sunset_cloud.r, sunset_cloud.b, night_cloud.r],
+			sunset_cloud.r > sunset_cloud.b and sunset_cloud.r > night_cloud.r + 0.3)
 	SkyLaw.apply(noon, 0.25)
 	_check("S3 apply() is idempotent (no per-frame drift)",
-			absf(noon_mat.sky_top_color.g - noon_mat.sky_top_color.g) < 0.0001 \
+			(noon_mat.get_shader_parameter("u_top_color") as Color).is_equal_approx(noon_mat.get_shader_parameter("u_top_color")) \
+			and absf(float(noon_mat.get_shader_parameter("u_night")) - SkyLaw.night_factor(0.25)) < 0.0001 \
 			and absf(noon.ambient_light_energy - SkyLaw.ambient_energy(0.25)) < 0.0001)
 	_check("S3 the day curve is a curve (noon %.2f, night %.2f)" % [
 			SkyLaw.day_factor(0.25), SkyLaw.day_factor(0.75)],
