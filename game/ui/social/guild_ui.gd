@@ -25,7 +25,7 @@ var _members_list: ItemList
 var _pending_list: ItemList
 var _members_empty: CenterContainer
 var _members_info: Label
-var _pending_empty: Label
+var _pending_empty: CenterContainer
 var _invite_btn: Button
 var _create_btn: Button
 var _leave_btn: Button
@@ -265,12 +265,11 @@ func _setup_invites_tab() -> void:
 	_pending_list.custom_minimum_size.y = 150
 	vbox.add_child(_pending_list)
 
-	_pending_empty = Label.new()
-	_pending_empty.text = "No pending invites."
-	_pending_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# text_secondary, not text_disabled: this is an empty-state sentence to read,
-	# not a disabled control (the dim disabled ink read as a broken row).
-	_pending_empty.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	# The same titled card the Members tab uses, not a lone sentence at the
+	# top of a blank list.
+	_pending_empty = _make_empty_state("No pending invites",
+		"Invite a player to this guild to see them here.")
+	_pending_empty.visible = false
 	vbox.add_child(_pending_empty)
 
 	var btn_row := HBoxContainer.new()
@@ -279,6 +278,7 @@ func _setup_invites_tab() -> void:
 	_invite_btn = Button.new()
 	_invite_btn.text = "Invite Player"
 	_invite_btn.theme_type_variation = "PrimaryButton"
+	_invite_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_invite_btn.pressed.connect(_on_invite_player)
 	btn_row.add_child(_invite_btn)
 

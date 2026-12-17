@@ -140,12 +140,27 @@ func _run() -> void:
 	root.add_child(panel)
 	panel.open(YOUNG)
 	await process_frame
-	var rows_box: Node = panel.get_node_or_null("Panel/Main/Rows")
+	# The vault list rides a scroll body now (the board stays 460x520 and the
+	# rows scroll inside it), so the rows box is found through the shell.
+	var rows_box: Node = panel.find_child("Rows", true, false)
 	_check("the vault panel built its SKU rows", rows_box != null and rows_box.get_child_count() > 0,
 		"rows=%d" % (rows_box.get_child_count() if rows_box != null else -1))
 	if rows_box == null:
 		_finish()
 		return
+	# The board stays inside the frame and the list scrolls: the old column
+	# grew the panel to 1179 px on a 1280x720 canvas and cut every row past
+	# the fold.
+	var vault_scroll: ScrollContainer = panel.find_child("VaultScroll", true, false) as ScrollContainer
+	var vault_board: Control = panel.get_panel()
+	# The authored canvas is 1280x720; a headless host reports a taller window,
+	# so the law is measured against the canvas the game really draws in.
+	var canvas_h: float = 720.0
+	var board_min_h: float = vault_board.get_combined_minimum_size().y if vault_board != null else -1.0
+	_check("the vault board fits the 720 canvas and its rows ride a scroll body",
+		vault_board != null and vault_scroll != null and vault_scroll.is_ancestor_of(rows_box)
+			and board_min_h <= canvas_h + 0.5,
+		"board_min_h=%.1f canvas_h=%.1f scroll=%s" % [board_min_h, canvas_h, str(vault_scroll != null)])
 	var chip_row: Node = rows_box.get_node_or_null("Sku_%s" % LOCKED_SKU)
 	var buy_row: Node = rows_box.get_node_or_null("Sku_%s" % OPEN_SKU)
 	_check("the locked row is named for its SKU", chip_row != null)

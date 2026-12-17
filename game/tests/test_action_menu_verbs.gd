@@ -193,6 +193,40 @@ func _run() -> void:
 	_check(Rect2(Vector2.ZERO, canvas).encloses(Rect2(stuck, menu_size)),
 		"a panel covering the frame leaves the menu inside it (%s)" % str(stuck))
 
+	print("--- a menu stays inside the canvas when the frame resizes ---")
+	# The browser frame at 1280x720 showed a Town Guard menu cut at the bottom:
+	# it opened while the canvas was tall (a portrait window) and the canvas
+	# shrank back with no re-place. The menu listens to the viewport's own
+	# size_changed and places again from the pointer.
+	var prev_size: Vector2i = root.size
+	root.size = Vector2i(1280, 1400)
+	await process_frame
+	var frame_menu: Control = MenuLib.new()
+	root.add_child(frame_menu)
+	await process_frame
+	frame_menu.show_menu(Vector2(748, 1240), "stray_ankh", Entity.EntityType.OBJECT)
+	await process_frame
+	var frame_items: VBoxContainer = frame_menu.get("_menu_items")
+	for i in range(8):
+		var row := Button.new()
+		row.text = "Option %d" % (i + 1)
+		row.custom_minimum_size = Vector2(260, 44)
+		frame_items.add_child(row)
+	var frame_panel: Control = frame_menu.get_node_or_null("Panel")
+	await process_frame
+	await process_frame
+	root.size = Vector2i(1280, 720)
+	for i in range(4):
+		await process_frame
+	var frame_rect: Rect2 = frame_panel.get_global_rect() if frame_panel != null else Rect2()
+	_check(frame_panel != null and frame_rect.end.y <= 720.5,
+		"after the canvas shrinks the menu stays inside it (%s)" % str(frame_rect))
+	_check(frame_panel != null and frame_rect.end.y >= 700.0,
+		"and it sits at the bottom edge, not off the top (%s)" % str(frame_rect))
+	frame_menu.queue_free()
+	root.size = prev_size
+	await process_frame
+
 	# The menu is not always a child of a CanvasLayer: the target frame's own
 	# menu is its child, so a LOCAL write landed at frame origin + answer
 	# (measured (628, 298) drawn at (1068, 406), i.e. under the bag).

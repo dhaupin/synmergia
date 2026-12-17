@@ -99,6 +99,7 @@ func _initialize() -> void:
 	_test_dead_write_gate()
 	_test_unique_labels()
 	_test_categories()
+	_test_scroll_hint()
 	_finish()
 
 
@@ -402,6 +403,33 @@ func _test_categories() -> void:
 		_ok("Category %s has content" % str(cats.find_key(id)),
 			container != null and container.get_child_count() > 0,
 			"%d children" % (container.get_child_count() if container != null else -1))
+
+
+## 7. SCROLL HINT -- the overflow arrow is a compact centred chip, not a
+## full-width bar. A full-width Button with one letter in the middle read as a
+## broken dropdown across the bottom of Settings (1280x720 frame).
+func _test_scroll_hint() -> void:
+	print("--- the scroll hint is a compact centred chip ---")
+	var frame: Node = _panel.find_child("CategoryScroll", true, false)
+	_ok("the settings body rides a ScrollFrame", frame != null)
+	if frame == null:
+		return
+	var down: Button = null
+	for child in frame.get_children():
+		if child is Button and String((child as Button).text) == "v":
+			down = child as Button
+			break
+	_ok("the down hint exists", down != null)
+	if down == null:
+		return
+	_ok("the down hint is bounded in width (not a full-width bar)",
+		down.custom_minimum_size.x > 0.0 and down.custom_minimum_size.x <= 96.0,
+		"min width %.0f" % down.custom_minimum_size.x)
+	_ok("the down hint is centred, not stretched",
+		down.size_flags_horizontal == Control.SIZE_SHRINK_CENTER,
+		"flags %d" % down.size_flags_horizontal)
+	_ok("the down hint is a quiet ghost chip",
+		down.theme_type_variation == "GhostButton", down.theme_type_variation)
 
 
 func _finish() -> void:

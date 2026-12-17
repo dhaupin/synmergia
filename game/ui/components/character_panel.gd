@@ -537,10 +537,14 @@ func _create_inventory_slot(index: int) -> PanelContainer:
 	slot.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "none", "xs"))
 
-	# Slot number
+	# Slot number, in the BOTTOM-LEFT corner. A PanelContainer lays its child
+	# out itself, so the anchor preset alone did nothing and the caption sat at
+	# the top-left; the expand flag plus bottom alignment is what puts it at
+	# the foot of the cell where it was meant to read.
 	var num := Label.new()
 	num.text = str(index + 1)
-	num.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	num.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	num.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	num.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	num.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	slot.add_child(num)

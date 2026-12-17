@@ -55,6 +55,10 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	_update_arrows()
 
+## The hint is a small CHIP, centred under (or over) the body. A full-width
+## Button with one letter in the middle read as a broken dropdown across the
+## bottom of Settings (1280x720 frame), not as a scroll hint. The GhostButton
+## variation keeps it quiet until hover; the glyph stays the affordance.
 func _make_arrow_btn(label_text: String) -> Button:
 	var btn := Button.new()
 	btn.text = label_text
@@ -67,9 +71,11 @@ func _make_arrow_btn(label_text: String) -> Button:
 		"Show more content" if label_text == "v" else "Show earlier content",
 		Control.FOCUS_NONE
 	)
-	btn.custom_minimum_size = Vector2(0, 26)
+	btn.theme_type_variation = "GhostButton"
+	btn.custom_minimum_size = Vector2(56, 24)
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("small"))
+	btn.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	return btn
 
 ## Replace the scrollable content (previous content is freed).

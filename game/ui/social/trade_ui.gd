@@ -68,6 +68,9 @@ var _trade_id: String = ""
 var _my_id: String = ""
 var _initiator_items: ItemList
 var _target_items: ItemList
+## Titled empty cards that stand in for an offer list with no rows.
+var _your_empty: CenterContainer
+var _their_empty: CenterContainer
 var _initiator_gold: int = 0
 var _target_gold: int = 0
 var _trade_state: int = TradeState.IDLE
@@ -204,10 +207,9 @@ func _update_confirm_button() -> void:
 	# The confirmed state is a button VARIATION, never an in-place edit of the
 	# theme box: `get_theme_stylebox("normal")` returns the shared theme box, so
 	# mutating it would restyle every default Button in the game.
-	if state:
-		_confirm_btn.theme_type_variation = "PrimaryButton"
-	else:
-		_confirm_btn.theme_type_variation = ""
+	# The forward verb keeps PrimaryButton in both states: a disabled primary
+	# already paints the neutral box, so "Confirmed" reads as spent, not gone.
+	_confirm_btn.theme_type_variation = "PrimaryButton"
 
 func _unconfirm_if_needed(player_id: String) -> void:
 	# If the OTHER party changes their offer, unconfirm them
@@ -284,6 +286,10 @@ func _setup_content() -> void:
 	your_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	left_vbox.add_child(your_label)
 
+	_your_empty = _make_offer_empty("No items yet", "Add an item or gold to offer.")
+	_your_empty.visible = false
+	left_vbox.add_child(_your_empty)
+
 	_initiator_items = ItemList.new()
 	_initiator_items.custom_minimum_size.y = 180
 	_initiator_items.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -302,15 +308,20 @@ func _setup_content() -> void:
 	# lower than the left column's).
 	var action_h: float = maxf(36.0, UIStyles.tap_floor())
 	left_btns.custom_minimum_size.y = action_h
+	left_btns.add_theme_constant_override("separation", int(UIStyles.space("xs")))
 	left_vbox.add_child(left_btns)
 
 	var add_item_btn := Button.new()
 	add_item_btn.text = "+ Item"
+	add_item_btn.theme_type_variation = "GhostButton"
+	add_item_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_item_btn.pressed.connect(_on_add_item)
 	left_btns.add_child(add_item_btn)
 
 	var add_gold_btn := Button.new()
 	add_gold_btn.text = "+ Gold"
+	add_gold_btn.theme_type_variation = "GhostButton"
+	add_gold_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_gold_btn.pressed.connect(_on_add_gold)
 	left_btns.add_child(add_gold_btn)
 
@@ -323,6 +334,7 @@ func _setup_content() -> void:
 	var status_label := Label.new()
 	status_label.text = "Trade Status"
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	center.add_child(status_label)
 
 	_status_value = Label.new()
@@ -342,6 +354,7 @@ func _setup_content() -> void:
 
 	var accept_btn := Button.new()
 	accept_btn.text = "Accept Trade"
+	accept_btn.theme_type_variation = "PrimaryButton"
 	accept_btn.custom_minimum_size.y = 40
 	accept_btn.pressed.connect(_on_accept)
 	center.add_child(accept_btn)
@@ -349,6 +362,7 @@ func _setup_content() -> void:
 
 	var cancel_btn := Button.new()
 	cancel_btn.text = "Cancel"
+	cancel_btn.theme_type_variation = "GhostButton"
 	cancel_btn.pressed.connect(_on_cancel)
 	center.add_child(cancel_btn)
 	_cancel_btn = cancel_btn
@@ -363,6 +377,10 @@ func _setup_content() -> void:
 	their_label.add_theme_font_size_override("font_size", UIStyles.font_rung("label"))
 	right_vbox.add_child(their_label)
 
+	_their_empty = _make_offer_empty("No items yet", "Their items and gold will appear here.")
+	_their_empty.visible = false
+	right_vbox.add_child(_their_empty)
+
 	_target_items = ItemList.new()
 	_target_items.custom_minimum_size.y = 180
 	_target_items.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -370,7 +388,7 @@ func _setup_content() -> void:
 	right_vbox.add_child(_target_items)
 
 	_their_gold_label = Label.new()
-	_their_gold_label.text = "Gold: -"
+	_their_gold_label.text = "Gold: 0"
 	_their_gold_label.name = "TheirGoldLabel"
 	right_vbox.add_child(_their_gold_label)
 
@@ -379,6 +397,48 @@ func _setup_content() -> void:
 	right_spacer.custom_minimum_size.y = action_h
 	right_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right_vbox.add_child(right_spacer)
+
+## A compact centered card for an offer column with no rows, the same shape
+## Market, Container and Party use. It takes the list's place while empty.
+func _make_offer_empty(title_text: String, hint_text: String) -> CenterContainer:
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.custom_minimum_size.y = 180.0
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card := PanelContainer.new()
+	card.name = "EmptyState"
+	card.theme_type_variation = "CardPanel"
+	card.custom_minimum_size.x = 156.0
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	card.add_child(box)
+	var title := Label.new()
+	title.text = title_text
+	UIStyles.apply_panel_title(title)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(title)
+	var hint := Label.new()
+	hint.text = hint_text
+	hint.theme_type_variation = "CaptionLabel"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	box.add_child(hint)
+	return center
+
+## One offer column shows its rows or its empty card, never both. The list keeps
+## its "(No items)" row (a screen reader and the trade gate read it); it is just
+## hidden while the card stands in.
+func _show_offer_empty(list: ItemList, empty: CenterContainer, is_empty: bool) -> void:
+	if list != null:
+		list.visible = not is_empty
+	if empty != null:
+		empty.visible = is_empty
+
 
 func _on_open() -> void:
 	# Re-seat at open time: the canvas may have changed since ready.
@@ -438,26 +498,32 @@ func _refresh_items() -> void:
 	if trade.is_empty():
 		_initiator_items.add_item("(No items)")
 		_target_items.add_item("(No items)")
+		_show_offer_empty(_initiator_items, _your_empty, true)
+		_show_offer_empty(_target_items, _their_empty, true)
 		return
 
 	# Which column is MINE is the party I am, not the party that opened the
 	# trade: a player2 client used to see player1's items in its own column.
 	var my_key := "player1_items" if trade.get("player1") == _my_id else "player2_items"
 	var their_key := "player2_items" if my_key == "player1_items" else "player1_items"
-	_fill_item_list(_initiator_items, trade.get(my_key, []))
-	_fill_item_list(_target_items, trade.get(their_key, []))
+	var mine: int = _fill_item_list(_initiator_items, trade.get(my_key, []))
+	var theirs: int = _fill_item_list(_target_items, trade.get(their_key, []))
+	_show_offer_empty(_initiator_items, _your_empty, mine == 0)
+	_show_offer_empty(_target_items, _their_empty, theirs == 0)
 
 
 ## The service stores {item_id, quantity}; the row shows the catalog's name
 ## (reading `name` off that record showed "Unknown Item" for every trade).
-func _fill_item_list(list: ItemList, items: Array) -> void:
+## Returns how many real rows were added (0 when the "(No items)" row stands in).
+func _fill_item_list(list: ItemList, items: Array) -> int:
 	if items.is_empty():
 		list.add_item("(No items)")
-		return
+		return 0
 	for entry: Dictionary in items:
 		var item_name := _item_name(str(entry.get("item_id", "")))
 		var qty := int(entry.get("quantity", 1))
 		list.add_item(item_name if qty <= 1 else "%s x%d" % [item_name, qty])
+	return items.size()
 
 func _on_add_item() -> void:
 	# Check if locked (confirmed)

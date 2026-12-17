@@ -105,6 +105,14 @@ func _run() -> void:
 		"the panel acts for the id it was opened for", str(panel.get("_my_id")))
 	_check(str(panel.call("_partner_id")) == "probe_trade_p1",
 		"the partner is the OTHER party", str(panel.call("_partner_id")))
+	var their_gold: Label = panel.get("_their_gold_label")
+	_check(their_gold != null and their_gold.text == "Gold: 0",
+		"the partner's gold reads 0, not a placeholder dash",
+		their_gold.text if their_gold != null else "")
+	var confirm_btn: Button = panel.get("_confirm_btn")
+	_check(confirm_btn != null and confirm_btn.theme_type_variation == "PrimaryButton",
+		"the forward trade action is the primary variation",
+		confirm_btn.theme_type_variation if confirm_btn != null else "")
 
 	# --- gold lands on MY side ------------------------------------------------
 	panel.call("_set_gold_from_text", "25")
@@ -126,7 +134,13 @@ func _run() -> void:
 	_check(my_list.item_count == 1 and my_list.get_item_text(0) == "Iron Sword",
 		"my column shows the catalog name", my_list.get_item_text(0) if my_list.item_count else "")
 	_check(their_list.item_count == 1 and their_list.get_item_text(0) == "(No items)",
-		"their column is empty", their_list.get_item_text(0) if their_list.item_count else "")
+		"their column keeps the (No items) row", their_list.get_item_text(0) if their_list.item_count else "")
+	var their_empty: Control = panel.get("_their_empty")
+	var your_empty: Control = panel.get("_your_empty")
+	_check(their_empty != null and their_empty.visible and not their_list.visible,
+		"their empty column shows its card instead of the list")
+	_check(your_empty != null and not your_empty.visible and my_list.visible,
+		"a column with a real row shows the list, not the card")
 
 	# --- confirming confirms ME ----------------------------------------------
 	await panel.call("_on_toggle_confirm")

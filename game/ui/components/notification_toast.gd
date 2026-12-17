@@ -150,12 +150,17 @@ func _ready() -> void:
 	var vp := get_viewport()
 	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
 		vp.size_changed.connect(_on_viewport_resized)
-	apply_viewport_size(_viewport_size())
+	# LIVE sizes, never a stored override: on a stretched canvas the visible
+	# rect is 1280x720 while the window is 800x450, and `_drawn_size()` must
+	# still read the window or a small glass is called wide. Storing the
+	# viewport here made the drawn size equal the canvas on every boot.
+	_size_override = Vector2.ZERO
+	_reflow()
 
 
 func _on_viewport_resized() -> void:
 	_size_override = Vector2.ZERO
-	apply_viewport_size(_viewport_size())
+	_reflow()
 
 func _setup_accessibility() -> void:
 	focus_mode = Control.FOCUS_ALL
@@ -724,7 +729,9 @@ func _drawn_size() -> Vector2:
 ## not push announcements down.
 func _keep_out_rects() -> Array:
 	var out: Array = []
-	for panel_name in ["Minimap", "QuestTracker", "TargetFrame"]:
+	# Compass and BuffBar join the column: the full-width compass strip and
+	# the effects plate both sit inside the band the fallback used to pick.
+	for panel_name in ["Minimap", "QuestTracker", "TargetFrame", "BuffBar", "Compass"]:
 		var panel: Control = _find_panel(String(panel_name))
 		if panel == null or not panel.visible:
 			continue
@@ -820,10 +827,16 @@ func _reflow() -> void:
 	var prev_rect: Rect2 = _plan.get("rect", Rect2())
 	_plan = plan
 	var rect: Rect2 = plan["rect"]
+	# The minimum width is written BEFORE the offsets: a Control never shrinks
+	# below its current minimum, so setting the offsets first left the stack at
+	# the previous band's width (345 px over the minimap after a wide solve
+	# narrowed the band to 211 px). The bottom offset makes the stack's own
+	# rect the solved band instead of a zero-height box.
+	_toast_stack.custom_minimum_size.x = rect.size.x
 	_toast_stack.offset_left = rect.position.x
 	_toast_stack.offset_top = rect.position.y
 	_toast_stack.offset_right = rect.position.x + rect.size.x
-	_toast_stack.custom_minimum_size.x = rect.size.x
+	_toast_stack.offset_bottom = rect.position.y + rect.size.y
 	var limit: int = int(plan["max_visible"])
 	# THE LIMIT IS STICKY UNLESS THE BAND MOVED (round 63). A card's height is
 	# measured by the container, and the same stack can report 60 px for one
@@ -979,6 +992,9 @@ func _create_and_show_toast(data: Dictionary) -> void:
 
 	var progress := ProgressBar.new()
 	progress.name = "ProgressBar"
+	# The bar is an unlabelled lifetime readout. Godot draws "58%" inside a
+	# ProgressBar by default, which printed a percentage on every toast.
+	progress.show_percentage = false
 	progress.min_value = 0
 	progress.max_value = 100
 	progress.value = 100
