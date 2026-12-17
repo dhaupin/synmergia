@@ -24,6 +24,7 @@ func _init() -> void:
 	_test_button_states()
 	_test_toggle_states()
 	_test_variations_exist()
+	_test_scrollbar_theme()
 	_test_text_resolves()
 	_test_factories_read_the_tokens()
 	_test_token_lookup_does_not_allocate()
@@ -270,6 +271,32 @@ func _test_variations_exist() -> void:
 			theme.get_type_variation_base(type_name) == "PanelContainer", theme.get_type_variation_base(type_name))
 	var primary: StyleBoxFlat = theme.get_stylebox("normal", "PrimaryButton") as StyleBoxFlat
 	_check("PrimaryButton carries the brand green", primary.bg_color == UIStyles.COLORS.accent_green)
+
+## Scrollbars were the last stock control: ScrollContainer lists (Settings,
+## the vault grid, the expanded menu) drew Godot's pale pill beside our dark
+## panels. One trough plus a palette grabber on both bar types, thickness from
+## the xs rung.
+func _test_scrollbar_theme() -> void:
+	var theme: Theme = UITheme.build(UIThemeData.new())
+	var data = UIThemeData.new()
+	var bare := Theme.new()
+	for type_name in ["VScrollBar", "HScrollBar"]:
+		_check("%s ships a themed trough and grabber" % type_name,
+			theme.has_stylebox("scroll", type_name) and theme.has_stylebox("grabber", type_name)
+			and theme.has_stylebox("grabber_highlight", type_name)
+			and theme.has_stylebox("grabber_pressed", type_name))
+		var trough := theme.get_stylebox("scroll", type_name) as StyleBoxFlat
+		_check("%s trough thickness comes from the xs rung" % type_name,
+			trough != null and int(trough.content_margin_left) == data.space("xs")
+			and int(trough.content_margin_right) == data.space("xs"))
+		var grabber := theme.get_stylebox("grabber", type_name) as StyleBoxFlat
+		_check("%s grabber paints the palette slate" % type_name,
+			grabber != null and grabber.bg_color == UIStyles.COLORS.border.darkened(0.05))
+		var pressed := theme.get_stylebox("grabber_pressed", type_name) as StyleBoxFlat
+		_check("%s pressed grabber is the accent gold" % type_name,
+			pressed != null and pressed.bg_color == UIStyles.COLORS.accent_gold)
+		_check("a bare Theme has no %s grabber (it was the stock pill)" % type_name,
+			not bare.has_stylebox("grabber", type_name))
 
 func _test_text_resolves() -> void:
 	var theme: Theme = UITheme.build(UIThemeData.new())
