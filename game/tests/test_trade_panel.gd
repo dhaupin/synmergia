@@ -52,6 +52,17 @@ func _on_completed(_a: String, _b: String) -> void:
 	_completed += 1
 
 
+## How many Labels with exactly this text sit on the root right now. The
+## panel's notification fallback (no HUD face in a headless run) mounts a
+## Label on the root, so an unintended toast leaves a node behind.
+func _root_label(text: String) -> int:
+	var n := 0
+	for child in root.get_children():
+		if child is Label and (child as Label).text == text:
+			n += 1
+	return n
+
+
 func _run() -> void:
 	_ts = root.get_node_or_null("TradeService")
 	var es := root.get_node_or_null("EntityService")
@@ -113,6 +124,20 @@ func _run() -> void:
 	_check(confirm_btn != null and confirm_btn.theme_type_variation == "PrimaryButton",
 		"the forward trade action is the primary variation",
 		confirm_btn.theme_type_variation if confirm_btn != null else "")
+	# A live trade un-gates every stop on the sheet.
+	var live_item: Button = panel.get("_add_item_btn")
+	var live_gold: Button = panel.get("_add_gold_btn")
+	var live_hint: Label = panel.get("_hint_label")
+	_check(live_item != null and not live_item.disabled and live_item.tooltip_text == "",
+		"+ Item is live inside a trade")
+	_check(live_gold != null and not live_gold.disabled and live_gold.tooltip_text == "",
+		"+ Gold is live inside a trade")
+	_check(live_hint != null and not live_hint.visible,
+		"the empty-sheet hint hides inside a trade")
+	_check(confirm_btn != null and not confirm_btn.disabled and confirm_btn.text == "Confirm Trade",
+		"the forward stop reads Confirm Trade and is live inside a trade",
+		"%s disabled=%s" % [confirm_btn.text if confirm_btn != null else "",
+			str(confirm_btn.disabled) if confirm_btn != null else ""])
 
 	# --- gold lands on MY side ------------------------------------------------
 	panel.call("_set_gold_from_text", "25")
@@ -148,6 +173,11 @@ func _run() -> void:
 	_check(bool(trade.get("player2_confirmed", false)), "p2's confirm confirms p2")
 	_check(not bool(trade.get("player1_confirmed", false)),
 		"and leaves p1's confirmation alone")
+	_check(confirm_btn.disabled and confirm_btn.text == "Confirmed" and confirm_btn.tooltip_text != "",
+		"confirming disables the forward stop and says it waits on the partner",
+		"%s / %s" % [confirm_btn.text, confirm_btn.tooltip_text])
+	_check(live_item != null and not live_item.disabled,
+		"the offer stops stay live after this side confirms")
 
 	# --- completion is the service's -----------------------------------------
 	panel.trade_completed.connect(_on_completed)
@@ -166,4 +196,83 @@ func _run() -> void:
 	_check(not bool(panel.call("is_open")), "and closes it")
 
 	panel.queue_free()
+	await process_frame
+
+	# --- no trade in progress: the stops are gated, not error machines ------
+	# The common open is the main-menu Trade row and the F6 key with no
+	# partner. Before this the sheet said "No trade in progress" while every
+	# stop answered a click with nothing or with a red error toast.
+	var idle = load("res://ui/social/trade_ui.gd").new()
+	root.add_child(idle)
+	await process_frame
+	idle.open("probe_trade_nobody")
+	await process_frame
+	var idle_status: Label = idle.get("_status_value")
+	var idle_hint: Label = idle.get("_hint_label")
+	var idle_confirm: Button = idle.get("_confirm_btn")
+	var idle_item: Button = idle.get("_add_item_btn")
+	var idle_gold: Button = idle.get("_add_gold_btn")
+	var idle_your_gold: Label = idle.get("_gold_label")
+	_check(idle_status != null and idle_status.text == "No trade in progress",
+		"an empty sheet says no trade is in progress",
+		idle_status.text if idle_status != null else "")
+	_check(idle_hint != null and idle_hint.visible
+			and idle_hint.text == "Ask another player to trade with you.",
+		"and gives one plain hint where to start one",
+		idle_hint.text if idle_hint != null else "")
+	_check(idle_item != null and idle_item.disabled and idle_item.tooltip_text != "",
+		"+ Item is gated on an empty sheet and says why",
+		idle_item.tooltip_text if idle_item != null else "")
+	_check(idle_gold != null and idle_gold.disabled and idle_gold.tooltip_text != "",
+		"+ Gold is gated on an empty sheet and says why",
+		idle_gold.tooltip_text if idle_gold != null else "")
+	_check(idle_confirm != null and idle_confirm.disabled
+			and idle_confirm.tooltip_text == "No trade in progress.",
+		"Accept Trade is gated on an empty sheet and says why",
+		idle_confirm.tooltip_text if idle_confirm != null else "")
+	_check(idle_confirm != null and idle_confirm.text == "Accept Trade",
+		"the gated forward stop keeps its plain name",
+		idle_confirm.text if idle_confirm != null else "")
+	# A direct call to a gated stop is a quiet no-op: no red toast, no gold
+	# painted on an empty sheet.
+	idle.call("_on_add_item")
+	idle.call("_set_gold_from_text", "25")
+	idle.call("_on_add_gold")
+	await process_frame
+	_check(idle_your_gold != null and idle_your_gold.text == "Gold: 0",
+		"gold typed on an empty sheet stays at zero",
+		idle_your_gold.text if idle_your_gold != null else "")
+	_check(_root_label("Cannot add items right now") == 0 and _root_label("Invalid gold amount") == 0,
+		"and the gated stops raise no error toast")
+	# Cancel with nothing open is just a close.
+	var idle_cancelled := [0]
+	idle.trade_canceled.connect(func() -> void: idle_cancelled[0] += 1)
+	idle.call("_on_cancel")
+	await process_frame
+	_check(not bool(idle.call("is_open")), "Cancel with no trade closes the sheet")
+	_check(idle_cancelled[0] == 0, "and does not announce a trade cancellation")
+	_check(_root_label("Trade canceled") == 0, "nor raise a cancel toast")
+
+	# --- proposing a trade: the forward stop sends the request --------------
+	idle.open_trade("probe_trade_p1", "probe_trade_p2")
+	await process_frame
+	_check(str(idle.get("_trade_state")) == str(load("res://ui/social/trade_ui.gd").TradeState.PROPOSING),
+		"open_trade() keeps the sheet in the proposing state")
+	_check(idle_status != null and idle_status.text == "Trade request ready for probe_trade_p2",
+		"a proposing sheet says the request is ready",
+		idle_status.text if idle_status != null else "")
+	_check(idle_confirm != null and idle_confirm.text == "Send Trade Request" and not idle_confirm.disabled,
+		"the forward stop offers to send the request",
+		"%s disabled=%s" % [idle_confirm.text if idle_confirm != null else "",
+			str(idle_confirm.disabled) if idle_confirm != null else ""])
+	_check(idle_item != null and idle_item.disabled and idle_gold != null and idle_gold.disabled,
+		"the offer stops stay gated until the trade starts")
+	_check(idle_hint != null and idle_hint.visible
+			and idle_hint.text == "Send the trade request to open the trade.",
+		"and the hint says the next step", idle_hint.text if idle_hint != null else "")
+	idle.call("_on_cancel")
+	await process_frame
+	_check(idle_cancelled[0] == 1, "cancelling a pending request announces it once")
+	_check(not bool(idle.call("is_open")), "and closes the proposing sheet")
+	idle.queue_free()
 	await process_frame
