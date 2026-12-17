@@ -54,7 +54,11 @@ func _init() -> void:
 		_ok = _check("shader samples '%s'" % t, shader_src.contains(t))
 	_ok = _check("shader does not re-decide biomes (weights only from COLOR/UV2)",
 		shader_src.contains("vec4 w = COLOR;") and shader_src.contains("UV2.x") and shader_src.contains("UV2.y"))
-	_ok = _check("shader reads steep from the model-space vertex normal", shader_src.contains("v_steep = clamp(1.0 - NORMAL.y"))
+	_ok = _check("shader has no dead model-normal varying (slope is derived in the fragment)",
+		not shader_src.contains("v_steep"))
+	_ok = _check("shader projects PLANET-RELATIVE positions (u_planet_center: floating-origin safe)",
+		shader_src.contains("uniform vec3 u_planet_center") and shader_src.contains("vec3 ppos = pos - u_planet_center")
+		and shader_src.contains("vec3 wup = normalize(ppos)"))
 	# PASS 3: that varying is latitude on the radial-normal clipmap, so the
 	# shader derives the real slope from the view-space facet, and wall
 	# projections ride the tangent frame instead of world-axis planes.
@@ -82,6 +86,27 @@ func _init() -> void:
 	_ok = _check("shader: parses and exposes u_detail_bump", uniform_names.has("u_detail_bump"))
 	_ok = _check("clipmap: binds the relief strength from the quality tier",
 		src.contains('set_shader_parameter("u_detail_bump"') and src.contains("QualityTierRef"))
+	_ok = _check("clipmap: binds the planet centre for floating-origin shifts",
+		src.contains('set_shader_parameter("u_planet_center"') and src.contains("func set_planet_center("))
+	_ok = _check("clipmap: binds the mid/far detail uniforms from the quality tier",
+		src.contains('set_shader_parameter("u_patch_tone"') and src.contains('set_shader_parameter("u_crag_strata"'))
+	# LIVE: the skin material the clipmap builds binds the uniforms the shader reads.
+	var CM = load("res://scenes/worlds/globe_clipmap.gd")
+	var cm = CM.new()
+	cm.radius = 20000.0
+	cm.provider = load("res://scenes/worlds/terrain_provider.gd").new()
+	var mat: ShaderMaterial = cm._skin_material()
+	var pc_v = mat.get_shader_parameter("u_planet_center") if mat != null else null
+	_ok = _check("clipmap skin material binds u_planet_center (default zero)",
+		pc_v != null and (pc_v as Vector3).is_equal_approx(Vector3.ZERO))
+	cm.set_planet_center(Vector3(1.0, 2.0, 3.0))
+	pc_v = mat.get_shader_parameter("u_planet_center") if mat != null else null
+	_ok = _check("clipmap set_planet_center rebinds the shader uniform",
+		pc_v != null and (pc_v as Vector3).is_equal_approx(Vector3(1.0, 2.0, 3.0)))
+	var pt_v = mat.get_shader_parameter("u_patch_tone") if mat != null else null
+	var cs_v = mat.get_shader_parameter("u_crag_strata") if mat != null else null
+	_ok = _check("clipmap skin material binds u_patch_tone and u_crag_strata (tier values, not null)",
+		pt_v != null and cs_v != null and float(pt_v) >= 0.0 and float(cs_v) >= 0.0)
 
 	print("")
 	print("=== TERRAIN SKIN SPIKE: %d checks, %s ===" % [_pass_count, "ALL GREEN" if _ok else "FAILURES ABOVE"])

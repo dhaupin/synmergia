@@ -53,6 +53,30 @@ func _drawn_at(st, pc: Vector3, R: float, dir: Vector3) -> float:
 				best_lift = wv.distance_to(pc) - R
 	return best_lift
 
+## The drawn radial height of the DETAIL PATCH nearest `dir` (the fine mesh
+## over the cove shelf). NAN when no detail mesh exists.
+func _drawn_detail_at(st, pc: Vector3, R: float, dir: Vector3) -> float:
+	var best_ang: float = INF
+	var best_lift: float = NAN
+	for mi in st._detail_meshes:
+		if mi == null or mi.mesh == null:
+			continue
+		var xf: Transform3D = (mi as MeshInstance3D).global_transform
+		var arrays: Array = (mi.mesh as ArrayMesh).surface_get_arrays(0)
+		var vr: Variant = arrays[Mesh.ARRAY_VERTEX]
+		if vr == null:
+			continue
+		var verts: PackedVector3Array = vr
+		for vi in range(verts.size()):
+			var wv: Vector3 = xf * verts[vi]
+			var d: Vector3 = (wv - pc).normalized()
+			var ang: float = d.angle_to(dir)
+			if ang < best_ang:
+				best_ang = ang
+				best_lift = wv.distance_to(pc) - R
+	return best_lift
+
+
 func _initialize() -> void:
 	await process_frame
 	ProjectSettings.set_setting("synmergia/world/terrain_render", "clipmap")
@@ -102,6 +126,21 @@ func _initialize() -> void:
 		far_delta = maxf(far_delta, absf(drawnf - lawf))
 	print("  G1b far-field worst delta %.2f m" % far_delta)
 	_check("G1b far-field drawn-vs-law < 6 m (worst %.2f)" % far_delta, far_delta < 6.0)
+
+	# G9: THE COVE SHELF DETAIL PATCH (the harbor waterline LOD pass): the
+	# provider names its detail anchors, the clipmap draws a fine patch over
+	# the shelf, and the DRAWN patch meets the analytic law at the waterline
+	# (the coarse ring ladder used to draw it ~9-13 m high).
+	_check("G9a the provider names its cove detail anchor", st.detail_anchor_count() >= 1)
+	_check("G9b the clipmap draws the detail patch", st.detail_patch_count() >= 1 and st.detail_triangle_count() > 1000)
+	var cove_worst: float = 0.0
+	for r_ang in [0.0588, 0.0597, 0.0604, 0.0610]:
+		var dc: Vector3 = Gen.cove_bearing_dir(Gen.COVE_BEARING_DEG, float(r_ang))
+		var law_c: float = Gen.terrain_height(dc, seed_b)
+		var drawn_c: float = _drawn_detail_at(st, pc, R, dc)
+		cove_worst = maxf(cove_worst, absf(drawn_c - law_c))
+		print("  G9 cove reach %.4f: law %.2f drawn %.2f delta %.2f m" % [float(r_ang), law_c, drawn_c, absf(drawn_c - law_c)])
+	_check("G9c cove shelf drawn-vs-law < 1.0 m at the strand and waterline (worst %.2f)" % cove_worst, cove_worst < 1.0)
 
 	# G8: TRIANGLE WINDING. Every DRAWN triangle must be a FRONT face under
 	# Godot's clockwise convention, i.e. its right-hand normal (b-a)x(c-a)

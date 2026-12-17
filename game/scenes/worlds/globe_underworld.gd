@@ -191,6 +191,7 @@ func _build_shell() -> void:
 func _build_terrain() -> void:
 	_clipmap = ClipmapScript.new()
 	_clipmap.configure(planet_radius, 7.0, world_root, _provider, TILE_LIFT)
+	_clipmap.set_planet_center(planet_center)
 	_clipmap.terrain_on = true
 	_clipmap.build_all()
 	_pad = SurfacePadScript.new()
