@@ -157,6 +157,18 @@ func show_menu(position: Vector2, target_id: String, target_type: int, npc_data:
 		_live.append(self)
 
 	open("")
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_viewport_size_changed):
+		vp.size_changed.connect(_on_viewport_size_changed)
+
+## The canvas changed size while this menu was open (a rotated phone, a
+## resized window): a pointer-placed menu clamped to the OLD canvas hung off
+## the new frame (measured in the browser at 1280x720 after the canvas grew and
+## shrank while a Town Guard menu sat open). Place it again from the pointer.
+func _on_viewport_size_changed() -> void:
+	if not visible or not is_inside_tree():
+		return
+	_place_panel_at.call_deferred(_opened_at)
 
 ## The panel's real box arrived after the first placement: place it again so
 ## the keep-out test reads the size the player sees.

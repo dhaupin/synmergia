@@ -93,20 +93,32 @@ func _run() -> void:
 		_check("%s sits inside the plaza flat ring" % entry[0],
 			dir.angle_to(spawn) < TGen.SPAWN_FLAT_ANG)
 
-	# LAW layer, the DOCK's own anchor: the ferry terminal rides the
-	# plaza->harbor apron arc (6% of the bearing). Its foot must be
-	# DRY above the sea line (the apron ring holds), keep its ground
-	# under the cartway law, and sit inside the plaza flat ring.
-	var harbor_anchor: Vector3 = TGen.village_harbor_dir()
-	var dock_dir: Vector3 = spawn.slerp(harbor_anchor, 0.06).normalized()
+	# LAW layer, the DOCK's own anchor: the landing rides the authored cove
+	# bearing (HARBOR_REACH_RAD on COVE_BEARING_DEG -- the starter coast the
+	# plaza overlooks). Its foot must be DRY above the sea line, stand on the
+	# apron flat OUTSIDE the authored ring (so it never crowds a row), keep
+	# its ground under the cartway law, and face the sea that lies down its
+	# own bearing.
+	var harbor_frame: Dictionary = SV.harbor_frame()
+	var dock_rad: float = deg_to_rad(float(harbor_frame["bearing_deg"]))
+	var dock_reach: float = float(harbor_frame["reach_rad"])
+	var sp_east: Vector3 = Vector3(0, 1, 0).cross(spawn).normalized()
+	var sp_north: Vector3 = spawn.cross(sp_east).normalized()
+	var dock_tan: Vector3 = (sp_east * cos(dock_rad) + sp_north * sin(dock_rad)).normalized()
+	var dock_dir: Vector3 = (spawn * cos(dock_reach) + dock_tan * sin(dock_reach)).normalized()
 	var h_dock: float = TGen.terrain_height(dock_dir, seed_b)
 	_check("HarborDock foot is dry above the sea line (h %.2f)" % h_dock, h_dock > sea + 1.0)
-	_check("HarborDock sits inside the plaza flat ring",
-		dock_dir.angle_to(spawn) < TGen.SPAWN_FLAT_ANG)
+	var dock_m: float = dock_reach * 20000.0
+	_check("HarborDock sits on the apron outside the authored ring (%.0f m)" % dock_m,
+		dock_m > 65.0 and dock_reach < float(TGen.SPAWN_APRON_OUTER_ANG))
 	var st_dock: Vector3 = TGen.road_state_at(dock_dir, seed_b)
 	var h_road_dock: float = TGen.road_height_override(dock_dir, seed_b, h_dock)
 	_check("HarborDock foot keeps its ground under the cartway law (w %.2f)" % st_dock.x,
 		absf(h_road_dock - h_dock) < 0.001)
+	var sea_r: float = 0.060
+	var sea_dir: Vector3 = (spawn * cos(sea_r) + dock_tan * sin(sea_r)).normalized()
+	var h_sea: float = TGen.terrain_height(sea_dir, seed_b)
+	_check("HarborDock's bearing reaches the cove sea (h %.2f < sea %.2f at 1200 m)" % [h_sea, sea], h_sea < sea)
 
 	# SCENE layer: the globe boots the village with colliders.
 	# THE BENCH IS ITS OWN WORLD, and the boot is ONE RECIPE

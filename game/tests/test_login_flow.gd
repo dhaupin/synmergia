@@ -142,6 +142,23 @@ func _test_login_panel() -> void:
 	_assert("register mode: every visible field carries a visible label",
 		dlabel.visible and elabel.visible)
 
+	# THE FORM FITS: register mode once stacked four fields, three buttons,
+	# a note and a footer into a 762 px panel on a 680 px floor, so the title
+	# and footer were clipped off the 1280x720 canvas. Both modes stay inside
+	# the frame, and the heading says which mode the form is in.
+	var board: Control = panel.get_node_or_null("Center/Panel")
+	var subtitle: Label = panel.get_node_or_null("Center/Panel/Form/Subtitle")
+	await process_frame
+	await process_frame
+	_assert("register mode: the heading names the mode",
+		subtitle != null and subtitle.text == "Create your account")
+	_assert("register mode: the secondary door is a quiet back door",
+		String(secondary.get("theme_type_variation")) == "GhostButton")
+	var canvas: Rect2 = panel.get_viewport_rect()
+	var board_rect: Rect2 = board.get_global_rect() if board != null else Rect2()
+	_assert("register mode: the whole form fits the frame",
+		board != null and board_rect.size.y > 0.0 and canvas.encloses(board_rect))
+
 	# THE REGRESSION: in register mode the PRIMARY button must submit the
 	# register form. Prove it by registering a fresh account through the panel
 	# and landing logged in.
@@ -175,8 +192,17 @@ func _test_login_panel() -> void:
 
 	# Back to Login must flip modes, never submit.
 	secondary.pressed.emit()
+	await process_frame
+	await process_frame
 	_assert("secondary flips back to login mode",
 		String(primary.get("accessibility_name")) == String(primary.text) and String(primary.text) == "Login")
+	_assert("login mode: the heading names the mode",
+		subtitle != null and subtitle.text == "Sign in to continue")
+	_assert("login mode: the alternate door is the gold CTA again",
+		String(secondary.get("theme_type_variation")) == "GoldButton")
+	var login_rect: Rect2 = board.get_global_rect() if board != null else Rect2()
+	_assert("login mode: the whole form fits the frame",
+		board != null and login_rect.size.y > 0.0 and canvas.encloses(login_rect))
 
 	if LoginService:
 		LoginService.logout()

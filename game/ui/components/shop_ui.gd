@@ -55,6 +55,9 @@ var _gold_label: Label
 var _item_grid: GridContainer
 var _scroll: ScrollContainer
 var _sell_empty: CenterContainer
+## A vendor with nothing on its shelf gets a card too, not a grid of dead
+## cells. Shown only for a real vendor offering (see _refresh_grid).
+var _buy_empty: CenterContainer
 var _info_label: Label
 ## The till's own sentence when it refuses a ware. Its own line, told apart from
 ## the price by the caption rung, so a refusal can never push a price off the
@@ -241,6 +244,12 @@ func _setup_tabs() -> void:
 		"Items in your bag that this merchant buys will appear here.")
 	_sell_empty.visible = false
 	main.add_child(_sell_empty)
+	# The Buy tab's own empty card: an empty shelf used to draw sixteen blank
+	# cells with no word about why nothing was for sale.
+	_buy_empty = _make_empty_state("No wares for sale",
+		"This merchant has nothing to offer right now.", "BuyEmpty")
+	_buy_empty.visible = false
+	main.add_child(_buy_empty)
 	# The whole-row cut rides the body's own resize: every layout that gives
 	# the body a new height re-cuts it, so a row is never sliced in half.
 	_scroll.resized.connect(_snap_scroll_body)
@@ -401,9 +410,9 @@ func _on_tab_sell_pressed() -> void:
 
 ## A centered empty card instead of a lone placeholder at the top of a blank
 ## shelf. The shop swaps this in for the scroll body on an empty Sell tab.
-func _make_empty_state(title_text: String, hint_text: String) -> CenterContainer:
+func _make_empty_state(title_text: String, hint_text: String, node_name: String = "SellEmpty") -> CenterContainer:
 	var center := CenterContainer.new()
-	center.name = "SellEmpty"
+	center.name = node_name
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -508,10 +517,15 @@ func _refresh_grid() -> void:
 
 	var items: Array = (_catalog if _current_tab == Tab.BUY else _sellable)
 	var sell_empty: bool = _current_tab == Tab.SELL and items.is_empty()
+	# Gated on a real vendor offering: a pane built without one (the layout
+	# probes) keeps its grid laid out, so the cell-size legs still measure it.
+	var buy_empty: bool = _current_tab == Tab.BUY and items.is_empty() and _offering != null
+	if _buy_empty != null:
+		_buy_empty.visible = buy_empty
 	if _sell_empty != null:
 		_sell_empty.visible = sell_empty
 	if _scroll != null:
-		_scroll.visible = not sell_empty
+		_scroll.visible = not (sell_empty or buy_empty)
 	_ensure_slot_count(items.size())
 	var slot_idx := 0
 	for i in range(items.size()):
@@ -614,6 +628,10 @@ func _refresh_info() -> void:
 	if _selected_index < 0:
 		if _current_tab == Tab.SELL and _sellable.is_empty():
 			_info_label.text = "Nothing to sell yet"
+		elif _current_tab == Tab.BUY and _offering != null and _catalog.is_empty():
+			# The empty card already says it; a second copy on the info line
+			# read as a stutter.
+			_info_label.text = ""
 		else:
 			_info_label.text = "Select an item"
 		_set_note("")
@@ -1122,6 +1140,10 @@ func _on_open() -> void:
 	_load_catalog()
 	_load_sellable()
 	_refresh_gold()
+	# The tab row and the footer verbs follow the open tab. The static vendor
+	# path called this before open(); a plain open() (menu/hotkey) did not, so
+	# both Buy and Sell drew at once until a tab was clicked.
+	_refresh_tabs()
 	_refresh_grid()
 	_refresh_info()
 

@@ -76,14 +76,75 @@ const GRASS_PER_CHUNK_CAP: int = 16000
 ## The tree shape table: ONE owner for a species' proportions and tint. The
 ## near node builder and the far silhouette batch both read it -- a second
 ## copy of these numbers is how a near tree and its far batch drift apart.
+## Each species also carries `lobes`: the crown is a CLUSTER of canopy
+## volumes, not one ball. A lobe is [dx, dy, dz, r_mul, h_mul]: dx and dz
+## scale crown * canopy_w, dy scales crown * canopy_h from the TRUNK TOP
+## (a lobe's lowest point is dy - h_mul, so keeping that near 0 leaves the
+## trunk standing clear under the crown), r_mul scales the lobe radius and
+## h_mul its half-height. The near node and the far batch both read this
+## table, so a species' silhouette is the same at any distance.
 const TREE_SHAPE := {
-	TerrainGen.TreeSpecies.CONIFER: {"trunk_w": 1.0, "canopy_h": 2.6, "canopy_w": 0.62, "tint": -0.06, "bare": false},
-	TerrainGen.TreeSpecies.ACACIA: {"trunk_w": 1.0, "canopy_h": 0.9, "canopy_w": 1.55, "tint": 0.05, "bare": false},
-	TerrainGen.TreeSpecies.PALM: {"trunk_w": 0.5, "canopy_h": 0.55, "canopy_w": 0.85, "tint": 0.12, "bare": false},
-	TerrainGen.TreeSpecies.MANGROVE: {"trunk_w": 1.0, "canopy_h": 1.1, "canopy_w": 1.25, "tint": -0.08, "bare": false},
+	TerrainGen.TreeSpecies.BROADLEAF: {"trunk_w": 1.0, "canopy_h": 1.05, "canopy_w": 1.15, "tint": 0.0, "bare": false,
+		"lobes": [[0.0, 0.95, 0.0, 0.95, 0.95], [0.62, 0.58, 0.26, 0.68, 0.74],
+			[-0.58, 0.62, -0.32, 0.72, 0.78], [0.08, 0.52, -0.62, 0.60, 0.70]]},
+	TerrainGen.TreeSpecies.CONIFER: {"trunk_w": 1.0, "canopy_h": 2.0, "canopy_w": 0.62, "tint": -0.06, "bare": false,
+		"lobes": [[0.0, 1.12, 0.0, 0.46, 0.62], [0.0, 0.82, 0.0, 0.78, 0.60],
+			[0.0, 0.52, 0.0, 1.0, 0.58]]},
+	TerrainGen.TreeSpecies.ACACIA: {"trunk_w": 1.0, "canopy_h": 0.9, "canopy_w": 1.55, "tint": 0.05, "bare": false,
+		"lobes": [[0.0, 0.95, 0.0, 0.85, 0.72], [0.72, 0.82, 0.18, 0.60, 0.56],
+			[-0.66, 0.84, -0.28, 0.64, 0.58], [0.08, 1.0, -0.55, 0.52, 0.52]]},
+	TerrainGen.TreeSpecies.PALM: {"trunk_w": 0.5, "canopy_h": 0.55, "canopy_w": 0.85, "tint": 0.12, "bare": false,
+		"lobes": [[0.0, 0.9, 0.0, 0.50, 0.85], [0.82, 0.62, 0.0, 0.46, 0.50],
+			[-0.82, 0.62, 0.0, 0.46, 0.50], [0.0, 0.62, 0.82, 0.46, 0.50],
+			[0.0, 0.62, -0.82, 0.46, 0.50]]},
+	TerrainGen.TreeSpecies.MANGROVE: {"trunk_w": 1.0, "canopy_h": 1.1, "canopy_w": 1.25, "tint": -0.08, "bare": false,
+		"lobes": [[0.0, 0.88, 0.0, 0.90, 0.85], [0.68, 0.55, 0.24, 0.66, 0.66],
+			[-0.62, 0.58, -0.34, 0.70, 0.68], [0.05, 0.50, -0.66, 0.60, 0.62]]},
 	TerrainGen.TreeSpecies.DEAD_SNAG: {"trunk_w": 1.0, "canopy_h": 1.8, "canopy_w": 1.0, "tint": 0.0, "bare": true},
-	TerrainGen.TreeSpecies.BAOBAB: {"trunk_w": 2.6, "canopy_h": 1.8, "canopy_w": 1.35, "tint": 0.04, "bare": false},
+	TerrainGen.TreeSpecies.BAOBAB: {"trunk_w": 2.6, "canopy_h": 1.8, "canopy_w": 1.35, "tint": 0.04, "bare": false,
+		"lobes": [[0.0, 0.92, 0.0, 0.90, 0.78], [0.70, 0.60, 0.22, 0.62, 0.58],
+			[-0.62, 0.62, -0.28, 0.66, 0.60]]},
 }
+
+## The lobes a species' crown carries. A shape without a lobe table falls
+## back to one centred ball. Read by BOTH the near builder and the far batch.
+static func _tree_lobes(shape: Dictionary) -> Array:
+	var l = shape.get("lobes", [])
+	if l is Array and not (l as Array).is_empty():
+		return l
+	return [[0.0, 0.75, 0.0, 1.0, 1.0]]
+
+
+## The highest lobe centre (dy) in a crown: the shade ramp's top stop.
+static func _tree_max_dy(lobes: Array) -> float:
+	var top: float = 0.001
+	for lobe in lobes:
+		top = maxf(top, float(lobe[1]))
+	return top
+
+
+## One canopy lobe's colour: the authored tint plus the species' extra,
+## shaded by the lobe's height in the crown (lower lobes darker, top lobes
+## lighter) so a clustered crown reads as volume, not a flat ball. Near node
+## and far batch both call this.
+static func _tree_lobe_color(inst: Dictionary, shape: Dictionary, dy: float, max_dy: float) -> Color:
+	var extra: float = float(shape["tint"])
+	var t: float = clampf(dy / maxf(max_dy, 0.001), 0.0, 1.0)
+	var shade: float = 0.78 + 0.30 * t
+	return Color(
+		clampf(float(inst["tint_r"]) + extra, 0.0, 0.6) * shade,
+		clampf(float(inst["gval"]) + extra * 0.5, 0.1, 0.7) * shade,
+		0.16 * (0.86 + 0.22 * t))
+
+
+## The unshaded crown paint of one tree (the far batch bakes the lobe shade
+## into this; the near crown mesh carries the shade as vertex colours).
+static func _tree_base_color(inst: Dictionary, shape: Dictionary) -> Color:
+	var extra: float = float(shape["tint"])
+	return Color(
+		clampf(float(inst["tint_r"]) + extra, 0.0, 0.6),
+		clampf(float(inst["gval"]) + extra * 0.5, 0.1, 0.7), 0.16)
+
 
 const NEAR_RADIUS_M: float = 220.0
 
@@ -768,7 +829,7 @@ func _derive_details(key: int, count: int, out: Dictionary, blockers: Array) -> 
 		if kind == KIND_TUFT:
 			# The tuft field is one MultiMesh per chunk (the batch law).
 			out["tufts"].append({"dir": dir, "h": h,
-					"scale": tuft_rng.randf_range(0.7, 1.6), "yaw": tuft_rng.randf_range(0.0, TAU)})
+					"scale": tuft_rng.randf_range(0.6, 1.25), "yaw": tuft_rng.randf_range(0.0, TAU)})
 			placed += 1
 			continue
 		# The stable per-site id (chunk-keyed): the paint and the harvest
@@ -1082,7 +1143,7 @@ func _build_tuft_batch(tufts: Array, node: Node3D) -> void:
 		var b := Basis(east, up, east.cross(up)).rotated(up, yaw).scaled(Vector3.ONE * float(t["scale"]))
 		mm.set_instance_transform(i, Transform3D(b, dir * (radius_m + ground_lift + float(t["h"]))))
 		var tone: float = fposmod(sin(dir.x * 97.3 + dir.z * 53.1 + yaw * 2.7) * 43758.5453, 1.0)
-		mm.set_instance_color(i, Color(0.84 + 0.24 * tone, 0.88 + 0.18 * tone, 0.78 + 0.18 * tone))
+		mm.set_instance_color(i, Color(0.80 + 0.22 * tone, 0.86 + 0.16 * tone, 0.72 + 0.14 * tone))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Tufts"
 	mmi.multimesh = mm
@@ -1171,27 +1232,43 @@ func _build_far_tree_batch(trees: Array, node: Node3D) -> void:
 	node.add_child(trunk_mmi)
 	if leafy.is_empty():
 		return
+	# One far canopy instance per lobe, from the same table the near tree reads:
+	# the far silhouette is the near crown's cluster, never a single ball.
+	var leaves: Array = []
+	for e in leafy:
+		var t2: Dictionary = e["t"]
+		var shape2: Dictionary = e["shape"]
+		var up2: Vector3 = e["up"]
+		var seat2: Vector3 = e["seat"]
+		var frame2: Basis = e["frame"]
+		var trunk_h2: float = e["trunk_h"]
+		var crown2: float = float(t2["crown"])
+		var hm: float = float(shape2["canopy_h"])
+		var wm: float = float(shape2["canopy_w"])
+		var lobes2: Array = _tree_lobes(shape2)
+		var max_dy2: float = _tree_max_dy(lobes2)
+		for lobe in lobes2:
+			var dx: float = float(lobe[0])
+			var dy: float = float(lobe[1])
+			var dz: float = float(lobe[2])
+			var r_mul: float = float(lobe[3])
+			var h_mul: float = float(lobe[4])
+			var b: Basis = frame2.scaled(Vector3(crown2 * wm * r_mul, crown2 * hm * h_mul, crown2 * wm * r_mul))
+			var centre: Vector3 = seat2 + up2 * (trunk_h2 + dy * crown2 * hm) \
+				+ frame2.x * (dx * crown2 * wm) + frame2.z * (dz * crown2 * wm)
+			leaves.append({"basis": b, "centre": centre,
+				"color": _tree_lobe_color(t2, shape2, dy, max_dy2)})
+	if leaves.is_empty():
+		return
 	var canopy_mm := MultiMesh.new()
 	canopy_mm.transform_format = MultiMesh.TRANSFORM_3D
 	canopy_mm.use_colors = true
 	canopy_mm.mesh = _shared_stone_mesh()
-	canopy_mm.instance_count = leafy.size()
-	for j in range(leafy.size()):
-		var e: Dictionary = leafy[j]
-		var t2: Dictionary = e["t"]
-		var shape2: Dictionary = e["shape"]
-		var up2: Vector3 = e["up"]
-		var trunk_h2: float = e["trunk_h"]
-		var crown: float = float(t2["crown"])
-		var hm: float = float(shape2["canopy_h"])
-		var wm: float = float(shape2["canopy_w"])
-		var extra: float = float(shape2["tint"])
-		var b: Basis = (e["frame"] as Basis).scaled(Vector3(crown * wm, crown * hm, crown * wm))
-		var centre: Vector3 = (e["seat"] as Vector3) + up2 * (trunk_h2 + crown * hm * 0.35)
-		canopy_mm.set_instance_transform(j, Transform3D(b, centre))
-		canopy_mm.set_instance_color(j, Color(
-			clampf(float(t2["tint_r"]) + extra, 0.0, 0.6),
-			clampf(float(t2["gval"]) + extra * 0.5, 0.1, 0.7), 0.16))
+	canopy_mm.instance_count = leaves.size()
+	for j in range(leaves.size()):
+		var lf: Dictionary = leaves[j]
+		canopy_mm.set_instance_transform(j, Transform3D(lf["basis"], lf["centre"]))
+		canopy_mm.set_instance_color(j, lf["color"])
 	var canopy_mmi := MultiMeshInstance3D.new()
 	canopy_mmi.name = "FarCanopies"
 	canopy_mmi.multimesh = canopy_mm
@@ -1356,7 +1433,10 @@ func _grass_material() -> StandardMaterial3D:
 
 ## A tuft: a small vertex-graded blade clump (rooted at the ground, model +Y
 ## up like the grass carpet) so the detail layer reads as a thicker clump of
-## grass rather than a smooth green cone.
+## grass rather than a smooth green cone. Vertex colours are LINEAR albedo,
+## so the tips stay a deep green (the old 0.44/0.55/0.22 authored linear
+## read as a pale yellow-white spike once tonemapped), and the blades are
+## shorter and denser: a rooted clump, not a thin pale spike.
 func _shared_tuft_mesh() -> Mesh:
 	var key: String = "tuft"
 	if _mesh_registry.has(key):
@@ -1366,17 +1446,17 @@ func _shared_tuft_mesh() -> Mesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 0x70F7
 	var blade_normal := Vector3.UP
-	var root_col := Color(0.10, 0.20, 0.08)
-	var tip_a := Color(0.28, 0.43, 0.15)
-	var tip_b := Color(0.44, 0.55, 0.22)
-	for b in range(5):
-		var ang: float = TAU * (float(b) + rng.randf_range(-0.28, 0.28)) / 5.0
+	var root_col := Color(0.045, 0.11, 0.04)
+	var tip_a := Color(0.12, 0.27, 0.09)
+	var tip_b := Color(0.20, 0.36, 0.13)
+	for b in range(7):
+		var ang: float = TAU * (float(b) + rng.randf_range(-0.28, 0.28)) / 7.0
 		var radial := Vector3(cos(ang), 0.0, sin(ang))
 		var side := Vector3(-sin(ang), 0.0, cos(ang))
-		var ring: float = rng.randf_range(0.0, 0.10)
-		var h: float = rng.randf_range(0.28, 0.52)
-		var lean: float = rng.randf_range(0.06, 0.22)
-		var wide: float = rng.randf_range(0.028, 0.050)
+		var ring: float = rng.randf_range(0.0, 0.12)
+		var h: float = rng.randf_range(0.20, 0.38)
+		var lean: float = rng.randf_range(0.04, 0.16)
+		var wide: float = rng.randf_range(0.022, 0.042)
 		var root: Vector3 = radial * ring
 		var tip: Vector3 = root + radial * lean + Vector3(0.0, h, 0.0)
 		st.set_normal(blade_normal)
@@ -1946,24 +2026,32 @@ func _build_tree(inst: Dictionary, node: Node3D, near: bool) -> void:
 	var trunk_w_mult: float = float(shape["trunk_w"])
 	var canopy_h_mult: float = float(shape["canopy_h"])
 	var canopy_w_mult: float = float(shape["canopy_w"])
-	var tint_extra: float = float(shape["tint"])
 	var bare: bool = bool(shape["bare"])
 	var trunk := MeshInstance3D.new()
 	trunk.mesh = _shared_cyl(0.14 * trunk_w_mult, 0.22 * trunk_w_mult, trunk_h)
 	trunk.material_override = _bark_material()
 	trunk.position = Vector3(0, trunk_h * 0.5, 0)
 	tree.add_child(trunk)
+	# Root flare: a short wider collar so the trunk meets the ground, not a pin.
+	var flare := MeshInstance3D.new()
+	flare.mesh = _shared_cyl(0.20 * trunk_w_mult, 0.34 * trunk_w_mult, 0.36)
+	flare.material_override = _bark_material()
+	flare.position = Vector3(0, 0.14, 0)
+	tree.add_child(flare)
 	if not bare:
+		# The crown: ONE mesh carrying the species' lobe cluster (TREE_SHAPE),
+		# positioned at the trunk top so the bark stays visible under the
+		# foliage -- one centred ball used to swallow the whole trunk. The
+		# crown's height shade rides its vertex colours, so a near tree keeps
+		# the same per-tree material bucket it had before (no per-lobe nodes).
 		var canopy := MeshInstance3D.new()
-		canopy.mesh = _shared_sphere(crown * canopy_w_mult, canopy_h_mult / canopy_w_mult)
-		canopy.material_override = _mat_bucket(Color(
-			clampf(float(inst["tint_r"]) + tint_extra, 0.0, 0.6),
-			clampf(float(inst["gval"]) + tint_extra * 0.5, 0.1, 0.7), 0.16), 1.0)
-		canopy.position = Vector3(0, trunk_h + crown * canopy_h_mult * 0.35, 0)
+		canopy.mesh = _tree_crown_mesh(sp, shape, crown)
+		canopy.material_override = _canopy_tint_material(_tree_base_color(inst, shape))
+		canopy.position = Vector3(0, trunk_h, 0)
 		tree.add_child(canopy)
 		# The vine hangs (v7): thin tapered threads chained down the canopy rim.
 		var vine_n: int = int(inst.get("vine_n", 0))
-		var canopy_rim: float = trunk_h + crown * canopy_h_mult * 0.35
+		var canopy_rim: float = trunk_h + crown * canopy_h_mult * 0.5
 		for kv in range(vine_n):
 			var hang_len: float = crown * 0.9 + 0.3
 			var hang := MeshInstance3D.new()
@@ -1973,7 +2061,7 @@ func _build_tree(inst: Dictionary, node: Node3D, near: bool) -> void:
 			hang_mat.roughness = 1.0
 			hang.material_override = hang_mat
 			var vang: float = TAU * float(kv) / float(vine_n) + 0.4
-			hang.position = Vector3(cos(vang) * crown * canopy_w_mult * 0.55, canopy_rim - hang_len * 0.5, sin(vang) * crown * canopy_w_mult * 0.55)
+			hang.position = Vector3(cos(vang) * crown * canopy_w_mult * 0.75, canopy_rim - hang_len * 0.5, sin(vang) * crown * canopy_w_mult * 0.75)
 			tree.add_child(hang)
 	tree.position = dir * (radius_m + ground_lift + float(inst["h"]))
 	tree.basis = basis
@@ -1983,6 +2071,91 @@ func _build_tree(inst: Dictionary, node: Node3D, near: bool) -> void:
 
 
 # -- shared mesh registry (quantized keys; one resource per size class) --
+
+## A species' crown as ONE mesh for the near tree: every lobe of TREE_SHAPE
+## baked as a low-poly sphere at its lobe seat, with the crown's height shade
+## in the vertex colours (multiplied by the tree's own tint material). Cached
+## per (species, quantised crown), so trees of a size class share one mesh.
+func _tree_crown_mesh(sp: int, shape: Dictionary, crown: float) -> Mesh:
+	var q: int = int(round(crown * 32.0))
+	var key: String = "crown@%d@%d" % [sp, q]
+	var hit = _mesh_registry.get(key)
+	if hit != null:
+		return hit
+	var cq: float = float(q) / 32.0
+	var hm: float = float(shape["canopy_h"])
+	var wm: float = float(shape["canopy_w"])
+	var lobes: Array = _tree_lobes(shape)
+	var max_dy: float = _tree_max_dy(lobes)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for lobe in lobes:
+		var dx: float = float(lobe[0])
+		var dy: float = float(lobe[1])
+		var dz: float = float(lobe[2])
+		var r: float = cq * wm * float(lobe[3])
+		var hh: float = cq * hm * float(lobe[4])
+		var centre := Vector3(dx * cq * wm, dy * cq * hm, dz * cq * wm)
+		var t: float = clampf(dy / maxf(max_dy, 0.001), 0.0, 1.0)
+		var shade: float = 0.78 + 0.30 * t
+		_add_lobe(st, centre, r, hh, Color(shade, shade, 0.86 + 0.22 * t), 9, 5)
+	_mesh_registry[key] = st.commit()
+	return _mesh_registry[key]
+
+
+## One point on a lobe ellipsoid: theta from the top pole, phi around.
+static func _lobe_point(centre: Vector3, r: float, hh: float, theta: float, phi: float) -> Vector3:
+	var st: float = sin(theta)
+	return centre + Vector3(st * cos(phi) * r, cos(theta) * hh, st * sin(phi) * r)
+
+
+static func _lobe_normal(r: float, hh: float, theta: float, phi: float) -> Vector3:
+	var st: float = sin(theta)
+	return Vector3(st * cos(phi) / maxf(r, 0.001), cos(theta) / maxf(hh, 0.001), st * sin(phi) / maxf(r, 0.001)).normalized()
+
+
+## Add one ellipsoid lobe to a SurfaceTool with smooth outward normals and
+## one flat vertex colour (the crown's height shade).
+static func _add_lobe(st: SurfaceTool, centre: Vector3, r: float, hh: float, col: Color, segs: int, rings: int) -> void:
+	for i in range(rings):
+		var t0: float = PI * float(i) / float(rings)
+		var t1: float = PI * float(i + 1) / float(rings)
+		for j in range(segs):
+			var p0: float = TAU * float(j) / float(segs)
+			var p1: float = TAU * float(j + 1) / float(segs)
+			var a: Vector3 = _lobe_point(centre, r, hh, t0, p0)
+			var b: Vector3 = _lobe_point(centre, r, hh, t1, p0)
+			var c: Vector3 = _lobe_point(centre, r, hh, t1, p1)
+			var d: Vector3 = _lobe_point(centre, r, hh, t0, p1)
+			var na: Vector3 = _lobe_normal(r, hh, t0, p0)
+			var nb: Vector3 = _lobe_normal(r, hh, t1, p0)
+			var nc: Vector3 = _lobe_normal(r, hh, t1, p1)
+			var nd: Vector3 = _lobe_normal(r, hh, t0, p1)
+			for tri in [[a, na, c, nc, b, nb], [a, na, d, nd, c, nc]]:
+				for k in range(0, 6, 2):
+					st.set_normal(tri[k + 1] as Vector3)
+					st.set_color(col)
+					st.add_vertex(tri[k] as Vector3)
+
+
+## Near canopy material: the tree's tint as albedo, the crown's baked lobe
+## shade as vertex colour (multiplied in), cached per 1/16 colour bucket.
+func _canopy_tint_material(col: Color) -> StandardMaterial3D:
+	var qr: int = int(round(clampf(col.r, 0.0, 1.0) * 16.0))
+	var qg: int = int(round(clampf(col.g, 0.0, 1.0) * 16.0))
+	var qb: int = int(round(clampf(col.b, 0.0, 1.0) * 16.0))
+	var key: String = "ctm:%d:%d:%d" % [qr, qg, qb]
+	var hit = _mesh_registry.get(key)
+	if hit != null:
+		return hit
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(float(qr) / 16.0, float(qg) / 16.0, float(qb) / 16.0)
+	mat.roughness = 1.0
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mesh_registry[key] = mat
+	return mat
+
 
 func _shared_cyl(top_r: float, bottom_r: float, height: float) -> CylinderMesh:
 	var key: String = "c@%d@%d@%d" % [int(round(top_r * 64.0)), int(round(bottom_r * 64.0)), int(round(height * 64.0))]

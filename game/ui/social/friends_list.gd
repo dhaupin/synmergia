@@ -29,9 +29,9 @@ var _page_boxes: Array = []
 var _friends_list: ItemList
 var _requests_list: ItemList
 var _blocked_list: ItemList
-var _friends_empty: Label
-var _requests_empty: Label
-var _blocked_empty: Label
+var _friends_empty: CenterContainer
+var _requests_empty: CenterContainer
+var _blocked_empty: CenterContainer
 
 signal closed()  # Alias of panel_closed for back-compat.
 
@@ -183,27 +183,46 @@ func _on_viewport_resized() -> void:
 	_refresh_floor_sizes()
 
 ## A list with no rows says so: an empty dark box reads as a broken panel.
-## The message takes the list's place (the list is hidden while empty), so it
-## centres in the page and the action row stays at the bottom.
-func _empty_state(text: String) -> Label:
-	var lbl := Label.new()
-	lbl.text = text
-	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	lbl.visible = false
-	return lbl
+## The card takes the list's place (the list is hidden while empty), so it
+## centres in the page and the action row stays at the bottom. One shape for
+## all three tabs, the same titled card Market, Container, Party and Guild use.
+func _empty_state(title_text: String, hint_text: String) -> CenterContainer:
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card := PanelContainer.new()
+	card.name = "EmptyState"
+	card.theme_type_variation = "CardPanel"
+	card.custom_minimum_size.x = 260.0
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	card.add_child(box)
+	var title := Label.new()
+	title.text = title_text
+	UIStyles.apply_panel_title(title)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(title)
+	var hint := Label.new()
+	hint.text = hint_text
+	hint.theme_type_variation = "CaptionLabel"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	box.add_child(hint)
+	center.visible = false
+	return center
 
 func _setup_friends_tab(tab: Control) -> void:
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	tab.add_child(vbox)
 
-	_friends_empty = _empty_state("No friends yet. Use + Add Friend to add someone.")
+	_friends_empty = _empty_state("No friends yet",
+		"Use + Add Friend to add someone.")
 	vbox.add_child(_friends_empty)
 
 	_friends_list = ItemList.new()
@@ -216,6 +235,8 @@ func _setup_friends_tab(tab: Control) -> void:
 
 	var add_btn := Button.new()
 	add_btn.text = "+ Add Friend"
+	add_btn.theme_type_variation = "PrimaryButton"
+	add_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_btn.pressed.connect(_on_add_friend)
 	btn_row.add_child(add_btn)
 
@@ -229,7 +250,8 @@ func _setup_requests_tab(tab: Control) -> void:
 	received_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	vbox.add_child(received_label)
 
-	_requests_empty = _empty_state("No pending requests.")
+	_requests_empty = _empty_state("No pending requests",
+		"Friend requests you receive will appear here.")
 	vbox.add_child(_requests_empty)
 
 	_requests_list = ItemList.new()
@@ -241,11 +263,15 @@ func _setup_requests_tab(tab: Control) -> void:
 
 	var accept_btn := Button.new()
 	accept_btn.text = "Accept"
+	accept_btn.theme_type_variation = "PrimaryButton"
+	accept_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	accept_btn.pressed.connect(_on_accept_request)
 	btn_row.add_child(accept_btn)
 
 	var decline_btn := Button.new()
 	decline_btn.text = "Decline"
+	decline_btn.theme_type_variation = "GhostButton"
+	decline_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	decline_btn.pressed.connect(_on_decline_request)
 	btn_row.add_child(decline_btn)
 
@@ -254,7 +280,8 @@ func _setup_blocked_tab(tab: Control) -> void:
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	tab.add_child(vbox)
 
-	_blocked_empty = _empty_state("No blocked players.")
+	_blocked_empty = _empty_state("No blocked players",
+		"Players you block will appear here.")
 	vbox.add_child(_blocked_empty)
 
 	_blocked_list = ItemList.new()
@@ -266,6 +293,8 @@ func _setup_blocked_tab(tab: Control) -> void:
 
 	var unblock_btn := Button.new()
 	unblock_btn.text = "Unblock"
+	unblock_btn.theme_type_variation = "GoldButton"
+	unblock_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	unblock_btn.pressed.connect(_on_unblock)
 	btn_row.add_child(unblock_btn)
 
@@ -372,7 +401,7 @@ func _on_add_friend() -> void:
 				# Pre-existing call passes _player_id twice; preserved here until Phase C
 				# passes the real from_name via the player's CharacterData.
 				var result: Dictionary = _friendsservice().send_friend_request(_player_id, _player_id, player_name)
-				_show_notification(result.get("message", "Request sent")))
+				show_notification(result.get("message", "Request sent")))
 
 func _on_accept_request() -> void:
 	if not _requests_list or not _friendsservice():
@@ -411,14 +440,3 @@ func _on_unblock() -> void:
 	if selected[0] < blocked.size():
 		_friendsservice().unblock_player(_player_id, str(blocked[selected[0]]))
 		_refresh_blocked()
-
-
-func _show_notification(message: String) -> void:
-	var notif := Label.new()
-	notif.text = message
-	notif.add_theme_color_override("font_color", UIStyles.COLORS.success)
-	notif.z_index = 1000
-	notif.global_position = Vector2(100, 100)
-	get_tree().root.add_child(notif)
-	await get_tree().create_timer(2.0).timeout
-	notif.queue_free()

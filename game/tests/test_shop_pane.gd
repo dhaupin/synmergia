@@ -304,6 +304,27 @@ func _run() -> void:
 			and info.text == "Nothing to sell yet",
 		"disabled=%s info='%s'" % [str((_ui.get("_sell_btn") as Button).disabled if _ui.get("_sell_btn") != null else "?"), info.text])
 
+	# --- K2. an empty vendor shelf is a card too, not sixteen dead cells --
+	var vendor_offering = load("res://core/schemas/npc_offering.gd").new()
+	vendor_offering.type = "vendor"
+	_ui.set("_offering", vendor_offering)
+	var empty_buy: Array[Dictionary] = []
+	_ui.set("_catalog", empty_buy)
+	_ui.set("_current_tab", ShopScript.Tab.BUY)
+	_ui.set("_selected_type", ShopScript.Tab.BUY)
+	_ui.set("_selected_index", -1)
+	_ui.call("_refresh_grid")
+	_ui.call("_refresh_info")
+	await process_frame
+	var buy_empty: Control = _ui.get("_buy_empty") as Control
+	_check("K2 an empty vendor shelf shows its empty card",
+		buy_empty != null and buy_empty.visible,
+		"buy_empty=%s visible=%s" % [str(buy_empty != null), str(buy_empty.visible if buy_empty != null else false)])
+	_check("K2 the empty vendor shelf hides the scroll body and the info stutter",
+		scroll != null and not scroll.visible and info.text == "",
+		"scroll_visible=%s info='%s'" % [str(scroll.visible if scroll != null else false), info.text])
+	_ui.set("_offering", null)
+
 	# --- L. the lock chip is a compact corner badge ----------------------
 	var locked_shelf: Array[Dictionary] = [{"item": ware2, "price": 12, "quantity": 3,
 		"refusal": "Requires level 3", "locked": true}]

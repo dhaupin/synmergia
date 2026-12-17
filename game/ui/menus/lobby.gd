@@ -16,9 +16,11 @@ const CharacterData := preload("res://core/schemas/character_data.gd")
 @onready var _create_btn: Button = $Center/Panel/VBox/Buttons/CreateButton
 @onready var _delete_btn: Button = $Center/Panel/VBox/Buttons/DeleteButton
 @onready var _logout_btn: Button = $Center/Panel/VBox/Buttons/LogoutButton
-@onready var _empty_state: VBoxContainer = $Center/Panel/VBox/EmptyState
-@onready var _empty_title: Label = $Center/Panel/VBox/EmptyState/EmptyTitle
-@onready var _empty_hint: Label = $Center/Panel/VBox/EmptyState/EmptyHint
+## The whole card toggles with the empty state, so a hidden list leaves no
+## glowing plate behind it.
+@onready var _empty_state: Control = $Center/Panel/VBox/EmptyCard
+@onready var _empty_title: Label = $Center/Panel/VBox/EmptyCard/EmptyState/EmptyTitle
+@onready var _empty_hint: Label = $Center/Panel/VBox/EmptyCard/EmptyState/EmptyHint
 @onready var _info_label: Label = $Center/Panel/VBox/InfoLabel
 
 var _characters: Array = []   # Array of CharacterData

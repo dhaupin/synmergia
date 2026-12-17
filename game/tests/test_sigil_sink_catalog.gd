@@ -286,10 +286,13 @@ func _run() -> void:
 	var panel = load("res://ui/components/premium_shop_ui.gd").new()
 	root.add_child(panel)
 	panel.open("sink_probe")
-	if panel.get_node_or_null("Panel/Main/SinksBox") == null:
+	# The vault list rides a scroll body now (the board stays 460x520 and the
+	# rows scroll inside it), so the sink box is found through the shell.
+	var sinks_box: Node = panel.find_child("SinksBox", true, false)
+	if sinks_box == null:
 		_fail("the sink surface never built inside the vault panel")
 		return
-	var sink_rows: int = panel.get_node("Panel/Main/SinksBox").get_child_count()
+	var sink_rows: int = sinks_box.get_child_count()
 	if sink_rows < 10:
 		_fail("the sink surface rendered %d rows, not the catalog" % sink_rows)
 		return
