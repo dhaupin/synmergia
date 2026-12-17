@@ -458,8 +458,12 @@ func _grass_advance(budget_ms: float) -> void:
 				continue
 			if not _cover_legal(dir, h, "grass"):
 				continue
+			var yaw_v: float = rng.randf_range(0.0, TAU)
+			# Per-clump tint: derived from the site itself (no extra RNG draw),
+			# so a split derive stays byte-identical to one pass.
+			var tone_v: float = fposmod(sin(dir.x * 131.7 + dir.z * 71.3 + yaw_v * 3.1) * 43758.5453, 1.0)
 			blades.append({"dir": dir, "h": h,
-				"scale": rng.randf_range(0.6, 1.5), "yaw": rng.randf_range(0.0, TAU)})
+				"scale": rng.randf_range(0.6, 1.5), "yaw": yaw_v, "tone": tone_v})
 		var done: bool = blades.size() >= target or int(job["attempts"]) >= target * 2
 		# Install a partial carpet once it is thick enough to read, so a
 		# cold-cache derive still puts grass on the ground while it finishes;
@@ -1063,6 +1067,7 @@ func _build_detail(inst: Dictionary, node: Node3D) -> void:
 func _build_tuft_batch(tufts: Array, node: Node3D) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
 	mm.mesh = _shared_tuft_mesh()
 	mm.instance_count = tufts.size()
 	for i in range(tufts.size()):
@@ -1073,8 +1078,11 @@ func _build_tuft_batch(tufts: Array, node: Node3D) -> void:
 		if absf(up.dot(hint)) > 0.999:
 			hint = Vector3(1, 0, 0)
 		var east: Vector3 = (hint - up * hint.dot(up)).normalized()
-		var b := Basis(east, up, east.cross(up)).rotated(up, float(t["yaw"])).scaled(Vector3.ONE * float(t["scale"]))
+		var yaw: float = float(t["yaw"])
+		var b := Basis(east, up, east.cross(up)).rotated(up, yaw).scaled(Vector3.ONE * float(t["scale"]))
 		mm.set_instance_transform(i, Transform3D(b, dir * (radius_m + ground_lift + float(t["h"]))))
+		var tone: float = fposmod(sin(dir.x * 97.3 + dir.z * 53.1 + yaw * 2.7) * 43758.5453, 1.0)
+		mm.set_instance_color(i, Color(0.84 + 0.24 * tone, 0.88 + 0.18 * tone, 0.78 + 0.18 * tone))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Tufts"
 	mmi.multimesh = mm
@@ -1241,6 +1249,7 @@ func _build_far_detail_batch(details: Array, node: Node3D) -> void:
 func _build_grass_batch(blades: Array, node: Node3D) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
 	mm.mesh = _shared_grass_mesh()
 	mm.instance_count = blades.size()
 	for i in range(blades.size()):
@@ -1253,6 +1262,10 @@ func _build_grass_batch(blades: Array, node: Node3D) -> void:
 		var east: Vector3 = (hint - up * hint.dot(up)).normalized()
 		var basis := Basis(east, up, east.cross(up)).rotated(up, float(b["yaw"])).scaled(Vector3.ONE * float(b["scale"]))
 		mm.set_instance_transform(i, Transform3D(basis, dir * (radius_m + ground_lift + float(b["h"]))))
+		# One clump tint per site: a meadow reads as many greens, never one flat
+		# sheet. `tone` is absent on callers that hand-place a blade -> 0.5.
+		var tone: float = float(b.get("tone", 0.5))
+		mm.set_instance_color(i, Color(0.86 + 0.22 * tone, 0.90 + 0.16 * tone, 0.80 + 0.16 * tone))
 	var old = node.get_node_or_null("Grass")
 	if old != null:
 		# Detach before freeing: a queued node keeps its name until the frame
@@ -1267,8 +1280,11 @@ func _build_grass_batch(blades: Array, node: Node3D) -> void:
 	node.add_child(mmi)
 
 
-## The grass-blade cluster: one shared 5-blade mesh, vertex-graded base ->
-## sun-tip (the retired streamer's tuft law, taller). One instance per grass site.
+## The grass-blade cluster: one shared 9-blade clump, vertex-graded dark root ->
+## sunlit tip and tinted per instance (`_build_grass_batch`). One instance per
+## grass site; the density is the world record's (250k sites/km2 on grassland),
+## so the clump itself carries the lushness: blades fan over a ~0.35 m root
+## disc with varied heights and leans instead of standing as five pale spikes.
 ##
 ## THE LIGHT LAW, and it is one line: every vertex carries the GROUND's normal,
 ## (0, 1, 0) in model space. `_build_grass_batch` builds each instance's basis as
@@ -1289,24 +1305,36 @@ func _shared_grass_mesh() -> Mesh:
 		return _mesh_registry[key]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var base_col := Color(0.30, 0.42, 0.20)
-	var tip_col := Color(0.62, 0.70, 0.34)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0x5EED61
 	var blade_normal := Vector3.UP
-	for b in range(5):
-		var ang: float = TAU * float(b) / 5.0
-		var bx: float = cos(ang)
-		var bz: float = sin(ang)
-		var wide: float = 0.10
-		var lean: float = 0.16
+	var root_col := Color(0.11, 0.21, 0.08)
+	var tip_a := Color(0.30, 0.45, 0.16)
+	var tip_b := Color(0.48, 0.58, 0.24)
+	for b in range(9):
+		var ang: float = TAU * (float(b) + rng.randf_range(-0.24, 0.24)) / 9.0
+		var radial := Vector3(cos(ang), 0.0, sin(ang))
+		var side := Vector3(-sin(ang), 0.0, cos(ang))
+		# Alternating tall outer blades and short inner shoots: a clump, not a
+		# symmetric star.
+		var tall: bool = (b % 2) == 0
+		var ring: float = rng.randf_range(0.02, 0.34) if tall else rng.randf_range(0.0, 0.16)
+		var h: float = rng.randf_range(0.34, 0.62) if tall else rng.randf_range(0.18, 0.34)
+		var lean: float = rng.randf_range(0.14, 0.46) if tall else rng.randf_range(0.04, 0.18)
+		var wide: float = rng.randf_range(0.034, 0.058) if tall else rng.randf_range(0.026, 0.044)
+		var tone: float = rng.randf()
+		var root: Vector3 = radial * ring
+		var tip: Vector3 = root + radial * lean + Vector3(0.0, h, 0.0)
+		var tip_col: Color = tip_a.lerp(tip_b, tone)
 		st.set_normal(blade_normal)
-		st.set_color(base_col)
-		st.add_vertex(Vector3(bx * wide, 0.0, bz * wide))
+		st.set_color(root_col)
+		st.add_vertex(root - side * wide)
 		st.set_normal(blade_normal)
-		st.set_color(base_col)
-		st.add_vertex(Vector3(bx * -wide, 0.0, bz * -wide))
+		st.set_color(root_col)
+		st.add_vertex(root + side * wide)
 		st.set_normal(blade_normal)
 		st.set_color(tip_col)
-		st.add_vertex(Vector3(bx * lean, 0.55, bz * lean))
+		st.add_vertex(tip)
 	_mesh_registry[key] = st.commit()
 	return _mesh_registry[key]
 
@@ -1326,20 +1354,42 @@ func _grass_material() -> StandardMaterial3D:
 	return mat
 
 
-## A tuft: a thin tapered cone (a blade clump), pivoted at the ground.
+## A tuft: a small vertex-graded blade clump (rooted at the ground, model +Y
+## up like the grass carpet) so the detail layer reads as a thicker clump of
+## grass rather than a smooth green cone.
 func _shared_tuft_mesh() -> Mesh:
 	var key: String = "tuft"
 	if _mesh_registry.has(key):
 		return _mesh_registry[key]
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.02
-	mesh.bottom_radius = 0.09
-	mesh.height = 0.35
-	mesh.radial_segments = 5
-	mesh.rings = 1
-	mesh.cap_top = false
-	_mesh_registry[key] = mesh
-	return mesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0x70F7
+	var blade_normal := Vector3.UP
+	var root_col := Color(0.10, 0.20, 0.08)
+	var tip_a := Color(0.28, 0.43, 0.15)
+	var tip_b := Color(0.44, 0.55, 0.22)
+	for b in range(5):
+		var ang: float = TAU * (float(b) + rng.randf_range(-0.28, 0.28)) / 5.0
+		var radial := Vector3(cos(ang), 0.0, sin(ang))
+		var side := Vector3(-sin(ang), 0.0, cos(ang))
+		var ring: float = rng.randf_range(0.0, 0.10)
+		var h: float = rng.randf_range(0.28, 0.52)
+		var lean: float = rng.randf_range(0.06, 0.22)
+		var wide: float = rng.randf_range(0.028, 0.050)
+		var root: Vector3 = radial * ring
+		var tip: Vector3 = root + radial * lean + Vector3(0.0, h, 0.0)
+		st.set_normal(blade_normal)
+		st.set_color(root_col)
+		st.add_vertex(root - side * wide)
+		st.set_normal(blade_normal)
+		st.set_color(root_col)
+		st.add_vertex(root + side * wide)
+		st.set_normal(blade_normal)
+		st.set_color(tip_a.lerp(tip_b, rng.randf()))
+		st.add_vertex(tip)
+	_mesh_registry[key] = st.commit()
+	return _mesh_registry[key]
 
 
 ## A unit cylinder (r=1, h=1, origin-centred): the far tree batch and the
@@ -1474,7 +1524,8 @@ func _tuft_material() -> StandardMaterial3D:
 	# from every side, so there is no front to pick and no winding to get
 	# wrong (IcosahedralFaces.front_facing is the ground's rule, not a
 	# prop's).
-	mat.albedo_color = Color(0.30, 0.44, 0.20)
+	mat.albedo_color = Color.WHITE
+	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 1.0
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_mesh_registry[key] = mat

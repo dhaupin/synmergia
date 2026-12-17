@@ -844,12 +844,16 @@ func _clamp_panel_to_viewport() -> void:
 		# moved the panel off `_seat_position`, so `_reseat_to_content` refused
 		# to touch it. Re-seating through the one law centres it at the grown
 		# content, capped, and keeps `_seat_position` true.
-		var need: Vector2 = panel.get_combined_minimum_size()
-		var want: Vector2 = Vector2(
-			maxf(_seat_authored.x, need.x),
-			maxf(_seat_authored.y, need.y))
-		want = Vector2(minf(want.x, max_size.x), minf(want.y, max_size.y))
-		seat_board(want, _seat_cap)
+		# A panel that moved itself (a context menu placed at the pointer) is
+		# left where it is, the same rule `_reseat_to_content` applies: opening
+		# such a menu used to re-centre it over the bag it was avoiding.
+		if panel.position.distance_to(_seat_position) <= 1.0:
+			var need: Vector2 = panel.get_combined_minimum_size()
+			var want: Vector2 = Vector2(
+				maxf(_seat_authored.x, need.x),
+				maxf(_seat_authored.y, need.y))
+			want = Vector2(minf(want.x, max_size.x), minf(want.y, max_size.y))
+			seat_board(want, _seat_cap)
 	elif is_centered:
 		if get_parent() is CanvasLayer:
 			# A Control under a CanvasLayer has no parent rect: a CENTER

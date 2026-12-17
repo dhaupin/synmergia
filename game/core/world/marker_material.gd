@@ -36,6 +36,19 @@ const NIGHT_FLOOR_MIN_ALBEDO: float = 0.05
 ## value. One clamp, every marker.
 const MAX_METALLIC: float = 0.05
 
+## THE STONE GRAIN (round 90): a carved marker body is stone, not a painted
+## box. One seamless grain pair (scripts/gen_stone_grain.py) is triplanar-
+## mapped over every marker body, and the mesh's own vertex colours carry the
+## carved shading (recesses dark, raised edges light). The grain is neutral
+## (mean ~0.93), so the authored albedo and the night floor stay the truth.
+const STONE_GRAIN_ALBEDO: String = "res://data/textures/stone_grain.png"
+const STONE_GRAIN_NORMAL: String = "res://data/textures/stone_grain_n.png"
+## Triplanar UV scale: one grain tile spans ~2.4 m of stone.
+const STONE_GRAIN_SCALE: float = 0.42
+const STONE_NORMAL_SCALE: float = 0.55
+
+static var _grain_cache: Dictionary = {}
+
 
 ## The body material of a marker. Emission is ENABLED and the tint is the
 ## albedo, but the energy starts at 0.0: a day frame is untouched, and the
@@ -48,8 +61,33 @@ static func build(albedo: Color, roughness: float, metallic: float = 0.0) -> Sta
 	mat.emission_enabled = true
 	mat.emission = Color(albedo.r, albedo.g, albedo.b)
 	mat.emission_energy_multiplier = 0.0
+	# Carved shading rides the mesh's vertex colours (the generator writes
+	# them); the grain rides the shared seamless pair. Both are optional: a
+	# headless run without the import still builds a valid stone material.
+	mat.vertex_color_use_as_albedo = true
+	var grain: Texture2D = _grain_texture(STONE_GRAIN_ALBEDO)
+	if grain != null:
+		mat.albedo_texture = grain
+		mat.uv1_triplanar = true
+		mat.uv1_scale = Vector3.ONE * STONE_GRAIN_SCALE
+	var nrm: Texture2D = _grain_texture(STONE_GRAIN_NORMAL)
+	if nrm != null:
+		mat.normal_enabled = true
+		mat.normal_texture = nrm
+		mat.normal_scale = STONE_NORMAL_SCALE
 	mat.set_meta("marker_body", true)
 	return mat
+
+
+## Load one grain texture once; a missing import answers null (never a crash).
+static func _grain_texture(path: String) -> Texture2D:
+	if _grain_cache.has(path):
+		return _grain_cache[path]
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		tex = load(path) as Texture2D
+	_grain_cache[path] = tex
+	return tex
 
 
 ## Adopt a scene-authored body (a .tscn door carries its own Slab). Returns

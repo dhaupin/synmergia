@@ -72,7 +72,7 @@ anchor_right = 1.0
 offset_left = -380.0
 offset_top = 82.0
 offset_right = -200.0
-offset_bottom = 142.0
+offset_bottom = 210.0
 grow_horizontal = 0
 script = ExtResource("7_buff")
 

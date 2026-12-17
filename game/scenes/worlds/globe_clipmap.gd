@@ -514,17 +514,51 @@ func _skin_material() -> ShaderMaterial:
 		if ResourceLoader.exists(path):
 			var tex: Texture2D = load(path)
 			if tex != null:
+				# The shader samples filter_linear_mipmap; without mip levels the
+				# 6 m tile aliases into hatch lines at grazing angles. The import
+				# cache is not tracked, so the mip chain is minted here when the
+				# shipped texture has none (5 tiles of 256 px, negligible cost).
+				var img: Image = tex.get_image()
+				if img != null and not img.has_mipmaps():
+					img.generate_mipmaps()
+					tex = ImageTexture.create_from_image(img)
 				_skin_mat.set_shader_parameter("tex_%s" % slot, tex)
+	# THE DETAIL NORMAL: the near-field relief tile (pebbles, grit, strata
+	# ripples) sampled on the ground plane. Same runtime mip-chain rule as
+	# the five skins: the import cache is not tracked, so a shipped tile
+	# without mips is minted here; a missing tile keeps the slot unbound
+	# (the shader's u_detail_normal stays 0 on LOW, so nothing reads it).
+	var detail_path: String = "res://data/textures/terrain/detail_n.png"
+	if ResourceLoader.exists(detail_path):
+		var detail_tex: Texture2D = load(detail_path)
+		if detail_tex != null:
+			var dimg: Image = detail_tex.get_image()
+			if dimg != null and not dimg.has_mipmaps():
+				dimg.generate_mipmaps()
+				detail_tex = ImageTexture.create_from_image(dimg)
+			_skin_mat.set_shader_parameter("tex_detail_n", detail_tex)
 	# THE DETAIL RELIEF strength rides the quality tier: the ground's surface
 	# bump costs two derivatives per fragment, so LOW turns it off and the
 	# higher tiers buy real light response on every pebble and tuft.
 	var tier: String = QualityTierRef.id()
 	var bump: float = 0.0
+	var grain: float = 0.08
+	var detail_normal: float = 0.0
 	if tier == QualityTierRef.HIGH:
-		bump = 0.7
+		bump = 0.60
+		grain = 0.20
+		detail_normal = 0.60
 	elif tier == QualityTierRef.MEDIUM:
-		bump = 0.45
+		bump = 0.36
+		grain = 0.16
+		detail_normal = 0.35
 	_skin_mat.set_shader_parameter("u_detail_bump", bump)
+	# The detail normal rides the same tier: one extra texture fetch in the
+	# near field only (faded out with distance), so LOW pays nothing.
+	_skin_mat.set_shader_parameter("u_detail_normal", detail_normal)
+	# The near-field grain rides the same tier: three noise lookups, so LOW
+	# keeps only a hint of it and the far ring never pays at all (faded).
+	_skin_mat.set_shader_parameter("u_grain", grain)
 	# THE GROUND PLANE (round 61): the shader's top projection used pos.xz,
 	# and the boot seat is the planet's +X axis, so one UV axis was constant
 	# across the whole near field -- the skins smeared into radial striations

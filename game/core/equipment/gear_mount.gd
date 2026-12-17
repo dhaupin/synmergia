@@ -29,6 +29,7 @@ extends RefCounted
 class_name GearMount
 
 const ItemSchema = preload("res://core/schemas/item.gd")
+const BodyFinish = preload("res://core/world/body_finish.gd")
 
 ## Every model asset lives in this tree (prd-models sec 2.4).
 const MODEL_ROOT: String = "res://data/models/"
@@ -156,6 +157,9 @@ static func _mount_on(skel: Skeleton3D, packed: PackedScene, bone_name: String,
 	# takes the SAME ratio, because it is the same body.
 	inst.scale = Vector3.ONE * ratio
 	attachment.add_child(inst)
+	# THE BODY FINISH: gear wears the same albedo lift, rim and body light
+	# layer as the body it hangs on, so a blade is lit like the hand holding it.
+	BodyFinish.finish(inst)
 	out["node"] = inst
 	out["attachment"] = attachment
 	return out
