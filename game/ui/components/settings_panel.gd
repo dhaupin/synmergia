@@ -387,6 +387,13 @@ func _create_slider_row(setting_key: String, label_text: String, min_val: float,
 	slider.value = clampf(float(saved), min_val, max_val)
 	slider.step = step
 	slider.custom_minimum_size.x = 200
+	# SIZE_FILL, not the Range default EXPAND_FILL: the label is the expanding
+	# column, so the slider keeps the 200 px of the dropdowns and its value
+	# column lines up with theirs on the right edge (it used to stretch to a
+	# different width and start mid-row).
+	slider.size_flags_horizontal = Control.SIZE_FILL
+	slider.focus_mode = Control.FOCUS_ALL
+	slider.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4))
 	slider.value_changed.connect(_on_slider_changed.bind(setting_key))
 	_name_setting_control(slider, label_text, tooltip)
 	row.add_child(slider)
@@ -838,11 +845,17 @@ static func apply_nameplates(tree: SceneTree, enabled: bool) -> int:
 	return touched
 
 func _on_slider_changed(value: float, key: String) -> void:
-	if _player_config():
-		_player_config().set_account_setting(key, value, false)
 	var info: Dictionary = _setting_controls.get(key, {})
-	var lbl = info.get("label")
 	var fmt: String = info.get("format", "%.2f")
+	# Whole-number rows (%d: Max FPS, Field of View, Chat Font Size) write an
+	# INT: the account record types them TYPE_INT and a slider only speaks
+	# floats, so the saved value used to change type on first drag.
+	var stored: Variant = float(value)
+	if fmt == "%d":
+		stored = int(round(value))
+	if _player_config():
+		_player_config().set_account_setting(key, stored, false)
+	var lbl = info.get("label")
 	if lbl is Label:
 		lbl.text = format_slider_value(fmt, value)
 

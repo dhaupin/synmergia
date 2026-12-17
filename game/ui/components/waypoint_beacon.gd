@@ -10,8 +10,14 @@ extends Node3D
 var _pillar: MeshInstance3D
 var _pillar_mesh: ImmediateMesh
 var _base: MeshInstance3D
+var _base_disc: MeshInstance3D
 var _icon_label: Label3D
 var _particles: GPUParticles3D
+
+## The base is a rune circle, not a filled puddle: a flat ring plus a faint
+## inner disc. The alphas are the authored look and survive `setup()` recolours.
+const BASE_RING_ALPHA: float = 0.85
+const BASE_DISC_ALPHA: float = 0.18
 
 ## The Graphics tab's "Particle Effects" switch hides this group rather than
 ## walking the tree; the beacon joins it so the service can find it.
@@ -28,23 +34,47 @@ func _ready() -> void:
 	visible = false
 
 func _setup_beacon() -> void:
-	# Base ring
+	# Base ring: a flat torus (a rune circle) instead of a filled cylinder.
 	_base = MeshInstance3D.new()
 	_base.name = "Base"
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = 2.0
-	cylinder.bottom_radius = 2.0
-	cylinder.height = 0.5
-	_base.mesh = cylinder
+	var torus := TorusMesh.new()
+	torus.inner_radius = 1.85
+	torus.outer_radius = 2.1
+	torus.rings = 40
+	torus.ring_segments = 8
+	_base.mesh = torus
+	_base.position = Vector3(0, 0.06, 0)
+	_base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	var mat := StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = _color
+	mat.albedo_color = Color(_color.r, _color.g, _color.b, BASE_RING_ALPHA)
 	mat.emission_enabled = true
 	mat.emission = _color
-	mat.emission_energy_multiplier = 2.0
+	mat.emission_energy_multiplier = 1.6
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_base.material_override = mat
 	add_child(_base)
+
+	# Inner disc: a thin, faint glow inside the ring (never a solid puddle).
+	_base_disc = MeshInstance3D.new()
+	_base_disc.name = "BaseDisc"
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.78
+	disc.bottom_radius = 1.78
+	disc.height = 0.03
+	_base_disc.mesh = disc
+	_base_disc.position = Vector3(0, 0.03, 0)
+	_base_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var disc_mat := StandardMaterial3D.new()
+	disc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	disc_mat.albedo_color = Color(_color.r, _color.g, _color.b, BASE_DISC_ALPHA)
+	disc_mat.emission_enabled = true
+	disc_mat.emission = _color
+	disc_mat.emission_energy_multiplier = 0.8
+	disc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_base_disc.material_override = disc_mat
+	add_child(_base_disc)
 
 	# Pillar (cone)
 	_pillar = MeshInstance3D.new()
@@ -115,11 +145,15 @@ func setup(waypoint_id: String, position: Vector3, color: Color, icon: int) -> v
 	_color = color
 	_icon_label.text = WaypointService.get_icon_string(icon) if WaypointService else ""
 
-	# Update colors
+	# Update colors (ring and inner disc keep their own authored alphas)
 	if _base and _base.material_override:
 		var mat := _base.material_override as StandardMaterial3D
-		mat.albedo_color = _color
+		mat.albedo_color = Color(_color.r, _color.g, _color.b, BASE_RING_ALPHA)
 		mat.emission = _color
+	if _base_disc and _base_disc.material_override:
+		var dmat := _base_disc.material_override as StandardMaterial3D
+		dmat.albedo_color = Color(_color.r, _color.g, _color.b, BASE_DISC_ALPHA)
+		dmat.emission = _color
 
 	if _particles and _particles.process_material:
 		var p_mat := _particles.process_material as ParticleProcessMaterial

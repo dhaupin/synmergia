@@ -368,9 +368,9 @@ func _build_visuals() -> void:
 		_body_mat = MarkerMaterial.adopt(_slab)
 		return
 	var mount := MarkerBody.mount(self, model_id, {
-		"albedo": Color(0.42, 0.44, 0.5, 1),
-		"roughness": 0.7,
-		"metallic": 0.35,
+		"albedo": Color(0.62, 0.64, 0.68, 1),
+		"roughness": 0.78,
+		"metallic": 0.0,
 		"size": Vector3(2.2, 4.4, 0.6),
 		"seat": Vector3(0, 2.2, 0),
 	})

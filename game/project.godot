@@ -233,6 +233,9 @@ project/assembly_name="WorldSmith"
 renderer/rendering_method="forward_plus"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=2
+# Terrain skins are seen at grazing angles for the whole session: 4x anisotropic
+# filtering keeps the ground from smearing into streaks just past the boots.
+textures/default_filters/anisotropic_filtering_level=2
 environment/defaults/default_clear_color=Color(0.133, 0.125, 0.161, 1)
 
 [gdscript]
