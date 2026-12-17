@@ -1317,11 +1317,52 @@ func _build_globe_portal() -> void:
 	_log_backend("info", "GlobeWorld: %d dungeon portal(s) active" % placed)
 
 
-## Placeholder portal geometry (a dark teal ring + a soft Concord-teal core
-## light); a skinned model would drive the same gateway registration. The lamp
-## used to be a saturated green pool (0.30, 0.85, 0.45; energy 1.6) that read
-## as a garish stain on the grass; the palette's teal is dormant tech.
+## The portal: a small stone arch around an upright teal ring, with a thin
+## inner shimmer disc and a rune band on the lintel. It used to be a lone
+## torus floating at y 1.6 (a dark halo with a ring shadow on the grass).
+## The lamp keeps its authored colour/energy/range (the light law); the
+## palette's teal is dormant tech, never a saturated green pool.
 func _build_portal_visuals(portal: Node3D) -> void:
+	# Stone arch: two low pillars, caps, a lintel. Plain stone, no textures.
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color(0.52, 0.50, 0.47)
+	stone.roughness = 0.9
+	for sx in [-1.0, 1.0]:
+		var pillar := MeshInstance3D.new()
+		var pmesh := BoxMesh.new()
+		pmesh.size = Vector3(0.32, 2.6, 0.42)
+		pillar.mesh = pmesh
+		pillar.material_override = stone
+		pillar.position = Vector3(sx * 1.58, 1.3, 0)
+		portal.add_child(pillar)
+		var cap := MeshInstance3D.new()
+		var cmesh := BoxMesh.new()
+		cmesh.size = Vector3(0.46, 0.18, 0.54)
+		cap.mesh = cmesh
+		cap.material_override = stone
+		cap.position = Vector3(sx * 1.58, 2.69, 0)
+		portal.add_child(cap)
+	var lintel := MeshInstance3D.new()
+	var lmesh := BoxMesh.new()
+	lmesh.size = Vector3(3.44, 0.34, 0.5)
+	lintel.mesh = lmesh
+	lintel.material_override = stone
+	lintel.position = Vector3(0, 2.95, 0)
+	portal.add_child(lintel)
+	# Rune band across the lintel front (teal emissive).
+	var rune_mat := StandardMaterial3D.new()
+	rune_mat.albedo_color = Color(0.10, 0.26, 0.28)
+	rune_mat.emission_enabled = true
+	rune_mat.emission = Color(0.20, 0.62, 0.60)
+	rune_mat.emission_energy_multiplier = 0.9
+	var band := MeshInstance3D.new()
+	var bmesh := BoxMesh.new()
+	bmesh.size = Vector3(1.5, 0.10, 0.06)
+	band.mesh = bmesh
+	band.material_override = rune_mat
+	band.position = Vector3(0, 2.95, 0.27)
+	portal.add_child(band)
+	# The ring: upright torus between the pillars (3.0 m across).
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.10, 0.26, 0.28)
 	mat.emission_enabled = true
@@ -1334,7 +1375,28 @@ func _build_portal_visuals(portal: Node3D) -> void:
 	ring.mesh = torus
 	ring.material_override = mat
 	ring.position = Vector3(0, 1.6, 0)
+	ring.rotation_degrees = Vector3(90, 0, 0)
 	portal.add_child(ring)
+	# Inner shimmer disc: thin, transparent, unshaded, no shadow.
+	var shimmer_mat := StandardMaterial3D.new()
+	shimmer_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shimmer_mat.albedo_color = Color(0.35, 0.78, 0.74, 0.25)
+	shimmer_mat.emission_enabled = true
+	shimmer_mat.emission = Color(0.25, 0.70, 0.66)
+	shimmer_mat.emission_energy_multiplier = 0.6
+	shimmer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shimmer_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var disc := MeshInstance3D.new()
+	var dmesh := CylinderMesh.new()
+	dmesh.top_radius = 1.08
+	dmesh.bottom_radius = 1.08
+	dmesh.height = 0.04
+	disc.mesh = dmesh
+	disc.material_override = shimmer_mat
+	disc.position = Vector3(0, 1.6, 0)
+	disc.rotation_degrees = Vector3(90, 0, 0)
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	portal.add_child(disc)
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.58, 0.78, 0.76)
 	light.light_energy = 0.4
