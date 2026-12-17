@@ -7,11 +7,19 @@
 ##   G3 ring stitching holds (adjacent annuli share boundary directions);
 ##   G4 the walk law is untouched (walk_surface_h still reads the law);
 ##   G5 no per-tick hitch over ~8 ms after warm.
+##   G9 the authored cove detail patch draws the shelf (drawn-vs-law < 1 m).
+##   G10 the near-field detail patch (auto anchor at the snap centre) draws
+##       the EXACT law (< 0.1 m) while the quantized base sample differs
+##       (non-vacuous: 10 m sector quantization is really gone); its sea
+##       sheet carries the depth channel (alpha 0 shallow .. 1 deep).
+##   G11 after a re-centre the near patch tracks the new snap centre.
+##   G12 SectorCache bypass nests, skips reads/writes, and restores after pop.
 ## Headless: godot --headless --path game --script res://tests/probe_clipmap.gd
 extends SceneTree
 
 const GLOBE_SCENE := "res://scenes/worlds/globe_world.tscn"
 const Faces = preload("res://core/frame/math/icosahedral_faces.gd")
+const SectorCache = preload("res://core/frame/kv/sector_cache.gd")
 
 var _okay := true
 var _globe: Node = null
@@ -75,6 +83,37 @@ func _drawn_detail_at(st, pc: Vector3, R: float, dir: Vector3) -> float:
 				best_ang = ang
 				best_lift = wv.distance_to(pc) - R
 	return best_lift
+
+
+## The drawn radial height of the nearest vertex INSIDE ONE mesh (the near
+## patch's own mesh) at `dir`.
+func _drawn_in_mesh_at(mi: MeshInstance3D, pc: Vector3, R: float, dir: Vector3) -> float:
+	if mi == null or mi.mesh == null:
+		return NAN
+	var best_ang: float = INF
+	var best_lift: float = NAN
+	var xf: Transform3D = mi.global_transform
+	var vr: Variant = (mi.mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	if vr == null:
+		return NAN
+	var verts: PackedVector3Array = vr
+	for vi in range(verts.size()):
+		var wv: Vector3 = xf * verts[vi]
+		var d: Vector3 = (wv - pc).normalized()
+		var ang: float = d.angle_to(dir)
+		if ang < best_ang:
+			best_ang = ang
+			best_lift = wv.distance_to(pc) - R
+	return best_lift
+
+
+## The EXACT analytic law height at `dir`: SectorCache bypass makes every
+## memoized sub-law recompute at the exact direction (no 10 m sector).
+func _exact_height(Gen, dir: Vector3, seed_b: PackedByteArray) -> float:
+	SectorCache.push_bypass()
+	var h: float = Gen.terrain_height(dir, seed_b)
+	SectorCache.pop_bypass()
+	return h
 
 
 func _initialize() -> void:
@@ -142,6 +181,98 @@ func _initialize() -> void:
 		print("  G9 cove reach %.4f: law %.2f drawn %.2f delta %.2f m" % [float(r_ang), law_c, drawn_c, absf(drawn_c - law_c)])
 	_check("G9c cove shelf drawn-vs-law < 1.0 m at the strand and waterline (worst %.2f)" % cove_worst, cove_worst < 1.0)
 
+	# G12: THE SECTOR-CACHE BYPASS (labs/prd-terrain-aaa.md 3.5): nesting is
+	# counted, get_value/has answer null/false and set_value writes nothing
+	# while active on this thread, and the cached value returns after pop.
+	var sc := SectorCache.new()
+	var dtest: Vector3 = Vector3(0.31, 0.47, 0.83).normalized()
+	sc.set_value(dtest, seed_b, 1.25)
+	_check("G12a bypass off: cached value reads back", sc.get_value(dtest, seed_b) != null and absf(float(sc.get_value(dtest, seed_b)) - 1.25) < 0.0001)
+	SectorCache.push_bypass()
+	SectorCache.push_bypass()
+	_check("G12b bypass active: nested push stays active", SectorCache.bypass_active())
+	_check("G12c bypass active: get_value null and has false", sc.get_value(dtest, seed_b) == null and not sc.has(dtest, seed_b))
+	var wrote: bool = sc.set_value(dtest, seed_b, 9.5)
+	_check("G12d bypass active: set_value swallows the write", wrote and sc.get_value(dtest, seed_b) == null)
+	SectorCache.pop_bypass()
+	_check("G12e bypass: one pop keeps the nested counter active", SectorCache.bypass_active())
+	SectorCache.pop_bypass()
+	_check("G12f bypass off after pop: the original value returns", not SectorCache.bypass_active() and absf(float(sc.get_value(dtest, seed_b)) - 1.25) < 0.0001)
+
+	# G10: THE NEAR-FIELD DETAIL PATCH (auto anchor at the snap centre, exact
+	# sampling). Move the lattice onto the cove strand (real relief: the base
+	# ring lattice there is 78 m cells and the sector cache quantizes heights
+	# to ~10 m), drain the budgeted build, then compare the near mesh's own
+	# vertices against the EXACT law and against the cached (quantized) sample.
+	var probe_dir: Vector3 = Gen.cove_bearing_dir(Gen.COVE_BEARING_DEG, 0.0592)
+	var probe_pos: Vector3 = probe_dir * R
+	st.update(probe_pos)
+	var drain_guard: int = 0
+	while st.pending_jobs() > 0 and drain_guard < 9000:
+		st.update(probe_pos)
+		drain_guard += 1
+	_check("G10a the near detail anchor exists at the snap centre", st._near_index >= 0 and st._detail_meshes[st._near_index] != null)
+	var near_a: Dictionary = st._detail[st._near_index] if st._near_index >= 0 else {}
+	_check("G10b near anchor grid: 3 m cell, 60 m half, 12 m margin, exact",
+		not near_a.is_empty() and is_equal_approx(float(near_a["cell"]), 3.0)
+		and is_equal_approx(float(near_a["half_x"]), 60.0)
+		and is_equal_approx(float(near_a["margin"]), 12.0)
+		and bool(near_a["exact"])
+		and int(near_a["cols"]) == 49 and int(near_a["rows"]) == 49)
+	var near_mesh: MeshInstance3D = st._detail_meshes[st._near_index] if st._near_index >= 0 else null
+	var worst_exact: float = 0.0
+	var worst_quant: float = 0.0
+	var sampled: int = 0
+	if near_mesh != null and near_mesh.mesh != null:
+		var nxf: Transform3D = near_mesh.global_transform
+		var nv: PackedVector3Array = (near_mesh.mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var lift: float = float(st.draw_lift)
+		var a_dir: Vector3 = near_a["dir"]
+		var a_east: Vector3 = near_a["east"]
+		var a_north: Vector3 = near_a["north"]
+		var stride: int = 29
+		for vi in range(0, nv.size(), stride):
+			var wv: Vector3 = nxf * nv[vi]
+			var dv: Vector3 = (wv - pc).normalized()
+			var off: Vector3 = (dv - a_dir) * R
+			if absf(off.dot(a_east)) > 60.0 - 0.01 or absf(off.dot(a_north)) > 60.0 - 0.01:
+				continue
+			var drawn_gh: float = wv.distance_to(pc) - R - lift
+			var exact_gh: float = _exact_height(Gen, dv, seed_b)
+			worst_exact = maxf(worst_exact, absf(drawn_gh - exact_gh))
+			var quant_gh: float = Gen.ground_sample(dv, seed_b).height
+			worst_quant = maxf(worst_quant, absf(exact_gh - quant_gh))
+			sampled += 1
+	print("  G10 near patch: %d verts sampled, exact delta %.3f m, quantized-base delta %.3f m" % [sampled, worst_exact, worst_quant])
+	_check("G10c near patch draws the EXACT law (< 0.1 m, worst %.3f over %d core verts)" % [worst_exact, sampled], sampled >= 100 and worst_exact < 0.1)
+	_check("G10d non-vacuous: the quantized base sample differs there (worst %.3f m > 0.1)" % worst_quant, worst_quant > 0.1)
+	# G10e: the near patch's local sea sheet carries the depth channel in
+	# vertex alpha (0 at the shore .. 1 at 2 m depth and deeper).
+	var sheet_ok: bool = false
+	var sheet_min: float = 1.0
+	var sheet_max: float = 0.0
+	if near_mesh != null and near_mesh.mesh != null and near_mesh.mesh.get_surface_count() > 1:
+		var sa: Array = (near_mesh.mesh as ArrayMesh).surface_get_arrays(1)
+		var svr: Variant = sa[Mesh.ARRAY_VERTEX]
+		var scr: Variant = sa[Mesh.ARRAY_COLOR]
+		if svr != null and scr != null and svr.size() > 0 and scr.size() == svr.size():
+			var scols: PackedColorArray = scr
+			var in_range: bool = true
+			for c in scols:
+				if c.a < -0.0001 or c.a > 1.0001:
+					in_range = false
+				sheet_min = minf(sheet_min, c.a)
+				sheet_max = maxf(sheet_max, c.a)
+			sheet_ok = in_range and scr.size() > 500
+			print("  G10 sheet: %d verts, depth alpha %.2f..%.2f" % [scr.size(), sheet_min, sheet_max])
+	_check("G10e near sea sheet depth channel in [0,1] and shallow-to-deep", sheet_ok and sheet_min < 0.25 and sheet_max > 0.5)
+	var sheet_mat: Material = near_mesh.get_surface_override_material(1) if near_mesh != null else null
+	if sheet_mat is ShaderMaterial:
+		var lv: Variant = (sheet_mat as ShaderMaterial).get_shader_parameter("u_local_sheet")
+		_check("G10f near sea sheet uses the sea shader with u_local_sheet = 1", lv != null and absf(float(lv) - 1.0) < 0.0001)
+	else:
+		_check("G10f near sea sheet has a material override (fallback look until the sea shader is bound)", sheet_mat != null)
+
 	# G8: TRIANGLE WINDING. Every DRAWN triangle must be a FRONT face under
 	# Godot's clockwise convention, i.e. its right-hand normal (b-a)x(c-a)
 	# points INTO the body. The rule lives in IcosahedralFaces (front_facing),
@@ -199,6 +330,24 @@ func _initialize() -> void:
 		tri_max = maxi(tri_max, int(t))
 		tri_min = mini(tri_min, int(t))
 	_check("G2 triangle count constant across walk (%d..%d, first %d)" % [tri_min, tri_max, tri0], tri_max == tri_min and tri_min > 0)
+
+	# G11: the near patch tracks the snapped centre after the walk's last
+	# re-centre (same slot, rebuilt mesh, grid origin on the new centre).
+	var track_ok: bool = st._near_index >= 0 and st._detail_meshes[st._near_index] != null
+	var track_arc: float = 0.0
+	if track_ok:
+		var na: Dictionary = st._detail[st._near_index]
+		var nd: Vector3 = na["dir"]
+		track_ok = nd.angle_to(st._center_dir) < 0.0000001
+		var nmsh: MeshInstance3D = st._detail_meshes[st._near_index]
+		var txf: Transform3D = nmsh.global_transform
+		var tv: PackedVector3Array = (nmsh.mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var cen: Vector3 = Vector3.ZERO
+		for p in tv:
+			cen += txf * p
+		cen = ((cen / float(maxi(1, tv.size()))) - pc).normalized()
+		track_arc = cen.angle_to(st._center_dir) * R
+	_check("G11 near patch tracks the new snap centre after re-centre (mesh centroid %.1f m of centre)" % track_arc, track_ok and track_arc < 10.0)
 
 	# G3: ring stitching -- level L's outermost ring and level L+1's innermost
 	# ring share the SAME angular directions (both use SEG cells and the

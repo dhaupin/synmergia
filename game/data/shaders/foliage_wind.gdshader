@@ -1,0 +1,87 @@
+// FOLIAGE WIND -- one vertex sway law for every foliage batch: the grass
+// carpet, the tuft field and the tree canopies (near crowns and far lobes).
+//
+// Model +Y is the ground normal at the seat (the prop layer's _tangent_basis
+// maps model +Y to the radial up), so the blades keep the ground's own light
+// law and the wind blows along the seat's tangent plane, never a fixed world
+// axis (the spawn sits on the planet's +X axis, where a world-horizontal
+// wind would be radial).
+//
+// The sway is WORLD METRES carried into model space (the instance scale is
+// divided out), so a 2 m crown sways the same 6 cm a 0.5 m blade sways 6 cm.
+// One TIME-driven shader, no per-instance CPU pass; WebGL2/Compatibility safe
+// (no textures, no screen or depth reads, no custom instance data).
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+
+// The material paint (white for the batches that carry their tint in COLOR).
+uniform vec4 tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+// Sway strength in WORLD METRES at the tip (0 disables the wind).
+uniform float wind_strength : hint_range(0.0, 1.0) = 0.10;
+// Local-space sway band: root_y = local y of the base, wind_height = local
+// height (root_y .. root_y + wind_height maps to 0..1).
+uniform float root_y = 0.0;
+uniform float wind_height : hint_range(0.01, 8.0) = 0.55;
+uniform float wind_speed : hint_range(0.0, 8.0) = 1.6;
+// World horizontal wind direction expressed in the seat's tangent frame
+// (x = east, y = north).
+uniform vec2 wind_dir = vec2(1.0, 0.25);
+// Gust depth: 0 = a steady travelling wave, 1 = full gust bands.
+uniform float gust : hint_range(0.0, 1.0) = 0.55;
+// Tip backlight lift and the transmission colour scale.
+uniform float translucency : hint_range(0.0, 1.0) = 0.35;
+uniform float roughness : hint_range(0.0, 1.0) = 1.0;
+uniform float specular : hint_range(0.0, 1.0) = 0.1;
+
+varying float v_tip;
+
+void vertex() {
+	mat3 m = mat3(MODEL_MATRIX);
+	float sx = max(length(m[0]), 0.0001);
+	float sy = max(length(m[1]), 0.0001);
+	float sz = max(length(m[2]), 0.0001);
+	vec3 ax = m[0] / sx;
+	vec3 ay = m[1] / sy;
+	vec3 az = m[2] / sz;
+	vec3 origin = MODEL_MATRIX[3].xyz;
+	// Sway weight: 0 at the root, 1 at the tip, squared so the root never
+	// moves and the middle bends less than the tip.
+	float h = clamp((VERTEX.y - root_y) / max(wind_height, 0.001), 0.0, 1.2);
+	v_tip = h;
+	// The seat's own tangent frame: model +Y is the radial up.
+	vec3 up = ay;
+	vec3 east = cross(vec3(0.0, 1.0, 0.0), up);
+	if (dot(east, east) < 0.000001) {
+		east = vec3(0.0, 0.0, 1.0);
+	}
+	east = normalize(east);
+	vec3 north = cross(up, east);
+	vec3 wdir = normalize(east * wind_dir.x + north * wind_dir.y);
+	float t = TIME * wind_speed;
+	// Phase from the seat so neighbouring clumps ripple in bands, plus a
+	// slow travelling gust so the whole field breathes instead of ticking.
+	float phase = origin.x * 0.21 + origin.z * 0.17;
+	float gust_w = 1.0 - gust * 0.5 + gust * 0.5 * sin(t * 0.37 + origin.x * 0.045 + origin.z * 0.06);
+	float sway = 0.68 * sin(t + phase) + 0.32 * sin(t * 1.9 + phase * 1.7 + 1.3);
+	float amount = wind_strength * h * h * sway * gust_w;
+	// A slight cross-wind flutter so the clump never moves as one card.
+	float flutter = 0.30 * sin(t * 2.7 + phase * 3.1 + VERTEX.x * 6.0 + VERTEX.z * 5.0) * h * wind_strength;
+	vec3 woff = wdir * amount + up * abs(amount) * 0.12;
+	// World-metre offset carried into model space along the instance's own
+	// axes (world = R * S * local, so local = R^T * world / S per axis).
+	vec3 loff = vec3(dot(woff, ax) / sx, dot(woff, ay) / sy, dot(woff, az) / sz);
+	VERTEX += loff + vec3(flutter, 0.0, flutter * 0.4) / sx;
+}
+
+void fragment() {
+	// Same albedo law as vertex_color_use_as_albedo: the mesh's base-to-tip
+	// gradient (and the MultiMesh per-instance tint) times the paint colour.
+	vec3 col = tint.rgb * COLOR.rgb;
+	float tip = clamp(v_tip, 0.0, 1.0);
+	col *= mix(1.0, 1.18, tip * translucency * 2.0);
+	ALBEDO = col;
+	ROUGHNESS = roughness;
+	SPECULAR = specular;
+	// Leaves and blades pass a little warm light at the tips when back-lit.
+	BACKLIGHT = col * translucency * 0.45;
+}

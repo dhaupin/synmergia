@@ -129,7 +129,8 @@ provider with an old law still draws.
 ### 3.5 Exact near sampling (SectorCache bypass)
 
 `SectorCache` gains a static bypass counter (`push_bypass`,
-`pop_bypass`, `bypass_active`). While the counter is above zero,
+`pop_bypass`, `bypass_active`), keyed by the calling thread. While it
+is above zero on that thread,
 `get_value` returns null and `set_value` writes nothing, so every law
 wrapped by the caches recomputes from its raw body at the exact
 direction. The law is pure, so an exact sample equals the cached
@@ -141,7 +142,7 @@ push/pop bypass.
 
 - Automatic anchor centred on `_center_dir` (the same snapped lattice
   centre as the rings, so it is rigid between re-centres).
-- Cell 3 m, half-extent 60 m on both axes, 2-cell margin (12 m).
+- Cell 3 m, half-extent 60 m on both axes, 4-cell margin (12 m).
 - Drawn through the existing detail patch path: base triangles inside
   the core rectangle are cut, the margin blends height, splat, aux and
   tint into the base lattice sample, so the seam matches the coarse

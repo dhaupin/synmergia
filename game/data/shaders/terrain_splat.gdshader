@@ -1,17 +1,13 @@
-// THE TERRAIN SKIN SHADER (the spike round's splat law, pass 3):
-// five tileable texture skins blended by the mesh's per-vertex
-// splat weights -- COLOR = (grass, dirt, rock, sand), UV2 = (snow, bright).
-// The weights derive from the SAME law the vertex colors read
-// (TerrainGen.splat_skin: climate weights, slope rock, snowline, wet
-// dim) -- the shader only samples, it never re-decides a biome.
-// The GROUND PLANE -- the boot seat's own tangent frame projected onto the
-// world position -- reads the tiles, so chunk seams stay invisible and the
-// web round-12 UV law stays untouched. It used to be pos.xz, and the boot
-// seat sits on the planet's +X axis: one UV axis is then CONSTANT across the
-// whole near field, so the skins smeared into radial striations and dashed
-// seams (measured 2026-12-11, artifacts/play/world/04-walk-800.png). The
-// clipmap binds the frame's east/north from the provider's spawn direction;
-// the two uniforms default to a plain XZ frame for a caller that binds none.
+// THE TERRAIN SKIN SHADER (the AAA terrain pass, labs/prd-terrain-aaa.md 3.4):
+// six ground layers plus snow, blended by the mesh's per-vertex weights:
+//   COLOR   = (grass, dirt, rock, sand)
+//   UV      = (litter, scree)
+//   UV2     = (snow weight, bright multiplier)
+//   CUSTOM0 = (biome tint rgb, wetness 0..1)
+// The weights derive from the SAME law the splat exports
+// (TerrainGen.splat_skin_from), so the shader only samples; it never
+// re-decides a biome. Every albedo tile carries its layer height in alpha
+// and a matching tangent normal map (u_layer_normals, HIGH tier only).
 //
 // PASS 3 (terrain/biome pass): the old cliff factor read the MODEL vertex
 // normal's Y (1 - NORMAL.y). The clipmap carries a RADIAL vertex normal on
@@ -22,19 +18,31 @@
 // the real facet tilt from the screen-space derivatives of the view-space
 // position, and every wall projection uses an orthonormal tangent frame
 // (east/north of the ground plane), so no world axis is ever degenerate.
-// License note: textures are original procedural spike stand-ins;
-// Quixel scans slot into these five slots when claimed.
+// License note: textures are original procedural tiles;
+// Quixel scans slot into these seven slots when claimed.
 shader_type spatial;
 
 uniform sampler2D tex_grass : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_dirt : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_rock : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_sand : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_litter : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_scree : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_snow : source_color, filter_linear_mipmap, repeat_enable;
+// LAYER NORMALS (HIGH tier only): one tangent-space normal per ground
+// layer, matched to the albedo's height channel. LOW/MEDIUM bind
+// u_layer_normals = 0 and pay no extra fetch.
+uniform sampler2D tex_grass_n : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_dirt_n : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_rock_n : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_sand_n : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_litter_n : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_scree_n : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_snow_n : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform float u_layer_normals : hint_range(0.0, 1.0) = 0.0;
 // NEAR-FIELD DETAIL NORMAL: a real tangent-space normal map of fine ground
 // relief (pebbles, grit, strata ripples) sampled on the ground plane at a
-// ~2 m tile and faded out with distance. The albedo-gradient bump below
-// follows colour only; this gives every stone its own light response.
+// ~2 m tile and faded out with distance.
 uniform sampler2D tex_detail_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform float u_detail_normal : hint_range(0.0, 1.0) = 0.6;
 // Meters per texture tile at ground level.
@@ -43,12 +51,7 @@ uniform float u_tile_meters : hint_range(0.5, 64.0) = 6.0;
 // faces (the rock layer reads triplanar, the soft layers stay top).
 uniform float u_cliff_mix : hint_range(0.0, 1.0) = 0.65;
 // MACRO VARIATION: a second, rotated, much larger tile broken in at this
-// weight so the 6 m repeat never reads as a grid. The stand-in skins are
-// mottled but NOT seamlessly tileable, so one scale shows a hard lattice
-// edge every u_tile_meters; the second phase (90 degrees, 3.7x scale,
-// offset) moves those edges off each other, and the blend WEIGHT is itself
-// a slow noise field, so the two phases trade dominance in irregular
-// patches instead of meeting along a fixed lattice.
+// weight so the 6 m repeat never reads as a grid.
 uniform float u_macro_mix : hint_range(0.0, 0.8) = 0.5;
 uniform float u_macro_scale : hint_range(1.5, 8.0) = 3.7;
 // Low-frequency brightness drift (0 = flat): neighbouring patches of the
@@ -61,10 +64,21 @@ uniform float u_patch_tone : hint_range(0.0, 0.4) = 0.16;
 // CRAG STRATA: ledge shading on steep rock faces (dark crevices, pale
 // ledges) from a slow banded field, so cliffs read as layered stone.
 uniform float u_crag_strata : hint_range(0.0, 1.0) = 0.6;
-// GROUND GAIN: the five skins are authored dark (grass averages 83,123,63
-// sRGB), so a slope in shade read as a near-black wall. One gain lifts the
-// whole skin without touching the splat law or the palette.
+// GROUND GAIN: the skins are authored dark so a slope in shade read as a
+// near-black wall. One gain lifts the whole skin without touching the
+// splat law or the palette.
 uniform float u_ground_gain : hint_range(0.5, 2.5) = 1.0;
+// BIOME TINT: the per-vertex biome tint (CUSTOM0.rgb, mean ~1.0) shifts
+// the blended layer colour toward the biome's authored ground colour, so
+// each biome reads as its own place (forest, savanna, taiga, tundra).
+uniform float u_biome_tint : hint_range(0.0, 1.0) = 0.75;
+// WETNESS: CUSTOM0.a darkens the surface and tightens its rough response
+// (rain-soaked river banks, tidal rock).
+uniform float u_wet_darken : hint_range(0.0, 1.0) = 0.35;
+// HEIGHT-AWARE BLEND: each layer sample contributes its alpha height to
+// the blend weight, so stones, cracks and ripples win at layer seams
+// instead of a flat lerp. 0 = plain linear blend.
+uniform float u_height_blend : hint_range(0.0, 1.0) = 0.65;
 // DETAIL RELIEF: the ground had five albedo skins and a flat vertex normal,
 // so at walking distance it read as printed paper -- every pebble and tuft the
 // skins DRAW had no light response. This bumps the normal from the blended
@@ -78,8 +92,8 @@ uniform float u_grain : hint_range(0.0, 0.5) = 0.16;
 // Warm/cool near-field patches: sun-bleached yellow-green against deep
 // cool green at the same fine scale.
 uniform float u_warm_patch : hint_range(0.0, 1.0) = 0.5;
-// Skin saturation: the tiles are low-contrast stand-ins; a small lift makes
-// the grass read as grass rather than as pale lime plaster.
+// Skin saturation: the tiles are low-contrast; a small lift makes the
+// grass read as grass rather than as pale lime plaster.
 uniform float u_skin_saturation : hint_range(0.5, 2.0) = 1.12;
 // The relief fades with distance: a bump derived from a mip-flattened texture
 // is noise once a texel is bigger than a pixel, and the far ring must stay
@@ -94,14 +108,19 @@ uniform vec3 u_frame_north = vec3(0.0, 1.0, 0.0);
 // (scaled by the planet radius), but the floating-origin shift moves the
 // whole world root, so the radial up and every projection must read the
 // position relative to the planet centre -- not the shifted world origin.
-// The clipmap's mesh root is a child of the world root, so MODEL_MATRIX
-// already includes the shift; subtracting the centre restores the sphere.
 uniform vec3 u_planet_center = vec3(0.0, 0.0, 0.0);
 
 varying vec3 v_world_pos;
+varying vec4 v_tint;
 
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// CUSTOM0 = biome tint rgb + wetness. A mesh that carries no custom
+	// channel reads zero: fall back to a neutral tint, never black.
+	v_tint = CUSTOM0;
+	if (v_tint.r + v_tint.g + v_tint.b < 0.001) {
+		v_tint = vec4(1.0, 1.0, 1.0, 0.0);
+	}
 }
 
 // A cheap value-noise field for the slow fields: smooth, no extra fetches.
@@ -125,7 +144,8 @@ float _macro_tone(vec2 p) {
 // One layer at two phases: the near tile plus a 90-degree-rotated, scaled
 // wide tile. u_macro_mix is the break weight, and a slow noise field varies
 // it across the ground so the two phases trade dominance in irregular
-// patches -- the 6 m lattice never lines up into a visible grid.
+// patches -- the 6 m lattice never lines up into a visible grid. The sample's
+// alpha is the layer height (0..1) for the height-aware blend.
 vec4 _layer(sampler2D tex, vec2 uv, float phase) {
 	vec4 base = texture(tex, uv);
 	vec4 wide = texture(tex, vec2(-uv.y, uv.x) / u_macro_scale + vec2(0.31, 0.17));
@@ -141,9 +161,9 @@ float _layer_phase(vec2 uv) {
 
 // ONE WALL LAW: a soft layer blends its top plane into the facet's wall
 // plane by the same wall-mix the rock uses (two wall planes blended by
-// wall_mix), so grass, dirt, sand and rock never switch projection at
-// different thresholds. `pg`/`pw` are the precomputed macro phases of the
-// ground and wall UVs.
+// wall_mix), so grass, dirt, sand, litter, scree and rock never switch
+// projection at different thresholds. `pg`/`pw` are the precomputed macro
+// phases of the ground and wall UVs.
 vec4 _soft(sampler2D tex, vec2 ground_uv, vec2 wall_a, vec2 wall_b, float wall_mix, float cliff, float pg, float pw) {
 	vec4 top = _layer(tex, ground_uv, pg);
 	vec4 wall = mix(_layer(tex, wall_a / u_tile_meters, pw), _layer(tex, wall_b / u_tile_meters, pw), clamp(wall_mix, 0.0, 1.0));
@@ -160,12 +180,23 @@ vec4 _tri(sampler2D tex, vec2 ground, vec2 wall_a, vec2 wall_b, float wall_mix, 
 	return mix(top, wall, clamp(oxy, 0.0, 1.0));
 }
 
+
+// The height-aware weight of one layer sample: a higher feature (0..1 in
+// the tile's alpha) claims more of the blend at a seam.
+float _hw(float weight, vec4 sample) {
+	return weight * (1.0 + u_height_blend * (sample.a - 0.5) * 1.6);
+}
+
+
 void fragment() {
-	// THE SPLAT CHANNELS: COLOR = (grass, dirt, rock, sand) with sand
-	// riding the ALPHA channel, so the weights read as a full vec4.
+	// THE SPLAT CHANNELS: COLOR = (grass, dirt, rock, sand), UV = (litter,
+	// scree), UV2 = (snow, bright).
 	vec4 w = COLOR;
-	float wsum = max(w.r + w.g + w.b + w.a, 0.001);
+	w = clamp(w, 0.0, 1.0);
+	vec2 w2 = clamp(UV, 0.0, 1.0);
+	float wsum = max(w.r + w.g + w.b + w.a + w2.x + w2.y, 0.001);
 	w /= wsum;
+	w2 /= wsum;
 	vec3 pos = v_world_pos;
 	vec3 ppos = pos - u_planet_center;
 	vec3 vpos = (VIEW_MATRIX * vec4(pos, 1.0)).xyz;
@@ -210,9 +241,20 @@ void fragment() {
 	vec4 grass = _soft(tex_grass, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, pg, pw);
 	vec4 dirt = _soft(tex_dirt, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, pg, pw);
 	vec4 sand = _soft(tex_sand, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, pg, pw);
+	vec4 litter = _soft(tex_litter, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, pg, pw);
+	vec4 scree = _soft(tex_scree, ground / u_tile_meters, wall_a, wall_b, wall_mix, cliff, pg, pw);
 	vec4 snow = _layer(tex_snow, ground / (u_tile_meters * 2.0), ps);
 	vec4 rock = _tri(tex_rock, ground, wall_a, wall_b, wall_mix, cliff, pg);
-	vec4 albedo = w.r * grass + w.g * dirt + w.b * rock + w.a * sand;
+	// HEIGHT-AWARE BLEND: a layer's weight is scaled by its own height so
+	// raised features (stones, cracks, ripples) claim the seam.
+	float hg = _hw(w.r, grass);
+	float hd = _hw(w.g, dirt);
+	float hr = _hw(w.b, rock);
+	float hs = _hw(w.a, sand);
+	float hl = _hw(w2.x, litter);
+	float hc = _hw(w2.y, scree);
+	float hsum = max(hg + hd + hr + hs + hl + hc, 0.0001);
+	vec4 albedo = (grass * hg + dirt * hd + rock * hr + sand * hs + litter * hl + scree * hc) / hsum;
 	// THE SNOW LAW RIDES: UV2.x is the vertex's snowline weight, same
 	// factor the color law lerps toward the snow palette.
 	albedo.rgb = mix(albedo.rgb, snow.rgb, clamp(UV2.x, 0.0, 1.0));
@@ -220,6 +262,10 @@ void fragment() {
 	// color law applies after the biome blend (wet dim, foam wash,
 	// waterfall seam, bluff shading) as one faithful multiplier.
 	albedo.rgb *= clamp(UV2.y, 0.05, 2.0);
+	// THE BIOME TINT: the per-vertex biome ground tint (CUSTOM0.rgb, mean
+	// ~1.0) shifts the blended layers toward the biome's own colour.
+	vec3 tint_rgb = clamp(v_tint.rgb, vec3(0.3), vec3(2.0));
+	albedo.rgb *= mix(vec3(1.0), tint_rgb, u_biome_tint);
 	// THE MACRO TONE: one slow field over the whole ground (a ~90 m cell at
 	// the shipped tile scale), so neighbouring patches of the same biome
 	// differ instead of reading as one flat sheet.
@@ -238,8 +284,8 @@ void fragment() {
 		float ledge = _macro_tone(vec2(ground.x * 0.055 + ground.y * 0.012, ground.y * 0.024) + vec2(1.7, 4.2));
 		albedo.rgb *= mix(vec3(1.0), vec3(0.80 + 0.42 * ledge), crag);
 	}
-	// THE SKIN SATURATION: lift the low-contrast stand-in tiles so grass,
-	// dirt and rock separate by hue instead of reading as one pale wash.
+	// THE SKIN SATURATION: lift the low-contrast tiles so grass, dirt and
+	// rock separate by hue instead of reading as one pale wash.
 	float luma = dot(albedo.rgb, vec3(0.299, 0.587, 0.114));
 	albedo.rgb = mix(vec3(luma), albedo.rgb, u_skin_saturation);
 	// THE NEAR GRAIN: two fine noise octaves, faded out with distance so the
@@ -250,21 +296,37 @@ void fragment() {
 	float grain = grain_a * 0.55 + grain_b * 0.45;
 	albedo.rgb *= 1.0 + (grain - 0.5) * u_grain * near_fade;
 	albedo.rgb *= mix(vec3(1.0), vec3(1.10, 1.04, 0.78), max(grain_a - 0.5, 0.0) * u_warm_patch * near_fade);
-	// THE GROUND GAIN (cairn): the day-light lift the sky law's tuning rides.
+	// THE GROUND GAIN: the day-light lift the sky law's tuning rides.
 	albedo.rgb *= u_ground_gain;
+	// THE WETNESS: rain-soaked banks and tidal rock darken and tighten.
+	float wet = clamp(v_tint.a, 0.0, 1.0);
+	albedo.rgb *= 1.0 - u_wet_darken * wet;
 	ALBEDO = clamp(albedo.rgb, 0.0, 1.0);
-	// THE DETAIL NORMAL: a real tangent-space normal map of fine ground
-	// relief (pebbles, grit, ripples) on the ground plane, faded out with
-	// distance. The surface normal on the globe is the radial (pos), so the
-	// world tangent frame is the frame's east projected onto the horizon;
-	// the perturbed world normal is then carried back to view space.
+	// THE WORLD NORMAL: perturb the radial up by the layer normals (HIGH
+	// tier) and the shared near-field detail normal, then hand it to Godot
+	// in view space.
+	vec3 wn = wup;
+	float lnfade = 1.0 - smoothstep(u_detail_fade_m * 0.4, u_detail_fade_m, length(vpos));
+	if (u_layer_normals > 0.001 && lnfade > 0.001) {
+		vec2 luv = ground / u_tile_meters;
+		vec2 ln = (texture(tex_grass_n, luv).xy * 2.0 - 1.0) * w.r
+			+ (texture(tex_dirt_n, luv).xy * 2.0 - 1.0) * w.g
+			+ (texture(tex_rock_n, luv).xy * 2.0 - 1.0) * w.b
+			+ (texture(tex_sand_n, luv).xy * 2.0 - 1.0) * w.a
+			+ (texture(tex_litter_n, luv).xy * 2.0 - 1.0) * w2.x
+			+ (texture(tex_scree_n, luv).xy * 2.0 - 1.0) * w2.y;
+		wn = normalize(wn + (wt * ln.x + wb * ln.y) * u_layer_normals * lnfade * 0.85);
+	}
+	// THE DETAIL NORMAL: the shared near-field relief tile on the ground
+	// plane, faded out with distance (1 - slope keeps cliffs to their own
+	// normals).
 	if (u_detail_normal > 0.001) {
 		vec2 duv = ground / (u_tile_meters * 0.35);
 		vec3 dn = texture(tex_detail_n, duv).xyz * 2.0 - 1.0;
 		float dfade = near_fade * (1.0 - slope * 0.7);
-		vec3 wn2 = normalize(wup + (wt * dn.x + wb * dn.y) * u_detail_normal * dfade);
-		NORMAL = normalize((VIEW_MATRIX * vec4(wn2, 0.0)).xyz);
+		wn = normalize(wn + (wt * dn.x + wb * dn.y) * u_detail_normal * dfade);
 	}
+	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	// THE DETAIL RELIEF: bump the view-space normal by the screen-space gradient
 	// of the blended albedo, faded by distance. Standard screen-space bump: the
 	// derivatives of the view-space position give the surface frame, the
@@ -281,6 +343,6 @@ void fragment() {
 		float fade = 1.0 - smoothstep(u_detail_fade_m * 0.5, u_detail_fade_m, length(vpos));
 		NORMAL = normalize(abs(det) * NORMAL - u_detail_bump * fade * grad);
 	}
-	ROUGHNESS = 0.95;
+	ROUGHNESS = mix(0.95, 0.45, wet * 0.8);
 	SPECULAR = 0.2;
 }

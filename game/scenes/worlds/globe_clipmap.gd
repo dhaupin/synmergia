@@ -39,6 +39,7 @@ const FacePatches = preload("res://core/frame/math/icosahedral_faces.gd")
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropLayer = preload("res://core/world/prop_layer.gd")
 const TerrainProvider = preload("res://scenes/worlds/terrain_provider.gd")
+const SectorCache = preload("res://core/frame/kv/sector_cache.gd")
 
 signal face_changed(old_face: int, new_face: int)
 signal patch_loaded(face: int)
@@ -125,9 +126,25 @@ var _skin_mat: ShaderMaterial = null
 ## ladder's constant triangle count (`detail_triangle_count()` reports them).
 const DETAIL_MIN_RADIUS: float = 1000.0
 const DETAIL_CONFORM_LIFT: float = 0.06
+## THE NEAR-FIELD DETAIL PATCH (auto anchor, labs/prd-terrain-aaa.md 3.6): a
+## fine 3 m patch centred on the clipmap's snapped `_center_dir`, sampled
+## EXACTLY (SectorCache bypass) inside the core so the ground under the
+## player is the analytic law with no 10 m sector quantization. Its margin
+## blends height, splat, splat2, aux and tint into the base lattice sample.
+const NEAR_LOD_CELL_M: float = 3.0
+const NEAR_LOD_HALF_M: float = 60.0
+const NEAR_LOD_MARGIN_M: float = 12.0
+## THE POLAR CAP GRID: the centre cap is a polar sub-grid (radial rows at
+## these fractions of r0, SEG angular cells) instead of a one-ring fan, so
+## the near field under the player has real mesh resolution and the near
+## patch can cut the base rows it covers. Constant vertex count (SEG per
+## row) and front-facing through `_tri`, same law as the rings.
+const CAP_ROW_FRAC: Array = [0.08, 0.16, 0.24, 0.31, 0.385, 0.4615, 0.6, 0.8, 1.0]
 var _detail: Array = []
 var _detail_meshes: Array = []
+var _detail_tri_counts: Array = []
 var _detail_tris: int = 0
+var _near_index: int = -1
 ## THE SEA LOOK on the detail patch: the world's own ocean material (handed
 ## in by set_sea_look) so the patch's sea surface matches the global shell
 ## where the coarse shell's chord sag would sink below the shallow bay.
@@ -205,7 +222,34 @@ func set_sea_look(mat: Material) -> void:
 			mi.set_surface_override_material(1, _sea_surface_material())
 
 
+## The sea shader (the water lane's file): when the shell look is a
+## ShaderMaterial built from it, the detail patch's local sea sheet uses the
+## SAME shader (u_local_sheet = 1, colours copied from the shell look) so the
+## patch and the global shell read as one water body. A StandardMaterial
+## shell look (or no shader file) falls back to the look as handed in.
+const SEA_WATER_SHADER_PATH := "res://data/shaders/sea_water.gdshader"
+const SEA_LOOK_UNIFORMS: Array = ["shallow_color", "deep_color", "sky_color", "foam_color",
+	"sun_color", "sun_dir", "u_alpha", "u_wave_scale", "u_foam_width", "u_wave_strength"]
+var _sea_sheet_mat: ShaderMaterial = null
+var _sea_sheet_look: Material = null
+
 func _sea_surface_material() -> Material:
+	if _sea_look is ShaderMaterial and ResourceLoader.exists(SEA_WATER_SHADER_PATH):
+		if _sea_sheet_mat == null or _sea_sheet_look != _sea_look:
+			var sh: Shader = load(SEA_WATER_SHADER_PATH) as Shader
+			if sh != null:
+				var sm := ShaderMaterial.new()
+				sm.shader = sh
+				sm.set_shader_parameter("u_local_sheet", 1.0)
+				var src: ShaderMaterial = _sea_look
+				for u in SEA_LOOK_UNIFORMS:
+					var val: Variant = src.get_shader_parameter(u)
+					if val != null:
+						sm.set_shader_parameter(u, val)
+				_sea_sheet_mat = sm
+				_sea_sheet_look = _sea_look
+		if _sea_sheet_mat != null:
+			return _sea_sheet_mat
 	if _sea_look != null:
 		return _sea_look
 	if _sea_look_fallback == null:
@@ -225,31 +269,64 @@ func _sea_surface_material() -> Material:
 func _setup_detail() -> void:
 	_detail.clear()
 	_detail_meshes.clear()
+	_detail_tri_counts.clear()
 	_detail_tris = 0
+	_near_index = -1
 	if radius < DETAIL_MIN_RADIUS:
 		return
 	var raw: Array = provider.detail_anchors() if provider.has_method("detail_anchors") else []
 	for item in raw:
-		var d: Dictionary = item
-		var dir: Vector3 = (d["dir"] as Vector3).normalized()
-		var east: Vector3 = Vector3(0, 1, 0).cross(dir)
-		if east.length() < 0.001:
-			east = Vector3(0, 0, 1).cross(dir)
-		east = east.normalized()
-		var north: Vector3 = dir.cross(east).normalized()
-		var cell: float = float(d["cell_m"])
-		var half_x: float = float(d["core_x"])
-		var zr: Vector2 = d["core_z"]
-		var m: int = int(d.get("margin_cells", 2))
-		var nx: int = int(round(2.0 * half_x / cell))
-		var nz: int = int(round((zr.y - zr.x) / cell))
-		_detail.append({
-			"dir": dir, "east": east, "north": north, "cell": cell,
-			"half_x": half_x, "z_lo": float(zr.x), "z_hi": float(zr.x) + float(nz) * cell,
-			"margin": float(m) * cell, "m": m, "nx": nx, "nz": nz,
-			"cols": nx + 1 + 2 * m, "rows": nz + 1 + 2 * m,
-		})
+		_detail.append(_make_detail_anchor(item as Dictionary, false, 0.0))
 		_detail_meshes.append(null)
+		_detail_tri_counts.append(0)
+
+
+## One anchor's patch grid: axis x is the anchor's east, z its north, both in
+## metres of arc from the anchor direction. `exact` samples the core with the
+## SectorCache bypass. `cut_pad_m` widens the base-triangle cut rectangle past
+## the core (the near patch cuts to its full covered square, core + margin).
+func _make_detail_anchor(d: Dictionary, exact: bool, cut_pad_m: float) -> Dictionary:
+	var dir: Vector3 = (d["dir"] as Vector3).normalized()
+	var east: Vector3 = Vector3(0, 1, 0).cross(dir)
+	if east.length() < 0.001:
+		east = Vector3(0, 0, 1).cross(dir)
+	east = east.normalized()
+	var north: Vector3 = dir.cross(east).normalized()
+	var cell: float = float(d["cell_m"])
+	var half_x: float = float(d["core_x"])
+	var zr: Vector2 = d["core_z"]
+	var m: int = int(d.get("margin_cells", 2))
+	var nx: int = int(round(2.0 * half_x / cell))
+	var nz: int = int(round((zr.y - zr.x) / cell))
+	return {
+		"dir": dir, "east": east, "north": north, "cell": cell,
+		"half_x": half_x, "z_lo": float(zr.x), "z_hi": float(zr.x) + float(nz) * cell,
+		"margin": float(m) * cell, "m": m, "nx": nx, "nz": nz,
+		"cols": nx + 1 + 2 * m, "rows": nz + 1 + 2 * m,
+		"exact": exact, "cut_pad": cut_pad_m,
+	}
+
+
+## Refresh the automatic near-field anchor at the clipmap's snapped centre
+## (called whenever `_center_dir` changes, BEFORE the jobs are queued). The
+## anchor slot (and its mesh node) is stable across re-centres; only the grid
+## origin moves, so the rebuild replaces the same detail mesh.
+func _refresh_near_anchor() -> void:
+	if radius < DETAIL_MIN_RADIUS or _center_dir == Vector3.ZERO:
+		return
+	var near_margin_cells: int = int(ceil(NEAR_LOD_MARGIN_M / NEAR_LOD_CELL_M))
+	var a: Dictionary = _make_detail_anchor({
+		"dir": _center_dir, "cell_m": NEAR_LOD_CELL_M, "core_x": NEAR_LOD_HALF_M,
+		"core_z": Vector2(-NEAR_LOD_HALF_M, NEAR_LOD_HALF_M),
+		"margin_cells": near_margin_cells,
+	}, true, NEAR_LOD_MARGIN_M)
+	if _near_index < 0:
+		_near_index = _detail.size()
+		_detail.append(a)
+		_detail_meshes.append(null)
+		_detail_tri_counts.append(0)
+	else:
+		_detail[_near_index] = a
 
 
 func detail_anchor_count() -> int:
@@ -265,7 +342,10 @@ func detail_patch_count() -> int:
 
 
 func detail_triangle_count() -> int:
-	return _detail_tris
+	var n: int = 0
+	for t in _detail_tri_counts:
+		n += int(t)
+	return n
 
 
 ## Snap/re-centre + budgeted build tick. Returns the retired streamer-shaped dict.
@@ -283,6 +363,7 @@ func update(player_pos: Vector3) -> Dictionary:
 		recenter = true
 	if recenter:
 		_center_dir = _snap_dir(pdir)
+		_refresh_near_anchor()
 		_queue_all()
 
 	# Rebuild the deck whenever the lattice re-centres: its reach cull
@@ -309,6 +390,7 @@ func build_all() -> int:
 	if _center_dir == Vector3.ZERO:
 		var seed_dir: Vector3 = _last_player_dir if _last_player_dir != Vector3.ZERO else _spawn_dir()
 		_center_dir = _snap_dir(seed_dir)
+	_refresh_near_anchor()
 	_jobs.clear()
 	# S6 (labs/prd-clipmap.md): the cap + each ring is an INDEPENDENT
 	# derive, so the cold build fans them onto workers and installs the
@@ -404,20 +486,31 @@ func _derive_job_arrays(kind: String, level: int) -> Array:
 		return _derive_detail_arrays(level)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 	var stw := SurfaceTool.new()
 	stw.begin(Mesh.PRIMITIVE_TRIANGLES)
 	if kind == "cap":
-		var r0: float = radius * INNER_R_FRAC
-		var center: Dictionary = _vertex_of(_center_dir)
-		var rim: Array = []
-		for k in range(SEG):
-			rim.append(_vertex_of(_ring_dir(TAU * float(k) / float(SEG), r0)))
-		for ci in range(SEG):
-			var cj: int = (ci + 1) % SEG
-			if _in_detail_core(center, rim[ci], rim[cj]):
-				continue
-			_tri(st, center, rim[ci], rim[cj])
-			_add_water(stw, center, rim[ci], rim[cj])
+		# THE POLAR CAP GRID: centre vertex, then CAP_ROW_FRAC rows (SEG
+		# angular cells each). Row 0 is a fan to the first row; the rest are
+		# quads, cut where a detail core covers them (same rule as the rings).
+		var c_v: Dictionary = _vertex_of(_center_dir)
+		var upper: Array = [c_v]
+		for k in range(CAP_ROW_FRAC.size()):
+			var upper_was_center: bool = k == 0
+			var rr: float = _cap_row_radius(k)
+			var lower: Array = []
+			for ci in range(SEG):
+				lower.append(_vertex_of(_ring_dir(TAU * float(ci) / float(SEG), rr)))
+			if upper_was_center:
+				for ci in range(SEG):
+					var cj: int = (ci + 1) % SEG
+					if _in_detail_core(c_v, lower[ci], lower[cj]):
+						continue
+					_tri(st, c_v, lower[ci], lower[cj])
+					_add_water(stw, c_v, lower[ci], lower[cj])
+			else:
+				_emit_cap_quad(st, stw, upper, lower)
+			upper = lower
 	else:
 		var upper: Array = _ring_row(level, 0)
 		for ri in range(1, RSUB + 1):
@@ -436,7 +529,24 @@ func _derive_job_arrays(kind: String, level: int) -> Array:
 ## parallel build and the incremental commit.
 func _install_mesh(kind: String, level: int, arrays: Array, water_arrays: Array = []) -> void:
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	# THE CUSTOM CHANNEL (CUSTOM0 = biome tint + wetness): SurfaceTool
+	# commit_to_arrays() hands the floats back as a plain Array, while
+	# add_surface_from_arrays() wants PackedFloat32Array plus the format
+	# flag (ARRAY_CUSTOM_RGBA_FLOAT in the CUSTOM0 slot). Convert once here
+	# so every derive path (parallel, incremental, serial) shares it.
+	var ga: Array = arrays
+	var flags: int = 0
+	if ga.size() > Mesh.ARRAY_CUSTOM0 and ga[Mesh.ARRAY_CUSTOM0] != null:
+		if not (ga[Mesh.ARRAY_CUSTOM0] is PackedFloat32Array):
+			ga = ga.duplicate()
+			var fl: Array = ga[Mesh.ARRAY_CUSTOM0]
+			var pf := PackedFloat32Array()
+			pf.resize(fl.size())
+			for fi in range(fl.size()):
+				pf[fi] = float(fl[fi])
+			ga[Mesh.ARRAY_CUSTOM0] = pf
+		flags = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ga, [], {}, flags)
 	# Standing water rides a SECOND surface (the retired streamer's surface 2), drawn
 	# only where the tile is fully wet, so the mesh is empty on dry rings.
 	var has_water: bool = false
@@ -457,7 +567,13 @@ func _install_mesh(kind: String, level: int, arrays: Array, water_arrays: Array 
 		if has_water:
 			dmi.set_surface_override_material(1, _sea_surface_material())
 		var dv = arrays[Mesh.ARRAY_VERTEX]
-		_detail_tris = int(dv.size()) / 3 if dv != null else 0
+		var dtris: int = int(dv.size()) / 3 if dv != null else 0
+		if level >= 0 and level < _detail_tri_counts.size():
+			_detail_tri_counts[level] = dtris
+		var sum_tris: int = 0
+		for t in _detail_tri_counts:
+			sum_tris += int(t)
+		_detail_tris = sum_tris
 		return
 	if kind == "cap":
 		if _cap_mesh == null:
@@ -627,39 +743,34 @@ func _skin_material() -> ShaderMaterial:
 		return _skin_mat
 	_skin_mat = ShaderMaterial.new()
 	_skin_mat.shader = _skin_shader
-	# THE TEXTURE BINDING: the shader samples five tiles and NOTHING ever
-	# bound them, so every terrain vertex fell back to the unbound-sampler
-	# white -- the ground read as a pale sheet with the shape of a landscape.
-	# The tiles ship in data/textures/terrain/; a missing one keeps its own
-	# slot unbound (that slot reads pale) instead of failing the boot.
-	for slot in ["grass", "dirt", "rock", "sand", "snow"]:
-		var path: String = "res://data/textures/terrain/%s.png" % slot
-		if ResourceLoader.exists(path):
-			var tex: Texture2D = load(path)
-			if tex != null:
-				# The shader samples filter_linear_mipmap; without mip levels the
-				# 6 m tile aliases into hatch lines at grazing angles. The import
-				# cache is not tracked, so the mip chain is minted here when the
-				# shipped texture has none (5 tiles of 256 px, negligible cost).
-				var img: Image = tex.get_image()
-				if img != null and not img.has_mipmaps():
-					img.generate_mipmaps()
-					tex = ImageTexture.create_from_image(img)
-				_skin_mat.set_shader_parameter("tex_%s" % slot, tex)
+	_skin_uniforms = {}
+	# THE TEXTURE BINDING: the shader samples the ground tiles and NOTHING
+	# ever bound them, so every terrain vertex fell back to the unbound-
+	# sampler white -- the ground read as a pale sheet with the shape of a
+	# landscape. The tiles ship in data/textures/terrain/; a missing one
+	# keeps its own slot unbound (that slot reads pale) instead of failing
+	# the boot. Slots: grass, dirt, rock, sand, litter, scree, snow (the
+	# extra two exist only when the shader declares them).
+	var slots: Array = ["grass", "dirt", "rock", "sand", "snow"]
+	for extra in ["litter", "scree"]:
+		if _shader_has_uniform("tex_%s" % extra):
+			slots.append(extra)
+	for slot in slots:
+		_bind_skin_texture("tex_%s" % slot, "res://data/textures/terrain/%s.png" % slot)
 	# THE DETAIL NORMAL: the near-field relief tile (pebbles, grit, strata
 	# ripples) sampled on the ground plane. Same runtime mip-chain rule as
-	# the five skins: the import cache is not tracked, so a shipped tile
-	# without mips is minted here; a missing tile keeps the slot unbound
-	# (the shader's u_detail_normal stays 0 on LOW, so nothing reads it).
-	var detail_path: String = "res://data/textures/terrain/detail_n.png"
-	if ResourceLoader.exists(detail_path):
-		var detail_tex: Texture2D = load(detail_path)
-		if detail_tex != null:
-			var dimg: Image = detail_tex.get_image()
-			if dimg != null and not dimg.has_mipmaps():
-				dimg.generate_mipmaps()
-				detail_tex = ImageTexture.create_from_image(dimg)
-			_skin_mat.set_shader_parameter("tex_detail_n", detail_tex)
+	# the skins; a missing tile keeps the slot unbound (the shader's
+	# u_detail_normal stays 0 on LOW, so nothing reads it).
+	_bind_skin_texture("tex_detail_n", "res://data/textures/terrain/detail_n.png")
+	# LAYER NORMAL MAPS (HIGH tier): one normal tile per ground slot. The
+	# uniform name is whatever the shader declares (tex_<slot>_n or
+	# tex_<slot>_normal), so a shader rename keeps binding instead of
+	# silently going flat.
+	for slot in slots:
+		for cand in ["tex_%s_n" % slot, "tex_%s_normal" % slot, "n_%s" % slot]:
+			if _shader_has_uniform(cand):
+				_bind_skin_texture(cand, "res://data/textures/terrain/%s%s.png" % [slot, "_n"])
+				break
 	# THE DETAIL RELIEF strength rides the quality tier: the ground's surface
 	# bump costs two derivatives per fragment, so LOW turns it off and the
 	# higher tiers buy real light response on every pebble and tuft.
@@ -702,6 +813,18 @@ func _skin_material() -> ShaderMaterial:
 		crag_strata = 0.4
 	_skin_mat.set_shader_parameter("u_patch_tone", patch_tone)
 	_skin_mat.set_shader_parameter("u_crag_strata", crag_strata)
+	# THE AAA SKIN UNIFORMS (labs/prd-terrain-aaa.md 3.4): layer normal maps
+	# and the biome tint mix ride the tier too (HIGH spends the extra normal
+	# fetches; MEDIUM keeps the albedo layers and the shared detail normal).
+	var layer_normals: float = 0.0
+	var biome_tint: float = 0.6
+	if tier == QualityTierRef.HIGH:
+		layer_normals = 1.0
+		biome_tint = 0.85
+	elif tier == QualityTierRef.MEDIUM:
+		biome_tint = 0.75
+	_skin_mat.set_shader_parameter("u_layer_normals", layer_normals)
+	_skin_mat.set_shader_parameter("u_biome_tint", biome_tint)
 	var up: Vector3 = _spawn_dir()
 	var east: Vector3 = Vector3(0, 1, 0).cross(up)
 	if east.length() < 0.001:
@@ -711,6 +834,33 @@ func _skin_material() -> ShaderMaterial:
 	_skin_mat.set_shader_parameter("u_frame_east", east)
 	_skin_mat.set_shader_parameter("u_frame_north", north)
 	return _skin_mat
+
+
+## The names of the uniforms the installed skin shader declares (cached):
+## texture binding follows the shader, so a renamed slot never goes silent.
+var _skin_uniforms: Dictionary = {}
+
+func _shader_has_uniform(uname: String) -> bool:
+	if _skin_uniforms.is_empty() and _skin_mat != null and _skin_mat.shader != null:
+		for u in _skin_mat.shader.get_shader_uniform_list():
+			_skin_uniforms[str(u["name"])] = true
+	return _skin_uniforms.has(uname)
+
+
+## Bind one terrain tile to the skin material under `uname` (mip chain
+## minted at runtime when the shipped texture carries none: the import
+## cache is not tracked, and the shader samples filter_linear_mipmap).
+func _bind_skin_texture(uname: String, path: String) -> void:
+	if not _shader_has_uniform(uname) or not ResourceLoader.exists(path):
+		return
+	var tex: Texture2D = load(path)
+	if tex == null:
+		return
+	var img: Image = tex.get_image()
+	if img != null and not img.has_mipmaps():
+		img.generate_mipmaps()
+		tex = ImageTexture.create_from_image(img)
+	_skin_mat.set_shader_parameter(uname, tex)
 
 
 ## The world's authored spawn direction (renderer boot fallback), read
@@ -772,7 +922,7 @@ func _advance_build(budget_ms: float) -> Array:
 
 func _job_rows(job: Dictionary) -> int:
 	if job["kind"] == "cap":
-		return 1
+		return CAP_ROW_FRAC.size() + 1
 	if job["kind"] == "detail":
 		return int(_detail[int(job["level"])]["rows"])
 	return RSUB + 1
@@ -802,6 +952,7 @@ func _step_cap(job: Dictionary, done: Array, deadline: int) -> void:
 	if st_v == null:
 		st = SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 		job["st"] = st
 		stw = SurfaceTool.new()
 		stw.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -809,42 +960,90 @@ func _step_cap(job: Dictionary, done: Array, deadline: int) -> void:
 	else:
 		st = st_v
 		stw = stw_v
+	var grid: Array = job["grid"]
+	var ri: int = int(job["ri"])
 	var phase: String = str(job["phase"])
-	if job["center"] == null:
-		job["center"] = _vertex_of(_center_dir)
-		job["phase"] = "rim"
-		phase = "rim"
-	if phase == "rim":
-		var r0: float = radius * INNER_R_FRAC
-		var rim: Array = job["rim"]
-		var k: int = rim.size()
-		while k < SEG:
-			rim.append(_vertex_of(_ring_dir(TAU * float(k) / float(SEG), r0)))
-			k += 1
-			if k < SEG and Time.get_ticks_msec() >= deadline:
-				job["rim"] = rim
-				return
-		job["phase"] = "cells"
-		phase = "cells"
-	var ci: int = int(job["ci"])
-	var center: Dictionary = job["center"]
-	var rim: Array = job["rim"]
+	var rows: int = CAP_ROW_FRAC.size() + 1
+	if phase == "row":
+		var row: Array = job["row"]
+		if ri == 0:
+			if row.is_empty():
+				row.append(_vertex_of(_center_dir))
+		else:
+			var rr: float = _cap_row_radius(ri - 1)
+			var c: int = row.size()
+			while c < SEG:
+				row.append(_vertex_of(_ring_dir(TAU * float(c) / float(SEG), rr)))
+				c += 1
+				if c < SEG and Time.get_ticks_msec() >= deadline:
+					job["row"] = row
+					return
+		grid.append(row)
+		job["row"] = []
+		job["grid"] = grid
+		job["phase"] = "quads"
+		phase = "quads"
 	var wtris: int = int(job.get("wtris", 0))
-	while ci < SEG:
-		var cj: int = (ci + 1) % SEG
-		if not _in_detail_core(center, rim[ci], rim[cj]):
-			_tri(st, center, rim[ci], rim[cj])
-			if _add_water(stw, center, rim[ci], rim[cj]):
-				wtris += 1
-		ci += 1
-		if ci < SEG and Time.get_ticks_msec() >= deadline:
-			job["ci"] = ci
-			job["wtris"] = wtris
-			return
-	job["ri"] = 1
-	job["ci"] = 0
+	if ri >= 1:
+		var upper: Array = grid[ri - 1]
+		var lower: Array = grid[ri]
+		var qci: int = int(job["qci"])
+		if ri == 1:
+			var c_v: Dictionary = upper[0]
+			while qci < SEG:
+				var cj: int = (qci + 1) % SEG
+				if not _in_detail_core(c_v, lower[qci], lower[cj]):
+					_tri(st, c_v, lower[qci], lower[cj])
+					if _add_water(stw, c_v, lower[qci], lower[cj]):
+						wtris += 1
+				qci += 1
+				if qci < SEG and Time.get_ticks_msec() >= deadline:
+					job["qci"] = qci
+					job["wtris"] = wtris
+					return
+		else:
+			while qci < SEG:
+				var cj2: int = (qci + 1) % SEG
+				if not _in_detail_core(upper[qci], upper[cj2], lower[cj2]):
+					_tri(st, upper[qci], upper[cj2], lower[cj2])
+					if _add_water(stw, upper[qci], upper[cj2], lower[cj2]):
+						wtris += 1
+				if not _in_detail_core(upper[qci], lower[cj2], lower[qci]):
+					_tri(st, upper[qci], lower[cj2], lower[qci])
+					if _add_water(stw, upper[qci], lower[cj2], lower[qci]):
+						wtris += 1
+				qci += 1
+				if qci < SEG and Time.get_ticks_msec() >= deadline:
+					job["qci"] = qci
+					job["wtris"] = wtris
+					return
+		grid[ri - 1] = null  # row consumed (keep memory flat)
+	job["ri"] = ri + 1
+	job["qci"] = 0
+	job["phase"] = "row"
 	job["wtris"] = wtris
-	_commit_cap(st, stw, done)
+	if ri + 1 >= rows:
+		job["ri"] = rows
+		job["ci"] = 0
+		_commit_cap(st, stw, done)
+
+
+## The radial row radius of the polar cap grid (row k, fraction of r0).
+func _cap_row_radius(k: int) -> float:
+	return radius * INNER_R_FRAC * float(CAP_ROW_FRAC[k])
+
+
+## One quad ring of the polar cap grid, cut by the detail cores like a ring
+## quad (no emit site spells a winding: every triangle goes through _tri).
+func _emit_cap_quad(st: SurfaceTool, stw: SurfaceTool, upper: Array, lower: Array) -> void:
+	for ci in range(SEG):
+		var cj: int = (ci + 1) % SEG
+		if not _in_detail_core(upper[ci], upper[cj], lower[cj]):
+			_tri(st, upper[ci], upper[cj], lower[cj])
+			_add_water(stw, upper[ci], upper[cj], lower[cj])
+		if not _in_detail_core(upper[ci], lower[cj], lower[ci]):
+			_tri(st, upper[ci], lower[cj], lower[ci])
+			_add_water(stw, upper[ci], lower[cj], lower[ci])
 
 
 ## A ring: build each grid row, then emit the quads joining it to the row
@@ -859,6 +1058,7 @@ func _step_ring(job: Dictionary, done: Array, deadline: int) -> void:
 	if st_v == null:
 		st = SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 		job["st"] = st
 		stw = SurfaceTool.new()
 		stw.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -980,11 +1180,32 @@ func _in_detail_core(p: Dictionary, q: Dictionary, r: Dictionary) -> bool:
 	var c: Vector3 = ((p["d"] as Vector3) + (q["d"] as Vector3) + (r["d"] as Vector3)).normalized()
 	for a in _detail:
 		var delta: Vector3 = (c - (a["dir"] as Vector3)) * radius
-		if absf(delta.dot(a["east"])) <= float(a["half_x"]) \
-				and delta.dot(a["north"]) >= float(a["z_lo"]) \
-				and delta.dot(a["north"]) <= float(a["z_hi"]):
+		# `cut_pad` widens the cut past the core: the near patch replaces the
+		# base over its whole covered square (core + conform margin), so the
+		# coarse rows it would otherwise poke through are cut with it.
+		var px: float = float(a["half_x"]) + float(a.get("cut_pad", 0.0))
+		var pz: float = float(a.get("cut_pad", 0.0))
+		if absf(delta.dot(a["east"])) <= px \
+				and delta.dot(a["north"]) >= float(a["z_lo"]) - pz \
+				and delta.dot(a["north"]) <= float(a["z_hi"]) + pz:
 			return true
 	return false
+
+
+## True when a triangle of an AUTHORED detail patch's centroid falls inside
+## the near patch's covered square: the exact near patch owns its square
+## (the cove patch would otherwise double-draw under the player with its
+## coarser quantized samples).
+func _in_near_cover(p: Dictionary, q: Dictionary, r: Dictionary, self_ai: int) -> bool:
+	if _near_index < 0 or self_ai == _near_index:
+		return false
+	var a: Dictionary = _detail[_near_index]
+	var c: Vector3 = ((p["d"] as Vector3) + (q["d"] as Vector3) + (r["d"] as Vector3)).normalized()
+	var delta: Vector3 = (c - (a["dir"] as Vector3)) * radius
+	var px: float = float(a["half_x"]) + float(a.get("cut_pad", 0.0))
+	return absf(delta.dot(a["east"])) <= px \
+		and delta.dot(a["north"]) >= float(a["z_lo"]) - px \
+		and delta.dot(a["north"]) <= float(a["z_hi"]) + px
 
 
 ## One detail-patch vertex: analytic inside the core, blended across the
@@ -996,7 +1217,17 @@ func _detail_vertex(a: Dictionary, ix: int, iz: int) -> Dictionary:
 	var x: float = -float(a["half_x"]) - float(m) * cell + float(ix) * cell
 	var z: float = float(a["z_lo"]) - float(m) * cell + float(iz) * cell
 	var dir: Vector3 = ((a["dir"] as Vector3) * radius + (a["east"] as Vector3) * x + (a["north"] as Vector3) * z).normalized()
+	# THE EXACT CORE: an anchor flagged `exact` (the near patch) samples the
+	# law at the exact vertex direction -- SectorCache bypass makes every
+	# memoized sub-law recompute from its raw body (labs/prd-terrain-aaa.md
+	# 3.5/3.6). The margin's conform targets stay pop'd: they must read the
+	# CACHED base lattice sample the coarse mesh actually draws.
+	var exact: bool = bool(a.get("exact", false))
+	if exact:
+		SectorCache.push_bypass()
 	var v: Dictionary = _vertex_of(dir)
+	if exact:
+		SectorCache.pop_bypass()
 	var dx: float = maxf(0.0, absf(x) - float(a["half_x"]))
 	var dz: float = maxf(0.0, maxf(float(a["z_lo"]) - z, z - float(a["z_hi"])))
 	var d_out: float = maxf(dx, dz)
@@ -1007,8 +1238,10 @@ func _detail_vertex(a: Dictionary, ix: int, iz: int) -> Dictionary:
 		var gh: float = lerpf(float(v["gh"]), float(base["gh"]) + DETAIL_CONFORM_LIFT, t)
 		v = v.duplicate()
 		v["gh"] = gh
-		v["splat"] = (v["splat"] as Color).lerp(base["splat"], t)
-		v["aux"] = (v["aux"] as Vector2).lerp(base["aux"], t)
+		v["splat"] = (v["splat"] as Color).lerp(base["splat"] as Color, t)
+		v["aux"] = (v["aux"] as Vector2).lerp(base["aux"] as Vector2, t)
+		v["splat2"] = (v.get("splat2", Vector2.ZERO) as Vector2).lerp(base.get("splat2", Vector2.ZERO) as Vector2, t)
+		v["tint"] = (v.get("tint", Color(1, 1, 1, 0)) as Color).lerp(base.get("tint", Color(1, 1, 1, 0)) as Color, t)
 		v["p"] = dir * (radius + draw_lift + gh)
 	return v
 
@@ -1019,7 +1252,9 @@ func _detail_lattice_blend(c0: Dictionary, w0: float, c1: Dictionary, w1: float,
 	var gh: float = w0 * float(c0["gh"]) + w1 * float(c1["gh"]) + w2 * float(c2["gh"])
 	var sp: Color = (c0["splat"] as Color) * w0 + (c1["splat"] as Color) * w1 + (c2["splat"] as Color) * w2
 	var ax: Vector2 = (c0["aux"] as Vector2) * w0 + (c1["aux"] as Vector2) * w1 + (c2["aux"] as Vector2) * w2
-	return {"gh": gh, "splat": sp, "aux": ax}
+	var s2: Vector2 = (c0.get("splat2", Vector2.ZERO) as Vector2) * w0 + (c1.get("splat2", Vector2.ZERO) as Vector2) * w1 + (c2.get("splat2", Vector2.ZERO) as Vector2) * w2
+	var tn: Color = (c0.get("tint", Color(1, 1, 1, 0)) as Color) * w0 + (c1.get("tint", Color(1, 1, 1, 0)) as Color) * w1 + (c2.get("tint", Color(1, 1, 1, 0)) as Color) * w2
+	return {"gh": gh, "splat": sp, "aux": ax, "splat2": s2, "tint": tn}
 
 
 ## The base ring/cap mesh sample at a direction: height plus splat and aux,
@@ -1028,7 +1263,8 @@ func _detail_lattice_blend(c0: Dictionary, w0: float, c1: Dictionary, w1: float,
 func _detail_base_sample(d: Vector3) -> Dictionary:
 	if _center_dir == Vector3.ZERO:
 		var one: Dictionary = _vertex_of(d)
-		return {"gh": float(one["gh"]), "splat": one["splat"], "aux": one["aux"]}
+		return {"gh": float(one["gh"]), "splat": one["splat"], "aux": one["aux"],
+			"splat2": one.get("splat2", Vector2.ZERO), "tint": one.get("tint", Color(1, 1, 1, 0))}
 	var up: Vector3 = _center_dir
 	var east: Vector3 = Vector3(0, 1, 0).cross(up)
 	if east.length() < 0.001:
@@ -1046,11 +1282,36 @@ func _detail_base_sample(d: Vector3) -> Dictionary:
 	var a0: float = TAU * float(ci0) / float(SEG)
 	var a1: float = TAU * float(ci1) / float(SEG)
 	if r < r0:
-		var t_cap: float = clampf(r / r0, 0.0, 1.0)
-		var c_v: Dictionary = _vertex_of(up)
-		var r0v: Dictionary = _vertex_of(_ring_dir(a0, r0))
-		var r1v: Dictionary = _vertex_of(_ring_dir(a1, r0))
-		return _detail_lattice_blend(c_v, 1.0 - t_cap, r0v, t_cap * (1.0 - vv), r1v, t_cap * vv)
+		# THE POLAR CAP GRID: centre fan out to CAP_ROW_FRAC[0], then quads
+		# between adjacent rows (same diagonal as _emit_cap_quad) -- the
+		# barycentric surface the base cap actually draws inside `r < r0`.
+		var n_rows: int = CAP_ROW_FRAC.size()
+		var r_first: float = _cap_row_radius(0)
+		if r < r_first:
+			var t_cap: float = clampf(r / maxf(r_first, 0.0001), 0.0, 1.0)
+			var c_v: Dictionary = _vertex_of(up)
+			var r0v: Dictionary = _vertex_of(_ring_dir(a0, r_first))
+			var r1v: Dictionary = _vertex_of(_ring_dir(a1, r_first))
+			return _detail_lattice_blend(c_v, 1.0 - t_cap, r0v, t_cap * (1.0 - vv), r1v, t_cap * vv)
+		var rr_c: float = clampf(r, r_first, r0)
+		var k: int = n_rows - 2
+		var u: float = 0.0
+		for i in range(n_rows - 1):
+			var ra_: float = _cap_row_radius(i)
+			var rb_: float = _cap_row_radius(i + 1)
+			if rr_c <= rb_ or i == n_rows - 2:
+				k = i
+				u = clampf((rr_c - ra_) / maxf(rb_ - ra_, 0.0001), 0.0, 1.0)
+				break
+		var ra: float = _cap_row_radius(k)
+		var rb: float = _cap_row_radius(k + 1)
+		var va: Dictionary = _vertex_of(_ring_dir(a0, ra))
+		var vb: Dictionary = _vertex_of(_ring_dir(a1, ra))
+		var vc: Dictionary = _vertex_of(_ring_dir(a1, rb))
+		var vd: Dictionary = _vertex_of(_ring_dir(a0, rb))
+		if vv >= u:
+			return _detail_lattice_blend(va, 1.0 - vv, vb, vv - u, vc, u)
+		return _detail_lattice_blend(va, 1.0 - u, vc, vv, vd, u - vv)
 	var r_max: float = r0 * pow(2.0, float(N_LEVELS))
 	var rr: float = clampf(r, r0, r_max)
 	var lvl: int = clampi(int(floor(log(rr / r0) / log(2.0))), 0, N_LEVELS - 1)
@@ -1074,11 +1335,13 @@ func _detail_base_sample(d: Vector3) -> Dictionary:
 ## the ground triangle plus its sea-surface triangle where the patch is
 ## under the sea line (the local water sheet that keeps the drawn waterline
 ## exactly on the patch's own beach).
-func _emit_detail_quad(st: SurfaceTool, stw: SurfaceTool, upper: Array, lower: Array, ix: int) -> void:
-	_tri(st, upper[ix], upper[ix + 1], lower[ix + 1])
-	_add_detail_water(stw, upper[ix], upper[ix + 1], lower[ix + 1])
-	_tri(st, upper[ix], lower[ix + 1], lower[ix])
-	_add_detail_water(stw, upper[ix], lower[ix + 1], lower[ix])
+func _emit_detail_quad(st: SurfaceTool, stw: SurfaceTool, upper: Array, lower: Array, ix: int, ai: int) -> void:
+	if not _in_near_cover(upper[ix], upper[ix + 1], lower[ix + 1], ai):
+		_tri(st, upper[ix], upper[ix + 1], lower[ix + 1])
+		_add_detail_water(stw, upper[ix], upper[ix + 1], lower[ix + 1])
+	if not _in_near_cover(upper[ix], lower[ix + 1], lower[ix], ai):
+		_tri(st, upper[ix], lower[ix + 1], lower[ix])
+		_add_detail_water(stw, upper[ix], lower[ix + 1], lower[ix])
 
 
 ## Emit ONE sea-surface triangle of the detail patch when any corner is at or
@@ -1094,9 +1357,15 @@ func _add_detail_water(stw: SurfaceTool, p: Dictionary, q: Dictionary, r: Dictio
 		return false
 	var d_mid: Vector3 = ((p["d"] as Vector3) + (q["d"] as Vector3) + (r["d"] as Vector3)).normalized()
 	var wpos: Array = [_water_vertex(p["d"], sea), _water_vertex(q["d"], sea), _water_vertex(r["d"], sea)]
+	# THE DEPTH CHANNEL (sea_water.gdshader contract 3.7): vertex alpha is
+	# the local depth fraction (0 at the shore, 1 at 2 m and deeper), so the
+	# sheet's shader colours the shallows and places its foam band exactly on
+	# the patch's own beach.
+	var corners: Array = [p, q, r]
 	for i in IcosahedralFaces.front_order(wpos[0], wpos[1], wpos[2], d_mid):
+		var gh: float = float(corners[i]["gh"])
 		stw.set_normal(d_mid)
-		stw.set_color(Color(1.0, 1.0, 1.0, 1.0))
+		stw.set_color(Color(1.0, 1.0, 1.0, clampf((sea - gh) / 2.0, 0.0, 1.0)))
 		stw.add_vertex(wpos[i])
 	return true
 
@@ -1106,6 +1375,7 @@ func _derive_detail_arrays(ai: int) -> Array:
 	var a: Dictionary = _detail[ai]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 	var stw := SurfaceTool.new()
 	stw.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var cols: int = int(a["cols"])
@@ -1117,7 +1387,7 @@ func _derive_detail_arrays(ai: int) -> Array:
 			lower.append(_detail_vertex(a, ix, iz))
 		if iz >= 1:
 			for ix in range(cols - 1):
-				_emit_detail_quad(st, stw, upper, lower, ix)
+				_emit_detail_quad(st, stw, upper, lower, ix, ai)
 		upper = lower
 	return [st.commit_to_arrays(), stw.commit_to_arrays()]
 
@@ -1134,6 +1404,7 @@ func _step_detail(job: Dictionary, done: Array, deadline: int) -> void:
 	if st_v == null:
 		st = SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 		job["st"] = st
 		stw = SurfaceTool.new()
 		stw.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1164,7 +1435,7 @@ func _step_detail(job: Dictionary, done: Array, deadline: int) -> void:
 		var lower: Array = grid[ri]
 		var ci: int = int(job["qci"])
 		while ci < qcols:
-			_emit_detail_quad(st, stw, upper, lower, ci)
+			_emit_detail_quad(st, stw, upper, lower, ci, ai)
 			ci += 1
 			if ci < qcols and Time.get_ticks_msec() >= deadline:
 				job["qci"] = ci
@@ -1202,7 +1473,12 @@ func _add_vert(st: SurfaceTool, v: Dictionary) -> void:
 	st.set_normal(v["d"])
 	st.set_color(v["splat"])
 	st.set_uv2(v["aux"])
-	st.set_uv(Vector2(fposmod(p.x * 0.0015, 1.0), fposmod(p.z * 0.0015, 1.0)))
+	# THE AAA VERTEX CHANNELS (labs/prd-terrain-aaa.md 3.1): UV carries the
+	# extra layer weights (litter, scree) and CUSTOM0 carries the biome tint
+	# (rgb, multiplicative, mean ~1.0) plus wetness in alpha.
+	var s2: Vector2 = v.get("splat2", Vector2.ZERO)
+	st.set_uv(Vector2(s2.x, s2.y))
+	st.set_custom(0, v.get("tint", Color(1.0, 1.0, 1.0, 0.0)))
 	st.add_vertex(p)
 
 
@@ -1239,10 +1515,12 @@ func _add_water(st_w: SurfaceTool, a: Dictionary, b: Dictionary, c: Dictionary) 
 ## ONCE per distinct vertex; the quad pass reuses the result.
 func _vertex_of(dir: Vector3) -> Dictionary:
 	if not terrain_on:
-		return {"p": dir * (radius + draw_lift), "d": dir, "splat": Color(0.42, 0.55, 0.30), "aux": Vector2(0.0, 1.0)}
+		return {"p": dir * (radius + draw_lift), "d": dir, "splat": Color(0.42, 0.55, 0.30), "aux": Vector2(0.0, 1.0),
+			"splat2": Vector2.ZERO, "tint": Color(1.0, 1.0, 1.0, 0.0)}
 	var ss: Dictionary = provider.surface_sample(dir)
 	var gh: float = float(ss["height"])
 	return {"p": dir * (radius + draw_lift + gh), "d": dir, "splat": ss["splat"], "aux": ss["aux"],
+		"splat2": ss.get("splat2", Vector2.ZERO), "tint": ss.get("tint", Color(1.0, 1.0, 1.0, 0.0)),
 		"gh": gh, "ws": _water_surface_at(dir)}
 
 

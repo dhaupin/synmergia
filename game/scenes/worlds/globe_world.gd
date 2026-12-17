@@ -994,7 +994,10 @@ func _build_water() -> void:
 	# planet, BELOW the cove's -8 m bay floor, so the sea vanished from the
 	# cove. 256x128 keeps the sag at ~1.5 m (well above the floor); the
 	# clipmap's detail patch carries the exact local waterline on top.
-	var shell_style: Dictionary = {"name": "WaterShell",
+	# THE SEA SHADER FLAG (terrain/biomes AAA pass): the shell asks WaterKit
+	# for the shared sea_water.gdshader material (ripples, Fresnel, glint,
+	# foam); a missing shader falls back to the StandardMaterial look.
+	var shell_style: Dictionary = {"name": "WaterShell", "shader": true,
 		"radial_segments": SEA_SHELL_SEGMENTS, "rings": SEA_SHELL_RINGS}
 	if vol != null:
 		water_body = wk.build_sea_shell(world_root, sea_radius, vol, shell_style)
@@ -1003,12 +1006,33 @@ func _build_water() -> void:
 		# sea still paints (schema defaults carry the shipped look).
 		var OceanVolumeScript = load("res://core/schemas/ocean_volume.gd")
 		water_body = wk.build_sea_shell(world_root, sea_radius, OceanVolumeScript.new(), shell_style)
-	if water_body != null and clipmap != null and clipmap.has_method("set_sea_look"):
-		var sea_mat: Material = water_body.mesh.surface_get_material(0)
+	var sea_mat: Material = null
+	if water_body != null:
+		sea_mat = water_body.mesh.surface_get_material(0)
 		if sea_mat == null:
 			sea_mat = water_body.material_override
+	if sea_mat is ShaderMaterial:
+		# The live sun direction (world space) from SkySun; the shader keeps
+		# its default when no sun node is reachable yet.
+		var sd: Vector3 = _sea_sun_dir()
+		if sd.length_squared() > 0.000001:
+			(sea_mat as ShaderMaterial).set_shader_parameter("sun_dir", sd)
+	if water_body != null and clipmap != null and clipmap.has_method("set_sea_look"):
 		if sea_mat != null:
 			clipmap.set_sea_look(sea_mat)
+
+
+## The sun direction (unit vector, world space) for the sea shader, read
+## from the live SkySun node; Vector3.ZERO when none is reachable.
+func _sea_sun_dir() -> Vector3:
+	var sun := get_node_or_null("SkySun")
+	if sun == null and player != null:
+		sun = player.get_node_or_null("SkySun")
+	if sun != null and sun.has_method("sun_direction"):
+		var d: Vector3 = sun.sun_direction()
+		if d.length_squared() > 0.000001:
+			return d.normalized()
+	return Vector3.ZERO
 
 
 ## Play-day feedback #8: the visible sun on the globe too (the clock

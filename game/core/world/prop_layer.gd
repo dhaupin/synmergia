@@ -27,6 +27,9 @@ const SeedChain = preload("res://core/frame/kv/seed_chain.gd")
 const TerrainGen = preload("res://scenes/worlds/terrain_gen.gd")
 const PropCollider = preload("res://entities/prop_collider.gd")
 const MarkovScript = preload("res://core/frame/srv/markov.gd")
+## The foliage wind shader (data/shaders/foliage_wind.gdshader): one vertex
+## sway law shared by the grass carpet, the tuft field and the tree canopies.
+const FoliageWindShader = preload("res://data/shaders/foliage_wind.gdshader")
 
 ## Prop families (the dispatch key). BiomeBand.Family maps onto these.
 const FAMILY_TREE: int = 0
@@ -1394,47 +1397,75 @@ func _shared_grass_mesh() -> Mesh:
 	var root_col := Color(0.11, 0.21, 0.08)
 	var tip_a := Color(0.30, 0.45, 0.16)
 	var tip_b := Color(0.48, 0.58, 0.24)
-	for b in range(9):
-		var ang: float = TAU * (float(b) + rng.randf_range(-0.24, 0.24)) / 9.0
+	var blades: int = 7
+	for b in range(blades):
+		var ang: float = TAU * (float(b) + rng.randf_range(-0.24, 0.24)) / float(blades)
 		var radial := Vector3(cos(ang), 0.0, sin(ang))
 		var side := Vector3(-sin(ang), 0.0, cos(ang))
 		# Alternating tall outer blades and short inner shoots: a clump, not a
 		# symmetric star.
 		var tall: bool = (b % 2) == 0
 		var ring: float = rng.randf_range(0.02, 0.34) if tall else rng.randf_range(0.0, 0.16)
-		var h: float = rng.randf_range(0.34, 0.62) if tall else rng.randf_range(0.18, 0.34)
+		var h: float = rng.randf_range(0.36, 0.64) if tall else rng.randf_range(0.18, 0.36)
 		var lean: float = rng.randf_range(0.14, 0.46) if tall else rng.randf_range(0.04, 0.18)
-		var wide: float = rng.randf_range(0.034, 0.058) if tall else rng.randf_range(0.026, 0.044)
+		var wide: float = rng.randf_range(0.038, 0.064) if tall else rng.randf_range(0.026, 0.046)
 		var tone: float = rng.randf()
 		var root: Vector3 = radial * ring
 		var tip: Vector3 = root + radial * lean + Vector3(0.0, h, 0.0)
 		var tip_col: Color = tip_a.lerp(tip_b, tone)
-		st.set_normal(blade_normal)
-		st.set_color(root_col)
-		st.add_vertex(root - side * wide)
-		st.set_normal(blade_normal)
-		st.set_color(root_col)
-		st.add_vertex(root + side * wide)
-		st.set_normal(blade_normal)
-		st.set_color(tip_col)
-		st.add_vertex(tip)
+		# A touch of per-blade hue: warm dry blades and cool deep blades mix in
+		# the one clump instead of seven copies of the same green.
+		var hue := Color(1.0 + (tone - 0.5) * 0.18, 1.0, 1.0 - (tone - 0.5) * 0.24)
+		# TWO CROSSED PLANES per blade: one spans the fan (side vector), the
+		# other stands across it (radial vector), so the blade reads as volume
+		# from every walk angle instead of vanishing edge-on. One tapered
+		# triangle per plane: root edge dark, tip pale.
+		for plane in range(2):
+			var wv: Vector3 = (side * wide) if plane == 0 else (radial * wide * 0.9)
+			st.set_normal(blade_normal)
+			st.set_color(root_col * hue)
+			st.add_vertex(root - wv)
+			st.set_normal(blade_normal)
+			st.set_color(root_col * hue)
+			st.add_vertex(root + wv)
+			st.set_normal(blade_normal)
+			st.set_color(tip_col * hue)
+			st.add_vertex(tip)
 	_mesh_registry[key] = st.commit()
 	return _mesh_registry[key]
 
 
-func _grass_material() -> StandardMaterial3D:
-	var key: String = "grass_mat"
+## One cached foliage wind material (the shader above, quantised params):
+## `tint` is the material paint, `strength` the tip sway in world metres,
+## `root_y`/`span` the local-space sway band, `translucency` the tip lift.
+## The shader is LIT (no unshaded, no emission) and paints ALBEDO from
+## COLOR * tint, the same law as StandardMaterial3D.vertex_color_use_as_albedo.
+func _foliage_material(key: String, tint: Color, strength: float, root_y: float,
+		span: float, translucency: float, speed: float = 1.6) -> ShaderMaterial:
 	if _mesh_registry.has(key):
 		return _mesh_registry[key]
-	var mat := StandardMaterial3D.new()
-	# CULL_DISABLED, so triangle winding is moot on the grass carpet: the
-	# blades are single-sided cards meant to read from both sides, and the
-	# ground convention (IcosahedralFaces.front_facing) does not apply.
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 1.0
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mat := ShaderMaterial.new()
+	mat.shader = FoliageWindShader
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("wind_strength", strength)
+	mat.set_shader_parameter("root_y", root_y)
+	mat.set_shader_parameter("wind_height", span)
+	mat.set_shader_parameter("wind_speed", speed)
+	mat.set_shader_parameter("wind_dir", Vector2(1.0, 0.25))
+	mat.set_shader_parameter("gust", 0.55)
+	mat.set_shader_parameter("translucency", translucency)
+	mat.set_shader_parameter("roughness", 1.0)
+	mat.set_shader_parameter("specular", 0.1)
 	_mesh_registry[key] = mat
 	return mat
+
+
+## The grass carpet's material: the foliage wind shader (cull_disabled lives
+## in the shader -- blades are two-sided cards; the ground convention does not
+## apply to a prop). COLOR carries the clump gradient times the per-instance
+## tint, so a meadow still reads as many greens.
+func _grass_material() -> ShaderMaterial:
+	return _foliage_material("grass_mat", Color.WHITE, 0.10, 0.0, 0.55, 0.35, 1.7)
 
 
 ## A tuft: a small vertex-graded blade clump (rooted at the ground, model +Y
@@ -1455,8 +1486,9 @@ func _shared_tuft_mesh() -> Mesh:
 	var root_col := Color(0.045, 0.11, 0.04)
 	var tip_a := Color(0.12, 0.27, 0.09)
 	var tip_b := Color(0.20, 0.36, 0.13)
-	for b in range(7):
-		var ang: float = TAU * (float(b) + rng.randf_range(-0.28, 0.28)) / 7.0
+	var blades: int = 7
+	for b in range(blades):
+		var ang: float = TAU * (float(b) + rng.randf_range(-0.28, 0.28)) / float(blades)
 		var radial := Vector3(cos(ang), 0.0, sin(ang))
 		var side := Vector3(-sin(ang), 0.0, cos(ang))
 		var ring: float = rng.randf_range(0.0, 0.12)
@@ -1465,15 +1497,22 @@ func _shared_tuft_mesh() -> Mesh:
 		var wide: float = rng.randf_range(0.022, 0.042)
 		var root: Vector3 = radial * ring
 		var tip: Vector3 = root + radial * lean + Vector3(0.0, h, 0.0)
-		st.set_normal(blade_normal)
-		st.set_color(root_col)
-		st.add_vertex(root - side * wide)
-		st.set_normal(blade_normal)
-		st.set_color(root_col)
-		st.add_vertex(root + side * wide)
-		st.set_normal(blade_normal)
-		st.set_color(tip_a.lerp(tip_b, rng.randf()))
-		st.add_vertex(tip)
+		var tone: float = rng.randf()
+		var tip_col: Color = tip_a.lerp(tip_b, tone)
+		var hue := Color(1.0 + (tone - 0.5) * 0.16, 1.0, 1.0 - (tone - 0.5) * 0.20)
+		# Two crossed planes per blade, root edge dark -> pale tip, the same
+		# clump law as the grass carpet.
+		for plane in range(2):
+			var wv: Vector3 = (side * wide) if plane == 0 else (radial * wide * 0.9)
+			st.set_normal(blade_normal)
+			st.set_color(root_col * hue)
+			st.add_vertex(root - wv)
+			st.set_normal(blade_normal)
+			st.set_color(root_col * hue)
+			st.add_vertex(root + wv)
+			st.set_normal(blade_normal)
+			st.set_color(tip_col * hue)
+			st.add_vertex(tip)
 	_mesh_registry[key] = st.commit()
 	return _mesh_registry[key]
 
@@ -1532,17 +1571,11 @@ func _bark_material() -> StandardMaterial3D:
 
 
 ## Foliage: albedo comes from the batch's per-instance colour (the canopy
-## tint), so the batch and the near node paint the same green.
-func _canopy_material() -> StandardMaterial3D:
-	var key: String = "canopy_mat"
-	if _mesh_registry.has(key):
-		return _mesh_registry[key]
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color.WHITE
-	mat.roughness = 1.0
-	mat.vertex_color_use_as_albedo = true
-	_mesh_registry[key] = mat
-	return mat
+## tint), so the batch and the near node paint the same green. The crown rides
+## the foliage wind shader with a small tip sway (world metres): the far lobes
+## are unit spheres (local y -1..1), so the sway band is the whole sphere.
+func _canopy_material() -> ShaderMaterial:
+	return _foliage_material("canopy_mat", Color.WHITE, 0.06, -1.0, 2.0, 0.25, 1.1)
 
 
 ## The far proxy mesh for a detail kind: the kinds big enough to read at
@@ -1601,21 +1634,11 @@ func _stone_material() -> StandardMaterial3D:
 	return mat
 
 
-func _tuft_material() -> StandardMaterial3D:
-	var key: String = "tuft_mat"
-	if _mesh_registry.has(key):
-		return _mesh_registry[key]
-	var mat := StandardMaterial3D.new()
-	# CULL_DISABLED for the same reason as the grass carpet: a tuft is seen
-	# from every side, so there is no front to pick and no winding to get
-	# wrong (IcosahedralFaces.front_facing is the ground's rule, not a
-	# prop's).
-	mat.albedo_color = Color.WHITE
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 1.0
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_mesh_registry[key] = mat
-	return mat
+## The tuft field's material: the foliage wind shader (cull_disabled lives in
+## the shader: a tuft is seen from every side, so there is no front to pick
+## and no winding to get wrong). A shorter, softer sway than the grass carpet.
+func _tuft_material() -> ShaderMaterial:
+	return _foliage_material("tuft_mat", Color.WHITE, 0.055, 0.0, 0.36, 0.25, 1.5)
 
 
 func _build_flower(inst: Dictionary, node: Node3D) -> void:
@@ -2144,21 +2167,16 @@ static func _add_lobe(st: SurfaceTool, centre: Vector3, r: float, hh: float, col
 
 ## Near canopy material: the tree's tint as albedo, the crown's baked lobe
 ## shade as vertex colour (multiplied in), cached per 1/16 colour bucket.
-func _canopy_tint_material(col: Color) -> StandardMaterial3D:
+## The near crown's per-tree paint bucket (quantised to 1/16): the foliage
+## wind shader with the tree's own tint, the lobe vertex colours carrying the
+## crown's height shade. Quantised so nearby trees share one material.
+func _canopy_tint_material(col: Color) -> ShaderMaterial:
 	var qr: int = int(round(clampf(col.r, 0.0, 1.0) * 16.0))
 	var qg: int = int(round(clampf(col.g, 0.0, 1.0) * 16.0))
 	var qb: int = int(round(clampf(col.b, 0.0, 1.0) * 16.0))
 	var key: String = "ctm:%d:%d:%d" % [qr, qg, qb]
-	var hit = _mesh_registry.get(key)
-	if hit != null:
-		return hit
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(float(qr) / 16.0, float(qg) / 16.0, float(qb) / 16.0)
-	mat.roughness = 1.0
-	mat.vertex_color_use_as_albedo = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_mesh_registry[key] = mat
-	return mat
+	return _foliage_material(key, Color(float(qr) / 16.0, float(qg) / 16.0, float(qb) / 16.0),
+		0.05, -1.0, 2.0, 0.22, 1.1)
 
 
 func _shared_cyl(top_r: float, bottom_r: float, height: float) -> CylinderMesh:

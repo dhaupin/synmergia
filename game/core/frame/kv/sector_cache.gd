@@ -35,6 +35,49 @@ const SECTORS_PER_AXIS: int = 2048
 
 var _lru: LRUCache
 
+## EXACT-SAMPLE BYPASS (labs/prd-terrain-aaa.md 3.5): a per-thread counter.
+## While a thread sits between push_bypass() and pop_bypass(), every
+## SectorCache on that thread answers null from get_value()/has() and
+## swallows set_value(), so each law memoized through a cache recomputes
+## from its raw body at the EXACT direction -- the SECTORS_PER_AXIS
+## quantization is gone. The law stays pure: an exact sample is the same
+## function value at that direction, only uncached. The counter is keyed by
+## the calling thread id so a worker deriving an exact detail patch never
+## turns the bypass on for a sibling worker building the coarse rings.
+## The mutex guards the table only; the bypass is invisible to callers
+## outside the push/pop window.
+static var _bypass_mutex := Mutex.new()
+static var _bypass_by_thread: Dictionary = {}
+
+
+## Enter the exact-sample bypass on the calling thread. Nesting is counted.
+static func push_bypass() -> void:
+	var tid: int = OS.get_thread_caller_id()
+	_bypass_mutex.lock()
+	_bypass_by_thread[tid] = int(_bypass_by_thread.get(tid, 0)) + 1
+	_bypass_mutex.unlock()
+
+
+## Leave the exact-sample bypass on the calling thread (never below zero).
+static func pop_bypass() -> void:
+	var tid: int = OS.get_thread_caller_id()
+	_bypass_mutex.lock()
+	var n: int = int(_bypass_by_thread.get(tid, 0)) - 1
+	if n <= 0:
+		_bypass_by_thread.erase(tid)
+	else:
+		_bypass_by_thread[tid] = n
+	_bypass_mutex.unlock()
+
+
+## True while the calling thread holds the bypass.
+static func bypass_active() -> bool:
+	var tid: int = OS.get_thread_caller_id()
+	_bypass_mutex.lock()
+	var on: bool = int(_bypass_by_thread.get(tid, 0)) > 0
+	_bypass_mutex.unlock()
+	return on
+
 ## max_entries: per-cache bound (not per-CLASS global). Defaults to
 ## the old 524288 wholesale-clear capacity; pass a smaller number for
 ## niche caches (river specs etc.) -- memory stays linear in THIS
@@ -64,10 +107,14 @@ static func sector_key(dir: Vector3, world_seed: PackedByteArray) -> String:
 	return str((x << 26) | (y << 13) | z) + "|" + world_seed.hex_encode()
 
 func get_value(dir: Vector3, world_seed: PackedByteArray) -> Variant:
+	if bypass_active():
+		return null
 	var key: String = sector_key(dir, world_seed)
 	return _lru.get_value(key)
 
 func has(dir: Vector3, world_seed: PackedByteArray) -> bool:
+	if bypass_active():
+		return false
 	return _lru.has(sector_key(dir, world_seed))
 
 ## Store. Value must be a PURE derivative of (dir sector, seed):
@@ -86,6 +133,8 @@ func set_value(dir: Vector3, world_seed: PackedByteArray, value: Variant) -> boo
 		return false
 	if value is Color and not _color_finite(value):
 		return false
+	if bypass_active():
+		return true
 	_lru.set_value(sector_key(dir, world_seed), value)
 	return true
 
