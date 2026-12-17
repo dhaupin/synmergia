@@ -162,51 +162,55 @@ func _setup_accessibility() -> void:
 	# Apply default accessibility settings via the settings updater.
 	update_accessibility_settings(false, 1.0, false)
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
-	# Update toast stack children
+	# ONE scale source: the caller's number when it is real, the saved setting
+	# otherwise.
+	var scale: float = float(text_scale) if float(text_scale) > 0.0 else float(UIStyles.get_text_scale())
+	# Update toast stack children. The old pass looked for a "Message" child
+	# that never existed (the card's labels are anonymous) and mutated the
+	# shared border colour, which erased the card's type-colour stripe.
 	if _toast_stack:
 		for child in _toast_stack.get_children():
 			if child is PanelContainer:
 				child.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-				var style: StyleBoxFlat = child.get_theme_stylebox("panel")
-				if style:
-					if high_contrast:
-						style.bg_color = UIStyles.HIGH_CONTRAST_COLORS.background
-						style.border_color = UIStyles.HIGH_CONTRAST_COLORS.border
-					else:
-						style.bg_color = UIStyles.COLORS.background_dark
-						style.border_color = UIStyles.COLORS.border
-
-			# Update text sizes
-			var scale = UIStyles.get_text_scale()
-			for label_name in ["Message", "ProgressBar"]:
-				var label: Label = child.get_node_or_null(label_name)
-				if label:
-					var current_size: int = label.get_theme_font_size("font_size")
-					if current_size > 0:
-						label.add_theme_font_size_override("font_size", int(current_size * scale))
+				_restyle_toast_card(child as PanelContainer, high_contrast)
+				for label in child.find_children("*", "Label", true, false):
+					_apply_scaled_font(label as Control, "font_size", scale)
 
 	# Update notification center
 	if _notification_center and is_instance_valid(_notification_center):
 		_notification_center.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-		for child in _notification_center.get_children():
-			if child is PanelContainer:
+		for child in _notification_center.find_children("*", "Control", true, false):
+			if child is Button:
 				child.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-				var style: StyleBoxFlat = child.get_theme_stylebox("panel")
-				if style:
-					if high_contrast:
-						style.bg_color = UIStyles.HIGH_CONTRAST_COLORS.background
-						style.border_color = UIStyles.HIGH_CONTRAST_COLORS.border
-			elif child is Button:
-				child.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-				var scale = UIStyles.get_text_scale()
-				var current_size: int = child.get_theme_font_size("font_size")
-				if current_size > 0:
-					child.add_theme_font_size_override("font_size", int(current_size * scale))
-			elif child is Label:
-				var scale = UIStyles.get_text_scale()
-				var current_size: int = child.get_theme_font_size("font_size")
-				if current_size > 0:
-					child.add_theme_font_size_override("font_size", int(current_size * scale))
+			if child is Button or child is Label:
+				_apply_scaled_font(child as Control, "font_size", scale)
+
+
+## A toast card's box from the palette: high contrast swaps surface and border,
+## the default keeps the type colour on the 3 px left stripe.
+func _restyle_toast_card(panel: PanelContainer, high_contrast: bool) -> void:
+	var data: Dictionary = panel.get_meta("toast_data", {})
+	var type_color: Color = TOAST_COLORS.get(data.get("type", 0), UIStyles.COLORS.info)
+	var bg: Color = UIStyles.HIGH_CONTRAST_COLORS.background if high_contrast else UIStyles.COLORS.background_dark
+	var edge: Color = UIStyles.HIGH_CONTRAST_COLORS.border if high_contrast else type_color
+	var fresh := UIStyles.create_panel_style(bg, edge, 2, "md", "sm")
+	fresh.border_width_left = 3
+	panel.add_theme_stylebox_override("panel", fresh)
+
+
+## Base size x scale, never the current size x scale: a second settings pass
+## used to compound every label (1.3x twice drew 1.69x and the card outgrew
+## its band).
+func _apply_scaled_font(node: Control, key: String, scale: float) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	var base: int = int(node.get_meta("base_font_size", 0))
+	if base <= 0:
+		base = node.get_theme_font_size(key)
+		if base > 0:
+			node.set_meta("base_font_size", base)
+	if base > 0:
+		node.add_theme_font_size_override(key, int(round(float(base) * scale)))
 
 func _setup_ui() -> void:
 	name = "NotificationToast"

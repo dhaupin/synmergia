@@ -66,39 +66,39 @@ func _speak_state() -> void:
 	set("accessibility_name", "Effects: %d buff%s, %d debuff%s" % [
 		shown_buffs, "" if shown_buffs == 1 else "s", shown_debuffs, "" if shown_debuffs == 1 else "s"])
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
+	# One scale source: the caller's number when it is real, the saved setting
+	# as fallback -- the same law combat_log and menu_bar follow.
+	var scale: float = float(text_scale) if float(text_scale) > 0.0 else float(UIStyles.get_text_scale())
 	# Update focus styles for filter buttons
 	if _filter_bar:
 		for child in _filter_bar.get_children():
 			if child is Button:
 				child.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-				var scale = UIStyles.get_text_scale()
-				var current_size: int = child.get_theme_font_size("font_size")
-				if current_size > 0:
-					child.add_theme_font_size_override("font_size", int(current_size * scale))
+				_apply_scaled_font(child as Control, "font_size", scale)
 
-	# Update buff/debuff containers
+	# Icons are TextureRects with Label children (Timer, StackLabel); the old
+	# PanelContainer loop matched nothing.
 	for container in [_buff_container, _debuff_container]:
 		if container:
 			for child in container.get_children():
-				if child is PanelContainer:
-					child.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-					var style: StyleBoxFlat = child.get_theme_stylebox("panel")
-					if style:
-						if high_contrast:
-							style.bg_color = UIStyles.HIGH_CONTRAST_COLORS.background
-							style.border_color = UIStyles.HIGH_CONTRAST_COLORS.border
-						else:
-							style.bg_color = UIStyles.COLORS.background_dark
-							style.border_color = UIStyles.COLORS.border
-
-				# Update text sizes
-				var scale = UIStyles.get_text_scale()
-				for label_name in ["Timer", "StackCount"]:
+				for label_name in ["Timer", "StackLabel"]:
 					var label: Label = child.get_node_or_null(label_name)
 					if label:
-						var current_size := label.get_theme_font_size("font_size")
-						if current_size > 0:
-							label.add_theme_font_size_override("font_size", int(current_size * scale))
+						_apply_scaled_font(label, "font_size", scale)
+
+
+## Base size x scale, never current size x scale: a second settings pass
+## used to compound (a 1.3x pass run twice drew 1.69x text).
+func _apply_scaled_font(node: Control, key: String, scale: float) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	var base: int = int(node.get_meta("base_font_size", 0))
+	if base <= 0:
+		base = node.get_theme_font_size(key)
+		if base > 0:
+			node.set_meta("base_font_size", base)
+	if base > 0:
+		node.add_theme_font_size_override(key, int(round(float(base) * scale)))
 
 func _setup_ui() -> void:
 	name = "BuffBar"
@@ -117,9 +117,12 @@ func _setup_ui() -> void:
 		offset_right = -20
 		offset_bottom = 140
 
-	# Main container
+	# Main container. A plain Control does not size a child, so the vbox kept a
+	# zero rect and every row painted on top of the others; it now fills the
+	# widget's own rect (the HUD pins 180x60, left of the minimap).
 	var vbox := VBoxContainer.new()
-	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.name = "Box"
+	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(vbox)
 
 	# Filter bar
@@ -139,7 +142,12 @@ func _setup_ui() -> void:
 	player_only_btn.tooltip_text = "Show only player-cast effects"
 	UIStyles.apply_accessibility(player_only_btn, "Only my buffs", "Show only effects you cast", Control.FOCUS_ALL)
 	player_only_btn.focus_mode = Control.FOCUS_ALL
-	player_only_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4, false))
+	# A filter chip drawn over the world: the same overlay chip the menu bar
+	# and the minimap toggles wear, so ON fills with the accent instead of
+	# looking like a stock dialog button.
+	player_only_btn.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	player_only_btn.add_theme_color_override("font_focus_color", UIStyles.COLORS.accent_gold)
+	UIStyles.apply_overlay_button(player_only_btn, UIStyles.COLORS.accent_gold, 1, "sm", "xs")
 	player_only_btn.toggled.connect(_on_player_only_toggled)
 	_filter_bar.add_child(player_only_btn)
 
@@ -152,7 +160,9 @@ func _setup_ui() -> void:
 	category_btn.tooltip_text = "Filter by effect type"
 	UIStyles.apply_accessibility(category_btn, "Buff category filter", "Filter buffs by effect type", Control.FOCUS_ALL)
 	category_btn.focus_mode = Control.FOCUS_ALL
-	category_btn.add_theme_stylebox_override("focus", UIStyles.create_focus_style(4, false))
+	category_btn.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
+	category_btn.add_theme_color_override("font_focus_color", UIStyles.COLORS.accent_gold)
+	UIStyles.apply_overlay_button(category_btn, UIStyles.COLORS.border, 1, "sm", "xs")
 	_filter_bar.add_child(category_btn)
 
 	var category_menu := PopupMenu.new()
@@ -275,18 +285,74 @@ func _should_show_effect(effect: Dictionary) -> bool:
 	return true
 
 func _refresh_display() -> void:
-	_clear_effects(_buff_container)
-	_clear_effects(_debuff_container)
+	_fill_row(_buff_container, _buffs, false)
+	_fill_row(_debuff_container, _debuffs, true)
 	_apply_empty_law()
-
-	for buff in _buffs:
-		if _should_show_effect(buff):
-			_add_effect_icon(_buff_container, buff, false)
-
-	for debuff in _debuffs:
-		if _should_show_effect(debuff):
-			_add_effect_icon(_debuff_container, debuff, true)
 	_speak_state()
+
+
+## One icon row, bounded by the widget's own width. The row used to grow to
+## the full buff count (6 icons = 232 px inside a 180 px strip), so it ran
+## right into the minimap column. Icons past the row's share collapse into a
+## "+N" label whose tooltip names them; the counts still speak every effect.
+func _fill_row(container: HBoxContainer, effects: Array, is_debuff: bool) -> void:
+	if container == null:
+		return
+	_clear_effects(container)
+	var wanted: Array = []
+	for effect in effects:
+		if _should_show_effect(effect):
+			wanted.append(effect)
+	var cap: int = _row_capacity(container, is_debuff)
+	var total: int = wanted.size()
+	var shown: int = mini(total, cap)
+	if total > cap:
+		shown = mini(total, maxi(1, cap - 1))
+	for i in range(shown):
+		_add_effect_icon(container, wanted[i], is_debuff)
+	if total > shown:
+		_add_overflow_label(container, wanted.slice(shown))
+
+
+## How many 30 px icons fit beside the row's caption and the container's
+## padding, inside the widget's own rect.
+const ICON_SIZE: float = 30.0
+func _row_capacity(container: HBoxContainer, is_debuff: bool) -> int:
+	var bar_w: float = size.x if size.x > 1.0 else 180.0
+	var row: Node = _debuffs_row if is_debuff else _buffs_row
+	var label_w: float = 44.0
+	if row != null and row.get_child_count() > 0:
+		var caption := row.get_child(0) as Label
+		if caption != null:
+			label_w = caption.get_combined_minimum_size().x
+	var sep: float = 4.0
+	var sep_v: int = container.get_theme_constant("separation")
+	if sep_v > 0:
+		sep = float(sep_v)
+	var chrome: float = 0.0
+	var box: StyleBox = container.get_theme_stylebox("background")
+	if box != null:
+		chrome = box.get_minimum_size().x
+	var avail: float = bar_w - label_w - UIStyles.space("xs") - chrome
+	var pitch: float = ICON_SIZE + sep
+	return maxi(1, int(floor((avail + sep) / pitch)))
+
+
+func _add_overflow_label(container: HBoxContainer, hidden: Array) -> void:
+	var more := Label.new()
+	more.name = "MoreLabel"
+	more.text = "+%d" % hidden.size()
+	more.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
+	more.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	more.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	more.mouse_filter = Control.MOUSE_FILTER_PASS
+	var names: Array[String] = []
+	for effect in hidden:
+		names.append(str(effect.get("name", effect.get("id", "Unknown Effect"))))
+	more.tooltip_text = "\n".join(names)
+	UIStyles.apply_accessibility(more, "%d more effects" % hidden.size(),
+		"\n".join(names), Control.FOCUS_NONE)
+	container.add_child(more)
 
 func add_buff(buff_id: String, icon: Texture2D, duration: float, stack_count: int = 1, is_debuff: bool = false, is_player_cast: bool = false, category: int = EffectCategory.MAGIC) -> void:
 	var effect := {
@@ -308,9 +374,10 @@ func add_buff(buff_id: String, icon: Texture2D, duration: float, stack_count: in
 		if _buffs.size() < MAX_BUFFS:
 			_buffs.append(effect)
 
-	if _should_show_effect(effect):
-		var container := _debuff_container if is_debuff else _buff_container
-		_add_effect_icon(container, effect, is_debuff)
+	if is_debuff:
+		_fill_row(_debuff_container, _debuffs, true)
+	else:
+		_fill_row(_buff_container, _buffs, false)
 
 	_apply_empty_law()
 	_speak_state()
@@ -398,6 +465,9 @@ func _update_debuffs() -> void:
 
 func _clear_effects(container: HBoxContainer) -> void:
 	for child in container.get_children():
+		# Detach before queueing: a queued child is still a child for the rest
+		# of the frame, so the timer sweep would read the old icons too.
+		container.remove_child(child)
 		child.queue_free()
 
 func _add_effect_icon(container: HBoxContainer, effect: Dictionary, is_debuff: bool) -> void:

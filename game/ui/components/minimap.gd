@@ -206,6 +206,7 @@ func _setup_accessibility() -> void:
 	UIStyles.apply_accessibility(self, "Map", "Nearby ground, pins and sky roads. M opens the full map.")
 func update_accessibility_settings(high_contrast: bool, text_scale: float, reduce_motion: bool) -> void:
 	_high_contrast = high_contrast
+	var scale: float = float(text_scale) if float(text_scale) > 0.0 else float(UIStyles.get_text_scale())
 	# Update zoom slider
 	if _zoom_slider and is_instance_valid(_zoom_slider):
 		_zoom_slider.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
@@ -216,26 +217,32 @@ func update_accessibility_settings(high_contrast: bool, text_scale: float, reduc
 			if child is Button:
 				_tint_toggle_icon(child as Button)
 				child.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-				var scale = UIStyles.get_text_scale()
-				var current_size: int = child.get_theme_font_size("font_size")
-				if current_size > 0:
-					child.add_theme_font_size_override("font_size", int(current_size * scale))
+				_apply_scaled_font(child as Control, "font_size", scale)
 
 	# Update labels
 	for label in [_compass_label, _zone_label, _focus_label, _time_label]:
-		if label and is_instance_valid(label):
-			var scale = UIStyles.get_text_scale()
-			var current_size: int = label.get_theme_font_size("font_size")
-			if current_size > 0:
-				label.add_theme_font_size_override("font_size", int(current_size * scale))
+		_apply_scaled_font(label, "font_size", scale)
 
 	# Update context menu
 	if _context_menu and is_instance_valid(_context_menu):
 		_context_menu.add_theme_stylebox_override("focus", UIStyles.create_focus_style())
-		var scale = UIStyles.get_text_scale()
-		var current_size := _context_menu.get_theme_font_size("font_size")
-		if current_size > 0:
-			_context_menu.add_theme_font_size_override("font_size", int(current_size * scale))
+		_apply_scaled_font(_context_menu, "font_size", scale)
+
+
+## Base size x scale, never the current size x scale: a second settings pass
+## used to compound the minimap plaque's text (1.3x twice drew 1.69x).
+func _apply_scaled_font(node: Node, key: String, scale: float) -> void:
+	# Node, not Control: the context menu is a PopupMenu (a Window), which
+	# carries the same font-size override API.
+	if node == null or not is_instance_valid(node):
+		return
+	var base: int = int(node.get_meta("base_font_size", 0))
+	if base <= 0:
+		base = node.get_theme_font_size(key)
+		if base > 0:
+			node.set_meta("base_font_size", base)
+	if base > 0:
+		node.add_theme_font_size_override(key, int(round(float(base) * scale)))
 
 func _setup_ui() -> void:
 	name = "Minimap"

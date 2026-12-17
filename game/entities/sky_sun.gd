@@ -34,11 +34,19 @@ const ARC_TILT_DEG: float = 28.0
 ## Ambient floor at deep night (never pure black; the Concord sky
 ## glows faintly -- prd-psy: the sky is machinery, not void).
 const NIGHT_LIGHT_ENERGY: float = 0.18
-const DAY_LIGHT_ENERGY: float = 1.15
+const DAY_LIGHT_ENERGY: float = 1.20
+## WARM BOUNCE FILL: the sun sits near overhead at noon, so a steep hillside
+## facing away from its slight horizontal offset got no sun term at all and
+## read as a dark cold wall. A shadowless warm light from the side opposite
+## the sun stands in for light bounced off the ground and the far slope; it
+## fades to zero at night so the night law is unchanged.
+const BOUNCE_ENERGY: float = 0.22
+const BOUNCE_COLOR: Color = Color(1.0, 0.84, 0.66)
 
 var _disc: MeshInstance3D = null
 var _disc_mat: StandardMaterial3D = null
 var _light: DirectionalLight3D = null
+var _bounce: DirectionalLight3D = null
 var _sun_dir: Vector3 = Vector3(0, 1, 0)
 
 
@@ -77,6 +85,12 @@ func _process(_delta: float) -> void:
 		_light.look_at_from_position(_light.position, global_position, Vector3.UP)
 		var day := clampf(sin(phase * TAU) * 1.6 + 0.08, 0.0, 1.0)
 		_light.light_energy = NIGHT_LIGHT_ENERGY + (DAY_LIGHT_ENERGY - NIGHT_LIGHT_ENERGY) * day
+	if _bounce != null:
+		var day_b := clampf(sin(phase * TAU) * 1.6 + 0.08, 0.0, 1.0)
+		_bounce.light_energy = BOUNCE_ENERGY * day_b
+		var travel := Vector3(-_sun_dir.x, -0.35, -_sun_dir.z)
+		if travel.length_squared() > 0.0001:
+			_bounce.basis = Basis.looking_at(travel.normalized(), Vector3.UP)
 
 
 ## The sun's current direction (unit vector). Exposed for the minimap
@@ -129,10 +143,19 @@ func _build_disc() -> void:
 func _build_light() -> void:
 	_light = DirectionalLight3D.new()
 	_light.name = "SunLight"
-	_light.light_color = Color(1.0, 0.94, 0.82)
+	_light.light_color = Color(1.0, 0.92, 0.78)
 	_light.light_energy = DAY_LIGHT_ENERGY
 	# The shadow footprint is a PLANET law, not a per-light guess: the
 	# default 100 m cascade leaves every rock and trunk shadowless a stone's
 	# throw from the camera. SkyLaw owns the cascades, bias and atlas size.
 	SkyLaw.configure_sun(_light)
 	add_child(_light)
+	# The warm bounce fill: no shadows, no specular, no second sun in the sky.
+	_bounce = DirectionalLight3D.new()
+	_bounce.name = "BounceLight"
+	_bounce.light_color = BOUNCE_COLOR
+	_bounce.light_energy = 0.0
+	_bounce.light_specular = 0.0
+	_bounce.shadow_enabled = false
+	_bounce.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	add_child(_bounce)

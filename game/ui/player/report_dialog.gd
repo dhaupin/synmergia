@@ -43,6 +43,9 @@ var _cancel_btn: Button
 var _cooldown_label: Label
 var _help_label: Label
 var _target_label: Label
+## A success notice must stay on screen until the dialog closes: the cooldown
+## countdown used to overwrite "Report submitted" in the very next frame.
+var _notice_showing: bool = false
 
 signal report_submitted(type: int, data: Dictionary)
 signal closed()  # Alias of panel_closed for back-compat.
@@ -99,14 +102,19 @@ func _setup_content() -> void:
 
 	_description_field = TextEdit.new()
 	_description_field.custom_minimum_size.y = 150
+	_description_field.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_description_field.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	_description_field.placeholder_text = "Describe the issue in detail..."
 	main.add_child(_description_field)
 
 	_help_label = Label.new()
 	_help_label.name = "HelpLabel"
 	_help_label.text = "Include any evidence, witnesses, or steps to reproduce."
-	_help_label.add_theme_color_override("font_color", UIStyles.COLORS.text_disabled)
-	_help_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	# text_disabled read as dim as an unavailable row; help text is readable.
+	_help_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	_help_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_help_label.custom_minimum_size.x = 0
+	_help_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	main.add_child(_help_label)
 
 	# The picker, the target field and the help line all describe ONE type; the
@@ -123,6 +131,7 @@ func _setup_content() -> void:
 
 	_cancel_btn = Button.new()
 	_cancel_btn.text = "Cancel"
+	_cancel_btn.theme_type_variation = "GhostButton"
 	_cancel_btn.pressed.connect(close)
 	btn_container.add_child(_cancel_btn)
 
@@ -136,6 +145,12 @@ func _setup_content() -> void:
 	_cooldown_label.text = ""
 	_cooldown_label.add_theme_color_override("font_color", UIStyles.COLORS.warning)
 	_cooldown_label.name = "CooldownLabel"
+	# A refusal or cooldown sentence is longer than the board; wrap it instead
+	# of letting it run past the right edge, and hide the row when it is empty.
+	_cooldown_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cooldown_label.custom_minimum_size.x = 0
+	_cooldown_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cooldown_label.visible = false
 	main.add_child(_cooldown_label)
 
 
@@ -261,11 +276,17 @@ func _start_cooldown() -> void:
 	_submit_cooldown = _cooldown_duration
 
 func _update_cooldown_display() -> void:
-	if _submit_cooldown > 0 and _cooldown_label:
-		_cooldown_label.text = "Cooldown: %ds" % int(_submit_cooldown)
-		_submit_btn.disabled = true
+	if _submit_cooldown > 0:
+		if _cooldown_label and not _notice_showing:
+			_cooldown_label.text = "Cooldown: %ds" % int(_submit_cooldown)
+			_cooldown_label.add_theme_color_override("font_color", UIStyles.COLORS.warning)
+			_cooldown_label.visible = true
+		if _submit_btn:
+			_submit_btn.disabled = true
 	else:
-		if _cooldown_label: _cooldown_label.text = ""
+		if _cooldown_label and not _notice_showing:
+			_cooldown_label.text = ""
+			_cooldown_label.visible = false
 		if _submit_btn: _submit_btn.disabled = false
 
 func _process(delta: float) -> void:
@@ -273,15 +294,20 @@ func _process(delta: float) -> void:
 		_submit_cooldown = max(0.0, _submit_cooldown - delta)
 		_update_cooldown_display()
 
+## The status line is a plain Label, not BBCode: the old text wrapped the
+## sentence in a [color] tag, so the player read the markup on screen.
 func _show_error(message: String) -> void:
 	if _cooldown_label:
-		_cooldown_label.text = "[color=#ff6666]%s[/color]" % message
+		_cooldown_label.text = message
 		_cooldown_label.add_theme_color_override("font_color", UIStyles.COLORS.error)
+		_cooldown_label.visible = true
 
 func _show_success(message: String) -> void:
 	if _cooldown_label:
 		_cooldown_label.text = message
 		_cooldown_label.add_theme_color_override("font_color", UIStyles.COLORS.success)
+		_cooldown_label.visible = true
+	_notice_showing = true
 
 ## Open the dialog for a specific reporter. UIPanel.open only takes a
 ## player_id, so we capture the full state here and forward the reporter
@@ -296,6 +322,12 @@ func open(reporter_id: String, default_type: int = ReportKind.ReportType.ABUSE,
 		_description_field.text = ""
 	if _target_field:
 		_target_field.text = target_player
+	_notice_showing = false
+	if _cooldown_label:
+		_cooldown_label.text = ""
+		_cooldown_label.visible = false
+	if _submit_btn and _submit_cooldown <= 0.0:
+		_submit_btn.disabled = false
 
 	var index := _index_of_type(default_type)
 	if _type_options and index >= 0:

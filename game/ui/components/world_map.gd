@@ -125,6 +125,11 @@ var _marker_container: Control
 var _player_marker: Panel
 var _controls: Control
 var _globe_toggle_btn: Button
+## Layer chips are toggles too: a pressed chip fills with its accent, so a
+## hidden layer reads as OFF instead of looking like a dead button.
+var _home_btn: Button
+var _sky_btn: Button
+var _waypoint_btn: Button
 var _zoom_label: Label
 var _chart_label: Label
 var _zone_label: Label
@@ -270,13 +275,23 @@ func _setup_ui() -> void:
 	_zone_label.name = "ZoneName"
 	_zone_label.text = "Zone"
 	_zone_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	# Above the bottom control bar (the bar owns 88 px at the foot of the frame).
-	_zone_label.offset_bottom = -100
+	# A centred band above the bottom control bar (the bar owns 88 px at the
+	# foot of the frame). The old zero-width rect resolved to the screen's
+	# bottom-right corner (measured at 1280x720: position (640, 720), below
+	# the frame), so the zone name never showed and a long seam line ran off
+	# the right edge. Explicit offsets make the band real and centred.
+	# A pill-shaped band, not a bare 800 px line: map pin labels under it
+	# showed through the zone name and the two texts overlapped at 1280x720.
+	_zone_label.offset_left = -240
+	_zone_label.offset_right = 240
+	_zone_label.offset_top = -128
+	_zone_label.offset_bottom = -98
 	_zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_zone_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_zone_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_zone_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	_zone_label.add_theme_color_override("font_color", UIStyles.COLORS.text_primary)
-	_zone_label.add_theme_color_override("font_outline_color", UIStyles.COLORS.shadow)
-	_zone_label.add_theme_constant_override("outline_size", 3)
+	_zone_label.add_theme_stylebox_override("normal", UIStyles.create_overlay_button_style(UIStyles.COLORS.border, 1, "round", "xs"))
 	container.add_child(_zone_label)
 
 	_controls = Control.new()
@@ -366,21 +381,23 @@ func _setup_map_bar() -> void:
 	_globe_toggle_btn.pressed.connect(_toggle_globe_mode)
 	bar.add_child(_globe_toggle_btn)
 
-	var wp_btn := _bar_chip("Show or hide the waypoint list", "Waypoints", UIStyles.COLORS.success)
-	wp_btn.pressed.connect(_toggle_waypoint_panel)
-	bar.add_child(wp_btn)
+	_waypoint_btn = _bar_chip("Show or hide the waypoint list", "Waypoints", UIStyles.COLORS.success, true)
+	_waypoint_btn.pressed.connect(_toggle_waypoint_panel)
+	bar.add_child(_waypoint_btn)
 
 	# Home layer. A one-glyph stop: the bar is 520 px and already holds
 	# six chips, so a word here would push the row past its own rect.
-	var home_btn := _bar_chip("Show or hide your house plot", "H", Color(1.0, 0.78, 0.55))
-	home_btn.pressed.connect(toggle_home)
-	bar.add_child(home_btn)
+	_home_btn = _bar_chip("Show or hide your house plot", "H", _marker_color(MARKER_HOUSE, Color.TRANSPARENT), true)
+	_home_btn.button_pressed = _show_home
+	_home_btn.pressed.connect(toggle_home)
+	bar.add_child(_home_btn)
 
 	# Sky-road layer. Another one-glyph stop for the same reason: the bar
 	# has no room for a word, and an updraft column is a place, not a label.
-	var sky_btn := _bar_chip("Show or hide updraft columns and ancient launchers", "S", Color(0.55, 0.9, 0.95))
-	sky_btn.pressed.connect(toggle_sky)
-	bar.add_child(sky_btn)
+	_sky_btn = _bar_chip("Show or hide updraft columns and ancient launchers", "S", _marker_color(MARKER_SKY, Color.TRANSPARENT), true)
+	_sky_btn.button_pressed = _show_sky
+	_sky_btn.pressed.connect(toggle_sky)
+	bar.add_child(_sky_btn)
 
 	# Close: below the web shell's EDIT chip so it is always tappable.
 	var close_btn := Button.new()
@@ -396,11 +413,12 @@ func _setup_map_bar() -> void:
 	_controls.add_child(close_btn)
 
 
-func _bar_chip(tooltip: String, text: String, accent: Color) -> Button:
+func _bar_chip(tooltip: String, text: String, accent: Color, toggle: bool = false) -> Button:
 	var btn := Button.new()
 	btn.text = text
 	btn.tooltip_text = tooltip
 	btn.focus_mode = Control.FOCUS_ALL
+	btn.toggle_mode = toggle
 	UIStyles.apply_overlay_button(btn, accent, 1, "sm", "md")
 	# A glyph stop ("+", "-") cannot announce itself: the accessible
 	# name is the tooltip's words, not the glyph (panel-a11y gate).
@@ -412,10 +430,13 @@ func _setup_waypoint_panel() -> void:
 	_waypoint_panel = PanelContainer.new()
 	_waypoint_panel.name = "WaypointPanel"
 	_waypoint_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	# 356 px wide and 268 px tall: the old 256 px plate could not hold a
+	# waypoint row (measured at 1280x720: the rows were 281-371 px wide and
+	# drew their Track and X stops outside the panel, over the map).
 	_waypoint_panel.offset_left = 16
 	_waypoint_panel.offset_top = 96
-	_waypoint_panel.offset_right = 272
-	_waypoint_panel.offset_bottom = 340
+	_waypoint_panel.offset_right = 372
+	_waypoint_panel.offset_bottom = 364
 	_waypoint_panel.add_theme_stylebox_override("panel", UIStyles.create_panel_style(
 		UIStyles.COLORS.background_dark, UIStyles.COLORS.border, 1, "md", "md"))
 	_controls.add_child(_waypoint_panel)
@@ -432,6 +453,7 @@ func _setup_waypoint_panel() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.name = "Scroll"
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	vbox.add_child(scroll)
@@ -443,11 +465,15 @@ func _setup_waypoint_panel() -> void:
 	scroll.add_child(_waypoint_list)
 
 	var hint := Label.new()
-	hint.text = "Click the globe to drop a waypoint here."
+	hint.name = "WaypointHint"
+	hint.text = "Click the map to drop a waypoint here."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", UIStyles.font_rung("caption"))
 	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	vbox.add_child(hint)
+	# The panel exists now, so the toggle chip can show its real state.
+	if _waypoint_btn != null:
+		_waypoint_btn.set_pressed_no_signal(_waypoint_panel.visible)
 
 
 ## Two pins can stand on one ground (the capital strand carries two
@@ -1473,6 +1499,8 @@ func _toggle_waypoint_panel() -> void:
 	if _waypoint_panel == null:
 		return
 	_waypoint_panel.visible = not _waypoint_panel.visible
+	if _waypoint_btn != null:
+		_waypoint_btn.set_pressed_no_signal(_waypoint_panel.visible)
 	if _waypoint_panel.visible:
 		_refresh_waypoint_list()
 
@@ -1809,7 +1837,11 @@ func _look_at_world(world_pos: Vector3) -> void:
 func _refresh_waypoint_list() -> void:
 	if _waypoint_list == null:
 		return
+	# Detach NOW: `queue_free()` alone leaves the old rows in the scroll for
+	# the rest of the frame, so one refresh drew the old list and the new one
+	# stacked (the journal's `_clear_children` law).
 	for child in _waypoint_list.get_children():
+		_waypoint_list.remove_child(child)
 		child.queue_free()
 	var svc := _waypoint_service()
 	var pid := _local_player_id()
@@ -1865,6 +1897,11 @@ func _waypoint_row(wp: Dictionary, active_id: String, here: Vector3) -> Control:
 	name_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	name_btn.tooltip_text = "Centre the map on this waypoint"
+	# A long waypoint name must not widen the row past the panel: clip it
+	# with an ellipsis and give the name the row's free width.
+	name_btn.clip_text = true
+	name_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	UIStyles.apply_accessibility(name_btn, "Centre map on %s" % label, "Centres the map on this waypoint")
 	UIStyles.apply_overlay_button(name_btn, color, 0, "sm", "xs")
 	name_btn.pressed.connect(func() -> void: _look_at_world(_waypoint_world_pos(wp)))
 	row.add_child(name_btn)
@@ -1882,6 +1919,7 @@ func _waypoint_row(wp: Dictionary, active_id: String, here: Vector3) -> Control:
 	track.text = "Track"
 	track.tooltip_text = "Activate this waypoint (beacon + compass)"
 	UIStyles.apply_overlay_button(track, UIStyles.COLORS.accent_gold, 1, "sm", "xs")
+	UIStyles.apply_accessibility(track, "Track waypoint", "Activates this waypoint for the compass and beacon")
 	track.pressed.connect(func() -> void: _activate_waypoint(wp_id))
 	row.add_child(track)
 
@@ -1890,6 +1928,8 @@ func _waypoint_row(wp: Dictionary, active_id: String, here: Vector3) -> Control:
 		del.text = "X"
 		del.tooltip_text = "Delete this waypoint"
 		UIStyles.apply_overlay_button(del, UIStyles.COLORS.error, 1, "sm", "xs")
+		# A lone glyph is not a spoken name: the screen reader says what X does.
+		UIStyles.apply_accessibility(del, "Delete waypoint", "Removes this waypoint from the map and list")
 		del.pressed.connect(func() -> void: _delete_waypoint(wp_id))
 		row.add_child(del)
 
@@ -2080,11 +2120,15 @@ func toggle_waypoints() -> void:
 
 func toggle_home() -> void:
 	_show_home = not _show_home
+	if _home_btn != null:
+		_home_btn.set_pressed_no_signal(_show_home)
 	_position_entity_markers()
 
 
 func toggle_sky() -> void:
 	_show_sky = not _show_sky
+	if _sky_btn != null:
+		_sky_btn.set_pressed_no_signal(_show_sky)
 	_position_entity_markers()
 
 

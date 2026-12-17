@@ -35,7 +35,11 @@ uniform float u_macro_mix : hint_range(0.0, 0.8) = 0.45;
 uniform float u_macro_scale : hint_range(1.5, 8.0) = 3.7;
 // Low-frequency brightness drift (0 = flat): neighbouring patches of the
 // same biome read as different ground instead of one painted sheet.
-uniform float u_macro_tone : hint_range(0.0, 0.5) = 0.14;
+uniform float u_macro_tone : hint_range(0.0, 0.5) = 0.18;
+// GROUND GAIN: the five skins are authored dark (grass averages 83,123,63
+// sRGB), so a slope in shade read as a near-black wall. One gain lifts the
+// whole skin without touching the splat law or the palette.
+uniform float u_ground_gain : hint_range(0.5, 2.5) = 1.0;
 // DETAIL RELIEF: the ground had five albedo skins and a flat vertex normal,
 // so at walking distance it read as printed paper -- every pebble and tuft the
 // skins DRAW had no light response. This bumps the normal from the blended
@@ -151,6 +155,8 @@ void fragment() {
 	float grain = grain_a * 0.55 + grain_b * 0.45;
 	albedo.rgb *= 1.0 + (grain - 0.5) * u_grain * near_fade;
 	albedo.rgb *= mix(vec3(1.0), vec3(1.10, 1.04, 0.78), max(grain_a - 0.5, 0.0) * u_warm_patch * near_fade);
+	// THE GROUND GAIN (cairn): the day-light lift the sky law's tuning rides.
+	albedo.rgb *= u_ground_gain;
 	ALBEDO = clamp(albedo.rgb, 0.0, 1.0);
 	// THE DETAIL RELIEF: bump the view-space normal by the screen-space gradient
 	// of the blended albedo, faded by distance. Standard screen-space bump: the

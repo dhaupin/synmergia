@@ -197,7 +197,9 @@ func _setup_content() -> void:
 	sell_row.add_child(_bag_pick)
 	_qty = _spin(1, 999, 1, "Quantity")
 	sell_row.add_child(_labeled_spin("Qty", _qty))
-	_price = _spin(1, 1000000, 25, "Price in gold")
+	# The price ceiling is seven digits (1,000,000): the 72 px box cut the high
+	# prices off, so the price box asks for the extra width.
+	_price = _spin(1, 1000000, 25, "Price in gold", 96.0)
 	sell_row.add_child(_labeled_spin("Price (g)", _price))
 	var list_btn := create_accessible_button("List it", "Offer the chosen item at this price")
 	list_btn.name = "ListButton"
@@ -283,12 +285,12 @@ func _labeled_spin(text: String, box: SpinBox) -> HBoxContainer:
 	return row
 
 
-func _spin(low: int, high: int, value: int, what: String) -> SpinBox:
+func _spin(low: int, high: int, value: int, what: String, width: float = 72.0) -> SpinBox:
 	var box := SpinBox.new()
 	box.min_value = low
 	box.max_value = high
 	box.value = value
-	box.custom_minimum_size = Vector2(72, 0)
+	box.custom_minimum_size = Vector2(width, 0)
 	UIStyles.apply_accessibility(box, what, what)
 	return box
 
@@ -397,7 +399,10 @@ func _listing_row(row: Dictionary) -> Control:
 
 	var price := Label.new()
 	price.text = "%d g" % int(row["price"])
-	price.custom_minimum_size.x = 56.0
+	# A FIXED price column: at 56 the label grew with its own digits, so a
+	# 1,000,000 g row pushed the seller and Buy button right while a 25 g row
+	# left them left -- a jagged column. 88 fits seven digits and the unit.
+	price.custom_minimum_size.x = 88.0
 	price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	price.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	price.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
@@ -436,7 +441,7 @@ func _mine_row(row: Dictionary) -> Control:
 
 	var price := Label.new()
 	price.text = "%d g" % int(row["price"])
-	price.custom_minimum_size.x = 56.0
+	price.custom_minimum_size.x = 88.0
 	price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	price.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	price.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)

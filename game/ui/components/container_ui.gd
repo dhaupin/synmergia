@@ -30,6 +30,12 @@ var _container_key: String = ""
 ## through UIPanel.set_title() so the label and the SPOKEN name come from the
 ## same call (a second Label here was a duplicate title under the real one).
 var _rows_box: VBoxContainer
+## The list rides a drag-scroll body: a full vault or chest draws more rows
+## than a 500 px panel holds, and without a scroll body the rows were laid out
+## past the panel's bottom edge (clipped, unreachable).
+var _scroll: ScrollContainer
+## The count line above the list ("12 / 100 slots used").
+var _summary_label: Label
 
 ## Idempotent synchronous content build (on the standard Panel/Main
 ## shell when present). The fallback constructs the base's own
@@ -54,18 +60,34 @@ func _ensure_content() -> void:
 	if not has_node("Panel/Main"):
 		_setup_base_panel()
 	var main := get_node("Panel/Main") as VBoxContainer
-	if main.get_node_or_null("Rows") == null:
+	_rows_box = main.find_child("Rows", true, false) as VBoxContainer
+	if _rows_box == null:
 		_build_ui(main)
 	else:
-		_rows_box = main.get_node_or_null("Rows") as VBoxContainer
+		_scroll = main.find_child("ContainerScroll", true, false) as ScrollContainer
+		_summary_label = main.find_child("Summary", true, false) as Label
 
 ## Build the content into the given VBox (base "Main" or the fallback). The
 ## title is NOT built here: `Panel/Main/Header` already carries one, and adding
 ## a second Label to Main is how this panel showed two titles at once.
 func _build_ui(shell: VBoxContainer) -> void:
+	_summary_label = Label.new()
+	_summary_label.name = "Summary"
+	_summary_label.theme_type_variation = "CaptionLabel"
+	shell.add_child(_summary_label)
+
+	_scroll = preload("res://ui/components/drag_scroll.gd").new()
+	_scroll.name = "ContainerScroll"
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.custom_minimum_size.y = float(UIStyles.space("xl")) * 4.0
+	shell.add_child(_scroll)
+
 	_rows_box = VBoxContainer.new()
 	_rows_box.name = "Rows"
-	shell.add_child(_rows_box)
+	_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rows_box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	_scroll.add_child(_rows_box)
 
 ## UIPanel open path (menu_manager's _open_panel calls open(pid)).
 func _on_open() -> void:
@@ -120,29 +142,92 @@ func _refresh() -> void:
 	if _rows_box == null:
 		return
 	for child in _rows_box.get_children():
+		_rows_box.remove_child(child)
 		child.queue_free()
 	if _container_key == "":
+		_set_summary("")
 		return
 	var slot_script: GDScript = load("res://core/services/slot_service.gd")
 	if slot_script == null or not slot_script.can_instantiate():
-		_add_row_label("(store service unavailable)")
+		_set_summary("")
+		_add_empty_state("Storage unavailable",
+			"The store service is not running. Close this panel and try again.")
 		return
 	var svc = slot_script.singleton()
-	if svc.get_container_size(_container_key) <= 0 and svc.get_all_items(_container_key).is_empty():
-		_add_row_label("(empty store)")
-		return
+	var capacity: int = int(svc.get_container_size(_container_key))
 	var items: Array = svc.get_all_items(_container_key)
-	if items.is_empty():
-		_add_row_label("(empty store)")
+	var used: int = items.size()
+	if capacity > 0:
+		_set_summary("%d / %d slots used" % [used, capacity])
+	else:
+		_set_summary("%d %s" % [used, "item" if used == 1 else "items"])
+	if used == 0:
+		_add_empty_state("This container is empty",
+			"Items stored here will appear in this list.")
 		return
 	for item in items:
 		if item == null:
 			continue
-		var qty := int(item.stack_size) if "stack_size" in item else 1
+		var qty: int = int(item.stack_size) if "stack_size" in item else 1
 		var item_name: String = str(item.display_name) if "display_name" in item else str(item.id)
-		_add_row_label("%s x%d" % [item_name, maxi(qty, 1)])
+		_add_item_row(item_name, maxi(qty, 1))
 
-func _add_row_label(text: String) -> void:
-	var row := Label.new()
-	row.text = text
+## The count line above the list. Hidden when the panel has no store yet, so an
+## unopened panel does not show a stray "0 / 0 slots used".
+func _set_summary(text: String) -> void:
+	if _summary_label == null or not is_instance_valid(_summary_label):
+		return
+	_summary_label.text = text
+	_summary_label.visible = text != ""
+
+## One stored item: the name takes the row and ellipsises when it is long, the
+## count is a fixed right-hand column in the gold text token, the same shape
+## the market rows use.
+func _add_item_row(item_name: String, qty: int) -> void:
+	var row := HBoxContainer.new()
+	row.name = "ItemRow"
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", UIStyles.space("sm"))
+	var name_label := Label.new()
+	name_label.name = "ItemName"
+	name_label.text = item_name
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.clip_text = true
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(name_label)
+	var qty_label := Label.new()
+	qty_label.name = "ItemQty"
+	qty_label.text = "x%d" % qty
+	qty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	qty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	qty_label.add_theme_color_override("font_color", UIStyles.COLORS.text_gold)
+	row.add_child(qty_label)
 	_rows_box.add_child(row)
+
+## The empty (or unavailable) state: a titled card with the next step, the
+## same shape the market and guild lists use. Before this the panel drew a bare
+## parenthesised note in the body font.
+func _add_empty_state(title_text: String, hint_text: String) -> void:
+	var card := PanelContainer.new()
+	card.name = "EmptyState"
+	card.theme_type_variation = "CardPanel"
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	card.add_child(box)
+	var title := Label.new()
+	title.text = title_text
+	UIStyles.apply_panel_title(title)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(title)
+	var hint := Label.new()
+	hint.text = hint_text
+	hint.theme_type_variation = "CaptionLabel"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	box.add_child(hint)
+	_rows_box.add_child(card)

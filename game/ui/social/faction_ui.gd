@@ -75,6 +75,11 @@ func _empty_state(text: String) -> Control:
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# A wrapped Label with no authored width reports one character per line as
+	# its minimum height (the audit read "N o f a c t i o n s ..." as a vertical
+	# column with a scrollbar beside it). Pin the wrap width inside the 500-wide
+	# board.
+	lbl.custom_minimum_size.x = 300.0
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
 	lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)

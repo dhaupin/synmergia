@@ -190,6 +190,37 @@ func _run() -> void:
 	_check("the close stop is keyboard focusable", close_btn.focus_mode == Control.FOCUS_ALL)
 	_check("the close stop announces itself", str(close_btn.get("accessibility_name")).length() >= 3)
 
+	# --- G10. the zone line and the waypoint rows sit INSIDE the frame ---
+	# The zone label's zero-width CENTER_BOTTOM rect used to resolve to the
+	# screen's bottom-right corner below the frame, and the waypoint panel
+	# was narrower than its own rows (stops drew past the panel border).
+	map.set_zone_name("Haven")
+	await process_frame
+	var zone_lbl: Label = map.get_node("Container/ZoneName")
+	_check("the zone line is a real centred band inside the map (%s inside %s)" % [
+		str(zone_lbl.get_global_rect()), str(map.get_global_rect())],
+		zone_lbl.size.x > 100.0 and map.get_global_rect().encloses(zone_lbl.get_global_rect()))
+	var wp_panel: Control = map.get("_waypoint_panel")
+	var wp_list: VBoxContainer = map.get("_waypoint_list")
+	var long_row: Control = map.call("_waypoint_row", {
+		"id": "probe", "name": "Ancient Sky Launcher Spire", "color": 4,
+		"position_x": 20000.0, "position_y": 0.0, "position_z": 3000.0
+	}, "", Vector3(20000.0, 0.0, 0.0))
+	wp_list.add_child(long_row)
+	await process_frame
+	await process_frame
+	_check("a long waypoint row fits inside the panel (row %.0f px in panel %.0f px)" % [
+		long_row.get_global_rect().end.x, wp_panel.get_global_rect().end.x],
+		long_row.get_global_rect().end.x <= wp_panel.get_global_rect().end.x)
+	var home_btn: Button = map.get("_home_btn")
+	_check("the H layer chip is a toggle that shows its ON state",
+		home_btn != null and home_btn.toggle_mode and home_btn.button_pressed)
+	map.toggle_home()
+	_check("hiding the home layer un-presses the H chip",
+		home_btn != null and not home_btn.button_pressed)
+	map.toggle_home()
+	long_row.queue_free()
+
 	map.queue_free()
 	print("--- WORLD MAP GLOBE CONTROLS: %d passed, %d failed ---" % [_checks - _fails, _fails])
 	quit(0 if _fails == 0 else 1)
