@@ -124,7 +124,12 @@ static func build(data: UIThemeData = null) -> Theme:
 	theme.set_stylebox("normal", "TabButton", tab_off)
 	theme.set_stylebox("hover", "TabButton", hover)
 	theme.set_stylebox("pressed", "TabButton", tab_on)
-	theme.set_stylebox("disabled", "TabButton", disabled)
+	# A disabled tab is a muted STOP, not a bordered box: the neutral disabled
+	# plate made a locked tab (Bank's Guild tab) look like a second selected
+	# stop beside the transparent off tabs.
+	var tab_disabled := _flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, radius)
+	_pad_button(tab_disabled, data)
+	theme.set_stylebox("disabled", "TabButton", tab_disabled)
 	theme.set_stylebox("focus", "TabButton", UIStyles.create_focus_style(radius))
 	theme.set_font_size("font_size", "TabButton", data.font_size("body"))
 	theme.set_color("font_color", "TabButton", muted)

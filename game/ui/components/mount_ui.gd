@@ -12,6 +12,11 @@ extends "res://ui/components/ui_panel.gd"
 
 class_name MountUI
 
+## One width for every row's button, so the stable reads as one column: a
+## per-label minimum drew seven right-aligned buttons with four different left
+## edges (1280x720 frame).
+const ACTION_BTN_W: float = 200.0
+
 var _list: VBoxContainer
 var _active_label: Label
 var _empty_label: Label
@@ -60,8 +65,10 @@ func _setup_content() -> void:
 	var main: VBoxContainer = panel.get_node_or_null("Main")
 	if main == null:
 		return
+	main.add_theme_constant_override("separation", UIStyles.space("sm"))
 	_list = VBoxContainer.new()
 	_list.name = "MountList"
+	_list.add_theme_constant_override("separation", UIStyles.space("xs"))
 	main.add_child(_list)
 	_active_label = Label.new()
 	_active_label.name = "ActiveMount"
@@ -70,6 +77,8 @@ func _setup_content() -> void:
 	_empty_label = Label.new()
 	_empty_label.name = "NoMounts"
 	_empty_label.text = "No mounts yet."
+	_empty_label.theme_type_variation = "MutedLabel"
+	_empty_label.visible = false
 	main.add_child(_empty_label)
 	# The stable SELLS (R47): the vendor door needs a shop window.
 	# Same truth law as the owned list -- the catalog is RideService's
@@ -78,9 +87,11 @@ func _setup_content() -> void:
 	var shop_hint := Label.new()
 	shop_hint.name = "ShopHint"
 	shop_hint.text = "The stable sells:"
+	shop_hint.theme_type_variation = "CaptionLabel"
 	main.add_child(shop_hint)
 	_shop_list = VBoxContainer.new()
 	_shop_list.name = "ShopList"
+	_shop_list.add_theme_constant_override("separation", UIStyles.space("xs"))
 	main.add_child(_shop_list)
 	refresh()
 
@@ -129,7 +140,7 @@ func _make_row(player_id: String, mount_id: String) -> HBoxContainer:
 	row.add_child(label)
 	var btn := Button.new()
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_END
-	btn.custom_minimum_size.x = 160.0
+	btn.custom_minimum_size.x = ACTION_BTN_W
 	# The verb IS the button: unique labels read one meaning to eyes,
 	# screen readers, and agents alike (R47; the Summon_/Dismiss_ node
 	# names keep the headless probe's wire contract).
@@ -194,7 +205,7 @@ func _shop_rows(player_id: String) -> Array:
 		btn.text = "Buy %s" % display
 		btn.name = "Buy_" + mount_id
 		btn.size_flags_horizontal = Control.SIZE_SHRINK_END
-		btn.custom_minimum_size.x = 160.0
+		btn.custom_minimum_size.x = ACTION_BTN_W
 		btn.pressed.connect(_on_buy_pressed.bind(player_id, mount_id))
 		row.add_child(btn)
 		rows.append(row)

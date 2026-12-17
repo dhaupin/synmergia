@@ -22,6 +22,14 @@ const IconResolver = preload("res://core/utils/icon_resolver.gd")
 ## Fires whenever show_container() lays out a store (HUD logging).
 signal container_shown(key: String)
 
+## The authored board. A store list is short (a chest holds a handful of
+## rows), so the panel is a compact sheet: the old base 400x500 left a third of
+## the board blank under a two-row list. The scroll body takes the difference
+## when a store is full, and `_reseat_to_content` grows the board if the rows
+## need more room.
+const PANEL_W: float = 420.0
+const PANEL_H: float = 240.0
+
 ## The store this panel is currently rendering, as a SlotService key.
 var _container_key: String = ""
 
@@ -45,6 +53,10 @@ var _summary_label: Label
 ## header built a SECOND shell later on top.
 ## A container panel that has not been given a container yet still has an
 ## identity: `show_container` renames it to the store that opened.
+func _setup_panel() -> void:
+	set_title("Container")
+	set_panel_size(Vector2(PANEL_W, PANEL_H))
+
 func _ready() -> void:
 	super._ready()
 	set_panel_title("Container")

@@ -11,6 +11,7 @@ func _sameaccounttransferservice() -> Node:
 ## CharacterTransferUI - Quick transfer between own characters
 ## Migrated onto UIPanel base class.
 var _targets_list: ItemList
+var _targets_empty: CenterContainer
 var _gold_input: SpinBox
 var _transfer_btn: Button
 var _cooldown_label: Label
@@ -20,8 +21,15 @@ signal closed()  # Alias of panel_closed for back-compat.
 
 func _ready() -> void:
 	super._ready()
+	_seat_in_canvas()
 	panel_closed.connect(func() -> void: closed.emit())
 	_bind_service_signals()
+
+## Centre the board in the canvas through the base's one seat. Without this
+## the pane sat flush in the top-left corner over the HUD.
+func _seat_in_canvas() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	seat_board(Vector2(350, 400))
 
 
 func _bind_service_signals() -> void:
@@ -88,8 +96,13 @@ func _setup_content() -> void:
 	select_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	main.add_child(select_label)
 
+	_targets_empty = _make_empty_state("No other characters",
+		"Create another character on this account to send items or gold.")
+	main.add_child(_targets_empty)
+
 	_targets_list = ItemList.new()
 	_targets_list.custom_minimum_size.y = 150
+	_targets_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_targets_list.select_mode = ItemList.SELECT_SINGLE
 	main.add_child(_targets_list)
 
@@ -132,7 +145,48 @@ func _setup_content() -> void:
 	_limits_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	main.add_child(_limits_label)
 
+## A titled card that takes the target list's place when there is nobody to
+## send to, the same shape Market, Container, Party and Guild use.
+func _make_empty_state(title_text: String, hint_text: String) -> CenterContainer:
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card := PanelContainer.new()
+	card.name = "EmptyState"
+	card.theme_type_variation = "CardPanel"
+	card.custom_minimum_size.x = 260.0
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	card.add_child(box)
+	var title := Label.new()
+	title.text = title_text
+	UIStyles.apply_panel_title(title)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(title)
+	var hint := Label.new()
+	hint.text = hint_text
+	hint.theme_type_variation = "CaptionLabel"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	box.add_child(hint)
+	center.visible = false
+	return center
+
+## Either the rows or the empty card: never a list holding one placeholder row.
+func _show_targets_empty(is_empty: bool) -> void:
+	if _targets_list != null:
+		_targets_list.visible = not is_empty
+	if _targets_empty != null:
+		_targets_empty.visible = is_empty
+
+
 func _on_open() -> void:
+	_seat_in_canvas()
 	_refresh_targets()
 	_update_cooldown()
 	_update_limits()
@@ -146,13 +200,14 @@ func _refresh_targets() -> void:
 	_targets_list.clear()
 
 	if not _sameaccounttransferservice():
-		_targets_list.add_item("Service not available")
+		_show_targets_empty(true)
 		return
 
 	var targets: Array = _sameaccounttransferservice().get_transfer_targets(_player_id)
 	if targets.is_empty():
-		_targets_list.add_item("No other characters found")
+		_show_targets_empty(true)
 		return
+	_show_targets_empty(false)
 
 	for target in targets:
 		var target_data: Dictionary = target

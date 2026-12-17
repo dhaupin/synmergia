@@ -78,7 +78,7 @@ func set_inventory(inventory_component: InventoryComponent) -> void:
 
 func _setup_panel() -> void:
 	set_title("The Workbench")
-	set_panel_size(Vector2(460, 560))
+	set_panel_size(Vector2(460, 500))
 
 ## One shade darker than the base sheet; re-style the base box.
 func _setup_base_panel() -> PanelContainer:
@@ -114,22 +114,27 @@ func _setup_content() -> void:
 	_gold_label.add_theme_color_override("font_color", UIStyles.COLORS.accent_gold)
 	purse_row.add_child(_gold_label)
 
-	# The recipe table itself.
+	# The recipe table itself. The body takes the room the board gives it (the
+	# old fixed 380 px floor left a blank band under a two-recipe list).
 	var scroll := preload("res://ui/components/drag_scroll.gd").new()
-	scroll.custom_minimum_size.y = 380
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.y = 240
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main.add_child(scroll)
 
 	_recipe_list = VBoxContainer.new()
-	_recipe_list.custom_minimum_size.y = 360
+	_recipe_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_recipe_list.add_theme_constant_override("separation", int(UIStyles.space("sm")))
 	scroll.add_child(_recipe_list)
 
-	# Status / gate-refusal line -- crafting refusals speak HERE.
+	# Status / gate-refusal line -- crafting refusals speak HERE. Hidden until
+	# a craft answers, so an idle bench does not reserve an empty 44 px strip.
 	_status_label = Label.new()
 	_status_label.custom_minimum_size.y = 44
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
 	_status_label.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
+	_status_label.visible = false
 	main.add_child(_status_label)
 
 	var btn_row := HBoxContainer.new()
@@ -138,7 +143,9 @@ func _setup_content() -> void:
 
 	var close_btn := Button.new()
 	close_btn.text = "Close"
-	close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	close_btn.theme_type_variation = "GhostButton"
+	close_btn.custom_minimum_size = Vector2(160.0, maxf(36.0, UIStyles.tap_floor()))
+	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	close_btn.pressed.connect(close)
 	btn_row.add_child(close_btn)
 
@@ -315,15 +322,19 @@ func _add_recipe_row(recipe, ds) -> void:		# The typed-Resource get law (see _re
 		desc_lbl.custom_minimum_size.x = 300
 		info.add_child(desc_lbl)
 
-	# Right column: the craft button + per-craft status.
+	# Right column: the craft button + per-craft status. The button is a tap
+	# target at the top of the column, not a slab stretched to the card's full
+	# height (the old EXPAND_FILL drew a 156 px tall Craft block).
 	var action_col := VBoxContainer.new()
 	action_col.custom_minimum_size.x = 150
+	action_col.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	row_box.add_child(action_col)
 
 	var craft_btn := Button.new()
 	craft_btn.name = "Craft"
 	craft_btn.text = "Craft"
-	craft_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	craft_btn.custom_minimum_size = Vector2(0.0, maxf(36.0, UIStyles.tap_floor()))
+	craft_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	craft_btn.pressed.connect(_on_craft_pressed.bind(recipe_id))
 	action_col.add_child(craft_btn)
 
@@ -371,6 +382,7 @@ func refresh_purse() -> void:
 func _set_status(msg: String, ok: bool) -> void:
 	if _status_label and is_instance_valid(_status_label):
 		_status_label.text = msg
+		_status_label.visible = msg != ""
 		# COLORS.danger does not exist (the stylesheet's key is "error");
 		# an absent-key read throws and the refusal never renders. Use
 		# the dict's OWN error red, like every other UI does.

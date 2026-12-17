@@ -17,6 +17,13 @@ func _ready() -> void:
 	super._ready()
 	set_title("Factions")
 	set_panel_size(Vector2(500, 400))
+	_seat_in_canvas()
+
+## Centre the board in the canvas through the base's one seat. Without this
+## the pane sat flush in the top-left corner over the HUD.
+func _seat_in_canvas() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	seat_board(Vector2(500, 400))
 
 func _setup_content() -> void:
 	var panel := get_panel()
@@ -41,6 +48,7 @@ func _setup_content() -> void:
 	scroll.add_child(list)
 
 func _on_open() -> void:
+	_seat_in_canvas()
 	_refresh_factions()
 
 func _refresh_factions() -> void:
@@ -53,37 +61,53 @@ func _refresh_factions() -> void:
 		child.queue_free()
 
 	if not _factionmanager():
-		list.add_child(_empty_state("Faction records are not available."))
+		list.add_child(_empty_state("Factions unavailable",
+			"Faction records cannot be read right now."))
 		return
 
 	# Load all factions
 	_factions = _factionmanager().get_all_factions()
 
 	if _factions.is_empty():
-		list.add_child(_empty_state("No factions recorded yet."))
+		list.add_child(_empty_state("No factions yet",
+			"Faction standing will appear here once records load."))
 		return
 
 	for faction in _factions:
 		var row := _create_faction_row(faction)
 		list.add_child(row)
 
-## An empty roster says so instead of leaving a blank dark body.
-func _empty_state(text: String) -> Control:
+## An empty roster says so in a titled card instead of leaving a blank dark
+## body: the same shape Market, Container, Party and Guild use.
+func _empty_state(title_text: String, hint_text: String) -> Control:
 	var center := CenterContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var lbl := Label.new()
-	lbl.text = text
-	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# A wrapped Label with no authored width reports one character per line as
-	# its minimum height (the audit read "N o f a c t i o n s ..." as a vertical
-	# column with a scrollbar beside it). Pin the wrap width inside the 500-wide
-	# board.
-	lbl.custom_minimum_size.x = 300.0
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", UIStyles.font_rung("body"))
-	lbl.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
-	center.add_child(lbl)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card := PanelContainer.new()
+	card.name = "EmptyState"
+	card.theme_type_variation = "CardPanel"
+	# Pin the wrap width inside the 500-wide board: a wrapped Label with no
+	# authored width reports one character per line as its minimum height.
+	card.custom_minimum_size.x = 300.0
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+	card.add_child(box)
+	var title := Label.new()
+	title.text = title_text
+	UIStyles.apply_panel_title(title)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(title)
+	var hint := Label.new()
+	hint.text = hint_text
+	hint.theme_type_variation = "CaptionLabel"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", UIStyles.COLORS.text_secondary)
+	box.add_child(hint)
 	return center
 
 func _create_faction_row(faction) -> Control:

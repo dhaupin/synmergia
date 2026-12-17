@@ -23,6 +23,10 @@ var _status_label: Label
 var _sigil_label: Label
 var _rolls_box: VBoxContainer
 var _sinks_box: VBoxContainer
+## The list body. SKUs, deep rolls and sinks share one column, so without a
+## scroll body the board grew to 1179 px on a 1280x720 canvas and every row
+## past the fold was unreachable.
+var _scroll: ScrollContainer
 
 func _setup_panel() -> void:
 	set_panel_size(Vector2(460, 520))
@@ -47,21 +51,39 @@ func _ensure_content() -> void:
 		_status_label.name = "Status"
 		_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		main.add_child(_status_label)
+		# THE SCROLL LAW: the vault keeps its authored 460x520 board and the
+		# list scrolls inside it. The body's floor is small enough that the
+		# combined minimum never pushes the board past the seat.
+		_scroll = preload("res://ui/components/drag_scroll.gd").new()
+		_scroll.name = "VaultScroll"
+		_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_scroll.custom_minimum_size = Vector2(0.0, 180.0)
+		_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		main.add_child(_scroll)
+		var body := VBoxContainer.new()
+		body.name = "VaultBody"
+		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		body.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+		_scroll.add_child(body)
 		_rows_box = VBoxContainer.new()
 		_rows_box.name = "Rows"
-		main.add_child(_rows_box)
+		_rows_box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+		body.add_child(_rows_box)
 		_rolls_box = VBoxContainer.new()
 		_rolls_box.name = "RollsBox"
-		main.add_child(_rolls_box)
+		_rolls_box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+		body.add_child(_rolls_box)
 		_sinks_box = VBoxContainer.new()
 		_sinks_box.name = "SinksBox"
-		main.add_child(_sinks_box)
+		_sinks_box.add_theme_constant_override("separation", int(UIStyles.space("xs")))
+		body.add_child(_sinks_box)
 	else:
 		_sigil_label = main.get_node("Sigils") as Label
 		_status_label = main.get_node("Status") as Label
-		_rows_box = main.get_node("Rows") as VBoxContainer
-		_rolls_box = main.get_node("RollsBox") as VBoxContainer
-		_sinks_box = main.get_node("SinksBox") as VBoxContainer
+		_rows_box = main.find_child("Rows", true, false) as VBoxContainer
+		_rolls_box = main.find_child("RollsBox", true, false) as VBoxContainer
+		_sinks_box = main.find_child("SinksBox", true, false) as VBoxContainer
 	_watch_service()
 
 ## The service is a runtime singleton (not an autoload): refresh rides
